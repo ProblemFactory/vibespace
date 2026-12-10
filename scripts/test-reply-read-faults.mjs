@@ -187,6 +187,29 @@ for (const { s, skip, now, red } of runs) {
         `r11079 (e) this machine's zip that ${what}: a refusal by name (${now.status}: ${String(now.body).slice(0, 90)}), the zip's name withdrawn`, now);
       ok(red.status === 200 && !!red.name && red.body === '', `RED (e) (this tip, a copy): a 200 named «${red.name}» with no byte — an empty archive saved as the folder`, red);
     }
+    // r11122 T4: AFTER A BYTE — this machine's zip that fails or is ended after its first byte: the reply DESTROYED (RED: the release's clean end)
+    const RELEASE_END = "    if (clean) res.end(); else { try { res.destroy(); } catch { } }\n";
+    const relFiles = MUT.load(FR, anchored(frText, RELEASE_END, '    res.end();\n', 't4-release-end'), 't4-release-end');
+    const afterByte = async (router, body) => {
+      fs.writeFileSync(path.join(bin, 'zip'), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+      const app = express(); app.set('env', 'test'); app.locals.safeFs = pool; app.locals.getRemoteFs = () => null; app.use(router);
+      const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+      process.env.PATH = `${bin}:${PATH0}`;
+      try {
+        return await new Promise((resolve) => {
+          const req = http.get({ host: '127.0.0.1', port: srv.address().port, path: `/api/download-zip?path=${encodeURIComponent(folder)}` }, (res) => {
+            let n = 0; res.on('data', (b) => { n += b.length; }); res.on('error', () => { });
+            res.on('close', () => resolve({ status: res.statusCode, bytes: n, complete: res.complete }));
+          });
+          req.on('error', () => resolve({ status: 0, bytes: 0, complete: false }));
+        });
+      } finally { process.env.PATH = PATH0; srv.closeAllConnections?.(); srv.close(); }
+    };
+    for (const [what, body] of [['fails (12) after its first byte', 'head -c 300000 /dev/zero; exit 12'], ['is ended by a signal after its first byte', 'head -c 300000 /dev/zero; kill -KILL $$']]) {
+      const now = await afterByte(realFiles, body), red = await afterByte(relFiles, body);
+      ok(now.status === 200 && now.bytes > 0 && now.complete === false, `r11122 T4 this machine's zip that ${what}: the reply DESTROYED (${now.bytes} bytes, not complete)`, now);
+      ok(red.complete === true, `RED T4 (the release's end, a copy): ${red.bytes} bytes saved as a whole archive`, red);
+    }
   } finally { await pool.close?.(); }
 }
 report();

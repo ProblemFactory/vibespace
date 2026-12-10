@@ -45,6 +45,10 @@ const RED_L3 = rfsCopy('if (gone || res.destroyed) return true;', 'if (false) re
 const RED_L4 = cliCopy([['const deadline = paced ? null : setTimeout(', 'const deadline = setTimeout('], ['async _streamOp(req, { onData, timeoutMs = 120000,', 'async _streamOp(req, { onData, timeoutMs = 1000,']], 'L4-clock-from-start');
 const RED_L5A = cliCopy([['clock = held === 0\n', 'clock = true\n']], 'L5-pause-is-silence');
 const RED_L5B = cliCopy([['untaken: true }), paced.takerMs)', 'untaken: true }), 1e9)']], 'L5-no-taker-bound');
+// r11122 T2: the tail's stall ARMED while the hub holds (the line that keeps it off, cut)
+const RED_T2 = cliCopy([["      if (paced && held > 0) { clearTimeout(stall); return; }   // B-a1c5: the tail waits on the hub's own credit, not the machine\n", '']], 'T2-stall-armed-while-held');
+// r11122 T4: the ssh road's end as the release's (clean after a byte, whatever the child said)
+const RED_T4 = rfsCopy("      if (wrote && !(code === 0 || (zip && code === 18 && !signal))) { try { res.destroy(); } catch { } return; }   // B-a1c5 L1\n", '', 'T4-ssh-clean-end');
 
 // ── the stand-in link and machine ──
 // steps: each an async ({ send, exit, lose, st }) → … ; the machine sends only while its window is open
@@ -81,7 +85,7 @@ function standIn(DM, steps) {
   };
   async function run(chan) {
     const ctl = {
-      st, send: (n, o) => send(chan, n, o),
+      st, send: (n, o) => send(chan, n, o), blocked: () => win <= 0,
       exit: (m = {}) => conn.sessions.get(chan)?.onExitMsg?.({ code: 0, sent: st.sent, ...(typeof m === 'function' ? m(st) : m) }),
       lose: () => conn.sessions.get(chan)?.onClose?.(),
     };
@@ -93,13 +97,15 @@ const SEND = (n, o) => (c) => c.send(n, o);
 const EXIT = (m) => (c) => c.exit(m);
 const LOSE = () => (c) => c.lose();
 const HANG = () => () => new Promise(() => { });
+// r11122 T2: the exit TOLD while bytes are still owed — once the machine's window is full (the hub holding them: a fact), then the rest sent
+const OWED = (n) => async (c) => { const p = c.send(n); while (!c.blocked()) { if (c.st.sent >= n) break; await new Promise((r) => setImmediate(r)); } c.exit({ sent: n }); await p; };
 
 // ── one door, one transfer: a real http server, the REAL RemoteFs over the stand-in, a real client ──
-async function transfer({ RemoteFs = REAL.RemoteFs, DM = REAL.DeviceManager, door = 'download', steps, pauseMs = 0, abortAfter = 0, waitMs = 6000, machine = 'm1' }) {
+async function transfer({ RemoteFs = REAL.RemoteFs, DM = REAL.DeviceManager, door = 'download', steps, pauseMs = 0, abortAfter = 0, waitMs = 6000, machine = 'm1', bounds = BOUNDS }) {
   const m = standIn(DM, steps);
   const hosts = { get: (id) => ({ id, name: machine, transport: 'dial' }), deviceBounded: async () => m.dm, dataPlaneOn: () => false };
   const rfs = new RemoteFs(hosts);
-  rfs._dialBounds = BOUNDS;
+  rfs._dialBounds = bounds;
   const seen = { maxOut: 0, writesAfterClose: 0, closed: false, reply: null };
   const server = http.createServer((req, res) => {
     res.status = (c) => { res.statusCode = c; return res; };
@@ -142,7 +148,11 @@ const CUTS = {
 const said = [], warnWas = console.warn;
 console.warn = (...a) => { said.push(a.join(' ')); };
 const STEPS16 = [SEND(16 * 1048576), EXIT({ code: 0 })], STEPS2 = [SEND(2 * 1048576), EXIT({ code: 0 })];
-const MOVING = [SEND(40 * 16384, { gapMs: 50, piece: 16384 }), EXIT({ code: 0 })];   // ~2 s of pieces 50 ms apart: never 400 ms silent
+// r11122 T3: EACH LEG's BOUNDS IN A RATIO A LOADED RUNNER CANNOT FLIP (every pair ≥ 4×): the moving leg a piece every 50 ms against 2 s of
+// silence (40×), its ~3 s run against the red copy's 1 s clock (3×); the paused leg 1.25 s against 0.25 s of silence (5×) and 5 s of taker
+// (4×); the past leg 2.5 s against 0.5 s of taker (5×); the owed leg (T2) 1.5 s against 0.3 s of silence (5×) and 8 s of taker (5.3×)
+const MOVING = [SEND(60 * 16384, { gapMs: 50, piece: 16384 }), EXIT({ code: 0 })];
+const B_MOVE = { silenceMs: 2000, takerMs: 30000 }, B_PAUSE = { silenceMs: 250, takerMs: 5000 }, B_PAST = { silenceMs: 250, takerMs: 500 }, B_OWED = { silenceMs: 300, takerMs: 8000 }, B_SLOW = { silenceMs: 400, takerMs: 30000 };
 const L1ROWS = [];
 for (const door of DOORS) for (const [cut, steps] of Object.entries(CUTS)) L1ROWS.push({ door, cut, steps });
 const RUN = {
@@ -152,11 +162,15 @@ const RUN = {
   clean: transfer({ door: 'download', steps: [SEND(3 * PIECE + 17), EXIT({ code: 0 })] }),
   none: transfer({ door: 'download', steps: [EXIT({ code: 1 })] }),
   emptyShort: transfer({ door: 'download', steps: [EXIT({ sent: 4096 })] }), emptyShortRed: transfer({ RemoteFs: RED_EMPTY, door: 'download', steps: [EXIT({ sent: 4096 })] }),
-  moving: transfer({ steps: MOVING }), movingRed: transfer({ DM: RED_L4, steps: MOVING }),
-  slow: transfer({ steps: STEPS16, pauseMs: 700, waitMs: 20000 }), slowRed: transfer({ RemoteFs: RED_L2, steps: STEPS16, pauseMs: 700, waitMs: 20000 }),
+  moving: transfer({ steps: MOVING, bounds: B_MOVE }), movingRed: transfer({ DM: RED_L4, steps: MOVING, bounds: B_MOVE }),
+  slow: transfer({ steps: STEPS16, pauseMs: 700, waitMs: 20000, bounds: B_SLOW }), slowRed: transfer({ RemoteFs: RED_L2, steps: STEPS16, pauseMs: 700, waitMs: 20000, bounds: B_SLOW }),
   left: transfer({ steps: STEPS2, abortAfter: 2 * PIECE }), leftRed: transfer({ RemoteFs: RED_L3, steps: STEPS2, abortAfter: 2 * PIECE }),
-  paused: transfer({ steps: STEPS16, pauseMs: 800, waitMs: 20000 }), pausedRed: transfer({ DM: RED_L5A, steps: STEPS16, pauseMs: 800, waitMs: 20000 }),
-  past: transfer({ steps: STEPS16, pauseMs: 2600, waitMs: 20000, machine: 'm-past' }), pastRed: transfer({ DM: RED_L5B, steps: STEPS16, pauseMs: 2600, waitMs: 20000 }),
+  paused: transfer({ steps: STEPS16, pauseMs: 1250, waitMs: 20000, bounds: B_PAUSE }), pausedRed: transfer({ DM: RED_L5A, steps: STEPS16, pauseMs: 1250, waitMs: 20000, bounds: B_PAUSE }),
+  past: transfer({ steps: STEPS16, pauseMs: 2500, waitMs: 20000, machine: 'm-past', bounds: B_PAST }), pastRed: transfer({ DM: RED_L5B, steps: STEPS16, pauseMs: 2500, waitMs: 20000, bounds: B_PAST }),
+  // r11122 T2: the exit told with 16 MiB still owed while the reader is paused 1.5 s — RED: the stall armed while the hub holds
+  owed: transfer({ steps: [OWED(16 * 1048576)], pauseMs: 1500, waitMs: 20000, bounds: B_OWED }), owedRed: transfer({ DM: RED_T2, steps: [OWED(16 * 1048576)], pauseMs: 1500, waitMs: 20000, bounds: B_OWED }),
+  // r11122 T5: an exit with NO count (an agent older than the count), every byte sent, the reader paused: what the paced form does today
+  noCount: transfer({ steps: [SEND(3 * PIECE), EXIT({ sent: undefined })], pauseMs: 600, waitMs: 20000, bounds: B_PAUSE }),
 };
 let R;
 try { R = Object.fromEntries(await Promise.all(Object.entries(RUN).map(async ([k, p]) => [k, await p]))); }
@@ -175,7 +189,7 @@ ok(R.emptyShort.status === 404 && R.emptyShort.body.length === 0, `r11070 (b): e
 ok(R.emptyShortRed.status === 200 && R.emptyShortRed.complete === true, `RED (b): the release's corner — a named EMPTY file answered 200, ended clean (got ${R.emptyShortRed.status})`);
 
 console.log('② L4 — A TRANSFER THAT MOVES IS NOT CUT, however long (RED: a clock from the start, the old belt at 1 s in a copy)');
-ok(R.moving.complete === true && R.moving.whole, 'moving for ~2 s (twice the old clock of the copy, five times the silence bound): not cut, whole, ended clean', { complete: R.moving.complete, whole: R.moving.whole, got: R.moving.body.length });
+ok(R.moving.complete === true && R.moving.whole, 'moving for ~3 s (a piece every 50 ms against 2 s of silence: 40×; three times the red copy\'s old clock): not cut, whole, ended clean', { complete: R.moving.complete, whole: R.moving.whole, got: R.moving.body.length });
 ok(R.movingRed.complete === false, 'RED: the clock from the start cuts it at 1 s', { complete: R.movingRed.complete, got: R.movingRed.body.length });
 
 console.log('③ L2 — A SLOW TAKER: THE HUB HOLDS AT MOST ONE WINDOW (counted at every write; RED: today\'s road, credited on arrival)');
@@ -183,7 +197,7 @@ console.log('③ L2 — A SLOW TAKER: THE HUB HOLDS AT MOST ONE WINDOW (counted 
   const bound = WINDOW + (R.slow.seen.reply?.writableHighWaterMark || 65536) + 1024;   // + the chunk frames (a few bytes a piece)
   ok(R.slow.whole && R.slow.complete === true, '16 MiB to a reader that takes nothing for 0.7 s, then reads: whole, in order, ended clean', { whole: R.slow.whole, complete: R.slow.complete });
   ok(R.slow.seen.maxOut <= bound, `the bytes the hub held for it (handed to the reply, not yet taken) never passed the window + the reply's mark: ${R.slow.seen.maxOut} ≤ ${bound}`);
-  ok(R.slow.m.st.maxHeld <= WINDOW, `arrived and not yet credited never passed the window: ${R.slow.m.st.maxHeld} ≤ ${WINDOW}`);
+  ok(R.slow.m.st.maxHeld > 0 && R.slow.m.st.maxHeld <= WINDOW, `the hub REALLY held (r11122 T3): arrived and not yet credited ${R.slow.m.st.maxHeld} — above nought, never past the window ${WINDOW}`);
   ok(R.slowRed.seen.maxOut > 4 * bound, `RED: credited on arrival, the hub held ${R.slowRed.seen.maxOut} bytes (over four times the bound)`);
 }
 
@@ -195,12 +209,55 @@ ok(R.leftRed.seen.writesAfterClose > 0, `RED: the copy wrote ${R.leftRed.seen.wr
 
 console.log('⑤ L5 — THE BROWSER\'S PAUSE IS NOT THE MACHINE\'S SILENCE; a reply that takes nothing past ITS bound is destroyed, said once');
 {
-  ok(R.paused.whole && R.paused.complete === true, 'a reader paused 0.8 s (past the 0.4 s silence bound, inside the 1.5 s taker bound): whole, ended clean — the silence clock did not run', { whole: R.paused.whole, complete: R.paused.complete });
-  ok(R.pausedRed.complete === false, 'RED: a copy whose silence clock runs while the hub holds: cut at 0.4 s', { complete: R.pausedRed.complete });
-  const lines = said.filter((l) => /^\[remote-fs\] a download from m-past was ended: the reply took nothing for 2 s/.test(l));   // its own machine's name: the L3 red copy's held reply is ended at the same bound
-  ok(R.past.complete === false, 'a reader that takes nothing for 2.6 s (past the 1.5 s taker bound): the reply destroyed', { complete: R.past.complete });
+  ok(R.paused.whole && R.paused.complete === true && R.paused.m.st.maxHeld > 0, `a reader paused 1.25 s (5× the 0.25 s silence bound, a quarter of the 5 s taker bound), the hub REALLY holding (${R.paused.m.st.maxHeld} owed to the machine): whole, ended clean — the silence clock did not run`, { whole: R.paused.whole, complete: R.paused.complete, held: R.paused.m.st.maxHeld });
+  ok(R.pausedRed.complete === false, 'RED: a copy whose silence clock runs while the hub holds: cut at 0.25 s', { complete: R.pausedRed.complete });
+  const lines = said.filter((l) => /^\[remote-fs\] a download from m-past was ended: the reply took nothing for 1 s/.test(l));   // its own machine's name: the L3 red copy's held reply is ended at its own bound
+  ok(R.past.complete === false && R.past.m.st.maxHeld > 0, `a reader that takes nothing for 2.5 s (5× the 0.5 s taker bound), the hub REALLY holding (${R.past.m.st.maxHeld}): the reply destroyed`, { complete: R.past.complete, held: R.past.m.st.maxHeld });
   ok(lines.length === 1, `said ONCE in the journal (the whole run heard): ${lines.length} line(s)`, said);
   ok(R.pastRed.complete === true, 'RED: a copy with no taker bound holds it for good (here: until the reader came back)', { complete: R.pastRed.complete });
+}
+
+console.log('⑤b r11122 T2 — THE TAIL\'s STALL IS NOT ARMED WHILE THE HUB HOLDS; T5 — AN EXIT WITH NO COUNT');
+ok(R.owed.whole && R.owed.complete === true && R.owed.m.st.maxHeld > 0, `the exit told with bytes still owed while the reader was paused 1.5 s (5× the 0.3 s silence the tail waits at most): not cut; the reader went on — whole, ended clean (${R.owed.body.length} bytes)`, { complete: R.owed.complete, got: R.owed.body.length, sent: R.owed.m.st.sent });
+ok(R.owedRed.complete === false, 'RED (the stall armed while the hub holds, a copy): «its tail never came» after 0.3 s — a reader paused near the end would be cut', { complete: R.owedRed.complete, got: R.owedRed.body.length });
+ok(R.noCount.complete === true && R.noCount.whole, 'T5 an exit with NO count (an agent older than the count), every byte sent, the reader paused: TODAY the paced form settles at that exit and ends clean — whole here, the bytes already with the hub (the train\'s N2 says the rest)', { complete: R.noCount.complete, whole: R.noCount.whole });
+
+console.log('⑤c r11122 T4 — AFTER A BYTE ON THE ssh ROAD: a child that fails is a cut (RED: the release\'s clean end, a copy)');
+{
+  const { spawn } = require('node:child_process');
+  const sshRun = async (RemoteFs, door, script) => {
+    const hosts = { get: (id) => ({ id, name: 'ssh1', transport: 'ssh' }), dataPlaneOn: () => false };
+    const rfs = new RemoteFs(hosts);
+    rfs._spawn = () => spawn('sh', ['-c', script], { stdio: ['ignore', 'pipe', 'pipe'] });   // the far end stood in: its bytes, then its end
+    const server = http.createServer((req, res) => {
+      res.status = (c) => { res.statusCode = c; return res; }; res.json = (o) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); return res; };
+      res.on('error', () => { });
+      if (door === 'zip') rfs.downloadZipTo('ssh1', '/home/u/folder', res); else rfs.downloadTo('ssh1', '/home/u/f.bin', res, { attachment: true });
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const got = await new Promise((resolve) => {
+      const req = http.get({ host: '127.0.0.1', port: server.address().port, path: '/' }, (res) => {
+        const chunks = []; res.on('data', (b) => chunks.push(b)); res.on('error', () => { });
+        res.on('close', () => resolve({ status: res.statusCode, bytes: Buffer.concat(chunks).length, complete: res.complete }));
+      });
+      req.on('error', () => resolve({ status: 0, bytes: 0, complete: false }));
+    });
+    server.close(); server.closeAllConnections?.();
+    return got;
+  };
+  const BYTES = 'head -c 300000 /dev/zero';
+  const ROWS = [
+    ['a file: the link dropped (ssh\'s 255) after bytes', 'download', `${BYTES}; exit 255`, false],
+    ['a file: a signal after bytes', 'download', `${BYTES}; kill -KILL $$`, false],
+    ['a file: a cat that failed after bytes', 'download', `${BYTES}; exit 1`, false],
+    ['a folder\'s zip: its 18 (a FINISHED archive) after bytes', 'zip', `${BYTES}; exit 18`, true],
+    ['a folder\'s zip: a zip that failed after bytes', 'zip', `${BYTES}; exit 12`, false],
+  ];
+  for (const [what, door, script, clean] of ROWS) {
+    const now = await sshRun(REAL.RemoteFs, door, script), red = await sshRun(RED_T4, door, script);
+    ok(now.bytes > 0 && now.complete === clean, `${what}: ${clean ? 'ended clean' : 'the reply DESTROYED'} (${now.bytes} bytes, complete ${now.complete})`, now);
+    if (!clean) ok(red.complete === true, `RED ${what}: the release's clean end (${red.bytes} bytes saved as whole)`, red);
+  }
 }
 
 console.log('⑥ L6 — A CALLER THAT DID NOT OPT IN: its bytes, its end words, its timing as today');

@@ -192,6 +192,41 @@ try {
   const nToast = (String(t2 || '').match(/已下载保存过的版本/g) || []).length;
   ok(gateOf(dirty) && gateOf(same(r, MD.name, MD.bytes)) && nToast === 1, '④ with unsaved edits: the SAVED bytes download, and ONE toast says the unsaved changes are not included', { dirty, ...show(r), t2 });
 
+  // ⑥ 主开发 r11122 T6 (B-a1c5) — WHAT A PERSON SEES WHEN A TRANSFER IS CUT: the viewer's picture and its video draw their ONE line in the
+  // page's words (src/lib/file-viewer.js _sayNotLoaded / _sayCut). The cut is the browser's own: its request for these files FAILED (CDP
+  // Fetch: a connection reset) — the picture's one request; the video's LATER range request, once its metadata stood (a network error after
+  // the resource was usable: MEDIA_ERR_NETWORK). The video is a long silent WAV under a .mp4 name (no codec is built here); a scene that does
+  // not form (its metadata never stood, its later range never asked) is NOT FORMED by name — never a pass, never a breach
+  console.log('— ⑥ a transfer cut: the picture\'s line and the video\'s line');
+  {
+    const wavOf = (seconds, rate = 8000) => { const n = seconds * rate, b = Buffer.alloc(44 + n); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVE', 8); b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); b.fill(128, 44); return b; };
+    const CUT_PIC = path.join(FX, 'cut-me.png'), CUT_VID = path.join(FX, 'cut-me.mp4');
+    fs.writeFileSync(CUT_PIC, PNG.bytes); fs.writeFileSync(CUT_VID, wavOf(4000));   // 32 MB: far more than a first read holds
+    const cut = [];
+    page.on((m) => {
+      if (m.method !== 'Fetch.requestPaused') return;
+      const { requestId, request } = m.params, range = String((request.headers && (request.headers.Range || request.headers.range)) || ''), from = /bytes=(\d+)-/.exec(range);
+      const fail = /cut-me\.png/.test(request.url) || (/cut-me\.mp4/.test(request.url) && !!from && Number(from[1]) > 0);
+      if (fail) { cut.push(request.url.replace(/^.*?(cut-me\.\w+).*$/, '$1') + (range ? ` ${range}` : '')); page.cmd('Fetch.failRequest', { requestId, errorReason: 'ConnectionReset' }).catch(() => { }); }
+      else page.cmd('Fetch.continueRequest', { requestId }).catch(() => { });
+    });
+    await page.cmd('Fetch.enable', { patterns: [{ urlPattern: '*cut-me*', requestStage: 'Request' }] });
+    try {
+      const LINE = `(async () => (await __vd.until(() => __vd.win()?.element?.querySelector('.media-not-loaded')?.textContent || null, 30000)) || null)()`;
+      await evalJs(`(async () => { __vd.closeAll(); await new Promise((r) => setTimeout(r, 150)); app.openFile(${JSON.stringify(CUT_PIC)}, 'cut-me.png'); return true; })()`);
+      const pic = await evalJs(LINE);
+      ok(typeof pic === 'string' && pic.includes('这张图片无法显示') && cut.some((x) => x.startsWith('cut-me.png')), `⑥ a picture whose transfer was cut draws its line: «${pic}»`, { pic, cut });
+      await evalJs(`(async () => { __vd.closeAll(); await new Promise((r) => setTimeout(r, 150)); app.openFile(${JSON.stringify(CUT_VID)}, 'cut-me.mp4'); return true; })()`);
+      const meta = await evalJs(`(async () => { const el = await __vd.until(() => { const e = __vd.win()?.element?.querySelector('video.media-video'); return e && e.readyState >= 1 && isFinite(e.duration) && e.duration > 10 ? e : null; }, 30000); if (!el) return null; el.muted = true; el.currentTime = el.duration - 5; try { await el.play(); } catch { } return el.duration; })()`);
+      if (!meta) console.log('  - SKIP — NOT FORMED: ⑥ the video\'s line: its metadata never stood (this Chrome did not read the WAV under a .mp4 name)');
+      else {
+        const vid = await evalJs(LINE), code = await evalJs(`(() => { const e = __vd.win()?.element?.querySelector('video.media-video'); return e && e.error ? e.error.code : null; })()`);
+        if (!cut.some((x) => x.startsWith('cut-me.mp4'))) console.log(`  - SKIP — NOT FORMED: ⑥ the video\'s line: its later range was never asked (the first read held it all; duration ${meta} s)`);
+        else ok(typeof vid === 'string' && vid.includes('这个文件的传输在结束前被切断了') && code === 2, `⑥ a video whose transfer was cut after its metadata stood (MEDIA_ERR_NETWORK, code ${code}) draws its line: «${vid}»`, { vid, code, cut });
+      }
+    } finally { await page.cmd('Fetch.disable').catch(() => { }); }
+  }
+
   console.log('— ⑤ a phone (390 px)');
   await evalJs('(__vd.closeAll(), true)');
   await page.cmd('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
