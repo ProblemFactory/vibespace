@@ -135,6 +135,7 @@ console.log('— §6c every kill door is declared: an actor marked before the ki
     'src/server/boot-restore.js': [1, 'unregistered: a duplicate husk retired at boot before adoption'],
     'src/server/provider-test.js': [3, 'not a conversation: the provider Test\'s own probe child (B-d578 U4) — its group on a timeout or after its exit, the child alone when its group cannot be signalled'],
     'src/agentd/agentd.js': [6, "device: the daemon's own pipe / pty sessions + the posixShells probe's 3 s stop of a shell that never answered (windows-device-fs r2)"],
+    'src/agentd/stream-end.js': [2, "device: the hub's end of ONE run-stream it started (r10878 (2)) — the agent's OWN child, through its handle: SIGTERM, then SIGKILL at the grace; never a conversation"],
     'src/agentd/attach-cli.js': [1, 'device: an attach client'],
     'src/agentd/client.js': [1, 'device: an attach client'],
     'src/discovery-facts.js': [1, "device: the discovery walk's OWN child (our execFile handle — lane lg-remote-hardening, B-5278 unit 2), ended by SIGKILL when it is let go past DISCOVERY_STUCK_MS — never a conversation"],

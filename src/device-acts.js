@@ -74,6 +74,7 @@ const TABLE = Object.freeze({
   // ── session ──
   'hello': 'session', 'open-session': 'session', 'resize-session': 'session', 'kill-session': 'session',
   'open-pipe-session': 'session', 'attach-pipe-session': 'session', 'kill-pipe-session': 'session',
+  'run-stream-end': 'session', // r10878 (2): the hub ends ONE run-stream it started (a stop: never refused — device-policy ALWAYS)
   'opencode-serve': 'session',   // the OpenCode backend's own server for a conversation
   'tcp-listen': 'session', 'tcp-unlisten': 'session', // the reverse tunnel back to THIS hub (a session's API, a push mount)
   'unserve-folder': 'session', 'unserve-socks': 'session',
