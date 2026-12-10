@@ -439,7 +439,19 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     // (B-b589), and it is used again only where the row names no account.
     const heldBy = accountBound(sbe) && !rHost ? keptAccountOf(sidebar._allSessions, sbe, s.backendSessionId || s.sessionId) : undefined;
     const heldOpt = heldBy ? [...acctSel.options].find(o => o.value === heldBy) : null;
-    if (heldOpt) {
+    // r11205 N1: the holder names an account this page does not know — it was REMOVED (the conversation stays in that account's own
+    // store): the resume's own words, as text; and before the list has answered, an account-bound conversation draws no choice either
+    const heldGone = !!heldBy && !heldOpt;
+    const listCold = accountBound(sbe) && !rHost && !heldBy && !Array.isArray(sidebar._systemSessions);
+    if (heldGone || listCold) {
+      const v = document.createElement('span');
+      v.className = 'session-detail-value';
+      v.style.cssText = 'flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere';
+      v.dataset.heldBy = heldBy || '';
+      v.dataset.heldGone = heldGone ? '1' : '';
+      v.textContent = heldGone ? t('The account this conversation lived in was removed — the conversation stays in that account’s own store, so no other account can resume it.') : t('Its account is read from the list, which has not answered yet.');
+      acctRow.appendChild(v);
+    } else if (heldOpt) {
       const v = document.createElement('span');
       v.className = 'session-detail-value';
       v.style.cssText = 'flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere';

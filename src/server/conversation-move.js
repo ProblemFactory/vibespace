@@ -37,7 +37,7 @@ const WORDS = Object.freeze({
   'target-signed-out': '{to} is not signed in.',
   'target-pooled': '{to} is a pool, not an account that holds conversations.',
   'target-other-kind': '{to} is not an Antigravity account.',
-  'machine-login': 'Moving to or from this machine\'s own Antigravity login comes in a later version.',
+  'machine-login': 'It cannot be moved to or from this machine\'s own Antigravity login yet.',   // r11205 N4: what is true now, no promise
   running: 'It is running — stop it, then move it.',
   'side-file-unproven': 'Its last start left no record of its program, so it cannot be proven stopped.',
   'usage-read-running': 'A usage reading of {from} is running and did not end in time — try again in a minute.',
@@ -56,6 +56,11 @@ const WORDS = Object.freeze({
   'back-not-durable': 'Nothing of it was moved, but the record of the move could not be written, so it cannot be resumed yet. Press Switch billing again to settle it.',   // r11177 K2
   'finish-held': 'The move was cut partway and cannot be finished yet. Press Switch billing again later; until it is finished it cannot be resumed.',   // r11177 K5: the cell «FINISH, a refusal, under this»
   'finish-running': 'Its program is running, so the move that was cut cannot be finished yet. Stop it, then press Switch billing again.',   // r11177 K5: the same cell, its program alive
+  // r11205 N3: the codes no later press can clear (nothing of VibeSpace clears them while the row moves) — what stands, cleared by hand
+  'finish-side-file': 'A file beside its database is left from a run of its program, so the move that was cut cannot be finished. It stays unfinished until that file is removed by hand.',
+  'finish-sub-agent': 'Its folder\'s index now names it a sub-agent of another conversation, so the move that was cut cannot be finished. It stays unfinished until that is set right by hand.',
+  'finish-storage': 'The two accounts now keep their files on different storage, so the move that was cut cannot be finished. It stays unfinished until they share one storage again.',
+  'settled-meanwhile': 'Another press settled this move meanwhile: it is on {on} now.',   // r11205 N5: a going back that found the row settled
   unfinished: 'The move was cut partway. Press Switch billing again to finish it; until then it cannot be resumed.',
   stuck: '{from} and {to} each hold part of this conversation as two copies, so nothing was moved. It stays unfinished until one copy is removed by hand.',
   'settled-back': 'The move that was cut is undone.',
@@ -115,7 +120,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     if (key === 'code+unfinished') return [...(WORDS[code] ? [{ key: WORDS[code], params: P }] : []), { key: WORDS.unfinished, params: P }];
     if (key === 'settled-back') return [{ key: WORDS['settled-back'], params: P }, { key: WORDS.stays, params: P }];
     if (key === 'target-holds') return [{ key: WORDS['target-holds'], params: P }, { key: WORDS.stays, params: P }];
-    if (key === 'finish-held') return [{ key: code === 'running' ? WORDS['finish-running'] : WORDS['finish-held'], params: P }];
+    if (key === 'finish-held') return [{ key: WORDS[({ running: 'finish-running', 'side-file': 'finish-side-file', 'is-sub-agent': 'finish-sub-agent', 'different-storage': 'finish-storage' })[code] || 'finish-held'], params: P }];   // r11205 N3
     return [{ key: WORDS[key] || WORDS.failed, params: P }];
   };
   const answerOf = (ok, code, parts, extra = {}) => ({ ok, code, said: parts.map((x) => fill(x.key, x.params)).join(' '), parts, ...extra });
@@ -165,6 +170,10 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     const src = rootOf(backend, from), dst = rootOf(backend, to);
     return src && dst ? { id: conv, from: { account: from, root: src.root, own: false }, to: { account: to, root: dst.root, own: false }, mark: src.mark, ids: { wrapper: (ids && ids.wrapper) || null, cli: (ids && ids.cli) || null }, waitMs: GATE_WAIT_MS } : null;
   };
+  /** r11205 N5: a going back that answered false — the record NOT written (the row still moving), or ANOTHER writer settled the row
+   *  meanwhile (no longer moving): told apart, the row said as it now is → { row, words, on } */
+  const backNot = (CH, backend, conv) => { let now = null; try { now = CH.rowOf(backend, conv); } catch { now = null; }
+    return now && now.state !== 'moving' ? { row: now.state === 'held' ? 'held' : 'none', words: 'settled-meanwhile', on: now.holder || null } : { row: 'moving', words: 'back-not-durable', on: null }; };
   /** THE TABLE APPLIED to a row (MOVE or FINISH): the row after, said → { o, landed } */
   async function apply(CH, backend, conv, o, r, to) {
     const said = r ? `${r.code || (r.moved ? 'moved' : 'answered')}: ${r.said || ''}`.slice(0, 200) : 'the hand-over gave no answer';
@@ -174,7 +183,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       return { o, landed: true };
     }
     // r11177 K2 (R2 at the going back): a back whose write did not land leaves the row «moving» in memory and on disk — said as it is
-    if (o.row === 'back') { if (!(await CH.back(backend, conv, { said }))) return { o: { ...o, row: 'moving', words: 'back-not-durable' }, landed: false }; return { o, landed: false }; }
+    if (o.row === 'back') { if (!(await CH.back(backend, conv, { said }))) { const b = backNot(CH, backend, conv); return { o: { ...o, row: b.row, words: b.words, on: b.on }, landed: false }; } return { o, landed: false }; }
     if (o.row === 'moving') await CH.sayMoving(backend, conv, said);
     return { o, landed: false };
   }
@@ -234,7 +243,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     const begun = await CH.beginMove(backend, conv, { from, to: target, wrapper: ids.wrapper || null, cli: ids.cli || null });
     if (!begun.ok) return refuse(begun.code === 'move_in_progress' ? 'move-in-progress' : begun.code === 'not_durable' ? 'not-durable' : 'failed', P);
     // r11128 R4: the target read AGAIN after the row (the wait for a usage read can last half a minute)
-    const notBack = () => answerOf(false, 'unfinished', partsOf('back-not-durable', P), { row: 'moving' });   // r11177 K2: the back did not land
+    const notBack = () => { const b = backNot(CH, backend, conv); return answerOf(false, b.words === 'settled-meanwhile' ? 'settled-meanwhile' : 'unfinished', partsOf(b.words, { ...P, on: b.on ? nameOf(b.on) : '' }), { row: b.row }); };   // r11177 K2 / r11205 N5
     { const cause = await targetCauseOf(backend, target, h); if (cause) { if (!(await CH.back(backend, conv, { said: `${cause}: the target changed before the move began` }))) return notBack(); return refuse(cause, P); } }
     // a resume that began between the first look and the row: refused here (one after the row reads 'moving' and is refused by name)
     if (liveOf(backend, conv) || inFlight(backend, conv)) { if (!(await CH.back(backend, conv, { said: 'it was resumed before the move began' }))) return notBack(); return refuse('running', P); }
@@ -242,7 +251,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     const { o: done, landed } = await apply(CH, backend, conv, outcomeOf('MOVE', r), r, target);
     if (landed) log.log(`[conversation-move] ${backend}:${conv}: moved ${from} → ${target}`);
     else if (done.row === 'moving') log.warn(`[conversation-move] ${backend}:${conv}: the move ${from} → ${target} is not finished (${r ? `${r.code}: ${r.said}` : 'no answer'}) — it stays «moving»; the next press settles it`);
-    return answerOf(landed, landed ? 'moved' : done.row === 'moving' ? 'unfinished' : (r && r.code) || 'failed', partsOf(done.words, P, r && r.code), { from, to: landed ? target : from, row: done.row });
+    return answerOf(landed, landed ? 'moved' : done.words === 'settled-meanwhile' ? 'settled-meanwhile' : done.row === 'moving' ? 'unfinished' : (r && r.code) || 'failed', partsOf(done.words, { ...P, on: done.on ? nameOf(done.on) : '' }, r && r.code), { from, to: landed ? target : from, row: done.row });
   }
 
   /** r11084 / r11128 — A CUT MOVE SETTLED BY THE PERSON's NEXT PRESS (or the start's recovery): the child's FINISH by the ROW's OWN direction (a
@@ -259,8 +268,8 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     if (landed) log.log(`[conversation-move] ${key}: the cut move ${row.from} → ${row.to} finished`);
     else if (done.row === 'back') log.log(`[conversation-move] ${key}: the cut move ${row.from} → ${row.to} went back (${r ? r.code : 'no answer'})`);
     else if (done.words === 'stuck' && !stuckSaid.has(key)) { stuckSaid.add(key); log.warn(`[conversation-move] ${key}: ${row.from} and ${row.to} each hold part of it as two copies — no press settles it until one copy is removed by hand (${JSON.stringify((r && r.where) || {})})`); }
-    const code = landed ? 'moved' : done.row === 'back' ? (o.words === 'settled-back' ? 'settled-back' : (r && r.code) || 'failed') : done.words === 'stuck' ? 'stuck' : 'unfinished';
-    return answerOf(landed, code, [...first, ...partsOf(done.words, P, r && r.code)], { settled: true, from: row.from, to: landed ? row.to : row.from, row: done.row });
+    const code = landed ? 'moved' : done.words === 'settled-meanwhile' ? 'settled-meanwhile' : done.row === 'back' ? (o.words === 'settled-back' ? 'settled-back' : (r && r.code) || 'failed') : done.words === 'stuck' ? 'stuck' : 'unfinished';
+    return answerOf(landed, code, [...first, ...partsOf(done.words, { ...P, on: done.on ? nameOf(done.on) : '' }, r && r.code)], { settled: true, from: row.from, to: landed ? row.to : row.from, row: done.row });
   }
 
   /** THE START's RECOVERY (memo unit 7 (7), r11128 R1): every 'moving' row, settled as a press settles it, under the same in-memory mark */
@@ -273,7 +282,8 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       const k = row.key, i = k.indexOf(':');
       if (running.has(k)) { out.push({ key: k, state: 'running' }); continue; }
       // r11177 K8: the row read AGAIN before it is settled (a press may have settled it, or moved it again, since the list was read)
-      let now = null; try { now = CH.rowOf(k.slice(0, i), k.slice(i + 1)); } catch { now = null; }
+      let now = null, unread = false; try { now = CH.rowOf(k.slice(0, i), k.slice(i + 1)); } catch { unread = true; }
+      if (unread) { out.push({ key: k, state: 'unread' }); continue; }   // r11205 N7: not read — it still moves; never logged «gone»
       if (!now || now.state !== 'moving') { out.push({ key: k, state: now ? now.state : 'gone' }); continue; }
       running.set(k, { from: now.from, to: now.to });
       try {

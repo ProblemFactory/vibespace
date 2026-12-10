@@ -17888,7 +17888,7 @@ export default {
   "It is already on {to}.": "すでに {to} にあります。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "That account is not one of this instance's Antigravity accounts.": "そのアカウントはこのインスタンスの Antigravity アカウントではありません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "{to} is not signed in.": "{to} はサインインしていません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
-  "Moving to or from this machine's own Antigravity login comes in a later version.": "このマシン自身の Antigravity ログインへの移動、またはそこからの移動は、今後のバージョンで対応します。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "It cannot be moved to or from this machine's own Antigravity login yet.": "このマシン自身の Antigravity ログインへの移動、またはそこからの移動は、まだできません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "It is running — stop it, then move it.": "実行中です — 停止してから移動してください。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Its last start left no record of its program, so it cannot be proven stopped.": "前回の起動でプログラムの記録が残っていないため、停止していることを確認できません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "A usage reading of {from} is running and did not end in time — try again in a minute.": "{from} の使用量の読み取りが実行中で、時間内に終わりませんでした — 1 分後にもう一度お試しください。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
@@ -17923,6 +17923,11 @@ export default {
   "Nothing of it was moved, but the record of the move could not be written, so it cannot be resumed yet. Press Switch billing again to settle it.": "何も移動されていませんが、移動の記録を書き込めなかったため、まだ再開できません。もう一度「課金の切り替え」を押して処理してください。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "The move was cut partway and cannot be finished yet. Press Switch billing again later; until it is finished it cannot be resumed.": "移動が途中で中断され、まだ完了できません。後でもう一度「課金の切り替え」を押してください。完了するまでは再開できません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Its program is running, so the move that was cut cannot be finished yet. Stop it, then press Switch billing again.": "プログラムが実行中のため、中断された移動はまだ完了できません。停止してから、もう一度「課金の切り替え」を押してください。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
-  "Its files are under this machine's own login, so it resumes there. Moving it to another account comes in a later version.": "ファイルがこのマシン自身のログインにあるため、ここで再開します。別のアカウントへの移動は今後のバージョンで対応します。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its files are under this machine's own login, so it resumes there. It cannot be moved to another account yet.": "ファイルがこのマシン自身のログインにあるため、ここで再開します。まだ別のアカウントへは移動できません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "This is a sub-agent of another conversation: move that conversation, and it comes along.": "これは別の会話のサブエージェントです。その会話を移動すれば、一緒に移動します。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its account is read from the list, which has not answered yet.": "アカウントは一覧の応答を待ってから読み取られます。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "A file beside its database is left from a run of its program, so the move that was cut cannot be finished. It stays unfinished until that file is removed by hand.": "データベースの横にプログラムの実行で残ったファイルがあるため、中断された移動を完了できません。そのファイルが手作業で削除されるまで未完了のままです。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its folder's index now names it a sub-agent of another conversation, so the move that was cut cannot be finished. It stays unfinished until that is set right by hand.": "フォルダーのインデックスが今は別の会話のサブエージェントとして記録しているため、中断された移動を完了できません。手作業で直されるまで未完了のままです。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "The two accounts now keep their files on different storage, so the move that was cut cannot be finished. It stays unfinished until they share one storage again.": "2 つのアカウントが今は別々のストレージにファイルを置いているため、中断された移動を完了できません。再び同じストレージを使うまで未完了のままです。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Another press settled this move meanwhile: it is on {on} now.": "その間に別の操作がこの移動を処理しました。現在は {on} にあります。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
 };

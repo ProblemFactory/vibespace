@@ -31,7 +31,7 @@ export function heldAccountNote({ holder = '', machine = false, named = false, p
   const note = document.createElement('div');
   note.className = 'held-account-note';
   const line = document.createElement('div');
-  if (machine) line.textContent = t("Its files are under this machine's own login, so it resumes there. Moving it to another account comes in a later version.");
+  if (machine) line.textContent = t("Its files are under this machine's own login, so it resumes there. It cannot be moved to another account yet.");
   else {
     const MARK = '\u0001';   // the door's place in the sentence (a mark no sentence holds)
     const words = named

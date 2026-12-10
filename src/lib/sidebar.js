@@ -1169,11 +1169,10 @@ class Sidebar {
   refresh() { clearTimeout(this._pollTimer); return this._poll(); }
 
   async _poll() {
-    // r11177 K8: ONE poll at a time — a call while one is in flight (a refresh beside the tick) asks for ONE more right after it, so the
-    // newest answer paints last; the caller waits for that one
-    if (this._pollBusy) { this._pollAgain = true; return this._pollBusy; }
-    let pollDone = null;
-    this._pollBusy = new Promise((r) => { pollDone = r; });
+    // r11177 K8 / r11205 N2: an OLDER answer never paints over a newer one — held by ORDER, not by a lock: each poll takes its number
+    // here and paints only if no LATER-started poll has painted. Nothing waits on a request that never answers (the tick, a refresh, the
+    // tab's return each start their own poll; the timer chain stays single: every poll that ends re-arms the one timer)
+    const seq = (this._pollSeq = (this._pollSeq || 0) + 1);
     // Hidden tab: skip the fetch + merge entirely (each poll costs a server
     // discovery scan and, with thousands of sessions, a client-side merge +
     // digest). A visibilitychange listener reschedules an immediate catch-up
@@ -1211,8 +1210,12 @@ class Sidebar {
           hubStale = (data.listStale && typeof data.listStale === 'object' && data.listStale.since > 0) ? { ...data.listStale, at: Date.now() - (Number(data.listStale.ageMs) || 0) } : null;   // its age by the HUB's reading (this device's clock may be off)
         }
       } catch (e) { pollErr = e?.message || 'server unreachable'; }
+      const olderAnswer = !!sessions && seq < (this._paintedSeq || 0);   // r11205 N2: a later-started poll has painted already
       try {
-        if (sessions) {
+        if (olderAnswer) {
+          // r11205 N2: an older answer arriving after a newer one paints NOTHING (and is no failure either)
+        } else if (sessions) {
+          this._paintedSeq = seq;
           const wasStale = (this._pollFails || 0) >= SESSION_POLL_STALE_AFTER;
           this._systemSessions = sessions;
           this._lastPollOkAt = Date.now();
@@ -1235,13 +1238,10 @@ class Sidebar {
       } catch {}
       // THE ONE WARMTH PASS per tick (src/lib/warmth-chrome.js): a failed fetch (undefined) re-derives from the last good
       // answer; a good answer without warmth (null) clears — its own try, so a paint throw never kills the poll chain
-      try { noteWarmthAnswer(this.app, sessions ? warmthAnswer : undefined); } catch {}
+      if (!olderAnswer) try { noteWarmthAnswer(this.app, sessions ? warmthAnswer : undefined); } catch {}
     }
     clearTimeout(this._pollTimer);
     this._pollTimer = setTimeout(() => this._poll(), document.hidden ? 30000 : 5000);
-    this._pollBusy = null;
-    if (this._pollAgain) { this._pollAgain = false; clearTimeout(this._pollTimer); await this._poll(); }
-    pollDone();
   }
 
   /** The stale line's door (the sweep's -cure): the hub rebuilds the list NOW (past its 4.5 s cache), then the poll redraws. */

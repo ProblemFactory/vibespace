@@ -13,6 +13,8 @@
 //   ④ Session Properties' «On resume» on A STATES T as plain text with ONE note under it (r11177 K1: no greyed control, the way on said,
 //      «Switch billing…» its door, the pick made before said);   ④b the card's config popover: its Account row the same — no choice;   ⑤ the CARD's own «Resume in Chat» (it passes the saved pick)
 //   — the create states T and the hub takes it;   ⑥ a stopped row on the machine's own login: its switcher ticks the CLI-login line;
+//   ④c r11205 N1: a conversation whose holder account was REMOVED — the resume's own words in Properties and the popover;
+//   ⑩ r11205 N2: the list's poll never waits on a request that does not answer, and an older answer paints nothing;
 //   ⑦ M's card repaints when its row's `moving` flips;   ⑨ r11177 K1: the refusal bar of a dead window whose holder cannot
 //   serve names the holder and the way on, no other-account door;   ⑧ through the sidebar's own merge: another harness's stopped row reads as
 //   before (its account null on the page), a stopped Antigravity row keeps its own.
@@ -61,14 +63,14 @@ const storeOf = (root) => path.join(root, '.gemini', 'antigravity-cli');
 for (const x of [S, T]) for (const d of ['conversations', 'brain']) fs.mkdirSync(path.join(storeOf(x.dir), d), { recursive: true });
 
 // ── A (to be moved) and M (its move unfinished, its target gone) under S ──
-const A = 'a0e1a000-0000-4000-8000-0000000000aa', M = 'e0e1e000-0000-4000-8000-0000000000ee', Q = 'c0e1c000-0000-4000-8000-0000000000cc', GONE = 'agy-ffffffffffff';
+const A = 'a0e1a000-0000-4000-8000-0000000000aa', M = 'e0e1e000-0000-4000-8000-0000000000ee', Q = 'c0e1c000-0000-4000-8000-0000000000cc', G = 'd0e1d000-0000-4000-8000-0000000000dd', GONE = 'agy-ffffffffffff';
 const cwdOf = (k) => { const d = path.join(WORK, k); fs.mkdirSync(d, { recursive: true }); return d; };
 {
   const ix = new DatabaseSync(path.join(storeOf(S.dir), 'conversation_summaries.db'));
   ix.exec("CREATE TABLE IF NOT EXISTS `conversation_summaries` (`conversation_id` text,`title` text NOT NULL DEFAULT \"\",`preview` text NOT NULL DEFAULT \"\",`step_count` integer NOT NULL DEFAULT 0,`last_modified_time` datetime NOT NULL,`workspace_uris` text NOT NULL,`status` text NOT NULL DEFAULT \"\",`parent_conversation_id` text NOT NULL DEFAULT \"\",`nesting_depth` integer NOT NULL DEFAULT 0,`last_user_input_time` datetime NOT NULL,PRIMARY KEY (`conversation_id`))");
   const ins = ix.prepare('INSERT INTO conversation_summaries (conversation_id, title, last_modified_time, workspace_uris, parent_conversation_id, nesting_depth, last_user_input_time) VALUES (?,?,?,?,?,?,?)');
   let n = 0;
-  for (const [id, title] of [[A, 'Kiln glaze notes'], [M, 'Pottery shop plan'], [Q, 'Glaze firing log']]) {
+  for (const [id, title] of [[A, 'Kiln glaze notes'], [M, 'Pottery shop plan'], [Q, 'Glaze firing log'], [G, 'Clay supplier list']]) {
     const db = new DatabaseSync(path.join(storeOf(S.dir), 'conversations', id + '.db')); db.exec('CREATE TABLE stand_in (k TEXT)'); db.close();
     fs.mkdirSync(path.join(storeOf(S.dir), 'brain', id, '.system_generated', 'logs'), { recursive: true });
     ins.run(id, title, `2026-12-10 0${++n}:00:00.000000000+00:00`, JSON.stringify(['file://' + cwdOf(id.slice(0, 1))]), '', 0, `2026-12-10 0${n}:00:00.000000000+00:00`);
@@ -76,7 +78,9 @@ const cwdOf = (k) => { const d = path.join(WORK, k); fs.mkdirSync(d, { recursive
     fs.writeFileSync(path.join(META, sock + '.json.stopped'), JSON.stringify({ webuiSessionId: `sess-${n}-179600000000${n}`, backend: 'antigravity', backendSessionId: id, accountId: S.id, name: title, nameExplicit: true, cwd: cwdOf(id.slice(0, 1)), mode: 'chat', status: 'stopped', stoppedAt: Date.now() - n * 60000, stopReason: 'ended', endedBy: { kind: 'person', actorId: null, name: null } }));
   }
   ix.close();
-  fs.writeFileSync(path.join(DATA, 'conversation-holders.json'), JSON.stringify({ v: 1, rows: { [`antigravity:${M}`]: { holder: S.id, from: S.id, to: GONE, state: 'moving', wrapper: null, cli: null, at: Date.now(), landedAt: null, said: 'planted by the suite: its target is gone' } } }));
+  fs.writeFileSync(path.join(DATA, 'conversation-holders.json'), JSON.stringify({ v: 1, rows: { [`antigravity:${M}`]: { holder: S.id, from: S.id, to: GONE, state: 'moving', wrapper: null, cli: null, at: Date.now(), landedAt: null, said: 'planted by the suite: its target is gone' },
+    // r11205 N1: G was moved to an account that was REMOVED since — its record names the gone account (the product keeps this state on purpose)
+    [`antigravity:${G}`]: { holder: GONE, from: S.id, to: GONE, state: 'held', wrapper: null, cli: null, at: Date.now() - 60000, landedAt: Date.now() - 50000, said: null } } }));
 }
 
 // ── the hub and the page ──
@@ -165,6 +169,35 @@ const opened4b = await evalJs(`(() => { const d = document.querySelector('.sessi
 const menu4b = await until(() => evalJs(`(() => { const all = document.querySelectorAll('.context-menu'), m = all[all.length - 1]; return m && m.getClientRects().length ? { items: [...m.querySelectorAll('.context-menu-item')].map((x) => x.textContent.trim()), popover: !!document.querySelector('.session-config-popover') } : null; })()`).catch(() => null), 5000, 100);
 ok(opened4b === true && !!menu4b && menu4b.items.some((x) => /Move S \(old\)/.test(x)) && menu4b.popover === false, '…its door closes the popover and opens the billing switcher', { opened4b, menu4b });
 await evalJs(`(() => { document.querySelectorAll('.context-menu').forEach((m) => m.remove()); return true; })()`);
+
+console.log('④c r11205 N1: a conversation whose holder account was REMOVED — Properties and the card\'s popover say so in the resume\'s own words: no select, no raw id, no door');
+const REMOVED = 'The account this conversation lived in was removed — the conversation stays in that account’s own store, so no other account can resume it.';
+await evalJs(`(() => { const row = ${rowsOf}.find((r) => r.backendSessionId === ${JSON.stringify(G)}); if (row) window.app.openSessionProps(row); return !!row; })()`);
+const gone = await until(() => evalJs(`(() => { const el = document.querySelector('[data-held-by=${JSON.stringify(GONE)}]'); if (!el) return null; const r = el.closest('.session-detail-row');
+  return { text: (el.textContent || '').trim(), tag: el.tagName, selects: r ? r.querySelectorAll('select').length : -1, doors: [...document.querySelectorAll('[data-held-why=${JSON.stringify(GONE)}]')].length, idShown: (r ? r.textContent : '').includes(${JSON.stringify(GONE)}) }; })()`).catch(() => null), 10000, 200);
+ok(!!gone && gone.tag !== 'SELECT' && gone.text === REMOVED && gone.selects === 0 && gone.doors === 0 && gone.idShown === false, 'Properties on G (its holder removed): the resume\'s own words as text — no select, no raw id, no door that leads nowhere (RED at c309019c3: an ENABLED select, a pick never used)', gone);
+await evalJs(`(() => { const card = [...document.querySelectorAll('.session-item-card')].find((c) => (c.textContent || '').includes('Clay supplier list')); const b = card && card.querySelector('.session-expand-btn'); if (b && !card.classList.contains('expanded')) b.click(); return !!b; })()`);
+const gearG = await until(() => evalJs(`(() => { const card = [...document.querySelectorAll('.session-item-card.expanded')].find((c) => (c.textContent || '').includes('Clay supplier list')); const g = card && [...card.querySelectorAll('button')].find((b) => b.title === 'Session parameters'); if (!g) return false; g.click(); return true; })()`).catch(() => false), 10000, 200);
+const popG = await until(() => evalJs(`(() => { const p = document.querySelector('.session-config-popover'); if (!p) return null; const rows = [...p.querySelectorAll('.session-config-row')]; const acct = rows.find((r) => (r.querySelector('.session-config-label') || {}).textContent === 'Account'); if (!acct) return null;
+  return { selects: acct.querySelectorAll('select').length, text: ((acct.querySelector('.session-config-held') || {}).textContent || '').trim(), idShown: p.textContent.includes(${JSON.stringify(GONE)}), notes: p.querySelectorAll('[data-held-why]').length }; })()`).catch(() => null), 10000, 200);
+ok(!!gearG && !!popG && popG.selects === 0 && popG.text === REMOVED && popG.idShown === false && popG.notes === 0, '…and the card\'s popover the same: the removed account in the resume\'s own words, never its raw id nor «it resumes there» (RED at c309019c3: the raw id and a sentence that was untrue)', { gearG, popG });
+await evalJs(`(() => { document.querySelectorAll('.session-config-popover').forEach((p) => p.remove()); return true; })()`);
+
+console.log('⑩ r11205 N2: the list\'s poll never waits on a request that does not answer; an older answer arriving last paints nothing');
+const n2 = await evalJs(`(async () => { const sb = window.app.sidebar, real = window.fetch; let release = null, held = false;
+  window.fetch = (u, o) => { if (!held && String(u).startsWith('/api/sessions')) { held = true; return new Promise((res) => { release = res; }); } return real(u, o); };
+  try {
+    const o0 = sb._systemSessions;
+    const p1 = sb.refresh();                         // its request never answers (until it is released below)
+    const p2 = sb.refresh();                         // a newer poll (the tick, a tab's return and a refresh each start one)
+    const done2 = await Promise.race([p2.then(() => true), new Promise((r) => setTimeout(() => r(false), 8000))]);
+    const o1 = sb._systemSessions;
+    if (release) release(new Response(JSON.stringify({ sessions: [] }), { status: 200, headers: { 'content-type': 'application/json' } }));   // the OLDER answer arrives last: an empty list
+    const done1 = await Promise.race([p1.then(() => true), new Promise((r) => setTimeout(() => r(false), 8000))]);
+    return { done2, painted: o1 !== o0 && Array.isArray(o1) && o1.length > 0, done1, kept: sb._systemSessions === o1 && Array.isArray(o1) && o1.length > 0, n: (sb._systemSessions || []).length };
+  } finally { window.fetch = real; } })()`);
+ok(!!n2 && n2.done2 === true && n2.painted === true, 'a poll whose request never answers holds nothing up: a newer poll starts and paints (RED at c309019c3: the one-at-a-time lock made every later poll wait on it)', n2);
+ok(!!n2 && n2.done1 === true && n2.kept === true, '…and the older answer arriving last paints NOTHING (the list stays the newer one: an older answer never paints over a newer one)', n2);
 
 console.log('⑤ r11158: the CARD\'s own «Resume in Chat» (its menu passes the saved pick S) — the create states T and the hub takes it');
 await evalJs(`(() => { window.__sent = []; window.__got = []; const ws = window.app.ws; const orig = ws.send.bind(ws); ws.send = (m) => { try { window.__sent.push(typeof m === 'string' ? JSON.parse(m) : m); } catch { } return orig(m); }; ws.onGlobal((m) => { try { window.__got.push(m); } catch { } }); return true; })()`);

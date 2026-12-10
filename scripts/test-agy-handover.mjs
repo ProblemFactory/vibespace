@@ -312,16 +312,25 @@ console.log('⑪ r11177: a check refusal keeps what it knows of this move (K3); 
   ok(c.ok === true && r3.ok === false && r3.code === 'two-copies' && r3.under === 'other' && whole(W3.S, A3) && !has(W3.T, A3).db, 'K4 (i): a brain under both stores at its rename is refused «two-copies» — never skipped while the database moves on (RED at 6943bf63f: the split)', { r3, S: has(W3.S, A3), T: has(W3.T, A3) });
 }
 {
-  // K6 — the target's folders cannot be made (the store above them is read-only; its sign-in file stays where it is): nothing of this
-  // move stands, so «none» (the row goes back)
+  // K6 (r11205 N7: a block root cannot pass — a folder's mode stops no root runner) — the target's folders cannot be made: their parent
+  // does not exist, so the first mkdir fails before any act of this move: «none» (the row goes back)
+  const HC = require(CHILD);
   const W = world('k6-mkdir'); keepTokens(W);
   const A = ID(); conv(W.S, A); index(W.S, [{ id: A }]);
-  const cli = STORE(W.T);
-  for (const sub of ['conversations', 'brain']) fs.rmSync(path.join(cli, sub), { recursive: true, force: true });
-  fs.chmodSync(cli, 0o500);
-  let m = null;
-  try { m = run('MOVE', args(W, A)); } finally { fs.chmodSync(cli, 0o700); }
-  ok(m && m.ok === false && m.code === 'io' && m.under === 'none' && whole(W.S, A), 'K6: a failure before any act of this move says «none» — the row goes back, never «cut partway» (RED at 6943bf63f: «this»)', m);
+  const c = HC.check(args(W, A));
+  const nowhereDir = path.join(ROOT, 'k6-no-such-parent', 'antigravity-cli');
+  const m = c.ok && typeof HC.moveFrom === 'function' ? HC.moveFrom({ ...c, dst: { ...c.dst, cli: nowhereDir, conv: path.join(nowhereDir, 'conversations'), brain: path.join(nowhereDir, 'brain') } }) : { missing: true, c };
+  ok(m.ok === false && m.code === 'io' && m.under === 'none' && whole(W.S, A), 'K6: a failure before any act of this move says «none» — the row goes back, never «cut partway» (a block no runner passes, root included)', m);
+}
+{
+  // r11205 N6 — a target whose stat FAILS (not «absent») is the failure it is, never «two copies»: its folder stands under a plain file
+  const HC = require(CHILD);
+  const W = world('n6-unread-target'); keepTokens(W);
+  const A = ID(); conv(W.S, A); index(W.S, [{ id: A }]);
+  const c = HC.check(args(W, A));
+  const plain = path.join(ROOT, 'n6-a-plain-file'); fs.writeFileSync(plain, 'not a folder');
+  const r = c.ok ? HC.moveFrom({ ...c, dst: { ...c.dst, brain: plain } }) : { c };
+  ok(r.ok === false && r.code === 'io' && r.under === 'none' && whole(W.S, A), 'N6: a target that cannot be read answers «io», nothing moved (RED at c309019c3: «two-copies»)', r);
 }
 
 console.log('⑦ THE SIGN-IN FILE: never named, never touched');

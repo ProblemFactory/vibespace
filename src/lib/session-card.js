@@ -1099,7 +1099,16 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         // r11177 K1: a conversation that LIVES UNDER ONE ACCOUNT draws no account choice that is not one — the holder in plain words and
         // ONE note (Switch billing moves it; a pick made for it before is said, never dropped in silence)
         const heldBy = heldAccountOfRow(app, s);
-        if (heldBy) {
+        const heldGone = !!heldBy && !acctOpts.some((o) => o.value === heldBy);   // r11205 N1: its holder was REMOVED (no account of this page)
+        if (heldGone) {
+          // r11205 N1: the resume's own words, as text — never a raw id, never «it resumes there», no door that leads nowhere
+          const row = document.createElement('div'); row.className = 'session-config-row';
+          const lbl = document.createElement('span'); lbl.className = 'session-config-label'; lbl.textContent = tr('Account');
+          const val = document.createElement('span'); val.className = 'session-config-held'; val.dataset.heldBy = heldBy; val.dataset.heldGone = '1';
+          val.textContent = tr('The account this conversation lived in was removed — the conversation stays in that account’s own store, so no other account can resume it.');
+          row.append(lbl, val);
+          pop.appendChild(row);
+        } else if (heldBy) {
           const labelOf = (id) => (acctOpts.find((o) => o.value === id) || {}).label || '';
           const row = document.createElement('div'); row.className = 'session-config-row';
           const lbl = document.createElement('span'); lbl.className = 'session-config-label'; lbl.textContent = tr('Account');

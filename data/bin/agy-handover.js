@@ -235,10 +235,13 @@ function moveFrom(c) {
     for (const x of set) {   // each conversation of the set: its brain by rename, its database LAST by a link and then the unlink of the old name
       const sb = path.join(src.brain, x.id), tb = path.join(dst.brain, x.id);
       const SB = lst(sb), TB = lst(tb);
+      // r11205 N6: a stat that FAILED (not «absent») is the failure it is, never «two copies»
+      if ((SB && SB.error) || (TB && TB.error)) return cut('io', `a file of the conversation could not be read (${(SB && SB.error) || TB.error}); nothing more was moved`);
       if (SB && TB) return two('a brain of the conversation stands under both accounts; nothing more was moved');
       if (SB) { fs.renameSync(sb, tb); acted = true; }
       const sd = path.join(src.conv, x.id + '.db'), td = path.join(dst.conv, x.id + '.db');
       const S = lst(sd), T = lst(td);
+      if ((S && S.error) || (T && T.error)) return cut('io', `a file of the conversation could not be read (${(S && S.error) || T.error}); nothing more was moved`);   // r11205 N6
       if (S && !T) { fs.linkSync(sd, td); acted = true; fs.unlinkSync(sd); }
       else if (S && T) {
         if (S.ino === T.ino && S.dev === T.dev) { fs.unlinkSync(sd); acted = true; }   // a move cut between its link and its unlink: the same file

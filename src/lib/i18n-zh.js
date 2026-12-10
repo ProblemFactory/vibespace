@@ -17889,7 +17889,7 @@ export default {
   "It is already on {to}.": "它已经在 {to} 上。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "That account is not one of this instance's Antigravity accounts.": "那个账号不是本实例的 Antigravity 账号。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "{to} is not signed in.": "{to} 未登录。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
-  "Moving to or from this machine's own Antigravity login comes in a later version.": "移入或移出本机自己的 Antigravity 登录将在之后的版本提供。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "It cannot be moved to or from this machine's own Antigravity login yet.": "它暂时还不能移入或移出本机自己的 Antigravity 登录。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "It is running — stop it, then move it.": "它正在运行 — 请先停止，再移动。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Its last start left no record of its program, so it cannot be proven stopped.": "它上次启动没有留下程序记录，所以无法证明它已停止。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "A usage reading of {from} is running and did not end in time — try again in a minute.": "{from} 的用量读取正在进行，且未能及时结束 — 请一分钟后再试。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
@@ -17924,6 +17924,11 @@ export default {
   "Nothing of it was moved, but the record of the move could not be written, so it cannot be resumed yet. Press Switch billing again to settle it.": "它的任何部分都没有被移动，但移动的记录无法写入，所以暂时还不能恢复。请再按一次「切换计费」来处理它。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "The move was cut partway and cannot be finished yet. Press Switch billing again later; until it is finished it cannot be resumed.": "移动中途被打断，暂时还无法完成。请稍后再按一次「切换计费」；完成之前无法恢复。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Its program is running, so the move that was cut cannot be finished yet. Stop it, then press Switch billing again.": "它的程序正在运行，所以被打断的移动暂时无法完成。请先停止它，然后再按一次「切换计费」。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
-  "Its files are under this machine's own login, so it resumes there. Moving it to another account comes in a later version.": "它的文件在这台机器自己的登录下，所以在这里恢复。把它移到另一个账号要等以后的版本。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its files are under this machine's own login, so it resumes there. It cannot be moved to another account yet.": "它的文件在这台机器自己的登录下，所以在这里恢复。它暂时还不能移到另一个账号。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "This is a sub-agent of another conversation: move that conversation, and it comes along.": "这是另一个对话的子代理：移动那个对话，它会一起移过去。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its account is read from the list, which has not answered yet.": "它的账号要等列表回应后才能读到。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "A file beside its database is left from a run of its program, so the move that was cut cannot be finished. It stays unfinished until that file is removed by hand.": "它的数据库旁边留着一次程序运行留下的文件，所以被打断的移动无法完成。在有人手动删除那个文件之前，它会一直保持未完成。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its folder's index now names it a sub-agent of another conversation, so the move that was cut cannot be finished. It stays unfinished until that is set right by hand.": "它的文件夹索引现在把它记为另一个对话的子代理，所以被打断的移动无法完成。在有人手动改正之前，它会一直保持未完成。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "The two accounts now keep their files on different storage, so the move that was cut cannot be finished. It stays unfinished until they share one storage again.": "两个账号现在把文件放在不同的存储上，所以被打断的移动无法完成。在它们重新共用同一个存储之前，它会一直保持未完成。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Another press settled this move meanwhile: it is on {on} now.": "这期间另一次操作已经处理了这次移动：它现在在 {on} 上。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
 };

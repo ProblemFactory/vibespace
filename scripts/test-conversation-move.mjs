@@ -251,7 +251,7 @@ console.log('§2c THE TABLE THROUGH THE JUDGE WITH THE REAL CHILD on scratch fol
 const H8 = require(path.join(REPO, 'src/harnesses/antigravity.js'));
 const realRun = async (bin, args) => { const r = spawnSync(bin, args, { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH || '/usr/bin:/bin', LANG: 'C.UTF-8' } }); return { started: true, code: r.status, stdout: String(r.stdout || '') }; };
 const INDEX_SQL = "CREATE TABLE IF NOT EXISTS `conversation_summaries` (`conversation_id` text,`title` text NOT NULL DEFAULT \"\",`preview` text NOT NULL DEFAULT \"\",`step_count` integer NOT NULL DEFAULT 0,`last_modified_time` datetime NOT NULL,`workspace_uris` text NOT NULL,`status` text NOT NULL DEFAULT \"\",`parent_conversation_id` text NOT NULL DEFAULT \"\",`nesting_depth` integer NOT NULL DEFAULT 0,`last_user_input_time` datetime NOT NULL,PRIMARY KEY (`conversation_id`))";
-function realWorld(tag, { durable = null, accts = accounts, door = null, run = null } = {}) {
+function realWorld(tag, { durable = null, accts = accounts, door = null, run = null, inFlight = () => false } = {}) {
   const d = dataOf('real-' + tag);
   const root = (acct) => path.join(d, 'agy-subs', acct);
   const store = (acct) => path.join(root(acct), '.gemini', 'antigravity-cli');
@@ -272,7 +272,7 @@ function realWorld(tag, { durable = null, accts = accounts, door = null, run = n
   };
   CH.configure({ dataDir: d, writer: null, log: quiet, ...(durable ? { durable } : {}) });
   const calls = [];
-  const J = CM.create({ dataDir: d, accounts: accts, activeSessions: new Map(), log: quiet, heldNow: async (b, id) => RS.heldAccountOf(b, id, [stoppedRow(id, S)]), inFlight: () => false,
+  const J = CM.create({ dataDir: d, accounts: accts, activeSessions: new Map(), log: quiet, heldNow: async (b, id) => RS.heldAccountOf(b, id, [stoppedRow(id, S)]), inFlight,
     keptOf: async () => null, follow: async () => true, run: async (bin, args) => { calls.push(args[1]); return run ? run(bin, args) : realRun(bin, args); }, usageDoor: door, usageBoundMs: 2000 });
   const has = (acct, id) => ({ db: fs.existsSync(path.join(store(acct), 'conversations', id + '.db')), brain: fs.existsSync(path.join(store(acct), 'brain', id)) });
   const mv = (id, what) => fs.renameSync(path.join(store(S), what === 'db' ? 'conversations' : 'brain', what === 'db' ? id + '.db' : id), path.join(store(T), what === 'db' ? 'conversations' : 'brain', what === 'db' ? id + '.db' : id));
@@ -329,7 +329,7 @@ for (const [what, spoil] of [
   fs.writeFileSync(path.join(W.store(S), 'conversations', A + '.db-journal'), 'hot');
   const r = await W.J.move({ backend: B, id: A, to: T });
   const row = W.H.rowOf(B, A);
-  ok(r.ok === false && row && row.state === 'moving' && W.has(T, A1).db && r.said === 'The move was cut partway and cannot be finished yet. Press Switch billing again later; until it is finished it cannot be resumed.', 'K3 / K5: a check refusal beside a part this move moved keeps the row MOVING, said in one true sentence (RED at 6943bf63f: the row went back on Work S with the sub-agent under Home T, «Resume it on Work S… It stays on Work S.»)', { r, row });
+  ok(r.ok === false && row && row.state === 'moving' && W.has(T, A1).db && r.said === 'A file beside its database is left from a run of its program, so the move that was cut cannot be finished. It stays unfinished until that file is removed by hand.', 'K3 / K5 / r11205 N3: a check refusal beside a part this move moved keeps the row MOVING, said in one TRUE sentence — what stands, cleared by hand (RED at 6943bf63f: the row went back on Work S with the sub-agent under Home T; at c309019c3: «press again later», a dead end)', { r, row });
 }
 
 console.log('§2d THE ORDER AND THE FENCES (r11128: the row before the child, R1, R4, R6, R8, the person gate)');
@@ -374,6 +374,37 @@ console.log('§2d THE ORDER AND THE FENCES (r11128: the row before the child, R1
   const r2 = await W2.J.move({ backend: B, id: A2, to: T });
   const row2 = W2.H.rowOf(B, A2);
   ok(r2.ok === false && r2.code === 'unfinished' && r2.said === WORDS_K2 && row2 && row2.state === 'moving' && W2.has(S, A2).db, 'K2: the target gone after the row, its back not landed — said as it is (RED at 6943bf63f: «… It stays on Work S.» over a moving row)', { r2, row2 });
+}
+{
+  // r11205 N5: a going back that answers false because ANOTHER writer settled the row meanwhile (not a write that did not land) — said
+  // as the row now is, never «the record could not be written»
+  const W = realWorld('n5-settled'); const A = ID(); W.conv(A);
+  await W.H.beginMove(B, A, { from: S, to: T });
+  const realBack = W.H.back;
+  W.H.back = async (...a) => { await W.H.land(B, A); return realBack.apply(W.H, a); };   // another writer lands it first
+  let r = null; try { r = await W.J.move({ backend: B, id: A, to: T }); } finally { W.H.back = realBack; }
+  ok(r && r.ok === false && r.code === 'settled-meanwhile' && r.said === 'Another press settled this move meanwhile: it is on Home T now.' && W.H.rowOf(B, A).state === 'held', 'N5: a going back that found the row settled by another writer says the row as it now is (RED at c309019c3: «… the record of the move could not be written …»)', r);
+}
+{
+  // r11205 N7: K2's THIRD place — a resume raced the row, and the back's write did not land: said as it is
+  let n3 = 0, raced = false;
+  const W = realWorld('k2-raced-back', { durable: () => Promise.resolve(++n3 === 1), inFlight: () => raced });
+  const A = ID(); W.conv(A);
+  const realBegin = W.H.beginMove;
+  W.H.beginMove = async (...a) => { const x = await realBegin.apply(W.H, a); raced = true; return x; };   // a resume begins right after the row
+  let r = null; try { r = await W.J.move({ backend: B, id: A, to: T }); } finally { W.H.beginMove = realBegin; }
+  const row = W.H.rowOf(B, A);
+  ok(r && r.ok === false && r.code === 'unfinished' && r.said === 'Nothing of it was moved, but the record of the move could not be written, so it cannot be resumed yet. Press Switch billing again to settle it.' && row && row.state === 'moving' && W.has(S, A).db, 'K2 at its third place: a resume raced the row, the back not landed — said as it is, the row moving', { r, row });
+}
+{
+  // r11205 N7: the start's recovery where the row cannot be read — logged «unread» (it still moves), never «gone»
+  const W = realWorld('recover-unread'); const A = ID(); W.conv(A);
+  await W.H.beginMove(B, A, { from: S, to: T });
+  const realRow = W.H.rowOf;
+  W.H.rowOf = () => { throw new Error('the record cannot be read'); };
+  let out = null; try { out = await W.J.recover(); } finally { W.H.rowOf = realRow; }
+  const mine = (out || []).find((x) => x.key === `${B}:${A}`);
+  ok(!!mine && mine.state === 'unread' && W.H.rowOf(B, A).state === 'moving', 'the start\'s recovery: a row that cannot be read is «unread» and left moving — never «gone» (RED at c309019c3: «gone»)', out);
 }
 {
   // r11177 K9: the wait for a running usage read of the source comes FIRST, then the check (it reads the folder's index), then the row
