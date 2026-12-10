@@ -243,7 +243,7 @@ console.log('⑨ every answer of the holder check, one table — and the page\'s
       `the page's half, as behaviour: a card shown running says «Rescuing», then leaves it with its outcome told ONCE (${A.seenTold}, again ${A.seenTwice}); a fresh page told nothing (${fresh}); the presser's page leaves the telling to its press's reply (${mine}) — RED (each rule cut, a copy): the fresh page told (${freshR}), the presser told by the list too (${mineR})`, JSON.stringify({ A, fresh, pressMarked, mine, freshR, mineR }));
   } finally { if (doc0 === undefined) delete globalThis.document; else globalThis.document = doc0; }
   // r10792 R2: A PRESS REFUSED BEFORE ANY MARK LEAVES NOTHING BEHIND ON THE PAGE — no entry walked at every poll, none swallowing a later end
-  const KEEPS_CUT = anchored(RMS, "  if (marked === false) { own.delete(sid); if (!(latest[sid] && latest[sid].state === 'running')) seen.delete(sid); }\n  else if (toldHere)", "  if (toldHere)", 'a refused press leaves nothing');
+  const KEEPS_CUT = anchored(RMS, "  if (marked === false) own.delete(sid);\n  else if (toldHere)", "  if (toldHere)", 'a refused press leaves nothing');
   const D = await pageOf(RMS, 'page-d'), DR = await pageOf(KEEPS_CUT, 'page-d-red');
   let walks = 0;
   globalThis.document = { createElement: () => ({ className: '', textContent: '' }), querySelectorAll: () => { walks++; return cardsNow; } };
@@ -259,8 +259,8 @@ console.log('⑨ every answer of the holder check, one table — and the page\'s
   };
   try {
     const g = await refusedThenLater(D), gr = await refusedThenLater(DR);
-    ok(g.idleWalks === 0 && g.told === 1 && gr.idleWalks > 0 && gr.told === 0,
-      `r10792 R2: a press refused before any mark leaves nothing on the page — no walk at the polls after (${g.idleWalks}), a later rescue seen running is told (${g.told}) — RED (the entry kept, a copy): every poll walks the page (${gr.idleWalks}) and the later end is never told (${gr.told})`);
+    ok(g.idleWalks === 0 && g.told === 1 && gr.idleWalks > 0,
+      `r10792 R2: a press refused before any mark leaves nothing on the page — no walk at the polls after (${g.idleWalks}), a later rescue seen running is told (${g.told}) — RED (the entry kept, a copy): the poll walks the page (${gr.idleWalks}); since r11055 F1 an answered press with no mark is forgotten at that poll, so the later end is told there too (${gr.told})`);
   } finally { if (doc0 === undefined) delete globalThis.document; else globalThis.document = doc0; }
   // 主开发 r10990 (MUST): WHAT A PAGE TELLS IS ONE PURE FUNCTION — tellOf(the mark now, what this page told for THAT mark, this page's tie)
   // — never the order the copies arrived in. THE TABLE of every order of sightings, each row through its own page: what is told (toasts),
@@ -288,13 +288,25 @@ console.log('⑨ every answer of the holder check, one table — and the page\'s
       ['seen: running, ended, late — then a LATER rescue seen running ends', ['RUN', 'END_P', 'LATE', 'RUN2', 'END2'], 3, null],
       ['pressed: reply, LATE FIRST — then a LATER rescue seen running ends', ['press', 'reply', 'LATE', 'RUN2', 'END2'], 2, null],
       ['never seen: ended, late — then a LATER rescue seen running ends', ['END_P', 'LATE', 'RUN2', 'END2'], 1, null],
+      // 主开发 r11055 F1: A PRESS ALREADY ANSWERED IS OWED NOTHING ONCE NO MARK STANDS; F2: a press binds by its REPLY's mark (reply2: the later one's)
+      ['pressed: reply, no mark (a hub restart inside one poll)', ['press', 'reply', null], 0, null],
+      ['pressed: reply, no mark — then a LATER rescue seen running ends', ['press', 'reply', null, 'RUN2', 'END2'], 1, null],
+      ['pressed: reply, late — then a LATER rescue PRESSED here while the first\'s late word stands', ['press', 'reply', 'LATE', 'press', 'LATE', 'reply2', 'END2'], 1, null],
+      ['pressed, seen running, hidden, back after the two minutes (no mark)', ['press', 'RUN', 'reply', null], 0, null],
+      ['a page opened after the end', ['LATE'], 0, 'late'],
+      ['pressed: an answer in flight carries an OLDER rescue\'s late end, then its own reply and end', ['press', 'LATE', 'reply2', 'LATE', 'END2'], 0, null],
     ];
+    // r11055 RED (the tip's binding, a copy): a press bound to the first mark the list shows, its reply's mark unread, a replied press kept unbound
+    const BIND_RED = anchored(anchored(anchored(RMS, "  else if (toldHere) { o.replied = true; if (Number.isFinite(since)) o.since = since; }", "  else if (toldHere) o.replied = true;", 'F2 the reply binds'),
+      "    if (o && r && o.since != null && r.since > o.since) own.delete(sid);", "    if (o && r && o.since == null && r.since !== o.before) o.since = r.since;\n    if (o && r && o.since != null && r.since !== o.since) own.delete(sid);", 'F2 the first mark binds'),
+      "    const rel = mine ? (!mine.replied ? 'waiting' : mine.since == null || !r ? 'none' : bound(mine.since) ? 'replied' : 'waiting') : bound(seen.get(sid)) ? 'seen' : 'none';",
+      "    const rel = mine ? (mine.since == null ? 'waiting' : bound(mine.since) ? (mine.replied ? 'replied' : 'waiting') : 'none') : bound(seen.get(sid)) ? 'seen' : 'none';", 'F1 the answered press kept');
     const MARKS = { RUN, END_P, LATE, RUN2, END2 };
     const rowOn = async (src, tag, steps) => {
       const M = await pageOf(src, tag); let n = 0; M._setToastForTest(() => { n++; });
       const card = mkCard(tid); cardsNow = [card];
       for (const st of steps) {
-        if (st === 'press') M.noteOwnRescue(tid); else if (st === 'reply') M.endOwnRescue(tid, true); else if (st === 'lost') M.endOwnRescue(tid, false);
+        if (st === 'press') M.noteOwnRescue(tid); else if (st === 'reply') M.endOwnRescue(tid, true, { since: S0 }); else if (st === 'reply2') M.endOwnRescue(tid, true, { since: S1 }); else if (st === 'lost') M.endOwnRescue(tid, false);
         else M.applyRescues(G(st == null ? null : MARKS[st]));
       }
       const late = card.kids.find((k) => k.className === 'rescue-late');
@@ -310,6 +322,8 @@ console.log('⑨ every answer of the holder check, one table — and the page\'s
         if (r.told !== wantTold || r.own !== 0 || r.seen !== 0 || (wantCard === 'late' && r.card !== 'late')) wrong.push(`${name}: told ${r.told} (want ${wantTold}), kept own ${r.own} · seen ${r.seen}, card ${r.card}`);
       }
       const red = await rowOn(LATE_RED, 'table-red', ['press', 'reply', 'LATE']);
+      const redF1 = await rowOn(BIND_RED, 'table-red-f1', ['press', 'reply', null, 'RUN2', 'END2']), redF2 = await rowOn(BIND_RED, 'table-red-f2', ['press', 'LATE', 'reply2', 'LATE', 'END2']);
+      ok(redF1.told === 0 && redF2.told === 1, `r11055 F1 / F2 RED (the tip's binding, a copy): an answered press with no mark kept and bound to the LATER rescue — its end told ${redF1.told} time(s) (want 1); a press bound to an OLDER mark in flight — that rescue's late word told ${redF2.told} time(s) (want 0)`);
       ok(wrong.length === 0 && red.told === 0 && red.own === 1,
         `r10990 THE TABLE OF SIGHTINGS (${ROWS.length} orders, one pure function): every order tells what it owes once and forgets its entries; the late word is the card's own line — RED (the tip's rule, a copy): «late first» on the presser's page told ${red.told}, its entry kept (${red.own})`, wrong.join(' | ') || seenRows.join(' | '));
     } finally { if (doc0 === undefined) delete globalThis.document; else globalThis.document = doc0; }
@@ -449,6 +463,81 @@ console.log('⑩ the follow\'s follow (主开发 r10792): the must, the shared p
       && !!lr.again && !lr.again.err,
       `r10990: the late look holds the one-at-a-time guard — the same file's press refused by name («${L.again.err && L.again.err.message.slice(0, 110)}…»), another conversation's too; after its outcome the same file is taken — RED (the tip, a copy): the same file's press TAKEN while its late look runs (${lr.again && lr.again.err ? lr.again.err.code : 'taken'})`,
       JSON.stringify({ again: L.again.err && L.again.err.code, other: L.other && L.other.err && L.other.err.code, late: L.v && L.v.outcome && L.v.outcome.late, after: L.after.err && L.after.err.message }));
+  }
+  const lateOf = async (viewOf, cid, ms = 2000) => { let v = null; for (let k = 0; k * 5 < ms; k++) { v = viewOf()[cid]; if (v && v.outcome && v.outcome.pending === false) return v; await sleep(5); } return { ...(v || {}), timedOut: true }; };   // a wait that runs out says so (§2p)
+  // 主开发 r11055 F3: WORDS THAT ARE TRUE WHILE A LATE LOOK WAITS — A's swap answers late while B's rescue runs (its backup held): A's look is
+  // QUEUED behind B. A's press is told its look waits for B (B's latest end, the look's own bound) — never «has not returned»; a third
+  // conversation's press is told the end it can really start after (B's end, then the queued look's bound). F2's hub half: the refusal after
+  // the mark names its start; F6: the swap's promise says for how long. RED (the tip's words, a copy): «has not returned», no queued bound
+  {
+    const F3_RED = MR.write(TS_REL, anchored(anchored(TSS, /    if \(pend && pend\.done\) \{[^\n]*\n/, '', 'F3 the waiting look said'), "${m.latest ? thenQ(m.latest) : ''}", '', 'F3 the third press'), 'f3-red');
+    const f3 = async (S, viewOf) => {
+      const a = scene(), bb = scene(), c = scene(), gate = { swap: null, backup: null };
+      const callA = inPlace(W, async (op) => (op === 'swap' && !gate.swapGone ? new Promise((res, rej) => { gate.swap = { res, rej }; }) : undefined));
+      const callB = inPlace(W, async (op, q) => (op === 'backup' && !gate.backupGone ? new Promise((res) => { gate.backup = { res, q }; }) : undefined));
+      const ra = await tryRescue(a, { ask: nobody, call: callA, bounds: { swapMs: 300 } }, S);
+      const rbP = tryRescue(bb, { ask: nobody, call: callB }, S);
+      for (let k = 0; k < 400 && !gate.backup; k++) await sleep(5);   // B runs: its backup asked (a fact)
+      gate.swapGone = true; if (gate.swap) gate.swap.rej(Object.assign(new Error('released'), { code: 'RELEASED' }));   // A's swap answers late: its look QUEUED behind B
+      await sleep(30);
+      const pa = await tryRescue(a, { ask: nobody, call: callA }, S), pc = await tryRescue(c, { ask: nobody }, S);
+      gate.backupGone = true; if (gate.backup) gate.backup.res(W.runOp('backup', gate.backup.q).result);
+      const rb = await rbP, v = await lateOf(viewOf, a.cid);
+      return { ra, pa, pc, rb, v };
+    };
+    const N = await f3(svc, () => TSM.rescuesView()), FR = require(F3_RED), R3 = await f3(svcOf(F3_RED), () => FR.rescuesView());
+    ok(!!N.pa.err && N.pa.err.code === 'rescue-pending' && /waits for another conversation's rescue/.test(N.pa.err.message) && /at the latest/.test(N.pa.err.message) && /then runs within \d+ s/.test(N.pa.err.message) && !/has not returned/.test(N.pa.err.message)
+      && !!N.pc.err && N.pc.err.code === 'rescue-busy' && /1 late look\(s\) of an ended rescue/.test(N.pc.err.message) && /a press is taken after/.test(N.pc.err.message)
+      && !N.rb.err && !!N.v && /nothing was replaced/.test((N.v.outcome && N.v.outcome.late) || '')
+      && !!R3.pa.err && /has not returned/.test(R3.pa.err.message) && !!R3.pc.err && !/a press is taken after/.test(R3.pc.err.message),
+      `r11055 F3: a press while its late look WAITS is told so («${N.pa.err && N.pa.err.message.slice(0, 120)}…»); a third conversation's press is told the end it can really start after; the look runs after B and says which file stands — RED (the tip, a copy): «has not returned», no queued bound`,
+      JSON.stringify({ pa: N.pa.err && N.pa.err.message, pc: N.pc.err && N.pc.err.message, rb: N.rb.err && N.rb.err.message, late: N.v && N.v.outcome, red: R3.pa.err && R3.pa.err.message }));
+    ok(!!N.ra.err && N.ra.err.code === 'swap-no-answer' && Number.isFinite(N.ra.err.since) && !!N.v && N.ra.err.since === N.v.since && !N.rb.err && !!N.rb.r && Number.isFinite(N.rb.r.since) && N.rb.r.since > N.ra.err.since,
+      'r11055 F2 (the hub\'s half): a press\'s reply names its mark\'s start — the refusal after the mark (swap-no-answer) and the success alike', JSON.stringify({ ra: N.ra.err && N.ra.err.since, mark: N.v && N.v.since, rb: N.rb.r && N.rb.r.since }));
+    ok(!!N.ra.err && /once that step has returned, for 2 minutes after \(a restart of the hub before then forgets it; its journal keeps the line\)/.test(N.ra.err.message),
+      'r11055 F6: the swap\'s promise says for how long the card says which file stands (the two minutes the hub keeps the mark)', N.ra.err && N.ra.err.message);
+  }
+  // 主开发 r11055 F4: A LATE LOOK QUEUED BEHIND A RESCUE THAT ENDED AT ITS BOUND — rejected when the pool ended that worker (never started) —
+  // is asked ONCE more on the fresh worker, inside its own bound, and says which file stands. RED (the tip, a copy): «could not be made»
+  {
+    const F4_RED = MR.write(TS_REL, anchored(TSS, /      if \(e && \(e\.neverStarted \|\| e\.notTaken\) && Date\.now\(\) - t0 < b\.ownMs\)[^\n]*\n/, '', 'F4 asked once more'), 'f4-red');
+    const f4 = async (S, viewOf) => {
+      const a = scene(), gate = { swap: null, tries: 0 };
+      const call = inPlace(W, async (op, q) => {
+        if (op === 'swap' && !gate.swapGone) return new Promise((res, rej) => { gate.swap = { res, rej }; });
+        if (op === 'look' && q.tmp && gate.swapGone && gate.tries++ === 0) throw Object.assign(new Error('the rescue worker was ended under it'), { neverStarted: true });
+        return undefined;
+      });
+      const ra = await tryRescue(a, { ask: nobody, call, bounds: { swapMs: 300 } }, S);
+      gate.swapGone = true; if (gate.swap) gate.swap.rej(Object.assign(new Error('released'), { code: 'RELEASED' }));
+      return { ra, v: await lateOf(viewOf, a.cid), tries: gate.tries };
+    };
+    const N = await f4(svc, () => TSM.rescuesView()), FR = require(F4_RED), R4 = await f4(svcOf(F4_RED), () => FR.rescuesView());
+    ok(!!N.v && /nothing was replaced/.test((N.v.outcome && N.v.outcome.late) || '') && N.tries === 2 && !!R4.v && /could not be made/.test((R4.v.outcome && R4.v.outcome.late) || '') && R4.tries === 1,
+      `r11055 F4: the late look rejected «never started» is asked once more on the fresh worker (${N.tries} asks) and says which file stands — RED (the tip, a copy): «could not be made» (${R4.tries} ask)`,
+      JSON.stringify({ now: N.v && N.v.outcome, red: R4.v && R4.v.outcome }));
+  }
+  // 主开发 r11055 F5: AN OUTCOME ON EVERY ROAD — a late look that THROWS (here: its look's answer cannot be read) sets its late word before the
+  // file's pending state leaves. RED (the tip, a copy): the mark stays «pending», no word
+  {
+    const F5_RED = MR.write(TS_REL, anchored(TSS, /    if \(mark\.outcome && mark\.outcome\.pending\) \{ mark\.outcome = \{ \.\.\.mark\.outcome, late: `rescue: the rescue's \$\{step\} answered late, and the look at which file stands failed[^\n]*\n/, '', 'F5 an outcome on every road'), 'f5-red');
+    const f5 = async (S, viewOf) => {
+      const a = scene(), gate = { swap: null };
+      const call = inPlace(W, async (op, q) => {
+        if (op === 'swap' && !gate.swapGone) return new Promise((res, rej) => { gate.swap = { res, rej }; });
+        if (op === 'look' && q.tmp && gate.swapGone) return { get at() { throw new Error('a look that cannot be read'); } };
+        return undefined;
+      });
+      const ra = await tryRescue(a, { ask: nobody, call, bounds: { swapMs: 300 } }, S);
+      gate.swapGone = true; if (gate.swap) gate.swap.rej(Object.assign(new Error('released'), { code: 'RELEASED' }));
+      const v = await lateOf(viewOf, a.cid, 800);
+      return { ra, v, pendingNow: (await tryRescue(a, { ask: nobody, call }, S)).err };
+    };
+    const N = await f5(svc, () => TSM.rescuesView()), FR = require(F5_RED), R5 = await f5(svcOf(F5_RED), () => FR.rescuesView());
+    ok(!!N.v && N.v.outcome && N.v.outcome.pending === false && /the look at which file stands failed \(a look that cannot be read\) — press Rescue again to look/.test(N.v.outcome.late || '')
+      && !!R5.v && R5.v.outcome && R5.v.outcome.pending === true && !R5.v.outcome.late,
+      'r11055 F5: a late look that throws sets its late word (the look failed, press again) before the file\'s pending state leaves — RED (the tip, a copy): the mark stays «pending», no word',
+      JSON.stringify({ now: N.v && N.v.outcome, red: R5.v && R5.v.outcome }));
   }
 }
 for (const x of copiesCensus(MR.files, MR.dir, REPO, { minCopies: 1, label: '' })) ok(x.pass === true, x.name + (x.pass ? '' : ' — ' + x.detail));
