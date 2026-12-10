@@ -912,6 +912,40 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const j1 = K.verdictJudged(vNone, { ranDriver: true }), j2 = K.verdictJudged(vNone, { ranDriver: false }), j3 = K.verdictJudged(vimm), j4 = K.verdictJudged(vClean), j5 = K.verdictJudged(v1);
     ok(j1.judged && !j1.pass && /named NOTHING while a real driver ran/.test(j1.text) && !j2.judged && j3.judged && !j3.pass && j4.judged && j4.pass && j5.judged && !j5.pass && /r9727: a daemon it named and LEFT still stands/.test(j5.text),
       'r8537 / r9727: verdictJudged — nothing named while a real driver ran is RED; nothing named with no driver is said; a standing process is red; a daemon named and LEFT that still stands is red; nought standing and nought left passes');
+    // 主开发 r11195 (row 2976: test-browser-daemon at the train's tip, red — the product's Stop now ends what the run started, so nothing
+    // stood to name): «named nothing» is GREEN only on POSITIVE EVIDENCE OF A CLEAN END — the records read, holding a daemon with its start,
+    // every one judged no longer its recorded process, and the driver's own answer READ for each, naming no daemon. Else it stays red
+    const gA = put(n(82), 108300), gB = put(n(83), 108400);
+    const twoGone = () => reg({ ga: rec(gA.pid, '77', path.join(SOCK, 'b'), { ns: 'vs-e' }), gb: rec(gB.pid, '78', path.join(SOCK, 'd'), { ns: 'vs-f' }) });   // each start not its pid's: gone
+    const answersNone = () => ({ status: 0, stdout: JSON.stringify({ success: true, data: { active: false } }) + '\n' });
+    const deafDriver = () => ({ status: null, error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }), stdout: '' });
+    const asked = [];
+    const endOf = (h, run, Km = K) => { Km.holdBrowserRecords(h, KR, [DATA], q); Km.askGoneRecords(h, { bin: '/stand-in/agent-browser', env: {}, roots: KR, ...q, run: (b, args, x) => { asked.push(x.env.AGENT_BROWSER_SESSION); return run(); } }); return Km.verdictJudged(Km.verdict(h), { ranDriver: true, evidence: h.ev }); };
+    twoGone();
+    const hC = held(), jC = endOf(hC, answersNone);
+    ok(jC.judged && jC.pass && /the product ended what the run started: 2 recorded daemon\(s\) read, each no longer its recorded process, and the driver's own answer for each of their sessions names no daemon \(2 answered\)/.test(jC.text) && hC.ev.read === 1 && hC.ev.gone.length === 2 && JSON.stringify(asked.slice(-2).sort()) === JSON.stringify(['vs-e', 'vs-f']),
+      'r11195: «named nothing» GREEN on positive evidence — the store read, two recorded daemons each no longer its recorded process, the driver asked in each record\'s own namespace and its answer read: names none — said with its counts', { text: jC.text, ev: hC.ev });
+    const jNoEv = K.verdictJudged(K.verdict(held()), { ranDriver: true }), jEmpty = K.verdictJudged(K.verdict(held()), { ranDriver: true, evidence: held().ev });
+    reg({ ga: rec(gA.pid, '77', path.join(SOCK, 'b'), { ns: 'vs-e' }), nostart: rec(n(84), null, path.join(SOCK, 'g'), { ns: 'vs-g' }) });   // one daemon recorded with no start: never judged
+    const hU = held(), jU = endOf(hU, answersNone);
+    twoGone();
+    const hD = held(), jD = endOf(hD, deafDriver);
+    ok(jNoEv.judged && !jNoEv.pass && /named NOTHING while a real driver ran$/.test(jNoEv.text) && !jEmpty.pass && /\(no record of the run was read\)/.test(jEmpty.text) && !jU.pass && /\(1 record\(s\) could not be judged\)/.test(jU.text) && !jD.pass && /\(the driver did not answer for 2 recorded session\(s\)\)/.test(jD.text),
+      'r11195: «named nothing» stays RED with no evidence handed (every other suite as it was), with no record read, with a record that could not be judged, and with the driver\'s answer not read — each said by name', { jNoEv: jNoEv.text, jEmpty: jEmpty.text, jU: jU.text, jD: jD.text });
+    // ITS REDS, by a copy each: the law with one of its three pieces taken out reads the same scene GREEN
+    const pRead = plant('clean-read', "  if (!(x.read > 0)) return { clean: false, why: 'no record of the run was read' };\n", '');
+    const pJudged = plant('clean-judged', "  if (x.unjudged > 0) return { clean: false, why: `${x.unjudged} record(s) could not be judged` };\n", '');
+    const pAnswer = plant('clean-answer', "  if (x.unanswered > 0) return { clean: false, why: `the driver did not answer for ${x.unanswered} recorded session(s)` };\n", '');
+    const KRead = await import(pathToFileURL(pRead).href), KJudged = await import(pathToFileURL(pJudged).href), KAnswer = await import(pathToFileURL(pAnswer).href);
+    const unread = { read: 0, unjudged: 0, gone: [{ profileId: 'bp-x', pid: n(85), socketDir: path.join(SOCK, 'c'), ns: 'vs-h' }], answeredNone: 1, answeredSome: 0, unanswered: 0 };   // what a reader that read no store would hand
+    reg({ ga: rec(gA.pid, '77', path.join(SOCK, 'b'), { ns: 'vs-e' }), nostart: rec(n(84), null, path.join(SOCK, 'g'), { ns: 'vs-g' }) });
+    const jRU = endOf(KJudged.createHeld(q), answersNone, KJudged);
+    twoGone();
+    const jRD = endOf(KAnswer.createHeld(q), deafDriver, KAnswer);
+    ok(K.verdictJudged(K.verdict(held()), { ranDriver: true, evidence: unread }).pass === false && KRead.verdictJudged(KRead.verdict(KRead.createHeld(q)), { ranDriver: true, evidence: unread }).pass === true,
+      'RED (a copy without «the records were read»): evidence from no store read passes — the leg above would be red');
+    ok(jRU.pass === true, 'RED (a copy without «every record judged»): a record that could not be judged passes — the leg above would be red', jRU.text);
+    ok(jRD.pass === true, 'RED (a copy without «the driver\'s answer received»): a driver that did not answer passes — the leg above would be red', jRD.text);
     // r8647 / r8655: THE ONE SINGLE-IDENTITY ENVIRONMENT READ — only the named parts of ONE process's environment, its start read
     // before and after the read; over the stand-in /proc of the run's own folder and the stand-in table
     const EP = n(70), eid = put(EP, 7070), eo = { proc: tab, procRoot: FP };

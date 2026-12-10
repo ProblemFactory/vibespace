@@ -28,7 +28,7 @@ import { scratch, freePort, endRootedProcesses, driverArgs } from './scratch.mjs
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { createHeld, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9638): the end holds what the run starts
+import { createHeld, holdBrowserRecords, holdSocketDaemons, askGoneRecords, endHeld, verdict, verdictJudged , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9638): the end holds what the run starts
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
@@ -63,6 +63,9 @@ function theEnd() {
   if (endDone) return endDone;
   try { landedU5b(); const ds = []; for (const d of fs.readdirSync(ROOT, { withFileTypes: true })) if (d.isDirectory() && fs.existsSync(path.join(ROOT, d.name, 'data', 'browser-profiles.json'))) ds.push(path.join(ROOT, d.name, 'data')); if (ds.length) holdBrowserRecords(held, ROOT, ds); } catch (e) { console.error(`  the end's read of the keepers' records: ${e && e.message}`); }
   try { holdSocketDaemons(held, { bin: REAL_AB, env: BASE_ENV, roots: [ROOT] }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }
+  // 主开发 r11195: the driver's own answer for each daemon the records name that is gone already (the product's Stop ends what it runs, by
+  // proof: B-346d) — the evidence of a clean end, read before anything is ended
+  try { askGoneRecords(held, { bin: REAL_AB, env: BASE_ENV, roots: [ROOT] }); } catch (e) { console.error(`  the end's ask for the recorded sessions: ${e && e.message}`); }
   let ended = { signalled: [], hard: [] }; try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
   endDone = { ended, v: verdict(held) };
   return endDone;
@@ -291,7 +294,7 @@ console.log('— Ⓓ a server restart on the scope road: the daemon outlives the
 {
   const E = theEnd();
   console.log(`the end: ${E.ended.signalled.length} process(es) the run held ended by pid + start time (${E.ended.hard.length} by the hard signal) — ${E.v.line}`);
-  const vj = verdictJudged(E.v, { ranDriver: !!REAL_AB && !!ver });
+  const vj = verdictJudged(E.v, { ranDriver: !!REAL_AB && !!ver, evidence: held.ev });   // 主开发 r11195: «named nothing» green only on the evidence of a clean end
   if (vj.judged) ok(!!vj.pass, vj.text, E.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`)); else console.log(vj.text);
 }
 pages.close();
