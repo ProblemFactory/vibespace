@@ -1078,6 +1078,8 @@ WHAT A PERSON SEES: a destroyed transfer is a failed download in the browser's o
 THE FIVE READS THAT ENDED THE HUB, who can send each (r11079): a plugin's theme file, its client module and its ui files — a signed-in page (or anyone, on a VibeSpace with no sign-in); a published file — anyone with its link; the node runtime for a machine's installer — anyone who reaches the hub. On the release (.441) their ONE listener is src/server/read-refusal.js `readFault`; ON THE TRAIN their ONE reader is src/server/file-reply.js `fileReader` (主开发 r9801 (4), r10528 R2) — the same law, and the train form keeps the train's (no second listener): before the first byte a refusal that carries NO HEADER OF THE BODY IT DID NOT SEND (length, type, name withdrawn — a stated length with no body left a kept connection waiting), after a byte the reply destroyed; a window's picture and a held loop's profile withdraw their own header the same way (r11079 (d)). This machine's zip ended before its first byte is a refusal by name, its name and type withdrawn (r11079 (e); on the train src/server/file-reply.js `zipReply`, r10528 R1, which also tells the person what a finished archive left out); the capped pull's cat that ends non-zero after bytes is never handed on (r11079 (g); an archive entry's program keeps its own law — an unzip's 1 is a warning with a whole output).
 NOT IN THIS UNIT: the remote road honours no Range (every seek of a video asks the whole file again) — for the train.
 
+- (2026-12-08) A COPY ENDED ITS ORIGINAL's BROWSER BY A SHARED MARK (B-456e, 主开发 r10242 / r10248). 不变量 = ended only as its recorded process or by THIS hub's id on its command line while settled; the load proves by the same file; the unproven listed with an End (kb-bugfix-invariants)
+- (2026-12-10) THE ATTACH WITNESS WAS UNTRUE ON THE VENDOR's CHROME (B-456e, 主开发 r11135 / r11138). 不变量 = an attach browser is this hub's by the folder it RUNS IN (device+inode); a release's, by the file it or a child holds; a gone daemon's, by its browser's config (kb-bugfix-invariants)
 ## ONE OVERSIZED OR DAMAGED MESSAGE ON A PAGE's LIVE SOCKET COULD END THE WHOLE HUB (row B-e351, 主开发 r10134, lane bl-scratch — a hotfix on the release; found by two readers of the stream class's round)
 - **The fault:** src/ws-handler.js's connection handler gave the page's socket listeners for pong, message and close — none for error. The socket library (8.20.0) closes a socket on a receiver fault (a message over its bound, a frame that breaks the protocol, text that is not valid UTF-8) AND emits an error on it. Nobody listening, the runtime throws it; server.js's handler for an uncaught throw ends the hub (every person's sessions; the vault locked at the restart). Only a signed-in page could set it off: an accident class (one very large paste as one message; one frame damaged by a proxy).
 - **The cure:** src/server/live-socket.js `holdSocket(ws, what)` — the socket's error held from its creation: a fault ends THAT socket (a receiver fault's close is already the library's: its 1009 / 1007 goes out) and is said ONCE with its code; a site whose own listener already says it (`saysItself`) is spoken for by it. Held at the page socket (the connection handler's first listeners), the device dial-in (server.js), the desktop stream and the browser live view (their accepts). The payload bound's default is not changed (the owner's).
@@ -1127,7 +1129,6 @@ NOT IN THIS UNIT: the remote road honours no Range (every seek of a video asks t
 **不变量.** The chat's order is the order the agent lived — on every harness, by one rule read from the chip: a message the agent has not been handed is drawn below everything it has done since, and takes its place when it is handed over, at the head of the turn that takes it. A live view and a rebuild apply the same rule to the same records. **The end closes the turn whatever bubbles stand in it, and a dead process's turn ends at the next process's first record** (r10099) — only after an earlier `session` naming the same conversation (r10210: a new conversation's FIRST `session` can come inside turn 1; that turn is alive), a belt no production road reaches today (every resume is a new session and journal). A control's words name what it does on THIS harness, and a stop asks once — judged when it is pressed. Residual: a lost `queue_changed` now leaves the bubble held at the tail below later turns (before: a stale chip in place) — the cure, a queue restated as a level at every attach, is the hub's row; a peer's message or a notification queued beside a person's is drawn where it arrived, above the person's waiting message — the cure is the wrapper's shared id (lane bl-windows). **U2: a bubble lands on a positive record, a leaving is said by its why, a wait says only what the records witnessed (its turn's age, the subagents it started) and never life, and a message still waiting when its session ends was not delivered — at an end the hub states, never at a mark that says it may still run (r10403).** **U3: a frame is a message too — it waits where the agent has not taken it and lands where it does, by its record's id; a frame left unwritten says it was handed back and nothing it cannot promise; a step the agent marked as an error is said once, small, in its place, with only the words the record holds; and (its follow) a peer's words are the person's to steer nowhere — one gate says so for the chip and the strip alike** (the residual of a peer's frame drawn where it arrived stands only for a wrapper that gives the frame no id).
 
 **Pins.** test-midturn-order §14 (fast; RED on 278f98778 by name: below the cards since and after, lands at its turn's head, two in the order sent, a reload in the middle = live, the text not split, a steer's stop drawn above it, the chip's press asks once and its words name the stop) and §9 restated (it read «no harness but claude floats a message»); the follow's legs (RED at ba92f295a by name: §14 unlisted, §14 died (a)–(d), §14 yes, §14 words; §14 residual pins today's peer drawing) · test-midturn-order-chrome ⑩ (heavy; shots agy-before-landing, agy-chip-asks, agy-after-landing; its turn held by a file the leg releases after Cancel — scripts/fixtures/antigravity-agy `$AGY_STUB_SLOW_GATE`) · U2: test-midturn-order §15 (fast; RED at 9d272c0a0 by name — written, put back for the four whys with ended-before-written read (r10284), the fates, no «Interrupted» for a prompt never written, the AGY_ERROR line, a dead turn's turn_complete, a wrapper writing no «written», the wait's words, the session that ended with a message waiting) · test-midturn-order-chrome ⑪ (heavy; shots u2-pushed-waiting, u2-floating-again, u2-landed-at-written, u2-stopped-not-delivered) and ⑩'s chip title restated · the follow (r10403): §15 follow (1)–(8) (RED at 83dfd12e4 by name, or by the page copy that cuts its wiring) · ⑪ the head's age read twice, the next step's words, u2-stopped-not-delivered retaken · U3 (r10543): test-midturn-order §16 (fast; RED at c480c91d0, each by the copy that cuts its line — the error step's line, its run, never a failure, a frame afloat then landed (peer and notification), written at once (control), the chip a state mark only (the page's real `_queueChipSteer`; the first draw), handed back for every read why, an older wrapper's frame (control), «Not delivered» at a stated end with no next step, the fate map's keys = NOT_WRITTEN_READ) · test-midturn-order-chrome ⑫ (heavy; shots u3-frame-afloat, u3-frame-landed, u3-error-step) · U3's follow (r10778 / r10779): test-midturn-order §17 (one gate, the frame's ✕ words, the control row, the end title, no hover, two turns two lines; RED at 262be2181 run in each leg) and §16 (6) / (9)'s renderer REDs · test-midturn-order-chrome ⑫ (a) the landed shot's framing, (b) u3-strip-frame-row, (iii) u3-frame-handed-back.
-- (2026-12-08) A COPY ENDED ITS ORIGINAL's BROWSER BY A SHARED MARK (B-456e, 主开发 r10242 / r10248). 不变量 = ended only as its recorded process or by THIS hub's id on its command line while settled; the load proves by the same file; the unproven listed with an End (kb-bugfix-invariants)
 
 ## A CONVERSATION WHOSE PROCESS ENDED BY ITSELF SAID ONLY «STOPPED» — AND A BOOT TURNED THE LADDER's «PROCESS-GONE» INTO A WAKEABLE RESTART (B-882d's wider gap, 主开发 r9145 / r9147, lane bl-chat-c)
 
@@ -11663,7 +11664,7 @@ INVARIANTS:
   its lock check ended the first hub's attach-road Chrome as «its own orphan».
 - **The invariant (U1):** a record is this hub's ONLY by proof, and the proof comes before every door — at the registry's read, before the reconcile, the
   adoption, the census and the lock check: its stamp (the hub's own mark, src/hub-mark.js), or a fact its PROCESS carries (a daemon's launch config in this
-  data folder; an attach-road Chrome's output file there). Anything else is set aside as a stopped record whose identity no door reads; the person decides
+  data folder; an attach-road browser's WORKING FOLDER there — 主开发 r11138). Anything else is set aside as a stopped record whose identity no door reads; the person decides
   on its row (a confirm that says whose it may be, then an End by identity). The mark is a stored id made true by a claim in the HANDED home, so it survives
   a move and not a copy beside a live hub; a copy started while the original is stopped is THE DOUBT, answered by the person, never guessed.
 - **Its legs:** scripts/test-hub-mark.mjs (the verdict, the proof, the old place, and the scenes — distinct ids, a stamped copy, an unstamped copy, the
@@ -11674,8 +11675,8 @@ INVARIANTS:
   user's, shared by every hub of the user, and a copied hub has every profile id; so from U1 on the hub never ends such a browser by itself: like a bare
   mark (law 4), it is ours only beside a recorded identity this hub proved. THE PERSON's WAY ON, in the same scene: the refusal names the process and
   what to do there (close it, or End it from its row); the keeper KEEPS that holder (pid + start of the same lock read), one a profile, in memory only (a
-  hub restart forgets it; the next refused start keeps it again); the row shows it in the held view (whose it may be: another VibeSpace by its own output
-  file's folder, another program when it carries no mark, else unproven) with its End behind the one confirm; the End reads the lock again and ends
+  hub restart forgets it; the next refused start keeps it again); the row shows it in the held view (whose it may be: another VibeSpace by the folder it
+  runs in, another program when it carries no mark, else unproven) with its End behind the one confirm; the End reads the lock again and ends
   exactly that process by its start read again, soft first and hard only on the same start; the start then runs. Its answers are said by name: the
   lock now names another process, the start changed, the process already exited (a success). Guards: never looked after on a timer (read again only at
   a start's lock read or the End); its number reaches no agent's view (the held view carries none); a lock written under ANOTHER machine's name is never
@@ -11692,7 +11693,7 @@ INVARIANTS:
   folder, no number), and its notice is filed once while re-reads find the other still there. A MOVE THAT LEAVES A LINK is a move (the
   old place's id file is this folder's own, by device and inode). THE DOUBT's item stands while the doubt stands (filed again after a
   dismissal, by the hub). THE CLAIM is retaken only from a gone holder and read back: two starts at the same moment end as one folder
-  twice, never both «mine». An output or a config that names no data folder's browser-env is unproven, never another VibeSpace's. A
+  twice, never both «mine». A working folder, an output or a config that names no data folder's browser-env is unproven, never another VibeSpace's. A
   browser started during the doubt is this hub's at the answer «copy» by its own witness, never by a clock. The orphan list lets the
   loop go between candidates; the proof resolves its folder once a proof. A conversation's own browser set aside, or a holder kept from
   its start, has its End on the conversation's row. The End's answer names no process number and keeps the server's sentence.
@@ -11716,10 +11717,11 @@ INVARIANTS:
 - **THE ID IS NO SECRET AND OPENS NOTHING (r10240 (3)).** It stands on a command line every process of the user reads. It proves only that
   THIS hub may end a holder of its own folder; no route, no auth door, no agent's door and no vault door reads it (a search with its planted
   control holds that, test-browser-keeper).
-- **THE LOAD's PROOF (r10248 (1); r10448 M2 and (3)).** THE ATTACH ROAD: a recorded process is this folder's when it holds open THE FILE that
-  stands at this folder's own place NOW — the same file (device and inode), never the same name, no kernel word stripped: /proc/<pid>/fd/1
-  followed against this folder's file of that name now (a removed file never matches; a file whose own name ends in «(deleted)» does; a
-  rename move keeps it) — judged by the link's own WORDS first (only a link naming this folder is followed) and read OFF THE LOOP.
+- **THE LOAD's PROOF (r10248 (1); r10448 M2 and (3); r11135 / r11138).** THE ATTACH ROAD: a recorded process is this folder's when it RUNS
+  IN this folder's attach folder NOW — the same folder (device and inode), never the same name: /proc/<pid>/cwd followed against
+  <data>/browser-env/attach (a removed folder never matches; a rename move keeps it) — judged by the folder's own WORDS first (only a
+  folder naming this one is followed) and read OFF THE LOOP. Until r11138 the witness was the file its standard output held: untrue on
+  the vendor's packaged Chrome (the bullet after this one).
   THE DRIVER ROAD (主开发 r10448 M2): its daemon holds no file of the folder open (its working folder the user's private temp folder, its
   socket the short socket root), and THE HUB ITSELF REWRITES ITS CONFIG at the first call of every run — so a file's time is NO proof of
   whose a browser is (the time clause that stood here set a person's own long-lived browser aside at the update). An unstamped record is
@@ -11745,7 +11747,7 @@ INVARIANTS:
   naming a folder judged a copy at its load (a downgrade); after the answer «a copy» the same two (r10773: one verdict). So under a
   copy — at its load or by the answer — an UNSTAMPED record, or one stamped with the id it SHARED (`prior` in its id
   file, kept in every later life, a later plain move included) is told by its own process facts, never by that stamp: another
-  folder's ⇒ that VibeSpace's, its folder named; this folder's ⇒ on the ATTACH road THE SAME FILE decides (its Chrome holds open the
+  folder's ⇒ that VibeSpace's, its folder named; this folder's ⇒ on the ATTACH road THE SAME FOLDER decides (r11138; it runs in the
   file at this folder's place: a moved original holds its file in the MOVED folder) — its own; on the DRIVER road «not proven» (a
   config path cannot tell); not read, or no folder ⇒ «not proven». NAMED, not built: a folder that reappears at a path it was once
   moved from is judged by the same function as any copy of it. A held record's folder comes from its own facts only (never «copied
@@ -11754,6 +11756,27 @@ INVARIANTS:
   stand ready where a machine reads process starts: the release's own writer (src/server/browser-keeper.js at .438, the three
   launch sites: rec.starttime = launchStart(pid), and a null start with starts readable marks the launch FAILED) — it stands only on a
   machine with no process facts, where the proof adopts it once, as the release did (a limit already said).
+- **THE ATTACH ROAD's WITNESS, READ ON A REAL CHROME (主开发 r11135 / r11138, 2026-12-10).** The first box row of test-hub-mark-box read the
+  old witness RED: the Chrome on PATH from the vendor's package (/opt/google/chrome/google-chrome) is a shell launcher that re-points its
+  standard input, output and error before it execs the browser (the output through a `cat` it starts), so every attach-road record read
+  «not proven» on every such machine. THE LAW: a proof stands on a fact read true on a real machine, by the program a person really has.
+  THE WITNESS IS THE WORKING FOLDER: the spawner (browser-attach-launch.js spawnChrome) starts the browser in the data folder's attach
+  folder, its log's own; an exec keeps it and the launcher does not touch it (hub-mark.js cwdWitness). ONE FOLDER FOR EVERY ATTACH
+  BROWSER OF A HUB: the folder says «this hub's», the record's identity (number and start) says which browser. Nothing of the launch
+  reads a path relative to it (the argv is absolute; an engine's own args pass through, and no shipped engine has one); a core file lands
+  there only where the machine's core_pattern is a bare name, and nothing removes it (the folder is the hub's). THE SECOND ROAD SERVES
+  THE BROWSERS A RELEASE LEFT RUNNING AND A COPY's UNSTAMPED RECORDS; EVERY LAUNCH OF THIS VERSION IS STAMPED AND PROVEN BY ITS STAMP:
+  for an UNSTAMPED record only, after its folder did not prove it, THE PROVEN IDENTITY ITSELF OR A DIRECT child of it holds as its standard
+  output THE FILE at this folder's place for that record's output (device and inode: a bare binary's own output, the release's witness;
+  the vendor's launcher's helper — 主开发 r11172; hub-mark.js helperWitness, off the
+  loop, bounded, a storage mount refused first); proven ⇒ adopted and stamped at that hand, so the road is walked once a browser. Neither
+  holds it (the helper gone, a launcher of another shape, the file removed or put back) ⇒ «not proven», its words the cause and «End it here, or it ends when it
+  is closed» — never «its output names no data folder». A copy's file of that name is another inode: a copy never proves the original's
+  browsers by it. THE DRIVER ROAD's BROWSER carries its daemon's AGENT_BROWSER_CONFIG in its own environment (read on the real driver
+  0.38.2, box row 2949: «the driver scrubs it» was untrue): a record whose daemon is gone is judged by its browser's own config by the
+  same rule (L2); the census takes a process for a daemon only by argv[0] the driver AND AGENT_BROWSER_DAEMON=1 (browser-orphans.js
+  daemonsFromRows), so the browser and what it starts are never daemon rows (L1). Legs: test-hub-mark (the rows, the load's and the
+  update's scenes, W2, each with its red), test-hub-mark-box ① / ①b / ② (the real Chrome, the real driver).
 - **THE LIST (r10248 (2)/(4)).** Housekeeping's «Browsers VibeSpace could not prove it started» holds ONLY (a) a holder a door of THIS hub
   refused and kept (keepHolder; the scan's keep — every hit, not only the first) and (b) the start's scan's finds: a Chrome carrying a
   launch mark, NO hub id, no live daemon above it, no record of this registry naming it by number and start, its folder under this user's
@@ -11814,7 +11837,7 @@ INVARIANTS:
   SENT. The staged answer's life is ONE CLOSED TABLE AS DATA (src/hub-mark.js ANSWER_LIFE: six states — nothing staged, staged in memory,
   its write in flight, landed and in force, a newer one staged over it, landed late after its bound — against six events — a press, a
   second press, a landing, the bound, a hard stop, a start), in every cell what is on disk, what is in force, what each waiting press is
-  told and what the next start does; the keeper's replies are read from it and test-hub-mark walks it (a cell with no leg is red). Its
+  told and what the next start does; it is the law as data for the suite: the keeper's branches pick the code, each code one of the table's (a census in the suite), and test-hub-mark walks it (a cell with no leg is red; a cell no leg drives says «with <cell>, by one leg» and why it is the same road, 主开发 r11074). Its
   rows: «replaced» is told only after the newer answer's own landing (before it, «not taken yet … being written») — or «taken» when the
   newer one is the same answer, never a failure for the answer that counts; a late landing does its whole tail (what came out of a hold
   asked, committed, every page told) from the landing itself; a start that completes «a copy» closes its question in For you (the
@@ -11833,8 +11856,22 @@ INVARIANTS:
   goes through the table's reply (answerReply). A QUESTION THAT OUTLIVES ITS DOUBT IS CLOSED WHEN THE DOUBT ENDS: a start that reads the
   folder settled (back on its own path, its old place gone, or a copy by its load) with no answer completed at it closes the doubt's open
   question, said in its own word («the doubt ended without an answer»); the away keeps it, its old place not read yet.
+  THE TRAIN FORM's LAST COMMIT (主开发 r11074): T2 a step that did not put the newest answer in force — its id file not written, or a throw —
+  ends every wait at once in true words («Not taken: … its step into force failed (what)»), the answer left written for the next start; an
+  id file not written at a press's step is no answer in force (nothing of it applied). T3 a write the store refused is said as refused
+  (the writer counted a failed write of the registry since the press), never «the storage is slow»; a landing that fails falls under the
+  bound, a stop during the tail under the hard stop. T4 a press during «away» is told what is so: its mark or its old place could not be
+  read, it is read again at the next start, the question stays open. T5 an id file that cannot be read at a start HOLDS a staged answer
+  (not read is never another id); it is dropped only where the id file was read and holds another id. T6 the late landing's tail has its
+  own catch and says a failure of the adoption's asks once. T7 the page's words are held equal to the keeper's by a census. T8 the «taken»
+  reply waits for the tail, so it can come after the bound the person was told; the load reads the id file once more for a staged answer,
+  a small local read beside the verdict's own.
+  THE THROW's WORDS (主开发 r11080): a step that throws AFTER the hub took the id is another state — the hub holds the id in memory, records
+  may be half released, the staged answer stands; no rollback, words alone: its press is told «Not finished: its step into force did not
+  finish (what). Part of it stands in this run; the next start completes it from what was written» (never «answer again»), and a press
+  after it, while that staged answer stands unfinished, is told the same, never «There is no question standing».
   THE DOUBT ADOPTS NOTHING — except, in a folder that already carries a prior id (a copy's later life), a record of its own earlier life
-  proven by THE SAME FILE: that evidence holds inside the doubt too; a driver hold there reads «not proven» (not «pending»), and the answer
+  proven by THE SAME FOLDER (a release's launch: THE SAME FILE it or its launcher's helper holds): that evidence holds inside the doubt too; a driver hold there reads «not proven» (not «pending»), and the answer
   «mine» does not judge it again — the next load does. THE LIMIT THAT STANDS: a start claims before it judges, so in the moment between a
   staged answer's landing and its first hub's step a second start of the same folder could take the claim and neither would read
   «twice». After «mine», a dead record the doubt marked keeps that mark until the next load (harmless: nothing of it runs).

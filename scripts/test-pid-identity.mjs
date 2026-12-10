@@ -965,7 +965,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const BOX = ['scripts/test-browser-ephemeral-life.mjs', 'scripts/test-browser-ephemeral-wired.mjs', 'scripts/test-browser-bind-stall.mjs', 'scripts/test-browser-share.mjs', 'scripts/test-browser-dialog-chrome.mjs', 'scripts/test-tailnet-reach-chrome.mjs', 'scripts/test-browser-live-fit.mjs', 'scripts/test-browser-paired-scope.mjs', 'scripts/test-browser-x-picture.mjs', 'scripts/test-browser-human-ui.mjs', 'scripts/test-browser-live.mjs', 'scripts/test-browser-mediation-chrome.mjs', 'scripts/test-browser-live-input.mjs',
       'scripts/test-browser-long-home.mjs',   // row B-ae3c (主开发 r9521 (a)): the box row of a keeper on a long home — its keepers census the run's own table
       'scripts/test-browser-failed-launch.mjs',   // row B-d62d (主开发 r9685): the box row of a start that fails — its first leg, the fact
-      'scripts/test-hub-mark-box.mjs'];   // row B-456e U1 (主开发 r9829 (3)): the box row of the proof's facts — the attach road's output witness, a daemon's launch config
+      'scripts/test-hub-mark-box.mjs'];   // row B-456e U1 (主开发 r9829 (3)): the box row of the proof's facts — the attach road's working folder and second road (主开发 r11138), a daemon's launch config and its browser's
     // THE RULED single-identity reads, by the name each call gives (主开发 r8647: live 4b and mediation's leg 4; r8655: live 9 the third)
     const SINGLE = Object.freeze({
       'scripts/test-browser-live.mjs': ['⑨: the display the keeper handed its own attach Chrome', '④b: the idle the launch handed to the one daemon the driver names'],

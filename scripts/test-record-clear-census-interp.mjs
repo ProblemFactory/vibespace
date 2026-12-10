@@ -441,6 +441,7 @@ const I_RECV = {
   'data/bin/codex-chat-wrapper.js|data': ['carrier', 'the task context the codex wrapper injects (Activity notes, a status) — its log prints the LENGTH'],
   'src/server/stdout/claude-stream-json.js|po': ['carrier', 'the sender name of a message the CLI received (a job\'s `Background Work · <name>`) — the live chat card'],
   // ── not a record: what each is ──
+  'src/server/browser-keeper.js|stepFailed': ['step failure', 'row B-456e (主开发 r11074 T2 / r11080): the doubt\'s answer whose step into force failed — `what` is an Error\'s code or message, or the keeper\'s own fixed sentence (the id file could not be written); never a record\'s words — the journal\'s line and the press\'s reply'],
   'src/harnesses/claude-oat-expiry.js|a': ['account', 'an account / pool name'], 'server.js|h': ['host', 'a machine name'], 'src/server/task-groups-wiring.js|h': ['host', 'a machine name (the context sync\'s notices; «make room» 2026-11-17: moved whole out of server.js)'],
   'src/accounts.js|a': ['account', 'an account'], 'src/accounts.js|target': ['account', 'an account'],
   'src/server/account-usage-routes.js|row': ['account', 'a pool member\'s roster row (accounts.poolRoster) — its account name in the gather route\'s refusal (lane pool-silent-members acceptance r2)'],

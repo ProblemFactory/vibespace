@@ -1526,7 +1526,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // `placeOf(p)`: this folder's place for the part of p after its «/browser-env/» (where this folder's file of that name is NOW).
   const BE_SEG = `${path.sep}browser-env${path.sep}`;
   const placeOf = (p) => { const t = String(p == null ? '' : p); const i = t.lastIndexOf(BE_SEG); return i >= 0 ? path.join(CONFIG_DIR, t.slice(i + BE_SEG.length)) : null; };
-  // the paths a proof reads (主开发 r10448: OFF THE LOOP, in readPaths): /proc/<pid>/fd/1 and this folder's place, the real path of the
+  // the paths a proof reads (主开发 r10448: OFF THE LOOP, in readPaths): /proc/<pid>/cwd and this folder's attach folder (主开发 r11138; an
+  // unstamped record also its own /proc/<pid>/fd/1, a direct child's /proc/<c>/fd/1 and this folder's file for it), the real path of the
   // folder a daemon's AGENT_BROWSER_CONFIG names — any path a process names, so a storage mount is refused BEFORE the syscall: not read
   const SPK = require('../storage-path.js');
   const sameFileStat = (a, b) => !!a && !!b && a.dev === b.dev && a.ino === b.ino;
@@ -1535,22 +1536,25 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     procless: PROCLESS,
     alive: (pid, starttime) => { const v = PIH.aliveIdentity({ pid, starttime }); return v === true ? true : v === false ? false : null; },
     configOf: (pid) => { const e = F.procEnvOf(pid, ['AGENT_BROWSER_CONFIG']); return e ? (e.AGENT_BROWSER_CONFIG || '') : null; },
-    outputOf: (pid) => { try { return fs.readlinkSync(`/proc/${pid}/fd/1`); } catch { return null; } },   // the link's TEXT: whose it may be (words), never a proof
+    cwdOf: (pid) => { try { return fs.readlinkSync(`/proc/${pid}/cwd`); } catch { return null; } },   // 主开发 r11138: its working folder's TEXT — whose it may be (words), never a proof
     namesHere: (p) => { const t = String(p == null ? '' : p); return t.startsWith(CONFIG_DIR + path.sep) || (!!configDirReal && t.startsWith(configDirReal + path.sep)); },   // WORDS only: the text names this folder
-    // the attach road: the file its stdout holds OPEN (/proc/<pid>/fd/1 followed: the open file itself, removed or not) IS the file at
-    // this folder's place now — a removed file never is (its inode left the place); a rename move keeps it (the link names the new place)
-    // 主开发 r10448 (3): READ OFF THE LOOP (readPaths below, bounded) — null until read; asked only for a link whose words name this folder
-    sameOutput: (pid, out, start) => { const k = `${pid}|${start == null ? '' : start}|${out}`; return pathReads.outs.has(k) ? pathReads.outs.get(k) : null; },   // 主开发 r10773 R4: keyed by the number AND the start
+    // 主开发 r10448 (3): READ OFF THE LOOP (readPaths below, bounded) — null until read; asked only for a folder whose words name this one
+    // 主开发 r11138: the attach road — the folder it RUNS IN (/proc/<pid>/cwd followed) IS this folder's attach folder (device and inode; a
+    // moved folder keeps it, a removed one never is); for an unstamped record THE SECOND ROAD — the process itself or a direct child holds
+    // THE FILE at this folder's place for its output (a bare binary's own; the vendor's launcher's helper, r11172). Both READ OFF THE LOOP
+    // (readPathOf, bounded): null until read
+    sameCwd: (pid, cwd, start) => { const k = `${pid}|${start == null ? '' : start}|${cwd}`; return pathReads.cwds.has(k) ? pathReads.cwds.get(k) : null; },
+    heldFile: (pid, start, profileId) => { const k = `${pid}|${start == null ? '' : start}|${profileId}`; return pathReads.helpers.has(k) ? pathReads.helpers.get(k) : null; },
     // the driver road (主开发 r10448 M2): the daemon holds no file of this folder open (its working folder is the user's private temp folder,
     // its socket in the short socket root); its environment NAMES a config — by these words when they name this folder (its configured
     // path, or its real path resolved once), else by the real path of the folder it names, read off the loop (null until read). No time
     configHere: (cfg) => { const t = String(cfg == null ? '' : cfg); if (!t.startsWith('/') || path.normalize(t) !== t) return false; if (t.startsWith(CONFIG_DIR + path.sep) || (!!configDirReal && t.startsWith(configDirReal + path.sep))) return true; if (hub.movedFrom && t.startsWith(path.join(hub.movedFrom, 'browser-env') + path.sep)) return true; const d = path.dirname(t); return pathReads.dirs.has(d) ? pathReads.dirs.get(d) : null; },   // 主开发 r10631 S2: a folder plainly MOVED — its old path is this folder's own, known to the hub
   };
   /** 主开发 r10448 M2 / (3): THE PATH READS a proof needs of a path another process names — the real path of the folder a daemon's config
-   *  names, the file a Chrome's stdout holds open — made OFF THE LOOP and BOUNDED (each read races PATH_READ_MS; one not answered counts
+   *  names, the folder a browser runs in (an unstamped record: the file it or a direct child of it holds) — made OFF THE LOOP and BOUNDED (each read races PATH_READ_MS; one not answered counts
    *  as not read: never proven), never under a storage mount; then the records proven again. Until then such a record is this hub's to
    *  act on by NO identity (foreign 'path'); the boot and every start wait for them (pathsReady). */
-  const pathReads = { dirs: new Map(), outs: new Map() };
+  const pathReads = { dirs: new Map(), cwds: new Map(), helpers: new Map() };   // 主开发 r11138: the working folder, and the second road
   /** 主开发 r10631 (1) THE LAW: WHAT A HUB STARTED IN THIS LIFE IT KNOWS BY ITS OWN HAND — the identity each LOCAL launch site of this process
    *  recorded (both roads: the driver's daemon, the attach road's Chrome; any road added later notes it the same way), by profile, never
    *  asked of the machine (no environment, no open file, no path, no cache). Whatever this hub becomes in this life (a copy by the answer,
@@ -1576,20 +1580,35 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // path that is no storage root keeps its one pool thread until the system answers it (one per distinct folder or file, the kb says)
   const boundedRead = (pr) => { let tm = null; return Promise.race([Promise.resolve(pr).then((v) => ({ v }), (e) => ({ e: e || new Error('failed') })), new Promise((res) => { tm = setTimeout(() => res(null), PATH_READ_MS); if (tm && typeof tm.unref === 'function') tm.unref(); })]).finally(() => clearTimeout(tm)); };
   /** ONE path read a proof needs, either road, OFF THE LOOP and bounded; its answer kept (true / false / null = not read) → whether it read.
-   *  The attach road: the file the Chrome's stdout holds open, against the file at this folder's own place (removed there ⇒ not it).
+   *  The attach road (主开发 r11138): the folder the browser runs in, against this folder's attach folder (removed there ⇒ not it); an
+   *  unstamped record, the second road too: the process itself or a direct child holding the file at this folder's place for its output.
    *  The driver road: the real path of the folder the daemon's config names, against this folder's (gone ⇒ not it) */
-  async function readPathOf(pid, launch, facts = hubFactsOf(), start = null) {
+  async function readPathOf(pid, launch, facts = hubFactsOf(), start = null, rec = null) {   // rec: the record (or its held probe) — the second road's file, the browser of a gone daemon
     if (!Number.isInteger(pid)) return false;
     if (launch === 'attach') {
-      const out = facts.outputOf(pid), place = out ? placeOf(out) : null, key = `${pid}|${start == null ? '' : start}|${out}`;
-      if (!out || pathReads.outs.has(key)) return false;
-      if (!place || SPK.storageRootOf(place)) { pathReads.outs.set(key, null); return true; }
-      const a = await boundedRead(fs.promises.stat(`/proc/${pid}/fd/1`));
-      const b = a && a.v ? await boundedRead(fs.promises.stat(place)) : null;
-      pathReads.outs.set(key, !a || !a.v || !b ? null : b.e ? (b.e.code === 'ENOENT' ? false : null) : sameFileStat(a.v, b.v));
-      return true;
+      let did = false;
+      // 主开发 r11138: its WORKING FOLDER against this folder's place (only a folder whose words name this one is followed)
+      const cwd = facts.cwdOf(pid), place = cwd && facts.namesHere(cwd) ? placeOf(cwd) : null, key = `${pid}|${start == null ? '' : start}|${cwd}`;
+      if (place && !pathReads.cwds.has(key)) {
+        did = true;
+        if (SPK.storageRootOf(place)) pathReads.cwds.set(key, null);
+        else { const r = await boundedRead(HMK.cwdWitness(pid, place)); pathReads.cwds.set(key, r && !r.e ? r.v : null); }
+      }
+      // 主开发 r11138 S1/S2 / r11172: THE SECOND ROAD, an UNSTAMPED record only — the file at this folder's place for its output, held by the
+      // process itself or a direct child
+      if (rec && rec.profileId && !HMK.isHubId(rec.hub)) {
+        const f = path.join(CONFIG_DIR, 'attach', `${rec.profileId}.log`), hk = `${pid}|${start == null ? '' : start}|${rec.profileId}`;
+        if (!pathReads.helpers.has(hk)) {
+          did = true;
+          if (SPK.storageRootOf(f)) pathReads.helpers.set(hk, null);
+          else { const r = await boundedRead(HMK.helperWitness(pid, f)); pathReads.helpers.set(hk, r && !r.e ? r.v : null); }
+        }
+      }
+      return did;
     }
-    const cfg = facts.configOf(pid), d = cfg && String(cfg).startsWith('/') ? path.dirname(String(cfg)) : null;
+    let cfg = facts.configOf(pid);
+    if (cfg == null && rec && rec.browser && Number.isInteger(rec.browser.pid)) cfg = facts.configOf(rec.browser.pid);   // 主开发 r11138 L2: its daemon gone — its browser's own
+    const d = cfg && String(cfg).startsWith('/') ? path.dirname(String(cfg)) : null;
     if (!d || pathReads.dirs.has(d)) return false;
     if (SPK.storageRootOf(d)) { pathReads.dirs.set(d, null); return true; }
     const r = await boundedRead(fs.promises.realpath(d));
@@ -1603,7 +1622,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // 主开发 r10773 R3: the reads run TOGETHER (a person's press waits on them: never one after another)
       // 主开发 r10783: with them the holds this load judges again whose read is owed — read over their own identity, the hold standing
       const owed = Object.values(reg.browsers).filter((rec) => rec && ((rec.foreign === 'path' && Number.isInteger(rec.pid)) || (rec.held && heldReading.has(rec.profileId)))).map((rec) => (rec.held ? heldProbe(rec) : rec));
-      await Promise.all(owed.filter((r) => Number.isInteger(r.pid)).map((r) => readPathOf(r.pid, r.launch, facts, r.starttime)));
+      await Promise.all(owed.filter((r) => Number.isInteger(r.pid)).map((r) => readPathOf(r.pid, r.launch, facts, r.starttime, r)));
       // 主开发 r10631 S3: proven again before the close EVEN WHEN NO READ RAN — a record every read skipped (its process or its facts gone
       // since the load) is judged by what is known now, never held for the rest of the run by default. 主开发 r10773 MUST 2: the close ASKS
       // THE ONE VERDICT, told the reads are over — a record still waiting for its read is «not proven» by recordProof itself (written by
@@ -1815,19 +1834,33 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     replaced: 'A newer answer replaced this one: that newer answer is written and is the one in force.',
     answered: (a) => `This question is already answered: ${a === 'copy' ? '«It is a copy»' : '«It moved here»'} is written and in force.`,
     none: 'There is no question standing about this data folder.',
+    // 主开发 r11074 T3: a write the store REFUSED is said as refused, never «the storage is slow»
+    refused: 'Not taken yet: this answer is not written — the store refused its write. The store tries it again by itself, and the answer comes into force once it is written; asking again is safe (a newer answer replaces it).',
+    refusedNewer: 'Not taken yet: a newer answer was given after this one and is not written — the store refused its write. The store tries it again by itself; once it is written, the newer answer is the one in force.',
+    // 主开发 r11074 T2: a landing that did not put the newest answer in force ends every wait at once — not taken, and what failed
+    failed: (what) => `Not taken: the answer is written, but its step into force failed (${what}). It is not in force in this run; the next start completes it from what was written, or answer again.`,
+    // 主开发 r11080: a throw AFTER the hub took the id — part of it stands in this run; never «answer again»
+    unfinished: (what) => `Not finished: its step into force did not finish (${what}). Part of it stands in this run; the next start completes it from what was written.`,
+    unfinishedNewer: (what) => `Not finished: a newer answer was given after this one, and its step into force did not finish (${what}). Part of it stands in this run; the next start completes it from what was written.`,
+    failedNewer: (what) => `Not taken: a newer answer was given after this one; it is written, but its step into force failed (${what}). It is not in force in this run; the next start completes it from what was written, or answer again.`,
+    // 主开发 r11074 T4: a press during «away» — the question stays open; what could not be read is said
+    unreadMark: 'Not taken: this data folder\'s own mark could not be read, so the question about it cannot be answered now. It is read again at the next start; the question stays open until then.',
+    unreadPlace: 'Not taken: this data folder\'s old place could not be read yet, so the question about it cannot be answered now. It is read again at the next start; the question stays open until then.',
   });
-  let answerTurn = Promise.resolve(), answerSeq = 0, lastInForce = null, lastStaged = null;
+  let answerTurn = Promise.resolve(), answerSeq = 0, lastInForce = null, lastStaged = null, stepFailed = null;
   async function answerHubDoubt(answer) {
     ensureLoaded();
     if (answer !== 'move' && answer !== 'copy') return { ok: false, code: 'bad_answer', error: 'the answer is «move» or «copy»' };
     const T = ANSWER_TELL;   // 主开发 r11005: every reply of this door is read from THE TABLE (hub-mark.js ANSWER_LIFE): it speaks only of what is on disk
+    if (hub.kind === 'away') return answerReply(T.unread, answer);   // 主开发 r11074 T4: away|press — the question stays open; its old place (or its mark) is read at the next start
     if (hub.kind !== 'doubt') return answerReply(T.answered, answer);   // in-force|press, no-question|press: the answer in force named, or none
-    const deadline = now() + ANSWER_BOUND_MS;
+    const deadline = now() + ANSWER_BOUND_MS, failures0 = writeFailures();   // 主开发 r11074 T3: the registry's failed writes before this press
     const turn = answerTurn.then(() => stageAnswer(answer, deadline)); answerTurn = turn.then(() => { }, () => { });
     const st = await turn;
     if (!st.ok) return st;
     const L = await rideLanding(() => applyStaged(st.token), { what: 'the person\'s answer about this data folder', timeoutMs: Math.max(1, deadline - now()) });
-    if (!L || !L.landed) return answerReply(T.notWritten, answer);   // writing|bound — its step stays registered: a late landing does its whole tail
+    if (!L || !L.landed) return answerReply(T.notWritten, answer, { refused: writeFailures() > failures0 });   // writing|bound — its step stays registered: a late landing does its whole tail
+    if (L.value && L.value.state === 'failed') return answerReply(T.notTaken, answer, { what: L.value.what, partial: L.value.partial });   // 主开发 r11074 T2: its own landing came and did not put it in force — at once, what failed
     if (L.value && L.value.state === 'applied') { try { await L.value.tail; } catch { /* the tail says its own failures */ } return answerReply(T.taken, answer, L.value); }   // writing|landing
     // replaced|landing (主开发 r11005 THE MUST): a newer answer was staged over this one — NOTHING is said of it until THE NEWER ONE's OWN
     // LANDING (the registry as it is now, under the remaining bound): then «replaced», or «taken» when the newer one is the same answer
@@ -1835,9 +1868,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // 主开发 r11015: LOOK FIRST, then ride — the newest staging in force is on disk (its step rides its own landing); one write may have
       // carried both stagings, and the next write is no fact of this answer
       if (lastInForce && lastInForce.token === lastStaged) return lastInForce.answer === answer ? answerReply(T.taken, answer, lastInForce) : answerReply(T.replaced, answer);
-      if (now() >= deadline) return answerReply(T.notWritten, answer, { newer: true });
+      if (stepFailed && stepFailed.token === lastStaged) return answerReply(T.notTaken, answer, { newer: true, what: stepFailed.what, partial: stepFailed.partial });   // 主开发 r11074 T2: the newest one's landing came and did not put it in force — the wait ends at once
+      if (now() >= deadline) return answerReply(T.notWritten, answer, { newer: true, refused: writeFailures() > failures0 });
       const N = await rideLanding(() => true, { what: 'the newer answer about this data folder', timeoutMs: Math.max(1, deadline - now()) });
-      if (!N || !N.landed) return answerReply(T.notWritten, answer, { newer: true });   // replaced|bound: never «replaced» before the newer one is on disk
+      if (!N || !N.landed) return answerReply(T.notWritten, answer, { newer: true, refused: writeFailures() > failures0 });   // replaced|bound: never «replaced» before the newer one is on disk
       await new Promise((r) => setImmediate(r));   // the newest one's own step still to run at its landing: look again
     }
   }
@@ -1846,13 +1880,30 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  newer answer given after it, not written yet) */
   function answerReply(code, answer, v = null) {
     if (code === 'ok') return { ok: true, kind: hub.kind, ...(answer === 'copy' ? { id: hub.id } : {}), released: v && Array.isArray(v.released) ? v.released.length : 0 };
+    if (code === 'no_doubt' && stepFailed && stepFailed.partial) return answerReply('answer_not_taken', answer, stepFailed);   // 主开发 r11080: a press after an unfinished step is told the same — never «no question»
     if (code === 'no_doubt') { const a = lastInForce ? lastInForce.answer : null; return { ok: false, code, answered: a, error: a ? ANSWER_WORDS.answered(a) : ANSWER_WORDS.none }; }
-    if (code === 'answer_not_written' && v && v.newer) return { ok: false, code, newer: true, error: ANSWER_WORDS.newer };
+    if (code === 'question_unread') { const which = hub.id ? 'old-place' : 'mark'; return { ok: false, code, unread: which, error: which === 'mark' ? ANSWER_WORDS.unreadMark : ANSWER_WORDS.unreadPlace }; }   // T4
+    if (code === 'answer_not_taken') { const what = String((v && v.what) || 'unknown').slice(0, 200), newer = !!(v && v.newer), partial = !!(v && v.partial); return { ok: false, code, what, ...(newer ? { newer: true } : {}), ...(partial ? { partial: true } : {}), error: partial ? (newer ? ANSWER_WORDS.unfinishedNewer(what) : ANSWER_WORDS.unfinished(what)) : newer ? ANSWER_WORDS.failedNewer(what) : ANSWER_WORDS.failed(what) }; }   // T2; r11080 (partial: a throw after the hub took the id)
+    if (code === 'answer_not_written') { const newer = !!(v && v.newer), refused = !!(v && v.refused); return { ok: false, code, ...(newer ? { newer: true } : {}), ...(refused ? { refused: true } : {}), error: newer ? (refused ? ANSWER_WORDS.refusedNewer : ANSWER_WORDS.newer) : (refused ? ANSWER_WORDS.refused : ANSWER_WORDS.writing) }; }   // T3
     return { ok: false, code, error: code === 'answer_replaced' ? ANSWER_WORDS.replaced : code === 'answer_still_reading' ? ANSWER_WORDS.reading : ANSWER_WORDS.writing };
+  }
+  /** 主开发 r11074 T3: the registry's failed writes as the writer counts them (a refused write: the store tries it again) — a press reads
+   *  «refused» only when the count grew since it was pressed; never «the storage is slow» for a write the store refused */
+  function writeFailures() { try { const w = writerOf(), r = w && typeof w.stats === 'function' ? (w.stats() || []).find((x) => x && x.file === storeKey) : null; return r && Number.isFinite(r.failures) ? r.failures : 0; } catch { return 0; } }
+  /** 主开发 r11074 T2: a step that did NOT put its answer in force (the id file not written, or a throw) — said once, its answer left
+   *  written (the next start completes it); every press waiting on it is told at once */
+  function stepFail(token, what, partial = false) {
+    stepFailed = { token, what: String(what || 'unknown').slice(0, 200), partial: !!partial };
+    hubSay(`answer-step-failed:${token}`, partial ? `the person's answer did not finish coming into force at its landing (${stepFailed.what}): part of it stands in this run (this VibeSpace holds its id), the staged answer stands — the next start completes it from what was written` : `the person's answer could not come into force at its landing (${stepFailed.what}): it stays written — the next start completes it, or the person answers again`);
+    return { state: 'failed', what: stepFailed.what, partial: !!partial, released: [] };
   }
   /** the step's TAIL (主开发 r11005: a late landing does its whole tail) — what came out of a hold asked, committed, every page told: run
    *  from the landing itself, whether or not a press still waits */
-  async function answerTail(released) { try { if (released.length) await adoptAll(new Set(released)); } finally { commit(); notify(); } }
+  async function answerTail(released) {
+    try { if (released.length) await adoptAll(new Set(released)); }
+    catch (e) { hubSay('answer-tail', `the answer's adoption could not ask what came out of a hold (${e && e.message}) — those records stay as the answer left them; the next start asks again`); }   // 主开发 r11074 T6: its own catch (a late landing's tail is awaited by nobody), said once
+    finally { commit(); notify(); }
+  }
   /** (1) + (2): the reads with the hub untouched, then THE ANSWER STAGED — per record it decides (by its identity) that record's result by
    *  THE ONE VERDICT under the state the answer gives (recordProof, told the reads are over); written, never in force here */
   async function stageAnswer(answer, deadline) {
@@ -1861,7 +1912,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const facts = hubFactsOf();
     const pending = Object.values(reg.browsers).filter((r) => r && r.held && r.held.whose === 'pending' && !underPersonsEnd(r)).map((r) => [r, heldProbe(r)]);
     let timer = null;
-    const reads = Promise.all(pending.filter(([, p]) => Number.isInteger(p.pid)).map(([, p]) => readPathOf(p.pid, p.launch, facts, p.starttime)));
+    const reads = Promise.all(pending.filter(([, p]) => Number.isInteger(p.pid)).map(([, p]) => readPathOf(p.pid, p.launch, facts, p.starttime, p)));
     const closed = await Promise.race([reads.then(() => true, () => true), new Promise((r) => { timer = setTimeout(() => r(false), Math.max(1, deadline - now())); if (timer && timer.unref) timer.unref(); })]);
     if (timer) clearTimeout(timer);
     if (hub.kind !== 'doubt') return answerReply(T.answered, answer);   // an earlier answer came into force meanwhile: named, as on disk
@@ -1887,8 +1938,14 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function applyStaged(token, { atLoad = false } = {}) {
     const s = reg.hubAnswer;
     if (!s || (!atLoad && s.token !== token)) return { state: 'replaced', released: [] };
+    if (!atLoad) { try { return applyStagedNow(s, false); } catch (e) { return stepFail(s.token, (e && (e.code || e.message)) || e, hub.kind === 'mine' && hub.id === s.id); } }   // 主开发 r11074 T2; r11080: a throw after the hub took the id is PART of it standing (words alone, no rollback)
+    return applyStagedNow(s, true);
+  }
+  function applyStagedNow(s, atLoad) {
     const old = hub.id;
-    writeIdDoc({ id: s.id, path: s.here, ...(s.prior ? { prior: s.prior } : {}) });
+    // 主开发 r11074 T2: an id file not written is no answer in force — nothing of it is applied; the staged answer stays written, and the
+    // next start completes it (a start's own completion wrote the id before its verdict: stagedIdFirst)
+    if (!writeIdDoc({ id: s.id, path: s.here, ...(s.prior ? { prior: s.prior } : {}) }) && !atLoad) return stepFail(s.token, 'this data folder\'s id file could not be written');
     Object.assign(hub, { kind: 'mine', id: s.id, priorId: s.prior || null, oldPath: null, ...(s.answer === 'copy' ? { copiedFrom: s.from || null } : {}) });
     if (!atLoad) makeClaim();
     const released = [];
@@ -1913,11 +1970,13 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   /** (5), its first half: the id file and the claim of a staged answer, before the hub's verdict reads them — only this place's own staged
    *  answer (a copy of this folder carrying another place's is never completed here: dropped at the read below) */
+  let stagedIdRead = null;   // 主开发 r11074 T5: how this start read the id file for a staged answer of this place ('data' | 'missing' | 'unreadable')
   function stagedIdFirst(s) {
     let here = dataDir; try { here = fs.realpathSync(dataDir); } catch { /* the path as handed */ }
     if (!s || s.here !== here) return;
     // 主开发 r11005: only over the id it was staged under — a folder that took another id since is never written back (the start drops it, said)
-    const cur = HMK.idDocOf(HMK.readSmallSync(HMK.idFileOf(CONFIG_DIR))), under = s.answer === 'copy' ? [s.prior, s.id] : [s.id];
+    const idRead = HMK.readSmallSync(HMK.idFileOf(CONFIG_DIR)); stagedIdRead = idRead ? idRead.state : null;   // 主开发 r11074 T5: a read that failed is never «another id»
+    const cur = HMK.idDocOf(idRead), under = s.answer === 'copy' ? [s.prior, s.id] : [s.id];
     if (!cur || !under.includes(cur.id)) return;
     writeIdDoc({ id: s.id, path: s.here, ...(s.prior ? { prior: s.prior } : {}) });
     hub.id = s.id; hub.here = here; makeClaim(); hub.id = null;
@@ -1928,6 +1987,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const s = reg.hubAnswer;
     if (!s) return;
     if (s.here === hub.here && hub.kind === 'mine' && hub.id === s.id) { applyStaged(null, { atLoad: true }); return; }
+    // 主开发 r11074 T5: AN ID FILE THAT CANNOT BE READ AT A START HOLDS, IT DOES NOT DROP — a staged answer is dropped only where the id file
+    // was READ and holds another id (or the answer was carried to another place); a read that failed keeps it, and the next start reads again
+    if (s.here === hub.here && stagedIdRead === 'unreadable') { hubSay(`answer-held:${s.token}`, `a staged answer «${s.answer === 'move' ? 'a move' : 'a copy'}» waits: this data folder's id file could not be read at this start — not read is never another id; it is kept, and the next start reads again`); return; }
     // 主开发 r11005: a staged answer a start can neither complete nor drop is DROPPED, said — carried by a copy to another place, or refused by
     // this load's verdict (the claim held by another, the id file moved on): never written back at a later start
     delete reg.hubAnswer; dirty = true;
@@ -1987,14 +2049,14 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   /** A HOLDER REFUSED at the one door is KEPT for the person's End on its row, at EVERY site that refuses it — the start, the heal, the
    *  reaper's folder pass (the scan by the mark keeps its own): alive on this machine, not proven this hub's, no live daemon its parent,
-   *  its start known (the End checks that start again). Whose it may be is read once here from its own output file. → endable
+   *  its start known (the End checks that start again). Whose it may be is read once here from the folder it runs in (主开发 r11138). → endable
    *  (row B-456e U1's follow: the ten lines' «kept for the row's End at all five sites»; a refusal never promises an End the row lacks) */
   function keepHolder(profileId, v, fh, dir) {
     const endable = !!v && v.kind === 'foreign' && !v.host && !!fh && !!fh.alive && fh.cmdline != null && !fh.parentIsDaemon && fh.pid === v.pid && fh.starttime != null;
     if (!endable) return false;
-    // 主开发 r10448 (3): whose it may be by the output link's own WORDS (no stat of a file another process holds, on the loop): a link naming
-    // another data folder's browser-env names that VibeSpace; one naming this folder, or none, names no other
-    let other = null; try { const F0 = hubFactsOf(), o = F0.outputOf(v.pid); other = o && !F0.namesHere(o) ? HMK.dataFolderOfLineage({ output: o }) : null; } catch { other = null; }
+    // 主开发 r10448 (3) / r11138: whose it may be by the WORDS of the folder it runs in (no stat on the loop): a folder under another data
+    // folder's browser-env names that VibeSpace; one naming this folder, or none, names no other
+    let other = null; try { const F0 = hubFactsOf(), o = F0.cwdOf(v.pid); other = o && !F0.namesHere(o) ? HMK.dataFolderOfLineage({ cwd: o }) : null; } catch { other = null; }
     // 主开发 r10448 (5): THE WORDS SAY WHAT WAS READ — a holder whose own command line carries ANOTHER hub's id is another VibeSpace's
     // (an id that is not the one THIS folder holds — in the doubt the shared id may be this hub's own: that is not «another's»)
     const anotherId = anotherIdOn(fh.cmdline);   // the door's reader (below), the one parser's
@@ -4706,7 +4768,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       }
     }
     // r10002 (1): a LIVE holder of this folder on this machine, refused as not this hub's (no daemon of it) — kept for the person's End
-    // whose it may be (U1 law 5): its own output file names another data folder (an attach-road Chrome) ⇒ that VibeSpace; no mark of
+    // whose it may be (U1 law 5): the folder it runs in names another data folder (an attach-road browser, 主开发 r11138) ⇒ that VibeSpace; no mark of
     // VibeSpace ⇒ another program (it may be the person's own); else unproven — read once, from this process's own fact (keepHolder)
     const endable = keepHolder(p.id, v, facts.holder, p.dir);
     const rf = B.profileLockedRefusal({ label: p.label, dir: p.dir, verdict: { ...v, endable } });

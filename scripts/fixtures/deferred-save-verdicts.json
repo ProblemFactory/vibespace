@@ -1377,7 +1377,7 @@
   "at": "src/server/browser-keeper.js:const L = await rideLanding(() => applyStaged(st.token), { what: 'the person\\'s answer about this data folder'"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > applyStaged · dirty = true",
+  "key": "browser-keeper · src/server/browser-keeper.js · create > applyStagedNow · dirty = true",
   "verdict": "none",
   "why": "a start completes the staged answer"
  },

@@ -144,13 +144,18 @@ async function oldPlace(oldPath, id, { configRel = 'browser-env', boundMs = OLD_
  *   myId    this hub's id after the verdict · `kind` the verdict's kind (a copy / the doubt adopt nothing unstamped)
  *   facts   { procless: true when this machine has no process facts at all;
  *             alive(pid, start) → true | false | null;  configOf(pid) → AGENT_BROWSER_CONFIG | null (null: not read);
- *             outputOf(pid) → the path its stdout names (its TEXT: whose, never a proof) | null;
+ *             cwdOf(pid) → the folder it runs in (its TEXT: whose, never a proof) | null;
  *             namesHere(path) → the path's WORDS name this data folder (its configured or its real path);
- *             sameOutput(pid, out) → true | false | null (null: not read yet — read off the loop at the start): the file its stdout
- *               holds open IS the file at this folder's place now (device + inode); asked only for a link whose words name this folder;
+ *             sameCwd(pid, cwd, start) → true | false | null (null: not read yet — read off the loop at the start): the folder it runs in
+ *               IS this folder's attach folder (device + inode); asked only for a folder whose words name this one;
+ *             heldFile(pid, start, profileId) → true | false | null: THE SECOND ROAD (an unstamped record only, 主开发 r11138 / r11172) —
+ *               the process itself or a direct child holds as its standard output THE FILE at this folder's place for that record's output;
  *             configHere(cfgPath) → true | false | null (null: not read yet): the config names THIS folder by real path }
- *   THE ATTACH ROAD (主开发 r10248 (1)): a recorded process is this folder's when it holds open THE FILE at this folder's own place NOW —
- *   the same file, never the same name (no kernel word stripped), judged by the link's words first (r10448 (3)).
+ *   THE ATTACH ROAD (主开发 r10248 (1); r11135 / r11138): a recorded process is this folder's when it RUNS IN this folder's attach folder
+ *   NOW — the same folder by device and inode, never the same name, judged by its words first (r10448 (3)). Its output is no witness: the
+ *   vendor's packaged Chrome is a launcher that re-points it before its exec. An UNSTAMPED record (a release's launch) has a second road
+ *   (r11172): the process itself, or a direct child of it, holding THE FILE at this folder's place for its output (a bare binary's own
+ *   output; that launcher's helper); neither ⇒ not proven.
  *   THE DRIVER ROAD (主开发 r10448 M2): the daemon holds no file of this folder open; it is this folder's when THE RECORDED PROCESS (its
  *   number AND start, read alive) has an environment naming THIS folder's config, by real path. No file time is a proof. THE LIMIT (kb):
  *   a folder moved while its daemons run, a copy then put in its old place, and an update: an UNSTAMPED driver record is told apart by
@@ -171,28 +176,72 @@ function ownIdKind(kind) { return kind === 'mine' || kind === 'new' || kind === 
 /** 主开发 r10773 MUST 2 — THE ONE VERDICT, under a folder KNOWN a copy (judged a copy at its load, or by the person's answer; in every later
  *  life by the id it shared, kept as `prior`): what an earlier life or another hub left, UNSTAMPED or stamped with that shared id, is told
  *  by its own process facts, never by the stamp (both folders held it) — the load, the answer «a copy», the answer «mine» and the reads'
- *  close all ask THIS function. The attach road: the link names THIS folder ⇒ THE SAME FILE decides (its Chrome holds open the file at this
- *  folder's own place: a moved original's holds its file in the MOVED folder, so the same file tells the two apart — this folder's own);
- *  another folder named ⇒ that VibeSpace's; none ⇒ not proven. The driver road: a config path cannot tell a moved original from this
+ *  close all ask THIS function. The attach road (主开发 r11138): its working folder names THIS folder ⇒ THE SAME FOLDER decides (it runs in
+ *  this folder's attach folder: a moved original's runs in the MOVED folder, so the same folder tells the two apart — this folder's own);
+ *  another folder named ⇒ that VibeSpace's; unstamped, the second road (it or a direct child holds this folder's file for it); none ⇒ not proven. The driver road: a config path cannot tell a moved original from this
  *  folder's own earlier life (THE LIMIT, r10639) ⇒ «not proven», never adopted on words; another folder named ⇒ that VibeSpace's; none,
  *  or not read ⇒ not proven (the path read off the loop first: foreign 'path'). PURE. */
+/** 主开发 r11135 / r11138 — THE ATTACH ROAD's WITNESS, read on the machine (async, OFF the loop; the caller bounds it and refuses a storage
+ *  mount before it): does the process run in THE FOLDER at `place` — its /proc/<pid>/cwd followed, against `place`, by device and inode?
+ *  The spawner starts the browser there; an exec keeps it; the vendor's packaged Chrome is a shell launcher that re-points the browser's
+ *  standard input, output and error (never its working folder) before it execs it. → true / false (another folder; `place` gone) /
+ *  null (not read) */
+async function cwdWitness(pid, place, { fsp = fs.promises } = {}) {
+  if (!Number.isInteger(pid) || pid <= 0 || typeof place !== 'string') return null;
+  let a; try { a = await fsp.stat(`/proc/${pid}/cwd`); } catch { return null; }
+  let b; try { b = await fsp.stat(place); } catch (e) { return e && e.code === 'ENOENT' ? false : null; }
+  return a.dev === b.dev && a.ino === b.ino;
+}
+/** 主开发 r11138 S2 / r11172 — THE SECOND ROAD (an UNSTAMPED record: a browser a release left running): does THE PROCESS ITSELF, or a
+ *  DIRECT child of it, hold as its standard output THE FILE at `place` (device and inode; a removed file never is)? The process's own is the
+ *  release's witness (r10248: a bare binary keeps the file it was handed); the vendor's launcher re-points the browser's output through a
+ *  helper it starts before its exec — the helper holds that file. → true / false (neither holds it; `place` gone) / null (not read) */
+async function helperWitness(pid, place, { fsp = fs.promises } = {}) {
+  if (!Number.isInteger(pid) || pid <= 0 || typeof place !== 'string') return null;
+  let b; try { b = await fsp.stat(place); } catch (e) { return e && e.code === 'ENOENT' ? false : null; }
+  try { const a = await fsp.stat(`/proc/${pid}/fd/1`); if (a.dev === b.dev && a.ino === b.ino) return true; } catch { /* its own not readable: its children are read */ }   // 主开发 r11172: the process itself
+  let kids; try { kids = String(await fsp.readFile(`/proc/${pid}/task/${pid}/children`, 'utf8')).trim().split(/\s+/).filter(Boolean).map(Number).filter((n) => Number.isInteger(n) && n > 0); } catch { return null; }
+  for (const c of kids) { try { const a = await fsp.stat(`/proc/${c}/fd/1`); if (a.dev === b.dev && a.ino === b.ino) return true; } catch { /* that child gone, or not readable */ } }
+  return false;
+}
+/** 主开发 r11138 — THE ATTACH ROAD's PROOF (PURE over the facts): its WORKING FOLDER (facts.cwdOf: its words; facts.sameCwd: the folder by
+ *  device and inode, read off the loop); for an UNSTAMPED record only, after the folder did not prove it, THE SECOND ROAD (facts.heldFile:
+ *  it, or a direct child of it, holds THE FILE at this folder's place for its output — 主开发 r11172). The words of «not proven» say the cause in a person's words and
+ *  what to do (W3) — never «its output names no VibeSpace's data folder» for a pipe the vendor's own launcher made */
+function attachProof(r, facts, pid, start, { stamped = false, pre = '' } = {}) {
+  const P = pre ? `${pre}; ` : '';
+  const END = 'End it here, or it ends when it is closed';
+  const cwd = typeof facts.cwdOf === 'function' ? facts.cwdOf(pid) : null;
+  const here = cwd != null && typeof facts.namesHere === 'function' && facts.namesHere(cwd);
+  if (here) {
+    const same = facts.sameCwd(pid, cwd, start);
+    if (same === null) return { own: true, stamp: false, foreign: 'path', why: `${P}its browser runs in this data folder's attach folder: the folder it holds is read off the loop at this start` };
+    if (same === true) return { own: true, stamp: true, why: `${P}its browser runs in THIS data folder's attach folder (the same folder by device and inode — a moved folder keeps it): this folder's own` };
+  }
+  const other = cwd != null && !here ? dataFolderOfLineage({ cwd }) : null;
+  if (other) return { own: false, whose: 'another', lineage: { cwd }, why: `${P}its browser runs in another VibeSpace's data folder (${other})` };
+  if (!stamped && typeof facts.heldFile === 'function') {   // S1: the second road — unstamped only, after the folder did not prove it
+    const h = facts.heldFile(pid, start, r.profileId);
+    if (h === null) return { own: true, stamp: false, foreign: 'path', why: `${P}started before this version: the file it (or its launcher) holds is read off the loop at this start` };
+    if (h === true) return { own: true, stamp: true, why: `${P}started before this version: it, or its launcher's helper, holds THIS data folder's file for its output (the same file by device and inode): this folder's own, stamped now` };
+  }
+  if (cwd == null) return { own: false, whose: 'unproven', why: `${P}its working folder could not be read: not read is never proven — ${END}` };
+  if (here) return { own: false, whose: 'unproven', why: `${P}its browser runs in a folder named like this data folder's attach folder, but not the one here now (removed, or put back) — not proven: ${END}` };
+  return { own: false, whose: 'unproven', why: stamped ? `${P}its browser runs outside every VibeSpace's data folder: nothing it holds names this one — not proven: ${END}` : `${P}started before this version, and nothing it holds names this data folder (neither its own output nor a launcher's helper holds this folder's file: the helper gone, or the file removed or put back) — not proven: ${END}` };
+}
 function copyFactsProof(r, facts, pidLive, browserLive) {
   const why = isHubId(r.hub) ? 'stamped with the id this folder shared before it became a copy' : 'unstamped, under a copy';
   if (facts.procless) return { own: false, whose: 'unproven', why: `${why}; no process facts on this machine: not proven` };
   if (r.launch === 'attach') {
     const b = r.browser && Number.isInteger(r.browser.pid) && browserLive === true ? { pid: r.browser.pid, start: r.browser.starttime } : pidLive === true ? { pid: r.pid, start: r.starttime } : null;
-    const out = b ? facts.outputOf(b.pid) : null;
-    if (out == null) return { own: false, whose: 'unproven', why: `${why}; its output could not be read: not read is never proven` };
-    if (typeof facts.namesHere === 'function' && facts.namesHere(out)) {
-      const same = facts.sameOutput(b.pid, out, b.start);
-      if (same === null) return { own: true, stamp: false, foreign: 'path', why: `${why}; its output names this folder: the file it holds open is read off the loop at this start` };
-      if (same === true) return { own: true, stamp: true, why: `${why}; its Chrome holds open THE FILE at this folder's own place (a moved original's holds its file in the moved folder): this folder's own` };
-      return { own: false, whose: 'unproven', why: `${why}; its output names this folder, but the file it holds open is not the one here now: not proven` };
-    }
-    return dataFolderOfLineage({ output: out }) ? { own: false, whose: 'another', lineage: { output: out }, why: `${why}; its Chrome writes into ${out}` } : { own: false, whose: 'unproven', why: `${why}; its output names no VibeSpace's data folder` };
+    if (!b) return { own: false, whose: 'unproven', why: `${why}; its browser could not be told: not proven` };
+    return attachProof(r, facts, b.pid, b.start, { stamped: isHubId(r.hub), pre: why });   // 主开发 r11138: its working folder; unstamped, the second road
   }
-  if (pidLive !== true) return { own: false, whose: 'unproven', why: `${why}; its daemon's start was not recorded or could not be read` };
-  const cfg = facts.configOf(r.pid);
+  // 主开发 r11138 L2: its daemon gone, its browser alive — the browser carries its daemon's launch config in its own environment (read on
+  // the real driver, box row 2949): judged by it by the same rule (under a copy: the same limit)
+  const idp = pidLive === true ? r.pid : browserLive === true && r.browser && Number.isInteger(r.browser.pid) ? r.browser.pid : null;
+  if (idp == null) return { own: false, whose: 'unproven', why: `${why}; its daemon's start was not recorded or could not be read` };
+  const cfg = facts.configOf(idp);
   if (!cfg) return { own: false, whose: 'unproven', why: `${why}; its daemon's environment names no config, or could not be read` };
   const here = facts.configHere(cfg);
   if (here === null) return { own: true, stamp: false, foreign: 'path', why: `${why}; its config's real path is read off the loop at this start` };
@@ -219,19 +268,7 @@ function proofOf(rec, { myId, kind, facts, priorId = null }) {
   if (!settled) return kind === 'copy' ? { own: false, whose: 'unproven', why: 'a copy beside a live VibeSpace adopts nothing unstamped' } : { own: false, whose: 'pending', why: 'held while the old place is unsure (nothing is adopted until a move is proven or the person answers)' };
   if (facts.procless) return { own: true, stamp: true, why: 'no process facts on this machine: adopted as the release adopts it, once, and stamped (a limit, in the kb)' };
   if (pidLive === true || pidLive === null) {   // alive, or its identity unreadable (no start recorded): the process's own fact decides
-    if (r.launch === 'attach') {
-      const out = facts.outputOf(r.pid);
-      if (out == null) return { own: false, whose: 'unproven', why: 'its output could not be read: not read is never proven' };
-      // 主开发 r10448 (3): judged by the link's own WORDS first — only a link naming this folder is followed to its file, and that read is
-      // made off the loop (the keeper's path reads, bounded): until it is read the record is this hub's to act on by NO identity
-      const same = typeof facts.namesHere === 'function' && !facts.namesHere(out) ? false : facts.sameOutput(r.pid, out, r.starttime);
-      if (same === null) return { own: true, stamp: false, foreign: 'path', why: 'its output names this data folder: the file it holds open is read off the loop at this start' };
-      if (same === true) return { own: true, stamp: true, why: 'its Chrome holds open the file at this data folder\'s own place (the same file, 主开发 r10248 (1))' };
-      // r10133 (c): ANOTHER VibeSpace only when its output is a file under a data folder's browser-env; anything else (a pipe, a socket,
-      // /dev/null, a path under no data folder) names no VibeSpace: unproven
-      if (typeof facts.namesHere === 'function' && facts.namesHere(out)) return { own: false, whose: 'unproven', why: 'its output names this data folder, but the file it holds open is not the one here now (removed, or put back): unproven' };   // r10248 (1): a name is never the proof
-      return dataFolderOfLineage({ output: out }) ? { own: false, whose: 'another', lineage: { output: out }, why: `its Chrome writes into ${out}` } : { own: false, whose: 'unproven', why: 'its output names no VibeSpace\'s data folder' };
-    }
+    if (r.launch === 'attach') return attachProof(r, facts, r.pid, r.starttime, { stamped: isHubId(r.hub) });   // 主开发 r11138: its working folder; unstamped, the second road
     const cfg = facts.configOf(r.pid);
     if (cfg == null) return { own: false, whose: 'unproven', why: 'its daemon\'s environment could not be read: not read is never proven' };
     if (!cfg) return { own: false, whose: 'unproven', why: 'its daemon names no launch config: no fact names its VibeSpace' };
@@ -245,7 +282,17 @@ function proofOf(rec, { myId, kind, facts, priorId = null }) {
     if (here === true) return { own: true, stamp: true, why: 'its daemon — its number and its start — names THIS data folder\'s config (by real path, 主开发 r10448 M2)' };
     return dataFolderOfLineage({ config: cfg }) ? { own: false, whose: 'another', lineage: { config: cfg }, why: `its daemon names ${cfg}` } : { own: false, whose: 'unproven', why: 'its daemon\'s config names no VibeSpace\'s data folder' };   // r10133 (c)
   }
-  // its daemon gone (or unknown) and its Chrome alive: a driver-road Chrome carries no fact of its hub (the driver scrubs its env)
+  // 主开发 r11138 L2: its daemon gone and its Chrome alive — the browser under a daemon carries THE SAME launch config in its own
+  // environment (read on the real driver 0.38.2, box row 2949: «the driver scrubs it» was not true): judged by it as the daemon's is
+  if (r.launch !== 'attach' && pidLive === false && browserLive === true && hasBrowser) {
+    const cfg = facts.configOf(r.browser.pid);
+    if (cfg == null) return { own: false, whose: 'unproven', why: 'its daemon is gone, and its browser\'s environment could not be read: not read is never proven' };
+    if (!cfg) return { own: false, whose: 'unproven', why: 'its daemon is gone, and its browser names no launch config: no fact names its VibeSpace' };
+    const here = facts.configHere(cfg);
+    if (here === null) return { own: true, stamp: false, foreign: 'path', why: 'its daemon is gone; its browser names a config by another path: its real path is read off the loop at this start' };
+    if (here === true) return { own: true, stamp: true, why: 'its daemon is gone, and its browser — its number and its start — names THIS data folder\'s config (a browser carries its daemon\'s, read on the real driver)' };
+    return dataFolderOfLineage({ config: cfg }) ? { own: false, whose: 'another', lineage: { config: cfg }, why: `its daemon is gone; its browser names ${cfg}` } : { own: false, whose: 'unproven', why: 'its daemon is gone, and its browser\'s config names no VibeSpace\'s data folder' };
+  }
   return { own: false, whose: 'unproven', why: pidLive === null || browserLive === null ? 'its process cannot be told: unproven' : 'its Chrome runs with its daemon gone: no fact names its VibeSpace' };
 }
 /** 主开发 r10773 MUST 2 — ONE VERDICT, the reads' close too: a record the proof left waiting for its path read (foreign 'path') when the
@@ -258,7 +305,7 @@ function recordProof(rec, opts = {}) {
 
 /** The other data folder a lineage names: `<data>/browser-env/…` ⇒ `<data>`; else null. */
 function dataFolderOfLineage(lineage) {
-  const p = lineage && (lineage.config || lineage.output);
+  const p = lineage && (lineage.config || lineage.output || lineage.cwd);   // 主开发 r11138: a working folder too
   if (typeof p !== 'string' || !p.startsWith('/')) return null;
   const i = p.lastIndexOf(`${path.sep}browser-env${path.sep}`);
   return i > 0 ? p.slice(0, i) : null;
@@ -279,24 +326,32 @@ function holdRecord(rec, { why, whose, other = null, at = Date.now() } = {}) {
 /** 主开发 r11005 / r11015 — THE STAGED ANSWER's LIFE, ONE CLOSED TABLE AS DATA. A reply of the doubt's door speaks only of what is on disk
  *  at the moment it is sent. Its states against its events; in every cell: what is ON DISK, what is IN FORCE, what each waiting press is
  *  TOLD, what the NEXT START does, and the legs (test-hub-mark) that walk it — a cell with no leg is red by name. The keeper's replies are
- *  read from `tell` (answerReply). States: no-question (the doubt does not stand in this life and no answer came into force in it: the
- *  folder read its own at its load, or its mark not read); none (nothing staged, no press reading: the doubt stands); reading (a press
+ *  read from `tell` (answerReply). 主开发 r11074 T1: THE TABLE IS THE LAW AS DATA FOR THE SUITE — the keeper's branches pick the code; every
+ *  code the door sends is one of `tell` (a census in the suite), and a cell no leg drives says «with <cell>, by one leg» and why it is the
+ *  same road. States: no-question (the doubt does not stand in this life and no answer came into force in it: the folder read its own at
+ *  its load); away (its mark, or its old place, not read: the question stays open, read again at the next start); none (nothing staged, no press reading: the doubt stands); reading (a press
  *  reads which browsers are this hub's own: nothing of it staged); staged (staged in memory: its commit is the same synchronous step);
  *  writing (its write handed to the writer, not landed); in-force (landed, its step ran); replaced (a newer answer staged over it); late
  *  (its bound passed, its write still owed). A «not taken yet» speaks of the press's OWN answer, never «nothing changed»: an earlier
  *  press's staged answer may be on disk, and a start completes it (r11015). PURE. */
 const ANSWER_LIFE = Object.freeze({
-  states: Object.freeze(['no-question', 'none', 'reading', 'staged', 'writing', 'in-force', 'replaced', 'late']),
+  states: Object.freeze(['no-question', 'away', 'none', 'reading', 'staged', 'writing', 'in-force', 'replaced', 'late']),
   events: Object.freeze(['press', 'second-press', 'landing', 'bound', 'hard-stop', 'start']),
   cells: Object.freeze({
-    'no-question|press': { disk: 'no staged answer; the folder read its own at its load (or its mark not read)', force: 'no question', tell: 'no_doubt, no answer named — «There is no question standing about this data folder»: never «already answered» for a question nobody answered', start: 'what that load reads', legs: ['l-no-question'] },
+    'no-question|press': { disk: 'no staged answer; the folder read its own at its load', force: 'no question', tell: 'no_doubt, no answer named — «There is no question standing about this data folder»: never «already answered» for a question nobody answered', start: 'what that load reads', legs: ['l-no-question'] },
     'no-question|second-press': { disk: 'no staged answer', force: 'no question', tell: 'no_doubt, no answer named, as the first', start: 'what that load reads', legs: ['l-no-question'] },
     'no-question|landing': { disk: 'no staged answer', force: 'no question', tell: 'nothing waits: nothing is staged, so nothing rides a landing', start: 'what that load reads', legs: ['l-no-question'] },
     'no-question|bound': { disk: 'no staged answer', force: 'no question', tell: 'nothing waits: the reply came at once', start: 'what that load reads', legs: ['l-no-question'] },
     'no-question|hard-stop': { disk: 'no staged answer', force: 'no question', tell: 'nothing waits', start: 'what that load reads', legs: ['l-no-question'] },
     'no-question|start': { disk: 'the folder read settled (its own path again, its old place gone, or a copy by its load); a question of an earlier doubt may stand open in For you', force: 'no question', tell: 'nothing waits — THE START CLOSES THE DOUBT\'s OPEN QUESTION, said in its own word («the doubt ended without an answer»); the away keeps it (its old place not read yet)', start: 'the question closed, said', legs: ['n-doubt-ended'] },
+    'away|press': { disk: 'what was read: its mark or its old place not read at this start (a staged answer of this place, if any, kept: T5)', force: 'the question stays open', tell: 'question_unread — «Not taken: this data folder\'s old place (or its own mark) could not be read … read again at the next start; the question stays open»', start: 'reads again (settleAway: the doubt, a move, or still away)', legs: ['q-away'] },
+    'away|second-press': { disk: 'as at the first press', force: 'the question stays open', tell: 'question_unread, as the first', start: 'reads again', legs: ['q-away'] },
+    'away|landing': { disk: 'nothing of a press is staged', force: 'the question stays open', tell: 'nothing waits: the reply came at once', start: 'reads again', legs: ['q-away'] },
+    'away|bound': { disk: 'nothing of a press is staged', force: 'the question stays open', tell: 'nothing waits: the reply came at once', start: 'reads again', legs: ['q-away'] },
+    'away|hard-stop': { disk: 'nothing of a press is staged', force: 'the question stays open', tell: 'nothing waits', start: 'reads again', legs: ['q-away'] },
+    'away|start': { disk: 'what the start reads', force: 'the question stays open while it reads «away»; a staged answer whose id file was not read is KEPT, never dropped (T5)', tell: 'nothing waits', start: 'reads again: the doubt, a move («mine»: the question closed, said), a copy, or still away', legs: ['q-away', 'r-unread-holds'] },
     'none|press': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'reads, then stages (no word yet)', start: 'the doubt', legs: ['a-staged'] },
-    'none|second-press': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'with nothing staged a press is a first press', start: 'the doubt', legs: ['a-staged'] },
+    'none|second-press': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'with nothing staged a press is a first press', start: 'the doubt', legs: ['a-staged'], with: { cell: 'none|press', why: 'nothing staged and nothing reading: a press has no first to follow — it IS a first press (answerHubDoubt → its turn → stageAnswer, the same road)' } },
     'none|landing': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'nothing waits: nothing staged rides a landing', start: 'the doubt', legs: ['b-staging'] },
     'none|bound': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'nothing waits (a press still reading is the reading state\'s)', start: 'the doubt', legs: ['b-staging'] },
     'none|hard-stop': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'nothing waits', start: 'the doubt as it stood', legs: ['b-staging'] },
@@ -311,35 +366,40 @@ const ANSWER_LIFE = Object.freeze({
     'staged|second-press': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'the second REPLACES it (one staging at a time); the first waits for the newer one\'s own landing', start: 'the doubt', legs: ['d-replace'] },
     'staged|landing': { disk: 'cannot: the staging and its commit are one synchronous step', force: 'the doubt', tell: 'the landing is the writing state\'s', start: 'the doubt', legs: ['sync-stage'] },
     'staged|bound': { disk: 'cannot: the staging and its commit are one synchronous step', force: 'the doubt', tell: 'the bound is the writing state\'s', start: 'the doubt', legs: ['sync-stage'] },
-    'staged|hard-stop': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'the press is cut: it was told nothing', start: 'the doubt as it stood', legs: ['b-staging'] },
+    'staged|hard-stop': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'the press is cut: it was told nothing', start: 'the doubt as it stood', legs: ['b-staging', 'sync-stage'], with: { cell: 'writing|hard-stop', why: 'the staging and its commit are one synchronous step (sync-stage): a stop comes before it (none) or after the commit (writing) — never between' } },
     'staged|start': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'nothing waits', start: 'the doubt as it stood', legs: ['b-staging'] },
     'writing|press': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'a press while one is written is a second press', start: 'the doubt', legs: ['d-replace'] },
     'writing|second-press': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'the second REPLACES it: the first now waits for the newer one\'s own landing (replaced)', start: 'the doubt, or the older answer whole if its write lands first', legs: ['d-replace', 'e-replaced-stop'] },
-    'writing|landing': { disk: 'the staged answer', force: 'the answer whole: its step (the id file, the claim, the releases and the stamps); then its tail (what came out of a hold is asked, committed, every page told)', tell: 'ok — taken (after its tail)', start: 'the answer whole', legs: ['walk-answers', 'j-never-ends'] },
-    'writing|bound': { disk: 'the doubt as it stood — or an earlier press\'s staged answer, if its write landed (the one a start then completes)', force: 'the doubt', tell: 'answer_not_written — «Not taken yet: this answer is not written yet …»: of this answer only, never «nothing changed»', start: 'the doubt as it stood, or the earlier staged answer whole', legs: ['a-staged', 'e-replaced-stop'] },
+    'writing|landing': { disk: 'the staged answer', force: 'the answer whole: its step (the id file, the claim, the releases and the stamps); then its tail (what came out of a hold is asked, committed, every page told)', tell: 'ok — taken (after its tail: so it can come after the bound the person was told); its step did not put it in force (its id file not written, or a throw before the hub took the id): answer_not_taken «Not taken: … its step into force failed (what)», at once; a throw AFTER the hub took the id (主开发 r11080): answer_not_taken, partial — «Not finished: its step into force did not finish (what). Part of it stands in this run; the next start completes it …», never «answer again»', start: 'the answer whole (the next start completes it)', legs: ['walk-answers', 'j-never-ends', 'p-step-failed', 'p-step-partial'] },
+    'writing|bound': { disk: 'the doubt as it stood — or an earlier press\'s staged answer, if its write landed (the one a start then completes)', force: 'the doubt', tell: 'answer_not_written — «Not taken yet: this answer is not written yet …»: of this answer only, never «nothing changed»; a write the store refused: «… the store refused its write» (refused), never «the storage is slow»', start: 'the doubt as it stood, or the earlier staged answer whole', legs: ['a-staged', 'e-replaced-stop', 's-refused'] },
     'writing|hard-stop': { disk: 'the doubt as it stood — or an earlier press\'s staged answer, if its write landed', force: 'the doubt', tell: 'the press is cut: it was told nothing', start: 'the doubt as it stood, or the earlier staged answer whole', legs: ['b-staging', 'e-replaced-stop'] },
     'writing|start': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'nothing waits', start: 'the doubt as it stood', legs: ['b-staging'] },
-    'in-force|press': { disk: 'the answer (its staging landed, its step ran)', force: 'the answer', tell: 'no_doubt, the answer in force named — «This question is already answered: «It moved here» (or «It is a copy») is written and in force»', start: 'the answer whole', legs: ['k-no-doubt'] },
+    'in-force|press': { disk: 'the answer (its staging landed, its step ran)', force: 'the answer', tell: 'no_doubt, the answer in force named — «This question is already answered: «It moved here» (or «It is a copy») is written and in force»; while an unfinished step\'s answer stands (a throw after the hub took the id, 主开发 r11080): the same «Not finished …» as its press, never «no question»', start: 'the answer whole', legs: ['k-no-doubt', 'p-step-partial'] },
     'in-force|second-press': { disk: 'the answer', force: 'the answer', tell: 'no_doubt, the answer in force named, as the first', start: 'the answer whole', legs: ['k-no-doubt'] },
     'in-force|landing': { disk: 'the answer applied (the staged answer off the registry)', force: 'the answer', tell: 'told already', start: 'the answer whole', legs: ['walk-answers'] },
     'in-force|bound': { disk: 'the answer', force: 'the answer', tell: 'told already (ok)', start: 'the answer whole', legs: ['walk-answers'] },
-    'in-force|hard-stop': { disk: 'the staged answer, or the answer applied', force: 'the answer', tell: 'told already', start: 'the answer whole: a start completes the staged answer (its id file and claim first, its records before the proof), closes its question in For you; one it can neither complete nor drop is dropped, said', legs: ['b-landed', 'b-stepped', 'g-start-closes', 'h-drop'] },
+    'in-force|hard-stop': { disk: 'the staged answer, or the answer applied', force: 'the answer', tell: 'told already', start: 'the answer whole: a start completes the staged answer (its id file and claim first, its records before the proof), closes its question in For you; one whose id file was READ and holds another id (or carried to another place) is dropped, said; an id file that could NOT be read HOLDS it (T5): kept, read again at the next start', legs: ['b-landed', 'b-stepped', 'g-start-closes', 'h-drop', 'r-unread-holds'] },
     'in-force|start': { disk: 'the staged answer, or the answer applied', force: 'the answer', tell: 'nothing waits', start: 'the answer whole (the stamp says whose; whether a browser lives is the start\'s ordinary facts)', legs: ['b-landed', 'c-alive-by-facts', 'g-start-closes'] },
     'replaced|press': { disk: 'whichever write landed last', force: 'the doubt until the newest lands', tell: 'a third press replaces again: the newest counts', start: 'what is on disk', legs: ['d-replace'] },
     'replaced|second-press': { disk: 'whichever write landed last', force: 'the doubt until the newest lands', tell: 'replaces again: the newest counts', start: 'what is on disk', legs: ['d-replace'] },
-    'replaced|landing': { disk: 'the older staged answer (its own write) — or, at the newer one\'s landing, the newer (one write may carry both)', force: 'the doubt — then, at the newer one\'s own landing, the newer answer', tell: 'LOOKS FIRST: the newer one in force (its staging on disk) is told at once; else NOTHING until the newer one\'s own landing — then answer_replaced «A newer answer replaced this one; it is written and in force», or ok when the newer one is the same answer', start: 'what is on disk (the older, whole, if only its write landed)', legs: ['e-replaced-stop', 'd-replace', 'i-same-answer', 'o-look-first'] },
-    'replaced|bound': { disk: 'the older staged answer (its own write landed: that landing told its step it was replaced); the newer one not yet', force: 'the doubt', tell: 'answer_not_written, newer — «Not taken yet: a newer answer was given after this one and is not written yet …»: never «replaced» before the newer one is on disk, never «nothing changed»', start: 'the older answer whole, as the disk holds it', legs: ['e-replaced-stop'] },
+    'replaced|landing': { disk: 'the older staged answer (its own write) — or, at the newer one\'s landing, the newer (one write may carry both)', force: 'the doubt — then, at the newer one\'s own landing, the newer answer', tell: 'LOOKS FIRST: the newer one in force (its staging on disk) is told at once; else NOTHING until the newer one\'s own landing — then answer_replaced «A newer answer replaced this one; it is written and in force», or ok when the newer one is the same answer; a landing of the newest that did not put it in force ENDS THE WAIT AT ONCE: answer_not_taken, newer, what failed (both presses)', start: 'what is on disk (the older, whole, if only its write landed)', legs: ['e-replaced-stop', 'd-replace', 'i-same-answer', 'o-look-first', 'p-step-failed'] },
+    'replaced|bound': { disk: 'the older staged answer (its own write landed: that landing told its step it was replaced); the newer one not yet', force: 'the doubt', tell: 'answer_not_written, newer — «Not taken yet: a newer answer was given after this one and is not written yet …»: never «replaced» before the newer one is on disk, never «nothing changed»; a write the store refused: refused', start: 'the older answer whole, as the disk holds it', legs: ['e-replaced-stop'] },
     'replaced|hard-stop': { disk: 'whichever write landed last', force: 'the doubt', tell: 'the press is cut: it was told nothing, or «not taken yet»', start: 'what is on disk, whole', legs: ['e-replaced-stop'] },
     'replaced|start': { disk: 'whichever write landed last', force: 'the doubt', tell: 'nothing waits', start: 'what is on disk, whole', legs: ['e-replaced-stop'] },
     'late|press': { disk: 'the doubt as it stood (its write owed)', force: 'the doubt', tell: 'a press while its write is owed is a second press', start: 'the doubt', legs: ['d-replace'] },
     'late|second-press': { disk: 'the doubt as it stood (its write owed)', force: 'the doubt', tell: 'replaces it', start: 'the doubt', legs: ['d-replace'] },
     'late|landing': { disk: 'the staged answer', force: 'the answer whole, by itself — and its WHOLE TAIL: what came out of a hold asked, committed, every page told', tell: 'its press was told «not taken yet» already; the pages are told now', start: 'the answer whole', legs: ['f-late-tail'] },
-    'late|bound': { disk: 'the doubt as it stood (its write owed)', force: 'the doubt', tell: 'cannot: its bound has passed', start: 'the doubt', legs: ['a-staged'] },
-    'late|hard-stop': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'told «not taken yet» already', start: 'the doubt as it stood', legs: ['b-staging'] },
+    'late|bound': { disk: 'the doubt as it stood (its write owed)', force: 'the doubt', tell: 'cannot: its bound has passed', start: 'the doubt', legs: ['a-staged'], with: { cell: 'writing|bound', why: 'a press has ONE bound: «late» is the state after writing · bound (a-staged drives that bound); no second bound comes' } },
+    'late|hard-stop': { disk: 'the doubt as it stood', force: 'the doubt', tell: 'told «not taken yet» already', start: 'the doubt as it stood', legs: ['b-staging'], with: { cell: 'writing|hard-stop', why: 'late differs from writing only in that its press was told already: its write not landed, the disk and the next start are the same (b-staging stops there)' } },
     'late|start': { disk: 'the doubt as it stood, or the staged answer if it landed', force: 'the doubt, or the answer whole', tell: 'nothing waits', start: 'the doubt as it stood, or the answer whole', legs: ['b-staging', 'b-landed'] },
   }),
-  /** the reply codes read by the keeper: a cell's word to a waiting press */
-  tell: Object.freeze({ taken: 'ok', notWritten: 'answer_not_written', replaced: 'answer_replaced', answered: 'no_doubt', reading: 'answer_still_reading' }),
+  /** the reply codes the door sends — every one (主开发 r11074 T1: a code not here is red, by the suite's census over the keeper) */
+  tell: Object.freeze({ taken: 'ok', notWritten: 'answer_not_written', replaced: 'answer_replaced', answered: 'no_doubt', reading: 'answer_still_reading', notTaken: 'answer_not_taken', unread: 'question_unread', bad: 'bad_answer' }),
+  /** 主开发 r11074 T3: the two events the table folds, one sentence each — where each falls */
+  folded: Object.freeze({
+    'a landing that fails': 'falls under the bound: a write the store refused is no landing (the writer tries it again, the step stays registered); the press is told at its bound «not taken yet … the store refused its write», and a landing that comes later is late · landing',
+    'a stop asked during the tail': 'falls under the hard stop: the step ran and its staged answer was on disk, so the next start reads the answer whole (in-force · hard-stop) and its own adoption asks again what the tail had not asked',
+  }),
 });
 
-module.exports = { ANSWER_LIFE, settledKind, ownIdKind, ID_FILE, CLAIM_REL, HUB_ID_RE, SMALL_MAX, OLD_PLACE_MS, HELD_FIELDS, isHubId, mintHubId, idFileOf, claimFileOf, writeIdFile, writeClaim, readSmallSync, idDocOf, claimDocOf, hubVerdict, oldPlace, recordProof, dataFolderOfLineage, holdRecord };
+module.exports = { cwdWitness, helperWitness, attachProof, ANSWER_LIFE, settledKind, ownIdKind, ID_FILE, CLAIM_REL, HUB_ID_RE, SMALL_MAX, OLD_PLACE_MS, HELD_FIELDS, isHubId, mintHubId, idFileOf, claimFileOf, writeIdFile, writeClaim, readSmallSync, idDocOf, claimDocOf, hubVerdict, oldPlace, recordProof, dataFolderOfLineage, holdRecord };
