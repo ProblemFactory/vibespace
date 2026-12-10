@@ -153,7 +153,7 @@ try {
     const A = aBack ? await boxOf() : null;
     const aRead = !!A && A.value === DRAFT && A.ph !== KEY, aShown = !!A && A.value === DRAFT && A.ph === KEY, aSaid = !!A && A.value === '' && A.ph === KEY;
     console.log(`  · ②a's road: ${aRead ? 'READ — the socket\'s first resync named the failed store, the hub\'s whole state landed' : aShown ? 'SHOWN WHILE HELD — the resync went first, the hub replayed the draft\'s op, the failure then held the store' : aSaid ? 'SAID — empty, the clause; the steps ask it again' : 'none of the three'} (failed requests: ${failed})`);
-    ok(failed > 0 && (aRead || aShown || aSaid), '②a only the drafts start\'s request fails (the socket free): the box shows the stored draft (read by a whole state, or replayed by the socket while the store is held) or is EMPTY and says so — never empty and silent', { failed, A });
+    ok(failed > 0 && (aRead || aShown || aSaid), '②a (a SCENE: any of three roads — not counted as a leg, r11162 J8) only the drafts start\'s request fails (the socket free): the box shows the stored draft (read by a whole state, or replayed by the socket while the store is held) or is EMPTY and says so — never empty and silent', { failed, A });
     // ②b the start fails AND no whole state answers it (the page's resync held): the box is EMPTY and says it — the picture
     failed = 0;
     holdId = (await cdp('Page.addScriptToEvaluateOnNewDocument', { source: HOLD_RESYNC })).identifier;
