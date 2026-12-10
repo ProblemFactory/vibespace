@@ -22,7 +22,8 @@ const FIX = path.join(REPO, 'scripts/fixtures/global-search');
 const MUT = mutantCopies('global-search', REPO);
 // B-7e49 (主开发 r9218, lane bl-ci): §10's RED CONTROLS whose RUNS cost seconds (each a whole scene over a patched copy, about
 // 350 ms) run in the heavy twin scripts/test-global-search-reds.mjs (GLOBAL_SEARCH_REDS=1, this whole file), moved verbatim
-// (guarded, never re-indented); every law keeps its GREEN leg here
+// (guarded, never re-indented); every law keeps its GREEN leg here. §6b's five reds (E7 step four unit A's follow, 主开发 r11151 T8,
+// lane bl-chat-a) ride the same twin: each a whole scene over its own index worker
 const REDS = process.env.GLOBAL_SEARCH_REDS === '1';
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof n !== 'string') throw new Error('ok(cond, name, extra?)'); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? ' — ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 600) : '')); } };
@@ -207,7 +208,7 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
   // ONE scene: the typed message indexed live under its hash key, then re-keyed by the hub's census and handed to the index (noteRekeys)
   // its bound out is a MARK, never its last read (test-ci-gate-pass's census: a wait never answers with what it last read)
   const hitUntil = async (x, sid, want, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const l = await hitOf(x, sid); if (want(l)) return l; await wait(15); } return { timedOut: ms }; };
-  const run = async ({ Mod = SI, workerFile = null, tag, green = true }) => {
+  const run = async ({ Mod = SI, workerFile = null, tag, green = true, redFact = null, reset = false }) => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-rk-${tag}-`));
     const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 20, ...(workerFile ? { workerFile } : {}) });
     const sid = `0f5e1a00-0000-4000-8000-${tag.padStart(12, '0').slice(-12)}`;
@@ -217,47 +218,82 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
       const before = await hitUntil(x, sid, (l) => l.length === 1, 3000);
       CL.rekeyCard(T.s._normalizer, T.from, T.to, T.s);
       x.noteRekeys(T.s, [{ from: T.from, to: T.to }]);
-      // a green scene waits on its fact (the new key named, up to 3 s); a red one gives the fallback its flushes (400 ms) and reads
-      const after = green ? await hitUntil(x, sid, (l) => J(l) === J([`u:${U}`]), 3000) : (await wait(400), await hitOf(x, sid));
+      if (reset) T.s._normEpoch = (T.s._normEpoch || 0) + 1;   // a rebuild of the history replaces the cursor before the flush
+      // 主开发 r11151 T8: every scene waits on a FACT, bounded — a green one on the new key named; a red one on the fact its broken road
+      // reached (the move answered, the move refused), then reads
+      const reached = green ? true : await until(() => !!redFact && redFact(x, T), 3000);
+      const after = green ? await hitUntil(x, sid, (l) => J(l) === J([`u:${U}`]), 3000) : (reached ? await hitOf(x, sid) : { timedOut: 3000 });
       return { before, after, id: T.typed.id };
     } finally { await x.close({ final: true }); }
   };
   const hk = (l) => l.length === 1 && /^h:/.test(l[0]);
   // (1) THE MOVE: the hit names the card's new key after one flush; RED (the hub hands no moves): the hit still names the hash key
   const moved = await run({ tag: '1' });
-  const NOMOVE = MUT.load('src/server/search-index.js', editAnchor(O1, '      const moves = cur.moves || (cur.moves = []);\n', '      return;\n', 'src/server/search-index.js'), 'rk-nomove');
-  const stale = await run({ Mod: NOMOVE, tag: '2', green: false });
-  ok(hk(moved.before) && J(moved.after) === J([`u:${U}`]) && moved.id === `w-rk:u:${U}` && hk(stale.after),
-    `a typed message's kept row moves with its re-key: ${J(moved.before)} → ${J(moved.after)}; RED (no move handed): the hit still names ${J(stale.after)} — an id no card holds`, { moved, stale });
+  const NOMOVE = MUT.load('src/server/search-index.js', editAnchor(O1, "    call('rekeyMessages', { sid, host: session.host || '', moves })\n", '    Promise.resolve({ moved: 0, dropped: 0 })\n', 'src/server/search-index.js'), 'rk-nomove');
+  const stale = !REDS ? null : await run({ Mod: NOMOVE, tag: '2', green: false, redFact: (x) => x.stats().rowsMoved === 0 });
+  ok(hk(moved.before) && J(moved.after) === J([`u:${U}`]) && moved.id === `w-rk:u:${U}` && (!REDS || hk(stale.after)),
+    `a typed message's kept row moves with its re-key: ${J(moved.before)} → ${J(moved.after)}; RED (no move handed): the hit still names ${REDS ? J(stale.after) : '(its red: the heavy twin test-global-search-reds)'} — an id no card holds`, { moved, stale });
+  // 主开发 r11151 T1 (a): A CURSOR REPLACED CARRIES THE MOVES IT OWES — the history rebuilt between the re-key and its flush: the message
+  // is found ONCE, under its new key. RED (the owed moves thrown away with the old cursor): found twice, one hit naming the hash key
+  const carried = await run({ tag: '7', reset: true });
+  const NOCARRY = MUT.load('src/server/search-index.js', editAnchor(O1, '        const owed = cur ? { moves: cur.moves || [], redo: cur.redo || [], tries: cur.tries || 0 } : null;\n', '        const owed = null;\n', 'src/server/search-index.js'), 'rk-nocarry');
+  const lost = !REDS ? null : await run({ Mod: NOCARRY, tag: '8', reset: true, green: false, redFact: (x, T) => !!T.s._searchIx && T.s._searchIx.epoch === 2 && x.stats().appended >= 2 });
+  ok(J(carried.after) === J([`u:${U}`]) && (!REDS || (Array.isArray(lost.after) && lost.after.length === 2 && lost.after.some((h) => /^h:/.test(h)))),
+    `a cursor replaced before the flush carries its owed move: found once (${J(carried.after)}); RED (the moves thrown away): found ${REDS ? (Array.isArray(lost.after) ? lost.after.length : '?') : '(its red: the heavy twin test-global-search-reds)'} times (${REDS ? J(lost.after) : ''})`, { carried, lost });
   // (2) A MOVE THAT FAILS IS NOT SILENT: the worker refuses the move, the next flush drops the row and sends the card again under its
   // present id; RED (the fallback left out): the hit still names the hash key
   const REFUSE = MUT.write('src/search-index-worker.js', editAnchor(W1, "function rekeyMessages({ sid, host = '', moves = [] } = {}) {\n", "function rekeyMessages({ sid, host = '', moves = [] } = {}) {\n  throw new Error('the move refused (a suite\\'s worker)');\n", 'src/search-index-worker.js'), 'rk-refuse');
   const fellBack = await run({ workerFile: REFUSE, tag: '3' });
-  const NOFALL = MUT.load('src/server/search-index.js', editAnchor(O1, '() => { counts.moveFailed = (counts.moveFailed || 0) + moves.length; (cur.redo || (cur.redo = [])).push(...moves); noteLive(session); });', '() => { });', 'src/server/search-index.js'), 'rk-nofall');
-  const silent = await run({ Mod: NOFALL, workerFile: REFUSE, tag: '4', green: false });
-  ok(hk(fellBack.before) && J(fellBack.after) === J([`u:${U}`]) && hk(silent.after),
-    `a refused move falls to «drop the row, send the card again» at the next flush: ${J(fellBack.after)}; RED (the fallback left out): ${J(silent.after)} stays`, { fellBack, silent });
+  const NOFALL = MUT.load('src/server/search-index.js', editAnchor(O1, '() => { counts.moveFailed = (counts.moveFailed || 0) + moves.length; owe(session, cur, moves); });', '() => { counts.moveFailed = (counts.moveFailed || 0) + moves.length; });', 'src/server/search-index.js'), 'rk-nofall');
+  const silent = !REDS ? null : await run({ Mod: NOFALL, workerFile: REFUSE, tag: '4', green: false, redFact: (x) => (x.stats().moveFailed || 0) >= 1 });
+  ok(hk(fellBack.before) && J(fellBack.after) === J([`u:${U}`]) && (!REDS || hk(silent.after)),
+    `a refused move falls to «drop the row, send the card again» at the next flush: ${J(fellBack.after)}; RED (the fallback left out): ${REDS ? J(silent.after) : '(its red: the heavy twin test-global-search-reds)'} stays`, { fellBack, silent });
+  // 主开发 r11151 T3: THE FAILURE LOOP HAS A CEILING AND A WORD — a worker that refuses every move and every drop (a full disk) is asked at
+  // most MOVE_TRIES flushes in a row; then the moves are left to the backfill, said in ONE journal line. RED (no ceiling): asked for good
+  const DEAF = MUT.write('src/search-index-worker.js', editAnchor(editAnchor(W1, "function rekeyMessages({ sid, host = '', moves = [] } = {}) {\n", "function rekeyMessages({ sid, host = '', moves = [] } = {}) {\n  throw new Error('a full disk (a suite\\'s worker)');\n", 'src/search-index-worker.js'),
+    "function dropMessages({ sid, host = '', mids = [] } = {}) {\n", "function dropMessages({ sid, host = '', mids = [] } = {}) {\n  throw new Error('a full disk (a suite\\'s worker)');\n", 'src/search-index-worker.js'), 'rk-deaf');
+  const ceiling = async (Mod, tag, fact) => {
+    const said = [], d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-rk-${tag}-`));
+    const x = Mod.create({ dataDir: d, homeDir: home, log: { log() { }, error() { }, warn: (l) => said.push(String(l)) }, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 10, workerFile: DEAF });
+    const T = typedScene(`0f5e1a00-0000-4000-8000-0000000017c${tag}`);
+    try {
+      x.noteLive(T.s);
+      await until(() => !!T.s._searchIx && T.s._searchIx.sent.has(T.from), 3000);
+      CL.rekeyCard(T.s._normalizer, T.from, T.to, T.s);
+      x.noteRekeys(T.s, [{ from: T.from, to: T.to }]);
+      const reached = await until(() => fact(x, T), 4000);
+      return { reached, left: x.stats().movesLeft || 0, said: said.filter((l) => /left to the next backfill/.test(l)), tries: T.s._searchIx.tries, owed: (T.s._searchIx.redo || []).length + (T.s._searchIx.moves || []).length };
+    } finally { await x.close({ final: true }); }
+  };
+  const capped = await ceiling(SI, '1', (x) => (x.stats().movesLeft || 0) >= 1);
+  const NOCEIL = MUT.load('src/server/search-index.js', editAnchor(O1, '    if (cur.tries > MOVE_TRIES) {\n', '    if (false) {\n', 'src/server/search-index.js'), 'rk-noceil');
+  const forever = !REDS ? null : await ceiling(NOCEIL, '2', (x, T) => (T.s._searchIx.tries || 0) > 7);
+  ok(capped.reached && capped.left === 1 && capped.said.length === 1 && capped.owed === 0 && (!REDS || (forever.reached && forever.left === 0 && forever.owed >= 1)),
+    `a worker that refuses every move and drop: asked at most five flushes in a row, then left to the backfill and said once (${J(capped.said.map((l) => l.slice(0, 60)))}); RED (no ceiling): asked again and again (${REDS ? forever.tries : '(its red: the heavy twin test-global-search-reds)'} tries, still owed)`, { capped, forever });
   // (3) A BATCH THAT FAILS ACROSS A RE-KEY: the card's PRESENT id leaves «sent» (never kept as sent under the new key); RED (only the
   // captured id deleted): the new key stays «sent» and no road sends the card again
   const SLOWFAIL = MUT.write('src/search-index-worker.js', editAnchor(W1, "function appendMessages({ sid, host = '', backend = null, msgs = [] } = {}) {\n",
     "async function appendMessages({ sid, host = '', backend = null, msgs = [] } = {}) {\n  if (msgs.some((m) => String(m.mid || '').includes(':h:'))) { await new Promise((r) => setTimeout(r, 300)); throw new Error('the batch refused (a suite\\'s worker)'); }\n", 'src/search-index-worker.js'), 'rk-slowfail');
-  const across = async (Mod, tag) => {
+  const across = async (Mod, tag, green = true) => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-rk-${tag}-`));
     const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 0, workerFile: SLOWFAIL });
     const T = typedScene(`0f5e1a00-0000-4000-8000-0000000017b${tag}`);
+    T.sid = `0f5e1a00-0000-4000-8000-0000000017b${tag}`;
     try {
       x.noteLive(T.s);
       const caught = await until(() => T.s._searchIx && T.s._searchIx.sent.has(T.from));
       CL.rekeyCard(T.s._normalizer, T.from, T.to, T.s);   // the census moves «sent» to the new key while the batch is in flight
-      await wait(450);   // the refused batch answers 300 ms after it was asked
-      return { caught, newSent: T.s._searchIx.sent.has(T.to), oldSent: T.s._searchIx.sent.has(T.from) };
+      const answered = await until(() => !T.s._searchIx.sent.has(T.from), 3000);   // the refused batch's answer reached the hub (its captured key out)
+      const newSentAtRefusal = T.s._searchIx.sent.has(T.to);
+      const rows = green ? await hitUntil(x, T.sid, (l) => J(l) === J([`u:${U}`]), 3000) : (await until(() => x.stats().liveQueued === 0, 3000), await hitOf(x, T.sid));
+      return { caught, answered, newSentAtRefusal, rows, newSent: T.s._searchIx.sent.has(T.to), oldSent: T.s._searchIx.sent.has(T.from) };
     } finally { await x.close({ final: true }); }
   };
   const fair = await across(SI, '5');
-  const ONLYCAPTURED = MUT.load('src/server/search-index.js', editAnchor(O1, ', () => { for (const m of out) cur.sent.delete(m.mid); for (const c of outCards) cur.sent.delete(c.id); })', ', () => { for (const m of out) cur.sent.delete(m.mid); })', 'src/server/search-index.js'), 'rk-captured');
-  const kept = await across(ONLYCAPTURED, '6');
-  ok(fair.caught && !fair.newSent && !fair.oldSent && kept.caught && kept.newSent,
-    `a batch refused across a re-key leaves neither key «sent» (${J(fair)}); RED (only the captured key deleted): the new key stays «sent» (${J(kept)})`, { fair, kept });
+  const ONLYCAPTURED = MUT.load('src/server/search-index.js', editAnchor(O1, ', () => { for (const m of out) cur.sent.delete(m.mid); for (const c of outCards) cur.sent.delete(c.id); againIfRekeyed(session, cur, out, outCards); })', ', () => { for (const m of out) cur.sent.delete(m.mid); })', 'src/server/search-index.js'), 'rk-captured');
+  const kept = !REDS ? null : await across(ONLYCAPTURED, '6', false);
+  ok(fair.caught && fair.answered && J(fair.rows) === J([`u:${U}`]) && !fair.oldSent && (!REDS || (kept.caught && kept.answered && kept.newSent && J(kept.rows) === '[]')),
+    `a batch refused across a re-key: neither key stays «sent» and the next flush sends the card under its new key — FOUND ONCE (${J(fair.rows)}); RED (only the captured key deleted): the new key stays «sent» and the message is found ${REDS ? kept.rows.length : '(its red: the heavy twin test-global-search-reds)'} times`, { fair, kept });
 }
 
 console.log('§7 artifacts: indexed, re-indexed on an edit, removed when the file is gone');
