@@ -156,6 +156,9 @@ function open() {
     delMsgFts: db.prepare("INSERT INTO msg_fts (msg_fts, rowid, body) VALUES ('delete', ?, ?)"),
     msgsOf: db.prepare('SELECT id, body FROM msg WHERE sid = ? AND host = ?'),
     delMsgs: db.prepare('DELETE FROM msg WHERE sid = ? AND host = ?'),
+    oneMsg: db.prepare('SELECT id, body FROM msg WHERE sid = ? AND host = ? AND mid = ?'),   // E7 step four unit A (S1): a row by its card's record key
+    setMid: db.prepare('UPDATE msg SET mid = ? WHERE id = ?'),
+    delMsg: db.prepare('DELETE FROM msg WHERE id = ?'),
     artOf: db.prepare('SELECT id, body, mtime FROM art WHERE host = ? AND path = ?'),
     insArt: db.prepare('INSERT INTO art (sessionId, host, path, mtime, kind, skipped, body) VALUES (?, ?, ?, ?, ?, ?, ?)'),
     ftsArt: db.prepare('INSERT INTO art_fts (rowid, body) VALUES (?, ?)'),
@@ -297,6 +300,32 @@ function insertMessages(sid, host, backend, msgs) {
 function appendMessages({ sid, host = '', backend = null, msgs = [] } = {}) {
   if (!sid || !Array.isArray(msgs)) return { rows: 0 };
   return { rows: tx(() => insertMessages(String(sid), host, backend, msgs)) };
+}
+
+/** E7 STEP FOUR UNIT A (主开发 r11038 S1 / r11060 (a)): A RE-KEY MOVES THE KEPT ROW — each move's `from` row takes `to` (a card id's
+ *  record key, coreMid); where a row of `to` already stands (a backfill read the record), the `from` row is dropped instead: one row a
+ *  message, never a hit naming an id no card holds. The index's own write, in this worker (off the hub's loop). */
+function rekeyMessages({ sid, host = '', moves = [] } = {}) {
+  if (!sid || !Array.isArray(moves)) return { moved: 0, dropped: 0 };
+  let moved = 0, dropped = 0;
+  tx(() => {
+    for (const x of moves) {
+      const from = coreMid(x && x.from), to = coreMid(x && x.to);
+      if (!from || !to || from === to) continue;
+      const row = S.oneMsg.get(String(sid), host || '', from);
+      if (!row) continue;
+      if (S.oneMsg.get(String(sid), host || '', to)) { S.delMsgFts.run(row.id, M.segment(row.body)); S.delMsg.run(row.id); dropped++; } else { S.setMid.run(to, row.id); moved++; }
+    }
+  });
+  return { moved, dropped };
+}
+/** S1's fallback (a move that failed): the rows of these card ids out of the table and its FTS — the card is sent again under its
+ *  present id by the same flush */
+function dropMessages({ sid, host = '', mids = [] } = {}) {
+  if (!sid || !Array.isArray(mids)) return { dropped: 0 };
+  let dropped = 0;
+  tx(() => { for (const id of mids) { const row = S.oneMsg.get(String(sid), host || '', coreMid(id)); if (row) { S.delMsgFts.run(row.id, M.segment(row.body)); S.delMsg.run(row.id); dropped++; } } });
+  return { dropped };
 }
 
 /** A conversation's rows out of the table and its FTS (the caller holds the transaction). */
@@ -456,7 +485,7 @@ if (!disabled) {
   try { const { rebuilt, migrated } = open(); state('ready', { rebuilt, migrated, ...status() }); } catch (e) { failed(e); }
 }
 
-const OPS = { appendMessages, clearConversation, indexConversation, indexArtifact, removeArtifact, sweepArtifacts, search, status, drop, setCleared, addCleared,
+const OPS = { appendMessages, rekeyMessages, dropMessages, clearConversation, indexConversation, indexArtifact, removeArtifact, sweepArtifacts, search, status, drop, setCleared, addCleared,
   noteBuild: ({ at } = {}) => { S.putMeta.run('lastBuild', String(Number(at) || Date.now())); return { ok: true }; } };
 
 // ONE FIFO: an async op (a parse) holds the queue until it is done.

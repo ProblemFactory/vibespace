@@ -36,6 +36,7 @@ const REASON = Object.freeze({ OFF: 'not-started', STARTING: 'starting', NO_SQLI
   EXITED: 'worker-exited', CLOSED: 'closed', UNDER_DATA: 'index-under-data', NOT_LOCAL: 'not-local-disk' });
 const NETWORK_FS = new Set([0x6969 /* nfs */, 0xff534d42 /* cifs */, 0xfe534d42 /* smb2 */, 0x65735546 /* fuse */, 0x517b /* smb */, 0x564c /* ncp */]);
 const LIVE_QUEUE_MAX = 10000;
+const MOVES_MAX = 256;   // E7 step four unit A (S1): a conversation's row moves held for the next flush (card-lines' KEYS_MAX a landing)
 
 /** The index's directory: LOCAL disk, one per data/ REAL path (the usage index's rule). */
 function indexDirFor(dataDir, homeDir = os.homedir()) {
@@ -202,7 +203,11 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       let cur = session._searchIx;
       if (!cur || cur.epoch !== epoch || cur.mm !== mm) cur = session._searchIx = { epoch, mm, from: 0, sent: new Set(), walked: new Set() };
       const msgs = mm.messages || [];
-      const out = [];
+      const out = [], outCards = [];
+      // E7 step four unit A (S1): a move that failed falls to «drop the row and send the card again» HERE, at the next flush; then this
+      // flush's moves go to the worker before its new rows (one FIFO: a move lands before a later append)
+      const again = cur.redo && cur.redo.length ? resendOf(session, cur, sid) : [];
+      if (cur.moves && cur.moves.length) moveRows(session, cur, sid);
       // the walk is PURE (search-model liveWalk): the cursor never passes the afloat block — cards inserted above a
       // person's unread message are indexed live (lane midturn-order r2 m6)
       const walk = M.liveWalk(msgs, Math.min(cur.from, msgs.length), cur.sent, Array.isArray(mm._afloat) ? mm._afloat.length : 0, cur.walked);
@@ -210,7 +215,15 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       for (const i of walk.send) {
         const m = msgs[i];
         const body = M.textOf(m);
+        if (body) outCards.push(m);
         if (body) out.push({ mid: m.id, ts: m.ts, role: m.role, content: [{ type: 'text', text: body }], ...(m.peerGroup ? { peerGroup: { id: m.peerGroup.id } } : m.originKind === 'peer-message' ? { peerCard: true } : {}), ...(m.role === 'user' ? { who: whoWrote(m) } : {}) });   // B-b291: the group a card is of (a peer card that names none: peerCard); B-19bd: who wrote it, judged on the whole card
+        cur.sent.add(m.id);
+      }
+      for (const m of again) {   // S1: a card whose row's move failed, sent again under its present id (once, whatever the walk said)
+        const body = !cur.sent.has(m.id) && m.status === 'complete' ? M.textOf(m) : '';
+        if (!body) continue;
+        outCards.push(m);
+        out.push({ mid: m.id, ts: m.ts, role: m.role, content: [{ type: 'text', text: body }], ...(m.role === 'user' ? { who: whoWrote(m) } : {}) });
         cur.sent.add(m.id);
       }
       cur.from = walk.from;
@@ -218,17 +231,46 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       if (liveQueued + out.length > LIVE_QUEUE_MAX) {
         counts.dropped += out.length;
         for (const m of out) cur.sent.delete(m.mid);
+        for (const c of outCards) cur.sent.delete(c.id);   // S1: the card's id AS IT IS NOW (a re-key may have moved `sent` since the capture)
         if (now() - droppedSaidAt > 60000) { droppedSaidAt = now(); log.warn?.(`[search-index] live queue full (${LIVE_QUEUE_MAX}) — ${counts.dropped} message(s) dropped so far; the next backfill reads them from the transcript`); }
         return;
       }
       liveQueued += out.length; counts.liveQueued = liveQueued;
       call('appendMessages', { sid, host: session.host || '', backend: session.backend || null, msgs: out })
-        .then((r) => { counts.appended += (r && r.rows) || 0; }, () => { for (const m of out) cur.sent.delete(m.mid); })
+        .then((r) => { counts.appended += (r && r.rows) || 0; }, () => { for (const m of out) cur.sent.delete(m.mid); for (const c of outCards) cur.sent.delete(c.id); })
         .finally(() => { liveQueued -= out.length; counts.liveQueued = liveQueued; });
     } catch { }
   }
 
   // ── (3) ARTIFACTS ──
+  /** E7 STEP FOUR UNIT A (主开发 r11038 S1 / r11060 (a)): A RE-KEY MOVES THE KEPT ROW. The hub's re-key (src/server/card-lines.js) hands
+   *  its moves here; the next flush asks the worker to move each row (rekeyMessages: the index's own write, off the loop). A move that
+   *  is dropped or fails is NOT SILENT: it falls to «drop the row and send the card again» at the next flush (one is asked at once).
+   *  THE LAW: a hit never names an id no card holds for longer than one flush. Never throws. */
+  function noteRekeys(session, rekeys) {
+    try {
+      const cur = session && session._searchIx;
+      if (!cur || cur.mm !== session._normalizer || !Array.isArray(rekeys)) return;
+      const moves = cur.moves || (cur.moves = []);
+      for (const r of rekeys) if (r && typeof r.from === 'string' && typeof r.to === 'string' && r.from !== r.to) moves.push({ from: r.from, to: r.to });
+      if (moves.length > MOVES_MAX) { counts.movesDropped = (counts.movesDropped || 0) + moves.length - MOVES_MAX; (cur.redo || (cur.redo = [])).push(...moves.splice(0, moves.length - MOVES_MAX)); }
+      if (moves.length) noteLive(session);
+    } catch { }
+  }
+  function moveRows(session, cur, sid) {
+    const moves = cur.moves; cur.moves = [];
+    call('rekeyMessages', { sid, host: session.host || '', moves })
+      .then((r) => { counts.rowsMoved = (counts.rowsMoved || 0) + ((r && r.moved) || 0) + ((r && r.dropped) || 0); },
+        () => { counts.moveFailed = (counts.moveFailed || 0) + moves.length; (cur.redo || (cur.redo = [])).push(...moves); noteLive(session); });
+  }
+  /** a failed move's fallback: its rows dropped by their old ids, its cards (by their present ids) sent again by this flush */
+  function resendOf(session, cur, sid) {
+    const redo = cur.redo.splice(0, MOVES_MAX), mm = session._normalizer, cards = [];
+    for (const x of redo) { const c = mm.messageIndex && mm.messageIndex.get(x.to); if (c) { cur.sent.delete(c.id); cards.push(c); } }
+    call('dropMessages', { sid, host: session.host || '', mids: redo.map((x) => x.from) })
+      .then((r) => { counts.rowsDropped = (counts.rowsDropped || 0) + ((r && r.dropped) || 0); }, () => { (cur.redo || (cur.redo = [])).push(...redo); noteLive(session); });
+    return cards;
+  }
   function noteArtifact({ sessionId = null, host = '', path: p } = {}) {
     try {
       if (typeof p !== 'string' || !p.startsWith('/') || st === 'disabled' || st === 'closed') return;
@@ -323,7 +365,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     return r;
   }
 
-  const api = { start, schedule, backfill, noteLive, noteArtifact, noteCleared, search, status, rebuild, forget, close, call, stats: () => ({ state: st, reason, code, dir, ready, lastBuild: lastBuildAt, clearedPartial: clearedPartial || partialGroups.size > 0, ...counts, backfill: { ...progress } }), get dir() { return dir; } };
+  const api = { start, schedule, backfill, noteLive, noteRekeys, noteArtifact, noteCleared, search, status, rebuild, forget, close, call, stats: () => ({ state: st, reason, code, dir, ready, lastBuild: lastBuildAt, clearedPartial: clearedPartial || partialGroups.size > 0, ...counts, backfill: { ...progress } }), get dir() { return dir; } };
   return api;
 }
 
@@ -384,9 +426,10 @@ const use = (ix) => { wired = ix; return ix; }; // a suite points the live / art
 // the live gate + the artifact registry call these; both are no-ops before wire()
 const noteLive = (session) => { if (wired) wired.noteLive(session); };
 const noteArtifact = (a) => { if (wired) wired.noteArtifact(a); };
+const noteRekeys = (session, rekeys) => { if (wired && typeof wired.noteRekeys === 'function') wired.noteRekeys(session, rekeys); };   // E7 step four unit A (S1): the hub's re-key
 // B-b291: the channels wiring sets the source (the groups engine's clearedCopies) and tells every clear
 let clearedSource = null, clearedSourceAll = null;
 const setClearedSource = (fn, all = null) => { clearedSource = typeof fn === 'function' ? fn : null; clearedSourceAll = typeof all === 'function' ? all : null; };
 const noteCleared = (gid) => { if (wired && typeof wired.noteCleared === 'function') wired.noteCleared(gid); };
 
-module.exports = { create, mount, wire, get, use, noteLive, noteArtifact, noteCleared, setClearedSource, indexDirFor, localDiskVerdict, REASON, LIVE_QUEUE_MAX };
+module.exports = { create, mount, wire, get, use, noteLive, noteRekeys, noteArtifact, noteCleared, setClearedSource, indexDirFor, localDiskVerdict, REASON, LIVE_QUEUE_MAX };

@@ -365,7 +365,7 @@ const REKEY_PAGE = [
       for (const [id, e] of Object.entries(all)) if (e && e.msgId === from) v._keepRewind?.(id, { msgId: to, granularity: e.granularity || null });
     } catch { }
   }],
-  ['_tailHold', 'moved', 'the live ops a tail fetch held replay IN ORDER, the `lines` op among them; a create replayed onto a slab that already holds its card under the new key would leave two cards for one: the re-key that meets both re-reads the view (_reorderStale) — never two ids for one card'],
+  ['_tailHold', 'moved', 'the live ops a tail fetch held replay IN ORDER, the `lines` op among them; a create replayed onto a slab that already holds its card under the new key would leave two cards for one: the re-key that meets both re-reads the view (_reorderStale), a read-only view drops the old card in place (S3) — never two ids for one card'],
   ['_resetQueue', 'stable', 'the ops held while a rebuild runs drain by their seq (a create the slab holds is skipped), the `lines` op among them in order'],
   ['_chatMinimap', 'stable', 'the minimap\'s marks are by index, time and line (its turn map, its markers): no card id'],
   ['_needsCards', 'stable', 'the For-you cards: by their ITEM\'s id; the record an agent filed one at is a tool call\'s; its open ids are read again at every pass'],
@@ -5551,7 +5551,10 @@ class ChatView {
   _rekeyCard(from, to, rows = REKEY_PAGE) {
     if (!from || !to || from === to) return;
     if (this._messages.some((m) => m.id === to)) {
-      if (this._messages.some((m) => m.id === from)) this._reorderStale('rekey-twin');
+      const i = this._messages.findIndex((m) => m.id === from);
+      // 主开发 r11038 S3: a READ-ONLY view never re-attaches (its stale-order heal returns early) — it drops the old card IN PLACE (the
+      // move's own helper; its count unchanged); a live view re-reads itself
+      if (i >= 0) { if (this._readOnly) this._dropFromWindow(from, i); else this._reorderStale('rekey-twin'); }
       return;
     }
     for (const [name, word, , move] of rows) {

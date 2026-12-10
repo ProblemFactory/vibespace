@@ -412,9 +412,9 @@ try {
        && pageRows.has('_search') && pageRows.has('_chatMinimap') && J(pMissing(pLess)) === J(['_renderedMsgIds']),
       `every Map and Set the page's view makes (${MADE.size}) is a row of its census (the search bar's kept hits and the minimap's marks rows too)${pMissing(pageRows).length ? ` — NOT ON IT: ${J(pMissing(pageRows))}` : ''}; RED (the list without a row): it names ${J(pMissing(pLess))}`, { missing: pMissing(pageRows) });
     // (f) A SEARCH HIT KEPT BEFORE A RE-KEY LANDS ON ITS CARD AFTER IT; (g) a view holding the card under BOTH ids re-reads itself
-    const walkOf = (rows) => {
-      const a = CVS.indexOf('  _rekeyCard(from, to, rows = REKEY_PAGE) {'), b = CVS.indexOf('  _onMoveMessage(op) {', a);
-      try { return new Function('REKEY_PAGE', 'pageMapSet', `return (${CVS.slice(a, b).trim().replace(/^_rekeyCard\(/, 'function _rekeyCard(')});`)(rows, PG.pageMapSet); } catch { return null; }
+    const walkOf = (rows, SRC = CVS) => {
+      const a = SRC.indexOf('  _rekeyCard(from, to, rows = REKEY_PAGE) {'), b = SRC.indexOf('  _onMoveMessage(op) {', a);
+      try { return new Function('REKEY_PAGE', 'pageMapSet', `return (${SRC.slice(a, b).trim().replace(/^_rekeyCard\(/, 'function _rekeyCard(')});`)(rows, PG.pageMapSet); } catch { return null; }
     };
     const viewOf = (rows, ids) => ({ _messages: ids.map((id) => ({ id })), _elements: new Map(), _renderedMsgIds: new Set(ids), _search: { _serverSearchResults: [{ id: 'P:h:1', line: 6 }] },
       stale: [], _reorderStale(why) { this.stale.push(why); }, _rekeyCard: walkOf(rows) });
@@ -424,6 +424,60 @@ try {
     ok(!!v1._rekeyCard && hit.id === 'P:u:U' && v1._messages.some((m) => m.id === hit.id) && v2._search._serverSearchResults[0].id === 'P:h:1' && !v2._messages.some((m) => m.id === 'P:h:1')
        && J(v3.stale) === J(['rekey-twin']) && J(v1.stale) === '[]',
       `a search hit kept before the re-key names its card after it (${hit.id}); RED (the list without the search bar's row): the hit names an id no card holds; a view holding both ids re-reads itself (${J(v3.stale)})`, { v3: v3.stale });
+    // 主开发 r11038 S2 — THE SESSION's HOLDERS, HUNTED NOT TYPED: a session the turn's own consumers wrote (the device feed's
+    // claudeSideEffects for every record of the turn: the turn's truth, the record gate, the facts) and the search index's cursor — every
+    // field found holding the typed message's id is a row at «session»; one not on the list is red. RED: the list without the cursor's row
+    {
+      const S2 = scene(), sb = require(path.join(REPO, 'src/server/session-brain.js')).create({ engine: {} });
+      const sess = { ...S2.session, sockName: 'w-s2', backend: 'claude', backendSessionId: SID };
+      for (const rec of [{ type: 'user', uuid: U1, message: { role: 'user', content: 'find the lantern' } },
+        { type: 'assistant', uuid: A2, message: { id: 'msg_c1', role: 'assistant', content: [{ type: 'text', text: 'Looking in the shed.' }] } },
+        { type: 'result', subtype: 'success', is_error: false }]) { try { sb.claudeSideEffects(sess, 'w-s2', rec); } catch { } }
+      const found = holdersOf(sess, S2.from, ['_normalizer']);
+      const missing = (rows) => found.filter((n) => !rows.has(n));
+      const lessCursor = new Set([...sessRows].filter((n) => n !== '_searchIx'));
+      const wrote = Object.keys(sess).filter((k) => !['_normalizer', '_searchIx', 'sockName', 'backend', 'backendSessionId'].includes(k));
+      ok(wrote.length > 0 && found.includes('_searchIx') && J(missing(sessRows)) === '[]' && J(missing(lessCursor)) === J(['_searchIx']),
+        `a session the turn's consumers wrote (${J(wrote)}): the typed message's id held by ${J(found)} — every one a row; RED (the list without the cursor's row): it names ${J(missing(lessCursor))}`, { found, fields: Object.keys(sess) });
+    }
+    // 主开发 r11038 S3 — A READ-ONLY VIEW holding one card under BOTH ids drops the old card IN PLACE (it never re-attaches: its stale-order
+    // heal returns early). RED (the twin heal without the read-only branch): two cards stay
+    const roOf = (SRC) => ({ ...viewOf(PG ? PG.REKEY_PAGE : [], ['P:h:1', 'P:u:U']), _readOnly: true, dropped: [], _dropFromWindow(id, i) { this._messages.splice(i, 1); this.dropped.push(id); },
+      _reorderStale(why) { this.stale.push(why); }, _rekeyCard: walkOf(PG ? PG.REKEY_PAGE : [], SRC) });
+    const rov = roOf(CVS);
+    rov._rekeyCard?.('P:h:1', 'P:u:U');
+    const RO_RED = CVS.replace("if (this._readOnly) this._dropFromWindow(from, i); else this._reorderStale('rekey-twin');", "this._reorderStale('rekey-twin');");
+    const roRed = roOf(RO_RED);
+    roRed._reorderStale = function (why) { this.stale.push(why); };   // the real heal returns early for a read-only view: nothing dropped
+    roRed._rekeyCard?.('P:h:1', 'P:u:U');
+    ok(RO_RED !== CVS && J(rov._messages.map((m) => m.id)) === J(['P:u:U']) && J(rov.dropped) === J(['P:h:1']) && J(rov.stale) === '[]' && roRed._messages.length === 2,
+      `a read-only view holding both ids drops the old card in place (${J(rov._messages.map((m) => m.id))}); RED (no read-only branch): ${roRed._messages.length} cards stay`, { rov: rov._messages, roRed: roRed._messages });
+    // 主开发 r11038 S4 — THE COUNT ROW: a re-keyed record's key is counted, so a later mint of that key in this conversation draws «.1» — a
+    // second card, never the re-keyed card's id. RED (the count row left out): the same id minted twice
+    const countScene = (rows) => {
+      const c = scene();
+      CL.rekeyCard(c.mm, c.from, c.to, c.session, rows);
+      c.mm._currentRk = `u:${U1}`;
+      const again = c.mm._nextId();
+      c.mm._currentRk = null;
+      return { counted: c.mm._rkCounts.get(`u:${U1}`), again, to: c.to };
+    };
+    const cnt = countScene(H), cntRed = countScene(H.filter((r) => r.name !== '_rkCounts'));
+    ok(cnt.counted === 2 && cnt.again === `${cnt.to}.1` && cntRed.again === cntRed.to,
+      `the re-keyed key counted: a later mint of it draws ${cnt.again} (never ${cnt.to}); RED (the count row left out): it mints ${cntRed.again} — two cards, one id`, { cnt, cntRed });
+    // 主开发 r11038 S5 — THE SWITCH READ AGAIN AFTER THE WAIT: turned off while the walk runs, the typed message keeps its hash id and no line
+    // (the turn's other cards placed). RED (the switch read before the wait only): it is re-keyed
+    const offDuring = async (M) => {
+      const t = liveTurn(), was = CX.transcriptFoldsAsync;
+      M.wire({ serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) });
+      CX.transcriptFoldsAsync = async (...args) => { M.wire({ serverSetting: () => undefined }); return was(...args); };
+      try { const r = await M.place(t.session); return { r, id: t.typed.id, from: t.from, line: t.typed.srcLine }; } finally { CX.transcriptFoldsAsync = was; M.wire({ serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) }); }
+    };
+    const s5 = await offDuring(CL);
+    const ONCE = MUT.load('src/server/card-lines.js', anchored(read('src/server/card-lines.js'), '  const rekeyStill = !asks.some((a) => a.rekey) || rekeyOn();', '  const rekeyStill = true;', 'the switch read before the wait only'), 'switch-once');
+    const s5red = await offDuring(ONCE);
+    ok(s5.r.placed === 3 && s5.r.rekeyed === 0 && s5.id === s5.from && !Number.isFinite(s5.line) && s5red.r.rekeyed === 1 && s5red.id !== s5red.from,
+      `the switch turned off during the walk: the typed message keeps its id and no line, the other ${s5.r.placed} placed; RED (read before the wait only): it is re-keyed (${s5red.r.rekeyed})`, { s5, s5red });
   }
 
 } finally { CX.transcriptFoldsAsync = realFolds; }
