@@ -93,15 +93,19 @@ export function spellWatch(logs, { opens = SPELL_OPENS, ends = SPELL_ENDS } = {}
   let i = 0, open = false;
   return () => { for (; i < logs.length; i++) { const l = String(logs[i]); if (l.includes(opens)) open = true; else if (l.includes(ends)) open = false; } return open; };
 }
-export const spellStats = { asked: 0, waited: 0, ms: 0 };
+export const spellStats = { asked: 0, waited: 0, ms: 0, held: 0 };
 const unformed = [];
 export const unformedTail = () => (unformed.length ? `, ${unformed.length} NOT FORMED: ${unformed.join('; ')}` : '');
 /** a checker's log (scripts/lib/check.mjs checker({ log })): its closing line carries the NOT FORMED count */
 export const closingLog = (l) => console.log(unformed.length && /^\n(?:ALL PASS \(\d+|\d+ FAILED \(\d+ passed)\)$/.test(l) ? `${l.slice(0, -1)}${unformedTail()})` : l);
-/** the settle's landing, narrowed → 'none' (no spell open: nothing to wait for) | 'landed' | 'bound' (NOT FORMED, said here by name) */
-export async function spellLanding(deliver, parkFile, writer, spellOpen, { what = 'a settle' } = {}) {
+/** the settle's landing, narrowed → 'none' (no spell open: nothing to wait for) | 'landed' | 'bound' (NOT FORMED, said here by name)
+ *  | 'held' (主开发 r11072: `placed` = the leg's OWN hold of the park, true while it stands — a scene that holds the park's writes ON
+ *  PURPOSE to judge the put-back road, test-delivery-wake-line's sections 26 to 28: the spell it opens IS the scene, never waited and
+ *  never NOT FORMED; counted in spellStats.held. Once the leg lifts it, the same spell is waited as every other) */
+export async function spellLanding(deliver, parkFile, writer, spellOpen, { what = 'a settle', placed = null } = {}) {
   spellStats.asked++;
   if (!spellOpen()) return 'none';
+  if (typeof placed === 'function' && placed()) { spellStats.held++; return 'held'; }
   spellStats.waited++; const t0 = Date.now();
   landingStats.asked++; landingStats.waited++;
   const landed = typeof deliver.whenRetryOnDisk === 'function' ? await deliver.whenRetryOnDisk({ timeoutMs: PARK_LANDING_MS }) : await parkLanding(deliver, parkFile, writer);   // r11068: the DELIVERER's own writer (a suite may hand it one of its own)

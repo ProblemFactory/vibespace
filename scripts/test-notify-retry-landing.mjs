@@ -76,6 +76,19 @@ const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
     `r10947 (b) THE LAW's RED: the narrower landing (only while a stamp spell stands open) reads the ladder at ${JSON.stringify(ln.ats)} as a fast disk does; a copy BLIND to the spell (its opening phrase moved) reads ${JSON.stringify(lb.ats)} — the clock leapt past the put-back`, { ln, lb });
 }
 
+// 主开发 r11072 — A HOLD THE LEG PLACED is the scene, not a landing missed: while `placed` says the leg holds the park, an open spell is
+// never waited (the deliverer's landing word is not asked) and never NOT FORMED; lifted, the same spell is waited and lands. CONTROL by
+// placement over a planted deliverer (a helper blind to `placed` asks the landing during the hold: this leg reads it)
+{
+  let holding = true, spell = true, asked = 0;
+  const d = { whenRetryOnDisk: async () => { asked++; spell = false; return true; } }, W = { pending: () => true };
+  const r1 = await spellLanding(d, '/nonexistent/msg-retry.json', W, () => spell, { what: 'a placed hold', placed: () => holding }), a1 = asked;
+  holding = false;
+  const r2 = await spellLanding(d, '/nonexistent/msg-retry.json', W, () => spell, { what: 'the hold lifted', placed: () => holding });
+  ok(r1 === 'held' && a1 === 0 && r2 === 'landed' && asked === 1 && !spell,
+    `r11072: an open spell under the leg's OWN hold reads «${r1}» (the landing asked ${a1} times); the hold lifted, the same spell reads «${r2}» (asked ${asked})`, { r1, a1, r2, asked });
+}
+
 // 主开发 r10947 (a) — THE WORDS ARE PINNED: the two phrases the narrower landing reads stand ONCE in scripts/lib/park-landing.mjs; the
 // deliverer's own source holds each — a moved word is red BY NAME here, never a quiet pass. CONTROL: a planted source with its opening phrase
 // moved is named
@@ -115,6 +128,6 @@ const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
 }
 
 console.log(`\n  · the park landing waits (r10615): ${landingStats.waited} of ${landingStats.asked} fired timers found the park's write at the writer and waited, ${landingStats.ms} ms in all`);
-console.log(`  · the narrower landings (r10947): ${spellStats.waited} of ${spellStats.asked} asks found a stamp spell open and waited, ${spellStats.ms} ms in all`);
+console.log(`  · the narrower landings (r10947): ${spellStats.waited} of ${spellStats.asked} asks found a stamp spell open and waited, ${spellStats.ms} ms in all; ${spellStats.held} met a hold the leg placed`);
 console.log(`\n${pass} passed, ${fail} failed${unformedTail()}`);
 process.exit(fail ? 1 : 0);
