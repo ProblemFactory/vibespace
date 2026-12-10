@@ -9,11 +9,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
+import { sweepLanding, spellWatch, closingLog } from './lib/park-landing.mjs';   // 主开发 r11068 T5: found by the class census — its two clocks through the one helper
 import { mutantCopies } from './mutant-copy.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
-const { ok, report } = checker();
+const { ok, report } = checker({ log: closingLog });
 const CD = require(path.join(REPO, 'src/server/conversation-deliver.js'));
 const SH = require(path.join(REPO, 'src/server/stash-handover.js'));
 const { JobManager } = require(path.join(REPO, 'src/jobs.js'));
@@ -244,9 +245,10 @@ console.log('§6 the round wozyl97qk: the stop while held (the truth), the reser
     const dir = mk(), F = path.join(dir, 'msg-stash.json'); fs.writeFileSync(F, BYTES);
     let now = 1_700_000_000_000; const timers = [];
     const clock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
-    const fire = async () => { for (let k = 0; k < 6; k++) { const d = timers.filter((t) => !t.dead && !t.ran && t.at <= now); if (!d.length) break; for (const t of d) { t.ran = true; t.fn(); } for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); } };
+    const lg1 = [], open1 = spellWatch(lg1);   // r11068
+    const fire = async () => { for (let k = 0; k < 6; k++) { const d = timers.filter((t) => !t.dead && !t.ran && t.at <= now); if (!d.length) break; for (const t of d) { t.ran = true; t.fn(); } for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); } if (D) await sweepLanding(D, path.join(dir, 'msg-retry.json'), open1, { what: '§9\'s clock' }); };
     const pr = placeReads(F); let D = null;
-    try { D = Mod.create(deps(dir, { retryClock: clock, authorizeSpend: () => ({ ok: true, identity: { key: 'acct', name: 'Work' }, hold: { k: 1 } }), noteSpend: () => { }, releaseSpend: () => { } })); } finally { pr.restore(); }
+    try { D = Mod.create(deps(dir, { log: (...a) => lg1.push(a.join(' ')), retryClock: clock, authorizeSpend: () => ({ ok: true, identity: { key: 'acct', name: 'Work' }, hold: { k: 1 } }), noteSpend: () => { }, releaseSpend: () => { } })); } finally { pr.restore(); }
     const parked = D.parkEndedWake(CC, { producer: 'test-owed', spendReason: 'job-notification', reason: 'a job result for an ended conversation' });
     now += 5000; await fire();
     const a = D.retryPeek(CC).find((x) => x && x.producer === 'test-owed');
@@ -362,17 +364,18 @@ const SRC9 = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js
     const dir = mk(), F = path.join(dir, 'msg-stash.json'); fs.writeFileSync(F, BYTES);
     let now = 1_700_000_000_000; const timers = []; let posts = 0;
     const clock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
-    const fire = async () => { for (let k = 0; k < 6; k++) { const d = timers.filter((t) => !t.dead && !t.ran && t.at <= now); if (!d.length) break; for (const t of d) { t.ran = true; t.fn(); } for (let i = 0; i < 20; i++) await new Promise((res) => setImmediate(res)); } };
+    const lg2 = [], open2 = spellWatch(lg2); let curD = null;   // r11068
+    const fire = async () => { for (let k = 0; k < 6; k++) { const d = timers.filter((t) => !t.dead && !t.ran && t.at <= now); if (!d.length) break; for (const t of d) { t.ran = true; t.fn(); } for (let i = 0; i < 20; i++) await new Promise((res) => setImmediate(res)); } if (curD) await sweepLanding(curD, path.join(dir, 'msg-retry.json'), open2, { what: '(2)\'s clock' }); };
     const session = { claudeSessionId: CC, backendSessionId: CC, mode: 'chat', backend: 'claude', name: 'Owner', _isStreaming: false };
     const sessions = new Map([['w1', session]]);
-    const mkD = (place) => { const pr = place ? placeReads(F) : null; try { return Mod.create(deps(dir, { activeSessions: sessions, retryClock: clock,
+    const mkD = (place) => { const pr = place ? placeReads(F) : null; try { return Mod.create(deps(dir, { log: (...a) => lg2.push(a.join(' ')), activeSessions: sessions, retryClock: clock,
       peerMsg: { findPeer: (c) => (c === CC ? { name: 'Owner', socketPath: path.join(dir, 'none.sock'), pid: process.pid } : null), postToPeer: async () => { posts++; return { ok: true }; }, postChannelEvent: async () => ({ ok: false }) },
       authorizeSpend: () => ({ ok: true, identity: { key: 'acct', name: 'Work' }, hold: { k: 1 } }), noteSpend: () => { }, releaseSpend: () => { } })); } finally { if (pr) pr.restore(); } };
-    const D1 = mkD(false);
+    const D1 = mkD(false); curD = D1;
     D1.stashFor(CC, { source: 'channel-receipt', kind: 'notification', fromName: 'Channels · Outbox', text: 'a receipt for the next turn', ref: 'p-7' });
     const pk = D1.parkOwedWake(CC, { producer: 'stash-wake', key: 'p-7', meta: { ref: 'p-7' }, retryInMs: 60000, reason: 'paced' });
     D1.flush();
-    const D2 = mkD(true);
+    const D2 = mkD(true); curD = D2;
     now += 120000; await fire();
     const owedHeld = D2.retryPeek(CC).some((x) => x && x.producer === 'stash-wake');
     await D2.stashReadAgain(); now += 1000; await fire();

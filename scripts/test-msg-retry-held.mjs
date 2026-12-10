@@ -528,7 +528,7 @@ console.log('⑭ 主开发 r9153, A STALL MUST NOT MULTIPLY THE LOOP\'s WAITS: t
   const cidN = (k) => `bbbbbbbb-0000-4000-8000-${String(k).padStart(12, '0')}`;
   // the suite's clock moved to `to`, every timer fired in its order, each attempt settled with a SHORT bound (a writer that never lands
   // would hold the settle's own landing wait to its bound at every timer)
-  const adv = async (w, to) => { for (;;) { w.c.timers.sort((x, y) => x.at - y.at); const t = w.c.timers[0]; if (!t || t.at > to) break; w.c.timers.shift(); w.c.now = Math.max(w.c.now, t.at); t.fn(); await w.d.settleRetries(100); await tick(); } w.c.now = to; await tick(); };
+  const adv = async (w, to) => { for (;;) { w.c.timers.sort((x, y) => x.at - y.at); const t = w.c.timers[0]; if (!t || t.at > to) break; w.c.timers.shift(); w.c.now = Math.max(w.c.now, t.at); t.fn(); await w.d.settleRetries(100); await tick(); } w.c.now = to; await tick(); };   // park-landing: bare — ⑭ places the park's landing itself (a writer that never lands)
   const rig14 = (DL) => {
     const sdir = path.join(ROOT, `ws${++wn}`); fs.mkdirSync(sdir, { recursive: true });
     const wclock = { t: 1e9 }, S = STAND.make(sdir), wr = SW.create({ log: () => { }, workerPath: S.path, now: () => wclock.t });

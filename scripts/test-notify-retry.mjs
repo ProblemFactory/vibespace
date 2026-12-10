@@ -277,7 +277,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
   await sleep(5);
   R3.deliver.closeRetries();
   ok(R3.deliver.retryInFlightCount() === 1, '(e) closeRetries: one post in flight is counted');
-  const settled = R3.deliver.settleRetries(2000);
+  const settled = R3.deliver.settleRetries(2000);   // park-landing: bare — the graceful stop's own wait after closeRetries, the leg reads it
   release3(); await p3;
   ok((await settled) === 1 && R3.posts.length === 1 && R3.deliver.retryCount(R3.cid) === 0 && !JSON.parse(fs.readFileSync(path.join(R3.dir, 'msg-retry.json'), 'utf-8'))[R3.cid], '(e) …settleRetries resolves after it landed and its removal is on disk (a graceful stop never leaves an in-flight stamp)');
   // (e3) THE EXIT'S DEADLINE COVERS THE POST'S OWN BOUND (verify r2, reproduced: the primitive answers a never-reading inbox
@@ -307,7 +307,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
     const stampOf = () => { try { const e = JSON.parse(fs.readFileSync(path.join(R4.dir, 'msg-retry.json'), 'utf-8'))[R4.cid]; return !!(e && e[0] && e[0].inflight); } catch { return false; } };
     await factWithin(() => !!releasePost && stampOf(), 'the held post asked for and its in-flight stamp on disk');   // (was a 5 ms settle)
     R4.deliver.closeRetries();
-    const short = await R4.deliver.settleRetries(50);
+    const short = await R4.deliver.settleRetries(50);   // park-landing: bare — the stop's deadline shorter than the post, the leg reads it
     ok(short === -1 && verdictOf(JSON.parse(fs.readFileSync(path.join(R4.dir, 'msg-retry.json'), 'utf-8'))[R4.cid][0].inflight), '(e3) a deadline shorter than the post reads unsettled while the stamp is still on disk (the pre-fix exit)');
     const warned = [];
     // the deadline the exit HANDS the retry park (round wf_49d3acaa's should): recorded on the deliver it is handed — the bound the static
@@ -344,7 +344,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
   // asked the deliver's settleRetries (counted on the deliver it was handed); a plant not in force is a NAMED SKIP, never a red
   {
     const ESRC = fs.readFileSync(path.join(REPO, 'src/server/exit-settle.js'), 'utf-8');
-    const WAIT_A = "deliver && typeof deliver.settleRetries === 'function' ? deliver.settleRetries(maxMs) : Promise.resolve(0)";
+    const WAIT_A = "deliver && typeof deliver.settleRetries === 'function' ? deliver.settleRetries(maxMs) : Promise.resolve(0)";   // park-landing: bare — a pin of the product's own text
     const ESX = mutantCopies('ntr-exit-nowait', REPO).load('src/server/exit-settle.js', anchored(ESRC, WAIT_A, "Promise.resolve(0) /* MUTANT: the retry posts left out of the exit's wait */", 'the exit waits for the retry posts'), 'exit-no-wait');
     const R5 = rig('settle-bound-red');
     await NOTIFY(R5);
@@ -1756,7 +1756,7 @@ scenarios.push(['S29', async () => {
   R.session._isStreaming = false;
   const te = R.deliver.noteTurnEnd(R.session); await sleep(5);
   R.deliver.closeRetries();
-  const settled = R.deliver.settleRetries(2000);
+  const settled = R.deliver.settleRetries(2000);   // park-landing: bare — the graceful stop's own wait after closeRetries, the leg reads it
   release(); await te; const n = await settled;
   const stampOnDisk = !!(R.file()[R.cid] || []).length;
   R.reboot(); await R.advance(1000);

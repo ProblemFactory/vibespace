@@ -22,7 +22,7 @@ import { createRequire } from 'node:module';
 import { scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf } from './lib/check.mjs';
-import { parkLanding, PARK_LANDING_MS, heldParkWriter, HOLD_MS } from './lib/park-landing.mjs';
+import { parkLanding, PARK_LANDING_MS, heldParkWriter, HOLD_MS, SPELL_OPENS, SPELL_ENDS } from './lib/park-landing.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -230,7 +230,7 @@ async function enter(CDx, state, { held = false, old = false } = {}) {   // old:
   if (state === 'cleared') R.deliver.redactStash((e) => (e.id === ctx.id ? { text: CLEARED_TEXT, fromName: CLEARED_TEXT } : null));
   if (state === 'claimed') ctx.release = R.deliver.claimRetry(R.cid, [ctx.obj], 'ho-test');
   if (state === 'inflight') { const d = defer(); ctx.resolve = d.resolve; R.answer(TEXT, () => d.p); R.answer(CLEARED_TEXT, () => d.p); const c0 = ctx.c0 = R.calls.length, e0 = R.events.length; if (R.H) R.H.stall(); ctx.pending = R.advance(30_000);   // c0: the setup's own start (the entry's first delivery posted its text before it)
-    if (old) await sleep(2); else { const w = await formWire(ctx, c0, e0); if (w !== 'handed') ctx.unformed = w === 'bound' ? `«inflight»: the frame was not handed to the poster within PARK_LANDING_MS (${PARK_LANDING_MS / 1000} s)` : '«inflight»: the first attempt ended with no post and nothing put back'; } }
+    if (old) await sleep(2); else { const w = await formWire(ctx, c0, e0); if (w === 'bound') ctx.unformed = `«inflight»: the frame was not handed to the poster within PARK_LANDING_MS (${PARK_LANDING_MS / 1000} s)`; } }   // r11068 T3: an attempt that ended with no post and nothing put back is the ENGINE's own answer — compared, never skipped
   if (state === 'maybeDelivered') { const f = path.join(R.dir, 'msg-retry.json'); const raw = JSON.parse(fs.readFileSync(f, 'utf-8')); raw[R.cid][0].inflight = R.now(); fs.writeFileSync(f, JSON.stringify(raw)); R.reboot(); }
   return ctx;
 }
@@ -262,7 +262,7 @@ async function formWire(ctx, c0, e0) {
 }
 const setupPost = async (ctx, c0, e0, what) => { const w = await formWire(ctx, c0, e0); if (w === 'bound') ctx.unformed = `${what}'s post: the frame was not handed to the poster within PARK_LANDING_MS (${PARK_LANDING_MS / 1000} s)`; return w; };
 // the stamp law's own lines name the entry: a put-back and its landing are the setup's, said to the log — never the cell's «say»
-const STAMP_SAID = /is NOT posted — its stamp did not land on disk|put back in this spell/;
+const STAMP_SAID = { test: (l) => String(l).includes(SPELL_OPENS) || String(l).includes(SPELL_ENDS) };   // r11068 T4: the two phrases stand ONCE (the helper's), so the pin covers this copy
 /** fire ONE event on the engine; returns what was observed: the entry's state, whether its frame left, whether it was said */
 async function fire(ctx, event) {
   if (ctx.unformed) return { unformed: ctx.unformed };   // r10838: a setup that did not form is never fired at, never compared
@@ -279,7 +279,7 @@ async function fire(ctx, event) {
     case 'post-refused-final': if (!onWire) na = true; else await outcome({ ok: false, reason: 'socket error: connect ENOENT', code: 'ENOENT', phase: 'connect', transient: false }); break;
     case 'poster-never-answers': if (!onWire) na = true; else await sleep(5); break;   // observed while nothing answers
     case 'server-death-mid-post': if (!onWire) na = true; else { const raw = JSON.parse(fs.readFileSync(path.join(R.dir, 'msg-retry.json'), 'utf-8')); const e = (raw[R.cid] || []).find((x) => x.id === id); note = e ? (e.inflight ? 'inflight' : e.ho ? 'claimed' : 'waiting') : 'gone'; } break;   // the file as the dying process leaves it
-    case 'graceful-stop-mid-post': if (!onWire) na = true; else { R.deliver.closeRetries(); const keep = setInterval(() => { }, 20); const s = R.deliver.settleRetries(400); if (state === 'inflight') { ctx.resolve({ ok: true, phase: 'written' }); await holdInFlight(); } await s; clearInterval(keep); if (state === 'claimed') await outcome({ ok: true });  /* the hand-over's own settle (stash-handover) lands its frame */ } break;
+    case 'graceful-stop-mid-post': if (!onWire) na = true; else { R.deliver.closeRetries(); const keep = setInterval(() => { }, 20); const s = R.deliver.settleRetries(400); /* park-landing: bare — the graceful stop's own wait, the cell reads it */ if (state === 'inflight') { ctx.resolve({ ok: true, phase: 'written' }); await holdInFlight(); } await s; clearInterval(keep); if (state === 'claimed') await outcome({ ok: true });  /* the hand-over's own settle (stash-handover) lands its frame */ } break;
     case 'turn-end': { if (state === 'waiting' || state === 'cleared') { const d = defer(); ctx.resolve = d.resolve; R.answer(TEXT, () => d.p); R.answer(CLEARED_TEXT, () => d.p); const c0 = R.calls.length, e0 = R.events.length; ctx.pending = turnEnd(); await setupPost(ctx, c0, e0, 'the turn end'); } else { const p = turnEnd(); if (state !== 'inflight') await p; else ctx.after = p; } break; }
     case 'timer': { if (state === 'waiting' || state === 'cleared') { const d = defer(); ctx.resolve = d.resolve; R.answer(TEXT, () => d.p); R.answer(CLEARED_TEXT, () => d.p); const c0 = R.calls.length, e0 = R.events.length; ctx.pending = R.advance(30_000); await setupPost(ctx, c0, e0, 'the timer'); } else if (state === 'inflight') { R.setNow(R.now() + 30_000); await sleep(3); } else await R.advance(30_000); break; }
     case 'bound-60min': { R.setNow(ctx.obj.firstAt + P.MAX_MS + 1000); const p = turnEnd(); if (state !== 'inflight') await p; else ctx.after = p; break; }
@@ -323,7 +323,11 @@ const DRIVABLE = STATES.filter((s) => !TERMINAL.has(s));
     const same = got && !got.error && got.state === want.state && got.posted === want.posted && (want.na || got.said === want.said);
     if (same) agree++; else dis.push(`${s} × ${ev}: table ${JSON.stringify(want)} engine ${JSON.stringify(got)}`);
   }
-  ok(cells === DRIVABLE.length * EVENTS.length && agree > 0 && agree + nfCells === cells, `(a) the engine agrees with every drivable cell (${agree} / ${cells - nfCells})${nfCells ? ` — ${nfCells} NOT FORMED (named above), never compared` : ''}`, dis.join('\n      '));
+  // r11068 T2: MOST-NOT-FORMED IS NEVER A PASS — at most NF_MAX cells may go unformed. Three: every red this setup ever met lost ONE cell
+  // (load 40, 73bef3d58's whole), three leaves room for a heavier machine while 102 of the 105 cells still judge; past it the run read too
+  // little of the table to stand, and it is red
+  const NF_MAX = 3;
+  ok(cells === DRIVABLE.length * EVENTS.length && agree > 0 && agree + nfCells === cells && nfCells <= NF_MAX, `(a) the engine agrees with every drivable cell (${agree} / ${cells - nfCells})${nfCells ? ` — ${nfCells} NOT FORMED (named above), never compared` : ''}; at most ${NF_MAX} unformed (r11068 T2)`, dis.join('\n      '));
   // the composed cells the driver could not isolate are said as such
   ok(true, '(a) …× spend-refused is driven as [boot, spend-refused] (a hold inside its TTL is never re-judged, and one never crosses a process; an entry on the wire at a boot is may-have-landed first)');
   // 主开发 r10834 / r10838 — THE CONTROL BY PLACEMENT, the class's held writer at the setup's claim stamp (its write held HOLD_MS, past the

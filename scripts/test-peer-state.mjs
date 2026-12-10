@@ -30,10 +30,11 @@ import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { spellLanding, spellWatch, closingLog } from './lib/park-landing.mjs';   // 主开发 r11068 T5: found by the class census — its clock through the one helper
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const { ok, report } = checker();
+const { ok, report } = checker({ log: closingLog });
 const PM = require(path.join(REPO, 'src/peer-messaging.js'));
 const DELIVER = require(path.join(REPO, 'src/server/conversation-deliver.js'));
 const SH = require(path.join(REPO, 'src/server/stash-handover.js'));
@@ -87,7 +88,11 @@ function rig(name, { state = { live: false, inbox: false }, held = () => false, 
   R.deliver.onRetry?.((ev, cid, e, extra) => { if (ev === 'wake') R.wakes.push({ cid, ...extra }); });
   R.deliver.registerEndedWake((cid, e) => { R.hooked.push(cid); return new Promise(() => { }); });   // the line holds it (U1 owes the wake; U2 delivers it)
   R.view = SH.create({ activeSessions: sessions, getDeliver: () => R.deliver, getJobs: () => null, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, log: { log() { }, warn() { } }, now: () => c.now, dataDir });
-  R.fire = async () => { for (const t of c.timers.splice(0)) { c.now = Math.max(c.now, t.at); t.fn(); } await settle(); };
+  const spellOpenP = spellWatch(R.logs);   // r11068
+  // THIS rig's ended-wake line holds every wake forever (U1 owes it; U2 delivers it): a post handed to it never ends, so the deliverer's
+  // settle cannot be awaited here — its bound is an unref'd timer and the loop drains (the follow's first gate, 157eabb92-20261210093515-both:
+  // «unsettled top-level await», rc 13 in both zones, at scene 3). The clock's own settle turns run first, then the narrowed landing
+  R.fire = async () => { for (const t of c.timers.splice(0)) { c.now = Math.max(c.now, t.at); t.fn(); } await settle(); await spellLanding(R.deliver, path.join(dataDir, 'msg-retry.json'), null, spellOpenP, { what: 'the clock' }); };
   /** a job's result for an ENDED owner, the jobs producer's order: the delivery, its words stashed FIRST, then the owed wake iff not running */
   R.result = async (cid, text) => {
     const r = await R.deliver.deliverToConversation(cid, text, { kind: 'notification', spendReason: 'job-notification', fromName: 'Background Work · nightly' });
