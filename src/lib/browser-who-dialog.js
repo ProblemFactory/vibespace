@@ -21,7 +21,7 @@ import { fetchJson, showToast, createModalShell, copyText } from './utils.js';
 import { btn, el, noteLine, noteText } from './channel-chrome.js';
 import { principalPicker } from './principal-picker.js';
 import { folderTail, exceptRemoved } from './principal-picker-model.js';
-import { pickerRows, draftWho, draftUse, loseCount, saveWords, refusalWords, EVERYONE_KEY, draftExcept, allAgentsSentence, peerTicksOf, withPeerTicks, peerHandOverSentence, mintRefusalWords } from './browser-who-model.js';
+import { pickerRows, draftWho, draftUse, loseCount, saveWords, refusalWords, EVERYONE_KEY, draftExcept, allAgentsSentence, peerChoicesOf, peerRowsOf, withPeerChoices, peerExceptRemoved, peerHandOverSentence, mintRefusalWords } from './browser-who-model.js';
 
 const DIALOG_ID = 'browser-who-dialog';
 
@@ -64,7 +64,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   const shell = createModalShell({ id: DIALOG_ID, key: profileId, title: t('Who can use {label}?', { label: title }), dialogClass: 'bwho-dialog', bodyClass: 'bwho-body', escapeToClose: true,
     onClose: () => { closed = true; try { picker.close(); } catch { /* none */ } },
     // lane lg-group-parents (the U5b read, 4): a «仅本组» press is a change too (unsaved: isDirty below)
-    unsaved: { isDirty: () => peerTicksNow().slice().sort().join('\n') !== peerTicksAtOpen.slice().sort().join('\n') || picker.selected().slice().sort().join('\n') !== initial.slice().sort().join('\n') || picker.except({ held: initialExcept }).slice().sort().join('\n') !== initialExcept.slice().sort().join('\n') || ((typeof picker.onlyKeys === 'function' ? picker.onlyKeys() : null) || []).slice().sort().join('\n') !== onlyAtOpen.filter((k) => picker.selected().includes(k)).slice().sort().join('\n'), save: () => doSave() }, kind: 'form' });
+    unsaved: { isDirty: () => peerDigest(peerChoicesNow()) !== peerDigest(new Map([...peerAtOpen].map(([id, c]) => [id, peerArrays(c)]))) || picker.selected().slice().sort().join('\n') !== initial.slice().sort().join('\n') || picker.except({ held: initialExcept }).slice().sort().join('\n') !== initialExcept.slice().sort().join('\n') || ((typeof picker.onlyKeys === 'function' ? picker.onlyKeys() : null) || []).slice().sort().join('\n') !== onlyAtOpen.filter((k) => picker.selected().includes(k)).slice().sort().join('\n'), save: () => doSave() }, kind: 'form' });
   if (shell.raised) return null;   // raised: the same subject's form, as it was
   shell.dialog.dataset.profileId = id;
   const body = shell.body;
@@ -116,19 +116,36 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   // ONE row «All conversations of ‹B›» (its name is its own words, drawn as text only), the hand-over sentence while one is ticked
   // (the download said, never capped), and «Link another VibeSpace…» (the mint: a code to give once, 10 minutes)
   const peerWrap = el('div', 'bwho-peers');
-  const peerTicksAtOpen = peerTicksOf(view);
-  const peerBoxes = new Map();   // link id → { box, name }
-  // 主开发 r7319 M2: the Save carries ONLY the ticks of links that STAND (the list read: an ended link has no box, so its old tick is
-  // left out — End link drops it from the row anyway); only while the list could not be read are the unseen ticks kept as they were
+  // row B-98ea unit 3 (主开发 r11081): THE LINKED CHOICES as stored — «All conversations of ‹B›», the conversations of ‹B› allowed BY NAME
+  // (without All), the ones LEFT OUT (under All); each conversation by the key and the name THAT instance gave (its own words, drawn as text)
+  const peerAtOpen = peerChoicesOf(view);
+  const peerBoxes = new Map();   // link id → { box, name, allow: Map(key → name), leave: Map(key → name) }
+  // 主开发 r7319 M2: the Save carries ONLY the choices of links that STAND (the list read: an ended link has no box, so its old choices are
+  // left out — End link drops them from the row anyway); only while the list could not be read are the unseen ones kept as they were
   let linksRead = false;
-  const peerTicksNow = () => [...peerBoxes].filter(([, x]) => x.box.checked).map(([id]) => id).concat(linksRead ? [] : peerTicksAtOpen.filter((id) => !peerBoxes.has(id)));
+  const peerArrays = (c) => ({ all: !!c.all, allow: [...c.allow].map(([key, name]) => ({ key, name })), leave: [...c.leave].map(([key, name]) => ({ key, name })) });
+  const peerChoicesNow = () => {
+    const out = new Map();
+    for (const [id, x] of peerBoxes) out.set(id, peerArrays({ all: x.box.checked, allow: x.allow, leave: x.leave }));
+    if (!linksRead) for (const [id, c] of peerAtOpen) if (!peerBoxes.has(id)) out.set(id, peerArrays(c));
+    return out;
+  };
+  /** the choices as one comparable text (a link with none counts as none) — the dialog's «unsaved» test */
+  const peerDigest = (m) => [...m].filter(([, c]) => c.all || c.allow.length || c.leave.length).map(([id, c]) => JSON.stringify([id, !!c.all, c.allow.map((x) => x.key).sort(), c.leave.map((x) => x.key).sort()])).sort().join('\n');
+  /** the stored left-out conversations this Save takes away, by their names — said before Save («除了» leaves by name only) */
+  const peerRemovedNames = () => {
+    const now = peerChoicesNow(), out = [];
+    for (const [id, c] of peerAtOpen) { const n = now.get(id); const kept = new Set(n && n.all ? n.leave.map((x) => x.key) : []); for (const [key, name] of c.leave) if (!kept.has(key)) out.push(name || t('a conversation with no name')); }
+    return out;
+  };
   const handOver = el('div', 'bwho-meaning bwho-peer-sentence agents-note');
   handOver.style.display = 'none';
   const codeLine = el('div', 'bwho-peer-code');
   const refreshPeers = () => {
-    const names = [...peerBoxes.values()].filter((x) => x.box.checked).map((x) => x.name);
+    const names = [...peerBoxes.values()].filter((x) => x.box.checked || x.allow.size > 0).map((x) => x.name);   // unit 3: one conversation allowed hands the same over
     handOver.textContent = names.map((n) => peerHandOverSentence(n, t)).join('\n');
     handOver.style.display = names.length ? '' : 'none';
+    try { refresh(); } catch { /* the dialog's own notes redraw at its next change */ }
   };
   // 主开发 r7319 M5: THE NAME the other person's VibeSpace sees for this one is TYPED AND SEEN by the owner here — never the page's
   // own address, never the machine's name
@@ -158,11 +175,32 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
     if (linksRead) for (const l of lr.links) {
       const head = el('div', 'bwho-peer-head chat-status-dim', t('{name}, a linked VibeSpace · added from {from} at {time} · the name is its own', { name: String(l.name || ''), from: String(l.from || '?'), time: stampAt(Number(l.at) || 0, { words: true }) }));
       const label = document.createElement('label'); label.className = 'bwho-peer-row';
-      const box = document.createElement('input'); box.type = 'checkbox'; box.checked = peerTicksAtOpen.includes(String(l.id));
-      box.addEventListener('change', () => refreshPeers());
+      const at = peerAtOpen.get(String(l.id)) || { all: false, allow: new Map(), leave: new Map() };
+      const box = document.createElement('input'); box.type = 'checkbox'; box.checked = !!at.all;
+      const x = { box, name: String(l.name || ''), allow: new Map(at.allow), leave: new Map(at.leave) };
+      // row B-98ea unit 3: each conversation of ‹B› that ASKED (the link's asked list) and each one the list names — under All a
+      // «Leave out» choice, without it an «Allow» one; one with no lasting id there yet has no box; names drawn as TEXT only
+      const convs = el('div', 'bwho-peer-convs');
+      const drawConvs = () => {
+        convs.replaceChildren();
+        for (const r of peerRowsOf(l, { all: box.checked, allow: x.allow, leave: x.leave }, { t, when: (ms) => stampAt(ms, { words: true }) })) {
+          const row = document.createElement('label'); row.className = `bwho-peer-conv is-${r.state}`;
+          row.dataset.key = r.key; row.dataset.state = r.state;
+          const cb = document.createElement('input'); cb.type = 'checkbox';
+          if (!r.box) { cb.disabled = true; cb.checked = false; }
+          else {
+            cb.checked = (box.checked ? x.leave : x.allow).has(r.key);
+            cb.addEventListener('change', () => { const set = box.checked ? x.leave : x.allow; if (cb.checked) set.set(r.key, r.name); else set.delete(r.key); refreshPeers(); });
+          }
+          row.append(cb, el('span', 'bwho-peer-conv-what', r.box ? (box.checked ? t('Leave out') : t('Allow')) : ''), el('span', 'bwho-peer-conv-name', r.name), el('span', 'bwho-peer-conv-words chat-status-dim', r.words));
+          convs.append(row);
+        }
+      };
+      box.addEventListener('change', () => { drawConvs(); refreshPeers(); });
       label.append(box, document.createTextNode(' ' + t('All conversations of {name}', { name: String(l.name || '') })));
-      peerBoxes.set(String(l.id), { box, name: String(l.name || '') });
-      peerList.append(head, label);
+      peerBoxes.set(String(l.id), x);
+      peerList.append(head, label, convs);
+      drawConvs();
     }
     // 主开发 r7621: WHERE A LINK CANNOT BE MADE AND NONE STANDS (no sign-in: the code door refuses OPEN) the section draws NOTHING — no row,
     // no box, no button: the release's dialog; links that stand are listed (each with its tick), the mint only where one can be made
@@ -211,8 +249,9 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
     const n = loseCount(view.usedBy, { mode: mode(), keys: d.keys, taskIds: d.taskIds, exceptKeys: d.exceptKeys });
     noteText(lose, n ? t('{n} conversation(s) using it now will lose it when you save (their pages in it close).', { n }) : '');
     lose.style.display = n ? '' : 'none';
-    noteText(unexcept, d.removed.map((k) => t('{name} will no longer be excluded', { name: nameOfPick(k) })).join(' · '));
-    unexcept.style.display = d.removed.length ? '' : 'none';
+    const peerGone = peerRemovedNames();   // row B-98ea unit 3: a linked conversation no longer left out is said too
+    noteText(unexcept, [...d.removed.map((k) => t('{name} will no longer be excluded', { name: nameOfPick(k) })), ...peerGone.map((name) => t('{name} will no longer be excluded', { name }))].join(' · '));
+    unexcept.style.display = d.removed.length || peerGone.length ? '' : 'none';
     remoteLine.style.display = mode() === 'only' && model.remote ? '' : 'none';
     const sentence = mode() === 'all'
       ? allAgentsSentence(view.road, t)   // (lane chrome-157: what is true on this profile's road)
@@ -237,8 +276,9 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
     const use0 = draftUse(d.sel, wire);   // ALL AGENTS ⇒ {mode:'all'} (+ the rows kept beside it); nothing ⇒ refused
     const xm = exceptModel();   // r4: the kept ones by the keys captured at open
     const except = draftExcept(d.exceptPicks, xm);   // lane grants-unify: «除了» (lane held-except-doors: the stored ones kept unless shown as removed)
-    const removeExcept = d.removed.map((k) => xm.exceptPk.get(k)).filter(Boolean);   // …and each one taken away NAMED (the writer refuses an unnamed drop)
-    const use = withPeerTicks(use0 && except.length ? { ...use0, except } : use0, peerTicksNow());   // row B-98ea lane A: the linked VibeSpaces ticked ride beside
+    const peerNow = peerChoicesNow();
+    const removeExcept = [...d.removed.map((k) => xm.exceptPk.get(k)).filter(Boolean), ...peerExceptRemoved(peerAtOpen, peerNow)];   // …and each one taken away NAMED (the writer refuses an unnamed drop; unit 3: a linked one too)
+    const use = withPeerChoices(use0 && except.length ? { ...use0, except } : use0, peerNow);   // row B-98ea lane A: the linked VibeSpaces ticked ride beside (unit 3: all, or by name, with the left-out ones)
     if (!use) {
       noteText(refusal, refusalWords({ code: 'empty_list' }, t));
       refusal.style.display = '';

@@ -52,7 +52,9 @@ const ROWS = {
   session: [{ row: { kind: 'session', key: 'cid:cid-ada' }, out: (r) => r.kind === 'session' && r.key === 'cid:cid-ada' },
     { row: { kind: 'session', session: 'w-bee' }, out: (r) => r.kind === 'session' && r.key === 'cid:cid-bee', picked: true }],
   task: [{ row: { kind: 'task', id: 'g-team' }, out: (r) => r.kind === 'task' && r.id === 'g-team' }],
-  peer: [{ row: { kind: 'peer', peer: 'pl-0a1b2c3d', of: 'everyone' }, out: (r) => r.kind === 'peer' && r.peer === 'pl-0a1b2c3d' && r.of === 'everyone' }],
+  peer: [{ row: { kind: 'peer', peer: 'pl-0a1b2c3d', of: 'everyone' }, out: (r) => r.kind === 'peer' && r.peer === 'pl-0a1b2c3d' && r.of === 'everyone' },
+    // row B-98ea unit 3 (主开发 r11081): ONE conversation of a linked VibeSpace, by its key and the name that instance gave — allowed and left out
+    { row: { kind: 'peer', peer: 'pl-0a1b2c3d', of: 'conversation', key: 'conv-b-1', name: 'Ada' }, out: (r) => r.kind === 'peer' && r.peer === 'pl-0a1b2c3d' && r.of === 'conversation' && r.key === 'conv-b-1' && r.name === 'Ada' }],
 };
 // 主开发 r7853 (4): the doors' answers in the REAL shapes (src/routes/browser.js keyForPickedSession / exceptKeyForPicked,
 // src/routes/browser-trace.js remoteHolderOf, src/browser-profiles.js useShapeVerdict — pinned both ways by ⑤)
@@ -105,7 +107,8 @@ const ROUTES = fs.readdirSync(path.join(REPO, 'src/routes')).filter((f) => f.end
 const STORED = {
   session: [{ kind: 'conversation', key: 'conv-ada-1' }, { kind: 'conversation', key: 'conv-bee-2' }],
   task: [{ kind: 'group', id: 'tg-team' }, { kind: 'group', id: 'tg-crew' }],
-  peer: [{ kind: 'peer', peer: 'pl-0a1b2c3d', of: 'everyone' }, { kind: 'peer', peer: 'pl-0a1b2c3e', of: 'everyone' }],
+  peer: [{ kind: 'peer', peer: 'pl-0a1b2c3d', of: 'everyone' }, { kind: 'peer', peer: 'pl-0a1b2c3e', of: 'everyone' },
+    { kind: 'peer', peer: 'pl-0a1b2c3d', of: 'conversation', key: 'conv-b-1', name: 'Ada' }, { kind: 'peer', peer: 'pl-0a1b2c3d', of: 'conversation', key: 'conv-b-2', name: 'Bee' }],   // unit 3: two conversations of ONE link are two rows (the key names the conversation)
 };
 /** a profile whose grant holds ONE entry — its grant made by the model's own maker (useOfRows), never typed (主开发 r7813 (2)) */
 const profileWith = (entry, id = 'bp-0000e001') => ({ id, label: 'work', grantUse: B.useOfRows([{ door: 'browser-profile', resource: id, to: [entry], except: [] }]) });
@@ -215,6 +218,36 @@ console.log('② both doors: every route that shapes «who may use it» hands it
     `the routes that shape «who may use it» (${d.seen.join(', ')}) hand their rows to resolveWhoRows and walk no row kind of their own`, d.problems);
 }
 
+console.log('row B-98ea unit 3 (主开发 r11081): two conversations of ONE linked VibeSpace are two rows; each reads back with its key and name');
+{
+  const [c1, c2] = [STORED.peer[2], STORED.peer[3]];
+  const U = B.whoMayUse(profileWith(c1, 'bp-0000e003')), w = U && U.who && U.who[0];
+  ok(verdictOf(WR.whoRowAs(c1, 'key') !== WR.whoRowAs(c2, 'key') && J(WR.whoRowAs(c1, 'stamp')) !== J(WR.whoRowAs(c2, 'stamp')) && !!w && w.kind === 'peer' && w.of === 'conversation' && w.key === 'conv-b-1' && w.name === 'Ada' && J(WR.whoRowAs(w, 'wire')) === J({ kind: 'peer', peer: 'pl-0a1b2c3d', of: 'conversation', key: 'conv-b-1', name: 'Ada' })),
+    'two conversations of one link keep two keys and two stamp lines; a stored one reads back by its key with the name that instance gave, and goes back on the wire whole (a re-save keeps its name)', { w });
+  // the dialog's own PURE halves (src/lib/browser-who-model.js): the stored choices, the section's rows, the Save's list, the named drops
+  const BWM3 = await import(new URL('../src/lib/browser-who-model.js', import.meta.url).href);
+  const L = 'pl-0a1b2c3d', pc = (key, name) => ({ kind: 'peer', peer: L, of: 'conversation', key, ...(name ? { name } : {}) });
+  const ch = BWM3.peerChoicesOf({ use: { mode: 'only', who: [{ kind: 'peer', peer: L, of: 'everyone' }, pc('k-a', 'Ada')], except: [pc('k-b', 'Bee'), pc('k-g', 'Gone')] } }).get(L);
+  ok(verdictOf(!!ch && ch.all === true && J([...ch.allow]) === J([['k-a', 'Ada']]) && J([...ch.leave]) === J([['k-b', 'Bee'], ['k-g', 'Gone']])), 'the dialog reads the stored linked choices: «All», the allowed by name, the left out — each by key and its name', ch && { all: ch.all, allow: [...ch.allow], leave: [...ch.leave] });
+  const link = { id: L, name: 'Desk', asked: [{ key: 'k-a', name: 'Ada <i>x</i>', last: 1, verdict: 'admitted' }, { key: 'webui:sess-1', name: 'Fresh', last: 1, verdict: 'admitted' }, { key: 'k-b', name: 'Bee', last: 1, verdict: 'refused' }, { key: 'k-c', name: 'Copy', last: 1, verdict: 'admitted', dead: { at: 2, now: 'k-d' } }] };
+  const rows = BWM3.peerRowsOf(link, ch, { t: (s0, p) => s0.replace(/\{(\w+)\}/g, (m, k) => (p && p[k] !== undefined ? String(p[k]) : m)), when: () => '' });
+  ok(verdictOf(J(rows.map((r) => [r.key, r.state, r.box])) === J([['k-a', 'asker', true], ['webui:sess-1', 'nobox', false], ['k-b', 'refused', true], ['k-c', 'dead', true], ['k-g', 'stored', true]]) && rows[0].name === 'Ada <i>x</i>'),
+    'the section\'s rows: each asker newest first (an asker, one with no lasting id and no box, a refused one, the dead row), then a stored one not asking now; the names as ‹B› gave them (text)', rows);
+  const save = BWM3.withPeerChoices(null, new Map([[L, { all: true, allow: [{ key: 'k-a', name: 'Ada' }], leave: [{ key: 'k-b', name: 'Bee' }] }]]));
+  const byName = BWM3.withPeerChoices({ mode: 'all' }, new Map([[L, { all: false, allow: [{ key: 'k-a', name: 'Ada' }], leave: [{ key: 'k-b', name: 'Bee' }] }]]));
+  ok(verdictOf(J(save) === J({ mode: 'only', who: [{ kind: 'peer', peer: L, of: 'everyone' }], except: [pc('k-b', 'Bee')] }) && J(byName) === J({ mode: 'all', who: [pc('k-a', 'Ada')] })),
+    'the Save: «All» ticked ⇒ all of the link and its left-out ones as exceptions (the allowed-by-name ones are not written); unticked ⇒ each allowed one by name, no exception', { save, byName });
+  const atOpen = BWM3.peerChoicesOf({ use: { who: [], except: [pc('k-b', 'Bee'), pc('k-g', 'Gone')] } });
+  ok(verdictOf(J(BWM3.peerExceptRemoved(atOpen, new Map([[L, { all: true, allow: [], leave: [{ key: 'k-b' }] }]]))) === J([`peer:${L}:conversation:k-g`]) && BWM3.peerExceptRemoved(atOpen, new Map([[L, { all: false, allow: [], leave: [] }]])).length === 2),
+    'each stored left-out conversation the Save takes away is NAMED by its principal key (the writer refuses an unnamed drop); «All» unticked takes every one away, named');
+  const MU = mutantCopies('who-rows-unit3', REPO);
+  try {
+    const srcW = fs.readFileSync(path.join(REPO, 'src/who-rows.js'), 'utf8');
+    const WRold = MU.load('src/who-rows.js', anchored(srcW, "    if (as === 'key') return 'p:' + String(w.peer) + ':' + String(w.of) + (one ? ':' + String(w.key) : '');", "    if (as === 'key') return 'p:' + String(w.peer) + ':' + String(w.of);", 'peer-key-unit1'), 'peer-key-unit1');   // stale-pins: kept (the red's replacement — unit 1's key)
+    ok(verdictOf(WRold.whoRowAs(c1, 'key') === WRold.whoRowAs(c2, 'key')), 'RED: unit 1\'s key (link and kind only) — two conversations of one link collapse into ONE row (the leg above would be red)');
+  } finally { try { fs.rmSync(MU.dir, { recursive: true, force: true }); } catch { } }
+}
+
 console.log('③ the door\'s facts reach the walk');
 {
   const sv1 = B.useShapeVerdict({ mode: 'only', who: [{ kind: 'session', session: 'w-bee' }] });
@@ -315,7 +348,7 @@ console.log('RED CONTROLS');
   const M = mutantCopies('who-rows-red', REPO);
   const src = read('src/who-rows.js');
   // (R1) TODAY's LOOP: the walk's last branch sends every other row to the task branch, as the dialog's door did
-  const today = M.load('src/who-rows.js', anchored(src, "    else if (r.kind === 'peer') rows.push({ kind: 'peer', peer: r.peer, of: r.of });   // row B-98ea: a linked VibeSpace's row passes whole — the store's write judges it\n    else return noRoad(r, 'who', S);", "    else rows.push({ kind: 'task', id: r.id, ...(r.only === true || r.only === false ? { only: r.only } : {}) });   // TODAY's LOOP (the red control)", 'todays-loop'), 'r1');
+  const today = M.load('src/who-rows.js', anchored(src, "    else if (r.kind === 'peer') rows.push(peerRowOf(r));   // row B-98ea: a linked VibeSpace's row passes whole — the store's write judges it (unit 3: one conversation by its key and name)\n    else return noRoad(r, 'who', S);", "    else rows.push({ kind: 'task', id: r.id, ...(r.only === true || r.only === false ? { only: r.only } : {}) });   // TODAY's LOOP (the red control)", 'todays-loop'), 'r1');
   const p1 = await walk(B.WHO_KINDS, today.resolveWhoRows);
   ok(verdictOf(p1.some((x) => /use\.who: «peer» .* TURNED INTO «task»/.test(x))), `(R1) RED as it must be: TODAY's LOOP turns a linked VibeSpace's row into a task row — ${p1.find((x) => /TURNED INTO/.test(x)) || 'not seen'}`, p1);
   // (R2) TODAY's DOOR: the dialog's branch with its own walk back

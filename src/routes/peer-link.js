@@ -11,6 +11,7 @@
 //   NO LINKED ASK WHILE THIS VIBESPACE HAS NO SIGN-IN (主开发 r6995 (3)): open_instance, refused first, at both doors and the mint.
 const express = require('express');
 const PL = require('../peer-link.js');
+const GM = require('../grant-model.js');   // row B-98ea unit 3: an ended link's left-out conversations named by their principal keys
 const WA = require('../webhook-auth.js');
 
 const PAIR_BYTES = 4 * 1024, ASK_BYTES = 64 * 1024;
@@ -45,9 +46,12 @@ function create({ engine, door, keeper, grants = () => null, authEnabled = () =>
     const isIt = (x) => !!x && x.kind === 'peer' && (standing ? !standing.has(x.peer) : x.peer === linkId);
     const list = [];
     for (const r of g.rowsOfDoor('browser-profile') || []) {
-      const to = Array.isArray(r && r.to) ? r.to : [];
-      if (!to.some(isIt)) continue;
-      list.push({ door: 'browser-profile', resource: r.resource, to: to.filter((x) => !isIt(x)), except: Array.isArray(r.except) ? r.except : [], ...(r.rule !== undefined ? { rule: r.rule } : {}), ...(r.blocks !== undefined ? { blocks: r.blocks } : {}) });
+      const to = Array.isArray(r && r.to) ? r.to : [], ex = Array.isArray(r && r.except) ? r.except : [];
+      if (!to.some(isIt) && !ex.some(isIt)) continue;
+      // row B-98ea unit 3: the ended link's LEFT-OUT conversations go with it too — each named (a 除了 leaves by name only; the writer
+      // refuses an exception of a link that no longer stands, so one kept would refuse the whole drop)
+      const gone = ex.filter(isIt).map((x) => GM.principalKey(x)).filter(Boolean);
+      list.push({ door: 'browser-profile', resource: r.resource, to: to.filter((x) => !isIt(x)), except: ex.filter((x) => !isIt(x)), ...(gone.length ? { removeExcept: gone } : {}), ...(r.rule !== undefined ? { rule: r.rule } : {}), ...(r.blocks !== undefined ? { blocks: r.blocks } : {}) });
     }
     if (!list.length) return { ok: true, rows: 0 };
     const w = g.setMany(list, 'user');

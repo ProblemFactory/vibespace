@@ -882,6 +882,79 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
           await p3.shot(`21c-${lang}-linked-chip-row`, ROW2);
         }
 
+        if (roadS2b.runs) {
+          // ── S6 (row B-98ea unit 3, 主开发 r11081 R6 — THE PICTURES for the owner): each conversation of ‹B› that ASKED drawn under «All
+          //    conversations of ‹B›», by the name ‹B› gave it — an asker, a refused asker (left out), one not asking now (a stored left-out
+          //    that never asked), the dead row (a resume that copied it: its new key said «from» the old), one with no lasting id (no box);
+          //    «All» ticked with one left out, then «All» unticked (each an «Allow» choice); one allowed BY NAME saved and read back ──
+          // S6 runs BEFORE S5 and puts the grant back as it stood (S2b's) when it ends — S5's holder, S3's count and the next
+          // language's S2c read that grant, never S6's narrowed one
+          const before6 = await p3.ev(`fetch('/api/browser/profiles/${P2}/use').then((r) => r.json())`);
+          const askAs = async (conv) => {
+            const r = await fetch(`${H2.origin}/api/peer-link/ask`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SECRETS.get(pr.link)}` }, body: J({ v: 1, ask: 'browser.profiles', conversation: conv }) });
+            let json = null; try { json = await r.json(); } catch { json = null; }
+            return { status: r.status, n: json && Array.isArray(json.profiles) ? json.profiles.length : null };
+          };
+          const ADA = { key: 'conv-u3-ada', name: 'Ada <i>notes</i>' }, BEE = { key: 'conv-u3-bee', name: 'Bee' }, FRESH = { key: 'webui:sess-u3-1', name: 'Fresh' };
+          const OLD = { key: 'conv-u3-old', name: 'Copy' }, NEW = { key: 'conv-u3-new', name: 'Copy', from: 'conv-u3-old' }, GONE = { key: 'conv-u3-gone', name: 'Gone' };
+          const one = (c) => ({ kind: 'peer', peer: pr.link, of: 'conversation', key: c.key, name: c.name });
+          const put = await p3.ev(`fetch('/api/browser/profiles/${P2}', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ use: { mode: 'only', who: [{ kind: 'peer', peer: ${J(pr.link)}, of: 'everyone' }], except: [${J(one(BEE))}, ${J(one(GONE))}] } }) }).then((r) => r.status)`);
+          const asked = [];
+          for (const c of [OLD, ADA, FRESH, BEE, NEW]) asked.push(await askAs(c));
+          ok(linkedVerdict(put === 200 && asked.every((a) => a.status === 200) && asked[1].n === 1 && asked[3].n === 0),
+            `⑪ S6 ${lang}: «All conversations of ${L.main}» with Bee and Gone LEFT OUT written (${put}); five conversations asked (browser.profiles) — Ada admitted, Bee refused (left out), a copy asking «from» its old key`, { put, asked });
+          ok(linkedVerdict(await openWho2()), `⑪ S6 ${lang}: the dialog opened (its links and their asked lists read at the open)`);
+          const rowsNow = () => p3.ev(`[...document.querySelectorAll('${DLG} .bwho-peer-conv')].map((r) => ({ key: r.dataset.key, state: r.dataset.state, what: (r.querySelector('.bwho-peer-conv-what') || {}).textContent || '', name: (r.querySelector('.bwho-peer-conv-name') || {}).textContent, markup: !!r.querySelector('.bwho-peer-conv-name *'), words: (r.querySelector('.bwho-peer-conv-words') || {}).textContent, checked: !!(r.querySelector('input') || {}).checked, disabled: !!(r.querySelector('input') || {}).disabled }))`);
+          const r6 = await until(async () => { const v = await rowsNow(); return v && v.length >= 6 ? v : null; }, 8000, 100);
+          const byKey = (k) => (r6 || []).find((x) => x.key === k) || {};
+          const states = Object.fromEntries((r6 || []).map((x) => [x.key, x.state]));
+          ok(linkedVerdict(states[ADA.key] === 'asker' && states[BEE.key] === 'refused' && states[FRESH.key] === 'nobox' && states[OLD.key] === 'dead' && states[NEW.key] === 'asker' && states[GONE.key] === 'stored'),
+            `⑪ S6 ${lang}: each row kind drawn — an asker, a refused asker, one with no lasting id, the dead row, its new key's own row, one not asking now`, r6);
+          ok(linkedVerdict(byKey(ADA.key).name === ADA.name && byKey(ADA.key).markup === false), `⑪ S6 ${lang}: R2 — the name ‹B› gave («${ADA.name}») drawn as TEXT (no element made of its markup)`, byKey(ADA.key));
+          ok(linkedVerdict(byKey(BEE.key).checked && byKey(GONE.key).checked && !byKey(ADA.key).checked && byKey(FRESH.key).disabled && byKey(BEE.key).what === w('Leave out')
+            && byKey(GONE.key).words === w('as {b} reported it · not asking now', { b: L.main }) && byKey(OLD.key).words === w('now asks under a new id on {b} (the conversation was resumed as a copy); this tick no longer admits it', { b: L.main })
+            && byKey(FRESH.key).words === w('has no lasting id on {b} yet; it can be chosen once it asks again', { b: L.main }) && String(byKey(BEE.key).words).endsWith(w('its last ask was refused'))),
+            `⑪ S6 ${lang}: «All» ticked — each row a «${w('Leave out')}» choice, Bee and Gone left out (checked), the one with no lasting id has no box; each row's words this side's own`, r6);
+          // each conversation on a row of its own (the owner's first picture drew them run together: no style of their own)
+          const stacked = await p3.ev(`(() => { const r = [...document.querySelectorAll('${DLG} .bwho-peer-conv')].map((e) => e.getBoundingClientRect()); return r.length > 1 && r.every((b, i) => i === 0 || b.top >= r[i - 1].bottom - 1); })()`);
+          ok(linkedVerdict(stacked === true), `⑪ S6 ${lang}: each conversation drawn on a row of its own (every row below the one before it)`, stacked);
+          // the second look at the pictures: nothing wider than the section (its list scrolled sideways under a row's own line)
+          // (the fourth look, 485533497's pictures: 1 px over drew a sideways bar) — the content at most a pixel's rounding over, and the list
+          // never draws a sideways bar
+          const wide = await p3.ev(`(() => { const l = document.querySelector('${DLG} .bwho-peer-list'); return l ? { over: l.scrollWidth - l.clientWidth, x: getComputedStyle(l).overflowX } : null; })()`);
+          ok(linkedVerdict(!!wide && wide.over <= 1 && wide.x === 'hidden'), `⑪ S6 ${lang}: nothing in the linked list is wider than it and it draws no sideways bar (${wide && wide.over} px over, overflow-x ${wide && wide.x})`, wide);
+          // the third look (f753585e0's pictures): the rows scroll with the list, never in a box of their own nested in it
+          const ownScroll = await p3.ev(`(() => { const c = document.querySelector('${DLG} .bwho-peer-convs'); if (!c) return null; const st = getComputedStyle(c); return st.overflowY + '/' + st.overflowX; })()`);
+          ok(linkedVerdict(ownScroll === 'visible/visible'), `⑪ S6 ${lang}: the conversation rows scroll with the section's one list (no scroll box of their own: ${ownScroll})`, ownScroll);
+          await scrollTo(`document.querySelector('${DLG} .bwho-peer-convs')`, 'nearest');
+          await p3.frames();
+          await p3.shot(`24-${lang}-linked-conversations-all-one-left-out`, DLG);
+          // the list is bounded (主开发 r7621: the room the phone has): a second picture scrolled to its end shows the rows below
+          await p3.ev(`(() => { const l = document.querySelector('${DLG} .bwho-peer-list'); if (l) l.scrollTop = l.scrollHeight; return true; })()`);
+          await p3.frames();
+          await p3.shot(`24c-${lang}-linked-conversations-all-rest`, DLG);
+          ok(linkedVerdict(await press('all6', boxOf)), `⑪ S6 ${lang}: «All conversations of ${L.main}» unticked (a real mouse)`);
+          const r6b = await until(async () => { const v = await rowsNow(); return v && v.length && v.every((x) => x.what === (x.state === 'nobox' ? '' : w('Allow'))) ? v : null; }, 5000, 80);
+          ok(linkedVerdict(!!r6b && r6b.every((x) => !x.checked)), `⑪ S6 ${lang}: «All» unticked — each row an «${w('Allow')}» choice, none allowed yet`, r6b);
+          ok(linkedVerdict(await press('ada6', `[...document.querySelectorAll('${DLG} .bwho-peer-conv')].filter((r) => r.dataset.key === ${J(ADA.key)}).map((r) => r.querySelector('input'))[0]`)), `⑪ S6 ${lang}: Ada allowed BY NAME (a real mouse)`);
+          const unex = await p3.ev(`(document.querySelector('${DLG} .bwho-unexcept') || {}).textContent || ''`);
+          ok(linkedVerdict(unex.includes(w('{name} will no longer be excluded', { name: 'Bee' })) && unex.includes(w('{name} will no longer be excluded', { name: 'Gone' }))), `⑪ S6 ${lang}: before Save the dialog SAYS the left-out ones it takes away ("${unex}")`);
+          await p3.frames();
+          await p3.shot(`24b-${lang}-linked-conversations-allow-by-name`, DLG);
+          const n6 = await nAnswers();
+          ok(linkedVerdict(await p3.click(`${DLG} .bwho-footer .mounts-btn-primary`)), `⑪ S6 ${lang}: «${w('Save')}» pressed`);
+          await until(() => p3.ev(`!document.getElementById('browser-who-dialog')`), 8000, 80);
+          const saved6 = await answersFrom(n6, new RegExp(`^PATCH /api/browser/profiles/${P2}$`));
+          const read6 = await p3.ev(`fetch('/api/browser/profiles/${P2}/use').then((r) => r.json())`);
+          const who6 = (read6 && read6.use && read6.use.who) || [], ex6 = (read6 && read6.use && read6.use.except) || [];
+          ok(linkedVerdict(saved6.length === 1 && saved6[0].status === 200 && who6.some((x) => x && x.kind === 'peer' && x.of === 'conversation' && x.key === ADA.key && x.name === ADA.name) && !who6.some((x) => x && x.kind === 'peer' && x.of === 'everyone') && !ex6.some((x) => x && x.kind === 'peer')),
+            `⑪ S6 ${lang}: ONE PATCH (${saved6[0] && saved6[0].status}); the list holds Ada of ${L.main} BY NAME (its key, its name as ‹B› gave it), no «All», the left-out ones taken away by name`, { saved6, use: read6 && read6.use });
+          const after = [await askAs(ADA), await askAs(BEE)];
+          ok(linkedVerdict(after[0].n === 1 && after[1].n === 0), `⑪ S6 ${lang}: Ada (allowed by name) is admitted, Bee is not`, after);
+          const back = await p3.ev(`fetch('/api/browser/profiles/${P2}', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ use: ${J((before6 && before6.use) || null)} }) }).then((r) => r.status)`);
+          ok(linkedVerdict(back === 200), `⑪ S6 ${lang}: the grant put back as it stood before S6 (${back}) — S5 and the scenes after read S2b's`, { back, use: before6 && before6.use });
+        }
+
         if (laneB.runs) {
           // ── S5 (lane B; after S2b's grant): three asks of the linked conversation «Planner»; «Linked VibeSpaces» draws the holder's newest commands ──
           const asks = [];

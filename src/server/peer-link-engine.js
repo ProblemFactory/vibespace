@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const PL = require('../peer-link.js');
+const GM = require('../grant-model.js');
 
 const FILE = 'peer-links.json';
 const V = 1;
@@ -20,6 +21,20 @@ const RECENT_MAX = 5;                    // 主开发 r7022: a holder's newest c
 /** row B-98ea unit 2c (r8718 line 4): THE HAND-BACK's NOTE on the holder record — one a holder (the newest), its typed text bounded; a
  *  holder that ends with one untold leaves one line on its link (at most UNTOLD_MAX), for the owner's row */
 const NOTE_TEXT_MAX = 500, UNTOLD_MAX = 4;
+/** row B-98ea unit 3 (主开发 r11078 / r11081): THE ASKED LIST — per link, the newest ASKED_MAX conversations of the linked VibeSpace that
+ *  asked (admitted or refused), each by the key and the name THAT instance states (its own words: cleaned and bounded at the door, escaped
+ *  wherever drawn, never matched, never handed to an agent here). Names come ONLY with asks: no roster is fetched, no card is filed.
+ *  R1: the list never slows or fails an ask — kept in memory at once, never awaited; and the other instance's pace never drives this
+ *  one's disk — at most ONE landing a link every ASKED_LAND_MS for it, whatever is sent (what lands is the state at the landing). */
+const ASKED_MAX = 32, ASKED_LAND_MS = 60 * 1000, ASKED_NAME_MAX = 80;
+const askedName = (x) => String(x == null ? '' : x).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, ASKED_NAME_MAX);
+/** an asked entry as this release keeps it, or null — {key, name, first, last, verdict, dead?: {at, now}} */
+function askedOf(e) {
+  if (!e || typeof e !== 'object' || !GM.CONVERSATION_KEY_RE.test(String(e.key || ''))) return null;
+  const out = { key: String(e.key), name: askedName(e.name), first: Number(e.first) || 0, last: Number(e.last) || 0, verdict: e.verdict === 'admitted' ? 'admitted' : 'refused' };
+  if (e.dead && typeof e.dead === 'object' && GM.CONVERSATION_KEY_RE.test(String(e.dead.now || ''))) out.dead = { at: Number(e.dead.at) || 0, now: String(e.dead.now) };
+  return out;
+}
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
@@ -28,12 +43,17 @@ const noteOf = (n) => ({ at: Number(n && n.at) || 0, heldMs: Math.max(0, Number(
 /** A record read back as this release keeps it, or null (a malformed one is dropped and SAID, never trusted) */
 function readDoc(raw) {
   if (!raw || typeof raw !== 'object' || raw.v !== V) return null;
-  const out = { v: V, links: {}, ended: {}, pending: [], holders: {} };
+  const out = { v: V, links: {}, ended: {}, pending: [], holders: {}, asked: {} };
   for (const [id, l] of Object.entries(raw.links || {})) {
     if (!l || !/^pl-[0-9a-f]{8}$/.test(id) || !/^[0-9a-f]{64}$/.test(String(l.proof || ''))) continue;
     out.links[id] = { id, name: String(l.name || '').slice(0, 64), proof: String(l.proof), from: l.from ? String(l.from).slice(0, 120) : null, at: Number(l.at) || 0, lastUsedAt: Number(l.lastUsedAt) || 0 };
     const un = (Array.isArray(l.untold) ? l.untold : []).filter((u) => u && typeof u === 'object').slice(-UNTOLD_MAX).map((u) => ({ name: String(u.name || '').slice(0, 120), at: Number(u.at) || 0, endedAt: Number(u.endedAt) || 0, ...(u.unknown === true ? { unknown: true } : {}) }));
     if (un.length) out.links[id].untold = un;   // row B-98ea unit 2c: a hand-back note its holder never told
+  }
+  for (const [id, list] of Object.entries(raw.asked && typeof raw.asked === 'object' ? raw.asked : {})) {   // row B-98ea unit 3: the asked list (a link's own; an entry this release cannot read is dropped)
+    if (!out.links[id] || !Array.isArray(list)) continue;
+    const kept = list.map(askedOf).filter(Boolean).slice(0, ASKED_MAX);
+    if (kept.length) out.asked[id] = kept;
   }
   for (const [h, t] of Object.entries(raw.ended || {})) if (/^[0-9a-f]{64}$/.test(h) && t) out.ended[h] = { id: String(t.id || ''), name: String(t.name || '').slice(0, 64), endedAt: Number(t.endedAt) || 0 };
   for (const p of Array.isArray(raw.pending) ? raw.pending : []) if (p && /^[0-9a-f]{64}$/.test(String(p.nonceHash || ''))) out.pending.push({ nonceHash: String(p.nonceHash), e: Number(p.e) || 0, spent: !!p.spent, at: Number(p.at) || 0, m: String(p.m || '').slice(0, 64) });
@@ -52,9 +72,9 @@ function readDoc(raw) {
  * @param hasLease   (bk) => true while the keeper holds a lease of that holder key (主开发 r7319 M3: an idle holder with none is dropped)
  * @param writer     the process's store writer (a suite hands its own)
  */
-function create({ dataDir, now = () => Date.now(), log = console, broadcast = () => { }, writer = null, keyTaken = () => false, hasLease = () => false, random = (n) => crypto.randomBytes(n) } = {}) {
+function create({ dataDir, now = () => Date.now(), log = console, broadcast = () => { }, writer = null, keyTaken = () => false, hasLease = () => false, random = (n) => crypto.randomBytes(n), setTimer = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; } } = {}) {
   const file = path.join(dataDir, FILE);
-  let st = { v: V, links: {}, ended: {}, pending: [], holders: {} };
+  let st = { v: V, links: {}, ended: {}, pending: [], holders: {}, asked: {} };
   let state = 'unread';   // 'unread' | 'read' | 'held' (a record there that could not be read: every door refuses by name)
   let heldWhy = null;
   const W = () => writer || require('../store-writer.js').storeWriter();
@@ -126,6 +146,7 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     const holders = Object.entries(st.holders).filter(([, x]) => x.link === id).map(([bk]) => bk);
     for (const bk of holders) delete st.holders[bk];
     delete st.links[id];
+    delete st.asked[id];   // row B-98ea unit 3: the asked list goes with its link
     st.ended[l.proof] = { id, name: l.name, endedAt: now() };
     const keys = Object.keys(st.ended); if (keys.length > ENDED_MAX) for (const k of keys.sort((a, b) => st.ended[a].endedAt - st.ended[b].endedAt).slice(0, keys.length - ENDED_MAX)) delete st.ended[k];
     return { ok: true, holders, name: l.name, landed: persist('end') };
@@ -208,6 +229,33 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     if (!x || !x.note || !l) return;
     l.untold = [...(Array.isArray(l.untold) ? l.untold : []), { name: x.name || '', at: x.note.at, endedAt: t }].slice(-UNTOLD_MAX);
   }
+  /** row B-98ea unit 3: AN ASK NOTED (the door, after its verdict; never awaited, never a verdict's input) — the asker's key and stated name,
+   *  admitted or refused; `from` (the key that same conversation had before its CLI replaced it at a resume that copied it, as that instance
+   *  states it) marks this link's entry of that key DEAD («now asks under a new id») — nothing is carried to the new key (主开发 r11081 R3).
+   *  → true when the list changed (its landing is scheduled), false otherwise; never throws */
+  const landAt = new Map(), landTimer = new Map();
+  function landAsked(link) {
+    if (landTimer.has(link)) return;   // a landing is already on its way: it writes the state AT its landing
+    const t = now(), wait = Math.max(0, (landAt.get(link) || -Infinity) + ASKED_LAND_MS - t);
+    const land = () => { landTimer.delete(link); landAt.set(link, now()); if (st.links[link]) { try { persist('asked'); } catch (e) { log.warn?.(`[peer-link] the asked list was not written (${e && e.message}) — no ask waits on it`); } } };
+    if (!(wait > 0)) { land(); return; }
+    landTimer.set(link, setTimer(land, wait));
+  }
+  function noteAsk({ link, key, name = '', admitted = false, from = null } = {}) {
+    try {
+      if (state !== 'read' || !st.links[link] || !GM.CONVERSATION_KEY_RE.test(String(key || ''))) return false;
+      const t = now(), k = String(key), list = Array.isArray(st.asked[link]) ? st.asked[link] : [];
+      const i = list.findIndex((e) => e.key === k);
+      const was = i >= 0 ? list[i] : null;
+      const e = { key: k, name: askedName(name) || (was ? was.name : ''), first: was ? was.first : t, last: t, verdict: admitted ? 'admitted' : 'refused' };   // a key that asks itself is not dead (its own ask clears the mark)
+      const next = [e, ...list.filter((x) => x.key !== k)];
+      const f = from == null ? '' : String(from);
+      if (f && f !== k && GM.CONVERSATION_KEY_RE.test(f)) { const j = next.findIndex((x) => x.key === f); if (j > 0 && !(next[j].dead && next[j].dead.now === k)) next[j] = { ...next[j], dead: { at: t, now: k } }; }
+      st.asked[link] = next.slice(0, ASKED_MAX);
+      landAsked(link);
+      return true;
+    } catch (e) { log.warn?.(`[peer-link] an ask was not noted (${e && e.message}) — its verdict stands`); return false; }
+  }
   /** the keeper's two asks (src/server/browser-keeper.js peerHolders) */
   const heldKey = (bk) => !!st.holders[String(bk || '')];
   function live(bk, facts) {
@@ -217,12 +265,12 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
   }
   /** the page's list (the owner's own view; every string a linked VibeSpace supplied is its own words, escaped where drawn) */
   function list() {
-    return Object.values(st.links).map((l) => ({ id: l.id, name: l.name, from: l.from, at: l.at, lastUsedAt: l.lastUsedAt || null, untold: Array.isArray(l.untold) ? l.untold.map((u) => ({ ...u })) : [], holders: Object.entries(st.holders).filter(([, x]) => x.link === l.id).map(([bk, x]) => ({ browserKey: bk, name: x.name, lastUsedAt: x.lastUsedAt, noteWaits: !!x.note, recent: (x.recent || []).slice() })) }));
+    return Object.values(st.links).map((l) => ({ id: l.id, name: l.name, from: l.from, at: l.at, lastUsedAt: l.lastUsedAt || null, asked: (Array.isArray(st.asked[l.id]) ? st.asked[l.id] : []).map((e) => ({ ...e, ...(e.dead ? { dead: { ...e.dead } } : {}) })), untold: Array.isArray(l.untold) ? l.untold.map((u) => ({ ...u })) : [], holders: Object.entries(st.holders).filter(([, x]) => x.link === l.id).map(([bk, x]) => ({ browserKey: bk, name: x.name, lastUsedAt: x.lastUsedAt, noteWaits: !!x.note, recent: (x.recent || []).slice() })) }));
   }
   const holderOf = (bk) => { const x = st.holders[String(bk || '')]; return x ? { ...x } : null; };
   /** 主开发 r7041: the link ids that STAND — the grants store reads them at each write (a record not read: none stands) */
   const standingIds = () => (state === 'read' ? Object.keys(st.links) : []);
-  return { ready: () => ready, held, mint, pair, linkOf, end, holderFor, heldKey, live, list, holderOf, noteCommand, holderUsed, noteHandback, takeNote, dropNote, noteUnknown, standingIds, file, _state: () => st };
+  return { ready: () => ready, held, mint, pair, linkOf, end, holderFor, heldKey, live, list, holderOf, noteCommand, holderUsed, noteHandback, takeNote, dropNote, noteUnknown, noteAsk, standingIds, file, _state: () => st };
 }
 
-module.exports = { create, readDoc, HOLDER_IDLE_MS, HOLDERS_PER_LINK, RECENT_MAX, FILE, sha256 };
+module.exports = { create, readDoc, HOLDER_IDLE_MS, HOLDERS_PER_LINK, RECENT_MAX, ASKED_MAX, ASKED_LAND_MS, ASKED_NAME_MAX, FILE, sha256 };

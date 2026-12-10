@@ -1778,7 +1778,7 @@ function useOfRows(rows, { browserKeyOf = () => null } = {}) {
 }
 /** A row entry in the panel's spelling: a conversation by its browser key (`cid:<id>` while it has none), a Task Group. */
 function whoOfEntry(e) {
-  if (e.kind === 'peer') return { kind: 'peer', peer: e.peer, of: e.of };   // row B-98ea lane A: a linked VibeSpace's row, as the page draws it
+  if (e.kind === 'peer') return { kind: 'peer', peer: e.peer, of: e.of, ...(e.of === 'conversation' ? { key: e.key, ...(e.name ? { name: e.name } : {}) } : {}) };   // row B-98ea lane A: a linked VibeSpace's row, as the page draws it (unit 3: one conversation of it by its key, the name stored as that instance said it)
   if (e.kind === 'group') return { kind: 'task', id: e.id, ...(e.only === true ? { only: true } : {}) };   // lane lg-group-parents U5b
   // 主开发 r7853 (2): each store kind BY NAME — an entry of a kind the model does not read is said «unknown» (THE ONE MAP's unknown
   // forms), never a conversation (normRow lets only conversation, group and peer entries reach here today)
@@ -2216,11 +2216,19 @@ function useShapeVerdict(use) {
   const rowOf = (r, what) => {
     if (!r || typeof r !== 'object') return { error: `every row of use.${what} is {kind:"task", id} or {kind:"session", key|session}` };
     if (r.kind === 'task') { const id = String(r.id == null ? '' : r.id); if (!TASK_ID_RE.test(id)) return { error: `task id ${JSON.stringify(r.id)} is not an id` }; return { row: { kind: 'task', id, ...(what !== 'except' && (r.only === true || r.only === false) ? { only: r.only } : {}) } }; }   // lane lg-group-parents U5b: «仅本组» (true) / switched off (false) rides a picked group
-    // row B-98ea lane A (主开发 r6995): A LINKED VIBESPACE's row — «All conversations of ‹B›» only in unit 1 (of:'everyone'); never left out
+    // row B-98ea lane A (主开发 r6995): A LINKED VIBESPACE's row — «All conversations of ‹B›» (of:'everyone'); unit 3 (主开发 r11081): or ONE
+    // conversation of it by the key that instance states (of:'conversation', its name as that instance said it), allowed or left out
     if (r.kind === 'peer') {
-      if (what === 'except') return { error: 'a linked VibeSpace is never left out — untick it instead' };
       const peer = String(r.peer == null ? '' : r.peer);
-      if (!GM.PEER_LINK_RE.test(peer) || r.of !== 'everyone') return { error: 'a linked VibeSpace\'s row is {kind:"peer", peer:"pl-<8 hex>", of:"everyone"} — its single conversations come later' };
+      if (!GM.PEER_LINK_RE.test(peer)) return { error: 'a linked VibeSpace\'s row is {kind:"peer", peer:"pl-<8 hex>", of:"everyone"|"conversation"[, key]}' };
+      if (r.of === 'conversation') {
+        const key = String(r.key == null ? '' : r.key);
+        if (!GM.CONVERSATION_KEY_RE.test(key) || /^webui:/.test(key)) return { error: 'that conversation of the linked VibeSpace has no lasting id there yet — it can be chosen once it asks again' };
+        const name = typeof r.name === 'string' ? r.name.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+        return { row: { kind: 'peer', peer, of: 'conversation', key, ...(name ? { name } : {}) } };
+      }
+      if (what === 'except') return { error: 'a linked VibeSpace is left out one conversation at a time — untick «All conversations» instead' };
+      if (r.of !== 'everyone') return { error: 'a linked VibeSpace\'s row is {kind:"peer", peer:"pl-<8 hex>", of:"everyone"|"conversation"[, key]}' };
       return { row: { kind: 'peer', peer, of: 'everyone' } };
     }
     if (r.kind === 'session') {
@@ -2275,7 +2283,10 @@ function usePatchVerdict({ profile, use, knownTask = () => false, knownKey = () 
   const had = new Set(curRows.map((w) => WR.whoRowAs(w, 'key')));   // 主开发 r7813: THE ONE MAP's keys (every linked VibeSpace's row was «peer:undefined» here)
   const convOfCur = new Map(curRows.filter((w) => w.kind === 'session' && w.conversationKey).map((w) => [w.id, w.conversationKey]));
   const entryOf = (r) => {
-    if (r.kind === 'peer') return { entry: { kind: 'peer', peer: r.peer, of: 'everyone' }, wire: { kind: 'peer', peer: r.peer, of: 'everyone' } };   // row B-98ea lane A: the store's write judges it again
+    if (r.kind === 'peer') {   // row B-98ea lane A: the store's write judges it again (unit 3: one conversation by its key, with the name that instance gave)
+      if (r.of === 'conversation') return { entry: { kind: 'peer', peer: r.peer, of: 'conversation', key: r.key, ...(r.name ? { name: r.name } : {}) }, wire: { kind: 'peer', peer: r.peer, of: 'conversation', key: r.key, ...(r.name ? { name: r.name } : {}) } };
+      return { entry: { kind: 'peer', peer: r.peer, of: 'everyone' }, wire: { kind: 'peer', peer: r.peer, of: 'everyone' } };
+    }
     if (r.kind === 'task') {
       // `knownTask` answers true / false — or a REFUSAL of its own (lane bl-windows: the Task Groups store held unread — the hold's
       // words, a value through this pure verdict, never a throw out of its callback)

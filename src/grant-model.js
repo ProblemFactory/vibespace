@@ -121,8 +121,10 @@ const GROUP_ID_RE = /^[A-Za-z0-9._:-]{1,120}$/;
 const CONVERSATION_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 /** row B-98ea (lane lg-vault-file, 主开发 r6912 / r6919; memo int359/board/cross-instance-profiles/memo-1.md «theForm»): a LINKED VibeSpace's link id —
  *  the `peer` principal `{kind:'peer', peer:'pl-<8 hex>', of:'everyone'|'conversation', key?}` names the conversations of that ONE linked
- *  instance (all of them, or one by the key that instance states). Read on the browser-profile door only. WRITTEN (r7017) in ONE form on that
- *  door only — «all conversations of a link» (of everyone), for a link the writer is told STANDS (validateWrite's `standingLinks`). */
+ *  instance (all of them, or one by the key that instance states). Read on the browser-profile door only. WRITTEN (r7017) on that door
+ *  only, for a link the writer is told STANDS (validateWrite's `standingLinks`) — «all conversations of a link» (of everyone), and since
+ *  unit 3 (主开发 r11081) ONE conversation of it by the key that instance states, in `to` and in `except` (a key with no lasting id
+ *  yet, `webui:…`, is never written: it changes at that conversation's next answer). */
 const PEER_LINK_RE = /^pl-[0-9a-f]{8}$/;
 const PEER_OF = Object.freeze(['everyone', 'conversation']);
 const RESOURCE_RE = /^[^\u0000-\u001f\u007f]{1,400}$/;
@@ -439,7 +441,7 @@ function normEntry(e, door) {
  *  exception always covers its child groups, rule ③: an `only` flag here is never read — validateWrite refuses it). */
 function normExcept(e) {
   const b = bareOf(e);
-  if (!b || b.kind === 'everyone' || b.kind === 'peer') return null;   // row B-98ea: a peer exception cannot be read — the row is voided (fail closed)
+  if (!b || b.kind === 'everyone' || (b.kind === 'peer' && b.of !== 'conversation')) return null;   // row B-98ea unit 3: a linked VibeSpace is left out ONE conversation at a time; any other peer exception cannot be read — the row is voided (fail closed; a release before unit 3 voids every peer exception the same way)
   const name = cleanName(e && e.name);
   return name ? { ...b, name } : b;
 }
@@ -488,17 +490,23 @@ function normRow(r) {
 
 /**
  * row B-98ea r7017 (lane lg-vault-file): THE ONE peer entry a write stores — on the browser-profile door, «all conversations of a link»
- * `{kind:'peer', peer, of:'everyone'}` (with the annotations any entry carries), for a well-formed link id that STANDS. Whether a link
+ * `{kind:'peer', peer, of:'everyone'}` (with the annotations any entry carries), and since unit 3 (主开发 r11081) ONE conversation of it
+ * `{kind:'peer', peer, of:'conversation', key}` in `to` and in `except` (never a `webui:` key), for a well-formed link id that STANDS. Whether a link
  * stands is not this model's to know: the store's one writer is handed the standing link ids (`standingLinks`, an Array or a Set;
  * absent or any other shape ⇒ none stands) by the link's engine. → the refusal's words | null (admitted). Every other peer entry is
- * refused by name here; a peer EXCEPTION is refused by the except loop (normExcept reads none).
+ * refused by name here (`except: true` — an exception names one conversation, never all of a link).
  */
-function peerWriteRefused(e, door, standingLinks) {
+function peerWriteRefused(e, door, standingLinks, { except = false } = {}) {
   if (door !== 'browser-profile') return `a linked VibeSpace (peer) entry is written on the browser-profile door only, never on ${door} — nothing was written`;
   const peer = str(e.peer);
   if (!PEER_LINK_RE.test(peer)) return `${JSON.stringify(peer.slice(0, 40))} is not a link id (pl- and 8 hex digits) — nothing was written`;
-  if (e.of === 'conversation' || (e.key !== undefined && e.key !== null)) return 'one conversation of a linked VibeSpace is not written by this release — only all of its conversations; nothing was written';
-  if (e.of !== 'everyone') return `a linked VibeSpace entry is all of its conversations (of everyone), never ${JSON.stringify(str(e.of).slice(0, 40))} — nothing was written`;
+  if (e.of === 'conversation') {   // row B-98ea unit 3 (主开发 r11081): ONE conversation of a link, by the key that instance states
+    const key = str(e.key);
+    if (!CONVERSATION_KEY_RE.test(key)) return `${JSON.stringify(key.slice(0, 40))} is not a conversation key — nothing was written`;
+    if (key.startsWith('webui:')) return 'that conversation of the linked VibeSpace has no lasting id there yet (its key changes at its next answer) — it can be named once it asks again; nothing was written';
+  } else if (except) return 'a linked VibeSpace is left out one conversation at a time (of conversation, with its key) — nothing was written';
+  else if (e.key !== undefined && e.key !== null) return 'all conversations of a linked VibeSpace (of everyone) carry no key — nothing was written';
+  else if (e.of !== 'everyone') return `a linked VibeSpace entry is all of its conversations (of everyone) or one of them (of conversation), never ${JSON.stringify(str(e.of).slice(0, 40))} — nothing was written`;
   const stands = standingLinks instanceof Set ? standingLinks.has(peer) : Array.isArray(standingLinks) ? standingLinks.includes(peer) : false;
   return stands ? null : `the linked VibeSpace ${peer} is not linked now — nothing was written`;
 }
@@ -528,6 +536,7 @@ function validateWrite(door, resource, { to = [], except = [], rule = undefined,
   }
   const outX = [], seenX = new Set();
   for (const e of except) {
+    if (e && typeof e === 'object' && e.kind === 'peer') { const why = peerWriteRefused(e, door, standingLinks, { except: true }); if (why) return no('bad_except', why); }   // row B-98ea unit 3: a linked conversation left out — ONE door, a link that stands
     const n = normExcept(e);
     if (!n) return no('bad_except', `${JSON.stringify(e).slice(0, 80)} cannot be an exception — an exception names a conversation or a Task Group`);
     if (e && e.only !== undefined && e.only !== null && e.only !== false) return no('bad_except', `${principalKey(n)} cannot be left out for itself only — an exception always covers the group's child groups too`);   // lane lg-group-parents (rule ③)
@@ -615,12 +624,14 @@ function judgePrepared(n, F) {
   // caller hands it (a facts object shared across doors, e.g. grants-store rowsForPrincipal, carries no lineage there)
   // (the `to` side only — an exception keeps covering the descendants: rule ③ fails closed on every door, this one too)
   const toInherited = row.door === 'group-visibility' ? null : F.inherited;
-  // row B-98ea, THE TWO RULES: a caller with a `peer` fact meets ONLY peer entries of that same link (no local entry and no exception — the
-  // exceptions name this instance's own conversations and groups); a caller without one NEVER meets a peer entry
+  // row B-98ea, THE TWO RULES: a caller with a `peer` fact meets ONLY peer entries of that same link (no local entry and no local exception —
+  // those name this instance's own conversations and groups); a caller without one NEVER meets a peer entry, in `to` or in `except`
+  // (unit 3, 主开发 r11081: a peer exception leaves out ONE conversation of its own link, by the key that instance states)
   const peerCaller = F.peer !== null && F.peer !== undefined;
   let exceptUndecided = false;
   for (const x of row.except) {
-    if (peerCaller) break;
+    if (x.kind === 'peer') { if (peerCaller && x.peer === F.peer && F.keys.has(x.key)) return { state: 'excepted', row, entry: x }; continue; }
+    if (peerCaller) continue;
     if (x.kind === 'group' && F.inherited && F.inherited.has(x.id)) return { state: 'excepted', row, entry: x, inherited: true };   // lane lg-group-parents rule ③: a group's exception covers its descendants, always (the cure (B): it says it came through a parent)
     if (x.kind === 'conversation' && F.keys.has(x.key)) return { state: 'excepted', row, entry: x };
     if (x.kind === 'group') { if (F.groups.has(x.id)) return { state: 'excepted', row, entry: x }; if (F.unreadable) exceptUndecided = true; }
@@ -752,6 +763,7 @@ function namesNow(principals, roster) {
   return (Array.isArray(principals) ? principals : []).map((p) => {
     if (!p || typeof p !== 'object') return p;
     if (p.kind === 'everyone') return { kind: 'everyone' };
+    if (p.kind === 'peer') return { ...p };   // row B-98ea unit 3: a linked VibeSpace's conversation is never on this instance's roster — its name is that instance's word (the link's asked list says whether it asks), never «not in the list now»
     if (p.kind === 'conversation') { const s = live.get(String(p.key)); return s ? { ...p, name: cleanName(s.name) || p.name || String(p.key).slice(0, 8) } : { ...p, absent: 'conversation' }; }
     const g = listed.get(String(p.id));
     return g ? { ...p, name: cleanName(g.title || g.name) || String(p.id) } : { ...p, absent: 'group' };

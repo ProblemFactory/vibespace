@@ -290,17 +290,74 @@ export function refusalWords(r, t = (s) => s, { max = 64 } = {}) {
 }
 
 // ── row B-98ea unit 1, lane A (主开发 r6995; lane hub-loop-stalls): A LINKED VIBESPACE in the who-dialog ──
-/** the links the current list ticks — «All conversations of ‹B›» rows (`{kind:'peer', peer, of:'everyone'}`) → their link ids */
-export function peerTicksOf(view) {
+// ── row B-98ea unit 3 (主开发 r11078 / r11081): ONE CONVERSATION of a linked VibeSpace, by the name THAT instance gave ──
+const PEER_RE = /^pl-[0-9a-f]{8}$/, PEER_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
+const peerName = (x) => String(x == null ? '' : x).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+/** the list's linked choices as stored, per link: {all, allow: Map(key → name), leave: Map(key → name)} — «All conversations of ‹B›»,
+ *  the ones allowed by name (without All), the ones left out (under All). A conversation's key is that instance's; its name its words. */
+export function peerChoicesOf(view) {
   const u = view && view.use && typeof view.use === 'object' ? view.use : null;
-  return (u && Array.isArray(u.who) ? u.who : []).filter((w) => w && w.kind === 'peer' && w.of === 'everyone' && /^pl-[0-9a-f]{8}$/.test(String(w.peer || ''))).map((w) => String(w.peer));
+  const out = new Map();
+  const of = (p) => { if (!out.has(p)) out.set(p, { all: false, allow: new Map(), leave: new Map() }); return out.get(p); };
+  for (const w of u && Array.isArray(u.who) ? u.who : []) {
+    if (!w || w.kind !== 'peer' || !PEER_RE.test(String(w.peer || ''))) continue;
+    if (w.of === 'everyone') of(String(w.peer)).all = true;
+    else if (w.of === 'conversation' && PEER_KEY_RE.test(String(w.key || ''))) of(String(w.peer)).allow.set(String(w.key), peerName(w.name));
+  }
+  for (const w of u && Array.isArray(u.except) ? u.except : []) {
+    if (!w || w.kind !== 'peer' || w.of !== 'conversation' || !PEER_RE.test(String(w.peer || '')) || !PEER_KEY_RE.test(String(w.key || ''))) continue;
+    of(String(w.peer)).leave.set(String(w.key), peerName(w.name));
+  }
+  return out;
 }
-/** the PATCH's use with the ticked links beside the picker's rows (under All agents they are kept beside it); only links ticked ⇒ a list of them */
-export function withPeerTicks(use, ticks) {
-  const rows = [...new Set((Array.isArray(ticks) ? ticks : []).map(String))].filter((p) => /^pl-[0-9a-f]{8}$/.test(p)).map((peer) => ({ kind: 'peer', peer, of: 'everyone' }));
-  if (!rows.length) return use;
-  if (!use) return { mode: 'only', who: rows };
-  return { ...use, who: [...(Array.isArray(use.who) ? use.who : []), ...rows] };
+/** THE ROWS of one link's section under «All conversations of ‹B›» — each conversation that ASKED (the link's asked list, newest first)
+ *  and each one the list names that is not on it now («not asking now»); nothing else (no roster: names come only with asks). Each row:
+ *  {key, name, state: 'asker'|'refused'|'stored'|'dead'|'nobox', box, words} — `name` is that instance's own words (drawn as TEXT by the
+ *  caller), `words` this side's line about it; `box` false for a conversation with no lasting id there yet (a «webui:» key) */
+export function peerRowsOf(link, choice, { t = (s, p) => s, when = () => '' } = {}) {
+  const b = peerName(link && link.name) || t('a linked VibeSpace');
+  const c = choice || { all: false, allow: new Map(), leave: new Map() };
+  const rows = [], seen = new Set();
+  for (const e of link && Array.isArray(link.asked) ? link.asked : []) {
+    const key = String(e && e.key || '');
+    if (!PEER_KEY_RE.test(key) || seen.has(key)) continue;
+    seen.add(key);
+    const name = peerName(e.name) || peerName(c.allow.get(key) || c.leave.get(key)) || t('a conversation with no name');
+    if (/^webui:/.test(key)) { rows.push({ key, name, state: 'nobox', box: false, words: t('has no lasting id on {b} yet; it can be chosen once it asks again', { b }) }); continue; }
+    if (e.dead && e.dead.now) { rows.push({ key, name, state: 'dead', box: true, words: t('now asks under a new id on {b} (the conversation was resumed as a copy); this tick no longer admits it', { b }) }); continue; }
+    const asked = t('as {b} reports it · asked {when}', { b, when: when(Number(e.last) || 0) });
+    rows.push(e.verdict === 'refused' ? { key, name, state: 'refused', box: true, words: asked + ' · ' + t('its last ask was refused') } : { key, name, state: 'asker', box: true, words: asked });
+  }
+  for (const [key, n] of [...c.allow, ...c.leave]) {
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({ key, name: peerName(n) || t('a conversation with no name'), state: 'stored', box: true, words: t('as {b} reported it · not asking now', { b }) });
+  }
+  return rows;
+}
+/** the PATCH's use with the linked choices beside the picker's rows: per link {all, allow:[{key, name}], leave:[{key, name}]} — All ticked ⇒
+ *  «All conversations of ‹B›» and its left-out ones as exceptions; else each one allowed by name. (Only links ticked ⇒ a list of them.) */
+export function withPeerChoices(use, choices) {
+  const who = [], except = [];
+  for (const [peer, c] of choices instanceof Map ? choices : new Map()) {
+    if (!PEER_RE.test(String(peer)) || !c) continue;
+    if (c.all) { who.push({ kind: 'peer', peer, of: 'everyone' }); for (const x of c.leave || []) except.push({ kind: 'peer', peer, of: 'conversation', key: x.key, ...(x.name ? { name: x.name } : {}) }); }
+    else for (const x of c.allow || []) who.push({ kind: 'peer', peer, of: 'conversation', key: x.key, ...(x.name ? { name: x.name } : {}) });
+  }
+  if (!who.length && !except.length) return use;
+  const base = use || { mode: 'only', who: [] };
+  return { ...base, who: [...(Array.isArray(base.who) ? base.who : []), ...who], ...(except.length || Array.isArray(base.except) ? { except: [...(Array.isArray(base.except) ? base.except : []), ...except] } : {}) };
+}
+/** the stored linked exceptions this Save takes away — each NAMED by its principal key (the writer refuses an unnamed drop: «除了» leaves by
+ *  name only) */
+export function peerExceptRemoved(atOpen, choices) {
+  const out = [];
+  for (const [peer, c] of atOpen instanceof Map ? atOpen : new Map()) {
+    const now = choices instanceof Map ? choices.get(peer) : null;
+    const kept = new Set(now && now.all ? (now.leave || []).map((x) => x.key) : []);
+    for (const key of c.leave.keys()) if (!kept.has(key)) out.push(`peer:${peer}:conversation:${key}`);
+  }
+  return out;
 }
 /** THE SENTENCE a person reads before Save when a linked VibeSpace is ticked (one text for every form of the grant; 主开发 r6995 (4):
  *  the download is said, never capped; 主开发 r7819: WHAT THE TICK GIVES said first — that VibeSpace's agents drive this browser on

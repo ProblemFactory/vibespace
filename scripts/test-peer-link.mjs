@@ -152,13 +152,13 @@ console.log('④c 主开发 r9071: THE LINES BOTH SIDES READ — one maker for e
   const M4 = mutantCopies('peer-link-lines', REPO);
   try {
     const PLS = src('src/peer-link.js');
-    const makerRed = M4.load('src/peer-link.js', anchored(PLS, "asks: [...ASKS], verbs: PV.offeredVerbs(), forms: [...PICTURE_FORMS], limits: lineLimits(limits) };\n}\n/** the owning side's answer to a status ask */", "asks: [...ASKS], verbs: PV.offeredVerbs(), forms: [...PICTURE_FORMS], limits: lineLimits(limits), signedBy: 'a field added on one side alone' };\n}\n/** the owning side's answer to a status ask */", 'r9098-maker'), 'r9098-maker');
+    const makerRed = M4.load('src/peer-link.js', anchored(PLS, "asks: [...ASKS], verbs: PV.offeredVerbs(), forms: [...STATED_FORMS], limits: lineLimits(limits) };\n}\n/** the owning side's answer to a status ask */", "asks: [...ASKS], verbs: PV.offeredVerbs(), forms: [...STATED_FORMS], limits: lineLimits(limits), signedBy: 'a field added on one side alone' };\n}\n/** the owning side's answer to a status ask */", 'r9098-maker'), 'r9098-maker');
     const readerRed = M4.load('src/peer-link.js', anchored(PLS, "verbs: lineList(o.verbs), forms: lineList(o.forms), limits: lineLimits(o.limits) };\n}\n/** the asking side's read of a status line", "verbs: lineList(o.verbs), forms: lineList(o.forms), limits: lineLimits(o.limits), exitCode: o.exitCode };\n}\n/** the asking side's read of a status line", 'r9098-reader'), 'r9098-reader');
     // row B-98ea unit 2d C5 (主开发 r9191 (9)): THE FORMS on both lines at once — the status maker without them is red by the same census
-    const formsRed = M4.load('src/peer-link.js', anchored(PLS, "  return { ok: true, v: V, asks: [...ASKS], verbs: PV.offeredVerbs(), forms: [...PICTURE_FORMS], limits: lineLimits(limits) };", "  return { ok: true, v: V, asks: [...ASKS], verbs: PV.offeredVerbs(), limits: lineLimits(limits) };", 'c5-status-no-forms'), 'c5-status-no-forms');   // stale-pins: kept (the red's replacement — the status line as it stood without forms)
+    const formsRed = M4.load('src/peer-link.js', anchored(PLS, "  return { ok: true, v: V, asks: [...ASKS], verbs: PV.offeredVerbs(), forms: [...STATED_FORMS], limits: lineLimits(limits) };", "  return { ok: true, v: V, asks: [...ASKS], verbs: PV.offeredVerbs(), limits: lineLimits(limits) };", 'c5-status-no-forms'), 'c5-status-no-forms');   // stale-pins: kept (the red's replacement — the status line as it stood without forms)
     const pf = PL.pairLine({ link: 'pl-1a2b3c4d', name: 'Desk A' }), sf = PL.statusLine({});
     const kf = PL.readStatusLine({ ...sf, forms: [...Array.from({ length: 45 }, (_, i) => 'form' + i), 'y'.repeat(PL.LINE_WORD_MAX + 1)] }).forms;
-    ok(JSON.stringify(pf.forms) === JSON.stringify(PL.PICTURE_FORMS) && JSON.stringify(sf.forms) === JSON.stringify(PL.PICTURE_FORMS) && JSON.stringify(PL.PICTURE_FORMS) === JSON.stringify(['viewport', 'ref']) && JSON.stringify(PL.readPairLine(pf).forms) === JSON.stringify(['viewport', 'ref']) && kf.length === PL.LINE_LIST_MAX && JSON.stringify(PL.readStatusLine({ ...sf, forms: undefined }).forms) === '[]' && !census(formsRed),
+    ok(JSON.stringify(pf.forms) === JSON.stringify(PL.STATED_FORMS) && JSON.stringify(sf.forms) === JSON.stringify(PL.STATED_FORMS) && JSON.stringify(PL.PICTURE_FORMS) === JSON.stringify(['viewport', 'ref']) && JSON.stringify(PL.readPairLine(pf).forms) === JSON.stringify(['viewport', 'ref', 'from']) && kf.length === PL.LINE_LIST_MAX && JSON.stringify(PL.readStatusLine({ ...sf, forms: undefined }).forms) === '[]' && !census(formsRed),
       'row B-98ea unit 2d C5: THE FORMS stated on BOTH lines (the viewport, and unit 2e\'s «ref»: one part by its ref); the readers keep them by the one list bound; a line without them reads as none (an older side is never asked a picture); RED: the status maker without them breaks the one field list', { pair: pf.forms, status: sf.forms, census: census(formsRed) });
     ok(census(PL) && !census(makerRed) && !census(readerRed), 'RED (r9098 (4), the module changed, not a planted object): the pair line\'s maker with a field its reader does not read, and its reader with a field no maker writes — each turns the census red', { real: census(PL), maker: census(makerRed), reader: census(readerRed) });
   } finally { try { fs.rmSync(M4.dir, { recursive: true, force: true }); } catch { } }
@@ -170,6 +170,18 @@ console.log('⑤ the pins — one pattern each; a link admits nothing');
   ok(PL.CODE_TTL_MS === 600000 && PL.PENDING_MAX === 8 && PL.LINK_SECRET_PREFIX === 'vslk_' && PL.LINK_SECRET_RE.test(PL.LINK_SECRET_PREFIX + 'A'.repeat(43)) && !PL.LINK_SECRET_RE.test('vslk_short'), '10 minutes, 8 pending, the link secret\'s shape (its prefix joins the withhold lists in the lanes that mint it)');
   const body = src('src/peer-link.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   ok(!/\badmits\(|grantsStore|rowsFor\(/.test(body), 'A LINK ADMITS NOTHING: no grant is read by any verdict here (the grant is judged on the profile\'s side, at every ask)');
+}
+
+console.log('⑥ row B-98ea unit 3 (主开发 r11081): «from» — the key a conversation had before its CLI replaced it, stated and read');
+{
+  const base = { v: 1, ask: 'browser.profiles', conversation: { key: 'conv-b-new', name: 'Copy' } };
+  const v1 = PL.askVerdict({ body: { ...base, conversation: { ...base.conversation, from: 'conv-b-old' } } });
+  ok(v1.ok && v1.conversation.from === 'conv-b-old' && v1.conversation.key === 'conv-b-new', 'an ask\'s «from» (a lasting key of the same shape) is read with the conversation', v1);
+  const drops = [['its own key', 'conv-b-new'], ['a webui: key (no lasting id)', 'webui:sess-1-2'], ['a key of another shape', '-x y'], ['not text', 42]].map(([what, from]) => [what, PL.askVerdict({ body: { ...base, conversation: { ...base.conversation, from } } })]);
+  ok(drops.every(([, r]) => r.ok && r.conversation.from === undefined), `any other «from» is NO from — dropped, never a refusal (the ask itself stands): ${drops.map(([w]) => w).join(', ')}`, drops);
+  const pl = PL.pairLine({ link: 'pl-1a2b3c4d', name: 'A' }), stl = PL.statusLine({});
+  ok(pl.forms.includes('from') && stl.forms.includes('from') && PL.PICTURE_FORMS.every((f) => pl.forms.includes(f) && stl.forms.includes(f)), 'both lines STATE the form «from» beside the picture\'s (an asking side sends it only to a side that states it)', { pair: pl.forms, status: stl.forms });
+  ok(PL.readPairLine(pl).forms.includes('from') && PL.readStatusLine(stl).forms.includes('from'), 'the asking side\'s readers keep the stated form');
 }
 
 fs.rmSync(DIR, { recursive: true, force: true });
