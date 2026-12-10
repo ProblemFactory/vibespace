@@ -11633,6 +11633,7 @@ INVARIANTS:
   sweep) proves and ends it once it answers; while a failed record of the same folder holds a daemon not yet resolved, a later failed start
   keeps the EARLIER moment (law 2); such a record then names NO pid (a number is never paired with another moment's start). A
   conversation's own keeps the process found in its own run folder by pid + start.
+- **A browser's own children (a named limit, 主开发 r11198):** nothing of VibeSpace ends a browser's child (a renderer, the zygote, the GPU process): the keeper ends the browser's main by its pid and start, and every reader skips `--type=` processes on purpose; a child ends by the browser's own design when its channel to the main closes, and one stopped or stuck in the kernel at that moment outlives it, reparented to init, and is seen only as memory — no record, socket or held end's tree read names it.
 - **The row says what is true (law 3):** after the driver's own sentence (record 3281), one clause per case and kind — ended; not answered
   (named: the next Stop ends it once it answers; a conversation's own: it ends by itself when idle, or that conversation's next start takes
   it over); found in its folder and not this start's: left as found; answering from another folder — said only when this start's folder

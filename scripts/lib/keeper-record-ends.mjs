@@ -57,7 +57,7 @@ const require = createRequire(import.meta.url);
 const { FIXTURE_CWD_PREFIX, TMP_ROOTS } = require('../../src/fixture-guard.js');
 
 /** the browser keeper's names (src/server/browser-keeper.js): its store, its map, a record's daemon, its tie, its machine, its browser */
-export const KEEPER_RECORD = Object.freeze({ file: 'browser-profiles.json', key: 'browsers', pid: 'pid', start: 'starttime', socket: 'socketDir', host: 'hostId', browser: 'browser' });
+export const KEEPER_RECORD = Object.freeze({ file: 'browser-profiles.json', key: 'browsers', pid: 'pid', start: 'starttime', socket: 'socketDir', host: 'hostId', browser: 'browser', ns: 'ns' });   // 主开发 r11195: + the record's namespace (src/server/browser-keeper.js's record keeps it; its daemon's session is the namespace)
 /** the desktop keeper's names (src/desktop-serve.js, src/desktop-apps.js newRecord): its store, its map, a record's parts and their
  *  starts, its machine ('local' = the machine holding the record), its per-app folder */
 export const DESKTOP_RECORD = Object.freeze({ file: 'desktop-apps.json', key: 'apps', pids: 'pids', starts: 'starts', host: 'hostId', local: 'local', logDir: 'desktop-apps' });
@@ -180,7 +180,10 @@ export function createHeld({ say = sayDefault, proc = REAL_PROC, shared } = {}) 
   };
   // 主开发 r9806 (2): the shared folder is read for the REAL process table (the machine's own folder); a stand-in table reads only a
   // folder its leg hands in (`shared: { dir, … }`), never the machine's
-  return { ids, left, leave, add, addTree, proc, own, ownName, shared: shared !== undefined ? shared : (proc === REAL_PROC ? {} : null), named: () => ids.size, standing: () => [...ids.values()].filter((id) => sameIn(proc, id)) };
+  // 主开发 r11195: THE EVIDENCE OF A CLEAN END — what the record reader read and judged, and what the driver answered for each daemon it
+  // judged gone (askGoneRecords): «named nothing» is green only on it (verdictJudged)
+  const ev = { read: 0, daemons: 0, unjudged: 0, gone: [], answeredNone: 0, answeredSome: 0, unanswered: 0 };
+  return { ids, left, leave, add, addTree, proc, own, ownName, ev, shared: shared !== undefined ? shared : (proc === REAL_PROC ? {} : null), named: () => ids.size, standing: () => [...ids.values()].filter((id) => sameIn(proc, id)) };
 }
 
 const readJson = (file, read) => { try { return { ok: true, v: JSON.parse(read(file)) }; } catch (e) { return { ok: false, code: (e && e.code) || 'unreadable' }; } };
@@ -228,22 +231,28 @@ const throughNoLink = (held, p, rs, o, what) => {
 export function holdBrowserRecords(held, roots, dataDirs, opts = {}) {
   const o = optsOf(opts), rs = runRoots(roots, o), R = KEEPER_RECORD;
   const under = (p) => rs.some((r) => tiedUnder(p, r, { lstat: o.lstat }));
+  // 主开发 r11195: the evidence — the stores read, the daemons recorded, each judged no longer its recorded process (gone, with its socket
+  // folder and namespace); every OTHER «left» line this reader says (a store not read, a record it could not judge) is counted un-judged
+  const ev = held.ev || (held.ev = { read: 0, daemons: 0, unjudged: 0, gone: [], answeredNone: 0, answeredSome: 0, unanswered: 0 });
+  const left0 = held.left.length, gone0 = ev.gone.length;
   for (const d of [].concat(dataDirs || [])) {
     const dir = dataUnder(held, rs, d, o.lstat); if (!dir) continue;
     if (!throughNoLink(held, path.join(dir, R.file), rs, o, 'the browser store')) continue;
     const map = mapOf(held, readJson(path.join(dir, R.file), o.read), R.file, dir, R.key); if (!map) continue;
+    ev.read++;
     for (const [profileId, rec] of Object.entries(map)) {
       if (typeof held.ownName === 'function') held.ownName(profileId);   // 主开发 r9809 (3): every profile the run's records name is the run's
       if (!rec || typeof rec !== 'object') continue;
       const n = Number(rec[R.pid]), st = rec[R.start];
       if (!(Number.isInteger(n) && n > 1)) continue;   // no daemon recorded (a profile never started, or its end recorded)
+      ev.daemons++;
       if (rec[R.host]) { held.leave(`another machine's (${rec[R.host]}): not judged`, { pid: n, profileId }); continue; }
       if (st == null || String(st) === '') { held.leave('its record has no start: never signalled', { pid: n, profileId }); continue; }
       const sPlace = placeOf(rec[R.socket], rs, o);   // 主开发 r10087: what the end found, said
       if (sPlace === 'gone') { held.leave(`its socket folder ${JSON.stringify(String(rec[R.socket]))} is gone — under the run's own folders by its text: nothing stands there to judge`, { pid: n, starttime: String(st), profileId }); continue; }
       if (sPlace !== 'under') { held.leave(`its socket folder ${JSON.stringify(rec[R.socket] == null ? null : String(rec[R.socket]))} is not under ${rs.join(' or ')} by its own path`, { pid: n, starttime: String(st), profileId }); continue; }   // r9727: its record's start, read again at the verdict
       const id = { pid: n, starttime: String(st) };
-      if (!sameIn(o.proc, id)) { held.leave('not held: its pid is no longer the recorded process (gone, or another start)', { pid: n, profileId }); continue; }
+      if (!sameIn(o.proc, id)) { ev.gone.push({ profileId, pid: n, socketDir: rec[R.socket] == null ? null : String(rec[R.socket]), ns: typeof rec[R.ns] === 'string' && rec[R.ns] ? rec[R.ns] : null }); held.leave('not held: its pid is no longer the recorded process (gone, or another start)', { pid: n, profileId }); continue; }
       if (!bornIn(o.proc, id)) { held.leave(`its recorded process was born before this run (start ${st}): not judged`, { pid: n, profileId }); continue; }   // round wf_192948de-8d7 (line 3): a root of the same name and pid an earlier run left
       held.add(id, 'driver daemon', `${R.file} ${profileId}`, { group: true }); held.addTree(id, 'driver daemon', `${R.file} ${profileId}`);
       const b = rec[R.browser];
@@ -255,6 +264,7 @@ export function holdBrowserRecords(held, roots, dataDirs, opts = {}) {
       }
     }
   }
+  ev.unjudged += (held.left.length - left0) - (ev.gone.length - gone0);
   return held;
 }
 
@@ -409,7 +419,7 @@ export function askDriverDaemon(held, { bin, env = {}, roots, timeoutMs = 15000,
   const askEnv = { ...driverEnv(base, { roots: rs, home: homeOwn ? null : path.join(rs[0], 'driver-ask-home'), ask: true }), AGENT_BROWSER_JSON: '1' };   // r10069: a question, never refused
   const r = run(bin, ['session', 'info', '--json'], { env: askEnv, encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'ignore'] });   // 主开发 r8722: the one scrub
   let d = null; try { d = JSON.parse(String(r.stdout || '').trim().split('\n').pop()).data; } catch { d = null; }
-  if (saw && typeof saw === 'object') Object.assign(saw, { exit: r.status == null ? null : r.status, signal: r.signal || null, error: r.error ? String(r.error.code || r.error.message) : null, active: !!(d && typeof d === 'object' && d.active), pid: d && Number(d.pid) > 1 ? Number(d.pid) : null, socketDir: d && d.socketDir ? String(d.socketDir) : null, words: String(r.stdout || '').trim().slice(-240) });
+  if (saw && typeof saw === 'object') Object.assign(saw, { answered: !r.error && !!d && typeof d === 'object', exit: r.status == null ? null : r.status, signal: r.signal || null, error: r.error ? String(r.error.code || r.error.message) : null, active: !!(d && typeof d === 'object' && d.active), pid: d && Number(d.pid) > 1 ? Number(d.pid) : null, socketDir: d && d.socketDir ? String(d.socketDir) : null, words: String(r.stdout || '').trim().slice(-240) });
   if (r.error || !d || typeof d !== 'object') { held.leave(`${what}: the driver did not answer (${(r.error && (r.error.code || r.error.message)) || `exit ${r.status}`}) — its daemon, if any, is left`); return null; }
   if (!d.active || !(Number(d.pid) > 1)) return null;   // no daemon: the ask started none
   const sd = String(d.socketDir || '');
@@ -682,12 +692,46 @@ export function armSignalEnd(endAll, { exitCode = 130, say = (m) => { try { proc
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => on(sig));
 }
 
+/** 主开发 r11195: THE DRIVER's OWN ANSWER for each daemon the record reader judged gone — its one launch-free question (askDriverDaemon)
+ *  in THAT record's own socket folder, under its namespace (the record's; its daemon's session is the namespace). An answer read that
+ *  names no daemon is counted; one that names a daemon under the run's roots is HELD (and ended with the rest), one elsewhere is counted
+ *  as naming one; no answer is counted as not answered. A record with no folder or no namespace cannot be asked: not answered.
+ *  Call it after holdBrowserRecords, before endHeld. → held.ev */
+export function askGoneRecords(held, { bin, env = {}, roots, timeoutMs = 3000, ...opts } = {}) {
+  const ev = held.ev || (held.ev = { read: 0, daemons: 0, unjudged: 0, gone: [], answeredNone: 0, answeredSome: 0, unanswered: 0 });
+  for (const g of ev.gone) {
+    const root = g.socketDir && g.ns ? driverSocketRoot(g.socketDir, g.ns) : null;
+    if (!root) { ev.unanswered++; held.leave(`the recorded session of ${g.profileId}: no socket folder or namespace in its record — the driver could not be asked`, { pid: g.pid, profileId: g.profileId }); continue; }
+    const saw = {}, before = held.ids.size;
+    askDriverDaemon(held, { ...opts, bin, env: { ...env, AGENT_BROWSER_SOCKET_DIR: root, AGENT_BROWSER_NAMESPACE: g.ns, AGENT_BROWSER_SESSION: g.ns }, roots, timeoutMs, what: `the recorded session ${g.ns} of ${g.profileId}`, saw });
+    if (!saw.answered) ev.unanswered++;
+    else if (saw.active || held.ids.size > before) ev.answeredSome++;
+    else ev.answeredNone++;
+  }
+  return ev;
+}
+/** 主开发 r11195: is the evidence a CLEAN END — the records read and holding at least one daemon with its start, every one judged no
+ *  longer its recorded process, and the driver's own answer read for each, naming no daemon? → { clean, why } */
+export function cleanEndOf(e) {
+  const x = e && typeof e === 'object' ? e : {};
+  if (!(x.read > 0)) return { clean: false, why: 'no record of the run was read' };
+  if (x.unjudged > 0) return { clean: false, why: `${x.unjudged} record(s) could not be judged` };
+  if (!(Array.isArray(x.gone) && x.gone.length > 0)) return { clean: false, why: 'the records held no daemon with its start' };
+  if (x.unanswered > 0) return { clean: false, why: `the driver did not answer for ${x.unanswered} recorded session(s)` };
+  if (x.answeredSome > 0) return { clean: false, why: `the driver's answer named a daemon for ${x.answeredSome} recorded session(s)` };
+  return { clean: true, why: '' };
+}
 /** THE VERDICT's COUNT (主开发 r8537): what the run named is judged (M above nought red); a run that named NOTHING while a real driver
- *  ran is red too (a hold that failed is no green); one that ran no driver says it. → { judged, pass, text } */
-export function verdictJudged(v, { ranDriver = false } = {}) {
+ *  ran is red too (a hold that failed is no green) — UNLESS (主开发 r11195) it hands the end's evidence of a CLEAN END (cleanEndOf: the
+ *  product ended what the run started, said with its counts); one that ran no driver says it. → { judged, pass, text } */
+export function verdictJudged(v, { ranDriver = false, evidence = null } = {}) {
   const sh = Number(v.shared) || 0;   // 主开发 r9806 (2): an entry the run made under the machine's shared short socket folder is a CROSS
   if (v.named > 0 || v.left > 0 || sh > 0) return { judged: true, pass: v.standing.length === 0 && !(v.left > 0) && sh === 0, text: `THE END's OWN VERDICT (B-1279, 主开发 r8222${v.left > 0 ? ' / r9727: a daemon it named and LEFT still stands' : ''}${sh > 0 ? ' / r9806 / r9818: the run made an entry under the machine\'s shared short socket folder, or a socket file of it still stands under its own' : ''}): ${v.line}` };
-  if (ranDriver) return { judged: true, pass: false, text: `THE END's OWN VERDICT (B-1279, 主开发 r8537): ${v.line} — it named NOTHING while a real driver ran` };
+  if (ranDriver) {
+    const c = evidence ? cleanEndOf(evidence) : null;
+    if (c && c.clean) return { judged: true, pass: true, text: `THE END's OWN VERDICT (B-1279, 主开发 r8537 / r11195): ${v.line} — the product ended what the run started: ${evidence.gone.length} recorded daemon(s) read, each no longer its recorded process, and the driver's own answer for each of their sessions names no daemon (${evidence.answeredNone} answered)` };
+    return { judged: true, pass: false, text: `THE END's OWN VERDICT (B-1279, 主开发 r8537${c ? ' / r11195' : ''}): ${v.line} — it named NOTHING while a real driver ran${c ? ` (${c.why})` : ''}` };
+  }
   return { judged: false, pass: true, text: 'the end: the run named no process (no real driver ran), so its verdict is said and not counted' };
 }
 
