@@ -1,0 +1,203 @@
+#!/usr/bin/env node
+// THE HAND-OVER CHILD (row B-4373 step two, slice 1a; 主开发 r10991 / r10992 / r11011): data/bin/agy-handover.js run as the hub runs it
+// (process.execPath, its mode, ONE JSON argument, PATH and LANG only) on REAL folders in a scratch dir — no vendor program, no real
+// account, no real sign-in (a stand-in word in a scratch folder, compared byte for byte at the end).
+//   ① MOVE: a stopped conversation's two items go from S's store to T's — brain/<id> renamed, conversations/<id>.db linked to its new
+//      name and then unlinked (the SAME inode: nothing copied); S holds nothing of it after.
+//   ② THE CHILDREN (r11011 (1), measured M5–M7): a sub-agent the source index's parent column names (and ITS sub) moves with it, the
+//      parent's database last; an index that cannot be read refuses `index-not-read`; a sub the brain names but the index lacks refuses
+//      `sub-agent-not-indexed` — nothing moved on either.
+//   ③ REFUSALS BY NAME, nothing moved: a side file beside a database (`side-file`, r11011 (4): whether a program holds it or not), a
+//      link on the way (`link`), the target already holding files of it (`target-holds`), a root without the product's mark
+//      (`no-mark`), no database (`no-database`), not an id (`not-an-id`).
+//   ④ THE GATE: a LIVE process named as the conversation's CLI (pid + start token + boot id) holds the move (`running`) and lives on (never
+//      a signal); once it is gone the same MOVE goes through.
+//   ⑤ A CUT AT EVERY STEP: after the brain's rename / after the database's link / after the whole move — a MOVE refuses `target-holds`,
+//      FINISH goes FORWARD to the whole move (the same inode, nothing left under S).
+//   ⑥ WHERE: exactly one root holds it, the other is not «unread».
+//   ⑦ THE SIGN-IN FILE: the child's source never spells its name; every run left both stand-in files byte-identical and in place.
+// NOT HERE: two stores on different file systems (`different-storage`) — one scratch folder is one file system.
+// Run: node scripts/test-agy-handover.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { DatabaseSync } from 'node:sqlite';
+import { scratchDir } from './scratch.mjs';
+import { checker } from './lib/check.mjs';
+
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const CHILD = path.join(REPO, 'data/bin/agy-handover.js');
+const H8 = require(path.join(REPO, 'src/harnesses/antigravity.js'));
+const PI = require(path.join(REPO, 'src/proc-identity.js'));
+const { ok, report } = checker();
+const ROOT = scratchDir('agy-handover');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let n = 0;
+const ID = () => `d${String(++n).padStart(7, '0')}-0000-4000-8000-000000000000`;
+const STORE = (end) => path.join(end.root, '.gemini', 'antigravity-cli');
+function world(tag) {
+  const d = path.join(ROOT, tag);
+  const mk = (name) => {
+    const root = path.join(d, 'agy-subs', name);
+    for (const sub of ['conversations', 'brain']) fs.mkdirSync(path.join(root, '.gemini', 'antigravity-cli', sub), { recursive: true });
+    fs.writeFileSync(path.join(root, H8.ACCOUNT_MARK), '');
+    fs.writeFileSync(path.join(root, H8.TOKEN_REL), `STAND-IN-${name}`, { mode: 0o600 });
+    return { account: name, root, own: false };
+  };
+  const W = { S: mk('agy-aaaaaaaaaaaa'), T: mk('agy-bbbbbbbbbbbb') };
+  index(W.S, []);
+  return W;
+}
+function index(end, rows) {
+  const db = new DatabaseSync(path.join(STORE(end), 'conversation_summaries.db'));
+  db.exec("CREATE TABLE IF NOT EXISTS `conversation_summaries` (`conversation_id` text,`title` text NOT NULL DEFAULT \"\",`preview` text NOT NULL DEFAULT \"\",`step_count` integer NOT NULL DEFAULT 0,`last_modified_time` datetime NOT NULL,`workspace_uris` text NOT NULL,`status` text NOT NULL DEFAULT \"\",`parent_conversation_id` text NOT NULL DEFAULT \"\",`nesting_depth` integer NOT NULL DEFAULT 0,`last_user_input_time` datetime NOT NULL,PRIMARY KEY (`conversation_id`))");
+  const ins = db.prepare('INSERT OR REPLACE INTO conversation_summaries (conversation_id, title, last_modified_time, workspace_uris, parent_conversation_id, nesting_depth, last_user_input_time) VALUES (?,?,?,?,?,?,?)');
+  for (const r of rows) ins.run(r.id, r.title || 'stand-in', '2026-12-10 01:00:00.000000000+00:00', '[]', r.parent || '', r.depth || 0, '2026-12-10 01:00:00.000000000+00:00');
+  db.close();
+}
+function conv(end, id, { subs = [] } = {}) {
+  const db = new DatabaseSync(path.join(STORE(end), 'conversations', id + '.db'));
+  db.exec('CREATE TABLE stand_in (k TEXT)'); db.prepare('INSERT INTO stand_in (k) VALUES (?)').run(id); db.close();
+  const sg = path.join(STORE(end), 'brain', id, '.system_generated');
+  fs.mkdirSync(path.join(sg, 'logs'), { recursive: true });
+  fs.writeFileSync(path.join(sg, 'logs', 'transcript.jsonl'), '');
+  if (subs.length) { fs.mkdirSync(path.join(sg, 'subagents'), { recursive: true }); for (const s of subs) fs.writeFileSync(path.join(sg, 'subagents', s + '.json'), JSON.stringify({ conversationId: s })); }
+}
+const has = (end, id) => ({ db: fs.existsSync(path.join(STORE(end), 'conversations', id + '.db')), brain: fs.existsSync(path.join(STORE(end), 'brain', id)) });
+const inoOf = (end, id) => { try { return fs.statSync(path.join(STORE(end), 'conversations', id + '.db')).ino; } catch { return null; } };
+const nowhere = (W, id) => !has(W.T, id).db && !has(W.T, id).brain;
+const whole = (end, id) => has(end, id).db && has(end, id).brain;
+function run(mode, a) {
+  const r = spawnSync(process.execPath, [CHILD, mode, JSON.stringify(a)], { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH || '/usr/bin:/bin', LANG: 'C.UTF-8' } });
+  const line = String(r.stdout || '').trim().split('\n').pop();
+  try { return JSON.parse(line); } catch { return { unparsed: String(r.stdout || ''), stderr: String(r.stderr || '').slice(0, 400), status: r.status }; }
+}
+const args = (W, id, extra = {}) => ({ id, from: W.S, to: W.T, mark: H8.ACCOUNT_MARK, ids: { wrapper: null, cli: null }, waitMs: 0, ...extra });
+const tokens = [];
+const keepTokens = (W) => { for (const e of [W.S, W.T]) tokens.push({ f: path.join(e.root, H8.TOKEN_REL), was: fs.readFileSync(path.join(e.root, H8.TOKEN_REL)) }); };
+
+console.log('① MOVE: the two items go from S to T, the database by its own inode');
+{
+  const W = world('one'); keepTokens(W);
+  const A = ID(); conv(W.S, A); index(W.S, [{ id: A }]);
+  const ino = inoOf(W.S, A);
+  const r = run('MOVE', args(W, A));
+  ok(r.ok === true && r.moved === true && r.children === 0, 'MOVE answers ok, moved, no children', r);
+  ok(whole(W.T, A) && !has(W.S, A).db && !has(W.S, A).brain, 'T holds both items, S holds neither', { S: has(W.S, A), T: has(W.T, A) });
+  ok(ino !== null && inoOf(W.T, A) === ino, 'the database under T is the SAME file (its inode) — nothing was copied', { was: ino, now: inoOf(W.T, A) });
+  const c = run('CHECK', args(W, A));
+  ok(c.ok === false && c.code === 'target-holds', 'a CHECK after the move refuses: the other account holds its files', c);
+}
+
+console.log('② THE CHILDREN: a sub-agent and its own sub move with the parent; an unread index or an unlisted sub refuses');
+{
+  const W = world('children'); keepTokens(W);
+  const P = ID(), C1 = ID(), C2 = ID(), other = ID();
+  conv(W.S, P, { subs: [C1] }); conv(W.S, C1, { subs: [C2] }); conv(W.S, C2); conv(W.S, other);
+  index(W.S, [{ id: P }, { id: C1, parent: P, depth: 1 }, { id: C2, parent: C1, depth: 2 }, { id: other }]);
+  const r = run('MOVE', args(W, P));
+  ok(r.ok === true && r.moved === true && r.children === 2, 'MOVE carries the two sub-agents found by the index\'s parent column', r);
+  ok([P, C1, C2].every((x) => whole(W.T, x) && !has(W.S, x).db && !has(W.S, x).brain), 'the parent and both subs stand whole under T, nothing of them under S', [P, C1, C2].map((x) => ({ S: has(W.S, x), T: has(W.T, x) })));
+  ok(whole(W.S, other) && nowhere(W, other), 'another conversation of S is not touched', { S: has(W.S, other), T: has(W.T, other) });
+}
+{
+  const W = world('unread-index'); keepTokens(W);
+  const P = ID(); conv(W.S, P);
+  fs.unlinkSync(path.join(STORE(W.S), 'conversation_summaries.db'));
+  const r = run('MOVE', args(W, P));
+  ok(r.ok === false && r.code === 'index-not-read', 'an index that cannot be read refuses by name (never «no sub-agents»)', r);
+  ok(whole(W.S, P) && nowhere(W, P), 'nothing moved', { S: has(W.S, P), T: has(W.T, P) });
+}
+{
+  const W = world('unlisted-sub'); keepTokens(W);
+  const P = ID(), X = ID(); conv(W.S, P, { subs: [X] }); conv(W.S, X); index(W.S, [{ id: P }]);
+  const r = run('MOVE', args(W, P));
+  ok(r.ok === false && r.code === 'sub-agent-not-indexed', 'a sub its brain names that the index does not list refuses by name', r);
+  ok(whole(W.S, P) && whole(W.S, X) && nowhere(W, P) && nowhere(W, X), 'nothing moved', { P: has(W.T, P), X: has(W.T, X) });
+}
+
+console.log('③ REFUSALS BY NAME, nothing moved');
+{
+  const cases = [
+    ['side-file', (W, A) => fs.writeFileSync(path.join(STORE(W.S), 'conversations', A + '.db-wal'), 'x'), 'a file beside its database'],
+    ['link', (W) => { const d = path.join(STORE(W.T), 'conversations'); fs.rmSync(d, { recursive: true }); const real = path.join(path.dirname(W.T.root), 'elsewhere'); fs.mkdirSync(real, { recursive: true }); fs.symlinkSync(real, d); }, 'a link on the way under T'],
+    ['target-holds', (W, A) => fs.mkdirSync(path.join(STORE(W.T), 'brain', A)), 'T already holds a folder of it'],
+    ['no-mark', (W) => fs.unlinkSync(path.join(W.S.root, H8.ACCOUNT_MARK)), 'S\'s root carries no mark of the product'],
+    ['no-database', (W, A) => fs.unlinkSync(path.join(STORE(W.S), 'conversations', A + '.db')), 'S holds no database of it'],
+  ];
+  for (const [code, spoil, what] of cases) {
+    const W = world('refuse-' + code); keepTokens(W);
+    const A = ID(); conv(W.S, A); index(W.S, [{ id: A }]);
+    spoil(W, A);
+    const r = run('MOVE', args(W, A));
+    ok(r.ok === false && r.code === code, `${what}: MOVE refuses «${code}»`, r);
+    ok(!has(W.T, A).db && (code === 'target-holds' || !has(W.T, A).brain) && (code === 'no-database' || has(W.S, A).db), `${what}: nothing moved`, { S: has(W.S, A), T: has(W.T, A) });
+  }
+  const W = world('not-an-id'); keepTokens(W);
+  const r = run('MOVE', args(W, '../../etc'));
+  ok(r.ok === false && r.code === 'not-an-id', 'a path in place of an id refuses «not-an-id»', r);
+}
+
+console.log('④ THE GATE: a live CLI holds the move (never a signal); gone, the same MOVE goes through');
+{
+  const W = world('gate'); keepTokens(W);
+  const A = ID(); conv(W.S, A); index(W.S, [{ id: A }]);
+  fs.writeFileSync(path.join(ROOT, 'sleeper.js'), 'setTimeout(() => {}, 60000);\n');
+  const sleeper = spawn(process.execPath, [path.join(ROOT, 'sleeper.js')], { stdio: 'ignore' });   // the stand-in CLI: this suite's own process
+  process.on('exit', () => { try { sleeper.kill('SIGKILL'); } catch { } });
+  await sleep(300);
+  const tok = PI.startTokenOf(sleeper.pid);
+  const cli = { pid: sleeper.pid, start: tok.token, boot: PI.bootToken() };
+  ok(!!cli.start, 'the stand-in CLI\'s start token is read', tok);
+  const r = run('MOVE', args(W, A, { ids: { wrapper: null, cli }, waitMs: 400 }));
+  ok(r.ok === false && r.code === 'running' && Array.isArray(r.live) && r.live.includes(sleeper.pid), 'a live CLI holds the move: «running», naming its pid', r);
+  ok(sleeper.exitCode === null && sleeper.signalCode === null, 'the CLI lives on: the gate never signals', { exit: sleeper.exitCode, signal: sleeper.signalCode });
+  ok(whole(W.S, A) && nowhere(W, A), 'nothing moved while it lived', { S: has(W.S, A), T: has(W.T, A) });
+  sleeper.kill('SIGTERM');   // the suite's own process, by its own handle
+  await new Promise((res) => (sleeper.exitCode !== null || sleeper.signalCode !== null ? res() : sleeper.once('exit', res)));
+  const r2 = run('MOVE', args(W, A, { ids: { wrapper: null, cli }, waitMs: 400 }));
+  ok(r2.ok === true && r2.moved === true && whole(W.T, A), 'the CLI gone, the same MOVE goes through', r2);
+}
+
+console.log('⑤ A CUT AT EVERY STEP: FINISH goes forward, MOVE refuses');
+{
+  const cuts = [
+    ['the brain renamed', (W, A) => fs.renameSync(path.join(STORE(W.S), 'brain', A), path.join(STORE(W.T), 'brain', A))],
+    ['the database linked, not unlinked', (W, A) => { fs.renameSync(path.join(STORE(W.S), 'brain', A), path.join(STORE(W.T), 'brain', A)); fs.linkSync(path.join(STORE(W.S), 'conversations', A + '.db'), path.join(STORE(W.T), 'conversations', A + '.db')); }],
+    ['the whole move done', (W, A) => { fs.renameSync(path.join(STORE(W.S), 'brain', A), path.join(STORE(W.T), 'brain', A)); fs.renameSync(path.join(STORE(W.S), 'conversations', A + '.db'), path.join(STORE(W.T), 'conversations', A + '.db')); }],
+  ];
+  for (const [what, cut] of cuts) {
+    const W = world('cut-' + what.replace(/\W+/g, '-')); keepTokens(W);
+    const A = ID(); conv(W.S, A); index(W.S, [{ id: A }]);
+    const ino = inoOf(W.S, A);
+    cut(W, A);
+    const m = run('MOVE', args(W, A));
+    ok(m.ok === false && m.code === 'target-holds', `${what}: a MOVE refuses (only FINISH goes on)`, m);
+    const f = run('FINISH', args(W, A));
+    ok(f.ok === true && f.moved === true, `${what}: FINISH answers moved`, f);
+    ok(whole(W.T, A) && !has(W.S, A).db && !has(W.S, A).brain && inoOf(W.T, A) === ino, `${what}: the whole conversation stands under T, the same database, nothing under S`, { S: has(W.S, A), T: has(W.T, A), ino: [ino, inoOf(W.T, A)] });
+  }
+}
+
+console.log('⑥ WHERE: exactly one root holds it');
+{
+  const W = world('where'); keepTokens(W);
+  const A = ID(); conv(W.S, A); index(W.S, [{ id: A }]);
+  run('MOVE', args(W, A));
+  const r = run('WHERE', { id: A, roots: [W.S, W.T], mark: H8.ACCOUNT_MARK });
+  ok(r.ok === true && JSON.stringify(r.held) === JSON.stringify([W.T.account]) && Array.isArray(r.unread) && r.unread.length === 0, 'WHERE names T alone, no root unread', r);
+}
+
+console.log('⑦ THE SIGN-IN FILE: never named, never touched');
+{
+  const src = fs.readFileSync(CHILD, 'utf8');
+  const base = path.basename(H8.TOKEN_REL);
+  ok(!src.includes(base) && !/oauth/i.test(src), 'the child\'s source never spells the sign-in file\'s name', base);
+  const bad = tokens.filter((t) => { try { return !fs.readFileSync(t.f).equals(t.was); } catch { return true; } });
+  ok(tokens.length > 0 && bad.length === 0, `every stand-in sign-in file (${tokens.length}) is in its place and byte-identical after every run`, bad.map((t) => t.f));
+}
+
+report();

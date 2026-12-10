@@ -59,7 +59,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   inFlight = (backend, id) => require('../ws-create.js').resumeInFlight(backend, id),
   keptOf = (key) => require('./boot-restore.js').keptRecordOf(key),
   follow = (key, to) => require('./boot-restore.js').followHolder(key, to),
-  usageDoor = null,
+  usageDoor = null, usageBoundMs = null,   // the wait for a running read: the read door's own bound (TIMEOUT_MS) unless a suite names a shorter one
   run = (bin, args, opts) => require('./child-starter').childStarter().run(bin, args, opts),
   readJson = async (f) => { try { return JSON.parse(await fs.promises.readFile(f, 'utf8')); } catch (e) { return e && e.code === 'ENOENT' ? undefined : null; } },
   stat = (f) => fs.promises.stat(f),
@@ -110,6 +110,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     const CH = holders();
     if (!CH) return refuse('failed');
     let held = null; try { held = await heldNow(backend, conv); } catch { held = null; }
+    if (held && held.code === 'conversation-moving') return refuse('move-in-progress');   // the seam names a move of it in flight: a second press
     if (held && held.refuse) return { ok: false, code: held.code || 'source-unknown', said: held.refuse, parts: [{ key: held.refuse, params: held.params || {} }] };
     const from = held && held.accountId ? String(held.accountId) : null;
     if (!from) return refuse('source-unknown');
@@ -128,7 +129,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     // r10992 Q3: a usage read of the SOURCE running — wait for it inside the read door's own bound, then look afresh
     const reading = usageDoor && typeof usageDoor.readingNow === 'function' ? usageDoor.readingNow(from) : null;
     if (reading) {
-      const bound = require('./cli-usage-door.js').TIMEOUT_MS || 30000;
+      const bound = Number.isFinite(usageBoundMs) ? usageBoundMs : (require('./cli-usage-door.js').TIMEOUT_MS || 30000);
       let t = null;
       await Promise.race([Promise.resolve(reading).catch(() => null), new Promise((r) => { t = setTimeout(r, bound); })]);
       clearTimeout(t);
