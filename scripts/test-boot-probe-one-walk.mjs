@@ -27,9 +27,14 @@
 //      PRINTED (never judged).
 //   ⑥ (r10889 T1) LAW 1 IN THE RE-PROBE: a survivor the pass left pending is asked again after the listen; a first rung with NO answer
 //      is no answer there too — its socket stays pending (asked again at the re-probe's own next turn), never retired on the second rung's
-//      «none». RED the release's two rungs planted back (the second rung's «none» stands after a silent first): retired.
+//      «none». RED the release's two rungs planted back (the second rung's «none» stands after a silent first): retired. RED (r10987) the
+//      re-probe's exception widened to any «no answer»: retired.
 //   ⑦ (r10889 T3) THE SECOND RUNG's «NONE» ONLY A CLEAN ONE: a pgrep that exits 1 with its usage text (a tool that does not know the flag)
 //      is no answer — in the walk and in the re-probe; RED a copy taking it as «none»: retired.
+//   ⑧ (主开发 r10987) A RUNG THAT IS NOT THERE IS NOT A RUNG THAT DID NOT ANSWER: at the re-probe a first rung whose program is NOT FOUND lets
+//      the second rung answer — a clean «none» recorded stopped at its first try, a «found» kept (RED the exception dropped: pending after
+//      five tries); both rungs missing: no answer; the ladder's reader with fuser missing: no answer, nothing ended (RED the exception
+//      passed there too: «nobody»); `programMissing` reads the start's own ENOENT only.
 // Run: node scripts/test-boot-probe-one-walk.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -329,9 +334,13 @@ exit 1
     const tip = await scene(BR, 'tip');
     ok(tip.pend0 === tip.socks.map((x) => x.sock).sort().join() && tip.tally && tip.tally.dead.length === 0 && tip.tally.open.length === 2 && tip.kept === 2 && tip.pend1 === tip.pend0,
       `the pass left both pending; the re-probe's first rung gave NO answer: both stay adopted and pending (open ${tip.tally && tip.tally.open.length}, dead ${tip.tally && tip.tally.dead.length}) — asked again at the re-probe's own next turn, never faster`, { pend0: tip.pend0, tally: tip.tally, kept: tip.kept });
-    const RELEASE = copyWith('if (noAnswer(r)) return null; if (!rung2) return false;', 'if (!rung2) return noAnswer(r) ? null : false;', 'release-two-rungs');
+    const RELEASE = copyWith('if (noAnswer(r) && !(missingFirst && programMissing(r))) return null; if (!rung2) return false;', 'if (!rung2) return noAnswer(r) ? null : false;', 'release-two-rungs');
     const red = await scene(RELEASE, 'red');
     ok(red.tally && red.tally.dead.length === 2 && red.kept === 0, `RED (the release's two rungs planted back: the second rung's «none» stands after a silent first): both retired at the re-probe (dead ${red.tally && red.tally.dead.length}, kept ${red.kept})`, { tally: red.tally });
+    // r10987 (leg 2): A FIRST RUNG THAT IS THERE AND SILENT STAYS T1 — RED the re-probe's exception widened to ANY «no answer»: retired again
+    const WIDE = copyWith('!(missingFirst && programMissing(r))', '!(missingFirst && noAnswer(r))', 'exception-widened');
+    const wide = await scene(WIDE, 'wide');
+    ok(wide.tally && wide.tally.dead.length === 2 && wide.kept === 0, `RED (r10987: the re-probe's exception widened to any «no answer», a fuser that is there and silent): both retired (dead ${wide.tally && wide.tally.dead.length}) — the exception is for a program NOT FOUND only`, { tally: wide.tally });
   }
 
   console.log('⑦ THE SECOND RUNG\'s «NONE» ONLY A CLEAN ONE (r10889 T3)');
@@ -357,6 +366,52 @@ exit 1
     const red = await scene(RAW, 'red');
     ok(red.kept1 === 0, `RED (a copy taking the usage text's exit as «none»): every socket retired by the walk (kept ${red.kept1})`);
   }
+
+  console.log('⑧ A RUNG THAT IS NOT THERE IS NOT A RUNG THAT DID NOT ANSWER (主开发 r10987): at the re-probe only, a missing fuser lets pgrep answer');
+  {
+    const CS = require(path.join(REPO, 'src/server/child-starter.js')), OPS = require(path.join(REPO, 'src/server/conversation-ops.js'));
+    const NOT_FOUND = { started: false, code: null, error: 'ENOENT' };   // the starter's answer for a program not on the PATH (its spawn's own word)
+    // the boot's pass: fuser's own fault at its walk (the pass leaves every survivor pending, T4); the re-probe's rungs through a FAKE starter
+    const bin = binOf('missing-boot', { fuser: '#!/bin/sh\necho "fuser: a fault of its own" >&2\nexit 2\n', pgrep: '#!/bin/sh\nexit 1\n' });
+    const scene = async (BRm, tag, table, passes = 1) => {
+      const X = instance(BRm, path.join(ROOT, 'missing-' + tag)); const socks = [1, 2].map((n) => X.add(n));
+      await withEnv({ bin }, () => X.api.probeSockets());
+      await withEnv({}, () => X.api.restoreSessions());
+      const pend0 = [...X.api.probePending().keys()].sort().join();
+      CS.setChildStarter({ run: async (b, args) => { const a = table(b, args, socks); return a || { code: 1, stdout: '', stderr: '' }; } });
+      let tally = null;
+      try { for (let i = 0; i < passes; i++) ({ r: tally } = await withEnv({}, () => X.api.reprobePending())); } finally { CS.setChildStarter(null); }
+      return { socks, pend0, tally, gone: socks.filter((x) => !fs.existsSync(x.sockPath)).map((x) => x.sock), pend1: [...X.api.probePending().keys()].sort().join() };
+    };
+    // leg 1: fuser NOT THERE; pgrep: socket 1 a clean «none», socket 2 found (a pid not this hub's)
+    const leg1 = (b, args, socks) => (b === 'fuser' ? NOT_FOUND : b === 'pgrep' ? (String(args[args.length - 1]).includes(socks[1].sock) ? { code: 0, stdout: '4242\n', stderr: '' } : { code: 1, stdout: '', stderr: '' }) : null);
+    const c1 = await scene(BR, 'cure', leg1);
+    ok(c1.pend0 === c1.socks.map((x) => x.sock).sort().join() && !!c1.tally && c1.tally.dead.length === 1 && c1.gone.join() === c1.socks[0].sock && c1.pend1 === '',
+      `leg 1: the first rung's program NOT FOUND, the second a clean «none»: socket 1 recorded stopped at the re-probe's FIRST try (dead ${c1.tally && c1.tally.dead.length}); socket 2, found by the second rung, kept and its mark cleared — nothing left pending`, { tally: c1.tally, gone: c1.gone, pend1: c1.pend1 });
+    const DROPPED = copyWith("own, starterP, { missingFirst: true });", "own, starterP);", 'exception-dropped');
+    const r1 = await scene(DROPPED, 'dropped', leg1, 5);
+    ok(!!r1.tally && r1.tally.open.length === 2 && r1.tally.dead.length === 0 && r1.gone.length === 0, `RED (the exception dropped: the follow's tip): both still pending after FIVE tries — a machine without fuser never records them stopped (open ${r1.tally && r1.tally.open.length})`, { tally: r1.tally });
+    // leg 4: BOTH rungs missing — no answer
+    const c4 = await scene(BR, 'both', (b) => (b === 'fuser' || b === 'pgrep' ? NOT_FOUND : null));
+    ok(!!c4.tally && c4.tally.open.length === 2 && c4.tally.dead.length === 0 && c4.gone.length === 0, `leg 4: both rungs NOT FOUND — no answer: both stay adopted and pending (open ${c4.tally && c4.tally.open.length})`, { tally: c4.tally });
+    // leg 3: THE LADDER's READER with the first rung missing — no answer, the session NOT ended (both rungs must answer there)
+    const ladder = async (BRm, tag) => {
+      const X = instance(BRm, path.join(ROOT, 'ladder-' + tag)); const s = X.add(1);
+      const parts = OPS.provide({});
+      CS.setChildStarter({ run: async (b) => (b === 'fuser' ? NOT_FOUND : { code: 1, stdout: '', stderr: '' }) });
+      try { return await parts.socketOwnedNow(s.sockPath); } finally { CS.setChildStarter(null); }
+    };
+    const l3 = await ladder(BR, 'cure');
+    ok(l3 === null, `leg 3: the ladder's reader (socketOwnedNow) with fuser NOT FOUND and pgrep's clean «none»: NO answer (${l3}) — the session is not ended`);
+    const PASSED = copyWith('  return ownedP(socketPath, true, () => { }, own, starterP);', '  return ownedP(socketPath, true, () => { }, own, starterP, { missingFirst: true });', 'ladder-passes-it');
+    const r3 = await ladder(PASSED, 'red');
+    ok(r3 === false, `RED (the exception passed by the ladder's reader too): «nobody» (${r3}) — it would end a session on the second rung alone`);
+    // the ONE pure test reads both answer shapes alike: runChild's (code 'ENOENT') and the starter's (read by starterRead to the same code)
+    const pm = W.programMissing;
+    ok(typeof pm === 'function' && pm({ code: 'ENOENT', out: '', err: 'spawn fuser ENOENT', stderr: '' }) && !pm({ code: 2, out: '', stderr: 'fuser: a fault' }) && !pm({ code: 'TIMEOUT' }) && !pm({ code: 1, out: '' }),
+      'programMissing: the start\'s own ENOENT only — a fault, a bound, a «none» are not «not there»');
+  }
+
 } catch (e) {
   fail++; console.error('  ✗ the suite threw: ' + ((e && e.stack) || e));
 }
