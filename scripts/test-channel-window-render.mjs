@@ -97,7 +97,10 @@
 //   ⑯ U3c unit A (主开发 r11120): an OLD mail (stored with no body row) opens with the body the older mails' run KEPT — the
 //     same frame as a live mail (sandbox, our CSP, its markup, the remote picture blocked), the bar a live mail has and no
 //     line; a kept body gone since the page and a mail never kept read as today (their stored text, no frame, no line);
-//     the owner's picture gmail-old-kept-body.png (its row at the top) and the list's end gmail-old-kept-body-end.png
+//     the owner's picture gmail-old-kept-body.png (its row at the top) and the list's end gmail-old-kept-body-end.png;
+//     r11190 U1 / U2: a kept part over the size bound says nothing; the gone and the over-size are remembered for the window (a
+//     whole-page redraw asks neither again); ⑯ CONTROL (the last leg): a bundle whose frame says a kept body's failure as a live
+//     one's (untold removed) draws the fallback line under the gone mail
 // Screenshots: /tmp/vibespace-lanes/channel-render-shots/ (or $VS_RENDER_SHOTS; the kit's --shots: $VS_UI_SHOTS_DIR/test-channel-window-render).
 // Run: node scripts/test-channel-window-render.mjs   (SKIPs without chrome)
 import { execSync, spawn } from 'node:child_process';
@@ -392,12 +395,14 @@ function picturePng(w = 200, h = 120) {
       oldMail('m_ok1', NOW - 50 * MIN, 'Your parking is confirmed. Booking P-123, level 2, bay 14. Manage booking'),
       oldMail('m_ok2', NOW - 40 * MIN, 'Your parking was changed. Booking P-124. Manage booking'),
       oldMail('m_ok3', NOW - 30 * MIN, 'Your parking ends today. Booking P-125.'),
+      oldMail('m_ok4', NOW - 20 * MIN, 'Your parking receipt. Booking P-126.'),   // r11190 U2: its kept part over the frame's size bound
     ]);
     const KEPT = (title, more) => `<html><body><h2 style="color:#1a6b3c;margin:0 0 8px">${title}</h2><p>Booking <b>P-123</b> — level 2, bay 14.</p>`
       + `<p><img alt="The car park" src="data:image/png;base64,${picturePng().toString('base64')}"></p>`
       + `<p><img src="https://pictures.example/qr/123.png" alt="QR code" width="120" height="120"></p>${more}`
       + '<p><a href="https://parking.example/b/123">Manage booking</a></p><script>parent.__keptRan = 1</script></body></html>';
-    for (const [id, html] of [['m_ok1', KEPT('Your parking is confirmed', '<table border="1" cellpadding="4"><tr><td>Arrive</td><td>08:00</td></tr><tr><td>Leave</td><td>18:00</td></tr></table>')], ['m_ok2', KEPT('Your parking was changed', '')]]) {
+    const OVER = `<p>${'x'.repeat(2 * 1024 * 1024 + 4096)}</p>`;   // r11190 U2: past the frame's 2 MiB (MAX_HTML_BYTES)
+    for (const [id, html] of [['m_ok1', KEPT('Your parking is confirmed', '<table border="1" cellpadding="4"><tr><td>Arrive</td><td>08:00</td></tr><tr><td>Leave</td><td>18:00</td></tr></table>')], ['m_ok2', KEPT('Your parking was changed', '')], ['m_ok4', KEPT('Your parking receipt', OVER)]]) {
       const L = OMR.keptBodyLanding({ vendorId: id }, html, 'html');
       const put = await store.attachmentPut('gmail', 't_oldkept', L.att, { msg: L.msg, data: L.data, mime: L.mime, textFrom: L.textFrom });
       if (id === 'm_ok2' && put && put.file) fs.rmSync(put.file, { force: true });   // GONE since: the ledger names it, its bytes are not there
@@ -1849,6 +1854,60 @@ console.log('⑥b 1 waiting + 4 decided proposals: the card, the fold, a line op
   await p1.evaljs(`(() => { const w = ${WIN('t_tidy')}; if (w) window.app.wm.closeWindow(w.id); return 1; })()`);
 }
 
+// ═══ ⑯ U3c unit A (主开发 r11120 A1 / A2 / A4): AN OLD MAIL OPENED WITH ITS KEPT BODY ════════════════════
+// A1: the kept body is drawn by the SAME frame as a live one (sandbox allow-scripts only, our CSP, the sanitizer's output: its markup,
+// the picture carried inside it, the remote picture blocked behind 显示图片（1）, no script of the mail's); A2: the window says nothing
+// new — the bar a live mail has, no line; a kept body GONE since the page (m_ok2) and a mail never kept (m_ok3) read as today: their
+// stored text, no frame, no bar, no line; A4: the picture for the owner (gmail-old-kept-body.png)
+{
+  await openChecked(OPEN('gmail', 't_oldkept', `[...w.content.querySelectorAll('.chanmsg')].some((r) => r.dataset.vid === 'm_ok1' && r.querySelector('iframe.chanmail-frame') && r.querySelector('.chanmail-box').dataset.h)`));
+  const K = await p1.evaljs(`(async () => {
+    const w = ${WIN('t_oldkept')};
+    const row = (vid) => [...w.content.querySelectorAll('.chanmsg')].find((r) => r.dataset.vid === vid);
+    for (let i = 0; i < 60 && row('m_ok2') && row('m_ok2').querySelector('.chanmail'); i++) await new Promise((res) => setTimeout(res, 150));   // the gone body's open answers, then its slot goes
+    const one = (vid) => { const r = row(vid); if (!r) return null; const f = r.querySelector('iframe.chanmail-frame'); const doc = f ? f.__frameDoc : ''; const pics = r.querySelector('.chanmail-pictures');
+      return { chanmail: !!r.querySelector('.chanmail'), frame: !!f, sandbox: f ? f.getAttribute('sandbox') : null, opaque: f ? f.contentDocument === null : null, formatted: r.classList.contains('chanmail-formatted'),
+        bodyShown: getComputedStyle(r.querySelector('.chanmsg-body')).display !== 'none', text: r.querySelector('.chanmsg-body').textContent.slice(0, 120),
+        note: r.querySelector('.chanmail-note') ? r.querySelector('.chanmail-note').textContent : '', noteShown: !!(r.querySelector('.chanmail-note') && !r.querySelector('.chanmail-note').hidden),
+        modes: [...r.querySelectorAll('.chanmail-mode')].map((b) => [b.textContent, b.getAttribute('aria-pressed')]), pics: pics && !pics.hidden ? pics.textContent : null,
+        h2: /<h2[^>]*>Your parking is confirmed<\\/h2>/.test(doc), table: /<table/.test(doc), picture: /src="data:image\\/png;base64,/.test(doc), blocked: (doc.match(/data-vs-blocked="1"/g) || []).length,
+        remote: /pictures\\.example/.test(doc), scripts: (doc.match(/<script/g) || []).length, ran: /__keptRan/.test(doc), link: /href="https:\\/\\/parking\\.example\\/b\\/123"/.test(doc), h: f ? Number(r.querySelector('.chanmail-box').dataset.h) : 0 }; };
+    return { k1: one('m_ok1'), k2: one('m_ok2'), k3: one('m_ok3'), ran: !!window.__keptRan, toasts: [...document.querySelectorAll('.toast')].map((t) => t.textContent) };
+  })()`);
+  const k1 = K.k1 || {}, k2 = K.k2 || {}, k3 = K.k3 || {};
+  ok(k1.frame === true && k1.sandbox === 'allow-scripts' && gateOf(k1.opaque) && gateOf(k1.formatted) && !k1.bodyShown && k1.h >= 40
+    && gateOf(k1.h2) && gateOf(k1.table) && gateOf(k1.picture) && k1.blocked === 1 && !k1.remote && k1.scripts === 1 && !k1.ran && !K.ran && gateOf(k1.link),
+    '⑯ A1 an OLD mail (stored with no body row) opens with its KEPT body in the SAME frame as a live mail: sandbox "allow-scripts" only (opaque), its markup (the heading, the table), the picture carried inside it, the remote picture blocked (no src), our resizer the only script — the mail\'s own never ran', J(K.k1));
+  ok(k1.pics === '显示图片（1）' && J(k1.modes) === J([['格式化', 'true'], ['纯文本', 'false']]) && !k1.noteShown,
+    '⑯ A2 the window says NOTHING new for a kept body: the bar a live mail has (格式化 | 纯文本, 显示图片（1）), no line under it', J({ pics: k1.pics, modes: k1.modes, note: k1.note }));
+  ok(!!K.k2 && k2.chanmail === false && k2.frame === false && gateOf(k2.bodyShown) && !k2.formatted && /Your parking was changed/.test(k2.text) && !!K.k3 && k3.chanmail === false && gateOf(k3.bodyShown) && /Your parking ends today/.test(k3.text)
+    && !K.toasts.some((x) => /格式|Formatted/.test(x)),
+    '⑯ A2 where no body can be read, TODAY\'s words stand: a kept body gone since the page — its slot goes, its stored text, no bar, no line, no toast; a mail never kept — its stored text, no frame (as before the run)', J({ k2: K.k2, k3: K.k3, toasts: K.toasts }));
+  // r11190 U1 / U2: a kept part OVER the size bound says nothing either; and SILENCE ONLY WHERE IT IS TRUE FOR GOOD — the gone and the
+  // over-size are remembered for the window: a whole-page redraw (a late record between drawn ones) asks NEITHER again, draws no slot for
+  // them, and draws the kept body again
+  const K4 = await p1.evaljs(`(async () => { const w = ${WIN('t_oldkept')}; const r = [...w.content.querySelectorAll('.chanmsg')].find((x) => x.dataset.vid === 'm_ok4'); for (let i = 0; i < 80 && r && r.querySelector('.chanmail'); i++) await new Promise((z) => setTimeout(z, 150)); return r ? { chanmail: !!r.querySelector('.chanmail'), text: r.querySelector('.chanmsg-body').textContent.slice(0, 80), shown: getComputedStyle(r.querySelector('.chanmsg-body')).display !== 'none' } : null; })()`);
+  ok(!!K4 && K4.chanmail === false && gateOf(K4.shown) && /parking receipt/.test(K4.text), '⑯ r11190 U2: a kept part OVER the frame\'s size bound says nothing — its slot goes, its stored text stands', J(K4));
+  await p1.evaljs(`(() => { window.__keptAsks = []; const f0 = window.fetch; window.__keptFetch0 = f0; window.fetch = function (u, ...r) { const s0 = String((u && u.url) || u); if (/\\/attachment\\/body%3A/.test(s0)) window.__keptAsks.push(s0); return f0.call(this, u, ...r); }; return 1; })()`);
+  const lateMail = gmail.toRecord('gmail', 't_oldkept', { id: 'm_ok15', threadId: 't_oldkept', internalDate: String(NOW - 45 * MIN), labelIds: ['INBOX'], payload: { mimeType: 'text/plain', headers: [{ name: 'From', value: 'Parking desk <no-reply@parking.example>' }, { name: 'Subject', value: 'Your parking is confirmed' }], body: { data: Buffer.from('A late note between them.').toString('base64url') } } });
+  fs.appendFileSync(path.join(wt, 'data/channels/msgs/gmail/t_oldkept.ndjson'), JSON.stringify(lateMail) + '\n');
+  const lateRef = await api('PUT', '/api/channels/gmail/t_oldkept/refresh', { every: 300 });   // one of the override's own choices (30, 60, 300, 900): a broadcast naming the thread follows
+  ok(lateRef.status === 200, 'FIXTURE (⑯ U1): the refresh override lands — a broadcast naming the thread follows', J(lateRef));
+  const U1 = await p1.evaljs(`(async () => {
+    const w = ${WIN('t_oldkept')}; const row = (vid) => [...w.content.querySelectorAll('.chanmsg')].find((x) => x.dataset.vid === vid);
+    for (let i = 0; i < 80 && !row('m_ok15'); i++) await new Promise((z) => setTimeout(z, 150));
+    for (let i = 0; i < 80 && !(row('m_ok1') && row('m_ok1').querySelector('iframe.chanmail-frame')); i++) await new Promise((z) => setTimeout(z, 150));
+    await new Promise((z) => setTimeout(z, 600));
+    const out = { late: !!row('m_ok15'), asks: window.__keptAsks.slice(), slot2: !!(row('m_ok2') && row('m_ok2').querySelector('.chanmail')), slot4: !!(row('m_ok4') && row('m_ok4').querySelector('.chanmail')), frame1: !!(row('m_ok1') && row('m_ok1').querySelector('iframe.chanmail-frame')) };
+    window.fetch = window.__keptFetch0; return out;
+  })()`);
+  ok(gateOf(U1.late) && U1.asks.filter((u) => /m_ok2|m_ok4/.test(u)).length === 0 && !U1.slot2 && !U1.slot4 && gateOf(U1.frame1),
+    '⑯ r11190 U1 SILENCE ONLY WHERE IT IS TRUE FOR GOOD: after a whole-page redraw (a late record between drawn ones) the gone and the over-size kept bodies are NOT asked again and draw no slot (remembered for the window); the kept body is drawn again', J(U1));
+  ok(verdictOf(await p1.shot('gmail-old-kept-body-end.png', await rectOf('t_oldkept'))), '⑯ the list\'s end: gmail-old-kept-body-end.png — the kept body\'s foot, then the two mails that read as today');
+  const top = await p1.evaljs(`(async () => { const w = ${WIN('t_oldkept')}; const r = [...w.content.querySelectorAll('.chanmsg')].find((x) => x.dataset.vid === 'm_ok1'); if (!r) return false; r.scrollIntoView({ block: 'start' }); await new Promise((res) => setTimeout(res, 600)); return !!r.querySelector('iframe.chanmail-frame'); })()`);
+  ok(verdictOf(top) && verdictOf(await p1.shot('gmail-old-kept-body.png', await rectOf('t_oldkept'))), '⑯ A4 the picture for the owner: gmail-old-kept-body.png — an old mail opened with its kept body (its row at the top: the bar, the heading, the picture carried inside it)');
+}
+
 // ═══ ⑩h CONTROL (verify round 7, 2026-09-28): THE BATTERY AS A GATE — a product that pages on a clamp reddens here ═══
 // ⑩h counts the POSTs of the SHIPPED bundle exactly; this is the other half of the proof: the scratch worktree's
 // bundle is rebuilt from a copy of src/lib/channel-paging.js with the three scroll-event clauses removed (a scroll
@@ -1905,38 +1964,32 @@ console.log('⑩h CONTROL: a product that pages on a clamp POSTs /older on a max
   }
 }
 
-// ═══ ⑯ U3c unit A (主开发 r11120 A1 / A2 / A4): AN OLD MAIL OPENED WITH ITS KEPT BODY ════════════════════
-// A1: the kept body is drawn by the SAME frame as a live one (sandbox allow-scripts only, our CSP, the sanitizer's output: its markup,
-// the picture carried inside it, the remote picture blocked behind 显示图片（1）, no script of the mail's); A2: the window says nothing
-// new — the bar a live mail has, no line; a kept body GONE since the page (m_ok2) and a mail never kept (m_ok3) read as today: their
-// stored text, no frame, no bar, no line; A4: the picture for the owner (gmail-old-kept-body.png)
+// ═══ ⑯ CONTROL (r11190 U2, the LAST leg — after ⑩h's own rebuild): a frame that says a KEPT body's failure as a live one's (untold
+// removed) draws the fallback line under the gone mail — scene ⑯'s silence would redden. The copy is written into the scratch
+// worktree's own src (never the checkout — §51); the bundle is not restored (the worktree dies with the process).
+console.log('⑯ CONTROL: a frame without untold says a kept body\'s failure');
 {
-  await openChecked(OPEN('gmail', 't_oldkept', `[...w.content.querySelectorAll('.chanmsg')].some((r) => r.dataset.vid === 'm_ok1' && r.querySelector('iframe.chanmail-frame') && r.querySelector('.chanmail-box').dataset.h)`));
-  const K = await p1.evaljs(`(async () => {
-    const w = ${WIN('t_oldkept')};
-    const row = (vid) => [...w.content.querySelectorAll('.chanmsg')].find((r) => r.dataset.vid === vid);
-    for (let i = 0; i < 60 && row('m_ok2') && row('m_ok2').querySelector('.chanmail'); i++) await new Promise((res) => setTimeout(res, 150));   // the gone body's open answers, then its slot goes
-    const one = (vid) => { const r = row(vid); if (!r) return null; const f = r.querySelector('iframe.chanmail-frame'); const doc = f ? f.__frameDoc : ''; const pics = r.querySelector('.chanmail-pictures');
-      return { chanmail: !!r.querySelector('.chanmail'), frame: !!f, sandbox: f ? f.getAttribute('sandbox') : null, opaque: f ? f.contentDocument === null : null, formatted: r.classList.contains('chanmail-formatted'),
-        bodyShown: getComputedStyle(r.querySelector('.chanmsg-body')).display !== 'none', text: r.querySelector('.chanmsg-body').textContent.slice(0, 120),
-        note: r.querySelector('.chanmail-note') ? r.querySelector('.chanmail-note').textContent : '', noteShown: !!(r.querySelector('.chanmail-note') && !r.querySelector('.chanmail-note').hidden),
-        modes: [...r.querySelectorAll('.chanmail-mode')].map((b) => [b.textContent, b.getAttribute('aria-pressed')]), pics: pics && !pics.hidden ? pics.textContent : null,
-        h2: /<h2[^>]*>Your parking is confirmed<\\/h2>/.test(doc), table: /<table/.test(doc), picture: /src="data:image\\/png;base64,/.test(doc), blocked: (doc.match(/data-vs-blocked="1"/g) || []).length,
-        remote: /pictures\\.example/.test(doc), scripts: (doc.match(/<script/g) || []).length, ran: /__keptRan/.test(doc), link: /href="https:\\/\\/parking\\.example\\/b\\/123"/.test(doc), h: f ? Number(r.querySelector('.chanmail-box').dataset.h) : 0 }; };
-    return { k1: one('m_ok1'), k2: one('m_ok2'), k3: one('m_ok3'), ran: !!window.__keptRan, toasts: [...document.querySelectorAll('.toast')].map((t) => t.textContent) };
-  })()`);
-  const k1 = K.k1 || {}, k2 = K.k2 || {}, k3 = K.k3 || {};
-  ok(k1.frame === true && k1.sandbox === 'allow-scripts' && gateOf(k1.opaque) && gateOf(k1.formatted) && !k1.bodyShown && k1.h >= 40
-    && gateOf(k1.h2) && gateOf(k1.table) && gateOf(k1.picture) && k1.blocked === 1 && !k1.remote && k1.scripts === 1 && !k1.ran && !K.ran && gateOf(k1.link),
-    '⑯ A1 an OLD mail (stored with no body row) opens with its KEPT body in the SAME frame as a live mail: sandbox "allow-scripts" only (opaque), its markup (the heading, the table), the picture carried inside it, the remote picture blocked (no src), our resizer the only script — the mail\'s own never ran', J(K.k1));
-  ok(k1.pics === '显示图片（1）' && J(k1.modes) === J([['格式化', 'true'], ['纯文本', 'false']]) && !k1.noteShown,
-    '⑯ A2 the window says NOTHING new for a kept body: the bar a live mail has (格式化 | 纯文本, 显示图片（1）), no line under it', J({ pics: k1.pics, modes: k1.modes, note: k1.note }));
-  ok(!!K.k2 && k2.chanmail === false && k2.frame === false && gateOf(k2.bodyShown) && !k2.formatted && /Your parking was changed/.test(k2.text) && !!K.k3 && k3.chanmail === false && gateOf(k3.bodyShown) && /Your parking ends today/.test(k3.text)
-    && !K.toasts.some((x) => /格式|Formatted/.test(x)),
-    '⑯ A2 where no body can be read, TODAY\'s words stand: a kept body gone since the page — its slot goes, its stored text, no bar, no line, no toast; a mail never kept — its stored text, no frame (as before the run)', J({ k2: K.k2, k3: K.k3, toasts: K.toasts }));
-  ok(verdictOf(await p1.shot('gmail-old-kept-body-end.png', await rectOf('t_oldkept'))), '⑯ the list\'s end: gmail-old-kept-body-end.png — the kept body\'s foot, then the two mails that read as today');
-  const top = await p1.evaljs(`(async () => { const w = ${WIN('t_oldkept')}; const r = [...w.content.querySelectorAll('.chanmsg')].find((x) => x.dataset.vid === 'm_ok1'); if (!r) return false; r.scrollIntoView({ block: 'start' }); await new Promise((res) => setTimeout(res, 600)); return !!r.querySelector('iframe.chanmail-frame'); })()`);
-  ok(verdictOf(top) && verdictOf(await p1.shot('gmail-old-kept-body.png', await rectOf('t_oldkept'))), '⑯ A4 the picture for the owner: gmail-old-kept-body.png — an old mail opened with its kept body (its row at the top: the bar, the heading, the picture carried inside it)');
+  const MFP = path.join(wt, 'src/lib/channel-mail-frame.js');
+  const m0 = fs.readFileSync(MFP, 'utf-8');
+  const KEPT_LINES = [
+    "    if (got.error && s.att.kept) { untold(s, { lasting: got.code === 'not-found' || got.code === 'too-large' }); return; }   // U3c unit A (r11120 A2): a kept body not drawn — today's words stand\n",
+    "    if (!pure.ok && s.att.kept) { untold(s, { lasting: true }); return; }   // over the size bound: true for good\n",
+  ];
+  const setup = KEPT_LINES.every((c) => m0.split(c).length === 2);
+  ok(verdictOf(setup), 'CONTROL setup (⑯): the frame\'s two kept-body lines are each spelled once');
+  if (setup) {
+    fs.writeFileSync(MFP, KEPT_LINES.reduce((acc, c) => acc.replace(c, ''), m0));
+    execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css', { cwd: wt, stdio: 'ignore' });
+    ok(verdictOf(await p1.load()), 'CONTROL (⑯): the page reloaded on the patched bundle');
+    const C = await p1.evaljs(`(async () => {
+      const w = window.app.openChannel('gmail', 't_oldkept');
+      const row = (vid) => [...w.content.querySelectorAll('.chanmsg')].find((x) => x.dataset.vid === vid);
+      for (let i = 0; i < 120; i++) { const r = row('m_ok2'); const n = r && r.querySelector('.chanmail-note'); if (n && !n.hidden) break; await new Promise((z) => setTimeout(z, 150)); }
+      const r = row('m_ok2'); const n = r && r.querySelector('.chanmail-note');
+      return { chanmail: !!(r && r.querySelector('.chanmail')), note: n && !n.hidden ? n.textContent : null };
+    })()`);
+    ok(gateOf(C.chanmail) && !!C.note, `CONTROL (⑯): without untold the gone kept body is said as a live one's failure — «${C.note}» under the mail (scene ⑯'s silence would redden)`, J(C));
+  }
 }
 
 p1.close();
