@@ -6163,11 +6163,6 @@ function markTryRecoverOne(key, { roadOf = null } = {}) {
   let st = null; try { st = resetClaimsStore(); } catch { return; }
   const t = st.tryOf(key);
   if (!t) return;
-  // 主开发 r10918 (lane hub-loop-stalls): A TRY WHOSE CONVERSATION's ROAD INTO THE LIVE SET IS STILL OPEN IS NOT JUDGED YET (a survivor
-  // listed under its socket's name while its files are read; a paired machine's conversation before its machine answered the
-  // re-adoption; the restore not whole yet) — its record and its row stay as they stand («trying»: the try was sent and continues on it),
-  // nothing else waits on it; the boot's recovery judges it when that road closes (`roadOf` absent: a person's press — judged at once)
-  if (roadOf && t.sid) { let open = 'not known'; try { open = roadOf(t.sid); } catch { open = 'not known'; } if (open) return 'open'; }
   const s = t.sid ? activeSessions.get(t.sid) : null;
   const inMem = t.sid ? _markProofs.get(t.sid) : null;
   if (inMem) {   // a try of this hub, or one rebuilt from its record before this timer (r8836 C): awaited — unless rebuilt and its conversation silent
@@ -6182,9 +6177,46 @@ function markTryRecoverOne(key, { roadOf = null } = {}) {
   }
   const r0 = st.tryRowOf(key);
   if (r0 && ['failed', 'served', 'refused-other'].includes(r0.kind) && (Number(r0.at) || 0) >= Number(t.sentAt)) { st.clearTry(key, t.sid); return; }   // r8829 (2): its answer is on record — a restart changes no sentence
+  // 主开发 r10918 (lane hub-loop-stalls): A SENT TRY WHOSE CONVERSATION's ROAD INTO THE LIVE SET IS STILL OPEN IS NOT JUDGED YET (a survivor
+  // listed under its socket's name while its files are read; a paired machine's conversation before its machine answered the
+  // re-adoption; the restore not whole yet) — its record and its row stay unchanged («trying»: the try was sent and continues on it),
+  // nothing else waits on it; the boot's recovery judges it when that road closes, or at its bound (MARK_TRY_ROAD_MS) in true words
+  // (`roadOf` absent: a person's press — judged at once). r11153 F5 (i): a try recorded and never SENT is not held — judged above, as today
+  if (roadOf && t.sid) { let open = 'not known'; try { open = roadOf(t.sid); } catch { open = 'not known'; } if (open) return 'open'; }
   if (s && s._isStreaming) { if (markTryLive(t.sid)) markTryRow(key, { kind: 'trying', title: convName(s, t.sid) }); return; }   // its answer awaited again (r8836 C: the same rebuild the press and the turn's end use)
   st.clearTry(key, t.sid);   // gone or silent: its parts stay spent (the sending wrote it, r8830 A) — no second turn by itself after this restart
   markTryRow(key, { kind: 'no-answer', why: 'restart' });
+}
+/** 主开发 r11153 F5 (ii): A TRY IS NEVER «TRYING» FOR GOOD — one held on an open road is judged at MARK_TRY_ROAD_MS after the boot's
+ *  recovery, in true words: its conversation's machine has not answered ('machine'), its conversation could not be looked at since the
+ *  restart ('listed'), or this start could not tell which conversations came back ('not-known') — with the one press a try that gave no
+ *  answer has («Try again»). The owner's own word on a marked reset: nothing waits on a verification for good. */
+const MARK_TRY_ROAD_MS = 5 * 60 * 1000;
+const MARK_TRY_ROAD_WHY = Object.freeze({ machine: 'machine', files: 'listed', restore: 'not-known' });
+function markTryHeldEnd({ roadOf = null, only = null } = {}) {
+  let st = null; try { st = resetClaimsStore(); } catch { return []; }
+  const ended = [];
+  for (const [key] of Object.entries(st.forClients() || {})) {
+    if (only && !only.includes(key)) continue;
+    const t = st.tryOf(key); if (!t || !t.sid || !t.sentAt) continue;
+    let open = 'restore'; try { open = typeof roadOf === 'function' ? roadOf(t.sid) : null; } catch { open = 'restore'; }
+    if (!open) { try { if (markTryRecoverOne(key, { roadOf }) !== 'open') ended.push(key); } catch { } continue; }   // its road closed since: judged as at its close
+    st.clearTry(key, t.sid);   // its parts stay spent (the sending wrote it, r8830 A) — no second turn by itself
+    markTryRow(key, { kind: 'no-answer', why: MARK_TRY_ROAD_WHY[open] || 'not-known' });
+    console.log(`[reset-claim] the try on ${key} was held ${Math.round(MARK_TRY_ROAD_MS / 60000)} min on its conversation's road (${open}) — judged now: no answer (${MARK_TRY_ROAD_WHY[open] || 'not-known'}); «Try again» is on its row`);
+    ended.push(key);
+  }
+  return ended;
+}
+/** the boot's ROAD-AWARE recovery (server.js, ninety seconds after a start): every try on record judged now unless its conversation's road is
+ *  open; a held one judged again the moment its road closes (onRoadClosed), and at MARK_TRY_ROAD_MS for good (markTryHeldEnd) */
+function markTryRecoverOnRoads({ roadOf = null, onRoadClosed = null, boundMs = MARK_TRY_ROAD_MS, timer = setTimeout } = {}) {
+  let held = markTryRecover({ roadOf }) || [];
+  if (!held.length) return held;
+  if (typeof onRoadClosed === 'function') onRoadClosed(() => { if (held.length) { try { held = markTryRecover({ roadOf, only: held }) || []; } catch (e) { console.warn('[reset-claim] the try recovery at a road\'s close failed:', e && e.message); } } });
+  const b = timer(() => { if (!held.length) return; try { markTryHeldEnd({ roadOf, only: held }); } catch (e) { console.warn('[reset-claim] the held tries\' bound failed:', e && e.message); } held = []; }, boundMs);
+  if (b && b.unref) b.unref();
+  return held;
 }
 /** the boot's timer (ninety seconds after a start): every member's try on record that nothing heard — gone or silent (r8836 C) */
 function markTryRecover({ roadOf = null, only = null } = {}) {   // → the members whose try waits on an open road (r10918), judged again when it closes
@@ -12519,7 +12551,7 @@ function maybeStopOnFallback(session, id, from, to) {
     pinAllPlan, pinAll, clearPinsTo, // B-2083 unit B: the member row's one press (a pin per conversation through the one writer)
     memberRemoved, decideDefaultTarget, fallbackDefaultTarget, removalTargetFor, sweepNonMemberLinks, holdRemoved, _removedHoldOwed, // THE REMOVED-MEMBER WALL (2026-09-28): the one entry point, the default's decision (updatePool's chooser), the stale-link sweep every pool tick runs first
     memberServeLapsed, noteMemberServeFailure, // a LAPSED subscription (2026-10-08): the auto-cli loop's pacing + the probe's answer
-    onMemberReadingFresh, claimPressTest, markTryRowFor, markTryWithdrawn, markTryRecover, onMemberLoginSuccess, readingForeignForWake, memberPoolsOf, autoCliReady, lastMemberReadAt, projectionRereadFor, projectionBillingIndex, // THE NEW-MEMBER WAKE (2026-09-08): the one edge every producer of a fresh reading takes, its login half, and the two facts the auto-cli loop asks before it spends a spawn
+    onMemberReadingFresh, claimPressTest, markTryRowFor, markTryWithdrawn, markTryRecover, markTryRecoverOnRoads, markTryHeldEnd, MARK_TRY_ROAD_MS, onMemberLoginSuccess, readingForeignForWake, memberPoolsOf, autoCliReady, lastMemberReadAt, projectionRereadFor, projectionBillingIndex, // THE NEW-MEMBER WAKE (2026-09-08): the one edge every producer of a fresh reading takes, its login half, and the two facts the auto-cli loop asks before it spends a spawn
     _memberWakeAt, _loginReadAt, MEMBER_WAKE_FLOOR_MS, MEMBER_READING_FRESH_MS, LOGIN_READ_FLOOR_MS, // the wake's floors are WALL-CLOCK: a suite winds them back instead of sleeping through them (same seam as _poolAutoLast)
     maybeRepinLockedModel, maybeStopOnFallback, modelsMatch, noteServedModel, noteModelFallback, servedDefinesModel, projectionFamilyFor, rerouteAnnouncedBy, // the two stdout-fed model facts + the fallback predicate + the PROJECTION family + THE REROUTE THIS RECORD ANNOUNCES (2026-09-13: one implementation for the parse AND the device feed; r2: one rule for "which cap can refuse this turn"; r4: the fact is placed BEFORE its readers, at both feeds)
     poolChooserForModel, poolReadCache, probeUsageForAccountKey,

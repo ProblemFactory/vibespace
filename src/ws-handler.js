@@ -349,6 +349,7 @@ function registerWsHandler(wss, ctx) {
   if (missing.length) throw new Error('[ws-handler] ctx contract violated — missing: ' + missing.join(', '));
   const {
     getDeliver = () => null,
+    roadOf = null,   // r11153 F6 (lane hub-loop-stalls): a conversation's road into the live set (boot-restore) — the layout's shrink keeps the window of one not back yet
     activeSessions, WS_OPEN, broadcastActiveSessions, broadcastToSession, resizeSessionToMin,
     setupSessionPty, reattachLocalPty, ptyQuietSince, refreshWebuiPids, deleteSessionMeta, writeSessionMeta, readSessionMeta, autoResume,
     readLayouts, writeLayouts, getSyncStore, serverSetting, integrationEnabled, agentdRemote, dialBridge,
@@ -1105,7 +1106,7 @@ function registerWsHandler(wss, ctx) {
             // landed the boxless row): `refusedNewcomers` beside `autoSave` (persisted, ≤ 64), a pair leaving it when its newcomer is
             // placed or its kept row is gone from the record (an accepted write below)
             const refusedHere = Array.isArray(layoutData.desktops[desktopId].refusedNewcomers) ? layoutData.desktops[desktopId].refusedNewcomers : [];
-            const v = shrinkVerdict({ prev: stored.windows, next: data.state.windows, evidence: data.evidence, alive: (sid) => activeSessions.has(sid), recent: recentArrivals(desktopId, ws), elsewhere: otherRecords(layoutData, desktopId), showing: (sid) => showingElsewhere(ws, sid), refused: refusedHere });
+            const v = shrinkVerdict({ prev: stored.windows, next: data.state.windows, evidence: data.evidence, alive: (sid) => activeSessions.has(sid) || !!(roadOf && roadOf(sid)), recent: recentArrivals(desktopId, ws), elsewhere: otherRecords(layoutData, desktopId), showing: (sid) => showingElsewhere(ws, sid), refused: refusedHere });
             // THE NEWEST PAIR ALWAYS LANDS (r5 N2 — the r4 acceptance: a length test after the cut froze a full memory): a pair refused
             // again moves to the end, the oldest beyond 64 leaves. WRITTEN WHEN ITS MEMBERSHIP CHANGES, NEVER WHEN ONLY ITS ORDER DOES (r6 —
             // the r5 acceptance: two remembered pairs alternating wrote layouts.json at every refusal): a new pair or an eviction writes once;
