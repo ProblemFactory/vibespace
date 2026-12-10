@@ -755,6 +755,7 @@ const _folds = FOLDS.create();   // THIS module copy's folds (a suite's mutant c
 // manager draws as one card saying a record of that size is not shown here. 64 MiB: the coordinator's word (the kb says why).
 const LINE_BOUND = FOLDS.LINE_BOUND;   // ONE constant (src/transcript-folds.js)
 let lineBound = LINE_BOUND;   // tests only (_setLineBoundForTest)
+const { lineCarry } = require('../line-bound.js');   // row B-54e3: the one carry — the old way's whole-file scan (searchJsonlFull) rides it
 const PARSES = { n: 0, max: 0 };   // the lines these two readers handed to the parse, and the longest (a leg counts them)
 const notReadRecord = (line, bytes) => ({ type: 'system', subtype: 'vs_record_not_read', uuid: `vsnotread-${line}-${bytes}`, line, bytes });
 const parseCounted = (t) => { PARSES.n++; if (t.length > PARSES.max) PARSES.max = t.length; return JSON.parse(t); };
@@ -2014,34 +2015,48 @@ function _matchJsonlLine(raw, line, backend, q) {
   return { line, ts, role, preview, ...(key ? { key } : {}) };
 }
 
-function searchJsonlFull(fp, backend, query, maxResults = 500) {
+// ROW B-54e3 (主开发 r11142 / r11145, lane lg-rewind): THE OLD WAY's SCAN RIDES THE ONE CARRY (src/line-bound.js: the one number,
+// the one carry). A line longer than the line bound — of BYTES — is never decoded, never handed to the pre-filter or the parse and
+// never held whole: its bytes are read, counted and let go, and it is SAID once in the answer (`notRead`: its line and its bytes, the
+// first NOT_READ_MAX in file order, then `notReadMore`: how many more, a count). The lines under it are matched as before, with the
+// same line numbers; a line is decoded whole (a character across two chunks is never cut in two). What the scan holds at once: its
+// one chunk and, of an unfinished line, at most the bound (the carry's heldMax); a line across chunks is handed as ONE buffer of at
+// most the bound. `opts` (tests only): bound, chunk, and `seen` (the carry's heldMax, given back). The time of the pass on the
+// agent's loop is the device op's (E10's block), not this bound's
+const NOT_READ_MAX = 32;
+function searchJsonlFull(fp, backend, query, maxResults = 500, { bound = lineBound, chunk = LINE_INDEX_CHUNK, seen = null } = {}) {
   const q = String(query || '').toLowerCase();
   if (!q) return { matches: [], truncated: false };
   fp = plainJsonlPath(fp);
   const stat = fs.statSync(fp);
   const fd = fs.openSync(fp, 'r');
-  const matches = [];
-  let truncated = false;
+  const matches = [], notRead = [];
+  let truncated = false, full = false, notReadMore = 0, line = 0;
+  const carry = lineCarry({ bound });
+  /** one line's fact, in file order → false once the answer is full (a line past the 500th match: truncated, as before) */
+  const take = (f) => {
+    if (matches.length >= maxResults) { truncated = true; full = true; return false; }
+    const at = line++;
+    if (f.over) { if (notRead.length < NOT_READ_MAX) notRead.push({ line: at, bytes: f.bytes }); else notReadMore++; return true; }
+    const m = _matchJsonlLine(f.line.toString('utf-8').trim(), at, backend, q);
+    if (m) matches.push(m);
+    return true;
+  };
   try {
-    const buf = Buffer.alloc(LINE_INDEX_CHUNK);
-    let pos = 0, line = 0, carry = '';
-    while (pos < stat.size && matches.length < maxResults) {
-      const n = readExactSync(fd, buf, 0, LINE_INDEX_CHUNK, pos);   // r7700: the counted reader — the walk moves by the count
+    const size = Math.max(1, Math.floor(Number(chunk) || LINE_INDEX_CHUNK));
+    const buf = Buffer.alloc(size);
+    let pos = 0;
+    while (pos < stat.size && !full && matches.length < maxResults) {
+      const n = readExactSync(fd, buf, 0, size, pos);   // r7700: the counted reader — the walk moves by the count
       if (n <= 0) break;
-      const text = carry + buf.toString('utf-8', 0, n);
-      const parts = text.split('\n');
-      carry = parts.pop();
-      for (const raw of parts) {
-        if (matches.length >= maxResults) { truncated = true; break; }
-        const m = _matchJsonlLine(raw.trim(), line++, backend, q);
-        if (m) matches.push(m);
-      }
+      for (const f of carry.push(buf.subarray(0, n), pos)) if (!take(f)) break;   // each fact read before the next push (a view of buf)
       pos += n;
     }
-    if (matches.length >= maxResults && pos < stat.size) truncated = true;
-    else if (matches.length < maxResults) { const m = _matchJsonlLine(carry.trim(), line, backend, q); if (m) matches.push(m); }
+    if (matches.length >= maxResults && (pos < stat.size || carry.tail())) truncated = true;   // r11150 (2): an unfinished last line after the last match is said too («past the first N found»)
+    else if (!full && matches.length < maxResults) for (const f of carry.end()) take(f);   // the last line, with no newline after it
   } finally { fs.closeSync(fd); }
-  return { matches, truncated };
+  if (seen && typeof seen === 'object') seen.heldMax = carry.heldMax;
+  return { matches, truncated, ...(notRead.length ? { notRead, notReadMore } : {}) };
 }
 
 // Read raw records for line range [startLine, endLine) by seeking to the
@@ -2618,5 +2633,5 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet,
   jsonlGapInfo,
   readJsonlLineRange,
   scanJsonlUserTurns,
-  searchJsonlFull,
+  searchJsonlFull, NOT_READ_MAX,
 };

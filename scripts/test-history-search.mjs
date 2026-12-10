@@ -1579,6 +1579,118 @@ SECT.push(['㉗', Date.now()]);
     `a jump whose teleport asks nothing (no query base) leaves no hit mark behind (${early.left}); RED (the mark taken after the early return): it lingers for the next jump (${!lingers.left})`, { early, lingers });
 }
 
+console.log('§㉘ THE OLD WAY\'s SCAN AND THE LINE BOUND (row B-54e3, 主开发 r11142 / r11145): a paired machine\'s whole-file scan rides the one carry');
+SECT.push(['㉘', Date.now()]);
+{
+  // (1) A LINE PAST THE BOUND (of bytes) is never decoded, pre-filtered, parsed or held whole: read, counted, let go, said ONCE
+  //     (`notRead`); the lines under it are matched as before, with the line numbers a plain reader gives. RED: today's scan
+  //     (70628e80a), planted — the whole line lowered and parsed, a match inside it answered, nothing said.
+  // (2) THE LAST LINE, past the bound with no newline after it, is said too; THE LIST IS BOUNDED: the first NOT_READ_MAX in file order,
+  //     the rest a count. RED: a copy whose list has no bound.
+  // (3) THE HUB: the agent's answer is ANOTHER PARTY's DATA — its lines become the page's spans only as whole numbers inside the file's
+  //     own lines, in order, at most NOT_READ_MAX, the rest ONE counted span; a bad shape is one span with no place («not read»), never a
+  //     throw and never empty; an older agent's answer (no field) reads as today. REDS: the mapping cut (the long line unsaid); a copy
+  //     that trusts the agent's list (a bad shape unsaid, a list as long as the agent's).
+  // (4) THE PAGE: the counted span joins «and N more». RED: today's words (the count drawn as a span with no count).
+  const BOUND = 64 * 1024, CHUNK = 16 * 1024;
+  const rec = (i, text) => JSON.stringify({ type: 'user', uuid: U(900 + i), timestamp: '2026-12-10T00:00:00Z', message: { role: 'user', content: text } });
+  const fileOf = (name, lines, nl = true) => { const fp = path.join(HOME, `${name}.jsonl`); fs.writeFileSync(fp, lines.join('\n') + (nl ? '\n' : '')); return fp; };
+  const measured = (fn) => {   // the longest string handed to the decoder, the pre-filter's lowering and the parse, while fn runs
+    const mx = { decode: 0, lower: 0, parse: 0 };
+    const P = JSON.parse, L = String.prototype.toLowerCase, D = Buffer.prototype.toString;
+    JSON.parse = function (s, ...a) { if (typeof s === 'string' && s.length > mx.parse) mx.parse = s.length; return P.call(this, s, ...a); };
+    String.prototype.toLowerCase = function () { if (this.length > mx.lower) mx.lower = this.length; return L.call(this); };
+    Buffer.prototype.toString = function (...a) { const s = D.apply(this, a); if (s.length > mx.decode) mx.decode = s.length; return s; };
+    try { return { r: fn(), mx }; } finally { JSON.parse = P; String.prototype.toLowerCase = L; Buffer.prototype.toString = D; }
+  };
+  const TODAY = MUT.load(CX_REL, anchored(CX_SRC, "// ROW B-54e3 (主开发 r11142 / r11145, lane lg-rewind): THE OLD WAY's SCAN RIDES THE ONE CARRY (src/line-bound.js: the one number,\n// the one carry). A line longer than the line bound — of BYTES — is never decoded, never handed to the pre-filter or the parse and\n// never held whole: its bytes are read, counted and let go, and it is SAID once in the answer (`notRead`: its line and its bytes, the\n// first NOT_READ_MAX in file order, then `notReadMore`: how many more, a count). The lines under it are matched as before, with the\n// same line numbers; a line is decoded whole (a character across two chunks is never cut in two). What the scan holds at once: its\n// one chunk and, of an unfinished line, at most the bound (the carry's heldMax); a line across chunks is handed as ONE buffer of at\n// most the bound. `opts` (tests only): bound, chunk, and `seen` (the carry's heldMax, given back). The time of the pass on the\n// agent's loop is the device op's (E10's block), not this bound's\nconst NOT_READ_MAX = 32;\nfunction searchJsonlFull(fp, backend, query, maxResults = 500, { bound = lineBound, chunk = LINE_INDEX_CHUNK, seen = null } = {}) {\n  const q = String(query || '').toLowerCase();\n  if (!q) return { matches: [], truncated: false };\n  fp = plainJsonlPath(fp);\n  const stat = fs.statSync(fp);\n  const fd = fs.openSync(fp, 'r');\n  const matches = [], notRead = [];\n  let truncated = false, full = false, notReadMore = 0, line = 0;\n  const carry = lineCarry({ bound });\n  /** one line's fact, in file order → false once the answer is full (a line past the 500th match: truncated, as before) */\n  const take = (f) => {\n    if (matches.length >= maxResults) { truncated = true; full = true; return false; }\n    const at = line++;\n    if (f.over) { if (notRead.length < NOT_READ_MAX) notRead.push({ line: at, bytes: f.bytes }); else notReadMore++; return true; }\n    const m = _matchJsonlLine(f.line.toString('utf-8').trim(), at, backend, q);\n    if (m) matches.push(m);\n    return true;\n  };\n  try {\n    const size = Math.max(1, Math.floor(Number(chunk) || LINE_INDEX_CHUNK));\n    const buf = Buffer.alloc(size);\n    let pos = 0;\n    while (pos < stat.size && !full && matches.length < maxResults) {\n      const n = readExactSync(fd, buf, 0, size, pos);   // r7700: the counted reader — the walk moves by the count\n      if (n <= 0) break;\n      for (const f of carry.push(buf.subarray(0, n), pos)) if (!take(f)) break;   // each fact read before the next push (a view of buf)\n      pos += n;\n    }\n    if (matches.length >= maxResults && (pos < stat.size || carry.tail())) truncated = true;   // r11150 (2): an unfinished last line after the last match is said too («past the first N found»)\n    else if (!full && matches.length < maxResults) for (const f of carry.end()) take(f);   // the last line, with no newline after it\n  } finally { fs.closeSync(fd); }\n  if (seen && typeof seen === 'object') seen.heldMax = carry.heldMax;\n  return { matches, truncated, ...(notRead.length ? { notRead, notReadMore } : {}) };\n}\n", "const NOT_READ_MAX = 32;   // (kept: the module names it)\nfunction searchJsonlFull(fp, backend, query, maxResults = 500) {\n  const q = String(query || '').toLowerCase();\n  if (!q) return { matches: [], truncated: false };\n  fp = plainJsonlPath(fp);\n  const stat = fs.statSync(fp);\n  const fd = fs.openSync(fp, 'r');\n  const matches = [];\n  let truncated = false;\n  try {\n    const buf = Buffer.alloc(LINE_INDEX_CHUNK);\n    let pos = 0, line = 0, carry = '';\n    while (pos < stat.size && matches.length < maxResults) {\n      const n = readExactSync(fd, buf, 0, LINE_INDEX_CHUNK, pos);   // r7700: the counted reader — the walk moves by the count\n      if (n <= 0) break;\n      const text = carry + buf.toString('utf-8', 0, n);\n      const parts = text.split('\\n');\n      carry = parts.pop();\n      for (const raw of parts) {\n        if (matches.length >= maxResults) { truncated = true; break; }\n        const m = _matchJsonlLine(raw.trim(), line++, backend, q);\n        if (m) matches.push(m);\n      }\n      pos += n;\n    }\n    if (matches.length >= maxResults && pos < stat.size) truncated = true;\n    else if (matches.length < maxResults) { const m = _matchJsonlLine(carry.trim(), line, backend, q); if (m) matches.push(m); }\n  } finally { fs.closeSync(fd); }\n  return { matches, truncated };\n}\n", "today's scan"), 'scan-today');
+  const UNBOUNDED = MUT.load(CX_REL, anchored(CX_SRC, "    if (f.over) { if (notRead.length < NOT_READ_MAX) notRead.push({ line: at, bytes: f.bytes }); else notReadMore++; return true; }\n", "    if (f.over) { notRead.push({ line: at, bytes: f.bytes }); return true; }\n", 'the list with no bound'), 'scan-list');
+  // (1)
+  const BIG = rec(2, 'an old lantern ' + 'x'.repeat(BOUND * 3));
+  const L1 = [rec(0, 'a lantern lit'), rec(1, 'nothing here'), BIG, rec(3, 'the lantern again'), rec(4, 'nothing'), rec(5, 'lantern, the last')];
+  const F1 = fileOf('scan-bound', L1);
+  const want1 = L1.map((l, i) => (l.includes(QK) && Buffer.byteLength(l) <= BOUND ? i : -1)).filter((i) => i >= 0);
+  const seen1 = {};
+  const c1 = measured(() => CX.searchJsonlFull(F1, 'claude', QK, 500, { bound: BOUND, chunk: CHUNK, seen: seen1 }));
+  const t1 = measured(() => TODAY.searchJsonlFull(F1, 'claude', QK, 500));
+  const big = Buffer.byteLength(BIG);
+  ok(J(c1.r.matches.map((m) => m.line)) === J(want1) && J(c1.r.notRead) === J([{ line: 2, bytes: big }]) && c1.r.notReadMore === 0 && c1.r.truncated === false
+     && seen1.heldMax <= BOUND && c1.mx.decode <= BOUND && c1.mx.lower <= BOUND && c1.mx.parse <= BOUND,
+    `(1) a line of ${big} bytes past the bound of ${BOUND} (a chunk of ${CHUNK}): the lines around it matched with a plain reader's numbers (${J(c1.r.matches.map((m) => m.line))}); it is said once (${J(c1.r.notRead)}); the carry held at most ${seen1.heldMax} bytes of a line; the longest decoded ${c1.mx.decode}, lowered ${c1.mx.lower}, parsed ${c1.mx.parse} — none past the bound`, { c1: { ...c1.r, mx: c1.mx }, seen1 });
+  ok((J(t1.r.matches.map((m) => m.line)) !== J(want1) && t1.r.notRead === undefined && t1.mx.parse >= big && t1.mx.lower >= big),
+    `RED (today's scan): a match inside the long line answered (${J(t1.r.matches.map((m) => m.line))}), the line lowered (${t1.mx.lower}) and parsed (${t1.mx.parse}) whole, nothing said (${J(t1.r.notRead)})`);
+  // (2)
+  const L2 = [rec(0, 'a lantern lit'), rec(1, 'the last line, a lantern ' + 'y'.repeat(BOUND * 2))];
+  const F2 = fileOf('scan-last', L2, false);
+  const c2 = CX.searchJsonlFull(F2, 'claude', QK, 500, { bound: BOUND, chunk: CHUNK }), t2 = TODAY.searchJsonlFull(F2, 'claude', QK, 500);
+  const SMALL = 256, L3 = [];
+  for (let i = 0; i < 80; i++) L3.push(i % 2 ? rec(i, 'lantern ' + i) : rec(i, 'z'.repeat(SMALL * 2)));
+  const F3 = fileOf('scan-many', L3);
+  const c3 = CX.searchJsonlFull(F3, 'claude', QK, 500, { bound: SMALL, chunk: 1024 }), u3 = UNBOUNDED.searchJsonlFull(F3, 'claude', QK, 500, { bound: SMALL, chunk: 1024 });
+  const evens = (n) => Array.from({ length: n }, (_, k) => 2 * k);
+  ok(J(c2.matches.map((m) => m.line)) === J([0]) && J(c2.notRead) === J([{ line: 1, bytes: Buffer.byteLength(L2[1]) }])
+     && CX.NOT_READ_MAX === 32 && J(c3.notRead.map((x) => x.line)) === J(evens(32)) && c3.notReadMore === 8 && c3.matches.length === 40,
+    `(2) the last line past the bound with no newline: said (${J(c2.notRead)}), its match not answered; forty lines past the bound: the first ${CX.NOT_READ_MAX} said in file order, ${c3.notReadMore} more counted, the forty matches between them answered`);
+  ok((J(t2.matches.map((m) => m.line)) !== J([0]) && t2.notRead === undefined && u3.notRead.length === 40),
+    `RED: today's scan answers the long last line (${J(t2.matches.map((m) => m.line))}) and says nothing; a list with no bound names all ${u3.notRead.length}`);
+  // r11150 (2): THE ANSWER EXACTLY FULL — the last match on the last whole line with an unfinished line after it: truncated, so the hub's
+  // «past the first N found» names it. RED: the release's rule (only bytes not yet read made it truncated: the unfinished line unsaid)
+  const L4 = [rec(0, 'lantern a'), rec(1, 'lantern b'), rec(2, 'lantern c'), rec(3, 'an unfinished line')];
+  const F4 = fileOf('scan-full', L4, false), F4n = fileOf('scan-full-nl', L4.slice(0, 3));
+  const FULL_RED = MUT.load(CX_REL, anchored(CX_SRC, "    if (matches.length >= maxResults && (pos < stat.size || carry.tail())) truncated = true;   // r11150 (2): an unfinished last line after the last match is said too («past the first N found»)\n    else if (!full && matches.length < maxResults) for (const f of carry.end()) take(f);", "    if (matches.length >= maxResults && pos < stat.size) truncated = true;\n    else if (!full && matches.length < maxResults) for (const f of carry.end()) take(f);", 'the unfinished last line unsaid'), 'scan-full');
+  const c4 = CX.searchJsonlFull(F4, 'claude', QK, 3, { bound: BOUND, chunk: CHUNK }), c4n = CX.searchJsonlFull(F4n, 'claude', QK, 3, { bound: BOUND, chunk: CHUNK });
+  const r4f = FULL_RED.searchJsonlFull(F4, 'claude', QK, 3, { bound: BOUND, chunk: CHUNK });
+  ok(c4.matches.length === 3 && c4.truncated === true && c4n.matches.length === 3 && c4n.truncated === false,
+    `(2b) the answer exactly full (3 of 3) with an unfinished line after its last match: truncated (${c4.truncated}); the same file ending on its last match's newline: not (${c4n.truncated})`);
+  ok(r4f.truncated === false, `RED (the release's rule): the unfinished last line after the 3rd match unsaid (truncated ${r4f.truncated})`);
+  // (3)
+  const hostsOf28 = (ans) => ({ deviceBounded: async () => ({ connect: async () => ({ info: { capabilities: ['transcript-op', 'gap-snap'] } }), transcriptOp: async () => ans }) });
+  const pageWith = async (TSVm, extra, lines = 40) => {
+    try { return await TSVm.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: hostsOf28({ matches: [{ line: 9, ts: 2, role: 'user', preview: 'a lantern' }], truncated: false, ...extra }) })
+      .searchPage({ backend: 'claude', sessionId: CSID, cwd: CWD, host: 'paired-a', memo: {} }, '\u0000device:paired-a', QK, { gap: { totalLines: lines } }); }
+    catch (e) { return { threw: String((e && e.message) || e) }; }
+  };
+  const TSV28 = require(path.join(REPO, SVC_REL));
+  const CUT = MUT.load(SVC_REL, anchored(SVC_SRC, 'notSearched: [...notReadSpans(res, to), ...(', 'notSearched: [...(', 'the mapping cut'), 'map-cut');
+  const TRUST = MUT.load(SVC_REL, anchored(SVC_SRC, '  const notReadSpans = (res, lines) => {\n',
+    "  const notReadSpans = (res) => (Array.isArray(res && res.notRead) ? res.notRead.map((x) => ({ from: x.line, to: x.line + 1, why: 'line-bound' })) : []);\n  const judgedForRed = (res, lines) => {\n", 'the agent trusted'), 'map-trust');
+  const range = (a, b) => Array.from({ length: b - a }, (_, k) => ({ line: a + k, bytes: 70000000 }));
+  const g1 = await pageWith(TSV28, { notRead: [{ line: 4, bytes: 70000000 }], notReadMore: 0 });
+  const g2 = await pageWith(TSV28, { notRead: range(1, 33), notReadMore: 5 });
+  const g3 = await pageWith(TSV28, { notRead: range(0, 100000), notReadMore: 0 }, 200000);
+  const old = await pageWith(TSV28, {});
+  const BADS = { 'not a list': { notRead: 'x' }, 'a line past whole numbers': { notRead: [{ line: 1e21, bytes: 5 }] },
+    'a negative size': { notRead: [{ line: 3, bytes: -1 }] }, 'out of order': { notRead: [{ line: 5, bytes: 9 }, { line: 2, bytes: 9 }] }, 'a line as words': { notRead: [{ line: '3', bytes: 9 }] },
+    'a negative count': { notRead: [{ line: 1, bytes: 9 }], notReadMore: -3 }, 'a count with no line': { notRead: [], notReadMore: 4 } };
+  const bads = {};
+  for (const [k, v] of Object.entries(BADS)) bads[k] = await pageWith(TSV28, v);
+  const badOk = Object.values(bads).every((p) => !p.threw && J(p.notSearched) === J([{ why: 'line-bound' }]));
+  // r11150 (1): AT OR PAST THE HUB's COUNT is TRUE BUT BEYOND (the file grew after the hub counted it): counted, never placed
+  const GROWN = { notRead: [{ line: 4, bytes: 9 }, { line: 45, bytes: 9 }, { line: 47, bytes: 9 }] };
+  const grown = await pageWith(TSV28, GROWN), allPast = await pageWith(TSV28, { notRead: [{ line: 40, bytes: 9 }, { line: 41, bytes: 9 }] });
+  const countPast = await pageWith(TSV28, { notRead: [{ line: 1, bytes: 9 }], notReadMore: 100 }), noCount = await pageWith(TSV28, { notRead: [{ line: 1, bytes: 9 }, { line: 3, bytes: 9 }] }, null);
+  const beyondOk = J(grown.notSearched) === J([{ from: 4, to: 5, why: 'line-bound', bytes: 9 }, { why: 'line-bound', more: 2 }])
+    && J(allPast.notSearched) === J([{ why: 'line-bound' }, { why: 'line-bound', more: 1 }])
+    && J(countPast.notSearched) === J([{ from: 1, to: 2, why: 'line-bound', bytes: 9 }, { why: 'line-bound', more: 100 }])
+    && J(noCount.notSearched) === J([{ why: 'line-bound' }, { why: 'line-bound', more: 1 }]);
+  ok(J(g1.notSearched) === J([{ from: 4, to: 5, why: 'line-bound', bytes: 70000000 }]) && g2.notSearched.length === 33 && J(g2.notSearched[32]) === J({ why: 'line-bound', more: 5 })
+     && g3.notSearched.length === 33 && J(g3.notSearched[32]) === J({ why: 'line-bound', more: 100000 - 32 }) && J(old.notSearched) === '[]' && badOk && beyondOk,
+    `(3) the hub: one line said → one span (${J(g1.notSearched)}); 32 + 5 → 32 spans and one counted (${J(g2.notSearched[32])}); an agent's list of 100000 → 33 (${J(g3.notSearched[32])}); an older agent: none, as today; every bad shape (${Object.keys(bads).join(', ')}) → one span with no place, no throw. r11150 (1) AT OR PAST THE HUB's COUNT, true but beyond: a file grown after the count — its line inside placed, the two past it counted (${J(grown.notSearched)}); all past it (${J(allPast.notSearched)}); a count past the hub's lines (${J(countPast.notSearched)}); no count known — none placed (${J(noCount.notSearched)})`, Object.fromEntries(Object.entries(bads).map(([k, p]) => [k, p.threw || p.notSearched])));
+  const PASTBAD = MUT.load(SVC_REL, anchored(SVC_SRC, '      else beyond++;', '      else return bad;', 'a line past the count judged bad (the first form)'), 'map-pastbad');
+  const grownRed = await pageWith(PASTBAD, GROWN);
+  ok(J(grownRed.notSearched) === J([{ why: 'line-bound' }]), `RED (the first form: a line at or past the hub's count judged a bad shape): the true line inside loses its place — ${J(grownRed.notSearched)}`);
+  const r1 = await pageWith(CUT, { notRead: [{ line: 4, bytes: 70000000 }], notReadMore: 0 });
+  const r2 = await pageWith(TRUST, { notRead: 'x' }), r3 = await pageWith(TRUST, { notRead: range(0, 100000) }, 200000), r4 = await pageWith(TRUST, { notRead: [{ line: 1e21, bytes: 5 }] });
+  ok((J(r1.notSearched) === '[]' && J(r2.notSearched) === '[]' && r3.notSearched.length === 100000 && r4.notSearched[0].from === 1e21),
+    `RED: the mapping cut — the long line unsaid (${J(r1.notSearched)}); the agent trusted — a bad shape unsaid (${J(r2.notSearched)}), a list as long as the agent's (${r3.notSearched.length}), a line outside the file (${r4.notSearched[0] && r4.notSearched[0].from})`);
+  // (4)
+  const SPANS = [{ from: 4, to: 5, why: 'line-bound' }, { from: 9, to: 10, why: 'line-bound' }, { why: 'line-bound', more: 7 }, { from: 30, to: 40, why: 'old-way-cap' }];
+  const W = CS.notSearchedWords(SPANS), WR = (await bundleSearch(anchored(CS_SRC, "export function notSearchedWords(list) {\n  const all = Array.isArray(list) ? list.filter((x) => x && typeof x === 'object') : [];\n  // row B-54e3 (主开发 r11145 (b)): a span with no place and a count (`more`) is lines the hub names by their count only (a paired\n  // machine's scan past its list) — counted into «and N more», never drawn as a span of its own\n  const counted = (x) => !Number.isFinite(x.from) && Number.isSafeInteger(x.more) && x.more > 0;\n  const spans = all.filter((x) => !counted(x)), extra = all.reduce((n, x) => n + (counted(x) ? x.more : 0), 0);\n  if (!spans.length && !extra) return '';\n  const one = (x) => (Number.isFinite(x.from) ? t('lines {from}–{to} ({why})', { from: x.from + 1, to: Number.isFinite(x.to) ? x.to : '…', why: notSearchedWhyWords(x.why) }) : notSearchedWhyWords(x.why));\n  const parts = spans.slice(0, 3).map(one);\n  const rest = Math.max(0, spans.length - 3) + extra;\n  if (rest) parts.push(t('and {n} more', { n: rest }));\n  return t('Not searched: {what}', { what: parts.join('; ') });\n}", "export function notSearchedWords(list) {\n  const spans = Array.isArray(list) ? list.filter((x) => x && typeof x === 'object') : [];\n  if (!spans.length) return '';\n  const one = (x) => (Number.isFinite(x.from) ? t('lines {from}–{to} ({why})', { from: x.from + 1, to: Number.isFinite(x.to) ? x.to : '…', why: notSearchedWhyWords(x.why) }) : notSearchedWhyWords(x.why));\n  const parts = spans.slice(0, 3).map(one);\n  if (spans.length > 3) parts.push(t('and {n} more', { n: spans.length - 3 }));\n  return t('Not searched: {what}', { what: parts.join('; ') });\n}", 'the count unsaid'))).notSearchedWords(SPANS);
+  ok(W === 'Not searched: lines 5–5 (too long to read); lines 10–10 (too long to read); lines 31–40 (past the first 500 found); and 7 more',
+    `(4) the page: the counted span joins «and N more» — «${W}»`);
+  ok((!/and 7 more/.test(WR)), `RED (today's words): «${WR}»`);
+}
+
 SECT.push(['end', Date.now()]);
 console.log(`  NOTE ⏱ sections (ms): ${SECT.slice(0, -1).map(([k, at], i) => `${k} ${SECT[i + 1][1] - at}`).join(' · ')}`);
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);

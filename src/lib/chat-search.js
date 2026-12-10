@@ -64,11 +64,16 @@ export function notSearchedWhyWords(why) {
 }
 /** «Not searched: lines a–b (why); …» — the spans the hub named (three, then how many more), or '' */
 export function notSearchedWords(list) {
-  const spans = Array.isArray(list) ? list.filter((x) => x && typeof x === 'object') : [];
-  if (!spans.length) return '';
+  const all = Array.isArray(list) ? list.filter((x) => x && typeof x === 'object') : [];
+  // row B-54e3 (主开发 r11145 (b)): a span with no place and a count (`more`) is lines the hub names by their count only (a paired
+  // machine's scan past its list) — counted into «and N more», never drawn as a span of its own
+  const counted = (x) => !Number.isFinite(x.from) && Number.isSafeInteger(x.more) && x.more > 0;
+  const spans = all.filter((x) => !counted(x)), extra = all.reduce((n, x) => n + (counted(x) ? x.more : 0), 0);
+  if (!spans.length && !extra) return '';
   const one = (x) => (Number.isFinite(x.from) ? t('lines {from}–{to} ({why})', { from: x.from + 1, to: Number.isFinite(x.to) ? x.to : '…', why: notSearchedWhyWords(x.why) }) : notSearchedWhyWords(x.why));
   const parts = spans.slice(0, 3).map(one);
-  if (spans.length > 3) parts.push(t('and {n} more', { n: spans.length - 3 }));
+  const rest = Math.max(0, spans.length - 3) + extra;
+  if (rest) parts.push(t('and {n} more', { n: rest }));
   return t('Not searched: {what}', { what: parts.join('; ') });
 }
 /** a conversation searched TODAY's way (a paired machine's, ruling (1); one with no file here) — what that way leaves out */
