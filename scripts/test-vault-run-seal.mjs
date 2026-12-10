@@ -34,6 +34,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST after node's own (§113)
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 import { require, REPO, R, pass, fail, ok, editAnchor, sleep, DOOR, VR, ROOT, SUITE_HOME, SUITE_ENV, M, PW, VALUE, SHORT, BIN, PRINTER, CURL, WCURL, NODE, GHBIN, WSEAL, NOTYET, EventEmitter, leaks, CALLER, world, cardsOf, waitCardOrEnd, waitCard, runAnswered, openRow, ENV, auditOf, runLines, runDirs, alive, SRCD, doorCopy } from './vault-run-world.mjs';   // THE ONE WORLD of the three suites (B-54a9, 主开发 r4355)
 console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program on the card (the security review)');
 {
@@ -888,7 +889,7 @@ console.log('⑪ THE OWN ROAD (lane vault-agent-own) — what an agent stored it
   const NOWHERE = DOOR.SEAL_NOWHERE;
   const REAL = DOOR.rootOwnedNoWrite;                     // the ACTUAL ownership predicate (uid 0 && no group/other write)
   const GHSHA = VR.knownToolOf('gh').toolSha256;          // the pinned tool digest
-  const capOf = () => { let cap = null; const spawn = (cmd, args, opts) => { cap = { cmd, cmdTarget: (() => { try { return fs.readlinkSync(cmd); } catch { return null; } })(), args, env: opts.env, cwd: opts.cwd, argv0: opts.argv0, detached: opts.detached, stdio: opts.stdio }; const c = new EventEmitter(); c.pid = 99001; c.stdout = new EventEmitter(); c.stdout.destroy = () => {}; c.stderr = new EventEmitter(); c.stderr.destroy = () => {}; c.stdin = null; setImmediate(() => { c.emit('exit', 0, null); c.emit('close', 0, null); }); return c; }; return { get: () => cap, spawn }; };
+  const capOf = () => { let cap = null; const spawn = (cmd, args, opts) => { cap = { cmd, cmdTarget: (() => { try { return fs.readlinkSync(cmd); } catch { return null; } })(), args, env: opts.env, cwd: opts.cwd, argv0: opts.argv0, detached: opts.detached, stdio: opts.stdio }; const c = new EventEmitter(); c.pid = noProcessPid(99001); c.stdout = new EventEmitter(); c.stdout.destroy = () => {}; c.stderr = new EventEmitter(); c.stderr.destroy = () => {}; c.stdin = null; setImmediate(() => { c.emit('exit', 0, null); c.emit('close', 0, null); }); return c; }; return { get: () => cap, spawn }; };
   // a uid-owned dir holding a fake gh; the door (REAL ownership) sees it as replaceable, so the digest gate runs — an injected
   // toolDigest returns the PIN for this exact path (the fake "matches", runs ok:own), a different sha for anything else.
   const GHREAL = path.join(ROOT, 'ghreal'); fs.mkdirSync(GHREAL, { recursive: true });
@@ -958,7 +959,7 @@ console.log('⑪ THE OWN ROAD (lane vault-agent-own) — what an agent stored it
       return { ok: [r0, r1, r2, r3].every((r) => r && r.ok), same: !!P0.get() && [P1, P2, P3].every((P) => shapeOf(P.get()) === shapeOf(P0.get())), sets: JSON.stringify(sets), argv0: P1.get() && P1.get().argv0, cmd: P1.get() && P1.get().cmd, cmds: [P0, P1, P2, P3].map((P) => P.get() && P.get().cmd), names: P1.get() && P1.get().cmdTarget, placed, n0, n1, tries };
     };
     const L = await legOf(DOOR);
-    ok(L.ok && L.same && L.sets === JSON.stringify([['lowered', 99001, 5]]) && /^\/proc\/\d+\/fd\/\d+$/.test(L.cmd || '') && /\/gh$/.test(L.argv0 || ''),
+    ok(L.ok && L.same && L.sets === JSON.stringify([['lowered', noProcessPid(99001), 5]]) && /^\/proc\/\d+\/fd\/\d+$/.test(L.cmd || '') && /\/gh$/.test(L.argv0 || ''),
       `B-7f18: handed the start's step, the run's spawn is the release's own, byte for byte (the hashed inode «${L.cmd}», argv[0] the tool's path, the same env and options) and its child is set 5 below the hub ONCE, after the spawn — none handed: no set; a verdict that throws: no set; a refused set: the run ran`, L);
     // r5888 THE PLACEMENT AT WILL: descriptors held over the first run and freed before the next move the next run's program fd number. The leg reads the same
     // spawn (the same file named, the /proc form) — and the leg as it read before (the number compared) goes RED on it, as it did under load
@@ -1106,9 +1107,9 @@ console.log('⑪ THE OWN ROAD (lane vault-agent-own) — what an agent stored it
   // so 20 parallel own runs from one conversation spawn exactly RUNS_PER_CALLER (4) and the rest are too_many_runs by name (base:
   // the digest await sat between the cap check and runs.add, so all 20 saw callerRuns 0 and spawned).
   {
-    const realKill = process.kill; process.kill = function (pid, sig) { if (typeof pid === 'number' && pid < 0 && -pid >= 93000 && -pid < 96000) return true; return realKill.call(process, pid, sig); };   // the fakes' pids are not ours: the door's group kill at their end is caught here (lane lg-vault-file's read: a real group with that id would have died)
+    const realKill = process.kill; process.kill = function (pid, sig) { if (typeof pid === 'number' && pid < 0 && -pid >= noProcessPid(93000) && -pid < noProcessPid(96000)) return true; return realKill.call(process, pid, sig); };   // the fakes' pids are not ours: the door's group kill at their end is caught here (lane lg-vault-file's read: a real group with that id would have died)
     let spawns = 0;
-    const capSpawn = (cmd, args, opts) => { spawns++; const c = new EventEmitter(); c.pid = 93000 + spawns; c.stdout = new EventEmitter(); c.stdout.destroy = () => {}; c.stderr = new EventEmitter(); c.stderr.destroy = () => {}; c.stdin = null; setImmediate(() => { c.emit('exit', 0, null); c.emit('close', 0, null); }); return c; };
+    const capSpawn = (cmd, args, opts) => { spawns++; const c = new EventEmitter(); c.pid = noProcessPid(93000 + spawns); c.stdout = new EventEmitter(); c.stdout.destroy = () => {}; c.stderr = new EventEmitter(); c.stderr.destroy = () => {}; c.stdin = null; setImmediate(() => { c.emit('exit', 0, null); c.emit('close', 0, null); }); return c; };
     const dCap = mkGh({ spawnImpl: capSpawn, agentEnv: () => ({ ...SUITE_ENV, HOME: SUITE_HOME, PATH: [GHREAL, '/usr/bin', '/bin'].join(':') }) });
     const runs20 = await Promise.all(Array.from({ length: 20 }, () => dCap.run({ caller: sw.caller, args: ['--env', 'GH_TOKEN=vault://agent:conv-1/gh-token', '--', GHREAL_GH, 'issue', 'list'], cwd: sw.work })));
     const ran = runs20.filter((r) => r.ok).length, capped = runs20.filter((r) => !r.ok && r.code === 'too_many_runs').length;
@@ -1215,10 +1216,10 @@ console.log('⑪ THE OWN ROAD (lane vault-agent-own) — what an agent stored it
 
   // ── ROUND 15 ITEM 4 (MINOR): the PER-CALLER cap is checked BEFORE the hash — an over-cap call never hashes ──
   {
-    const realKill = process.kill; process.kill = function (pid, sig) { if (typeof pid === 'number' && pid < 0 && -pid >= 93000 && -pid < 96000) return true; return realKill.call(process, pid, sig); };   // the fakes' pids are not ours: the door's group kill at their end is caught here (lane lg-vault-file's read: a real group with that id would have died)
+    const realKill = process.kill; process.kill = function (pid, sig) { if (typeof pid === 'number' && pid < 0 && -pid >= noProcessPid(93000) && -pid < noProcessPid(96000)) return true; return realKill.call(process, pid, sig); };   // the fakes' pids are not ours: the door's group kill at their end is caught here (lane lg-vault-file's read: a real group with that id would have died)
     let hashes = 0; const kids = [];
     const countingDigest = (fd) => { hashes++; return digestVouch(fd); };
-    const holdSpawn = () => { const c = new EventEmitter(); c.pid = 95000 + kids.length; c.stdout = new EventEmitter(); c.stdout.destroy = () => {}; c.stderr = new EventEmitter(); c.stderr.destroy = () => {}; c.stdin = null; kids.push(c); return c; };   // never closes ⇒ the run stays in `runs`
+    const holdSpawn = () => { const c = new EventEmitter(); c.pid = noProcessPid(95000 + kids.length); c.stdout = new EventEmitter(); c.stdout.destroy = () => {}; c.stderr = new EventEmitter(); c.stderr.destroy = () => {}; c.stdin = null; kids.push(c); return c; };   // never closes ⇒ the run stays in `runs`
     const dH = sw.mk(DOOR, { isRootOwned: REAL, toolDigest: countingDigest, toolSealed: sealedVouch, spawnImpl: holdSpawn, agentEnv: () => ({ ...SUITE_ENV, HOME: SUITE_HOME, PATH: [GHREAL, '/usr/bin', '/bin'].join(':') }) });
     const prime = Array.from({ length: 4 }, () => dH.run({ caller: sw.caller, args: ['--env', 'GH_TOKEN=vault://agent:conv-1/gh-token', '--', GHREAL_GH, 'issue', 'list'], cwd: sw.work }));
     for (let i = 0; i < 300 && dH.running() < 4; i++) await sleep(10);   // each run waits for its scrubber worker before its child spawns (lane lg-vault-file, the scan off the loop): the four are in `runs` within milliseconds, not turns
@@ -1470,7 +1471,7 @@ console.log('⑪ THE OWN ROAD (lane vault-agent-own) — what an agent stored it
     for (const row of VR.KNOWN_TOOLS) {
       if (!VR.TOOL_HOME_SEAL[row.name] || !ARGS[row.name]) { measured[row.name] = -1; why[row.name] = !VR.TOOL_HOME_SEAL[row.name] ? 'no census entry (src/vault-run.js TOOL_HOME_SEAL)' : 'no census command (this leg\'s ARGS)'; continue; }   // a NEW row fails BY NAME, never a TypeError
       let cap = null;
-      const spawn = (cmd, args, opts) => { cap = { cmd, args, env: opts.env }; const c = new EventEmitter(); c.pid = 99013; c.stdout = new EventEmitter(); c.stdout.destroy = () => {}; c.stderr = new EventEmitter(); c.stderr.destroy = () => {}; c.stdin = null; setImmediate(() => { c.emit('exit', 0, null); c.emit('close', 0, null); }); return c; };
+      const spawn = (cmd, args, opts) => { cap = { cmd, args, env: opts.env }; const c = new EventEmitter(); c.pid = noProcessPid(99013); c.stdout = new EventEmitter(); c.stdout.destroy = () => {}; c.stderr = new EventEmitter(); c.stderr.destroy = () => {}; c.stdin = null; setImmediate(() => { c.emit('exit', 0, null); c.emit('close', 0, null); }); return c; };
       const isGh = row.name === 'gh';
       const tool = isGh ? GHREAL_GH : path.join(CB, row.name);
       if (!isGh) fs.writeFileSync(tool, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
