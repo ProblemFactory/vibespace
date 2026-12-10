@@ -557,7 +557,13 @@ const noAnswer = (r) => !(r.code === 0 || r.code === 1);
 // no answer. found (0) is read as it stands; a clean none prints nothing.
 const errOf = (r) => String((r && (r.stderr !== undefined ? r.stderr : r.err)) || '');
 const cleanNone = (r) => r.code !== 1 || !errOf(r).trim();
-const ownedP = async (sp, rung2, ask = () => { }, own = new Set(), run = runChildP) => { ask('fuser'); const r = await run('fuser', [sp], 2000); if (r.code === 0) return r.out.trim().length > 0; if (noAnswer(r)) return null; if (!rung2) return false; ask('pgrep'); const g = await run('pgrep', ['-f', sp], 2000); return noAnswer(g) || !cleanNone(g) ? null : g.code === 0 && g.out.split('\n').some((x) => x.trim() && !own.has(Number(x))); };
+// 主开发 r10987 (lane hub-loop-stalls): A RUNG THAT IS NOT THERE IS NOT A RUNG THAT DID NOT ANSWER — a first rung whose program is NOT FOUND on
+// this machine (the start's own word, ENOENT: runChild's answer and the starter's read alike, by programMissing) is no silent rung. AT THE
+// RE-PROBE ONLY (`missingFirst`, its one caller) the second rung is then asked and its clean «none» stands, its «found» too — as the release
+// did, so a hub machine with no fuser still records stopped the conversations that ended while it was down. A first rung that IS there and gave
+// no answer stays no answer (T1); both rungs missing: no answer; the ladder's reader passes nothing — both rungs must answer before it ends a session
+const programMissing = (r) => !!r && r.code === 'ENOENT';
+const ownedP = async (sp, rung2, ask = () => { }, own = new Set(), run = runChildP, { missingFirst = false } = {}) => { ask('fuser'); const r = await run('fuser', [sp], 2000); if (r.code === 0) return r.out.trim().length > 0; if (noAnswer(r) && !(missingFirst && programMissing(r))) return null; if (!rung2) return false; ask('pgrep'); const g = await run('pgrep', ['-f', sp], 2000); return noAnswer(g) || !cleanNone(g) ? null : g.code === 0 && g.out.split('\n').some((x) => x.trim() && !own.has(Number(x))); };
 // r10662 (b), r10686 (lane hub-loop-stalls): THE ONE WALK's two calls (the PURE reads of their answers: above create). A call's names
 // at most WALK_ARGS_BYTES (walkCalls: more is split, one walk a call, in turn — never two walks at once); each call's bound the walk's
 // own (ONE_WALK_MS; env VIBESPACE_ONE_WALK_MS for a suite) and never past the pass's cap (`until`): a call the cap leaves no time is
@@ -1416,7 +1422,7 @@ async function reprobePass(onlyKeys = null) {
   for (const [sockFile, p] of [...pendingProbes]) { // 1. is the socket alive — four at a time, like the boot's probes
     if (activeSessions.get(p.id) !== p.session) { pendingProbes.delete(sockFile); continue; } // ended or replaced meanwhile (a Terminate): nothing left to settle
     if (p.q.has('alive')) asks.push(async () => {
-      const v = await ownedP(p.socketPath, true, () => { }, own, starterP);
+      const v = await ownedP(p.socketPath, true, () => { }, own, starterP, { missingFirst: true });   // r10987: a first rung not there lets the second rung answer
       if (v === true) p.q.delete('alive');
       else if (v === false && activeSessions.get(p.id) === p.session) { if (factsCut && !factsInFlight.has(p.wid)) { p.cut = true; return; } const f = await deadFactsWithin(p.wid); if (f === null) { factsCut = true; p.cut = true; if (!factsCutSaid.has(sockFile)) { factsCutSaid.add(sockFile); say(`${sockFile}: its run's own wrapper file did not answer within ${DEAD_FACTS_BOUND_MS / 1000} s — it stays waiting (asked again at the next try; never retired on a read that did not answer)`); } return; } p.cut = false; const rk = await runKeptWithin(sockFile); if (activeSessions.get(p.id) !== p.session) return; retireDeadSocket(sockFile, p.socketPath, f, rk); unadopt(p.id, p.session); pendingProbes.delete(sockFile); tally.dead.push(sockFile); }
     });
@@ -2471,6 +2477,6 @@ module.exports = { create, lastApiKeySource, restoreBufOf, restoreCatchUp, heldO
   followHolder: (...a) => (liveFollowHolder ? liveFollowHolder(...a) : Promise.resolve(false)),
   keptRecordOf: (...a) => (liveKeptRecordOf ? liveKeptRecordOf(...a) : Promise.resolve(null)) };   // B-4373 slice 1a: the move's judge reads the last wrapper's id from it // r5; poolFallbackOf (B-d578 F2): the two held-origin helpers are PURE over a meta + store (test-codex-pool §R17b)
 // B-0bd4 U2: the may-run reason, its PURE record, and the running hub's writer of it (null before a create, or when none ran)
-Object.assign(module.exports, { oneWalk: { ONE_WALK_MS, WALK_ARGS_BYTES, walkCalls, fuserBlocks, pgrepHeld, ereQuote } });   // r10686: the one walk's PURE reads (test-boot-probe-one-walk)
+Object.assign(module.exports, { oneWalk: { ONE_WALK_MS, WALK_ARGS_BYTES, walkCalls, fuserBlocks, pgrepHeld, ereQuote, programMissing } });   // r10686: the one walk's PURE reads (test-boot-probe-one-walk)
 Object.assign(module.exports, { STOP_MAY_RUN, mayRunRecordOf, keepMayRunNow: (sockFile, meta, mark) => (liveKept ? liveKept.keepMayRun(sockFile, meta, mark) : Promise.resolve(null)),
   dropMayRunNow: (backend, id) => (liveKept ? liveKept.dropMayRunOf(backend, id) : Promise.resolve(null)) });   // r7941 (4): the spawn's road at an admitted Resume

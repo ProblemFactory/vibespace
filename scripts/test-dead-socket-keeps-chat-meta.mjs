@@ -830,7 +830,7 @@ await section('§12 THE RE-ATTACH LADDER\'s END (主开发 r6507 / r6510) — bo
       { none, ownerF, ownerG, onlyOwn, silentF, silentG });
     // RED: the release's two rungs (ownedP let pgrep's «none» stand after a silent fuser — r10889 T1 carried law 1 into ownedP itself) read a
     // silent fuser + pgrep's «none» as nobody — the ladder would END a session on it
-    const BRX = require(MUTX.write('src/server/boot-restore.js', editAnchor(read('src/server/boot-restore.js'), 'if (noAnswer(r)) return null; if (!rung2) return false;', 'if (!rung2) return noAnswer(r) ? null : false;', 'src/server/boot-restore.js'), 'ladder-release-two-rungs'));
+    const BRX = require(MUTX.write('src/server/boot-restore.js', editAnchor(read('src/server/boot-restore.js'), 'if (noAnswer(r) && !(missingFirst && programMissing(r))) return null; if (!rung2) return false;', 'if (!rung2) return noAnswer(r) ? null : false;', 'src/server/boot-restore.js'), 'ladder-release-two-rungs'));
     const AX = BRX.create({ rootDir: W.d, PORT: 0, BUFFERS_DIR: W.BUF, META_DIR: W.META, SOCKETS_DIR: W.SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '', activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => {}, setupSessionPty: () => {}, readSessionMeta: () => null, writeSessionMeta: () => {}, deleteSessionMeta: () => {}, broadcastToSession: () => {}, broadcastActiveSessions: () => {}, refreshWebuiPids: () => {}, sbNoteServerOp: () => {}, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => {} });
     void AX; table = { fuser: { timedOut: true }, pgrep: { code: 1, stdout: '' } };
     const redSilent = await OPS.provide({}).socketOwnedNow(sp);
