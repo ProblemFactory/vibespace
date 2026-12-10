@@ -342,7 +342,8 @@ function renderCard(app, root, j, { compact, refresh, archived = false }) {
   el.appendChild(l1);
   // a FAILED row says why (rule 4): the exit code rides stateLine, the last
   // non-empty log line is the actionable fact — shown in the compact rail too
-  const lastLine = ['failed', 'missed', 'interrupted'].includes(j.state) && j.run && j.run.lastLine ? j.run.lastLine : '';
+  const ended = ['failed', 'missed', 'interrupted'].includes(j.state) && !!j.run;
+  const lastLine = ended && j.run.lastLine ? j.run.lastLine : ended && j.run.lastLineNot ? t('Its last line could not be read') : '';   // 主开发 r11030 (1): not read is never an empty row
   // B-2c5c (r1263): a job whose main is (or was) VibeSpace itself says so on its card, compact too — a service no longer wanted up
   // because a restart would start a second VibeSpace, and (4c) a VibeSpace running under this job's memory bound (it ends WITH its
   // conversations when it passes the bound)
@@ -354,7 +355,7 @@ function renderCard(app, root, j, { compact, refresh, archived = false }) {
   const tornNote = j.run && j.run.tornRecord ? (compact ? t('Its process record is torn: Stop it to end that run') : t('Its process record is torn: VibeSpace cannot tell whether that run still runs — Stop it to end that run')) : '';
   if (!compact || j.progress || lastLine || hubNote || pubNote || tornNote) {
     const l2 = document.createElement('div'); l2.className = 'jobs-card-l2';
-    if (lastLine) { const ll = document.createElement('span'); ll.className = 'jobs-lastline'; ll.textContent = lastLine; ll.title = lastLine; l2.appendChild(ll); }
+    if (lastLine) { const ll = document.createElement('span'); ll.className = 'jobs-lastline'; ll.textContent = lastLine; ll.title = j.run.lastLine ? lastLine : String(j.run.lastLineNot || lastLine); l2.appendChild(ll); }
     if (hubNote) { const hn = document.createElement('span'); hn.className = 'jobs-note'; hn.textContent = hubNote; l2.appendChild(hn); }
     if (pubNote) { const pn = document.createElement('span'); pn.className = 'jobs-note'; pn.textContent = pubNote; l2.appendChild(pn); }
     if (tornNote) { const tn = document.createElement('span'); tn.className = 'jobs-note'; tn.textContent = tornNote; l2.appendChild(tn); }
@@ -592,6 +593,8 @@ async function expandDetail(app, el, j, refresh) {
   if (job.logTail) { const lt = document.createElement('pre'); lt.className = 'jobs-log'; lt.textContent = job.logTail; d.appendChild(lt); }
   // a cleared job's run log is WITHHELD, and says so (never an empty space that reads "no output")
   else if (job.logWithheld) { const lw = document.createElement('div'); lw.className = 'jobs-meta rc-cleared jobs-log-withheld'; lw.textContent = t('The log is hidden — this job’s content was cleared'); d.appendChild(lw); }
+  // 主开发 r11030 (1): a tail that could not be read SAYS so (its cause in the hint) — never an empty space that reads «no output»
+  else if (job.logNotRead) { const ln = document.createElement('div'); ln.className = 'jobs-meta jobs-log-notread'; ln.textContent = t('The log could not be read just now — open it again'); ln.title = String(job.logNotRead); d.appendChild(ln); }
 }
 
 function openCreateDialog(app, onDone) {

@@ -7330,6 +7330,8 @@ export default {
   "several entries share that time — reopen the window and try again": "有几条记录的时间完全相同，请重新打开窗口后再试",
   "Replace this item’s text — it keeps its place and time": "替换这一项的文字——它保留原来的位置和时间",
   "The log is hidden — this job’s content was cleared": "日志已隐藏——这个任务的内容已被清除",
+  "Its last line could not be read": "最后一行未能读取",
+  "The log could not be read just now — open it again": "日志暂时无法读取——请重新打开",
   "From storage: {name} (custom client {client}…, {email})": "来自存储：{name}（自定义客户端 {client}…，{email}）",
   "From storage: {name} (custom client {client}…)": "来自存储：{name}（自定义客户端 {client}…）",
   "The server copies this storage mount’s client id and secret onto the account — the secret never passes through this page. The account then signs in under that client.": "服务器会把这个存储挂载的 client id 和 secret 复制到账号上 —— secret 不经过这个页面。之后账号就用这个客户端登录。",

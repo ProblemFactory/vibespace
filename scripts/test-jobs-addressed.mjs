@@ -403,7 +403,7 @@ const CLASS = {
   '_stopDoubt#2': 'event', '_clearBefore#1': 'event', '_refuseRun#1': 'alarm', '_settleWait#1': 'event', '_vaultRefuse#1': 'alarm',   // B-a08e: the vault refusal (failed) is _vaultRefuse's, reached from the gate and from a Deny
   '_waitFor#1': 'event', '_bootAdoptOne#1': 'event', '_bootNoExit#1': 'alarm', '_bootNoExit#2': 'alarm', '_bootNoExit#3': 'event',
   '_parkForMemory#1': 'alarm', '_finalizeRun#1': 'event', '_finalizeRun#2': 'event', '_finalizeRun#3': 'event', '_finalizeRun#4': 'alarm',
-  '_finalizeRun#5': 'end', '_sweepPass#1': 'event', '_sweepPass#2': 'event', '_sweepPass#3': 'event', '_untilScan#1': 'event', '_cronTick#1': 'alarm',
+  '_finalizeRun#5': 'end', '_sweepPass#1': 'event', '_sweepPass#2': 'event', '_sweepPass#3': 'event', '_untilScan#1': 'event', '_untilSeen#1': 'event', '_cronTick#1': 'alarm',
   // B-2c5c: _hubMainDown#1 = a hub-main service not restarted by itself (its end, or the next hub's boot: said, never a failure);
   // _sweepPass#1 = a hub-main run's wrapper gone while its main (this hub) runs — not ended (said once)
   '_hubMainDown#1': 'event',
@@ -521,7 +521,8 @@ const DRIVERS = {
   '_sweepPass#1': async () => { const j = svc('drv-hub-main-wrapper-gone'); run0(j); j.state = 'up'; const keep = new Map(jm.jobs); jm.jobs.clear(); jm.jobs.set(j.id, j); const un = stub(jm, { _readStamp: () => ({ pid: 999999 }), _verifyAlive: () => false, _readExit: () => null, _hubIsMain: () => true, _ctlJson: () => null, _serviceDoor: () => { }, _listenPass: async () => { } }); try { await jm._sweepPass(); } catch { } un(); for (const [k, v] of keep) jm.jobs.set(k, v); return j; },   // B-2c5c unit 2
   '_sweepPass#2': async () => { const j = task('drv-panel-expired'); j.interaction = { pending: { version: 1, timeoutS: 1, postedAt: Date.now() - 5000, panel: { blocks: [] } }, answers: [] }; j.state = 'awaiting-user'; const keep = new Map(jm.jobs); jm.jobs.clear(); jm.jobs.set(j.id, j); const un = stub(jm, { _readStamp: () => null, _serviceDoor: () => { }, _listenPass: async () => { } }); try { await jm._sweepPass(); } catch { } un(); for (const [k, v] of keep) jm.jobs.set(k, v); return j; },
   '_sweepPass#3': async () => { const j = svc('drv-reap-dropped'), r = run0(j, { endedAt: Date.now(), _reap: { last: { why: 'survived', n: 2 }, n: 2 } }); const keep = new Map(jm.jobs); jm.jobs.clear(); jm._reapLater.set(r, { job: j, tries: 99 }); const un = stub(jm, { _reapScope: async () => false, _runScope: () => SCOPE, _serviceDoor: () => { }, _readStamp: () => null }); try { await jm._sweepPass(); } catch { } un(); jm._reapLater.delete(r); for (const [k, v] of keep) jm.jobs.set(k, v); return j; },
-  '_untilScan#1': async () => { const j = task('drv-until'), r = run0(j); j.untilOutput = 'READY'; const ud = path.join(tmp, 'until'); fs.mkdirSync(ud, { recursive: true }); fs.writeFileSync(path.join(ud, 'current.log'), 'booting\nREADY now\n'); const un = stub(jm, { _ctlDir: () => ud }); try { jm._untilScan(j, r); } catch (e) { console.error('    (until driver: ' + e.message + ')'); } un(); return j; },
+  '_untilScan#1': async () => { const j = task('drv-until-unread'), r = run0(j); j.untilOutput = 'READY'; const un = stub(jm, { _logWindow: async () => ({ ok: false, code: 'EIO', words: 'the log could not be read (EIO)' }) }); try { jm._untilScan(j, r); for (let n = 0; n < 200 && !r._untilUnreadSaid; n++) await new Promise((x) => setTimeout(x, 5)); } catch (e) { console.error('    (until driver: ' + e.message + ')'); } un(); return j; },   // 主开发 r11030 (1): the scan's failed read SAID once (its read off the loop)
+  '_untilSeen#1': async () => { const j = task('drv-until'), r = run0(j); j.untilOutput = 'READY'; const ud = path.join(tmp, 'until'); fs.mkdirSync(ud, { recursive: true }); fs.writeFileSync(path.join(ud, 'current.log'), 'booting\nREADY now\n'); const un = stub(jm, { _ctlDir: () => ud }); try { jm._untilScan(j, r); for (let n = 0; n < 200 && !j._untilHit; n++) await new Promise((x) => setTimeout(x, 5)); } catch (e) { console.error('    (until driver: ' + e.message + ')'); } un(); for (const t of j._killSteps || []) clearTimeout(t); return j; },   // r11030 (1): the marker met when the read LANDS (its judgement moved to _untilSeen)
   '_cronTick#1': async () => { const j = mkJob(jm, { kind: 'cron', name: 'drv-missed', schedule: { at: Date.now() + 3600e3 }, catchUp: 'none', action: { type: 'notify', text: 'drv' } }); j.nextFireAt = Date.now() - 600000; const keep = new Map(jm.jobs); jm.jobs.clear(); jm.jobs.set(j.id, j); try { await jm._cronTick(); } catch { } for (const [k, v] of keep) jm.jobs.set(k, v); return j; },
   '_fireCron#1': async () => { const j = mkJob(jm, { kind: 'cron', name: 'drv-fire', schedule: { everyMs: 3600e3 }, action: { type: 'notify', text: 'post the digest' } }); jm._fireCron(j, 'cron'); return j; },
   'setMemory#1': async () => { const j = task('drv-memory'); jm.setMemory(j, '2G', { byUser: true }); return j; },
@@ -1156,29 +1157,31 @@ for (const [n, plant] of MUT.slice(0, 4)) ok((plant.jobs || plant.routes || plan
 // SHORT moves its cursor by the bytes READ — a zero count moves nothing, a short count only what it read — so the marker in the
 // unread bytes is found on the next tick. RED CONTROL: the release's cursor (by the length asked) passes the marker for good
 {
-  const untilLeg = (JM, tag) => {
+  const untilLeg = async (JM, tag) => {
+    // 主开发 r11030 (1): the scan reads OFF THE LOOP (the engine's `logFs` seam) — this stand-in layer answers each read's count by
+    // the plan (0: a zero count; n: at most n bytes); the scan's answer is judged when it lands (awaited here)
+    const body = Buffer.from('boot\nREADY\n'); let plan = [];
+    const logFs = {
+      open: async () => ({ stat: async () => ({ size: body.length, ino: 1, dev: 1 }), close: async () => { },
+        read: async (b, off, len, pos) => { let n = Math.max(0, Math.min(len, body.length - pos)); if (plan.length) { const c = plan.shift(); n = c > 0 ? Math.min(c, n) : 0; } if (n) body.copy(b, off, pos, pos + n); return { bytesRead: n, buffer: b }; } }),
+      stat: async () => ({ size: body.length, ino: 1, dev: 1 }),
+    };
     const m = new JM({ dataDir: path.join(tmp, 'jobs-short-' + tag), broadcast() { }, log() { }, notifyUser() { return { ok: true }; },
-      deliverToConversation: async () => ({ ok: true, lane: 'message', peerName: 'x' }), groupNotifyFor: () => null, notifyGlobal: () => true, peerReachable: () => true });
+      deliverToConversation: async () => ({ ok: true, lane: 'message', peerName: 'x' }), groupNotifyFor: () => null, notifyGlobal: () => true, peerReachable: () => true, logFs });
     m.init(); for (const t of m._timers || []) clearInterval(t);   // ready, its timers off (as the suite's other engines)
     const j = mkJob(m, { kind: 'task', name: 'drv-until-short-' + tag }), r = run0(j); j.untilOutput = 'READY';
-    const ud = path.join(tmp, 'until-short-' + tag); fs.mkdirSync(ud, { recursive: true });
-    const logF = path.join(ud, 'current.log'); fs.writeFileSync(logF, 'boot\nREADY\n');
-    const un = stub(m, { _ctlDir: () => ud });
-    const ro = fs.openSync, rr = fs.readSync, fds = new Set(); let plan = [];
-    fs.openSync = function (f, ...a) { const fd = ro.call(this, f, ...a); if (String(f) === logF) fds.add(fd); return fd; };
-    fs.readSync = function (fd, b, off, len, pos, ...a) { if (fds.has(fd) && plan.length) { const c = plan.shift(); return c > 0 ? rr.call(this, fd, b, off, Math.min(c, len), pos) : 0; } return rr.call(this, fd, b, off, len, pos, ...a); };
+    const scan = async () => { m._untilScan(j, r); for (let n = 0; n < 400 && r._untilReading; n++) await new Promise((x) => setTimeout(x, 2)); };
     const cur = [];
-    try {
-      plan = [0]; try { m._untilScan(j, r); } catch { } cur.push(j._untilCursor || 0);      // a zero count
-      plan = [5, 0]; try { m._untilScan(j, r); } catch { } cur.push(j._untilCursor || 0);   // «boot\n» read, then 0
-      plan = []; try { m._untilScan(j, r); } catch { } cur.push(j._untilCursor || 0);       // the rest, whole
-    } finally { fs.openSync = ro; fs.readSync = rr; un(); }
+    plan = [0]; await scan(); cur.push(j._untilCursor || 0);      // a zero count
+    plan = [5, 0]; await scan(); cur.push(j._untilCursor || 0);   // «boot\n» read, then 0
+    plan = []; await scan(); cur.push(j._untilCursor || 0);       // the rest, whole
+    for (const t of j._killSteps || []) clearTimeout(t);
     return { cur };
   };
-  const g = untilLeg(JobManager, 'tree');
+  const g = await untilLeg(JobManager, 'tree');
   ok(JSON.stringify(g.cur) === '[0,5,11]', `r7308 the until-marker scan read short: the cursor moves by the bytes READ (${JSON.stringify(g.cur)}) — the marker in the unread bytes is read on the next tick`, g);
-  const Rel = mutantCopies('jobs-addressed-short-read', REPO).load('src/jobs.js', anchored(JSRC, '      if (!got) return;\n      job._untilCursor += got;\n', '      job._untilCursor += len;\n', 'r7308 the release cursor'), 'release-until-cursor').JobManager;
-  const r = untilLeg(Rel, 'release');
+  const Rel = mutantCopies('jobs-addressed-short-read', REPO).load('src/jobs.js', anchored(JSRC, '      if (!got) return;\n      job._untilCursor = from + got;\n', '      job._untilCursor = from + buf.length;   // the release: the length asked\n', 'r7308 the release cursor'), 'release-until-cursor').JobManager;
+  const r = await untilLeg(Rel, 'release');
   ok(r.cur[0] === 11, `r7308 RED CONTROL (the release's cursor, by the length asked): a zero count moves it past the whole log (${JSON.stringify(r.cur)}) — the marker never read`, r);
 }
 

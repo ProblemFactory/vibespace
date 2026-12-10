@@ -7329,6 +7329,8 @@ export default {
   "several entries share that time — reopen the window and try again": "同じ時刻の記録が複数あります。ウィンドウを開き直してからもう一度お試しください",
   "Replace this item’s text — it keeps its place and time": "この項目のテキストを置き換えます——位置と時刻はそのまま残ります",
   "The log is hidden — this job’s content was cleared": "ログは非表示です——このジョブの内容は消去されました",
+  "Its last line could not be read": "最後の行を読み取れませんでした",
+  "The log could not be read just now — open it again": "ログを今は読み取れません——もう一度開いてください",
   "From storage: {name} (custom client {client}…, {email})": "ストレージから: {name}（カスタムクライアント {client}…、{email}）",
   "From storage: {name} (custom client {client}…)": "ストレージから: {name}（カスタムクライアント {client}…）",
   "The server copies this storage mount’s client id and secret onto the account — the secret never passes through this page. The account then signs in under that client.": "サーバーがこのストレージマウントの client id と secret をアカウントにコピーします — secret はこのページを通りません。その後アカウントはそのクライアントでサインインします。",

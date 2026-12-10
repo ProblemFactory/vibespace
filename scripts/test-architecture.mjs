@@ -6695,7 +6695,7 @@ await section(async () => {
     ['src/job-model.js', 'renderOwnerNotify', 'the owner message — the engine hands it `name` = labelOf(job); with none it says the id'],
     ['src/artifacts.js', 'serviceRows', 'the Artifacts list — every row is serviceRow\'s'],
     ['src/artifacts.js', 'serviceRow', 'the service row + its chat card — `name` = the holder\'s labelOf (M.labelVia), else the id'],
-    ['src/jobs.js', '_lastLogLine', 'the log\'s last line, redacted — no name'],
+    ['src/jobs.js', '_keepLastLine', 'the run\'s last line kept at its end (主开发 r11030 (1): read off the loop) — the log\'s own words or the read\'s, no name'],
     ['src/delivery-wake.js', 'wakeChoiceRows', 'the manager design\'s piece 7: the grant rows of the person\'s doors — its facts are jobs.js wakeRowsOf\'s ({id, label: labelOf(job), schedule, nextFireAt, grant}), never a record'],
   ];
   const flow93 = makeFlow93(acorn);

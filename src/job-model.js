@@ -191,13 +191,13 @@ function jobTokenVerdict(self, target, verb, ref, { write = false } = {}) {
  *  person's answers or the panel, the subscribers, the vault names, its own grant, the delivery's recipients): the name and the
  *  state, the command line and its folder, the last run (its times, exit, cause and last line), the log, the notify log's
  *  reasons. Applied to the BELTED view (agentJobView, mine = false) of a job a token reads by its grant */
-const GRANTED_VIEW_FIELDS = Object.freeze(['id', 'kind', 'name', 'state', 'cronParent', 'createdAt', 'runsCount', 'logTail', 'logWithheld', 'archived', 'archivedAt', 'archivedWhy']);
+const GRANTED_VIEW_FIELDS = Object.freeze(['id', 'kind', 'name', 'state', 'cronParent', 'createdAt', 'runsCount', 'logTail', 'logWithheld', 'logNotRead', 'archived', 'archivedAt', 'archivedWhy']);
 function grantedJobView(view) {
   if (!view || typeof view !== 'object') return view;
   const out = {};
   for (const k of GRANTED_VIEW_FIELDS) if (view[k] !== undefined) out[k] = view[k];
   if (view.cmd && typeof view.cmd === 'object') out.cmd = { argv: view.cmd.argv, cwd: view.cmd.cwd };
-  if (view.run && typeof view.run === 'object') { const r = view.run; out.run = { startedAt: r.startedAt ?? null, endedAt: r.endedAt ?? null, exit: r.exit ?? null, cause: r.cause ?? null, lastLine: r.lastLine ?? null }; }
+  if (view.run && typeof view.run === 'object') { const r = view.run; out.run = { startedAt: r.startedAt ?? null, endedAt: r.endedAt ?? null, exit: r.exit ?? null, cause: r.cause ?? null, lastLine: r.lastLine ?? null, ...(r.lastLineNot ? { lastLineNot: r.lastLineNot } : {}) }; }
   if (Array.isArray(view.notifyLog)) out.notifyLog = view.notifyLog.map((n) => (n && typeof n === 'object' ? { lane: n.lane || null, ok: !!n.ok, reason: typeof n.reason === 'string' ? n.reason : null } : null)).filter(Boolean);
   return out;
 }

@@ -394,14 +394,18 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     if (!jm.ready) return res.status(503).json({ error: (jm.lockHeldWords && jm.lockHeldWords()) || (jm.initError ? `jobs engine down: ${jm.initError}` : 'jobs engine starting') });   // B-f276 (s1126, r4994): the lock's hold by name — never «no such job» for a job it could not look for
     const job = jm.jobs.get(req.params.id);
     const tail = Math.min(Number(req.query.tail) || 0, 1000);
+    // 主开发 r11030 (1): the tail is read OFF THE LOOP before the answer is built (jm.logTailOf); (e) no read starts once the panel has left
+    let gone = false; if (typeof res.on === 'function') res.on('close', () => { if (!res.writableFinished) gone = true; });
+    const tailOf = (rec) => Promise.resolve(tail ? jm.logTailOf(rec, { tail, left: () => gone }) : null);
+    const failed = (e) => { if (!res.headersSent) res.status(500).json({ error: `the job could not be read: ${(e && e.message) || e}` }); };
     if (!job) {
       // READ-THROUGH to the archive (triage §13 rule 5): housekeeping must
       // never turn an id somebody holds into a 404
       const rec = jm.archivedById(req.params.id);
-      if (rec) return res.json({ job: { ...jm.snapshotArchived(rec, { tail }), access: rec.access, interaction: rec.interaction, runs: runsWhole(rec), vaultUses: vaultUsesOf(rec) } });
+      if (rec) return void tailOf(rec).then((lt) => { if (lt && lt.left) return; res.json({ job: { ...jm.snapshotArchived(rec, { tail, logRead: lt }), access: rec.access, interaction: rec.interaction, runs: runsWhole(rec), vaultUses: vaultUsesOf(rec) } }); }).catch(failed);
       return res.status(jm._unread && jm._unread.store ? 503 : 404).json(jm._unread && jm._unread.store ? unreadAnswer() : { error: 'no such job' });   // B-f276 cure r1: never «no such job» while the records are unread
     }
-    res.json({ job: { ...enrichPublished(jm.snapshot(job, { tail }), job), access: job.access, interaction: job.interaction, runs: runsWhole(job), vaultUses: vaultUsesOf(job) } });
+    tailOf(job).then((lt) => { if (lt && lt.left) return; res.json({ job: { ...enrichPublished(jm.snapshot(job, { tail, logRead: lt }), job), access: job.access, interaction: job.interaction, runs: runsWhole(job), vaultUses: vaultUsesOf(job) } }); }).catch(failed);
   });
   // BATCH ACKNOWLEDGE (2.369.121, owner: 批量已读): the panel's "Mark all seen"
   // sends every ackable id once; each terminal one-shot not yet seen is

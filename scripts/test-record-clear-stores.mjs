@@ -541,12 +541,14 @@ console.log('§4 Background Work');
   {
     // the REAL `vibespace-job` CLI prints the withheld log as withheld (a stub server answering with the engine's own snapshot)
     const port = await freePort();
-    const srv = http.createServer((req, res) => {
+    const srv = http.createServer(async (req, res) => {
       const u = new URL(req.url, 'http://x');
       const m = /^\/api\/agent\/jobs\/([^/]+)$/.exec(u.pathname);
       const j = m && (jm.jobs.get(decodeURIComponent(m[1])) || jm.archivedById(decodeURIComponent(m[1])));
+      const tail = Number(u.searchParams.get('tail')) || 0;
+      const lt = j && tail ? await jm.logTailOf(j, { tail }) : null;   // 主开发 r11030 (1): the tail read off the loop BEFORE the snapshot, as the routes do
       res.writeHead(j ? 200 : 404, { 'Content-Type': 'application/json' });
-      res.end(J(j ? { job: jm.snapshot(j, { tail: Number(u.searchParams.get('tail')) || 0 }) } : { error: 'no such job' }));
+      res.end(J(j ? { job: jm.snapshot(j, { tail, logRead: lt }) } : { error: 'no such job' }));
     });
     await new Promise((r) => srv.listen(port, '127.0.0.1', r));
     const url = `http://127.0.0.1:${port}`;
@@ -561,7 +563,7 @@ console.log('§4 Background Work');
     fs.mkdirSync(dir2, { recursive: true });
     fs.writeFileSync(path.join(dir2, 'current.log'), 'a later run: fresh output\n');
     C2.runs.push({ startedAt: later, trigger: 'cron', log: path.join(dir2, 'current.log'), endedAt: later + 10, exit: 0, cause: 'exit', lastLine: 'fresh output' });
-    const snap2 = jm.snapshot(C2, { tail: 5 });
+    const snap2 = jm.snapshot(C2, { tail: 5, logRead: await jm.logTailOf(C2, { tail: 5 }) });   // r11030 (1): read off the loop first
     ok(gateOf(/fresh output/.test(snap2.logTail)) && !snap2.logWithheld && !has(snap2), 'a run that started AFTER the clear serves its own log (new words, not the cleared ones)', snap2);
     const logs2 = await runCli('vibespace-job', ['logs', CHILD], url, 'vsst_me');
     ok(logs2.code === 0 && gateOf(/fresh output/.test(logs2.out)) && !/withheld/.test(logs2.out), '…and `vibespace-job logs` prints it', logs2.out + logs2.err);
@@ -664,22 +666,24 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
   const finDir = path.join(DATA, 'job-logs', FIN, String(finAt));
   fs.mkdirSync(finDir, { recursive: true });
   fs.writeFileSync(path.join(finDir, 'current.log'), `working\nSubject: ${MARK} salaries\n`);
-  const drive = (Mod) => {
+  const drive = async (Mod) => {
     const jmx = bareJm(Mod, { notifyUser() {} });
     const job = jobRec(FIN, { name: `sync ${MARK}`, state: 'up', runs: [{ startedAt: finAt, trigger: 'manual', log: path.join(finDir, 'current.log') }] });
     jmx.jobs.set(FIN, job);
     jmx._notifyOwner = () => {}; jmx._touch = () => {};
     const out = jmx.clearJobs([FIN], { by: 'owner', at: finAt + 1000 });
     jmx._finalizeRun(job, job.runs[0], { code: null, signal: 'SIGKILL', endedAt: finAt + 2000 }, 'stop');
+    await new Promise((r) => setTimeout(r, 100));   // 主开发 r11030 (1): a stop's end keeps its last line when its read (off the loop) lands
     return { out, run: job.runs[0], snap: jmx.snapshot(job, { tail: 5 }) };
   };
-  const finReal = drive(require(path.join(ROOT, JB_REL)));
+  const finReal = await drive(require(path.join(ROOT, JB_REL)));
   ok(finReal.out.cleared.length === 1 && gateOf(finReal.run.endedAt) && finReal.run.lastLine === null && finReal.snap.logWithheld === true && !has(finReal.snap), 'a run started before the clear and ended after it (a forced stop: the process\'s own last line) keeps NO last line — the withheld log stays withheld in every snapshot', { run: finReal.run, snap: finReal.snap.run });
   {
-    const NEW_FIN = "run.lastLine = job.clearedAt && !((run.startedAt || 0) > job.clearedAt) ? null : this._lastLogLine(job, run);";
+    // 主开发 r11030 (1): the rule moved with the last line's read off the loop — _keepLastLine keeps NONE for a run the clear covered
+    const NEW_FIN = "    if (job.clearedAt && !((run.startedAt || 0) > job.clearedAt)) { run.lastLine = null; delete run.lastLineNot; return; }\n";
     ok(JB_SRC.split(NEW_FIN).length === 2, 'the finalize rule is present once (the control swaps exactly it)');
-    const PRE = MUT.load(JB_REL, JB_SRC.replace(NEW_FIN, 'run.lastLine = this._lastLogLine(job, run);'), 'finalize-restamps');
-    const pre = drive(PRE);
+    const PRE = MUT.load(JB_REL, JB_SRC.replace(NEW_FIN, ''), 'finalize-restamps');
+    const pre = await drive(PRE);
     ok(pre.out.cleared.length === 1 && gateOf(has(pre.run.lastLine)) && verdictOf(has(pre.snap)), 'NEGATIVE CONTROL: the pre-r3 finalize re-publishes the withheld log\'s last line into the snapshot — the leg above would go red', pre.run.lastLine);
   }
   // (c) THE SPILL: a multi-line notification (an announce with newlines) — written on ONE line now; a legacy file's
