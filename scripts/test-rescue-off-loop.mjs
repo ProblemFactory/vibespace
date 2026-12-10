@@ -214,15 +214,15 @@ console.log('⑨ every answer of the holder check, one table — and the page\'s
   const { pathToFileURL } = await import('node:url');
   const RM_REL = 'src/lib/rescue-marks.js', RMS = fs.readFileSync(path.join(REPO, RM_REL), 'utf8');
   const pageOf = async (src, tag) => import(pathToFileURL(MR.write(RM_REL, src, tag, { esm: true, same: src === RMS })).href);
-  const mkCard = (sid) => { const kids = [], cls = new Set(); return { _sessionId: sid, kids, classList: { toggle: (n, on) => { if (on) cls.add(n); else cls.delete(n); }, contains: (n) => cls.has(n) }, querySelector: () => kids.find((k) => k.className === 'rescue-mark') || null, appendChild: (k) => { k.remove = () => { const i = kids.indexOf(k); if (i >= 0) kids.splice(i, 1); }; kids.push(k); return k; } }; };
+  const mkCard = (sid) => { const kids = [], cls = new Set(); return { _sessionId: sid, kids, classList: { toggle: (n, on) => { if (on) cls.add(n); else cls.delete(n); }, contains: (n) => cls.has(n) }, querySelector: (sel) => kids.find((k) => String(sel).endsWith(`.${k.className}`)) || null, appendChild: (k) => { k.remove = () => { const i = kids.indexOf(k); if (i >= 0) kids.splice(i, 1); }; kids.push(k); return k; } }; };
   // the pages imported BEFORE the stand-in page is put in place (src/lib/utils.js binds at its load), each its own module: its own state
-  const SEEN_CUT = anchored(RMS, '    if (!wasSeen) continue;   // never shown running on this page: nothing to tell\n', '', 'told only where seen');
-  const OWN_CUT = anchored(RMS, "    if (o && !o.replied) continue;   // this page's own press, its reply not here yet: the reply tells it (or, never arriving, the list's next copy)\n", '', 'the press\'s reply tells it');
+  const SEEN_CUT = anchored(RMS, "  if (rel === 'none') return { say: null, told: t, keep: false };", '', 'told only where seen');
+  const OWN_CUT = anchored(RMS, "  if (rel === 'waiting') return { say: null, told: t, keep: true };", '', 'the press\'s reply tells it');
   const PA = await pageOf(RMS, 'page-a'), B = await pageOf(RMS, 'page-b'), C = await pageOf(RMS, 'page-c'), BR = await pageOf(SEEN_CUT, 'page-b-red'), CR = await pageOf(OWN_CUT, 'page-c-red');
   const doc0 = globalThis.document; let cardsNow = [];
   globalThis.document = { createElement: () => ({ className: '', textContent: '' }), querySelectorAll: () => cardsNow };
-  const sid = 'aaaaaaaa-0000-0000-0000-000000000001', run = { [sid]: { state: 'running', since: Date.now() } };
-  const end = { [sid]: { state: 'ended', since: Date.now(), endedAt: Date.now() + 60000, outcome: { ok: true, replaced: 1, skipped: 0, sizeBefore: 3 * 1048576, sizeAfter: 1048576 } } };   // it ends after any press made here
+  const since1 = Date.now(), sid = 'aaaaaaaa-0000-0000-0000-000000000001', run = { [sid]: { state: 'running', since: since1 } };
+  const end = { [sid]: { state: 'ended', since: since1, endedAt: Date.now() + 60000, outcome: { ok: true, replaced: 1, skipped: 0, sizeBefore: 3 * 1048576, sizeAfter: 1048576 } } };   // it ends after any press made here
   const scenes = async (M) => {
     const out = {};
     let n = 0; M._setToastForTest(() => { n++; });
@@ -247,8 +247,8 @@ console.log('⑨ every answer of the holder check, one table — and the page\'s
   const D = await pageOf(RMS, 'page-d'), DR = await pageOf(KEEPS_CUT, 'page-d-red');
   let walks = 0;
   globalThis.document = { createElement: () => ({ className: '', textContent: '' }), querySelectorAll: () => { walks++; return cardsNow; } };
-  const sid2 = 'aaaaaaaa-0000-0000-0000-000000000002', run2 = { [sid2]: { state: 'running', since: Date.now() } };
-  const end2 = { [sid2]: { state: 'ended', since: Date.now(), endedAt: Date.now() + 120000, outcome: { ok: true, replaced: 1, skipped: 0, sizeBefore: 2 * 1048576, sizeAfter: 1048576 } } };
+  const since2 = Date.now() + 5, sid2 = 'aaaaaaaa-0000-0000-0000-000000000002', run2 = { [sid2]: { state: 'running', since: since2 } };
+  const end2 = { [sid2]: { state: 'ended', since: since2, endedAt: Date.now() + 120000, outcome: { ok: true, replaced: 1, skipped: 0, sizeBefore: 2 * 1048576, sizeAfter: 1048576 } } };
   const refusedThenLater = async (M) => {
     let n = 0; M._setToastForTest(() => { n++; });
     cardsNow = [mkCard(sid2)];
@@ -262,6 +262,63 @@ console.log('⑨ every answer of the holder check, one table — and the page\'s
     ok(g.idleWalks === 0 && g.told === 1 && gr.idleWalks > 0 && gr.told === 0,
       `r10792 R2: a press refused before any mark leaves nothing on the page — no walk at the polls after (${g.idleWalks}), a later rescue seen running is told (${g.told}) — RED (the entry kept, a copy): every poll walks the page (${gr.idleWalks}) and the later end is never told (${gr.told})`);
   } finally { if (doc0 === undefined) delete globalThis.document; else globalThis.document = doc0; }
+  // 主开发 r10990 (MUST): WHAT A PAGE TELLS IS ONE PURE FUNCTION — tellOf(the mark now, what this page told for THAT mark, this page's tie)
+  // — never the order the copies arrived in. THE TABLE of every order of sightings, each row through its own page: what is told (toasts),
+  // what is forgotten (the page's entries after), what the card says. RED (the tip before, a copy: a late word told only where THIS page's
+  // list told the end first): «late first» tells nothing and keeps the presser's entry for good
+  {
+    const LATE_RED = anchored(RMS, "  if (late) return t.late ? { say: null, told: t, keep: false } : { say: 'late', told: { end: true, late: true }, keep: false };",
+      "  if (late) return toldNow && toldNow.end && !toldNow.late && rel !== 'replied' ? { say: 'late', told: { end: true, late: true }, keep: false } : { say: null, told: t, keep: true };", 'the late word whatever the order');
+    const S0 = Date.now() + 50, S1 = S0 + 1, tid = 'aaaaaaaa-0000-0000-0000-000000000003';
+    const RUN = { state: 'running', since: S0 }, END_P = { state: 'ended', since: S0, endedAt: S0 + 10, outcome: { ok: false, error: 'rescue: its swap did not answer', pending: true } };
+    const LATE = { state: 'ended', since: S0, endedAt: S0 + 20, outcome: { ok: false, error: 'rescue: its swap did not answer', late: 'rescue: the rescue\'s swap answered late: nothing was replaced — the transcript is as it was', lateAt: S0 + 20 } };
+    const RUN2 = { state: 'running', since: S1 }, END2 = { state: 'ended', since: S1, endedAt: S1 + 10, outcome: { ok: true, replaced: 1, skipped: 0, sizeBefore: 2 * 1048576, sizeAfter: 1048576 } };
+    const G = (m) => (m ? { [tid]: m } : {});
+    // a row: its steps — 'press' (this page presses), 'reply' (its reply told the end), 'lost' (its reply never came), a mark (the list's copy) or null (the mark gone)
+    const ROWS = [
+      ['seen: running, ended, late', ['RUN', 'END_P', 'LATE'], 2, 'late'],
+      ['seen: running, LATE FIRST', ['RUN', 'LATE'], 1, 'late'],
+      ['seen: running, ended, late, late again', ['RUN', 'END_P', 'LATE', 'LATE'], 2, 'late'],
+      ['pressed: reply, ended, late', ['press', 'reply', 'END_P', 'LATE'], 1, 'late'],
+      ['pressed: reply, LATE FIRST', ['press', 'reply', 'LATE'], 1, 'late'],
+      ['pressed: reply, late twice', ['press', 'reply', 'LATE', 'LATE'], 1, 'late'],
+      ['pressed: its reply never came, ended, late', ['press', 'lost', 'END_P', 'LATE'], 2, 'late'],
+      ['never seen: ended, late', ['END_P', 'LATE'], 0, 'late'],
+      ['hidden across it all: running, then gone', ['RUN', null], 0, null],
+      ['seen: running, ended, late — then a LATER rescue seen running ends', ['RUN', 'END_P', 'LATE', 'RUN2', 'END2'], 3, null],
+      ['pressed: reply, LATE FIRST — then a LATER rescue seen running ends', ['press', 'reply', 'LATE', 'RUN2', 'END2'], 2, null],
+      ['never seen: ended, late — then a LATER rescue seen running ends', ['END_P', 'LATE', 'RUN2', 'END2'], 1, null],
+    ];
+    const MARKS = { RUN, END_P, LATE, RUN2, END2 };
+    const rowOn = async (src, tag, steps) => {
+      const M = await pageOf(src, tag); let n = 0; M._setToastForTest(() => { n++; });
+      const card = mkCard(tid); cardsNow = [card];
+      for (const st of steps) {
+        if (st === 'press') M.noteOwnRescue(tid); else if (st === 'reply') M.endOwnRescue(tid, true); else if (st === 'lost') M.endOwnRescue(tid, false);
+        else M.applyRescues(G(st == null ? null : MARKS[st]));
+      }
+      const late = card.kids.find((k) => k.className === 'rescue-late');
+      return { ...M._entriesForTest(), told: n, card: late ? 'late' : card.kids.length ? 'other' : null };   // the toasts counted LAST: the page's own told-map size never stands for them
+    };
+    globalThis.document = { createElement: () => ({ className: '', textContent: '' }), querySelectorAll: () => cardsNow };
+    try {
+      const wrong = [], seenRows = [];
+      let k = 0;
+      for (const [name, steps, wantTold, wantCard] of ROWS) {
+        const r = await rowOn(RMS, `table-${++k}`, steps);
+        seenRows.push(`${name}: told ${r.told}, kept own ${r.own} · seen ${r.seen}`);
+        if (r.told !== wantTold || r.own !== 0 || r.seen !== 0 || (wantCard === 'late' && r.card !== 'late')) wrong.push(`${name}: told ${r.told} (want ${wantTold}), kept own ${r.own} · seen ${r.seen}, card ${r.card}`);
+      }
+      const red = await rowOn(LATE_RED, 'table-red', ['press', 'reply', 'LATE']);
+      ok(wrong.length === 0 && red.told === 0 && red.own === 1,
+        `r10990 THE TABLE OF SIGHTINGS (${ROWS.length} orders, one pure function): every order tells what it owes once and forgets its entries; the late word is the card's own line — RED (the tip's rule, a copy): «late first» on the presser's page told ${red.told}, its entry kept (${red.own})`, wrong.join(' | ') || seenRows.join(' | '));
+    } finally { if (doc0 === undefined) delete globalThis.document; else globalThis.document = doc0; }
+    // the function reads its three inputs alone: a pure call, no page state
+    const PF = await pageOf(RMS, 'table-pure');
+    const once = JSON.stringify([PF.tellOf(LATE, null, 'replied'), PF.tellOf(LATE, null, 'replied'), PF.tellOf(END_P, null, 'seen'), PF.tellOf(null, null, 'waiting'), PF.tellOf(RUN, null, 'none')]);
+    ok(once === JSON.stringify([{ say: 'late', told: { end: true, late: true }, keep: false }, { say: 'late', told: { end: true, late: true }, keep: false }, { say: 'end', told: { end: true, late: false }, keep: true }, { say: null, told: { end: false, late: false }, keep: true }, { say: null, told: { end: false, late: false }, keep: true }]),
+      'r10990: tellOf is a function of its three inputs alone — the same inputs, the same answer, whatever was told before on that page', once);
+  }
 }
 
 console.log('⑦ the pieces by text');
@@ -359,6 +416,39 @@ console.log('⑩ the follow\'s follow (主开发 r10792): the must, the shared p
     const b2 = await tryRescue(b, { ask: nobody }, NO_LOST);
     ok(!!a1.err && a1.err.code === 'holder-no-answer' && !a2.err && a2.r.replaced === 1 && !!b2.err && b2.err.code === 'holder-stuck' && /has still not ended/.test(b2.err.message),
       'r10792 R4: a tool whose end the starter lost (its fault) leaves no «still not ended» mark — the next press asks again and rescues — RED (no onLost, a copy): refused as «has still not ended», untrue', JSON.stringify({ a2: a2.err && a2.err.message, b2: b2.err && b2.err.message }));
+  }
+  // 主开发 r10990 (REQUIRED): THE LATE STEPS OBEY ONE RESCUE AT A TIME — a swap held past its bound, then released: its late look HOLDS the
+  // guard while it runs (held here). A press of the SAME file meanwhile is refused by name, another conversation's press too (its latest
+  // end said); the file's «last step has not returned» is cleared only AFTER the late look set its outcome — then the same file is taken.
+  // RED (the tip before, a copy: the late look at once, PENDING cleared before it): the same file's press is TAKEN while its late look runs
+  {
+    const HEARD_NOW = "    w.heard = (why) => { if (w.done) return; w.done = true; LATE_JOBS.push({ ctx, step: name, why, w }); drainLate(); };";
+    const AT_ONCE = MR.write(TS_REL, anchored(TSS, HEARD_NOW, "    w.heard = (why) => { if (w.done) return; w.done = true; if (PENDING.get(fp) === w) PENDING.delete(fp); lateLook(ctx, name, why).catch(() => { }); };", 'the late steps one rescue at a time'), 'late-at-once');
+    const lateScene = async (S, viewOf) => {
+      const a = scene(), g = scene(), gate = { swap: null, look: null, holdLook: false };
+      const call = inPlace(W, async (op, q) => {
+        if (op === 'swap' && !gate.swapDone) return new Promise((res, rej) => { gate.swap = { res, rej }; });
+        if (op === 'look' && q.tmp && gate.holdLook) return new Promise((res) => { gate.look = { res, q }; });
+        return undefined;
+      });
+      const ra = await tryRescue(a, { ask: nobody, call, bounds: { swapMs: 300 } }, S);
+      gate.holdLook = true; gate.swapDone = true; gate.swap.rej(Object.assign(new Error('released'), { code: 'RELEASED' }));   // the swap answers late
+      for (let k = 0; k < 200 && !gate.look; k++) await new Promise((r) => setImmediate(r));   // its late look asked (a fact)
+      const again = await tryRescue(a, { ask: nobody, call }, S), other = gate.look ? await tryRescue(g, { ask: nobody, call }, S) : null;
+      if (gate.look) gate.look.res(W.runOp('look', gate.look.q).result);
+      gate.holdLook = false;
+      let v = null; for (let k = 0; k < 200 && !(v && v.outcome && v.outcome.late); k++) { await new Promise((r) => setImmediate(r)); v = viewOf()[a.cid]; }
+      const after = await tryRescue(a, { ask: nobody, call }, S);
+      return { ra, again, other, v, after };
+    };
+    const L = await lateScene(svc, () => TSM.rescuesView());
+    const LR = require(AT_ONCE), lr = await lateScene(svcOf(AT_ONCE), () => LR.rescuesView());
+    ok(!!L.ra.err && L.ra.err.code === 'swap-no-answer' && !!L.again.err && L.again.err.code === 'rescue-pending' && /its late look runs since/.test(L.again.err.message) && L.again.err.marked === false
+      && !!L.other && !!L.other.err && L.other.err.code === 'rescue-busy' && /finishing a step that answered late/.test(L.other.err.message) && /at the latest/.test(L.other.err.message)
+      && !!L.v && /nothing was replaced/.test((L.v.outcome && L.v.outcome.late) || '') && !L.after.err
+      && !!lr.again && !lr.again.err,
+      `r10990: the late look holds the one-at-a-time guard — the same file's press refused by name («${L.again.err && L.again.err.message.slice(0, 110)}…»), another conversation's too; after its outcome the same file is taken — RED (the tip, a copy): the same file's press TAKEN while its late look runs (${lr.again && lr.again.err ? lr.again.err.code : 'taken'})`,
+      JSON.stringify({ again: L.again.err && L.again.err.code, other: L.other && L.other.err && L.other.err.code, late: L.v && L.v.outcome && L.v.outcome.late, after: L.after.err && L.after.err.message }));
   }
 }
 for (const x of copiesCensus(MR.files, MR.dir, REPO, { minCopies: 1, label: '' })) ok(x.pass === true, x.name + (x.pass ? '' : ' — ' + x.detail));
