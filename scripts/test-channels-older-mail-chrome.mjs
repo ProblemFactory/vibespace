@@ -37,6 +37,11 @@ import { frontState, becameFront, frontShot, bringTab } from './cdp-front-shot.m
 import { launchChrome, waitPageTarget } from './cdp-page-target.mjs';   // THE BROWSER DOOR (test-architecture §47h)
 import { buildClientBundle } from './client-bundle.mjs';   // 主开发 r1291: the changed client built as the product builds its own
 import { checker, verdictOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): THE ONE SCRUB of this suite's browser start
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): the start's own temp folder
+// B-1279 slice (主开发 r10985, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-channels-older-mail-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 
 const VNC_ENV = await vncEnv();   // per-run singleton-Desktop names for the server this suite boots (test-architecture §57)
 const require = createRequire(import.meta.url);
@@ -112,8 +117,9 @@ fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_
 buildClientBundle({ repo, root: wt, outFile: path.join(wt, 'public/bundle.js') });
 
 const hub = startHub({ root: ROOT, tree: wt, port: PORT, nodeArgs: ['--require', PRELOAD], env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANNELS_FAKE: '1' } });
+// B-1279 slice (主开发 r10985, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 const chrome = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
-  '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1400,1000', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { stdio: 'ignore', env: { ...process.env, HOME: chromeHome } });
+  '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1400,1000', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome } });
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });   // the hub, its children and the worktree: the helper's end (mintRoot armed it)
 
 const api = async (u) => { try { const r = await fetch(`http://127.0.0.1:${PORT}${u}`); return { status: r.status, body: await r.json() }; } catch (e) { return { status: 0, body: null, err: String(e && e.message) }; } };

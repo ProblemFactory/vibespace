@@ -47,6 +47,11 @@ import { freePort, scratch, ONBOARDED_SOURCE, CHROME_QUIET, anchored } from './s
 import { startChrome } from './cdp-page-target.mjs';
 import { checker } from './lib/check.mjs';   // THE ONE assertion helper (B-1747): the condition FIRST, a boolean
 import { markProofScenes, TITLES } from './lib/mark-proof-scenes.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): THE ONE SCRUB of this suite's browser start
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): the start's own temp folder
+// B-1279 slice (主开发 r10985, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-pool-mark-proof-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 const require = createRequire(import.meta.url);
 const { WebSocket } = require('ws');
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -237,8 +242,9 @@ const server = await new Promise((r) => { const s = web.listen(PORT, '127.0.0.1'
 
 // ── Chrome through the door (scripts/cdp-page-target.mjs): its own scratch profile, no keyring, no bus, no display ──
 const CDP = await freePort();
+// B-1279 slice (主开发 r10985, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars',
-  '--password-store=basic', `--user-data-dir=${path.join(ROOT, 'chrome')}`, 'about:blank'], { env: { ...process.env, HOME: ROOT, XDG_RUNTIME_DIR: ROOT, DISPLAY: '', DBUS_SESSION_BUS_ADDRESS: '' }, suite: 'test-pool-mark-proof-chrome' });
+  '--password-store=basic', `--user-data-dir=${path.join(ROOT, 'chrome')}`, 'about:blank'], { env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: ROOT, XDG_RUNTIME_DIR: ROOT, DISPLAY: '', DBUS_SESSION_BUS_ADDRESS: '' }, suite: 'test-pool-mark-proof-chrome' });
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });
 if (!target) { try { server.close(); } catch { } ok(false, 'boot: a chrome page target'); report(); }
 const cdp = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
