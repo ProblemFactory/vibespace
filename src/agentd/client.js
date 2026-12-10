@@ -1544,18 +1544,27 @@ class DeviceManager {
    *  (total stdout bytes) — the resolve holds until that many arrived, so the
    *  credit-gated tail can't be overtaken and silently dropped (truncated
    *  usage harvests / streamed downloads). Old daemons omit it → resolve at
-   *  exit as before. A 15s post-exit stall resolves {truncated:true}. */
-  async runStream(cmd, args = [], { env, cwd, stdin, onData, timeoutMs, by } = {}) {
+   *  exit as before. A 15s post-exit stall resolves {truncated:true}.
+   *  B-a1c5: `paced` = the download doors' form (see _streamOp) — every other caller leaves it out and keeps today's. */
+  async runStream(cmd, args = [], { env, cwd, stdin, onData, timeoutMs, by, paced = null } = {}) {
     if (!DA.validBy(by)) return this._refuseAct({ op: 'run-stream', cmd, args, cwd });
     const { info } = await this.connect();
     const noShell = posixShellRefusal(info, cmd); if (noShell) throw noShell; // lane windows-device-fs: THE DOOR (the device's fact)
-    const r = await this._streamOp({ op: 'run-stream', cmd, args, env, cwd, stdin64: stdin ? Buffer.from(stdin).toString('base64') : undefined, by }, { onData, timeoutMs });
+    const r = await this._streamOp({ op: 'run-stream', cmd, args, env, cwd, stdin64: stdin ? Buffer.from(stdin).toString('base64') : undefined, by }, { onData, timeoutMs, paced });
     const failed = posixShellFailed(info, cmd, r); if (failed) throw failed; // verify-r1 F1: asked, and it was not there ⇒ named
     return r;
   }
   /** ONE streaming-op consumer (run-stream + usage-scan): count-gated settle
-   *  (stream-exit's `sent` vs received), link-death settles, deadline belt. */
-  async _streamOp(req, { onData, timeoutMs = 120000, consent = false } = {}) {
+   *  (stream-exit's `sent` vs received), link-death settles, deadline belt.
+   *  B-a1c5 (主开发 r11053) THE PACED FORM, `paced: { take, silenceMs, takerMs }` — opted into by the three download doors
+   *  alone (src/remote-fs.js _devStreamTo; L6: every other caller, today's form): each piece goes to take(buf) and is
+   *  credited back to the machine only once take answered (true: taken now; a promise: taken when it settles — the
+   *  reply's drain), so the hub holds at most the channel's window (L2). No clock from the start (L4): the SILENCE
+   *  clock runs only while nothing is held (the machine's window open) and settles { silent }; while something is held
+   *  the TAKER's clock runs instead (L5: the browser's pause is not the machine's silence) and settles { untaken };
+   *  the post-exit stall waits likewise. At any settle what is still held is credited back: what arrives after is
+   *  credited and dropped, as today (L3). */
+  async _streamOp(req, { onData, timeoutMs = 120000, consent = false, paced = null } = {}) {
     // lane device-act-audit: an act stream (run-stream) names who asked BEFORE its channel opens, and is ONE audit line at
     // its END (the exit code, the first bytes of its output — redacted —, the whole duration)
     if (DA.needsBy(req) && !DA.validBy(req.by)) return this._refuseAct(req);
@@ -1568,9 +1577,11 @@ class DeviceManager {
     let exitR;
     const done = new Promise((r) => { exitR = r; });
     let received = 0, exitMsg = null, stall = null, settled = false;
+    let held = 0, clock = null;   // B-a1c5: the paced form's bytes not yet credited back, and its one clock
     const settle = (extra) => {
       if (settled) return; settled = true;
       clearTimeout(stall); conn.sessions.delete(chan);
+      if (paced) { clearTimeout(clock); if (held > 0) { try { conn.mux.credit(chan, held); } catch { } held = 0; } }   // B-a1c5 L3
       const res = { code: exitMsg?.code, error: exitMsg?.error, ...(extra || {}) };
       if (line) this._act(req, { ...DA.answerOf(res), outHead: DA.outHeadOf({ stdout: Buffer.concat(head).toString('utf8') }), ms: Date.now() - t0, ...askFacts(asked) });
       head = [];
@@ -1579,10 +1590,28 @@ class DeviceManager {
     const check = () => {
       if (!exitMsg) return;
       if (typeof exitMsg.sent !== 'number' || received >= exitMsg.sent) return settle();
-      clearTimeout(stall); stall = setTimeout(() => settle({ truncated: true }), 15000);
+      if (paced && held > 0) { clearTimeout(stall); return; }   // B-a1c5: the tail waits on the hub's own credit, not the machine
+      clearTimeout(stall); stall = setTimeout(() => settle({ truncated: true }), paced ? Math.min(15000, paced.silenceMs) : 15000);   // B-a1c5: never longer than the silence bound
+    };
+    const pace = () => {   // B-a1c5: one clock — silence while nothing is held, the taker's while something is
+      if (!paced || settled) return;
+      clearTimeout(clock);
+      clock = held === 0
+        ? setTimeout(() => settle({ error: `the machine sent nothing for ${Math.round(paced.silenceMs / 1000)} s`, silent: true }), paced.silenceMs)
+        : setTimeout(() => settle({ error: `the reply took nothing for ${Math.round(paced.takerMs / 1000)} s`, untaken: true }), paced.takerMs);
+      if (clock.unref) clock.unref();
+    };
+    const give = (n) => { if (settled) return; held -= n; try { conn.mux.credit(chan, n); } catch { } pace(); check(); };   // taken: credited back
+    const take = (b) => {
+      const was = held; held += b.length;
+      let t = true; try { t = paced.take(b); } catch { t = true; }
+      if (t === true || t == null) return give(b.length);
+      Promise.resolve(t).then(() => give(b.length), () => give(b.length));
+      if (was === 0) pace();   // held now: the taker's clock (a piece arriving while held leaves it running)
     };
     conn.sessions.set(chan, {
-      onData: (b) => { received += b.length; if (line && headLen < 2048) { head.push(b.subarray(0, 2048 - headLen)); headLen += Math.min(b.length, 2048 - headLen); } onData?.(b); check(); },
+      manualCredit: !!paced,   // B-a1c5: the paced form credits as the reply takes (give), never on arrival
+      onData: (b) => { received += b.length; if (line && headLen < 2048) { head.push(b.subarray(0, 2048 - headLen)); headLen += Math.min(b.length, 2048 - headLen); } if (paced) take(b); else onData?.(b); check(); },
       onExitMsg: (m) => { exitMsg = m; check(); },
       // Link death mid-stream (2.271.0 T1-5): mux.onDead fires onClose/onExit —
       // WITHOUT these the `done` promise NEVER settled, so a single device flap
@@ -1596,13 +1625,14 @@ class DeviceManager {
     // `timeoutMs` (default 120 s, every pre-C2 caller): a caller that runs something LONG (the desktop install rung —
     // apt on a small VM) names its own; `timedOut` tells a deadline apart from a real exit (the child is NOT killed —
     // the belt only stops waiting).
-    const deadline = setTimeout(() => settle({ error: 'run-stream timed out', timedOut: true }), timeoutMs);
-    if (deadline.unref) deadline.unref();
+    const deadline = paced ? null : setTimeout(() => settle({ error: 'run-stream timed out', timedOut: true }), timeoutMs);   // B-a1c5 L4: the paced form has none
+    if (deadline?.unref) deadline.unref();
     done.finally?.(() => clearTimeout(deadline));
+    pace();   // B-a1c5: the paced form's silence clock from the ask (a machine that never answers is silent)
     let ack;
     try { ack = await this._request({ ...req, chan }, { audit: false, asked }); }
-    catch (e) { settled = true; clearTimeout(deadline); conn.sessions.delete(chan); if (line) this._act(req, { ok: false, code: (e && e.code) || 'error', ms: Date.now() - t0, ...askFacts(asked) }); throw e; }
-    if (ack.error) { settled = true; clearTimeout(deadline); conn.sessions.delete(chan); clearTimeout(stall); if (line) this._act(req, { ok: false, code: ack.code || 'error', ms: Date.now() - t0, ...askFacts(asked) }); throw new Error(ack.error); }
+    catch (e) { settled = true; clearTimeout(deadline); clearTimeout(clock); conn.sessions.delete(chan); if (line) this._act(req, { ok: false, code: (e && e.code) || 'error', ms: Date.now() - t0, ...askFacts(asked) }); throw e; }
+    if (ack.error) { settled = true; clearTimeout(deadline); clearTimeout(clock); conn.sessions.delete(chan); clearTimeout(stall); if (line) this._act(req, { ok: false, code: ack.code || 'error', ms: Date.now() - t0, ...askFacts(asked) }); throw new Error(ack.error); }
     return done;
   }
   /** R4 `usage.scan`: run the daemon's BUNDLED ledger walker (no per-harvest

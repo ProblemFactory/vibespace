@@ -2374,9 +2374,18 @@ router.get('/api/download-zip', countWire, async (req, res) => {
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(base)}.zip`);
   const child = spawn('zip', ['-r', '-q', '-y', '-', base], { cwd: path.dirname(fp), stdio: ['ignore', 'pipe', 'ignore'] });
-  child.stdout.pipe(res);
-  child.on('error', () => { if (!res.headersSent) res.status(500).end(); else res.end(); });
-  child.on('close', (code) => { if (code !== 0 && !res.writableEnded) res.end(); });
+  // B-a1c5 L7 (主开发 r11053, the local road): the reply ends by the program's OWN end, never by its pipe's — after its first byte,
+  // 0 (or 18, a FINISHED archive with unreadable files skipped) ends it clean; a failed or killed zip is a cut: destroyed
+  child.stdout.pipe(res, { end: false });
+  // r11079 (e): NO BYTE AND AN UNCLEAN END is a refusal by name — the zip's name and type withdrawn, never a named empty 200
+  const refuse = (why) => { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(500).json({ error: `the folder could not be zipped (${why}) — nothing was sent` }); };
+  child.on('error', (e) => { if (!res.headersSent) refuse(String((e && e.code) || e)); else { try { res.destroy(); } catch { } } });
+  child.on('close', (code, signal) => {
+    if (res.writableEnded || res.destroyed) return;
+    const clean = code === 0 || (code === 18 && !signal);
+    if (!res.headersSent) { if (clean) res.end(); else refuse(signal ? `the zip program was ended by ${signal}` : `the zip program ended with ${code}`); return; }
+    if (clean) res.end(); else { try { res.destroy(); } catch { } }
+  });
   res.on('close', () => { try { child.kill(); } catch {} });
 });
 

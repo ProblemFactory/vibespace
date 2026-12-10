@@ -4,6 +4,7 @@
 // graduateHostToDial (ssh→dial graduation used by both the button and the
 // auto path), and createSessionMessages (the transcript-reader factory).
 // Extracted VERBATIM. ORCH tier.
+const { readFault } = require('./read-refusal.js');   // B-a1c5 L7: a failed read into a reply, ONE listener
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -874,7 +875,7 @@ app.get('/vibespace-node/:version/:file', async (req, res) => {
       catch (e) { return res.status(502).json({ error: e.code === 'upstream' ? String(e.message).replace(/^.*: /, 'upstream ') : e.message }); }
     }
     res.type(f.endsWith('.txt') ? 'text/plain' : 'application/octet-stream');
-    fs.createReadStream(dest).pipe(res);
+    fs.createReadStream(dest).on('error', readFault(res)).pipe(res);   // B-a1c5 L7: a read that fails is answered, never an uncaught error
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 

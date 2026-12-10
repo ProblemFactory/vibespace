@@ -33,6 +33,12 @@ const WIN_REFUSED = Object.freeze({
   'make-archive': 'making an archive (.zip / .tar) is not available on Windows machines yet',
 });
 const WIN_CHUNK = 4 * 1024 * 1024; // one read-range per chunk (the agent's own worker reads 4 MB at a time)
+// B-a1c5 (主开发 r11053) — a paired machine's download, its TWO BOUNDS (never a clock from the start): L4 the machine's SILENCE while
+// its window is open, 120 s — the whole-length belt it replaces, so no transfer that ends today is cut by it (a zip that walks a large
+// folder before its first byte keeps the same room); L5 a reply that TAKES NOTHING, 30 min (主开发 r11070) — holding costs one window
+// here and one paused program there, a reply that closed is not held at all, and a pause for a meal is longer than ten minutes (the
+// release let a short file's preview be resumed at any time). A suite shortens both through an instance's _dialBounds, never by a real wait.
+const DIAL_BOUNDS = Object.freeze({ silenceMs: 120000, takerMs: 1800000 });
 /** The words for a Windows agent that predates `fs-portable` — the sentence lane device-upgrade-stuck says for commands. */
 function filesOutdatedText(machine, agentVersion) {
   return `this machine's agent is ${agentVersionOf(agentVersion) || 'an older version'}, too old to browse files on Windows — ${reinstallStep(machine)}`;
@@ -708,11 +714,11 @@ class RemoteFs {
     const zipName = contentDisposition((base || 'archive') + '.zip', 'attachment'); // both forms, ASCII (a CJK folder name threw here)
     if (zipName) res.setHeader('Content-Disposition', zipName);
     if (this._host(id)?.transport === 'dial') {
-      this._win(id, 'zip').then(() => this._devStreamTo(id, 'sh', ['-c', `cd ${shq(parent)} && zip -r - ${shq(base)}`], res, { notFoundOnFail: true }),
+      this._win(id, 'zip').then(() => this._devStreamTo(id, 'sh', ['-c', `cd ${shq(parent)} && zip -r - ${shq(base)}`], res, { notFoundOnFail: true, zip: true }),
         (e) => { if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(e.status || 502).json({ error: e.message }); } }); // a Windows machine: refused by name
       return;
     }
-    this._streamChild(this._spawn(id, `cd ${shq(parent)} && zip -r - ${shq(base)}`), res);
+    this._streamChild(this._spawn(id, `cd ${shq(parent)} && zip -r - ${shq(base)}`), res, { zip: true });
   }
 
   // A spawned command's stdout → an HTTP response (the ssh downloads). The
@@ -726,7 +732,9 @@ class RemoteFs {
   // stdout blocks the remote `cat` forever: every aborted <video> seek on a
   // remote file left one behind). `beforeBody` names the response just before
   // the first byte, or at a successful empty end.
-  _streamChild(child, res, { beforeBody = null } = {}) {
+  // B-a1c5 L1 (the ssh road): after its first byte the reply ends clean only on the child's own clean end (0; a zip's 18, a FINISHED
+  // archive with unreadable files skipped); ssh's 255 (a link that dropped), a signal, a cat that failed: destroyed
+  _streamChild(child, res, { beforeBody = null, zip = false } = {}) {
     let wrote = false, done = false;
     const name = () => { if (beforeBody && !res.headersSent) { try { beforeBody(); } catch { } } };
     child.stdout.once('data', () => { wrote = true; name(); }); // registered BEFORE the pipe: runs ahead of its first write
@@ -735,11 +743,12 @@ class RemoteFs {
     child.on('error', (e) => {
       if (done) return; done = true;
       if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(502).json({ error: String((e && e.message) || e) }); }
-      else { try { res.end(); } catch { } }
+      else { try { res.destroy(); } catch { } }   // B-a1c5 L1: a child that failed after bytes is a cut
     });
-    child.on('close', (code) => {
+    child.on('close', (code, signal) => {
       if (done) return; done = true;
       if (code !== 0 && !wrote && !res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(404).end(); return; }
+      if (wrote && !(code === 0 || (zip && code === 18 && !signal))) { try { res.destroy(); } catch { } return; }   // B-a1c5 L1
       name(); res.end();
     });
     res.on('close', () => { if (!done) { try { child.kill('SIGTERM'); } catch { } } });
@@ -749,15 +758,37 @@ class RemoteFs {
   // Same contract as _streamChild: `beforeBody` before the first byte (or at a
   // successful empty end); a failure before any byte withdraws the caller's
   // name + type (404 when notFoundOnFail, else 502) — never a named empty file.
-  async _devStreamTo(id, cmd, args, res, { notFoundOnFail = false, beforeBody = null } = {}) {
+  async _devStreamTo(id, cmd, args, res, { notFoundOnFail = false, beforeBody = null, zip = false } = {}) {
     const name = () => { if (beforeBody && !res.headersSent) { try { beforeBody(); } catch { } } };
     const unname = () => { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); };
     try {
       const dm = await this._dev(id);
       if (!dm) throw new Error('device offline');
-      let wrote = false;
-      const r = await dm.runStream(cmd, args, { onData: (b) => { if (!wrote) name(); wrote = true; try { res.write(b); } catch {} }, by: this._actBy });
-      if (r.code !== 0 && !wrote && notFoundOnFail && !res.headersSent) { unname(); return res.status(404).end(); }
+      // B-a1c5 (主开发 r11053) L2: the reply PACES the machine (the client's paced form) — a piece is taken when the reply's write
+      // answers true, else at its drain (one wait for the pieces behind it); L3: a reply that has closed holds nothing — nothing is
+      // written after the close, what still arrives is taken at once (credited and dropped) until the program's end or a bound
+      let wrote = false, gone = false, drained = null;
+      res.once('close', () => { gone = true; });
+      const take = (b) => {
+        if (gone || res.destroyed) return true;
+        if (!wrote) name(); wrote = true;
+        let fit = true; try { fit = res.write(b); } catch { return true; }
+        if (fit) return true;
+        return drained || (drained = new Promise((ok) => { const go = () => { drained = null; res.off('drain', go); res.off('close', go); ok(); }; res.on('drain', go); res.on('close', go); }));
+      };
+      const r = await dm.runStream(cmd, args, { paced: { take, ...(this._dialBounds || DIAL_BOUNDS) }, by: this._actBy });
+      // L1: the reply ends clean ONLY on the program's own clean end with every byte it sent received (exit 0, no error word, no short
+      // count; a zip's 18 is a FINISHED archive, the program's own law, r10638). Any other end — the clock, a lost link, a short count,
+      // silence, a reply that took nothing, a program that failed — with NO byte written is the door's refusal by name (its «not found»
+      // where the caller asked for it, else its other refusal: never a named empty file, r11070 (b)); after a byte it DESTROYS the reply
+      const clean = !r.error && !r.truncated && (r.code === 0 || (zip && r.code === 18));
+      if (!clean && !wrote && !res.headersSent) { unname(); return notFoundOnFail ? res.status(404).end() : res.status(502).json({ error: r.error || `the program ended with ${r.code}` }); }
+      if (!clean && wrote) {
+        if (r.untaken) console.warn(`[remote-fs] a download from ${this._host(id)?.name || id} was ended: ${r.error} — its reply was destroyed`);   // L5, said once
+        try { res.destroy(new Error(r.error || `the program ended with ${r.code}`)); } catch { }
+        return;
+      }
+      if (gone) return;
       if (!wrote) name();
       res.end();
     } catch (e) {
@@ -786,7 +817,7 @@ class RemoteFs {
   // Stream a remote shell command's stdout into a LOCAL file, binary-safe on
   // both transports, size-capped. Core for archive entry extraction and the
   // local-parser previews (xlsx/docx/csv) that have no remote library.
-  async _streamCmdToFile(id, cmd, outPath, cap, { timeoutMs = 120000, what = 'file' } = {}) {
+  async _streamCmdToFile(id, cmd, outPath, cap, { timeoutMs = 120000, what = 'file', exitZero = false } = {}) {   // exitZero (r11079 (g)): a program whose ONLY clean end is 0 (cat)
     const h = this._host(id);
     const ws = fs.createWriteStream(outPath);
     let written = 0;
@@ -798,6 +829,8 @@ class RemoteFs {
       await new Promise((done) => ws.end(done));
       if (over) throw Object.assign(new Error(`${what} too large (>${Math.round(cap / 1048576)}MB)`), { status: 413 });
       if (r.code !== 0 && written === 0) throw new Error(`${what} read failed (exit ${r.code})`);
+      // B-a1c5 L7: a copy CUT after its first byte (the belt, a lost link, a short count) is never handed on as the file
+      if (r.error || r.truncated || (exitZero && r.code !== 0)) throw new Error(`${what} was not read whole (${r.error || (r.truncated ? 'its tail never came' : `its program ended with ${r.code}`)}) — open it again`);
       return { size: written };
     }
     const child = this._spawn(id, `${cmd} | head -c ${cap + 1}`);
@@ -810,12 +843,13 @@ class RemoteFs {
     await new Promise((done) => (ws.writableFinished ? done() : ws.on('finish', done)));
     if (written > cap) throw Object.assign(new Error(`${what} too large (>${Math.round(cap / 1048576)}MB)`), { status: 413 });
     if (code !== 0 && written === 0) throw new Error(`${what} read failed (exit ${code})`);
+    if (code === null || code === 255) throw new Error(`${what} was not read whole (${code === null ? 'its bound ended it' : 'the link dropped'}) — open it again`);   // B-a1c5 L7: the ssh road's cut
     return { size: written };
   }
   // Pull one remote file to a local path (bounded).
   async fetchToLocal(id, filePath, outPath, cap = 20 * 1024 * 1024) {
     const w = await this._win(id); if (w) return this._winFetchToLocal(w, filePath, outPath, cap);
-    return this._streamCmdToFile(id, `cat ${shq(filePath)}`, outPath, cap, { what: 'file' });
+    return this._streamCmdToFile(id, `cat ${shq(filePath)}`, outPath, cap, { what: 'file', exitZero: true });
   }
   // Extract ONE entry off the host into a LOCAL file (the archive viewer's
   // entry-click path — it opens the temp file through the normal viewer

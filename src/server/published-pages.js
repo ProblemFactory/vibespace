@@ -17,6 +17,7 @@
 // no frame-ancestor escape. Without that header this feature would be stored
 // XSS against the owner's own session. The canvas payload's own nested
 // preview iframes keep working (postMessage-only by design).
+const { readFault } = require('./read-refusal.js');   // B-a1c5 L7: a failed read into a reply, ONE listener
 const fs = require('fs');
 const FC = require('../fd-close.js');   // B-ddf3 unit 3 (r4634): a sync the file system does not do lands, said once (syncUnsupportedLands)
 const path = require('path');
@@ -524,7 +525,7 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
     res.setHeader('Content-Type', rec.mediaType);
     res.setHeader('Content-Length', String(st.size));
     res.setHeader('Content-Disposition', `${info.inline ? 'inline' : 'attachment'}; filename="${dispositionName(rec.name)}"`);
-    fs.createReadStream(fp).pipe(res);
+    fs.createReadStream(fp).on('error', readFault(res)).pipe(res);   // B-a1c5 L7: a read that fails is answered, never an uncaught error
   }
 
   function serveRaw(req, res) {

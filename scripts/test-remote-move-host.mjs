@@ -349,7 +349,7 @@ try {
   const RelW = mutantCopies('rmh-stream', REPO).load('src/remote-fs.js', anchored(RFSRC2, '    } catch (e) { this._endUnread(res, e); }', '    } catch { try { res.end(); } catch { } }', 'r7522 the release: the Windows catch ends clean'), 'release-win-catch');
   const ws1r = await winStream(RelW.RemoteFs, winThrowDm());
   ok(ws1r.ended && !ws1r.destroyed, 'r7522 RED CONTROL (the release\'s Windows catch): the cut download ENDS CLEAN — the person saves a cut file as a whole one', { ended: ws1r.ended, destroyed: ws1r.destroyed });
-  const devThrowDm = { runStream: async (cmd, args, { onData }) => { onData(Buffer.from('the first part of the file\n')); throw new Error('the link dropped'); } };
+  const devThrowDm = { runStream: async (cmd, args, { onData, paced }) => { const b = Buffer.from('the first part of the file\n'); if (paced) paced.take(b); else onData(b); throw new Error('the link dropped'); } };   // B-a1c5: the paced form or the old one
   const devStream = async (Cls) => { const m = new Cls({ get: () => ({ id: 'd1', name: 'd1', transport: 'dial' }) }), res = resOf(); m._dev = async () => devThrowDm; await m._devStreamTo('d1', 'cat', ['/made/up.txt'], res, { beforeBody: () => res.setHeader('Content-Disposition', 'attachment') }); return res; };
   const ds1 = await devStream(RF2.RemoteFs);
   ok(ds1.destroyed && !ds1.ended && ds1.chunks.length === 1, 'r7522 (2) the other devices\' download: a read that throws after bytes were sent DESTROYS the response', { destroyed: ds1.destroyed, ended: ds1.ended });

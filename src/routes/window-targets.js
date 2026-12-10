@@ -256,7 +256,7 @@ router.get('/api/agent/window/screenshot', async (req, res) => {
     res.setHeader('X-Window-Shot', shotHeader({ handle: r.handle, w: r.w, h: r.h, x: r.x, y: r.y, originX: r.originX ?? r.x, originY: r.originY ?? r.y, coords: r.coords || 'display', scale: r.scale || 1, windows: r.windows ?? null, blank: !!r.blank, cropped: r.cropped, ...(r.subject && typeof r.subject === 'object' ? { subject: r.subject } : {}), ...(Array.isArray(r.unshown) && r.unshown.length ? { unshown: r.unshown, note: r.note || '' } : {}) }));
     const s = fs.createReadStream(r.file);
     const done = () => { fs.promises.unlink(r.file).catch(() => { /* gone */ }); };   // B-574d U1: the served image removed off the loop
-    s.on('close', done); s.on('error', (e) => { done(); if (!res.headersSent) fail(res, e); else res.end(); });
+    s.on('close', done); s.on('error', (e) => { done(); if (!res.headersSent) { res.removeHeader('X-Window-Shot'); fail(res, e); } else res.destroy(); });   // r11079 (d): the refusal carries none of the picture's headers   // B-a1c5 L7: a cut picture is never ended clean
     s.pipe(res);
   } catch (e) { fail(res, e); }
 });

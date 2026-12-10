@@ -58,6 +58,7 @@
 //   parent → child : { t:'route', id, method, path, query, headers:{}, body }   → child: { t:'route-reply', id, status, body }
 //   parent → child : { t:'tool', id, name, args, session:{ sessionId } }        → child: { t:'tool-reply', id, ok, output }
 //   parent → child : { t:'shutdown' }
+const { readFault } = require('./read-refusal.js');   // B-a1c5 L7: a failed read into a reply, ONE listener
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -583,7 +584,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
         if (!inside(path.resolve(rec.dir), fp) || !fs.existsSync(fp)) return res.status(404).type('text').send('not found');
         res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Cache-Control', 'no-cache');
         res.type('application/json');
-        return fs.createReadStream(fp).pipe(res);
+        return fs.createReadStream(fp).on('error', readFault(res)).pipe(res);   // B-a1c5 L7: a read that fails (a folder, a file gone) is answered, never an uncaught error
       }
       if (rec.manifest.client === 'module' && rel === rec.manifest.clientEntry) {
         if (!isTrusted(rec)) return res.status(403).json({ error: `plugin "${rec.id}" is not trusted — its client module loads only after you enable it with "Enable (trusted)" (⚙ → Plugins)`, consentRequired: true });
@@ -591,7 +592,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
         if (!inside(path.resolve(rec.dir), fp) || !fs.existsSync(fp)) return res.status(404).type('text').send('not found');
         res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Cache-Control', 'no-cache');
         res.type('text/javascript; charset=utf-8'); // same-origin by design: NO sandbox CSP here
-        return fs.createReadStream(fp).pipe(res);
+        return fs.createReadStream(fp).on('error', readFault(res)).pipe(res);   // B-a1c5 L7: a read that fails (a folder, a file gone) is answered, never an uncaught error
       }
       if (rec.manifest.client === 'none') return res.status(404).type('text').send('plugin has no UI');
       const uiRoot = path.resolve(rec.dir, 'ui');
@@ -603,7 +604,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'no-cache');
       res.type(MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream');
-      fs.createReadStream(fp).pipe(res);
+      fs.createReadStream(fp).on('error', readFault(res)).pipe(res);   // B-a1c5 L7
     });
     // proxied plugin routes (server tier) — after cookie auth like every /api/*.
     // The reply is DATA on the APP ORIGIN, never a document: a plugin that is

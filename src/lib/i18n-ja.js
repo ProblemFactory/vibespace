@@ -7116,6 +7116,8 @@ export default {
   "Install…": "インストール…",
   "LibreOffice is not offered by {machine} — its VibeSpace agent may be too old; reconnect it to upgrade": "{machine}は LibreOffice を提供していません —— VibeSpace エージェントが古い可能性があります。再接続してアップグレードしてください",
   "Could not open the document in LibreOffice": "LibreOffice でドキュメントを開けませんでした",
+  "This picture could not be shown: its transfer was cut, or this browser cannot read it. Open it again to try once more.": "この画像を表示できませんでした。転送が途中で切れたか、このブラウザーでは読めない形式です。もう一度開いてお試しください。",
+  "The transfer of this file was cut before its end. Open it again to try once more.": "このファイルの転送は最後まで届く前に切れました。もう一度開いてお試しください。",
   "For you…": "あなた宛て…",
   "Open as a window": "ウィンドウで開く",
   "Open this session's inbox as a window": "このセッションの受信箱をウィンドウで開く",

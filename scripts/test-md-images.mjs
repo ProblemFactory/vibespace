@@ -277,7 +277,7 @@ console.log('— a paired machine\'s picture under the tilde is read from THAT m
     rf._spawn = (id, cmd) => { const c = spawn('sh', ['-c', cmd.startsWith('cat ') ? 'exec ' + cmd : cmd], { env: HOMED }); c.on('error', () => { }); return c; };
     rf._run = async (id, cmd) => execFileSync('sh', ['-c', cmd], { env: HOMED }); return rf; };
   // the device road: a POSIX device whose runStream runs the command with its argv as given (one argument: no shell, no tilde)
-  const dm = { runStream: (cmd, args, { onData }) => new Promise((resolve) => { const c = spawn(cmd, args, { env: HOMED }); c.stdout.on('data', (b) => onData(b)); c.stderr.on('data', () => { }); c.on('close', (code) => resolve({ code })); }),
+  const dm = { runStream: (cmd, args, { onData, paced }) => new Promise((resolve) => { const c = spawn(cmd, args, { env: HOMED }); c.stdout.on('data', (b) => (paced ? paced.take(b) : onData(b)));   /* B-a1c5: the paced form or the old one */ c.stderr.on('data', () => { }); c.on('close', (code) => resolve({ code })); }),
     runCmd: async (cmd, args) => ({ stdout: execFileSync(cmd, args, { env: HOMED }).toString(), code: 0 }) };
   const dialOf = (Cls) => new Cls({ get: (id) => ({ id, name: 'dev', transport: 'dial' }), dataPlaneOn: () => true, deviceBounded: async () => dm });
   const app2 = express(); app2.set('env', 'test'); app2.locals.safeFs = POOL; let rfNow = null; app2.locals.getRemoteFs = () => rfNow; app2.use(filesRouter);

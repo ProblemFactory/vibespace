@@ -1,0 +1,310 @@
+#!/usr/bin/env node
+// test-dial-download — B-a1c5 (主开发 r11053, a hotfix): A PAIRED MACHINE's DOWNLOAD, its three doors (a file's download, every
+// preview, a folder's zip) — L1 a cut transfer is never a whole file; L2 the hub holds at most one window of it; L3 a reply that has
+// closed holds nothing; L4 the bound is by silence, never a clock from the start; L5 the browser's pause is not the machine's
+// silence (a second bound of its own, said once in the journal); L6 every other caller of the client's stream op keeps today's form
+// (a census of the callers); L7 every place a file's or a machine's bytes are ended into a reply (a census of the sibling roads).
+// Driven through the REAL src/remote-fs.js and the REAL src/agentd/client.js over a STAND-IN LINK: the machine is a scripted sender
+// that sends only while its 256 KiB window is open (as the agent pauses its child's output) and the link routes each piece as
+// client.js connect() does (credited at once unless the session credits itself); the reply is a REAL http reply read by a real
+// client. Each leg has its red: a copy of the product with ONE named edit (scripts/mutant-copy.mjs). The bounds are shortened by
+// the instance's _dialBounds seam (400 ms of silence, 1.5 s untaken), never a real wait of minutes. The real agent, a file larger
+// than several windows through the real door: scripts/test-dial-download-real.mjs (heavy).
+// Run: node scripts/test-dial-download.mjs
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+import { anchored, scratch } from './scratch.mjs';   // FIRST after node's own (§113)
+import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+const { ok, report } = checker();
+const MUT = mutantCopies('dial-download', REPO);
+const root = scratch('dial-download');
+fs.mkdirSync(root, { recursive: true });
+const RFS = 'src/remote-fs.js', CLI = 'src/agentd/client.js';
+const rfsText = fs.readFileSync(path.join(REPO, RFS), 'utf8');
+const cliText = fs.readFileSync(path.join(REPO, CLI), 'utf8');
+const REAL = { RemoteFs: require(path.join(REPO, RFS)).RemoteFs, DeviceManager: require(path.join(REPO, CLI)).DeviceManager };
+const WINDOW = 262144, PIECE = 65536;
+const BOUNDS = { silenceMs: 400, takerMs: 1500 };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+
+// ── the red copies: ONE named edit each ──
+const rfsCopy = (from, to, tag) => MUT.load(RFS, anchored(rfsText, from, to, tag), tag).RemoteFs;
+const cliCopy = (edits, tag) => { let t = cliText; for (const [from, to] of edits) t = anchored(t, from, to, tag); return MUT.load(CLI, t, tag).DeviceManager; };
+const RED_L1 = rfsCopy('if (!clean && wrote) {', 'if (false) {', 'L1-clean-end');
+const RED_EMPTY = rfsCopy("if (!clean && !wrote && !res.headersSent) { unname(); return notFoundOnFail ? res.status(404).end() : res.status(502).json({ error: r.error || `the program ended with ${r.code}` }); }", 'if (r.code !== 0 && !wrote && notFoundOnFail && !res.headersSent) { unname(); return res.status(404).end(); }', 'b-named-empty');
+const RED_L2 = rfsCopy('{ paced: { take, ...(this._dialBounds || DIAL_BOUNDS) }, by: this._actBy }', '{ onData: (b) => { take(b); }, by: this._actBy }', 'L2-unpaced');
+const RED_L3 = rfsCopy('if (gone || res.destroyed) return true;', 'if (false) return true;', 'L3-writes-after-close');
+const RED_L4 = cliCopy([['const deadline = paced ? null : setTimeout(', 'const deadline = setTimeout('], ['async _streamOp(req, { onData, timeoutMs = 120000,', 'async _streamOp(req, { onData, timeoutMs = 1000,']], 'L4-clock-from-start');
+const RED_L5A = cliCopy([['clock = held === 0\n', 'clock = true\n']], 'L5-pause-is-silence');
+const RED_L5B = cliCopy([['untaken: true }), paced.takerMs)', 'untaken: true }), 1e9)']], 'L5-no-taker-bound');
+
+// ── the stand-in link and machine ──
+// steps: each an async ({ send, exit, lose, st }) → … ; the machine sends only while its window is open
+function standIn(DM, steps) {
+  const dm = new DM({ dataDir: root, bundlePath: path.join(root, 'no-bundle.js'), version: '0', log: () => { } });
+  const conn = { nextId: 1, nextChan: 1, pending: new Map(), sessions: new Map(), info: { capabilities: [], platform: 'linux', posixShells: ['sh'], daemonVersion: '0' } };
+  const st = { sent: 0, credited: 0, maxHeld: 0, bytes: [], ran: null, asked: [] };
+  let win = WINDOW, wake = null;
+  const deliver = (chan, buf) => {   // the link's router, as src/agentd/client.js connect() writes it (mux.onData)
+    const s = conn.sessions.get(chan);
+    s?.onData?.(buf);
+    if (!s?.manualCredit) conn.mux.credit(chan, buf.length);
+  };
+  conn.mux = {
+    control: (m) => setImmediate(() => {
+      const r = conn.pending.get(m.id);
+      if (r) conn.pending.delete(m.id);
+      if (m.op === 'run-stream') { st.asked.push({ cmd: m.cmd, args: m.args }); r?.({ id: m.id }); st.ran = run(m.chan); return; }
+      r?.({ id: m.id, ok: true });
+    }),
+    data: () => true, closeChan: () => { },
+    credit: (chan, n) => { st.credited += n; win += n; if (wake) { const w = wake; wake = null; w(); } },
+  };
+  dm.connect = async () => conn; dm._conn = conn;
+  const send = async (chan, n, { gapMs = 0, piece = PIECE } = {}) => {
+    for (let left = n; left > 0;) {
+      while (win <= 0) await new Promise((r) => { wake = r; });
+      const k = Math.min(piece, left, win), b = crypto.randomBytes(k);
+      st.bytes.push(b); win -= k; st.sent += k; left -= k;
+      st.maxHeld = Math.max(st.maxHeld, st.sent - st.credited);
+      deliver(chan, b);
+      await (gapMs ? sleep(gapMs) : new Promise((r) => setImmediate(r)));
+    }
+  };
+  async function run(chan) {
+    const ctl = {
+      st, send: (n, o) => send(chan, n, o),
+      exit: (m = {}) => conn.sessions.get(chan)?.onExitMsg?.({ code: 0, sent: st.sent, ...(typeof m === 'function' ? m(st) : m) }),
+      lose: () => conn.sessions.get(chan)?.onClose?.(),
+    };
+    for (const step of steps) await step(ctl);
+  }
+  return { dm, conn, st };
+}
+const SEND = (n, o) => (c) => c.send(n, o);
+const EXIT = (m) => (c) => c.exit(m);
+const LOSE = () => (c) => c.lose();
+const HANG = () => () => new Promise(() => { });
+
+// ── one door, one transfer: a real http server, the REAL RemoteFs over the stand-in, a real client ──
+async function transfer({ RemoteFs = REAL.RemoteFs, DM = REAL.DeviceManager, door = 'download', steps, pauseMs = 0, abortAfter = 0, waitMs = 6000, machine = 'm1' }) {
+  const m = standIn(DM, steps);
+  const hosts = { get: (id) => ({ id, name: machine, transport: 'dial' }), deviceBounded: async () => m.dm, dataPlaneOn: () => false };
+  const rfs = new RemoteFs(hosts);
+  rfs._dialBounds = BOUNDS;
+  const seen = { maxOut: 0, writesAfterClose: 0, closed: false, reply: null };
+  const server = http.createServer((req, res) => {
+    res.status = (c) => { res.statusCode = c; return res; };
+    res.json = (o) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); return res; };
+    seen.reply = res;
+    res.once('close', () => { seen.closed = true; });
+    res.on('error', () => { });   // a red copy's write into a closed reply is counted, never an uncaught error
+    const w = res.write.bind(res);
+    res.write = (...a) => { if (seen.closed) seen.writesAfterClose++; const r = w(...a); seen.maxOut = Math.max(seen.maxOut, res.writableLength); return r; };
+    if (door === 'zip') rfs.downloadZipTo('m1', '/home/u/folder', res);
+    else rfs.downloadTo('m1', '/home/u/f.bin', res, door === 'download' ? { attachment: true } : {});
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const got = await new Promise((resolve) => {
+    let settled = false; const done = (v) => { if (!settled) { settled = true; resolve(v); } };
+    const timer = setTimeout(() => done({ status: 0, body: Buffer.alloc(0), complete: null, timedOut: true }), waitMs);
+    const req = http.get({ host: '127.0.0.1', port: server.address().port, path: '/' }, (res) => {
+      const chunks = []; let n = 0;
+      if (pauseMs) { res.pause(); setTimeout(() => res.resume(), pauseMs); }
+      res.on('data', (b) => { chunks.push(b); n += b.length; if (abortAfter && n >= abortAfter) req.destroy(); });
+      res.on('error', () => { });
+      res.on('close', () => { clearTimeout(timer); done({ status: res.statusCode, body: Buffer.concat(chunks), complete: res.complete }); });
+    });
+    req.on('error', () => { clearTimeout(timer); done({ status: 0, body: Buffer.alloc(0), complete: false }); });
+  });
+  if (abortAfter) await sleep(BOUNDS.silenceMs * 2);   // L3: what still arrives after the leave
+  server.close(); server.closeAllConnections?.();
+  return { ...got, m, seen, whole: got.body.length === m.st.sent && sha(got.body) === sha(Buffer.concat(m.st.bytes)) };
+}
+
+const DOORS = ['download', 'raw', 'zip'];
+const CUTS = {
+  'the link lost': [SEND(3 * PIECE), LOSE()],
+  'a short count': [SEND(3 * PIECE), EXIT((st) => ({ sent: st.sent + 4096 }))],
+  'the silence bound': [SEND(3 * PIECE), HANG()],
+  'a program that fails after bytes': [SEND(3 * PIECE), EXIT({ code: 1 })],
+};
+
+// ALL THE TRANSFERS AT ONCE (each its own server, link and machine), judged below in order — the journal heard for the whole run
+const said = [], warnWas = console.warn;
+console.warn = (...a) => { said.push(a.join(' ')); };
+const STEPS16 = [SEND(16 * 1048576), EXIT({ code: 0 })], STEPS2 = [SEND(2 * 1048576), EXIT({ code: 0 })];
+const MOVING = [SEND(40 * 16384, { gapMs: 50, piece: 16384 }), EXIT({ code: 0 })];   // ~2 s of pieces 50 ms apart: never 400 ms silent
+const L1ROWS = [];
+for (const door of DOORS) for (const [cut, steps] of Object.entries(CUTS)) L1ROWS.push({ door, cut, steps });
+const RUN = {
+  l1: Promise.all(L1ROWS.map(async (x) => ({ ...x, now: await transfer({ door: x.door, steps: x.steps }), red: await transfer({ RemoteFs: RED_L1, door: x.door, steps: x.steps }) }))),
+  zip18: transfer({ door: 'zip', steps: [SEND(3 * PIECE), EXIT({ code: 18 })] }),
+  cat18: transfer({ door: 'download', steps: [SEND(3 * PIECE), EXIT({ code: 18 })] }),
+  clean: transfer({ door: 'download', steps: [SEND(3 * PIECE + 17), EXIT({ code: 0 })] }),
+  none: transfer({ door: 'download', steps: [EXIT({ code: 1 })] }),
+  emptyShort: transfer({ door: 'download', steps: [EXIT({ sent: 4096 })] }), emptyShortRed: transfer({ RemoteFs: RED_EMPTY, door: 'download', steps: [EXIT({ sent: 4096 })] }),
+  moving: transfer({ steps: MOVING }), movingRed: transfer({ DM: RED_L4, steps: MOVING }),
+  slow: transfer({ steps: STEPS16, pauseMs: 700, waitMs: 20000 }), slowRed: transfer({ RemoteFs: RED_L2, steps: STEPS16, pauseMs: 700, waitMs: 20000 }),
+  left: transfer({ steps: STEPS2, abortAfter: 2 * PIECE }), leftRed: transfer({ RemoteFs: RED_L3, steps: STEPS2, abortAfter: 2 * PIECE }),
+  paused: transfer({ steps: STEPS16, pauseMs: 800, waitMs: 20000 }), pausedRed: transfer({ DM: RED_L5A, steps: STEPS16, pauseMs: 800, waitMs: 20000 }),
+  past: transfer({ steps: STEPS16, pauseMs: 2600, waitMs: 20000, machine: 'm-past' }), pastRed: transfer({ DM: RED_L5B, steps: STEPS16, pauseMs: 2600, waitMs: 20000 }),
+};
+let R;
+try { R = Object.fromEntries(await Promise.all(Object.entries(RUN).map(async ([k, p]) => [k, await p]))); }
+finally { console.warn = warnWas; }
+
+console.log('① L1 — A CUT TRANSFER IS NEVER A WHOLE FILE, on each of the three doors (RED: the release\'s clean end, a copy)');
+for (const x of R.l1) {
+  ok(x.now.body.length > 0 && x.now.complete === false, `${x.door}: ${x.cut} after ${x.now.body.length} bytes — the reply DESTROYED (the body is not complete)`, { got: x.now.body.length, complete: x.now.complete, status: x.now.status });
+  ok(x.red.complete === true, `RED ${x.door}, ${x.cut}: the release's rule ends it CLEAN (a short file saved as whole)`, { complete: x.red.complete });
+}
+ok(R.zip18.complete === true && R.zip18.whole, 'zip: its 18 (a FINISHED archive, unreadable files skipped: the program\'s own law) ends clean and whole', { complete: R.zip18.complete, whole: R.zip18.whole });
+ok(R.cat18.complete === false, 'a file\'s download: an 18 is no clean end there — destroyed', { complete: R.cat18.complete });
+ok(R.clean.complete === true && R.clean.whole, 'the program\'s own clean end, every byte it sent received: ended clean, whole, in order', { complete: R.clean.complete, whole: R.clean.whole });
+ok(R.none.status === 404, `before any byte the door answers its refusal as today (404, no name), got ${R.none.status}`);
+ok(R.emptyShort.status === 404 && R.emptyShort.body.length === 0, `r11070 (b): exit 0 with a short count and NOTHING received (a tail that never came) is the door's refusal (404), never a named empty file — got ${R.emptyShort.status}`);
+ok(R.emptyShortRed.status === 200 && R.emptyShortRed.complete === true, `RED (b): the release's corner — a named EMPTY file answered 200, ended clean (got ${R.emptyShortRed.status})`);
+
+console.log('② L4 — A TRANSFER THAT MOVES IS NOT CUT, however long (RED: a clock from the start, the old belt at 1 s in a copy)');
+ok(R.moving.complete === true && R.moving.whole, 'moving for ~2 s (twice the old clock of the copy, five times the silence bound): not cut, whole, ended clean', { complete: R.moving.complete, whole: R.moving.whole, got: R.moving.body.length });
+ok(R.movingRed.complete === false, 'RED: the clock from the start cuts it at 1 s', { complete: R.movingRed.complete, got: R.movingRed.body.length });
+
+console.log('③ L2 — A SLOW TAKER: THE HUB HOLDS AT MOST ONE WINDOW (counted at every write; RED: today\'s road, credited on arrival)');
+{
+  const bound = WINDOW + (R.slow.seen.reply?.writableHighWaterMark || 65536) + 1024;   // + the chunk frames (a few bytes a piece)
+  ok(R.slow.whole && R.slow.complete === true, '16 MiB to a reader that takes nothing for 0.7 s, then reads: whole, in order, ended clean', { whole: R.slow.whole, complete: R.slow.complete });
+  ok(R.slow.seen.maxOut <= bound, `the bytes the hub held for it (handed to the reply, not yet taken) never passed the window + the reply's mark: ${R.slow.seen.maxOut} ≤ ${bound}`);
+  ok(R.slow.m.st.maxHeld <= WINDOW, `arrived and not yet credited never passed the window: ${R.slow.m.st.maxHeld} ≤ ${WINDOW}`);
+  ok(R.slowRed.seen.maxOut > 4 * bound, `RED: credited on arrival, the hub held ${R.slowRed.seen.maxOut} bytes (over four times the bound)`);
+}
+
+console.log('④ L3 — A REPLY THAT HAS CLOSED HOLDS NOTHING (RED: a copy that writes after the close)');
+ok(R.left.seen.closed && R.left.seen.writesAfterClose === 0, `the person left after ${2 * PIECE} bytes: no write after the close`, { writes: R.left.seen.writesAfterClose });
+ok(R.left.m.st.sent === 2 * 1048576 && R.left.m.st.credited === R.left.m.st.sent, `what still arrived was credited and dropped (${R.left.m.st.credited} of ${R.left.m.st.sent}): the program ran to its end`);
+ok(R.left.m.conn.sessions.size === 0, 'the stream settled at the program\'s end (the hub keeps no session for it)', { sessions: R.left.m.conn.sessions.size });
+ok(R.leftRed.seen.writesAfterClose > 0, `RED: the copy wrote ${R.leftRed.seen.writesAfterClose} time(s) into the closed reply`);
+
+console.log('⑤ L5 — THE BROWSER\'S PAUSE IS NOT THE MACHINE\'S SILENCE; a reply that takes nothing past ITS bound is destroyed, said once');
+{
+  ok(R.paused.whole && R.paused.complete === true, 'a reader paused 0.8 s (past the 0.4 s silence bound, inside the 1.5 s taker bound): whole, ended clean — the silence clock did not run', { whole: R.paused.whole, complete: R.paused.complete });
+  ok(R.pausedRed.complete === false, 'RED: a copy whose silence clock runs while the hub holds: cut at 0.4 s', { complete: R.pausedRed.complete });
+  const lines = said.filter((l) => /^\[remote-fs\] a download from m-past was ended: the reply took nothing for 2 s/.test(l));   // its own machine's name: the L3 red copy's held reply is ended at the same bound
+  ok(R.past.complete === false, 'a reader that takes nothing for 2.6 s (past the 1.5 s taker bound): the reply destroyed', { complete: R.past.complete });
+  ok(lines.length === 1, `said ONCE in the journal (the whole run heard): ${lines.length} line(s)`, said);
+  ok(R.pastRed.complete === true, 'RED: a copy with no taker bound holds it for good (here: until the reader came back)', { complete: R.pastRed.complete });
+}
+
+console.log('⑥ L6 — A CALLER THAT DID NOT OPT IN: its bytes, its end words, its timing as today');
+{
+  const m = standIn(REAL.DeviceManager, [SEND(3 * PIECE + 5), EXIT({ code: 0 })]);
+  const got = [];
+  const r = await m.dm.runStream('sh', ['-c', 'true'], { onData: (b) => got.push(b), by: 'system:usage-harvest' });
+  ok(sha(Buffer.concat(got)) === sha(Buffer.concat(m.st.bytes)) && r.code === 0 && r.error === undefined && !('silent' in r) && !('untaken' in r), 'its bytes whole and in order, its end { code: 0 } as today', r);
+  ok(m.st.maxHeld <= PIECE, `credited on arrival as today: never more than one piece outstanding (${m.st.maxHeld})`);
+  const h = standIn(REAL.DeviceManager, [SEND(PIECE), HANG()]);
+  const t0 = Date.now();
+  const rh = await h.dm.runStream('sh', ['-c', 'true'], { onData: () => { }, timeoutMs: 400, by: 'system:usage-harvest' });
+  const ms = Date.now() - t0;
+  ok(rh.error === 'run-stream timed out' && rh.timedOut === true, `a caller's own clock (400 ms, as the install rung names one): «run-stream timed out», as today (it fired after ${ms} ms; no wall-clock bound is judged)`, rh);
+}
+
+console.log('⑦ L6 — THE CENSUS OF THE STREAM OP\'s CALLERS: each names its form; only the three doors are paced');
+{
+  const CALLERS = [
+    { file: 'src/agentd/client.js', needle: "this._streamOp({ op: 'run-stream'", kind: 'pass', form: 'hands its caller\'s choice on (runStream: its clock and its pace)' },
+    { file: 'src/agentd/client.js', needle: "this._streamOp({ op: 'usage-scan'", kind: 'whole', form: 'whole, 120 s from the start (the default)' },
+    { file: 'src/hosts.js', needle: 'dm.runStream(HostManager.scannerNodeOf(dm)', kind: 'whole', form: 'whole, 120 s (the usage walk)' },
+    { file: 'src/machine-mounts.js', needle: "dm.runStream('sh', ['-c', script]", kind: 'whole', form: 'whole, 120 s' },
+    { file: 'src/remote-fs.js', needle: 'dm.runStream(cmd, args, { paced:', kind: 'paced', form: 'PACED — the three doors (a file, every preview, a folder\'s zip)' },
+    { file: 'src/remote-fs.js', needle: "dm.runStream('sh', ['-c', cmd], { onData:", kind: 'whole', form: 'whole, 120 s (a copy into a local file for the previews)' },
+    { file: 'src/server/desktop-access.js', needle: 'timeoutMs: installMs + holdMs', kind: 'named', form: 'its own named clock (the install rung)' },
+    { file: 'src/server/desktop-access.js', needle: '{ onData: (d) => { seen(d); onData(d); }, timeoutMs: installMs', kind: 'named', form: 'its own named clock' },
+    { file: 'src/server/desktop-access.js', needle: '{ onData, timeoutMs: installMs, by', kind: 'named', form: 'its own named clock' },
+  ];
+  const formOf = (t) => /\{ onData, timeoutMs, paced \}/.test(t) ? 'pass' : /\bpaced:/.test(t) ? 'paced' : /\bpaced\b/.test(t) ? 'unknown' : /\btimeoutMs\b/.test(t) ? 'named' : 'whole';
+  const sites = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(c|m)?js$/.test(e.name)) sites.push(p); } };
+  walk(path.join(REPO, 'src'));
+  const found = [];
+  for (const f of sites) {
+    const lines = fs.readFileSync(f, 'utf8').split('\n');
+    lines.forEach((l, i) => { if (/\.(runStream|_streamOp)\(/.test(l) && !/^\s*async (runStream|_streamOp)\(/.test(l)) found.push({ file: path.relative(REPO, f), line: i + 1, text: l }); });
+  }
+  for (const s of found) {
+    const rows = CALLERS.filter((c) => c.file === s.file && s.text.includes(c.needle));
+    ok(rows.length === 1, `${s.file}:${s.line} — ${rows[0] ? rows[0].form : 'NO ROW: a new caller of the stream op chooses its form by name here'}`);
+    if (rows.length === 1) ok(formOf(s.text) === rows[0].kind, `  ${s.file}:${s.line} reads as «${formOf(s.text)}», its row says «${rows[0].kind}»`);
+  }
+  for (const c of CALLERS) ok(found.some((s) => s.file === c.file && s.text.includes(c.needle)), `the row «${c.file}: ${c.needle.slice(0, 50)}» has its caller in the tree`);
+  ok(cliText.includes('async _streamOp(req, { onData, timeoutMs = 120000, consent = false, paced = null } = {}) {'), 'the stream op\'s default clock stays 120 s for every caller that does not opt in');
+  ok(found.filter((x) => formOf(x.text) === 'paced').length === 1, 'exactly ONE caller is paced: the three doors\' road');
+}
+
+console.log('⑧ L7 — THE CENSUS OF EVERY REPLY END ON THE SIBLING ROADS: each ends clean only on its source\'s own clean end');
+{
+  // each row: the site (a needle on its line), what it does at a cut, and the line that PROVES it (a needle in the same file)
+  const ENDS = [
+    { file: 'src/remote-fs.js', needle: 'const r = await dm.runStream(cmd, args, { paced:', road: 'a paired machine (cat / zip), the three doors', cut: 'clean only on exit 0 (a zip\'s 18) with no error word and no short count; every other end destroys after a byte, refuses by name before one', proof: 'if (!clean && wrote) {' },
+    { file: 'src/remote-fs.js', needle: 'child.stdout.pipe(res, { end: false });', road: 'an ssh host (cat / zip), the three doors', cut: 'clean only on the child\'s 0 (a zip\'s 18, no signal); ssh\'s 255, a signal, a failed cat after bytes: destroyed', proof: "if (wrote && !(code === 0 || (zip && code === 18 && !signal))) { try { res.destroy(); } catch { } return; }" },
+    { file: 'src/remote-fs.js', needle: '// r7308 (the short-read law', road: 'a Windows machine (read-range), a file and every preview', cut: 'clean only when every piece came (pos = size, counted or unmoved); a read-range that fails at piece N throws: destroyed', proof: '{ this._endUnread(res, notReadWhole(filePath, pos, st.size || 0)); return; }' },
+    { file: 'src/remote-fs.js', needle: 'if (r.error || r.truncated || (exitZero && r.code !== 0)) throw', road: 'a paired machine → a LOCAL file for the previews (_streamCmdToFile)', cut: 'a cut after bytes throws by name; a cat (exitZero, r11079 (g)) that ended non-zero after bytes too; an archive entry\'s program keeps its own law (an unzip\'s 1 is a warning with a whole output)', proof: '(exitZero && r.code !== 0)) throw new Error(`${what} was not read whole' },
+    { file: 'src/remote-fs.js', needle: "if (code === null || code === 255) throw new Error(`${what} was not read whole", road: 'an ssh host → a LOCAL file for the previews (_streamCmdToFile)', cut: 'its bound (a signal) or ssh\'s 255 throws by name (a cat that fails inside the pipe to head is not seen: no pipefail — said)', proof: "code === null ? 'its bound ended it' : 'the link dropped'" },
+    { file: 'src/routes/files.js', needle: 'child.stdout.pipe(res, { end: false });', road: 'this machine\'s folder zip', cut: 'clean only on the program\'s 0 (or 18, no signal); a failed or killed zip after bytes: destroyed; before one: a refusal by name, the zip\'s name and type withdrawn (r11079 (e))', proof: "if (!res.headersSent) { if (clean) res.end(); else refuse(" },
+    { file: 'src/routes/files.js', needle: "res.sendFile(filePath, { dotfiles: 'allow'", road: 'this machine\'s file preview (send)', cut: 'the library: a read error after the head goes to next(err) and the default handler destroys the socket (read from express 4 / finalhandler, not run here)', proof: 'res.sendFile(filePath, {' },
+    { file: 'src/routes/files.js', needle: "res.download(filePath, { dotfiles: 'allow' });", road: 'this machine\'s file download (send)', cut: 'as the row above (the library)', proof: 'res.download(filePath' },
+    { file: 'src/routes/files.js', needle: 'res.sendFile(filePath);', road: 'a page\'s own files (/api/file/serve)', cut: 'as the rows above (the library)', proof: 'res.sendFile(filePath);' },
+    { file: 'src/agent-routes.js', needle: 'st.pipe(res);', road: 'an attachment\'s bytes', cut: 'a read error destroys', proof: "st.on('error', () => res.destroy());" },
+    { file: 'src/routes/channels.js', needle: 'rs.pipe(res);', road: 'a channel\'s file', cut: 'a read error after the head destroys', proof: "rs.on('error', (e) => { if (!res.headersSent) bad(res, 500, String((e && e.message) || e)); else res.destroy(); });" },
+    { file: 'src/routes/channels.js', needle: 'st.pipe(res);', road: 'a channel\'s picture or file', cut: 'a read error after the head destroys', proof: "st.on('error', (e) => { if (!res.headersSent) bad(res, 500, String((e && e.message) || e)); else res.destroy(); });" },
+    { file: 'src/routes/chat-attachments.js', needle: 'rs.pipe(base64Decoder()).pipe(res);', road: 'a picture in a conversation\'s record', cut: 'a read error destroys', proof: "rs.on('error', () => res.destroy());" },
+    { file: 'src/routes/window-targets.js', needle: 's.pipe(res);', road: 'a window\'s picture (CURED here: it ended clean)', cut: 'a read error after the head destroys; before it, the refusal withdraws the picture\'s own header (X-Window-Shot) — its type is the refusal\'s JSON', proof: "{ res.removeHeader('X-Window-Shot'); fail(res, e); } else res.destroy(); });" },
+    { file: 'src/server/loop-holds.js', needle: 'st.pipe(res); });', road: 'a held loop\'s profile (CURED here: it ended clean)', cut: 'a read error after the head destroys; before it, the refusal withdraws the profile\'s name (its type is the refusal\'s JSON, no length was stated)', proof: "if (named) res.removeHeader('Content-Disposition'); res.status(404).json({ error: 'no such profile' }); } else res.destroy(); });" },
+    { file: 'src/server/plugin-loader.js', needle: '.pipe(res);', road: 'a plugin\'s files (CURED here: no listener — a folder or a vanished file was an uncaught error, the hub\'s end)', cut: 'readFault: before the head a 404 with the body\'s type withdrawn (no length was stated), destroyed after', proof: "fs.createReadStream(fp).on('error', readFault(res)).pipe(res);" },
+    { file: 'src/server/published-pages.js', needle: '.pipe(res);', road: 'a published file (CURED here: no listener)', cut: 'readFault: before the head a 404 with the file\'s length, type and name withdrawn (r11079 (d): its length was stated), destroyed after', proof: "fs.createReadStream(fp).on('error', readFault(res)).pipe(res);" },
+    { file: 'src/server/published-pages.js', needle: 'return res.sendFile(fp);', road: 'a published page (send)', cut: 'the library, as above', proof: 'return res.sendFile(fp);' },
+    { file: 'src/server/mounts-plugins-wiring.js', needle: '.pipe(res);', road: 'a runtime\'s file for a machine (CURED here: no listener)', cut: 'readFault: before the head a 404 with the body\'s type withdrawn (no length was stated), destroyed after', proof: "fs.createReadStream(dest).on('error', readFault(res)).pipe(res);" },
+    { file: 'src/webdav.js', needle: 'return stream.pipe(res);', road: 'a WebDAV read', cut: 'a read error destroys', proof: "stream.on('error', () => { try { res.destroy(); } catch {} });" },
+    { file: 'src/routes/browser-trace.js', needle: 'res.sendFile(path.resolve(fp));', road: 'a trace\'s frame (send)', cut: 'the library, as above', proof: 'res.sendFile(path.resolve(fp));' },
+    { file: 'src/server/frame-host.js', needle: 'res.sendFile(path.relative(f.dir, real)', road: 'a frame host\'s file (send)', cut: 'the library, as above', proof: 'res.sendFile(path.relative(f.dir, real)' },
+    { file: 'src/agentd/agentd.js', needle: 'rs.pipe(res); return;', road: 'the AGENT\'s own file server (not moved by this unit)', cut: 'a read error destroys', proof: "rs.on('error', () => { try { res.destroy(); } catch { } });" },
+    { file: 'src/interface/relay.js', needle: 'a.pipe(res, { end: false });', road: 'NOT a file: an answer relayed from another server', cut: 'out of this census by its kind', proof: 'a.pipe(res, { end: false });' },
+    { file: 'src/server/egress-proxy.js', needle: 'ur.pipe(res);', road: 'NOT a file: an upstream answer (the egress proxy)', cut: 'out of this census by its kind', proof: 'ur.pipe(res);' },
+    { file: 'src/server/path-mounts.js', needle: 'ur.pipe(res);', road: 'NOT a file: an upstream answer (a path mount)', cut: 'out of this census by its kind', proof: 'ur.pipe(res);' },
+  ];
+  const files = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(c|m)?js$/.test(e.name)) files.push(p); } };
+  walk(path.join(REPO, 'src'));
+  const sites = [];
+  for (const f of files) {
+    const rel = path.relative(REPO, f), lines = fs.readFileSync(f, 'utf8').split('\n');
+    lines.forEach((l, i) => {
+      if (/\.pipe\(res\b|\bres\.sendFile\(|\bres\.download\(/.test(l) || (rel === 'src/remote-fs.js' && /\bres\.end\(\)/.test(l) && !/res\.status\(/.test(l))) sites.push({ file: rel, line: i + 1, text: l });
+    });
+  }
+  // remote-fs's own clean ends are judged by the road whose function holds them: each res.end() there must sit below its road's proof
+  const rfsLines = rfsText.split('\n');
+  const proofAt = (needle) => rfsLines.findIndex((l) => l.includes(needle)) + 1;
+  for (const s of sites) {
+    let row = ENDS.find((e) => e.file === s.file && s.text.includes(e.needle));
+    if (!row && s.file === 'src/remote-fs.js' && /\bres\.end\(\)/.test(s.text)) {
+      const owners = ENDS.filter((e) => e.file === s.file).map((e) => ({ e, at: proofAt(e.proof) })).filter((x) => x.at > 0 && x.at <= s.line && s.line - x.at <= 12);
+      row = owners.length ? owners[owners.length - 1].e : null;
+    }
+    ok(!!row, `${s.file}:${s.line} — ${row ? row.road + ': ' + row.cut : 'NO ROW: a reply end on a sibling road says what it does at a cut, or is cured'}`, s.text.trim().slice(0, 160));
+  }
+  for (const e of ENDS) {
+    const text = e.file === 'src/remote-fs.js' ? rfsText : fs.readFileSync(path.join(REPO, e.file), 'utf8');
+    ok(text.includes(e.proof), `  its proof stands in ${e.file}: ${e.proof.slice(0, 90)}`);
+  }
+}
+
+report();

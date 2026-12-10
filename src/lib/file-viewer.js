@@ -497,6 +497,8 @@ class FileViewer {
     img.src = src || `/api/file/raw?path=${encodeURIComponent(filePath)}${hq}${container._bustTs ? '&_r=' + container._bustTs : ''}`;
     img.className = 'media-image';
     img.draggable = false;
+    // B-a1c5 (主开发 r11053): a picture that could not be loaded SAYS so, in the product's words (a cut transfer is destroyed by the hub)
+    img.addEventListener('error', () => FileViewer._sayNotLoaded(imgWrap, t('This picture could not be shown: its transfer was cut, or this browser cannot read it. Open it again to try once more.')), { once: true });
 
     const applyZoom = () => {
       zoomLabel.textContent = zoom + '%';
@@ -556,6 +558,7 @@ class FileViewer {
     video.controls = true;
     video.className = 'media-video';
     video.preload = 'metadata';
+    FileViewer._sayCut(video, videoWrap);   // B-a1c5
 
     videoWrap.appendChild(video);
     mediaViewer.appendChild(videoWrap);
@@ -577,6 +580,7 @@ class FileViewer {
     audio.controls = true;
     audio.className = 'media-audio';
     audio.preload = 'metadata';
+    FileViewer._sayCut(audio, mediaViewer);   // B-a1c5
 
     mediaViewer.append(label, audio);
     container.appendChild(mediaViewer);
@@ -685,6 +689,21 @@ class FileViewer {
 
     mediaViewer.appendChild(embed);
     container.appendChild(mediaViewer);
+  }
+
+  // B-a1c5 (主开发 r11053): a failed load reaches the person — ONE line under the element, once. A video or a sound says the cut
+  // only for the network's own error (MEDIA_ERR_NETWORK: the hub destroyed a cut transfer); its other errors keep today's controls
+  static _sayNotLoaded(wrap, words) {
+    if (!wrap || wrap.querySelector('.media-not-loaded')) return;
+    const note = document.createElement('div');
+    note.className = 'empty-hint media-not-loaded';
+    note.textContent = words;
+    wrap.appendChild(note);
+  }
+  static _sayCut(el, wrap) {
+    el.addEventListener('error', () => {
+      if (el.error && el.error.code === 2) FileViewer._sayNotLoaded(wrap, t('The transfer of this file was cut before its end. Open it again to try once more.'));
+    });
   }
 
   // ── Helper: create a styled button for media toolbars ──

@@ -7117,6 +7117,8 @@ export default {
   "Install…": "安装…",
   "LibreOffice is not offered by {machine} — its VibeSpace agent may be too old; reconnect it to upgrade": "{machine}没有提供 LibreOffice —— 它的 VibeSpace agent 可能太旧；重新连接以升级",
   "Could not open the document in LibreOffice": "无法用 LibreOffice 打开这个文档",
+  "This picture could not be shown: its transfer was cut, or this browser cannot read it. Open it again to try once more.": "这张图片无法显示：传输中途被切断，或浏览器读不了它。请重新打开再试一次。",
+  "The transfer of this file was cut before its end. Open it again to try once more.": "这个文件的传输在结束前被切断了。请重新打开再试一次。",
   "For you…": "待你处理…",
   "Open as a window": "在窗口中打开",
   "Open this session's inbox as a window": "在窗口中打开这个会话的收件箱",

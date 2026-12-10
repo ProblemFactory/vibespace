@@ -227,9 +227,9 @@ function brokenSshFs(Cls) { // no ssh binary: the spawn itself fails (ENOENT) �
 }
 function dialFs(Cls) {
   const dm = {
-    runStream: (cmd, args, { onData }) => new Promise((resolve) => {
+    runStream: (cmd, args, { onData, paced }) => new Promise((resolve) => {   // B-a1c5: the client's paced form (the doors) or its old one (the controls' copies)
       const c = spawn(cmd, args);
-      c.stdout.on('data', (b) => onData(b)); c.stderr.on('data', () => { });
+      c.stdout.on('data', (b) => (paced ? paced.take(b) : onData(b))); c.stderr.on('data', () => { });
       c.on('close', (code) => resolve({ code }));
     }),
   };
@@ -441,7 +441,7 @@ const CENSUS = [
   { file: 'src/routes/files.js', has: 'R.fs.downloadTo(R.host, remotePath(req.query.path), res, { attachment: true })', route: 'GET /api/download?host=', verdict: 'named', how: 'RemoteFs.downloadTo — attachment, both forms (r2: was the raw name ⇒ a CJK name threw, never answered)' },
   { file: 'src/routes/files.js', has: "res.download(filePath, { dotfiles: 'allow' });", route: 'GET /api/download', verdict: 'named', how: 'res.download — attachment, both forms (express)' },
   { file: 'src/routes/files.js', has: 'R.fs.downloadZipTo(', route: 'GET /api/download-zip?host=', verdict: 'named', how: 'RemoteFs.downloadZipTo — attachment, both forms (r2: was the raw name ⇒ a CJK name threw, never answered)' },
-  { file: 'src/routes/files.js', has: 'child.stdout.pipe(res);', route: 'GET /api/download-zip', verdict: 'named', how: "attachment; filename*=UTF-8''<dir>.zip" },
+  { file: 'src/routes/files.js', has: 'child.stdout.pipe(res, { end: false });', route: 'GET /api/download-zip', verdict: 'named', how: "attachment; filename*=UTF-8''<dir>.zip" },
   { file: 'src/server/frame-host.js', has: 'res.sendFile(path.relative(f.dir, real), { root: f.dir', route: 'GET /frame-host/f/:tok/*', verdict: 'declared', why: 'path-addressed: the code editor HTML preview\'s folder (lane frame-host-preview) — the URL ENDS in the file\'s own name (a previewed page\'s own stylesheet / script / picture), so a save is named by it' },
   { file: 'src/routes/chat-attachments.js', has: 'rs.pipe(base64Decoder()).pipe(res);', route: 'GET /api/chat-picture/:tx/:key/:n', verdict: 'declared', why: 'a picture drawn by <img src> in the chat, read from the record it came in (lane chat-attachments-persist, the cut) — never a download; nosniff, a picture type from the closed table' },
   { file: 'src/routes/files.js', has: "res.sendFile(filePath);\n", route: 'GET /api/file/serve/*', verdict: 'declared', why: 'path-addressed: the URL ENDS in the file\'s own name (the HTML preview\'s <base href> assets), so a save is named by it' },
@@ -450,14 +450,14 @@ const CENSUS = [
   { file: 'src/agent-routes.js', has: 'st.pipe(res);', route: 'GET /api/agent/channels/attachment', verdict: 'declared', why: 'an AGENT bearer only, never a browser: the CLI writes the bytes to the path it chose (`vibespace-channels attachment … --out`), so no save is named by a header — the bare `attachment` keeps a stray page from rendering it (lane channel-attach-read, classified at the 2.369.203 integration)' },
   { file: 'src/routes/channels.js', has: 'st.pipe(res);', route: 'GET /api/channels/…/attachment/:id', verdict: 'named', how: 'inline (raster) / attachment, both forms' },
   { file: 'src/routes/channels.js', has: 'rs.pipe(res);', route: 'GET /api/channels/avatar', verdict: 'declared', why: 'a person\'s profile picture an <img> draws in the Channels surfaces (lane channel-avatars: sandbox CSP, nosniff, ≤ 256 KiB) — never offered to the user as a file to save' },
-  { file: 'src/server/published-pages.js', has: 'fs.createReadStream(fp).pipe(res);', route: 'GET /p/:id (a non-HTML snapshot)', verdict: 'named', how: 'inline / attachment; filename="…" ASCII only — a CJK name becomes underscores (finding, not changed here)' },
+  { file: 'src/server/published-pages.js', has: "fs.createReadStream(fp).on('error'", route: 'GET /p/:id (a non-HTML snapshot)', verdict: 'named', how: 'inline / attachment; filename="…" ASCII only — a CJK name becomes underscores (finding, not changed here)' },
   { file: 'src/server/published-pages.js', has: 'return res.sendFile(fp);', route: 'GET /p/:id (the HTML page, shim failed)', verdict: 'declared', why: 'an HTML page — a browser saves a page by its title' },
   { file: 'src/routes/browser-trace.js', has: "it is still a secret (§6.4)\n  res.sendFile(path.resolve(fp));", route: 'GET /api/browser/actions/:id/frame/:which', verdict: 'declared', why: 'a trace frame is not a user file: the URL names it `before` / `after` (Chrome saves before.jpg) — naming frames per action is a follow-up' },
   { file: 'src/routes/browser-trace.js', has: "logged-in profile is a secret (§6.4)\n  res.sendFile(path.resolve(fp));", route: 'GET /api/browser/recordings/:profileId/:file', verdict: 'declared', why: 'path-addressed: the URL ends in the recording\'s own file name' },
   { file: 'src/routes/window-targets.js', has: 's.pipe(res);', route: 'GET /api/agent/window/screenshot', verdict: 'declared', why: 'agent-only (vsst_ token), read by the CLI — never a document a browser shows' },
-  { file: 'src/server/plugin-loader.js', has: 'return fs.createReadStream(fp).pipe(res);', route: 'GET /plugins/:id/* (theme JSON, client module)', verdict: 'declared', why: 'plugin code/data a page loads, path-addressed by its own file name' },
-  { file: 'src/server/plugin-loader.js', has: '      fs.createReadStream(fp).pipe(res);', route: 'GET /plugins/:id/* (iframe UI assets)', verdict: 'declared', why: 'plugin UI assets, path-addressed by their own file name' },
-  { file: 'src/server/mounts-plugins-wiring.js', has: 'fs.createReadStream(dest).pipe(res);', route: 'GET /api/agentd/node/:version/:file', verdict: 'declared', why: 'a device installer\'s node tarball relay, fetched by curl; the URL ends in the tarball\'s own name' },
+  { file: 'src/server/plugin-loader.js', has: "return fs.createReadStream(fp).on('error'", route: 'GET /plugins/:id/* (theme JSON, client module)', verdict: 'declared', why: 'plugin code/data a page loads, path-addressed by its own file name' },
+  { file: 'src/server/plugin-loader.js', has: "      fs.createReadStream(fp).on('error'", route: 'GET /plugins/:id/* (iframe UI assets)', verdict: 'declared', why: 'plugin UI assets, path-addressed by their own file name' },
+  { file: 'src/server/mounts-plugins-wiring.js', has: "fs.createReadStream(dest).on('error'", route: 'GET /api/agentd/node/:version/:file', verdict: 'declared', why: 'a device installer\'s node tarball relay, fetched by curl; the URL ends in the tarball\'s own name' },
   { file: 'src/server/egress-proxy.js', has: 'ur.pipe(res);', route: 'the egress CONNECT/http proxy', verdict: 'declared', why: 'a proxy: the upstream\'s own response headers, never ours to name' },
   { file: 'src/server/path-mounts.js', has: 'ur.pipe(res);', route: 'path-mounted services (/svc/…)', verdict: 'declared', why: 'a proxy: the upstream\'s own response headers, never ours to name' },
   { file: 'src/webdav.js', has: 'return stream.pipe(res);', route: 'GET /dav/…', verdict: 'declared', why: 'WebDAV: clients name files from the PROPFIND href — the URL IS the path' },
