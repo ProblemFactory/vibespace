@@ -81,6 +81,7 @@ import { fileURLToPath } from 'node:url';
 import { freePorts, scratch, scratchDir, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, runnerFontEnv, realClicker, stopWrapper, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { endId, PI as PROC_ID } from './lib/ends-by-identity.mjs';   // ⑪: a wrapper killed outright, by its own birth record (the kill law in a suite)
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
 const require = createRequire(import.meta.url);
 const WebSocket = require('ws');
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -98,6 +99,9 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const atExit = [];
 process.on('exit', () => { for (const f of atExit.splice(0)) { try { f(); } catch { } } });
 for (const [sig, code] of [['SIGTERM', 143], ['SIGINT', 130], ['SIGHUP', 129]]) process.on(sig, () => { for (const f of atExit.splice(0)) { try { f(); } catch { } } process.exit(code); });
+// B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
+// names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scratchDir('stmp-midturn-order-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 
 // ── §0 IN-PROCESS: THE CLIENT'S OWN HANDLERS OVER A LONG CONVERSATION (r2 F4 / F3 / m9) ──
 {
@@ -331,7 +335,7 @@ let journal = '';
 const { DBUS_SESSION_BUS_ADDRESS: _bus, ...envNoBus } = process.env;   // a scratch hub never reaches the desktop bus
 let srv = null;
 const startServer = () => {
-  srv = spawn(process.execPath, ['server.js'], { cwd: wt, stdio: ['ignore', 'pipe', 'pipe'], env: { ...envNoBus, ...VNC_ENV, PORT: String(PORT), HOME: home, CLAUDE_CMD: launcher, ANTIGRAVITY_CMD: agyLauncher, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' } });
+  srv = spawn(process.execPath, ['server.js'], { cwd: wt, stdio: ['ignore', 'pipe', 'pipe'], env: { ...driverEnv({ ...envNoBus, ...VNC_ENV, PORT: String(PORT), HOME: home, CLAUDE_CMD: launcher, ANTIGRAVITY_CMD: agyLauncher, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' }), TMPDIR: SCRUB_TMP } });
   procs.add(srv);
   srv.stdout.on('data', (d) => { journal = (journal + d).slice(-8000); }); srv.stderr.on('data', (d) => { journal = (journal + d).slice(-8000); });
 };
@@ -345,7 +349,7 @@ const restartServer = async () => {
 };
 startServer();
 const fontEnv = runnerFontEnv(scratchDir('mto-fonts'));
-const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1200,900', '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: { ...envNoBus, ...fontEnv } });
+const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1200,900', '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: driverEnv({ ...envNoBus, ...fontEnv }, { runnerNames: false, tmp: SCRUB_TMP }) });
 procs.add(chrome);
 ok(verdictOf(await until(async () => (await fetch(`http://127.0.0.1:${PORT}/api/home`)).ok, 60000, 250)), 'the scratch hub answered', journal.slice(-1200));
 const ctl = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
