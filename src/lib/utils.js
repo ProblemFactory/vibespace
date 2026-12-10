@@ -2531,7 +2531,7 @@ class StateSync {
     // 主开发 r11052 (row B-2565 U4's second follow): a start that FAILED — no answer came (never a hold: a held store waits for the hub's
     // own lift, its snapshot) — is asked again by the next caller, so no surface holds a failed start for the life of the page
     const had = this.stores[storeName];
-    if (had && had.failed && !had.unread && typeof had.reload === 'function') { had.failed = false; had.again = true; had.loaded = had.reload(); }
+    if (had && had.failed && (!had.unread || had.unread.failed) && typeof had.reload === 'function') { had.failed = false; had.again = true; had.loaded = had.reload(); }   // row B-96af: a failed start's unread mark is its own (never a hold's)
     if (this.stores[storeName]) return this.stores[storeName].loaded;
     // pending: key → own sets not yet acked; acked: key → the version of the last acked own set; held: key → remote ops
     // waiting for that ack (the arrival rule's three facts)
@@ -2551,13 +2551,13 @@ class StateSync {
         // lane lg-recovery (主开发 r3262 / r3271, law (a)): the hub could not read this store — HELD by name: the page starts empty AND
         // held (init answers false: no surface takes it for «nothing stored»), and keeps what it holds — with any put-back the hub owed
         if (snap && snap.held === true) { s.readingOps = null; this._applyUnread(storeName, snap); for (const pb of handed) this._applyHeldPutback(storeName, { ...pb, code: snap.code }); return false; }
-        if (!res.ok) { s.readingOps = null; s.failed = true; return false; }   // r11052: no answer of the store's — nothing of it read; asked again at the next init
-        if (again) { const late = (s.readingOps || []).filter((op) => (op.version || 0) > (snap.version || 0)); s.readingOps = null; this._applySnapshot(storeName, snap.data || {}, snap.version || 0, { reask: true }); for (const op of late) this._applyOp(storeName, op); this._tellRead(storeName); return true; }   // r11092 W1: through the snapshot's door — own pending sets kept, listeners told, the newer wins
+        if (!res.ok) { s.readingOps = null; s.failed = true; this._markFailed(storeName); return false; }   // r11052: no answer of the store's — nothing of it read; B-96af: held as a hold is, asked again on its steps
+        if (again) { const late = (s.readingOps || []).filter((op) => (op.version || 0) > (snap.version || 0)); s.readingOps = null; this._applySnapshot(storeName, snap.data || {}, snap.version || 0, { reask: true }); for (const op of late) this._applyOp(storeName, op); return true; }   // r11092 W1: through the snapshot's door — own pending sets kept, listeners told, the newer wins
         s.data = snap.data || {};
         s.version = snap.version || 0;
         s.saw = true;
         return true;
-      } catch { s.readingOps = null; if ((s.snapEpoch || 0) !== epoch) return true; s.failed = true; return false; }   // r11092 W2: a snapshot that landed meanwhile is a READ
+      } catch { s.readingOps = null; if ((s.snapEpoch || 0) !== epoch) return true; s.failed = true; this._markFailed(storeName); return false; }   // r11092 W2: a snapshot that landed meanwhile is a READ; B-96af: the rest is held as a hold is
     };
     s.loaded = (async () => { return s.reload(); })();
     return s.loaded;
@@ -2739,6 +2739,30 @@ class StateSync {
    *  handler(storeName) — an EMPTY store tells no key, so a surface that said «not read» learns it here; → its off */
   onRead(handler) { (this._readHandlers || (this._readHandlers = [])).push(handler); return () => { const a = this._readHandlers, i = a.indexOf(handler); if (i >= 0) a.splice(i, 1); }; }
   _tellRead(storeName) { for (const h of [...(this._readHandlers || [])]) { try { h(storeName); } catch { } } }
+  /** ROW B-96af (主开发 r11094 / r11097) — NOT READ IS NEVER EMPTY: a start that FAILED (no answer came, or an error that is no hold)
+   *  is held as a HELD store is. Its unread mark (`failed: true`) makes every surface say it in the hold's own words; a text set is kept
+   *  on this page and JOINED at the first whole state, a structured set is not sent and is said once (set's unread road); the
+   *  reconnect's resync names it, so the hub answers a whole state; and it is asked again BY ITSELF on its steps — ONE request a step
+   *  (5 s, 15 s, 60 s, then each 5 min), on the step's own clock only (nothing more while the page is hidden), stopped once read */
+  _markFailed(storeName) {
+    const s = this.stores[storeName];
+    if (!s) return;
+    if (!s.unread) this._applyUnread(storeName, { code: storeName + '_unread' });
+    if (s.unread) s.unread.failed = true;
+    this._scheduleReask(storeName);
+  }
+  _scheduleReask(storeName) {
+    const s = this.stores[storeName];
+    if (!s || s.reaskT) return;   // ONE clock a store: never two requests in one step
+    const step = s.reaskStep || 0;
+    const wait = [5000, 15000, 60000][step] ?? 300000;
+    const timer = setTimeout(() => {
+      s.reaskT = null; s.reaskStep = step + 1;
+      if (s.failed && s.unread && s.unread.failed) this.init(storeName);   // its failure marks it again, and the next step is laid there
+    }, wait);
+    try { if (timer && typeof timer.unref === 'function') timer.unref(); } catch { }   // a step never keeps a process alive (node's own timers; a page's is a number)
+    s.reaskT = timer;
+  }
 
   _applySnapshot(storeName, data, version, msg) {
     const s = this.stores[storeName];
@@ -2763,6 +2787,7 @@ class StateSync {
     s.unread = null; s.typedWhileUnread = null; s.saw = true; s.changedWhileUnread = null;
     const becameRead = !!(s.failed || wasUnread);   // r11052 / r11092 W5
     if (becameRead) { s.failed = false; s.loaded = Promise.resolve(true); }   // r11052: the snapshot is in — a later init answers READ (a failed or a held start no longer stands)
+    s.reaskStep = 0; if (s.reaskT) { clearTimeout(s.reaskT); s.reaskT = null; }   // row B-96af: read — the steps stop, and start again only after a read
     const oldData = s.data;
     const oldKeys = new Set(Object.keys(oldData));
     // Server ROLLBACK defense: a snapshot whose version is BELOW what this

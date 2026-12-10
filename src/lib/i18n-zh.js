@@ -3858,6 +3858,7 @@ export default {
   "The list of recent uploads": "最近上传列表",
   "A saved list": "一个已保存的列表",
   "Your saved drafts can’t be read right now: what you type stays on this page until they read again": "暂时无法读取已保存的草稿：你输入的内容会留在这个页面上，直到草稿能再次读取",
+  "Your saved drafts can’t be read right now: what you type stays on this page until they read again — reloading this page loses it": "暂时无法读取已保存的草稿：你输入的内容会留在这个页面上，直到草稿能再次读取——重新加载这个页面会丢失它们",   // row B-96af (lane bl-windows, 主开发 r11097): the composer's placeholder, a failed or held drafts store
   "The Stage layout can’t be read right now: what you arrange here stays on this page and is not kept": "暂时无法读取 Stage 布局：你在这里的安排只留在这个页面上，不会保存",
   "The list of recent uploads can’t be read right now: uploads made meanwhile are not added to it": "暂时无法读取最近上传列表：这期间的上传不会加入其中",
   "The Stage layout can’t be read right now — nothing was changed; it is read again by itself": "暂时无法读取 Stage 布局——没有任何改动；稍后会自动重新读取",

@@ -3858,6 +3858,7 @@ export default {
   "The list of recent uploads": "最近のアップロード一覧",
   "A saved list": "保存済みの一覧",
   "Your saved drafts can’t be read right now: what you type stays on this page until they read again": "保存済みの下書きを今は読み込めません。入力した内容は、読み込めるようになるまでこのページに残ります",
+  "Your saved drafts can’t be read right now: what you type stays on this page until they read again — reloading this page loses it": "保存済みの下書きを今は読み込めません。入力した内容は、読み込めるようになるまでこのページに残ります——このページを再読み込みすると失われます",   // row B-96af (lane bl-windows, 主开发 r11097): the composer's placeholder, a failed or held drafts store
   "The Stage layout can’t be read right now: what you arrange here stays on this page and is not kept": "Stage のレイアウトを今は読み込めません。ここでの配置はこのページだけに残り、保存されません",
   "The list of recent uploads can’t be read right now: uploads made meanwhile are not added to it": "最近のアップロード一覧を今は読み込めません。その間のアップロードは一覧に加わりません",
   "The Stage layout can’t be read right now — nothing was changed; it is read again by itself": "Stage のレイアウトを今は読み込めません。何も変更していません。自動でもう一度読み込みます",

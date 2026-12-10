@@ -266,8 +266,8 @@ try {
     'src/lib/browser-peer-links.js peer-link-copies': { kind: 'trigger', n: 1, why: 'the list is GET /api/browser/peer-links (its unread said); the mirror only asks a refresh' },
     'src/lib/doc-window-ui.js drafts': { kind: 'reads', n: 1, pin: "if (!sync || !(await sync.init('drafts')) || signal.aborted) return;", why: 'the Doc window leaves the browser\'s old copy alone on false' },
     'src/lib/feedback-sheet.js STORE': { kind: 'reads', n: 1, pin: 'if (ok === false) loading = null;', why: 'a failed first load is asked again at the next open; «No reports yet» is unread while held' },
-    'src/lib/utils.js drafts': { kind: 'boot', n: 1, why: 'the page\'s boot starts the drafts mirror and IGNORES the answer; the composer (src/lib/chat-input.js) reads it — after a failed start a stored draft shows empty and a keystroke can write over it: row B-96af (主开发 r11094), its own unit' },
-    'src/lib/utils.js uploads': { kind: 'boot', n: 1, why: 'the page\'s boot starts the uploads mirror and IGNORES the answer; the recent-uploads list (src/lib/file-explorer-uploads.js) reads it — after a failed start it shows empty (no stored row is removed or replaced): row B-96af' },
+    'src/lib/utils.js drafts': { kind: 'boot', n: 1, why: 'the page\'s boot starts the drafts mirror and IGNORES the answer; since row B-96af a failed start is held as a hold is (the composer\'s placeholder says it; a typed draft is joined, never written over) and asked again on its steps' },
+    'src/lib/utils.js uploads': { kind: 'boot', n: 1, why: 'the page\'s boot starts the uploads mirror and IGNORES the answer; since row B-96af a failed start is held as a hold is (the list\'s note says it; Clear History refused by name) and asked again on its steps' },
     'src/lib/stage-manager.js stage': { kind: 'layout', n: 2, why: 'the Stage\'s own geometry (hero, slot, grid): no «none» sentence and no pick a Save sends — a false start draws the default stage, and a set is only the person\'s own move' },
   };
   const startVerdict = (files) => {
@@ -309,7 +309,7 @@ try {
       return { ok: true, json: async () => ({ data: { k: 'v' }, version: 3 }) };
     };
     const ws = { onGlobal: (h) => globals.push(h), onStateChange: () => { }, send: () => { } };
-    const StateSyncCls = new Function('fetch', 'arrivalVerdict', cls + '\nreturn StateSync;')(fetchFake, arrivalVerdict);
+    const StateSyncCls = new Function('fetch', 'arrivalVerdict', 'setTimeout', 'clearTimeout', cls + '\nreturn StateSync;')(fetchFake, arrivalVerdict, () => 0, () => { });   // row B-96af: the re-ask's step clock held still here (its legs: test-sync-failed-start)
     return { sync: new StateSyncCls(ws), fetches: () => n, push: (m) => { for (const h of globals) h(m); } };
   };
   const A1 = syncWith(CLASS, ['throw', 'ok']);
@@ -325,7 +325,7 @@ try {
   await C1.sync.init('grants'); C1.push({ type: 'state-snapshot', store: 'grants', data: { k: 'x' }, version: 2 });
   const c3 = await C1.sync.init('grants');
   ok(c3 === true && C1.sync.get('grants', 'k') === 'x' && C1.fetches() === 1, '⑥ a resync\'s snapshot after a failed start marks it read: the next init answers true without a fetch', { c3 });
-  const OLD_CLASS = CLASS.replace("    if (had && had.failed && !had.unread && typeof had.reload === 'function') { had.failed = false; had.again = true; had.loaded = had.reload(); }\n", '');
+  const OLD_CLASS = CLASS.replace("    if (had && had.failed && (!had.unread || had.unread.failed) && typeof had.reload === 'function') { had.failed = false; had.again = true; had.loaded = had.reload(); }   // row B-96af: a failed start's unread mark is its own (never a hold's)\n", '');
   const R1 = syncWith(OLD_CLASS, ['throw', 'ok']);
   const r1 = await R1.sync.init('grants'), r2 = await R1.sync.init('grants');
   ok(OLD_CLASS !== CLASS && r1 === false && r2 === false, 'RED CONTROL (a store with no re-ask — the page at f79e25028): a failed start is held for the life of the page; every later init answers false', { r1, r2 });
@@ -334,8 +334,8 @@ try {
   const W1_TIP = W1_LINE ? CLASS.replace(W1_LINE + '\n', '') : CLASS;   // the class at 3b4958d29: the answer written straight over the data
   const w1Run = async (cls) => {
     const W = syncWith(cls, ['throw', 'ok']); const told = [];
-    await W.sync.init('grants'); W.sync.on('grants', '*', (v, k) => told.push(k));
-    W.sync.set('grants', 'mine', 'own');   // the page's own set, out with no ack
+    const firstLoad = W.sync.init('grants'); W.sync.set('grants', 'mine', 'own');   // the page's own set, sent while the first start is out (no ack); B-96af: a set AFTER a failed start is held, never sent
+    await firstLoad; W.sync.on('grants', '*', (v, k) => told.push(k));
     const again = await W.sync.init('grants');
     return { again, mine: W.sync.get('grants', 'mine'), k: W.sync.get('grants', 'k'), told };
   };
@@ -346,7 +346,7 @@ try {
   await w1b.sync.init('grants'); const w1bA = await w1b.sync.init('grants');
   ok(w1bA === true && w1b.sync.get('grants', 'late') === 'newer' && w1b.sync.get('grants', 'k') === 'v', '⑥ r11092 W1: an op that landed while the second read was out (version 9) stands over the older answer (version 3) — the newer wins', { late: w1b.sync.get('grants', 'late') });
   // r11092 W2 — a failed start while a snapshot landed is READ
-  const W2_TIP = CLASS.replace("      } catch { s.readingOps = null; if ((s.snapEpoch || 0) !== epoch) return true; s.failed = true; return false; }", "      } catch { s.readingOps = null; s.failed = true; return false; }");
+  const W2_TIP = CLASS.replace("      } catch { s.readingOps = null; if ((s.snapEpoch || 0) !== epoch) return true; s.failed = true; this._markFailed(storeName); return false; }", "      } catch { s.readingOps = null; s.failed = true; this._markFailed(storeName); return false; }");   // row B-96af: the catch marks a failed start
   const w2Run = async (cls) => { const W = syncWith(cls, ['snapThenThrow']); return { a: await W.sync.init('grants'), k: W.sync.get('grants', 'k') }; };
   const w2 = await w2Run(CLASS), w2Red = await w2Run(W2_TIP);
   ok(W2_TIP !== CLASS && w2.a === true && w2.k === 'y', '⑥ r11092 W2: a start that got no answer while a snapshot landed answers READ (true), never «failed»', w2);
