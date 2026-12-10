@@ -3160,6 +3160,9 @@ app.get('/api/agent/jobs', (req, res) => {
 });
 app.get('/api/agent/jobs/:ref', async (req, res) => {
   const a = jobAuth(req, res); if (!a) return;
+  // 主开发 r11030 (1): a log tail is read OFF THE LOOP before the answer is built (a.jm.logTailOf); (e) no read starts for a waiter that left
+  const tailN = Math.min(Number(req.query.tail) || 0, 400);
+  let gone = false; if (typeof res.on === 'function') res.on('close', () => { if (!res.writableFinished) gone = true; });
   const ref = req.params.ref;
   const job = a.selfJob ? (!ref ? a.selfJob : jobModel.jobReadableRef([...a.jm.jobs.values()], a.selfJob, ref)) : findVisible(a.jm, a.caller, ref);   // B-3992: itself, or a job its grant reads
   const tokenVerb = req.query.answers ? 'answers' : 'poll';   // round wd7fcv507 MUST 3: answers are a read of ITSELF only — judged for a found job too
@@ -3174,7 +3177,7 @@ app.get('/api/agent/jobs/:ref', async (req, res) => {
     // holding an old id never gets a 404 because of housekeeping
     const arc = a.selfJob ? jobModel.jobReadableRef(a.jm.archivedList(), a.selfJob, ref) : findVisibleIn(a.jm.archivedList(), a.caller, ref);   // B-3992: a granted job's archive answers its reader too
     if (arc && a.selfJob) { const v = jobModel.jobTokenVerdict(a.selfJob, arc, tokenVerb, ref); if (!v.ok) return res.status(v.status).json({ error: v.error, code: v.code }); }
-    if (arc) { const mine = a.selfJob ? false : jobModel.isOwner(arc, a.caller); return res.json({ success: true, job: jobWhen({ ...tokenView(a, arc, jobModel.agentJobView(a.jm.snapshotArchived(arc, { tail: Math.min(Number(req.query.tail) || 0, 400), author: mine }), { mine })), ...grantMark(a, arc, mine), mySubscription: null }) }); }   // verify r5 F1: through the belt
+    if (arc) { const mine = a.selfJob ? false : jobModel.isOwner(arc, a.caller); const lt = tailN ? await a.jm.logTailOf(arc, { tail: tailN, left: () => gone }) : null; if (lt && lt.left) return; return res.json({ success: true, job: jobWhen({ ...tokenView(a, arc, jobModel.agentJobView(a.jm.snapshotArchived(arc, { tail: tailN, author: mine, logRead: lt }), { mine })), ...grantMark(a, arc, mine), mySubscription: null }) }); }   // verify r5 F1: through the belt
     if (a.selfJob) { const v = jobModel.jobTokenVerdict(a.selfJob, null, tokenVerb, ref); return res.status(v.status).json({ error: v.error, code: v.code }); }   // B-3992: inside a job, by name — the recipe, never «visible to this session»
     return res.status(404).json({ error: NOT_VISIBLE(ref) });
   }
@@ -3182,6 +3185,8 @@ app.get('/api/agent/jobs/:ref', async (req, res) => {
   if (wait && !jobModel.isTerminal(job) && !(req.query.answers && (job.interaction.answers || []).length)) {
     await a.jm.waitFor(req.query.answers ? a.jm.ansWaiters : a.jm.waiters, job.id, wait);
   }
+  const lt = tailN ? await a.jm.logTailOf(job, { tail: tailN, left: () => gone }) : null;   // r11030 (1): after the wait — (d) a run that ended meanwhile answers with its last lines
+  if (lt && lt.left) return;   // (e) the waiter left: no read was started for it, and nothing is acknowledged
   // an OWNER-LINEAGE agent's poll/show/logs of a terminal one-shot is an
   // acknowledgement (triage §13 rule 1b) — the same permission predicate the
   // CLI's control verbs use, never a second one; a jbt_ self-read is not
@@ -3191,7 +3196,7 @@ app.get('/api/agent/jobs/:ref', async (req, res) => {
     success: true,
     machine: os.hostname(),   // B-70f9: a job runs on the hub's machine — the show names it
     job: jobWhen({
-      ...tokenView(a, job, jobModel.agentJobView(a.jm.snapshot(job, { tail: Math.min(Number(req.query.tail) || 0, 400), author: mine }), { mine })),   // lane job-notify-user r3: `author` (a notify cron's --text whole for its lineage) · verify r5 F1 (lane peer-census): another lineage's context / command / last line / LOG TAIL through the belt; `progress` (any viewer writes it) for everyone
+      ...tokenView(a, job, jobModel.agentJobView(a.jm.snapshot(job, { tail: tailN, author: mine, logRead: lt }), { mine })),   // lane job-notify-user r3: `author` (a notify cron's --text whole for its lineage) · verify r5 F1 (lane peer-census): another lineage's context / command / last line / LOG TAIL through the belt; `progress` (any viewer writes it) for everyone
       ...grantMark(a, job, mine),
       mySubscription: a.selfJob ? null : (job.subscribers || []).find((s) => s.conversationId === a.caller.conversationId) || null,
     }),

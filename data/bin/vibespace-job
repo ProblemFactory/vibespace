@@ -196,6 +196,7 @@ function printJob(j, tailLines) {
   if (j.answers && j.answers.length) console.log('answers: ' + JSON.stringify(j.answers[j.answers.length - 1]));
   if (j.logTail) console.log(`log tail:\n${j.logTail.split('\n').map((l) => '  ' + l).join('\n')}`);
   else if (j.logWithheld) console.log("log tail: (withheld — this job's content was cleared at the user's request)");
+  else if (j.logNotRead) console.log(`log tail: (not read — ${j.logNotRead}; ask again)`);   // 主开发 r11030 (1): not read is never «no log»
   if (j.archived) console.log(`(archived ${j.archivedAt ? atWords(j, 'archivedAt') : ''} — ${j.archivedWhy || 'terminal'}; the record and its log are kept, rm deletes them for good)`);
   if (j.state === 'done' || j.state === 'failed') console.log(j.readByGrant ? `next: vibespace-job logs ${j.id} --tail 200 (read only: its own conversation removes it)` : `next: vibespace-job logs ${j.id} --tail 200 · vibespace-job rm ${j.id}`);   // B-3992: a granted job is never this job's to rm
 }
@@ -433,7 +434,7 @@ must OUTLIVE the conversation → THIS · harness cron → never (expires) · da
       const ref = pos[1] || JOBID;
       const r = await call('GET', `/api/agent/jobs/${encodeURIComponent(ref)}?tail=${Number(flags.tail) || 200}`);
       // a cleared job's log is WITHHELD, not absent — say which
-      console.log(r.job.logTail || (r.job.logWithheld ? "(log withheld — this job's content was cleared at the user's request)" : '(no log)'));
+      console.log(r.job.logTail || (r.job.logWithheld ? "(log withheld — this job's content was cleared at the user's request)" : r.job.logNotRead ? `(log not read — ${r.job.logNotRead}; ask again)` : '(no log)'));   // r11030 (1): not read is never «no log»
       break;
     }
     case 'stop': case 'start': {
