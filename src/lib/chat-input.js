@@ -1363,6 +1363,15 @@ export class ChatInput {
   /** The hub drew this send's message (its own id): nothing to give back for it any more. */
   sentLanded(msgId) { if (this._sentAwaiting && msgId) this._sentAwaiting.delete(msgId); }
 
+  /** row B-437e's follow (r6573 (1); 主开发 r11186 F2): THIS send's words were given back (the connection-lost road) — never twice:
+   *  its kept entry keeps only its PICTURES (a refusal after the reconnect gives them back, the words not again); with none it goes */
+  _wordsGivenBack(id) {
+    const p = id && this._sentAwaiting ? this._sentAwaiting.get(id) : null;
+    if (!p) return;
+    if (!p.action && Array.isArray(p.attachments) && p.attachments.length) this._sentAwaiting.set(id, { ...p, text: '' });
+    else this._sentAwaiting.delete(id);
+  }
+
   setDisconnected(disconnected) {
     // WHY sending waits (B-a26e, 主开发 r4529 (a)): 'attaching' = the window's re-attach HOLD (the socket is up, the hub is slow to
     // answer this conversation's attach): a press of Send then says so in the hold's own words, never «Disconnected»; any other
@@ -1399,7 +1408,7 @@ export class ChatInput {
         restoredMsg: t('Connection lost — your message may not have been sent; the text was restored to the input'),
         keptMsg: t('Connection lost — your last message may not have been sent (the input already had text, so it was left alone)'),
         noneMsg: t('Connection lost — your last message may not have been sent'),
-      }) === 'restored' && sentId && this._sentAwaiting && this._sentAwaiting.delete(sentId);   // r6573 (1): words given back here are never given back twice (a replayed send refused later)
+      }) === 'restored' && this._wordsGivenBack(sentId);   // r6573 (1), r11186 F2: the words never twice, the pictures still
     }
     if (dead && this._pendingEdit) {
       // Same class: the edit frame may never have reached the server, and its
@@ -1990,6 +1999,7 @@ export class ChatInput {
     this._editDraftBefore = null;          // the rewrite IS this session's draft now
     if (next !== typed) { this._textarea.value = next; this._autoSize?.(); }
     saveDraft('chat', this._sessionId, next);
+    this._releasePicsAfterEdit();   // r11186 F1: the edit ENDED (its row left the queue) — the given-back pictures come in
     this._renderQueue();
     showToast(t('That queued message could not be edited — your rewritten text was kept in the input.'), { type: 'error' });
   }
@@ -2019,10 +2029,15 @@ export class ChatInput {
    *  rewrite the front item, the turn ends while you type, the app-server runs
    *  the ORIGINAL), and the typed text must never be what pays for it. */
   _resolvePendingEdit(ok, reasonText = '') {
+    // row B-437e's follow (r6573 (3); 主开发 r11186 F1): THE PICTURES COME BACK WHEN THE EDIT ENDS, AND ONLY THEN — at every return of
+    // the save's answer below, unless it opened the edit again (still queued: a retry), which they keep waiting for
+    try { this._settlePendingEdit(ok, reasonText); } finally { this._releasePicsAfterEdit(); }
+  }
+
+  _settlePendingEdit(ok, reasonText = '') {
     const p = this._pendingEdit;
     if (!p) return;
     this._pendingEdit = null;
-    this._releasePicsAfterEdit();   // r6573 (3): the edit's save answered — the given-back pictures come into the tray
     if (this._editTimer) { clearTimeout(this._editTimer); this._editTimer = null; }
     // NO EXIT FROM HERE MAY LEAVE A SPINNER (round-3 verifier). The row is
     // 'pending' only while THIS edit is in flight and this function IS the end
@@ -2136,7 +2151,7 @@ export class ChatInput {
     // edit restores. An untouched editor is not a rewrite and still just closes.
     if (this._editingQueueId && this._editingQueueId !== String(id)) {
       const carried = this._rewriteInBox();
-      if (carried === null) this._cancelQueueEdit({ silent: true });
+      if (carried === null) this._cancelQueueEdit({ silent: true, keepPics: true });   // r11186 F1: another edit opens at once — the pictures keep waiting for it
       else {
         this._editingQueueId = null;
         this._editOriginalText = null;
@@ -2166,7 +2181,7 @@ export class ChatInput {
     try { this._textarea.setSelectionRange(item.text.length, item.text.length); } catch { }
   }
 
-  _cancelQueueEdit({ silent = false } = {}) {
+  _cancelQueueEdit({ silent = false, keepPics = false } = {}) {
     this._editingQueueId = null;
     // The OP state is NOT ours to clear (round-4): a refusal that is on this
     // row describes the op that was refused, and it outlives the edit exactly
@@ -2175,7 +2190,7 @@ export class ChatInput {
     if (this._editDraftBefore !== null) { this._textarea.value = this._editDraftBefore; this._autoSize?.(); }
     this._editDraftBefore = null;
     this._editOriginalText = null;
-    this._releasePicsAfterEdit();   // r6573 (3): the given-back pictures waited for this
+    if (!keepPics) this._releasePicsAfterEdit();   // r6573 (3): the given-back pictures waited for this (not when another edit opens at once)
     this._renderQueue();
     if (!silent) this._textarea.focus();
   }

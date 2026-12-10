@@ -43,7 +43,7 @@ class WsManager {
       // window, not tail(50)) — frame length + record count, 32 entries; read by
       // test-chat-paging's first-paint legs and the incident capture
       // (+ chunk D: whether it carried a slab at all, and how many ops a held resume replayed)
-      if ((d.type === 'attached' || d.type === 'error') && d.sessionId) this._attachInFlight.delete(d.sessionId);
+      if ((d.type === 'attached' || (d.type === 'error' && d.scope !== 'action')) && d.sessionId) this._attachInFlight.delete(d.sessionId);   // 主开发 r11186 F4: a refusal of one action answers no attach
       if (d.type === 'attached') { try { const r = (window.__vsAttachFrames = window.__vsAttachFrames || []); r.push({ sid: d.sessionId, len: e.data.length, n: Array.isArray(d.messages) ? d.messages.length : 0, slab: Array.isArray(d.messages), held: d.slab === 'held', replay: Array.isArray(d.replay) ? d.replay.length : 0, total: d.totalCount || 0, t: Date.now() }); if (r.length > 32) r.shift(); } catch { } }
       this.heard(d);
     };

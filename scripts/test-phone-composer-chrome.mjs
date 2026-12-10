@@ -492,6 +492,7 @@ console.log('\n⑦ row B-437e\'s follow (主开发 r11168): a refused send with 
     return { id: !!id, cleared, put, box: ta.value, sent: window.__sent.slice(-1)[0] || null };
   })()`);
   await r.ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  await r.ev('Promise.all(document.getAnimations().map((a) => a.finished)).then(() => true)');   // 主开发 r11186: the toast AT REST (its 0.18 s fade-in ended), never mid-fade
   const toast = await r.ev(`(() => { const all = [...document.querySelectorAll('.toast, [class*="toast"]')].filter((e) => e.getBoundingClientRect().width > 0); return all.map((e) => e.textContent).join(' | '); })()`);
   await r.shot('refused-send-words-back-en-520.png', 640);
   r.close();
