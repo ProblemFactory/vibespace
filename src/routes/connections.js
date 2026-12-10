@@ -14,11 +14,15 @@
 //   POST   /api/connections/:id/sign-in/stop   → { ok, stopping } | no_sign_in — ended by the handle the hub holds (passes while the switch is off)
 //   An edit of the command, a verb, the reading rule or the plain names ends a running sign-in first.
 // U4 (lane bl-windows, 主开发 r10857) — WHO MAY USE IT and THE RECORD, the person's own page too:
+//   GET    /api/connections             … + grantsRead (U4's follow, r10989): whether the grants store could be read
 //   PUT    /api/connections/:id/grant   { to, except, removeExcept? } → { ok, who: { to, except }, changed } — the connection's ONE
-//                                       grant row (door `connection`) through the grants store's one writer (it judges the write)
-//   GET    /api/connections/record      ?connection=<id>&limit=n → { ok, lines: [{ at, connection, conversation, job, verdict, who }] }
-//                                       — newest first; `who` = the conversation's or the job's name as THIS hub holds it now (null:
-//                                       not running / not listed); the record holds no word of the command (src/server/connection-record.js)
+//                                       grant row (door `connection`) through the grants store's one writer (it judges the write);
+//                                       the connections store held ⇒ store_unreadable FIRST; the grants store held ⇒ grants_unreadable;
+//                                       a throw past the landing ⇒ ok with readBack false (r11052 T2), never «not written»
+//   GET    /api/connections/record      ?per=n → { ok, connections: { <id>: { lastUsed, lines: [{ at, connection, conversation, job,
+//                                       verdict, who }] } } } — every declared connection from ONE whole pass of the ring (r10989 MUST 2;
+//                                       src/server/connection-record.js summary); `who` = the name as THIS hub holds it now (null: not
+//                                       running / not listed); 503 unavailable BY NAME when the files cannot be read; no word of the command
 // THE SWITCH `connections.cliLogins` (off by default; read here by serverSetting only): off ⇒ every write is `connections_off`.
 const WO = require('../write-origin.js');
 const { addressableId } = require('../claude-lock-capture.js');
@@ -75,8 +79,13 @@ function registerConnectionRoutes(app, { store, engine = null, serverSetting = (
     const grants = getGrants();
     if (!grants || typeof grants.set !== 'function') return { ok: false, code: 'unavailable', error: 'who may use what cannot be written right now' };
     const b = body(req) || {};
-    const r = grants.set('connection', id, { to: b.to, except: b.except, ...(Array.isArray(b.removeExcept) ? { removeExcept: b.removeExcept } : {}) }, 'user');
-    if (r && r.ok) return { ok: true, who: grants.whoMayUse('connection', id), changed: !!r.changed };
+    let r;
+    try { r = grants.set('connection', id, { to: b.to, except: b.except, ...(Array.isArray(b.removeExcept) ? { removeExcept: b.removeExcept } : {}) }, 'user'); }
+    catch (e) { return { ok: false, code: 'not_written', error: `who may use it was not written: ${(e && e.message) || e}` }; }
+    if (r && r.ok) {   // r11052 T2: past the landing the answer says SAVED, and what could not be read back — never «not written»
+      try { return { ok: true, who: grants.whoMayUse('connection', id), changed: !!r.changed }; }
+      catch (e) { return { ok: true, who: null, changed: !!r.changed, readBack: false, error: `saved; who may use it now could not be read back (${(e && e.message) || e})` }; }
+    }
     return r && r.code === 'store_unreadable' ? { ...r, code: 'grants_unreadable' } : r;   // r10989 MUST 1: the GRANTS store's hold under its own name
   }));
   // ── U4 (r10857 (8)): THE RECORD — ids and codes on disk; the names read LIVE (above: no handler's text runs over them) ──

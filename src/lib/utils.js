@@ -2528,12 +2528,16 @@ class StateSync {
   // a second caller awaits the SAME load — a surface reading a store at its mount (the Doc window's comments, lane
   // doc-comments-synced) must never take a store still loading for an empty one.
   init(storeName) {
+    // 主开发 r11052 (row B-2565 U4's second follow): a start that FAILED — no answer came (never a hold: a held store waits for the hub's
+    // own lift, its snapshot) — is asked again by the next caller, so no surface holds a failed start for the life of the page
+    const had = this.stores[storeName];
+    if (had && had.failed && !had.unread && typeof had.reload === 'function') { had.failed = false; had.loaded = had.reload(); }
     if (this.stores[storeName]) return this.stores[storeName].loaded;
     // pending: key → own sets not yet acked; acked: key → the version of the last acked own set; held: key → remote ops
     // waiting for that ack (the arrival rule's three facts)
     // saw: this page holds the store's data (false while a page that opened during a hold has never read it — r3654 2)
     const s = this.stores[storeName] = { version: 0, data: {}, listeners: new Map(), loaded: null, pending: new Map(), acked: new Map(), held: new Map(), saw: false };
-    s.loaded = (async () => {
+    s.reload = async () => {   // the store's ONE read — the first start, and a failed start asked again (r11052)
       try {
         const epoch = s.snapEpoch || 0;   // r3890: a snapshot that lands on the socket while this read is out is newer than its answer
         const res = await fetch(`/api/sync/${storeName}`);
@@ -2548,9 +2552,11 @@ class StateSync {
         s.data = snap.data || {};
         s.version = snap.version || 0;
         s.saw = true;
+        if (!res.ok) s.failed = true;   // r11052: no answer of the store's — asked again at the next init
         return !!res.ok;
-      } catch { return false; }
-    })();
+      } catch { s.failed = true; return false; }
+    };
+    s.loaded = (async () => { return s.reload(); })();
     return s.loaded;
   }
 
@@ -2746,6 +2752,7 @@ class StateSync {
     const wasUnread = !!s.unread;
     s.snapEpoch = (s.snapEpoch || 0) + 1;
     s.unread = null; s.typedWhileUnread = null; s.saw = true; s.changedWhileUnread = null;
+    if (s.failed || wasUnread) { s.failed = false; s.loaded = Promise.resolve(true); }   // r11052: the snapshot is in — a later init answers READ (a failed or a held start no longer stands)
     const oldData = s.data;
     const oldKeys = new Set(Object.keys(oldData));
     // Server ROLLBACK defense: a snapshot whose version is BELOW what this

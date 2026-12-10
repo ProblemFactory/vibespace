@@ -11,12 +11,14 @@
 //      lines; the chips in words; the held-back name; «No conversation may use it yet.» once the grants mirror is in — PICTURE
 //      u4f-1-quiet-busy
 //   ② THE FORM — one field refused, said BESIDE it in the model's words (a plain name of VibeSpace's own)
-//   ③ A GRANT SAVE REFUSED (r10989 MUST 1) — the grants file cannot be written: «Who may use it» says the grants store's own words
-//      («Not saved: nothing changed. Press Save again.») — PICTURE u4f-2-grant-refused
+//   ③ A GRANT SAVE REFUSED (r10989 MUST 1, r11052 T3) — the grants file cannot be written: «Who may use it» says the grants store's own
+//      words («Not saved: nothing changed. Press Save again.») in its own line, NO toast beside it — PICTURE u4f-2-grant-refused
 //   ④ THE RECORD NOT READ (r10989 MUST 3) — every row says so, never «no run» — PICTURE u4f-3-record-unread
 //   ⑤ ANOTHER DEVICE'S CHANGES (r10989 S5) — a declare, a grant and a record line redraw the open dialog; a form a person is typing
 //      in is left as it is
-//   ⑥ THE SWITCH GOING OFF WHILE THE DIALOG IS OPEN (r10989 S4) — it redraws: the rows as they stand, its sentence, no Declare, no
+//   ⑥ THE GRANTS MIRROR's START FAILS (r11052 THE MUST) — CDP's Fetch domain fails /api/sync/grants once: a standing grant's row says
+//      «could not be read», no «Choose…»; the next refresh asks the start again and the grant shows
+//   ⑦ THE SWITCH GOING OFF WHILE THE DIALOG IS OPEN (r10989 S4) — it redraws: the rows as they stand, its sentence, no Declare, no
 //      row press, no «Choose…»; the held-back note puts the value first
 // THE DOORS: the hub boots through scripts/hub-boot.mjs (ONE minted root, §57c), the browser through scripts/cdp-page-target.mjs
 // (§47h), the tree's client built as the product builds its own (scripts/client-bundle.mjs); a person's press through THE still door
@@ -180,9 +182,10 @@ try {
     await press(`document.querySelector('.connection-who-dialog .pp-row-everyone')`, 'the picker\'s «All agents» row');
     await press(`document.querySelector('.connection-who-save')`, '«Save»');
     const said = await waitFor(`(() => { const s = document.querySelector('.connection-who-refusal'); return !!s && !s.hidden && s.textContent.trim().length > 0; })()`, 8000);
-    const W = await evalJs(`(() => { const s = document.querySelector('.connection-who-refusal'); return { text: s ? s.textContent.trim() : null, open: !!document.querySelector('.connection-who-dialog') }; })()`);
-    ok(whoUp && said && W.text === 'Not saved: nothing changed. Press Save again.' && W.open,
-      '③ r10989 MUST 1: a grant the grants store could not write is said in ITS words («Not saved: nothing changed. Press Save again.»), the dialog left open — never «writes it again by itself»', W);
+    await sleep(400);   // a toast, if any were drawn, stands by now
+    const W = await evalJs(`(() => { const s = document.querySelector('.connection-who-refusal'); return { text: s ? s.textContent.trim() : null, open: !!document.querySelector('.connection-who-dialog'), toast: [...document.querySelectorAll('#global-toasts .global-toast')].some((e) => /Not saved/.test(e.textContent)) }; })()`);
+    ok(whoUp && said && W.text === 'Not saved: nothing changed. Press Save again.' && W.open && W.toast === false,
+      '③ r10989 MUST 1 + r11052 T3: a grant the grants store could not write is said in ITS words («Not saved: nothing changed. Press Save again.») in the dialog\'s own line, the dialog left open — no toast beside it', W);
     await shot('u4f-2-grant-refused');
   } finally { unplantG(); }
 
@@ -216,13 +219,37 @@ try {
   ok(lined, '⑤ a record line (the record\'s frame, one re-read a second) redraws the row\'s record');
   ok(F.open && F.value === 'Half typed', '⑤ …and the form a person is typing in is left as it is (its words kept, still open)', F);
 
-  // ⑥ THE SWITCH GOING OFF WHILE THE DIALOG IS OPEN — it redraws
+  // ⑥ THE GRANTS MIRROR's START FAILS (r11052 THE MUST) — a grant stands (scene ⑤'s), its start gets no answer: the row says «could not
+  //    be read» and draws no «Choose…»; the next refresh asks the start again — the standing grant shows
+  await load();
+  let failGrants = true;
+  const onPaused = async (d) => {
+    let m; try { m = JSON.parse(d); } catch { return; }
+    if (m.method !== 'Fetch.requestPaused') return;
+    const rid = m.params.requestId;
+    try { if (failGrants && /\/api\/sync\/grants/.test(m.params.request.url)) await cdp('Fetch.failRequest', { requestId: rid, errorReason: 'Failed' }); else await cdp('Fetch.continueRequest', { requestId: rid }); } catch { }
+  };
+  sock.on('message', onPaused);
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/sync/grants*', requestStage: 'Request' }] });
+  try {
+    await evalJs('(() => { app._openConnections(); return true; })()');
+    const WHO_TOOL = `(((${ROW('Standin tool')}) || document.createElement('i')).querySelector('.connection-who-words') || {}).textContent`;
+    const unreadWho = await waitFor(`${WHO_TOOL} === 'Who may use it could not be read.'`, 15000);
+    const noChoose = await evalJs(`((${ROW('Standin tool')}) || document.createElement('i')).querySelectorAll('.connection-who-choose').length === 0`);
+    failGrants = false;
+    await evalJs(`(() => { app.ws._dispatch({ type: 'connection-record' }); return true; })()`);   // a refresh is asked: the start is asked again there
+    const shown = await waitFor(`${WHO_TOOL} === 'All agents'`, 10000);
+    ok(unreadWho && noChoose, '⑥ r11052 THE MUST: the grants mirror\'s start gets no answer while a grant stands — the row says «Who may use it could not be read.» and draws no «Choose…» (no empty pick, no Save that replaces it)', { unreadWho, noChoose });
+    ok(shown, '⑥ …and NO STATE IS STUCK: the next refresh asks the start again — the standing grant shows («All agents»)');
+  } finally { failGrants = false; try { await cdp('Fetch.disable'); } catch { } sock.off('message', onPaused); }
+
+  // ⑦ THE SWITCH GOING OFF WHILE THE DIALOG IS OPEN — it redraws
   await load(); await openDlg();
   const off = await api('PATCH', '/api/settings', { 'connections.cliLogins': false });
   const redrawn = await waitFor(`!!(${DLG} && ${DLG}.querySelector('.connections-off'))`, 10000);
   const O = await evalJs(`(() => { const d = ${DLG}; const vis = (e) => !!e && !e.hidden && e.getBoundingClientRect().width > 0; return { declare: vis(d.querySelector('.connections-declare')), acts: d.querySelectorAll('.connection-acts').length, choose: d.querySelectorAll('.connection-who-choose').length, said: (d.querySelector('.connections-off') || {}).textContent || '', heldDo: [...d.querySelectorAll('.connection-held-do')].map((e) => e.textContent.trim()) }; })()`);
   ok(!!off && off.status === 200 && redrawn && O.declare === false && O.acts === 0 && O.choose === 0 && /^With the Connections switch off/.test(O.said) && O.heldDo.length === 1 && /^Change the value VibeSpace runs with, or — once the Connections switch is on again — take the name out/.test(O.heldDo[0]),
-    '⑥ r10989 S4: the switch going off while the dialog is open redraws it — the rows as they stand and its sentence; no Declare, no row press, no «Choose…»; the held-back note puts the value first', O);
+    '⑦ r10989 S4: the switch going off while the dialog is open redraws it — the rows as they stand and its sentence; no Declare, no row press, no «Choose…»; the held-back note puts the value first', O);
 } catch (e) {
   ok(false, 'the scenes ran', e && e.stack);
 }

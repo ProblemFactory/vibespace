@@ -15,12 +15,16 @@
 // THE FOLLOW (主开发 r10989): MUST 1 a grant save's refusal in the grants store's own words (④, the route's half in ③); MUST 2 the record
 // answered per connection by ONE whole pass (①, ③); MUST 3 each read's three states (①, ③, ④); S1–S4 (②, ③, ④) — each with its red
 // («today's» behaviour, run through the same predicate).
+// THE SECOND FOLLOW (主开发 r11052): THE MUST (a failed start of the grants mirror is never «in»; no state stuck) — ④ pins + red, ⑥ the
+// store itself (the real class) + red; THE CLASS — ⑤ every caller of the sync store's start a row; T1–T6 — ③ ④ legs/pins + reds.
 // Made-up names only (standin, gate.example.test). Run: node scripts/test-connections-record.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { scratch, anchored } from './scratch.mjs';
+import { execFileSync } from 'node:child_process';
+import { scratch, anchored } from './scratch.mjs';   // the FIRST import after node's own (test-architecture §113)
+import { gitEnvFrom } from './git-env.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -167,6 +171,13 @@ try {
   const gNone = await harness(RT, { rec: null })('GET /api/connections/record', PAGE);
   ok(gBad.statusCode === 503 && gBad.body.code === 'unavailable' && !gBad.body.connections && gNone.statusCode === 503 && gNone.body.code === 'unavailable',
     '③ r10989 MUST 3: a record the hub could not read answers 503 «unavailable» BY NAME — never an empty record; a hub with no record kept: the same', [gBad.statusCode, gNone.statusCode]);
+  // r11052 T2 — a throw PAST the grant's landing (its read-back) answers saved, never «not written»
+  const GR_RB = { set: () => ({ ok: true, changed: true }), whoMayUse: () => { throw new Error('planted read-back'); }, health: () => ({ readable: true }) };
+  const pRB = await harness(RT, { gr: GR_RB })('PUT /api/connections/:id/grant', PAGE, { to: [{ kind: 'everyone' }], except: [] }, { id: cid });
+  const RTB = M.load('src/routes/connections.js', anchored(tsrc, "      try { return { ok: true, who: grants.whoMayUse('connection', id), changed: !!r.changed }; }\n      catch (e) { return { ok: true, who: null, changed: !!r.changed, readBack: false, error: `saved; who may use it now could not be read back (${(e && e.message) || e})` }; }\n", "      return { ok: true, who: grants.whoMayUse('connection', id), changed: !!r.changed };\n", 'the read-back apart'), 'readback-throws');
+  const pRBRed = await harness(RTB, { gr: GR_RB })('PUT /api/connections/:id/grant', PAGE, { to: [{ kind: 'everyone' }], except: [] }, { id: cid });
+  ok(pRB.statusCode === 200 && pRB.body.ok === true && pRB.body.readBack === false && /could not be read back/.test(pRB.body.error || ''), '③ r11052 T2: a throw PAST the grant\'s landing answers SAVED, and what could not be read back — never «not written»', pRB.body);
+  ok(pRBRed.statusCode === 500 && !!pRBRed.body && pRBRed.body.code === 'not_written', 'RED CONTROL (a route where every throw is «not written»): a saved grant would be said not saved', pRBRed.body);
   const RTR = M.load('src/routes/connections.js', anchored(tsrc, "    const why = WO.ownerPageWhy(req);\n", "    const why = null;\n", 'the owner check'), 'ownerless');
   const redPut = await harness(RTR)('PUT /api/connections/:id/grant', BEARER, { to: [{ kind: 'everyone' }], except: [] }, { id: cid });
   ok(!!redPut.body && redPut.body.ok === true, 'RED CONTROL (a grant route with no owner check): a token caller opens the connection to every agent');
@@ -189,7 +200,7 @@ try {
   const GRANT_WORDS = { not_saved: 'Not saved: nothing changed. Press Save again.', grants_unread: 'Who may use what could not be read: nothing was saved.', connections_unread: 'The declared connections could not be read: nothing was saved.',
     off: 'The Connections switch was turned off meanwhile: nothing was saved.', gone: 'This connection is no longer declared: nothing was saved.', list_changed: 'The list changed meanwhile: open «Choose…» again.', unavailable: 'Who may use what cannot be written right now: nothing was saved.' };
   const PIN_GRANT = (src) => Object.entries(GRANT_WORDS).every(([k, w]) => has(`case '${k}': return t('${w}');`, src)) && /function whoDialog[\s\S]*refusal\.textContent = grantRefusalWords\(a\);/.test(src) && !/function whoDialog[\s\S]*refusal\.textContent = refusalWords\(a\);[\s\S]*function formDialog/.test(src);
-  const KINDS = { not_written: 'not_saved', grants_unreadable: 'grants_unread', store_unreadable: 'connections_unread', connections_off: 'off', no_such_connection: 'gone', except_unnamed: 'list_changed', only_unnamed: 'list_changed', unavailable: 'unavailable', planted_code: 'server' };
+  const KINDS = { not_written: 'not_saved', grants_unreadable: 'grants_unread', store_unreadable: 'connections_unread', connections_off: 'off', no_such_connection: 'gone', except_unnamed: 'list_changed', only_unnamed: 'server', unavailable: 'unavailable', planted_code: 'server' };   // r11052 T1: «only this group» in the grants store's own words
   ok(Object.entries(KINDS).every(([c, k]) => DM.grantRefusalKind({ code: c }) === k) && DM.grantRefusalKind(null) === 'server' && PIN_GRANT(page) && has("default: return (a && (a.error || a.why)) || t('That did not go through.');"),
     '④ r10989 MUST 1: a grant save\'s refusal is said in the GRANTS store\'s own words (not written ⇒ nothing changed, press Save again; its hold ⇒ nothing was saved; the connections store\'s hold by its own words); a code no kind knows is said as the server said it', Object.keys(KINDS).map((c) => DM.grantRefusalKind({ code: c })));
   ok(!PIN_GRANT(page.replace('refusal.textContent = grantRefusalWords(a);', 'refusal.textContent = refusalWords(a);')), 'RED CONTROL (today\'s page: the grant\'s refusal read through the connections store\'s table — «not written» drawn as «writes it again by itself»): the same pin names it');
@@ -197,8 +208,8 @@ try {
   const NOT_NONE = (f) => f({ ok: false, code: 'unavailable', error: 'the record could not be read right now' }, cid) !== 'none' && f(null, cid) !== 'none';
   const realRec = (ans, id) => DM.rowRecord(DM.recordState(ans), id).kind;
   const todayRec = (ans, id) => { const ls = ans && ans.ok && Array.isArray(ans.lines) ? ans.lines : []; return ls.filter((l) => l.connection === id).length ? 'some' : 'none'; };
-  ok(NOT_NONE(realRec) && realRec({ ok: true, connections: { [cid]: { lastUsed: null, lines: [] } } }, cid) === 'none' && realRec({ ok: true, connections: { [cid]: { lastUsed: LINES[0], lines: LINES } } }, cid) === 'some' && realRec({ ok: true, connections: {} }, cid) === 'unread' && DM.rowRecord(DM.recordState({ ok: false, error: 'planted' }), cid).why === 'planted',
-    '④ r10989 MUST 2 / MUST 3: a record not read (its 503, a failed fetch) is NOT READ with its why — never none; none only where the answer read THIS connection whole; a row the answer does not name is not read');
+  ok(NOT_NONE(realRec) && realRec({ ok: true, connections: { [cid]: { lastUsed: null, lines: [] } } }, cid) === 'none' && realRec({ ok: true, connections: { [cid]: { lastUsed: LINES[0], lines: LINES } } }, cid) === 'some' && realRec({ ok: true, connections: {} }, cid) === 'notyet' && DM.rowRecord(DM.recordState({ ok: false, error: 'planted' }), cid).why === 'planted',
+    '④ r10989 MUST 2 / MUST 3: a record not read (its 503, a failed fetch) is NOT READ with its why — never none; none only where the answer read THIS connection whole; a row the answer does not name is NOT READ YET (r11052 T5: never «could not be read»)');
   ok(!NOT_NONE(todayRec), 'RED CONTROL (today\'s page: a 503 read as an empty window): the record not read is drawn as «no run»');
   // r10989 MUST 3 — who may use it: three states
   const NOT_NOBODY = (f) => f('loading', { to: [{ kind: 'everyone' }] }) !== 'nobody' && f('loading', null) !== 'nobody' && f('failed', null) !== 'nobody';
@@ -207,18 +218,106 @@ try {
     '④ r10989 MUST 3: before the grants mirror is in, or where its start failed (or the hub says its grants store is held), «who may use it» is NOT READ — never «No conversation may use it yet.»');
   ok(!NOT_NOBODY(todayWho), 'RED CONTROL (today\'s page: the mirror not yet in read as nobody)');
   const PIN_STATES = (src) => has("import { recordState, rowRecord, whoState, grantRefusalKind } from './connections-dialog-model.js';", src) && has('const rec = rowRecord(ctx.record, r.id);', src)
-    && has("record: recordState(rec), grants: r.grantsRead === false ? 'failed' : mirror", src) && has("t('The record could not be read right now.')", src) && has("t('Who may use it could not be read.')", src) && has("t('Who may use it is not read yet.')", src)
+    && has("record: recordState(rec), grants: r.grantsRead === false || held ? 'failed' : mirror", src) && has("t('The record could not be read right now.')", src) && has("t('Who may use it could not be read.')", src) && has("t('Who may use it is not read yet.')", src)
     && has("if (ctx.canAct && (ws.kind === 'nobody' || ws.kind === 'some')) who.append(btn(t('Choose…')", src) && !has("t('No line yet.')", src) && (src.match(/t\('No run through VibeSpace’s command yet\.'\)/g) || []).length === 1;
   ok(PIN_STATES(page), '④ the page draws each read in its three states from the model; «Choose…» only where who-may-use-it was read; r10989 P1: «none» said ONCE a row');
-  ok(!PIN_STATES(page.replace("record: recordState(rec), grants: r.grantsRead === false ? 'failed' : mirror", "record: recordState(rec), grants: 'in'")), 'RED CONTROL (a page that takes the mirror as in before it is): the same pin names it');
+  ok(!PIN_STATES(page.replace("record: recordState(rec), grants: r.grantsRead === false || held ? 'failed' : mirror", "record: recordState(rec), grants: 'in'")), 'RED CONTROL (a page that takes the mirror as in before it is): the same pin names it');
   // r10989 S1 / S4 / P2
-  const PIN_REDRAW = (src) => has('if (!live || my !== gen) return;', src) && /frameT = setTimeout\(\(\) => \{ frameT = null; refresh\(\); \}, 1000\)/.test(src) && has("app?.settings?.on?.('connections.cliLogins', onSwitch)", src) && has("app?.settings?.off?.('connections.cliLogins', onSwitch)", src);
-  ok(PIN_REDRAW(page), '④ r10989 S1 / S4: the newest draw wins; the record\'s frames coalesce to ONE re-read a second; the switch going off redraws the open dialog (its listener ends with it)');
+  const PIN_REDRAW = (src) => has('if (!live || my !== gen) return;', src) && /askT = setTimeout\(\(\) => \{ askT = null; refresh\(\); \}, Math\.max\(0, lastAt \+ 1000 - Date\.now\(\)\)\)/.test(src) && has('const onAny = () => { ask(); };', src) && has("const onMsg = (m) => { if (m && m.type === 'connection-record') ask(); };", src) && has('refresh: ask,', src) && has("app?.settings?.on?.('connections.cliLogins', onSwitch)", src) && has("app?.settings?.off?.('connections.cliLogins', onSwitch)", src);
+  ok(PIN_REDRAW(page), '④ r10989 S1 / S4 + r11052 T6: the newest draw wins; ONE refresh a second at most, whatever asked (a mirror change, the record\'s frame, the switch, a press); the switch going off redraws the open dialog (its listener ends with it)');
+  // r11052 THE MUST — the grants mirror's start: its ANSWER read, asked again at every refresh
+  const PIN_MIRROR = (src) => has("mirror = okIn === true ? 'in' : 'failed';", src) && has("if (mirror !== 'in') await askGrants();", src) && !/ss\.init\('grants'\)\.then\(\(\) =>/.test(src);
+  ok(PIN_MIRROR(page) && DM.whoState('failed', { to: [{ kind: 'everyone' }] }).kind === 'unread', '④ r11052 THE MUST: the grants mirror\'s start is READ by its answer (false ⇒ failed: «Who may use it could not be read.», no «Choose…», so no empty pick and no Save that replaces a standing grant) and asked again at every refresh');
+  ok(!PIN_MIRROR(page.replace("mirror = okIn === true ? 'in' : 'failed';", "mirror = 'in';")), 'RED CONTROL (this dialog at f79e25028: any answer taken as «in»): the same pin names it');
+  // r11052 T3 — ONE failure, ONE place: the dialog's own line while it stands; a toast only once it is closed
+  const PIN_ONE_PLACE = (src) => has('if (!open) showToast(refusal.textContent', src) && has('if (!open) showToast(said.textContent', src) && has('if (!(a && a.ok) && !ctx.open()) showToast(text', src)
+    && !/showToast\(refusal\.textContent, \{ type: 'error' \}\); return false;/.test(src.replace('if (!open) showToast(refusal.textContent', ''));
+  ok(PIN_ONE_PLACE(page), '④ r11052 T3: a refused save is said in its dialog\'s (or its row\'s) own line — a toast only once the dialog was closed before the answer came');
+  ok(!PIN_ONE_PLACE(page.replace('if (!open) showToast(refusal.textContent', 'showToast(refusal.textContent')), 'RED CONTROL (the who dialog at f79e25028: its line AND a toast at once): the same pin names it');
+  // r11052 T4 — the page that flips the switch draws from what it set
+  ok(has('const onSwitch = (v) => { switchSeen = v === true; ask(); };') && has('const on = switchSeen === null ? r.on === true : switchSeen;'), '④ r11052 T4: the page that flips the switch draws from what it set — never the hub\'s echo of the old value');
+  ok(has("if (rec.kind === 'notyet') recEl.append(el('div', 'bnew-hint connection-record-notyet', t('Not read yet')));"), '④ r11052 T5: a row declared between the two reads of one refresh says «Not read yet», not red');
   ok(!PIN_REDRAW(page.replace('if (!live || my !== gen) return;', 'if (!live) return;')), 'RED CONTROL (today\'s refresh: no sequence): the same pin names it');
   ok(/\.connection-field-said, \.connection-form-said, \.connection-who-refusal, \.connection-record-unread, \.connection-who-unread \{ color: var\(--red\); \}/.test(read('public/style.css')), '④ r10989 P2: a refused field\'s words — and every refusal the dialog says — read as a refusal (the theme\'s own error colour)');
   const sch = read('src/lib/settings-schema.js'), sui = read('src/lib/settings-ui.js'), sf = read('src/lib/setup-flows.js');
   ok(/'connections\.cliLogins': \{[\s\S]{0,600}door: 'connections',/.test(sch) && /connections: \{ label: \(\) => t\('Connections…'\), when: \(app\) => typeof app\._openConnections === 'function'/.test(sui) && /_openConnections\(\) \{ return openConnectionsDialog\(this\); \}/.test(sf),
     '④ the entry: the switch row\'s door «Connections…» (settings-ui SETTINGS_DOORS) opens the dialog');
+
+  console.log('⑤ THE SYNC STORE\'s START — every caller a row (主开发 r11052: an answer that decides a «none» sentence or what a Save sends is READ)');
+  // the store answers its start with false and NEVER rejects: a caller that takes ANY answer as «read» says «none» (or sends an empty
+  // pick) of a store it never read. Each caller is a row — «reads» (its pin: the answer read), «trigger» (the mirror only asks a
+  // refresh; the file never reads the mirror's data — checked), «layout» (no «none» sentence and no pick: its why). A caller on no row
+  // is red; a row with no caller is dead.
+  const LIBS = execFileSync('git', ['ls-files', '--', 'src/lib'], { cwd: REPO, encoding: 'utf8', env: gitEnvFrom(process.env) }).split('\n').filter((f) => f.endsWith('.js') && fs.existsSync(path.join(REPO, f)));
+  const START_RE = /\b(?:ss|sync|stateSync)\??\.init\??\.?\(\s*(?:'([\w-]+)'|([A-Z_][A-Z0-9_]*))\s*\)/g;
+  const startsOf = (files) => { const by = new Map(); for (const [f, src] of files) for (const m of src.matchAll(START_RE)) { const k = `${f} ${m[1] || m[2]}`; by.set(k, (by.get(k) || 0) + 1); } return by; };
+  const START_ROWS = {
+    'src/lib/connections-dialog.js grants': { kind: 'reads', n: 1, pin: "mirror = okIn === true ? 'in' : 'failed';", why: 'the dialog: false ⇒ «could not be read», no «Choose…»; asked again at every refresh (U4\'s second follow)' },
+    'src/lib/connections-dialog.js connections': { kind: 'trigger', n: 1, why: 'the list is GET /api/connections (its hold said by name); the mirror only asks a refresh' },
+    'src/lib/connection-sign-in.js connections': { kind: 'reads', n: 1, pin: "read = (await ss?.init?.('connections')) === true;", why: 'U2\'s open: «no longer declared» only of a store that was read; a failed read says so (U4\'s second follow)' },
+    'src/lib/may-use-section.js grants': { kind: 'trigger', n: 1, why: 'the section is GET /api/may-use (the hub judges each door); the mirror only asks a repaint' },
+    'src/lib/new-session-form.js grants': { kind: 'trigger', n: 1, why: 'the form re-reads its own GETs (reread); no pick is built from the mirror' },
+    'src/lib/frontends-dialog.js frontends': { kind: 'trigger', n: 1, why: 'the list is GET /api/frontends; the mirror only asks a refresh' },
+    'src/lib/browser-peer-links.js peer-link-copies': { kind: 'trigger', n: 1, why: 'the list is GET /api/browser/peer-links (its unread said); the mirror only asks a refresh' },
+    'src/lib/doc-window-ui.js drafts': { kind: 'reads', n: 1, pin: "if (!sync || !(await sync.init('drafts')) || signal.aborted) return;", why: 'the Doc window leaves the browser\'s old copy alone on false' },
+    'src/lib/feedback-sheet.js STORE': { kind: 'reads', n: 1, pin: 'if (ok === false) loading = null;', why: 'a failed first load is asked again at the next open; «No reports yet» is unread while held' },
+    'src/lib/stage-manager.js stage': { kind: 'layout', n: 2, why: 'the Stage\'s own geometry (hero, slot, grid): no «none» sentence and no pick a Save sends — a false start draws the default stage, and a set is only the person\'s own move' },
+  };
+  const startVerdict = (files) => {
+    const by = startsOf(files), bad = [];
+    for (const [k, n] of by) { const row = START_ROWS[k]; if (!row) bad.push(`${k}: a caller of the store's start on NO row — read its answer, or say why a false cannot make it say «none» or send a pick`); else if (row.n !== n) bad.push(`${k}: ${n} call(s), the row says ${row.n}`); }
+    for (const k of Object.keys(START_ROWS)) if (!by.has(k)) bad.push(`${k}: a row with no caller (dead)`);
+    for (const [k, row] of Object.entries(START_ROWS)) {
+      const [f, store] = k.split(' '); const src = (files.find(([x]) => x === f) || [])[1] || '';
+      if (row.kind === 'reads' && !src.includes(row.pin)) bad.push(`${k}: «reads», but its pin is gone: ${row.pin}`);
+      if (row.kind === 'trigger' && new RegExp(`\\.(?:get|getAll)\\??\\.?\\(\\s*'${store}'`).test(src)) bad.push(`${k}: «trigger», but the file reads the mirror's data — its answer decides then`);
+    }
+    return { by, bad };
+  };
+  const TREE = LIBS.map((f) => [f, read(f)]);
+  const SV = startVerdict(TREE);
+  ok(SV.bad.length === 0 && SV.by.size === Object.keys(START_ROWS).length, `⑤ every caller of the sync store's start is a row (${[...SV.by.values()].reduce((a, b) => a + b, 0)} calls in ${SV.by.size} rows: ${Object.values(START_ROWS).filter((r) => r.kind === 'reads').length} read the answer, ${Object.values(START_ROWS).filter((r) => r.kind === 'trigger').length} only ask a refresh, ${Object.values(START_ROWS).filter((r) => r.kind === 'layout').length} layout)`, SV.bad);
+  const PLANTED = [...TREE, ['src/lib/planted-who.js', "const ss = getStateSync();\nss.init('grants').then(() => { mirror = 'in'; });\n"]];
+  ok(startVerdict(PLANTED).bad.some((x) => x.startsWith('src/lib/planted-who.js grants: a caller of the store\'s start on NO row')), 'RED CONTROL (a planted caller that takes any answer as read): on no row, named');
+  const TRIG = TREE.map(([f, s]) => (f === 'src/lib/may-use-section.js' ? [f, s + "\nconst planted = sync.get('grants', 'k');\n"] : [f, s]));
+  ok(startVerdict(TRIG).bad.some((x) => x.startsWith('src/lib/may-use-section.js grants: «trigger», but the file reads the mirror')), 'RED CONTROL (a «trigger» row whose file starts reading the mirror\'s data): named');
+  const TODAY_DLG = TREE.map(([f, s]) => (f === 'src/lib/connections-dialog.js' ? [f, s.replace("mirror = okIn === true ? 'in' : 'failed';", "mirror = 'in';")] : [f, s]));
+  ok(startVerdict(TODAY_DLG).bad.some((x) => x.startsWith('src/lib/connections-dialog.js grants: «reads», but its pin is gone')), 'RED CONTROL (this dialog at f79e25028: any answer taken as «in»): its row names it');
+
+  console.log('⑥ THE STORE\'s START IS NEVER STUCK (src/lib/utils.js StateSync, the real class in a fake world — r11052)');
+  const utilsSrc = read('src/lib/utils.js');
+  const c0 = utilsSrc.indexOf('class StateSync {'), c1 = utilsSrc.indexOf('\nlet _stateSync = null;');
+  const CLASS = c0 > 0 && c1 > c0 ? utilsSrc.slice(c0, c1) : '';
+  const { arrivalVerdict } = require('../src/sync-arrival.js');
+  const syncWith = (cls, plan) => {
+    let n = 0; const globals = [];
+    const fetchFake = async () => {
+      const step = plan[Math.min(n, plan.length - 1)]; n++;
+      if (step === 'throw') throw new Error('planted: no answer');
+      if (step === 'held') return { ok: false, json: async () => ({ held: true, code: 'store_unreadable', putbacks: [] }) };
+      return { ok: true, json: async () => ({ data: { k: 'v' }, version: 3 }) };
+    };
+    const ws = { onGlobal: (h) => globals.push(h), onStateChange: () => { }, send: () => { } };
+    const StateSyncCls = new Function('fetch', 'arrivalVerdict', cls + '\nreturn StateSync;')(fetchFake, arrivalVerdict);
+    return { sync: new StateSyncCls(ws), fetches: () => n, push: (m) => { for (const h of globals) h(m); } };
+  };
+  const A1 = syncWith(CLASS, ['throw', 'ok']);
+  const a1 = await A1.sync.init('grants'), a2 = await A1.sync.init('grants');
+  ok(!!CLASS && a1 === false && a2 === true && A1.fetches() === 2 && A1.sync.get('grants', 'k') === 'v', '⑥ NO STATE IS STUCK: a start that got no answer answers false — and the next caller\'s init asks it again: read now', { a1, a2, fetches: A1.fetches() });
+  const B1 = syncWith(CLASS, ['held', 'ok']);
+  const b1 = await B1.sync.init('grants'), b2 = await B1.sync.init('grants');
+  ok(b1 === false && b2 === false && B1.fetches() === 1, '⑥ a HELD store is not asked again by a caller — it waits for the hub\'s own lift (its snapshot)', { b1, b2, fetches: B1.fetches() });
+  B1.push({ type: 'state-snapshot', store: 'grants', data: { k: 'w' }, version: 4 });
+  const b3 = await B1.sync.init('grants');
+  ok(b3 === true && B1.sync.get('grants', 'k') === 'w' && B1.fetches() === 1, '⑥ …once the lift\'s snapshot lands, the next init answers READ (no fetch)', { b3 });
+  const C1 = syncWith(CLASS, ['throw']);
+  await C1.sync.init('grants'); C1.push({ type: 'state-snapshot', store: 'grants', data: { k: 'x' }, version: 2 });
+  const c3 = await C1.sync.init('grants');
+  ok(c3 === true && C1.sync.get('grants', 'k') === 'x' && C1.fetches() === 1, '⑥ a resync\'s snapshot after a failed start marks it read: the next init answers true without a fetch', { c3 });
+  const OLD_CLASS = CLASS.replace("    if (had && had.failed && !had.unread && typeof had.reload === 'function') { had.failed = false; had.loaded = had.reload(); }\n", '');
+  const R1 = syncWith(OLD_CLASS, ['throw', 'ok']);
+  const r1 = await R1.sync.init('grants'), r2 = await R1.sync.init('grants');
+  ok(OLD_CLASS !== CLASS && r1 === false && r2 === false, 'RED CONTROL (a store with no re-ask — the page at f79e25028): a failed start is held for the life of the page; every later init answers false', { r1, r2 });
 } catch (e) {
   ok(false, 'the suite did not throw', e && e.stack);
 }

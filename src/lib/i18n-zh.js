@@ -17871,6 +17871,8 @@ export default {
   "This connection is no longer declared: nothing was saved.": "这个连接已不再声明：什么都没有保存。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
   "Who may use what cannot be written right now: nothing was saved.": "现在无法写入“谁可以用什么”：什么都没有保存。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
   "Not used yet.": "尚未使用。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
+  "The declared connections could not be read right now: the sign-in did not open. Press Sign-in… again in a moment.": "现在读不到已声明的连接：登录没有打开。请稍后再按一次「登录…」。",   // row B-2565 «Connections» U4's second follow (lane bl-windows, 主开发 r11052)
+  "Saved; who may use it now could not be read back.": "已保存；但现在读不回“谁可以使用它”。",   // row B-2565 «Connections» U4's second follow (lane bl-windows, 主开发 r11052)
   "Who may use it could not be read.": "读不到“谁可以使用它”。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
   "Who may use it is not read yet.": "“谁可以使用它”尚未读取。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
   "The record could not be read right now.": "现在读不到记录。",   // row B-2565 «Connections» U4's follow (lane bl-windows, 主开发 r10989): the Connections dialog
