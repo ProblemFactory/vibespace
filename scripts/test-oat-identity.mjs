@@ -1742,8 +1742,11 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
     const RF = await scene(compileAs('src/server/usage-pool-engine.js', anchored(ENG_SRC, FLAG, "    console.warn('[usage] identity repair failed:', e.message, '— said once until a pass succeeds');   // MUTANT: no stretch\n", 'the failing stretch')), 'flag-cut');
     ok(RF.f2.failSaid === 1, 'RED (anchored copy: the stretch\'s flag cut): the second failing pass says it again — (b)\'s «once a failing stretch» goes red', { f1: RF.f1.failSaid, f2: RF.f2.failSaid });
     const WARM = '  try { _ownWin = null; _ownWinAt = 0; establishedWindows(); } catch { }';
-    const RM = await scene(compileAs('src/server/usage-pool-engine.js', anchored(ENG_SRC, WARM, '  try { establishedWindows(); } catch { }', 'the memo dropped after a pass')), 'memo-kept');
-    ok(RM.seen1 !== RM.disk1, 'RED (anchored copy: the guard\'s memo kept over the failed pass): the guard serves what the pass meant, not the disk — (b)\'s read goes red', { seen: RM.seen1, disk: RM.disk1 });
+    // 主开发 r10901 F1 (lane hub-loop-stalls): the memo now follows every stamp its ONE writer lands, in the same turn — so after a failed pass
+    // the guard reads the disk by TWO guards (that hearer, and this drop); the red removes both: the memo kept AND the hearer without its line
+    const F1_MEMO = "    if (_ownWin && _ownWinKeys.has(key)) { if (w && typeof w === 'object' && (w.sevenDay || w.fiveHour || (w.scoped && Object.keys(w.scoped).length))) _ownWin[key] = w; else delete _ownWin[key]; }\n";
+    const RM = await scene(compileAs('src/server/usage-pool-engine.js', anchored(anchored(ENG_SRC, WARM, '  try { establishedWindows(); } catch { }', 'the memo dropped after a pass'), F1_MEMO, '', 'the memo following each stamp (r10901 F1)')), 'memo-kept');
+    ok(RM.seen1 !== RM.disk1, 'RED (anchored copy: the guard\'s memo kept over the failed pass, and the hearer without its memo line — r10901 F1 is the second guard): the guard serves what the pass meant, not the disk — (b)\'s read goes red', { seen: RM.seen1, disk: RM.disk1 });
     const AGREE = '    if (!apiwin || !(Number(apiwin.sevenDay) > 0) || weeklyNear(apiwin.sevenDay, api) === false) {';
     const rrMut = compileAs('src/reading-repair.js', anchored(RR_SRC, AGREE, '    if (true) {', 'the witness written only on a disagreement'));
     const entry = require.cache[RRpath], realRR = entry.exports;
