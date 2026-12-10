@@ -230,11 +230,17 @@ console.log('⑥ WHAT A PERSON READS — the composer\'s placeholder carries the
 
 // ── THE FOLLOW (主开发 r11162): each red below is THIS class without its OWN lines of the follow (named pieces, each found or red) ──
 const cutOf = (name, pairs, base = CLASS) => { let c = base; for (const [a, b] of pairs) { if (!c || !c.includes(a)) { ok(false, 'a red of the follow finds its line in the class: ' + name, a.slice(0, 140)); return null; } c = c.split(a).join(b); } return c; };
-const NO_J1 = cutOf('J1', [["      if (s.typedWhileUnread && s.typedWhileUnread.has(op.key)) { if (s.seenWhileUnread) s.seenWhileUnread.delete(op.key); return; }\n", '']]);
+const J1_BLOCK = "      if (s.typedWhileUnread && s.typedWhileUnread.has(op.key)) {\n        if (s.seenWhileUnread) s.seenWhileUnread.delete(op.key);\n        const kept = s.typedLate && s.typedLate.get(op.key);\n";
+const NO_J1 = (() => { const a = CLASS.indexOf(J1_BLOCK), b = a >= 0 ? CLASS.indexOf('        return;\n      }\n', a) : -1; if (a < 0 || b < 0) { ok(false, 'a red of the follow finds its line in the class: J1', J1_BLOCK); return null; } return CLASS.slice(0, a) + CLASS.slice(b + '        return;\n      }\n'.length); })();   // the whole guard (J1 + K2's keeping)
+const NO_K2 = cutOf('K2', [["      if (later && (later.version || 0) > (version || 0)) { if (later.value == null) delete s.data[key]; else s.data[key] = later.value; if (later.version > s.version) s.version = later.version; }\n", '']]);
+const NO_K1 = cutOf('K1', [["      if (gaveUp) answer.then(({ snap }) => this._landHanded(storeName, snap), () => { });\n", '']]);
+const NO_K3 = cutOf('K3', [["    if (owedNotKept) this._tellUnread(storeName, null, { notKept: true, beforeRead: true });   // r11221 K3: the read succeeded — the act made before it is not kept, said\n", '']]);
+// the tip before K4 (794dfd6da): J5's gate by the page's activation clock
+const CLOCK_GATE = cutOf('K4 (the activation clock)', [["    if (!s || own) return;\n", "    if (!s) return;\n    let byPerson = true;\n    try { const ua = typeof navigator !== 'undefined' && navigator ? navigator.userActivation : null; if (ua && typeof ua.isActive === 'boolean') byPerson = ua.isActive; } catch { }\n    if (!byPerson) return;\n"]]);
 const NO_J2_READING = cutOf('J2 reading', [["      s.reading = true;   // r11162 J2: until this read answers, a set is kept as while unread (never sent over a stored value the page never saw)\n", '']]);
 const NO_J2_BOUND = cutOf('J2 bound', [["        const { res, snap } = await this._boundedRead(storeName);   // r11162 J2: cut at its bound — a read that never settles is a failed one\n", '        const res = await fetch(`/api/sync/${storeName}`);\n        const snap = await res.json();\n']]);
 const NO_J3 = cutOf('J3', [['      if (saw || shown) sent.set(', '      if (saw) sent.set(']]);
-const NO_J5 = cutOf('J5', [["      else this._sayNotKept(storeName);   // r11162 J5: at a person's act\n", "      else if (!s.unread.notKeptSaid) { s.unread.notKeptSaid = true; this._tellUnread(storeName, s.unread, { notKept: true }); }\n"]]);
+const NO_J5 = cutOf('J5', [["      else this._sayNotKept(storeName, !!(opts && opts.own));   // r11162 J5 / r11221 K4: said at a person's act, by who called\n", "      else if (!s.unread.notKeptSaid) { s.unread.notKeptSaid = true; this._tellUnread(storeName, s.unread, { notKept: true }); }\n"]]);
 const NO_J6 = cutOf('J6', [["    if (s.unread.failed) delete s.unread.failed;   // r11162 J6: the hub's HOLD is said as a hold (_markFailed sets its own mark after this call)\n", ''], ["    if (s.reaskT) { clearTimeout(s.reaskT); s.reaskT = null; }   // the hub's lift answers a held store, never the page's steps\n", '']]);
 // «a class that keeps stepping»: its step trusts the mark alone and a held answer lays the next step
 const keepsStepping = (c) => cutOf('keeps stepping', [['      if (s.failed && s.unread && s.unread.failed) this.init(storeName);', '      if (s.unread && s.unread.failed) { s.failed = true; this.init(storeName); }'], ['if (snap && snap.held === true) { s.readingOps = null; this._applyUnread(storeName, snap);', 'if (snap && snap.held === true) { s.readingOps = null; this._applyUnread(storeName, snap); this._scheduleReask(storeName);']], c);
@@ -321,14 +327,14 @@ const T8c = await stepHangs(CLASS), T8cRed = NO_J2_BOUND ? await stepHangs(NO_J2
 ok(T8c.cutAt.unread && T8c.cutAt.timers === 1 && !T8c.unreadAfter, '⑧c a step\'s request that never settles is cut at the bound: the store stays held and the NEXT step is laid (one clock) — it reads', T8c);
 ok(!!T8cRed && T8cRed.unreadAfter && T8cRed.calls === 2, 'RED CONTROL (the class without J2\'s bound): the hung step stops the steps for good — two requests in the hour, never read', T8cRed);
 
-console.log('⑨ r11162 J3 — A PERSON\'s EDIT OF A DRAFT THAT WAS SHOWN IS NOT UNDONE AT THE JOIN (a cut, and the clear a send makes)');
+console.log('⑨ r11162 J3 — A PERSON\'s EDIT OF A DRAFT THAT WAS APPLIED HERE IS NOT UNDONE AT THE JOIN (a cut, and the clear a send makes)');
 const V1 = 'a draft shown on page A, and the tail the person cuts', V1cut = 'a draft shown on page A', V2 = 'another shown draft the person sends';
 const shownEdit = async (cls) => {
   CLOCK.reset(); FAILING.clear(); FAILING.add('drafts'); NAV.isActive = true;
   const w = world('drafts', { readable: true, cls: withPrelude(cls) });
   const A = w.page('A'), B = w.page('B');
   await A.sync.init('drafts'); FAILING.delete('drafts'); await B.sync.init('drafts');
-  B.sync.set('drafts', 'chat:sess-a', V1); B.sync.set('drafts', 'chat:sess-b', V2); await CLOCK.settle();   // the hub's ops reach A: SHOWN there
+  B.sync.set('drafts', 'chat:sess-a', V1); B.sync.set('drafts', 'chat:sess-b', V2); await CLOCK.settle();   // the hub's ops reach A: APPLIED there
   const shown = [A.sync.get('drafts', 'chat:sess-a'), A.sync.get('drafts', 'chat:sess-b')];
   A.sync.set('drafts', 'chat:sess-a', V1cut);   // the person cuts the tail of the shown draft
   A.sync.set('drafts', 'chat:sess-b', '');      // and sends the other (its box cleared)
@@ -337,26 +343,30 @@ const shownEdit = async (cls) => {
   return { shown, a: w.store.data['chat:sess-a'], b: w.store.data['chat:sess-b'] || null, boxA: A.sync.get('drafts', 'chat:sess-a') };
 };
 const T9 = await shownEdit(CLASS), T9red = NO_J3 ? await shownEdit(NO_J3) : null;
-ok(T9.shown[0] === V1 && T9.shown[1] === V2 && T9.a === V1cut && T9.b === null && T9.boxA === V1cut, '⑨ a key SHOWN while the store was held is SEEN: the person\'s cut stands and the clear a send makes is sent — nothing comes back', T9);
+ok(T9.shown[0] === V1 && T9.shown[1] === V2 && T9.a === V1cut && T9.b === null && T9.boxA === V1cut, '⑨ a key APPLIED while the store was held is SEEN: the person\'s cut stands and the clear a send makes is sent — nothing comes back', T9);
 ok(!!T9red && T9red.a === V1 && T9red.b === V2, 'RED CONTROL (the class without J3\'s «shown»): the cut is undone (the old words come back) and the sent draft returns', T9red);
 
-console.log('⑩ r11162 J5 — A STRUCTURED UNIT NOT KEPT IS SAID AT A PERSON\'s ACT, never at a surface\'s own write');
-const stageAct = async (cls) => {
-  CLOCK.reset(); FAILING.clear(); FAILING.add('stage'); NAV.isActive = true;
-  const w = world('stage', { readable: true, cls: withPrelude(cls) });
+console.log('⑩ r11162 J5 / r11221 K4 — A STRUCTURED UNIT NOT KEPT IS SAID AT A PERSON\'s ACT, told BY WHO CALLED: a surface\'s own write is silent, an upload\'s row (written when it ends) is said');
+const whoCalled = async (cls, store) => {
+  CLOCK.reset(); FAILING.clear(); FAILING.add(store); NAV.isActive = true;
+  const w = world(store, { readable: true, cls: withPrelude(cls) });
   const p = w.page('A'); const said = [];
-  p.sync.onUnread((store, u, facts) => { if (store === 'stage' && facts && facts.notKept) said.push(NAV.isActive ? 'at a press' : 'at its own write'); });
-  await p.sync.init('stage');
-  NAV.isActive = false; p.sync.set('stage', 'slot', 'q1');             // the Stage's own write after the load (no person's act)
+  p.sync.onUnread((st, u, facts) => { if (st === store && facts && facts.notKept) said.push(st); });
+  await p.sync.init(store);
+  NAV.isActive = false;   // the page's activation clock has run out: a long upload ends, or a surface writes on its own
+  if (store === 'stage') p.sync.set('stage', 'slot', 'q1', { own: true });   // the Stage's OWN write (its heal after the load)
   const afterOwn = said.length;
-  NAV.isActive = true; p.sync.set('stage', 'lru', S(['claude:z']));    // a person's press
-  const out = { afterOwn, said: said.slice() };
+  if (store === 'stage') p.sync.set('stage', 'lru', S(['claude:z']));        // a person's act (a switch)
+  else p.sync.set('uploads', 'upload:9-0', { name: 'b.txt', path: '/home/userL/b.txt', size: 3, date: 2, status: 'done' });   // the upload's row, written when it ENDS
+  const out = { afterOwn, said: said.length };
   NAV.isActive = true;
   return out;
 };
-const T10 = await stageAct(CLASS), T10red = NO_J5 ? await stageAct(NO_J5) : null;
-ok(T10.afterOwn === 0 && T10.said.length === 1 && T10.said[0] === 'at a press', '⑩ the Stage\'s own write is not said; the person\'s press is said ONCE', T10);
-ok(!!T10red && T10red.afterOwn === 1, 'RED CONTROL (the class without J5): «not kept» is said at the Stage\'s own first write, before the person has arranged anything', T10red);
+const T10 = await whoCalled(CLASS, 'stage'), T10up = await whoCalled(CLASS, 'uploads');
+const T10red = NO_J5 ? await whoCalled(NO_J5, 'stage') : null, T10upRed = CLOCK_GATE ? await whoCalled(CLOCK_GATE, 'uploads') : null;
+ok(T10.afterOwn === 0 && T10.said === 1 && T10up.said === 1, '⑩ the Stage\'s own write is not said; the person\'s act is said ONCE; an upload\'s row written long after its press is said', { stage: T10, uploads: T10up });
+ok(!!T10red && T10red.afterOwn === 1, 'RED CONTROL (the class without J5): «not kept» is said at the Stage\'s own write, before the person has arranged anything', T10red);
+ok(!!T10upRed && T10upRed.said === 0, 'RED CONTROL (the gate by the page\'s activation clock, the tip before K4): an upload\'s row written after the clock ran out is never said', T10upRed);
 
 console.log('⑪ r11162 J6 / J8 — A FAILED STORE THE HUB THEN ANSWERS HELD: the mark says held, the steps stop (the hub\'s lift answers it)');
 const failedThenHeld = async (cls) => {
@@ -408,5 +418,71 @@ const readOnce = async (cls) => {
 const T13 = await readOnce(CLASS), T13twice = TOLD_TWICE ? await readOnce(TOLD_TWICE) : null, T13none = NOT_TOLD ? await readOnce(NOT_TOLD) : null;
 ok(T13.read && T13.empty && T13.told === 1, '⑬ the step reads an EMPTY store: its being read is told ONCE', T13);
 ok(!!T13twice && T13twice.told === 2 && !!T13none && T13none.told === 0, 'RED CONTROLS (a class that tells it on the re-ask road too; a class that never tells it): twice, and never', { twice: T13twice, none: T13none });
+
+console.log('⑭ r11221 K1 — A CUT GIVES UP THE WAIT, NEVER THE HANDED WORDS: a held answer that comes after the bound still lands Stop\'s put-back');
+const DOOR = require(path.join(REPO, 'src/server/queue-putback.js'));
+const dropped = (id) => ({ type: 'queue_dropped', dropId: id, items: [{ text: 'first queued' }, { text: 'second queued' }] });
+let LATE = 0;
+const handedLate = async (cls) => {
+  CLOCK.reset(); FAILING.clear(); NAV.isActive = true;
+  let release; const gate = new Promise((r) => { release = r; }); let gated = true;
+  const w = world('drafts', { cls: withPrelude(cls), fetchGate: () => (gated ? gate : null) });   // NOT readable: the hub holds the store
+  DOOR.create({ getSyncStore: (n) => w.stores[n], log: () => { } }).onLiveRecord({}, 'sess-a', dropped('d-late-' + (++LATE)));   // Stop while no page is open: owed on the hub only
+  const owedBefore = (w.store._owed || []).length;
+  const p = w.page('A');
+  let first = 'none'; p.sync.init('drafts').then((a) => { first = a; });
+  await CLOCK.settle();
+  const owedAfter = (w.store._owed || []).length;   // its answer is made: the words left the hub inside it
+  gated = false;
+  await CLOCK.advance(BOUND); await CLOCK.settle();  // the page gives up the WAIT
+  release(); await CLOCK.settle(); await sleep(5);   // the answer comes late
+  const box = p.sync.get('drafts', 'chat:sess-a');
+  REFUSE.delete(w.file); await w.store._hold.again(); await sleep(20); await CLOCK.settle();   // the hub reads the store again: its lift
+  const hub = w.store.get('chat:sess-a');
+  try { w.store._hold.stop(); } catch { }
+  return { first, owedBefore, owedAfter, box, hub };
+};
+const has2 = (v) => typeof v === 'string' && v.includes('first queued') && v.includes('second queued');
+const T14 = await handedLate(CLASS), T14red = NO_K1 ? await handedLate(NO_K1) : null;
+ok(T14.owedBefore === 1 && T14.owedAfter === 0 && T14.first === false && has2(T14.box) && has2(T14.hub) && String(T14.hub).includes(SAVED), '⑭ the read is cut at the bound (failed, said); its late HELD answer still lands the words the hub handed in it — in the box, and on the hub at the lift beside the saved draft', T14);
+ok(!!T14red && !has2(T14red.box) && !has2(T14red.hub), 'RED CONTROL (the class without K1, the tip): the late answer is never read — the words are gone from the hub and from every page', T14red);
+
+console.log('⑮ r11221 K2 — AN OP NEWER THAN THE READ\'s ANSWER, for a key typed here, is kept: the join takes the newer');
+const X15 = 'X typed on A while its drafts could not be read', Y15 = 'Y typed on B while A\'s second read was out';
+const newerOp = async (cls) => {
+  CLOCK.reset(); FAILING.clear(); FAILING.add('drafts'); NAV.isActive = true;
+  let release; let gate = null;
+  const w = world('drafts', { readable: true, cls: withPrelude(cls), fetchGate: () => gate });
+  const A = w.page('A'), B = w.page('B'), K = 'chat:sess-a';
+  await A.sync.init('drafts'); FAILING.delete('drafts'); await B.sync.init('drafts');
+  A.sync.set('drafts', K, X15); await CLOCK.settle();
+  gate = new Promise((r) => { release = r; });          // A's step: its answer is MADE now (the older state) and held back
+  await CLOCK.advance(5000); await CLOCK.settle();
+  gate = null;
+  B.sync.set('drafts', K, Y15); await CLOCK.settle();   // B's text: a newer op reaches A before the older answer
+  release(); await until(() => !A.sync.unreadOf('drafts'), 500); await CLOCK.settle(); await sleep(5);
+  return { hub: w.store.data[K], a: A.sync.get('drafts', K) };
+};
+const T15 = await newerOp(CLASS), T15red = NO_K2 ? await newerOp(NO_K2) : null;
+ok(once(T15.hub, X15) && once(T15.hub, Y15) && !String(T15.hub).includes(SAVED), '⑮ the join takes the NEWER of the kept op and the answer: B\'s text, then A\'s — each once, on the hub', T15);
+ok(!!T15red && !String(T15red.hub).includes(Y15), 'RED CONTROL (the class without K2\'s line): the join is made against the older answer — B\'s text is gone', T15red);
+
+console.log('⑯ r11221 K3 — A PERSON\'s ACT ON A STRUCTURED STORE BEFORE ITS FIRST ANSWER IS SAID WHEN THAT READ SUCCEEDS (held, never sent)');
+const actBeforeRead = async (cls) => {
+  CLOCK.reset(); FAILING.clear(); NAV.isActive = true;
+  let release; const gate = new Promise((r) => { release = r; });
+  const w = world('stage', { readable: true, cls: withPrelude(cls), fetchGate: () => gate });
+  const p = w.page('A'); const said = [];
+  p.sync.onUnread((st, u, facts) => { if (st === 'stage' && facts && facts.notKept) said.push(facts.beforeRead ? 'before the read' : 'unread'); });
+  const loading = p.sync.init('stage');
+  p.sync.set('stage', 'lru', S(['claude:z']));          // a person's switch while the first read is out
+  await CLOCK.settle();
+  const sent = p.sent.filter((m) => m.type === 'state-set' && m.store === 'stage').length, saidBefore = said.length;
+  release(); const a = await loading; await CLOCK.settle();
+  return { a, sent, saidBefore, said: said.slice(), lru: w.store.data.lru, page: p.sync.get('stage', 'lru') };
+};
+const T16 = await actBeforeRead(CLASS), T16red = NO_K3 ? await actBeforeRead(NO_K3) : null;
+ok(T16.a === true && T16.sent === 0 && T16.saidBefore === 0 && T16.said.length === 1 && T16.said[0] === 'before the read' && T16.lru === MADE.stage.data.lru && T16.page === MADE.stage.data.lru, '⑯ the act is held (never sent); the read succeeds, the saved order is shown — and the act\'s not-kept line is SAID once', T16);
+ok(!!T16red && T16red.said.length === 0, 'RED CONTROL (the class without K3\'s line): the act is dropped in silence', T16red);
 
 report();
