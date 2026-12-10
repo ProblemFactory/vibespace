@@ -128,23 +128,7 @@
    "scripts/test-window-reveal-desktop-ui.mjs": {"hub": 0, "chrome": 1}
   },
   "bl-tests-a": {},
-  "lg-vault-file": {
-   "scripts/test-chat-needs-card-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-chat-scroll.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-chat-send-landing.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-desktop-resume-paging.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-fold-ux.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-midturn-order-chrome.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-phone-six-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-phone-surface-fit-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-reattach-stagger-ui.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-stage-dragout-ui.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-task-detail-chrome.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-turn-truth-ui.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-ui-fit-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-voice-teach-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-worktree-userchan-ui.mjs": {"hub": 1, "chrome": 1}
-  },
+  "lg-vault-file": {},
   "bl-jobs": {},
   "card-door-in-chat": {
    "scripts/test-attention-policy-ui.mjs": {"hub": 0, "chrome": 1},
