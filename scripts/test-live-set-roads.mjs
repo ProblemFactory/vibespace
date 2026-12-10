@@ -169,7 +169,7 @@ try {
     const O = {};
     for (const o of orphans) {
       const sock = `cw-${o.n}-${1793400000000 + o.n}`, id = 'sess-' + sock.slice(3);
-      fs.writeFileSync(path.join(META, sock + '.json.orphan'), JSON.stringify({ webuiSessionId: id, host: o.host, keeperSid: 'k' + o.n, mode: o.mode || 'chat', backend: 'claude', claudeSessionId: o.cid || `c0ffee00-0000-4000-8000-${String(o.n).padStart(12, '0')}`, name: 'paired ' + o.name, browserKey: 'bk-' + o.n, orphanedAt: 1 }));
+      fs.writeFileSync(path.join(META, sock + '.json.orphan'), JSON.stringify({ webuiSessionId: id, host: o.host, keeperSid: 'k' + o.n, mode: o.mode || 'chat', backend: 'claude', claudeSessionId: o.cid || `c0ffee00-0000-4000-8000-${String(o.n).padStart(12, '0')}`, backendSessionId: o.cid || `c0ffee00-0000-4000-8000-${String(o.n).padStart(12, '0')}`, name: 'paired ' + o.name, browserKey: 'bk-' + o.n, orphanedAt: 1 }));
       if (o.mark) fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify({ childExitCode: null, childExitSignal: null, remote: o.mark }));
       O[o.name] = { id, sock };
     }
@@ -192,21 +192,22 @@ try {
 
   console.log('④ «NOT KNOWN» IS ONE FACT, BOUNDED (r11153 F4, F7): a restore, a later batch or the listing that throws; a listing past its bound; a listing that lands after «not known»');
   {
-    // a registration that throws: the live set's own map refuses one survivor (a planted throw, never a load)
-    class Refusing extends Map { constructor(bad) { super(); this.bad = bad; } set(k, v) { if (k === this.bad) throw new Error(`planted: the registration of ${k} throws`); return super.set(k, v); } }
-    const throwScene = async (BRm, tag, survivors) => {
-      const bad = `sess-${survivors}-${1793400000000 + survivors}`;
-      const sc = roadsScene(tag, { BRm, survivors, active: new Refusing(bad) });
+    // a registration that throws: the live set's own map refuses the survivor registered past `limit` (a planted throw, never a load) —
+    // which survivor that is follows the restore's own order (the sockets' folder), so the refusal is placed by the count
+    class Refusing extends Map { constructor(limit) { super(); this.limit = limit; } set(k, v) { if (!this.has(k) && this.size >= this.limit) throw new Error(`planted: the registration of ${k} throws (past ${this.limit})`); return super.set(k, v); } }
+    const throwScene = async (BRm, tag, survivors, limit) => {
+      const sc = roadsScene(tag, { BRm, survivors, active: new Refusing(limit) });
       const heard = []; const onU = (e) => { if (e && /^planted:/.test(e.message)) heard.push(e.message); else throw e; };
       process.on('uncaughtException', onU);
-      try { await restoreOf(sc).catch((e) => heard.push(e.message)); return { known: await within(sc.api.whenRoadsKnown(), 1500), heard: heard.length, road: sc.api.roadOf(sc.ids[0]) }; }
+      let syncThrew = false;
+      try { await restoreOf(sc).catch((e) => { syncThrew = true; heard.push(e.message); }); return { known: await within(sc.api.whenRoadsKnown(), 1500), heard: heard.length, syncThrew, road: sc.api.roadOf(sc.ids[0]) }; }
       finally { process.removeListener('uncaughtException', onU); }
     };
-    const a = await throwScene(BR, 'throw-restore', 2), aR = await throwScene(brCopy('no-restore-catch', [["  try { return restoreSessionsBody(); } catch (e) { roadsNotKnown(`the restore threw: ${(e && e.message) || e}`); throw e; }", '  return restoreSessionsBody();']]), 'throw-restore-red', 2);
+    const a = await throwScene(BR, 'throw-restore', 2, 1), aR = await throwScene(brCopy('no-restore-catch', [["  try { return restoreSessionsBody(); } catch (e) { roadsNotKnown(`the restore threw: ${(e && e.message) || e}`); throw e; }", '  return restoreSessionsBody();']]), 'throw-restore-red', 2, 1);
     ok(a.known !== 'late' && a.known.done === false && /the restore threw/.test(a.known.why) && a.road === 'restore', `the restore throws: the roads «not known» (${a.known && a.known.why}) — every road open («${a.road}»)`, a);
     ok(aR.known === 'late', 'RED (no catch around the restore): the roads are never known nor «not known» — every remover waiting on the roads waits for ever', aR);
-    const b = await throwScene(BR, 'throw-batch', 34), bR = await throwScene(brCopy('no-batch-catch', [["  const oneBatch = () => { try { oneBatchNow(); } catch (e) { roadsNotKnown(`a registration batch threw: ${(e && e.message) || e}`); throw e; } };", '  const oneBatch = () => oneBatchNow();']]), 'throw-batch-red', 34);
-    ok(b.known !== 'late' && b.known.done === false && /a registration batch threw/.test(b.known.why) && b.heard === 1, `a LATER registration batch throws (34 survivors, the 34th refused in the second batch): «not known» (${b.known && b.known.why})`, b);
+    const b = await throwScene(BR, 'throw-batch', 34, 32), bR = await throwScene(brCopy('no-batch-catch', [["  const oneBatch = () => { try { oneBatchNow(); } catch (e) { roadsNotKnown(`a registration batch threw: ${(e && e.message) || e}`); throw e; } };", '  const oneBatch = () => oneBatchNow();']]), 'throw-batch-red', 34, 32);
+    ok(b.known !== 'late' && b.known.done === false && /a registration batch threw/.test(b.known.why) && b.heard === 1 && b.syncThrew === false, `a LATER registration batch throws (34 survivors, the 33rd registered refused — in the second batch): «not known» (${b.known && b.known.why})`, b);
     ok(bR.known === 'late', 'RED (no catch around a later batch): the roads never settle', bR);
     const listingScene = async (BRm, tag, how) => {
       const sc = roadsScene(tag, { BRm, orphans: [{ name: 'down', n: 61, host: 'down' }], extra: how.extra || {} });
