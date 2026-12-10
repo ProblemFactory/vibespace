@@ -593,7 +593,7 @@ console.log('— attachSlab (pure) + the frames views send');
   for (const v of [a, b, c]) v._reattachGen++; // retire the ladders' timers (they check the generation)
   // the ws layer counts them: sent ⇒ in flight until attached / error; a drop clears
   const wsSrc = read('src/lib/ws.js');
-  ok('WsManager counts attaches in flight (sent → attached|error; cleared on a drop; 15 s staleness)', gateOf(/this\._attachInFlight\.set\(d\.sessionId, Date\.now\(\)\)/.test(wsSrc)) && gateOf(/\(d\.type === 'attached' \|\| d\.type === 'error'\) && d\.sessionId\) this\._attachInFlight\.delete\(d\.sessionId\)/.test(wsSrc)) && gateOf(/this\._connected = false;\s*\n\s*this\._attachInFlight\.clear\(\);/.test(wsSrc)) && verdictOf(/attachesInFlight\(now = Date\.now\(\)\)/.test(wsSrc)));
+  ok('WsManager counts attaches in flight (sent → attached|error — never another window\'s refusal of one action, 主开发 r11186 F4; cleared on a drop; 15 s staleness)', gateOf(/this\._attachInFlight\.set\(d\.sessionId, Date\.now\(\)\)/.test(wsSrc)) && gateOf(/\(d\.type === 'attached' \|\| \(d\.type === 'error' && d\.scope !== 'action'\)\) && d\.sessionId\) this\._attachInFlight\.delete\(d\.sessionId\)/.test(wsSrc)) && gateOf(/this\._connected = false;\s*\n\s*this\._attachInFlight\.clear\(\);/.test(wsSrc)) && verdictOf(/attachesInFlight\(now = Date\.now\(\)\)/.test(wsSrc)));
   const sl = read('src/lib/session-lifecycle.js');
   ok("every chat attach site asks: the live open (burst), the view-only open (suspended + burst), the rescue + the re-attach (ChatView._attachSlabHint)",
     gateOf(/type: 'attach', sessionId: serverId, slab: attachSlab\(\{ inFlight: this\.ws\.attachesInFlight\?\.\(\) \?\? 0 \}\)/.test(sl))
