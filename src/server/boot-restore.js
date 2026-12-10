@@ -263,6 +263,8 @@ function pgrepHeld(text, names, own = new Set()) {
   for (const l of String(text || '').split('\n')) { const t = l.replace(/^\s+/, ''), sp = t.indexOf(' '), pid = Number(sp > 0 ? t.slice(0, sp) : t); if (t && Number.isInteger(pid) && pid > 0 && !own.has(pid)) lines.push(sp > 0 ? t.slice(sp + 1) : ''); }
   return new Map(names.map((n) => [n, lines.some((cmd) => cmd.includes(n))]));
 }
+/** 主开发 r10987: a start whose program is NOT FOUND (ENOENT — runChild's answer and the starter's read alike); used by ownedP's re-probe road */
+const programMissing = (r) => !!r && r.code === 'ENOENT';
 /** B-882d: the live instance's keeper of an exit after the vendor's error (set by create(); the teardown reaches it here) */
 let liveKeepExitedAfterError = null;
 let liveMarkAfterErrorStart = null;
@@ -562,7 +564,6 @@ const cleanNone = (r) => r.code !== 1 || !errOf(r).trim();
 // RE-PROBE ONLY (`missingFirst`, its one caller) the second rung is then asked and its clean «none» stands, its «found» too — as the release
 // did, so a hub machine with no fuser still records stopped the conversations that ended while it was down. A first rung that IS there and gave
 // no answer stays no answer (T1); both rungs missing: no answer; the ladder's reader passes nothing — both rungs must answer before it ends a session
-const programMissing = (r) => !!r && r.code === 'ENOENT';
 const ownedP = async (sp, rung2, ask = () => { }, own = new Set(), run = runChildP, { missingFirst = false } = {}) => { ask('fuser'); const r = await run('fuser', [sp], 2000); if (r.code === 0) return r.out.trim().length > 0; if (noAnswer(r) && !(missingFirst && programMissing(r))) return null; if (!rung2) return false; ask('pgrep'); const g = await run('pgrep', ['-f', sp], 2000); return noAnswer(g) || !cleanNone(g) ? null : g.code === 0 && g.out.split('\n').some((x) => x.trim() && !own.has(Number(x))); };
 // r10662 (b), r10686 (lane hub-loop-stalls): THE ONE WALK's two calls (the PURE reads of their answers: above create). A call's names
 // at most WALK_ARGS_BYTES (walkCalls: more is split, one walk a call, in turn — never two walks at once); each call's bound the walk's
