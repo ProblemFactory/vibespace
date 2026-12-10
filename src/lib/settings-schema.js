@@ -1380,6 +1380,7 @@ const SETTINGS_SCHEMA = {
     type: 'number', default: 0, min: 0, max: 102400, step: 64,
     label: t('Attachment storage limit per account (MB)'),
     description: t('0 (the default) = no limit: attachments are kept for good, nothing is ever removed. A number removes the least recently opened attachments beyond it, per account. They are never executed.'),
+    details: [t('Full texts kept for older mails count toward this limit.')],   // U3c unit A (r11120 A3): the older mails' run keeps their full text in this storage (a fold: the face stays under the wall, test-plain-words)
     tier: 'advanced',
     category: t('Channels'), liveApply: true,
   },

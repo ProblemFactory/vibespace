@@ -31,6 +31,10 @@
 //    session (never stored, never global).
 //  · A FAILURE IS SAID: a body the route refuses, a body over the size bound
 //    — the row shows the plain text with ONE line naming why (+ Retry).
+//  · A KEPT BODY (U3c unit A, 主开发 r11120): an old mail's formatted part the
+//    older mails' run kept is a body row like any (`kept: true`, the page's
+//    copy) — the same sanitizer, the same frame; one that cannot be drawn
+//    says nothing: the slot goes and the mail reads as before (`untold`).
 import DOMPurify from 'dompurify';
 import * as MF from '../mail-frame.js';
 import { t } from './i18n.js';
@@ -158,6 +162,17 @@ export function createMailFrames({ list, base, signal = null, modes = new Map() 
     note(s, why, retry);
     try { track('event', 'chan-mail-frame-failed', { why: String(why).slice(0, 60) }); } catch {}
   }
+  /** U3c unit A (主开发 r11120 A2): a KEPT body (the older mails' run's, `kept: true` on the page's row) that cannot be drawn says
+   *  NOTHING — its slot goes, and the mail reads as it read before the run (its stored text, no bar, no line): where neither a live
+   *  nor a kept body can be read, today's words stand. A live body's failure keeps its own line above. */
+  function untold(s) {
+    applyMode(s, 'plain');
+    if (io) io.unobserve(s.box);
+    near.delete(s);
+    slots.delete(s.vid);
+    s.root.remove();
+    try { track('event', 'chan-mail-frame-failed', { why: 'kept-body' }); } catch {}
+  }
   async function load(s) {
     const hit = cache.get(s.vid);
     if (hit) return hit;
@@ -199,9 +214,11 @@ export function createMailFrames({ list, base, signal = null, modes = new Map() 
     const got = await load(s);
     if (gen !== s.gen || !s.box.isConnected || s.mode !== 'formatted') return;
     s.loading = false;
+    if (got.error && s.att.kept) { untold(s); return; }   // U3c unit A (r11120 A2): a kept body not drawn — today's words stand
     if (got.error) { fallBack(s, t('Formatted view unavailable: {why} — showing plain text', { why: got.error }), { retry: !got.noRetry }); return; }
     const pictures = MF.picturesShown(PICTURES, { vendorId: s.vid, sender: s.sender });
     const pure = MF.sanitizeMailHtml(got.html, { pictures, cid: got.cid });
+    if (!pure.ok && s.att.kept) { untold(s); return; }
     if (!pure.ok) { fallBack(s, t('This message is too large to show formatted — showing plain text'), { retry: false }); return; }
     // STEP 2: the browser's own parse of what step 1 wrote, through DOMPurify (an independent wall)
     const clean = DOMPurify.sanitize(pure.html, { ...MF.DOMPURIFY_CONFIG, ALLOWED_TAGS: MF.DOMPURIFY_CONFIG.ALLOWED_TAGS.slice(), ALLOWED_ATTR: MF.DOMPURIFY_CONFIG.ALLOWED_ATTR.slice(), FORBID_TAGS: MF.DOMPURIFY_CONFIG.FORBID_TAGS.slice(), FORBID_ATTR: MF.DOMPURIFY_CONFIG.FORBID_ATTR.slice(), ADD_URI_SAFE_ATTR: MF.DOMPURIFY_CONFIG.ADD_URI_SAFE_ATTR.slice() });

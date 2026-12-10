@@ -7920,6 +7920,9 @@ function create(deps = {}) {
     const remembered = rememberedRefusal(k, t);
     let v = Att.fetchVerdict({ cached: !!hit, remembered, retry: !!retry });
     if (v.act === 'serve') return answer({ ok: true, file: hit.file, meta: hit.meta, cached: true });
+    // U3c unit A (主开发 r11120): a kept body's RESERVED name is served from the cache ALONE — no record carries it, so nothing is fetched
+    // and nothing past the cache is read (no disk floor, no conversation's tail): not kept is not found
+    if (OldMailRun.isKeptBodyName(String(attId))) return { ok: false, code: 'not-found', error: 'that mail\'s full text is not kept on this hub' };
     if (v.act === 'refuse') return { ok: false, code: v.code, error: remembered.error, retryAfterSec: remembered.retryAfterSec ? Math.max(1, Math.ceil((remembered.until - t) / 1000)) : undefined, remembered: true };
     if (retry) attRefused.delete(k);
     // B-dbe2 THE KEPT BODY (主开发 r9001 / r9003): a picture carried inside a mail's formatted part is decoded from the KEPT body (the
@@ -8077,9 +8080,11 @@ function create(deps = {}) {
   /** B-5ab4 step 3 part B unit 1 (lane nl-mounts, r6592 A3): a page's records with each attachment's KEPT FILE's finds — `keptState`
    *  { kept, over, gone, removed } (the tile: «no longer served», unit 2's «larger than the size»); COPIES (the log's records are
    *  never touched), read off the loop one small read at a time; a record without a kept file's record carries none. */
-  async function keptStates(adapterId, convId, records) {
+  async function keptStates(adapterId, convId, records0) {
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
-    if (!rec || !store.files || !Array.isArray(records)) return records;
+    if (!rec || !Array.isArray(records0)) return records0;
+    const records = await keptBodyRows(rec, adapterId, convId, records0);   // U3c unit A (r11120 A1): an old mail's kept body, the window's one frame
+    if (!store.files) return records;
     // B-5ab4 unit 2 (r7336): a person's open of this account is BOUNDED (the road in memory, or no open floor wired): the tile's find
     // carries that bound, so «fetched when you open it» is never said of a file the open would refuse
     const openMax = registry.capsOf(rec.kind).attachmentsStreamed === true && seamOpenHold ? null : ATTACHMENT_MAX_BYTES;
@@ -8354,6 +8359,26 @@ function create(deps = {}) {
   /** r9873 U1 (M1): the RESERVED name of a kept formatted part for a mail with no body row — the cache's slot is its message and this
    *  name (no vendor id has this form: Gmail's parts are part:<n>, a picture inline:<k>) */
   const keptBodyName = (r) => OldMailRun.keptBodyName(r && r.vendorId);   // r10010 (1): the landing's form in ONE place (src/old-mail-run.js)
+  /** U3c unit A (主开发 r11120 A1 / A2, lane lg-providers): THE PERSON's WINDOW DRAWS A KEPT BODY, so an agent never reads a text the
+   *  person cannot see. A mail stored with NO body row (the adapter's keptTextMaybe) whose formatted part the older mails' run kept in
+   *  the cache under the reserved name gains, in the PAGE's COPY, the body row the window's one frame draws: the same sanitizer and the
+   *  same frame as a live body, its bytes through the attachment route, served from the cache alone (a reserved name no record carries
+   *  is never fetched). `kept: true` tells the window that a body which cannot be drawn says nothing (today's words stand). The cache's
+   *  ledger answers (no file opened); the stored record is never rewritten; an agent's copy never carries the row. */
+  async function keptBodyRows(rec, adapterId, convId, records) {
+    const e = adapterFor(rec), ad = e && e.adapter;
+    if (!ad || typeof ad.keptTextMaybe !== 'function' || typeof store.attachmentKnownAsync !== 'function') return records;
+    let out = null;
+    for (let i = 0; i < records.length; i++) {
+      const r = records[i];
+      if (!(r && r.vendorId && ad.keptTextMaybe(r))) continue;
+      const name = keptBodyName(r);
+      if (!(await store.attachmentKnownAsync(adapterId, convId, name, String(r.vendorId)))) continue;
+      if (!out) out = records.slice();
+      out[i] = { ...r, attachments: [{ id: name, role: 'body', mime: 'text/html', kept: true }, ...(Array.isArray(r.attachments) ? r.attachments : [])] };   // first, where a live mail's body row stands
+    }
+    return out || records;
+  }
   const KEPT_PER_READ = 50, KEPT_INLINE_RE = /^inline:[1-9][0-9]{0,3}$/;   // the head read's bound is the store's (KEPT_BODY_HEAD_BYTES, 2 MiB)
   const KEPT_LINES = Object.freeze({
     notKept: '(this mail\'s formatted part — its link addresses and pictures — is not kept on this hub; the text above is as it was stored)',

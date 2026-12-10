@@ -6831,6 +6831,7 @@ export default {
   "No longer served by its platform": "プラットフォームでは提供されなくなりました",
   "No longer served by its platform — kept here": "プラットフォームでは提供されなくなりました。ここに保存済みです",
   "0 (the default) = no limit: attachments are kept for good, nothing is ever removed. A number removes the least recently opened attachments beyond it, per account. They are never executed.": "0（既定）＝上限なし：添付ファイルはずっと保存され、何も削除されません。数値を入れると、アカウントごとにその大きさを超えた分から、最も長く開かれていない添付ファイルが削除されます。添付ファイルが実行されることはありません。",
+  "Full texts kept for older mails count toward this limit.": "古いメールのために保存した全文も、この上限に含まれます。",
   "{name}: no longer served by its platform, and nothing of it was kept here": "{name}：プラットフォームでは提供されなくなり、ここにも何も保存されていません",
   "Keep channel messages": "チャンネルのメッセージの保持",
   "The last 90 days or 5,000 per conversation": "会話ごとに直近 90 日または 5,000 件",

@@ -94,7 +94,11 @@
 //     paging verdict and reloads): a product that pages on a clamp POSTs /older
 //     on ⑩d's maximize — the battery is a gate, not a count; on ⑩d's own page
 //     (1400 × 1600, lane chrome-156-followups), never the browser's window
-// Screenshots: /tmp/vibespace-lanes/channel-render-shots/ (or $VS_RENDER_SHOTS).
+//   ⑯ U3c unit A (主开发 r11120): an OLD mail (stored with no body row) opens with the body the older mails' run KEPT — the
+//     same frame as a live mail (sandbox, our CSP, its markup, the remote picture blocked), the bar a live mail has and no
+//     line; a kept body gone since the page and a mail never kept read as today (their stored text, no frame, no line);
+//     the owner's picture gmail-old-kept-body.png (its row at the top) and the list's end gmail-old-kept-body-end.png
+// Screenshots: /tmp/vibespace-lanes/channel-render-shots/ (or $VS_RENDER_SHOTS; the kit's --shots: $VS_UI_SHOTS_DIR/test-channel-window-render).
 // Run: node scripts/test-channel-window-render.mjs   (SKIPs without chrome)
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -111,7 +115,7 @@ const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 const T0 = Date.now();
-const SHOTS = process.env.VS_RENDER_SHOTS || '/tmp/vibespace-lanes/channel-render-shots';
+const SHOTS = process.env.VS_RENDER_SHOTS || (process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-channel-window-render') : '/tmp/vibespace-lanes/channel-render-shots');   // VS_UI_SHOTS_DIR: the kit's --shots (U3c unit A's picture)
 
 const PORT = await freePort(), CDP_PORT = await freePort();
 const wt = scratch('chan-render');
@@ -376,6 +380,28 @@ function picturePng(w = 200, h = 120) {
       LK('om_ks1', NOW - 23 * MIN, '', 'system', {}),   // lane lark-system-records: the owner's shape — a notice with no words, no sender
       LK('om_ks2', NOW - 22 * MIN, '', 'text', { text: 'a vendor bug: no sender' }),   // …and a MESSAGE with no author (not a notice)
     ]);
+  }
+  // ⑯ U3c unit A (主开发 r11120): THREE OLD MAILS stored with NO body row (before 2.369.197: no formatted part named, no text mark) — the
+  // first's formatted part kept by the older mails' run (its own landing: the cache, the reserved name, the fact), the second's kept
+  // and then GONE (its bytes removed after the ledger named them: the page offers it, the open finds nothing), the third's never kept
+  {
+    const OMR = W('src/old-mail-run.js');
+    await store.index.update(() => { conv('gmail', 't_oldkept', 'Your parking is confirmed', 'thread', caps([], 'send-scope-not-granted')); });
+    const oldMail = (id, at, plain) => { const r = gmail.toRecord('gmail', 't_oldkept', { id, threadId: 't_oldkept', internalDate: String(at), labelIds: ['INBOX'], payload: { mimeType: 'text/plain', headers: [{ name: 'From', value: 'Parking desk <no-reply@parking.example>' }, { name: 'Subject', value: 'Your parking is confirmed' }, { name: 'To', value: 'member.a@example.com' }], body: { data: b64u(plain) } } }); if (r.raw) delete r.raw.textForm; return r; };
+    store.appendRecords('gmail', 't_oldkept', [
+      oldMail('m_ok1', NOW - 50 * MIN, 'Your parking is confirmed. Booking P-123, level 2, bay 14. Manage booking'),
+      oldMail('m_ok2', NOW - 40 * MIN, 'Your parking was changed. Booking P-124. Manage booking'),
+      oldMail('m_ok3', NOW - 30 * MIN, 'Your parking ends today. Booking P-125.'),
+    ]);
+    const KEPT = (title, more) => `<html><body><h2 style="color:#1a6b3c;margin:0 0 8px">${title}</h2><p>Booking <b>P-123</b> — level 2, bay 14.</p>`
+      + `<p><img alt="The car park" src="data:image/png;base64,${picturePng().toString('base64')}"></p>`
+      + `<p><img src="https://pictures.example/qr/123.png" alt="QR code" width="120" height="120"></p>${more}`
+      + '<p><a href="https://parking.example/b/123">Manage booking</a></p><script>parent.__keptRan = 1</script></body></html>';
+    for (const [id, html] of [['m_ok1', KEPT('Your parking is confirmed', '<table border="1" cellpadding="4"><tr><td>Arrive</td><td>08:00</td></tr><tr><td>Leave</td><td>18:00</td></tr></table>')], ['m_ok2', KEPT('Your parking was changed', '')]]) {
+      const L = OMR.keptBodyLanding({ vendorId: id }, html, 'html');
+      const put = await store.attachmentPut('gmail', 't_oldkept', L.att, { msg: L.msg, data: L.data, mime: L.mime, textFrom: L.textFrom });
+      if (id === 'm_ok2' && put && put.file) fs.rmSync(put.file, { force: true });   // GONE since: the ledger names it, its bytes are not there
+    }
   }
   store.index.flush && store.index.flush();
   store.close && store.close();
@@ -1877,6 +1903,40 @@ console.log('⑩h CONTROL: a product that pages on a clamp POSTs /older on a max
     ok(gateOf(CTL.tall) && CTL.st > 4 && CTL.rows === 7 && CTL.days === 1 && gateOf(CTL.fits) && gateOf(CTL.scrolls.includes(0)) && CTL.older0 === 0 && CTL.page[1] === 1600, `CONTROL FIXTURE (⑩h): the seven-message room (one local day: ONE day separator — the clock pin) at its bottom, the maximize on ⑩d's page (${CTL.page.join(' × ')}) let it fit — the list ${CTL.pane} px, its last row ${CTL.under} px above the list's bottom — and the clamp to 0 dispatched a scroll event (⑩d's shape)`, J(CTL));
     ok(CTL.before >= 1 && CTL.older >= 1, `CONTROL (⑩h): the patched product (a scroll event needs no evidence) read \`?before=\` ${CTL.before}× and POSTed /older ${CTL.older}× on the maximize's clamp — the battery's maximize leg and ⑩d read 0 on the shipped bundle`, J(CTL));
   }
+}
+
+// ═══ ⑯ U3c unit A (主开发 r11120 A1 / A2 / A4): AN OLD MAIL OPENED WITH ITS KEPT BODY ════════════════════
+// A1: the kept body is drawn by the SAME frame as a live one (sandbox allow-scripts only, our CSP, the sanitizer's output: its markup,
+// the picture carried inside it, the remote picture blocked behind 显示图片（1）, no script of the mail's); A2: the window says nothing
+// new — the bar a live mail has, no line; a kept body GONE since the page (m_ok2) and a mail never kept (m_ok3) read as today: their
+// stored text, no frame, no bar, no line; A4: the picture for the owner (gmail-old-kept-body.png)
+{
+  await openChecked(OPEN('gmail', 't_oldkept', `[...w.content.querySelectorAll('.chanmsg')].some((r) => r.dataset.vid === 'm_ok1' && r.querySelector('iframe.chanmail-frame') && r.querySelector('.chanmail-box').dataset.h)`));
+  const K = await p1.evaljs(`(async () => {
+    const w = ${WIN('t_oldkept')};
+    const row = (vid) => [...w.content.querySelectorAll('.chanmsg')].find((r) => r.dataset.vid === vid);
+    for (let i = 0; i < 60 && row('m_ok2') && row('m_ok2').querySelector('.chanmail'); i++) await new Promise((res) => setTimeout(res, 150));   // the gone body's open answers, then its slot goes
+    const one = (vid) => { const r = row(vid); if (!r) return null; const f = r.querySelector('iframe.chanmail-frame'); const doc = f ? f.__frameDoc : ''; const pics = r.querySelector('.chanmail-pictures');
+      return { chanmail: !!r.querySelector('.chanmail'), frame: !!f, sandbox: f ? f.getAttribute('sandbox') : null, opaque: f ? f.contentDocument === null : null, formatted: r.classList.contains('chanmail-formatted'),
+        bodyShown: getComputedStyle(r.querySelector('.chanmsg-body')).display !== 'none', text: r.querySelector('.chanmsg-body').textContent.slice(0, 120),
+        note: r.querySelector('.chanmail-note') ? r.querySelector('.chanmail-note').textContent : '', noteShown: !!(r.querySelector('.chanmail-note') && !r.querySelector('.chanmail-note').hidden),
+        modes: [...r.querySelectorAll('.chanmail-mode')].map((b) => [b.textContent, b.getAttribute('aria-pressed')]), pics: pics && !pics.hidden ? pics.textContent : null,
+        h2: /<h2[^>]*>Your parking is confirmed<\\/h2>/.test(doc), table: /<table/.test(doc), picture: /src="data:image\\/png;base64,/.test(doc), blocked: (doc.match(/data-vs-blocked="1"/g) || []).length,
+        remote: /pictures\\.example/.test(doc), scripts: (doc.match(/<script/g) || []).length, ran: /__keptRan/.test(doc), link: /href="https:\\/\\/parking\\.example\\/b\\/123"/.test(doc), h: f ? Number(r.querySelector('.chanmail-box').dataset.h) : 0 }; };
+    return { k1: one('m_ok1'), k2: one('m_ok2'), k3: one('m_ok3'), ran: !!window.__keptRan, toasts: [...document.querySelectorAll('.toast')].map((t) => t.textContent) };
+  })()`);
+  const k1 = K.k1 || {}, k2 = K.k2 || {}, k3 = K.k3 || {};
+  ok(k1.frame === true && k1.sandbox === 'allow-scripts' && gateOf(k1.opaque) && gateOf(k1.formatted) && !k1.bodyShown && k1.h >= 40
+    && gateOf(k1.h2) && gateOf(k1.table) && gateOf(k1.picture) && k1.blocked === 1 && !k1.remote && k1.scripts === 1 && !k1.ran && !K.ran && gateOf(k1.link),
+    '⑯ A1 an OLD mail (stored with no body row) opens with its KEPT body in the SAME frame as a live mail: sandbox "allow-scripts" only (opaque), its markup (the heading, the table), the picture carried inside it, the remote picture blocked (no src), our resizer the only script — the mail\'s own never ran', J(K.k1));
+  ok(k1.pics === '显示图片（1）' && J(k1.modes) === J([['格式化', 'true'], ['纯文本', 'false']]) && !k1.noteShown,
+    '⑯ A2 the window says NOTHING new for a kept body: the bar a live mail has (格式化 | 纯文本, 显示图片（1）), no line under it', J({ pics: k1.pics, modes: k1.modes, note: k1.note }));
+  ok(!!K.k2 && k2.chanmail === false && k2.frame === false && gateOf(k2.bodyShown) && !k2.formatted && /Your parking was changed/.test(k2.text) && !!K.k3 && k3.chanmail === false && gateOf(k3.bodyShown) && /Your parking ends today/.test(k3.text)
+    && !K.toasts.some((x) => /格式|Formatted/.test(x)),
+    '⑯ A2 where no body can be read, TODAY\'s words stand: a kept body gone since the page — its slot goes, its stored text, no bar, no line, no toast; a mail never kept — its stored text, no frame (as before the run)', J({ k2: K.k2, k3: K.k3, toasts: K.toasts }));
+  ok(verdictOf(await p1.shot('gmail-old-kept-body-end.png', await rectOf('t_oldkept'))), '⑯ the list\'s end: gmail-old-kept-body-end.png — the kept body\'s foot, then the two mails that read as today');
+  const top = await p1.evaljs(`(async () => { const w = ${WIN('t_oldkept')}; const r = [...w.content.querySelectorAll('.chanmsg')].find((x) => x.dataset.vid === 'm_ok1'); if (!r) return false; r.scrollIntoView({ block: 'start' }); await new Promise((res) => setTimeout(res, 600)); return !!r.querySelector('iframe.chanmail-frame'); })()`);
+  ok(verdictOf(top) && verdictOf(await p1.shot('gmail-old-kept-body.png', await rectOf('t_oldkept'))), '⑯ A4 the picture for the owner: gmail-old-kept-body.png — an old mail opened with its kept body (its row at the top: the bar, the heading, the picture carried inside it)');
 }
 
 p1.close();

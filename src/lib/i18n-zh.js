@@ -6832,6 +6832,7 @@ export default {
   "No longer served by its platform": "平台已不再提供",
   "No longer served by its platform — kept here": "平台已不再提供——已保存在这里",
   "0 (the default) = no limit: attachments are kept for good, nothing is ever removed. A number removes the least recently opened attachments beyond it, per account. They are never executed.": "0（默认）= 不设上限：附件永久保存，什么都不会被删除。填了数字，每个账号超出这个大小的部分会先删除最久没打开的附件。附件永远不会被执行。",
+  "Full texts kept for older mails count toward this limit.": "为较早邮件保留的完整正文也计入这个上限。",
   "{name}: no longer served by its platform, and nothing of it was kept here": "{name}：平台已不再提供，这里也没有保存它的任何内容",
   "Keep channel messages": "保留频道消息",
   "The last 90 days or 5,000 per conversation": "每个会话最近 90 天或 5,000 条",
