@@ -28,6 +28,11 @@ import { fileURLToPath } from 'node:url';
 import { freePorts, scratch, fixtureSid, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { startChrome } from './cdp-page-target.mjs';   // THE BROWSER DOOR (test-architecture §47h)
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): THE ONE SCRUB of this suite's browser start
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): the start's own temp folder
+// B-1279 slice (主开发 r10985, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-history-release-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WebSocket = require(path.join(repo, 'node_modules', 'ws'));
@@ -156,7 +161,8 @@ try {
   const up = await hub.ready({ ms: 120000 });
   check('the scratch hub answers', !!up, String(hub.log() || '').slice(-600));
   if (!up) throw new Error('no hub');
-  const chrome = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1100,800', `--user-data-dir=${chromeRoot}`, 'about:blank'], { suite: 'test-history-release-chrome', wait: 'browser', polls: 120, everyMs: 250, env: { ...process.env, HOME: chromeHome } });
+  // B-1279 slice (主开发 r10985, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
+  const chrome = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1100,800', `--user-data-dir=${chromeRoot}`, 'about:blank'], { suite: 'test-history-release-chrome', wait: 'browser', polls: 120, everyMs: 250, env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome } });
   client = chrome.child;
   check('the browser door answered with the browser socket', !!chrome.target && typeof chrome.target.webSocketDebuggerUrl === 'string', chrome.target);
   if (!chrome.target || !chrome.target.webSocketDebuggerUrl) throw new Error('no browser');

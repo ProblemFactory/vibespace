@@ -52,6 +52,11 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { startChrome } from './cdp-page-target.mjs';
 import { checker, gateOf } from './lib/check.mjs';
 import { buildClientBundle } from './client-bundle.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): THE ONE SCRUB of this suite's browser start
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): the start's own temp folder
+// B-1279 slice (主开发 r10985, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-frontends-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
@@ -83,8 +88,9 @@ const ROWS = [
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 fs.writeFileSync(path.join(wt, 'data/frontends.json'), J({ v: 1, frontends: ROWS }), { mode: 0o600 });
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
+// B-1279 slice (主开发 r10985, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, chromeNames({ map: { 'fe.localhost': '127.0.0.1' } }) /* the stand-in frontend's other SITE: the names rule's own map (B-9dd0) */, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
-  '--window-size=1100,800', '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, suite: 'test-frontends-chrome' });
+  '--window-size=1100,800', '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome }, suite: 'test-frontends-chrome' });
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });
 if (!target) { ok(false, 'boot: a chrome page target'); report(); }
 const WebSocket = require('ws');

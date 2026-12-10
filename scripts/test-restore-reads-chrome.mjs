@@ -50,6 +50,11 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so (test-ci-gate §2p)
 import { endChild } from './lib/ends-by-identity.mjs';   // the kill law: the browser by the handle this suite holds
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): THE ONE SCRUB of this suite's browser start
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): the start's own temp folder
+// B-1279 slice (主开发 r10985, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-restore-reads-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 
 const VNC_ENV = await vncEnv();   // per-run singleton-Desktop display + port (test-architecture §57)
 const require = createRequire(import.meta.url);
@@ -196,9 +201,10 @@ function putBack(s) {
 }
 
 // ── headless Chrome through the door, raw CDP ──
+// B-1279 slice (主开发 r10985, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
   '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars', '--disable-background-timer-throttling', '--window-size=1440,900', `--user-data-dir=${path.join(root, 'chrome-profile')}`, 'about:blank'],
-{ env: { ...process.env, HOME: chromeHome }, polls: 120, everyMs: 250 });
+{ env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome }, polls: 120, everyMs: 250 });
 process.on('exit', () => { clearInterval(fifoTimer); endChild(chrome, 'SIGKILL'); });   // (the helper's end ran first: rule nine)
 if (!target) { check('chrome exposed a CDP page target', false); process.exit(1); }
 const pend = new Map(), pageErrors = [];

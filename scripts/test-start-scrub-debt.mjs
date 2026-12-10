@@ -87,6 +87,7 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
     [204, 78, 205],   // 2026-12-09, lane bl-ci, 主开发 r10850: eight rows move to lane lg-vault-file's block, every count as it stood (8 rows, 4 hub, 13 Chrome) — nothing cured, nothing counted anew
     [191, 75, 192, { move: 'r10904', to: 'lg-vault-file' }],   // 2026-12-09, lane bl-ci, 主开发 r10904: thirteen rows move to lane lg-vault-file's block, every count as it stood (13 rows, 3 hub, 13 Chrome) — a MOVE, named on both lanes' entries
     [180, 73, 181, { move: 'r10965', to: 'bl-jobs' }],   // 2026-12-10, lane bl-ci, 主开发 r10965: eleven rows move to lane bl-jobs's block, every count as it stood (11 rows, 2 hub, 11 Chrome) — a MOVE, named on both lanes' entries
+    [164, 73, 165],   // 2026-12-10, lane bl-ci, 主开发 r10985: slice 1 — the sixteen suites whose one Chrome start is scripts/cdp-page-target.mjs's startChrome / launchChrome, each start handed driverEnv (the one scrub, runnerNames off) with its suite's own temp folder; their rows gone (16 rows, 0 hub, 16 Chrome)
   ]),
   'bl-tests-a': Object.freeze([
     [35, 72, 55],   // 2026-12-06, set by lane bl-ci for lane bl-tests-a, 主开发 r9477: the lane's first entry
