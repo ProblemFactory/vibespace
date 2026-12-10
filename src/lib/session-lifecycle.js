@@ -1,5 +1,5 @@
 // Session lifecycle: create/attach/resume/fork/view/kill + billing switcher + openSpec replay (mixin split from app.js, 2.82.0 audit seam).
-import { ChatView } from './chat-view.js';
+import { ChatView, isScopedRefusal } from './chat-view.js';
 import { namedModel } from '../model-providers.js'; // THE model door (lane fable-52-cli-321 r6) — the hub refuses what it refuses
 import { backendFeatureCaps, terminalOnly, worktreePick, uiRow, billingRow, accountUsageStore, viewIdFor, legacyIdFor, accountBound } from './agent-meta.js';
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE verdict + ONE last day (the server's)
@@ -1084,7 +1084,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           : t('Restoring the terminal…'));
         return false; // not the reply — keep waiting
       }
-      if ((msg.type === 'error') && msg.sessionId === serverId) {
+      if ((msg.type === 'error') && msg.sessionId === serverId && !isScopedRefusal(msg)) {   // 主开发 r11186 F4: a refusal of ONE action (another window's send) is not this opening's answer
         pending.remove();
         // Dead session (stale serverId from a saved layout — server restart
         // after an OOM kill / pod recreation loses every dtach session): no
