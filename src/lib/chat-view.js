@@ -5578,12 +5578,14 @@ class ChatView {
       const i = this._messages.findIndex((m) => m.id === from);
       if (i < 0) return;
       if (!this._readOnly) { this._reorderStale('rekey-twin'); return; }   // a live view re-reads itself
-      // 主开发 r11038 S3 / r11151 T6: a READ-ONLY view never re-attaches (its stale-order heal returns early) — it drops the old card IN PLACE
-      // (the move's own helper): the window holds one card fewer, so its end and its count follow; then every OTHER holder of the old id
-      // moves to the new one by the census below (the kept search hits, the pointer's aim, a pending rewind…)
+      // 主开发 r11038 S3 / r11151 T6 / r11211 W5: a READ-ONLY view never re-attaches (its stale-order heal returns early) — it drops the old
+      // card IN PLACE (the move's own helper), then every OTHER holder of the old id moves to the new one by the census below (the kept
+      // search hits, the pointer's aim, a pending rewind…). ITS COUNT AND BOUNDS STAY: a twin raises them only by its own live create (the
+      // tail hold's replay, which only a send opens), and a read-only view sends nothing — its twin, where one ever comes, came with a slab
+      // read that counted both cards as the hub's list did. NO ROAD gives a read-only view a twin today: a view-only window and a helper's
+      // view attach under their own ids (no live op of the conversation reaches them); a live view made read-only at its end (_setReadOnly)
+      // may meet a late `lines` op but holds no held create to replay
       this._dropFromWindow(from, i);
-      if (!this._teleported && Number.isFinite(this._windowEnd) && this._windowEnd > (this._windowStart || 0)) this._windowEnd--;
-      if (Number.isFinite(this._total) && this._total > 0) this._total--;
     }
     for (const [name, word, , move] of rows) {
       const x = name in this ? this[name] : null;

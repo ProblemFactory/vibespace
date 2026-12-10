@@ -210,12 +210,16 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       // messages' hash rows its record rows double — once, after this flush's own rows (the worker's one line keeps the order)
       if (!cur || cur.epoch !== epoch || cur.mm !== mm) {
         // 主开发 r11151 T1 (a): a cursor replaced (a rebuild of the conversation's history) CARRIES the moves it still owes, and their fallback
-        const owed = cur ? { moves: cur.moves || [], redo: cur.redo || [], tries: cur.tries || 0 } : null;
+        // r11211 W1: a carried move is kept only where the NEW normalizer holds its new id and not its old one (a rebuild that mints the
+        // hash id again would else get the reverse double)
+        const fits = (x) => !!(x && mm.messageIndex && mm.messageIndex.has(x.to) && !mm.messageIndex.has(x.from));
+        const owed = cur ? { moves: (cur.moves || []).filter(fits), redo: (cur.redo || []).filter(fits), tries: cur.tries || 0 } : null;
         cur = session._searchIx = { epoch, mm, from: 0, sent: new Set(), walked: new Set(), heal: true, ...(owed && (owed.moves.length || owed.redo.length) ? owed : {}) };
       }
       const healNow = cur.heal === true;
       cur.heal = false;
       const heal = () => { if (healNow) call('healTypedRows', { sid, host: session.host || '', keep: typedHeld(mm) }).then((r) => { counts.typedHealed = (counts.typedHealed || 0) + ((r && r.healed) || 0); }, () => { cur.heal = true; }); };
+      cur.flushes = (cur.flushes || 0) + 1;   // r11211 W3: the ceiling's own count
       const msgs = mm.messages || [];
       const out = [], outCards = [];
       // E7 step four unit A (S1): a move that failed falls to «drop the row and send the card again» HERE, at the next flush; then this
@@ -275,18 +279,27 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     } catch { }
   }
   function moveRows(session, cur, sid) {
-    const moves = cur.moves; cur.moves = [];
+    const moves = cur.moves, flush = cur.flushes; cur.moves = [];
     call('rekeyMessages', { sid, host: session.host || '', moves })
-      .then((r) => { cur.tries = 0; counts.rowsMoved = (counts.rowsMoved || 0) + ((r && r.moved) || 0) + ((r && r.dropped) || 0); },
-        () => { counts.moveFailed = (counts.moveFailed || 0) + moves.length; owe(session, cur, moves); });
+      .then((r) => { liveCur(session, cur).tries = 0; counts.rowsMoved = (counts.rowsMoved || 0) + ((r && r.moved) || 0) + ((r && r.dropped) || 0); },
+        () => { counts.moveFailed = (counts.moveFailed || 0) + moves.length; owe(session, cur, moves, flush); });
   }
+  /** r11211 W2: a refusal that comes back after the cursor was replaced is owed to the LIVE cursor (the one the session holds now), never
+   *  to the one the call's closure captured */
+  const liveCur = (session, cur) => { const live = session && session._searchIx; return live && live.mm === session._normalizer ? live : cur; };
   /** 主开发 r11151 T3: THE FAILURE LOOP's CEILING — a worker that keeps refusing (a full disk) is asked again at the next flushes, MOVE_TRIES
-   *  times in a row at most; past them the owed moves are LEFT TO THE BACKFILL, said in ONE journal line (at most one a minute) */
-  function owe(session, cur, moves) {
-    cur.tries = (cur.tries || 0) + 1;
+   *  times in a row at most; past them THOSE moves are let go, said in ONE journal line (at most one a minute): the old row stands (beside the new one, or alone)
+   *  until the search index is rebuilt — the backfill skips a live conversation and only adds rows, it heals none (r11211 W3) */
+  function owe(session, was, moves, flush = null) {
+    const cur = liveCur(session, was);
+    if (cur !== was) moves = moves.filter((x) => cur.mm && cur.mm.messageIndex && cur.mm.messageIndex.has(x.to) && !cur.mm.messageIndex.has(x.from));   // W1's rule for a move that crossed the replacement
+    if (!moves.length) return;
+    // r11211 W3: the ceiling counts FLUSHES — two refusals of one flush (its move and its fallback) count once
+    if (flush == null || cur.failedFlush !== flush) { cur.tries = (cur.tries || 0) + 1; cur.failedFlush = flush; }
     if (cur.tries > MOVE_TRIES) {
-      counts.movesLeft = (counts.movesLeft || 0) + moves.length; cur.redo = []; cur.moves = []; cur.tries = 0;
-      if (now() - movesSaidAt > 60000) { movesSaidAt = now(); log.warn?.(`[search-index] a re-key's row could not be moved ${MOVE_TRIES} times in a row — ${counts.movesLeft} row move(s) left to the next backfill (a hit may name a hash key no card holds until then)`); }
+      // past the ceiling only THESE refused moves are let go — moves queued since, never tried, stay owed
+      counts.movesLeft = (counts.movesLeft || 0) + moves.length; cur.tries = 0;
+      if (now() - movesSaidAt > 60000) { movesSaidAt = now(); log.warn?.(`[search-index] a re-key's row could not be moved ${MOVE_TRIES} times in a row — ${counts.movesLeft} row move(s) let go — the old row stands until the search index is rebuilt (a hit may name a hash key no card holds until then)`); }
       return;
     }
     (cur.redo || (cur.redo = [])).push(...moves);
@@ -296,14 +309,14 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   function againIfRekeyed(session, cur, out, outCards) {
     const moved = [];
     for (let k = 0; k < outCards.length; k++) if (out[k] && outCards[k] && outCards[k].id !== out[k].mid) moved.push({ from: out[k].mid, to: outCards[k].id });
-    if (moved.length) owe(session, cur, moved);
+    if (moved.length) owe(session, cur, moved, cur.flushes);
   }
   /** a failed move's fallback: its rows dropped by their old ids, its cards (by their present ids) sent again by this flush */
   function resendOf(session, cur, sid) {
-    const redo = cur.redo.splice(0, MOVES_MAX), mm = session._normalizer, cards = [];
+    const redo = cur.redo.splice(0, MOVES_MAX), mm = session._normalizer, cards = [], flush = cur.flushes;
     for (const x of redo) { const c = mm.messageIndex && mm.messageIndex.get(x.to); if (c) { cur.sent.delete(c.id); cards.push(c); } }
     call('dropMessages', { sid, host: session.host || '', mids: redo.map((x) => x.from) })
-      .then((r) => { cur.tries = 0; counts.rowsDropped = (counts.rowsDropped || 0) + ((r && r.dropped) || 0); }, () => owe(session, cur, redo));
+      .then((r) => { liveCur(session, cur).tries = 0; counts.rowsDropped = (counts.rowsDropped || 0) + ((r && r.dropped) || 0); }, () => owe(session, cur, redo, flush));
     return cards;
   }
   function noteArtifact({ sessionId = null, host = '', path: p } = {}) {
