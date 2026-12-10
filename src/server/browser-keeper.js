@@ -9333,9 +9333,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function liveKeys() {
     const out = new Set();
     try { for (const k of sessionLiveKeys() || []) out.add(k); } catch { /* none */ }
+    try { for (const h of J.carriedJobHandles(reg.children, jobRunning)) out.add(h); } catch { /* none */ }
     // 主开发 r10918: the holders NOT KNOWN (the roads into the live set not known: the restore not whole) — every lease and handle carried
     try { if (!holdersKnown()) { for (const l of reg.leases || []) if (l && l.browserKey) out.add(l.browserKey); for (const k of Object.keys(reg.children || {})) out.add(k); } } catch { /* none */ }
-    try { for (const h of J.carriedJobHandles(reg.children, jobRunning)) out.add(h); } catch { /* none */ }
     // row B-98ea lane A: A LINKED HOLDER's OWN WITNESS — no session of this VibeSpace carries it; its link stands, its record stands
     // and it was used within the idle bound (src/server/peer-link-engine.js), else the reconcile drops its lease (grace, then gone)
     // (the record still being read at the boot's reconcile: kept for this pass — the next judges it, read)
