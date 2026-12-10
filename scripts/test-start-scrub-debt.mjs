@@ -88,6 +88,7 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
     [191, 75, 192, { move: 'r10904', to: 'lg-vault-file' }],   // 2026-12-09, lane bl-ci, 主开发 r10904: thirteen rows move to lane lg-vault-file's block, every count as it stood (13 rows, 3 hub, 13 Chrome) — a MOVE, named on both lanes' entries
     [180, 73, 181, { move: 'r10965', to: 'bl-jobs' }],   // 2026-12-10, lane bl-ci, 主开发 r10965: eleven rows move to lane bl-jobs's block, every count as it stood (11 rows, 2 hub, 11 Chrome) — a MOVE, named on both lanes' entries
     [164, 73, 165],   // 2026-12-10, lane bl-ci, 主开发 r10985: slice 1 — the sixteen suites whose one Chrome start is scripts/cdp-page-target.mjs's startChrome / launchChrome, each start handed driverEnv (the one scrub, runnerNames off) with its suite's own temp folder; their rows gone (16 rows, 0 hub, 16 Chrome)
+    [152, 69, 152, { move: 'r11031', to: 'lg-vault-file' }],   // 2026-12-10, lane bl-ci, 主开发 r11031: twelve rows move to lane lg-vault-file's block, every count as it stood (12 rows, 4 hub, 13 Chrome) — a MOVE, named on both lanes' entries
   ]),
   'bl-tests-a': Object.freeze([
     [35, 72, 55],   // 2026-12-06, set by lane bl-ci for lane bl-tests-a, 主开发 r9477: the lane's first entry
@@ -106,6 +107,7 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
     [0, 0, 0],   // 2026-12-09, lane lg-vault-file, 主开发 r10864: the slice — the eight suites' four hub and thirteen Chrome starts through the one scrub, each naming its suite's own temp folder (scratchDir, 0700): the lane's block is empty
     [13, 3, 13, { move: 'r10904', from: 'bl-ci' }],   // 2026-12-09, set by lane bl-ci for lane lg-vault-file, 主开发 r10904: thirteen rows moved in from lane bl-ci's block, every count as it stood — a RISE BY A MOVE (the two blocks' sums equal before and after)
     [0, 0, 0],   // 2026-12-09, lane lg-vault-file, 主开发 r10926: the second slice — the thirteen suites' three hub and thirteen Chrome starts through the one scrub, each naming its suite's own temp folder (scratchDir, 0700): the lane's block is empty again
+    [12, 4, 13, { move: 'r11031', from: 'bl-ci' }],   // 2026-12-10, set by lane bl-ci for lane lg-vault-file, 主开发 r11031: twelve rows moved in from lane bl-ci's block, every count as it stood — a RISE BY A MOVE (the two blocks' sums equal before and after)
   ]),
   'bl-jobs': Object.freeze([
     [0, 0, 0],   // 2026-12-10, set by lane bl-ci for lane bl-jobs, 主开发 r10965: the lane's first entry — its block empty (a move is never a lane's first entry: ratchetMoves reads a move only where both lanes have an entry before it)
