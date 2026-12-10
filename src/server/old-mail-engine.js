@@ -16,8 +16,12 @@ const PAGE = 8;            // the store's owed mails handed for one step (never 
 const ADVANCES_MAX = 64;   // pages passed by in ONE step (all kept or ended): then the step yields (the next step goes on)
 
 /** `files` = src/old-mail-files.js's doors (oldMail*); `self` = this process's mark {pid, start, bootId}; `verdictOf(mark)` = src/proc-identity.js
- *  tokenVerdict of that mark; `now` = the hub's clock. */
-function createOldMailRuns({ files, self, verdictOf, now = () => Date.now() } = {}) {
+ *  tokenVerdict of that mark; `now` = the hub's clock (the strikes' times); `mono` = a clock that ONLY RISES (the minute's count, r11014 T3);
+ *  `firstAskAfterMs` = how long after this driver's start its first ask may go (a whole minute: a hub that restarts inside the minute
+ *  of the one before it never makes more than six calls in it — the law holds for ANY state read back, the count in memory included). */
+function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mono = () => performance.now(), firstAskAfterMs = 60e3 } = {}) {
+  const tick = () => mono();       // r11014 T3: the minute is counted on a clock that only rises — a wall clock stepped forward never clears it early, one stepped back never holds the run longer than a minute
+  const started = tick();
   const store = files;   // the run's files: its state and its owner's generations
   let running = null;              // L10: the account the run is on now — written in the SAME synchronous step as hubVerdict's go
   let busy = false;                // ONE step at a time a hub
@@ -31,23 +35,28 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now() } = 
   async function ownerOf(account) {
     const g0 = owners.get(account);
     if (g0 !== undefined) {
-      if (await store.oldMailOwnerAfter(account, g0)) { owners.delete(account); return { hold: 'another-hub' }; }   // another process took a newer generation
+      const after = await store.oldMailOwnerAfter(account, g0);
+      if (after) { owners.delete(account); return { hold: after === 'unreadable' ? 'owner-unreadable' : 'another-hub' }; }   // another process took a later generation (r11014 T1: a listing that fails is said by its own name)
       return { g: g0 };
     }
     const v = OMR.ownerVerdict(await store.oldMailOwners(account), { self, verdictOf });
     if (v.hold) return { hold: v.hold };
     let g = v.own;
     if (g === undefined) {
-      if (!(await store.oldMailTake(account, v.take, self))) return { hold: 'another-hub' };   // the exclusive create: one taker wins
+      const took = await store.oldMailTake(account, v.take, self);   // the exclusive create: one taker wins
+      if (took !== true) return { hold: took === 'exists' ? 'another-hub' : 'store-error' };   // r11014 T1: a write that failed is the store's, not another hub
       g = v.take;
       // r10956 S3 — THE MARK READ BACK after the take, compared with this process before the generation is owned (where the file system has no
       // links the create is a check and then a write: two takers could both believe it); S4 — the marks below it go
-      const back = (await store.oldMailOwners(account)).find((m) => m && m.g === g);
-      if (!back || back.unreadable === true || back.pid !== self.pid || back.start !== self.start || back.bootId !== self.bootId) return { hold: 'another-hub' };
+      const marks = await store.oldMailOwners(account);
+      if (!Array.isArray(marks) || marks.some((m) => m && m.unreadable === true)) return { hold: 'owner-unreadable' };   // r11014 T1: a mark that cannot be read back
+      const back = marks.find((m) => m && m.g === g);
+      if (!back || back.pid !== self.pid || back.start !== self.start || back.bootId !== self.bootId) return { hold: 'another-hub' };
       await store.oldMailPrune(account, g);
     }
     owners.set(account, g);
-    if (await store.oldMailOwnerAfter(account, g)) { owners.delete(account); return { hold: 'another-hub' }; }
+    const after = await store.oldMailOwnerAfter(account, g);
+    if (after) { owners.delete(account); return { hold: after === 'unreadable' ? 'owner-unreadable' : 'another-hub' }; }
     return { g };
   }
 
@@ -102,7 +111,8 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now() } = 
     // the owner once more — no generation after ours — then THE HUB's ONE RUNNING PLACE: the verdict and its write in ONE synchronous step
     const own2 = await ownerOf(account);
     if (own2.hold) return hold(account, own2.hold);
-    const t = now();
+    const t = tick();
+    if (t - started < firstAskAfterMs) return { wait: 'start-minute' };   // r11014 T3: a process's FIRST ask waits a whole minute after its driver's start
     while (asks.length && asks[0] <= t - 60e3) asks.shift();
     // r10956 M2 — EVERY CALL TO THE PROVIDER IS COUNTED BEFORE IT GOES, the live read as an ask: an ask goes only while the live read it may
     // need still fits in the hub's six a minute (its slot kept: at most five asks a minute when nothing answers odd, never a seventh call)
@@ -118,13 +128,14 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now() } = 
     else if (c.cls === 'end') out = { end: c.why };
     else if (c.cls === 'hold') return hold(account, c.why);   // the state as it stood: the mail is asked again when the hold lifts
     else {
-      asks.push(now());   // the live read is one of the hub's six
+      asks.push(tick());   // the live read is one of the hub's six
       let liveOk = false;
       try { liveOk = (await live()) === true; } catch { liveOk = false; }
       r = OMR.afterOdd(st.rows[v.ask] || {}, { liveOk, pass: v.pass, now: now(), id: v.ask, c, streak: OMR.streakOf(st.row, c) });
       out = { odd: r };
     }
     const a = OMR.stateAfter(st, { id: v.ask, out, pass: v.pass, first: v.first === true });
+    if (a.hold) return hold(account, a.hold);   // r11014 T2: an outcome of no known kind settles nothing and holds
     if (!(await store.oldMailWrite(account, a.state, { land: a.land }))) return hold(account, 'store-error');   // an exception not on disk: nothing more is asked
     if (r && r.next === 'hold') return hold(account, r.why, r.words);
     return { asked: v.ask, cls: c.cls };

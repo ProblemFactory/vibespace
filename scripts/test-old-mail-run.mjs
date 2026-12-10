@@ -580,8 +580,8 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
     oldMailRead: async () => { const t = disk.owed !== null ? disk.owed : disk.landed; return t === null ? { missing: true } : { value: JSON.parse(t) }; },
     oldMailWrite: async (a, st, { land = false } = {}) => { if (disk.swallow) return true; disk.owed = J(st); if (land) disk.landed = disk.owed; return true; },
     oldMailOwners: async () => [...disk.marks.entries()].map(([g, m]) => ({ g, ...m })),
-    oldMailTake: async (a, g, m) => { if (disk.marks.has(g)) return false; disk.marks.set(g, { ...m }); return true; },
-    oldMailOwnerAfter: async (a, g) => !disk.marks.has(g) || [...disk.marks.keys()].some((x) => x > g),
+    oldMailTake: async (a, g, m) => { if (disk.marks.has(g)) return 'exists'; disk.marks.set(g, { ...m }); return true; },
+    oldMailOwnerAfter: async (a, g) => ([...disk.marks.keys()].some((x) => x > g) ? 'later' : disk.marks.has(g) ? false : 'gone'),
     oldMailPrune: async (a, g) => { let n = 0; for (const x of [...disk.marks.keys()]) if (x < g) { disk.marks.delete(x); n++; } return n; },
     oldMailDrop: async () => { disk.landed = disk.owed = null; disk.marks.clear(); return true; },
   });
@@ -589,8 +589,8 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
     const ids = box.kinds.map((_, i) => `m${i}`), kindOf = (id) => box.kinds[ids.indexOf(id)];
     const kept = new Set(), oddIds = new Set(), asked = [], live = new Set();
     const disk = memDisk(), files = memFiles(disk), clock = { t: 0 };
-    let mailAsks = 0, liveAsks = 0, holds = 0, refusing = !!box.acct, pid = 1, cutDone = false, lost = null, stop = false, lastOdd = false;
-    const mk = () => { live.add(pid); return EM.createOldMailRuns({ files, self: { pid, start: `l${pid}`, bootId: 'b' }, verdictOf: (mk0) => (live.has(mk0.pid) ? 'same' : 'gone'), now: () => clock.t }); };
+    let mailAsks = 0, liveAsks = 0, holds = 0, refusing = !!box.acct, pid = 1, cutDone = false, lost = null, stop = false, lastOdd = false, monoExtra = 0;
+    const mk = () => { live.add(pid); return EM.createOldMailRuns({ files, self: { pid, start: `l${pid}`, bootId: 'b' }, verdictOf: (mk0) => (live.has(mk0.pid) ? 'same' : 'gone'), now: () => clock.t, mono: () => clock.t + monoExtra }); };
     const restart = () => { disk.owed = null; live.delete(pid); pid++; R = mk(); };   // the hub's process ends: what was only owed is lost; a new process, a new mark
     let R = mk();
     await files.oldMailWrite('acc', M.stateNew(), { land: true });   // THE START (U3c's): one state written
@@ -616,6 +616,7 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
       if (v.asked !== undefined) { if (v.cls === 'odd') oddIds.add(v.asked); continue; }
       if (v.wait === 'set-aside') { clock.t = v.until; continue; }
       if (v.wait === 'hub-minute' || v.wait === 'pages') { clock.t += STEP_C; continue; }
+      if (v.wait === 'start-minute') { monoExtra += 60e3; continue; }   // r11014 T3: a new process's first minute passes on the rising clock alone (the strikes' clock stands)
       if (v.done) return out({ done: true, counts: v.counts });
       if (v.hold === 'account-refused') {
         holds++; oddIds.add(asked[asked.length - 1]);
@@ -667,7 +668,7 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
   // r10956 M3: THROUGH THE ENGINE — a mailbox all kept, and one ending in a mail that is gone, each driven to its end and said ONCE
   const endScene = async (EMod, kinds) => {
     const disk = memDisk(), files = memFiles(disk), clock = { t: 0 }, kept = new Set(), ids = kinds.map((_, i) => `k${i}`);
-    const R = EMod.createOldMailRuns({ files, self: { pid: 7, start: 'l7', bootId: 'b' }, verdictOf: () => 'same', now: () => clock.t });
+    const R = EMod.createOldMailRuns({ files, self: { pid: 7, start: 'l7', bootId: 'b' }, verdictOf: () => 'same', now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
     await files.oldMailWrite('acc', M.stateNew(), { land: true });
     const doors = { page: async (c, n) => ids.slice(c === null ? 0 : ids.indexOf(c) + 1).filter((x) => !kept.has(x)).slice(0, n).map((id) => ({ id, keptPart: false })),
       ask: async (id) => { clock.t += STEP_C; const k = kinds[ids.indexOf(id)]; if (k === 'kept') { kept.add(id); return { ok: true }; } return { status: 404 }; }, live: async () => true };
@@ -684,7 +685,7 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
   // call to the provider (the asks AND the live reads) is counted, in EVERY window of a minute, at most six
   const minuteScene = async (EMod) => {   // the calls of a step at ONE instant, the clock a second a step; a kept mail first, so the count of calls in the minute runs odd
     const disk = memDisk(), files = memFiles(disk), clock = { t: 0 }, ids = Array.from({ length: 40 }, (_, i) => `o${i}`), calls = [];
-    const R = EMod.createOldMailRuns({ files, self: { pid: 8, start: 'l8', bootId: 'b' }, verdictOf: () => 'same', now: () => clock.t });
+    const R = EMod.createOldMailRuns({ files, self: { pid: 8, start: 'l8', bootId: 'b' }, verdictOf: () => 'same', now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
     await files.oldMailWrite('acc', M.stateNew(), { land: true });
     const doors = { page: async (c, n) => ids.slice(c === null ? 0 : ids.indexOf(c) + 1).slice(0, n).map((id) => ({ id, keptPart: false })),
       ask: async (id) => { calls.push(clock.t); return id === 'o0' ? { ok: true } : { status: 500 }; }, live: async () => { calls.push(clock.t); return true; } };
@@ -697,6 +698,46 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
   const sevenRed = await minuteScene(copyE('asksLastMinute: asks.length + 1 });', 'asksLastMinute: asks.length });', 'the live read not counted before the ask (fe801b0dd)', 'seventh-call'));
   ok(mins.calls >= 40 && mins.worst <= 6, `NO MINUTE HOLDS A SEVENTH CALL: ${mins.calls} calls to the provider at the full pace over odd answers (each ask and its live read), the most in any window of a minute ${mins.worst} — every call counted before it goes, the live read's slot kept`);
   ok(sevenRed.worst > 6, `RED (the engine at fe801b0dd, an ask let go while the live read it needs does not fit): ${sevenRed.worst} calls in one minute`);
+  // r11014 T3 — SIX A MINUTE ACROSS A RESTART, ON A CLOCK THAT ONLY RISES. Two lives of the hub inside one minute (the second starts one
+  // second after the first stood at six): at most six calls in ANY minute across both — the second life's first ask waits a whole minute
+  const lifeScene = async (EMod) => {
+    const disk = memDisk(), files = memFiles(disk), m = { t: 0 }, ids = Array.from({ length: 40 }, (_, i) => `o${i}`), calls = [], live = new Set([1]);
+    const mk = (pid) => EMod.createOldMailRuns({ files, self: { pid, start: `l${pid}`, bootId: 'b' }, verdictOf: (x) => (live.has(x.pid) ? 'same' : 'gone'), now: () => m.t, mono: () => m.t });
+    await files.oldMailWrite('acc', M.stateNew(), { land: true });
+    const doors = { page: async (c, n) => ids.slice(c === null ? 0 : ids.indexOf(c) + 1).slice(0, n).map((id) => ({ id, keptPart: false })),
+      ask: async () => { calls.push(m.t); return { status: 500 }; }, live: async () => { calls.push(m.t); return true; } };
+    let R = mk(1);
+    for (let i = 0; i < 400 && calls.length < 6; i++) { const v = await R.step('acc', doors); if (v.hold || v.done) break; m.t += 1e3; }
+    live.delete(1); live.add(2); R = mk(2);   // the hub restarts one second later: a new process, an empty minute in memory
+    for (let i = 0; i < 400 && calls.length < 12; i++) { const v = await R.step('acc', doors); if (v.wait === 'set-aside') m.t = v.until; else if (v.hold || v.done) break; else m.t += 1e3; }
+    let worst = 0;
+    for (const t0 of calls) worst = Math.max(worst, calls.filter((t) => t >= t0 && t < t0 + 60e3).length);
+    return { calls: calls.length, worst };
+  };
+  const lives = await lifeScene(EM);
+  const noFirstMinute = copyE("    if (t - started < firstAskAfterMs) return { wait: 'start-minute' };   // r11014 T3: a process's FIRST ask waits a whole minute after its driver's start\n", '', 'a new process asks at once (3463810d6)', 'first-minute');
+  const livesRed = await lifeScene(noFirstMinute);
+  ok(lives.calls >= 12 && lives.worst <= 6, `TWO LIVES OF THE HUB INSIDE ONE MINUTE: ${lives.calls} calls, the most in any minute across both ${lives.worst} — a process's first ask waits a whole minute after its driver's start (r11014 T3)`);
+  ok(livesRed.worst > 6, `RED (3463810d6: a new process asks at once — its minute in memory empty): ${livesRed.worst} calls in one minute`);
+  // …and the minute on a clock that ONLY RISES: the wall clock stepped an hour FORWARD never clears a full minute early; stepped two hours BACK
+  // it never holds the run past a minute
+  const clockScene = async (EMod, dir) => {   // the minute filled (six calls), then the wall clock stepped (dir: 'fwd' an hour forward, one second passing; 'back' two hours back, a minute passing)
+    const disk = memDisk(), files = memFiles(disk), m = { t: 0 }, w = { t: 5e9 }, ids = Array.from({ length: 20 }, (_, i) => `o${i}`);
+    const R = EMod.createOldMailRuns({ files, self: { pid: 9, start: 'l9', bootId: 'b' }, verdictOf: () => 'same', now: () => w.t, mono: () => m.t, firstAskAfterMs: 0 });
+    await files.oldMailWrite('acc', M.stateNew(), { land: true });
+    let n = 0;
+    const doors = { page: async (c, k) => ids.slice(c === null ? 0 : ids.indexOf(c) + 1).slice(0, k).map((id) => ({ id, keptPart: false })),
+      ask: async () => { n++; return { status: 500 }; }, live: async () => { n++; return true; } };
+    for (let i = 0; i < 10 && n < 6; i++) { await R.step('acc', doors); m.t += 1e3; }
+    if (dir === 'fwd') { w.t += 3600e3; m.t += 1e3; } else { w.t -= 7200e3; m.t += 61e3; }
+    const v = await R.step('acc', doors);
+    return v.wait || (v.asked !== undefined ? 'asked' : J(v));
+  };
+  const clk = { fwd: await clockScene(EM, 'fwd'), back: await clockScene(EM, 'back') };
+  const wallMinute = copyE("  const tick = () => mono();       // r11014 T3: the minute is counted on a clock that only rises — a wall clock stepped forward never clears it early, one stepped back never holds the run longer than a minute\n", "  const tick = () => now();\n", 'the minute on the wall clock (3463810d6)', 'wall-minute');
+  const clkRed = { fwd: await clockScene(wallMinute, 'fwd'), back: await clockScene(wallMinute, 'back') };
+  ok(clk.fwd === 'hub-minute' && clk.back === 'asked', `THE MINUTE ON A CLOCK THAT ONLY RISES: the wall clock an hour forward — still «${clk.fwd}» (the minute not cleared early); two hours back after a minute — «${clk.back}» (never held past a minute)`);
+  ok(clkRed.fwd === 'asked' && clkRed.back !== 'asked', `RED (3463810d6: the minute on the wall clock): an hour forward clears it at once («${clkRed.fwd}»); two hours back holds the run past its minute («${clkRed.back}» — the wall's minute, or its start, now in the future)`);
 }
 console.log('⑬ U3b: the state read back, the cursor\'s page, the owner of the run across hub processes, the size by arithmetic');
 {
@@ -719,16 +760,16 @@ console.log('⑬ U3b: the state read back, the cursor\'s page, the owner of the 
     'RED (this unit\'s first draft: a pass past 2^53 read as a pass): pass + 1 IS the pass — a mail struck in it waits for ever, at every time (the run neither ends nor holds) — the leg above would go red');
   // the cursor's page: only an EMPTY page ends the first pass; mails all passed by move the cursor
   const st = { ...M.stateNew(), rows: { a: { end: 'gone' }, b: { strikes: 1, lastStrikeAt: 0, lastStrikePass: 1 } } };
-  const passBy = M.stepNext(st, { page: [{ id: 'a' }, { id: 'b' }] }), empty = M.stepNext(st, { page: [] }), asks = M.stepNext(st, { page: [{ id: 'a' }, { id: 'c' }] }), bad = M.stepNext(st, { page: [{ id: 7 }] });
+  const passBy = M.stepNext(st, { page: [{ id: 'a' }, { id: 'b' }], now: 0 }), empty = M.stepNext(st, { page: [], now: 0 }), asks = M.stepNext(st, { page: [{ id: 'a' }, { id: 'c' }], now: 0 }), bad = M.stepNext(st, { page: [{ id: 7 }], now: 0 });
   ok(passBy.advance === 'b' && empty.firstDone === true && asks.ask === 'c' && asks.first === true && bad.hold === 'store-error',
     'the cursor\'s page: a page whose mails all have their end or struck in this pass MOVES THE CURSOR past them (never ends the pass); only an empty page ends the first pass; the store\'s order of the wrong kind holds', { passBy, empty, asks, bad });
   // r10956 M1 — NOT READ IS NEVER EMPTY: a page that is not a list, or none at all, HOLDS under the store's name; only [] ends the pass
-  const notList = [M.stepNext(st, { page: 'x' }), M.stepNext(st, {}), M.stepNext(st, { page: null }), M.stepNext(st, { page: { id: 'a' } })];
-  ok(notList.every((v) => v.hold === 'store-error') && M.stepNext(st, { page: [] }).firstDone === true, 'NOT READ IS NEVER EMPTY: a page that is not a list — a text, nothing, null, an object — HOLDS under the store\'s name; only an empty list ends the first pass', notList);
+  const notList = [M.stepNext(st, { page: 'x', now: 0 }), M.stepNext(st, { now: 0 }), M.stepNext(st, { page: null, now: 0 }), M.stepNext(st, { page: { id: 'a' }, now: 0 })];
+  ok(notList.every((v) => v.hold === 'store-error') && M.stepNext(st, { page: [], now: 0 }).firstDone === true, 'NOT READ IS NEVER EMPTY: a page that is not a list — a text, nothing, null, an object — HOLDS under the store\'s name; only an empty list ends the first pass', notList);
   const emptyRed = copy("    if (!Array.isArray(page)) return { hold: 'store-error' };\n    const list = page;\n", '    const list = Array.isArray(page) ? page : [];\n', 'not a list read as empty (fe801b0dd)', 'page-not-list');
-  ok(emptyRed.stepNext(st, {}).firstDone === true, 'RED (fe801b0dd: a page that is not a list read as empty): the first pass ends, every mail after the cursor never asked, and the end said as true — the leg above would go red');
+  ok(emptyRed.stepNext(st, { now: 0 }).firstDone === true, 'RED (fe801b0dd: a page that is not a list read as empty): the first pass ends, every mail after the cursor never asked, and the end said as true — the leg above would go red');
   const pageEnds = copy('    return { advance: past };   // the cursor moves past them (written, not awaited) and the store gives the next page', '    return { firstDone: true };', 'a page passed by ends the first pass (this unit\'s first draft)', 'page-ends-pass');
-  ok(pageEnds.stepNext(st, { page: [{ id: 'a' }, { id: 'b' }] }).firstDone === true, 'RED (this unit\'s first draft: a page passed by ends the first pass): every mail after those three would never be asked and the end line would count them — the leg above would go red');
+  ok(pageEnds.stepNext(st, { page: [{ id: 'a' }, { id: 'b' }], now: 0 }).firstDone === true, 'RED (this unit\'s first draft: a page passed by ends the first pass): every mail after those three would never be asked and the end line would count them — the leg above would go red');
   // a kept mail BREAKS the run's row and that write LANDS (a restart never brings back a row a kept mail broke)
   const rowed = { ...M.stateNew(), row: { words: 'http-403', ids: ['a'], before: { a: {} } }, rows: { a: { strikes: 1, lastStrikeAt: 0, lastStrikePass: 1 } } };
   const k = M.stateAfter(rowed, { id: 'b', out: { kept: true }, pass: 1, first: true }), plain = M.stateAfter(M.stateNew(), { id: 'c', out: { kept: true }, pass: 1, first: true });
@@ -751,6 +792,16 @@ console.log('⑬ U3b: the state read back, the cursor\'s page, the owner of the 
     'the owner of the run across hub processes: none → take the first generation; ours → own it; a live owner, one this process cannot judge, an unreadable mark, or a newer generation than ours → HOLD («another-hub», nothing asked; an unreadable mark names its own door, «owner-unreadable» — r10956 S1); a gone one (another boot, its pid recycled, a zombie) → take the NEXT generation (an exclusive create: one taker wins)', ov);
   const unknownGone = copy("  return v === 'gone' || v === 'pid-recycled' || v === 'zombie' ? { take: top.g + 1 } : { hold: 'another-hub' };", "  return v !== 'same' ? { take: top.g + 1 } : { hold: 'another-hub' };", 'an owner it cannot judge taken over', 'owner-unknown');
   ok(unknownGone.ownerVerdict([{ g: 2, ...other }], { self, verdictOf: V('unknown') }).take === 3, 'RED (an owner this process cannot judge taken as gone): a second hub whose process table cannot be read takes a LIVE run — two runs — the leg above would go red');
+  // r11014 T2 — M1's CLASS, every default of the range read: marks not a list, an outcome of no kind, a state or a clock not handed — each HOLDS
+  const tNoMarks = M.ownerVerdict('x', { self, verdictOf: V('gone') }), tNoState = M.stepNext(undefined, { page: [], now: 0 }), tNoNow = M.stepNext(st, { page: [] });
+  const tNoOut = M.stateAfter(st, { id: 'a', out: {}, pass: 1, first: true }), tNoPass = M.stateAfter(st, { id: 'a', out: { kept: true }, first: true });
+  ok(tNoMarks.hold === 'owner-unreadable' && tNoState.hold === 'store-error' && tNoNow.hold === 'store-error' && tNoOut.hold === 'store-error' && tNoOut.state === st && tNoPass.hold === 'store-error' && tNoPass.state === st,
+    'NO DEFAULT READS «NOT HANDED» AS A VALUE (r11014 T2): marks not a list hold («owner-unreadable», never «no marks», which would take); a state or a clock not handed holds; an outcome of no known kind, or a pass not handed, holds with the state as it stood — the cursor never moved past a mail it never asked', { tNoMarks, tNoState, tNoNow, tNoOut: tNoOut.hold, tNoPass: tNoPass.hold });
+  const marksRed = copy("  if (!Array.isArray(marks)) return { hold: 'owner-unreadable' };   // r11014 T2: marks not read are never «no marks» (which would take)\n  const list = marks.filter(", "  const list = (Array.isArray(marks) ? marks : []).filter(", 'marks not a list read as none (3463810d6)', 'marks-none');
+  ok(marksRed.ownerVerdict('x', { self, verdictOf: V('gone') }).take === 1, 'RED (3463810d6: marks not a list read as none): the run is TAKEN over marks it never read — the leg above would go red');
+  const outRed = copy("  if (!known || !isCount(pass) || pass < 1 || !isPlain(state)) return { state, land: false, hold: 'store-error' };\n", '', 'an outcome of no kind settles as an ask (3463810d6)', 'out-none');
+  const oR = outRed.stateAfter(st, { id: 'a', out: {}, pass: 1, first: true });
+  ok(oR.state.cursor === 'a' && !oR.hold, 'RED (3463810d6: an outcome of no kind): the cursor moves PAST a mail it never asked — the leg above would go red');
   // r10434 (i), BY ARITHMETIC: the state's size at 100 000 owed mails with one in a thousand an exception, every row in its largest form
   const big = M.stateNew(); big.pass = 999999; big.cursor = 'f'.repeat(16); big.firstDone = true; big.kept = 99900; big.written = false;
   for (let i = 0; i < 100; i++) big.rows[(0x18c2f00000000000n + BigInt(i) * 7919n).toString(16)] = { strikes: 3, lastStrikeAt: 1799999999999, lastStrikePass: 999999, end: 'refused', rowed: true };
@@ -759,6 +810,6 @@ console.log('⑬ U3b: the state read back, the cursor\'s page, the owner of the 
   console.log(`  · THE STATE BY ARITHMETIC: at 100 000 owed mails, one in a thousand an exception — 100 rows, each in its largest form, and a row of the run standing: ${bytes} bytes (a state with no row: ${small} bytes); one whole write per exception, landed before the next ask; a kept mail moves the cursor only (owed, not awaited)`);
   ok(bytes <= 16 * 1024 && small <= 256, `the state is as large as its exceptions: ${bytes} bytes at 100 000 owed with 100 exceptions (≤ 16 KiB), ${small} bytes with none — never as large as the mailbox`);
 }
-for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 46, label: '' })) ok(c.pass, c.name, c.detail);
+for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 50, label: '' })) ok(c.pass, c.name, c.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 report();
