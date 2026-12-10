@@ -2,6 +2,19 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.440 — 2026-12-09
+
+### Changed
+- The hub checks a cloud storage's sign-in every 30 minutes, its downloads every 60 (both were about every 11); Connect or Reconnect now checks within a minute.
+- The cost: a sign-in that died, or downloads refused while folders still list, is noticed up to 30 or 60 minutes later.
+- For 30 minutes after a provider limits a storage, slow folder listings no longer disconnect it; a storage truly stuck then is caught up to 30 minutes later.
+
+### Fixed
+- On a paired Linux machine with its agent as an installed service, an agent update no longer ends its chat conversations; dial-link terminal windows still end.
+- Already paired: the hub itself first fixes that service's setting there, then updates; else the update waits and its row in Machines says why and what to do.
+- A cloud storage answering "too many requests" is no longer shown as a failed sign-in; while its folder cannot be listed, it says the server may be busy.
+- Connect pressed while a storage's earlier mount program is still ending no longer starts a second; it says it is waiting and connects once that program ends.
+
 ## 2.369.439 — 2026-12-08
 
 ### Changed

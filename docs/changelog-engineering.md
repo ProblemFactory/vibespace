@@ -4,6 +4,41 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.440 — 2026-12-09
+
+### The hotfix: six lines on 2.369.439 (主开发 r10936, r10943, r10955, r10981)
+- THE RECORDS, picked onto the release 660648051 commit by commit (rerere off), in the coordinator's order, 37 commits. Record
+  3669 (tests only): test-ci-gate-shards judges a hosted suite by its runner time or its row's own statement, no count, as the
+  train does; the release's file takes the 49 runner times. Row B-43ba (records 3655, 3691, 3692, 3693; 21 commits): the device
+  unit keeps its conversations — on a paired Linux machine running its agent as an installed service the take-over's order and a
+  supervised update leave the running conversations alone; before an agent update the hub reads the machine's unit, cures its
+  setting on the machine, reads it back, then pushes; where it cannot, the update waits and the machine's row says why. Record
+  3704 (tests only): test-restore-liveness's two pre-fix controls wait on their own events, each with a red copy. Record 3706,
+  the mounts form (eleven commits, the twins of records 3586, 3550, 3574 (two), 3612, 3613, 3622, 3647, 3654, 3699 (two)): an
+  OAuth storage's fresh checks on two slower clocks (access every 30 minutes, read every 60; the owner's word), a person's press
+  checks within the hub's next look; a provider's rate refusal is «limited», never a dead sign-in; a person's Connect never starts
+  a second mount program beside one that stands; the park suite's row and its splits; the hung-listing road's hold as the owner
+  decided. Record 3715 (the candidate round's two musts, r10955): a successor under its unit hands back on the manager's own word
+  where the unit's own variable is absent; «inside the unit» has one meaning for the hub's read and the agent; the hub's «cured»
+  asks the Restart setting the exit-only road needs. Record 3708 (tests only): the hung-listing hold while a rate episode holds has
+  its leg.
+- NO MEETING: not one cherry-pick reported a conflict. The two lines of the cure and the hold leg went on top of the cap commit.
+- THE FAST TIER'S CAP FOLLOWS THE TABLE (r10943, r10946): 1118 rows and 3088971 ms at the picked tip, 9354 ms over the
+  release's 1114 rows; test-device-unit-cure (1691 ms) and test-device-unit-cure-mux (7768 ms) added by row B-43ba,
+  test-mount-park-start-road (295 ms) and test-mount-root-check (1000 ms) added and test-mount-park-tries 9700 → 8300 ms by the
+  mounts form are the whole difference. The cap by arithmetic on the release's: 3080144 + 9354 = 3089498 ms. Records 3715 and
+  3708 move no row.
+- THE CANDIDATE'S OWN ROUND (wf_9b7de679-7bf over 660648051..f13d09111): two musts — the successor that never handed back after
+  the hub's cure, and the note's first Fixed line saying more than is true — cured by record 3715 and by the note as ruled.
+- THE READINGS AT THE CANDIDATE 78d8b24fc: the eight gate suites alone green in both zones; the unit gate of the cut tree (the
+  tree's own fast list over 660648051..78d8b24fc, 1038 suites, with the kit's census and build checks), 2091 suites, one red under
+  UTC at load 31 (test-attachments-auto, one leg), read again alone and quiet in both zones, green; test-ci-gate-deep,
+  test-ci-gate-tiers-deep and test-ci-gate-push-deep once on machine 1 as hosted-class heavy rows, green on their first tries.
+  The proof, the box rows and the hosted run are read at the release commit, its own candidate (r10479, r10936).
+- THE DEVICE BUNDLE: 5577445 bytes, 5453 more than 2.369.439's signed bundle (5571992, +0.098 %). Of its 689 inputs three
+  changed: src/agentd/agentd.js and src/agentd/reexec.js (row B-43ba and its cure) and src/agentd/version.js (the version step).
+  Signed for 2.369.440 (sha256 e2c09850…, key 634fa9b38a807bd4); section 107's base restated to 5577445 bytes, its margin 0.02.
+
 ## 2.369.439 — 2026-12-08
 
 ### The hotfix: fifteen records on 2.369.438 (主开发 r10368, r10406)
