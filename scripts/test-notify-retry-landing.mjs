@@ -98,12 +98,20 @@ const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
   const importsOf = (t) => [...t.matchAll(/from\s+['"](\.\.?\/[^'"]+)['"]/g)].map((m) => m[1]);
   const viaHelper = (t, here, seen = new Set()) => importsOf(t).some((imp) => { const rel = path.posix.normalize(path.posix.join(path.posix.dirname(here), imp)); if (path.posix.basename(rel) === HELPER) return true; if (seen.has(rel) || !rel.startsWith('lib/')) return false; seen.add(rel); return viaHelper(libText(rel), rel, seen); });
   const settles = (t) => t.includes('settleRetries(') && /\.settleRetries\(/.test(codeOf(t));
-  const suites = fs.readdirSync(SCRIPTS).filter((f) => /^test-.*\.mjs$/.test(f)).map((f) => ({ f, t: fs.readFileSync(path.join(SCRIPTS, f), 'utf8') })).filter((x) => settles(x.t));
-  const named = suites.filter((x) => !viaHelper(x.t, x.f)).map((x) => x.f);
-  const bare = 'const d = DELIVER.create({});\nawait d.settleRetries(2000);\n', viaRig = "import { rig } from './lib/notify-retry-rigs.mjs';\nawait R.deliver.settleRetries(2000);\n";
-  const ctl = { bare: settles(bare) && !viaHelper(bare, 'test-planted.mjs'), viaRig: settles(viaRig) && viaHelper(viaRig, 'test-planted.mjs') };
-  ok(named.length === 0 && suites.length > 0 && ctl.bare && ctl.viaRig,
-    `r10825 CENSUS: ${suites.length} suite(s) settle the deliverer's retries (${suites.map((x) => x.f.replace(/\.mjs$/, '')).join(', ')}) — ${named.length ? `NAMED, with no helper: ${named.join(', ')}` : 'every one through the ONE helper, scripts/lib/park-landing.mjs'}; CONTROL: a planted settle with no helper is ${ctl.bare ? 'named' : 'NOT named'}, one through a rig module that imports it is ${ctl.viaRig ? 'not' : 'NAMED'}`, named);
+  // r11068 T5: THE WHOLE CLASS — a suite that FIRES the deliverer's retry timers on a clock of its own (hands it a retryClock that keeps its
+  // timers, and calls their fn) is found too (test-spend-held-lift's form); a retryClock that keeps nothing (`setTimeout: () => ({})`) fires none
+  const firesOwnClock = (t) => { const c = codeOf(t); return /\bretryClock\b/.test(c) && /\.fn\(\)/.test(c) && !/retryClock:\s*\{[^}]*setTimeout:\s*\(\)\s*=>\s*\(\{\}\)/.test(c); };
+  // …and a line that settles BARE (a settle with no landing beside it) is named, unless it says why it stands bare («park-landing: bare — <why>»)
+  const LANDS = /\b(spellLanding|sweepLanding|parkLanding|parkSettled)\(/, BARE = 'park-landing: bare —';
+  const bareLines = (f, t) => t.split('\n').map((l, i) => ({ l, i })).filter(({ l }) => /\.settleRetries\(/.test(l.replace(/(^|\s)\/\/.*$/, '$1')) && !LANDS.test(l) && !l.includes(BARE)).map(({ i }) => `${f}:${i + 1}`);
+  const suites = fs.readdirSync(SCRIPTS).filter((f) => /^test-.*\.mjs$/.test(f)).map((f) => ({ f, t: fs.readFileSync(path.join(SCRIPTS, f), 'utf8') })).filter((x) => settles(x.t) || firesOwnClock(x.t));
+  const named = [...suites.filter((x) => !viaHelper(x.t, x.f)).map((x) => x.f), ...suites.flatMap((x) => bareLines(x.f, x.t))];
+  const bare = 'const d = DELIVER.create({});\nawait d.settleRetries(2000);\n', viaRig = "import { rig } from './lib/notify-retry-rigs.mjs';\nawait R.deliver.settleRetries(2000); await spellLanding(R.deliver, f, null, open);\n";   // park-landing: bare — the census's own planted texts
+  const ownClock = 'const retryClock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn }; timers.push(t); return t; } };\nfor (const t of timers) t.fn();\n';   // park-landing: bare — the census's own planted text
+  const bareAt = "import { spellLanding } from './lib/park-landing.mjs';\nawait d.settleRetries(2000);\n";   // park-landing: bare — the census's own planted text
+  const ctl = { bare: settles(bare) && !viaHelper(bare, 'test-planted.mjs'), viaRig: settles(viaRig) && viaHelper(viaRig, 'test-planted.mjs') && bareLines('p', viaRig).length === 0, ownClock: firesOwnClock(ownClock) && !viaHelper(ownClock, 'test-planted.mjs'), bareAt: viaHelper(bareAt, 'test-planted.mjs') && bareLines('p', bareAt).length === 1 };
+  ok(named.length === 0 && suites.length > 0 && ctl.bare && ctl.viaRig && ctl.ownClock && ctl.bareAt,
+    `r10825 CENSUS: ${suites.length} suite(s) settle the deliverer's retries (${suites.map((x) => x.f.replace(/\.mjs$/, '')).join(', ')}) — ${named.length ? `NAMED, with no helper: ${named.join(', ')}` : 'every one through the ONE helper, scripts/lib/park-landing.mjs'}; CONTROL: a planted settle with no helper is ${ctl.bare ? 'named' : 'NOT named'}, one through a rig module that imports it is ${ctl.viaRig ? 'not' : 'NAMED'}; r11068 T5: a planted suite firing timers on its own clock is ${ctl.ownClock ? 'found' : 'NOT found'}, a planted bare settle beside the helper's import is ${ctl.bareAt ? 'named' : 'NOT named'}`, named);
 }
 
 console.log(`\n  · the park landing waits (r10615): ${landingStats.waited} of ${landingStats.asked} fired timers found the park's write at the writer and waited, ${landingStats.ms} ms in all`);

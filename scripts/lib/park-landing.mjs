@@ -103,12 +103,21 @@ export async function spellLanding(deliver, parkFile, writer, spellOpen, { what 
   spellStats.asked++;
   if (!spellOpen()) return 'none';
   spellStats.waited++; const t0 = Date.now();
-  const landed = await parkLanding(deliver, parkFile, writer);
+  landingStats.asked++; landingStats.waited++;
+  const landed = typeof deliver.whenRetryOnDisk === 'function' ? await deliver.whenRetryOnDisk({ timeoutMs: PARK_LANDING_MS }) : await parkLanding(deliver, parkFile, writer);   // r11068: the DELIVERER's own writer (a suite may hand it one of its own)
   for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));   // the landing's own turns even when nothing was pending: the spell's end re-arms its frames
   spellStats.ms += Date.now() - t0;
   if (landed && !spellOpen()) return 'landed';
   const tag = `the park's landing (${what})`;
   unformed.push(tag);
-  console.log(`  - SKIP — NOT FORMED: ${tag}: a stamp spell still stood open at PARK_LANDING_MS (${PARK_LANDING_MS / 1000} s) — the clock goes on past its put-back`);
+  console.log(`  - SKIP — NOT FORMED: ${tag}: a stamp spell still stood open at PARK_LANDING_MS (${PARK_LANDING_MS / 1000} s) — the clock goes on; the legs still judge`);   // r11068 T6
   return 'bound';
+}
+
+/** 主开发 r11068 T1 — THE SWEEP AWAITED FIRST: the deliverer's timer runs its sweep conversation by conversation and hands no promise back,
+ *  so a landing looked for right after the timer's call can miss a later conversation's stamp line (its spell opens AFTER the watcher has
+ *  looked). The posts in flight are settled first (the deliverer's settleRetries, as the paced rig does), then the landing, narrowed */
+export async function sweepLanding(deliver, parkFile, spellOpen, { what = 'a clock', settleMs = 2000 } = {}) {
+  if (typeof deliver.settleRetries === 'function') await deliver.settleRetries(settleMs);
+  return spellLanding(deliver, parkFile, null, spellOpen, { what });
 }

@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { spellLanding, spellWatch, unformedTail } from './lib/park-landing.mjs';   // 主开发 r10825 / r10947: the park's landing after each fired timer, ONE text — only while a stamp spell stands open
+import { sweepLanding, spellWatch, unformedTail } from './lib/park-landing.mjs';   // 主开发 r10825 / r10947: the park's landing after each fired timer, ONE text — only while a stamp spell stands open
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -67,7 +67,7 @@ function rig(name, { dataDir = null, pid = process.pid, now0 = 1_700_000_000_000
   // the manual clock: `now` is read by the park, timers fire when the test advances it
   let now = now0; const timers = [];
   const clock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn, id: timers.length }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
-  async function advance(ms) { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); await spellLanding(deliver, path.join(dir, 'msg-retry.json'), null, spellOpenR, { what: 'the rig\'s clock' }); await tick(); } now = until; }
+  async function advance(ms) { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); await sweepLanding(deliver, path.join(dir, 'msg-retry.json'), spellOpenR, { what: 'the rig\'s clock' }); /* r11068 T1: the sweep first */ await tick(); } now = until; }
   let holdSeq = 0, refuse = null, throwAuth = false;
   const deliver = Deliver.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => undefined,
     peerMsg: { findPeer: (c) => PM.findPeer(c, reg), postToPeer: async (p, text, o) => { const r = await answer(p, text, o); if (r.ok) posts.push(text); return r; }, postChannelEvent: async () => ({ ok: false }) },
@@ -158,7 +158,7 @@ console.log('§2 a restart in the middle: the park\'s file keeps the mark; the n
   const posts2 = [], auth2 = []; let refuse2 = HELD; let now2 = R.now(); const timers2 = [];
   const clock2 = { now: () => now2, setTimeout: (fn, ms) => { const t = { at: now2 + ms, fn }; timers2.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
   const logs2 = [], spellOpen2 = spellWatch(logs2);   // r10947: its deliverer's words, read for a stamp spell
-  const run2 = async () => { for (let k = 0; k < 6; k++) { const due = timers2.filter((t) => !t.dead && !t.fired && t.at <= now2); if (!due.length) break; for (const t of due) { t.fired = true; await t.fn(); } await spellLanding(D2, path.join(R.dir, 'msg-retry.json'), null, spellOpen2, { what: '§2\'s clock' }); await tick(); } };
+  const run2 = async () => { for (let k = 0; k < 6; k++) { const due = timers2.filter((t) => !t.dead && !t.fired && t.at <= now2); if (!due.length) break; for (const t of due) { t.fired = true; await t.fn(); } await sweepLanding(D2, path.join(R.dir, 'msg-retry.json'), spellOpen2, { what: '§2\'s clock' }); /* r11068 T1 */ await tick(); } };
   const D2 = CD.create({ dataDir: R.dir, activeSessions: R.sessions, serverSetting: () => undefined, peerMsg: { findPeer: (c) => PM.findPeer(c, R.reg), postToPeer: async (p, text) => { posts2.push(text); return { ok: true, phase: 'written', elapsedMs: 9 }; }, postChannelEvent: async () => ({ ok: false }) },
     authorizeSpend: (req) => { auth2.push(req.reason); return refuse2 ? { ok: false, why: refuse2, detail: refuse2, retryAfter: 0 } : { ok: true, identity: { key: 'acct', name: 'Work' }, hold: 'k' + auth2.length, reason: req.reason }; },
     noteSpend: () => { }, releaseSpend: () => { }, emitPeerCard: () => { }, log: (...a) => logs2.push(a.join(' ')), retryClock: clock2 });
@@ -357,7 +357,7 @@ console.log('§7 (f) many owed wakes at ONE lift ride the pace: asked through it
 { const dir = path.join(scratchDir('shl-pace'), 'p7'); fs.mkdirSync(dir, { recursive: true });
   let now = 1_700_000_000_000; const timers = [];
   const clock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
-  const run = async (ms = 0) => { const until = now + ms; for (let k = 0; k < 40; k++) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); await spellLanding(D, path.join(dir, 'msg-retry.json'), null, spellOpenD, { what: 'a lift clock' }); await tick(); } now = Math.max(now, until); };
+  const run = async (ms = 0) => { const until = now + ms; for (let k = 0; k < 40; k++) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); await sweepLanding(D, path.join(dir, 'msg-retry.json'), spellOpenD, { what: 'a lift clock' }); /* r11068 T1 */ await tick(); } now = Math.max(now, until); };
   const posts = [], spendAsks = [], counted = []; let refuse = HELD, allowed = 99;
   const logsD = [], spellOpenD = spellWatch(logsD);   // r10947: its deliverer's words, read for a stamp spell
   const D = CD.create({ dataDir: dir, activeSessions: new Map(), serverSetting: () => undefined,
@@ -559,7 +559,7 @@ async function ladderHeld(Deliver = CD) {
   const dir = path.join(scratchDir('shl-ladder'), Math.random().toString(36).slice(2, 7)); fs.mkdirSync(dir, { recursive: true });
   let now = 1_700_000_000_000; const timers = [];
   const clock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
-  const run = async (ms = 0) => { const until = now + ms; for (let k = 0; k < 40; k++) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); await spellLanding(D, path.join(dir, 'msg-retry.json'), null, spellOpenD, { what: 'a lift clock' }); await tick(); } now = Math.max(now, until); };
+  const run = async (ms = 0) => { const until = now + ms; for (let k = 0; k < 40; k++) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); await sweepLanding(D, path.join(dir, 'msg-retry.json'), spellOpenD, { what: 'a lift clock' }); /* r11068 T1 */ await tick(); } now = Math.max(now, until); };
   const L = { asks: [], events: [], refuse: HELD, cid: 'abababab-0000-4000-8000-0000000000ab' };
   const logsD = [], spellOpenD = spellWatch(logsD);   // r10947: its deliverer's words, read for a stamp spell
   const D = Deliver.create({ dataDir: dir, activeSessions: new Map(), serverSetting: () => undefined,
