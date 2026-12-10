@@ -278,7 +278,7 @@ console.log('⑥ L6 — A CALLER THAT DID NOT OPT IN: its bytes, its end words, 
 console.log('⑦ L6 — THE CENSUS OF THE STREAM OP\'s CALLERS: each names its form; only the three doors are paced');
 {
   const CALLERS = [
-    { file: 'src/agentd/client.js', needle: "this._streamOp({ op: 'run-stream'", kind: 'pass', form: 'hands its caller\'s choice on (runStream: its clock and its pace)' },
+    { file: 'src/agentd/client.js', needle: "this._streamOp({ op: 'run-stream'", kind: 'pass', form: 'hands its caller\'s choice on (runStream: its clock, its pace and its end — record 3788)' },
     { file: 'src/agentd/client.js', needle: "this._streamOp({ op: 'usage-scan'", kind: 'whole', form: 'whole, 120 s from the start (the default)' },
     { file: 'src/hosts.js', needle: 'dm.runStream(HostManager.scannerNodeOf(dm)', kind: 'whole', form: 'whole, 120 s (the usage walk)' },
     { file: 'src/machine-mounts.js', needle: "dm.runStream('sh', ['-c', script]", kind: 'whole', form: 'whole, 120 s' },
@@ -288,7 +288,7 @@ console.log('⑦ L6 — THE CENSUS OF THE STREAM OP\'s CALLERS: each names its f
     { file: 'src/server/desktop-access.js', needle: '{ onData: (d) => { seen(d); onData(d); }, timeoutMs: installMs', kind: 'named', form: 'its own named clock' },
     { file: 'src/server/desktop-access.js', needle: '{ onData, timeoutMs: installMs, by', kind: 'named', form: 'its own named clock' },
   ];
-  const formOf = (t) => /\{ onData, timeoutMs, paced \}/.test(t) ? 'pass' : /\bpaced:/.test(t) ? 'paced' : /\bpaced\b/.test(t) ? 'unknown' : /\btimeoutMs\b/.test(t) ? 'named' : 'whole';
+  const formOf = (t) => /\{ onData, timeoutMs, paced, signal, onEnd \}/.test(t) ? 'pass' : /\bpaced:/.test(t) ? 'paced' : /\bpaced\b/.test(t) ? 'unknown' : /\btimeoutMs\b/.test(t) ? 'named' : 'whole';
   const sites = [];
   const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(c|m)?js$/.test(e.name)) sites.push(p); } };
   walk(path.join(REPO, 'src'));
@@ -303,7 +303,7 @@ console.log('⑦ L6 — THE CENSUS OF THE STREAM OP\'s CALLERS: each names its f
     if (rows.length === 1) ok(formOf(s.text) === rows[0].kind, `  ${s.file}:${s.line} reads as «${formOf(s.text)}», its row says «${rows[0].kind}»`);
   }
   for (const c of CALLERS) ok(found.some((s) => s.file === c.file && s.text.includes(c.needle)), `the row «${c.file}: ${c.needle.slice(0, 50)}» has its caller in the tree`);
-  ok(cliText.includes('async _streamOp(req, { onData, timeoutMs = 120000, consent = false, paced = null } = {}) {'), 'the stream op\'s default clock stays 120 s for every caller that does not opt in');
+  ok(cliText.includes('async _streamOp(req, { onData, timeoutMs = 120000, consent = false, paced = null, signal = null, onEnd = null } = {}) {'), 'the stream op\'s default clock stays 120 s for every caller that does not opt in');
   ok(found.filter((x) => formOf(x.text) === 'paced').length === 1, 'exactly ONE caller is paced: the three doors\' road');
 }
 

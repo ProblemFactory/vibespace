@@ -609,7 +609,7 @@ class DeviceManager {
               const prevControl = mux.onControl;
               mux.onControl = (m, bytes) => {
                 if (m.op === 'line-refused') { this._lineRefused(m); return; }   // lane lg-remote-hardening (D8): a push the agent refused by name
-                if (m.op === 'fs-result' || m.op === 'discovery-result' || m.op === 'discovery-watching' || m.op === 'usage-events-watching' || m.op === 'session-events-watching' || m.op === 'cmd-result' || m.op === 'probe-result' || m.op === 'secret-result' || m.op === 'quota-result' || m.op === 'sysinfo-result' || m.op === 'dir-collect-result' /* r1636 */ || m.op === 'dir-collect-end-result' /* r1633 */ || m.op === 'desktop-apps-list-result' || m.op === 'design-fs-result' || m.op === 'dial-status-result' || m.op === 'proc-list-result' || m.op === 'left-behind-result' /* B-69a7 */ || m.op === 'settings-merge-result' /* B-e7c0 */ || m.op === 'left-behind-end-result' /* B-69a7 (b) */ || m.op === 'opencode-serve-result' || m.op === 'browser-serve-result' || m.op === 'desktop-serve-result' || m.op === 'window-track-result' || m.op === 'window-untrack-result' || m.op === 'window-pin-result' || m.op === 'display-facts-result' || m.op === 'remoteapp-facts-result' || m.op === 'stream-offer-result' || m.op === 'stream-answer-result' || m.op === 'stream-stop-result' || m.op === 'stream-stats-result' || m.op === 'input-events-result' || m.op === 'stream-facts-result' || m.op === 'stream-windows-result' || m.op === 'settings-open-result' || m.op === 'desktop-grab-result' || m.op === 'desktop-input-result' || m.op === 'stream-mic-result' || m.op === 'stream-audio-result' || m.op === 'peer-post-result' || m.op === 'peer-state-result' || m.op === 'pool-orders-ok' || m.op === 'tcp-open' || m.op === 'listen-open' || m.op === 'serve-folder-result' || m.op === 'kill-result' /* B-0bd4 U0 */ || m.op === 'serve-socks-result' || m.op === 'op-refused') {
+                if (m.op === 'fs-result' || m.op === 'discovery-result' || m.op === 'discovery-watching' || m.op === 'usage-events-watching' || m.op === 'session-events-watching' || m.op === 'cmd-result' || m.op === 'probe-result' || m.op === 'secret-result' || m.op === 'quota-result' || m.op === 'sysinfo-result' || m.op === 'dir-collect-result' /* r1636 */ || m.op === 'dir-collect-end-result' /* r1633 */ || m.op === 'run-stream-end-result' /* r10878 (2) */ || m.op === 'desktop-apps-list-result' || m.op === 'design-fs-result' || m.op === 'dial-status-result' || m.op === 'proc-list-result' || m.op === 'left-behind-result' /* B-69a7 */ || m.op === 'settings-merge-result' /* B-e7c0 */ || m.op === 'left-behind-end-result' /* B-69a7 (b) */ || m.op === 'opencode-serve-result' || m.op === 'browser-serve-result' || m.op === 'desktop-serve-result' || m.op === 'window-track-result' || m.op === 'window-untrack-result' || m.op === 'window-pin-result' || m.op === 'display-facts-result' || m.op === 'remoteapp-facts-result' || m.op === 'stream-offer-result' || m.op === 'stream-answer-result' || m.op === 'stream-stop-result' || m.op === 'stream-stats-result' || m.op === 'input-events-result' || m.op === 'stream-facts-result' || m.op === 'stream-windows-result' || m.op === 'settings-open-result' || m.op === 'desktop-grab-result' || m.op === 'desktop-input-result' || m.op === 'stream-mic-result' || m.op === 'stream-audio-result' || m.op === 'peer-post-result' || m.op === 'peer-state-result' || m.op === 'pool-orders-ok' || m.op === 'tcp-open' || m.op === 'listen-open' || m.op === 'serve-folder-result' || m.op === 'kill-result' /* B-0bd4 U0 */ || m.op === 'serve-socks-result' || m.op === 'op-refused') {
                   const r = pending.get(m.id); if (r) { pending.delete(m.id); r(m, bytes); }
                   if (m.op === 'tcp-open' && !m.error) return; // channel stays live
                   return;
@@ -908,9 +908,12 @@ class DeviceManager {
    *  (`human:` / `agent:` / `job:` / `system:`) — or it is refused HERE, in-process, `act_without_by`, logged and NEVER sent;
    *  every act that IS sent is ONE audit line (op, by, summary, ok / code, the redacted output head, ms). `audit: false` =
    *  the caller writes the line itself (a stream's line is written at its end — `_streamOp`). */
-  async _request(payload, { audit = true, consent = false, asked } = {}) {
+  async _request(payload, { audit = true, consent = false, asked, on = null } = {}) {
     const act = DA.needsBy(payload);
     if (act && !DA.validBy(payload.by)) return this._refuseAct(payload);
+    // r10878 (2): `on` = the link this request belongs to (a stream's own): sent on THAT link only — never on a newer link, never a new
+    // connect for it. It is a stop's (never an act's): no ask stands between this look and the send, the connect below answers this link
+    if (on && this._conn !== on) return Promise.reject(Object.assign(new Error(`${payload.op}: the link it belongs to is gone — not sent`), { code: 'link-gone', op: payload.op }));
     // lane hub-act-ask: THE ASK — an act is judged (and HELD while the owner is asked) BEFORE the send; a refusal throws, never
     // sent. `asked` = the caller judged it already (a stream's request, a write-stream's open)
     const facts = asked !== undefined ? asked : act && DA.auditable(payload) ? await this._gate(payload, { consent }) : null;
@@ -1548,12 +1551,13 @@ class DeviceManager {
    *  credit-gated tail can't be overtaken and silently dropped (truncated
    *  usage harvests / streamed downloads). Old daemons omit it → resolve at
    *  exit as before. A 15s post-exit stall resolves {truncated:true}.
-   *  B-a1c5: `paced` = the download doors' form (see _streamOp) — every other caller leaves it out and keeps today's. */
-  async runStream(cmd, args = [], { env, cwd, stdin, onData, timeoutMs, by, paced = null } = {}) {
+   *  B-a1c5: `paced` = the download doors' form (see _streamOp) — every other caller leaves it out and keeps today's.
+   *  r10878 (2): `signal` / `onEnd` = the caller's end of this stream (see _streamOp). */
+  async runStream(cmd, args = [], { env, cwd, stdin, onData, timeoutMs, by, paced = null, signal, onEnd } = {}) {
     if (!DA.validBy(by)) return this._refuseAct({ op: 'run-stream', cmd, args, cwd });
     const { info } = await this.connect();
     const noShell = posixShellRefusal(info, cmd); if (noShell) throw noShell; // lane windows-device-fs: THE DOOR (the device's fact)
-    const r = await this._streamOp({ op: 'run-stream', cmd, args, env, cwd, stdin64: stdin ? Buffer.from(stdin).toString('base64') : undefined, by }, { onData, timeoutMs, paced });
+    const r = await this._streamOp({ op: 'run-stream', cmd, args, env, cwd, stdin64: stdin ? Buffer.from(stdin).toString('base64') : undefined, by }, { onData, timeoutMs, paced, signal, onEnd });
     const failed = posixShellFailed(info, cmd, r); if (failed) throw failed; // verify-r1 F1: asked, and it was not there ⇒ named
     return r;
   }
@@ -1566,8 +1570,12 @@ class DeviceManager {
    *  clock runs only while nothing is held (the machine's window open) and settles { silent }; while something is held
    *  the TAKER's clock runs instead (L5: the browser's pause is not the machine's silence) and settles { untaken };
    *  the post-exit stall waits likewise. At any settle what is still held is credited back: what arrives after is
-   *  credited and dropped, as today (L3). */
-  async _streamOp(req, { onData, timeoutMs = 120000, consent = false, paced = null } = {}) {
+   *  credited and dropped, as today (L3).
+   *  r10878 (2) THE CALLER's END (`signal`, `onEnd`): see below — asked once, on this stream's own link only, of an agent that
+   *  states the word; with the paced form or without it. */
+  async _streamOp(req, { onData, timeoutMs = 120000, consent = false, paced = null, signal = null, onEnd = null } = {}) {
+    // r10878 (2): a caller's end that came before anything was opened opens nothing
+    if (signal && signal.aborted) throw Object.assign(new Error(`${req.op}: ended before it started — nothing was opened`), { code: 'aborted', op: req.op });
     // lane device-act-audit: an act stream (run-stream) names who asked BEFORE its channel opens, and is ONE audit line at
     // its END (the exit code, the first bytes of its output — redacted —, the whole duration)
     if (DA.needsBy(req) && !DA.validBy(req.by)) return this._refuseAct(req);
@@ -1576,16 +1584,19 @@ class DeviceManager {
     let head = [], headLen = 0;
     const conn = await this.connect();
     const noFlag = this._policyError(conn, req, true); if (noFlag) throw gateRefusal(noFlag); // lane device-allow-flags: before the channel opens
+    // r10878 (2) R1: AN END BEFORE THE OPEN IS SENT OPENS NOTHING — read again here, after the owner's ask and the connect (an end
+    // inside either wait had no listener yet); from here to the open nothing waits, and the listener below hears every later end
+    if (signal && signal.aborted) { if (line) this._act(req, { ok: false, code: 'aborted', ms: Date.now() - t0, ...askFacts(asked) }); throw Object.assign(new Error(`${req.op}: ended before it was opened — nothing was opened`), { code: 'aborted', op: req.op }); }
     const chan = conn.nextChan++;
     let exitR;
     const done = new Promise((r) => { exitR = r; });
-    let received = 0, exitMsg = null, stall = null, settled = false;
+    let received = 0, exitMsg = null, stall = null, settled = false, onAbort = null;
     let held = 0, clock = null;   // B-a1c5: the paced form's bytes not yet credited back, and its one clock
     const settle = (extra) => {
       if (settled) return; settled = true;
-      clearTimeout(stall); conn.sessions.delete(chan);
+      clearTimeout(stall); conn.sessions.delete(chan); if (signal && onAbort) signal.removeEventListener('abort', onAbort);
       if (paced) { clearTimeout(clock); if (held > 0) { try { conn.mux.credit(chan, held); } catch { } held = 0; } }   // B-a1c5 L3
-      const res = { code: exitMsg?.code, error: exitMsg?.error, ...(extra || {}) };
+      const res = { code: exitMsg?.code, error: exitMsg?.error, ...(exitMsg?.signal ? { signal: exitMsg.signal } : {}), ...(extra || {}) };
       if (line) this._act(req, { ...DA.answerOf(res), outHead: DA.outHeadOf({ stdout: Buffer.concat(head).toString('utf8') }), ms: Date.now() - t0, ...askFacts(asked) });
       head = [];
       exitR(res);
@@ -1612,6 +1623,20 @@ class DeviceManager {
       Promise.resolve(t).then(() => give(b.length), () => give(b.length));
       if (was === 0) pace();   // held now: the taker's clock (a piece arriving while held leaves it running)
     };
+    // r10878 (2): THE CALLER's END of this stream (`signal`, an AbortSignal) — asked ONCE, on THIS stream's own link only (a
+    // channel number on a newer link names another stream), of an agent that states the word only (an unknown op HANGS: never
+    // asked); its answer goes to `onEnd` ({ ended, why }). The stream itself still settles by its own stream-exit.
+    let acked = false, endWanted = false, endAsked = false;
+    const endIt = () => {
+      if (endAsked) return; endAsked = true;
+      const told = (a) => { try { if (onEnd) onEnd(a); } catch { } };
+      if (settled) return told({ ended: false, why: 'settled' });
+      if (!conn.info?.capabilities?.includes?.('run-stream-end')) return told({ ended: false, why: 'not-asked' });
+      this._request({ op: 'run-stream-end', chan, timeoutMs: 10000 }, { audit: false, on: conn })
+        .then((m) => told({ ended: !!(m && m.ended), why: (m && m.why) || null }), (e) => told({ ended: false, why: (e && e.code) || 'error' }));
+    };
+    onAbort = () => { if (settled) return; endWanted = true; if (acked) endIt(); };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
     conn.sessions.set(chan, {
       manualCredit: !!paced,   // B-a1c5: the paced form credits as the reply takes (give), never on arrival
       onData: (b) => { received += b.length; if (line && headLen < 2048) { head.push(b.subarray(0, 2048 - headLen)); headLen += Math.min(b.length, 2048 - headLen); } if (paced) take(b); else onData?.(b); check(); },
@@ -1634,8 +1659,9 @@ class DeviceManager {
     pace();   // B-a1c5: the paced form's silence clock from the ask (a machine that never answers is silent)
     let ack;
     try { ack = await this._request({ ...req, chan }, { audit: false, asked }); }
-    catch (e) { settled = true; clearTimeout(deadline); clearTimeout(clock); conn.sessions.delete(chan); if (line) this._act(req, { ok: false, code: (e && e.code) || 'error', ms: Date.now() - t0, ...askFacts(asked) }); throw e; }
-    if (ack.error) { settled = true; clearTimeout(deadline); clearTimeout(clock); conn.sessions.delete(chan); clearTimeout(stall); if (line) this._act(req, { ok: false, code: ack.code || 'error', ms: Date.now() - t0, ...askFacts(asked) }); throw new Error(ack.error); }
+    catch (e) { settled = true; clearTimeout(deadline); clearTimeout(clock); conn.sessions.delete(chan); if (signal) signal.removeEventListener('abort', onAbort); if (line) this._act(req, { ok: false, code: (e && e.code) || 'error', ms: Date.now() - t0, ...askFacts(asked) }); throw e; }
+    if (ack.error) { settled = true; clearTimeout(deadline); clearTimeout(clock); conn.sessions.delete(chan); if (signal) signal.removeEventListener('abort', onAbort); clearTimeout(stall); if (line) this._act(req, { ok: false, code: ack.code || 'error', ms: Date.now() - t0, ...askFacts(asked) }); throw new Error(ack.error); }
+    acked = true; if (endWanted) endIt();   // r10878 (2): an end asked while the stream was being opened is asked now
     return done;
   }
   /** R4 `usage.scan`: run the daemon's BUNDLED ledger walker (no per-harvest

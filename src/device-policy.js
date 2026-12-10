@@ -68,6 +68,7 @@ const ALWAYS = Object.freeze({
   'kill-session': 'a stop', 'kill-pipe-session': 'a stop', 'tcp-unlisten': 'a stop', 'unserve-folder': 'a stop',
   'unserve-socks': 'a stop', 'desktop-serve:stop': 'a stop', 'desktop-serve:close-asked': 'a stop',
   'browser-serve:stop': 'a stop', 'browser-serve:end-daemon': 'a stop',
+  'run-stream-end': 'a stop — only the program this hub started on that link, by the handle its agent holds',
 });
 const FAMILY = Object.freeze({ 'fs-op': 'files', 'design-fs': 'files', 'desktop-serve': 'run', 'browser-serve': 'run' });
 

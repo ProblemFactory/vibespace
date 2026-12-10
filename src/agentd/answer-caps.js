@@ -41,7 +41,7 @@ const CAPS = Object.freeze({
   'dir-collect-end': SMALL /* r1633: { ended } */, 'display-facts': SMALL, 'hello': SMALL, 'input-events': SMALL, 'kill-pipe-session': SMALL, 'kill-session': SMALL,
   'left-behind': SMALL, 'left-behind-end': SMALL /* B-69a7 (b): names + counts */, 'ok': SMALL, 'open-pipe-session': SMALL, 'open-session': SMALL, 'peer-post': SMALL, 'peer-state': SMALL /* B-95fc: {live, inbox} */, 'ping-info': SMALL,
   'place-secret': SMALL, 'settings-merge': SMALL /* B-e7c0: {ok, path, dropped names} */, 'pool-orders-log-ack': SMALL, 'probe-cli': SMALL, 'probe-sandbox': SMALL /* lane lg-providers: {state, why, at} */, 'remoteapp-facts': SMALL, 'resize-session': SMALL,
-  'run-stream': SMALL, 'serve-folder': SMALL, 'serve-socks': SMALL, 'session-events-watch': SMALL, 'settings-open': SMALL,
+  'run-stream': SMALL, 'run-stream-end': SMALL /* r10878 (2): { ended, why } */, 'serve-folder': SMALL, 'serve-socks': SMALL, 'session-events-watch': SMALL, 'settings-open': SMALL,
   'stream-answer': SMALL, 'stream-audio': SMALL, 'stream-facts': SMALL, 'stream-mic': SMALL, 'stream-offer': SMALL,
   'stream-stats': SMALL, 'stream-stop': SMALL, 'sysinfo': SMALL, 'tcp-connect': SMALL, 'tcp-listen': SMALL, 'tcp-unlisten': SMALL,
   'transcript-op': SMALL, 'unserve-folder': SMALL, 'unserve-socks': SMALL, 'upgrade': SMALL, 'usage-events-ack': SMALL,
