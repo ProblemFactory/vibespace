@@ -32,8 +32,8 @@
 //      cap a terminal refusal said as the copy no longer the file's (the load's tag, the page's words),
 //      the probe's third line by a closed shape; r10988's must — a copy served without the machine
 //      answering is no answer (the note stands) — and the birth half on both rungs and across them —
-//      each leg with its red; r11050's — THE LANDING's LIFE as one closed table (where a whole landing
-//      stopped × what the next fetch meets, both rungs), the «gone there» return, the older pages' word
+//      each leg with its red; r11050's «gone there» return (⑨l) — THE LANDING's LIFE, its table and its
+//      cross-rung cells live in scripts/test-copy-landing.mjs (r11093)
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -2062,15 +2062,15 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
   const agentStat = statOf(AGSRC7), releaseStat = statOf(editAnchor(AGSRC7, AG_GAIN, '', 'src/agentd/agentd.js'));
   const plant = (pairs, label) => mutantCopies(`codex-zst-identity-${label}`, REPO).load('src/hosts.js', pairs.reduce((t, [a, b]) => editAnchor(t, a, b, 'src/hosts.js'), HSRC7), label).HostManager;
   // RED (the identity not compared): both rungs read the copy by its path alone, as before this unit
-  const NoId = plant([["        const replaced = otherFile(fid); if (replaced) { observed.replaced = true; said.replaced = true; }\n", "        const replaced = false;\n"],
-    ['    const replacedSsh = !!observed.replaced || otherFile(fidSsh), usableSsh', '    const replacedSsh = false, usableSsh']], 'not-compared');
+  const NoId = plant([["        const replaced = otherFile(fid) || blindDelta(fid); if (replaced) { observed.replaced = true; said.replaced = true; }\n", "        const replaced = false;\n"],
+    ['    const replacedSsh = !!observed.replaced || otherFile(fidSsh) || blindDelta(fidSsh), usableSsh', '    const replacedSsh = false, usableSsh']], 'not-compared');
   // RED (a missing identity read as another file): an older agent's every growth a whole fetch, its replacement no longer as the kb says
   const NoneIsOther = plant([['    const otherFile = (fid) => !!(fid && meta && (', '    const otherFile = (fid) => !!(meta && (!fid || ']], 'none-is-other');
   // RED (the identity alone decides, the size rule gone): a file cut in place under the same identity is grown from, not fetched whole
   const NoSize = plant([['const deltaSlab = canDelta && localSize > 0 && localSize <= size && !!meta;', 'const deltaSlab = canDelta && localSize > 0 && !!meta;'],
     ['localSizeSsh > 0 && localSizeSsh <= size && !!meta', 'localSizeSsh > 0 && !!meta']], 'no-size-rule');
   // RED (the slab rung's sight not handed down): the ssh rung reads the path alone after the slab rung saw another file
-  const NoHand = plant([['    const replacedSsh = !!observed.replaced || otherFile(fidSsh), usableSsh', '    const replacedSsh = otherFile(fidSsh), usableSsh']], 'not-handed');
+  const NoHand = plant([['    const replacedSsh = !!observed.replaced || otherFile(fidSsh) || blindDelta(fidSsh), usableSsh', '    const replacedSsh = otherFile(fidSsh) || blindDelta(fidSsh), usableSsh']], 'not-handed');
   // RED (r10924 (a): a record made before this unit read as another file): every copy fetched whole on the day the agents update
   const NoneOnRecord = plant([["(fid.ino && typeof meta.ino === 'string' && meta.ino !== fid.ino)", '(fid.ino && meta.ino !== fid.ino)']], 'record-none-is-other');
   // RED (r10924 (b): the refusal not terminal): a slab rung's refusal falls to an ssh rung that cannot be reached, which serves the copy
@@ -2083,7 +2083,7 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
   // RED (r11050 Q1: the return that hands back the old copy after this fetch saw another file, read as the answer it is not)
   const GoneForgets = plant([["    if (said.replaced && !said.landed) noteUn('replaced');\n    else if (!said.unanswered || said.landed) noteUn(null);   // a copy that landed is the machine's own answer, whatever rung handed it back\n", "    if (!said.unanswered) noteUn(null);\n    else if (said.replaced) noteUn('replaced');\n"]], 'gone-forgets');
   // RED (r10988: this fetch's own sight of another file not said): the slab rung sees it, its whole read fails, the copy handed back
-  const SightUnsaid = plant([['const replaced = otherFile(fid); if (replaced) { observed.replaced = true; said.replaced = true; }', 'const replaced = otherFile(fid); if (replaced) { observed.replaced = true; }']], 'sight-unsaid');
+  const SightUnsaid = plant([['const replaced = otherFile(fid) || blindDelta(fid); if (replaced) { observed.replaced = true; said.replaced = true; }', 'const replaced = otherFile(fid) || blindDelta(fid); if (replaced) { observed.replaced = true; }']], 'sight-unsaid');
   // RED (r10988 R3: the birth not compared): a number reused under another birth read as the same file
   const NoBirth = plant([[' || (fid.born && Number(meta.born) > 0 && Number(meta.born) !== fid.born)));', '));']], 'no-birth-compare');
   // RED (r10988 R3: the seconds dropped on the slab rung): its birth in ms against the ssh rung's seconds
@@ -2434,163 +2434,31 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
     }
   }
 
-  console.log('  ⑨k (r11050) THE LANDING\'s LIFE — one closed table, walked on both rungs');
+  // ⑨k (r11050) THE LANDING's LIFE — moved whole (r11093, with its cross-rung cells and S1, S2) to scripts/test-copy-landing.mjs
+  console.log('  ⑨l (r11050 Q1) a «gone there» return after this fetch saw another file keeps the note');
   {
     const SS = require(path.join(REPO, 'src/session-store.js'));
-    const STOPS = ['before the mark', 'after the mark, before the bytes', 'after the bytes, before the final stamp', 'after the final stamp'];
-    const MEETS = ['the same new file, unchanged', 'the new file grown', 'replaced again', 'grown past the cap', 'the machine not answering'];
-    const OLD = 'the old file\'s bytes', NEW = 'the new file\'s bytes', TAG = 'tagged «replaced»', UNTAG = 'untagged';
-    const RECORD = {
-      'before the mark': 'the old file, exact',
-      'after the mark, before the bytes': 'the old file\'s identity kept, not exact, the landing named with the copy\'s own number — that number stands: the old bytes',
-      'after the bytes, before the final stamp': 'the old file\'s identity kept, not exact, the landing named — the copy\'s number moved: read as the landing (the new file, its size)',
-      'after the final stamp': 'the new file, exact',
-    };
-    // THE TABLE (r11050), AS DATA: every cell — which bytes stand, what the record says of them, what the next fetch does, what a person
-    // reads. THE RULE IT SHOWS: a delta only where the record names the bytes that stand; a refusal for good only where they are not the file's
-    const TABLE = [];
-    for (const stop of STOPS) for (const meets of MEETS) {
-      const landed = stop === 'after the bytes, before the final stamp' || stop === 'after the final stamp';
-      let does, reads = UNTAG;
-      if (meets === 'the machine not answering') { does = 'the kept copy, unanswered'; reads = landed ? UNTAG : TAG; }
-      else if (!landed) { does = meets === 'grown past the cap' ? 'the replaced refusal' : 'whole'; if (meets === 'grown past the cap') reads = TAG; }
-      else if (meets === 'replaced again') does = 'whole';
-      else if (meets === 'the same new file, unchanged') does = stop === 'after the final stamp' ? 'a hold' : 'nothing fetched, the record named anew';
-      else does = 'a delta';
-      TABLE.push({ stop, meets, stands: landed ? NEW : OLD, record: RECORD[stop], does, reads });
-    }
-    const cellsNamed = new Set(TABLE.map((c) => `${c.stop} × ${c.meets}`));
-    const missing = STOPS.flatMap((s) => MEETS.map((m) => `${s} × ${m}`)).filter((n) => !cellsNamed.has(n));
-    ok(missing.length === 0 && TABLE.length === STOPS.length * MEETS.length && TABLE.every((c) => c.does && c.reads && c.stands && c.record),
-      `⑨k the table is CLOSED: ${STOPS.length} places a whole landing stops × ${MEETS.length} things the next fetch meets = ${TABLE.length} cells, each walked below on both rungs (a cell with no leg is red by its name)`, missing);
-    ok(TABLE.every((c) => (c.does !== 'a delta' || c.stands === NEW) && (c.does !== 'the replaced refusal' || c.stands === OLD)), '⑨k THE RULE in the table: a delta only where the record names the bytes that stand (the landed ones); a refusal for good only where they are not the file\'s');
-
-    const A = body7('A', 40), B = body7('B', 60), MORE = Buffer.from(line7('B', 60) + line7('B', 61)), C = body7('C', 50);
-    const ID = { A: { ino: '5001', born: 1000 }, B: { ino: '5002', born: 1500 }, C: { ino: '5003', born: 1700 } };
-    const refused = () => Object.assign(new Error('ssh: connect to host k.example port 22: Connection refused'), { code: 255 });
-    const slabOf = (tag, m) => {   // the machine in memory, its agent saying the identity
-      const hm = new HostManager({ dataDir: dd7(tag) });
+    const A = body7('A', 40), B = body7('B', 60);
+    const ID = { A: { ino: '5001', born: 1000 }, B: { ino: '5002', born: 1500 } };
+    const gone = async (HM, tag) => {
+      const sid = sid7(), m = { path: '/home/u/.claude/projects/-w/g.jsonl', data: A, mtime: 1000, id: ID.A, cut: false };
+      const hm = new HM({ dataDir: dd7(`${tag}-${k7}`) });
       hm._state.hosts.push({ id: 'hk', name: 'K', transport: 'dial' });
-      hm._ssh = async () => { throw refused(); };   // a dial machine with no ssh
-      hm.deviceBounded = async () => { if (m.away) throw new Error('the machine does not answer'); return {
+      hm._ssh = async () => Buffer.from('');   // the second rung's probe: nothing found there
+      hm.deviceBounded = async () => ({
         runCmd: async () => ({ stdout: m.path + '\n', stderr: '', code: 0 }),
         fsStat: async () => ({ ok: true, stat: { size: m.data.length, mtimeMs: m.mtime * 1000, isDir: false, mode: 33188, link: false, ino: m.id.ino, born: m.id.born * 1000 } }),
-        fsReadRange: async (q, off, len) => { m.log.push(off === 0 ? 'whole' : 'delta'); return { data: m.data.subarray(off, off + len), counted: true }; },
-      }; };
-      return hm;
+        fsReadRange: async (q, off, len) => { if (m.cut && off === 0) throw new Error('the link to the machine was lost while it answered'); return { data: m.data.subarray(off, off + len), counted: true }; },
+      });
+      const c0 = await hm.fetchTranscript('hk', 'claude', sid);
+      m.data = B; m.mtime = 2000; m.id = ID.B; m.cut = true;
+      let threw = null; try { await hm.fetchTranscript('hk', 'claude', sid); } catch (e) { threw = (e && e.code) || 'threw'; }
+      return { threw, copyOld: fs.readFileSync(c0).equals(A), note: SS.hostUnansweredOf(sid, 'hk') };
     };
-    const sshOf = (tag, m) => {   // the machine in memory, its shell answering the probe, tail and cat
-      const hm = new HostManager({ dataDir: dd7(tag) });
-      hm._state.hosts.push({ id: 'hk', name: 'K' });
-      hm._ssh = async (h, cmd) => {
-        if (m.away) throw refused();
-        if (/^cat /.test(cmd)) { m.log.push('whole'); return m.data; }
-        const tl = /^tail -c \+(\d+) /.exec(cmd); if (tl) { m.log.push('delta'); return m.data.subarray(Number(tl[1]) - 1); }
-        return Buffer.from(`${m.data.length} ${m.mtime}\n${m.path}\n${m.id.ino} ${m.id.born} ${m.id.born + 100}\n`);
-      };
-      return hm;
-    };
-    const stopAt = (hm, stop) => {   // where the whole landing over the replacement stops (the store writer refusing, the hub stopped)
-      const halt = (where) => Object.assign(new Error(`stopped ${where}`), { code: 'ECACHEWRITE' });
-      if (stop === 'before the mark') { const f = hm._landCacheNotExact; hm._landCacheNotExact = async function () { hm._landCacheNotExact = f; throw halt('before the mark'); }; }
-      else if (stop === 'after the mark, before the bytes') { const f = hm._landCacheWhole; hm._landCacheWhole = async function () { hm._landCacheWhole = f; throw halt('before the bytes'); }; }
-      else if (stop === 'after the bytes, before the final stamp') {
-        const w = hm._landCacheWhole, r = hm._landCacheMeta; let landedNow = false;
-        hm._landCacheWhole = async function (...a) { const v = await w.apply(this, a); landedNow = true; return v; };
-        hm._landCacheMeta = async function (...a) { if (landedNow) { landedNow = false; hm._landCacheWhole = w; hm._landCacheMeta = r; throw halt('before the final stamp'); } return r.apply(this, a); };
-      }
-    };
-    const scene = async (rungOf, rung, stop, meets, plant = null) => {
-      const sid = sid7(), m = { path: '/home/u/.claude/projects/-w/k.jsonl', data: A, mtime: 1000, id: ID.A, away: false, log: [] };
-      const hm = rungOf(`k-${rung.replace(/\W+/g, '')}-${k7}`, m);
-      if (plant) plant(hm);
-      const c0 = await hm.fetchTranscript('hk', 'claude', sid);                  // A, exact, its identity
-      m.data = B; m.mtime = 2000; m.id = ID.B;                                     // replaced at its path, under the cap
-      stopAt(hm, stop);
-      try { await hm.fetchTranscript('hk', 'claude', sid); } catch { }            // a whole landing over the replacement, stopped there
-      hm._hostDownUntil?.clear();
-      const standing = fs.readFileSync(c0), rec = metaOf7(c0);
-      let cap = null;
-      if (meets === 'the new file grown') { m.data = Buffer.concat([B, MORE]); m.mtime = 3000; }
-      else if (meets === 'replaced again') { m.data = C; m.mtime = 4000; m.id = ID.C; }
-      else if (meets === 'grown past the cap') { m.data = Buffer.concat([B, MORE]); m.mtime = 3000; cap = m.data.length - 1; }
-      else if (meets === 'the machine not answering') m.away = true;
-      m.log.length = 0;
-      let threw = null; try { await hm.fetchTranscript('hk', 'claude', sid, cap ? { maxBytes: cap } : {}); } catch (e) { threw = (e && e.code) || 'threw'; }
-      const log = [...m.log];
-      const does = threw === 'ECOPYREPLACED' ? 'the replaced refusal' : threw ? `threw ${threw}` : log.includes('whole') ? 'whole' : log.includes('delta') ? 'a delta' : meets === 'the machine not answering' ? 'the kept copy, unanswered' : rec.landing ? 'nothing fetched, the record named anew' : 'a hold';
-      const after = fs.readFileSync(c0), afterMachine = after.equals(m.data), afterStood = after.equals(standing);   // (where the machine's file IS the bytes that stood, both hold)
-      return { stands: standing.equals(B) ? NEW : standing.equals(A) ? OLD : 'neither', rec, does, log, reads: SS.hostUnansweredOf(sid, 'hk') === 'replaced' ? TAG : UNTAG, afterMachine, afterStood, afterIs: afterMachine ? 'the machine\'s file' : afterStood ? 'as it stood' : 'NEITHER (a splice)', recAfter: metaOf7(c0) };
-    };
-    const RECORD_OK = {
-      'before the mark': (r) => r.sizeExact === true && r.ino === ID.A.ino && !r.landing,
-      'after the mark, before the bytes': (r) => r.sizeExact !== true && r.ino === ID.A.ino && !!r.landing && r.landing.ino === ID.B.ino,
-      'after the bytes, before the final stamp': (r) => r.sizeExact !== true && r.ino === ID.A.ino && !!r.landing && r.landing.ino === ID.B.ino,
-      'after the final stamp': (r) => r.sizeExact === true && r.ino === ID.B.ino && !r.landing,
-    };
-    for (const [rung, rungOf] of [['the slab rung', slabOf], ['the ssh rung', sshOf]]) {
-      for (const cell of TABLE) {
-        const r = await scene(rungOf, rung, cell.stop, cell.meets);
-        const bytesOk = cell.does === 'the replaced refusal' || cell.does === 'the kept copy, unanswered' ? r.afterStood : r.afterMachine;
-        ok(r.stands === cell.stands && RECORD_OK[cell.stop](r.rec) && r.does === cell.does && r.reads === cell.reads && bytesOk,
-          `⑨k (${rung}) ${cell.stop} × ${cell.meets}: stand ${r.stands}; the record: ${cell.record}; the next fetch: ${r.does}; a person reads ${r.reads}; the copy after: ${r.afterIs}`, { cell, got: { stands: r.stands, does: r.does, reads: r.reads, log: r.log, afterIs: r.afterIs, rec: r.rec } });
-      }
-    }
-    // THE TWO REDS (r11050)
-    const spliceMark = (hm) => {   // cc7ba21e9's mark: the identity dropped before the bytes land, no landing named, nothing read
-      hm._landCacheNotExact = async function (metaPath, meta, id) { if (!meta || (meta.sizeExact !== true && meta.ino == null && meta.born == null)) return; const { sizeExact, ino, born, landing, ...rest } = meta; await this._landCacheMeta(metaPath, JSON.stringify(rest), id); };
-      hm._resolveLanding = (x) => x;
-    };
-    const keepMark = (hm) => {   // 4c9d6bb0e's mark: the old identity kept and the landing never read
-      hm._landCacheNotExact = async function (metaPath, meta, id) { if (!meta || meta.sizeExact !== true) return; const { sizeExact, landing, ...rest } = meta; await this._landCacheMeta(metaPath, JSON.stringify(rest), id); };
-      hm._resolveLanding = (x) => x;
-    };
-    for (const [rung, rungOf] of [['the slab rung', slabOf], ['the ssh rung', sshOf]]) {
-      const s = await scene(rungOf, rung, 'after the mark, before the bytes', 'the new file grown', spliceMark);
-      ok(verdictOf(s.stands === OLD && s.does === 'a delta' && s.afterIs === 'NEITHER (a splice)'), `RED ⑨k (${rung}, today's splice — cc7ba21e9's mark): the old bytes under a record that names no file, the new file grown — a DELTA lands, the new file's tail on the old bytes, untagged`, s);
-      const k = await scene(rungOf, rung, 'after the bytes, before the final stamp', 'grown past the cap', keepMark);
-      ok(verdictOf(k.stands === NEW && k.does === 'the replaced refusal'), `RED ⑨k (${rung}, R2's own scene — the old identity over the landed bytes): the new file's bytes refused for good past the cap as the old file's`, k);
-    }
-
-    console.log('  ⑨l (r11050 Q1) a «gone there» return after this fetch saw another file keeps the note');
-    {
-      const gone = async (HM, tag) => {
-        const sid = sid7(), m = { path: '/home/u/.claude/projects/-w/g.jsonl', data: A, mtime: 1000, id: ID.A, away: false, log: [], cut: false };
-        const hm = new HM({ dataDir: dd7(`${tag}-${k7}`) });
-        hm._state.hosts.push({ id: 'hk', name: 'K', transport: 'dial' });
-        hm._ssh = async () => Buffer.from('');   // the second rung's probe: nothing found there
-        hm.deviceBounded = async () => ({
-          runCmd: async () => ({ stdout: m.path + '\n', stderr: '', code: 0 }),
-          fsStat: async () => ({ ok: true, stat: { size: m.data.length, mtimeMs: m.mtime * 1000, isDir: false, mode: 33188, link: false, ino: m.id.ino, born: m.id.born * 1000 } }),
-          fsReadRange: async (q, off, len) => { if (m.cut && off === 0) throw new Error('the link to the machine was lost while it answered'); return { data: m.data.subarray(off, off + len), counted: true }; },
-        });
-        const c0 = await hm.fetchTranscript('hk', 'claude', sid);
-        m.data = B; m.mtime = 2000; m.id = ID.B; m.cut = true;
-        let threw = null; try { await hm.fetchTranscript('hk', 'claude', sid); } catch (e) { threw = (e && e.code) || 'threw'; }
-        return { threw, copyOld: fs.readFileSync(c0).equals(A), note: SS.hostUnansweredOf(sid, 'hk') };
-      };
-      const g = await gone(HostManager, 'gone');
-      ok(g.threw === null && g.copyOld && g.note === 'replaced', 'LEG ⑨l: the slab rung saw another file and lost its whole read; the ssh rung answered «gone there» — the old copy goes back, and the note says what this fetch saw: «replaced»', g);
-      const gr = await gone(GoneForgets, 'gone-red');
-      ok(verdictOf(gr.note === null), 'RED ⑨l (the «gone there» return read as an answer that forgets): the note gone, the old copy drawn untagged', gr);
-    }
-
-    console.log('  ⑨m (r11050 Q2) the older pages say the same cause where a copy stands');
-    {
-      const TS = require(path.join(REPO, 'src/transcript-service.js'));
-      const TSR = mutantCopies('codex-zst-identity-q2', REPO).load('src/transcript-service.js', editAnchor(read('src/transcript-service.js'), "    if (gap && unanswered === 'replaced') gap = { ...gap, copy: 'replaced' };\n", '', 'src/transcript-service.js'), 'older-pages-untagged');
-      const sid = sid7(), p = path.join(proj, sid + '.jsonl');
-      fs.writeFileSync(p, A);   // the copy this hub reads for that conversation
-      SS.noteHostUnanswered(sid, 'replaced', 'hk');
-      const hosts = { fetchTranscript: async () => { throw Object.assign(new Error('the machine is away'), { code: 255 }); } };
-      const mk = (T) => T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts });
-      const ref = { backend: 'claude', sessionId: sid, cwd: '/work/identity', host: 'hk' };
-      // `always`: the gap info asked even where the copy fits the tail window (as the route asks it for a page ask)
-      const g = await mk(TS).gapInfo(ref, { press: true, always: true }), gr = await mk(TSR).gapInfo(ref, { press: true, always: true });
-      ok(!!g.gap && g.gap.copy === 'replaced' && !!g.fp, `LEG ⑨m: with a copy here and the note «replaced», the older-page road's gap says the cause — every answer that carries the gap carries «replaced»`, { fp: !!g.fp, gap: !!g.gap, copy: g.gap && g.gap.copy });
-      ok(verdictOf(!!gr.gap && gr.gap.copy === undefined), 'RED ⑨m (the note read only where no copy stands): the old copy\'s older pages served with no word', { fp: !!gr.fp, gap: !!gr.gap, copy: gr.gap && gr.gap.copy });
-      SS.noteHostUnanswered(sid, null, 'hk');
-    }
+    const g = await gone(HostManager, 'gone');
+    ok(g.threw === null && g.copyOld && g.note === 'replaced', 'LEG ⑨l: the slab rung saw another file and lost its whole read; the ssh rung answered «gone there» — the old copy goes back, and the note says what this fetch saw: «replaced»', g);
+    const gr = await gone(GoneForgets, 'gone-red');
+    ok(verdictOf(gr.note === null), 'RED ⑨l (the «gone there» return read as an answer that forgets): the note gone, the old copy drawn untagged', gr);
   }
   ok(verdictOf(/'test-codex-zst'/.test(read('scripts/ci.mjs'))), '⑨ rides this suite\'s row in the release gate');
 }
