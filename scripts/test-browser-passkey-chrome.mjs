@@ -1313,7 +1313,7 @@ try {
   }
   // B-23e3 THE RACE ON THE OWED ROAD (主开发 r10145 / r10161, r10785, r10853; r10891: «reshape it on that road and say what it now
   // measures»; its tiny follow r10966 R1–R4). A same-origin popup's first page is HELD by this suite's server until the watch says that
-  // popup's arm is OWED (one of its four calls unanswered within its bound: rows 2917/2918), then released: the popup commits while the arm is
+  // popup's READINESS is OWED — r10978: its first Page.enable OR one of its arm's calls, whichever the held load blocks, said by name (one of its four calls unanswered within its bound: rows 2917/2918), then released: the popup commits while the arm is
   // owed, the browser answers, and the SAME arm goes on — the product's own road, no test copy. Its ask is sent once the hub says this arm's
   // reporter stands on its document; its REPORTS PER EVENT are counted (by tab, context, kind and id). Three worlds:
   //   GREEN (the product) — PREMISES (named NOT FORMED when one never comes, counted APART: r10966 R2): the arm owed; the popup's commit
@@ -1364,12 +1364,13 @@ try {
         if (lateOf(op)) { pop.close(); return { notFormed: lateOf(op) }; }
         const opener = op && op.result && op.result.result ? String(op.result.result.value) : `no answer (${JSON.stringify(op && (op.error || op.result && op.result.exceptionDetails) || null).slice(0, 200)})`;
         const tabOf = () => [...wt.targets.values()].find((x) => x.opener === pop.id) || null;
-        // the page held until the popup's arm is OWED — or, on the release's copy (RED), until its arm ENDED at the bound
-        const atOwed = await until(() => { const x = tabOf(); return x && x.pk.armOwed ? x : null; }, 20000);
+        // the page held until the popup's READINESS is OWED (r10978): its first Page.enable, or one of its arm's calls — whichever the held load blocks
+        const atOwed = await until(() => { const x = tabOf(); return x && (x.pk.armOwed || (x.enableOwed && !x.enabled)) ? x : null; }, 20000);
         const t = atOwed || tabOf();
         const sid0 = t ? t.sid : null;   // r10976: the popup's session, taken at the owed moment (the page closes itself after its ask, and its detach clears t.sid)
         const heldN = RACE_HOLD.held, armedHeld = !!(t && t.pk.armed && !t.pk.arming);   // the measure beside a NOT FORMED (r10966 R1)
-        const owedCall = t && t.pk.armOwed ? t.pk.armOwed.method : null;
+        const owedRoad = !atOwed ? null : t.pk.armOwed ? 'arm' : 'enable';   // r10978: WHICH call the held load blocked — said, both roads judged
+        const owedCall = owedRoad === 'arm' ? t.pk.armOwed.method : owedRoad === 'enable' ? 'Page.enable' : null;
         const door = t && atOwed ? await W.dialogs.whenArmed(W.prof.id, t.targetId, { ms: 1000 }) : null;   // r10966 R4: asked with the second it is given
         const lv = W.dialogs.passkeyIn(W.prof.id, null, { late: true }), cause = lv.why || lv.state;   // what the tab says while held: «arm-owed» (the release: no cause)
         // every main-frame commit of the popup heard, with whether its arm was out then and the commit REMEMBERED (keptOwed)
@@ -1377,7 +1378,7 @@ try {
         onMsg = (d) => { try { const m = JSON.parse(String(d)); const f = m.method === 'Page.frameNavigated' && m.params && m.params.frame; if (t && f && m.sessionId === t.sid && String(f.id) === String(t.targetId) && !f.parentId) commits.push({ arming: !!t.pk.arming, owed: !!t.pk.armOwed, kept: !!t.pk.keptOwed }); } catch { /* */ } };
         if (t) wt.ws.on('message', onMsg);   // after the watch's own listener: its state as the watch left it
         RACE_HOLD.on = false; for (const f of RACE_HOLD.wait.splice(0)) f();   // the page goes now: it commits while the arm is owed
-        const committed = t && atOwed ? await until(() => (commits.length ? commits[0] : null), 15000) : null;
+        const committed = t && owedRoad === 'arm' ? await until(() => (commits.length ? commits[0] : null), 15000) : null;   // on the enable road the tab hears no commit before its enable's answer
         const armEnded = t && atOwed ? await until(() => (t.pk.armDone && !t.pk.arming ? true : null), 15000) : null;
         const armed = !!(t && t.pk.armed);
         const road = t && t.pk.keptRun ? await Promise.race([Promise.resolve(t.pk.keptRun).catch(() => ({ threw: true })), sleep(10000).then(() => ({ late: true }))]) : null;
@@ -1391,15 +1392,15 @@ try {
         await sleep(300);   // a second report of the end, if one comes, lands
         const rep = t ? reportsOf(t.targetId, t0) : null;
         const mine = t ? puts.filter((x) => x.sid === sid0 && String(x.frameId) === String(t.targetId)) : [];
-        const look = t ? { url: String(t.url || '').slice(0, 60), enabled: !!t.enabled, held: t.heldAt ? 'held' : '', armed: !!t.pk.armed, arming: !!t.pk.arming, armDone: !!t.pk.armDone, owed: t.pk.armOwed ? t.pk.armOwed.method : null, ctxs: [...t.pk.ctxs], ctl: t.pk.ctl.size, commits, held: heldN } : { pop: String(pop.id).slice(0, 8), held: heldN, tabs: [...wt.targets.values()].map((x) => ({ id: String(x.targetId).slice(0, 8), opener: x.opener ? String(x.opener).slice(0, 8) : null, url: String(x.url || '').slice(0, 40) })) };
+        const look = t ? { url: String(t.url || '').slice(0, 60), enabled: !!t.enabled, tabHeld: !!t.heldAt, enableOwed: !!t.enableOwed, armed: !!t.pk.armed, arming: !!t.pk.arming, armDone: !!t.pk.armDone, owed: t.pk.armOwed ? t.pk.armOwed.method : null, ctxs: [...t.pk.ctxs], ctl: t.pk.ctl.size, commits, heldRequests: heldN } : { pop: String(pop.id).slice(0, 8), heldRequests: heldN, tabs: [...wt.targets.values()].map((x) => ({ id: String(x.targetId).slice(0, 8), opener: x.opener ? String(x.opener).slice(0, 8) : null, url: String(x.url || '').slice(0, 40) })) };
         const armLine = (W.journal.find((x) => /did not arm on a tab|got no answer within/.test(x.m)) || {}).m || null;   // r10837 (A): the arm's own journal line, whole
         // r10966 R1: NOT FORMED only for a PREMISE that never came; where the arm was never owed, the measure beside it says which
         const never = !heldN ? `the hold itself did not form (the popup never asked for its page within 20 s; ${heldN} request(s) held)` : t && !t.enabled && !t.pk.arming && !t.pk.armDone ? 'the held first load blocked the popup\'s Page.enable itself, so its arm never began (enable\'s bound 5 s, a held tab re-asked after 30 s): which command the load blocks is a race the scene does not set' : armedHeld ? 'the browser answered every arm call in time while the page was held (no call owed: this Chrome gives the scene no race — the one case it is retired on)' : 'the arm was neither owed nor ended within 20 s while the page was held';
-        const notFormed = !t ? 'no popup tab was tracked' : !atOwed ? never : !committed ? 'the popup never committed within 15 s of the release' : !armEnded ? 'the browser never answered the owed call within 15 s of the release (the tab said its cause meanwhile)' : null;
+        const notFormed = !t ? 'no popup tab was tracked' : !atOwed ? never : owedRoad === 'arm' && !committed ? 'the popup never committed within 15 s of the release' : !armEnded ? (owedRoad === 'enable' && t.enableOwed ? 'the browser never answered the owed enable within 15 s of the release (the tab said its cause meanwhile)' : 'the browser never answered the owed call within 15 s of the release (the tab said its cause meanwhile)') : null;
         // the ROWS OF THE LAW, once the premises came (GREEN and MEASURE): what the product did on the owed road
-        const law = !notFormed ? { kept: !!(committed && committed.arming && committed.kept), armed, stands: !!stands } : null;
+        const law = !notFormed ? { road: owedRoad, kept: owedRoad === 'arm' ? !!(committed && committed.arming && committed.kept) : null, armed, stands: !!stands } : null;   // r10978: «the commit remembered» is the arm road's row only
         const askNF = !notFormed && law.armed && law.stands ? (!jp ? (lateOf(jp0) || 'no race popup page') : lateOf(sent) ? lateOf(sent) : !end ? 'the popup\'s ask never ended (8 s)' : null) : null;   // the ask's premises, read only where the law let it be sent
-        out = { notFormed, askNF, law, opener, owedCall, door: door ? `${door.armed ? 'armed' : 'not armed'}${door.owed ? ', owed' : ''}: ${door.why || ''}` : null, cause, ...(notFormed || askNF ? { look } : {}), armLine, road: road ? (road.owed ? 'still owed' : road.late ? 'late' : road.threw ? 'threw' : road.outer === 1 && road.stale === 1 ? 'ran (a second put asked)' : JSON.stringify(road).slice(0, 80)) : 'none', lateMs, puts: mine.length, armPut: mine.some((x) => x.road === 'arm'), afterPut: mine.some((x) => x.road === 'after'), end: end ? end.v : null, ...(rep || {}) };
+        out = { notFormed, askNF, law, opener, owedRoad, owedCall, door: door ? `${door.armed ? 'armed' : 'not armed'}${door.owed ? ', owed' : ''}: ${door.why || ''}` : null, cause, ...(notFormed || askNF ? { look } : {}), armLine, road: road ? (road.owed ? 'still owed' : road.late ? 'late' : road.threw ? 'threw' : road.outer === 1 && road.stale === 1 ? 'ran (a second put asked)' : JSON.stringify(road).slice(0, 80)) : 'none', lateMs, puts: mine.length, armPut: mine.some((x) => x.road === 'arm'), afterPut: mine.some((x) => x.road === 'after'), end: end ? end.v : null, ...(rep || {}) };
         if (jp) jp.close();
         pop.close();
       } finally {
@@ -1410,11 +1411,11 @@ try {
       return out;
     };
     const sayWhy = (name, x) => { if (x && (x.notFormed || x.askNF)) say(`THE RACE ${name} (a READING): the opener said «${x.opener || '-'}»; the arm's own journal line: ${x.armLine || 'none (the watch said nothing of this arm)'}; the watch saw ${JSON.stringify(x.look || null)}`); };
-    const sayRoad = (x) => `the owed call ${x.owedCall || '-'}; the door said «${x.door || '-'}»; the tab said «${x.cause}» while owed; the remembered commit's road: ${x.road}; ${x.lateMs !== undefined ? `the reach put the hook into the running document (late, ${x.lateMs === null ? 'age unknown' : x.lateMs + ' ms'})` : 'the document was hooked from its start'}; ${x.puts} reporter put(s) on the popup's frame (${[x.armPut ? 'the arm\'s reach' : '', x.afterPut ? 'after the arm' : ''].filter(Boolean).join(' and ') || 'none'})`;
+    const sayRoad = (x) => `the ${x.owedRoad || '-'} road (r10978), the owed call ${x.owedCall || '-'}; the door said «${x.door || '-'}»; the tab said «${x.cause}» while owed; the remembered commit's road: ${x.road}; ${x.lateMs !== undefined ? `the reach put the hook into the running document (late, ${x.lateMs === null ? 'age unknown' : x.lateMs + ' ms'})` : 'the document was hooked from its start'}; ${x.puts} reporter put(s) on the popup's frame (${[x.armPut ? 'the arm\'s reach' : '', x.afterPut ? 'after the arm' : ''].filter(Boolean).join(' and ') || 'none'})`;
     // r10966 R1 / R2: the law's rows judged by their own names; a NOT FORMED counted apart (never a green, never a red of the law)
     const judgeLaw = (name, x) => {
-      ok(x.law.kept, `B-23e3 THE RACE, ${name} (r10891, r10966 R1): the popup's commit, heard while its arm was owed, is REMEMBERED (keptOwed)`, x);
-      ok(x.law.armed, `B-23e3 THE RACE, ${name} (r10891, r10966 R1): at the browser's answer the owed arm goes on to ARMED — never ended unarmed`, x);
+      if (x.law.road === 'arm') ok(x.law.kept, `B-23e3 THE RACE, ${name} (r10891, r10966 R1): the popup's commit, heard while its arm was owed, is REMEMBERED (keptOwed)`, x);
+      ok(x.law.armed, `B-23e3 THE RACE, ${name} (r10891, r10966 R1, r10978 — the ${x.law.road} road): at the browser's answer the owed ${x.law.road === 'enable' ? 'enable goes on to the arm, and the tab is' : 'arm goes on to'} ARMED — never left unarmed`, x);
       if (x.law.armed) ok(x.law.stands, `B-23e3 THE RACE, ${name} (r10081, r10966 R1): the arm's reporter STANDS on the popup's document`, x);
     };
     const g = await raceRun('race-green', null);
