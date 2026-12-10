@@ -197,10 +197,12 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
   const U = '0f5e1a00-0000-4000-8000-0000000017aa', WORD = 'quokkalantern';
   const typedScene = (sid) => {
     const s = { backend: 'claude', backendSessionId: sid, host: '', _normEpoch: 1, _normalizer: createMessageManager('claude', 'w-rk') };
-    s._normalizer.processLive({ type: 'user', message: { role: 'user', content: `where is the ${WORD}` }, msgId: 'w-rk1', timestamp: new Date().toISOString(), _fromWebui: true });
+    const raw = { type: 'user', message: { role: 'user', content: `where is the ${WORD}` }, msgId: 'w-rk1', timestamp: new Date().toISOString(), _fromWebui: true };
+    const rawJson = JSON.stringify(raw);   // its bytes before the normalizer reads it (the hash id is of them)
+    s._normalizer.processLive(raw);
     s._normalizer.processLive({ type: 'frame_stamp', msg_id: 'w-rk1', cli_uuid: U });
     const typed = s._normalizer.messages.find((m) => m.role === 'user');
-    return { s, typed, from: typed && typed.id, to: `w-rk:u:${U}` };
+    return { s, typed, rawJson, from: typed && typed.id, to: `w-rk:u:${U}` };
   };
   const wait = (ms) => new Promise((rr) => setTimeout(rr, ms));
   const until = async (fn, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await wait(5); } return false; };
@@ -238,15 +240,66 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
   const carried = await run({ tag: '7', reset: true });
   // in this tree a NEW cursor also HEALS a typed message's hash row where its record's row stands (row B-8685): that road covers this
   // scene too, so the red takes BOTH away — the owed moves thrown away AND the new cursor's heal left out
-  const NOCARRY = MUT.load('src/server/search-index.js', editAnchor(editAnchor(O1, '        const owed = cur ? { moves: cur.moves || [], redo: cur.redo || [], tries: cur.tries || 0 } : null;\n', '        const owed = null;\n', 'src/server/search-index.js'), 'walked: new Set(), heal: true, ...(owed', 'walked: new Set(), heal: false, ...(owed', 'src/server/search-index.js'), 'rk-nocarry');
+  const NOCARRY = MUT.load('src/server/search-index.js', editAnchor(editAnchor(O1, '        const owed = cur ? { moves: (cur.moves || []).filter(fits), redo: (cur.redo || []).filter(fits), tries: cur.tries || 0 } : null;\n', '        const owed = null;\n', 'src/server/search-index.js'), 'walked: new Set(), heal: true, ...(owed', 'walked: new Set(), heal: false, ...(owed', 'src/server/search-index.js'), 'rk-nocarry');
   const lost = !REDS ? null : await run({ Mod: NOCARRY, tag: '8', reset: true, green: false, redFact: (x, T) => !!T.s._searchIx && T.s._searchIx.epoch === 2 && x.stats().appended >= 2 });
   ok(J(carried.after) === J([`u:${U}`]) && (!REDS || (Array.isArray(lost.after) && lost.after.length === 2 && lost.after.some((h) => /^h:/.test(h)))),
     `a cursor replaced before the flush carries its owed move: found once (${J(carried.after)}); RED (the moves thrown away and the new cursor's heal left out): found ${REDS ? (Array.isArray(lost.after) ? lost.after.length : '?') : '(its red: the heavy twin test-global-search-reds)'} times (${REDS ? J(lost.after) : ''})`, { carried, lost });
+  // 主开发 r11211 W1 — THE CARRY ASKS THE NEW NORMALIZER: the history rebuilt before the flush mints the HASH id again (the ring's copy
+  // drawn first): the owed move is not carried — the message stays found once under the id its card holds. RED (carried unasked): the row
+  // moves to a key no card holds
+  const remint = async (Mod, tag) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-rk-w1${tag}-`));
+    const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 20 });
+    const sid = `0f5e1a00-0000-4000-8000-0000000017e${tag}`, T = typedScene(sid);
+    try {
+      x.noteLive(T.s);
+      await hitUntil(x, sid, (l) => l.length === 1, 3000);
+      CL.rekeyCard(T.s._normalizer, T.from, T.to, T.s);
+      x.noteRekeys(T.s, [{ from: T.from, to: T.to }]);
+      const mm2 = require(path.join(REPO, 'src/normalizers.js')).createMessageManager('claude', 'w-rk'); mm2.processLive(JSON.parse(T.rawJson));   // the rebuild re-mints the hash id (the same bytes)
+      T.s._normalizer = mm2; T.s._normEpoch = 2;
+      await until(() => !!T.s._searchIx && T.s._searchIx.epoch === 2, 3000);
+      await until(() => x.stats().rowsMoved !== undefined, 400);
+      return { held: mm2.messages.find((m) => m.role === 'user').id, after: await hitOf(x, sid) };
+    } finally { await x.close({ final: true }); }
+  };
+  const w1 = await remint(SI, '1');
+  const CARRYALL = !REDS ? null : MUT.load('src/server/search-index.js', editAnchor(O1, '        const fits = (x) => !!(x && mm.messageIndex && mm.messageIndex.has(x.to) && !mm.messageIndex.has(x.from));\n', '        const fits = () => true;\n', 'src/server/search-index.js'), 'rk-carryall');
+  const w1red = !REDS ? null : await remint(CARRYALL, '2');
+  ok(/:h:/.test(w1.held) && J(w1.after) === J([w1.held.slice(w1.held.indexOf(':') + 1)]) && (!REDS || w1red.after.includes(`u:${U}`)),
+    `a rebuild that mints the hash id again: the owed move not carried, the row stays under the id the card holds (${J(w1.after)}); RED (carried unasked): the row moved to an id no card holds, ${REDS ? J(w1red.after) : '(its red: the heavy twin)'}`, { w1, w1red });
+  // 主开发 r11211 W2 — A MOVE IN FLIGHT WHEN THE CURSOR IS REPLACED: its refusal is owed to the LIVE cursor, whose next flush drops the old
+  // row — found once. RED (owed to the cursor its closure captured): found twice
+  const SLOWREFUSE = MUT.write('src/search-index-worker.js', editAnchor(W1, "function rekeyMessages({ sid, host = '', moves = [] } = {}) {\n", "async function rekeyMessages({ sid, host = '', moves = [] } = {}) {\n  await new Promise((r) => setTimeout(r, 300)); throw new Error('the move refused late (a suite\\'s worker)');\n", 'src/search-index-worker.js'), 'rk-slowrefuse');
+  const inflight = async (Mod, tag) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-rk-w2${tag}-`));
+    const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 20, workerFile: SLOWREFUSE });
+    const sid = `0f5e1a00-0000-4000-8000-0000000017f${tag}`, T = typedScene(sid);
+    try {
+      x.noteLive(T.s);
+      await hitUntil(x, sid, (l) => l.length === 1, 3000);
+      CL.rekeyCard(T.s._normalizer, T.from, T.to, T.s);
+      x.noteRekeys(T.s, [{ from: T.from, to: T.to }]);
+      await until(() => !!T.s._searchIx && Array.isArray(T.s._searchIx.moves) && T.s._searchIx.moves.length === 0, 2000);   // the move is in flight
+      const mm2 = require(path.join(REPO, 'src/normalizers.js')).createMessageManager('claude', 'w-rk');
+      mm2.processLive({ type: 'user', uuid: U, message: { role: 'user', content: `where is the ${WORD}` }, timestamp: new Date().toISOString() });   // the history rebuilt: the record's key
+      T.s._normalizer = mm2; T.s._normEpoch = 2; x.noteLive(T.s);
+      const one = await hitUntil(x, sid, (l) => J(l) === J([`u:${U}`]), 3000);
+      return { after: Array.isArray(one) ? one : await hitOf(x, sid) };
+    } finally { await x.close({ final: true }); }
+  };
+  const w2 = await inflight(SI, '1');
+  // in this tree the live cursor (a NEW one) also HEALS a typed message's hash row where its record's row stands (row B-8685): that
+  // road covers this scene too, so the red takes BOTH away — the refusal owed to the captured cursor AND the new cursor's heal left out
+  const CAPTURED = !REDS ? null : MUT.load('src/server/search-index.js', editAnchor(editAnchor(O1, '  const liveCur = (session, cur) => { const live = session && session._searchIx; return live && live.mm === session._normalizer ? live : cur; };', '  const liveCur = (session, cur) => cur;', 'src/server/search-index.js'), 'walked: new Set(), heal: true, ...(owed', 'walked: new Set(), heal: false, ...(owed', 'src/server/search-index.js'), 'rk-captured2');
+  const w2red = !REDS ? null : await inflight(CAPTURED, '2');
+  ok(J(w2.after) === J([`u:${U}`]) && (!REDS || (w2red.after.length === 2 && w2red.after.some((m) => /^h:/.test(m)))),
+    `a move refused after the cursor was replaced is owed to the live cursor: found once (${J(w2.after)}); RED (owed to the captured cursor and the new cursor's heal left out): ${REDS ? J(w2red.after) : '(its red: the heavy twin)'}`, { w2, w2red });
   // (2) A MOVE THAT FAILS IS NOT SILENT: the worker refuses the move, the next flush drops the row and sends the card again under its
   // present id; RED (the fallback left out): the hit still names the hash key
   const REFUSE = MUT.write('src/search-index-worker.js', editAnchor(W1, "function rekeyMessages({ sid, host = '', moves = [] } = {}) {\n", "function rekeyMessages({ sid, host = '', moves = [] } = {}) {\n  throw new Error('the move refused (a suite\\'s worker)');\n", 'src/search-index-worker.js'), 'rk-refuse');
   const fellBack = await run({ workerFile: REFUSE, tag: '3' });
-  const NOFALL = MUT.load('src/server/search-index.js', editAnchor(O1, '() => { counts.moveFailed = (counts.moveFailed || 0) + moves.length; owe(session, cur, moves); });', '() => { counts.moveFailed = (counts.moveFailed || 0) + moves.length; });', 'src/server/search-index.js'), 'rk-nofall');
+  const NOFALL = MUT.load('src/server/search-index.js', editAnchor(O1, '() => { counts.moveFailed = (counts.moveFailed || 0) + moves.length; owe(session, cur, moves, flush); });', '() => { counts.moveFailed = (counts.moveFailed || 0) + moves.length; });', 'src/server/search-index.js'), 'rk-nofall');
   const silent = !REDS ? null : await run({ Mod: NOFALL, workerFile: REFUSE, tag: '4', green: false, redFact: (x) => (x.stats().moveFailed || 0) >= 1 });
   ok(hk(fellBack.before) && J(fellBack.after) === J([`u:${U}`]) && (!REDS || hk(silent.after)),
     `a refused move falls to «drop the row, send the card again» at the next flush: ${J(fellBack.after)}; RED (the fallback left out): ${REDS ? J(silent.after) : '(its red: the heavy twin test-global-search-reds)'} stays`, { fellBack, silent });
@@ -264,7 +317,7 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
       CL.rekeyCard(T.s._normalizer, T.from, T.to, T.s);
       x.noteRekeys(T.s, [{ from: T.from, to: T.to }]);
       const reached = await until(() => fact(x, T), 4000);
-      return { reached, left: x.stats().movesLeft || 0, said: said.filter((l) => /left to the next backfill/.test(l)), tries: T.s._searchIx.tries, owed: (T.s._searchIx.redo || []).length + (T.s._searchIx.moves || []).length };
+      return { reached, left: x.stats().movesLeft || 0, said: said.filter((l) => /let go — the old row stands until the search index is rebuilt/.test(l)), tries: T.s._searchIx.tries, owed: (T.s._searchIx.redo || []).length + (T.s._searchIx.moves || []).length };
     } finally { await x.close({ final: true }); }
   };
   const capped = await ceiling(SI, '1', (x) => (x.stats().movesLeft || 0) >= 1);

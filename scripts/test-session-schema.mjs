@@ -9,6 +9,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { hubFiles, NON_SESSION, sessionWrites } from './lib/session-writes.mjs';
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const require = createRequire(import.meta.url);
 const { SESSION_FIELDS } = require(path.join(REPO, 'src/session-schema.js'));
@@ -17,60 +18,10 @@ const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`o
 
 // The server-side files that hold session objects. Client-side (src/lib) uses
 // its own window/session mirrors — different objects, not in scope.
-const FILES = [
-  'server.js', 'src/ws-handler.js', 'src/ws-create.js', 'src/normalizers.js', // normalizers: the rebuild gate writes _rebuildQueue/_rebuildPromise (2.369.16)
-  'src/routes/sessions.js', 'src/agent-routes.js', 'src/usage-routes.js',
-  'src/harnesses/codex-quota.js', // the live quota read's waiters (_codexLimitsWaiters) moved here from the pool engine (lane dc-pool-quota)
-  'src/copied-from.js', // row B-98ea unit 3 (主开发 r11278 P2): the copied-from list's writer, called by the three stdout parsers (_forkAdopted)
-  ...fs.readdirSync(path.join(REPO, 'src/server')).filter((f) => f.endsWith('.js')).map((f) => 'src/server/' + f),
-  ...fs.readdirSync(path.join(REPO, 'src/server/stdout')).filter((f) => f.endsWith('.js')).map((f) => 'src/server/stdout/' + f), // S5: the per-protocol stdout consumers (owner 'stdout')
-];
-
-// THE DETECTOR READS ANY RECEIVER (design-account-hardening §4.4f, 2026-09-08).
-// It used to match `session._x =` / `sess._x =` only — and the live session
-// object is passed around as `s`, `s2`, `sessionObj`, … everywhere, so eight
-// real fields were invisible to it, including `s._lastStopNudge`: the sole
-// rate limiter on the largest measured automatic spender in the product (550
-// Stop-nudge mini-turns in 3 days on this instance). A blackboard guard that
-// only sees one spelling of the blackboard is not a guard.
-//
-// Widening to "any identifier" also catches receivers that are NOT sessions
-// (ws clients, plugin records, the `data` payload of a create), so those are
-// an ALLOWLIST WITH A REASON, in the shape every other census in this repo
-// uses: an entry that stops matching anything FAILS too, so the list cannot
-// quietly grow stale around a field that became a session field.
-const NON_SESSION = [
-  { recv: 'global', why: 'the two global telemetry hooks (__vsEvent/__vsMetric) — the process, not a session' },
-  { recv: 'wss', why: 'the WebSocket SERVER (heartbeat pulse/timer) — src/server/ws-heartbeat.js' },
-  { recv: 'ws', why: 'one WebSocket CLIENT connection (liveness), not the session it is attached to' },
-  { recv: 'client', why: 'the same client connection under its other local name (heartbeat misses)' },
-  { recv: 'rec', why: 'a PLUGIN registry record (crash timer / content-type warning) — src/server/plugin-loader.js' },
-  { recv: 'dm', why: 'a DeviceManager handle (dial pairing stream), not a session' },
-  { recv: 'locals', why: "express app.locals (the login-wake floor) — src/server/account-usage-routes.js" },
-  { recv: 'out', why: 'a response payload being assembled (the __global__ usage key), not a session' },
-  { recv: 'p', why: 'a workflow PHASE row while titles are being merged — src/routes/sessions.js' },
-  { recv: 'h', why: 'a workflow-watcher handle (announced-once latch) — src/server/usage-pool-engine.js' },
-  { recv: 'data', why: 'the ws CREATE payload (spawn-time hints: _placementModelHint, _effOutputStyle) — it is consumed at spawn and never stored on the session' },
-  { recv: 'spawnAccount', why: 'the resolved ACCOUNT record for one spawn (_hostSubReady), not a session' },
-  { recv: 'this', file: 'src/codex-session-store.js', why: 'a class instance\'s OWN field (its transcript reader and wrapper-meta classes) — a live session is a plain object, never `this`; scoped to that one file (主开发 r11625 S7)' },
-  { recv: 'fresh', why: 'the helper viewer\'s VIEW being built from disk (a MessageManager, src/ws-handler.js): its _heldIds, the ids it read, goes with the view (the helper watch, 主开发 r7440), not a session' },
-];
-const writes = new Map();   // field → Set(file) — SESSION fields
-const others = new Map();   // receiver → Set(field) — everything the allowlist covers
-for (const f of FILES) {
-  let src = '';
-  try { src = fs.readFileSync(path.join(REPO, f), 'utf-8'); } catch { continue; }
-  for (const m of src.matchAll(/\b([A-Za-z_$][\w$]*)\._([A-Za-z0-9_]+)\s*=[^=]/g)) {
-    const recv = m[1], field = '_' + m[2];
-    if (NON_SESSION.some((n) => n.recv === recv && (!n.file || n.file === f))) {
-      if (!others.has(recv)) others.set(recv, new Set());
-      others.get(recv).add(field);
-      continue;
-    }
-    if (!writes.has(field)) writes.set(field, new Set());
-    writes.get(field).add(f);
-  }
-}
+// THE DETECTOR READS ANY RECEIVER (design-account-hardening §4.4f, 2026-09-08) — scripts/lib/session-writes.mjs (moved there verbatim,
+// r11211 W4: test-card-lines §7 reads the same scan); its history stays with it
+const FILES = [...hubFiles(REPO), 'src/codex-session-store.js'];   // B-7e2d F8 (主开发 r11503): the codex capture's witness writes _ownWrapper and _codexWitness there (armCodexWitness) — read by this census (the train form: test-card-lines §7's wider scan keeps the hub's list)
+const { writes, others } = sessionWrites(REPO, FILES);
 const deadAllow = NON_SESSION.filter((n) => !others.has(n.recv));
 ok(deadAllow.length === 0,
   `every non-session receiver on the allowlist still exists (${NON_SESSION.length} entries)`,

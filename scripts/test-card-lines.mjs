@@ -30,6 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { scratch, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { hubFiles, sessionWrites } from './lib/session-writes.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -435,13 +436,23 @@ try {
       const written = new Set();
       for (const f of [...walkJs(path.join(REPO, 'src')), path.join(REPO, 'server.js')]) for (const m of fs.readFileSync(f, 'utf8').matchAll(/\bsession\.([A-Za-z_][A-Za-z0-9_]*) (?:=|\|\|=|\?\?=) /g)) written.add(m[1]);
       const registry = Object.keys(require(path.join(REPO, 'src/session-schema.js')).SESSION_FIELDS || {});
-      const FIELDS = new Set([...registry, ...written]);
+      // r11211 W4: THE SCHEMA SUITE's OWN ANY-RECEIVER SCAN (scripts/lib/session-writes.mjs) with the three forms more — a bracket write,
+      // Object.assign, a spread; the receivers those forms meet that are no session, each with its why (an entry that meets nothing is red)
+      const EXTRA = [
+        { recv: 'api', why: 'a store\'s answer object (feedback-store / feedback-forward: its _hold), not a session' },
+        { recv: 'e', why: 'an Error being thrown (conversation-deliver: _judgeThrew), not a session' },
+        { recv: 'byAccount', why: 'the usage pool\'s per-account map (its __global_codex__ key), not a session' },
+        { recv: 'setOf', why: 'the usage pool\'s per-account set map (its __global_codex__ key), not a session' },
+      ];
+      const scan = sessionWrites(REPO, hubFiles(REPO), { forms: 'all', extra: EXTRA });
+      const deadExtra = EXTRA.filter((n) => !scan.others.has(n.recv)).map((n) => n.recv);
+      const FIELDS = new Set([...registry, ...written, ...scan.writes.keys()]);
       const NO = CL.SESSION_NO_CARD || [], noNames = new Set(NO.map((r) => r[0]));
       const unclassed = (no) => [...FIELDS].filter((n) => !sessRows.has(n) && !no.has(n)).sort();
       const pick = NO.length ? NO[Math.floor(NO.length / 2)][0] : null, lessOneNo = new Set([...noNames].filter((n) => n !== pick));
-      ok(registry.length > 200 && written.size > 150 && J(unclassed(noNames)) === '[]' && NO.every((r) => typeof r[1] === 'string' && r[1].length > 3) && [...noNames].every((n) => !sessRows.has(n))
+      ok(registry.length > 200 && written.size > 150 && scan.writes.size > 40 && J(deadExtra) === '[]' && J(unclassed(noNames)) === '[]' && NO.every((r) => typeof r[1] === 'string' && r[1].length > 3) && [...noNames].every((n) => !sessRows.has(n))
          && !!pick && FIELDS.has(pick) && J(unclassed(lessOneNo)) === J([pick]),
-        `every session field the code makes (${registry.length} in the registry, ${written.size} written by the tree: ${FIELDS.size}) is a row (${sessRows.size}) or a «holds no card id» name with its why (${noNames.size})${unclassed(noNames).length ? ` — NEITHER: ${J(unclassed(noNames))}` : ''}; RED (the typed list without one name): it is named`, { unclassed: unclassed(noNames) });
+        `every session field the code makes (${registry.length} in the registry, ${written.size} written by the tree as session.<name>, ${scan.writes.size} by the schema suite's any-receiver scan with a bracket write, Object.assign and a spread: ${FIELDS.size}) is a row (${sessRows.size}) or a «holds no card id» name with its why (${noNames.size})${unclassed(noNames).length ? ` — NEITHER: ${J(unclassed(noNames))}` : ''}; RED (the typed list without one name): it is named`, { unclassed: unclassed(noNames) });
       const S2 = scene(), sb = require(path.join(REPO, 'src/server/session-brain.js')).create({ engine: {} });
       const sess = { _normalizer: S2.mm, sockName: 'w-s2', backend: 'claude', backendSessionId: SID, clients: new Map(), _normEpoch: 1 };
       const { broadcastToSession } = require(path.join(REPO, 'src/server/session-broadcast.js')).createSessionBroadcast({ log: { warn() { } } });
@@ -482,13 +493,23 @@ try {
     const rov = roOf(CVS);
     const oldEl = rov._elements.get('P:h:1');
     rov._rekeyCard?.('P:h:1', 'P:u:U');
-    const RO_RED = CVS.replace("      if (Number.isFinite(this._total) && this._total > 0) this._total--;\n    }", "      if (Number.isFinite(this._total) && this._total > 0) this._total--;\n      return;\n    }");
+    const RO_RED = CVS.replace("      this._dropFromWindow(from, i);\n    }", "      this._dropFromWindow(from, i);\n      return;\n    }");
     const roRed = roOf(RO_RED);
     roRed._rekeyCard?.('P:h:1', 'P:u:U');
     ok(!!dropSrc && RO_RED !== CVS && J(rov._messages.map((m) => m.id)) === J(['P:a', 'P:u:U']) && oldEl.removed && !rov._elements.has('P:h:1') && !rov._renderedMsgIds.has('P:h:1')
-       && rov._windowEnd === 9 && rov._total === 9 && rov._windowStart === 7 && rov._search._serverSearchResults[0].id === 'P:u:U' && rov._aimKey === 'm:P:u:U|the words' && J(rov.stale) === '[]'
+       && rov._windowEnd === 10 && rov._total === 10 && rov._windowStart === 7 && rov._search._serverSearchResults[0].id === 'P:u:U' && rov._aimKey === 'm:P:u:U|the words' && J(rov.stale) === '[]'
        && roRed._search._serverSearchResults[0].id === 'P:h:1' && roRed._aimKey === 'm:P:h:1|the words',
-      `a read-only view holding both ids: the old card dropped in place by the real helper (${J(rov._messages.map((m) => m.id))}), the window ${rov._windowStart}..${rov._windowEnd} of ${rov._total} (one fewer), the kept hit and the aim move (${rov._search._serverSearchResults[0].id}); RED (the branch ends at the drop): they keep ${roRed._search._serverSearchResults[0].id}`, { rov: rov._messages, roRed: roRed._search });
+      `a read-only view holding both ids: the old card dropped in place by the real helper (${J(rov._messages.map((m) => m.id))}), the window ${rov._windowStart}..${rov._windowEnd} of ${rov._total} (kept: a slab read counted both, r11211 W5), the kept hit and the aim move (${rov._search._serverSearchResults[0].id}); RED (the branch ends at the drop): they keep ${roRed._search._serverSearchResults[0].id}`, { rov: rov._messages, roRed: roRed._search });
+    // 主开发 r11211 W5 — WHICH ROAD A READ-ONLY VIEW's TWIN TAKES: none today. A view-only window attaches under its own id (viewIdFor:
+    // never the live conversation's, so no live op of it — the `lines` op among them — reaches the view), and the tail hold that replays a
+    // held create (the only road to a twin) opens only on a send, which a read-only view never makes
+    {
+      const AM = read('src/lib/agent-meta.js');
+      const viewId = (() => { try { const m = AM.match(/export function viewIdFor\([^)]*\)\s*\{([^}]*)\}/); return m ? m[1] : ''; } catch { return ''; } })();
+      const sendOnly = (CVS.match(/jumpToBottom\(\{[^}]*send: true/g) || []).length;
+      ok(/`view-\$\{/.test(viewId) && sendOnly >= 1 && /const hold = this\._tailHold \|\| \(this\._tailHold = \{ ops: \[\] \}\);/.test(CVS) && /if \(this\._readOnly\)/.test(CVS),
+        `no road gives a read-only view a twin today: a view-only window's id is its own (viewIdFor: ${viewId.trim().slice(0, 60)}), the tail hold opens on a send (${sendOnly} send road(s)), and a read-only view sends nothing — its drop in place keeps the count a slab read made`);
+    }
     // 主开发 r11038 S4 — THE COUNT ROW: a re-keyed record's key is counted, so a later mint of that key in this conversation draws «.1» — a
     // second card, never the re-keyed card's id. RED (the count row left out): the same id minted twice
     const countScene = (rows) => {
