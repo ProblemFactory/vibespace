@@ -15,6 +15,7 @@ import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname;
 const S = require('../src/browser-serve.js');
@@ -76,7 +77,7 @@ function machine(name, { platform = 'linux', env = {}, files = [], dirs = {}, cl
   const fset = new Set(files);
   const runtime = {
     launch: async (ns) => { st.launches.push(ns); if (st.failSay) return { ok: false, code: 1, stdout: JSON.stringify({ success: false, error: st.failSay }) + '\n', stderr: '', json: { success: false, error: st.failSay }, error: 'Command failed: agent-browser open about:blank' }; if (st.noChrome) return { ok: false, stderr: '✗ No Chrome binary found. Run `agent-browser install` to download Chrome from Chrome for Testing.' }; st.running.set(ns, true); return { ok: true }; },
-    info: async (ns) => ({ active: !!st.running.get(ns), pid: st.running.get(ns) ? 4194301 : null, socketDir: null, version: '0.38.1' }),
+    info: async (ns) => ({ active: !!st.running.get(ns), pid: st.running.get(ns) ? noProcessPid(1) : null, socketDir: null, version: '0.38.1' }),
     cdpUrl: async (ns) => (st.running.get(ns) ? { ok: true, url: `ws://127.0.0.1:${CDP_PORT}/devtools/browser/x` } : { ok: false, raw: { error: 'not running' } }),
     closeAll: async (ns) => { st.running.delete(ns); return { ok: true }; },
   };
@@ -181,7 +182,7 @@ console.log('— ②b the structured stop: the outcome in fields, the gate, the 
   const SF = 'bp-5f5f0e79', place = S.placeOf(m.bs, SF);
   fs.mkdirSync(place.dir, { recursive: true });
   const stopWith = (rt) => S.runBrowserServeOp({ ...m.bs, runtime: { ...m.bs.runtime, ...rt }, stopGraceMs: 50 }, 'stop', { profileId: SF, facts: true });
-  const DEAD = 4194301;   // a pid no process holds (the stand-in daemon is gone the moment its close runs)
+  const DEAD = noProcessPid(1);   // a pid no process holds (past the kernel's limit, r11152: the stand-in daemon is gone the moment its close runs)
   const sStopped = await stopWith({ info: async () => ({ active: true, pid: DEAD }), closeAll: async () => ({ ok: true }) });
   const sSurvived = await stopWith({ info: async () => ({ active: true, pid: process.pid }), closeAll: async () => ({ ok: true }) });   // a pid that lives on (this suite's own: the op never signals)
   const sFailed = await stopWith({ info: async () => ({ active: true, pid: process.pid }), closeAll: async () => ({ ok: false, stderr: 'close --all: the daemon did not answer' }) });

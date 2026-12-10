@@ -20,6 +20,7 @@ import { scratch } from './scratch.mjs';
 import { markTimedOut } from './lib/timed-out.mjs'; // the flake census r2: a wait that runs out SAYS so
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 import { endChild, endId, idOf } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own X servers ended SIGTERM first, by identity
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -283,10 +284,10 @@ console.log('§4 r2 — spawns are awaited, a probe is not a guarantee, a socket
   const members = D.sessionMembers(lead.pid);
   ok(ident.readSid(lead.pid) === lead.pid && members.length === 2 && verdictOf(members.includes(lead.pid)), `a detached leader is its own session (sid == pid) and the census holds it + the child it forked (${members.join(', ')})`);
   const kid = members.find((m) => m !== lead.pid);
-  ok(gateOf(D.environHas(kid, marker)) && !D.environHas(kid, 'VIBESPACE_DESKTOP_APP=other') && !D.environHas(999999, marker), 'the forked child INHERITED the session marker; a different id / a dead pid do not carry it');
+  ok(gateOf(D.environHas(kid, marker)) && !D.environHas(kid, 'VIBESPACE_DESKTOP_APP=other') && !D.environHas(noProcessPid(0), marker), 'the forked child INHERITED the session marker; a different id / a dead pid do not carry it');
   const ss = await D.sessionSample(members);
   ok(gateOf(ss) && ss.pids === 2 && ss.memBytes > 0 && ss.memMetric === 'pss' && ss.rssBytes >= ss.memBytes && verdictOf(Number.isFinite(ss.cpuTicks)), `sessionSample sums the members (2 pids answered, ΣPss ${ss && ss.memBytes} ≤ ΣVmRSS ${ss && ss.rssBytes} — shared pages counted once)`, ss);
-  ok(await D.sessionSample([]) === null && await D.sessionSample([999999]) === null, 'no member answers ⇒ null (no evidence, never zero)');
+  ok(await D.sessionSample([]) === null && await D.sessionSample([noProcessPid(0)]) === null, 'no member answers ⇒ null (no evidence, never zero)');
   const plain = spawn('sleep', ['30'], { stdio: 'ignore' });
   ok(D.sessionMembers(plain.pid).length === 0, 'a NON-detached child is not a session leader — its own pid names no session');
   plain.kill('SIGKILL');

@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { endDaemonsAndWait } from './scratch.mjs';
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(dir, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-m34-'));
@@ -116,7 +117,7 @@ console.log('— M3.3 discovery: raw-facts snapshot + dirty push —');
   await new Promise((r) => setTimeout(r, 200));
   fs.writeFileSync(path.join(fakeHome, '.claude', 'sessions', fakeClaude.pid + '.json'), JSON.stringify({ pid: fakeClaude.pid, sessionId: 'live-1', cwd: PROJ_CWD }));
   fs.writeFileSync(path.join(fakeHome, '.claude', 'sessions', process.pid + '.json'), JSON.stringify({ pid: process.pid, sessionId: 'pid-reused-1', cwd: PROJ_CWD }));
-  fs.writeFileSync(path.join(fakeHome, '.claude', 'sessions', '999999.json'), JSON.stringify({ pid: 999999, sessionId: 'dead-1', cwd: PROJ_CWD }));
+  fs.writeFileSync(path.join(fakeHome, '.claude', 'sessions', noProcessPid(0) + '.json'), JSON.stringify({ pid: noProcessPid(0), sessionId: 'dead-1', cwd: PROJ_CWD }));   // r11152: a dead CLI's lock under a number no process can hold
   fs.writeFileSync(path.join(fakeHome, '.claude', 'projects', PROJ_DIR, 'aaaa.jsonl'), '{"type":"user"}\n');
   const snap = await dm.discoverySnapshot();
   check('live claude lock reported; dead AND pid-reused locks filtered', snap.locks.length === 1 && snap.locks[0].sessionId === 'live-1', JSON.stringify(snap.locks));

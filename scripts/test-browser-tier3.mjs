@@ -44,6 +44,7 @@ import { spawn, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 const require = createRequire(import.meta.url);
 
 let pass = 0, fail = 0;
@@ -171,7 +172,7 @@ console.log('§3 THE ENGINE over a fake keeper + a fake helper + the routes, and
   // two live processes: one "foreign" (an app on the user's desktop), one "ours" (a keeper record)
   const foreign = spawn('sleep', ['300'], { stdio: 'ignore' }); children.add(foreign);
   const oursProc = spawn('sleep', ['300'], { stdio: 'ignore' }); children.add(oursProc);
-  const FOREIGN = foreign.pid, OURS = oursProc.pid, DEAD = 4194300; // a pid no process holds (PID_MAX-ish) — listed by the bus, not alive
+  const FOREIGN = foreign.pid, OURS = oursProc.pid, DEAD = noProcessPid(0); // a pid no process holds (past the kernel's limit, r11152) — listed by the bus, not alive
   const logFile = path.join(dir, 'helper.log');
   const helper = path.join(dir, 'fake-helper.js');
   fs.writeFileSync(helper, `

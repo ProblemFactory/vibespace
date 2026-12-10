@@ -51,6 +51,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -89,7 +90,7 @@ function registry(N, { live = false, extra = [], dirMark = false } = {}) {
     const dir = dirMark ? path.join(dataDir, 'eph', 'vs-' + key) : null;   // the field's shape: a scratch directory under the suite's root
     if (dir) fs.mkdirSync(dir, { recursive: true });
     profiles.push(B.newProfileRecord({ id, label: `(ephemeral) Chat child ${i}`, dir, ephemeral: true, owner: { kind: 'conversation', id: key }, now: 1790000000000 }));
-    browsers[id] = live ? { profileId: id, state: 'ready', pid: 4100000 + i, starttime: 1, cdpUrl: null, ns: 'vs-' + key, startedAt: 1790000000000 }
+    browsers[id] = live ? { profileId: id, state: 'ready', pid: noProcessPid(i), starttime: 1, cdpUrl: null, ns: 'vs-' + key, startedAt: 1790000000000 }
       : { profileId: id, state: 'stopped', pid: null, starttime: null, cdpUrl: null, ns: 'vs-' + key, startedAt: 1790000000000, endedAt: 1790000001000, stoppedBy: 'idle', lastError: null };
     if (dirMark) browsers[id].mark = `vsk-sweep-${dirN}-${i}`;   // and its launch mark (the reap scans /proc for it)
   }
@@ -230,7 +231,7 @@ console.log('— ⑤ F1: a record whose conversation is carried again before its
   let backAt = 0;
   const s = await sweep(K, dataDir, { stallMs: 0, onRemoved: (n, k) => { if (n === 1) { backAt = n; k._reg().leases.push({ profileId: KEEP, browserKey: KEEP_KEY, sessionId: 'sess-back', targetId: null, since: Date.now(), input: 'agent', viewers: 0, carrierLostAt: null, alias: 'ephemeral' }); } } });
   const reg = s.k._reg(); const rec = reg.browsers[KEEP];
-  ok(backAt === 1 && s.removed === 19 && s.left === 1 && !!s.k.profile(KEEP) && gateOf(rec) && rec.state === 'ready' && rec.pid === 4100005 && s.closes === 0, 'among 20 orphans, the one whose lease came back after the first removal (before its own step) is KEPT — its browser record untouched (still `ready`, its pid), no CLI start — and the other 19 go', { removed: s.removed, left: s.left, state: rec && rec.state, closes: s.closes });
+  ok(backAt === 1 && s.removed === 19 && s.left === 1 && !!s.k.profile(KEEP) && gateOf(rec) && rec.state === 'ready' && rec.pid === noProcessPid(5) && s.closes === 0, 'among 20 orphans, the one whose lease came back after the first removal (before its own step) is KEPT — its browser record untouched (still `ready`, its pid), no CLI start — and the other 19 go', { removed: s.removed, left: s.left, state: rec && rec.state, closes: s.closes });
 }
 
 console.log('— ⑥ F2: nothing of a carried conversation is ended by the sweep — a stall placed in the reap\'s window');
@@ -411,7 +412,7 @@ console.log('— ⑪ B-346d law 2: a daemon gone BEFORE its idle timeout is neve
     const profile = B.newProfileRecord({ id, label: `(ephemeral) law 2 #${i}`, dir: null, ephemeral: true, owner: { kind: 'conversation', id: key }, now: CLOCK - startedAgo });
     profile.lastVerbAt = CLOCK - lastAgo; profile.verbBeforeAt = CLOCK - beforeAgo;
     return { profile,
-      browser: { profileId: id, state: 'ready', pid: 4190000 + i, starttime: 1, cdpUrl: null, ns: 'vs-' + key, startedAt: CLOCK - startedAgo, idleMs: IDLE },   // a pid that names no process: its daemon is gone
+      browser: { profileId: id, state: 'ready', pid: noProcessPid(90000 + i), starttime: 1, cdpUrl: null, ns: 'vs-' + key, startedAt: CLOCK - startedAgo, idleMs: IDLE },   // a pid that names no process: its daemon is gone
       lease: { profileId: id, browserKey: key, sessionId: 'sess-law2-' + i, targetId: null, since: CLOCK - startedAgo, input: 'agent', viewers: 0, carrierLostAt: null, alias: 'ephemeral' } };
   };
   const E = [
