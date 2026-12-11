@@ -1205,6 +1205,10 @@ const accountBoundOf = (backend) => { try { return require('../harnesses').get(b
 const holdersStore = () => { try { return require('../server/conversation-holders.js').shared(); } catch { return null; } };
 const MOVING_NOW = 'This conversation\'s move to another account is not finished. Press Switch billing again to finish it, then resume it.';   // r11128 R10: a person's words
 const HOLDERS_UNREAD = 'The record of moved conversations cannot be read, so this conversation is not resumed until it can be.';
+// r11328 4: A MEMBER of a move in flight (a sub-agent its parent's row names) is refused naming ITS PARENT as the one to press — by the list's
+// title (never an id; none ⇒ the untitled words); the page says it in the reader's language (`i18n`)
+const MEMBER_MOVING = 'This is a sub-agent of «{parent}», whose move is not finished: press Switch billing on that conversation to finish it.';
+const MEMBER_MOVING_UNTITLED = 'This is a sub-agent of another conversation whose move is not finished: press Switch billing on that conversation to finish it.';
 function holderOf(backend, id) {
   if (!accountBoundOf(backend)) return null;
   const CH = holdersStore();
@@ -1212,7 +1216,18 @@ function holderOf(backend, id) {
   let h = null;
   try { h = CH.rowOf(backend || 'claude', id); } catch { return { refuse: HOLDERS_UNREAD, code: 'holders_unread' }; }
   if (!h) return null;
+  if (h.state === 'moving' && h.memberOf) {
+    const parent = heldTitleOf(backend, h.memberOf);
+    return parent ? { refuse: MEMBER_MOVING.replace('{parent}', parent), i18n: { key: MEMBER_MOVING, params: { parent } }, code: 'conversation-moving', accountId: h.holder }
+      : { refuse: MEMBER_MOVING_UNTITLED, code: 'conversation-moving', accountId: h.holder };
+  }
   return h.state === 'moving' ? { refuse: MOVING_NOW, code: 'conversation-moving', accountId: h.holder } : { accountId: h.holder, held: true };
+}
+/** r11328 4: a conversation's title as the list's rows name it (the last sweep's merged rows) → the title | '' (never its id) */
+function heldTitleOf(backend, id, rows = _heldRows) {
+  const k = `${backend || 'claude'}:${String(id || '').toLowerCase()}`;
+  const r = (rows || []).find((x) => x && `${x.backend || 'claude'}:${String(x.backendSessionId || x.sessionId || '').toLowerCase()}` === k);
+  return r && typeof r.name === 'string' ? r.name.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
 }
 /** the list's rows of an account-bound harness name the holder record's account (stopped rows only: a live row is its session's own
  *  account) — applied BEFORE the sweep's payload crosses into its worker (the assembler there never reaches the record); a record
@@ -1278,7 +1293,7 @@ const fillWords = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k]
 async function boundElsewhereOf(backend, id, accountId, opts = {}) {
   if (!accountBoundOf(backend) || !accountId) return null;
   const held = await heldAccountOfNow(backend, id, opts);
-  if (held && held.refuse && (held.code === 'conversation-moving' || held.code === 'holders_unread')) return { refuse: held.refuse, code: held.code, message: held.refuse, ...(held.accountId ? { accountId: held.accountId } : {}) };   // B-4373 slice 1a: whatever account is stated
+  if (held && held.refuse && (held.code === 'conversation-moving' || held.code === 'holders_unread')) return { refuse: held.i18n ? held.i18n.key : held.refuse, code: held.code, message: held.refuse, ...(held.i18n ? { params: held.i18n.params } : {}), ...(held.accountId ? { accountId: held.accountId } : {}) };   // r11328 4: a member's words keep their key and params   // B-4373 slice 1a: whatever account is stated
   if (!(held && held.accountId && held.accountId !== accountId)) return null;
   // r2: the account that holds it was DELETED — the deleted-account sentence, never «resume it on» an account that is gone
   // the B-f276 family (r3129 (6)): the accounts could not be read — the hold's words, never «deleted» over the empty list
@@ -1294,4 +1309,4 @@ async function boundElsewhereOf(backend, id, accountId, opts = {}) {
 /** B-a5a4 (1): a resume whose stored account is gone → {refuse} for an account-bound harness, else null (degrade, said). */
 const acctGoneOf = (backend) => (accountBoundOf(backend) ? { refuse: ACCT_GONE_BOUND } : null);
 
-module.exports = { holderOver, tmuxReaderVia, SWEEP_LATE_SAY_MS, SWEEP_ANSWER_MAX_BYTES, SWEEP_ROWS_IN_MAX, router, setup, mergeKeptStopped, sweepMerge, withSessionKey, heldAccountOf, heldAccountOfNow, acctGoneOf, boundElsewhereOf, ACCT_GONE_BOUND, BOUND_ELSEWHERE, warmthDiff, sendSessions, sweepPool, sessionRow, sessionRows, sweepStats: () => _sweepStats, sweepFails: () => (_sweepFailsOf ? _sweepFailsOf() : null), POLL_WAIT_MS, SWEEP_STALE_SAY_AFTER, _wfLookTestSeam: (o) => { Object.assign(_wfLookTest, o || {}); }, _sweepTestSeam: (o) => { Object.assign(_sweepTest, o || {}); if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, closeSweepPool: () => { if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, _noteSweptRows: (rows) => { _heldRows = rows; _sweptStopped = rows; }, keptSessions: () => (_keptRead ? _keptRead() : { rows: null, paused: false }), warmSessions: () => (_warmSweep ? _warmSweep() : Promise.resolve()) };
+module.exports = { heldTitleOf, holderOver, tmuxReaderVia, SWEEP_LATE_SAY_MS, SWEEP_ANSWER_MAX_BYTES, SWEEP_ROWS_IN_MAX, router, setup, mergeKeptStopped, sweepMerge, withSessionKey, heldAccountOf, heldAccountOfNow, acctGoneOf, boundElsewhereOf, ACCT_GONE_BOUND, BOUND_ELSEWHERE, warmthDiff, sendSessions, sweepPool, sessionRow, sessionRows, sweepStats: () => _sweepStats, sweepFails: () => (_sweepFailsOf ? _sweepFailsOf() : null), POLL_WAIT_MS, SWEEP_STALE_SAY_AFTER, _wfLookTestSeam: (o) => { Object.assign(_wfLookTest, o || {}); }, _sweepTestSeam: (o) => { Object.assign(_sweepTest, o || {}); if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, closeSweepPool: () => { if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, _noteSweptRows: (rows) => { _heldRows = rows; _sweptStopped = rows; }, keptSessions: () => (_keptRead ? _keptRead() : { rows: null, paused: false }), warmSessions: () => (_warmSweep ? _warmSweep() : Promise.resolve()) };

@@ -478,7 +478,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (data.resume && data.resumeId && !data.hostId && !data.accountId && !data.fork) {
             let held = null;
             try { held = await require('./routes/sessions').heldAccountOfNow(backend, data.resumeId); } catch { held = null; }   // B-a5a4 (3): before the first sweep too
-            if (held && held.refuse) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: held.code || 'resume-account-unknown', resumeId: data.resumeId, message: held.refuse })); break; }   // B-4373 slice 1a: a move in flight / a holder record not read, by its own code
+            if (held && held.refuse) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: held.code || 'resume-account-unknown', resumeId: data.resumeId, message: held.refuse, ...(held.i18n ? { i18n: held.i18n } : {}) })); break; }   // B-4373 slice 1a: a move in flight / a holder record not read, by its own code
             if (held && held.accountId) data.accountId = held.accountId;
             // 主开发 r7105 (B3): a bound resume whose holder nobody can tell is REFUSED BY NAME — «nothing said» is no account to start on
             if (boundResume && !data.accountId) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-holder-unknown', resumeId: data.resumeId, pool: boundResume, i18n: { key: i18nKey("The account that holds this conversation cannot be told yet — it is not resumed on another account; try again once the hub has read its accounts' conversations.") }, message: 'the account that holds this conversation cannot be told yet — it is not resumed on another account; try again once the hub has read its accounts\' conversations' })); break; }

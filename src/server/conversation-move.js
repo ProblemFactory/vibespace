@@ -49,12 +49,14 @@ const WORDS = Object.freeze({
   'move-in-progress': 'A move of it is already in progress.',
   'side-file': 'A file beside its database is left from its last run. Resume it on {from} and end it without sending anything, then move it.',
   'index-not-read': 'Its folder\'s index cannot be read, so its sub-agents cannot be told.',
-  'index-absent': '{from} has no index of its conversations yet, so its sub-agents cannot be told.',   // r11246 D5: absent, never «cannot be read»
+  'index-absent': '{from} has no index of its conversations yet, so its sub-agents cannot be told. Once it has one, press Switch billing again.',   // r11246 D5: absent, never «cannot be read»; r11328 (c): the press that finishes it
+  'index-busy': 'Its folder\'s index could not be read just now, so its sub-agents cannot be told. Try again in a minute.',   // r11328 (a): the moment's own failure
+  'link': 'A folder or file of this conversation is a link, so VibeSpace does not move it.',   // r11328 5: refused before anything reads through it
   // r11246 D9: what stands, and no promise past what was measured (the receiving index lists a sub-agent once a run there REACHED it — M8)
   'sub-agent-not-indexed': 'A sub-agent its history names is neither in {from}\'s index nor one its last move carried, so it cannot be moved whole.',
   'sub-agent-record-differs': 'Its history names a sub-agent whose own record gives another id, so it cannot be moved whole.',   // r11246 D4
   'sub-agent-record-unread': 'A record of its sub-agents in its history cannot be read, so it cannot be moved whole.',   // r11322 F2: stands until the program's files change
-  'sub-agent-list-failed': 'The list of its sub-agents could not be read just now, so it was not moved. Try again in a minute.',   // r11322 F2: the system's own failure of that moment
+  'sub-agent-list-failed': 'The list of its sub-agents could not be read just now. Try again in a minute.',   // r11322 F2: the system's own failure of that moment; r11328 (d): no «not moved» beside «cut partway»
   'member-own-conversation': 'Its folder\'s index lists one of its sub-agents as a conversation of its own, so it cannot be moved whole.',   // r11246 D6
   'member-under-other': 'Its folder\'s index lists one of its sub-agents under another conversation, so it cannot be moved whole.',   // r11246 D6
   'member-running': 'A sub-agent of it is running as a conversation of its own — stop it, then move it.',   // r11246 D8
@@ -75,6 +77,8 @@ const WORDS = Object.freeze({
   'finish-members': 'The move was cut partway, and its sub-agents cannot be moved whole now, so it cannot be finished. Part of it stands on {to}; it stays unfinished.',
   // r11322 F2: the same codes where what stands under the target is NOT known (a walk that did not finish, F1): no «press again» for them
   'finish-stays': 'The move that was cut stays unfinished; until it is finished it cannot be resumed.',
+  'finish-index-absent': '{from} has no index of its conversations yet, so the move that was cut cannot be finished now. Part of it stands on {to}; once {from} has one, press Switch billing again.',   // r11328 (c)
+  'finish-link': 'A folder or file of it is a link, so the move that was cut cannot be finished. Part of it stands on {to}; it stays unfinished.',   // r11328 5
   // r11205 N3: the codes no later press can clear (nothing of VibeSpace clears them while the row moves) — what stands, cleared by hand
   'finish-side-file': 'A file beside its database is left from a run of its program, so the move that was cut cannot be finished. It stays unfinished while that file is there.',   // r11214 P2: it is the vendor database's own journal — never «remove it by hand»
   'finish-sub-agent': 'Its folder\'s index now names it a sub-agent of another conversation, so the move that was cut cannot be finished. Part of it stands on {to}; it stays unfinished.',   // r11246: no hand act on the vendor's files
@@ -122,6 +126,7 @@ function outcomeOf(mode, r) {
 function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require('../harnesses').get(id),
   holders = () => require('./conversation-holders.js').shared(),
   heldNow = (backend, id) => require('../routes/sessions').heldAccountOfNow(backend, id),
+  titleOf = (backend, id) => require('../routes/sessions').heldTitleOf(backend, id),   // r11328 4: a conversation's title from the list's rows
   inFlight = (backend, id) => require('../ws-create.js').resumeInFlight(backend, id),
   keptOf = (key) => require('./boot-restore.js').keptRecordOf(key),
   follow = (key, to) => require('./boot-restore.js').followHolder(key, to),
@@ -145,10 +150,12 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   /** the FINISH cell «a refusal, under this» (r11177 K5): a code with its own true sentence; the codes no press clears say so (r11205 N3,
    *  r11246 D1 — the walk's refusals now reach this cell: every one of them says what stands) */
   const FINISH_WORDS = { running: 'finish-running', 'side-file': 'finish-side-file', 'is-sub-agent': 'finish-sub-agent', 'different-storage': 'finish-storage',
-    ...Object.fromEntries(['index-absent', 'index-not-read', 'sub-agent-not-indexed', 'sub-agent-record-differs', 'sub-agent-record-unread', 'member-own-conversation', 'member-under-other', 'too-many-children', 'children-too-deep'].map((c) => [c, 'finish-members'])) };
+    'index-absent': 'finish-index-absent', link: 'finish-link',   // r11328 (c), 5 — index-busy keeps the cell's own «press again later» (a)
+    ...Object.fromEntries(['index-not-read', 'sub-agent-not-indexed', 'sub-agent-record-differs', 'sub-agent-record-unread', 'member-own-conversation', 'member-under-other', 'too-many-children', 'children-too-deep'].map((c) => [c, 'finish-members'])) };
   /** r11322 F2: the walk's codes NO PRESS CLEARS (they stand until the vendor's files or index change, and no resume runs while the row moves) —
-   *  never told «press again» in any cell; index-not-read and sub-agent-list-failed may be the moment's own failure and keep it */
-  const NO_PRESS = new Set(['index-absent', 'sub-agent-not-indexed', 'sub-agent-record-differs', 'sub-agent-record-unread', 'member-own-conversation', 'member-under-other', 'too-many-children', 'children-too-deep']);
+   *  never told «press again» in any cell; r11328 (a): index-not-read is now the index that STANDS unreadable — index-busy and
+   *  sub-agent-list-failed are the moment's own failures and keep it; index-absent's own sentence names its press (c) */
+  const NO_PRESS = new Set(['index-absent', 'index-not-read', 'link', 'sub-agent-not-indexed', 'sub-agent-record-differs', 'sub-agent-record-unread', 'member-own-conversation', 'member-under-other', 'too-many-children', 'children-too-deep']);
   const answerOf = (ok, code, parts, extra = {}) => ({ ok, code, said: parts.map((x) => fill(x.key, x.params)).join(' '), parts, ...extra });
   /** a refusal before the child is asked (no row written): its words and «It stays on …» */
   const refuse = (code, p = {}, extra = {}) => answerOf(false, code, partsOf('code', p, code), extra);
@@ -238,7 +245,10 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     // r11084: a 'moving' row NO running move holds (a cut move) is SETTLED by this press, by the row's OWN direction, in this life
     let cut = null; try { cut = CH.rowOf(backend, conv); } catch { cut = null; }
     // r11246 D7: a MEMBER's id answers its parent's row — a sub-agent is never moved alone (its folder's index may not call it one)
-    if (cut && cut.memberOf) return answerOf(false, 'is-sub-agent', partsOf('code', {}, 'is-sub-agent-untitled'), { row: 'none' });
+    if (cut && cut.memberOf) {   // r11328 4: names its parent by the list's title (never an id; none ⇒ the untitled words)
+      let title = ''; try { title = String(titleOf(backend, cut.memberOf) || '').replace(/\s+/g, ' ').trim().slice(0, 80); } catch { title = ''; }
+      return answerOf(false, 'is-sub-agent', partsOf('code', { parent: title }, title ? 'is-sub-agent' : 'is-sub-agent-untitled'), { row: 'none' });
+    }
     if (cut && cut.state === 'moving') { running.set(k, { from: cut.from, to: cut.to }); return settle(CH, backend, conv, cut, String(to || '')); }
     let held = null; try { held = await heldNow(backend, conv); } catch { held = null; }
     if (held && held.code === 'conversation-moving') return refuse('move-in-progress');
@@ -278,7 +288,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       checked = r && Array.isArray(r.ids) ? r.ids : []; }
     if (liveAny(backend, checked)) return refuse('member-running', P);   // D8: the members the check found, before the row
     // law 2: the 'moving' row on disk BEFORE anything moves (a write that did not land is taken back in memory: r11128 R2)
-    const begun = await CH.beginMove(backend, conv, { from, to: target, wrapper: ids.wrapper || null, cli: ids.cli || null });
+    const begun = await CH.beginMove(backend, conv, { from, to: target, wrapper: ids.wrapper || null, cli: ids.cli || null, checked });   // r11328 1: the check's members, in the one write
     if (!begun.ok) return refuse(begun.code === 'move_in_progress' ? 'move-in-progress' : begun.code === 'not_durable' ? 'not-durable' : 'failed', P);
     // r11128 R4: the target read AGAIN after the row (the wait for a usage read can last half a minute)
     const notBack = () => { const b = backNot(CH, backend, conv); return answerOf(false, b.words === 'settled-meanwhile' ? 'settled-meanwhile' : 'unfinished', partsOf(b.words, { ...P, on: b.on ? nameOf(b.on) : '' }), { row: b.row }); };   // r11177 K2 / r11205 N5
@@ -302,7 +312,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     const first = named && named !== row.to ? [{ key: WORDS['finished-first'], params: P }] : [];
     const a = argsOf(backend, conv, row.from, row.to, { wrapper: row.wrapper, cli: row.cli }, row.set);   // r11246 D2: the last landing's set (beginMove kept it)
     if (!a) { await CH.sayMoving(backend, conv, 'an account of the move is gone'); return answerOf(false, 'unfinished', [{ key: WORDS.unfinished, params: P }], { settled: true, row: 'moving' }); }
-    if (liveAny(backend, row.set)) { await CH.sayMoving(backend, conv, 'a sub-agent of it is running as a conversation of its own'); return answerOf(false, 'member-running', [{ key: WORDS['finish-member-running'], params: P }], { settled: true, row: 'moving' }); }   // D8
+    if (liveAny(backend, [...(row.set || []), ...(row.checked || [])])) { await CH.sayMoving(backend, conv, 'a sub-agent of it is running as a conversation of its own'); return answerOf(false, 'member-running', [{ key: WORDS['finish-member-running'], params: P }], { settled: true, row: 'moving' }); }   // D8
     const r = await child('FINISH', a);
     const o = outcomeOf('FINISH', r);
     const { o: done, landed } = await apply(CH, backend, conv, o, r, row.to);
