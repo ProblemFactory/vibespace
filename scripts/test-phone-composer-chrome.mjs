@@ -492,12 +492,15 @@ console.log('\n⑦ row B-437e\'s follow (主开发 r11168): a refused send with 
     return { id: !!id, cleared, put, box: ta.value, sent: window.__sent.slice(-1)[0] || null };
   })()`);
   await r.ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
-  await r.ev('Promise.all(document.getAnimations().map((a) => a.finished)).then(() => true)');   // 主开发 r11186: the toast AT REST (its 0.18 s fade-in ended), never mid-fade
+  // 主开发 r11186: the toast AT REST — ITS OWN fade-in ended (toast-in, 0.18 s), never mid-fade. Never the page's every animation: the
+  // status bar's «thinking…» spinner runs for ever, and waiting on it hung the suite (its watchdog, the kit's read at fa43ad45a)
+  await r.ev('Promise.all([...document.querySelectorAll("#global-toasts .global-toast")].flatMap((e) => e.getAnimations()).map((a) => a.finished)).then(() => true)');
+  const toastOpacity = await r.ev('(() => { const e = document.querySelector("#global-toasts .global-toast"); return e ? getComputedStyle(e).opacity : null; })()');
   const toast = await r.ev(`(() => { const all = [...document.querySelectorAll('.toast, [class*="toast"]')].filter((e) => e.getBoundingClientRect().width > 0); return all.map((e) => e.textContent).join(' | '); })()`);
   await r.shot('refused-send-words-back-en-520.png', 640);
   r.close();
-  ok(`⑦ 520 en: a send the hub refused by name (send_failed) gives its words back IN FRONT of the words typed since, a blank line between — the box «${String(got.box).replace(/\n/g, '⏎')}»; the toast «${toast.slice(0, 200)}»; PNG refused-send-words-back-en-520.png`,
-    got.id && got.cleared && got.put === 'prefixed' && got.box === SENT + '\n\n' + SINCE && got.sent === SENT && toast.includes(putT || '\u0000') && toast.includes('EPIPE'), got);
+  ok(`⑦ 520 en: a send the hub refused by name (send_failed) gives its words back IN FRONT of the words typed since, a blank line between — the box «${String(got.box).replace(/\n/g, '⏎')}»; the toast «${toast.slice(0, 200)}», at rest (opacity ${toastOpacity}); PNG refused-send-words-back-en-520.png`,
+    got.id && got.cleared && got.put === 'prefixed' && got.box === SENT + '\n\n' + SINCE && got.sent === SENT && toast.includes(putT || '\u0000') && toast.includes('EPIPE') && toastOpacity === '1', { ...got, toastOpacity });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
