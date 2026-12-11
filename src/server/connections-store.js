@@ -70,7 +70,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
     const waiters = Array.isArray(r.waiters) ? r.waiters.filter((k) => typeof k === 'string' && k).slice(0, CM.LIMITS.waiters) : [];
     const heldBack = Array.isArray(r.heldBack) ? r.heldBack.filter((h) => h && typeof h === 'object' && v.row.env.includes(h.name) && !CM.declaredName(h.name) && CM.HELD_WHY.includes(h.why))
       .map((h) => ({ name: h.name, why: h.why, at: Number.isFinite(h.at) ? h.at : null })).slice(0, CM.LIMITS.env) : [];
-    return { id: r.id, ...v.row, lastReading, waiters, heldBack };
+    return { id: r.id, ...v.row, lastReading, waiters, heldBack, lastWake: CM.wakeOf(r.lastWake) };
   }
   function load(doc) {
     for (const id of rows.keys()) sync.delete(id);
@@ -150,6 +150,32 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       if (r.waiters.includes(c)) return true;
       r.waiters.push(c);
       while (r.waiters.length > CM.LIMITS.waiters) r.waiters.shift();
+      sync.set(r.id, mirror(r)); land();
+      return true;
+    },
+    /** U5 (r11266 (c), r11274 (g)): a waiter LEAVES BEFORE its wake is delivered, and its leaving is ON THE FILE first — so no
+     *  later reading, nor this hub after a restart, delivers to it again for that waiting → { ok: true } once landed;
+     *  { ok: false, why: 'not_waiting' } when it waits no more (another road took it); { ok: false, why: 'not_written' } where it
+     *  cannot be written (the store held unread; the landing failed — then it waits again in memory, as the file still says) */
+    takeWaiter(id, conversation) {
+      const r = rows.get(String(id)), c = String(conversation || '');
+      if (!r || !c || !r.waiters.includes(c)) return Promise.resolve({ ok: false, why: 'not_waiting' });
+      if (!hold.writable('a woken conversation')) return Promise.resolve({ ok: false, why: 'not_written' });
+      const at = r.waiters.indexOf(c);
+      r.waiters = r.waiters.filter((x) => x !== c);
+      sync.set(r.id, mirror(r));
+      return land().then((landed) => {
+        if (landed) return { ok: true };
+        const now0 = rows.get(r.id);
+        if (now0 && !now0.waiters.includes(c)) { now0.waiters.splice(Math.min(at, now0.waiters.length), 0, c); while (now0.waiters.length > CM.LIMITS.waiters) now0.waiters.shift(); sync.set(now0.id, mirror(now0)); }
+        return { ok: false, why: 'not_written' };
+      });
+    },
+    /** U5 (r11266 (d)): THE LAST WAKE's RESULT stands on the row (counts and when — never a conversation's name) → true when kept */
+    noteWake(id, res) {
+      const r = rows.get(String(id));
+      if (!r || !res || !hold.writable('a wake\'s result')) return false;
+      r.lastWake = CM.wakeOf(res);
       sync.set(r.id, mirror(r)); land();
       return true;
     },

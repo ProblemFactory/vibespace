@@ -20,6 +20,7 @@ const NOTIFICATION_SENDERS = Object.freeze([
   'Machines · ',          // src/exit-proxy.js (lane-pairing ⑥: "ran `…` on <machine> — exit 0 · 1.2 s", a display-only card in the calling chat)
   'VibeSpace apps',       // src/server/apps-engine.js FROM_NAME (Layer 0: the outcome of an app-install proposal, stashed for the proposer's next turn)
   'VibeSpace proposals',  // src/server/end-proposals.js FROM_NAME (lane login-request-card piece 3b: the person's answer to a proposal to end conversations / to let jobs wake them, stashed for the proposer's next turn)
+  'VibeSpace connections',   // src/server/connection-engine.js WAKE_FROM (row B-2565 U5: a connection signed in again, its waiting conversations told)
   'VibeSpace refresh',    // src/refresh-note.js REFRESH_FROM (lane refresh-live-sessions: the user's 「刷新所有活着的会话」 note, stashed for every live conversation's next turn)
 ]);
 

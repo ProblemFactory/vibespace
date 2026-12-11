@@ -218,7 +218,7 @@ try {
   ok(NOT_NOBODY(realWho) && realWho('in', null) === 'nobody' && realWho('in', { to: [{ kind: 'everyone' }] }) === 'some' && realWho('failed', { to: [{ kind: 'everyone' }] }) === 'unread',
     '④ r10989 MUST 3: before the grants mirror is in, or where its start failed (or the hub says its grants store is held), «who may use it» is NOT READ — never «No conversation may use it yet.»');
   ok(!NOT_NOBODY(todayWho), 'RED CONTROL (today\'s page: the mirror not yet in read as nobody)');
-  const PIN_STATES = (src) => has("import { recordState, rowRecord, whoState, grantRefusalKind } from './connections-dialog-model.js';", src) && has('const rec = rowRecord(ctx.record, r.id);', src)
+  const PIN_STATES = (src) => has("import { recordState, rowRecord, whoState, grantRefusalKind, lastWakeWords } from './connections-dialog-model.js';", src) && has('const rec = rowRecord(ctx.record, r.id);', src)
     && has("record: recordState(rec), grants: r.grantsRead === false || held ? 'failed' : mirror", src) && has("t('The record could not be read right now.')", src) && has("t('Who may use it could not be read.')", src) && has("t('Who may use it is not read yet.')", src)
     && has("if (ctx.canAct && (ws.kind === 'nobody' || ws.kind === 'some')) who.append(btn(t('Choose…')", src) && !has("t('No line yet.')", src) && (src.match(/t\('No run through VibeSpace’s command yet\.'\)/g) || []).length === 1;
   ok(PIN_STATES(page), '④ the page draws each read in its three states from the model; «Choose…» only where who-may-use-it was read; r10989 P1: «none» said ONCE a row');

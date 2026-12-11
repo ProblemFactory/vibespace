@@ -14514,6 +14514,8 @@ export default {
   "the waiting notices posted once the conversation could take them": "会話が受け取れるようになったときに送った待機中の通知",
   "a held channel digest the user chose to deliver now": "あなたが今すぐ届けることにした保留中のチャネル要約",
   "the resume of every conversation a usage limit or an overloaded model stopped": "使用上限やモデルの過負荷で止まったすべての会話の再開",   // lane auto-resume-bulk (lg-recovery U2): the bulk resume's producer words — a refusal of the batch names it
+  "the waiting conversations the user's sign-in press counted, woken once the sign-in was approved": "ユーザーのサインイン操作で数えられた待機中の会話（サインインの承認後に起こす）",   // row B-2565 U5 (lane bl-windows): the attended wake's producer words — a refusal names it
+  "a waiting conversation woken after a connection's sign-in nobody pressed for it": "誰も操作していない接続のサインイン後に起こされた待機中の会話",   // row B-2565 U5: its gated twin's words
   "Not handed over — turns nobody typed are switched off for {account}. The notices keep waiting.": "渡せませんでした——{account} では誰も入力していないターンがオフです。通知は待ち続けます。",
   "Not handed over — turns nobody typed are switched off for this instance. The notices keep waiting.": "渡せませんでした——このインスタンスでは誰も入力していないターンがオフです。通知は待ち続けます。",
   "Not handed over — {account} has used its {cap} turns nobody typed this hour; the next is free now — press again. The notices keep waiting.": "渡せませんでした——{account} はこの 1 時間で誰も入力していないターンを {cap} 回使い切りました。今は枠が空いています——もう一度押してください。通知は待ち続けます。",
@@ -17957,6 +17959,18 @@ export default {
   "The tool could not be started.": "ツールを起動できませんでした。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
   "VibeSpace could not save that yet — it tries again by itself.": "VibeSpace はまだ保存できていません — 自動でもう一度試します。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
   "Renew the sign-in…": "更新…",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "Renew · wakes 1 waiting conversation once approved (starts a turn)": "更新 · 承認後に待機中の会話 1 件を起こします（1 ターン始まります）",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "Renew · wakes {n} waiting conversations once approved (starts a turn each)": "更新 · 承認後に待機中の会話 {n} 件を起こします（それぞれ 1 ターン始まります）",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "Sign in · wakes 1 waiting conversation once approved (starts a turn)": "サインイン · 承認後に待機中の会話 1 件を起こします（1 ターン始まります）",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "Sign in · wakes {n} waiting conversations once approved (starts a turn each)": "サインイン · 承認後に待機中の会話 {n} 件を起こします（それぞれ 1 ターン始まります）",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "After the last approval: woken {woken}, at their next turn {next}, still waiting {stays}.": "前回の承認後：起こした {woken}、次のターンで {next}、まだ待機中 {stays}。",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "Not woken because VibeSpace could not write the waiting list: {n}.": "VibeSpace が待機リストを書き込めなかったため起こしていません：{n}。",   // U5 (r11274 (g)): a waiter whose leaving could not be written is told nothing
+  "After a sign-in VibeSpace did not start: woken {woken}, at their next turn {next}, still waiting {stays}.": "VibeSpace が始めていないサインインの後：起こした {woken}、次のターンで {next}、まだ待機中 {stays}。",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "{label}: signed in — not every waiting conversation was woken": "{label}：サインイン済み——待機中の会話のすべては起こせませんでした",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "Woken: {woken}. At their next turn: {next}. Still waiting: {stays}. Not counted by your press (they began waiting after it): {later}.": "起こした：{woken}。次のターンで：{next}。まだ待機中：{stays}。あなたの押下に含まれないもの（押下の後に待ち始めた）：{later}。",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "Open it for what the tool said. The waiting conversations were not woken: they wait for the next sign-in.": "開いてツールの出力を確認してください。待機中の会話は起こされていません：次のサインインまで待ちます。",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "Your second press joined the sign-in already running: it wakes the conversations the first press counted. Open it for the approval page and the code.": "2 回目の押下は実行中のサインインに加わりました：最初の押下で数えた会話を起こします。開いて承認ページとコードを確認してください。",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "Waiting conversations woken after a connection’s approval": "接続の承認後に起こした待機中の会話",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
   "VibeSpace could not do that now ({code}).": "VibeSpace は今それを実行できませんでした（{code}）。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
   "signed in": "サインイン済み",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
   "«{command}» was not found by your login shell.": "ログインシェルで「{command}」が見つかりませんでした。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words

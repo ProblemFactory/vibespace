@@ -148,7 +148,7 @@ const R = rig({ store });
   ok(!!(s1.ok && s1.verb === 'signIn' && waited && l.link === `https://${HOST}/standin-confirm` && l.code === CODE && l.refusal === null), '④ the declared line, read while the child waits: the link (its address passed the verdict) and the code — the verb the sign-in, the reading having said signed out', { s1, l });
   ok(!!(l.lines.includes('<b>stand-in</b> warming up') && c && c.action.phase === 'waiting' && !/[<>]/.test(c.text)), '④ the tool\'s lines are kept AS IT SAID THEM (shown as text by the dialog); the card says «waiting for your approval» in the hub\'s words', { lines: l.lines, text: c && c.text });
   const again = await R.E.signIn(id);
-  ok(!!(!again.ok && again.code === 'sign_in_running' && R.starts.length === 1), '⑥ one child a connection: a second press while it waits is sign_in_running, nothing more started', { again, starts: R.starts.length });
+  ok(!!(again.ok && again.joined === true && R.starts.length === 1 && (card(R.todos) || {}).action.phase === 'joined'), '⑥ one child a connection: a second press while it waits JOINS it (U5, r11266 (b): said on the card), nothing more started', { again, starts: R.starts.length });
   touch('approve');
   const done = await until(() => R.E.live(id) && R.E.live(id).phase === 'signed-in');
   const c2 = card(R.todos), row = store.get(id);
@@ -190,7 +190,7 @@ const R = rig({ store });
   const ended = await until(() => RB.E.live(id) && RB.E.live(id).phase === 'ended', 5000);
   ok(!!(lined && bound && ended && RB.E.live(id).whyCode === 'bound' && /one-hour bound/.test(RB.E.live(id).why) && fs.existsSync(shelf('got-term'))), '⑥ VibeSpace\'s own ONE-HOUR bound (armed at the start, fired here after the stand-in\'s first line) ends the child by its handle and says so as the hub\'s', { lined, bound: !!bound, live: RB.E.live(id) });
   rm('got-term');
-  const RT = rig({ store, mod: mutant("    if (was && (was.child || was.phase === 'starting' || ALIVE.includes(was.phase))) return refused('sign_in_running'", "    if (false) return refused('sign_in_running'", 'two-children') });
+  const RT = rig({ store, mod: mutant("    if (was && (was.child || was.phase === 'starting' || ALIVE.includes(was.phase))) { was.joined", "    if (false) { was.joined", 'two-children') });
   await RT.E.signIn(id); await until(() => RT.E.live(id) && RT.E.live(id).phase === 'waiting'); await RT.E.signIn(id);
   ok(RT.starts.length === 2, '⑥ RED: a copy without the held check starts a second child (the leg above can fail)', RT.starts.length);
   await endKids(RT); rm('got-term'); }

@@ -14515,6 +14515,8 @@ export default {
   "the waiting notices posted once the conversation could take them": "对话能接收时补送的等待中通知",
   "a held channel digest the user chose to deliver now": "你选择立即送达的暂扣渠道摘要",
   "the resume of every conversation a usage limit or an overloaded model stopped": "恢复所有因用量上限或模型过载而停下的会话",   // lane auto-resume-bulk (lg-recovery U2): the bulk resume's producer words — a refusal of the batch names it
+  "the waiting conversations the user's sign-in press counted, woken once the sign-in was approved": "用户按下登录时计入的等待会话，在登录获批后被唤醒",   // row B-2565 U5 (lane bl-windows): the attended wake's producer words — a refusal names it
+  "a waiting conversation woken after a connection's sign-in nobody pressed for it": "在一次无人按下的连接登录之后被唤醒的等待会话",   // row B-2565 U5: its gated twin's words
   "Not handed over — turns nobody typed are switched off for {account}. The notices keep waiting.": "没有交出去——{account} 的无人输入轮次已关闭。这些通知继续等待。",
   "Not handed over — turns nobody typed are switched off for this instance. The notices keep waiting.": "没有交出去——此实例的无人输入轮次已关闭。这些通知继续等待。",
   "Not handed over — {account} has used its {cap} turns nobody typed this hour; the next is free now — press again. The notices keep waiting.": "没有交出去——{account} 本小时已用完 {cap} 个无人输入的轮次；现在已有空出的名额——请再按一次。这些通知继续等待。",
@@ -17958,6 +17960,18 @@ export default {
   "The tool could not be started.": "无法启动这个工具。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
   "VibeSpace could not save that yet — it tries again by itself.": "VibeSpace 还没能保存——它会自己再试。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
   "Renew the sign-in…": "续期…",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
+  "Renew · wakes 1 waiting conversation once approved (starts a turn)": "续期 · 批准后唤醒 1 个等待中的对话（会开始一轮）",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "Renew · wakes {n} waiting conversations once approved (starts a turn each)": "续期 · 批准后唤醒 {n} 个等待中的对话（每个开始一轮）",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "Sign in · wakes 1 waiting conversation once approved (starts a turn)": "登录 · 批准后唤醒 1 个等待中的对话（会开始一轮）",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "Sign in · wakes {n} waiting conversations once approved (starts a turn each)": "登录 · 批准后唤醒 {n} 个等待中的对话（每个开始一轮）",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "After the last approval: woken {woken}, at their next turn {next}, still waiting {stays}.": "上次批准后：已唤醒 {woken}，下一轮时 {next}，仍在等待 {stays}。",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "Not woken because VibeSpace could not write the waiting list: {n}.": "因 VibeSpace 无法写入等待列表而未唤醒：{n}。",   // U5 (r11274 (g)): a waiter whose leaving could not be written is told nothing
+  "After a sign-in VibeSpace did not start: woken {woken}, at their next turn {next}, still waiting {stays}.": "在一次并非由 VibeSpace 发起的登录之后：已唤醒 {woken}，下一轮时 {next}，仍在等待 {stays}。",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "{label}: signed in — not every waiting conversation was woken": "{label}：已登录——并非所有等待中的对话都已唤醒",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "Woken: {woken}. At their next turn: {next}. Still waiting: {stays}. Not counted by your press (they began waiting after it): {later}.": "已唤醒：{woken}。下一轮时：{next}。仍在等待：{stays}。未计入你这次按下（在按下之后才开始等待）：{later}。",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "Open it for what the tool said. The waiting conversations were not woken: they wait for the next sign-in.": "打开查看工具说了什么。等待中的对话没有被唤醒：它们会等到下一次登录。",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "Your second press joined the sign-in already running: it wakes the conversations the first press counted. Open it for the approval page and the code.": "你的第二次按下加入了已在进行的登录：它会唤醒第一次按下时计入的对话。打开查看批准页面和代码。",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
+  "Waiting conversations woken after a connection’s approval": "连接批准后唤醒的等待中对话",   // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the wake after an approval
   "VibeSpace could not do that now ({code}).": "VibeSpace 现在无法完成这个操作（{code}）。",   // row B-2565 «Connections» U2 follow (主开发 r7170): one act one word; a refused press by its code
   "signed in": "已登录",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
   "«{command}» was not found by your login shell.": "你的登录 shell 找不到「{command}」。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
