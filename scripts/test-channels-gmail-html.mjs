@@ -735,7 +735,8 @@ try {
     // file «body:x» of its own): that file goes the road of any file (one read of its message) — RED: the guard for every adapter (not
     // found, nothing asked)
     const ENG_guardAll = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, GUARD, GUARD_ALL, 'src/server/channels-engine.js'), 'reserved-name-every-adapter');
-    const noKeep = { ...gmail, create: (record, deps) => { const impl = gmail.create(record, deps); return { ...impl, keptTextMaybe: undefined }; } };
+    const noKeep = { ...gmail, create: (record, deps) => { const impl = gmail.create(record, deps); impl.keptTextMaybe = undefined; return impl; } };   // the SAME instance, its keptTextMaybe gone (a spread could drop what is not its own)
+    noKeep.adapter = noKeep;   // the rig registers `mod.adapter`: this module, never the original it was spread from
     const peerLeg = async (engMod, tag) => {
       const rig = await qrRig(noKeep, tag, engMod, { msgs: [QMSG] });
       const peer = { ...storedOf(rig), vendorId: 'm-peer', attachments: [{ id: 'body:x', name: 'peer.bin', bytes: 9, mime: 'application/octet-stream' }] };
@@ -746,7 +747,7 @@ try {
     };
     const p1 = await peerLeg(ENG, 'u3ca-peer'), p1r = await peerLeg(ENG_guardAll, 'u3ca-peer-red');
     ok(p1.calls.length >= 1 && !/full text is not kept/.test(String(p1.r.error || '')) && p1r.calls.length === 0 && /full text is not kept/.test(String(p1r.r.error || '')),
-      `㉕b the reserved name's guard only where the adapter KEEPS texts: an adapter that keeps none opens a peer's «body:x» like any file (${p1.calls.length} vendor read(s): ${J(p1.calls)}) — RED (the guard for every adapter): «${p1r.r.error}», nothing asked`, { p1, p1r });
+      `㉕b the reserved name's guard only where the adapter KEEPS texts: an adapter that keeps none opens a peer's «body:x» like any file (${p1.calls.length} vendor read(s): ${J(p1.calls)}) — RED (the guard for every adapter): «${p1r.r.error}», nothing asked`, J({ p1, p1r }));
     ok(k1g.openBefore.r.ok === false && k1g.openBefore.calls.length === 0 && k1g.openBefore.tails >= 1 && k1.openBefore.tails === 0
       && bodyRows(k1l.after).length === 1 && !bodyRows(k1l.after)[0].kept && String(bodyRows(k1l.after)[0].id) !== BODY,
       `㉕ the reserved name is served from the cache ALONE: not kept is not found at the cache (${k1.openBefore.tails} reads of the conversation's tail) — RED (no guard): the open went on toward the vendor's road (${k1g.openBefore.tails} tail read(s)); a mail with a LIVE body row keeps its one live row («${bodyRows(k1l.after)[0] && bodyRows(k1l.after)[0].id}»), even with a part kept under its reserved name`,

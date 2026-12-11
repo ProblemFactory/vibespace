@@ -37,7 +37,7 @@ function keptBodyLanding(rec, html, fact) {
 //    stepNext walks the store's order after the cursor in the first pass and the exception rows alone after it — nextOf only over the rows.
 
 /** the ENDS a mail can have (M3): its own, kept in the run's state; «kept» is no end — it is the cache's part itself */
-const ENDS = Object.freeze(['gone', 'plain-found', 'over', 'removed', 'outside', 'refused']);
+const ENDS = Object.freeze(['gone', 'plain-found', 'over', 'part-by-id', 'removed', 'outside', 'refused']);   // U3c unit B (r11190 2 (i)): «part-by-id» = a formatted part the vendor serves by its own id (not in the thread's read) — told apart from «over» (past the size bound), so a later unit may ask for exactly those
 /** r10434 (U3a, line 3): THE STATE's SIDE FAILS CLOSED — any end the state holds, even a name this build does not know (a typo, a name
  *  a newer build wrote), is an END: the mail is never asked again, and the end line counts it under its own name. r10498 (2): a value of
  *  the WRONG TYPE (a number, an object) is an end too — never «owed» (endOf counts it «unreadable»). */

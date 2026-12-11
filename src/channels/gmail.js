@@ -1367,6 +1367,7 @@ function create(record = {}, deps = {}) {
     }
     let d;
     try {
+      refreshCalls++;   // U3c unit B (r11120 B2): a call to Google the older mails' read tells as its own
       d = await callJson(fetchFn, TOKEN_URL, { method: 'POST', what: 'gmail token refresh', form: { grant_type: 'refresh_token', client_id: use.clientId, client_secret: use.clientSecret, refresh_token: token.refresh_token } }).catch((e0) => {   // ungated: token-refresh
         // B-166e: `unauthorized_client` (401) = the refresh token was issued to ANOTHER client — the client under the key changed
         // …and on an account refreshing with its MINTED client, `invalid_client` is that client gone — never «re-enter the secret»
@@ -1448,6 +1449,7 @@ function create(record = {}, deps = {}) {
   const HELD_MAX_BYTES = 32 * 1024 * 1024;
   const HELD_MAX_BODY = 4 * 1024 * 1024;
   const held = new Map();
+  let refreshCalls = 0;   // U3c unit B (r11120 B2): every token refresh this adapter sent — a read that spans one tells it among its calls
   let heldBytes = 0;
   function holdBody(messageId, attId, html) {
     const data = Buffer.from(String(html || ''), 'utf-8');
@@ -2166,6 +2168,37 @@ function create(record = {}, deps = {}) {
      *  (`persistHeldBodies`, or the route's first ask) — zero vendor units. */
     // B-dbe2 THE KEPT BODY (r9003): the engine derives an old record's text, and decodes a picture carried inside, from the kept body
     keptTextNeeded, keptTextMaybe, textFromBody, inlinePicture,
+    /** U3c unit B (主开发 r11120 B2; the U3c list's 3): THE OLDER MAILS' RUN's ONE READ of a conversation — ONE fresh full read of the thread
+     *  through the gate (token → pace → meter → send; never the 60 s memo: a memo's hit is no read), and no mailbox state touched (never
+     *  history(): no cursor, no walk). → { mails: [{ id, html, plain, byId }], labels, calls } — `html` = the formatted part the read
+     *  CARRIES (null: none; `byId` true where Gmail serves it by its own attachment id — not carried in the thread's read, never
+     *  fetched here: the run tells such a mail apart, «part-by-id»); `plain` = the plain part carried inline (the engine's factOf reads it: the fact's rule in ONE place); `labels` = the
+     *  union of the thread's labels (L8's coverage); `calls` = this read + every token refresh sent while it ran (another caller's refresh
+     *  inside the window only OVER-counts). A fault is thrown as every read's (its status and reason in its detail). */
+    async keptBodiesOf(convId) {
+      const r0 = refreshCalls;
+      const t = await api(`/threads/${encodeURIComponent(convId)}?format=full`, { what: 'gmail thread' });
+      const msgs = Array.isArray(t && t.messages) ? t.messages : [];
+      const labels = [...new Set(msgs.flatMap((m) => (m && Array.isArray(m.labelIds) ? m.labelIds.map(String) : [])))];
+      const mails = msgs.filter((m) => m && m.id != null).map((m) => { const p = walkParts(m.payload || {}); return { id: String(m.id), html: p.html, plain: p.plain, byId: !p.html && !!p.htmlPart }; });
+      return { mails, labels, calls: 1 + (refreshCalls - r0) };
+    },
+    /** U3c unit B (r11120): THE ACCOUNT's CHEAPEST LIVE READ (users.getProfile, 1 unit) — the run's «does the account answer» after an odd
+     *  reply (r10280 (2)) → { ok: true, calls } (a token refresh sent meanwhile told among its calls); a fault is thrown as every read's */
+    /** U3c unit B (主开发 r11190 4): THE LABELS LISTING for an account on the LABELS scope — ONE users.labels.list through the gate, the
+     *  account's label NAMES mapped to their ids (case-insensitive) → { ids, calls } (a name no label carries maps to nothing) */
+    async labelIdsOf(names) {
+      const r0 = refreshCalls;
+      const d = await api('/labels', { what: 'gmail labels' });
+      const want = new Set((Array.isArray(names) ? names : []).map((n) => String(n).trim().toLowerCase()).filter(Boolean));
+      const ids = (d && Array.isArray(d.labels) ? d.labels : []).filter((l) => l && l.id != null && want.has(String(l.name || '').trim().toLowerCase())).map((l) => String(l.id));
+      return { ids, calls: 1 + (refreshCalls - r0) };
+    },
+    async liveRead() {
+      const r0 = refreshCalls;
+      await api('/profile', { what: 'gmail profile' });
+      return { ok: true, calls: 1 + (refreshCalls - r0) };
+    },
     heldAttachment(messageId, attachmentId) {
       const k = `${messageId}|${attachmentId}`;
       const h = held.get(k);

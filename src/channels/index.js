@@ -1182,6 +1182,11 @@ function createChannelRegistry({ channelSettings } = {}) {
       keptTextMaybe: typeof impl.keptTextMaybe === 'function' ? (r) => { try { return impl.keptTextMaybe(r) === true; } catch { return false; } } : null,   // r9873 U1: the old kind with no body row
       textFromBody: typeof impl.textFromBody === 'function' ? (html, r, fact = null) => { try { const v = impl.textFromBody(html, r, fact === 'plain' || fact === 'html' ? fact : null); return v && typeof v.text === 'string' ? { text: v.text, rows: Array.isArray(v.rows) ? v.rows.slice(0, 64) : [] } : null; } catch (e) { return { failed: `${(e && e.name) || 'Error'}: ${String((e && e.message) || e).slice(0, 200)}` }; } } : null,   // r9205 (a): a throw answered by its name, never thrown
       inlinePicture: typeof impl.inlinePicture === 'function' ? (html, k) => { try { const v = impl.inlinePicture(html, k); return v && Buffer.isBuffer(v.data) ? { data: v.data, mime: typeof v.mime === 'string' ? v.mime : null, name: typeof v.name === 'string' ? v.name : null } : null; } catch { return null; } } : null,
+      // U3c unit B (主开发 r11120): THE OLDER MAILS' RUN's two reads — ONE read of a conversation carrying each mail's formatted part, and
+      // the account's cheapest live read; each tells the calls it made; a fault thrown as every read's (typed by the wrap). None declared: null
+      keptBodiesOf: typeof impl.keptBodiesOf === 'function' ? wrap('keptBodiesOf', impl.keptBodiesOf.bind(impl)) : null,
+      liveRead: typeof impl.liveRead === 'function' ? wrap('liveRead', impl.liveRead.bind(impl)) : null,
+      labelIdsOf: typeof impl.labelIdsOf === 'function' ? wrap('labelIdsOf', impl.labelIdsOf.bind(impl)) : null,   // r11190 4: the labels scope's one listing a driver start
       // lane webhook-l3-cli-pair: a conversation's CALLERS (webhook paths) for the agent's `read` header — synchronous, bounded, never throws
       // verify r1 #17 (int248 r2): the fact keys a wake block carries under a record's text (declared; [] when none)
       wakeFactKeys: Array.isArray(impl.wakeFactKeys) ? impl.wakeFactKeys.filter((k) => typeof k === 'string').slice(0, 8) : [],

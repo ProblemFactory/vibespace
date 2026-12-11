@@ -17,6 +17,15 @@
 //   ⑥ THE HUB's ONE RUNNING PLACE: a second account waits while the first runs; the first held → the second BECOMES the running one; the
 //      first lifted waits behind it.
 //   ⑦ THE REMOVAL: the run's state and every owner mark dropped (the engine's dropLive calls the door at «removed»).
+// U3c unit B (主开发 r11120), each with its RED:
+//   ⑧ B1 ONE DRIVER A PROCESS: a second refused by name, a closed one frees the slot — RED: two drivers count their own six (twelve)
+//   ⑨ B2 ONE ASK = ONE CALL, OR ITS CALLS TOLD: told or at the worst case, never past six — RED: the told calls not read
+//   ⑩ B3 THE END ONLY AFTER ITS WRITE LANDED: a refused landing is forgotten, the next read the disk's — RED: «done» from memory
+//   ⑪ B4 NOT READ IS NEVER EMPTY: a page that throws holds by name — RED: the step rejects; an unreadable state is never written over
+//   ⑫ B5 THE OWNER's VERDICT OFF THE LOOP: awaited, of the top mark alone — RED: a promise handed to the PURE verdict
+//   ⑬ B6 A PERSON's OWN READS counted in the same minute — RED: the run asks a seventh call
+//   ⑭ B8 THE REAL-FILES LEG: three takeovers by hubs of their own (real processes, real marks, the asynchronous verdict) — a live one
+//      holds, a gone one is taken, the marks below pruned — RED: the prune left out (the marks grow)
 // Run: node scripts/test-old-mail-engine.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,6 +49,12 @@ const SRC = fs.readFileSync(path.join(REPO, REL), 'utf8');
 const E = require(path.join(REPO, REL));
 const MUT = mutantCopies('old-mail-engine', REPO);
 const copy = (a, b, what, tag) => MUT.load(REL, anchored(SRC, a, b, what), `ome-${tag}`);
+// U3c unit B (主开发 r11120 B1): ONE DRIVER A PROCESS — a module refuses a second while one lives. The suite closes a module's driver
+// before it makes the next (a hub's restart: the old process is gone), and a leg that plays a SECOND LIVE HUB loads a copy of the module
+// (E2: another process's module, its own one driver)
+const lastOf = new Map();
+const runsOf = (mod, opts) => { const prev = lastOf.get(mod); if (prev) prev.close(); const R = mod.createOldMailRuns(opts); lastOf.set(mod, R); return R; };
+const E2 = MUT.load(REL, SRC, 'ome-second-hub', { same: true });   // a deliberate UNPATCHED copy: another process's module, as it is
 const { ok, report } = checker();
 const quiet = { log() {}, info() {}, warn() {}, error() {} };
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'old-mail-engine-'));
@@ -83,7 +98,7 @@ console.log('① a whole run to its end: every mail kept or ended; the state hol
 let baseline;
 {
   const dir = tmp('whole'), o = openStore(dir), clock = { t: 1e6 }, b = box(KINDS);
-  const R = E.createOldMailRuns({ files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const R = runsOf(E, { files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
   await startState(o.st);
   const r = await drive(R, ACC, b, clock);
   await o.w.durable(path.join(dir, ACC, OMR.STATE_FILE));
@@ -105,12 +120,12 @@ async function stopLeg(stopKind) {
   let stopped = false, stopId = null;
   const s1 = Object.create(o1.st);
   s1.oldMailWrite = (a, st, opts) => (stopped ? Promise.resolve(false) : o1.st.oldMailWrite(a, st, opts));   // after the stop nothing of it is written
-  const R1 = E.createOldMailRuns({ files: s1, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const R1 = runsOf(E, { files: s1, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
   await startState(o1.st);
   const first = await drive(R1, ACC, b, clock, { onAsk: (id) => { if (!stopped && b.kind[id] === stopKind) { stopped = true; stopId = id; } } });
   o1.w.forget(path.join(dir, ACC, OMR.STATE_FILE)); o1.w.stop();   // THE HUB DIES: its writer stops, what was only owed is lost
   const o2 = openStore(dir);
-  const R2 = E.createOldMailRuns({ files: o2.st, self: markB, verdictOf: verdicts(new Set([1002])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const R2 = runsOf(E, { files: o2.st, self: markB, verdictOf: verdicts(new Set([1002])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
   const second = await drive(R2, ACC, b, clock);
   const extra = b.ids.filter((id) => (b.asked[id] || 0) !== (baseline[id] || 0));
   shut(o2);
@@ -129,8 +144,8 @@ console.log('③ two hubs on one data folder: one asks, the other holds; a gone 
 {
   const dir = tmp('two'), oA = openStore(dir), oB = openStore(dir), clock = { t: 1e6 }, live = new Set([1001, 1002]);
   const bA = box(KINDS), dA = doors(bA);
-  const RA = E.createOldMailRuns({ files: oA.st, self: markA, verdictOf: verdicts(live), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
-  const RB = E.createOldMailRuns({ files: oB.st, self: markB, verdictOf: verdicts(live), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const RA = runsOf(E, { files: oA.st, self: markA, verdictOf: verdicts(live), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const RB = runsOf(E2, { files: oB.st, self: markB, verdictOf: verdicts(live), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
   await startState(oA.st);
   const a1 = await RA.step(ACC, dA);
   const before = total(bA);
@@ -181,7 +196,7 @@ console.log('③ two hubs on one data folder: one asks, the other holds; a gone 
     shut(o3); shut(o4);
     return { v, asked: total(b3) - before3 };
   };
-  const mk = (mod) => (st, live3) => mod.createOldMailRuns({ files: st, self: markA, verdictOf: verdicts(live3), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const mk = (mod) => (st, live3) => runsOf(mod, { files: st, self: markA, verdictOf: verdicts(live3), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
   const real = await takeDuring(mk(E));
   const noCheck = copy('    const own2 = await ownerOf(account);\n    if (own2.hold) return hold(account, own2.hold);\n', '', 'no owner check before the ask', 'no-owner-check');
   const red = await takeDuring(mk(noCheck));
@@ -197,7 +212,7 @@ console.log('③b a refusal names its door; the race leg\'s red; the mark read b
   const dir = tmp('unreadable'), o = openStore(dir), clock = { t: 1e6 }, b = box(KINDS);
   await startState(o.st);
   fs.mkdirSync(path.join(dir, ACC), { recursive: true }); fs.writeFileSync(path.join(dir, ACC, `${OMR.OWNER_PREFIX}1`), 'not a mark');
-  const R = E.createOldMailRuns({ files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const R = runsOf(E, { files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
   const v = await R.step(ACC, doors(b));
   ok(v.hold === 'owner-unreadable' && total(b) === 0, `a refusal names its door (S1): a mark that cannot be read holds as «owner-unreadable», never «another hub», and nothing is asked (${J(v)})`);
   shut(o);
@@ -220,14 +235,14 @@ console.log('③b a refusal names its door; the race leg\'s red; the mark read b
   await startState(o3.st);
   const liar = Object.create(o3.st);
   liar.oldMailTake = async (a, g) => { await o3.st.oldMailTake(a, g, markB); return true; };   // the other taker's mark landed, yet «true»
-  const mkR = (mod) => mod.createOldMailRuns({ files: liar, self: markA, verdictOf: verdicts(new Set([1001, 1002])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const mkR = (mod) => runsOf(mod, { files: liar, self: markA, verdictOf: verdicts(new Set([1001, 1002])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
   const v3 = await mkR(E).step(ACC, doors(b3));
   const noBack = copy("      const marks = await store.oldMailOwners(account);\n      if (!Array.isArray(marks) || marks.some((m) => m && m.unreadable === true)) return { hold: 'owner-unreadable' };   // r11014 T1: a mark that cannot be read back\n      const back = marks.find((m) => m && m.g === g);\n      if (!back || back.pid !== self.pid || back.start !== self.start || back.bootId !== self.bootId) return { hold: 'another-hub' };\n", '', 'no read-back after a take', 'no-read-back');
   const d3r = tmp('readback-red'), o3r = openStore(d3r), b3r = box(KINDS);   // a folder of its own: the first taker's mark stands in d3
   await startState(o3r.st);
   const liarR = Object.create(o3r.st);
   liarR.oldMailTake = async (a, g) => { await o3r.st.oldMailTake(a, g, markB); return true; };
-  const v3r = await noBack.createOldMailRuns({ files: liarR, self: markA, verdictOf: verdicts(new Set([1001, 1002])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 }).step(ACC, doors(b3r));
+  const v3r = await runsOf(noBack, { files: liarR, self: markA, verdictOf: verdicts(new Set([1001, 1002])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 }).step(ACC, doors(b3r));
   shut(o3r);
   ok(v3.hold === 'another-hub' && total(b3) === 0, `THE MARK READ BACK after a take (S3): a take that said yes while the mark on disk is another's — the run is NOT owned and nothing is asked (${J(v3)})`);
   ok(v3r.asked !== undefined, `RED (no read-back): the run is owned on the take's word alone and asks (${J(v3r)}) — two runs where a file system has no links`);
@@ -239,7 +254,7 @@ console.log('③c each refusal under its own name once the run is owned: a folde
 {
   const dir = tmp('listing'), o = openStore(dir), clock = { t: 1e6 }, b = box(KINDS);
   await startState(o.st);
-  const mkL = (mod) => mod.createOldMailRuns({ files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const mkL = (mod) => runsOf(mod, { files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
   const listingLeg = async (mod) => {
     const R = mkL(mod), first = await R.step(ACC, doors(b)), before = total(b);
     fs.renameSync(path.join(dir, ACC), path.join(dir, `${ACC}.aside`)); fs.writeFileSync(path.join(dir, ACC), 'not a folder');   // the account's folder now cannot be listed
@@ -257,7 +272,7 @@ console.log('③c each refusal under its own name once the run is owned: a folde
   await startState(o2.st);
   const failing = Object.create(o2.st);
   failing.oldMailTake = async () => 'failed';
-  const v2 = await E.createOldMailRuns({ files: failing, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 }).step(ACC, doors(b2));
+  const v2 = await runsOf(E, { files: failing, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 }).step(ACC, doors(b2));
   ok(v2.hold === 'store-error' && total(b2) === 0, `A TAKE WHOSE WRITE FAILED (not «it exists») holds under the store's name and asks nothing (${J(v2)})`);
   shut(o); shut(o2);
 }
@@ -272,7 +287,7 @@ console.log('④ a real process\'s mark (src/proc-identity.js): a live child hol
   const dir = tmp('real'), o = openStore(dir), clock = { t: 1e6 }, b = box(KINDS);
   await startState(o.st);
   const took = await o.st.oldMailTake(ACC, 1, markC);
-  const R = E.createOldMailRuns({ files: o.st, self, verdictOf: (m) => PI.tokenVerdict(m.pid, m.start, m.bootId), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const R = runsOf(E, { files: o.st, self, verdictOf: (m) => PI.tokenVerdict(m.pid, m.start, m.bootId), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
   const v1 = await R.step(ACC, doors(b));
   child.kill('SIGKILL'); await exited;
   R.lift(ACC);
@@ -289,7 +304,7 @@ async function failLeg(mod) {
   const s = Object.create(o.st);
   s.oldMailWrite = (a, st, opts) => (opts && opts.land ? Promise.resolve(false) : o.st.oldMailWrite(a, st, opts));
   await startState(o.st);
-  const R = mod.createOldMailRuns({ files: s, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const R = runsOf(mod, { files: s, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
   const out = [];
   for (let i = 0; i < 4; i++) { out.push(await R.step(ACC, doors(b))); clock.t += 10e3; }
   shut(o);
@@ -311,7 +326,7 @@ console.log('⑥ the hub\'s one running place: a second account waits; the first
   const dir = tmp('place'), o = openStore(dir), clock = { t: 1e6 };
   const b1 = box(['kept', 'rate', 'kept']), b2 = box(['kept', 'kept']);
   await startState(o.st, 'gm-1'); await startState(o.st, 'gm-2');
-  const R = E.createOldMailRuns({ files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const R = runsOf(E, { files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
   const s1 = await R.step('gm-1', doors(b1)); clock.t += 10e3;
   const w2 = await R.step('gm-2', doors(b2)); clock.t += 10e3;
   const h1 = await R.step('gm-1', doors(b1)); clock.t += 10e3;
@@ -328,7 +343,7 @@ console.log('⑦ the removal: the run\'s state and every owner mark dropped');
 {
   const dir = tmp('drop'), o = openStore(dir), clock = { t: 1e6 }, b = box(['odd', 'kept']);
   await startState(o.st);
-  const R = E.createOldMailRuns({ files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const R = runsOf(E, { files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
   await R.step(ACC, doors(b));
   await o.w.durable(path.join(dir, ACC, OMR.STATE_FILE));
   const had = fs.readdirSync(path.join(dir, ACC)).filter((f) => f === OMR.STATE_FILE || f.startsWith(OMR.OWNER_PREFIX));
@@ -336,12 +351,217 @@ console.log('⑦ the removal: the run\'s state and every owner mark dropped');
   const left = fs.readdirSync(path.join(dir, ACC)).filter((f) => f === OMR.STATE_FILE || f.startsWith(OMR.OWNER_PREFIX));
   const read = await o.st.oldMailRead(ACC);
   const ENG = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
-  ok(had.length === 2 && left.length === 0 && read.missing === true && R.runningNow() === null && /if \(why === 'removed'\) OldMailFiles\.createOldMailFiles\(\{ dir: store\.dir \}\)\.oldMailDrop\(id\)/.test(ENG),
+  ok(had.length === 2 && left.length === 0 && read.missing === true && R.runningNow() === null && /if \(why === 'removed'\) \(oldMail \? oldMail\.drop\(id\) : oldMailFiles\.oldMailDrop\(id\)\)/.test(ENG),
     `a removed account's run is dropped at the removal: its state and its owner marks gone (${had.join(' ')} → none), the running place freed, a read now «missing»; the engine's dropLive calls the door at «removed»`);
   shut(o);
 }
 
-for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 5, label: '' })) ok(c.pass, c.name, c.detail);
+// ═══ ⑧ U3c unit B, B1: ONE DRIVER A PROCESS ═══
+console.log('⑧ B1 one driver a process: a second refused by name; closed, its slot is free; two would each count their own six');
+const ONE_SLOT = "  if (liveDriver) throw Object.assign(new Error('the older mails\\' run has its one driver in this process already: a second is refused'), { code: DRIVER_EXISTS });\n";
+{
+  const prev = lastOf.get(E); if (prev) prev.close(); lastOf.delete(E);
+  const dir = tmp('one'), o = openStore(dir), clock = { t: 1e6 };
+  const mk1 = () => E.createOldMailRuns({ files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const R1 = mk1();
+  let refused = null; try { mk1(); } catch (e) { refused = e && e.code; }
+  R1.close();
+  let again = null; try { const R2 = mk1(); again = typeof R2.step; R2.close(); } catch (e) { again = `threw ${e && e.code}`; }
+  shut(o);
+  // two drivers in ONE process would each count their own six: two accounts inside one minute — every call counted
+  const minuteOf = async (mod) => {
+    const d = tmp('six'), oo = openStore(d), c = { t: 1e6 }, calls = [];
+    await startState(oo.st, 'gm-x'); await startState(oo.st, 'gm-y');
+    const mk = () => mod.createOldMailRuns({ files: oo.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => c.t, mono: () => c.t, firstAskAfterMs: 0 });
+    const made = []; let second = null;
+    made.push(mk()); try { made.push(mk()); } catch (e) { second = e && e.code; }
+    const ids = Array.from({ length: 40 }, (_, i) => `q${i}`);
+    const dq = { page: async (cur, n0) => ids.slice(cur === null ? 0 : ids.indexOf(cur) + 1).slice(0, n0).map((id) => ({ id, keptPart: false })), ask: async () => { calls.push(c.t); return { ok: true }; }, live: async () => { calls.push(c.t); return true; } };
+    for (let i = 0; i < 30; i++) { for (let k = 0; k < made.length; k++) await made[k].step(k ? 'gm-y' : 'gm-x', dq); c.t += 1e3; }
+    for (const R of made) if (typeof R.close === 'function') R.close();
+    shut(oo);
+    return { second, inMinute: calls.length, drivers: made.length };
+  };
+  const real = await minuteOf(E), red = await minuteOf(copy(ONE_SLOT, '', 'no one-driver slot', 'two-drivers'));
+  ok(refused === E.DRIVER_EXISTS && again === 'function' && real.second === E.DRIVER_EXISTS && real.drivers === 1 && real.inMinute <= 6,
+    `ONE DRIVER A PROCESS (B1): a second driver in the same process is refused BY NAME («${refused}»); closed, the slot is free (${again}); two accounts inside one minute through the one driver: ${real.inMinute} calls`, { refused, again, real });
+  ok(red.drivers === 2 && red.inMinute > 6, `RED (a module with no slot): two drivers in one process each count their own six — ${red.inMinute} calls in one minute`, red);
+}
+
+// ═══ ⑨ B2: ONE ASK = ONE CALL, OR THE CALLS IT MADE ARE TOLD ═══
+console.log('⑨ B2 the minute counts the calls an ask made, as told; an ask that says nothing is counted at its worst case');
+{
+  const callsLeg = async (mod, { told, worst }) => {
+    const d = tmp('calls'), oo = openStore(d), c = { t: 1e6 }, calls = [];
+    await startState(oo.st);
+    const R = runsOf(mod, { files: oo.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => c.t, mono: () => c.t, worstCalls: worst, firstAskAfterMs: 0 });
+    const ids = Array.from({ length: 60 }, (_, i) => `c${i}`);
+    let k = 0;
+    const dq = {
+      page: async (cur, n0) => ids.slice(cur === null ? 0 : ids.indexOf(cur) + 1).slice(0, n0).map((id) => ({ id, keptPart: false })),
+      ask: async () => { calls.push(c.t); calls.push(c.t); k++; const said = told ? { calls: 2 } : {}; return k % 3 === 0 ? { status: 500, ...said } : { ok: true, ...said }; },   // every ask makes TWO calls
+      live: async () => { calls.push(c.t); return true; },
+    };
+    for (let i = 0; i < 900 && k < 24; i++) { const v = await R.step(ACC, dq); if (v.wait === 'set-aside') c.t = v.until; else if (v.hold || v.done) break; else c.t += 1e3; }   // a look count, no wall-clock bound
+    let most = 0; for (const t0 of calls) most = Math.max(most, calls.filter((x) => x >= t0 && x < t0 + 60e3).length);
+    R.close(); lastOf.delete(mod); shut(oo);
+    return { most, n: calls.length, asks: k };
+  };
+  const told = await callsLeg(E, { told: true, worst: 2 }), untold = await callsLeg(E, { told: false, worst: 2 });
+  const deaf = copy('    const made = answer && Number.isSafeInteger(answer.calls) && answer.calls >= 1 ? answer.calls : worstCalls;\n', '    const made = 1;\n', 'the calls an ask made not read', 'calls-deaf');
+  const red = await callsLeg(deaf, { told: true, worst: 2 });
+  ok(told.asks > 10 && told.most <= 6 && untold.asks > 10 && untold.most <= 6,
+    `ONE ASK = ONE CALL, OR ITS CALLS TOLD (B2): asks of two calls each — told, at most ${told.most} calls in any minute (${told.asks} asks); not told, counted at the worst case (2), at most ${untold.most} (${untold.asks} asks)`, { told, untold });
+  ok(red.most > 6, `RED (the calls an ask made not read — one counted for two): ${red.most} calls in one minute`, red);
+}
+
+// ═══ ⑩ B3: THE END ONLY AFTER ITS WRITE HAS LANDED ═══
+console.log('⑩ B3 a landing that failed is not landed: the next read is the disk\'s, never «done» from a write that did not land');
+{
+  const FREL = 'src/old-mail-files.js', FSRC = fs.readFileSync(path.join(REPO, FREL), 'utf8');
+  const remembers = MUT.load(FREL, anchored(FSRC, "    return Promise.resolve(W().durable(file)).then((ok) => { if (ok !== true && held.get(file) === mine) held.delete(file); return ok === true; }, () => { if (held.get(file) === mine) held.delete(file); return false; });\n",
+    '    return W().durable(file);\n', 'a failed landing remembered'), 'omf-remembers');
+  const forgetLeg = async (filesMod) => {
+    const d = tmp('forget'), w = SW.create({ log: quiet }); let failNow = false;
+    const ww = { ...w, dirty: (f, o2) => (failNow && f.endsWith(OMR.STATE_FILE) ? undefined : w.dirty(f, o2)), durable: (f, o2) => (failNow && f.endsWith(OMR.STATE_FILE) ? Promise.resolve(false) : w.durable(f, o2)) };   // the disk refuses the state's writes from now
+    const f = filesMod.createOldMailFiles({ dir: d, writer: () => ww, segOf: (id) => CS.safeSeg(id) });
+    const s0 = { ...OMR.stateNew(), firstDone: true };   // the first pass over, nothing open: the next step reaches THE END
+    const a = await f.oldMailWrite(ACC, s0, { land: true });
+    failNow = true;
+    const b = await f.oldMailWrite(ACC, { ...s0, written: true }, { land: true });
+    const read = await f.oldMailRead(ACC);
+    const R = runsOf(E, { files: f, self: markA, verdictOf: verdicts(new Set([1001])), now: () => 1e6, mono: () => 1e6, firstAskAfterMs: 0 });
+    const v1 = await R.step(ACC, doors(box([])));
+    R.lift(ACC);
+    const v2 = await R.step(ACC, doors(box([])));
+    R.close(); lastOf.delete(E);
+    try { w.stop(); } catch { }
+    return { a, b, written: read.value ? read.value.written : read, v1, v2 };
+  };
+  const real = await forgetLeg(OMF), red = await forgetLeg(remembers);
+  ok(real.a === true && real.b === false && real.written === false && real.v1.hold === 'store-error' && real.v2.hold === 'store-error',
+    `A LANDING THAT FAILED IS NOT LANDED (B3, T5): the disk refused the end's write — the next read is the DISK's (written ${real.written}); the run's end write fails and holds (${J(real.v1)}), and lifted it reads the disk again and holds again (${J(real.v2)}) — never «done»`, real);
+  ok(red.written === true && red.v2.done === true, `RED (the failed landing remembered): the read answers the state the disk refused (written ${red.written}) and the lifted run says its END from it (${J(red.v2)})`, red);
+}
+
+// ═══ ⑪ B4: NOT READ IS NEVER EMPTY ═══
+console.log('⑪ B4 a page door that throws holds by name; a state that cannot be read holds and nothing is written over it');
+{
+  const pageLeg = async (mod) => {
+    const d = tmp('page-throws'), oo = openStore(d), b = box(KINDS);
+    await startState(oo.st);
+    const R = runsOf(mod, { files: oo.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => 1e6, mono: () => 1e6, firstAskAfterMs: 0 });
+    const dt = doors(b); dt.page = async () => { throw Object.assign(new Error('the store could not be read'), { code: 'EIO' }); };
+    let v; try { v = await R.step(ACC, dt); } catch (e) { v = { threw: String((e && e.code) || e) }; }
+    R.close(); lastOf.delete(mod); shut(oo);
+    return { v, asked: total(b) };
+  };
+  const real = await pageLeg(E);
+  const red = await pageLeg(copy("      try { pg = await page(st.cursor, PAGE); } catch { return hold(account, 'store-error'); }\n", '      pg = await page(st.cursor, PAGE);\n', 'a page that throws not caught', 'page-uncaught'));
+  ok(real.v.hold === 'store-error' && real.asked === 0, `a page door that THROWS holds under the store's name and asks nothing (${J(real.v)})`);
+  ok(red.v.threw === 'EIO', `RED (the page's throw not caught): the step itself rejects (${J(red.v)}) — no hold, no name`);
+  const d = tmp('state-unreadable'), oo = openStore(d), b = box(KINDS);
+  fs.mkdirSync(path.join(d, ACC), { recursive: true }); fs.writeFileSync(path.join(d, ACC, OMR.STATE_FILE), '{ not a state');
+  const R = runsOf(E, { files: oo.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => 1e6, mono: () => 1e6, firstAskAfterMs: 0 });
+  const v1 = await R.step(ACC, doors(b)); R.lift(ACC); const v2 = await R.step(ACC, doors(b));
+  await oo.w.durable(path.join(d, ACC, OMR.STATE_FILE));
+  const bytes = fs.readFileSync(path.join(d, ACC, OMR.STATE_FILE), 'utf8');
+  R.close(); lastOf.delete(E); shut(oo);
+  ok(v1.hold === 'state-unreadable' && v2.hold === 'state-unreadable' && bytes === '{ not a state' && total(b) === 0,
+    `a STATE THAT CANNOT BE READ pauses that account by name (${J(v1)}, again after a lift) and NOTHING is written over it (the file's bytes as they were); nothing asked`);
+}
+
+// ═══ ⑫ B5: THE OWNER's VERDICT OFF THE LOOP ═══
+console.log('⑫ B5 the owner\'s verdict awaited (the engine hands its asynchronous door): a gone owner\'s mark judged off the loop is taken');
+{
+  const verdictLeg = async (mod) => {
+    const d = tmp('verdict-async'), oo = openStore(d), b = box(KINDS), asked = [];
+    await startState(oo.st);
+    await oo.st.oldMailTake(ACC, 1, { pid: 1003, start: 'l1003', bootId: 'boot' });   // a gone hub's mark
+    const later = (m) => new Promise((z) => { asked.push(m.pid); setImmediate(() => z(m.pid === 1001 ? 'same' : 'gone')); });   // answered on a later turn (off the loop)
+    const R = runsOf(mod, { files: oo.st, self: markA, verdictOf: later, now: () => 1e6, mono: () => 1e6, firstAskAfterMs: 0 });
+    const v = await R.step(ACC, doors(b));
+    const g = R.ownerOf(ACC);
+    R.close(); lastOf.delete(mod); shut(oo);
+    return { v, g, asked };
+  };
+  const real = await verdictLeg(E);
+  const red = await verdictLeg(copy("    const v = OMR.ownerVerdict(marks0, { self, verdictOf: (m) => (m === top ? tv : 'unknown') });\n", '    const v = OMR.ownerVerdict(marks0, { self, verdictOf });\n', 'the verdict handed unawaited', 'verdict-unawaited'));
+  ok(real.v.asked !== undefined && real.g === 2 && real.asked.length >= 1 && real.asked.every((p) => p === 1003),
+    `THE OWNER's VERDICT AWAITED (B5): the top mark's verdict answered on a later turn («gone») — the run takes generation ${real.g} and asks; asked only of the other hub's mark (${J(real.asked)}), never of its own`, real);
+  ok(red.v.hold === 'another-hub', `RED (the asynchronous verdict handed to the PURE verdict unawaited — a promise is no «gone»): ${J(red.v)}`);
+}
+
+// ═══ ⑬ B6: A PERSON's OWN READ COUNTED IN THE SAME MINUTE ═══
+console.log('⑬ B6 a person\'s own reads of the provider are counted in the same minute: the run\'s next ask waits for the room they took');
+{
+  const noteLeg = async (mod) => {
+    const d = tmp('note'), oo = openStore(d), c = { t: 1e6 }, b = box(['kept', 'kept', 'kept', 'kept']);
+    await startState(oo.st);
+    const R = runsOf(mod, { files: oo.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => c.t, mono: () => c.t, firstAskAfterMs: 0 });
+    const first = await R.step(ACC, doors(b));
+    for (let i = 0; i < 4; i++) R.noteCall(ACC);   // a person opens four mails meanwhile: four reads of the provider, at once
+    c.t += 1e3;
+    const second = await R.step(ACC, doors(b));
+    const minute = R.callsLastMinute();
+    R.close(); lastOf.delete(mod); shut(oo);
+    return { first, second, minute, asked: total(b) };
+  };
+  const real = await noteLeg(E), red = await noteLeg(copy('  function noteCall(account, n = 1) { if (closed) return; const k = Number.isSafeInteger(n) && n >= 1 ? n : 1; const t = tick(); for (let i = 0; i < k; i++) asks.push(t); }\n', '  function noteCall() { }\n', 'a person\'s reads not counted', 'note-deaf'));
+  ok(real.first.asked !== undefined && real.second.wait === 'hub-minute' && real.minute === 5 && real.asked === 1,
+    `A PERSON's OWN READS (B6) are counted in the run's minute (${real.minute}): the run's next ask WAITS for the room they took (${J(real.second)})`, real);
+  ok(red.second.asked !== undefined && red.asked === 2, `RED (a person's reads not counted): the run asks again inside the same minute (${J(red.second)}) — seven calls`, red);
+}
+
+// ═══ ⑭ B8: THE REAL-FILES LEG ═══
+console.log('⑭ B8 several takeovers over real files, each hub a process of its own with its real mark: a live owner holds the run, a gone one is taken, the marks below pruned');
+{
+  const hub = (dir) => {
+    const c = spawn(process.execPath, [path.join(REPO, 'scripts/fixtures/old-mail-hub-child.cjs'), dir, ACC], { stdio: ['pipe', 'pipe', 'ignore'], env: { PATH: process.env.PATH || '/usr/bin:/bin' } });
+    let out = '';
+    c.stdout.on('data', (b) => { out += String(b); });
+    const exited = new Promise((z) => { if (c.exitCode !== null) z(); else c.once('exit', z); });
+    // its line, by its own events (its output, or its exit) — no clock of the suite's own (a fast suite holds no wall-clock bound)
+    const line = (want) => new Promise((z) => { const done = () => { c.stdout.off('data', check); z(out); }; const check = () => { if (want(out)) done(); }; c.stdout.on('data', check); c.once('exit', done); check(); });
+    const said = () => { const l = out.split('\n').find((x) => x.startsWith('{"step"')); return l ? JSON.parse(l) : null; };
+    return { c, line, said, exited };
+  };
+  const takeOne = async (dir) => { const h = hub(dir); await h.line((x) => x.includes('ready')); h.c.stdin.write('step\n'); await h.line((x) => x.includes('{"step"')); return h; };
+  const endOne = async (h) => { h.c.stdin.write('end\n'); await h.exited; };
+  const self = { pid: process.pid, start: PI.startTokenOf(process.pid).token, bootId: PI.bootToken() };
+  const asyncVerdict = (m) => PI.tokenVerdicts([{ pid: m.pid, token: m.start, bootId: m.bootId }]).then((a) => a[0]);
+  const dir = tmp('takeovers'), o = openStore(dir);
+  await startState(o.st);
+  const marks = (d) => fs.readdirSync(path.join(d, ACC)).filter((f) => f.startsWith(OMR.OWNER_PREFIX)).sort();
+  const seen = [];
+  for (let k = 0; k < 3; k++) {
+    const h = await takeOne(dir);
+    let whileLive = null;
+    if (k === 1) { const R = runsOf(E, { files: o.st, self, verdictOf: asyncVerdict, firstAskAfterMs: 0 }); whileLive = await R.step(ACC, doors(box(['kept']))); R.close(); lastOf.delete(E); }
+    const said = h.said();
+    await endOne(h);
+    seen.push({ g: said && said.g, step: said && said.step, marks: marks(dir), whileLive });
+  }
+  const R = runsOf(E, { files: o.st, self, verdictOf: asyncVerdict, firstAskAfterMs: 0 });
+  const last = await R.step(ACC, doors(box(['kept'])));
+  const lastG = R.ownerOf(ACC), after = marks(dir);
+  R.close(); lastOf.delete(E);
+  shut(o);
+  // RED: the prune left out — a gone owner's mark stays beside the new one (the marks grow with every takeover)
+  const noPrune = copy('      await store.oldMailPrune(account, g);\n', '', 'the marks below not pruned', 'no-prune');
+  const dirR = tmp('takeovers-red'), oR = openStore(dirR);
+  await startState(oR.st);
+  await endOne(await takeOne(dirR));
+  const RR = runsOf(noPrune, { files: oR.st, self, verdictOf: asyncVerdict, firstAskAfterMs: 0 });
+  await RR.step(ACC, doors(box(['kept'])));
+  const red = marks(dirR);
+  RR.close(); lastOf.delete(noPrune); shut(oR);
+  ok(seen.every((x, i) => x.g === i + 1 && J(x.marks) === J([`${OMR.OWNER_PREFIX}${i + 1}`])) && seen[1].whileLive && seen[1].whileLive.hold === 'another-hub' && lastG === 4 && J(after) === J([`${OMR.OWNER_PREFIX}4`]),
+    `THREE TAKEOVERS OVER REAL FILES, each hub a process with its real mark: generations ${seen.map((x) => x.g).join(', ')} — after each only the newest mark stands (${seen.map((x) => x.marks.join(' ')).join(' · ')}); a LIVE hub's mark holds this one («${seen[1].whileLive && seen[1].whileLive.hold}»); the last one gone, this hub takes generation ${lastG} (${after.join(' ')})`, { seen, last, after });
+  ok(J(red) === J([`${OMR.OWNER_PREFIX}1`, `${OMR.OWNER_PREFIX}2`]), `RED (the prune left out): a gone owner's mark stays beside the new one (${red.join(' ')}) — the marks grow with every takeover`);
+}
+
+for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 13, label: '' })) ok(c.pass, c.name, c.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();
