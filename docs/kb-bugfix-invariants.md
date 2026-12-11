@@ -11789,12 +11789,23 @@ INVARIANTS:
     uninterruptible sleep leaves when the kernel lets it. WHOSE environment is judged is ONE function (hub-mark configIdOf, F6): the
     daemon alive by number and start; else, the daemon read gone, its browser alive.
   - A FILE WITH MORE THAN ONE NAME IS NO WITNESS (F3). The second road's file with another name (a hard link, as a copy made with links
-    shares it) proves nothing, for the copy and the original alike.
+    shares it) proves nothing, for the copy and the original alike; nor does a place that is itself a link (r11238 T1: it is looked at
+    without following the link — a copy made of links to the original's files reads a link count of one through them).
   - THE FOLDER ROAD NEEDS A WHOLE IDENTITY (F4). A record with no start recorded is not proven by the folder, since one folder serves
     every attach browser of the hub; the second road stays (its file is the record's own). The compare is with THE ATTACH FOLDER itself
     (F5), never another folder of this data folder.
   - NOT MEASURED (F8): where a kernel gives no children list (/proc/<pid>/task/<pid>/children), a release browser behind the vendor's
     launcher reads «not read» on the second road, so «not proven».
+  - THE ATTACH RECORDS' READS RUN BESIDE THE ENVIRONMENT CHILD, never behind it (r11238 T2): a start or a press waits for the longer of
+    the two, not their sum.
+  - THE LIMITS (r11238 T5), one each:
+    - the starter's own bound is raced on the starter's own loop: a machine-wide stall right after the child printed can count the
+      pass «not read»;
+    - one stuck process costs the whole pass: the child prints once, at its end, so every record of that pass reads «not read»;
+    - the credit counts turns for a read made of many steps (each step's answer waits for a turn): under a loop busy at every turn the
+      bound runs out after about bound ÷ (2 × tick) turns, and a read of more steps than that reads «not read»;
+    - a file system that states a link count of one (or none) for every file cannot tell a copy made with hard links: there the file
+      reads as having one name.
 - **THE LIST (r10248 (2)/(4)).** Housekeeping's «Browsers VibeSpace could not prove it started» holds ONLY (a) a holder a door of THIS hub
   refused and kept (keepHolder; the scan's keep — every hit, not only the first) and (b) the start's scan's finds: a Chrome carrying a
   launch mark, NO hub id, no live daemon above it, no record of this registry naming it by number and start, its folder under this user's

@@ -11,7 +11,8 @@
  * the read, never the loop — src/server/browser-keeper.js boundedRead).
  * readConfigs({ids: [{pid, start}], deadlineMs, runImpl}) → Promise<{rows: [{pid, start, cfg}], ended}>
  *   cfg: the config's path · '' (it carries none) · null (not read: gone, another start, in uninterruptible sleep, not readable)
- *   ended: null (it answered) · 'deadline' (the starter ended it at its bound; what it had printed is still taken) · 'unknown' · 'no answer'
+ *   ended: null (it answered) · 'deadline' (the starter ended it at its bound: on the starter's own road such a run carries NO output —
+ *   its end event has none — so its records read «not read»; a stand-in's run that hands output with it is taken as handed) · 'unknown' · 'no answer'
  */
 const path = require('path');
 
@@ -36,7 +37,8 @@ function readConfigs({ ids = [], deadlineMs = DEADLINE_MS, runImpl = null } = {}
   return p.then((r) => {
     if (!r || r.unknown) return { rows: [], ended: 'unknown' };
     let a = null; try { a = JSON.parse(String(r.stdout || '').trim().split('\n').pop()); } catch { a = null; }
-    // 主开发 r11217 (a): a reply that ARRIVED is taken, even from a run the starter ended at its bound
+    // 主开发 r11217 (a) / r11238 T4: a reply that ARRIVED is taken however late the hub's loop looks (the starter's own check waits a turn,
+    // the caller's bound is credited). A run the starter ENDED at its bound carries no output on the starter's road: «not read»
     if (a && typeof a === 'object' && Array.isArray(a.rows)) {
       const rows = a.rows.filter((x) => Array.isArray(x) && Number.isInteger(x[0]) && x[0] > 1 && /^\d+$/.test(String(x[1]))).slice(0, IDS_MAX).map(([pid, start, cfg]) => ({ pid, start: String(start), cfg: typeof cfg === 'string' ? cfg : null }));
       return { rows, ended: r.timedOut ? 'deadline' : null };

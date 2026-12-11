@@ -196,12 +196,14 @@ async function cwdWitness(pid, place, { fsp = fs.promises } = {}) {
 /** 主开发 r11138 S2 / r11172 — THE SECOND ROAD (an UNSTAMPED record: a browser a release left running): does THE PROCESS ITSELF, or a
  *  DIRECT child of it, hold as its standard output THE FILE at `place` (device and inode; a removed file never is)? The process's own is the
  *  release's witness (r10248: a bare binary keeps the file it was handed); the vendor's launcher re-points the browser's output through a
- *  helper it starts before its exec — the helper holds that file. → true / false (neither holds it; `place` gone) / 'linked' (the file has
- *  another name too: a hard link, so a copy made with links shares it — no witness, 主开发 r11213 F3) / null (not read) */
+ *  helper it starts before its exec — the helper holds that file. → true / false (neither holds it; `place` gone) / 'linked' (the place is a link,
+ *  or the file has another name too: a copy made with links shares it — no witness, 主开发 r11213 F3 / r11238 T1) / null (not read) */
 async function helperWitness(pid, place, { fsp = fs.promises } = {}) {
   if (!Number.isInteger(pid) || pid <= 0 || typeof place !== 'string') return null;
-  let b; try { b = await fsp.stat(place); } catch (e) { return e && e.code === 'ENOENT' ? false : null; }
-  if (b.nlink > 1) return 'linked';   // 主开发 r11213 F3: a file with more than one name is no witness (a copy made with hard links shares it)
+  // 主开发 r11213 F3 / r11238 T1: THE PLACE ITSELF, never followed through a link (a copy of the folder made of links to the original's files
+  // reads a link count of one through them): anything but a plain file, or a file with another name too, is no witness
+  let b; try { b = await fsp.lstat(place); } catch (e) { return e && e.code === 'ENOENT' ? false : null; }
+  if (!b.isFile() || b.nlink > 1) return 'linked';
   try { const a = await fsp.stat(`/proc/${pid}/fd/1`); if (a.dev === b.dev && a.ino === b.ino) return true; } catch { /* its own not readable: its children are read */ }   // 主开发 r11172: the process itself
   let kids; try { kids = String(await fsp.readFile(`/proc/${pid}/task/${pid}/children`, 'utf8')).trim().split(/\s+/).filter(Boolean).map(Number).filter((n) => Number.isInteger(n) && n > 0); } catch { return null; }
   for (const c of kids) { try { const a = await fsp.stat(`/proc/${c}/fd/1`); if (a.dev === b.dev && a.ino === b.ino) return true; } catch { /* that child gone, or not readable */ } }
@@ -229,9 +231,9 @@ function attachProof(r, facts, pid, start, { stamped = false, pre = '', whole = 
     const h = facts.heldFile(pid, start, r.profileId);
     if (h === null) return { own: true, stamp: false, foreign: 'path', why: `${P}started before this version: the file it (or its launcher) holds is read off the loop at this start` };
     if (h === true) return { own: true, stamp: true, why: `${P}started before this version: it, or its launcher's helper, holds THIS data folder's file for its output (the same file by device and inode): this folder's own, stamped now` };
-    if (h === 'linked') return { own: false, whose: 'unproven', why: `${P}started before this version, but its output's file here has another name too (a hard link — a copy of the folder made with links shares it), so it proves nothing — not proven: ${END}` };   // 主开发 r11213 F3
+    if (h === 'linked') return { own: false, whose: 'unproven', why: `${P}started before this version, but its output's file here is a link, or has another name too (a copy of the folder made with links shares it), so it proves nothing — not proven: ${END}` };   // 主开发 r11213 F3
   }
-  if (!whole) return { own: false, whose: 'unproven', why: `${P}its start was not recorded: the folder it runs in cannot tell it from another browser of this hub — not proven: ${END}` };   // 主开发 r11213 F4
+  if (!whole) return { own: false, whose: 'unproven', why: start == null ? `${P}its start was not recorded: the folder it runs in cannot tell it from another browser of this hub — not proven: ${END}` : `${P}its process could not be told by its number and start now: the folder it runs in cannot tell it from another browser of this hub — not proven: ${END}` };   // 主开发 r11213 F4 / r11238 T3: the two cases, each in its own words
   if (cwd == null) return { own: false, whose: 'unproven', why: `${P}its working folder could not be read: not read is never proven — ${END}` };
   if (here) return { own: false, whose: 'unproven', why: `${P}its browser runs in this data folder's place, but not in its attach folder here now (removed, put back, or another folder of it) — not proven: ${END}` };   // 主开发 r11213 F5
   return { own: false, whose: 'unproven', why: stamped ? `${P}its browser runs outside every VibeSpace's data folder: nothing it holds names this one — not proven: ${END}` : `${P}started before this version, and nothing it holds names this data folder (neither its own output nor a launcher's helper holds this folder's file: the helper gone, or the file removed or put back) — not proven: ${END}` };
