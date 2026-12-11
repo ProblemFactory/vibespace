@@ -36,12 +36,6 @@
    "scripts/test-decision-engine.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-decision-rule.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-design-window.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-desktop-display-modes-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-desktop-move.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-desktop-reorder.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-desktop-v2-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-desktop-v2-latency-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-desktop-webrtc-chrome.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-doc-window.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-effort-menu-chrome.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-feed-miss-ui.mjs": {"hub": 1, "chrome": 1},
@@ -54,8 +48,6 @@
    "scripts/test-integrations-ui.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-lark-consent-chain.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-layout-placeholder-ui.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-machine-app-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-machine-desktop-apps-chrome.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-may-use-chrome.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-menu-bounds-chrome.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-mobile-back-chrome.mjs": {"hub": 1, "chrome": 1},
@@ -91,19 +83,15 @@
    "scripts/test-split-restore-hidden.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-split-ux.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-stage-preview.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-strip-ladder-chrome.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-tab-close-confirm-ui.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-terminal-zoom-select.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-title-chips-ui.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-toast-pass-through.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-toolbar-fold-ui.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-usage-reads-off-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-usage-window-pivots.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-vendor-bypass-chrome.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-voice-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-webhook-section-place.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-window-menu.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-window-reveal-desktop-ui.mjs": {"hub": 0, "chrome": 1}
+   "scripts/test-webhook-section-place.mjs": {"hub": 0, "chrome": 1}
   },
   "bl-tests-a": {},
   "lg-vault-file": {},
@@ -119,6 +107,20 @@
    "scripts/test-setting-propose-chrome.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-taskbar-group-ui.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-tray-voice-phone.mjs": {"hub": 0, "chrome": 1}
+  },
+  "bl-vault": {
+   "scripts/test-desktop-display-modes-chrome.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-desktop-move.mjs": {"hub": 1, "chrome": 1},
+   "scripts/test-desktop-reorder.mjs": {"hub": 1, "chrome": 1},
+   "scripts/test-desktop-v2-chrome.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-desktop-v2-latency-chrome.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-desktop-webrtc-chrome.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-machine-app-chrome.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-machine-desktop-apps-chrome.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-strip-ladder-chrome.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-usage-window-pivots.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-window-menu.mjs": {"hub": 1, "chrome": 1},
+   "scripts/test-window-reveal-desktop-ui.mjs": {"hub": 0, "chrome": 1}
   }
  }
 }
