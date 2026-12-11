@@ -231,6 +231,10 @@ export class StageManager {
    *  its heal after the load) is told to the store as its own, so an unread store never says «not kept» for a write no person made */
   _stageSet(key, value) { const sync = this._sync(); if (sync) sync.set('stage', key, value, this._ownDepth > 0 ? { own: true } : undefined); }
   _asOwn(fn) { this._ownDepth = (this._ownDepth || 0) + 1; try { return fn(); } finally { this._ownDepth -= 1; } }
+  /** r11239 U4: an entry nobody pressed — a desktop switch to the Stage (reached from a restore, another page's desktop update, a
+   *  move) — makes its writes the Stage's own; the press entries (the switcher, its menu, command mode, a window's way to the Stage)
+   *  call enter() itself and stay a person's */
+  async enterOwn() { this._ownDepth = (this._ownDepth || 0) + 1; try { return await this.enter(); } finally { this._ownDepth -= 1; } }
   _sync() {
     const sync = getStateSync();
     if (sync && !sync.stores?.stage) sync.init('stage');
