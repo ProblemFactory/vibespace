@@ -258,7 +258,7 @@ ok(/\.\.\.restoredStreaming\(savedBuffer, wrapperStreaming\),/.test(brObj) && !/
 const cw = read('data/bin/chat-wrapper.js');
 ok(/if \(!\/\^<local-command-\/\.test\(uText\.trim\(\)\)\) \{ meta\.streaming = true; scheduleMeta\(\); \}/.test(cw) && /if \(msg\.type === 'result' \|\| \(msg\.type === 'system' && msg\.subtype === 'compact_boundary'\)\) \{\s*meta\.streaming = false;/.test(cw),
   'the sidecar\'s rule ①\'s premise reads: true at a user record that is no local-command echo, false at a result or a compact boundary');
-ok(/const wasInFlight = requestInFlight\([^\n]*\n\s*session\._isStreaming = true;\n\s*session\._lastSendLocal = localCommandText\(text\);/.test(read('src/server/user-input.js')), 'the send ②\'s send step models: user-input raises the flag and stamps whether the text is itself a local command, at every send');
+ok(/const wasInFlight = requestInFlight\([^\n]*\n\s*try \{ writeSessionInput\(session, payloadLine\); \}[\s\S]*?\n\s*session\._isStreaming = true;\n\s*session\._lastSendLocal = localCommandText\(text\);/.test(read('src/server/user-input.js')), 'the send ②\'s send step models: user-input raises the flag and stamps whether the text is itself a local command, at every send that WENT (after the write, 主开发 r11325 G1)');
 ok(TS.localCommandText('/cost') && TS.localCommandText(' /model opus ') && TS.localCommandText('/compact') && !TS.localCommandText('Please fix the login page') && !TS.localCommandText('/ not a command') && !TS.localCommandText('a/b') && !TS.localCommandText(null),
   'the stamp\'s words: a slash and a command name lead the text, nothing else');
 const ws = read('src/ws-handler.js');

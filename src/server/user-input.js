@@ -85,7 +85,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (!session) return { ok: false, code: 'no_session', error: 'no live session ' + sessionId };
     // B-318f (主开发 r9058 (1)): AN ENDED ROW TAKES NO WORDS — while its end runs, and once it was ended and is not proven gone (a person ended
     // it), nothing is written into it and nothing attaches to it: refused by name (not_chat: no live conversation takes it), never queued
-    if (session._ending || session._endState) return { ok: false, code: 'not_chat', error: session._endState === 'not-proven-gone' ? 'this conversation was ended (some of its processes are not proven gone) — nothing is sent to it; press Terminate again to end them' : 'this conversation is being ended — this message was not sent' };
+    if (session._ending || session._endState) return { ok: false, code: 'not_chat', error: session._endState === 'not-proven-gone' ? 'this conversation was ended (some of its processes are not proven gone) — nothing is sent to it; press Terminate again to end them' : 'this conversation is being ended — nothing was sent to it' };   // 主开发 r11325 G3: words true through every door (a press is no «message»)
     if (!session.pty && typeof session._attachPending === 'function') session._attachPending();   // B-cd4b: a restored survivor whose batched attach still waits is attached at its first use
     // r5965 (5): TRUE WORDS by road — a dtach survivor's attach is tried again at this very use (its _attachPending above); a daemon pipe's
     // refused attach is not tried again before the hub's next start
@@ -125,12 +125,6 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     // decision (the page asked the same table, a held message included); `door: 'enter'` = a door with no keys of its own
     // (the For-you reply, a design comment, a doc comment) — it follows the conversation's Enter door
     if (door === 'enter' && human) steer = enterSteers(sessionId, session);
-    // New input means prior interrupt succeeded (or user proceeded) —
-    // cancel any pending SIGINT fallback to avoid killing mid-stream.
-    if (session._interruptTimer) {
-      clearTimeout(session._interruptTimer);
-      session._interruptTimer = null;
-    }
     const msgId = givenMsgId || (Date.now() + '-' + Math.random().toString(36).slice(2, 8));
     // NOTE: the user's message text is sent VERBATIM. Task context and
     // status-override notices are delivered through the harness's OWN
@@ -204,6 +198,21 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
       }
     }
     const wasInFlight = requestInFlight({ isStreaming: session._isStreaming, turnState: session._turnState }); // read BEFORE the flag write
+    try { writeSessionInput(session, payloadLine); }   // session-stdout's ONE typed-input write: a bridge that never spoke holds it for the heal (B-c20d)
+    catch (e) {
+      log(`[${sessionId}] chat-input write failed (${origin}): ${e.message}`);
+      return { ok: false, code: 'send_failed', error: 'writing to the session failed: ' + e.message };   // 主开发 r11325 G3: true through every door (a press too)
+    }
+    // 主开发 r11325 G1: A SEND THAT DID NOT GO LEAVES NOTHING BEHIND THAT SAYS IT WENT — the conversation set running, the request
+    // stamped sent (the cache tile), the loop breaker cleared for a person's prompt, a compaction's «Compacting context…» told to
+    // EVERY window and a Stop's SIGINT fallback cancelled happen only once the line WENT (here). Before, all were done ahead of the
+    // write (the fallback's cancel ahead of every refusal past the fence too) and none put back: the hub and every window showed a
+    // turn that never began until the conversation's next turn ended, it exited, or a window's attach healed the flag
+    // New input means prior interrupt succeeded (or user proceeded) — cancel any pending SIGINT fallback to avoid killing mid-stream
+    if (session._interruptTimer) {
+      clearTimeout(session._interruptTimer);
+      session._interruptTimer = null;
+    }
     session._isStreaming = true;
     session._lastSendLocal = localCommandText(text);   // B-ba09 r1282 (2): is this send itself a local command (no prompt behind it)?
     if (!wasInFlight) delete session._turnOpenSaidAt;   // lane queued-is-not-woke (the cut, D): a turn marked running with no opening record yet says «it is in a turn»
@@ -230,11 +239,6 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
         : `Compacting context… — asked by ${(by && by.name) || 'another session'} through vibespace-msg dispatch (1–2 minutes on a large conversation — Stop cancels it)`;
       session._streamingKind = 'compacting';
       broadcastToSession(session, sessionId, { type: 'streaming-label', sessionId, label: session._streamingLabel, kind: 'compacting' });
-    }
-    try { writeSessionInput(session, payloadLine); }   // session-stdout's ONE typed-input write: a bridge that never spoke holds it for the heal (B-c20d)
-    catch (e) {
-      log(`[${sessionId}] chat-input write failed (${origin}): ${e.message}`);
-      return { ok: false, code: 'send_failed', error: 'the session did not accept the message: ' + e.message };
     }
     // 主开发 r8941 (1) + r9062 (3): a reset mark's start is SENT by a sending that WENT — after the person's words were written to the
     // conversation (never before a write that can still fail), never for a local command that sends no turn (a first message `/model …`)

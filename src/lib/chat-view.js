@@ -1,3 +1,4 @@
+import { isScopedRefusal } from './ws.js';   // 主开发 r11325 G2: the ONE test of a scoped refusal (re-exported below for the opening's waiter)
 import { workflowNameFromAck, shortWorkflowName } from '../workflow-name.js';
 import { quietOpenVerdict, teachVerdict, TAUGHT_KEY } from './artifact-auto-open.js'; // lane artifacts-auto-open-quiet: the doc's automatic open is quiet
 import { copyText, escHtml, showToast, showConfirmDialog, collectDroppedFiles, showImageOverlay, fetchJson, showContextMenu, onOutsidePress, hostsHeldWords, pagesListHeldWords, uiScale, toLayoutPx } from './utils.js';
@@ -222,11 +223,6 @@ const POINTER_DRAG_PX = 2;
 // _queueCaps() gets the SAME shape (a missing queueVerbs key would render a
 // strip with no controls instead of no strip).
 const NO_QUEUE_CAPS = Object.freeze({ queue: false, steer: false, queueOps: false, queueVerbs: Object.freeze([]), notifSteerMissing: false });
-const SCOPED_REFUSAL_CODES = new Set([
-  'input-rejected',        // chat-input refused (size / frame-file capability)
-  'not-codex-chat',        // a codex-only action on a non-codex or dead-chat session
-  'queue-op-unsupported',  // the harness has no such input-queue operation
-]);
 /** row B-437e's follow (主开发 r6573 (4), r6799): a send of the person's own typing the hub refused by name — the reason's own sentence,
  *  first; the cause in the hub's words, drawn as TEXT (showToast: never markup). The put-back's sentence follows it. */
 function sendRefusedWords(m) {
@@ -238,6 +234,19 @@ function sendRefusedWords(m) {
     case 'not_chat': return t('This conversation takes no messages now. The hub said: «{cause}»', { cause });   // not a live chat — or ended / being ended (B-318f, 主开发 r9058, rides the same code since 12-05): the hub's words say which
     case 'send_failed': return t('The conversation did not take your message ({cause}).', { cause });
     default: return t('The conversation refused your message.');
+  }
+}
+/** 主开发 r11325 G3: a refused PRESS that is not typing (Compact now — an entry with no words) never reads as a «message»: the
+ *  reason in a press's own words, for each reason the typing door can answer it with */
+function pressRefusedWords(m) {
+  const cause = String((m && m.error) || '').slice(0, 300);
+  switch (m && m.reason) {
+    case 'no_session': return t('This conversation is not running here any more.');
+    case 'attach_failed': return t('This conversation could not be reconnected. The hub said: «{cause}»', { cause });
+    case 'not_chat': return t('This conversation takes nothing now. The hub said: «{cause}»', { cause });
+    case 'reconnecting': return t('This conversation is being reconnected — press it again once it answers.');
+    case 'send_failed': return t('The conversation did not take it ({cause}).', { cause });
+    default: return t('The conversation refused it.');
   }
 }
 /** B-5a4d root unit 3: a Send again / Dismiss the hub's door refused — said by its name, in the window that pressed. */
@@ -254,10 +263,6 @@ function undeliveredRefusalWords(m) {
     case 'write-failed': return t('The conversation could not be reached — nothing was done');
     default: return t('That message is not waiting to be sent any more');
   }
-}
-/** Is this `error` frame a refusal of one action (vs. "this session is gone")? */
-function isScopedRefusal(msg) {
-  return msg?.scope === 'action' || (!!msg?.code && SCOPED_REFUSAL_CODES.has(msg.code));
 }
 
 /**
@@ -2824,6 +2829,9 @@ class ChatView {
     showToast(put === 'restored' ? t('A rewind is on its way — your message was not sent; it is back in the box. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })
       : put === 'prefixed' ? t('A rewind is on its way — your message was not sent; it is back in the box, in front of what you typed since. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })
       : put === 'stashed' ? t('A rewind is on its way — your message was not sent; it is in your draft, not in the queued message you are editing. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })
+      : put === 'action' ? t('A rewind is on its way — nothing was done. Press it again after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })   // 主开发 r11325 G3: a press is no «message»
+      : put === 'pictures' ? t('A rewind is on its way — your message was not sent; its pictures are back in the tray. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })
+      : put === 'pictures-waiting' ? t('A rewind is on its way — your message was not sent; its pictures come back to the tray when the edit closes. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })
         : t('A rewind is on its way — your message was not sent. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s }), { type: 'error' });
   }
 
@@ -2837,7 +2845,8 @@ class ChatView {
     if (msg.code === 'rewind-out') this._sayRefusedSend(put, msg.left);
     else if (put === 'restored' || put === 'prefixed' || put === 'stashed') showToast((msg.code === 'send-refused' ? sendRefusedWords(msg) + ' ' : '') + (put === 'restored' ? t('Your message was not sent; it is back in the box.') : put === 'prefixed' ? t('Your message was not sent; it is back in the box, in front of what you typed since.') : t('Your message was not sent; it is in your draft, not in the queued message you are editing.'))
       + (put === 'stashed' && this._chatInput?.picsWaitingForEdit?.() ? ' ' + t('Its pictures come back to the tray when the edit closes.') : ''), { type: 'error' });   // row B-437e's follow (r6573 (3)(4)): the reason first; where the pictures wait
-    if (put === 'action' && msg.code === 'send-refused') showToast(sendRefusedWords(msg) + ' ' + t('Nothing was done.'), { type: 'error' });   // 主开发 r11186 M2: a press that is not typing (Compact now) is said too — once, by the window that pressed
+    else if (put === 'pictures' || put === 'pictures-waiting') showToast((msg.code === 'send-refused' ? sendRefusedWords(msg) + ' ' : '') + (put === 'pictures' ? t('Your message was not sent; its pictures are back in the tray.') : t('Your message was not sent; its pictures come back to the tray when the edit closes.')), { type: 'error' });   // 主开发 r11325 G3: pictures given back alone say where they are
+    if (put === 'action' && msg.code === 'send-refused') showToast(pressRefusedWords(msg) + ' ' + t('Nothing was done.'), { type: 'error' });   // 主开发 r11186 M2: a press that is not typing (Compact now) is said too — once, by the window that pressed
     if (put === 'action') this._giveActionsBack();
     return put;
   }
