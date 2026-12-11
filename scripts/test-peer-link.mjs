@@ -242,14 +242,14 @@ console.log('⑦ row B-98ea unit 3\'s follow (主开发 r11207 M3, R1): «from»
   const MN1 = mutantCopies('peer-link-n1', REPO);
   try {
     const csN1 = site(PARSERS.claude);
-    const CSR = MN1.load(PARSERS.claude, anchored(csN1, "noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested });", "noteIdChange(session, session.backendSessionId, { forkRequested: !implicitFork });", 'n1-implicit'), 'n1-implicit');   // stale-pins: kept — the red plants the release's line back
+    const CSR = MN1.load(PARSERS.claude, anchored(csN1, "noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested, newId: msg.session_id });", "noteIdChange(session, session.backendSessionId, { forkRequested: !implicitFork, newId: msg.session_id });", 'n1-implicit'), 'n1-implicit');   // stale-pins: kept — the red plants the release's line back
     const rr = driveN1('claude', CSR, sessionN1('claude', 'claude-par', { _resumeSpawn: true, _forkRequested: true }), ['claude-fork']);
     ok(rr.own === 'claude-fork' && JSON.stringify(rr.list) === JSON.stringify(['claude-par']), 'RED (the release\'s claude call: «not an implicit fork» for «a fork was asked»): the fork\'s LIVING PARENT is stated as copied from (the owner\'s list would draw it dead) — the claude leg above would be red', rr);
   } finally { try { fs.rmSync(MN1.dir, { recursive: true, force: true }); } catch { } }
   const M7 = mutantCopies('copied-from', REPO);
   try {
     const src7 = fs.readFileSync(path.join(REPO, 'src/copied-from.js'), 'utf8');
-    const CFx = M7.load('src/copied-from.js', anchored(src7, "  if (forkRequested && !session._forkAdopted) { session._forkAdopted = true; return; }\n", '', 'fork-as-copy'), 'fork-as-copy');
+    const CFx = M7.load('src/copied-from.js', anchored(src7, "  const copy = !(forkRequested && !session._forkAdopted);\n", "  const copy = true;\n", 'fork-as-copy'), 'fork-as-copy');
     const fx = { _forkRequested: true }; CFx.noteIdChange(fx, 'parent-1', { forkRequested: true });
     ok(JSON.stringify(CFx.copiedFromOf(fx, 'own-1')) === JSON.stringify(['parent-1']), 'RED (a copy that takes a fork for a copy): the fork\'s PARENT — a living conversation — is stated as «from», and the owner\'s list would mark that living conversation «now asks under a new id» untruly; the leg above would be red');
   } finally { try { fs.rmSync(M7.dir, { recursive: true, force: true }); } catch { } }
