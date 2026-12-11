@@ -29,6 +29,12 @@
 //      on every way out (r11290 Q1)
 //   ⑮ r11290 M2: a read owed before an ask (the labels listing) only where the step itself would ask — RED: the door ahead of the gates;
 //      Q2: an account with no state gets no owner mark and no listing — RED: the owner before the state
+// r11335 (the short round on unit B's cure), each with its RED:
+//   ⑯ P1 THE COUNT IS THE LAW AT THE LIVE READ TOO: a person's opens noted while the ask is in flight fill the minute — the live read is
+//      put off (nothing struck, the mail asked again later) — RED: the live read goes, the seventh call (e26f95f01); N2 a scope the run
+//      can only hold, answered at the prepare door, is the DRIVER's hold: the place given up, a second account runs — RED: a wait of the
+//      step (e26f95f01's form: the place never given back); P5 a failed process listing (no kernel process table) kept until the next
+//      start — RED: each owner check lists again (e26f95f01)
 // Run: node scripts/test-old-mail-engine.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -603,7 +609,73 @@ console.log('⑮ M2 a read owed before an ask (the labels listing) only where th
     `Q2 AN ACCOUNT WITH NO STATE gets nothing of the run: no owner mark written (${real.noState.marks}), its folder never listed (${real.noState.lists}) — RED (the owner before the state — d86e13eb6): a mark written (${redQ2.noState.marks}) and the folder listed (${redQ2.noState.lists}) for a run that never started`, { real: real.noState, red: redQ2.noState });
 }
 
-for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 15, label: '' })) ok(c.pass, c.name, c.detail);
+// ═══ ⑯ r11335 P1 / N2: THE LIVE READ COUNTED AGAIN; A SCOPE HOLD IS THE DRIVER's ═══
+console.log('⑯ P1 the minute read again before the live read (a person\'s opens noted while the ask was in flight); N2 a hold at the prepare door gives up the running place');
+{
+  const LIVE0 = "      { const t2 = tick(); while (asks.length && asks[0] <= t2 - 60e3) asks.shift(); if (asks.length + 1 > OMR.HUB_ASKS_PER_MIN) return { wait: 'live-minute' }; }\n";
+  const liveBlind = copy(LIVE0, '', 'the live read judged only at the ask (e26f95f01)', 'live-blind');
+  const liveLeg = async (mod) => {
+    const d = tmp('live-minute'), oo = openStore(d), c = { t: 1e6 }, b = box(['odd', 'kept']);
+    await startState(oo.st);
+    const R = runsOf(mod, { files: oo.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => c.t, mono: () => c.t, firstAskAfterMs: 0 });
+    let lives = 0;
+    const dd = doors(b, { onAsk: async (id) => { if (id === 'm0' && b.asked.m0 === 1) R.noteCall(ACC, 5); } });   // a person opens mails WHILE the ask is in flight: five reads, at once
+    dd.live = async () => { lives++; return true; };
+    const first = await R.step(ACC, dd), minute = R.callsLastMinute(), lives1 = lives;
+    const st1 = await oo.st.oldMailRead(ACC);
+    c.t += 61e3;   // the minute over
+    const second = await R.step(ACC, dd);
+    const st2 = await oo.st.oldMailRead(ACC);
+    R.close(); lastOf.delete(mod); shut(oo);
+    const strikes = (x) => { const r = x && x.value && x.value.rows ? x.value.rows.m0 : null; return r ? (Number(r.strikes) || 0) : 0; };   // the state as it stands on disk
+    return { first, second, minute, lives1, lives, asked: b.asked.m0 || 0, struck1: strikes(st1), struck2: strikes(st2) };
+  };
+  const real = await liveLeg(E), red = await liveLeg(liveBlind);
+  ok(real.first.wait === 'live-minute' && real.minute === 6 && real.lives1 === 0 && real.struck1 === 0 && real.second.asked === 'm0' && real.lives === 1 && real.struck2 >= 1 && real.asked === 2,
+    `P1 THE MINUTE READ AGAIN BEFORE THE LIVE READ: a person's five opens noted while the ask was in flight fill it (${real.minute} calls) — the live read is PUT OFF (${J(real.first)}), the odd answer written nowhere, nothing struck; the minute over, the mail is asked again and its live read goes (${real.lives}), the strike written then`, real);
+  ok(red.first.asked === 'm0' && red.lives1 === 1 && red.minute === 7, `RED (the live read judged only at the ask — e26f95f01): it goes into a full minute — the SEVENTH call (${red.minute} in the minute)`, red);
+  // N2: the prepare door answers a hold (a name not found) — the DRIVER holds the account and gives up the hub's one running place
+  const PREP_HOLD = "      if (pr && typeof pr.hold === 'string' && pr.hold) return hold(account, pr.hold);\n";
+  const tickWait = copy(PREP_HOLD, "      if (pr && typeof pr.hold === 'string' && pr.hold) return { wait: pr.hold };\n", 'a scope hold as a wait of the step (e26f95f01)', 'prep-hold-wait');
+  const placeLeg = async (mod) => {
+    const d = tmp('place'), oo = openStore(d), c = { t: 1e6 }, A2 = 'gm-a2';
+    await startState(oo.st); await startState(oo.st, A2);
+    const R = runsOf(mod, { files: oo.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => c.t, mono: () => c.t, firstAskAfterMs: 0 });
+    const b1 = box(['kept']), b2 = box(['kept', 'kept']), d1 = doors(b1), d2 = doors(b2);
+    let lists = 0;
+    d1.prepare = async () => (lists++ ? { made: false, hold: 'labels-not-found' } : { made: true, calls: 1, hold: 'labels-not-found' });   // the listing once (the engine keeps its answer for these names)
+    const seen = [];
+    let running = null;
+    for (let i = 0; i < 4; i++) { seen.push([await R.step(ACC, d1), await R.step(A2, d2)]); if (i === 0) running = R.runningNow(); c.t += 10e3; }
+    const held = R.heldOf(ACC);
+    R.close(); lastOf.delete(mod); shut(oo);
+    return { first: seen[0], running, held, lists, asked1: total(b1), asked2: total(b2) };
+  };
+  const placeReal = await placeLeg(E), placeRed = await placeLeg(tickWait);
+  ok(placeReal.first[0].hold === 'labels-not-found' && placeReal.held === 'labels-not-found' && placeReal.asked1 === 0 && placeReal.asked2 === 2 && placeReal.running === 'gm-a2',
+    `N2 A SCOPE THE RUN CAN ONLY HOLD, answered at the prepare door, is the DRIVER's hold (${J(placeReal.first[0])}): the first account gives up the hub's one running place and the second BECOMES the running one (${placeReal.running}) and runs (${placeReal.asked2} asks)`, placeReal);
+  ok(placeRed.asked2 === 0 && placeRed.running === ACC, `RED (a wait of the step — e26f95f01's form): the place is never given back — the second account never runs (${placeRed.asked2} asks; the running one still ${placeRed.running}, its listing door consulted ${placeRed.lists} times)`, placeRed);
+}
+
+// P5: where the hub's mark is a listing (no kernel process table), a listing that FAILED is kept until the next start
+{
+  const SELF0 = "const selfOf = async () => { if (!selfMark && typeof self === 'function' && !selfTried) {";
+  const selfRetry = copy(SELF0, "const selfOf = async () => { if (!selfMark && typeof self === 'function') {", 'a failed listing asked again at each owner check (e26f95f01)', 'self-retry');
+  const selfLeg = async (mod) => {
+    const d = tmp('self-fail'), oo = openStore(d);
+    await startState(oo.st); await startState(oo.st, 'gm-a2');
+    let n = 0;
+    const R = runsOf(mod, { files: oo.st, self: async () => { n++; throw new Error('the process listing failed'); }, verdictOf: verdicts(new Set()), now: () => 1e6, mono: () => 1e6, firstAskAfterMs: 0 });
+    const a = await R.step(ACC, doors(box(['kept']))), b = await R.step('gm-a2', doors(box(['kept'])));
+    R.close(); lastOf.delete(mod); shut(oo);
+    return { a, b, n };
+  };
+  const real = await selfLeg(E), red = await selfLeg(selfRetry);
+  ok(real.n === 1 && real.a.hold === 'owner-unreadable' && real.b.hold === 'owner-unreadable', `P5 A FAILED PROCESS LISTING is kept until the next start: two owner checks, ONE listing (${real.n}); each run holds «${real.a.hold}»`, real);
+  ok(red.n === 2, `RED (each owner check lists again — e26f95f01): ${red.n} listings for two owner checks`, red);
+}
+
+for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 18, label: '' })) ok(c.pass, c.name, c.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();

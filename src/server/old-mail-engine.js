@@ -48,7 +48,8 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   // r11290 Q2: THIS HUB's MARK may be handed as a door, read at the first owner check (a hub with no kernel process table lists its processes
   // only once a run is owned — never while the run is dark)
   let selfMark = typeof self === 'function' ? null : self;
-  const selfOf = async () => { if (!selfMark && typeof self === 'function') { try { selfMark = await self(); } catch { selfMark = null; } } return selfMark; };
+  let selfTried = false;   // r11335 P5: a listing that failed is kept until the next start (each owner check never lists again)
+  const selfOf = async () => { if (!selfMark && typeof self === 'function' && !selfTried) { selfTried = true; try { selfMark = await self(); } catch { selfMark = null; } } return selfMark; };
 
   /** the run's owner, taken once and checked before every ask → {g} | {hold} */
   async function ownerOf(account) {
@@ -160,7 +161,12 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     if (typeof prepare === 'function') {
       let pr = null;
       try { pr = await prepare(); } catch { pr = { made: true }; }
-      if (pr && pr.made === true) { const pc = Number.isSafeInteger(pr.calls) && pr.calls >= 1 ? pr.calls : worstCalls; for (let k = 0; k < pc; k++) asks.push(t); return { prepared: true, calls: pc }; }
+      let pc = 0;
+      if (pr && pr.made === true) { pc = Number.isSafeInteger(pr.calls) && pr.calls >= 1 ? pr.calls : worstCalls; for (let k = 0; k < pc; k++) asks.push(t); }
+      // r11335 N2: A SCOPE THE RUN CAN ONLY HOLD is the DRIVER's hold — the account gives up the hub's one running place (hubVerdict's
+      // head: a held account never makes the others wait); the caller lifts it when the scope's words change
+      if (pr && typeof pr.hold === 'string' && pr.hold) return hold(account, pr.hold);
+      if (pc) return { prepared: true, calls: pc };
     }
     asks.push(t);
     let answer;
@@ -175,6 +181,9 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     else if (c.cls === 'end') out = { end: c.why };
     else if (c.cls === 'hold') return hold(account, c.why);   // the state as it stood: the mail is asked again when the hold lifts
     else {
+      // r11335 P1: THE COUNT IS THE LAW AT THE LIVE READ TOO — the minute read AGAIN before it (a person's open noted while the ask was in
+      // flight): where it holds six already, the live read is put off — the odd answer held, nothing struck, the mail asked again later
+      { const t2 = tick(); while (asks.length && asks[0] <= t2 - 60e3) asks.shift(); if (asks.length + 1 > OMR.HUB_ASKS_PER_MIN) return { wait: 'live-minute' }; }
       asks.push(tick());   // the live read is one of the hub's six
       let liveOk = false;
       // B2: the live read answers true, or {ok: true, calls} — the calls it TOLD beyond its one counted in the minute (a token refresh)

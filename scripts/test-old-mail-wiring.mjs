@@ -24,12 +24,19 @@ import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any o
 //   ⑧ M2 / M3 / Q4 the labels listing asked at the step's own door, once; a BLANK labels field is the inbox; a name written the sync's
 //      way is found; a name not found HOLDS by name, never «outside»; a query scope held before any read
 //   ⑩ M4 forty conversations with no old mail ahead: the run walks past them — RED: an empty page read as the end (d86e13eb6)
+// r11335 (the short round on the cure), each with its RED:
+//   ⑧ P3 two labels whose names read as one key: BOTH ids kept — RED: the last one wins (e26f95f01); P4 a blank labels field read as
+//      the inbox — RED: a copy that reads it as a labels scope with no names (every thread «outside»)
+//   ⑪ N1 THE LISTING ANSWERS FOR THE NAMES IT WAS ASKED: listed for one name, the field changed to another, a tick — the step lists
+//      again and the conversation under the new name is kept, never «outside» — RED: the listing kept under the account alone (e26f95f01)
+//   ⑫ N2 A HELD ACCOUNT GIVES UP THE ONE RUNNING PLACE: two accounts, the first holds on a name not found, the second runs — RED: the
+//      hold a wait of the step (e26f95f01's form: the place never given back)
 // Run: node scripts/test-old-mail-wiring.mjs
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { engineSource } from './channels-engine-src.mjs';
 import { checker } from './lib/check.mjs';
@@ -71,7 +78,7 @@ const oldRecordOf = (m) => { const r = gmail.toRecord('gmail', m.threadId, { ...
 
 /** ONE hub: the real engine over the fake Gmail, its account signed in, its conversation's old mails stored, the run's state written (C5's
  *  start stands in: one state), the pace's clock and the run's minute in the suite's hands */
-async function rig(tag, { on = true, eng = ENG, msgs = null, labels = ['INBOX'], threadStatus = 200, log = quiet, own = true, omit = [], settings = {}, options = null, labelList = [], emptyConvs = 0 } = {}) {
+async function rig(tag, { on = true, eng = ENG, gm = gmail, msgs = null, labels = ['INBOX'], threadStatus = 200, log = quiet, own = true, omit = [], settings = {}, options = null, labelList = [], emptyConvs = 0 } = {}) {
   const calls = [], pace = { t: 0 }, mono = { t: 0 };
   const thread = msgs || [mail('m-old-1', T0 - 3 * 86400e3), mail('m-old-2', T0 - 2 * 86400e3)];
   const convs = [...new Set(thread.map((m) => m.threadId))];
@@ -92,7 +99,7 @@ async function rig(tag, { on = true, eng = ENG, msgs = null, labels = ['INBOX'],
     return jsonRes({ error: { code: 404, message: `unrouted ${p0}` } }, 404);
   };
   const dir = path.join(ROOT, `hub-${tag}`); fs.mkdirSync(dir, { recursive: true });
-  const reg = CH.createChannelRegistry(); reg.register(gmail.adapter);
+  const reg = CH.createChannelRegistry(); reg.register(gm.adapter);
   const e2 = eng.create({ dataDir: dir, env: {}, now: () => T0, broadcast: () => {}, integrations, fetch: fetchFn, log, registry: reg,
     paceClock: () => pace.t, sleep: (ms) => new Promise((z) => { pace.t += ms; setImmediate(z); }), serverSetting: (k) => settings[k],
     diskRead: () => ({ free: 1e12, total: 2e12 }),   // the disk's floor read as roomy: a test machine's own disk never holds a leg
@@ -243,14 +250,14 @@ console.log('⑦ B5 the engine hands the driver the asynchronous verdict and rea
 // ═══ ⑧ THE LABELS SCOPE (r11190 4; r11290 M2 / M3 / Q4) ═══
 console.log('⑧ the scope: ONE meaning, the adapter\'s; the labels listing once, at the step; a name not found holds; a query scope held before a read');
 {
-  const scopeLeg = async (tag, options, labelList, labels) => {
-    const h = await rig(tag, { options, labels, labelList });
+  const scopeLeg = async (tag, options, labelList, labels, gm = gmail) => {
+    const h = await rig(tag, { options, labels, labelList, gm });
     const c0 = h.calls.length;
     const t = await ticks(h, 8);
     const calls = vendorCalls(h.calls, c0), st = stateOf(h.dir), kept = await keptOf(h.e2, 'm-old-1');
     close(h);
     return { lists: calls.filter((c) => c.path === '/labels').length, reads: calls.filter((c) => c.path.startsWith('/threads/')).length, kept: !!kept,
-      prepared: t.some((x) => (x.seen || []).some((y) => y.prepared === true)), waits: [...new Set(t.flatMap((x) => (x.seen || []).map((y) => y.wait).filter(Boolean)))], ends: st && st.rows ? Object.values(st.rows).map((r) => r.end) : [] };
+      prepared: t.some((x) => (x.seen || []).some((y) => y.prepared === true)), stops: [...new Set(t.flatMap((x) => (x.seen || []).map((y) => y.wait || y.hold).filter(Boolean)))], ends: st && st.rows ? Object.values(st.rows).map((r) => r.end) : [] };
   };
   const listed = await scopeLeg('labels', { scope: 'labels', labels: 'Receipts' }, [{ id: 'Label_7', name: 'Receipts' }, { id: 'Label_9', name: 'Work' }], ['Label_7']);
   const blank = await scopeLeg('labels-blank', { scope: 'labels', labels: '' }, [{ id: 'Label_7', name: 'Receipts' }], ['INBOX']);
@@ -260,8 +267,81 @@ console.log('⑧ the scope: ONE meaning, the adapter\'s; the labels listing once
   ok(listed.lists === 1 && listed.prepared && listed.kept, `THE LABELS SCOPE: ONE listing in eight ticks, asked at the step's own door (prepared), the thread judged by the listed ids — kept`, listed);
   ok(blank.lists === 0 && blank.kept && !blank.ends.includes('outside'), `M3 a BLANK labels field is the inbox, as the sync reads it — no listing, the inbox thread kept (never «outside»)`, blank);
   ok(spelled.lists === 1 && spelled.kept, `M3 a name written the way the sync accepts it («work stuff» for the label «Work Stuff») is found — kept`, spelled);
-  ok(missing.lists === 1 && missing.reads === 0 && !missing.kept && missing.ends.length === 0 && missing.waits.includes('labels-not-found'), `M3 a name the listing does not find HOLDS by name («labels-not-found») before any read — never «outside», no end written`, missing);
-  ok(query.lists === 0 && query.reads === 0 && query.waits.includes('scope-query'), `Q4 a query scope (the run can only hold it) is held BEFORE a vendor read is spent («scope-query»)`, query);
+  ok(missing.lists === 1 && missing.reads === 0 && !missing.kept && missing.ends.length === 0 && missing.stops.includes('labels-not-found'), `M3 a name the listing does not find HOLDS by name («labels-not-found» — the driver's hold) before any read — never «outside», no end written`, missing);
+  ok(query.lists === 0 && query.reads === 0 && query.stops.includes('scope-query'), `Q4 a query scope (the run can only hold it) is held BEFORE a vendor read is spent («scope-query»)`, query);
+  // r11335 P3 / P4: the adapter's copies — the last label of a key wins (e26f95f01); a blank field read as a labels scope with no names
+  const GSRC = fs.readFileSync(path.join(REPO, 'src/channels/gmail.js'), 'utf8');
+  const KEY_NEW = "      const byKey = new Map();   // r11335 P3: two labels that read as ONE key keep BOTH ids (neither one's conversations judged «outside»)\n      for (const l of (d && Array.isArray(d.labels) ? d.labels : [])) { if (!l || l.id == null) continue; const k = labelKey(l.name || ''); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(String(l.id)); }\n";
+  const IDS_NEW = "      const ids = [...new Set(want.flatMap((n) => byKey.get(labelKey(n)) || []))];\n";
+  const BLANK = "      return names.length ? { kind: 'labels', names } : { kind: 'inbox', names: [] };\n";
+  ok([KEY_NEW, IDS_NEW, BLANK].every((x) => GSRC.split(x).length === 2), 'control setup: the listing\'s map of keys, its ids and the blank field\'s reading are present ONCE each in the Gmail adapter');
+  const GM_lastWins = MK.load('src/channels/gmail.js', anchored(anchored(GSRC, KEY_NEW, "      const byKey = new Map((d && Array.isArray(d.labels) ? d.labels : []).filter((l) => l && l.id != null).map((l) => [labelKey(l.name || ''), String(l.id)]));\n", 'the last label of a key wins (e26f95f01)'), IDS_NEW, "      const ids = [...new Set(want.map((n) => byKey.get(labelKey(n))).filter(Boolean))];\n", 'its ids one a name (e26f95f01)'), 'labels-one-key-last-wins');
+  const GM_blankLabels = MK.load('src/channels/gmail.js', anchored(GSRC, BLANK, "      return { kind: 'labels', names };\n", 'a blank labels field read as a labels scope with no names'), 'blank-labels-no-names');
+  const TWIN = [{ id: 'Label_1', name: 'Work Stuff' }, { id: 'Label_2', name: 'work-stuff' }];
+  const twin = await scopeLeg('labels-twin', { scope: 'labels', labels: 'work stuff' }, TWIN, ['Label_1']);
+  const twinRed = await scopeLeg('labels-twin-red', { scope: 'labels', labels: 'work stuff' }, TWIN, ['Label_1'], GM_lastWins);
+  ok(twin.kept && !twin.ends.includes('outside'), `P3 TWO LABELS WHOSE NAMES READ AS ONE KEY («Work Stuff», «work-stuff») keep BOTH ids: the first one's conversation kept`, twin);
+  ok(!twinRed.kept && twinRed.ends.includes('outside'), `RED (the last one wins — e26f95f01): the first label's conversation judged «outside» (${twinRed.ends.join(', ')})`, twinRed);
+  const blankRed = await scopeLeg('labels-blank-red', { scope: 'labels', labels: '' }, [{ id: 'Label_7', name: 'Receipts' }], ['INBOX'], GM_blankLabels);
+  ok(!blankRed.kept && blankRed.ends.includes('outside'), `P4 RED (a copy that reads a blank labels field as a labels scope with no names): the inbox thread judged «outside» (${blankRed.ends.join(', ')}) — the blank leg above would go red`, blankRed);
+}
+
+// ═══ ⑪ r11335 N1: THE LISTING ANSWERS FOR THE NAMES IT WAS ASKED ═══
+console.log('⑪ N1 listed for one name, the field changed to another: the step lists again; the conversation under the new name kept, never «outside»');
+{
+  const LIST_KEY = "    if (!L || L.key !== key) {   // a listing is an answer to a question: these names were never asked\n";
+  const SCOPE_KEY = " && L.key === oldMailScopeKey(sc) ? { kind: 'labels', ids: L.ids } : { kind: 'query' }; };";
+  ok([LIST_KEY, SCOPE_KEY].every((x) => ESRC.split(x).length === 2), 'control setup: the listing asked again for new names, and the scope\'s ids read only for the names they answer, present ONCE each in the engine');
+  const ENG_accountListing = MK.load('src/server/channels-engine.js', anchored(anchored(ESRC, LIST_KEY, '    if (!L) {\n', 'the listing asked once an account (e26f95f01)'), SCOPE_KEY, " ? { kind: 'labels', ids: L.ids } : { kind: 'query' }; };", 'its ids read for any names (e26f95f01)'), 'listing-kept-under-the-account');
+  const namesLeg = async (eng, tag) => {
+    const h = await rig(tag, { eng, options: { scope: 'labels', labels: 'Receipts' }, labels: ['Label_9'], labelList: [{ id: 'Label_7', name: 'Receipts' }, { id: 'Label_9', name: 'Work' }] });
+    const c0 = h.calls.length;
+    const first = await tick1(h);   // the step's door lists for «Receipts»
+    h.mono.t += 10e3; h.pace.t += 600e3;
+    await h.e2.store.adapters.update((ad) => { const r0 = ad.adapters.find((x) => x.id === 'gmail'); r0.options = { ...(r0.options || {}), labels: 'Work' }; });   // the person changes the labels field (the Edit dialog's write)
+    const t = await ticks(h, 6);
+    const calls = vendorCalls(h.calls, c0), st = stateOf(h.dir), kept = await keptOf(h.e2, 'm-old-1');
+    close(h);
+    return { first: first.seen, lists: calls.filter((c) => c.path === '/labels').length, kept: !!kept, ends: st && st.rows ? Object.values(st.rows).map((r) => r.end) : [], stops: [...new Set(t.flatMap((x) => (x.seen || []).map((y) => y.wait || y.hold).filter(Boolean)))] };
+  };
+  const real = await namesLeg(ENG, 'names'), red = await namesLeg(ENG_accountListing, 'names-red');
+  ok(real.lists === 2 && real.kept && !real.ends.includes('outside'), `N1 THE LISTING ANSWERS FOR THE NAMES IT WAS ASKED: listed for «Receipts», the field changed to «Work» — the step's door lists AGAIN (${real.lists} listings), the conversation under «Work» KEPT, never «outside»`, real);
+  ok(red.lists === 1 && !red.kept && red.ends.includes('outside'), `RED (the listing kept under the account alone — e26f95f01): no new listing (${red.lists}), the conversation the sync now covers judged «outside» (${red.ends.join(', ')}) — a final end, its full text never kept`, red);
+}
+
+// ═══ ⑫ r11335 N2: A HELD ACCOUNT GIVES UP THE ONE RUNNING PLACE ═══
+console.log('⑫ N2 two accounts: the first holds on a name not found, the second runs');
+{
+  const DSRC = fs.readFileSync(path.join(REPO, 'src/server/old-mail-engine.js'), 'utf8');
+  const PREP_HOLD = "      if (pr && typeof pr.hold === 'string' && pr.hold) return hold(account, pr.hold);\n";
+  const DRIVER_REQ = "require('./old-mail-engine.js')";
+  ok(DSRC.split(PREP_HOLD).length === 2 && ESRC.split(DRIVER_REQ).length === 2, 'control setup: the driver holds at its prepare door ONCE, and the engine requires its driver ONCE');
+  const driverWait = MK.write('src/server/old-mail-engine.js', anchored(DSRC, PREP_HOLD, "      if (pr && typeof pr.hold === 'string' && pr.hold) return { wait: pr.hold };\n", 'a scope hold a wait of the step (e26f95f01)'), 'prep-hold-a-wait');
+  const ENG_holdWait = MK.load('src/server/channels-engine.js', anchored(ESRC, DRIVER_REQ, `require(${JSON.stringify(driverWait)})`, 'the engine on that driver'), 'scope-hold-a-wait-of-the-step');
+  const placeLeg = async (eng, tag) => {
+    const h = await rig(tag, { eng, options: { scope: 'labels', labels: 'Nowhere' }, labelList: [{ id: 'Label_7', name: 'Receipts' }], msgs: [mail('m-old-1', T0 - 3 * 86400e3), mail('m-old-3', T0 - 86400e3, { conv: CONV2 })] });
+    // the SECOND account: its own sign-in, the inbox (its default scope), its own conversation of an old mail, its run's state
+    const r = await h.e2.connect('gmail', { clientPreset: 'channels', newAccount: true }), id2 = r.adapter.id;
+    await get(`${r.flow.redirectUri}/?state=${new URL(r.flow.consentUrl).searchParams.get('state')}&code=auth-code-${tag}-2`);
+    const passed = () => { const r0 = h.e2.store.adapters.live().adapters.find((x) => x.id === id2); return !!(r0 && r0.lastPass); };
+    for (let i = 0; i < 2000 && !passed(); i++) await new Promise((z) => setTimeout(z, 5));
+    if (!passed()) throw new Error(`${tag}: the second account's first pass never landed within 2000 looks`);
+    await h.e2.idle(id2); await h.e2.settleWakes();
+    await h.e2.store.index.update(() => { const en = h.e2.store.index.entry(id2, CONV2); en.title = 'Your parking is confirmed'; en.kind = 'thread'; en.lastAt = T0; en.listedAt = T0; });
+    h.e2.store.appendRecords(id2, CONV2, [oldRecordOf(mail('m-old-3', T0 - 86400e3, { conv: CONV2 }))]);
+    await OMF.createOldMailFiles({ dir: path.join(h.dir, 'channels') }).oldMailWrite(id2, OMR.stateNew(), { land: true });
+    await h.e2.idle(id2); await h.e2.settleWakes(); h.pace.t += 600e3;
+    const settleBoth = async () => { await h.e2.idle(id2); };
+    const out = [];
+    for (let i = 0; i < 8; i++) { await settleBoth(); const v = await tick1(h); out.push(v); h.mono.t += 10e3; h.pace.t += 600e3; }
+    const kept2 = await h.e2.store.attachmentGetAsync(id2, CONV2, OMR.keptBodyName('m-old-3'), 'm-old-3');
+    close(h);
+    const of = (id) => out.flatMap((x) => (x.seen || []).filter((y) => y.account === id));
+    return { id2, first: of('gmail').map((y) => y.hold || y.wait).filter(Boolean)[0] || null, asked2: of(id2).filter((y) => y.asked !== undefined).length, kept2: !!(kept2 && kept2.meta), waits2: [...new Set(of(id2).map((y) => y.wait).filter(Boolean))] };
+  };
+  const real = await placeLeg(ENG, 'place'), red = await placeLeg(ENG_holdWait, 'place-red');
+  ok(real.first === 'labels-not-found' && real.asked2 >= 1 && real.kept2, `N2 A HELD ACCOUNT GIVES UP THE ONE RUNNING PLACE: the first account holds on a name not found («${real.first}»), the second RUNS — asked ${real.asked2}, its old mail kept`, real);
+  ok(red.asked2 === 0 && !red.kept2, `RED (the hold a wait of the step — e26f95f01's form): the place is never given back — the second account never runs (${red.asked2} asks; it waits ${red.waits2.join(', ')})`, red);
 }
 
 // ═══ ⑩ r11290 M4: A PAGE SAYS HOW FAR IT WALKED ═══
@@ -304,6 +384,6 @@ console.log('⑨ the landing hands the budget: with no limit set nothing is ever
     `WITH A NUMBER SET the run lands nothing while it stands (${J(t[0])}); the kept texts sit in the SAME bounded cache as every kept attachment (${real.usage.files} files, ${real.usage.bytes} bytes counted toward the account's limit)`);
 }
 
-for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 4, label: '' })) ok(x.pass, x.name, x.detail);
+for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 9, label: '' })) ok(x.pass, x.name, x.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 report();

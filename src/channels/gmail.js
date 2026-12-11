@@ -2191,13 +2191,15 @@ function create(record = {}, deps = {}) {
     /** U3c unit B (r11120): THE ACCOUNT's CHEAPEST LIVE READ (users.getProfile, 1 unit) — the run's «does the account answer» after an odd
      *  reply (r10280 (2)) → { ok: true, calls } (a token refresh sent meanwhile told among its calls); a fault is thrown as every read's */
     /** U3c unit B (主开发 r11190 4): THE LABELS LISTING for an account on the LABELS scope — ONE users.labels.list through the gate, the
-     *  account's label NAMES mapped to their ids (case-insensitive) → { ids, calls } (a name no label carries maps to nothing) */
+     *  account's label NAMES mapped to their ids by the key the sync's query spells → { ids, missing, calls } (a name no label carries is said in
+     *  missing; r11335 P3: two labels whose names read as one key give BOTH ids) */
     async labelIdsOf(names) {
       const r0 = refreshCalls;
       const d = await api('/labels', { what: 'gmail labels' });
-      const byKey = new Map((d && Array.isArray(d.labels) ? d.labels : []).filter((l) => l && l.id != null).map((l) => [labelKey(l.name || ''), String(l.id)]));
+      const byKey = new Map();   // r11335 P3: two labels that read as ONE key keep BOTH ids (neither one's conversations judged «outside»)
+      for (const l of (d && Array.isArray(d.labels) ? d.labels : [])) { if (!l || l.id == null) continue; const k = labelKey(l.name || ''); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(String(l.id)); }
       const want = (Array.isArray(names) ? names : []).map(String).filter((n) => n.trim());
-      const ids = [...new Set(want.map((n) => byKey.get(labelKey(n))).filter(Boolean))];
+      const ids = [...new Set(want.flatMap((n) => byKey.get(labelKey(n)) || []))];
       const missing = want.filter((n) => !byKey.has(labelKey(n)));   // r11290 M3: a name the listing does not find is said, never «outside»
       return { ids, missing, calls: 1 + (refreshCalls - r0) };
     },

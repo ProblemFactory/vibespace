@@ -608,7 +608,8 @@ function create(deps = {}) {
   let oldMail = null;
   const oldMailOrders = new Map();   // account → its conversation ids sorted (the run's order, built once a run)
   const oldMailConv = new Map();     // account → { convId, vids } — the conversation a page stands in, its candidates oldest first
-  const oldMailLabels = new Map();   // r11190 4: account → {ids, missing} | {failed} — the labels scope's ONE listing a start of the driver (cleared at its close)
+  const oldMailLabels = new Map();   // r11190 4 / r11335 N1: account → {key, ids, missing} | {key, failed} — the labels listing, the answer to ONE set of names (cleared at the driver's close)
+  const oldMailHeldScope = new Map();   // r11335 N1 / N2: account → the scope's key when the driver held it for its scope (a changed key lifts it)
   // B-f37d A2: the boot trace's step (server.js wires bootTrace.step through channels-wiring): a start step's hold carries its name
   const bootStep = typeof deps.bootStep === 'function' ? deps.bootStep : (name, fn) => fn();
   // B-f276 (主开发 r460): A HELD INDEX PAUSES THE CHANNELS ENGINE — nothing runs half-blind over the empty list. While the
@@ -8197,36 +8198,39 @@ function create(deps = {}) {
     if (!out.length && walked !== null && i < order.length) out.push({ id: oldMailIdOf(walked, ''), keptPart: true });
     return out;
   }
-  /** r11290 M3: THE SCOPE's ONE MEANING, THE ADAPTER's (its sync's own reading of the options: an empty labels field is the inbox) — for the
-   *  labels scope with the ids its one listing found; an adapter that says none is held as a query scope */
-  const oldMailScope = (rec, ad) => { const sc = ad && typeof ad.oldMailScope === 'function' ? ad.oldMailScope() : null; if (!sc) return { kind: 'query' }; if (sc.kind !== 'labels') return { kind: sc.kind }; const L = oldMailLabels.get(rec.id); return L && Array.isArray(L.ids) ? { kind: 'labels', ids: L.ids } : { kind: 'query' }; };
-  /** r11290 Q4: A SCOPE THE RUN CAN ONLY HOLD is held BEFORE a vendor read is spent on it — a query scope; a labels scope whose listing
-   *  failed, or that names a label the listing did not find (a hold by name: it may be found at the next start, never «outside») */
-  function oldMailScopeHold(rec, ad) {
-    const sc = ad && typeof ad.oldMailScope === 'function' ? ad.oldMailScope() : null;
-    if (!sc || sc.kind === 'query') return 'scope-query';
-    if (sc.kind !== 'labels') return null;
-    const L = oldMailLabels.get(rec.id);
-    if (!L) return null;   // not listed yet: the step's own door lists it (prepare), where the step itself would ask
-    if (L.failed) return 'labels-unread';
-    if (Array.isArray(L.missing) && L.missing.length) return 'labels-not-found';
-    return null;
-  }
-  /** r11290 M2: THE LABELS LISTING, part of this one run — the driver asks it at its prepare door, AFTER every gate of the step (a state that
-   *  stands, this hub owning the run, the first minute, the hub's place and its minute), in place of an ask; AT MOST ONCE A START of the driver */
+  /** r11290 M3 / r11335 N1: THE SCOPE's ONE MEANING, THE ADAPTER's, AT THE MOMENT IT IS USED — its kind and names as the sync reads the
+   *  options NOW; its KEY (the kind and the names as written) says which question a listing answered */
+  const oldMailScopeNow = (ad) => { const sc = ad && typeof ad.oldMailScope === 'function' ? ad.oldMailScope() : null; return sc && typeof sc.kind === 'string' ? sc : null; };
+  const oldMailScopeKey = (sc) => (sc ? `${sc.kind}\n${(Array.isArray(sc.names) ? sc.names : []).join('\n')}` : 'none');
+  /** the scope as the ask's coverage reads it: the labels scope with the ids of the listing that answered THESE names (none: held) */
+  const oldMailScope = (rec, ad) => { const sc = oldMailScopeNow(ad); if (!sc) return { kind: 'query' }; if (sc.kind !== 'labels') return { kind: sc.kind }; const L = oldMailLabels.get(rec.id); return L && Array.isArray(L.ids) && L.key === oldMailScopeKey(sc) ? { kind: 'labels', ids: L.ids } : { kind: 'query' }; };
+  const OLD_MAIL_SCOPE_HOLDS = new Set(['scope-query', 'labels-not-found', 'labels-list-failed', 'scope-changed']);
+  /** r11290 M2 / Q4, r11335 N1 / N2: THE DRIVER's PREPARE DOOR — after every gate of the step, before any vendor read of a conversation:
+   *  the labels listing (asked again each time the names change, counted), and a scope the run can only HOLD answered as a HOLD (the driver's: the
+   *  account gives up the hub's one running place); the scope's key at the hold is kept, and a changed scope lifts it (oldMailTick) */
   async function oldMailPrepare(rec, e, ad) {
-    const sc = ad && typeof ad.oldMailScope === 'function' ? ad.oldMailScope() : null;
-    if (!sc || sc.kind !== 'labels' || oldMailLabels.has(rec.id) || typeof ad.labelIdsOf !== 'function') return { made: false };
-    try {
-      const r = await spendAs('oldmail', () => vendor(rec, e, () => ad.labelIdsOf(sc.names)));
-      oldMailLabels.set(rec.id, { ids: Array.isArray(r && r.ids) ? r.ids : [], missing: Array.isArray(r && r.missing) ? r.missing : [] });
-      log.log(`[channels] ${rec.id}: the older mails' run listed this account's labels — once a start of its driver${r && r.missing && r.missing.length ? ` (${r.missing.length} name(s) not found: its labels scope holds)` : ''}`);
-      return { made: true, ...(r && Number.isSafeInteger(r.calls) ? { calls: r.calls } : {}) };
-    } catch (err) {
-      oldMailLabels.set(rec.id, { failed: true });
-      log.warn(`[channels] ${rec.id}: the older mails' run could not list this account's labels (${(err && err.code) || 'error'}) — its labels scope holds until the next start`);
-      return { made: true };   // the calls it made unknown: the driver counts its worst case
+    const sc = oldMailScopeNow(ad), key = oldMailScopeKey(sc);
+    const held = (why, extra = {}) => { oldMailHeldScope.set(rec.id, key); return { ...extra, hold: why }; };
+    if (!sc || sc.kind === 'query') return held('scope-query', { made: false });
+    if (sc.kind !== 'labels') return { made: false };
+    let L = oldMailLabels.get(rec.id), made = { made: false };
+    if (!L || L.key !== key) {   // a listing is an answer to a question: these names were never asked
+      if (typeof ad.labelIdsOf !== 'function') return held('scope-query', { made: false });
+      try {
+        const r = await spendAs('oldmail', () => vendor(rec, e, () => ad.labelIdsOf(sc.names)));
+        L = { key, ids: Array.isArray(r && r.ids) ? r.ids : [], missing: Array.isArray(r && r.missing) ? r.missing : [] };
+        made = { made: true, ...(r && Number.isSafeInteger(r.calls) ? { calls: r.calls } : {}) };
+        log.log(`[channels] ${rec.id}: the older mails' run listed this account's labels — once for these names, a start of its driver${L.missing.length ? ` (${L.missing.length} name(s) not found: its run holds)` : ''}`);
+      } catch (err) {
+        L = { key, failed: true };
+        made = { made: true };   // the calls it made unknown: the driver counts its worst case
+        log.warn(`[channels] ${rec.id}: the older mails' run could not list this account's labels (${(err && err.code) || 'error'}) — its run holds until the names change or the next start`);
+      }
+      oldMailLabels.set(rec.id, L);
     }
+    if (L.failed) return held('labels-list-failed', made);
+    if (Array.isArray(L.missing) && L.missing.length) return held('labels-not-found', made);
+    return made;
   }
   /** THE ASK: one read of the mail's conversation; every owed mail it carries landed — → classify's answer, with the calls it told */
   async function oldMailAsk(rec, e, ad, id) {
@@ -8241,7 +8245,7 @@ function create(deps = {}) {
     const calls = got && Number.isSafeInteger(got.calls) ? got.calls : undefined;
     const said = (x) => (calls !== undefined ? { ...x, calls } : x);
     const cov = OldMailRun.coverageOf(oldMailScope(rec, ad), got && got.labels);
-    if (cov === 'hold') return said({ hold: 'history-bounded' });
+    if (cov === 'hold') { const L0 = oldMailLabels.get(rec.id); oldMailHeldScope.set(rec.id, L0 ? L0.key : 'none'); return said({ hold: 'scope-changed' }); }   // r11335 N1: the scope changed while the ask was in flight (after the step's door): held, nothing ended — lifted at the next tick, where the door asks the new question
     if (cov === 'outside') return said({ end: 'outside' });
     const byId = new Map((got && Array.isArray(got.mails) ? got.mails : []).map((m) => [String(m.id), m]));
     let mine = null;
@@ -8265,8 +8269,6 @@ function create(deps = {}) {
   /** IS THE RUN's TURN HERE? null = go, else why it waits (orderVerdict's, and the account's own live work first) */
   function oldMailWhy(rec, e, ad) {
     if (rec.enabled === false || indexHeld() || !historyKept()) return 'account';
-    const held0 = oldMailScopeHold(rec, ad);
-    if (held0) return held0;
     // the account's own live work first (the U3c list's 4): its first sync not yet passed, a pass in flight, a person's requests waiting —
     // never the walk's wider «owed» (a change feed due between two ticks is the tick's, not a reason to wait)
     if (!rec.lastPass) return 'first-sync';
@@ -8289,6 +8291,10 @@ function create(deps = {}) {
     const seen = [];
     for (const rec of order) {
       const e = adapterFor(rec), ad = oldMailAdapter(rec);
+      // r11335 N1 / N2: a scope hold of the driver's is LIFTED once the scope's words change (a person edited the labels or the scope): the
+      // step's own door asks the new question
+      const hs = oldMail.heldOf(rec.id), hk = oldMailHeldScope.get(rec.id);
+      if (hs && OLD_MAIL_SCOPE_HOLDS.has(hs) && hk !== undefined && hk !== oldMailScopeKey(oldMailScopeNow(ad))) { oldMail.lift(rec.id); oldMailHeldScope.delete(rec.id); }
       const why = oldMailWhy(rec, e, ad);
       if (why) { seen.push({ account: rec.id, wait: why }); continue; }
       const v = await oldMail.step(rec.id, {
@@ -8298,7 +8304,7 @@ function create(deps = {}) {
         prepare: () => oldMailPrepare(rec, e, ad),   // r11290 M2: the labels listing, where the step itself would ask
       });
       seen.push({ account: rec.id, ...v });
-      if (v.asked !== undefined || v.prepared === true || v.wait === 'hub-minute' || v.wait === 'start-minute' || v.wait === 'busy' || v.wait === 'pages') break;
+      if (v.asked !== undefined || v.prepared === true || v.wait === 'hub-minute' || v.wait === 'start-minute' || v.wait === 'busy' || v.wait === 'pages' || v.wait === 'live-minute') break;
     }
     return { seen, minute: oldMail.callsLastMinute() };
   }
@@ -8330,10 +8336,10 @@ function create(deps = {}) {
     if (oldMailTimer) { clearTimeout(oldMailTimer); oldMailTimer = null; }
     if (oldMail) { oldMail.close(); oldMail = null; }
     oldMailLabels.clear();   // r11190 4: a new start lists once more
-    oldMailOrders.clear(); oldMailConv.clear();   // r11290 Q5: the run's order and the conversation its pages stand in go with the driver
+    oldMailOrders.clear(); oldMailConv.clear(); oldMailHeldScope.clear();   // r11290 Q5: the run's order and the conversation its pages stand in go with the driver
   }
   /** r11290 Q5: a REMOVED account's run's memories go with it (its order, the conversation its pages stood in, its labels listing) */
-  function oldMailForget(id) { oldMailOrders.delete(id); oldMailConv.delete(id); oldMailLabels.delete(id); }
+  function oldMailForget(id) { oldMailOrders.delete(id); oldMailConv.delete(id); oldMailLabels.delete(id); oldMailHeldScope.delete(id); }
 
   // ══ lane message-facts (B-f066, design 007 S5): THE FACTS OF A MESSAGE STORED BEFORE THEM ═══════════════
   // The owner opens Details on a message whose record carries no facts (stored before the lane): ONE `factsOf` of the

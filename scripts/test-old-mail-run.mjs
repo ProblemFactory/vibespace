@@ -693,15 +693,19 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
     await files.oldMailWrite('acc', M.stateNew(), { land: true });
     const doors = { page: async (c, n) => ids.slice(c === null ? 0 : ids.indexOf(c) + 1).slice(0, n).map((id) => ({ id, keptPart: false })),
       ask: async (id) => { calls.push(clock.t); return id === 'o0' ? { ok: true } : { status: 500 }; }, live: async () => { calls.push(clock.t); return true; } };
-    for (let i = 0; i < 400 && calls.length < 60; i++) { const v = await R.step('acc', doors); if (v.wait === 'set-aside') clock.t = v.until; else if (v.hold || v.done) break; else clock.t += 1e3; }
+    let putOff = 0;   // r11335 P1: a live read put off at its own count (the ask let go without the slot it needs)
+    for (let i = 0; i < 400 && calls.length < 60; i++) { const v = await R.step('acc', doors); if (v.wait === 'live-minute') putOff++; if (v.wait === 'set-aside') clock.t = v.until; else if (v.hold || v.done) break; else clock.t += 1e3; }
     let worst = 0;
     for (const t0 of calls) worst = Math.max(worst, calls.filter((t) => t >= t0 && t < t0 + 60e3).length);
-    return { calls: calls.length, worst };
+    return { calls: calls.length, worst, putOff };
   };
   const mins = await minuteScene(EM);
-  const sevenRed = await minuteScene(copyE('asksLastMinute: asks.length + worstCalls });', 'asksLastMinute: asks.length });', 'the live read not counted before the ask (fe801b0dd)', 'seventh-call'));
-  ok(mins.calls >= 40 && mins.worst <= 6, `NO MINUTE HOLDS A SEVENTH CALL: ${mins.calls} calls to the provider at the full pace over odd answers (each ask and its live read), the most in any window of a minute ${mins.worst} — every call counted before it goes, the live read's slot kept`);
-  ok(sevenRed.worst > 6, `RED (the engine at fe801b0dd, an ask let go while the live read it needs does not fit): ${sevenRed.worst} calls in one minute`);
+  const SLOT = 'asksLastMinute: asks.length + worstCalls });', LIVE_AGAIN = "      { const t2 = tick(); while (asks.length && asks[0] <= t2 - 60e3) asks.shift(); if (asks.length + 1 > OMR.HUB_ASKS_PER_MIN) return { wait: 'live-minute' }; }\n";
+  const sevenRed = await minuteScene(MUT.load(EREL, anchored(anchored(ESRC, SLOT, 'asksLastMinute: asks.length });', 'the live read not counted before the ask (fe801b0dd)'), LIVE_AGAIN, '', 'nor the minute read again before it (fe801b0dd)'), 'ome-seventh-call'));
+  const slotRed = await minuteScene(copyE(SLOT, 'asksLastMinute: asks.length });', 'the live read\'s slot not kept at the ask', 'no-slot'));
+  ok(mins.calls >= 40 && mins.worst <= 6 && mins.putOff === 0, `NO MINUTE HOLDS A SEVENTH CALL: ${mins.calls} calls to the provider at the full pace over odd answers (each ask and its live read), the most in any window of a minute ${mins.worst} — every call counted before it goes, the live read's slot kept (no live read put off: ${mins.putOff})`);
+  ok(sevenRed.worst > 6, `RED (the engine at fe801b0dd, an ask let go while the live read it needs does not fit, the minute not read again before it): ${sevenRed.worst} calls in one minute`);
+  ok(slotRed.worst <= 6 && slotRed.putOff > 0, `RED (the slot not kept at the ask, r11335 P1's second door standing): no seventh call (${slotRed.worst}), but asks let go whose live read must be put off (${slotRed.putOff}) — the slot's own leg`, slotRed);
   // r11014 T3 — SIX A MINUTE ACROSS A RESTART, ON A CLOCK THAT ONLY RISES. Two lives of the hub inside one minute (the second starts one
   // second after the first stood at six): at most six calls in ANY minute across both — the second life's first ask waits a whole minute
   const lifeScene = async (EMod) => {
