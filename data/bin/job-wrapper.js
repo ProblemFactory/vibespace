@@ -125,7 +125,26 @@ function intentVerdict(s, me, taken) {
   if (taken && taken.has(id)) return { engine: false, why: 'taken' };
   return { engine: true, id };
 }
-if (!process.argv[2] && require.main !== module) { module.exports = { allocationRefused, systemdMajor, scopeResultEnd, scopeEventsEnd, capOf, sharedAncestors, leftWords, cpuWeightArgs, siblingsSubtreeOf, recordKeepOf, sparedOf, closeSpared, doubtOf, intentVerdict }; return; }
+/** 主开发 r11255 / r11256 (S2): AN INTENT STANDS FOR THE TELLING IN HAND only where it NAMES THIS WRAPPER and ITS SENDER STILL STANDS by its
+ *  identity (its number AND its start): ONE small read of that process's own line in the kernel's table (/proc/<pid>/stat — never its
+ *  environment or its memory, nothing that waits on it). A read that fails, a machine with no process table: it stands for NO telling
+ *  (the safe side: the signal road, the whole grace). The identity says WHO stopped; only a standing intent dates the grace or stands
+ *  for the group's telling. `startOf(pid)` → its start, or 0 when gone or unread */
+function intentStands(s, startOf) {
+  if (!s || !Array.isArray(s.wrapper)) return { stands: false, why: 'names no wrapper' };
+  if (!Array.isArray(s.sender) || !(Number(s.sender[0]) > 0)) return { stands: false, why: 'names no sender' };
+  const want = Number(s.sender[1]) || 0, got = Number(startOf(Number(s.sender[0]))) || 0;
+  if (got === -1) return { stands: false, why: 'sender gone' };   // no such process: it is gone
+  if (!want || !got) return { stands: false, why: 'sender unread' };
+  return got === want ? { stands: true, why: '' } : { stands: false, why: 'sender gone' };   // another process took its number
+}
+/** the sender's start from its own line in the kernel's table: -1 when there is no such process (ENOENT / ESRCH), 0 when the line
+ *  could not be read (any other failure, or a machine with no process table) */
+function senderStartOf(pid) {
+  try { const t = fs.readFileSync(`/proc/${Number(pid)}/stat`, 'utf-8'); return Number(t.slice(t.lastIndexOf(')') + 2).split(' ')[19]) || 0; }
+  catch (e) { return e && (e.code === 'ENOENT' || e.code === 'ESRCH') && fs.existsSync('/proc/self/stat') ? -1 : 0; }
+}
+if (!process.argv[2] && require.main !== module) { module.exports = { allocationRefused, systemdMajor, scopeResultEnd, scopeEventsEnd, capOf, sharedAncestors, leftWords, cpuWeightArgs, siblingsSubtreeOf, recordKeepOf, sparedOf, closeSpared, doubtOf, intentVerdict, intentStands }; return; }
 
 const ctlDir = process.argv[2];
 const specPath = process.argv[3];
@@ -984,6 +1003,8 @@ const killNow = (p) => { if (!same(p)) return false; try { process.kill(p[0], 'S
 // once (intentVerdict); a signal heard with none untaken is ours to say as such («a signal with no intent on disk», never «from outside»:
 // we cannot know); an intent of this run that lands AFTER that signal names the end `intent-late` (the engine's stop, its intent late)
 const takenIntents = new Set();
+const OLD_INTENT_WINDOW_MS = 2000;   // r11256 (c): an OLDER engine's intent (no run, no sender) is read by ITS protocol — the release's 2 s window
+let takenThisStop = false;   // r11255 N2: an intent of the engine taken during THIS stop (a second press on the signal road): no end wait
 const INTENT_LATE_MS = 3000;   // r11118 R3: how long the END RECORD of a stop heard with no intent waits for the engine's late one (its bound is 2 s)
 const intentMe = () => ({ run: path.basename(ctlDir), pid: process.pid, starttime: Number(stamp && stamp.starttime) || 0 });
 let stopBy = '', heard = null, mainBy = '', stopIntentAt = 0;   // stopIntentAt: an engine intent's own time (the masker's end counts the engine's kill step from it)
@@ -1017,7 +1038,7 @@ function onStop(sig, at, by) {
     : by === 'intent' ? "the engine's stop had not reached the wrapper when its job ended — the wrapper signals what is left"
       : by === 'alone-hub' ? 'the VibeSpace hub runs in its process group (started inside the job) — the engine signalled the wrapper alone; the wrapper signals the job\'s processes, once'
       : by === 'alone' ? "the engine's stop reached the wrapper alone, already stopping what its job left — the wrapper signals the rest, once"
-        : `a signal ${stopWhy === 'taken' ? "— the engine's intent on disk was taken by an earlier stop" : stopWhy === 'another wrapper' ? '— the intent on disk names another wrapper' : stopWhy === 'not this run' ? '— the intent on disk names another run' : 'with no stop intent of the engine on disk'} — the wrapper signals its group`;   // 主开发 r11118 R2: its own word, never «from outside»
+        : `a signal ${stopWhy === 'taken' ? "— the engine's intent on disk was taken by an earlier stop" : stopWhy === 'another wrapper' ? '— the intent on disk names another wrapper' : stopWhy === 'not this run' ? '— the intent on disk names another run' : stopWhy === 'names no wrapper' ? '— the intent on disk names no wrapper (handed before this wrapper stood)' : stopWhy === 'names no sender' ? '— the intent on disk names no sender' : stopWhy === 'sender gone' ? '— the hub that wrote the intent on disk is gone' : stopWhy === 'sender unread' ? "— the intent's sender could not be read" : stopWhy === 'older past its window' ? "— an older engine's intent on disk, past its window" : 'with no stop intent of the engine on disk'} — the wrapper signals its group`;   // 主开发 r11118 R2: its own word, never «from outside»
   sayOwn(`\n[job-wrapper] stop: ${sig} — ${stopMs / 1000} s to end (${who}${mainBy === 'ended' ? '; its main process had already ended' : ''})\n`);
   for (const p of rows) termOnce(p); // what the engine's signal did not reach — every member, for a stop not the engine's
   // B-c134: the tree's members outside our group — not the main (its own road above), each once (the table); the drain takes the rest
@@ -1066,9 +1087,14 @@ function scopeRows() {
   return ids.filter((l) => !(judge && judge(l))).map(rowOf).filter(Boolean);
 }
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => {
-  const s = stopIntent(), v = intentVerdict(s, intentMe(), takenIntents), engine = v.engine;   // 主开发 r11118 R1: by its identity, taken once — no clock
-  if (engine) takenIntents.add(v.id);
-  if (!stopping) stopWhy = engine ? '' : v.why;   // r11140 S5: the word says what the read found
+  const s = stopIntent(), v = intentVerdict(s, intentMe(), takenIntents);   // 主开发 r11118 R1: by its identity, taken once — no clock
+  let engine = v.engine, why = v.why;
+  // r11256 S2: the identity says WHO; the intent stands for the telling in hand only where it names this wrapper and its sender stands
+  if (engine && !v.old) { const st = intentStands(s, senderStartOf); if (!st.stands) { takenIntents.add(v.id); engine = false; why = st.why; } }
+  // r11256 (c): an OLDER engine's intent (no run, no sender) by ITS protocol: its 2 s window (its signal followed its write in one turn)
+  if (engine && v.old && !(Date.now() - s.at <= OLD_INTENT_WINDOW_MS)) { takenIntents.add(v.id); engine = false; why = 'older past its window'; }
+  if (engine) { takenIntents.add(v.id); if (stopping) takenThisStop = true; }
+  if (!stopping) stopWhy = engine ? '' : why;   // r11140 S5: the word says what the read found
   onStop(sig, engine ? s.at : Date.now(), engine ? (s.alone ? (s.hub ? 'alone-hub' : 'alone') : 'engine') : 'signal');
   if (heard) heard();
 });
@@ -1208,7 +1234,7 @@ function intentTree() {
 }
 /** the engine's stop intent for THIS run (its ctl dir), or null */
 async function intentLate() {
-  if (!stopping || stopBy !== 'signal') return false;
+  if (!stopping || stopBy !== 'signal' || takenThisStop) return false;   // r11255 N2: not walked where an intent was taken during this stop
   const until = Math.min(Date.now() + INTENT_LATE_MS, (stopAt || Date.now()) + stopMs + 1000 - KILL_STEP_MARGIN_MS);
   for (;;) {
     const sl = stopIntent(), vl = intentVerdict(sl, intentMe(), takenIntents);
@@ -1219,7 +1245,7 @@ async function intentLate() {
   }
 }
 function stopIntent() {
-  try { const s = JSON.parse(fs.readFileSync(path.join(ctlDir, 'stop.json'), 'utf8')); return { id: typeof s.id === 'string' ? s.id : null, run: s.run != null ? String(s.run) : null, wrapper: Array.isArray(s.wrapper) ? s.wrapper : null, sig: /^SIG[A-Z]{2,6}$/.test(s.sig) ? s.sig : 'SIGTERM', at: Number(s.at) > 0 && Number(s.at) <= Date.now() ? Number(s.at) : Date.now(), alone: s.alone === true, hub: s.hub === true, during: s.during === true }; } catch { return null; }
+  try { const s = JSON.parse(fs.readFileSync(path.join(ctlDir, 'stop.json'), 'utf8')); return { id: typeof s.id === 'string' ? s.id : null, run: s.run != null ? String(s.run) : null, wrapper: Array.isArray(s.wrapper) ? s.wrapper : null, sig: /^SIG[A-Z]{2,6}$/.test(s.sig) ? s.sig : 'SIGTERM', at: Number(s.at) > 0 && Number(s.at) <= Date.now() ? Number(s.at) : Date.now(), alone: s.alone === true, hub: s.hub === true, during: s.during === true, sender: Array.isArray(s.sender) ? s.sender : null }; } catch { return null; }
 }
 // THE END IS WRITTEN ONCE THE SCOPE IS EMPTY (the cgroup rung): the keeper is let go (its events read), then — round 5, the
 // ruling of 2026-10-27 (a job's scope IS the job) — at a natural end what still runs in the scope is what the job LEFT: a
@@ -1547,7 +1573,7 @@ async function ended(code, signal) {
   // round 7: the stop in flight, whatever ran first. Round 8: the intent is a stop the engine MEANT — its group signal reaches us
   // too: waited a little; heard ⇒ the engine's (our handler said so); not heard ⇒ nobody delivered it — we do, the grace from now
   if (!stopping) {
-    const s0 = stopIntent(), v0 = intentVerdict(s0, intentMe(), takenIntents), s = v0.engine && s0.at > refusedAt ? s0 : null;   // B-2c5c: a stop refused while the hub was the main is no stop at its end · r11118: this run's, untaken
+    const s0 = stopIntent(), v0 = intentVerdict(s0, intentMe(), takenIntents), s = v0.engine && s0.at > refusedAt ? s0 : null;   // B-2c5c: a stop refused while the hub was the main is no stop at its end · r11118: this run's, untaken · r11256: this road stands for no telling (the wrapper itself signals what is left, its grace from now), so WHO is the identity's alone   // B-2c5c: a stop refused while the hub was the main is no stop at its end · r11118: this run's, untaken
     if (s) { await new Promise((res) => { heard = res; setTimeout(res, Math.min(500, stopMs / 2)); }); heard = null; } // (a held timer: nothing else keeps us alive now)
     if (s && !stopping) { takenIntents.add(v0.id); stopIntentAt = Number(s.at) || 0; onStop(s.sig, Date.now(), 'intent'); }
   }

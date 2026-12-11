@@ -690,7 +690,7 @@ leg('§3 REAL 主开发 r11118 WHO STOPPED, ON ANY DISK — the stop\'s intent p
   ok(past.landed === false && past.stopBy === 'intent-late' && past.mainBy === 'wrapper' && past.code === 0 && past.heard === 2, 'PAST THE BOUND (placed: landed after the engine\'s bound answered «not landed» and after the wrapper\'s read) — the GROUP signalled at the bound (r11165: the base\'s delivery), no intent on disk at the read: the end record names it intent-late, and the main heard it TWICE — the named cell, as the base is today (unit B\'s, row B-0635)', past);
   ok(stale.landed === true && stale.stopBy === 'engine' && stale.heard === 1, 'THE STALE ROAD (placed: its bytes 2.5 s old or more at their landing, inside the bound) — still the engine\'s: no clock decides', stale);
   // RED: the release's judgement (its handler's 2 s clock), in a copy of the wrapper — the stale road reads «a signal»
-  const RELEASE = anchored(WRAPPER_SRC, "  const s = stopIntent(), v = intentVerdict(s, intentMe(), takenIntents), engine = v.engine;", "  const s = stopIntent(), v = { id: 'release' }, engine = !!s && Date.now() - s.at <= 2000;   // the release's clock", 'the release\'s clock in the handler');
+  const RELEASE = anchored(WRAPPER_SRC, "  const s = stopIntent(), v = intentVerdict(s, intentMe(), takenIntents);", "  const s = stopIntent(), v = { id: 'release', engine: !!s && Date.now() - s.at <= 2000, old: true };   // the release's clock", 'the release\'s clock in the handler');
   const red = await one('stale-release', { road: 'stale', wrapperSrc: RELEASE });
   ok(red.stopBy !== 'engine' && red.mainBy === 'wrapper', `RED (the release's clock, a copy of the wrapper): the same stale road — the engine's own stop is NOT taken as the engine's at its signal (stopBy ${red.stopBy}; the wrapper signals its main itself, which heard ${red.heard} SIGTERM)`, red);
 });
@@ -700,10 +700,15 @@ leg('§3 REAL 主开发 r11165 (unit A, THE JUDGE ONLY) THE TABLE — the BASE\'
   // says «ready» once its row is up (the row's own mark, never a sleep)
   const KID = (f2, after) => `const fs=require('fs'),f=${JSON.stringify(f2)};for(const s of ['SIGINT','SIGTERM','SIGHUP'])process.on(s,()=>{fs.appendFileSync(f,s+'\\n');setTimeout(()=>process.exit(0),${after})});fs.writeFileSync(f+'.up','');setInterval(()=>{},1e5)`;
   const PROG = (f, after = 150, kid = null, f2 = null) => `const fs=require('fs'),f=${JSON.stringify(f)};for(const s of ['SIGINT','SIGTERM','SIGHUP'])process.on(s,()=>{fs.appendFileSync(f,s+'\\n');setTimeout(()=>process.exit(0),${after})});${kid ? `require('child_process').spawn(process.execPath,[${JSON.stringify(kid)}],{stdio:'ignore'});const up=()=>fs.existsSync(${JSON.stringify(f2 + '.up')})?console.log('ready'):setTimeout(up,10);up();` : "console.log('ready');"}setInterval(()=>{},1e5)`;
-  const HOLD_AT = '  const s = stopIntent(), v = intentVerdict(s, intentMe(), takenIntents), engine = v.engine;';
+  const HOLD_AT = '  const s = stopIntent(), v = intentVerdict(s, intentMe(), takenIntents);';   // r11256: the handler's first line
   const held = (src) => anchored(src, HOLD_AT, `  { const H = process.env.LEG_HOLD; if (H) { fs.writeFileSync(H + '.held', ''); while (!fs.existsSync(H + '.go')) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); } }\n${HOLD_AT}`, 'the leg holds the wrapper\'s read');
   const NEW = held(WRAPPER_SRC);
   // S3's red, a CHANGED COPY of the product: this tip called a stop pressed during its own «intent-late»
+  // r11256: the sender of this engine's intents (the leg) by its identity; a process that is gone (a child that has ended), by its own
+  const SELF = (() => { const me = PI.identityOf(process.pid) || {}; return [process.pid, Number(me.starttime) || 0]; })();
+  const GONE = await (async () => { const c = spawn(NODE, ['-e', 'setTimeout(() => {}, 300)'], { stdio: 'ignore' }), ended = new Promise((r) => c.on('exit', r)); await until(() => !!PI.identityOf(c.pid), 5000, 2); const id = PI.identityOf(c.pid) || {}; await ended; return [c.pid, Number(id.starttime) || 1]; })();   // its identity read while it lives, then it ends
+  // S2's red, a CHANGED COPY of the product: this tip took an intent that does not stand as the engine's (its grace from its old stamp)
+  const TIP_S2 = held(anchored(WRAPPER_SRC, "  if (engine && !v.old) { const st = intentStands(s, senderStartOf); if (!st.stands) { takenIntents.add(v.id); engine = false; why = st.why; } }\n", '', 'the tip\'s standing intent'));
   const TIP_S3 = held(anchored(WRAPPER_SRC, "    if (vl.engine && sl.during) { takenIntents.add(vl.id); return false; }   // S3: a later stop, pressed during ours — never «intent-late»\n", '', 'the tip\'s intent-late of a later stop'));
   const cell = async ({ reach, land, kind, src = NEW, tag, at = null, after = 1200 }) => {   // the main's own cleanup after its SIGTERM: alive through the leg's hold and the read
     const dir = scratch(), ctl = path.join(dir, 'ctl'), f = path.join(dir, 'main.signals'), f2 = path.join(dir, 'row.signals'), kid = path.join(dir, 'row.js'), H = path.join(dir, 'hold'); fs.mkdirSync(ctl); fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
@@ -717,8 +722,10 @@ leg('§3 REAL 主开发 r11165 (unit A, THE JUDGE ONLY) THE TABLE — the BASE\'
     await until(() => fs.existsSync(path.join(ctl, 'pid.json')) && logOf().includes('ready'), 30000, 10);
     const st = readJson(path.join(ctl, 'pid.json')) || {}, wid = PI.identityOf(w.pid);
     // the intent as each engine writes it: this one's (its run and wrapper; `alone` where it signals the wrapper alone, with `during` or `hub`), an OLDER engine's (no run: alone or not)
-    const intent = () => { const base = { sig: 'SIGTERM', at: at != null ? at : Date.now() }; const own = { id: `leg-${tag}`, run: path.basename(ctl), wrapper: [Number(st.pid) || 0, Number(st.starttime) || 0] };
-      const x = kind === 'old' ? base : kind === 'oldAlone' ? { ...base, alone: true } : kind === 'plain' ? { ...base, ...own } : { ...base, ...own, alone: true, ...(kind === 'during' ? { during: true } : {}), ...(kind === 'hub' ? { hub: true } : {}) };
+    // r11256: this engine's intent names its SENDER (the leg, standing in the engine: it stands); `noWrapper` an intent handed before
+    // the wrapper stood (road one); `goneSender` one whose sender is a process that is gone (road two)
+    const intent = () => { const base = { sig: 'SIGTERM', at: at != null ? at : Date.now() }; const own = { id: `leg-${tag}`, run: path.basename(ctl), wrapper: [Number(st.pid) || 0, Number(st.starttime) || 0], sender: SELF };
+      const x = kind === 'noWrapper' ? { ...base, id: `leg-${tag}`, run: path.basename(ctl), sender: SELF } : kind === 'goneSender' ? { ...base, ...own, sender: GONE } : kind === 'old' ? base : kind === 'oldAlone' ? { ...base, alone: true } : kind === 'plain' ? { ...base, ...own } : { ...base, ...own, alone: true, ...(kind === 'during' ? { during: true } : {}), ...(kind === 'hub' ? { hub: true } : {}) };
       fs.writeFileSync(path.join(ctl, 'stop.json'), JSON.stringify(x)); };
     const signal = () => PI.signalIdentity(wid, 'SIGTERM', reach === 'group' ? { group: true } : {});   // the identity door: the wrapper alone, or its group
     if (land === 'before') intent();
@@ -758,6 +765,18 @@ leg('§3 REAL 主开发 r11165 (unit A, THE JUDGE ONLY) THE TABLE — the BASE\'
   // signal and the read) under this judge: the main told by NOBODY — why this unit's bound signals the group, as the base (r11165)
   const red = await cell({ reach: 'alone', land: 'between', kind: 'plain', tag: 'red-tip' });
   ok(red.heard === 0 && red.mainBy === 'engine', `RED (the lined tip's bound, placed): the wrapper alone, a non-alone intent landing between its signal and its read — the main told by NOBODY (heard ${red.heard}), marked «engine», its end ${red.forced ? `«${red.forced}»` : `code ${red.code}`} — so the bound signals the group`, red);
+  // r11255 / r11256 S2: AN INTENT THAT DOES NOT STAND NEVER DATES THE GRACE AND NEVER STANDS FOR A TELLING — its intent 5 s old, a 3 s grace
+  const old5 = Date.now() - 5000;
+  // ROAD ONE: a first intent handed before the wrapper stood (no wrapper in it) stands on disk when the group is signalled (the second's bound)
+  const r1g = await cell({ reach: 'group', land: 'before', kind: 'noWrapper', tag: 'road1', at: old5, after: 400 }), r1r = await cell({ reach: 'group', land: 'before', kind: 'noWrapper', tag: 'road1-red', at: old5, after: 400, src: TIP_S2 });
+  const c1 = { heard2: r1g.heard === 2, rowHeard2: r1g.rowHeard === 2, code0: r1g.code === 0, notForced: !r1g.forced, stopBySignal: r1g.stopBy === 'signal', wordsNoWrapper: /names no wrapper/.test(r1g.line) };   // r11275: each clause by name
+  ok(Object.values(c1).every(Boolean), `ROAD ONE: the first intent (no wrapper) stands for no telling — the signal road: the job heard its stop (twice: the named limit), had its WHOLE grace and ended by its own hand; the words true — clauses ${JSON.stringify(c1)}`, r1g);
+  ok(!!r1r.forced, `RED (this tip, a copy): the first intent taken as the engine's — its grace counted from its old stamp, the job killed «${r1r.forced || ''}»`, r1r);
+  // ROAD TWO: the hub gone hard between its intent's landing and its signal; then a bare signal to the wrapper alone
+  const r2g = await cell({ reach: 'alone', land: 'before', kind: 'goneSender', tag: 'road2', at: old5, after: 400 }), r2r = await cell({ reach: 'alone', land: 'before', kind: 'goneSender', tag: 'road2-red', at: old5, after: 400, src: TIP_S2 });
+  const c2 = { heard1: r2g.heard === 1, rowHeard1: r2g.rowHeard === 1, code0: r2g.code === 0, notForced: !r2g.forced, stopBySignal: r2g.stopBy === 'signal', wordsSenderGone: /hub that wrote the intent on disk is gone/.test(r2g.line) };   // r11275: each clause by name
+  ok(Object.values(c2).every(Boolean), `ROAD TWO: the intent's sender is gone — the signal road: the job told ONCE by the wrapper, its whole grace, its own end; the words true — clauses ${JSON.stringify(c2)}`, r2g);
+  ok(r2r.heard === 0 && !!r2r.forced, `RED (this tip, a copy): the intent of a gone sender stands for a telling — the main marked told, told by NOBODY (heard ${r2r.heard}), killed «${r2r.forced || ''}»`, r2r);
   // S3: «intent-late» ONLY WHERE TRUE — a bare signal began the stop; a person's Stop lands DURING the end record's wait (the engine read the
   // wrapper's stopping record: `during`) — the end says a signal, never «its intent reached the disk after its signal»
   const s3 = await cell({ reach: 'alone', land: 'during-wait', kind: 'during', tag: 's3' }), s3r = await cell({ reach: 'alone', land: 'during-wait', kind: 'during', tag: 's3-red', src: TIP_S3 });

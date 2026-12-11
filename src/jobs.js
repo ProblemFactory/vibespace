@@ -3196,7 +3196,7 @@ class JobManager {
       // cure (MUST A): the intent names what the wrapper's walk must not enter (the hub, the conversations' holders, the other jobs' wrappers)
       // 主开发 r11118 R1: NO CLOCK DECIDES WHO STOPPED — the intent names ITS RUN (the ctl folder's run id) and ITS WRAPPER (pid and start)
       // and carries an id of its own: the wrapper takes it once, by that identity, never by the age of a file
-      const intent = { sig: 'SIGTERM', at: now(), id: `${run.startedAt}-${now()}-${(this._stopSeq = (this._stopSeq || 0) + 1)}`, run: String(run.startedAt), ...(st ? { wrapper: [Number(st.pid) || 0, Number(st.starttime) || 0] } : {}), ...(alone ? { alone: true } : {}), ...(sjA.state === 'data' || sjUnread ? { during: true } : {}), ...(hubInGroup ? { hub: true } : {}), ...(rows.length ? { tree: rows } : {}), ...(treeCut ? { treeCut: true } : {}), ...(tree.keptOut && tree.keptOut.length ? { keepOut: tree.keptOut.slice(0, 512) } : {}) };   // 主开发 r9287 (B-574d unit 1 (d)): handed below — the signal rides its landing
+      const intent = { sig: 'SIGTERM', at: now(), id: `${run.startedAt}-${now()}-${(this._stopSeq = (this._stopSeq || 0) + 1)}`, run: String(run.startedAt), ...(st ? { wrapper: [Number(st.pid) || 0, Number(st.starttime) || 0] } : {}), sender: this._senderIdentity(), ...(alone ? { alone: true } : {}), ...(sjA.state === 'data' || sjUnread ? { during: true } : {}), ...(hubInGroup ? { hub: true } : {}), ...(rows.length ? { tree: rows } : {}), ...(treeCut ? { treeCut: true } : {}), ...(tree.keptOut && tree.keptOut.length ? { keepOut: tree.keptOut.slice(0, 512) } : {}) };   // 主开发 r9287 (B-574d unit 1 (d)): handed below — the signal rides its landing
       // cure r2 (its own read F6): said only of a wrapper PROVEN gone — a stamp of this boot whose process is not there, no end record — once a run
       if (st && !live && st.bootId === bootId() && PI.aliveIdentity(st) === false && !this._ctlJson(job, run, 'exit.json') && !(this._goneSaid || (this._goneSaid = new Set())).has(ctl)) { this._goneSaid.add(ctl); this._runLogLine(this._runLogFile(job), '[jobs] stop: its wrapper had already ended — what the job started could not be read, and may still be running'); }
       if (tree.pruned) this._runLogLine(this._runLogFile(job), `[jobs] stop: its tree walk left alone ${tree.pruned} process${tree.pruned === 1 ? '' : 'es'} it does not own (the hub's, another conversation's or another job's)`);
@@ -3243,6 +3243,10 @@ class JobManager {
     try { W.durable(file, { timeoutMs: this.d.stopIntentMs ?? STOP_INTENT_MS, answer: done }); } catch { done(false); }
     return rec;
   }
+  /** 主开发 r11256 (S2): THE INTENT NAMES ITS SENDER — this hub by its number AND its start (read once a life from its own line in the
+   *  kernel's table); the wrapper takes an intent as the telling in hand only while that sender still stands. No table: a start of 0,
+   *  which the wrapper reads as «cannot be read» (the safe side) */
+  _senderIdentity() { return this._sender || (this._sender = [process.pid, Number(PI.starttimeOf(process.pid)) || 0]); }
   /** the SIGTERM (or `sig`) to a run's WRAPPER ALONE, its identity proven at the act (A5: never a kept record taken for proof) */
   _signalWrapper(job, sig) { const stamp = this._readStamp(job); return this._verifyAlive(stamp) && PI.signalIdentity(stamp, sig, { what: `job ${job.id}'s wrapper` }).ok; }
   /** 主开发 r9404 (THE KILL LAW): a stop whose run ended while its intent waited — nothing signalled (the job's latest stamp may be a
