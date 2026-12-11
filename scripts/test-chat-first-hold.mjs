@@ -25,6 +25,11 @@ import { writeHugeTranscript } from './huge-transcript-fixture.mjs';
 import { judgeGesture, formatGesture, SNAP_SOURCE, RING_SINCE_SOURCE, WHEEL_POINT_SOURCE, JUMP_SLACK_VIEWPORTS } from './paging-gesture-rules.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
 import vm from 'node:vm';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE ONE SCRUB of this suite's browser start
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): the start's own temp folder
+// B-1279 slice 4 (主开发 r11298, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-chat-first-hold'); fs.chmodSync(SCRUB_TMP, 0o700);
 // §4i THE LANDING's MARKS (主开发 r7844, on the probe's table — ae7817822, two tries alike: a wheel read after the slab's write and
 // before the first animation frame is seen by the page at the written place, is not scrolled by the browser, and one notch of two is
 // lost; a held page never forms that moment, the natural order does): the plant MARKS the landing's write (the view's _applyWheelCarry,
@@ -106,8 +111,9 @@ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1' } });
 const chromeDir = scratch('chathold-chrome');
+// B-1279 slice 4 (主开发 r11298, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1920,1000', // the owner's width (1920×963): a compact row's wrap width decides the px per card, which is what the §1c shape is about
-  '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore' });
+  '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } try { fs.rmSync(chromeDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { } });
 // THE BROWSER FIRST, THEN THE FIRST LEG (主开发 r7518 (b) — the 2.369.429 candidate's hosted proof, try one on both Node versions: the
 // door found no page target, chrome held in state D by the machine; the hub's leg had already been judged, so the door handed the

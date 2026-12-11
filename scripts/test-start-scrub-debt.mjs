@@ -95,6 +95,7 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
     [119, 56, 119, { move: 'r11111', to: 'card-door-in-chat' }],   // 2026-12-10, lane bl-ci, 主开发 r11111: ten rows move to lane card-door-in-chat's new block, every count as it stood (10 rows, 4 hub, 10 Chrome) — a MOVE, named on both lanes' entries
     [97, 56, 97],   // 2026-12-10, lane bl-ci, 主开发 r11149: slice 3 — the twenty-two suites whose one Chrome start is a direct spawn handed { ...process.env, HOME: chromeHome }, each now handed driverEnv (the one scrub, runnerNames off) with its suite's own temp folder; their rows gone (22 rows, 0 hub, 22 Chrome)
     [85, 53, 85, { move: 'r11270', to: 'bl-vault' }],   // 2026-12-11, lane bl-ci, 主开发 r11270: twelve rows move to lane bl-vault's new block, every count as it stood (12 rows, 3 hub, 12 Chrome) — a MOVE, named on both lanes' entries
+    [67, 53, 67],   // 2026-12-11, lane bl-ci, 主开发 r11298: slice 4 — the eighteen suites whose one Chrome start is a direct spawn handed no env (the whole process env inherited), each now handed driverEnv (the one scrub, runnerNames off) with its suite's own temp folder; their rows gone (18 rows, 0 hub, 18 Chrome)
   ]),
   'bl-tests-a': Object.freeze([
     [35, 72, 55],   // 2026-12-06, set by lane bl-ci for lane bl-tests-a, 主开发 r9477: the lane's first entry
