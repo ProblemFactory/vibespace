@@ -15,6 +15,8 @@
 //   ④ the wiring: oat-file-sync's tick tells onCliVersion the build; the drift card tells global.__vsCliSeen; server.js
 //      mounts it on the oat-file-sync line; the routes (GET status, POST draft — a GET never starts the child); the clients;
 //      test-architecture §94: the draft child is a serviceEnv site (a MUTANT with no env is RED)
+//      — its MUTANT (the same census over a copy whose child has no env) runs in the heavy twin test-cli-registration-reds (B-7e49,
+//      主开发 r11308: the costly red control, moved word for word; this file keeps the census leg itself)
 //   ⑤ the hosted runner's build (B-9ff2): ci.yml's fast job (part 1) runs the --auto road over the runner's own claude file and
 //      keeps the draft as an artifact — never a run, never a gate; CONTROL: no step, or a step that can fail the job, is RED by name
 import './scratch.mjs';
@@ -275,8 +277,6 @@ console.log('④ the wiring — the tick, the drift card, the routes, the client
   const site = (patch) => { const s = SC.scan(REPO, patch ? { patch } : {}); const j = SC.judge(s); return { row: j.table.find((x) => x.site.startsWith('src/server/cli-registration.js:')), red: j.red.filter((x) => x.includes('src/server/cli-registration.js')) }; };
   const real = site(null);
   ok('§94: the census sees the draft child (a tracked file) as a BUILDER site — execFile process.execPath on serviceEnv, no row needed, nothing red', !!real.row && real.row.class === 'serviceEnv' && real.row.cmd === 'process.execPath' && real.red.length === 0, real);
-  const mut = site({ 'src/server/cli-registration.js': cr.replace('{ env: serviceEnv(process.env), timeout', '{ timeout') });
-  ok('…MUTANT: the same child with no env (it would inherit the hub\'s whole env, secrets included) ⇒ §94 RED, naming the site', gateOf(cr.includes('{ env: serviceEnv(process.env), timeout')) && mut.red.length === 1 && verdictOf(/UNLISTED raw/.test(mut.red[0])), mut);
 }
 
 console.log('\n⑤ THE HOSTED RUNNER\'S CLAUDE CODE (B-28b1, the coordinator\'s r238, 2026-11-20 — K44): the tree\'s PINNED build installed; the registry\'s newest a look-ahead that never gates');

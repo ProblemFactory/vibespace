@@ -1,6 +1,8 @@
 {
  "about": "per-suite wall ms on the hosted Actions runner (2 lanes, 4 cpus) — the hosted shards are packed by THE SHARD LAW (heavyShardPlan: a suite's time is the larger of this file's and its row's «· N s»), and test-ci-gate-hosts judges each shard's need against the job's bound; refresh with `node scripts/ci.mjs --shard-timings <gh run view --log output>…` (a time rises on one reading, is lowered only on two)",
  "sources": [
+  "11845ba11-20261211232345-box (test-cli-registration-reds only: the FIRST test machine's heavy read ALONE in the kit's heavy mode, one try, ALL PASS (1) in 3610 ms — lane bl-tests-a, B-7e49, 主开发 r11308 in r4415 (a)'s form — not a runner time; the next refresh replaces it)",
+  "7876d0879-20261210055210-box (test-delivery-wake-line-reds only: the FIRST test machine's heavy read in the kit's heavy mode, the box zone, «143 passed» in 10640 ms — lane lg-store-writes, 主开发 r11007; not a runner time; the next refresh replaces it)",
   "d740efbd2-20261208003938-box (test-taskbar-tiles-chrome only: the FIRST test machine's ALONE read in the kit's heavy mode, one try, ALL PASS (22) — lane card-door-in-chat, B-eece, 主开发 r10085 in r4415 (a)'s form (r9492) — not a runner time; the next refresh replaces it)",
   "7f1f5c8f7-20261208232359-both (test-store-writer-laws-reds only: the FIRST test machine's ALONE read, the box zone, of the same whole file with every red — test-store-writer-laws at 7f1f5c8f7, before its costly reds were guarded into this twin — lane lg-store-writes, 主开发 r10348, in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
   "bfebd07e7-20261208003941-box (test-browser-picture-real only: the FIRST test machine's heavy read ALONE, green ALL PASS 47 in 19072 ms, lane lg-vault-file, row B-98ea unit 2d C6, 主开发 r10078 in r4415 (a)'s form — not a runner time; the next refresh replaces it)",
@@ -20,7 +22,6 @@
   "c4b48203c-20261208210128h-box (test-browser-failed-start only: the FIRST test machine's heavy read with row B-d62d's follow legs, ALL PASS (33), lane bl-vault, 主开发 r9685 in r4415 (a)'s form — not a runner time; the next refresh replaces it)",
   "e8461c502-20261211233510-box (test-agent-tools-landing-reds only: the FIRST test machine's ALONE read in the kit's heavy mode at e8461c502, one try, «50 passed» in 28724 ms — lane lg-store-writes, 主开发 r11312 under r11007; not a runner time; the next refresh replaces it)",
   "d1e29fd74-20261210154513-box and d1e29fd74-20261210161210-box (test-msg-retry-held-reds and test-msg-retry-held-stamp-reds only: the FIRST test machine's heavy reads in the kit's heavy mode, the box zone, «ALL PASS (44)» in 5861 ms and «ALL PASS (14)» in 20073 ms — lane bl-tests-a, 主开发 r11130, the split of test-msg-retry-held; not runner times; the next refresh replaces them)",
-  "7876d0879-20261210055210-box (test-delivery-wake-line-reds only: the FIRST test machine's heavy read in the kit's heavy mode, the box zone, «143 passed» in 10640 ms — lane lg-store-writes, 主开发 r11007; not a runner time; the next refresh replaces it)",
   "af0666eec-20261210091619-box (test-hub-mark only: the FIRST test machine's heavy read, ALL PASS (251) in 53687 ms, by the kit at the chain's last tip before its train form, lane bl-vault, 主开发 r11045 in r4415 (a)'s form — not a runner time; the next refresh replaces it. Read again for the train form, r10559)",
   "1aa9b3d3d-20261210130358-box (test-hub-mark-box only: a TIMING READ by the kit WITHOUT the driver, the box zone, once (主开发 r11125 (a) / r11132): the suite 3003 ms by the launcher's own line, its daemon leg skipped by name as on the hosted runner — a kit read without the driver, not a runner time; the next refresh replaces it)",
   "625ef77a7-20261210053524-box (test-agy-move-resume only: the kit's machine-1 heavy-mode read, ALL PASS (24) first try — lane bl-accounts, B-4373 slice 1a, 主开发 r10995 (c) — not a runner time; the next refresh replaces it)",
@@ -195,6 +196,7 @@
   "test-cli-env-background": 14207,
   "test-cli-level-op": 3046,
   "test-cli-missing-chrome": 19776,
+  "test-cli-registration-reds": 3610,
   "test-cli-update-hold-chrome": 27513,
   "test-client-boot": 75359,
   "test-codex-effort-meta": 1546,
