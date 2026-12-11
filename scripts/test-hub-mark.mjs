@@ -105,10 +105,16 @@ process.on('exit', () => { fake.reap(); for (const c of holders) { try { c.kill(
     ['r11138 S2/S4 THE SECOND ROAD: unstamped (a release\'s launch: its working folder its profile\'s), a DIRECT CHILD holds THIS folder\'s file for its output (the vendor\'s launcher\'s helper): proven, stamped at that hand', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true }, cwd: { 5: '/h/.agent-browser/vs-bp-1' }, held: { 5: true } })), (v) => v.own && v.stamp],
     ['r11138 S2: the children not read yet: no identity acted on (foreign path), read off the loop', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true }, cwd: { 5: '/h/.agent-browser/vs-bp-1' }, held: { 5: null } })), (v) => v.own && !v.stamp && v.foreign === 'path'],
     ['r11138 S3 / W3 / r11172: neither the process nor a direct child holds it (the helper gone, a launcher of another shape, the file removed or put back): NOT PROVEN, its words the cause and what to do — never «its output names no data folder»', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true }, cwd: { 5: '/h/.agent-browser/vs-bp-1' }, held: { 5: false } })), (v) => !v.own && v.whose === 'unproven' && /started before this version/.test(v.why) && /End it here/.test(v.why) && !/output names/.test(v.why)],
-    ['r11138 W3: its working folder named like this attach folder but not the one here now (removed, or put back), no child holding the file: not proven, said so', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true }, cwd: { 5: '/d/here/browser-env/attach' }, same: { 5: false } })), (v) => !v.own && v.whose === 'unproven' && /not the one here now/.test(v.why) && /End it here/.test(v.why)],
+    ['r11138 W3 / r11213 F5: its working folder names this data folder but is not its attach folder here now (removed, put back, or another folder of it), no file held: not proven, said so', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true }, cwd: { 5: '/d/here/browser-env/attach' }, same: { 5: false } })), (v) => !v.own && v.whose === 'unproven' && /not in its attach folder here now/.test(v.why) && /End it here/.test(v.why)],
     ['r11138 W3: its working folder not read: not proven (not read is never proven)', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true } })), (v) => !v.own && v.whose === 'unproven' && /could not be read/.test(v.why)],
     ['r11138 S1: a STAMPED record never takes the second road — under a copy, stamped with the id it shared, its folder naming no data folder: not proven', HM.recordProof({ hub: id, pid: 5, launch: 'attach', profileId: 'bp-1' }, { myId: HM.mintHubId(), kind: 'copy', priorId: id, facts: facts({ alive: { 5: true }, cwd: { 5: '/h/.agent-browser/vs-bp-1' }, over: { heldFile: () => { throw new Error('the second road asked for a stamped record'); } } }) }), (v) => !v.own && v.whose === 'unproven'],
     ['r11138 S5 (the row\'s own harm): unstamped under a COPY, its folder naming no data folder, no child holding the COPY\'s file (its place another inode): not proven', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'copy', facts({ alive: { 5: true }, cwd: { 5: '/h/.agent-browser/vs-bp-1' }, held: { 5: false } })), (v) => !v.own && v.whose === 'unproven'],
+    ['r11213 F2: unstamped on the driver road, its daemon\'s environment not read YET (read off the loop, one child a pass): no identity acted on (foreign path)', P({ pid: 5 }, 'mine', facts({ alive: { 5: true }, over: { configOf: () => undefined } })), (v) => v.own && !v.stamp && v.foreign === 'path'],
+    ['r11213 F2: its daemon gone, its browser\'s environment not read YET: foreign path', P({ pid: 5, browser: { pid: 6 } }, 'mine', facts({ alive: { 6: true }, over: { configOf: () => undefined } })), (v) => v.own && !v.stamp && v.foreign === 'path'],
+    ['r11213 F2: its daemon\'s start not recorded: refused before any environment is asked', P({ pid: 5 }, 'mine', facts({ alive: { 5: null }, over: { configOf: () => { throw new Error('an environment asked for an unprovable identity'); } } })), (v) => !v.own && v.whose === 'unproven'],
+    ['r11213 F3: unstamped, the second road\'s file has ANOTHER NAME too (a hard link — a copy made with links shares it): not proven, said so', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true }, cwd: { 5: '/h/.agent-browser/vs-bp-1' }, held: { 5: 'linked' } })), (v) => !v.own && v.whose === 'unproven' && /another name too/.test(v.why) && /End it here/.test(v.why)],
+    ['r11213 F4: an attach record with NO START recorded, its folder this hub\'s attach folder: the folder is not asked (a bare number may be another browser of it) — not proven', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: null }, cwd: { 5: '/d/here/browser-env/attach' }, over: { sameCwd: () => true } })), (v) => !v.own && v.whose === 'unproven' && /start was not recorded/.test(v.why)],
+    ['r11213 F4: the same, its file held (the second road stays: its file is the record\'s own): proven', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: null }, cwd: { 5: '/d/here/browser-env/attach' }, held: { 5: true } })), (v) => v.own && v.stamp],
     ['r11138 L2: a browser alive with its daemon gone, its environment NOT READ: unproven (not read is never proven)', P({ pid: 5, browser: { pid: 6 } }, 'mine', facts({ alive: { 6: true } })), (v) => !v.own && v.whose === 'unproven'],
     ['r11138 L2: its daemon gone, its browser names THIS folder\'s config (a browser carries its daemon\'s, read on the real driver): proven, stamped', P({ pid: 5, browser: { pid: 6 } }, 'mine', facts({ alive: { 6: true }, cfg: { 6: '/d/here/browser-env/machine-bp-1.json' } })), (v) => v.own && v.stamp],
     ['r11138 L2: its daemon gone, its browser names ANOTHER data folder\'s config: another\'s, its lineage kept', P({ pid: 5, browser: { pid: 6 } }, 'mine', facts({ alive: { 6: true }, cfg: { 6: '/d/other/browser-env/machine-bp-1.json' } })), (v) => !v.own && v.whose === 'another' && HM.dataFolderOfLineage(v.lineage) === '/d/other'],
@@ -120,7 +126,7 @@ process.on('exit', () => { fake.reap(); for (const c of holders) { try { c.kill(
   ];
   const badP = rows.filter(([, v, want]) => !want(v)).map(([n, v]) => `${n}: ${JSON.stringify(v)}`);
   ok(badP.length === 0, `THE PROOF OF A RECORD (${rows.length} rows, law (1) and (2) — r9829 (3)): by its stamp, or by a fact its process carries`, badP);
-  const trusting = M.load('src/hub-mark.js', anchored(src, "    const cfg = facts.configOf(r.pid);\n", "    return { own: true, stamp: true, why: 'RED: unstamped taken as ours' };\n    const cfg = facts.configOf(r.pid);\n", 'the daemon\'s fact'), 'trusting');
+  const trusting = M.load('src/hub-mark.js', anchored(src, "    const cid = configIdOf(r, pidLive, browserLive), cfg = facts.configOf(cid.pid, cid.start);", "    return { own: true, stamp: true, why: 'RED: unstamped taken as ours' };\n    const cid = configIdOf(r, pidLive, browserLive), cfg = facts.configOf(cid.pid, cid.start);", 'the daemon\'s fact'), 'trusting');
   ok(trusting.recordProof({ pid: 5 }, { myId: id, kind: 'mine', facts: facts({ alive: { 5: true }, cfg: { 5: '/d/other/browser-env/m.json' } }) }).own === true, 'RED (an unstamped record taken as ours): another data folder\'s daemon reads as this hub\'s — the unstamped copy\'s scene (③) is red on it');
   // 主开发 r11138: THE SECOND ROAD's red (S5: the table's «not proven» for the original) and L2's red (a gone daemon's browser judged by nothing)
   const noSecond = M.load('src/hub-mark.js', anchored(src, "  if (!stamped && typeof facts.heldFile === 'function') {", "  if (false) {   /* RED: no second road */", 'the second road'), 'nosecond');
@@ -128,6 +134,13 @@ process.on('exit', () => { fake.reap(); for (const c of holders) { try { c.kill(
   const noL2 = M.load('src/hub-mark.js', anchored(src, "pidLive === false && browserLive === true && hasBrowser) {", "false) {   /* RED: a gone daemon's browser read for nothing */", 'the gone daemon\'s browser'), 'nol2');
   ok(noL2.recordProof({ pid: 5, browser: { pid: 6 } }, { myId: id, kind: 'mine', facts: facts({ alive: { 6: true }, cfg: { 6: '/d/here/browser-env/machine-bp-1.json' } }) }).whose === 'unproven', 'RED (the release\'s sentence «the driver scrubs it»: a gone daemon\'s browser read for nothing) — a browser naming THIS folder\'s config reads «not proven»; L2\'s row is red on it');
   const anyOutput = rows.filter(([, v]) => v && v.whose === 'unproven' && /output names/.test(String(v.why)));
+  // 主开发 r11213 F6: ONE function names whose environment judges a driver record — the three callers agree
+  const C6 = { pid: 5, starttime: 50, browser: { pid: 6, starttime: 60 } };
+  ok(JSON.stringify(HM.configIdOf(C6, true, true)) === '{"pid":5,"start":"50"}' && JSON.stringify(HM.configIdOf(C6, false, true)) === '{"pid":6,"start":"60"}' && HM.configIdOf(C6, null, true) === null && HM.configIdOf(C6, false, null) === null
+    && HM.recordProof({ ...C6, hub: id }, { myId: HM.mintHubId(), kind: 'copy', priorId: id, facts: facts({ alive: { 5: null, 6: true }, cfg: { 6: '/d/other/browser-env/m.json' } }) }).whose === 'unproven',
+    '主开发 r11213 F6: WHOSE environment judges a driver record is ONE function (hub-mark configIdOf: the daemon alive; else, the daemon read gone, its browser alive) — a daemon that cannot be told and its browser alive: no environment judged, under a copy as under «mine»');
+  const noWhole = M.load('src/hub-mark.js', anchored(src, "  const cwd = whole && typeof facts.cwdOf === 'function' ? facts.cwdOf(pid) : null;", "  const cwd = typeof facts.cwdOf === 'function' ? facts.cwdOf(pid) : null;   /* RED: the folder asked on a bare number */", 'the folder needs a whole identity'), 'nowhole');
+  ok(noWhole.recordProof({ pid: 5, launch: 'attach', profileId: 'bp-1' }, { myId: id, kind: 'mine', facts: facts({ alive: { 5: null }, cwd: { 5: '/d/here/browser-env/attach' }, over: { sameCwd: () => true } }) }).own === true, 'RED (主开发 r11213 F4: the folder asked on a bare number) — a record with no start is proven by the folder another browser of this hub runs in; the F4 row is red on it');
   ok(anyOutput.length === 0, 'r11138 W3: no «not proven» of the table says «its output names no VibeSpace\'s data folder» (the vendor\'s launcher makes every browser\'s output a pipe)', anyOutput.map(([n]) => n));
   const r0 = { pid: 5, starttime: 9, browser: { pid: 6 }, cdpUrl: 'ws://x', endAtBoot: { why: 'w' }, envPairs: ['A=B'], state: 'ready', profileId: 'bp-1' };
   HM.holdRecord(r0, { why: 'w', whose: 'another', other: '/d/other', at: 1 });
@@ -258,7 +271,7 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
   // r10773: the close holds nothing by a line of its own — it asks the one verdict, told the reads are over — and a held record is judged
   // again only at a load (r10783). Its red, on the walk, now cuts that law: RED (g) below.
   const MH = mutantCopies('hub-mark-trust', REPO), hSrc = fs.readFileSync(path.join(REPO, 'src/hub-mark.js'), 'utf8');
-  const trustFile = MH.write('src/hub-mark.js', anchored(hSrc, "    const cfg = facts.configOf(r.pid);\n", "    return { own: true, stamp: true, why: 'RED' };\n    const cfg = facts.configOf(r.pid);\n", 'the daemon\'s fact'), 'trust');
+  const trustFile = MH.write('src/hub-mark.js', anchored(hSrc, "    const cid = configIdOf(r, pidLive, browserLive), cfg = facts.configOf(cid.pid, cid.start);", "    return { own: true, stamp: true, why: 'RED' };\n    const cid = configIdOf(r, pidLive, browserLive), cfg = facts.configOf(cid.pid, cid.start);", 'the daemon\'s fact'), 'trust');
   const trustK = MK.load('src/server/browser-keeper.js', anchored(kSrc, "const HMK = require('../hub-mark.js')", `const HMK = require(${JSON.stringify(trustFile)})`, 'the keeper asks the one mark'), 'trust');
   const DB2 = copyOf(A.D, 'unstamped-red'); fs.rmSync(path.join(DB2, 'browser-env', HM.ID_FILE), { force: true }); fs.writeFileSync(path.join(DB2, 'browser-profiles.json'), JSON.stringify(doc));
   const R = await actsOfB(trustK, DB2, A);
@@ -782,12 +795,14 @@ const CDP_STAND_IN = await new Promise((resolve) => {
   const s = require('http').createServer((req, res) => { if (req.url === '/json/version') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ Browser: 'Chrome/stand-in' })); } else { res.writeHead(404); res.end(); } });
   s.listen(0, '127.0.0.1', () => { s.unref(); resolve(`ws://127.0.0.1:${s.address().port}/devtools/browser/stand-in`); });
 });
-const loadScene = async (Kmod, tag, { afterSpawn = null, rename = false, wiring = 'release' } = {}) => {
+const loadScene = async (Kmod, tag, { afterSpawn = null, rename = false, wiring = 'release', noStart = false } = {}) => {   // 主开发 r11213: 'folder' = it runs in the attach folder holding no file; 'sub' = in another folder of this data folder; noStart = its start not recorded
   const { D, k } = await freshKeeper(K, 'load-' + tag);
   const P = k.createProfile({ label: `Load ${tag}` }, { owner: { kind: 'instance', id: null } });
   const out0 = path.join(fs.realpathSync(D), 'browser-env', 'attach', `${P.id}.log`);
-  const h = await holderOf(P.dir, P.id, out0, [], wiring === 'this' ? { cwd: path.dirname(out0) } : wiring === 'bare' ? { cwd: P.dir } : { cwd: P.dir, launcher: true });
-  k._reg().browsers[P.id] = { profileId: P.id, state: 'ready', launch: 'attach', pid: h.pid, starttime: h.start, browser: { pid: h.pid, starttime: h.start, dir: P.dir }, cdpUrl: CDP_STAND_IN, startedAt: Date.now() };   // unstamped: no hub; its page answers
+  const noFile = wiring === 'folder' || wiring === 'sub';
+  const h = await holderOf(P.dir, P.id, noFile ? null : out0, [], wiring === 'this' || wiring === 'folder' ? { cwd: path.dirname(out0) } : wiring === 'sub' ? { cwd: path.join(fs.realpathSync(D), 'browser-env', 'not-attach') } : wiring === 'bare' ? { cwd: P.dir } : { cwd: P.dir, launcher: true });
+  const st = noStart ? {} : { starttime: h.start };
+  k._reg().browsers[P.id] = { profileId: P.id, state: 'ready', launch: 'attach', pid: h.pid, ...st, browser: { pid: h.pid, ...st, dir: P.dir }, cdpUrl: CDP_STAND_IN, startedAt: Date.now() };   // unstamped: no hub; its page answers
   k.createProfile({ label: `load commit ${tag}` }, { owner: { kind: 'instance', id: null } });   // a write of the registry: the record on disk
   flush();
   const id = idOf(D);
@@ -827,7 +842,7 @@ const loadScene = async (Kmod, tag, { afterSpawn = null, rename = false, wiring 
 // ── r10248 (2): THE UPDATE SCENE — an ordinary single hub with several recorded browsers from before the update: the list EMPTY, nothing said ──
 // 主开发 r11138 (1): each is A RELEASE's LAUNCH on the vendor's package — its working folder its profile's, its output re-pointed by the
 // launcher through a helper that holds the file the release's spawner handed (the second road proves it)
-const updateScene = async (Kmod, tag) => {
+const updateScene = async (Kmod, tag, kopts = {}) => {   // kopts: the keeper's own options at its restart (主开发 r11213 F1: a suite's bound)
   const { D, k } = await freshKeeper(K, 'upd-' + tag);
   const hs = [];
   for (let i = 0; i < 3; i++) {
@@ -837,7 +852,7 @@ const updateScene = async (Kmod, tag) => {
   }
   k.createProfile({ label: `upd commit ${tag}` }, { owner: { kind: 'instance', id: null } }); flush(); k.shutdown(); flush();
   const n0 = lines.length, t0 = tray.length;
-  const kB = mk(Kmod, D); await kB.boot(); await kB.scanAtStart();
+  const kB = mk(Kmod, D, kopts); await kB.boot(); await kB.scanAtStart();
   const out = { listed: kB.unprovenBrowsers().length, said: lines.slice(n0).filter((l) => /the start's scan|could not prove/.test(l)).length, filed: tray.length - t0, held: Object.values(kB._reg().browsers).filter((r) => r && r.held).length, alive: hs.filter((h) => alive(h.pid)).length };
   for (const h of hs) h.kill(); kB.shutdown(); flush();
   return out;
@@ -1387,6 +1402,12 @@ const walkRules = [
 ];
 const walkCollapsed = new Map(), walkPlan = [], walkAnswerCells = [];   // 主开发 r11005: the walk's answer cells, a leg of the staged answer's table
 for (const c of walkAll) { const r = walkRules.find(([when]) => when(c)); if (!r) { walkPlan.push(c); continue; } const key = `${r[1]} [both cells pass through: ${r[2]}]`; if (!walkCollapsed.has(key)) walkCollapsed.set(key, []); walkCollapsed.get(key).push(walkName(c)); }
+// 主开发 r11217 (d): the proof's environment reads ON THIS PROCESS, counted from the walk's start (a /proc/<pid>/environ read while the one
+// verdict runs — every caller reaches it through hub-mark's recordProof)
+const proofCalls = { n: 0, env: 0, inside: 0 };
+{ const realRP = HM.recordProof, realRFS = fs.readFileSync;
+  HM.recordProof = function (...a) { proofCalls.n++; proofCalls.inside++; try { return realRP.apply(this, a); } finally { proofCalls.inside--; } };
+  fs.readFileSync = function (f, ...a) { if (proofCalls.inside > 0 && /^\/proc\/\d+\/environ$/.test(String(f))) proofCalls.env++; return realRFS.call(this, f, ...a); }; }
 await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   const t0 = Date.now(), nCollapsed = [...walkCollapsed.values()].reduce((s, l) => s + l.length, 0);
   console.log(`  · 主开发 r10631 THE WALK — the table: ${walkAll.length} cells (2 roads × ${walkStarters.length} starters × ${walkKinds.length} kinds × what comes next; the answers «a copy» / «mine» exist only in the doubt): ${walkPlan.length} built, ${nCollapsed} collapsed by name`);
@@ -2017,6 +2038,87 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   const TWp = tableWalk({ ...LIFE.cells, 'none|press': { ...LIFE.cells['none|press'], legs: [] } }, LEG);
   ok(TWp.unwalked.includes('none|press'), 'CONTROL (planted): a cell with no leg is red by name', TWp.unwalked);
 
+
+  // ══ 主开发 r11213 THE FOLLOW (F1–F5), each with its red ══ (its own block: its names shadow none of the walk's)
+  {
+  // F1 — THE BOUND MEASURES THE READ, NEVER THE HUB'S OWN LOOP (主开发 r11215: the scene is a hold in an I/O answer's callback, after the
+  // reads began — the timer would win there): three browsers a release left running, their reads begun, the loop HELD past the bound
+  const F1_BOUND = 300, F1_HOLD = 1200;
+  const holdLoop = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  const stallScene = async (Kmod, tag) => {
+    const realHW = HM.helperWitness; let begun = 0;
+    HM.helperWitness = (pid, place, o) => { const pr = realHW(pid, place, o); if (!begun++) fs.stat(ROOT, () => holdLoop(F1_HOLD)); return pr; };   // the hold: inside an I/O answer's callback
+    try { const u = await updateScene(Kmod, tag, { pathReadMs: F1_BOUND }); return { ...u, begun }; } finally { HM.helperWitness = realHW; }
+  };
+  const S1 = await stallScene(K, 'f1');
+  ok(S1.begun >= 3 && S1.held === 0 && S1.listed === 0 && S1.alive === 3, `主开发 r11213 F1 THE BOUND MEASURES THE READ: three browsers a release left running, their reads begun and the hub's loop HELD ${F1_HOLD} ms past a ${F1_BOUND} ms bound inside an I/O answer's callback — every read that answered is taken: all three proven, none set aside`, S1);
+  const OLD_BR = "  const boundedRead = (pr) => { let tm = null; return Promise.race([Promise.resolve(pr).then((v) => ({ v }), (e) => ({ e: e || new Error('failed') })), new Promise((res) => { tm = setTimeout(() => res(null), PATH_READ_MS); if (tm && typeof tm.unref === 'function') tm.unref(); })]).finally(() => clearTimeout(tm)); };\n";
+  const brA = kSrc.indexOf('  const boundedRead = (pr, ms = PATH_READ_MS) => new Promise((resolve) => {'), brB = kSrc.indexOf('  });\n', brA) + '  });\n'.length;
+  const oldBound = MU.load('src/server/browser-keeper.js', kSrc.slice(0, brA) + OLD_BR.replace('PATH_READ_MS); if (tm', 'PATH_READ_MS); /* RED: the bound raced on the loop */ if (tm') + kSrc.slice(brB), 'f1-old-bound');
+  const S1r = await stallScene(oldBound, 'f1-red');
+  ok(S1r.held >= 1, 'RED (the bound raced on the hub\'s loop, as this tip stood) — the held loop counts reads that answered as unanswered: the release\'s browsers set aside; the F1 leg is red on it', S1r);
+  // F3 — A FILE WITH MORE THAN ONE NAME IS NO WITNESS: the second road's file given a second name (a hard link, as a copy made with links)
+  const linked = (f) => fs.linkSync(f, path.join(ROOT, `hard-link-${++seq}.log`));
+  const LL = await loadScene(K, 'linked', { afterSpawn: linked });
+  ok(LL.held === 'unproven' && !LL.stamped && LL.holderAlive && /another name too/.test(String(LL.why)), '主开发 r11213 F3: a browser a release left running whose file has ANOTHER NAME too (a hard link — what a copy made with links shares) is not proven, never stamped, said so', LL);
+  const LLr = await loadScene(keeperWith({ hm: anchored(hmSrc, "  if (b.nlink > 1) return 'linked';", '  /* RED: a linked file taken as a witness */', 'a linked file') }, 'f3-linked'), 'linked-red', { afterSpawn: linked });
+  ok(LLr.stamped === true, 'RED (a linked file taken as a witness) — the file a copy made with links shares proves the browser and stamps it; the F3 leg is red on it', LLr);
+  // F4 — THE FOLDER ROAD NEEDS A WHOLE IDENTITY: a record with no start, its number another browser of this hub in the attach folder
+  const LS = await loadScene(K, 'nostart', { wiring: 'folder', noStart: true });
+  ok(LS.held === 'unproven' && !LS.stamped && LS.holderAlive && /start was not recorded/.test(String(LS.why)), '主开发 r11213 F4: a record with no start whose number runs in this hub\'s attach folder holding no file of it — the folder is not asked: not proven, never stamped, said so', LS);
+  // F5 — THE ATTACH FOLDER ITSELF: a browser running in ANOTHER folder of this data folder is not proven by it
+  const LF = await loadScene(K, 'sub', { wiring: 'sub' });
+  ok(LF.held === 'unproven' && !LF.stamped && /not in its attach folder/.test(String(LF.why)), '主开发 r11213 F5: a browser running in another folder of this data folder (not its attach folder) is not proven — its words true', LF);
+  const LFr = await loadScene(MU.load('src/server/browser-keeper.js', anchored(kSrc, "facts.namesHere(cwd) ? path.join(CONFIG_DIR, 'attach') : null", "facts.namesHere(cwd) ? placeOf(cwd) : null   /* RED: any folder the words name */", 'the attach folder itself'), 'f5-any-folder'), 'sub-red', { wiring: 'sub' });
+  ok(LFr.stamped === true, 'RED (any folder of this data folder its words name, as this tip compared) — the browser in another folder is proven «in THIS data folder\'s attach folder»; the F5 leg is red on it', LFr);
+  // F2 — THE DRIVER ROAD's ENVIRONMENT, OFF THE LOOP, IN ONE CHILD A PASS
+  const HMKE = require('../src/server/hub-mark-env.js');
+  const envScene = async (Kmod, tag, kopts = {}) => {
+    const { D, k } = await freshKeeper(K, 'env-' + tag);
+    const P = k.createProfile({ label: `Env ${tag}` }, { owner: { kind: 'instance', id: null } }); flush(); k.shutdown(); flush();
+    const cfg = path.join(fs.realpathSync(D), 'browser-env', `machine-${P.id}.json`); fs.writeFileSync(cfg, '{}\n');
+    const dm = await walkDaemon(cfg);
+    fs.writeFileSync(path.join(AB, `vs-${P.id}.json`), JSON.stringify({ pid: dm.pid, version: '0.38.1' }));   // the stand-in driver answers session info for it
+    walkPlant(D, { profileId: P.id, ns: `vs-${P.id}`, state: 'ready', pid: dm.pid, starttime: dm.start, socketDir: null, startedAt: Date.now() - 60e3, mark: P.id, launch: 'driver', cdpUrl: null });   // unstamped: a release's
+    const t0 = Date.now(), kB = mk(Kmod, D, { ...walkOpts('driver', [], { daemon: dm }), ...kopts }); await kB.boot();
+    const rec = kB._reg().browsers[P.id] || {};
+    const out = { ms: Date.now() - t0, held: rec.held ? rec.held.whose : null, why: rec.held ? String(rec.held.why || '') : null, stamped: rec.hub === kB.hubMark().id, alive: dm.alive() };
+    try { kB.shutdown(); } catch { } flush(); dm.kill();
+    return out;
+  };
+  const E0 = await envScene(K, 'reads');
+  ok(E0.held === null && E0.stamped && E0.alive, '主开发 r11213 F2: a release\'s daemon naming THIS folder\'s config, its environment read in the pass\'s ONE child through the starter — proven, stamped', E0);
+  HMKE.setRunImpl(() => new Promise(() => { }));   // a child that never answers (the starter's run never settles)
+  let E1 = null; try { E1 = await envScene(K, 'never', { envReadMs: 300 }); } finally { HMKE.setRunImpl(null); }
+  ok(E1.held === 'unproven' && !E1.stamped && E1.alive && E1.ms < 6000, `主开发 r11213 F2: the environment read NEVER answers — the hub's start is not held (${E1.ms} ms), the record «not proven» at the reads' close, nothing ended`, E1);
+  // (a) F1's law for the child: the reply arrived while the loop was held past the bound — taken
+  const realRC = HMKE.readConfigs; let envBegun = 0;
+  HMKE.readConfigs = (o) => { const pr = realRC(o); if (!envBegun++) setTimeout(() => fs.stat(ROOT, () => holdLoop(1500)), 0); return pr; };   // the hold: inside an I/O answer's callback, the child's run begun
+  let E2 = null; try { E2 = await envScene(K, 'held', { envReadMs: 400 }); } finally { HMKE.readConfigs = realRC; }
+  ok(E2.held === null && E2.stamped && envBegun >= 1, '主开发 r11217 (a): the child\'s reply arrived while the hub\'s loop was held past the bound — taken: proven, stamped', { ...E2, envBegun });
+  HMKE.readConfigs = (o) => { const pr = realRC(o); setTimeout(() => fs.stat(ROOT, () => holdLoop(1500)), 0); return pr; };
+  let E2r = null; try { E2r = await envScene(oldBound, 'held-red', { envReadMs: 400, pathReadMs: 300 }); } finally { HMKE.readConfigs = realRC; }
+  ok(E2r.held === 'unproven', 'RED (the bound raced on the loop) — the child\'s reply that had arrived is thrown away: the release\'s daemon set aside; the (a) leg is red on it', E2r);
+  // THE CHILD's WHOLE OUTPUT: numbers, a start and ONE path — no other value of the environment it read
+  {
+    const SECRET = ['never-leaves', 'the-child', String(process.pid)].join('-'), CFG = path.join(ROOT, 'f2-out', 'browser-env', 'machine-x.json');
+    const c = spawn('sleep', ['30'], { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH || '/usr/bin:/bin', AGENT_BROWSER_CONFIG: CFG, AGENT_BROWSER_SESSION: SECRET, VS_PROBE_TOKEN: SECRET } }); c.unref(); holders.push(c);
+    let st = null; for (let i = 0; i < 40 && st == null; i++) { st = PI.starttimeOf(c.pid); if (st == null) await sleep(25); }
+    let whole = '';
+    const runOwn = (cmd, args, o) => new Promise((res) => require('child_process').execFile(cmd, args, { env: o.env, timeout: o.timeoutMs, encoding: 'utf8' }, (e, so) => { whole = String(so || ''); res({ stdout: whole, timedOut: !!(e && e.killed) }); }));
+    const r = await HMKE.readConfigs({ ids: [{ pid: c.pid, start: String(st) }], runImpl: runOwn });
+    try { c.kill('SIGKILL'); } catch { }
+    ok(whole.trim() === JSON.stringify({ rows: [[c.pid, String(st), CFG]] }) && !whole.includes(SECRET) && r.rows.length === 1 && r.rows[0].cfg === CFG, '主开发 r11217: THE CHILD\'s WHOLE OUTPUT is one line — the number, its start and the config\'s PATH; no other value of the environment it read leaves it', { whole: whole.slice(0, 300) });
+  }
+  // (d) THE ENVIRONMENT READ IS CALLED 0 TIMES ON THE LOOP by the proof, for EVERY caller of it this suite drives (the loads, the answers,
+  // the reads' close, a restart, the person's End) — counted on this process from the walk's start (each /proc/<pid>/environ read made
+  // while the one verdict runs)
+  console.log(`  · 主开发 r11217 (d): the proof ran ${proofCalls.n} time(s) in the walk and the answer legs; environment reads made on the hub's loop while it ran: ${proofCalls.env}`);
+  ok(proofCalls.n > 100 && proofCalls.env === 0, `主开发 r11213 F2 / r11217 (d): the proof reads NO process's environment on the hub's loop — 0 reads in ${proofCalls.n} verdicts (every caller: the loads, the two answers, the reads' close, a restart, the person's End)`, proofCalls);
+  const syncCfg = MU.load('src/server/browser-keeper.js', anchored(kSrc, "    configOf: (pid, start) => { const k = `${pid}|${start == null ? '' : start}`; return pathReads.envs.has(k) ? pathReads.envs.get(k) : undefined; },", "    configOf: (pid) => { const e = F.procEnvOf(pid, ['AGENT_BROWSER_CONFIG']); return e ? (e.AGENT_BROWSER_CONFIG || '') : null; },   /* RED: read on the loop, as this tip read it */", 'the environment read off the loop'), 'f2-sync');
+  const e0 = proofCalls.env; await envScene(syncCfg, 'sync-red');
+  ok(proofCalls.env > e0, 'RED (the environment read on the hub\'s loop, as this tip read it) — the proof reads /proc/<pid>/environ synchronously at the load; the census is red on it', { reads: proofCalls.env - e0 });
+  }
 
 }, () => { BF.keeperMarkedBrowsers = walkSuiteScan; BF.markedBrowsers = walkSuiteMarked; });   // the suite's own fence again, either way (its last line restores the module's)
 BF.keeperMarkedBrowsers = realScan; BF.markedBrowsers = realMarked;
