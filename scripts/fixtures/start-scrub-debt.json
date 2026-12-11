@@ -97,19 +97,6 @@
   "lg-vault-file": {},
   "bl-jobs": {},
   "card-door-in-chat": {},
-  "bl-vault": {
-   "scripts/test-desktop-display-modes-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-desktop-move.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-desktop-reorder.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-desktop-v2-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-desktop-v2-latency-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-desktop-webrtc-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-machine-app-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-machine-desktop-apps-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-strip-ladder-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-usage-window-pivots.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-window-menu.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-window-reveal-desktop-ui.mjs": {"hub": 0, "chrome": 1}
-  }
+  "bl-vault": {}
  }
 }

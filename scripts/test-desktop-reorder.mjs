@@ -6,6 +6,11 @@ import fs from 'node:fs'; import path from 'node:path'; import http from 'node:h
 import { createRequire } from 'node:module';
 import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, endRootedProcesses, CHROME_QUIET } from './scratch.mjs';
 import { verdictOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-vault's slice (主开发 r11295): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279, lane bl-vault's slice (主开发 r11295): the starts' own temp folder
+// B-1279, lane bl-vault's slice (主开发 r11295): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
+// names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-desktop-reorder'); fs.chmodSync(SCRUB_TMP, 0o700);
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const repo = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
@@ -30,14 +35,14 @@ for (const f of execSync('git diff --name-only HEAD',{cwd:repo}).toString().spli
 // throwaway hub under a scratch HOME (never the user's own), and every dir and process ended at ANY exit, not only the happy path.
 fs.mkdirSync(home,{recursive:true}); fs.mkdirSync(chromeDir,{recursive:true});
 // B-ddc5: the hub's env drops the machine user's XDG stores (its children resolve them under the scratch home) and the session
-// bus VARIABLE — the bus itself stays reachable at XDG_RUNTIME_DIR's default socket; the keyring is kept away by
+// bus VARIABLE (nor the bus's default socket under XDG_RUNTIME_DIR: see below); the keyring is kept away by
 // --password-store=basic, not by the env;
-// XDG_RUNTIME_DIR stays — the tree's own socket rules read it, keyed by the scratch root (src/agentd/client.js)
+// XDG_RUNTIME_DIR no longer reaches the hub (B-1279, lane bl-vault's slice (主开发 r11295): the one scrub drops it) — the tree's own socket rule (src/sock-path.js) keeps its other rungs (the scratch root's own state folder first)
 const { DBUS_SESSION_BUS_ADDRESS: _hb, XDG_CONFIG_HOME: _hc, XDG_DATA_HOME: _hd, XDG_CACHE_HOME: _hk, XDG_STATE_HOME: _hs, ...hubBase } = process.env;
 const env={...hubBase, HOME: home}; delete env.VIBESPACE_PASSWORD; delete env.VIBESPACE_GENERATE_PASSWORD;
-const { DBUS_SESSION_BUS_ADDRESS: _bus, XDG_CONFIG_HOME: _cfg, ...chromeEnv } = process.env; chromeEnv.HOME = chromeDir;   // its crash handler too lives under the profile (B-ddc5)
+const { DBUS_SESSION_BUS_ADDRESS: _bus, XDG_CONFIG_HOME: _cfg, ...chromeBase } = process.env; const chromeEnv = { ...driverEnv(chromeBase, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeDir };   // its crash handler too lives under the profile (B-ddc5); B-1279, lane bl-vault's slice (主开发 r11295): through the one scrub, its own temp folder
 const [PORT, CDP_PORT] = await freePorts(2); // per-process (scripts/scratch.mjs)
-srv=spawn('node',[path.join(wt,'server.js')],{cwd:wt,env:{...env, ...VNC_ENV,PORT:String(PORT),VIBESPACE_SKIP_AGENT_HOOKS:'1'},stdio:'ignore'});
+srv=spawn('node',[path.join(wt,'server.js')],{cwd:wt,env:{ ...driverEnv({...env, ...VNC_ENV,PORT:String(PORT),VIBESPACE_SKIP_AGENT_HOOKS:'1'}), TMPDIR: SCRUB_TMP },stdio:'ignore'});
 chrome=spawn(CHROME,[...CHROME_QUIET, ...CHROME_STORE, '--headless=new',`--remote-debugging-port=${CDP_PORT}`,'--no-sandbox','--disable-gpu','--password-store=basic',`--user-data-dir=${chromeDir}`,'about:blank'],{stdio:'ignore',env:chromeEnv});
 await new Promise(r=>setTimeout(r,4000));
 const get=(u)=>new Promise((res,rej)=>http.get(u,s=>{let b='';s.on('data',d=>b+=d);s.on('end',()=>res(b))}).on('error',rej));
