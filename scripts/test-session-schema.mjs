@@ -21,7 +21,7 @@ const FILES = [
   'server.js', 'src/ws-handler.js', 'src/ws-create.js', 'src/normalizers.js', // normalizers: the rebuild gate writes _rebuildQueue/_rebuildPromise (2.369.16)
   'src/routes/sessions.js', 'src/agent-routes.js', 'src/usage-routes.js',
   'src/harnesses/codex-quota.js', // the live quota read's waiters (_codexLimitsWaiters) moved here from the pool engine (lane dc-pool-quota)
-  'src/codex-session-store.js', // B-7e2d F8 (主开发 r11503): the codex capture's witness writes _ownWrapper and _codexWitness here (armCodexWitness)
+  'src/copied-from.js', // row B-98ea unit 3 (主开发 r11278 P2): the copied-from list's writer, called by the three stdout parsers (_forkAdopted)
   ...fs.readdirSync(path.join(REPO, 'src/server')).filter((f) => f.endsWith('.js')).map((f) => 'src/server/' + f),
   ...fs.readdirSync(path.join(REPO, 'src/server/stdout')).filter((f) => f.endsWith('.js')).map((f) => 'src/server/stdout/' + f), // S5: the per-protocol stdout consumers (owner 'stdout')
 ];

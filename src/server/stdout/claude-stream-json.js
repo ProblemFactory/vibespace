@@ -853,8 +853,10 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               const prev = session.forkedFrom || [];
               if (!prev.includes(session.backendSessionId)) prev.push(session.backendSessionId);
               session.forkedFrom = prev;
-              // row B-98ea unit 3 M3: an implicit fork is a COPY of this same conversation (its id kept as copied from); a requested fork is not
-              require('../../copied-from.js').noteIdChange(session, session.backendSessionId, { forkRequested: !implicitFork });
+              // row B-98ea unit 3 M3 + N1 (主开发 r11278): an implicit fork is a COPY of this same conversation (its id kept as copied from); a
+              // fork the person ASKED for is not — and it is a resume spawn whose first id differs too (implicitFork is true for it), so the
+              // request's OWN fact decides, read here before the adoption clears it below
+              require('../../copied-from.js').noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested });
             }
             session.backendSessionId = msg.session_id;
             session.claudeSessionId = msg.session_id;

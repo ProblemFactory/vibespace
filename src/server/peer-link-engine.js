@@ -33,7 +33,7 @@ function askedOf(e) {
   if (!e || typeof e !== 'object' || !GM.CONVERSATION_KEY_RE.test(String(e.key || ''))) return null;
   const out = { key: String(e.key), name: askedName(e.name), first: Number(e.first) || 0, last: Number(e.last) || 0, verdict: e.verdict === 'admitted' ? 'admitted' : 'refused' };
   if (e.dead && typeof e.dead === 'object' && GM.CONVERSATION_KEY_RE.test(String(e.dead.now || ''))) out.dead = { at: Number(e.dead.at) || 0, now: String(e.dead.now) };
-  const from = (Array.isArray(e.from) ? e.from : []).filter((k) => typeof k === 'string' && GM.CONVERSATION_KEY_RE.test(k)).slice(0, GM.FROM_MAX);   // unit 3 M3: its earlier ids, as stated
+  const from = (Array.isArray(e.from) ? e.from : []).filter((k) => typeof k === 'string' && GM.CONVERSATION_KEY_RE.test(k)).slice(0, PL.FROM_MAX);   // unit 3 M3: its earlier ids, as stated
   if (from.length) out.from = from;
   return out;
 }
@@ -250,7 +250,7 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
       const t = now(), k = String(key), list = Array.isArray(st.asked[link]) ? st.asked[link] : [];
       const i = list.findIndex((e) => e.key === k);
       const was = i >= 0 ? list[i] : null;
-      const fl = (Array.isArray(from) ? from : from == null ? [] : [from]).map(String).filter((f, i, all) => f && f !== k && !f.startsWith('webui:') && GM.CONVERSATION_KEY_RE.test(f) && all.indexOf(f) === i).slice(0, GM.FROM_MAX);   // the door's own cleaning again (askVerdict)
+      const fl = (Array.isArray(from) ? from : from == null ? [] : [from]).map(String).filter((f, i, all) => f && f !== k && !f.startsWith('webui:') && GM.CONVERSATION_KEY_RE.test(f) && all.indexOf(f) === i).slice(0, PL.FROM_MAX);   // the door's own cleaning again (askVerdict)
       const e = { key: k, name: askedName(name) || (was ? was.name : ''), first: was ? was.first : t, last: t, verdict: admitted ? 'admitted' : 'refused', ...(fl.length ? { from: fl } : {}) };   // a key that asks itself is not dead (its own ask clears the mark)
       const next = [e, ...list.filter((x) => x.key !== k)];
       for (const f of fl) { const j = next.findIndex((x) => x.key === f); if (j > 0 && !(next[j].dead && next[j].dead.now === k)) next[j] = { ...next[j], dead: { at: t, now: k } }; }

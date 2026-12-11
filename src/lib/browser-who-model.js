@@ -62,7 +62,7 @@ export function whoChips(use, { t = (s) => s, nameOfConversation = () => '', tas
   // so it is no row «kept» beside All (r7813 drew it nowhere: a person was told wrongly about a way in from another machine)
   const listOf = (list) => (Array.isArray(list) ? list : []).filter((w) => w && typeof w === 'object');
   const pickerOnly = (list) => listOf(list).filter((w) => whoRowAs(w, 'section') === 'picker');
-  const linkedOf = (list) => listOf(list).filter((w) => whoRowAs(w, 'section') === 'linked').map((w) => linkedChip(w, { t, linkNameOf }));
+  const linkedOf = (list) => listOf(list).filter((w) => whoRowAs(w, 'section') === 'linked').map((w) => linkedChip(w, { t, linkNameOf, except: u.except }));   // unit 3 P1: the row's exceptions (the leave-outs of each link)
   if (u.mode === 'all') { const kept = pickerOnly(u.who).length; return { mode: 'all', chips: linkedOf(u.who), nobody: '', kept, allText: kept ? t('All agents ({n} more rows)', { n: kept }) : t('All agents') }; }
   const rows = pickerOnly(u.who);
   const pickerChips = rows.map((w) => {
@@ -102,7 +102,7 @@ export function whoChips(use, { t = (s) => s, nameOfConversation = () => '', tas
  *  «a linked VibeSpace» when that list is not read or does not name it) with its reach words «all its conversations» (they yield
  *  first when the row is tight, as a Task Group's do: a narrow row still names the VibeSpace); never dead, never amber: its agents
  *  can drive this browser on this machine (the tooltip says so). Its key is THE ONE MAP's. */
-function linkedChip(w, { t = (s) => s, linkNameOf = () => null } = {}) {
+function linkedChip(w, { t = (s) => s, linkNameOf = () => null, except = [] } = {}) {
   let n = null;
   try { n = linkNameOf(w.peer); } catch { n = null; }
   const name = typeof n === 'string' && n ? n : t('a linked VibeSpace');
@@ -113,8 +113,13 @@ function linkedChip(w, { t = (s) => s, linkNameOf = () => null } = {}) {
   const convName = one && typeof w.name === 'string' && w.name.trim() ? w.name.trim().slice(0, 80) : '';
   const tip = t('A linked VibeSpace: its agents drive this browser on this machine and can open what this machine can reach');
   // line 2 (主开发 r7996): a linked chip has a line of its own in the cell, so «All agents» and the picker's chips keep their words beside it
-  return { key: whoRowAs(w, 'key'), kind: 'peer', cls: 'is-linked', glyph: 'link', name: one ? (convName || t('a conversation with no name')) : name, reach: one ? name : t('all its conversations'), line: 2, live: false, dead: false, amber: false,
-    tooltip: one ? t('one conversation of {name}', { name }) + ' · ' + tip : tip };
+  // unit 3 P1 (主开发 r11278): «all its conversations» is never wider than the row — under it, the leave-outs of THIS link are said by
+  // their count («all but 2»; the tooltip says it whole); the one-conversation chip's tooltip says whose word its name is, as the rows do
+  const left = one ? 0 : (Array.isArray(except) ? except : []).filter((x) => x && x.kind === 'peer' && x.of === 'conversation' && x.peer === w.peer).length;
+  const reach = one ? name : left ? t('all but {n}', { n: left }) : t('all its conversations');
+  const tooltip = one ? t('one conversation of {name}', { name }) + ' · ' + t('as {b} reports it', { b: name }) + ' · ' + tip
+    : left ? t('all its conversations but {n} left out', { n: left }) + ' · ' + tip : tip;
+  return { key: whoRowAs(w, 'key'), kind: 'peer', cls: 'is-linked', glyph: 'link', name: one ? (convName || t('a conversation with no name')) : name, reach, line: 2, live: false, dead: false, amber: false, tooltip };
 }
 
 /** The first `max` chips and the folded rest ("+N more", its tooltip lists them). */
@@ -267,11 +272,12 @@ export function loseCount(usedBy, { mode = 'all', keys = [], taskIds = [], excep
   usedBy = (Array.isArray(usedBy) ? usedBy : []).filter((u) => !(u && u.peer));
   return linkedLoses + loseLocal(usedBy, { mode, keys, taskIds, exceptKeys });
 }
-/** does a link's draft choice {all, allow:[{key}], leave:[{key}]} admit a linked holder {key, from}? (the grant model's rule, as the dialog drafts it) */
+/** does a link's draft choice {all, allow:[{key}], leave:[{key}]} admit a linked holder {key}? (the grant model's rule, as the dialog drafts it:
+ *  a leave-out and an allow hold for the id they name — r11280 H1) */
 function peerAdmits(c, p) {
   if (!c) return false;
   const has = (list, k) => (Array.isArray(list) ? list : []).some((x) => x && String(x.key) === String(k));
-  if (c.all) return !has(c.leave, p.key) && !(Array.isArray(p.from) ? p.from : []).some((f) => has(c.leave, f));
+  if (c.all) return !has(c.leave, p.key);
   return has(c.allow, p.key);
 }
 function loseLocal(usedBy, { mode = 'all', keys = [], taskIds = [], exceptKeys = [] } = {}) {
@@ -346,18 +352,19 @@ export function peerRowsOf(link, choice, { t = (s, p) => s, when = () => '' } = 
     const name = peerName(e.name) || peerName(c.allow.get(key) || c.leave.get(key)) || t('a conversation with no name');
     if (/^webui:/.test(key)) { rows.push({ key, name, state: 'nobox', box: false, words: t('has no lasting id on {b} yet; it can be chosen once it asks again', { b }) }); continue; }
     const asked = t('as {b} reports it · asked {when}', { b, when: when(Number(e.last) || 0) });
-    // unit 3 M3 (主开发 r11207) + R3: THE DEAD ROW says whose word it is, and what its tick does now — an ALLOW no longer admits the copy (an
-    // allow is never carried); a LEAVE-OUT still holds it out under its new id (the model reads the copy's «from»)
-    // — and under «All» with it NOT left out, that its «Leave out» tick would hold the copy out too
+    // unit 3 R3 + r11280 H3: THE DEAD ROW says whose word it is and EXACTLY what is enforced — a leave-out and an allow hold for the id they
+    // name, never for a copy: under «All» the copy's new id comes in (leave ITS row out to keep it out); an allow by name no longer admits it
     if (e.dead && e.dead.now) {
-      const now = !c.all ? t('now asks under a new id on {b} (the conversation was resumed as a copy); this tick no longer admits it', { b })
-        : c.leave.has(key) ? t('now asks under a new id on {b} (the conversation was resumed as a copy); still left out under it', { b })
-          : t('now asks under a new id on {b} (the conversation was resumed as a copy); leaving it out leaves its new id out too', { b });
+      const now = c.all ? t('now asks under a new id on {b} (the conversation was resumed as a copy); its new id comes in under «All conversations of {b}»: leave its row out to keep it out', { b })
+        : t('now asks under a new id on {b} (the conversation was resumed as a copy); this tick no longer admits it', { b });
       rows.push({ key, name, state: 'dead', box: true, words: asked + ' · ' + now }); continue;
     }
-    // unit 3 M3: a copy whose earlier id the owner LEFT OUT is held out through it — no box of its own (the old row's tick decides)
-    if (c.all && Array.isArray(e.from) && e.from.some((f) => c.leave.has(String(f)))) { rows.push({ key, name, state: 'copyout', box: false, words: asked + ' · ' + t('left out through its earlier id') }); continue; }
-    rows.push(e.verdict === 'refused' ? { key, name, state: 'refused', box: true, words: asked + ' · ' + t('its last ask was refused') } : { key, name, state: 'asker', box: true, words: asked });
+    // r11280 H3: the copy's own row is an ORDINARY row with its box — and ONE LINE MORE when ‹B› reports it a copy of a conversation left out
+    // here (‹B›'s word, for the owner's eyes; it decides nothing)
+    const src = c.all && Array.isArray(e.from) ? e.from.map(String).find((f) => c.leave.has(f)) : null;
+    const srcName = src ? (peerName(c.leave.get(src)) || peerName(((link.asked || []).find((x) => x && String(x.key) === src) || {}).name) || t('a conversation with no name')) : '';
+    const more = src ? { more: t('as {b} reports it, a copy of {name}, which is left out', { b, name: srcName }) } : {};
+    rows.push(e.verdict === 'refused' ? { key, name, state: 'refused', box: true, words: asked + ' · ' + t('its last ask was refused'), ...more } : { key, name, state: 'asker', box: true, words: asked, ...more });
   }
   for (const [key, n] of [...c.allow, ...c.leave]) {
     if (seen.has(key)) continue;

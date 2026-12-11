@@ -397,25 +397,21 @@ console.log('\nrow B-98ea — the peer principal and its two rules');
     'unit 3: a peer exception leaves out only ITS OWN link\'s conversation — another link\'s same key and a local caller with the same key are not touched');
   const conflict = GM.validateWrite('browser-profile', 'bp-0000000a', { to: [peerOne], except: [peerOne] }, stands);
   ok(!conflict.ok && conflict.code === 'except_conflicts', 'unit 3: the same conversation of a link both allowed and left out is a contradiction — its code except_conflicts (R6)', conflict);
-  // ── unit 3's follow M3 (主开发 r11206 / r11207): A LEFT-OUT CONVERSATION DOES NOT COME BACK IN BECAUSE ITS ID CHANGED BY ITSELF — the
-  // asker's «from» (the ids its conversation was copied from, newest first) is read by a peer EXCEPTION of its own link, never by an allow ──
-  const K1 = 'conv-b-1', K2 = 'conv-b-2', K3 = 'conv-b-3';
+  // ── unit 3, 主开发 r11280 H1 / H4: A LEAVE-OUT HOLDS FOR THE ID IT NAMES, EXACTLY — the asker's «from» (what ‹B› reports its conversation
+  // was copied from) is read by NO verdict: an asker that states a left-out id as «from» is ADMITTED under «All» (its own key is not
+  // excepted); a leave-out of the asker's OWN key refuses it whatever it states; an allow by name admits that key only ──
+  const K1 = 'conv-b-1', K2 = 'conv-b-2';
   const allOut = { door: 'browser-profile', resource: 'bp-0000000a', to: [peerAll], except: [peerOne] };   // «All» with K1 left out
   const copy = (key, from, peer = L1) => ({ peer, conversationKeys: [key], from });
-  const c1 = GM.admits([allOut], copy(K2, [K1])), c2 = GM.admits([allOut], copy(K3, [K2, K1]));
-  const c3 = GM.admits([{ ...allOut, except: [] }], copy(K2, [K1, 'conv-x-9']));
-  const c4 = GM.admits([prow([peerOne])], copy(K2, [K1]));
-  const c5 = GM.admits([{ ...allOut, to: [peerAll, { ...peerAll, peer: L2 }] }], copy(K2, [K1], L2));
-  const nine = ['conv-c-9', 'conv-c-8', 'conv-c-7', 'conv-c-6', 'conv-c-5', 'conv-c-4', 'conv-c-3', 'conv-c-2', K1];   // K1 the NINTH, the oldest
-  const c6 = GM.admits([allOut], copy(K2, nine)), c6in = GM.admits([allOut], copy(K2, nine.slice(1)));
-  ok(!c1.ok && c1.code === 'excepted' && !c2.ok && c2.code === 'excepted' && gateOf(c3.ok) && !c4.ok && gateOf(c5.ok) && gateOf(c6.ok) && !c6in.ok && GM.FROM_MAX === 8,
-    'M3 cells — «All» with K1 left out: an asker K2 from [K1] refused, K3 from [K2, K1] refused; «All» with no exception and any «from»: admitted; an allow BY NAME of K1 and an asker K2 from [K1]: refused (an allow is never carried); K1 left out on link X and an asker of link Y stating K1: admitted (its own link only); a chain of nine: cut to the newest eight — K1 the ninth is no longer read, the copy ADMITTED (the named cell: an exception on an id older than eight no longer holds), K1 the eighth still refused', { c1, c2, c3: c3.ok, c4: c4.ok, c5: c5.ok, c6: c6.ok, c6in: c6in.ok });
+  const h1 = GM.admits([allOut], copy(K2, [K1])), h2 = GM.admits([allOut], copy(K1, ['conv-z-1'])), h3 = GM.admits([prow([peerOne])], copy(K2, [K1]));
+  ok(gateOf(h1.ok) && !h2.ok && h2.code === 'excepted' && !h3.ok,
+    'H1/H4: «All» with K1 left out — an asker K2 stating K1 as «from» is ADMITTED (its own key is not excepted); K1 itself is refused whatever it states; an allow by name of K1 never admits K2 («from» reads into no verdict)', { h1, h2, h3 });
   const BPM = require('../src/browser-profiles.js');
-  const holder = { browserKey: 'bk-0a0b0c0e', peer: L1, conversationKeys: [K2], from: [K1] };
-  const profOut = { id: 'bp-0000000a', label: 'Shop', grantUse: { to: [peerAll], except: [peerOne] } }, profIn = { id: 'bp-0000000a', label: 'Shop', grantUse: { to: [peerAll], except: [] } };
-  const dOut = BPM.decideAttach({ profile: profOut, leases: [], browserKey: 'bk-0a0b0c0e', peer: { link: L1, key: K2, name: 'Copy', from: [K1] } });
-  ok(!BPM.mayAttach(profOut, holder).ok && gateOf(BPM.mayAttach(profIn, holder).ok) && !dOut.ok && JSON.stringify(BPM.peerFactsOf({ link: L1, key: K2, name: 'Copy', from: [K1, K2, 'webui:x'] }).from) === JSON.stringify([K1]),
-    'M3: a holder of K2 (its lease\'s facts keep [K1]) is refused once K1 is ticked «Leave out» — the re-judge reads what the door read (decideAttach and mayAttach take the chain; its own key and a webui key are never in it); the owner unticks K1: the copy is let in at its next ask');
+  const profOut = { id: 'bp-0000000a', label: 'Shop', grantUse: { to: [peerAll], except: [peerOne] } };
+  const dK2 = BPM.decideAttach({ profile: profOut, leases: [], browserKey: 'bk-0a0b0c0e', peer: { link: L1, key: K2, name: 'Copy', from: [K1] } });
+  const dK1 = BPM.decideAttach({ profile: profOut, leases: [], browserKey: 'bk-0a0b0c0f', peer: { link: L1, key: K1, name: 'Bee', from: ['conv-z-1'] } });
+  ok(gateOf(dK2.ok) && !dK1.ok && BPM.peerFactsOf({ link: L1, key: K2, name: 'Copy', from: [K1] }).from === undefined,
+    'H1/H4: the keeper\'s judge the same — a linked holder is judged by its own key alone (its lease keeps no «from»)', { dK2, dK1 });
   // mayAttach: a linked caller is never judged as `unknown-caller` (the holder's own key)
   const BP = require('../src/browser-profiles.js');
   const prof = (to) => ({ id: 'bp-0000000a', label: 'Shop', grantUse: { to, except: [] } });
@@ -442,7 +438,7 @@ console.log('\nrow B-98ea — the peer principal and its two rules');
     const MG = MP.load('src/grant-model.js', cut, 'peer-rules-cut');
     ok(gateOf(MG.admits([prow([{ kind: 'everyone' }])], linked()).ok) && verdictOf(MG.admits([prow([peerAll])], { conversationKeys: ['conv-b-1'] }).ok), 'RED: the model with the two rules cut admits a linked caller through «All agents» and a local caller through a peer entry');
     const bsrc = fs.readFileSync(require.resolve('../src/browser-profiles.js'), 'utf8');
-    const MB = MP.load('src/browser-profiles.js', anchored(bsrc, 'linked ? { peer, conversationKeys: keys, ...(Array.isArray(from) ? { from } : {}) } : ', '', 'release-substitution'), 'release-mayattach');
+    const MB = MP.load('src/browser-profiles.js', anchored(bsrc, 'linked ? { peer, conversationKeys: keys } : ', '', 'release-substitution'), 'release-mayattach');
     ok(verdictOf(MB.mayAttach(prof([{ kind: 'everyone' }]), asLinked).ok), 'RED: the release\'s mayAttach (the holder\'s own key stands in) admits a linked holder under «All agents»');
     const ME = MP.load('src/browser-profiles.js', anchored(bsrc, '    if (!linked && K && U.who[0].id === K) return { ok: true, via: \'own\' };', '    if (K && U.who[0].id === K) return { ok: true, via: \'own\' };', 'own-guard-cut'), 'own-guard-cut');
     ok(ME.mayAttach(eph, { browserKey: 'bk-0a0b0c0d', peer: L1, conversationKeys: ['conv-b-1'] }).via === 'own', 'RED: without the guard a linked caller holding the key is «own» of the temporary browser');
@@ -450,21 +446,11 @@ console.log('\nrow B-98ea — the peer principal and its two rules');
     const toHit = "    if (e.kind === 'peer') { if (peerCaller && e.peer === F.peer && (e.of === 'everyone' ? F.keys.size > 0 : F.keys.has(e.key))) hits.push(e); continue; }\n";
     const MT = MP.load('src/grant-model.js', anchored(gsrc, toHit, "    if (e.kind === 'peer') { if (peerCaller && (e.of === 'everyone' ? F.keys.size > 0 : F.keys.has(e.key))) hits.push(e); continue; }\n", 'peer-link-test-cut'), 'peer-link-test-cut');
     ok(verdictOf(MT.admits([w1.row], linked('conv-b-1', L2)).ok), 'RED: the link test cut from the peer entry\'s hit — another link\'s conversation with the same key is admitted');
-    const xHit = "    if (x.kind === 'peer') { if (peerCaller && x.peer === F.peer && (F.keys.has(x.key) || (F.from && F.from.has(x.key)))) return { state: 'excepted', row, entry: x, ...(F.keys.has(x.key) ? {} : { through: 'from' }) }; continue; }   // M3: a left-out conversation stays out under the id its CLI gave it at a copying resume (its own link only; never an allow)\n    if (peerCaller) continue;\n";   // the follow's except line whole (M3 reads «from» on it)
+    const xHit = "    if (x.kind === 'peer') { if (peerCaller && x.peer === F.peer && F.keys.has(x.key)) return { state: 'excepted', row, entry: x }; continue; }\n    if (peerCaller) continue;\n";
     const MX = MP.load('src/grant-model.js', anchored(gsrc, xHit, "    if (peerCaller) break;\n", 'peer-except-skipped'), 'peer-except-skipped');   // stale-pins: kept (the red's replacement — unit 1's except loop, which skipped every exception for a linked caller)
     ok(verdictOf(MX.admits([wx.row], linked()).ok), 'RED: the peer exceptions skipped (unit 1\'s loop) — the left-out conversation is admitted under «All conversations of ‹B›»');
     const MY = MP.load('src/grant-model.js', anchored(gsrc, xHit, "    if (x.kind === 'peer') { if (F.keys.has(x.key)) return { state: 'excepted', row, entry: x }; continue; }\n    if (peerCaller) continue;\n", 'peer-except-any-caller'), 'peer-except-any-caller');
     ok(!MY.admits([two], linked('conv-b-1', L2)).ok && !MY.admits([two], { conversationKeys: ['conv-b-1'] }).ok, 'RED: a peer exception read without its link and its caller kind — another link\'s conversation and a local caller with the same key are refused');
-    // M3's reds, each a copy with one piece of the rule taken out
-    const xNow = "    if (x.kind === 'peer') { if (peerCaller && x.peer === F.peer && (F.keys.has(x.key) || (F.from && F.from.has(x.key)))) return";
-    const MF = MP.load('src/grant-model.js', anchored(gsrc, xNow, "    if (x.kind === 'peer') { if (peerCaller && x.peer === F.peer && (F.keys.has(x.key))) return", 'from-unread'), 'from-unread');
-    ok(verdictOf(MF.admits([allOut], copy(K2, [K1])).ok), 'RED (a copy whose exception reads no «from»): K1 left out, its copy K2 COMES BACK IN — the M3 cell above would be red');
-    const MA = MP.load('src/grant-model.js', anchored(gsrc, "(e.of === 'everyone' ? F.keys.size > 0 : F.keys.has(e.key))) hits.push(e); continue; }", "(e.of === 'everyone' ? F.keys.size > 0 : (F.keys.has(e.key) || F.from.has(e.key)))) hits.push(e); continue; }", 'from-carries-allow'), 'from-carries-allow');
-    ok(verdictOf(MA.admits([prow([peerOne])], copy(K2, [K1])).ok), 'RED (a copy whose ALLOW reads «from»): the allow by name of K1 admits its copy K2 — carried; the M3 cell above would be red');
-    const MY2 = MP.load('src/grant-model.js', anchored(gsrc, xNow, "    if (x.kind === 'peer') { if (peerCaller && (F.keys.has(x.key) || (F.from && F.from.has(x.key)))) return", 'from-any-link'), 'from-any-link');
-    ok(!MY2.admits([{ ...allOut, to: [peerAll, { ...peerAll, peer: L2 }] }], copy(K2, [K1], L2)).ok, 'RED (a copy whose exception reads «from» of ANY link): an asker of link Y stating K1 is left out by link X\'s exception — the M3 cell above would be red');
-    const MN = MP.load('src/grant-model.js', anchored(gsrc, ".filter((k) => typeof k === 'string' && CONVERSATION_KEY_RE.test(k) && !k.startsWith('webui:')).slice(0, FROM_MAX));", ".filter((k) => typeof k === 'string' && CONVERSATION_KEY_RE.test(k) && !k.startsWith('webui:')));", 'from-uncut'), 'from-uncut');
-    ok(!MN.admits([allOut], copy(K2, nine)).ok, 'RED (a copy with no cut of the chain): K1 the ninth still leaves the copy out — the named cell above (cut to eight) would be red');
     const webui = "    if (key.startsWith('webui:')) return 'that conversation of the linked VibeSpace has no lasting id there yet (its key changes at its next answer) — it can be named once it asks again; nothing was written';\n";
     const MW = MP.load('src/grant-model.js', anchored(gsrc, webui, '', 'webui-written'), 'webui-written');
     ok(verdictOf(MW.validateWrite('browser-profile', 'bp-0000000a', { to: [{ ...peerOne, key: 'webui:sess-1-2' }] }, stands).ok), 'RED: the writer without the «no lasting id» refusal stores a webui: key (the grant dies at that conversation\'s next answer)');

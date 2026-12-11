@@ -183,7 +183,10 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
       const convs = el('div', 'bwho-peer-convs');
       const drawConvs = () => {
         convs.replaceChildren();
-        for (const r of peerRowsOf(l, { all: box.checked, allow: x.allow, leave: x.leave }, { t, when: (ms) => stampAt(ms, { words: true }) })) {
+        const rows = peerRowsOf(l, { all: box.checked, allow: x.allow, leave: x.leave }, { t, when: (ms) => stampAt(ms, { words: true }) });
+        // r11280 H3: ONE sentence where the leave-outs are chosen (the group's own line — no notice, no button): what a leave-out holds for
+        if (box.checked && rows.length) convs.append(el('div', 'bwho-peer-holds chat-status-dim', t('Leave out holds for the conversation as it is now: resumed as a copy on {b} it gets a new id and comes in again. To keep one out for good, allow the others by name.', { b: String(l.name || '') })));
+        for (const r of rows) {
           const row = document.createElement('label'); row.className = `bwho-peer-conv is-${r.state}`;
           row.dataset.key = r.key; row.dataset.state = r.state;
           // unit 3 M2 (主开发 r11206): a row with no choice gets NO input at all — its name and its one sentence
@@ -194,6 +197,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
             row.append(cb, el('span', 'bwho-peer-conv-what', box.checked ? t('Leave out') : t('Allow')));
           } else row.classList.add('is-nochoice');
           row.append(el('span', 'bwho-peer-conv-name', r.name), el('span', 'bwho-peer-conv-words chat-status-dim', r.words));
+          if (r.more) row.append(el('span', 'bwho-peer-conv-more chat-status-dim', r.more));   // r11280 H3: the copy's one line more (‹B›'s word)
           convs.append(row);
         }
       };

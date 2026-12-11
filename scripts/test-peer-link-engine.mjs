@@ -498,15 +498,16 @@ console.log('⑭ row B-98ea unit 3 (主开发 r11078 / r11081): THE ASKED LIST �
   ok(!e.list().find((l) => l.id === L2).asked[0].dead, 'R3: «from» never marks ANOTHER link\'s entry');
   e.noteAsk({ link: L, key: 'conv-new-58', admitted: true });
   ok(!row().asked.find((x) => x.key === 'conv-new-58').dead, 'a dead-marked key that asks again is no longer dead (its own ask clears the mark)');
-  // unit 3 M3 (主开发 r11207): «from» is the LIST of the ids the conversation was copied from — each listed entry of this link marked dead
+  // unit 3 (主开发 r11207 / r11280): «from» is the LIST of the ids the conversation was copied from, as ‹B› reports it — each listed entry
+  // of this link marked dead (what the owner reads; no verdict reads it)
   e.noteAsk({ link: L, key: 'conv-chain-1', admitted: true }); e.noteAsk({ link: L, key: 'conv-chain-2', admitted: true });
   e.noteAsk({ link: L, key: 'conv-chain-3', admitted: false, from: ['conv-chain-2', 'conv-chain-1', 'conv-chain-3', 'webui:r-1', 'conv-never-asked'] });
   const c3 = row().asked.find((x) => x.key === 'conv-chain-3') || {};
   const c1 = row().asked.find((x) => x.key === 'conv-chain-1') || {}, c2 = row().asked.find((x) => x.key === 'conv-chain-2') || {};
   ok(c1.dead && c1.dead.now === 'conv-chain-3' && c2.dead && c2.dead.now === 'conv-chain-3' && !c3.dead && JSON.stringify(c3.from) === '["conv-chain-2","conv-chain-1","conv-never-asked"]' && !row().asked.some((x) => x.key === 'conv-never-asked'),
-    'M3: an ask whose «from» lists two earlier ids marks BOTH entries dead; its own key and a «webui:» one are dropped from the list kept; an id that never asked makes no row', { c1, c2, c3 });
+    'unit 3: an ask whose «from» lists two earlier ids marks BOTH entries dead; its own key and a «webui:» one are dropped from the list kept; an id that never asked makes no row', { c1, c2, c3 });
   e.noteAsk({ link: L, key: 'conv-chain-4', from: Array.from({ length: 12 }, (_, i) => `conv-far-${i}`) });
-  ok((row().asked.find((x) => x.key === 'conv-chain-4') || {}).from.length === GM.FROM_MAX, `M3: the list kept is bounded (${GM.FROM_MAX}, the grant model's own bound)`);
+  ok((row().asked.find((x) => x.key === 'conv-chain-4') || {}).from.length === PL.FROM_MAX, `the list kept is bounded (${PL.FROM_MAX}, the stated form's own bound — src/peer-link.js)`);
   // read back after a restart; End link drops the list
   timers.splice(0).forEach((x) => x.fn());
   const e2 = E.create({ dataDir: dirOf('asked'), now, log: quiet, writer: writerOf() }); await e2.ready();
