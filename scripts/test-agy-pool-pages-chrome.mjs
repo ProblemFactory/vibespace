@@ -97,7 +97,9 @@ const hub = startHub({ root, tree: wt, port: PORT, env: { ...srvEnv, HOME: fakeH
 // 主开发 r10109 (B-1279's form, as lane bl-tests-a's browser slice starts its Chrome): THE CHROME THROUGH THE ONE SCRUB — keeper-record-ends
 // driverEnv over the vendor-key scrub: the run's root, its own TMPDIR and runtime folder, the session names dropped; its HOME under the run's root
 const RUN_TMP = path.join(root, 'tmp'), RUN_XDG = path.join(root, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
-const chromeEnv = driverEnv(withoutVendorKeys({ ...process.env }), { roots: [root], tmp: RUN_TMP, xdg: RUN_XDG, home: path.join(root, 'chrome-home') });
+// B-f2f0 (主开发 r10156): the runner's own names (VIBESPACE_ / AGENT_BROWSER_) dropped BEFORE driverEnv, as test-browser-profiles-ui does —
+// one scrub form, not two
+const chromeEnv = driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')))), { roots: [root], tmp: RUN_TMP, xdg: RUN_XDG, home: path.join(root, 'chrome-home') });
 const { child: client } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1280,860', `--user-data-dir=${scratch('agy-pool-client')}`, 'about:blank'], { env: chromeEnv, wait: 'browser', suite: 'test-agy-pool-pages-chrome' });
 let cleaned = false;
 const cleanup = () => {
