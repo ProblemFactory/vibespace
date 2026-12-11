@@ -642,7 +642,7 @@ const HOLDERS = [
   ['a record\'s arrival toast in the device\'s toast history keeps the head + a ref (the tab words it live)', 'src/lib/utils.js', "_recordToast(history && typeof history.m === 'string' ? history.m : message, type, history && history.ref);"],
   ['…older builds\' entries cut back at every load', 'src/lib/user-todos-panel.js', "stripLegacyRecordToasts([t('Added to For you'), 'Added to For you']);"],
   ['the job\'s ask panel (interaction.pending)', 'src/record-clear.js', "['interaction.pending', 'drop']"],
-  ['a covered run\'s finalize never re-stamps its last line', 'src/jobs.js', 'if (job.clearedAt && !((run.startedAt || 0) > job.clearedAt)) { run.lastLine = null; delete run.lastLineNot; return; }'],   // 主开发 r11030 (1): the rule moved with the last line's read off the loop (_keepLastLine)
+  ['a covered run\'s finalize never re-stamps its last line', 'src/jobs.js', 'if (coveredByClear(job, run)) { run.lastLine = null; delete run.lastLineNot; return; }'],   // r11226: the LATEST clear, by the one function   // 主开发 r11030 (1): the rule moved with the last line's read off the loop (_keepLastLine)
   ['a covered run\'s log tail is withheld and says so', 'src/jobs.js', 'out.logWithheld = true'],
   ['the job\'s For-you items (the cascade)', 'src/server/record-clear.js', 'userTodos.idsWhere((i) => i.jobId && gone.has(i.jobId))'],
   ['a published service\'s port-forward label (data/port-forwards.json, the Ports panel)', 'src/jobs.js', "label: 'service: ' + CLEARED_TEXT"],

@@ -1249,7 +1249,8 @@ console.log('§15 B-6c1a: a record whose runs is not a list never breaks the lis
   ok(gateOf(recordsOnly(real.detail['jb-6c1a0001'])) && real.detail['jb-6c1a0001'].length === 0 && gateOf(recordsOnly(real.detail['jb-6c1a0002'])) && gateOf(recordsOnly(real.detail['jb-6c1a0003'])) && real.detail['jb-6c1a0003'].length === 1 && verdictOf(recordsOnly(real.detail['jb-6c1a0004'])),
     'B-6c1a: the row\'s DETAIL (live and archived) serves its runs as a list of whole records — the panel\'s detail never meets an object, a number, a string or a null', real.detail);
   const WSRC = fs.readFileSync(path.join(ROOT, 'src/server/jobs-wiring.js'), 'utf8'), NEW_RUNS = "(Array.isArray(j.runs) ? j.runs : []).filter((r) => r && typeof r === 'object').map((r) => ({";
-  const DETAIL = ['runs: runsWhole(rec), vaultUses: vaultUsesOf(rec) } });', 'runs: runsWhole(job), vaultUses: vaultUsesOf(job) } });'];   // B-a08e (r1665): + every snapshot's vaultUses
+  // r11226 S4: the archived answer is built from the record as it stands after the read (`now`)
+  const DETAIL = ['runs: runsWhole(now), vaultUses: vaultUsesOf(now) } });', 'runs: runsWhole(job), vaultUses: vaultUsesOf(job) } });'];   // B-a08e (r1665): + every snapshot's vaultUses
   ok(verdictOf(DETAIL.every((a) => WSRC.split(a).length === 2)), 'B-6c1a control setup: the anchors of the detail\'s control (its two runs reads) are in the source');
   ok(WSRC.split(NEW_RUNS).length === 2, 'B-6c1a control setup: the guarded runs read is in jobs-wiring once (the plant the control swaps)');
   const MJ6 = mutantCopies('jobs-runs-shape-6c1a', ROOT);

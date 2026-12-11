@@ -570,7 +570,7 @@ console.log('§4 Background Work');
     // NEGATIVE CONTROL: the pre-fix snapshot rule (any clearedAt ⇒ an empty tail, no flag) — driven on a
     // bare instance of the patched class over the same records: withheld unsaid, and the later run's log hidden
     const JB_REL2 = 'src/jobs.js', JB_SRC2 = fs.readFileSync(path.join(ROOT, JB_REL2), 'utf8');
-    const NEW_SNAP = "if (tail && run && job.clearedAt && !((run.startedAt || 0) > job.clearedAt)) { out.logTail = ''; out.logWithheld = true; }";
+    const NEW_SNAP = "if (tail && run && coveredByClear(job, run)) { out.logTail = ''; out.logWithheld = true; }";   // r11226: the latest clear, the one rule
     ok(JB_SRC2.split(NEW_SNAP).length === 2, 'the snapshot\'s withheld rule is present once (the control swaps exactly it)');
     const PRE2 = MUT.load(JB_REL2, JB_SRC2.replace(NEW_SNAP, "if (tail && run && job.clearedAt) out.logTail = '';"), 'withheld-unsaid-and-forever');
     const bare2 = bareManager(PRE2, { d: { dataDir: DATA, broadcast() {}, log() {} }, logsDir: path.join(DATA, 'job-logs') });
@@ -683,7 +683,7 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
   ok(finReal.out.cleared.length === 1 && gateOf(finReal.run.endedAt) && finReal.run.lastLine === null && finReal.snap.logWithheld === true && !has(finReal.snap), 'a run started before the clear and ended after it (a forced stop: the process\'s own last line) keeps NO last line — the withheld log stays withheld in every snapshot', { run: finReal.run, snap: finReal.snap.run });
   {
     // 主开发 r11030 (1): the rule moved with the last line's read off the loop — _keepLastLine keeps NONE for a run the clear covered
-    const NEW_FIN = "    if (job.clearedAt && !((run.startedAt || 0) > job.clearedAt)) { run.lastLine = null; delete run.lastLineNot; return; }\n";
+    const NEW_FIN = "    if (coveredByClear(job, run)) { run.lastLine = null; delete run.lastLineNot; return; }\n";   // r11226: the latest clear, the one rule
     ok(JB_SRC.split(NEW_FIN).length === 2, 'the finalize rule is present once (the control swaps exactly it)');
     // the pre-r3 keep has NO clear rule at all: the rule's line above AND MUST A's check at the landing (r11096) — either alone keeps nothing
     const LANDING = "      if (clearMarkOf(job) !== clear0 || coveredByClear(job, run)) return;   // MUST A: cleared while it was out — nothing kept\n";

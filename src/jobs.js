@@ -65,11 +65,16 @@ const READ_AGAIN_MS = 10_000;   // cure r1: a read again past this is said slow;
 // within 5 s»); at most LOG_READS_OUT_MAX reads of ALL jobs' logs out at once (2: half the runtime's default pool of four threads, so a
 // disk that never answers holds those two and never the pool the rest of the hub needs); at most LOG_LINE_MAX askers waiting in one
 // job's line (past it: «not read» at once). Each a deps seam for a fast suite (logReadBoundMs, logReadsOutMax, logLineMax)
-const LOG_READ_BOUND_MS = 5000, LOG_READS_OUT_MAX = 2, LOG_LINE_MAX = 8;
+// r11226 S2: at most LOG_OWED_PER_SWEEP owed last lines asked a sweep — 4: two slots' worth twice over, so a first start after the
+// update asks them a few at a time and none waits a whole bound behind the others
+const LOG_READ_BOUND_MS = 5000, LOG_READS_OUT_MAX = 2, LOG_LINE_MAX = 8, LOG_OWED_PER_SWEEP = 4;
 /** r11096 MUST A: the clear's two marks — a clear that lands between a read's ask and its landing moves this; a run the clear COVERS
  *  (started at or before it) keeps and serves nothing of its log */
 const clearMarkOf = (job) => Math.max(Number(job && job.clearedAt) || 0, Number(job && job.reclearedAt) || 0);
-const coveredByClear = (job, run) => !!(job && job.clearedAt) && !((Number(run && run.startedAt) || 0) > job.clearedAt);
+// 主开发 r11226 (the must): «A CLEAR» IS THE LATEST CLEAR — a clear that finds no words left moves only `reclearedAt` (record-clear keeps
+// the FIRST stamp), so the cover is judged by the LATEST mark; every reader, the pinned guard, the snapshot's withheld rule and R3's owed
+// read ask this ONE function
+const coveredByClear = (job, run) => { const m = clearMarkOf(job); return m > 0 && !((Number(run && run.startedAt) || 0) > m); };
 /** r11096 R6: a window that starts INSIDE a character of several bytes starts at the next whole one (UTF-8 continuation bytes skipped) */
 const wholeCharStart = (buf, got) => { let i = 0; while (i < got && i < 4 && (buf[i] & 0xC0) === 0x80) i++; return i; };
 /** …and a cursor read that ends inside one holds its first bytes back for the next read (the cursor never stops mid-character) */
@@ -6816,7 +6821,7 @@ class JobManager {
     // own output (kept like a transcript until the 14-day GC), but no surface shows the words the owner
     // cleared — and it SAYS it withheld them (`logWithheld`: "(no log)" read as "there is none", verify r2).
     // A run that STARTED after the clear is new output and is served (a cron cleared once keeps its logs).
-    if (tail && run && job.clearedAt && !((run.startedAt || 0) > job.clearedAt)) { out.logTail = ''; out.logWithheld = true; }
+    if (tail && run && coveredByClear(job, run)) { out.logTail = ''; out.logWithheld = true; }   // r11226: the latest clear, the one rule
     else if (tail && run) {
       // 主开发 r11030 (1): THE TAIL IS READ OFF THE LOOP BEFORE THE SNAPSHOT (logTailOf → `logRead`) — never here. NOT READ IS NEVER EMPTY:
       // a tail that could not be read (or was not read for this answer) says so in its own words, never '' (that reads «no output»)
@@ -6877,15 +6882,28 @@ class JobManager {
     return new Promise((resolve) => {
       const a = { fn, left, done: false };
       a.answer = (v) => { if (a.done) return; a.done = true; clearTimeout(a.timer); resolve(v); };
-      a.timer = setTimeout(() => {
+      // r11226 S1: THE BOUND MEASURES THE READ, NEVER THE HUB's OWN LOOP — the verdict waits past this turn's I/O (setImmediate: after the
+      // poll phase), so a read that HAD answered while the loop was held is taken, however late the loop came to look
+      // S2: the words tell the two apart — «the disk did not answer» only of a read that was OUT; an asker that only WAITED in our line
+      // reads that the log's reads wait on a read that has not returned (`EWAITED`: nothing is kept on it)
+      a.timer = setTimeout(() => setImmediate(() => {
+        if (a.done) return;
         const i = line.waiting.indexOf(a);
-        if (i >= 0) line.waiting.splice(i, 1);
+        if (i >= 0) { line.waiting.splice(i, 1); a.answer({ ok: false, code: 'EWAITED', words: `not read within ${Math.round(bound / 100) / 10} s: the log's reads wait on a read that has not returned` }); return; }
+        this._logStall(job.id, true);
         a.answer({ ok: false, code: 'ETIMEDOUT', words: `the log was not read within ${Math.round(bound / 100) / 10} s (the disk did not answer)` });
-      }, bound);
+      }), bound);
       if (typeof a.timer.unref === 'function') a.timer.unref();
       line.waiting.push(a);
       this._logPump(job.id);
     });
+  }
+  /** r11226 S5: THE STALL IS SAID ONCE FOR THE HUB — when every slot is held by a read past its bound, ONE line in the hub's journal for that
+   *  spell (the job by its id, no path), and ONE when a slot comes back */
+  _logStall(id, stalled) {
+    const cap = this.d.logReadsOutMax || LOG_READS_OUT_MAX;
+    if (stalled && !this._logStalled && (this._logOut || 0) >= cap) { this._logStalled = true; this.d.log(`[jobs] the jobs' log reads: all ${cap} reads are out and have not returned (the disk does not answer; ${id} among them) — other logs wait`); }
+    else if (!stalled && this._logStalled) { this._logStalled = false; this.d.log(`[jobs] the jobs' log reads: a read returned (${id}) — the logs are read again`); }
   }
   /** the line's pump: starts the next asker of job `id` when the job has no read out and a slot of LOG_READS_OUT_MAX is free */
   _logPump(id) {
@@ -6903,10 +6921,13 @@ class JobManager {
       Promise.resolve().then(a.fn).then((v) => v, (e) => ({ ok: false, code: (e && e.code) || 'unreadable', words: `the log could not be read (${(e && (e.code || e.message)) || e})` })).then((v) => {
         this._logOut--; line.out = null;
         a.answer(v);   // (v) a no-op for an asker answered at its bound
+        this._logStall(id, false);
         if (!line.waiting.length && lines.get(id) === line) lines.delete(id);
-        this._logPump(id);
+        // r11226 S3: A FREE SLOT GOES TO THE LONGEST-WAITING OTHER JOB first (the slot-wait set keeps its order), then this job again
         const w = this._logSlotWait;
-        if (w && w.size) for (const j of [...w]) { w.delete(j); this._logPump(j); }
+        if (w && w.size) for (const j of [...w]) { if (j === id) continue; w.delete(j); this._logPump(j); }
+        if (w) w.delete(id);
+        this._logPump(id);
       });
     }
     if (!line.out && !line.waiting.length && lines.get(id) === line) lines.delete(id);
@@ -6919,6 +6940,14 @@ class JobManager {
    *  is read once, for the run the answer shows; moved again: said, never «running» with the tail of the run before;
    *  r11096 MUST A: NOTHING READ BEFORE A CLEAR IS SERVED AFTER IT — a clear that covers the run is withheld whether it landed before
    *  the ask, while the read was out, or after it landed (the snapshot's own rule at the answer's build) */
+  /** r11226 S4: AN ARCHIVED JOB CLEARED WHILE ITS TAIL WAS OUT — the clear writes cleared COPIES, so the old record's mark never moves:
+   *  after the read the record is LOOKED UP AGAIN and the answer is built from what stands now; a tail the clear now covers is withheld
+   *  → { rec, logRead } */
+  archivedAfterRead(rec, lt) {
+    const now = (rec && this.archivedById(rec.id)) || rec;
+    const run = now && Array.isArray(now.runs) ? now.runs[now.runs.length - 1] : null;
+    return { rec: now, logRead: lt && !lt.withheld && !lt.left && run && coveredByClear(now, run) ? { withheld: true } : lt };
+  }
   async logTailOf(job, { tail = 0, left = null } = {}) {
     const lastRun = () => (job && Array.isArray(job.runs) ? job.runs[job.runs.length - 1] : null);
     let run = lastRun();
@@ -6948,7 +6977,7 @@ class JobManager {
     if (this._ctlPre && this._ctlPre.has(logPath + '#last')) return { line: this._ctlPre.get(logPath + '#last') };
     const r = await this._logAsk(job, () => this._logWindow(logPath, { max: 16384 }));
     if (r.left) return { notRead: 'not read' };
-    if (!r.ok) return { notRead: r.words };
+    if (!r.ok) return { notRead: r.words, ...(r.code === 'EWAITED' ? { waited: true } : {}) };
     const from = r.pos > 0 ? wholeCharStart(r.buf, r.got) : 0;
     return { line: r.got > from ? M.lastLineOf(r.buf.toString('utf-8', from, r.got), 200) : '' };
   }
@@ -6958,8 +6987,8 @@ class JobManager {
    *  after it (the person's privacy act is never undone by a read that lands late). r11096 R3: one ask a run in a process's life
    *  (`_lastAsked`); a run left with no line and no «not read» is asked again at the next sweep (_lastLinesOwed) */
   _keepLastLine(job, run) {
-    // the clear's rule (coveredByClear), in its pinned words
-    if (job.clearedAt && !((run.startedAt || 0) > job.clearedAt)) { run.lastLine = null; delete run.lastLineNot; return; }
+    // the clear's rule — r11226: the LATEST clear, by the one function
+    if (coveredByClear(job, run)) { run.lastLine = null; delete run.lastLineNot; return; }
     run.lastLine = null; delete run.lastLineNot;
     run._lastAsked = true;
     const clear0 = clearMarkOf(job);
@@ -6967,6 +6996,7 @@ class JobManager {
       // a job ARCHIVED while it was read is the archive's: its copy already says «not read» (archiveSweep, r11096 R3) — never a write here
       if (this._unreadStopped || this.jobs.get(job.id) !== job || run.lastLine != null || run.lastLineNot) return;
       if (clearMarkOf(job) !== clear0 || coveredByClear(job, run)) return;   // MUST A: cleared while it was out — nothing kept
+      if (l && l.waited) { delete run._lastAsked; return; }   // r11226 S2: «not read» is kept only for a read that was OUT — this one only waited: owed again
       if (typeof l.line === 'string') run.lastLine = l.line; else run.lastLineNot = l.notRead;
       this._touch(job);
     }).catch(() => { });
@@ -6974,11 +7004,13 @@ class JobManager {
   /** r11096 R3: A LAST LINE NEVER READ IS READ AGAIN OR SAID — the last run of a job that ENDED (failed, done, interrupted, missed) with
    *  no line and no «not read» (a hub stopped inside the read's window) is asked once more at the sweep, bounded as every read */
   _lastLinesOwed() {
+    let asked = 0;   // r11226 S2: at most LOG_OWED_PER_SWEEP owed reads asked a sweep (a first start after the update holds many)
     for (const job of this.jobs.values()) {
+      if (asked >= (this.d.logOwedPerSweep || LOG_OWED_PER_SWEEP)) return;
       if (!['failed', 'done', 'interrupted', 'missed'].includes(job.state)) continue;
       const run = Array.isArray(job.runs) ? job.runs[job.runs.length - 1] : null;
       if (!run || !run.endedAt || run._lastAsked || run.lastLine != null || run.lastLineNot || coveredByClear(job, run)) continue;
-      this._keepLastLine(job, run);
+      asked++; this._keepLastLine(job, run);
     }
   }
   // injection surfaces (agent-routes): ADDRESSED, budgeted in the model. lane jobs-addressed-push (2026-11-10): the hook routes'
