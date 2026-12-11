@@ -558,7 +558,9 @@ console.log('§10 the shipped helper');
 {
   const gen = path.join(root, 'gen');
   fs.mkdirSync(path.join(gen, 'data'), { recursive: true });
-  require(path.join(repo, 'src/server/agent-tool-generators.js')).create({ rootDir: gen, port: 0 });
+  // r11264 R4: the tools land through the store writer since B-574d (r11073) — read the helper once its landing settled, through the
+  // product's own door (toolsLanded, the one every road that runs the tools waits on)
+  await require(path.join(repo, 'src/server/agent-tool-generators.js')).create({ rootDir: gen, port: 0 }).toolsLanded();
   const helper = fs.readFileSync(path.join(gen, 'data', 'bin', 'vibespace-hook-register.mjs'), 'utf8');
   const m = /const DEFAULT_PLAN = (\{.*?\});\n/.exec(helper);
   const dp = m && JSON.parse(m[1]);

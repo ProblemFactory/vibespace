@@ -241,8 +241,8 @@ try {
   { const { G, applied, mark } = await genWorld(GS2, 'gen-red2'); fs.writeFileSync(mark, PERSON); place(mark, 'rm');
     try { await G.ensureAgentHooks({ auto: false }); } finally { lift(); }
     ok(applied.some((x) => x.hooks) && real.existsSync(mark), 'RED (the release\'s silent catch): the Install installs with the mark left behind — the next start strips it', { applied }); }
-  const WRITE = "      if (ok) { resolve(stripAgentHookEntries()); return; }\n";   // r11208 M1: the strip runs only at the landing the press waited for
-  const GW = mutG(WRITE, "      resolve(stripAgentHookEntries()); return;\n", 'the release silent catch of the mark write');
+  const WRITE = "        if (ok) { strip(); return; }\n";   // r11208 M1 / r11264: the strip runs only at the landing the press waited for
+  const GW = mutG(WRITE, "        strip(); return;\n", 'the release silent catch of the mark write');
   { const { G, applied, mark } = await genWorld(GW, 'gen-red3'); place(mark, 'write');
     try { await G.removeAgentHooks(); } finally { lift(); }
     ok(applied.some((x) => x.strip) && !real.existsSync(mark), 'RED (the release\'s silent catch): the Remove strips with no mark written — the next start puts the hooks back', { applied }); }
