@@ -17988,9 +17988,12 @@ export default {
   "All conversations of {name}": "{name} 的所有对话",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "Leave out": "排除",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
   "one conversation of {name}": "{name} 的一个对话",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
-  "now asks under a new id on {b} (the conversation was resumed as a copy); still left out under it": "现在在 {b} 上以新的 ID 请求（该对话被作为副本恢复）；它以新 ID 仍被排除",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
-  "left out through its earlier id": "通过它之前的 ID 被排除",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
-  "now asks under a new id on {b} (the conversation was resumed as a copy); leaving it out leaves its new id out too": "现在在 {b} 上以新的 ID 请求（该对话被作为副本恢复）；排除它也会以新 ID 排除它",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
+  "now asks under a new id on {b} (the conversation was resumed as a copy); its new id comes in under «All conversations of {b}»: leave its row out to keep it out": "现在在 {b} 上以新的 ID 请求（该对话被作为副本恢复）；它的新 ID 在「{b} 的所有对话」下会被放行：要把它挡在外面，请排除它那一行",   // row B-98ea unit 3, r11280 H3 (lane lg-vault-file): a leave-out holds for the id it names
+  "as {b} reports it, a copy of {name}, which is left out": "按 {b} 的说法，这是被排除的 {name} 的一个副本",   // row B-98ea unit 3, r11280 H3 (lane lg-vault-file): a leave-out holds for the id it names
+  "Leave out holds for the conversation as it is now: resumed as a copy on {b} it gets a new id and comes in again. To keep one out for good, allow the others by name.": "排除只对这个对话现在的样子有效：它在 {b} 上被作为副本恢复后会得到新的 ID，并再次被放行。要永久挡住一个对话，请按名称允许其他对话。",   // row B-98ea unit 3, r11280 H3 (lane lg-vault-file): a leave-out holds for the id it names
+  "all but {n}": "除 {n} 个外全部",   // row B-98ea unit 3 N1 commit, P1 (lane lg-vault-file, 主开发 r11278)
+  "all its conversations but {n} left out": "它的所有对话，排除了 {n} 个",   // row B-98ea unit 3 N1 commit, P1 (lane lg-vault-file, 主开发 r11278)
+  "as {b} reports it": "按 {b} 的说法",   // row B-98ea unit 3 N1 commit, P1 (lane lg-vault-file, 主开发 r11278)
   "id …{tail}": "ID …{tail}",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
   "a conversation with no name": "一个没有名字的对话",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
   "has no lasting id on {b} yet; it can be chosen once it asks again": "在 {b} 上还没有固定的 ID；等它再次请求后才能选择",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace

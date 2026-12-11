@@ -194,14 +194,58 @@ console.log('⑦ row B-98ea unit 3\'s follow (主开发 r11207 M3, R1): «from»
   const many = {}; for (let i = 0; i < 11; i++) CF.noteIdChange(many, `id-${i}`);
   ok(JSON.stringify(CF.copiedFromOf(copied, 'id-c')) === JSON.stringify(['id-b', 'id-a']) && forkedFirst === undefined && JSON.stringify(CF.copiedFromOf(forked, 'own-2')) === JSON.stringify(['own-1']) && CF.copiedFromOf(storeChain, 'id-x').length === 0 && CF.copiedFromOf(copied, 'webui:sess-1').length === 0 && CF.copiedFromOf(many, 'id-z').length === CF.COPIED_MAX && CF.copiedFromOf(many, 'id-z')[0] === 'id-10' && !CF.copiedFromOf(copied, 'id-b').includes('id-b'),
     'R1: the ids a conversation was COPIED from, newest first — a requested fork\'s FIRST change is the fork (its parent never in the list), a later change of the same session a copy; a codex store\'s fork chain (living conversations further up) never read; none for a webui key; the newest eight; never its own key', { copied: copied.copiedFrom, forked: forked.copiedFrom, many: many.copiedFrom });
-  // each harness that records a chain marks its change by the rule (its own call site, read): claude's implicit fork is a copy; codex's and
-  // ACP's a requested fork's first change the fork
+  // N1 (主开发 r11278): R1's legs are BEHAVIOURAL at every harness — each REAL stream parser driven with a session through three cases
+  // (a resume that copies; a fork the person asked for; a fork then a copy), the list read after it. The pin on the call's text that
+  // stood here was green over a wrong value (claude passed «not an implicit fork» for «a fork was asked», and a fork asked from the chat
+  // is a resume spawn whose first id differs too)
+  const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
+  const engineAny = (base = {}) => new Proxy(base, { get: (t, k) => (k in t ? t[k] : () => {}) });
+  const helpersN1 = () => ({ feedLive() {}, broadcastToSession() {}, broadcastActiveSessions() {}, readSessionMeta: () => ({}), writeSessionMeta() {}, updateSessionTodos() {}, applyTaskToolUpdate() {}, emitTaskListTodos() {} });
+  const sessionN1 = (backend, id, extra = {}) => ({ mode: 'chat', backend, name: 'n1-' + backend, cwd: DIR, host: null, backendSessionId: id, claudeSessionId: backend === 'claude' ? id : null, buffer: '', createdAt: 1, ...extra });
+  const recordN1 = { claude: (nid) => ({ type: 'system', subtype: 'init', session_id: nid, cwd: DIR, model: 'fake', tools: [] }), codex: (nid) => ({ type: 'wrapper_meta', payload: { threadId: nid } }), acp: (nid) => ({ type: 'acp', kind: 'session', sessionId: nid }) };
+  const driveN1 = (kind, mod, s, ids) => {
+    const id = 'w-n1-' + kind, activeSessions = new Map([[id, s]]);
+    if (kind === 'claude') s._normalizer = createMessageManager('claude', id);
+    const h = { data: null, onData(cb) { h.data = cb; }, onExit() {} };
+    const w = console.warn, l = console.log; console.warn = () => {}; console.log = () => {};
+    try {
+      const made = kind === 'claude'
+        ? mod.create({ activeSessions, engine: engineAny({ _vsuPending: new Map(), resolveUsageKey: () => '__global__', usageEstimator: { noteLive() {} }, modelsMatch: () => false, servedDefinesModel: () => false, rerouteAnnouncedBy: () => null }), CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: path.join(DIR, 'none'), checkClaudeGoalStatus() {}, noteModelSeen() {}, sbSeenFirst: () => true, hosts: null, usageHistory: null, pagesRef: { current: null } })
+        : kind === 'codex' ? mod.create({ engine: engineAny(), deliverRef: { current: null }, permissionRulesRef: { current: null } })
+          : mod.create({ engine: engineAny(), noteHarnessModels() {}, deliverRef: { current: null }, permissionRulesRef: { current: null } });
+      made.attach(s, id, h, helpersN1());
+      for (const nid of ids) h.data(JSON.stringify(recordN1[kind](nid)) + '\n');   // each parser adopts the id inside its data callback (synchronous)
+    } finally { console.warn = w; console.log = l; }
+    return { own: s.backendSessionId, list: CF.copiedFromOf(s, s.backendSessionId), forkedFrom: (s.forkedFrom || []).slice() };
+  };
+  const PARSERS = { claude: 'src/server/stdout/claude-stream-json.js', codex: 'src/server/stdout/codex-events.js', acp: 'src/server/stdout/acp-events.js' };
+  const casesN1 = (kind, mod) => {
+    const resume = kind === 'claude' ? { _resumeSpawn: true } : {};
+    const copy = driveN1(kind, mod, sessionN1(kind === 'acp' ? 'opencode' : kind, kind + '-old', { ...resume }), [kind + '-new']);
+    const forkS = sessionN1(kind === 'acp' ? 'opencode' : kind, kind + '-par', { ...resume, _forkRequested: true });
+    const fork = driveN1(kind, mod, forkS, [kind + '-fork']);
+    // a fork then a copy: claude vetoes a second change inside one spawn, so its copy is the NEXT resume spawn of the fork; codex and ACP
+    // take both in one session (their flag stays set — the first change is the fork, every later one a copy)
+    const then = kind === 'claude' ? driveN1(kind, mod, sessionN1('claude', kind + '-fork', { _resumeSpawn: true }), [kind + '-next']) : driveN1(kind, mod, forkS, [kind + '-next']);
+    return { copy, fork, then };
+  };
+  const n1 = Object.fromEntries(Object.entries(PARSERS).map(([kind, f]) => [kind, casesN1(kind, require(path.join(REPO, f)))]));
+  const n1ok = (k) => { const r = n1[k]; return r.copy.own === k + '-new' && JSON.stringify(r.copy.list) === JSON.stringify([k + '-old'])
+    && r.fork.own === k + '-fork' && r.fork.list.length === 0 && r.fork.forkedFrom.includes(k + '-par')
+    && r.then.own === k + '-next' && JSON.stringify(r.then.list) === JSON.stringify([k + '-fork']) && !r.then.list.includes(k + '-par'); };
+  for (const k of Object.keys(PARSERS)) ok(n1ok(k), `N1 / R1 (${k}, the REAL parser driven): a resume that copies lists its old id; a fork the person asked for lists NOTHING (its living parent is never «copied from»); a fork then a copy lists only the fork's own id`, n1[k]);
+  // the meta keeps the list (the three parsers' writes, the create's) and the local restore reads it back; the ask states it through copiedFromOf
   const site = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
-  const sites = [['src/server/stdout/claude-stream-json.js', "noteIdChange(session, session.backendSessionId, { forkRequested: !implicitFork })"], ['src/server/stdout/codex-events.js', "noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested })"], ['src/server/stdout/acp-events.js', "noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested })"]];
-  const missing = sites.filter(([f, line]) => site(f).split(line).length !== 2);
   const metas = ['src/server/stdout/claude-stream-json.js', 'src/server/stdout/codex-events.js', 'src/server/stdout/acp-events.js', 'src/ws-create.js'].filter((f) => !/copiedFrom: session\.copiedFrom \|\| null/.test(site(f)));
-  ok(missing.length === 0 && metas.length === 0 && /copiedFrom: Array\.isArray\(meta\.copiedFrom\)/.test(site('src/server/boot-restore.js')) && /CF\.copiedFromOf\(f\.session, key\)/.test(site('src/routes/browser.js')),
-    'R1: every harness that records a chain (claude, codex, ACP) marks its id change by the rule at its one site; the meta keeps the list through a restart; the ask states it through copiedFromOf', { missing, metas });
+  ok(metas.length === 0 && /copiedFrom: Array\.isArray\(meta\.copiedFrom\)/.test(site('src/server/boot-restore.js')) && /CF\.copiedFromOf\(f\.session, key\)/.test(site('src/routes/browser.js')),
+    'R1: the meta keeps the list (the three parsers and the create write it), the local restore reads it back, the ask states it through copiedFromOf', { metas });
+  const MN1 = mutantCopies('peer-link-n1', REPO);
+  try {
+    const csN1 = site(PARSERS.claude);
+    const CSR = MN1.load(PARSERS.claude, anchored(csN1, "noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested });", "noteIdChange(session, session.backendSessionId, { forkRequested: !implicitFork });", 'n1-implicit'), 'n1-implicit');   // stale-pins: kept — the red plants the release's line back
+    const rr = driveN1('claude', CSR, sessionN1('claude', 'claude-par', { _resumeSpawn: true, _forkRequested: true }), ['claude-fork']);
+    ok(rr.own === 'claude-fork' && JSON.stringify(rr.list) === JSON.stringify(['claude-par']), 'RED (the release\'s claude call: «not an implicit fork» for «a fork was asked»): the fork\'s LIVING PARENT is stated as copied from — the claude leg above would be red', rr);
+  } finally { try { fs.rmSync(MN1.dir, { recursive: true, force: true }); } catch { } }
   const M7 = mutantCopies('copied-from', REPO);
   try {
     const src7 = fs.readFileSync(path.join(REPO, 'src/copied-from.js'), 'utf8');

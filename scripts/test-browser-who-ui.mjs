@@ -887,10 +887,11 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
           //    conversations of ‹B›», by the name ‹B› gave it — an asker, a refused asker (left out), one not asking now (a stored left-out
           //    that never asked), the dead row (a resume that copied it: its new key said «from» the old), one with no lasting id (no input);
           //    «All» ticked with one left out, then «All» unticked (each an «Allow» choice); one allowed BY NAME saved and read back ──
-          //    The follow (主开发 r11206 / r11207): M2 no input at all where nothing can be chosen; M3 a LEFT-OUT conversation (Dot) copied
-          //    under a new id asks «from» its old one and is REFUSED — its old row «still left out under it», the copy's own row «left out
-          //    through its earlier id» with no input; R2 two rows of one name each with a short tail of its key; M1 the card's chip names
-          //    the one conversation allowed by name
+          //    The follow (主开发 r11206, narrowed by r11280): M2 no input at all where nothing can be chosen; H1 a leave-out holds for the id
+          //    it names: a LEFT-OUT conversation (Dot) copied under a new id that states Dot's as «from» is ADMITTED; H3 the words say exactly
+          //    that — Dot's row «its new id comes in … leave its row out», the copy an ORDINARY row with its box and one line more, and the
+          //    group's one sentence; R2 two rows of one name each with a short tail of its key; M1 the card's chip names the one conversation
+          //    allowed by name
           // S6 runs BEFORE S5 and puts the grant back as it stood (S2b's) when it ends — S5's holder, S3's count and the next
           // language's S2c read that grant, never S6's narrowed one
           const before6 = await p3.ev(`fetch('/api/browser/profiles/${P2}/use').then((r) => r.json())`);
@@ -908,24 +909,37 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
           for (const c of [OLD, ADA, FRESH, BEE, NEW, DOT, DOT2]) asked.push(await askAs(c));
           ok(linkedVerdict(put === 200 && asked.every((a) => a.status === 200) && asked[1].n === 1 && asked[3].n === 0 && asked[4].n === 1),
             `⑪ S6 ${lang}: «All conversations of ${L.main}» with Bee, Gone and Dot LEFT OUT written (${put}); conversations asked (browser.profiles) — Ada admitted, Bee refused (left out), a copy of one not left out asking «from» its old key admitted`, { put, asked });
-          ok(linkedVerdict(asked[5].n === 0 && asked[6].n === 0),
-            `⑪ S6 ${lang}: M3 — Dot left out, then its COPY asking under a new id «from» Dot's: REFUSED (the leave-out holds through its earlier id)`, { dot: asked[5], copy: asked[6] });
+          ok(linkedVerdict(asked[5].n === 0 && asked[6].n === 1),
+            `⑪ S6 ${lang}: H1 — Dot left out is refused; its COPY asking under a new id, stating Dot's as «from», is ADMITTED (a leave-out holds for the id it names; «from» reads into no verdict)`, { dot: asked[5], copy: asked[6] });
+          // P1 (主开发 r11278): the card's chip is never wider than the row — «All conversations of ‹B›» with Bee, Gone and Dot left out reads
+          // «‹B› · all but 3» (its tooltip says it whole), both parts drawn whole
+          ok(linkedVerdict(await openPanel2(`${ROW2} .bprof-who-chip.is-linked`)), `⑪ S6 ${lang}: the panel's row of "work" draws the linked chip (P1)`);
+          const p1 = await until(async () => { const v = await p3.ev(`(() => { const row = document.querySelector(${J(ROW2)}); if (!row) return null; return [...row.querySelectorAll('.bprof-who-chip.is-linked')].map((e) => { const n = e.querySelector('.bprof-who-name'), r = e.querySelector('.bprof-who-reach'); return { text: (n || {}).textContent || '', reach: (r || {}).textContent || '', title: e.title || '', name: n ? n.clientWidth : 0, nameWhole: n ? n.scrollWidth : 0, reachW: r ? r.clientWidth : 0, reachWhole: r ? r.scrollWidth : 0 }; }); })()`); return v && v.some((x) => x.text === L.main && x.reach === w('all but {n}', { n: 3 })) ? v : null; }, 8000, 100);
+          const p1c = (p1 || []).find((x) => x.text === L.main) || {};
+          ok(linkedVerdict(!!p1 && p1c.title.includes(w('all its conversations but {n} left out', { n: 3 })) && p1c.name >= p1c.nameWhole - 1 && p1c.reachW >= p1c.reachWhole - 1 && !(p1 || []).some((x) => x.text === L.main && x.reach === w('all its conversations'))),
+            `⑪ S6 ${lang}: P1 — with three left out the chip reads «${L.main}» · «${w('all but {n}', { n: 3 })}», both drawn whole, its tooltip «${w('all its conversations but {n} left out', { n: 3 })}» — never «${w('all its conversations')}»`, p1);
+          await scrollTo(`document.querySelector(${J(ROW2)})`, 'nearest');
+          await p3.frames();
+          await p3.shot(`24f-${lang}-linked-chip-all-but-three`, ROW2);
           ok(linkedVerdict(await openWho2()), `⑪ S6 ${lang}: the dialog opened (its links and their asked lists read at the open)`);
-          const rowsNow = () => p3.ev(`[...document.querySelectorAll('${DLG} .bwho-peer-conv')].map((r) => ({ key: r.dataset.key, state: r.dataset.state, what: (r.querySelector('.bwho-peer-conv-what') || {}).textContent || '', name: (r.querySelector('.bwho-peer-conv-name') || {}).textContent, markup: !!r.querySelector('.bwho-peer-conv-name *'), words: (r.querySelector('.bwho-peer-conv-words') || {}).textContent, checked: !!(r.querySelector('input') || {}).checked, input: !!r.querySelector('input') }))`);
+          const rowsNow = () => p3.ev(`[...document.querySelectorAll('${DLG} .bwho-peer-conv')].map((r) => ({ key: r.dataset.key, state: r.dataset.state, what: (r.querySelector('.bwho-peer-conv-what') || {}).textContent || '', name: (r.querySelector('.bwho-peer-conv-name') || {}).textContent, markup: !!r.querySelector('.bwho-peer-conv-name *'), words: (r.querySelector('.bwho-peer-conv-words') || {}).textContent, checked: !!(r.querySelector('input') || {}).checked, input: !!r.querySelector('input'), more: (r.querySelector('.bwho-peer-conv-more') || {}).textContent || '' }))`);
           const r6 = await until(async () => { const v = await rowsNow(); return v && v.length >= 8 ? v : null; }, 8000, 100);
           const byKey = (k) => (r6 || []).find((x) => x.key === k) || {};
           const states = Object.fromEntries((r6 || []).map((x) => [x.key, x.state]));
-          ok(linkedVerdict(states[ADA.key] === 'asker' && states[BEE.key] === 'refused' && states[FRESH.key] === 'nobox' && states[OLD.key] === 'dead' && states[NEW.key] === 'asker' && states[GONE.key] === 'stored' && states[DOT.key] === 'dead' && states[DOT2.key] === 'copyout'),
-            `⑪ S6 ${lang}: each row kind drawn — an asker, a refused asker, one with no lasting id, the dead row, its new key's own row, one not asking now, a left-out one's dead row and its copy held out`, r6);
+          ok(linkedVerdict(states[ADA.key] === 'asker' && states[BEE.key] === 'refused' && states[FRESH.key] === 'nobox' && states[OLD.key] === 'dead' && states[NEW.key] === 'asker' && states[GONE.key] === 'stored' && states[DOT.key] === 'dead' && states[DOT2.key] === 'asker'),
+            `⑪ S6 ${lang}: each row kind drawn — an asker, a refused asker, one with no lasting id, the dead row, its new key's own row, one not asking now, a left-out one's dead row and its copy (an ordinary asker)`, r6);
           ok(linkedVerdict(byKey(ADA.key).name === ADA.name && byKey(ADA.key).markup === false), `⑪ S6 ${lang}: R2 — the name ‹B› gave («${ADA.name}») drawn as TEXT (no element made of its markup)`, byKey(ADA.key));
           ok(linkedVerdict(byKey(BEE.key).checked && byKey(GONE.key).checked && !byKey(ADA.key).checked && byKey(FRESH.key).input === false && byKey(FRESH.key).what === '' && byKey(BEE.key).what === w('Leave out')
             && byKey(GONE.key).words === w('as {b} reported it · not asking now', { b: L.main })
-            && String(byKey(OLD.key).words).includes(w('now asks under a new id on {b} (the conversation was resumed as a copy); leaving it out leaves its new id out too', { b: L.main }))
+            && String(byKey(OLD.key).words).includes(w('now asks under a new id on {b} (the conversation was resumed as a copy); its new id comes in under «All conversations of {b}»: leave its row out to keep it out', { b: L.main }))
             && byKey(FRESH.key).words === w('has no lasting id on {b} yet; it can be chosen once it asks again', { b: L.main }) && String(byKey(BEE.key).words).endsWith(w('its last ask was refused'))),
-            `⑪ S6 ${lang}: «All» ticked — each row a «${w('Leave out')}» choice, Bee and Gone left out (checked); M2: the one with no lasting id has NO INPUT (its name and its one sentence); the dead row not left out says its tick would hold the copy out too; each row's words this side's own`, r6);
-          ok(linkedVerdict(byKey(DOT.key).checked && byKey(DOT.key).input && String(byKey(DOT.key).words).includes(w('now asks under a new id on {b} (the conversation was resumed as a copy); still left out under it', { b: L.main }))
-            && byKey(DOT2.key).input === false && byKey(DOT2.key).what === '' && String(byKey(DOT2.key).words).includes(w('left out through its earlier id'))),
-            `⑪ S6 ${lang}: M3 — Dot's old row «still left out under it» (its tick on); its copy's row «left out through its earlier id» with NO input (the old row's tick decides)`, { dot: byKey(DOT.key), copy: byKey(DOT2.key) });
+            `⑪ S6 ${lang}: «All» ticked — each row a «${w('Leave out')}» choice, Bee and Gone left out (checked); M2: the one with no lasting id has NO INPUT (its name and its one sentence); H3: the dead row says its new id comes in (leave ITS row out); each row's words this side's own`, r6);
+          ok(linkedVerdict(byKey(DOT.key).checked && byKey(DOT.key).input && String(byKey(DOT.key).words).includes(w('now asks under a new id on {b} (the conversation was resumed as a copy); its new id comes in under «All conversations of {b}»: leave its row out to keep it out', { b: L.main }))
+            && byKey(DOT2.key).input === true && !byKey(DOT2.key).checked && byKey(DOT2.key).what === w('Leave out') && byKey(DOT2.key).more === w('as {b} reports it, a copy of {name}, which is left out', { b: L.main, name: 'Dot' })),
+            `⑪ S6 ${lang}: H3 — Dot's row (its tick on) says its new id comes in and how to keep it out; its copy is an ORDINARY row with its box and one line more «${w('as {b} reports it, a copy of {name}, which is left out', { b: L.main, name: 'Dot' })}»`, { dot: byKey(DOT.key), copy: byKey(DOT2.key) });
+          const holds = await p3.ev(`[...document.querySelectorAll('${DLG} .bwho-peer-holds')].map((e) => e.textContent)`);
+          ok(linkedVerdict(Array.isArray(holds) && holds.includes(w('Leave out holds for the conversation as it is now: resumed as a copy on {b} it gets a new id and comes in again. To keep one out for good, allow the others by name.', { b: L.main }))),
+            `⑪ S6 ${lang}: H3 — ONE sentence where the leave-outs are chosen: what a leave-out holds for, and the form that holds (allow by name)`, holds);
           const tailOf = (k) => w('id …{tail}', { tail: k.slice(-6) });
           ok(linkedVerdict([OLD, NEW, DOT, DOT2].every((c) => String(byKey(c.key).words).endsWith(' · ' + tailOf(c.key))) && ![ADA, BEE, GONE, FRESH].some((c) => String(byKey(c.key).words).includes(tailOf(c.key)))),
             `⑪ S6 ${lang}: R2 — two rows of one name (Copy, Copy; Dot, Dot) each end with a short tail of their keys; a name that stands alone shows none`, r6);
@@ -947,7 +961,8 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
           await p3.ev(`(() => { const l = document.querySelector('${DLG} .bwho-peer-list'); if (l) l.scrollTop = l.scrollHeight; return true; })()`);
           await p3.frames();
           await p3.shot(`24c-${lang}-linked-conversations-all-rest`, DLG);
-          // the follow's picture (M3): the copy pair — Dot's old row left out under it, its copy held out with no input
+          // the follow's picture (H3, for the owner): the pair with the true words — Dot's row (its new id comes in), its copy an ordinary row
+          // with its box and one line more
           await scrollTo(`[...document.querySelectorAll('${DLG} .bwho-peer-conv')].find((r) => r.dataset.key === ${J(DOT2.key)})`, 'start');
           await p3.frames();
           await p3.shot(`24d-${lang}-linked-copy-left-out`, DLG);

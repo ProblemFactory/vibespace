@@ -6,7 +6,7 @@
 // it was COPIED from only: a requested fork's first id change is the fork, never a copy. A linked VibeSpace's owner reads them through
 // the ask's «from» (src/server/browser-peer-client.js): a conversation the owner left out stays out under its new id.
 
-/** at most this many earlier ids are kept a conversation (the newest) — the grant model reads the same bound (GM.FROM_MAX) */
+/** at most this many earlier ids are kept a conversation (the newest) — the stated form's own bound (src/peer-link.js FROM_MAX) */
 const COPIED_MAX = 8;
 const KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 

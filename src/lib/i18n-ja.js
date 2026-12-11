@@ -17987,9 +17987,12 @@ export default {
   "All conversations of {name}": "{name} のすべての会話",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "Leave out": "除外する",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
   "one conversation of {name}": "{name} の会話のひとつ",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
-  "now asks under a new id on {b} (the conversation was resumed as a copy); still left out under it": "{b} では新しい ID で依頼しています（会話がコピーとして再開されました）。新しい ID でも除外されたままです",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
-  "left out through its earlier id": "以前の ID により除外されています",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
-  "now asks under a new id on {b} (the conversation was resumed as a copy); leaving it out leaves its new id out too": "{b} では新しい ID で依頼しています（会話がコピーとして再開されました）。除外すると新しい ID でも除外されます",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
+  "now asks under a new id on {b} (the conversation was resumed as a copy); its new id comes in under «All conversations of {b}»: leave its row out to keep it out": "{b} では新しい ID で依頼しています（会話がコピーとして再開されました）。新しい ID は「{b} のすべての会話」で許可されます。除外するにはその行を除外してください",   // row B-98ea unit 3, r11280 H3 (lane lg-vault-file): a leave-out holds for the id it names
+  "as {b} reports it, a copy of {name}, which is left out": "{b} の報告どおり、除外されている {name} のコピーです",   // row B-98ea unit 3, r11280 H3 (lane lg-vault-file): a leave-out holds for the id it names
+  "Leave out holds for the conversation as it is now: resumed as a copy on {b} it gets a new id and comes in again. To keep one out for good, allow the others by name.": "除外は現在の会話にだけ効きます。{b} でコピーとして再開されると新しい ID になり、再び許可されます。ずっと除外したい場合は、ほかの会話を名前で許可してください。",   // row B-98ea unit 3, r11280 H3 (lane lg-vault-file): a leave-out holds for the id it names
+  "all but {n}": "{n} 件を除くすべて",   // row B-98ea unit 3 N1 commit, P1 (lane lg-vault-file, 主开发 r11278)
+  "all its conversations but {n} left out": "そのすべての会話（{n} 件を除外）",   // row B-98ea unit 3 N1 commit, P1 (lane lg-vault-file, 主开发 r11278)
+  "as {b} reports it": "{b} の報告どおり",   // row B-98ea unit 3 N1 commit, P1 (lane lg-vault-file, 主开发 r11278)
   "id …{tail}": "ID …{tail}",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
   "a conversation with no name": "名前のない会話",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
   "has no lasting id on {b} yet; it can be chosen once it asks again": "{b} ではまだ固定の ID がありません。もう一度依頼した後に選べます",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace

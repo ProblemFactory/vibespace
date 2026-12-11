@@ -127,8 +127,6 @@ const CONVERSATION_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
  *  yet, `webui:…`, is never written: it changes at that conversation's next answer). */
 const PEER_LINK_RE = /^pl-[0-9a-f]{8}$/;
 const PEER_OF = Object.freeze(['everyone', 'conversation']);
-/** row B-98ea unit 3 M3 (主开发 r11207): at most this many earlier ids of one linked conversation are read («from», newest first) */
-const FROM_MAX = 8;
 const RESOURCE_RE = /^[^\u0000-\u001f\u007f]{1,400}$/;
 const cleanName = (s) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120) : '');
 const str = (v) => (v === undefined || v === null ? '' : String(v));
@@ -607,12 +605,7 @@ function factsOf(f = {}) {
   // row B-98ea: a LINKED caller (a conversation of a linked VibeSpace, as that one states it) carries `peer` — its link id. A malformed one is
   // kept as a link id no entry can hold, so it can never be read as «no link» (a local caller)
   const peer = f.peer === undefined || f.peer === null ? null : PEER_LINK_RE.test(String(f.peer)) ? String(f.peer) : '!';
-  // row B-98ea unit 3 M3 (主开发 r11206 / r11207): a LINKED caller's «from» — the ids its own conversation had before its CLI replaced
-  // them at a resume that COPIED it, newest first, as that instance states them. Read ONLY by a peer EXCEPTION of the caller's own link
-  // (an owner's leave-out does not come back in because the id changed by itself); never by an allow. The newest FROM_MAX are kept: an
-  // exception on an older id no longer holds (the named limit)
-  const from = new Set(peer === null ? [] : (Array.isArray(f.from) ? f.from : []).filter((k) => typeof k === 'string' && CONVERSATION_KEY_RE.test(k) && !k.startsWith('webui:')).slice(0, FROM_MAX));
-  return { keys, groups, inherited, unreadable: !!f.groupsUnreadable || badLineage, forkPending: !!f.forkPending, peer, from };
+  return { keys, groups, inherited, unreadable: !!f.groupsUnreadable || badLineage, forkPending: !!f.forkPending, peer };
 }
 const SPECIFIC = Object.freeze({ conversation: 2, group: 1, everyone: 0, peer: -1 });   // row B-98ea: a linked VibeSpace's entry ranks below every local one (it is only ever judged alone)
 /** How SPECIFIC an admission's kind is — its own › a Task Group's › All agents' (B-3190 follow-up: the automation keys' pick
@@ -637,7 +630,7 @@ function judgePrepared(n, F) {
   const peerCaller = F.peer !== null && F.peer !== undefined;
   let exceptUndecided = false;
   for (const x of row.except) {
-    if (x.kind === 'peer') { if (peerCaller && x.peer === F.peer && (F.keys.has(x.key) || (F.from && F.from.has(x.key)))) return { state: 'excepted', row, entry: x, ...(F.keys.has(x.key) ? {} : { through: 'from' }) }; continue; }   // M3: a left-out conversation stays out under the id its CLI gave it at a copying resume (its own link only; never an allow)
+    if (x.kind === 'peer') { if (peerCaller && x.peer === F.peer && F.keys.has(x.key)) return { state: 'excepted', row, entry: x }; continue; }
     if (peerCaller) continue;
     if (x.kind === 'group' && F.inherited && F.inherited.has(x.id)) return { state: 'excepted', row, entry: x, inherited: true };   // lane lg-group-parents rule ③: a group's exception covers its descendants, always (the cure (B): it says it came through a parent)
     if (x.kind === 'conversation' && F.keys.has(x.key)) return { state: 'excepted', row, entry: x };
@@ -679,9 +672,9 @@ function prepareRow(raw) { const n = normRow(raw); n[PREPARED] = true; return n;
 const lenOf = (a) => (Array.isArray(a) ? a.length : -1);
 function prepareFacts(facts = {}, prev = null) {
   const f = facts || {}, o = prev && prev[PREPARED] && prev[FACTS_OF];
-  if (o && o.k === f.conversationKey && o.ks === f.conversationKeys && o.ksn === lenOf(f.conversationKeys) && o.g === f.groupIds && o.gn === lenOf(f.groupIds) && o.ig === f.inheritedGroupIds && o.ign === lenOf(f.inheritedGroupIds) && o.u === f.groupsUnreadable && o.fp === f.forkPending && o.p === f.peer && o.fr === f.from && o.frn === lenOf(f.from)) return prev;   // row B-98ea r6970 (b): the peer fact too — a local asker's prepared set is never handed back for a linked one
+  if (o && o.k === f.conversationKey && o.ks === f.conversationKeys && o.ksn === lenOf(f.conversationKeys) && o.g === f.groupIds && o.gn === lenOf(f.groupIds) && o.ig === f.inheritedGroupIds && o.ign === lenOf(f.inheritedGroupIds) && o.u === f.groupsUnreadable && o.fp === f.forkPending && o.p === f.peer) return prev;   // row B-98ea r6970 (b): the peer fact too — a local asker's prepared set is never handed back for a linked one
   const F = factsOf(f); F[PREPARED] = true;
-  F[FACTS_OF] = { k: f.conversationKey, ks: f.conversationKeys, ksn: lenOf(f.conversationKeys), g: f.groupIds, gn: lenOf(f.groupIds), ig: f.inheritedGroupIds, ign: lenOf(f.inheritedGroupIds), u: f.groupsUnreadable, fp: f.forkPending, p: f.peer, fr: f.from, frn: lenOf(f.from) };
+  F[FACTS_OF] = { k: f.conversationKey, ks: f.conversationKeys, ksn: lenOf(f.conversationKeys), g: f.groupIds, gn: lenOf(f.groupIds), ig: f.inheritedGroupIds, ign: lenOf(f.inheritedGroupIds), u: f.groupsUnreadable, fp: f.forkPending, p: f.peer };
   return F;
 }
 const FACTS_OF = Symbol('grant-model.facts-of');
@@ -1092,7 +1085,7 @@ const LEGACY = Object.freeze({
 
 module.exports = {
   LINEAGE_WORDS, lineageWords,   // the chain's cure (B)
-  DOORS, PRINCIPAL_KINDS, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, FROM_MAX, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
+  DOORS, PRINCIPAL_KINDS, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry
   principalKey, bareOf, normEntry, normExcept, normRow, validateWrite, exceptUnnamed, EXCEPT_UNNAMED_WORDS, onlyCarried, ONLY_UNNAMED_WORDS, factsOf, admits, prepareRow, prepareFacts, hitsOf, sharesGroup, names, namesNow, specificityOf,

@@ -9046,6 +9046,8 @@ label.chan-cap-row { cursor: default; }
 .bwho-peer-conv-words { flex: 1 0 100%; box-sizing: border-box; padding-left: 22px; font-size: 12px; overflow-wrap: anywhere; }
 .bwho-peer-conv.is-dead .bwho-peer-conv-name, .bwho-peer-conv.is-nobox .bwho-peer-conv-name { opacity: .7; }
 .bwho-peer-conv.is-nochoice .bwho-peer-conv-name { margin-left: 22px; }   /* unit 3 M2: a row with no choice draws no box; its name stands where the others' do */
+.bwho-peer-conv-more { flex: 1 0 100%; box-sizing: border-box; padding-left: 22px; font-size: 12px; overflow-wrap: anywhere; }   /* r11280 H3: a copy's one line more, under its words */
+.bwho-peer-holds { font-size: 12px; overflow-wrap: anywhere; }   /* r11280 H3: what a leave-out holds for — the group's own line */
 @media (max-width: 480px), (pointer: coarse) and (max-height: 800px) { .bwho-peer-list { max-height: 88px; } }
 .bwho-lose, .bwho-refusal, .bproxy-legacy { display: flex; align-items: flex-start; gap: 4px; font-size: 11px; line-height: 1.4; }   /* ONE rule for a dialog note's mark (主开发 18:36Z: the legacy note too) */
 .bwho-lose > .chan-ic, .bwho-refusal > .chan-ic, .bproxy-legacy > .chan-ic { margin-top: 2px; }

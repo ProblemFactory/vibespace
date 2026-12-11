@@ -129,10 +129,11 @@ function askVerdict({ body, offered = ASKS } = {}) {
   if (!GM.CONVERSATION_KEY_RE.test(key)) return { ok: false, code: 'bad_request', why: 'the asking conversation has no key' };
   // row B-98ea unit 3: «from» — the key this conversation had before its CLI replaced it (a lasting key of the same shape, never this key,
   // never a «webui:» one); any other value is no «from» (dropped, never a refusal: the ask itself stands)
-  // unit 3 M3 (主开发 r11207): «from» is the LIST of earlier ids, newest first (a single id read as a list of one); each a lasting key of the
-  // same shape, never this key, never repeated; at most GM.FROM_MAX kept (the newest). Any other entry is dropped, never a refusal
+  // unit 3 (主开发 r11207 / r11280): «from» is the LIST of earlier ids, newest first (a single id read as a list of one); each a lasting key of
+  // the same shape, never this key, never repeated; at most FROM_MAX kept (the newest). Any other entry is dropped, never a refusal. It is
+  // what ‹B› REPORTS, for the owner's eyes only (the asked list): no verdict reads it (r11280 H1, H2)
   const fromList = c ? (Array.isArray(c.from) ? c.from : typeof c.from === 'string' ? [c.from] : []) : [];
-  const from = [...new Set(fromList.filter((k) => typeof k === 'string' && k !== key && !k.startsWith('webui:') && GM.CONVERSATION_KEY_RE.test(k)))].slice(0, GM.FROM_MAX);
+  const from = [...new Set(fromList.filter((k) => typeof k === 'string' && k !== key && !k.startsWith('webui:') && GM.CONVERSATION_KEY_RE.test(k)))].slice(0, FROM_MAX);
   const conversation = { key, name: clean(c.name, CONVERSATION_NAME_MAX) || null, ...(from.length ? { from } : {}) };
   if (b.ask === 'status' || b.ask === 'browser.profiles') return { ok: true, ask: b.ask, conversation };
   if (!PROFILE_ID_RE.test(String(b.profile || ''))) return { ok: false, code: 'bad_request', why: 'no profile id' };
@@ -161,6 +162,8 @@ const PICTURE_FORMS = Object.freeze(['viewport', 'ref']);   // unit 2e (主开�
  *  key's entry dead. An asking side sends it only to a side that states it (an older owning side states none and is never sent it). */
 const ASKER_FORMS = Object.freeze(['from']);
 const STATED_FORMS = Object.freeze([...PICTURE_FORMS, ...ASKER_FORMS]);
+/** row B-98ea unit 3: at most this many earlier ids of one asking conversation are kept («from», newest first) — drawn for the owner, read by no verdict */
+const FROM_MAX = 8;
 /** 主开发 r9098 (2), (3): ONE BOUND for a stated list (asks, verbs) — the reader at the pair and the client's store at its reload keep
  *  the same (a list kept at the pair is never cut at the next load); the limits are their NAMED NUMBERS only (a safe whole number
  *  ≥ 0 each; any other key or value is not kept), at the maker, the reader and the reload alike */
@@ -281,5 +284,5 @@ function wordsOf(code) {
 module.exports = {
   V, CODE_PREFIX, LINK_SECRET_PREFIX, CODE_RE, LINK_SECRET_RE, CODE_TTL_MS, PENDING_MAX, NAME_MAX, URL_MAX, PROFILE_ID_RE, ASKS,
   addressOf, mintCode, pendingVerdict, decodeCode, pairVerdict, askVerdict, CODE_WORDS, UNKNOWN_CODE_WORDS, wordsOf, PAUSED_WORDS, PAUSED_NOW_WORDS, pausedWords, LINE_FIELDS, LINE_LIST_MAX, LINE_WORD_MAX, LIMIT_NAMES, lineList, lineLimits, pairLine, statusLine, readPairLine, readStatusLine,
-  PICTURE_FORMS, ASKER_FORMS, STATED_FORMS, PICTURE_HEADER, PICTURE_LINE_FIELDS, PICTURE_HEADER_MAX, pictureHeader, readPictureHeader,
+  PICTURE_FORMS, ASKER_FORMS, STATED_FORMS, FROM_MAX, PICTURE_HEADER, PICTURE_LINE_FIELDS, PICTURE_HEADER_MAX, pictureHeader, readPictureHeader,
 };

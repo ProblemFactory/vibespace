@@ -247,23 +247,39 @@ console.log('row B-98ea unit 3 (主开发 r11081): two conversations of ONE link
   const one = (chM1.chips || []).find((c) => c.kind === 'peer' && c.name === 'Ada'), all = (chM1.chips || []).find((c) => c.kind === 'peer' && c.name === 'Desk');
   ok(verdictOf(!!one && one.reach === 'Desk' && String(one.tooltip).startsWith('one conversation of Desk · ') && !!all && all.reach === 'all its conversations' && !/one conversation/.test(String(all.tooltip))),
     'M1: a grant to ONE conversation draws its own name beside ‹B›\'s, «one conversation of ‹B›» in its tooltip; all of them «‹B› · all its conversations» — never the wider words for the narrower grant', chM1.chips);
-  // M3 + R2 + R3: the dead row by mode, the copy held out through its earlier id (no box), two rows of one name told apart
-  const linkF = { id: L, name: 'Desk', asked: [{ key: 'k-copy', name: 'Bee', last: 2, verdict: 'refused', from: ['k-bee'] }, { key: 'k-bee', name: 'Bee', last: 1, verdict: 'refused', dead: { at: 2, now: 'k-copy' } }, { key: 'k-ada', name: 'Ada', last: 1, verdict: 'admitted', dead: { at: 2, now: 'k-ada2' } }] };
+  // P1 (主开发 r11278): «all its conversations» is never wider than the row — under it, THIS link's leave-outs are said by their count;
+  // another link's leave-outs never count; the one-conversation chip's tooltip says whose word its name is
+  const L2P = 'pl-0b0b0b0b';
+  const chP1 = BWM3.whoChips({ mode: 'only', who: [{ kind: 'peer', peer: L, of: 'everyone' }, { kind: 'peer', peer: L2P, of: 'everyone' }, { kind: 'peer', peer: L, of: 'conversation', key: 'k-a', name: 'Ada' }],
+    except: [{ kind: 'peer', peer: L, of: 'conversation', key: 'k-b', name: 'Bee' }, { kind: 'peer', peer: L, of: 'conversation', key: 'k-g', name: 'Gone' }, { kind: 'peer', peer: L2P, of: 'conversation', key: 'k-x', name: 'Xan' }] },
+    { t: T, linkNameOf: (p) => (p === L ? 'Desk' : 'Lab') });
+  const allL = (chP1.chips || []).find((c) => c.kind === 'peer' && c.name === 'Desk'), allL2 = (chP1.chips || []).find((c) => c.kind === 'peer' && c.name === 'Lab'), oneA = (chP1.chips || []).find((c) => c.kind === 'peer' && c.name === 'Ada');
+  const chNo = BWM3.whoChips({ mode: 'only', who: [{ kind: 'peer', peer: L, of: 'everyone' }], except: [] }, { t: T, linkNameOf: () => 'Desk' });
+  ok(verdictOf(!!allL && allL.reach === 'all but 2' && String(allL.tooltip).startsWith('all its conversations but 2 left out · ') && !!allL2 && allL2.reach === 'all but 1'
+    && ((chNo.chips || []).find((c) => c.kind === 'peer') || {}).reach === 'all its conversations' && !!oneA && String(oneA.tooltip).startsWith('one conversation of Desk · as Desk reports it · ')),
+    'P1: under «All conversations of ‹B›» with two left out the chip reads «‹B› · all but 2» (its tooltip whole), another link counts only its own; none left out «all its conversations»; the one-conversation tooltip says «as ‹B› reports it»', chP1.chips);
+  // r11280 H3 + R2 + R3: the words say EXACTLY what is enforced — a leave-out and an allow hold for the id they name: the dead row under
+  // «All» says its new id comes in (leave ITS row out); an allowed one's «this tick no longer admits it»; the copy's own row is an ORDINARY
+  // row with its box and one line more («as ‹B› reports it, a copy of ‹name›, which is left out»); two rows of one name told apart
+  const linkF = { id: L, name: 'Desk', asked: [{ key: 'k-copy', name: 'Bee', last: 2, verdict: 'admitted', from: ['k-bee'] }, { key: 'k-bee', name: 'Bee', last: 1, verdict: 'refused', dead: { at: 2, now: 'k-copy' } }, { key: 'k-ada', name: 'Ada', last: 1, verdict: 'admitted', dead: { at: 2, now: 'k-ada2' } }] };
   const leaveBee = { all: true, allow: new Map(), leave: new Map([['k-bee', 'Bee']]) }, allowAda = { all: false, allow: new Map([['k-ada', 'Ada']]), leave: new Map() };
   const rL = BWM3.peerRowsOf(linkF, leaveBee, { t: T, when: () => 'then' }), rA = BWM3.peerRowsOf(linkF, allowAda, { t: T, when: () => 'then' });
   const byK = (rows, k) => rows.find((r) => r.key === k) || {};
-  ok(verdictOf(byK(rL, 'k-copy').state === 'copyout' && byK(rL, 'k-copy').box === false && /left out through its earlier id/.test(byK(rL, 'k-copy').words) && /^as Desk reports it · asked then · now asks under a new id on Desk \(the conversation was resumed as a copy\); still left out under it/.test(byK(rL, 'k-bee').words) && /this tick no longer admits it/.test(byK(rA, 'k-ada').words) && /^as Desk reports it/.test(byK(rA, 'k-ada').words)),   // stale-pins: kept — the model's own words (src/lib/browser-who-model.js holds them); who-ui now reads the third mode's
-    'M3 + R3: under «All» with Bee left out, its copy\'s row reads «left out through its earlier id» with NO box, and Bee\'s dead row «still left out under it»; an allowed one\'s dead row «this tick no longer admits it» — each saying «as ‹B› reports it»', { rL, rA });
+  const comesIn = /^as Desk reports it · asked then · now asks under a new id on Desk \(the conversation was resumed as a copy\); its new id comes in under «All conversations of Desk»: leave its row out to keep it out/;
+  ok(verdictOf(comesIn.test(byK(rL, 'k-bee').words) && byK(rL, 'k-bee').box === true && byK(rL, 'k-copy').state === 'asker' && byK(rL, 'k-copy').box === true && byK(rL, 'k-copy').more === 'as Desk reports it, a copy of Bee, which is left out'
+    && !rL.some((r) => r.state === 'copyout') && /this tick no longer admits it/.test(byK(rA, 'k-ada').words) && /^as Desk reports it/.test(byK(rA, 'k-ada').words) && byK(rA, 'k-copy').more === undefined),
+    'H3 + R3: under «All» with Bee left out, Bee\'s row says its new id comes in (leave ITS row out); the copy is an ORDINARY row with its box and one line more «as ‹B› reports it, a copy of Bee, which is left out»; an allowed one\'s «this tick no longer admits it» — each saying «as ‹B› reports it»', { rL, rA });
   const rN = BWM3.peerRowsOf(linkF, { all: true, allow: new Map(), leave: new Map() }, { t: T, when: () => 'then' });
-  ok(verdictOf(/^as Desk reports it · asked then · now asks under a new id on Desk \(the conversation was resumed as a copy\); leaving it out leaves its new id out too/.test(byK(rN, 'k-bee').words) && byK(rN, 'k-bee').box === true && byK(rN, 'k-copy').state === 'refused' && byK(rN, 'k-copy').box === true),
-    'M3: under «All» with the dead one NOT left out, its row says what its «Leave out» tick would do (the copy held out too); the copy is its own asker with a box', rN);
+  ok(verdictOf(comesIn.test(byK(rN, 'k-bee').words) && byK(rN, 'k-copy').box === true && byK(rN, 'k-copy').more === undefined),
+    'H3: under «All» with nothing left out the dead row says the same true sentence; the copy\'s one line more is said only when the one it copies is left out', rN);
   ok(verdictOf(/ · id …k-copy$/.test(byK(rL, 'k-copy').words) && / · id …k-bee$/.test(byK(rL, 'k-bee').words) && !/ id …/.test(byK(rL, 'k-ada').words)),
     'R2: two rows of ONE name (Bee, Bee) each show a short tail of their keys; a name that stands alone shows none', rL.map((r) => r.words));
-  // R4: the Save's «will lose it» counts the linked holders the draft detaches, judged by the draft's linked choices
-  const used = [{ key: 'bk-00000001', leased: true, peer: { link: L, key: 'k-ada' } }, { key: 'bk-00000002', leased: true, peer: { link: L, key: 'k-copy', from: ['k-bee'] } }, { key: 'bk-00000003', leased: true, live: true, taskIds: [] }];
+  // R4: the Save's «will lose it» counts the linked holders the draft detaches, judged by the draft's linked choices (each by its own key: H1)
+  const used = [{ key: 'bk-00000001', leased: true, peer: { link: L, key: 'k-ada' } }, { key: 'bk-00000002', leased: true, peer: { link: L, key: 'k-copy' } }, { key: 'bk-00000003', leased: true, live: true, taskIds: [] }];
   const lAll = BWM3.loseCount(used, { mode: 'only', keys: ['bk-00000003'], peerChoices: new Map([[L, { all: true, allow: [], leave: [{ key: 'k-bee' }] }]]) });
+  const lOut = BWM3.loseCount(used, { mode: 'only', keys: ['bk-00000003'], peerChoices: new Map([[L, { all: true, allow: [], leave: [{ key: 'k-copy' }] }]]) });
   const lOne = BWM3.loseCount(used, { mode: 'only', keys: ['bk-00000003'], peerChoices: new Map([[L, { all: false, allow: [{ key: 'k-ada' }], leave: [] }]]) });
-  ok(verdictOf(lAll === 1 && lOne === 1), 'R4: the linked holders a Save detaches are counted WHOLE — under «All» with Bee left out its copy loses it (1); allowing only Ada, the copy loses it (1); a local holder still picked loses nothing', { lAll, lOne });
+  ok(verdictOf(lAll === 0 && lOut === 1 && lOne === 1), 'R4: the linked holders a Save detaches are counted WHOLE, each by its own key — under «All» with Bee left out nobody holding loses it (0); leaving out the copy\'s own key, it does (1); allowing only Ada, the copy does (1); a local holder still picked loses nothing', { lAll, lOut, lOne });
   // R5: the For-you press keeps the row's exceptions (a linked one among them)
   const AG5 = require(path.join(REPO, 'src/ask-grant.js'));
   const press = AG5.grantUseBody({ use: { mode: 'only', who: [{ kind: 'peer', peer: L, of: 'everyone' }], except: [{ kind: 'peer', peer: L, of: 'conversation', key: 'k-bee', name: 'Bee' }] }, base: 'b0' }, 'sess-zed');

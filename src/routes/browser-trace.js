@@ -310,8 +310,8 @@ function usedByOf(profileId, convs) {
     for (const l of (typeof k.leasesOn === 'function' ? k.leasesOn(profileId) : [])) {
       const bk = B.parentKeyOf(l.browserKey); add(bk, 'leased');
       // row B-98ea unit 3 R4 (主开发 r11206): a LINKED holder carries its link facts, so the dialog's «will lose it» judges it by the draft's
-      // linked choices (its key, and the ids its conversation was copied from) — never by this VibeSpace's own picks
-      const lp = B.leasePeerOf(l); if (lp) out.get(bk).peer = { link: lp.link, key: lp.key, ...(lp.from ? { from: lp.from.slice() } : {}) };
+      // linked choices (its link and its key) — never by this VibeSpace's own picks
+      const lp = B.leasePeerOf(l); if (lp) out.get(bk).peer = { link: lp.link, key: lp.key };
     }
     for (const x of (typeof k.pinnedBy === 'function' ? k.pinnedBy(profileId) : [])) add(x.browserKey, 'pinned');
   }
