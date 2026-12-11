@@ -17988,6 +17988,7 @@ export default {
   "Leave out": "除外する",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
   "one conversation of {name}": "{name} の会話のひとつ",   // row B-98ea unit 3 follow (lane lg-vault-file, r11206 / r11207)
   "now asks under a new id on {b} (the conversation was resumed as a copy); its new id comes in under «All conversations of {b}»: leave its row out to keep it out": "{b} では新しい ID で依頼しています（会話がコピーとして再開されました）。新しい ID は「{b} のすべての会話」で許可されます。除外するにはその行を除外してください",   // row B-98ea unit 3, r11280 H3 (lane lg-vault-file): a leave-out holds for the id it names
+  "now asks under a new id on {b} (the conversation was resumed as a copy); its new id is left out too": "{b} では新しい ID で依頼しています（会話がコピーとして再開されました）。新しい ID も除外されています",   // row B-98ea unit 3, r11305 (lane lg-vault-file): the sentence follows the state
   "as {b} reports it, a copy of {name}, which is left out": "{b} の報告どおり、除外されている {name} のコピーです",   // row B-98ea unit 3, r11280 H3 (lane lg-vault-file): a leave-out holds for the id it names
   "Leave out holds for the conversation as it is now: resumed as a copy on {b} it gets a new id and comes in again. To keep one out for good, allow the others by name.": "除外は現在の会話にだけ効きます。{b} でコピーとして再開されると新しい ID になり、再び許可されます。ずっと除外したい場合は、ほかの会話を名前で許可してください。",   // row B-98ea unit 3, r11280 H3 (lane lg-vault-file): a leave-out holds for the id it names
   "all but {n}": "{n} 件を除くすべて",   // row B-98ea unit 3 N1 commit, P1 (lane lg-vault-file, 主开发 r11278)

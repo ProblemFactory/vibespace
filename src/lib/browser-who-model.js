@@ -354,9 +354,11 @@ export function peerRowsOf(link, choice, { t = (s, p) => s, when = () => '' } = 
     const asked = t('as {b} reports it · asked {when}', { b, when: when(Number(e.last) || 0) });
     // unit 3 R3 + r11280 H3: THE DEAD ROW says whose word it is and EXACTLY what is enforced — a leave-out and an allow hold for the id they
     // name, never for a copy: under «All» the copy's new id comes in (leave ITS row out to keep it out); an allow by name no longer admits it
+    // r11305: the sentence FOLLOWS THE STATE — once the owner has left the new id out too, it says so (never the advice it already took)
     if (e.dead && e.dead.now) {
-      const now = c.all ? t('now asks under a new id on {b} (the conversation was resumed as a copy); its new id comes in under «All conversations of {b}»: leave its row out to keep it out', { b })
-        : t('now asks under a new id on {b} (the conversation was resumed as a copy); this tick no longer admits it', { b });
+      const now = !c.all ? t('now asks under a new id on {b} (the conversation was resumed as a copy); this tick no longer admits it', { b })
+        : c.leave.has(String(e.dead.now)) ? t('now asks under a new id on {b} (the conversation was resumed as a copy); its new id is left out too', { b })
+          : t('now asks under a new id on {b} (the conversation was resumed as a copy); its new id comes in under «All conversations of {b}»: leave its row out to keep it out', { b });
       rows.push({ key, name, state: 'dead', box: true, words: asked + ' · ' + now }); continue;
     }
     // r11280 H3: the copy's own row is an ORDINARY row with its box — and ONE LINE MORE when ‹B› reports it a copy of a conversation left out

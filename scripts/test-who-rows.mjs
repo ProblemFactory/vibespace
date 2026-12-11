@@ -272,6 +272,19 @@ console.log('row B-98ea unit 3 (主开发 r11081): two conversations of ONE link
   const rN = BWM3.peerRowsOf(linkF, { all: true, allow: new Map(), leave: new Map() }, { t: T, when: () => 'then' });
   ok(verdictOf(comesIn.test(byK(rN, 'k-bee').words) && byK(rN, 'k-copy').box === true && byK(rN, 'k-copy').more === undefined),
     'H3: under «All» with nothing left out the dead row says the same true sentence; the copy\'s one line more is said only when the one it copies is left out', rN);
+  // r11305: THE SENTENCE FOLLOWS THE STATE — Bee AND its copy left out: Bee's row says its new id is left out too, never the advice the
+  // owner already took («comes in … leave its row out»)
+  const both = { all: true, allow: new Map(), leave: new Map([['k-bee', 'Bee'], ['k-copy', 'Bee']]) };
+  const rB = BWM3.peerRowsOf(linkF, both, { t: T, when: () => 'then' });
+  ok(verdictOf(/^as Desk reports it · asked then · now asks under a new id on Desk \(the conversation was resumed as a copy\); its new id is left out too/.test(byK(rB, 'k-bee').words) && !/comes in/.test(byK(rB, 'k-bee').words) && byK(rB, 'k-copy').box === true),
+    'r11305: with Bee and its copy both left out, Bee\'s row says its new id is left out too — never «comes in … leave its row out»', rB.map((r) => r.words));
+  const MS = mutantCopies('who-rows-state', REPO);
+  try {
+    const srcM = fs.readFileSync(path.join(REPO, 'src/lib/browser-who-model.js'), 'utf8');
+    const BLIND = await import('file://' + MS.write('src/lib/browser-who-model.js', anchored(srcM, "        : c.leave.has(String(e.dead.now)) ? t('now asks under a new id on {b} (the conversation was resumed as a copy); its new id is left out too', { b })\n", '', 'state-blind'), 'state-blind'));
+    const rO = BLIND.peerRowsOf(linkF, both, { t: T, when: () => 'then' });
+    ok(verdictOf(/comes in/.test(byK(rO, 'k-bee').words)), 'RED (763aa360d\'s branch for «All», blind to the state): with both left out Bee\'s row still says its new id comes in — the leg above would be red', rO.map((r) => r.words));
+  } finally { try { fs.rmSync(MS.dir, { recursive: true, force: true }); } catch { } }
   ok(verdictOf(/ · id …k-copy$/.test(byK(rL, 'k-copy').words) && / · id …k-bee$/.test(byK(rL, 'k-bee').words) && !/ id …/.test(byK(rL, 'k-ada').words)),
     'R2: two rows of ONE name (Bee, Bee) each show a short tail of their keys; a name that stands alone shows none', rL.map((r) => r.words));
   // R4: the Save's «will lose it» counts the linked holders the draft detaches, judged by the draft's linked choices (each by its own key: H1)
