@@ -154,6 +154,37 @@ console.log('① S1: one landing a file at a time — a later landing joins the 
   }
 }
 
+console.log('① S2 (r11264 R3): every landing that settles is progress — a chain joined on one file never reads as none');
+{
+  // three landings of the hook file, the later two joined; each lands, and its file goes again (so the next one writes): one settles every
+  // 250 ms against a 400 ms bound — the whole ~750 ms past it
+  const scene = async (mod) => {
+    const rr = root(), A = make(mod, rr, 41017);
+    await A.toolsLanded();
+    fs.rmSync(A.HOOK_CMD);
+    const held = [], prev = SW.dirty;
+    SW.dirty = function (f, o, ...a) { if (f === A.HOOK_CMD && o && typeof o.onWritten === 'function') { const ow = o.onWritten; held.push(() => prev.call(this, f, { ...o, onWritten: (ok2, err) => { try { fs.rmSync(f, { force: true }); } catch { /* gone */ } ow(ok2, err); } }, ...a)); return undefined; } return prev.call(this, f, o, ...a); };
+    let res = null;
+    try {
+      A.createHookHelper(); A.createHookHelper(); A.createHookHelper();
+      await until(() => held.length >= 1);
+      const ask = A.toolsLanded({ why: 'a test spawn', boundMs: 400 });
+      const tick = setInterval(() => { const go = held.shift(); if (go) go(); }, 250);
+      res = await ask; clearInterval(tick);
+      while (held.length) held.shift()();
+      await A.toolsLanded({ boundMs: 2000 });
+    } finally { SW.dirty = prev; }
+    return { ok: res && res.ok, why: res && res.why };
+  };
+  const g = await scene(GEN);
+  ok(g.ok === true, '① R3 a chain of three landings joined on one file, each settling within the bound, the whole past it: every settle is progress — the road goes', g);
+  if (REDS) {   // r11007's split: the red copies ride the heavy twin (scripts/test-agent-tools-landing-reds.mjs)
+    const CLEARONLY = MC.load(GEN_REL, anchored(GEN_SRC, "if (!toolLandings.size) toolsHeldSaid = false; } landingProgress(); };", "if (!toolLandings.size) toolsHeldSaid = false; landingProgress(); } };", 'atland-r3-clear-only'), 'atland-r3-clear-only');
+    const x = await scene(CLEARONLY);
+    ok(x.ok === false, '① R3 RED (progress only when a file\'s entry clears whole — ed17189d9\'s form): the joined chain reads as no progress and the road is refused', x);
+  }
+}
+
 console.log('① S7: the health check heals the hook script and WAITS for it before anything reads it');
 {
   const scene = async (mod) => {
@@ -349,6 +380,13 @@ console.log('⑥ LAW 4 (r11208 M1): every act on the opt-out mark is done once, 
   SW.dirty = function (f, o, ...a) { if (answerGate && f === answerGate.file && o && typeof o.onWritten === 'function') { const ow = o.onWritten; return gatedDirty.call(this, f, { ...o, onWritten: (ok, err) => { answerGate.held.push(() => ow(ok, err)); } }, ...a); } return gatedDirty.call(this, f, o, ...a); };
   const holdRemoval = (file) => { const g = { file: path.resolve(file), held: [] }; rmGate = g; return { count: () => g.held.length, release: () => { if (rmGate === g) rmGate = null; const hs = g.held.slice(); g.held.length = 0; for (const go of hs) go(); } }; };
   const holdAnswer = (file) => { const g = { file, held: [] }; answerGate = g; return { count: () => g.held.length, release: () => { if (answerGate === g) answerGate = null; const hs = g.held.slice(); g.held.length = 0; for (const go of hs) go(); } }; };
+  // r11264: the mark's READ planted at its own door (fs.promises.access): 'eio' answers EIO (not read), 'hold' never answers; the mark's
+  // writes counted (a press on a mark not read, or one that stands, writes nothing); a write that fails planted at the writer's door
+  const realAccess = fs.promises.access;
+  let accessGate = null, failGate = null; const markWrites = [];
+  fs.promises.access = function (f, ...a) { if (accessGate && path.resolve(String(f)) === accessGate.file) return accessGate.mode === 'hold' ? new Promise(() => {}) : Promise.reject(Object.assign(new Error('EIO: a placed refusal'), { code: 'EIO' })); return realAccess.call(this, f, ...a); };
+  const answerDirty = SW.dirty;
+  SW.dirty = function (f, o, ...a) { if (typeof f === 'string' && f.endsWith('.agent-hooks-optout')) markWrites.push(f); if (failGate && f === failGate && o && typeof o.onWritten === 'function') { const ow = o.onWritten; setImmediate(() => ow(false, Object.assign(new Error('EIO: a placed refusal'), { code: 'EIO' }))); return undefined; } return answerDirty.call(this, f, o, ...a); };
   const HOME0 = process.env.HOME, FORCE0 = process.env.VIBESPACE_FORCE_AGENT_HOOKS;
   const home = path.join(ROOT, 'm1-home'); fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
   process.env.HOME = home; process.env.VIBESPACE_FORCE_AGENT_HOOKS = '1';   // a scratch HOME: the generator writes only there (as test-presence-held's world)
@@ -452,8 +490,79 @@ console.log('⑥ LAW 4 (r11208 M1): every act on the opt-out mark is done once, 
     ok(e.answeredInBound && e.told === false && !e.mark && e.stripAfter === 0, `⑥ (e) a Remove whose write landed but whose answer did not come: answered within its bound (${e.ms} ms), «not removed» and TRUE — the mark removed again, no strip when the late answer comes`, e);
     if (REDS) { const ex = await bounded(TODAY);
       ok(!ex.answeredInBound, '⑥ (e) RED (307aa967b: the press waits on the writer with no bound): unanswered past 1.5 s', ex); }
+    // ed17189d9's form of the Remove (the short round's finds), planted back for the reds of (f)–(j)
+    const TIP_REMOVE = "function removeAgentHooks() {\n  // Durable: record the opt-out so startup won't re-register (finding #3). B-f276 (s1126): a mark that could not be WRITTEN removes\n  // nothing, by name (the Remove route says it) \u2014 the next start, finding no mark, would put the hooks back\n  // r11073: the mark lands through the store writer (a new file beside and a rename) and is AWAITED on disk before anything is removed.\n  // r11208 M1: the strip runs ONLY at the landing this press waited for; a write that failed (or did not answer within the bound) is\n  // FORGOTTEN by the writer \u2014 nothing of it lands afterwards (a write still in flight is unlinked again once it lands) \u2014 and said ONCE\n  // What the person is told is TRUE: a write that failed (or answered after the bound) is forgotten and its mark removed again \u2014 unless\n  // a mark stood before this press (an earlier Remove's): then nothing is undone and the words say the earlier Remove stands\n  return markAct(() => optOutMark().then((m) => m !== 'not', () => true).then((stood) => new Promise((resolve) => {\n    let answered = false, timer = null;\n    const said = (e) => { const code = (e && e.code) || (e && e.message) || e; const why = stood ? `the opt-out mark could not be written again (${code}) \u2014 nothing changed: the earlier Remove still stands` : `the opt-out mark could not be written (${code}) \u2014 the hooks were not removed: the next start would have put them back. Try again`; console.warn(`[hooks] ${why}`); resolve({ ok: false, receipts: [], created: [], why }); };\n    const answer = (ok, err) => {\n      if (answered) return;   // the writer's later answers: this press was answered\n      answered = true; clearTimeout(timer);\n      if (ok) { resolve(stripAgentHookEntries()); return; }\n      if (stood) { said(err || { code: 'not landed' }); return; }   // the mark stands either way: a late landing of this write changes nothing, and its answer is ignored\n      try { SWr().forget(HOOK_OPTOUT_FILE); } catch { /* no writer: nothing owed */ }   // nothing of it lands afterwards (a write in flight is unlinked again once it lands)\n      fs.promises.unlink(HOOK_OPTOUT_FILE).then(() => null, () => null).then(() => said(err || { code: 'not landed' }));   // a write that landed but answered late is undone\n    };\n    timer = setTimeout(() => answer(false, { code: `no answer from the data folder within ${Math.round(markBoundMs / 1000)} s` }), markBoundMs);\n    try { SWr().dirty(HOOK_OPTOUT_FILE, { name: 'agent-hooks-optout.write', produce: () => new Date().toISOString() + '\\n', urgent: true, answers: true, onWritten: (ok, err) => answer(ok, err) }); }\n    catch (e) { answer(false, e); }\n  })));\n}\n";
+    const TIP = !REDS ? null : MC.load(GEN_REL, anchored(GEN_SRC, NEW_REMOVE, TIP_REMOVE, 'atland-r11264-tip'), 'atland-r11264-tip');
+    // (f) (g) THE MUST (r11264): a mark NOT READ is neither standing nor absent — the press writes, removes, strips and owes nothing
+    const unreadPress = async (mod, { writeFails }) => {
+      const w = await world(mod);
+      const n0 = w.applied.length; markWrites.length = 0;
+      accessGate = { file: path.resolve(w.mark), mode: 'eio' };
+      if (writeFails) fs.chmodSync(w.dataDir, 0o555);
+      let rm = null; try { rm = await keep(w.G.removeAgentHooks()); } finally { accessGate = null; if (writeFails) fs.chmodSync(w.dataDir, 0o755); }
+      await SW.durable(w.mark, { timeoutMs: 5000 });   // the writer's next try: whatever it still owes the mark lands now
+      const markAfter = fs.existsSync(w.mark), stripsAtPress = w.applied.slice(n0).filter((k) => k === 'strip').length;
+      return { told: rm && rm.ok, why: rm && rm.why, writes: markWrites.length, markAfter, stripsAtPress };
+    };
+    if (asRoot) console.log('  SKIP ⑥ (f): root ignores a folder\'s mode');
+    else {
+      const f = await unreadPress(GEN, { writeFails: true });
+      ok(f.told === false && /could not be read \(EIO\)/.test(f.why || '') && /nothing was changed/.test(f.why || '') && f.writes === 0 && !f.markAfter && f.stripsAtPress === 0, '⑥ (f) a Remove on a mark NOT READ (EIO), its write one that would fail: said by name, NOTHING written, nothing owed — the disk well again, no mark lands', f);
+      if (REDS) { const fx = await unreadPress(TIP, { writeFails: true });
+        ok(fx.writes >= 1 && fx.markAfter, '⑥ (f) RED (ed17189d9: not read counted as standing): the write is tried, stays owed, and the mark lands by itself — the next start strips', fx); }
+    }
+    const g = await unreadPress(GEN, { writeFails: false });
+    ok(g.told === false && /could not be read \(EIO\)/.test(g.why || '') && g.writes === 0 && !g.markAfter && g.stripsAtPress === 0, '⑥ (g) a Remove on a mark NOT READ, its write one that would land: NOTHING written, nothing stripped', g);
+    if (REDS) { const gx = await unreadPress(TIP, { writeFails: false });
+      ok(gx.writes >= 1 && gx.markAfter && gx.stripsAtPress >= 1, '⑥ (g) RED (ed17189d9): the write lands and the hooks are stripped on a mark nobody read', gx); }
+    // (h) (i) R1: each press answered within the bound counted from the act's START — the read held; the undo after a failure held
+    const readHeld = async (mod) => {
+      const w = await world(mod, { markBoundMs: 600 });
+      accessGate = { file: path.resolve(w.mark), mode: 'hold' };
+      const t0 = Date.now(), pr = keep(w.G.removeAgentHooks());
+      const late = await pending(pr, 2500), ms = Date.now() - t0;
+      accessGate = null;
+      const pi = keep(w.G.ensureAgentHooks({ auto: false }));   // the next press, behind it on the chain
+      const lateI = await pending(pi, 2500);
+      const rm = late ? null : await pr;
+      return { answered: !late, ms, why: rm && rm.why, nextAnswered: !lateI, writes: markWrites.filter((x) => x === w.mark).length };
+    };
+    markWrites.length = 0;
+    const h = await readHeld(GEN);
+    ok(h.answered && /could not be read \(no answer within 1 s\)/.test(h.why || '') && h.writes === 0 && h.nextAnswered, `⑥ (h) a Remove whose READ never answers: answered within its bound (${h.ms} ms) «not read», nothing written — and the Install pressed behind it is answered too`, h);
+    if (REDS) { const hx = await readHeld(TIP);
+      ok(!hx.answered && !hx.nextAnswered, '⑥ (h) RED (ed17189d9: the bound armed after the read): the press is never answered, and every press behind it waits', hx); }
+    const removalHeld = async (mod) => {
+      const w = await world(mod, { markBoundMs: 600 });
+      failGate = w.mark;   // the mark's write fails
+      const hr = holdRemoval(w.mark);   // and every removal of the mark (the undo, then the Install's) does not answer
+      const t0 = Date.now(), pr = keep(w.G.removeAgentHooks());
+      const late = await pending(pr, 2500), ms = Date.now() - t0;
+      failGate = null;
+      const pi = keep(w.G.ensureAgentHooks({ auto: false }));
+      const lateI = await pending(pi, 2500);
+      hr.release();
+      await Promise.race([Promise.all([pr, pi]), new Promise((r) => setTimeout(r, 2000))]);
+      return { answered: !late, ms, nextAnswered: !lateI };
+    };
+    const ri = await removalHeld(GEN);
+    ok(ri.answered && ri.nextAnswered, `⑥ (i) a Remove whose write failed and whose undo never answers: answered within its bound (${ri.ms} ms) — and the Install behind it answered within its own`, ri);
+    if (REDS) { const rix = await removalHeld(TIP);
+      ok(!rix.answered && !rix.nextAnswered, '⑥ (i) RED (ed17189d9: the words wait on an unbounded undo): the press is never answered, the chain held', rix); }
+    // (j) R2: a Remove on a mark that STANDS owes the writer nothing (nothing reads the mark's bytes): not written again, the strip runs
+    const standsAgain = async (mod) => {
+      const w = await world(mod);
+      await keep(w.G.removeAgentHooks());   // an earlier Remove that landed: the mark stands
+      markWrites.length = 0; const n0 = w.applied.length;
+      const rm = await keep(w.G.removeAgentHooks());
+      return { writes: markWrites.length, strip: w.applied.slice(n0).includes('strip'), mark: fs.existsSync(w.mark), ok: !!(rm && rm.ok !== false) };
+    };
+    const j2 = await standsAgain(GEN);
+    ok(j2.writes === 0 && j2.strip && j2.mark, '⑥ (j) a Remove on a mark that STANDS: not written again (the writer owes nothing), the strip runs, the mark stands', j2);
+    if (REDS) { const jx = await standsAgain(TIP);
+      ok(jx.writes >= 1, '⑥ (j) RED (ed17189d9): the standing mark is written again — a failed rewrite would stay owed for good', jx); }
   } finally {
-    SW.removeAfter = realRemoveAfter; fs.promises.unlink = realUnlink; SW.dirty = gatedDirty; rmGate = null; answerGate = null;
+    SW.removeAfter = realRemoveAfter; fs.promises.unlink = realUnlink; fs.promises.access = realAccess; SW.dirty = gatedDirty; rmGate = null; answerGate = null; accessGate = null; failGate = null;
     if (HOME0 === undefined) delete process.env.HOME; else process.env.HOME = HOME0;
     if (FORCE0 === undefined) delete process.env.VIBESPACE_FORCE_AGENT_HOOKS; else process.env.VIBESPACE_FORCE_AGENT_HOOKS = FORCE0;
   }
