@@ -13,7 +13,7 @@
 //      — its link and its lease kept, while a conversation that is gone (no socket, no record) is judged and removed. RED this tip's
 //      calls: its link unlinked and its lease dropped too.
 //   (the late road — a survivor listed under its socket's name — is held in test-restore-reads ③; the try recovery in
-//    test-pool-mark-proof's restart cell)
+//    test-pool-mark-proof-roads, the restart cell's roads — 主开发 r11343)
 //   ③ THE CENSUS (r10918 (4), r11153 F6 / F7): every timer server.js arms and every step of the listen that reads the live set and can
 //      remove, end, unlink or drop is a row — on the roads' fact, or named with why it cannot be reached; a timer line of server.js with
 //      no row is red, and so is a row whose pin is gone; every read of the live set in the removers' files (server.js, src/server/*,
@@ -32,6 +32,13 @@
 //      known (RED without its rule).
 //   ⑦ THE AGED FILES (server.js's own isActive), THE AGENT BROWSERS' END, THE WINDOW ATTACH, THE LAYOUT's SHRINK (F7, F6): each keeps
 //      what belongs to a conversation whose road is open; each RED without the road.
+//   ⑧ 主开发 r11311 (THE SMALL FOLLOW's LEGS, r11273): G2 a record made an orphan while the listing runs (after its folder read, before
+//      the roads are known) has its road once they are known (RED the old condition: a road only once the listing is done); G3 (a) a
+//      re-adoption pass that ends on a throw (its listener's start refused) still marks its records read — an orphan made after it gets
+//      no road (RED the finally taken out); the kept browsers (G6): «not known» said ONCE over two passes, another failure of the read at
+//      each; the list's «carried» reads null (not known) where the read throws (RED the empty set). G2 and G3 (a) reach lateOrphanRoad
+//      through a copy whose ONE edit hands it to the leg (its call in the re-probe's retire is ③'s row). G3 (b) is in ⑤: a record whose
+//      bytes do not parse has its road closed by the pass (RED the bare continue).
 // Run: node scripts/test-live-set-roads.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -169,7 +176,7 @@ try {
     const O = {};
     for (const o of orphans) {
       const sock = `cw-${o.n}-${1793400000000 + o.n}`, id = 'sess-' + sock.slice(3);
-      fs.writeFileSync(path.join(META, sock + '.json.orphan'), JSON.stringify({ webuiSessionId: id, host: o.host, keeperSid: 'k' + o.n, mode: o.mode || 'chat', backend: 'claude', claudeSessionId: o.cid || `c0ffee00-0000-4000-8000-${String(o.n).padStart(12, '0')}`, backendSessionId: o.cid || `c0ffee00-0000-4000-8000-${String(o.n).padStart(12, '0')}`, name: 'paired ' + o.name, browserKey: 'bk-' + o.n, orphanedAt: 1 }));
+      fs.writeFileSync(path.join(META, sock + '.json.orphan'), o.raw != null ? o.raw : JSON.stringify({ webuiSessionId: id, host: o.host, keeperSid: 'k' + o.n, mode: o.mode || 'chat', backend: 'claude', claudeSessionId: o.cid || `c0ffee00-0000-4000-8000-${String(o.n).padStart(12, '0')}`, backendSessionId: o.cid || `c0ffee00-0000-4000-8000-${String(o.n).padStart(12, '0')}`, name: 'paired ' + o.name, browserKey: 'bk-' + o.n, orphanedAt: 1 }));
       if (o.mark) fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify({ childExitCode: null, childExitSignal: null, remote: o.mark }));
       O[o.name] = { id, sock };
     }
@@ -249,9 +256,10 @@ try {
   console.log('⑤ THE RE-ADOPTION CLOSES EACH ROAD ON ITS OWN FACT (r11153 F1, F2, F7): the mark, no road, already live, the machine\'s two exits, re-adopted; a machine gone or on a dial link');
   {
     const ORPH = [{ name: 'marked', n: 71, host: 'live', mark: MARK }, { name: 'noroad', n: 72, host: 'live', mode: 'terminal' }, { name: 'dup', n: 73, host: 'live', cid: 'c0ffee00-0000-4000-8000-0000000000aa' },
-      { name: 'exit3', n: 74, host: 'exit3' }, { name: 'exit4', n: 75, host: 'exit4' }, { name: 'down', n: 76, host: 'down' }, { name: 'gone', n: 77, host: 'nowhere' }, { name: 'dial', n: 78, host: 'dial' }, { name: 'live', n: 79, host: 'live' }];
-    const readoptScene = async (BRm, tag, { early = false } = {}) => {
-      const sc = roadsScene(tag, { BRm, orphans: ORPH });
+      { name: 'exit3', n: 74, host: 'exit3' }, { name: 'exit4', n: 75, host: 'exit4' }, { name: 'down', n: 76, host: 'down' }, { name: 'gone', n: 77, host: 'nowhere' }, { name: 'dial', n: 78, host: 'dial' }, { name: 'live', n: 79, host: 'live' },
+      { name: 'garbled', n: 80, host: 'live', raw: '{"webuiSessionId": "sess-80-' }];   // r11311 (3): bytes that do not parse (r11273 G3 b)
+    const readoptScene = async (BRm, tag, { early = false, orph = ORPH } = {}) => {
+      const sc = roadsScene(tag, { BRm, orphans: orph });
       sc.active.set('sess-dup-live', { claudeSessionId: 'c0ffee00-0000-4000-8000-0000000000aa', name: 'already live' });
       let pass = null, earlyState = null;
       if (early) { pass = withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions())); earlyState = await within(pass, 400); }   // F2: asked before the listing has begun — the tip's pass runs out on empty maps; the cure's waits
@@ -265,7 +273,7 @@ try {
       return { before, after, earlyState };
     };
     const r = await readoptScene(BR, 'readopt');
-    const closed = ['marked', 'noroad', 'dup', 'exit3', 'exit4', 'gone', 'dial', 'live'];
+    const closed = ['marked', 'noroad', 'dup', 'exit3', 'exit4', 'gone', 'dial', 'live', 'garbled'];
     ok(Object.values(r.before).every((x) => x === 'machine'), `before the re-adoption every paired machine's conversation's road is open («machine» × ${Object.keys(r.before).length})`, r.before);
     ok(closed.every((k) => r.after[k] === null) && r.after.down === 'machine', `the re-adoption closes each road on its own fact — kept stopped by its mark, no road brings it back, already live, the machine says its keeper is gone (exit 3, exit 4), re-adopted, a machine no longer among the hosts, a dial link — and keeps open only a machine that did not answer`, r.after);
     const rR = await readoptScene(brCopy('no-readopt-closes', [['closeRoad(orphanIdOf(f, ', 'void (orphanIdOf(f, ', 'all']]), 'readopt-red');
@@ -279,6 +287,11 @@ try {
     const e2R = await readoptScene(brCopy('f2-listing-only', [['  await whenRoadsKnown();   // r10918 / r11153 F2', '  if (roads.listing) await roads.listing.catch(() => { });   // r10918 / r11153 F2']]), 'readopt-early-red', { early: true });
     ok(e2.earlyState === 'late' && e2.after.noroad === null && e2.after.exit3 === null, 'F2: a re-adoption asked before the listing began waits for the roads\' fact (still waiting at 0.4 s; this tip\'s pass runs out in a few ms) — then its closes stand', { early: e2.earlyState, after: e2.after });
     ok(e2R.after.noroad === 'machine' && e2R.after.exit3 === 'machine', 'RED F2 (this tip\'s wait, only on a listing already begun): its closes fall on empty maps and the listing re-opens those roads for the hub\'s life', e2R.after);
+    // 主开发 r11311 (3) — r11273 G3 (b): a record whose bytes do not parse has its road closed by the pass (the scene's «garbled»); RED the
+    // bare continue (the two records alone: no machine is asked)
+    ok(r.before.garbled === 'machine' && r.after.garbled === null, `r11273 G3 (b): a record whose bytes do not parse — listed with its road open («${r.before.garbled}»), closed by the pass (no road brings it back this process)`, { before: r.before.garbled, after: r.after.garbled });
+    const g3bR = await readoptScene(brCopy('g3b-bare-continue', [['    try { meta = JSON.parse(rawMeta); } catch { closeRoad(orphanIdOf(f, null)); continue; }', '    try { meta = JSON.parse(rawMeta); } catch { continue; }']]), 'readopt-g3b-red', { orph: ORPH.filter((o) => o.name === 'garbled' || o.name === 'noroad') });
+    ok(g3bR.after.garbled === 'machine' && g3bR.after.noroad === null, 'RED G3 (b) (the bare continue): the record that does not parse keeps its road open for the hub\'s life — its link, files and try held — while the record beside it is closed', g3bR.after);
   }
 
   console.log('⑥ THE BROWSER KEEPER (r11153 F7, F6): its live keys carry the open roads\' keys; while the holders are not known every lease is carried; the kept browsers\' sweep on the same fact');
@@ -375,6 +388,72 @@ try {
     const shrinkAlive = al ? aliveOf(al[1], (id) => (id === ORPHAN.id ? 'machine' : null))(ORPHAN.id) : null;
     ok(shrinkAlive === true, 'the layout\'s shrink (ws-handler\'s own alive): a window of a conversation whose road is open stays in the layout', { shrinkAlive });
     ok(aliveOf('(sid) => activeSessions.has(sid)', null)(ORPHAN.id) === false, 'RED (this tip\'s alive): that window leaves the layout with no evidence');
+  }
+
+  console.log('⑧ THE SMALL FOLLOW\'s LEGS (主开发 r11311): G2 a record made an orphan during the listing; G3 (a) a pass that ends on a throw; G6 the kept browsers while the roads are not known');
+  {
+    // the product's boot-restore with its lateOrphanRoad handed to the leg — the copy's ONE edit (no behaviour moves); each red adds its own
+    const HAND = ['    readoptOrphanKeeperSessions, probeSockets,', '    readoptOrphanKeeperSessions, lateOrphanRoad, probeSockets,'];
+    const LATE = 'function lateOrphanRoad(f, m) { if (roads.readoptRead) return;';
+    const BRh = brCopy('late-road-handed', [HAND]);
+    const orphanOf = (sc, n) => { const sock = `cw-${n}-${1793400000000 + n}`, id = 'sess-' + sock.slice(3), m = { webuiSessionId: id, host: 'down', keeperSid: 'k' + n, mode: 'chat', backend: 'claude', browserKey: 'bk-' + n, orphanedAt: 1 };
+      fs.writeFileSync(path.join(sc.META, sock + '.json.orphan'), JSON.stringify(m)); sc.api.lateOrphanRoad(sock + '.json.orphan', m); return id; };
+    // G2: the listing's folder read answers with the folder AS IT WAS, then waits — the record made an orphan in between is not in its names.
+    // The record is written only once that read has ANSWERED (asked is not enough: the read runs on the thread pool and could still see it)
+    const duringListing = async (BRm, tag) => {
+      const sc = roadsScene(tag, { BRm });
+      await withPath(() => quietly(() => sc.api.probeSockets()));
+      const rd0 = fs.promises.readdir; let release = () => { }, answered = false; const gate = new Promise((r) => { release = r; });
+      fs.promises.readdir = function (p, ...a) { if (String(p) !== sc.META) return rd0.call(this, p, ...a); const read = rd0.call(this, p, ...a); read.then(() => { answered = true; }, () => { answered = true; }); return gate.then(() => read); };
+      try {
+        await withPath(() => quietly(async () => sc.api.restoreSessions()));
+        for (let i = 0; i < 200 && !answered; i++) await new Promise((r) => setTimeout(r, 2));
+        const id = orphanOf(sc, 83);
+        release();
+        const known = await within(sc.api.whenRoadsKnown(), 1500);
+        return { answered, known: known && known.done, road: sc.api.roadOf(id), key: sc.api.openRoads().keys.has('bk-83') };
+      } finally { release(); fs.promises.readdir = rd0; }
+    };
+    const g2 = await duringListing(BRh, 'g2'), g2R = await duringListing(brCopy('g2-old-condition', [HAND, [LATE, 'function lateOrphanRoad(f, m) { if (!roads.done || roads.readoptRead) return;']]), 'g2-red');
+    ok(g2.answered && g2.known === true && g2.road === 'machine' && g2.key, `r11273 G2: a record made an orphan while the listing runs (after its folder read, before the roads are known) has its road once they are known («${g2.road}», its browser key open)`, g2);
+    ok(g2R.answered && g2R.known === true && g2R.road === null && !g2R.key, 'RED G2 (the old condition: a road only once the listing is done): that record has no road at all until the re-adoption reads it — every remover judges it meanwhile', g2R);
+    // G3 (a): the re-adoption's pass ENDS on a throw before it reads its records (its listener's start refused, placed); then a record made an orphan
+    const AL = require(path.join(REPO, 'src/server/agent-listener.js'));
+    const endedEarly = async (BRm, tag) => {
+      const sc = roadsScene(tag, { BRm, orphans: [{ name: 'down', n: 84, host: 'down' }] });
+      await restoreOf(sc); await within(sc.api.whenRoadsKnown(), 3000);
+      const ready0 = AL.ready; let threw = null;
+      AL.ready = () => Promise.reject(new Error('planted: the agent listener did not start'));
+      try { await withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions())); } catch (e) { threw = e && e.message; } finally { AL.ready = ready0; }
+      const id = orphanOf(sc, 85);
+      return { threw, road: sc.api.roadOf(id), listed: sc.api.roadOf(sc.O.down.id) };
+    };
+    const g3a = await endedEarly(BRh, 'g3a'), g3aR = await endedEarly(brCopy('g3a-no-finally', [HAND, ['  try {   // r11273 G3 (a)', '  {   // r11273 G3 (a)'], ['  } finally { roads.readoptRead = true; }   // r11273 G3 (a)', '  }   // r11273 G3 (a)']]), 'g3a-red');
+    ok(/planted/.test(String(g3a.threw)) && g3a.road === null && g3a.listed === 'machine', `r11273 G3 (a): a re-adoption pass that ends on a throw («${g3a.threw}») still marks its records read — a record made an orphan after it gets no road (the listed one stays open: its machine not asked)`, g3a);
+    ok(/planted/.test(String(g3aR.threw)) && g3aR.road === 'machine', 'RED G3 (a) (the finally taken out): the pass that ended early never says it read its records — every later orphan gets a road nothing of this process closes', g3aR);
+    // G6: the kept browsers while the roads are not known (the wiring's throw, code «roads-not-known»), then another failure of the read
+    const KSP = path.join(REPO, 'src/server/browser-kept.js'), KSRC = fs.readFileSync(KSP, 'utf8');
+    const keptRun = async (KSm, tag) => {
+      const dataDir = path.join(DIR, 'kept-' + tag); fs.mkdirSync(dataDir, { recursive: true });
+      const notKnownYet = () => Object.assign(new Error('the roads into the live set are not known yet this start'), { code: 'roads-not-known' });
+      let fault = notKnownYet(); const lines = [];
+      const st = KSm.create({ dataDir, keeper: () => ({ ephemeralFor: () => ({ live: false, state: 'stopped' }), profileDirRegistered: () => false, registeredDirs: () => [] }), liveKeys: () => { throw fault; },
+        bindings: { keys: () => new Set(), conversationOf: () => null }, listFolders: async () => ({ ok: true, dirs: [], regs: [] }), sweepEveryMs: 0,
+        log: { log() { }, info() { }, error() { }, warn: (...a) => lines.push(a.join(' ')) }, execFileImpl: (c, a, o, cb) => { setImmediate(() => cb(null, '', '')); return { on() { }, kill() { } }; } });
+      try {
+        st.noteStop('bk-0000c0de', { why: 'turn-idle', hasDir: false, tabs: [{ url: 'https://example.org/', title: 'kept' }] });   // a tabs-only row (no folder and no tab: no row)
+        const said = () => lines.filter((l) => /the live sessions could not be listed/.test(l)).length;
+        await st.sweep(); await st.sweep(); const notKnown = said();
+        fault = new Error('planted: the live set could not be read'); await st.sweep(); await st.sweep(); const other = said() - notKnown;
+        fault = notKnownYet(); const row = (st.list() || []).find((x) => x.browserKey === 'bk-0000c0de');
+        return { notKnown, other, carried: row ? row.carried : 'no row' };
+      } finally { try { st.shutdown(); } catch { } }
+    };
+    const kept = await keptRun(require(KSP), 'cure');
+    const keptR = await keptRun(M.load('src/server/browser-kept.js', editAnchor(editAnchor(KSRC, "{ if (e && e.code === 'roads-not-known') { if (roadsUnknownSaid) return; roadsUnknownSaid = true; } log.warn?.(", '{ log.warn?.(', 'src/server/browser-kept.js'), 'catch { carried = null; }   // r11273 G6 (b)', 'catch { }   // r11273 G6 (b)', 'src/server/browser-kept.js'), 'g6-release'), 'red');
+    ok(kept.notKnown === 1 && kept.other >= 2, `r11273 G6 (a): «the roads … not known yet» said ONCE over two passes (${kept.notKnown}); another failure of the read said at each pass (${kept.other} over two)`, kept);
+    ok(kept.carried === null, `r11273 G6 (b): the panel's row reads «carried» NOT KNOWN (${kept.carried}) while the read throws — never «not carried»`, kept);
+    ok(keptR.notKnown >= 2 && keptR.carried === false, 'RED (the release\'s read: said at each pass, the throw taken as the empty set): «not known» said again and again, and the row reads «not carried» — a kept folder of a conversation that may still come back read as nobody\'s', keptR);
   }
 
   console.log('③ THE CENSUS: every timer of server.js and every remover of the listen — on the roads, or named with why it cannot be reached');
