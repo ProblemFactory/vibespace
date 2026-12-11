@@ -27,6 +27,10 @@
 //   §2g r11322 THE FOLLOW: F1 through the REAL child (a walk refused before it learned the whole set keeps the row MOVING — no split);
 //      F2 (the real child's unreadable record beside an act: finish-members; each new code's own sentence at CHECK; no «press again» in
 //      FINISH's unknown cell for a code no press clears); F3 (c) the D7 tie in both orders of the rows.
+//   §2h r11328 THE TRAIN UNIT: the moving row's checked (beginMove's one write; the seam refuses a member only the check found, while
+//      moving and cut; settle tests it live; land drops it); a member's refusal names its parent (judge and seam, titled and untitled);
+//      (a) index-busy vs the standing index-not-read, (c) index-absent's press, (d) no «not moved» beside «cut partway», 5 link — each in
+//      its cell; (e) through the REAL child: a cut that moved nothing and a record gone bad since goes BACK; 8 the three wirings.
 //   §3 THE READ DOOR (src/server/cli-usage-door.js): a person's read of an account a move names is refused by name (account-moving);
 //      readingNow is null with no read in flight.
 // Run: node scripts/test-conversation-move.mjs
@@ -672,7 +676,7 @@ console.log('§2g r11322 THE FOLLOW: a walk that did not finish never sends the 
   const ix = path.join(W.store(S), 'conversation_summaries.db'); fs.unlinkSync(ix); fs.mkdirSync(ix);   // the index cannot be opened now
   const r = await W.J.move({ backend: B, id: A, to: T });
   const row = W.H.rowOf(B, A);
-  ok(r.ok === false && !!row && row.state === 'moving' && W.has(T, G).db && W.has(S, A).db && r.said === 'Its folder\'s index cannot be read, so its sub-agents cannot be told. The move was cut partway. Press Switch billing again to finish it; until then it cannot be resumed.', 'F1: a walk refused before it learned the whole set — the row STAYS MOVING (G under the target, A on the source), never back: no split (RED at 491168355: back on Work S with G under Home T)', { r, row });
+  ok(r.ok === false && !!row && row.state === 'moving' && W.has(T, G).db && W.has(S, A).db && r.said === 'Its folder\'s index cannot be read, so its sub-agents cannot be told. The move that was cut stays unfinished; until it is finished it cannot be resumed.', 'F1: a walk refused before it learned the whole set — the row STAYS MOVING (G under the target, A on the source), never back: no split (RED at 491168355: back on Work S with G under Home T); r11328 (a): an index that stands unreadable says no «press again»', { r, row });
 }
 {
   // F2 through the REAL child: a record of its sub-agents that is not a record, beside an act of the move — the exact finish-members sentence
@@ -689,7 +693,7 @@ console.log('§2g r11322 THE FOLLOW: a walk that did not finish never sends the 
   // F2 at CHECK: each new code names its door in a sentence of its own, never only «The move did not happen»
   for (const [code, words] of [
     ['sub-agent-record-unread', 'A record of its sub-agents in its history cannot be read, so it cannot be moved whole. It stays on Work S.'],
-    ['sub-agent-list-failed', 'The list of its sub-agents could not be read just now, so it was not moved. Try again in a minute. It stays on Work S.'],
+    ['sub-agent-list-failed', 'The list of its sub-agents could not be read just now. Try again in a minute. It stays on Work S.'],   // r11328 (d): no «not moved»
   ]) {
     const A = ID();
     const { J } = judge('f2-check-' + code, { child: (args) => ({ ok: false, code, said: 'the list', mode: args[1], under: 'none' }) });
@@ -715,6 +719,88 @@ console.log('§2g r11322 THE FOLLOW: a walk that did not finish never sends the 
     const row = H.rowOf(B, M);
     ok(!!row && row.memberOf === A2 && row.holder === U, `F3 (c): a member two rows name answers the row whose move began LATER (its \`at\`) — the later row written ${laterFirst ? 'first' : 'second'}`, row);
   }
+}
+
+console.log('§2h r11328 THE TRAIN UNIT: the moving row names every member the check found; the seam and settle read them; the parent named; the words that stand; the wirings');
+{
+  // 1 + 2: a FIRST move — its member M only the CHECK found — the moving row names it, in beginMove's ONE write; the seam refuses M while
+  // the move runs and while it stays cut; land drops it
+  const A = ID(), M = ID(); let seen = null, n = 0;
+  const { J, H, d } = judge('checked', { child: (args) => { if (args[1] === 'CHECK') return { ...CHECKED(args), ids: [M] }; seen = CH.shared().rowOf(B, A); return ++n === 1 ? { ok: false, code: 'io', said: 'cut', step: 'move', mode: 'MOVE', under: 'this' } : { ok: true, moved: true, ids: [M], mode: args[1], under: 'this' }; } });
+  const file = path.join(d, 'conversation-holders.json');
+  const w = countWrites(file);
+  const cut = await J.move({ backend: B, id: A, to: T });
+  w.stop();
+  const seam = RS.heldAccountOf(B, M, [stoppedRow(M, S)]);
+  ok(cut.code === 'unfinished' && !!seen && seen.state === 'moving' && JSON.stringify(seen.checked) === JSON.stringify([M]) && w.n === 2, '1: the moving row names the member the check found, written in beginMove\'s one write (the cut press writes twice: the row, then its said) (RED at f77cefb81: no checked)', { seen, writes: w.n });
+  ok(!!seam && seam.code === 'conversation-moving', '2: the seam refuses that member while the move stays cut — never started under the move (RED at f77cefb81: no row named it)', seam);
+  const fin = await J.move({ backend: B, id: A, to: T });
+  ok(fin.ok === true && H.rowOf(B, A).checked === null && JSON.stringify(H.rowOf(B, A).set) === JSON.stringify([M]), '1: land drops checked and writes set from the answer', H.rowOf(B, A));
+}
+{
+  // 3: settle's live test reads checked — a first move's member running as its own conversation holds the FINISH
+  const A = ID(), M = ID(); const sessions = new Map(); let n = 0;
+  const { J, H, calls } = judge('checked-live', { opts: { activeSessions: sessions }, child: (args) => { if (args[1] === 'CHECK') return { ...CHECKED(args), ids: [M] }; return ++n === 1 ? { ok: false, code: 'io', said: 'cut', step: 'move', mode: 'MOVE', under: 'this' } : { ok: true, moved: true, ids: [M], mode: args[1], under: 'this' }; } });
+  await J.move({ backend: B, id: A, to: T });
+  sessions.set('sess-m', { backend: B, backendSessionId: M });
+  const r = await J.move({ backend: B, id: A, to: T });
+  ok(r.code === 'member-running' && !calls.child.some((x) => x[1] === 'FINISH') && H.rowOf(B, A).state === 'moving', '3: settle tests a first move\'s member live (checked) — no FINISH under it (RED at f77cefb81: FINISH ran)', r);
+}
+{
+  // 4: a member's refusal names its PARENT by the list's title — at the seam while the parent moves, and at the judge for the member's own press
+  const A = ID(), M = ID();
+  const { J, H } = judge('parent-named', { child: carrying(M), opts: { titleOf: (b, id) => (id === A ? 'Parent study' : '') } });
+  await J.move({ backend: B, id: A, to: T });
+  const p = await J.move({ backend: B, id: M, to: S });
+  ok(p.code === 'is-sub-agent' && p.said === 'This is a sub-agent of «Parent study»: move that conversation, and it comes along.', '4: the press on a member names its parent by its title (RED at f77cefb81: «another conversation»)', p);
+  await H.beginMove(B, A, { from: T, to: S });
+  RS.sweepMerge([{ status: 'stopped', backend: B, backendSessionId: A, sessionId: A, name: 'Parent study', accountId: T }], []);
+  const seam = RS.heldAccountOf(B, M, [stoppedRow(M, S)]);
+  ok(!!seam && seam.code === 'conversation-moving' && seam.refuse === 'This is a sub-agent of «Parent study», whose move is not finished: press Switch billing on that conversation to finish it.' && !!seam.i18n && seam.i18n.params.parent === 'Parent study', '4: while the parent moves, the seam\'s words for its member name the parent as the one to press, its key and params for the page (RED at f77cefb81: «This conversation\'s move …»)', seam);
+  RS.sweepMerge([{ status: 'stopped', backend: B, backendSessionId: A, sessionId: A, name: '', accountId: T }], []);
+  const seam2 = RS.heldAccountOf(B, M, [stoppedRow(M, S)]);
+  ok(!!seam2 && seam2.refuse === 'This is a sub-agent of another conversation whose move is not finished: press Switch billing on that conversation to finish it.' && !seam2.refuse.includes(A), '4: a parent with no title is «another conversation» — never its id', seam2);
+  RS.sweepMerge([], []);
+}
+{
+  // (a), (c), (d), 5: each code's own sentence where it stands — CHECK, FINISH «this» and FINISH «unknown»
+  const at = async (code, mode, under) => { const A = ID(); const { J } = judge('words-' + code + '-' + mode + '-' + under, { child: (args) => (args[1] === 'CHECK' ? (mode === 'CHECK' ? { ok: false, code, said: 'x', mode: 'CHECK', under: 'none' } : CHECKED(args)) : args[1] === 'MOVE' ? { ok: false, code: 'io', said: 'cut', step: 'move', mode: 'MOVE', under: 'this' } : { ok: false, code, said: 'x', mode: 'FINISH', under }) }); const r = await J.move({ backend: B, id: A, to: T }); return mode === 'CHECK' ? r : J.move({ backend: B, id: A, to: T }); };
+  const busy = await at('index-busy', 'CHECK');
+  ok(busy.said === 'Its folder\'s index could not be read just now, so its sub-agents cannot be told. Try again in a minute. It stays on Work S.', '(a): index-busy at CHECK — the moment\'s failure and its door (RED at f77cefb81: «The move did not happen.»)', busy);
+  const busyThis = await at('index-busy', 'FINISH', 'this');
+  ok(busyThis.said === 'The move was cut partway and cannot be finished yet. Press Switch billing again later; until it is finished it cannot be resumed.', '(a): index-busy in FINISH «this» keeps «press again later» (the moment passes)', busyThis);
+  const standUnknown = await at('index-not-read', 'FINISH', 'unknown');
+  ok(standUnknown.said === 'Its folder\'s index cannot be read, so its sub-agents cannot be told. The move that was cut stays unfinished; until it is finished it cannot be resumed.' && !/press/i.test(standUnknown.said), '(a): the index that STANDS unreadable in FINISH «unknown» — no «press again» (RED at f77cefb81: «… Press Switch billing again to finish it …»)', standUnknown);
+  const absent = await at('index-absent', 'CHECK');
+  ok(absent.said === 'Work S has no index of its conversations yet, so its sub-agents cannot be told. Once it has one, press Switch billing again. It stays on Work S.', '(c): index-absent names the press that finishes it once that account has an index (RED at f77cefb81)', absent);
+  const absentThis = await at('index-absent', 'FINISH', 'this');
+  ok(absentThis.said === 'Work S has no index of its conversations yet, so the move that was cut cannot be finished now. Part of it stands on Home T; once Work S has one, press Switch billing again.', '(c): …and in FINISH «this»', absentThis);
+  const failed = await at('sub-agent-list-failed', 'FINISH', 'unknown');
+  ok(!failed.said.includes('not moved') && failed.said.startsWith('The list of its sub-agents could not be read just now. Try again in a minute. The move was cut partway.'), '(d): no «so it was not moved» beside «the move was cut partway» (RED at f77cefb81)', failed);
+  const link = await at('link', 'CHECK');
+  ok(link.said === 'A folder or file of this conversation is a link, so VibeSpace does not move it. It stays on Work S.', '5: a link names itself at CHECK (RED at f77cefb81: «The move did not happen.»)', link);
+}
+{
+  // (e) through the REAL child: a cut that moved NOTHING and a record gone bad since — the row goes BACK and the conversation can be resumed
+  const W = realWorld('e-back'); const A = ID(), A1 = ID();
+  W.conv(A, { subs: [A1] }); W.conv(A1, { parent: A, depth: 1 });
+  await W.H.beginMove(B, A, { from: S, to: T });   // the cut: nothing moved
+  fs.writeFileSync(path.join(W.store(S), 'brain', A, '.system_generated', 'subagents', A1 + '.json'), 'not a record');   // gone bad since
+  const r = await W.J.move({ backend: B, id: A, to: T });
+  const row = W.H.rowOf(B, A), seam = RS.heldAccountOf(B, A, [stoppedRow(A, S)]);
+  ok(r.ok === false && row.state === 'held' && row.holder === S && !!seam && seam.accountId === S && W.has(S, A).db && W.has(S, A1).db, '(e): the lists\' refusal after the whole set is known proves «none» — the row goes BACK on Work S and the conversation resumes there (RED at f77cefb81: the row kept moving, never resumable)', { r, row, seam });
+}
+{
+  // 8: THE THREE WIRINGS, read in the source the hub runs (each one line; each leg red when its line is gone — the red control mutates them)
+  const routes = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.js'), 'utf8');
+  const del = routes.indexOf("app.delete('/api/accounts/:id'"), fence = routes.indexOf('removalFenceOf(req.params.id)', del), firstAct = routes.indexOf('accounts.get(req.params.id)', del);
+  ok(del > 0 && fence > del && fence < firstAct && /if \(f\) return res\.status\(409\)/.test(routes.slice(fence, firstAct)), '8 (i): DELETE /api/accounts/:id asks the removal fence FIRST and answers 409 by its words', { del, fence, firstAct });
+  const wc = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
+  const fk = /const flightKey = `\$\{backend\}\|\$\{data\.hostId \|\| ''\}\|\$\{data\.resumeId\}`;/.test(wc), rk = /function resumeInFlight\(backend, id, hostId = ''\) \{ return !!liveInFlight && liveInFlight\.has\(`\$\{backend\}\|\$\{hostId \|\| ''\}\|\$\{id\}`\); \}/.test(wc);
+  ok(fk && rk, '8 (ii): the resume guard\'s flightKey and resumeInFlight\'s key are ONE shape — backend|host|id', { fk, rk });
+  const mv = routes.indexOf("app.post('/api/accounts/conversation-move'"), bc = routes.indexOf("broadcastAll({ type: 'conversation-moved'", mv);
+  const appJs = fs.readFileSync(path.join(REPO, 'src/lib/app.js'), 'utf8');
+  ok(mv > 0 && bc > mv && /if \(msg\.type === 'conversation-moved'\) this\.sidebar\?\.refresh\?\.\(\)/.test(appJs), '8 (iii): the move route broadcasts conversation-moved and every page\'s handler reads its list again', { mv, bc });
 }
 
 console.log('§3 THE READ DOOR: no read of an account a move names starts');

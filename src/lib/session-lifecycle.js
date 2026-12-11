@@ -1776,7 +1776,10 @@ export function installSessionLifecycle(App, ctx = {}) {
     const savedAcct = !live?.webuiId
       ? this.sidebar?.getSessionConfig?.(`${backend}:${backendSessionId}`)?.account : null;
     // r11128 R5: a stopped conversation of an account-bound harness is on the account that HOLDS it — its list row's (the holder record first)
-    const heldAcct = !live?.webuiId && accountBound(backend) && !live?.host ? keptAccountOf(this.sidebar?._allSessions, backend, backendSessionId) : null;
+    // r11328 7 (D11): a window whose session object is missing (a stopped one) names its machine in its SPEC — a paired machine's stopped
+    // Antigravity window never posts to this hub's local move route
+    const hostOfSwitch = live?.host || spec.hostId || spec.host || null;
+    const heldAcct = !live?.webuiId && accountBound(backend) && !hostOfSwitch ? keptAccountOf(this.sidebar?._allSessions, backend, backendSessionId) : null;
     // r11158 hunt: a row's own accountId is the current one only while the hub runs it — a stopped bound row now keeps its account on the
     // page ('subscription' = the machine's login ⇒ the CLI-login line is ticked, not nothing), read through heldAcct above
     // r11177 K7: where the row names its holder, the holder IS the tick and nothing else is read (the machine's login ⇒ the CLI-login line)
@@ -1790,7 +1793,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       // its files (POST /api/accounts/conversation-move), never a restart on an account whose store does not hold it. A RUNNING one is refused
       // by name BEFORE anything is ended; a stopped one is moved and stays a stopped history the person resumes. The route proves everything
       // again by itself (this refusal is a courtesy)
-      if (accountBound(backend) && !live?.host) {
+      if (accountBound(backend) && !hostOfSwitch) {
         if (live?.webuiId) { showToast(t('It is running — stop it, then move it to another account.'), { type: 'error' }); return; }
         const go = await showConfirmDialog({
           title: t('Move this conversation to “{name}”?', { name: label }),

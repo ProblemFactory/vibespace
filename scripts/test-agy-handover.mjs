@@ -34,6 +34,8 @@
 //      r11322 THE FOLLOW: F1 a walk refused before it learned the whole set says «unknown» in FINISH (never «none»); F2 a record that is not a
 //      record, a link, a list that is not a folder — sub-agent-record-unread; F3 (a) carried entries that are no id (bad-args, nothing outside
 //      touched), (b) carried + index children together over 200, (d) children-too-deep; F4 the bound at ONE run (stand-in files).
+//   ⑭ r11328: (a) an index busy at that moment («index-busy») told from one that stands unreadable; (b) a link loop on the list stands
+//      (sub-agent-record-unread); (e) a refusal of the lists proves «none» in FINISH; 5 a brain folder that is a link refused before the read.
 // NOT HERE: two stores on different file systems (`different-storage`) — one scratch folder is one file system.
 // Run: node scripts/test-agy-handover.mjs
 import fs from 'node:fs';
@@ -460,13 +462,19 @@ for (const [what, prep, tag] of [
   // read; nothing outside the two stores is touched
   const W = world('second-bad-ids'); keepTokens(W);
   const { P } = landed(W);
+  // r11328 (f): watch where each entry WOULD land if a store's folders joined it — <store>/x and <store>/x.db for «../x», <store>/brain/a/b
+  // and <store>/conversations/a/b.db for «a/b» — planted under the leaving store T, and looked for under S
+  const wouldT = [path.join(STORE(W.T), 'x'), path.join(STORE(W.T), 'x.db'), path.join(STORE(W.T), 'brain', 'a', 'b'), path.join(STORE(W.T), 'conversations', 'a', 'b.db')];
+  for (const f of wouldT) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 'k'); }
+  const wouldS = [path.join(STORE(W.S), 'x'), path.join(STORE(W.S), 'x.db'), path.join(STORE(W.S), 'brain', 'a', 'b'), path.join(STORE(W.S), 'conversations', 'a', 'b.db')];
   const near = path.join(path.dirname(W.S.root), 'x'); fs.mkdirSync(path.join(near, 'brain'), { recursive: true }); fs.writeFileSync(path.join(near, 'keep'), 'k');
   const before = JSON.stringify(fs.readdirSync(path.dirname(W.S.root)).sort());
   for (const bad of [['../x'], ['a/b'], ['.'], [42], [null], [P.slice(0, 35)]]) {
     const r = run('MOVE', backArgs(W, P, bad));
     ok(r.ok === false && r.code === 'bad-args' && whole(W.T, P), `F3 (a): carried ${JSON.stringify(bad)} refused «bad-args», nothing moved`, r);
   }
-  ok(JSON.stringify(fs.readdirSync(path.dirname(W.S.root)).sort()) === before && fs.readFileSync(path.join(near, 'keep'), 'utf8') === 'k' && fs.readdirSync(path.join(near, 'brain')).length === 0, 'F3 (a): nothing outside the two stores was touched', fs.readdirSync(path.dirname(W.S.root)));
+  ok(JSON.stringify(fs.readdirSync(path.dirname(W.S.root)).sort()) === before && fs.readFileSync(path.join(near, 'keep'), 'utf8') === 'k' && fs.readdirSync(path.join(near, 'brain')).length === 0
+    && wouldT.every((f) => fs.readFileSync(f, 'utf8') === 'k') && wouldS.every((f) => !fs.existsSync(f)), 'F3 (a) / r11328 (f): nothing touched — not where those entries WOULD land under either store, nor beside the stores', { wouldT: wouldT.map((f) => fs.existsSync(f)), wouldS: wouldS.map((f) => fs.existsSync(f)) });
 }
 {
   // r11322 F3 (d): children-too-deep had no leg — a chain five levels below the conversation (the bound is four)
@@ -545,6 +553,47 @@ for (const [code, rows] of [['member-own-conversation', (C) => [{ id: C }]], ['m
   ok(f.ok === false && f.code === 'index-not-read' && f.under === 'unknown' && whole(W.T, G) && whole(W.S, P), 'r11322 F1: a walk that refused before it learned the whole set says «unknown» in FINISH, never «none» — the row stays moving, G stays under the target, nothing goes back (RED at 491168355: «none», the table sends it back: the split)', f);
   const m = run('MOVE', args(W, P));
   ok(m.ok === false && m.code === 'index-not-read' && m.under !== 'unknown', 'F1 is FINISH\'s alone: MOVE and CHECK keep what they read (nothing of a first run stands before its first rename)', m);
+}
+
+console.log('⑭ r11328 THE TRAIN UNIT: (a) the busy index told from the unreadable one; (b) a standing errno; (e) a refusal of the lists proves «none»; 5 a brain link refused before the read');
+{
+  // (a) a moment's failure of the index: another connection holds it EXCLUSIVE while the child reads (SQLite «busy») — index-busy, never the
+  // standing index-not-read (a folder in its place: ② above)
+  const W = world('index-busy'); keepTokens(W);
+  const P = ID(); conv(W.S, P); index(W.S, [{ id: P }]);
+  const lock = new DatabaseSync(path.join(STORE(W.S), 'conversation_summaries.db')); lock.exec('BEGIN EXCLUSIVE');
+  let r = null; try { r = run('CHECK', args(W, P)); } finally { try { lock.exec('COMMIT'); } catch { } lock.close(); }
+  ok(r.ok === false && r.code === 'index-busy' && r.under === 'none' && whole(W.S, P), '(a): an index busy at that moment refuses «index-busy» (its words say «just now … try again») — never the standing «index-not-read» (RED at f77cefb81: index-not-read)', r);
+  const r2 = run('CHECK', args(W, P));
+  ok(r2.ok === true, '(a): the lock gone, the same CHECK passes — the moment passed', r2);
+}
+{
+  // (b) a link loop on the list of its sub-agents is a STANDING error (ELOOP): sub-agent-record-unread, never «try again in a minute»
+  const W = world('list-eloop'); keepTokens(W);
+  const { P, m1 } = landed(W);
+  const sa = path.join(STORE(W.T), 'brain', P, '.system_generated', 'subagents'); fs.rmSync(sa, { recursive: true }); fs.symlinkSync(sa, sa);   // a link to itself
+  const r = run('MOVE', backArgs(W, P, m1.ids));
+  ok(r.ok === false && r.code === 'sub-agent-record-unread' && whole(W.T, P), '(b): a link loop on the list (ELOOP) stands — «sub-agent-record-unread», nothing moved (RED at f77cefb81: sub-agent-list-failed, «try again in a minute»)', r);
+}
+{
+  // (e) a cut that moved NOTHING and a record gone bad since: the lists' refusal comes after the whole set is known — «none» is proven, the
+  // row may go back (as before the follow); only a refusal raised before the set is complete is a partial walk's «unknown»
+  const W = world('e-none'); keepTokens(W);
+  const { P, C, m1 } = landed(W);
+  fs.writeFileSync(path.join(STORE(W.T), 'brain', P, '.system_generated', 'subagents', C[0] + '.json'), 'not a record');   // gone bad since
+  const f = run('FINISH', backArgs(W, P, m1.ids));   // the cut moved nothing (T → S)
+  ok(f.ok === false && f.code === 'sub-agent-record-unread' && f.under === 'none' && whole(W.T, P) && whole(W.T, C[0]), '(e): FINISH refused by a list after the whole set is known, nothing of the move standing — «none» (the row goes back and can be resumed) (RED at f77cefb81: «unknown», the row kept moving for good)', f);
+}
+{
+  // 5: a brain folder that is a LINK is refused before anything reads through it — the folder it points to names a sub-agent nobody carries
+  const W = world('brain-link'); keepTokens(W);
+  const { P, m1 } = landed(W);
+  const real = path.join(path.dirname(W.T.root), 'elsewhere-brain'); fs.renameSync(path.join(STORE(W.T), 'brain', P), real);
+  const X = ID();
+  fs.mkdirSync(path.join(real, '.system_generated', 'subagents'), { recursive: true }); fs.writeFileSync(path.join(real, '.system_generated', 'subagents', X + '.json'), JSON.stringify({ conversationId: X }));
+  fs.symlinkSync(real, path.join(STORE(W.T), 'brain', P));
+  const r = run('MOVE', backArgs(W, P, m1.ids));
+  ok(r.ok === false && r.code === 'link' && fs.lstatSync(path.join(STORE(W.T), 'brain', P)).isSymbolicLink(), '5: a brain folder that is a link refuses «link» before its list is read through it (RED at f77cefb81: read through — «sub-agent-not-indexed» for the id it named)', r);
 }
 
 console.log('⑦ THE SIGN-IN FILE: never named, never touched');
