@@ -131,6 +131,7 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
   'bl-vault': Object.freeze([
     [0, 0, 0],   // 2026-12-11, set by lane bl-ci for lane bl-vault, 主开发 r11270: the lane's first entry — its block empty (a move is never a lane's first entry: ratchetMoves reads a move only where both lanes have an entry before it)
     [12, 3, 12, { move: 'r11270', from: 'bl-ci' }],   // 2026-12-11, set by lane bl-ci for lane bl-vault, 主开发 r11270: twelve rows moved in from lane bl-ci's block, every count as it stood — a RISE BY A MOVE (the two blocks' sums equal before and after)
+    [0, 0, 0],   // 2026-12-11, lane bl-vault, 主开发 r11295: the slice — the twelve suites' three hub and twelve Chrome starts through the one scrub, each naming its suite's own temp folder (scratchDir, 0700): the lane's block is empty
   ]),
 });
 // THE SECOND LAW's RATCHET [rows, starts with no temp folder of their own], ONE A LANE, an entry a line, NEVER rising but by a MOVE (the same form)
