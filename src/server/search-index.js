@@ -37,6 +37,7 @@ const REASON = Object.freeze({ OFF: 'not-started', STARTING: 'starting', NO_SQLI
 const NETWORK_FS = new Set([0x6969 /* nfs */, 0xff534d42 /* cifs */, 0xfe534d42 /* smb2 */, 0x65735546 /* fuse */, 0x517b /* smb */, 0x564c /* ncp */]);
 const LIVE_QUEUE_MAX = 10000;
 const MOVES_MAX = 256;
+const TYPED_STEPS_A_WALK = 1000;   // row B-8685 (主开发 r11257 V4): the one-time pass's steps a backfill walk at most (TYPED_STEP rowids each: a table of 20 000 000 rows)
 const MOVE_TRIES = 5;   // 主开发 r11151 T3: a conversation's row moves refused this many flushes in a row are left to the backfill, said   // E7 step four unit A (S1): a conversation's row moves held for the next flush (card-lines' KEYS_MAX a landing)
 
 /** The index's directory: LOCAL disk, one per data/ REAL path (the usage index's rule). */
@@ -331,6 +332,8 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   // ── (1) THE BACKFILL ──
   const lagMs = () => new Promise((r) => { const t0 = performance.now(); setImmediate(() => r(performance.now() - t0)); });
   const sleep = (ms) => new Promise((r) => { const t = setTimeout(r, ms); t.unref?.(); });
+  // r11257 V2: the live conversations as they stand NOW («host|sid»), read by each step of the one-time pass
+  const liveKeys = () => { const out = []; try { for (const s of activeSessions().values()) { const sid = sidOf(s); if (sid) out.push((s.host || '') + '|' + sid); } } catch { } return out; };
   async function backfill({ reason: why = 'tick' } = {}) {
     if (walking) return walking;
     walking = (async () => {
@@ -353,8 +356,19 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
         // idle pacing: yield every conversation, back off while the loop lags
         for (let i = 0; i < 20 && (await lagMs()) > 50; i++) await sleep(250);
       }
-      // row B-8685: the rows ALREADY doubled before this cure — once, bounded a pass, off the loop (the worker), never a live conversation
-      if (!typedSwept && gen === buildGen) { try { const r = await call('healTypedAll', { live: [...live] }); if (r) { counts.typedHealed = (counts.typedHealed || 0) + (r.healed || 0); if (r.done) typedSwept = true; } } catch { } }
+      // row B-8685: the rows ALREADY doubled before this cure — ONCE, by the worker (off the loop), never a live conversation. 主开发 r11257:
+      // in STEPS, each one call of the worker's line (a person's search is answered between two, V4); the live set read RIGHT BEFORE each
+      // step, never the walk's start (a conversation resumed during a long walk is live, V2); a doubled conversation skipped as live is owed
+      // and the pass is done only once none is (V1) — at most TYPED_STEPS_A_WALK steps a walk, paced like the walk
+      for (let i = 0; i < TYPED_STEPS_A_WALK && !typedSwept && gen === buildGen && st !== 'closed' && st !== 'disabled'; i++) {
+        let r = null;
+        try { r = await call('healTypedAll', { live: liveKeys() }); } catch { r = null; }
+        if (!r) break;
+        counts.typedHealed = (counts.typedHealed || 0) + (r.healed || 0);
+        if (r.done) typedSwept = true;
+        if (r.waits) break;   // only live conversations are owed: the next walk asks again
+        for (let j = 0; j < 20 && (await lagMs()) > 50; j++) await sleep(250);
+      }
       try { await call('sweepArtifacts', {}); } catch { }
       if (gen === buildGen && st !== 'closed' && st !== 'disabled') { // cure 2: a walk a Rebuild overtook, or one broken off, built nothing
         try { await call('noteBuild', { at: now() }); } catch { }
