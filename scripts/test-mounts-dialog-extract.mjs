@@ -44,6 +44,11 @@ import { scratch, freePort, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from 
 import { gitEnvFrom } from './git-env.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE ONE SCRUB of this suite's browser start
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): the start's own temp folder
+// B-1279 slice 4 (主开发 r11298, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-mounts-dialog-extract'); fs.chmodSync(SCRUB_TMP, 0o700);
 const require = createRequire(import.meta.url);
 
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -263,9 +268,10 @@ catch (e) { ok(false, 'the control bundle builds', String(e.stderr || e.message)
 fs.writeFileSync(path.join(D, 't-old.html'), fs.readFileSync(path.join(D, 't.html'), 'utf-8').replace(path.join(D, 'b.js'), path.join(D, 'b-old.js')));
 
 const CDP_PORT = await freePort();
+// B-1279 slice 4 (主开发 r11298, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox',
   '--disable-dev-shm-usage', '--hide-scrollbars', '--force-device-scale-factor=1', '--window-size=900,1400',
-  '--allow-file-access-from-files', `--user-data-dir=${PROFILE}`, 'about:blank'], { stdio: 'ignore' });
+  '--allow-file-access-from-files', `--user-data-dir=${PROFILE}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
 const WebSocket = require('ws');
 let target = null;
 target = await waitPageTarget(CDP_PORT, { polls: 60, everyMs: 250 }); // B-fcae: the one waiter (a miss always waits)
