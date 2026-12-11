@@ -402,7 +402,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
       // READ-THROUGH to the archive (triage §13 rule 5): housekeeping must
       // never turn an id somebody holds into a 404
       const rec = jm.archivedById(req.params.id);
-      if (rec) return void tailOf(rec).then((lt) => { if (lt && lt.left) return; res.json({ job: { ...jm.snapshotArchived(rec, { tail, logRead: lt }), access: rec.access, interaction: rec.interaction, runs: runsWhole(rec), vaultUses: vaultUsesOf(rec) } }); }).catch(failed);
+      if (rec) return void tailOf(rec).then((lt0) => { if (lt0 && lt0.left) return; const { rec: now, logRead: lt } = jm.archivedAfterRead(rec, lt0); res.json({ job: { ...jm.snapshotArchived(now, { tail, logRead: lt }), access: now.access, interaction: now.interaction, runs: runsWhole(now), vaultUses: vaultUsesOf(now) } }); }).catch(failed);   // r11226 S4: built from what stands after the read
       return res.status(jm._unread && jm._unread.store ? 503 : 404).json(jm._unread && jm._unread.store ? unreadAnswer() : { error: 'no such job' });   // B-f276 cure r1: never «no such job» while the records are unread
     }
     tailOf(job).then((lt) => { if (lt && lt.left) return; res.json({ job: { ...enrichPublished(jm.snapshot(job, { tail, logRead: lt }), job), access: job.access, interaction: job.interaction, runs: runsWhole(job), vaultUses: vaultUsesOf(job) } }); }).catch(failed);

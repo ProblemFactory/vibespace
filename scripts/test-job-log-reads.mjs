@@ -107,6 +107,10 @@ const C = {
   keepAfterClear: copy([['      if (clearMarkOf(job) !== clear0 || coveredByClear(job, run)) return;   // MUST A: cleared while it was out — nothing kept\n', '      // MUTANT (this tip 7678a7119): a clear met while the read was out is not looked at\n']]),
   noBound: copy([['bound = boundMs != null ? boundMs : (this.d.logReadBoundMs || LOG_READ_BOUND_MS);', 'bound = 1e9;   // MUTANT (this tip): no bound']]),
   noCap: copy([['    const most = this.d.logReadsOutMax || LOG_READS_OUT_MAX;\n', '    const most = Infinity;   // MUTANT (this tip): no count across jobs\n']]),
+  firstStamp: copy([['const coveredByClear = (job, run) => { const m = clearMarkOf(job); return m > 0 && !((Number(run && run.startedAt) || 0) > m); };', 'const coveredByClear = (job, run) => !!(job && job.clearedAt) && !((Number(run && run.startedAt) || 0) > job.clearedAt);   // MUTANT (this tip 8abd00067): the FIRST stamp only']]),
+  atTimer: copy([['      a.timer = setTimeout(() => setImmediate(() => {', '      a.timer = setTimeout(() => [0].forEach(() => {   // MUTANT (this tip): the verdict AT the timer, before this turn\'s I/O']]),
+  keepWaited: copy([['      if (asked >= (this.d.logOwedPerSweep || LOG_OWED_PER_SWEEP)) return;\n', '      // MUTANT (this tip): every owed run asked at once\n'], ['      if (l && l.waited) { delete run._lastAsked; return; }   // r11226 S2: «not read» is kept only for a read that was OUT — this one only waited: owed again\n', '      // MUTANT (this tip): a read that only waited is kept «not read» for good\n']]),
+  sameJob: copy([['        if (w && w.size) for (const j of [...w]) { if (j === id) continue; w.delete(j); this._logPump(j); }\n        if (w) w.delete(id);\n        this._logPump(id);\n', '        this._logPump(id);   // MUTANT (this tip): the same job first\n        if (w && w.size) for (const j of [...w]) { w.delete(j); this._logPump(j); }\n']]),
   noMove: copy([["      if (!moved && !ended) {\n", "      if (!ended) {   // MUTANT: the run's move unread\n"]]),
   cutChar: copy([['        const from = r.pos > 0 ? wholeCharStart(r.buf, r.got) : 0;   // R6', '        const from = 0;   // MUTANT: a window served from inside a character — R6']]),
 };
@@ -285,6 +289,80 @@ console.log('⑥ MUST A — nothing read before a clear is kept or served after 
   ok(gateOf(/salaries/.test(jr.runs[0].lastLine || '')), 'RED (this tip\'s keep, a copy): a clear pressed while the last line was read — the line COMES BACK onto the cleared run', jr.runs[0].lastLine);
 }
 
+console.log('⑥b r11226 THE MUST — «a clear» is the LATEST clear: the nine cells again, the clear a LATER one that finds no words left');
+{
+  // the REAL clear (clearJobs) on a started engine; the moments: BEFORE the read is asked, WHILE it is out, AFTER it landed (before
+  // the answer is built or the line kept). Each cell: what is KEPT, what is SERVED, what the JOURNAL says
+  const g = gates(), files = new Map(), LF = standIn(files, { hold: (p, tag) => g(tag).p });
+  const J = started(engineOf({ JobManager }, mkDir('job-log-reads-clear-later'), LF));
+  const fresh = (id, extra) => { const j = mkJob(id, extra); J.jobs.set(j.id, j); files.set(logOf(J, j), { buf: Buffer.from('Subject: the made-up salaries\nthe last words of the run\n'), ino: 61 }); return j; };
+  const words = (o) => /salaries|last words/.test(JSON.stringify(o));
+  const clear = (j) => J.clearJobs([j.id], { by: 'owner' });
+  // r11226: the job was cleared ONCE before this run began (its words gone, its stamp backdated); the cell's clear is a LATER clear that
+  // finds no words left — it moves only `reclearedAt`. The scene forms by the fact (the first stamp kept, the later one moved)
+  const formed = [];
+  const fresh0 = fresh;
+  const freshL = (id, extra) => { const j = fresh0(id, extra); J.clearJobs([j.id], { by: 'owner' }); j.clearedAt = T0 - 120e3; delete j.reclearedAt; return j; };
+  const clearL = (j) => { const r = J.clearJobs([j.id], { by: 'owner' }); formed.push(j.clearedAt === T0 - 120e3 && Number(j.reclearedAt) > j.clearedAt); return r; };
+  const cell = [];
+  // the TAIL
+  { const j = freshL('jb-6b6b0001'); clearL(j); const o = LF.opens; const lt = await J.logTailOf(j, { tail: 5 }); const s = J.snapshot(j, { tail: 5, logRead: lt });
+    cell.push(['tail · before', lt && lt.withheld === true && LF.opens === o && s.logWithheld === true && !words(s)]); }
+  { const j = freshL('jb-6b6b0002'); const o = LF.opens; const pend = J.logTailOf(j, { tail: 5 }); await waitFact(() => LF.opens === o + 1); clearL(j); g(o + 1).r(); const lt = await pend; const s = J.snapshot(j, { tail: 5, logRead: lt });
+    cell.push(['tail · while out', lt && lt.withheld === true && s.logWithheld === true && !words(s)]); }
+  { const j = freshL('jb-6b6b0003'); const o = LF.opens; const pend = J.logTailOf(j, { tail: 5 }); await waitFact(() => LF.opens === o + 1); g(o + 1).r(); const lt = await pend; clearL(j); const s = J.snapshot(j, { tail: 5, logRead: lt });
+    cell.push(['tail · after it landed', !!lt && words(lt) && s.logWithheld === true && !words(s)]); }
+  // the LAST LINE (kept at an end)
+  { const j = freshL('jb-6b6b0004', { state: 'failed' }); j.runs[0].endedAt = Date.now(); clearL(j); const o = LF.opens; J._keepLastLine(j, j.runs[0]);
+    cell.push(['last line · before', LF.opens === o && j.runs[0].lastLine === null && !j.runs[0].lastLineNot && !words(J.snapshot(j))]); }
+  { const j = freshL('jb-6b6b0005', { state: 'failed' }); j.runs[0].endedAt = Date.now(); const o = LF.opens; J._keepLastLine(j, j.runs[0]); await waitFact(() => LF.opens === o + 1); clearL(j); g(o + 1).r(); await waitFact(() => LF.live === 0);
+    await new Promise((r) => setImmediate(r));
+    cell.push(['last line · while out', j.runs[0].lastLine === null && !j.runs[0].lastLineNot && !words(J.snapshot(j)) && !words(J.events.filter((e) => e.jobId === j.id))]); }
+  { const j = freshL('jb-6b6b0006', { state: 'failed' }); j.runs[0].endedAt = Date.now(); const o = LF.opens; J._keepLastLine(j, j.runs[0]); await waitFact(() => LF.opens === o + 1); g(o + 1).r(); await waitFact(() => j.runs[0].lastLine != null); const kept = j.runs[0].lastLine; clearL(j);
+    cell.push(['last line · after it landed', words(kept) && j.runs[0].lastLine == null && !j.runs[0].lastLineNot && !words(J.snapshot(j))]); }
+  // the UNTIL SCAN (its carried line is the run's log text)
+  { const j = freshL('jb-6b6b0007', { untilOutput: 'NEVER-SEEN' }); clearL(j); const o = LF.opens; J._untilScan(j, j.runs[0]); await waitFact(() => LF.opens === o + 1); g(o + 1).r(); await waitFact(() => !j.runs[0]._untilReading);
+    cell.push(['until scan · before', !!j._untilCursor && !j._untilHit && !J.events.some((e) => e.jobId === j.id && /until/.test(e.what))]); }
+  { const j = freshL('jb-6b6b0008', { untilOutput: 'NEVER-SEEN' }); const o = LF.opens; J._untilScan(j, j.runs[0]); await waitFact(() => LF.opens === o + 1); clearL(j); g(o + 1).r(); await waitFact(() => !j.runs[0]._untilReading);
+    cell.push(['until scan · while out', !j._untilCursor && !j._untilCarry && !j._untilHit]); }
+  { const j = freshL('jb-6b6b0009', { untilOutput: 'NEVER-SEEN' }); files.set(logOf(J, j), { buf: Buffer.from('Subject: the made-up salaries'), ino: 69 }); const o = LF.opens; J._untilScan(j, j.runs[0]); await waitFact(() => LF.opens === o + 1); g(o + 1).r(); await waitFact(() => !!j._untilCarry); const carried = j._untilCarry; clearL(j);
+    cell.push(['until scan · after it landed', /salaries/.test(carried || '') && !j._untilCarry]); }
+  ok(gateOf(formed.length === 9 && formed.filter(Boolean).length === 8 && !formed[5]), `the scene formed: in 8 of the 9 cells the later clear found no words (the first stamp kept, only reclearedAt moved); in «last line · after it landed» the kept line is words for it to take, so it restamps — ${formed.filter(Boolean).length} of ${formed.length}`, formed);
+  for (const [n, c] of cell) ok(verdictOf(!!c), `r11226 THE MUST — a LATER clear that finds no words (the first before this run) — ${n}: nothing read before it is kept or served after it`);
+  // THE MUST's RED: this tip (8abd00067) — its cover read only the FIRST stamp: the run that began after it is served after the later clear
+  const filesF = new Map(), LFF = standIn(filesF);
+  const JF = started(engineOf(C.firstStamp, mkDir('job-log-reads-first-stamp-red'), LFF)), jf = mkJob('jb-6b6b0010'); JF.jobs.set(jf.id, jf);
+  filesF.set(logOf(JF, jf), { buf: Buffer.from('Subject: the made-up salaries\nthe last words of the run\n'), ino: 72 });
+  JF.clearJobs([jf.id], { by: 'owner' }); jf.clearedAt = T0 - 120e3; delete jf.reclearedAt; JF.clearJobs([jf.id], { by: 'owner' });
+  const ltF = await JF.logTailOf(jf, { tail: 5 });
+  ok(gateOf(/salaries/.test(JSON.stringify(JF.snapshot(jf, { tail: 5, logRead: ltF })))), 'RED (this tip\'s cover, a copy: the first stamp only): after a later clear that found no words, the run\'s tail is SERVED', ltF);
+}
+
+console.log('⑥c r11226 — AFTER A RESTART (what the run kept in memory gone): the three readers, after a first clear and after a later one');
+{
+  const files = new Map(), LF = standIn(files);
+  const words = (o) => /salaries|last words/.test(JSON.stringify(o));
+  const one = async (kind, reader, id) => {
+    const dir = mkDir('job-log-reads-restart-' + id), J = started(engineOf({ JobManager }, dir, LF)), j = mkJob(id, { state: 'failed', ...(reader === 'until' ? { untilOutput: 'NEVER-SEEN' } : {}) }); j.runs[0].endedAt = T0 - 30e3; J.jobs.set(j.id, j);
+    const clear = () => J.clearJobs([j.id], { by: 'owner' });
+    if (kind === 'later') { clear(); j.clearedAt = T0 - 120e3; delete j.reclearedAt; }
+    clear();
+    // THE RESTART: the record as it is saved (runtime-only keys dropped) in a NEW engine over the same folder
+    const J2 = started(engineOf({ JobManager }, dir, LF)), j2 = JSON.parse(JSON.stringify(j, (k, v) => (k.startsWith('_') ? undefined : v))); J2.jobs.set(j2.id, j2);
+    files.set(logOf(J2, j2), { buf: Buffer.from('Subject: the made-up salaries\nthe last words of the run\n'), ino: 73 });
+    const o = LF.opens;
+    if (reader === 'tail') { const lt = await J2.logTailOf(j2, { tail: 5 }); return lt && lt.withheld === true && !words(J2.snapshot(j2, { tail: 5, logRead: lt })); }
+    if (reader === 'last') { J2._lastLinesOwed(); await new Promise((r) => setImmediate(r)); return LF.opens === o && j2.runs[0].lastLine == null && !words(J2.snapshot(j2)); }
+    J2._untilScan(j2, j2.runs[0]); await waitFact(() => !j2.runs[0]._untilReading);
+    return !j2._untilHit && !words(j2._untilCarry || '') && !J2.events.some((e) => e.jobId === j2.id && words(e));
+  };
+  let n = 0;
+  for (const kind of ['first', 'later']) for (const reader of ['tail', 'last', 'until']) {
+    const c = await one(kind, reader, `jb-6c6c00${String(++n).padStart(2, '0')}`);
+    ok(verdictOf(!!c), `r11226 after a restart, ${kind === 'first' ? 'a first clear' : 'a LATER clear that found no words'} — the ${reader === 'tail' ? 'tail' : reader === 'last' ? 'last line (R3\'s owed read)' : 'until scan'}: nothing read before it is kept or served`);
+  }
+}
+
 console.log('⑦ R1 — a stalled disk: every asker answered at a said bound; a named count out; the line bounded; a late answer dropped');
 {
   const never = new Promise(() => { });   // a disk that never answers
@@ -444,7 +522,17 @@ console.log('⑪ MUST B — the census: no script and no route asks a snapshot f
       let i = m.index + m[0].length, depth = 1;
       while (i < text.length && depth > 0) { const ch = text[i]; if (ch === '(') depth++; else if (ch === ')') depth--; i++; }
       const args = text.slice(m.index + m[0].length, i - 1);
-      if (!/\btail\s*:/.test(args) || /\blogRead\b/.test(args)) continue;
+      // r11226 S6: THE SHORT FORM TOO — a tail handed by a bare name (`{ tail }`), or inside an options VARIABLE (`snapshot(job, opts)`,
+      // its object read back in the same text: `opts = { … }`, unless `opts.logRead =` is set before the call)
+      let opt = args;
+      const second = args.split(',').slice(1).join(',').trim();
+      if (/^[A-Za-z_$][\w$]*$/.test(second)) {
+        const before = text.slice(Math.max(0, m.index - 2000), m.index);
+        const d = [...before.matchAll(new RegExp(`\\b${second}\\s*=\\s*\\{([^}]*)\\}`, 'g'))].pop();
+        if (!d || new RegExp(`\\b${second}\\.logRead\\s*=`).test(before)) continue;
+        opt = d[1];
+      }
+      if (!/\btail\b\s*(?::|,|\}|$)/.test(opt) || /\blogRead\b/.test(opt)) continue;
       if (/logNotRead/.test(text.slice(i, i + 400))) continue;   // the leg asserts «not read» itself
       out.push(text.slice(0, m.index).split('\n').length);
     }
@@ -454,9 +542,89 @@ console.log('⑪ MUST B — the census: no script and no route asks a snapshot f
   const bare = [];
   for (const f of files) { let t; try { t = fs.readFileSync(path.join(ROOT, f), 'utf-8'); } catch { continue; } if (!/\.snapshot(?:Archived)?\(/.test(t)) continue; for (const n of askedBare(t)) bare.push(`${f}:${n}`); }
   ok(verdictOf(bare.length === 0) && gateOf(files.length > 100), `no tracked script or route asks a snapshot for a tail without a read (${files.length} files read)`, bare);
+  const SNAP = '.snap' + 'shot(';   // the planted texts are built here, so the census over this very file never meets them
+  ok(gateOf(askedBare(`const s = J${SNAP}job, { tail });\nok(s.logTail === "x");`).length === 1 && askedBare(`const o = { tail: 5 };\nconst s = J${SNAP}job, o);`).length === 1 && askedBare(`const o = { tail: 5, logRead: lt };\nconst s = J${SNAP}job, o);`).length === 0 && askedBare(`const s = J${SNAP}job, { tail, logRead });`).length === 0), 'r11226 S6 CONTROLS: a tail by a bare name and one inside an options variable are caught; each with its read is not');
   ok(gateOf(askedBare('const s = J.snapshot(job, { tail: 5 });\nok(s.logTail === "x");').length === 1 && askedBare('const s = J.snapshot(job, { tail: 5, logRead: lt });').length === 0 && askedBare('const s = J.snapshot(job, { tail: 5 });\nok(s.logNotRead);').length === 0), 'CONTROLS: a planted bare tail is caught; one with its read, and one that asserts «not read», are not');
 }
 
-for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 11, label: 'r11096 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
+console.log('⑫ r11226 S1–S5 — the bound measures the read; nothing kept on a wait in our own line; a free slot to another job; an archived job looked up again; the stall said once');
+{
+  // S1: THE BOUND MEASURES THE READ, NEVER THE HUB's LOOP — the stand-in's open waits on a REAL I/O (a stat of this suite's own file):
+  // the read answers in the loop's poll phase. The leg holds the loop past the bound in a CHECK-phase stretch (never a timer's own callback)
+  // THE PLACEMENT: the stand-in's open hands its REAL I/O to the threadpool and then HOLDS the loop four bounds in that same stretch (a
+  // microtask, never a timer's own callback): the stat answers during the hold; when the loop comes back, its timers phase comes BEFORE the
+  // poll phase that carries the answer
+  const real = (Mod, tag) => { const files = new Map(), LF = standIn(files, { hold: () => { const p = fs.promises.stat(path.join(ROOT, 'package.json')); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400); return p; } }); const J = engineOf(Mod, mkDir('job-log-reads-s1-' + tag), LF, { logReadBoundMs: 100 }), j = mkJob(`jb-1c1c000${tag === 'g' ? 1 : 2}`); J.jobs.set(j.id, j); files.set(logOf(J, j), { buf: lines(2, 's1'), ino: 121 }); return { J, j, LF }; };
+  const drive = ({ J, j }) => J.logTailOf(j, { tail: 2 });
+  const g1 = await drive(real({ JobManager }, 'g')), r1 = await drive(real(C.atTimer, 'r'));
+  ok(verdictOf(!!g1 && /s1 2/.test(g1.text || '')), 'S1: a read that answered while the hub\'s loop was held past the bound is TAKEN — the verdict waits past this turn\'s I/O', g1);
+  ok(gateOf(!!r1 && /not read within/.test(r1.notRead || '')), 'RED (this tip, a copy: the verdict at the timer): the read that had answered is counted «not read (the disk did not answer)»', r1);
+
+  // S2: «NOT READ» IS KEPT ONLY FOR A READ THAT WAS OUT — six ended runs owed their last line (a first start after the update), a disk
+  // that never answers, two slots
+  const never = new Promise(() => { });
+  const s2 = async (Mod, tag) => {
+    const files = new Map(), LF = standIn(files, { hold: () => never });
+    const J = engineOf(Mod, mkDir('job-log-reads-s2-' + tag), LF, { logReadBoundMs: 100 });
+    const js = [1, 2, 3, 4, 5, 6].map((k) => { const j = mkJob(`jb-2c2c${tag === 'g' ? 0 : 1}00${k}`, { state: 'failed' }); j.runs[0].endedAt = T0 - 30e3; J.jobs.set(j.id, j); files.set(logOf(J, j), { buf: lines(1, 'w' + k), ino: 130 + k }); return j; });
+    J._lastLinesOwed();
+    await waitFact(() => js.every((j) => !j.runs[0]._lastAsked || !!j.runs[0].lastLineNot));
+    return { opens: LF.opens, kept: js.filter((j) => j.runs[0].lastLineNot).map((j) => j.runs[0].lastLineNot), owed: js.filter((j) => !j.runs[0].lastLineNot && !j.runs[0]._lastAsked).length };
+  };
+  const g2 = await s2({ JobManager }, 'g'), r2 = await s2(C.keepWaited, 'r');
+  ok(verdictOf(g2.opens === 2 && g2.kept.length === 2 && g2.kept.every((w) => /the disk did not answer/.test(w)) && g2.owed === 4), `S2: of six owed lines, four asked a sweep; the two reads that were OUT keep «not read (the disk did not answer)», the two that only WAITED keep nothing and stay owed, with the two not asked — ${g2.kept.length} kept, ${g2.owed} owed`, g2);
+  ok(gateOf(r2.kept.length === 6 && r2.opens === 2), `RED (this tip, a copy): all six asked at once, and the four never started are kept «not read» for good (${r2.kept.length} kept, ${r2.opens} reads ever started)`, r2);
+
+  // S3: A FREE SLOT GOES TO THE LONGEST-WAITING OTHER JOB — A and B hold both slots, A asks again, C waits for a slot; A's read returns
+  const s3 = async (Mod, tag) => {
+    const g = gates(), files = new Map(), LF = standIn(files, { hold: (p, t) => g(t).p }), order = [];
+    const J = engineOf(Mod, mkDir('job-log-reads-s3-' + tag), LF, { logReadBoundMs: 60000 });
+    const [A, B, Cj] = ['a', 'b', 'c'].map((x, k) => { const j = mkJob(`jb-3c3c${tag === 'g' ? 0 : 1}00${k + 1}`); J.jobs.set(j.id, j); files.set(logOf(J, j), { buf: lines(1, x), ino: 140 + k }); return j; });
+    const open0 = LF.open; LF.open = (p, ...r) => { order.push(p); return open0(p, ...r); };
+    const asks = [J.logTailOf(A, { tail: 2 }), J.logTailOf(B, { tail: 2 })];
+    await waitFact(() => LF.opens === 2);
+    asks.push(J.logTailOf(A, { tail: 2 }), J.logTailOf(Cj, { tail: 2 }));
+    g(1).r(); await waitFact(() => LF.opens === 3);
+    const third = order[2];
+    for (let t = 2; t <= 4; t++) g(t).r();
+    await Promise.all(asks);
+    return { third: third === logOf(J, Cj) ? 'C' : third === logOf(J, A) ? 'A' : '?' };
+  };
+  const g3 = await s3({ JobManager }, 'g'), r3 = await s3(C.sameJob, 'r');
+  ok(verdictOf(g3.third === 'C'), `S3: the slot A's read gave back went to C, the job waiting longest, before A's second asker (${g3.third})`, g3);
+  ok(gateOf(r3.third === 'A'), `RED (this tip, a copy): the same job took the slot again (${r3.third})`, r3);
+
+  // S4: AN ARCHIVED JOB CLEARED WHILE ITS TAIL WAS OUT — the clear writes a cleared COPY; after the read the record is looked up again
+  {
+    const RC = require(path.join(ROOT, 'src/record-clear.js'));
+    const J = engineOf({ JobManager }, mkDir('job-log-reads-s4'), standIn(new Map()));
+    const old = mkJob('jb-4c4c0001', { name: 'payroll salaries sync', state: 'done' }); old.archivedAt = T0;
+    const cleared = RC.clearedRecord(old, { kind: 'job', by: 'owner', at: T0 + 1000 });
+    J.archivedById = (id) => (id === old.id ? cleared : null);   // the archive as it stands after the clear
+    const lt = { text: 'Subject: the made-up salaries' }, words = (o) => /salaries/.test(JSON.stringify(o));
+    const now = J.archivedAfterRead(old, lt);
+    ok(verdictOf(now.rec === cleared && !!now.logRead && now.logRead.withheld === true && !words(J.snapshotArchived(now.rec, { tail: 5, logRead: now.logRead }))), 'S4: the archived job cleared while its tail was out — the answer is built from the record as it stands after the read: the tail withheld, no word of the name', now.logRead);
+    ok(gateOf(words(J.snapshotArchived(old, { tail: 5, logRead: lt }))), 'RED (this tip\'s road: the record and the tail from before the clear): the answer carries the tail and the name the clear took');
+    const AR = fs.readFileSync(path.join(ROOT, 'src/agent-routes.js'), 'utf-8'), WI = fs.readFileSync(path.join(ROOT, 'src/server/jobs-wiring.js'), 'utf-8');
+    ok(verdictOf(/a\.jm\.archivedAfterRead\(arc, lt0\)/.test(AR) && /jm\.archivedAfterRead\(rec, lt0\)/.test(WI)), 'S4 WIRING: the agent\'s route and the panel\'s route both build an archived answer through archivedAfterRead');
+  }
+
+  // S5: THE STALL IS SAID ONCE FOR THE HUB — every slot held by a read past its bound: ONE line (the job by its id, no path); ONE when a
+  // slot comes back
+  {
+    const logs = [], g = gates(), files = new Map(), LF = standIn(files, { hold: (p, t) => g(t).p });
+    const J = engineOf({ JobManager }, mkDir('job-log-reads-s5'), LF, { logReadBoundMs: 100, log: (l) => logs.push(String(l)) });
+    const js = ['x', 'y', 'z'].map((x, k) => { const j = mkJob(`jb-5c5c000${k + 1}`); J.jobs.set(j.id, j); files.set(logOf(J, j), { buf: lines(1, x), ino: 150 + k }); return j; });
+    await Promise.all(js.map((j) => J.logTailOf(j, { tail: 1 })));   // x and y out past their bound, z waited for a slot
+    await J.logTailOf(js[0], { tail: 1 });   // a later asker of x, its read still out
+    const stall = () => logs.filter((l) => /reads are out and have not returned/.test(l)), back = () => logs.filter((l) => /a read returned/.test(l));
+    const said = stall().length;
+    g(1).r(); await waitFact(() => back().length === 1);
+    g(2).r(); await waitFact(() => LF.live === 0);
+    ok(verdictOf(said === 1 && stall().length === 1 && back().length === 1 && ![...stall(), ...back()].some((l) => /\//.test(l)) && /jb-5c5c000/.test(stall()[0] || '')), `S5: the stall said ONCE for the hub (${said}) and once when a slot came back (${back().length}) — the job by its id, no path`, { stall: stall(), back: back() });
+  }
+}
+
+for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 15, label: 'r11096 / r11226 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
 console.log(`\n${fail ? `${fail} FAILED, ${pass} passed` : `ALL PASS (${pass})`}`);
 process.exit(fail ? 1 : 0);
