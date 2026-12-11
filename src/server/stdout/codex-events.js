@@ -121,7 +121,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
               if (!prev.includes(session.backendSessionId)) prev.push(session.backendSessionId);
               session.forkedFrom = prev;
               // row B-98ea unit 3 M3: a requested fork's FIRST change is the fork; any other change of this session's thread is a copy
-              require('../../copied-from.js').noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested });
+              require('../../copied-from.js').noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested, newId: nextThreadId });
             }
             session.backendSessionId = nextThreadId;
             session.claudeSessionId = null;

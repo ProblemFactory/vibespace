@@ -285,6 +285,21 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     if (!file || unreadable || api.onDisk()) return false;
     try { writeJsonAtomic(file, docOf(sync.version)); return true; } catch (e) { log(`[grants] ${path.basename(file)} not created: ${e && e.message}`); return false; }
   };
+  /** row B-9bf6 (主开发 r11333 J1, J6): a conversation's grants go with it when THIS hub changed its id — every entry of every row
+   *  that names `from` names `to`, at every door, in ONE landed write (all or nothing). → {ok:true, moved:[{door, resource}]} | a
+   *  refusal (nothing moved). A row this release cannot read is never touched. */
+  api.moveConversation = (from, to, by = 'id-change') => {
+    if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — nothing was moved` };
+    const at = now(), changes = [];
+    for (const [k, r] of rows) {
+      if (!GM.normRow(r).ok) continue;
+      const m = GM.moveConversationKey(r, from, to);
+      if (m.moved) changes.push({ k, next: m.row, line: { at, by: String(by), op: 'move', door: r.door, resource: r.resource, from: redactSecrets(String(from)).text, to: redactSecrets(String(to)).text, entries: m.moved } });
+    }
+    if (!changes.length) return { ok: true, moved: [] };
+    const w = land(changes);
+    return w.ok ? { ok: true, moved: changes.map((c) => ({ door: c.line.door, resource: c.line.resource })) } : w;
+  };
   api.onChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
   api.flush = () => { /* every write lands before `set` answers — nothing is ever pending */ };
   api.sync = sync;
@@ -320,4 +335,18 @@ function forDir(dataDir) {
   return byDir.get(d);
 }
 
-module.exports = { create, install, installGeneration, store, forDir, STORE_REFUSALS, AUDIT_ROTATE_BYTES };
+/** row B-9bf6 (主开发 r11333): the hub's own id change of one conversation (src/copied-from.js onIdChange) — its grants MOVE with it
+ *  (J1), unless the change is a fork (J3) or another live conversation of this hub still holds the old id (J2: a copy beside a
+ *  living original is a new conversation — the grant stays with the original, the copy holds nothing). A move that cannot be
+ *  written moves nothing and is said ONCE in the journal by ids (J6). → the store's answer, or {ok:true, skipped} */
+function followConversation({ session, oldId, newId, copy } = {}, { activeSessions = new Map(), store: g = store(), log = (l) => console.warn(l) } = {}) {
+  if (!copy || !oldId || !newId || oldId === newId) return { ok: true, skipped: 'not a copy' };
+  for (const s of activeSessions && typeof activeSessions.values === 'function' ? activeSessions.values() : []) {
+    if (s && s !== session && (s.backendSessionId === oldId || s.claudeSessionId === oldId)) return { ok: true, skipped: 'original lives' };
+  }
+  const r = g.moveConversation(oldId, newId, 'id-change');
+  if (!r.ok) log(`[grants] the grants of ${redactSecrets(String(oldId)).text} did not move to its new id ${redactSecrets(String(newId)).text} (${r.code}) — they name the old id until set again`);
+  return r;
+}
+
+module.exports = { create, install, installGeneration, store, forDir, followConversation, STORE_REFUSALS, AUDIT_ROTATE_BYTES };

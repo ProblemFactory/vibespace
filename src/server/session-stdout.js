@@ -57,6 +57,8 @@ function create({ rootDir, BUFFERS_DIR, META_DIR, DTACH_CMD, USAGE_SCANNER_PATH,
   // once with the orchestrator deps the inline branches used to close over;
   // this engine's own closures (meta store, todo helpers, broadcasts, the
   // feedLive gate) ride `stdoutHelpers` into every attach.
+  // row B-9bf6 (主开发 r11333): a conversation's grants go with it when this hub changes its id (the three parsers' one call)
+  require('../copied-from.js').onIdChange((ev) => require('./grants-store.js').followConversation(ev, { activeSessions, store: require('./grants-store.js').store() }));
   const stdoutConsumers = createStdoutRegistry({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes, USAGE_SCANNER_PATH,
     checkClaudeGoalStatus, noteModelSeen, noteHarnessModels, sbSeenFirst, hosts, usageHistory, deliverRef, pagesRef, permissionRulesRef, brainRef });
   // lane global-search: the ONE live gate every consumer feeds the normalizer through also tells the search index (debounced, never throws)

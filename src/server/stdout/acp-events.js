@@ -123,7 +123,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
                 if (!prev.includes(session.backendSessionId)) prev.push(session.backendSessionId);
                 session.forkedFrom = prev;
                 // row B-98ea unit 3 M3: a requested fork's FIRST change is the fork; a new session at a resume (no load) is a copy
-                require('../../copied-from.js').noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested });
+                require('../../copied-from.js').noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested, newId: msg.sessionId });
               }
               session.backendSessionId = msg.sessionId;
               session.claudeSessionId = null;

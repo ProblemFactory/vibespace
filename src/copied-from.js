@@ -13,13 +13,23 @@ const KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 
 /** A conversation's id moved from `oldId` (the stream parser adopted a new one). `fork`: this change is a fork the person asked for —
  *  its FIRST id change only (a later one in the same session is a copy). Otherwise the old id is kept as copied from. Mutates the session. */
-function noteIdChange(session, oldId, { forkRequested = false } = {}) {
+function noteIdChange(session, oldId, { forkRequested = false, newId = null } = {}) {
   if (!session || typeof session !== 'object' || typeof oldId !== 'string' || !oldId) return;
-  if (forkRequested && !session._forkAdopted) { session._forkAdopted = true; return; }
-  const was = Array.isArray(session.copiedFrom) ? session.copiedFrom.filter((x) => typeof x === 'string' && x) : [];
-  if (!was.includes(oldId)) was.push(oldId);
-  session.copiedFrom = was.slice(-COPIED_MAX);
+  const copy = !(forkRequested && !session._forkAdopted);
+  if (!copy) session._forkAdopted = true;
+  else {
+    const was = Array.isArray(session.copiedFrom) ? session.copiedFrom.filter((x) => typeof x === 'string' && x) : [];
+    if (!was.includes(oldId)) was.push(oldId);
+    session.copiedFrom = was.slice(-COPIED_MAX);
+  }
+  // row B-9bf6 (主开发 r11333): the ONE place this hub sees a conversation's id change as it happens — the hook (installed by the
+  // stdout dispatcher, src/server/session-stdout.js) moves its grants (src/server/grants-store.js followConversation); a hook that
+  // throws changes nothing here
+  if (typeof newId === 'string' && newId && hook) { try { hook({ session, oldId, newId, copy }); } catch { /* the id change stands */ } }
 }
+let hook = null;
+/** the id-change hook (one, the last installed): fn({session, oldId, newId, copy}) */
+function onIdChange(fn) { hook = typeof fn === 'function' ? fn : null; }
 
 /** The ids this conversation was copied from, NEWEST FIRST, as an ask states them: lasting keys only (never a «webui:» one), never
  *  `key` itself, at most COPIED_MAX. None while the conversation's own key is a «webui:» one. */
@@ -30,4 +40,4 @@ function copiedFromOf(session, key) {
   return out.slice(0, COPIED_MAX);
 }
 
-module.exports = { COPIED_MAX, noteIdChange, copiedFromOf };
+module.exports = { COPIED_MAX, noteIdChange, copiedFromOf, onIdChange };

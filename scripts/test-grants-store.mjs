@@ -1414,5 +1414,116 @@ console.log('\nrow B-98ea — the ONE writer, handed no standing link, stores no
   ok(verdictOf(/const n = GM\.normRow\(r\);/.test(fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src/server/grants-store.js'), 'utf-8'))), 'the store reads its rows through THE model\'s normRow (the read legs live on it, in test-grant-model)');
 }
 
+console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversation where this hub changed the id: MOVED, never added');
+{
+  const CF = require('../src/copied-from.js');
+  const { createMessageManager } = require('../src/normalizers.js');
+  const X = 'conv-old-1', Y = 'conv-new-1', Z = 'conv-new-2', F = 'conv-fork-1';
+  const BP = ['browser-profile', 'bp-0000b9f6'], EX = ['exit', 'h9:use'], AK = ['automation-key-use', 'ak-b9f6'];
+  const seeded = (tag) => {
+    const dir = path.join(ROOT, 'b9bf6-' + tag); fs.mkdirSync(dir, { recursive: true });
+    const g = GS.create({ dataDir: dir });
+    const w = g.setMany([
+      { door: BP[0], resource: BP[1], to: [{ kind: 'conversation', key: X, name: 'Ada' }, { kind: 'group', id: 'tg-b9' }], except: [] },
+      { door: EX[0], resource: EX[1], to: [{ kind: 'everyone' }], except: [{ kind: 'conversation', key: X }] },
+      { door: AK[0], resource: AK[1], to: [{ kind: 'conversation', key: X }], except: [] },
+    ], 'user');
+    return { g, w };
+  };
+  const count = (g) => [BP, EX, AK].map(([d, r]) => { const row = g.rowsFor(d, r)[0] || { to: [], except: [] }; return row.to.length + row.except.length; }).join(',');
+  // each door's caller in its OWN spelling, through the model's one key function: the browser's plain id, the exit's «backend» form,
+  // the automation doors' «session» subject
+  const verdicts = (g, key) => ({
+    browser: GM.admits(g.rowsFor(...BP), { conversationKeys: [key] }).ok,
+    exit: GM.admits(g.rowsFor(...EX), { conversationKeys: [`claude:${key}`].map(GM.keyFromSessionKey) }).ok,
+    key: GM.admits(g.rowsFor(...AK), { conversationKeys: [GM.keyFromSubject(`session:${key}`)] }).ok,
+  });
+  // PURE
+  const row0 = { door: BP[0], resource: BP[1], to: [{ kind: 'conversation', key: X, name: 'Ada' }, { kind: 'group', id: 'tg-b9' }], except: [{ kind: 'conversation', key: X }] };
+  const m1 = GM.moveConversationKey(row0, X, Y), named = GM.moveConversationKey({ ...row0, to: [...row0.to, { kind: 'conversation', key: Y }] }, X, Y);
+  ok(m1.moved === 2 && m1.row.to.length === 2 && m1.row.except.length === 1 && m1.row.to[0].key === Y && m1.row.to[0].name === 'Ada' && m1.row.except[0].key === Y && row0.to[0].key === X
+    && named.row.to.length === 3 && named.row.to.filter((e) => e.key === X || e.key === Y).length === 2 && named.row.except[0].key === Y
+    && GM.moveConversationKey(row0, X, 'webui:r-1').moved === 0 && GM.moveConversationKey(row0, X, X).moved === 0,
+    'J1 (pure): every conversation entry naming the old id names the new one, in `to` and `except`, its fields kept, the count unchanged; a list that already names the new id is left as it is; never onto a «webui» key', { m1, named });
+  // THE STORE: one door-neutral act, one landed write, three doors of three spellings
+  const s1 = seeded('store'), before1 = count(s1.g);
+  const mv = s1.g.moveConversation(X, Y, 'id-change'), vY = verdicts(s1.g, Y), vX = verdicts(s1.g, X);
+  const moves = fs.readFileSync(s1.g.auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.op === 'move');
+  ok(s1.w.ok && mv.ok && mv.moved.length === 3 && count(s1.g) === before1 && vY.browser && !vX.browser && !vY.exit && vX.exit && vY.key && !vX.key && moves.length === 3 && moves.every((l) => l.from === X && l.to === Y),
+    'J1/J6 (the store): ONE act moves the allow at the browser door, the LEAVE-OUT at the exit, the allow at the key — each read in its own spelling — the principal counts unchanged, one audit line a row', { mv, vY, vX, count: count(s1.g), before1 });
+  // THE PARSERS, driven (the three harnesses), the follower installed as the stdout dispatcher installs it
+  const engineAny = (base = {}) => new Proxy(base, { get: (t, k) => (k in t ? t[k] : () => {}) });
+  const helpersOf = () => ({ feedLive() {}, broadcastToSession() {}, broadcastActiveSessions() {}, readSessionMeta: () => ({}), writeSessionMeta() {}, updateSessionTodos() {}, applyTaskToolUpdate() {}, emitTaskListTodos() {} });
+  const PARSER = { claude: '../src/server/stdout/claude-stream-json.js', codex: '../src/server/stdout/codex-events.js', acp: '../src/server/stdout/acp-events.js' };
+  const rec = { claude: (n) => ({ type: 'system', subtype: 'init', session_id: n, cwd: ROOT, model: 'fake', tools: [] }), codex: (n) => ({ type: 'wrapper_meta', payload: { threadId: n } }), acp: (n) => ({ type: 'acp', kind: 'session', sessionId: n }) };
+  const sessionOf = (kind, idNow, extra = {}) => ({ mode: 'chat', backend: kind === 'acp' ? 'opencode' : kind, name: 'b9-' + kind, cwd: ROOT, host: null, backendSessionId: idNow, claudeSessionId: kind === 'claude' ? idNow : null, buffer: '', createdAt: 1, ...(kind === 'claude' ? { _resumeSpawn: true } : {}), ...extra });
+  const drive = (kind, s, ids, act, tag) => {
+    const id = `w-b9-${kind}-${tag}`; act.set(id, s);
+    if (kind === 'claude') s._normalizer = createMessageManager('claude', id);
+    const h = { data: null, onData(cb) { h.data = cb; }, onExit() {} };
+    const w = console.warn, l = console.log; console.warn = () => {}; console.log = () => {};
+    try {
+      const mod = require(PARSER[kind]);
+      const made = kind === 'claude'
+        ? mod.create({ activeSessions: act, engine: engineAny({ _vsuPending: new Map(), resolveUsageKey: () => '__global__', usageEstimator: { noteLive() {} }, modelsMatch: () => false, servedDefinesModel: () => false, rerouteAnnouncedBy: () => null }), CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: path.join(ROOT, 'none'), checkClaudeGoalStatus() {}, noteModelSeen() {}, sbSeenFirst: () => true, hosts: null, usageHistory: null, pagesRef: { current: null } })
+        : kind === 'codex' ? mod.create({ engine: engineAny(), deliverRef: { current: null }, permissionRulesRef: { current: null } })
+          : mod.create({ engine: engineAny(), noteHarnessModels() {}, deliverRef: { current: null }, permissionRulesRef: { current: null } });
+      made.attach(s, id, h, helpersOf());
+      for (const n of ids) h.data(JSON.stringify(rec[kind](n)) + '\n');   // each parser adopts the id inside its data callback
+    } finally { console.warn = w; console.log = l; }
+  };
+  const logs = [];
+  const caseOf = (kind, tag, { original = false, fork = false } = {}) => {
+    const { g } = seeded(`${kind}-${tag}`), act = new Map(), was = count(g);
+    if (original) act.set(`w-orig-${kind}`, { backendSessionId: X, claudeSessionId: kind === 'claude' ? X : null });   // the original runs on in its own window
+    CF.onIdChange((ev) => GS.followConversation(ev, { activeSessions: act, store: g, log: (l) => logs.push(l) }));
+    try {
+      const s = sessionOf(kind, X, fork ? { _forkRequested: true } : {});
+      drive(kind, s, fork ? [F] : [Y], act, tag);
+      // a SECOND re-mint (an agent that takes a new id at every resume): claude's is its next resume spawn; codex and ACP take it in one session
+      if (tag === 'twice') { if (kind === 'claude') { act.delete(`w-b9-claude-${tag}`); drive(kind, sessionOf('claude', Y), [Z], act, tag + '2'); } else drive(kind, s, [Z], act, tag + '2'); }   // claude's earlier spawn has ended before its next resume
+    } finally { CF.onIdChange(null); }
+    return { g, was, now: count(g) };
+  };
+  for (const kind of Object.keys(PARSER)) {
+    const c = caseOf(kind, 'copy'), o = caseOf(kind, 'orig', { original: true }), f = caseOf(kind, 'fork', { fork: true }), t = caseOf(kind, 'twice');
+    const cY = verdicts(c.g, Y), cX = verdicts(c.g, X), oX = verdicts(o.g, X), oY = verdicts(o.g, Y), fX = verdicts(f.g, X), fF = verdicts(f.g, F), tZ = verdicts(t.g, Z), tY = verdicts(t.g, Y);
+    ok(c.now === c.was && cY.browser && !cX.browser && !cY.exit && cX.exit && cY.key,
+      `J1 (${kind}, the REAL parser driven): a re-mint MOVES the allow and the leave-out at doors of different spelling — the copy holds what the conversation held, the old id nothing, the counts unchanged`, { cY, cX, was: c.was, now: c.now });
+    ok(o.now === o.was && oX.browser && !oY.browser && !oY.key && oY.exit,
+      `J2 (${kind}): a copy BESIDE A LIVING ORIGINAL moves nothing — the original keeps its grant, the copy holds nothing (a new conversation, like a fork)`, { oX, oY });
+    ok(f.now === f.was && fX.browser && !fF.browser && !fF.key,
+      `J3 (${kind}): a FORK moves nothing — its source keeps the grant`, { fX, fF });
+    ok(t.now === t.was && tZ.browser && tZ.key && !tZ.exit && !tY.browser,
+      `J1 (${kind}): a SECOND re-mint moves again — the grant follows to the newest id (an agent that takes a new id at every resume)`, { tZ, tY });
+  }
+  // A STORE THAT CANNOT BE WRITTEN: nothing moves, said once in the journal by ids; the next ask is judged by what the disk holds
+  const u = seeded('unwritable'); fs.rmSync(u.g.file); fs.mkdirSync(u.g.file);
+  const logsBefore = logs.length;
+  const ru = GS.followConversation({ session: {}, oldId: X, newId: Y, copy: true }, { activeSessions: new Map(), store: u.g, log: (l) => logs.push(l) });
+  ok(!ru.ok && ru.code === 'not_written' && logs.length === logsBefore + 1 && logs[logs.length - 1].includes(X) && logs[logs.length - 1].includes(Y) && verdicts(u.g, X).browser && !verdicts(u.g, Y).browser,
+    'J6: a move that cannot be written moves NOTHING (the old id keeps its grant, the copy holds none) and is said ONCE in the journal by ids', { ru, log: logs[logs.length - 1] });
+  fs.rmSync(u.g.file, { recursive: true, force: true });
+  // THE REDS, each a copy with one piece taken out
+  const MB = mutantCopies('grants-b9bf6', REPO);
+  try {
+    const gsrc = fs.readFileSync(path.join(REPO, 'src/grant-model.js'), 'utf8');
+    const ADD = MB.load('src/grant-model.js', anchored(gsrc, "    : list.map((e) => (e && e.kind === 'conversation' && e.key === f ? (moved++, { ...e, key: t }) : e)));", "    : list.flatMap((e) => (e && e.kind === 'conversation' && e.key === f ? (moved++, [e, { ...e, key: t }]) : [e])));", 'move-as-add'), 'move-as-add');
+    const ra = ADD.moveConversationKey(row0, X, Y);
+    ok(ra.row.to.length === 3 && ra.row.except.length === 2, 'RED (the move as an ADD): the old id kept beside the new one — the count grows; the pure leg above would be red', ra);
+    const ssrc = fs.readFileSync(path.join(REPO, 'src/server/grants-store.js'), 'utf8');
+    const NOLIVE = MB.load('src/server/grants-store.js', anchored(ssrc, "  for (const s of activeSessions && typeof activeSessions.values === 'function' ? activeSessions.values() : []) {\n    if (s && s !== session && (s.backendSessionId === oldId || s.claudeSessionId === oldId)) return { ok: true, skipped: 'original lives' };\n  }\n", '', 'no-live-original'), 'no-live-original');
+    const rl = seeded('red-orig');
+    NOLIVE.followConversation({ session: { backendSessionId: X }, oldId: X, newId: Y, copy: true }, { activeSessions: new Map([['w-orig', { backendSessionId: X }]]), store: rl.g, log: () => {} });
+    ok(!verdicts(rl.g, X).browser && verdicts(rl.g, Y).browser, 'RED (the live-original test left out): the ORIGINAL loses its grant to the copy — the J2 legs above would be red');
+    const csrc = fs.readFileSync(path.join(REPO, 'src/copied-from.js'), 'utf8');
+    const CFX = MB.load('src/copied-from.js', anchored(csrc, "  const copy = !(forkRequested && !session._forkAdopted);\n", "  const copy = true;\n", 'fork-as-copy-b9'), 'fork-as-copy-b9');
+    const rf = seeded('red-fork');
+    CFX.onIdChange((ev) => GS.followConversation(ev, { activeSessions: new Map(), store: rf.g, log: () => {} }));
+    CFX.noteIdChange({ backendSessionId: X }, X, { forkRequested: true, newId: F });
+    ok(!verdicts(rf.g, X).browser && verdicts(rf.g, F).browser, 'RED (a fork taken for a copy): the fork takes its SOURCE\'s grant — the J3 legs above would be red');
+  } finally { try { fs.rmSync(MB.dir, { recursive: true, force: true }); } catch { } }
+}
+
 console.log(fail ? `FAILED (${pass} passed, ${fail} failed)` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

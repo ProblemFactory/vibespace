@@ -770,6 +770,18 @@ function namesNow(principals, roster) {
   });
 }
 
+/** row B-9bf6 (主开发 r11333 J1): a grant belongs to the CONVERSATION — `row` with every local conversation entry that names `from`
+ *  naming `to` instead, in `to` and in `except` alike, each entry's own fields kept. MOVED, never added: a list that already names
+ *  `to` is left as it is (no merge — no principal gained or lost there). → {row, moved} (moved 0 ⇒ the same row, untouched) */
+function moveConversationKey(row, from, to) {
+  const f = str(from), t = str(to);
+  if (!row || typeof row !== 'object' || f === t || !CONVERSATION_KEY_RE.test(f) || !CONVERSATION_KEY_RE.test(t) || /^webui:/.test(t)) return { row, moved: 0 };
+  let moved = 0;
+  const each = (list) => (!Array.isArray(list) || list.some((e) => e && e.kind === 'conversation' && e.key === t) ? list
+    : list.map((e) => (e && e.kind === 'conversation' && e.key === f ? (moved++, { ...e, key: t }) : e)));
+  const next = { ...row, to: each(row.to), except: each(row.except) };
+  return moved ? { row: next, moved } : { row, moved: 0 };
+}
 // ── the one spelling ────────────────────────────────────────────────────────
 /** A live session's conversation key — its conversation id, else `webui:<id>`. */
 function conversationKeyOf(s, webuiId) {
@@ -1089,7 +1101,7 @@ module.exports = {
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry
   principalKey, bareOf, normEntry, normExcept, normRow, validateWrite, exceptUnnamed, EXCEPT_UNNAMED_WORDS, onlyCarried, ONLY_UNNAMED_WORDS, factsOf, admits, prepareRow, prepareFacts, hitsOf, sharesGroup, names, namesNow, specificityOf,
-  publicRow, rowKey, conversationKeyOf, conversationKeysOf, keyFromSessionKey, keyFromSubject,
+  publicRow, rowKey, conversationKeyOf, conversationKeysOf, keyFromSessionKey, keyFromSubject, moveConversationKey,
   fromSessionPrincipal, fromExitGrant, fromHostExit, browserKeyResolver, fromBrowserOwner, fromWindowRecord, fromSubject, fromAutomationGrant,
   fromAutomationReach, fromChannelPrincipal, toChannelPrincipal, fromChannelAccess, fromChannelRows, fromChannelApiRows,
   fromChannelWatchers, fromGroupVisibility, rowsOfHosts, rowsOfBrowserProfiles, rowsOfAutomationGrants, LEGACY, OLD_HUB_MODES,
