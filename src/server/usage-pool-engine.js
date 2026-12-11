@@ -6182,7 +6182,9 @@ function markTryRecoverOne(key, { roadOf = null } = {}) {
   // re-adoption; the restore not whole yet) — its record and its row stay unchanged («trying»: the try was sent and continues on it),
   // nothing else waits on it; the boot's recovery judges it when that road closes, or at its bound (MARK_TRY_ROAD_MS) in true words
   // (`roadOf` absent: a person's press — judged at once). r11153 F5 (i): a try recorded and never SENT is not held — judged above, as today
-  if (roadOf && t.sid) { let open = 'not known'; try { open = roadOf(t.sid); } catch { open = 'not known'; } if (open) return 'open'; }
+  // r11273 G1: A CONVERSATION IN THE LIVE SET HAS COME BACK, WHATEVER THE ROADS' FACT SAYS — its try is neither held on a road nor judged by
+  // the bound: its own turn judges it, as before (a start whose roads are «not known» reads every id «restore», the live ones too)
+  if (roadOf && t.sid && !s) { let open = 'not known'; try { open = roadOf(t.sid); } catch { open = 'not known'; } if (open) return 'open'; }
   if (s && s._isStreaming) { if (markTryLive(t.sid)) markTryRow(key, { kind: 'trying', title: convName(s, t.sid) }); return; }   // its answer awaited again (r8836 C: the same rebuild the press and the turn's end use)
   st.clearTry(key, t.sid);   // gone or silent: its parts stay spent (the sending wrote it, r8830 A) — no second turn by itself after this restart
   markTryRow(key, { kind: 'no-answer', why: 'restart' });
@@ -6200,7 +6202,7 @@ function markTryHeldEnd({ roadOf = null, only = null } = {}) {
     if (only && !only.includes(key)) continue;
     const t = st.tryOf(key); if (!t || !t.sid || !t.sentAt) continue;
     let open = 'restore'; try { open = typeof roadOf === 'function' ? roadOf(t.sid) : null; } catch { open = 'restore'; }
-    if (!open) { try { if (markTryRecoverOne(key, { roadOf }) !== 'open') ended.push(key); } catch { } continue; }   // its road closed since: judged as at its close
+    if (!open || activeSessions.has(t.sid)) { try { if (markTryRecoverOne(key, { roadOf }) !== 'open') ended.push(key); } catch { } continue; }   // its road closed since, or it is live (r11273 G1: its own turn judges it): judged as at its close
     st.clearTry(key, t.sid);   // its parts stay spent (the sending wrote it, r8830 A) — no second turn by itself
     markTryRow(key, { kind: 'no-answer', why: MARK_TRY_ROAD_WHY[open] || 'not-known' });
     console.log(`[reset-claim] the try on ${key} was held ${Math.round(MARK_TRY_ROAD_MS / 60000)} min on its conversation's road (${open}) — judged now: no answer (${MARK_TRY_ROAD_WHY[open] || 'not-known'}); «Try again» is on its row`);

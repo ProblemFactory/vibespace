@@ -17770,7 +17770,7 @@ export default {
   "its answer was not seen in time": "没有及时看到它的回答",   // the owner's ruling of 2026-12-03 (主开发 r8808 / r8810, lane bl-accounts): the reset mark tried at once — its four outcomes, its presses, its dialog
   "the hub could not tell which sign-in the refused request used": "中枢无法确定被拒绝的请求用的是哪个登录",   // 主开发 r9033 (b), lane bl-accounts: a reset mark's try whose refusal the turn wall booked on no account
   "the hub restarted before its answer": "在它回答之前，中枢重启了",   // the owner's ruling of 2026-12-03 (主开发 r8808 / r8810, lane bl-accounts): the reset mark tried at once — its four outcomes, its presses, its dialog
-  "its conversation's machine has not answered since the hub restarted": "自中枢重启以来，它的对话所在的机器一直没有回应",   // 主开发 r11153 F5 (ii) (lane hub-loop-stalls): a try held on its conversation's road, judged at its bound
+  "its conversation's machine has not been reached since the hub restarted": "自中枢重启以来，一直未能联系上它的对话所在的机器",   // 主开发 r11153 F5 (ii) / r11273 G5 (lane hub-loop-stalls): a try held on its conversation's road, judged at its bound — «not been reached», true for a machine never asked too
   "its conversation could not be looked at since the hub restarted": "自中枢重启以来，一直无法查看它的对话",   // 主开发 r11153 F5 (ii) (lane hub-loop-stalls): a try held on its conversation's road, judged at its bound
   "after its restart the hub could not tell whether its conversation came back": "重启后，中枢无法判断它的对话是否已恢复",   // 主开发 r11153 F5 (ii) (lane hub-loop-stalls): a try held on its conversation's road, judged at its bound
   "its conversation ended before its answer": "在它回答之前，会话已经结束",   // the owner's ruling of 2026-12-03 (主开发 r8808 / r8810, lane bl-accounts): the reset mark tried at once — its four outcomes, its presses, its dialog

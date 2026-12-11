@@ -452,12 +452,12 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
    *  carries it (`carried` — lane B's Resume needs one). Titles / urls ride as data; the panel draws them as text. */
   function list() {
     const s = load();
-    let carried = new Set(); try { const v = liveKeys(); carried = v instanceof Set ? v : new Set(v || []); } catch { carried = new Set(); }
+    let carried = new Set(); try { const v = liveKeys(); carried = v instanceof Set ? v : new Set(v || []); } catch { carried = null; }   // r11273 G6 (b): unread ⇒ «carried» not known (null), never «not carried»
     return Object.values(s.entries).sort((a, b) => b.lastUsedAt - a.lastUsedAt || (a.browserKey < b.browserKey ? -1 : 1)).map(judged).map((e) => ({
       browserKey: e.browserKey, label: e.label, kind: K.keptKindOf(e), hasDir: e.hasDir, checking: !!e.checking, fenced: e.fenced, tabs: e.tabs.map((t) => ({ ...t })), tabsAt: e.tabsAt,
       startedAt: e.startedAt, stoppedAt: e.stoppedAt, stoppedWhy: e.stoppedWhy, restore: e.restore ? { mode: e.restore.mode, by: e.restore.by, at: e.restore.at } : null, waiting: e.waiting ? e.waiting.tabs.length : 0,
       lastUsedAt: e.lastUsedAt, bytes: e.bytes, cacheBytes: e.cacheBytes, bytesAt: e.bytesAt, trimmedAt: e.trimmedAt,
-      live: liveOf(e.browserKey), carried: carried.has(e.browserKey), sessionId: e.sessionId, recovered: !!e.recovered, conversationKnown: !!e.conversationId,
+      live: liveOf(e.browserKey), carried: carried ? carried.has(e.browserKey) : null, sessionId: e.sessionId, recovered: !!e.recovered, conversationKnown: !!e.conversationId,
       unmeasuredSince: Number(e.unmeasuredSince) || 0, notKept: (() => { const sn = startNotes.get(e.browserKey); return sn && NOT_KEPT_CODES.includes(sn.code) ? sn.code : null; })(),   // r3786: «not measured» with its age; a start not kept
     }));
   }
@@ -479,6 +479,10 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
   }
   /** Remove ONE entry and its directory (re-derived; a registered profile's directory stays). Never a live one; with
    *  `unlessCarried` (the sweep's two rules) never one a live session carries, re-asked here at the act (verify F2). */
+  // 主开发 r11273 G6 (a) (lane hub-loop-stalls): the live keys unread because THIS START's roads into the live set are not known (the
+  // wiring's throw, code «roads-not-known») — said ONCE a start; any other failure of the read is said at each pass, as before
+  let roadsUnknownSaid = false;
+  const liveKeysUnread = (e, tail) => { if (e && e.code === 'roads-not-known') { if (roadsUnknownSaid) return; roadsUnknownSaid = true; } log.warn?.(`[browser-kept] the live sessions could not be listed (${e && e.message}) — ${tail}`); };
   async function removeEntry(bk, why, { unlessCarried = false, byPerson = false } = {}) {
     const s = load(); const e = s.entries[bk];
     if (!e) return { removed: false, why: 'not kept' };
@@ -611,7 +615,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
       if (recState !== 'done' && !(await reconcile('sweep'))) { log.warn?.(`[browser-kept] the sweep waits — ${RECONCILE_CODE}: the kept folders' notes were not read to their end (nothing ends, nothing is removed, no cache is trimmed)`); return { held: true, reconcile: RECONCILE_CODE }; }
       if (isHeld()) return { held: true };
       const s = load();
-      let carried = new Set(); try { const v = liveKeys(); carried = v instanceof Set ? v : new Set(v || []); } catch (e) { log.warn?.(`[browser-kept] the live sessions could not be listed (${e && e.message}) — nothing ends this pass`); carried = null; }
+      let carried = new Set(); try { const v = liveKeys(); carried = v instanceof Set ? v : new Set(v || []); } catch (e) { liveKeysUnread(e, 'nothing ends this pass'); carried = null; }
       // r3054: the read that SAYS unknown (`boundKeys` throws on a failed read or torn bytes) — the guard below then ends nothing
       let bound = null; try { const bb = bindingsOf(); bound = typeof bb.boundKeys === 'function' ? bb.boundKeys() : bb.keys(); } catch (e) { log.warn?.(`[browser-kept] the bindings could not be read (${e && e.message}) — nothing ends this pass`); bound = null; }
       const ended = [];
@@ -633,7 +637,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
       let ownerOf = new Map(); if (liveConvs && liveConvs.size) { try { const bb = bindingsOf(); ownerOf = typeof bb.conversationsByKey === 'function' ? bb.conversationsByKey() : new Map(); } catch { liveConvs = null; } }   // one synchronous read of the bindings a pass, only while a conversation runs
       const liveNow = new Map(entries.map((e) => [e.browserKey, liveOf(e.browserKey) || !!(liveConvs && ownerOf.has(e.browserKey) && liveConvs.has(ownerOf.get(e.browserKey)))]));
       // carried = a live session carries the key (its conversation runs): read AFTER the measure's await, fail closed
-      let carriedSet = null; try { const v = liveKeys(); carriedSet = v instanceof Set ? v : new Set(v || []); } catch (e) { log.warn?.(`[browser-kept] the live sessions could not be listed (${e && e.message}) — no kept browser is removed by the bound this pass`); carriedSet = null; }
+      let carriedSet = null; try { const v = liveKeys(); carriedSet = v instanceof Set ? v : new Set(v || []); } catch (e) { liveKeysUnread(e, 'no kept browser is removed by the bound this pass'); carriedSet = null; }
       const carriedAt = new Map(entries.map((e) => [e.browserKey, carriedSet ? carriedSet.has(e.browserKey) : true]));
       let plan = K.keptRetentionPlan({ entries: entries.map((e) => ({ key: e.browserKey, bytes: sizes[e.browserKey] ? sizes[e.browserKey].bytes : null, cacheBytes: sizes[e.browserKey] ? sizes[e.browserKey].cacheBytes : 0, lastUsedAt: e.lastUsedAt, live: liveNow.get(e.browserKey), carried: carriedAt.get(e.browserKey), recovered: !!e.recovered })), perConversation: lim.perConversation, total: lim.total });   // r3717 (ruling 3): the found-again mark reaches the plan
       // r3786 (LAW 2): A PASS LACKING A FACT REMOVES NOTHING, the bound included — the live sessions or the bindings unread ⇒ no plan acts
