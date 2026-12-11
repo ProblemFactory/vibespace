@@ -10,7 +10,7 @@
 // stands. The table scripts/fixtures/start-scrub-debt.json holds ONE ROW A FILE {hub, chrome}, in ONE BLOCK A LANE (r9477 (2b)): lane
 // bl-ci's block (its kit-only suites, and test-ci-gate.mjs), lane bl-tests-a's (its box-run ones), lane lg-vault-file's (suites
 // moved in from bl-ci's block, 主开发 r10850 / r10904), lane bl-jobs's (eleven moved in, 主开发 r10965), lane card-door-in-chat's (ten moved in,
-// 主开发 r11111) — a lane's slice touches only its
+// 主开发 r11111), lane bl-vault's (twelve moved in, 主开发 r11270) — a lane's slice touches only its
 // own block and its own ratchet line, so two lanes' slices pick in either order with nothing computed at the pick.
 // RED: a file above its row, or a file with a start outside and no row (a NEW start outside the scrub); a file below its row, a row
 // whose file has none or is gone (lower or remove the row in the commit that cures it); a block of another lane than the two, or
@@ -75,7 +75,7 @@ const VNC = ['vnc', 'Env'].join('');   // the harness's display helper (scripts/
 const { ok, report } = checker({ whole: true });
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TABLE_REL = 'scripts/fixtures/start-scrub-debt.json';
-const LANES = Object.freeze(['bl-ci', 'bl-tests-a', 'lg-vault-file', 'bl-jobs', 'card-door-in-chat']);
+const LANES = Object.freeze(['bl-ci', 'bl-tests-a', 'lg-vault-file', 'bl-jobs', 'card-door-in-chat', 'bl-vault']);
 // THE RATCHET of the table's totals [rows, hub starts, Chrome starts], one entry appended at each lowering, NEVER rising but by a MOVE
 // (主开发 r10904: rows leave one lane's block for another's, every count as it stood, both entries naming the move — ratchetMoves) (the over
 // ratchet's form, scripts/test-ci-gate.mjs)
@@ -94,6 +94,7 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
     [129, 60, 129],   // 2026-12-10, lane bl-ci, 主开发 r11064: slice 2 — the eight suites whose one Chrome start is a direct spawn handed { ...process.env, HOME: chromeHome }, each now handed driverEnv (the one scrub, runnerNames off) with its suite's own temp folder; their rows gone (8 rows, 0 hub, 8 Chrome)
     [119, 56, 119, { move: 'r11111', to: 'card-door-in-chat' }],   // 2026-12-10, lane bl-ci, 主开发 r11111: ten rows move to lane card-door-in-chat's new block, every count as it stood (10 rows, 4 hub, 10 Chrome) — a MOVE, named on both lanes' entries
     [97, 56, 97],   // 2026-12-10, lane bl-ci, 主开发 r11149: slice 3 — the twenty-two suites whose one Chrome start is a direct spawn handed { ...process.env, HOME: chromeHome }, each now handed driverEnv (the one scrub, runnerNames off) with its suite's own temp folder; their rows gone (22 rows, 0 hub, 22 Chrome)
+    [85, 53, 85, { move: 'r11270', to: 'bl-vault' }],   // 2026-12-11, lane bl-ci, 主开发 r11270: twelve rows move to lane bl-vault's new block, every count as it stood (12 rows, 3 hub, 12 Chrome) — a MOVE, named on both lanes' entries
   ]),
   'bl-tests-a': Object.freeze([
     [35, 72, 55],   // 2026-12-06, set by lane bl-ci for lane bl-tests-a, 主开发 r9477: the lane's first entry
@@ -125,6 +126,10 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
   'card-door-in-chat': Object.freeze([
     [0, 0, 0],   // 2026-12-10, set by lane bl-ci for lane card-door-in-chat, 主开发 r11111: the lane's first entry — its block empty (a move is never a lane's first entry: ratchetMoves reads a move only where both lanes have an entry before it)
     [10, 4, 10, { move: 'r11111', from: 'bl-ci' }],   // 2026-12-10, set by lane bl-ci for lane card-door-in-chat, 主开发 r11111: ten rows moved in from lane bl-ci's block, every count as it stood — a RISE BY A MOVE (the two blocks' sums equal before and after)
+  ]),
+  'bl-vault': Object.freeze([
+    [0, 0, 0],   // 2026-12-11, set by lane bl-ci for lane bl-vault, 主开发 r11270: the lane's first entry — its block empty (a move is never a lane's first entry: ratchetMoves reads a move only where both lanes have an entry before it)
+    [12, 3, 12, { move: 'r11270', from: 'bl-ci' }],   // 2026-12-11, set by lane bl-ci for lane bl-vault, 主开发 r11270: twelve rows moved in from lane bl-ci's block, every count as it stood — a RISE BY A MOVE (the two blocks' sums equal before and after)
   ]),
 });
 // THE SECOND LAW's RATCHET [rows, starts with no temp folder of their own], ONE A LANE, an entry a line, NEVER rising but by a MOVE (the same form)
