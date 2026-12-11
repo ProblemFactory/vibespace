@@ -806,7 +806,7 @@ function hubShapedIn(pid, checkout, popts) {
 module.exports = { hubShapedIn,
   childTreeOf, keptByChain, hubChain, treeOf, endTree, treeLine, treeNotice, TREE_NOTICE, keepOut, keptOut,
   PROC_ROOT, UNPROVABLE, WITHHELD_KEY, LEGACY_LINE,
-  hasProc, bootIdOf, starttimeOf, stateOf, pgidOf, ppidOf, statOf, statRest, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, sparedOf, clearPoll, reportOnce, startToken,
+  hasProc, bootIdOf, starttimeOf, stateOf, pgidOf, ppidOf, statOf, statRest, envOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, sparedOf, clearPoll, reportOnce, startToken,
   bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, withheldWords, noBirthWords, notReadWords, differsWords, secondStepWords, killAnswerOutcome, legacyOnce,
   wallStartOf, birthReading, winBirthOf, birthToken, WIN_BIRTH_MS, powershellPath, startTokenOf, birthOf, psBirthEnv,
   _resetReported: () => { _reported.clear(); _legacySaid.clear(); },

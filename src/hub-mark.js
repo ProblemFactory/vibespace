@@ -143,7 +143,8 @@ async function oldPlace(oldPath, id, { configRel = 'browser-env', boundMs = OLD_
  *   rec     the record (its stamp `hub`, its `launch`, its pid + starttime, its Chrome `browser`)
  *   myId    this hub's id after the verdict · `kind` the verdict's kind (a copy / the doubt adopt nothing unstamped)
  *   facts   { procless: true when this machine has no process facts at all;
- *             alive(pid, start) → true | false | null;  configOf(pid) → AGENT_BROWSER_CONFIG | null (null: not read);
+ *             alive(pid, start) → true | false | null;  configOf(pid, start) → AGENT_BROWSER_CONFIG | '' (none) | null (not readable) |
+ *               undefined (not read yet: read off the loop, src/server/hub-mark-env.js — 主开发 r11213 F2);
  *             cwdOf(pid) → the folder it runs in (its TEXT: whose, never a proof) | null;
  *             namesHere(path) → the path's WORDS name this data folder (its configured or its real path);
  *             sameCwd(pid, cwd, start) → true | false | null (null: not read yet — read off the loop at the start): the folder it runs in
@@ -195,10 +196,12 @@ async function cwdWitness(pid, place, { fsp = fs.promises } = {}) {
 /** 主开发 r11138 S2 / r11172 — THE SECOND ROAD (an UNSTAMPED record: a browser a release left running): does THE PROCESS ITSELF, or a
  *  DIRECT child of it, hold as its standard output THE FILE at `place` (device and inode; a removed file never is)? The process's own is the
  *  release's witness (r10248: a bare binary keeps the file it was handed); the vendor's launcher re-points the browser's output through a
- *  helper it starts before its exec — the helper holds that file. → true / false (neither holds it; `place` gone) / null (not read) */
+ *  helper it starts before its exec — the helper holds that file. → true / false (neither holds it; `place` gone) / 'linked' (the file has
+ *  another name too: a hard link, so a copy made with links shares it — no witness, 主开发 r11213 F3) / null (not read) */
 async function helperWitness(pid, place, { fsp = fs.promises } = {}) {
   if (!Number.isInteger(pid) || pid <= 0 || typeof place !== 'string') return null;
   let b; try { b = await fsp.stat(place); } catch (e) { return e && e.code === 'ENOENT' ? false : null; }
+  if (b.nlink > 1) return 'linked';   // 主开发 r11213 F3: a file with more than one name is no witness (a copy made with hard links shares it)
   try { const a = await fsp.stat(`/proc/${pid}/fd/1`); if (a.dev === b.dev && a.ino === b.ino) return true; } catch { /* its own not readable: its children are read */ }   // 主开发 r11172: the process itself
   let kids; try { kids = String(await fsp.readFile(`/proc/${pid}/task/${pid}/children`, 'utf8')).trim().split(/\s+/).filter(Boolean).map(Number).filter((n) => Number.isInteger(n) && n > 0); } catch { return null; }
   for (const c of kids) { try { const a = await fsp.stat(`/proc/${c}/fd/1`); if (a.dev === b.dev && a.ino === b.ino) return true; } catch { /* that child gone, or not readable */ } }
@@ -208,15 +211,17 @@ async function helperWitness(pid, place, { fsp = fs.promises } = {}) {
  *  device and inode, read off the loop); for an UNSTAMPED record only, after the folder did not prove it, THE SECOND ROAD (facts.heldFile:
  *  it, or a direct child of it, holds THE FILE at this folder's place for its output — 主开发 r11172). The words of «not proven» say the cause in a person's words and
  *  what to do (W3) — never «its output names no VibeSpace's data folder» for a pipe the vendor's own launcher made */
-function attachProof(r, facts, pid, start, { stamped = false, pre = '' } = {}) {
+function attachProof(r, facts, pid, start, { stamped = false, pre = '', whole = true } = {}) {
   const P = pre ? `${pre}; ` : '';
   const END = 'End it here, or it ends when it is closed';
-  const cwd = typeof facts.cwdOf === 'function' ? facts.cwdOf(pid) : null;
+  // 主开发 r11213 F4: THE FOLDER ROAD NEEDS A WHOLE IDENTITY — one folder serves every attach browser of this hub, so a bare number (no start
+  // recorded) could be another browser of it: the folder is not asked; the second road stays (its file is the record's own)
+  const cwd = whole && typeof facts.cwdOf === 'function' ? facts.cwdOf(pid) : null;
   const here = cwd != null && typeof facts.namesHere === 'function' && facts.namesHere(cwd);
   if (here) {
     const same = facts.sameCwd(pid, cwd, start);
     if (same === null) return { own: true, stamp: false, foreign: 'path', why: `${P}its browser runs in this data folder's attach folder: the folder it holds is read off the loop at this start` };
-    if (same === true) return { own: true, stamp: true, why: `${P}its browser runs in THIS data folder's attach folder (the same folder by device and inode — a moved folder keeps it): this folder's own` };
+    if (same === true) return { own: true, stamp: true, why: `${P}its browser runs in THIS data folder's attach folder (the same folder by device and inode — a moved folder keeps it): this folder's own` };   // F5: the keeper compares the attach folder itself
   }
   const other = cwd != null && !here ? dataFolderOfLineage({ cwd }) : null;
   if (other) return { own: false, whose: 'another', lineage: { cwd }, why: `${P}its browser runs in another VibeSpace's data folder (${other})` };
@@ -224,10 +229,20 @@ function attachProof(r, facts, pid, start, { stamped = false, pre = '' } = {}) {
     const h = facts.heldFile(pid, start, r.profileId);
     if (h === null) return { own: true, stamp: false, foreign: 'path', why: `${P}started before this version: the file it (or its launcher) holds is read off the loop at this start` };
     if (h === true) return { own: true, stamp: true, why: `${P}started before this version: it, or its launcher's helper, holds THIS data folder's file for its output (the same file by device and inode): this folder's own, stamped now` };
+    if (h === 'linked') return { own: false, whose: 'unproven', why: `${P}started before this version, but its output's file here has another name too (a hard link — a copy of the folder made with links shares it), so it proves nothing — not proven: ${END}` };   // 主开发 r11213 F3
   }
+  if (!whole) return { own: false, whose: 'unproven', why: `${P}its start was not recorded: the folder it runs in cannot tell it from another browser of this hub — not proven: ${END}` };   // 主开发 r11213 F4
   if (cwd == null) return { own: false, whose: 'unproven', why: `${P}its working folder could not be read: not read is never proven — ${END}` };
-  if (here) return { own: false, whose: 'unproven', why: `${P}its browser runs in a folder named like this data folder's attach folder, but not the one here now (removed, or put back) — not proven: ${END}` };
+  if (here) return { own: false, whose: 'unproven', why: `${P}its browser runs in this data folder's place, but not in its attach folder here now (removed, put back, or another folder of it) — not proven: ${END}` };   // 主开发 r11213 F5
   return { own: false, whose: 'unproven', why: stamped ? `${P}its browser runs outside every VibeSpace's data folder: nothing it holds names this one — not proven: ${END}` : `${P}started before this version, and nothing it holds names this data folder (neither its own output nor a launcher's helper holds this folder's file: the helper gone, or the file removed or put back) — not proven: ${END}` };
+}
+/** 主开发 r11213 F6 / r11217 — WHOSE ENVIRONMENT judges a driver record: ONE function for proofOf, copyFactsProof and the keeper's read —
+ *  its daemon alive by number and start; else, its daemon read GONE, its browser alive by number and start (L2) → {pid, start} | null */
+function configIdOf(r, pidLive, browserLive) {
+  const x = r || {};
+  if (pidLive === true && Number.isInteger(x.pid)) return { pid: x.pid, start: x.starttime == null ? null : String(x.starttime) };
+  if (pidLive === false && browserLive === true && x.browser && Number.isInteger(x.browser.pid)) return { pid: x.browser.pid, start: x.browser.starttime == null ? null : String(x.browser.starttime) };
+  return null;
 }
 function copyFactsProof(r, facts, pidLive, browserLive) {
   const why = isHubId(r.hub) ? 'stamped with the id this folder shared before it became a copy' : 'unstamped, under a copy';
@@ -239,9 +254,10 @@ function copyFactsProof(r, facts, pidLive, browserLive) {
   }
   // 主开发 r11138 L2: its daemon gone, its browser alive — the browser carries its daemon's launch config in its own environment (read on
   // the real driver, box row 2949): judged by it by the same rule (under a copy: the same limit)
-  const idp = pidLive === true ? r.pid : browserLive === true && r.browser && Number.isInteger(r.browser.pid) ? r.browser.pid : null;
-  if (idp == null) return { own: false, whose: 'unproven', why: `${why}; its daemon's start was not recorded or could not be read` };
-  const cfg = facts.configOf(idp);
+  const cid = configIdOf(r, pidLive, browserLive);   // 主开发 r11213 F6: the one identity
+  if (!cid) return { own: false, whose: 'unproven', why: `${why}; its daemon's start was not recorded or could not be read` };
+  const cfg = facts.configOf(cid.pid, cid.start);
+  if (cfg === undefined) return { own: true, stamp: false, foreign: 'path', why: `${why}; its environment is read off the loop at this start` };   // 主开发 r11213 F2
   if (!cfg) return { own: false, whose: 'unproven', why: `${why}; its daemon's environment names no config, or could not be read` };
   const here = facts.configHere(cfg);
   if (here === null) return { own: true, stamp: false, foreign: 'path', why: `${why}; its config's real path is read off the loop at this start` };
@@ -268,15 +284,16 @@ function proofOf(rec, { myId, kind, facts, priorId = null }) {
   if (!settled) return kind === 'copy' ? { own: false, whose: 'unproven', why: 'a copy beside a live VibeSpace adopts nothing unstamped' } : { own: false, whose: 'pending', why: 'held while the old place is unsure (nothing is adopted until a move is proven or the person answers)' };
   if (facts.procless) return { own: true, stamp: true, why: 'no process facts on this machine: adopted as the release adopts it, once, and stamped (a limit, in the kb)' };
   if (pidLive === true || pidLive === null) {   // alive, or its identity unreadable (no start recorded): the process's own fact decides
-    if (r.launch === 'attach') return attachProof(r, facts, r.pid, r.starttime, { stamped: isHubId(r.hub) });   // 主开发 r11138: its working folder; unstamped, the second road
-    const cfg = facts.configOf(r.pid);
+    if (r.launch === 'attach') return attachProof(r, facts, r.pid, r.starttime, { stamped: isHubId(r.hub), whole: pidLive === true });   // 主开发 r11138: its working folder; unstamped, the second road (F4: the folder needs a whole identity)
+    if (pidLive !== true) return { own: false, whose: 'unproven', why: 'its daemon\'s start was not recorded or could not be read: not read is never proven' };   // 主开发 r11213 F2: nothing of an unprovable identity is read
+    const cid = configIdOf(r, pidLive, browserLive), cfg = facts.configOf(cid.pid, cid.start);   // 主开发 r11213 F2 / F6: read off the loop, the one identity
+    if (cfg === undefined) return { own: true, stamp: false, foreign: 'path', why: 'its daemon\'s environment is read off the loop at this start' };
     if (cfg == null) return { own: false, whose: 'unproven', why: 'its daemon\'s environment could not be read: not read is never proven' };
     if (!cfg) return { own: false, whose: 'unproven', why: 'its daemon names no launch config: no fact names its VibeSpace' };
     // 主开发 r10448 M2: THE TIME CLAUSE IS GONE — a file's time is no proof of whose a browser is (the hub itself rewrites that config at the
     // first call of every run). THE RECORDED PROCESS — its number AND its start, read alive — whose own environment names THIS folder's
     // config, compared by real path: by its words when they name this folder (its configured path or its real path, resolved once), else by
     // the real path of the folder it names, read off the loop at this start (null until read: this hub's to act on by NO identity meanwhile)
-    if (pidLive !== true) return { own: false, whose: 'unproven', why: 'its daemon\'s start was not recorded or could not be read: not read is never proven' };
     const here = facts.configHere(cfg);
     if (here === null) return { own: true, stamp: false, foreign: 'path', why: 'its daemon names a config by another path: its real path is read off the loop at this start' };
     if (here === true) return { own: true, stamp: true, why: 'its daemon — its number and its start — names THIS data folder\'s config (by real path, 主开发 r10448 M2)' };
@@ -285,7 +302,8 @@ function proofOf(rec, { myId, kind, facts, priorId = null }) {
   // 主开发 r11138 L2: its daemon gone and its Chrome alive — the browser under a daemon carries THE SAME launch config in its own
   // environment (read on the real driver 0.38.2, box row 2949: «the driver scrubs it» was not true): judged by it as the daemon's is
   if (r.launch !== 'attach' && pidLive === false && browserLive === true && hasBrowser) {
-    const cfg = facts.configOf(r.browser.pid);
+    const bid = configIdOf(r, pidLive, browserLive), cfg = bid ? facts.configOf(bid.pid, bid.start) : null;   // 主开发 r11213 F2 / F6: the browser's, by the one identity
+    if (cfg === undefined) return { own: true, stamp: false, foreign: 'path', why: 'its daemon is gone; its browser\'s environment is read off the loop at this start' };
     if (cfg == null) return { own: false, whose: 'unproven', why: 'its daemon is gone, and its browser\'s environment could not be read: not read is never proven' };
     if (!cfg) return { own: false, whose: 'unproven', why: 'its daemon is gone, and its browser names no launch config: no fact names its VibeSpace' };
     const here = facts.configHere(cfg);
@@ -402,4 +420,4 @@ const ANSWER_LIFE = Object.freeze({
   }),
 });
 
-module.exports = { cwdWitness, helperWitness, attachProof, ANSWER_LIFE, settledKind, ownIdKind, ID_FILE, CLAIM_REL, HUB_ID_RE, SMALL_MAX, OLD_PLACE_MS, HELD_FIELDS, isHubId, mintHubId, idFileOf, claimFileOf, writeIdFile, writeClaim, readSmallSync, idDocOf, claimDocOf, hubVerdict, oldPlace, recordProof, dataFolderOfLineage, holdRecord };
+module.exports = { cwdWitness, helperWitness, attachProof, configIdOf, ANSWER_LIFE, settledKind, ownIdKind, ID_FILE, CLAIM_REL, HUB_ID_RE, SMALL_MAX, OLD_PLACE_MS, HELD_FIELDS, isHubId, mintHubId, idFileOf, claimFileOf, writeIdFile, writeClaim, readSmallSync, idDocOf, claimDocOf, hubVerdict, oldPlace, recordProof, dataFolderOfLineage, holdRecord };

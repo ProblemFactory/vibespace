@@ -11777,6 +11777,24 @@ INVARIANTS:
   same rule (L2); the census takes a process for a daemon only by argv[0] the driver AND AGENT_BROWSER_DAEMON=1 (browser-orphans.js
   daemonsFromRows), so the browser and what it starts are never daemon rows (L1). Legs: test-hub-mark (the rows, the load's and the
   update's scenes, W2, each with its red), test-hub-mark-box ① / ①b / ② (the real Chrome, the real driver).
+- **THE LAST COMMIT's FOLLOW (主开发 r11213 / r11215 / r11217, 2026-12-10).**
+  - THE BOUND MEASURES THE READ, NEVER THE HUB'S OWN LOOP (F1). A proof's path read is bounded by time the loop was FREE to take its
+    answer (browser-keeper.js boundedRead: each tick credits at most two ticks), and its end waits one more turn (after the poll phase).
+    A read that answered while the loop was held (the start's first turn, a long callback) is taken. A read that truly did not answer in
+    its bound stays «not read» for the run: its record is «not proven», and the person's End, or the next start, reads it again.
+  - THE DRIVER ROAD's ENVIRONMENT IS READ OFF THE LOOP (F2). Never on the hub's thread, never on the file threadpool: ONE child a pass
+    through the starter (src/server/hub-mark-env.js → hub-mark-env-child.js; the marked walk's road and its bound). Numbers and starts
+    go in; a config's path or «unread» comes out, and no other value of an environment. Not read yet = foreign 'path'; not read at the
+    reads' close = «not proven». A read that never answers holds that child only: the starter ends it at its bound, and one in
+    uninterruptible sleep leaves when the kernel lets it. WHOSE environment is judged is ONE function (hub-mark configIdOf, F6): the
+    daemon alive by number and start; else, the daemon read gone, its browser alive.
+  - A FILE WITH MORE THAN ONE NAME IS NO WITNESS (F3). The second road's file with another name (a hard link, as a copy made with links
+    shares it) proves nothing, for the copy and the original alike.
+  - THE FOLDER ROAD NEEDS A WHOLE IDENTITY (F4). A record with no start recorded is not proven by the folder, since one folder serves
+    every attach browser of the hub; the second road stays (its file is the record's own). The compare is with THE ATTACH FOLDER itself
+    (F5), never another folder of this data folder.
+  - NOT MEASURED (F8): where a kernel gives no children list (/proc/<pid>/task/<pid>/children), a release browser behind the vendor's
+    launcher reads «not read» on the second road, so «not proven».
 - **THE LIST (r10248 (2)/(4)).** Housekeeping's «Browsers VibeSpace could not prove it started» holds ONLY (a) a holder a door of THIS hub
   refused and kept (keepHolder; the scan's keep — every hit, not only the first) and (b) the start's scan's finds: a Chrome carrying a
   launch mark, NO hub id, no live daemon above it, no record of this registry naming it by number and start, its folder under this user's

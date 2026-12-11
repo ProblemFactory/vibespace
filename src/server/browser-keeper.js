@@ -401,6 +401,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   podStartMs: podStartOpt = undefined /* B-079b N5b: this pod's own start (ms) — a suite's seam; undefined ⇒ read once from /proc on a pod, null elsewhere */,
   hubFacts = null /* row B-456e U1: a suite's process facts for the proof of a record (src/hub-mark.js recordProof) */,
   answerBoundMs = null /* 主开发 r10882: a suite's own bound for the person's answer (its reads and its landing together); none: 15 s */,
+  pathReadMs = null /* 主开发 r11213 F1: a suite's own bound for one path read of a proof; none: 2 s */,
+  envReadMs = null /* 主开发 r11213 F2: a suite's own bound for the pass's environment read; none: the marked walk's (src/server/hub-mark-env.js) */,
   hubClaim = true /* row B-456e U1: false = a PRIVATE keeper (the legacy-adopt migration's) — not a hub: it writes no claim, whatever home it is handed */,
   claimStall = null /* r10133 (d): a suite's placed stall, called right before the claim's write (a rival start at that very moment) */ } = {}) {
   // row B-456e U1 (主开发 r9829 (1)): THE CLAIM's HOME is the one this keeper is HANDED — never a home read inside it (the default
@@ -1535,7 +1537,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   const hubFactsOf = () => hubFacts || {
     procless: PROCLESS,
     alive: (pid, starttime) => { const v = PIH.aliveIdentity({ pid, starttime }); return v === true ? true : v === false ? false : null; },
-    configOf: (pid) => { const e = F.procEnvOf(pid, ['AGENT_BROWSER_CONFIG']); return e ? (e.AGENT_BROWSER_CONFIG || '') : null; },
+    // 主开发 r11213 F2: the launch config its process carries — read OFF THE LOOP, in ONE child a pass (src/server/hub-mark-env.js), never here:
+    // undefined until read (the proof waits: foreign 'path'), null not readable, '' none
+    configOf: (pid, start) => { const k = `${pid}|${start == null ? '' : start}`; return pathReads.envs.has(k) ? pathReads.envs.get(k) : undefined; },
     cwdOf: (pid) => { try { return fs.readlinkSync(`/proc/${pid}/cwd`); } catch { return null; } },   // 主开发 r11138: its working folder's TEXT — whose it may be (words), never a proof
     namesHere: (p) => { const t = String(p == null ? '' : p); return t.startsWith(CONFIG_DIR + path.sep) || (!!configDirReal && t.startsWith(configDirReal + path.sep)); },   // WORDS only: the text names this folder
     // 主开发 r10448 (3): READ OFF THE LOOP (readPaths below, bounded) — null until read; asked only for a folder whose words name this one
@@ -1554,7 +1558,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  names, the folder a browser runs in (an unstamped record: the file it or a direct child of it holds) — made OFF THE LOOP and BOUNDED (each read races PATH_READ_MS; one not answered counts
    *  as not read: never proven), never under a storage mount; then the records proven again. Until then such a record is this hub's to
    *  act on by NO identity (foreign 'path'); the boot and every start wait for them (pathsReady). */
-  const pathReads = { dirs: new Map(), cwds: new Map(), helpers: new Map() };   // 主开发 r11138: the working folder, and the second road
+  const pathReads = { dirs: new Map(), cwds: new Map(), helpers: new Map(), envs: new Map() };   // envs: 主开发 r11213 F2   // 主开发 r11138: the working folder, and the second road
   /** 主开发 r10631 (1) THE LAW: WHAT A HUB STARTED IN THIS LIFE IT KNOWS BY ITS OWN HAND — the identity each LOCAL launch site of this process
    *  recorded (both roads: the driver's daemon, the attach road's Chrome; any road added later notes it the same way), by profile, never
    *  asked of the machine (no environment, no open file, no path, no cache). Whatever this hub becomes in this life (a copy by the answer,
@@ -1567,7 +1571,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function stagedJoin(rec) { const s = reg && reg.hubAnswer; if (s && s.answer === 'copy' && hub.id && s.prior === hub.id && rec.hub === hub.id && s.records && !s.records[rec.profileId]) s.records[rec.profileId] = { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime), hub: s.id, held: null }; }
   const noteHandStart = (rec) => { if (rec && rec.profileId && Number.isInteger(rec.pid)) { handStarts.set(rec.profileId, { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime) }); if (hub.id) { rec.hub = hub.id; delete rec.foreign; } stagedJoin(rec); } };
   const byOwnHand = (rec) => { const o = rec && handStarts.get(rec.profileId); return !!o && rec.pid === o.pid && (rec.starttime == null ? null : String(rec.starttime)) === o.start; };
-  const PATH_READ_MS = 2000;
+  const PATH_READ_MS = Number.isFinite(pathReadMs) && pathReadMs > 0 ? pathReadMs : 2000;
+  const HMKE = require('./hub-mark-env.js');   // 主开发 r11213 F2: the driver road's environment, read in ONE child a pass
+  const ENV_READ_MS = Number.isFinite(envReadMs) && envReadMs > 0 ? envReadMs : HMKE.DEADLINE_MS;
   let pathsReady = Promise.resolve(), readingPaths = false;
   // 主开发 r10783: the holds THIS LOAD judges again whose read is owed (the hold stands meanwhile: the reads' close finishes the load's own
   // judging), and the holds under a person's End (NOTHING IS RELEASED UNDER A PERSON's HAND: never judged while it runs, nor after)
@@ -1578,7 +1584,19 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // 主开发 r10631 S1: a read that was NOT ANSWERED (its bound passed, or a storage root refused before the call) is «not read» — null —
   // never «no»: its record is then held «not proven», never named another VibeSpace's. The bound is the WAIT: a call that hangs on a
   // path that is no storage root keeps its one pool thread until the system answers it (one per distinct folder or file, the kb says)
-  const boundedRead = (pr) => { let tm = null; return Promise.race([Promise.resolve(pr).then((v) => ({ v }), (e) => ({ e: e || new Error('failed') })), new Promise((res) => { tm = setTimeout(() => res(null), PATH_READ_MS); if (tm && typeof tm.unref === 'function') tm.unref(); })]).finally(() => clearTimeout(tm)); };
+  // 主开发 r11213 F1: THE BOUND MEASURES THE READ, NEVER THE HUB'S OWN LOOP. A timer races the read ON the hub's loop, and in a turn the
+  // timers run before file answers are taken: a loop held past the bound (the start's first turn; a long callback) counted reads that had
+  // answered as unanswered — every unstamped record set aside for the run. So the bound is CREDITED only for time the loop was free to
+  // look: each tick credits at most two ticks, a turn held far past it credits almost nothing; a read that answered while the loop looked
+  // away is taken at its next turn; and the end waits one more turn (setImmediate runs after the poll phase, where an answer lands)
+  const boundedRead = (pr, ms = PATH_READ_MS) => new Promise((resolve) => {
+    const TICK = Math.max(10, Math.min(100, Math.floor(ms / 4)));
+    let done = false, credit = 0, last = Date.now(), tick = null;
+    const finish = (v) => { if (done) return; done = true; if (tick) { clearInterval(tick); tick = null; } resolve(v); };
+    Promise.resolve(pr).then((v) => finish({ v }), (e) => finish({ e: e || new Error('failed') }));
+    tick = setInterval(() => { const t = Date.now(); credit += Math.max(0, Math.min(t - last, 2 * TICK)); last = t; if (credit >= ms && tick) { clearInterval(tick); tick = null; setImmediate(() => finish(null)); } }, TICK);
+    if (tick && typeof tick.unref === 'function') tick.unref();
+  });
   /** ONE path read a proof needs, either road, OFF THE LOOP and bounded; its answer kept (true / false / null = not read) → whether it read.
    *  The attach road (主开发 r11138): the folder the browser runs in, against this folder's attach folder (removed there ⇒ not it); an
    *  unstamped record, the second road too: the process itself or a direct child holding the file at this folder's place for its output.
@@ -1588,8 +1606,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (launch === 'attach') {
       let did = false;
       // 主开发 r11138: its WORKING FOLDER against this folder's place (only a folder whose words name this one is followed)
-      const cwd = facts.cwdOf(pid), place = cwd && facts.namesHere(cwd) ? placeOf(cwd) : null, key = `${pid}|${start == null ? '' : start}|${cwd}`;
-      if (place && !pathReads.cwds.has(key)) {
+      // 主开发 r11213 F5: compared with THE ATTACH FOLDER itself (the only folder the spawner starts a browser in), never another folder of
+      // this data folder its words name; F4: a record with no start is not asked (the folder cannot tell its browser from another)
+      const cwd = facts.cwdOf(pid), place = cwd && facts.namesHere(cwd) ? path.join(CONFIG_DIR, 'attach') : null, key = `${pid}|${start == null ? '' : start}|${cwd}`;
+      if (place && start != null && !pathReads.cwds.has(key)) {
         did = true;
         if (SPK.storageRootOf(place)) pathReads.cwds.set(key, null);
         else { const r = await boundedRead(HMK.cwdWitness(pid, place)); pathReads.cwds.set(key, r && !r.e ? r.v : null); }
@@ -1606,13 +1626,36 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       }
       return did;
     }
-    let cfg = facts.configOf(pid);
-    if (cfg == null && rec && rec.browser && Number.isInteger(rec.browser.pid)) cfg = facts.configOf(rec.browser.pid);   // 主开发 r11138 L2: its daemon gone — its browser's own
+    // 主开发 r11213 F6: the identity whose environment is judged is proofOf's own (hub-mark configIdOf); F2: its config, read in the pass's child
+    const rq = rec || { pid, starttime: start }, cid = HMK.configIdOf(rq, facts.alive(pid, start), rq.browser && Number.isInteger(rq.browser.pid) ? facts.alive(rq.browser.pid, rq.browser.starttime) : false);
+    const cfg = cid ? facts.configOf(cid.pid, cid.start) : null;
+    if (cfg === undefined) return false;   // not read: the pass's child reads it first (readEnvsFor)
     const d = cfg && String(cfg).startsWith('/') ? path.dirname(String(cfg)) : null;
     if (!d || pathReads.dirs.has(d)) return false;
     if (SPK.storageRootOf(d)) { pathReads.dirs.set(d, null); return true; }
     const r = await boundedRead(fs.promises.realpath(d));
     pathReads.dirs.set(d, !r ? null : r.e ? (r.e.code === 'ENOENT' ? false : null) : !!configDirReal && r.v === configDirReal);
+    return true;
+  }
+  /** 主开发 r11213 F2 / r11217: THE DRIVER RECORDS' ENVIRONMENTS of ONE pass, read OFF THE LOOP in ONE child through the starter
+   *  (src/server/hub-mark-env.js): numbers and starts in, a config's path or «unread» out. The pass waits for the child's REPLY or the
+   *  bound — never for its exit; a reply that arrived is taken however late the loop looks (boundedRead); not answered ⇒ «not read» for
+   *  the run (the next start asks again). A suite's own facts (hubFacts) answer themselves: no child. → whether it read */
+  async function readEnvsFor(list, facts) {
+    if (hubFacts) return false;
+    const ids = [], seen = new Set();
+    for (const r of list || []) {
+      if (!r || r.launch === 'attach' || !Number.isInteger(r.pid)) continue;
+      const cid = HMK.configIdOf(r, facts.alive(r.pid, r.starttime), r.browser && Number.isInteger(r.browser.pid) ? facts.alive(r.browser.pid, r.browser.starttime) : false);
+      if (!cid || cid.start == null) continue;
+      const k = `${cid.pid}|${cid.start}`;
+      if (pathReads.envs.has(k) || seen.has(k)) continue;
+      seen.add(k); ids.push(cid);
+    }
+    if (!ids.length) return false;
+    const r = await boundedRead(HMKE.readConfigs({ ids, deadlineMs: ENV_READ_MS }), ENV_READ_MS + 1000);   // the child's bound, then the starter's answer
+    const got = new Map(r && !r.e && r.v && Array.isArray(r.v.rows) ? r.v.rows.map((x) => [`${x.pid}|${x.start}`, x.cfg]) : []);
+    for (const id of ids) { const k = `${id.pid}|${id.start}`; pathReads.envs.set(k, got.has(k) ? got.get(k) : null); }
     return true;
   }
   async function readPaths() {
@@ -1622,6 +1665,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // 主开发 r10773 R3: the reads run TOGETHER (a person's press waits on them: never one after another)
       // 主开发 r10783: with them the holds this load judges again whose read is owed — read over their own identity, the hold standing
       const owed = Object.values(reg.browsers).filter((rec) => rec && ((rec.foreign === 'path' && Number.isInteger(rec.pid)) || (rec.held && heldReading.has(rec.profileId)))).map((rec) => (rec.held ? heldProbe(rec) : rec));
+      await readEnvsFor(owed, facts);   // 主开发 r11213 F2: the driver records' environments first, in ONE child
       await Promise.all(owed.filter((r) => Number.isInteger(r.pid)).map((r) => readPathOf(r.pid, r.launch, facts, r.starttime, r)));
       // 主开发 r10631 S3: proven again before the close EVEN WHEN NO READ RAN — a record every read skipped (its process or its facts gone
       // since the load) is judged by what is known now, never held for the rest of the run by default. 主开发 r10773 MUST 2: the close ASKS
@@ -1912,7 +1956,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const facts = hubFactsOf();
     const pending = Object.values(reg.browsers).filter((r) => r && r.held && r.held.whose === 'pending' && !underPersonsEnd(r)).map((r) => [r, heldProbe(r)]);
     let timer = null;
-    const reads = Promise.all(pending.filter(([, p]) => Number.isInteger(p.pid)).map(([, p]) => readPathOf(p.pid, p.launch, facts, p.starttime, p)));
+    const reads = readEnvsFor(pending.map(([, p]) => p), facts).then(() => Promise.all(pending.filter(([, p]) => Number.isInteger(p.pid)).map(([, p]) => readPathOf(p.pid, p.launch, facts, p.starttime, p))));   // 主开发 r11213 F2: the environments first, in ONE child
     const closed = await Promise.race([reads.then(() => true, () => true), new Promise((r) => { timer = setTimeout(() => r(false), Math.max(1, deadline - now())); if (timer && timer.unref) timer.unref(); })]);
     if (timer) clearTimeout(timer);
     if (hub.kind !== 'doubt') return answerReply(T.answered, answer);   // an earlier answer came into force meanwhile: named, as on disk
