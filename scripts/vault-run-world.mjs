@@ -1,5 +1,6 @@
 // vault-run-world.mjs — THE ONE WORLD of test-vault-run's three suites (B-54a9 split, 主开发 r3540 / r4355; lane bl-tests-a,
-// 2026-11-25): test-vault-run (the door), test-vault-run-grants (⑩, ⑩b) and test-vault-run-seal (⑥b, ⑥c, ⑪, ⑫'s seal) import
+// 2026-11-25): test-vault-run (the door), test-vault-run-grants (⑩, ⑩b), test-vault-run-seal (⑥b, ⑥c, ⑪, ⑫'s seal) and
+// test-vault-run-grants-ends (⑩'s later B-a14b legs, moved out of test-vault-run-grants: 主开发 r11254 (2), 2026-12-11) import
 // it. Every line below is test-vault-run's own setup, moved word for word: the imports, ok and its counts (live bindings: each
 // suite's last line reads them), the fake printer and tools, the oracle, ROWS, world(), the card waits, and the door's patched-
 // copy makers (SRCD, doorCopy, workerCopy, SMALL). A suite that imports it builds its own scratch dir, mutant folder and fixtures
@@ -26,6 +27,12 @@ function editAnchor(text, from, to, file, mode = 'one') {
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// untilFact — test-vault-run-grants' own wait, moved word for word (主开发 r11254 (2)): both of ⑩'s halves wait with it
+// r4373 (the flake census of lane login-request-card, /var/tmp/vibespace-lanes/setting-doors/work/flake-census-419.md) and the
+// law of r4340 (1): A WAIT IS ON THE FACT THE LEG JUDGES, bounded generously, and its expiry FAILS BY A NAMED HARNESS LINE — never
+// a count of turns. untilFact(cond, what) reads cond() every 2 ms, 30 s at most, and is red «HARNESS: <what> — not reached» if it
+// never comes (the restarts below waited a bare 20 turns, or 200 turns and then read whatever was there).
+const untilFact = async (cond, what, ms = 30000, say = ok) => { for (const tEnd = Date.now() + ms; !cond();) { if (Date.now() > tEnd) { say(false, `HARNESS: ${what} — not reached in ${ms / 1000} s`); return false; } await sleep(2); } return true; };
 const VE = R('src/server/vault-engine.js');
 const DOOR = R('src/server/vault-run-door.js');
 const VR = R('src/vault-run.js');
@@ -257,4 +264,4 @@ async function onceGoneLeg(w) {
   return { granted: !!(g && g.ok), ran, code: r.code, killed: r.killed === true, grants: w.door._grants.size, endedBy: i2 && i2.resolvedFact ? i2.resolvedFact.endedBy : null };
 }
 
-export { fs, os, path, createRequire, pathToFileURL, scratchDir, anchored, mutantCopies, copiesCensus, require, REPO, R, pass, fail, ok, editAnchor, sleep, VE, DOOR, VR, UserTodoManager, DETAIL_MAX, ROOT, SUITE_HOME, SUITE_TMP, SUITE_ENV, M, PW, VALUE, VALUE2, VALUE3, SHORT, BIN, PRINTER, CURL, WCURL, NODE, GHBIN, WSEAL, NOTYET, TRUSTED_ROOT, isRootOwnedTest, EventEmitter, VIEWS_OF, unb32, leaks, leaksIn, ROWS, sourceOf, CALLER, worldN, world, cardsOf, waitCardOrEnd, waitCard, runAnswered, openRow, ENV, auditOf, runLines, runDirs, alive, PH1, splitLeg, SRCD, SRCW, doorCopy, workerCopy, SMALL, FILESHOW, onceGoneLeg };
+export { fs, os, path, createRequire, pathToFileURL, scratchDir, anchored, mutantCopies, copiesCensus, require, REPO, R, pass, fail, ok, editAnchor, sleep, untilFact, VE, DOOR, VR, UserTodoManager, DETAIL_MAX, ROOT, SUITE_HOME, SUITE_TMP, SUITE_ENV, M, PW, VALUE, VALUE2, VALUE3, SHORT, BIN, PRINTER, CURL, WCURL, NODE, GHBIN, WSEAL, NOTYET, TRUSTED_ROOT, isRootOwnedTest, EventEmitter, VIEWS_OF, unb32, leaks, leaksIn, ROWS, sourceOf, CALLER, worldN, world, cardsOf, waitCardOrEnd, waitCard, runAnswered, openRow, ENV, auditOf, runLines, runDirs, alive, PH1, splitLeg, SRCD, SRCW, doorCopy, workerCopy, SMALL, FILESHOW, onceGoneLeg };
