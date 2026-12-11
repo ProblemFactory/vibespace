@@ -193,7 +193,15 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
           if (r.box) {
             const cb = document.createElement('input'); cb.type = 'checkbox';
             cb.checked = (box.checked ? x.leave : x.allow).has(r.key);
-            cb.addEventListener('change', () => { const set = box.checked ? x.leave : x.allow; if (cb.checked) set.set(r.key, r.name); else set.delete(r.key); refreshPeers(); });
+            cb.addEventListener('change', () => {
+              const set = box.checked ? x.leave : x.allow; if (cb.checked) set.set(r.key, r.name); else set.delete(r.key);
+              // r11305: the rows' words follow the draft (a dead row's sentence reads the left-out ones) — r11314: and a tick never takes the
+              // keyboard's place away: the rows are drawn again and the focus goes back to the box of the SAME conversation
+              const kept = document.activeElement === cb;
+              drawConvs();
+              if (kept) { const again = [...convs.querySelectorAll('.bwho-peer-conv')].find((el2) => el2.dataset.key === r.key); const ib = again && again.querySelector('input'); if (ib) ib.focus({ preventScroll: true }); }
+              refreshPeers();
+            });
             row.append(cb, el('span', 'bwho-peer-conv-what', box.checked ? t('Leave out') : t('Allow')));
           } else row.classList.add('is-nochoice');
           row.append(el('span', 'bwho-peer-conv-name', r.name), el('span', 'bwho-peer-conv-words chat-status-dim', r.words));

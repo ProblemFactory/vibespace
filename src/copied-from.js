@@ -1,10 +1,11 @@
 'use strict';
-// row B-98ea unit 3 M3 (主开发 r11206 / r11207, lane lg-vault-file): THE IDS A CONVERSATION WAS COPIED FROM — PURE.
+// row B-98ea unit 3 (主开发 r11206 / r11207, narrowed by r11280, lane lg-vault-file): THE IDS A CONVERSATION WAS COPIED FROM — PURE.
 // A conversation's CLI can replace its id at a resume that COPIES it (a claude whose conversation another live claude holds locked mints
 // a new id; an ACP agent with no load starts a new session; codex may re-mint). The session then keeps, beside its forkedFrom (which also
 // records a FORK's parent and, for a codex thread read from its store, the whole fork chain — living conversations further up), the ids
-// it was COPIED from only: a requested fork's first id change is the fork, never a copy. A linked VibeSpace's owner reads them through
-// the ask's «from» (src/server/browser-peer-client.js): a conversation the owner left out stays out under its new id.
+// it was COPIED from only: a requested fork's first id change is the fork, never a copy. The ask states them as «from»
+// (src/server/browser-peer-client.js); a linked VibeSpace's owner SEES them on that link's asked list and decides nothing by them: a
+// leave-out there holds for the id it names (主开发 r11280).
 
 /** at most this many earlier ids are kept a conversation (the newest) — the stated form's own bound (src/peer-link.js FROM_MAX) */
 const COPIED_MAX = 8;

@@ -966,6 +966,27 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
           await scrollTo(`[...document.querySelectorAll('${DLG} .bwho-peer-conv')].find((r) => r.dataset.key === ${J(DOT2.key)})`, 'start');
           await p3.frames();
           await p3.shot(`24d-${lang}-linked-copy-left-out`, DLG);
+          // r11305: THE SENTENCE FOLLOWS THE STATE — the owner takes the row's own advice and leaves the copy out too: Dot's row then says its
+          // new id is left out too. r11314: FROM THE KEYS — the copy's box focused and pressed with Space; after the tick the focus stands on
+          // the SAME conversation's box (the rows are drawn again; a tick never takes the keyboard's place away), and Space again takes it back
+          const dot2Box = `[...document.querySelectorAll('${DLG} .bwho-peer-conv')].filter((r) => r.dataset.key === ${J(DOT2.key)}).map((r) => r.querySelector('input'))[0]`;
+          const focusAt = () => p3.ev(`(() => { const a = document.activeElement; const row = a && a.closest && a.closest('.bwho-peer-conv'); return { tag: a ? a.tagName : null, key: row ? row.dataset.key : null }; })()`);
+          const tooOut = w('now asks under a new id on {b} (the conversation was resumed as a copy); its new id is left out too', { b: L.main });
+          const dotWords = async () => { const v = await rowsNow(); return ((v || []).find((x) => x.key === DOT.key) || {}).words || ''; };
+          ok(linkedVerdict(await p3.ev(`(() => { const b = ${dot2Box}; if (!b) return false; b.focus(); return document.activeElement === b; })()`)), `⑪ S6 ${lang}: r11314 — the copy's box takes the keyboard's focus`);
+          await p3.key(' ', 'Space', 32);
+          const rT = await until(async () => (String(await dotWords()).includes(tooOut) ? rowsNow() : null), 5000, 80);
+          const fT = await focusAt(), cT = (rT || []).find((x) => x.key === DOT2.key) || {};
+          ok(linkedVerdict(!!rT && cT.checked === true && fT.tag === 'INPUT' && fT.key === DOT2.key),
+            `⑪ S6 ${lang}: r11305 + r11314 — Space on the copy's box: it is left out too, Dot's row says «…${tooOut.split(';').pop()}» at once, and the focus STILL stands on the copy's box (${fT.tag} of ${fT.key})`, { focus: fT, copy: cT, dot: (rT || []).find((x) => x.key === DOT.key) });
+          await scrollTo(`[...document.querySelectorAll('${DLG} .bwho-peer-conv')].find((r) => r.dataset.key === ${J(DOT2.key)})`, 'start');
+          await p3.frames();
+          await p3.shot(`24g-${lang}-linked-copy-left-out-too`, DLG);
+          await p3.ev(`(() => { const b = ${dot2Box}; if (b) b.focus({ preventScroll: true }); return true; })()`);   // the picture's scroll took nothing; the focus asked again in case
+          await p3.key(' ', 'Space', 32);
+          const backT = await until(async () => (!String(await dotWords()).includes(tooOut) ? true : null), 5000, 80);
+          const fB = await focusAt();
+          ok(linkedVerdict(backT === true && fB.tag === 'INPUT' && fB.key === DOT2.key), `⑪ S6 ${lang}: Space again takes the copy's tick back — Dot's row says again that its new id comes in, the focus still on the copy's box`, fB);
           ok(linkedVerdict(await press('all6', boxOf)), `⑪ S6 ${lang}: «All conversations of ${L.main}» unticked (a real mouse)`);
           const r6b = await until(async () => { const v = await rowsNow(); return v && v.length && v.every((x) => x.what === (x.state === 'nobox' ? '' : w('Allow'))) ? v : null; }, 5000, 80);
           ok(linkedVerdict(!!r6b && r6b.every((x) => !x.checked)), `⑪ S6 ${lang}: «All» unticked — each row an «${w('Allow')}» choice, none allowed yet`, r6b);
