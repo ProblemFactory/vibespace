@@ -301,7 +301,8 @@ const hubBefore = (expectEnded) => ({ dd }) => {
     before: ({ jm }) => {
       const id = PI.identityOf(Number(fs.readFileSync(HP, 'utf8').trim())); mine.push(id);
       const job = [...jm.jobs.values()][0], run = job.runs[job.runs.length - 1];
-      fs.writeFileSync(path.join(jm._ctlDir(job, run.startedAt), 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: Date.now(), id: 'leg-tree', run: String(run.startedAt), alone: true, keepOut: [[id.pid, id.starttime]] }));   // the engine's intent, as it writes it (r11118: naming its run)
+      const wst = jm._readStamp(job), self = PI.identityOf(process.pid) || {};   // r11256: the engine's intent names its wrapper and its sender (the leg, standing in the engine)
+      fs.writeFileSync(path.join(jm._ctlDir(job, run.startedAt), 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: Date.now(), id: 'leg-tree', run: String(run.startedAt), wrapper: [Number(wst && wst.pid) || 0, Number(wst && wst.starttime) || 0], sender: [process.pid, Number(self.starttime) || 0], alone: true, keepOut: [[id.pid, id.starttime]] }));   // the engine's intent, as it writes it (r11118: naming its run)
       return { keep: new Set([id.pid]), after: async () => ({ held: PI.aliveIdentity(id) === true }) };
     } }),
     WRAP.includes(KO) ? jobScene(anchored(WRAP.replace(KO, 'exclude: [], under: treeUnder });   // MUTANT: keeps nothing out'), NOKO, 'function keptOutHere() { return [];   // MUTANT: keeps nothing out\n', 'b7ca1-keeps-nothing'), 'job-hub-mut', { argv: hubArgv(ddOf('job-hub-mut')), signalAlone: true, before: hubBefore(true), ready: hubReady }) : null,

@@ -246,6 +246,15 @@ console.log('§1b PURE — the wrapper\'s judges: a refused allocation (the CODE
     try { fs.rmSync(rdir, { recursive: true, force: true }); } catch { }
     ok(gateOf(typeof RIV === 'function') && RIV(intent({ at: 0, id: 'early' }), me, new Set()).engine === false && iv(intent({ at: 0, id: 'early' }), me, new Set()).engine === true, 'RED (the release\'s clock in a copy of the product\'s judge): the engine\'s own intent of an earlier instant is «a signal» — the product\'s judge takes it');
   }
+  { // 主开发 r11255 / r11256 (S2): AN INTENT STANDS FOR THE TELLING IN HAND only where it names this wrapper and its SENDER still stands by its
+    // identity (number AND start) — read through a stand-in of the kernel's table (PURE: no process read here); a read that fails is no standing
+    const st = WF('intentStands'), table = new Map([[4100, 77], [4102, -1]]), startOf = (pid) => table.get(pid) || 0;   // 4102: no such process (-1)
+    const base = { id: 'x', run: '1796900000000', wrapper: [4242, 77], sender: [4100, 77] };
+    const cases = [[base, true, ''], [{ ...base, wrapper: undefined }, false, 'names no wrapper'], [{ ...base, sender: undefined }, false, 'names no sender'],
+      [{ ...base, sender: [4101, 77] }, false, 'sender unread'], [{ ...base, sender: [4100, 78] }, false, 'sender gone'], [{ ...base, sender: [4102, 77] }, false, 'sender gone'], [{ ...base, sender: [4100, 0] }, false, 'sender unread']];
+    const bad = cases.filter(([x, stands, why]) => { const r = st(x, startOf); return r.stands !== stands || r.why !== why; });
+    ok(gateOf(typeof st === 'function') && verdictOf(!bad.length), 'r11256 S2: an intent stands only where it names this wrapper and its sender stands (its number AND its start); no wrapper, no sender, a sender gone or unread — no standing (the safe side)', bad);
+  }
   { // B-f494: the wrapper's scope property for a lowered job — only a weight the server asked AND cpu ENABLED among the scope's
     // siblings (its parent's cgroup.subtree_control): THE LAW (主开发 04:23Z) — never switched ON where it was off
     const cw = WF('cpuWeightArgs');
