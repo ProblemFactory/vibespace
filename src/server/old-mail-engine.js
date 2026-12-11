@@ -14,12 +14,27 @@ const OMR = require('../old-mail-run.js');
 
 const PAGE = 8;            // the store's owed mails handed for one step (never the mailbox)
 const ADVANCES_MAX = 64;   // pages passed by in ONE step (all kept or ended): then the step yields (the next step goes on)
+/** U3c unit B (主开发 r11120 B1): ONE DRIVER A PROCESS — two would each count their own six a minute. The module holds the one that lives;
+ *  a second is refused BY NAME until the first is closed. A suite that plays a second hub loads a copy of this module (another process's). */
+let liveDriver = null;
+const DRIVER_EXISTS = 'old-mail-driver-exists';
+/** the marks' TOP generation, as ownerVerdict reads it (the same filter, the same pick): the one mark whose verdict is asked */
+const topMark = (marks) => { const list = Array.isArray(marks) ? marks.filter((m) => m && Number.isInteger(m.g) && m.g >= 1) : []; return list.length ? list.reduce((a, b) => (b.g > a.g ? b : a)) : null; };
 
-/** `files` = src/old-mail-files.js's doors (oldMail*); `self` = this process's mark {pid, start, bootId}; `verdictOf(mark)` = src/proc-identity.js
- *  tokenVerdict of that mark; `now` = the hub's clock (the strikes' times); `mono` = a clock that ONLY RISES (the minute's count, r11014 T3);
+/** `files` = src/old-mail-files.js's doors (oldMail*); `self` = this process's mark {pid, start, bootId}; `verdictOf(mark)` = that mark's
+ *  verdict (src/proc-identity.js's words) — AWAITED, so the engine hands its asynchronous door (B5: never a synchronous read on the hub's
+ *  loop; asked of the TOP mark alone, and only where ownerVerdict would ask it); `now` = the hub's clock (the strikes' times); `mono` = a
+ *  clock that ONLY RISES (the minute's count, r11014 T3); `worstCalls` = the calls to the provider an ask may make at most (B2: an answer
+ *  that does not say its `calls` is counted at this); `firstAskAfterMs` = how long after this driver's start its first ask may go (a
+ *  whole minute: a hub that restarts inside the minute
  *  `firstAskAfterMs` = how long after this driver's start its first ask may go (a whole minute: a hub that restarts inside the minute
  *  of the one before it never makes more than six calls in it — the law holds for ANY state read back, the count in memory included). */
-function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mono = () => performance.now(), firstAskAfterMs = 60e3 } = {}) {
+function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mono = () => performance.now(), worstCalls = 1, firstAskAfterMs = 60e3 } = {}) {
+  if (liveDriver) throw Object.assign(new Error('the older mails\' run has its one driver in this process already: a second is refused'), { code: DRIVER_EXISTS });
+  if (!(Number.isSafeInteger(worstCalls) && worstCalls >= 1 && worstCalls <= OMR.HUB_ASKS_PER_MIN - 1)) throw Object.assign(new Error(`worstCalls must be a whole number from 1 to ${OMR.HUB_ASKS_PER_MIN - 1} (the live read keeps its slot)`), { code: 'bad-worst-calls' });
+  const me = {};
+  liveDriver = me;
+  let closed = false;
   const tick = () => mono();       // r11014 T3: the minute is counted on a clock that only rises — a wall clock stepped forward never clears it early, one stepped back never holds the run longer than a minute
   const started = tick();
   const store = files;   // the run's files: its state and its owner's generations
@@ -39,7 +54,13 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
       if (after) { owners.delete(account); return { hold: after === 'unreadable' ? 'owner-unreadable' : 'another-hub' }; }   // another process took a later generation (r11014 T1: a listing that fails is said by its own name)
       return { g: g0 };
     }
-    const v = OMR.ownerVerdict(await store.oldMailOwners(account), { self, verdictOf });
+    // B5 (r11120): the owner's verdict OFF the loop — the top mark's verdict awaited first (only where ownerVerdict would ask it: not a
+    // mark that cannot be read, not this process's own), then the PURE verdict over the answer it awaited
+    const marks0 = await store.oldMailOwners(account);
+    const top = topMark(marks0);
+    let tv = 'unknown';
+    if (top && top.unreadable !== true && !(self && top.pid === self.pid && top.start === self.start && top.bootId === self.bootId)) { try { tv = await verdictOf(top); } catch { tv = 'unknown'; } }
+    const v = OMR.ownerVerdict(marks0, { self, verdictOf: (m) => (m === top ? tv : 'unknown') });
     if (v.hold) return { hold: v.hold };
     let g = v.own;
     if (g === undefined) {
@@ -64,6 +85,7 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
    *  caller's ask of one mail → classify's answer; `live()` = the account's live read → true when it answered. → {asked: id, cls} | {wait:
    *  why, until?} | {hold: why, words?} | {done: true, counts, said} | {ended: why} | {notStarted: true} */
   async function step(account, { page, ask, live } = {}) {
+    if (closed) return { wait: 'closed' };
     if (busy) return { wait: 'busy' };
     busy = true;
     try { return await stepOne(String(account), { page, ask, live }); } finally { busy = false; }
@@ -83,7 +105,10 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     if (e.done) { done.add(account); if (running === account) running = null; return { done: true, counts: e.counts, said: e.write }; }
     let v;
     for (let n = 0; ; n++) {
-      v = OMR.stepNext(st, { page: await page(st.cursor, PAGE), now: now() });
+      // B4 (r11120): NOT READ IS NEVER EMPTY — a page door that THROWS holds by the store's name (never a rejected step, never an end)
+      let pg;
+      try { pg = await page(st.cursor, PAGE); } catch { return hold(account, 'store-error'); }
+      v = OMR.stepNext(st, { page: pg, now: now() });
       if (v.firstDone) {
         st = { ...st, firstDone: true };
         // r10956 M3 — THE END IS SAID AT THE STEP THAT REACHES IT: the first pass over with nothing left open (the ordinary mailbox, no
@@ -116,12 +141,18 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     while (asks.length && asks[0] <= t - 60e3) asks.shift();
     // r10956 M2 — EVERY CALL TO THE PROVIDER IS COUNTED BEFORE IT GOES, the live read as an ask: an ask goes only while the live read it may
     // need still fits in the hub's six a minute (its slot kept: at most five asks a minute when nothing answers odd, never a seventh call)
-    const hv = OMR.hubVerdict({ account, running, runningHeld: running !== null && held.has(running), runningDone: running !== null && done.has(running), asksLastMinute: asks.length + 1 });
+    // B2 (r11120): the ask's own calls at their WORST case (worstCalls) and the live read's slot kept: asksLastMinute = the minute's calls +
+    // the ask's worst — never a seventh call when the ask makes its most and answers odd
+    const hv = OMR.hubVerdict({ account, running, runningHeld: running !== null && held.has(running), runningDone: running !== null && done.has(running), asksLastMinute: asks.length + worstCalls });
     if (!hv.go) return { wait: hv.wait };
     running = hv.running;
     asks.push(t);
     let answer;
     try { answer = await ask(v.ask); } catch (err) { answer = { error: String((err && err.code) || err) }; }
+    // B2: ONE ASK = ONE CALL, OR THE CALLS IT MADE ARE TOLD — the minute counts what the engine is told; an answer that says nothing is
+    // counted at the worst case (one call is already in the minute)
+    const made = answer && Number.isSafeInteger(answer.calls) && answer.calls >= 1 ? answer.calls : worstCalls;
+    for (let k = 1; k < made; k++) asks.push(t);
     const c = OMR.classify(answer);
     let out, r = null;
     if (c.cls === 'ok') out = { kept: true };
@@ -130,7 +161,8 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     else {
       asks.push(tick());   // the live read is one of the hub's six
       let liveOk = false;
-      try { liveOk = (await live()) === true; } catch { liveOk = false; }
+      // B2: the live read answers true, or {ok: true, calls} — the calls it TOLD beyond its one counted in the minute (a token refresh)
+      try { const lr = await live(); liveOk = lr === true || (!!lr && lr.ok === true); const lc = lr && Number.isSafeInteger(lr.calls) ? lr.calls : 1; for (let k = 1; k < lc; k++) asks.push(tick()); } catch { liveOk = false; }
       r = OMR.afterOdd(st.rows[v.ask] || {}, { liveOk, pass: v.pass, now: now(), id: v.ask, c, streak: OMR.streakOf(st.row, c) });
       out = { odd: r };
     }
@@ -144,6 +176,11 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   /** a person's act on the account (a sign-in, an edit, a Reconnect — U3c's door), or U3c's own retry of a hold that lifts by itself,
    *  lifts its hold: the next step judges again (the owner, the state) and may ask */
   function lift(account) { held.delete(String(account)); }
+  /** B6 (r11120): a PERSON's own read of the provider (an open while the run waits its turn) goes at once and is counted in the SAME minute:
+   *  the engine tells the driver each such call, and the run's next ask waits for the room it took */
+  function noteCall(account, n = 1) { if (closed) return; const k = Number.isSafeInteger(n) && n >= 1 ? n : 1; const t = tick(); for (let i = 0; i < k; i++) asks.push(t); }
+  /** the driver goes (the engine's stop): its slot in this process is free; a step after it asks nothing */
+  function close() { closed = true; if (liveDriver === me) liveDriver = null; }
   /** the account REMOVED (line 2): its run and its state dropped at the removal — the running place freed */
   async function drop(account) {
     const a = String(account);
@@ -151,7 +188,7 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     if (running === a) running = null;
     return store.oldMailDrop(a);
   }
-  return { step, lift, drop, runningNow: () => running, heldOf: (a) => held.get(String(a)) || null, ownerOf: (a) => owners.get(String(a)) };
+  return { step, lift, drop, noteCall, close, runningNow: () => running, heldOf: (a) => held.get(String(a)) || null, ownerOf: (a) => owners.get(String(a)), callsLastMinute: () => { const t = tick(); return asks.filter((x) => x > t - 60e3).length; } };
 }
 
-module.exports = { createOldMailRuns, PAGE, ADVANCES_MAX };
+module.exports = { createOldMailRuns, PAGE, ADVANCES_MAX, DRIVER_EXISTS };

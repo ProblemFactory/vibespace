@@ -29,12 +29,18 @@ function createOldMailFiles({ dir, writer = () => require('./store-writer.js').s
     try { return { value: JSON.parse(text) }; } catch { return { error: { code: 'torn' } }; }
   }
   /** the state handed to the writer WHOLE (0600, atomic). `land` true: an EXCEPTION — → the writer's durable promise (true: on disk;
-   *  the run asks nothing more until it is); false: owed (a kept mail's cursor) — → true at once */
+   *  the run asks nothing more until it is); false: owed (a kept mail's cursor) — → true at once.
+   *  U3c unit B (主开发 r11120 B3, T5): A LANDING THAT FAILED IS NOT LANDED — this instance answered «written» from its own memory
+   *  before the disk had answered; where the disk answers no, the state it was handed is FORGOTTEN (the writer then owes nothing: its
+   *  bytes are «equal to the disk»), so the next read is the DISK's and an end is never said from a write that did not land. A later
+   *  state handed meanwhile is kept (only the one that failed is forgotten). */
   function oldMailWrite(id, state, { land = true } = {}) {   // r11014 T2: a write not told it is a kept mail's cursor is awaited (owed only by name)
     const file = stateFile(id);
-    held.set(file, JSON.parse(JSON.stringify(state)));
+    const mine = JSON.parse(JSON.stringify(state));
+    held.set(file, mine);
     W().dirty(file, { name: 'channels-old-mail.write', produce: () => { const v = held.get(file); return v ? JSON.stringify(v, null, 1) : null; }, mode: 0o600, makeDir: true, ...(land === true ? { rank: 0 } : {}) });
-    return land === true ? W().durable(file) : Promise.resolve(true);
+    if (land !== true) return Promise.resolve(true);
+    return Promise.resolve(W().durable(file)).then((ok) => { if (ok !== true && held.get(file) === mine) held.delete(file); return ok === true; }, () => { if (held.get(file) === mine) held.delete(file); return false; });
   }
   /** the owner's generations, read → [{g, pid, start, bootId} | {g, unreadable: true}] (the account's folder missing: none) */
   async function oldMailOwners(id) {

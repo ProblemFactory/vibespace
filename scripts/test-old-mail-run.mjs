@@ -49,6 +49,10 @@ const M = require(path.join(REPO, REL));
 const MUT = mutantCopies('old-mail-run', REPO);
 const copy = (a, b, what, tag) => MUT.load(REL, anchored(SRC, a, b, what), `omr-${tag}`);
 const J = (x) => JSON.stringify(x);
+// U3c unit B (主开发 r11120 B1): ONE DRIVER A PROCESS — the driver's module refuses a second while one lives: a scene closes a module's
+// driver before it makes the next (a hub's restart: the old process is gone). A copy of an OLDER engine (no close, no slot) is made as it was.
+const lastRuns = new Map();
+const runsOf = (mod, opts) => { const prev = lastRuns.get(mod); if (prev && typeof prev.close === 'function') prev.close(); const R = mod.createOldMailRuns(opts); lastRuns.set(mod, R); return R; };
 const NOUGHT_LINE = "  if (s === undefined && !struckOf(m)) return 0;   // never struck: no count and no strike's time or pass";
 const STRIKE_AT_LINE = "  return typeof raw === 'number' && Number.isFinite(raw) && raw <= Number(now) ? raw : Number(now);";
 const ROW_LINE_W = '  if (row && row.ids.length + 1 >= STREAK_AT) {   // the account\'s refusal: the row\'s earlier mails handed back as they stood, each on its own road from now on (L2)';
@@ -590,7 +594,7 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
     const kept = new Set(), oddIds = new Set(), asked = [], live = new Set();
     const disk = memDisk(), files = memFiles(disk), clock = { t: 0 };
     let mailAsks = 0, liveAsks = 0, holds = 0, refusing = !!box.acct, pid = 1, cutDone = false, lost = null, stop = false, lastOdd = false, monoExtra = 0;
-    const mk = () => { live.add(pid); return EM.createOldMailRuns({ files, self: { pid, start: `l${pid}`, bootId: 'b' }, verdictOf: (mk0) => (live.has(mk0.pid) ? 'same' : 'gone'), now: () => clock.t, mono: () => clock.t + monoExtra }); };
+    const mk = () => { live.add(pid); return runsOf(EM, { files, self: { pid, start: `l${pid}`, bootId: 'b' }, verdictOf: (mk0) => (live.has(mk0.pid) ? 'same' : 'gone'), now: () => clock.t, mono: () => clock.t + monoExtra }); };
     const restart = () => { disk.owed = null; live.delete(pid); pid++; R = mk(); };   // the hub's process ends: what was only owed is lost; a new process, a new mark
     let R = mk();
     await files.oldMailWrite('acc', M.stateNew(), { land: true });   // THE START (U3c's): one state written
@@ -668,7 +672,7 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
   // r10956 M3: THROUGH THE ENGINE — a mailbox all kept, and one ending in a mail that is gone, each driven to its end and said ONCE
   const endScene = async (EMod, kinds) => {
     const disk = memDisk(), files = memFiles(disk), clock = { t: 0 }, kept = new Set(), ids = kinds.map((_, i) => `k${i}`);
-    const R = EMod.createOldMailRuns({ files, self: { pid: 7, start: 'l7', bootId: 'b' }, verdictOf: () => 'same', now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+    const R = runsOf(EMod, { files, self: { pid: 7, start: 'l7', bootId: 'b' }, verdictOf: () => 'same', now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
     await files.oldMailWrite('acc', M.stateNew(), { land: true });
     const doors = { page: async (c, n) => ids.slice(c === null ? 0 : ids.indexOf(c) + 1).filter((x) => !kept.has(x)).slice(0, n).map((id) => ({ id, keptPart: false })),
       ask: async (id) => { clock.t += STEP_C; const k = kinds[ids.indexOf(id)]; if (k === 'kept') { kept.add(id); return { ok: true }; } return { status: 404 }; }, live: async () => true };
@@ -685,7 +689,7 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
   // call to the provider (the asks AND the live reads) is counted, in EVERY window of a minute, at most six
   const minuteScene = async (EMod) => {   // the calls of a step at ONE instant, the clock a second a step; a kept mail first, so the count of calls in the minute runs odd
     const disk = memDisk(), files = memFiles(disk), clock = { t: 0 }, ids = Array.from({ length: 40 }, (_, i) => `o${i}`), calls = [];
-    const R = EMod.createOldMailRuns({ files, self: { pid: 8, start: 'l8', bootId: 'b' }, verdictOf: () => 'same', now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+    const R = runsOf(EMod, { files, self: { pid: 8, start: 'l8', bootId: 'b' }, verdictOf: () => 'same', now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
     await files.oldMailWrite('acc', M.stateNew(), { land: true });
     const doors = { page: async (c, n) => ids.slice(c === null ? 0 : ids.indexOf(c) + 1).slice(0, n).map((id) => ({ id, keptPart: false })),
       ask: async (id) => { calls.push(clock.t); return id === 'o0' ? { ok: true } : { status: 500 }; }, live: async () => { calls.push(clock.t); return true; } };
@@ -695,14 +699,14 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
     return { calls: calls.length, worst };
   };
   const mins = await minuteScene(EM);
-  const sevenRed = await minuteScene(copyE('asksLastMinute: asks.length + 1 });', 'asksLastMinute: asks.length });', 'the live read not counted before the ask (fe801b0dd)', 'seventh-call'));
+  const sevenRed = await minuteScene(copyE('asksLastMinute: asks.length + worstCalls });', 'asksLastMinute: asks.length });', 'the live read not counted before the ask (fe801b0dd)', 'seventh-call'));
   ok(mins.calls >= 40 && mins.worst <= 6, `NO MINUTE HOLDS A SEVENTH CALL: ${mins.calls} calls to the provider at the full pace over odd answers (each ask and its live read), the most in any window of a minute ${mins.worst} — every call counted before it goes, the live read's slot kept`);
   ok(sevenRed.worst > 6, `RED (the engine at fe801b0dd, an ask let go while the live read it needs does not fit): ${sevenRed.worst} calls in one minute`);
   // r11014 T3 — SIX A MINUTE ACROSS A RESTART, ON A CLOCK THAT ONLY RISES. Two lives of the hub inside one minute (the second starts one
   // second after the first stood at six): at most six calls in ANY minute across both — the second life's first ask waits a whole minute
   const lifeScene = async (EMod) => {
     const disk = memDisk(), files = memFiles(disk), m = { t: 0 }, ids = Array.from({ length: 40 }, (_, i) => `o${i}`), calls = [], live = new Set([1]);
-    const mk = (pid) => EMod.createOldMailRuns({ files, self: { pid, start: `l${pid}`, bootId: 'b' }, verdictOf: (x) => (live.has(x.pid) ? 'same' : 'gone'), now: () => m.t, mono: () => m.t });
+    const mk = (pid) => runsOf(EMod, { files, self: { pid, start: `l${pid}`, bootId: 'b' }, verdictOf: (x) => (live.has(x.pid) ? 'same' : 'gone'), now: () => m.t, mono: () => m.t });
     await files.oldMailWrite('acc', M.stateNew(), { land: true });
     const doors = { page: async (c, n) => ids.slice(c === null ? 0 : ids.indexOf(c) + 1).slice(0, n).map((id) => ({ id, keptPart: false })),
       ask: async () => { calls.push(m.t); return { status: 500 }; }, live: async () => { calls.push(m.t); return true; } };
@@ -723,7 +727,7 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
   // it never holds the run past a minute
   const clockScene = async (EMod, dir) => {   // the minute filled (six calls), then the wall clock stepped (dir: 'fwd' an hour forward, one second passing; 'back' two hours back, a minute passing)
     const disk = memDisk(), files = memFiles(disk), m = { t: 0 }, w = { t: 5e9 }, ids = Array.from({ length: 20 }, (_, i) => `o${i}`);
-    const R = EMod.createOldMailRuns({ files, self: { pid: 9, start: 'l9', bootId: 'b' }, verdictOf: () => 'same', now: () => w.t, mono: () => m.t, firstAskAfterMs: 0 });
+    const R = runsOf(EMod, { files, self: { pid: 9, start: 'l9', bootId: 'b' }, verdictOf: () => 'same', now: () => w.t, mono: () => m.t, firstAskAfterMs: 0 });
     await files.oldMailWrite('acc', M.stateNew(), { land: true });
     let n = 0;
     const doors = { page: async (c, k) => ids.slice(c === null ? 0 : ids.indexOf(c) + 1).slice(0, k).map((id) => ({ id, keptPart: false })),

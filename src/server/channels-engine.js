@@ -189,6 +189,8 @@ const agentFacts = (list) => Facts.mapFactStrings(list, { name: (v) => peerName(
 const { threadsOf: threadsRow, reactionsOf: reactionsRow, revisionsOf: revisionsRow, METHOD_GATES } = require('../channels/index.js');   // + lane message-facts: `factsOf` is declared by its gate
 const { searchRowOf } = require('../channels/index.js');   // design 010: the vendor's own search row (never a vendor name here)
 const OldMailRun = require('../old-mail-run.js');   // r9873 U2 (PURE): the older mails' run — the landing's form in one place (r10010 (1))
+const OldMailEngine = require('./old-mail-engine.js');   // U3c unit B (主开发 r11120): the older mails' run's ONE driver a process, wired dark below
+const ProcIdentity = require('../proc-identity.js');   // U3c unit B (B5): this hub's own mark and the owner's verdict, off the loop
 const OldMailFiles = require('../old-mail-files.js');   // r9873 U3b: the older mails' run's files (its state, its owner's generations), through the store's one writer
 const SR = require('../channel-search.js');   // design 010 (PURE): the merge, the refusal table, the snippet bound
 // lane dc-channels-seams (rv-channels-core C11): the three families `create()` composes over ONE context object (the composition root)
@@ -521,6 +523,13 @@ function create(deps = {}) {
     autoReal = false,
     // the keep pass's PAGE: the records a step reads and the records handed between two writes of its place (r7774 (c)); a suite shortens it
     autoKeepPage = 200,
+    // U3c unit B (主开发 r11120): THE OLDER MAILS' RUN — `oldMailDriver` = a suite's seam that makes the one driver without the real roads
+    // (production makes it with autoReal); `oldMailOn` = THE SWITCH, OFF unless the channels' wiring passes it (主开发's word)
+    oldMailDriver = false,
+    oldMailOn = false,
+    // its clocks: the minute's rising clock and the wait before a process's first ask (r11014 T3: a whole minute) — a suite places both
+    oldMailMono = null,
+    oldMailFirstAskMs = 60e3,
     // B-eca3: the collect window of a direct send's receipt (channel-policy COLLECT_WINDOW_MS) — a CONSTANT, never a setting
     // (no schema row ever named it); a suite shortens it here (null ⇒ the constant).
     collectWindowMs = null,
@@ -593,6 +602,10 @@ function create(deps = {}) {
   // lane channel-threads: ONE write hook — every log writer (a pass, the push lane, a backfill, a trim, the side
   // log) keeps the derived caches (the thread index, the message → conversation map) honest; never a call-site list
   const store = createChannelStore({ dir: path.join(dataDir, 'channels'), now, log, onWrite: (a, c, w) => onStoreWrite(a, c, w), walk, heldRetry: deps.channelsHeldRetry || null });
+  // U3c unit B: the older mails' run's ONE files instance (the driver's and the removal's, r10956) and its driver — declared beside the store so
+  // every door that names them (the removal, a person's read) may run at any time
+  const oldMailFiles = OldMailFiles.createOldMailFiles({ dir: store.dir });
+  let oldMail = null;
   // B-f37d A2: the boot trace's step (server.js wires bootTrace.step through channels-wiring): a start step's hold carries its name
   const bootStep = typeof deps.bootStep === 'function' ? deps.bootStep : (name, fn) => fn();
   // B-f276 (主开发 r460): A HELD INDEX PAUSES THE CHANNELS ENGINE — nothing runs half-blind over the empty list. While the
@@ -6311,7 +6324,7 @@ function create(deps = {}) {
     if (why === 'disconnected' || why === 'removed') { forgetSearchMemo(id); forgetFeedMemo(id); }   // lane lark-search-miss: the miss memo too
     if (why === 'removed') walkForget(id);   // U1's cure (r7111): a removed account's walk timer and memories go with it
     if (why === 'removed') autoForget(id);   // B-5ab4 unit 2 (r7503 (2)): nothing of the fetch by itself stays of a removed account
-    if (why === 'removed') OldMailFiles.createOldMailFiles({ dir: store.dir }).oldMailDrop(id).catch(() => { });   // r9873 U3b (主开发 r10434 line 2): a removed account drops the older mails' run's state and its owner marks at the removal
+    if (why === 'removed') (oldMail ? oldMail.drop(id) : oldMailFiles.oldMailDrop(id)).catch(() => { });   // U3c unit B (r10956 note): through the live driver's own drop, on the SAME files instance   // r9873 U3b (主开发 r10434 line 2): a removed account drops the older mails' run's state and its owner marks at the removal
     if (why === 'removed') { dueRestarts.delete(id); dueFailed.delete(id); dueMerging.delete(id); dueIx.delete(id); dueBuilding.delete(id); censusIx.delete(id); try { dueRechecking.delete(id); } catch { } }   // B-dfa4 cut 3c: the due index's per-account maps
     if (why === 'removed') { firstKept.heads.delete(id); rowKept.by.delete(id); }   // 主开发 r7461 (lane bl-ci's r7458 table, rows 4 and 5): the first screen's kept heads and the per-account sums of a removed account go too — read over live accounts only, never kept
     if (why === 'removed') for (const [kid, kr] of keptRows) if (kr.id === id) keptRows.delete(kid);   // 2.369.429 (主开发 r7449 (B)): a removed account's kept sets go with its other per-account maps (since B-f37d A3 its removal touches the index by key, never the whole map)
@@ -6589,7 +6602,7 @@ function create(deps = {}) {
   /** THE ONE BACKGROUND SHARE (主开发 r7808 (1)): the walk's spending and the fetches by themselves' (`'walk'` + `'auto'`) count TOGETHER
    *  against `channels.walkBudgetSharePct` — two background roads never take twice what the person was told; a person's own act is never
    *  counted in it nor held by it. */
-  const backgroundSpent = (w) => (Number(w.by && w.by.walk) || 0) + (Number(w.by && w.by.auto) || 0);
+  const backgroundSpent = (w) => (Number(w.by && w.by.walk) || 0) + (Number(w.by && w.by.auto) || 0) + (Number(w.by && w.by.oldmail) || 0);   // U3c unit B: the older mails' run spends in the same share
   /** THE WALK'S SHARE of the account's minute (`channels.walkBudgetSharePct`): null = within it, else the refusal with its wait. */
   function walkShareRefusal(rec, e) {
     const pct = walkBudgetSharePct();
@@ -8010,6 +8023,7 @@ function create(deps = {}) {
       let r;
       // verify r2: the OWNER's fetch names its spender too — `e.chargeBy` is the pass's, and an agent's own refresh in flight
       // (`chargeTo: 'agent'`) put the owner's opened picture on the agents' share
+      if (by === 'owner' && oldMail && oldMailAdapter(rec)) oldMail.noteCall(adapterId);   // U3c unit B (B6): a PERSON's own read goes at once and is counted in the run's minute
       try { r = await spendAs(agent ? 'agent' : by === 'auto' ? 'auto' : 'owner', () => vendor(rec, e, () => e.adapter.fetchAttachment(convId, { messageId: owner.vendorId, attachmentId: attId, mime: att.mime || null, name: att.name || null, answers: [owner.replyTo, owner.root].filter((x) => typeof x === 'string' && x), streamed: !!fspec }))); }
       catch (err) {
         const code = err instanceof ChannelError ? err.code : 'vendor-error';
@@ -8103,6 +8117,189 @@ function create(deps = {}) {
     await Promise.all(Array.from({ length: Math.min(8, asks.length) }, worker));
     if (!found.size) return records;
     return records.map((r, i) => (r && Array.isArray(r.attachments) && r.attachments.some((a, j) => found.has(`${i}/${j}`)) ? { ...r, attachments: r.attachments.map((a, j) => (found.has(`${i}/${j}`) ? { ...a, keptState: found.get(`${i}/${j}`) } : a)) } : r));
+  }
+
+  // ══ U3c unit B (主开发 r11120, lane lg-providers): THE OLDER MAILS' RUN, WIRED — DARK ═══════════════════════════════════════════════
+  // ONE driver a process (src/server/old-mail-engine.js: a second is refused by name — a second engine in one process says so once and
+  // makes none), made at start() where the channels' wiring asks the real roads (autoReal) or a suite's seam (oldMailDriver), closed at
+  // stop(). THE SWITCH (`oldMailOn`) is OFF unless the wiring passes it — 主开发's word: off, the driver is made and NOTHING asks. Its
+  // doors: THE PAGE (the account's conversations by their ids, sorted once a run — an order that stands across restarts; each one's
+  // records read from the newest back in pages off the loop, then its owed mails oldest first — owed = the adapter's keptTextMaybe and no
+  // part kept WITH its fact); THE ASK (the adapter's ONE read of that mail's conversation, charged to the background class: every owed
+  // mail it carries landed under the reserved name with its fact, the budget read again at each put; coverage by the thread's labels);
+  // THE LIVE READ (the account's cheapest). Its order: it waits behind the account's live work, a walk a person turned on, a file the fetch
+  // by itself holds ready, a storage limit the person set, the background share and the pace (orderVerdict); a person's own read of the
+  // provider is counted in its minute (noteCall in the attachment road). BOUNDS: a page reads at most OLD_MAIL_CONVS_A_PAGE conversations;
+  // a conversation at most OLD_MAIL_CONV_PAGES pages of 200 records (its older records past that are not offered, said once); a part
+  // past the frame's own size (2 MiB) ends «over»; the order is built once a run an account (one sort of its conversation ids).
+  const OLD_MAIL_TICK_MS = 10e3, OLD_MAIL_CONVS_A_PAGE = 32, OLD_MAIL_CONV_PAGES = 50, OLD_MAIL_PART_MAX = 2 * 1024 * 1024;
+  const OLD_MAIL_WORST_CALLS = 2;   // B2: Gmail's ask = ONE read of the thread, and the adapter may refresh its token inside it (a second call to Google)
+  let oldMailTimer = null, oldMailOpening = false;   // (the files instance and the driver are declared beside the store)
+  const oldMailOrders = new Map();   // account → its conversation ids sorted (the run's order, built once a run)
+  const oldMailConv = new Map();     // account → { convId, vids } — the conversation a page stands in, its candidates oldest first
+  const oldMailSaid = new Set();     // what was said once (a conversation past the bound, a second engine)
+  const oldMailIdOf = (convId, vid) => `${convId}\n${vid}`;
+  const oldMailSplit = (id) => { const s0 = String(id), i = s0.indexOf('\n'); return i > 0 ? [s0.slice(0, i), s0.slice(i + 1)] : [null, null]; };
+  const oldMailAdapter = (rec) => { const e = rec ? adapterFor(rec) : null, ad = e && e.adapter; return ad && typeof ad.keptBodiesOf === 'function' && typeof ad.liveRead === 'function' && typeof ad.keptTextMaybe === 'function' ? ad : null; };
+  function oldMailOrder(adapterId) {
+    let o = oldMailOrders.get(adapterId);
+    if (!o) { o = [...new Set(store.index.rowsOf(adapterId).filter((en) => en && en.adapterId === adapterId && en.id != null).map((en) => String(en.id)))].sort(); oldMailOrders.set(adapterId, o); }
+    return o;
+  }
+  /** a conversation's candidates (the adapter's keptTextMaybe), OLDEST first — its log read from the newest back in pages off the loop */
+  async function oldMailCandidates(adapterId, convId, ad) {
+    const c = oldMailConv.get(adapterId);
+    if (c && c.convId === convId) return c.vids;
+    const recs = [];
+    let cursor = null, before = null, beforeId = null, pages = 0;
+    for (; pages < OLD_MAIL_CONV_PAGES; pages++) {
+      const pg = await store.readKeepPageSettled(adapterId, convId, { limit: 200, cursor, before, beforeId });
+      const rs = pg && Array.isArray(pg.records) ? pg.records : [];
+      if (!rs.length) break;
+      recs.unshift(...rs);
+      if (!pg.cursor) break;
+      cursor = pg.cursor; before = rs[0].at; beforeId = rs[0].vendorId;
+    }
+    if (pages >= OLD_MAIL_CONV_PAGES && !oldMailSaid.has(`bound:${adapterId}/${convId}`)) { oldMailSaid.add(`bound:${adapterId}/${convId}`); log.warn(`[channels] ${adapterId}/${convId}: the older mails' run reads the last ${OLD_MAIL_CONV_PAGES * 200} records of this conversation — the older ones are not offered`); }
+    const vids = recs.filter((r) => r && r.vendorId != null && ad.keptTextMaybe(r)).map((r) => String(r.vendorId));
+    oldMailConv.set(adapterId, { convId, vids });
+    return vids;
+  }
+  /** a part kept WITH its fact (r10363 (5)): the ledger first (no file opened), then the meta's fact */
+  async function oldMailKept(adapterId, convId, vid) {
+    const name = OldMailRun.keptBodyName(vid);
+    if (!(await store.attachmentKnownAsync(adapterId, convId, name, vid))) return false;
+    const hit = await store.attachmentGetAsync(adapterId, convId, name, vid);
+    const f = hit && hit.meta && hit.meta.textFrom;
+    return f === 'plain' || f === 'html';
+  }
+  /** THE PAGE: the owed mails AFTER the cursor in the run's order, a few — never the mailbox */
+  async function oldMailPage(rec, ad, cursor, n) {
+    const order = oldMailOrder(rec.id);
+    const [c0, v0] = cursor === null ? [null, null] : oldMailSplit(cursor);
+    let i = 0;
+    if (c0 !== null) { i = order.findIndex((x) => x >= c0); if (i < 0) i = order.length; }
+    const out = [];
+    for (let k = 0; i < order.length && out.length < n && k < OLD_MAIL_CONVS_A_PAGE; i++, k++) {
+      const convId = order[i];
+      const vids = await oldMailCandidates(rec.id, convId, ad);
+      let from = 0;
+      if (convId === c0) { const at = vids.indexOf(v0); from = at < 0 ? 0 : at + 1; }   // the cursor's own mail gone: its conversation offered again (a kept mail is not owed)
+      for (let j = from; j < vids.length && out.length < n; j++) out.push({ id: oldMailIdOf(convId, vids[j]), keptPart: await oldMailKept(rec.id, convId, vids[j]) });
+    }
+    return out;
+  }
+  const oldMailLabels = new Map();   // r11190 4: account → {ids} | {failed} — the labels scope's ONE listing a start of the driver (cleared at its close)
+  const oldMailScope = (rec) => { const o = (rec && rec.options) || {}; const q = String(o.query || '').trim(); const sc = !o.scope || o.scope === 'inbox' ? (q && q !== 'label:INBOX' ? 'query' : 'inbox') : String(o.scope); if (sc !== 'labels') return { kind: sc }; const L = oldMailLabels.get(rec.id); return L && Array.isArray(L.ids) ? { kind: 'labels', ids: L.ids } : { kind: 'query' }; };   // labels not listed (or the listing failed): held as the query's
+  /** THE ASK: one read of the mail's conversation; every owed mail it carries landed — → classify's answer, with the calls it told */
+  async function oldMailAsk(rec, e, ad, id) {
+    const [convId, vid] = oldMailSplit(id);
+    if (convId === null) return { hold: 'store-error' };
+    const dh = DiskFree.byItselfHold(await walkDiskRead());   // the disk's floor BEFORE the call
+    if (dh) return { hold: 'disk-low' };
+    if (Number.isFinite(attachmentBudgetBytes())) return { hold: 'limit-set' };
+    let got;
+    try { got = await spendAs('oldmail', () => vendor(rec, e, () => ad.keptBodiesOf(convId))); }
+    catch (err) { const d = (err && err.detail) || {}; return { code: err instanceof ChannelError ? err.code : 'transport', ...(d.status != null ? { status: d.status } : {}), ...(d.reason != null ? { reason: d.reason } : {}) }; }   // no calls told: the worst case is counted
+    const calls = got && Number.isSafeInteger(got.calls) ? got.calls : undefined;
+    const said = (x) => (calls !== undefined ? { ...x, calls } : x);
+    const cov = OldMailRun.coverageOf(oldMailScope(rec), got && got.labels);
+    if (cov === 'hold') return said({ hold: 'history-bounded' });
+    if (cov === 'outside') return said({ end: 'outside' });
+    const byId = new Map((got && Array.isArray(got.mails) ? got.mails : []).map((m) => [String(m.id), m]));
+    let mine = null;
+    for (const v of await oldMailCandidates(rec.id, convId, ad)) {
+      const m = byId.get(v), me = v === vid;
+      if (!m) { if (me) mine = { end: 'removed' }; continue; }   // the vendor's own read of the conversation no longer holds it
+      if (!m.html) { if (me) mine = { end: m.byId ? 'part-by-id' : 'plain-found' }; continue; }   // r11190 2 (i): a part served by its own id told apart from «over»
+      if (Buffer.byteLength(String(m.html), 'utf8') > OLD_MAIL_PART_MAX) { if (me) mine = { end: 'over' }; continue; }
+      if (await oldMailKept(rec.id, convId, v)) { if (me) mine = { ok: true }; continue; }
+      const lim = attachmentBudgetBytes();   // the budget read again AT the put (r10363 (5))
+      if (Number.isFinite(lim)) { if (me) mine = { hold: 'limit-set' }; break; }
+      const L = OldMailRun.keptBodyLanding({ vendorId: v }, m.html, OldMailRun.factOf({ plainInline: m.plain }));
+      let put = null;
+      try { put = await store.attachmentPut(rec.id, convId, L.att, { msg: L.msg, data: L.data, mime: L.mime, textFrom: L.textFrom }, { budgetBytes: lim }); }
+      catch (err) { log.warn(`[channels] ${rec.id}/${convId}: an older mail's full text could not be kept (${(err && err.code) || 'error'})`); if (me) mine = { hold: (err && (err.code === 'ENOSPC' || err.code === 'EDQUOT')) ? 'disk-low' : 'store-error' }; break; }
+      if (!put) { if (me) mine = { hold: 'account-changed' }; break; }
+      if (me) mine = { ok: true };
+    }
+    return said(mine || { end: 'removed' });
+  }
+  /** IS THE RUN's TURN HERE? null = go, else why it waits (orderVerdict's, and the account's own live work first) */
+  function oldMailWhy(rec, e) {
+    if (rec.enabled === false || indexHeld() || !historyKept()) return 'account';
+    // the account's own live work first (the U3c list's 4): its first sync not yet passed, a pass in flight, a person's requests waiting —
+    // never the walk's wider «owed» (a change feed due between two ticks is the tick's, not a reason to wait)
+    if (!rec.lastPass) return 'first-sync';
+    if (e.passing) return 'pass';
+    if (e.dq && Array.isArray(e.dq.requests) && e.dq.requests.length) return 'requests';
+    const b = budgetDecl(rec), w = win(e), share = Math.max(1, Math.floor((b.limit * walkBudgetSharePct()) / 100));
+    const d = paceDecl(rec);
+    let paceIdle = true;
+    if (d && e.paceTok) { if (!(d.unitsPerSec > 0)) paceIdle = false; else { const bk = bucketOf(d, e), t = paceClock(); paceIdle = bk.tokens + (Math.max(0, t - bk.lastRefillAt) * d.unitsPerSec) / 1000 - (Number(e.paceInflight) || 0) >= d.burst; } }   // LAST among the background roads: the bucket standing full
+    const v = OldMailRun.orderVerdict({ personWalk: !!(rec.walk && rec.walk.on === true), readyFile: autoQOf(rec.id).length > 0, limitSet: Number.isFinite(attachmentBudgetBytes()), shareLeft: share - backgroundSpent(w), ask: 'conversation', paceIdle });
+    return v.go ? null : v.wait;
+  }
+  /** ONE TICK of the run (the switch on): the running account first, then the others in the records' order — at most one ask a tick */
+  async function oldMailTick() {
+    if (!oldMail && oldMailDriver === true && !stopped) await oldMailOpen();   // a suite's seam: the driver opened at its first tick (production opens it at start)
+    if (stopped || !oldMail || oldMailOn !== true || indexHeld()) return { off: true, driver: !!oldMail };
+    const recs = adapterRecords().adapters.filter((r) => oldMailAdapter(r));
+    const running = oldMail.runningNow();
+    const order = running ? [...recs.filter((r) => r.id === running), ...recs.filter((r) => r.id !== running)] : recs;
+    const seen = [];
+    for (const rec of order) {
+      const e = adapterFor(rec), ad = oldMailAdapter(rec);
+      const why = oldMailWhy(rec, e);
+      if (why) { seen.push({ account: rec.id, wait: why }); continue; }
+      // r11190 4: THE LABELS LISTING, part of this one run — counted in its minute, AT MOST ONCE A START of the driver, never by any other
+      // road and never on a timer of its own (a restart asks once more, said); a listing that fails holds that account's labels scope
+      const o0 = rec.options || {};
+      if (String(o0.scope || '') === 'labels' && !oldMailLabels.has(rec.id) && typeof ad.labelIdsOf === 'function') {
+        if (oldMail.callsLastMinute() + OLD_MAIL_WORST_CALLS >= OldMailRun.HUB_ASKS_PER_MIN) { seen.push({ account: rec.id, wait: 'hub-minute' }); break; }
+        const names = String(o0.labels || '').split(',').map((x) => x.trim()).filter(Boolean);
+        try { const r = await spendAs('oldmail', () => vendor(rec, e, () => ad.labelIdsOf(names))); oldMail.noteCall(rec.id, Number.isSafeInteger(r && r.calls) ? r.calls : OLD_MAIL_WORST_CALLS); oldMailLabels.set(rec.id, { ids: Array.isArray(r && r.ids) ? r.ids : [] }); }
+        catch (err) { oldMail.noteCall(rec.id, OLD_MAIL_WORST_CALLS); oldMailLabels.set(rec.id, { failed: true }); log.warn(`[channels] ${rec.id}: the older mails' run could not list this account's labels (${(err && err.code) || 'error'}) — its labels scope holds until the next start`); }
+        log.log(`[channels] ${rec.id}: the older mails' run listed this account's labels — once a start of its driver`);
+        seen.push({ account: rec.id, listed: true });
+        break;   // the listing is this tick's one call
+      }
+      const v = await oldMail.step(rec.id, {
+        page: (cursor, n) => oldMailPage(rec, ad, cursor, n),
+        ask: (id) => oldMailAsk(rec, e, ad, id),
+        live: () => spendAs('oldmail', () => vendor(rec, e, () => ad.liveRead())),
+      });
+      seen.push({ account: rec.id, ...v });
+      if (v.asked !== undefined || v.wait === 'hub-minute' || v.wait === 'start-minute' || v.wait === 'busy' || v.wait === 'pages') break;
+    }
+    return { seen };
+  }
+  function oldMailKick() {
+    if (oldMailTimer || stopped || !oldMail || oldMailOn !== true) return;
+    oldMailTimer = setTimeout(() => { oldMailTimer = null; oldMailTick().catch((err) => log.warn(`[channels] the older mails' run: a step failed (${(err && err.code) || (err && err.message) || err})`)).finally(() => oldMailKick()); }, OLD_MAIL_TICK_MS);
+    if (oldMailTimer.unref) oldMailTimer.unref();
+  }
+  /** THE ONE DRIVER, opened at start(): this hub's mark read off the loop (the kernel's /proc, else one process listing), then made — a
+   *  second in this process is refused by name and said once */
+  async function oldMailOpen() {
+    if (oldMail || oldMailOpening || stopped) return;
+    oldMailOpening = true;
+    try {
+      let token = '';
+      if (ProcIdentity.hasProc()) token = ProcIdentity.startTokenOf(process.pid).token;
+      else { const rows = await ProcIdentity.processListing(); const row = rows && rows.get(process.pid); token = row ? `u${String(row.lstart).trim().replace(/\s+/g, ' ')}` : ''; }
+      if (!token || stopped) { if (!token) log.warn('[channels] the older mails\' run: this hub\'s own start could not be read — no run here'); return; }
+      const self = { pid: process.pid, start: token, bootId: ProcIdentity.bootToken() };
+      const verdictOf = (m) => ProcIdentity.tokenVerdicts([{ pid: m.pid, token: m.start, bootId: m.bootId }]).then((a) => a[0]);   // B5: off the loop
+      try { oldMail = OldMailEngine.createOldMailRuns({ files: oldMailFiles, self, verdictOf, now, ...(typeof oldMailMono === 'function' ? { mono: oldMailMono } : {}), worstCalls: OLD_MAIL_WORST_CALLS, firstAskAfterMs: oldMailFirstAskMs }); }
+      catch (err) { if (err && err.code === OldMailEngine.DRIVER_EXISTS) { if (!oldMailSaid.has('second')) { oldMailSaid.add('second'); log.warn('[channels] the older mails\' run has its one driver in this process already — this engine makes none'); } return; } throw err; }
+      oldMailKick();
+    } finally { oldMailOpening = false; }
+  }
+  function oldMailClose() {
+    if (oldMailTimer) { clearTimeout(oldMailTimer); oldMailTimer = null; }
+    if (oldMail) { oldMail.close(); oldMail = null; }
+    oldMailLabels.clear();   // r11190 4: a new start lists once more
   }
 
   // ══ lane message-facts (B-f066, design 007 S5): THE FACTS OF A MESSAGE STORED BEFORE THEM ═══════════════
@@ -13142,6 +13339,7 @@ function create(deps = {}) {
     sweepSending().catch((err) => log.warn(`[channels] boot outbox sweep failed: ${(err && err.message) || err}`));
     sweepReplaces().catch((err) => log.warn(`[channels] boot replace sweep failed: ${(err && err.message) || err}`));   // verify r2: a replace the previous process died inside
     walkResume();   // B-5ab4 step 3A: the earlier-messages walks a PERSON turned on continue (only theirs)
+    if (autoReal || oldMailDriver === true) oldMailOpen().catch((err) => log.warn(`[channels] the older mails' run could not open its driver (${(err && err.code) || (err && err.message) || err})`));   // U3c unit B: the ONE driver, dark unless the switch is on
     coldWalkResume();   // B-5ab4 unit 3, C2: the cold store starts only for a person's act; only a walk a person turned on goes on
   }
   function stop() {
@@ -13154,6 +13352,7 @@ function create(deps = {}) {
     if (offStashGate) { try { offStashGate(); } catch {} offStashGate = null; }   // verify r3: the stash gate
     if (offSwapReopen) { try { offSwapReopen(); } catch {} }   // B-166e: the client-swap item's reopen listener
     if (timer) { clearInterval(timer); timer = null; }
+    oldMailClose();   // U3c unit B: the run's timer and its one driver (its slot in this process freed)
     for (const h of walkTimers.values()) clearTimeout(h);   // B-5ab4 step 3A: the walks' next looks
     walkTimers.clear();
     if (heldDigestTimer) { clearInterval(heldDigestTimer); heldDigestTimer = null; }
@@ -13300,6 +13499,7 @@ function create(deps = {}) {
     walkStart: ['refused', 'async', 'B-5ab4 step 3A: a person starts the earlier-messages walk — writes the account row and pages older from the vendor (olderFlight → prependRecords): refused by name while held'],
     walkStop: ['refused', 'async', 'B-5ab4 step 3A: a person stops the earlier-messages walk — writes the account row: refused by name while held'],
     loadOlder: ['refused', 'async', 'vendor e.adapter.older + the store’s prependRecords channels-engine.js:5034; known index.has, :4715 answers not-found while held today'],
+    oldMailTick: ['allow', 'async', 'U3c unit B (主开发 r11120): ONE tick of the older mails run — a suite door to the step the timer takes (the switch off: nothing; the index held: nothing); it answers what each account step said'],
     keptStates: ['allow', 'async', 'B-5ab4 unit 1: the attachments of a page with the finds of their kept files — the kept records only (fs.promises), never a vendor or a held file; it answers the records it was handed'],
     attachment: ['refused', 'async', 'cache miss falls back to vendor e.adapter.fetchAttachment + the store’s attachmentPut channels-engine.js:5241'],
     search: ['refused', 'async', 'refused while paused (no allow row): local the store’s search, no vendor channels-engine.js:7025; NOTE store readdirs every log on disk channel-store.js:1753: held ⇒ hits from the logs with null title'],
@@ -13554,7 +13754,7 @@ function create(deps = {}) {
     retryConvCaps,   // lane gmail-reply-known: the owner's Retry on a refused send row
     // 2026-09-26: the aggregated IM — the reader surface, the scheduler's
     // override, the agent refresh, the three assignment grains, the migration
-    conversationView, setRefresh, refresh, agentRefresh, watch, loadOlder, attachment, search, stopSearches, searchCursorOpen: (x) => cursorOf(x) /* r10121: a SUITE's opener of a sealed search cursor — an asker is handed none */, keptStates,
+    conversationView, setRefresh, refresh, agentRefresh, watch, loadOlder, attachment, search, stopSearches, searchCursorOpen: (x) => cursorOf(x) /* r10121: a SUITE's opener of a sealed search cursor — an asker is handed none */, keptStates, oldMailTick,
     walkStart, walkStop,   // B-5ab4 step 3A: the person's two doors of the earlier-messages walk
     apiStreamBound, apiKeep, apiFileOf, apiFileDrop,   // B-3774 (b): the api door's streamed read (its engine part)
     apiAccountKnown: (id) => adapterRecords().adapters.some((r) => r && r.id === String(id)),   // B-3774 (b): the RECORD exists (enabled or not) — «removed with its account» only when it does not
