@@ -1665,8 +1665,12 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // 主开发 r10773 R3: the reads run TOGETHER (a person's press waits on them: never one after another)
       // 主开发 r10783: with them the holds this load judges again whose read is owed — read over their own identity, the hold standing
       const owed = Object.values(reg.browsers).filter((rec) => rec && ((rec.foreign === 'path' && Number.isInteger(rec.pid)) || (rec.held && heldReading.has(rec.profileId)))).map((rec) => (rec.held ? heldProbe(rec) : rec));
-      await readEnvsFor(owed, facts);   // 主开发 r11213 F2: the driver records' environments first, in ONE child
-      await Promise.all(owed.filter((r) => Number.isInteger(r.pid)).map((r) => readPathOf(r.pid, r.launch, facts, r.starttime, r)));
+      // 主开发 r11213 F2 / r11238 T2: the driver records' environments in ONE child, the attach records' folder and file reads BESIDE it
+      // (never behind it); a driver record's own read after its environment
+      const live = owed.filter((r) => Number.isInteger(r.pid)), envs = readEnvsFor(owed, facts);
+      const attachReads = Promise.all(live.filter((r) => r.launch === 'attach').map((r) => readPathOf(r.pid, r.launch, facts, r.starttime, r)));
+      await envs;
+      await Promise.all([attachReads, ...live.filter((r) => r.launch !== 'attach').map((r) => readPathOf(r.pid, r.launch, facts, r.starttime, r))]);
       // 主开发 r10631 S3: proven again before the close EVEN WHEN NO READ RAN — a record every read skipped (its process or its facts gone
       // since the load) is judged by what is known now, never held for the rest of the run by default. 主开发 r10773 MUST 2: the close ASKS
       // THE ONE VERDICT, told the reads are over — a record still waiting for its read is «not proven» by recordProof itself (written by
@@ -1956,7 +1960,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const facts = hubFactsOf();
     const pending = Object.values(reg.browsers).filter((r) => r && r.held && r.held.whose === 'pending' && !underPersonsEnd(r)).map((r) => [r, heldProbe(r)]);
     let timer = null;
-    const reads = readEnvsFor(pending.map(([, p]) => p), facts).then(() => Promise.all(pending.filter(([, p]) => Number.isInteger(p.pid)).map(([, p]) => readPathOf(p.pid, p.launch, facts, p.starttime, p))));   // 主开发 r11213 F2: the environments first, in ONE child
+    const live = pending.map(([, p]) => p).filter((p) => Number.isInteger(p.pid)), envs = readEnvsFor(live, facts);   // 主开发 r11213 F2 / r11238 T2: the environments in ONE child, the attach reads beside it
+    const reads = Promise.all([...live.filter((p) => p.launch === 'attach').map((p) => readPathOf(p.pid, p.launch, facts, p.starttime, p)), envs.then(() => Promise.all(live.filter((p) => p.launch !== 'attach').map((p) => readPathOf(p.pid, p.launch, facts, p.starttime, p))))]);
     const closed = await Promise.race([reads.then(() => true, () => true), new Promise((r) => { timer = setTimeout(() => r(false), Math.max(1, deadline - now())); if (timer && timer.unref) timer.unref(); })]);
     if (timer) clearTimeout(timer);
     if (hub.kind !== 'doubt') return answerReply(T.answered, answer);   // an earlier answer came into force meanwhile: named, as on disk

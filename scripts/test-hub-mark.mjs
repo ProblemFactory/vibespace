@@ -114,6 +114,7 @@ process.on('exit', () => { fake.reap(); for (const c of holders) { try { c.kill(
     ['r11213 F2: its daemon\'s start not recorded: refused before any environment is asked', P({ pid: 5 }, 'mine', facts({ alive: { 5: null }, over: { configOf: () => { throw new Error('an environment asked for an unprovable identity'); } } })), (v) => !v.own && v.whose === 'unproven'],
     ['r11213 F3: unstamped, the second road\'s file has ANOTHER NAME too (a hard link — a copy made with links shares it): not proven, said so', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: true }, cwd: { 5: '/h/.agent-browser/vs-bp-1' }, held: { 5: 'linked' } })), (v) => !v.own && v.whose === 'unproven' && /another name too/.test(v.why) && /End it here/.test(v.why)],
     ['r11213 F4: an attach record with NO START recorded, its folder this hub\'s attach folder: the folder is not asked (a bare number may be another browser of it) — not proven', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: null }, cwd: { 5: '/d/here/browser-env/attach' }, over: { sameCwd: () => true } })), (v) => !v.own && v.whose === 'unproven' && /start was not recorded/.test(v.why)],
+    ['r11238 T3: an attach record whose start IS recorded but cannot be told now: said so, never «its start was not recorded»', P({ pid: 5, starttime: 7, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: null }, cwd: { 5: '/d/here/browser-env/attach' }, over: { sameCwd: () => true } })), (v) => !v.own && v.whose === 'unproven' && /could not be told by its number and start now/.test(v.why) && !/was not recorded/.test(v.why)],
     ['r11213 F4: the same, its file held (the second road stays: its file is the record\'s own): proven', P({ pid: 5, launch: 'attach', profileId: 'bp-1' }, 'mine', facts({ alive: { 5: null }, cwd: { 5: '/d/here/browser-env/attach' }, held: { 5: true } })), (v) => v.own && v.stamp],
     ['r11138 L2: a browser alive with its daemon gone, its environment NOT READ: unproven (not read is never proven)', P({ pid: 5, browser: { pid: 6 } }, 'mine', facts({ alive: { 6: true } })), (v) => !v.own && v.whose === 'unproven'],
     ['r11138 L2: its daemon gone, its browser names THIS folder\'s config (a browser carries its daemon\'s, read on the real driver): proven, stamped', P({ pid: 5, browser: { pid: 6 } }, 'mine', facts({ alive: { 6: true }, cfg: { 6: '/d/here/browser-env/machine-bp-1.json' } })), (v) => v.own && v.stamp],
@@ -2061,7 +2062,7 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   const linked = (f) => fs.linkSync(f, path.join(ROOT, `hard-link-${++seq}.log`));
   const LL = await loadScene(K, 'linked', { afterSpawn: linked });
   ok(LL.held === 'unproven' && !LL.stamped && LL.holderAlive && /another name too/.test(String(LL.why)), '主开发 r11213 F3: a browser a release left running whose file has ANOTHER NAME too (a hard link — what a copy made with links shares) is not proven, never stamped, said so', LL);
-  const LLr = await loadScene(keeperWith({ hm: anchored(hmSrc, "  if (b.nlink > 1) return 'linked';", '  /* RED: a linked file taken as a witness */', 'a linked file') }, 'f3-linked'), 'linked-red', { afterSpawn: linked });
+  const LLr = await loadScene(keeperWith({ hm: anchored(hmSrc, "  if (!b.isFile() || b.nlink > 1) return 'linked';", "  if (!b.isFile()) return 'linked';   /* RED: a file with another name taken as a witness */", 'a linked file') }, 'f3-linked'), 'linked-red', { afterSpawn: linked });
   ok(LLr.stamped === true, 'RED (a linked file taken as a witness) — the file a copy made with links shares proves the browser and stamps it; the F3 leg is red on it', LLr);
   // F4 — THE FOLDER ROAD NEEDS A WHOLE IDENTITY: a record with no start, its number another browser of this hub in the attach folder
   const LS = await loadScene(K, 'nostart', { wiring: 'folder', noStart: true });
@@ -2118,6 +2119,45 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   const syncCfg = MU.load('src/server/browser-keeper.js', anchored(kSrc, "    configOf: (pid, start) => { const k = `${pid}|${start == null ? '' : start}`; return pathReads.envs.has(k) ? pathReads.envs.get(k) : undefined; },", "    configOf: (pid) => { const e = F.procEnvOf(pid, ['AGENT_BROWSER_CONFIG']); return e ? (e.AGENT_BROWSER_CONFIG || '') : null; },   /* RED: read on the loop, as this tip read it */", 'the environment read off the loop'), 'f2-sync');
   const e0 = proofCalls.env; await envScene(syncCfg, 'sync-red');
   ok(proofCalls.env > e0, 'RED (the environment read on the hub\'s loop, as this tip read it) — the proof reads /proc/<pid>/environ synchronously at the load; the census is red on it', { reads: proofCalls.env - e0 });
+
+  // ══ 主开发 r11238 THE SMALL UNIT (T1–T3) ══
+  // T1 — THE PLACE ITSELF, NEVER THROUGH A LINK: the file a release's helper holds renamed aside and its place made a LINK to it (as a copy
+  // made of links to the original's files reads through them: one name, the same inode)
+  const viaLink = (f) => { fs.renameSync(f, f + '.real'); fs.symlinkSync(f + '.real', f); };
+  const LK = await loadScene(K, 'via-link', { afterSpawn: viaLink });
+  ok(LK.held === 'unproven' && !LK.stamped && LK.holderAlive && /is a link/.test(String(LK.why)), '主开发 r11238 T1: a place that is itself a LINK to the file the helper holds is no witness — not proven, never stamped, said so', LK);
+  const LKr = await loadScene(keeperWith({ hm: anchored(hmSrc, "  let b; try { b = await fsp.lstat(place); } catch (e) { return e && e.code === 'ENOENT' ? false : null; }\n  if (!b.isFile() || b.nlink > 1) return 'linked';", "  let b; try { b = await fsp.stat(place); } catch (e) { return e && e.code === 'ENOENT' ? false : null; }\n  if (b.nlink > 1) return 'linked';   /* RED: the place followed through its link */", 'the place itself') }, 't1-follow-link'), 'via-link-red', { afterSpawn: viaLink });
+  ok(LKr.stamped === true, 'RED (the place followed through its link, as the follow read it) — the file reached through a link proves the browser and stamps it; the T1 leg is red on it', LKr);
+  // T2 — THE ATTACH READS BESIDE THE ENVIRONMENT CHILD: one attach record a release left running and one driver record in one folder, the
+  // environment child never answering (its bound 0.6 s + the starter's 1 s) — the attach record's read answers at once, never after it
+  const besideScene = async (Kmod, tag) => {
+    const { D, k } = await freshKeeper(K, 'beside-' + tag);
+    const PA = k.createProfile({ label: `Beside A ${tag}` }, { owner: { kind: 'instance', id: null } }), PD = k.createProfile({ label: `Beside D ${tag}` }, { owner: { kind: 'instance', id: null } });
+    const outA = path.join(fs.realpathSync(D), 'browser-env', 'attach', `${PA.id}.log`);
+    const hA = await holderOf(PA.dir, PA.id, outA, [], { cwd: PA.dir, launcher: true });
+    const cfg = path.join(fs.realpathSync(D), 'browser-env', `machine-${PD.id}.json`); fs.writeFileSync(cfg, '{}\n');
+    const dm = await walkDaemon(cfg);
+    fs.writeFileSync(path.join(AB, `vs-${PD.id}.json`), JSON.stringify({ pid: dm.pid, version: '0.38.1' }));
+    k._reg().browsers[PA.id] = { profileId: PA.id, state: 'ready', launch: 'attach', pid: hA.pid, starttime: hA.start, browser: { pid: hA.pid, starttime: hA.start, dir: PA.dir }, cdpUrl: CDP_STAND_IN, startedAt: Date.now() };   // unstamped: a release's
+    k._reg().browsers[PD.id] = { profileId: PD.id, ns: `vs-${PD.id}`, state: 'ready', pid: dm.pid, starttime: dm.start, socketDir: null, startedAt: Date.now() - 60e3, mark: PD.id, launch: 'driver', cdpUrl: null };   // unstamped: a release's
+    k.createProfile({ label: `beside commit ${tag}` }, { owner: { kind: 'instance', id: null } }); flush(); k.shutdown(); flush();
+    const realHW = HM.helperWitness; let attachAt = null; const t0 = Date.now();
+    HM.helperWitness = (pid, place, o) => { const pr = realHW(pid, place, o); pr.then(() => { if (attachAt == null) attachAt = Date.now() - t0; }, () => { }); return pr; };
+    HMKE.setRunImpl(() => new Promise(() => { }));   // the environment child never answers
+    let kB = null;
+    try { kB = mk(Kmod, D, { ...walkOpts('driver', [], { daemon: dm }), envReadMs: 600 }); await kB.boot(); }
+    finally { HM.helperWitness = realHW; HMKE.setRunImpl(null); }
+    const recA = kB._reg().browsers[PA.id] || {};
+    const out = { attachAt, attachProven: !recA.held && recA.hub === kB.hubMark().id, bootMs: Date.now() - t0 };
+    try { kB.shutdown(); } catch { } flush(); hA.kill(); dm.kill();
+    return out;
+  };
+  const B2 = await besideScene(K, 't2');
+  ok(B2.attachAt != null && B2.attachAt < 1000 && B2.attachProven, `主开发 r11238 T2: the attach record's read runs BESIDE the environment child, never behind it — answered ${B2.attachAt} ms into the start while the child had not answered (its bound 1.6 s); the attach record proven`, B2);
+  const SEQ_NEW = "      const live = owed.filter((r) => Number.isInteger(r.pid)), envs = readEnvsFor(owed, facts);\n      const attachReads = Promise.all(live.filter((r) => r.launch === 'att" + "ach').map((r) => readPathOf(r.pid, r.launch, facts, r.starttime, r)));\n      await envs;\n      await Promise.all([attachReads, ...live.filter((r) => r.launch !== 'att" + "ach').map((r) => readPathOf(r.pid, r.launch, facts, r.starttime, r))]);\n";   // the road test assembled from pieces: this file's text asserts no attach road (§47f, chrome-store-census ATTACH_ASSERT)
+  const SEQ_OLD = "      await readEnvsFor(owed, facts);   /* RED: the attach reads behind the environment child, as the follow ordered them */\n      await Promise.all(owed.filter((r) => Number.isInteger(r.pid)).map((r) => readPathOf(r.pid, r.launch, facts, r.starttime, r)));\n";
+  const B2r = await besideScene(MU.load('src/server/browser-keeper.js', anchored(kSrc, SEQ_NEW, SEQ_OLD, 'the attach reads beside the child'), 't2-behind'), 't2-red');
+  ok(B2r.attachAt != null && B2r.attachAt >= 1500, `RED (the attach reads behind the environment child, as the follow ordered them) — the attach record's read waits the child's whole bound (${B2r.attachAt} ms); the T2 leg is red on it`, B2r);
   }
 
 }, () => { BF.keeperMarkedBrowsers = walkSuiteScan; BF.markedBrowsers = walkSuiteMarked; });   // the suite's own fence again, either way (its last line restores the module's)
