@@ -4,6 +4,49 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.441 — 2026-12-11
+
+### The hotfix: six lines on 2.369.440 (主开发 r11224, r11229, r11230, r11245, r11252)
+- THE RECORDS, picked onto the release 7ac382743 commit by commit (rerere off), in the coordinator's order, 19 commits.
+  Record 3749 (tests only): test-path-field-chrome's «the read came back» waits on its fact under the section's own bound,
+  never a fixed three-second look; the same fixed look in four legs of the family cured with it. Record 3754, row B-a1c5:
+  a paired machine's download, preview or folder zip that is cut short is never a whole file — the stream op's paced form
+  credits a piece back only once the reply took it, so the hub holds at most one window of a transfer (L2), with one clock:
+  two minutes of silence while nothing is held, thirty minutes of a paused taker while something is (L4); a reply ends
+  clean only on the program's own clean end, and a closed reply holds nothing (L3); five sibling roads that answered a failed
+  read with an error nobody heard (a plugin's files at three sites, a published file and the node runtime mirror for a
+  paired machine's installer) now answer it, and the hub no longer exits on it (L7). Record 3764 (tests only): its rows
+  from their quiet readings (test-dial-download 3.6 s, test-reply-read-faults 3.9 s) and the tail's legs, each with its
+  red. Record 3780 (tests only): test-vault-run-seal's made-up children stand past the kernel's own limit
+  (scripts/lib/no-process.mjs, new), so the vault door's group kill at a run's end reaches nobody — before it, every fast
+  run sent a real SIGKILL to process groups 99001 and 99013. Record 3783, slice 1a of B-4373 (fourteen commits, its base
+  2.369.439's release): a stopped Antigravity conversation moved by hand to another of this instance's Antigravity
+  accounts — the holder record, the mover (it renames, carries the sub-agents' conversations by the index's parent column
+  and refuses side files), the judge with its recovery at boot, the route and its removal fence; the conversation shows
+  the account it lives in with Switch billing in place of a picker whose choice was never used (K1); the list's poll
+  paints by order, with no lock (K8, N2, P3). Record 3791, slice 1a's fifth follow (one commit, picked on the cap commit
+  after the candidate's own round): the landing records the ids of the members it carried in its row, inside its one
+  write, so that a later cure of the second-move limit can heal every conversation moved under this version.
+- THE MEETINGS: five of record 3783's commits met the release, in three files of the standing classes only. Every hunk of
+  scripts/ci.mjs and scripts/test-ci-gate.mjs was the cap line or its pin alone: kept as the release's. The readings table
+  met twice (940e2abfe, 6943bf63f): merged three ways by key (timings3way428.py, r7118), adding test-agy-move-resume
+  (22825 ms) and test-agy-move-chrome (10088 ms) with their two source lines; no key changed on both sides. Every other
+  picked commit carries its source's patch whole; the five that met differ only there.
+- THE FAST TIER'S CAP FOLLOWS THE TABLE (r11224, r11230): 1122 rows and 3101759 ms at the picked tip, 12788 ms over the
+  release's 1118 rows; test-dial-download (3600 ms) and test-reply-read-faults (3900 ms) added by record 3754,
+  test-agy-handover (3244 ms) and test-conversation-move (1670 ms) added and test-agy-after-turn-read 340 → 714 ms by
+  record 3783 are the whole difference. The cap by arithmetic on the release's: 3089498 + 12788 = 3102286 ms
+  (capset441i.py, adopted r11230). Record 3791 moves no row.
+- THE EARLIER READINGS AT THE CANDIDATE c59425d40 (the picked tip, the cap commit and record 3791): the eight gate suites
+  alone, both zones, all green; the unit gate of the cut tree, 2161 suites, none red in either zone (run
+  c59425d40-20261211174019-both with its machine-1 part); the three deep on machine 1, each green on its first try
+  (c59425d40-20261211175826-box). No first-try file and no process left in any of them. The readings at the first tip
+  eb875c138 are earlier readings only.
+- THE DEVICE BUNDLE: at the candidate the release's, byte for byte; none of its 689 inputs moves in the range
+  (src/agentd/client.js, changed by record 3754, is the hub's side of the link, not an input). At the version step
+  b901a12ab only src/agentd/version.js moves. Signed for 2.369.441 at R0 dbaacfce2: 5577445 bytes, sha256 4b99bb22…,
+  key 634fa9b38a807bd4; section 107's base restated to the signed size (5577445), its margin 0.02.
+
 ## 2.369.440 — 2026-12-09
 
 ### The hotfix: six lines on 2.369.439 (主开发 r10936, r10943, r10955, r10981)

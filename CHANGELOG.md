@@ -2,6 +2,21 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.441 — 2026-12-11
+
+### Added
+- A stopped Antigravity conversation can now be moved to another of your Antigravity accounts: Switch billing on it, confirm, then resume it there.
+- By hand only: nothing switches an Antigravity conversation's account by itself, and it cannot be moved to or from this machine's own Antigravity login yet.
+- For now, moving a conversation that has sub-agents a second time is usually refused; it stays whole on the account it is on.
+
+### Changed
+- An Antigravity conversation now shows the account it lives in, with a Switch billing link, instead of an account picker whose choice was never used.
+
+### Fixed
+- A download, preview or folder zip from a paired machine that was cut short now fails instead of being saved or shown as a complete file.
+- A download from a paired machine that takes longer than two minutes is no longer cut off at two minutes.
+- A plugin's or a published page's file that could not be read no longer restarts VibeSpace; the request gets an error.
+
 ## 2.369.440 — 2026-12-09
 
 ### Changed
