@@ -25,6 +25,8 @@
 //   ⑪ r11177: K3 a check refusal keeps what it knows of this move (FINISH «this», MOVE «other»); K4 the whole check again after the
 //      gate's wait (a brain or a journal that came inside it) and no rename skipped (two copies, before the act); K6 a failure before any
 //      act of this move says «none».
+//   ⑫ r11244 A: MOVE and FINISH (its «already» answer too) name the ids of the sub-agents they moved — never the conversation itself,
+//      never a row whose files stand nowhere; no sub-agent ⇒ the empty list.
 // NOT HERE: two stores on different file systems (`different-storage`) — one scratch folder is one file system.
 // Run: node scripts/test-agy-handover.mjs
 import fs from 'node:fs';
@@ -331,6 +333,37 @@ console.log('⑪ r11177: a check refusal keeps what it knows of this move (K3); 
   const plain = path.join(ROOT, 'n6-a-plain-file'); fs.writeFileSync(plain, 'not a folder');
   const r = c.ok ? HC.moveFrom({ ...c, dst: { ...c.dst, brain: plain } }) : { c };
   ok(r.ok === false && r.code === 'io' && r.under === 'none' && whole(W.S, A), 'N6: a target that cannot be read answers «io», nothing moved (RED at c309019c3: «two-copies»)', r);
+}
+
+console.log('⑫ r11244 A: MOVE and FINISH answer the ids of the members they moved (the hub\'s landing records them)');
+{
+  const W = world('ids-move'); keepTokens(W);
+  const P = ID(), C1 = ID(), C2 = ID(), gone = ID();
+  conv(W.S, P, { subs: [C1] }); conv(W.S, C1, { subs: [C2] }); conv(W.S, C2);
+  index(W.S, [{ id: P }, { id: C1, parent: P, depth: 1 }, { id: C2, parent: C1, depth: 2 }, { id: gone, parent: P, depth: 1 }]);   // a row whose files stand nowhere
+  const r = run('MOVE', args(W, P));
+  ok(r.ok === true && r.moved === true && Array.isArray(r.ids) && JSON.stringify([...r.ids].sort()) === JSON.stringify([C1, C2].sort()), 'MOVE names the two sub-agents it moved — never the conversation itself, never a row whose files stand nowhere (RED at 5dce14a18: no ids)', r);
+  const W0 = world('ids-none'); keepTokens(W0);
+  const A = ID(); conv(W0.S, A); index(W0.S, [{ id: A }]);
+  const r0 = run('MOVE', args(W0, A));
+  ok(r0.ok === true && Array.isArray(r0.ids) && r0.ids.length === 0, 'a move with no sub-agent names the EMPTY list (it carried none), never no list', r0);
+}
+{
+  const W = world('ids-finish'); keepTokens(W);
+  const P = ID(), C = ID();
+  conv(W.S, P, { subs: [C] }); conv(W.S, C);
+  index(W.S, [{ id: P }, { id: C, parent: P, depth: 1 }]);
+  fs.renameSync(path.join(STORE(W.S), 'brain', C), path.join(STORE(W.T), 'brain', C));
+  fs.renameSync(path.join(STORE(W.S), 'conversations', C + '.db'), path.join(STORE(W.T), 'conversations', C + '.db'));   // a cut of this move: the sub-agent over whole, the parent not yet
+  const f = run('FINISH', args(W, P));
+  ok(f.ok === true && f.moved === true && JSON.stringify(f.ids) === JSON.stringify([C]) && whole(W.T, P) && whole(W.T, C), 'FINISH names its set\'s sub-agent — the one the cut had moved already (RED at 5dce14a18: no ids)', f);
+  const W2 = world('ids-finish-already'); keepTokens(W2);
+  const P2 = ID(), C2 = ID();
+  conv(W2.S, P2, { subs: [C2] }); conv(W2.S, C2);
+  index(W2.S, [{ id: P2 }, { id: C2, parent: P2, depth: 1 }]);
+  for (const x of [C2, P2]) { fs.renameSync(path.join(STORE(W2.S), 'brain', x), path.join(STORE(W2.T), 'brain', x)); fs.renameSync(path.join(STORE(W2.S), 'conversations', x + '.db'), path.join(STORE(W2.T), 'conversations', x + '.db')); }
+  const f2 = run('FINISH', args(W2, P2));
+  ok(f2.ok === true && f2.moved === true && f2.already === true && JSON.stringify(f2.ids) === JSON.stringify([C2]), 'a FINISH that finds the whole set over already names it too (its «already» answer)', f2);
 }
 
 console.log('⑦ THE SIGN-IN FILE: never named, never touched');

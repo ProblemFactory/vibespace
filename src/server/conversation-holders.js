@@ -8,7 +8,10 @@
 //     state,             // 'moving' (written BEFORE the first rename) | 'held' (landed on `to`, or back on `from`)
 //     wrapper, cli,      // the identities proved gone at the press ({ pid, start, boot } | null), read again by FINISH
 //     at, landedAt,      // the press's time; the landing's (null while moving, or when it went back)
-//     said               // the one sentence the row says (why it went back, a refusal of FINISH) | null
+//     said,              // the one sentence the row says (why it went back, a refusal of FINISH) | null
+//     set                // 主开发 r11244 A: WHAT THE LAST LANDING CARRIED — the ids of its sub-agents the move took with it (the
+//                        // conversation's own id left out; ≤ SET_MAX; [] = it carried none), written by land INSIDE its one write;
+//                        // a move that begins or goes back keeps it as it stood; absent = no landing of this hub recorded one
 //   } } }
 // Its laws (memo unit 7, r10991):
 //   (1) ONE writer: this module, through the hub's store writer (off the loop, a temp and a rename, owe 'conversation-holders.write');
@@ -29,6 +32,16 @@ const valid = (v) => !!v && typeof v === 'object' && v.v === 1 && !!v.rows && ty
 const empty = () => ({ v: 1, rows: {} });
 const idOf = (x) => (x && Number.isInteger(x.pid) && x.pid > 0 ? { pid: x.pid, start: String(x.start || ''), boot: String(x.boot || '') } : null);
 const clip = (s, n = 200) => (s == null ? null : String(s).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, n));
+// r11244 A: the landing's set — ids only, each a conversation id, once, never the conversation's own; MORE than SET_MAX is not a set
+// this record keeps (the child refuses that many before any act — too-many-children), so it is kept as NONE and said, never cut short
+const SET_MAX = 200;
+const CONV_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const setOf = (list, own) => {
+  if (!Array.isArray(list)) return null;
+  const out = [];
+  for (const x of list) { const id = String(x || '').toLowerCase(); if (CONV_RE.test(id) && id !== own && !out.includes(id)) out.push(id); }
+  return out.length > SET_MAX ? null : out;
+};
 
 function create({ dataDir, writer, log = console, durable = null } = {}) {   // writer: omitted ⇒ the hub's store writer; null ⇒ at the call (a suite)
   if (!dataDir) throw new Error('conversation-holders: dataDir is required');
@@ -62,6 +75,7 @@ function create({ dataDir, writer, log = console, durable = null } = {}) {   // 
   const rowView = (k, e) => (e && STATES.has(e.state) && ACCT_RE.test(String(e.holder || '')) ? {
     key: k, holder: String(e.holder), from: e.from ? String(e.from) : null, to: e.to ? String(e.to) : null, state: e.state,
     wrapper: idOf(e.wrapper), cli: idOf(e.cli), at: Number(e.at) || null, landedAt: Number(e.landedAt) || null, said: e.said ? String(e.said) : null,
+    set: setOf(e.set, k.slice(k.indexOf(':') + 1)),   // r11244 A: what the last landing carried (null: none recorded)
   } : null);
   function put(k, row) { const rows = { ...doc().rows, [k]: row }; write({ v: 1, rows }); }
   /** r11128 R2 — MEMORY IS WHAT THE DISK HOLDS: a change whose bytes did not land is taken back (the row as it stood, or none), the writer owing
@@ -87,17 +101,22 @@ function create({ dataDir, writer, log = console, durable = null } = {}) {   // 
       const was = doc().rows[k];
       if (was && was.state === 'moving') return { ok: false, code: 'move_in_progress', said: 'a move of this conversation is already in progress' };
       const at = Number.isFinite(now) ? now : Date.now();
-      const row = { holder: String(from), from: String(from), to: String(to), state: 'moving', wrapper: idOf(wrapper), cli: idOf(cli), at, landedAt: null, said: null };
+      const row = { holder: String(from), from: String(from), to: String(to), state: 'moving', wrapper: idOf(wrapper), cli: idOf(cli), at, landedAt: null, said: null,
+        ...(was && Array.isArray(was.set) ? { set: was.set } : {}) };   // r11244 A: what the LAST landing carried stands until this move lands
       put(k, row);
       const ok = await onDisk();
       if (!ok) { restore(k, was); return { ok: false, code: 'not_durable', said: 'the record of the move could not be written to disk, so nothing was moved' }; }
       return { ok: true, row: rowView(k, row) };
     },
-    /** the files stand under `to`: the row says so (held on `to`) and is on disk → true | false */
-    async land(harness, conv, { now = null } = {}) {
+    /** the files stand under `to`: the row says so (held on `to`) and is on disk → true | false. `set` (r11244 A) = the ids the child
+     *  answered it moved (MOVE / FINISH), written INSIDE this one write; an answer that named none records no set (never «carried none») */
+    async land(harness, conv, { now = null, set } = {}) {
       const k = keyOf(harness, conv); const e = k && doc().rows[k];
       if (!e || e.state !== 'moving') return false;
-      put(k, { ...e, holder: e.to, state: 'held', landedAt: Number.isFinite(now) ? now : Date.now(), said: null });
+      const carried = setOf(set, k.slice(k.indexOf(':') + 1));
+      if (Array.isArray(set) && !carried) { try { log.warn(`[conversation-holders] ${k}: the landing named more than ${SET_MAX} sub-agents — no set is recorded for it (the move set is never cut short)`); } catch { } }
+      const rest = { ...e }; delete rest.set;   // the earlier landing's set is not what THIS landing carried
+      put(k, { ...rest, holder: e.to, state: 'held', landedAt: Number.isFinite(now) ? now : Date.now(), said: null, ...(carried ? { set: carried } : {}) });
       const ok = await onDisk(); if (!ok) restore(k, e); return ok;
     },
     /** nothing stands under `to` and a check or the gate failed: the row goes back to held on `from`, said → true | false */

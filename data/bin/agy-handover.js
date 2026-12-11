@@ -254,8 +254,12 @@ function moveFrom(c) {
     const end = presentIn(dst, x.id), left = presentIn(src, x.id);
     if (left.db || left.br || ((x.s.db || x.t.db) && !end.db)) return no('io', 'the files are not whole under the target after the move', { step: 'verify', under: 'this' });
   }
-  return { ok: true, moved: true, children: c.children, under: 'this' };
+  return { ok: true, moved: true, children: c.children, ids: membersOf(c), under: 'this' };
 }
+/** 主开发 r11244 A — THE LANDING RECORDS WHAT IT CARRIED: the ids of the set's members, the conversation itself left out (the set's
+ *  last entry; childrenOf refused more than MAX_CHILDREN before any act, so never more) — MOVE and FINISH answer them, the hub's
+ *  landing writes them into the conversation's row */
+const membersOf = (c) => c.set.filter((x) => x.id !== c.id).map((x) => x.id);
 
 function main() {
   const mode = String(process.argv[2] || '').toUpperCase();
@@ -313,7 +317,7 @@ function verdictOf(mode, c, afterGate) {
   // this move under the target ⇒ nothing moved (`not-started`: the row goes back); else the gate, then FORWARD
   if (c.under === 'other') return { ...no('two-copies', 'both accounts hold part of this conversation as two copies (or a split this move never makes), so nothing was moved'), mode, ...where, under: c.thisToo ? 'this' : 'other' };
   if (c.under === 'none') return { ...no('not-started', 'nothing of it stands under the target: it goes back to its account'), mode, ...where };
-  if (afterGate && c.set.every((x) => x.state === 'moved' || x.state === 'absent')) return { ok: true, mode, moved: true, already: true, children: c.children, ...where };
+  if (afterGate && c.set.every((x) => x.state === 'moved' || x.state === 'absent')) return { ok: true, mode, moved: true, already: true, children: c.children, ids: membersOf(c), ...where };
   return null;
 }
 if (require.main === module) main();

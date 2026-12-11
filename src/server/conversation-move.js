@@ -178,7 +178,8 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   async function apply(CH, backend, conv, o, r, to) {
     const said = r ? `${r.code || (r.moved ? 'moved' : 'answered')}: ${r.said || ''}`.slice(0, 200) : 'the hand-over gave no answer';
     if (o.row === 'held') {
-      if (!(await CH.land(backend, conv))) return { o: { ...o, row: 'moving', words: 'unfinished' }, landed: false };   // the landing not on disk: the row stays moving (R2: memory follows the disk)
+      // r11244 A: THE LANDING RECORDS WHAT IT CARRIED — the ids the child answered it moved, inside the landing's one write
+      if (!(await CH.land(backend, conv, { set: r && Array.isArray(r.ids) ? r.ids : undefined }))) return { o: { ...o, row: 'moving', words: 'unfinished' }, landed: false };   // the landing not on disk: the row stays moving (R2: memory follows the disk)
       try { await follow(`${backend}:${conv}`, to); } catch { }
       return { o, landed: true };
     }

@@ -17,6 +17,9 @@
 //      cut before any rename ⇒ the press puts it back, «It stays on»; a press while a move RUNS ⇒ «already in progress», nothing
 //      started twice; a press naming another target than the row's ⇒ the row's own direction settled first, said. RED at 940e2abfe: a
 //      second press on a cut move answered «already in progress» (nothing ran) and the move waited for the next start.
+//   §2e r11244 A — THE LANDING RECORDS WHAT IT CARRIED: the ids the child answered it moved land in the row INSIDE the landing's one write
+//      (the writes counted), the conversation's own id and doubles left out; a move that begins or goes back keeps the set as it stood;
+//      a landing that carried none records the empty list, an answer that named none records no set; more than 200 is none, said.
 //   §3 THE READ DOOR (src/server/cli-usage-door.js): a person's read of an account a move names is refused by name (account-moving);
 //      readingNow is null with no read in flight.
 // Run: node scripts/test-conversation-move.mjs
@@ -467,6 +470,78 @@ for (const [cause, acct] of [['target-pooled', { id: T, name: 'Home T', backend:
   const src = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.js'), 'utf8');
   const at = src.indexOf("app.post('/api/accounts/conversation-move'"), gateAt = src.indexOf('personVerdict(req)', at), moveAt = src.indexOf('.move(', at);
   ok(at > 0 && gateAt > at && gateAt < moveAt, 'the route asks the person gate before the move (its first act)', { at, gateAt, moveAt });
+}
+
+console.log('§2e r11244 A: THE LANDING RECORDS WHAT IT CARRIED (the ids the child moved, inside the landing\'s one write)');
+/** the record's writes, counted: each direct write opens its temp beside the file (src/store-hold.js write) */
+function countWrites(file) {
+  const real = fs.openSync; let n = 0;
+  fs.openSync = function (p, ...rest) { if (typeof p === 'string' && p.startsWith(file + '.') && p.endsWith('.tmp')) n++; return real.call(this, p, ...rest); };
+  return { get n() { return n; }, stop() { fs.openSync = real; } };
+}
+const SC1 = ID(), SC2 = ID();
+{
+  const A = ID();
+  const { J, H, d } = judge('set-land', { child: (args) => (args[1] === 'CHECK' ? CHECKED(args) : { ok: true, moved: true, children: 2, ids: [SC1, SC2, A, 'not-an-id', SC1], mode: args[1], under: 'this' }) });
+  const file = path.join(d, 'conversation-holders.json');
+  const w = countWrites(file);
+  const realLand = H.land; let landWrites = null;
+  H.land = async (...a) => { const before = w.n; const r = await realLand.apply(H, a); landWrites = w.n - before; return r; };
+  let r = null;
+  try { r = await J.move({ backend: B, id: A, to: T }); } finally { w.stop(); H.land = realLand; }
+  const row = H.rowOf(B, A);
+  let disk = null; try { disk = JSON.parse(fs.readFileSync(file, 'utf8')).rows[`${B}:${A}`]; } catch { disk = null; }
+  ok(r.ok === true && row.state === 'held' && JSON.stringify(row.set) === JSON.stringify([SC1, SC2]), 'the landing records the ids the child moved — the conversation\'s own id, a word that is no id and a double left out (RED at 5dce14a18: no set)', row);
+  ok(landWrites === 1 && w.n === 2 && !!disk && disk.state === 'held' && JSON.stringify(disk.set) === JSON.stringify([SC1, SC2]), 'INSIDE ITS ONE WRITE: the landing wrote the record once (the press twice: the moving row, then the landing), and that one write holds the held state AND the set', { landWrites, writes: w.n, disk });
+}
+{
+  const A = ID();
+  let seen = null;
+  const { J, H } = judge('set-back', { child: (args) => {
+    const a = JSON.parse(args[2]);
+    if (args[1] === 'CHECK') return CHECKED(args);
+    if (a.from.account === S) return { ok: true, moved: true, children: 1, ids: [SC1], mode: args[1], under: 'this' };   // the first move lands, carrying its sub-agent
+    seen = CH.shared().rowOf(B, A);   // the second move's row, while its MOVE runs
+    return { ok: false, code: 'io', said: 'the move could not begin', step: 'move', mode: args[1], under: 'none' };
+  } });
+  const first = await J.move({ backend: B, id: A, to: T });
+  const second = await J.move({ backend: B, id: A, to: S });
+  const row = H.rowOf(B, A);
+  ok(first.ok === true && !!seen && seen.state === 'moving' && seen.from === T && JSON.stringify(seen.set) === JSON.stringify([SC1]), 'a move that begins keeps the last landing\'s set while it runs (RED at 5dce14a18: none)', seen);
+  ok(second.ok === false && row.state === 'held' && row.holder === T && JSON.stringify(row.set) === JSON.stringify([SC1]), 'a move that goes back keeps the set as it stood — what the last landing carried', { second, row });
+}
+{
+  const A = ID();
+  const { J, H } = judge('set-empty', { child: (args) => (args[1] === 'CHECK' ? CHECKED(args) : { ok: true, moved: true, children: 0, ids: [], mode: args[1], under: 'this' }) });
+  const r = await J.move({ backend: B, id: A, to: T });
+  const row = H.rowOf(B, A);
+  ok(r.ok === true && Array.isArray(row.set) && row.set.length === 0, 'a landing that carried no sub-agent records the EMPTY set — never «no set»', row);
+  const A2 = ID();
+  const j2 = judge('set-unnamed');
+  const r2 = await j2.J.move({ backend: B, id: A2, to: T });
+  ok(r2.ok === true && j2.H.rowOf(B, A2).set === null, 'an answer that names no ids records NO set — never «it carried none»', j2.H.rowOf(B, A2));
+}
+{
+  const A = ID();
+  const { J, H } = judge('set-finish', { child: (args) => (args[1] === 'CHECK' ? CHECKED(args) : args[1] === 'MOVE' ? { ok: false, code: 'io', said: 'the move stopped', step: 'move', mode: 'MOVE', under: 'this' } : { ok: true, moved: true, children: 1, ids: [SC2], mode: 'FINISH', under: 'this' }) });
+  await J.move({ backend: B, id: A, to: T });
+  const r = await J.move({ backend: B, id: A, to: T });
+  ok(r.ok === true && r.settled === true && JSON.stringify(H.rowOf(B, A).set) === JSON.stringify([SC2]), 'a cut move FINISHED forward records the ids its FINISH answered', H.rowOf(B, A));
+}
+{
+  const d = dataOf('set-bound'); const warns = [];
+  const H = CH.create({ dataDir: d, writer: null, log: { ...quiet, warn: (s) => warns.push(String(s)) } });
+  const A = ID();
+  await H.beginMove(B, A, { from: S, to: T });
+  const many = Array.from({ length: 201 }, (_, i) => `f${String(i).padStart(7, '0')}-0000-4000-8000-000000000000`);
+  ok(await H.land(B, A, { set: many }) === true && H.rowOf(B, A).set === null && warns.some((s) => s.includes('more than 200')), 'more than 200 is not a set this record keeps: none recorded, and said (never cut short in silence)', { set: H.rowOf(B, A).set, warns });
+}
+{
+  const W = realWorld('set-real'); const A = ID(), A1 = ID();
+  W.conv(A, { subs: [A1] }); W.conv(A1, { parent: A, depth: 1 });
+  const r = await W.J.move({ backend: B, id: A, to: T });
+  const row = W.H.rowOf(B, A);
+  ok(r.ok === true && row.state === 'held' && JSON.stringify(row.set) === JSON.stringify([A1]) && W.has(T, A1).db, 'with the REAL child: the landing records the sub-agent the move carried', { r, row });
 }
 
 console.log('§3 THE READ DOOR: no read of an account a move names starts');
