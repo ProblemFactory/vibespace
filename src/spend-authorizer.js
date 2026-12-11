@@ -141,6 +141,13 @@ const SPEND_REASONS = Object.freeze({
   // press (POST /api/sessions/resume-stopped mints it — the owner's cookie door, every bearer refused first); its gated
   // twin there is 'auto-resume' (a batch no door pressed is N automatic continues, each counted).
   'bulk-resume': { turn: true, attended: true, what: 'the resume of every conversation a usage limit or an overloaded model stopped' },
+  // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the conversations waiting on a connection, woken once its
+  // sign-in is approved. ATTENDED: the person's press of «Renew · wakes N waiting…» (POST /api/connections/:id/sign-in — the owner's
+  // cookie door, every bearer refused first), the set its button counted, woken from that press's own sign-in chain once it reads
+  // as done. Its gated twin: every other wake (a conversation that began to wait after the press, a hub restart in the middle, a
+  // sign-in another road confirmed). Producer: src/server/connection-engine.js wakeOne, through the delivery ladder.
+  'connection-approved': { turn: true, attended: true, what: 'the waiting conversations the user\'s sign-in press counted, woken once the sign-in was approved' },
+  'connection-approved-auto': { turn: true, what: 'a waiting conversation woken after a connection\'s sign-in nobody pressed for it' },
 });
 /** Is this reason ATTENDED (see the header of SPEND_REASONS)? Read off the table — never a second list. */
 const isAttended = (reason) => !!(reason && Object.prototype.hasOwnProperty.call(SPEND_REASONS, reason) && SPEND_REASONS[reason].attended === true);

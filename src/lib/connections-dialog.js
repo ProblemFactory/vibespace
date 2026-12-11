@@ -24,7 +24,7 @@ import { stampAt } from './page-time.js';   // the ONE formatter of a time a per
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { rowToPick, pickToRow, exceptRemoved } from './principal-picker-model.js';
 import { enterSubmits } from './chat-enter-keys.js';
-import { recordState, rowRecord, whoState, grantRefusalKind } from './connections-dialog-model.js';   // r10989: the reads' three states, the grant's own refusal words   // Enter that an input method does not own (test-enter-census)
+import { recordState, rowRecord, whoState, grantRefusalKind, lastWakeWords } from './connections-dialog-model.js';   // r10989: the reads' three states, the grant's own refusal words   // Enter that an input method does not own (test-enter-census)
 
 const call = (method, url, body) => fetchJson(url, { method, headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 const at = (ms) => (Number.isFinite(ms) ? stampAt(ms, { words: true }) : '');
@@ -263,6 +263,7 @@ function drawRow(app, r, ctx) {
   row.append(head);
   const rec = rowRecord(ctx.record, r.id);   // r10989 MUST 2: the route's ONE whole pass — «none» only of a connection read whole
   if (rec.kind === 'some') row.append(el('div', 'bnew-hint connection-last-used', rec.lastUsed ? t('Last used {when} by {who}', { when: at(rec.lastUsed.at), who: whoWords(rec.lastUsed) }) : t('Not used yet.')));
+  if (r.lastWake) row.append(el('div', 'bnew-hint connection-last-wake', lastWakeWords(r.lastWake, t)));   // U5 (r11266 (d)): the last wake's result stands on the row
   for (const h of Array.isArray(r.heldBack) ? r.heldBack : []) row.append(el('div', 'connection-held', heldWords(h)));
   if (Array.isArray(r.heldBack) && r.heldBack.length) row.append(el('div', 'bnew-hint connection-held-do', ctx.canAct ? t('Take the name out of the declaration (Edit…), or change the value VibeSpace runs with; the note goes by itself at the next run whose value reads plain.')
     : t('Change the value VibeSpace runs with, or — once the Connections switch is on again — take the name out of the declaration (Edit…); the note goes by itself at the next run whose value reads plain.')));   // the switch off: no «Edit…» is drawn — the value first, the declaration after the switch

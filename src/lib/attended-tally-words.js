@@ -16,6 +16,7 @@ const REASON_WORDS = Object.freeze({
   'group-handover': (t) => t('Waiting group messages handed to a running turn'),
   'held-deliver': (t) => t('A held channel digest delivered now'),
   'bulk-resume': (t) => t('Every conversation a limit stopped, resumed'),
+  'connection-approved': (t) => t('Waiting conversations woken after a connection’s approval'),   // row B-2565 U5 (lane bl-windows)
 });
 export const ATTENDED_REASONS = Object.freeze(Object.keys(REASON_WORDS));
 

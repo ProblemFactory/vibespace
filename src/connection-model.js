@@ -268,7 +268,14 @@ function useLine({ at: t, connection, conversation = null, job = null, verdict }
 function publicRow(row) {
   if (!row) return null;
   return { id: row.id, ...declaredOf(row), lastReading: row.lastReading || null, waiting: Array.isArray(row.waiters) ? row.waiters.length : 0,
+    waiterIds: Array.isArray(row.waiters) ? [...row.waiters] : [], lastWake: wakeOf(row.lastWake),   // U5: the ids the button counts (the owner's page only), the last wake
     heldBack: Array.isArray(row.heldBack) ? row.heldBack.map((h) => ({ name: h.name, why: h.why, at: h.at })) : [] };
+}
+/** U5 (r11266 (d)): the last wake's result as the row keeps it — counts and when, nothing else (a shape not read whole is none) */
+function wakeOf(w) {
+  if (!w || typeof w !== 'object' || !Number.isFinite(w.at)) return null;
+  const n = (x) => (Number.isInteger(x) && x >= 0 ? Math.min(x, LIMITS.waiters) : 0);
+  return { at: w.at, gated: w.gated === true, woken: n(w.woken), nextTurn: n(w.nextTurn), stays: n(w.stays), later: n(w.later), dropped: n(w.dropped), unwritten: n(w.unwritten) };   // r11274 (g): `unwritten` — stayed because the leaving could not be written
 }
 /** A fresh id from 6 random bytes the caller drew (PURE: the store hands the randomness). */
 function idOf(bytes) { const h = Array.from(bytes || [], (b) => (b & 255).toString(16).padStart(2, '0')).join(''); return /^[0-9a-f]{12}$/.test(h) ? `cn-${h}` : null; }
@@ -276,5 +283,5 @@ function idOf(bytes) { const h = Array.from(bytes || [], (b) => (b & 255).toStri
 module.exports = {
   KIND, LIMITS, REFUSALS, DECLARE_REFUSALS, LINK_REFUSALS, DECLARED, RUNTIME, VERBS, READING, INSTANT_UNITS, BY, VERDICTS, READING_SOURCES, ID_RE,
   SHELLS, LAUNCHERS, ENV_REFUSED, ENV_REFUSED_PREFIXES, ENV_HUB_PREFIXES, HELD_WHY, RECORD_REFUSALS, declaredName, declaredValues,
-  validateDeclaration, declaredOf, readingKept, readStatus, linkVerdict, approvalOf, useLine, publicRow, idOf, hostOf,
+  validateDeclaration, declaredOf, readingKept, readStatus, linkVerdict, approvalOf, useLine, publicRow, idOf, hostOf, wakeOf,
 };

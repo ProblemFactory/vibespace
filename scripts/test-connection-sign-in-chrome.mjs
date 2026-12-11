@@ -59,12 +59,13 @@ const CODE = FX.CODE, LONG = FX.LONG_LINE;
 fs.writeFileSync(path.join(BIN, 'vs-standin-cli'), `#!/bin/sh
 D="$HOME/.vs-standin"; mkdir -p "$D"
 case "$1" in
-  status) echo '{"user":null}'; exit 3 ;;
+  status) if [ -f "$D/approved" ]; then echo '{"user":"standin-user"}'; exit 0; fi; echo '{"user":null}'; exit 3 ;;   # U5's scene: signed in once approved
   login)
     echo "Starting the made-up sign-in…"
     if [ "$(cat "$D/mode" 2>/dev/null)" = form ]; then echo ${JSON.stringify(FX.FORM_LINE)}; else echo ${JSON.stringify(LONG)}; fi
     [ -p "$D/word" ] || mkfifo "$D/word"
     read w < "$D/word"
+    [ "$w" = approve ] && : > "$D/approved"   # U5's scene: the person approved on the provider's page
     exit 0 ;;
 esac
 exit 2
@@ -110,11 +111,13 @@ const target = started.target;
 if (!target) { ok(false, 'the browser exposed a CDP page target (the door said what it saw)', 'its line above names what it last saw'); report(); }
 const sock = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
 await new Promise((r) => sock.on('open', r));
-let seq = 0; const pend = new Map(); const pageErrors = [];
+let seq = 0; const pend = new Map(); const pageErrors = []; const dialogs = [];
 sock.on('message', (d) => {
   const m = JSON.parse(d);
   if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); PENDS.delete(m.id); }
   if (m.method === 'Runtime.exceptionThrown') pageErrors.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || 'unknown');
+  // U5's restart scene: a JavaScript dialog is RECORDED (said with the evidence) and answered, never left to hold a navigation
+  if (m.method === 'Page.javascriptDialogOpening') { dialogs.push({ type: m.params.type, message: String(m.params.message || '').slice(0, 160) }); try { sock.send(JSON.stringify({ id: ++seq, method: 'Page.handleJavaScriptDialog', params: { accept: true } })); } catch { } }
 });
 const cdp = (method, params = {}) => new Promise((res, rej) => {
   const id = ++seq; PENDS.set(id, { method, at: Date.now() }); pend.set(id, (m) => (m.error ? rej(new Error(method + ': ' + m.error.message)) : res(m.result)));
@@ -156,6 +159,12 @@ const TRAY = `[document.getElementById('user-todos-popup'), document.getElementB
 const DOOR = (label) => `(() => { for (const r of ${TRAY}) for (const it of r.querySelectorAll('.ut-item:not(.ut-item-resolved)')) if (((it.querySelector('.ut-text') || it).innerText || '').startsWith(${JSON.stringify(label)})) return [...it.querySelectorAll('.ut-door, button')].find((b) => b.getBoundingClientRect().width > 0 && /^Sign in…$/.test(b.textContent.trim() || b.getAttribute('aria-label') || '')) || null; return null; })()`;
 const openTray = async () => { if (await evalJs(`(${TRAY}).length > 0`)) return true; await press(`(document.getElementById(${JSON.stringify(phone ? 'mobile-nav-todos' : 'taskbar-user-todos')}))`, 'the For-you door'); return waitFor(`(${TRAY}).length > 0`, 5000); };
 const page = (expr) => evalJs(`(async () => { ${expr} })()`);
+// U5's restart scene (G3 at 9d9e6e28c: Page.navigate to the restarted hub gave no answer for 543 s — the watchdog's hang): every
+// navigation of that scene is BOUNDED, and one that does not answer is a named red with what was seen — the old page's own answer
+// (its main thread), the new hub's answer to its page, any dialog, the hub's last lines — never the watchdog's hang
+const navBounded = async (url, ms) => { let t; try { await Promise.race([cdp('Page.navigate', { url }), new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`Page.navigate ${url} gave no answer in ${ms} ms`)), ms); })]); return { ok: true }; } catch (e) { return { ok: false, why: String(e && e.message) }; } finally { clearTimeout(t); } };
+const pageAnswers = async () => { try { return await Promise.race([evalJs('location.href'), sleep(3000).then(() => 'NO ANSWER in 3 s (the page\'s main thread)')]); } catch (e) { return 'threw: ' + (e && e.message); } };
+const hubAnswersPage = async (origin) => { const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 5000); try { const r = await fetch(origin + '/', { signal: ac.signal }); return `HTTP ${r.status}`; } catch (e) { return 'no answer in 5 s: ' + (e && e.message); } finally { clearTimeout(t); } };
 const api = (method, url, body) => page(`const r = await fetch(${JSON.stringify(url)}, { method: ${JSON.stringify(method)}, headers: { 'Content-Type': 'application/json' }, ${body ? `body: ${JSON.stringify(JSON.stringify(body))}` : ''} }); return { status: r.status, j: await r.json().catch(() => null) };`);
 const facts = async (ids) => ({
   sheets: await evalJs(`[...document.querySelectorAll('.conn-signin-dialog')].map((d) => ({ title: (d.closest('.dialog') || d).querySelector('.dialog-title, h3, .modal-title')?.textContent || '', shown: d.getBoundingClientRect().width > 0 && d.checkVisibility({ visibilityProperty: true }), state: d.querySelector('.conn-signin-state')?.textContent || '', buttons: [...d.querySelectorAll('.conn-signin-acts button')].map((b) => b.textContent.trim()) }))`),
@@ -299,6 +308,62 @@ const shotsTree = async (lang) => {
     const raw = await evalJs(`(${TRAY}).some((r) => /\\bgone\\b/.test(r.innerText))`);
     ok(raw === false, `${V} scene 13: the tray never says a raw «gone» (F4)`);
     sid = ((await api('POST', '/api/connections', DECL('Standin tool', 'vs-standin-cli'))).j || {}).row?.id;   // a fresh «Standin tool» for the phone's scenes
+  }
+
+  // ── scene U5 (row B-2565 U5, lane bl-windows, 主开发 r11263 / r11266): THE BUTTON's COUNT AND THE RESULT. Two conversations wait on
+  // «Standin tool» — plants, said: their ids written into the hub's own file while it is stopped (the only writer of waiters is the
+  // agent door, which needs a running agent); they do not run on this hub, so the wake cannot judge their grant now — they stay
+  // waiting, and the card and the row SAY so. The stand-in tool signs in on the word «approve» (the person's approval, planted). ──
+  { await view(false);
+    const V = `[shots ${lang} desktop U5]`;
+    const left = await navBounded('about:blank', 20000);   // the page leaves the hub BEFORE it stops: no page is left on a stopped hub here
+    ok(left.ok, `${V} the page left the hub before it stopped`, left.ok ? undefined : { why: left.why, page: await pageAnswers(), dialogs });
+    if (!left.ok) report();
+    // ONLY the hub (hubOnly — the restart's own form): a whole stop ends every process whose HOME lies in the root, and this suite's
+    // own Chrome has its HOME there — G3 and G4 found the browser gone after a whole stop (every CDP call unanswered, at load ~1)
+    await srv.hub.stop({ hubOnly: true });
+    const file = path.join(head.wt, 'data', 'connections.json');
+    let seeded = false;
+    try { const doc = JSON.parse(fs.readFileSync(file, 'utf8')); const r5 = (doc.connections || []).find((x) => x.id === sid); if (r5) { r5.waiters = ['conv-u5-a', 'conv-u5-b']; fs.writeFileSync(file, JSON.stringify(doc, null, 1)); seeded = true; } } catch { }
+    ok(seeded, `${V} the plant: two waiting conversations written into the stopped hub's file`);
+    const srv5 = await startServer(head);
+    fs.mkdirSync(path.join(srv5.home, '.vs-standin'), { recursive: true }); fs.writeFileSync(path.join(srv5.home, '.vs-standin', 'mode'), 'form');
+    const went = await navBounded(srv5.origin + '/', 30000);
+    ok(went.ok, `${V} the page reached the restarted hub`, went.ok ? undefined : { why: went.why, page: await pageAnswers(), hub: await hubAnswersPage(srv5.origin), dialogs, hubLog: srv5.hub.log().slice(-600) });
+    if (!went.ok) report();
+    await evalJs(`new Promise((res, rej) => { const t0 = Date.now(); (function w() { if (window.app) return res(app.ready); if (Date.now() - t0 > 30000) return rej(new Error("no app after 30s")); setTimeout(w, 200); })(); })`);
+    await waitFor(`!document.getElementById('loading-screen')`, 20000); await sleep(700);
+    // a new port is a NEW ORIGIN: its storage is empty, so the page came up in English — the run's language again, as the tree's own load
+    // does (G5: the zh run's U5 row read in English, the waiting state's zh words never matched)
+    await evalJs(`localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); true`);
+    const relang = await navBounded(srv5.origin + '/', 30000);
+    ok(relang.ok, `${V} the restarted hub's page in the run's language`, relang.ok ? undefined : { why: relang.why, page: await pageAnswers(), dialogs });
+    if (!relang.ok) report();
+    await evalJs(`new Promise((res, rej) => { const t0 = Date.now(); (function w() { if (window.app) return res(app.ready); if (Date.now() - t0 > 30000) return rej(new Error("no app after 30s")); setTimeout(w, 200); })(); })`);
+    await waitFor(`!document.getElementById('loading-screen')`, 20000); await sleep(700);
+    await api('PATCH', '/api/settings', { 'connections.cliLogins': true });
+    await evalJs(`app.openConnectionSignIn(${JSON.stringify(sid)}); true`); await waitFor(`!!${DLG}`, 8000);
+    const COUNT = '/(wakes 2 waiting conversations once approved|唤醒 2 个等待中的对话)/';
+    const counted = await waitFor(`!!${BTN(COUNT)}`, 10000);
+    ok(!!counted, `${V} the sign-in button carries the money word and its count: «… wakes 2 waiting conversations once approved (starts a turn each)»`, await evalJs(`(() => { const d = ${DLG}; return d ? [...d.querySelectorAll('.conn-signin-acts button')].map((b) => b.textContent.trim()) : null; })()`));
+    await shot(`${lang}-desktop-u5-1-button-wakes-two`);
+    const pressed = await press(BTN(COUNT), 'U5: the counted press');
+    const waiting = pressed.made && await waitFor(`${STATE} === ${JSON.stringify(W.waiting)}`, 15000);
+    const fifo = path.join(srv5.home, '.vs-standin', 'word');
+    for (let i = 0; i < 100 && !(fs.existsSync(fifo) && fs.statSync(fifo).isFIFO()); i++) await sleep(100);
+    if (fs.existsSync(fifo) && fs.statSync(fifo).isFIFO()) fs.writeFileSync(fifo, 'approve\n');
+    await evalJs(`(() => { const c = ${CLOSE}; if (c) c.click(); return true; })()`); await sleep(400);
+    await evalJs(`app._openConnections(); true`);
+    const ROWLINE = `(() => { const e = [...document.querySelectorAll('.connection-last-wake')].find((x) => x.getBoundingClientRect().width > 0); return e ? e.textContent : ''; })()`;
+    const stood = await waitFor(`/(still waiting 2|仍在等待 2)/.test(${ROWLINE})`, 20000);
+    ok(!!(waiting && stood), `${V} after the approval the result stands on the connection's row: «After the last approval: woken 0, at their next turn 0, still waiting 2.» (the two do not run on this hub)`, await evalJs(ROWLINE));
+    await evalJs(`(() => { const e = [...document.querySelectorAll('.connection-last-wake')].find((x) => x.getBoundingClientRect().width > 0); if (e) e.closest('.connection-row, .bnew-row, li, section, div').scrollIntoView({ block: 'center' }); return true; })()`); await sleep(300);   // the owner's picture: the row that holds the result, in view
+    await shot(`${lang}-desktop-u5-2-row-after-approval`);
+    await evalJs(`(() => { const x = [...document.querySelectorAll('.connections-dialog')].pop(); const w = x && x.closest('.window'); const c = w && w.querySelector('.win-close'); if (c) c.click(); return true; })()`); await sleep(400);
+    await openTray(); await sleep(600);
+    const said = await evalJs(`(${TRAY}).some((r) => /(not every waiting conversation was woken|并非所有等待中的对话都已唤醒)/.test(r.innerText))`);
+    ok(said === true, `${V} the card says not every waiting conversation was woken (open in For you)`);
+    await shot(`${lang}-desktop-u5-3-card-not-every-one-woken`);
   }
 };
 if (SHOTS) { for (const lang of ['en', 'zh']) await shotsTree(lang); }

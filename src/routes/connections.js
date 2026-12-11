@@ -25,6 +25,7 @@
 //                                       running / not listed); 503 unavailable BY NAME when the files cannot be read; no word of the command
 // THE SWITCH `connections.cliLogins` (off by default; read here by serverSetting only): off ⇒ every write is `connections_off`.
 const WO = require('../write-origin.js');
+const { pressBearer } = WO;   // U5: the sign-in door's first act, spelled as the spend census's fence reads a door (test-spend-paths §2b)
 const { addressableId } = require('../claude-lock-capture.js');
 
 const STATUS = Object.freeze({ bad_declaration: 400, runtime_fact: 400, too_many: 409, connections_off: 409, no_such_connection: 404, store_unreadable: 503, grants_not_removed: 503, not_written: 503,
@@ -67,7 +68,16 @@ function registerConnectionRoutes(app, { store, engine = null, serverSetting = (
   app.delete('/api/connections/:id', act((req) => { const p = store.remove(req.params.id); if (engine) engine.afterRemoved(req.params.id); return p; }));   // r7075: the store deletes the row before its first wait — the engine acts only once it is really gone
   if (engine) {
     app.post('/api/connections/:id/check', act((req) => engine.read(req.params.id, 'person')));
-    app.post('/api/connections/:id/sign-in', act((req) => engine.signIn(req.params.id)));
+    // U5 (主开发 r11263): the sign-in press makes the ATTENDED wake — a door of its own: EVERY bearer refused first, then the press
+    // minted from the request; the owner's page and the switch after; the ids the button counted ride in
+    app.post('/api/connections/:id/sign-in', async (req, res) => {
+      if (pressBearer(req.headers)) return res.status(403).json({ ok: false, code: 'owner_only', error: 'the sign-in is the person\'s own press — a token caller (an agent, a job, an automation key) cannot make it' });
+      const press = WO.pressOf(req);
+      if (!owner(req, res)) return;
+      if (!on()) return off(res);
+      const b = body(req);
+      try { answer(res, await engine.signIn(req.params.id, { pressed: press, shown: b && Array.isArray(b.shown) ? b.shown : null })); } catch (e) { res.status(500).json({ ok: false, code: 'not_written', error: e && e.message }); }
+    });
     app.post('/api/connections/:id/sign-in/stop', act((req) => engine.stop(req.params.id), { evenOff: true }));   // r6944: Stop passes while the switch is off — it only ends what the hub holds
   }
   // ── U4 (主开发 r10857 (7)): WHO MAY USE IT — the one grant row, through the grants store's one writer ──

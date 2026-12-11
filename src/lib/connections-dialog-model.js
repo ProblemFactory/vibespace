@@ -52,3 +52,20 @@ export function grantRefusalKind(a) {
   const c = a && typeof a.code === 'string' ? a.code : '';
   return Object.prototype.hasOwnProperty.call(GRANT_REFUSAL_KINDS, c) ? GRANT_REFUSAL_KINDS[c] : 'server';
 }
+
+/** U5 (主开发 r11263 / r11266 (e)): the sign-in button's words — the money word and the moment, with ONE and NONE said as such */
+export function wakeButtonWords(renews, n, t) {
+  const k = Number.isInteger(n) && n > 0 ? n : 0;
+  if (k === 0) return '';   // NONE: no count on the button — the dialog's own words stand («Renew the sign-in…» / «Sign in…»)
+  if (renews) return k === 1 ? t('Renew · wakes 1 waiting conversation once approved (starts a turn)') : t('Renew · wakes {n} waiting conversations once approved (starts a turn each)', { n: k });
+  return k === 1 ? t('Sign in · wakes 1 waiting conversation once approved (starts a turn)') : t('Sign in · wakes {n} waiting conversations once approved (starts a turn each)', { n: k });
+}
+/** U5 (r11266 (d)): the last wake's result, where the person looks next (the connection's row, the sign-in sheet) — or '' */
+export function lastWakeWords(w, t) {
+  if (!w || typeof w !== 'object' || !Number.isFinite(w.at)) return '';
+  const p = { woken: w.woken || 0, next: w.nextTurn || 0, stays: w.stays || 0 };
+  const said = w.gated ? t('After a sign-in VibeSpace did not start: woken {woken}, at their next turn {next}, still waiting {stays}.', p)
+    : t('After the last approval: woken {woken}, at their next turn {next}, still waiting {stays}.', p);
+  // r11274 (g): a waiter whose leaving could not be written is told nothing — its cause said beside the counts
+  return w.unwritten > 0 ? `${said} ${t('Not woken because VibeSpace could not write the waiting list: {n}.', { n: w.unwritten })}` : said;
+}

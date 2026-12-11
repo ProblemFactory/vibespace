@@ -10,8 +10,9 @@ import { t } from './i18n.js';
 import { fetchJson, showToast, createModalShell, getStateSync } from './utils.js';
 import { btn, el } from './channel-chrome.js';
 import { settingsDoor } from './need-line.js';
+import { wakeButtonWords, lastWakeWords } from './connections-dialog-model.js';   // U5: the button's count, the last wake's words
 
-const post = (url) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+const post = (url, data = {}) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
 const RUNNING = Object.freeze(['starting', 'waiting', 'reading', 'after']);
 /** r7170: a refused press is said by its CODE in this page's language — never the hub's raw words. Every code the three presses
  *  (Check now, Sign in / Renew, Stop) are answered with has its sentence; a code this page does not know: its cleaned code word */
@@ -87,8 +88,8 @@ export async function openConnectionSignIn(app, id) {
   body.append(state, linkRow, code, vendor, afterList, saidHead, said, acts);
   // r7388 F5: the toast's door to the Settings switch — the sheet steps aside at that press (on a phone it covers Settings)
   const stepAside = (d) => (d ? { ...d, run: () => { try { shell.close(); } catch { } d.run(); } } : null);
-  const press = async (path) => {
-    const r = await post(`/api/connections/${encodeURIComponent(id)}/${path}`);   // fetchJson: the answer's body, or null when nothing came back
+  const press = async (path, data = {}) => {
+    const r = await post(`/api/connections/${encodeURIComponent(id)}/${path}`, data);   // fetchJson: the answer's body, or null when nothing came back
     // the switch off: the toast carries its door — «Open in Settings…» on the Connections switch (src/ui-needs.js row connections-off)
     if (!r || !r.ok) showToast(refusalWords(r), { type: 'error', ...(r && r.code === 'connections_off' ? { action: stepAside(settingsDoor(app, 'connections.cliLogins')) } : {}) });
   };
@@ -97,6 +98,7 @@ export async function openConnectionSignIn(app, id) {
     if (!row) { state.textContent = t('This connection was removed.'); linkRow.replaceChildren(); code.textContent = ''; said.textContent = ''; saidHead.style.display = 'none'; vendor.style.display = 'none'; afterList.textContent = ''; acts.replaceChildren(); return; }
     const s = row.signIn || null, running = !!(s && RUNNING.includes(s.phase));
     state.textContent = s ? phaseWords(s) : row.lastReading && row.lastReading.signedIn === false ? t('Its last reading says it is signed out.') : '';
+    if (!s && row.lastWake) state.textContent = [state.textContent, lastWakeWords(row.lastWake, t)].filter(Boolean).join(' ');   // U5 (r11266 (d)): the last wake stands here
     linkRow.replaceChildren();
     if (s && s.phase === 'waiting' && s.link) {
       const a = document.createElement('a');
@@ -118,7 +120,9 @@ export async function openConnectionSignIn(app, id) {
     else if (!running) {
       // r6944: «Renew…» only where a renew verb is declared and the reading does not say signed out — the engine's own rule
       const renews = !!(row.verbs && row.verbs.renew) && !(row.lastReading && row.lastReading.signedIn === false);
-      acts.appendChild(btn(renews ? t('Renew the sign-in…') : t('Sign in…'), () => press('sign-in')));   // r7170: the card's word (its own key: the vault window's «Renew…» keeps its own)
+      // U5 (主开发 r11263 / r11266): the button carries the money word and the count it shows; the press posts the ids it counted
+      const shown = Array.isArray(row.waiterIds) ? [...row.waiterIds] : [];
+      acts.appendChild(btn(wakeButtonWords(renews, shown.length, t) || (renews ? t('Renew the sign-in…') : t('Sign in…')), () => press('sign-in', { shown })));   // r7170: the card's word (its own key: the vault window's «Renew…» keeps its own)   // r7170: the card's word (its own key: the vault window's «Renew…» keeps its own)
       acts.appendChild(btn(t('Check now'), () => press('check')));
     }
   }

@@ -492,6 +492,10 @@ const ALLOW = [
   // default next-turn mode rides the member's own next user turn as context.
   // desktop lane E (D3): the user's "Ask <agent> to take control" — FREE by default (the stash: the agent's next turn);
   // its "wake it now" is the ONE billed site, forwarded to the gated ladder under its own declared reason.
+  // row B-2565 «Connections» U5 (lane bl-windows, 主开发 r11263 / r11266): the conversations waiting on a connection, woken once its sign-in
+  // is approved — ONE site (wakeOne), FORWARDED to the gated ladder under its declared reasons; a refused wake is stashed for that
+  // conversation's next turn (kept: it leaves the waiters only then)
+  { file: 'src/server/connection-engine.js', prim: 'deliver-ladder', why: "the connection's wake FORWARDS to the gated ladder (spendReason 'connection-approved' on the person's own press — the set its button counted, from that press's own sign-in chain — else 'connection-approved-auto'); a refused wake is stashed for the conversation's next turn" },
   { file: 'src/server/window-request.js', prim: 'deliver-ladder', why: "the window-control request FORWARDS its wake to the gated ladder (spendReason 'window-share-request'); the default is the free next-turn stash, a refused or undeliverable wake is stashed too, and a 30 s per-conversation floor is pacing, not money" },
   // 2026-09-27 (the owner: "我在界面里完全看不到'有消息在 queue'这件事情"): the strip's "Hand over now" — the user's click —
   // FORWARDS the whole stash as ONE message to the gated ladder under its own declared reason; a refusal leaves the stash as it was.
@@ -1049,6 +1053,7 @@ const CONTROL_DOORS = [
   ['src/routes/browser.js', "router.post('/api/browser/proposals/:id/approve'"],   // r3: the person's Approve (tellProposal) — r1's row, dropped by r2 (accept-r2 confirmed[1])
   ['server.js', "app.post('/api/user-todos/:id'"],   // r2: the 15th door (accept-r1 claim run (a))
   ['src/server/bulk-resume-routes.js', "app.post('/api/sessions/resume-stopped'"],   // the bulk press (the owner's ruling 2026-11-18: attended)
+  ['src/routes/connections.js', "app.post('/api/connections/:id/sign-in'"],   // row B-2565 U5 (主开发 r11263): the sign-in press — the attended wake of the waiters its button counted
   ['src/usage-routes.js', "app.post('/api/accounts/:id/reset-claim'"],   // B-9a24 U1 (主开发 r4778 (a), r5330 (4)): a reset mark's ONE test — the press minted in the route, asked and charged by the bulk door
   ['src/server/browser-stream.js', 'onViewerMessage'],   // r2: the live view's own socket (its Hand back) — r3: the MESSAGE mints, never the handshake
 ];
@@ -6184,13 +6189,13 @@ console.log('§B-64c1 the attended tally, worded for the Diagnostics report (a r
   const allReasons = Object.fromEntries([...W64.ATTENDED_REASONS, 'a-new-reason'].map((r, i) => [r, i + 1]));
   const tOf = (D) => (k, p) => fill(D[k] || `«MISSING ${k}»`, p);
   const zh = W64.attendedSection(allReasons, { t: tOf(ZH), esc }), ja = W64.attendedSection(allReasons, { t: tOf(JA), esc }), zhNone = W64.attendedSection({}, { t: tOf(ZH), esc });
-  okP('B-64c1: every word of the section is in the zh and ja dictionaries (the nine reasons, «Other», the head, «None», the why)',
-    !/MISSING/.test(zh + ja + zhNone) && zh.includes('由人按下的轮次（不计入）') && zh.includes('过去 24 小时 55 次') && zh.includes('其他（a-new-reason）') && ja.includes('直近 24 時間で 55 回') && zhNone.includes('过去 24 小时没有。'),
+  okP('B-64c1: every word of the section is in the zh and ja dictionaries (the ten reasons, «Other», the head, «None», the why)',
+    !/MISSING/.test(zh + ja + zhNone) && zh.includes('由人按下的轮次（不计入）') && zh.includes('过去 24 小时 66 次') && zh.includes('其他（a-new-reason）') && ja.includes('直近 24 時間で 66 回') && zhNone.includes('过去 24 小时没有。'),
     { zhHead: zh.slice(0, 80), jaHead: ja.slice(0, 80), missing: (zh + ja + zhNone).match(/«MISSING [^»]*»/g) || [] });
   // THE CENSUS: every reason the authorizer marks attended has its words here (a new attended reason is RED by name, never «Other»)
   const judge64 = (reasons) => Object.keys(reasons).filter((r) => reasons[r] && reasons[r].attended === true && !W64.ATTENDED_REASONS.includes(r)).sort();
   const planted = judge64({ ...A.SPEND_REASONS, 'a-planted-press': { turn: true, attended: true, what: 'x' } });
-  okP('B-64c1 CENSUS: the nine attended reasons of src/spend-authorizer.js each have words — RED CONTROL: a planted attended reason is named',
+  okP('B-64c1 CENSUS: the ten attended reasons of src/spend-authorizer.js each have words — RED CONTROL: a planted attended reason is named',
     judge64(A.SPEND_REASONS).length === 0 && JSON.stringify([...W64.ATTENDED_REASONS].sort()) === JSON.stringify(ATT) && planted.length === 1 && planted[0] === 'a-planted-press', { reasons: ATT, planted });
   // THE ROUTE AND THE PAGE (a read only, the owner's page): the field rides the report's own query, behind the cookie gate
   const SRV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), SF = fs.readFileSync(path.join(REPO, 'src/lib/setup-flows.js'), 'utf8'), AU = fs.readFileSync(path.join(REPO, 'src/auth.js'), 'utf8');
@@ -6534,7 +6539,10 @@ console.log('— §16 the pool\'s own setting: a turn nobody typed on a conversa
     let apart = 0; const ex = [];
     // B-87fd (主开发 r5804, the owner's «可以»): the ONE reason added since the release, 'pool-restart', is judged against its precedent in the
     // release's own file — the other reason that spends something other than a turn — scene by scene, its name aside: nothing loosened
-    const SINCE = { 'pool-restart': 'codex-reset-credit' };
+    // row B-2565 U5 (lane bl-windows, 主开发 r11274 — its two SPEND_REASONS rows read before the gate): the wake after a connection's
+    // approval, judged against the release's own reasons of the SAME flags — the attended turn against 'bulk-resume' (a person's press,
+    // a turn), its gated twin against 'job-notification' (a turn nobody typed, the hub's own notice): nothing loosened
+    const SINCE = { 'pool-restart': 'codex-reset-credit', 'connection-approved': 'bulk-resume', 'connection-approved-auto': 'job-notification' };
     if (REL) for (const reason of Object.keys(A.SPEND_REASONS)) for (const sc of scenes) { const twin = REL.SPEND_REASONS && REL.SPEND_REASONS[reason] ? reason : SINCE[reason] || reason; const mine = A.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc }), theirs = { ...REL.authorizeUnattendedSpend({ reason: twin, identity: ID, now, ...sc }), ...(twin !== reason ? { reason } : {}) }; if (JSON.stringify(mine) !== JSON.stringify(theirs)) { apart++; if (ex.length < 3) ex.push(`${reason} ${JSON.stringify(sc).slice(0, 60)}`); } }
     ok(`§16 (b) UNDER «ALLOW» NOTHING MOVES: with the fact absent every verdict is the RELEASE's own (eb7608d5's file), byte for byte (${Object.keys(A.SPEND_REASONS).length} reasons × ${scenes.length} scenes, ${apart} apart)`, !!REL && apart === 0, REL ? ex.join(' | ') : `the release's file could not be read: ${relWhy}`);
   }
