@@ -1187,6 +1187,7 @@ function createChannelRegistry({ channelSettings } = {}) {
       keptBodiesOf: typeof impl.keptBodiesOf === 'function' ? wrap('keptBodiesOf', impl.keptBodiesOf.bind(impl)) : null,
       liveRead: typeof impl.liveRead === 'function' ? wrap('liveRead', impl.liveRead.bind(impl)) : null,
       labelIdsOf: typeof impl.labelIdsOf === 'function' ? wrap('labelIdsOf', impl.labelIdsOf.bind(impl)) : null,   // r11190 4: the labels scope's one listing a driver start
+      oldMailScope: typeof impl.oldMailScope === 'function' ? () => { try { const v = impl.oldMailScope(); return v && typeof v.kind === 'string' ? { kind: v.kind, names: Array.isArray(v.names) ? v.names.map(String) : [] } : null; } catch { return null; } } : null,   // r11290 M3: the scope's one meaning, the adapter's (synchronous, never a call)
       // lane webhook-l3-cli-pair: a conversation's CALLERS (webhook paths) for the agent's `read` header — synchronous, bounded, never throws
       // verify r1 #17 (int248 r2): the fact keys a wake block carries under a record's text (declared; [] when none)
       wakeFactKeys: Array.isArray(impl.wakeFactKeys) ? impl.wakeFactKeys.filter((k) => typeof k === 'string').slice(0, 8) : [],

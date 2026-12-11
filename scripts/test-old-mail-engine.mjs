@@ -25,7 +25,10 @@
 //   ⑫ B5 THE OWNER's VERDICT OFF THE LOOP: awaited, of the top mark alone — RED: a promise handed to the PURE verdict
 //   ⑬ B6 A PERSON's OWN READS counted in the same minute — RED: the run asks a seventh call
 //   ⑭ B8 THE REAL-FILES LEG: three takeovers by hubs of their own (real processes, real marks, the asynchronous verdict) — a live one
-//      holds, a gone one is taken, the marks below pruned — RED: the prune left out (the marks grow)
+//      holds, a gone one is taken, the marks below pruned — RED: the prune left out (the marks grow); every child ended by its handle
+//      on every way out (r11290 Q1)
+//   ⑮ r11290 M2: a read owed before an ask (the labels listing) only where the step itself would ask — RED: the door ahead of the gates;
+//      Q2: an account with no state gets no owner mark and no listing — RED: the owner before the state
 // Run: node scripts/test-old-mail-engine.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -237,7 +240,7 @@ console.log('③b a refusal names its door; the race leg\'s red; the mark read b
   liar.oldMailTake = async (a, g) => { await o3.st.oldMailTake(a, g, markB); return true; };   // the other taker's mark landed, yet «true»
   const mkR = (mod) => runsOf(mod, { files: liar, self: markA, verdictOf: verdicts(new Set([1001, 1002])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
   const v3 = await mkR(E).step(ACC, doors(b3));
-  const noBack = copy("      const marks = await store.oldMailOwners(account);\n      if (!Array.isArray(marks) || marks.some((m) => m && m.unreadable === true)) return { hold: 'owner-unreadable' };   // r11014 T1: a mark that cannot be read back\n      const back = marks.find((m) => m && m.g === g);\n      if (!back || back.pid !== self.pid || back.start !== self.start || back.bootId !== self.bootId) return { hold: 'another-hub' };\n", '', 'no read-back after a take', 'no-read-back');
+  const noBack = copy("      const marks = await store.oldMailOwners(account);\n      if (!Array.isArray(marks) || marks.some((m) => m && m.unreadable === true)) return { hold: 'owner-unreadable' };   // r11014 T1: a mark that cannot be read back\n      const back = marks.find((m) => m && m.g === g);\n      if (!back || back.pid !== me.pid || back.start !== me.start || back.bootId !== me.bootId) return { hold: 'another-hub' };\n", '', 'no read-back after a take', 'no-read-back');
   const d3r = tmp('readback-red'), o3r = openStore(d3r), b3r = box(KINDS);   // a folder of its own: the first taker's mark stands in d3
   await startState(o3r.st);
   const liarR = Object.create(o3r.st);
@@ -351,7 +354,7 @@ console.log('⑦ the removal: the run\'s state and every owner mark dropped');
   const left = fs.readdirSync(path.join(dir, ACC)).filter((f) => f === OMR.STATE_FILE || f.startsWith(OMR.OWNER_PREFIX));
   const read = await o.st.oldMailRead(ACC);
   const ENG = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
-  ok(had.length === 2 && left.length === 0 && read.missing === true && R.runningNow() === null && /if \(why === 'removed'\) \(oldMail \? oldMail\.drop\(id\) : oldMailFiles\.oldMailDrop\(id\)\)/.test(ENG),
+  ok(had.length === 2 && left.length === 0 && read.missing === true && R.runningNow() === null && /if \(why === 'removed'\) \{ \(oldMail \? oldMail\.drop\(id\) : oldMailFiles\.oldMailDrop\(id\)\)/.test(ENG),
     `a removed account's run is dropped at the removal: its state and its owner marks gone (${had.join(' ')} → none), the running place freed, a read now «missing»; the engine's dropLive calls the door at «removed»`);
   shut(o);
 }
@@ -486,7 +489,7 @@ console.log('⑫ B5 the owner\'s verdict awaited (the engine hands its asynchron
     return { v, g, asked };
   };
   const real = await verdictLeg(E);
-  const red = await verdictLeg(copy("    const v = OMR.ownerVerdict(marks0, { self, verdictOf: (m) => (m === top ? tv : 'unknown') });\n", '    const v = OMR.ownerVerdict(marks0, { self, verdictOf });\n', 'the verdict handed unawaited', 'verdict-unawaited'));
+  const red = await verdictLeg(copy("    const v = OMR.ownerVerdict(marks0, { self: me, verdictOf: (m) => (m === top ? tv : 'unknown') });\n", '    const v = OMR.ownerVerdict(marks0, { self: me, verdictOf });\n', 'the verdict handed unawaited', 'verdict-unawaited'));
   ok(real.v.asked !== undefined && real.g === 2 && real.asked.length >= 1 && real.asked.every((p) => p === 1003),
     `THE OWNER's VERDICT AWAITED (B5): the top mark's verdict answered on a later turn («gone») — the run takes generation ${real.g} and asks; asked only of the other hub's mark (${J(real.asked)}), never of its own`, real);
   ok(red.v.hold === 'another-hub', `RED (the asynchronous verdict handed to the PURE verdict unawaited — a promise is no «gone»): ${J(red.v)}`);
@@ -507,7 +510,7 @@ console.log('⑬ B6 a person\'s own reads of the provider are counted in the sam
     R.close(); lastOf.delete(mod); shut(oo);
     return { first, second, minute, asked: total(b) };
   };
-  const real = await noteLeg(E), red = await noteLeg(copy('  function noteCall(account, n = 1) { if (closed) return; const k = Number.isSafeInteger(n) && n >= 1 ? n : 1; const t = tick(); for (let i = 0; i < k; i++) asks.push(t); }\n', '  function noteCall() { }\n', 'a person\'s reads not counted', 'note-deaf'));
+  const real = await noteLeg(E), red = await noteLeg(copy('  function noteCall(account, n = 1) { if (closed) return; const k = Number.isSafeInteger(n) && n >= 1 ? n : 1; const t = tick(); while (asks.length && asks[0] <= t - 60e3) asks.shift(); for (let i = 0; i < k; i++) asks.push(t); }   // r11290 Q3: the noted calls pruned as they age (a dark hub\'s opens never grow it)\n', '  function noteCall() { }\n', 'a person\'s reads not counted', 'note-deaf'));
   ok(real.first.asked !== undefined && real.second.wait === 'hub-minute' && real.minute === 5 && real.asked === 1,
     `A PERSON's OWN READS (B6) are counted in the run's minute (${real.minute}): the run's next ask WAITS for the room they took (${J(real.second)})`, real);
   ok(red.second.asked !== undefined && red.asked === 2, `RED (a person's reads not counted): the run asks again inside the same minute (${J(red.second)}) — seven calls`, red);
@@ -516,8 +519,11 @@ console.log('⑬ B6 a person\'s own reads of the provider are counted in the sam
 // ═══ ⑭ B8: THE REAL-FILES LEG ═══
 console.log('⑭ B8 several takeovers over real files, each hub a process of its own with its real mark: a live owner holds the run, a gone one is taken, the marks below pruned');
 {
+  const kids = [];   // r11290 Q1: every child this leg started, ended by its own handle on every way out (the finally below)
+  try {
   const hub = (dir) => {
     const c = spawn(process.execPath, [path.join(REPO, 'scripts/fixtures/old-mail-hub-child.cjs'), dir, ACC], { stdio: ['pipe', 'pipe', 'ignore'], env: { PATH: process.env.PATH || '/usr/bin:/bin' } });
+    kids.push(c);
     let out = '';
     c.stdout.on('data', (b) => { out += String(b); });
     const exited = new Promise((z) => { if (c.exitCode !== null) z(); else c.once('exit', z); });
@@ -559,9 +565,45 @@ console.log('⑭ B8 several takeovers over real files, each hub a process of its
   ok(seen.every((x, i) => x.g === i + 1 && J(x.marks) === J([`${OMR.OWNER_PREFIX}${i + 1}`])) && seen[1].whileLive && seen[1].whileLive.hold === 'another-hub' && lastG === 4 && J(after) === J([`${OMR.OWNER_PREFIX}4`]),
     `THREE TAKEOVERS OVER REAL FILES, each hub a process with its real mark: generations ${seen.map((x) => x.g).join(', ')} — after each only the newest mark stands (${seen.map((x) => x.marks.join(' ')).join(' · ')}); a LIVE hub's mark holds this one («${seen[1].whileLive && seen[1].whileLive.hold}»); the last one gone, this hub takes generation ${lastG} (${after.join(' ')})`, { seen, last, after });
   ok(J(red) === J([`${OMR.OWNER_PREFIX}1`, `${OMR.OWNER_PREFIX}2`]), `RED (the prune left out): a gone owner's mark stays beside the new one (${red.join(' ')}) — the marks grow with every takeover`);
+  } finally { for (const c of kids) if (c.exitCode === null && c.signalCode === null) { try { c.stdin.end(); } catch { } try { c.kill('SIGKILL'); } catch { } } }
 }
 
-for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 13, label: '' })) ok(c.pass, c.name, c.detail);
+// ═══ ⑮ r11290 M2 / Q2: NOTHING OF THE RUN BEFORE ITS GATES ═══
+console.log('⑮ M2 a read owed before an ask (the labels listing) only where the step itself would ask; Q2 an account with no state gets nothing of the run');
+{
+  const GATE0 = "    if (held.has(account)) return { hold: held.get(account), still: true };\n";
+  const early = copy(GATE0, GATE0 + "    if (typeof prepare === 'function') { const pr0 = await prepare(); if (pr0 && pr0.made === true) return { prepared: true }; }\n", 'the prepare door before every gate (d86e13eb6)', 'prepare-early');
+  const STATE0 = "    const rd = OMR.stateRead(await store.oldMailRead(account));\n    if (rd.missing) return { notStarted: true };   // only THE START writes a state (U3c)\n";
+  const ownerFirst = copy(STATE0, "    const own0 = await ownerOf(account);\n    if (own0.hold) return hold(account, own0.hold);\n" + STATE0, 'the owner before the state (d86e13eb6)', 'owner-first');
+  const prepLeg = async (mod) => {
+    const out = {};
+    const counted = (dd) => { const c = { n: 0, made: 0 }; dd.prepare = async () => { c.n++; if (c.made) return { made: false }; c.made++; return { made: true, calls: 1 }; }; return c; };   // n = asked, made = the reads it made
+    { const d = tmp('prep-nostate'), oo = openStore(d), dd = doors(box(['kept'])), c = counted(dd); const lists = { n: 0 }; const f = Object.create(oo.st); f.oldMailOwners = (a) => { lists.n++; return oo.st.oldMailOwners(a); };
+      const R = runsOf(mod, { files: f, self: markA, verdictOf: verdicts(new Set([1001])), now: () => 1e6, mono: () => 1e6, firstAskAfterMs: 0 });
+      const v = await R.step(ACC, dd); let marks = []; try { marks = fs.readdirSync(path.join(d, ACC)).filter((x) => x.startsWith(OMR.OWNER_PREFIX)); } catch { marks = []; }
+      out.noState = { v, n: c.n, lists: lists.n, marks: marks.length }; R.close(); lastOf.delete(mod); shut(oo); }
+    { const d = tmp('prep-minute'), oo = openStore(d), dd = doors(box(['kept'])), c = counted(dd); await startState(oo.st);
+      const R = runsOf(mod, { files: oo.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => 1e6, mono: () => 0, firstAskAfterMs: 60e3 });
+      out.minute = { v: await R.step(ACC, dd), n: c.n }; R.close(); lastOf.delete(mod); shut(oo); }
+    { const d = tmp('prep-owner'), oo = openStore(d), dd = doors(box(['kept'])), c = counted(dd); await startState(oo.st); await oo.st.oldMailTake(ACC, 1, markB);
+      const R = runsOf(mod, { files: oo.st, self: markA, verdictOf: verdicts(new Set([1001, 1002])), now: () => 1e6, mono: () => 1e6, firstAskAfterMs: 0 });
+      out.owner = { v: await R.step(ACC, dd), n: c.n }; R.close(); lastOf.delete(mod); shut(oo); }
+    { const d = tmp('prep-go'), oo = openStore(d), b = box(['kept']), dd = doors(b), c = counted(dd); await startState(oo.st);
+      const R = runsOf(mod, { files: oo.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => 1e6, mono: () => 1e6, firstAskAfterMs: 0 });
+      const first = await R.step(ACC, dd), minute = R.callsLastMinute(), second = await R.step(ACC, dd);
+      out.go = { first, second, minute, n: c.n, made: c.made, asked: total(b) }; R.close(); lastOf.delete(mod); shut(oo); }
+    return out;
+  };
+  const real = await prepLeg(E), red = await prepLeg(early), redQ2 = await prepLeg(ownerFirst);
+  ok(real.noState.v.notStarted === true && real.noState.n === 0 && real.minute.v.wait === 'start-minute' && real.minute.n === 0 && real.owner.v.hold === 'another-hub' && real.owner.n === 0
+    && real.go.first.prepared === true && real.go.made === 1 && real.go.minute === 1 && real.go.second.asked !== undefined && real.go.asked === 1,
+    `THE READ OWED BEFORE AN ASK (M2) goes only where the step itself would ask: an account with NO STATE — never (${J(real.noState.v)}); inside the start's first minute — never (${J(real.minute.v)}); a hub that does not own the run — never (${J(real.owner.v)}); every gate passed — ONCE, in place of the ask, its one call counted (${real.go.minute} in the minute), the ask at the next step`, real);
+  ok(red.noState.n === 1 && red.minute.n === 1 && red.owner.n === 1, `RED (the listing ahead of the step's gates — d86e13eb6): read with no state, inside the first minute, by a hub that does not own the run (${red.noState.n} · ${red.minute.n} · ${red.owner.n})`, red);
+  ok(real.noState.lists === 0 && real.noState.marks === 0 && redQ2.noState.marks === 1 && redQ2.noState.lists >= 1,
+    `Q2 AN ACCOUNT WITH NO STATE gets nothing of the run: no owner mark written (${real.noState.marks}), its folder never listed (${real.noState.lists}) — RED (the owner before the state — d86e13eb6): a mark written (${redQ2.noState.marks}) and the folder listed (${redQ2.noState.lists}) for a run that never started`, { real: real.noState, red: redQ2.noState });
+}
+
+for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 15, label: '' })) ok(c.pass, c.name, c.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();
