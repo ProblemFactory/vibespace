@@ -33,7 +33,8 @@ import { scratch, scratchDir, scratchHome, stampScratchRun, readRunRecord, runOw
 import { procStat, procUid, machineBootId, makeRunRecord, procBootMs, procBornMs } from './scratch-run.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { endId } from './lib/ends-by-identity.mjs';   // 主开发 r9166: the stand-ins this suite starts, ended by pid and start
+import { endId } from './lib/ends-by-identity.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11254: a planted process number no process can hold   // 主开发 r9166: the stand-ins this suite starts, ended by pid and start
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const FG = require('../src/fixture-guard.js');
@@ -82,6 +83,28 @@ function fakeProc(tag, bootId = 'boot-now') {
   };
   mk(1, { name: 'systemd', argv: ['/usr/lib/systemd/systemd', '--user'], ppid: 0, cwd: '/' });
   return { root, mk };
+}
+/** 主开发 r11254: a fake table's COPY at numbers NO PROCESS CAN HOLD — every pid of 2 and up, and its parent, group and session in its
+ *  stat, moved past the kernel's limit through noProcessPid (1, the table's own systemd, and 0 kept); its cmdline, environ, cwd link,
+ *  boot id and each row's age as they were. A WET sweep judges such a copy: a signal it sends, should its guard ever fail, reaches no
+ *  process. → the copy's root */
+function pastLimitTable(src, tag) {
+  const NP = (n) => (n >= 2 ? noProcessPid(n) : n);
+  const root = path.join(MAIN, 'proc-' + tag), rnd = path.join('sys', 'kernel', 'random');
+  fs.mkdirSync(path.join(root, rnd), { recursive: true });
+  fs.copyFileSync(path.join(src, rnd, 'boot_id'), path.join(root, rnd, 'boot_id'));
+  for (const name of fs.readdirSync(src).filter((n) => /^\d+$/.test(n))) {
+    const from = path.join(src, name), to = path.join(root, String(NP(Number(name))));
+    fs.mkdirSync(to);
+    const stat = fs.readFileSync(path.join(from, 'stat'), 'utf8'), sp = stat.indexOf(' '), close = stat.lastIndexOf(')');
+    const tail = stat.slice(close + 2).split(' ');   // state ppid pgrp session …
+    for (const i of [1, 2, 3]) tail[i] = String(NP(Number(tail[i])));
+    fs.writeFileSync(path.join(to, 'stat'), `${NP(Number(stat.slice(0, sp)))} ${stat.slice(sp + 1, close + 1)} ${tail.join(' ')}`);
+    for (const f of ['cmdline', 'environ']) fs.copyFileSync(path.join(from, f), path.join(to, f));
+    fs.symlinkSync(fs.readlinkSync(path.join(from, 'cwd')), path.join(to, 'cwd'));
+    const born = fs.statSync(from).mtimeMs; fs.utimesSync(to, born / 1000, born / 1000);
+  }
+  return root;
 }
 
 try {
@@ -444,13 +467,17 @@ const LOCK = path.join(MAIN, 'reaper.lock');
   // 主开发 r11152: the two sweeps below are WET over the fake table (520…), whose identity re-check reads that same table — only the
   // held lock keeps them from signalling those numbers for real. They run only while A holds it; else NOT RUN, said (A's own leg is red)
   if (A.ok) {
+  // 主开发 r11254: …and they judge the rule table's COPY past the kernel's limit, not the table itself (its numbers 500 and up stand
+  // inside the live range): should the held lock ever fail them, their signals reach no process. The rule table feeds dry runs and pure
+  // judges only (its numbers read from its own root, never signalled)
+  const WET = pastLimitTable(F.root, 'rule-wet');
   const skipLog = [];
-  t = Date.now(); const sk = reapScratchOrphans({ procRoot: F.root, now: NOW, self: 999999, lockPath: LOCK, lockWaitMs: 300, log: (m) => skipLog.push(m) });
+  t = Date.now(); const sk = reapScratchOrphans({ procRoot: WET, now: NOW, self: 999999, lockPath: LOCK, lockWaitMs: 300, log: (m) => skipLog.push(m) });
   ok(gateOf(Array.isArray(sk)) && sk.length === 0 && gateOf(/another sweep holds/.test(sk.skipped || '')) && skipLog.length === 1 && verdictOf(/^\[ci\] scratch reaper SKIPPED — another sweep holds .*: nothing judged, nothing signalled$/.test(skipLog[0])),
     'a sweep that cannot get the lock SKIPS and says so — one line, nothing judged, nothing signalled (the fake root\'s 12 victims untouched)', skipLog);
   const noProcLog = []; t = Date.now(); const np = reapScratchOrphans({ procRoot: path.join(MAIN, 'no-proc'), lockPath: LOCK, lockWaitMs: 300, log: (m) => noProcLog.push(m) });
   ok(gateOf(Array.isArray(np)) && np.length === 0 && !np.skipped && noProcLog.length === 0 && Date.now() - t < 250, 'a machine with no /proc (macOS) has nothing to judge: no lock is asked for and no skip is printed after every suite');
-  const byHand = []; const code3 = reapByHand({ procRoot: F.root, now: NOW, self: 999999, lockPath: LOCK, lockWaitMs: 200, log: (m) => byHand.push(m) });
+  const byHand = []; const code3 = reapByHand({ procRoot: WET, now: NOW, self: 999999, lockPath: LOCK, lockWaitMs: 200, log: (m) => byHand.push(m) });
   ok(code3 === 3 && byHand.length === 1 && verdictOf(/SKIPPED/.test(byHand[0])), '`--reap` by hand under the same lock: a skip exits 3 (did not run) and says so');
   } else console.log('  ⊘ §4 the two wet sweeps NOT RUN: the lock was not taken — over the fake table they would signal its numbers for real (主开发 r11152)');
   A.release();
