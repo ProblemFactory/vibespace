@@ -2799,13 +2799,13 @@ class StateSync {
       // r11221 K1: a cut gives up the WAIT, never the answer's HANDED words — the request is kept (not aborted), and when its answer
       // comes the put-back words the hub handed in it (the hub's only copy left with them) land on this page (r3972); nothing else of a
       // late answer is applied as a state
-      if (gaveUp) answer.then(({ snap }) => this._landHanded(storeName, snap), () => { });
+      if (gaveUp) answer.then(({ snap }) => this._landHanded(storeName, snap), () => { }).catch(() => { });   // r11239 U3: never a rejection unheard
     }
   }
   /** r11221 K1: the words a HELD answer handed (Stop's owed put-backs) land on the page that asked, however late that answer came */
   _landHanded(storeName, snap) {
     const handed = snap && snap.held === true && Array.isArray(snap.putbacks) ? snap.putbacks : [];
-    for (const pb of handed) this._landPutback(storeName, pb, snap.code);
+    for (const pb of handed) { try { this._landPutback(storeName, pb, snap.code); } catch { } }   // r11239 U3: a listener's throw stops no other word (each is kept before its listener runs)
   }
   /** r11162 J5 / r11221 K4: a structured unit not kept is SAID at a PERSON's act, told BY WHO CALLED — a surface's own write (`own`: the
    *  Stage's own heal after the load) says nothing; an upload's row, written when the upload ends, is a person's. While the first read is
@@ -2867,7 +2867,7 @@ class StateSync {
     const sent = new Map();   // key → { value, prepended? }: what this page sends now, of what it typed while unread
     if (typed) for (const [key, value] of typed) {
       const later = typedLate && typedLate.get(key);   // r11221 K2: an op NEWER than this whole state, for a key typed here — the join takes the newer
-      if (later && (later.version || 0) > (version || 0)) { if (later.value == null) delete s.data[key]; else s.data[key] = later.value; if (later.version > s.version) s.version = later.version; }
+      if (later && !fresh && (later.version || 0) > (version || 0)) { if (later.value == null) delete s.data[key]; else s.data[key] = later.value; }   // r11239 U1: the kept op decides the JOIN of its key and nothing else (the store's version stays the answer's); U2: never against a fresh life
       const shown = !!seen && seen.has(key) && JSON.stringify(seen.get(key) ?? null) === JSON.stringify(s.data[key] ?? null);   // r11162 J3: the hub's value is the one APPLIED here (r11221 K6)
       if (saw || shown) sent.set(key, { value: value === null ? '' : value });
       else if (value !== null) { const j = this._joinUnseen(s.data[key], value); if (j) sent.set(key, j); }

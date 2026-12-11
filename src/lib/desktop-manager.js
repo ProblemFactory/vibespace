@@ -1316,7 +1316,7 @@ export class DesktopManager {
     // command-mode d/D, moveSessionWindow, and _onRemoteDesktopUpdated.
     // Conversely '__stage__' is never a switchTo target — route to enter().
     if (desktopId === '__stage__') {
-      if (this.app.stage && this.app.stage.enabled && !this.app.stage.isActive) this.app.stage.enter();
+      if (this.app.stage && this.app.stage.enabled && !this.app.stage.isActive) this.app.stage.enterOwn();   // r11239 U4 (row B-96af): an entry nobody pressed — its writes are the Stage's own
       return;
     }
     if (this.app.stage?.isActive) return this.app.stage.leave(desktopId);

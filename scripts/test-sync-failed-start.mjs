@@ -232,8 +232,12 @@ console.log('⑥ WHAT A PERSON READS — the composer\'s placeholder carries the
 const cutOf = (name, pairs, base = CLASS) => { let c = base; for (const [a, b] of pairs) { if (!c || !c.includes(a)) { ok(false, 'a red of the follow finds its line in the class: ' + name, a.slice(0, 140)); return null; } c = c.split(a).join(b); } return c; };
 const J1_BLOCK = "      if (s.typedWhileUnread && s.typedWhileUnread.has(op.key)) {\n        if (s.seenWhileUnread) s.seenWhileUnread.delete(op.key);\n        const kept = s.typedLate && s.typedLate.get(op.key);\n";
 const NO_J1 = (() => { const a = CLASS.indexOf(J1_BLOCK), b = a >= 0 ? CLASS.indexOf('        return;\n      }\n', a) : -1; if (a < 0 || b < 0) { ok(false, 'a red of the follow finds its line in the class: J1', J1_BLOCK); return null; } return CLASS.slice(0, a) + CLASS.slice(b + '        return;\n      }\n'.length); })();   // the whole guard (J1 + K2's keeping)
-const NO_K2 = cutOf('K2', [["      if (later && (later.version || 0) > (version || 0)) { if (later.value == null) delete s.data[key]; else s.data[key] = later.value; if (later.version > s.version) s.version = later.version; }\n", '']]);
-const NO_K1 = cutOf('K1', [["      if (gaveUp) answer.then(({ snap }) => this._landHanded(storeName, snap), () => { });\n", '']]);
+const K2_LINE = CLASS.split('\n').find((l) => l.startsWith('      if (later && !fresh && (later.version || 0) > (version || 0)) {'));
+const NO_K2 = K2_LINE ? cutOf('K2', [[K2_LINE + '\n', '']]) : (ok(false, 'a red of the follow finds its line in the class: K2', 'none'), null);
+const RAISE = cutOf('U1 (the version raised)', [['else s.data[key] = later.value; }   // r11239 U1', 'else s.data[key] = later.value; if (later.version > s.version) s.version = later.version; }   // r11239 U1']]);   // the cure d86425018: the store's version raised to the kept op's
+const NO_U2 = cutOf('U2', [['if (later && !fresh && ', 'if (later && ']]);
+const NO_U3 = cutOf('U3', [['.catch(() => { });   // r11239 U3: never a rejection unheard', ';'], ['{ try { this._landPutback(storeName, pb, snap.code); } catch { } }', 'this._landPutback(storeName, pb, snap.code);']]);
+const NO_K1 = cutOf('K1', [["      if (gaveUp) answer.then(({ snap }) => this._landHanded(storeName, snap), () => { }).catch(() => { });   // r11239 U3: never a rejection unheard\n", '']]);
 const NO_K3 = cutOf('K3', [["    if (owedNotKept) this._tellUnread(storeName, null, { notKept: true, beforeRead: true });   // r11221 K3: the read succeeded — the act made before it is not kept, said\n", '']]);
 // the tip before K4 (794dfd6da): J5's gate by the page's activation clock
 const CLOCK_GATE = cutOf('K4 (the activation clock)', [["    if (!s || own) return;\n", "    if (!s) return;\n    let byPerson = true;\n    try { const ua = typeof navigator !== 'undefined' && navigator ? navigator.userActivation : null; if (ua && typeof ua.isActive === 'boolean') byPerson = ua.isActive; } catch { }\n    if (!byPerson) return;\n"]]);
@@ -484,5 +488,78 @@ const actBeforeRead = async (cls) => {
 const T16 = await actBeforeRead(CLASS), T16red = NO_K3 ? await actBeforeRead(NO_K3) : null;
 ok(T16.a === true && T16.sent === 0 && T16.saidBefore === 0 && T16.said.length === 1 && T16.said[0] === 'before the read' && T16.lru === MADE.stage.data.lru && T16.page === MADE.stage.data.lru, '⑯ the act is held (never sent); the read succeeds, the saved order is shown — and the act\'s not-kept line is SAID once', T16);
 ok(!!T16red && T16red.said.length === 0, 'RED CONTROL (the class without K3\'s line): the act is dropped in silence', T16red);
+
+console.log('⑰ r11239 U1 — THE FIRST-READ ROAD KEEPS ITS VERSION: the kept op decides the join of its own key, nothing else');
+const X17 = 'X typed on A while its first read was out', Y17 = 'Y typed on B meanwhile', Z17 = 'Z: another conversation, newer on B';
+const firstRoad = async (cls, yHoldsX) => {
+  CLOCK.reset(); FAILING.clear(); NAV.isActive = true;
+  let release; let holdA = true; const gate = new Promise((r) => { release = r; });
+  const w = world('drafts', { readable: true, cls: withPrelude(cls), fetchGate: () => (holdA ? gate : null) });
+  const A = w.page('A'), B = w.page('B'), K1 = 'chat:sess-a', K2 = 'chat:sess-b';
+  const loading = A.sync.init('drafts');            // A's FIRST read: its answer made now (the older state) and held back
+  await CLOCK.settle(); holdA = false;
+  await B.sync.init('drafts');
+  A.sync.set('drafts', K1, X17);                    // typed while that read is out: held
+  B.sync.set('drafts', K2, Z17); await CLOCK.settle();                              // another key, newer — reaches A
+  B.sync.set('drafts', K1, yHoldsX ? X17 + ' and more typed on B' : Y17); await CLOCK.settle();   // the typed key, newer still — KEPT by A
+  release(); await loading; await CLOCK.settle();
+  const answerV = MADE.drafts.version, version = A.sync.stores.drafts.version;
+  A.drop(); A.reconnect(); await CLOCK.settle(); await sleep(5);   // a reconnect's resync asks from the store's version
+  return { answerV, version, k2: A.sync.get('drafts', K2), hub1: w.store.data[K1] };
+};
+const T17j = await firstRoad(CLASS, false), T17jRed = NO_K2 ? await firstRoad(NO_K2, false) : null;
+ok(once(T17j.hub1, X17) && once(T17j.hub1, Y17), '⑰a K2 on the FIRST-read road: the kept newer op is the join\'s saved side — B\'s text, then A\'s, each once', T17j);
+ok(!!T17jRed && !String(T17jRed.hub1).includes(Y17), 'RED CONTROL (the class without K2\'s line): the first read\'s join is made against the older answer — B\'s text is gone', T17jRed);
+const T17 = await firstRoad(CLASS, true), T17red = RAISE ? await firstRoad(RAISE, true) : null;
+ok(T17.version === T17.answerV && T17.k2 === Z17, '⑰b where the join sends nothing (B\'s text holds A\'s), the store keeps the ANSWER\'s version: the resync brings back the other conversation\'s newer text', T17);
+ok(!!T17red && T17red.version > T17red.answerV && T17red.k2 !== Z17, 'RED CONTROL (the cure as lined: the version raised to the kept op\'s): the resync asks from there — the other conversation keeps its older text', T17red);
+
+console.log('⑱ r11239 U2 — A FRESH STATE (a store set aside, its counter begun again): a kept op of the older life is never «newer»');
+const freshLife = async (cls) => {
+  CLOCK.reset(); FAILING.clear(); FAILING.add('drafts'); NAV.isActive = true;
+  const w = world('drafts', { readable: true, cls: withPrelude(cls) });
+  const A = w.page('A'), B = w.page('B'), K = 'chat:sess-a';
+  await A.sync.init('drafts'); FAILING.delete('drafts'); await B.sync.init('drafts');
+  A.sync.set('drafts', K, 'X typed on A'); await CLOCK.settle();
+  B.sync.set('drafts', K, 'Y of the older life'); await CLOCK.settle();   // KEPT by A at the older counter
+  A.sock.send(JSON.stringify({ type: 'state-snapshot', store: 'drafts', data: { [K]: 'the fresh life' }, version: 1, fresh: true }));   // a lift that began a fresh life
+  await CLOCK.settle();
+  const sent = setsOf(A, K).map((m) => m.value).pop() || '';
+  return { sent };
+};
+const T18 = await freshLife(CLASS), T18red = NO_U2 ? await freshLife(NO_U2) : null;
+ok(T18.sent.includes('the fresh life') && T18.sent.includes('X typed on A') && !T18.sent.includes('Y of the older life'), '⑱ the fresh life\'s text is the join\'s saved side, the typed text after it; the older life\'s kept op is not «newer»', T18);
+ok(!!T18red && T18red.sent.includes('Y of the older life'), 'RED CONTROL (the class without U2): the older life\'s op is taken as newer than the fresh counter', T18red);
+
+console.log('⑲ r11239 U3 — THE LATE ROAD NEVER LEAVES A REJECTION UNHEARD: a listener that throws during the landing; the words are kept');
+const throwingLanding = async (cls) => {
+  CLOCK.reset(); FAILING.clear(); NAV.isActive = true;
+  const unheard = []; const onUnheard = (e) => unheard.push(String(e && e.message));
+  process.on('unhandledRejection', onUnheard);
+  let release; const gate = new Promise((r) => { release = r; }); let gated = true;
+  const w = world('drafts', { cls: withPrelude(cls), fetchGate: () => (gated ? gate : null) });   // held on the hub
+  DOOR.create({ getSyncStore: (n) => w.stores[n], log: () => { } }).onLiveRecord({}, 'sess-a', dropped('d-late-' + (++LATE)));
+  const p = w.page('A');
+  p.sync.init('drafts').then(() => { }, () => { });
+  await CLOCK.settle(); gated = false;
+  p.sync.on('drafts', 'chat:sess-a', () => { throw new Error('a listener that throws'); });
+  await CLOCK.advance(BOUND); await CLOCK.settle();
+  release(); await CLOCK.settle(); await sleep(20);
+  process.off('unhandledRejection', onUnheard);
+  const out = { unheard: unheard.length, box: p.sync.get('drafts', 'chat:sess-a') };
+  try { w.store._hold.stop(); } catch { }
+  return out;
+};
+const T19 = await throwingLanding(CLASS), T19red = NO_U3 ? await throwingLanding(NO_U3) : null;
+ok(T19.unheard === 0 && has2(T19.box), '⑲ the listener\'s throw is caught on the late road — no rejection unheard — and the handed words are on the page', T19);
+ok(!!T19red && T19red.unheard >= 1 && has2(T19red.box), 'RED CONTROL (the class without U3): an unheard rejection (the words were kept before the listener ran)', T19red);
+
+console.log('⑳ r11239 U4 — THE STAGE\'s ENTRY NOBODY PRESSED marks its writes its own (pinned: the desktop switch to the Stage enters through enterOwn)');
+{
+  const SM = read('src/lib/stage-manager.js'), DM = read('src/lib/desktop-manager.js');
+  const pinned = (sm, dm) => sm.includes('async enterOwn() { this._ownDepth = (this._ownDepth || 0) + 1; try { return await this.enter(); } finally { this._ownDepth -= 1; } }') && dm.includes('this.app.stage.enterOwn();');
+  ok(pinned(SM, DM), '⑳ the desktop switch to the Stage (a restore, another page\'s update, a move) enters through enterOwn: its writes are the Stage\'s own; the press entries call enter()');
+  ok(!pinned(SM, DM.replace('this.app.stage.enterOwn();', 'this.app.stage.enter();')), 'RED CONTROL (the switch entering through enter()): the pin names it');
+}
 
 report();
