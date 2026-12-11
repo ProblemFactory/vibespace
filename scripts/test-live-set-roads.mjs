@@ -270,6 +270,9 @@ try {
     ok(closed.every((k) => r.after[k] === null) && r.after.down === 'machine', `the re-adoption closes each road on its own fact — kept stopped by its mark, no road brings it back, already live, the machine says its keeper is gone (exit 3, exit 4), re-adopted, a machine no longer among the hosts, a dial link — and keeps open only a machine that did not answer`, r.after);
     const rR = await readoptScene(brCopy('no-readopt-closes', [['closeRoad(orphanIdOf(f, ', 'void (orphanIdOf(f, ', 'all']]), 'readopt-red');
     ok(closed.every((k) => rR.after[k] === 'machine'), 'RED (no close at the re-adoption): every road stays open for the hub\'s life — each one\'s link, files, attach config and try held', rR.after);
+    const FIND = '  for (const f of marked) closeRoad(orphanIdOf(f, null));\n', SKIP = '    if (marked.has(f)) continue;';
+    const findR = await readoptScene(brCopy('find-close-in-pass', [[FIND, ''], [SKIP, '    if (marked.has(f)) closeRoad(orphanIdOf(f, null));\n' + SKIP]]), 'readopt-find-red');
+    ok(findR.after.marked === 'machine' && findR.after.noroad === null, 'RED the find (the close put back inside the pass): a landed mark consumes its orphan before the pass lists the folder — the marked conversation\'s road stays open for the hub\'s life', findR.after);
     const f1R = await readoptScene(brCopy('f1-continue', [["    if (!h || h.transport === 'dial') { closeRoad(orphanIdOf(f, meta)); continue; }", "    if (!h || h.transport === 'dial') continue;"]]), 'readopt-f1-red');
     ok(f1R.after.gone === 'machine' && f1R.after.dial === 'machine' && f1R.after.exit3 === null, 'RED F1 (this tip\'s bare continue): a machine gone from the hosts and a dial link keep the roads of those conversations open at EVERY start — nothing of the hub can ever close those roads', f1R.after);
     const e2 = await readoptScene(BR, 'readopt-early', { early: true });
@@ -350,18 +353,21 @@ try {
     ok(ab === 0, `the agent browsers' opener-ended sweep: the opener's road open — its agent browser not ended (${ab} stopped)`, ab);
     ok(abR === 1, 'RED (no road): the agent browser of a conversation not back yet ended at the boot', abR);
     // the window attach (F6): another conversation's attach does not take the lease of a holder whose road is open
-    const attachRun = (WTm, tag) => {
+    let lastAttach = null;
+    const attachRun = (WTm, tag, road = 'machine') => {
       const dir = path.join(leasesOf(path.join(DIR, 'attach-' + tag), [ORPHAN.id])); const sessions = new Map([['sess-other', { agentToken: 'vsst_o', claudeSessionId: 'sess-other', backendSessionId: 'sess-other', backend: 'claude', name: 'other', mode: 'chat' }]]);
       (typeof WTm.landedIn === 'function' ? WTm : WTE).landedIn(dir);
       const records = new Map([['w-1', mkRec('w-1')]]);
       const keeper = { listApps: () => [...records.values()], get: (id) => records.get(id) || null, sessionPids: (r) => Object.values(r.pids).filter(Boolean), x11EnvFor: () => null, launch: async () => null, stop: async () => ({ ok: true }), relaunch: async () => null, takeoverViewer: (id, v) => ({ ok: true, viewers: [v] }), registry: () => [] };
-      const e = WTm.create({ keeper, dataDir: dir, env: () => ({}), activeSessions: sessions, roadOf: (id) => (id === ORPHAN.id ? 'machine' : null), bins: { xdotool: null, gdbus: null }, procExe: () => null, log: { warn() { }, log() { } }, broadcast: () => { } });
-      try { e.boot(); e.grantReach('w-1', { kind: 'session', id: 'sess-other', name: 'other' }); try { e.attach('w-1', e.factsForToken('vsst_o')); return 'taken'; } catch (er) { return er && er.code; } } finally { e.shutdown(); }
+      const e = WTm.create({ keeper, dataDir: dir, env: () => ({}), activeSessions: sessions, roadOf: (id) => (id === ORPHAN.id ? road : null), bins: { xdotool: null, gdbus: null }, procExe: () => null, log: { warn() { }, log() { } }, broadcast: () => { } });
+      try { e.boot(); e.grantReach('w-1', { kind: 'session', id: 'sess-other', name: 'other' }); try { e.attach('w-1', e.factsForToken('vsst_o')); return 'taken'; } catch (er) { lastAttach = er; return er && er.code; } } finally { e.shutdown(); }
     };
     const WSRC = fs.readFileSync(path.join(REPO, 'src/server/window-targets-engine.js'), 'utf8');
     const at = attachRun(WTE, 'cure'), atR = attachRun(M.load('src/server/window-targets-engine.js', editAnchor(WSRC, 'if (sessionLive(cur.sessionId) || comes(cur.sessionId)) {', 'if (sessionLive(cur.sessionId)) {', 'src/server/window-targets-engine.js'), 'attach-no-road'), 'red');
     ok(at === 'window_leased', `the window attach: a holder whose road is open keeps its lease — another conversation is refused («${at}»)`, at);
     ok(atR === 'taken', 'RED (this tip\'s attach): the lease taken as «orphaned» from a conversation not back yet', atR);
+    const atNK = attachRun(WTE, 'not-known', 'restore'), nkWords = String(lastAttach && lastAttach.message);
+    ok(atNK === 'window_leased' && /cannot yet tell which conversations came back/.test(nkWords) && /else at the next start/.test(nkWords), `r11273 G4: on a start whose roads are not known the refusal names that cause and what ends it — «…${nkWords.slice(nkWords.indexOf(' — its holder'), nkWords.indexOf(' — its holder') + 90)}…»`, nkWords);
     // the layout's shrink (F6): ws-handler's own alive answer — a conversation whose road is open is alive to the shrink
     const WSH = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
     const al = /evidence: data\.evidence, alive: (\(sid\) => [^\n]*?), recent: recentArrivals/.exec(WSH);
@@ -412,14 +418,14 @@ try {
     { file: 'src/server/browser-keeper.js', pin: 'if (!holdersKnown()) {', what: 'the browser keeper while the roads are not known', answer: 'roads' },
     { file: 'src/server/window-targets-engine.js', pin: 'if (comes(l.sessionId)) continue;', what: 'the window leases\' reconcile (boot, tick)', answer: 'roads' },
     { file: 'src/server/window-targets-engine.js', pin: 'if (!own && !endedId && comes(opener)) continue;', what: 'the agent browsers\' opener-ended sweep', answer: 'roads' },
-    { file: 'src/server/usage-pool-engine.js', pin: 'if (roadOf && t.sid) {', what: 'the try recovery\'s judgement', answer: 'roads' },
+    { file: 'src/server/usage-pool-engine.js', pin: 'if (roadOf && t.sid && !s) {', what: 'the try recovery\'s judgement (r11273 G1: a live conversation\'s try is never held — its own turn judges it)', answer: 'roads' },
     { file: 'src/server/auto-resume.js', pin: 'restoreSettled()', what: 'the auto-resume tick\'s «gone»', answer: 'its own «restore settled» (the restore and the re-adoption settled) — a conversation not live before it is not «gone»' },
     // 主开发 r11153 (the follow)
     { file: 'src/server/usage-pool-engine.js', pin: 'const b = timer(() => { if (!held.length) return; try { markTryHeldEnd({ roadOf, only: held });', what: 'the held tries\' bound (F5 ii): judged in true words, never «trying» for good', answer: 'roads' },
     { file: 'src/server/boot-restore.js', pin: "if (!h || h.transport === 'dial') { closeRoad(orphanIdOf(f, meta)); continue; }", what: 'a paired machine gone from the hosts, or on a dial link (F1): no road of this hub brings it back', answer: 'roads' },
     { file: 'src/server/boot-restore.js', pin: 'await whenRoadsKnown();   // r10918 / r11153 F2', what: 'the re-adoption waits for the roads\' fact (F2)', answer: 'roads' },
     { file: 'src/server/boot-restore.js', pin: "lateOrphanRoad(sockFile + '.json.orphan', dm);", what: 'a record made an orphan after the listing (F3): its road while the re-adoption has not read its records; after that none — nothing of this hub brings it back before the next start, which lists it and asks its machine', answer: 'roads' },
-    { file: 'src/server/mounts-plugins-wiring.js', pin: "if (r && !r.done) throw new Error('the roads into the live set are not known yet this start');", what: 'the kept browsers\' sweep (its boot, its interval, the size bound): its live keys (F6)', answer: 'roads' },
+    { file: 'src/server/mounts-plugins-wiring.js', pin: "if (r && !r.done) throw Object.assign(new Error('the roads into the live set are not known yet this start'), { code: 'roads-not-known' });", what: 'the kept browsers\' sweep (its boot, its interval, the size bound): its live keys (F6)', answer: 'roads' },
     { file: 'src/server/browser-keeper.js', pin: "(!holdersKnown() || B.keyCarried(conversation, live) ? 'running' : 'gone')", what: 'the keeper\'s daemon census while the holders are not known (F6): its conversation counts as running', answer: 'roads' },
     { file: 'src/server/browser-keeper.js', pin: 'if (v && !holdersKnown()) v.error =', what: 'a browser start refused at the ceiling while this start carries every browser (F4 iii)', answer: 'no-remove' },
     { file: 'src/server/window-targets-engine.js', pin: 'if (sessionLive(cur.sessionId) || comes(cur.sessionId)) {', what: 'the window attach that takes a lease from a holder not live (F6)', answer: 'roads' },
@@ -442,11 +448,11 @@ try {
     'src/server/inbox-reopen.js': [1, 'a reopen that finds its conversation already live — a lookup'],
     'src/server/mounts-plugins-wiring.js': [2, 'a plugin caller\'s scope looked up; the facts digest\'s own memory trimmed (the process\'s memory, empty after any restart)'],
     'src/server/session-stdout.js': [6, 'a conversation\'s own output and exit handlers asking whether IT is still the live one (replaced, torn down) — never another conversation\'s'],
-    'src/server/usage-pool-engine.js': [11, 'the pool\'s own memories trimmed of ended conversations (empty after any restart), a restart\'s own exit wait, the ladders\' own ids, a turn\'s isAlive — the try recovery is on the roads (rows above)'],
+    'src/server/usage-pool-engine.js': [12, 'the pool\'s own memories trimmed of ended conversations (empty after any restart), a restart\'s own exit wait, the ladders\' own ids, a turn\'s isAlive — the try recovery is on the roads (rows above), its bound sending a live conversation\'s try to its own turn (r11273 G1)'],
     'src/server/user-input.js': [1, 'a send\'s own silence check for its conversation — no remover'],
     'src/server/webui-pids.js': [2, 'the pids cache\'s own memory (the held pids of live conversations) — the process\'s memory'],
     'src/server/window-fill-engine.js': [2, 'a fill ask ends when its asker ended (sessionLive false; unknown is live) — an ask made in this process by a conversation of this hub'],
-    'src/server/window-targets-engine.js': [7, 'the window leases: the reconcile, the agent browsers\' end and the attach on the roads (rows above); the others skip a holder that is not live (nothing removed) or say it in a view'],
+    'src/server/window-targets-engine.js': [8, 'the window leases: the reconcile, the agent browsers\' end and the attach on the roads (rows above; the attach\'s refusal names a holder not back yet, r11273 G4); the others skip a holder that is not live (nothing removed) or say it in a view'],
     'src/ws-create.js': [1, 'a retry of ITS conversation\'s thread capture stops once that conversation is not live'],
     'src/ws-handler.js': [3, 'a kill resolving its own target, a pty\'s own exit handler, the layout\'s shrink (on the roads, row above)'],
   };

@@ -264,7 +264,7 @@ const MARK_TRY_NO_ANSWER = Object.freeze({
   gone: 'its conversation ended before its answer',
   unknown: 'the hub could not tell which sign-in the refused request used',   // 主开发 r9033 (b): a refusal the turn wall booked on no account
   // 主开发 r11153 F5 (ii): a try held on its conversation's road after a restart, judged at its bound — never «trying» for good
-  machine: 'its conversation\'s machine has not answered since the hub restarted',
+  machine: 'its conversation\'s machine has not been reached since the hub restarted',   // r11273 G5: true for a machine never asked too (the re-adoption's cap, the hosts held, a record not read)
   listed: 'its conversation could not be looked at since the hub restarted',
   'not-known': 'after its restart the hub could not tell whether its conversation came back',
 });

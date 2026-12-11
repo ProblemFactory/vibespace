@@ -1219,7 +1219,11 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     if (cur && cur.sessionId !== facts.sessionId) {
       if (sessionLive(cur.sessionId) || comes(cur.sessionId)) {   // r11153 F6: a holder whose road into the live set is open is not «gone» — its lease stands
         const holder = sessionsMap().get(cur.sessionId);
-        throw namedError('window_leased', `${rec.label} (${rec.id}) is held by another session${holder && holder.name ? ` (${holder.name})` : ''} since ${new Date(cur.since).toISOString()} — one holder per window`, { holder: cur.sessionId, since: cur.since });
+        // r11273 G4: a holder NOT live whose road is open — the refusal says that cause and what ends it (the browser ceiling's twin)
+        let road = null; if (!sessionLive(cur.sessionId)) { try { road = roadOf(cur.sessionId); } catch { road = 'restore'; } }
+        const why = road === 'restore' ? ' — its holder is a conversation from before VibeSpace restarted, and this start cannot yet tell which conversations came back: the lease is judged once it can tell, else at the next start'
+          : road ? ' — its holder is a conversation that has not come back yet since VibeSpace restarted: the lease is judged when it comes back, or at the next start' : '';
+        throw namedError('window_leased', `${rec.label} (${rec.id}) is held by another session${holder && holder.name ? ` (${holder.name})` : ''} since ${new Date(cur.since).toISOString()} — one holder per window${why}`, { holder: cur.sessionId, since: cur.since, ...(road ? { holderRoad: road } : {}) });
       }
       // the holder is gone (killed, exited, never restored): the lease is
       // orphaned and the window is free — its takeover, if any, hands back first

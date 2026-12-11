@@ -1710,10 +1710,10 @@ function restoreRoadsDone() {
     if (roadsKnownSettle) { const s = roadsKnownSettle; roadsKnownSettle = null; s({ done: true, why: null }); }
   });
 }
-// r11153 F3: A RECORD MADE AN ORPHAN AFTER THE LISTING (a remote socket the later re-probe settles dead): its road opens here while the
-// re-adoption has not read its records (it may bring the conversation back); once it has, nothing of this hub brings it back before the
+// r11153 F3 / r11273 G2: A RECORD MADE AN ORPHAN AFTER THE LISTING BEGAN (a remote socket the re-probe settles dead): its road opens here
+// while the re-adoption has not read its records, the listing done or not (it may bring the conversation back); once it has, nothing of this hub brings it back before the
 // next start — no road (its removers judge it as the release did; the next start lists it and asks its machine)
-function lateOrphanRoad(f, m) { if (!roads.done || roads.readoptRead) return; const id = orphanIdOf(f, m); roads.orphans.set(id, (m && typeof m.browserKey === 'string' && m.browserKey) || null); roads.orphanSock.set(f, id); }
+function lateOrphanRoad(f, m) { if (roads.readoptRead) return; const id = orphanIdOf(f, m); roads.orphans.set(id, (m && typeof m.browserKey === 'string' && m.browserKey) || null); roads.orphanSock.set(f, id); }   // r11273 G2: the listing done or not
 const orphanIdOf = (f, meta) => roads.orphanSock.get(f) || (meta && typeof meta.webuiSessionId === 'string' && meta.webuiSessionId) || (f.startsWith('cw-') ? 'sess-' + f.slice(3).replace(/\.json\.orphan$/, '') : f.replace(/\.json\.orphan$/, ''));
 function restoreSessions() {
   try { return restoreSessionsBody(); } catch (e) { roadsNotKnown(`the restore threw: ${(e && e.message) || e}`); throw e; }
@@ -2349,6 +2349,7 @@ restoreAgentdPipeSessions().catch((e) => console.warn('[restore] agentd pipe sca
 //    /proc/<pid>/environ and the new `ssh -R` binds the SAME port, so the
 //    agent tools' back-tunnel heals completely.
 async function readoptOrphanKeeperSessions() {
+  try {   // r11273 G3 (a): «the re-adoption has read its records» is set on EVERY way this pass ends (the finally below), the early ones too
   await whenRoadsKnown();   // r10918 / r11153 F2: its answers close the roads the listing opened — it waits for the roads' fact (bounded: F4 (ii))
   const marked = await keepOrphanMarks();   // 主开发 r7941 (3): FIRST — a mark needs no machine, no listener and no hosts read
   // r10918: kept stopped by its mark — the hub's own fact closes its road. r11153 (the follow's find): HERE, not in the pass below — a
@@ -2373,7 +2374,8 @@ async function readoptOrphanKeeperSessions() {
     if (adopted >= 8) break; // per-boot cap — a huge orphan pile shouldn't storm hosts
     if (marked.has(f)) continue;   // r7941 (3): kept STOPPED with its mark — never re-adopted (an attach would only say the mark again)
     let meta = null;
-    try { meta = JSON.parse(fs.readFileSync(path.join(META_DIR, f), 'utf-8')); } catch { continue; }
+    let rawMeta = null; try { rawMeta = fs.readFileSync(path.join(META_DIR, f), 'utf-8'); } catch { continue; }   // gone since the listing (or unreadable this pass)
+    try { meta = JSON.parse(rawMeta); } catch { closeRoad(orphanIdOf(f, null)); continue; }   // r11273 G3 (b): bytes that do not parse — no road brings it back this process
     if (!meta?.host || !meta.keeperSid || meta.mode !== 'chat' || (meta.backend || 'claude') !== 'claude') { closeRoad(orphanIdOf(f, meta)); continue; }   // r10918: no road brings it back
     const h = hosts.get?.(meta.host);
     if (!h || h.transport === 'dial') { closeRoad(orphanIdOf(f, meta)); continue; } // dial pipe re-adopt is a separate path — r11153 F1: a machine no longer among the hosts, or on a dial link (no road of this hub reads its keeper record): no road brings it back
@@ -2461,6 +2463,7 @@ async function readoptOrphanKeeperSessions() {
     await new Promise((r) => setTimeout(r, 500));
   }
   if (adopted) { refreshWebuiPids(); broadcastActiveSessions(); }
+  } finally { roads.readoptRead = true; }   // r11273 G3 (a): a pass that ended before its listener was ready (or on any throw) brings no record back either
 }
 
   liveKeepExitedAfterError = keepExitedAfterError;   // B-882d: this hub's instance (session-stdout's teardown reaches it through the module)
