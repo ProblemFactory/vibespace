@@ -45,6 +45,10 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   const owners = new Map();        // account → the generation of the run's owner this process holds
   const asks = [];                 // the hub's asks of this run in the last minute (its six)
   const hold = (account, why, words) => { held.set(account, why); return { hold: why, ...(words ? { words } : {}) }; };
+  // r11290 Q2: THIS HUB's MARK may be handed as a door, read at the first owner check (a hub with no kernel process table lists its processes
+  // only once a run is owned — never while the run is dark)
+  let selfMark = typeof self === 'function' ? null : self;
+  const selfOf = async () => { if (!selfMark && typeof self === 'function') { try { selfMark = await self(); } catch { selfMark = null; } } return selfMark; };
 
   /** the run's owner, taken once and checked before every ask → {g} | {hold} */
   async function ownerOf(account) {
@@ -56,15 +60,17 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     }
     // B5 (r11120): the owner's verdict OFF the loop — the top mark's verdict awaited first (only where ownerVerdict would ask it: not a
     // mark that cannot be read, not this process's own), then the PURE verdict over the answer it awaited
+    const me = await selfOf();
+    if (!me || !me.start) return { hold: 'owner-unreadable' };   // this hub's own start could not be read: it never takes a run on a mark it cannot prove
     const marks0 = await store.oldMailOwners(account);
     const top = topMark(marks0);
     let tv = 'unknown';
-    if (top && top.unreadable !== true && !(self && top.pid === self.pid && top.start === self.start && top.bootId === self.bootId)) { try { tv = await verdictOf(top); } catch { tv = 'unknown'; } }
-    const v = OMR.ownerVerdict(marks0, { self, verdictOf: (m) => (m === top ? tv : 'unknown') });
+    if (top && top.unreadable !== true && !(top.pid === me.pid && top.start === me.start && top.bootId === me.bootId)) { try { tv = await verdictOf(top); } catch { tv = 'unknown'; } }
+    const v = OMR.ownerVerdict(marks0, { self: me, verdictOf: (m) => (m === top ? tv : 'unknown') });
     if (v.hold) return { hold: v.hold };
     let g = v.own;
     if (g === undefined) {
-      const took = await store.oldMailTake(account, v.take, self);   // the exclusive create: one taker wins
+      const took = await store.oldMailTake(account, v.take, me);   // the exclusive create: one taker wins
       if (took !== true) return { hold: took === 'exists' ? 'another-hub' : 'store-error' };   // r11014 T1: a write that failed is the store's, not another hub
       g = v.take;
       // r10956 S3 — THE MARK READ BACK after the take, compared with this process before the generation is owned (where the file system has no
@@ -72,7 +78,7 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
       const marks = await store.oldMailOwners(account);
       if (!Array.isArray(marks) || marks.some((m) => m && m.unreadable === true)) return { hold: 'owner-unreadable' };   // r11014 T1: a mark that cannot be read back
       const back = marks.find((m) => m && m.g === g);
-      if (!back || back.pid !== self.pid || back.start !== self.start || back.bootId !== self.bootId) return { hold: 'another-hub' };
+      if (!back || back.pid !== me.pid || back.start !== me.start || back.bootId !== me.bootId) return { hold: 'another-hub' };
       await store.oldMailPrune(account, g);
     }
     owners.set(account, g);
@@ -84,21 +90,23 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   /** ONE STEP of `account`'s run. `page(cursor)` = the store's next owed mails after the cursor ({id, keptPart}, a few); `ask(id)` = the
    *  caller's ask of one mail → classify's answer; `live()` = the account's live read → true when it answered. → {asked: id, cls} | {wait:
    *  why, until?} | {hold: why, words?} | {done: true, counts, said} | {ended: why} | {notStarted: true} */
-  async function step(account, { page, ask, live } = {}) {
+  async function step(account, { page, ask, live, prepare = null } = {}) {
     if (closed) return { wait: 'closed' };
     if (busy) return { wait: 'busy' };
     busy = true;
-    try { return await stepOne(String(account), { page, ask, live }); } finally { busy = false; }
+    try { return await stepOne(String(account), { page, ask, live, prepare }); } finally { busy = false; }
   }
-  async function stepOne(account, { page, ask, live }) {
+  async function stepOne(account, { page, ask, live, prepare }) {
     // a HELD run asks nothing until its hold is lifted (lift(): a person's act, or U3c's own retry of a hold that lifts by itself — r10434 (iv))
     if (held.has(account)) return { hold: held.get(account), still: true };
-    const own = await ownerOf(account);
-    if (own.hold) return hold(account, own.hold);
+    // r11290 Q2: THE STATE FIRST — an account whose run never started (no state) or has ended gets nothing of the run: no owner mark,
+    // no listing of its folder
     const rd = OMR.stateRead(await store.oldMailRead(account));
     if (rd.missing) return { notStarted: true };   // only THE START writes a state (U3c)
     if (rd.ended) { done.add(account); return { ended: rd.ended }; }
     if (rd.hold) return hold(account, rd.hold);
+    const own = await ownerOf(account);
+    if (own.hold) return hold(account, own.hold);
     let st = rd.state;
     const e = OMR.stateEnd(st);
     if (e.write) { st = { ...st, written: true }; if (!(await store.oldMailWrite(account, st, { land: true }))) return hold(account, 'store-error'); }
@@ -146,6 +154,14 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     const hv = OMR.hubVerdict({ account, running, runningHeld: running !== null && held.has(running), runningDone: running !== null && done.has(running), asksLastMinute: asks.length + worstCalls });
     if (!hv.go) return { wait: hv.wait };
     running = hv.running;
+    // r11290 M2: A READ THE CALLER OWES BEFORE THIS ASK (the labels listing, once a start of the driver) goes HERE — after every gate of the
+    // step (a state that stands, this hub owning the run, the first minute, the hub's place and its minute) — IN PLACE of the ask, inside
+    // the ask's own reserve (worstCalls), its calls told and counted; the ask comes at the next step
+    if (typeof prepare === 'function') {
+      let pr = null;
+      try { pr = await prepare(); } catch { pr = { made: true }; }
+      if (pr && pr.made === true) { const pc = Number.isSafeInteger(pr.calls) && pr.calls >= 1 ? pr.calls : worstCalls; for (let k = 0; k < pc; k++) asks.push(t); return { prepared: true, calls: pc }; }
+    }
     asks.push(t);
     let answer;
     try { answer = await ask(v.ask); } catch (err) { answer = { error: String((err && err.code) || err) }; }
@@ -178,7 +194,7 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   function lift(account) { held.delete(String(account)); }
   /** B6 (r11120): a PERSON's own read of the provider (an open while the run waits its turn) goes at once and is counted in the SAME minute:
    *  the engine tells the driver each such call, and the run's next ask waits for the room it took */
-  function noteCall(account, n = 1) { if (closed) return; const k = Number.isSafeInteger(n) && n >= 1 ? n : 1; const t = tick(); for (let i = 0; i < k; i++) asks.push(t); }
+  function noteCall(account, n = 1) { if (closed) return; const k = Number.isSafeInteger(n) && n >= 1 ? n : 1; const t = tick(); while (asks.length && asks[0] <= t - 60e3) asks.shift(); for (let i = 0; i < k; i++) asks.push(t); }   // r11290 Q3: the noted calls pruned as they age (a dark hub's opens never grow it)
   /** the driver goes (the engine's stop): its slot in this process is free; a step after it asks nothing */
   function close() { closed = true; if (liveDriver === me) liveDriver = null; }
   /** the account REMOVED (line 2): its run and its state dropped at the removal — the running place freed */

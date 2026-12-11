@@ -17,6 +17,13 @@ import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any o
 //   ⑧ THE LABELS SCOPE: one listing a start of the driver, counted; the thread judged by the listed ids
 //   ⑨ THE LANDING HANDS THE BUDGET: «no limit» at every put by default (RED: none handed — the store's 5120 MB fallback); a number set:
 //      nothing landed while it stands, the kept texts counted in the same bounded cache
+// r11290 (the round's four musts and Q6), each with its RED where it can have one:
+//   ① the dark leg counts EVERY call to Gmail's host (Q6), not thread reads alone
+//   ④ M1 a person's open of a part Gmail serves by its id (two calls) is counted at its WORST before it goes: the run's next ask waits —
+//      RED: the open noted as one (d86e13eb6) — the run asks again, a seventh call with its live read
+//   ⑧ M2 / M3 / Q4 the labels listing asked at the step's own door, once; a BLANK labels field is the inbox; a name written the sync's
+//      way is found; a name not found HOLDS by name, never «outside»; a query scope held before any read
+//   ⑩ M4 forty conversations with no old mail ahead: the run walks past them — RED: an empty page read as the end (d86e13eb6)
 // Run: node scripts/test-old-mail-wiring.mjs
 import fs from 'node:fs';
 import http from 'node:http';
@@ -58,13 +65,13 @@ const HTML = '<html><body><h2>Your parking is confirmed</h2><p>Booking <b>P-123<
 const mail = (id, at, { html = HTML, plain = 'Your parking is confirmed. Booking P-123.', conv = CONV, byId = false } = {}) => ({
   id, threadId: conv, internalDate: String(at), snippet: 'Your parking is confirmed.',
   payload: { mimeType: html ? 'multipart/alternative' : 'text/plain', partId: '', headers: [{ name: 'From', value: 'Parking desk <no-reply@parking.example>' }, { name: 'Subject', value: 'Your parking is confirmed' }, { name: 'To', value: 'member.a@example.com' }],
-    ...(html ? { parts: [{ partId: '0', mimeType: 'text/plain', headers: [], body: { data: b64u(plain), size: plain.length } }, { partId: '1', mimeType: 'text/html', headers: [], body: byId ? { attachmentId: 'att-html-1', size: 900000 } : { data: b64u(HTML), size: HTML.length } }] } : { body: { data: b64u(plain), size: plain.length } }) },
+    ...(html ? { parts: [{ partId: '0', mimeType: 'text/plain', headers: [], body: { data: b64u(plain), size: plain.length } }, { partId: '1', mimeType: 'text/html', headers: [], body: byId ? { attachmentId: 'att-html-1', size: 900000 } : { data: b64u(HTML), size: HTML.length } }, { partId: '2', mimeType: 'application/pdf', filename: 'ticket.pdf', headers: [], body: { attachmentId: 'att-2', size: 9 } }] } : { body: { data: b64u(plain), size: plain.length } }) },
 });
 const oldRecordOf = (m) => { const r = gmail.toRecord('gmail', m.threadId, { ...m, payload: { ...m.payload, mimeType: 'text/plain', parts: undefined, body: { data: b64u('Your parking is confirmed. Booking P-123.') } } }, {}); r.attachments = [{ id: 'part:2', name: 'ticket.pdf', bytes: 9, mime: 'application/pdf' }]; if (r.raw) delete r.raw.textForm; return r; };   // a file it carries: a person's open reaches the vendor
 
 /** ONE hub: the real engine over the fake Gmail, its account signed in, its conversation's old mails stored, the run's state written (C5's
  *  start stands in: one state), the pace's clock and the run's minute in the suite's hands */
-async function rig(tag, { on = true, eng = ENG, msgs = null, labels = ['INBOX'], threadStatus = 200, log = quiet, own = true, omit = [], settings = {}, options = null, labelList = [] } = {}) {
+async function rig(tag, { on = true, eng = ENG, msgs = null, labels = ['INBOX'], threadStatus = 200, log = quiet, own = true, omit = [], settings = {}, options = null, labelList = [], emptyConvs = 0 } = {}) {
   const calls = [], pace = { t: 0 }, mono = { t: 0 };
   const thread = msgs || [mail('m-old-1', T0 - 3 * 86400e3), mail('m-old-2', T0 - 2 * 86400e3)];
   const convs = [...new Set(thread.map((m) => m.threadId))];
@@ -99,7 +106,8 @@ async function rig(tag, { on = true, eng = ENG, msgs = null, labels = ['INBOX'],
   for (let i = 0; i < 2000 && !passed(); i++) await new Promise((z) => setTimeout(z, 5));
   if (!passed()) throw new Error(`${tag}: the first pass after the connect never landed within 2000 looks`);
   await e2.idle('gmail'); await e2.settleWakes();
-  await e2.store.index.update(() => { for (const c of convs) { const en = e2.store.index.entry('gmail', c); en.title = 'Your parking is confirmed'; en.kind = 'thread'; en.lastAt = T0; en.listedAt = T0; } });
+  const empties = Array.from({ length: emptyConvs }, (_, i) => `thr_aaa_${String(i).padStart(3, '0')}`);   // conversations with no old mail, AHEAD of the old ones in the run's order
+  await e2.store.index.update(() => { for (const c of [...convs, ...empties]) { const en = e2.store.index.entry('gmail', c); en.title = 'Your parking is confirmed'; en.kind = 'thread'; en.lastAt = T0; en.listedAt = T0; } });
   for (const c of convs) e2.store.appendRecords('gmail', c, thread.filter((m) => m.threadId === c).map(oldRecordOf));
   if (options) await e2.store.adapters.update((ad) => { const r0 = ad.adapters.find((x) => x.id === 'gmail'); r0.options = { ...(r0.options || {}), ...options }; });
   if (own) await OMF.createOldMailFiles({ dir: path.join(dir, 'channels') }).oldMailWrite('gmail', OMR.stateNew(), { land: true });   // THE START stands in: one state
@@ -119,19 +127,19 @@ const close = (h) => { try { h.e2.stop(); } catch { } };
 const ESRC = engineSource(REPO);
 const MK = mutantCopies('old-mail-wiring', REPO);
 const SWITCH = "    if (stopped || !oldMail || oldMailOn !== true || indexHeld()) return { off: true, driver: !!oldMail };\n";
-const NOTE = "      if (by === 'owner' && oldMail && oldMailAdapter(rec)) oldMail.noteCall(adapterId);   // U3c unit B (B6): a PERSON's own read goes at once and is counted in the run's minute\n";
+const NOTE = "      if (by === 'owner' && oldMail && oldMailAdapter(rec)) oldMail.noteCall(adapterId, OLD_MAIL_OPEN_WORST);   // U3c unit B (B6; r11290 M1): a PERSON's own read goes at once and is counted in the run's minute AT ITS WORST, before it goes\n";
 const ASYNC_VERDICT = "      const verdictOf = (m) => ProcIdentity.tokenVerdicts([{ pid: m.pid, token: m.start, bootId: m.bootId }]).then((a) => a[0]);   // B5: off the loop\n";
 ok([SWITCH, NOTE, ASYNC_VERDICT].every((x) => ESRC.split(x).length === 2), 'control setup: the switch\'s read, a person\'s read noted and the asynchronous verdict are present ONCE each in the engine');
 const ENG_noSwitch = MK.load('src/server/channels-engine.js', ESRC.replace(SWITCH, () => "    if (stopped || !oldMail || indexHeld()) return { off: true, driver: !!oldMail };\n"), 'switch-not-read');
-const ENG_noNote = MK.load('src/server/channels-engine.js', ESRC.replace(NOTE, () => ''), 'person-read-not-counted');
+const ENG_noNote = MK.load('src/server/channels-engine.js', ESRC.replace(NOTE, () => NOTE.replace('oldMail.noteCall(adapterId, OLD_MAIL_OPEN_WORST)', 'oldMail.noteCall(adapterId)')), 'person-open-noted-one');   // r11290 M1's red: the open noted as ONE call
 
 try {
 // ═══ ① THE SWITCH OFF ═══
 console.log('① the switch off: the driver made, a state standing — no call to the provider, nothing kept');
 {
-  const offLeg = async (eng, tag) => { const h = await rig(tag, { on: false, eng }); const c0 = h.calls.length; const t = await ticks(h, 4); const out = { t: t[0], reads: threadReads(h.calls, c0).length, kept: await keptOf(h.e2, 'm-old-1') }; close(h); return out; };
+  const offLeg = async (eng, tag) => { const h = await rig(tag, { on: false, eng }); const c0 = h.calls.length; const t = await ticks(h, 4); const out = { t: t[0], reads: vendorCalls(h.calls, c0).length, kept: await keptOf(h.e2, 'm-old-1') }; close(h); return out; };   // r11290 Q6: EVERY call to the vendor's host, not thread reads alone
   const off = await offLeg(ENG, 'off'), red = await offLeg(ENG_noSwitch, 'off-red');
-  ok(off.t.off === true && off.t.driver === true && off.reads === 0 && off.kept === null, `THE SWITCH OFF: the driver is made (${J(off.t)}) and NOTHING asks — ${off.reads} reads of the conversation, nothing kept`);
+  ok(off.t.off === true && off.t.driver === true && off.reads === 0 && off.kept === null, `THE SWITCH OFF: the driver is made (${J(off.t)}) and NOTHING asks — ${off.reads} calls of any kind to Gmail's host, nothing kept`);
   ok(red.reads >= 1 && red.kept !== null, `RED (a switch not read): the run asks while its switch is off — ${red.reads} read(s), a part kept`);
 }
 
@@ -183,19 +191,19 @@ console.log('④ B6 a person\'s own open goes at once and is counted in the run\
     const h = await rig(tag, { eng, msgs: [mail('m-old-1', T0 - 3 * 86400e3), mail('m-old-2', T0 - 2 * 86400e3, { conv: CONV2 })] });   // two conversations: two asks
     const first = await tick1(h);   // the run's first ask (its one call told)
     const c0 = h.calls.length;
-    const opens = [];
-    for (let i = 0; i < 3; i++) opens.push(await h.e2.attachment('gmail', CONV, 'part:2', { msg: 'm-old-1', retry: true }));   // a person opens a file of the mail, three times: each goes to the vendor at once
+    const open = await h.e2.attachment('gmail', CONV, 'part:2', { msg: 'm-old-1', retry: true });   // a person opens the mail's file — Gmail serves it by its attachment id: the message's read, then the part's
     const went = vendorCalls(h.calls, c0).length;
     h.pace.t += 600e3;   // the pace's bucket full again: only the run's minute can hold its next ask
     const next = await tick1(h);
     close(h);
-    return { first, went, next, opens: opens.map((o) => (o && o.ok) || (o && o.code)) };
+    return { first, went, next, open: (open && open.ok) || (open && open.code), m0: first.minute, m1: next.minute };
   };
   const real = await openLeg(ENG, 'open'), red = await openLeg(ENG_noNote, 'open-red');
   const askedNext = (v) => (v.seen || []).some((s) => s.asked !== undefined);
   const waitedNext = (v) => (v.seen || []).some((s) => s.wait === 'hub-minute');
-  ok(real.went >= 3 && waitedNext(real.next) && !askedNext(real.next), `A PERSON's OWN OPENS go at once (${real.went} calls to the provider, nothing waits behind the run) and are counted in the run's minute: its next ask WAITS (${J(real.next)})`, real);
-  ok(askedNext(red.next), `RED (a person's open not counted): the run asks again in the same minute (${J(red.next)})`, red);
+  ok(real.went === 2 && real.open === true && waitedNext(real.next) && !askedNext(real.next) && real.m1 - real.m0 >= real.went,
+    `M1 A PERSON's OWN OPEN goes at once (${real.went} calls to the provider: the message, then the part by its id) and is counted at its WORST before it goes (the minute ${real.m0} → ${real.m1}): the run's next ask WAITS (${J(real.next)})`, real);
+  ok(askedNext(red.next), `RED (the open noted as ONE call — d86e13eb6): the run asks again in the same minute (${J(red.next)}) — with its live read, a seventh call`, red);
 }
 
 // ═══ ⑤ B1: ONE DRIVER A PROCESS, ACROSS ENGINES ═══
@@ -232,15 +240,40 @@ console.log('⑦ B5 the engine hands the driver the asynchronous verdict and rea
     'the owner\'s verdict through proc-identity\'s ASYNCHRONOUS door (one listing off the loop where there is no /proc); this hub\'s mark read from the kernel\'s /proc, else one listing — no synchronous child');
 }
 
-// ═══ ⑧ THE LABELS SCOPE (r11190 4) ═══
-console.log('⑧ the labels scope: ONE listing a start of the driver, counted in its minute; the thread judged by the listed ids');
+// ═══ ⑧ THE LABELS SCOPE (r11190 4; r11290 M2 / M3 / Q4) ═══
+console.log('⑧ the scope: ONE meaning, the adapter\'s; the labels listing once, at the step; a name not found holds; a query scope held before a read');
 {
-  const h = await rig('labels', { options: { scope: 'labels', labels: 'Receipts' }, labels: ['Label_7'], labelList: [{ id: 'Label_7', name: 'Receipts' }, { id: 'Label_9', name: 'Work' }] });
-  const c0 = h.calls.length;
-  const t = await ticks(h, 8);
-  const lists = vendorCalls(h.calls, c0).filter((c) => c.path === '/labels').length, kept = await keptOf(h.e2, 'm-old-1');
-  close(h);
-  ok(lists === 1 && t[0].seen && t[0].seen.some((x) => x.listed === true) && !!kept, `the labels scope: the account's labels listed ONCE (${lists} listing in eight ticks, the first tick's one call), its thread judged by the listed ids — in, kept`, { lists });
+  const scopeLeg = async (tag, options, labelList, labels) => {
+    const h = await rig(tag, { options, labels, labelList });
+    const c0 = h.calls.length;
+    const t = await ticks(h, 8);
+    const calls = vendorCalls(h.calls, c0), st = stateOf(h.dir), kept = await keptOf(h.e2, 'm-old-1');
+    close(h);
+    return { lists: calls.filter((c) => c.path === '/labels').length, reads: calls.filter((c) => c.path.startsWith('/threads/')).length, kept: !!kept,
+      prepared: t.some((x) => (x.seen || []).some((y) => y.prepared === true)), waits: [...new Set(t.flatMap((x) => (x.seen || []).map((y) => y.wait).filter(Boolean)))], ends: st && st.rows ? Object.values(st.rows).map((r) => r.end) : [] };
+  };
+  const listed = await scopeLeg('labels', { scope: 'labels', labels: 'Receipts' }, [{ id: 'Label_7', name: 'Receipts' }, { id: 'Label_9', name: 'Work' }], ['Label_7']);
+  const blank = await scopeLeg('labels-blank', { scope: 'labels', labels: '' }, [{ id: 'Label_7', name: 'Receipts' }], ['INBOX']);
+  const spelled = await scopeLeg('labels-spelled', { scope: 'labels', labels: 'work stuff' }, [{ id: 'Label_5', name: 'Work Stuff' }], ['Label_5']);
+  const missing = await scopeLeg('labels-missing', { scope: 'labels', labels: 'Nowhere' }, [{ id: 'Label_7', name: 'Receipts' }], ['Label_7']);
+  const query = await scopeLeg('scope-query', { scope: 'query', query: 'from:parking.example' }, [], ['INBOX']);
+  ok(listed.lists === 1 && listed.prepared && listed.kept, `THE LABELS SCOPE: ONE listing in eight ticks, asked at the step's own door (prepared), the thread judged by the listed ids — kept`, listed);
+  ok(blank.lists === 0 && blank.kept && !blank.ends.includes('outside'), `M3 a BLANK labels field is the inbox, as the sync reads it — no listing, the inbox thread kept (never «outside»)`, blank);
+  ok(spelled.lists === 1 && spelled.kept, `M3 a name written the way the sync accepts it («work stuff» for the label «Work Stuff») is found — kept`, spelled);
+  ok(missing.lists === 1 && missing.reads === 0 && !missing.kept && missing.ends.length === 0 && missing.waits.includes('labels-not-found'), `M3 a name the listing does not find HOLDS by name («labels-not-found») before any read — never «outside», no end written`, missing);
+  ok(query.lists === 0 && query.reads === 0 && query.waits.includes('scope-query'), `Q4 a query scope (the run can only hold it) is held BEFORE a vendor read is spent («scope-query»)`, query);
+}
+
+// ═══ ⑩ r11290 M4: A PAGE SAYS HOW FAR IT WALKED ═══
+console.log('⑩ M4 forty conversations with no old mail ahead (more than a page): the run walks past them; the end only when the order is exhausted');
+{
+  const PASS = "    if (!out.length && walked !== null && i < order.length) out.push({ id: oldMailIdOf(walked, ''), keptPart: true });\n";
+  ok(ESRC.split(PASS).length === 2, 'control setup: the page\'s pass-by entry is present once in the engine');
+  const ENG_noPass = MK.load('src/server/channels-engine.js', ESRC.replace(PASS, () => ''), 'empty-page-the-end');
+  const farLeg = async (eng, tag) => { const h = await rig(tag, { eng, emptyConvs: 40 }); await ticks(h, 8); const k1 = await keptOf(h.e2, 'm-old-1'); const st = stateOf(h.dir); close(h); return { kept: !!k1, written: !!(st && st.written), state: st && { firstDone: st.firstDone, kept: st.kept } }; };
+  const real = await farLeg(ENG, 'far'), red = await farLeg(ENG_noPass, 'far-red');
+  ok(real.kept && real.written, `M4 the run walks past forty conversations with no old mail (a page holds 32) and keeps the old mails behind them; its end written only when the order is exhausted`, real);
+  ok(!red.kept && red.written, `RED (d86e13eb6: an empty page read as the end): the run ENDS after the first page — the old mails behind it never offered`, red);
 }
 
 // ═══ ⑨ THE LANDING HANDS THE BUDGET (r11190, required) ═══
@@ -271,6 +304,6 @@ console.log('⑨ the landing hands the budget: with no limit set nothing is ever
     `WITH A NUMBER SET the run lands nothing while it stands (${J(t[0])}); the kept texts sit in the SAME bounded cache as every kept attachment (${real.usage.files} files, ${real.usage.bytes} bytes counted toward the account's limit)`);
 }
 
-for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 3, label: '' })) ok(x.pass, x.name, x.detail);
+for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 4, label: '' })) ok(x.pass, x.name, x.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 report();

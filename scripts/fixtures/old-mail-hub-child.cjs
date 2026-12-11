@@ -34,4 +34,6 @@ process.stdin.on('data', async (b) => {
     }
   }
 });
+// r11290 Q1: its input closed (the leg ended, on any way out) — it ends too, never left standing
+process.stdin.on('end', () => { try { R.close(); } catch { } try { w.stop(); } catch { } process.exit(0); });
 process.stdout.write('ready\n');

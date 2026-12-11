@@ -449,6 +449,11 @@ function effectiveOptions(options) {
  *  record from before the scope option (or an API caller that sets only
  *  `query`) keeps its own query. The dialog restores the query's default
  *  when the owner picks Inbox. */
+/** U3c unit B's cure (主开发 r11290 M3): THE LABELS FIELD as the sync reads it — split on commas, trimmed, empty names dropped (queryOf's
+ *  own split) — and a NAME's key as the sync's query spells it (spaces to «-», quotes and brackets dropped; Gmail matches label names
+ *  without regard to case): the run compares names by this key, never by exact text */
+function labelNamesOf(options) { return String((options && options.labels) || '').split(',').map((x) => x.trim()).filter(Boolean); }
+function labelKey(name) { return String(name).trim().replace(/\s+/g, '-').replace(/["()]/g, '').toLowerCase(); }
 function queryOf(options) {
   const o = options || {};
   const q = String(o.query || '').trim();
@@ -2190,9 +2195,21 @@ function create(record = {}, deps = {}) {
     async labelIdsOf(names) {
       const r0 = refreshCalls;
       const d = await api('/labels', { what: 'gmail labels' });
-      const want = new Set((Array.isArray(names) ? names : []).map((n) => String(n).trim().toLowerCase()).filter(Boolean));
-      const ids = (d && Array.isArray(d.labels) ? d.labels : []).filter((l) => l && l.id != null && want.has(String(l.name || '').trim().toLowerCase())).map((l) => String(l.id));
-      return { ids, calls: 1 + (refreshCalls - r0) };
+      const byKey = new Map((d && Array.isArray(d.labels) ? d.labels : []).filter((l) => l && l.id != null).map((l) => [labelKey(l.name || ''), String(l.id)]));
+      const want = (Array.isArray(names) ? names : []).map(String).filter((n) => n.trim());
+      const ids = [...new Set(want.map((n) => byKey.get(labelKey(n))).filter(Boolean))];
+      const missing = want.filter((n) => !byKey.has(labelKey(n)));   // r11290 M3: a name the listing does not find is said, never «outside»
+      return { ids, missing, calls: 1 + (refreshCalls - r0) };
+    },
+    /** U3c unit B's cure (主开发 r11290 M3): THE SCOPE AS THIS ADAPTER READS IT — ONE meaning of the account's options, the sync's: its
+     *  kind (scopeOf), and for the labels scope the names as queryOf splits them; an EMPTY labels field is the inbox (queryOf reads it as
+     *  label:INBOX) → { kind: 'inbox' | 'all' | 'labels' | 'query', names } */
+    oldMailScope() {
+      const o = record.options || {};
+      const kind = scopeOf(o);
+      if (kind !== 'labels') return { kind, names: [] };
+      const names = labelNamesOf(o);
+      return names.length ? { kind: 'labels', names } : { kind: 'inbox', names: [] };
     },
     async liveRead() {
       const r0 = refreshCalls;
