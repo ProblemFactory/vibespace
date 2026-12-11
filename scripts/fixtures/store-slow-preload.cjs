@@ -43,7 +43,8 @@ if (OUT && TAG && require('worker_threads').isMainThread) {
   const series = []; let lastW = new Map();
   const seriesTick = (rows) => { if (!rows) return; const t = Date.now(), pick = rows.filter((r) => r.dirty || r.inflight || (lastW.get(r.file) || 0) !== r.writes); lastW = new Map(rows.map((r) => [r.file, r.writes])); if (pick.length) { series.push({ at: t, rows: pick.map((r) => ({ f: r.file, w: r.writes, d: r.dirty ? 1 : 0, u: r.urgent ? 1 : 0, l: r.later ? 1 : 0, i: r.inflight ? 1 : 0, lane: r.lane, ap: r.appends ? 1 : 0 })) }); if (series.length > 600) series.shift(); } };
   const dump = () => { try { const ws = writerStats(); seriesTick(ws); orig.writeFileSync.call(fs, path.join(OUT, `slow-${TAG}-${process.pid}.json`), JSON.stringify({ at: Date.now(), timeOrigin: performance.timeOrigin, loadedAt, loopStartAt, writer: ws, series, gaps, calls, sites: [...sites.values()].map((r) => ({ ...r, total: +r.total.toFixed(1), max: +r.max.toFixed(1) })) })); } catch { } };
-  setInterval(dump, 1000).unref(); process.on('exit', dump);
+  // r11282 (the 2.369.441 cut's row 3014): the dump's period is a knob — a scene that waits by the writer's record reads it every 100 ms
+  setInterval(dump, Math.max(50, +(process.env.STORE_SLOW_DUMP_MS || 1000))).unref(); process.on('exit', dump);
   // round 3 (law 2): THE CRASH PATH on demand — the suite writes STORE_SLOW_CRASH_FILE; the hub throws out of a callback and
   // the server's own uncaughtException handler runs (its order, its bound)
   const CRASH = process.env.STORE_SLOW_CRASH_FILE;
