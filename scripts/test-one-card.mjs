@@ -585,7 +585,7 @@ const typedInFlight = async (script) => {   // words typed while the Send was in
     ['foryou', 'too_long', 'src/inbox-reply.js', "return { ok: false, code: 'too_long', why: `The reply is"],
     ['foryou', 'no_live_session', 'src/routes/user-todos-reply.js', "const code = r && r.code === 'no_session' ? 'no_live_session' : (r && r.code) || 'send_failed';"],
     ['foryou', 'not_chat', 'src/server/user-input.js', "if (!(session.pty && session.mode === 'chat')) return { ok: false, code: 'not_chat'"],
-    ['foryou', 'send_failed', 'src/server/user-input.js', "return { ok: false, code: 'send_failed', error: 'the session did not accept the message: '"],
+    ['foryou', 'send_failed', 'src/server/user-input.js', "return { ok: false, code: 'send_failed', error: 'writing to the session failed: '"],
     ['foryou', 'send_failed', 'src/routes/user-todos-reply.js', ": { error: e.message, code: 'send_failed' }"],
     ['foryou', 'resume_failed', 'src/routes/user-todos-reply.js', "if (!o || !o.ok) return fail(res, 'resume_failed',"],
     ['foryou', 'decision_row', 'src/user-todos.js', "{ code: 'decision_row',"],

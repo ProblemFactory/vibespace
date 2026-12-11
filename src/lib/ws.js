@@ -10,6 +10,18 @@ const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go', 'history-at'
 const REFUSED_MIN = 1048576;   // row B-e351 (r10237 (2)): only a frame of a megabyte or more is ever taken for the one the hub closed the socket for as too large
 const wireText = (d) => JSON.stringify(d && (d.type === 'attach' || d.type === 'create') && !d.caps ? { ...d, caps: ATTACH_CAPS } : d);   // C3 (r8894): a CREATE carries them too — the creating page's entry is the conversation's first client, and it never re-attaches while it lives
 
+/** Is this `error` frame a refusal of ONE action (vs. "this session is gone")? THE ONE TEST (主开发 r11186 F4, r11325 G2): the chat
+ *  view's error road (src/lib/chat-view.js), the opening's attach waiter (src/lib/session-lifecycle.js, through chat-view) and this
+ *  socket's count of attaches in flight all ask it — one function, both sides */
+const SCOPED_REFUSAL_CODES = new Set([
+  'input-rejected',        // chat-input refused (size / frame-file capability)
+  'not-codex-chat',        // a codex-only action on a non-codex or dead-chat session
+  'queue-op-unsupported',  // the harness has no such input-queue operation
+]);
+function isScopedRefusal(msg) {
+  return msg?.scope === 'action' || (!!msg?.code && SCOPED_REFUSAL_CODES.has(msg.code));
+}
+
 class WsManager {
   constructor() {
     this.ws = null; this.handlers = new Map(); this.globalHandlers = []; this.pending = [];
@@ -43,7 +55,7 @@ class WsManager {
       // window, not tail(50)) — frame length + record count, 32 entries; read by
       // test-chat-paging's first-paint legs and the incident capture
       // (+ chunk D: whether it carried a slab at all, and how many ops a held resume replayed)
-      if ((d.type === 'attached' || (d.type === 'error' && d.scope !== 'action')) && d.sessionId) this._attachInFlight.delete(d.sessionId);   // 主开发 r11186 F4: a refusal of one action answers no attach
+      if ((d.type === 'attached' || (d.type === 'error' && !isScopedRefusal(d))) && d.sessionId) this._attachInFlight.delete(d.sessionId);   // 主开发 r11186 F4 / r11325 G2: a refusal of one action answers no attach — the opening's own test
       if (d.type === 'attached') { try { const r = (window.__vsAttachFrames = window.__vsAttachFrames || []); r.push({ sid: d.sessionId, len: e.data.length, n: Array.isArray(d.messages) ? d.messages.length : 0, slab: Array.isArray(d.messages), held: d.slab === 'held', replay: Array.isArray(d.replay) ? d.replay.length : 0, total: d.totalCount || 0, t: Date.now() }); if (r.length > 32) r.shift(); } catch { } }
       this.heard(d);
     };
@@ -192,4 +204,4 @@ class WsManager {
   _notifyState(connected) { const live = this._stateListeners; for (const h of [...live]) if (live.includes(h)) h(connected); }
 }
 
-export { WsManager, ATTACH_CAPS, wireText };
+export { WsManager, ATTACH_CAPS, wireText, isScopedRefusal };

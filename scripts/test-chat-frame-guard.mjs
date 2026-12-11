@@ -505,7 +505,7 @@ setInterval(() => {}, 1e3);
   // 'ended-during-attach', whose session really is gone — test-queue-steer ⑦
   // drives both meanings functionally). Order is asserted INSIDE the handler:
   // position in the file is meaningless for class methods.
-  const scopedSet = /const SCOPED_REFUSAL_CODES = new Set\(\[([\s\S]*?)\]\);/.exec(cv)?.[1] || '';
+  const scopedSet = /const SCOPED_REFUSAL_CODES = new Set\(\[([\s\S]*?)\]\);/.exec(fs.readFileSync(path.join(REPO, 'src/lib/ws.js'), 'utf8'))?.[1] || '';   // 主开发 r11325 G2: the ONE test lives in the socket's leaf; chat-view imports it
   ok(verdictOf(/'input-rejected'/.test(scopedSet)), 'chat-view renders coded input refusals in-chat (no read-only flip)');
   const errBody = /_onSessionError\(msg\) \{([\s\S]*?)\n  \}/.exec(cv)?.[1] || '';
   ok(!!errBody && errBody.indexOf('isScopedRefusal(msg)') >= 0 && errBody.indexOf('isScopedRefusal(msg)') < errBody.indexOf('_tryViewOnlyRescue'), 'refusal branch runs BEFORE the attach-failure rescue');

@@ -42,6 +42,9 @@
 //      twice; the connection-lost road then a refusal); the caret only in the box the person is in; three pictures during an open
 //      edit wait out of the tray and come in when it closes; the edit cancelled after a stash; the three first-words lines — each
 //      with its red
+//   §9 also (主开发 r11325): G1 a send whose write failed leaves nothing that says it went (the real sender; RED this tip's order);
+//      G2 one test of a scoped refusal on both sides (RED this tip's count); G3 a refused press never reads as a «message», for each
+//      reason with the hub's own words; pictures given back alone say where they are (REDS this tip's words)
 import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -860,6 +863,7 @@ say('— §9 the page\'s door');
       openClock: () => clock.now, PAGE_START: 0, lateFocus: (v) => { if (v && typeof v.focus === 'function') v.focus(); return true; },
       showToast: (m, o) => said.push([m, o && o.type]),
       sendRefusedWords: new Function('t', 'return ' + (() => { const cv0 = read('src/lib/chat-view.js'), a = cv0.indexOf('function sendRefusedWords(m) {'); return cv0.slice(a, cv0.indexOf('\n}\n', a) + 2); })())(T),
+      pressRefusedWords: new Function('t', 'return ' + (() => { const cv0 = read('src/lib/chat-view.js'), a = cv0.indexOf('function pressRefusedWords(m) {'); return cv0.slice(a, cv0.indexOf('\n}\n', a) + 2); })())(T),   // 主开发 r11325 G3
       showConfirmDialog: (o) => { said.push(['confirm', o]); return view._yes === 'hold' ? new Promise((res) => { held = res; }) : Promise.resolve(view._yes); } });
   const reqs = [];
   const view = new V();
@@ -1073,7 +1077,7 @@ say('— §9 the page\'s door');
   if (box.refusedSend('mB') !== null) bad.push('view:a-landed-send-is-never-given-back');
   box._sentAwaiting.set('mP', { text: '', attachments: [{ mediaType: 'image/png', base64: 'AAAA' }] }); said.length = 0;
   view._sayRefusedSend(box.refusedSend('mP'), 9);
-  if (box._attachments.length !== 1 || !said.some((x) => /it is back in the box/.test(x[0]))) bad.push('view:a-refused-send-brings-its-pictures-back');
+  if (box._attachments.length !== 1 || !said.some((x) => /^A rewind is on its way — your message was not sent; its pictures are back in the tray\. Send it after/.test(x[0]))) bad.push('view:a-refused-send-brings-its-pictures-back');   // 主开发 r11325 G3: pictures alone say where they are, never «back in the box»
   box._attachments = [{ mediaType: 'image/png', base64: 'NEW1' }]; box._textarea.value = 'new typing'; box._sentAwaiting.set('mQ', { text: 'old words', attachments: [{ mediaType: 'image/png', base64: 'BBBB' }] }); said.length = 0;
   view._sayRefusedSend(box.refusedSend('mQ'), 9);
   if (box._attachments.length !== 2 || box._attachments[0].base64 !== 'NEW1' || box._attachments[1].base64 !== 'BBBB' || box._textarea.value !== 'old words\n\nnew typing') bad.push('view:a-refused-send-pictures-come-back-after-the-new-ones');
@@ -1169,12 +1173,13 @@ say('— §9 the page\'s door');
     // M2 A PRESS THAT IS NOT TYPING (Compact now — an entry with no words; src/lib/chat-renderers.js onSendText('/compact'), the one such
     // press on this road) refused by name is SAID, once, by the window that pressed, its button given back. RED: this tip (nothing said)
     const SRW = new Function('t', 'return ' + sl(CVT, 'function sendRefusedWords(m) {', '\n}\n') + '\n}')(T);
-    const vDeps = { backendFeatureCaps: metaCaps, rewindPointOf: door.rewindPointOf, rewindPlanOf: door.rewindPlanOf, rewindAnswerOf: door.rewindAnswerOf, t: T, REWIND_LIFE_MS: door.REWIND_LIFE_MS, POINT_FIELDS: door.POINT_FIELDS, REWIND_REQUEST_PREFIX: door.REWIND_REQUEST_PREFIX, textOf: door.textOf, setTimeout: stubSet, clearTimeout: stubClear, sessionStorage: store, openClock: () => clock.now, PAGE_START: 0, lateFocus: () => true, showToast: (m, o) => said.push([m, o && o.type]), showConfirmDialog: () => Promise.resolve(false), sendRefusedWords: SRW };
+    const PRW = new Function('t', 'return ' + sl(CVT, 'function pressRefusedWords(m) {', '\n}\n') + '\n}')(T);   // 主开发 r11325 G3: a press's own words
+    const vDeps = { backendFeatureCaps: metaCaps, rewindPointOf: door.rewindPointOf, rewindPlanOf: door.rewindPlanOf, rewindAnswerOf: door.rewindAnswerOf, t: T, REWIND_LIFE_MS: door.REWIND_LIFE_MS, POINT_FIELDS: door.POINT_FIELDS, REWIND_REQUEST_PREFIX: door.REWIND_REQUEST_PREFIX, textOf: door.textOf, setTimeout: stubSet, clearTimeout: stubClear, sessionStorage: store, openClock: () => clock.now, PAGE_START: 0, lateFocus: () => true, showToast: (m, o) => said.push([m, o && o.type]), showConfirmDialog: () => Promise.resolve(false), sendRefusedWords: SRW, pressRefusedWords: PRW };
     const actLaw = (V2) => { const b = fresh(); b._sentAwaiting.set('mA', { text: '', attachments: [], action: true }); const btn = { disabled: true }; const v = Object.assign(new V2(), { _chatInput: b, _messageList: { querySelectorAll: () => [btn] } }); said.length = 0; const put = v._giveRefusedBack({ code: 'send-refused', reason: 'no_session', msgId: 'mA', error: 'x' }); return { put, said: said.map((x) => x[0]), kinds: said.map((x) => x[1]), btnDisabled: btn.disabled }; };
     const al = actLaw(V);
     ok(al.put === 'action' && al.said.length === 1 && al.said[0] === 'This conversation is not running here any more. Nothing was done.' && al.kinds[0] === 'error' && al.btnDisabled === false,
       `§9 r11186 M2: «Compact now» refused by name — said ONCE («${al.said[0]}»), its button given back`, JSON.stringify(al));
-    const ar = actLaw(liftText(anchored(CVT, "    if (put === 'action' && msg.code === 'send-refused') showToast(sendRefusedWords(msg) + ' ' + t('Nothing was done.'), { type: 'error' });   // 主开发 r11186 M2: a press that is not typing (Compact now) is said too — once, by the window that pressed\n", '', 'the press refused in silence'), '  _rewindFromMessage(msg) {', '  // Fork a new session from a specific assistant message (the chat fork button).', vDeps));
+    const ar = actLaw(liftText(anchored(CVT, "    if (put === 'action' && msg.code === 'send-refused') showToast(pressRefusedWords(msg) + ' ' + t('Nothing was done.'), { type: 'error' });   // 主开发 r11186 M2: a press that is not typing (Compact now) is said too — once, by the window that pressed\n", '', 'the press refused in silence'), '  _rewindFromMessage(msg) {', '  // Fork a new session from a specific assistant message (the chat fork button).', vDeps));
     ok(ar.said.length === 0 && ar.btnDisabled === false, `RED (this tip: the button back, nothing said): ${JSON.stringify(ar)}`);
     // F1 THE PICTURES COME BACK WHEN THE EDIT ENDS, AND ONLY THEN — the real methods (the edit's open, cancel, save answered, row dropped,
     // row switch), each exit run: a refused send's picture given back during an open edit waits; it comes into the tray only when no edit
@@ -1203,20 +1208,20 @@ say('— §9 the page\'s door');
     // reconnect gives the picture back, never the words twice. RED: this tip's road (the entry dropped — the picture lost)
     const deadPics = (Cls) => { const b = fresh(Cls); b._element = { classList: { toggle() { } } }; b.hideTyping = () => { }; b._sentAwaiting.set('mX', { text: 'X', attachments: [{ base64: 'PX' }] }); b._pendingSend = { text: 'X', msgId: 'mX' }; b.setDisconnected(true); const second = b.refusedSend('mX'); return { value: b._textarea.value, second, pics: tray(b) }; };
     const dp = deadPics(dlClass(CIT)), dpr = deadPics(dlClass(anchored(CIT, "      }) === 'restored' && this._wordsGivenBack(sentId);   // r6573 (1), r11186 F2: the words never twice, the pictures still", "      }) === 'restored' && sentId && this._sentAwaiting && this._sentAwaiting.delete(sentId);", "this tip's dead-link road")));
-    ok(dp.value === 'X' && dp.second === 'restored' && dp.pics === 'PX', '§9 r11186 F2: a send with a picture the connection lost — its words back once («X»), its picture kept and given back by the refusal after the reconnect', J(dp));
+    ok(dp.value === 'X' && dp.second === 'pictures' && dp.pics === 'PX', '§9 r11186 F2: a send with a picture the connection lost — its words back once («X»), its picture kept and given back by the refusal after the reconnect, said as pictures back in the tray (r11325 G3)', J(dp));
     ok(dpr.second === null && dpr.pics === '-', `RED (this tip: the entry dropped with the words): the picture lost (${J(dpr)})`);
     // F4 A FRAME SCOPED TO AN ACTION IS NO OPENING's ANSWER: a second window still opening never takes another window's refused send for
     // its attach's answer (the waiter's own condition, read from src/lib/session-lifecycle.js and run; the socket's in-flight count in
     // src/lib/ws.js the same). REDS: this tip's two conditions
-    const SR = new Function(`${sl(CVT, 'const SCOPED_REFUSAL_CODES = new Set([', '\n/** row B-437e')}\n${sl(CVT, 'function isScopedRefusal(msg) {', '\n}\n')}\n}\nreturn isScopedRefusal;`)();
+    const SLT = read('src/lib/session-lifecycle.js'), WSJ = read('src/lib/ws.js');
+    const SR = new Function(`${sl(WSJ, 'const SCOPED_REFUSAL_CODES = new Set([', '\nclass WsManager {')}\nreturn isScopedRefusal;`)();   // 主开发 r11325 G2: the ONE test, in src/lib/ws.js
     const condOf = (line, end) => { const a = line.indexOf('if (') + 4; return line.slice(a, line.indexOf(end, a)); };
     const waiter = (src) => new Function('msg', 'serverId', 'isScopedRefusal', `return !!(${condOf(src.split('\n').find((l) => l.includes("(msg.type === 'error') && msg.sessionId === serverId")), ') {')});`);
-    const inflight = (src) => new Function('d', `return !!(${condOf(src.split('\n').find((l) => l.includes('this._attachInFlight.delete(d.sessionId)')), ') this._attachInFlight')});`);
-    const SLT = read('src/lib/session-lifecycle.js'), WSJ = read('src/lib/ws.js');
+    const inflight = (src) => { const f = new Function('d', 'isScopedRefusal', `return !!(${condOf(src.split('\n').find((l) => l.includes('this._attachInFlight.delete(d.sessionId)')), ') this._attachInFlight')});`); return (d) => f(d, SR); };
     const refusedFrame = { type: 'error', code: 'send-refused', scope: 'action', reason: 'no_session', sessionId: 's-1', msgId: 'mZ' }, goneFrame = { type: 'error', sessionId: 's-1', error: 'Session not found' };
     const w1 = [waiter(SLT)(refusedFrame, 's-1', SR), waiter(SLT)(goneFrame, 's-1', SR), inflight(WSJ)(refusedFrame), inflight(WSJ)(goneFrame), inflight(WSJ)({ type: 'attached', sessionId: 's-1' })];
     ok(J(w1) === J([false, true, false, true, true]), '§9 r11186 F4: a refused send of another window is no opening\'s answer (the waiter keeps waiting) and answers no attach in flight; a «gone» frame still is both', J(w1));
-    const w0 = [waiter(anchored(SLT, "      if ((msg.type === 'error') && msg.sessionId === serverId && !isScopedRefusal(msg)) {   // 主开发 r11186 F4: a refusal of ONE action (another window's send) is not this opening's answer", "      if ((msg.type === 'error') && msg.sessionId === serverId) {", "this tip's waiter"))(refusedFrame, 's-1', SR), inflight(anchored(WSJ, "      if ((d.type === 'attached' || (d.type === 'error' && d.scope !== 'action')) && d.sessionId) this._attachInFlight.delete(d.sessionId);   // 主开发 r11186 F4: a refusal of one action answers no attach", "      if ((d.type === 'attached' || d.type === 'error') && d.sessionId) this._attachInFlight.delete(d.sessionId);", "this tip's count"))(refusedFrame)];
+    const w0 = [waiter(anchored(SLT, "      if ((msg.type === 'error') && msg.sessionId === serverId && !isScopedRefusal(msg)) {   // 主开发 r11186 F4: a refusal of ONE action (another window's send) is not this opening's answer", "      if ((msg.type === 'error') && msg.sessionId === serverId) {", "this tip's waiter"))(refusedFrame, 's-1', SR), inflight(anchored(WSJ, "      if ((d.type === 'attached' || (d.type === 'error' && !isScopedRefusal(d))) && d.sessionId) this._attachInFlight.delete(d.sessionId);   // 主开发 r11186 F4 / r11325 G2: a refusal of one action answers no attach — the opening's own test", "      if ((d.type === 'attached' || d.type === 'error') && d.sessionId) this._attachInFlight.delete(d.sessionId);", "this tip's count"))(refusedFrame)];
     ok(J(w0) === J([true, true]), `RED (this tip): another window's refused send taken for the opening's answer and an attach's (${J(w0)})`);
     // F5 + F6 THE NEW FRAME THROUGH THE REAL HANDLER, end to end (chat-view _onSessionError, the real method, on the view): ONE toast, no
     // second line, no read-only, no rescue; the typing line hidden only in the window that sent it. RED: the route's `return` removed
@@ -1230,6 +1235,84 @@ say('— §9 the page\'s door');
       '§9 r11186 F5/F6: the frame through the REAL _onSessionError — in the window that sent it: the words back, ONE toast, no second line, no rescue, no read-only, its typing line hidden; in another window of the conversation: nothing at all, its typing line kept', J([e1, e2]));
     const e0 = endToEnd(onErr(anchored(CVT, "      if (msg.code === 'send-refused') { if (this._giveRefusedBack(msg)) this._hideTyping(); return; }", "      if (msg.code === 'send-refused') { if (this._giveRefusedBack(msg)) this._hideTyping(); return; }".replace(' return; }', ' }'), 'the route without its return')), true);
     ok(e0.lines === 1, `RED (the route's return removed): a second line under the toast (${J(e0)})`);
+    // ── 主开发 r11325 (the next piece on 799af9ca0: G1, G2, G3) ──
+    // G1 A SEND THAT DID NOT GO LEAVES NOTHING BEHIND THAT SAYS IT WENT: the REAL sender (src/server/user-input.js), a person's «/compact»
+    // into a conversation whose write throws (send_failed) — not set running, no request stamped sent, the loop breaker untouched,
+    // «Compacting context…» told to no window, a Stop's SIGINT fallback still armed; the same send that WENT does each. The frame's
+    // adapter is a stand-in (the door's order is the law, not the frame). RED: this tip's order (all done ahead of the write)
+    const NodeModule = require('module');
+    const compileUI = (src) => { const filename = path.join(REPO, 'src/server/user-input.js'); const m = new NodeModule(filename, null); m.filename = filename; m.paths = NodeModule._nodeModulePaths(path.dirname(filename)); m._compile(src, filename); return m.exports; };
+    const g1Send = (create, throws) => {
+      const told = [], recovered = [], stopFallback = { armed: true };
+      const s = { mode: 'chat', backend: 'claude', pty: { write() { } }, buffer: '', _isStreaming: false, _turnState: 'idle', _turnOpenSaidAt: 7, _interruptTimer: stopFallback };
+      const sender = create({ activeSessions: new Map([['g1', s]]), adapterRegistry: { get: () => ({ formatChatInput: (text, id) => ({ stdinPayload: JSON.stringify({ type: 'user', text, id }), userMsg: null }) }) }, BUFFERS_DIR: os.tmpdir(),
+        broadcastToSession: (x, id, m) => told.push(`${m.type}:${m.kind || ''}`), feedLive() { }, autoResume: { noteRecovered: (id, why) => recovered.push(why) }, reattachLocalPty: () => false, ptyQuietSince: () => false, log() { },
+        writeSessionInput: () => { if (throws) throw new Error('EPIPE'); } });
+      const r = sender.send('g1', '/compact', { msgId: 'mG1' });
+      return { code: r.ok ? 'ok' : r.code, error: r.error || null, running: !!s._isStreaming, kind: s._streamingKind || null, told: told.join(), recovered: recovered.length, requestOut: !!s._lastRequestOutAt, turnSaid: s._turnOpenSaidAt ?? null, localMark: '_lastSendLocal' in s, stopFallback: s._interruptTimer === stopFallback ? 'armed' : 'cancelled' };
+    };
+    const g1 = [g1Send(createUserInputSender, true), g1Send(createUserInputSender, false)];
+    ok(J(g1[0]) === J({ code: 'send_failed', error: 'writing to the session failed: EPIPE', running: false, kind: null, told: '', recovered: 0, requestOut: false, turnSaid: 7, localMark: false, stopFallback: 'armed' })
+       && J(g1[1]) === J({ code: 'ok', error: null, running: true, kind: 'compacting', told: 'streaming-label:compacting', recovered: 1, requestOut: true, turnSaid: null, localMark: true, stopFallback: 'cancelled' }),
+      '§9 r11325 G1: A SEND THAT DID NOT GO LEAVES NOTHING BEHIND THAT SAYS IT WENT — a person\'s «/compact» whose write throws (send_failed): not running, no request stamped sent, the loop breaker untouched, «Compacting context…» told to no window, a Stop\'s fallback still armed; the same send that went does each', J(g1));
+    const movedG1 = sl(UIT, '    // 主开发 r11325 G1: A SEND THAT DID NOT GO', '    // 主开发 r8941 (1) + r9062 (3)');
+    const tipOrder = anchored(anchored(UIT, movedG1, '', 'G1: done after the write'), '    try { writeSessionInput(session, payloadLine); }', movedG1 + '    try { writeSessionInput(session, payloadLine); }', 'G1: done ahead of the write, as at this tip');
+    const g1r = g1Send(compileUI(tipOrder).createUserInputSender, true);
+    ok(g1r.code === 'send_failed' && g1r.running && g1r.kind === 'compacting' && g1r.told === 'streaming-label:compacting' && g1r.recovered === 1 && g1r.requestOut && g1r.stopFallback === 'cancelled',
+      `RED (this tip's order, all done ahead of the write and none put back): a send that never went left the conversation running, its request stamped sent, the loop breaker cleared, every window told «Compacting context…», a Stop's fallback cancelled (${J(g1r)})`);
+    // G2 ONE TEST, BOTH SIDES: src/lib/ws.js holds the one isScopedRefusal; chat-view imports it (the opening's waiter through it); every
+    // frame — a send refused by name (scope 'action'), the three older coded refusals with no scope, a «gone» frame, an attach that ended
+    // — is judged alike by the waiter and by the socket's count of attaches in flight. RED: this tip's count (by scope alone)
+    const FR = [refusedFrame, ...['input-rejected', 'not-codex-chat', 'queue-op-unsupported'].map((code) => ({ type: 'error', code, sessionId: 's-1', error: 'x' })), goneFrame, { type: 'error', code: 'ended-during-attach', sessionId: 's-1', error: 'x' }];
+    const sides = (inf) => FR.map((f) => [f.code || 'gone', waiter(SLT)(f, 's-1', SR), inf(f)]);
+    const g2 = sides(inflight(WSJ));
+    const oneFn = (WSJ.match(/^function isScopedRefusal\(/gm) || []).length === 1 && /^export \{[^}\n]*\bisScopedRefusal\b[^}\n]*\};?$/m.test(WSJ) && !/function isScopedRefusal\(|SCOPED_REFUSAL_CODES/.test(CVT)
+      && /^import \{ isScopedRefusal \} from '\.\/ws\.js';/m.test(CVT) && /^import \{[^}\n]*\bisScopedRefusal\b[^}\n]*\} from '\.\/chat-view\.js';/m.test(SLT);
+    ok(oneFn && g2.every(([, a, b]) => a === b) && J(g2.map((x) => x[1])) === J([false, false, false, false, true, true]),
+      '§9 r11325 G2: ONE test of a scoped refusal, both sides — src/lib/ws.js holds it, chat-view imports it (the opening\'s waiter through it); the waiter and the socket\'s count of attaches in flight judge every frame alike (a refused send, the three older coded refusals, a «gone» frame, an attach that ended)', J({ oneFn, g2 }));
+    const g2r = sides(inflight(anchored(WSJ, "(d.type === 'error' && !isScopedRefusal(d))", "(d.type === 'error' && d.scope !== 'action')", "this tip's count")));
+    const parted = g2r.filter(([, a, b]) => a !== b).map((x) => x[0]);
+    ok(J(parted) === J(['input-rejected', 'not-codex-chat', 'queue-op-unsupported']), `RED (this tip's count, by scope alone): the two sides part on the older coded refusals — ${J(parted)}: the opening keeps waiting while the socket counts its attach answered`);
+    // G3 WORDS, EACH TRUE. (a) A refused PRESS (Compact now) never reads as a «message» nor asks to «send it» — for each reason the typing
+    // door can answer it with, the hub's OWN words (the real sender run into each state: gone, ending, ended, a terminal, an attach that
+    // failed, a reconnect stopped, reconnecting, no adapter, the write refused), a code not yet named, and a rewind on its way.
+    // REDS: this tip's page words; this tip's hub words under the new page words
+    const hubWords = (create) => { const S = (x) => ({ mode: 'chat', backend: 'claude', pty: { write() { } }, buffer: '', ...x });
+      const states = [['no_session', null], ['not_chat', S({ _ending: true })], ['not_chat', S({ _endState: 'not-proven-gone' })], ['not_chat', S({ mode: 'terminal' })], ['attach_failed', S({ pty: null, _attachFailed: 'no socket' })], ['attach_failed', S({ _ladder: { stopped: 'the master did not answer' } })], ['reconnecting', S({ _ladder: {} })], ['send_failed', S({ backend: 'no-such' })], ['send_failed', S({})]];
+      return states.map(([want, s]) => { const sender = create({ activeSessions: new Map(s ? [['h', s]] : []), adapterRegistry: { get: (b) => (b === 'claude' ? { formatChatInput: (text) => ({ stdinPayload: JSON.stringify({ text }), userMsg: null }) } : null) }, BUFFERS_DIR: os.tmpdir(), broadcastToSession() { }, feedLive() { }, autoResume: null, reattachLocalPty: () => false, ptyQuietSince: () => false, log() { }, writeSessionInput: () => { throw new Error('EPIPE'); } });
+        const r = sender.send('h', '/compact', { msgId: 'mH' }); return { reason: r.code, error: r.error, want }; }); };
+    const HW = hubWords(createUserInputSender);
+    const pressSaid = (V2, frames) => frames.map((f) => { const b = fresh(); b._sentAwaiting.set('mA', { text: '', attachments: [], action: true }); const btn = { disabled: true };
+      const v = Object.assign(new V2(), { _chatInput: b, _messageList: { querySelectorAll: () => [btn] } }); said.length = 0;
+      v._giveRefusedBack(f.code === 'rewind-out' ? { code: 'rewind-out', msgId: 'mA', left: 20 } : { code: 'send-refused', reason: f.reason, msgId: 'mA', error: f.error });
+      return [f.reason || f.code, said.length === 1 ? said[0][0] : `${said.length} said`, btn.disabled]; });
+    const PRESSES = [...HW, { reason: 'brand_new', error: 'the hub\'s words for a code not yet named' }, { code: 'rewind-out' }];
+    const readsAsMessage = (w) => /\bmessage|\bsend it\b/i.test(w);
+    const ps3 = pressSaid(V, PRESSES);
+    ok(HW.every((h) => h.reason === h.want) && ps3.length === 11 && ps3.every(([, w, dis]) => !readsAsMessage(w) && /[Nn]othing was done\./.test(w) && dis === false),
+      '§9 r11325 G3: a refused PRESS (Compact now) never reads as a «message» nor asks to «send it» — for each reason the typing door can answer it with (the hub\'s own words, the real sender run into each state), a code not yet named and a rewind on its way: said ONCE, «nothing was done», its button back', J(ps3));
+    const tipPress = liftText(anchored(anchored(CVT, "showToast(pressRefusedWords(msg) + ' ' + t('Nothing was done.')", "showToast(sendRefusedWords(msg) + ' ' + t('Nothing was done.')", "this tip's press words"),
+      "      : put === 'action' ? t('A rewind is on its way — nothing was done. Press it again after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })   // 主开发 r11325 G3: a press is no «message»\n", '', "this tip's rewind words"),
+      '  _rewindFromMessage(msg) {', '  // Fork a new session from a specific assistant message (the chat fork button).', vDeps);
+    const tp = [...new Set(pressSaid(tipPress, PRESSES).filter(([, w]) => readsAsMessage(w)).map((x) => x[0]))];
+    ok(J(tp) === J(['not_chat', 'reconnecting', 'send_failed', 'brand_new', 'rewind-out']), `RED (this tip's page words): a press read as a «message» or asked to «send it» — ${J(tp)}`);
+    const tipHub = anchored(anchored(UIT, "'this conversation is being ended — nothing was sent to it' };", "'this conversation is being ended — this message was not sent' };", "this tip's ending words"), "error: 'writing to the session failed: ' + e.message };", "error: 'the session did not accept the message: ' + e.message };", "this tip's write words");
+    const th = [...new Set(pressSaid(V, hubWords(compileUI(tipHub).createUserInputSender)).filter(([, w]) => readsAsMessage(w)).map((x) => x[0]))];
+    ok(J(th) === J(['not_chat', 'send_failed']), `RED (this tip's hub words under the new page words): the hub's own cause, quoted, read as a «message» — ${J(th)}`);
+    // (b) PICTURES GIVEN BACK ALONE (no words: a send of pictures only, or the connection-lost road's kept entry) SAY WHERE THEY ARE — in
+    // the tray, or waiting for the open edit to close — refused by name or by a rewind on its way. RED: this tip (put «restored»: «it is
+    // back in the box» — the box empty, the pictures unsaid)
+    const picsAlone = (CIcls, V2, editing, frame) => { const b = fresh(CIcls, ''); if (editing) b._editingQueueId = 'q-1'; b._sentAwaiting.set('mPA', { text: '', attachments: [{ base64: 'PA' }] });
+      const v = Object.assign(new V2(), { _chatInput: b }); said.length = 0; const put = v._giveRefusedBack({ msgId: 'mPA', ...frame });
+      return { put, said: said.map((x) => x[0]), tray: tray(b), waiting: (b._picsAfterEdit || []).map((a) => a.base64).join() || '-', box: b._textarea.value }; };
+    const PFR = { refused: { code: 'send-refused', reason: 'no_session', error: 'x' }, rewind: { code: 'rewind-out', left: 20 } };
+    const paScenes = (CIcls) => [false, true].flatMap((editing) => Object.entries(PFR).map(([k, f]) => [editing ? 'edit open' : 'no edit', k, picsAlone(CIcls, V, editing, f)]));
+    const pa = paScenes(CI);
+    ok(pa.every(([ed, , r]) => r.said.length === 1 && r.box === '' && (ed === 'no edit' ? r.put === 'pictures' && r.tray === 'PA' && r.waiting === '-' && /its pictures are back in the tray\./.test(r.said[0]) : r.put === 'pictures-waiting' && r.tray === '-' && r.waiting === 'PA' && /its pictures come back to the tray when the edit closes\./.test(r.said[0])) && !/back in the box/.test(r.said[0])),
+      '§9 r11325 G3: pictures given back ALONE say where they are — in the tray, or (an edit open) back in the tray when the edit closes; refused by name or by a rewind on its way; never «back in the box»', J(pa));
+    const tipCI = liftText(anchored(CIT, "    return put === 'none' && pics ? ((this._editingQueueId || this._pendingEdit) ? 'pictures-waiting' : 'pictures') : put;", "    return put === 'none' && pics ? 'restored' : put;", "this tip's put"), '  putBack(text) {', '  setDisconnected(disconnected) {', ciDeps);
+    const par = paScenes(tipCI);
+    ok(par.every(([, , r]) => r.put === 'restored' && r.said.length === 1 && /back in the box/.test(r.said[0]) && !/pictures/.test(r.said[0])), `RED (this tip): pictures given back alone read «back in the box» — the box empty, where the pictures are unsaid (${J(par.map(([e, k, r]) => [e, k, r.said[0]]))})`);
     // THE EDIT CANCELLED after a stash: the refused words come back into the box with the person's draft (the edit's own cancel, lifted)
     const cancelLaw = (text) => { const C2 = new Function('saveDraft', 'landDraftPrepend', 'PUTBACK_SEP', 'document', 't', 'showToast', `return class { ${sl(text, '  putBack(text) {', '  setDisconnected(disconnected) {')} ${sl(text, '  _cancelQueueEdit({ silent = false, keepPics = false } = {}) {', '  /** Move a row one place by KEYBOARD')} }`)(() => { }, QPB.landDraftPrepend, QPB.PUTBACK_SEP, DOC, T, () => { });
       const b = fresh(C2, 'the queued text'); b._editingQueueId = 'q-1'; b._editDraftBefore = 'my draft'; b._renderQueue = () => { }; b._textarea.focus = () => { };
@@ -1241,7 +1324,7 @@ say('— §9 the page\'s door');
     const three = (V2) => { const out = []; for (const [value, editing] of [['', false], ['typing', false], ['q', true]]) { const b = fresh(CI, value); if (editing) { b._editingQueueId = 'q-3'; b._editDraftBefore = ''; } b._sentAwaiting.set('m3', { text: 'w', attachments: [] }); const v = Object.assign(new V2(), { _chatInput: b }); said.length = 0; v._giveRefusedBack({ code: 'input-rejected', msgId: 'm3' }); out.push((said[0] || [''])[0]); } return out; };
     const t3 = three(V);
     ok(t3[0] === 'Your message was not sent; it is back in the box.' && t3[1] === 'Your message was not sent; it is back in the box, in front of what you typed since.' && t3[2] === 'Your message was not sent; it is in your draft, not in the queued message you are editing.', '§9 r6573 (5): the three first-words lines — back in the box · in front of what you typed since · in your draft, not in the queued message — each said where the words went', JSON.stringify(t3));
-    const ONEWORD = liftText(anchored(CVT, "put === 'prefixed' ? t('Your message was not sent; it is back in the box, in front of what you typed since.') : t('Your message was not sent; it is in your draft, not in the queued message you are editing.'))", "t('Your message was not sent; it is back in the box.'))", 'one sentence for every landing'), '  _rewindFromMessage(msg) {', '  // Fork a new session from a specific assistant message (the chat fork button).', { backendFeatureCaps: metaCaps, rewindPointOf: door.rewindPointOf, rewindPlanOf: door.rewindPlanOf, rewindAnswerOf: door.rewindAnswerOf, t: T, REWIND_LIFE_MS: door.REWIND_LIFE_MS, POINT_FIELDS: door.POINT_FIELDS, REWIND_REQUEST_PREFIX: door.REWIND_REQUEST_PREFIX, textOf: door.textOf, setTimeout: stubSet, clearTimeout: stubClear, sessionStorage: store, openClock: () => clock.now, PAGE_START: 0, lateFocus: () => true, showToast: (m, o) => said.push([m, o && o.type]), showConfirmDialog: () => Promise.resolve(false), sendRefusedWords: () => '' });
+    const ONEWORD = liftText(anchored(CVT, "put === 'prefixed' ? t('Your message was not sent; it is back in the box, in front of what you typed since.') : t('Your message was not sent; it is in your draft, not in the queued message you are editing.'))", "t('Your message was not sent; it is back in the box.'))", 'one sentence for every landing'), '  _rewindFromMessage(msg) {', '  // Fork a new session from a specific assistant message (the chat fork button).', { backendFeatureCaps: metaCaps, rewindPointOf: door.rewindPointOf, rewindPlanOf: door.rewindPlanOf, rewindAnswerOf: door.rewindAnswerOf, t: T, REWIND_LIFE_MS: door.REWIND_LIFE_MS, POINT_FIELDS: door.POINT_FIELDS, REWIND_REQUEST_PREFIX: door.REWIND_REQUEST_PREFIX, textOf: door.textOf, setTimeout: stubSet, clearTimeout: stubClear, sessionStorage: store, openClock: () => clock.now, PAGE_START: 0, lateFocus: () => true, showToast: (m, o) => said.push([m, o && o.type]), showConfirmDialog: () => Promise.resolve(false), sendRefusedWords: () => '', pressRefusedWords: () => '' });
     const r3 = three(ONEWORD);
     ok(r3[1] === r3[0] && r3[2] === r3[0], 'RED CONTROL: a view with one sentence for every landing tells a person whose words went in front of their typing, or into an edit\'s draft, that they are «back in the box» — the leg above is red on it');
     view._chatInput = box;
@@ -1260,7 +1343,7 @@ say('— §9 the page\'s door');
     const put = box.refusedSend('mC');
     if (put) view._sayRefusedSend(put, 30);
     if (put === 'action') view._giveActionsBack();
-    if (put !== 'action' || box._textarea.value !== '' || cbtn.disabled || !said.some((x) => /^A rewind is on its way — your message was not sent\. Send it after the rewind answers \(in 30 s at the latest\)/.test(x[0]))) out.push('view:a-refused-action-is-said-and-gives-its-button-back');
+    if (put !== 'action' || box._textarea.value !== '' || cbtn.disabled || !said.some((x) => /^A rewind is on its way — nothing was done\. Press it again after the rewind answers \(in 30 s at the latest\)/.test(x[0]))) out.push('view:a-refused-action-is-said-and-gives-its-button-back');   // 主开发 r11325 G3: a press is no «message»
     view._messageList = undefined;
     return out;
   };

@@ -1319,7 +1319,7 @@ export class ChatInput {
     const pics = !!(p && p.attachments && p.attachments.length);
     if (pics && (this._editingQueueId || this._pendingEdit)) this._picsAfterEdit = [...(this._picsAfterEdit || []), ...p.attachments];   // r6573 (3): out of the tray until the edit closes
     else if (pics) { this._attachments = [...(this._attachments || []), ...p.attachments]; this._renderAttachments(); }
-    return put === 'none' && pics ? 'restored' : put;
+    return put === 'none' && pics ? ((this._editingQueueId || this._pendingEdit) ? 'pictures-waiting' : 'pictures') : put;   // 主开发 r11325 G3: pictures given back alone say where they are
   }
 
   /** A REFUSED SEND's WORDS COME BACK, WHATEVER THE BOX HOLDS NOW (row B-437e, 主开发 r6527 — a send refused by name gives its words

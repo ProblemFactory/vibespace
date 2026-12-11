@@ -477,7 +477,7 @@ console.log('\n⑦ row B-437e\'s follow (主开发 r11168): a refused send with 
   const reasonT = (CV.match(/case 'send_failed': return t\('([^']+)', \{ cause \}\);/) || [])[1];
   const putT = (CV.match(/msg\.code === 'send-refused'[^\n]*?put === 'prefixed' \? t\('([^']+)'\)/) || [])[1];
   ok('⑦ setup: the toast\'s words found in src/lib/chat-view.js (the send_failed reason and the prefixed put-back)', !!reasonT && !!putT, { reasonT, putT });
-  const words = `${String(reasonT || '').replace('{cause}', 'the session did not accept the message: EPIPE')} ${putT || ''}`;
+  const words = `${String(reasonT || '').replace('{cause}', 'writing to the session failed: EPIPE')} ${putT || ''}`;
   const SENT = 'Please summarize the release notes', SINCE = 'and the open issues';
   const r = await page(520, 640, { phone: false, lang: 'en' });
   const got = await r.ev(`(() => {
