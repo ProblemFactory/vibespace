@@ -47,6 +47,9 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
   // the pin riders whole, r7710 (A)'s every scene, THE TABLE's every cell, its second axis whole, the cure's every red and LAW C's ninety
   // seconds whole run there; the fast run keeps each law's own leg and red
   const POOL_MARK_PROOF_AXIS = process.env.POOL_MARK_PROOF_AXIS === '1';
+  // 主开发 r11343 (lane hub-loop-stalls): THE PART KNOB, set only by the FAST part twin test-pool-mark-proof-roads — this file then runs its
+  // restart cell's roads block alone (roadsBlock, below the world), then its copies' census; the main run and the heavy twin pass it
+  const POOL_MARK_PROOF_ROADS = process.env.POOL_MARK_PROOF_PART === 'roads';
   const START_ASK = "    if (!memberPoolsOf(key).some((a) => startTakesTry(a.id, key))) return false;\n";   // 主开发 r8033 L3: the press's promise asks the start's own decision
   const GATES_FN = 'function markProofGates(member, poolId, model, session = null, now = Date.now(), { lanes = null, payUnknownOk = false } = {}) {\n', GATES_PASS = '  return null;   // PATCHED: every gate passes (one other clause alone stands)\n';
   const scr = scratch('mark-proof'); fs.rmSync(scr, { recursive: true, force: true }); fs.mkdirSync(scr, { recursive: true });
@@ -129,6 +132,97 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     return { ...st, eng, ar, sessions, notices, arms, lines, disarms, batches, tries, noGo, deliver, sendThenDrop, batchEnd, mk, wall, capture, on, cap, capA, proofArms, said, arOn: (v) => { on_ = v; } };
   };
   const J = JSON.stringify;
+  // 主开发 r11343 (lane hub-loop-stalls): THE RESTART CELL's ROADS BLOCK — moved whole, its text unchanged, from THE TABLE's restart cell
+  // below; it runs in the FAST part twin test-pool-mark-proof-roads (POOL_MARK_PROOF_PART=roads: this block alone, then its copies' census)
+  const roadsBlock = async () => {
+    // THE TABLE's own marks and reading, line for line (its MARKS, its readFor)
+    const MARKS = { week: { 'plan:7d': 100 }, cap: { 'model:fable': 100 }, both: { 'plan:7d': 100, 'model:fable': 100 } };
+    const readFor = (lanes, paying) => reading({ days: 2, u7: lanes === 'cap' ? 0.3 : 1, fable: lanes === 'week' ? 0.1 : 1, ...(paying ? { over: { inUse: true, status: 'allowed' } } : {}) });
+    // 主开发 r11153 F5 / F7 (lane hub-loop-stalls): A TRY IS NEVER «TRYING» FOR GOOD — (i) a try recorded and never SENT is not held on its
+    // conversation's open road: judged as today («not tried», the hub restarted first); (ii) a sent try held on an open road is judged at its
+    // bound in true words (its conversation's machine has not answered) with «Try again»; and a held try is judged THE MOMENT its road
+    // closes. Each red runs first on its store (it judges nothing), its cure after it on the same store
+    {
+      const pressed = async (send) => { const v = world({ mark: MARKS.week, readM: readFor('week') }); if (!v) return null; const s = v.mk('a', v.X, 'sonnet'); s._stoppedBy = { kind: 'quota', at: Date.now() - 30 * 60e3, refusedAt: Date.now() - 30 * 60e3, memberId: v.X, bucket: 'sevenDay' };
+        v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p' }));
+        if (await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true })) && send) await v.deliver('a');
+        await RCS.at(v.dataDir).persisted(); return v; };
+      const rowOf = (w, v) => { const r = w.eng.markTryRowFor(v.M) || {}; return r.kind ? `${r.kind}${r.why ? ':' + r.why : ''}` : null; };
+      const machine = (sid) => (sid === 'a' ? 'machine' : null);
+      const HOLD = "  if (roadOf && t.sid && !s) { let open = 'not known'; try { open = roadOf(t.sid); } catch { open = 'not known'; } if (open) return 'open'; }\n";
+      const HOLD0 = "  if (roadOf && t.sid) { let open = 'not known'; try { open = roadOf(t.sid); } catch { open = 'not known'; } if (open) return 'open'; }\n";
+      const AT = '  const s = t.sid ? activeSessions.get(t.sid) : null;\n  const inMem = t.sid ? _markProofs.get(t.sid) : null;\n';
+      const f5 = {};
+      const u = await pressed(false); if (u) {   // (i)
+        const rec = RCS.at(u.dataDir).tryOf(u.M), unsent = !!rec && !rec.sentAt;
+        const Eo = engRed('unsent-held', [[HOLD, ''], [AT, AT + HOLD0]]);
+        const wr = Eo ? world({ E: Eo, reuse: u }) : null; const heldR = wr ? (wr.eng.markTryRecover({ roadOf: machine }) || []).length : null;
+        const wc = world({ reuse: u }); const heldC = (wc.eng.markTryRecover({ roadOf: machine }) || []).length;
+        f5.unsent = { unsent, heldR, heldC, row: rowOf(wc, u), kept: !!RCS.at(u.dataDir).tryOf(u.M) };
+      }
+      const b = await pressed(true); if (b) {   // (ii) the bound
+        const Eb = engRed('no-bound-timer', [['  const b = timer(() => { if (!held.length) return;', '  const b = null && timer(() => { if (!held.length) return;']]);   // r11273 G7: the bound's own red — its timer taken out
+        const wr = Eb ? world({ E: Eb, reuse: b }) : null; const heldR = wr ? (wr.eng.markTryRecoverOnRoads({ roadOf: machine, onRoadClosed: () => { }, timer: (fn) => { setImmediate(fn); return { unref() { } }; } }) || []).length : null;
+        await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
+        const rowR = wr ? rowOf(wr, b) : null;
+        const timers = []; const wc = world({ reuse: b });
+        const held = (wc.eng.markTryRecoverOnRoads({ roadOf: machine, onRoadClosed: () => { }, timer: (fn, ms) => { timers.push(ms); setImmediate(fn); return { unref() { } }; } }) || []).length;
+        await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
+        f5.bound = { heldR, rowR, held, boundMs: timers[0], row: rowOf(wc, b), cleared: !RCS.at(b.dataDir).tryOf(b.M) };
+      }
+      const c = await pressed(true); if (c) {   // the close
+        let road = 'machine'; const roadOf = (sid) => (sid === 'a' ? road : null);
+        const runClose = (w) => { const hears = []; const n = (w.eng.markTryRecoverOnRoads({ roadOf, onRoadClosed: (fn) => hears.push(fn), timer: () => ({ unref() { } }) }) || []).length; road = null; for (const fn of hears) fn(['a']); road = 'machine'; return n; };
+        const Ec = engRed('no-close-hearer', [["  if (typeof onRoadClosed === 'function') onRoadClosed(", '  if (false) onRoadClosed(']]);
+        const wr = Ec ? world({ E: Ec, reuse: c }) : null; const heldR = wr ? runClose(wr) : null, rowR = wr ? rowOf(wr, c) : null;
+        const wc = world({ reuse: c }); const held = runClose(wc);
+        f5.close = { heldR, rowR, held, row: rowOf(wc, c) };
+      }
+      const Eg = engRed('live-held', [[HOLD, HOLD0], ['    if (!open || activeSessions.has(t.sid)) { try {', '    if (!open) { try {']]);   // RED this tip: the hold and the bound blind to the live set (r11273 G1's leg; r11311 (1)'s at the bound)
+      const notKnown = () => 'restore';
+      const g = await pressed(true); if (g) {   // r11273 G1 (required): A CONVERSATION IN THE LIVE SET HAS COME BACK, WHATEVER THE ROADS' FACT SAYS
+        const base = g.sessions.get('a');
+        const wr = Eg ? world({ E: Eg, reuse: g }) : null; let heldR = null, armedR = null;
+        if (wr) { wr.sessions.set('a', { ...base, _isStreaming: true }); const t2 = []; heldR = (wr.eng.markTryRecoverOnRoads({ roadOf: notKnown, onRoadClosed: () => { }, timer: (fn, ms) => { t2.push(ms); return { unref() { } }; } }) || []).length; armedR = t2[0] || null; }   // its bound armed, not fired: the store stays for the cure
+        const wc = world({ reuse: g }); const sa = { ...base, _isStreaming: true }; wc.sessions.set('a', sa); const t1 = [];
+        const held = (wc.eng.markTryRecoverOnRoads({ roadOf: notKnown, onRoadClosed: () => { }, timer: (fn, ms) => { t1.push(ms); setImmediate(fn); return { unref() { } }; } }) || []).length;
+        await new Promise((r) => setImmediate(r));
+        const during = rowOf(wc, g);
+        wc.eng.noteServedModel(sa, 'sonnet'); wc.cap(() => wc.eng.noteTurnEnd(sa)); sa._isStreaming = false;
+        f5.live = { heldR, armedR, held, armed: t1.length, during, after: rowOf(wc, g) };
+      }
+      // 主开发 r11311 (1) — r11273 G1 AT THE BOUND (the law's other half): a try HELD at the recovery (its conversation not back then), its
+      // conversation live and inside its turn when the bound fires — it stays «trying» (the bound judges nothing); its turn's end judges it
+      // once. RED the bound's live-set clause taken out (Eg): judged «not known» at the bound while it runs. The red judges its store: its own
+      const heldThen = await pressed(true), cureThen = await pressed(true); if (heldThen && cureThen) {
+        const atBound = (w, v) => { const fire = []; const held = (w.eng.markTryRecoverOnRoads({ roadOf: notKnown, onRoadClosed: () => { }, timer: (fn) => { fire.push(fn); return { unref() { } }; } }) || []).length;
+          const sa = { ...v.sessions.get('a'), _isStreaming: true }; w.sessions.set('a', sa); for (const fn of fire) fn();
+          return { held, armed: fire.length, sa, row: rowOf(w, v), kept: !!(RCS.at(v.dataDir).tryOf(v.M) || {}).sentAt }; };
+        const wr = Eg ? world({ E: Eg, reuse: heldThen }) : null; const r = wr ? atBound(wr, heldThen) : null;
+        const wc = world({ reuse: cureThen }); const c = atBound(wc, cureThen);
+        wc.eng.noteServedModel(c.sa, 'sonnet'); wc.cap(() => wc.eng.noteTurnEnd(c.sa)); c.sa._isStreaming = false;
+        const after = rowOf(wc, cureThen); wc.eng.markTryHeldEnd({ roadOf: notKnown, only: [cureThen.M] });   // a bound heard after its turn's end judges nothing more
+        f5.atBound = { held: c.held, armed: c.armed, atBound: c.row, kept: c.kept, after, again: rowOf(wc, cureThen), heldR: r ? r.held : null, atBoundR: r ? r.row : null };
+      }
+      ck(`mark try r11273 G1: the roads NOT KNOWN, the try's conversation LIVE and inside its turn — not held, no bound armed (${f5.live && f5.live.armed}), «${f5.live && f5.live.during}» while it runs; its own turn judges it once at its end («${f5.live && f5.live.after}») ${J(f5.live)}`, !!f5.live && f5.live.held === 0 && f5.live.armed === 0 && f5.live.during === 'trying' && !!f5.live.after && f5.live.after !== 'trying' && !/^no-answer:(not-known|machine|listed)$/.test(f5.live.after));
+      ck(`mark try r11273 G1 RED (this tip: the hold and the bound blind to the live set): the live conversation's try HELD and its bound armed (${f5.live && f5.live.armedR} ms) — at five minutes it would be judged «could not tell whether its conversation came back» while it runs ${J(f5.live)}`, !!f5.live && f5.live.heldR === 1 && f5.live.armedR === 5 * 60 * 1000);
+      ck(`mark try r11311 (1) — r11273 G1 AT THE BOUND: a try HELD at the recovery (its conversation not back then: held ${f5.atBound && f5.atBound.held}, its bound armed), live and inside its turn when the bound fires — «${f5.atBound && f5.atBound.atBound}», its record kept: the bound judges nothing; its turn's end judges it ONCE («${f5.atBound && f5.atBound.after}»; a bound heard after it: «${f5.atBound && f5.atBound.again}») ${J(f5.atBound)}`, !!f5.atBound && f5.atBound.held === 1 && f5.atBound.armed === 1 && f5.atBound.atBound === 'trying' && f5.atBound.kept && !!f5.atBound.after && f5.atBound.after !== 'trying' && !/^no-answer:(not-known|machine|listed)$/.test(f5.atBound.after) && f5.atBound.again === f5.atBound.after);
+      ck(`mark try r11311 (1) RED (the bound's live-set clause taken out): held at the recovery, then judged «${f5.atBound && f5.atBound.atBoundR}» at the bound while its conversation runs ${J(f5.atBound)}`, !!f5.atBound && f5.atBound.heldR === 1 && f5.atBound.atBoundR === 'no-answer:not-known');
+      const said = AW.markTryRowWords({ kind: 'no-answer', why: 'machine' }, { name: 'Home' });
+      ck(`mark try r11153 F5 (i): a try recorded and NEVER SENT is not held on its conversation's open road — judged as today («${f5.unsent && f5.unsent.row}»: not tried, the hub restarted first) ${J(f5.unsent)}`, !!f5.unsent && f5.unsent.unsent && f5.unsent.heldC === 0 && f5.unsent.row === 'not-run:restart' && !f5.unsent.kept);
+      ck(`mark try r11153 F5 (i) RED (this tip's order: the hold before the unsent branch): the unsent try held — «trying» about a try never sent ${J(f5.unsent)}`, !!f5.unsent && f5.unsent.heldR === 1);
+      ck(`mark try r11153 F5 (ii): a SENT try held on an open road is judged at its bound (${f5.bound && f5.bound.boundMs} ms) in true words — «${f5.bound && f5.bound.row}»: «${said.text}» with «Try again» ${J(f5.bound)}`, !!f5.bound && f5.bound.held === 1 && f5.bound.boundMs === 5 * 60 * 1000 && f5.bound.row === 'no-answer:machine' && f5.bound.cleared && said.presses.length === 1 && /machine has not been reached/.test(said.text) && !!ZH["its conversation's machine has not been reached since the hub restarted"] && !!JA["its conversation's machine has not been reached since the hub restarted"]);
+      ck(`mark try r11153 F5 (ii) RED (r11273 G7: the bound's timer taken out): held, and nothing judges it while its road stays open — «trying» for good ${J(f5.bound)}`, !!f5.bound && f5.bound.heldR === 1 && f5.bound.rowR === 'trying');
+      ck(`mark try r11153 F7: a held try is judged THE MOMENT its road closes («${f5.close && f5.close.row}»: its conversation not back) ${J(f5.close)}`, !!f5.close && f5.close.held === 1 && f5.close.row === 'no-answer:restart');
+      ck(`mark try r11153 F7 RED (no hearer at the road's close): the try stays held when its road closes ${J(f5.close)}`, !!f5.close && f5.close.heldR === 1 && f5.close.rowR === 'trying');
+    }
+  };
+  if (POOL_MARK_PROOF_ROADS) {
+    await roadsBlock();
+    for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: 4, label: 'mark proof roads: ' })) ck(r.name, r.pass);
+    console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
+    process.exit(fail ? 1 : 0);
+  }
   const w = world();
   if (!w) ck('the reset mark\'s proof SKIP — pools unsupported on this platform', true);
   else {
@@ -1498,68 +1592,9 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         extra.undo = { claim: st.get(v.M), row: (v.eng.markTryRowFor(v.M) || {}).kind || null, servedPresses: AW.markTryRowWords({ kind: 'served', title: 'x', at: 1 }, { name: 'Home' }).presses.length };
       }
     }
-    // 主开发 r11153 F5 / F7 (lane hub-loop-stalls): A TRY IS NEVER «TRYING» FOR GOOD — (i) a try recorded and never SENT is not held on its
-    // conversation's open road: judged as today («not tried», the hub restarted first); (ii) a sent try held on an open road is judged at its
-    // bound in true words (its conversation's machine has not answered) with «Try again»; and a held try is judged THE MOMENT its road
-    // closes. Each red runs first on its store (it judges nothing), its cure after it on the same store
-    {
-      const pressed = async (send) => { const v = world({ mark: MARKS.week, readM: readFor('week') }); if (!v) return null; const s = v.mk('a', v.X, 'sonnet'); s._stoppedBy = { kind: 'quota', at: Date.now() - 30 * 60e3, refusedAt: Date.now() - 30 * 60e3, memberId: v.X, bucket: 'sevenDay' };
-        v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p' }));
-        if (await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true })) && send) await v.deliver('a');
-        await RCS.at(v.dataDir).persisted(); return v; };
-      const rowOf = (w, v) => { const r = w.eng.markTryRowFor(v.M) || {}; return r.kind ? `${r.kind}${r.why ? ':' + r.why : ''}` : null; };
-      const machine = (sid) => (sid === 'a' ? 'machine' : null);
-      const HOLD = "  if (roadOf && t.sid && !s) { let open = 'not known'; try { open = roadOf(t.sid); } catch { open = 'not known'; } if (open) return 'open'; }\n";
-      const HOLD0 = "  if (roadOf && t.sid) { let open = 'not known'; try { open = roadOf(t.sid); } catch { open = 'not known'; } if (open) return 'open'; }\n";
-      const AT = '  const s = t.sid ? activeSessions.get(t.sid) : null;\n  const inMem = t.sid ? _markProofs.get(t.sid) : null;\n';
-      const f5 = {};
-      const u = await pressed(false); if (u) {   // (i)
-        const rec = RCS.at(u.dataDir).tryOf(u.M), unsent = !!rec && !rec.sentAt;
-        const Eo = engRed('unsent-held', [[HOLD, ''], [AT, AT + HOLD0]]);
-        const wr = Eo ? world({ E: Eo, reuse: u }) : null; const heldR = wr ? (wr.eng.markTryRecover({ roadOf: machine }) || []).length : null;
-        const wc = world({ reuse: u }); const heldC = (wc.eng.markTryRecover({ roadOf: machine }) || []).length;
-        f5.unsent = { unsent, heldR, heldC, row: rowOf(wc, u), kept: !!RCS.at(u.dataDir).tryOf(u.M) };
-      }
-      const b = await pressed(true); if (b) {   // (ii) the bound
-        const Eb = engRed('no-bound-timer', [['  const b = timer(() => { if (!held.length) return;', '  const b = null && timer(() => { if (!held.length) return;']]);   // r11273 G7: the bound's own red — its timer taken out
-        const wr = Eb ? world({ E: Eb, reuse: b }) : null; const heldR = wr ? (wr.eng.markTryRecoverOnRoads({ roadOf: machine, onRoadClosed: () => { }, timer: (fn) => { setImmediate(fn); return { unref() { } }; } }) || []).length : null;
-        await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
-        const rowR = wr ? rowOf(wr, b) : null;
-        const timers = []; const wc = world({ reuse: b });
-        const held = (wc.eng.markTryRecoverOnRoads({ roadOf: machine, onRoadClosed: () => { }, timer: (fn, ms) => { timers.push(ms); setImmediate(fn); return { unref() { } }; } }) || []).length;
-        await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
-        f5.bound = { heldR, rowR, held, boundMs: timers[0], row: rowOf(wc, b), cleared: !RCS.at(b.dataDir).tryOf(b.M) };
-      }
-      const c = await pressed(true); if (c) {   // the close
-        let road = 'machine'; const roadOf = (sid) => (sid === 'a' ? road : null);
-        const runClose = (w) => { const hears = []; const n = (w.eng.markTryRecoverOnRoads({ roadOf, onRoadClosed: (fn) => hears.push(fn), timer: () => ({ unref() { } }) }) || []).length; road = null; for (const fn of hears) fn(['a']); road = 'machine'; return n; };
-        const Ec = engRed('no-close-hearer', [["  if (typeof onRoadClosed === 'function') onRoadClosed(", '  if (false) onRoadClosed(']]);
-        const wr = Ec ? world({ E: Ec, reuse: c }) : null; const heldR = wr ? runClose(wr) : null, rowR = wr ? rowOf(wr, c) : null;
-        const wc = world({ reuse: c }); const held = runClose(wc);
-        f5.close = { heldR, rowR, held, row: rowOf(wc, c) };
-      }
-      const g = await pressed(true); if (g) {   // r11273 G1 (required): A CONVERSATION IN THE LIVE SET HAS COME BACK, WHATEVER THE ROADS' FACT SAYS
-        const notKnown = () => 'restore', base = g.sessions.get('a');
-        const Eg = engRed('live-held', [[HOLD, HOLD0], ['    if (!open || activeSessions.has(t.sid)) { try {', '    if (!open) { try {']]);   // RED this tip: the hold and the bound blind to the live set
-        const wr = Eg ? world({ E: Eg, reuse: g }) : null; let heldR = null, armedR = null;
-        if (wr) { wr.sessions.set('a', { ...base, _isStreaming: true }); const t2 = []; heldR = (wr.eng.markTryRecoverOnRoads({ roadOf: notKnown, onRoadClosed: () => { }, timer: (fn, ms) => { t2.push(ms); return { unref() { } }; } }) || []).length; armedR = t2[0] || null; }   // its bound armed, not fired: the store stays for the cure
-        const wc = world({ reuse: g }); const sa = { ...base, _isStreaming: true }; wc.sessions.set('a', sa); const t1 = [];
-        const held = (wc.eng.markTryRecoverOnRoads({ roadOf: notKnown, onRoadClosed: () => { }, timer: (fn, ms) => { t1.push(ms); setImmediate(fn); return { unref() { } }; } }) || []).length;
-        await new Promise((r) => setImmediate(r));
-        const during = rowOf(wc, g);
-        wc.eng.noteServedModel(sa, 'sonnet'); wc.cap(() => wc.eng.noteTurnEnd(sa)); sa._isStreaming = false;
-        f5.live = { heldR, armedR, held, armed: t1.length, during, after: rowOf(wc, g) };
-      }
-      ck(`mark try r11273 G1: the roads NOT KNOWN, the try's conversation LIVE and inside its turn — not held, no bound armed (${f5.live && f5.live.armed}), «${f5.live && f5.live.during}» while it runs; its own turn judges it once at its end («${f5.live && f5.live.after}») ${J(f5.live)}`, !!f5.live && f5.live.held === 0 && f5.live.armed === 0 && f5.live.during === 'trying' && !!f5.live.after && f5.live.after !== 'trying' && !/^no-answer:(not-known|machine|listed)$/.test(f5.live.after));
-      ck(`mark try r11273 G1 RED (this tip: the hold and the bound blind to the live set): the live conversation's try HELD and its bound armed (${f5.live && f5.live.armedR} ms) — at five minutes it would be judged «could not tell whether its conversation came back» while it runs ${J(f5.live)}`, !!f5.live && f5.live.heldR === 1 && f5.live.armedR === 5 * 60 * 1000);
-      const said = AW.markTryRowWords({ kind: 'no-answer', why: 'machine' }, { name: 'Home' });
-      ck(`mark try r11153 F5 (i): a try recorded and NEVER SENT is not held on its conversation's open road — judged as today («${f5.unsent && f5.unsent.row}»: not tried, the hub restarted first) ${J(f5.unsent)}`, !!f5.unsent && f5.unsent.unsent && f5.unsent.heldC === 0 && f5.unsent.row === 'not-run:restart' && !f5.unsent.kept);
-      ck(`mark try r11153 F5 (i) RED (this tip's order: the hold before the unsent branch): the unsent try held — «trying» about a try never sent ${J(f5.unsent)}`, !!f5.unsent && f5.unsent.heldR === 1);
-      ck(`mark try r11153 F5 (ii): a SENT try held on an open road is judged at its bound (${f5.bound && f5.bound.boundMs} ms) in true words — «${f5.bound && f5.bound.row}»: «${said.text}» with «Try again» ${J(f5.bound)}`, !!f5.bound && f5.bound.held === 1 && f5.bound.boundMs === 5 * 60 * 1000 && f5.bound.row === 'no-answer:machine' && f5.bound.cleared && said.presses.length === 1 && /machine has not been reached/.test(said.text) && !!ZH["its conversation's machine has not been reached since the hub restarted"] && !!JA["its conversation's machine has not been reached since the hub restarted"]);
-      ck(`mark try r11153 F5 (ii) RED (r11273 G7: the bound's timer taken out): held, and nothing judges it while its road stays open — «trying» for good ${J(f5.bound)}`, !!f5.bound && f5.bound.heldR === 1 && f5.bound.rowR === 'trying');
-      ck(`mark try r11153 F7: a held try is judged THE MOMENT its road closes («${f5.close && f5.close.row}»: its conversation not back) ${J(f5.close)}`, !!f5.close && f5.close.held === 1 && f5.close.row === 'no-answer:restart');
-      ck(`mark try r11153 F7 RED (no hearer at the road's close): the try stays held when its road closes ${J(f5.close)}`, !!f5.close && f5.close.heldR === 1 && f5.close.rowR === 'trying');
-    }
+    // 主开发 r11343: THE RESTART CELL's ROADS BLOCK (r11153 F5 / F7, r11273 G1 and G7, r11311 (1)) moved WHOLE, its text unchanged, into
+    // roadsBlock above — it runs in the FAST part twin test-pool-mark-proof-roads; every leg stays in the fast tier
+    console.log('  · THE RESTART CELL\'s ROADS (r11153 F5 / F7, r11273 G1 and G7, r11311 (1)): five laws, each leg with its red, run in the fast part twin test-pool-mark-proof-roads (主开发 r11343)');
     ck(`mark try THE NAMED CELLS (r8808 (11), r8810 (b)): both marked, only the cap refused ⇒ «failed» with the undo (the week stands); a part not marked refused ⇒ said as that, the try not spent (its record cleared: a person's press tries again); «all limits» with the stored five-hour used up ⇒ served confirms the five-hour too and the pool reads M usable; a restart mid-try whose conversation's road into the live set is still open ⇒ not judged, its record kept and its row «trying» (主开发 r10918; red: this tip's recovery ⇒ «no answer» at once); a restart mid-try ⇒ awaited again / «no answer»; an undo mid-try ⇒ no claim, nothing confirmed; no undo once served (${J(extra)})`,
       !!extra.capRefused && extra.capRefused.row === 'failed' && extra.capRefused.partsStand === true && J(extra.capRefused.pressed) === J(['undo'])
       && !!extra.otherPart && extra.otherPart.row === 'refused-other' && extra.otherPart.record === null
