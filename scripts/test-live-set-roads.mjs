@@ -200,15 +200,15 @@ try {
       const heard = []; const onU = (e) => { if (e && /^planted:/.test(e.message)) heard.push(e.message); else throw e; };
       process.on('uncaughtException', onU);
       let syncThrew = false;
-      try { await restoreOf(sc).catch((e) => { syncThrew = true; heard.push(e.message); }); return { known: await within(sc.api.whenRoadsKnown(), 1500), heard: heard.length, syncThrew, road: sc.api.roadOf(sc.ids[0]) }; }
+      try { await restoreOf(sc).catch((e) => { syncThrew = true; heard.push(e.message); }); return { known: await within(sc.api.whenRoadsKnown(), 400), heard: heard.length, syncThrew, road: sc.api.roadOf(sc.ids[0]) }; }
       finally { process.removeListener('uncaughtException', onU); }
     };
     const a = await throwScene(BR, 'throw-restore', 2, 1), aR = await throwScene(brCopy('no-restore-catch', [["  try { return restoreSessionsBody(); } catch (e) { roadsNotKnown(`the restore threw: ${(e && e.message) || e}`); throw e; }", '  return restoreSessionsBody();']]), 'throw-restore-red', 2, 1);
     ok(a.known !== 'late' && a.known.done === false && /the restore threw/.test(a.known.why) && a.road === 'restore', `the restore throws: the roads «not known» (${a.known && a.known.why}) — every road open («${a.road}»)`, a);
-    ok(aR.known === 'late', 'RED (no catch around the restore): the roads are never known nor «not known» — every remover waiting on the roads waits for ever', aR);
+    ok(aR.known === 'late', 'RED (no catch around the restore): the roads never settle (read at 0.4 s; the cure settles in its own turn) — every remover waiting on the roads waits for ever', aR);
     const b = await throwScene(BR, 'throw-batch', 34, 32), bR = await throwScene(brCopy('no-batch-catch', [["  const oneBatch = () => { try { oneBatchNow(); } catch (e) { roadsNotKnown(`a registration batch threw: ${(e && e.message) || e}`); throw e; } };", '  const oneBatch = () => oneBatchNow();']]), 'throw-batch-red', 34, 32);
     ok(b.known !== 'late' && b.known.done === false && /a registration batch threw/.test(b.known.why) && b.heard === 1 && b.syncThrew === false, `a LATER registration batch throws (34 survivors, the 33rd registered refused — in the second batch): «not known» (${b.known && b.known.why})`, b);
-    ok(bR.known === 'late', 'RED (no catch around a later batch): the roads never settle', bR);
+    ok(bR.known === 'late', 'RED (no catch around a later batch): the roads never settle (read at 0.4 s)', bR);
     const listingScene = async (BRm, tag, how) => {
       const sc = roadsScene(tag, { BRm, orphans: [{ name: 'down', n: 61, host: 'down' }], extra: how.extra || {} });
       await withPath(() => quietly(() => sc.api.probeSockets()));
@@ -224,9 +224,9 @@ try {
     ok(c.asked && c.known.done === false && /could not be listed \(EIO\)/.test(c.known.why) && c.road === 'restore', `the listing of the paired machines' records fails (EIO): «not known» (${c.known && c.known.why}), never «no record»`, { known: c.known, road: c.road });
     ok(cR.known && cR.known.done === true && cR.road === null, 'RED (a failed listing read as «none»): the roads «known» with the paired machine\'s conversation closed — judged before its machine answered', { known: cR.known, road: cR.road });
     // F4 (ii): the listing HELD (its read never answers) — past its bound the roads are «not known», said once; the keeper's boot never waits for ever
-    const d = await listingScene(BR, 'listing-held', { extra: { roadsListingMs: 300 } }), dR = await listingScene(brCopy('listing-unbounded', [['  roads.listing = Promise.race([past, (async () => {', '  roads.listing = Promise.race([(async () => {']]), 'listing-held-red', { extra: { roadsListingMs: 300 }, waitMs: 1200 });
+    const d = await listingScene(BR, 'listing-held', { extra: { roadsListingMs: 300 } }), dR = await listingScene(brCopy('listing-unbounded', [['  roads.listing = Promise.race([past, (async () => {', '  roads.listing = Promise.race([(async () => {']]), 'listing-held-red', { extra: { roadsListingMs: 300 }, waitMs: 700 });
     ok(d.asked && d.known !== 'late' && d.known.done === false && /not listed within 300 ms/.test(d.known.why), `the listing's read HELD: past its bound (300 ms placed) the roads are «not known» (${d.known && d.known.why})`, d.known);
-    ok(dR.known === 'late', 'RED (this tip\'s listing, no bound): the roads still not settled at 1.2 s — the keeper\'s boot and the re-adoption wait for ever', dR.known);
+    ok(dR.known === 'late', 'RED (this tip\'s listing, no bound): the roads still not settled at 0.7 s, past twice its bound — the keeper\'s boot and the re-adoption wait for ever', dR.known);
     // F4 (i): «not known» is ONE fact — a listing that lands after the start said «not known» turns no remover back on. Placed: the listing held,
     // then the restore's finish throws after it began (its pids pass, asked right after the listing starts, refuses), then the listing is released
     const latchScene = async (BRm, tag) => {
@@ -254,7 +254,7 @@ try {
       const sc = roadsScene(tag, { BRm, orphans: ORPH });
       sc.active.set('sess-dup-live', { claudeSessionId: 'c0ffee00-0000-4000-8000-0000000000aa', name: 'already live' });
       let pass = null, earlyState = null;
-      if (early) { pass = withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions())); earlyState = await within(pass, 1500); }   // F2: asked before the listing has begun — the tip's pass runs out on empty maps; the cure's waits
+      if (early) { pass = withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions())); earlyState = await within(pass, 400); }   // F2: asked before the listing has begun — the tip's pass runs out on empty maps; the cure's waits
       await restoreOf(sc);
       await within(sc.api.whenRoadsKnown(), 3000);
       const before = nRoads(sc);
@@ -274,7 +274,7 @@ try {
     ok(f1R.after.gone === 'machine' && f1R.after.dial === 'machine' && f1R.after.exit3 === null, 'RED F1 (this tip\'s bare continue): a machine gone from the hosts and a dial link keep the roads of those conversations open at EVERY start — nothing of the hub can ever close those roads', f1R.after);
     const e2 = await readoptScene(BR, 'readopt-early', { early: true });
     const e2R = await readoptScene(brCopy('f2-listing-only', [['  await whenRoadsKnown();   // r10918 / r11153 F2', '  if (roads.listing) await roads.listing.catch(() => { });   // r10918 / r11153 F2']]), 'readopt-early-red', { early: true });
-    ok(e2.earlyState === 'late' && e2.after.noroad === null && e2.after.exit3 === null, 'F2: a re-adoption asked before the listing began waits for the roads\' fact (still waiting at 1.5 s) — then its closes stand', { early: e2.earlyState, after: e2.after });
+    ok(e2.earlyState === 'late' && e2.after.noroad === null && e2.after.exit3 === null, 'F2: a re-adoption asked before the listing began waits for the roads\' fact (still waiting at 0.4 s; this tip\'s pass runs out in a few ms) — then its closes stand', { early: e2.earlyState, after: e2.after });
     ok(e2R.after.noroad === 'machine' && e2R.after.exit3 === 'machine', 'RED F2 (this tip\'s wait, only on a listing already begun): its closes fall on empty maps and the listing re-opens those roads for the hub\'s life', e2R.after);
   }
 
