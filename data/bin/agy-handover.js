@@ -72,23 +72,31 @@ function presentIn(st, id) {
   return { db, br, side };
 }
 /** THE BRAIN's OWN LIST OF ITS SUB-AGENTS, READ HONESTLY (主开发 r11244 D4): brain/<id>/.system_generated/subagents/<sub>.json, its record
- *  {conversationId, …} (kb-file-structure, the Antigravity store). No such folder = no list ([]); any other failure, a link, or a record that
- *  cannot be parsed is the failure it is (io / link) — never «no sub-agents»; the id is the one the record INSIDE names, which must equal its
- *  file's name (sub-agent-record-differs). → { ok: true, ids } | a refusal */
+ *  {conversationId, …} (kb-file-structure, the Antigravity store). No such folder = no list ([]) — never «no sub-agents» for anything else:
+ *    - r11322 F2: what stands until the vendor's files change (no press clears it while the row moves) has its OWN code,
+ *      sub-agent-record-unread: a list that is not a folder, a record that is a link or not a file, too large, or not a record;
+ *    - the system's own failure of a read at that moment (EACCES, EIO, …) is sub-agent-list-failed («could not be read just now»);
+ *    - the id is the one the record INSIDE names, which must equal its file's name (sub-agent-record-differs).
+ *  → { ok: true, ids } | a refusal */
 const RECORD_MAX = 1 << 20;
 function subagentsOf(st, id) {
   const dir = path.join(st.brain, id, '.system_generated', 'subagents');
   let names = null;
-  try { names = fs.readdirSync(dir); } catch (e) { return e && e.code === 'ENOENT' ? { ok: true, ids: [] } : no('io', `the list of its sub-agents could not be read (${(e && e.code) || 'EIO'})`); }
+  try { names = fs.readdirSync(dir); } catch (e) {
+    if (e && e.code === 'ENOENT') return { ok: true, ids: [] };
+    if (e && e.code === 'ENOTDIR') return no('sub-agent-record-unread', 'the list of its sub-agents is not a folder, so it cannot be moved whole');
+    return no('sub-agent-list-failed', `the list of its sub-agents could not be read just now (${(e && e.code) || 'EIO'})`);
+  }
   const ids = [];
   for (const n of names) {
     const m = /^([0-9a-fA-F-]{36})\.json$/.exec(n);
     if (!m || !ID_RE.test(m[1].toLowerCase())) continue;   // not a sub-agent's record (the list's own other files)
     const f = path.join(dir, n), s = lst(f);
-    if (!s || s.error) return no('io', `a record of its sub-agents could not be read (${(s && s.error) || 'gone while read'})`);
-    if (s.isSymbolicLink() || !s.isFile()) return no('link', 'a record of its sub-agents is a link or not a file');
-    if (s.size > RECORD_MAX) return no('io', 'a record of its sub-agents is too large to be one');
-    let rec = null; try { rec = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return no('io', `a record of its sub-agents could not be read (${(e && e.code) || 'not JSON'})`); }
+    if (!s || s.error) return no('sub-agent-list-failed', `a record of its sub-agents could not be read just now (${(s && s.error) || 'gone while read'})`);
+    if (s.isSymbolicLink() || !s.isFile()) return no('sub-agent-record-unread', 'a record of its sub-agents is a link or not a file, so it cannot be moved whole');
+    if (s.size > RECORD_MAX) return no('sub-agent-record-unread', 'a record of its sub-agents is too large to be one, so it cannot be moved whole');
+    let text = null; try { text = fs.readFileSync(f, 'utf8'); } catch (e) { return no('sub-agent-list-failed', `a record of its sub-agents could not be read just now (${(e && e.code) || 'EIO'})`); }
+    let rec = null; try { rec = JSON.parse(text); } catch { return no('sub-agent-record-unread', 'a record of its sub-agents is not a record, so it cannot be moved whole'); }
     const named = String((rec && rec.conversationId) || '').toLowerCase();
     if (named !== m[1].toLowerCase()) return no('sub-agent-record-differs', 'its history names a sub-agent whose own record gives another id, so it cannot be moved whole');
     if (!ids.includes(named)) ids.push(named);
@@ -97,7 +105,7 @@ function subagentsOf(st, id) {
 }
 /** the brain's list read WHERE THAT BRAIN STANDS — the source, else the target (a cut of this move renamed it); neither = no list */
 function listOf(src, dst, id) {
-  for (const st of [src, dst]) { const b = lst(path.join(st.brain, id)); if (b && b.error) return no('io', `a folder of the conversation could not be read (${b.error})`); if (b) return subagentsOf(st, id); }
+  for (const st of [src, dst]) { const b = lst(path.join(st.brain, id)); if (b && b.error) return no('sub-agent-list-failed', `a folder of the conversation could not be read just now (${b.error})`); if (b) return subagentsOf(st, id); }
   return { ok: true, ids: [] };
 }
 const devOf = (p) => { for (let d = p; ; d = path.dirname(d)) { const s = lst(d); if (s && !s.error) return s.dev; if (d === path.dirname(d)) return null; } };
@@ -297,7 +305,8 @@ function check(a) {
   const carried = carriedOf(a, id);
   if (carried === false) return unknown(no('bad-args', 'the set it was handed is not a list of at most 200 conversation ids'));
   const w = walk(src, dst, id, carried);
-  if (!w.ok) { const { known, ...r } = w; return { ...r, ...standingOf(src, dst, id, known) }; }   // D1: every refusal of the walk says what stands
+  // D1: every refusal of the walk says what stands of what it learned — `walk: true`: what it learned may not be the whole set (r11322 F1)
+  if (!w.ok) { const { known, ...r } = w; return { ...r, ...standingOf(src, dst, id, known), walk: true }; }
   const set = [], side = [];
   for (const cid of [...w.ids, id]) {   // the children first: the parent's database is the LAST name to move (the commit point)
     const s = presentIn(src, cid), t = presentIn(dst, cid);
@@ -396,8 +405,11 @@ function verdictOf(mode, c, afterGate) {
   if (!c.ok) {
     // r11177 K3: A REFUSAL OF THE CHECK KEEPS WHAT IT KNOWS OF THIS MOVE — in FINISH `this` wherever an act of this move stands (the row stays
     // moving: a part it moved stands under the target); in MOVE / CHECK nothing of this move stands before its first rename: `none` or `other`
+    // r11322 F1: in FINISH a refusal OF THE WALK never says «none» (nor «other»): the walk that did not finish proves nothing about the whole
+    // set — a member the cut moved and it never learned of may stand under the target. It says «this» where it found an act of this move,
+    // else «unknown» (the row stays moving, as at the release); the row goes back only when the whole set was walked
     const under = c.under === 'unknown' || !c.under ? 'unknown'
-      : mode === 'FINISH' ? (c.under === 'this' || c.thisToo ? 'this' : c.under)
+      : mode === 'FINISH' ? (c.under === 'this' || c.thisToo ? 'this' : c.walk ? 'unknown' : c.under)
         : (c.under === 'none' ? 'none' : 'other');
     return { ...c, mode, under };
   }

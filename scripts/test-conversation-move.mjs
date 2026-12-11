@@ -24,6 +24,9 @@
 //      for a row without one; D1 through the REAL child (a FINISH the walk refuses beside an act says what stands, no «press again»); D7
 //      a member's id answers its parent's row and a press on it is refused; D8 the members live (before the check, after it, after the
 //      row, in settle) and «running» naming what runs; «settled first» only where FINISH settled it; stuck tells no one to remove a copy.
+//   §2g r11322 THE FOLLOW: F1 through the REAL child (a walk refused before it learned the whole set keeps the row MOVING — no split);
+//      F2 (the real child's unreadable record beside an act: finish-members; each new code's own sentence at CHECK; no «press again» in
+//      FINISH's unknown cell for a code no press clears); F3 (c) the D7 tie in both orders of the rows.
 //   §3 THE READ DOOR (src/server/cli-usage-door.js): a person's read of an account a move names is refused by name (account-moving);
 //      readingNow is null with no read in flight.
 // Run: node scripts/test-conversation-move.mjs
@@ -657,6 +660,61 @@ const carrying = (M) => (args) => (args[1] === 'CHECK' ? { ...CHECKED(args), ids
   await j2.J.move({ backend: B, id: A2, to: T });
   const r2 = await j2.J.move({ backend: B, id: A2, to: T });
   ok(r2.code === 'stuck' && r2.said === 'Work S and Home T each hold part of this conversation as two copies, so nothing was moved. VibeSpace moves neither copy; it stays unfinished while both stand.', 'stuck says what stands and that VibeSpace moves neither copy — it tells no one to remove a copy (RED at 42b8cf504: «until one copy is removed by hand»)', r2);
+}
+
+console.log('§2g r11322 THE FOLLOW: a walk that did not finish never sends the row back (F1); a state no press clears is never told «press again» (F2); the D7 tie (F3 c)');
+{
+  // F1 through the REAL child: a first move whose index child G no list names, cut after G moved; then the index cannot be opened
+  const W = realWorld('f1-split'); const A = ID(), G = ID();
+  W.conv(A); W.conv(G, { parent: A, depth: 1 });
+  await W.H.beginMove(B, A, { from: S, to: T });
+  W.mv(G, 'brain'); W.mv(G, 'db');   // the cut: G over whole
+  const ix = path.join(W.store(S), 'conversation_summaries.db'); fs.unlinkSync(ix); fs.mkdirSync(ix);   // the index cannot be opened now
+  const r = await W.J.move({ backend: B, id: A, to: T });
+  const row = W.H.rowOf(B, A);
+  ok(r.ok === false && !!row && row.state === 'moving' && W.has(T, G).db && W.has(S, A).db && r.said === 'Its folder\'s index cannot be read, so its sub-agents cannot be told. The move was cut partway. Press Switch billing again to finish it; until then it cannot be resumed.', 'F1: a walk refused before it learned the whole set — the row STAYS MOVING (G under the target, A on the source), never back: no split (RED at 491168355: back on Work S with G under Home T)', { r, row });
+}
+{
+  // F2 through the REAL child: a record of its sub-agents that is not a record, beside an act of the move — the exact finish-members sentence
+  const W = realWorld('f2-record'); const A = ID(), A1 = ID();
+  W.conv(A, { subs: [A1] }); W.conv(A1, { parent: A, depth: 1 });
+  const m1 = await W.J.move({ backend: B, id: A, to: T });   // lands on T carrying A1
+  fs.writeFileSync(path.join(W.store(T), 'brain', A, '.system_generated', 'subagents', A1 + '.json'), 'not a record');
+  await W.H.beginMove(B, A, { from: T, to: S });
+  fs.renameSync(path.join(W.store(T), 'brain', A1), path.join(W.store(S), 'brain', A1)); fs.renameSync(path.join(W.store(T), 'conversations', A1 + '.db'), path.join(W.store(S), 'conversations', A1 + '.db'));   // the cut's first act
+  const r = await W.J.move({ backend: B, id: A, to: S });
+  ok(m1.ok === true && r.ok === false && W.H.rowOf(B, A).state === 'moving' && r.said === 'The move was cut partway, and its sub-agents cannot be moved whole now, so it cannot be finished. Part of it stands on Work S; it stays unfinished.', 'F2: an unreadable record of its sub-agents beside an act of the move says what stands — never «press again later» (RED at 491168355: «… Press Switch billing again later …»)', r);
+}
+{
+  // F2 at CHECK: each new code names its door in a sentence of its own, never only «The move did not happen»
+  for (const [code, words] of [
+    ['sub-agent-record-unread', 'A record of its sub-agents in its history cannot be read, so it cannot be moved whole. It stays on Work S.'],
+    ['sub-agent-list-failed', 'The list of its sub-agents could not be read just now, so it was not moved. Try again in a minute. It stays on Work S.'],
+  ]) {
+    const A = ID();
+    const { J } = judge('f2-check-' + code, { child: (args) => ({ ok: false, code, said: 'the list', mode: args[1], under: 'none' }) });
+    const r = await J.move({ backend: B, id: A, to: T });
+    ok(r.ok === false && r.code === code && r.said === words, `F2: CHECK refusing «${code}» says its own sentence (RED at 491168355: «The move did not happen.»)`, r);
+  }
+  // …and in FINISH where what stands is NOT known (F1's cell): a code no press clears says it stays unfinished — no «press again»
+  const A = ID();
+  const { J } = judge('f2-unknown', { child: (args) => (args[1] === 'CHECK' ? CHECKED(args) : args[1] === 'MOVE' ? { ok: false, code: 'io', said: 'cut', step: 'move', mode: 'MOVE', under: 'this' } : { ok: false, code: 'sub-agent-record-differs', said: 'differs', mode: 'FINISH', under: 'unknown' }) });
+  await J.move({ backend: B, id: A, to: T });
+  const r = await J.move({ backend: B, id: A, to: T });
+  ok(r.ok === false && r.said === 'Its history names a sub-agent whose own record gives another id, so it cannot be moved whole. The move that was cut stays unfinished; until it is finished it cannot be resumed.' && !/press/i.test(r.said), 'F2: in FINISH under «unknown» a code no press clears never says «press again» (RED at 491168355: «… Press Switch billing again to finish it …»)', r);
+}
+{
+  // F3 (c): two rows name one member — the row whose move began LATER answers it (a regression to the first found would answer the older)
+  // BOTH orders of the rows: a regression to the first found is red in one, to the last found in the other
+  for (const laterFirst of [false, true]) {
+    const H = CH.create({ dataDir: dataOf('f3-tie-' + laterFirst), writer: null, log: quiet });
+    const A1 = ID(), A2 = ID(), M = ID();
+    const earlier = async () => { await H.beginMove(B, A1, { from: S, to: T, now: 1000 }); await H.land(B, A1, { set: [M] }); };
+    const later = async () => { await H.beginMove(B, A2, { from: S, to: U, now: 2000 }); await H.land(B, A2, { set: [M] }); };
+    if (laterFirst) { await later(); await earlier(); } else { await earlier(); await later(); }
+    const row = H.rowOf(B, M);
+    ok(!!row && row.memberOf === A2 && row.holder === U, `F3 (c): a member two rows name answers the row whose move began LATER (its \`at\`) — the later row written ${laterFirst ? 'first' : 'second'}`, row);
+  }
 }
 
 console.log('§3 THE READ DOOR: no read of an account a move names starts');

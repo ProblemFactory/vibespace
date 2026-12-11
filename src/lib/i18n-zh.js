@@ -17939,4 +17939,7 @@ export default {
   "The move was cut partway, and its sub-agents cannot be moved whole now, so it cannot be finished. Part of it stands on {to}; it stays unfinished.": "移动中途被打断，而它的子代理现在无法完整移动，所以无法完成。它的一部分在 {to} 上；它会保持未完成。",   // B-4373 second move (lane bl-accounts, r11246): the move a person presses
   "Its folder's index now names it a sub-agent of another conversation, so the move that was cut cannot be finished. Part of it stands on {to}; it stays unfinished.": "它的文件夹索引现在把它记为另一个对话的子代理，所以被打断的移动无法完成。它的一部分在 {to} 上；它会保持未完成。",   // B-4373 second move (lane bl-accounts, r11246): the move a person presses
   "{from} and {to} each hold part of this conversation as two copies, so nothing was moved. VibeSpace moves neither copy; it stays unfinished while both stand.": "{from} 和 {to} 各自持有这个对话一部分的副本，所以没有移动任何东西。VibeSpace 不会移动其中任何一份副本；两份都在时，它会保持未完成。",   // B-4373 second move (lane bl-accounts, r11246): the move a person presses
+  "A record of its sub-agents in its history cannot be read, so it cannot be moved whole.": "它的历史中有一条子代理记录无法读取，所以无法完整移动。",   // B-4373 second move follow (lane bl-accounts, r11322): the move a person presses
+  "The list of its sub-agents could not be read just now, so it was not moved. Try again in a minute.": "它的子代理列表此刻无法读取，所以没有移动。请一分钟后再试。",   // B-4373 second move follow (lane bl-accounts, r11322): the move a person presses
+  "The move that was cut stays unfinished; until it is finished it cannot be resumed.": "被打断的移动保持未完成；在完成之前无法恢复。",   // B-4373 second move follow (lane bl-accounts, r11322): the move a person presses
 };
