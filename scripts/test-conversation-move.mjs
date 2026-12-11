@@ -20,6 +20,10 @@
 //   §2e r11244 A — THE LANDING RECORDS WHAT IT CARRIED: the ids the child answered it moved land in the row INSIDE the landing's one write
 //      (the writes counted), the conversation's own id and doubles left out; a move that begins or goes back keeps the set as it stood;
 //      a landing that carried none records the empty list, an answer that named none records no set; more than 200 is none, said.
+//   §2f r11246 THE SECOND MOVE AT THE JUDGE: the row's set handed to CHECK and MOVE (held on the source), FINISH the moving row's; none
+//      for a row without one; D1 through the REAL child (a FINISH the walk refuses beside an act says what stands, no «press again»); D7
+//      a member's id answers its parent's row and a press on it is refused; D8 the members live (before the check, after it, after the
+//      row, in settle) and «running» naming what runs; «settled first» only where FINISH settled it; stuck tells no one to remove a copy.
 //   §3 THE READ DOOR (src/server/cli-usage-door.js): a person's read of an account a move names is refused by name (account-moving);
 //      readingNow is null with no read in flight.
 // Run: node scripts/test-conversation-move.mjs
@@ -268,7 +272,7 @@ function realWorld(tag, { durable = null, accts = accounts, door = null, run = n
     const x = new DatabaseSync(path.join(store(S), 'conversations', id + '.db')); x.exec('CREATE TABLE stand_in (k TEXT)'); x.close();
     const sg = path.join(store(S), 'brain', id, '.system_generated');
     fs.mkdirSync(path.join(sg, 'logs'), { recursive: true });
-    if (subs.length) { fs.mkdirSync(path.join(sg, 'subagents'), { recursive: true }); for (const c of subs) fs.writeFileSync(path.join(sg, 'subagents', c + '.json'), '{}'); }
+    if (subs.length) { fs.mkdirSync(path.join(sg, 'subagents'), { recursive: true }); for (const c of subs) fs.writeFileSync(path.join(sg, 'subagents', c + '.json'), JSON.stringify({ conversationId: c })); }   // the vendor's record names its own id (kb: the Antigravity store; r11246 D4 reads it)
     const ix = new DatabaseSync(path.join(store(S), 'conversation_summaries.db'));
     ix.prepare('INSERT OR REPLACE INTO conversation_summaries (conversation_id, title, last_modified_time, workspace_uris, parent_conversation_id, nesting_depth, last_user_input_time) VALUES (?,?,?,?,?,?,?)').run(id, title, '2026-12-10 01:00:00.000000000+00:00', '[]', parent, depth, '2026-12-10 01:00:00.000000000+00:00');
     ix.close();
@@ -542,6 +546,117 @@ const SC1 = ID(), SC2 = ID();
   const r = await W.J.move({ backend: B, id: A, to: T });
   const row = W.H.rowOf(B, A);
   ok(r.ok === true && row.state === 'held' && JSON.stringify(row.set) === JSON.stringify([A1]) && W.has(T, A1).db, 'with the REAL child: the landing records the sub-agent the move carried', { r, row });
+}
+
+console.log('§2f r11246 THE SECOND MOVE AT THE JUDGE: the set handed, a member\'s own id, the members live, FINISH saying what stands');
+const argOf = (calls, mode, nth = 0) => { const x = calls.child.filter((c) => c[1] === mode)[nth]; return x ? JSON.parse(x[2]) : null; };
+const carrying = (M) => (args) => (args[1] === 'CHECK' ? { ...CHECKED(args), ids: [M] } : { ok: true, moved: true, children: 1, ids: [M], mode: args[1], under: 'this' });
+{
+  const A = ID(), M = ID();
+  const { J, H, calls } = judge('second-hand', { child: carrying(M) });
+  await J.move({ backend: B, id: A, to: T });   // the first move lands carrying M
+  const r = await J.move({ backend: B, id: A, to: S });
+  const c1 = argOf(calls, 'CHECK', 0), c2 = argOf(calls, 'CHECK', 1), m2 = argOf(calls, 'MOVE', 1);
+  ok(!!c1 && !('carried' in c1), 'a first move (no row) hands no set', c1);
+  ok(r.ok === true && !!c2 && c2.from.account === T && JSON.stringify(c2.carried) === JSON.stringify([M]) && !!m2 && JSON.stringify(m2.carried) === JSON.stringify([M]), 'D2: the second move hands the row\'s set to CHECK and to MOVE — the row held on the source it moves from (RED at 42b8cf504: none handed)', { c2, m2 });
+  ok(H.rowOf(B, A).holder === S && JSON.stringify(H.rowOf(B, A).set) === JSON.stringify([M]), 'its landing records the set again', H.rowOf(B, A));
+}
+{
+  const A = ID(), M = ID(); let n = 0;
+  const { J, H, calls } = judge('second-finish', { child: (args) => { if (args[1] === 'CHECK') return { ...CHECKED(args), ids: [M] }; if (args[1] === 'MOVE') return ++n === 1 ? { ok: true, moved: true, children: 1, ids: [M], mode: 'MOVE', under: 'this' } : { ok: false, code: 'io', said: 'the move stopped', step: 'move', mode: 'MOVE', under: 'this' }; return { ok: true, moved: true, children: 1, ids: [M], mode: 'FINISH', under: 'this' }; } });
+  await J.move({ backend: B, id: A, to: T });
+  const cut = await J.move({ backend: B, id: A, to: S });
+  const fin = await J.move({ backend: B, id: A, to: S });
+  const f = argOf(calls, 'FINISH', 0);
+  ok(cut.code === 'unfinished' && fin.ok === true && !!f && f.from.account === T && f.to.account === S && JSON.stringify(f.carried) === JSON.stringify([M]), 'D2: a cut second move — its FINISH is handed the moving row\'s set (the last landing\'s, kept by beginMove) (RED at 42b8cf504: none)', { f, fin });
+}
+{
+  const A = ID();
+  const { J, calls } = judge('second-noset');   // the stand-in names no ids: the landing records no set
+  await J.move({ backend: B, id: A, to: T });
+  await J.move({ backend: B, id: A, to: S });
+  const c2 = argOf(calls, 'CHECK', 1);
+  ok(!!c2 && !('carried' in c2), 'a row that recorded no set hands none (the index alone)', c2);
+}
+{
+  // D1 with the REAL child: the second move cut after its first act, then its FINISH refused by the walk — said as what stands
+  const W = realWorld('second-d1'); const A = ID(), A1 = ID(), X = ID();
+  W.conv(A, { subs: [A1] }); W.conv(A1, { parent: A, depth: 1 });
+  const m1 = await W.J.move({ backend: B, id: A, to: T });   // lands on T carrying A1 (T has no index: the vendor's, never written)
+  { const x = new DatabaseSync(path.join(W.store(T), 'conversations', X + '.db')); x.exec('CREATE TABLE s (k TEXT)'); x.close(); }
+  fs.mkdirSync(path.join(W.store(T), 'brain', X), { recursive: true });
+  fs.writeFileSync(path.join(W.store(T), 'brain', A, '.system_generated', 'subagents', X + '.json'), JSON.stringify({ conversationId: X }));   // named on T, neither indexed nor carried
+  await W.H.beginMove(B, A, { from: T, to: S });
+  W.mvBack = (id) => { fs.renameSync(path.join(W.store(T), 'brain', id), path.join(W.store(S), 'brain', id)); fs.renameSync(path.join(W.store(T), 'conversations', id + '.db'), path.join(W.store(S), 'conversations', id + '.db')); };
+  W.mvBack(A1);   // the cut: its first act stands on S
+  const r = await W.J.move({ backend: B, id: A, to: S });
+  const row = W.H.rowOf(B, A);
+  ok(m1.ok === true && r.ok === false && !!row && row.state === 'moving' && r.said === 'The move was cut partway, and its sub-agents cannot be moved whole now, so it cannot be finished. Part of it stands on Work S; it stays unfinished.', 'D1: a FINISH the walk refuses beside an act of this move says what stands and that it stays unfinished — never «press again» for a state no press clears; the row stays moving (RED at 42b8cf504: «… Press Switch billing again to finish it»)', { r, row });
+}
+{
+  const A = ID(), M = ID();
+  const { J, H, calls } = judge('second-member', { child: carrying(M) });
+  await J.move({ backend: B, id: A, to: T });
+  const row = H.rowOf(B, M), seam = RS.heldAccountOf(B, M, [stoppedRow(M, S)]);
+  ok(!!row && row.memberOf === A && row.holder === T && !!seam && seam.accountId === T, 'D7: a member\'s id answers its parent\'s row — the resume seam says the parent\'s holder, never the old root\'s index (RED at 42b8cf504: the old account)', { row, seam });
+  const before = calls.child.length;
+  const p = await J.move({ backend: B, id: M, to: S });
+  ok(p.ok === false && p.code === 'is-sub-agent' && p.said === 'This is a sub-agent of another conversation: move that conversation, and it comes along.' && calls.child.length === before, 'D7: a press naming a member\'s id is refused before anything — a sub-agent is never moved alone', p);
+  await H.beginMove(B, A, { from: T, to: S });
+  const moving = RS.heldAccountOf(B, M, [stoppedRow(M, S)]);
+  ok(!!moving && moving.code === 'conversation-moving', 'D7: while its parent moves, a resume of the member is refused by name', moving);
+}
+{
+  const A = ID(), M = ID(); const sessions = new Map();
+  const { J, H, calls } = judge('second-live', { child: carrying(M), opts: { activeSessions: sessions } });
+  await J.move({ backend: B, id: A, to: T });
+  sessions.set('sess-m', { backend: B, backendSessionId: M });   // the member resumed as a conversation of its own
+  const n0 = calls.child.length;
+  const r = await J.move({ backend: B, id: A, to: S });
+  ok(r.ok === false && r.code === 'member-running' && r.said === 'A sub-agent of it is running as a conversation of its own — stop it, then move it. It stays on Home T.' && calls.child.length === n0 && H.rowOf(B, A).holder === T, 'D8: a member of the row\'s set running — refused before the check, no child, the row unchanged (RED at 42b8cf504: moved under it)', r);
+}
+{
+  const A = ID(), M = ID();
+  const { J, H, calls } = judge('second-live-check', { child: carrying(M), opts: { activeSessions: new Map([['sess-m', { backend: B, backendSessionId: M }]]) } });
+  const r = await J.move({ backend: B, id: A, to: T });
+  ok(r.ok === false && r.code === 'member-running' && calls.child.map((x) => x[1]).join(',') === 'CHECK' && H.rowOf(B, A) === null, 'D8: a member the CHECK found, running — refused before the row (only the check ran)', r);
+  let asked = 0;
+  const j2 = judge('second-live-row', { child: carrying(M), opts: { inFlight: (b, id) => id === M && ++asked > 1 } });
+  const A2 = ID();
+  const r2 = await j2.J.move({ backend: B, id: A2, to: T });
+  ok(r2.ok === false && r2.code === 'member-running' && j2.calls.child.map((x) => x[1]).join(',') === 'CHECK' && j2.H.rowOf(B, A2).state === 'held' && j2.H.rowOf(B, A2).holder === S, 'D8: a member resumed between the check and the move — refused after the row, the row back on the source', { r2, row: j2.H.rowOf(B, A2) });
+}
+{
+  const A = ID(), M = ID(); const sessions = new Map(); let n = 0;
+  const { J, H, calls } = judge('second-live-settle', { opts: { activeSessions: sessions }, child: (args) => { if (args[1] === 'CHECK') return { ...CHECKED(args), ids: [M] }; if (args[1] === 'MOVE') return ++n === 1 ? { ok: true, moved: true, children: 1, ids: [M], mode: 'MOVE', under: 'this' } : { ok: false, code: 'io', said: 'cut', step: 'move', mode: 'MOVE', under: 'this' }; return { ok: true, moved: true, ids: [M], mode: 'FINISH', under: 'this' }; } });
+  await J.move({ backend: B, id: A, to: T });
+  await J.move({ backend: B, id: A, to: S });   // cut: moving, its set [M]
+  sessions.set('sess-m', { backend: B, backendSessionId: M });
+  const r = await J.move({ backend: B, id: A, to: S });
+  ok(r.ok === false && r.code === 'member-running' && r.said === 'A sub-agent of it is running as a conversation of its own, so the move that was cut cannot be finished yet. Stop it, then press Switch billing again.' && !calls.child.some((x) => x[1] === 'FINISH') && H.rowOf(B, A).state === 'moving', 'D8: settle tests the moving row\'s members first — no FINISH under a live one, the row stays moving', r);
+}
+{
+  const A = ID();
+  const { J } = judge('second-alive', { child: (args) => (args[1] === 'CHECK' ? CHECKED(args) : { ok: false, code: 'running', said: 'the conversation\'s program is still running', live: [4343], mode: 'MOVE', under: 'none' }) });
+  const r = await J.move({ backend: B, id: A, to: T });
+  ok(r.ok === false && r.code === 'running' && r.said === 'The program of its last run is still alive, so it was not moved. Move it once that program has ended. It stays on Work S.', 'D8: the child\'s gate on a stopped row names what runs — its last program, never «stop it» (RED at 42b8cf504: «It is running — stop it, then move it.»)', r);
+  const A2 = ID();
+  const j2 = judge('second-finish-alive', { child: (args) => (args[1] === 'CHECK' ? CHECKED(args) : args[1] === 'MOVE' ? { ok: false, code: 'io', said: 'cut', step: 'move', mode: 'MOVE', under: 'this' } : { ok: false, code: 'running', said: 'alive', mode: 'FINISH', under: 'this' }) });
+  await j2.J.move({ backend: B, id: A2, to: T });
+  const r2 = await j2.J.move({ backend: B, id: A2, to: T });
+  ok(r2.said === 'The program of its last run is still alive, so the move that was cut cannot be finished yet. Press Switch billing again once it has ended.', 'D8: the same in FINISH — no «stop it» where nothing offers a Stop (RED at 42b8cf504)', r2);
+}
+{
+  const A = ID();
+  const { J } = judge('second-first', { child: (args) => (args[1] === 'CHECK' ? CHECKED(args) : args[1] === 'MOVE' ? { ok: false, code: 'io', said: 'cut', step: 'move', mode: 'MOVE', under: 'this' } : null) });
+  await J.move({ backend: B, id: A, to: T });
+  const r = await J.move({ backend: B, id: A, to: U });
+  ok(r.ok === false && r.code === 'unfinished' && !/settled first/.test(r.said), '«settled first» is said only where the FINISH landed or went back — never over a move still cut (RED at 42b8cf504)', r);
+  const A2 = ID();
+  const j2 = judge('second-stuck', { child: (args) => (args[1] === 'CHECK' ? CHECKED(args) : args[1] === 'MOVE' ? { ok: false, code: 'io', said: 'cut', step: 'move', mode: 'MOVE', under: 'this' } : { ok: false, code: 'two-copies', said: 'both', mode: 'FINISH', under: 'this' }) });
+  await j2.J.move({ backend: B, id: A2, to: T });
+  const r2 = await j2.J.move({ backend: B, id: A2, to: T });
+  ok(r2.code === 'stuck' && r2.said === 'Work S and Home T each hold part of this conversation as two copies, so nothing was moved. VibeSpace moves neither copy; it stays unfinished while both stand.', 'stuck says what stands and that VibeSpace moves neither copy — it tells no one to remove a copy (RED at 42b8cf504: «until one copy is removed by hand»)', r2);
 }
 
 console.log('§3 THE READ DOOR: no read of an account a move names starts');

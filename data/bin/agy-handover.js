@@ -4,7 +4,8 @@
 // moves ONE stopped Antigravity conversation's OWN files from one account's store to another's, on the hub's word, and says what it
 // did on one line of JSON. Started by the hub through its child starter with PATH and LANG only, bounded by the hub.
 //   node agy-handover.js <CHECK|MOVE|FINISH|WHERE> '<json>'
-//   json = { id, from: { account, root, own }, to: { account, root, own }, mark, ids: { wrapper, cli }, waitMs }
+//   json = { id, from: { account, root, own }, to: { account, root, own }, mark, ids: { wrapper, cli }, waitMs, carried }
+//   (carried = the ids the hub's last landing of it recorded — the second move, r11246; absent = no set)
 //   (root = the account's HOME root; own = the machine's own login, whose root is the hub's own home — no product mark there, r10992)
 // THE LAWS (memo unit 7, r10991, r10992):
 //   - ONLY conversations/<id>.db and brain/<id> move; paths come ONLY from a checked id (a UUID) and the two roots the hub hands it,
@@ -14,7 +15,8 @@
 //     different file systems are refused by name: the stores are large);
 //   - a «<id>.db-…» file beside the database (the vendor's journal) means NOT MOVED (the measure of 2026-12-01);
 //   - the move CARRIES ITS SUB-AGENTS (each a conversation of its own, found by the index's parent column in the folder being left —
-//     主开发 r11011 (1), measured 2026-12-10); an index that cannot be read refuses by name («not read», never «none»);
+//     主开发 r11011 (1), measured 2026-12-10 — and, for a conversation this hub landed, from the set its landing recorded: r11246, walk());
+//     an index that cannot be read refuses by name («not read», never «none»); every refusal says what stands (under);
 //   - the process gate: the wrapper's and the CLI's identities (pid + start token + boot id) read FRESH, waited for at most waitMs,
 //     NEVER a signal;
 //   - FINISH runs the SAME checks and the SAME gate as a first run, and goes FORWARD only once anything stands under the target;
@@ -69,8 +71,34 @@ function presentIn(st, id) {
   try { side = fs.readdirSync(st.conv).filter((n) => n.startsWith(id + '.db-')); } catch { side = []; }
   return { db, br, side };
 }
+/** THE BRAIN's OWN LIST OF ITS SUB-AGENTS, READ HONESTLY (主开发 r11244 D4): brain/<id>/.system_generated/subagents/<sub>.json, its record
+ *  {conversationId, …} (kb-file-structure, the Antigravity store). No such folder = no list ([]); any other failure, a link, or a record that
+ *  cannot be parsed is the failure it is (io / link) — never «no sub-agents»; the id is the one the record INSIDE names, which must equal its
+ *  file's name (sub-agent-record-differs). → { ok: true, ids } | a refusal */
+const RECORD_MAX = 1 << 20;
 function subagentsOf(st, id) {
-  try { return fs.readdirSync(path.join(st.brain, id, '.system_generated', 'subagents')).filter((n) => !n.startsWith('.')); } catch { return []; }
+  const dir = path.join(st.brain, id, '.system_generated', 'subagents');
+  let names = null;
+  try { names = fs.readdirSync(dir); } catch (e) { return e && e.code === 'ENOENT' ? { ok: true, ids: [] } : no('io', `the list of its sub-agents could not be read (${(e && e.code) || 'EIO'})`); }
+  const ids = [];
+  for (const n of names) {
+    const m = /^([0-9a-fA-F-]{36})\.json$/.exec(n);
+    if (!m || !ID_RE.test(m[1].toLowerCase())) continue;   // not a sub-agent's record (the list's own other files)
+    const f = path.join(dir, n), s = lst(f);
+    if (!s || s.error) return no('io', `a record of its sub-agents could not be read (${(s && s.error) || 'gone while read'})`);
+    if (s.isSymbolicLink() || !s.isFile()) return no('link', 'a record of its sub-agents is a link or not a file');
+    if (s.size > RECORD_MAX) return no('io', 'a record of its sub-agents is too large to be one');
+    let rec = null; try { rec = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return no('io', `a record of its sub-agents could not be read (${(e && e.code) || 'not JSON'})`); }
+    const named = String((rec && rec.conversationId) || '').toLowerCase();
+    if (named !== m[1].toLowerCase()) return no('sub-agent-record-differs', 'its history names a sub-agent whose own record gives another id, so it cannot be moved whole');
+    if (!ids.includes(named)) ids.push(named);
+  }
+  return { ok: true, ids };
+}
+/** the brain's list read WHERE THAT BRAIN STANDS — the source, else the target (a cut of this move renamed it); neither = no list */
+function listOf(src, dst, id) {
+  for (const st of [src, dst]) { const b = lst(path.join(st.brain, id)); if (b && b.error) return no('io', `a folder of the conversation could not be read (${b.error})`); if (b) return subagentsOf(st, id); }
+  return { ok: true, ids: [] };
 }
 const devOf = (p) => { for (let d = p; ; d = path.dirname(d)) { const s = lst(d); if (s && !s.error) return s.dev; if (d === path.dirname(d)) return null; } };
 
@@ -104,9 +132,20 @@ function syncDir(d) {
 
 /** THE MOVE SET (主开发 r11011 (1), measured 2026-12-10 M5–M7): a sub-agent is a conversation of its own (its own database and brain
  *  folder beside its parent's; its index row names the parent). A parent moved alone cannot reach its earlier sub-agents, so the move
- *  CARRIES THE CHILDREN, found by the index's parent column in the folder being left (and theirs, by the same rule). An index that cannot
- *  be read refuses by name («not read», never «none»); a sub-agent the parent's brain names but the index does not list refuses too.
- *  → { ok: true, ids: [child ids] } | a refusal */
+ *  CARRIES THE CHILDREN. THE SECOND MOVE (主开发 r11244 / r11246, D3–D6): the members are
+ *    - the leaving folder's INDEX children, walked from the conversation by the parent column (and theirs, by the same rule), as before;
+ *    - PLUS every id of `carried` (the set the hub's last landing of it recorded — the receiving index lists a moved-in sub-agent only once a
+ *      run there has reached it, M8) that STANDS in either store (the leaving one, or where this move's own cut left it); a carried id that
+ *      stands nowhere is dropped first (nothing of it to carry); and the index children of those, by the same walk and bounds;
+ *    - a carried member the leaving index PLACES ELSEWHERE (a conversation of its own, or under a parent outside the set) refuses in words
+ *      that say what the index says;
+ *    - the brains' own lists (each read where its brain stands) keep ONE task: an id one of them names that is neither indexed nor carried
+ *      cannot be proven part of it — sub-agent-not-indexed.
+ *  An index that cannot be read refuses by name («not read», never «none»); an index that is ABSENT counts as one with no rows only for a
+ *  conversation the hub landed (`carried` handed, the empty set included) — else it refuses as absent (index-absent), never «cannot be read».
+ *  Index children and carried members count together against MAX_CHILDREN and MAX_DEPTH. `known` (on a refusal too) = every id the walk
+ *  learned of — the check reads what of them stands, so every refusal says where it stands (D1).
+ *  → { ok: true, ids: [member ids], known } | a refusal with `known` */
 let SQ = null;
 function sqlite() {
   if (SQ !== null) return SQ;
@@ -116,37 +155,80 @@ function sqlite() {
 }
 const INDEX = 'conversation_summaries.db';
 const MAX_DEPTH = 4, MAX_CHILDREN = 200;
-function childrenOf(st, id) {
-  const notRead = (why) => no('index-not-read', `its folder's index cannot be read, so its sub-agents cannot be told${why ? ` (${why})` : ''}`);
-  const idx = path.join(st.cli, INDEX), s = lst(idx);
-  if (!s || s.error || s.isSymbolicLink() || !s.isFile()) return notRead(!s ? 'no index' : s.error || 'not a file');
-  const SQL = sqlite();
-  if (!SQL) return notRead('no database reader');
-  let db = null; const out = [];
+/** the `carried` argument → null (no set handed) | [ids] | false (not a set the hub's record can hand: refused, never cut short) */
+function carriedOf(a, id) {
+  if (!a || a.carried === undefined || a.carried === null) return null;
+  if (!Array.isArray(a.carried) || a.carried.length > MAX_CHILDREN) return false;
+  const out = [];
+  for (const x of a.carried) { const c = typeof x === 'string' ? x.toLowerCase() : ''; if (!ID_RE.test(c)) return false; if (c !== id && !out.includes(c)) out.push(c); }
+  return out;
+}
+function walk(src, dst, id, carried) {
+  const known = new Set(carried || []);
+  // what the conversation's own brain names, read best-effort FIRST: a refusal before the walk still says what of them stands (D1)
+  { const l = listOf(src, dst, id); if (l.ok) for (const x of l.ids) known.add(x); }
+  const fail = (r) => ({ ...r, known: [...known] });
+  const idx = path.join(src.cli, INDEX), s = lst(idx);
+  const notRead = (why) => fail(no('index-not-read', `its folder's index cannot be read, so its sub-agents cannot be told${why ? ` (${why})` : ''}`));
+  let db = null;
+  if (!s) { if (!carried) return fail(no('index-absent', 'its folder has no index of its conversations yet, so its sub-agents cannot be told')); }
+  else if (s.error || s.isSymbolicLink() || !s.isFile()) return notRead(s.error || 'not a file');
+  else {
+    const SQL = sqlite();
+    if (!SQL) return notRead('no database reader');
+    try { db = new SQL.DatabaseSync(idx, { readOnly: true }); } catch (e) { return notRead((e && (e.code || e.message)) || 'EIO'); }
+  }
   try {
-    db = new SQL.DatabaseSync(idx, { readOnly: true });
-    const q = db.prepare('SELECT conversation_id FROM conversation_summaries WHERE parent_conversation_id = ?');
-    let level = [id];
-    for (let d = 0; d < MAX_DEPTH && level.length; d++) {
-      const next = [];
-      for (const p of level) for (const r of q.all(p)) { const c = String((r && r.conversation_id) || '').toLowerCase(); if (ID_RE.test(c) && c !== id && !out.includes(c)) { out.push(c); next.push(c); } }
-      if (out.length > MAX_CHILDREN) return no('too-many-children', 'it has more sub-agents than one move carries');
-      level = next;
+    const q = db ? db.prepare('SELECT conversation_id FROM conversation_summaries WHERE parent_conversation_id = ?') : null;
+    const rowQ = db ? db.prepare('SELECT parent_conversation_id, nesting_depth FROM conversation_summaries WHERE conversation_id = ?') : null;
+    const kids = (p) => (q ? q.all(p) : []).map((r) => String((r && r.conversation_id) || '').toLowerCase()).filter((c) => ID_RE.test(c));
+    const out = [], seen = new Set([id]);
+    const take = (c) => { seen.add(c); out.push(c); known.add(c); return out.length > MAX_CHILDREN ? fail(no('too-many-children', 'it has more sub-agents than one move carries')) : null; };
+    /** the index's own walk from these roots, MAX_DEPTH levels; a level past the bound that still has children is not carried whole */
+    const indexWalk = (roots) => {
+      let level = roots;
+      for (let d = 0; d < MAX_DEPTH && level.length; d++) {
+        const next = [];
+        for (const p of level) for (const c of kids(p)) if (!seen.has(c)) { const r = take(c); if (r) return r; next.push(c); }
+        level = next;
+      }
+      for (const p of level) if (kids(p).length) return fail(no('children-too-deep', 'its sub-agents nest deeper than one move carries'));
+      return null;
+    };
+    { const r = indexWalk([id]); if (r) return r; }
+    // the carried members the index lacks: those that stand (in either store); one that stands nowhere is dropped first
+    const fromSet = [];
+    for (const c of carried || []) {
+      if (seen.has(c)) continue;
+      const sp = presentIn(src, c), tp = presentIn(dst, c);
+      for (const x of [sp.db, sp.br, tp.db, tp.br]) if (x && x.error) return fail(no('io', `a file of the conversation could not be read (${x.error})`));
+      if (!(sp.db || sp.br || tp.db || tp.br)) continue;
+      { const r = take(c); if (r) return r; }
+      fromSet.push(c);
     }
-    if (level.length) {   // a level past the bound still has children of its own: not carried whole
-      for (const p of level) if (q.all(p).length) return no('children-too-deep', 'its sub-agents nest deeper than one move carries');
+    { const r = indexWalk(fromSet); if (r) return r; }   // a sub-agent a carried member made since, indexed under it
+    // D6: a carried member the leaving index places ELSEWHERE — said as the index says it
+    if (rowQ) for (const c of fromSet) {
+      const r = rowQ.get(c);
+      if (!r) continue;
+      const parent = String(r.parent_conversation_id || '').toLowerCase();
+      if (!ID_RE.test(parent) || Number(r.nesting_depth) === 0) return fail(no('member-own-conversation', 'its folder\'s index lists one of its sub-agents as a conversation of its own, so it cannot be moved whole'));
+      if (!seen.has(parent)) return fail(no('member-under-other', 'its folder\'s index lists one of its sub-agents under another conversation, so it cannot be moved whole'));
     }
+    // the brains' own lists: an id one of them names that is neither indexed nor carried cannot be proven part of it
+    for (const p of [id, ...out]) {
+      const l = listOf(src, dst, p);
+      if (!l.ok) return fail(l);
+      for (const x of l.ids) known.add(x);
+      for (const x of l.ids) if (!seen.has(x) && !(carried || []).includes(x)) return fail(no('sub-agent-not-indexed', 'a sub-agent its history names is neither in its folder\'s index nor one its last move carried, so it cannot be moved whole'));
+    }
+    return { ok: true, ids: out, known: [...known] };
   } catch (e) { return notRead((e && (e.code || e.message)) || 'EIO'); }
   finally { try { if (db) db.close(); } catch { } }
-  for (const p of [id, ...out]) for (const n of subagentsOf(st, p)) {
-    const sid = n.replace(/\.json$/, '').toLowerCase();
-    if (ID_RE.test(sid) && !out.includes(sid)) return no('sub-agent-not-indexed', 'a sub-agent its history names is not in its folder\'s index, so it cannot be moved whole');
-  }
-  return { ok: true, ids: out };
 }
 
 /** R7 (主开发 r11128): a conversation whose OWN index row names a parent is a SUB-AGENT — moved alone it is lost to its parent.
- *  → { id, title } of the parent | null (no row, no parent). An index that cannot be read is childrenOf's refusal, said first. */
+ *  → { id, title } of the parent | null (no row, no parent). An index that cannot be read is the walk's refusal, said first. */
 function parentOf(st, id) {
   const idx = path.join(st.cli, INDEX), s = lst(idx);
   if (!s || s.error || s.isSymbolicLink() || !s.isFile()) return null;
@@ -190,6 +272,19 @@ function underOf(set) {
   return { under: other ? 'other' : mine ? 'this' : 'none', thisToo: other && mine, where };
 }
 
+/** 主开发 r11244 D1 — WHAT STANDS, for a refusal of the walk: every id it learned of (the index's, the set's, the brains') and the
+ *  conversation, read in both stores → { under, thisToo, where } (a read that fails: 'unknown') */
+function standingOf(src, dst, id, ids) {
+  const set = [];
+  for (const cid of [...new Set(ids || [])].filter((x) => x !== id).concat(id)) {
+    const s = presentIn(src, cid), t = presentIn(dst, cid);
+    if ([s.db, s.br, t.db, t.br].some((x) => x && x.error)) return { under: 'unknown' };
+    const state = stateOf(s, t);
+    if (cid !== id && state === 'absent') continue;
+    set.push({ state });
+  }
+  return underOf(set);
+}
 /** the checks every mode runs first, over the WHOLE move set (the conversation and its children); every answer says `under` */
 function check(a) {
   const unknown = (r) => ({ ...r, under: 'unknown' });
@@ -199,10 +294,12 @@ function check(a) {
   const src = storeOf(a.from, a.mark), dst = storeOf(a.to, a.mark, { forTarget: true });
   if (!src.ok) return unknown(src);
   if (!dst.ok) return unknown(dst);
-  const ch = childrenOf(src, id);
-  if (!ch.ok) return unknown(ch);
+  const carried = carriedOf(a, id);
+  if (carried === false) return unknown(no('bad-args', 'the set it was handed is not a list of at most 200 conversation ids'));
+  const w = walk(src, dst, id, carried);
+  if (!w.ok) { const { known, ...r } = w; return { ...r, ...standingOf(src, dst, id, known) }; }   // D1: every refusal of the walk says what stands
   const set = [], side = [];
-  for (const cid of [...ch.ids, id]) {   // the children first: the parent's database is the LAST name to move (the commit point)
+  for (const cid of [...w.ids, id]) {   // the children first: the parent's database is the LAST name to move (the commit point)
     const s = presentIn(src, cid), t = presentIn(dst, cid);
     for (const x of [s.db, s.br, t.db, t.br]) if (x && x.error) return unknown(no('io', `a file of the conversation could not be read (${x.error})`));
     if ([s.db, s.br, t.db, t.br].some((x) => x && x.isSymbolicLink())) return unknown(no('link', 'a file of the conversation is a link'));
@@ -257,7 +354,7 @@ function moveFrom(c) {
   return { ok: true, moved: true, children: c.children, ids: membersOf(c), under: 'this' };
 }
 /** 主开发 r11244 A — THE LANDING RECORDS WHAT IT CARRIED: the ids of the set's members, the conversation itself left out (the set's
- *  last entry; childrenOf refused more than MAX_CHILDREN before any act, so never more) — MOVE and FINISH answer them, the hub's
+ *  last entry; the walk refused more than MAX_CHILDREN before any act, so never more) — MOVE and FINISH answer them, the hub's
  *  landing writes them into the conversation's row */
 const membersOf = (c) => c.set.filter((x) => x.id !== c.id).map((x) => x.id);
 
@@ -310,7 +407,7 @@ function verdictOf(mode, c, afterGate) {
     // a first run: ANYTHING of the set under the target is not this move's (r11128 M1 / M3) — refused, nothing touched
     if (c.under !== 'none') return { ...no('target-holds', 'the other account already holds files of this conversation'), mode, ...where, under: 'other' };
     if (!parent.s.db || !parent.s.db.isFile()) return { ...no('no-database', 'the account holds no database of this conversation'), mode, ...where };
-    if (mode === 'CHECK') return { ok: true, mode, children: c.children, ...where };
+    if (mode === 'CHECK') return { ok: true, mode, children: c.children, ids: membersOf(c), ...where };   // r11246 D8: the members, for the hub's live test before the row
     return null;
   }
   // FINISH (主开发 r11084 / r11128): by the ROW's own direction — two copies or a foreign split refused BEFORE any rename (M3); nothing of
@@ -321,4 +418,4 @@ function verdictOf(mode, c, afterGate) {
   return null;
 }
 if (require.main === module) main();
-module.exports = { check, childrenOf, parentOf, stateOf, underOf, storeOf, presentIn, alive, handOver, moveFrom, verdictOf, ID_RE, STORE };
+module.exports = { check, walk, subagentsOf, carriedOf, parentOf, stateOf, underOf, storeOf, presentIn, alive, handOver, moveFrom, verdictOf, ID_RE, STORE };

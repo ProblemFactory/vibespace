@@ -81,14 +81,39 @@ function create({ dataDir, writer, log = console, durable = null } = {}) {   // 
   /** r11128 R2 — MEMORY IS WHAT THE DISK HOLDS: a change whose bytes did not land is taken back (the row as it stood, or none), the writer owing
    *  that state instead — never a row standing in memory under words that say otherwise */
   function restore(k, was) { const rows = { ...doc().rows }; if (was) rows[k] = was; else delete rows[k]; write({ v: 1, rows }); }
+  /** r11246 D7: member key → its parent's key, built once per record value (every write is a new value); a member two rows name: the
+   *  row whose move began last (its `at`) */
+  let members = null, membersFor = null;
+  function memberKeyOf(d, k) {
+    if (membersFor !== d) {
+      members = new Map(); membersFor = d;
+      for (const [pk, e] of Object.entries(d.rows)) {
+        if (!e || !STATES.has(e.state) || !Array.isArray(e.set)) continue;
+        const h = pk.slice(0, pk.indexOf(':'));
+        for (const m of setOf(e.set, pk.slice(pk.indexOf(':') + 1)) || []) {
+          const mk = `${h}:${m}`, was = members.get(mk);
+          if (!was || (Number(e.at) || 0) > (Number(d.rows[was].at) || 0)) members.set(mk, pk);
+        }
+      }
+    }
+    return members.get(k) || null;
+  }
   return {
     file,
     held: () => hold.held(),
     /** r11128 R9: the record READ at the hub's start (its wiring calls this once), never first at a use on the loop → true | false (held) */
     prime() { try { doc(); return true; } catch { return false; } },
     stop: () => { try { hold.stop(); } catch { } },
-    /** the conversation's row → { holder, from, to, state, wrapper, cli, at, landedAt, said } | null; throws the hold's refusal while held (law 3) */
-    rowOf(harness, conv) { const k = keyOf(harness, conv); if (!k) return null; return rowView(k, doc().rows[k]); },
+    /** the conversation's row → { holder, from, to, state, wrapper, cli, at, landedAt, said, set } | null; throws the hold's refusal while held
+     *  (law 3). 主开发 r11246 D7: A MEMBER's ID (a sub-agent a landing carried, in a row's `set`) answers ITS PARENT's row, marked
+     *  `memberOf: <parent id>` — its files stand where its parent's do (held: that holder; moving: refused by name like its parent) */
+    rowOf(harness, conv) {
+      const k = keyOf(harness, conv); if (!k) return null;
+      const d = doc(); if (d.rows[k]) return rowView(k, d.rows[k]);
+      const pk = memberKeyOf(d, k); if (!pk) return null;
+      const v = rowView(pk, d.rows[pk]);
+      return v ? { ...v, memberOf: pk.slice(pk.indexOf(':') + 1) } : null;
+    },
     /** every row still 'moving' (the boot's recovery reads them) */
     moving() { return Object.entries(doc().rows).map(([k, e]) => rowView(k, e)).filter((r) => r && r.state === 'moving'); },
     /** the removal fence: a 'moving' row that names this account (either end) → the row | null */

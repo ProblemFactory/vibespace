@@ -27,6 +27,10 @@
 //      act of this move says «none».
 //   ⑫ r11244 A: MOVE and FINISH (its «already» answer too) name the ids of the sub-agents they moved — never the conversation itself,
 //      never a row whose files stand nowhere; no sub-agent ⇒ the empty list.
+//   ⑬ r11246 THE SECOND MOVE: B's index empty (L1), listing others only (L3), absent (L4 — with the set it moves; with none it refuses AS
+//      ABSENT); a sub-agent made on B (L2), and one a carried member made; A to B to C to A; 200 whole and 201 refused (bad-args); FINISH
+//      across the cut; the brain's list read honestly (unreadable = io; its record's conversationId); an id B's index places elsewhere; a
+//      carried sub-agent that stands nowhere dropped; an unknown named one refused — in FINISH saying what stands («this»).
 // NOT HERE: two stores on different file systems (`different-storage`) — one scratch folder is one file system.
 // Run: node scripts/test-agy-handover.mjs
 import fs from 'node:fs';
@@ -115,12 +119,19 @@ console.log('② THE CHILDREN: a sub-agent and its own sub move with the parent;
   ok(whole(W.S, other) && nowhere(W, other), 'another conversation of S is not touched', { S: has(W.S, other), T: has(W.T, other) });
 }
 {
+  // r11246 D5: an index that STANDS and cannot be read («not read»), and one that is ABSENT («has no index» — never «cannot be read»)
   const W = world('unread-index'); keepTokens(W);
   const P = ID(); conv(W.S, P);
-  fs.unlinkSync(path.join(STORE(W.S), 'conversation_summaries.db'));
+  fs.unlinkSync(path.join(STORE(W.S), 'conversation_summaries.db')); fs.mkdirSync(path.join(STORE(W.S), 'conversation_summaries.db'));   // a folder in its place
   const r = run('MOVE', args(W, P));
   ok(r.ok === false && r.code === 'index-not-read', 'an index that cannot be read refuses by name (never «no sub-agents»)', r);
   ok(whole(W.S, P) && nowhere(W, P), 'nothing moved', { S: has(W.S, P), T: has(W.T, P) });
+  const W2 = world('absent-index'); keepTokens(W2);
+  const P2 = ID(); conv(W2.S, P2);
+  fs.unlinkSync(path.join(STORE(W2.S), 'conversation_summaries.db'));
+  const r2 = run('MOVE', args(W2, P2));
+  ok(r2.ok === false && r2.code === 'index-absent' && r2.under === 'none', 'r11246 D5: an ABSENT index with no set handed refuses as absent (RED at 42b8cf504: «index-not-read», cannot be read)', r2);
+  ok(whole(W2.S, P2) && nowhere(W2, P2), 'nothing moved', { S: has(W2.S, P2), T: has(W2.T, P2) });
 }
 {
   const W = world('unlisted-sub'); keepTokens(W);
@@ -364,6 +375,120 @@ console.log('⑫ r11244 A: MOVE and FINISH answer the ids of the members they mo
   for (const x of [C2, P2]) { fs.renameSync(path.join(STORE(W2.S), 'brain', x), path.join(STORE(W2.T), 'brain', x)); fs.renameSync(path.join(STORE(W2.S), 'conversations', x + '.db'), path.join(STORE(W2.T), 'conversations', x + '.db')); }
   const f2 = run('FINISH', args(W2, P2));
   ok(f2.ok === true && f2.moved === true && f2.already === true && JSON.stringify(f2.ids) === JSON.stringify([C2]), 'a FINISH that finds the whole set over already names it too (its «already» answer)', f2);
+}
+
+console.log('⑬ r11246 THE SECOND MOVE: a conversation moved whole moves whole again (the set its last landing carried)');
+const same = (a, b) => JSON.stringify([...(a || [])].sort()) === JSON.stringify([...(b || [])].sort());
+const backArgs = (W, id, carried, extra = {}) => ({ id, from: W.T, to: W.S, mark: H8.ACCOUNT_MARK, ids: { wrapper: null, cli: null }, waitMs: 0, ...(carried === undefined ? {} : { carried }), ...extra });
+const nameSub = (end, parent, sub, named = sub) => { const d = path.join(STORE(end), 'brain', parent, '.system_generated', 'subagents'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, sub + '.json'), JSON.stringify({ conversationId: named })); };
+const mvBoth = (from, to, x) => { fs.renameSync(path.join(STORE(from), 'brain', x), path.join(STORE(to), 'brain', x)); fs.renameSync(path.join(STORE(from), 'conversations', x + '.db'), path.join(STORE(to), 'conversations', x + '.db')); };
+const offT = (W, x) => !has(W.T, x).db && !has(W.T, x).brain;
+/** a parent and its sub-agents under S (S's index lists them), moved to T by the child (B's index never written — the vendor's) */
+function landed(W, { subs = 1 } = {}) {
+  const P = ID(), C = Array.from({ length: subs }, () => ID());
+  conv(W.S, P, { subs: C }); for (const c of C) conv(W.S, c);
+  index(W.S, [{ id: P }, ...C.map((c) => ({ id: c, parent: P, depth: 1 }))]);
+  return { P, C, m1: run('MOVE', args(W, P)) };
+}
+for (const [what, prep, tag] of [
+  ['L1 — B\'s index table stands EMPTY', (W) => index(W.T, []), 'l1'],
+  ['L3 — B\'s index lists OTHER conversations only', (W) => index(W.T, [{ id: ID() }, { id: ID() }]), 'l3'],
+  ['L4 — B has NO index file', () => { }, 'l4'],
+]) {
+  const W = world('second-' + tag); keepTokens(W);
+  const { P, C, m1 } = landed(W);
+  prep(W);
+  const r = run('MOVE', backArgs(W, P, m1.ids));
+  ok(m1.ok === true && same(m1.ids, C) && r.ok === true && r.moved === true && same(r.ids, C) && whole(W.S, P) && whole(W.S, C[0]) && offT(W, P) && offT(W, C[0]), `${what}: A to B, then B to A with the landing's set — both move back whole (RED at 42b8cf504: refused, the set unread)`, { m1, r });
+}
+{
+  const W = world('second-l4-noset'); keepTokens(W);
+  const { P } = landed(W);
+  const r = run('CHECK', backArgs(W, P));
+  ok(r.ok === false && r.code === 'index-absent' && r.under === 'none' && whole(W.T, P), 'L4 with NO set handed (a row that recorded none): refused AS ABSENT — never «cannot be read» (RED at 42b8cf504: index-not-read)', r);
+}
+{
+  const W = world('second-l2'); keepTokens(W);
+  const { P, C, m1 } = landed(W);
+  const Z = ID(); conv(W.T, Z); nameSub(W.T, P, Z);   // made on B by the parent's run there: its brain names it, B's index lists it under the parent (M8)
+  index(W.T, [{ id: P }, { id: Z, parent: P, depth: 1 }]);
+  const r = run('MOVE', backArgs(W, P, m1.ids));
+  ok(r.ok === true && same(r.ids, [C[0], Z]) && [P, C[0], Z].every((x) => whole(W.S, x) && offT(W, x)), 'L2: a sub-agent made on B joins by B\'s index, the old one by the set — all three move (RED at 42b8cf504: refused)', r);
+  const W2 = world('second-l2-nested'); keepTokens(W2);
+  const L = landed(W2);
+  const M = ID(); conv(W2.T, M); nameSub(W2.T, L.C[0], M);   // the CARRIED sub-agent, run on B, made one of its own
+  index(W2.T, [{ id: M, parent: L.C[0], depth: 2 }]);
+  const r2 = run('MOVE', backArgs(W2, L.P, L.m1.ids));
+  ok(r2.ok === true && same(r2.ids, [L.C[0], M]) && whole(W2.S, M), 'a sub-agent a CARRIED member made on B (indexed under it) joins by the index — the walk goes from the carried members too', r2);
+}
+{
+  const W = world('second-abc'); keepTokens(W);
+  const { P, C, m1 } = landed(W);
+  const name = 'agy-cccccccccccc', root = path.join(path.dirname(W.S.root), name);
+  for (const sub of ['conversations', 'brain']) fs.mkdirSync(path.join(root, '.gemini', 'antigravity-cli', sub), { recursive: true });
+  fs.writeFileSync(path.join(root, H8.ACCOUNT_MARK), ''); fs.writeFileSync(path.join(root, H8.TOKEN_REL), `STAND-IN-${name}`, { mode: 0o600 });
+  tokens.push({ f: path.join(root, H8.TOKEN_REL), was: fs.readFileSync(path.join(root, H8.TOKEN_REL)) });
+  const U = { account: name, root, own: false };
+  const m2 = run('MOVE', backArgs(W, P, m1.ids, { to: U }));
+  const m3 = run('MOVE', { ...backArgs(W, P, m2.ids), from: U });
+  ok(m2.ok === true && same(m2.ids, C) && m3.ok === true && same(m3.ids, C) && whole(W.S, P) && whole(W.S, C[0]), 'A to B to C, then back to A: each landing\'s set carries the sub-agent on (RED at 42b8cf504: the second move refused)', { m2, m3 });
+}
+{
+  const W = world('second-200'); keepTokens(W);
+  const { P, C, m1 } = landed(W, { subs: 200 });
+  ok(m1.ok === true && Array.isArray(m1.ids) && m1.ids.length === 200, 'PREMISE (green at 42b8cf504): a parent with 200 sub-agents moves whole, its answer names all 200', { ok: m1.ok, code: m1.code, n: m1.ids && m1.ids.length });
+  const r = run('MOVE', backArgs(W, P, m1.ids));
+  ok(r.ok === true && r.ids.length === 200 && C.every((c) => whole(W.S, c)) && whole(W.S, P), 'the 200 move back whole by the set (RED at 42b8cf504: refused)', { ok: r.ok, code: r.code, n: r.ids && r.ids.length });
+  const over = run('CHECK', backArgs(W, P, [...(m1.ids || []), ID()]));
+  ok(over.ok === false && over.code === 'bad-args', 'a handed set of 201 is refused by name before any read — never cut short (RED at 42b8cf504: the set unread)', over);
+}
+{
+  const W = world('second-finish-split'); keepTokens(W);
+  const { P, C, m1 } = landed(W, { subs: 2 });
+  mvBoth(W.T, W.S, C[0]);   // the cut second move: one carried member back on A already, the other and the parent still on B
+  const f = run('FINISH', backArgs(W, P, m1.ids));
+  ok(f.ok === true && f.moved === true && same(f.ids, C) && [P, ...C].every((x) => whole(W.S, x) && offT(W, x)), 'FINISH with one carried member the cut left on each side: it finishes, its ids name both (RED at 42b8cf504: refused)', f);
+}
+{
+  const W = world('second-list-unread'); keepTokens(W);
+  const { P, C, m1 } = landed(W);
+  const sa = path.join(STORE(W.T), 'brain', P, '.system_generated', 'subagents'); fs.rmSync(sa, { recursive: true }); fs.writeFileSync(sa, 'not a folder');
+  const r = run('MOVE', backArgs(W, P, m1.ids));
+  ok(r.ok === false && r.code === 'io' && whole(W.T, P) && whole(W.T, C[0]), 'D4: a brain\'s list that cannot be read is the failure it is («io»), nothing moved — never read as «no sub-agents» (RED at 42b8cf504: swallowed)', r);
+  mvBoth(W.T, W.S, C[0]);   // and as a FINISH, beside an act of this move
+  const f = run('FINISH', backArgs(W, P, m1.ids));
+  ok(f.ok === false && f.code === 'io' && f.under === 'this' && whole(W.S, C[0]) && whole(W.T, P), 'D1: the same refusal in FINISH beside an act of this move says «this» (the row stays moving, said truly)', f);
+}
+{
+  const W = world('second-record'); keepTokens(W);
+  const P = ID(), C = ID(); conv(W.S, P); conv(W.S, C); nameSub(W.S, P, C, ID());   // the record inside names another id
+  index(W.S, [{ id: P }, { id: C, parent: P, depth: 1 }]);
+  const r = run('MOVE', args(W, P));
+  ok(r.ok === false && r.code === 'sub-agent-record-differs' && whole(W.S, P) && whole(W.S, C), 'D4: a sub-agent record whose conversationId is not its file\'s name refuses by name, nothing moved (RED at 42b8cf504: the file name trusted)', r);
+}
+for (const [code, rows] of [['member-own-conversation', (C) => [{ id: C }]], ['member-under-other', (C) => [{ id: C, parent: ID(), depth: 1 }]]]) {
+  const W = world('second-' + code); keepTokens(W);
+  const { P, C, m1 } = landed(W);
+  index(W.T, rows(C[0]));
+  const r = run('MOVE', backArgs(W, P, m1.ids));
+  ok(r.ok === false && r.code === code && whole(W.T, P) && whole(W.T, C[0]), `D6: B's index places the carried sub-agent elsewhere — «${code}», as the index says it; nothing moved (RED at 42b8cf504: sub-agent-not-indexed)`, r);
+}
+{
+  const W = world('second-gone'); keepTokens(W);
+  const { P, C, m1 } = landed(W, { subs: 2 });
+  fs.rmSync(path.join(STORE(W.T), 'brain', C[1]), { recursive: true }); fs.rmSync(path.join(STORE(W.T), 'conversations', C[1] + '.db'));   // a sub-agent deleted on B
+  const r = run('MOVE', backArgs(W, P, m1.ids));
+  ok(r.ok === true && same(r.ids, [C[0]]) && whole(W.S, P) && whole(W.S, C[0]), 'D3: a carried sub-agent that stands nowhere is dropped — the rest moves whole though its parent\'s list still names it (RED at 42b8cf504: refused)', r);
+}
+{
+  const W = world('second-unknown'); keepTokens(W);
+  const { P, C, m1 } = landed(W);
+  const X = ID(); conv(W.T, X); nameSub(W.T, P, X);   // named by its history, neither in B's index nor carried
+  const r = run('MOVE', backArgs(W, P, m1.ids));
+  ok(r.ok === false && r.code === 'sub-agent-not-indexed' && whole(W.T, P) && whole(W.T, X), 'D3: a sub-agent its history names that is neither indexed nor carried refuses «sub-agent-not-indexed», nothing moved', r);
+  mvBoth(W.T, W.S, C[0]);   // as a FINISH beside an act of this move
+  const f = run('FINISH', backArgs(W, P, m1.ids));
+  ok(f.ok === false && f.code === 'sub-agent-not-indexed' && f.under === 'this', 'D1: in FINISH the walk\'s refusal says what stands — «this» beside the moved member (RED at 42b8cf504: «unknown», and the judge told a person to press again)', f);
 }
 
 console.log('⑦ THE SIGN-IN FILE: never named, never touched');

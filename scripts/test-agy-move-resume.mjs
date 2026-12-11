@@ -13,6 +13,8 @@
 //   ② THE RESUME: A and B stating NO account start on T (the stand-in finds them there); stating S is refused NAMING T; stating T
 //      starts on T. The list shows A and B ONCE each, on T, though S's index still lists A; C stays on S.
 //   ③ A RESTART (the kept records loaded again): the list and the no-account Resume of A and B, again on T.
+//   ⑤ THE SECOND MOVE (r11246): A pressed back to S moves whole with A1 though T holds no index (the stand-in writes none — it does
+//      not model the vendor's indexing): the set A's landing recorded carries A1; A resumes on S. ④ THE START's RECOVERY follows.
 // RED CONTROL (the record not asked — tonight's road): a second copy whose seam never asks the holder record (routes/sessions holderOf
 // answers nothing): after the same press, A's Resume stating no account starts on S and the stand-in says «not found», and the list shows
 // A on S (the old folder's index row wins).
@@ -193,6 +195,12 @@ console.log('THE FIXED TREE');
   for (const [k, id] of [['A', C.A], ['B', C.B]]) { const n = await W.resume(h, id, null); ok(n.home === 'T' && n.found === true, `after a restart ${k} stating no account starts on T`, n); }
   let holders = null; try { holders = JSON.parse(fs.readFileSync(path.join(W.DATA, 'conversation-holders.json'), 'utf8')); } catch { holders = null; }
   ok(!!holders && [C.A, C.B].every((id) => holders.rows[`antigravity:${id}`] && holders.rows[`antigravity:${id}`].state === 'held' && holders.rows[`antigravity:${id}`].holder === T.id), 'the holder record on disk: A and B held on T', holders);
+  console.log('⑤ THE SECOND MOVE (r11246): A back to S with A1 — T holds no index at all (the stand-in, like a CLI that never reached A1 there, writes none)');
+  ok(!!holders && JSON.stringify(holders.rows[`antigravity:${C.A}`].set) === JSON.stringify([C.A1]), 'A\'s row records the sub-agent its landing carried (r11244 A)', holders && holders.rows[`antigravity:${C.A}`]);
+  const back = await W.press(h, C.A, S);
+  ok(back.status === 200 && back.ok === true && whole(S.dir, C.A) && whole(S.dir, C.A1) && none(T.dir, C.A) && none(T.dir, C.A1), 'the press moves A back to S WHOLE, A1 with it, by the set its landing recorded (RED at 42b8cf504: refused — T\'s index cannot tell its sub-agents)', { back, S: [whole(S.dir, C.A), whole(S.dir, C.A1)], T: [none(T.dir, C.A), none(T.dir, C.A1)] });
+  const nb = await W.resume(h, C.A, null);
+  ok(nb.home === 'S' && nb.found === true, 'A stating no account starts on S again, and finds it there', nb);
   await W.halt(h);
   console.log('④ THE START\'s RECOVERY (r11128): a planted «moving» row, its move cut after the first rename, settles at the start');
   fs.renameSync(W.itemsOf(S.dir, C.D).brain, W.itemsOf(T.dir, C.D).brain);   // the cut: D's brain over, its database not yet
