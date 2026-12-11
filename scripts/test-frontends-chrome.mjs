@@ -38,8 +38,8 @@
 // frontends-standin-pending.png, frontends-request-{en,zh}.png, frontends-card-{en,zh}.png, frontends-card-pinned-en.png,
 // frontends-card-refused-zh.png, frontends-standin-pinned.png; U3: frontends-standin-reads.png (⑬ the read verbs after the pin),
 // frontends-lock-toast-{en,zh}.png (⑭ the Lock toast: how many keep working, one press to the list); the U3 follow (⑭b, a hub WITH a
-// sign-in): frontends-lock-signin-at-press-en.png, frontends-lock-signin-landed-en.png, frontends-lock-signin-after-en.png,
-// frontends-lock-signin-list-en.png
+// sign-in): frontends-lock-signin-landed-en.png, frontends-lock-signin-after-en.png, frontends-lock-signin-list-en.png (no picture AT the
+// press: r9991, a picture asked as the page leaves is never taken inside the landing's wait)
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -90,19 +90,75 @@ if (!target) { ok(false, 'boot: a chrome page target'); report(); }
 const WebSocket = require('ws');
 const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
 await new Promise((r) => ws.on('open', r));
-let seq = 0; const pend = new Map(), events = [];
-ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method && m.method.startsWith('Network.requestWillBeSent') && events.length < 5000) events.push(m); });
+let seq = 0; const pend = new Map(), events = [], docs = [];   // docs (r9505): every Document request the page made, uncapped — a landing is judged by its own request
+// 主开发 r9855 (THE PRINT for ⑭b's hosted red): the page's own /ws connections as the browser saw them (made, its handshake's status, a
+// close frame, closed, an error) and every read of the home route (its status, or how it failed), each with the instant this suite
+// heard it — printed after ⑭b's press, never judged. Bounded at 2000 each
+const socks = [], homes = new Map();
+const sockNote = (m) => {
+  const p = m.params || {}, at = Date.now(), ts = p.timestamp;   // r9862 (3): the protocol's own instant
+  if (m.method === 'Network.webSocketCreated') { if (/\/ws(\?|$)/.test(String(p.url || '')) && socks.length < 2000) socks.push({ at, id: p.requestId, ev: 'made' }); return; }
+  if (!socks.some((x) => x.id === p.requestId) || socks.length >= 2000) return;
+  if (m.method === 'Network.webSocketHandshakeResponseReceived') socks.push({ at, id: p.requestId, ev: 'handshake', status: p.response && p.response.status });
+  else if (m.method === 'Network.webSocketFrameReceived' && p.response && p.response.opcode === 8) socks.push({ at, id: p.requestId, ev: 'close frame', said: String(p.response.payloadData || '').slice(0, 80) });
+  else if (m.method === 'Network.webSocketClosed') socks.push({ at, ts, id: p.requestId, ev: 'closed' });
+  else if (m.method === 'Network.webSocketFrameError') socks.push({ at, id: p.requestId, ev: 'error', said: String(p.errorMessage || '').slice(0, 80) });
+};
+const homeNote = (m) => {
+  const p = m.params || {};
+  if (m.method === 'Network.requestWillBeSent') { try { if (new URL(p.request.url).pathname === '/api/home' && homes.size < 2000) homes.set(p.requestId, { at: Date.now(), status: null, failed: null, answeredAt: null }); } catch { } return; }
+  const h = homes.get(p.requestId); if (!h) return;
+  if (m.method === 'Network.responseReceived') { h.status = p.response && p.response.status; h.answeredAt = Date.now(); }
+  else if (m.method === 'Network.loadingFailed') { h.failed = String(p.errorText || 'failed').slice(0, 60); h.answeredAt = Date.now(); }
+};
+// 主开发 r9861: the page's own HOLDS on a navigation, heard on this suite's socket with no change to the page (Page is enabled below):
+// a dialog opening (its kind and words, cut to 80) and each navigation asked, scheduled, cleared, started or committed on a frame
+const pageHolds = [];
+const holdNote = (m) => {
+  const p = m.params || {}, at = Date.now(), ts = p.timestamp;   // r9862 (3): the protocol's own instant where the event has one
+  if (pageHolds.length >= 2000) return;
+  if (m.method === 'Page.javascriptDialogOpening') pageHolds.push({ at, ts, ev: 'dialog', kind: p.type, said: String(p.message || '').slice(0, 80) });
+  else if (m.method === 'Page.frameRequestedNavigation') pageHolds.push({ at, ev: 'navigation asked', frame: String(p.frameId || '').slice(0, 8), reason: p.reason, url: String(p.url || '').slice(-60) });
+  else if (m.method === 'Page.frameScheduledNavigation') pageHolds.push({ at, ev: 'navigation scheduled', frame: String(p.frameId || '').slice(0, 8), reason: p.reason, delay: p.delay, url: String(p.url || '').slice(-60) });
+  else if (m.method === 'Page.frameClearedScheduledNavigation') pageHolds.push({ at, ev: 'scheduled navigation cleared', frame: String(p.frameId || '').slice(0, 8) });
+  else if (m.method === 'Page.frameStartedNavigating') pageHolds.push({ at, ev: 'navigation started', frame: String(p.frameId || '').slice(0, 8), kind: p.navigationType, url: String(p.url || '').slice(-60) });
+  else if (m.method === 'Page.frameNavigated' && p.frame && !p.frame.parentId) pageHolds.push({ at, ev: 'committed', url: String(p.frame.url || '').slice(-60) });
+};
+ws.on('message', (d) => { const m = JSON.parse(d); if (m.method && m.method.startsWith('Page.')) holdNote(m); });   // r9861
+// 主开发 r9862 (3): a crash of the page's target and every exception thrown in the page, each with the suite's instant and the protocol's
+const pageFaults = [];
+ws.on('message', (d) => { const m = JSON.parse(d); const p = m.params || {}; if (pageFaults.length >= 400) return;
+  if (m.method === 'Inspector.targetCrashed') pageFaults.push({ at: Date.now(), ev: 'the target crashed' });
+  else if (m.method === 'Inspector.detached') pageFaults.push({ at: Date.now(), ev: 'the inspector detached', said: String(p.reason || '').slice(0, 80) });
+  else if (m.method === 'Runtime.exceptionThrown') { const x = p.exceptionDetails || {}; pageFaults.push({ at: Date.now(), ts: p.timestamp, ev: 'an exception in the page', said: String((x.exception && x.exception.description) || x.text || '').split('\n')[0].slice(0, 80) }); }
+});
+ws.on('message', (d) => { const m = JSON.parse(d); if (m.method && m.method.startsWith('Network.webSocket')) sockNote(m); if (m.method === 'Network.requestWillBeSent' || m.method === 'Network.responseReceived' || m.method === 'Network.loadingFailed') homeNote(m); });   // r9855
+ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method && m.method.startsWith('Network.requestWillBeSent')) { if (m.method === 'Network.requestWillBeSent' && m.params && m.params.type === 'Document') docs.push(m); if (events.length < 5000) events.push(m); } });
 // every ask BOUNDED (U3 follow: a CDP socket that closed under an ask left the suite waiting 300 s, gate 67dcfe3e9) — an answer, or
 // the bound's own words; a closed socket answers every ask still out at once
+const lostReads = { n: 0 };   // r9505's red: the next N evaluates go unanswered on purpose (answered only at their own bound, as the hosted run's was)
+const lostShots = { n: 0 };   // r9991's red: the next N picture asks go unanswered on purpose (answered only at their own bound: a picture asked as the page leaves)
 const cdp = (method, params = {}, ms = 30000) => new Promise((res) => {
+  if (method === 'Runtime.evaluate' && lostReads.n > 0) { lostReads.n--; setTimeout(() => res({ error: { message: `${method}: no answer in ${ms} ms (a read lost on purpose: the red's stand-in)` } }), ms); return; }
+  if (method === 'Page.captureScreenshot' && lostShots.n > 0) { lostShots.n--; setTimeout(() => res({ error: { message: `${method}: no answer in ${ms} ms (a picture lost on purpose: the red's stand-in)` } }), ms); return; }
   const id = ++seq; const t = setTimeout(() => { if (pend.delete(id)) res({ error: { message: `${method}: no answer in ${ms} ms` } }); }, ms);
   pend.set(id, (m) => { clearTimeout(t); res(m); });
   try { ws.send(JSON.stringify({ id, method, params })); } catch (e) { pend.delete(id); clearTimeout(t); res({ error: { message: `${method}: ${e && e.message}` } }); }
 });
 ws.on('close', () => { for (const [id, f] of [...pend]) { pend.delete(id); f({ error: { message: 'the CDP socket closed' } }); } });
-const ev = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result && r.result.exceptionDetails) return { __err: J(r.result.exceptionDetails).slice(0, 500) }; return r.result && r.result.result ? r.result.result.value : null; };
+const evb = async (expr, ms = 30000) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, ms); if (r.result && r.result.exceptionDetails) return { __err: J(r.result.exceptionDetails).slice(0, 500) }; return r.result && r.result.result ? r.result.result.value : null; };
+const ev = (expr) => evb(expr);
+// r9505 (主开发, the release's hosted red of ⑭b): A READ ACROSS A PAGE THAT LEAVES IS BOUNDED SHORT AND ASKED AGAIN. An evaluate sent as the
+// page navigates can go unanswered (its context torn down under it); with cdp()'s 30 s one outlasted the 20 s landing window (85157 ms red
+// against 53758 green: one whole bound). Every poll that waits across a navigation reads through evq — 2 s, then asked again by its loop,
+// whose own window is only the outer guard
+const EVQ_MS = 2000;
+const evq = (expr) => evb(expr, EVQ_MS);
+/** the first Document request for `path` the page made since `mark` → its time after `t0` by the browser's own clock (ms), or null */
+const docAt = (mark, p, t0) => { const m = docs.slice(mark).find((x) => { try { return new URL(x.params.request.url).pathname === p; } catch { return false; } }); return m ? Math.round(m.params.wallTime * 1000) - t0 : null; };
 const until = async (fn, ms = 15000, step = 150) => { const t0 = Date.now(); for (;;) { let v = null; try { v = await fn(); } catch { } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } };
-const shot = async (name) => { if (!PNG_DIR) return; try { fs.mkdirSync(PNG_DIR, { recursive: true }); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(PNG_DIR, name), Buffer.from(r.result.data, 'base64')); } catch { } };
+// r9991: a picture SAYS how it ended ('taken', 'no folder', or the ask's own words), bounded by its caller when the caller asks
+const shot = async (name, ms = 30000) => { if (!PNG_DIR) return 'no folder'; try { fs.mkdirSync(PNG_DIR, { recursive: true }); const r = await cdp('Page.captureScreenshot', { format: 'png' }, ms); if (!r.result || !r.result.data) return `no picture: ${(r.error && r.error.message) || 'no data'}`; fs.writeFileSync(path.join(PNG_DIR, name), Buffer.from(r.result.data, 'base64')); return 'taken'; } catch (e) { return `no picture: ${e && e.message}`; } };
 const hubList = async () => (await fetch(hub.url('/api/frontends'), { headers: { 'sec-fetch-site': 'same-origin' } })).text();
 let langScript = null, onboarded = false;
 async function openPage(lang) {
@@ -111,7 +167,7 @@ async function openPage(lang) {
   langScript = r.result && r.result.identifier;
   if (!onboarded) { await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); onboarded = true; }   // every chrome suite pre-sets vs-onboarded before its navigate
   await cdp('Page.navigate', { url: hub.url('/') });
-  return until(() => ev("!!(window.app && app.wm && typeof app._openFrontends === 'function') && !document.getElementById('loading-screen')"), 60000, 300);
+  return until(() => evq("!!(window.app && app.wm && typeof app._openFrontends === 'function') && !document.getElementById('loading-screen')"), 60000, 300);   // r9505: across the navigation, each read bounded short
 }
 
 try {
@@ -233,7 +289,7 @@ try {
   await openPage('en');
   const w1 = await mintWord();
   await visit(standinAt(CROSS, { hub: HUB, word: w1, name: 'Notes on my phone' }));
-  const s1 = await until(() => ev(STANDIN), 20000);
+  const s1 = await until(() => evq(STANDIN), 20000);
   const a1 = s1 && s1.answers[0];
   check(`⑦ THE STAND-IN FRONTEND at ${CROSS} (another SITE): its own WebCrypto Ed25519 key (not extractable, kept in IndexedDB), its own key words «${s1 && s1.keyWords}» — the hub answers «pending» with the same words`,
     !!s1 && s1.ed25519 === true && s1.extractable === false && s1.idbStored === true && !!a1 && a1.status === 200 && a1.state === 'pending' && a1.keyWords === s1.keyWords && s1.keyWords === FK.keyWordsOf(s1.pub, crypto), s1);
@@ -255,7 +311,7 @@ try {
   check('⑧ ONE For-you pointer for it (frontend-pair: a door to the card page; it decides nothing)', open.filter((i) => i.action && i.action.type === 'frontend-pair' && dq && i.action.requestId === dq.id).length === 1, open.map((i) => i.action && i.action.type));
   const CARD = "(() => { const b = [...document.querySelectorAll('button')].map((x) => x.textContent); return b.length >= 2 ? { h1: document.querySelector('h1')?.textContent || '', kw: document.querySelector('.keywords')?.textContent || '', buttons: b, ticks: document.querySelectorAll('input[type=checkbox]').length, limit: document.querySelector('input.limit')?.value || '', text: document.body.innerText } : null; })()";
   await visit(`${HUB}/card.html#frontend/${dq && dq.id}`);
-  const card = await until(() => ev(CARD), 15000);
+  const card = await until(() => evq(CARD), 15000);   // r9505: across visit()'s navigation
   check(`⑨ THE CARD PAGE (en): «${card && card.h1}», the key words LARGE «${card && card.kw}» = the stand-in's own screen, what it reads (one sentence, no tick — r8798), its limit (60 proposed), «Pin this key» / «Refuse»`,
     !!card && !!s1 && card.h1 === '“Notes on my phone” asks to be paired' && card.kw === s1.keyWords && card.ticks === 0 && card.text.includes('Once pinned, it reads your For-you list as this page draws it: a question whole, and the title of every other open item, which can name a conversation or an account. Nothing else.') && card.limit === '60' && card.buttons.includes('Pin this key') && card.buttons.includes('Refuse') && card.text.includes(`It states the origin ${CROSS}`), card);
   await shot('frontends-card-en.png');
@@ -269,7 +325,7 @@ try {
 
   // ⑩ the stand-in again: its key from IndexedDB, its state; the card page opened from it (COOP)
   await visit(standinAt(CROSS, { hub: HUB, name: 'Notes on my phone' }));
-  const s2 = await until(() => ev(STANDIN), 20000);
+  const s2 = await until(() => evq(STANDIN), 20000);
   const a2 = s2 && s2.answers[0];
   check(`⑩ the stand-in again, its key read back from IndexedDB: its own signed status read answers «pinned» with the hub's id ${row && row.id}`, !!s2 && s2.fromIdb === true && !!s1 && s2.keyWords === s1.keyWords && !!a2 && a2.state === 'pinned' && !!row && a2.id === row.id, s2);
   await shot('frontends-standin-pinned.png');
@@ -319,7 +375,7 @@ try {
   await openPage('zh');
   const w2 = await mintWord();
   await visit(standinAt(SAME, { hub: HUB, word: w2, name: 'Desk app' }));
-  const s3 = await until(() => ev(STANDIN), 20000);
+  const s3 = await until(() => evq(STANDIN), 20000);
   const a3 = s3 && s3.answers[0];
   const ck2 = await cookieProbe();
   check(`⑦ the same from ${SAME} (the same SITE, another origin): its own key, «pending» with its own key words`, !!s3 && s3.ed25519 === true && !!a3 && a3.state === 'pending' && a3.keyWords === s3.keyWords && !!s1 && s3.keyWords !== s1.keyWords, s3);
@@ -331,7 +387,7 @@ try {
   check(`⑧ zh: the dialog lists «${dz && dz.name}», «${dz && dz.origin}» and the link «${dz && dz.link}»`, !!dz && dz.name === '自称“Desk app”' && dz.link === '核对密钥并决定' && dz.origin.endsWith(SAME) && dz.pins === 0, dz);
   await shot('frontends-request-zh.png');
   await visit(`${HUB}/card.html#frontend/${dz && dz.id}`);
-  const cz = await until(() => ev(CARD), 15000);
+  const cz = await until(() => evq(CARD), 15000);   // r9505: across visit()'s navigation
   check(`⑨ zh: the card page «${cz && cz.h1}», its key words = the stand-in's own`, !!cz && !!s3 && cz.h1 === '“Desk app” 请求配对' && cz.kw === s3.keyWords && cz.buttons.includes('固定这个密钥') && cz.buttons.includes('拒绝'), cz);
   await shot('frontends-card-zh.png');
   await sleep(800);
@@ -340,7 +396,7 @@ try {
   check('⑨ zh: «拒绝» (Refuse) pressed — «已拒绝 — 没有固定任何密钥。», and no row for that key on the hub', !!refusedTxt && !(JSON.parse(await hubList()).frontends || []).some((r) => s3 && r.keyWords === s3.keyWords), refusedTxt && refusedTxt.slice(0, 200));
   await shot('frontends-card-refused-zh.png');
   await visit(standinAt(SAME, { hub: HUB, name: 'Desk app' }));
-  const s4 = await until(() => ev(STANDIN), 20000);
+  const s4 = await until(() => evq(STANDIN), 20000);
   check('⑩ the refused stand-in reads its state: «gone» (refused and ended are one word)', !!s4 && s4.fromIdb === true && s4.answers[0] && s4.answers[0].state === 'gone', s4 && s4.answers);
 
   // ⑪ a frontend that is no web page: this suite's own node code
@@ -417,7 +473,7 @@ try {
   check('⑭b the same tree started again WITH a sign-in password', await hub2.ready() === true, hub2.log().slice(-600));
   const signIn = async () => {
     await cdp('Page.navigate', { url: hub2.url('/login') });
-    await until(() => ev("document.readyState === 'complete' && location.pathname === '/login' ? true : null"), 20000);
+    await until(() => evq("document.readyState === 'complete' && location.pathname === '/login' ? true : null"), 20000);   // r9505: across the navigation to the sign-in
     return ev(`fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: ${J(SIGN_IN)} }) }).then((r) => r.status)`);
   };
   const in1 = await signIn();
@@ -431,24 +487,63 @@ try {
   // what the page draws after the press, read every 20 ms until it lands on the sign-in (gate 266dd9ef1 measured: NO toast is drawn —
   // the lock's sign-out closes this page's socket before the lock's own reply, and the page leaves for the sign-in first): the toast
   // when one is seen (its picture then), and the landing's own time
-  const pressedAt = Date.now();
+  // r9505 (the release's hosted red, placed: the leg's own read): THE LANDING IS ITS EFFECT — the sign-in document's own request seen on
+  // this suite's socket, then a read of the page — each read bounded short (evq) and asked again when lost; the 20 s is the outer guard
+  // 主开发 r9857 (ii): the protocol's frame event may carry data frames only, so THE CLOSE's CODE is read in the page itself: a listener on
+  // the app's own socket (app.ws.ws) records its close event (code, clean, reason); attached before the press and to each socket the
+  // page makes after it, at every read of the wait below. It only listens; nothing of the page's own handling changes
+  const WATCH_WS = "(() => { const s = window.app && app.ws && app.ws.ws; const log = (window.__vs14bWs = window.__vs14bWs || []); if (s && !s.__vs14b) { s.__vs14b = true; const r = { seen: Date.now(), state: s.readyState }; log.push(r); s.addEventListener('close', (e) => { r.closed = Date.now(); r.code = e.code; r.clean = e.wasClean; r.reason = String(e.reason || '').slice(0, 80); try { sessionStorage.setItem('vs-suite-14b-close', JSON.stringify({ closed: r.closed, code: r.code, clean: r.clean, reason: r.reason })); } catch (x) { } }); } return log.slice(-12).map((r) => ({ ...r })); })()";
+  let pageWs = await evq(WATCH_WS); if (!Array.isArray(pageWs)) pageWs = [];
+  try { await cdp('Inspector.enable'); } catch { }   // r9862 (3): its crash event
+  const polls = [];   // r9862 (3): each read of the wait below — the page's path and ready state, or how the read ended
+  const pressedAt = Date.now(), docMark = docs.length;
   await ev("document.querySelector('.vw-head .vault-do-lock').click(), true");
-  let atPress = null, toastSeenMs = null, landedMs = null;
+  let atPress = null, toastSeenMs = null, landedMs = null, docMs = null;
   while (Date.now() - pressedAt < 20000 && landedMs == null) {
-    const x = await ev(`(() => ({ t: ${TOAST}, at: location.pathname, ready: document.readyState }))()`);
+    if (docMs == null) docMs = docAt(docMark, '/login', pressedAt);
+    const x = await evq(`(() => ({ t: ${TOAST}, at: location.pathname, ready: document.readyState, ws: ${WATCH_WS} }))()`);
+    if (polls.length < 1500) polls.push({ ms: Date.now() - pressedAt, ...(x && !x.__err ? { path: x.at, ready: x.ready } : { read: x && x.__err ? String(x.__err).slice(0, 40) : 'no answer' }) });   // r9862 (3)
+    if (x && !x.__err && Array.isArray(x.ws) && x.at !== '/login') pageWs = x.ws;   // r9857 (ii): the newest read of this document's sockets
     if (x && !x.__err) {
-      if (x.t && !atPress) { atPress = x.t; toastSeenMs = Date.now() - pressedAt; await shot('frontends-lock-signin-at-press-en.png'); }
-      if (x.at === '/login' && x.ready === 'complete') landedMs = Date.now() - pressedAt;
+      // 主开发 r9991 (the release's hosted red: the toast seen, then NO landing in 20 s, the carried words still standing): NO PICTURE INSIDE
+      // THIS WAIT. The toast's picture was asked here, as the page leaves for the sign-in; a picture ask the navigation leaves unanswered
+      // waits cdp()'s 30 s, past this wait's own 20 s, and the landing is never read. Every ask in this wait is a read bounded EVQ_MS
+      if (x.t && !atPress) { atPress = x.t; toastSeenMs = Date.now() - pressedAt; }
+      if (docMs != null && x.at === '/login' && x.ready === 'complete') landedMs = Date.now() - pressedAt;
     }
     await sleep(20);
   }
   const landed = landedMs != null;
-  await shot('frontends-lock-signin-landed-en.png');
+  {   // 主开发 r9855: THE PRINT (never judged): the page's /ws as the browser saw it, and every home read, each in ms after the press
+    const openAtPress = [...new Set(socks.filter((x) => x.ev === 'made' && x.at < pressedAt).map((x) => x.id))].filter((id) => !socks.some((x) => x.id === id && (x.ev === 'closed' || x.ev === 'error') && x.at < pressedAt));
+    const after = socks.filter((x) => x.at >= pressedAt).map((x) => ({ ev: x.ev, sock: openAtPress.includes(x.id) ? 'open at the press' : 'made after it', ms: x.at - pressedAt, ...(x.status != null ? { status: x.status } : {}), ...(x.said ? { said: x.said } : {}) }));
+    const reads = [...homes.values()].filter((h) => h.at >= pressedAt).map((h) => ({ asked: h.at - pressedAt, answered: h.answeredAt != null ? h.answeredAt - pressedAt : null, ...(h.status != null ? { status: h.status } : {}), ...(h.failed ? { failed: h.failed } : {}) }));
+    const own = pageWs.map((r) => ({ seen: r.seen - pressedAt, stateThen: r.state, ...(r.closed ? { closed: r.closed - pressedAt, code: r.code, clean: r.clean, reason: r.reason } : { closed: false }) }));
+    // 主开发 r9887: the page's close record KEPT in the tab's own storage (it survives the page's own navigation, same origin), read after
+    // the wait wherever the page is — on green the page leaves a few ms after the close, before the next read of its document
+    let keptClose = await evq("sessionStorage.getItem('vs-suite-14b-close')");
+    try { keptClose = keptClose && typeof keptClose === 'string' ? JSON.parse(keptClose) : keptClose; } catch { }
+    if (keptClose && typeof keptClose === 'object' && Number.isFinite(keptClose.closed)) keptClose = { ...keptClose, closed: keptClose.closed - pressedAt };
+    try { await evq("(sessionStorage.removeItem('vs-suite-14b-close'), true)"); } catch { }
+    const holds = pageHolds.filter((x) => x.at >= pressedAt).map(({ at, ...x }) => ({ ...x, ms: at - pressedAt }));
+    {   // 主开发 r9862 (3): the wait's reads (equal neighbours collapsed: from / to ms, how many), every document request of any path after
+        // the press (its own wall time), the page's faults, the hub's own journal line of that lock
+      const runs = []; for (const q of polls) { const k = JSON.stringify({ path: q.path, ready: q.ready, read: q.read }); const last = runs[runs.length - 1]; if (last && last.k === k) { last.to = q.ms; last.n++; } else runs.push({ k, from: q.ms, to: q.ms, n: 1 }); }
+      const docsAfter = docs.slice(docMark).map((x) => { let path = '?'; try { path = new URL(x.params.request.url).pathname; } catch { } return { path, ms: Math.round(x.params.wallTime * 1000) - pressedAt, frame: String(x.params.frameId || '').slice(0, 8) }; });
+      const faults = pageFaults.filter((x) => x.at >= pressedAt).map(({ at, ...x }) => ({ ...x, ms: at - pressedAt }));
+      const lockLine = String(hub2.log() || '').split('\n').filter((l) => l.includes('[vault] locked (')).slice(-1)[0] || 'none';
+      console.log(`  · ⑭b THE PRINT (主开发 r9862): the wait's reads ${JSON.stringify(runs.slice(0, 30).map(({ k, ...r }) => ({ ...JSON.parse(k), ...r })))}${runs.length > 30 ? ` (+${runs.length - 30})` : ''}; every document request after the press ${JSON.stringify(docsAfter.slice(0, 20))}; the page's faults ${JSON.stringify(faults.slice(0, 20))}; the hub's journal of that lock «${lockLine.slice(-160)}»`);
+    }
+    console.log(`  · ⑭b THE PRINT (主开发 r9861): the page's dialogs and navigations asked, scheduled, cleared, started or committed after the press (ms) ${JSON.stringify(holds.slice(0, 40))}${holds.length > 40 ? ` (+${holds.length - 40})` : ''}`);
+    console.log(`  · ⑭b THE PRINT (主开发 r9855 / r9857 / r9887): THE PAGE's OWN SOCKETS, from their close events (ms after the press; seen = when the listener went on) ${JSON.stringify(own)}; the close KEPT in the tab's storage, read after the wait ${JSON.stringify(keptClose === undefined ? null : keptClose)}; the browser's /ws events (connections open at the press ${openAtPress.length}) ${JSON.stringify(after.slice(0, 40))}${after.length > 40 ? ` (+${after.length - 40})` : ''}; every read of the home route after the press (ms) ${JSON.stringify(reads.slice(0, 40))}${reads.length > 40 ? ` (+${reads.length - 40})` : ''}`);
+  }
+  const landedPic = await shot('frontends-lock-signin-landed-en.png', EVQ_MS);   // r9991: the picture AFTER the landing, bounded short, its end said
+  const unansweredReads = polls.filter((q) => q.read).length;   // r9991: the wait's reads the page did not answer (each asked again), SAID in the line
   const carriedS = await ev("sessionStorage.getItem('vibespace.lockedFrontends')");
-  check(`⑭b A HUB WITH A SIGN-IN (r9143 must 2): the count read BEFORE the lock (${pinnedS}); at the press the page drew ${atPress ? `the toast «${atPress.text}» with ${atPress.actions.includes('Paired frontends…') ? 'its press' : 'NO press'} (seen ${toastSeenMs} ms after it)` : 'NO toast before it left'} — the lock signed it out: it landed on the sign-in ${landedMs} ms after the press, the words carried in the tab for the next sign-in (${carriedS})`,
+  check(`⑭b A HUB WITH A SIGN-IN (r9143 must 2): the count read BEFORE the lock (${pinnedS}); at the press the page drew ${atPress ? `the toast «${atPress.text}» with ${atPress.actions.includes('Paired frontends…') ? 'its press' : 'NO press'} (seen ${toastSeenMs} ms after it)` : 'NO toast before it left'} — the lock signed it out: its sign-in document asked ${docMs != null ? `${docMs} ms after the press (the browser's own clock)` : 'NOT heard in the wait'}, the page there ${landedMs != null ? `${landedMs} ms after it` : `NOT read there in the wait (its last read: ${JSON.stringify(polls[polls.length - 1] || null)})`}, the words carried in the tab for the next sign-in (${carriedS}); the wait's reads with no page answer: ${unansweredReads} (each bounded ${EVQ_MS} ms and asked again); the picture after the landing: ${landedPic}`,
     in1 === 200 && unl === 200 && signedOn === true && Number.isInteger(pinnedS) && pinnedS >= 1 && unlockedS === true
     && (!atPress || (atPress.text.includes(`Vault locked. Paired frontends that keep working: ${pinnedS} — they read For you only.`) && !atPress.actions.includes('Paired frontends…')))
-    && landed === true && !!carriedS && JSON.parse(carriedS).n === pinnedS, { in1, unl, signedOn, pinnedS, unlockedS, atPress, toastSeenMs, landedMs, carriedS });
+    && landed === true && !!carriedS && JSON.parse(carriedS).n === pinnedS, { in1, unl, signedOn, pinnedS, unlockedS, atPress, toastSeenMs, docMs, landedMs, carriedS, unansweredReads, landedPic });
   const in2 = await ev(`fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: ${J(SIGN_IN)} }) }).then((r) => r.status)`);
   await openPage('en');
   const after = await until(() => ev(TOAST), 15000);
@@ -461,6 +556,70 @@ try {
   check(`⑭b …SIGNED IN AGAIN (the vault still locked${unlockUp ? ', its unlock dialog up' : ''}): the carried toast «${after && after.text}» WITH its ONE press, and the press opens the Paired frontends list (on top: ${listS && listS.onTop}); said once (the carry gone: ${leftS === null})`,
     in2 === 200 && !!after && after.text.includes(`Vault locked. Paired frontends that keep working: ${pinnedS} — they read For you only.`) && after.actions.filter((x) => x === 'Paired frontends…').length === 1 && !!listS && listS.onTop === true && leftS === null,
     { in2, after, unlockUp, listS, leftS });
+  {   // 主开发 r9862 (4): THE LANDING READER's POSITIVE CONTROL — the reader takes a landing only from a document request heard on this
+      // suite's socket; the legs that proved it navigated by the protocol's command, ⑭b's page navigates ITSELF (it sets its address, as
+      // the socket's close probe does). Here the page sets its own address to the sign-in: the reader must hear that document request
+    const cMark = docs.length, cT0 = Date.now();
+    await evq("(location.href = '/login', true)");
+    let cDoc = null; while (Date.now() - cT0 < 10000 && cDoc == null) { cDoc = docAt(cMark, '/login', cT0); if (cDoc == null) await sleep(20); }
+    const cAt = await until(() => evq("document.readyState === 'complete' ? location.pathname : null"), 10000);
+    const cDocs = docs.slice(cMark).map((x) => { try { return new URL(x.params.request.url).pathname; } catch { return '?'; } });
+    check(`⑭b CONTROL (主开发 r9862 (4)): a page that sets its OWN address to the sign-in — the landing reader hears its document request (${cDoc} ms after the act; every document request ${JSON.stringify(cDocs)}; the page then at ${cAt})`, cDoc != null, { cDoc, cDocs, cAt });
+  }
+  // ⑭b RED of r9505's cure: the same road — a page that leaves for the sign-in — with the FIRST read after the act LOST on purpose (cdp()'s
+  // stand-in answers it only at its own bound, as the hosted run's evaluate went unanswered). Scaled to a 5 s window: THE RELEASE's FORM
+  // (each read bounded 7.5 s — longer than its window, as 30 s was against 20 s — and the landing a read alone) reads NO landing; THE
+  // CURE's FORM (each read bounded 0.5 s and asked again; the landing the document's own request, then a read) sees it
+  const outS = await ev("fetch('/api/logout', { method: 'POST' }).then((r) => r.status)");
+  const leaveFor = async (form) => {
+    await cdp('Page.navigate', { url: 'about:blank' });
+    await until(() => evq("location.href === 'about:blank' && document.readyState === 'complete' ? true : null"), 5000, 50);
+    const t0 = Date.now(), mark = docs.length;
+    await cdp('Page.navigate', { url: hub2.url('/login') });   // the act that makes the page leave: the browser's own answer, never the leaving page's
+    lostReads.n = 1;
+    let landed = null, doc = null;
+    while (Date.now() - t0 < 5000 && landed == null) {
+      if (form === 'cure' && doc == null) doc = docAt(mark, '/login', t0);
+      const x = await evb("(() => ({ at: location.pathname, ready: document.readyState }))()", form === 'cure' ? 500 : 7500);
+      if (x && !x.__err && x.at === '/login' && x.ready === 'complete' && (form !== 'cure' || doc != null)) landed = Date.now() - t0;
+      await sleep(20);
+    }
+    const lostLeft = lostReads.n; lostReads.n = 0;
+    return { form, landed, doc, lostSpent: lostLeft === 0, ms: Date.now() - t0 };
+  };
+  const lfCure = await leaveFor('cure'), lfRel = await leaveFor('release');
+  check(`⑭b (r9505) the cure's landing wait over a page that leaves for the sign-in, its first read LOST: the document asked ${lfCure.doc} ms after the act, the page read there ${lfCure.landed} ms after it — the lost read asked again`,
+    outS === 200 && lfCure.lostSpent === true && lfCure.doc != null && lfCure.landed != null, { outS, lfCure });
+  check(`⑭b RED «the release's landing wait» (reads bounded longer than the window, the landing a read alone): its first read lost, it reads NO landing (${lfRel.landed}) in its window — the hosted run's red, reproduced`,
+    lfRel.lostSpent === true && lfRel.landed == null, { lfRel });
+  // ⑭b RED of r9991's cure (主开发 r9991): the same road, a page that leaves for the sign-in, with a PICTURE asked as it leaves and LOST on
+  // purpose (cdp()'s stand-in answers it only at its own bound, as the release's hosted run's picture at the toast is held to have gone
+  // unanswered: PROBABLY, not measured). Scaled to a 5 s window: TODAY's FORM (the picture asked inside the wait at its first look, bounded
+  // 7.5 s, longer than the window as 30 s was against 20 s) reads NO landing; THE CURE's FORM (no picture inside the wait, the reads bounded
+  // 0.5 s and asked again, the picture after the landing, bounded short and its end said) sees it
+  const leaveShot = async (form) => {
+    await cdp('Page.navigate', { url: 'about:blank' });
+    await until(() => evq("location.href === 'about:blank' && document.readyState === 'complete' ? true : null"), 5000, 50);
+    const t0 = Date.now(), mark = docs.length;
+    await cdp('Page.navigate', { url: hub2.url('/login') });   // the act that makes the page leave: the browser's own answer, never the leaving page's
+    lostShots.n = 1;
+    let landed = null, doc = null, pic = null;
+    while (Date.now() - t0 < 5000 && landed == null) {
+      if (form === 'today' && pic == null) { const r = await cdp('Page.captureScreenshot', { format: 'png' }, 7500); pic = r.result && r.result.data ? 'answered' : (r.error && r.error.message) || 'no data'; continue; }   // the toast's picture, inside the wait
+      if (doc == null) doc = docAt(mark, '/login', t0);
+      const x = await evb("(() => ({ at: location.pathname, ready: document.readyState }))()", 500);
+      if (x && !x.__err && x.at === '/login' && x.ready === 'complete' && doc != null) landed = Date.now() - t0;
+      await sleep(20);
+    }
+    if (form === 'cure') { const r = await cdp('Page.captureScreenshot', { format: 'png' }, 500); pic = r.result && r.result.data ? 'answered' : (r.error && r.error.message) || 'no data'; }   // after the landing
+    const lostLeft = lostShots.n; lostShots.n = 0;
+    return { form, landed, doc, pic, lostSpent: lostLeft === 0, ms: Date.now() - t0 };
+  };
+  const lsCure = await leaveShot('cure'), lsToday = await leaveShot('today');
+  check(`⑭b (r9991) the cure's landing wait over a page that leaves for the sign-in, a picture of it LOST: the document asked ${lsCure.doc} ms after the act, the page read there ${lsCure.landed} ms after it; the picture, asked only after the landing, said its end («${lsCure.pic}»)`,
+    lsCure.lostSpent === true && lsCure.doc != null && lsCure.landed != null && /no answer in 500 ms/.test(String(lsCure.pic)), { lsCure });
+  check(`⑭b RED «today's landing wait» (the picture asked inside the wait as the page leaves, bounded longer than the window): that picture lost, it reads NO landing (${lsToday.landed}) in its window — the release's hosted red's condition, made at will`,
+    lsToday.lostSpent === true && lsToday.landed == null && /no answer in 7500 ms/.test(String(lsToday.pic)), { lsToday });
   await hub2.stop({ signal: 'SIGTERM' });
 } catch (e) {
   check('the suite ran to its end', false, e && e.stack);
