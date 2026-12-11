@@ -858,7 +858,7 @@ function ensureAgentHooks({ auto = false } = {}) {
   // to forget the mark first (a write of it still in flight is unlinked again once it lands: a Remove never puts it back later), then
   // the removal here, off the loop (never queued behind the writer's other stores; an Install still works where the writer lost its
   // thread), bounded; «there was none» is a removal, any other answer installs nothing
-  if (!auto) return markAct(() => { try { SWr().forget(HOOK_OPTOUT_FILE); } catch { /* no writer: nothing owed */ } return boundMark(fs.promises.unlink(HOOK_OPTOUT_FILE).then(() => ({ removed: true }), (e) => (e && e.code === 'ENOENT' ? { removed: true, absent: true } : { removed: false, code: (e && e.code) || 'an error' }))).then((r) => (r.removed ? registerWhenLanded() : optOutMarkStuck({ code: r.code })), (e) => optOutMarkStuck(e)); });
+  if (!auto) return markAct(() => { try { SWr().forget(HOOK_OPTOUT_FILE); } catch { /* no writer: nothing owed */ } return boundMark(unlinkMark().then(() => ({ removed: true }), (e) => (e && e.code === 'ENOENT' ? { removed: true, absent: true } : { removed: false, code: (e && e.code) || 'an error' }))).then((r) => (r.removed ? registerWhenLanded() : optOutMarkStuck({ code: r.code })), (e) => optOutMarkStuck(e)); });
   return registerWhenLanded();
   function optedOutLook() { return (typeof homeRead === 'function' ? homeRead(ourRowsOnDisk, undefined, { cls: 'opted-out-look' }) : ourRowsOnDisk().then((value) => ({ value }))).then((r) => (r.value ? (r.value.some((x) => x.ours) ? stripAgentHookEntries({ ifOptedOut: true }).then((removed) => ({ optedOut: true, removed })) : { optedOut: true }) : optedOutUnread(r))); }   // r1675: opted out AND our rows still there (a removal the hub's stop lost) ⇒ ONE removal queued; r2224 (1): that look is a read under the home OUTSIDE a job — through the runner's guard (bounded, counted, refused while an earlier read is out), an unanswered look queues no removal and says why
   // r11073 law 1: the helper runs only over a WHOLE tool set — the landings in flight first (bounded; at the bound refused by name)
@@ -980,6 +980,18 @@ function stripAgentHookEntries({ ifOptedOut = false } = {}) {
 let markChain = Promise.resolve();
 function markAct(act) { const p = markChain.then(act, act); markChain = p.then(() => null, () => null); return p; }
 function boundMark(p) { let t = null; const late = new Promise((r) => { t = setTimeout(() => r({ removed: false, code: `no answer within ${Math.round(markBoundMs / 1000)} s` }), markBoundMs); }); return Promise.race([p, late]).then((r) => { clearTimeout(t); return r; }); }
+// r11312 S1 — WHAT A PRESS SAID STANDS IS NOT UNDONE BY AN EARLIER PRESS'S LATE WORK. Every removal of the mark a press makes is counted
+// until it settles (`unlinkMark`: a Remove's undo, an Install's removal — either may still be out after its press was answered at the
+// bound), and a Remove WAITS for them, inside its own bound, before it reads the mark. A write of the mark a press FORGOT (at its bound,
+// at a failure) may still be in the writer — its landing, then the writer's own undo after it: while so (`markForgotten`), a mark read
+// as standing is not trusted as it is — the Remove takes the absent road, its own write, whose dirty() takes the file over (a new owner
+// turns the writer's pending undo off) — cleared when a press's write of the mark landed
+const markRemovals = new Set();
+function unlinkMark() { const p = fs.promises.unlink(HOOK_OPTOUT_FILE); const done = p.then(() => null, () => null); markRemovals.add(done); done.then(() => markRemovals.delete(done)); return p; }
+let markForgotten = false;
+// r11312 S2 — AT MOST ONE READ OF THE MARK IS OUT (R1 lets the chain move past a read that has not answered: each further press on a
+// held data folder would park one more read on the shared pool) — a press while an earlier read is still out is answered at once
+let markReadOut = false;
 function removeAgentHooks() {
   // Durable: record the opt-out so startup won't re-register (finding #3). B-f276 (s1126): a mark that could not be WRITTEN removes
   // nothing, by name (the Remove route says it) — the next start, finding no mark, would put the hooks back.
@@ -991,35 +1003,47 @@ function removeAgentHooks() {
   // NOT READ (an error other than absent, or no answer within the bound) — NOTHING is written, removed, stripped or owed, said by name.
   // R1: THE BOUND IS COUNTED FROM THE ACT'S START (the read, the write and the undo after a failure inside it): at the bound the press is
   // answered and the chain moves on (an undo still pending goes on, unawaited)
+  // r11312 S1: the bound covers the wait for the removals an earlier press left out too; a mark read as standing while a write a press
+  // forgot may still be in the writer takes the absent road. S2: a press while an earlier read of the mark is out starts no second read
   return markAct(() => new Promise((resolve) => {
-    let answered = false, phase = 'read', writeErr = null;
+    let answered = false, phase = 'settle', writeErr = null;
     const secs = Math.round(markBoundMs / 1000);
     const codeOf = (e) => (e && e.code) || (e && e.message) || e;
     const said = (why) => { if (answered) return; answered = true; clearTimeout(bound); console.warn(`[hooks] ${why}`); resolve({ ok: false, receipts: [], created: [], why }); };
     const notRead = (code) => said(`the opt-out mark could not be read (${code}) — nothing was changed: no mark written, no hook removed. Press Remove again`);
     const notWritten = (code) => said(`the opt-out mark could not be written (${code}) — the hooks were not removed: the next start would have put them back. Try again`);
-    const strip = () => { if (answered) return; answered = true; clearTimeout(bound); resolve(stripAgentHookEntries()); };
+    const notSettled = (code) => said(`an earlier press's removal of the opt-out mark has not answered (${code}) — nothing was changed: no mark written, no hook removed. Press Remove again`);
+    const strip = () => { if (answered) return; answered = true; clearTimeout(bound); markForgotten = false; resolve(stripAgentHookEntries()); };   // r11312 S1: the mark this press stands on is its own (read with nothing forgotten, or its write landed)
     const bound = setTimeout(() => {
+      if (phase === 'settle') { notSettled(`no answer within ${secs} s`); return; }
       if (phase === 'read') { notRead(`no answer within ${secs} s`); return; }
+      markForgotten = true;   // r11312 S1: the write this press forgets may still be in the writer
       try { SWr().forget(HOOK_OPTOUT_FILE); } catch { /* no writer: nothing owed */ }   // nothing of the write lands afterwards
-      if (phase === 'write') fs.promises.unlink(HOOK_OPTOUT_FILE).then(() => null, () => null);   // a write that landed but did not answer is undone (unawaited)
+      if (phase === 'write') unlinkMark().then(() => null, () => null);   // a write that landed but did not answer is undone (unawaited, counted)
       notWritten(phase === 'undo' && writeErr ? codeOf(writeErr) : `no answer within ${secs} s`);
     }, markBoundMs);
-    optOutMark().then((m) => {
-      if (answered) return;   // the read answered past the bound: the press was answered «not read» — nothing is written now
-      if (m === 'opted-out') { strip(); return; }   // READ AS STANDING (R2: not written again)
-      if (m !== 'not') { notRead((m && m.unread) || 'not read'); return; }   // NOT READ is neither standing nor absent
-      phase = 'write';
-      const landed = (ok, err) => {
-        if (answered || phase !== 'write') return;   // the writer's later answers: this press was answered
-        if (ok) { strip(); return; }
-        phase = 'undo'; writeErr = err || { code: 'not landed' };
-        try { SWr().forget(HOOK_OPTOUT_FILE); } catch { /* no writer: nothing owed */ }   // nothing of it lands afterwards (a write in flight is unlinked again once it lands)
-        fs.promises.unlink(HOOK_OPTOUT_FILE).then(() => null, () => null).then(() => notWritten(codeOf(writeErr)));   // a write that landed but answered late is undone (inside the bound)
-      };
-      try { SWr().dirty(HOOK_OPTOUT_FILE, { name: 'agent-hooks-optout.write', produce: () => new Date().toISOString() + '\n', urgent: true, answers: true, onWritten: (ok, err) => landed(ok, err) }); }
-      catch (e) { landed(false, e); }
-    }, (e) => notRead(codeOf(e) || 'not read'));
+    if (markReadOut) { said('an earlier read of the opt-out mark has not answered yet — nothing was changed: no mark written, no hook removed. Press Remove again'); return; }   // r11312 S2: no second read
+    Promise.all([...markRemovals]).then(() => {
+      if (answered) return;   // r11312 S1: the removals an earlier press left out did not settle within the bound — answered by name, nothing read
+      phase = 'read'; markReadOut = true;
+      const read = optOutMark();
+      read.then(() => { markReadOut = false; }, () => { markReadOut = false; });
+      read.then((m) => {
+        if (answered) return;   // the read answered past the bound: the press was answered «not read» — nothing is written now
+        if (m === 'opted-out' && !markForgotten) { strip(); return; }   // READ AS STANDING (R2: not written again)
+        if (m !== 'not' && m !== 'opted-out') { notRead((m && m.unread) || 'not read'); return; }   // NOT READ is neither standing nor absent
+        phase = 'write';   // READ AS ABSENT — or standing while a write a press forgot may still be in the writer (r11312 S1): this press's own write
+        const landed = (ok, err) => {
+          if (answered || phase !== 'write') return;   // the writer's later answers: this press was answered
+          if (ok) { strip(); return; }
+          phase = 'undo'; writeErr = err || { code: 'not landed' }; markForgotten = true;
+          try { SWr().forget(HOOK_OPTOUT_FILE); } catch { /* no writer: nothing owed */ }   // nothing of it lands afterwards (a write in flight is unlinked again once it lands)
+          unlinkMark().then(() => null, () => null).then(() => notWritten(codeOf(writeErr)));   // a write that landed but answered late is undone (inside the bound)
+        };
+        try { SWr().dirty(HOOK_OPTOUT_FILE, { name: 'agent-hooks-optout.write', produce: () => new Date().toISOString() + '\n', urgent: true, answers: true, onWritten: (ok, err) => landed(ok, err) }); }
+        catch (e) { landed(false, e); }
+      }, (e) => notRead(codeOf(e) || 'not read'));
+    });
   }));
 }
   return {
