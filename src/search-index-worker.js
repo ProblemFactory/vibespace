@@ -161,9 +161,11 @@ function open() {
     delMsg: db.prepare('DELETE FROM msg WHERE id = ?'),
     // row B-8685 (lane bl-chat-a, 主开发 r11211): a typed message's HASH-keyed rows whose words a RECORD-keyed row of the same person
     // stands beside, in one conversation — the double a restart or a history rebuild leaves (bounded a call)
-    typedDoubles: db.prepare("SELECT h.id AS id, h.mid AS mid, h.body AS body FROM msg h WHERE h.sid = ? AND h.host = ? AND h.role = 'user' AND h.mid LIKE 'h:%' AND EXISTS (SELECT 1 FROM msg u WHERE u.sid = h.sid AND u.host = h.host AND u.role = 'user' AND u.mid LIKE 'u:%' AND u.body = h.body) LIMIT ?"),
+    typedDoubles: db.prepare("SELECT h.id AS id, h.mid AS mid, h.body AS body FROM msg h WHERE h.sid = ? AND h.host = ? AND h.role = 'user' AND h.mid LIKE 'h:%' AND EXISTS (SELECT 1 FROM msg u WHERE u.sid = h.sid AND u.host = h.host AND u.role = 'user' AND u.mid LIKE 'u:%' AND u.body = h.body AND u.who IS h.who) LIMIT ?"),   // r11257 V3: the same person (who), the role and the words
     delMsgOne: db.prepare('DELETE FROM msg WHERE id = ?'),
-    typedDoubledConvs: db.prepare("SELECT DISTINCT h.sid AS sid, h.host AS host FROM msg h WHERE h.role = 'user' AND h.mid LIKE 'h:%' AND EXISTS (SELECT 1 FROM msg u WHERE u.sid = h.sid AND u.host = h.host AND u.role = 'user' AND u.mid LIKE 'u:%' AND u.body = h.body) LIMIT ?"),
+    // r11257 V4: the one-time pass walks the table by its own order, TYPED_STEP rowids a call — never every hash row on one turn of the line
+    typedHashStep: db.prepare("SELECT DISTINCT h.sid AS sid, h.host AS host FROM msg h WHERE h.id > ? AND h.id <= ? AND h.role = 'user' AND h.mid LIKE 'h:%' AND EXISTS (SELECT 1 FROM msg u WHERE u.sid = h.sid AND u.host = h.host AND u.role = 'user' AND u.mid LIKE 'u:%' AND u.body = h.body AND u.who IS h.who)"),
+    maxMsgId: db.prepare('SELECT MAX(id) AS m FROM msg'),
     artOf: db.prepare('SELECT id, body, mtime FROM art WHERE host = ? AND path = ?'),
     insArt: db.prepare('INSERT INTO art (sessionId, host, path, mtime, kind, skipped, body) VALUES (?, ?, ?, ?, ?, ?, ?)'),
     ftsArt: db.prepare('INSERT INTO art_fts (rowid, body) VALUES (?, ?)'),
@@ -354,24 +356,44 @@ function healTypedRows({ sid, host = '', keep = [] } = {}) {
   if (!sid) return { healed: 0 };
   return { healed: tx(() => healTyped(String(sid), host, keep)) };
 }
-/** the rows ALREADY doubled (written before this row's cure): once, conversation by conversation, bounded a call, never a live one
- *  (`live`: «host|sid» keys — those heal at their live cursor's first flush); `done` once no doubled conversation is left (meta) */
-const TYPED_SWEEP_CONVS = 200;
-function healTypedAll({ live = [] } = {}) {
-  if (S.getMeta.get('typedHealed')) return { healed: 0, convs: 0, done: true };
-  const skip = new Set(Array.isArray(live) ? live : []);
-  const convs = S.typedDoubledConvs.all(TYPED_SWEEP_CONVS + skip.size + 1);
-  let healed = 0, seen = 0, more = false;
-  tx(() => {
-    for (const c of convs) {
-      if (skip.has((c.host || '') + '|' + c.sid)) continue;   // a live conversation heals at its own cursor's first flush
-      if (seen >= TYPED_SWEEP_CONVS) { more = true; break; }
+/** the rows ALREADY doubled (written before this row's cure): ONCE, by this worker, in STEPS (主开发 r11257). Each call walks TYPED_STEP
+ *  rowids of the table in its own order and heals the doubled conversations it meets, so a person's search asked meanwhile is answered
+ *  between two calls on the worker's one line (V4). Never a live one (`live`: «host|sid» keys the hub reads right before the call, V2):
+ *  a doubled conversation skipped as live is OWED (meta typedHealOwed, at most TYPED_OWED_MAX keys) and healed at a later call where it
+ *  is no longer live; the pass is DONE (meta typedHealed) only when the walk reached the table's end AND nothing is owed (V1). `step`: a
+ *  suite's smaller step. → { healed, convs, done, waits, at, top } — `waits`: the walk is at its end and every conversation still owed
+ *  is live (the hub asks again at its next walk) */
+const TYPED_STEP = 20000;
+const TYPED_OWED_MAX = 1000;
+function healTypedAll({ live = [], step = TYPED_STEP } = {}) {
+  const metaV = (k) => { const r = S.getMeta.get(k); return r ? r.v : null; };
+  if (metaV('typedHealed')) return { healed: 0, convs: 0, done: true, waits: false };
+  const skip = new Set(Array.isArray(live) ? live.map(String) : []);
+  const span = Math.max(1, Math.floor(Number(step)) || TYPED_STEP);
+  let owed = [];
+  try { owed = JSON.parse(metaV('typedHealOwed') || '[]'); } catch { owed = []; }
+  if (!Array.isArray(owed)) owed = [];
+  const at = Number(metaV('typedHealAt')) || 0, top = Number((S.maxMsgId.get() || {}).m) || 0;
+  return tx(() => {
+    const walking = at < top, next = walking ? Math.min(at + span, top) : at;
+    const keys = new Map();
+    if (walking) for (const r of S.typedHashStep.all(at, next)) keys.set((r.host || '') + '|' + r.sid, { sid: r.sid, host: r.host || '' });
+    else for (const k of owed) { const i = String(k).indexOf('|'); if (i >= 0) keys.set(String(k), { host: String(k).slice(0, i), sid: String(k).slice(i + 1) }); }
+    const still = new Set(walking ? owed.map(String) : []);
+    let healed = 0, seen = 0;
+    for (const [k, c] of keys) {
+      if (skip.has(k)) { still.add(k); continue; }   // V1: a doubled conversation skipped as live is OWED — never «done» past it
       const h = healTyped(c.sid, c.host, null); healed += h; seen++;
-      if (h >= TYPED_HEAL_MAX) more = true;   // a conversation with more doubles than a call takes: the next pass goes on
+      if (h >= TYPED_HEAL_MAX) still.add(k); else still.delete(k);   // more doubles than one call takes: owed again
     }
+    let list = [...still], to = next;
+    if (list.length > TYPED_OWED_MAX) { list = []; to = 0; }   // more owed than the mark keeps: the walk starts again from the table's start (it meets them again)
+    S.putMeta.run('typedHealAt', String(to));
+    S.putMeta.run('typedHealOwed', JSON.stringify(list));
+    const done = to >= top && !list.length;
+    if (done) S.putMeta.run('typedHealed', String(Date.now()));   // once: the walk ended and nothing is owed
+    return { healed, convs: seen, done, waits: !done && to >= top && list.every((k) => skip.has(k)), at: to, top };
   });
-  if (!more) S.putMeta.run('typedHealed', String(Date.now()));   // once: no conversation that is not live is left doubled
-  return { healed, convs: seen, done: !more };
 }
 
 /** A conversation's rows out of the table and its FTS (the caller holds the transaction). */

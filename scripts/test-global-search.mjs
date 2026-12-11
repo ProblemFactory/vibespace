@@ -433,17 +433,98 @@ console.log('§6c row B-8685 (lane bl-chat-a, 主开发 r11211): one message is 
   const lost = !REDS ? null : await restart(NOKEEP, '4', { liveTwin: true, expect: (l) => J(l) === J([`u:${U8}`]) });
   ok(kept.heldHash === 1 && kept.after.length === 2 && kept.after.includes(`u:${U8}`) && kept.after.some((m) => /^h:/.test(m)) && (!REDS || J(lost.after) === J([`u:${U8}`])),
     `a newer send of the same words a live card holds keeps its row (${J(kept.after)}); RED (the live cards' hash ids not kept): ${REDS ? J(lost.after) : '(its red: the heavy twin)'}`, { kept, lost });
-  // THE ROWS ALREADY DOUBLED: once, by the worker, never a live conversation's; a second ask says it was done
-  const d5 = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-b8685-5-'));
-  const x5 = SI.create({ dataDir: d5, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9 });
-  try {
-    const A = '0f5e1a00-0000-4000-8000-0000000018a5', B = '0f5e1a00-0000-4000-8000-0000000018b5';
-    for (const sid of [A, B]) await x5.call('appendMessages', { sid, host: '', backend: 'claude', msgs: [{ mid: `w:h:x${sid.slice(-2)}:9`, ts: 1, role: 'user', content: [{ type: 'text', text: `the ${WORD} once` }] }, { mid: `w:u:${sid}`, ts: 2, role: 'user', content: [{ type: 'text', text: `the ${WORD} once` }] }] });
-    const r1 = await x5.call('healTypedAll', { live: [`|${B}`] }), r2 = await x5.call('healTypedAll', { live: [] });
-    const a = (await x5.search({ q: WORD })).hits.filter((h) => h.sid === A).map((h) => h.uuid), b = (await x5.search({ q: WORD })).hits.filter((h) => h.sid === B).map((h) => h.uuid);
-    ok(r1.healed === 1 && r1.done === true && r2.healed === 0 && r2.done === true && a.length === 1 && /^u:/.test(a[0]) && b.length === 2,
-      `the rows already doubled: healed once by the worker (${r1.healed}), a live conversation left to its own cursor (${b.length} rows), the next ask done before (${r2.healed})`, { r1, r2, a, b });
-  } finally { await x5.close({ final: true }); }
+  // THE ROWS ALREADY DOUBLED (主开发 r11257): once, by the worker, in steps, never a live conversation's — and the pass is NOT «done» while
+  // a doubled conversation was skipped as live (V1): it is owed, and healed at the next ask where it is no longer live. RED (the skip not
+  // owed): «done» at once, and the skipped conversation keeps its hash row for good
+  const sweep = async (workerFile, tag) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-b8685-5${tag}-`));
+    const x = SI.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, ...(workerFile ? { workerFile } : {}) });
+    try {
+      const A = `0f5e1a00-0000-4000-8000-0000000018a${tag}`, B = `0f5e1a00-0000-4000-8000-0000000018b${tag}`;
+      for (const sid of [A, B]) await x.call('appendMessages', { sid, host: '', backend: 'claude', msgs: [{ mid: `w:h:x${sid.slice(-2)}:9`, ts: 1, role: 'user', content: [{ type: 'text', text: `the ${WORD} once` }] }, { mid: `w:u:${sid}`, ts: 2, role: 'user', content: [{ type: 'text', text: `the ${WORD} once` }] }] });
+      const rowsOf = async (sid) => (await x.search({ q: WORD })).hits.filter((h) => h.sid === sid).map((h) => h.uuid);
+      const r1 = await x.call('healTypedAll', { live: [`|${B}`] }), bLive = await rowsOf(B);
+      const r2 = await x.call('healTypedAll', { live: [] }), r3 = await x.call('healTypedAll', { live: [] });
+      return { r1, r2, r3, bLive, a: await rowsOf(A), b: await rowsOf(B), dir: SI.indexDirFor(d, home).dir };
+    } finally { await x.close({ final: true }); }
+  };
+  const sw = await sweep(null, '5');
+  const NOOWE = !REDS ? null : MUT.write('src/search-index-worker.js', editAnchor(W8, '      if (skip.has(k)) { still.add(k); continue; }', '      if (skip.has(k)) continue;', 'src/search-index-worker.js'), 'b8685-noowe');
+  const swRed = NOOWE ? await sweep(NOOWE, '6') : null;
+  ok(sw.r1.healed === 1 && sw.r1.done === false && sw.r1.waits === true && sw.bLive.length === 2 && sw.r2.healed === 1 && sw.r2.done === true && sw.r3.healed === 0 && sw.r3.done === true
+     && sw.a.length === 1 && /^u:/.test(sw.a[0]) && sw.b.length === 1 && /^u:/.test(sw.b[0]) && (!REDS || (swRed.r1.done === true && swRed.b.length === 2)),
+    `the rows already doubled: healed by the worker (${sw.r1.healed}), a live conversation skipped and OWED (done ${sw.r1.done}, waits ${sw.r1.waits}), healed at the next ask where it is not live (${sw.r2.healed}), then done (${sw.r3.done}); RED (the skip not owed): ${REDS ? `done at once, the skipped conversation keeps ${swRed.b.length} rows` : '(its red: the heavy twin)'}`, { sw, swRed });
+  // V2 (r11257): THE LIVE SET IS READ WHEN IT IS USED — the hub hands each step of the pass the live conversations as they stand at that
+  // step (its liveKeys reads the sessions then), never the set the backfill walk read at its start
+  ok(O8.includes("try { r = await call('healTypedAll', { live: liveKeys() }); } catch { r = null; }") && /const liveKeys = \(\) => \{ const out = \[\]; try \{ for \(const s of activeSessions\(\)\.values\(\)\)/.test(O8) && !O8.includes("call('healTypedAll', { live: [...live] })"),
+    'each step of the one-time pass is handed the live conversations read at that step (liveKeys), never the walk start\'s set');
+  // V5 (r11257): THE FULL-TEXT TABLE's OWN INTEGRITY CHECK after the heals (SQLite's «integrity-check» of the external-content table WITH
+  // RANK 1 — without it SQLite checks the index's own structure only, never the index against its content table; the index file opened
+  // after the worker closed it). RED (a heal that drops the row and not its full-text row): the check fails
+  const ftsCheck = (dir) => { const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(path.join(dir, 'search.db')); try { db.exec("INSERT INTO msg_fts(msg_fts, rank) VALUES('integrity-check', 1)"); return 'ok'; } catch (e) { return String((e && e.message) || e).slice(0, 80); } finally { db.close(); } };
+  const ftsOk = ftsCheck(sw.dir);
+  const HALFDROP = !REDS ? null : MUT.write('src/search-index-worker.js', editAnchor(W8, '    S.delMsgFts.run(r.id, M.segment(r.body)); S.delMsgOne.run(r.id); n++;', '    S.delMsgOne.run(r.id); n++;', 'src/search-index-worker.js'), 'b8685-halfdrop');
+  const ftsRed = HALFDROP ? ftsCheck((await sweep(HALFDROP, '7')).dir) : null;
+  ok(ftsOk === 'ok' && (!REDS || ftsRed !== 'ok'), `after the heals the full-text table passes its own integrity check (${ftsOk}); RED (the row dropped without its full-text row): ${REDS ? ftsRed : '(its red: the heavy twin)'}`, { ftsOk, ftsRed });
+  // V3 (r11257): «THE SAME PERSON» IS IN THE MATCH — a hash row of the person's whose words a record row of ANOTHER (who: a peer's message)
+  // stands beside stays. RED (who left out of the match): it is dropped
+  const another = async (workerFile, tag) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-b8685-w${tag}-`));
+    const x = SI.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, ...(workerFile ? { workerFile } : {}) });
+    try {
+      const C = `0f5e1a00-0000-4000-8000-0000000018c${tag}`;
+      await x.call('appendMessages', { sid: C, host: '', backend: 'claude', msgs: [{ mid: `w:h:xc${tag}:9`, ts: 1, role: 'user', who: null, content: [{ type: 'text', text: `the ${WORD} twice` }] }, { mid: `w:u:${C}`, ts: 2, role: 'user', who: 'a peer', content: [{ type: 'text', text: `the ${WORD} twice` }] }] });
+      const r = await x.call('healTypedRows', { sid: C, host: '', keep: [] });
+      return { r, rows: (await x.search({ q: WORD })).hits.filter((h) => h.sid === C).map((h) => h.uuid) };
+    } finally { await x.close({ final: true }); }
+  };
+  const who = await another(null, '1');
+  const NOWHO = !REDS ? null : MUT.write('src/search-index-worker.js', editAnchor(W8, "AND u.body = h.body AND u.who IS h.who) LIMIT ?", "AND u.body = h.body) LIMIT ?", 'src/search-index-worker.js'), 'b8685-nowho');
+  const whoRed = NOWHO ? await another(NOWHO, '2') : null;
+  ok(who.r.healed === 0 && who.rows.length === 2 && (!REDS || (whoRed.r.healed === 1 && whoRed.rows.length === 1)),
+    `the same words from another (a peer's message): the person's hash row stays (${who.rows.length} rows, healed ${who.r.healed}); RED (who left out of the match): ${REDS ? `healed ${whoRed.r.healed}, ${whoRed.rows.length} row` : '(its red: the heavy twin)'}`, { who, whoRed });
+  // V4 (r11257): THE PASS GOES IN STEPS — each ask walks `step` rowids of the table in its own order and returns, so a person's search
+  // asked meanwhile is answered between two asks on the worker's one line. RED (the step without its bound): the whole table in one ask
+  const stepped = async (workerFile, tag) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-b8685-s${tag}-`));
+    const x = SI.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, ...(workerFile ? { workerFile } : {}) });
+    try {
+      for (let i = 0; i < 4; i++) { const sid = `0f5e1a00-0000-4000-8000-0000000018d${tag}${i}`; await x.call('appendMessages', { sid, host: '', backend: 'claude', msgs: [{ mid: `w:h:xd${i}:9`, ts: 1, role: 'user', content: [{ type: 'text', text: `the ${WORD} stepped` }] }, { mid: `w:u:${sid}`, ts: 2, role: 'user', content: [{ type: 'text', text: `the ${WORD} stepped` }] }] }); }
+      let asks = 0, answered = 0, r = null;
+      do { r = await x.call('healTypedAll', { live: [], step: 2 }); asks++; if (((await x.search({ q: WORD })).hits || []).length) answered++; } while (!r.done && asks < 20);
+      return { asks, answered, done: r.done, rows: ((await x.search({ q: WORD })).hits || []).length };
+    } finally { await x.close({ final: true }); }
+  };
+  const st4 = await stepped(null, '1');
+  const ONESTEP = !REDS ? null : MUT.write('src/search-index-worker.js', editAnchor(W8, '    const walking = at < top, next = walking ? Math.min(at + span, top) : at;', '    const walking = at < top, next = walking ? top : at;', 'src/search-index-worker.js'), 'b8685-onestep');
+  const st4Red = ONESTEP ? await stepped(ONESTEP, '2') : null;
+  ok(st4.done && st4.asks === 4 && st4.answered === st4.asks && st4.rows === 4 && (!REDS || (st4Red.done && st4Red.asks === 1)),
+    `the pass in steps: 8 rows, 2 rowids an ask, ${st4.asks} asks, a search answered between each (${st4.answered}), every conversation once (${st4.rows}); RED (the step without its bound): ${REDS ? `${st4Red.asks} ask` : '(its red: the heavy twin)'}`, { st4, st4Red });
+  // V4's READING (the heavy twin only: a table of 25 000 rows, a tenth of them a person's message doubled): ONE ask of the default step
+  // (TYPED_STEP, 20 000 rowids) — its time is the step's reading, printed here (the line quotes the gate's)
+  if (REDS) {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-b8685-big-'));
+    const x = SI.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9 });
+    try {
+      for (let c = 0; c < 25; c++) {
+        const sid = `0f5e1a00-0000-4000-8000-00000019${String(c).padStart(4, '0')}`, msgs = [];
+        for (let i = 0; i < 1000; i++) msgs.push(i % 20 === 0 ? { mid: `w:h:big${c}x${i}:9`, ts: i, role: 'user', content: [{ type: 'text', text: `turn ${i} of ${c} asks the ${WORD}` }] } : i % 20 === 1 ? { mid: `w:u:big${c}y${i}`, ts: i, role: 'user', content: [{ type: 'text', text: `turn ${i - 1} of ${c} asks the ${WORD}` }] } : { mid: `w:m:big${c}z${i}`, ts: i, role: 'assistant', content: [{ type: 'text', text: `answer ${i} of ${c}` }] });
+        await x.call('appendMessages', { sid, host: '', backend: 'claude', msgs });
+      }
+      const t0 = Date.now(), r = await x.call('healTypedAll', { live: [] }), ms = Date.now() - t0;
+      console.log(`  · V4 reading: one step of the one-time pass (TYPED_STEP rowids) over a table of 25 000 rows: ${ms} ms, ${r.healed} healed, at ${r.at} of ${r.top}`);
+      ok(r.done === false && r.at === 20000 && r.healed > 0, `one default step walks 20 000 rowids of 25 000 and returns (${ms} ms, ${r.healed} healed): the reading the step's size comes from — printed, never a bound (the wall-clock ratchet)`, { r, ms });
+    } finally { await x.close({ final: true }); }
+  }
+  // V5 (r11257): A TYPED MESSAGE WITH A PICTURE — the composer sends its words and the picture as two blocks (src/lib/chat-input.js: a
+  // text block, then an image block); the CLI's record keeps the same blocks. The index takes the WORDS only (search-model textOf), so the
+  // live card and the record card index the same words: the heal applies to them as to any typed message
+  const pic = [{ type: 'text', text: `see the ${WORD} here` }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } }];
+  const mmL = createMessageManager('claude', 'w-b8p'), mmR = createMessageManager('claude', 'w-b8p');   // the live hub's; a restart's, read from the file
+  mmL.processLive({ type: 'user', message: { role: 'user', content: pic }, msgId: 'w-b8p1', timestamp: new Date().toISOString(), _fromWebui: true });
+  mmR.processLive({ type: 'user', uuid: '0f5e1a00-0000-4000-8000-0000000018ee', message: { role: 'user', content: pic }, timestamp: new Date().toISOString() });
+  const words = [...mmL.messages, ...mmR.messages].filter((m) => m.role === 'user').map((m) => M.textOf(m));
+  ok(words.length === 2 && words[0] === words[1] && words[0].includes(WORD), `a typed message with a picture: the live card and the record card index the same words (${J(words)})`, { words });
   // THE READ THAT WRITES THE RECORD ROW (the backfill of a conversation that is not live): its hash row goes at that read. RED (the read
   // without the heal): two rows
   const fixUser = (() => { for (const l of fs.readFileSync(path.join(FIX, `claude-${SID}.jsonl`), 'utf8').split('\n')) { try { const r = JSON.parse(l); const c = r && r.type === 'user' && r.message && r.message.content; const t = typeof c === 'string' ? c : Array.isArray(c) && c[0] && c[0].type === 'text' ? c[0].text : null; if (t && t.length > 12) return t; } catch { } } return null; })();
