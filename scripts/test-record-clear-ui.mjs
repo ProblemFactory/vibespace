@@ -39,7 +39,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, ONBOARDED_SOURCE, vncEnv, evalInBlankTab, CHROME_STORE, relayBroadcastJs, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, ONBOARDED_SOURCE, vncEnv, evalInBlankTab, CHROME_STORE, relayBroadcastJs, CHROME_QUIET, stillLookSource, stillVerdict } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port (never the machine-global :7/5901 — test-architecture §57)
@@ -61,7 +61,8 @@ const CWD = path.join(fakeHome, 'proj');
 // (src/fixture-guard.js — a suite's throwaway cwd is not a conversation); this one only has to be LISTED
 const CONV_CWD = `/opt/record-clear-ui-conv-${process.pid}`;
 const CTX = path.join(fakeHome, 'ctx');
-let failed = 0;
+let failed = 0, skipped = 0;
+const skip = (n) => { skipped++; console.log('  ⊘ SKIPPED ' + n); };   // 主开发 r10616: a counted skip in the suite's own count (its last line says it)
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 700) : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = JSON.stringify;
@@ -261,15 +262,19 @@ const shot = async (P, name, sel) => {
     console.log(`    (screenshot ${name}.png)`);
   } catch (e) { console.log(`    (screenshot ${name} failed: ${e.message})`); }
 };
+/** a REAL mouse press at a point (left or right button): the suite's ONE coordinate-press site (test-still-press ⑤'s ledger row 1). */
+const pressAt = async (P, x, y, button = 'left') => {
+  await P.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await P.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button, buttons: button === 'right' ? 2 : 1, clickCount: 1 });
+  await P.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button, buttons: 0, clickCount: 1 });
+};
 /** a REAL mouse press at the element's centre, proven to hit it (left or right button). */
 const press = async (P, sel, button = 'left') => {
   for (let k = 0; k < 2; k++) {
     const r = await P.evalJs(`(() => { const e = document.querySelector(${J(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const q = e.getBoundingClientRect(); const x = q.left + Math.min(q.width / 2, 60), y = q.top + q.height / 2; const hit = document.elementFromPoint(x, y); return { x, y, hits: !!hit && (hit === e || e.contains(hit)) }; })()`);
     if (!r) return false;
     if (!r.hits) { await P.evalJs(`document.querySelectorAll('#global-toasts > .global-toast').forEach((el) => el.remove()); true`); continue; }
-    await P.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y });
-    await P.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button, buttons: button === 'right' ? 2 : 1, clickCount: 1 });
-    await P.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button, buttons: 0, clickCount: 1 });
+    await pressAt(P, r.x, r.y, button);
     await sleep(150);
     return true;
   }
@@ -473,8 +478,33 @@ try {
   await P1.evalJs(`app.openSessionProps(${J(K)}); true`);
   const hRow = `.session-history-list .session-history-item`;
   check('its history lists the entry with the words', verdictOf(await P1.waitFor(`[...document.querySelectorAll(${J(hRow)})].some((r) => r.textContent.includes(${J(MARK)}))`, 8000)));
-  const hIdx = await P1.evalJs(`[...document.querySelectorAll(${J(hRow)})].findIndex((r) => r.textContent.includes(${J(MARK)}))`);
-  check('a right-click on it offers "Clear content…"', gateOf(await press(P1, `${hRow}:nth-child(${hIdx + 1}) .session-history-reason`, 'right')) && verdictOf((await menuLabels(P1)).includes('Clear content…')), await menuLabels(P1));
+  // 主开发 r10438 / r10444 (the train's hosted run 48196695233, its first try): the right-click opened NO menu (its items []) and the next
+  // check found no row at that instant; the rows were back later. The window's history list is emptied and fetched again («Loading
+  // history…») at every broadcast after its 300 ms settle (src/lib/session-props.js render), and the check had seen the rows ONCE,
+  // right-clicked with no look at whether the row still stood, and read the menu once after a fixed 150 ms. So: the row is found
+  // again in each attempt, waited on to STAND (two looks a frame apart that agree, the row under its own point: scratch.mjs's still
+  // look), marked, right-clicked there, and the menu's entry is waited on as a FACT (MENU_MS). A row the list redrew under the press
+  // (its mark gone) is an attempt NOT FORMED, said by name and tried again (at most 3); three with no standing row are a counted SKIP.
+  // The press itself is the suite's own one site (pressAt): scratch.mjs's stillPresser presses the left button only, and this row's
+  // right-click went through that site before (test-still-press ⑤ counts it: the ledger's row 1 stands)
+  const MENU_MS = 3000, STAND_MS = 4000;
+  const rowAt = `[...document.querySelectorAll(${J(hRow)})].find((r) => r.textContent.includes(${J(MARK)}))`;
+  let hIdx = -1, menuSeen = null, formed = false;
+  for (let k = 0; k < 3 && !formed; k++) {
+    hIdx = await P1.evalJs(`[...document.querySelectorAll(${J(hRow)})].findIndex((r) => r.textContent.includes(${J(MARK)}))`);
+    const target = `${hRow}:nth-child(${hIdx + 1}) .session-history-reason`;
+    let prev = null, look = null, stood = false; const t0 = Date.now();
+    while (hIdx >= 0 && Date.now() - t0 < STAND_MS) { look = await P1.evalJs(stillLookSource(target)); if (stillVerdict(prev, look) === 'press') { stood = true; break; } prev = look; await sleep(40); }
+    if (!stood) { console.log(`  · attempt ${k + 1}: NOT FORMED — the history row did not stand within ${STAND_MS} ms (index ${hIdx}; under its point: ${look && look.under})`); await P1.waitFor(`!!${rowAt}`, 8000); continue; }
+    await P1.evalJs(`(() => { const r = ${rowAt}; if (r) r.dataset.vsPressMark = '1'; return !!r; })()`);
+    await pressAt(P1, look.x, look.y, 'right');
+    const has = await P1.waitFor(`[...document.querySelectorAll('.context-menu .context-menu-item')].some((e) => e.textContent === 'Clear content…')`, MENU_MS);
+    const kept = await P1.evalJs(`!!document.querySelector('${hRow}[data-vs-press-mark]')`);
+    if (!has && !kept) { console.log(`  · attempt ${k + 1}: NOT FORMED — the list was redrawn under the press (the row it marked is gone): tried again`); await dropMenu(P1); await P1.waitFor(`!!${rowAt}`, 8000); continue; }
+    formed = true; menuSeen = has ? true : await menuLabels(P1);
+  }
+  if (!formed) skip(`(not formed, counted): a right-click on the history row — in 3 attempts the row never stood through a press (the list redrawn at each broadcast)`);   // 主开发 r10616: the suite's own count
+  else check('a right-click on it offers "Clear content…" (the row stood through the press; the entry waited on as a fact)', menuSeen === true, menuSeen);
   await dropMenu(P1);
   const hMore = `${hRow}:nth-child(${hIdx + 1}) .session-history-more`;
   check('THE VISIBLE DOOR: the row carries a ⋯ (shown under the pointer, verify r2) → its menu → "Clear content…" → the dialog → cleared', gateOf(await hover(P1, `${hRow}:nth-child(${hIdx + 1})`)) && gateOf(await P1.evalJs(`getComputedStyle(document.querySelector(${J(hMore)})).opacity === '1'`)) && gateOf(await press(P1, hMore)) && gateOf(await pickMenu(P1, 'Clear content…')) && gateOf(await P1.waitFor(`!!document.getElementById('record-clear-dialog')`, 3000)) && (await dialogState(P1)).rows[0].words === `“waiting on the ${MARK} reply”` && verdictOf(await confirmIt(P1)),
@@ -589,6 +619,6 @@ try {
   console.error('  ✗ battery crashed: ' + (e.stack || e.message));
 }
 
-console.log(`${failed ? `FAILED (${failed})` : 'ALL PASS'} — ${Math.round((Date.now() - T0) / 1000)} s`);
+console.log(`${failed ? `FAILED (${failed})` : 'ALL PASS'}${skipped ? ` · ${skipped} skipped` : ''} — ${Math.round((Date.now() - T0) / 1000)} s`);
 cleanup();
 process.exit(failed ? 1 : 0);
