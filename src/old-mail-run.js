@@ -44,7 +44,8 @@ const ENDS = Object.freeze(['gone', 'plain-found', 'over', 'part-by-id', 'remove
 function hasEnd(end) { return end !== null && end !== undefined && end !== ''; }
 /** the HOLDS (M3): the run stops where it is and asks nothing; none counts against a mail */
 const HOLDS = Object.freeze(['vault-locked', 'signin-dead', 'scope-narrowed', 'refresh-failed', 'rate-minute', 'rate-day', 'account-changed',
-  'pace-abort', 'store-error', 'disk-low', 'limit-set', 'history-bounded', 'account-unanswered', 'account-refused', 'hub-not-found']);
+  'pace-abort', 'store-error', 'disk-low', 'limit-set', 'history-bounded', 'account-unanswered', 'account-refused', 'hub-not-found',
+  'scope-query', 'labels-not-found', 'labels-list-failed', 'scope-changed']);   // U3c unit B (r11290 / r11335): a scope the run can only hold, by its own name — lifted when the scope's words change
 /** r10584: THE STATE READ BACK FAILS CLOSED, EVERY FIELD — a value not of its own kind is read as ONE STEP FROM THE MAIL's END, never as
  *  «first met» and never as nought (a count that fails open asks a mail at every pass for ever): a strike count that is not a whole
  *  number ≥ 0 reads REFUSE_AT − 1 — nothing (null) among them, and a count LEFT OUT beside a strike's time or pass (the stepper writes
