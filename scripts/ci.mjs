@@ -203,7 +203,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { WORK_ROOT, REHOME_PREFIX } from './scratch.mjs';
+import { WORK_ROOT, REHOME_PREFIX, birthRecordsUnder } from './scratch.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { procStat, procBootMs, procBornMs, machineBootId, readRunRecord, runOwnerState, stampScratchRun, SCRATCH_ROOT_RE, PRODUCT_ROOT_RE, productMarkedRow, SCRATCH_ROOTS_ENV, extraRootPatterns, extraRootRes, passwdHome, scratchRootOf } from './scratch-run.mjs';
 export { SCRATCH_ROOT_RE, SCRATCH_ROOTS_ENV, extraRootPatterns, passwdHome, scratchRootOf };   // the scratch roots' ONE implementation is scratch-run.mjs's (the reach cure)
@@ -2661,8 +2661,8 @@ const fmtAge = (ms) => (ms == null ? '?' : ms >= 60000 ? `${Math.round(ms / 6000
  *  each with its evidence — root, via, rule, owner, age), `spared` (candidates it would not, and why) and `ignored`
  *  (processes naming the scratch shape where there is no root: a file, a symlink, a gone path never shown to be a
  *  directory). `now` / `staleMs` / `exists` / `readRecord` / `bootId` are parameters for the same reason. */
-export function judgeScratch({ procRoot = defaultProcRoot(), now = Date.now(), staleMs = REAP_STALE_MS, exists = null, readRecord = readRunRecord, bootId, self = process.pid } = {}) {
-  const res = { victims: [], spared: [], ignored: [], roots: new Map() };
+export function judgeScratch({ procRoot = defaultProcRoot(), now = Date.now(), staleMs = REAP_STALE_MS, exists = null, readRecord = readRunRecord, bootId, self = process.pid, say = null } = {}) {
+  const res = { victims: [], spared: [], ignored: [], roots: new Map(), said: [] };
   let pids = [];
   // verify r4 (X4c, 2026-09-30): A TABLE THAT CANNOT BE READ IS SAID. r1 (K7) refused a seam naming no table; one that vanished AFTER the
   // seam was accepted (mid-sweep) read as an EMPTY sweep — the announce line, then silence, indistinguishable from a clean box. The throw
@@ -2697,6 +2697,7 @@ export function judgeScratch({ procRoot = defaultProcRoot(), now = Date.now(), s
   // a process's GROUP is the FIRST root it names that passes (a) — cwd first, as before: a daemon a heavy suite still
   // has in flight under the isolated worktree stays grouped there
   const groups = new Map();
+  const namesOf = new Map(), sparedLive = new Set();   // B-a2fc slice B (r11559): the roots each candidate names itself, as judged below; who was spared by a live owner
   const rehomeHome = (c) => c.via === 'HOME' && c.root.startsWith(REHOME_PREFIX);   // B-ba47 B2: a re-home root named by HOME (below)
   for (const i of infos.values()) {
     if (skip.has(i.pid)) continue;
@@ -2714,9 +2715,10 @@ export function judgeScratch({ procRoot = defaultProcRoot(), now = Date.now(), s
     // (The second hosted run of B2: test-ci-gate-reaper's planted stray — cwd = a root whose record names an exited owner — was
     // spared «its root's owner is alive» by the live re-home root its HOME named.)
     if (claims.some((c) => !rehomeHome(c))) for (let k = claims.length - 1; k >= 0; k--) if (rehomeHome(claims[k])) claims.splice(k, 1);
+    namesOf.set(i.pid, new Set(claims.map((c) => c.root)));
     // verify r3 (T2): a claim the kernel marked gone (`gone`) is never the live root that spares, and it is grouped as `<root> (deleted)`
     const live = claims.map((c) => (c.gone ? null : rootInfo(c.root))).find((ri) => ri && ri.owner && ri.owner.alive);
-    if (live) { res.spared.push(row(i, live.root, null, { why: `its root's owner is alive (${live.owner.why})` })); continue; }
+    if (live) { res.spared.push(row(i, live.root, null, { why: `its root's owner is alive (${live.owner.why})` })); sparedLive.add(i.pid); continue; }
     for (const x of claims) if (x.via === 'cwd' && !x.gone && rootInfo(x.root).kind === 'gone') x.linked = linkedElsewhere(i); // verify r4 (X2c)
     const c = claims.find((x) => { if (x.gone) return true; const ri = rootInfo(x.root); return ri.kind === 'dir' || (ri.kind === 'gone' && x.dirProof && !x.linked); });
     if (!c) { res.ignored.push(row(i, claims[0].root, claims[0].via, { why: claims.map(notARoot).join('; ') })); continue; }
@@ -2724,6 +2726,34 @@ export function judgeScratch({ procRoot = defaultProcRoot(), now = Date.now(), s
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push({ i, via: c.via });
   }
+  // B-a2fc slice B (主开发 r11469 / r11559; this one block is lane bl-tests-a's by that word): THE AGENT's OWN BIRTH RECORD BREAKS THE
+  // TIE BETWEEN A PROCESS's OWN NAMES — IT NEVER ADDS A ROOT THE PROCESS DOES NOT NAME ITSELF. Under a root whose owner is gone (its run
+  // record names a process that is no longer it), a device agent's record (<its root>/state/agentd.birth: pid, start, boot —
+  // scripts/scratch.mjs birthRecordsUnder, the reader both rooted enders use, here over this sweep's table) names ONE process: the one
+  // whose number carries the record's start now, on the record's boot. (B1) It is taken only when that root is among the roots the
+  // process names itself, as this sweep read them above; (B2) only from the spared list, and only when it was spared because ANOTHER of
+  // its roots has a live owner (its cwd or HOME naming a live run while its root variable or argument names this one) — a row spared by
+  // the product's mark, a process in a group, one with no claim and the ignored list are never touched. It is then judged in that root's
+  // group as the other members are: owned by a live process outside, or younger than the stale floor, it is kept; else a victim,
+  // signalled by the same identity re-check. (B3) A record naming a process that does not name that root is SAID, once a sweep, and
+  // changes nothing. A record that names nothing (gone, a number reused, another boot, unreadable, or src/proc-identity.js not
+  // loadable in a copied tree) changes nothing.
+  const said = new Set();
+  for (const ri of [...res.roots.values()]) {
+    if (ri.kind !== 'dir' || !ri.owner || ri.owner.alive) continue;
+    let named = new Set(); try { named = birthRecordsUnder(ri.root, { procRoot }); } catch { }
+    for (const k of named) {
+      const [pid, start] = String(k).split(':').map(Number), i = infos.get(pid);
+      if (!i || Number(i.starttime) !== start) continue;
+      if (!(namesOf.get(pid) || new Set()).has(ri.root)) { said.add(`[ci] scratch reaper: a birth record under ${ri.root} names pid ${pid}, a process that does not name that root itself — nothing changed by it (a record never adds a root)`); continue; }
+      if (!sparedLive.has(pid)) continue;
+      res.spared = res.spared.filter((o) => o.pid !== pid); sparedLive.delete(pid);
+      if (!groups.has(ri.root)) groups.set(ri.root, []);
+      groups.get(ri.root).push({ i, via: 'its birth record' });
+    }
+  }
+  res.said = [...said];
+  if (typeof say === 'function') for (const l of res.said) say(l);   // a sweep that signals hands its log in (reapScratchOrphans): said before its victims
   // verify r2 L7: the judgement runs to a FIXPOINT — a parent outside a group that is itself a victim of this sweep
   // (another gone root's orphan) owns nothing, so its children are listed in the SAME sweep, not the next one
   // verify r3 (LOW 4): bounded by the candidates, never a constant — every round that continues adds a victim, so a chain
@@ -2854,8 +2884,8 @@ export function reapReport(list) {
 }
 /** `--reap --dry-run`: the verdict per candidate with its evidence — every victim (reapReport), every spared
  *  candidate and why, every process naming the scratch shape where there is no root — then one closing line. PURE. */
-export function verdictReport({ victims = [], spared = [], ignored = [] } = {}) {
-  const lines = victims.length ? reapReport(victims) : ['[ci] no scratch orphans'];
+export function verdictReport({ victims = [], spared = [], ignored = [], said = [] } = {}) {
+  const lines = [...said, ...(victims.length ? reapReport(victims) : ['[ci] no scratch orphans'])];   // B-a2fc slice B (r11559 B3): a record's said lines first
   for (const o of spared) lines.push(`[ci]   spare pid ${o.pid} (ppid ${o.ppid}) ${o.name}: ${o.cmd || o.name} — root ${o.root} — ${o.why}${o.ageMs != null ? ` — age ${fmtAge(o.ageMs)}` : ''}`);
   for (const o of ignored) lines.push(`[ci]   not a root: pid ${o.pid} (ppid ${o.ppid}) ${o.name}: ${o.cmd || o.name} — ${o.why}`);
   lines.push(victims.length
@@ -2972,7 +3002,7 @@ const signalVictims = (list, sig, procRoot, log = console.log) => {
 /** SIGTERM, then SIGKILL the survivors after `graceMs` — under the sweep lock. Returns the list it acted on
  *  (empty with `.skipped` = the reason when the lock was not had). */
 export function reapScratchOrphans({ log = console.log, graceMs = 3000, lockPath, lockWaitMs = REAPER_LOCK_WAIT_MS, ...opts } = {}) {
-  const seam = opts.procRoot ? null : procRootSeam(); // verify r1 K7: a refused seam THROWS here (the caller prints it), before any /proc question
+  const seam = opts.procRoot ? null : procRootSeam(); opts.say = log; // verify r1 K7: a refused seam THROWS here (the caller prints it), before any /proc question; B-a2fc slice B (r11559 B3): the judge says what a birth record could not take, in this sweep's own lines
   // verify r3 (T3): the table ANNOUNCED is the table JUDGED — the one resolution above is handed to the judge (the judge's own
   // default resolved the seam again, so a symlink re-pointed between the announce line and the judge listed another table's rows)
   const table = seam || opts.procRoot;
@@ -3000,7 +3030,7 @@ export function reapScratchOrphans({ log = console.log, graceMs = 3000, lockPath
 // lane's suite in flight (its root's owner is alive, or its server is a live
 // child of this runner), so the sweep is safe to run mid-tier.
 export async function reapScratchOrphansAsync({ log = console.log, graceMs = 3000, lockPath, lockWaitMs = REAPER_LOCK_WAIT_MS, ...opts } = {}) {
-  const seam = opts.procRoot ? null : procRootSeam();
+  const seam = opts.procRoot ? null : procRootSeam(); opts.say = log; // B-a2fc slice B (r11559 B3)
   const table = seam || opts.procRoot; // verify r3 (T3): announced = judged
   if (!hasProcRoot(table)) return [];
   const lock = await acquireReaperLockAsync({ lockPath, waitMs: lockWaitMs });
