@@ -234,7 +234,7 @@ const fetchFn = (url, init) => { const u = new URL(url); return fetch(base + u.p
 // B-574d (lane nl-journals, 主开发 r4939): the API proposals go through THE STORE WRITER now. This suite's world reads and plants the
 // file right after its doors, so each orchestrator here is handed a writer that writes AT the call, as the release did (LW); the
 // writer's own road is ⑤'s writer rows (handed / rejectLands / approveGuard, a recording writer)
-const LW = () => ({ dirty(file, o = {}) { const b = o.produce ? o.produce() : null; if (b == null) return; if (o.makeDir) fs.mkdirSync(path.dirname(file), { recursive: true }); const tmp = `${file}.${process.pid}.tmp`; fs.writeFileSync(tmp, b); fs.renameSync(tmp, file); }, flushSync: () => ({ written: [], left: [] }), durable: () => Promise.resolve(true), pending: () => false, owed: () => null, forget() { } });
+const LW = () => ({ dirty(file, o = {}) { const b = o.produce ? o.produce() : null; if (b == null) return; if (o.makeDir) fs.mkdirSync(path.dirname(file), { recursive: true }); if (b && typeof b === 'object' && typeof b.append === 'string') { if (o.rotateAt > 0) { let sz = 0; try { sz = fs.statSync(file).size; } catch { } if (sz > 0 && sz + Buffer.byteLength(b.append) > o.rotateAt) fs.renameSync(file, file + '.1'); } fs.appendFileSync(file, b.append); if (o.onWritten) o.onWritten(true); return; } const tmp = `${file}.${process.pid}.tmp`; fs.writeFileSync(tmp, b); fs.renameSync(tmp, file); }, flushSync: () => ({ written: [], left: [] }), durable: () => Promise.resolve(true), pending: () => false, owed: () => null, forget() { } });
 const mkOrch = (Mod, eng, dataDir) => Mod.create({ dataDir, engine: eng, fetchFn, broadcast: () => {}, writer: LW() });
 function fakeEngine() {
   const e = { rows: [], charged: 0, backoffSec: null, gateRefusal: null };
@@ -444,7 +444,7 @@ const B = { kind: 'agent', id: 'conv-B', name: 'Agent B', groups: [] };
   const MB = MUT.load('src/server/channel-api.js', mutate(OSRC, `...beltBody(scrubToken(b.body, token), res.headers.get('content-type'), b.truncated)`, `json: JSON.parse(b.body.toString())`), 'nobelt');
   const rb = await mkOrch(MB, eng, fs.mkdtempSync(path.join(tmpRoot, 'd-'))).call(A, { cred: 'lark-1', method: 'GET', path: '/open-apis/x' });
   ok(gateOf(rb.ok) && verdictOf(JSON.stringify(rb.json).includes('<system-reminder>')), 'CONTROL: the answer without the belt — the frame tag and the token reach the agent (the belt row above is what catches it)');
-  const MA = MUT.load('src/server/channel-api.js', mutate(OSRC, `    line(req, { verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused'`, `    void ({ verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused'`), 'noaudit');
+  const MA = MUT.load('src/server/channel-api.js', mutate(OSRC, `    const ranFile = line(req, { verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused'`, `    const ranFile = void ({ verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused'`), 'noaudit');
   const dA = fs.mkdtempSync(path.join(tmpRoot, 'd-'));
   const apiA = mkOrch(MA, eng, dA);
   await apiA.call(A, { cred: 'lark-1', method: 'GET', path: '/open-apis/x' });
@@ -599,7 +599,7 @@ console.log('⑤ verify r1: shapes vs a downgrade, the pending wall, the card di
     async rejectLands(Mod) { const eng = fakeEngine(), dir = fs.mkdtempSync(path.join(tmpRoot, 'w-')), w = recW(); const api = Mod.create({ dataDir: dir, engine: eng, fetchFn, broadcast: () => {}, writer: w }); await grantA(api, 'lark-1', 'write-ask');
       const c1 = (await api.call(A, SEND)).proposal, n0 = w.calls.length, a = api.reject(c1.id), after = w.calls.slice(n0).map((c) => c.kind).join();
       w.landed = false; const c2 = (await api.call(A, { ...SEND, body: '{"receive_id":"oc_2"}' })).proposal, b = api.reject(c2.id);
-      return a.ok === true && after === 'dirty,flush' && b.ok === false && b.code === 'not-durable' && b.status === 503 && b.notOnDisk === true && api.ownerView().proposals.find((p) => p.id === c2.id).status === 'rejected'; },
+      return a.ok === true && after === 'dirty,dirty,flush' && w.calls.filter((c) => c.kind === 'flush').slice(-1)[0].files.some((f) => /api\.ndjson$/.test(f)) && b.ok === false && b.code === 'not-durable' && b.status === 503 && b.notOnDisk === true && api.ownerView().proposals.find((p) => p.id === c2.id).status === 'rejected'; },
     async approveGuard(Mod) { const eng = fakeEngine(), dir = fs.mkdtempSync(path.join(tmpRoot, 'w-')), w = recW({ landed: false }); const api = Mod.create({ dataDir: dir, engine: eng, fetchFn, broadcast: () => {}, writer: w }); await grantA(api, 'lark-1', 'write-ask');
       const card = (await api.call(A, SEND)).proposal, n0 = seen.length, r = await api.approve(card.id, { digest: card.digest });
       const stays = r.ok === false && r.code === 'api_not_recorded' && r.status === 503 && seen.length === n0 && api.ownerView().proposals.find((p) => p.id === card.id).status === 'pending';
@@ -636,7 +636,7 @@ console.log('⑤ verify r1: shapes vs a downgrade, the pending wall, the card di
     ['handed', 'B-574d an agent\'s proposal HANDS the proposals\' file to the store writer under its row (the new card in its bytes) — nothing written on the hub\'s loop, no synchronous flush (an agent\'s act)', ["    try { SW().dirty(stateFile, { name: 'api-proposals.write', makeDir: true, produce: () => JSON.stringify(state) }); } catch (e) { log.warn('[channel-api] the state write was not handed to the store writer:', e && e.message); return false; }", "    try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state)); fs.renameSync(stateFile + '.tmp', stateFile); } catch (e) { log.warn('[channel-api] state write failed:', e && e.message); return false; }"]],   // stale-pins: kept (the release's save — this red control's own text)
     ['rejectLands', 'B-574d a person\'s Reject is handed and LANDS by the writer\'s own synchronous flush before its answer; a landing that fails is refused BY NAME (not-durable, 503) — the rejection kept in memory, written again', ["    if (!landed) return notOnDisk('The card was rejected');\n", '']],
     ['approveGuard', 'B-574d an Approve\'s «running» mark LANDS before the call runs; when it cannot, NOTHING runs (no vendor call), the card stays pending, said by name (api_not_recorded, 503) — a restart could never offer it for a second call', ['    if (!save({ act: true, deadline })) {\n      p.status = \'pending\';', '    if (!save({ act: true, deadline }) && false) {\n      p.status = \'pending\';']],   // r5931: the press for many's one deadline rides it
-    ['sweepHands', 'B-574d (主开发 r5041) the cards\' SWEEP ending a card (expired, withdrawn — a timer\'s or an agent\'s) HANDS the ending to the writer: no synchronous flush, under a writer whose landing never comes; a restart before it landed reads the card pending and the next sweep ends it again (the release\'s rule)', ["    const landed = save({ act: by === 'user' }); notifyOwner([p.id]);\n", "    const landed = save({ act: true }); notifyOwner([p.id]);\n"]],   // stale-pins: kept — the red copy's REPLACEMENT (a person's flush on the sweep's road), never an anchor
+    ['sweepHands', 'B-574d (主开发 r5041) the cards\' SWEEP ending a card (expired, withdrawn — a timer\'s or an agent\'s) HANDS the ending to the writer: no synchronous flush, under a writer whose landing never comes; a restart before it landed reads the card pending and the next sweep ends it again (the release\'s rule)', ["    const landed = save({ act: by === 'user', lines: [p.cred] }); notifyOwner([p.id]);\n", "    const landed = save({ act: true, lines: [p.cred] }); notifyOwner([p.id]);\n"]],   // stale-pins: kept — the red copy's REPLACEMENT (a person's flush on the sweep's road), never an anchor
     ['tiersSay', 'B-574d (r5041 (a)) the owner\'s tier change whose prune of the always-allowed calls is not on disk is refused BY NAME (not-durable, 503), as a Reject and a revoke are — never a 200 over a prune that did not land', ["      if (!landed) return notOnDisk('The access was changed and its always-allowed calls ended');", "      if (false) return notOnDisk('The access was changed and its always-allowed calls ended');"]],
     ['withheld', 'a revoke while the vendor stalls: the answer withheld, the audit says `withheld` with the vendor\'s status (M6)', ["verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused', code: r.ok ? null : r.code, status", "verdict: r.ok ? 'ok' : 'refused', code: r.ok ? null : r.code, status"]],
   ];
@@ -996,7 +996,7 @@ module.exports = { ...adapter, consent: Object.freeze({ mode: 'ephemeral', landi
       const NEWJ = "const r = ACL.effectiveApi(j, String(cred || ''), apiGrants()); return j && (j.groupsUnreadable === true || j.inheritedGroups === null) ? { ...r, unknown: true } : r; }";
       const EngNoFlag = MUT.load('src/server/channels-engine.js', mutate(ESRC2, NEWJ, "return ACL.effectiveApi(j, String(cred || ''), apiGrants()); }"), 'a64a-engine-no-flag');
       out.redFlag = await unknownScene(ORCH, EngNoFlag, 'red-flag');
-      const RedRanCall = MUT.load('src/server/channel-api.js', mutate(OSRC0, "    if (tierNow(ctx, cred).tier === 'none') return noTier(ctx, { ran: sentOf(r) });", "    if (tierNow(ctx, cred).tier === 'none') return noTier(ctx);"), 'a64a-call-says-nothing-ran');
+      const RedRanCall = MUT.load('src/server/channel-api.js', mutate(OSRC0, "    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran: sentOf(r) }), ...(owed || {}) };", "    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx), ...(owed || {}) };"), 'a64a-call-says-nothing-ran');
       out.redRanCall = (await ranScene(RedRanCall, 'red-ran-call')).call.words;
       const RedRanFetch = MUT.load('src/server/channel-api.js', mutate(OSRC0, "        if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran: true }), withheld: true, status: res.status };", "        if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx), withheld: true, status: res.status };"), 'a64a-fetch-says-nothing-ran');
       out.redRanFetch = (await ranScene(RedRanFetch, 'red-ran-fetch')).approve.words;
@@ -1621,6 +1621,177 @@ console.log('⑩ B-4f7e: an answer is text by its media type\'s own structure; b
   const nu = await runCli(CLI10, ['api', 'lark-1', 'GET', typed('text/csv', 'latin1')]), ob = await runCli(CLI10, ['api', 'lark-1', 'GET', typed(OFFICE[0], 'zip')]);
   ok(nu.code === 1 && /the answer's type says text, but its bytes are not UTF-8 \(\d+ bytes\) — give --out <file> to keep them as the vendor sent them/.test(nu.err) && /the answer is binary \(\d+ bytes\) — give --out/.test(ob.err) && !/type says text/.test(ob.err), 'a text type over bytes that are not UTF-8: the CLI says so in those words; an Office file is still «binary»', { nu: nu.err.slice(0, 200), ob: ob.err.slice(0, 200) });
   hub.close();
+}
+
+// ── ⑩ B-574d family 2 (lane card-door-in-chat, 主开发 r11417 / r11418): THE AUDIT RING ON THE ONE APPENDER — the line handed to its
+// credential's journal (src/device-audit.js journal, the store writer's thread), stamped with its own id; a WRITE that ran answers only
+// once its line is ON DISK (held: no answer; released: the answer), a READ answers at once (its line at the writer's pace), the tail
+// right after a call lends the journal's pending part (each record ONCE by its id, across a roll to the writer's api.ndjson.1), a
+// person's decision lands WITH its line in the same flush (or is said not on disk). A STAND-IN for the store writer HOLDS the rings'
+// appends; the vendor is the loopback stub above (no real vendor call). Each leg's red in a copy.
+console.log('⑩ B-574d family 2: the audit ring on the one appender — a write waits for its line, a read does not, the tail lends the pending part, each record once, a decision lands with its line');
+{
+  const OSRC10 = fs.readFileSync(path.join(REPO, 'src/server/channel-api.js'), 'utf8');
+  const sleep10 = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until10 = async (fn, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await sleep10(5); } return false; };
+  /** a stand-in of THE STORE WRITER: the proposals' file written at once (as LW); a RING's append (its ask carries rotateAt) HELD while
+   *  `hold` — release(f) appends the held batch to the REAL file and answers it; landNoAnswer(f) appends it WITHOUT its answer (a line
+   *  landed whose answer is not back); a synchronous flush lands the held batches of the files it names, unless `landed` is false or the
+   *  file is in `leave` (then it is left, as the writer's flush leaves a file it could not write) */
+  const holdW = () => {
+    const held = new Map(), waiters = new Map();
+    const w = { hold: true, landed: true, leave: new Set(), flushes: [] };
+    const wake = (f) => { for (const r of waiters.get(f) || []) r(true); waiters.delete(f); };
+    const put = (f, o, answer) => { const b = o.produce(); if (!b) return; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, b.append); if (answer) o.onWritten(true); };
+    w.dirty = (f, o = {}) => {
+      if (o.rotateAt === undefined) { const b = o.produce ? o.produce() : null; if (b == null) return; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, b); return; }
+      if (w.hold) { held.set(f, o); return; }
+      put(f, o, true); wake(f);
+    };
+    w.heldHas = (f) => held.has(f);
+    w.release = (f) => { const o = held.get(f); held.delete(f); if (o) put(f, o, true); wake(f); };
+    w.landNoAnswer = (f) => { const o = held.get(f); held.delete(f); if (o) put(f, o, false); return o; };
+    w.durable = (f) => (held.has(f) ? new Promise((r) => { const a = waiters.get(f) || []; a.push(r); waiters.set(f, a); }) : Promise.resolve(true));
+    w.flushSync = (files) => { w.flushes.push(files); const left = files.filter((f) => !w.landed || w.leave.has(f)); for (const f of files) if (!left.includes(f) && held.has(f)) w.release(f); return { written: files.filter((f) => !left.includes(f)), left: left.map((file) => ({ file, why: 'held' })) }; };
+    w.pending = () => false; w.owed = () => null; w.forget = () => { };
+    return w;
+  };
+  const P10 = { kind: 'agent', id: 'conv-A', name: 'Agent A' };
+  const WRITE10 = { cred: 'lark-1', method: 'POST', path: '/open-apis/docx/v1/documents', body: '{"title":"w"}' };
+  const READ10 = { cred: 'lark-1', method: 'GET', path: '/open-apis/x' };
+  const ring10 = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+  const world10 = async (Mod, tier) => {
+    const eng = fakeEngine(), dir = fs.mkdtempSync(path.join(tmpRoot, 'aud-')), w = holdW();
+    const api = Mod.create({ dataDir: dir, engine: eng, fetchFn, broadcast: () => {}, writer: w });
+    w.hold = false; await api.setTiers('lark-1', [{ principal: P10, tier }]); w.hold = true;
+    return { api, w, eng, f: path.join(dir, 'channels', 'lark-1', 'api.ndjson') };
+  };
+  /** a call whose answer is judged while its ring append is HELD: { early: answered before the release, onDiskEarly, r, after } */
+  const heldWrite = async (Mod) => {
+    const { api, w, f } = await world10(Mod, 'write-all');
+    let done = false; const p = api.call(A, WRITE10).then((x) => { done = true; return x; });
+    const reached = await until10(() => w.heldHas(f) || done);
+    await sleep10(40);
+    const early = done, onDiskEarly = ring10(f).some((l) => l.method === 'POST');
+    w.release(f);
+    const r = await p;
+    return { reached, early, onDiskEarly, r, after: ring10(f).filter((l) => l.method === 'POST') };
+  };
+  const hw = await heldWrite(ORCH);
+  ok(hw.reached && !hw.early && !hw.onDiskEarly && hw.r.ok === true && !hw.r.logOwed && hw.after.length === 1 && hw.after[0].verdict === 'ok' && /^[0-9a-f]{12}$/.test(String(hw.after[0].id)),
+    'a WRITE that ran answers only once its line is ON DISK — its append held: no answer yet; released: answered, ONE line in the ring with its own id', { early: hw.early, r: hw.r.ok, after: hw.after.length });
+  const NOWAIT10 = "    const owed = cls === 'write' && sentOf(r) && !(await lineLanded(ranFile)) ? LOG_OWED : null;";
+  const hwRed = await heldWrite(MUT.load('src/server/channel-api.js', mutate(OSRC10, NOWAIT10, '    const owed = null;   // MUTANT: the write answered before its line is on disk'), 'write-no-wait'));
+  ok(hwRed.early && !hwRed.onDiskEarly, 'RED CONTROL (a write that does not wait, in a copy): the agent is answered while the call\'s line is NOT on disk (a kill then would lose a write from the person\'s log)', { early: hwRed.early, onDiskEarly: hwRed.onDiskEarly });
+  // the bound: a line not landed within the call's own deadline is said BY NAME — the call ran, its line kept (a copy with the bound short)
+  {
+    const SHORT = MUT.load('src/server/channel-api.js', mutate(OSRC10, 'setTimeout(() => resolve(false), F.TIMEOUT_MS)', 'setTimeout(() => resolve(false), 150)'), 'write-bound-short');
+    const { api, w, f } = await world10(SHORT, 'write-all');
+    const t0 = Date.now(); const r = await api.call(A, WRITE10); const ms = Date.now() - t0;
+    const keptQueued = w.heldHas(f) && !ring10(f).some((l) => l.method === 'POST');
+    w.release(f);
+    ok(r.ok === true && r.logOwed === 'api_log_owed' && /not on disk yet/.test(String(r.logOwedWhy)) && keptQueued && ring10(f).some((l) => l.method === 'POST' && l.verdict === 'ok'),
+      `the bound reached (a copy with the call's deadline at 150 ms): the answer says api_log_owed BY NAME after ${ms} ms (the call ran), the line kept in the journal and on disk once the writer answers`, { r: r.logOwed, ms, keptQueued });
+  }
+  // a READ answers at once (its line at the writer's pace); right after, the caller's own log lends it from the journal's pending part
+  const heldRead = async (Mod) => {
+    const { api, w, f } = await world10(Mod, 'read');
+    const r = await Promise.race([api.call(A, READ10), sleep10(2000).then(() => 'held')]);
+    const mine = api.logFor(A, 'lark-1');
+    const out = { r, onDisk: ring10(f).some((l) => l.method === 'GET'), own: (mine.lines || []).filter((l) => l.method === 'GET') };
+    w.release(f);
+    return out;
+  };
+  const hr = await heldRead(ORCH);
+  ok(hr.r !== 'held' && hr.r.ok === true && !hr.onDisk && hr.own.length === 1 && hr.own[0].verdict === 'ok', 'a READ answers at once — its line still held (the writer\'s pace); right after, the caller\'s own log shows its line from the journal\'s pending part', { r: hr.r === 'held' ? 'held' : hr.r.ok, onDisk: hr.onDisk, own: hr.own.length });
+  const READWAIT10 = "    const owed = cls === 'write' && sentOf(r) && !(await lineLanded(ranFile)) ? LOG_OWED : null;";
+  const hrRed = await heldRead(MUT.load('src/server/channel-api.js', mutate(OSRC10, READWAIT10, "    const owed = sentOf(r) && !(await lineLanded(ranFile)) ? LOG_OWED : null;   // MUTANT: a read waits too"), 'read-waits'));
+  ok(hrRed.r === 'held', 'RED CONTROL (a read that waits for its line too, in a copy): the read\'s answer is HELD while the storage does not answer', { r: hrRed.r === 'held' ? 'held' : 'answered' });
+  const NOPEND10 = '(journaled.has(f) ? auditJournal(f).pending() : [])';
+  const hpRed = await heldRead(MUT.load('src/server/channel-api.js', mutate(OSRC10, NOPEND10, '[] /* MUTANT: the pending part not lent */'), 'tail-no-pending'));
+  ok(hpRed.own.length === 0, 'RED CONTROL (a tail that does not lend the pending part, in a copy): right after its call the caller\'s log does NOT show its own line', { own: hpRed.own.length });
+  // EACH RECORD ONCE by its id: a line the writer landed whose answer is not back, then a ROLL between two reads (the writer's api.ndjson.1)
+  const twoReads = async (Mod) => {
+    const { api, w, f } = await world10(Mod, 'read');
+    await api.call(A, READ10);
+    const o = w.landNoAnswer(f);
+    const r1 = api.auditTail('lark-1').filter((l) => l.method === 'GET');
+    fs.renameSync(f, f + '.1');
+    if (o) o.onWritten(true);
+    const r2 = api.auditTail('lark-1').filter((l) => l.method === 'GET');
+    return { r1, r2 };
+  };
+  const tr = await twoReads(ORCH);
+  ok(tr.r1.length === 1 && tr.r2.length === 1 && !!tr.r1[0].id && tr.r1[0].id === tr.r2[0].id, 'each record ONCE by its id: a line landed whose answer is not back reads once; after a roll between two reads it reads once again, from api.ndjson.1', { r1: tr.r1.length, r2: tr.r2.length });
+  const DEDUP10 = '.filter((r) => r && !(r.id && seen.has(r.id)))';
+  const trRed = await twoReads(MUT.load('src/server/channel-api.js', mutate(OSRC10, DEDUP10, '.filter((r) => r) /* MUTANT: no id */'), 'tail-no-dedup'));
+  ok(trRed.r1.length === 2, 'RED CONTROL (a tail that does not judge by id, in a copy): the line landed whose answer is not back reads TWICE', { r1: trRed.r1.length });
+  const ROLL10 = 'const rolled = () => { const r1 = tailRows(`${f}.1`); return r1.rows.length ? r1 : tailRows(';
+  const rlRed = await twoReads(MUT.load('src/server/channel-api.js', mutate(OSRC10, ROLL10, 'const rolled = () => { return tailRows('), 'tail-old-roll-only'));
+  ok(rlRed.r2.length === 0, 'RED CONTROL (a tail that lends only the older roll name, in a copy): after the writer\'s roll the line is GONE from the log', { r2: rlRed.r2.length });
+  // A PERSON's DECISION LANDS WITH ITS LINE: one synchronous flush names the record and the ring; a flush that leaves either is said
+  const decide = async (Mod) => {
+    const { api, w, f } = await world10(Mod, 'write-ask');
+    const card = (await api.call(A, WRITE10)).proposal;
+    const a = api.reject(card.id);
+    const out = { a, onDisk: ring10(f).some((l) => l.verdict === 'rejected' && l.proposal === card.id), named: (w.flushes[w.flushes.length - 1] || []).includes(f) };
+    w.landed = false; const card2 = (await api.call(A, { ...WRITE10, body: '{"title":"w2"}' })).proposal; out.b = api.reject(card2.id); w.landed = true;
+    return out;
+  };
+  const dc = await decide(ORCH);
+  ok(dc.a.ok === true && dc.onDisk && dc.named && dc.b.ok === false && dc.b.code === 'not-durable' && dc.b.notOnDisk === true,
+    'a person\'s Reject lands WITH its line — one synchronous flush names the record and the ring, the line on disk when the answer comes; a flush that does not land is said (not-durable, 503), the line kept in the journal', { a: dc.a.ok, onDisk: dc.onDisk, named: dc.named, b: dc.b.code });
+  const SAVE10 = '    const files = [stateFile, ...[...new Set(lines.map((c) => credDir(c)))]];';
+  const dcRed = await decide(MUT.load('src/server/channel-api.js', mutate(OSRC10, SAVE10, '    const files = [stateFile];   // MUTANT: the press lands its record only'), 'press-record-only'));
+  ok(dcRed.a.ok === true && !dcRed.onDisk, 'RED CONTROL (a press that lands its record only, in a copy): the Reject answers while its line is NOT on disk', { onDisk: dcRed.onDisk });
+  // the RUN of an approved card: its line rides the press's landing; a flush that leaves the ring says api_log_owed by name (the call ran)
+  {
+    const { api, w, f } = await world10(ORCH, 'write-ask');
+    const card = (await api.call(A, WRITE10)).proposal;
+    w.leave.add(f);
+    const r = await api.approve(card.id, { digest: card.digest });
+    const kept = w.heldHas(f) && !ring10(f).some((l) => l.verdict === 'approved');
+    w.leave.delete(f); w.release(f);
+    ok(r.ok === true && r.notOnDisk === true && r.logOwed === 'api_log_owed' && kept && ring10(f).some((l) => l.verdict === 'approved' && l.proposal === card.id),
+      'the run of an approved card: its line rides the press\'s flush; a flush that leaves the ring answers notOnDisk + api_log_owed BY NAME (the call ran), the line kept and landed later', { r: r.logOwed, kept });
+  }
+  // ── THE TRAIN's ROADS THAT CARRY A LINE (主开发 r11498, the train form) ──
+  // (t1) B-a64a: the access taken away WHILE a write runs — the answer (not granted; «it ran» while Task Groups are unread) comes only once
+  // the write's line is on disk, with the owed words when it is not
+  const revokedWrite = async (Mod) => {
+    const { api, w, f, eng } = await world10(Mod, 'write-all');
+    slowNext = async () => { eng.rows = []; };
+    let done = false; const p = api.call(A, WRITE10).then((x) => { done = true; return x; });
+    const reached = await until10(() => w.heldHas(f) || done); await sleep10(40);
+    const early = done; w.release(f); const r = await p; slowNext = null;
+    return { reached, early, r, lines: ring10(f).filter((l) => l.method === 'POST').map((l) => l.verdict) };
+  };
+  const rv = await revokedWrite(ORCH);
+  ok(rv.reached && !rv.early && rv.r.ok === false && rv.r.code === 'api_not_granted' && JSON.stringify(rv.lines) === '["withheld"]', 'B-a64a\'s road: a write whose access is taken away while it runs is answered (not granted) only once its line — «withheld»: it reached the vendor, its answer kept from the agent — is on disk', { early: rv.early, code: rv.r.code, lines: rv.lines });
+  const rvRed = await revokedWrite(MUT.load('src/server/channel-api.js', mutate(OSRC10, NOWAIT10, '    const owed = null;   // MUTANT: the write answered before its line is on disk'), 'revoked-no-wait'));
+  ok(rvRed.early, 'RED CONTROL (a write that does not wait, in a copy): the access taken away mid-run is answered while the write\'s line is NOT on disk', { early: rvRed.early });
+  // (t2) B-4f7e: a write whose answer is BYTES (the vendor's own, never changed) waits for its line like any write
+  const binWrite = async (Mod) => {
+    const { api, w, f } = await world10(Mod, 'write-all');
+    let done = false; const p = api.call(A, { cred: 'lark-1', method: 'POST', path: '/echo-bin', body: '{"x":1}' }).then((x) => { done = true; return x; });
+    const reached = await until10(() => w.heldHas(f) || done); await sleep10(40);
+    const early = done; w.release(f); const r = await p;
+    return { reached, early, r };
+  };
+  const bw = await binWrite(ORCH);
+  ok(bw.reached && !bw.early && bw.r.ok === true && bw.r.binary === true, 'B-4f7e\'s road: a write answered in BYTES is answered only once its line is on disk', { early: bw.early, ok: bw.r.ok, binary: bw.r.binary });
+  const bwRed = await binWrite(MUT.load('src/server/channel-api.js', mutate(OSRC10, NOWAIT10, '    const owed = null;   // MUTANT: the write answered before its line is on disk'), 'binary-no-wait'));
+  ok(bwRed.early, 'RED CONTROL (a write that does not wait, in a copy): the bytes answered while the write\'s line is NOT on disk', { early: bwRed.early });
+  // (t3) B-3774 (b): a streamed WRITE is refused by name (a write never streams) — a refusal, at the writer's pace: answered at once, its
+  // line lent to the caller's own log from the pending part
+  {
+    const { api, w, f } = await world10(ORCH, 'write-all');
+    const r = await Promise.race([api.call(A, { ...WRITE10, stream: true }), sleep10(2000).then(() => 'held')]);
+    const own = (api.logFor(A, 'lark-1').lines || []).filter((l) => l.verdict === 'refused' && /^api_stream_/.test(String(l.code)));
+    const onDisk = ring10(f).some((l) => l.verdict === 'refused');
+    w.release(f);
+    ok(r !== 'held' && r.ok === false && /^api_stream_/.test(String(r.code)) && !onDisk && own.length === 1, `B-3774 (b)'s road: a streamed write is refused by name (${r && r.code}) at once — its line at the writer's pace, lent to the caller's own log from the pending part`, { r: r === 'held' ? 'held' : r.code, onDisk, own: own.length });
+  }
 }
 
 for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 20, label: '' })) ok(verdictOf(c.pass), c.name, c.detail);

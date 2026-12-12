@@ -245,7 +245,7 @@ const ROWS = [
   ["src/server/browser-kept.js", "move", "move", "", "create > moveAside"],   // the sweep's fail-closed law (lane bl-windows, 主开发 r3006): the load renames nothing (a store that could not be read stays where it is)
   ["src/server/browser-trace.js", "unsynced", "store", "", "writeJsonAtomic", "create > rewriteIndexAsync"],   // row B-360d (r4522): the sweep's index rewrite, async now (a temp file, then the rename) — still unsynced, the same family
   ["src/server/browser-trace.js", "move", "move", "", "create > forgetProfile > moveAside", "create > forgetOrphan"],
-  ["src/server/channel-api.js", "move", "move", "", "create > audit"],
+  // B-574d family 2's train form (lane card-door-in-chat, 主开发 r11498): src/server/channel-api.js «create > audit» (a move, no owed family — OWED_MAX unchanged) gone — the audit ring's roll is the store writer's thread's (src/device-audit.js journal)
   ["src/server/channel-api.js", "synced", "self-synced", "a raw-API proposal's body file (data/channels/api-bodies/<id>.body, 'wx' 0600): its handle written, SYNCED and closed before the rename, off the loop — a close or a sync that fails fails the keep, the temp removed (r5729, lane hub-loop-stalls)", "create > keepBody"],
   ["src/server/cli-update.js", "move", "move", "the person's own CLI link (主开发 r5805 / r5854): a new symlink to the chosen copy's own file, renamed over the link — a symlink swap, no file bytes written", "create > use"],
   ["src/server/conversation-deliver.js", "move", "move", "", "create", "create > applyRetryRead"],
