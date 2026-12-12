@@ -3861,6 +3861,7 @@ export default {
   "The Stage layout": "Stage 布局",
   "The list of recent uploads": "最近上传列表",
   "A saved list": "一个已保存的列表",
+  "The queued messages are kept: they come back into the box, in front of what you typed, as soon as your saved drafts can be read": "排队的消息已保留：一旦能读取你保存的草稿，它们会回到输入框中，放在你已输入的内容前面",   // 主开发 r11530 (2) (lane bl-windows): the queue strip while a Stop's put-back is kept for the join
   "Your saved drafts can’t be read right now: what you type stays on this page until they read again": "暂时无法读取已保存的草稿：你输入的内容会留在这个页面上，直到草稿能再次读取",
   "Your saved drafts can’t be read right now: what you type stays on this page until they read again — reloading this page loses it": "暂时无法读取已保存的草稿：你输入的内容会留在这个页面上，直到草稿能再次读取——重新加载这个页面会丢失你输入的内容",   // row B-96af (lane bl-windows, 主开发 r11097): the composer's placeholder, a failed or held drafts store
   "The Stage layout can’t be read right now: what you arrange here stays on this page and is not kept": "暂时无法读取 Stage 布局：你在这里的安排只留在这个页面上，不会保存",

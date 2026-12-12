@@ -2652,7 +2652,10 @@ class StateSync {
       if (s.typedWhileUnread && s.typedWhileUnread.has(op.key)) {
         if (s.seenWhileUnread) s.seenWhileUnread.delete(op.key);
         const kept = s.typedLate && s.typedLate.get(op.key);
-        if (!kept || (op.version || 0) >= (kept.version || 0)) (s.typedLate || (s.typedLate = new Map())).set(op.key, { version: op.version || 0, value: op.op === 'delete' ? null : op.value });   // r11221 K2
+        const putback = op.prepended > 0 || !!(kept && kept.putback);   // r11530: a Stop's put-back stays one in the kept op (a later op of the key carries its words too)
+        if (!kept || (op.version || 0) >= (kept.version || 0)) (s.typedLate || (s.typedLate = new Map())).set(op.key, { version: op.version || 0, value: op.op === 'delete' ? null : op.value, putback });   // r11221 K2
+        else if (putback) kept.putback = true;
+        if (op.prepended > 0) this._pullPutback(storeName);   // r11530 (1): a kept PUT-BACK pulls the store's next read to now, once
         return;
       }
       (s.seenWhileUnread || (s.seenWhileUnread = new Map())).set(op.key, op.op === 'delete' ? null : op.value);
@@ -2766,6 +2769,17 @@ class StateSync {
    *  on this page and JOINED at the first whole state, a structured set is not sent and is said once (set's unread road); the
    *  reconnect's resync names it, so the hub answers a whole state; and it is asked again BY ITSELF on its steps — ONE request a step
    *  (5 s, 15 s, 60 s, then each 5 min), on the step's own clock only (nothing more while the page is hidden), stopped once read */
+  /** 主开发 r11530 (1) — A STOP THAT PUTS QUEUED MESSAGES BACK NEVER LEAVES THE PERSON WITH THEIR ROWS GONE, THEIR TEXT NOWHERE AND NO
+   *  WORD: a put-back KEPT for the join pulls the store's next read to NOW, once — only on a page whose OWN read failed (a store the hub
+   *  holds lands it at once on its own road), never while a read of the store is out (one clock a store); a pulled read that fails
+   *  goes back to the steps where they stood: the step's clock goes, its index stays (never restarted, never skipped) → pulled */
+  _pullPutback(storeName) {
+    const s = this.stores[storeName];
+    if (!s || s.reading || !s.failed || !s.unread || !s.unread.failed || typeof s.reload !== 'function') return false;
+    if (s.reaskT) { clearTimeout(s.reaskT); s.reaskT = null; }   // r11530: the step's clock goes; its index stays (where the steps stood)
+    this.init(storeName);
+    return true;
+  }
   _markFailed(storeName) {
     const s = this.stores[storeName];
     if (!s) return;
@@ -2773,6 +2787,10 @@ class StateSync {
     if (s.unread) s.unread.failed = true;
     if (s.notKeptOwed && s.unread && !s.unread.notKeptSaid) { s.unread.notKeptSaid = true; this._tellUnread(storeName, s.unread, { notKept: true }); }   // r11162 J5: owed while the read was out
     s.notKeptOwed = false;
+    // r11530 (2): a read that FAILED while a Stop's put-back is kept for the join — the surfaces say where the queued messages are (the
+    // composer, in place) until the join takes the word away (its unread is cleared, and told); never while that read was out
+    const keptPutbacks = s.typedLate ? [...s.typedLate].filter(([, k]) => k && k.putback).map(([key]) => key) : [];
+    if (keptPutbacks.length && s.unread) { s.unread.putbackKept = keptPutbacks; this._tellUnread(storeName, s.unread, { putbackKept: keptPutbacks }); }
     this._scheduleReask(storeName);
   }
   _scheduleReask(storeName) {

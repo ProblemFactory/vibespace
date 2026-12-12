@@ -3861,6 +3861,7 @@ export default {
   "The Stage layout": "Stage のレイアウト",
   "The list of recent uploads": "最近のアップロード一覧",
   "A saved list": "保存済みの一覧",
+  "The queued messages are kept: they come back into the box, in front of what you typed, as soon as your saved drafts can be read": "キューのメッセージは保持されています：保存した下書きを読み込めるようになり次第、入力欄の、入力した内容の前に戻ります",   // 主开发 r11530 (2) (lane bl-windows): the queue strip while a Stop's put-back is kept for the join
   "Your saved drafts can’t be read right now: what you type stays on this page until they read again": "保存済みの下書きを今は読み込めません。入力した内容は、読み込めるようになるまでこのページに残ります",
   "Your saved drafts can’t be read right now: what you type stays on this page until they read again — reloading this page loses it": "保存済みの下書きを今は読み込めません。入力した内容は、読み込めるようになるまでこのページに残ります——このページを再読み込みすると、入力した内容は失われます",   // row B-96af (lane bl-windows, 主开发 r11097): the composer's placeholder, a failed or held drafts store
   "The Stage layout can’t be read right now: what you arrange here stays on this page and is not kept": "Stage のレイアウトを今は読み込めません。ここでの配置はこのページだけに残り、保存されません",
