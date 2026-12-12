@@ -1807,29 +1807,49 @@ function restoreSessions() {
       for (const t of tasks) { try { s._startSubagentWatcher(t.tuid, t.agentId, 0, undefined, { fromEnd: true }); } catch {} }
     }
   };
+  // B-7e2d (主开发 r11503): ONE adoption body for the restore's two roads — the witness (a local terminal conversation, F3) and the
+  // folder-and-time picker (chat, a hub with no process file system); ONE THREAD, ONE CONVERSATION (F4): refused, said by ids, when
+  // another live conversation holds the thread. → true when adopted
+  const adoptRestoredThread = (id, s, threadId, m) => {
+    const holder = threadId ? [...activeSessions].find(([oid, os]) => oid !== id && !!os && (os.backendSessionId === threadId || os.claudeSessionId === threadId)) : null;
+    if (holder) { console.log(`[restore] ${id}: codex thread ${threadId} is already conversation ${holder[0]}'s — not adopted`); return false; }
+    s.backendSessionId = threadId || null;
+    s.claudeSessionId = null;
+    require('./sent-record.js').adoptFor(s);   // B-9a2e part 2: an id report — a send made before the thread was matched follows it
+    if (m && m.name) s.name = m.name;
+    if (m && m.cwd) s.cwd = m.cwd;
+    delete s._codexPicking;
+    if (s.backendSessionId && s.sockName) {
+      try { writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), name: s.name, cwd: s.cwd, backendSessionId: s.backendSessionId, claudeSessionId: null }, { durable: true }); } catch {}
+    }
+    return !!s.backendSessionId;
+  };
   const recaptureIds = (attempts, only = null) => {   // r6695 (5): `only` — a late survivor's own
     let changed = false, missing = false;
     for (const [id, s] of activeSessions) {
       if (only && id !== only) continue;
-      if (s.host) continue;
       if (s.backend === 'codex' && !s.backendSessionId) {
+        // F2: another machine — nothing on this hub reaches its file; its refusal says so (never a restart's promise)
+        if (s.host) { if (s.mode !== 'chat') s._codexCaptureEnded = true; continue; }
+        const CS = require('../codex-session-store');
+        // F3 (主开发 r11503): a LOCAL terminal conversation is armed with the SAME witness as at its create — its wrapper's birth from its
+        // own sidecar, off the loop; no end while it lives without an id — never the five tries of the folder and the clock
+        if (CS.captureRoadOf({ mode: s.mode, host: s.host, backendSessionId: s.backendSessionId }) === 'witness') {
+          CS.armCodexWitness({ id, session: s, activeSessions, wrapperOf: () => require('./wrapper-files.js').readSidecarFacts(BUFFERS_DIR, id, s.socketPath || null).then(CS.birthOfSidecar),
+            onAdopt: (tid) => { const ok = adoptRestoredThread(id, s, tid, CS.keptThreadEntryOf(tid)); if (ok) broadcastActiveSessions(); return ok; } });
+          continue;
+        }
+        if (s.mode !== 'chat') s._codexPicking = true;   // F2: a hub with no process file system — «not matched yet» while it tries
         try {
           const matched = pickCodexThreadCandidate({ activeSessions, webuiSessionId: id, cwd: s.cwd, createdAt: s.createdAt, baselineThreadIds: null, pathLib: path });
           // no create-time baseline here — refuse clearly-stale threads (the
           // same startedAt window the claude lock guard uses)
           if (matched && (Number(matched.startedAt) || 0) > (s.createdAt || 0) - 5000) {
-            s.backendSessionId = matched.backendSessionId || matched.sessionId || null;
-            s.claudeSessionId = null;
-            require('./sent-record.js').adoptFor(s);   // B-9a2e part 2: an id report — a send made before the thread was matched follows it
-            if (matched.name) s.name = matched.name;
-            if (matched.cwd) s.cwd = matched.cwd;
-            if (s.backendSessionId && s.sockName) {
-              try { writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), name: s.name, cwd: s.cwd, backendSessionId: s.backendSessionId, claudeSessionId: null }, { durable: true }); } catch {}
-              changed = true;
-            }
+            if (adoptRestoredThread(id, s, matched.backendSessionId || matched.sessionId || null, matched)) changed = true;
           }
         } catch {}
         if (!s.backendSessionId) missing = true;
+        if (!s.backendSessionId && attempts <= 1 && s._codexPicking) { delete s._codexPicking; s._codexCaptureEnded = true; }   // F2: its tries spent — the true way out
       }
     }
     if (changed) broadcastActiveSessions();

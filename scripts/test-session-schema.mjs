@@ -21,6 +21,7 @@ const FILES = [
   'server.js', 'src/ws-handler.js', 'src/ws-create.js', 'src/normalizers.js', // normalizers: the rebuild gate writes _rebuildQueue/_rebuildPromise (2.369.16)
   'src/routes/sessions.js', 'src/agent-routes.js', 'src/usage-routes.js',
   'src/harnesses/codex-quota.js', // the live quota read's waiters (_codexLimitsWaiters) moved here from the pool engine (lane dc-pool-quota)
+  'src/codex-session-store.js', // B-7e2d F8 (主开发 r11503): the codex capture's witness writes _ownWrapper and _codexWitness here (armCodexWitness)
   ...fs.readdirSync(path.join(REPO, 'src/server')).filter((f) => f.endsWith('.js')).map((f) => 'src/server/' + f),
   ...fs.readdirSync(path.join(REPO, 'src/server/stdout')).filter((f) => f.endsWith('.js')).map((f) => 'src/server/stdout/' + f), // S5: the per-protocol stdout consumers (owner 'stdout')
 ];
@@ -51,6 +52,7 @@ const NON_SESSION = [
   { recv: 'h', why: 'a workflow-watcher handle (announced-once latch) — src/server/usage-pool-engine.js' },
   { recv: 'data', why: 'the ws CREATE payload (spawn-time hints: _placementModelHint, _effOutputStyle) — it is consumed at spawn and never stored on the session' },
   { recv: 'spawnAccount', why: 'the resolved ACCOUNT record for one spawn (_hostSubReady), not a session' },
+  { recv: 'this', why: 'a class instance\'s OWN field (src/codex-session-store.js: its transcript reader and wrapper-meta classes) — a live session is a plain object, never `this`' },
   { recv: 'fresh', why: 'the helper viewer\'s VIEW being built from disk (a MessageManager, src/ws-handler.js): its _heldIds, the ids it read, goes with the view (the helper watch, 主开发 r7440), not a session' },
 ];
 const writes = new Map();   // field → Set(file) — SESSION fields

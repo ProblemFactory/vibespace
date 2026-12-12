@@ -654,13 +654,24 @@ const codexThreadIdOf = (fp) => { const m = CODEX_TID_RE.exec(String(fp || ''));
  *  reads each process's stat (through proc-identity), its fd links (the one walk above, shared with the open-rollout walk), the CLI
  *  predicate's own argv read and the held rollout's head: no process's environment. */
 const HOLDER_HEAD_BYTES = 262144;   // adapters/codex THREAD_META_HEAD_BYTES: the session_meta line carries the instructions
+// F5 (主开发 r11503): A HEAD IS READ ONCE FOR THE LIFE OF ITS HOLDER — a rollout's own head never changes; its kind is kept by its path
+// and its holder's start, and a walk keeps only what it saw (a holder gone, its kept kinds go with it). A head not read is not kept
+let HELD_KIND = new Map();
 function listOpenCodexRolloutHolders({ sessionsDir, maxHops = 8, statOf: statRead = null } = {}) {   // statOf: a suite's stand-in reader of one process's stat
   const PI = require('./proc-identity');   // the identity's one reader (its stat, the boot id): this module adds no read of its own
   if (process.platform !== 'linux' || !PI.hasProc()) return null;
   const root = sessionsDir || path.join(require('os').homedir(), '.codex', 'sessions');
   const boot = PI.bootToken();
   const statOf = statRead || ((pid) => { const r = PI.statRest(pid); return r && r[19] ? { ppid: Number(r[1]) || 0, start: 'l' + r[19] } : null; });
-  const kindOf = (fp, tid) => {
+  const kept = HELD_KIND, seen = new Map();
+  const kindOf = (fp, tid, start) => {
+    const key = fp + '\t' + start;
+    if (kept.has(key)) { seen.set(key, kept.get(key)); return kept.get(key); }
+    const kind = readKind(fp, tid);
+    if (kind) seen.set(key, kind);
+    return kind;
+  };
+  function readKind(fp, tid) {
     try {
       for (const line of String(readHeadText(fp, HOLDER_HEAD_BYTES) || '').split('\n')) {
         if (!line.includes('"session_meta"')) continue;
@@ -671,7 +682,7 @@ function listOpenCodexRolloutHolders({ sessionsDir, maxHops = 8, statOf: statRea
       }
     } catch { }
     return null;
-  };
+  }
   const out = [];
   walkCodexRolloutFds(root, {
     before: (pid) => statOf(pid),   // the identity BEFORE its open files are read
@@ -680,10 +691,17 @@ function listOpenCodexRolloutHolders({ sessionsDir, maxHops = 8, statOf: statRea
       const me = statOf(pid);   // …and AFTER: the same process, or nothing of it
       if (!me || me.start !== first.start) return;
       const chain = [];
-      for (let p = me.ppid, d = 0; p > 1 && d < maxHops; d++) { const st = statOf(p); if (!st) break; chain.push({ pid: p, start: st.start }); p = st.ppid; }
-      for (const fp of new Set(paths)) { const threadId = codexThreadIdOf(fp); out.push({ path: fp, threadId, pid: Number(pid), start: me.start, boot, chain, kind: kindOf(fp, threadId) }); }
+      for (let p = me.ppid, under = me.start, d = 0; p > 1 && d < maxHops; d++) {
+        const st = statOf(p);
+        // F7 (主开发 r11503): A HOP BEGAN NO LATER THAN THE PROCESS UNDER IT — an ancestor is read once, not bracketed: a parent younger
+        // than its child is a number reused between the two reads, and the chain ends there
+        if (!st || Number(st.start.slice(1)) > Number(String(under).slice(1))) break;
+        chain.push({ pid: p, start: st.start }); under = st.start; p = st.ppid;
+      }
+      for (const fp of new Set(paths)) { const threadId = codexThreadIdOf(fp); out.push({ path: fp, threadId, pid: Number(pid), start: me.start, boot, chain, kind: kindOf(fp, threadId, me.start) }); }
     },
   });
+  HELD_KIND = seen;
   return out;
 }
 

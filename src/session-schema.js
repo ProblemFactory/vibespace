@@ -304,7 +304,9 @@ const SESSION_FIELDS = {
   _codexThreadBaseline: { owner: 'ws',    persisted: null,      note: 'codex thread listing baseline for capture' },
   _captureReservedThreadId: { owner: 'ws', persisted: null,     note: 'codex reserved thread id during create' },
   _codexPicking:       { owner: 'ws',     persisted: null,      note: 'B-7e2d: the folder-and-time picker still runs (a remote host, no procfs) — the refusal says «not matched yet» (codex-session-store codexIdWhy)' },
-  _codexCaptureEnded:  { owner: 'ws',     persisted: null,      note: 'B-7e2d: that picker ended without a match — the refusal names the true way out (a hub restart, or Terminate and Resume)' },
+  _codexCaptureEnded:  { owner: 'ws',     persisted: null,      note: 'B-7e2d: that picker ended without a match, or the conversation is on another machine — the refusal names what is true (codexIdWhy)' },
+  _ownWrapper:         { owner: 'ws',     persisted: null,      note: 'B-7e2d F8: the conversation\'s wrapper as it recorded itself at its start {pid, start, boot} — read off the loop once, kept (codex-session-store armCodexWitness)' },
+  _codexWitness:       { owner: 'ws',     persisted: null,      note: 'B-7e2d F8: \'waiting\' while the witness capture is armed — the refusal says «not matched yet» (codexIdWhy)' },
 };
 
 // Per-session config keys that are NOT a live-session field (the resume carrier census above):

@@ -2279,6 +2279,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // CHAT MODE never guesses: its stream names its thread (codex-events). The folder-and-time picker stays only where no witness
           // can be read — a remote host (it reads only THIS machine's rollouts) and a machine with no process file system.
           const adoptCodexThread = (threadId, matched) => {
+              // B-7e2d F4 (主开发 r11503): ONE THREAD, ONE CONVERSATION — refused, said by ids, when another live conversation holds it
+              const holder = threadId ? [...activeSessions].find(([oid, os]) => oid !== id && !!os && (os.backendSessionId === threadId || os.claudeSessionId === threadId)) : null;
+              if (holder) { console.log(`[session] ${id}: codex thread ${threadId} is already conversation ${holder[0]}'s — not adopted`); return false; }
               const m = matched || {};
               session._captureReservedThreadId = threadId || null;
               session.backendSessionId = threadId || session.backendSessionId;
@@ -2319,13 +2322,14 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               delete session._captureReservedThreadId;
               delete session._codexPicking;
               broadcastActiveSessions();
+              return true;
           };
           const codexStore = typeof SP.threadBaseline === 'function' ? require('./codex-session-store') : null;
-          const codexWitness = !!codexStore && !session.backendSessionId && sessionMode !== 'chat' && !session.host && codexStore.witnessReadable();
-          if (codexWitness) {
+          const codexRoad = codexStore ? codexStore.captureRoadOf({ mode: sessionMode, host: session.host, backendSessionId: session.backendSessionId }) : null;   // the ONE decision (the restore asks it too)
+          if (codexRoad === 'witness') {
             codexStore.armCodexWitness({ id, session, activeSessions, wrapperOf: () => require('./server/wrapper-files.js').readSidecarFacts(BUFFERS_DIR, id, null).then(codexStore.birthOfSidecar),   // this create's own sidecar (no resolver walk), off the loop
               onAdopt: (threadId) => adoptCodexThread(threadId, codexStore.keptThreadEntryOf(threadId)) });
-          } else if (codexStore && !session.backendSessionId && sessionMode !== 'chat') {
+          } else if (codexRoad === 'picker') {
             session._codexPicking = true;   // the refusal says «not matched yet» while it runs (codex-session-store codexIdWhy)
             const tryCapture = (attempts) => {
               if (!activeSessions.has(id)) return;

@@ -115,8 +115,8 @@ function ownThreadOf(wrapper, holders) {
 }
 /** A live LOCAL codex conversation the hub started that has no id yet and whose wrapper is known — the ones a witness serves. */
 const waitsForWitness = (s) => !!s && !s.host && s.mode !== 'chat' && !s.backendSessionId && !s.claudeSessionId && !!s._ownWrapper;   // _ownWrapper: set by the codex capture alone
-/** The threads held open by the OWN process of a live hub conversation not yet adopted: threadId → { id, session } — drawn as THAT
- *  conversation, never «external», before its id is known (assembleCodexThreads). */
+/** The threads held open by the OWN process of a live hub conversation not yet adopted: threadId → { id, session } — no listing row
+ *  and never «external» before its id is known (assembleCodexThreads, F1: the roster's row is its one row); no picker's candidate (F4). */
 function ownedThreads(activeSessions, holders) {
   const owned = new Map();
   if (!Array.isArray(holders)) return owned;
@@ -127,12 +127,25 @@ function ownedThreads(activeSessions, holders) {
   }
   return owned;
 }
+/** F4 (主开发 r11503): ONE THREAD, ONE CONVERSATION — the threads held by the OWN process of a waiting conversation other than `exceptId`
+ *  (the kept holders walk): never a picker's candidate. */
+function ownedThreadIds(activeSessions, exceptId = null) {
+  return new Set([...ownedThreads(activeSessions, keptHolders())].filter(([, v]) => v.id !== exceptId).map(([t]) => t));
+}
+/** THE ONE DECISION of a new codex conversation's id road (the create and the restore ask it): null — chat (its stream names its thread,
+ *  H4) or an id already known; 'witness' — a LOCAL terminal conversation where a process file system can be read; 'picker' — a terminal
+ *  one where none can (another machine, a hub with no process file system). */
+function captureRoadOf({ mode, host, backendSessionId } = {}) {
+  if (backendSessionId || mode === 'chat') return null;
+  return !host && witnessReadable() ? 'witness' : 'picker';
+}
 /** The pace of a capture that waits: brisk while a person usually writes a first prompt, then backing off — never ending while the
  *  conversation lives without an id (its CLI writes its rollout at the first prompt, however late). */
 function witnessDelay(n) { return n < 15 ? 2000 : n < 45 ? 5000 : 30000; }
 const WITNESS_ARMED = new WeakSet();
 /** THE CAPTURE BY THE WITNESS — armed once per conversation: each try reads the wrapper's birth (once), asks the holders walk (one
- *  walk every 10 s for all of them) and judges ownThreadOf (`wrapperOf` may answer a promise: the sidecar is read off the loop); `onAdopt(threadId)` adopts. Ends when the id is known or the conversation
+ *  walk every 10 s for all of them) and judges ownThreadOf (`wrapperOf` may answer a promise: the sidecar is read off the loop); `onAdopt(threadId)` adopts
+ *  and answers true (false: refused — another live conversation holds that thread). Ends when the adoption returned true or the conversation
  *  ends. The journal hears ONE line at the first minute of a wait, ONE if its own process holds two threads that are no sub-agent's,
  *  and ONE at the adoption (the conversation's id and the thread's — no name, no path). */
 function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, holdersAsync = listCodexRolloutHoldersAsync, log = console.log, schedule = setTimeout, now = Date.now }) {
@@ -140,7 +153,7 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, hold
   WITNESS_ARMED.add(session);
   session._codexWitness = 'waiting';
   const t0 = now();
-  let n = 0, saidWait = false, saidTwo = false;
+  let n = 0, saidWait = false, saidTwo = false, saidThrow = false, refusedTid = null;
   const over = () => activeSessions.get(id) !== session || !!session.backendSessionId || !!session.claudeSessionId;
   const end = () => { WITNESS_ARMED.delete(session); if (session._codexWitness === 'waiting') delete session._codexWitness; };
   const next = () => {
@@ -161,10 +174,15 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, hold
   function onHolders(holders) {
       if (over()) { end(); return; }
       const v = ownThreadOf(session._ownWrapper, holders);
-      if (v.threadId) {
+      if (v.threadId && v.threadId !== refusedTid) {
+        // F6 (主开发 r11503): THE CAPTURE STAYS ARMED UNTIL THE ADOPTION HAS RETURNED — a throw keeps it waiting (said once by its code or
+        // its name, never its message: a message can carry a path); a refusal (F4: the thread is another live conversation's) is said by
+        // the adoption body and that thread is not asked again
+        let ok = false;
+        try { ok = onAdopt(v.threadId) === true; } catch (e) { if (!saidThrow) { saidThrow = true; log(`[session] ${id}: the codex thread's adoption failed (${(e && (e.code || e.name)) || 'error'}) — still waiting`); } next(); return; }
+        if (!ok) { refusedTid = v.threadId; next(); return; }
         end();
         log(`[session] ${id}: codex thread ${v.threadId} adopted — held open by its own process`);
-        try { onAdopt(v.threadId); } catch (e) { log(`[session] ${id}: the codex thread's adoption failed: ${(e && e.message) || e}`); }
         return;
       }
       if (v.ambiguous && !saidTwo) { saidTwo = true; log(`[session] ${id}: its own process holds ${v.ambiguous.length} codex threads that are no sub-agent's — none adopted (which one is the conversation's cannot be told)`); }
@@ -183,13 +201,16 @@ function keptThreadEntryOf(threadId) {
 }
 // THE REFUSAL'S WORDS FOR A TERMINAL CODEX CONVERSATION WITH NO ID (H8): true for its mode, its state
 const CID_NOT_MATCHED = "VibeSpace has not matched this conversation to its CLI's session file yet — try again in a minute (its CLI writes that file at its first prompt)";
-const CID_NOT_MATCHABLE = "VibeSpace could not match this conversation to its CLI's session file — a hub restart matches it again (Terminate and Resume also does)";
+const CID_NOT_MATCHABLE = "VibeSpace could not match this conversation to its CLI's session file — a hub restart tries again";   // F2: reached only on a hub with no process file system, where the restore's road does try
+const CID_ELSEWHERE = "VibeSpace cannot match a terminal conversation on another machine to its CLI's session file — this hub reads only its own machine's session files; a conversation started in chat mode names its id itself";   // F2 (主开发 r11503): no restart is promised — the restore skips another machine's conversation
 /** The sentence a verb that needs the conversation's id answers with, for a terminal codex conversation; null = not this mode's (the
  *  caller's own sentence stands). While its capture runs: not matched yet; once a capture that has no witness (a remote host, a machine
  *  without a process file system) ended: the true way out. */
 function codexIdWhy(session) {
   if (!session || session.mode === 'chat' || session.backendSessionId || session.claudeSessionId) return null;   // the flags below: set by the codex capture alone
-  if (session._codexWitness === 'waiting' || session._codexPicking) return CID_NOT_MATCHED;
+  if (session._codexWitness === 'waiting') return CID_NOT_MATCHED;
+  if (session.host && (session._codexPicking || session._codexCaptureEnded)) return CID_ELSEWHERE;   // F2: another machine — nothing on this hub reaches its file
+  if (session._codexPicking) return CID_NOT_MATCHED;
   if (session._codexCaptureEnded) return CID_NOT_MATCHABLE;
   return null;
 }
@@ -281,7 +302,11 @@ function assembleCodexThreads({ metas, mergedThreadIds }, { activeSessions, open
   }
   for (const meta of metas) {
     if (merged.has(meta.threadId)) continue;
-    const active = activeByThreadId.get(meta.threadId) || (owned && owned.get(meta.threadId)) || null;   // B-7e2d: held by a waiting conversation's OWN process = that conversation, never «external»
+    const active = activeByThreadId.get(meta.threadId);
+    // B-7e2d F1 (主开发 r11503): a thread found ONLY through its waiting owner's own process emits NO row — the roster's row of that
+    // conversation (keyed by its window: no thread id yet) is its one row on the page until the adoption, and the thread stays out of
+    // the external set; after the adoption the listing's row and the roster's meet by the thread id, as every conversation's do
+    if (!active && owned && owned.has(meta.threadId)) continue;
     const isExternal = !active && openThreadIds.has(meta.threadId);
     sessions.push({
       backend: 'codex',
@@ -1266,7 +1291,7 @@ module.exports = {
   getCodexHistorySessionId,
   listCodexThreads,
   listCodexThreadsAsync,
-  listCodexRolloutHoldersAsync, ownThreadOf, ownedThreads, armCodexWitness, witnessDelay, birthOfSidecar, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE,   // B-7e2d
+  listCodexRolloutHoldersAsync, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, witnessDelay, birthOfSidecar, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
   collectCodexThreadMetas,
   collectCodexThreadMetasAsync,
   assembleCodexThreads,

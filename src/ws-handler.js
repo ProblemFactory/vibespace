@@ -183,10 +183,13 @@ function pickCodexThreadCandidate({ activeSessions, webuiSessionId, cwd, created
     if (reservedId) reservedThreadIds.add(reservedId);
   }
 
+  // B-7e2d F4 (主开发 r11503): ONE THREAD, ONE CONVERSATION — a thread another waiting conversation's OWN process holds is never a candidate
+  let ownedElsewhere = new Set();
+  try { ownedElsewhere = require('./codex-session-store').ownedThreadIds(activeSessions, webuiSessionId); } catch { }
   const candidates = listCodexThreads({ activeSessions })
     .map((entry) => {
       const threadId = entry.backendSessionId || entry.sessionId || null;
-      if (!threadId || reservedThreadIds.has(threadId)) return null;
+      if (!threadId || reservedThreadIds.has(threadId) || ownedElsewhere.has(threadId)) return null;
       if (baselineThreadIds instanceof Set && baselineThreadIds.has(threadId)) return null;
 
       const entryCwd = normalizeComparablePath(pathLib, entry.cwd);

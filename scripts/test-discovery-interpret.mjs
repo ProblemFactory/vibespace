@@ -379,7 +379,7 @@ if (fs.existsSync('/proc/self')) {
     const runScene = async ({ schedule, holders } = {}) => {
       const c = clockOf(), s = { backend: 'codex', mode: 'terminal' }, act = new Map([['wA', s]]), logs = [];
       let adopted = null;
-      CS.armCodexWitness({ id: 'wA', session: s, activeSessions: act, wrapperOf: () => birthA0, onAdopt: (t) => { adopted = t; s.backendSessionId = t; },
+      CS.armCodexWitness({ id: 'wA', session: s, activeSessions: act, wrapperOf: () => birthA0, onAdopt: (t) => { adopted = t; s.backendSessionId = t; return true; },   // F6: the adoption answers true (false = refused)
         holdersAsync: holders ? holders(c) : holdersA, log: (l) => logs.push(l), schedule: schedule ? schedule(c) : c.schedule, now: c.now });
       return { c, s, logs, got: () => adopted };
     };
@@ -447,27 +447,146 @@ if (fs.existsSync('/proc/self')) {
     const pick = new Function('listCodexThreads', 'spawnOf', pickSrc + '\nreturn pickCodexThreadCandidate;')(() => listing, () => ({ threadBaseline() { } }));
     const picked = pick({ activeSessions: new Map(), webuiSessionId: 'wA', cwd: FOLDER, createdAt: 1, baselineThreadIds: null, pathLib: path });
     ok(!!picked && picked.backendSessionId !== tid(1), `RED (the release's picker, by folder and time): conversation A, created first in a folder many share, is given ${picked && picked.backendSessionId} — a neighbour's thread, never its own`);
-    // ③ THE OPEN THREAD OF A HUB CONVERSATION IS NEVER «EXTERNAL» — before its id is known it is drawn as that conversation; the
-    //    stranger's still reads external
+    // ③ THE OPEN THREAD OF A HUB CONVERSATION IS NEVER «EXTERNAL» — before its id is known the listing emits no row for it (F1: the
+    //    roster's row is the conversation's one row); the stranger's still reads external
     const metas = [2, 7].map((n) => ({ threadId: tid(n), cwd: FOLDER, updatedAt: 1000 + n, name: 'thread ' + n, agentKind: 'primary' }));
     const live = new Map([['wB', { backend: 'codex', mode: 'terminal', name: 'B', _ownWrapper: bB }]]);
     const open = new Set(H.map((h) => h.threadId));
     const rows = CS.assembleCodexThreads({ metas, mergedThreadIds: [] }, { activeSessions: live, openThreadIds: open, owned: CS.ownedThreads(live, H) });
     const rowOf = (rs, n) => rs.find((r) => r.backendSessionId === tid(n)) || {};
-    ok(rowOf(rows, 2).status === 'live' && rowOf(rows, 2).webuiId === 'wB' && rowOf(rows, 7).status === 'external',
-      `B-7e2d ③: the thread B's own process holds is drawn as conversation B (live, its window) before B's id is known — never an External twin; the stranger's reads external (${JSON.stringify(rows.map((r) => [r.backendSessionId.slice(-1), r.status, r.webuiId]))})`);
+    ok(!rows.some((r) => r.backendSessionId === tid(2)) && rowOf(rows, 7).status === 'external',
+      `B-7e2d ③ (F1, 主开发 r11503): the thread B's own process holds emits NO listing row before B's id is known — never an External twin, never a second row; the stranger's reads external (${JSON.stringify(rows.map((r) => [r.backendSessionId.slice(-1), r.status, r.webuiId]))})`);
     const rows0 = CS.assembleCodexThreads({ metas, mergedThreadIds: [] }, { activeSessions: live, openThreadIds: open });
     ok(rowOf(rows0, 2).status === 'external', 'RED (the release\'s listing, no witness): conversation B\'s own open thread is drawn EXTERNAL — the conversation «stands twice»');
-    // ④ THE REFUSAL'S WORDS, BY THE MODE AND THE STATE (H8), and the wiring (H3, H4)
     const why = (s) => CS.codexIdWhy(s);
     const ar = fs.readFileSync(REPO + '/src/agent-routes.js', 'utf8'), wc = fs.readFileSync(REPO + '/src/ws-create.js', 'utf8');
+    // ── 主开发 r11503, THE FOLLOW (F1–F8) ──
+    // F1 (MUST) ON THE PAGE: the roster's row of conversation B (keyed by its window — no thread id yet) and the listing's rows through the
+    //    page's REAL merge (src/lib/sidebar.js _merge, lifted): ONE row, the conversation's, its window its own. RED: the unit's listing
+    //    (B's own thread drawn «live» with B's window) — two rows, the listing's twin with no window (a press on it attaches nothing)
+    const sbSrc = fs.readFileSync(REPO + '/src/lib/sidebar.js', 'utf8');
+    const mergeSrc = sbSrc.slice(sbSrc.indexOf('  _merge() {'), sbSrc.indexOf('\n    this._allSessions = unified;\n  }\n') + '\n    this._allSessions = unified;\n  }\n'.length);
+    const Merge = new Function('getSessionKey', 'liveSessionFacts', 'accountBound', 'isSignInRow', `return class { ${mergeSrc} }`)((s) => `${s.backend || 'claude'}:${s.backendSessionId || s.sessionId}`, () => ({}), () => false, () => false);
+    const rosterB = [{ id: 'wB', backend: 'codex', backendSessionId: null, claudeSessionId: null, name: 'B', mode: 'terminal', cwd: FOLDER, createdAt: 1 }];
+    const merged = (listingRows) => { const m = new Merge(); m._systemSessions = listingRows; m._webuiSessions = rosterB; m._merge(); return m._allSessions; };
+    // the unit's listing row of B's own thread: its `active` was the owner's { id, session } — the same row an adopted conversation's thread gets
+    const unitRow = rowOf(CS.assembleCodexThreads({ metas, mergedThreadIds: [] }, { activeSessions: new Map([['wB', { ...live.get('wB'), backendSessionId: tid(2) }]]), openThreadIds: open }), 2);
+    const pageNow = merged(rows);
+    const pageUnit = merged([unitRow, rowOf(rows, 7)]);
+    const ofB = (list) => list.filter((r) => r.webuiId === 'wB' || r.backendSessionId === tid(2));
+    ok(unitRow.status === 'live' && unitRow.webuiId === 'wB' && ofB(pageNow).length === 1 && ofB(pageNow)[0].webuiId === 'wB' && ofB(pageUnit).length === 2 && ofB(pageUnit).some((r) => r.backendSessionId === tid(2) && !r.webuiId),
+      `B-7e2d F1 (MUST, 主开发 r11503): through the page's own merge conversation B is ONE row, its own window — RED (the unit's listing): two rows, the twin opening nothing (${JSON.stringify({ now: ofB(pageNow).map((r) => [r.webuiId, r.backendSessionId && r.backendSessionId.slice(-1)]), unit: ofB(pageUnit).map((r) => [r.webuiId, r.backendSessionId && r.backendSessionId.slice(-1)]) })})`);
+    // F2 (MUST) THE SENTENCE TRUE WHERE IT IS REACHED: a conversation on another machine is told no restart's promise; the restart sentence
+    //    names no «Terminate and Resume». RED: the unit's words (another machine told «a hub restart matches it again»)
+    const liftWhy = (src) => new Function(src.slice(src.indexOf('const CID_NOT_MATCHED = '), src.indexOf('\n}\n', src.indexOf('function codexIdWhy(')) + 3) + '\nreturn codexIdWhy;')();
+    const unitWhy = liftWhy(csSrc.replace("  if (session.host && (session._codexPicking || session._codexCaptureEnded)) return CID_ELSEWHERE;   // F2: another machine — nothing on this hub reaches its file\n", ''));
+    ok(why({ backend: 'codex', mode: 'terminal', host: 'h1', _codexCaptureEnded: true }) === CS.CID_ELSEWHERE && why({ backend: 'codex', mode: 'terminal', host: 'h1', _codexPicking: true }) === CS.CID_ELSEWHERE
+       && !/restart|Terminate|Resume/.test(CS.CID_ELSEWHERE) && !/Terminate|Resume/.test(CS.CID_NOT_MATCHABLE) && /restart/.test(unitWhy({ backend: 'codex', mode: 'terminal', host: 'h1', _codexCaptureEnded: true }) || ''),
+      'B-7e2d F2 (MUST): a terminal conversation on another machine is told this hub cannot match it (and what does: chat mode names its id) — never a restart, which skips it; RED (the unit): «a hub restart matches it again» told there');
+    // F3 THE RESTORE ARMS THE SAME WITNESS: src/server/boot-restore.js's own recapture (lifted, its adoption body with it) over a restored
+    //    local terminal conversation with no id — armed, not the picker; its rollout written a minute after the restart is ADOPTED by its
+    //    own process, the record written and the roster told. RED: the release's five tries (the witness taken out) — never adopted
+    const brSrc = fs.readFileSync(REPO + '/src/server/boot-restore.js', 'utf8');
+    const recapSrc = brSrc.slice(brSrc.indexOf("  // B-7e2d (主开发 r11503): ONE adoption body for the restore's two roads"), brSrc.indexOf('\n  const finish = () => {'));
+    const liftRestore = (src, deps) => new Function('activeSessions', 'writeSessionMeta', 'readSessionMeta', 'broadcastActiveSessions', 'pickCodexThreadCandidate', 'path', 'BUFFERS_DIR', 'require', 'setTimeout', src + '\nreturn { recaptureIds, adoptRestoredThread };')(
+      deps.act, deps.write, () => ({}), deps.bcast, deps.pick, path, home7, deps.req, deps.setTimeout || setTimeout);
+    write(9);   // the rollout exists on disk; its CLI holds it only after the restart's first prompt (go)
+    const wR = wrapper('R', [rp(9)]); await sidecarOf(wR);
+    const restoreScene = async (src) => {
+      const c = clockOf(), logs = [], writes = [], picks = [];
+      let bc = 0, holdersCache = null;
+      const sR = { backend: 'codex', mode: 'terminal', sockName: 'sR', socketPath: null, cwd: FOLDER, createdAt: 1, name: 'R' };
+      const act = new Map([['R', sR]]);
+      const CSshim = { ...CS, armCodexWitness: (o) => CS.armCodexWitness({ ...o, holdersAsync: async () => holdersCache || (holdersCache = walk()), schedule: c.schedule, now: c.now, log: (l) => logs.push(l) }) };
+      const req = (id) => (id === '../codex-session-store' ? CSshim : id === './wrapper-files.js' ? WF : id === './sent-record.js' ? { adoptFor() { } } : require(id));
+      const R = liftRestore(src, { act, write: (sock, rec) => writes.push([sock, rec.backendSessionId]), bcast: () => { bc++; }, pick: () => { picks.push(1); return null; }, req, setTimeout: (fn) => { fn(); return 0; } });
+      R.recaptureIds(5, 'R');
+      for (let i = 0; i < 40 && !sR._ownWrapper && !picks.length; i++) { await c.runUntil(c.t + 2000); await sleep7(25); }   // its birth read once, off the loop (the real reader)
+      await c.runUntil(60000);
+      const before = { id: sR.backendSessionId || null, why: CS.codexIdWhy(sR) };
+      return { c, sR, logs, writes, picks, bcast: () => bc, before, refresh: () => { holdersCache = null; } };
+    };
+    const RS = await restoreScene(recapSrc);
+    fs.writeFileSync(wR.go, '');
+    await heldUntil([tid(9)]);
+    RS.refresh(); await RS.c.runUntil(RS.c.t + 31000);
+    ok(RS.picks.length === 0 && RS.before.id === null && RS.before.why === CS.CID_NOT_MATCHED && RS.sR.backendSessionId === tid(9) && JSON.stringify(RS.writes) === JSON.stringify([['sR', tid(9)]]) && RS.bcast() === 1,
+      `B-7e2d F3: at the restore a local terminal conversation with no id is ARMED with its own process's witness (no try of the picker), told «not matched yet» meanwhile; its rollout written a minute after the restart is adopted — the record written, the roster told (${JSON.stringify({ before: RS.before, id: RS.sR.backendSessionId, writes: RS.writes, picks: RS.picks.length })})`);
+    const fiveTries = recapSrc.slice(0, recapSrc.indexOf('        if (CS.captureRoadOf(')) + recapSrc.slice(recapSrc.indexOf('          continue;\n        }\n', recapSrc.indexOf('        if (CS.captureRoadOf(')) + '          continue;\n        }\n'.length);
+    const RR = await restoreScene(fiveTries);
+    RR.refresh(); await RR.c.runUntil(RR.c.t + 600000);
+    ok(RR.picks.length === 5 && !RR.sR.backendSessionId && RR.sR._codexCaptureEnded === true, `RED (the release's five tries at the restore): the picker tried ${RR.picks.length} times and stopped; the conversation never learns its id`);
+    // F4 ONE THREAD, ONE CONVERSATION: the adoption body (the create's, src/ws-create.js adoptCodexThread, lifted and driven) writes the
+    //    record whole, files the early sends, clears the picker's mark and tells the roster — and REFUSES a thread another live conversation
+    //    holds, said by ids; the restore's body refuses it too; the picker skips a thread another waiting conversation's own process holds
+    const wcSrc = fs.readFileSync(REPO + '/src/ws-create.js', 'utf8');
+    const adoptSrc = wcSrc.slice(wcSrc.indexOf('          const adoptCodexThread = (threadId, matched) => {'), wcSrc.indexOf('\n          };\n', wcSrc.indexOf('          const adoptCodexThread = (threadId, matched) => {')) + '\n          };\n'.length);
+    const adoptScene = (act, sess, sid) => { const out = { writes: [], bcast: 0, filed: 0, lines: [] };
+      const fn = new Function('session', 'id', 'sockName', 'sessionMode', 'activeSessions', 'writeSessionMeta', 'readSessionMeta', 'broadcastActiveSessions', 'require', 'console', adoptSrc + '\nreturn adoptCodexThread;')(
+        sess, sid, 'sock-' + sid, 'terminal', act, (s, rec, o) => out.writes.push([s, rec.backendSessionId, rec.webuiSessionId, rec.mode, !!(o && o.whole)]), () => ({}), () => { out.bcast++; },
+        (m) => (m === './server/sent-record.js' ? { adoptFor() { out.filed++; } } : require(m)), { log: (l) => out.lines.push(l) });
+      return { fn, out }; };
+    const s1 = { backend: 'codex', mode: 'terminal', _codexPicking: true, createdAt: 1, name: 'one' }, sOther = { backend: 'codex', mode: 'terminal', backendSessionId: 'T-HELD' };
+    const act4 = new Map([['w1', s1], ['w2', sOther]]);
+    const A1 = adoptScene(act4, s1, 'w1'), ok1 = A1.fn('T-NEW', { name: 'its first prompt', cwd: FOLDER });
+    const s3 = { backend: 'codex', mode: 'terminal' }; act4.set('w3', s3);
+    const A3 = adoptScene(act4, s3, 'w3'), ok3 = A3.fn('T-HELD', null);
+    const restoreRefuse = liftRestore(recapSrc, { act: act4, write: () => { }, bcast: () => { }, pick: () => null, req: (id) => (id === './sent-record.js' ? { adoptFor() { } } : require(id)) }).adoptRestoredThread('w3', s3, 'T-HELD', null);
+    ok(ok1 === true && s1.backendSessionId === 'T-NEW' && s1.name === 'its first prompt' && !('_codexPicking' in s1) && JSON.stringify(A1.out.writes) === JSON.stringify([['sock-w1', 'T-NEW', 'w1', 'terminal', true]]) && A1.out.bcast === 1 && A1.out.filed === 1
+       && ok3 === false && !s3.backendSessionId && A3.out.writes.length === 0 && A3.out.bcast === 0 && A3.out.lines.length === 1 && A3.out.lines[0].includes('T-HELD') && A3.out.lines[0].includes('w2') && restoreRefuse === false,
+      `B-7e2d F4 + the adoption body: adopted — the record written whole (its id, its window, its mode), the early sends filed, the picker's mark cleared, the roster told once; a thread ANOTHER live conversation holds is refused by both bodies, one journal line by ids, nothing written (${JSON.stringify({ A1: A1.out, A3: A3.out })})`);
+    const pickF4 = (owned) => new Function('listCodexThreads', 'spawnOf', 'require', pickSrc + '\nreturn pickCodexThreadCandidate;')(() => [{ backendSessionId: 'T-OWNED', sessionId: 'T-OWNED', cwd: FOLDER, startedAt: 1001 }, { backendSessionId: 'T-FREE', sessionId: 'T-FREE', cwd: FOLDER, startedAt: 5000 }],
+      () => ({ threadBaseline() { } }), (m) => (m === './codex-session-store' ? { ownedThreadIds: () => new Set(owned) } : require(m)))({ activeSessions: new Map(), webuiSessionId: 'wY', cwd: FOLDER, createdAt: 1, baselineThreadIds: null, pathLib: path });
+    ok((pickF4(['T-OWNED']) || {}).backendSessionId === 'T-FREE' && (pickF4([]) || {}).backendSessionId === 'T-OWNED',
+      'B-7e2d F4: the picker never takes a thread another waiting conversation\'s own process holds — RED (no such skip): it takes it (the closest in time)');
+    // F5 A HEAD IS READ ONCE FOR THE LIFE OF ITS HOLDER: two walks, the second reads no head; RED (the head read at every walk)
+    const countHeads = (src) => { let n = 0; const f = new Function('fs', 'path', 'require', 'isCliProcess', 'readHeadText', 'classifyCodexThread', 'codexThreadIdOf', 'CODEX_ROLLOUT_RE', holdersSrc(src) + '\nreturn listOpenCodexRolloutHolders;')(fs, path, PIreq, D7.isCliProcess, (fp, b) => { n++; return D7.readHeadText(fp, b); }, D7.classifyCodexThread, D7.codexThreadIdOf, D7.CODEX_ROLLOUT_RE);
+      const a = f({ sessionsDir: sess7 }), first = n; const b = f({ sessionsDir: sess7 }); return { first, second: n - first, same: JSON.stringify(a.map((h) => [h.threadId, h.kind]).sort()) === JSON.stringify(b.map((h) => [h.threadId, h.kind]).sort()) }; };
+    const heads = countHeads(dfSrc), headsRed = countHeads(dfSrc.replace("    if (kept.has(key)) { seen.set(key, kept.get(key)); return kept.get(key); }\n", ''));
+    ok(heads.first >= 7 && heads.second === 0 && heads.same && headsRed.second === headsRed.first, `B-7e2d F5: a rollout's head is read once for the life of its holder — the second walk reads none, its answer the same (${JSON.stringify(heads)}); RED (the head at every walk): ${JSON.stringify(headsRed)}`);
+    // F7 A HOP BEGAN NO LATER THAN THE PROCESS UNDER IT: a stranger's parent number read as a YOUNGER process under B's wrapper (a number
+    //    reused between the reads) ends the chain there — the stranger's thread is never B's; RED (no comparison): it passes through B's wrapper
+    const S7 = H.find((h) => h.threadId === tid(7)).pid, X7 = 4194300;
+    const young = (pid) => { if (Number(pid) === S7) { const st = realStat(pid); return st && { ...st, ppid: X7 }; } if (Number(pid) === X7) { const sS = realStat(S7); return sS && { ppid: wB.p.pid, start: 'l' + (Number(sS.start.slice(1)) + 50) }; } return realStat(pid); };
+    const Hy = liftHolders(dfSrc)({ sessionsDir: sess7, statOf: young }), HyRed = liftHolders(dfSrc.replace("        if (!st || Number(st.start.slice(1)) > Number(String(under).slice(1))) break;\n", '        if (!st) break;\n'))({ sessionsDir: sess7, statOf: young });
+    const chain7 = (hs) => (hs.find((h) => h.threadId === tid(7)) || {}).chain || null;
+    ok(Array.isArray(chain7(Hy)) && chain7(Hy).length === 0 && CS.ownThreadOf(bB, Hy).threadId === tid(2) && chain7(HyRed).some((a) => a.pid === wB.p.pid) && !!CS.ownThreadOf(bB, HyRed).ambiguous,
+      `B-7e2d F7: a parent younger than its child ends the chain — the stranger's thread is nobody's, B keeps its own; RED (no comparison): the chain passes through B's wrapper and B's own thread can no longer be told (${JSON.stringify({ chain: chain7(Hy), red: (chain7(HyRed) || []).length })})`);
+    // F6 + THE CAPTURE's LIFE: a thrown adoption keeps the capture armed (said once by its name, never its message) and the next try adopts;
+    //    a refused thread is not asked again; the capture ends when the conversation leaves the live list; THE PACE; THE ROAD (driven)
+    const W6 = { pid: 4242, start: 'l100', boot: 'b6' }, H6 = [{ threadId: 'T6', pid: 4243, start: 'l200', boot: 'b6', chain: [{ pid: 4242, start: 'l100' }], kind: 'primary' }];
+    const lifeScene = (onAdopt, { leave = false } = {}) => { const c = clockOf(), s = { backend: 'codex', mode: 'terminal' }, act = new Map([['w6', s]]), logs = [];
+      CS.armCodexWitness({ id: 'w6', session: s, activeSessions: act, wrapperOf: () => W6, onAdopt: (tt) => onAdopt(tt, s), holdersAsync: async () => H6, log: (l) => logs.push(l), schedule: c.schedule, now: c.now });
+      return { c, s, act, logs }; };
+    let throws = 1;
+    const L6 = lifeScene((tt, s) => { if (throws-- > 0) throw new Error('EACCES: /home/someone/secret path'); s.backendSessionId = tt; return true; });
+    await L6.c.runUntil(2000); const mid = { witness: L6.s._codexWitness, logs: L6.logs.slice() }; await L6.c.runUntil(10000);
+    let asked = 0; const LR = lifeScene(() => { asked++; return false; }); await LR.c.runUntil(600000);
+    const LL = lifeScene(() => false); await LL.c.runUntil(4000); LL.act.delete('w6'); await LL.c.runUntil(60000);
+    const D = [0, 14, 15, 44, 45, 400].map((k) => CS.witnessDelay(k));
+    ok(mid.witness === 'waiting' && mid.logs.length === 1 && /adoption failed \(Error\)/.test(mid.logs[0]) && !mid.logs[0].includes('secret') && L6.s.backendSessionId === 'T6' && L6.logs.filter((l) => /adopted/.test(l)).length === 1
+       && asked === 1 && LR.s._codexWitness === 'waiting' && LL.c.q.length === 0 && LL.s._codexWitness === undefined && JSON.stringify(D) === JSON.stringify([2000, 2000, 5000, 5000, 30000, 30000])
+       && CS.captureRoadOf({ mode: 'chat' }) === null && CS.captureRoadOf({ mode: 'terminal', host: 'h1' }) === 'picker' && CS.captureRoadOf({ mode: 'terminal' }) === 'witness' && CS.captureRoadOf({ mode: 'terminal', backendSessionId: 'x' }) === null,
+      `B-7e2d F6 + the capture's life: a thrown adoption keeps it armed, said once by its name (no message, no path), the next try adopts; a refused thread asked once; it ends when the conversation leaves the live list (no timer left); the pace 2 s → 5 s → 30 s; THE ROAD, driven: chat none, another machine the picker, a local terminal the witness (${JSON.stringify({ mid, asked, D })})`);
+    // THE WORKER's OP on the main thread answers «not known» (null), never the walk on the loop
+    const TW7 = require(REPO + '/src/transcript-worker.js');
+    ok(TW7.runOp('codexRolloutHolders', {}).result === null, 'B-7e2d: the transcript worker\'s codexRolloutHolders op on the main thread answers null (not known) — the holders walk never runs on the loop');
+    // THE HOUR-LATE FIRST PROMPT: the capture still armed after an hour, adopted at the next try once the CLI holds its rollout
+    write(11); const wH = wrapper('H', [rp(11)]); await sidecarOf(wH);
+    const birthH = CS.birthOfSidecar(await WF.readSidecarFacts(home7, 'H', null));
+    { const c = clockOf(), s = { backend: 'codex', mode: 'terminal' }, act = new Map([['wH', s]]); let cacheH = null, got = null;
+      CS.armCodexWitness({ id: 'wH', session: s, activeSessions: act, wrapperOf: () => birthH, onAdopt: (tt) => { got = tt; s.backendSessionId = tt; return true; }, holdersAsync: async () => cacheH || (cacheH = walk()), log: () => { }, schedule: c.schedule, now: c.now });
+      await c.runUntil(3600000); const armed = s._codexWitness;
+      fs.writeFileSync(wH.go, ''); await heldUntil([tid(11)]); cacheH = null; await c.runUntil(c.t + 31000);
+      ok(armed === 'waiting' && got === tid(11), `B-7e2d: a first prompt AN HOUR after the create — still armed at the hour, adopted at the next try (${JSON.stringify({ armed, got })})`); }
+    // ④ THE REFUSAL'S WORDS, BY THE MODE AND THE STATE (H8), and the wiring (H3, H4)
     ok(why({ backend: 'codex', mode: 'terminal', _codexWitness: 'waiting' }) === CS.CID_NOT_MATCHED && why({ backend: 'codex', mode: 'terminal', _codexPicking: true }) === CS.CID_NOT_MATCHED
        && why({ backend: 'codex', mode: 'terminal', _codexCaptureEnded: true }) === CS.CID_NOT_MATCHABLE && why({ backend: 'codex', mode: 'chat', _codexCaptureEnded: true }) === null
        && why({ backend: 'codex', mode: 'terminal' }) === null && why({ backend: 'codex', mode: 'terminal', backendSessionId: 'x', _codexWitness: 'waiting' }) === null
        && !/first turn/.test(CS.CID_NOT_MATCHED + CS.CID_NOT_MATCHABLE) && /why: codexIdWhyOf\(s\) \|\| NO_CID_YET/.test(ar),
       'B-7e2d (H8): a terminal codex conversation\'s refusal says what is true — not matched yet while its capture runs; the true way out once a capture with no witness ended; never «after its first turn» (its turns name no id); chat, a conversation with its id, and one no codex capture marked keep their own sentence');
-    ok(/const codexWitness = !!codexStore && !session\.backendSessionId && sessionMode !== 'chat' && !session\.host && codexStore\.witnessReadable\(\);/.test(wc)
-       && /\} else if \(codexStore && !session\.backendSessionId && sessionMode !== 'chat'\) \{/.test(wc) && (wc.match(/pickCodexThreadCandidate\(\{/g) || []).length === 1,
+    ok(/const codexRoad = codexStore \? codexStore\.captureRoadOf\(\{ mode: sessionMode, host: session\.host, backendSessionId: session\.backendSessionId \}\) : null;/.test(wc)
+       && /if \(codexRoad === 'witness'\) \{/.test(wc) && /\} else if \(codexRoad === 'picker'\) \{/.test(wc) && (wc.match(/pickCodexThreadCandidate\(\{/g) || []).length === 1,
       'B-7e2d (H3, H4): the create arms the WITNESS for a local terminal conversation where a process file system can be read; the folder-and-time picker runs only where none can (a remote host, no procfs); CHAT MODE never guesses (its stream names its thread)');
   } finally {
     const PI7 = require(REPO + '/src/proc-identity.js');   // the stand-in codex children are grandchildren: ended through an identity, never a bare number
