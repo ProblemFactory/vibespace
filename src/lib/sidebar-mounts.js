@@ -28,6 +28,7 @@ import { enterSubmits } from './chat-enter-keys.js';
 import { FLAGS, SHOWN, IMPLIES, normalize, allowWord, allowArgOf } from './device-allow-words.js'; // lane device-allow-flags: the device's own allow list, ticked here
 import * as FFI from '../ffmpeg-install.js'; // lane machine-needs-at-pairing pick 3: step ②'s ffmpeg row (the pinned build's facts)
 import * as MDM from '../machine-desktop-model.js'; // lane machine-needs-at-pairing pick 3: step ②'s TightVNC row
+import * as MN from '../machine-name.js'; // the machine rename's follow (主开发 r11541 G2 / G3 / G7): THE one rule of a machine's name (PURE CJS, shared with src/hosts.js)
 import * as MW from '../mount-error-words.js'; // B-af94: a mount's words BY CODE (the hub's one table) — worded here in the reader's language
 import { personChange } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { coalesce, singleFlight, patchLastRunRow, rowsByHost, noteLastRun, overlayLastRuns, slowNote, patchHostFace } from './mounts-live.js'; // B-a31a: the panel under a burst — a row patch, one refresh at a time
@@ -293,13 +294,8 @@ export function installSidebarMounts(Sidebar) {
         // (coalesced, single-flight) — never a whole refetch and redraw per pushed frame
         if (msg.type === 'host-last-run' && msg.hostId) this._patchHostLastRun(msg.hostId, msg.lastRun || null);
         if ((msg.type === 'mounts-updated' || msg.type === 'machine-mounts-updated' || msg.type === 'hosts-updated') && this._activeTab === 'mounts') this._renderMountsSoon();
-        // THE MACHINE RENAME (主开发 r11346 U2): every page, ON ANY TAB, reads the machines list again at a hosts change (the pickers, the
-        // Location filter, the folder labels read it — the workbench keeps a copy for the page's life otherwise); a RENAME also asks the
-        // session list again at once, its rows' names being read from the record by id (U1)
-        if (msg.type === 'hosts-updated') {
-          if (this._activeTab !== 'mounts') { this._hostsData = null; this._ensureHostsData?.(); }
-          if (msg.renamed) this.refresh?.();
-        }
+        // THE MACHINE RENAME (主开发 r11346 U2; its follow G5): every page, ON ANY TAB, reads the machines list again (sidebar-workbench.js)
+        if (msg.type === 'hosts-updated') this._hostsChanged?.(msg);
         // vscode-style port discovery: a machine started listening on a new
         // port — offer it (the 🔌 dialog on its row forwards/publishes it)
         if (msg.type === 'machine-ports-new' && Array.isArray(msg.ports) && msg.ports.length) {
@@ -1274,25 +1270,34 @@ export function installSidebarMounts(Sidebar) {
     // (the house dialog's validate is synchronous). A paired device keeps its pairing id — said in the field's label.
     async _renameHost(h) {
       const isDial = h.transport === 'dial';
-      const others = new Set((this._hostsData?.hosts || []).filter((x) => x && x.id !== h.id).map((x) => x.name));
+      const others = (this._hostsData?.hosts || []).filter((x) => x && x.id !== h.id);   // (captured before the dialog opens — the approval census' rule)
       const takenWords = (n) => tr('A machine named “{name}” already exists — pick another name.', { name: n });
+      // its follow G2 / G7 (主开发 r11541): THE one rule the store asks (src/machine-name.js), said in the person's words
+      const refusalWords = (bad) => ({
+        'host-name-empty': tr('Give the machine a name'),
+        'host-name-long': tr('A machine’s name is at most 60 characters'),
+        'host-name-bad': tr('A machine’s name holds no control character'),
+        'host-name-hidden': tr('A machine’s name holds no character a person cannot see ({codes})', { codes: (bad.codes || []).join(', ') }),
+        'host-name-path': tr('A machine’s name holds no slash, back slash or tilde'),
+      })[bad.code] || bad.words;
       const name = await showInputDialog({
         title: tr('Rename “{name}”', { name: h.name || h.id }),
         label: isDial && h.deviceId ? tr('Name (the device keeps its pairing id “{id}”)', { id: h.deviceId }) : tr('Name'),
         value: h.name || '', confirmText: tr('Rename'),
         validate: (v) => {
-          const n = String(v == null ? '' : v).trim();
-          if (!n) return tr('Give the machine a name');
-          if ([...n].length > 60) return tr('A machine’s name is at most 60 characters');
-          if (/[\u0000-\u001f\u007f]/.test(n)) return tr('A machine’s name holds no control character');
-          return others.has(n) ? takenWords(n) : '';
+          const bad = MN.nameRefusal(v);
+          if (bad) return refusalWords(bad);
+          const holder = MN.takenBy(v, others);   // without case, folded — as the store compares
+          return holder ? takenWords(holder.name) : '';
         },
+        // its follow G3: a FORMER name another machine kept is the person's choice — SAID (only then), never refused
+        note: (v) => { if (MN.nameRefusal(v) || MN.takenBy(v, others)) return ''; const was = MN.formerHolderOf(v, others); return was ? tr('“{name}” is a former name of “{machine}” — it becomes this machine’s name', { name: String(v).trim(), machine: was.name || was.id }) : ''; },
       });
       if (name == null) return;
       try {
         const r = await api(`/api/hosts/${encodeURIComponent(h.id)}`, { method: 'PATCH', body: JSON.stringify({ name }) });
         if (r && r.changed) showToast(tr('Renamed to “{name}”', { name: r.name }), { type: 'success' });
-      } catch (e) { showToast(e && e.code === 'host-name-taken' ? takenWords(String(name).trim()) : (e && e.message) || String(e), { type: 'error' }); }
+      } catch (e) { const bad = e && e.code && e.code !== 'host-name-taken' ? MN.nameRefusal(name) : null; showToast(e && e.code === 'host-name-taken' ? takenWords(String(name).trim()) : bad && bad.code === e.code ? refusalWords(bad) : (e && e.message) || String(e), { type: 'error' }); }
     },
 
     // ONE row builder for every machine (B-f3e8): transport ssh (default) or

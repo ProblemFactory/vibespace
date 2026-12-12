@@ -453,9 +453,11 @@ app.patch('/api/hosts/:id', async (req, res) => {
   try { r = hosts.renameMachine(String(req.params.id), b.name); }
   catch (e) { return res.status(e && e.status === 503 ? 503 : e && e.code === 'host_not_found' ? 404 : 400).json({ error: e.message, ...(e && e.code ? { code: e.code } : {}) }); }
   if (!r.changed) return res.json({ success: true, changed: false, name: r.to });
-  if (await notDurable(res)) return;   // B-48a4: the change is kept and owed — nothing is said to the pages before it is on disk
+  // its follow G4 (主开发 r11541): EXACTLY what the add and the remove doors do — the pages are told at once (the list they read again
+  // is the store's memory, which holds the change), THEN a write not yet on disk answers the house 503 (kept and owed, said so)
   try { hosts.invalidateDiscovery?.(String(req.params.id)); } catch { }
   bcastAll({ type: 'hosts-updated', renamed: { hostId: String(req.params.id), from: r.from, to: r.to } });
+  if (await notDurable(res)) return;   // B-48a4 cure
   res.json({ success: true, changed: true, name: r.to, from: r.from });
 });
 app.delete('/api/hosts/:id', async (req, res) => {

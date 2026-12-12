@@ -422,7 +422,7 @@ function _modalShell(title, { kind = 'decision', onClose = null, opener = 'perso
   return { overlay, body, okBtn, cancelBtn, closeBtn, close };
 }
 
-export function showInputDialog({ title = t('Input'), label = '', value = '', placeholder = '', confirmText = t('OK'), multiline = false, decorate = null, validate = null, kind = 'form', opener = 'person', from = null } = {}) {
+export function showInputDialog({ title = t('Input'), label = '', value = '', placeholder = '', confirmText = t('OK'), multiline = false, decorate = null, validate = null, note = null, kind = 'form', opener = 'person', from = null } = {}) {
   return new Promise((resolve) => {
     let deco = null, settled = false;
     const finish = (result) => { if (settled) return; settled = true; try { deco && deco.destroy && deco.destroy(); } catch { } resolve(result); };
@@ -444,6 +444,13 @@ export function showInputDialog({ title = t('Input'), label = '', value = '', pl
     // lane launch-picture-size: `validate(value)` → '' | the refusal's words — said INLINE under the box (role alert), the dialog
     // stays open and the box keeps the text (a typed size refused never closes the question)
     const err = document.createElement('p'); err.className = 'dialog-hint dialog-error hidden'; err.setAttribute('role', 'alert');
+    // the machine rename's follow G3 (主开发 r11541): `note(value)` → '' | words said under the box AS THE PERSON TYPES (role status) — a
+    // fact about the value that refuses nothing (OK stays; no button, no confirm)
+    const hint = document.createElement('p'); hint.className = 'dialog-hint hidden'; hint.setAttribute('role', 'status');
+    if (typeof note === 'function') {
+      const noteNow = () => { let w = ''; try { w = String(note(input.value) || ''); } catch { w = ''; } hint.textContent = w; hint.classList.toggle('hidden', !w); };
+      body.appendChild(hint); input.addEventListener('input', noteNow); noteNow();
+    }
     if (typeof validate === 'function') body.appendChild(err);
     const submit = () => {
       const why = typeof validate === 'function' ? validate(input.value) : '';

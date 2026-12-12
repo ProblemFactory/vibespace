@@ -789,6 +789,8 @@ const I_RECV = {
   'src/server/pairing-word-watch.js|w': ['host', 'the spent pairing word\'s item words — a machine name and the key the refused agent showed (itemOf), the machine\'s own record (lane lg-remote-hardening, B-7f0b)'],
   'src/dial-facts.js|exact': ['host', 'the paired machine\'s own name in the already_paired refusal (the machine rename, U2)'],
   'src/lib/sidebar-mounts.js|r': ['host', 'the machine\'s new name in the rename\'s own toast (the machine rename, U2)'],
+  'src/lib/sidebar-mounts.js|holder': ['host', 'the machine rename\'s follow (G2, r11541): the machine whose name a typed one folds to, named in the rename dialog\'s taken line'],
+  'src/lib/sidebar-mounts.js|was': ['host', 'the machine rename\'s follow (G3, r11541): the machine that kept a typed name as a former name, named in the rename dialog\'s note line'],
   'src/server/exit-routes.js|was': ['host', 'a renamed machine\'s name in the audit query\'s «renamed» refusal (the machine rename, U2)'],
   'src/hosts.js|h0': ['host', 'the machine\'s own name in the pin\'s refusal (pinHostKeys: host-key-none-chosen / host-key-name / host-key-not-seen) — lane lg-remote-hardening'],
   'src/host-keys.js|h': ['host', 'the machine\'s own name in the pin\'s refusal by name (pinRefusal: host-key-name — an address no pin line can name; its door) — lane lg-remote-hardening'],

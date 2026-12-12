@@ -57,10 +57,13 @@ class FileViewer {
     // local. open() is async — resolve the real host NAME (not the raw id).
     if (host) { try { await app._ensureHostNames?.(); } catch {} }
     const hostPfx = host ? ((app.hostName?.(host) || host) + ': ') : '';
+    // the machine rename's follow (主开发 r11541 G5): a window titled with the machine's name is retitled at a rename (app._hostRenamed)
+    const renamedTitle = (w, rest) => { if (host) w._onHostRenamed = (r) => { if (r.hostId === host) app.wm.setTitle(w.id, r.to + ': ' + rest); }; };
 
     // Force hex mode
     if (opts.hex) {
       const winInfo = app.wm.createWindow({ title: hostPfx + t('Hex: {name}', { name: fileName }), type: 'hex-viewer', syncId: opts.syncId, openSpec, intoChain: opts.intoChain, quiet: quietNow() });
+      renamedTitle(winInfo, t('Hex: {name}', { name: fileName }));
       winInfo._filePath = filePath; winInfo._fileName = fileName;
       new HexViewer(winInfo, filePath, fileInfo, host);
       return;
@@ -69,6 +72,7 @@ class FileViewer {
     // Binary file without a dedicated viewer → hex viewer
     if (fileInfo.isBinary && !hasDedicatedViewer(ext)) {
       const winInfo = app.wm.createWindow({ title: hostPfx + t('Hex: {name}', { name: fileName }), type: 'hex-viewer', syncId: opts.syncId, openSpec, intoChain: opts.intoChain, quiet: quietNow() });
+      renamedTitle(winInfo, t('Hex: {name}', { name: fileName }));
       winInfo._filePath = filePath; winInfo._fileName = fileName;
       new HexViewer(winInfo, filePath, fileInfo, host);
       return;
@@ -87,6 +91,7 @@ class FileViewer {
     // means the source at that line. Edit / the code-editor door (app.openEditor) opens the source.
     if (viewerType === 'html-editor') {
       const winInfo = app.wm.createWindow({ title: hostPfx + fileName, type: 'editor', syncId: opts.syncId, openSpec, intoChain: opts.intoChain, quiet: quietNow() });
+      renamedTitle(winInfo, fileName);
       winInfo._filePath = filePath; winInfo._fileName = fileName;
       new CodeEditor(winInfo, filePath, fileName, app, { host, line: opts.line, view: !opts.line, attended: !!opts.attended });   // B-23e5: the press rides through
       return;
@@ -98,6 +103,7 @@ class FileViewer {
     if (!RENDERED_VIEWERS.has(viewerType)) { app.openEditor(filePath, fileName, { ...opts, quiet: quietNow() }); return; }
 
     const winInfo = app.wm.createWindow({ title: hostPfx + fileName, type: 'viewer', syncId: opts.syncId, openSpec, intoChain: opts.intoChain, quiet: quietNow() });
+    renamedTitle(winInfo, fileName);
     winInfo._filePath = filePath; winInfo._fileName = fileName;
     const container = document.createElement('div'); container.className = 'file-viewer';
     winInfo.content.appendChild(container);

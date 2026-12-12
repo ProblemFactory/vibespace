@@ -9,7 +9,7 @@
 //             main filter searches it; expanding renders capped pages).
 // Starred sessions float to the top of their zone.
 import { t as tr, tc } from './i18n.js'; // sidebar cluster convention
-import { folderKeyOf, folderGroupOf, hasHostLabel, bareFolder } from '../user-state-ops.js'; // the rename's U1 + its follow: a project's color and its folder mark by the machine's id + the bare folder (PURE CJS)
+import { folderKeyOf, folderGroupOf, recentFolderOf } from '../user-state-ops.js'; // the rename's U1 + its follow: a project's color and its folder mark by the machine's id + the bare folder (PURE CJS)
 import { staleZoneText, errorZoneText, errorChipText, failedRowText } from './stale-words.js'; // B-5278 (r951): a machine that replied is never called unreachable
 import { agoText, escHtml, hostStateChip, showConfirmDialog, showToast, stripCwdHostLabel, sessionMatchesFilter } from './utils.js';
 import { passesAgentKindFilter } from './agent-meta.js';
@@ -145,13 +145,14 @@ export function installSidebarWorkbench(Sidebar) {
       // killed the Recent/History host switchers AND cross-host search for the
       // whole page lifetime, silently and with no retry.
       if (this._hostsDataLoading) return;
-      if (Array.isArray(this._hostsData?.hosts)) return;
+      if (Array.isArray(this._hostsData?.hosts) && !this._hostsDataStale) return;   // THE MACHINE RENAME's follow (G5): a CHANGED list (_hostsAgain) is asked again, its copy kept meanwhile
       if (this._hostsDataFailAt && Date.now() - this._hostsDataFailAt < 5000) return; // backoff: every render calls this
-      this._hostsDataLoading = true;
+      this._hostsDataLoading = true; this._hostsDataStale = false;
       fetch('/api/hosts').then(r => r.json()).then(d => {
         if (!Array.isArray(d?.hosts)) throw new Error(d?.error || 'bad /api/hosts response');
         // the B-f276 remainder's cure (主开发 23:20Z): a list that arrives with the HOLD's mark (`unread`: hosts.json cannot be read) is
         // no roster — never cached (the person's machine picks are kept, no «no longer exists» toast); asked again after the backoff
+        if (d.unread) this._hostsDataStale = true;   // (G5: a kept copy is asked again after the backoff)
         if (d.unread) { const first = !this._hostsHeld; this._hostsHeld = true; this._hostsDataFailAt = Date.now(); if (first) this._render(); return; }   // 主开发 01:20Z (2): drawn once, so the row below SAYS it
         const wasHeld = !!this._hostsHeld;
         this._hostsHeld = false;
@@ -161,8 +162,21 @@ export function installSidebarWorkbench(Sidebar) {
         // re-render when hosts are known OR a remote selection is pending —
         // with ZERO remaining hosts the heal above still needs a render pass
         if (d.hosts.length || this._wbRecentHost || this._wbHistoryHost || wasHeld) this._render();   // a lifted hold takes its row away
-      }).catch(() => { this._hostsDataFailAt = Date.now(); })
-        .finally(() => { this._hostsDataLoading = false; });
+      }).catch(() => { this._hostsDataFailAt = Date.now(); this._hostsDataStale = true; })
+        .finally(() => { this._hostsDataLoading = false; if (this._hostsDataAgain) { this._hostsDataAgain = false; this._hostsAgain(); } });
+    },
+    // THE MACHINE RENAME's follow (主开发 r11541 G5): the list CHANGED — the copy is KEPT (every reader keeps drawing it) until the new one
+    // lands, and an answer already on its way (asked before the change) is asked ONCE MORE when it settles
+    _hostsAgain() {
+      this._hostsDataStale = true;
+      if (this._hostsDataLoading) this._hostsDataAgain = true; else this._ensureHostsData();
+    },
+    // THE MACHINE RENAME (主开发 r11346 U2; its follow G5, r11541): EVERY page, on any tab, reads the machines list again at a hosts change
+    // (the pickers, the Location filter, the folder labels read it — the Remote tab reads its own); a RENAME also asks the session list
+    // again at once, its rows' names being read from the record by id (U1)
+    _hostsChanged(msg) {
+      if (this._activeTab !== 'mounts') this._hostsAgain();
+      if (msg && msg.renamed) this.refresh?.();
     },
 
     // The server PUSHES a host's recomputed session list whenever its
@@ -786,7 +800,7 @@ export function installSidebarWorkbench(Sidebar) {
         // Per-project color, applied at PROJECT level (header + its cards) so
         // the color↔project mapping is unambiguous — a colored dot on the
         // header names the color, the cards share the left strip.
-        const p0 = list[0] || {}, projHost = p0.host && hasHostLabel(cwd, p0.hostName) ? p0.host : null, projFolder = bareFolder(cwd, p0.hostName || null);   // the follow (F4): the project's MACHINE and bare folder
+        const { host: projHost, folder: projFolder } = recentFolderOf(cwd, list[0]);   // the follow (F4): the project's MACHINE and bare folder (G9: one helper, its leg with a red)
         const hue = projectHue(folderGroupOf(p0.host || null, cwd, p0.hostName || null));
         const color = `hsl(${hue} 55% 52%)`;
         const head = document.createElement('div');

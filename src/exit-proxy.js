@@ -386,15 +386,17 @@ class ExitProxyManager {
     const ref = machine == null || machine === '' ? null : String(machine).toLowerCase();
     // the machine rename (U2): a ref that NAMES a machine now is read as its id — every audit line carries hostId, so the lines written
     // under its former name are found too (the name a line kept is history)
-    let refId = null;
-    if (ref) { const all = this._hosts(); const hit = all.find((h) => h && h.id === machine) || all.find((h) => h && String(h.name || '').toLowerCase() === ref); refId = hit ? hit.id : null; }   // the store's ONE list read here (_hosts: a held list reads as none — the name-substring road stays)
+    // its follow (主开发 r11541 G1 / G10): an EXACT former name of one machine is read as that machine's id ALONE — never a part match
+    // into another machine's lines (the resolver's order: current exact, then former exact, then the part match)
+    let refId = null, byFormer = false;
+    if (ref) { const all = this._hosts(); const hit = all.find((h) => h && h.id === machine) || all.find((h) => h && String(h.name || '').toLowerCase() === ref); const was = hit ? null : E.renamedFrom(machine, all); refId = hit ? hit.id : was ? was.id : null; byFormer = !!was; }   // the store's ONE list read here (_hosts: a held list reads as none — the name-substring road stays)
     const out = [];
     // verify r1 F2: the predicate rides INTO the tail read — a quiet machine's (or conversation's) rows are found behind
     // another machine's storm (the old 2 MiB window held ~240 lines of 8 KiB heads: the owner's list of B read 0 of 1)
     const want = (l) => !!l && (l.verb === 'run' || E.TRANSFER_VERBS.includes(l.verb)) && typeof l.cmd === 'string'
       && (!keys || keys.has(String(l.sessionKey || '')))
       && (!job || String(l.job || '') === String(job))   // B-36d1: a job reads its OWN runs only
-      && (!ref || (refId && String(l.hostId || '') === refId) || String(l.hostId || '') === String(machine) || String(l.machine || '').toLowerCase().includes(ref) || String(l.hostId || '').toLowerCase().includes(ref));
+      && (!ref || (refId && String(l.hostId || '') === refId) || (!byFormer && (String(l.hostId || '') === String(machine) || String(l.machine || '').toLowerCase().includes(ref) || String(l.hostId || '').toLowerCase().includes(ref))));
     // verify r2 F6: the agent's read carries its keys as RAW marks too — without them every line of the ring was JSON.parsed
     // before the predicate said no (16 MB ⇒ 2 000 parses ⇒ ~100 ms on the event loop for a conversation with no rows)
     const marks = keys ? [...keys].map((k) => `"sessionKey":${JSON.stringify(k)}`) : null;

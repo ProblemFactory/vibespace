@@ -54,6 +54,9 @@ function folderKeyOf(host, cwd, name = null) { const f = bareFolder(cwd, name) |
 /** THE FOLLOW (F3): the folder GROUP a row is drawn in — a row whose folder arrives LABELLED is its machine's (folderKeyOf); a row of
  *  another machine whose folder arrives BARE (the shared-home case, B-06de) stays in the group of that folder as the base drew it */
 function folderGroupOf(host, cwd, name = null) { return host && hasHostLabel(cwd, name) ? folderKeyOf(host, cwd, name) : (String(cwd == null ? '' : cwd) || '/unknown'); }
+/** THE FOLLOW (F4; its leg G9, 主开发 r11541): the Recent zone's project — its MACHINE only when its folder arrives LABELLED (a bare folder of
+ *  another machine is this hub's, the shared home), and its bare folder. `row` = the project's first conversation row. → {host, folder} */
+function recentFolderOf(cwd, row) { const r = row || {}; return { host: r.host && hasHostLabel(cwd, r.hostName) ? r.host : null, folder: bareFolder(cwd, r.hostName || null) }; }
 /** a STORED folder key of the old form (`<host id>::<name>: <path>`) → the new one; `nameOf(id)` (the machines list, when the caller has
  *  it) takes the exact name off first */
 function folderSetKey(key, nameOf = null) {
@@ -653,7 +656,7 @@ const actDigest = (facts, page, counter) => {
 /** a request's batches → {page, list: [{id, seq, age, ops, problem}]} | {error} — ONE page's batches, in ascending order (a page's
  *  request is its unconfirmed batches oldest first); a batch with a bad op, no op, or past its bounds is REFUSED by name on
  *  its own (the request's other batches still apply) */
-function parseRequest(batches) {
+function parseRequest(batches, { nameOf = null } = {}) {   // the rename's follow G8 (r11541): `nameOf` = the machines' names by id (the route's), as the read turns
   const bad = (error, code = 'malformed') => ({ error, code });
   if (!Array.isArray(batches) || !batches.length) return bad('batches must be a non-empty list of {batch, age, ops}');
   let page = null, last = 0, total = 0, values = 0;
@@ -677,7 +680,7 @@ function parseRequest(batches) {
     else for (let k = 0; k < ops.length && !problem; k++) { const why = opRefusal(ops[k], vbs[k]); if (why) { problem = `op ${k}: ${why.error}`; code = why.code; } }
     // the machine rename's U1: an archived folder's item of the OLD form (a page loaded before the update) is judged and applied in
     // the new one — so such a page's un-archive meets the stored key (folderSetKey; nothing else of an op is touched)
-    const kept = problem ? [] : ops.map((op) => (op && op.key === 'archivedFolders' && typeof op.item === 'string' && folderSetKey(op.item) !== op.item ? { ...op, item: folderSetKey(op.item) } : op));
+    const kept = problem ? [] : ops.map((op) => (op && op.key === 'archivedFolders' && typeof op.item === 'string' && folderSetKey(op.item, nameOf) !== op.item ? { ...op, item: folderSetKey(op.item, nameOf) } : op));
     // F5: the batch's DIGEST stays the page's own ops (as sent) — a batch sent before a restart and again after it is the same batch
     list.push({ id: b.batch, seq: id.seq, age: Math.max(0, Number(b.age) || 0), ops: kept, problem, code, digest: problem ? null : digestOf(ops) });
     total += problem ? 0 : ops.length;   // (a batch refused on its own counts nothing: it is refused by name, the others judged)
@@ -1237,6 +1240,22 @@ function createSync({ send, setTimer = setTimeout, clearTimer = clearTimeout, on
   };
 }
 
+/** the rename's follow G8 (主开发 r11541): the stored keys of `list` that `nameOf` turns → [[old, new]…] */
+function folderTurnsOf(list, nameOf = null) { return (Array.isArray(list) ? list : []).filter((k) => typeof k === 'string' && k).map((k) => [k, folderSetKey(k, nameOf)]).filter(([a, b]) => a !== b); }
+/** the rename's follow G8: the move below laid on a fact store's DRAFT (a key turned at a later write, or once the machines list is
+ *  known) — each turned folder keeps the act that decided it; a slot the new item already has wins. → how many moved */
+function moveFolderFacts(draft, pairs) {
+  let n = 0;
+  for (const [o, nw] of Array.isArray(pairs) ? pairs : []) {
+    if (typeof o !== 'string' || typeof nw !== 'string' || o === nw) continue;
+    const a = KEY_TAG.archivedFolders + SEP + nm(o), b = KEY_TAG.archivedFolders + SEP + nm(nw);
+    const f = draft.get(a);
+    if (!f) continue;
+    if (!draft.get(b)) draft.set(b, f);
+    draft.set(a, null); n++;
+  }
+  return n;
+}
 /** THE FOLLOW (F5): a turned archived folder KEEPS its fact — the act that decided the old item decides the new one (so an older page's
  *  act is still judged against its real time, never against a move of «now»). `pairs` = [[old, new]…]; a slot the new item already has
  *  wins. → the facts object (a copy only when one moved) */
@@ -1254,4 +1273,4 @@ function rekeyFolderFacts(facts, pairs) {
   return out || facts;
 }
 
-module.exports = { lifeStart, pastLife, KEYS, SET_KEYS, HOST_LABEL_RE, bareFolder, hasHostLabel, folderKeyOf, folderGroupOf, folderSetKey, legacyFolderKey, turnFoldKeys, rekeyFolderFacts, VALUE_KEYS, MEMBER_KEYS, FIELD_KEYS, REV_KEY, EPOCH_KEY, FACTS_KEY, CLOCK_KEY, MAX_VALUE_DEPTH, SERVER_KEYS, WIRE_KEYS, MAX_OPS_PER_BATCH, MAX_OPS_PER_REQUEST, FACT_MAX, MAX_VALUE_CHARS, ITEM_MAX, SLOT_MAX, MAX_GROUP_MEMBERS, MAX_WHOLE_MOVES, MAX_REQUEST_VALUE_CHARS, digestOf, tombSlotOf, MAX_BODY_BYTES, MAX_BATCH_BYTES, MAX_ACT_AGE_MS, PREV_MAX, SEND_TIMEOUT_MS, RETRY_MS, PROBES_MAX, NOT_TAKEN_WAIT_MS, IN_FLIGHT_MAX, kindOf, revOf, epochOf, utf8Length, viewOf, personKeys, opProblem, parseBatch, diffOps, applyOps, changedKeys, slotOf, keySlotOf, factOut, factIn, factStore, parseRequest, judgeOp, judgeRequest, moveFacts, keySetSlotOf, factAt, slotLanes, lanes, laneOf, createSync };
+module.exports = { lifeStart, pastLife, KEYS, SET_KEYS, HOST_LABEL_RE, bareFolder, hasHostLabel, folderKeyOf, folderGroupOf, recentFolderOf, folderSetKey, legacyFolderKey, turnFoldKeys, rekeyFolderFacts, folderTurnsOf, moveFolderFacts, VALUE_KEYS, MEMBER_KEYS, FIELD_KEYS, REV_KEY, EPOCH_KEY, FACTS_KEY, CLOCK_KEY, MAX_VALUE_DEPTH, SERVER_KEYS, WIRE_KEYS, MAX_OPS_PER_BATCH, MAX_OPS_PER_REQUEST, FACT_MAX, MAX_VALUE_CHARS, ITEM_MAX, SLOT_MAX, MAX_GROUP_MEMBERS, MAX_WHOLE_MOVES, MAX_REQUEST_VALUE_CHARS, digestOf, tombSlotOf, MAX_BODY_BYTES, MAX_BATCH_BYTES, MAX_ACT_AGE_MS, PREV_MAX, SEND_TIMEOUT_MS, RETRY_MS, PROBES_MAX, NOT_TAKEN_WAIT_MS, IN_FLIGHT_MAX, kindOf, revOf, epochOf, utf8Length, viewOf, personKeys, opProblem, parseBatch, diffOps, applyOps, changedKeys, slotOf, keySlotOf, factOut, factIn, factStore, parseRequest, judgeOp, judgeRequest, moveFacts, keySetSlotOf, factAt, slotLanes, lanes, laneOf, createSync };

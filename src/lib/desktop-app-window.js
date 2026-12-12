@@ -916,6 +916,9 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
   /** S2: what a satellite of this window reads — its full title, the seamless context, the app key — and the poke. */
   const pokeSatellites = () => { for (const w of app.wm.windows.values()) if (w._desktopAppId === id && w._desktopSatelliteWid) w._desktopSatelliteRender?.(); };
   winInfo._desktopAppName = () => titleText();
+  // the machine rename's follow (主开发 r11541 G5): an app of a renamed machine reads the new name in its title and chip at once (the record's
+  // label is the keeper's, read at each list — the next record agrees)
+  winInfo._onHostRenamed = (r) => { if (!rec || rec.hostId !== r.hostId) return; rec.hostLabel = r.to; render(); };
   winInfo._desktopSatelliteTitle = (title) => { const label = titleText(), named = title ? `${label} · ${title}` : label; return rec ? hostTitleText(lease ? t('{label} — agent window', { label: named }) : named, rec) : named; };
   winInfo._desktopAppKey = () => frameKey();
   /** round 3 A2: a record in a terminal state, decided ONCE (exitCloseVerdict): close this window with a toast, or keep it

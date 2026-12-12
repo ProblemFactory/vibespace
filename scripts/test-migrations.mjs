@@ -5124,6 +5124,61 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
     ok(refused === false, 'F6: a landing REFUSED rejects the run — nothing recorded');
     const early = await landing(MUP.load('src/routes/persistence.js', anchored(PSRC, AFTER, "    resolve({ keys: keys.length, moved }); ((cb) => cb(false))((ok) => (ok ? resolve({ keys: keys.length, moved }) : reject(", 'resolved before the landing'), 'f6-early'), 'early');
     ok(early === true, 'RED (a copy that resolves before the landing): the run is recorded over a write that never landed — the leg above goes red');
+    // ── ITS FOLLOW of unit two (主开发 r11541) ──
+    // G9: THE MOVE IS RECORDED ONLY ONCE ITS REWRITE LANDED — a data folder that refuses the read's own rewrite (placed: the rewrite throws, in a copy)
+    const REWRITE = "      try { userStateHold.write(_userStateCache, userStateText(_userStateCache)); }\n";
+    ok(PSRC.split(REWRITE).length === 2, 'CONTROL scope: the read\'s own rewrite is present once');
+    const THROWS = "      try { throw Object.assign(new Error('a data folder that refuses the write (placed)'), { code: 'EACCES' }); }\n";
+    const GUARD = "    if (_userStateRewriteFailed) return reject(";
+    ok(PSRC.split(GUARD).length === 2, 'CONTROL scope: the guard of a rewrite that threw is present once');
+    const g9 = await landing(MUP.load('src/routes/persistence.js', anchored(PSRC, REWRITE, THROWS, 'the rewrite refused'), 'g9-refused'), 'g9-refused');
+    ok(g9 === false, 'G9: a data folder that REFUSES the read\'s own rewrite leaves the move NOT recorded (the read turns the keys every time; the next start writes and records it)');
+    const g9r = await landing(MUP.load('src/routes/persistence.js', anchored(anchored(PSRC, REWRITE, THROWS, 'the rewrite refused'), GUARD, '    if (false) return reject(', 'no guard'), 'g9-noguard'), 'g9-noguard');
+    ok(g9r === true, 'RED (a copy without the guard): the ledger is stamped over a rewrite that never landed — the leg above goes red');
+    // G8: a machine whose NAME the rule cannot take off (a slash — a record from before every door refused one): the start's read runs
+    // before the machines list exists (server.js builds it later), so (1) the list is turned once more when the list is known, (2) an old
+    // page's item is turned by the same name reader, (3) a key turned only at a later write keeps its fact
+    const tF = (Date.now() - 60000).toString(36) + ':pgold:3', slotS = (item) => 'f\t' + item.length + ':' + item;
+    const g8 = async (P, tag, mode) => {
+      const r = mkRoot('g8-' + tag);
+      fs.writeFileSync(usOf(r), JSON.stringify({ stateVersion: 2, starredSessions: [], archivedSessions: [], archivedFolders: ['host-s::dev/box: /x', 'host-s::dev/box: /y'], customNames: {}, stateFacts: { [slotS('host-s::dev/box: /x')]: tF } }));
+      fs.writeFileSync(path.join(r, 'data', 'migrations.json'), JSON.stringify({ applied: { [ID]: 1 } }));
+      let known = false; const hostsStub = { nameOf: (id) => (known && id === 'host-s' ? 'dev/box' : null) };
+      P.setup({ dataDir: path.join(r, 'data'), wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => hostsStub });
+      const app = express(); app.use(express.json()); app.use(P.router);
+      const srv = await new Promise((res2) => { const x = app.listen(0, '127.0.0.1', () => res2(x)); });
+      const base = `http://127.0.0.1:${srv.address().port}/api/user-state`;
+      const atStart = ((await (await fetch(base)).json()).archivedFolders || []).slice();
+      known = true;   // the machines list is built
+      let turned = 0;
+      if (mode === 'turn') turned = typeof P.router.turnFolderSetsByNames === 'function' ? P.router.turnFolderSetsByNames() : 0;
+      else await fetch(base, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ starredSessions: ['claude:s9'] }) });   // a later write
+      await new Promise((res2) => setTimeout(res2, 100));
+      const shown = ((await (await fetch(base)).json()).archivedFolders || []).slice(), file = readUs(r);
+      await fetch(base + '/batches', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batches: [{ batch: 'oldpage:1', age: 0, ops: [{ key: 'archivedFolders', item: 'host-s::dev/box: /y', value: false }] }] }) });
+      const afterOp = readUs(r).archivedFolders.slice();
+      await new Promise((res2) => srv.close(res2));
+      return { atStart, turned, shown, folders: file.archivedFolders, facts: file.stateFacts || {}, afterOp };
+    };
+    const g81 = await g8(MUP.load('src/routes/persistence.js', PSRC, 'g8-real', { same: true }), 'real', 'turn');
+    ok(g81.atStart.includes('host-s::dev/box: /x') && g81.turned === 2 && JSON.stringify(g81.shown) === JSON.stringify(['host-s::/x', 'host-s::/y']) && JSON.stringify(g81.folders) === JSON.stringify(g81.shown) && g81.facts[slotS('host-s::/x')] === tF && !g81.facts[slotS('host-s::dev/box: /x')],
+      'G8 (1): the start\'s read (no machines list yet) keeps a key whose name the rule cannot strip; once the list is KNOWN it is turned ONCE MORE by the exact name — in memory and on disk, the item KEEPING its fact', g81);
+    ok(!g81.afterOp.includes('host-s::/y'), 'G8 (2): an OLD page\'s un-archive in the old form is turned by the same name reader — it meets the stored key (the folder is un-archived)', g81.afterOp);
+    const TURN = '  router.turnFolderSetsByNames = () => {\n';
+    ok(PSRC.split(TURN).length === 2, 'CONTROL scope: the turn once the list is known is present once');
+    const g81r = await g8(MUP.load('src/routes/persistence.js', anchored(PSRC, TURN, '  router.turnFolderSetsByNamesGone = () => {\n', 'no turn when the list is known'), 'g8-noturn'), 'noturn', 'turn');
+    ok(g81r.shown.includes('host-s::dev/box: /x'), 'RED (a copy without the turn): the key keeps its old form until a write — the leg above goes red', g81r);
+    const NAMEOF = '    const r = UO.parseRequest(batches, { nameOf: hostNameOf });';
+    ok(PSRC.split(NAMEOF).length === 2, 'CONTROL scope: the ops door hands its name reader once');
+    const g82r = await g8(MUP.load('src/routes/persistence.js', anchored(PSRC, NAMEOF, '    const r = UO.parseRequest(batches);', 'the ops door by the rule alone'), 'g8-rule'), 'rule', 'turn');   // stale-pins: kept — the RED copy restores unit one's ops door
+    ok(g82r.afterOp.includes('host-s::/y'), 'RED (a copy whose ops door turns by the rule alone): the old page\'s un-archive misses the stored key — the leg above goes red', g82r.afterOp);
+    const g83 = await g8(MUP.load('src/routes/persistence.js', PSRC, 'g8-write', { same: true }), 'write', 'write');
+    ok(JSON.stringify(g83.folders) === JSON.stringify(['host-s::/x', 'host-s::/y']) && g83.facts[slotS('host-s::/x')] === tF && !g83.facts[slotS('host-s::dev/box: /x')],
+      'G8 (3): a key turned only at a LATER write keeps its fact, as the read\'s turned keys do (never an act of «now», never an orphan)', g83);
+    const MOVE = '    if (turned.length) UO.moveFolderFacts(draft, turned);';
+    ok(PSRC.split(MOVE).length === 2, 'CONTROL scope: the write\'s fact move is present once');
+    const g83r = await g8(MUP.load('src/routes/persistence.js', anchored(PSRC, MOVE, '    if (false) UO.moveFolderFacts(draft, turned);', 'no fact move at the write'), 'g8-nomove'), 'nomove', 'write');
+    ok(!g83r.facts[slotS('host-s::/x')], 'RED (a copy without the move): the turned key has no fact (its act lost) — the leg above goes red', g83r.facts);
   } catch (e) { ok(false, `U1 2026-12-folder-set-keys: the legs could not run (${(e && e.stack) || e})`); }
 }
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);
