@@ -7,9 +7,7 @@
  },
  "rows": {
   "bl-ci": {
-   "scripts/test-foryou-honest-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-roster-reset-eta.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-run-collapse-fold.mjs": {"hub": 1, "chrome": 1}
+   "scripts/test-foryou-honest-chrome.mjs": {"hub": 0, "chrome": 1}
   },
   "bl-tests-a": {},
   "lg-vault-file": {},

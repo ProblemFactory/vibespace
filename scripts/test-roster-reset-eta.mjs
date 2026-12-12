@@ -43,6 +43,11 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { compactEta } from '../src/lib/usage-eta.js';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice E (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice E (主开发 r11409, lane bl-ci): the starts' own temp folder
+// B-1279 hub slice E (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-roster-reset-eta'); fs.chmodSync(SCRUB_TMP, 0o700);
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 
@@ -88,14 +93,18 @@ fs.writeFileSync(path.join(CLI_BIN, 'codex'), '#!/bin/sh\n[ "$1" = --version ] &
 fs.symlinkSync(['/usr/bin/printenv', '/bin/printenv'].find((p) => fs.existsSync(p)) || '/usr/bin/printenv', path.join(TOOLS, 'printenv')); // the ask's control word
 for (const [k, dir] of Object.entries(SHAPE)) fs.writeFileSync(path.join(dir, 'login-shell'), `#!/bin/sh\nPATH='${k === 'installed' ? CLI_BIN + ':' : ''}${TOOLS}'; export PATH\nwhile [ $# -gt 0 ]; do case "$1" in -c) shift; exec /bin/sh -c "$1";; *) shift;; esac; done; exit 9\n`, { mode: 0o755 });
 const hubPath = (process.env.PATH || '').split(':').filter((d) => d && !['claude', 'codex'].some((n) => fs.existsSync(path.join(d, n)))).join(':');
-const envFor = (shape) => { const e = { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, PATH: hubPath, SHELL: path.join(SHAPE[shape], 'login-shell'), VIBESPACE_SKIP_AGENT_HOOKS: '1' }; for (const k of ['CLAUDE_CMD', 'CODEX_CMD', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY']) delete e[k]; return e; };
-let srvEnv = { ...VNC_ENV, ...envFor('installed') }; // VNC_ENV spelled at the definition: test-architecture §57 reads it here
+// B-1279 hub slice E (主开发 r11409, lane bl-ci): the hub's env through THE ONE SCRUB in the train's hub form, TMPDIR this suite's own folder;
+// the agent commands and the vendor keys stay deleted after it (the scrub keeps them)
+const envFor = (shape) => { const e = { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: home, PATH: hubPath, SHELL: path.join(SHAPE[shape], 'login-shell'), VIBESPACE_SKIP_AGENT_HOOKS: '1' }; for (const k of ['CLAUDE_CMD', 'CODEX_CMD', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY']) delete e[k]; return e; };
+// B-1279 hub slice E (主开发 r11409, lane bl-ci): the one name a later section reassigns is the SHAPE, never an env (the census follows no reassigned let)
+let srvShape = 'installed';
 let srv = null;
-const bootServer = () => { srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio: 'ignore' }); return srv; };
+// B-1279 hub slice E (主开发 r11409, lane bl-ci): the env is built at the spawn, the scrubbed spread first (VNC_ENV spelled here: test-architecture §57 reads it)
+const bootServer = () => { srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...envFor(srvShape), ...VNC_ENV }, stdio: 'ignore' }); return srv; };
 // the hub answers the shape it was handed — read off /api/backend-status (the census row the roster draws)
 const cliShape = async () => { const s = await api('/api/backend-status'); const row = (k) => ({ installed: !!s?.[k]?.installed, path: s?.[k]?.cmdPath || null, provenance: s?.[k]?.provenance || null }); return { claude: row('claude'), codex: row('codex') }; };
 const shapeIs = (sh, want) => ['claude', 'codex'].every((k) => sh[k].installed === (want === 'installed') && (want !== 'installed' || (sh[k].provenance === 'shell' && String(sh[k].path).startsWith(CLI_BIN + path.sep))));
-const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', '--window-size=1200,800', `--user-data-dir=${scratch('roster-eta-chrome')}`, 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', '--window-size=1200,800', `--user-data-dir=${scratch('roster-eta-chrome')}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
 const cleanup = () => {
   try { chrome.kill('SIGKILL'); } catch {}
   try { srv?.kill('SIGKILL'); } catch {}
@@ -753,7 +762,7 @@ try {
   await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: roWatch.identifier });
   // the NONE shape: the hub re-boots over the same data/ with a login shell that finds no CLI
   { const old = srv; await new Promise((r) => { const t = setTimeout(() => { try { old.kill('SIGKILL'); } catch { } r(); }, 8000); old.once('exit', () => { clearTimeout(t); r(); }); old.kill('SIGTERM'); }); }
-  srvEnv = { ...VNC_ENV, ...envFor('none') }; bootServer();
+  srvShape = 'none'; bootServer();
   check('the hub re-boots with the NONE shape', verdictOf(await waitServer()));
   { const sh = await until(async () => { const v = await cliShape(); return shapeIs(v, 'none') ? v : null; }, 20000, 300);
     check(`THE FIXTURE'S SHAPE, never the box's: the hub's (scratch) login shell now finds no claude and no codex (${JSON.stringify(sh || await cliShape())})`, !!sh); }
