@@ -944,10 +944,11 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const shR = await shareScene(copyOf([["    const spent = backgroundSpent(w);", "    const spent = Number(w.by && w.by.walk) || 0;"]], 'the fetches uncounted'), 'red');
   ok(shR.auto > shR.share, `RED (the fetches by themselves uncounted — the walk's own share alone): ${shR.auto} fetched by themselves, past the share of ${shR.share}`, shR);
   // …and the WALK's own spending in the same share: the walk's hold and the fetch's gate ask the SAME function, whose count is the
-  // walk's and the fetches' together (the walk's leg of the share is lane lg-providers' suite's; this is the one door both read)
+  // walk's and the fetches' together (the walk's leg of the share is lane lg-providers' suite's; this is the one door both read) — r11516:
+  // the older mails' run spends in the same share (U3c unit B), so the sum has three terms, each required
   const bodyOf = (src, head) => { const i = src.indexOf(head); return i < 0 ? '' : src.slice(i, src.indexOf('\n  }\n', i)); };
   const oneShare = (src) => ({ hold: /const sh = walkShareRefusal\(rec, e\);/.test(bodyOf(src, '  async function walkHold(rec, e, kind = \'older-pager\') {')), gate: /const sh = walkShareRefusal\(rec, e\);/.test(bodyOf(src, '  function backgroundShareRefusal(rec, e) {')),
-    counts: /const spent = backgroundSpent\(w\);/.test(bodyOf(src, '  function walkShareRefusal(rec, e) {')) && /const backgroundSpent = \(w\) => \(Number\(w\.by && w\.by\.walk\) \|\| 0\) \+ \(Number\(w\.by && w\.by\.auto\) \|\| 0\);/.test(src) });
+    counts: /const spent = backgroundSpent\(w\);/.test(bodyOf(src, '  function walkShareRefusal(rec, e) {')) && /const backgroundSpent = \(w\) => \(Number\(w\.by && w\.by\.walk\) \|\| 0\) \+ \(Number\(w\.by && w\.by\.auto\) \|\| 0\) \+ \(Number\(w\.by && w\.by\.oldmail\) \|\| 0\);/.test(src) });   // r11516: the sum as it stands — the walk's, the fetches' and (U3c unit B, record 3833) the older mails' run's, each term required
   const os0 = oneShare(ENGSRC), osR = oneShare(ENGSRC.replace('    const spent = backgroundSpent(w);', '    const spent = Number(w.by && w.by.walk) || 0;'));
   ok(os0.hold && os0.gate && os0.counts, 'THE ONE SHARE, both roads: the walk\'s hold and the fetch\'s gate ask ONE function (walkShareRefusal), and it counts the walk\'s and the fetches\' spending TOGETHER', os0);
   ok(osR.hold && osR.gate && !osR.counts, 'RED (the walk\'s share counting the walk alone): the census sees the fetches uncounted', osR);
