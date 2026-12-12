@@ -337,18 +337,15 @@ function forDir(dataDir) {
 }
 
 /** row B-9bf6 (主开发 r11333): the hub's own id change of one conversation (src/copied-from.js onIdChange) — its grants MOVE with it
- *  (J1), unless the change is a fork (J3) or another live conversation of this hub still holds the old id (J2: a copy beside a
- *  living original is a new conversation — the grant stays with the original, the copy holds nothing). A move that cannot be
- *  written moves nothing and is said ONCE in the journal by ids (J6). → the store's answer, or {ok:true, skipped} */
-function followConversation({ session, oldId, newId, copy } = {}, { activeSessions = new Map(), store: g = store(), log = (l) => console.warn(l) } = {}) {
-  if (!copy || !oldId || !newId || oldId === newId) return { ok: true, skipped: 'not a copy' };
-  for (const s of activeSessions && typeof activeSessions.values === 'function' ? activeSessions.values() : []) {
-    if (s && s !== session && (s.backendSessionId === oldId || s.claudeSessionId === oldId)) return { ok: true, skipped: 'original lives' };
-  }
-  // r11365 K3: THE NEW ID IS NOBODY ELSE'S — where another live conversation of this hub already holds it, nothing moves (said once)
-  for (const s of activeSessions && typeof activeSessions.values === 'function' ? activeSessions.values() : []) {
-    if (s && s !== session && (s.backendSessionId === newId || s.claudeSessionId === newId)) { log(`[grants] the grants of ${redactSecrets(String(oldId)).text} did not move: another live conversation holds its new id ${redactSecrets(String(newId)).text}`); return { ok: true, skipped: 'new id held' }; }
-  }
+ *  (J1), unless the change is a fork (J3), another live conversation of this hub still holds the old id (J2: a copy beside a living
+ *  original is a new conversation — the grant stays with the original, the copy holds nothing) or already holds the new one (K3). Those
+ *  tests are THE ONE VERDICT (src/copied-from.js followVerdict, 主开发 r11403 G3): the id-change hook decides once and hands it here as
+ *  `verdict` (src/server/task-groups-wiring.js followIdChange, which says the skip in its one journal line); a caller that hands none
+ *  asks the same function. A move that cannot be written moves nothing and is said ONCE in the journal by ids (J6).
+ *  → the store's answer, or {ok:true, skipped} */
+function followConversation({ session, oldId, newId, copy } = {}, { activeSessions = new Map(), store: g = store(), log = (l) => console.warn(l), verdict = null } = {}) {
+  const v = verdict || require('../copied-from.js').followVerdict({ session, oldId, newId, copy }, activeSessions);
+  if (!v.go) return { ok: true, skipped: v.why };
   const r = g.moveConversation(oldId, newId, 'id-change');
   // r11397 a: a row the move left as it is (it would give AND leave out the conversation) — said ONCE, by its door and resource ids
   for (const x of (r && r.left) || []) log(`[grants] the grant row ${x.door} ${redactSecrets(String(x.resource)).text} names both ${redactSecrets(String(oldId)).text} and ${redactSecrets(String(newId)).text} — left as it is (it would give and leave out one conversation)`);

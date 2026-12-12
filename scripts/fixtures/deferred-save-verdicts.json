@@ -467,6 +467,11 @@
   "stops": "the «done», and noteArchived's baseline"
  },
  {
+  "key": "task-groups · src/task-groups.js · TaskGroupManager.rekeyConversation · _save()",
+  "verdict": "none",
+  "why": "a crash keeps old keys (named)"
+ },
+ {
   "key": "task-groups · src/task-groups.js · TaskGroupManager.addProgress · _save()",
   "verdict": "waits",
   "why": "the progress note's answer waits for the store (answerOnDisk)",

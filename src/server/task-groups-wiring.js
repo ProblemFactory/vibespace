@@ -14,6 +14,8 @@
 //   mountRoutes  — /api/tasks … (list · create · patch · delete · bind / unbind · progress · export / import) and the
 //                  Context table's routes (src/server/task-context-routes.js)            (734–783)
 //   ctxSync      — the remote context-folder auto-sync, its 60 s timer and the path translation  (785–792, 795–863)
+//   followIdChange — row B-9bf6's group half: THE ONE hook of an adopted id change (createStore installs it: the Task Groups' keys, the
+//                  grants, the status record, the To-do items, under one verdict; one journal line a change)
 
 /** → { tasks, taskFanout } — `exitProxy`, `channelsWiring`, `sessionStatus`, `mounts` are getters (server.js defines them later) */
 function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRouter, serverSetting, sessionStatusKey, dataDir, exitProxy, channelsWiring, sessionStatus, mounts, userTodos = () => null, hosts = () => null }) {
@@ -60,7 +62,49 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
   // B-fcc7 (read 6): a TASK.md skipped while a machine's pull folder was away (isPathShadowed) is written once the pull is up again —
   // the cloud storages' mounts-updated does it for theirs
   require('../machine-mounts.js').onPullLive(() => { try { tasks.syncAllContextMd(); } catch { } });
+  // row B-9bf6, the group half (主开发 r11407): THE ONE id-change hook, installed HERE — the one place that holds every store it writes
+  // (followIdChange below); the status key is THE key function's (server.js sessionStatusKey), so a paired machine's conversation moves
+  // in the same key form (G7). The two getters are read at the change (server.js builds those stores later than this one).
+  const live = (get) => { try { return get(); } catch { return null; } };
+  require('../copied-from.js').onIdChange((ev) => followIdChange(ev, { activeSessions, grants: grants || require('./grants-store.js').store(), tasks,
+    sessionStatus: live(sessionStatus), userTodos: live(userTodos),
+    keyOf: typeof sessionStatusKey === 'function' ? (s, id) => sessionStatusKey({ backend: s && s.backend, backendSessionId: id }, '') : null }));
   return { tasks, taskFanout };
+}
+
+/** row B-9bf6, the group half (主开发 r11403 / r11407, lane lg-vault-file): THE ONE HOOK of an adopted id change (src/copied-from.js
+ *  idAdopted). ONE verdict (copied-from followVerdict: never a fork, nothing beside a living original, nothing when the new id is another
+ *  live conversation's), handed to every writer, each in its own guard: one that throws stops no other. THE ORDER (G2), all of it
+ *  synchronous, so nothing runs between the steps: (1) the Task Groups' keys IN MEMORY, their one write queued, their listeners NOT told;
+ *  (2) the grants' move — its landing tells the grants' listeners, which judge the conversation through groups that already name its new
+ *  key; (3) the Task Groups' listeners told (the board's broadcast and the re-judges); (4) the status record; (5) the To-do items. Then
+ *  ONE journal line at EVERY change the hook hears (r11407, so that the next ruling rests on a count): the old id, the new id, copy or
+ *  fork, what moved as counts, and each store that did not move by its code — never a name or a path. */
+const FOLLOW_SKIP_WORDS = { 'not a copy': 'a fork is a new conversation', 'original lives': 'the original still runs on this hub', 'new id held': 'another live conversation holds its new id', 'no change': 'the id did not change' };
+function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks = null, sessionStatus = null, userTodos = null, keyOf = null, log = (l) => console.warn(l) } = {}) {
+  const e = ev || {};
+  const mask = (x) => { try { return require('../secret-shapes.js').redactSecrets(String(x)).text; } catch { return '(an id)'; } };
+  const codeOf = (err) => String((err && err.code) || 'error').slice(0, 40);
+  const v = require('../copied-from.js').followVerdict(e, activeSessions);
+  const n = { memberships: 0, backlog: 0, log: 0, grantRows: 0, status: 0, todo: 0 }, notMoved = [];   // counts only
+  let from = null, to = null;
+  if (v.go && (tasks || sessionStatus || userTodos)) { try { from = keyOf(e.session, e.oldId); to = keyOf(e.session, e.newId); } catch (err) { notMoved.push(`the keyed stores (${codeOf(err)})`); } }
+  if (v.go) {
+    let g = null;
+    if (tasks && from && to) { try { g = tasks.rekeyConversation(from, to); n.memberships = g.memberships; n.backlog = g.backlog; n.log = g.log; } catch (err) { notMoved.push(`Task Groups (${codeOf(err)})`); } }
+    try {
+      const r = require('./grants-store.js').followConversation(e, { store: grants || require('./grants-store.js').store(), log, verdict: v });
+      if (r && r.ok) n.grantRows = Array.isArray(r.moved) ? r.moved.length : 0; else notMoved.push(`grants (${(r && r.code) || 'error'})`);
+    } catch (err) { notMoved.push(`grants (${codeOf(err)})`); }
+    if (g) { try { g.tell(); } catch { /* a listener's own throw — the store's _notify keeps its own */ } }
+    if (sessionStatus && from && to) { try { const m = sessionStatus.rekey(from, to); if (m === null) notMoved.push('status (held)'); else n.status = m || 0; } catch (err) { notMoved.push(`status (${codeOf(err)})`); } }
+    if (userTodos && from && to) { try { n.todo = userTodos.rekey(from, to) || 0; } catch (err) { notMoved.push(`To-do (${codeOf(err)})`); } }
+  }
+  const head = `[id-change] ${mask(e.oldId)} → ${mask(e.newId)} ${e.copy ? 'copy' : 'fork'}`;
+  const words = !v.go ? `nothing moved: ${FOLLOW_SKIP_WORDS[v.why] || v.why}`
+    : `moved ${n.memberships} group memberships, ${n.backlog} backlog rows, ${n.log} log lines, ${n.grantRows} grant rows, ${n.status} status records, ${n.todo} To-do items${notMoved.length ? `; not moved: ${notMoved.join(', ')}` : ''}`;
+  try { log(`${head}: ${words}`); } catch { /* said nowhere */ }
+  return { verdict: v, moved: n, notMoved };
 }
 
 /** the Task Groups' routes, mounted where server.js mounted them → { convOps } (server.js reads it later: the session list's notify
@@ -225,4 +269,4 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
   return { syncRemoteGroupCtx, ctxGroupsOf, scheduleCtxSync, remoteCtxBaseFor };
 }
 
-module.exports = { createStore, mountRoutes, ctxSync };
+module.exports = { createStore, mountRoutes, ctxSync, followIdChange };

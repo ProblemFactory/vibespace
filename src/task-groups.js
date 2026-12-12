@@ -3244,6 +3244,37 @@ class TaskGroupManager {
     return { changed, gone };
   }
 
+  /** row B-9bf6, the group half (主开发 r11403 / r11407, lane lg-vault-file): A CONVERSATION'S PLACE IN ITS TASK GROUPS FOLLOWS AN ADOPTED
+   *  ID CHANGE — every key of this file that names the conversation by its OLD session key names the new one: the groups' members
+   *  (sessions[]), the backlog's claimedBy / addedBy / resolvedBy, the Activity log's author (progress[].session). MOVED, never added
+   *  (G4): a list that already holds the new key keeps ONE entry. ONE write (_save: the store writer, urgent — the road bind takes). The
+   *  listeners are told only when the caller calls the answer's tell() (G2: the id-change hook lands the grants' move in between, so no
+   *  door judges the conversation through groups that still name its old key). The log lines already moved to a month's archive keep
+   *  the key they were written under. A HELD store refuses by name before anything moves.
+   *  → { memberships, backlog, log, ids: [group id], tell() } (counts) */
+  rekeyConversation(fromKey, toKey) {
+    this._refuseUnread('moving a conversation to its new id');
+    const out = { memberships: 0, backlog: 0, log: 0, ids: [], tell: () => { } };
+    const f = String(fromKey || ''), to = String(toKey || '');
+    if (!f || !to || f === to) return out;
+    const swap = (list) => (list.includes(to) ? list.filter((k) => k !== f) : list.map((k) => (k === f ? to : k)));
+    for (const t of Object.values(this._state.tasks)) {
+      let touched = false;
+      if (Array.isArray(t.sessions) && t.sessions.includes(f)) { t.sessions = swap(t.sessions); out.memberships++; touched = true; }
+      for (const b of Array.isArray(t.backlog) ? t.backlog : []) {
+        let row = false;
+        if (Array.isArray(b.claimedBy) && b.claimedBy.includes(f)) { b.claimedBy = swap(b.claimedBy); row = true; }
+        if (b.addedBy === f) { b.addedBy = to; row = true; }
+        if (b.resolvedBy === f) { b.resolvedBy = to; row = true; }
+        if (row) { out.backlog++; touched = true; }
+      }
+      for (const p of Array.isArray(t.progress) ? t.progress : []) if (p && p.session === f) { p.session = to; out.log++; touched = true; }
+      if (touched) { t.updatedAt = Date.now(); out.ids.push(t.id); }
+    }
+    if (out.ids.length) { this._save(); const ids = out.ids.slice(); out.tell = () => this._notify(ids); }
+    return out;
+  }
+
   /** An ARCHIVED conversation leaves every group (lane task-group-fanout; measured: 752 member keys in the lanes group,
    *  never pruned). The user-state write hook hands the archive list in; only the keys NEW since the last list are
    *  unbound (a conversation bound again after its archive stays). One still RUNNING keeps its groups until it ends —
