@@ -1,0 +1,104 @@
+{
+ "why": "B-ae8c THE JOURNAL NAMES NO PERSON (主开发 r11492 / r11494, lane bl-ci): ONE ROW A FILE of the hub's server side — its journal lines whose values carry a person-given name, BY FIELD of the closed list (scripts/test-journal-names.mjs FIELDS), and its UNSEEN count (the blind shape) — in ONE BLOCK A LANE; each lane's JOURNAL_NAMES_RATCHET [hits, unseen] only falls. A row is lowered (or removed) in the commit that cures its file; a NEW person-given line is red at once. Every row starts in lane bl-ci's block; 主开发 moves rows to their owning lanes.",
+ "rows": {
+  "bl-ci": {
+   "src/accounts.js": {
+    "conversation name/title": 1,
+    "storage (account) name": 2,
+    "unseen": 2
+   },
+   "src/attach-read.js": {
+    "unseen": 2
+   },
+   "src/exit-proxy.js": {
+    "conversation name/title": 7,
+    "machine name": 8
+   },
+   "src/hosts.js": {
+    "machine name": 7
+   },
+   "src/mounts.js": {
+    "mount name": 2
+   },
+   "src/normalizers.js": {
+    "conversation name/title": 3
+   },
+   "src/plugins/frp.js": {
+    "unseen": 1
+   },
+   "src/port-forward.js": {
+    "a folder a person chose": 1,
+    "machine name": 1
+   },
+   "src/proc-identity.js": {
+    "unseen": 1
+   },
+   "src/routes/browser.js": {
+    "unseen": 2
+   },
+   "src/secret-shapes.js": {
+    "unseen": 1
+   },
+   "src/server/boot-restore.js": {
+    "a folder a person chose": 1,
+    "conversation name/title": 5,
+    "machine name": 1
+   },
+   "src/server/browser-dialogs.js": {
+    "unseen": 1
+   },
+   "src/server/browser-logins.js": {
+    "unseen": 1
+   },
+   "src/server/channels-access.js": {
+    "unseen": 1
+   },
+   "src/server/channels-auth.js": {
+    "a person address": 3
+   },
+   "src/server/channels-engine.js": {
+    "conversation name/title": 2
+   },
+   "src/server/local-index.js": {
+    "unseen": 1
+   },
+   "src/server/mounts-plugins-wiring.js": {
+    "machine name": 3
+   },
+   "src/server/session-stdout.js": {
+    "conversation name/title": 2
+   },
+   "src/server/stdout/claude-stream-json.js": {
+    "a folder a person chose": 1
+   },
+   "src/server/usage-pool-engine.js": {
+    "a name looked up by id": 70,
+    "conversation name/title": 2,
+    "storage (account) name": 2,
+    "unseen": 4
+   },
+   "src/server/wait-watch.js": {
+    "conversation name/title": 3
+   },
+   "src/store-writer.js": {
+    "conversation name/title": 10,
+    "unseen": 3
+   },
+   "src/usage-anchors.js": {
+    "unseen": 1
+   },
+   "src/usage-hold-road.js": {
+    "machine name": 8
+   },
+   "src/ws-create.js": {
+    "a folder a person chose": 3,
+    "conversation name/title": 1
+   },
+   "src/ws-handler.js": {
+    "conversation name/title": 3,
+    "machine name": 4,
+    "unseen": 6
+   }
+  }
+ }
+}
