@@ -7,16 +7,9 @@
  },
  "rows": {
   "bl-ci": {
-   "scripts/test-client-boot.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-foryou-honest-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-integrations-ui.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-opencode-plugin.mjs": {"hub": 2, "chrome": 1},
-   "scripts/test-phone-desktop-sync.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-readings-attribution.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-roster-reset-eta.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-run-collapse-fold.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-sidebar-rail.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-split-ux.mjs": {"hub": 1, "chrome": 1}
+   "scripts/test-run-collapse-fold.mjs": {"hub": 1, "chrome": 1}
   },
   "bl-tests-a": {},
   "lg-vault-file": {},

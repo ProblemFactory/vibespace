@@ -117,6 +117,11 @@ import { createRequire } from 'node:module';
 import { freePort, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, chromeNames } from './scratch.mjs';
 import { frontState, becameFront, frontShot, bringTab } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1354)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the starts' own temp folder
+// B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-integrations-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 
@@ -182,17 +187,19 @@ fs.writeFileSync(SETTINGS_FILE, JSON.stringify({ 'channels.larkRelayUrl': '', 'c
 
 let srv = null;
 const STUB = path.join(repo, 'scripts/fixtures/channels-vendor-stub.cjs');
+// B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
 const bootServer = (extraEnv = {}) => spawn(process.execPath, ['server.js'], {
   cwd: wt, stdio: process.env.VS_DEBUG_SERVER ? 'inherit' : 'ignore',
-  env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_GDRIVE_CLIENTS: PRESETS,
+  env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_GDRIVE_CLIENTS: PRESETS,
     NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --require ${STUB}`.trim(), VS_VENDOR_STUB_DIR: stubDir, ...extraEnv },
 });
 srv = bootServer();
 
+// B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
   '--no-sandbox', '--disable-dev-shm-usage', '--window-size=375,667', '--disable-background-timer-throttling', '--force-device-scale-factor=1',
   chromeNames({ map: { 'pod-road.example.test': '127.0.0.1', 'other-name.example.test': '127.0.0.1' } }),   // lane gmail-connect-wall r3: + a page under ANOTHER name (state A from the page's own origin)   // ⑪: the page on a NAME (a browser that is not on the instance's loopback), served by this scratch server
-  `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore' });
+  `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
 
 const cleanup = () => {
   try { chrome.kill('SIGKILL'); } catch {}
@@ -1052,7 +1059,10 @@ const p2 = await newPage();
   console.log('\n⑪ a pod\'s Connect: the brand from the preset; a silent company Google preset never rides the pod\'s own address — the live block (lane gmail-connect-wall)');
   const POD = 'https://pod-road.example.test';
   srv.kill('SIGKILL'); await waitDown();
-  srv = bootServer({ VIBESPACE_PUBLIC_URL: POD, VIBESPACE_GDRIVE_CLIENTS: JSON.stringify([...JSON.parse(PRESETS), { key: 'relayco', label: 'Relay Co', clientId: 'relayco.apps.googleusercontent.com', clientSecret: 'dummy-relayco-secret-0000', relayUrl: 'https://relay.company.example.test/relay/' }]), VIBESPACE_INTEGRATIONS: JSON.stringify([{ id: 'lark', key: 'co', label: 'Company app', values: { appId: 'cli_road0001', appSecret: 'dummy-road-secret-01', brand: 'lark' } }, { id: 'slack', key: 'ws', label: 'Company Slack app', values: { clientId: '1234567890.1234567890', clientSecret: 'dummy-slack-wall-secret-1' } }]) });   // lane gmail-connect-wall r2: + a Slack company app that neither relays nor lists (E1)
+  // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the one value that held an array spread is named before the call, so the call hands
+  // an object literal with no spread (the census's parameter rule, r10083; 主开发 r11420 (a))
+  const RELAY_CLIENTS = JSON.stringify([...JSON.parse(PRESETS), { key: 'relayco', label: 'Relay Co', clientId: 'relayco.apps.googleusercontent.com', clientSecret: 'dummy-relayco-secret-0000', relayUrl: 'https://relay.company.example.test/relay/' }]);
+  srv = bootServer({ VIBESPACE_PUBLIC_URL: POD, VIBESPACE_GDRIVE_CLIENTS: RELAY_CLIENTS, VIBESPACE_INTEGRATIONS: JSON.stringify([{ id: 'lark', key: 'co', label: 'Company app', values: { appId: 'cli_road0001', appSecret: 'dummy-road-secret-01', brand: 'lark' } }, { id: 'slack', key: 'ws', label: 'Company Slack app', values: { clientId: '1234567890.1234567890', clientSecret: 'dummy-slack-wall-secret-1' } }]) });   // lane gmail-connect-wall r2: + a Slack company app that neither relays nor lists (E1)
   ok(verdictOf(await waitServer()), 'rebooted as a pod: an https address + a company Lark preset that names its brand (lark)');
   // the page on a NAME (mapped to this server): the browser is NOT on the instance's loopback, as a person's is on a pod
   ok(verdictOf(await p1.load(`http://pod-road.example.test:${PORT}/`)), 'page 1 reloaded on the pod\'s name (not the loopback)');

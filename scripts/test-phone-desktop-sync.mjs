@@ -75,6 +75,11 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePorts, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, anchored, CHROME_QUIET } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the starts' own temp folder
+// B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-phone-desktop-sync'); fs.chmodSync(SCRUB_TMP, 0o700);
 const VNC_ENV = await vncEnv(); // never the machine-global :7/5901 (test-architecture §57)
 const require = createRequire(import.meta.url);
 const { WebSocket } = require('ws');
@@ -165,7 +170,8 @@ else await (async () => {
     const DATA = path.join(wt, 'data'); fs.mkdirSync(DATA, { recursive: true });
     fs.writeFileSync(path.join(DATA, 'layouts.json'), J(fx(), null, 1));
     const [PORT] = await freePorts(1);
-    const env = { ...process.env, ...VNC_ENV, PATH: '/usr/local/bin:/usr/bin:/bin', PORT: String(PORT), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', LANG: 'C.UTF-8' };
+    // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
+    const env = { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PATH: '/usr/local/bin:/usr/bin:/bin', PORT: String(PORT), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', LANG: 'C.UTF-8' };
     const s = { PORT, DATA, journal: '' };
     const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env, stdio: ['ignore', 'pipe', 'pipe'] });
     procs.add(srv); srv.stdout.on('data', (d) => { s.journal += d; }); srv.stderr.on('data', (d) => { s.journal += d; });
@@ -183,7 +189,8 @@ else await (async () => {
   const mkPage = async (name, phone) => {
     const [CDPn] = await freePorts(1);
     const [VW, VH] = phone ? [390, 844] : [1440, 900];
-    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDPn}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--window-size=${VW},${VH}`, `--user-data-dir=${path.join(ROOT, 'chrome-' + name)}`, 'about:blank'], { stdio: 'ignore' });
+    // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
+    const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDPn}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--window-size=${VW},${VH}`, `--user-data-dir=${path.join(ROOT, 'chrome-' + name)}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
     procs.add(chrome);
     let target = null; for (let i = 0; i < 120 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDPn}/json`)).json()).find((t) => t.type === 'page'); } catch { } if (!target) await sleep(250); }
     if (!target) return null;
@@ -673,8 +680,9 @@ else await (async () => {
     const S = await startServer(fixedTree, 'fixed');
     if (!ok(verdictOf(S.up), 'the fixed-tree server booted (own data/ under ' + ROOT + ')', S.journal.slice(-600))) return;
     ok(gateOf(await D.boot(S.PORT)) && verdictOf(await P.boot(S.PORT)), 'D and P booted on the same desktop record');
-    const env = await P.ev(`({ mobile: app.isMobile, touch: app.isTouch, nav: !!app._mobileNav })`);
-    ok(gateOf(env.mobile) && gateOf(env.touch) && gateOf(env.nav) && !(await D.ev('app.isMobile')), 'P is a phone (app.isMobile AND app.isTouch, MobileNav), D is not', J(env));
+    // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): this page reading, an unrelated second `const env`, is named pageEnv (the census reads every declaration of a name)
+    const pageEnv = await P.ev(`({ mobile: app.isMobile, touch: app.isTouch, nav: !!app._mobileNav })`);
+    ok(gateOf(pageEnv.mobile) && gateOf(pageEnv.touch) && gateOf(pageEnv.nav) && !(await D.ev('app.isMobile')), 'P is a phone (app.isMobile AND app.isTouch, MobileNav), D is not', J(pageEnv));
     // a boot restores no maximize (restoreState never did) — D's person maximizes delta by a REAL title-bar double-click,
     // D's save carries it to P (which takes none of a desk's arrangement but the minimize — the layer law): the fixture's
     // maximized window is a real one on D and in the record P holds
