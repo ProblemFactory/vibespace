@@ -870,8 +870,14 @@ leg('§3 REAL ㉑ A KILL TIMER BELONGS TO ITS RUN — a service stopped, ended o
 leg('§3 REAL ㉒ A STOP DRAINS THE GROUP THE WAY AN END DOES — a pod\'s rung: the job ends on its SIGTERM, a member of its group deaf to it is killed at the grace and said (task and service)', async (ok) => {
   if (!realOf('prlimit')) { skip++; ok.say('  - SKIP the pod-stop leg: no prlimit here'); return; }
   const DEAF = ['sh', '-c', '(trap "" TERM; exec sleep 30) >/dev/null 2>&1 & echo "left $!"; echo ready; exec sleep 30'];
-  const one = async (kind) => {
+  // 主开发 r11378 / r11379: THIS LEG JUDGES THE WRAPPER's OWN END (its exit record, its words), so the engine's backstop (the grace plus
+  // one second: 1.3 s here) is a HANG GUARD in it and the leg waits for that end by its fact. On a runner whose scan for what left the
+  // group runs to its 250 ms bound (a stop's drain makes it three times), the backstop met the wrapper before its end (the 442 hosted
+  // proof, at load 2). The backstop itself is judged where it is the subject (㉑'s new run, the wedged wrappers). `backstopMs` 0 = the
+  // red below: the race the runner met, placed
+  const one = async (kind, { backstopMs = 30000 } = {}) => {
     const E = engineIn(scratch())({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 300 } });
+    E._killStepMs = () => backstopMs;
     const j = E.jobs.get(E.create({ kind, name: `deaf-left-${kind}`, cmd: { argv: DEAF }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await fact(() => ready(j), 'the job\'s «ready» before the leg acts (wait 4 of 10)');
     const pid = leftPids(j)[0], pg = E._readStamp(j).pid;
@@ -883,12 +889,14 @@ leg('§3 REAL ㉒ A STOP DRAINS THE GROUP THE WAY AN END DOES — a pod\'s rung:
     try { process.kill(-pg, 'SIGKILL'); } catch { } try { process.kill(pid, 'SIGKILL'); } catch { } // a RED run's survivor never outlives the suite
     return out;
   };
-  const [T, S] = await Promise.all([one('task'), one('service')]);
+  const [T, S, Rb] = await Promise.all([one('task'), one('service'), one('task', { backstopMs: 0 })]);
   ok(!T.survived && T.ex.stop === 'SIGTERM' && T.ex.left && T.ex.left.n === 1 && T.ex.left.force === true && T.run.cause === 'interrupted' && T.snap.run.endWords === 'the job left 1 process running — it was stopped by force; to keep a daemon, run it as a service job' && journal(T.E, T.j, /it was stopped by force; to keep a daemon/),
     `a task: the deaf member is gone when its wrapper ends — exit.json left ${JSON.stringify(T.ex.left)}, «${T.snap.run.endWords}» (ef0012b5 and b8d2a3a0: it survived the stop for ever, no left, no forced)`, { survived: T.survived, left: T.ex.left, forced: T.ex.forced });
   ok(!S.survived && S.ex.left && S.ex.left.kept === true && S.ex.left.cleared > 0 && /^it left 1 process running — stopped at \d\d:\d\d$/.test(S.snap.run.endWords || '') && S.j.state === 'down',
     `a service: what it kept is its own, stopped WITH it — recorded the way an end records it (kept, by identity) and «${S.snap.run.endWords}» (ef0012b5: it survived, unsaid)`, { survived: S.survived, left: S.ex.left, end: S.snap.run.endWords });
-  stopEngine(T.E); stopEngine(S.E);
+  ok(!Rb.ex.left && /^stopped by force: it did not end on SIGTERM in 0\.3 s — its process group was killed$/.test(Rb.snap.run.endWords || ''),
+    `RED (the engine's backstop at a placed early instant — the race the 442 runner met): the wrapper ended by the engine's group kill before its own end, no left in its exit record, the engine's words «${Rb.snap.run.endWords}»`, { left: Rb.ex.left, end: Rb.snap.run.endWords });
+  stopEngine(T.E); stopEngine(S.E); stopEngine(Rb.E);
 });
 
 leg('§3 REAL ㉓ THE RECORD SAYS WHAT IT COULD NOT SEE — a process that left the job\'s group (setsid) on a pod\'s rung: a task\'s said, not stopped; a service keeps it and its stop stops it', async (ok) => {
