@@ -483,74 +483,36 @@ try {
   await P1.evalJs(`app.openSessionProps(${J(K)}); true`);
   const hRow = `.session-history-list .session-history-item`;
   check('its history lists the entry with the words', verdictOf(await P1.waitFor(`[...document.querySelectorAll(${J(hRow)})].some((r) => r.textContent.includes(${J(MARK)}))`, 8000)));
-  // 主开发 r10438 / r10444 (the train's hosted run 48196695233, its first try): the right-click opened NO menu (its items []) and the next
-  // check found no row at that instant; the rows were back later. The window's history list is emptied and fetched again («Loading
-  // history…») at every broadcast after its 300 ms settle (src/lib/session-props.js render), and the check had seen the rows ONCE,
-  // right-clicked with no look at whether the row still stood, and read the menu once after a fixed 150 ms. So: the row is found
-  // again in each attempt, waited on to STAND (two looks a frame apart that agree, the row under its own point: scratch.mjs's still
-  // look), marked, right-clicked there, and the menu's entry is waited on as a FACT (MENU_MS). A row the list redrew under the press
-  // (its mark gone) is an attempt NOT FORMED, said by name and tried again (at most 3); three with no standing row are a counted SKIP.
-  // The press itself is the suite's own one site (pressAt): scratch.mjs's stillPresser presses the left button only, and this row's
-  // right-click went through that site before (test-still-press ⑤ counts it: the ledger's row 1 stands)
+  // 主开发 r11337 (5) / r11438 (lane bl-tests-chrome): the window's history is ONE list for the window's life, its rows patched by their
+  // record and never emptied, and a row under the pointer, the focus or its open menu is held until it is left (src/lib/session-props.js,
+  // r10600 / r10732). No press here can meet a row the list redrew, so the two NOT FORMED loops are gone (r10438's right-click, r11318's
+  // door; on the release line they stay, its window still empties the list). The row is found by its words and waited on to STAND (the
+  // still look: the window's own open may still be laying it out), pressed at its point, and its menu waited on as a FACT; a menu that
+  // does not open is a cross again. The press is the suite's one coordinate site (pressAt: test-still-press ⑤'s ledger row 1)
   const MENU_MS = 3000, STAND_MS = 4000;
-  const rowAt = `[...document.querySelectorAll(${J(hRow)})].find((r) => r.textContent.includes(${J(MARK)}))`;
-  let hIdx = -1, menuSeen = null, formed = false;
-  for (let k = 0; k < 3 && !formed; k++) {
-    hIdx = await P1.evalJs(`[...document.querySelectorAll(${J(hRow)})].findIndex((r) => r.textContent.includes(${J(MARK)}))`);
-    const target = `${hRow}:nth-child(${hIdx + 1}) .session-history-reason`;
-    let prev = null, look = null, stood = false; const t0 = Date.now();
-    while (hIdx >= 0 && Date.now() - t0 < STAND_MS) { look = await P1.evalJs(stillLookSource(target)); if (stillVerdict(prev, look) === 'press') { stood = true; break; } prev = look; await sleep(40); }
-    if (!stood) { console.log(`  · attempt ${k + 1}: NOT FORMED — the history row did not stand within ${STAND_MS} ms (index ${hIdx}; under its point: ${look && look.under})`); await P1.waitFor(`!!${rowAt}`, 8000); continue; }
-    await P1.evalJs(`(() => { const r = ${rowAt}; if (r) r.dataset.vsPressMark = '1'; return !!r; })()`);
-    await pressAt(P1, look.x, look.y, 'right');
-    const has = await P1.waitFor(`[...document.querySelectorAll('.context-menu .context-menu-item')].some((e) => e.textContent === 'Clear content…')`, MENU_MS);
-    const kept = await P1.evalJs(`!!document.querySelector('${hRow}[data-vs-press-mark]')`);
-    if (!has && !kept) { console.log(`  · attempt ${k + 1}: NOT FORMED — the list was redrawn under the press (the row it marked is gone): tried again`); await dropMenu(P1); await P1.waitFor(`!!${rowAt}`, 8000); continue; }
-    formed = true; menuSeen = has ? true : await menuLabels(P1);
-  }
-  if (!formed) skip(`(not formed, counted): a right-click on the history row — in 3 attempts the row never stood through a press (the list redrawn at each broadcast)`);   // 主开发 r10616: the suite's own count
-  else check('a right-click on it offers "Clear content…" (the row stood through the press; the entry waited on as a fact)', menuSeen === true, menuSeen);
+  const standing = async (sel) => { let prev = null, look = null; const t0 = Date.now(); while (Date.now() - t0 < STAND_MS) { look = await P1.evalJs(stillLookSource(sel)); if (stillVerdict(prev, look) === 'press') return look; prev = look; await sleep(40); } return null; };
+  const hasClear = `[...document.querySelectorAll('.context-menu .context-menu-item')].some((e) => e.textContent === 'Clear content…')`;
+  const hIdx = await P1.evalJs(`[...document.querySelectorAll(${J(hRow)})].findIndex((r) => r.textContent.includes(${J(MARK)}))`);
+  const rowSel = `${hRow}:nth-child(${hIdx + 1})`, hMore = `${rowSel} .session-history-more`;
+  const look = hIdx >= 0 ? await standing(`${rowSel} .session-history-reason`) : null;
+  if (look) await pressAt(P1, look.x, look.y, 'right');
+  const menuSeen = !!look && (await P1.waitFor(hasClear, MENU_MS)) === true;
+  check('a right-click on it offers "Clear content…" (the row stood; the entry waited on as a fact)', menuSeen === true, { index: hIdx, stood: !!look, labels: await menuLabels(P1) });
   await dropMenu(P1);
-  // 主开发 r11318 (the release 2.369.441's own hosted run, its first try at load 0.9 to 1.7, three crosses: the right-click above, THE
-  // VISIBLE DOOR, the sentence): THE DOOR took its row at ONE instant, by an index read before it (the hover, a fixed 250 ms, ONE read of
-  // the ⋯'s opacity, the ⋯ found by that index), while the list is emptied and fetched again («Loading history…») at every
-  // active-sessions poll (5 s) and every broadcast, after its 300 ms settle (src/lib/session-props.js). A redraw at that instant crosses
-  // the door (that run's detail: no ⋯ there, null), and the sentence after it (no clear was made). So the door goes the right-click's
-  // road: its row is found again by its words in each attempt, waited on to STAND (the still look), marked, the pointer rested on it,
-  // and the ⋯'s showing and the menu's entry are each waited on as a FACT (MENU_MS). A row the list redrew under the door before its
-  // dialog opened (its mark gone) is an attempt NOT FORMED, said by name and tried again (at most 3). Three are a counted SKIP, and the
-  // two reads of the clear are counted skips with it: no clear was made. A door that fails while its row still stands (the mark kept)
-  // met no redraw: it reads red
-  const markedRow = `${hRow}[data-vs-door-mark]`, hMore = `${markedRow} .session-history-more`;
-  let door = null;
-  for (let k = 0; k < 3 && !door; k++) {
-    const i = await P1.evalJs(`[...document.querySelectorAll(${J(hRow)})].findIndex((r) => r.textContent.includes(${J(MARK)}))`);
-    let prev = null, look = null, stood = false; const t0 = Date.now();
-    while (i >= 0 && Date.now() - t0 < STAND_MS) { look = await P1.evalJs(stillLookSource(`${hRow}:nth-child(${i + 1})`)); if (stillVerdict(prev, look) === 'press') { stood = true; break; } prev = look; await sleep(40); }
-    if (!stood) { console.log(`  · door attempt ${k + 1}: NOT FORMED — the history row did not stand within ${STAND_MS} ms (index ${i}; under its point: ${look && look.under})`); await P1.waitFor(`!!${rowAt}`, 8000); continue; }
-    await P1.evalJs(`(() => { document.querySelectorAll('[data-vs-door-mark]').forEach((x) => x.removeAttribute('data-vs-door-mark')); const r = ${rowAt}; if (r) r.dataset.vsDoorMark = '1'; return !!r; })()`);
-    const s = { hovered: false, shown: false, pressed: false, menu: false, picked: false, dialog: false };
-    s.hovered = (await hover(P1, markedRow)) === true;
-    s.shown = s.hovered && (await P1.waitFor(`(() => { const b = document.querySelector(${J(hMore)}); return !!b && getComputedStyle(b).opacity === '1'; })()`, MENU_MS)) === true;
-    s.pressed = s.shown && (await press(P1, hMore)) === true;
-    s.menu = s.pressed && (await P1.waitFor(`[...document.querySelectorAll('.context-menu .context-menu-item')].some((e) => e.textContent === 'Clear content…')`, MENU_MS)) === true;
-    s.picked = s.menu && (await pickMenu(P1, 'Clear content…')) === true;
-    s.dialog = s.picked && (await P1.waitFor(`!!document.getElementById('record-clear-dialog')`, 3000)) === true;
-    const kept = await P1.evalJs(`!!document.querySelector(${J(markedRow)})`);
-    if (!s.dialog && !kept) { console.log(`  · door attempt ${k + 1}: NOT FORMED — the list was redrawn under the door (the row it marked is gone; its steps ${J(s)}): tried again`); await dropMenu(P1); await P1.waitFor(`!!${rowAt}`, 8000); continue; }
-    door = s;
-  }
-  if (!door) {   // 主开发 r10616: each in the suite's own count
-    skip(`(not formed, counted): THE VISIBLE DOOR on the history row — in 3 attempts the list was redrawn under it each time`);
-    skip(`(not formed, counted): the history row and the "Now" line read the sentence — no clear was made (the door never formed)`);
-    skip(`(not formed, counted): …a cleared row offers no ⋯ — no clear was made (the door never formed)`);
-  } else {
-    const ds = door.dialog ? await dialogState(P1) : null;
-    check('THE VISIBLE DOOR: the row carries a ⋯ (shown under the pointer, verify r2) → its menu → "Clear content…" → the dialog → cleared (the row stood; its ⋯ and its menu waited on as facts)', door.dialog === true && !!ds && !!ds.rows[0] && ds.rows[0].words === `“waiting on the ${MARK} reply”` && verdictOf(await confirmIt(P1)),
-      { steps: door, words: ds && ds.rows[0] ? ds.rows[0].words : null, more: await P1.evalJs(`(() => { const b = document.querySelector(${J(hMore)}); return b ? { op: getComputedStyle(b).opacity, text: b.textContent } : null; })()`) });
-    check('the history row and the "Now" line read the sentence (the window re-rendered from the broadcast)', verdictOf(await P1.waitFor(`![...document.querySelectorAll('.session-props, .window')].some((w) => w.textContent.includes(${J(MARK)})) && [...document.querySelectorAll(${J(hRow)})].some((r) => r.textContent.includes(${J(CT)}))`, 6000)), await P1.evalJs(`[...document.querySelectorAll(${J(hRow)})].map((r) => r.textContent)`));
-    check('…a cleared row offers no ⋯ (nothing left to clear)', verdictOf(await P1.evalJs(`[...document.querySelectorAll(${J(hRow)})].filter((r) => r.textContent.includes(${J(CT)})).every((r) => !r.querySelector('.session-history-more'))`)));
-  }
+  // THE VISIBLE DOOR: the same row, the pointer rested on it, its ⋯'s showing and its menu each waited on as a fact
+  const steps = { stood: false, hovered: false, shown: false, pressed: false, menu: false, picked: false, dialog: false };
+  steps.stood = hIdx >= 0 && !!(await standing(rowSel));
+  steps.hovered = steps.stood && (await hover(P1, rowSel)) === true;
+  steps.shown = steps.hovered && (await P1.waitFor(`(() => { const b = document.querySelector(${J(hMore)}); return !!b && getComputedStyle(b).opacity === '1'; })()`, MENU_MS)) === true;
+  steps.pressed = steps.shown && (await press(P1, hMore)) === true;
+  steps.menu = steps.pressed && (await P1.waitFor(hasClear, MENU_MS)) === true;
+  steps.picked = steps.menu && (await pickMenu(P1, 'Clear content…')) === true;
+  steps.dialog = steps.picked && (await P1.waitFor(`!!document.getElementById('record-clear-dialog')`, 3000)) === true;
+  const ds = steps.dialog ? await dialogState(P1) : null;
+  check('THE VISIBLE DOOR: the row carries a ⋯ (shown under the pointer, verify r2) → its menu → "Clear content…" → the dialog → cleared (the row stood; its ⋯ and its menu waited on as facts)', steps.dialog === true && !!ds && !!ds.rows[0] && ds.rows[0].words === `“waiting on the ${MARK} reply”` && verdictOf(await confirmIt(P1)),
+    { steps, words: ds && ds.rows[0] ? ds.rows[0].words : null, more: await P1.evalJs(`(() => { const b = document.querySelector(${J(hMore)}); return b ? { op: getComputedStyle(b).opacity, text: b.textContent } : null; })()`) });
+  check('the history row and the "Now" line read the sentence (the window re-rendered from the broadcast)', verdictOf(await P1.waitFor(`![...document.querySelectorAll('.session-props, .window')].some((w) => w.textContent.includes(${J(MARK)})) && [...document.querySelectorAll(${J(hRow)})].some((r) => r.textContent.includes(${J(CT)}))`, 6000)), await P1.evalJs(`[...document.querySelectorAll(${J(hRow)})].map((r) => r.textContent)`));
+  check('…a cleared row offers no ⋯ (nothing left to clear)', verdictOf(await P1.evalJs(`[...document.querySelectorAll(${J(hRow)})].filter((r) => r.textContent.includes(${J(CT)})).every((r) => !r.querySelector('.session-history-more'))`)));
   await shot(P1, 'session-props-history-cleared', '.window:has(.session-history-list)');
 
   // ── ⑤ the Background Work panel ──

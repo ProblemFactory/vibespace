@@ -529,12 +529,12 @@ const SIG_ROWS = {
   'app.openBrowserReplay': "a person's press (no value drawn)",
   'app.openJobs': "a person's press (no value drawn)",
   'app.restartConversationInPlace': "a person's press (no value drawn)",
+  'app.showBillingSwitcher': "a person's press — «Switch billing…» under a held conversation's note (r11432: slice 1a's, met by the move; no value drawn)",
   'app.showBrowserProfilePicker': "a person's press (no value drawn)",
   'app.wm': 'the window manager: the draw sets its title through it (no value read)',
   'helper:mountMayUse': '«What it may use» repaints its own section on its own subscription',
   'helper:settingsDoor': 'a door to a setting: its words are fixed (no value read)',
   'helper:startBarOf': "the «At its start» section reads the chat view's status bar: its own event (vs-start-facts) draws the window",
-  'sidebar._allSessions': "findSession()'s source: the row it finds is in the signature whole (but its turn, never drawn)",
   'sidebar._getSessionStateKey': "the row's key (a fact of the row, covered)",
   'sidebar._showSessionStatusPopover': "a person's press (no value drawn)",
   'sidebar._taskBind': "a person's press (the write comes back as tasks-updated, its groups covered)",
@@ -595,6 +595,74 @@ const sigCensus = (src) => {
     ok(SP_SRC.split(pin).length === 2, `r10732 ${name}`);
     ok(!SP_SRC.replace(pin, cut).includes(pin), `NEGATIVE CONTROL: cutting it ("${pin.slice(0, 40)}…") fails the pin`);
   }
+}
+
+// r11337 (a) (lane bl-tests-chrome, 主开发 r11337 / r11438): THE ROW'S FIELDS. Of the conversation's row the signature takes only the
+// fields THE DRAW READS (SIG_FIELDS): its own s.<field>, and those of each helper it hands the row whole — read from THAT helper's
+// source (ROW_HELPERS), never a list kept by hand. A field read with no place in SIG_FIELDS is red; a field there that no read carries
+// is red; a callee handed the row whole that is neither a row helper here nor a read the census above rows or covers (a press, a value
+// the signature carries) nor the status road is red by name. (The row whole moved at every carried fact the window never draws — a
+// working conversation's `todo`, several a turn — and drew the window whole each time.)
+const ROW_HELPERS = {   // a callee handed the row whole → [its file, the start of its body, the line that ends it]: its reads of `s`
+  startBarOf: ['src/lib/session-props.js', 'function startBarOf(', '\n}\n'],
+  browserSessionsCount: ['src/lib/session-props.js', 'function browserSessionsAsk(', '\n}\n'],   // it hands the row to browserSessionsAsk: these are its reads
+  filesSwitchModel: ['src/lib/file-checkpoints-words.js', 'export function switchModel(', '\n}\n'],
+  'app.browserPinSummaryHtml': ['src/lib/browser-profile-picker.js', 'App.prototype.browserPinSummaryHtml = function (s) {', '\n  };\n'],
+};
+// a field of the row the window reads for a road of its OWN, never a whole draw: it must stay OUT of the signature (red if put in)
+const ROW_FIELD_ROWS = { todo: "the «Agent steps» list's own signal (r11438): the settle asks the steps again ALONE when it moves (a working conversation's step) — never a whole draw" };
+const ROW_PASS_ROWS = { nowHtml: "the status record's own road (sidebar.getSessionStatus — a status of this conversation repaints the Now line in place)" };
+const ROW_READ_RE = /\bs\??\.([A-Za-z_$][\w$]*)/g;
+const rowCensus = (src, readFile = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')) => {
+  const s0 = src.indexOf('export function openSessionProps('), s1 = src.indexOf('  // Debounced (audit round-2', s0);
+  const body = src.slice(s0, s1), v0 = body.indexOf('  const viewSig = () => {'), v1 = body.indexOf('\n  };', v0);
+  const fm = /const SIG_FIELDS = \[([^\]]*)\]/.exec(body);
+  if (s0 < 0 || s1 < 0 || v0 < 0 || v1 < 0 || !fm) return { fields: [], reads: [], uncovered: ['(the census cannot find the window, its signature or SIG_FIELDS)'], dead: [], unknownPasses: [], helpers: {}, rowedInSig: [], deadFieldRows: [] };
+  const fields = [...fm[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const draw = (body.slice(body.indexOf(') {\n') + 3, v0) + body.slice(v1)).replace(/\/\/[^\n]*/g, '').replace(/const SIG_FIELDS = \[[^\]]*\];/, '');
+  const reads = new Set([...draw.matchAll(ROW_READ_RE)].map((m) => m[1]));
+  const passes = new Set();
+  for (const m of draw.matchAll(/([A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)*)\??\.?\(\s*(?:[^()]*?,\s*)?s\s*[,)]/g)) passes.add(m[1].replace(/\?\./g, '.').replace(/^app\.sidebar\./, 'sidebar.'));
+  for (const m of draw.matchAll(/([A-Za-z_$][\w$]*)\(\s*\{\s*s\s*[,}]/g)) passes.add(m[1]);
+  const helpers = {}, unknownPasses = [];
+  // a helper DEFINED INSIDE the window (fillSteps, nowHtml…): its body is in the draw's own text, so its reads of the row are counted there
+  const inWindow = new Set([...body.matchAll(/\bconst ([A-Za-z_$][\w$]*) = (?:async )?\(/g), ...body.matchAll(/\bfunction ([A-Za-z_$][\w$]*)\(/g)].map((m) => m[1]));
+  for (const c of [...passes].sort()) {
+    if (ROW_HELPERS[c]) {
+      const [rel, start, endAt] = ROW_HELPERS[c], text = readFile(rel), i = text.indexOf(start), j = i < 0 ? -1 : text.indexOf(endAt, i);
+      if (i < 0 || j < 0) { unknownPasses.push(`${c} (its body not found in ${rel})`); continue; }
+      const hr = [...text.slice(i, j).replace(/\/\/[^\n]*/g, '').matchAll(ROW_READ_RE)].map((m) => m[1]);
+      helpers[c] = [...new Set(hr)].sort(); for (const f of hr) reads.add(f);
+    } else if (c in ROW_PASS_ROWS || /^(app|sidebar)\./.test(c) || inWindow.has(c)) { /* the census above rows or covers every app.* / sidebar.* read; a window helper's reads are the draw's */ }
+    else unknownPasses.push(c);
+  }
+  return { fields, reads: [...reads].sort(), uncovered: [...reads].filter((f) => !fields.includes(f) && !(f in ROW_FIELD_ROWS)).sort(), dead: fields.filter((f) => !reads.has(f)), unknownPasses, helpers,
+    rowedInSig: fields.filter((f) => f in ROW_FIELD_ROWS), deadFieldRows: Object.keys(ROW_FIELD_ROWS).filter((f) => !reads.has(f)) };
+};
+{
+  const SP_REL = 'src/lib/session-props.js', SP_SRC = fs.readFileSync(path.join(ROOT, SP_REL), 'utf8');
+  const r0 = rowCensus(SP_SRC);
+  console.log(`    the row's fields the draw reads: ${r0.reads.length} (${Object.keys(r0.helpers).length} helpers handed the row whole: ${Object.entries(r0.helpers).map(([k, v]) => `${k} ${v.length}`).join(', ')})`);
+  ok(r0.reads.length >= 20 && r0.uncovered.length === 0 && r0.dead.length === 0 && r0.unknownPasses.length === 0, `r11337 (a): the signature takes of the row EXACTLY the fields the draw reads (${r0.fields.length}) — none read without a place, none placed without a read, every callee handed the row whole known`, { uncovered: r0.uncovered, dead: r0.dead, unknownPasses: r0.unknownPasses });
+  ok(r0.rowedInSig.length === 0 && r0.deadFieldRows.length === 0, 'r11438: a field read for a road of its own (todo: the steps list) stays OUT of the signature, and no such row outlives its read', { rowedInSig: r0.rowedInSig, deadFieldRows: r0.deadFieldRows });
+  ok(!r0.fields.includes('todo') && !r0.fields.includes('turn'), 'r11337 (a): the carried facts the window never draws (todo — a working conversation\'s steps, several a turn — and turn) move nothing');
+  const SIG_LINE = /const SIG_FIELDS = \[[^\]]*\];/.exec(SP_SRC)[0];
+  const DRAW_AT = '    const rHost = s.host || null;\n    const rTransport';
+  ok(SP_SRC.split(DRAW_AT).length === 2 && SP_SRC.split(SIG_LINE).length === 2, 'control: the plants\' line and the field list are each in the window once');
+  const p1 = rowCensus(SP_SRC.replace(DRAW_AT, '    const zz = s.zzPlanted;\n' + DRAW_AT));
+  ok(verdictOf(p1.uncovered.includes('zzPlanted')), 'NEGATIVE CONTROL: a new field of the row read in the draw with no place in the signature is red by name', p1.uncovered);
+  const p2 = rowCensus(SP_SRC.replace(SIG_LINE, SIG_LINE.replace("'cpuNice', ", '')));
+  ok(verdictOf(p2.uncovered.includes('cpuNice')), 'NEGATIVE CONTROL: a field the draw reads cut from the signature (cpuNice) is red by name', p2.uncovered);
+  const p3 = rowCensus(SP_SRC.replace(SIG_LINE, SIG_LINE.replace("['agentKind', ", "['turn', 'agentKind', ")));
+  ok(verdictOf(p3.dead.includes('turn')), 'NEGATIVE CONTROL: a field no read carries put back in the signature (turn) is red by name', p3.dead);
+  const p6 = rowCensus(SP_SRC.replace(SIG_LINE, SIG_LINE.replace("['agentKind', ", "['todo', 'agentKind', ")));
+  ok(verdictOf(p6.rowedInSig.includes('todo')), 'NEGATIVE CONTROL (r11438): the steps\' own signal put in the signature (todo — a whole draw at each step again) is red by name', p6.rowedInSig);
+  const p4 = rowCensus(SP_SRC.replace(DRAW_AT, '    const zz = zzRowHelper(s);\n' + DRAW_AT));
+  ok(verdictOf(p4.unknownPasses.includes('zzRowHelper')), 'NEGATIVE CONTROL: a new helper handed the row whole that the census does not know is red by name', p4.unknownPasses);
+  const FW = 'src/lib/file-checkpoints-words.js', FW_SRC = fs.readFileSync(path.join(ROOT, FW), 'utf8'), FW_AT = 'export function switchModel(';
+  ok(FW_SRC.split(FW_AT).length === 2, 'control: the files switch\'s helper is in its module once');
+  const p5 = rowCensus(SP_SRC, (rel) => (rel === FW ? FW_SRC.replace(/(export function switchModel\([^\n]*\n)/, '$1  const zz = s.zzHelperRead;\n') : fs.readFileSync(path.join(ROOT, rel), 'utf8')));
+  ok(verdictOf(p5.uncovered.includes('zzHelperRead')), 'NEGATIVE CONTROL: a new read of the row inside a helper handed it whole (the files switch\'s) is red by name — the helper\'s own source is read', p5.uncovered);
 }
 
 // verify r5 (LOW, seen by the client census): the arrival toast ON SCREEN kept the item's words for its whole life (up to the
