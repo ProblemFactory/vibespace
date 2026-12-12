@@ -303,6 +303,8 @@ const SESSION_FIELDS = {
   _putbackBelt:        { owner: 'stdout', persisted: null,      note: "the session's last Stop put-backs [{version, prefix}] (bounded 4, src/queue-putback.js noteBelt) — ws-handler's drafts state-set keeps the prefix in front of a client set whose basedOn is below that version (it never saw the put-back; lane stop-refills-composer). In memory only: the draft itself persists in drafts.json" },
   _codexThreadBaseline: { owner: 'ws',    persisted: null,      note: 'codex thread listing baseline for capture' },
   _captureReservedThreadId: { owner: 'ws', persisted: null,     note: 'codex reserved thread id during create' },
+  _codexPicking:       { owner: 'ws',     persisted: null,      note: 'B-7e2d: the folder-and-time picker still runs (a remote host, no procfs) — the refusal says «not matched yet» (codex-session-store codexIdWhy)' },
+  _codexCaptureEnded:  { owner: 'ws',     persisted: null,      note: 'B-7e2d: that picker ended without a match — the refusal names the true way out (a hub restart, or Terminate and Resume)' },
 };
 
 // Per-session config keys that are NOT a live-session field (the resume carrier census above):

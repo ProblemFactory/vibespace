@@ -63,7 +63,8 @@ async function resolveWrapperFilesAsync(BUFFERS_DIR, id, sockPath, { procDir = '
 }
 const SIDECAR_FACTS_MS = 5000;   // r6050: the attach's streaming backstop — past this, «unreadable sidecar heals nothing», as before
 /** r6050: THE STREAMING BACKSTOP's FACTS for an attach (ws-handler's reconcileAttachStreaming): the sidecar's `streaming` and its mtime,
- *  read OFF the loop and bounded → {streaming, mtimeMs} | null (unread, unparsable, or not within boundMs: the backstop then heals
+ *  read OFF the loop and bounded → {streaming, mtimeMs, pid, pidStart, pidBoot} | null (the wrapper's own birth as it recorded it: B-7e2d's
+ *  witness of a terminal codex conversation's own process reads it here, never a read of its own) (unread, unparsable, or not within boundMs: the backstop then heals
  *  nothing, exactly as an unreadable sidecar did) */
 async function readSidecarFacts(BUFFERS_DIR, id, sockPath, { boundMs = SIDECAR_FACTS_MS, procDir = '/proc', fsp = fs.promises } = {}) {
   let t = null;
@@ -71,7 +72,7 @@ async function readSidecarFacts(BUFFERS_DIR, id, sockPath, { boundMs = SIDECAR_F
     const wf = await resolveWrapperFilesAsync(BUFFERS_DIR, id, sockPath, { procDir, fsp });
     const st = await fsp.stat(wf.sidecar);
     const sc = JSON.parse(await fsp.readFile(wf.sidecar, 'utf-8'));
-    return { streaming: sc.streaming, mtimeMs: st.mtimeMs };
+    return { streaming: sc.streaming, mtimeMs: st.mtimeMs, pid: sc.pid, pidStart: sc.pidStart, pidBoot: sc.pidBoot };   // B-7e2d: and the wrapper's own birth, from the same read
   })().catch(() => null);
   const r = await Promise.race([read, new Promise((res) => { t = setTimeout(() => res(null), Math.max(0, boundMs)); })]);
   if (t) clearTimeout(t);

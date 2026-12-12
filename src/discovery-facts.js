@@ -533,24 +533,37 @@ function listOpenCodexRolloutPaths({ sessionsDir } = {}) {
   const root = sessionsDir || path.join(require('os').homedir(), '.codex', 'sessions');
   const out = new Set();
   if (process.platform === 'linux' && fs.existsSync('/proc/self')) {
-    let procEntries = [];
-    try { procEntries = fs.readdirSync('/proc', { withFileTypes: true }); } catch { return [...out]; }
-    for (const entry of procEntries) {
-      if (!entry.isDirectory() || !/^\d+$/.test(entry.name)) continue;
-      const pid = entry.name;
-      if (!isCliProcess(pid, 'codex')) continue;
-      let fds = [];
-      try { fds = fs.readdirSync(`/proc/${pid}/fd`); } catch { continue; }
-      for (const fd of fds) {
-        let target = '';
-        try { target = fs.readlinkSync(`/proc/${pid}/fd/${fd}`); } catch { continue; }
-        if (!target.startsWith(root) || !CODEX_ROLLOUT_RE.test(path.basename(target))) continue;
-        out.add(target);
-      }
-    }
+    walkCodexRolloutFds(root, { held: (pid, paths) => { for (const p of paths) out.add(p); } });
     return [...out];
   }
   return listOpenRolloutPathsViaLsof(root);
+}
+
+/** THE ONE fd WALK OF THE CODEX CLIs on a procfs (B-7e2d: its two readers walk alike, once each — listOpenCodexRolloutPaths and
+ *  listOpenCodexRolloutHolders): for each process the CLI predicate calls codex, `before(pid)` (a falsy answer skips it), then its fd
+ *  links — the rollouts it holds under `root` handed to `held(pid, paths, mark)` with `before`'s answer. false when /proc cannot be
+ *  listed (nothing handed). */
+function walkCodexRolloutFds(root, { before = null, held }) {
+  let procEntries = [];
+  try { procEntries = fs.readdirSync('/proc', { withFileTypes: true }); } catch { return false; }
+  for (const entry of procEntries) {
+    if (!entry.isDirectory() || !/^\d+$/.test(entry.name)) continue;
+    const pid = entry.name;
+    if (!isCliProcess(pid, 'codex')) continue;
+    const mark = before ? before(pid) : true;
+    if (!mark) continue;
+    let fds = [];
+    try { fds = fs.readdirSync(`/proc/${pid}/fd`); } catch { continue; }
+    const paths = [];
+    for (const fd of fds) {
+      let target = '';
+      try { target = fs.readlinkSync(`/proc/${pid}/fd/${fd}`); } catch { continue; }
+      if (!target.startsWith(root) || !CODEX_ROLLOUT_RE.test(path.basename(target))) continue;
+      paths.push(target);
+    }
+    held(pid, paths, mark);
+  }
+  return true;
 }
 
 /** The no-/proc rung of listOpenCodexRolloutPaths (macOS/BSD ssh hosts), NAMED
@@ -627,6 +640,52 @@ function listOpenRolloutPathsViaLsof(root) {
 const CODEX_TID_RE = /rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl(?:\.zst)?$/i;
 const CODEX_ROLLOUT_RE = /^rollout-.*\.jsonl(?:\.zst)?$/i;
 const codexThreadIdOf = (fp) => { const m = CODEX_TID_RE.exec(String(fp || '')); return m ? m[1] : null; };
+
+/** B-7e2d (主开发 r11456): WHO HOLDS EACH OPEN ROLLOUT — the open-rollout walk's facts WITH the process that holds each, so the hub
+ *  tells a conversation's OWN thread by its process, never by its folder or its clock. Per rollout held by a codex CLI (the same
+ *  predicate and the same fd filter as listOpenCodexRolloutPaths): { path, threadId, pid, start, boot, chain, kind } — the holder's
+ *  identity in proc-identity's birth form ('l' + /proc/<pid>/stat field 22, the token every wrapper records for itself at its start,
+ *  under `boot`, this box's boot id), its ancestors nearest first (each { pid, start }, read in the same walk, at most `maxHops`; an
+ *  ancestor whose stat cannot be read ends the chain), THE IDENTITY BRACKETING THE FACT (主开发 r11466: the holder's start is read
+ *  BEFORE its fd links and again AFTER — a start that changed between them, or a process gone, drops that process's rows: a number
+ *  that changed hands between the two reads never carries another process's rollout), and the thread's own kind BY ITS OWN HEAD (classifyCodexThread's agentKind of
+ *  the session_meta whose id is the file's: 'primary' | 'subagent' | 'review'; null = that head could not be read). Linux procfs only:
+ *  NULL where there is no process file system — the lsof rung names no lineage on this base (a named limit, never «none held»). It
+ *  reads each process's stat (through proc-identity), its fd links (the one walk above, shared with the open-rollout walk), the CLI
+ *  predicate's own argv read and the held rollout's head: no process's environment. */
+const HOLDER_HEAD_BYTES = 262144;   // adapters/codex THREAD_META_HEAD_BYTES: the session_meta line carries the instructions
+function listOpenCodexRolloutHolders({ sessionsDir, maxHops = 8, statOf: statRead = null } = {}) {   // statOf: a suite's stand-in reader of one process's stat
+  const PI = require('./proc-identity');   // the identity's one reader (its stat, the boot id): this module adds no read of its own
+  if (process.platform !== 'linux' || !PI.hasProc()) return null;
+  const root = sessionsDir || path.join(require('os').homedir(), '.codex', 'sessions');
+  const boot = PI.bootToken();
+  const statOf = statRead || ((pid) => { const r = PI.statRest(pid); return r && r[19] ? { ppid: Number(r[1]) || 0, start: 'l' + r[19] } : null; });
+  const kindOf = (fp, tid) => {
+    try {
+      for (const line of String(readHeadText(fp, HOLDER_HEAD_BYTES) || '').split('\n')) {
+        if (!line.includes('"session_meta"')) continue;
+        let r; try { r = JSON.parse(line); } catch { continue; }
+        const p = r && r.type === 'session_meta' ? r.payload : null;
+        if (!p || (tid && String(p.id || '').toLowerCase() !== String(tid).toLowerCase())) continue;   // a sub-agent's rollout carries a COPY of its parent's meta
+        return classifyCodexThread(p).agentKind || null;
+      }
+    } catch { }
+    return null;
+  };
+  const out = [];
+  walkCodexRolloutFds(root, {
+    before: (pid) => statOf(pid),   // the identity BEFORE its open files are read
+    held: (pid, paths, first) => {
+      if (!paths.length) return;
+      const me = statOf(pid);   // …and AFTER: the same process, or nothing of it
+      if (!me || me.start !== first.start) return;
+      const chain = [];
+      for (let p = me.ppid, d = 0; p > 1 && d < maxHops; d++) { const st = statOf(p); if (!st) break; chain.push({ pid: p, start: st.start }); p = st.ppid; }
+      for (const fp of new Set(paths)) { const threadId = codexThreadIdOf(fp); out.push({ path: fp, threadId, pid: Number(pid), start: me.start, boot, chain, kind: kindOf(fp, threadId) }); }
+    },
+  });
+  return out;
+}
 
 /** "is this pid actually claude" — the PID-reuse verification the local sweep
  *  has had for years and the daemon snapshot's lock scan never had.
@@ -1014,6 +1073,6 @@ module.exports = {
   // S3 (codex facts + zstd rollouts)
   deriveCodexSessionName, nameFromCodexUserLine,
   // codex thread classification (2026-09-24): ONE rule for local/daemon/ssh
-  classifyCodexThread, formatCodexRoleLabel, deriveCodexAgentName, codexAgentFieldsFromScTokens, codexMetaFromAgentFields, codexScTokensFromHead, SC_KEYS, listOpenCodexRolloutPaths, listOpenRolloutPathsViaLsof, LSOF_BUDGET_MS, isCliProcess, CODEX_TID_RE, CODEX_ROLLOUT_RE, codexThreadIdOf,
+  classifyCodexThread, formatCodexRoleLabel, deriveCodexAgentName, codexAgentFieldsFromScTokens, codexMetaFromAgentFields, codexScTokensFromHead, SC_KEYS, listOpenCodexRolloutPaths, listOpenRolloutPathsViaLsof, listOpenCodexRolloutHolders, LSOF_BUDGET_MS, isCliProcess, CODEX_TID_RE, CODEX_ROLLOUT_RE, codexThreadIdOf,
   ZSTD_SUPPORTED, ZSTD_MAGIC, isZstPath, isZstBuffer, zstdDecompressFrames, zstdDecompressHead, readHeadText,
 };

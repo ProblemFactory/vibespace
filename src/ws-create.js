@@ -2273,9 +2273,63 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             });
           }
 
-          if (typeof SP.threadBaseline === 'function' && !session.backendSessionId) {
+          // B-7e2d (主开发 r11456): A LOCAL TERMINAL codex conversation learns its thread BY ITS OWN PROCESS — the rollout its CLI (a
+          // descendant of this conversation's wrapper, proven by number AND start) holds open — never by its folder or its clock, and
+          // with no end while it lives without an id: codex writes its rollout at the FIRST PROMPT, however late (tonight's 26 minutes).
+          // CHAT MODE never guesses: its stream names its thread (codex-events). The folder-and-time picker stays only where no witness
+          // can be read — a remote host (it reads only THIS machine's rollouts) and a machine with no process file system.
+          const adoptCodexThread = (threadId, matched) => {
+              const m = matched || {};
+              session._captureReservedThreadId = threadId || null;
+              session.backendSessionId = threadId || session.backendSessionId;
+              session.claudeSessionId = null;
+              require('./server/sent-record.js').adoptFor(session);   // B-9a2e part 2: an id report — a send made before the thread was matched follows it
+              if (m.name) session.name = m.name;
+              if (m.cwd) session.cwd = m.cwd;
+              if (m.sourceKind) session.sourceKind = m.sourceKind;
+              if (m.agentKind) session.agentKind = m.agentKind;
+              if (m.agentRole != null) session.agentRole = m.agentRole || '';
+              if (m.agentNickname != null) session.agentNickname = m.agentNickname || '';
+              if (m.parentThreadId !== undefined) session.parentThreadId = m.parentThreadId || null;
+
+              writeSessionMeta(sockName, {
+                ...(readSessionMeta(sockName) || {}), // preserve keys not re-listed (agentToken/taskId/accountId)
+                name: session.name,
+                cwd: session.cwd,
+                backend: session.backend,
+                backendSessionId: session.backendSessionId,
+                claudeSessionId: session.claudeSessionId,
+                sourceKind: session.sourceKind,
+                agentKind: session.agentKind,
+                agentRole: session.agentRole,
+                agentNickname: session.agentNickname,
+                parentThreadId: session.parentThreadId,
+                forkedFrom: session.forkedFrom || null,
+                permissionMode: session._permissionMode || null,
+                effort: session._effort || null,
+                modelOrigin: session._modelOrigin || null,
+                effortOrigin: session._effortOrigin || null,
+                outputStyle: session._outputStyle || null,
+                fileCheckpoints: session._fileCheckpointsFacts || null,
+                createdAt: session.createdAt,
+                webuiSessionId: id,
+                mode: sessionMode,
+              }, { durable: true, whole: true });   // r3141: a whole record from the live conversation (restates a torn one)
+              delete session._codexThreadBaseline;
+              delete session._captureReservedThreadId;
+              delete session._codexPicking;
+              broadcastActiveSessions();
+          };
+          const codexStore = typeof SP.threadBaseline === 'function' ? require('./codex-session-store') : null;
+          const codexWitness = !!codexStore && !session.backendSessionId && sessionMode !== 'chat' && !session.host && codexStore.witnessReadable();
+          if (codexWitness) {
+            codexStore.armCodexWitness({ id, session, activeSessions, wrapperOf: () => require('./server/wrapper-files.js').readSidecarFacts(BUFFERS_DIR, id, null).then(codexStore.birthOfSidecar),   // this create's own sidecar (no resolver walk), off the loop
+              onAdopt: (threadId) => adoptCodexThread(threadId, codexStore.keptThreadEntryOf(threadId)) });
+          } else if (codexStore && !session.backendSessionId && sessionMode !== 'chat') {
+            session._codexPicking = true;   // the refusal says «not matched yet» while it runs (codex-session-store codexIdWhy)
             const tryCapture = (attempts) => {
-              if (attempts <= 0 || !activeSessions.has(id)) return;
+              if (!activeSessions.has(id)) return;
+              if (attempts <= 0) { delete session._codexPicking; if (!session.backendSessionId) session._codexCaptureEnded = true; return; }   // its true way out, said
 
               const matched = pickCodexThreadCandidate({
                 activeSessions,
@@ -2286,47 +2340,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 pathLib: path,
               });
 
-              if (matched) {
-                session._captureReservedThreadId = matched.backendSessionId || matched.sessionId || null;
-                session.backendSessionId = matched.backendSessionId || matched.sessionId || session.backendSessionId;
-                session.claudeSessionId = null;
-                require('./server/sent-record.js').adoptFor(session);   // B-9a2e part 2: an id report — a send made before the thread was matched follows it
-                if (matched.name) session.name = matched.name;
-                if (matched.cwd) session.cwd = matched.cwd;
-                if (matched.sourceKind) session.sourceKind = matched.sourceKind;
-                if (matched.agentKind) session.agentKind = matched.agentKind;
-                if (matched.agentRole != null) session.agentRole = matched.agentRole || '';
-                if (matched.agentNickname != null) session.agentNickname = matched.agentNickname || '';
-                if (matched.parentThreadId !== undefined) session.parentThreadId = matched.parentThreadId || null;
-
-                writeSessionMeta(sockName, {
-                  ...(readSessionMeta(sockName) || {}), // preserve keys not re-listed (agentToken/taskId/accountId)
-                  name: session.name,
-                  cwd: session.cwd,
-                  backend: session.backend,
-                  backendSessionId: session.backendSessionId,
-                  claudeSessionId: session.claudeSessionId,
-                  sourceKind: session.sourceKind,
-                  agentKind: session.agentKind,
-                  agentRole: session.agentRole,
-                  agentNickname: session.agentNickname,
-                  parentThreadId: session.parentThreadId,
-                  forkedFrom: session.forkedFrom || null,
-                  permissionMode: session._permissionMode || null,
-                  effort: session._effort || null,
-                  modelOrigin: session._modelOrigin || null,
-                  effortOrigin: session._effortOrigin || null,
-                  outputStyle: session._outputStyle || null,
-                  fileCheckpoints: session._fileCheckpointsFacts || null,
-                  createdAt: session.createdAt,
-                  webuiSessionId: id,
-                  mode: sessionMode,
-                }, { durable: true, whole: true });   // r3141: a whole record from the live conversation (restates a torn one)
-                delete session._codexThreadBaseline;
-                delete session._captureReservedThreadId;
-                broadcastActiveSessions();
-                return;
-              }
+              if (matched) { adoptCodexThread(matched.backendSessionId || matched.sessionId || null, matched); return; }
 
               setTimeout(() => tryCapture(attempts - 1), 1500);
             };

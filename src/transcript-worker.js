@@ -329,6 +329,15 @@ function runOp(op, payload = {}) {
       for (const p of listOpenCodexRolloutPaths({ sessionsDir: CODEX_SESSIONS_DIR })) { const t = codexThreadIdOf(p); if (t) ids.add(t); }
       return { result: [...ids] };
     }
+    case 'codexRolloutHolders': {
+      // B-7e2d (主开发 r11456): the open-rollout walk WITH each rollout's holder, its ancestors and its thread's kind — the witness of
+      // a conversation's OWN thread (codex-session-store ownThreadOf). Off the loop as the open-rollout walk is: on the MAIN thread
+      // (the pool down) it answers null = not known, never the whole process walk on the loop; null too with no process file system
+      if (isMainThread) return { result: null };
+      const { listOpenCodexRolloutHolders } = require('./discovery-facts');
+      const { CODEX_SESSIONS_DIR } = _codex();
+      return { result: listOpenCodexRolloutHolders({ sessionsDir: CODEX_SESSIONS_DIR }) };
+    }
     case 'locate': {
       // lane layout-stopped-window r2: does a conversation have a transcript HERE — its harness descriptor's own
       // `store.locate(id, cwd)` (claude: the path rule, then the projects scan; codex: the rollout walk), run where a walk may

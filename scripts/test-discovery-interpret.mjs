@@ -332,5 +332,148 @@ if (fs.existsSync('/proc/self')) {
   fs.rmSync(home, { recursive: true, force: true });
 } else { console.log('  · SKIP the process-identity twin: /proc absent'); }
 
+// ── B-7e2d (主开发 r11452 / r11456): A CONVERSATION'S OWN THREAD, BY ITS PROCESS — real stand-in processes only (a `codex`
+// symlink to node is the CLI by argv[0]; a node «wrapper» spawns it), the product's own walk (discovery-facts
+// listOpenCodexRolloutHolders), judgement (codex-session-store ownThreadOf / ownedThreads / assembleCodexThreads) and capture
+// (armCodexWitness over a stand-in clock). No real codex. ──
+if (fs.existsSync('/proc/self')) {
+  console.log('B-7e2d: a terminal codex conversation\'s own thread, by its process');
+  const D7 = require(REPO + '/src/discovery-facts.js');
+  const CS = require(REPO + '/src/codex-session-store.js');
+  const WF = require(REPO + '/src/server/wrapper-files.js');   // the wrapper's birth: its sidecar read OFF the loop by the existing reader (readSidecarFacts)
+  const home7 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-b7e2d-'));
+  const sess7 = path.join(home7, '.codex', 'sessions'), day7 = path.join(sess7, '2026', '12', '12');
+  fs.mkdirSync(day7, { recursive: true });
+  fs.mkdirSync(path.join(home7, 'bin'), { recursive: true });
+  const codex7 = path.join(home7, 'bin', 'codex');
+  fs.symlinkSync(process.execPath, codex7);
+  const FOLDER = '/work/a-folder-many-share';
+  const tid = (n) => `7e2d0000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const rp = (n) => path.join(day7, `rollout-2026-12-12T08-00-${String(n).padStart(2, '0')}-${tid(n)}.jsonl`);
+  const meta = (n, kind) => ({ id: tid(n), cwd: FOLDER, timestamp: '2026-12-12T08:00:00Z', ...(kind === 'subagent' ? { thread_source: 'subagent', source: { subagent: { thread_spawn: { parent_thread_id: tid(3), depth: 1 } } } } : { source: 'cli' }) });
+  const write = (n, kind = 'primary') => { fs.writeFileSync(rp(n), JSON.stringify({ type: 'session_meta', payload: meta(n, kind) }) + '\n'); return rp(n); };
+  const boot7 = (() => { try { return fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(); } catch { return ''; } })();
+  const birth = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return 'l' + s.slice(s.lastIndexOf(')') + 2).split(' ')[19]; } catch { return ''; } };
+  const sleep7 = (ms) => new Promise((r) => setTimeout(r, ms));
+  // a stand-in WRAPPER: once its go-file appears it opens each listed rollout and spawns a stand-in CODEX holding them (fd 3…)
+  const WRAP = "const fs=require('fs'),{spawn}=require('child_process');const [go,codex,...files]=process.argv.slice(1);const t=setInterval(()=>{if(!fs.existsSync(go))return;clearInterval(t);const fds=files.map((f)=>fs.openSync(f,'r'));spawn(codex,['-e','setTimeout(()=>{},600000)'],{stdio:['ignore','ignore','ignore',...fds]});},50);setTimeout(()=>{},600000);";
+  const procs7 = [];
+  const wrapper = (name, files) => { const go = path.join(home7, 'go-' + name); const p = spawn(process.execPath, ['-e', WRAP, go, codex7, ...files], { stdio: 'ignore' }); procs7.push(p); return { p, go, name }; };
+  const sidecarOf = async (w) => { let b = ''; for (let i = 0; i < 200 && !(b = birth(w.p.pid)); i++) await sleep7(25); const f = path.join(home7, w.name + '.json'); fs.writeFileSync(f, JSON.stringify({ pid: w.p.pid, pidStart: b, pidBoot: boot7 })); return f; };
+  const walk = () => D7.listOpenCodexRolloutHolders({ sessionsDir: sess7 });
+  const heldUntil = async (ids) => { const t0 = Date.now(); let h = []; while (Date.now() - t0 < 15000) { h = walk() || []; if (ids.every((t) => h.some((x) => x.threadId === t))) return h; await sleep7(50); } return h; };
+  // a stand-in clock for the capture's schedule: timers run in order of their time; every try's promise chain is let settle
+  const clockOf = () => { const c = { t: 0, q: [] };
+    c.now = () => c.t; c.schedule = (fn, ms) => { const e = { at: c.t + ms, fn }; c.q.push(e); return { unref() { } }; };
+    c.runUntil = async (T) => { for (;;) { c.q.sort((a, b) => a.at - b.at); const e = c.q[0]; if (!e || e.at > T) break; c.q.shift(); c.t = e.at; e.fn(); for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); } c.t = Math.max(c.t, T); };
+    return c; };
+  try {
+    // ① THE LATE ROLLOUT (tonight's shape): the capture is armed at the create; ninety seconds pass with no rollout (codex writes it
+    //    at the FIRST PROMPT); then the CLI writes it and holds it — adopted at the next try, by its own process; one journal line at
+    //    the minute, one at the adoption, the two ids only
+    const wA = wrapper('A', [rp(1)]), sideA = await sidecarOf(wA);
+    let cache = null; const holdersA = async () => cache || (cache = walk());   // the product keeps its walk 10 s: a stale answer here, renewed at the prompt
+    const runScene = async ({ schedule, holders } = {}) => {
+      const c = clockOf(), s = { backend: 'codex', mode: 'terminal' }, act = new Map([['wA', s]]), logs = [];
+      let adopted = null;
+      CS.armCodexWitness({ id: 'wA', session: s, activeSessions: act, wrapperOf: () => WF.readSidecarFacts(home7, 'A', null).then(CS.birthOfSidecar), onAdopt: (t) => { adopted = t; s.backendSessionId = t; },
+        holdersAsync: holders ? holders(c) : holdersA, log: (l) => logs.push(l), schedule: schedule ? schedule(c) : c.schedule, now: c.now });
+      return { c, s, logs, got: () => adopted };
+    };
+    const A = await runScene();
+    await A.c.runUntil(90000);
+    const before = { adopted: A.got(), witness: A.s._codexWitness, waits: A.logs.filter((l) => /a minute in/.test(l)).length, why: CS.codexIdWhy(A.s) };
+    if (!fs.existsSync(rp(1))) write(1);
+    fs.writeFileSync(wA.go, '');
+    await heldUntil([tid(1)]);
+    cache = null;
+    await A.c.runUntil(A.c.t + 31000);
+    const adoptLines = A.logs.filter((l) => /adopted/.test(l));
+    ok(before.adopted === null && before.witness === 'waiting' && before.waits === 1 && before.why === CS.CID_NOT_MATCHED && A.got() === tid(1) && A.s._codexWitness === undefined
+       && adoptLines.length === 1 && adoptLines[0].includes(tid(1)) && adoptLines[0].includes('wA') && !A.logs.some((l) => l.includes(home7) || l.includes(FOLDER)),
+      `B-7e2d ①: a rollout written 90 s after the create (the first prompt) is ADOPTED by the conversation's own process — the capture still armed at 90 s, ONE line at the minute, ONE at the adoption (the two ids, no name, no path); meanwhile the refusal says «not matched yet» (${JSON.stringify({ before, got: A.got(), logs: A.logs })})`);
+    // RED: the release's bound — forty tries, 1.5 s apart, then nothing — over the same walk, blind until the first prompt at 90 s
+    //      (A's rollout is held by now: the walk answers nothing before the clock reaches it)
+    { let tries = 0; const R = await runScene({ schedule: (c) => (fn) => (tries++ < 40 ? c.schedule(fn, 1500) : null), holders: (c) => async () => (c.t >= 90000 ? walk() : []) });
+      await R.c.runUntil(90000); await R.c.runUntil(R.c.t + 600000);
+      ok(R.got() === null, `RED (the release's bound — forty tries 1.5 s apart, then nothing): the same conversation never learns its id (${tries} tries)`); }
+    // ② TWO CONVERSATIONS AND A STRANGER IN ONE FOLDER, a sub-agent's rollout and a CLI holding two of its own: each adopts ITS OWN
+    write(2); write(3); write(4, 'subagent'); write(5); write(6); write(7);
+    const wB = wrapper('B', [rp(2)]), wC = wrapper('C', [rp(3), rp(4)]), wE = wrapper('E', [rp(5), rp(6)]);
+    const sideB = await sidecarOf(wB), sideC = await sidecarOf(wC), sideE = await sidecarOf(wE);
+    for (const w of [wB, wC, wE]) fs.writeFileSync(w.go, '');
+    const sfd = fs.openSync(rp(7), 'r'); const stranger = spawn(codex7, ['-e', 'setTimeout(()=>{},600000)'], { stdio: ['ignore', 'ignore', 'ignore', sfd] }); fs.closeSync(sfd); procs7.push(stranger);
+    const H = await heldUntil([tid(1), tid(2), tid(3), tid(4), tid(5), tid(6), tid(7)]);
+    const birth7 = async (name) => CS.birthOfSidecar(await WF.readSidecarFacts(home7, name, null));   // off the loop (主开发 r11466), the existing reader
+    const bA = await birth7('A'), bB = await birth7('B'), bC = await birth7('C'), bE = await birth7('E');
+    ok(!!bA && bA.pid === wA.p.pid && /^l\d+$/.test(bA.start) && bA.boot === boot7 && [sideA, sideB, sideC, sideE].every((f) => fs.existsSync(f)), 'B-7e2d (H1): the wrapper\'s birth comes from its own sidecar through the existing off-loop reader (src/server/wrapper-files.js readSidecarFacts): its number, its start token, its boot');
+    const v = { A: CS.ownThreadOf(bA, H), B: CS.ownThreadOf(bB, H), C: CS.ownThreadOf(bC, H), E: CS.ownThreadOf(bE, H) };
+    const kinds = Object.fromEntries(H.map((h) => [h.threadId.slice(-1), h.kind]));
+    ok(v.A.threadId === tid(1) && v.B.threadId === tid(2) && v.C.threadId === tid(3) && !v.E.threadId && JSON.stringify((v.E.ambiguous || []).sort()) === JSON.stringify([tid(5), tid(6)])
+       && kinds['4'] === 'subagent' && kinds['7'] === 'primary' && !Object.values(v).some((x) => x.threadId === tid(7)),
+      `B-7e2d ②: two conversations and a stranger in ONE folder — each adopts the thread its OWN process holds (A, B); beside a sub-agent's rollout the one that is no sub-agent's by its own head (C); a CLI holding two of its own adopts NOTHING (E: which is the conversation's cannot be told); the stranger's thread is nobody's (${JSON.stringify({ v, kinds })})`);
+    ok(H.every((h) => h.boot === boot7 && /^l\d+$/.test(h.start) && Array.isArray(h.chain) && h.chain.length >= 1 && h.chain.every((a) => /^l\d+$/.test(a.start))) && D7.listOpenCodexRolloutPaths({ sessionsDir: sess7 }).length === new Set(H.map((h) => h.path)).size,
+      'B-7e2d (H1, H10): every holder carries its identity (the birth token, the boot) and its ancestors with theirs — the walk holds exactly the rollouts the open-rollout walk holds (one predicate, one filter)');
+    // H1 (主开发 r11466): THE IDENTITY BRACKETS THE FACT — a holder whose start differs between the read BEFORE its fd links and the
+    //    read AFTER carries no row (a number that changed hands between the reads never carries another process's rollout)
+    const victim = H.find((h) => h.threadId === tid(2)).pid;
+    const realStat = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); const r = s.slice(s.lastIndexOf(')') + 2).split(' '); return r[19] ? { ppid: Number(r[1]) || 0, start: 'l' + r[19] } : null; } catch { return null; } };
+    const flipper = () => { const seen = new Map(); const f = (pid) => { const st = realStat(pid); if (Number(pid) !== victim || !st) return st; const k = (seen.get(Number(pid)) || 0) + 1; seen.set(Number(pid), k); return k === 2 ? { ...st, start: 'l' + (Number(st.start.slice(1)) + 7) } : st; }; f.seen = seen; return f; };
+    const flipA = flipper(), Hb = D7.listOpenCodexRolloutHolders({ sessionsDir: sess7, statOf: flipA });
+    const dfSrc = fs.readFileSync(REPO + '/src/discovery-facts.js', 'utf8');
+    const cut7 = (src, from, end) => { const a = src.indexOf(from), b = src.indexOf(end, a); return src.slice(a, b + end.length); };
+    const holdersSrc = (src) => cut7(src, 'function walkCodexRolloutFds(', '\n  return true;\n}\n') + cut7(src, 'const HOLDER_HEAD_BYTES = ', '\n  return out;\n}\n');
+    const PIreq = (id) => (id === './proc-identity' ? require(REPO + '/src/proc-identity.js') : require(id));
+    const liftHolders = (src) => new Function('fs', 'path', 'require', 'isCliProcess', 'readHeadText', 'classifyCodexThread', 'codexThreadIdOf', 'CODEX_ROLLOUT_RE', holdersSrc(src) + '\nreturn listOpenCodexRolloutHolders;')(fs, path, PIreq, D7.isCliProcess, D7.readHeadText, D7.classifyCodexThread, D7.codexThreadIdOf, D7.CODEX_ROLLOUT_RE);
+    const unbracketed = liftHolders(dfSrc.replace('      if (!me || me.start !== first.start) return;\n', '      if (!me) return;\n'));
+    const flipB = flipper(), Hr = unbracketed({ sessionsDir: sess7, statOf: flipB });
+    ok(flipA.seen.get(victim) === 2 && !Hb.some((h) => h.pid === victim) && Hb.some((h) => h.threadId === tid(3)) && Hr.some((h) => h.pid === victim && h.threadId === tid(2)),
+      `B-7e2d (H1, 主开发 r11466): the holder's identity brackets its open files — a start that differs between the read before its fd links and the read after drops that process's rows (B's), the others stand; RED (the start read only after): the row stands under a number that changed hands (${JSON.stringify({ reads: flipA.seen.get(victim), kept: Hb.length, red: Hr.filter((h) => h.pid === victim).length })})`);
+    // H1: A REUSED NUMBER ADOPTS NOTHING — the wrapper's pid with another start
+    const forged = { ...bB, start: 'l' + (Number(bB.start.slice(1)) + 1) };
+    const csSrc = fs.readFileSync(REPO + '/src/codex-session-store.js', 'utf8');
+    const liftOwn = (src) => new Function(src.slice(src.indexOf('const birthTicks = '), src.indexOf('/** A live LOCAL codex conversation the hub started')) + '\nreturn ownThreadOf;')();
+    const pidOnly = liftOwn(csSrc.replace('&& a.start === w.start)', ')'));
+    ok(!CS.ownThreadOf(forged, H).threadId && pidOnly(forged, H).threadId === tid(2), 'B-7e2d (H1): a wrapper\'s number with another start adopts NOTHING — RED (a lineage by the number alone): the forged record takes B\'s thread');
+    const anyKind = liftOwn(csSrc.replace("mine.filter((h) => h.kind === 'primary')", 'mine.filter((h) => true)'));
+    ok(JSON.stringify((anyKind(bC, H).ambiguous || []).sort()) === JSON.stringify([tid(3), tid(4)]), 'B-7e2d (H2): RED (the kind not read): C\'s sub-agent rollout cannot be told from its own — nothing adopted, though its own head says which');
+    // RED: the release's folder-and-time picker (src/ws-handler.js pickCodexThreadCandidate, lifted and run) gives A a NEIGHBOUR's thread
+    const wsh = fs.readFileSync(REPO + '/src/ws-handler.js', 'utf8');
+    const pickSrc = wsh.slice(wsh.indexOf('function normalizeComparablePath(pathLib, value) {'), wsh.indexOf('// Async exec that KEEPS execFileSync'));
+    const listing = [1, 2, 3, 5, 6, 7].map((n) => ({ backendSessionId: tid(n), sessionId: tid(n), cwd: FOLDER, startedAt: n === 1 ? 90000 : 1000 + n }));
+    const pick = new Function('listCodexThreads', 'spawnOf', pickSrc + '\nreturn pickCodexThreadCandidate;')(() => listing, () => ({ threadBaseline() { } }));
+    const picked = pick({ activeSessions: new Map(), webuiSessionId: 'wA', cwd: FOLDER, createdAt: 1, baselineThreadIds: null, pathLib: path });
+    ok(!!picked && picked.backendSessionId !== tid(1), `RED (the release's picker, by folder and time): conversation A, created first in a folder many share, is given ${picked && picked.backendSessionId} — a neighbour's thread, never its own`);
+    // ③ THE OPEN THREAD OF A HUB CONVERSATION IS NEVER «EXTERNAL» — before its id is known it is drawn as that conversation; the
+    //    stranger's still reads external
+    const metas = [2, 7].map((n) => ({ threadId: tid(n), cwd: FOLDER, updatedAt: 1000 + n, name: 'thread ' + n, agentKind: 'primary' }));
+    const live = new Map([['wB', { backend: 'codex', mode: 'terminal', name: 'B', _ownWrapper: bB }]]);
+    const open = new Set(H.map((h) => h.threadId));
+    const rows = CS.assembleCodexThreads({ metas, mergedThreadIds: [] }, { activeSessions: live, openThreadIds: open, owned: CS.ownedThreads(live, H) });
+    const rowOf = (rs, n) => rs.find((r) => r.backendSessionId === tid(n)) || {};
+    ok(rowOf(rows, 2).status === 'live' && rowOf(rows, 2).webuiId === 'wB' && rowOf(rows, 7).status === 'external',
+      `B-7e2d ③: the thread B's own process holds is drawn as conversation B (live, its window) before B's id is known — never an External twin; the stranger's reads external (${JSON.stringify(rows.map((r) => [r.backendSessionId.slice(-1), r.status, r.webuiId]))})`);
+    const rows0 = CS.assembleCodexThreads({ metas, mergedThreadIds: [] }, { activeSessions: live, openThreadIds: open });
+    ok(rowOf(rows0, 2).status === 'external', 'RED (the release\'s listing, no witness): conversation B\'s own open thread is drawn EXTERNAL — the conversation «stands twice»');
+    // ④ THE REFUSAL'S WORDS, BY THE MODE AND THE STATE (H8), and the wiring (H3, H4)
+    const why = (s) => CS.codexIdWhy(s);
+    const ar = fs.readFileSync(REPO + '/src/agent-routes.js', 'utf8'), wc = fs.readFileSync(REPO + '/src/ws-create.js', 'utf8');
+    ok(why({ backend: 'codex', mode: 'terminal', _codexWitness: 'waiting' }) === CS.CID_NOT_MATCHED && why({ backend: 'codex', mode: 'terminal', _codexPicking: true }) === CS.CID_NOT_MATCHED
+       && why({ backend: 'codex', mode: 'terminal', _codexCaptureEnded: true }) === CS.CID_NOT_MATCHABLE && why({ backend: 'codex', mode: 'chat', _codexCaptureEnded: true }) === null
+       && why({ backend: 'codex', mode: 'terminal' }) === null && why({ backend: 'codex', mode: 'terminal', backendSessionId: 'x', _codexWitness: 'waiting' }) === null
+       && !/first turn/.test(CS.CID_NOT_MATCHED + CS.CID_NOT_MATCHABLE) && /why: codexIdWhyOf\(s\) \|\| NO_CID_YET/.test(ar),
+      'B-7e2d (H8): a terminal codex conversation\'s refusal says what is true — not matched yet while its capture runs; the true way out once a capture with no witness ended; never «after its first turn» (its turns name no id); chat, a conversation with its id, and one no codex capture marked keep their own sentence');
+    ok(/const codexWitness = !!codexStore && !session\.backendSessionId && sessionMode !== 'chat' && !session\.host && codexStore\.witnessReadable\(\);/.test(wc)
+       && /\} else if \(codexStore && !session\.backendSessionId && sessionMode !== 'chat'\) \{/.test(wc) && (wc.match(/pickCodexThreadCandidate\(\{/g) || []).length === 1,
+      'B-7e2d (H3, H4): the create arms the WITNESS for a local terminal conversation where a process file system can be read; the folder-and-time picker runs only where none can (a remote host, no procfs); CHAT MODE never guesses (its stream names its thread)');
+  } finally {
+    const PI7 = require(REPO + '/src/proc-identity.js');   // the stand-in codex children are grandchildren: ended through an identity, never a bare number
+    const last = walk() || [];
+    for (const h of last) if (String(h.path).startsWith(sess7)) { try { PI7.signalIdentity({ pid: h.pid, starttime: Number(String(h.start).slice(1)), bootId: h.boot }, 'SIGKILL'); } catch { } }
+    for (const p of procs7) { try { p.kill('SIGKILL'); } catch { } }
+    try { fs.rmSync(home7, { recursive: true, force: true }); } catch { }
+  }
+}
+
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
