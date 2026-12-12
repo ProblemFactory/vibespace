@@ -32,6 +32,28 @@
  *   field keys   {key, item, field, value: <value> | null}   — one field of the item's object; an emptied item is removed
  */
 const SET_KEYS = Object.freeze(['starredSessions', 'archivedSessions', 'archivedFolders']);
+/** THE FOLDER SETS' KEY (the machine rename's U1, 主开发 r11346): a folder of another machine is keyed by the machine's ID and the
+ *  BARE folder — `<host id>::<path>` — never by the machine's NAME, so a renamed machine keeps its archived, collapsed and expanded
+ *  folders. A folder of this hub is its bare path. The list's label «<name>: <path>» (src/lib/sidebar.js) is drawn, never a key:
+ *  `bareFolder` takes the label off (the rule of src/lib/utils.js stripCwdHostLabel), `folderKeyOf` makes the key from a row's
+ *  `host` and `cwd`, `folderSetKey` turns a STORED key of the old form (`<host id>::<name>: <path>`) into the new one — the
+ *  one-shot move (src/server/migrations.js 2026-12-folder-set-keys) and every later write (src/routes/persistence.js) both. */
+const HOST_LABEL_RE = /^[^/~]+: (?=[/~])/;
+function bareFolder(cwd) { const s = String(cwd == null ? '' : cwd); const m = s.match(HOST_LABEL_RE); return m ? s.slice(m[0].length) : s; }
+function folderKeyOf(host, cwd) { const f = bareFolder(cwd) || '(unknown)'; return host ? `${host}::${f}` : f; }
+function folderSetKey(key) {
+  const s = String(key == null ? '' : key), i = s.indexOf('::');
+  return i > 0 && !s.slice(0, i).includes('/') ? s.slice(0, i + 2) + bareFolder(s.slice(i + 2)) : s;   // a local path holding '::' is no machine's
+}
+/** an OLD collapsed / expanded key of this page (the label itself, «<name>: <path>», kept in localStorage) → the new key, by the machines
+ *  list: the ONE machine of that name ⇒ `<id>::<path>`; none or several ⇒ the key as it was (it then matches no folder and is dropped
+ *  by nothing — a fold state, never data). `hosts` = the /api/hosts rows. */
+function legacyFolderKey(key, hosts) {
+  const s = String(key == null ? '' : key), m = s.match(/^([^/~]+): ([/~].*)$/);
+  if (!m || s.includes('::')) return s;
+  const same = (Array.isArray(hosts) ? hosts : []).filter((h) => h && h.id && h.name === m[1]);
+  return same.length === 1 ? `${same[0].id}::${m[2]}` : s;
+}
 const VALUE_KEYS = Object.freeze(['customNames', 'sessionModes']);
 const MEMBER_KEYS = Object.freeze(['sessionGroups', 'groupFolders']);   // a group → its conversations / its folders
 const FIELD_KEYS = Object.freeze(['sessionConfigs']);                    // a conversation → {model, effort, permission, …}
@@ -631,7 +653,10 @@ function parseRequest(batches) {
     if (!Array.isArray(ops) || !ops.length) { problem = 'a batch carries a non-empty list of ops'; code = 'no-ops'; }
     else if (ops.length > MAX_OPS_PER_BATCH) { problem = `${ops.length} ops in one batch — the bound is ${MAX_OPS_PER_BATCH} (a page splits a larger act into parts)`; code = 'too-many-ops'; }
     else for (let k = 0; k < ops.length && !problem; k++) { const why = opRefusal(ops[k], vbs[k]); if (why) { problem = `op ${k}: ${why.error}`; code = why.code; } }
-    list.push({ id: b.batch, seq: id.seq, age: Math.max(0, Number(b.age) || 0), ops: problem ? [] : ops, problem, code, digest: problem ? null : digestOf(ops) });
+    // the machine rename's U1: an archived folder's item of the OLD form (a page loaded before the update) is judged and applied in
+    // the new one — so such a page's un-archive meets the stored key (folderSetKey; nothing else of an op is touched)
+    const kept = problem ? [] : ops.map((op) => (op && op.key === 'archivedFolders' && typeof op.item === 'string' && folderSetKey(op.item) !== op.item ? { ...op, item: folderSetKey(op.item) } : op));
+    list.push({ id: b.batch, seq: id.seq, age: Math.max(0, Number(b.age) || 0), ops: kept, problem, code, digest: problem ? null : digestOf(kept) });
     total += problem ? 0 : ops.length;   // (a batch refused on its own counts nothing: it is refused by name, the others judged)
     if (!problem) for (const x of vss) if (typeof x === 'number') values += x;
     if (values > MAX_REQUEST_VALUE_CHARS) return bad(`the request carries more than ${MAX_REQUEST_VALUE_CHARS} characters of values — a page sends the oldest that fit, the rest at their answer`, 'too-large-values');
@@ -1189,4 +1214,4 @@ function createSync({ send, setTimer = setTimeout, clearTimer = clearTimeout, on
   };
 }
 
-module.exports = { lifeStart, pastLife, KEYS, SET_KEYS, VALUE_KEYS, MEMBER_KEYS, FIELD_KEYS, REV_KEY, EPOCH_KEY, FACTS_KEY, CLOCK_KEY, MAX_VALUE_DEPTH, SERVER_KEYS, WIRE_KEYS, MAX_OPS_PER_BATCH, MAX_OPS_PER_REQUEST, FACT_MAX, MAX_VALUE_CHARS, ITEM_MAX, SLOT_MAX, MAX_GROUP_MEMBERS, MAX_WHOLE_MOVES, MAX_REQUEST_VALUE_CHARS, digestOf, tombSlotOf, MAX_BODY_BYTES, MAX_BATCH_BYTES, MAX_ACT_AGE_MS, PREV_MAX, SEND_TIMEOUT_MS, RETRY_MS, PROBES_MAX, NOT_TAKEN_WAIT_MS, IN_FLIGHT_MAX, kindOf, revOf, epochOf, utf8Length, viewOf, personKeys, opProblem, parseBatch, diffOps, applyOps, changedKeys, slotOf, keySlotOf, factOut, factIn, factStore, parseRequest, judgeOp, judgeRequest, moveFacts, keySetSlotOf, factAt, slotLanes, lanes, laneOf, createSync };
+module.exports = { lifeStart, pastLife, KEYS, SET_KEYS, bareFolder, folderKeyOf, folderSetKey, legacyFolderKey, VALUE_KEYS, MEMBER_KEYS, FIELD_KEYS, REV_KEY, EPOCH_KEY, FACTS_KEY, CLOCK_KEY, MAX_VALUE_DEPTH, SERVER_KEYS, WIRE_KEYS, MAX_OPS_PER_BATCH, MAX_OPS_PER_REQUEST, FACT_MAX, MAX_VALUE_CHARS, ITEM_MAX, SLOT_MAX, MAX_GROUP_MEMBERS, MAX_WHOLE_MOVES, MAX_REQUEST_VALUE_CHARS, digestOf, tombSlotOf, MAX_BODY_BYTES, MAX_BATCH_BYTES, MAX_ACT_AGE_MS, PREV_MAX, SEND_TIMEOUT_MS, RETRY_MS, PROBES_MAX, NOT_TAKEN_WAIT_MS, IN_FLIGHT_MAX, kindOf, revOf, epochOf, utf8Length, viewOf, personKeys, opProblem, parseBatch, diffOps, applyOps, changedKeys, slotOf, keySlotOf, factOut, factIn, factStore, parseRequest, judgeOp, judgeRequest, moveFacts, keySetSlotOf, factAt, slotLanes, lanes, laneOf, createSync };

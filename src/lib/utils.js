@@ -1276,8 +1276,8 @@ const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&
 export function escHtml(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ESC_MAP[c]); }
 
 // The sidebar merge composes a remote webui session's cwd as the DISPLAY/
-// grouping string "<host name>: /real/path" (sidebar.js _merge — it is a
-// load-bearing folder-grouping/archivedFolders KEY, so the composer stays).
+// grouping string "<host name>: /real/path" (sidebar.js _merge — a LABEL only since the machine rename's U1: the folder
+// groups, archivedFolders and the fold sets key on src/user-state-ops.js folderKeyOf, the machine's id + the bare folder).
 // That string leaked into openSpecs (persisted in layouts) and from there into
 // operations: a resume `cd`'d into the literal label, fell back to $HOME, and
 // claude said "No conversation found" (real incident, userL's h200 session).

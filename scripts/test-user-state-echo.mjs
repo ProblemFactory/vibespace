@@ -2150,5 +2150,43 @@ console.log('§T the heavy twin holds the moved worlds');
   ok(!holds(twin.replace(MOVED[4], '§20 (gone)')), 'RED CONTROL — a twin whose §20 heading is gone is no longer the moved worlds: §T goes red');
 }
 
+// ── THE MACHINE RENAME's U1 (主开发 r11346): THE FOLDER SETS' KEY — a machine's id + the bare folder, never its name ──
+console.log('§U1 the folder sets keyed by the machine\'s id (src/user-state-ops.js folderKeyOf / folderSetKey / legacyFolderKey)');
+{
+  ok(UO.folderKeyOf('host-ab12', 'Mac: /work/x') === 'host-ab12::/work/x' && UO.folderKeyOf('host-ab12', '/work/x') === 'host-ab12::/work/x' && UO.folderKeyOf('host-dial-pi', 'Pi box: ~/code') === 'host-dial-pi::~/code',
+    'U1: a remote row\'s key is its machine\'s id + the bare folder — its label «<name>: <path>» or the bare path give ONE key');
+  ok(UO.folderKeyOf(null, '/srv/app') === '/srv/app' && UO.folderKeyOf(null, '') === '(unknown)', 'U1: a folder of this hub keeps its bare path (no migration for it)');
+  ok(UO.folderKeyOf('host-ab12', 'Mac: /x') === UO.folderKeyOf('host-ab12', 'Work Mac: /x'), 'U1: the SAME folder of a renamed machine has the same key (the name is never in it)');
+  ok(UO.folderKeyOf('host-ab12', '/x') !== UO.folderKeyOf('host-cd34', '/x') && UO.folderKeyOf('host-ab12', '/x') !== UO.folderKeyOf(null, '/x'), 'U1: two machines\' same path, and a remote and a local same path, stay apart');
+  ok(UO.folderSetKey('host-ab12::Mac: /work/x') === 'host-ab12::/work/x' && UO.folderSetKey('host-ab12::/already') === 'host-ab12::/already' && UO.folderSetKey('/local/p') === '/local/p' && UO.folderSetKey('/a::b: /c') === '/a::b: /c',
+    'U1: a STORED key of the old form becomes the new one; a new key, a local path and a local path holding :: are kept as they are');
+  const HOSTS = [{ id: 'host-ab12', name: 'Mac' }, { id: 'host-x1', name: 'Twin' }, { id: 'host-x2', name: 'Twin' }];
+  ok(UO.legacyFolderKey('Mac: /work/x', HOSTS) === 'host-ab12::/work/x' && UO.legacyFolderKey('Twin: /y', HOSTS) === 'Twin: /y' && UO.legacyFolderKey('Gone: /z', HOSTS) === 'Gone: /z' && UO.legacyFolderKey('/srv/app', HOSTS) === '/srv/app',
+    'U1: a page\'s OLD fold key (the label) moves by the machines list only when ONE machine holds that name; none or two ⇒ kept as it was');
+  // the ops door: an old page's archived-folder op in the old form is judged and applied in the new one
+  const r = UO.parseRequest([{ batch: 'oldpage:1', age: 0, ops: [{ key: 'archivedFolders', item: 'host-ab12::Mac: /work/x', value: false }, { key: 'archivedSessions', item: 'claude:s1', value: true }] }]);
+  ok(!r.error && r.list[0].ops[0].item === 'host-ab12::/work/x' && r.list[0].ops[1].item === 'claude:s1', 'U1: the ops parser turns an archived folder\'s OLD item into the new key; no other op is touched', { list: r.list });
+  const UOSRC = fs.readFileSync(path.join(REPO, 'src/user-state-ops.js'), 'utf8');
+  const KEEP = "    const kept = problem ? [] : ops.map((op) => (op && op.key === 'archivedFolders' && typeof op.item === 'string' && folderSetKey(op.item) !== op.item ? { ...op, item: folderSetKey(op.item) } : op));\n";
+  ok(UOSRC.split(KEEP).length === 2, 'CONTROL scope: the parser\'s turn of an old item is present once');
+  const RU = require(MC.write('src/user-state-ops.js', anchored(UOSRC, KEEP, '    const kept = problem ? [] : ops;\n', 'the parser keeps an old item'), 'u1-nokeep'));
+  const rr = RU.parseRequest([{ batch: 'oldpage:1', age: 0, ops: [{ key: 'archivedFolders', item: 'host-ab12::Mac: /work/x', value: false }] }]);
+  ok(rr.list[0].ops[0].item === 'host-ab12::Mac: /work/x', 'RED (a copy without the turn): the old item stays old — an old page\'s un-archive would miss the stored key');
+  const FKO = "function folderKeyOf(host, cwd) { const f = bareFolder(cwd) || '(unknown)'; return host ? `${host}::${f}` : f; }\n";
+  ok(UOSRC.split(FKO).length === 2, 'CONTROL scope: folderKeyOf is present once');
+  const RK = require(MC.write('src/user-state-ops.js', anchored(UOSRC, FKO, "function folderKeyOf(host, cwd) { const f = String(cwd || '') || '(unknown)'; return host ? `${host}::${f}` : f; }\n", 'the key keeps the label'), 'u1-label'));
+  ok(RK.folderKeyOf('host-ab12', 'Mac: /x') !== RK.folderKeyOf('host-ab12', 'Work Mac: /x'), 'RED (a copy whose key keeps the label): a renamed machine\'s folder changes key — its archive would be lost');
+  // THE PAGE reads that ONE key (source pins: the page modules are browser code — test-sidebar-scroll drives the grouping in chrome)
+  const rd = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+  const SR = rd('src/lib/sidebar-render.js'), SS = rd('src/lib/sidebar-state.js'), SB = rd('src/lib/sidebar.js'), SW = rd('src/lib/sidebar-workbench.js'), SM = rd('src/lib/sidebar-mounts.js');
+  ok(SR.includes("const key = folderKeyOf(s.host || null, s.cwd || '/unknown');") && SR.includes('group._collapseKey = fkey;') && SR.includes('this._collapsedFolders.has(fkey)') && SR.includes('!this._expandedFolders.has(fkey)') && SR.includes('this._toggleCollapse(group, fkey);'),
+    'U1 (the page): a folder group is keyed by folderKeyOf (the machine\'s id + the bare folder) and its fold state reads and writes THAT key — the label is only drawn');
+  ok(SS.includes("if (sessionOrKey && typeof sessionOrKey === 'object') return folderKeyOf(sessionOrKey.host || null, sessionOrKey.cwd || '(unknown)');") && SS.includes('this._archivedFolders = new Set((c.archivedFolders || []).map(folderSetKey));'),
+    'U1 (the page): the archive key is folderKeyOf, and a state read turns an old key into the new one');
+  ok(/\n  _moveFoldKeys\(hosts\) \{/.test(SB) && SW.includes('this._moveFoldKeys?.(d.hosts);') && SM.includes('this._moveFoldKeys?.(hd && hd.hosts);'),
+    'U1 (the page): this page\'s old fold keys are turned by the machines list, wherever the page reads it (the workbench and the Remote panel) — with no storage write of its own');
+  ok(!/projectHue\((hostLabel|histLabel) \+ ': '/.test(SW) && !/projectHue\(s\.cwd\)/.test(SW), 'U1 (the page): no project color is hashed from a machine\'s name — a renamed machine keeps its colors');   // stale-pins: kept — a deliberate absence check: a color hashed from a name must stay GONE
+}
+
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

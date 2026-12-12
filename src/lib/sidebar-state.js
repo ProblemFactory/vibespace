@@ -11,7 +11,7 @@ import { t as tr } from './i18n.js';
 import { reportOwnerPage } from './owner-facts.js'; // lane agent-context-owner-facts (B-7960 b): what this page tells the hub about the owner's screen
 import { sessionRowOf, placeOf, settingsPolicy } from '../attention-model.js'; // PURE: THE attention list (lane attention-predicate-shared) — the rank reads a session's band
 import { carrierPatches } from './pool-pin-carrier.js'; // PURE (B-2083's carrier follow, lane lg-rewind): the live rows' pins into the resume carrier
-import { diffOps, viewOf, createSync } from '../user-state-ops.js'; // PURE CJS (lane sidebar-echo-order, inc-mwbn2xp8-ks0b): the page's user state = the server's newest + its own acts not yet confirmed; a push carries the person's ops
+import { diffOps, viewOf, createSync, folderKeyOf, folderSetKey } from '../user-state-ops.js'; // PURE CJS (lane sidebar-echo-order, inc-mwbn2xp8-ks0b): the page's user state = the server's newest + its own acts not yet confirmed; a push carries the person's ops
 
 export function installSidebarState(SidebarClass) {
   const proto = SidebarClass.prototype;
@@ -299,7 +299,7 @@ export function installSidebarState(SidebarClass) {
     const changed = why === 'answer' && JSON.stringify(c) !== JSON.stringify(viewOf(this._userStateView()));
     this._starredIds = new Set(c.starredSessions);
     this._archivedIds = new Set(c.archivedSessions);
-    this._archivedFolders = new Set(c.archivedFolders);
+    this._archivedFolders = new Set((c.archivedFolders || []).map(folderSetKey));   // the rename's U1: a key of the old form, said by a page from before the update, reads in the new one
     this._customNames = c.customNames;
     this._sessionModes = c.sessionModes;
     this._sessionConfigs = c.sessionConfigs;
@@ -455,12 +455,11 @@ export function installSidebarState(SidebarClass) {
 
   // Folder-level archive key for a session — host-scoped so archiving a local
   // folder never swallows a remote session that happens to share the path.
+  // The machine's ID and the BARE folder (the rename's U1, src/user-state-ops.js folderKeyOf): a row's label «<name>: <path>»
+  // never enters the key, so a renamed machine's archived folders stay archived.
   proto._archiveFolderKey = function(sessionOrKey, host) {
-    if (sessionOrKey && typeof sessionOrKey === 'object') {
-      const cwd = sessionOrKey.cwd || '(unknown)';
-      return (sessionOrKey.host ? sessionOrKey.host + '::' : '') + cwd;
-    }
-    if (typeof sessionOrKey === 'string' && sessionOrKey) return (host ? host + '::' : '') + sessionOrKey;
+    if (sessionOrKey && typeof sessionOrKey === 'object') return folderKeyOf(sessionOrKey.host || null, sessionOrKey.cwd || '(unknown)');
+    if (typeof sessionOrKey === 'string' && sessionOrKey) return folderKeyOf(host || null, sessionOrKey);
     return null;
   };
 

@@ -1044,7 +1044,7 @@ function setup(ctx) {
         auth: ctx.sessionAuth ? ctx.sessionAuth(s) : null,
         mode: s.mode || 'terminal',
         host: s.host || null,
-        hostName: s.hostName || null,
+        hostName: (s.host && hosts && typeof hosts.nameOf === 'function' && hosts.nameOf(s.host)) || s.hostName || null,   // the rename's U1: from the record by id (the kept copy for a machine gone)
       });
     }
     res.json({ sessions });
