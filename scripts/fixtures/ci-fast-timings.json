@@ -534,6 +534,7 @@
   "test-home-verdict": 1229,
   "test-host-key-known": 152,
   "test-host-key-pin": 551,
+  "test-host-rename": 1500,
   "test-hosts-held-census": 2373,
   "test-hot-switch-incident": 902,
   "test-hub-act-ask": 695,

@@ -1008,7 +1008,11 @@ class MachineMounts {
     // do the same here so the served + stored path is clean.
     remotePath = String(remotePath).replace(/\/+$/, '') || '/';
     const slug = String(h.name || hostId).replace(/[^\w-]/g, '-').slice(0, 40);
-    const mp = mountpoint || path.join(os.homedir(), 'vibespace-machines', `${slug}-${path.basename(remotePath) || 'root'}`);
+    // THE MACHINE RENAME (主开发 r11346 U2): the default folder is made from the machine's NAME at its add and STORED — never moved by a
+    // rename. So an Add with NO mount point first finds the machine's existing pull of that remote folder (by its id and the folder):
+    // a renamed machine's same folder is that record, never a second mount of it at a new path
+    const kept = !mountpoint ? this._state.mounts.find((m) => m.dir === 'pull' && m.hostId === hostId && m.remotePath === remotePath) : null;
+    const mp = mountpoint || (kept && kept.mountpoint) || path.join(os.homedir(), 'vibespace-machines', `${slug}-${path.basename(remotePath) || 'root'}`);
     let rec = this._state.mounts.find((m) => m.dir === 'pull' && m.hostId === hostId && m.remotePath === remotePath && path.resolve(m.mountpoint) === path.resolve(mp));   // r4 (read 3 #5): a slash spelling is that record
     let askedReal = null;
     if (!rec) {

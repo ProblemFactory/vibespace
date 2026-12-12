@@ -3,6 +3,16 @@
 // Generated after each i18n sweep; hand-edited for quality. Missing entries
 // fall back to English automatically.
 export default {
+  "Rename machine": "マシン名を変更",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "Rename this device": "このデバイスの名前を変更",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "Rename “{name}”": "「{name}」の名前を変更",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "Name (the device keeps its pairing id “{id}”)": "名前（デバイスのペアリング ID「{id}」は変わりません）",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "Give the machine a name": "マシンに名前を付けてください",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "A machine’s name is at most 60 characters": "マシン名は 60 文字までです",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "A machine’s name holds no control character": "マシン名に制御文字は使えません",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "Renamed to “{name}”": "「{name}」に名前を変更しました",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "pairing id {id}": "ペアリング ID {id}",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "The device keeps the id it was paired with; its own words say this id": "デバイスはペアリング時の ID を保ちます。デバイス自身の表示はこの ID です",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
   "the agent's next browser command starts it again, and this view reconnects then": "エージェントの次のブラウザーコマンドで再び起動し、この表示もそのとき再接続します",
   "The accounts could not be read — none is shown as gone. Nothing is changed and no conversation starts on another login until they read; VibeSpace reads them again by itself.": "アカウントを読み取れません——消えたものとしては表示しません。読み取れるまで何も変更せず、別のログインで会話を始めることもありません。VibeSpace が自分で読み直します。",   // the B-f276 family (bl-windows, r2947 (3)): the accounts held — the panel and the notice
   "Your accounts were not imported — VibeSpace cannot read its accounts list right now. Import them again once it reads; For you says why.": "アカウントはインポートされませんでした——VibeSpace は今アカウントの一覧を読み取れません。読み取れるようになったらもう一度インポートしてください。理由は「あなた宛て」にあります。",   // the B-f276 family (bl-windows, r3173): the config import's held accounts section

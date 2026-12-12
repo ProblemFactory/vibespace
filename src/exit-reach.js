@@ -58,6 +58,7 @@ const normHub = (x) => (x === undefined || x === null ? { mode: 'default' } : x 
 const normHubView = (x) => (x && typeof x === 'object' && x.mode === 'default' ? { mode: 'default' } : normHub(x));
 const WHO_MAX = 64;
 const REFUSALS = Object.freeze(['not_granted', 'groups_unreadable', 'unknown_shape', 'fork_pending', 'no_machine', 'ambiguous',
+  'renamed',   // the machine rename (主开发 r11346 U2): a former name — refused by name with the new one
   // lane grants-unify: the user left this conversation out of a group's / everyone's list (an exception) · a save that both
   // picks and leaves out one principal · the ONE store could not write / read
   'excepted', 'except_conflicts', 'not_written', 'store_unreadable',
@@ -744,7 +745,18 @@ function resolveMachine(ref, hosts) {
   const subs = all.filter((h) => nameOf(h).toLowerCase().includes(r) || String(h.id).toLowerCase().includes(r));
   if (subs.length === 1) return { ok: true, host: subs[0] };
   if (subs.length > 1) return refuse('ambiguous', { error: `"${String(ref).slice(0, 60)}" matches ${subs.length} machines — be more specific: ${subs.map(nameOf).join(', ')}` });
+  // the machine rename (主开发 r11346 U2): a FORMER name is refused BY NAME with the new one — never resolved silently (a new machine
+  // may take the old name later: then the current name above wins)
+  const was = renamedFrom(ref, all);
+  if (was) return refuse('renamed', { error: `"${String(ref).slice(0, 60)}" was renamed to "${nameOf(was)}" — name it "${nameOf(was)}" (or its id ${was.id})`, renamedTo: nameOf(was), hostId: was.id });
   return refuse('no_machine', { error: `no machine matches "${String(ref).slice(0, 60)}"` });
+}
+/** the machine rename (U2): the ONE machine whose former names hold `ref` (case-insensitive), or null — several ⇒ null (said as no match) */
+function renamedFrom(ref, hosts) {
+  const r = String(ref == null ? '' : ref).toLowerCase();
+  if (!r) return null;
+  const hit = (Array.isArray(hosts) ? hosts : []).filter((h) => h && h.id && Array.isArray(h.renamedFrom) && h.renamedFrom.some((f) => f && String(f.name || '').toLowerCase() === r));
+  return hit.length === 1 ? hit[0] : null;
 }
 
 // ── words ───────────────────────────────────────────────────────────────────
@@ -841,7 +853,7 @@ function refusalWords(code, { machine = '', grant = 'run', has = {}, cmd = '', e
       ? `${encoded ? 'the decoded -EncodedCommand script' : 'cmd'} carries characters that change the order it is displayed in or are not displayed at all (${hidden.slice(0, 6).join(', ')} — Unicode direction controls or invisible characters): the user would not read what runs; remove them`
       : `cmd (a shell command string, ≤ ${CMD_MAX} bytes) is required`;
     case 'run_failed': return `the link to ${M} failed while the command ran — it may or may not have run (${String(error || '').slice(0, 120)})`;
-    case 'no_machine': case 'ambiguous': case 'no_exits': return String(error || '').slice(0, 300) || code;
+    case 'no_machine': case 'ambiguous': case 'no_exits': case 'renamed': return String(error || '').slice(0, 300) || code;
     default: return String(error || code).slice(0, 300);
   }
 }
@@ -898,7 +910,7 @@ function migrateExitAccess(h, { now = Date.now() } = {}) {
   return { kind: on ? 'converted' : 'defaulted', exit: { use: { mode }, run: { mode, ask: false }, updatedAt: Number(now) || Date.now(), updatedBy: 'migration' } };
 }
 
-module.exports = {
+module.exports = { renamedFrom,
   agentVersionOf, reinstallStep,
   GRANTS, MODES, HUB_MODES, WHO_MAX, REFUSALS, EXIT_RUN_TIMEOUT_MS, ASK_TTL_MS, CMD_MAX, LAST_RUN_CMD_MAX, ASK_STATES, WAY_OUT,
   OUTPUT_HEAD_BYTES, RUNS_DEFAULT, RUNS_MAX, RUN_SHELL_CAP, CMD_FOLD_LINES, CMD_FOLD_CHARS,

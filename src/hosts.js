@@ -1178,6 +1178,30 @@ class HostManager {
     return rec.id;
   }
 
+  /** THE MACHINE RENAME's DOOR (主开发 r11346 U2): ONE act of the store's one writer, the same for an ssh machine and a paired one.
+   *  Only `name` moves — the record's id, a paired device's id, its keys, pins, mounts, grants and conversations stay (every one is
+   *  keyed by the id: U1 moved the folder sets off the name). Refused, nothing changed, by name: a HELD list (hosts-unread), a machine
+   *  the list does not hold (host_not_found), an empty name (host-name-empty), one past 60 characters (host-name-long), a control
+   *  character (host-name-bad), a name ANY other record holds, ssh or paired (host-name-taken, the add's code). The old name joins the
+   *  record's FORMER NAMES (the last RENAMED_KEEP, with their time): the agents' resolver answers a former name by name with the new
+   *  one. The caller says it only once durable (the route's notDurable). → { changed, from, to } */
+  renameMachine(id, name) {
+    this._refuseIfUnread('renaming a machine');
+    const h = this._state.hosts.find((x) => x.id === id);
+    if (!h) throw Object.assign(new Error('host not found'), { code: 'host_not_found' });
+    const to = String(name == null ? '' : name).trim();
+    if (!to) throw Object.assign(new Error('a machine needs a name'), { code: 'host-name-empty' });
+    if ([...to].length > 60) throw Object.assign(new Error('a machine\'s name is at most 60 characters'), { code: 'host-name-long' });
+    if (/[\u0000-\u001f\u007f]/.test(to)) throw Object.assign(new Error('a machine\'s name holds no control character'), { code: 'host-name-bad' });
+    const from = String(h.name || '');
+    if (to === from) return { changed: false, from, to };
+    if (this._state.hosts.some((x) => x.id !== id && x.name === to)) throw Object.assign(new Error('A host with that name exists'), { code: 'host-name-taken' });
+    h.renamedFrom = [...(Array.isArray(h.renamedFrom) ? h.renamedFrom : []).filter((f) => f && f.name !== to), ...(from ? [{ name: from, at: Date.now() }] : [])].slice(-HostManager.RENAMED_KEEP);
+    h.name = to;
+    this._save();
+    return { changed: true, from, to };
+  }
+
   remove(id) {
     this._refuseIfUnread('removing a machine');   // remainder of B-f276: a held hosts.json takes no change
     try { if (this._realCwds) this._realCwds.delete(id); } catch { }   // B-16d7: a removed machine's real folders go with it
@@ -2205,6 +2229,7 @@ class HostManager {
     return HostManager.hookFiles().filter(([c]) => clis.includes(c)).map(([, file, q]) => `f=${file}; d="\${f%/*}"; if [ -L "$d" ] && [ ! -e "$d" ]; then v='err|folder-dangling'; elif [ ! -d "\${d%/*}" ] || [ ! -x "\${d%/*}" ]; then v='err|unsearchable'; elif [ -L "$f" ] && [ ! -e "$f" ]; then v='err|dangling'; elif [ ! -e "$f" ] && [ -d "$d" ] && [ ! -x "$d" ]; then v='err|unsearchable'; elif [ ! -e "$f" ]; then v=no; elif [ ! -r "$f" ]; then v='err|unreadable'; else grep -q vibespace-hook.mjs "$f" 2>/dev/null; v=$?; if [ "$v" = 0 ]; then v=yes; elif [ "$v" = 1 ]; then v=no; else v='err|unreadable'; fi; fi; printf 'HOOK|%s|%s\\n' ${q} "$v"; `).join('');
   }
   /** r4014 (2): the door a look that did not reply names (its words; the page words it by the code `look-no-reply`) */
+  static RENAMED_KEEP = 5;   // the machine rename (U2): the former names a record keeps for the agents' resolver
   static LOOK_NO_REPLY = 'the look at that machine\'s hook files did not reply — nothing removed';
   /** r4073 (2): each cause of «err» in its TRUE words (never «is there» for a link to nowhere); the page words them by `why` */
   static LOOK_ERR_WORDS = Object.freeze({ unreadable: 'its hook file is there but could not be read', dangling: 'its hook file is a link to nowhere (a volume not mounted yet?)', 'folder-dangling': 'its folder is a link to nowhere (a volume not mounted yet?)', unsearchable: 'its folder cannot be searched', unknown: 'its hook file could not be looked at' });   // unknown: a cause this hub does not know (a newer probe) — never the «is there» words

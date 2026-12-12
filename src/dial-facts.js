@@ -576,7 +576,7 @@ function pairRequestVerdict({ deviceId = '', expect = null, hosts = [] } = {}) {
   // verify-r6 P2: the sheet's Generate / "Replace its pairing" named a device that is NO LONGER paired (removed in
   // another window, or by another user, while the sheet was open) — it re-created the pairing silently; refused by name
   if (!exact && expect === 'existing') return { ok: false, code: 'not_paired', error: `"${id}" is no longer paired (it was removed — in another window, or by another user) — nothing was created; to pair a device under this name, use "Pair a device"` };
-  if (exact && expect === 'new') return { ok: false, code: 'already_paired', online: !!(exact.transport === 'dial' ? exact.online : exact.dialLive), error: `"${id}" is already paired — it was paired a moment ago (another window, or another user); creating it again REPLACES that pairing: confirm with "Replace its pairing"` };
+  if (exact && expect === 'new') return { ok: false, code: 'already_paired', online: !!(exact.transport === 'dial' ? exact.online : exact.dialLive), ...(exact.name && exact.name !== id ? { name: String(exact.name) } : {}), error: `"${id}" is already paired${exact.name && exact.name !== id ? ` — it is the pairing id of the machine named "${String(exact.name).slice(0, 60)}" (renamed)` : ''} — it was paired a moment ago (another window, or another user); creating it again REPLACES that pairing: confirm with "Replace its pairing"` };
   return { ok: true, exists: !!exact };
 }
 
