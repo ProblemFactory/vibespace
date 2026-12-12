@@ -1384,6 +1384,22 @@ export class ChatInput {
     else this._sentAwaiting.delete(id);
   }
 
+  /** 主开发 r11400 (G4 points 5 and 6): THE SENDS THE CONNECTION LOST, JUDGED AT A RESUME. ChatView calls this once an attach
+   *  answered AS A RESUME (the hub's ring held every frame after ours) and its replay is APPLIED — a send the replay carried has
+   *  landed by then (its create op, as live). Of the sends in doubt since the socket died: one the wrapper holds in its input queue
+   *  (`queued`, the attach's own queue rows) is taken and waits for its record; one this socket held and sent at the reopen
+   *  (`reopened`) reached the hub over the new connection and is answered there; a press's entry carries nothing of the person's;
+   *  ANY OTHER still kept is NOT TAKEN — returned, to be given back once through the refusal's own road */
+  judgeLostSends({ queued = new Set(), reopened = new Set() } = {}) {
+    const doubt = this._inDoubt;
+    this._inDoubt = null;
+    if (!doubt || !this._sentAwaiting) return [];
+    return [...doubt].filter((id) => { const p = this._sentAwaiting.get(id); return !!p && !p.action && !queued.has(id) && !reopened.has(id); });
+  }
+  /** …any other answer to the attach (a hub restart's new epoch, a rebuilt, lagged or poisoned view) judges nothing: the doubt goes
+   *  and the entries wait as before (a refusal by id, or the page's end) */
+  dropDoubt() { this._inDoubt = null; }
+
   setDisconnected(disconnected) {
     // WHY sending waits (B-a26e, 主开发 r4529 (a)): 'attaching' = the window's re-attach HOLD (the socket is up, the hub is slow to
     // answer this conversation's attach): a press of Send then says so in the hold's own words, never «Disconnected»; any other
@@ -1400,6 +1416,7 @@ export class ChatInput {
     this._disconnected = disconnected;
     this._element.classList.toggle('chat-input-disconnected', dead);
     this._element.classList.toggle('chat-input-attaching', disconnected && !dead);
+    if (dead && this._sentAwaiting && this._sentAwaiting.size) this._inDoubt = new Set([...(this._inDoubt || []), ...this._sentAwaiting.keys()]);   // 主开发 r11400: every send not yet landed is in doubt until a resume judges it
     if (dead && this._pendingSend) {
       // The socket died with a send still unconfirmed — the message may never
       // have reached the server. Restore the text (draft was never cleared)
