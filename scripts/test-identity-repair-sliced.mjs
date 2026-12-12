@@ -4,7 +4,8 @@
 // parsed each anchors file in one turn and judged every account in one turn over every row; now the rows are read off the loop a
 // row bound a turn, grouped by account once, and each account is judged and written in a turn of its own. Legs, each beside its RED:
 //   ① A ROW BOUND A TURN (placed: one anchors file of 40 000 rows, a mismatch archive of 6 000): the JSON lines parsed in one loop
-//      turn — counted by a lazy turn mark armed at each parse (nothing spins) — at most the bound and the turn's own few reads; RED
+//      turn — counted by a lazy turn mark armed at each parse (nothing spins), a turn also ended at each settle of the product's
+//      file I/O (主开发 r11505: a completion is its own callback; turnCounter) — at most the bound and the turn's own few reads; RED
 //      the bound lifted (the whole file one chunk, every row one turn: the release's parse). The loop's own trace (src/server/
 //      boot-trace.js, the step 'identity-repair') PRINTS each run's longest named hold, never judged (r10457: the law by counts).
 //   ② THE OUTCOME UNCHANGED (generated stores: three seeds, eight accounts each — kept, restamped, confirmed, stamped, replaced,
@@ -60,6 +61,23 @@ const copyWith = (pairs, tag) => { let t = SRC; for (const [a, b] of pairs) { co
 const quiet = async (fn) => { const o = console.log, w = console.warn; console.log = () => { }; console.warn = () => { }; try { return await fn(); } finally { console.log = o; console.warn = w; } };
 const NOW = 1795000000000, H = 3600, NOWS = NOW / 1000;
 const ROWS_BOUND = 2000, RUN_BOUND = 120000;   // r10901 F5: the row bound and the run's bound, written HERE (a product constant raised is red)
+// THE TURN INSTRUMENT (r10901 F5; 主开发 r11505): the JSON parses of each turn counted, a turn ended at EVERY RETURN TO THE LOOP ON THE
+// PRODUCT's OWN ROAD — a check phase (a lazy setImmediate mark at a turn's first parse: the product's own wait between two batches) AND
+// each settle of its file I/O (fs.promises open / readdir / stat, a FileHandle's read / stat / close): a completion is its own callback, in
+// the poll phase. A check-phase mark alone counted a chunk's last short batch (its immediate's continuation) with the next chunk's first
+// 2000 rows whenever the next read had finished before the loop's poll — on a loaded runner, 2000 + 247 (a 1 MiB chunk of ~4247 rows).
+async function turnCounter() {
+  const T = { n: 0, armed: false, on: false, per: new Map(), ioEnds: 0 };
+  const probe = await fs.promises.open(RRP, 'r'), FHP = Object.getPrototypeOf(probe); await probe.close();
+  const P = fs.promises, kept = [[FHP, 'read'], [FHP, 'stat'], [FHP, 'close'], [P, 'open'], [P, 'readdir'], [P, 'stat']].map(([o, k]) => [o, k, o[k]]);
+  const parse0 = JSON.parse;
+  const ends = (f) => async function (...a) { try { return await f.apply(this, a); } finally { if (T.on) { T.n++; T.ioEnds++; } } };   // its settle: a new turn
+  JSON.parse = function (...a) { if (T.on) { if (!T.armed) { T.armed = true; setImmediate(() => { T.armed = false; T.n++; }); } T.per.set(T.n, (T.per.get(T.n) || 0) + 1); } return parse0.apply(this, a); };
+  for (const [o, k, f] of kept) o[k] = ends(f);
+  T.restore = () => { JSON.parse = parse0; for (const [o, k, f] of kept) o[k] = f; };
+  T.max = () => Math.max(0, ...T.per.values());
+  return T;
+}
 const clockHeld = async (fn) => { const d0 = Date.now; Date.now = () => NOW; try { return await fn(); } finally { Date.now = d0; } };   // the writers stamp the clock: both roads read the same one
 
 // ── a generated store: eight accounts, one of each kind, under a seed ──
@@ -125,21 +143,25 @@ try {
     fs.appendFileSync(mmPath, extraMm.join('\n') + '\n');
     const bytes = fs.statSync(path.join(S.anchors, 'anchors-org_big.ndjson')).size;
     // the instruments: a lazy turn mark at each JSON parse; the loop's own trace, its step named 'identity-repair'
-    const TURN = { n: 0, armed: false, on: false, per: new Map() };
-    const parse0 = JSON.parse;
-    JSON.parse = function (...a) { if (TURN.on) { if (!TURN.armed) { TURN.armed = true; setImmediate(() => { TURN.armed = false; TURN.n++; }); } TURN.per.set(TURN.n, (TURN.per.get(TURN.n) || 0) + 1); } return parse0.apply(this, a); };
+    const TURN = await turnCounter();
     const one1 = BT.start({ dataDir: null, env: {}, windowMs: 600000 });
     const run = async (S1, opts) => {
-      TURN.per = new Map(); TURN.on = true; const t0 = performance.now();
+      TURN.per = new Map(); TURN.ioEnds = 0; TURN.on = true; const t0 = performance.now();
       try { await clockHeld(() => quiet(async () => { await RR.prefetchAnchorRows(S1.anchors, opts); return RR.repairSidecarsByApiPhaseSliced({ dataDir: S1.dataDir, accounts: S1.accounts, id: 'identity-repair:boot', now: NOW, ...opts }); })); }
       finally { TURN.on = false; }
       const holds = (one1.report().holds || []).filter((h) => h.name === 'identity-repair' && h.at >= t0);
-      return { maxParses: Math.max(0, ...TURN.per.values()), turns: TURN.per.size, hold: holds.length ? Math.max(...holds.map((h) => h.ms)) : 0 };
+      return { maxParses: TURN.max(), turns: TURN.per.size, ioEnds: TURN.ioEnds, hold: holds.length ? Math.max(...holds.map((h) => h.ms)) : 0 };
     };
     const step = (name, fn) => one1.step(name, fn);
     const cure = await run(copyStore(S, 'bound-cure'), { step });
     const red = await run(copyStore(S, 'bound-red'), { step, rowsATurn: Infinity, chunkBytes: bytes + 1 });
-    JSON.parse = parse0;
+    // the boundary is READ (主开发 r11505): every chunk read of the big file ended a turn; and a scripted pair — a short batch in an
+    // immediate's continuation, then a FileHandle read, then a full batch — is two turns, never one
+    const pair = async () => { TURN.per = new Map(); TURN.on = true; try { await new Promise((r) => setImmediate(r)); for (let i = 0; i < 300; i++) JSON.parse('1'); const fh = await fs.promises.open(RRP, 'r'); try { await fh.read(Buffer.alloc(64), 0, 64, 0); } finally { await fh.close(); } for (let i = 0; i < 2000; i++) JSON.parse('1'); } finally { TURN.on = false; } return [...TURN.per.values()]; };
+    const pairTurns = await pair();
+    TURN.restore();
+    ok(cure.ioEnds >= Math.ceil(bytes / RR.ANCHOR_CHUNK_BYTES) && pairTurns.includes(300) && pairTurns.includes(2000) && Math.max(...pairTurns) === 2000,
+      `the instrument ends a turn at each settle of the product's file I/O as well as at each check phase: ${cure.ioEnds} I/O ends over the cure's run (the big file is ${Math.ceil(bytes / RR.ANCHOR_CHUNK_BYTES)} chunk reads); a short batch, a FileHandle read, then a full batch count as two turns (${pairTurns.join(' + ')})`, { ioEnds: cure.ioEnds, pairTurns });
     ok(cure.maxParses <= RR.ANCHOR_ROWS_A_TURN + 32 && cure.turns >= 46000 / RR.ANCHOR_ROWS_A_TURN, `THE BOUND: at most ${cure.maxParses} lines parsed in one turn (the bound ${RR.ANCHOR_ROWS_A_TURN}, and the turn's own reads of an account's three files), over ${cure.turns} turns — the file ${bytes} bytes`, cure);
     ok(red.maxParses >= 40000, `RED (the bound lifted: the file one chunk, every row one turn — the release's parse): ${red.maxParses} lines parsed in ONE turn`, red);
     console.log(`  · the loop's own trace, PRINTED, never judged (r10457: the law is judged by the lines a turn): the longest hold named 'identity-repair' — the cure ${cure.hold} ms, the release's parse ${red.hold} ms (the trace keeps a hold from 100 ms)`);
@@ -369,10 +391,9 @@ try {
     const big = []; for (let i = 0; i < 5000; i++) big.push(JSON.stringify({ ts: at(30 - i / 400), fetchedAt: at(30 - i / 400), source: 'rate-limit-event', accountId: S.ids[i % 2], identityKey: 'org_rb', buckets: { fiveHour: { u: 0.2, resetsAt: NOWS + H }, sevenDay: { u: (i % 50) / 100, resetsAt: S.W[i % 2] } } }));
     fs.writeFileSync(path.join(S.anchors, 'anchors-org_rb.ndjson'), big.join('\n') + '\n');
     const most = async (mod, tag) => {
-      const X = copyStore(S, 'rowsbound-' + tag), T = { on: false, armed: false, n: 0, per: new Map() }, parse0 = JSON.parse;
-      JSON.parse = function (...a) { if (T.on) { if (!T.armed) { T.armed = true; setImmediate(() => { T.armed = false; T.n++; }); } T.per.set(T.n, (T.per.get(T.n) || 0) + 1); } return parse0.apply(this, a); };
-      T.on = true; try { await clockHeld(() => quiet(() => mod.repairSidecarsByApiPhaseSliced({ dataDir: X.dataDir, accounts: X.accounts, id: 'identity-repair:boot', now: NOW }))); } finally { T.on = false; JSON.parse = parse0; }
-      return Math.max(0, ...T.per.values());
+      const X = copyStore(S, 'rowsbound-' + tag), T = await turnCounter();   // the one instrument (r11505)
+      T.on = true; try { await clockHeld(() => quiet(() => mod.repairSidecarsByApiPhaseSliced({ dataDir: X.dataDir, accounts: X.accounts, id: 'identity-repair:boot', now: NOW }))); } finally { T.on = false; T.restore(); }
+      return T.max();
     };
     const cure = await most(RR, 'cure');
     ok(RR.ANCHOR_ROWS_A_TURN === ROWS_BOUND && cure <= ROWS_BOUND + 32, `at most ${cure} lines parsed in one turn — the bound written in this suite (${ROWS_BOUND}), and the turn's own reads of an account's three files`, { cure, constant: RR.ANCHOR_ROWS_A_TURN });
