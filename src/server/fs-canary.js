@@ -73,7 +73,7 @@ function createFsCanary({ file, record = () => {}, log = (...a) => console.error
       busy = false;
       counts.lost++;
       const waited = now() - sentAt;
-      log(`[canary] the probe got no answer in ${waited}ms (${(e && e.message) || e}) — its worker or the main loop, not counted as a slow mount`);
+      log(`[canary] the probe got no answer in ${waited}ms (${LB.placeText((e && e.message) || e, { known: [file] })}) — its worker or the main loop, not counted as a slow mount`);   // 主开发 r11487: the failure's own words, its paths by their place
       record({ kind: 'event', name: 'srv-fs-canary-lost', value: waited });
       return { lost: true, waitedMs: waited };
     }

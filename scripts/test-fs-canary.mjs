@@ -387,7 +387,7 @@ console.log('§10 THE INSTRUMENT\'S OWN COST IS COUNTED (B-9169) — clock reads
     w4.stop(); LB.setHook(null);
     return { one, fdRoad, beside };
   };
-  const HOME_WORDS = `under the nfs4 mount «${DATA2}» this instance lives on (witnessed, never refused)`;
+  const HOME_WORDS = 'under the nfs4 mount this instance lives on (witnessed, never refused)';   // 主开发 r11467: the instance's own mount by its role, never its root
   const named = (r) => !!r && !r.threw && r.calls.length > 0 && r.calls.every((c) => c.ms >= 50 && c.words.includes(HOME_WORDS));
   const SELF = selfRun(SW), UNRESOLVED = `${ROOT}/./data//`, SELFU = selfRun(SW, UNRESOLVED);
   ok(gateOf(named(SELF.one)) && SELF.one.calls.length === 1 && SELF.one.calls[0].path === DATA2,
@@ -517,6 +517,126 @@ console.log('§11 a stop with the watchdog\'s session kept — one line, no wait
 // §7, §8 and §9 moved VERBATIM to the heavy twin scripts/test-fs-canary-holds.mjs: their holds are FIFOs real children fill and the watchdog
 // thread a child process runs, and §9 rides the loop-blame wrapper §7 installs (about 10 s of this file's 17 on the second machine). This file runs none of them. RED: a twin whose child-filled FIFO
 // is gone is no longer the moved §7.
+console.log('§12 THE JOURNAL NAMES NO PERSON (主开发 r11467, lane hub-loop-stalls): a path by its place, a mount by its id — never a file name under the data folder, never a root a person named');
+{
+  // an anchors file named by an account's address (the usage anchors are), and a storage folder a person named — both built at run time
+  const ADDR = ['someone', String.fromCharCode(64), 'example', '.', 'org'].join(''), WHO = ['some', 'one'].join('');
+  const LBp = path.join(REPO, 'src/server/loop-blame.js'), SWp = path.join(REPO, 'src/server/sync-fs-witness.js'), MHWp = path.join(REPO, 'src/server/mount-health-watch.js');
+  const LBm = require(LBp), SWm = require(SWp), MHWm = require(MHWp);
+  const ROOT12 = fs.mkdtempSync(path.join(os.tmpdir(), 'fscan-place-')), DATA12 = path.join(ROOT12, 'data');
+  const CTX = { root: ROOT12, dataDir: DATA12, home: `/home/${WHO}` };
+  const ANCH = path.join(DATA12, 'usage-anchors', `${ADDR}.json`), STROOT = `/mnt/${WHO}-cloud`;
+  const clean = (s) => typeof s === 'string' && !s.includes(ADDR) && !s.includes(WHO);
+  // ① THE PLACE WORD
+  const W1 = { anch: LBm.placeWords(ANCH, CTX), data: LBm.placeWords(DATA12, CTX), own: LBm.placeWords(path.join(ROOT12, 'src', 'x.js'), CTX), home: LBm.placeWords(`/home/${WHO}/notes/${ADDR}`, CTX), other: LBm.placeWords(`${STROOT}/a/b`, CTX), fd: LBm.placeWords('fd 12', CTX) };
+  ok(W1.anch === 'the data store «usage-anchors»' && W1.data === 'the data folder' && W1.own === 'src/x.js' && W1.home === 'a path under the home folder' && W1.other === '/mnt/…' && W1.fd === 'fd 12' && Object.values(W1).every(clean),
+    `§12 ① the place word: under the data folder the store's code name («${W1.anch}»), the folder itself «${W1.data}», the program's own file install-relative («${W1.own}» — no person's name), a home path «${W1.home}» (a home path can name its person), anything else its first segment («${W1.other}»), an fd as it is`);
+  // ①b A CAUGHT FAILURE's OWN WORDS (主开发 r11487): every path in them by its place — a known root first (one holding a space), the
+  // data file, a path no one named, a home path; a URL stays
+  const DRIVE = `/mnt/${WHO} drive`, URL = 'http://example.org/a/b';
+  const T1 = LBm.placeText(`stat '${DRIVE}/${ADDR}.json' failed; also ${ANCH} and /srv/x/y; see ${URL}; home /home/${WHO}/x`, { ...CTX, known: [DRIVE] });
+  ok(clean(T1) && T1.includes("stat '/mnt/…' failed") && T1.includes('also the data store «usage-anchors» and /srv/…') && T1.includes(URL) && T1.includes('home a path under the home folder'),
+    `§12 ①b the failure's words: the known root (a space in it) with the rest of its path, the data file by its store, an unnamed path by its first segment, the home by its role, a URL as it is: ${T1}`);
+  // ② THE BLAME's WORDS (the canary's «in that window») — RED the release's words
+  const ENTRY = { fn: 'statSync', bytes: null, path: ANCH, ms: 140, caller: 'src/usage-estimator.js:984 UsageEstimator._stat' };
+  const bw = LBm.blameWords([ENTRY], ROOT12);
+  ok(bw.includes('statSync the data store «usage-anchors» 140 ms ← src/usage-estimator.js:984') && clean(bw), `§12 ② the blame's words name the store and the calling line, never the file: ${bw}`);
+  const LBsrc = fs.readFileSync(LBp, 'utf8');
+  const LBold = M.load('src/server/loop-blame.js', editAnchor(LBsrc, "    const p = placeWords(e.path, { root, dataDir });   // 主开发 r11467: the journal names no person — the store's code name, never a file name\n",
+    "    const p = root && typeof e.path === 'string' && !e.path.startsWith('fd ') && !path.relative(root, e.path).startsWith('..') ? path.relative(root, e.path) : e.path;\n", 'src/server/loop-blame.js'), 'blame-release-words');
+  const bwR = LBold.blameWords([ENTRY], ROOT12);
+  ok(bwR.includes(ADDR), `§12 ② RED (the release's blame words): the line carries the anchors file's name — an account's address: ${bwR.replace(ADDR, '<the address>')}`);
+  // ③ THE CALL WORDS (the canary's held line, the witness's own warn) — RED the release's words
+  const HELD = { fn: 'statSync', path: ANCH, place: LBm.placeWords(ANCH, CTX), ms: 140, failed: false, mount: { kind: 'storage', root: STROOT, place: LBm.placeWords(STROOT, CTX), id: 'mnt-7' }, caller: 'src/usage-estimator.js:984 UsageEstimator._stat' };
+  const cw = SWm.callWords(HELD), cwBare = SWm.callWords({ fn: 'statSync', path: ANCH, ms: 140, mount: { kind: 'network', root: STROOT } });
+  ok(cw === 'statSync(the data store «usage-anchors») 140 ms, under storage mount «mnt-7» ← src/usage-estimator.js:984 UsageEstimator._stat' && clean(cw) && clean(cwBare),
+    `§12 ③ the call words name the store, the mount's id and the calling line — neither the address nor the root a person named: ${cw} · a hand-made entry too: ${cwBare}`);
+  const SWsrc = fs.readFileSync(SWp, 'utf8');
+  const SWold = M.load('src/server/sync-fs-witness.js', editAnchor(editAnchor(SWsrc, "  const place = typeof e.place === 'string' ? e.place : LB.placeWords(e.path);\n", '  const place = e.path;\n', 'src/server/sync-fs-witness.js'),
+    "function mountName(m) { return !m ? '' : m.id ? `«${m.id}»` : (typeof m.place === 'string' ? m.place : LB.placeWords(m.root)); }", "function mountName(m) { return !m ? '' : `«${m.root}»`; }", 'src/server/sync-fs-witness.js'), 'call-release-words');
+  const cwR = SWold.callWords(HELD);
+  ok(cwR.includes(ADDR) && cwR.includes(STROOT), `§12 ③ RED (the release's call words): the line carries the file's name and the root a person named: ${cwR.replace(ADDR, '<the address>').replace(STROOT, '<the root>')}`);
+  // ④ THE MOUNT WATCH: its journal lines name the held mount by its id; the For-you item beside them keeps the root and the path
+  const watch = async (Mod) => {
+    const filed = [], mlog = [];
+    const todos = { add: (k, it) => { filed.push(it); return { id: `u-${filed.length}` }; }, get: () => ({ status: 'open' }) };
+    const mh = Mod.create({ file: FILE, getUserTodos: () => todos, procTable: async () => [], ownerIds: async () => ({}), log: { warn: (l) => mlog.push(l) }, mountinfo: () => '' });
+    await mh.onHeld({ fn: 'readFileSync', path: `${STROOT}/inbox/${ADDR}.txt`, ms: 6000, caller: 'src/x.js:1 f', stack: [], mount: { kind: 'storage', root: STROOT, place: LBm.placeWords(STROOT, CTX), id: 'mnt-7' } });
+    return { mlog, filed };
+  };
+  const mw = await watch(MHWm);
+  ok(mw.mlog.length > 0 && mw.mlog.every(clean) && mw.mlog.some((l) => l.includes('«mnt-7» held the main loop 6 s')) && mw.filed.length === 1 && mw.filed[0].text.includes(STROOT),
+    `§12 ④ the mount watch's journal names the mount by its id («mnt-7»), never its root; the For-you item keeps the root (the person's own screen): ${mw.mlog.join(' | ')}`);
+  const MHWsrc = fs.readFileSync(MHWp, 'utf8');
+  const MHWold = M.load('src/server/mount-health-watch.js', editAnchor(MHWsrc, "    log.warn?.(`[mount-health] ${heldName(e.mount)} held the main loop ${Math.round(e.ms / 1000)} s (",
+    "    log.warn?.(`[mount-health] ${root} held the main loop ${Math.round(e.ms / 1000)} s (", 'src/server/mount-health-watch.js'), 'watch-release-line');
+  const mwR = await watch(MHWold);
+  ok(mwR.mlog.some((l) => l.includes(STROOT)), `§12 ④ RED (the release's line): the journal names the root a person named — ${mwR.mlog.filter((l) => l.includes(STROOT)).length} line(s)`);
+  // ④b THE FAILURE TAILS (主开发 r11487): the suspects child's start fails with its command line (the mount point its argument) and the
+  // filing fails with the file's path — the journal says both by their place; RED the release's tail (the caught message as it came)
+  const watchFail = async (Mod) => {
+    const mlog = [];
+    const todos = { add: () => { throw new Error(`EACCES: permission denied, open '${STROOT}/inbox/${ADDR}.txt'`); }, get: () => ({ status: 'open' }) };
+    const mh = Mod.create({ file: FILE, getUserTodos: () => todos, procTable: async () => { throw new Error(`Command failed: ${process.execPath} ${MHWp} --suspects ${STROOT}`); }, ownerIds: async () => ({}), log: { warn: (l) => mlog.push(l) }, mountinfo: () => '' });
+    await mh.onHeld({ fn: 'readFileSync', path: `${STROOT}/inbox/${ADDR}.txt`, ms: 6000, caller: 'src/x.js:1 f', stack: [], mount: { kind: 'storage', root: STROOT, place: LBm.placeWords(STROOT, CTX), id: 'mnt-7' } });
+    return mlog;
+  };
+  const mf = await watchFail(MHWm);
+  ok(mf.length >= 3 && mf.every(clean) && mf.some((l) => l.startsWith('[mount-health] who presses «mnt-7»: not read — Command failed: ') && l.endsWith('--suspects /mnt/…')) && mf.some((l) => l.includes("the hold's For-you item was not filed — EACCES: permission denied, open '/mnt/…'")),
+    `§12 ④b the failure tails say the root and the file by their place: ${mf.join(' | ')}`);
+  const MHWtail = M.load('src/server/mount-health-watch.js', editAnchor(MHWsrc, "const failWords = (x, known = []) => LB.placeText(x && typeof x === 'object' && 'message' in x ? x.message : x, { known });\n",
+    'const failWords = (x) => String(x && x.message);\n', 'src/server/mount-health-watch.js'), 'watch-release-tail');
+  const mfR = await watchFail(MHWtail);
+  ok(mfR.filter((l) => l.includes(STROOT)).length >= 2 && mfR.some((l) => l.includes(ADDR)), `§12 ④b RED (the release's tails, the caught message as it came): ${mfR.filter((l) => l.includes(STROOT)).length} line(s) carry the root, ${mfR.filter((l) => l.includes(ADDR)).length} the address`);
+  // ⑤ THE CENSUS: every ${…} the loop's witnesses interpolate that holds a path or a root goes through the place word; the two builders read
+  // the path only through it — RED a raw root planted in a copy's journal line
+  const WITNESSES = ['src/server/loop-blame.js', 'src/server/sync-fs-witness.js', 'src/server/sync-fs-witness-worker.js', 'src/server/fs-canary.js', 'src/server/mount-health-watch.js'];
+  const RAW = /(\be\.path\b|\bcurPath\b|\bcPath\b|\bp0\b|\.root\b|\broot\b|\bmp\b|\bmountpoint\b|\bePath\b|\bp\b|\.message\b)/, PLACED = /(placeWords\(|placeOf\(|mountOf\(|heldName\(|mountName\(|placeText\(|failWords\(|textOf\()/;
+  // 主开发 r11487: a caught message reaches a line only through the word — every code line naming «.message» names a placing helper too
+  const msgRawOf = (src) => String(src).split('\n').filter((l) => /\.message\b/.test(l) && !PLACED.test(l) && !/^\s*(\/\/|\*|\/\*)/.test(l)).map((l) => l.trim().slice(0, 80));
+  const rawOf = (src) => { const out = []; for (const m of String(src).matchAll(/\$\{((?:[^{}]|\{[^{}]*\})*)\}/g)) if (RAW.test(m[1]) && !PLACED.test(m[1])) out.push(m[1].slice(0, 60)); return out; };
+  const raws = Object.fromEntries(WITNESSES.map((f) => [f, rawOf(fs.readFileSync(path.join(REPO, f), 'utf8'))]));
+  const body = (src, head) => { const i = src.indexOf(head); return i < 0 ? '' : src.slice(i, src.indexOf('\n}\n', i)); };
+  const bwBody = body(LBsrc, 'function blameWords('), cwBody = body(SWsrc, 'function callWords(');
+  const builders = !!bwBody && /placeWords\(e\.path/.test(bwBody) && !/path\.relative\(root, e\.path\)/.test(bwBody) && !!cwBody && !cwBody.replace('LB.placeWords(e.path)', '').includes('e.path') && !cwBody.includes('e.mount.root');
+  const msgRaws = WITNESSES.flatMap((f) => msgRawOf(fs.readFileSync(path.join(REPO, f), 'utf8')).map((l) => `${f}: ${l}`));
+  ok(Object.values(raws).every((r) => r.length === 0) && msgRaws.length === 0 && builders, `§12 ⑤ THE CENSUS: no raw path, root or caught message in the witnesses' journal lines (${WITNESSES.length} files: ${Object.values(raws).reduce((a, r) => a + r.length, 0)} raw interpolations, ${msgRaws.length} raw messages${msgRaws.length ? ': ' + msgRaws.join(' | ') : ''}), and both builders read the path only through the place word`);
+  const planted = rawOf(MHWsrc.replace('  async function onHeld(e) {\n', '  async function onHeld(e) {\n    log.warn?.(`[mount-health] ${e.mount.root} planted`);\n'));
+  ok(planted.length === 1, `§12 ⑤ RED (a raw root planted in a copy's journal line): the census counts it (${planted.length})`);
+  const plantedMsg = msgRawOf(MHWsrc.replace('  async function onHeld(e) {\n', "  async function onHeld(e) {\n    try { } catch (x) { log.warn?.('[mount-health] planted: ' + x.message); }\n"));
+  ok(plantedMsg.length === 1, `§12 ⑤ RED (a caught message planted raw in a copy's journal line): the census counts it (${plantedMsg.length})`);
+  // ⑥ THE WATCHDOG LOADS NOTHING WHEN IT SPEAKS (主开发 r11487): every function the worker's check() reaches in the worker's own text
+  // (called, or handed as an argument) holds no require( / import( — the place word is loaded at the thread's start; RED the form at
+  // 039d0d3c5 (the load inside the live line), and a load planted in kernel() (the reach follows the calls)
+  const WKp = path.join(REPO, 'src/server/sync-fs-witness-worker.js'), WKsrc = fs.readFileSync(WKp, 'utf8');
+  const FN_HEAD = /^(?:async\s+)?function\s*\*?\s*([\w$]+)\s*\(|^(?:const|let|var)\s+([\w$]+)\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|[\w$]+\s*=>)/;
+  const unitsOf = (src) => { const units = new Map(); let cur = null;
+    for (const l of String(src).split('\n')) {
+      if (/^[^\s}\])]/.test(l)) { const m = /^(\/\/|\/\*|\*)/.test(l) ? null : FN_HEAD.exec(l); cur = m ? { name: m[1] || m[2], text: '' } : null; if (cur) units.set(cur.name, cur); }   // a comment at the margin ends a unit
+      if (cur && !/^\s*\/\//.test(l)) cur.text += l + '\n';   // a whole-line comment is no code
+    }
+    return units; };
+  const reachOf = (src, from) => { const units = unitsOf(src), seen = new Set(), todo = [from];
+    while (todo.length) { const n = todo.pop(); if (seen.has(n) || !units.has(n)) continue; seen.add(n);
+      const tx = units.get(n).text;
+      for (const c of tx.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(/g)) todo.push(c[1]);
+      for (const c of tx.matchAll(/[(,]\s*([A-Za-z_$][\w$]*)\s*(?=[),])/g)) todo.push(c[1]); }
+    return [...seen].map((n) => units.get(n)); };
+  const loadsIn = (src, from = 'check') => reachOf(src, from).filter((u) => /\brequire\s*\(|\bimport\s*\(/.test(u.text)).map((u) => u.name);
+  const reached = reachOf(WKsrc, 'check');
+  ok(reached.length >= 10 && reached.some((u) => u.name === 'kernel') && reached.some((u) => u.name === 'say') && loadsIn(WKsrc).length === 0 && /^const LB = require\('\.\/loop-blame\.js'\);$/m.test(WKsrc),
+    `§12 ⑥ the watchdog's check() reaches ${reached.length} functions of the worker's own text — none loads a module (${loadsIn(WKsrc).join(', ') || 'none'}); the place word is loaded at the thread's start`);
+  const WKold = editAnchor(WKsrc, '    const place = LB.placeWords(p, placeCtx());\n', "    const place = require('./loop-blame.js').placeWords(p, { root: rootDir, dataDir, ...(home ? { home } : {}) });\n", 'src/server/sync-fs-witness-worker.js');
+  const WKplant = editAnchor(WKsrc, 'function kernel() { return kernelWords(', "function kernel() { require('fs'); return kernelWords(", 'src/server/sync-fs-witness-worker.js');
+  ok(loadsIn(WKold).join() === 'check' && loadsIn(WKplant).join() === 'kernel', `§12 ⑥ RED: the form at 039d0d3c5 loads inside check() (${loadsIn(WKold).join(', ')}); a load planted in kernel() is found through the call (${loadsIn(WKplant).join(', ')})`);
+  // the two words reach no load either, and the watch loads the module once, at its top (RED its form at 039d0d3c5: a load at each call)
+  const mhwLoads = (src) => [...unitsOf(src).values()].filter((u) => u.text.includes("require('./loop-blame.js')")).map((u) => u.name);
+  const MHWlazy = editAnchor(MHWsrc, 'const placeWords = (p) => LB.placeWords(p);\n', "const placeWords = (p) => require('./loop-blame.js').placeWords(p);\n", 'src/server/mount-health-watch.js');
+  ok(loadsIn(LBsrc, 'placeWords').length === 0 && loadsIn(LBsrc, 'placeText').length === 0 && mhwLoads(MHWsrc).length === 0 && /^const LB = require\('\.\/loop-blame\.js'\);/m.test(MHWsrc) && mhwLoads(MHWlazy).join() === 'placeWords',
+    `§12 ⑥ placeWords and placeText load nothing; the mount watch loads loop-blame once at its top (RED its form at 039d0d3c5, a load inside ${mhwLoads(MHWlazy).join(', ')})`);
+  fs.rmSync(ROOT12, { recursive: true, force: true });
+}
+
 console.log('§T the heavy twin holds §7, §8 and §9');
 {
   const twinRel = 'scripts/test-fs-canary-holds.mjs';

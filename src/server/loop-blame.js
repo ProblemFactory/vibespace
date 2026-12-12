@@ -16,6 +16,7 @@
 // its end less its length; no reader keeps a shorter call). A call another wrapped call makes reads no clock at all.
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const { performance } = require('perf_hooks');
 
 const SLOW_CALL_MS = 20;
@@ -109,15 +110,55 @@ function blame(fromMs, toMs, { k = 3, entries = ring } = {}) {
 const sizeWord = (n) => (n == null ? '' : n >= 1048576 ? `${(n / 1048576).toFixed(n >= 1073741824 ? 0 : 1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
 /** PURE: the window's words — «readFileSync 1024 MB home/…/x.jsonl 15220 ms ← src/foo.js:12 readAll», or that no sync fs call
  *  was slow in it (CPU work: a parse, a stringify, a loop). Paths relative to `root` when under it. */
-function blameWords(entries, root = rootDir) {
+function blameWords(entries, root = rootDir, { dataDir = null } = {}) {
   if (!entries || !entries.length) return `no sync fs call over ${SLOW_CALL_MS} ms in that window — CPU work on the main thread`;
   return entries.map((e) => {
-    const p = root && typeof e.path === 'string' && !e.path.startsWith('fd ') && !path.relative(root, e.path).startsWith('..') ? path.relative(root, e.path) : e.path;
+    const p = placeWords(e.path, { root, dataDir });   // 主开发 r11467: the journal names no person — the store's code name, never a file name
     return [e.fn, sizeWord(e.bytes), p, `${e.ms} ms`].filter(Boolean).join(' ') + (e.caller ? ` ← ${e.caller}` : '');
   }).join('; ');
+}
+
+/** 主开发 r11467 (lane hub-loop-stalls): THE JOURNAL NAMES NO PERSON — a path in a line of the loop's witnesses (the blame's words,
+ *  the sync fs witness's call words and its guard's line, its watchdog's live line, the mount watch's lines) is said by its PLACE, never
+ *  by itself: a file name under the data folder can carry an account's address (the usage anchors are named by it), and a root a person
+ *  named is a person's word. PURE. → under the data folder: «the data store «<its first segment>»» (the store's code name), the folder
+ *  itself «the data folder»; under the install, outside the data folder: the program's own file, install-relative (no person's name);
+ *  under the home folder: «a path under the home folder» (a home path can name its person); anything else: its first segment only
+ *  («/mnt/…»); an fd as it is («fd 12»). `root` = the install (loop-blame's own, installed by the boot trace); `dataDir` defaults to
+ *  `<root>/data`; `home` to the process's home. */
+function placeWords(p, { root = rootDir, dataDir = null, home = os.homedir() } = {}) {
+  if (typeof p !== 'string' || !p) return '?';
+  if (/^fd \d+$/.test(p)) return p;
+  const abs = path.resolve(p);
+  const inside = (dir) => { if (typeof dir !== 'string' || !dir) return null; const d = path.resolve(dir); if (abs === d) return ''; const rel = path.relative(d, abs); return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : null; };
+  const data = typeof dataDir === 'string' && dataDir ? dataDir : (typeof root === 'string' && root ? path.join(root, 'data') : null);
+  const inData = inside(data);
+  if (inData !== null) return inData === '' ? 'the data folder' : `the data store «${inData.split(path.sep)[0]}»`;
+  const inRoot = inside(root);
+  if (inRoot !== null) return inRoot === '' ? 'the install folder' : inRoot.split(path.sep).join('/');
+  if (inside(home) !== null) return 'a path under the home folder';
+  const first = abs.split(path.sep).filter(Boolean)[0];
+  return first ? `/${first}/…` : '/';
+}
+
+/** 主开发 r11487 (lane hub-loop-stalls): A CAUGHT FAILURE's OWN WORDS before a journal line — a message the hub did not write (a
+ *  child's start failure repeats its command and its arguments, an fs error its path). Every path in it is said by placeWords: the
+ *  KNOWN ones first (the caller's: the call's path, a mount's root; and the data, install and home folders), longest first — a root
+ *  may hold a space — each with the rest of its path; then every other absolute path left in the words (one that follows a space, a
+ *  quote, a bracket, «=» or «,»: a URL's «//» follows a colon and stays). PURE. */
+const PATH_TAIL = String.raw`(?:/[^\s'"\x60)\],;:]*)?`, PATH_END = String.raw`(?=$|[/\s'"\x60)\],;:])`;
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function placeText(text, { root = rootDir, dataDir = null, home = os.homedir(), known = [] } = {}) {
+  let s = typeof text === 'string' ? text : String(text == null ? '' : text);
+  const ctx = { root, dataDir, home };
+  const data = typeof dataDir === 'string' && dataDir ? dataDir : (typeof root === 'string' && root ? path.join(root, 'data') : null);
+  const ks = [...new Set([...(Array.isArray(known) ? known : [known]), data, root, home].filter((k) => typeof k === 'string' && k.length > 1 && k[0] === '/').map((k) => k.replace(/\/+$/, '')).filter((k) => k.length > 1))]
+    .sort((a, b) => b.length - a.length);
+  for (const k of ks) s = s.replace(new RegExp(escRe(k) + PATH_END + PATH_TAIL, 'g'), (m) => placeWords(m, ctx));
+  return s.replace(/(^|[\s'"\x60(\[=,])(\/[^\s'"\x60)\],;:]+)/g, (m, pre, q) => pre + placeWords(q, ctx));
 }
 
 /** Is `fn` one of this module's wrappers. */
 const isWrapped = (fn) => WRAPPED.has(fn);
 
-module.exports = { install, setHook, blame, blameWords, note, bytesOf, callerOf, pathOf, isWrapped, SLOW_CALL_MS, KEPT, SYNC_FNS, AT_MS };
+module.exports = { install, setHook, blame, blameWords, placeWords, placeText, note, bytesOf, callerOf, pathOf, isWrapped, SLOW_CALL_MS, KEPT, SYNC_FNS, AT_MS };

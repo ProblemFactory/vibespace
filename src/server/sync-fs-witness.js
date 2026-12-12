@@ -92,15 +92,22 @@ const hubFrames = (stack, root, k = STACK_FRAMES) => String(stack || '').split('
   .filter((l) => !/loop-blame\.js|sync-fs-witness\.js/.test(l) && (!root || l.includes(root)) && !l.includes('node_modules'))
   .slice(0, k).map((l) => l.trim().replace(/^at /, '').replace(root ? root + '/' : '\0', ''));
 
-/** PURE: the words of a hold — «{fn}({path}) {ms} ms, under storage mount «…» ← caller». */
+/** 主开发 r11467: a mount in a JOURNAL line — a product storage row by its id, any other by its root's PLACE (loop-blame placeWords),
+ *  never the root a person named (the entry carries the place the witness worked out with its own folders; a hand-made entry: the
+ *  word over loop-blame's own install) */
+function mountName(m) { return !m ? '' : m.id ? `«${m.id}»` : (typeof m.place === 'string' ? m.place : LB.placeWords(m.root)); }
+/** PURE: the words of a hold — «{fn}({place}) {ms} ms, under storage mount «<id>» ← caller» (主开发 r11467: the journal names no
+ *  person — the path by its place, the mount by its id or its root's place, the views by their kinds). */
 function callWords(e) {
   if (!e) return '';
+  const mn = mountName(e.mount), view = e.mount ? MPC.viewWords(e.mount, { roots: false }) : '';
   const where = !e.mount ? 'not under a mount'
-    : e.mount.kind === 'storage' ? `under storage mount «${e.mount.root}»${MPC.viewWords(e.mount)}`
-    : e.mount.kind === 'home' ? `under the ${e.mount.fstype ? e.mount.fstype + ' ' : 'network '}mount «${e.mount.root}» this instance lives on (witnessed, never refused)`
-    : e.mount.kind === 'disk' ? `under the mount «${e.mount.root}»${MPC.viewWords(e.mount)} (witnessed, never refused)`
-    : `under the network mount «${e.mount.root}»${MPC.viewWords(e.mount)} (witnessed, never refused)`;
-  return `${e.fn}(${e.path})${e.store ? ` (${e.store})` : ''} ${e.ms} ms${e.failed ? ' (it failed)' : ''}, ${where}${e.caller ? ` ← ${e.caller}` : ''}`;
+    : e.mount.kind === 'storage' ? `under storage mount ${mn}${view}`
+    : e.mount.kind === 'home' ? `under the ${e.mount.fstype ? e.mount.fstype + ' ' : 'network '}mount this instance lives on (witnessed, never refused)`
+    : e.mount.kind === 'disk' ? `under the mount ${mn}${view} (witnessed, never refused)`
+    : `under the network mount ${mn}${view} (witnessed, never refused)`;
+  const place = typeof e.place === 'string' ? e.place : LB.placeWords(e.path);
+  return `${e.fn}(${place})${e.store ? ` (${e.store})` : ''} ${e.ms} ms${e.failed ? ' (it failed)' : ''}, ${where}${e.caller ? ` ← ${e.caller}` : ''}`;
 }
 /** PURE: the canary's line for a held loop. */
 function heldLine(loopMs, e) {
@@ -221,6 +228,10 @@ function create({ rootDir = null, dataDir = null, home = os.homedir(), cwd = pro
   // the calls of ONE path argument (nearly every call — B-9169: judged without a list); an fd, a Dir and two paths take pathsOf
   const ONE_PATH = new Set(FNS.filter((f) => !f.startsWith('Dir.') && !FD_FNS.has(f) && !TWO_PATH.has(f)));
   const siteOf = () => LB.callerOf(new Error().stack, rootDir) || '(not the hub\'s own code)';
+  // 主开发 r11467: a path or a root in this witness's journal lines is said by its PLACE (worked out with this instance's own folders)
+  const placeOf = (p) => LB.placeWords(p, { root: rootDir, dataDir, home });
+  const textOf = (e) => LB.placeText(e && typeof e === 'object' && 'message' in e ? e.message : e, { root: rootDir, dataDir, home });   // 主开发 r11487: a caught failure's own words
+  const mountOf = (r) => (!r ? '?' : r.id ? `«${r.id}»` : placeOf(r.root));
   const sayOnce = (key, line) => { const n = saidSites.get(key) || 0; saidSites.set(key, n + 1); if (!n) { try { log.warn?.(line); } catch { } } };
 
   const hook = {
@@ -248,20 +259,19 @@ function create({ rootDir = null, dataDir = null, home = os.homedir(), cwd = pro
         liveBegin(fn, curPath, curStore, t0);
         if (!hit || hit.kind !== 'storage' || !isArmed) return;
         const site = siteOf();
-        const mount = hit.root;   // the mount point names the storage (never a record's own name in a journal line)
         let on = true;
         try { on = guardOn() !== false; } catch { }
         if (on) {
           counts.refused++;
           try { record({ kind: 'event', name: 'srv-mount-guard-refused', detail: fn }); } catch { }
-          sayOnce(`refused ${site}`, `[mount-guard] ${fn}(${curPath}) from ${site} refused — use SafeFs/async; the mount «${mount}»${MPC.viewWords(hit)}`);
+          sayOnce(`refused ${site}`, `[mount-guard] ${fn}(${placeOf(curPath)}) from ${site} refused — use SafeFs/async; the mount ${mountOf(hit)}${MPC.viewWords(hit, { roots: false })}`);
           liveEnd(); curFn = null; curPath = null; curRoot = null; curStore = null;
           refusal = guardError(fn, p0, hit);
           return;
         }
         counts.allowed++;
         try { record({ kind: 'event', name: 'srv-mount-guard-allowed', detail: fn }); } catch { }
-        sayOnce(`allowed ${site}`, `[mount-guard] ${fn}(${curPath}) from ${site} ran on the mount «${mount}»${MPC.viewWords(hit)} — ${SETTING} is off (log only); use SafeFs/async`);
+        sayOnce(`allowed ${site}`, `[mount-guard] ${fn}(${placeOf(curPath)}) from ${site} ran on the mount ${mountOf(hit)}${MPC.viewWords(hit, { roots: false })} — ${SETTING} is off (log only); use SafeFs/async`);
       } catch { /* a witness fault never reaches the caller: the call runs unwitnessed */ }
       finally {
         busy = false;
@@ -282,9 +292,10 @@ function create({ rootDir = null, dataDir = null, home = os.homedir(), cwd = pro
         if (ms < ringMs) return;
         counts.slow++;
         const stack = new Error().stack;
-        const mount = had && cRoot ? { root: cRoot.root, name: cRoot.name || null, kind: cRoot.kind, id: cRoot.id || null, ...(cRoot.fstype ? { fstype: cRoot.fstype } : {}), ...(cRoot.shows !== undefined ? { shows: cRoot.shows } : {}), ...(cRoot.through ? { through: cRoot.through } : {}) } : null;
+        const mount = had && cRoot ? { root: cRoot.root, place: placeOf(cRoot.root), name: cRoot.name || null, kind: cRoot.kind, id: cRoot.id || null, ...(cRoot.fstype ? { fstype: cRoot.fstype } : {}), ...(cRoot.shows !== undefined ? { shows: cRoot.shows } : {}), ...(cRoot.through ? { through: cRoot.through } : {}) } : null;
         // the wrapper dates only a call of LB.AT_MS or longer; a ring held below that (a suite's ringMs) dates it here
-        const e = { fn, path: had ? cPath : shown(args[0]), ...(had && cStore ? { store: cStore } : {}), ms: Math.round(ms), at: Number.isFinite(at) ? at : Math.round(Date.now() - ms), failed: !!failed, class: mount ? 'mount' : 'local', mount,
+        const ePath = had ? cPath : shown(args[0]);
+        const e = { fn, path: ePath, place: placeOf(ePath), ...(had && cStore ? { store: cStore } : {}), ms: Math.round(ms), at: Number.isFinite(at) ? at : Math.round(Date.now() - ms), failed: !!failed, class: mount ? 'mount' : 'local', mount,
           caller: LB.callerOf(stack, rootDir), stack: mount ? hubFrames(stack, rootDir) : null, said: false };
         ring.push(e); if (ring.length > RING_KEEP) ring.splice(0, ring.length - RING_KEEP);
         if (ms >= heldMs) {
@@ -383,7 +394,7 @@ function create({ rootDir = null, dataDir = null, home = os.homedir(), cwd = pro
         holds = require('./loop-holds.js').create({ log, record: (ev) => record(ev), askProfile: (ms) => worker.postMessage({ ev: 'profile', ms, everyMs: profileEveryMs }), samplingState: st, readProfile, debuggerNow: () => debuggerOpen() === true,
           // commit 3: the CPU capture — asked of the watchdog thread, its file under data/cpu-profiles
           askCapture: (m) => worker.postMessage({ ...m, ev: 'capture' }), profileDir: typeof dataDir === 'string' && dataDir ? path.join(dataDir, 'cpu-profiles') : null, ...holdsOptions });
-      } catch (e) { try { log.warn?.(`[loop-hold] no book of holds (${e && e.message})`); } catch { } }
+      } catch (e) { try { log.warn?.(`[loop-hold] no book of holds (${textOf(e)})`); } catch { } }
       writeFlags();             // the boot's hold reads the flags before any beat (the setting read BEFORE anything is asked)
       started = true;
       setImmediate(beatOnce);   // the first loop turn: the boot's hold ends here (no beat before it)
@@ -395,7 +406,7 @@ function create({ rootDir = null, dataDir = null, home = os.homedir(), cwd = pro
         // ordinary hold timed from now — never minutes of «boot» a process spent before the witness existed
         const beforeLoop = (() => { try { return require('perf_hooks').performance.nodeTiming.loopStart < 0; } catch { return false; } })();
         const startedAt = now(), bootAt = beforeLoop ? startedAt - process.uptime() * 1000 : null;
-        worker = new Worker(path.join(__dirname, 'sync-fs-witness-worker.js'), { workerData: { sab, noteSab, profileSab, gapSab, fns: FNS, stores: TS.NAMES, pid: process.pid, liveMs, rootDir, beatMs, holdMs, noAnswerMs, askBudgetMs, samplesPerHold, bootAt, startedAt, procRoot, censusEveryMs, internals: (process.moduleLoadList || []).filter((x) => x.startsWith('NativeModule ')).map((x) => x.slice(13)) }, env: process.env, stdout: false, stderr: false });
+        worker = new Worker(path.join(__dirname, 'sync-fs-witness-worker.js'), { workerData: { sab, noteSab, profileSab, gapSab, fns: FNS, stores: TS.NAMES, pid: process.pid, liveMs, rootDir, dataDir, home, beatMs, holdMs, noAnswerMs, askBudgetMs, samplesPerHold, bootAt, startedAt, procRoot, censusEveryMs, internals: (process.moduleLoadList || []).filter((x) => x.startsWith('NativeModule ')).map((x) => x.slice(13)) }, env: process.env, stdout: false, stderr: false });
         require('../worker-memory').trackWorker('sync-fs-witness', worker);
         worker.on('message', (m) => {   // the census's answer, or a hold the watchdog measured (one turn later: the collections are in)
           if (m && m.ev === 'memory') return;
@@ -405,11 +416,11 @@ function create({ rootDir = null, dataDir = null, home = os.homedir(), cwd = pro
           if (m && m.ev === 'captured' && holds && typeof holds.onCaptured === 'function') { try { holds.onCaptured(m.c); } catch { } }   // commit 3: a CPU capture's result
           if (m && m.ev === 'census' && censusWaits.has(m.id)) { const done = censusWaits.get(m.id); censusWaits.delete(m.id); done(m); }   // M3: the hour's census
         });
-        worker.on('error', (e) => { workerGone = true; try { log.warn?.(`[sync-fs] the watchdog thread stopped — ${e && e.message}; the witness keeps its post-mortem`); } catch { } });
+        worker.on('error', (e) => { workerGone = true; try { log.warn?.(`[sync-fs] the watchdog thread stopped — ${textOf(e)}; the witness keeps its post-mortem`); } catch { } });
         worker.on('exit', () => { workerGone = true; });
         worker.unref();
         EXIT_MARKS.add(exitMark); if (!exitHooked) { exitHooked = true; process.once('exit', onProcessExit); }   // B-f534: the stop leaves no watchdog session behind
-      } catch (e) { try { log.warn?.(`[sync-fs] no watchdog thread (${e && e.message}) — the witness keeps its post-mortem`); } catch { } }
+      } catch (e) { try { log.warn?.(`[sync-fs] no watchdog thread (${textOf(e)}) — the witness keeps its post-mortem`); } catch { } }
     }
     return api;
   }

@@ -168,7 +168,9 @@ try {
   ok(watch.state().on === true && statuses.length === 0, 'two clean probes: still on');
   await canary.tick();
   ok(watch.state().on === false && statuses.length === 1 && statuses[0][0] === 'i1' && statuses[0][1] === 'done', 'the third clean probe: the episode ends, the item resolves itself');
-  ok(verdictOf(journal.some((l) => new RegExp(`the mount ${mp.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} answers again — \\d+ s wedged — resumed the server's own scans \\(skipped: (usage-walk 1, discovery 2|discovery 2, usage-walk 1)\\)`).test(l))), 'the resume journal line names the skips');
+  // 主开发 r11467: the journal says the mount by its PLACE (src/server/loop-blame.js placeWords) — never its root; the item above keeps the root
+  const mpWords = require(path.join(ROOT, 'src/server/loop-blame.js')).placeWords(mp);
+  ok(verdictOf(journal.some((l) => new RegExp(`the mount ${mpWords.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} answers again — \\d+ s wedged — resumed the server's own scans \\(skipped: (usage-walk 1, discovery 2|discovery 2, usage-walk 1)\\)`).test(l))) && gateOf(!journal.some((l) => l.includes(mp))), `the resume journal line names the skips, and no journal line names the mount's root (${journal.filter((l) => l.includes(mp)).length})`);
   uh._lastScanAt = 0;
   const again = await uh.scan();
   ok(gateOf(again) && !again.paused && !again.skipped, `resumed: the next timed scan runs (${JSON.stringify(again)})`);

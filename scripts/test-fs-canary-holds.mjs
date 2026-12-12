@@ -196,10 +196,14 @@ console.log('§8 THE WITNESS NAMES THE HOLD — and the guard refuses a storage 
   const who = [{ pid: 4242, ppid: 1, comm: 'localsearch-3', argv: ['/usr/libexec/localsearch-3'], cwd: null, fdHits: 3 }];
   const mh = MHW.create({ file: FILE, getUserTodos: () => todos, procTable: async () => who, ownerIds: async () => ({}), log: { warn: (l) => mlog.push(l) }, mountinfo: () => '' });
   const H = harness(createFsCanary, { witness: w, onHeld: (e) => mh.onHeld(e), episodeMs: 250 });
+  const PW2 = (x) => LB.placeWords(x, { root: ROOT, dataDir: path.join(ROOT, 'data') });   // 主开发 r11467: the journal says a path and a root by their place
+  // 主开发 r11525: and the REST of the path is absent — every path of this scene lies under its two scratch folders, so neither name may
+  // stand in a line the legs read (a path that comes back is red)
+  const gone8 = (l) => typeof l === 'string' && !!l && !l.includes(path.basename(MNTS)) && !l.includes(path.basename(ROOT));
   const p1 = hold(NAS);
   await tick(150);
   const line = H.lines.find((l) => /the main loop was held/.test(l)) || '';
-  ok(new RegExp(`^\\[canary\\] the main loop was held (\\d+) ms — the sync fs call that returned as it resumed: readFileSync\\(${p1.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\) \\d{3,} ms, under the network mount «${NAS.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}» \\(witnessed, never refused\\) ← src/row-reader\\.js:3 (Object\\.)?readRow$`).test(line),
+  ok(new RegExp(`^\\[canary\\] the main loop was held (\\d+) ms — the sync fs call that returned as it resumed: readFileSync\\(${PW2(p1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\) \\d{3,} ms, under the network mount ${PW2(NAS).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(witnessed, never refused\\) ← src/row-reader\\.js:3 (Object\\.)?readRow$`).test(line),
     `a 300 ms hold on a MOUNT path: the canary names the call, its path, its ms, its mount and the caller — no probe in flight: ${line}`);
   ok(H.recs.some((r) => r.name === 'srv-sync-fs-held-ms' && r.value >= 250 && /^fn=readFileSync class=mount site=src\/row-reader\.js:3 (Object\.)?readRow$/.test(r.detail)),
     'counted: srv-sync-fs-held-ms (fn + class + the call SITE, file:line + function — lane hub-loop-stalls «the number»)', H.recs.filter((r) => r.name === 'srv-sync-fs-held-ms').map((r) => r.detail));
@@ -213,21 +217,24 @@ console.log('§8 THE WITNESS NAMES THE HOLD — and the guard refuses a storage 
   const p2 = hold(LOC);
   await tick(150);
   const l2 = H.lines.find((l) => /the main loop was held/.test(l)) || '';
-  ok(l2.includes(`readFileSync(${p2})`) && /, not under a mount ← src\/row-reader\.js:3/.test(l2) && filed.length === 1, `a LOCAL path: named, not under a mount, no For-you item: ${l2}`);
+  const localOk = (l) => l.includes(`readFileSync(${PW2(p2)})`) && gone8(l) && /, not under a mount ← src\/row-reader\.js:3/.test(l);
+  ok(localOk(l2) && filed.length === 1, `a LOCAL path: named by its place, the rest of the path absent, not under a mount, no For-you item: ${l2}`);
+  const oldL2 = l2.replace(`readFileSync(${PW2(p2)})`, `readFileSync(${p2})`);   // the release's words: the whole path in the call's brackets
+  ok(oldL2 !== l2 && !localOk(oldL2), 'CONTROL (主开发 r11525): the release\'s words planted in that line (the whole path in the call\'s brackets) — the leg is red');
   // the late probe: a probe in flight across the hold names the SAME call once (the witness's hand-over said it)
   H.lines.length = 0;
   const pr = H.c.tick();
-  hold(NAS, 1200);
+  const p3 = hold(NAS, 1200);
   const facts = await pr;
   await tick(100);
   const said = H.lines.filter((l) => /the main loop was held/.test(l));
-  ok(facts && facts.loopMs > 100 && /^readFileSync\(.*pipe\d+\) \d+ ms, under the network mount/.test(facts.blockedBy || '') && said.length === 1, `a probe in flight across the hold: its facts name the call, ONE line for the hold (${said.length})`, said);
+  ok(facts && facts.loopMs > 100 && new RegExp(`^readFileSync\\(${PW2(p3).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\) \\d+ ms, under the network mount ${PW2(NAS).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} `).test(facts.blockedBy || '') && gone8(facts.blockedBy) && said.length === 1, `a probe in flight across the hold: its facts name the call, ONE line for the hold (${said.length})`, said);
   // THE GUARD: a storage row is refused BEFORE the syscall, said once per call site, counted; the setting turns it to log-only
   let err = null;
   try { reader.peek(path.join(STORE, 'row.md')); } catch (e) { err = e; }
   try { reader.peek(path.join(STORE, 'row.md')); } catch { }
   ok(err && err.code === 'EVSMOUNTSYNC' && err.path === path.join(STORE, 'row.md') && err.mount === STORE && err.message === SW.REFUSAL, `a sync call on a STORAGE row is refused by name: ${err && err.code} ${err && err.mount}`);
-  ok(wlog.filter((l) => l.startsWith('[mount-guard] statSync(')).length === 1 && /from src\/row-reader\.js:4 (Object\.)?peek refused — use SafeFs\/async; the mount «.*OneDrive»$/.test(wlog.find((l) => l.startsWith('[mount-guard]')) || '') && w.counts.refused === 2,
+  ok(wlog.filter((l) => l.startsWith('[mount-guard] statSync(')).length === 1 && /from src\/row-reader\.js:4 (Object\.)?peek refused — use SafeFs\/async; the mount «mnt-1»$/.test(wlog.find((l) => l.startsWith('[mount-guard]')) || '') && gone8(wlog.find((l) => l.startsWith('[mount-guard]'))) && w.counts.refused === 2,   // 主开发 r11467: the storage row by its id
     `said ONCE per call site (refused twice): ${wlog.find((l) => l.startsWith('[mount-guard]'))}`);
   w.setGuard(() => false);
   ok(reader.peek(path.join(STORE, 'row.md')).size === 1 && w.counts.allowed === 1 && wlog.some((l) => /mounts\.mainThreadSyncGuard is off \(log only\)/.test(l)), 'mounts.mainThreadSyncGuard = false: the call runs and is said (log only)');
@@ -257,7 +264,7 @@ spawn('sh', ['-c', "sleep 2.2; printf x > '" + p + "'"], { stdio: 'ignore' });
 setTimeout(() => { fs.readFileSync(p); w.stop(); }, 300);
 `);
   const out = await new Promise((r) => { const c = spawn(process.execPath, [kid], { stdio: ['ignore', 'ignore', 'pipe'] }); let e = ''; c.stderr.on('data', (d) => { e += d; }); c.on('exit', () => r(e)); });
-  ok(/\[sync-fs\] the main thread has waited [12] s in readFileSync\(.*kidpipe\) — the kernel: \S+ in (openat|open|syscall \d+)/.test(out), `a hold still in flight is named by the watchdog thread while it holds, with the kernel's wchan + syscall: ${out.trim().split('\n')[0]}`);
+  ok(/\[sync-fs\] the main thread has waited [12] s in readFileSync\(kidpipe\) — the kernel: \S+ in (openat|open|syscall \d+)/.test(out), `a hold still in flight is named by the watchdog thread while it holds, with the kernel's wchan + syscall: ${out.trim().split('\n')[0]}`);
   const KW = require(path.join(REPO, 'src/server/sync-fs-witness-worker.js'));
   ok(KW.kernelWords('request_wait_answer\n', '262 0xffffff9c 0x7f 0x7ffd 0x0 0x0 0x0 0x0 0x0\n', 'x64') === 'request_wait_answer in newfstatat' && KW.kernelWords('0', 'running', 'x64') === 'on the CPU (JavaScript or native work)'
     && KW.kernelWords('do_epoll_wait', '232 0x3', 'arm64') === 'do_epoll_wait in syscall 232', 'the kernel words: a FUSE wait in newfstatat, on the CPU, an unknown architecture by number');
@@ -298,6 +305,8 @@ console.log('§9 A VIEW IS CLASSED BY WHAT IT SHOWS (lane mount-class-by-source)
   const projCalls = () => ['existsSync', 'statSync', 'realpathSync'].map((fn) => [fn, call(fn, PROJ)]);
   const said = (cs) => cs.map(([f, r]) => f + ':' + (r.ok ? 'ok' : r.code)).join(' ');
   const rowAt = (root) => SP.roots().find((r) => r.root === root) || {};
+  const LB = require(path.join(REPO, 'src/server/loop-blame.js'));
+  const PW = (x) => LB.placeWords(x, { root: N, dataDir: path.join(N, 'data') });   // 主开发 r11467: the instance's own witness says a path and a root by their place
   let w = run(CO);
   const before = projCalls();
   ok(rowAt(WS).kind === 'home' && before.every(([, r]) => r.ok), `BEFORE the move (the instance on the view): the workspace bindfs is home; a project path's existsSync / statSync / realpathSync run (${said(before)})`);
@@ -310,7 +319,7 @@ console.log('§9 A VIEW IS CLASSED BY WHAT IT SHOWS (lane mount-class-by-source)
   ok(after.every(([, r]) => r.ok) && after[2][1].r === PROJ, `AFTER: a project path's existsSync / statSync / realpathSync are not refused (${said(after)})`);
   const old = call('readFileSync', path.join(CO, 'data', 'settings.json'));
   ok(old.ok && old.r === '{}', `AFTER: a path spelled through the view to the instance's own data (the old checkout path, now a symlink) is not refused (${old.ok ? 'ok' : old.code})`);
-  ok(SW.callWords({ fn: 'statSync', path: PROJ, ms: 60, mount: rowAt(WS) }) === `statSync(${PROJ}) 60 ms, under the network mount «${WS}» — a fuse.bindfs view of the nfs4 mount «${NFS}» (witnessed, never refused)`,
+  ok(SW.callWords({ fn: 'statSync', path: PROJ, ms: 60, mount: rowAt(WS) }) === `statSync(${LB.placeWords(PROJ)}) 60 ms, under the network mount ${LB.placeWords(WS)} — a fuse.bindfs view of the nfs4 mount (witnessed, never refused)`,
     `the witness names the true class: ${SW.callWords({ fn: 'statSync', path: PROJ, ms: 60, mount: rowAt(WS) })}`);
   // the controls — each from its own call site (the journal says a refusal ONCE per site)
   fs.mkdirSync(path.join(N, 'src'));
@@ -318,10 +327,10 @@ console.log('§9 A VIEW IS CLASSED BY WHAT IT SHOWS (lane mount-class-by-source)
   const peeks = require(path.join(N, 'src', 'peeks.js'));
   const refused = (k, p) => { try { peeks[k](p); return null; } catch (e) { return e.code === 'EVSMOUNTSYNC' ? e.mount : `threw ${e.code}`; } };
   const line = (k) => wlog.find((l) => l.startsWith('[mount-guard]') && l.includes(`src/peeks.js:${{ r: 3, rv: 4, q: 5, p: 6 }[k]}`)) || '';
-  ok(refused('r', path.join(R, 'f')) === R && line('r').endsWith(`the mount «${R}»`), `CONTROL: an rclone FUSE mount stays storage — refused, its words as they were: ${line('r')}`);
-  ok(refused('rv', path.join(RV, 'f')) === RV && line('rv').endsWith(`the mount «${RV}» — a fuse.bindfs view of the fuse.rclone mount «${R}»`), `CONTROL: a bindfs over an rclone mount is storage — refused, its words name what it shows: ${line('rv')}`);
-  ok(refused('q', path.join(Q, 'f')) === Q && line('q').endsWith(`the mount «${Q}» — a fuse.bindfs view whose source the mount table does not show (refused until it can be told)`), `CONTROL: a bindfs whose source row is absent is storage — refused, said so: ${line('q')}`);
-  ok(refused('p', path.join(P, 'f')) === P && rowAt(P).name === 'Pview' && rowAt(P).kind === 'storage' && line('p').endsWith(`the mount «${P}»`), `CONTROL: a product storage row on a bindfs (over the same NFS) stays storage — refused, named as the product row it is: ${line('p')}`);
+  ok(refused('r', path.join(R, 'f')) === R && line('r').endsWith(`the mount ${PW(R)}`), `CONTROL: an rclone FUSE mount stays storage — refused, its words as they were: ${line('r')}`);
+  ok(refused('rv', path.join(RV, 'f')) === RV && line('rv').endsWith(`the mount ${PW(RV)} — a fuse.bindfs view of the fuse.rclone mount`), `CONTROL: a bindfs over an rclone mount is storage — refused, its words name what it shows: ${line('rv')}`);
+  ok(refused('q', path.join(Q, 'f')) === Q && line('q').endsWith(`the mount ${PW(Q)} — a fuse.bindfs view whose source the mount table does not show (refused until it can be told)`), `CONTROL: a bindfs whose source row is absent is storage — refused, said so: ${line('q')}`);
+  ok(refused('p', path.join(P, 'f')) === P && rowAt(P).name === 'Pview' && rowAt(P).kind === 'storage' && line('p').endsWith('the mount «mnt-p»'), `CONTROL: a product storage row on a bindfs (over the same NFS) stays storage — refused, named as the product row it is: ${line('p')}`);
   // (c) EVERY storageRootOf CALLER, as a row: after the move a project path answers what it answered before (null)
   const CALLERS = [
     ['src/sessions-assemble.js', 'realCwdOf — the realpath of a session\'s cwd (B-891e: built in the sessions sweep worker)', PROJ],
@@ -347,17 +356,17 @@ console.log('§9 A VIEW IS CLASSED BY WHAT IT SHOWS (lane mount-class-by-source)
   delete require.cache[require.resolve(path.join(N, 'src', 'peeks.js'))];
   Object.assign(peeks, require(path.join(N, 'src', 'peeks.js')));
   const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const heldWords = (p) => wlog.find((l) => l.startsWith('[canary] the main loop was held') && l.includes(`readFileSync(${p})`)) || '';
+  const heldWords = (p) => wlog.filter((l) => l.startsWith('[canary] the main loop was held') && l.includes(`readFileSync(${PW(p)})`)).pop() || '';   // r11467: the newest line of its place
   const pN = holdIn(PROJ); await new Promise((r) => setTimeout(r, 5));
-  ok(new RegExp(`readFileSync\\(${esc(pN)}\\) \\d{3,} ms, under the network mount «${esc(WS)}» — a fuse\\.bindfs view of the nfs4 mount «${esc(NFS)}» \\(witnessed, never refused\\) ← src/peeks\\.js:7`).test(heldWords(pN)),
+  ok(new RegExp(`readFileSync\\(${esc(PW(pN))}\\) \\d{3,} ms, under the network mount ${esc(PW(WS))} — a fuse\\.bindfs view of the nfs4 mount \\(witnessed, never refused\\) ← src/peeks\\.js:7`).test(heldWords(pN)),
     `the hold words over NFS: ${heldWords(pN)}`);
   w.setGuard(() => false);
   const pS = holdIn(RV); await new Promise((r) => setTimeout(r, 5));
   w.setGuard(() => true);
-  ok(new RegExp(`readFileSync\\(${esc(pS)}\\) \\d{3,} ms, under storage mount «${esc(RV)}» — a fuse\\.bindfs view of the fuse\\.rclone mount «${esc(R)}» ← src/peeks\\.js:7`).test(heldWords(pS)),
+  ok(new RegExp(`readFileSync\\(${esc(PW(pS))}\\) \\d{3,} ms, under storage mount ${esc(PW(RV))} — a fuse\\.bindfs view of the fuse\\.rclone mount ← src/peeks\\.js:7`).test(heldWords(pS)),
     `the hold words over storage (the guard off): ${heldWords(pS)}`);
   const pD = holdIn(LV); await new Promise((r) => setTimeout(r, 5));
-  ok(new RegExp(`readFileSync\\(${esc(pD)}\\) \\d{3,} ms, under the mount «${esc(LV)}» — a fuse\\.bindfs view of the ext4 mount «${esc(DISK)}» \\(witnessed, never refused\\) ← src/peeks\\.js:7`).test(heldWords(pD)),
+  ok(new RegExp(`readFileSync\\(${esc(PW(pD))}\\) \\d{3,} ms, under the mount ${esc(PW(LV))} — a fuse\\.bindfs view of the ext4 mount \\(witnessed, never refused\\) ← src/peeks\\.js:7`).test(heldWords(pD)),
     `the hold words over the local disk — a watched root, never refused: ${heldWords(pD)}`);
   ok(rowAt(LV).kind === 'disk' && SP.storageRootOf(path.join(LV, 'x')) === null, 'the view of the local disk is a disk root: witnessed, never a storage path');
   const tails = ['network', 'storage', 'disk'].map((k) => { const it = MH.heldItem({ mountpoint: { network: WS, storage: RV, disk: LV }[k], kind: k, fn: 'readFileSync', path: 'x', ms: 6000, suspects: [] }); return it.detail.split('\n').pop(); });
@@ -370,13 +379,14 @@ console.log('§9 A VIEW IS CLASSED BY WHAT IT SHOWS (lane mount-class-by-source)
   Object.assign(peeks, require(path.join(N, 'src', 'peeks.js')));
   const five = (p) => ['existsSync', 'statSync', 'realpathSync', 'readdirSync', 'readFileSync'].map((fn) => [fn, call(fn, p)]);
   const lineAt = (n) => wlog.find((l) => l.startsWith('[mount-guard]') && l.includes(`src/peeks.js:${n}`)) || '';
+  const gone9 = (l) => typeof l === 'string' && !!l && !l.includes(path.basename(S));   // 主开发 r11525: every path of this scene lies under S
   const drive = path.join(WS, 'drive'), prod = path.join(WS, 'prod');
   const fd = five(path.join(drive, 'f')), fp = five(path.join(prod, 'f'));
   ok(fd.every(([, r]) => !r.ok && r.code === 'EVSMOUNTSYNC' && r.mount === drive) && SP.storageRootOf(path.join(drive, 'f')).root === drive && refused('d', path.join(drive, 'f')) === drive
-    && lineAt(8).endsWith(`the mount «${drive}» — the fuse.rclone mount «${path.join(NFS, 'drive')}» reached through the fuse.bindfs view «${WS}»`),
+    && lineAt(8).endsWith(`the mount ${PW(drive)} — the fuse.rclone mount reached through the fuse.bindfs view`) && gone9(lineAt(8)),   // r11467: by its place, the roots dropped
     `an rclone BELOW the NFS source, reached through the view: all five sync calls refused (${said(fd)}), named: ${lineAt(8)}`);
   ok(fp.every(([, r]) => !r.ok && r.code === 'EVSMOUNTSYNC' && r.mount === prod) && SP.storageRootOf(path.join(prod, 'f')).name === 'Prod' && refused('pr', path.join(prod, 'f')) === prod
-    && lineAt(9).endsWith(`the mount «${prod}» — the storage folder «${path.join(NFS, 'prod')}» reached through the fuse.bindfs view «${WS}»`),
+    && lineAt(9).endsWith('the mount «mnt-prod» — the storage folder reached through the fuse.bindfs view') && gone9(lineAt(9)),   // r11467: the product row by its id
     `a product storage row BELOW the NFS source, reached through the view: all five refused (${said(fp)}), named: ${lineAt(9)}`);
   const own = five(path.join(NFS, 'drive', 'f'));
   ok(own.every(([, r]) => !r.ok && r.code === 'EVSMOUNTSYNC' && r.mount === path.join(NFS, 'drive')) && after.every(([, r]) => r.ok), 'the same rclone at its own spelling is refused too; a project path beside it through the view still runs');

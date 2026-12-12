@@ -1027,6 +1027,7 @@ WD.section('⑫');
     const MHW_FILE = path.join(ROOT, 'src/server/mount-health-watch.js'), MHW_SRC = read('src/server/mount-health-watch.js');
     const MHW = require(MHW_FILE);
     const mp = '/srv/vs-wedged-11', UNREAD = 'Who has files open there could not be read.', NONE = 'No process has a file open there.';
+    const mpWords = require(path.join(ROOT, 'src/server/loop-blame.js')).placeWords(mp);   // 主开发 r11467: the journal says the mount by its place, never its root (the item keeps it)
     const table = [{ pid: 4242, ppid: 1, comm: 'rsync', argv: ['rsync', '-a', mp + '/a', '/backup'], cwd: mp + '/a', fdHits: 3 }];
     // a held-loop item (onHeld) — the For-you item recorded, the journal's lines kept
     const hold = async (mod) => { const lines = [], items = []; const todos = { add: (key, o) => { items.push(o); return { id: 'i' + items.length }; }, get: () => null, setStatus: () => { } };
@@ -1040,13 +1041,13 @@ WD.section('⑫');
     ok(q.length === 1 && directOf(nodeName) === D0, `a held-loop item's scan of who presses the mount is ASKED of the starter (${q.length}) — nothing started from the hub's process (${directOf(nodeName) - D0})`, q.map((x) => x.args));
     ok(q.length === 1 && q[0].args.join(' ') === `${MHW_FILE} --suspects ${mp}` && q[0].o.timeoutMs === MHW.SCAN_TIMEOUT_MS && MHW.SCAN_TIMEOUT_MS === 15000 && q[0].o.maxBuffer === 64 * 1024 * 1024 && q[0].o.capture === true && JSON.stringify(q[0].o.envAdd) === '{}' && !q[0].o.wholeEnv,
       'THE PROGRAM, ARGV, BOUND AND BUFFER it hands: node <its own file> --suspects <mount>, 15 s, 64 MiB (as its execFile), the service env alone', q[0] && q[0].o);
-    ok(got.lines.some((l) => l.includes(`${mp} held the main loop 6 s (statSync ← x.js:1)`) && l.includes('1 process groups press it')) && !got.lines.some((l) => l.includes('not read')) && got.detail.includes('rsync') && !got.detail.includes(NONE) && !got.detail.includes(UNREAD),
-      'its answer is the table: one process group presses the mount, the item names it', got);
+    ok(got.lines.some((l) => l.includes(`${mpWords} held the main loop 6 s (statSync ← x.js:1)`) && l.includes('1 process groups press it')) && !got.lines.some((l) => l.includes('not read')) && !got.lines.some((l) => l.includes(mp)) && got.detail.includes('rsync') && !got.detail.includes(NONE) && !got.detail.includes(UNREAD),
+      'its answer is the table: one process group presses the mount, the item names it (the journal by its place, never its root)', got);
     for (const [a, word] of [[{ unknown: true }, 'the starter gave no answer'], [{ started: true, timedOut: true, code: null }, 'no answer in 15000 ms'], [{ started: true, code: 1, stdout: '' }, 'exit 1'], [{ started: true, code: null, signal: 'SIGSEGV', stdout: '' }, 'ended by SIGSEGV'], [{ started: true, code: null, signal: null, error: 'EPERM', stdout: '' }, 'ended with no exit code (EPERM)'],
       [{ started: false, code: null, error: 'ENOENT' }, 'not started (ENOENT)'], [{ started: true, overflow: true, code: null }, `the table passed ${64 * 1024 * 1024} bytes`], [{ started: true, code: 0, stdout: 'not a table' }, 'Unexpected token']]) {
       answer = (cmd, args, o) => (cmd === nodeName ? a : prev11(cmd, args, o));
       const g2 = await hold(MHW);
-      ok(g2.lines.some((l) => l.startsWith(`[mount-health] who presses ${mp}: not read — `) && l.includes(word)) && g2.lines.some((l) => l.includes('who presses it not read'))
+      ok(g2.lines.some((l) => l.startsWith(`[mount-health] who presses ${mpWords}: not read — `) && l.includes(word)) && g2.lines.some((l) => l.includes('who presses it not read'))
         && g2.detail.includes(UNREAD) && !g2.detail.includes(NONE) && g2.rows.includes(JSON.stringify(UNREAD)),
         `a table not read is SAID — the journal «not read — ${word}», the item «${UNREAD}» (its words a key of the dictionaries), never «${NONE}»`, g2);
     }

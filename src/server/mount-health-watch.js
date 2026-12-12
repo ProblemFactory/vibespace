@@ -19,6 +19,15 @@
  */
 const fs = require('fs');
 const MH = require('../mount-health.js');
+// 主开发 r11467 (lane hub-loop-stalls): THE JOURNAL NAMES NO PERSON — this watch's journal lines say the canary's mount and a held
+// mount by their PLACE (loop-blame placeWords) or a storage row's id, never the root a person named; the For-you items keep the root
+// and the path (they are on the person's own screen)
+const LB = require('./loop-blame.js');   // 主开发 r11487: loaded once, at the top (on the main thread it is loaded already)
+const placeWords = (p) => LB.placeWords(p);
+// 主开发 r11487: a caught failure's own words (the suspects child is started with the mount point as an argument; a filing's error)
+// reach the journal with every path in them by its place — the known roots first
+const failWords = (x, known = []) => LB.placeText(x && typeof x === 'object' && 'message' in x ? x.message : x, { known });
+const heldName = (m) => (!m ? '?' : m.id ? `«${m.id}»` : (typeof m.place === 'string' ? m.place : placeWords(m.root)));
 
 const INBOX_KEY = 'mount-health';
 const SCAN_TIMEOUT_MS = 15000;
@@ -82,22 +91,22 @@ function create({ file, mountpoint = null, getUserTodos = () => null, ownerIds =
 
   async function open(episode) {
     let suspects = [];
-    try { const procs = await procTable(mp); suspects = MH.suspectsOf(procs, mp, await ownerIds(procs)); } catch (e) { suspects = null; log.warn?.(`[mount-health] who presses ${mp}: not read — ${e && e.message}`); }   // null: the item says it could not be read
+    try { const procs = await procTable(mp); suspects = MH.suspectsOf(procs, mp, await ownerIds(procs)); } catch (e) { suspects = null; log.warn?.(`[mount-health] who presses ${placeWords(mp)}: not read — ${failWords(e, [mp])}`); }   // null: the item says it could not be read
     const it = MH.canaryItem({ mountpoint: mp, strikes: state.count, latencyMs: state.worstMs, suspects, pausing: MH.PAUSE_KINDS });
     if (!state.on || state.episode !== episode) return; // the episode ended while the table was read: nothing to say
     const todos = getUserTodos && getUserTodos();
     if (todos) {
       try { const r = todos.add(INBOX_KEY, { origin: 'server', kind: 'notice', urgency: 'high', by: 'agent', sessionName: 'Storage', text: it.text, detail: it.detail, i18n: it.i18n }); itemId = (r && (r.id || (r.item && r.item.id))) || null; counts.filed++; }
-      catch (e) { log.warn?.(`[mount-health] ${mp}: the For-you item was not filed — ${e && e.message}`); }
+      catch (e) { log.warn?.(`[mount-health] ${placeWords(mp)}: the For-you item was not filed — ${failWords(e, [mp])}`); }
     }
-    log.warn?.(`[mount-health] ${mp} wedged (episode ${episode}, ${state.count} strikes): For-you item ${itemId ? 'filed' : 'NOT filed'}, ${suspects ? `${suspects.length} process groups press it` : 'who presses it not read'}; the server's own scans pause on it`); // never the item's words (record-clear census)
+    log.warn?.(`[mount-health] ${placeWords(mp)} wedged (episode ${episode}, ${state.count} strikes): For-you item ${itemId ? 'filed' : 'NOT filed'}, ${suspects ? `${suspects.length} process groups press it` : 'who presses it not read'}; the server's own scans pause on it`); // never the item's words (record-clear census)
   }
   function close(wedgedMs) {
     const todos = getUserTodos && getUserTodos();
     if (todos && itemId) { try { if (todos.get(itemId) && todos.get(itemId).status === 'open') { todos.setStatus(itemId, 'done', 'agent'); counts.resolved++; } } catch { /* the owner cleared it */ } }
     itemId = null;
     const skipped = [...pausedNow].map((k) => `${k} ${counts.paused[k] || 0}`).join(', ') || 'none asked';
-    log.warn?.(`[mount-health] ${MH.canaryEndLine({ mountpoint: mp, wedgedMs })} — resumed the server's own scans (skipped: ${skipped})`);
+    log.warn?.(`[mount-health] ${MH.canaryEndLine({ mountpoint: placeWords(mp), wedgedMs })} — resumed the server's own scans (skipped: ${skipped})`);
     pausedNow.clear();
   }
   /** One answered canary probe ({strike, at, ms}) → the episode step (never throws into the canary). */
@@ -105,7 +114,7 @@ function create({ file, mountpoint = null, getUserTodos = () => null, ownerIds =
     const r = MH.canaryStep(state, probe);
     state = r.state;
     if (probe && probe.strike) counts.strikes++; else counts.clean++;
-    if (r.open) { counts.episodes++; filing = open(state.episode).catch((e) => log.warn?.(`[mount-health] ${e && e.message}`)); }
+    if (r.open) { counts.episodes++; filing = open(state.episode).catch((e) => log.warn?.(`[mount-health] ${failWords(e, [mp])}`)); }
     if (r.close) close(r.wedgedMs);
     return r;
   }
@@ -114,7 +123,7 @@ function create({ file, mountpoint = null, getUserTodos = () => null, ownerIds =
     const v = MH.shouldPause(kind, { on: !!(state && state.on), mountpoint: mp }, paths);
     if (!v) { counts.ran[kind] = (counts.ran[kind] || 0) + 1; return false; }
     counts.paused[kind] = (counts.paused[kind] || 0) + 1;
-    if (!pausedNow.has(kind)) { pausedNow.add(kind); log.warn?.(`[mount-health] paused ${kind} on ${mp} until it answers`); }
+    if (!pausedNow.has(kind)) { pausedNow.add(kind); log.warn?.(`[mount-health] paused ${kind} on ${placeWords(mp)} until it answers`); }
     return true;
   }
   /** A hold on a mount path (the witness's entry: {fn, path, ms, caller, stack, mount: {root, kind}}) → ONE item per mount. */
@@ -125,17 +134,17 @@ function create({ file, mountpoint = null, getUserTodos = () => null, ownerIds =
     const prev = heldItems.get(root);
     if (prev && todos) {
       let open = false; try { const it = todos.get(prev); open = !!(it && it.status === 'open'); } catch { }
-      if (open) { counts.heldRepeat++; log.warn?.(`[mount-health] ${root} held the main loop again (${Math.round(e.ms / 1000)} s, ${e.fn} ← ${e.caller || '?'}) — its For-you item is still open`); return prev; }
+      if (open) { counts.heldRepeat++; log.warn?.(`[mount-health] ${heldName(e.mount)} held the main loop again (${Math.round(e.ms / 1000)} s, ${e.fn} ← ${e.caller || '?'}) — its For-you item is still open`); return prev; }
     }
     let suspects = [];
-    try { const procs = await procTable(root); suspects = MH.suspectsOf(procs, root, await ownerIds(procs)); } catch (x) { suspects = null; log.warn?.(`[mount-health] who presses ${root}: not read — ${x && x.message}`); }   // null: the item says it could not be read
+    try { const procs = await procTable(root); suspects = MH.suspectsOf(procs, root, await ownerIds(procs)); } catch (x) { suspects = null; log.warn?.(`[mount-health] who presses ${heldName(e.mount)}: not read — ${failWords(x, [root, e.path])}`); }   // null: the item says it could not be read
     const it = MH.heldItem({ mountpoint: root, kind: e.mount.kind, fn: e.fn, path: e.path, ms: e.ms, caller: e.caller, stack: e.stack, suspects });
     let id = null;
     if (todos) {
       try { const r = todos.add(INBOX_KEY, { origin: 'server', kind: 'notice', urgency: 'high', by: 'agent', sessionName: 'Storage', text: it.text, detail: it.detail, i18n: it.i18n }); id = (r && (r.id || (r.item && r.item.id))) || null; if (id) { heldItems.set(root, id); counts.heldFiled++; } }
-      catch (x) { log.warn?.(`[mount-health] ${root}: the hold's For-you item was not filed — ${x && x.message}`); }
+      catch (x) { log.warn?.(`[mount-health] ${heldName(e.mount)}: the hold's For-you item was not filed — ${failWords(x, [root, e.path])}`); }
     }
-    log.warn?.(`[mount-health] ${root} held the main loop ${Math.round(e.ms / 1000)} s (${e.fn} ← ${e.caller || '?'}): For-you item ${id ? 'filed' : 'NOT filed'}, ${suspects ? `${suspects.length} process groups press it` : 'who presses it not read'}`);
+    log.warn?.(`[mount-health] ${heldName(e.mount)} held the main loop ${Math.round(e.ms / 1000)} s (${e.fn} ← ${e.caller || '?'}): For-you item ${id ? 'filed' : 'NOT filed'}, ${suspects ? `${suspects.length} process groups press it` : 'who presses it not read'}`);
     return id;
   }
   return { onProbe, onHeld, paused, counts, mountpoint: mp, settled: () => filing || Promise.resolve(), state: () => ({ ...(state || {}), itemId }) };

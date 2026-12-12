@@ -17,6 +17,7 @@ import { execSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, vncEnv, endRootedProcesses, withoutVendorKeys } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,6 +29,8 @@ let passed = 0, failed = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { passed++; console.log(`  ✓ ${n}`); } else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 900) : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// 主开发 r11467: the journal says the call's path and the mount by their PLACE, worked out with the scratch server's own folders
+const PLACE = (p) => createRequire(import.meta.url)(path.join(repo, 'src/server/loop-blame.js')).placeWords(p, { root: wt, dataDir: path.join(wt, 'data'), home: HOME });
 
 // the exit hooks run in order: OURS first (unmount, end the daemon), then the scratch dirs' removal (a mounted dir stays)
 let rclone = null, srv = null, mounted = false, wt = null, MNT = null;
@@ -82,7 +85,7 @@ start('guard');
 ok(verdictOf(await untilUp()), 'the scratch server answers (guard on: the default)');
 const a = await importTask();
 ok(a.status === 400 && gateOf(a.body) && a.body.error === REFUSAL && a.ms < 2000, `POST /api/tasks/import of a file on the storage mount answers the refusal by name in ${a.ms} ms`, a);
-const said = await untilLog(new RegExp(`\\[mount-guard\\] readFileSync\\(${esc(TASK)}\\) from src/task-groups\\.js:\\d+ TaskGroupManager\\.importFromFile refused — use SafeFs/async; the mount «${esc(MNT)}»`));
+const said = await untilLog(new RegExp(`\\[mount-guard\\] readFileSync\\(${esc(PLACE(TASK))}\\) from src/task-groups\\.js:\\d+ TaskGroupManager\\.importFromFile refused — use SafeFs/async; the mount ${esc(PLACE(MNT))}`));
 ok(!!said, `the journal names the call, its site and the mount: ${said}`, log().split('\n').filter((l) => /mount-guard/.test(l)));
 
 console.log('② the mount hung: the server keeps answering');
@@ -104,15 +107,17 @@ const held = importTask(30000);
 await sleep(300);
 const frozen = await get('/api/boot', 2000);
 ok(frozen.status === 0, `CONTROL: GET /api/boot gets NO answer while the call waits on the hung mount (${frozen.error || frozen.status}, ${frozen.ms} ms)`, frozen);
-const live = await untilLog(new RegExp(`\\[sync-fs\\] the main thread has waited \\d+ s in readFileSync\\(${esc(TASK)}\\) — the kernel: \\S+ in \\S+`), 14000);
+const live = await untilLog(new RegExp(`\\[sync-fs\\] the main thread has waited \\d+ s in readFileSync\\(${esc(PLACE(TASK))}\\) — the kernel: \\S+ in \\S+`), 14000);
 ok(!!live, `WHILE it holds, the watchdog thread names the call and the kernel's wait: ${live}`);
 process.kill(rclone.pid, 'SIGCONT');   // ≥ 10 s held by now (the watchdog's own threshold): past the For-you item's 5 s
 const c = await held;
 ok(c.status === 200 || c.status === 400, `the call returns once the mount answers (${c.status} after ${c.ms} ms)`, c);
-const allowed = await untilLog(new RegExp(`\\[mount-guard\\] readFileSync\\(${esc(TASK)}\\) from src/task-groups\\.js:\\d+ TaskGroupManager\\.importFromFile ran on the mount «${esc(MNT)}» — mounts\\.mainThreadSyncGuard is off \\(log only\\)`));
+const allowed = await untilLog(new RegExp(`\\[mount-guard\\] readFileSync\\(${esc(PLACE(TASK))}\\) from src/task-groups\\.js:\\d+ TaskGroupManager\\.importFromFile ran on the mount ${esc(PLACE(MNT))} — mounts\\.mainThreadSyncGuard is off \\(log only\\)`));
 ok(!!allowed, `log only: the call ran and was said: ${allowed}`);
-const canary = await untilLog(new RegExp(`\\[canary\\] the main loop was held (\\d+) ms — the sync fs call that returned as it resumed: readFileSync\\(${esc(TASK)}\\) (\\d+) ms, under storage mount «${esc(MNT)}» ← src/task-groups\\.js:\\d+ TaskGroupManager\\.importFromFile`));
+const canary = await untilLog(new RegExp(`\\[canary\\] the main loop was held (\\d+) ms — the sync fs call that returned as it resumed: readFileSync\\(${esc(PLACE(TASK))}\\) (\\d+) ms, under storage mount ${esc(PLACE(MNT))} ← src/task-groups\\.js:\\d+ TaskGroupManager\\.importFromFile`));
 ok(!!canary && Number(/held (\d+) ms/.exec(canary)[1]) >= 5000, `at its return the canary names fn, path, ms, the storage mount and the caller: ${canary}`);
+const witnessLines = log().split('\n').filter((l) => /^\[(mount-guard|sync-fs|canary|mount-health)\] /.test(l));   // 主开发 r11467: the loop's witnesses
+ok(witnessLines.length >= 3 && !witnessLines.some((l) => l.includes(TASK) || l.includes(MNT)), `the witnesses' journal lines name the call's path and the mount by their place — never the file nor the root (${witnessLines.length} lines, ${witnessLines.filter((l) => l.includes(TASK) || l.includes(MNT)).length} with either)`);
 let item = null;
 for (let i = 0; i < 60 && !item; i++) { const r = await get('/api/user-todos'); item = r.body && r.body.todos && (r.body.todos.open || []).find((t) => /waited \d+ s on the folder/.test(t.text || '')); if (!item) await sleep(250); }
 ok(gateOf(item) && item.origin === 'server' && gateOf(new RegExp(`VibeSpace's server waited \\d+ s on the folder ${esc(MNT)} — readFileSync on ${esc(TASK)} from src/task-groups\\.js:\\d+ TaskGroupManager\\.importFromFile`).test(item.text)) && verdictOf(/The call came from:/.test(item.detail || '')),

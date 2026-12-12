@@ -258,13 +258,15 @@ function pathClass(p, ctx = {}) {
 /** PURE: the words a view's row adds to a line that names its mount — '' for any other row (their words stay as they
  *  were): «— a fuse.bindfs view of the nfs4 mount «/mnt/x»» (or of a storage folder, or one whose source cannot be told);
  *  a root derived below a view's source: «— the fuse.rclone mount «/mnt/x/r» reached through the fuse.bindfs view «/v»». */
-function viewWords(row) {
+// 主开发 r11467: `roots: false` — the words for a JOURNAL line (the loop's witnesses): the kinds of the mounts, never the roots a person
+// named; the For-you items and the refusals a person reads keep them (the default)
+function viewWords(row, { roots = true } = {}) {
   if (!row || row.shows === undefined || row.kind === 'home') return '';   // a product row on a view is named as itself
-  const s = row.shows;
-  if (row.through) return ` — ${s && s.fstype ? `the ${s.fstype} mount` : 'the storage folder'} «${s ? s.root : '?'}» reached through the ${row.through.fstype} view «${row.through.root}»`;
+  const s = row.shows, q = (r) => (roots ? ` «${r}»` : '');
+  if (row.through) return ` — ${s && s.fstype ? `the ${s.fstype} mount` : 'the storage folder'}${q(s ? s.root : '?')} reached through the ${row.through.fstype} view${q(row.through.root)}`;
   if (!VIEW_FSTYPE.test(String(row.fstype || ''))) return '';
   if (!s || typeof s.root !== 'string') return ` — a ${row.fstype} view whose source the mount table does not show (refused until it can be told)`;
-  return s.fstype ? ` — a ${row.fstype} view of the ${s.fstype} mount «${s.root}»` : ` — a ${row.fstype} view of the storage folder «${s.root}»`;
+  return s.fstype ? ` — a ${row.fstype} view of the ${s.fstype} mount${q(s.root)}` : ` — a ${row.fstype} view of the storage folder${q(s.root)}`;
 }
 
 module.exports = { parseMountinfo, rootsOf, rootOf, pathClass, resolvePath, viewWords, NET_FSTYPE, STORAGE_FSTYPE, VIEW_FSTYPE };

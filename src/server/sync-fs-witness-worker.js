@@ -47,6 +47,10 @@ const fs = require('fs');
 const path = require('path');
 const { answerMemory } = require('../worker-memory');
 const LH = require('../loop-hold.js');
+// 主开发 r11487: the place word, loaded at the thread's START — never inside the speaking road (a worker thread has its own module
+// table: a load at the first hold would read a file of the install folder, perhaps on the very mount that holds the main thread).
+// Its load wraps nothing: loop-blame wraps only in install(), which this thread never calls.
+const LB = require('./loop-blame.js');
 
 const SLOT_INTS = 8, SLOT_FLOATS = 3, SLOT_PATH = 1024;
 const REPEAT_MS = 60000;
@@ -60,8 +64,9 @@ const SYSCALLS = { 0: 'read', 1: 'write', 2: 'open', 3: 'close', 4: 'stat', 5: '
   89: 'readlink', 90: 'chmod', 202: 'futex', 217: 'getdents64', 230: 'clock_nanosleep', 232: 'epoll_wait', 254: 'inotify_add_watch', 257: 'openat', 258: 'mkdirat',
   262: 'newfstatat', 263: 'unlinkat', 264: 'renameat', 267: 'readlinkat', 269: 'faccessat', 271: 'ppoll', 281: 'epoll_pwait', 316: 'renameat2', 332: 'statx', 439: 'faccessat2' };
 
-const { sab, noteSab = null, profileSab = null, gapSab = null, fns = [], stores = [], pid, liveMs = LH.LIVE_MS, rootDir = null, beatMs = LH.BEAT_MS, holdMs = LH.HOLD_MS,
+const { sab, noteSab = null, profileSab = null, gapSab = null, fns = [], stores = [], pid, liveMs = LH.LIVE_MS, rootDir = null, dataDir = null, home = null, beatMs = LH.BEAT_MS, holdMs = LH.HOLD_MS,
   noAnswerMs = LH.NO_ANSWER_MS, askBudgetMs = LH.ASK_BUDGET_MS, samplesPerHold = LH.SAMPLES_PER_HOLD, bootAt = null, startedAt = null, procRoot = '/proc', censusEveryMs = 0 } = workerData || {};
+const placeCtx = () => ({ root: rootDir, dataDir, ...(home ? { home } : {}) });   // 主开发 r11467 / r11487: the folders the place word knows
 /** EVERY LENGTH FROM A CLOCK THAT CANNOT STEP: the process's monotonic clock (uv_hrtime — ONE clock for both threads); the
  *  wall clock only dates a hold once, when it is said (a +2 s or −1 h step of the date invents no hold and moves none). */
 const mono = () => { const t = process.hrtime(); return t[0] * 1e3 + t[1] / 1e6; };
@@ -650,7 +655,7 @@ async function finishCapture(c) {
     out = { id: c.id, auto: c.auto, cause: c.cause, startedM: c.startedM, endedM: c.endedM, startedAt: toWall(c.startedM), endedAt: toWall(c.endedM), windowMs: c.endedM - c.startedM,
       everyMs: c.everyMs, finalEveryMs: c.curEveryMs, halved: c.halved, askBoundMs: c.askBoundMs, stopped: c.stopped, costMs: c.costUs / 1000, asks: c.asks, pastMem: c.pastMem, namesWhy: why,
       agg: { samples: agg.samples, totalMs: agg.totalMs, ms: agg.ms, share: agg.share, listed: agg.listed, under: agg.under, floor: agg.floor }, file, fileError, nodes: prof.nodes.length };
-  } catch (e) { out = { id: c.id, auto: c.auto, failed: (e && e.message) || 'error' }; }
+  } catch (e) { out = { id: c.id, auto: c.auto, failed: LB.placeText((e && e.message) || 'error', placeCtx()) }; }   // 主开发 r11487: said by loop-holds' line
   if (cap === c) cap = null;
   tellCapture(out);
 }
@@ -774,7 +779,9 @@ function check(now = mono()) {
     const held = now - startedAt0;
     if (held < liveMs || (s1 === saidSeq && now - saidAt < REPEAT_MS)) return null;
     saidSeq = s1; saidAt = now;
-    const line = `[sync-fs] the main thread has waited ${Math.round(held / 1000)} s in ${fn}(${p})${store ? ` (${store})` : ''} — the kernel: ${kernel()}`;
+    // 主开发 r11467: the live call by its PLACE (the slot keeps the path: worded only here, when said — the wrapper's cost stays B-9169's)
+    const place = LB.placeWords(p, placeCtx());
+    const line = `[sync-fs] the main thread has waited ${Math.round(held / 1000)} s in ${fn}(${place})${store ? ` (${store})` : ''} — the kernel: ${kernel()}`;
     say(line); return line;
   }
   if (stale >= liveMs && now - outSaidAt >= REPEAT_MS) {
