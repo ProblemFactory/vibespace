@@ -984,8 +984,10 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     // (the channels index's onWritten → the acts compaction) is written too; a store whose write failed here is not
     // retried (named); one still changing after EXIT_ROUNDS more rounds is named as such
     // 主开发 r11404 E1 — A STORE LEFT ONLY BECAUSE AN OLDER JOB OF IT STOOD ON A SIDELINED THREAD is written by this pass once that job
-    // settled above: its fence entry (`sidelined`) is no failure — kept out of the set, and dropped from the left list when it is written
-    // (a job that never settled keeps its store left, with its true reason: it costs its own store only)
+    // settled above: its fence entry (`sidelined`) is no failure — kept out of the set, and dropped from the left list when it is written.
+    // r11459 (1): AT A REAL EXIT the deadline is none of ours (exitFlush hands no bound), so a sidelined job that never settles HOLDS the exit
+    // in its settle above — after every healthy store was written — until the service manager ends the process; only a flush with a finite
+    // bound comes past it, and then that store stays left with its true reason
     if (exiting && exited && !names) {
       const failedNow = new Set(left.filter((x) => !(x.sidelined && !sideOf(x.file))).map((x) => x.file));
       for (let round = 0; round < EXIT_ROUNDS; round++) {
@@ -994,6 +996,9 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
         for (const s of more) { for (let i = left.length - 1; i >= 0; i--) if (left[i].sidelined && left[i].file === s.file) left.splice(i, 1); tried.add(s.file); writeOne(s); }
         for (const x of left) failedNow.add(x.file);
       }
+      // r11459 (2): a SETTLED sidelined entry whose store this pass no longer wants (forgotten meanwhile, or its folder refused) keeps no
+      // «still held»: dropped — or, its folder refused, said by the folder's own reason
+      for (let i = left.length - 1; i >= 0; i--) { const x = left[i]; if (!x.sidelined || sideOf(x.file)) continue; const s = stores.get(x.file); if (s && want(s)) continue; if (s && s.dirty && folderHeld(s)) left[i] = { name: s.name, file: s.file, why: heldWhy(s) }; else left.splice(i, 1); }
       for (const s of [...stores.values()].filter((x) => want(x) && !failedNow.has(x.file))) left.push({ name: s.name, file: s.file, why: `it changed again during the exit's last pass ${EXIT_ROUNDS + 1} times — its last change is not written` });
     }
     if (!exiting) schedule();
