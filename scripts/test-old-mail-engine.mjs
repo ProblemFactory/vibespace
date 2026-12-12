@@ -35,6 +35,9 @@
 //      can only hold, answered at the prepare door, is the DRIVER's hold: the place given up, a second account runs — RED: a wait of the
 //      step (e26f95f01's form: the place never given back); P5 a failed process listing (no kernel process table) kept until the next
 //      start — RED: each owner check lists again (e26f95f01)
+// r11390 (the small follow):
+//   ⑰ (1) THE MINUTE IS THE LAW TO THE LAST CALL: the live read reserved at ITS worst (a refresh inside it) — five in the minute, the
+//      live read put off — RED: one reserved, the live read goes and refreshes: the seventh call (165885564)
 // Run: node scripts/test-old-mail-engine.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -417,7 +420,7 @@ console.log('⑨ B2 the minute counts the calls an ask made, as told; an ask tha
     return { most, n: calls.length, asks: k };
   };
   const told = await callsLeg(E, { told: true, worst: 2 }), untold = await callsLeg(E, { told: false, worst: 2 });
-  const deaf = copy('    const made = answer && Number.isSafeInteger(answer.calls) && answer.calls >= 1 ? answer.calls : worstCalls;\n', '    const made = 1;\n', 'the calls an ask made not read', 'calls-deaf');
+  const deaf = copy('    const told = answer && Number.isSafeInteger(answer.calls) && answer.calls >= 1 ? answer.calls : worstCalls;\n', '    const told = 1;\n', 'the calls an ask made not read', 'calls-deaf');
   const red = await callsLeg(deaf, { told: true, worst: 2 });
   ok(told.asks > 10 && told.most <= 6 && untold.asks > 10 && untold.most <= 6,
     `ONE ASK = ONE CALL, OR ITS CALLS TOLD (B2): asks of two calls each — told, at most ${told.most} calls in any minute (${told.asks} asks); not told, counted at the worst case (2), at most ${untold.most} (${untold.asks} asks)`, { told, untold });
@@ -612,7 +615,7 @@ console.log('⑮ M2 a read owed before an ask (the labels listing) only where th
 // ═══ ⑯ r11335 P1 / N2: THE LIVE READ COUNTED AGAIN; A SCOPE HOLD IS THE DRIVER's ═══
 console.log('⑯ P1 the minute read again before the live read (a person\'s opens noted while the ask was in flight); N2 a hold at the prepare door gives up the running place');
 {
-  const LIVE0 = "      { const t2 = tick(); while (asks.length && asks[0] <= t2 - 60e3) asks.shift(); if (asks.length + 1 > OMR.HUB_ASKS_PER_MIN) return { wait: 'live-minute' }; }\n";
+  const LIVE0 = "      { const t2 = tick(); while (asks.length && asks[0] <= t2 - 60e3) asks.shift(); if (asks.length + liveWorstCalls > OMR.HUB_ASKS_PER_MIN) return { wait: 'live-minute' }; }\n";
   const liveBlind = copy(LIVE0, '', 'the live read judged only at the ask (e26f95f01)', 'live-blind');
   const liveLeg = async (mod) => {
     const d = tmp('live-minute'), oo = openStore(d), c = { t: 1e6 }, b = box(['odd', 'kept']);
@@ -675,7 +678,30 @@ console.log('⑯ P1 the minute read again before the live read (a person\'s open
   ok(red.n === 2, `RED (each owner check lists again — e26f95f01): ${red.n} listings for two owner checks`, red);
 }
 
-for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 18, label: '' })) ok(c.pass, c.name, c.detail);
+// ═══ ⑰ r11390 (1): THE LIVE READ RESERVED AT ITS WORST ═══
+console.log('⑰ (1) the live read reserved at its worst before it goes: five in the minute and a live read that refreshes — put off, never a seventh');
+{
+  const LIVE1 = "if (asks.length + liveWorstCalls > OMR.HUB_ASKS_PER_MIN) return { wait: 'live-minute' }; }";
+  const oneReserved = copy(LIVE1, "if (asks.length + 1 > OMR.HUB_ASKS_PER_MIN) return { wait: 'live-minute' }; }", 'the live read reserved at ONE call (165885564)', 'live-one');
+  const worstLeg = async (mod) => {
+    const d = tmp('live-worst'), oo = openStore(d), c = { t: 1e6 }, b = box(['odd', 'kept']);
+    await startState(oo.st);
+    const R = runsOf(mod, { files: oo.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => c.t, mono: () => c.t, firstAskAfterMs: 0, worstCalls: 1, liveWorstCalls: 2 });
+    let lives = 0;
+    const dd = doors(b, { onAsk: async (id) => { if (id === 'm0' && b.asked.m0 === 1) R.noteCall(ACC, 4); } });   // the ask's one call + a person's four opens: FIVE in the minute
+    dd.live = async () => { lives++; return { ok: true, calls: 2 }; };   // the live read refreshes the sign-in inside it: two calls
+    const first = await R.step(ACC, dd), minute = R.callsLastMinute(), lives1 = lives;
+    R.close(); lastOf.delete(mod); shut(oo);
+    return { first, minute, lives1 };
+  };
+  const real = await worstLeg(E), red = await worstLeg(oneReserved);
+  ok(real.first.wait === 'live-minute' && real.lives1 === 0 && real.minute === 5, `(1) THE LIVE READ RESERVED AT ITS WORST: five in the minute and a live read that may refresh (two calls) — PUT OFF (${J(real.first)}), the minute stays at ${real.minute}`, real);
+  ok(red.lives1 === 1 && red.minute === 7, `RED (one call reserved — 165885564): the live read goes and refreshes — the SEVENTH call (${red.minute} in the minute)`, red);
+  let threw = null; try { E.createOldMailRuns({ files: {}, self: markA, verdictOf: () => 'same', liveWorstCalls: 6 }); } catch (e) { threw = e && e.code; }   // refused before any file is touched
+  ok(threw === 'bad-worst-calls', `a live read's worst past five is refused by name (${threw})`);
+}
+
+for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 19, label: '' })) ok(c.pass, c.name, c.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();

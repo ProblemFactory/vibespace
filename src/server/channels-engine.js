@@ -8138,6 +8138,9 @@ function create(deps = {}) {
   // past the frame's own size (2 MiB) ends «over»; the order is built once a run an account (one sort of its conversation ids).
   const OLD_MAIL_TICK_MS = 10e3, OLD_MAIL_CONVS_A_PAGE = 32, OLD_MAIL_CONV_PAGES = 50, OLD_MAIL_PART_MAX = 2 * 1024 * 1024;
   const OLD_MAIL_WORST_CALLS = 2;   // B2: Gmail's ask = ONE read of the thread, and the adapter may refresh its token inside it (a second call to Google); a refresh SUPERSEDED meanwhile re-reads once more (rare: a third — said, not reserved)
+  const OLD_MAIL_LIVE_WORST = 2;    // r11390 (1): Gmail's live read = the profile read, and a refresh of the sign-in inside it — reserved at its worst before it goes
+  const OLD_MAIL_LIST_LIFE_MS = 10 * 60e3;   // r11390 (3) / (5): a labels listing, kept or failed, lives at most ten minutes — then the step's own door lists again (counted)
+  const oldMailNow = () => (typeof oldMailMono === 'function' ? oldMailMono() : performance.now());   // the run's clock that only rises (the driver's own)
   const OLD_MAIL_OPEN_WORST = 3;    // r11290 M1: a person's open of a mail's file through Gmail = the message's read, then the part's read by its id, and a token refresh among them — noted at this BEFORE it goes (an open the adapter answers from what it holds is noted too: over-counted, the safe side)
   let oldMailTimer = null, oldMailOpening = false;   // (the files instance and the driver are declared beside the store)
   const oldMailSaid = new Set();     // what was said once (a conversation past the bound, a second engine)
@@ -8214,17 +8217,17 @@ function create(deps = {}) {
     if (!sc || sc.kind === 'query') return held('scope-query', { made: false });
     if (sc.kind !== 'labels') return { made: false };
     let L = oldMailLabels.get(rec.id), made = { made: false };
-    if (!L || L.key !== key) {   // a listing is an answer to a question: these names were never asked
+    if (!L || L.key !== key || oldMailNow() - L.at >= OLD_MAIL_LIST_LIFE_MS) {   // a listing is an answer to a question: these names were never asked, or its answer is past its life (r11390 (5): a label deleted and made again at the vendor is read anew)
       if (typeof ad.labelIdsOf !== 'function') return held('scope-query', { made: false });
       try {
         const r = await spendAs('oldmail', () => vendor(rec, e, () => ad.labelIdsOf(sc.names)));
-        L = { key, ids: Array.isArray(r && r.ids) ? r.ids : [], missing: Array.isArray(r && r.missing) ? r.missing : [] };
+        L = { key, at: oldMailNow(), ids: Array.isArray(r && r.ids) ? r.ids : [], missing: Array.isArray(r && r.missing) ? r.missing : [] };
         made = { made: true, ...(r && Number.isSafeInteger(r.calls) ? { calls: r.calls } : {}) };
-        log.log(`[channels] ${rec.id}: the older mails' run listed this account's labels — once for these names, a start of its driver${L.missing.length ? ` (${L.missing.length} name(s) not found: its run holds)` : ''}`);
+        log.log(`[channels] ${rec.id}: the older mails' run listed this account's labels for the names its scope reads${L.missing.length ? ` (${L.missing.length} name(s) not found: its run holds)` : ''}`);
       } catch (err) {
-        L = { key, failed: true };
+        L = { key, at: oldMailNow(), failed: true };
         made = { made: true };   // the calls it made unknown: the driver counts its worst case
-        log.warn(`[channels] ${rec.id}: the older mails' run could not list this account's labels (${(err && err.code) || 'error'}) — its run holds until the names change or the next start`);
+        log.warn(`[channels] ${rec.id}: the older mails' run could not list this account's labels (${(err && err.code) || 'error'}) — its run holds — tried again in ten minutes, or when the names change`);
       }
       oldMailLabels.set(rec.id, L);
     }
@@ -8281,7 +8284,8 @@ function create(deps = {}) {
     const v = OldMailRun.orderVerdict({ personWalk: !!(rec.walk && rec.walk.on === true), readyFile: autoQOf(rec.id).length > 0, limitSet: Number.isFinite(attachmentBudgetBytes()), shareLeft: share - backgroundSpent(w), ask: 'conversation', paceIdle });
     return v.go ? null : v.wait;
   }
-  /** ONE TICK of the run (the switch on): the running account first, then the others in the records' order — at most one ask a tick */
+  /** ONE TICK of the run (the switch on): the running account first, then the others in the records' order — at most ONE step that reaches
+   *  the provider a tick (r11390 (6): an ask and the live read after it, or a listing; the tick ends at the first step that made a call) */
   async function oldMailTick() {
     if (!oldMail && oldMailDriver === true && !stopped) await oldMailOpen();   // a suite's seam: the driver opened at its first tick (production opens it at start)
     if (stopped || !oldMail || oldMailOn !== true || indexHeld()) return { off: true, driver: !!oldMail };
@@ -8293,10 +8297,14 @@ function create(deps = {}) {
       const e = adapterFor(rec), ad = oldMailAdapter(rec);
       // r11335 N1 / N2: a scope hold of the driver's is LIFTED once the scope's words change (a person edited the labels or the scope): the
       // step's own door asks the new question
-      const hs = oldMail.heldOf(rec.id), hk = oldMailHeldScope.get(rec.id);
-      if (hs && OLD_MAIL_SCOPE_HOLDS.has(hs) && hk !== undefined && hk !== oldMailScopeKey(oldMailScopeNow(ad))) { oldMail.lift(rec.id); oldMailHeldScope.delete(rec.id); }
+      // r11390 (2): a hold for a scope that changed while an ask was out is lifted at the next tick WHATEVER the scope reads then; (3) a name
+      // not found or a failed listing is tried again once its listing is past its life (ten minutes) — the listing at the step's door, counted
+      const hs = oldMail.heldOf(rec.id), hk = oldMailHeldScope.get(rec.id), L1 = oldMailLabels.get(rec.id);
+      const aged = !!(L1 && oldMailNow() - L1.at >= OLD_MAIL_LIST_LIFE_MS);
+      if (hs && OLD_MAIL_SCOPE_HOLDS.has(hs) && (hs === 'scope-changed' || (hk !== undefined && hk !== oldMailScopeKey(oldMailScopeNow(ad))) || ((hs === 'labels-not-found' || hs === 'labels-list-failed') && aged))) { oldMail.lift(rec.id); oldMailHeldScope.delete(rec.id); }
       const why = oldMailWhy(rec, e, ad);
       if (why) { seen.push({ account: rec.id, wait: why }); continue; }
+      const c0 = oldMail.callsMade();
       const v = await oldMail.step(rec.id, {
         page: (cursor, n) => oldMailPage(rec, ad, cursor, n),
         ask: (id) => oldMailAsk(rec, e, ad, id),
@@ -8304,7 +8312,7 @@ function create(deps = {}) {
         prepare: () => oldMailPrepare(rec, e, ad),   // r11290 M2: the labels listing, where the step itself would ask
       });
       seen.push({ account: rec.id, ...v });
-      if (v.asked !== undefined || v.prepared === true || v.wait === 'hub-minute' || v.wait === 'start-minute' || v.wait === 'busy' || v.wait === 'pages' || v.wait === 'live-minute') break;
+      if (oldMail.callsMade() > c0 || v.asked !== undefined || v.prepared === true || v.wait === 'hub-minute' || v.wait === 'start-minute' || v.wait === 'busy' || v.wait === 'pages' || v.wait === 'live-minute') break;   // r11390 (6): one step that reached the provider a tick
     }
     return { seen, minute: oldMail.callsLastMinute() };
   }
@@ -8327,7 +8335,7 @@ function create(deps = {}) {
         : async () => { const rows = await ProcIdentity.processListing(); const row = rows && rows.get(process.pid); return row ? { pid: process.pid, start: `u${String(row.lstart).trim().replace(/\s+/g, ' ')}`, bootId: ProcIdentity.bootToken() } : null; };
       if (stopped) return;
       const verdictOf = (m) => ProcIdentity.tokenVerdicts([{ pid: m.pid, token: m.start, bootId: m.bootId }]).then((a) => a[0]);   // B5: off the loop
-      try { oldMail = OldMailEngine.createOldMailRuns({ files: oldMailFiles, self, verdictOf, now, ...(typeof oldMailMono === 'function' ? { mono: oldMailMono } : {}), worstCalls: OLD_MAIL_WORST_CALLS, firstAskAfterMs: oldMailFirstAskMs }); }
+      try { oldMail = OldMailEngine.createOldMailRuns({ files: oldMailFiles, self, verdictOf, now, ...(typeof oldMailMono === 'function' ? { mono: oldMailMono } : {}), worstCalls: OLD_MAIL_WORST_CALLS, liveWorstCalls: OLD_MAIL_LIVE_WORST, firstAskAfterMs: oldMailFirstAskMs }); }
       catch (err) { if (err && err.code === OldMailEngine.DRIVER_EXISTS) { if (!oldMailSaid.has('second')) { oldMailSaid.add('second'); log.warn('[channels] the older mails\' run has its one driver in this process already — this engine makes none'); } return; } throw err; }
       oldMailKick();
     } finally { oldMailOpening = false; }

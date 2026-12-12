@@ -700,7 +700,7 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
     return { calls: calls.length, worst, putOff };
   };
   const mins = await minuteScene(EM);
-  const SLOT = 'asksLastMinute: asks.length + worstCalls });', LIVE_AGAIN = "      { const t2 = tick(); while (asks.length && asks[0] <= t2 - 60e3) asks.shift(); if (asks.length + 1 > OMR.HUB_ASKS_PER_MIN) return { wait: 'live-minute' }; }\n";
+  const SLOT = 'asksLastMinute: asks.length + worstCalls });', LIVE_AGAIN = "      { const t2 = tick(); while (asks.length && asks[0] <= t2 - 60e3) asks.shift(); if (asks.length + liveWorstCalls > OMR.HUB_ASKS_PER_MIN) return { wait: 'live-minute' }; }\n";
   const sevenRed = await minuteScene(MUT.load(EREL, anchored(anchored(ESRC, SLOT, 'asksLastMinute: asks.length });', 'the live read not counted before the ask (fe801b0dd)'), LIVE_AGAIN, '', 'nor the minute read again before it (fe801b0dd)'), 'ome-seventh-call'));
   const slotRed = await minuteScene(copyE(SLOT, 'asksLastMinute: asks.length });', 'the live read\'s slot not kept at the ask', 'no-slot'));
   ok(mins.calls >= 40 && mins.worst <= 6 && mins.putOff === 0, `NO MINUTE HOLDS A SEVENTH CALL: ${mins.calls} calls to the provider at the full pace over odd answers (each ask and its live read), the most in any window of a minute ${mins.worst} — every call counted before it goes, the live read's slot kept (no live read put off: ${mins.putOff})`);

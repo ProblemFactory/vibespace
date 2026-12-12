@@ -31,6 +31,13 @@ import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any o
 //      again and the conversation under the new name is kept, never «outside» — RED: the listing kept under the account alone (e26f95f01)
 //   ⑫ N2 A HELD ACCOUNT GIVES UP THE ONE RUNNING PLACE: two accounts, the first holds on a name not found, the second runs — RED: the
 //      hold a wait of the step (e26f95f01's form: the place never given back)
+// r11390 (the small follow), each with its RED:
+//   ⑫ (6) at most ONE step that reaches the provider a tick: the held account's listing ends the tick — RED: the second account asks in
+//      the same tick (165885564)
+//   ⑬ (4) the in-flight road: the field changed while the ask is out — the hold, the lift, the new listing, the conversation kept; (2) the
+//      field changed and PUT BACK — lifted at the next tick whatever the key — RED: held until the next start (165885564); (3) a listing
+//      that failed is tried again once ten minutes old — RED: held until the next start; (5) a label deleted and made again under one
+//      name at the vendor: a listing past its ten minutes is made again before the ask — RED: the old id judges it «outside»
 // Run: node scripts/test-old-mail-wiring.mjs
 import fs from 'node:fs';
 import http from 'node:http';
@@ -78,8 +85,8 @@ const oldRecordOf = (m) => { const r = gmail.toRecord('gmail', m.threadId, { ...
 
 /** ONE hub: the real engine over the fake Gmail, its account signed in, its conversation's old mails stored, the run's state written (C5's
  *  start stands in: one state), the pace's clock and the run's minute in the suite's hands */
-async function rig(tag, { on = true, eng = ENG, gm = gmail, msgs = null, labels = ['INBOX'], threadStatus = 200, log = quiet, own = true, omit = [], settings = {}, options = null, labelList = [], emptyConvs = 0 } = {}) {
-  const calls = [], pace = { t: 0 }, mono = { t: 0 };
+async function rig(tag, { on = true, eng = ENG, gm = gmail, msgs = null, labels = ['INBOX'], threadStatus = 200, log = quiet, own = true, omit = [], settings = {}, options = null, labelList = [], emptyConvs = 0, hooks = null, labelStatus = [] } = {}) {
+  const calls = [], pace = { t: 0 }, mono = { t: 0 }, lsLeft = [...labelStatus];   // r11390 (3): the labels listing's statuses, one a call (then 200)
   const thread = msgs || [mail('m-old-1', T0 - 3 * 86400e3), mail('m-old-2', T0 - 2 * 86400e3)];
   const convs = [...new Set(thread.map((m) => m.threadId))];
   const fetchFn = async (url, init = {}) => {
@@ -92,8 +99,8 @@ async function rig(tag, { on = true, eng = ENG, gm = gmail, msgs = null, labels 
     if (p0 === '/profile') return jsonRes({ emailAddress: 'member.a@example.com', historyId: '900', messagesTotal: 2 });
     if (p0 === '/threads') return jsonRes({ threads: [], resultSizeEstimate: 0 });   // the sync stores nothing: the old mails are the store's own
     if (p0 === '/history') return jsonRes({ historyId: '900' });
-    if (p0 === '/labels') return jsonRes({ labels: labelList });
-    { const cid = convs.find((c) => p0 === `/threads/${c}`); if (cid) return threadStatus === 200 ? jsonRes({ id: cid, historyId: '900', messages: thread.filter((m) => m.threadId === cid && !omit.includes(m.id)).map((m) => ({ ...m, labelIds: labels })) }) : jsonRes({ error: { code: threadStatus, message: 'Requested entity was not found.', errors: [{ reason: 'notFound' }] } }, threadStatus); }
+    if (p0 === '/labels') { const st = lsLeft.length ? lsLeft.shift() : 200; return st === 200 ? jsonRes({ labels: labelList }) : jsonRes({ error: { code: st, message: 'Backend Error' } }, st); }
+    { const cid = convs.find((c) => p0 === `/threads/${c}`); if (cid && hooks && typeof hooks.onThread === 'function') await hooks.onThread(cid); if (cid) return threadStatus === 200 ? jsonRes({ id: cid, historyId: '900', messages: thread.filter((m) => m.threadId === cid && !omit.includes(m.id)).map((m) => ({ ...m, labelIds: labels })) }) : jsonRes({ error: { code: threadStatus, message: 'Requested entity was not found.', errors: [{ reason: 'notFound' }] } }, threadStatus); }
     { const one = thread.find((m) => p0 === `/messages/${m.id}`); if (one) return jsonRes({ ...one, labelIds: labels }); }
     if (/^\/messages\/[^/]+\/attachments\//.test(p0)) return jsonRes({ data: b64u('a picture'), size: 9 });
     return jsonRes({ error: { code: 404, message: `unrouted ${p0}` } }, 404);
@@ -289,7 +296,7 @@ console.log('⑧ the scope: ONE meaning, the adapter\'s; the labels listing once
 // ═══ ⑪ r11335 N1: THE LISTING ANSWERS FOR THE NAMES IT WAS ASKED ═══
 console.log('⑪ N1 listed for one name, the field changed to another: the step lists again; the conversation under the new name kept, never «outside»');
 {
-  const LIST_KEY = "    if (!L || L.key !== key) {   // a listing is an answer to a question: these names were never asked\n";
+  const LIST_KEY = "    if (!L || L.key !== key || oldMailNow() - L.at >= OLD_MAIL_LIST_LIFE_MS) {   // a listing is an answer to a question: these names were never asked, or its answer is past its life (r11390 (5): a label deleted and made again at the vendor is read anew)\n";
   const SCOPE_KEY = " && L.key === oldMailScopeKey(sc) ? { kind: 'labels', ids: L.ids } : { kind: 'query' }; };";
   ok([LIST_KEY, SCOPE_KEY].every((x) => ESRC.split(x).length === 2), 'control setup: the listing asked again for new names, and the scope\'s ids read only for the names they answer, present ONCE each in the engine');
   const ENG_accountListing = MK.load('src/server/channels-engine.js', anchored(anchored(ESRC, LIST_KEY, '    if (!L) {\n', 'the listing asked once an account (e26f95f01)'), SCOPE_KEY, " ? { kind: 'labels', ids: L.ids } : { kind: 'query' }; };", 'its ids read for any names (e26f95f01)'), 'listing-kept-under-the-account');
@@ -337,11 +344,81 @@ console.log('⑫ N2 two accounts: the first holds on a name not found, the secon
     const kept2 = await h.e2.store.attachmentGetAsync(id2, CONV2, OMR.keptBodyName('m-old-3'), 'm-old-3');
     close(h);
     const of = (id) => out.flatMap((x) => (x.seen || []).filter((y) => y.account === id));
-    return { id2, first: of('gmail').map((y) => y.hold || y.wait).filter(Boolean)[0] || null, asked2: of(id2).filter((y) => y.asked !== undefined).length, kept2: !!(kept2 && kept2.meta), waits2: [...new Set(of(id2).map((y) => y.wait).filter(Boolean))] };
+    return { id2, tick1: (out[0].seen || []).map((y) => `${y.account === id2 ? 'second' : y.account}:${y.asked !== undefined ? 'asked' : (y.hold || y.wait || (y.prepared ? 'prepared' : '?'))}`), first: of('gmail').map((y) => y.hold || y.wait).filter(Boolean)[0] || null, asked2: of(id2).filter((y) => y.asked !== undefined).length, kept2: !!(kept2 && kept2.meta), waits2: [...new Set(of(id2).map((y) => y.wait).filter(Boolean))] };
   };
   const real = await placeLeg(ENG, 'place'), red = await placeLeg(ENG_holdWait, 'place-red');
   ok(real.first === 'labels-not-found' && real.asked2 >= 1 && real.kept2, `N2 A HELD ACCOUNT GIVES UP THE ONE RUNNING PLACE: the first account holds on a name not found («${real.first}»), the second RUNS — asked ${real.asked2}, its old mail kept`, real);
   ok(red.asked2 === 0 && !red.kept2, `RED (the hold a wait of the step — e26f95f01's form): the place is never given back — the second account never runs (${red.asked2} asks; it waits ${red.waits2.join(', ')})`, red);
+  // r11390 (6): AT MOST ONE STEP THAT REACHES THE PROVIDER A TICK — the held account's listing ends the tick; the second asks at the next
+  const ONE_A_TICK = 'if (oldMail.callsMade() > c0 || v.asked';
+  const ENG_twoATick = MK.load('src/server/channels-engine.js', anchored(ESRC, ONE_A_TICK, 'if (v.asked', 'the tick goes on after a step that called (165885564)'), 'two-steps-a-tick');
+  const twoRed = await placeLeg(ENG_twoATick, 'place-tick-red');
+  ok(J(real.tick1) === J(['gmail:labels-not-found']) && real.asked2 >= 1, `(6) AT MOST ONE STEP THAT REACHES THE PROVIDER A TICK: the first tick ends at the held account's listing (${real.tick1.join(', ')}); the second account asks at a later tick`, real.tick1);
+  ok(twoRed.tick1.includes('gmail:labels-not-found') && twoRed.tick1.includes('second:asked'), `RED (the tick goes on after a step that called — 165885564): the listing AND the second account's ask in one tick (${twoRed.tick1.join(', ')}) — «at most one ask a tick» was not true`, twoRed.tick1);
+}
+
+// ═══ ⑬ r11390 (2) (3) (4) (5): THE SCOPE's HOLDS LIFTED BY RULE, THE LISTING's LIFE ═══
+console.log('⑬ the in-flight road; a field put back; a failed listing tried again; a listing past its life made again');
+{
+  const LIFT_ANY = "(hs === 'scope-changed' || (hk !== undefined";
+  const RETRY = " || ((hs === 'labels-not-found' || hs === 'labels-list-failed') && aged)";
+  const LIFE = " || oldMailNow() - L.at >= OLD_MAIL_LIST_LIFE_MS) {";
+  const ENG_keyLift = MK.load('src/server/channels-engine.js', anchored(ESRC, LIFT_ANY, '((hk !== undefined', 'a scope-changed hold lifted only by a new key (165885564)'), 'scope-changed-key-only');
+  const ENG_noRetry = MK.load('src/server/channels-engine.js', anchored(ESRC, RETRY, '', 'a failed listing never tried again (165885564)'), 'failed-listing-kept');
+  const ENG_noLife = MK.load('src/server/channels-engine.js', anchored(ESRC, LIFE, ') {', 'a listing kept for the driver\'s life (165885564)'), 'listing-lives-forever');
+  const RW = [{ id: 'Label_7', name: 'Receipts' }, { id: 'Label_9', name: 'Work' }];
+  const setLabels = (h, v) => h.e2.store.adapters.update((ad) => { const r0 = ad.adapters.find((x) => x.id === 'gmail'); r0.options = { ...(r0.options || {}), labels: v }; });
+  const sum = async (h, c0, t) => { const calls = vendorCalls(h.calls, c0), st = stateOf(h.dir), kept = await keptOf(h.e2, 'm-old-1'); return { lists: calls.filter((c) => c.path === '/labels').length, kept: !!kept, ends: st && st.rows ? Object.values(st.rows).map((r) => r.end) : [], stops: [...new Set(t.flatMap((x) => (x.seen || []).map((y) => y.wait || y.hold).filter(Boolean)))] }; };
+  // (4) THE IN-FLIGHT ROAD: listed for «Receipts»; the field changed to «Work» WHILE the ask is out (the thread under «Work»)
+  const flightLeg = async (eng, tag, { putBack = false, threadLabel = 'Label_9' } = {}) => {
+    const hooks = {}, h = await rig(tag, { eng, hooks, options: { scope: 'labels', labels: 'Receipts' }, labels: [threadLabel], labelList: RW });
+    let flipped = false;
+    hooks.onThread = async () => { if (!flipped) { flipped = true; await setLabels(h, 'Work'); } };
+    const c0 = h.calls.length;
+    const t = [await tick1(h)]; h.mono.t += 10e3; h.pace.t += 600e3;   // the door lists for «Receipts»
+    t.push(await tick1(h)); h.mono.t += 10e3; h.pace.t += 600e3;        // the ask: the field changes while it is out
+    if (putBack) await setLabels(h, 'Receipts');                           // (2) the person puts it back before the next tick
+    t.push(...await ticks(h, 6));
+    const out = await sum(h, c0, t);
+    close(h);
+    return out;
+  };
+  const flight = await flightLeg(ENG, 'flight');
+  ok(flight.stops.includes('scope-changed') && flight.lists === 2 && flight.kept && !flight.ends.includes('outside'), `(4) THE IN-FLIGHT ROAD: the field changed while the ask was out — the ask HOLDS («scope-changed», nothing ended), the hold is lifted at the next tick, the step's door lists AGAIN (${flight.lists} listings) and the conversation under «Work» is KEPT`, flight);
+  const back = await flightLeg(ENG, 'flight-back', { putBack: true, threadLabel: 'Label_7' }), backRed = await flightLeg(ENG_keyLift, 'flight-back-red', { putBack: true, threadLabel: 'Label_7' });
+  ok(back.stops.includes('scope-changed') && back.kept && back.lists === 1, `(2) A FIELD CHANGED WHILE THE ASK WAS OUT AND PUT BACK: the hold is lifted at the next tick whatever the key — the run goes on with its listing for «Receipts» (${back.lists}) and the conversation is KEPT`, back);
+  ok(backRed.stops.includes('scope-changed') && !backRed.kept, `RED (lifted only by a new key — 165885564): put back, the account stays HELD until the next start — nothing kept`, backRed);
+  // (3) A LISTING THAT FAILED IN PASSING is tried again once ten minutes old (at the step's door, counted)
+  const failLeg = async (eng, tag) => {
+    const h = await rig(tag, { eng, options: { scope: 'labels', labels: 'Receipts' }, labels: ['Label_7'], labelList: RW, labelStatus: [500] });
+    const c0 = h.calls.length;
+    const t = await ticks(h, 5);   // fifty seconds: the listing failed, the account held
+    const early = vendorCalls(h.calls, c0).filter((c) => c.path === '/labels').length;
+    h.mono.t += 600e3;
+    t.push(...await ticks(h, 4));
+    const out = { early, ...(await sum(h, c0, t)) };
+    close(h);
+    return out;
+  };
+  const fail = await failLeg(ENG, 'list-fail'), failRed = await failLeg(ENG_noRetry, 'list-fail-red');
+  ok(fail.early === 1 && fail.stops.includes('labels-list-failed') && fail.lists === 2 && fail.kept, `(3) A LISTING THAT FAILED IN PASSING holds the account («labels-list-failed»; ${fail.early} listing in its first fifty seconds — never a loop), and is TRIED AGAIN once ten minutes old: listed (${fail.lists}), found, the conversation KEPT`, fail);
+  ok(failRed.lists === 1 && !failRed.kept, `RED (never tried again — 165885564): the account held until the next start — ${failRed.lists} listing, nothing kept`, failRed);
+  // (5) A LABEL DELETED AND MADE AGAIN under one name at the vendor: its threads carry the NEW id; a listing past its ten minutes is made again
+  const lifeLeg = async (eng, tag) => {
+    const labelList = [{ id: 'Label_9', name: 'Work' }], labels = ['Label_9'];
+    const h = await rig(tag, { eng, options: { scope: 'labels', labels: 'Work' }, labels, labelList });
+    const c0 = h.calls.length;
+    const t = [await tick1(h)];   // the door lists «Work» → Label_9
+    labelList.splice(0, labelList.length, { id: 'Label_99', name: 'Work' }); labels.splice(0, labels.length, 'Label_99');   // deleted and made again at the vendor
+    h.mono.t += 600e3; h.pace.t += 600e3;   // the run's next turn comes after the listing's ten minutes
+    t.push(...await ticks(h, 4));
+    const out = await sum(h, c0, t);
+    close(h);
+    return out;
+  };
+  const life = await lifeLeg(ENG, 'list-life'), lifeRed = await lifeLeg(ENG_noLife, 'list-life-red');
+  ok(life.lists === 2 && life.kept && !life.ends.includes('outside'), `(5) A LABEL DELETED AND MADE AGAIN under one name: the listing past its ten minutes is made AGAIN at the step's door (${life.lists}) — the new id found, the conversation KEPT, never «outside»`, life);
+  ok(lifeRed.lists === 1 && lifeRed.ends.includes('outside'), `RED (a listing kept for the driver's life — 165885564): the old id judges the conversation «outside» (${lifeRed.ends.join(', ')}) — a final end`, lifeRed);
 }
 
 // ═══ ⑩ r11290 M4: A PAGE SAYS HOW FAR IT WALKED ═══
@@ -384,6 +461,6 @@ console.log('⑨ the landing hands the budget: with no limit set nothing is ever
     `WITH A NUMBER SET the run lands nothing while it stands (${J(t[0])}); the kept texts sit in the SAME bounded cache as every kept attachment (${real.usage.files} files, ${real.usage.bytes} bytes counted toward the account's limit)`);
 }
 
-for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 9, label: '' })) ok(x.pass, x.name, x.detail);
+for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 13, label: '' })) ok(x.pass, x.name, x.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 report();
