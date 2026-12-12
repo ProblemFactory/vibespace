@@ -25,6 +25,7 @@ const fs = require('fs');
 const OAUTH_DOORS = require('../server/oauth-doors.js'); // lane voice-p1-oauth-teach: non-channel consent landings
 const express = require('express');
 const { contentDisposition } = require('../file-disposition.js');   // lane-raw-filename: THE Content-Disposition builder
+const { fileReader } = require('../server/file-reply.js');   // r11123: THE train's one reader of a file into a reply — a refusal carries no header of the body it did not send
 const { personVerdict } = require('./vault.js');   // lane wake-approve-card: THE person verdict (a request is decided by a click)
 const { deliveryModeOf } = require('../channel-filter.js');   // lane wake-approve-card r2: THE one reader of a watcher row's delivery
 const router = express.Router();
@@ -992,8 +993,7 @@ router.get('/api/channels/avatar', async (req, res) => {
     res.setHeader('Cache-Control', 'private, max-age=86400');
     res.setHeader('Content-Type', mime);
     res.setHeader('Content-Length', String(st.size));
-    const rs = fs.createReadStream(r.file);
-    rs.on('error', (e) => { if (!res.headersSent) bad(res, 500, String((e && e.message) || e)); else res.destroy(); });
+    const rs = fileReader(r.file, res);   // r11123: a fault before the first byte answers a status (404 gone, else 500) with no header of the picture it did not send; after it, destroyed
     rs.pipe(res);
   } catch (e) { fail(res, e); }
 });
@@ -1017,8 +1017,7 @@ router.get('/api/channels/:adapterId/emoji/:key', async (req, res) => {
     res.setHeader('Content-Type', raster ? mime : 'application/octet-stream');
     // the .197 integration (lane-raw-filename's byte census): THE one header builder, never a hand-spelled value
     res.setHeader('Content-Disposition', contentDisposition('emoji.png', raster && String(req.query.inline || '') === '1' ? 'inline' : 'attachment'));
-    const st = fs.createReadStream(r.file);
-    st.on('error', (e) => { if (!res.headersSent) bad(res, 500, String((e && e.message) || e)); else res.destroy(); });
+    const st = fileReader(r.file, res);   // r11123: the train's one reader — its refusal names no file
     st.pipe(res);
   } catch (e) { fail(res, e); }
 });
@@ -1315,8 +1314,7 @@ router.get('/api/channels/:adapterId/:convId/attachment/:id', async (req, res) =
     // THE SIZE, SAID (security verify r2, 2026-09-28): a piped file stream is chunked with no Content-Length, so a
     // reader could not refuse a body over its bound before downloading it — the file's own size rides the answer
     try { const stat = await fs.promises.stat(r.file); if (Number.isFinite(stat.size)) res.setHeader('Content-Length', String(stat.size)); } catch {}
-    const st = fs.createReadStream(r.file);
-    st.on('error', (e) => { if (!res.headersSent) bad(res, 500, String((e && e.message) || e)); else res.destroy(); });
+    const st = fileReader(r.file, res);   // r11123: the train's one reader — its refusal carries neither the file's name nor its length
     st.pipe(res);
   } catch (e) { fail(res, e); }
 });

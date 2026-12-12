@@ -493,7 +493,7 @@ console.log('⑫ the mail body is read to the bound and no further (a header is 
   const routeAll = fs.readFileSync(path.join(REPO, 'src/routes/channels.js'), 'utf-8');
   const attAt = routeAll.indexOf("router.get('/api/channels/:adapterId/:convId/attachment/:id',");
   const route = attAt >= 0 ? routeAll.slice(attAt, (routeAll.indexOf('\nrouter.', attAt + 1) + 1 || routeAll.length + 1) - 1) : '';
-  const clAt = route.indexOf("res.setHeader('Content-Length', String(stat.size))"), pipeAt = route.indexOf('const st = fs.createReadStream(r.file);');
+  const clAt = route.indexOf("res.setHeader('Content-Length', String(stat.size))"), pipeAt = route.indexOf('const st = fileReader(r.file, res);');   // r11123: the train's one reader
   ok(attAt > 0 && clAt > 0 && pipeAt > clAt && verdictOf(/await fs\.promises\.stat\(r\.file\)/.test(route)), 'WIRING: the attachment route answers Content-Length (the file\'s stat, async) BEFORE piping the stream');
   const br = fs.readFileSync(path.join(REPO, 'src/lib/bounded-read.js'), 'utf-8');
   ok(!/^\s*import\s/m.test(br) && verdictOf(/export async function readBounded/.test(br)), 'src/lib/bounded-read.js imports nothing (PURE over the Fetch primitives; the suite and the bundle take the same rule)');

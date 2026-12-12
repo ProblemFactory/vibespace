@@ -118,7 +118,7 @@ const PIPE_ROWS = [
   ['src/cli-call.js', 1, 'piped → req: both hold their error'],
   ['src/interface/relay.js', 4, 'a → res (a holds, res.destroy); req → out (out holds); socket ↔ sock (both hold)'],
   ['src/remote-fs.js', 2, 'child.stdout → res and child.stdout → ws: a dead child\'s stdout ends (EOF), ws holds its error (r9801 (4)), res is the server response'],
-  ['src/routes/channels.js', 3, 'rs/st → res ×3: each holds its error on the line before'],
+  ['src/routes/channels.js', 3, 'its reader → res ×3 (a channel\'s file, an avatar, a custom emoji): THE FILE REPLY (src/server/file-reply.js fileReader, r11123) — each reader holds its error (before any byte a status with no header of the body; destroy after it); the client that leaves ends it'],
   ['src/routes/chat-attachments.js', 2, 'rs → the base64 decoder → res: rs and the decoder hold theirs (res.destroy)'],
   ['src/routes/files.js', 5, 'child.stdout → outStream (outStream holds); srcChild.stdout → destChild.stdin (its stdin holds); reader → w.stdin and reader → w (both hold); the zip\'s child.stdout → res (its end by zipReply\'s law, heard before the pipe: r9801 (4), r10528 R1)'],
   ['src/routes/window-targets.js', 1, 's → res: s holds its error'],

@@ -19,8 +19,9 @@ const fs = require('fs');
 const { StringDecoder } = require('string_decoder');   // 主开发 r10848 R2: one decoder a stream
 
 const NOT_THERE = new Set(['ENOENT', 'ENOTDIR', 'EISDIR']);
-// the headers a caller sets for the BODY it means to send — a status that sends none takes them off (r10528 R2)
-const BODY_HEADERS = ['Content-Length', 'Content-Disposition', 'Content-Type', 'Content-Range', 'Content-Encoding'];
+// the headers a caller sets for the BODY it means to send — a status that sends none takes them off (r10528 R2); its cache lifetime too
+// (r11123: a refusal is never kept by the browser as the body would have been — the channels' file, avatar and emoji replies set one)
+const BODY_HEADERS = ['Content-Length', 'Content-Disposition', 'Content-Type', 'Content-Range', 'Content-Encoding', 'Cache-Control'];
 function dropBodyHeaders(res) { for (const h of BODY_HEADERS) { try { res.removeHeader(h); } catch { } } }
 
 /** the reader of `fp`, held for its reply `res` — the caller pipes it into that same reply (test-raw-filename's census reads each caller's site) */
