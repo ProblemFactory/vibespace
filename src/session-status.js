@@ -307,17 +307,22 @@ class SessionStatusManager {
 
   // Move a webui:<id> placeholder record onto the real sessionKey once known — and (row B-9bf6, the group half, 主开发 r11403 G4) a
   // conversation's OLD key onto its new one at an adopted id change (src/server/task-groups-wiring.js followIdChange). MOVED, never
-  // added: where a record already stands under the new key, the NEWER written one (its `at`; a tie keeps the new key's) is the status,
-  // and the other's queued notices ride with it (nothing the agent is owed is dropped, within the queue's bound); the two histories
-  // merge in time order. → how many records moved (0 or 1); null while held (nothing moved)
+  // added: where a record already stands under the new key, the one that HAS a state wins over one that has none (a notice alone never
+  // beats a status, r11427 (1)); between two of a kind the NEWER written one (its `at`; a tie keeps the new key's). The other's queued
+  // notices ride with it, in time order, under the queue's own rule (one notice a ONE-STATE kind, the newest: never told twice) and
+  // its bound; the two histories merge in time order. Both callers get it: the id-change hook and the webui road
+  // (src/agent-routes/status.js). → how many records moved (0 or 1); null while held (nothing moved: the webui road rekeys again at the
+  // agent's next status; an id change's record stays under the old key — kb limit)
   rekey(fromKey, toKey) {
-    if (this._hold.held()) return null;   // held: the agent's next status rekeys again
+    if (this._hold.held()) return null;
     const from = this._state.statuses[fromKey], to = this._state.statuses[toKey];
     if (fromKey === toKey || !from) return 0;
     if (!to) this._state.statuses[toKey] = from;
     else {
-      const [win, lose] = (Number(from.at) || 0) > (Number(to.at) || 0) ? [from, to] : [to, from];
-      const owed = [lose, win].flatMap((r) => (Array.isArray(r.pendingNotices) ? r.pendingNotices : []));
+      const stated = (r) => r.state != null;
+      const [win, lose] = stated(from) !== stated(to) ? (stated(from) ? [from, to] : [to, from]) : ((Number(from.at) || 0) > (Number(to.at) || 0) ? [from, to] : [to, from]);
+      const all = [lose, win].flatMap((r) => (Array.isArray(r.pendingNotices) ? r.pendingNotices : [])).sort((a, b) => (Number(a && a.at) || 0) - (Number(b && b.at) || 0));
+      const owed = all.filter((n, i) => !(n && ONE_STATE_KINDS.has(n.kind)) || !all.slice(i + 1).some((m) => m && m.kind === n.kind));
       this._state.statuses[toKey] = owed.length ? { ...win, pendingNotices: owed.slice(-MAX_NOTICES) } : win;
     }
     delete this._state.statuses[fromKey];
