@@ -494,9 +494,13 @@ const KEEPER_SOCKET_NAMES = Object.freeze({ ns: sessionNameFor('bp-00000000'), s
  *  its own (src/hub-mark.js). The refusal of a start names no process and no other folder (an agent reads it too: the unknown form,
  *  with where the person decides); the person's row carries the rest (whose, and the End). */
 const HELD_AGENT_WORDS = 'set aside: VibeSpace found this browser running but could not prove this VibeSpace started it — the person decides on it in the Browser panel';
-function heldRefusalText(label) {
+/** `act` (主开发 r11524 K3/K4/K6): what was refused — the start by default; 'removed', 'deleted', 'restarted' at the doors that refuse a
+ *  held profile by the same code, so the words stay true for each (one closed set: anything else reads as the start) */
+const HELD_ACTS = Object.freeze(['started', 'removed', 'deleted', 'restarted']);
+function heldRefusalText(label, act = 'started') {
   const who = label ? `"${String(label).slice(0, 80)}"` : 'This browser';
-  return `${who} was not started: a browser of it is running that this VibeSpace did not start, or could not prove its own (a copy of this data folder, another VibeSpace of this user, or a move not yet answered). It is never adopted, signalled or closed from here. The person decides on its row in the Browser panel: stop it in the VibeSpace that started it, or End it there when that VibeSpace no longer exists.`;
+  const did = HELD_ACTS.includes(act) ? act : 'started';
+  return `${who} was not ${did}: when this VibeSpace started, it found a browser of it running that this VibeSpace did not start, or could not prove its own (a copy of this data folder, another VibeSpace of this user, or a move not yet answered). It is never adopted, signalled or closed from here. The person decides on its row in the Browser panel: stop it in the VibeSpace that started it, or End it there when that VibeSpace no longer exists.`;
 }
 /** THE DOUBT's ONE item in For you (r9826 U1; its buttons: src/foryou-actions.js browser-hub-doubt). Its words, and their keys. */
 const HUB_DOUBT_TEXT = 'Did VibeSpace move here from {old}, or is this a copy?';

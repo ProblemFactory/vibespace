@@ -1088,9 +1088,10 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (!keeper) throw namedError('unavailable', 'no keeper');
     loadForgotten(); fgHold.refuse('setting this browser aside');   // r3008: the ledger HELD — refused by name before anything moves
     { const ph = keeper && typeof keeper.passkeyHeldNow === 'function' ? keeper.passkeyHeldNow() : null; if (ph) throw namedError('passkeys_unread', `this browser was not set aside: its passkeys could not be read (${ph.code || 'unread'}), and removing it now would drop them from a store that could not be read — nothing was moved; VibeSpace reads them again by itself, then it can be set aside`); }   // r3632 MUST 1: the passkeys HELD — refused before the unwatch and the lineage's move
+    if (typeof keeper.ready === 'function') await keeper.ready();   // 主开发 r11540 A1: Forget waits for this start's proof reads before its verdict
     const p = keeper.profile(id);
     const reg = keeper._reg();
-    const v = T.forgetVerdict({ profile: p, leases: reg.leases, browsers: reg.browsers });
+    const v = T.forgetVerdict({ profile: p, leases: reg.leases, browsers: reg.browsers, heldBy: p && typeof keeper.heldFor === 'function' ? keeper.heldFor({ profileId: id }) : null });   // 主开发 r11524 K4: the held judge, before anything moves
     if (!v.ok) throw namedError(v.code, v.error);
     // lane S2: a profile a conversation still PINS is never moved aside (the rename would come before the removal's own refusal)
     if (!unpin && typeof keeper.pinnedBy === 'function' && keeper.pinnedBy(id).length) { const pv = require('../browser-fact.js').deletePinnedVerdict({ label: p.label, pinnedBy: keeper.pinnedBy(id) }); throw namedError(pv.code, pv.error); }

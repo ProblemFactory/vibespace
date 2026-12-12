@@ -1197,7 +1197,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
       // 主开发 r10005 (4): each answer by name — «already exited» is a success said as such
       const rs = res && Array.isArray(res.ended) ? res.ended.map((x) => x && x.result) : [];
       const notEnded = rs.includes('unrecorded') ? t('Not ended — VibeSpace never recorded when that browser started, so it cannot tell it from another program; close it in the VibeSpace that started it, or by hand') : rs.includes('changed') ? t('Not ended — its folder is now held by another process; start it again to see which') : rs.includes('unproven') ? t('Not ended — that process number now belongs to another process') : rs.includes('survived') ? t('Not ended — the browser did not exit') : null;
-      if (res) showToast(notEnded || (rs.length && rs.every((x) => x === 'gone') ? t('That browser had already exited — nothing to end') : t('Ended the browser of {label}', { label: String(r.label || r.id) })), { duration: notEnded ? 6000 : 4000 });
+      if (res) showToast(notEnded || ((rs.length === 0 || rs.every((x) => x === 'gone')) ? t('That browser had already exited — nothing to end') : t('Ended the browser of {label}', { label: String(r.label || r.id) })), { duration: notEnded ? 6000 : 4000 });
       load();
     },
     'restart-hold': async (r) => {

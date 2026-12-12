@@ -724,6 +724,7 @@ router.delete('/api/browser/profiles/:id', async (req, res) => {
   // lane S2 (naive study 2, T7): refuse-or-warn — a pinned profile is removed only with `unpin` (every pin cleared first)
   const unpin = req.query.unpin === '1' || req.query.unpin === 'true' || req.body?.unpin === true;
   try {
+    if (typeof k.ready === 'function') await k.ready();   // 主开发 r11540 A1: a press waits for this start's proof reads before its verdict (a record not judged yet is acted on by nobody)
     const rv = typeof k.removeVerdict === 'function' ? k.removeVerdict(req.params.id) : { ok: true };
     if (!rv.ok) return res.status(STATUS[rv.code] || 409).json({ error: rv.error, code: rv.code }); // leased / running first: never an unpin for a removal that cannot happen
     const g = pinGuardFor(req.params.id, unpin); if (g) return res.status(409).json(g);

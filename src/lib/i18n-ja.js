@@ -18480,7 +18480,7 @@ export default {
   "It may belong to the VibeSpace at {folder}.": "{folder} の VibeSpace のものかもしれません。",   // row B-456e U1 (lane bl-vault)
   "It may belong to the VibeSpace this data folder was copied from, or be this one's from before a move.": "このデータフォルダーのコピー元の VibeSpace のもの、または移動前のこの VibeSpace のものかもしれません。",   // row B-456e U1 (lane bl-vault)
   "VibeSpace could not prove which VibeSpace started it.": "どの VibeSpace が起動したのか証明できませんでした。",   // row B-456e U1 (lane bl-vault)
-  "Its folder is open in a browser VibeSpace did not start — it may be your own: close it, or End it here": "このフォルダーは VibeSpace が起動していないブラウザーで開かれています — あなた自身のものかもしれません：閉じるか、ここで終了してください",   // row B-456e U1, 主开发 r10002 (lane bl-vault)
+  "Its folder was found open in a browser VibeSpace did not start — it may be your own: close it, or End it here": "このフォルダーは VibeSpace が起動していないブラウザーで開かれているのが見つかりました — あなた自身のものかもしれません：閉じるか、ここで終了してください",   // row B-456e U1, 主开发 r10002 (lane bl-vault)
   "It carries no VibeSpace launch mark: it may be your own browser or another program's.": "VibeSpace の起動マークがありません：あなた自身のブラウザーか、別のプログラムのものかもしれません。",   // row B-456e U1, 主开发 r10002 (lane bl-vault)
   "Not ended — its folder is now held by another process; start it again to see which": "終了していません — フォルダーは現在別のプロセスが使っています。もう一度起動するとどれか分かります",   // row B-456e U1, 主开发 r10002 (lane bl-vault)
   "Not ended — that process number now belongs to another process": "終了していません — そのプロセス番号は今は別のプロセスのものです",   // row B-456e U1, 主开发 r10002 (lane bl-vault)
