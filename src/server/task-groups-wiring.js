@@ -79,7 +79,8 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
  *  (2) the grants' move — its landing tells the grants' listeners, which judge the conversation through groups that already name its new
  *  key; (3) the Task Groups' listeners told (the board's broadcast and the re-judges); (4) the status record; (5) the To-do items. Then
  *  ONE journal line at EVERY change the hook hears (r11407, so that the next ruling rests on a count): the old id, the new id, copy or
- *  fork, what moved as counts, and each store that did not move by its code — never a name or a path. */
+ *  fork, what moved as counts, and each store that did not move by its code — never a name or a path. A store HELD at the change
+ *  (the Task Groups, the To-do list) moves at its own lift, once, said in one more line then (r11427 (2)). */
 const FOLLOW_SKIP_WORDS = { 'not a copy': 'a fork is a new conversation', 'original lives': 'the original still runs on this hub', 'new id held': 'another live conversation holds its new id', 'no change': 'the id did not change' };
 function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks = null, sessionStatus = null, userTodos = null, keyOf = null, log = (l) => console.warn(l) } = {}) {
   const e = ev || {};
@@ -87,20 +88,37 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
   const codeOf = (err) => String((err && err.code) || 'error').slice(0, 40);
   const v = require('../copied-from.js').followVerdict(e, activeSessions);
   const n = { memberships: 0, backlog: 0, log: 0, grantRows: 0, status: 0, todo: 0 }, notMoved = [];   // counts only
+  const head = `[id-change] ${mask(e.oldId)} → ${mask(e.newId)} ${e.copy ? 'copy' : 'fork'}`;
+  // r11427 (2): a store HELD at the change keeps the old key now and MOVES AT ITS OWN LIFT, once (the Task Groups' onLift, the To-do
+  // list's whenRead), said in one more journal line then; the grants moved already, so the groups follow them at the lift
+  const atLift = (what, wait, move) => { try { wait(() => { try { log(`${head}: once ${what} read again, moved ${move()}`); } catch (e2) { log(`${head}: ${what} read again and did not move (${codeOf(e2)})`); } }); return true; } catch { return false; } };
   let from = null, to = null;
   if (v.go && (tasks || sessionStatus || userTodos)) { try { from = keyOf(e.session, e.oldId); to = keyOf(e.session, e.newId); } catch (err) { notMoved.push(`the keyed stores (${codeOf(err)})`); } }
   if (v.go) {
     let g = null;
-    if (tasks && from && to) { try { g = tasks.rekeyConversation(from, to); n.memberships = g.memberships; n.backlog = g.backlog; n.log = g.log; } catch (err) { notMoved.push(`Task Groups (${codeOf(err)})`); } }
+    if (tasks && from && to) {
+      try { g = tasks.rekeyConversation(from, to); n.memberships = g.memberships; n.backlog = g.backlog; n.log = g.log; }
+      catch (err) {
+        const later = err && err.code === 'TASK_GROUPS_UNREAD' && typeof tasks.onLift === 'function'
+          && atLift('the Task Groups', (fn) => { const off = tasks.onLift(() => { off(); fn(); }); }, () => { const r = tasks.rekeyConversation(from, to); r.tell(); return `${r.memberships} group memberships, ${r.backlog} backlog rows, ${r.log} log lines`; });
+        notMoved.push(`Task Groups (${codeOf(err)}${later ? ', moves when it reads' : ''})`);
+      }
+    }
     try {
       const r = require('./grants-store.js').followConversation(e, { store: grants || require('./grants-store.js').store(), log, verdict: v });
       if (r && r.ok) n.grantRows = Array.isArray(r.moved) ? r.moved.length : 0; else notMoved.push(`grants (${(r && r.code) || 'error'})`);
     } catch (err) { notMoved.push(`grants (${codeOf(err)})`); }
     if (g) { try { g.tell(); } catch { /* a listener's own throw — the store's _notify keeps its own */ } }
     if (sessionStatus && from && to) { try { const m = sessionStatus.rekey(from, to); if (m === null) notMoved.push('status (held)'); else n.status = m || 0; } catch (err) { notMoved.push(`status (${codeOf(err)})`); } }
-    if (userTodos && from && to) { try { n.todo = userTodos.rekey(from, to) || 0; } catch (err) { notMoved.push(`To-do (${codeOf(err)})`); } }
+    if (userTodos && from && to) {
+      try { n.todo = userTodos.rekey(from, to) || 0; }
+      catch (err) {
+        const later = err && err.code === 'todos-unread' && typeof userTodos.whenRead === 'function'
+          && atLift('the To-do list', (fn) => userTodos.whenRead(fn, 'an id change\'s To-do move'), () => `${userTodos.rekey(from, to) || 0} To-do items`);
+        notMoved.push(`To-do (${codeOf(err)}${later ? ', moves when it reads' : ''})`);
+      }
+    }
   }
-  const head = `[id-change] ${mask(e.oldId)} → ${mask(e.newId)} ${e.copy ? 'copy' : 'fork'}`;
   const words = !v.go ? `nothing moved: ${FOLLOW_SKIP_WORDS[v.why] || v.why}`
     : `moved ${n.memberships} group memberships, ${n.backlog} backlog rows, ${n.log} log lines, ${n.grantRows} grant rows, ${n.status} status records, ${n.todo} To-do items${notMoved.length ? `; not moved: ${notMoved.join(', ')}` : ''}`;
   try { log(`${head}: ${words}`); } catch { /* said nowhere */ }

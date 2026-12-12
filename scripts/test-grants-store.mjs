@@ -1606,13 +1606,13 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
     // ONE world: two groups (A names the old key; B names the old AND the new key), the backlog's three keys, the Activity log's author,
     // a status record under each key (the OLD one written later), To-do items under the old key, one under the new key, one ABOUT it;
     // every listener of the four stores records, in order, what it reads at its call
-    const world = (tag, { TG = TaskGroupManager, SS = SessionStatusManager, pre = 'claude', heldGroups = false } = {}) => {
+    const world = (tag, { TG = TaskGroupManager, SS = SessionStatusManager, TD = UserTodoManager, pre = 'claude', heldGroups = false, heldTodos = false, writer = null } = {}) => {
       const kX = `${pre}:${X}`, kY = `${pre}:${Y}`, kO = `${pre}:conv-other-9`;
       const dir = path.join(ROOT, 'b9bf6-g2-' + tag); fs.mkdirSync(dir, { recursive: true });
       const ev = [], frames = [];
       const { g } = seeded('groups-' + tag);
       let fan = null;
-      const tasks = new TG({ dataDir: dir, onChange: (ch) => { ev.push(['groups', verdicts(g, Y).browser]); if (fan) fan.note(ch && ch.ids); }, readUserState: () => ({}), getSetting: () => undefined, isPathShadowed: () => false });
+      const tasks = new TG({ ...(writer ? { writer } : {}), dataDir: dir, onChange: (ch) => { ev.push(['groups', verdicts(g, Y).browser]); if (fan) fan.note(ch && ch.ids); }, readUserState: () => ({}), getSetting: () => undefined, isPathShadowed: () => false });
       fan = require('../src/server/task-fanout.js').create({ list: () => tasks.list(), send: (json) => frames.push(json), setTimer: () => 0, clearTimer: () => {} });
       const A = tasks.create({ title: 'Group A b9', sessions: [kX, kO] }).id, B = tasks.create({ title: 'Group B b9', sessions: [kX, kY] }).id;
       tasks.addProgress(A, { note: 'a line by the conversation', session: kX }); tasks.addProgress(A, { note: 'another', session: kX }); tasks.addProgress(A, { note: 'a peer line', session: kO });
@@ -1622,10 +1622,11 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
       ss._state.statuses[kY] = { state: 'working', urgency: null, reason: 'older, under the new key', setBy: 'agent', at: 1000, pendingNotices: [{ kind: 'status-override', text: 'owed to the new key' }] };
       ss._state.statuses[kX] = { state: 'blocked', urgency: 'high', reason: 'newer, under the old key', setBy: 'agent', at: 2000, pendingNotices: [{ kind: 'status-override', text: 'owed to the old key' }] };
       ss._state.history = { [kX]: [{ state: 'blocked', at: 2000 }], [kY]: [{ state: 'working', at: 1000 }] };
-      const td = new UserTodoManager({ dataDir: dir, onChange: (todos) => ev.push(['todos', J(todos)]) });
+      const td = new TD({ dataDir: dir, onChange: (todos) => ev.push(['todos', J(todos)]) });
       td.add(kX, { text: 'an ask of the conversation', origin: 'agent' }); td.add(kY, { text: 'an ask already under the new key', origin: 'agent' }); td.add(kO, { text: 'an ask about it', about: kX, origin: 'agent' });
       g.onChange(() => ev.push(['grants', (tasks.groupsForSession({ sessionKey: kY }) || []).map((t) => t.id)]));   // what a grants listener reads: the groups of the NEW key
       if (heldGroups) tasks._unread = { code: 'EIO', why: 'a planted hold' };
+      if (heldTodos) td._unread = { code: 'EIO', file: 'user-todos.json' };
       fan.flush(); frames.length = 0;   // the seeding's own frame is not this change's
       const s = { mode: 'chat', backend: pre === 'claude' ? undefined : pre, backendSessionId: Y, claudeSessionId: pre === 'claude' ? Y : null };
       ev.length = 0;
@@ -1681,7 +1682,7 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
     const wtl = wt.lines.find((l) => l.startsWith('[id-change]')) || '';
     const wq = world('held-status'); wq.ss._hold.held = () => true; follow(wq);
     const wql = wq.lines.find((l) => l.startsWith('[id-change]')) || '';
-    ok(J(wh.tasks._state.tasks[wh.A].sessions) === J([wh.kX, wh.kO]) && verdicts(wh.g, Y).browser && wh.ss.get(wh.kY).reason === 'newer, under the old key' && whl.includes('not moved: Task Groups (TASK_GROUPS_UNREAD)')
+    ok(J(wh.tasks._state.tasks[wh.A].sessions) === J([wh.kX, wh.kO]) && verdicts(wh.g, Y).browser && wh.ss.get(wh.kY).reason === 'newer, under the old key' && whl.includes('not moved: Task Groups (TASK_GROUPS_UNREAD')
       && J(wt.tasks._state.tasks[wt.A].sessions) === J([wt.kY, wt.kO]) && wt.td._state.items.filter((i) => i.sessionKey === wt.kY).length === 2 && wtl.includes('status (EBOOM)')
       && !!wq.ss.get(wq.kX) && wql.includes('status (held)') && J(wq.tasks._state.tasks[wq.A].sessions) === J([wq.kY, wq.kO]),
       'G3/G5: each writer in its OWN guard — a held Task Groups store moves nothing of its own and stops no other (grants, status, To-do moved); a status writer that throws or is held stops nothing either; each said once in the line by its code', { whl, wtl, wql });
@@ -1697,15 +1698,76 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
       return { kind, groups: (wr.tasks.groupsForSession({ sessionKey: wr.kY }) || []).length, status: !!wr.ss.get(wr.kY) && !wr.ss.get(wr.kX), lines: wr.lines.filter((l) => l.startsWith('[id-change]')).length };
     });
     ok(real.every((r) => r.groups === 2 && r.status && r.lines === 1), 'G7 (the REAL parsers, claude / codex / ACP): a re-mint moves the groups and the status under the backend\'s own key form, one journal line each', real);
+
+    // ── r11427, the round's shoulds (the follow) ──
+    // (1) THE STATUS MERGE, both directions, the tie, a record with no state, the queue's one-a-kind rule; (5) the webui road gets it too
+    const ssRoot = path.join(ROOT, 'b9bf6-g2-merge'); fs.mkdirSync(ssRoot, { recursive: true });
+    const recOf = (state, at, notices = []) => ({ state, urgency: null, reason: `${state}@${at}`, setBy: 'agent', at, pendingNotices: notices });
+    const nt = (kind, text, at) => ({ kind, text, at });
+    const mergeOf = (fromRec, toRec, { SS = SessionStatusManager, fk = 'claude:m-old', tk = 'claude:m-new' } = {}) => {
+      const m = new SS({ dataDir: fs.mkdtempSync(path.join(ssRoot, 'm-')) }); m._state.statuses[fk] = fromRec; if (toRec) m._state.statuses[tk] = toRec;
+      const moved = m.rekey(fk, tk), r = m.get(tk) || {};
+      return { moved, reason: r.reason, texts: (r.pendingNotices || []).map((n) => n.text), oldGone: m.get(fk) === null };
+    };
+    const MERGE = (SS = SessionStatusManager) => ({
+      oldNewer: mergeOf(recOf('blocked', 2000), recOf('working', 1000), { SS }),
+      newNewer: mergeOf(recOf('blocked', 1000, [nt('status-override', 'from the old key', 1000)]), recOf('working', 2000), { SS }),
+      tie: mergeOf(recOf('blocked', 1500), recOf('working', 1500), { SS }),
+      bareNew: mergeOf(recOf('working', 1000), recOf(null, 3000, [nt('status-override', 'a notice alone', 3000)]), { SS }),
+      bareOld: mergeOf(recOf(null, 3000, [nt('status-override', 'a notice alone', 3000)]), recOf('working', 1000), { SS }),
+      oneKind: mergeOf(recOf('working', 2000, [nt('browser-download-folder', 'newer', 2000)]), recOf('working', 1000, [nt('browser-download-folder', 'older', 1000), nt('status-override', 'kept', 1100)]), { SS }),
+      webui: mergeOf(recOf('working', 2000), recOf('blocked', 1000), { SS, fk: 'webui:w-g2', tk: 'claude:m-real' }),
+    });
+    const mg = MERGE();
+    ok(mg.oldNewer.reason === 'blocked@2000' && mg.newNewer.reason === 'working@2000' && J(mg.newNewer.texts) === J(['from the old key']) && mg.tie.reason === 'working@1500'
+      && Object.values(mg).every((x) => x.moved === 1 && x.oldGone),
+      'r11427 (1): the status merge in BOTH directions and the tie — the newer written record is the status (a tie keeps the new key\'s), the loser\'s notices ride with it, the old key holds nothing', mg);
+    ok(mg.bareNew.reason === 'working@1000' && J(mg.bareNew.texts) === J(['a notice alone']) && mg.bareOld.reason === 'working@1000' && J(mg.bareOld.texts) === J(['a notice alone']),
+      'r11427 (1): a record with NO state (a notice alone) never beats one that has a state, whichever is newer — its notice rides with the status', { bareNew: mg.bareNew, bareOld: mg.bareOld });
+    ok(J(mg.oneKind.texts) === J(['kept', 'newer']), 'r11427 (1): the merged notices keep the queue\'s one-a-kind rule (one notice a ONE-STATE kind, the newest: never told twice), in time order', mg.oneKind);
+    ok(mg.webui.reason === 'working@2000', 'r11427 (5): the webui road\'s rekey (src/agent-routes/status.js) gets the same rule — a newer placeholder record wins over an older one under the real key, where the real key\'s was kept before', mg.webui);
+    // (2) A STORE HELD AT THE CHANGE moves at its OWN lift, once: the Task Groups (onLift) and the To-do list (whenRead)
+    const wl = world('lift', { heldGroups: true, heldTodos: true }); follow(wl);
+    const before = { groups: J(wl.tasks._state.tasks[wl.A].sessions), todoOld: wl.td._state.items.filter((i) => i.sessionKey === wl.kX).length, line: wl.lines.find((l) => l.startsWith('[id-change]')) || '' };
+    wl.tasks._unread = null; for (const fn of [...(wl.tasks._liftHooks || [])]) fn();   // the Task Groups' lift, as its read-again runs its hooks (src/task-groups.js 668)
+    wl.td._unread = null; { const ws = wl.td._readWaiters; wl.td._readWaiters = []; for (const x of ws) x.fn(); }   // the To-do list's lift, as its read runs its waiters (src/user-todos.js 700)
+    const liftLines = wl.lines.filter((l) => l.includes('read again'));
+    for (const fn of [...(wl.tasks._liftHooks || [])]) fn();   // a SECOND lift moves nothing more (the hook was once)
+    ok(before.groups === J([wl.kX, wl.kO]) && before.todoOld === 1 && before.line.includes('Task Groups (TASK_GROUPS_UNREAD, moves when it reads)') && before.line.includes('To-do (todos-unread, moves when it reads)')
+      && J(wl.tasks._state.tasks[wl.A].sessions) === J([wl.kY, wl.kO]) && !wl.td._state.items.some((i) => i.sessionKey === wl.kX || i.about === wl.kX)
+      && liftLines.length === 2 && liftLines.some((l) => l.includes('once the Task Groups read again, moved 2 group memberships')) && liftLines.some((l) => l.includes('once the To-do list read again, moved 2 To-do items'))
+      && wl.lines.filter((l) => l.includes('read again')).length === 2 && !(wl.tasks._liftHooks || new Set()).size,
+      'r11427 (2): a Task Groups store and a To-do list HELD at the change keep the old key then and MOVE AT THEIR OWN LIFT, once — one more journal line each; a second lift moves nothing', { before, liftLines, lines: wl.lines });
+    // (6) A FAILED GROUPS WRITE: the move stays in memory (the store's law), the writer keeps it owed, the store says it ONCE; the others moved
+    const failer = { failing: false, owed: new Map() };
+    failer.dirty = (f, o) => { failer.owed.set(f, o); };
+    failer.durable = (f, o) => { if (o && typeof o.answer === 'function') o.answer(!failer.failing); return Promise.resolve(!failer.failing); };
+    failer.pending = (f) => failer.owed.has(f);
+    failer.flushSync = (files) => {
+      const left = [];
+      for (const f of (files || [...failer.owed.keys()])) {
+        const o = failer.owed.get(f); if (!o) continue;
+        if (failer.failing) { left.push({ file: f, why: 'EIO' }); if (o.onWritten) o.onWritten(false, Object.assign(new Error('planted'), { code: 'EIO' })); continue; }
+        const body = o.produce(); if (body != null) fs.writeFileSync(f, body); failer.owed.delete(f); if (o.onWritten) o.onWritten(true);
+      }
+      return { left, deferred: false };
+    };
+    const wf = world('failwrite', { writer: failer }); failer.failing = true;
+    const warned = [], cw = console.warn; console.warn = (...a) => warned.push(a.join(' '));
+    try { follow(wf); failer.flushSync([wf.tasks._file]); failer.flushSync([wf.tasks._file]); } finally { console.warn = cw; }
+    const notWritten = warned.filter((l) => l.includes('task-groups.json not written'));
+    ok(J(wf.tasks._state.tasks[wf.A].sessions) === J([wf.kY, wf.kO]) && failer.owed.has(wf.tasks._file) && notWritten.length === 1 && notWritten[0].includes('EIO')
+      && (wf.lines.find((l) => l.startsWith('[id-change]')) || '').includes('2 group memberships') && !!wf.ss.get(wf.kY) && verdicts(wf.g, Y).browser,
+      'r11427 (6): a groups write that FAILS keeps the move in memory and owed to the writer, said ONCE by the store over two failed tries; the grants and the status moved', { notWritten, owed: failer.owed.size });
     // THE REDS, each a copy with one piece taken out
     const MG = mutantCopies('grants-b9bf6-groups', REPO);
     try {
-      const TGL = "    if (tasks && from && to) { try { g = tasks.rekeyConversation(from, to); n.memberships = g.memberships; n.backlog = g.backlog; n.log = g.log; } catch (err) { notMoved.push(`Task Groups (${codeOf(err)})`); } }\n";
+      const tglAt = wsrc.indexOf('    if (tasks && from && to) {\n'), TGL = wsrc.slice(tglAt, wsrc.indexOf("    try {\n      const r = require('./grants-store.js').followConversation", tglAt));   // the groups' whole branch (r11427: its lift road inside)
       const GRE = "    } catch (err) { notMoved.push(`grants (${codeOf(err)})`); }\n";
       const AFTER = MG.load('src/server/task-groups-wiring.js', anchored(anchored(wsrc, TGL, '', 'groups-after-grants'), GRE, GRE + TGL, 'groups-after-grants'), 'groups-after-grants');
       const ra = world('red-after'); follow(ra, AFTER);
       ok(ra.ev.filter((e) => e[0] === 'grants').every((e) => !e[1].includes(ra.A)), 'RED (the groups moved AFTER the grants\' landing): every grants listener reads the new key in NO group — the G2 leg above would be red', ra.ev);
-      const EARLY = MG.load('src/server/task-groups-wiring.js', anchored(wsrc, 'n.log = g.log; } catch (err) { notMoved.push(`Task Groups', 'n.log = g.log; g.tell(); } catch (err) { notMoved.push(`Task Groups', 'groups-told-early'), 'groups-told-early');
+      const EARLY = MG.load('src/server/task-groups-wiring.js', anchored(wsrc, 'n.log = g.log; }\n      catch (err) {', 'n.log = g.log; g.tell(); }\n      catch (err) {', 'groups-told-early'), 'groups-told-early');
       const re = world('red-early'); follow(re, EARLY);
       ok(!!re.ev[0] && re.ev[0][0] === 'groups' && re.ev[0][1] === false, 'RED (the groups\' listeners told BEFORE the grants\' landing): they judge the conversation under its new id while its grant still names the old one — the G2 leg above would be red', re.ev);
       const BARE = MG.load('src/server/task-groups-wiring.js', anchored(wsrc, TGL, "    if (tasks && from && to) { g = tasks.rekeyConversation(from, to); n.memberships = g.memberships; n.backlog = g.backlog; n.log = g.log; }\n", 'unguarded'), 'unguarded');
@@ -1716,12 +1778,32 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
       const rg = world('red-added', { TG: ADDG.TaskGroupManager }); follow(rg);
       ok(J(rg.tasks._state.tasks[rg.B].sessions) === J([rg.kY, rg.kY]), 'RED (moved as ADDED): a group that already listed the new key lists it twice — the G4 (a) leg above would be red', rg.tasks._state.tasks[rg.B].sessions);
       const sssrc = fs.readFileSync(path.join(REPO, 'src/session-status.js'), 'utf8');
-      const BLIND = MG.load('src/session-status.js', anchored(sssrc, 'const owed = [lose, win].flatMap(', 'const owed = [win].flatMap(', 'notices-dropped'), 'notices-dropped');
+      const BLIND = MG.load('src/session-status.js', anchored(sssrc, 'const all = [lose, win].flatMap(', 'const all = [win].flatMap(', 'notices-dropped'), 'notices-dropped');
       const rs = world('red-blind', { SS: BLIND.SessionStatusManager }); follow(rs);
       ok(!((rs.ss.get(rs.kY) || {}).pendingNotices || []).some((n) => n.text === 'owed to the new key'), 'RED (the older record dropped whole): the notice queued under the new key is lost — the G4 (b) leg above would be red', rs.ss.get(rs.kY));
       const MUTE = MG.load('src/server/task-groups-wiring.js', anchored(wsrc, "    if (g) { try { g.tell(); } catch { /* a listener's own throw — the store's _notify keeps its own */ } }\n", '', 'never-told'), 'never-told');
       const rm = world('red-mute'); follow(rm, MUTE); rm.fan.flush();
       ok(!rm.frames.length && !rm.ev.some((e) => e[0] === 'groups'), 'RED (the groups\' listeners never told): no page is sent the board\'s change — the G6 leg above would be red', rm.ev);
+      // r11427's reds
+      const NOSTATE = MG.load('src/session-status.js', anchored(sssrc, 'const [win, lose] = stated(from) !== stated(to) ? (stated(from) ? [from, to] : [to, from]) : ((Number(from.at) || 0) > (Number(to.at) || 0) ? [from, to] : [to, from]);', 'const [win, lose] = (Number(from.at) || 0) > (Number(to.at) || 0) ? [from, to] : [to, from];', 'notice-beats-status'), 'notice-beats-status');   // stale-pins: kept — the red's planted form is the rule this follow replaced
+      const mn = MERGE(NOSTATE.SessionStatusManager);
+      ok(mn.bareNew.reason === 'null@3000', 'RED (the newer record wins even with no state): a notice alone beats the status — the r11427 (1) state leg above would be red', mn.bareNew);
+      const SWAP = MG.load('src/session-status.js', anchored(sssrc, '((Number(from.at) || 0) > (Number(to.at) || 0) ? [from, to] : [to, from])', '((Number(from.at) || 0) < (Number(to.at) || 0) ? [from, to] : [to, from])', 'older-wins'), 'older-wins');
+      const ms = MERGE(SWAP.SessionStatusManager);
+      ok(ms.oldNewer.reason === 'working@1000' && ms.newNewer.reason === 'blocked@1000', 'RED (the comparison swapped): the OLDER record wins in both directions — the r11427 (1) direction leg above would be red', { oldNewer: ms.oldNewer, newNewer: ms.newNewer });
+      const TWICE = MG.load('src/session-status.js', anchored(sssrc, "const owed = all.filter((n, i) => !(n && ONE_STATE_KINDS.has(n.kind)) || !all.slice(i + 1).some((m) => m && m.kind === n.kind));", 'const owed = all;', 'one-kind-twice'), 'one-kind-twice');
+      const mt = MERGE(TWICE.SessionStatusManager);
+      ok(J(mt.oneKind.texts) === J(['older', 'kept', 'newer']), 'RED (the one-a-kind rule left out of the merge): a ONE-STATE notice is queued twice — the r11427 (1) queue leg above would be red', mt.oneKind);
+      const tdsrc = fs.readFileSync(path.join(REPO, 'src/user-todos.js'), 'utf8');
+      const NOABOUT = MG.load('src/user-todos.js', anchored(tdsrc, "      if (i.about === fromKey) { i.about = toKey; m = true; } // lane chat-needs-you-card: the conversation it addresses moves with it\n", '', 'about-left'), 'about-left');
+      const ra2 = world('red-about', { TD: NOABOUT.UserTodoManager }); follow(ra2);
+      ok(ra2.td._state.items.some((i) => i.about === ra2.kX), 'RED (the about field left out of the To-do rekey): the item ABOUT the conversation still names the old key — the G4 (c) leg above would be red');
+      const OVER = MG.load('src/user-todos.js', anchored(tdsrc, '    let moved = 0;\n    for (const i of this._state.items) {', '    let moved = 0;\n    this._state.items = this._state.items.filter((i) => i.sessionKey !== toKey);\n    for (const i of this._state.items) {', 'todo-overwritten'), 'todo-overwritten');
+      const ro = world('red-over', { TD: OVER.UserTodoManager }); follow(ro);
+      ok(!ro.td._state.items.some((i) => i.text === 'an ask already under the new key'), 'RED (an item already under the new key written over): the person\'s item is lost — the G4 (c) leg above would be red');
+      const TWO = MG.load('src/server/task-groups-wiring.js', anchored(wsrc, "  try { log(`${head}: ${words}`); } catch { /* said nowhere */ }\n", "  try { log(`${head}: ${words}`); } catch { /* said nowhere */ }\n  try { log(`${head}: ${words}`); } catch { /* said nowhere */ }\n", 'line-twice'), 'line-twice');
+      const r2 = world('red-twice'); follow(r2, TWO);
+      ok(r2.lines.filter((l) => l.startsWith('[id-change]')).length === 2, 'RED (the journal line said twice): the r11407 one-line leg above would be red', r2.lines);
     } finally { try { fs.rmSync(MG.dir, { recursive: true, force: true }); } catch { } }
   }
 }
