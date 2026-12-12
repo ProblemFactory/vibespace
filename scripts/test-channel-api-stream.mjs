@@ -738,5 +738,25 @@ console.log('⑪ the short round (主开发 r9198): «could not check» reaches 
   ok(shr.r.ok === true && shr.kept === 1, `RED CONTROL: a bound counted from the body keeps the file (${shr.r.code || 'kept'}) — the head's time would fall in the CLI's margin; the leg above would go red`);
 }
 
+console.log('⑪ B-574d family 2\'s train form (lane card-door-in-chat, 主开发 r11498): the streamed read\'s line rides the writer\'s pace — the kept file answered at once while its line is held, lent to the caller\'s own log');
+{
+  // a stand-in of THE STORE WRITER that HOLDS the audit rings' appends (its ask carries rotateAt); every other file written at once (landingWriter)
+  const holdingWriter = () => { const LWd = landingWriter(), held = new Map(); return { ...LWd, held, dirty: (f, o = {}) => { if (o.rotateAt !== undefined) { held.set(f, o); return; } return LWd.dirty(f, o); }, durable: (f, x) => (held.has(f) ? new Promise(() => { }) : LWd.durable(f, x)) }; };
+  const streamedHeld = async (Orch) => {
+    const HW = holdingWriter(); const w = await world({ autoMB: 64, Orch, orchOpts: { writer: HW } });
+    const ring = path.join(w.dataDir, 'channels', String(A).replace(/[^A-Za-z0-9._-]/g, '_'), 'api.ndjson');
+    w.W.next = () => answer(bodyOf({ total: 1024 }, { sent: 0 }));
+    const r = await Promise.race([ask(w.api, AG), new Promise((res) => setTimeout(() => res('held'), 3000))]);
+    const own = (w.api.logFor(AG, A).lines || []).filter((l) => l.verdict === 'ok');
+    let onDisk = false; try { onDisk = fs.readFileSync(ring, 'utf8').includes('"verdict":"ok"'); } catch { /* not written: held */ }
+    return { r, own: own.length, onDisk, held: HW.held.size };
+  };
+  const s0 = await streamedHeld(ORCH);
+  ok(s0.r !== 'held' && s0.r.ok === true && !!s0.r.kept && s0.held === 1 && !s0.onDisk && s0.own === 1, 'a streamed READ is answered at once (its file kept) while its line is HELD at the writer — the pace, never a wait; right after, the caller\'s own log shows it from the pending part', { r: s0.r === 'held' ? 'held' : s0.r.ok, held: s0.held, onDisk: s0.onDisk, own: s0.own });
+  const READWAIT11 = "    const owed = cls === 'write' && sentOf(r) && !(await lineLanded(ranFile)) ? LOG_OWED : null;";
+  const s1 = await streamedHeld(MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, READWAIT11, "    const owed = sentOf(r) && !(await lineLanded(ranFile)) ? LOG_OWED : null;   // MUTANT: a read waits too", 'stream-read-waits'), 'stream-read-waits'));
+  ok(s1.r === 'held', 'RED CONTROL (a read that waits for its line, in a copy): the streamed read\'s answer is HELD while the storage does not answer', { r: s1.r === 'held' ? 'held' : 'answered' });
+}
+
 for (const e of engines) { try { e.stop(); } catch { } }
 report();
