@@ -65,7 +65,16 @@ export const tick = () => new Promise((r) => setImmediate(r));
 export const EST = require('../src/usage-estimator.js');
 export const STEP = EST.RELEARN_STEP_LINES;
 // a stepped estimator: its turns queued and run one at a time by the suite (each turn's pairs counted)
-export const stepper = (est) => { const q = []; est.relearnNext = (fn) => q.push(fn); return { q, turn: () => { const fn = q.shift(); if (fn) fn(); return !!fn; } }; };
+// 主开发 r11467 (3): the product's relearn turn reads its VIEW off the loop before its body; a SUITE's synchronous turn is handed a
+// view built here at once (every queued fold's file whole, and rates.json while unread) — the body reads through it as the
+// product's does (the real off-the-loop road is test-usage-relearn-stepped's view section)
+export const syncTurnView = (est, keys) => {
+  const files = new Map(), take = (fp) => { let st = null, whole = null; try { st = fs.statSync(fp); whole = fs.readFileSync(fp); } catch { st = null; whole = null; } files.set(fp, { st, whole, parts: [] }); };
+  for (const k of keys) take(est._file(k));
+  if (!est._seeded || !est._ratesAll) take(path.join(est.dir, 'rates.json'));
+  return { key: 'relearn-turn', turn: true, files };
+};
+export const stepper = (est) => { const q = []; est.relearnNext = (fn) => q.push(fn); est.relearnTurnView = (keys) => syncTurnView(est, keys); return { q, turn: () => { const fn = q.shift(); if (fn) fn(); return !!fn; } }; };
 export const counting = (est) => { let n = 0; const real = est._costFn.bind(est); est._costFn = (ids) => { const f = real(ids); return (a, b) => { n++; return f(a, b); }; }; return () => n; };
 
 // an anchor's buckets at an instant: window-aligned resets, the utilization the window's elapsed fraction (pairs that learn)

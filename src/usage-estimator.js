@@ -888,6 +888,8 @@ class UsageEstimator {
     };
     // …and a cold-read budget a turn (round 3 — the owner's shape × 8: a turn may not open every queued cold identity at once)
     const own = this._ownFold && !this._ownFold.done && this._ownFold !== f ? this._ownFold : null;
+    // 主开发 r11552 ((B), by the count of the middle's moved legs): THE ASK KEEPS THE RELEASE's ROAD — its open, synchronous, inside the
+    // turn's cold-read budget (COLD_READ_TURN_BYTES): a limit named in the kb beside basisRaw's and the backoff check's reads
     const cachedNow = this._readsNoFile(identityKey); // unchanged (no read) or provably grown (its tail) — never cold (round 4, small 3); a REWRITE is cold (round 5)
     const firstsWaiting = !f.first && this._firstsQueued();
     if (!firstsWaiting && (cachedNow || (!own && (this._coldBytes || 0) < COLD_READ_TURN_BYTES))) f.open(); // a cached identity (no read), or a cold read inside the turn's budget: open now — a re-fold never while a first learn waits
@@ -904,7 +906,7 @@ class UsageEstimator {
     try {
       for (;;) {
         if (f.done) return true;
-        if (!f.steps) { const own = this._ownFold && !this._ownFold.done && this._ownFold !== f; if (own || (!this._readsNoFile(f.key) && (this._coldBytes || 0) >= COLD_READ_TURN_BYTES) || (!f.first && this._firstsQueued(f))) return false; f.open(); } // queued unread: opens when the fold that holds uncached lines ended, inside the turn's cold-read budget, a re-fold after the first learns
+        if (!f.steps) { const own = this._ownFold && !this._ownFold.done && this._ownFold !== f; if (own || this._viewLacks(f.key) || (!this._readsNoFile(f.key) && (this._coldBytes || 0) >= COLD_READ_TURN_BYTES) || (!f.first && this._firstsQueued(f))) return false; f.open(); } // queued unread: opens when the fold that holds uncached lines ended, inside the turn's cold-read budget, a re-fold after the first learns
         if (f.chunks && this._ownJudge(f)) return true; // the cache let its lines go mid-fold: yielded (another holds the slot)
         if (f.chunks && f.moved()) { if (this._sigNow(f.key) !== f.file) { if (!this._movedN) this._movedN = new Map(); this._movedN.set(f.key, (this._movedN.get(f.key) || 0) + 1); } this._foldEnd(f, false); this.foldsAbandoned = (this.foldsAbandoned || 0) + 1; return true; } // abandoned: the next ask folds again (a moved file counted: the basis line's reason — round 6)
         if (this._turnLeft <= 0) return false;
@@ -945,6 +947,7 @@ class UsageEstimator {
     const own = this._ownFold && !this._ownFold.done && this._ownFold !== f ? this._ownFold : null;
     if (own) return `it waits behind ${own.key}'s fold (the one fold that holds lines outside the cache)`;
     if (!f.first && this._firstsQueued(f)) return 'it waits for the first learns queued before it';
+    if (this._viewLacks(f.key)) return "it waits for the next turn's read of its file (off the loop)";   // r11467 (3)
     if ((this._coldBytes || 0) >= COLD_READ_TURN_BYTES && !this._readsNoFile(f.key)) return "it waits for a turn's cold-read budget";
     return ahead ? `it is queued behind ${ahead} fold${ahead === 1 ? '' : 's'} that spend each turn's budget first` : 'it is queued: it opens at the next turn';
   }
@@ -1102,6 +1105,52 @@ class UsageEstimator {
     if (this._turnArmed) return; this._turnArmed = true;
     const next = this.relearnNext || ((fn) => setImmediate(fn));
     next(() => {
+      // 主开发 r11467 (3) / r11549: THE RELEARN TURN READS NO ANCHORS FILE ON THE LOOP — its view (the sweep's step's form, viewFor) is
+      // read OFF the loop first, and the turn's body reads through it; `relearnTurnView` (a suite's stepper) hands a view at once
+      const body = (view) => this.withView(view, () => this._turnBody());
+      if (typeof this.relearnTurnView === 'function') return body(this.relearnTurnView(this._turnKeys()));
+      this._turnView().then(body, () => body({ key: 'relearn-turn', turn: true, files: new Map() }));
+    });
+  }
+  /** The distinct identities of the queued folds (the turn's view reads their files). */
+  _turnKeys() { return [...new Set((this._relearnQueue || []).filter((f) => !f.done).map((f) => f.key))]; }
+  /** THE TURN's VIEW, read off the loop (r11467 (3)): every queued fold's anchors file — an OPENED fold's stat only (its lines are
+   *  in hand), an UNOPENED fold's bytes as viewFor reads them (whole, or the proven tail) in the turn's own order while the turn's
+   *  lines can reach it (the opened folds ahead spend them first) and the bytes read stay under the turn's cold-read budget, the rest
+   *  their stat only (they wait for a later turn's view: _viewLacks — a waiting fold's file is not read again each turn) — and
+   *  rates.json while it is unread. A view is a snapshot, as the sweep's: a change after it is read is seen by the next turn. */
+  async _turnView() {
+    const fsp = fs.promises, files = new Map(), holder = this._ownFold && !this._ownFold.done ? this._ownFold : null;
+    const Q = (this._relearnQueue || []).filter((f) => !f.done).sort(foldOrder(holder));
+    let bytes = 0, left = this._turnLeft ?? (this.relearnStepLines || RELEARN_STEP_LINES);   // the next turn's line budget
+    for (const f of Q) {
+      const fp = this._file(f.key);
+      if (files.has(fp)) continue;
+      if (f.steps) left -= Math.max(0, f.nLines - f.chunks * RELEARN_CHUNK_LINES);   // an opened fold ahead spends the turn's lines first
+      if (!f.steps && left > 0 && bytes < COLD_READ_TURN_BYTES) {   // an unopened fold the turn can reach: its bytes
+        let v = null; try { v = await this.viewFor(f.key); } catch { v = null; }
+        const e = v && v.files.get(fp);
+        if (e) { for (const [k, x] of v.files) if (!files.has(k)) files.set(k, x); if (e.whole) bytes += e.whole.length; continue; }
+      }
+      let st = null; try { st = await fsp.stat(fp); } catch { st = null; }
+      files.set(fp, { st, whole: null, parts: [] });
+    }
+    if (!this._seeded || !this._ratesAll) {
+      const rf = path.join(this.dir, 'rates.json');
+      if (!files.has(rf)) { let rst = null, whole = null; try { rst = await fsp.stat(rf); whole = await fsp.readFile(rf); } catch { rst = null; whole = null; } files.set(rf, { st: rst, whole, parts: [] }); }
+    }
+    return { key: 'relearn-turn', turn: true, files };
+  }
+  /** A fold the turn's view holds only the stat of, whose open would read its file (no cached proof): it waits for the next turn,
+   *  whose view reads it (r11549 (b)) — never a synchronous read in a relearn turn. Outside a turn's view: false (as before). */
+  _viewLacks(key) {
+    if (!this._view || !this._view.turn) return false;
+    const v = this._view.files.get(this._file(key));
+    if (!v) return true;   // a fold queued while the view was read: the next turn's view reads its file
+    return !!(v.st && !v.whole && !(v.parts && v.parts.length) && !this._readsNoFile(key));
+  }
+  _turnBody() {
+    {
       this._turnArmed = false; this._coldBytes = 0; // a new turn: its cold-read budget
       const Q = this._relearnQueue || [], n0 = Q.length, left0 = this._turnLeft ?? (this.relearnStepLines || RELEARN_STEP_LINES);
       // THE HOLDER OF THE ONE SLOT ALWAYS RUNS (round 6 — a restart with a partial seed: a seeded identity's re-fold opened at boot
@@ -1121,7 +1170,7 @@ class UsageEstimator {
       if (idle) this._turnIdle(Q[0], Q.length);
       this._turnLeft = this.relearnStepLines || RELEARN_STEP_LINES; // the next turn's budget
       if (Q.length && !idle) this._armTurn(); else if (Q.length) this._idleRetry(); // follow-up: an idle turn looks again after 1 s (never a spin)
-    });
+    }
   }
   /** THE FIRST LEARN IS ONE SWEEP (hotfix usage-ledger-walk ③): once per cost-memo epoch (a boot, a pricing edit, a
    *  rewritten ledger — usage-anchors costMemoEpoch) every identity's anchor pairs are costed by ONE ledger walk
@@ -1581,6 +1630,6 @@ module.exports = {
   normU, scopedKey, scopedFamily, costForKey,
   extractPairs, learnRates, estimateBuckets, overlayCache, predictCalib,
   CALIB_METRIC, calibMetricRows, sweepAnchorGroup, anchorGroupFresh, cliRefreshDrift, wholeLedgerGate,
-  burnRates, BURN_WINDOW_MS, rateTtlMs, RELEARN_STEP_LINES, _extractPairsSteps, _fitRates, // the stepped fold's two halves (a suite drives them against learnRates)
+  burnRates, BURN_WINDOW_MS, rateTtlMs, RELEARN_STEP_LINES, COLD_READ_TURN_BYTES /* r11467 (3): a suite's budget leg */, _extractPairsSteps, _fitRates, // the stepped fold's two halves (a suite drives them against learnRates)
   UsageEstimator,
 };
