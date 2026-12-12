@@ -1,3 +1,4 @@
+import { bareFolder } from '../user-state-ops.js'; // THE ONE label rule (PURE CJS, shared with the route)
 import { t } from './i18n.js';
 import { ago as pageAgo, markAgo } from './page-time.js'; // lane ui-language: the ONE formatter of a time a person reads
 import { menuPlace, menuKeyStep, MENU_PAD } from './menu-place.js'; // PURE (lane desktop-small P2-3): THE ONE placement of a menu inside the viewport
@@ -1285,8 +1286,7 @@ export function escHtml(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => E
 // twin in ws-handler heals already-persisted polluted specs.
 export function stripCwdHostLabel(cwd) {
   if (typeof cwd !== 'string') return cwd;
-  const m = cwd.match(/^[^/~]+: (?=[/~])/);
-  return m ? cwd.slice(m[0].length) : cwd;
+  return bareFolder(cwd);   // THE ONE label rule (src/user-state-ops.js — the follow, 主开发 r11489 F1: a POSIX, a drive-letter and a UNC path)
 }
 
 // ── THE ONE OUTSIDE-PRESS CLOSER (lane M, inc-muhms5kt-0ejl) ──

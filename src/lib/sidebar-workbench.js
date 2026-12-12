@@ -9,7 +9,7 @@
 //             main filter searches it; expanding renders capped pages).
 // Starred sessions float to the top of their zone.
 import { t as tr, tc } from './i18n.js'; // sidebar cluster convention
-import { folderKeyOf } from '../user-state-ops.js'; // the rename's U1: a project's color by the machine's id + the bare folder (PURE CJS)
+import { folderKeyOf, folderGroupOf, hasHostLabel, bareFolder } from '../user-state-ops.js'; // the rename's U1 + its follow: a project's color and its folder mark by the machine's id + the bare folder (PURE CJS)
 import { staleZoneText, errorZoneText, errorChipText, failedRowText } from './stale-words.js'; // B-5278 (r951): a machine that replied is never called unreachable
 import { agoText, escHtml, hostStateChip, showConfirmDialog, showToast, stripCwdHostLabel, sessionMatchesFilter } from './utils.js';
 import { passesAgentKindFilter } from './agent-meta.js';
@@ -726,7 +726,7 @@ export function installSidebarWorkbench(Sidebar) {
         // Same per-project color strip as the Recent zone — a running session
         // and its Recent siblings share a color so you can tie them to one
         // project at a glance (the Recent header's colored dot names it).
-        card.style.setProperty('--wb-strip', `hsl(${projectHue(folderKeyOf(s.host || null, s.cwd))} 55% 52%)`);
+        card.style.setProperty('--wb-strip', `hsl(${projectHue(folderGroupOf(s.host || null, s.cwd, s.hostName || null))} 55% 52%)`);   // the follow (F1/F3): the SAME input as the Recent zone's header for one project
         applyHostStrip(card, s.host); // inner strip: which MACHINE (mixed zone)
         // second line: dim path — the context that keeps similarly-named
         // sessions distinguishable. The HOST prefix renders as its OWN
@@ -786,7 +786,8 @@ export function installSidebarWorkbench(Sidebar) {
         // Per-project color, applied at PROJECT level (header + its cards) so
         // the color↔project mapping is unambiguous — a colored dot on the
         // header names the color, the cards share the left strip.
-        const hue = projectHue(folderKeyOf(list[0]?.host || null, cwd));
+        const p0 = list[0] || {}, projHost = p0.host && hasHostLabel(cwd, p0.hostName) ? p0.host : null, projFolder = bareFolder(cwd, p0.hostName || null);   // the follow (F4): the project's MACHINE and bare folder
+        const hue = projectHue(folderGroupOf(p0.host || null, cwd, p0.hostName || null));
         const color = `hsl(${hue} 55% 52%)`;
         const head = document.createElement('div');
         head.className = 'wb-proj-head';
@@ -803,13 +804,13 @@ export function installSidebarWorkbench(Sidebar) {
         // filter), the same button unarchives the whole project.
         const archAll = document.createElement('button');
         archAll.className = 'wb-proj-archive';
-        const folderArchived = this.isFolderArchived(cwd);
+        const folderArchived = this.isFolderArchived(projFolder, projHost);   // the follow (F4): its machine named — a labelled row never reads this hub's own folder's mark
         archAll.innerHTML = folderArchived
           ? '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h12M3 4v8a1 1 0 001 1h8a1 1 0 001-1V4"/><path d="M8 11V7M6 9l2-2 2 2"/></svg>'
           : '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h12M3 4v8a1 1 0 001 1h8a1 1 0 001-1V4"/><path d="M6.5 8h3"/></svg>';
         if (folderArchived) {
           archAll.title = 'Unarchive this project (folder + all its sessions)';
-          archAll.onclick = (e) => { e.stopPropagation(); this.unarchiveProject(cwd); };
+          archAll.onclick = (e) => { e.stopPropagation(); this.unarchiveProject(projFolder, projHost); };
         } else {
           const projAll = (this._allSessions || []).filter(s => (s.cwd || '(unknown)') === cwd && !this.isArchived(s));
           const nAll = projAll.length || list.length;
@@ -818,7 +819,7 @@ export function installSidebarWorkbench(Sidebar) {
             e.stopPropagation();
             const targets = (this._allSessions || []).filter(s => (s.cwd || '(unknown)') === cwd && !this.isArchived(s));
             const ok = await showConfirmDialog({ title: 'Archive project', message: `Archive all ${targets.length} session${targets.length === 1 ? '' : 's'} under ${abbrevPath(cwd)}? New sessions in this folder will start archived too (nothing is deleted; find them under the Archived filter).`, confirmText: 'Archive all', danger: false });
-            if (ok) this.archiveProject(cwd, targets);
+            if (ok) this.archiveProject(projFolder, targets, projHost);
           };
         }
         head.appendChild(archAll);

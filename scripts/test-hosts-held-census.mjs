@@ -975,6 +975,8 @@ console.log('§10 the boot\'s two resume roads over a held-then-read hosts.json 
   const Mod = require(path.join(ROOT, 'src/hosts.js'));
   const live = Object.create(Mod.HostManager.prototype); live._state = { hosts: [{ id: 'host-ab12', name: 'Work Mac', host: 'mac.local' }] }; live._hold = null;
   ok(live.nameOf('host-ab12') === 'Work Mac' && live.nameOf('host-gone') === null && live.nameOf(null) === null, 'U1: nameOf answers the record\'s name by id; a machine the list does not hold, or no id, answers null (the kept copy is shown)');
+  live._state.hosts[0].name = 'Studio Mac';
+  ok(live.nameOf('host-ab12') === 'Studio Mac', 'F6 (the follow): after the record\'s name changed, the name a list draws is the new one (read from the record, never a copy)');
   const heldH = Object.create(Mod.HostManager.prototype); heldH._state = { hosts: [{ id: 'host-ab12', name: 'Work Mac' }] }; heldBy(heldH);
   ok(heldH.nameOf('host-ab12') === null, 'U1: while the list is HELD nameOf answers null — the row shows its kept copy, never a name read from a list nobody read');
   const SV = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8'), RS = fs.readFileSync(path.join(ROOT, 'src/routes/sessions.js'), 'utf8');

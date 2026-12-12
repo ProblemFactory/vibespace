@@ -38,22 +38,44 @@ const SET_KEYS = Object.freeze(['starredSessions', 'archivedSessions', 'archived
  *  `bareFolder` takes the label off (the rule of src/lib/utils.js stripCwdHostLabel), `folderKeyOf` makes the key from a row's
  *  `host` and `cwd`, `folderSetKey` turns a STORED key of the old form (`<host id>::<name>: <path>`) into the new one — the
  *  one-shot move (src/server/migrations.js 2026-12-folder-set-keys) and every later write (src/routes/persistence.js) both. */
-const HOST_LABEL_RE = /^[^/~]+: (?=[/~])/;
-function bareFolder(cwd) { const s = String(cwd == null ? '' : cwd); const m = s.match(HOST_LABEL_RE); return m ? s.slice(m[0].length) : s; }
-function folderKeyOf(host, cwd) { const f = bareFolder(cwd) || '(unknown)'; return host ? `${host}::${f}` : f; }
-function folderSetKey(key) {
+// THE FOLLOW (主开发 r11489 F1): the ONE label rule for every path a machine can have — a POSIX path (/ or ~), a Windows drive-letter
+// path (C:\ or C:/) and a UNC head (\\server) — and every copy of it reads this one (src/lib/utils.js stripCwdHostLabel, src/ws-create.js,
+// src/inbox-reopen.js, the page's fold-key turn and its trigger). A name that itself holds a slash or a tilde cannot be seen by a rule:
+// where the caller KNOWS the name (a row's hostName, the machines list) the exact «<name>: » is taken off instead.
+const HOST_LABEL_RE = /^[^/~]+?: (?=[/~]|[A-Za-z]:[\\/]|\\\\)/;
+function bareFolder(cwd, name = null) {
+  const s = String(cwd == null ? '' : cwd);
+  if (name) { const pre = `${name}: `; if (s.length > pre.length && s.startsWith(pre)) return s.slice(pre.length); }
+  const m = s.match(HOST_LABEL_RE); return m ? s.slice(m[0].length) : s;
+}
+/** does the drawn string carry a machine's label? (the exact name when known, else the rule) */
+function hasHostLabel(cwd, name = null) { return bareFolder(cwd, name) !== String(cwd == null ? '' : cwd); }
+function folderKeyOf(host, cwd, name = null) { const f = bareFolder(cwd, name) || '(unknown)'; return host ? `${host}::${f}` : f; }
+/** THE FOLLOW (F3): the folder GROUP a row is drawn in — a row whose folder arrives LABELLED is its machine's (folderKeyOf); a row of
+ *  another machine whose folder arrives BARE (the shared-home case, B-06de) stays in the group of that folder as the base drew it */
+function folderGroupOf(host, cwd, name = null) { return host && hasHostLabel(cwd, name) ? folderKeyOf(host, cwd, name) : (String(cwd == null ? '' : cwd) || '/unknown'); }
+/** a STORED folder key of the old form (`<host id>::<name>: <path>`) → the new one; `nameOf(id)` (the machines list, when the caller has
+ *  it) takes the exact name off first */
+function folderSetKey(key, nameOf = null) {
   const s = String(key == null ? '' : key), i = s.indexOf('::');
-  return i > 0 && !s.slice(0, i).includes('/') ? s.slice(0, i + 2) + bareFolder(s.slice(i + 2)) : s;   // a local path holding '::' is no machine's
+  if (!(i > 0 && !s.slice(0, i).includes('/'))) return s;   // a local path holding '::' is no machine's
+  let name = null; if (typeof nameOf === 'function') { try { name = nameOf(s.slice(0, i)) || null; } catch { name = null; } }
+  return s.slice(0, i + 2) + bareFolder(s.slice(i + 2), name);
 }
 /** an OLD collapsed / expanded key of this page (the label itself, «<name>: <path>», kept in localStorage) → the new key, by the machines
- *  list: the ONE machine of that name ⇒ `<id>::<path>`; none or several ⇒ the key as it was (it then matches no folder and is dropped
- *  by nothing — a fold state, never data). `hosts` = the /api/hosts rows. */
+ *  list: the machine whose EXACT name heads it (the longest such name; ONE machine of it) ⇒ `<id>::<path>`; none or several ⇒ the key as
+ *  it was (a fold state, never data). `hosts` = the /api/hosts rows. */
 function legacyFolderKey(key, hosts) {
-  const s = String(key == null ? '' : key), m = s.match(/^([^/~]+): ([/~].*)$/);
-  if (!m || s.includes('::')) return s;
-  const same = (Array.isArray(hosts) ? hosts : []).filter((h) => h && h.id && h.name === m[1]);
-  return same.length === 1 ? `${same[0].id}::${m[2]}` : s;
+  const s = String(key == null ? '' : key);
+  if (s.includes('::')) return s;
+  const heads = (Array.isArray(hosts) ? hosts : []).filter((h) => h && h.id && h.name && s.length > h.name.length + 2 && s.startsWith(`${h.name}: `));
+  if (!heads.length) return s;
+  const long = Math.max(...heads.map((h) => h.name.length)), same = heads.filter((h) => h.name.length === long);
+  return same.length === 1 ? `${same[0].id}::${s.slice(long + 2)}` : s;
 }
+/** THE PAGE's fold-key turn (F6: the turn itself, read by src/lib/sidebar.js _moveFoldKeys): every old key of a Set turned in place by
+ *  the machines list → how many moved */
+function turnFoldKeys(set, hosts) { let n = 0; if (!set || typeof set.has !== 'function') return 0; for (const k of [...set]) { const nk = legacyFolderKey(k, hosts); if (nk !== k) { set.delete(k); set.add(nk); n++; } } return n; }
 const VALUE_KEYS = Object.freeze(['customNames', 'sessionModes']);
 const MEMBER_KEYS = Object.freeze(['sessionGroups', 'groupFolders']);   // a group → its conversations / its folders
 const FIELD_KEYS = Object.freeze(['sessionConfigs']);                    // a conversation → {model, effort, permission, …}
@@ -656,7 +678,8 @@ function parseRequest(batches) {
     // the machine rename's U1: an archived folder's item of the OLD form (a page loaded before the update) is judged and applied in
     // the new one — so such a page's un-archive meets the stored key (folderSetKey; nothing else of an op is touched)
     const kept = problem ? [] : ops.map((op) => (op && op.key === 'archivedFolders' && typeof op.item === 'string' && folderSetKey(op.item) !== op.item ? { ...op, item: folderSetKey(op.item) } : op));
-    list.push({ id: b.batch, seq: id.seq, age: Math.max(0, Number(b.age) || 0), ops: kept, problem, code, digest: problem ? null : digestOf(kept) });
+    // F5: the batch's DIGEST stays the page's own ops (as sent) — a batch sent before a restart and again after it is the same batch
+    list.push({ id: b.batch, seq: id.seq, age: Math.max(0, Number(b.age) || 0), ops: kept, problem, code, digest: problem ? null : digestOf(ops) });
     total += problem ? 0 : ops.length;   // (a batch refused on its own counts nothing: it is refused by name, the others judged)
     if (!problem) for (const x of vss) if (typeof x === 'number') values += x;
     if (values > MAX_REQUEST_VALUE_CHARS) return bad(`the request carries more than ${MAX_REQUEST_VALUE_CHARS} characters of values — a page sends the oldest that fit, the rest at their answer`, 'too-large-values');
@@ -1214,4 +1237,21 @@ function createSync({ send, setTimer = setTimeout, clearTimer = clearTimeout, on
   };
 }
 
-module.exports = { lifeStart, pastLife, KEYS, SET_KEYS, bareFolder, folderKeyOf, folderSetKey, legacyFolderKey, VALUE_KEYS, MEMBER_KEYS, FIELD_KEYS, REV_KEY, EPOCH_KEY, FACTS_KEY, CLOCK_KEY, MAX_VALUE_DEPTH, SERVER_KEYS, WIRE_KEYS, MAX_OPS_PER_BATCH, MAX_OPS_PER_REQUEST, FACT_MAX, MAX_VALUE_CHARS, ITEM_MAX, SLOT_MAX, MAX_GROUP_MEMBERS, MAX_WHOLE_MOVES, MAX_REQUEST_VALUE_CHARS, digestOf, tombSlotOf, MAX_BODY_BYTES, MAX_BATCH_BYTES, MAX_ACT_AGE_MS, PREV_MAX, SEND_TIMEOUT_MS, RETRY_MS, PROBES_MAX, NOT_TAKEN_WAIT_MS, IN_FLIGHT_MAX, kindOf, revOf, epochOf, utf8Length, viewOf, personKeys, opProblem, parseBatch, diffOps, applyOps, changedKeys, slotOf, keySlotOf, factOut, factIn, factStore, parseRequest, judgeOp, judgeRequest, moveFacts, keySetSlotOf, factAt, slotLanes, lanes, laneOf, createSync };
+/** THE FOLLOW (F5): a turned archived folder KEEPS its fact — the act that decided the old item decides the new one (so an older page's
+ *  act is still judged against its real time, never against a move of «now»). `pairs` = [[old, new]…]; a slot the new item already has
+ *  wins. → the facts object (a copy only when one moved) */
+function rekeyFolderFacts(facts, pairs) {
+  if (!isObj(facts) || !Array.isArray(pairs) || !pairs.length) return facts;
+  let out = null;
+  for (const [o, n] of pairs) {
+    if (typeof o !== 'string' || typeof n !== 'string' || o === n) continue;
+    const a = KEY_TAG.archivedFolders + SEP + nm(o), b = KEY_TAG.archivedFolders + SEP + nm(n);
+    if (!own(facts, a)) continue;
+    out = out || { ...facts };
+    if (!own(out, b)) out[b] = out[a];
+    delete out[a];
+  }
+  return out || facts;
+}
+
+module.exports = { lifeStart, pastLife, KEYS, SET_KEYS, HOST_LABEL_RE, bareFolder, hasHostLabel, folderKeyOf, folderGroupOf, folderSetKey, legacyFolderKey, turnFoldKeys, rekeyFolderFacts, VALUE_KEYS, MEMBER_KEYS, FIELD_KEYS, REV_KEY, EPOCH_KEY, FACTS_KEY, CLOCK_KEY, MAX_VALUE_DEPTH, SERVER_KEYS, WIRE_KEYS, MAX_OPS_PER_BATCH, MAX_OPS_PER_REQUEST, FACT_MAX, MAX_VALUE_CHARS, ITEM_MAX, SLOT_MAX, MAX_GROUP_MEMBERS, MAX_WHOLE_MOVES, MAX_REQUEST_VALUE_CHARS, digestOf, tombSlotOf, MAX_BODY_BYTES, MAX_BATCH_BYTES, MAX_ACT_AGE_MS, PREV_MAX, SEND_TIMEOUT_MS, RETRY_MS, PROBES_MAX, NOT_TAKEN_WAIT_MS, IN_FLIGHT_MAX, kindOf, revOf, epochOf, utf8Length, viewOf, personKeys, opProblem, parseBatch, diffOps, applyOps, changedKeys, slotOf, keySlotOf, factOut, factIn, factStore, parseRequest, judgeOp, judgeRequest, moveFacts, keySetSlotOf, factAt, slotLanes, lanes, laneOf, createSync };

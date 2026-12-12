@@ -1235,16 +1235,19 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   // gate asks both lists (src/agent-routes.js isManagerSession: a manager only while BOTH say so)
   router.readUserStatePending = () => readUserState();
   /** THE MACHINE RENAME'S U1 — the ONE-SHOT MOVE of the stored folder sets (src/server/migrations.js 2026-12-folder-set-keys, through
-   *  the house runner): every key of the old form (`<host id>::<name>: <path>`) becomes `<host id>::<path>` THROUGH THE ONE WRITER
-   *  (writeUserState), and the answer waits for its LANDING — a write that fails there REJECTS, so the runner records nothing and tries
-   *  again at the next start. A held list throws by name (the same). → Promise<{keys, moved}> */
+   *  the house runner). Since the follow (主开发 r11489 F2) the ONE normaliser turns the list at every read, so the state in memory is
+   *  already in the new form, and the read hands its OWN rewrite to the ONE writer (no slot changed by an act, so no fact moves as an
+   *  act of «now» — F5). This records the move only once that rewrite LANDED (nothing turned ⇒ nothing to wait for); a write that fails
+   *  there REJECTS (the runner records nothing and runs it again at the next start). A held list throws by name (the same). No file is
+   *  read here (the store's own read counted what it turned). → Promise<{keys, moved}> */
   router.rekeyFolderSets = () => new Promise((resolve, reject) => {
-    const st = readUserState();
-    const keys = Array.isArray(st && st.archivedFolders) ? st.archivedFolders.filter((k) => typeof k === 'string') : [];
-    const moved = keys.filter((k) => UO.folderSetKey(k) !== k).length;
+    const st = readUserState();   // held ⇒ throws by name (the promise rejects): never recorded over a list nobody read
+    const keys = Array.isArray(st && st.archivedFolders) ? st.archivedFolders : [];
+    const moved = _userStateTurnedAtRead;
     if (!moved) return resolve({ keys: keys.length, moved: 0 });
-    writeUserState({ ...st, archivedFolders: [...new Set(keys.map(UO.folderSetKey))] }, { writer: null });   // a refusal by name throws here, nothing moved
-    userStateHold.after((ok) => (ok ? resolve({ keys: keys.length, moved }) : reject(Object.assign(new Error('user-state.json: the moved folder keys are not on disk yet — not recorded; tried again at the next start'), { code: 'not-landed' }))));
+    // the read turned them in memory and handed its own rewrite to the ONE writer (no slot changed by an act: no fact moves as «now», F5);
+    // the run is recorded only once that version LANDED — a write that fails there REJECTS (nothing recorded; the next start runs it again)
+    userStateHold.after((ok) => (ok ? resolve({ keys: keys.length, moved }) : reject(Object.assign(new Error('user-state.json: the turned folder keys are not on disk yet — not recorded; tried again at the next start'), { code: 'not-landed' }))));
   });
 
   // ── Bookmarks ──
@@ -1575,6 +1578,8 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   // carried it; the launcher's Recent list never survived a reload).
   const USER_STATE_MIGRATED_KEYS = new Set(Object.keys(USER_STATE_DEFAULT));
 
+  /** the follow (F1): a machine's name by its id for the folder turn — null while the machines list is held or not handed */
+  const hostNameOf = (id) => { try { const h = typeof getHosts === 'function' ? getHosts() : null; return h && typeof h.nameOf === 'function' ? h.nameOf(id) : null; } catch { return null; } };
   function normalizeUserState(data) {
     const source = data && typeof data === 'object' ? data : {};
     // buildKnownSessionKeyMap walks the entire ~/.codex/sessions tree — only
@@ -1593,8 +1598,11 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       stateVersion: 2,
       starredSessions: migrateStateArray(source.starredSessions, knownSessionKeys),
       archivedSessions: migrateStateArray(source.archivedSessions, knownSessionKeys),
-      // folder keys, not session refs — no legacy migration needed
-      archivedFolders: Array.isArray(source.archivedFolders) ? source.archivedFolders.filter((x) => typeof x === 'string' && x) : [],
+      // folder keys, not session refs — no legacy migration needed. THE FOLLOW of the machine rename's U1 (主开发 r11489 F2): the list is
+      // TURNED HERE, the one normaliser of every read, re-read and write — a key of the old form («<host id>::<name>: <path>») never lives
+      // in memory after any read (a store held at the start and lifted in this life too); the machine's exact name taken off when the
+      // machines list knows it (F1), the one label rule otherwise
+      archivedFolders: Array.isArray(source.archivedFolders) ? [...new Set(source.archivedFolders.filter((x) => typeof x === 'string' && x).map((k) => UO.folderSetKey(k, hostNameOf)))] : [],
       customNames: migrateStateMap(source.customNames && typeof source.customNames === 'object' ? source.customNames : {}, knownSessionKeys),
       sessionModes: migrateStateMap(source.sessionModes && typeof source.sessionModes === 'object' ? source.sessionModes : {}, knownSessionKeys),
       sessionConfigs: migrateStateMap(source.sessionConfigs && typeof source.sessionConfigs === 'object' ? source.sessionConfigs : {}, knownSessionKeys),
@@ -1611,6 +1619,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     writeUserStateFile(next, draft);   // (the cache and the facts move in its `accepted`)
   }
 
+  let _userStateTurnedAtRead = 0;   // the rename U1's follow (F2): how many old-form folder keys the last whole read turned
   function readUserState() {
     if (_userStateCache) return _userStateCache;
     // lane sidebar-echo-order r7, C2 — NOTHING ON THE READ PATH REPLACES WHAT WAS READ: a state read whole is the state served; the
@@ -1627,7 +1636,11 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     if (UO.revOf(parsed)) _userStateCache[UO.REV_KEY] = UO.revOf(parsed);   // the counter survives a restart (the file holds it)
     const mark = Number(parsed[UO.CLOCK_KEY]);
     if (Number.isSafeInteger(mark) && mark > 0) { _userStateCache[UO.CLOCK_KEY] = mark; if (mark > _userStateClockMark) _userStateClockMark = mark; }   // the hub's clock mark survives too
-    _userStateFacts.load(parsed[UO.FACTS_KEY]);   // as read (pruned only at a write)
+    { // the follow (F5): an archived folder turned by the read KEEPS its fact — an older page's act is judged against its real time
+      const pairs = (Array.isArray(parsed.archivedFolders) ? parsed.archivedFolders : []).filter((k) => typeof k === 'string').map((k) => [k, UO.folderSetKey(k, hostNameOf)]).filter(([a, b]) => a !== b);
+      _userStateFacts.load(UO.rekeyFolderFacts(parsed[UO.FACTS_KEY], pairs));   // as read (pruned only at a write)
+      _userStateTurnedAtRead = pairs.length;   // the follow (F2): the read turned these — its own rewrite (below) lands them on disk
+    }
     _userStateToldRev = UO.revOf(_userStateCache);   // the pages are told from the state read on
     _userStateLandedSt = _userStateCache;
     if (rawText != null && userStateText(_userStateCache) !== String(rawText).trim()) {
@@ -1692,12 +1705,6 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   try { require('../kept-seed.js').reachBy(keptOutOfReach); } catch { }
   function writeUserState(data, { facts = null, decided = null, writer = null, omits = false, whole = false, maxMoves = Infinity } = {}) {
     const prev = _userStateCache || readUserState();
-    // the machine rename's U1 (主开发 r11346): the folder sets hold a machine's id + the bare folder — a key of the OLD form (a page
-    // loaded before the update still writes «<id>::<name>: <path>») lands in the new one, so nothing such a page writes is lost
-    // (src/user-state-ops.js folderSetKey; the stored list was moved once at boot: src/server/migrations.js 2026-12-folder-set-keys)
-    if (data && typeof data === 'object' && Array.isArray(data.archivedFolders) && data.archivedFolders.some((k) => typeof k === 'string' && UO.folderSetKey(k) !== k)) {
-      data = { ...data, archivedFolders: [...new Set(data.archivedFolders.map((k) => (typeof k === 'string' ? UO.folderSetKey(k) : k)))] };
-    }
     // lane sidebar-echo-order («once» is on disk before it is said): the next state and its FACTS are ONE write; a write REFUSED (held,
     // a file that appeared, a full disk at the exclusive create) changes nothing here, and its caller says so. B-0248 (c): the change
     // is the PENDING state once handed to the writer — the next write builds on it (one queue a store) — and the door answers after

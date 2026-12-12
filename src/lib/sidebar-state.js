@@ -458,7 +458,7 @@ export function installSidebarState(SidebarClass) {
   // The machine's ID and the BARE folder (the rename's U1, src/user-state-ops.js folderKeyOf): a row's label «<name>: <path>»
   // never enters the key, so a renamed machine's archived folders stay archived.
   proto._archiveFolderKey = function(sessionOrKey, host) {
-    if (sessionOrKey && typeof sessionOrKey === 'object') return folderKeyOf(sessionOrKey.host || null, sessionOrKey.cwd || '(unknown)');
+    if (sessionOrKey && typeof sessionOrKey === 'object') return folderKeyOf(sessionOrKey.host || null, sessionOrKey.cwd || '(unknown)', sessionOrKey.hostName || null);   // the follow (F1): the row's own name taken off exactly
     if (typeof sessionOrKey === 'string' && sessionOrKey) return folderKeyOf(host || null, sessionOrKey);
     return null;
   };

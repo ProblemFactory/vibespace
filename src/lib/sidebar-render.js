@@ -5,7 +5,7 @@
  * Installed on Sidebar.prototype via installSidebarRender(Sidebar).
  */
 import { escHtml, createPopover, showContextMenu, copyText, showToast, showInputDialog, showConfirmDialog, stripCwdHostLabel } from './utils.js';
-import { folderKeyOf } from '../user-state-ops.js'; // the rename's U1: a folder group's KEY is the machine's id + the bare folder (PURE CJS)
+import { folderGroupOf } from '../user-state-ops.js'; // the rename's U1 + its follow (F3): a LABELLED row's group is its machine's id + the bare folder; a bare row's, the folder (PURE CJS)
 import { onOtherMachine } from '../task-membership.js'; // PURE: B-06de — a folder group links as another machine's row only when it IS that machine's
 import { track } from './telemetry-client.js';
 import { t as tr } from './i18n.js';
@@ -92,11 +92,12 @@ export function installSidebarRender(SidebarClass) {
     // (Calling it after the loop made every observe() land on the observer
     // that was about to be disconnected — lazy rendering never fired.)
     this._setupLazyFolders();
-    // the rename's U1: a group is KEYED by the machine's id + the bare folder (folderKeyOf) — its label (a remote row's
-    // «<name>: <path>», the name read from the machine's record) is only drawn; the fold sets key on the same key
+    // the rename's U1 + its follow (主开发 r11489 F3): a row whose folder arrives LABELLED («<name>: <path>», the name read from the
+    // machine's record) is KEYED by the machine's id + the bare folder; a row of another machine whose folder arrives BARE (the shared-home
+    // case, B-06de) stays in that folder's group as the base drew it (folderGroupOf). The label is only drawn; the fold sets key on the same key
     const groups = new Map(), labels = new Map();
     for (const s of sessions) {
-      const key = folderKeyOf(s.host || null, s.cwd || '/unknown');
+      const key = folderGroupOf(s.host || null, s.cwd || '/unknown', s.hostName || null);
       if (!groups.has(key)) { groups.set(key, []); labels.set(key, s.cwd || '/unknown'); }
       groups.get(key).push(s);
     }
@@ -144,9 +145,10 @@ export function installSidebarRender(SidebarClass) {
       const linkBtn = document.createElement('button'); linkBtn.className = 'folder-add-btn';
       linkBtn.innerHTML = '<svg style="width:10px;height:10px" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M7 9l2-2M6 12l-1.5 1.5a2 2 0 01-3-3L4 8M10 4l1.5-1.5a2 2 0 013 3L12 8"/></svg>'; linkBtn.title = tr('Link folder to a task');
       linkBtn.style.fontSize = '10px';
-      // B-06de: another machine's folder group links as THAT machine's row (`host::/path`; the group's key is the display «<name>:
-      // /path», which matched nothing as a row) — ONLY when every session in it is that one machine's (a shared home's hub group
-      // with one live remote conversation laid over it stays the hub's row)
+      // B-06de: another machine's folder group links as THAT machine's row (`host::/path`; a labelled group's key is its machine's id +
+      // the folder since the rename's U1, its drawn label «<name>: /path» matched nothing as a row) — ONLY when every session in it is
+      // that one machine's (a shared home's hub group with one live remote conversation laid over it stays the hub's row: a bare row
+      // keeps that folder's group, the follow's F3)
       const hosts = new Set(items.map((s0) => (s0 && onOtherMachine(s0.host) ? String(s0.host) : '')));
       const groupHost = hosts.size === 1 ? [...hosts][0] : '';
       const linkPath = groupHost ? `${groupHost}::${stripCwdHostLabel(cwd)}` : cwd;
