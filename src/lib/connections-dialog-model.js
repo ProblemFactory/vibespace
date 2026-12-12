@@ -64,8 +64,8 @@ export function wakeButtonWords(renews, n, t) {
 export function lastWakeWords(w, t) {
   if (!w || typeof w !== 'object' || !Number.isFinite(w.at)) return '';
   const p = { woken: w.woken || 0, next: w.nextTurn || 0, stays: w.stays || 0 };
-  // r11354 F2: a wake by the gated twin says what the hub KNOWS — later, not by the press; never where a sign-in came from
-  const said = w.gated ? t('Later, not by your press: woken {woken}, at their next turn {next}, still waiting {stays}.', p)
+  // r11354 F2 / r11381 (主开发's words): a wake by the gated twin says what the hub KNOWS and names nobody — a status check found it signed in
+  const said = w.gated ? t('When a status check found it signed in: woken {woken}, at their next turn {next}, still waiting {stays}.', p)
     : t('After the last approval: woken {woken}, at their next turn {next}, still waiting {stays}.', p);
   // r11274 (g): a waiter whose leaving could not be written is told nothing — its cause said beside the counts
   return w.unwritten > 0 ? `${said} ${t('Not woken because VibeSpace could not write the waiting list: {n}.', { n: w.unwritten })}` : said;

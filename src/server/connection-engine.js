@@ -52,6 +52,8 @@ const WORDS = Object.freeze({
   endedWaiting: { text: i18nKey('{label}: the sign-in ended — renew again'), detail: i18nKey('Open it for what the tool said. The waiting conversations were not woken: they wait for the next sign-in.') },
   joined: { text: i18nKey('{label}: waiting for your approval'), detail: i18nKey('Your second press joined the sign-in already running: it wakes the conversations the first press counted. Open it for the approval page and the code.') },
 });
+// r11381 (2): the card's detail accounts for its headline where a waiter's leaving or put-back could not be written (the row's own words)
+const UNWRITTEN_WORDS = i18nKey('Not woken because VibeSpace could not write the waiting list: {n}.');
 
 function create({ store, userTodos = null, serverSetting = () => undefined, starter = () => require('./child-starter.js').childStarter(),
   ask = null, childProcess = require('child_process'), env = process.env, now = Date.now, log = console, boundMs = SIGN_IN_BOUND_MS, graceMs = STOP_GRACE_MS,
@@ -91,6 +93,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     const w = WORDS[phase], p = { label: row.label, command: row.command, ...params };
     const fill = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (p[k] !== undefined ? String(p[k]) : m));
     const filing = { action: { type: CARD_TYPE, connection: row.id, phase }, text: fill(w.text), detail: fill(w.detail), i18n: { text: { key: w.text, params: p }, detail: [{ key: w.detail, params: /\{\w+\}/.test(w.detail) ? p : {} }] } };   // U5: params only for a detail that has its own (the wake's counts)
+    if (phase === 'woken' && params.unwritten > 0) { filing.detail = `${filing.detail} ${UNWRITTEN_WORDS.replace('{n}', String(params.unwritten))}`; filing.i18n.detail.push({ key: UNWRITTEN_WORDS, params: { n: params.unwritten } }); }   // r11381 (2)
     try {
       const open = openItemOf(row.id);
       if (open) {
@@ -296,7 +299,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
           // U5 (r11266 (b)): THE SIGN-IN READ AS DONE after this press's own child closed — only now its set is woken
           const res = await wakeAfter(id, l, pressed, readers);
           if (res && (res.nextTurn || res.stays || res.unwritten)) {   // r11354 F1: open only when a waiter was NOT woken now — a later one woken is in «woken»
-            const r0 = store.get(id); if (r0) card(r0, 'woken', { woken: res.woken, next: res.nextTurn, stays: res.stays, later: res.later }); }
+            const r0 = store.get(id); if (r0) card(r0, 'woken', { woken: res.woken, next: res.nextTurn, stays: res.stays, later: res.later, unwritten: res.unwritten }); }
           else cardDone(id);
           return;
         }
