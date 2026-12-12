@@ -288,8 +288,9 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
    *  to the one the call's closure captured */
   const liveCur = (session, cur) => { const live = session && session._searchIx; return live && live.mm === session._normalizer ? live : cur; };
   /** 主开发 r11151 T3: THE FAILURE LOOP's CEILING — a worker that keeps refusing (a full disk) is asked again at the next flushes, MOVE_TRIES
-   *  times in a row at most; past them THOSE moves are let go, said in ONE journal line (at most one a minute): the old row stands (beside the new one, or alone)
-   *  until the search index is rebuilt — the backfill skips a live conversation and only adds rows, it heals none (r11211 W3) */
+   *  times in a row at most; past them THOSE moves are let go, said in ONE journal line (at most one a minute): the old row stays while the
+   *  conversation is live; it goes at the next backfill read after the conversation ends, or at a new cursor's heal (a restart of the hub,
+   *  a rebuild of the history), wherever the record's row stands with the same words (row B-8685; 主开发 r11372) */
   function owe(session, was, moves, flush = null) {
     const cur = liveCur(session, was);
     if (cur !== was) moves = moves.filter((x) => cur.mm && cur.mm.messageIndex && cur.mm.messageIndex.has(x.to) && !cur.mm.messageIndex.has(x.from));   // W1's rule for a move that crossed the replacement
@@ -299,7 +300,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     if (cur.tries > MOVE_TRIES) {
       // past the ceiling only THESE refused moves are let go — moves queued since, never tried, stay owed
       counts.movesLeft = (counts.movesLeft || 0) + moves.length; cur.tries = 0;
-      if (now() - movesSaidAt > 60000) { movesSaidAt = now(); log.warn?.(`[search-index] a re-key's row could not be moved ${MOVE_TRIES} times in a row — ${counts.movesLeft} row move(s) let go — the old row stands until the search index is rebuilt (a hit may name a hash key no card holds until then)`); }
+      if (now() - movesSaidAt > 60000) { movesSaidAt = now(); log.warn?.(`[search-index] a re-key's row could not be moved ${MOVE_TRIES} times in a row — ${counts.movesLeft} row move(s) let go — the old row stays while the conversation is live (a hit may name a hash key no card holds until then); it goes at the next backfill read after the conversation ends, or at a new cursor's heal, wherever the record's row stands with the same words`); }
       return;
     }
     (cur.redo || (cur.redo = [])).push(...moves);
