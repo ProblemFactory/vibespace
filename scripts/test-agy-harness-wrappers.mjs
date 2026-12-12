@@ -21,7 +21,11 @@
 //   ④ THE SOFT-DENY CARD + Allow once and retry (one turn with the bypass, then back) / Keep skipped / stale + its RED control
 //     (a copy whose stderr reader drops it: the skip is silent); ④b the one-turn bypass never reaches a reordered user
 //     turn + its RED control; ④c on a named account the rule door writes the ACCOUNT's settings.json (never through a
-//     link — RED copy) and the auth notice names the account's sign-in door
+//     link — RED copy) and the auth notice names the account's sign-in door. r11399: every read of a record born from one of agy's
+//     pipes waits for that record itself (the card on stderr, a turn's end on stdout: no order between them) + its RED (the stand-in
+//     holds its line past the turn's end); ④d (r11401) A SKIP THAT NEEDED APPROVAL IS ALWAYS SAID, ONCE: a process replaced after its
+//     own turn (a switch at its end) says its late skip, once a line, beside its late error; judged by its own start; a Stop says
+//     nothing — each with its RED
 //   ⑨ named accounts through the REAL accounts store: the HOME root + its farm, stat-only sign-in, the spawn env, the
 //     remote refusal, the default, Sign in again, export without the login, remove never following a link
 //   ⑩ the /usage reading: the judge's STOP rule (any turn sign ⇒ turn-started) + RED copy, no parser before a signed-in
@@ -666,13 +670,19 @@ console.log('— ③ THE SLASH REFUSAL (agy would end the stream, exit 2)');
 
 console.log('— ④ THE SOFT-DENY CARD 「agy skipped <tool>」 + Allow and retry (agy skips a tool that needs approval and carries on)');
 const streamStarts = (w) => w.stub().filter((x) => x.argv && x.argv.includes('--input-format')).map((x) => x.argv);
+const wlogOf = (w) => { try { return fs.readFileSync(path.join(w.dir, 'agy-wrapper.log'), 'utf8'); } catch { return ''; } };   // r11399: the wrapper's own log (a line it READ is there first)
+/** r11399: a LATER answer of the wrapper's own — a permission-response for a card it never drew is refused «stale», written after
+ *  anything a line read before it made: an absence read after it is a fact, never a record still on its way */
+const laterAnswer = async (w, tag) => { w.send({ type: 'permission-response', sessionId: 's', requestId: `probe-${tag}`, approved: false, optionId: 'skip' }); return w.until(() => w.find('notice', (r) => r.noticeKind === 'stale' && r.text.includes(`probe-${tag}`)), 5000, `a later answer of its own (${tag})`); };
 {
   const w = startWrapper();
   try {
     const ses = await w.until(() => w.find('session'), 8000, 'session');
     w.send({ type: 'chat-input', text: 'please deny this', msgId: 'd1' });
     await w.until(() => w.find('prompt_end'), 8000, 'turn');
-    const card = w.find('permission_request');
+    // r11399 (THE LAW: A LEG WAITS FOR THE FACT IT READS): the card is born from agy's STDERR, the turn's end from its STDOUT — two
+    // pipes, no order between them (the release's hosted first try: the end came first, the card was read as nothing)
+    const card = await w.until(() => w.find('permission_request'), 8000, 'the soft-deny card itself (agy\'s stderr; the turn\'s end on its stdout can come first)');
     ok('agy\'s stderr soft-deny line becomes the harness-neutral permission card naming the tool, its words kept, the retry\'s reach said',
       gateOf(card) && gateOf(/^agy-deny-/.test(card.requestId)) && card.toolCall.title === 'agy skipped run_command: it needs approval' && card.toolCall.kind === 'execute'
       && gateOf(/requires approval/.test(card.toolCall.rawInput.notice)) && gateOf(/EVERY tool approved for one turn/.test(card.toolCall.rawInput.allowOnce)) && !card.toolCall.rawInput.allowRule
@@ -696,6 +706,7 @@ const streamStarts = (w) => w.stub().filter((x) => x.argv && x.argv.includes('--
     ok('…the next user turn runs under request-review again', verdictOf(/request-review\): and now/.test(w.text())), w.text());
     w.send({ type: 'chat-input', text: 'deny again', msgId: 'd3' });
     await w.until(() => w.all('permission_request').length === 2, 8000, 'second card');
+    await w.until(() => w.all('prompt_end').length === 4, 8000, 'the third turn\'s own end (agy\'s stdout; its card on stderr can come first — r11399)');
     const c2 = w.all('permission_request')[1], n0 = streamStarts(w).length;
     w.send({ type: 'permission-response', sessionId: 's', requestId: c2.requestId, approved: false, optionId: 'skip' });
     await w.until(() => w.find('permission_resolved', (r) => r.requestId === c2.requestId), 5000, 'skip');
@@ -714,8 +725,29 @@ const streamStarts = (w) => w.stub().filter((x) => x.argv && x.argv.includes('--
     await m.until(() => m.find('session'), 8000, 'session');
     m.send({ type: 'chat-input', text: 'please deny this', msgId: 'd1' });
     await m.until(() => m.find('prompt_end'), 8000, 'turn');
+    // r11399: SILENT is read only once the copy READ the line (its own log) and answered a later message of its own — a card still
+    // on its way (stderr after the turn's end) could otherwise pass for silence
+    await m.until(() => /\[stderr\] Tool run_command\(rm -rf build\) requires approval/.test(wlogOf(m)), 8000, 'the copy read the soft-deny line');
+    await laterAnswer(m, 'nodeny');
     ok('RED control: a copy whose stderr reader drops the line leaves the skip SILENT — no card, no notice (the legs above can go red)', gateOf(src.includes(line)) && !m.find('permission_request') && !m.find('notice', (r) => /approval/.test(r.text || '')));
   } finally { await m.stop(); }
+  // r11399's RED, by a fact (no sleep): the stand-in HOLDS its soft-deny line until the suite has seen the turn's end ($AGY_STUB_DENY_GATE)
+  // — the order the release's hosted first try met. The release's read (the card read at the turn's end) finds nothing there; the
+  // cure's read (the card waited for itself) finds it once the line comes
+  {
+    const gate = path.join(ROOT, `r11399-deny-gate-${process.pid}`);
+    const g = startWrapper({ env: { AGY_STUB_DENY_GATE: gate } });
+    try {
+      await g.until(() => g.find('session'), 8000, 'session');
+      g.send({ type: 'chat-input', text: 'please deny this', msgId: 'g1' });
+      await g.until(() => g.find('prompt_end'), 8000, 'turn');
+      const atEnd = g.find('permission_request') || null, readAtEnd = /requires approval/.test(wlogOf(g));   // the release's read, at the turn's end
+      fs.writeFileSync(gate, '');   // now the stand-in writes its line
+      const card = await g.until(() => g.find('permission_request'), 8000, 'the card after the turn\'s end').catch(() => null);   // the cure's read
+      ok(`RED (r11399): the stand-in held its soft-deny line past the turn's end — the release's read at the turn's end finds NO card (${atEnd ? 'a card' : 'none'}; the line not read yet: ${!readAtEnd}); the cure's read, waiting for the card itself, finds it (${card && card.requestId})`,
+        atEnd === null && readAtEnd === false && gateOf(card) && verdictOf(/^agy-deny-/.test(card.requestId)), { atEnd, readAtEnd, card });
+    } finally { try { fs.writeFileSync(gate, ''); } catch { } await g.stop(); }
+  }
 }
 console.log('— ④b THE ONE-TURN BYPASS never reaches a user turn (a reorder during the slow restart)');
 {
@@ -802,6 +834,57 @@ console.log('— ④c ON A NAMED ACCOUNT: "Allow <rule> and retry" writes the ru
     const n = await w.until(() => w.find('notice', (x) => x.noticeKind === 'auth-required'), 6000, 'auth-required (account)');
     ok('an account session that is not signed in names ITS door (Agents → Antigravity CLI → ⋯ → Sign in again)', gateOf(/This Google account \(Antigravity\) is not signed in/.test(n.text)) && verdictOf(/Sign in again/.test(n.text)), n.text);
   } finally { await w.stop(); }
+}
+
+console.log('— ④d A skip that needed approval is always said, once (主开发 r11401): a process replaced after its own turn says its late skip; a Stop says nothing');
+{
+  // EVERY ORDER IS PLACED BY THE PRODUCT'S OWN ACT, never a margin: the stand-in writes its line at its stdin's END ($AGY_STUB_DENY_AT_END),
+  // and a restart is what closes that input — so the line is read only after the process was replaced. The turn is held by the
+  // stand-in's own gate until the switch has been taken in («after the running turn»); its end restarts agy.
+  const src = fs.readFileSync(WRAPPER, 'utf8');
+  const copy = (name, from, to) => { const f = path.join(MUTBIN, `agy-wrapper-r11401-${name}.js`); fs.writeFileSync(f, editAnchor(src, from, to, 'data/bin/agy-wrapper.js')); return f; };
+  const DROPPED = copy('dropped', "  if (skip && !agyErrorText(line)) { lateSkip(line, skip); return; }", "  if (false) { lateSkip(line, skip); return; }");   // this tip: the line goes to the late error's road alone
+  const NOW_MODE = copy('nowmode', 'noOutputSkippedNothing(skip)', 'noOutputSkippedNothing()');   // judged by the CURRENT mode (a switch made since)
+  const NO_GUARD = copy('noguard', '  if (!turnOpenOn.has(old)) lateSkipOf.set(old, ', '  if (true) lateSkipOf.set(old, ');   // a process stopped mid-turn marked too
+  const lateOf = (w) => w.all('notice', (r) => r.noticeKind === 'soft-deny-late').map((r) => r.text);
+  const afterRestart = (w, re) => { const l = wlogOf(w), i = l.indexOf('] restart ('); return i >= 0 && re.test(l.slice(i)); };
+  const LINE_RE = /\[stderr\] (Tool run_command\(rm -rf build\) requires approval|jetski: no output produced)/;
+  // one scene: a turn whose step agy skips; `act` during it (a switch, or a Stop); the turn released by its own gate; the replaced
+  // process's line READ after the restart (the wrapper's log), then a later answer of the wrapper's own — the reads after it are facts
+  async function scene(wrapper, { text = 'please deny this slow', act = { type: 'set-model', model: 'gemini-3.8-flash-medium' }, env = {}, stop = false } = {}) {
+    const tag = `${++stubSeq}`, hold = path.join(ROOT, `r11401-hold-${tag}`), errGate = path.join(ROOT, `r11401-err-${tag}`);
+    const fail = /\bfaillate\b/.test(text);
+    const w = startWrapper({ wrapper, env: { AGY_STUB_DENY_AT_END: '1', AGY_STUB_EXIT_DELAY_MS: '200' /* the replaced process outlives the restart's SIGTERM (as ⑦c's) */, ...(fail ? { AGY_STUB_RESULT_GATE: hold, AGY_STUB_ERR_GATE: errGate } : { AGY_STUB_SLOW_GATE: hold }), ...env } });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      w.send({ type: 'chat-input', text, msgId: `k${tag}` });
+      await w.until(() => w.find('prompt_start'), 8000, 'the turn starts');
+      if (stop) { w.send({ type: 'interrupt' }); await w.until(() => w.find('prompt_end'), 8000, 'the Stop ends the turn'); }
+      else { w.send(act); await w.until(() => w.find('notice', (r) => r.noticeKind === 'command_applied'), 8000, 'the switch waits for the turn'); fs.writeFileSync(hold, ''); await w.until(() => w.find('prompt_end'), 8000, 'the turn ends — its end restarts agy'); }
+      await w.until(() => afterRestart(w, LINE_RE), 8000, 'the replaced process\'s line read after the restart');
+      if (fail) { fs.writeFileSync(errGate, ''); await w.until(() => afterRestart(w, /\[stderr\] AGY_ERROR/), 8000, 'its late error read'); }
+      await laterAnswer(w, `r11401-${tag}`);
+      return { late: lateOf(w), cards: w.all('permission_request').length, errors: w.all('notice', (r) => r.noticeKind === 'agy-error').map((r) => r.text), ends: w.all('prompt_end').map((r) => r.stopReason) };
+    } finally { try { fs.writeFileSync(hold, ''); fs.writeFileSync(errGate, ''); } catch { } await w.stop(); }
+  }
+  const WORDS = 'Antigravity skipped a step that needs approval in the turn before its restart: Tool run_command(rm -rf build) requires approval and was skipped.';
+  const a = await scene(WRAPPER, { env: { AGY_STUB_DENY_TWICE: '1' } });
+  ok(`a switch made during the turn restarts agy at its end; the old process's skip line, read after that, is SAID ONCE (written twice) in the «as it ended» notice's form, true for it (${a.late.length}: «${(a.late[0] || '').slice(0, 120)}»), and no card (${a.cards})`,
+    a.late.length === 1 && verdictOf(a.late[0].startsWith(WORDS)) && a.cards === 0 && a.ends.join() === 'end_turn', a);
+  const ar = await scene(DROPPED);
+  ok(`RED (this tip): the line read after the restart goes to the late error's road alone — said to NOBODY (${ar.late.length} notices, ${ar.cards} cards)`, ar.late.length === 0 && ar.cards === 0, ar);
+  const b = await scene(WRAPPER, { text: 'please deny this faillate' });
+  ok(`a late ERROR and a late skip of the same replaced process are two true things — both said, each once (errors ${b.errors.length}: «${(b.errors[0] || '').slice(0, 60)}»; skips ${b.late.length})`,
+    b.errors.length === 1 && verdictOf(/model unavailable/.test(b.errors[0])) && b.late.length === 1 && verdictOf(b.late[0].startsWith(WORDS)), b);
+  const c = await scene(WRAPPER, { act: { type: 'set-mode', mode: 'bypassPermissions' }, env: { AGY_STUB_DENY_JETSKI: '1' } });
+  ok(`judged by what THAT process was started with: a switch to «Never ask» during the turn, the old process's late jetski line is still a skip — said (${c.late.length}: «${(c.late[0] || '').slice(0, 100)}»)`,
+    c.late.length === 1 && verdictOf(/in the turn before its restart: jetski: no output produced/.test(c.late[0])), c);
+  const cr = await scene(NOW_MODE, { act: { type: 'set-mode', mode: 'bypassPermissions' }, env: { AGY_STUB_DENY_JETSKI: '1' } });
+  ok(`RED: judged by the CURRENT mode (the switch made since), the old process's skip reads as «every tool is approved» — said to nobody (${cr.late.length})`, cr.late.length === 0, cr);
+  const d = await scene(WRAPPER, { stop: true });
+  ok(`a process the person STOPPED in the middle of its turn says nothing, as before (its line read after the restart: ${d.late.length} notices, ${d.cards} cards; the turn ${d.ends.join()})`, d.late.length === 0 && d.cards === 0 && d.ends.join() === 'cancelled', d);
+  const dr = await scene(NO_GUARD, { stop: true });
+  ok(`CONTROL: a copy that marks a process stopped mid-turn too says its line (${dr.late.length}) — the leg above can go red`, dr.late.length === 1, dr);
 }
 
 console.log('— ⑤ a model / mode switch restarts agy on the same conversation');

@@ -313,6 +313,7 @@ function startChild() {
   try { child = spawn(cmd, args, { cwd: baseCwd, env: process.env, stdio: ['pipe', 'pipe', 'pipe'] }); }
   catch (err) { notice('error', `Could not start Antigravity (${cmd}): ${err.message}`, 'spawn-failed'); finalizeExit(1); return; }
   const mine = child;
+  allApprovedOf.set(child, args.includes('--dangerously-skip-permissions'));   // r11401: a late line of THIS process is judged by it
   meta.childPid = child.pid;
   { const b = birthOf(child.pid); meta.childStart = b ? b.start : ''; meta.childBoot = b ? b.boot : ''; if (b && b.unread) meta.childBirth = 'unread'; else delete meta.childBirth; }   // its child's birth, with the pid
   scheduleMeta();
@@ -392,6 +393,7 @@ function restartChild(why, now = false) {
   restarting = true;
   const old = child;
   if (!turnOpenOn.has(old)) lateErrorOf.set(old, servedModel());   // B-bba6: replaced after its own turn ended — its late error is said once, under ITS model
+  if (!turnOpenOn.has(old)) lateSkipOf.set(old, { said: new Set(), allApproved: !!allApprovedOf.get(old), turn: lastTurn });   // r11401: …and its late SKIP, once a line
   old.once('exit', () => { restarting = false; if (!shuttingDown) startChild(); });
   try { if (now) old.stdin.destroy(); else old.stdin.end(); } catch { }
   setTimeout(() => { try { old.kill('SIGTERM'); } catch { } }, 300).unref();
@@ -621,14 +623,35 @@ const turnOpenOn = new WeakSet();     // the processes a dispatched turn is stil
 let lastAgyError = null;     // the AGY_ERROR text read during the turn now open (or the last one) — reset at each prompt's start
 let turnErrorEnd = null;     // the last turn's end when it was an ERROR ({ error, at }); a turn that ends otherwise clears it
 const lateErrorOf = new WeakMap();    // a replaced process → the model it served, while its one late error may still be said
+// r11401 (THE LAW: A SKIP THAT NEEDED APPROVAL IS ALWAYS SAID, ONCE): a process replaced after its own turn ended can still write that
+// turn's soft-deny line — stderr lags stdout, and a switch made during the turn restarts agy AT its end (endPrompt → restartChild).
+// It is said ONCE a line, beside its late error: each has its own guard, so an error and a skip of one process are two true things
+// and neither hides the other. It is judged by what THAT process was started with (a switch made since moves nothing) and by its
+// own last turn. No card: its «retry» would re-ask a step of a turn the person may already have followed with another. A process
+// STOPPED in the middle of its turn says nothing, as before: only one replaced after its own turn ended is marked (as for the error)
+const lateSkipOf = new WeakMap();     // a replaced process → { said: its skip lines told, allApproved, turn } while its late skips may be said
+const allApprovedOf = new WeakMap();  // a process → it was started with every tool approved (--dangerously-skip-permissions)
 const agyErrorText = (line) => { const m = /^AGY_ERROR:\s*(\{.*\})\s*$/.exec(String(line).trim()); if (!m) return null; const j = safeJsonParse(m[1], {}); return String(j.short_error || j.message || m[1].slice(0, 300)); };
 function lateError(line, from) {
+  const skip = lateSkipOf.get(from);
+  if (skip && !agyErrorText(line)) { lateSkip(line, skip); return; }   // r11401: a late SKIP is said too, under its own once-guard
   if (!lateErrorOf.has(from)) return;
   const said = agyErrorText(line);
   if (!said || /interrupt|cancel/i.test(said)) return;
   const served = lateErrorOf.get(from);
   lateErrorOf.delete(from);
   notice('error', `Antigravity: ${said}`, 'agy-error', served ? { servedModel: served } : {});
+}
+/** r11401: one late line of a process replaced after its own turn — a skip that needed approval is told, once a line, in the
+ *  form the «as it ended» notice has, with the words true for it (it was restarted, it did not end by itself); never a card */
+function lateSkip(line, skip) {
+  if (!SOFT_DENY_RE.test(line)) return;
+  const nothing = NO_OUTPUT_RE.test(line) ? noOutputSkippedNothing(skip) : null;   // judged by THAT process's start and its own last turn
+  if (nothing) { log(`no late skip said: ${nothing}`); return; }
+  const words = line.trim();
+  if (skip.said.has(words)) return;   // once a line: the same line written twice is one skip
+  skip.said.add(words);
+  notice('error', `Antigravity skipped a step that needs approval in the turn before its restart: ${clip(words, 300)}`, 'soft-deny-late');
 }
 function handleEvent(line, from = null) {
   const ev = safeJsonParse(line);
@@ -822,9 +845,9 @@ const SOFT_DENY_RE = /permissions\.allow|dangerously-skip-permissions|soft-denie
 // approved (bypass, or the retry's one turn), or the turn was VibeSpace's stop-check nudge and each of its tool steps
 // completed. A tool step left without completion, outside bypass, is a real skip: the card still comes.
 const NO_OUTPUT_RE = /^\s*jetski: no output produced\b/i;
-function noOutputSkippedNothing() {
-  if (state.mode === 'bypassPermissions' || childRetryBypass) return 'every tool is approved';
-  const t = lastTurn;
+function noOutputSkippedNothing(facts = null) {   // r11401: `facts` = a replaced process's own ({ allApproved, turn }); none = the live process
+  if (facts ? facts.allApproved : (state.mode === 'bypassPermissions' || childRetryBypass)) return 'every tool is approved';
+  const t = facts ? facts.turn : lastTurn;
   if (t && t.opts?.nudge && t.tools.size && [...t.tools.values()].every(Boolean)) return `the stop-check nudge turn completed its ${t.tools.size} tool step${t.tools.size === 1 ? '' : 's'}`;
   return null;
 }
@@ -832,7 +855,7 @@ let authUrl = null;
 function handleStderr(line, from = null, { ending: endingIn = false } = {}) {
   const ending = endingIn || (!!from && from === childEnding);   // B-bba6 cure: a WHOLE line read after its process exited is an ending's too
   log(`[stderr] ${clip(line, 2000)}`);
-  if (stoppedChild(from)) { lateError(line, from); return; }   // bug 5: a process asked to stop says nothing to the chat (logged above) — B-bba6: but a late error of one replaced after its turn, once
+  if (stoppedChild(from)) { lateError(line, from); return; }   // bug 5: a process asked to stop says nothing to the chat (logged above) — B-bba6: but a late error of one replaced after its turn, once; r11401: and its late skip, once a line
   sandboxFailed(line);   // r5751: the same words said on stderr
   modeUnavailable(line);   // r6378 (d): the CLI's own «--mode X is not available» sentence, once a conversation
   if (AUTH_URL_RE.test(line)) authUrl = line.trim();
