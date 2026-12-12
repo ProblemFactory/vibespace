@@ -250,7 +250,11 @@ app.get('/api/agent/remote/audit', (req, res) => {
     const m = String(q.machine).toLowerCase();
     const list = (() => { try { return hosts.list(); } catch { return []; } })();
     const hit = list.find((h) => h.id === q.machine) || list.find((h) => String(h.name || '').toLowerCase() === m) || null;
-    if (!hit) return res.status(404).json({ error: `no machine "${String(q.machine).slice(0, 80)}" here`, code: 'no_machine' });
+    if (!hit) {
+      const was = require('../exit-reach.js').renamedFrom(q.machine, list);   // the machine rename (U2): a former name is refused BY NAME with the new one
+      if (was) return res.status(404).json({ error: `the machine "${String(q.machine).slice(0, 80)}" was renamed to "${was.name || was.id}" — ask by "${was.name || was.id}" (or its id ${was.id})`, code: 'renamed', renamedTo: was.name || was.id, hostId: was.id });
+      return res.status(404).json({ error: `no machine "${String(q.machine).slice(0, 80)}" here`, code: 'no_machine' });
+    }
     hostId = hit.id;
   }
   // every machine-written byte (an argv head, a path, a machine name, an output head) through the peer-text belt on its way
@@ -436,6 +440,24 @@ async function removeHost(h) {
   hosts.remove(h.id);
   return machineSides;
 }
+// THE MACHINE RENAME (主开发 r11346 U2): ONE door, the person's — an agent / job / automation token is refused (human_only), as the
+// exit-access PATCH. A held list refuses BEFORE anything (hosts-unread). hosts.renameMachine is the store's one act (the same for an ssh
+// machine and a paired one: only the name moves); it is SAID only once durable — the broadcast (every page reads the list again)
+// and the answer come after notDurable, never before. The machine's discovery cards are asked again (their name rides them).
+app.patch('/api/hosts/:id', async (req, res) => {
+  if (isAnyBearer(req)) return res.status(403).json({ error: 'a machine\'s name is the user\'s to change — an agent token may not change it', code: 'human_only' });
+  if (hosts.unreadWords && hosts.unreadWords()) return res.status(503).json({ error: `renaming a machine: ${hosts.unreadWords()}`, code: 'hosts-unread' });
+  const b = req.body && typeof req.body === 'object' ? req.body : {};
+  if (!('name' in b)) return res.status(400).json({ error: 'name is required', code: 'bad-request' });
+  let r;
+  try { r = hosts.renameMachine(String(req.params.id), b.name); }
+  catch (e) { return res.status(e && e.status === 503 ? 503 : e && e.code === 'host_not_found' ? 404 : 400).json({ error: e.message, ...(e && e.code ? { code: e.code } : {}) }); }
+  if (!r.changed) return res.json({ success: true, changed: false, name: r.to });
+  if (await notDurable(res)) return;   // B-48a4: the change is kept and owed — nothing is said to the pages before it is on disk
+  try { hosts.invalidateDiscovery?.(String(req.params.id)); } catch { }
+  bcastAll({ type: 'hosts-updated', renamed: { hostId: String(req.params.id), from: r.from, to: r.to } });
+  res.json({ success: true, changed: true, name: r.to, from: r.from });
+});
 app.delete('/api/hosts/:id', async (req, res) => {
   if (hosts.unreadWords && hosts.unreadWords()) return res.status(503).json({ error: `removing a machine: ${hosts.unreadWords()}`, code: 'hosts-unread' });   // remainder of B-f276: refused BEFORE its teardown
   try {

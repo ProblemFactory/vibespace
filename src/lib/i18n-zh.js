@@ -3,6 +3,16 @@
 // Generated after each i18n sweep; hand-edited for quality. Missing entries
 // fall back to English automatically.
 export default {
+  "Rename machine": "重命名机器",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "Rename this device": "重命名此设备",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "Rename “{name}”": "重命名“{name}”",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "Name (the device keeps its pairing id “{id}”)": "名称（设备保留其配对 ID“{id}”）",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "Give the machine a name": "请给机器起个名称",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "A machine’s name is at most 60 characters": "机器名称最多 60 个字符",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "A machine’s name holds no control character": "机器名称不能包含控制字符",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "Renamed to “{name}”": "已重命名为“{name}”",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "pairing id {id}": "配对 ID {id}",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
+  "The device keeps the id it was paired with; its own words say this id": "设备保留配对时的 ID；它自己的提示里说的是这个 ID",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
   "the agent's next browser command starts it again, and this view reconnects then": "Agent 的下一条浏览器命令会再次启动它，这个视图随后会重新连接",
   "The accounts could not be read — none is shown as gone. Nothing is changed and no conversation starts on another login until they read; VibeSpace reads them again by itself.": "无法读取账户——不会显示为已不存在。在能读取之前不会更改任何内容，也不会有对话在其他登录上启动；VibeSpace 会自行再次读取。",   // the B-f276 family (bl-windows, r2947 (3)): the accounts held — the panel and the notice
   "Your accounts were not imported — VibeSpace cannot read its accounts list right now. Import them again once it reads; For you says why.": "你的账户没有导入——VibeSpace 暂时无法读取账户列表。等它能读取后再导入一次；「待你处理」中说明了原因。",   // the B-f276 family (bl-windows, r3173): the config import's held accounts section

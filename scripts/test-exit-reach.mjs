@@ -254,6 +254,16 @@ console.log('askState · answerVerdict · runRecord · resolveMachine');
   eq(E.resolveMachine('', [H[0]]).host.id, 'host-dial-Macbook', 'a bare ref with one machine open');
   eq([E.resolveMachine('', []).code, E.resolveMachine('', H).code], ['no_exits', 'ambiguous'], 'a bare ref with none / several');
   ok(gateOf(/"Who can use it"/.test(E.resolveMachine('', []).error)) && !/Allow as exit/.test(E.resolveMachine('', []).error), 'the sentences name "Who can use it", never "Allow as exit"');
+  // THE MACHINE RENAME (主开发 r11346 U2): a FORMER name is refused BY NAME with the new one — never resolved silently
+  const HR = [{ id: 'host-1', name: 'Work Mac', renamedFrom: [{ name: 'Macbook', at: 1 }] }, { id: 'host-2', name: 'Build Box' }];
+  const rn = E.resolveMachine('macbook', HR);
+  ok(rn.code === 'renamed' && rn.renamedTo === 'Work Mac' && rn.hostId === 'host-1' && /renamed to "Work Mac"/.test(rn.error) && /host-1/.test(rn.error), 'U2: a former name (case-insensitive) ⇒ renamed, naming the new name and the id — never resolved silently', rn);
+  eq(E.resolveMachine('work mac', HR).host.id, 'host-1', 'U2: the new name resolves');
+  const HT = [{ id: 'host-1', name: 'Work Mac', renamedFrom: [{ name: 'Macbook', at: 1 }] }, { id: 'host-3', name: 'Macbook' }];
+  eq(E.resolveMachine('Macbook', HT).host.id, 'host-3', 'U2: a machine that took the old name later wins (the current name before any former one)');
+  const HD = [{ id: 'host-1', name: 'A', renamedFrom: [{ name: 'Old', at: 1 }] }, { id: 'host-2', name: 'B', renamedFrom: [{ name: 'old', at: 2 }] }];
+  eq(E.resolveMachine('old', HD).code, 'no_machine', 'U2: a former name two machines held is no answer of its own (no match, never a guess)');
+  eq(E.refusalText('renamed', { error: rn.error }), rn.error.slice(0, 300), 'U2: the refusal\'s words are its sentence (the agent reads the new name in it)');
 }
 console.log('THE WORDS CENSUS (poisoned names — attack 23)');
 const POISON = /SECRET-NAME|SECRET-GROUP|claude:SECRET/;

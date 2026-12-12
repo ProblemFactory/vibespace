@@ -1,7 +1,7 @@
 // Sidebar "Mounts" tab — rclone S3 mounts + share minting (collaboration P1).
 // Third tab next to Folders | Groups: my-storage card (env-provisioned),
 // mount list with live status, share-a-folder minting, import-a-link.
-import { createModalShell, showToast, showConfirmDialog, showContextMenu, copyText, escHtml, hostStateChip, getInstanceUrl, fetchJson, hostsHeldWords } from './utils.js';
+import { createModalShell, showToast, showConfirmDialog, showInputDialog, showContextMenu, copyText, escHtml, hostStateChip, getInstanceUrl, fetchJson, hostsHeldWords } from './utils.js';
 import { protoChip } from './sidebar-rail.js'; // http/https/tcp chip (override menu = this._portProtoMenu, same prototype)
 import { pluginProvides, relayRefusalWords } from './plugins-ui.js'; // the ONE relay probe (declared capability); a relay refusal's words (B-1217)
 import { t as tr, tc, deviceLocale, resolveLang } from './i18n.js'; // sidebar cluster convention: local `t` is pervasively a task var (verify-r5 A1: + the device's locale for a time)
@@ -293,6 +293,13 @@ export function installSidebarMounts(Sidebar) {
         // (coalesced, single-flight) — never a whole refetch and redraw per pushed frame
         if (msg.type === 'host-last-run' && msg.hostId) this._patchHostLastRun(msg.hostId, msg.lastRun || null);
         if ((msg.type === 'mounts-updated' || msg.type === 'machine-mounts-updated' || msg.type === 'hosts-updated') && this._activeTab === 'mounts') this._renderMountsSoon();
+        // THE MACHINE RENAME (主开发 r11346 U2): every page, ON ANY TAB, reads the machines list again at a hosts change (the pickers, the
+        // Location filter, the folder labels read it — the workbench keeps a copy for the page's life otherwise); a RENAME also asks the
+        // session list again at once, its rows' names being read from the record by id (U1)
+        if (msg.type === 'hosts-updated') {
+          if (this._activeTab !== 'mounts') { this._hostsData = null; this._ensureHostsData?.(); }
+          if (msg.renamed) this.refresh?.();
+        }
         // vscode-style port discovery: a machine started listening on a new
         // port — offer it (the 🔌 dialog on its row forwards/publishes it)
         if (msg.type === 'machine-ports-new' && Array.isArray(msg.ports) && msg.ports.length) {
@@ -1261,6 +1268,33 @@ export function installSidebarMounts(Sidebar) {
       return row;
     },
 
+    // THE MACHINE RENAME (主开发 r11346 U2): the house one-field dialog — its validate refuses inline what the page can see (empty, past
+    // 60 characters, a control character, a name another machine of the list holds); the ONE door (PATCH /api/hosts/:id) answers after
+    // the store's write is on disk. A refusal it gives after the dialog closed (a name taken meanwhile, a held list) is said by a toast
+    // (the house dialog's validate is synchronous). A paired device keeps its pairing id — said in the field's label.
+    async _renameHost(h) {
+      const isDial = h.transport === 'dial';
+      const others = new Set((this._hostsData?.hosts || []).filter((x) => x && x.id !== h.id).map((x) => x.name));
+      const takenWords = (n) => tr('A machine named “{name}” already exists — pick another name.', { name: n });
+      const name = await showInputDialog({
+        title: tr('Rename “{name}”', { name: h.name || h.id }),
+        label: isDial && h.deviceId ? tr('Name (the device keeps its pairing id “{id}”)', { id: h.deviceId }) : tr('Name'),
+        value: h.name || '', confirmText: tr('Rename'),
+        validate: (v) => {
+          const n = String(v == null ? '' : v).trim();
+          if (!n) return tr('Give the machine a name');
+          if ([...n].length > 60) return tr('A machine’s name is at most 60 characters');
+          if (/[\u0000-\u001f\u007f]/.test(n)) return tr('A machine’s name holds no control character');
+          return others.has(n) ? takenWords(n) : '';
+        },
+      });
+      if (name == null) return;
+      try {
+        const r = await api(`/api/hosts/${encodeURIComponent(h.id)}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+        if (r && r.changed) showToast(tr('Renamed to “{name}”', { name: r.name }), { type: 'success' });
+      } catch (e) { showToast(e && e.code === 'host-name-taken' ? takenWords(String(name).trim()) : (e && e.message) || String(e), { type: 'error' }); }
+    },
+
     // ONE row builder for every machine (B-f3e8): transport ssh (default) or
     // dial. Status source differs (ssh = probe result, dial = live dialed-in
     // link), actions differ only where a capability genuinely differs (dial
@@ -1296,7 +1330,7 @@ export function installSidebarMounts(Sidebar) {
       top.className = 'mounts-row-top mounts-host-top'; // naive-user N-row: wraps its 8 actions under the name (style.css)
       top.innerHTML = `
         <span class="mounts-dot mounts-dot-${dot}" title="${escHtml(dotTip)}"></span>
-        <b class="mounts-name" title="${escHtml(nameTip)}">${escHtml(h.name)}</b>
+        <b class="mounts-name" title="${escHtml(nameTip)}">${escHtml(h.name)}</b>${isDial && h.deviceId && h.deviceId !== h.name ? ` <span class="mounts-typetag" title="${escHtml(tr('The device keeps the id it was paired with; its own words say this id'))}">${escHtml(tr('pairing id {id}', { id: h.deviceId }))}</span>` : ''}
         ${badge}${elevBadge}`;
       // The auto-probe can take up to 10s (fresh ssh) — during it the grey dot
       // was indistinguishable from "never tested / dead machine". Say checking.
@@ -1401,6 +1435,7 @@ export function installSidebarMounts(Sidebar) {
         // lane exit-see-whole (design 013 piece 1c): the machine's command list ONE click from its row (it was two deep, under the exit door)
         ibtn(MI.list, tr('Commands run on {machine}', { machine: h.name }) + '…', async () => { openExitRunsDialog(this.app, { hostId: h.id, name: h.name }); }),
         ibtn(MI.termNew, isDial ? tr('New session on this device') : 'New session on this host', () => { this.app.showNewSessionDialog?.({ hostId: h.id, hostName: h.name }); }),
+        ibtn(MI.pencil, isDial ? tr('Rename this device') : tr('Rename machine'), () => { this._renameHost(h); }),   // the machine rename (主开发 r11346 U2): the house dialog, one store act
         ibtn(MI.cross, isDial ? tr('Unpair (the device can no longer dial in)') : 'Remove host', async () => {
           // B-dfaf's cure round (r6092 (e)): the unpair removes this hub's drives on a Windows machine (net use /delete /y closes the files open there) — said before
           const winDrives = (this._machineMountsData || []).filter((x) => x.hostId === h.id && x.dir === 'push' && x.method === 'net-use' && /^[A-Z]:$/.test(String(x.mountpoint || ''))).map((x) => x.mountpoint);
