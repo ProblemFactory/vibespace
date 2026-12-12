@@ -13,17 +13,22 @@
 // derived token is RED), --why says ✓ / ✗ / ◇ · §6 the sentinel's census — the tree's GET routes against
 // scripts/fixtures/boot-sentinel-gets.json (CONTROL: a new GET is RED, a dead row is RED) and its two judges.
 // `node scripts/test-reach-model.mjs --table` also prints the three train ranges the design measured, old → new.
+// B-7e49 (主开发 r11353): §4's RED CONTROL (without the hub rule a utils.js change reaches fewer booting suites) runs in the heavy
+// twin test-reach-model-reds, moved word for word; both read REPO, the counts, ok, the heavy suites and the reach context from the
+// one world scripts/reach-model-world.mjs. This file still goes red in the fast tier: §1's RED «a probe by count alone», §4's hub
+// rule over its planted graph (19 importers make no hub), §5's CONTROLs and §6's.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this suite runs on a temp home of its own before any of its code
 import * as RM from './reach-model.mjs';
 import { SUITES, affectedSuites, reachContext } from './ci.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { REPO, pass, fail, ok, heavy, rc } from './reach-model-world.mjs';   // THE ONE WORLD of the suite and its heavy twin (B-7e49, 主开发 r11353)
 // B-1279 (主开发 r9481, lane bl-ci): a PLANT's start is BUILT AT RUN TIME FROM PIECES, so this file's text holds no start
 // (scripts/test-start-scrub-debt.mjs); every planted text passes plantText(), and their digest is printed at the end — the same
 // before and after the rebuild (a plant that lost a character by it is seen)
@@ -31,19 +36,14 @@ const PLANT_SPAWN = ['sp', 'awn'].join('');
 const PLANTED_TEXTS = [];
 const plantText = (t) => { PLANTED_TEXTS.push(t); return t; };
 const plantDigest = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // the §47 passport word, built from parts: a stub suite that drives a page says it, and THE TIER RULE reads this file too
 const PASSPORT = ['ONBOARDED', 'SOURCE'].join('_');
 const GIT_ENV = gitEnvFrom(process.env);
-let pass = 0, fail = 0;
-const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? '\n      ' + String(e).slice(0, 600) : '')); } };
 const tmpDirs = [];
 const mktmp = (tag) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), `vs-reach-${tag}-`)); tmpDirs.push(d); return d; };
 const git = (root, args) => { const r = spawnSync('git', ['-C', root, ...args], { encoding: 'utf-8', env: GIT_ENV }); if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${(r.stderr || '').trim()}`); return (r.stdout || '').trim(); };
 const sel = (a) => a.selected.map((s) => s.name).sort().join(',');
 try {
-const heavy = SUITES.filter((s) => s.tier === 'heavy');
-const rc = reachContext({ suites: heavy, root: REPO });
 const byName = (n) => heavy.find((s) => s.name === n);
 
 // ── §1 THE TOKEN DERIVATION (three real suites) ─────────────────────────
@@ -168,14 +168,6 @@ console.log('\n§4 the hubs (derived by count)');
   ok(gateOf(h.has('src/lib/hub.js')) && !h.has('src/lib/almost.js') && gateOf(h.has('src/lib/table.js')) && verdictOf(h.has('src/deep.js')), `${RM.HUB_MIN} src/lib importers make a hub, ${RM.HUB_MIN - 1} do not; what a hub imports (transitively) is on every page too`);
   const real = [...rc.hubs].filter(([, w]) => /importers/.test(w)).map(([f]) => f.replace('src/lib/', '')).sort();
   ok(verdictOf(['i18n.js', 'utils.js', 'icons.js', 'window-types.js'].every((f) => real.includes(f))), `the real hubs (by count): ${real.join(' ')}`);
-  // RED CONTROL: without the hub rule (min = ∞) a utils.js change selects FEWER suites — the rule is what reaches every page
-  const S = heavy;
-  const withHub = affectedSuites({ range: 'x..y', suites: S, root: REPO, changed: ['src/lib/utils.js'] }).selected.length;
-  const noHub = RM.attribution('src/lib/utils.js', { textOf: (f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf-8'); } catch { return ''; } }, importersOf: () => [], hubs: new Map(), types: rc.registry.types, roots: rc.roots, sharedCls: rc.sharedCls });
-  const booting = S.filter((s) => !s.always && rc.suite(s).boots && !rc.own(s, 'src/lib/utils.js'));
-  const hitNoHub = booting.filter((s) => RM.reachVerdict(rc.suite(s), 'src/lib/utils.js', noHub).hit).length;
-  const hitHub = booting.filter((s) => rc.verdict(s, 'src/lib/utils.js').hit).length;
-  ok(hitNoHub < hitHub && withHub >= hitHub, `CONTROL: without the hub rule src/lib/utils.js reaches ${hitNoHub} booting suites, with it ${hitHub} (every browser suite) — removing the rule is RED`);
 }
 
 // ── §5 THE RAILS (a stub repository, the real wiring) ──────────────────
