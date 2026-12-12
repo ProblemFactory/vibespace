@@ -7942,6 +7942,10 @@ class ChatView {
       const missedFrames = attachFrame.sinceSeq !== undefined && !(msg.slab === 'held' && Array.isArray(msg.replay));
       if (missedFrames && (epochChanged || this._resetPending)) this._connNoticeOwed = true;
       else this._connNotice?.answered(missedFrames);
+      // 主开发 r11400 (G4 points 5 and 6): only an answer AS A RESUME (the held rung below, its replay applied there) judges the sends
+      // the connection lost; any other answer (a hub restart's new epoch, a reset, a rebuild, a lagged or poisoned view) leaves them
+      // waiting as before
+      if (!(!epochChanged && !this._resetPending && msg.slab === 'held' && Array.isArray(msg.replay))) this._chatInput?.dropDoubt?.();
       if (epochChanged || this._resetPending) {
         // STAGGERED (2.338.0): after a server restart EVERY chat window used
         // to wipe + re-render its 50-message tail in the same tick — N
@@ -8048,6 +8052,7 @@ class ChatView {
     let applied = 0, skipped = 0, failed = 0;
     for (const op of msg.replay) {
       if (!op || op.type !== 'msg' || op.sessionId !== this.sessionId) { skipped++; continue; }
+      if (op.op === 'create' && op.message && op.message.webuiMsgId) this._chatInput?.sentLanded?.(op.message.webuiMsgId);   // 主开发 r11400: a replayed send lands as a live one does
       if (have != null && typeof op.seq === 'number' && op.seq <= have) { skipped++; continue; }
       // a failing op poisons the watermark inside _onOp (never advanced past
       // it); the rest still apply — later cards are real — and the NEXT attach
@@ -8059,8 +8064,19 @@ class ChatView {
       if (msg.normEpoch) this._seqEpoch = msg.normEpoch;
     }
     try { this._trace('reattach:held', { applied, skipped, failed, opSeq: msg.opSeq, poisoned: this._seqPoisoned ? 1 : 0 }); } catch { }
+    this._judgeLostSends(msg);   // 主开发 r11400: the replay is applied — what it did not land, and no queue row holds, was not taken
     if (msg.isStreaming) this._onServerStreamLabel(msg.streamingLabel || t('thinking...'), msg.streamingKind || null);
     else this._hideTyping();
+  }
+
+  /** 主开发 r11400 (G4 points 5 and 6): THE SENDS THE CONNECTION LOST, at a resume whose replay is applied — a kept send the replay
+   *  did not land, that stands in no row of the attach's own queue and that this socket did not send at its reopen was NOT TAKEN:
+   *  given back ONCE through the refusal's road (its pictures to the tray — or waiting for an open edit — said in its words) */
+  _judgeLostSends(msg) {
+    const ci = this._chatInput;
+    if (!ci || typeof ci.judgeLostSends !== 'function') return;
+    const queued = new Set((Array.isArray(msg.queue) ? msg.queue : []).map((r) => (r && r.msgId ? String(r.msgId) : null)).filter(Boolean));
+    for (const id of ci.judgeLostSends({ queued, reopened: this.ws?.reopenedIds?.() || new Set() })) this._giveRefusedBack({ msgId: id, code: 'not-taken' });
   }
 
   /** The server cut this socket for this session (`lagged`, perf lane chunk D):

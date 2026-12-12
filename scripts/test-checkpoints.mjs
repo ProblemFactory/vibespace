@@ -45,6 +45,9 @@
 //   §9 also (主开发 r11325): G1 a send whose write failed leaves nothing that says it went (the real sender; RED this tip's order);
 //      G2 one test of a scoped refusal on both sides (RED this tip's count); G3 a refused press never reads as a «message», for each
 //      reason with the hub's own words; pictures given back alone say where they are (REDS this tip's words)
+//   §9 also (主开发 r11400, G4 points 5 and 6): the sends the connection lost, judged at a resume once its replay is applied — landed,
+//      queued, held by the socket, a press: kept; the rest given back once in G3's words; no drop or another answer: nothing judged
+//      (REDS: the give-back before the replay; the queue row not read; the socket's held sends not read; the doubt kept)
 import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1313,6 +1316,48 @@ say('— §9 the page\'s door');
     const tipCI = liftText(anchored(CIT, "    return put === 'none' && pics ? ((this._editingQueueId || this._pendingEdit) ? 'pictures-waiting' : 'pictures') : put;", "    return put === 'none' && pics ? 'restored' : put;", "this tip's put"), '  putBack(text) {', '  setDisconnected(disconnected) {', ciDeps);
     const par = paScenes(tipCI);
     ok(par.every(([, , r]) => r.put === 'restored' && r.said.length === 1 && /back in the box/.test(r.said[0]) && !/pictures/.test(r.said[0])), `RED (this tip): pictures given back alone read «back in the box» — the box empty, where the pictures are unsaid (${J(par.map(([e, k, r]) => [e, k, r.said[0]]))})`);
+    // ── 主开发 r11400 (G4 points 5 and 6): THE SENDS THE CONNECTION LOST, JUDGED AT A RESUME ──
+    // THE SCENE, every piece the real one: ChatInput's connection-lost road and its judgement (lifted with setDisconnected), chat-view's
+    // _applyHeldResume + _judgeLostSends (lifted) over the view's own give-back road (V), src/lib/ws.js's reopen note (lifted). Six
+    // sends kept when the socket dies: mL landed by the resume's replay, mQ in a row of the attach's queue, mR held by the socket and sent
+    // at its reopen, mN (pictures only — its words went back at the drop) and mW (its words kept: the box held text) not taken, mA a press
+    const HRT = (text) => new Function('t', `return class { ${sl(text, '  _applyHeldResume(msg) {', '  /** The server cut this socket for this session')} }`)(T);
+    const WSR = (text) => new Function(`${sl(text, '/** The send id of a held wire frame', '\nclass WsManager {')}\nreturn class { ${sl(text, '  _noteReopen() {', '  _noteSent(m) {')} };`)();
+    const DROPLINE = (text) => text.split('\n').find((l) => l.includes('this._chatInput?.dropDoubt?.()')) || '';
+    const lostScene = ({ CIc = dlClass(CIT), HR = HRT(CVT), WS = WSR(WSJ), drop = true, other = false, dropLine = DROPLINE(CVT) } = {}) => {
+      const b = fresh(CIc, 'my new words'); b._element = { classList: { toggle() { } } }; b.hideTyping = () => { };
+      for (const [id, e] of [['mL', { text: '', attachments: [{ base64: 'PL' }] }], ['mQ', { text: '', attachments: [{ base64: 'PQ' }] }], ['mR', { text: '', attachments: [{ base64: 'PR' }] }], ['mN', { text: '', attachments: [{ base64: 'PN' }] }], ['mW', { text: 'W words', attachments: [{ base64: 'PW' }] }], ['mA', { text: '', attachments: [], action: true }]]) b._sentAwaiting.set(id, e);
+      if (drop) b.setDisconnected(true);
+      const sock = new WS(); sock.pending = [JSON.stringify({ type: 'chat-input', sessionId: 'sess-1', text: 'r', msgId: 'mR' }), JSON.stringify({ type: 'attach', sessionId: 'sess-1' }), 'not a frame']; sock._noteReopen();
+      const v = Object.assign(new HR(), { sessionId: 'sess-1', _chatInput: b, ws: sock, _resetPending: false, _seqEpoch: 'e1', _lastSeq: 5, _normEpoch: 'e1', _seqPoisoned: false,
+        _onOp() { }, applyStatus() { }, _applyLiveMeta() { }, _trace() { }, _onServerStreamLabel() { }, _hideTyping() { }, _giveActionsBack() { }, _giveRefusedBack: V.prototype._giveRefusedBack, _sayRefusedSend: V.prototype._sayRefusedSend });
+      const resume = { type: 'attached', sessionId: 'sess-1', slab: 'held', replay: [{ type: 'msg', op: 'create', sessionId: 'sess-1', seq: 6, message: { id: 'u9', role: 'user', webuiMsgId: 'mL' } }], queue: [{ msgId: 'mQ', text: 'q' }], opSeq: 6, normEpoch: 'e1', isStreaming: false };
+      said.length = 0;
+      if (other) new Function('epochChanged', 'msg', dropLine).call(v, true, { type: 'attached', sessionId: 'sess-1', normEpoch: 'e2', messages: [] });   // a hub restart's answer first
+      new Function('epochChanged', 'msg', dropLine).call(v, false, resume);
+      v._applyHeldResume(resume);
+      return { said: said.map((x) => x[0]), tray: tray(b), box: b._textarea.value, kept: [...b._sentAwaiting.keys()].sort().join() };
+    };
+    const NOT_SENT_PICS = 'Your message was not sent; its pictures are back in the tray.', NOT_SENT_FRONT = 'Your message was not sent; it is back in the box, in front of what you typed since.';
+    const lp = lostScene();
+    ok(J(lp) === J({ said: [NOT_SENT_PICS, NOT_SENT_FRONT], tray: 'PN,PW', box: 'W words\n\nmy new words', kept: 'mA,mQ,mR' }),
+      '§9 r11400 G4 (5)(6): after an attach answered AS A RESUME, its replay applied — the send the replay carried LANDS (mL, nothing said); one in a row of the attach\'s queue (mQ) and one the socket held and sent at its reopen (mR) wait for their answer; a press (mA) is not judged; the two NOT TAKEN come back ONCE — pictures to the tray, said in G3\'s words, and words the drop could not put back land in front of what was typed since', J(lp));
+    const lp0 = lostScene({ drop: false }), lp2 = lostScene({ other: true });
+    ok(J(lp0) === J({ said: [], tray: '-', box: 'my new words', kept: 'mA,mN,mQ,mR,mW' }) && J(lp2) === J(lp0),
+      '§9 r11400: no drop, no judgement (a hidden view\'s resume on a live socket gives nothing back — the replay still lands mL); and a hub restart\'s answer (a new epoch) drops the doubt — the entries wait as before, a later resume judges nothing', J({ lp0, lp2 }));
+    const wsr = new (WSR(WSJ))(); wsr.pending = [JSON.stringify({ type: 'chat-input', sessionId: 's', text: 'x', msgId: 'm-held' }), JSON.stringify({ type: 'attach', sessionId: 's' }), '{broken']; wsr._noteReopen();
+    ok(J([...wsr.reopenedIds()]) === J(['m-held']) && /this\.ws\.onopen = \(\) => \{\n\s*this\._noteReopen\(\);[^\n]*\n[\s\S]*?this\._notifyState\(true\);\n\s*for \(const m of this\.pending\)/.test(WSJ),
+      '§9 r11400 (a): the socket notes the sends it held while closed BEFORE its reopen\'s state notice and flush — only a chat-input\'s id, nothing else held', J([...wsr.reopenedIds()]));
+    const JUDGE = "    this._judgeLostSends(msg);   // 主开发 r11400: the replay is applied — what it did not land, and no queue row holds, was not taken\n";
+    const early = lostScene({ HR: HRT(anchored(anchored(CVT, JUDGE, '', 'the judgement after the replay'), "    for (const op of msg.replay) {\n", JUDGE + "    for (const op of msg.replay) {\n", 'the judgement before the replay')) });
+    ok(early.tray === 'PL,PN,PW' && early.said.length === 3, `RED (the give-back before the replay is applied): the send the replay carries is given back too — its pictures in the tray while its message stands sent (${J(early)})`);
+    const QLINE = "    const queued = new Set((Array.isArray(msg.queue) ? msg.queue : []).map((r) => (r && r.msgId ? String(r.msgId) : null)).filter(Boolean));\n";
+    const noQueue = lostScene({ HR: HRT(anchored(CVT, QLINE, "    const queued = new Set();\n", 'the queue row not read')) });
+    ok(noQueue.tray === 'PQ,PN,PW' && noQueue.kept === 'mA,mR', `RED (the queue row not read): the send the wrapper holds is given back while it waits to run (${J(noQueue)})`);
+    const noReopen = lostScene({ HR: HRT(anchored(CVT, "ci.judgeLostSends({ queued, reopened: this.ws?.reopenedIds?.() || new Set() })", "ci.judgeLostSends({ queued, reopened: new Set() })", 'the reopen not read')) });
+    ok(noReopen.tray === 'PR,PN,PW' && noReopen.kept === 'mA,mQ', `RED (the socket's held sends not read): a send that reached the hub over the new connection is given back too (${J(noReopen)})`);
+    const noDrop = lostScene({ other: true, dropLine: '' });
+    ok(noDrop.said.length === 2, `RED (another answer keeps the doubt): after a hub restart's answer, a later resume gives back sends the old hub may have taken (${J(noDrop)})`);
     // THE EDIT CANCELLED after a stash: the refused words come back into the box with the person's draft (the edit's own cancel, lifted)
     const cancelLaw = (text) => { const C2 = new Function('saveDraft', 'landDraftPrepend', 'PUTBACK_SEP', 'document', 't', 'showToast', `return class { ${sl(text, '  putBack(text) {', '  setDisconnected(disconnected) {')} ${sl(text, '  _cancelQueueEdit({ silent = false, keepPics = false } = {}) {', '  /** Move a row one place by KEYBOARD')} }`)(() => { }, QPB.landDraftPrepend, QPB.PUTBACK_SEP, DOC, T, () => { });
       const b = fresh(C2, 'the queued text'); b._editingQueueId = 'q-1'; b._editDraftBefore = 'my draft'; b._renderQueue = () => { }; b._textarea.focus = () => { };

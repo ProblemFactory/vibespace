@@ -22,6 +22,9 @@ function isScopedRefusal(msg) {
   return msg?.scope === 'action' || (!!msg?.code && SCOPED_REFUSAL_CODES.has(msg.code));
 }
 
+/** The send id of a held wire frame (a chat-input), or null — 主开发 r11400 (a) */
+function sentIdOf(m) { try { const d = JSON.parse(m); return d && d.type === 'chat-input' && d.msgId ? String(d.msgId) : null; } catch { return null; } }
+
 class WsManager {
   constructor() {
     this.ws = null; this.handlers = new Map(); this.globalHandlers = []; this.pending = [];
@@ -38,6 +41,7 @@ class WsManager {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     this.ws = new WebSocket(`${proto}//${location.host}/ws`);
     this.ws.onopen = () => {
+      this._noteReopen();   // 主开发 r11400 (a): BEFORE the state notify and the flush — the sends this socket held reach the hub NOW
       this._connected = true;
       // Reconnect after an outage → record how long the client was cut off
       if (this._outageStart) { metric('ws-outage-ms', Date.now() - this._outageStart); this._outageStart = null; }
@@ -82,6 +86,10 @@ class WsManager {
   }
   get connected() { return this._connected; }
   /** row B-e351 (主开发 r10190 (a), r10237 (2)): the LENGTHS of the frames this page sent since it last heard the hub — never their text */
+  /** 主开发 r11400 (a): THE SENDS THIS SOCKET HELD while it was closed (pending) go out at the reopen, over the NEW connection — the
+   *  hub answers them there (a landing or a refusal), so a resume never judges them by silence. Kept until the next reopen */
+  _noteReopen() { this._reopened = new Set(this.pending.map(sentIdOf).filter(Boolean)); }
+  reopenedIds() { return this._reopened || new Set(); }
   _noteSent(m) { const u = this._unheard || (this._unheard = []); u.push(m.length); if (u.length > 32) u.shift(); }
   /** the hub closed this socket: for a frame TOO LARGE (1009) — and only then — a request marked to be sent again whose frame is that
    *  large (REFUSED_MIN, a megabyte: far above any request that carries ids and flags) is STOPPED, never sent again; for text it could not
