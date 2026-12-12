@@ -54,7 +54,7 @@ function editAnchor(text, from, to, file, mode = 'one') {
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
-import { rmWorld, DAY, NOW, world, near, same, tick, EST, STEP, stepper, counting } from './usage-relearn-world.mjs'; // the world and its helpers (shared with test-usage-relearn-cap)
+import { rmWorld, DAY, NOW, world, near, same, tick, EST, STEP, stepper, counting, syncTurnView } from './usage-relearn-world.mjs'; // the world and its helpers (shared with test-usage-relearn-cap)
 import { verdictOf, gateOf } from './lib/check.mjs';
 console.log('§1 THE SLICE — at most ' + STEP + ' pairs a turn; the first slice inside the ask; the fold lands later');
 {
@@ -327,7 +327,7 @@ console.log('§7 THE TAIL READ ONLY ON PROVEN BYTES (round 2, MUST 1)');
 console.log('§8 THE ESTIMATES GO WHEN NEWER RATES LAND (round 2, MUST 2)');
 {
   // commit B's road for the same world at the same instant: one synchronous fold an identity (the slice at Infinity)
-  const bRoad = (w) => { const e = new (w.est.constructor)({ anchorsDir: w.adir, usageHistory: w.uh, resolveIdentity: w.est.resolveIdentity, lagS: 20 }); e.relearnStepLines = Infinity; e.relearnNext = (fn) => fn(); return e; };
+  const bRoad = (w) => { const e = new (w.est.constructor)({ anchorsDir: w.adir, usageHistory: w.uh, resolveIdentity: w.est.resolveIdentity, lagS: 20 }); e.relearnStepLines = Infinity; e.relearnNext = (fn) => fn(); e.relearnTurnView = (keys) => syncTurnView(e, keys); return e; };   // r11467 (3): its turn's view at once
   const members = ['sub-a', 'sub-b', 'sub-c', 'sub-d'];
   const restart = (UE) => {
     const w = world(REPO, { seed: 71, rows: 2000, pairs: [2100, 2100, 2100, 2100], steps: [3, 3, 3, 3] }); // each just over one slice: none lands in its own ask
@@ -404,9 +404,10 @@ console.log('§10 THE REAL SCHEDULER — the event loop makes a pass between eve
   // on a loaded box). The fold's turns are counted (its _foldRun calls: one fold, one call a turn), and a setImmediate probe
   // that re-arms itself counts the loop's passes: on the default scheduler (setImmediate) each check phase runs the probe and
   // the fold's turn once each, so EVERY gap between two turns holds ≥ 1 pass — the timers and I/O completions due run there
-  const scene = async (UE) => {
+  const scene = async (UE, { syncView = false } = {}) => {
     const w = world(REPO, { seed: 79, rows: 2000, pairs: [8000, 300, 120, 400], steps: [1, 30, 60, 20] });
     const est = UE ? new UE({ anchorsDir: w.adir, usageHistory: w.uh, resolveIdentity: w.est.resolveIdentity, lagS: 20 }) : w.est, key = 'email:a@x';
+    if (syncView) est.relearnTurnView = (keys) => syncTurnView(est, keys);   // r11467 (3): the turn's view at once — no I/O of its own between the turns
     est.primeOpts = { syncMaxRows: 1e9 }; est.primeIfCold();
     let passes = 0, on = true; const probe = () => { if (!on) return; passes++; setImmediate(probe); }; setImmediate(probe);
     const at = []; const fr = est._foldRun.bind(est); est._foldRun = (f) => { at.push(passes); return fr(f); };
@@ -421,7 +422,7 @@ console.log('§10 THE REAL SCHEDULER — the event loop makes a pass between eve
   ok(gateOf(r.landed) && r.turns >= want && r.minGap >= 1, `ON COUNTED TURNS (the default setImmediate scheduler): an 8 000-line fold landed in ${r.turns} turns (≥ ${want} = 8 000 ÷ ${STEP}); between every two of them the loop made ≥ ${r.minGap} pass (gaps ${r.gaps}) — no clock in the row`, r);
   const M = mutantCopies('usage-relearn-stepped-nexttick', REPO), src = read('src/usage-estimator.js'), from = '    const next = this.relearnNext || ((fn) => setImmediate(fn));';
   const EM = src.includes(from) ? require(M.write('src/usage-estimator.js', editAnchor(src, from, '    const next = this.relearnNext || ((fn) => process.nextTick(fn));', "src/usage-estimator.js"), 'nexttick')) : null;
-  const R = EM ? await scene(EM.UsageEstimator) : null;
+  const R = EM ? await scene(EM.UsageEstimator, { syncView: true }) : null;   // the red: the turns chain on nextTick, their view handed at once
   ok(!!R && gateOf(R.landed) && R.minGap === 0, `RED: a process.nextTick scheduler ⇒ the fold's ${R && R.turns} turns run with no loop pass between them (gaps ${R && R.gaps})`, R);
 }
 
@@ -498,6 +499,84 @@ console.log('§12 A FOLD THAT THROWS · AN ESTIMATOR LET GO · THE SMALLEST FIRS
     rmWorld(w2); return sm;
   })();
   ok(small !== null && small <= 2 && fc !== null && fc > small + 2, `THE SMALLEST FIRST: asked after a 6 000- and a 3 000-line identity, the 120-line one lands at turn ${small} — the first turn with a budget (the handler's turn spent it); RED first-come: turn ${fc}`, { small, fc });
+}
+console.log('§13 THE RELEARN TURN READS THROUGH ITS VIEW (主开发 r11467 (3), r11549, r11552 (B)) — no anchors file read on the loop by a relearn turn or a sweep\'s step holding its view (an ask\'s open keeps the release\'s road: a named limit)');
+{
+  // the instrument: every SYNCHRONOUS read of an anchors file (fs.readFileSync / openSync / statSync, run-reads' stat) while COUNT.on
+  const fsx = require('fs'), RRm = require(path.join(REPO, 'src/run-reads.js'));
+  const COUNT = { on: false, n: 0, what: [] }, real = { readFileSync: fsx.readFileSync, openSync: fsx.openSync, statSync: fsx.statSync, stat: RRm.stat };
+  const anchorFile = (p) => typeof p === 'string' && path.basename(p).startsWith('anchors-');
+  const note = (fn, p) => { if (COUNT.on && anchorFile(p)) { COUNT.n++; COUNT.what.push(fn); } };
+  fsx.readFileSync = function (p, ...a) { note('readFileSync', p); return real.readFileSync.call(this, p, ...a); };
+  fsx.openSync = function (p, ...a) { note('openSync', p); return real.openSync.call(this, p, ...a); };
+  fsx.statSync = function (p, ...a) { note('statSync', p); return real.statSync.call(this, p, ...a); };
+  RRm.stat = function (p, ...a) { note('RR.stat', p); return real.stat.call(this, p, ...a); };
+  const until = async (cond, ms) => { const t0 = Date.now(); while (!cond()) { if (Date.now() - t0 > ms) return null; await new Promise((r) => setTimeout(r, 5)); } return true; };   // a FACT, its bound a safety net (null past it)
+  const BUDGET = EST.COLD_READ_TURN_BYTES;
+  try {
+    // four identities — 6 000, 6 000, 10 500 and 300 lines of ~440 bytes — FIRST learned, then every file REWRITTEN in place (a repair:
+    // the same bytes, a new inode), so each RE-fold reads its file whole. Asked in one handler they take the release's road (主开发
+    // r11552 (B)): the first two open AT THE ASK inside the turn's cold-read budget (a limit, named in the kb), the other two are
+    // queued — and the TURNS read through their view: a turn's view reads the third whole (about 4.4 MB, past the byte budget) and
+    // holds the fourth's file as a stat only: that fold waits a turn and is read by a later turn's view
+    const w = world(REPO, { seed: 131, rows: 3000, pairs: [6000, 6000, 10500, 300], steps: [1, 1, 1, 20] });
+    const est = w.est, keys = w.IDS.map(([k]) => k), sizes = keys.map((k) => { try { return real.statSync(est._file(k)).size; } catch { return 0; } });
+    // the ledger's load and the epoch's cost prime first (the prime reads the folder once per cost-memo epoch: the census row's own
+    // two sites) and the first learns, outside the count — this section judges the relearn TURNS
+    est.primeIfCold(); const primed = await until(() => !est._ledgerLoading(), 30000);
+    for (const k of keys) est.ratesFor(k);
+    const learnedFirst = await until(() => keys.every((k) => { const c = est._rateCache.get(k); return c && c.rates && !(est._folds && est._folds.get(k)); }), 30000);
+    for (const k of keys) { const fp = est._file(k), b = real.readFileSync.call(fsx, fp); fsx.rmSync(fp); fsx.writeFileSync(fp, b); est.invalidate(k); }   // a rewrite: a new inode, the cache's proof gone
+    // the turn's LINE budget raised (the seam): a turn reaches past the third fold — its 10 500 lines landed inside the turn — to the
+    // fourth, whose file the view holds as a stat only (the 4 MiB of bytes spent on the third): the fourth waits, read by the next turn
+    est.relearnStepLines = 50000;
+    let turns = 0; const cold = [], lacked = new Map();
+    const tb = est._turnBody.bind(est); est._turnBody = () => { turns++; cold[turns] = 0; return tb(); };
+    const cs = est._coldSpent.bind(est); est._coldSpent = (b) => { cold[turns] = (cold[turns] || 0) + b; return cs(b); };
+    const vl = est._viewLacks.bind(est); est._viewLacks = (k) => { const r = vl(k); if (r) lacked.set(k, (lacked.get(k) || 0) + 1); return r; };
+    for (const k of keys) est.ratesFor(k);   // the handler: the release's road at the ask (not counted — a named limit)
+    const atAskOpened = keys.filter((k) => est._folds && est._folds.get(k) && est._folds.get(k).steps), queued = keys.filter((k) => !atAskOpened.includes(k));
+    const fourth = keys[3];
+    COUNT.on = true;
+    ok(primed === true && learnedFirst === true && atAskOpened.length >= 1 && queued.includes(fourth),
+      `RE-FOLDS of rewritten files asked in one handler: ${atAskOpened.length} opened AT THE ASK inside the cold-read budget (the release's road, a named limit), ${queued.length} queued for the turns (${queued.join(', ')})`);
+    const settled = await until(() => keys.every((k) => { const c = est._rateCache.get(k); return c && c.rates && !(est._folds && est._folds.get(k)); }), 30000);
+    COUNT.on = false;
+    const fourthLines = est.lines(fourth);
+    const learned = EST.learnRates(fourthLines, { priors: est.priorsFor(fourth), costFn: est._costFn(est.accountIdsFor(fourth)) });
+    const worst = Math.max(0, ...cold.filter((x) => typeof x === 'number'));
+    ok(settled === true && COUNT.n === 0 && (est.viewMisses || 0) === 0 && (lacked.get(fourth) || 0) >= 1 && near(est._rateCache.get(fourth).rates, learned) && worst <= BUDGET + Math.max(...sizes),
+      `THE RELEARN TURNS READ THROUGH THEIR VIEW: ${keys.length} identities (${sizes.map((s) => Math.round(s / 1024) + ' KB').join(', ')}) re-folded in ${turns} turns with NO synchronous read of an anchors file (${COUNT.n}: ${COUNT.what.slice(0, 4).join(' ') || 'none'}), the views missing nothing (${est.viewMisses || 0}); the fourth fold's file held by the view as a stat only waited ${lacked.get(fourth) || 0} turn(s) and was read by a later turn's view — its rates the synchronous learn's; the most a turn read cold ${Math.round(worst / 1024)} KB (the budget ${Math.round(BUDGET / 1024)} KB, at most one file past it)`,
+      { settled, n: COUNT.n, what: COUNT.what.slice(0, 8), lacked: [...lacked], turns });
+    // A SWEEP's STEP HOLDING ITS VIEW: an appended record (the identity stale), its relearn asked inside the step's view — nothing read on the loop
+    const small = keys[3], fp = est._file(small);
+    fsx.appendFileSync(fp, real.readFileSync.call(fsx, fp, 'utf8').trim().split('\n').pop() + '\n'); est.invalidate(small);
+    const v = await est.viewFor(small);
+    COUNT.on = true; COUNT.n = 0; COUNT.what = [];
+    est.withView(v, () => est.ratesFor(small));
+    const stepped = await until(() => !(est._folds && est._folds.get(small)), 30000);
+    COUNT.on = false;
+    ok(stepped === true && COUNT.n === 0, `A SWEEP's STEP holding its view: the stale identity's relearn asked inside it and its turns after — no synchronous read of an anchors file (${COUNT.n}: ${COUNT.what.slice(0, 4).join(' ') || 'none'})`, { stepped, what: COUNT.what.slice(0, 8) });
+    rmWorld(w);
+    // RED: the tip's road — the turn with no view — reads the anchors files on the loop
+    const M = mutantCopies('usage-relearn-stepped-view', REPO), src = read('src/usage-estimator.js');
+    const noView = editAnchor(src,
+      "      if (typeof this.relearnTurnView === 'function') return body(this.relearnTurnView(this._turnKeys()));\n      this._turnView().then(body, () => body({ key: 'relearn-turn', turn: true, files: new Map() }));\n",
+      "      body(null);   // the tip's turn: no view\n", 'src/usage-estimator.js');
+    const EM = require(M.write('src/usage-estimator.js', noView, 'tip-road'));
+    const w2 = world(REPO, { seed: 137, rows: 1500, pairs: [5000, 300, 120, 400], steps: [1, 30, 60, 20] });   // a 5 000-line re-fold: the turns after the ask run
+    const e2 = new EM.UsageEstimator({ anchorsDir: w2.adir, usageHistory: w2.uh, resolveIdentity: w2.est.resolveIdentity, lagS: 20 });
+    e2.primeIfCold(); await until(() => !e2._ledgerLoading(), 30000);   // the prime and the first learns outside the count, as above: the red counts the RE-folds' reads
+    for (const [k] of w2.IDS) e2.ratesFor(k);
+    await until(() => w2.IDS.every(([k]) => !(e2._folds && e2._folds.get(k))), 30000);
+    for (const [k] of w2.IDS) { const fp = e2._file(k), b = real.readFileSync.call(fsx, fp); fsx.rmSync(fp); fsx.writeFileSync(fp, b); e2.invalidate(k); }
+    for (const [k] of w2.IDS) e2.ratesFor(k);   // the handler, outside the count (the release's road on both)
+    COUNT.on = true; COUNT.n = 0; COUNT.what = [];
+    const redSettled = await until(() => w2.IDS.every(([k]) => !(e2._folds && e2._folds.get(k))), 30000);
+    COUNT.on = false;
+    ok(redSettled === true && COUNT.n > 0, `RED (the tip's road: the turn without its view): the same rewritten re-folds' TURNS make ${COUNT.n} synchronous reads of anchors files on the loop (${[...new Set(COUNT.what)].join(', ')})`, { n: COUNT.n });
+    rmWorld(w2);
+  } finally { fsx.readFileSync = real.readFileSync; fsx.openSync = real.openSync; fsx.statSync = real.statSync; RRm.stat = real.stat; COUNT.on = false; }
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
