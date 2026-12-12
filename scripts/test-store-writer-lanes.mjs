@@ -66,9 +66,9 @@ parentPort.on('message', (m) => {
   const kind = m.ev === 'unlink' ? 'unlink' : m.append ? 'append' : 'whole', name = P.basename(m.file), dir = P.dirname(m.file), c = cfgOf(m.file);
   if (m.ev !== 'piece' || m.first) { Atomics.store(S, 0, m.id); note(m.file, { ev: 'begin', kind, name }); }
   if (c.die === kind && fs.existsSync(P.join(dir, 'die'))) { fs.unlinkSync(P.join(dir, 'die')); process.exit(3); }
-  if ((m.ev !== 'piece' || m.last) && c.hold === kind && (!c.holdName || c.holdName === name) && !fs.existsSync(P.join(dir, 'release'))) {
+  if ((m.ev !== 'piece' || m.last) && c.hold === kind && (!c.holdName || c.holdName === name) && !fs.existsSync(P.join(dir, c.releaseOn || 'release'))) {
     fs.writeFileSync(P.join(dir, 'held'), name);
-    for (let k = 0; k < (c.holdTurns || 2000) && !fs.existsSync(P.join(dir, 'release')); k++) Atomics.wait(nap, 0, 0, 5);
+    for (let k = 0; k < (c.holdTurns || 2000) && !fs.existsSync(P.join(dir, c.releaseOn || 'release')); k++) Atomics.wait(nap, 0, 0, 5);
   }
   let err = null, own = null;
   if (m.ev === 'piece') { const r = pieceJob(m, cur, fs); cur = r.cur; if (!r.done) return; err = r.done.err ? { code: r.done.err.code || null, message: r.done.err.message } : null; note(m.file, { ev: 'end', kind, name }); end(m, err, r.done.ms, r.done.own || null); return; }
@@ -319,6 +319,15 @@ parentPort.on('message', (m) => {
     const planted = byRefCallers({ 'src/zz-store.js': "const W = () => require('./store-writer.js');\nW().dirty(f, { produce: () => W().byRef(chunks) });", 'src/lib/zz-pick.js': 'function byRef(ref) { return ref; }\nconst x = byRef(1);' });
     ok(JSON.stringify(planted) === JSON.stringify(['src/zz-store.js']), `⑫ (i) CONTROL: a planted producer handing to the writer is found (${planted.join(', ')}); a bare byRef of src/lib is not the writer's`, planted);
     ok(JSON.stringify(callers) === JSON.stringify(BYREF_PRODUCERS.map((r) => r[0]).sort()), `⑫ (i) every producer handing a list by reference is a row with its promise (${callers.length ? callers.join(', ') : 'none yet'})`, { callers, rows: BYREF_PRODUCERS });
+    // 主开发 r11404 E4 — A WRITE FED IN PIECES CANNOT BE SIDELINED (a thread mid-pieces is never moved aside: sideline refuses l.feed), so no
+    // store that hands its bytes BY REFERENCE may answer at once — each producer's store by name, none in ANSWERING nor declared answers
+    const BYREF_STORES = { 'src/channel-store.js': 'channels-index.write', 'src/hosts.js': 'remote-jsonl.write' };
+    const answeringOf = (wsrc) => { const m = /const ANSWERING = new Set\(\[([\s\S]*?)\]\)/.exec(wsrc); return m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : null; };
+    const piecesAnswer = (wsrc, texts) => { const A = answeringOf(wsrc) || []; return Object.entries(BYREF_STORES).filter(([f, n]) => A.includes(n) || new RegExp(`name: '${n.replace(/\./g, '\\.')}'[^\\n]*answers: true`).test(texts[f] || '')).map(([, n]) => n); };
+    const byrefTexts = Object.fromEntries(Object.keys(BYREF_STORES).map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')]));
+    ok(!!answeringOf(srcW) && answeringOf(srcW).includes('msg-stash.write') && Object.keys(BYREF_STORES).sort().join() === BYREF_PRODUCERS.map((r) => r[0]).sort().join() && piecesAnswer(srcW, byrefTexts).length === 0,
+      `⑫ (i) r11404 E4: no producer of pieces answers at once — its stores (${Object.values(BYREF_STORES).join(', ')}) neither in ANSWERING nor declared answers (a write fed in pieces is never sidelined)`, piecesAnswer(srcW, byrefTexts));
+    ok(JSON.stringify(piecesAnswer(srcW.replace('const ANSWERING = new Set([', "const ANSWERING = new Set(['channels-index.write', "), byrefTexts)) === '["channels-index.write"]', '⑫ (i) r11404 E4 CONTROL: a producer of pieces planted into ANSWERING is found by name');
     // (h) unit 1 on the pieces road, with a recording file system — RED: the sync removed
     const recOf = (file, tmp) => {
       const order = [], fds = new Map(), role = (x) => (String(x) === tmp ? 'temp' : String(x) === file ? 'file' : path.basename(String(x)));
@@ -576,12 +585,12 @@ parentPort.on('message', (m) => {
     // hung.json changed again while sidelined is never written a second time beside it — one job of that file at a time; released, the held
     // write answers and its NEWER state follows (the file's last bytes the newer). RED no sideline: the flush ends only after the hung write
     // ended. RED no sidelined fence (holder blind to a sidelined job): a second job of hung.json begins while the first still hangs.
-    const sideScene = async (SWx, tag, holdTurns = 2000, settleMs = 8000) => {   // the hold ends at <dir>/release (or, for the red that waits it out, by itself after holdTurns); settleMs: the soft wait after the release (a red's verdict needs none of it)
+    const sideScene = async (SWx, tag, holdTurns = 2000, settleMs = 8000, big = false) => {   // big: r11404 E2 — the held answering store a MEGABYTE (it stays on the answer lane since r11371)   // the hold ends at <dir>/release (or, for the red that waits it out, by itself after holdTurns); settleMs: the soft wait after the release (a red's verdict needs none of it)
       const dir = scene(`q2-${tag}`, { hold: 'whole', holdName: 'hung.json', holdTurns }), hung = path.join(dir, 'hung.json'), stash = path.join(dir, 'msg-stash.json'), said = [];
       let T = 0; const clock = () => T;
       const w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND, now: clock });
       try {
-        let v = 1; const produce = () => `{"hung":${v}}`;
+        let v = 1; const PAD = big ? 'x'.repeat(1024 * 1024) : null; const produce = () => (PAD ? `{"hung":${v},"pad":"${PAD}"}` : `{"hung":${v}}`);
         w.dirty(hung, { name: 'hung.write', produce, debounceMs: 0, urgent: true, answers: true });
         await until(() => fs.existsSync(path.join(dir, 'held')), 'the answering store\'s write held by its storage');
         T = 1500;   // PLACED: 1.5 s past the held job's start, frozen
@@ -603,11 +612,44 @@ parentPort.on('message', (m) => {
     };
     const NO_SIDELINE = M12.load('src/store-writer.js', anchored(srcW, '      sidelineFor(l, s, deadline, waitedBy);   // r8104: never behind ANOTHER store\'s hung write on the answer lane\n', '', 'a door behind another store\'s hung write'), 'no-sideline');
     const NO_SIDE_FENCE = M12.load('src/store-writer.js', anchored(srcW, 'const holder = (file) => LANES.find((l) => (l.inflight && l.inflight.name === file) || l.parked.some((j) => j.s.file === file) || (l.sidelined || []).some((x) => x.inflight && x.inflight.name === file)) || null;', 'const holder = (file) => LANES.find((l) => (l.inflight && l.inflight.name === file) || l.parked.some((j) => j.s.file === file)) || null;', 'a sidelined job unfenced'), 'no-side-fence');
-    const [s1q, s0q, sfq] = await Promise.all([sideScene(SW, 'side'), sideScene(NO_SIDELINE, 'no-side', 100), sideScene(NO_SIDE_FENCE, 'no-fence', 2000, 300)]);   // the no-fence red's two jobs of one file never both answer: its soft wait is short (the row's time: lgsl7 read 19.8 s alone, mostly this wait)
+    const [s1q, s0q, sfq, sbq] = await Promise.all([sideScene(SW, 'side'), sideScene(NO_SIDELINE, 'no-side', 100), sideScene(NO_SIDE_FENCE, 'no-fence', 2000, 300), sideScene(SW, 'side-big', 2000, 8000, true)]);   // the no-fence red's two jobs of one file never both answer: its soft wait is short (the row's time: lgsl7 read 19.8 s alone, mostly this wait)
     ok(s1q.settled && s1q.left.length === 0 && s1q.stashEnded && !s1q.hungEnded && s1q.said === 1 && s1q.hungBegunWhileHeld === 1 && s1q.hungDisk === '{"hung":2}' && s1q.order === 'begin end begin end',
       `⑫ (q2) r8104 A HUNG WRITE OF ANOTHER STORE (a placed clock): the stash's flush landed on a fresh thread while hung.json's write still stood (said ${s1q.said}); hung.json changed again stayed fenced (${s1q.hungBegunWhileHeld} job while it hung), then its newer state followed (${s1q.order}: ${s1q.hungDisk})`, s1q);
     ok(s0q.stashEnded && s0q.hungEnded && s0q.said === 0, `⑫ (q2) RED (no sideline): the stash's flush ended only after the hung write had ended (${JSON.stringify(s0q)})`, s0q);
     ok(sfq.hungBegunWhileHeld === 2, `⑫ (q2) RED (no sidelined fence): a second job of hung.json began while the first still hung (${sfq.hungBegunWhileHeld} begun)`, sfq);
+    let bigHung = null; try { bigHung = JSON.parse(sbq.hungDisk || 'null'); } catch { }
+    ok(sbq.settled && sbq.left.length === 0 && sbq.stashEnded && !sbq.hungEnded && sbq.said === 1 && sbq.hungBegunWhileHeld === 1 && !!bigHung && bigHung.hung === 2 && (sbq.hungDisk || '').length > 1024 * 1024 && sbq.order === 'begin end begin end',
+      `⑫ (q2) r11404 E2 THE DOOR BEHIND A MEGABYTE WRITE (a placed clock): another answering store's write of ${((sbq.hungDisk || '').length / 1048576).toFixed(1)} MB held on the answer lane — the stash's flush waited the sideline's second and no more, landed on a fresh thread while it stood (said ${sbq.said}); released, the megabyte write landed after it by itself (its newer state, ${sbq.order})`, { ...sbq, hungDisk: (sbq.hungDisk || '').slice(0, 40) });
+    // (q8) 主开发 r11404 E1 — THE EXIT WRITES A STORE's NEWEST STATE EVEN WHERE AN OLDER JOB OF IT STANDS ON A SIDELINED THREAD. An answering
+    // store's write HELD (the stand-in: until trigger.json is on disk — a store the exit itself writes, so the hold ends INSIDE the exit, by a
+    // fact); a door's flush sidelines it (a placed clock); the store changed again; then the exit: the file holds the NEWEST bytes, nothing of it
+    // left. RED (this tip's last pass: its «failed» set built from every left entry): the older bytes, its sidelined line left. The same for a
+    // store of the first rank (rank 0: the rank-0 pass, then the rest) — it holds today, kept proven
+    const sidelinedExit = async (SWx, tag, { rank0 = false } = {}) => {
+      const dir = scene(`q8-${tag}`, { hold: 'whole', holdName: 'hung.json', releaseOn: 'trigger.json' }), hung = path.join(dir, 'hung.json'), stash = path.join(dir, 'msg-stash.json'), trigger = path.join(dir, 'trigger.json'), said = [];
+      let T = 0; const clock = () => T;
+      const w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND, now: clock });
+      try {
+        let v = 1; const produce = () => `{"hung":${v}}`, opts = () => ({ name: 'hung.write', produce, debounceMs: 0, urgent: true, answers: true, ...(rank0 ? { rank: 0 } : {}) });
+        w.dirty(hung, opts());
+        await until(() => fs.existsSync(path.join(dir, 'held')), 'the answering store\'s write held by its storage');
+        T = 1500;   // PLACED: 1.5 s past the held job's start, frozen
+        w.dirty(stash, { name: 'msg-stash.write', produce: () => '{"a-made-up-conversation":[]}', urgent: true });
+        w.flushSync([stash], { budgetMs: 60000, waitedBy: 'the suite' });   // sidelines hung.json's job (said once)
+        v = 2; w.dirty(hung, opts());   // changed again while its older job stands sidelined
+        w.dirty(trigger, { name: 'trigger.write', produce: () => '{"t":1}', debounceMs: 0, ...(rank0 ? { rank: 0 } : {}) });   // the exit writes it: its landing ends the hold
+        const formed = said.filter((l) => /hung\.write's write has been in flight/.test(l)).length === 1 && !evs(dir).some((e) => e.ev === 'end' && e.name === 'hung.json');
+        w.beginExit();
+        if (rank0) w.exitFlush({ only: 'rank0' });
+        const r = w.exitFlush() || {};
+        return { formed, disk: fs.existsSync(hung) ? fs.readFileSync(hung, 'utf8') : null, left: (r.left || []).filter((x) => x.file === hung).map((x) => x.why) };
+      } finally { try { w.stop(); } catch { } }
+    };
+    const OLD_EXIT = M12.load('src/store-writer.js', anchored(srcW, '      const failedNow = new Set(left.filter((x) => !(x.sidelined && !sideOf(x.file))).map((x) => x.file));', '      const failedNow = new Set(left.map((x) => x.file));', 'the exit\'s last pass with every left entry a failure (this tip)'), 'old-exit');
+    const [x1q, x0q, xrq] = await Promise.all([sidelinedExit(SW, 'exit'), sidelinedExit(OLD_EXIT, 'old-exit'), sidelinedExit(SW, 'exit-rank0', { rank0: true })]);
+    ok(x1q.formed && x1q.disk === '{"hung":2}' && x1q.left.length === 0, `⑫ (q8) r11404 E1 THE EXIT AND A SIDELINED STORE: an answering store changed again while its older job stood sidelined — the exit wrote its NEWEST bytes once that job settled (${x1q.disk}; left ${x1q.left.length})`, x1q);
+    ok(x0q.formed && x0q.disk === '{"hung":1}' && x0q.left.some((y) => /sidelined thread/.test(y)), `⑫ (q8) RED (this tip's last pass): the exit left it — the OLDER bytes on disk (${x0q.disk}), its sidelined line left`, x0q);
+    ok(xrq.formed && xrq.disk === '{"hung":2}' && xrq.left.length === 0, `⑫ (q8) r11404 E1, a store of the FIRST RANK: the rank-0 pass, then the rest — its newest bytes on disk (${xrq.disk}), kept proven`, xrq);
     // (q3) 主开发 r8158 — THE WRITER's OWN OUTCOME FOR A WRITE HELD PAST ITS BOUND (its callers act on these fields). A store's write, posted
     // by its own synchronous flush, is HELD by its storage (PLACED: the stand-in holds held.json's job until <dir>/release); the flush's bound
     // of 1 s runs on a PLACED CLOCK (the writer's own `now`, 100 ms a read — never a real write raced against a real bound). The answer

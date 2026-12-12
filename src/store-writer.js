@@ -179,7 +179,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     s.onS = true;
   }
   /** r7888: the job takes its store's lane, marked where its bytes are made (r11371: no size takes a store off the answer lane) */
-  function laneMark(s, p) { if (s.onS && p && !p.append && !p.rewrite) p.onS = true; return p; }   // r8169 (a should): an append or a rewrite (a copy of ranges) keeps the append lane
+  function laneMark(s, p) { if (s.onS && p && !p.append && !p.rewrite) p.onS = true; return p; }   // r8169 (a should): an append keeps the append lane; a rewrite (a copy of ranges) goes to the writer thread (r11404 E3: laneOf)
   /** 主开发 r8104 (U3b's find) — WHAT BOUNDS ONE STORE's FAILING WRITE FROM HOLDING ANOTHER's. A write that FAILS (a folder gone, a full disk,
    *  a refused folder) ends its job at once and its store backs off (1 s … 60 s): it never takes a turn while in its backoff. A write that
    *  HANGS (a parked storage: the kernel never answers its open, write or rename) held its lane's one thread for as long as the kernel did,
@@ -935,7 +935,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
         left.push({ name: s.name, file: s.file, why: `its write was still held by the storage at the bound (${((now() - (l.inflight ? l.inflight.startedAt : t0)) / 1000).toFixed(1)} s)` }); }
     };
     const writeOne = (s) => {
-      if (sideOf(s.file)) { left.push({ name: s.name, file: s.file, why: `its write is still held by the storage (${((now() - sideOf(s.file).inflight.startedAt) / 1000).toFixed(1)} s, on a sidelined thread)` }); return; }   // r8104: fenced
+      if (sideOf(s.file)) { left.push({ name: s.name, file: s.file, why: `its write is still held by the storage (${((now() - sideOf(s.file).inflight.startedAt) / 1000).toFixed(1)} s, on a sidelined thread)`, sidelined: true }); return; }   // r8104: fenced — r11404 E1: marked, so the exit's last pass writes it once that older job settled
       if (held.has(laneGuess(s)) || now() >= deadline) { left.push({ name: s.name, file: s.file, why: held.has(laneGuess(s)) ? `the ${threadWord(laneGuess(s))} was still held by the storage` : 'the bound was spent' }); return; }
       const since = s.dirtySince;
       s.dirty = false; s.dirtySince = null; s.urgent = false; s.writingVersion = s.version;
@@ -983,12 +983,15 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     // round 6's amend: THE EXIT'S LAST PASS RUNS UNTIL NOTHING IS DIRTY — a store a write's own callback dirtied meanwhile
     // (the channels index's onWritten → the acts compaction) is written too; a store whose write failed here is not
     // retried (named); one still changing after EXIT_ROUNDS more rounds is named as such
+    // 主开发 r11404 E1 — A STORE LEFT ONLY BECAUSE AN OLDER JOB OF IT STOOD ON A SIDELINED THREAD is written by this pass once that job
+    // settled above: its fence entry (`sidelined`) is no failure — kept out of the set, and dropped from the left list when it is written
+    // (a job that never settled keeps its store left, with its true reason: it costs its own store only)
     if (exiting && exited && !names) {
-      const failedNow = new Set(left.map((x) => x.file));
+      const failedNow = new Set(left.filter((x) => !(x.sidelined && !sideOf(x.file))).map((x) => x.file));
       for (let round = 0; round < EXIT_ROUNDS; round++) {
         const more = P.exitOrder([...stores.values()].filter((s) => want(s) && !failedNow.has(s.file)));
         if (!more.length) break;
-        for (const s of more) { tried.add(s.file); writeOne(s); }
+        for (const s of more) { for (let i = left.length - 1; i >= 0; i--) if (left[i].sidelined && left[i].file === s.file) left.splice(i, 1); tried.add(s.file); writeOne(s); }
         for (const x of left) failedNow.add(x.file);
       }
       for (const s of [...stores.values()].filter((x) => want(x) && !failedNow.has(x.file))) left.push({ name: s.name, file: s.file, why: `it changed again during the exit's last pass ${EXIT_ROUNDS + 1} times — its last change is not written` });
