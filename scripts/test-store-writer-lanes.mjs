@@ -532,8 +532,10 @@ parentPort.on('message', (m) => {
     // (msg-stash.write: its doors answer «stored» at once) asks its synchronous flush — it lands on the answer lane's own thread while the
     // held write still stands (counts: nothing left, the stash's job begun and ended, big.json's not ended). RED: one lane for every whole
     // write (no answer lane) — the flush waits behind the held write and is left at its bound, its own job never begun.
-    // THE BOUND: a store of the answer lane whose write passes SMALL_LANE_MAX (1 MiB) leaves it for the writer thread, said once — RED: no bound
-    const answerLane = async (SWx, tag) => {
+    // 主开发 r11371 — THE SIZE IS NO BOUND: the same store's write past 1 MiB, the large store's write STILL HELD on the writer thread, lands
+    // on the answer lane while it stands (counts: landed, its lane S, big.json's job not ended, nothing said); RED (this tip's form, the size
+    // bound back — a store past 1 MiB leaves for W, said once): its flush stands behind the held write and is left at its bound
+    const answerLane = async (SWx, tag, { huge: hugeOn = true, hugeBudgetMs = 600 } = {}) => {   // r11371: the green's bound is wide (it returns at its landing), a red's the leg's own 600 ms
       const dir = scene(`q-${tag}`, { hold: 'whole', holdName: 'big.json' }), big = path.join(dir, 'big.json'), stash = path.join(dir, 'msg-stash.json'), said = [];
       const w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND });
       try {
@@ -544,23 +546,28 @@ parentPort.on('message', (m) => {
         const e0 = evs(dir), laneOfStash = () => (w.stats().find((x) => x.file === stash) || {}).lane || null;
         const out = { left: r.left.map((x) => x.name), written: r.written, stashBegun: e0.some((e) => e.ev === 'begin' && e.name === 'msg-stash.json'), stashEnded: e0.some((e) => e.ev === 'end' && e.name === 'msg-stash.json'),
           bigEnded: e0.some((e) => e.ev === 'end' && e.name === 'big.json'), disk: fs.existsSync(stash) ? fs.readFileSync(stash, 'utf8') : null, lane: laneOfStash() };
+        const huge = 'x'.repeat(1024 * 1024 + 64);   // r11371: the same store's write past 1 MiB, big.json's write STILL HELD
+        if (hugeOn) {
+          w.dirty(stash, { name: 'msg-stash.write', produce: () => huge, urgent: true });
+          const r2 = w.flushSync([stash], { budgetMs: hugeBudgetMs, waitedBy: 'the suite' });   // a BOUND (a red's road returns at it), never a measure
+          const e1 = evs(dir);
+          Object.assign(out, { hugeLanded: r2.written.includes('msg-stash.write'), hugeLeft: r2.left.map((x) => x.name), hugeLane: laneOfStash(), bigEndedAtHuge: e1.some((e) => e.ev === 'end' && e.name === 'big.json'),
+            hugeOnDisk: fs.existsSync(stash) && fs.statSync(stash).size === huge.length, boundSaid: said.filter((l) => /over the answer lane's/.test(l)).length });
+        }
         fs.writeFileSync(path.join(dir, 'release'), '1');
         await until(() => !w.pending(big) && !w.pending(stash), 'both landed after the release');
-        const huge = 'x'.repeat(1024 * 1024 + 64);   // the bound: the same store's write past SMALL_LANE_MAX
-        w.dirty(stash, { name: 'msg-stash.write', produce: () => huge, urgent: true });
-        const r2 = w.flushSync([stash], { budgetMs: 8000, waitedBy: 'the suite' });
-        Object.assign(out, { hugeLanded: r2.written.includes('msg-stash.write'), hugeLane: laneOfStash(), boundSaid: said.filter((l) => /over the answer lane's/.test(l)).length });
         return out;
       } finally { try { w.stop(); } catch { } }
     };
     const ONE_CLASS = M12.load('src/store-writer.js', anchored(srcW, 'const laneOf = (p) => (p && p.onS ? LS : p && p.append ? LA : LW);', 'const laneOf = (p) => (p && p.append ? LA : LW);', 'one lane for every whole write: no answer lane'), 'one-class');
-    const NO_BOUND = M12.load('src/store-writer.js', anchored(srcW, '  function laneMark(s, p) { if (s.onS && p && !p.append && !p.rewrite && p.size > SMALL_LANE_MAX) leaveS(s, p.size); if (s.onS && p && !p.append && !p.rewrite) p.onS = true; return p; }', '  function laneMark(s, p) { if (s.onS && p) p.onS = true; return p; }', 'the answer lane with no size bound'), 'no-bound');
-    const [a1q, a0q, abq] = await Promise.all([answerLane(SW, 'answer'), answerLane(ONE_CLASS, 'one-class'), answerLane(NO_BOUND, 'no-bound')]);
+    // r11371's red: THIS TIP's answer lane (70628e80a), planted back — a store past 1 MiB leaves it for the writer thread, said once
+    const LEAVES = M12.load('src/store-writer.js', anchored(srcW, '  /** r7888: a store whose door answers at once joins the answer lane — r11371: whatever its size, and it never leaves it */\n  function answering(s) {\n    if (!s || s.onS) return;\n    s.onS = true;\n  }\n  /** r7888: the job takes its store\'s lane, marked where its bytes are made (r11371: no size takes a store off the answer lane) */\n  function laneMark(s, p) { if (s.onS && p && !p.append && !p.rewrite) p.onS = true; return p; }', '  const SMALL_LANE_MAX = 1024 * 1024;\n  function answering(s) { if (!s || s.onS || s.offS) return; if ((s.bytes || 0) > SMALL_LANE_MAX) { leaveS(s, s.bytes); return; } s.onS = true; }\n  function leaveS(s, size) { s.onS = false; if (s.offS) return; s.offS = true; say(`[store-write] ${s.name} is ${mbOf(size)}, over the answer lane\'s ${mbOf(SMALL_LANE_MAX)} — written on the writer thread from now on (a synchronous flush of it may wait behind a large write there)`); }\n  function laneMark(s, p) { if (s.onS && p && !p.append && !p.rewrite && p.size > SMALL_LANE_MAX) leaveS(s, p.size); if (s.onS && p && !p.append && !p.rewrite) p.onS = true; return p; }', 'the answer lane with its size bound (this tip)'), 'leaves');
+    const [a1q, a0q, alq] = await Promise.all([answerLane(SW, 'answer', { hugeBudgetMs: 5000 }), answerLane(ONE_CLASS, 'one-class', { huge: false }), answerLane(LEAVES, 'leaves')]);
     ok(a1q.left.length === 0 && a1q.written.includes('msg-stash.write') && a1q.stashEnded && !a1q.bigEnded && a1q.disk === '{"a-made-up-conversation":[]}' && a1q.lane === 'S',
       `⑫ (q) r7888 THE ANSWER LANE: a large store's write HELD on the writer thread; the stash's synchronous flush landed on the answer lane while it still stood (left ${a1q.left.length}, the stash's job ended, big.json's not; lane ${a1q.lane})`, a1q);
     ok(a0q.left.includes('msg-stash.write') && !a0q.stashBegun && !a0q.bigEnded, `⑫ (q) RED (one lane for every whole write): the stash's flush waited behind the held write and was left at its bound, its own job never begun (${JSON.stringify(a0q.left)})`, a0q);
-    ok(a1q.hugeLanded && a1q.hugeLane === 'W' && a1q.boundSaid === 1, `⑫ (q) THE BOUND: the stash's write past 1 MiB went to the writer thread, said once (lane ${a1q.hugeLane}, ${a1q.boundSaid} line)`, a1q);
-    ok(abq.hugeLane === 'S' && abq.boundSaid === 0, `⑫ (q) RED (no bound): the write past 1 MiB stayed on the answer lane, nothing said (lane ${abq.hugeLane})`, abq);
+    ok(a1q.hugeLanded && a1q.hugeLane === 'S' && !a1q.bigEndedAtHuge && a1q.hugeOnDisk && a1q.boundSaid === 0, `⑫ (q) r11371 THE SIZE IS NO BOUND: the stash's write past 1 MiB landed on the answer lane while the large store's write still stood HELD on the writer thread (lane ${a1q.hugeLane}, big.json's job not ended, ${a1q.boundSaid} line said)`, a1q);
+    ok(alq.hugeLeft.includes('msg-stash.write') && !alq.hugeLanded && alq.hugeLane === 'W' && alq.boundSaid === 1, `⑫ (q) r11371 RED (this tip's size bound planted back): the write past 1 MiB left the answer lane for the writer thread, said once, and its flush stood behind the held write — left at its bound (lane ${alq.hugeLane}, left ${JSON.stringify(alq.hugeLeft)})`, alq);
     // (q2) 主开发 r8104 (U3b's find) — A HUNG WRITE OF ANOTHER STORE NEVER HOLDS AN ANSWERING DOOR, on a PLACED CLOCK (the writer's own `now`,
     // set by the leg: r8169's should — the sideline's moment a fact, never a race). A store of the answer lane whose write is HELD by its
     // storage (PLACED: the stand-in holds hung.json's job — until <dir>/release, at most holdTurns); the clock set 1.5 s past that job's

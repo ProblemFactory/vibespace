@@ -66,7 +66,8 @@ const mbOf = (b) => (b >= P.MB ? `${(b / P.MB).toFixed(1)} MB` : `${Math.max(1, 
 const RESTARTS_MAX = 3, RESTART_WINDOW_MS = 3600000;
 /** 主开发 r7888: THE STORES WHOSE DOORS ANSWER «stored» AT ONCE WHILE THE HUB SERVES — each flushed BY NAME by its own door (the census of the
  *  flushSync callers, B-574d; a new such door adds its store's code name here, or declares `answers: true`): the ANSWER LANE writes them,
- *  so their synchronous flush never waits behind a large store's write. Each under SMALL_LANE_MAX, or it leaves for the writer thread */
+ *  so their synchronous flush never waits behind a large store's write — WHATEVER ITS SIZE (主开发 r11371: an answering store never leaves
+ *  the answer lane; a door of one past 1 MiB that left for the writer thread stood behind the channels index's whole rewrite there) */
 const ANSWERING = new Set(['msg-stash.write', 'jobs-notifs.write', 'jobs.write', 'accounts.write', 'hosts.write', 'machine-mounts.write', 'mounts.write',
   'port-forwards.write', 'auto-resume.write', 'task-groups.write', 'api-proposals.write', 'decision-examples.write', 'decision-memo.write', 'decision-usage.write',
   'decision-journal.write', 'browser-bindings.write', 'browser-profiles.write', 'browser-env-cwd.write', 'browser-keeper-records.write', 'browser-lineage-ledger.write',
@@ -145,12 +146,13 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   const lane = (name) => ({ name, worker: null, S: null, posted: 0, inflight: null, mainOnly: false, lastCls: null, restarts: [], parked: [], feed: null });
   // 主开发 r7888 (B-574d U3b) — THE ANSWER LANE: A SYNCHRONOUS FLUSH NEVER WAITS ON A WRITE OF ANOTHER CLASS. S writes the stores whose
   // doors answer «stored» at once — declared (`dirty(file, {answers: true})`), or named in ANSWERING (the stores a door flushes BY NAME
-  // while the hub serves, by their code names) — on its OWN thread, its own job in flight: such a flush waits at most for one small write of its own lane,
-  // never behind a large store that is only ever handed (W) or an append (A). A store joins S once and stays (its order is its lane's;
-  // the fence — one job a file across every lane — keeps it at its one move); a store over SMALL_LANE_MAX never joins, and one whose
-  // write grows past it leaves for W for good, said once. A job's lane is MARKED where its bytes are made (laneMark)
+  // while the hub serves, by their code names) — on its OWN thread, its own job in flight: such a flush waits at most for one write of its own lane,
+  // never behind a large store that is only ever handed (W) or an append (A). A store joins S once and stays, WHATEVER ITS SIZE (主开发 r11371:
+  // the one exception, the size, is out — a store past 1 MiB that left for W stood its door behind the channels index's whole rewrite there);
+  // its order is its lane's, the fence — one job a file across every lane — keeps it at its one move. Another store's long write on S holds
+  // a door at most the sideline's second (SIDELINE_AFTER_MS, sidelineFor); with both sidelines taken (SIDELINE_MAX) the door waits its own
+  // bound. A job's lane is MARKED where its bytes are made (laneMark)
   const LW = lane('W'), LA = lane('A'), LS = lane('S'), LANES = [LW, LA, LS];
-  const SMALL_LANE_MAX = 1024 * 1024;
   const laneOf = (p) => (p && p.onS ? LS : p && p.append ? LA : LW);
   const laneByName = (n) => (n === 'S' ? LS : n === 'A' ? LA : LW);
   const threadWord = (l) => (l === LW ? 'writer thread' : l === LA ? 'append thread' : 'answer thread');
@@ -171,20 +173,13 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   };
   const W = () => require('./store-writer-worker.js');   // writeJob (the main thread's own road uses the SAME code)
 
-  /** r7888: a store whose door answers at once joins the answer lane (never one over its bound: it stays on W, said once) */
+  /** r7888: a store whose door answers at once joins the answer lane — r11371: whatever its size, and it never leaves it */
   function answering(s) {
-    if (!s || s.onS || s.offS) return;
-    if ((s.bytes || 0) > SMALL_LANE_MAX) { leaveS(s, s.bytes); return; }
+    if (!s || s.onS) return;
     s.onS = true;
   }
-  function leaveS(s, size) {
-    s.onS = false;
-    if (s.offS) return;
-    s.offS = true;
-    say(`[store-write] ${s.name} is ${mbOf(size)}, over the answer lane's ${mbOf(SMALL_LANE_MAX)} — written on the writer thread from now on (a synchronous flush of it may wait behind a large write there)`);
-  }
-  /** r7888: the job takes its store's lane, marked where its bytes are made (a job over the bound takes the store off the answer lane) */
-  function laneMark(s, p) { if (s.onS && p && !p.append && !p.rewrite && p.size > SMALL_LANE_MAX) leaveS(s, p.size); if (s.onS && p && !p.append && !p.rewrite) p.onS = true; return p; }   // r8169 (a should): an append or a rewrite (a copy of ranges) keeps the append lane
+  /** r7888: the job takes its store's lane, marked where its bytes are made (r11371: no size takes a store off the answer lane) */
+  function laneMark(s, p) { if (s.onS && p && !p.append && !p.rewrite) p.onS = true; return p; }   // r8169 (a should): an append or a rewrite (a copy of ranges) keeps the append lane
   /** 主开发 r8104 (U3b's find) — WHAT BOUNDS ONE STORE's FAILING WRITE FROM HOLDING ANOTHER's. A write that FAILS (a folder gone, a full disk,
    *  a refused folder) ends its job at once and its store backs off (1 s … 60 s): it never takes a turn while in its backoff. A write that
    *  HANGS (a parked storage: the kernel never answers its open, write or rename) held its lane's one thread for as long as the kernel did,
