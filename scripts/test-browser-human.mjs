@@ -1564,10 +1564,14 @@ ok(gateOf(hs) && hs.browserKey === HL && gateOf(hs.open) && hs.recorded === true
       // row B-456e U1 (主开发 r9826 / r10005, lane bl-vault): the person's word on THE DOUBT (this data folder moved, or a copy) and the
       // person's End of a browser set aside or of a folder's refused holder — the owner's cookie door only (refuseAgentBearer)
       ['POST', '/api/browser/hub-doubt', '/api/browser/hub-doubt', { answer: 'move' }],
+      // row B-456e's merged unit (commit 12eef88cf, lane bl-vault — walked by lane card-door-in-chat, 主开发 r11499): the person's End of a
+      // browser on the list VibeSpace could not prove it started — the owner's door only (refuseAgentBearer); walked with a token of the
+      // list's own shape that names NO entry (`u` + six letters + digits), so even past the guard nothing could be ended and no process signalled
+      ['POST', '/api/browser/unproven/:token/end', '/api/browser/unproven/uabcdef999999999/end', {}],
       ['POST', '/api/browser/profiles/:id/end-held', `/api/browser/profiles/${liveP.id}/end-held`, {}],
     ];
     const table = WALK_H.map(([m, p]) => m + ' ' + p).sort();
-    ok(J(derived) === J(table), `the human-route census: the routes that serve HIS browsing, derived from the routers (${derived.length}), are exactly the walk's table — a new one is RED until it is walked`, { derived, table });
+    ok(J(derived) === J(table), `the human-route census: the routes that serve the person's own browsing, derived from the routers (${derived.length}), are exactly the walk's table — a new one is RED until it is walked`, { derived, table });
     const Rw = M.load('src/routes/browser.js', rb, 'walk-routes', { same: true }); Rw.setup({ keeper: kb, activeSessions: activeB, notice: () => { }, tasksForSession: () => [] }); // the real routes on purpose — the walk's own module state (B-0d3e)
     const TRw = M.load('src/routes/browser-trace.js', rt, 'walk-trace', { same: true }); TRw.setup({ keeper: kb, trace: trace2, activeSessions: activeB, releaseProfile: () => null, unpinProfile: () => null, notice: () => { }, keyForPickedSession: () => null }); // the real trace routes on purpose (B-0d3e)
     const serveW = async (routers) => { const a = express(); a.use(express.json()); for (const r0 of routers) a.use(r0); const s0 = http.createServer(a); servers.push(s0); await new Promise((r) => s0.listen(0, '127.0.0.1', r)); return `http://127.0.0.1:${s0.address().port}`; };
