@@ -1209,6 +1209,9 @@ const HOLDERS_UNREAD = 'The record of moved conversations cannot be read, so thi
 // title (never an id; none ⇒ the untitled words); the page says it in the reader's language (`i18n`)
 const MEMBER_MOVING = 'This is a sub-agent of «{parent}», whose move is not finished: press Switch billing on that conversation to finish it.';
 const MEMBER_MOVING_UNTITLED = 'This is a sub-agent of another conversation whose move is not finished: press Switch billing on that conversation to finish it.';
+// r11423 R2 (d): while the parent's move RUNS now (not a cut row), a press would only answer «in progress» — the words tell none
+const MEMBER_RUNNING = 'This is a sub-agent of «{parent}», which is being moved to another account right now. It can be resumed once that move has ended.';
+const MEMBER_RUNNING_UNTITLED = 'This is a sub-agent of another conversation, which is being moved to another account right now. It can be resumed once that move has ended.';
 function holderOf(backend, id) {
   if (!accountBoundOf(backend)) return null;
   const CH = holdersStore();
@@ -1218,8 +1221,10 @@ function holderOf(backend, id) {
   if (!h) return null;
   if (h.state === 'moving' && h.memberOf) {
     const parent = heldTitleOf(backend, h.memberOf);
-    return parent ? { refuse: MEMBER_MOVING.replace('{parent}', parent), i18n: { key: MEMBER_MOVING, params: { parent } }, code: 'conversation-moving', accountId: h.holder }
-      : { refuse: MEMBER_MOVING_UNTITLED, code: 'conversation-moving', accountId: h.holder };
+    let runs = false; try { const J = require('../server/conversation-move.js').shared(); runs = !!(J && typeof J.isRunning === 'function' && J.isRunning(`${backend || 'claude'}:${h.memberOf}`)); } catch { runs = false; }
+    const [titled, untitled] = runs ? [MEMBER_RUNNING, MEMBER_RUNNING_UNTITLED] : [MEMBER_MOVING, MEMBER_MOVING_UNTITLED];
+    return parent ? { refuse: titled.replace('{parent}', parent), i18n: { key: titled, params: { parent } }, code: 'conversation-moving', accountId: h.holder }
+      : { refuse: untitled, code: 'conversation-moving', accountId: h.holder };
   }
   return h.state === 'moving' ? { refuse: MOVING_NOW, code: 'conversation-moving', accountId: h.holder } : { accountId: h.holder, held: true };
 }

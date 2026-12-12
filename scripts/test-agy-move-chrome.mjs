@@ -15,7 +15,8 @@
 //   — the create states T and the hub takes it;   ⑥ a stopped row on the machine's own login: its switcher ticks the CLI-login line;
 //   ④c r11205 N1: a conversation whose holder account was REMOVED — the resume's own words in Properties and the popover;
 //   ④d r11214 P1: «removed» only once the accounts list has answered with a list (held, not yet answered: no «removed», no select);
-//   ⑪ r11328 7 (D11): a window whose session object is missing — its SPEC names a paired machine — never takes the local move road.
+//   ⑪ r11328 7 (D11) / r11423 M1: a window whose session object is missing — its SPEC names a paired machine — never takes the local move
+//      road, and its restart resumes ON that machine (⑪b: the same for a Claude window: the resume line is every harness's).
 //   ⑩ r11205 N2: the list's poll never waits on a request that does not answer, and an older answer of either kind changes nothing (r11214 P3);
 //   ⑦ M's card repaints when its row's `moving` flips;   ⑨ r11177 K1: the refusal bar of a dead window whose holder cannot
 //   serve names the holder and the way on, no other-account door;   ⑧ through the sidebar's own merge: another harness's stopped row reads as
@@ -298,18 +299,29 @@ const opened9 = await evalJs(`(() => { const d = [...document.querySelectorAll('
 const menu9 = await until(() => evalJs(`(() => { const all = document.querySelectorAll('.context-menu'), m = all[all.length - 1]; return m && m.getClientRects().length ? [...m.querySelectorAll('.context-menu-item')].map((x) => x.textContent.trim()) : null; })()`).catch(() => null), 5000, 100);
 ok(opened9 === true && !!menu9 && menu9.some((x) => /Move T \(new\)/.test(x)), '…and that door opens the billing switcher on this conversation', { opened9, menu9 });
 await evalJs(`(() => { document.querySelectorAll('.context-menu').forEach((m) => m.remove()); const all = window.app._accounts.accounts || []; const i = all.findIndex((x) => x.id === ${JSON.stringify(S.id)}); if (i >= 0 && window.__sWas) all[i] = JSON.parse(window.__sWas); return true; })()`);
-// a conversation of the paired machine this hub holds NO row and NO saved pick for — so no account is ticked as current on either
-// side of the cure, and the press on T always reaches the switch (A would not do: at the red T is A's holder, ticked, and its press is a no-op)
-const PAIRED = 'f00dface-0000-4000-8000-0000000000ff';
-console.log('⑪ r11328 7 (D11): a window whose session object is missing names its machine in its SPEC — a paired machine\'s stopped Antigravity window never takes the local move road');
-const winP = await evalJs(`(() => { const w = window.app.wm.createWindow({ title: 'A paired machine stopped conversation', type: 'chat', openSpec: { backend: 'antigravity', backendSessionId: ${JSON.stringify(PAIRED)}, hostId: 'h-paired-1', cwd: '/' } }); return w && w.id; })()`);
-await evalJs(`(() => { window.__movePosts = []; const f = window.fetch; window.__fetchWas = f; window.fetch = (u, o) => { try { if (String(u).includes('/api/accounts/conversation-move')) window.__movePosts.push(String(u)); } catch { } return f(u, o); }; window.app.showBillingSwitcher(${JSON.stringify(winP)}, { x: 420, y: 260 }); return true; })()`);
-const item11 = await until(() => evalJs(`(() => { const all = document.querySelectorAll('.context-menu'), m = all[all.length - 1]; if (!m) return null; const els = [...m.querySelectorAll('*')].filter((e) => (e.textContent || '').includes('Move T (new)')); const el = els[els.length - 1];   /* the deepest that holds it (document order); its click bubbles to the item */ if (!el) return null; (el.closest('.context-menu-item') || el).click(); return true; })()`).catch(() => null), 10000, 200);
-const seen11 = item11 ? null : await evalJs(`({ win: window.app.wm.windows.has(${JSON.stringify(winP)}), spec: (window.app.wm.windows.get(${JSON.stringify(winP)}) || {})._openSpec || null, menus: [...document.querySelectorAll('.context-menu')].map((m) => (m.textContent || '').slice(0, 300)) })`).catch((e) => e.message);   // what the page held, said when the press found nothing
-const confirm11 = await until(() => evalJs(`document.body.innerText.includes('Move this conversation to “Move T (new)”?')`).catch(() => false), 1500, 100);   // a bounded look: at the red it opens at once
-const posts11 = await evalJs('window.__movePosts.length');
-ok(!!winP && !!item11 && !confirm11 && posts11 === 0, '…its switch to T never opens the move\'s confirm nor posts to the local move route (RED at f77cefb81: only live?.host was read — the move\'s confirm opened)', { winP, item11, confirm11, posts11, seen11 });
-await evalJs(`(() => { if (window.__fetchWas) window.fetch = window.__fetchWas; document.querySelectorAll('.context-menu').forEach((m) => m.remove()); return true; })()`);
+// r11423 M1: the switcher reads a window's machine ONCE and every road out uses it. A paired machine's stopped window (its session object
+// missing, its SPEC naming the machine): the switch never takes the local move road, and its RESTART resumes ON THAT MACHINE. Each
+// conversation here has a saved pick and NO row, so the CLI-login line is not ticked and its press always reaches the switch (a ticked
+// row's press is a no-op: the vacuous form red control T1 caught)
+const PAIRED = 'f00dface-0000-4000-8000-0000000000ff', PAIRED_C = 'f00dface-0000-4000-8000-0000000000cc';
+const restartOn = async (backend, id, login) => {
+  const w = await evalJs(`(() => { const win = window.app.wm.createWindow({ title: 'A paired machine stopped conversation', type: 'chat', openSpec: { backend: ${JSON.stringify(backend)}, backendSessionId: ${JSON.stringify(id)}, hostId: 'h-paired-1', cwd: '/' } }); window.app.sidebar.setSessionConfig(${JSON.stringify(backend)} + ':' + ${JSON.stringify(id)}, { account: ${JSON.stringify(T.id)} }); window.__movePosts = []; window.__resumes = []; const f = window.fetch; window.__fetchWas = f; window.fetch = (u, o) => { try { if (String(u).includes('/api/accounts/conversation-move')) window.__movePosts.push(String(u)); } catch { } return f(u, o); }; window.__resumeWas = window.app.resumeSession; window.app.resumeSession = (...args) => { window.__resumes.push({ id: args[0], hostId: (args[3] || {}).hostId || null, backend: (args[3] || {}).backend || null }); return Promise.resolve(null); }; window.app.showBillingSwitcher(win.id, { x: 420, y: 260 }); return win.id; })()`);
+  const pressed = await until(() => evalJs(`(() => { const all = document.querySelectorAll('.context-menu'), m = all[all.length - 1]; if (!m) return null; const els = [...m.querySelectorAll('*')].filter((e) => (e.textContent || '').trim().startsWith(${JSON.stringify(login)})); const el = els[els.length - 1]; if (!el) return null; el.click(); return true; })()`).catch(() => null), 10000, 200);
+  const moveConfirm = await until(() => evalJs(`document.body.innerText.includes('Move this conversation to')`).catch(() => false), 1500, 100);
+  const restart = await until(() => evalJs(`(() => { const b = [...document.querySelectorAll('button')].filter((x) => x.getClientRects().length && x.textContent.trim() === 'Switch & restart'); const el = b[b.length - 1]; if (!el) return null; el.click(); return true; })()`).catch(() => null), 10000, 200);
+  const resumed = await until(() => evalJs('window.__resumes.length ? window.__resumes[0] : null').catch(() => null), 10000, 100);
+  const posts = await evalJs('window.__movePosts.length');
+  const seen = resumed ? null : await evalJs(`({ menus: [...document.querySelectorAll('.context-menu')].map((m) => (m.textContent || '').slice(0, 300)), buttons: [...document.querySelectorAll('button')].filter((x) => x.getClientRects().length).map((x) => x.textContent.trim()).slice(0, 12) })`).catch((e) => e.message);
+  // it closes what it opened: the window, the menu, the saved pick, the fetch and resume stand-ins
+  await evalJs(`(() => { if (window.__fetchWas) window.fetch = window.__fetchWas; if (window.__resumeWas) window.app.resumeSession = window.__resumeWas; document.querySelectorAll('.context-menu').forEach((m) => m.remove()); try { window.app.sidebar.setSessionConfig(${JSON.stringify(backend)} + ':' + ${JSON.stringify(id)}, {}); } catch { } try { window.app.wm.closeWindow?.(${JSON.stringify(w)}); } catch { } return true; })()`);
+  return { w, pressed, moveConfirm, restart, resumed, posts, seen };
+};
+console.log('⑪ r11328 7 (D11) / r11423 M1: a paired machine\'s stopped Antigravity window — never the local move road; its restart resumes ON that machine');
+const p11 = await restartOn('antigravity', PAIRED, 'Google login');
+ok(!!p11.w && !!p11.pressed && !p11.moveConfirm && p11.posts === 0 && !!p11.restart && !!p11.resumed && p11.resumed.hostId === 'h-paired-1' && p11.resumed.id === PAIRED, '…the switch takes no move road (no move confirm, no post), and «Switch & restart» resumes ON the paired machine — the create\'s machine is h-paired-1 (RED at eed3569cf: no machine, a CLI on THIS machine; at f77cefb81: the move\'s confirm)', p11);
+console.log('⑪b r11423 M1: the same one reading cures the same press for another harness (Claude): its restart resumes on the paired machine');
+const p11b = await restartOn('claude', PAIRED_C, 'CLI login');
+ok(!!p11b.w && !!p11b.pressed && !!p11b.restart && !!p11b.resumed && p11b.resumed.hostId === 'h-paired-1' && p11b.resumed.backend === 'claude', '…a paired machine\'s stopped Claude window: «Switch & restart» resumes on h-paired-1 too (RED at eed3569cf: no machine — the resume line was every harness\'s)', p11b);
 sock.close();
 hub.stop();
 report();

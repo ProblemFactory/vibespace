@@ -1776,8 +1776,9 @@ export function installSessionLifecycle(App, ctx = {}) {
     const savedAcct = !live?.webuiId
       ? this.sidebar?.getSessionConfig?.(`${backend}:${backendSessionId}`)?.account : null;
     // r11128 R5: a stopped conversation of an account-bound harness is on the account that HOLDS it — its list row's (the holder record first)
-    // r11328 7 (D11): a window whose session object is missing (a stopped one) names its machine in its SPEC — a paired machine's stopped
-    // Antigravity window never posts to this hub's local move route
+    // r11328 7 (D11) / r11423 M1: a window whose session object is missing (a stopped one) names its machine in its SPEC — ONE reading of
+    // the window's machine, used by EVERY road out of this switcher: the move (a paired machine's window never posts to this hub's local
+    // move route), the restart's resume (it starts on that machine, every harness alike) and the menu's per-machine rows
     const hostOfSwitch = live?.host || spec.hostId || spec.host || null;
     const heldAcct = !live?.webuiId && accountBound(backend) && !hostOfSwitch ? keptAccountOf(this.sidebar?._allSessions, backend, backendSessionId) : null;
     // r11158 hunt: a row's own accountId is the current one only while the hub runs it — a stopped bound row now keeps its account on the
@@ -1820,7 +1821,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       const name = this.sidebar?.getCustomName?.({ backend, backendSessionId }) || live?.name || spec.name || win?.title || t('Session');
       const cwd = live?.cwd || spec.cwd || '';
       const mode = live?.webuiMode || (win ? (win.type === 'terminal' ? 'terminal' : 'chat') : (this.settings.get('session.defaultMode') || 'chat'));
-      const hostId = live?.host || undefined;
+      const hostId = hostOfSwitch || undefined;   // r11423 M1: the ONE reading of the window's machine — the restart's resume goes there, never this machine by default
       const winBounds = win && this.wm.windows.get(win.id) === win ? this._snapshotWinBounds(win) : undefined;   // the window held (r2355: its id may have changed while the switcher stood open)
       // excludeWebuiId: we KILLED this webui id ourselves — resumeSession's
       // "already open in a live window" shortcut must not trust a stale
@@ -1855,7 +1856,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // enforces this at spawn — but offering the pick here was FAIL-LATE (the
     // user confirmed, the session restarted into an error, and the doomed
     // account was already persisted as the on-resume config; 2.188.0 audit).
-    const rHostId = live?.host || spec.host || null;
+    const rHostId = hostOfSwitch;   // r11423 M1: the menu's machine is the same one reading (spec.hostId too, never one field of the spec alone)
     const rHostName = live?.hostName || rHostId;
     const rTransport = rHostId ? (this.sidebar?._hostsData?.hosts?.find(h => h.id === rHostId)?.transport || 'ssh') : null;
     const shipSubs = !!this.settings.get('accounts.shipSubscriptionToRemote');

@@ -3,7 +3,7 @@
 // THE HAND-OVER CHILD (row B-4373 step two, the memo's unit 7; 主开发 r10991 / r10992, slice 1a «the move a person presses»): it
 // moves ONE stopped Antigravity conversation's OWN files from one account's store to another's, on the hub's word, and says what it
 // did on one line of JSON. Started by the hub through its child starter with PATH and LANG only, bounded by the hub.
-//   node agy-handover.js <CHECK|MOVE|FINISH|WHERE> '<json>'
+//   node agy-handover.js <CHECK|MOVE|FINISH|PLAN|WHERE> '<json>'   (PLAN, r11423 R1: FINISH's check, read-only — its members)
 //   json = { id, from: { account, root, own }, to: { account, root, own }, mark, ids: { wrapper, cli }, waitMs, carried }
 //   (carried = the ids the hub's last landing of it recorded — the second move, r11246; absent = no set)
 //   (root = the account's HOME root; own = the machine's own login, whose root is the hub's own home — no product mark there, r10992)
@@ -34,7 +34,9 @@ const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const STORE = ['.gemini', 'antigravity-cli'];   // the store under an account's root (src/agy-store-fs.js)
 const say = (o) => { try { process.stdout.write(JSON.stringify(SYNC_SAID.length ? { ...o, syncSaid: SYNC_SAID.slice(0, 8) } : o) + '\n'); } catch { } };
 const no = (code, said, extra = {}) => ({ ok: false, code, said, ...extra });
-const lst = (p) => { try { return fs.lstatSync(p); } catch (e) { return e && e.code === 'ENOENT' ? null : { error: (e && e.code) || 'EIO' }; } };
+const lst = (p) => { try { return IO.lstat(p); } catch (e) { return e && e.code === 'ENOENT' ? null : { error: (e && e.code) || 'EIO' }; } };
+/** r11423 R3: the child's own file reads in ONE place, so a leg can plant a standing or a passing error (no second device, no root runner) */
+const IO = { lstat: (p) => fs.lstatSync(p), readdir: (p) => fs.readdirSync(p), read: (p) => fs.readFileSync(p, 'utf8') };
 
 /** the store's folders of one end → { cli, conv, brain } | a refusal; a link anywhere on the way is refused */
 function storeOf(end, mark, { forTarget = false } = {}) {
@@ -51,7 +53,7 @@ function storeOf(end, mark, { forTarget = false } = {}) {
     dir = path.join(dir, seg);
     const s = lst(dir);
     if (s && s.error) return no('io', `a folder of ${end.account}'s store could not be read (${s.error})`);
-    if (s && s.isSymbolicLink()) return no('link', `a folder of ${end.account}'s store is a link`);
+    if (s && s.isSymbolicLink()) return no('store-link', `a folder of ${end.account}'s store is a link`, { end: forTarget ? 'to' : 'from' });   // r11423 R2 (a)
     if (!s && !forTarget) return no('no-store', `${end.account} has no Antigravity store`);
     if (s && !s.isDirectory()) return no('no-store', `${end.account}'s store is not a folder`);
   }
@@ -59,7 +61,7 @@ function storeOf(end, mark, { forTarget = false } = {}) {
   for (const d of [conv, brain]) {
     const s = lst(d);
     if (s && s.error) return no('io', `a folder of ${end.account}'s store could not be read (${s.error})`);
-    if (s && (s.isSymbolicLink() || !s.isDirectory())) return no('link', `a folder of ${end.account}'s store is a link or not a folder`);
+    if (s && (s.isSymbolicLink() || !s.isDirectory())) return no('store-link', `a folder of ${end.account}'s store is a link or not a folder`, { end: forTarget ? 'to' : 'from' });   // r11423 R2 (a)
   }
   if (end.own && !lst(conv)) return no('no-store', 'the machine\'s own login holds no conversations folder');
   return { ok: true, root, cli, conv, brain };
@@ -84,12 +86,15 @@ const RECORD_MAX = 1 << 20;
 const STANDING_ERRNO = new Set(['EACCES', 'EPERM', 'ELOOP', 'ENAMETOOLONG', 'ENOTDIR']);
 const standing = (code) => STANDING_ERRNO.has(String(code || ''));
 /** r11328 (a): a database error of the index that passes (busy, locked, an I/O error, out of memory, interrupted) — by SQLite's primary code */
-const SQLITE_MOMENT = new Set([5, 6, 7, 9, 10]);
-const indexMoment = (e) => !!e && (SQLITE_MOMENT.has(Number(e.errcode) & 0xff) || (typeof e.code === 'string' && /^E[A-Z]+$/.test(e.code) && !standing(e.code)));
+// r11423 R5: SQLITE_CANTOPEN (14) is the MOMENT's too — SQLite reports any failed open so, and a mount's passing I/O failure gives it (a file
+// mode alone that refuses the open is rare here: the hub runs as the store's owner); R6: an older runtime gives no errcode — the message
+const SQLITE_MOMENT = new Set([5, 6, 7, 9, 10, 14]);
+const indexMoment = (e) => !!e && (SQLITE_MOMENT.has(Number(e.errcode) & 0xff) || (typeof e.code === 'string' && /^E[A-Z]+$/.test(e.code) && !standing(e.code))
+  || (e.errcode === undefined && /database is locked|database table is locked|disk I\/O error|unable to open database/i.test(String(e.message || ''))));
 function subagentsOf(st, id) {
   const dir = path.join(st.brain, id, '.system_generated', 'subagents');
   let names = null;
-  try { names = fs.readdirSync(dir); } catch (e) {
+  try { names = IO.readdir(dir); } catch (e) {
     if (e && e.code === 'ENOENT') return { ok: true, ids: [] };
     if (e && standing(e.code)) return no('sub-agent-record-unread', `the list of its sub-agents cannot be read (${e.code}), so it cannot be moved whole`);
     return no('sub-agent-list-failed', `the list of its sub-agents could not be read just now (${(e && e.code) || 'EIO'})`);
@@ -103,7 +108,7 @@ function subagentsOf(st, id) {
     if (!s || s.error) return no('sub-agent-list-failed', `a record of its sub-agents could not be read just now (${(s && s.error) || 'gone while read'})`);
     if (s.isSymbolicLink() || !s.isFile()) return no('sub-agent-record-unread', 'a record of its sub-agents is a link or not a file, so it cannot be moved whole');
     if (s.size > RECORD_MAX) return no('sub-agent-record-unread', 'a record of its sub-agents is too large to be one, so it cannot be moved whole');
-    let text = null; try { text = fs.readFileSync(f, 'utf8'); } catch (e) { return standing(e && e.code) ? no('sub-agent-record-unread', `a record of its sub-agents cannot be read (${e.code}), so it cannot be moved whole`) : no('sub-agent-list-failed', `a record of its sub-agents could not be read just now (${(e && e.code) || 'EIO'})`); }
+    let text = null; try { text = IO.read(f); } catch (e) { return standing(e && e.code) ? no('sub-agent-record-unread', `a record of its sub-agents cannot be read (${e.code}), so it cannot be moved whole`) : no('sub-agent-list-failed', `a record of its sub-agents could not be read just now (${(e && e.code) || 'EIO'})`); }
     let rec = null; try { rec = JSON.parse(text); } catch { return no('sub-agent-record-unread', 'a record of its sub-agents is not a record, so it cannot be moved whole'); }
     const named = String((rec && rec.conversationId) || '').toLowerCase();
     if (named !== m[1].toLowerCase()) return no('sub-agent-record-differs', 'its history names a sub-agent whose own record gives another id, so it cannot be moved whole');
@@ -115,7 +120,7 @@ function subagentsOf(st, id) {
 function listOf(src, dst, id) {
   for (const st of [src, dst]) {
     const b = lst(path.join(st.brain, id));
-    if (b && b.error) return standing(b.error) ? no('sub-agent-record-unread', `a folder of the conversation cannot be read (${b.error}), so it cannot be moved whole`) : no('sub-agent-list-failed', `a folder of the conversation could not be read just now (${b.error})`);
+    if (b && b.error) return standing(b.error) ? no('history-folder-blocked', `a folder of its history cannot be read (${b.error}), so it cannot be moved whole`) : no('sub-agent-list-failed', `a folder of the conversation could not be read just now (${b.error})`);   // r11423 R2 (c)
     if (b && b.isSymbolicLink()) return no('link', 'a folder of the conversation is a link');   // r11328 5: refused BEFORE anything reads through it
     if (b) return subagentsOf(st, id);
   }
@@ -404,11 +409,14 @@ function main() {
     }
     return say({ ok: true, mode, held, unread });
   }
-  if (!['CHECK', 'MOVE', 'FINISH'].includes(mode)) return say({ ...no('bad-mode', 'not a mode of the hand-over'), under: 'unknown' });
+  if (!['CHECK', 'MOVE', 'FINISH', 'PLAN'].includes(mode)) return say({ ...no('bad-mode', 'not a mode of the hand-over'), under: 'unknown' });
   return say(handOver(mode, a));
 }
 /** CHECK / MOVE / FINISH → the answer main() says. `gateOf` is the process gate (a suite hands one that acts inside the wait). */
 function handOver(mode, a, { gateOf = gate } = {}) {
+  // r11423 R1: PLAN = FINISH's own check and verdict, read-only (no gate, no rename): its members, so the hub tests them live before a
+  // FINISH of a row that names none (a row 2.369.442 wrote); its refusal is FINISH's own, and the hub places it as FINISH's
+  if (mode === 'PLAN') { const c0 = check(a); const v0 = verdictOf('FINISH', c0, false); if (v0) return { ...v0, mode: 'PLAN' }; return { ok: true, mode: 'PLAN', ids: membersOf(c0), under: c0.under }; }
   const c = check(a);
   const v = verdictOf(mode, c, false);
   if (v) return v;
@@ -451,4 +459,4 @@ function verdictOf(mode, c, afterGate) {
   return null;
 }
 if (require.main === module) main();
-module.exports = { check, walk, subagentsOf, carriedOf, parentOf, stateOf, underOf, storeOf, presentIn, alive, handOver, moveFrom, verdictOf, ID_RE, STORE };
+module.exports = { IO, standing, indexMoment, listOf, check, walk, subagentsOf, carriedOf, parentOf, stateOf, underOf, storeOf, presentIn, alive, handOver, moveFrom, verdictOf, ID_RE, STORE };
