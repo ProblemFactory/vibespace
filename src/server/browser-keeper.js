@@ -9467,28 +9467,41 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     for (const p of reg.profiles.filter((x) => isEph(x) && x.owner.id === handle)) retireEphemeral(p.id, 'child handle dropped').catch(() => { });
     return true;
   }
+  // B-574d family (2) (主开发 r11373 / r11374, lane bl-vault): THE KEEPER's TWO AUDIT FILES — the conversations' data/browser-audit.jsonl
+  // (one line a browser command of every agent: the CLI posts after each) and the linked VibeSpaces' data/browser-peer-audit.jsonl (one
+  // writer a file) — go through the tree's ONE APPENDER (src/device-audit.js journal, B-48a4), never an append on the hub's loop: a line
+  // is QUEUED, in order, before its command is answered; the store writer's own thread appends the queue (one append in flight a file,
+  // synced); the hub's stop writes what is queued (the writer's exit flush asks the journal); a failed append keeps its lines for the
+  // writer's retry; past the journal's bound (4 MB held) the oldest unwritten lines go, said once and counted. NO RING (bound Infinity):
+  // both files are kept whole, as the release kept them. Its two limits are the kb's (a hard kill; the writer's thread-loss road). A
+  // reader of a file after a command (a suite) waits for auditWritten().
+  /** the conversations' audit file's hand-off to the store writer, under its timed-sync row's literal name (test-architecture §72) */
+  function askAudit(o) { const f = path.join(dataDir, AUDIT_FILE); return writerOf().dirty(f, { name: 'browser-conv-audit.write', ...o }); }
+  /** the linked VibeSpaces' audit file's hand-off (row B-98ea lane A, r7386 (3): its OWN file) */
+  function askPeerAudit(o) { const f = path.join(dataDir, AUDIT_PEER_FILE); return writerOf().dirty(f, { name: 'browser-audit.write', ...o }); }
+  // ONE journal a file in the process (a second keeper of the same data folder gets the first one: journal() keeps them by file)
+  const auditJournal = (file, ask) => require('../device-audit.js').journal({ file, bound: Infinity, mode: FILE_MODE, ask, durable: () => writerOf().durable(file), log: (s) => { try { log.warn?.(s); } catch { /* the journal's words */ } } });
+  const convJournal = () => auditJournal(path.join(dataDir, AUDIT_FILE), askAudit);
+  const peerJournal = () => auditJournal(path.join(dataDir, AUDIT_PEER_FILE), askPeerAudit);
+  /** a reader of the audit files after a command (a suite): every line queued before the call ON DISK now (the writer's pace set
+   *  aside) → true; false = an append failed (its lines kept for the writer's retry). The hub itself never waits on it. */
+  async function auditWritten() { const a = await convJournal().whenWritten(), b = await peerJournal().whenWritten(); return a && b; }
   /** §3.7's audit: `{at, sessionId, browserKey, profileId, verb, ok}` and
-   *  nothing else — never a `fill`'s content. Append-only, best-effort. */
+   *  nothing else — never a `fill`'s content. Append-only, best-effort: QUEUED in the one appender (B-574d (2)). */
   function audit({ sessionId = null, browserKey = null, profileId = null, verb = null, ok = true, peer = null, conversation = null, count = null, shown = null } = {}) {
     const line = B.auditLine({ at: now(), sessionId, browserKey, profileId, verb: B.auditVerbOf(Array.isArray(verb) ? verb : [verb]), ok, peer, conversation, count, shown });
     // lane browser-resume (D2): the agent's own `close` of its conversation's browser is a DELIBERATE stop (the tick may
     // already have recorded the daemon gone — the store re-words that stop)
     if (ok && profileId && String(Array.isArray(verb) ? verb[0] : verb) === 'close') { const pe = profile(profileId); if (pe && isEph(pe) && B.isBrowserKey(pe.owner.id) && B.parentKeyOf(String(browserKey || '')) === pe.owner.id) { try { keptStore()?.noteDeliberate?.(pe.owner.id, 'agent'); } catch { /* the store says its own */ } } }
-    try { fs.mkdirSync(dataDir, { recursive: true }); fs.appendFileSync(path.join(dataDir, AUDIT_FILE), line + '\n', { mode: FILE_MODE }); }
-    catch (e) { log.warn?.(`[browser] audit line not written: ${e.message}`); }
+    try { convJournal().append(line + '\n'); } catch (e) { log.warn?.(`[browser] audit line not queued: ${e && e.message}`); }   // B-574d (2): queued, never an append on the loop
     return line;
   }
-  // row B-98ea lane A (主开发 r7319, should; r7386 (3)): A LINKED VibeSpace's command — its audit line is appended through THE STORE
-  // WRITER (an append job off the main thread), never the loop's own append: a stranger's door drives it, up to 120 a minute a link.
-  // ITS OWN FILE (data/browser-peer-audit.jsonl): one writer a file — the conversations' lines keep audit() above, a synchronous
-  // append to browser-audit.jsonl, and the writer never cuts back a line it did not write. → the line
-  let auditOwed = '';
+  // row B-98ea lane A (主开发 r7319, should; r7386 (3)): A LINKED VibeSpace's command — a stranger's door drives it, up to 120 a minute
+  // a link — its line in ITS OWN FILE (data/browser-peer-audit.jsonl; one writer a file), through the one appender as audit()'s
+  // (B-574d (2): its own owed string gone — a failed append's lines are kept for the retry, never dropped). → the line
   function auditPeer({ browserKey = null, profileId = null, verb = null, ok = true, peer = null, conversation = null } = {}) {
     const line = B.auditLine({ at: now(), sessionId: null, browserKey, profileId, verb: B.auditVerbOf(Array.isArray(verb) ? verb : [verb]), ok, peer, conversation });
-    auditOwed += line + '\n';
-    const auditFile = path.join(dataDir, AUDIT_PEER_FILE);
-    try { writerOf().dirty(auditFile, { name: 'browser-audit.write', mode: FILE_MODE, makeDir: true, produce: () => { if (!auditOwed) return null; const b = auditOwed; auditOwed = ''; return { append: b }; } }); }
-    catch (e) { log.warn?.(`[browser] a linked command's audit line not written: ${e && e.message}`); }
+    try { peerJournal().append(line + '\n'); } catch (e) { log.warn?.(`[browser] a linked command's audit line not queued: ${e && e.message}`); }
     return line;
   }
   /**
@@ -11533,7 +11546,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     clock: () => now(), // the ONE clock a takeover's instant and a /resolve's instant are compared on (the route stamps with it)
     notePending, resolvePending, pendingFor, pendingAllFor, answerConfirmation, onConfirmation,
     // P1 second half (§3.7/§3.8): the set, handles, the one-time refusal, children, the audit, adopt
-    setFor, tell, resolveFor, newChild, dropChild, jobHandleFor, findJobHandle, jobOf, releaseJob, audit, adoptScratch, auditFile: path.join(dataDir, AUDIT_FILE),
+    setFor, tell, resolveFor, newChild, dropChild, jobHandleFor, findJobHandle, jobOf, releaseJob, audit, auditWritten, adoptScratch, auditFile: path.join(dataDir, AUDIT_FILE),
     reconcile, adoptAll, boot, tick, startTimer, shutdown, orphanCensus,
     recorderRuns: () => [...aliveRuns.keys()], // B-346d's recorder (r1311 (3)): the runs it holds — a run no longer live is forgotten
     // P4 (§7.3): the paired-machine question the routes ask before a create is judged
