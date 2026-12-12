@@ -4,19 +4,18 @@
 // deliberately NOT exercised (§ban-safety: no test may contact Anthropic) —
 // every gate that stops a call from happening IS: humanGated refusal,
 // missing-creds honesty, expired-token honesty, daemon-side throttle.
-import './scratch.mjs';
+import { scratchDir, keepScratch, endDaemonsAndWait, birthRecordsUnder } from './scratch.mjs';   // FIRST (B-ba47); B-a2fc slice A: its root and the agent's end
+import { armSignalEnd } from './lib/keeper-record-ends.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf, gateOf } from './lib/check.mjs';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(dir, '..');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-psq-'));
+const tmp = scratchDir('secret-quota');   // B-a2fc slice A: the agent's root under this suite's own scratch root (minted, stamped under the run's record)
 process.env.VIBESPACE_AGENTD_ROOT = path.join(tmp, 'agentd');
 const fakeHome = path.join(tmp, 'home'); fs.mkdirSync(fakeHome, { recursive: true });
 const dataDir = path.join(tmp, 'data'); fs.mkdirSync(dataDir, { recursive: true });
@@ -33,6 +32,25 @@ const { DeviceManager } = require('../src/agentd/client.js');
 // and the $HOME confinement are exercised against a sandbox
 process.env.HOME = fakeHome;
 const dm = new DeviceManager({ dataDir, bundlePath: bundle, version, log: () => {} });
+// B-a2fc slice A (主开发 r11465 / r11469): ONE end, armed BEFORE the agent starts — on exit, on a throw and on SIGTERM / SIGINT / SIGHUP —
+// ends what the agents' own birth records under this run's root name (each one's pid, start and boot: endDaemonsAndWait), never a name
+// pattern, never a number alone; the root is removed only after that end saw every recorded agent gone, else it stays for the reaper
+let endDone = null;
+const endAll = () => {
+  if (endDone) return endDone;
+  let r = { pids: [], gone: false, killed: false }, standing = null;
+  // a process the shared ender saw GONE (no entry, or a zombie: every fd closed — the agents are this suite's own children, reaped only
+  // when this loop runs again) is gone, though its birth record's identity reads until that reap; still standing = a birth record under
+  // the root naming a live process the ender did not see gone
+  try { r = endDaemonsAndWait(tmp); const seenGone = new Set(r.gone ? r.pids : []); standing = new Set([...birthRecordsUnder(tmp)].filter((k) => !seenGone.has(Number(String(k).split(':')[0])))); } catch (e) { console.error(`  the agents' end: ${e && e.message}`); }
+  const clear = r.gone === true && !!standing && standing.size === 0;
+  if (clear) fs.rmSync(tmp, { recursive: true, force: true });
+  else { keepScratch(tmp); console.error(`  the agents' end: ${standing ? standing.size : 'unread'} recorded agent(s) still stand — ${tmp} kept for the gate's reaper`); }
+  endDone = { r, standing, clear, line: clear ? 'no agent of the run stands' : `${standing ? standing.size : 'unread'} agent(s) of the run stand; the root kept` };
+  return endDone;
+};
+process.on('exit', () => { try { endAll(); } catch { /* the end at exit: said above */ } });
+armSignalEnd(endAll);
 dm.installLocal();
 const conn = await dm.connect();
 check('hello-ack advertises place-secret + quota-refresh', gateOf(conn.info.capabilities.includes('place-secret')) && verdictOf(conn.info.capabilities.includes('quota-refresh')));
@@ -91,8 +109,11 @@ try {
   check('subDir is sanitized (traversal chars stripped → missing-creds error, not a path escape)', verdictOf(/no credentials/.test(g5 || '')), g5);
 } finally {
   try { await dm.stop?.(); } catch { }
-  try { execFileSync('sh', ['-c', `pkill -f "${bundle.replace(/[/.]/g, '.')}" 2>/dev/null || true`]); } catch { }
-  fs.rmSync(tmp, { recursive: true, force: true });
 }
-console.log(failed ? `FAIL (${failed})` : 'ALL PASS (15)');
+// B-a2fc slice A, THE RED: the release's end (the socket closed, then a name pattern built from the bundle's path) leaves the agent — its
+// own birth record still names it, and that pattern cannot match its command line (<root>/current/agentd.js); judged, never run
+{ const releasePattern = new RegExp(bundle.replace(/[/.]/g, '.')), standing = birthRecordsUnder(tmp);
+  check(`RED (the release's end): the socket closed, ${standing.size} agent still stands named by its birth record, and the release's name pattern cannot reach its command line`, standing.size === 1 && !releasePattern.test(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'current', 'agentd.js'))); }
+{ const e = endAll(); check(`no agent of the run stands at its end: ${e.r.pids.length} ended by the birth records under its root, ${e.standing ? e.standing.size : 'unread'} still named, the root ${e.clear ? 'removed after it' : 'kept'}`, e.clear === true); }
+console.log(failed ? `FAIL (${failed})` : 'ALL PASS (17)');
 process.exit(failed ? 1 : 0);
