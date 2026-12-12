@@ -1894,14 +1894,25 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // 主开发 r11074 T4: a press during «away» — the question stays open; what could not be read is said
     unreadMark: 'Not taken: this data folder\'s own mark could not be read, so the question about it cannot be answered now. It is read again at the next start; the question stays open until then.',
     unreadPlace: 'Not taken: this data folder\'s old place could not be read yet, so the question about it cannot be answered now. It is read again at the next start; the question stays open until then.',
+    // 主开发 r11479 (1): a press that names a doubt which is not the one standing — nothing answered, nothing moved
+    changed: 'Not taken: this question is not the one standing now — nothing was answered and nothing moved. Open For you again to see the question that stands.',
   });
   let answerTurn = Promise.resolve(), answerSeq = 0, lastInForce = null, lastStaged = null, stepFailed = null;
-  async function answerHubDoubt(answer) {
+  async function answerHubDoubt(answer, { hub: asked } = {}) {
     ensureLoaded();
     if (answer !== 'move' && answer !== 'copy') return { ok: false, code: 'bad_answer', error: 'the answer is «move» or «copy»' };
     const T = ANSWER_TELL;   // 主开发 r11005: every reply of this door is read from THE TABLE (hub-mark.js ANSWER_LIFE): it speaks only of what is on disk
     if (hub.kind === 'away') return answerReply(T.unread, answer);   // 主开发 r11074 T4: away|press — the question stays open; its old place (or its mark) is read at the next start
     if (hub.kind !== 'doubt') return answerReply(T.answered, answer);   // in-force|press, no-question|press: the answer in force named, or none
+    // 主开发 r11479 (lane card-door-in-chat) — A PRESS ANSWERS THE DOUBT ITS ROW SHOWED, OR NOTHING: the door names its doubt (`asked`: the id
+    // its item recorded, action.hub — the route always passes one, null when the page sent none); a doubt that is not the one standing is
+    // refused BY NAME, before the table (nothing read, staged or answered), and (2) that other doubt's open item is closed (its question no
+    // longer exists), said once by its id. The keeper's own callers that name no doubt (`asked` undefined) answer the doubt standing
+    if (asked !== undefined && asked !== hub.id) {
+      if (asked) doubtItemDone(String(asked).slice(0, 80));   // its stale item closed — the press found it, it is pressed no more
+      hubSay(`doubt-changed:${String(asked).slice(0, 80)}`, `a press named the doubt ${asked ? String(asked).slice(0, 80) : '(none)'}, not the one standing (${hub.id}) — refused (question_changed): nothing answered, nothing moved; its item closed`);
+      return { ok: false, code: 'question_changed', error: ANSWER_WORDS.changed };
+    }
     const deadline = now() + ANSWER_BOUND_MS, failures0 = writeFailures();   // 主开发 r11074 T3: the registry's failed writes before this press
     const turn = answerTurn.then(() => stageAnswer(answer, deadline)); answerTurn = turn.then(() => { }, () => { });
     const st = await turn;
