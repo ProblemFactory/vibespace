@@ -1,6 +1,7 @@
 {
  "about": "per-suite wall ms on the hosted Actions runner (2 lanes, 4 cpus) — the hosted shards are packed by THE SHARD LAW (heavyShardPlan: a suite's time is the larger of this file's and its row's «· N s»), and test-ci-gate-hosts judges each shard's need against the job's bound; refresh with `node scripts/ci.mjs --shard-timings <gh run view --log output>…` (a time rises on one reading, is lowered only on two)",
  "sources": [
+  "9511725e8-20261212030237-box and 9511725e8-20261212032825-box (test-reach-model-reds and test-harness-add-census-reds only: the FIRST test machine's heavy reads ALONE in the kit's heavy mode, one try each, ALL PASS (1) in 6410 ms and ALL PASS (19) in 5718 ms — lane bl-tests-a, B-7e49, 主开发 r11353 in r4415 (a)'s form — not runner times; the next refresh replaces them)",
   "11845ba11-20261211232345-box (test-cli-registration-reds only: the FIRST test machine's heavy read ALONE in the kit's heavy mode, one try, ALL PASS (1) in 3610 ms — lane bl-tests-a, B-7e49, 主开发 r11308 in r4415 (a)'s form — not a runner time; the next refresh replaces it)",
   "7876d0879-20261210055210-box (test-delivery-wake-line-reds only: the FIRST test machine's heavy read in the kit's heavy mode, the box zone, «143 passed» in 10640 ms — lane lg-store-writes, 主开发 r11007; not a runner time; the next refresh replaces it)",
   "d740efbd2-20261208003938-box (test-taskbar-tiles-chrome only: the FIRST test machine's ALONE read in the kit's heavy mode, one try, ALL PASS (22) — lane card-door-in-chat, B-eece, 主开发 r10085 in r4415 (a)'s form (r9492) — not a runner time; the next refresh replaces it)",
@@ -286,6 +287,7 @@
   "test-graduate-dial": 113,
   "test-group-admin": 422,
   "test-group-report-card": 25174,
+  "test-harness-add-census-reds": 5718,
   "test-heap-bound-start": 8132,
   "test-helm-render": 14199,
   "test-helper-ask-ui": 82923,
@@ -398,6 +400,7 @@
   "test-profile-blindness-chip": 22022,
   "test-prompt-context": 441,
   "test-raw-filename-chrome": 26190,
+  "test-reach-model-reds": 6410,
   "test-reading-truth-five-hour": 16302,
   "test-reading-truth-turn-wall": 14253,
   "test-readings-attribution": 38065,
