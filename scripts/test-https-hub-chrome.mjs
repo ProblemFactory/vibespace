@@ -27,6 +27,11 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { freePorts, scratch, scratchHome, endRootedProcesses, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, chromeBelt, chromeReach, reachFrom } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): the starts' own temp folder
+// B-1279 hub slice A2 (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-https-hub-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
@@ -86,7 +91,8 @@ async function boot(tag, env, dataDir) {
   fs.symlinkSync(dataDir, path.join(wt, 'data'));
   srvLog = path.join(fx, `server-${tag}.log`);
   const fd = fs.openSync(srvLog, 'a');
-  srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', NO_AUTO_UPDATE: '1', VIBESPACE_PASSWORD: PW, HOST: '0.0.0.0', ...env }, stdio: ['ignore', fd, fd] });   // B-5139 (主开发 r8533 (e)): this suite reaches its hub on the box's own non-loopback address: it names every interface
+  // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
+  srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', NO_AUTO_UPDATE: '1', VIBESPACE_PASSWORD: PW, HOST: '0.0.0.0', ...env }, stdio: ['ignore', fd, fd] });   // B-5139 (主开发 r8533 (e)): this suite reaches its hub on the box's own non-loopback address: it names every interface
   for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${PORT}/login`); break; } catch { await sleep(250); } }
 }
 const log = () => { try { return fs.readFileSync(srvLog, 'utf8'); } catch { return ''; } };
@@ -99,8 +105,9 @@ async function api(p) {
 }
 
 const chromeDir = scratch('https-hub-chrome');
+// B-1279 hub slice A2 (主开发 r11409, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, ...chromeBelt([IP]), '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
-  '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, `--ignore-certificate-errors-spki-list=${LEAF.spki},${TS.spki}`, 'about:blank'], { stdio: 'ignore' });
+  '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, `--ignore-certificate-errors-spki-list=${LEAF.spki},${TS.spki}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
