@@ -23,6 +23,11 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 5 (主开发 r11406, lane bl-ci): THE ONE SCRUB of this suite's browser start
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 5 (主开发 r11406, lane bl-ci): the start's own temp folder
+// B-1279 slice 5 (主开发 r11406, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-chat-enter-ime-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -64,8 +69,10 @@ const page = (js) => `<!doctype html><meta charset="utf-8"><title>ime</title><st
 const PAGES = { '/real': page(await bundle(false)), '/mut-r1': page(await bundle('r1')), '/mut-window': page(await bundle('window')) };
 const port = await freePort(), cdpPort = await freePort();
 const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(PAGES[q.url] || ''); }).listen(port, '127.0.0.1');
-const env = { ...process.env, HOME: path.join(tmp, 'home'), XDG_RUNTIME_DIR: path.join(tmp, 'xdg') };
-delete env.DISPLAY; delete env.WAYLAND_DISPLAY;
+// B-1279 slice 5 (主开发 r11406, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder; the scrub drops
+// the session names (DISPLAY, WAYLAND_DISPLAY, the bus), so the suite's own deletes went. Still carried after it:
+// HOME (its own home in its folder) and XDG_RUNTIME_DIR (its own runtime folder, 0700 — the scrub drops the session's)
+const env = { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: path.join(tmp, 'home'), XDG_RUNTIME_DIR: path.join(tmp, 'xdg') };
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${cdpPort}`, '--no-first-run', '--no-sandbox', '--disable-gpu',
   '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${tmp}/chrome`, 'about:blank'], { stdio: 'ignore', env });
 let ws = null;

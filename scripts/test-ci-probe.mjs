@@ -95,12 +95,16 @@ try {
   const held = C.acquireMachineLock(LOCK, { waitMs: 0, sha: 'test-ci-probe' });
   okd(held.ok === false && held.timedOut === true, 'THE BELT holds: the machine lock every child is handed is held, so a taker waiting 0 ms is turned away (a door that failed to refuse reaches no heavy suite)', held);
   if (held.ok && held.release) held.release();
-  // THE CLI, every child at once (each bounded: a child past 60 s is ended and reads red), each with THE BELT
+  // THE CLI, every child at once, each with THE BELT. NO VERDICT RESTS ON A CLOCK (主开发 r11406, lane bl-ci): a child is judged by its
+  // output and its exit alone. Its one bound is a HANG GUARD a minute under the runner's own budget for a fast suite (budgetFor), so a
+  // hang is named here, by the child's arguments, before the runner ends the whole suite. On a loaded gate (2037 rows, run
+  // c524de315-20261212003035-both) the file road's child took 60 s to its refusal, and the old 60 s bound ended it there
+  const HANG_GUARD_MS = C.budgetFor({ tier: 'fast' }) - 60000;
   const run = (args) => new Promise((res) => {
     const ch = spawn(process.execPath, [path.join(REPO, 'scripts', 'ci.mjs'), ...args, ...(args[0] === '--heavy' ? BELT : [])], { cwd: REPO, env: { ...process.env, ...GIT_ENV }, stdio: ['ignore', 'pipe', 'pipe'] });
-    let out = ''; ch.stdout.on('data', (d) => { out += d; }); ch.stderr.on('data', (d) => { out += d; });
-    const bound = setTimeout(() => { out += '\n(the leg ended this child at its own bound)'; try { ch.kill('SIGKILL'); } catch { } }, 60000);
-    ch.on('close', (code) => { clearTimeout(bound); res({ status: code, out }); });   // the pipes' close is the last effect (B-2d49)
+    let out = '', hung = false; ch.stdout.on('data', (d) => { out += d; }); ch.stderr.on('data', (d) => { out += d; });
+    const guard = setTimeout(() => { hung = true; out += `\n(HUNG: the leg's hang guard ended this child at ${HANG_GUARD_MS / 1000} s — a hang, no verdict on the probe)`; try { ch.kill('SIGKILL'); } catch { } }, HANG_GUARD_MS);
+    ch.on('close', (code) => { clearTimeout(guard); res({ status: code, out, hung, args }); });   // the pipes' close is the last effect (B-2d49)
   });
   const ARGS = path.join(mktmp('probe-args'), 'probe.args');
   fs.writeFileSync(ARGS, `${okRow.name}, ${okRow.name}\n2\n`);   // the workflow's road: the names (one given twice) and the count, in a file
@@ -138,6 +142,8 @@ try {
     'refused (exit 2), each by its own words: a count that is not plain digits, a bare --repeat, a probe flag outside --heavy, an args file of three lines (a line break in the names never makes a count of its own)', { hexCount: hexCount.out.slice(-300), bare: bare.out.slice(-300), noHeavy: noHeavy.out.slice(-300), threeLines: threeLines.out.slice(-300) });
   const leaked = [refuse, tooMany, noOnly, dry, byFile, empty, hexCount, bare, threeLines, fileFast, fileCrlf, fileOne].filter((x) => /\[ci:heavy\]|HEAVY TIER/.test(x.out));
   okd(!leaked.length, 'no child reached the heavy gate: not one heavy line', leaked.map((x) => x.out.slice(-300)));
+  const hungKids = [refuse, tooMany, noOnly, dry, byFile, empty, hexCount, bare, threeLines, noHeavy, fileFast, fileCrlf, fileOne].filter((x) => x.hung);
+  okd(!hungKids.length, `no CLI child hung: each of the thirteen ended on its own, before the hang guard (${HANG_GUARD_MS / 1000} s, a minute under the runner's budget for a fast suite)`, hungKids.map((x) => x.args.join(' ')));
   okd(!C.probeStops(0) && !C.probeStops(1) && [2, 3, 4].every(C.probeStops), 'a red run (1) runs on to the next; a refusal (2), no machine (3) or an abort (4) stops the probe — never run k + 1 after it');
   // THE WORKFLOW, by its text
   const WF = fs.readFileSync(path.join(REPO, '.github', 'workflows', 'probe.yml'), 'utf-8'), CI_YML = fs.readFileSync(path.join(REPO, '.github', 'workflows', 'ci.yml'), 'utf-8');
