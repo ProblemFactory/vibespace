@@ -1418,6 +1418,7 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
 {
   const CF = require('../src/copied-from.js');
   const { createMessageManager } = require('../src/normalizers.js');
+  const TGW = require('../src/server/task-groups-wiring.js');   // row B-9bf6's group half: THE one id-change hook (followIdChange)
   const X = 'conv-old-1', Y = 'conv-new-1', Z = 'conv-new-2', F = 'conv-fork-1';
   const BP = ['browser-profile', 'bp-0000b9f6'], EX = ['exit', 'h9:use'], AK = ['automation-key-use', 'ak-b9f6'];
   const seeded = (tag) => {
@@ -1480,7 +1481,7 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
     const { g } = seeded(`${kind}-${tag}`), act = new Map(), was = count(g), judged = [];
     if (original) act.set(`w-orig-${kind}`, { backendSessionId: X, claudeSessionId: kind === 'claude' ? X : null });   // the original runs on in its own window
     if (heldNew) act.set(`w-new-${kind}`, { backendSessionId: Y, claudeSessionId: kind === 'claude' ? Y : null });   // K3: another live conversation already holds the new id
-    CF.onIdChange((ev) => GS.followConversation(ev, { activeSessions: act, store: g, log: (l) => logs.push(l) }));
+    CF.onIdChange((ev) => TGW.followIdChange(ev, { activeSessions: act, grants: g, log: (l) => logs.push(l) }));   // THE one hook, as createStore installs it (the grants alone here)
     try {
       const s = sessionOf(kind, X, fork ? { _forkRequested: true } : {});
       g.onChange(() => judged.push(s.backendSessionId));   // K2: the id a re-judge the landing starts reads (the browser keeper's, the exit's)
@@ -1567,10 +1568,10 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
     const ADD = MB.load('src/grant-model.js', anchored(gsrc, "    : list.map((e) => (e && e.kind === 'conversation' && e.key === f ? (moved++, { ...e, key: t }) : e)));", "    : list.flatMap((e) => (e && e.kind === 'conversation' && e.key === f ? (moved++, [e, { ...e, key: t }]) : [e])));", 'move-as-add'), 'move-as-add');
     const rowAdd = { door: BP[0], resource: BP[1], to: [{ kind: 'conversation', key: X }], except: [] }, ra = ADD.moveConversationKey(rowAdd, X, Y);
     ok(ra.moved === 1 && ra.row.to.length === 2 && ra.row.to.some((e) => e.key === X), 'RED (the move as an ADD): the old id kept beside the new one — the count grows; the pure leg above would be red', ra);
-    const ssrc = fs.readFileSync(path.join(REPO, 'src/server/grants-store.js'), 'utf8');
-    const NOLIVE = MB.load('src/server/grants-store.js', anchored(ssrc, "  for (const s of activeSessions && typeof activeSessions.values === 'function' ? activeSessions.values() : []) {\n    if (s && s !== session && (s.backendSessionId === oldId || s.claudeSessionId === oldId)) return { ok: true, skipped: 'original lives' };\n  }\n", '', 'no-live-original'), 'no-live-original');
-    const rl = seeded('red-orig');
-    NOLIVE.followConversation({ session: { backendSessionId: X }, oldId: X, newId: Y, copy: true }, { activeSessions: new Map([['w-orig', { backendSessionId: X }]]), store: rl.g, log: () => {} });
+    // (the live-original test is THE ONE VERDICT's since r11403 G3 — src/copied-from.js followVerdict; the grants' writer takes it as handed)
+    const NOLIVE = MB.load('src/copied-from.js', anchored(fs.readFileSync(path.join(REPO, 'src/copied-from.js'), 'utf8'), "  if (live.some((s) => s.backendSessionId === oldId || s.claudeSessionId === oldId)) return { go: false, why: 'original lives' };\n", '', 'no-live-original'), 'no-live-original');
+    const rl = seeded('red-orig'), evO = { session: { backendSessionId: X }, oldId: X, newId: Y, copy: true }, actO = new Map([['w-orig', { backendSessionId: X }]]);
+    GS.followConversation(evO, { activeSessions: actO, store: rl.g, log: () => {}, verdict: NOLIVE.followVerdict(evO, actO) });
     ok(!verdicts(rl.g, X).browser && verdicts(rl.g, Y).browser, 'RED (the live-original test left out): the ORIGINAL loses its grant to the copy — the J2 legs above would be red');
     const NOMARK = MB.load('src/grant-model.js', anchored(gsrc, "  if (Object.values(ENTRY_FIELDS[row.door] || {}).includes('mac')) return { row, moved: 0 };\n", '', 'mark-rewritten'), 'mark-rewritten');
     const vr = NOMARK.moveConversationKey({ door: 'vault-use', resource: 'apikey:k9#main', to: [{ kind: 'conversation', key: X, mac: 'a'.repeat(64) }], except: [] }, X, Y);
@@ -1595,6 +1596,134 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
     const fs0 = { backendSessionId: X }; const fv = CFX.noteIdChange(fs0, X, { forkRequested: true }); fs0.backendSessionId = F; CFX.idAdopted(fs0, X, F, fv);
     ok(!verdicts(rf.g, X).browser && verdicts(rf.g, F).browser, 'RED (a fork taken for a copy): the fork takes its SOURCE\'s grant — the J3 legs above would be red');
   } finally { try { fs.rmSync(MB.dir, { recursive: true, force: true }); } catch { } }
+  // ── row B-9bf6, THE GROUP HALF (主开发 r11403 / r11407): a conversation keeps its Task Groups, its claims and its state across an id change
+  console.log('\nrow B-9bf6, the group half (主开发 r11403 / r11407) — the Task Groups\' keys, the status record and the To-do items MOVE under the one verdict');
+  {
+    const { TaskGroupManager } = require('../src/task-groups.js');
+    const { SessionStatusManager } = require('../src/session-status.js');
+    const { UserTodoManager } = require('../src/user-todos.js');
+    const keyOf = (s, id) => `${(s && s.backend) || 'claude'}:${id}`;   // server.js sessionStatusKey's form (createStore hands that function itself)
+    // ONE world: two groups (A names the old key; B names the old AND the new key), the backlog's three keys, the Activity log's author,
+    // a status record under each key (the OLD one written later), To-do items under the old key, one under the new key, one ABOUT it;
+    // every listener of the four stores records, in order, what it reads at its call
+    const world = (tag, { TG = TaskGroupManager, SS = SessionStatusManager, pre = 'claude', heldGroups = false } = {}) => {
+      const kX = `${pre}:${X}`, kY = `${pre}:${Y}`, kO = `${pre}:conv-other-9`;
+      const dir = path.join(ROOT, 'b9bf6-g2-' + tag); fs.mkdirSync(dir, { recursive: true });
+      const ev = [], frames = [];
+      const { g } = seeded('groups-' + tag);
+      let fan = null;
+      const tasks = new TG({ dataDir: dir, onChange: (ch) => { ev.push(['groups', verdicts(g, Y).browser]); if (fan) fan.note(ch && ch.ids); }, readUserState: () => ({}), getSetting: () => undefined, isPathShadowed: () => false });
+      fan = require('../src/server/task-fanout.js').create({ list: () => tasks.list(), send: (json) => frames.push(json), setTimer: () => 0, clearTimer: () => {} });
+      const A = tasks.create({ title: 'Group A b9', sessions: [kX, kO] }).id, B = tasks.create({ title: 'Group B b9', sessions: [kX, kY] }).id;
+      tasks.addProgress(A, { note: 'a line by the conversation', session: kX }); tasks.addProgress(A, { note: 'another', session: kX }); tasks.addProgress(A, { note: 'a peer line', session: kO });
+      tasks._state.tasks[A].backlog.push({ id: 'b-1', text: 'claimed', status: 'open', claimedBy: [kX], addedBy: kX },
+        { id: 'b-2', text: 'both', status: 'done', claimedBy: [kX, kY], addedBy: 'user', resolvedBy: kX }, { id: 'b-3', text: 'not its', status: 'open', claimedBy: [kO], addedBy: kO });
+      const ss = new SS({ dataDir: dir, onChange: (statuses, extra) => ev.push(['status', { keys: Object.keys(statuses || {}), removed: (extra && extra.sync && extra.sync.removed) || [] }]) });
+      ss._state.statuses[kY] = { state: 'working', urgency: null, reason: 'older, under the new key', setBy: 'agent', at: 1000, pendingNotices: [{ kind: 'status-override', text: 'owed to the new key' }] };
+      ss._state.statuses[kX] = { state: 'blocked', urgency: 'high', reason: 'newer, under the old key', setBy: 'agent', at: 2000, pendingNotices: [{ kind: 'status-override', text: 'owed to the old key' }] };
+      ss._state.history = { [kX]: [{ state: 'blocked', at: 2000 }], [kY]: [{ state: 'working', at: 1000 }] };
+      const td = new UserTodoManager({ dataDir: dir, onChange: (todos) => ev.push(['todos', J(todos)]) });
+      td.add(kX, { text: 'an ask of the conversation', origin: 'agent' }); td.add(kY, { text: 'an ask already under the new key', origin: 'agent' }); td.add(kO, { text: 'an ask about it', about: kX, origin: 'agent' });
+      g.onChange(() => ev.push(['grants', (tasks.groupsForSession({ sessionKey: kY }) || []).map((t) => t.id)]));   // what a grants listener reads: the groups of the NEW key
+      if (heldGroups) tasks._unread = { code: 'EIO', why: 'a planted hold' };
+      fan.flush(); frames.length = 0;   // the seeding's own frame is not this change's
+      const s = { mode: 'chat', backend: pre === 'claude' ? undefined : pre, backendSessionId: Y, claudeSessionId: pre === 'claude' ? Y : null };
+      ev.length = 0;
+      return { kX, kY, kO, A, B, g, tasks, ss, td, ev, frames, fan, s, act: new Map([['w-b9g-' + tag, s]]), lines: [] };
+    };
+    const follow = (w, mod = TGW, over = {}) => mod.followIdChange({ session: w.s, oldId: X, newId: Y, copy: true, ...over.ev }, { activeSessions: over.act || w.act, grants: w.g, tasks: w.tasks, sessionStatus: 'ss' in over ? over.ss : w.ss, userTodos: w.td, keyOf, log: (l) => w.lines.push(l) });
+    const w = world('main'), res = follow(w);
+    const tA = w.tasks._state.tasks[w.A], tB = w.tasks._state.tasks[w.B], bl = Object.fromEntries(tA.backlog.map((b) => [b.id, b]));
+    const grantsReads = w.ev.filter((e) => e[0] === 'grants'), groupsTold = w.ev.filter((e) => e[0] === 'groups');
+    const firstGroups = w.ev.findIndex((e) => e[0] === 'groups'), lastGrants = w.ev.map((e) => e[0]).lastIndexOf('grants');
+    // G2
+    ok(grantsReads.length === 3 && grantsReads.every((e) => e[1].includes(w.A) && e[1].includes(w.B)) && groupsTold.length === 1 && groupsTold[0][1] === true && firstGroups > lastGrants,
+      'G2: the membership moves BEFORE anything is re-judged — every grants listener (one a moved row: three) reads the groups of the NEW key with both groups in it; the groups\' own listeners are told once, AFTER the grants\' landing, and read the grant already moved', w.ev);
+    // G4, the groups file whole
+    ok(J(tA.sessions) === J([w.kY, w.kO]) && J(tB.sessions) === J([w.kY]) && J(bl['b-1'].claimedBy) === J([w.kY]) && bl['b-1'].addedBy === w.kY
+      && J(bl['b-2'].claimedBy) === J([w.kY]) && bl['b-2'].resolvedBy === w.kY && bl['b-2'].addedBy === 'user' && J(bl['b-3'].claimedBy) === J([w.kO]) && bl['b-3'].addedBy === w.kO
+      && J(tA.progress.map((p) => p.session)) === J([w.kY, w.kY, w.kO]) && res.moved.memberships === 2 && res.moved.backlog === 2 && res.moved.log === 2
+      && !(w.tasks.groupsForSession({ sessionKey: w.kX }) || []).length && J((w.tasks.groupsForSession({ sessionKey: w.kY }) || []).map((t) => t.id).sort()) === J([w.A, w.B].sort()),
+      'G4 (a): the groups file WHOLE — members, the backlog\'s claimedBy, addedBy and resolvedBy, the log\'s author — names the NEW key; a list that already held it keeps ONE entry; nothing of another conversation moves', { tA: tA.sessions, tB: tB.sessions, bl, res });
+    // G4, the status record: the newer written one wins, the other's notices ride with it
+    const stY = w.ss.get(w.kY);
+    ok(!!stY && stY.reason === 'newer, under the old key' && J((stY.pendingNotices || []).map((n) => n.text)) === J(['owed to the new key', 'owed to the old key']) && w.ss.get(w.kX) === null
+      && J(w.ss.history(w.kY).map((h) => h.at)) === J([1000, 2000]) && res.moved.status === 1,
+      'G4 (b): the status record — the NEWER written one (its at) is the status under the new key, the other\'s queued notices ride with it, the histories merge in time order, the old key holds nothing', { stY, hist: w.ss.history(w.kY) });
+    // G4, the To-do items: each its own row
+    const items = w.td._state.items;
+    ok(items.filter((i) => i.sessionKey === w.kY).length === 2 && !items.some((i) => i.sessionKey === w.kX || i.about === w.kX) && items.some((i) => i.sessionKey === w.kO && i.about === w.kY)
+      && items.find((i) => i.text === 'an ask already under the new key').sessionKey === w.kY && res.moved.todo === 2,
+      'G4 (c): the To-do items — each its own row: the old key\'s item and the one ABOUT the conversation name the new key, the item already under the new key is never written over', items.map((i) => [i.sessionKey, i.about || null, i.text]));
+    // G6, the frames every page is sent
+    w.fan.flush();
+    const stF = w.ev.find((e) => e[0] === 'status'), tdF = w.ev.find((e) => e[0] === 'todos');
+    const fr = (() => { try { return JSON.parse(w.frames[0] || '{}'); } catch { return {}; } })(), chOf = (id) => ((fr.changed || []).find((c) => c && c.id === id) || {}).patch || {};   // a change = {id, updatedAt, contentUpdatedAt, counts, patch} (src/task-delta.js groupChange)
+    const chA = chOf(w.A), chB = chOf(w.B);   // the board's delta: the members a page adds (sessions) and the ones it drops (sessionsRemoved)
+    ok(w.frames.length === 1 && (chA.sessions || []).includes(w.kY) && (chA.sessionsRemoved || []).includes(w.kX) && (chB.sessionsRemoved || []).includes(w.kX) && !(chB.sessions || []).includes(w.kX)
+      && !(chA.sessions || []).includes(w.kX) && !!stF && stF[1].keys.includes(w.kY) && stF[1].removed.includes(w.kX) && !!tdF && tdF[1].includes(w.kY) && !tdF[1].includes(w.kX),
+      'G6: every page sees it live — the board\'s delta frame adds the new key to each group and drops the old one (a group that already held the new key only drops), the status broadcast carries the new key\'s record and names the old one removed, the To-do snapshot names the new key', { chA: { add: chA.sessions, drop: chA.sessionsRemoved }, chB: { add: chB.sessions, drop: chB.sessionsRemoved }, stF, tdNew: !!tdF && tdF[1].includes(w.kY), tdOld: !!tdF && tdF[1].includes(w.kX) });
+    // THE JOURNAL LINE (r11407): one a change, counts only, ids masked, never a name or a path
+    const jl = w.lines.filter((l) => l.startsWith('[id-change]'));
+    ok(jl.length === 1 && jl[0].includes(X) && jl[0].includes(Y) && jl[0].includes(' copy:') && ['2 group memberships', '2 backlog rows', '2 log lines', '3 grant rows', '1 status records', '2 To-do items'].every((c) => jl[0].includes(c))
+      && !jl[0].includes('not moved') && !/Group A|\//.test(jl[0]),
+      'r11407: ONE journal line at the change — the old id, the new id, copy, what moved as counts; no name, no path', w.lines);
+    // G3: one verdict, each writer in its own guard
+    const skips = [['fork', { ev: { copy: false } }, 'a fork is a new conversation'], ['orig', { act: (wx) => new Map([...wx.act, ['w-orig', { backendSessionId: X }]]) }, 'the original still runs on this hub'],
+      ['held', { act: (wx) => new Map([...wx.act, ['w-held', { backendSessionId: Y }]]) }, 'another live conversation holds its new id']].map(([tag, o, words]) => {
+      const wx = world('skip-' + tag), r = follow(wx, TGW, { ev: o.ev, act: o.act ? o.act(wx) : null });
+      return { tag, moved: J(wx.tasks._state.tasks[wx.A].sessions) !== J([wx.kX, wx.kO]) || !wx.ss.get(wx.kX) || !wx.td._state.items.some((i) => i.sessionKey === wx.kX) || verdicts(wx.g, Y).browser, said: wx.lines.filter((l) => l.startsWith('[id-change]') && l.includes('nothing moved: ' + words)).length, r };
+    });
+    ok(skips.every((x) => !x.moved && x.said === 1), 'G3: ONE verdict for every store — a fork, a copy beside its living original, a new id another live conversation holds: NOTHING moves in any store (groups, grants, status, To-do), said in the one line with why', skips);
+    const wh = world('held-groups', { heldGroups: true }); follow(wh);
+    const whl = wh.lines.find((l) => l.startsWith('[id-change]')) || '';
+    const wt = world('throw-status'); follow(wt, TGW, { ss: { rekey() { throw Object.assign(new Error('boom'), { code: 'EBOOM' }); } } });
+    const wtl = wt.lines.find((l) => l.startsWith('[id-change]')) || '';
+    const wq = world('held-status'); wq.ss._hold.held = () => true; follow(wq);
+    const wql = wq.lines.find((l) => l.startsWith('[id-change]')) || '';
+    ok(J(wh.tasks._state.tasks[wh.A].sessions) === J([wh.kX, wh.kO]) && verdicts(wh.g, Y).browser && wh.ss.get(wh.kY).reason === 'newer, under the old key' && whl.includes('not moved: Task Groups (TASK_GROUPS_UNREAD)')
+      && J(wt.tasks._state.tasks[wt.A].sessions) === J([wt.kY, wt.kO]) && wt.td._state.items.filter((i) => i.sessionKey === wt.kY).length === 2 && wtl.includes('status (EBOOM)')
+      && !!wq.ss.get(wq.kX) && wql.includes('status (held)') && J(wq.tasks._state.tasks[wq.A].sessions) === J([wq.kY, wq.kO]),
+      'G3/G5: each writer in its OWN guard — a held Task Groups store moves nothing of its own and stops no other (grants, status, To-do moved); a status writer that throws or is held stops nothing either; each said once in the line by its code', { whl, wtl, wql });
+    // the hook INSTALLED where every store is held (createStore), the key form THE key function's; the stream engine installs none
+    const wsrc = fs.readFileSync(path.join(REPO, 'src/server/task-groups-wiring.js'), 'utf8'), sso = fs.readFileSync(path.join(REPO, 'src/server/session-stdout.js'), 'utf8');
+    ok(/require\('\.\.\/copied-from\.js'\)\.onIdChange\(\(ev\) => followIdChange\(ev, \{ activeSessions, grants:/.test(wsrc) && wsrc.includes("keyOf: typeof sessionStatusKey === 'function' ? (s, id) => sessionStatusKey({ backend: s && s.backend, backendSessionId: id }, '')") && !sso.includes('onIdChange'),
+      'G3/G7: ONE hook — installed by createStore (the one place holding the groups, the grants, the status and the To-do stores), its keys made by THE key function (a paired machine\'s conversation in the same form); the stream engine installs none');
+    // the REAL parsers driven, every store wired (a paired machine's conversation is parsed by the same three)
+    const real = Object.keys(PARSER).map((kind) => {
+      const wr = world('real-' + kind, { pre: kind === 'acp' ? 'opencode' : kind });
+      CF.onIdChange((ev) => TGW.followIdChange(ev, { activeSessions: wr.act, grants: wr.g, tasks: wr.tasks, sessionStatus: wr.ss, userTodos: wr.td, keyOf, log: (l) => wr.lines.push(l) }));
+      try { wr.act.clear(); drive(kind, sessionOf(kind, X), [Y], wr.act, 'groups-real'); } finally { CF.onIdChange(null); }
+      return { kind, groups: (wr.tasks.groupsForSession({ sessionKey: wr.kY }) || []).length, status: !!wr.ss.get(wr.kY) && !wr.ss.get(wr.kX), lines: wr.lines.filter((l) => l.startsWith('[id-change]')).length };
+    });
+    ok(real.every((r) => r.groups === 2 && r.status && r.lines === 1), 'G7 (the REAL parsers, claude / codex / ACP): a re-mint moves the groups and the status under the backend\'s own key form, one journal line each', real);
+    // THE REDS, each a copy with one piece taken out
+    const MG = mutantCopies('grants-b9bf6-groups', REPO);
+    try {
+      const TGL = "    if (tasks && from && to) { try { g = tasks.rekeyConversation(from, to); n.memberships = g.memberships; n.backlog = g.backlog; n.log = g.log; } catch (err) { notMoved.push(`Task Groups (${codeOf(err)})`); } }\n";
+      const GRE = "    } catch (err) { notMoved.push(`grants (${codeOf(err)})`); }\n";
+      const AFTER = MG.load('src/server/task-groups-wiring.js', anchored(anchored(wsrc, TGL, '', 'groups-after-grants'), GRE, GRE + TGL, 'groups-after-grants'), 'groups-after-grants');
+      const ra = world('red-after'); follow(ra, AFTER);
+      ok(ra.ev.filter((e) => e[0] === 'grants').every((e) => !e[1].includes(ra.A)), 'RED (the groups moved AFTER the grants\' landing): every grants listener reads the new key in NO group — the G2 leg above would be red', ra.ev);
+      const EARLY = MG.load('src/server/task-groups-wiring.js', anchored(wsrc, 'n.log = g.log; } catch (err) { notMoved.push(`Task Groups', 'n.log = g.log; g.tell(); } catch (err) { notMoved.push(`Task Groups', 'groups-told-early'), 'groups-told-early');
+      const re = world('red-early'); follow(re, EARLY);
+      ok(!!re.ev[0] && re.ev[0][0] === 'groups' && re.ev[0][1] === false, 'RED (the groups\' listeners told BEFORE the grants\' landing): they judge the conversation under its new id while its grant still names the old one — the G2 leg above would be red', re.ev);
+      const BARE = MG.load('src/server/task-groups-wiring.js', anchored(wsrc, TGL, "    if (tasks && from && to) { g = tasks.rekeyConversation(from, to); n.memberships = g.memberships; n.backlog = g.backlog; n.log = g.log; }\n", 'unguarded'), 'unguarded');
+      const rb = world('red-bare', { heldGroups: true }); let threw = false; try { follow(rb, BARE); } catch { threw = true; }
+      ok(threw && !verdicts(rb.g, Y).browser && !!rb.ss.get(rb.kX), 'RED (a writer without its own guard): a held Task Groups store stops the grants, the status and the To-do — the G3 leg above would be red');
+      const tgsrc = fs.readFileSync(path.join(REPO, 'src/task-groups.js'), 'utf8');
+      const ADDG = MG.load('src/task-groups.js', anchored(tgsrc, '(list.includes(to) ? list.filter((k) => k !== f) : list.map((k) => (k === f ? to : k)))', 'list.map((k) => (k === f ? to : k))', 'groups-added'), 'groups-added');
+      const rg = world('red-added', { TG: ADDG.TaskGroupManager }); follow(rg);
+      ok(J(rg.tasks._state.tasks[rg.B].sessions) === J([rg.kY, rg.kY]), 'RED (moved as ADDED): a group that already listed the new key lists it twice — the G4 (a) leg above would be red', rg.tasks._state.tasks[rg.B].sessions);
+      const sssrc = fs.readFileSync(path.join(REPO, 'src/session-status.js'), 'utf8');
+      const BLIND = MG.load('src/session-status.js', anchored(sssrc, 'const owed = [lose, win].flatMap(', 'const owed = [win].flatMap(', 'notices-dropped'), 'notices-dropped');
+      const rs = world('red-blind', { SS: BLIND.SessionStatusManager }); follow(rs);
+      ok(!((rs.ss.get(rs.kY) || {}).pendingNotices || []).some((n) => n.text === 'owed to the new key'), 'RED (the older record dropped whole): the notice queued under the new key is lost — the G4 (b) leg above would be red', rs.ss.get(rs.kY));
+      const MUTE = MG.load('src/server/task-groups-wiring.js', anchored(wsrc, "    if (g) { try { g.tell(); } catch { /* a listener's own throw — the store's _notify keeps its own */ } }\n", '', 'never-told'), 'never-told');
+      const rm = world('red-mute'); follow(rm, MUTE); rm.fan.flush();
+      ok(!rm.frames.length && !rm.ev.some((e) => e[0] === 'groups'), 'RED (the groups\' listeners never told): no page is sent the board\'s change — the G6 leg above would be red', rm.ev);
+    } finally { try { fs.rmSync(MG.dir, { recursive: true, force: true }); } catch { } }
+  }
 }
 
 console.log(fail ? `FAILED (${pass} passed, ${fail} failed)` : `ALL PASS (${pass})`);

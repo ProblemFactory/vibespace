@@ -24,8 +24,8 @@ function noteIdChange(session, oldId, { forkRequested = false } = {}) {
 }
 /** row B-9bf6 (主开发 r11333; r11365 K2): the ONE place this hub tells that a conversation's id CHANGED — each parser calls it once per
  *  adopted change, AFTER it has assigned the new id (so every re-judge the hook's write starts reads the NEW id), with noteIdChange's
- *  verdict. The hook (installed by src/server/session-stdout.js) moves the grants (src/server/grants-store.js followConversation); a
- *  hook that throws moves nothing and is said ONCE by ids (K4) */
+ *  verdict. The hook (installed by src/server/task-groups-wiring.js: followIdChange) moves the Task Groups' keys, the grants, the status
+ *  record and the To-do items; a hook that throws moves nothing and is said ONCE by ids (K4) */
 function idAdopted(session, oldId, newId, verdict, { log = (l) => console.warn(l) } = {}) {
   if (!hook || !session || typeof oldId !== 'string' || !oldId || typeof newId !== 'string' || !newId || oldId === newId || (verdict !== 'copy' && verdict !== 'fork')) return;
   try { hook({ session, oldId, newId, copy: verdict === 'copy' }); }
@@ -34,6 +34,18 @@ function idAdopted(session, oldId, newId, verdict, { log = (l) => console.warn(l
     const mask = (x) => { try { return require('./secret-shapes.js').redactSecrets(String(x)).text; } catch { return '(an id)'; } };
     try { log(`[grants] the id change ${mask(oldId)} → ${mask(newId)} was not followed (the hook threw: ${String(e && e.code || 'error').slice(0, 40)}) — nothing moved`); } catch { /* said nowhere */ }
   }
+}
+/** row B-9bf6, the group half (主开发 r11403 G3): THE ONE VERDICT of an adopted id change — whether the stores that key this conversation
+ *  name its new id. Never a fork (J3); nothing while another live conversation of this hub still holds the old id (J2: a copy beside a
+ *  living original is a new conversation); nothing where another one already holds the new id (K3). The hook decides once with it and
+ *  hands the answer to every writer: no store re-derives these tests. → { go: true } | { go: false, why } */
+function followVerdict({ session, oldId, newId, copy } = {}, activeSessions = null) {
+  if (!copy) return { go: false, why: 'not a copy' };
+  if (typeof oldId !== 'string' || !oldId || typeof newId !== 'string' || !newId || oldId === newId) return { go: false, why: 'no change' };
+  const live = [...(activeSessions && typeof activeSessions.values === 'function' ? activeSessions.values() : [])].filter((s) => s && s !== session);
+  if (live.some((s) => s.backendSessionId === oldId || s.claudeSessionId === oldId)) return { go: false, why: 'original lives' };
+  if (live.some((s) => s.backendSessionId === newId || s.claudeSessionId === newId)) return { go: false, why: 'new id held' };
+  return { go: true };
 }
 let hook = null;
 /** the id-change hook (one, the last installed): fn({session, oldId, newId, copy}) */
@@ -48,4 +60,4 @@ function copiedFromOf(session, key) {
   return out.slice(0, COPIED_MAX);
 }
 
-module.exports = { COPIED_MAX, noteIdChange, idAdopted, copiedFromOf, onIdChange };
+module.exports = { COPIED_MAX, noteIdChange, idAdopted, followVerdict, copiedFromOf, onIdChange };

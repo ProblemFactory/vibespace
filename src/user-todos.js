@@ -1574,16 +1574,21 @@ class UserTodoManager {
   /** The ids of every item `pred` selects (a cleared JOB's items: `jobId` in the set). */
   idsWhere(pred) { return this._state.items.filter((i) => { try { return !!pred(i); } catch { return false; } }).map((i) => i.id); }
 
-  // Move webui:<id> placeholder items onto the real sessionKey once known.
+  // Move webui:<id> placeholder items onto the real sessionKey once known — and (row B-9bf6, the group half, 主开发 r11403 G4) a
+  // conversation's OLD key onto its new one at an adopted id change. Each item is its own row (its id, its words, a person's reply):
+  // only its key fields move, so an item already under the new key is never written over. → how many items moved
   rekey(fromKey, toKey) {
     this._refuseUnread('moving items to another conversation');   // B-44f3
-    if (fromKey === toKey) return;
-    let changed = false;
+    if (fromKey === toKey) return 0;
+    let moved = 0;
     for (const i of this._state.items) {
-      if (i.sessionKey === fromKey) { i.sessionKey = toKey; changed = true; }
-      if (i.about === fromKey) { i.about = toKey; changed = true; } // lane chat-needs-you-card: the conversation it addresses moves with it
+      let m = false;
+      if (i.sessionKey === fromKey) { i.sessionKey = toKey; m = true; }
+      if (i.about === fromKey) { i.about = toKey; m = true; } // lane chat-needs-you-card: the conversation it addresses moves with it
+      if (m) moved++;
     }
-    if (changed) { this._save(); this._notify(); }
+    if (moved) { this._save(); this._notify(); }
+    return moved;
   }
 }
 

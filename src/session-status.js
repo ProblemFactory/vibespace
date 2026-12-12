@@ -305,19 +305,30 @@ class SessionStatusManager {
     return out;
   }
 
-  // Move a webui:<id> placeholder record onto the real sessionKey once known.
+  // Move a webui:<id> placeholder record onto the real sessionKey once known — and (row B-9bf6, the group half, 主开发 r11403 G4) a
+  // conversation's OLD key onto its new one at an adopted id change (src/server/task-groups-wiring.js followIdChange). MOVED, never
+  // added: where a record already stands under the new key, the NEWER written one (its `at`; a tie keeps the new key's) is the status,
+  // and the other's queued notices ride with it (nothing the agent is owed is dropped, within the queue's bound); the two histories
+  // merge in time order. → how many records moved (0 or 1); null while held (nothing moved)
   rekey(fromKey, toKey) {
-    if (this._hold.held()) return;   // held: the agent's next status rekeys again
-    if (fromKey === toKey || !this._state.statuses[fromKey]) return;
-    if (!this._state.statuses[toKey]) this._state.statuses[toKey] = this._state.statuses[fromKey];
+    if (this._hold.held()) return null;   // held: the agent's next status rekeys again
+    const from = this._state.statuses[fromKey], to = this._state.statuses[toKey];
+    if (fromKey === toKey || !from) return 0;
+    if (!to) this._state.statuses[toKey] = from;
+    else {
+      const [win, lose] = (Number(from.at) || 0) > (Number(to.at) || 0) ? [from, to] : [to, from];
+      const owed = [lose, win].flatMap((r) => (Array.isArray(r.pendingNotices) ? r.pendingNotices : []));
+      this._state.statuses[toKey] = owed.length ? { ...win, pendingNotices: owed.slice(-MAX_NOTICES) } : win;
+    }
     delete this._state.statuses[fromKey];
     const h = this._state.history?.[fromKey];
     if (h) {
       if (!this._state.history[toKey]) this._state.history[toKey] = h;
-      else this._state.history[toKey] = [...h, ...this._state.history[toKey]].slice(-50);
+      else this._state.history[toKey] = [...h, ...this._state.history[toKey]].sort((a, b) => (Number(a && a.at) || 0) - (Number(b && b.at) || 0)).slice(-50);
       delete this._state.history[fromKey];
     }
     this._save(); this._notify([fromKey, toKey]);
+    return 1;
   }
 
   // THE QUEUE OF TYPED NOTICES (agent browser P1, design §3.8 layer ②). One
