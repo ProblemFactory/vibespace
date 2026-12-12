@@ -3611,7 +3611,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
           const ci2 = new VS.ChatInput({ send(){} }, 'sess-other', { onSend(){}, onInterrupt(){}, onQueueOp(){} });
           host.appendChild(ci2.element);
           ci2.setQueue([{ id: 'o1', msgId: 'mo1', preview: 'queued one', text: 'queued one', kind: 'user' }], ${CODEX_VERBS});
-          const ta = ci2.element.querySelector('textarea'), strip = ci2.element.querySelector('.chat-queue-strip');
+          const ta = ci2.element.querySelector('textarea'), strip = ci2.element.querySelector('.chat-queue-strip'), line = ci2.element.querySelector('.chat-queue-kept');   // r11558 T5: the line is its own node beside the strip
           ta.value = 'typed while unread'; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
           clearTimeout(ci2._draftTimer); ci2._draftTimer = null; VS.saveDraft('chat', 'sess-other', ta.value);   // its 300 ms autosave, now
           const typedKept = !!(s.typedWhileUnread && s.typedWhileUnread.get('chat:sess-other') === 'typed while unread');
@@ -3619,26 +3619,62 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
           const askedBefore = asked;
           sync._applyOp('drafts', { type: 'state-sync', store: 'drafts', op: 'set', key: 'chat:sess-other', value: ${JSON.stringify('queued one\n\n')}, version: 7, prepended: 12 });   // … and the hub's put-back arrives
           await new Promise((r) => setTimeout(r, 80));   // the pulled read answers: a failure (no hub here)
-          const whileFailed = { pulled: asked - askedBefore, box: ta.value, shown: !strip.classList.contains('hidden'), said: (strip.textContent || '').trim() };
+          const whileFailed = { pulled: asked - askedBefore, box: ta.value, shown: !line.classList.contains('hidden'), said: (line.textContent || '').trim() };
+          // r11558 T4: a composer of this conversation made AFTER the mark is set (a second window opened later) shows it at its FIRST draw
+          const host2 = document.createElement('div'); document.body.appendChild(host2);
+          const ci2b = new VS.ChatInput({ send(){} }, 'sess-other', { onSend(){}, onInterrupt(){}, onQueueOp(){} });
+          host2.appendChild(ci2b.element);
+          const line2 = ci2b.element.querySelector('.chat-queue-kept');
+          const secondWindow = { shown: !!line2 && !line2.classList.contains('hidden'), said: line2 ? (line2.textContent || '').trim() : '' };
+          host2.remove();
           // r11536 (3): a row queued while the sentence stands — both show; when it leaves, the sentence stands alone again
           ci2.setQueue([{ id: 'o2', msgId: 'mo2', preview: 'queued since', text: 'queued since', kind: 'user' }], ${CODEX_VERBS});
-          const withRow = { rows: strip.querySelectorAll('.chat-queue-item').length, said: (strip.textContent || '').trim() };
+          const withRow = { rows: strip.querySelectorAll('.chat-queue-item').length, rowText: (strip.textContent || '').trim(), said: (line.textContent || '').trim(), shown: !line.classList.contains('hidden'), sameNode: ci2.element.querySelector('.chat-queue-kept') === line };
           ci2.setQueue([], ${CODEX_VERBS});
-          const rowGone = { rows: strip.querySelectorAll('.chat-queue-item').length, shown: !strip.classList.contains('hidden'), said: (strip.textContent || '').trim() };
+          const rowGone = { rows: strip.querySelectorAll('.chat-queue-item').length, shown: !line.classList.contains('hidden'), said: (line.textContent || '').trim(), sameNode: ci2.element.querySelector('.chat-queue-kept') === line };
           answer = { data: { 'chat:sess-other': ${JSON.stringify('queued one\n\n')} }, version: 7 };   // the hub's whole state, when a read can bring it
           await sync.init('drafts');   // the store asked again, as its next step does
           await new Promise((r) => setTimeout(r, 80));
-          const joined = { box: ta.value, sel: [ta.selectionStart, ta.selectionEnd], shown: !strip.classList.contains('hidden'), said: (strip.textContent || '').trim() };
+          const joined = { box: ta.value, sel: [ta.selectionStart, ta.selectionEnd], shown: !line.classList.contains('hidden') };
           host.remove();
-          return { atStart, typedKept, whileFailed, withRow, rowGone, joined };
+          return { atStart, typedKept, whileFailed, secondWindow, withRow, rowGone, joined };
         })()`);
         const SAID11 = 'The queued messages are kept: they come back into the box, in front of what you typed, as soon as your saved drafts can be read';
         ok(`⑪ (e) r11526 (2) / r11530 the other state: a page whose drafts' first read failed, the person typed (kept on the page), a Stop puts the queue back — ONE read pulled at once; it fails: the queue strip says where the messages are, the box holds only the typed text (${JSON.stringify({ atStart: other.atStart, typedKept: other.typedKept, whileFailed: other.whileFailed })})`,
           other.atStart.unread && other.atStart.failed && !other.atStart.saw && other.typedKept && other.whileFailed.pulled === 1 && other.whileFailed.box === 'typed while unread' && other.whileFailed.shown && other.whileFailed.said.includes(SAID11));
         ok(`⑪ (e) r11536 (3) a row queued while the sentence stands: the row AND the sentence show; when the row leaves, the sentence stands alone (${JSON.stringify({ withRow: other.withRow, rowGone: other.rowGone })})`,
-          other.withRow.rows === 1 && other.withRow.said.includes(SAID11) && other.withRow.said.includes('queued since') && other.rowGone.rows === 0 && other.rowGone.shown && other.rowGone.said.includes(SAID11));
-        ok(`⑪ (e) …at the join the put-back stands IN FRONT of the typed text, once, the caret moved by it, and the sentence is gone (${JSON.stringify(other.joined)})`,
-          other.joined.box === 'queued one\n\n\n\ntyped while unread' && other.joined.box.split('queued one').length === 2 && other.joined.sel[0] === 32 && other.joined.sel[1] === 32 && !other.joined.shown && other.joined.said === '');
+          other.withRow.rows === 1 && other.withRow.rowText.includes('queued since') && other.withRow.shown && other.withRow.said.includes(SAID11) && other.rowGone.rows === 0 && other.rowGone.shown && other.rowGone.said.includes(SAID11));
+        ok(`⑪ (e) r11558 T5 the line is ONE node that lives while the state lasts — the same node through a row queued and gone (a screen reader says it once) (${JSON.stringify({ withRow: other.withRow.sameNode, rowGone: other.rowGone.sameNode })})`, other.withRow.sameNode === true && other.rowGone.sameNode === true);
+        ok(`⑪ (e) r11558 T4 a composer of the conversation made AFTER the mark is set (a second window opened later) shows the line at its FIRST draw (${JSON.stringify(other.secondWindow)})`, other.secondWindow.shown && other.secondWindow.said.includes(SAID11));
+        ok(`⑪ (e) …at the join the put-back stands IN FRONT of the typed text, once, ONE blank line between (r11558 T7), the caret moved by it, and the sentence is gone (${JSON.stringify(other.joined)})`,
+          other.joined.box === 'queued one\n\ntyped while unread' && other.joined.box.split('queued one').length === 2 && other.joined.sel[0] === 30 && other.joined.sel[1] === 30 && !other.joined.shown);
+        // (f) 主开发 r11558 T6 — A PUT-BACK NEWER THAN A RE-ASKED READ's REPLY, arriving while that read is out, through the real composer: the
+        // join takes it as the kept op; replayed after the snapshot with its prefix length (the road before this cure) it lands the words in
+        // the box TWICE — the red control below replays it so. The cure: an op of a key typed here is decided by the join, never replayed
+        const twice = await evaljs(`(async () => {
+          const realFetch = window.__realFetch, isSync = (u) => String(u && u.url ? u.url : u).startsWith('/api/sync/');
+          let reply = null, release = null;
+          window.fetch = (u, o) => { if (!isSync(u)) return realFetch(u, o); if (reply) { const a = reply; return new Promise((r) => { release = () => r(new Response(JSON.stringify(a), { status: 200, headers: { 'Content-Type': 'application/json' } })); }); } return Promise.resolve(new Response('<!doctype html><p>no hub here', { status: 404, headers: { 'Content-Type': 'text/html' } })); };
+          await VS.initStateSync({ onGlobal(){}, onStateChange(){}, send: (m) => window.__stateSets.push(m) });   // its first read fails
+          const sync = VS.getStateSync(), s = sync.stores.drafts; clearTimeout(s.reaskT); s.reaskT = null;
+          const host = document.createElement('div'); document.body.appendChild(host);
+          const ci3 = new VS.ChatInput({ send(){} }, 'sess-twice', { onSend(){}, onInterrupt(){}, onQueueOp(){} });
+          host.appendChild(ci3.element);
+          const ta = ci3.element.querySelector('textarea');
+          ta.value = 'hello'; clearTimeout(ci3._draftTimer); ci3._draftTimer = null; VS.saveDraft('chat', 'sess-twice', ta.value);   // typed here while unread (the hub's own draft is «hello» too)
+          reply = { data: { 'chat:sess-twice': 'hello' }, version: 8 };   // the re-asked read's reply — OLDER than the put-back below
+          const out = sync.init('drafts');   // the store asked again: its read is OUT
+          await new Promise((r) => setTimeout(r, 30));
+          const op = { type: 'state-sync', store: 'drafts', op: 'set', key: 'chat:sess-twice', value: ${JSON.stringify('Q twice\n\nhello')}, version: 9, prepended: 9 };
+          sync._applyOp('drafts', { ...op });   // a Stop's put-back, NEWER than that reply, while it is out
+          if (release) release(); await out; await new Promise((r) => setTimeout(r, 80));
+          const box = ta.value;
+          sync._applyOp('drafts', { ...op });   // RED CONTROL: the replay the road before this cure made after the snapshot
+          const replayed = ta.value; host.remove();
+          return { box, times: box.split('Q twice').length - 1, replayedTimes: replayed.split('Q twice').length - 1 };
+        })()`);
+        ok(`⑪ (f) r11558 T6 a put-back NEWER than a re-asked read's reply, arriving while it is out, stands in the box ONCE — the join decides the kept op, which is never replayed after the snapshot (${JSON.stringify({ box: twice.box, times: twice.times })})`, twice.times === 1 && twice.box === 'Q twice\n\nhello');
+        ok(`RED CONTROL (the replay the road before this cure made after the snapshot): the prefix lands again — the words TWICE in the box (${twice.replayedTimes})`, twice.replayedTimes === 2);
         await evaljs(`(() => { window.__ci.setQueue(window.__items, ${CODEX_VERBS}); document.querySelector('textarea').value = ''; document.getElementById('global-toasts')?.replaceChildren(); })()`);
       }
     } catch (e) {
