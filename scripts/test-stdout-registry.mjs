@@ -1985,7 +1985,10 @@ console.log('— builder');
 console.log('— wiring pins');
 {
   // (the registry + consumers' wiring pins (the release-gate pin below stays: it names this heavy suite) — MOVED to the fast scripts/test-stdout-registry-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
-  ok('test-harness-contract pins descriptor↔consumer coverage; ci.mjs runs this suite; test-session-schema + test-attach-rebuild scan src/server/stdout/', gateOf(/hasConsumer\(h\.caps\.streamProtocol\)/.test(read('scripts/test-harness-contract.mjs'))) && gateOf(/'test-stdout-registry'/.test(read('scripts/ci.mjs'))) && gateOf(/src\/server\/stdout/.test(read('scripts/test-session-schema.mjs'))) && verdictOf(/src\/server\/stdout/.test(read('scripts/test-attach-rebuild.mjs'))));
+  // 主开发 r11514: test-session-schema's list of the hub's session files lives in scripts/lib/session-writes.mjs (record 3846 moved it there):
+  // the pin reads the list where it lives AND that the schema suite still takes its files from it (hubFiles) — both halves, so it still
+  // fails if the scan of the stdout folder is lost
+  ok('test-harness-contract pins descriptor↔consumer coverage; ci.mjs runs this suite; test-session-schema (its list: scripts/lib/session-writes.mjs hubFiles) + test-attach-rebuild scan src/server/stdout/', gateOf(/hasConsumer\(h\.caps\.streamProtocol\)/.test(read('scripts/test-harness-contract.mjs'))) && gateOf(/'test-stdout-registry'/.test(read('scripts/ci.mjs'))) && gateOf(/src\/server\/stdout/.test(read('scripts/lib/session-writes.mjs'))) && gateOf(/from '\.\/lib\/session-writes\.mjs'/.test(read('scripts/test-session-schema.mjs')) && /\bhubFiles\(REPO\)/.test(read('scripts/test-session-schema.mjs'))) && verdictOf(/src\/server\/stdout/.test(read('scripts/test-attach-rebuild.mjs'))));
   // B3 turn truth (§2.5/§2.10/§2.11) — the seams a green unit test cannot see
   {
     // (its five source reads went with the seams' pins to scripts/test-stdout-registry-pins.mjs — B-94d3)
