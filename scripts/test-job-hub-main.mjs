@@ -277,7 +277,8 @@ async function insideScene(actPath, tag) {   // r2271: the drop is the hub's BOO
 
 // ════════ §4 ONE FACT, ONE ACCESSOR · ONE RECOGNISER (r1263) ════════
 console.log('§4 the hub-main fact read through ONE accessor everywhere; ONE recogniser of «the main is the hub or leads to it», the wrapper\'s and the engine\'s');
-const fnOf4 = (src, head) => { const i = src.indexOf(head); if (i < 0) throw new Error('not found: ' + head); let d = 0; for (let k = src.indexOf('{', i); k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}') { d--; if (d === 0) return src.slice(i, k + 1); } } throw new Error('unbalanced: ' + head); };
+// B-6eab: a head with a destructured option opens its body at its own last brace
+const fnOf4 = (src, head) => { const i = src.indexOf(head); if (i < 0) throw new Error('not found: ' + head); let d = 0; for (let k = head.trimEnd().endsWith('{') ? i + head.trimEnd().length - 1 : src.indexOf('{', i); k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}') { d--; if (d === 0) return src.slice(i, k + 1); } } throw new Error('unbalanced: ' + head); };
 {
   // (a) THE CENSUS: every reader of the hub-main fact in the engine goes through _hubMainOf — a road that reads the exit record's (or the
   // run's) `hubMain` alone is red by name; the latch's own (_hubIsMain: this boot's proof) is the one other reader
@@ -414,7 +415,7 @@ async function besideScene(wrapperText, tag) {
   const stat = (pid, comm, ppid, start) => { fs.mkdirSync(path.join(FAKE, String(pid)), { recursive: true }); fs.writeFileSync(path.join(FAKE, String(pid), 'stat'), `${pid} (${comm}) S ${ppid} ${pid} 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 ${start}`); };
   const PIF = { hubChain: (h, o = {}) => PI.hubChain(h, { ...o, procRoot: FAKE }), keptByChain: (p, k, o = {}) => PI.keptByChain(p, k, { ...o, procRoot: FAKE }) };
   const engineOf = (src, hub, wrapper) => {
-    const methods = ['  _hubIsMain(job, run) {', '  _hubsOwn(pid, wrapper = 0) {', '  _hubTest(wrapper = 0) {', '  _hubAncestors() {'].map((h) => fnOf4(src, h)).join(',\n');
+    const methods = ['  _hubIsMain(job, run) {', '  _hubsOwn(pid, wrapper = 0) {', '  _hubTest(wrapper = 0, { unknownAs = true } = {}) {', '  _hubAncestors() {'].map((h) => fnOf4(src, h)).join(',\n');
     const self = new Function('PI', 'process', 'bootId', `return {\n${methods}\n};`)(PIF, { pid: hub.pid, ppid: hub.ppid }, () => 'b');   // eslint-disable-line no-new-func
     Object.assign(self, { d: {}, _bootAt: 7, _readStamp: () => ({ pid: wrapper.pid, starttime: wrapper.start, bootId: 'b' }), _verifyAlive: () => true, _wrappersHeld: () => [] });
     return { main: () => self._hubIsMain({}, { startedAt: 1 }), kept: (p) => self._hubTest(wrapper.pid)(p) };

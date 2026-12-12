@@ -563,6 +563,26 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
     };
     // 主开发 r8607 (4), the ended walk's second read, and r8777, the hard end's bounded wait: this unit's own lines in today's clear,
     // undone first — the hunks below then build each commit's clear from (l)'s, as they were built (the method's sha-256 checks the whole)
+    // B-6eab (主开发 r11363): this unit's own lines in today's clear (the shapes read off the loop), undone FIRST — every rebuild below then
+    // starts from the clear as it stood at e497a4346 (its hunks found by a line diff of the method; the method's sha-256 checks the whole)
+    const UNDO_6EAB = [
+      ["    // B-6eab (主开发 r11363): the shapes this clear judges by are read OFF the loop — asked for what is not kept (at most CLEAR_SHAPE_ASKS\n    // asks a clear, each within KILL_ACT_MS of its own act); one still unread is HELD (never signalled blind) and counted\n    let shapeAsks = 0;\n    const shaped = async (pids) => {\n      const h = this._hubTest(ownW); for (const p of pids || []) h(Number(p));\n      const u = h.unknown || new Set();\n      if (u.size && shapeAsks < CLEAR_SHAPE_ASKS) { shapeAsks++; await this._askShapes([...u], this._askBy(now())); }\n    };\n    const unshapedOf = (pids) => { const h = this._hubTest(ownW), su = this._hubTest(ownW, { unknownAs: false }); return (pids || []).map(Number).filter((p) => h(p) && !su(p)); };\n    let unshapedN = 0;\n",
+        ""],
+      ["      const ownOf = async (ps) => { if (!ps) return ps; await shaped(ps); const hubs = this._hubTest(ownW); unshapedN = unshapedOf(ps).length; return ps.filter((x) => !hubs(x)); };   // B-2c5c: what the hub runs inside the scope is not the run's (small 4: one memo a pass); B-6eab: nor one not judged\n      let pids = await ownOf(await this._scopeProcs(scope));\n      if (pids) poll(pids); else { blind = true; await shaped(recorded.map((id) => id.pid)); for (const id of recorded) seenK.add(keyOf(id)); term(recorded); }   // B-6eab: the record's shapes too\n",
+        "      const ownOf = (ps) => { const hubs = this._hubTest(ownW); return ps && ps.filter((x) => !hubs(x)); };   // B-2c5c: what the hub runs inside the scope is not the run's (small 4: one memo a pass)\n      let pids = ownOf(await this._scopeProcs(scope));\n      if (pids) poll(pids); else { blind = true; for (const id of recorded) seenK.add(keyOf(id)); term(recorded); }\n"],
+      ["        const p = await ownOf(await this._scopeProcs(scope));\n",
+        "        const p = ownOf(await this._scopeProcs(scope));\n"],
+      ["        const ask = (o) => this._walkMarked({ pgid: anchored ? st.pid : 0, since: Number(st.starttime) || 0, mark: `VIBESPACE_JOB_ID=${job.id}`, first: recorded.map((id) => id.pid), shapes: true, stop: process.pid, ...o });   // B-6eab: its rows' and its record's shapes, read by the walk\n",
+        "        const ask = (o) => this._walkMarked({ pgid: anchored ? st.pid : 0, since: Number(st.starttime) || 0, mark: `VIBESPACE_JOB_ID=${job.id}`, first: recorded.map((id) => id.pid), ...o });\n"],
+      ["      { const all = await scan(); await shaped([...recorded, ...all].map((id) => id.pid)); const hubs0 = this._hubTest(ownW), found = all.filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); until = now() + grace; term(recorded); term(found); }   // the grace runs from the first soft signal (r8477 (2))\n",
+        "      { const hubs0 = this._hubTest(ownW), found = (await scan()).filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); until = now() + grace; term(recorded); term(found); }   // the grace runs from the first soft signal (r8477 (2))\n"],
+      ["        await shaped(rows.map((id) => id.pid));   // B-6eab: a late walk's new rows, judged by shapes read off the loop\n",
+        ""],
+      ["      unshapedN = unshapedOf([...recorded, ...rows].filter(alive).map((id) => id.pid)).length;   // B-6eab: kept, alive, not judged\n",
+        ""],
+      ["    // B-6eab (主开发 r11363 (b)): a process it kept that it could not judge (its shape unread: never signalled blind) may still run — the\n    // record is never «cleared» over it: stamped as a cut (the doubt's door says it at the next start; a later decision asks again)\n    if (unshapedN) { l.cut = { at: now(), why: `${unshapedN} process${unshapedN === 1 ? '' : 'es'} it left could not be judged (${unshapedN === 1 ? 'its' : 'their'} shape could not be read: never signalled blind)${stoppedN ? `; ${stoppedN} found and stopped` : ''}${held ? `; not stopped: ${heldParts}` : ''}` }; this._dirty = true; return; }\n",
+        ""],
+    ];
     const UNDO_EW = [
       ["    let notStopped = 0, notRead = 0;   // 主开发 r8777 / r8803 (b): of what the group road's hard end met, what still stood after its bounded wait, and what could not be read\n    // an ended walk in its own words; 主开发 r8607 (4): what the second read of the record's own answered, said beside it\n    const endedSaid = (s) => `${require('./server/marked-walk.js').endedWords(s.ended)}${s.again === 'read' ? '; its record\\'s own processes read again' : s.again ? `; a second read of its record's own ${s.again === 'deadline' ? 'was ended at its bound too' : 'did not answer either'}` : ''}`;\n",
         ""],
@@ -587,6 +607,7 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
     const REL = asItStood("2.369.430 (the release)", [
       ["    if (scope && scope.unread) { if (!l.cut) l.cut = { at: now(), why: `its bound record could not be read (${scope.why}) — what it left is not judged` }; this._dirty = true; return; }   // 主开发 r9287 (3): a bound record not read — never the group's road taken on it; held not proven, the next decision reads it again\n",
         ""],   // 主开发 r9287 (3): the clear holds on a bound record not read (FIRST: before every hunk that reads the lines around it)
+      ...UNDO_6EAB,
       ...UNDO_EW,
       ["    const grace = this._graceMs(), scope = this._runScope(job, run), ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk\n    let until = now() + grace;   // 主开发 r8477 (2): the group road starts it again at its first soft signal (its first walk is awaited before it)\n",
         "    const grace = this._graceMs(), scope = this._runScope(job, run), until = now() + grace, ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk\n"],
@@ -618,6 +639,7 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
     const C04B = asItStood("04b431490", [
       ["    if (scope && scope.unread) { if (!l.cut) l.cut = { at: now(), why: `its bound record could not be read (${scope.why}) — what it left is not judged` }; this._dirty = true; return; }   // 主开发 r9287 (3): a bound record not read — never the group's road taken on it; held not proven, the next decision reads it again\n",
         ""],   // 主开发 r9287 (3): the clear holds on a bound record not read (FIRST: before every hunk that reads the lines around it)
+      ...UNDO_6EAB,
       ...UNDO_EW,
       ["    const grace = this._graceMs(), scope = this._runScope(job, run), ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk\n    let until = now() + grace;   // 主开发 r8477 (2): the group road starts it again at its first soft signal (its first walk is awaited before it)\n",
         "    const grace = this._graceMs(), scope = this._runScope(job, run), until = now() + grace, ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk\n"],
@@ -649,6 +671,7 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
     const C35AC = asItStood("35ac26fc7", [
       ["    if (scope && scope.unread) { if (!l.cut) l.cut = { at: now(), why: `its bound record could not be read (${scope.why}) — what it left is not judged` }; this._dirty = true; return; }   // 主开发 r9287 (3): a bound record not read — never the group's road taken on it; held not proven, the next decision reads it again\n",
         ""],   // 主开发 r9287 (3): the clear holds on a bound record not read (FIRST: before every hunk that reads the lines around it)
+      ...UNDO_6EAB,
       ...UNDO_EW,
       ["    const grace = this._graceMs(), scope = this._runScope(job, run), ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk\n    let until = now() + grace;   // 主开发 r8477 (2): the group road starts it again at its first soft signal (its first walk is awaited before it)\n",
         "    const grace = this._graceMs(), scope = this._runScope(job, run), until = now() + grace, ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk\n"],
@@ -669,7 +692,8 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
     ], "2db19f547a2780d2a32d2d4da6a9e80b18e44417fe3c4dbf55bcaad79c063283");
     const red = (anchor, to, tag) => MCt.load('src/jobs.js', clocked(anchored(JSRC, anchor, to, `r8475 the table's red: ${tag}`), tag)).JobManager;
     const TIPC = MCt.load('src/jobs.js', clocked(JSRC, 'this tip')).JobManager;   // this tip's own text on the scene's clock (its two clock lines swapped, by anchor)
-    const R_OLD_FIRST = red("{ const hubs0 = this._hubTest(ownW), found = (await scan()).filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); until = now() + grace; term(recorded); term(found); }", "term(recorded); { const found = await scan(); spare(found, walkPoll(found)); term(found); }   /* RED: the first listing after the soft signal */", 'the first listing after the soft signal');
+    // B-6eab: the tip's first listing asks its shapes off the loop before any signal — the red keeps that ask, only its order is the old one
+    const R_OLD_FIRST = red("{ const all = await scan(); await shaped([...recorded, ...all].map((id) => id.pid)); const hubs0 = this._hubTest(ownW), found = all.filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); until = now() + grace; term(recorded); term(found); }", "await shaped(recorded.map((id) => id.pid)); term(recorded); { const found = await scan(); await shaped(found.map((id) => id.pid)); spare(found, walkPoll(found)); term(found); }   /* RED: the first listing after the soft signal */", 'the first listing after the soft signal');
     const R_NO_SPARE = red('        if (fresh.length) spare(fresh, walkPoll(rows));\n', '', 'the late walks without their spare');
     const R_ESCAPE = red('      const standing = [...sent.values(), ...spared.values()].filter(alive);\n', '      const standing = [...sent.values()].filter(alive);   /* RED: the hard end not aimed at the spared */\n', 'the spared outlive the clear');
     const R_BLIND = red('if (firstListed) spare(lst.ids, lst);', 'spare(lst.ids, lst);', 'the first readable poll spares');
@@ -1655,7 +1679,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
   const stopScene = async (JM, tag, how) => {
     const { E, W, dir } = mk(JM), j = deadJob(dir, `jb-r9287s${tag}`, {}), run = j.runs[0], sf = path.join(path.dirname(run.log), 'stop.json'), sent = [];
     E.jobs.set(j.id, j);
-    E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig) => { sent.push(`group:${sig}`); return true; };
+    E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig, o = {}) => { sent.push(`group:${sig}`); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
     const pressAt = Date.now();
     const t = E._termRun(j, run), early = sent.length, onDisk = fs.existsSync(sf), d = W.dur.find((x) => x.file === sf);
     E._armKillStep(j, run, null);   // as the Stop's road arms it after its _termRun
@@ -1689,7 +1713,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
   const nextRunScene = async (JM, tag, wait = true, how = 'land') => {   // how: 'land' (the intent lands after its run ended) or 'bound' (r13356 (2): its bound answers «not landed» then)
     const { E, W, dir } = mk(JM), j = deadJob(dir, `jb-r9404n${tag}`, {}), run = j.runs[0], sf = path.join(path.dirname(run.log), 'stop.json'), sent = [];
     E.jobs.set(j.id, j);
-    E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig) => { sent.push(`group:${sig}`); return true; };
+    E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig, o = {}) => { sent.push(`group:${sig}`); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
     E._termRun(j, run);
     const r = { ok: true }; E.stopIntentAnswer(j, r, () => { });   // the Stop's reply, waiting on the intent
     run.endedAt = Date.now();   // it ended by itself while its intent waited…
@@ -1720,7 +1744,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
   const causeScene = async (JM, how) => {
     const { E, W, dir } = mk(JM), j = deadJob(dir, `jb-r9404c${how}`, {}), run = j.runs[0], sf = path.join(path.dirname(run.log), 'stop.json'), sent = [];
     E.jobs.set(j.id, j);
-    E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig) => { sent.push(`group:${sig}`); return true; };
+    E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig, o = {}) => { sent.push(`group:${sig}`); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
     if (how === 'failed') W.whyNotDurable = (f) => (f === sf ? { why: 'failed', code: 'EFOLDER' } : null);
     if (how === 'thrown') { const d0 = W.dirty; W.dirty = (f, o) => { if (f === sf) throw new Error('the writer is gone'); return d0.call(W, f, o); }; }
     E._termRun(j, run);
@@ -1776,7 +1800,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     for (const [k, body] of [['torn', '{"at":17'], ['old', '{"at":17,"by":"its own stop"}']]) {
       const j = deadJob(dir, `jb-r9287t${tag}${k}`, {}), run = j.runs[0], ctl = path.dirname(run.log), sent = [];
       E.jobs.set(j.id, j); fs.writeFileSync(path.join(ctl, 'stopping.json'), body);   // an older wrapper writes it plainly — whole, or torn
-      E._readStamp = () => ({ pid: DEAD + 9, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig) => { sent.push(`group:${sig}`); return true; };
+      E._readStamp = () => ({ pid: DEAD + 9, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig, o = {}) => { sent.push(`group:${sig}`); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
       E._termRun(j, run);
       const b = E._writer().land(path.join(ctl, 'stop.json'));
       out[k] = { alone: !!(b && JSON.parse(b).alone), group: sent.length };
@@ -1901,7 +1925,7 @@ leg('§3 IN-PROCESS ⑲ A KILL TIMER BELONGS TO ITS RUN — a stop\'s kill step 
   const dir = tmp('vs-jobs-mem-'), E = engine(dir);
   const job = deadJob(dir, 'jb-timer001', { kind: 'service' }); E.jobs.set(job.id, job);
   const kills = [];
-  E._killGroup = (j, sig) => { kills.push(sig); return true; }; // its group answers (no process: the signal recorded)
+  E._killGroup = (j, sig, o = {}) => { kills.push(sig); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; }; // its group answers (no process: the signal recorded); B-6eab: the act's words when it is done
   E._killStepMs = () => 10; // the grace's seam (10 s, a second more on every rung)
   // the timing unit (主开发 r12974): judged when the kill step HAS FIRED — its timer leaves the run's set (_armKillStep) — never after
   // a fixed 30 ms (a stall could judge before the step ran: a green that read nothing)
@@ -1946,7 +1970,7 @@ leg('§3 IN-PROCESS ㉚ THE LADDER IS DRIVEN EVERY TICK — a timed-out task who
   const kills = [];
   let wedged = true; // its wrapper: alive and wedged (it never writes its end) until its group is killed
   E._verifyAlive = (st) => !!st && wedged;
-  E._killGroup = (j, sig) => { kills.push(`group:${sig}`); if (sig === 'SIGKILL') wedged = false; return true; };
+  E._killGroup = (j, sig, o = {}) => { kills.push(`group:${sig}`); if (sig === 'SIGKILL') wedged = false; if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
   let scopeKill = null;
   const ks = E._killScope.bind(E); E._killScope = (s, o) => { kills.push('scope'); return (scopeKill = ks(s, o)); };
   E._killStepMs = () => STEP; // the grace's seam (10 s, a second more on every rung)
@@ -2323,7 +2347,7 @@ try {
     // its own rung and child is read by a proof's timer
     ok(gateOf(/const GATE_KEEP = 'read -r go <&3 \|\| exit 125; \( \(trap "" TERM INT HUP; read -r ack <&3\) <\/dev\/null >\/dev\/null 2>&1 & echo "keeper \$!" >&3 \); exec "\$@" 3<&-';/.test(WRAPPER_SRC)) && gateOf(/const isKeeper = \(pid\) => !!keeper && Number\(pid\) === keeper\.pid/.test(WRAPPER_SRC)) && !/\/cmdline`/.test(WRAPPER_SRC.replace(/\nfunction hubShaped\(pid\) \{[\s\S]*?\n\}\n/, '\n')) && (WRAPPER_SRC.match(/\/cmdline`/g) || []).length === 1 && !/GATE_HOLD/.test(WRAPPER_SRC) && gateOf(/r\.timer = setTimeout\(\(\) => prove\(r, c, deadline\), 10\)/.test(WRAPPER_SRC)) && !/setTimeout\(\(\) => prove\(deadline\)/.test(WRAPPER_SRC),
       'the wrapper: the job is exec\'d on every rung (the < 253 keeper double-forked beside it, deaf to a stop — round 6: known by the PID its gate says, never its command line — the ONE command-line read is B-2c5c\'s hubShaped, a hub of this checkout); a proof\'s timer is bound to its rung and its child');
-    ok(gateOf(/const hadProc = force && scope \? this\._escalate\(job, scope, undefined, run\) : force \? this\._killGroup\(job, 'SIGKILL'\) : this\._termRun\(job, run, sa\);/.test(jobs)) && gateOf(/this\._escalate\(job, this\._runScope\(job, run\), undefined, run\); \/\/ round 4/.test(jobs)) && gateOf(/else if \(run && !this\._reapLater\.has\(run\)\) this\._reapLater\.set\(run, \{ job, tries: 0 \}\);/.test(jobs)) && jobs.split("setTimeout(() => this._killGroup(job, 'SIGKILL')").length === 1,
+    ok(gateOf(/const hadProc = force && scope \? this\._escalate\(job, scope, undefined, run\) : force \? this\._killGroup\(job, 'SIGKILL', null, \{ onDone: forcedLeft \}\) : this\._termRun\(job, run, sa\);/.test(jobs)) && gateOf(/this\._escalate\(job, this\._runScope\(job, run\), undefined, run\); \/\/ round 4/.test(jobs)) && gateOf(/else if \(run && !this\._reapLater\.has\(run\)\) this\._reapLater\.set\(run, \{ job, tries: 0 \}\);/.test(jobs)) && jobs.split("setTimeout(() => this._killGroup(job, 'SIGKILL')").length === 1,
       'src/jobs.js: every kill step goes through _escalate (the scope on the cgroup rung, whether or not its wrapper lives); a dead wrapper\'s scope is reaped — round 6: a reap that did not finish enqueues itself');
     // ROUND 6: a kill timer belongs to its run — armed for it, fired only while it runs, disarmed by the next spawn; every start
     // of a service goes through _startAfter

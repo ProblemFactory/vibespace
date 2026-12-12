@@ -75,7 +75,7 @@ try {
     try { jm._runScope = () => null; jm._graceMs = () => 0; await jm._stopDoubt(job, job.runs[0]); } finally { restorePI(); }
     try { jm.shutdown(); } catch { }
     okP(inProcess === 0 && runs.length === 1 && runs[0].args[2] === 'VIBESPACE_JOB_ID=' + job.id, 'the DOUBT\'s stop walks through the starter too (0 here)', { inProcess, mark: runs[0] && runs[0].args[2] });
-    const old = MC.load('src/jobs.js', anchored(JSRC, "this._walkMarked({ mark: `VIBESPACE_JOB_RUN=${job.id}:${run0.startedAt}`, since: Number(stamp.starttime) || 0 })", "Promise.resolve(PI.membersOf({ mark: `VIBESPACE_JOB_RUN=${job.id}:${run0.startedAt}`, since: Number(stamp.starttime) || 0 }))", 'red-walk-on-loop'), 'red-walk-on-loop');
+    const old = MC.load('src/jobs.js', anchored(JSRC, "this._walkMarked({ mark: `VIBESPACE_JOB_RUN=${job.id}:${run0.startedAt}`, since: Number(stamp.starttime) || 0, shapes: true, stop: process.pid })", "Promise.resolve(PI.membersOf({ mark: `VIBESPACE_JOB_RUN=${job.id}:${run0.startedAt}`, since: Number(stamp.starttime) || 0 }))", 'red-walk-on-loop'), 'red-walk-on-loop');
     const fr = await forced(old, 'forced-red', rowsLine([[STR, 5]]));
     okP(fr.inProcess === 1 && fr.runs.length === 0, 'RED: the walk on the hub\'s thread (the road before) — membersOf runs HERE, the starter never asked', fr);
     ok(!/PI\.membersOf\(/.test(JSRC), 'src/jobs.js calls proc-identity\'s membersOf NOWHERE (all three roads walk through src/server/marked-walk.js)');
@@ -89,10 +89,11 @@ try {
     let back = null, t0 = 0, dt = 0, before = null;
     try {
       t0 = performance.now(); back = jm._killTree(job, { pid: WRAPPER, starttime: 1 }, { group: true }); dt = performance.now() - t0;
-      before = [...sent]; await sleep(30);
+      before = [...sent];
+      const treeDone = await Promise.race([back, sleep(30).then(() => null)]);   // B-6eab: the tree's act — settled while the walk is still out
       const stillOut = sent.length === 0;
       if (release) release(); await jm.markWalksSettled();
-      okP(typeof back === 'number' && before.length === 0 && stillOut && sent.includes(STR), `the forced end RETURNS while its walk is still out (nothing signalled before the walk's answer: the stand-in holds it until released); the mark's kill lands only when the walk answers`, { returned: back, ms: Number(dt.toFixed(1)), signalledBefore: before, signalledAfter: [...sent] });
+      okP(!!back && typeof back.then === 'function' && !!treeDone && typeof treeDone.n === 'number' && before.length === 0 && stillOut && sent.includes(STR), `the forced end RETURNS while its walk is still out — its tree's act (B-6eab: judged by shapes read off the loop) settled, nothing signalled before the walk's answer (the stand-in holds it until released); the mark's kill lands only when the walk answers`, { returned: back, ms: Number(dt.toFixed(1)), signalledBefore: before, signalledAfter: [...sent] });
     } finally { restorePI(); }
     try { jm.shutdown(); } catch { }
     void logs;
@@ -464,15 +465,15 @@ try {
     const EXEMPT = ['keep.unreadable'];
     const census = (js, wt) => {
       const heads = [...js.matchAll(/\n {2}(?:async )?([_A-Za-z]\w*)\([^\n]*\) \{/g)].map((m) => ({ at: m.index, name: m[1] }));   // a method's header (a one-line method too)
-      const roads = [...js.matchAll(/this\._walkMarked\(/g)].map((m) => { const h = heads.filter((x) => x.at < m.index).pop(), next = heads.find((x) => x.at > m.index); const body = js.slice(h ? h.at : 0, next ? next.at : js.length); return { road: h ? h.name : '?', builder: body.includes('PI.walkWords(') }; });
+      const roads = [...js.matchAll(/this\._walkMarked\(/g)].map((m) => { const h = heads.filter((x) => x.at < m.index).pop(), next = heads.find((x) => x.at > m.index); const body = js.slice(h ? h.at : 0, next ? next.at : js.length); return { road: h ? h.name : '?', builder: body.includes('PI.walkWords('), shapesOnly: /this\._walkMarked\(\{ shapesOnly: true,/.test(body) }; });   // B-6eab: a shapes-only ask walks no mark — it has no walk's words to say (by its own call, never a name)
       const phrasesJS = PHRASES.filter((ph) => js.includes(ph)), out = outsideTwin(wt), phrasesW = PHRASES.filter((ph) => out.includes(ph));
       const countReads = js.split('\n').map((l, i) => ({ l, i: i + 1 })).filter(({ l }) => [...l.matchAll(/(\w+)\??\.(unreadable|ending|others)\b/g)].some((m) => m[1] !== 'ww') && !EXEMPT.some((x) => l.includes(x))).map(({ l, i }) => `${i}: ${l.trim().slice(0, 100)}`);   // a read off the builder's answer (`ww.`) is the builder's
       const wrapperRaw = out.split('\n').filter((l) => /sayOwn\(/.test(l) && /\bo\.(unread|ending)\b/.test(l)).map((l) => l.trim().slice(0, 100));
       const wrapperBuilder = /walkWords\(\{ unreadable: o && o\.unread, ending: o && o\.ending \}\)/.test(out);
-      return { roads, phrasesJS, phrasesW, countReads, wrapperRaw, wrapperBuilder, pass: roads.length >= 3 && roads.every((r) => r.road !== '?' && r.builder) && !phrasesJS.length && !phrasesW.length && !countReads.length && !wrapperRaw.length && wrapperBuilder };
+      return { roads, phrasesJS, phrasesW, countReads, wrapperRaw, wrapperBuilder, pass: roads.length >= 3 && roads.every((r) => r.road !== '?' && (r.builder || r.shapesOnly)) && !phrasesJS.length && !phrasesW.length && !countReads.length && !wrapperRaw.length && wrapperBuilder };
     };
     const real = census(JSRC, WTS);
-    okP(real.pass, `r4324 THE CENSUS: the engine's ${real.roads.length} walking roads (${real.roads.map((r) => r.road).join(', ')}) each build the walk's words through PI.walkWords; no road of the engine or the wrapper says them itself or reads the walk's counts (the one exemption named: the job-logs sweep's kept-unreadable set, no walk); the wrapper's scan says them through its twin's walkWords`, real);
+    okP(real.pass, `r4324 THE CENSUS: the engine's ${real.roads.length} walking roads (${real.roads.map((r) => r.road).join(', ')}) each build the walk's words through PI.walkWords; no road of the engine or the wrapper says them itself or reads the walk's counts (the exemptions named: the job-logs sweep's kept-unreadable set, no walk; a shapes-only ask, B-6eab, no mark walked); the wrapper's scan says them through its twin's walkWords`, real);
     // RED 1: the clear's words built by hand again (79adb4e7b's two lines)
     const HAND = "    const others = (seen && seen.others) || 0, ours = seen ? Math.max(0, (seen.unreadable || 0) - others) : 0;\n    const scanned = others || ours ? ` (its mark searched in ${seen.scanned} processes; unreadable: ${[others ? `${others} of other users` : '', ours ? `${ours} of ours (in uninterruptible sleep, inside an exec, or not dumpable)` : ''].filter(Boolean).join(', ')})` : '';\n";
     const BUILT = JSRC.slice(JSRC.indexOf('    const ww = PI.walkWords(seen);'), JSRC.indexOf('\n', JSRC.indexOf('    const scanned = ww.othersUnread')) + 1);

@@ -37,6 +37,8 @@ const WRAP = fs.readFileSync(path.join(ROOT, 'data/bin/job-wrapper.js'), 'utf8')
 const MJ = mutantCopies('stop-rung', ROOT);
 import { stopScenes } from './lib/stop-scenes.mjs';
 const { jobScene, timed, escScene, settleOn, quietOrGone, expired } = stopScenes({ D, mine, ROOT });
+// B-6eab: a fake process's stat line after its comm (state, its parent at [1], its start at [19]) — what the walk's stand-in reads shapes by
+const fakeStat = (state, ppid, start) => { const r = new Array(20).fill('0'); r[0] = state; r[1] = String(ppid); r[19] = String(start); return r; };
 
 console.log('§1 B-d8f4 — the group rung\'s counts and words (the scenes run together)');
 {
@@ -239,7 +241,7 @@ console.log('§11 B-7ca1 — the group rung (no scope): a TASK\'s stop ends what
   const anyRun = anchored(WRAP, OURS, "  const ours = () => true;   // MUTANT: the job's mark alone", 'b7ca1-run-mark-cut');
   // (b) a FORCE stop: the wrapper is SIGKILLed (its stop step never runs) — the ENGINE ends what carries THIS run's mark, beside the tree
   const JSRC = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
-  const MK = "      if (id.pid === Number(stamp.pid) || inTree.has(`${id.pid}:${id.starttime}`) || (!(group || hubInGroup) && PI.pgidOf(id.pid) === Number(stamp.pid)) || hubs(id.pid) || ko.has(id.pid)) continue;";   // r9097 (1): the group skipped only when its signal was sent
+  const MK = "      if (id.pid === Number(stamp.pid) || inTree.has(`${id.pid}:${id.starttime}`) || (!(group || hubInGroup) && PI.pgidOf(id.pid) === Number(stamp.pid)) || ko.has(id.pid)) continue;";   // r9097 (1): the group skipped only when its signal was sent (B-6eab: the hub's test on the next line)
   const RM = "mark: `VIBESPACE_JOB_RUN=${job.id}:${run0.startedAt}`";
   ok(JSRC.split(MK).length === 2 && JSRC.split(RM).length === 2, 'control setup: the engine\'s mark kill and its run\'s mark are found once each in jobs.js');
   const noMark = MJ.load('src/jobs.js', anchored(JSRC, MK, '      continue;   /* MUTANT: no mark kill */', 'b7ca1-engine-mark-cut'), 'b7ca1-engine-mark-cut');
@@ -404,12 +406,18 @@ console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP
     const jm = new (require(path.join(ROOT, 'src/jobs.js')).JobManager)({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: (...a) => logs.push(a.join(' ')), apiBase: 'http://127.0.0.1:9', memoryRungs: [] });
     jm._hubAncestors = () => new Set(); jm._runLogLine = () => { }; jm._runLogFile = () => null;   // (the suite reads no machine chain, writes no run log)
     const job = { id: `jb-r9010-${tag}`, kind: 'task', runs: [] };
-    const keep = {}; for (const k of ['treeOf', 'signalIdentity', 'keptOut', 'hubShapedIn', 'keptByChain']) keep[k] = PI[k];
+    const keep = {}; for (const k of ['treeOf', 'signalIdentity', 'keptOut', 'hubShapedIn', 'keptByChain', 'statRest', 'starttimeOf']) keep[k] = PI[k];
     PI.treeOf = () => Object.assign(members.map(([pid, ppid, pgid, comm]) => ({ pid, starttime: 5, bootId: 'b', comm, pgid, ppid })), { cut: false, pruned: 0 });
     PI.signalIdentity = (id) => { sent.push(id.pid); return { ok: true }; }; PI.keptOut = () => []; PI.hubShapedIn = (p) => !!shapes[p]; PI.keptByChain = () => false;
-    try { jm._killTree(job, { pid: WR, starttime: 1 }, { group: false }); } finally { Object.assign(PI, keep); }
+    // B-6eab: the shapes reach the engine through the walk's child — here its in-process stand-in over this stubbed module (each fake
+    // member's stat line: its parent and its start, 5)
+    const up = new Map(members.map(([pid, ppid]) => [pid, ppid]));
+    PI.statRest = (p) => (up.has(Number(p)) ? fakeStat('S', up.get(Number(p)), 5) : null); PI.starttimeOf = (p) => (up.has(Number(p)) ? 5 : null);
+    const MW = require(path.join(ROOT, 'src/server/marked-walk.js')); MW.setRunImpl(inProcessWalker(PI));
+    let tr = null;
+    try { tr = await jm._killTree(job, { pid: WR, starttime: 1 }, { group: false }); await jm.markWalksSettled(); } finally { Object.assign(PI, keep); MW.setRunImpl(null); }
     try { jm.shutdown(); } catch { }
-    return { sent: sent.map((p) => p - WR), said: logs.join(' | '), hubInGroup: job._treeHubInGroup };
+    return { sent: sent.map((p) => p - WR), said: logs.join(' | '), hubInGroup: !!(tr && tr.hubInGroup) };
   };
   const tree = [[J, WR, J, 'node'], [H, J, H, 'claude'], [P, WR, P, 'sleep']];
   const e = await hardStep('e', { members: tree, shapes: { [J]: true } }), er = await hardStep('e-red', { members: tree, shapes: {} });
@@ -430,9 +438,10 @@ console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP
     fs.writeFileSync(path.join(KF, 'cgroup.kill'), '');
     const jm = new Mod.JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: () => { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [], hubCgroup: '/not/this/hub', reapReadMs: 2000, reapConfirmMs: 5 });
     const scope = { unit: `jobs-r9097-${tag}.scope`, dir: KF, cg: '/fake/r9097' };
-    const keep = {}; for (const k of ['statRest', 'hubShapedIn', 'keptByChain', 'identityOf', 'signalIdentity']) keep[k] = PI[k];
+    const keep = {}; for (const k of ['statRest', 'hubShapedIn', 'keptByChain', 'identityOf', 'signalIdentity', 'starttimeOf']) keep[k] = PI[k];
     const sent = [];
-    PI.statRest = (p) => (parents2[p] ? ['S', String(parents2[p])] : null);
+    PI.statRest = (p) => (parents2[p] ? fakeStat('S', parents2[p], 5) : null); PI.starttimeOf = (p) => (parents2[p] ? 5 : null);   // B-6eab: each start, 5
+    const MW = require(path.join(ROOT, 'src/server/marked-walk.js')); MW.setRunImpl(inProcessWalker(PI));   // B-6eab: the shapes through the walk's stand-in
     PI.hubShapedIn = (p) => Number(p) === J2;
     PI.keptByChain = (p, k, o = {}) => { for (let q = Number(p), hop = 0; q > 1 && hop < 8; q = parents2[q] || 0, hop++) { if (o.stop && o.stop.has(q)) return false; if (o.isRoot && o.isRoot(q)) return true; } return false; };
     PI.identityOf = (p) => ({ pid: Number(p), starttime: 5, bootId: 'b' });
@@ -457,13 +466,13 @@ console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP
         }
         if (r && typeof r === 'object') r.forced = job.runs[0].forced;
       }
-    } finally { Object.assign(PI, keep); }
+    } finally { Object.assign(PI, keep); MW.setRunImpl(null); }
     const written = fs.readFileSync(path.join(KF, 'cgroup.kill'), 'utf8') === '1';
     try { jm.shutdown(); } catch { }
     return { r, written, sent: [...new Set(sent)].map((p) => p - WR2), forced: r && r.forced };
   };
   const real2 = require(path.join(ROOT, 'src/jobs.js')), JSRC2 = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
-  const NOTEST = MJ.load('src/jobs.js', anchored(JSRC2, '      if (this._shapeHeldIn(listing)) { out.shaped = true; return this._killAroundHub(scope, out, wrapper); }\n', '', 'r9097: the writer without its test'), 'r9097-notest');
+  const NOTEST = MJ.load('src/jobs.js', anchored(JSRC2, "      if (held) { if (held === 'hub') out.shaped = true; else out.unshaped = true; return this._killAroundHub(scope, out, wrapper, at); }\n", '', 'r9097: the writer without its test'), 'r9097-notest');
   for (const road of ['retry', 'reap']) {
     const c = await writerScene(real2, road, road), x = await writerScene(NOTEST, `${road}-red`, road);
     ok(!c.written && !c.sent.includes(1) && !c.sent.includes(2) && c.sent.includes(3), `r9097 THE TEST AT THE WRITER — ${road === 'retry' ? 'the kill step\'s NEXT tick after a first way round that answered «refused»' : 'the reap, its one read handed to the writer'}: the scope's kill is NOT written; nothing of J (a hub by its shape) or H is signalled; the job's P one by one (answer ${c.r})`, c);
@@ -500,21 +509,126 @@ console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP
     const jm = new Mod.JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: (...a) => logs.push(a.join(' ')), apiBase: 'http://127.0.0.1:9', memoryRungs: [] });
     jm._hubAncestors = () => new Set(); jm._runLogLine = () => { }; jm._runLogFile = () => null; jm._runScope = () => null;
     const job = { id: `jb-r9097g-${tag}`, kind: 'task', runs: [{ startedAt: 1700000000000 }] };
-    const keep = {}; for (const k of ['treeOf', 'membersOf', 'signalIdentity', 'keptOut', 'pgidOf', 'hubShapedIn', 'keptByChain']) keep[k] = PI[k];
+    const keep = {}; for (const k of ['treeOf', 'membersOf', 'signalIdentity', 'keptOut', 'pgidOf', 'hubShapedIn', 'keptByChain', 'statRest', 'starttimeOf']) keep[k] = PI[k];
+    const up3 = new Map([[J3, WR3], [G3, 1]]);   // B-6eab: the fake stat lines the walk's stand-in reads the shapes by (start 5)
+    PI.statRest = (p) => (up3.has(Number(p)) ? fakeStat('S', up3.get(Number(p)), 5) : null); PI.starttimeOf = (p) => (up3.has(Number(p)) ? 5 : null);
     PI.treeOf = () => Object.assign([{ pid: J3, starttime: 5, bootId: 'b', comm: 'node', pgid: WR3, ppid: WR3 }], { cut: false, pruned: 0 });
     PI.membersOf = () => Object.assign([{ pid: G3, starttime: 5, bootId: 'b' }], { scan: { scanned: 1, total: 1, cut: false } });
     PI.signalIdentity = (id) => { sent.push(id.pid); return { ok: true }; }; PI.keptOut = () => []; PI.pgidOf = (p) => (Number(p) === G3 ? WR3 : 0);
     PI.hubShapedIn = (p) => Number(p) === J3; PI.keptByChain = () => false;
     const MW = require(path.join(ROOT, 'src/server/marked-walk.js')); MW.setRunImpl(inProcessWalker(PI));
-    try { jm._killTree(job, { pid: WR3, starttime: 1 }, { group: false }); if (typeof jm.markWalksSettled === 'function') await jm.markWalksSettled(); } finally { Object.assign(PI, keep); MW.setRunImpl(null); }
+    let tr = null;
+    try { tr = await jm._killTree(job, { pid: WR3, starttime: 1 }, { group: false }); if (typeof jm.markWalksSettled === 'function') await jm.markWalksSettled(); } finally { Object.assign(PI, keep); MW.setRunImpl(null); }
     try { jm.shutdown(); } catch { }
-    return { sent: sent.map((p) => p - WR3), hubInGroup: job._treeHubInGroup };
+    return { sent: sent.map((p) => p - WR3), hubInGroup: !!(tr && tr.hubInGroup) };
   };
   const JSRC3 = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
   const OLDSKIP = MJ.load('src/jobs.js', anchored(JSRC3, '(!(group || hubInGroup) && PI.pgidOf(id.pid) === Number(stamp.pid))', '(!group && PI.pgidOf(id.pid) === Number(stamp.pid))', 'r9097 (1): the old skip'), 'r9097-oldskip');
   const g = await walkScene(require(path.join(ROOT, 'src/jobs.js')), 'cure'), gx = await walkScene(OLDSKIP, 'red');
   ok(g.hubInGroup === true && g.sent.includes(2) && !g.sent.includes(1), 'r9097 (1) A HUB IN THE JOB\'s GROUP: the group\'s SIGKILL goes to the leader alone, so the marked walk ends G (the job\'s helper out of the tree, still in its group, carrying the run\'s mark) — J never', g);
   ok(!gx.sent.includes(2), 'RED (the old skip — as if the group\'s signal had reached it): G survives the force, unsaid (the law above bites)', gx);
+}
+console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job process\'s command line on the hub\'s loop: the shapes are read off it (the walk\'s child), kept by number and start; one unread is never killed blind');
+{
+  const MW = require(path.join(ROOT, 'src/server/marked-walk.js'));
+  const JS6 = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
+  const cut6 = (from, to) => { const a = JS6.indexOf(from), b = JS6.indexOf(to, a); if (a < 0 || b < 0) throw new Error(`B-6eab: the copy's anchor is not in the source (${from.slice(0, 60)})`); return JS6.slice(a, b + to.length); };
+  // the job: its main (sh) in its group, and under it a member OUTSIDE its group (setsid) — the tree's to judge by its shape; `late`: the
+  // main forks one more outside its group when the leg drops its trigger file (born on the leg's word)
+  const argvOf = (dd, { late = false } = {}) => ['sh', '-c', `setsid sh -c 'echo $$ > ${JSON.stringify(path.join(dd, 'out.pid'))}; exec sleep 341' & `
+    + `while :; do ${late ? `if [ -e ${JSON.stringify(path.join(dd, 'trig'))} ]; then rm -f ${JSON.stringify(path.join(dd, 'trig'))}; setsid sh -c 'echo $$ > ${JSON.stringify(path.join(dd, 'late.pid'))}; exec sleep 342' & fi; ` : ''}sleep 0.05; done`];
+  const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8').trim()) || 0; } catch { return 0; } };
+  const logOf = (r) => r.log || '';
+  // the press, captured: the forced stop's reply as the routes send it (stopIntentAnswer) — when it came, what it said, whether the act was done
+  const pressOf = (jm, cap, onAnswer = null) => { const s0 = jm.stop.bind(jm); jm.stop = (j, o) => { const r = s0(j, o); cap.at = Date.now(); jm.stopIntentAnswer(j, r, () => { cap.answeredAt = Date.now(); cap.reply = JSON.parse(JSON.stringify(r)); cap.actDone = !!(j._killAct && j._killAct.done); if (onAnswer) onAnswer(); }); return r; }; };
+  // `expect`: the processes the scene expects GONE (waited for on their fact); none expected alive is ever waited for (the suite's time)
+  const scene6 = timed(async (Mod, tag, { deps = {}, late = false, hook = null, keepAll = false, expect = keepAll ? [] : ['out'], pids = null } = {}) => {
+    const dd = path.join(D, tag); fs.mkdirSync(dd, { recursive: true });
+    const cap = {}, ids = {};
+    const r = await jobScene(WRAP, tag, { force: true, jobsMod: Mod, deps, argv: argvOf(dd, { late }), ready: () => pidIn(path.join(dd, 'out.pid')) > 1,
+      before: ({ jm, tree }) => {
+        ids.out = PI.identityOf(pidIn(path.join(dd, 'out.pid'))); mine.push(ids.out);
+        if (pids) for (const m of [...tree, ids.out]) pids.add(Number(m.pid));   // the law's witness: this scene's own processes
+        if (hook) hook({ jm, dd, cap, ids });
+        if (!cap.hooked) pressOf(jm, cap);
+        return { ...(keepAll ? { keep: new Set(tree.map((m) => m.pid)) } : {}), after: async () => {
+          for (const k of expect) if (ids[k]) await until(() => PI.aliveIdentity(ids[k]) === false, 4000);
+          const run = jm.jobs.size ? [...jm.jobs.values()][0].runs.slice(-1)[0] : null;
+          return { outAlive: PI.aliveIdentity(ids.out) === true, lateAlive: ids.late ? PI.aliveIdentity(ids.late) === true : null, forced: (run && run.forced) || '' };
+        } };
+      } });
+    for (const id of [ids.out, ids.late]) if (id && PI.aliveIdentity(id) === true) PI.signalIdentity(id, 'SIGKILL');
+    return { ...r, cap };
+  });
+
+  // THE LAW (placed): a read of a command line that HOLDS (a hung mount's memory lock), stubbed on this process's PI — 300 ms a call on
+  // whatever thread calls it. The forced stop's act judges its tree by shapes the walk's OWN child read (its own process: the stub never
+  // reaches it): no call on the hub's thread, the member outside the group judged and killed. RED: this tip's sync read, in a copy
+  const OLD_ROOT = '  _hubShapeRoot() { const shaped = new Map(); return (q) => { const k = Number(q); if (!shaped.has(k)) shaped.set(k, k !== process.pid && PI.hubShapedIn(k, require(\'path\').resolve(__dirname, \'..\'))); return shaped.get(k); }; }\n';
+  const R_SYNC = MJ.load('src/jobs.js', anchored(JS6, cut6('  _hubShapeRoot({ unknownAs = true } = {}) {\n', '    f.unknown = unknown; f.misses = 0;\n    return f;\n  }\n'), OLD_ROOT, 'B-6eab: this tip\'s shape read on the hub\'s loop'), 'b6eab-sync');
+  // the stub stands over every scene below (they run at once); a call is COUNTED by the scene whose process it asks, and HELD (100 ms) only
+  // on the law scenes' own processes — the other scenes' in-process walks pass through it untouched
+  const lawPids = new Set(), lawRPids = new Set(), calls = [];
+  let heldMs = 0; const sh0 = PI.hubShapedIn;
+  const lawOf = (Mod, tag, pids) => scene6(Mod, tag, { pids });
+
+  // (b) A SHAPE NEVER READ: the shape ask never answers (the shape seam held for good), the act's bound 400 ms. Nothing it could not
+  // judge is killed: the wrapper alone (the group holds members not judged), the job's processes left running — said in the job's log,
+  // on the run's end words (never «stopped»), and in the press's reply. RED: a copy whose judge reads an unread shape as «no hub»
+  // its mark walk answers marks but NO shapes (the walk's child reads none here either): a member outside the group that the act's tree
+  // read missed (a listing cut under load) meets that walk unjudged too — held, never killed blind
+  const NEVER = { shapeWalk: { runImpl: () => new Promise(() => { }) }, markWalk: { runImpl: (c, a, o) => inProcessWalker(PI)(c, a.filter((x) => !/^--shapes|^--stop=/.test(String(x))), o) }, killActMs: 400 };
+  const R_BLIND6 = MJ.load('src/jobs.js', anchored(anchored(JS6, '    let safe = judge(true);\n    if (safe.unknown.size) { await this._askShapes([...safe.unknown], by); safe = judge(true); }\n',
+    '    let safe = judge(false);\n    if (safe.unknown.size) { await this._askShapes([...safe.unknown], by); safe = judge(false); }   /* RED: an unread shape read as «no hub» */\n', 'B-6eab: killed blind'),
+    'hubs = this._hubTest(w0, { unknownAs: true }), hubsU', 'hubs = this._hubTest(w0, { unknownAs: false }), hubsU', 'B-6eab: killed blind (its mark walk too)'), 'b6eab-blind');
+  // (c) THE BOUND FROM THE ACT's START: an earlier shape ask HELD (the seam's first call never answers until the leg releases it, when the
+  // press is answered); the act's bound 600 ms. The act ends inside its bound — its wait for the earlier ask counted in it — and the
+  // press is answered while the earlier ask is still held. RED: a copy whose wait for an earlier ask is not bounded
+  // each scene its own held ask; a later ask answers only after 200 ms, as a walk's child at best does (its start alone takes more than a
+  // millisecond) — so an ask left a millisecond of its bound by the earlier one's wait (the timers' clock and Date.now() part by a hair)
+  // finds no time, as on a machine (the 12-13 QUIET reading's UTC red: the stand-in answered at once inside that hair)
+  const PRIOR = (held) => { let first = true; return { shapeWalk: { runImpl: (c, a, o) => { if (first) { first = false; return new Promise((res) => { held.res = res; }); } return new Promise((res) => setTimeout(res, 200)).then(() => inProcessWalker(PI)(c, a, o)); } }, killActMs: 600 }; };
+  const R_UNBOUND = MJ.load('src/jobs.js', anchored(JS6, '    const p = this._within(prior, Math.max(0, by - now())).then(go, go);\n', '    const p = prior.then(go, go);   /* RED: the wait for an earlier ask not bounded */\n', 'B-6eab: the earlier ask\'s wait unbounded'), 'b6eab-unbound');
+  const cScene = async (Mod, tag) => {
+    const heldAsk = {}, deps = PRIOR(heldAsk);
+    return scene6(Mod, tag, { deps, keepAll: true, hook: ({ jm, cap }) => {
+      jm._askShapes([Number(PI.ppidOf(process.pid)) || 2], Date.now() + 60000);   // the earlier ask: the seam's first call, held
+      cap.hooked = true; pressOf(jm, cap, () => { cap.priorHeldAtAnswer = !cap.released; cap.released = true; if (heldAsk.res) heldAsk.res({ started: true, code: 0, signal: null, stdout: JSON.stringify({ rows: [], scan: null, shapes: [] }) + '\n', stderr: '' }); });
+    } });
+  };
+  // (a) A CHILD BORN BETWEEN THE LISTING AND THE WALK's ANSWER: the act's shape ask, at the seam, drops the trigger and waits for the child
+  // the main forks on it (outside its group, carrying the run's mark — in no listing of the act) before it answers (the shapes read here, by
+  // the walk's own answer). What catches it: the run's mark walk the act starts AFTER its kills (it reads after the child was born), judged
+  // by the shapes that walk read. RED: a copy with no mark walk after the act — the child born in the gap is left
+  const LATE = (dd, ids) => { let first = true; return { shapeWalk: { runImpl: (c, a, o) => {
+    if (!first) return inProcessWalker(PI)(c, a, o);
+    first = false; fs.writeFileSync(path.join(dd, 'trig'), '');
+    return until(() => pidIn(path.join(dd, 'late.pid')) > 1 && PI.aliveIdentity(PI.identityOf(pidIn(path.join(dd, 'late.pid')))) === true, 5000).then(() => { ids.late = PI.identityOf(pidIn(path.join(dd, 'late.pid'))); mine.push(ids.late); return inProcessWalker(PI)(c, a, o); });
+  } } }; };
+  const R_NOMARK = MJ.load('src/jobs.js', anchored(JS6, '    const marks = !!(run0 && run0.startedAt) && !(sc && sc.dir), ko = marks ? ', '    const marks = false, ko = marks ? ', 'B-6eab: no mark walk after the act'), 'b6eab-nomark');
+  const aScene = (Mod, tag, expect) => { const dd = path.join(D, tag), ids0 = {}; fs.mkdirSync(dd, { recursive: true }); return scene6(Mod, tag, { late: true, expect, deps: { ...LATE(dd, ids0), killActMs: 5000 }, hook: ({ ids }) => { Object.defineProperty(ids, 'late', { get: () => ids0.late, set: (v) => { ids0.late = v; }, enumerable: true }); } }); };
+  MW.setRunImpl(null);   // the walk's own child (the product's road) — a scene's stand-in rides its own engine's seam
+  PI.hubShapedIn = (p, ...rest) => { const k = Number(p); calls.push(k); if (lawPids.has(k) || lawRPids.has(k)) { const t = Date.now(); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); heldMs += Date.now() - t; } return sh0(p, ...rest); };
+  let law, lawR, b, bR, c, cR, a, aR;
+  try {
+    [law, lawR, b, bR, c, cR, a, aR] = await Promise.all([lawOf(require(path.join(ROOT, 'src/jobs.js')), 'b6eab-law', lawPids), lawOf(R_SYNC, 'b6eab-law-red', lawRPids),
+      scene6(require(path.join(ROOT, 'src/jobs.js')), 'b6eab-never', { deps: NEVER, keepAll: true }), scene6(R_BLIND6, 'b6eab-never-red', { deps: NEVER }),
+      cScene(require(path.join(ROOT, 'src/jobs.js')), 'b6eab-bound'), cScene(R_UNBOUND, 'b6eab-bound-red'),
+      aScene(require(path.join(ROOT, 'src/jobs.js')), 'b6eab-late', ['out', 'late']), aScene(R_NOMARK, 'b6eab-late-red', ['out'])]);
+  } finally { PI.hubShapedIn = sh0; }
+  const lw = { calls: calls.filter((k) => lawPids.has(k)).length, outAlive: law.after && law.after.outAlive }, lwR = { calls: calls.filter((k) => lawRPids.has(k)).length, heldMs, outAlive: lawR.after && lawR.after.outAlive };
+  ok(lw.calls === 0 && lw.outAlive === false, `B-6eab THE LAW: the forced stop's act read NO command line of its job's processes on the hub's thread (${lw.calls} calls of the held read for them) — the shapes came from the walk's child; the member outside the group was judged and killed`, lw);
+  ok(lwR.calls > 0 && lwR.heldMs >= 100, `RED (this tip's shape read on the loop, in a copy): the act called the held read on the hub's thread for its job's processes ${lwR.calls} time(s) — the hub held ${lwR.heldMs} ms (the law above bites)`, lwR);
+  const bw = { outAlive: b.after && b.after.outAlive, forced: b.after && b.after.forced, reply: b.cap.reply, said: /not stopped: their shape could not be read in 0\.4 s \(never killed blind\) — left running/.test(logOf(b)) };
+  ok(bw.outAlive === true && /^not stopped whole: its owner forced its stop — its wrapper was killed/.test(bw.forced || '') && / it could not judge are left running/.test(bw.forced || '') && bw.said && !!(bw.reply && bw.reply.kill && bw.reply.kill.held >= 1),
+    '(b) A SHAPE NEVER READ: nothing it could not judge is killed — the wrapper alone, the job\'s processes left running; said in the job\'s log, on the run\'s end («not stopped whole», never «stopped») and in the press\'s reply (kill.held); one ask in the act, inside its bound (nothing asks after the run ended: said)', bw);
+  ok(bR.after && bR.after.outAlive === false, 'RED (an unread shape read as «no hub», in a copy): the member outside the group is killed blind (the law above bites)', { outAlive: bR.after && bR.after.outAlive });
+  const cw = { actDone: c.cap.actDone, priorHeld: c.cap.priorHeldAtAnswer, answeredIn: c.cap.answeredAt - c.cap.at, kill: c.cap.reply && c.cap.reply.kill };
+  ok(cw.actDone === true && cw.priorHeld === true && !!cw.kill, `(c) THE BOUND FROM THE ACT's START: with an earlier shape ask held, the act ended inside its bound (its wait for that ask counted in it) and the press was answered (${cw.answeredIn} ms after it, the act done) while the earlier ask was still held`, cw);
+  ok(cR.cap.priorHeldAtAnswer === true && cR.cap.actDone === false, 'RED (the wait for an earlier ask not bounded, in a copy): at the press\'s answer — at its bound — the act was still waiting on the earlier ask (the law above bites)', { actDone: cR.cap.actDone });
+  const aw = { lateAlive: a.after && a.after.lateAlive, outAlive: a.after && a.after.outAlive, said: /carrying its run's mark outside its group \(re-parented\)/.test(logOf(a)) };
+  ok(aw.lateAlive === false && aw.outAlive === false && aw.said, '(a) A CHILD BORN BETWEEN THE LISTING AND THE WALK\'s ANSWER (outside its group, in no listing of the act) is caught by the run\'s mark walk the act starts after its kills — judged by the shapes that walk read, and killed', aw);
+  ok(aR.after && aR.after.lateAlive === true, 'RED (no mark walk after the act, in a copy): the child born in the gap is left running (the law above bites)', { lateAlive: aR.after && aR.after.lateAlive });
 }
 console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\'s BOUND: one telling a process, by construction (the word in memory before the group\'s signal)');
 {
@@ -732,8 +846,11 @@ console.log('§14 主开发 r9097 THE CENSUS — every place in the tree that wr
   const KR = [
     ['data/bin/job-wrapper.js', "'kill', `--signal=${sig}`, `${unit}.scope`", 'job', 1, [WRAP_HELD, WRAP_TERM]],   // the manager's kill: forceScope's held judge (its listing); scopeTerm only on an UNREAD list, its kept-out roots by their cgroup file (named: a hub by its shape there is not known)
     ['data/bin/job-wrapper.js', "path.join(scopeDir, 'cgroup.kill')", 'job', 1, [WRAP_HELD]],
-    ['src/jobs.js', "return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}` }).ok;", 'job', 1, [/let inGroup = PI\.pgidOf\(process\.pid\) === Number\(stamp\.pid\);/, /if \(sig === 'SIGKILL' && job\._treeHubInGroup\) inGroup = true;/]],
-    ['src/jobs.js', "path.join(scope.dir, 'cgroup.kill')", 'job', 1, [/async _killScope\(scope, out = \{\}, wrapper = 0, listed = undefined, \{ ended = false \} = \{\}\) \{/, /if \(this\._shapeHeldIn\(listing\)\) \{ out\.shaped = true; return this\._killAroundHub\(scope, out, wrapper\); \}/]],
+    ['src/jobs.js', "return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}` }).ok;", 'job', 1, [/let inGroup = PI\.pgidOf\(process\.pid\) === Number\(stamp\.pid\);/, /if \(sig === 'SIGKILL'\) return this\._killAct\(job, run0, stamp, inGroup, onDone\);/]],
+    // B-6eab (主开发 r11363): the SIGKILL's group signal is the ACT's — after its tree is judged by shapes read off the loop: the leader alone
+    // where a hub, or a process not judged, is in the group
+    ['src/jobs.js', "PI.signalIdentity(stamp, 'SIGKILL', { group: !leaderAlone, what: `job ${job.id}` }).ok", 'job', 1, [/const leaderAlone = !!\(inGroup \|\| t\.hubInGroup\);/, /const hubInGroup = t\.some\(\(m\) => held\.has\(m\.pid\) && m\.pgid === Number\(stamp\.pid\)\);/, /let safe = judge\(true\);\n\s+if \(safe\.unknown\.size\) \{ await this\._askShapes\(\[\.\.\.safe\.unknown\], by\); safe = judge\(true\); \}/]],
+    ['src/jobs.js', "path.join(scope.dir, 'cgroup.kill')", 'job', 1, [/async _killScope\(scope, out = \{\}, wrapper = 0, listed = undefined, \{ ended = false \} = \{\}\) \{/, /const held = await this\._shapeHeldIn\(listing, this\._askBy\(at\)\);\n\s+if \(held\) \{ if \(held === 'hub'\) out\.shaped = true; else out\.unshaped = true; return this\._killAroundHub\(scope, out, wrapper, at\); \}/]],
     ['src/jobs.js', "{ group: !hubInGroup, what: `job ${l.job.id}'s late wrapper` }", 'job', 1, [/const hubInGroup = PI\.pgidOf\(process\.pid\) === Number\(st\.pid\);/]],
     // 主开发 r12417 R4 / R6 (the stop at its intent's bound): the group's SIGTERM WITH its word, and the group as today where the word cannot
     // be had — both only on _killGroup's group branch, after its own judgements (the main door, the act's identity, the act's inGroup read)
@@ -771,7 +888,7 @@ console.log('§14 主开发 r9097 THE CENSUS — every place in the tree that wr
   ok(c14.found === KR.reduce((n, r) => n + r[3], 0) && !c14.unlisted.length && !c14.wrong.length && !c14.untested.length, `r9097 THE CENSUS: ${c14.found} sites in ${tracked.length} tracked files — ${KR.filter((r) => r[2] === 'job').length} rows of a JOB's scope or group, each asking for a hub before it writes or signals; ${KR.filter((r) => r[2] === 'own').length} rows of a group a module spawned itself`, c14);
   const planted = census14((f) => (f === 'src/jobs.js' ? readTree(f) + "\n  try { " + PK + "-made.pid, 'SIGKILL'); } catch { }\n" : readTree(f)));
   ok(planted.unlisted.length === 1, 'RED (a new site with no row): the census names it (the law above bites)', planted.unlisted);
-  const bare = census14((f) => (f === 'src/jobs.js' ? readTree(f).replace('      if (this._shapeHeldIn(listing)) { out.shaped = true; return this._killAroundHub(scope, out, wrapper); }\n', '') : readTree(f)));
+  const bare = census14((f) => (f === 'src/jobs.js' ? readTree(f).replace("      if (held) { if (held === 'hub') out.shaped = true; else out.unshaped = true; return this._killAroundHub(scope, out, wrapper, at); }\n", '') : readTree(f)));
   ok(bare.untested.length === 1 && /cgroup\.kill/.test(bare.untested[0]), 'RED (the writer without its test): the census names the job\'s row (the law above bites)', bare.untested);
 }
 ok(!expired.length, 'r4294 HARNESS: every wait of the stop scenes met its fact inside its bound — a process read gone or quiet, the forced end\'s sentences in the job\'s log; an expiry is NAMED here, never read silently', expired);

@@ -1538,7 +1538,7 @@ leg('§3 REAL ㉟ A STOP\'S INTENT IS WRITTEN BEFORE ITS SIGNAL — a pod\'s ser
   // THE RACE, made certain: the engine's SIGTERM reaches the job first, the wrapper's group 0.1 s later — the wrapper handles its
   // child's end before its own handler runs (the order a busy box gives at random)
   const kg = E._killGroup.bind(E);
-  E._killGroup = (jj, sig) => { if (jj !== j || sig !== 'SIGTERM') return kg(jj, sig); try { process.kill(main, 'SIGTERM'); } catch { } setTimeout(() => kg(jj, sig), 100); return true; };
+  E._killGroup = (jj, sig, o) => { if (jj !== j || sig !== 'SIGTERM') return kg(jj, sig, o); try { process.kill(main, 'SIGTERM'); } catch { } setTimeout(() => kg(jj, sig, o), 100); return true; };   // B-6eab: its options (the act's onDone) passed on
   E.stop(j);
   await ended(E, j);
   const survived = alive(pid), ex = readJson(exitOf(j)) || {};
@@ -1568,7 +1568,7 @@ leg('§3 REAL ㊱ A STOP HAS ONE CLOCK — a pod\'s service whose main is deaf t
     // load a poll lags: 1198 ms seen against a 1.1 s step, the record already whole)
     let cut = null;
     const kg = E._killGroup.bind(E);
-    E._killGroup = (jj, sig) => { if (jj === j && sig === 'SIGKILL' && !cut) cut = { alive: alive(st.pid), exit: fs.existsSync(exitOf(j)) }; return kg(jj, sig); };
+    E._killGroup = (jj, sig, o) => { if (jj === j && sig === 'SIGKILL' && !cut) cut = { alive: alive(st.pid), exit: fs.existsSync(exitOf(j)) }; return kg(jj, sig, o); };   // B-6eab: its options (the act's onDone) passed on
     const t0 = Date.now();
     E.stop(j);
     let deadAt = 0, exitAt = 0, goneAt = 0;
@@ -1744,7 +1744,7 @@ leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): 
   if (!realOf('prlimit')) { skip++; ok.say('  - SKIP the clear-spare leg: no prlimit here'); return; }
   const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8')) || 0; } catch { return 0; } };
   const MCm = mutantCopies('e212l-heavy', REPO), JSRC = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
-  const SIGNAL_FIRST = MCm.load('src/jobs.js', anchored(JSRC, "{ const hubs0 = this._hubTest(ownW), found = (await scan()).filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); until = now() + grace; term(recorded); term(found); }", "term(recorded); term(await scan());   /* RED: a clear that signals before its first walk */", '㊿L red: a clear that signals before its first walk')).JobManager;
+  const SIGNAL_FIRST = MCm.load('src/jobs.js', anchored(JSRC, "{ const all = await scan(); await shaped([...recorded, ...all].map((id) => id.pid)); const hubs0 = this._hubTest(ownW), found = all.filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); until = now() + grace; term(recorded); term(found); }", "await shaped(recorded.map((id) => id.pid)); term(recorded); { const f2 = await scan(); await shaped(f2.map((id) => id.pid)); term(f2); }   /* RED: a clear that signals before its first walk (B-6eab: its shapes asked, as the tip's) */", '㊿L red: a clear that signals before its first walk')).JobManager;
   const NO_WAIT = MCm.load('src/jobs.js', anchored(JSRC, "      if (standing.length) {\n        force = true; for (const id of standing) PI.signalIdentity(id, 'SIGKILL');\n        // 主开发 r8777: the hard end AWAITS the end it sent — the scope road's form (its kill confirmed within reapConfirmMs, 1 s): alive\n        // checks only, 50 ms apart; what still stands after it is «not stopped», never said stopped, and the record is not cleared\n        // r8803 (b): a process whose identity could not be read is kept as «not read», never taken as stopped — ONE read of each per pass,\n        // the last pass's verdicts the ones said (r7941: one act, one read)\n        const t1 = now() + (this.d.reapConfirmMs ?? 1000), look = (xs) => xs.map((x) => ({ id: x.id, v: PI.aliveIdentity(x.id) })).filter((x) => x.v !== false);\n        let still = look(standing.map((id) => ({ id })));\n        while (still.length && now() < t1) { await pause(50); still = look(still); }\n        notStopped = still.filter((x) => x.v === true).length; notRead = still.length - notStopped;\n        for (const x of still) sparedEnd.delete(keyOf(x.id));   // r8803: «ended at the grace's close» counts only what ended\n      }\n", "      if (standing.length) { force = true; for (const id of standing) PI.signalIdentity(id, 'SIGKILL'); }   /* RED: the release's hard end — the end it sent never awaited */\n", '㊿L red: the hard end not awaited')).JobManager;
   const ESCAPE = MCm.load('src/jobs.js', anchored(JSRC, '      const standing = [...sent.values(), ...spared.values()].filter(alive);\n', '      const standing = [...sent.values()].filter(alive);   /* RED: the hard end not aimed at the spared */\n', '㊿L red: the spared outlive the clear')).JobManager;
   const sparedSeen = new Set(), orig = PI.clearPoll, origSig = PI.signalIdentity, heardBy = new Set(), killedBy = new Set(), withholdC = new Set();

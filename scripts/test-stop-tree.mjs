@@ -348,15 +348,15 @@ console.log('§7 B-c134 cure MUST B — A STOP THAT COULD NOT END EVERYTHING TEL
     PI.hubShapedIn = () => false;   // r9010 (e): no member is a hub by its shape here (never a read of the machine)
     PI.treeOf = () => Object.assign([{ pid: 9101, starttime: 1, pgid: 9101, comm: 'make' }, { pid: 9102, starttime: 1, pgid: 9102, comm: 'sleep' }, { pid: 9103, starttime: 1, pgid: 9103, comm: 'cc1' }], { cut: true, pruned: 0, keptOut: [] });   // cc1: its pid recycled (it had ended)
     PI.signalIdentity = (m) => (m.comm === 'make' ? { ok: false, why: 'not-ours' } : m.comm === 'cc1' ? { ok: false, why: 'pid-recycled' } : { ok: true });
-    try { fn.call({ d: { log: (l) => said.push(l) }, _runLogFile: () => '/the/run/current.log', _runLogLine: (f, l) => into.push(l), _hubTest: () => () => false, _hubShapeRoot: () => () => false }, { id: 'jb-t' }, { pid: 9100, starttime: 1 }); } finally { PI.signalIdentity = sig0; PI.treeOf = tree0; PI.hubShapedIn = shape0; }
+    try { fn.call({ d: { log: (l) => said.push(l) }, _runLogFile: () => '/the/run/current.log', _runLogLine: (f, l) => into.push(l), _hubTest: () => () => false, _hubShapeRoot: () => () => false, _askBy: (at) => at + 3000 }, { id: 'jb-t' }, { pid: 9100, starttime: 1 }); } finally { PI.signalIdentity = sig0; PI.treeOf = tree0; PI.hubShapedIn = shape0; }
     return { said: said.join(' | '), into: into.join(' | ') };
   };
-  const kt = drive(JobManager.prototype._killTree);
+  const kt = drive(JobManager.prototype._killTreeAct);   // B-6eab: the tree's act (its judge by kept shapes: none unread here, so all of it runs in this turn)
   ok(/^\[jobs\] stop: its forced end killed 1 process it started outside its group \(sleep\); could not end 1 \(make: not ours to signal\) — its tree was read only in part: what it started may be left$/.test(kt.into) && kt.said.includes('could not end 1 (make: not ours to signal)'), 'the force stop: ITS OWN LOG says what it killed, names the REFUSED signal, and says a cut walk — the hub\'s log too', kt);
-  const REF = "else if (r.why === 'not-ours') refused.push(m.comm);", KSRC = JobManager.prototype._killTree.toString();
+  const REF = "else if (r.why === 'not-ours') refused.push(m.comm);", KSRC = JobManager.prototype._killTreeAct.toString();
   if (!KSRC.includes(REF)) ok(false, 'the anchor of the control «a refused signal unsaid» is not in the source');
   else {
-    const mut = new Function('PI', 'return function ' + KSRC.replace(REF, '') + ';')(PI);
+    const mut = new Function('PI', 'now', 'KILL_ACT_MS', 'return async function ' + KSRC.replace(/^async\s+/, '').replace(REF, '') + ';')(PI, Date.now, 3000);   // B-6eab: the act is async; its bound's names given
     ok(!/not ours to signal/.test(drive(mut).into), 'CONTROL (the refused signal not collected): the job\'s log is silent about it');
   }
   const js = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
@@ -414,7 +414,7 @@ console.log('§5 THE CONVERSATION DOOR — wiring (read before the first signal;
   ok(iRead > 0 && iKill > iRead && iLocal > iKill && iPty > iLocal && iEnd > iLocal && iEnd < iPty, 'ws-handler kill: each dtach master\'s tree is read BEFORE its SIGTERM, a chat conversation\'s BEFORE the pty\'s kill; ended through PI.endTree', { iRead, iKill, iLocal, iPty, iEnd });
   ok(/const ownTree = \(endTree === true \|\| data\.endTree === true\) && !capsOf\(session\.backend\)\.terminalOnly;/.test(ws) && /session\.pty\.constructor\.name !== 'Object'/.test(ws) && /treeRoots\.filter\(\(m\) => PI\.aliveIdentity\(m\) === true\)/.test(ws) && /\}, 3000\);/.test(ws), 'ws-handler kill: never a plain shell\'s (the declared row terminalOnly — never an id), an OpenCode serve\'s or a pipe conversation\'s (a shim pty: the remainder); only what SURVIVED the teardown hears the stop, 3 s on (never a second signal)');
   const js = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
-  ok(/live = !!\(st && this\._verifyAlive\(st\)\), hubInGroup = live && PI\.pgidOf\(process\.pid\) === Number\(st\.pid\);/.test(js) && /const tree = live \? PI\.treeOf\(\[Number\(st\.pid\)\]/.test(js) && /\.\.\.\(rows\.length \? \{ tree: rows \} : \{\}\)/.test(js) && /if \(sig === 'SIGKILL'\) this\._killTree\(job, stamp, \{ group: inGroup \}\);/.test(js) && !/treeOfAsync|_termRunTree/.test(js) && /if \(!k\) \{ const st = this\._readStamp\(job\); if \(this\._verifyAlive\(st\)\) this\._killTree\(job, st\); \}/.test(js) && !/_stopTree|PI\.endTree/.test(js), 'jobs: the engine sends NO stop SIGTERM of its own to the tree (the wrapper\'s one table does); its SIGKILLs (a force stop, the kill step) end the tree first');
+  ok(/live = !!\(st && this\._verifyAlive\(st\)\), hubInGroup = live && PI\.pgidOf\(process\.pid\) === Number\(st\.pid\);/.test(js) && /const tree = live \? PI\.treeOf\(\[Number\(st\.pid\)\]/.test(js) && /\.\.\.\(rows\.length \? \{ tree: rows \} : \{\}\)/.test(js) && /if \(sig === 'SIGKILL'\) return this\._killAct\(job, run0, stamp, inGroup, onDone\);/.test(js) && /act\.p = this\._killTree\(job, stamp, \{ group: inGroup, at: act\.at \}\)/.test(js) && !/treeOfAsync|_termRunTree/.test(js) && /if \(!k\) \{ const st = this\._readStamp\(job\); if \(this\._verifyAlive\(st\)\) this\._killTree\(job, st\)\.catch\(/.test(js) && !/_stopTree|PI\.endTree/.test(js), 'jobs: the engine sends NO stop SIGTERM of its own to the tree (the wrapper\'s one table does); its SIGKILLs (a force stop, the kill step) end the tree first');
 }
 
 console.log('§5b B-60a0 U2 (主开发 r13004 (4)): THE JUMP\'s ONE KILL ROAD — the CLI\'s tree read BEFORE its handle\'s signal, each listed one by identity');
@@ -608,7 +608,8 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   ok(K(4301, keep, (p, k, o) => stopCut.keptByChain(p, k, { ...o, stop: W1 })), 'CONTROL (the stop at the wrapper cut, in a copy): the job\'s own main reads as the hub\'s — no stop ends it (the read\'s M1) — RED');
   // (b) the wrapper's doors, compiled from its own source with the scope's facts stubbed (nothing is signalled)
   const W = fs.readFileSync(path.join(ROOT, 'data/bin/job-wrapper.js'), 'utf8');
-  const fnOf = (src, head) => { const i = src.indexOf(head); if (i < 0) throw new Error('not found: ' + head); let d = 0, j = src.indexOf('{', i); for (let k = j; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}') { d--; if (d === 0) return src.slice(i, k + 1); } } throw new Error('unclosed: ' + head); };
+  // B-6eab: a head with a destructured option opens its body at its own last brace
+  const fnOf = (src, head) => { const i = src.indexOf(head); if (i < 0) throw new Error('not found: ' + head); let d = 0, j = head.trimEnd().endsWith('{') ? i + head.trimEnd().length - 1 : src.indexOf('{', i); for (let k = j; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}') { d--; if (d === 0) return src.slice(i, k + 1); } } throw new Error('unclosed: ' + head); };
   const forceOf = (src, scope) => {
     const calls = [];
     const env = { scopeDir: '/fake/scope', keptTest: () => (scope.hub ? (p) => String(p) === '4100' : null), procsOf: () => scope.procs.slice(), procsOrNull: () => (scope.unread ? null : scope.procs.slice()), keptInScope: () => scope.inside || 0,
@@ -639,17 +640,22 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   'WIRING: the scope\'s rows, the group\'s rows and the marked escapees skip the hub\'s processes; the drain counts, waits on and kills only the job\'s (own())');
   // (c) the engine: its group signal never reaches a group the hub is in (compiled from its own source, PI stubbed — nothing signalled)
   const JS = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
-  const groupOf = (src, inGroup) => {
+  // B-6eab: a SIGKILL is the ACT (_killAct): its tree first (_killTree, judged by shapes read off the loop), then the group's — compiled too,
+  // and the act waited for
+  const groupOf = async (src, inGroup) => {
     const calls = [], stamp = { pid: 4321, starttime: 9 };
     const PIs = { pgidOf: () => (inGroup ? 4321 : 999), signalIdentity: (st, sig, o) => { calls.push(`${sig} group=${!!(o && o.group)}`); return { ok: true }; } };
-    const self = { _hubIsMain: () => false, _readStamp: () => stamp, _verifyAlive: () => true, _killTree: (j, st, o) => calls.push(`tree group=${!!(o && o.group)}`), d: { log: () => calls.push('said') } };
-    const f = new Function('PI', `return function ${fnOf(src, '  _killGroup(job, sig, word = null) {').trim()};`)(PIs);   // eslint-disable-line no-new-func
-    f.call(self, { id: 'jb-2c5c0001' }, 'SIGTERM'); f.call(self, { id: 'jb-2c5c0001' }, 'SIGKILL');
+    const self = { _hubIsMain: () => false, _readStamp: () => stamp, _verifyAlive: () => true, _killTree: (j, st, o) => { calls.push(`tree group=${!!(o && o.group)}`); return Promise.resolve({ n: 0, hubInGroup: false, held: 0, unjudged: 0 }); }, d: { log: () => calls.push('said') } };
+    const f = new Function('PI', 'now', `return function ${fnOf(src, '  _killGroup(job, sig, word = null, { onDone = null } = {}) {').trim()};`)(PIs, Date.now);   // eslint-disable-line no-new-func
+    self._killAct = new Function('PI', 'now', `return function ${fnOf(src, '  _killAct(job, run, stamp, inGroup, onDone) {').trim()};`)(PIs, Date.now);   // eslint-disable-line no-new-func
+    const job = { id: 'jb-2c5c0001' };
+    f.call(self, job, 'SIGTERM'); f.call(self, job, 'SIGKILL');
+    if (job._killAct) await job._killAct.p;
     return calls;
   };
-  const gIn = groupOf(JS, true), gOut = groupOf(JS, false);
+  const gIn = await groupOf(JS, true), gOut = await groupOf(JS, false);
   const GS = '    return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}` }).ok;';
-  const gx = groupOf(anchored(JS, GS, '    return PI.signalIdentity(stamp, sig, { group: true, what: `job ${job.id}` }).ok;', 'group-signal-hub-cut'), true);   // stale-pins: kept — the control plants the older group signal in a copy
+  const gx = await groupOf(anchored(JS, GS, '    return PI.signalIdentity(stamp, sig, { group: true, what: `job ${job.id}` }).ok;', 'group-signal-hub-cut'), true);   // stale-pins: kept — the control plants the older group signal in a copy
   ok(gIn.join() === 'said,SIGTERM group=false,tree group=true,SIGKILL group=false' && gOut.join() === 'SIGTERM group=true,tree group=false,SIGKILL group=true',
     'the engine\'s stop of a job whose process group holds this hub: the wrapper ALONE hears it (said once), a SIGKILL ends the whole tree by identity (the group\'s members too, the hub\'s pruned); otherwise the group as before', { gIn, gOut });
   ok(gx.includes('SIGTERM group=true'), 'CONTROL (the group signal back, in a copy): the job\'s group signal reaches the hub — RED', gx);
@@ -689,7 +695,7 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   ok(job2 > 0 && wk.job === false && wk.hub === true && wk.hubKid === true && shapes.abs === true && shapes.rel === true && shapes.other === false && shapes.relElsewhere === false && shapes.shell === false && shapes.gone === false && shapes.tail === false,
     'the WRAPPER\'s hub test over real processes: the job\'s own process is the job\'s (the walk stops at the wrapper itself), the hub and what it runs are kept; a hub of this checkout is known by its argv (its server.js by path, or server.js with the checkout as cwd) — another script, server.js elsewhere, a shell, a gone pid are not', { wk, shapes });
   ok(ctl.job === true && ctl.abs === false && ctl.tail === true, 'CONTROLS (each cut, in a copy): without the wrapper\'s own stop the job\'s process reads as the hub\'s (no stop ends it); without the argv\'s path a hub booting by its absolute path is not known; without the executable\'s check a `tail -f server.js` is «the hub» (its stop refused) — each RED', ctl);
-  ok(/const hubs = this\._hubTest\(ownW\); for \(const id of ids\) if \(id && !sent\.has\(id\.pid\) && !hubs\(id\.pid\) && PI\.aliveIdentity\(id\) === true/.test(JS) && /hubs = this\._hubTest\(ownW\), found = marked\.filter\(\(id\) => !hubs\(id\.pid\)\)/.test(JS) && (JS.match(/ownOf\(await this\._scopeProcs\(scope\)\)/g) || []).length === 2 && /const ownOf = \(ps\) => \{ const hubs = this\._hubTest\(ownW\); return ps && ps\.filter\(\(x\) => !hubs\(x\)\); \};/.test(JS)
+  ok(/const hubs = this\._hubTest\(ownW\); for \(const id of ids\) if \(id && !sent\.has\(id\.pid\) && !hubs\(id\.pid\) && PI\.aliveIdentity\(id\) === true/.test(JS) && /let hubs = this\._hubTest\(ownW\);/.test(JS) && /found = marked\.filter\(\(id\) => !hubs\(id\.pid\)\)/.test(JS) && (JS.match(/ownOf\(await this\._scopeProcs\(scope\)\)/g) || []).length === 2 && /const ownOf = async \(ps\) => \{ if \(!ps\) return ps; await shaped\(ps\); const hubs = this\._hubTest\(ownW\);[^\n]*return ps\.filter\(\(x\) => !hubs\(x\)\); \};/.test(JS)
     && /if \(r === 'hub'\) \{ run\._scopeEmpty = true; return this\._reapSaid\(job, run, scope, r, k\.out\); \}/.test(JS) && /else if \(r === 'hub'\) said\(this\._hubScopeWords\(ko\)\)/.test(JS)
     && /const hubsL = this\._hubTest\(ownW\);\n/.test(JS) && /const fresh = rows\.filter\(\(id\) => !sent\.has\(id\.pid\) && !spared\.has\(id\.pid\) && !hubsL\(id\.pid\)\);/.test(JS) && /\.\.\.\(hubInGroup \? \{ hub: true \} : \{\}\)/.test(JS) && /alone = sjA\.state === 'data' \|\| sjUnread \|\| hubInGroup;/.test(JS)
     && /engine \? \(s\.alone \? \(s\.hub \? 'alone-hub' : 'alone'\) : 'engine'\)/.test(W) && /by === 'engine' \|\| by === 'intent' \|\| by === 'alone' \|\| by === 'alone-hub' \? intentTree\(\)/.test(W),
