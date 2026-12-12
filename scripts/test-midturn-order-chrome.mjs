@@ -69,6 +69,9 @@
 //      deleted); (iii) ONE scene that PRESSES that ✕ — on its OWN held agy conversation ('mto-u3r-': its own hold file, its own group of
 //      it and one other live conversation; the groups pacer allows one owner wake per target per 30 s) — the card then reads «Not
 //      delivered — handed back to VibeSpace», not struck through (its computed text-decoration judged).
+// 主开发 r11513 (the hosted run 48974531123's first-try red, ⑩ read 300 ms after its own scroll, the list still moving): ⑩ and ⑪'s pictures
+//      take ⑫'s framing — brought into view on the layout's own clock (the tail pin idle, still for SETTLE_STILL frames), checked, shot,
+//      and the landing pictures checked again at the same place; a message that never settles in view is still red.
 // Shots: $VS_MIDTURN_SHOTS (a dir), else the kit's $VS_UI_SHOTS_DIR/test-midturn-order-chrome — the window after ①, ④, ⑤, ⑦, ⑨, the four phone faces, ⑩'s three
 //      (agy-before-landing, agy-chip-asks, agy-after-landing), ⑪'s four (u2-pushed-waiting, u2-floating-again, u2-landed-at-written,
 //      u2-stopped-not-delivered) and ⑫'s five (u3-frame-afloat, u3-strip-frame-row, u3-frame-landed, u3-error-step, u3-frame-handed-back).
@@ -626,6 +629,31 @@ else {
   ok(S(last) === S(l9), '⑨ …and its turn is said nothing of the hold', last);
 }
 
+/** THE PICTURE's FRAMING (R5 (a)): the card a row-picker names, brought into the list's view once the tail pin is idle, then the layout let
+ *  SETTLE — its place, the list's scroll and its height the same on SETTLE_STILL frames in a row (the layout's own clock: never a margin of
+ *  seconds; SETTLE_FRAMES its named bound), re-aimed (≤ SETTLE_AIMS) when the list moved it out of view meanwhile. → its place in that view
+ *  and whether it settled (null: no such card) */
+const SETTLE_FRAMES = 600, SETTLE_STILL = 5, SETTLE_AIMS = 3;
+const cardSettled = (pick) => ev(`(async () => { const v = window.__mto; const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  const find = () => { const m = (v._messages || []).filter((x) => ${pick}).pop(); return m ? [...v._messageList.children].find((e) => e.dataset && e.dataset.msgId === m.id) || null : null; };
+  const look = (el) => { const a = el.getBoundingClientRect(), b = v._messageList.getBoundingClientRect(); return { top: Math.round(a.top - b.top), bottom: Math.round(b.bottom - a.bottom), shown: a.height > 0, st: Math.round(v._messageList.scrollTop), sh: v._messageList.scrollHeight, pin: !!v._fsbActive }; };
+  let aims = 0, still = 0, prev = null, n = 0, el = null;
+  for (; n < ${SETTLE_FRAMES}; n++) {
+    await frame(); el = find(); if (!el) { prev = null; still = 0; continue; }
+    const now = look(el);
+    if (!now.pin && aims < ${SETTLE_AIMS} && (aims === 0 || now.top < 0 || now.bottom < 0)) { el.scrollIntoView({ block: 'center' }); aims++; prev = null; still = 0; continue; }
+    still = prev && !now.pin && now.top === prev.top && now.st === prev.st && now.sh === prev.sh ? still + 1 : 0; prev = now;
+    if (still >= ${SETTLE_STILL}) break;
+  }
+  return el && prev ? { top: prev.top, bottom: prev.bottom, shown: prev.shown, settled: still >= ${SETTLE_STILL}, aims, frames: n } : null; })()`);
+/** the same card's place in the list's view NOW, nothing moved (the look right after the shot) */
+const cardNow = (pick) => ev(`(() => { const v = window.__mto; const m = (v._messages || []).filter((x) => ${pick}).pop(); const el = m && [...v._messageList.children].find((e) => e.dataset && e.dataset.msgId === m.id); if (!el) return null;
+  const a = el.getBoundingClientRect(), b = v._messageList.getBoundingClientRect(); return { top: Math.round(a.top - b.top), bottom: Math.round(b.bottom - a.bottom), shown: a.height > 0 }; })()`);
+const shownIn = (x) => !!x && x.shown === true && x.top >= 0 && x.bottom >= 0;   // a place read by cardSettled / cardNow: drawn, inside the list's view
+/** r11513: the same framing serves ⑩ and ⑪'s pictures (moved above ⑩, its first user): a typed message by its words; settled and in view */
+const pickOf = (word) => `x.role === 'user' && JSON.stringify(x.content).includes(${S(word)})`;
+const settledIn = (x) => shownIn(x) && x.settled === true;
+
 // ── ⑩ B-f3d9 U1 (主开发 r9904): AN ANTIGRAVITY CONVERSATION — the order the agent lived ──
 console.log('⑩ (B-f3d9 U1) Antigravity: a message sent while a turn with a subagent runs waits below the turn\'s cards and lands at the head of its own turn');
 await load('en');
@@ -691,15 +719,14 @@ else {
   // bottom holds only the last answer — the message is brought into the list's view (the list is the scroller) and the leg
   // judges it stands inside that view when the picture is taken (the heavy read at 18df4e3c3: the picture showed the end of
   // the last answer only)
-  const AGM_EL = `(() => { const v = window.__mto; const m = (v._messages || []).filter((x) => x.role === 'user' && JSON.stringify(x.content).includes('AGM a message')).pop();
-    return (m && [...v._messageList.children].find((e) => e.dataset && e.dataset.msgId === m.id)) || null; })()`;
-  await ev(`(() => { const el = ${AGM_EL}; if (el) el.scrollIntoView({ block: 'center' }); return !!el; })()`);
-  await sleep(300);
-  // measured when the picture is taken (a view that pinned itself back to the bottom meanwhile reads red here)
-  const inView10 = await ev(`(() => { const el = ${AGM_EL}; if (!el) return null; const a = el.getBoundingClientRect(), b = window.__mto._messageList.getBoundingClientRect();
-    return { top: Math.round(a.top - b.top), bottom: Math.round(b.bottom - a.bottom) }; })()`);
-  ok(!!inView10 && inView10.top >= 0 && inView10.bottom >= 0, '⑩ …the picture shows the landing: the message stands inside the list\'s view when it is taken', inView10);
+  // r11513: FRAMED ON THE LAYOUT's OWN CLOCK, as ⑫ (cardSettled: brought into view once the tail pin is idle, its place, the list's scroll
+  // and height still for SETTLE_STILL frames, re-aimed at most SETTLE_AIMS times), checked; the shot; checked again at the same place — the
+  // hosted run 48974531123 read it ONCE 300 ms after the leg's own scroll, the list still moving ({top: -101, bottom: 409})
+  const inView10 = await cardSettled(pickOf('AGM a message'));
+  ok(settledIn(inView10), '⑩ …the picture shows the landing: the message stands inside the list\'s view when it is taken (brought there and the layout settled: its place, the list\'s scroll and height still for ' + SETTLE_STILL + ' frames)', inView10);
   await shot('agy-after-landing');
+  const inView10b = await cardNow(pickOf('AGM a message'));
+  ok(shownIn(inView10b) && !!inView10 && inView10b.top === inView10.top, '⑩ …and it is still there right after the shot (the same place): the picture shows the message', { atShot: inView10, after: inView10b });
   const live10 = S(tags(after10));
   await load('en');
   ok(verdictOf((await open()).ok), '⑩ the window after a reload');
@@ -731,8 +758,8 @@ const u2At = (o, l) => (o || []).findIndex((r) => r.label === l);
 const u2Tags = (o) => (o || []).map((r) => r.label + (r.chip ? `[${r.chip}]` : ''));
 const bubbleOf = (word) => `(() => { const v = window.__mto; const m = (v._messages || []).filter((x) => x.role === 'user' && JSON.stringify(x.content).includes(${S(word)})).pop();
   return (m && [...v._messageList.children].find((e) => e.dataset && e.dataset.msgId === m.id)) || null; })()`;
-const inView = (word) => ev(`(() => { const el = ${bubbleOf(word)}; if (!el) return null; el.scrollIntoView({ block: 'center' }); const a = el.getBoundingClientRect(), b = window.__mto._messageList.getBoundingClientRect();
-  return { top: Math.round(a.top - b.top), bottom: Math.round(b.bottom - a.bottom) }; })()`);
+// r11513: a picture's place read on the layout's own clock (cardSettled, as ⑫) — never in the same tick as the leg's own scroll
+const inView = (word) => cardSettled(pickOf(word));
 if (!ok(!!created5, '⑪ an Antigravity chat (the fixture agy behind the REAL agy-wrapper, its slow turns held by the leg\'s own file)', S(frames.filter((m) => m.reqId === 'c5')).slice(0, 400))) { /* the legs below say why */ }
 else {
   OPEN = { sid: created5.sessionId, name: 'midturn agy u2', cwd: cwd5, backend: 'antigravity' };
@@ -776,7 +803,8 @@ else {
   ok(u2At(again, 'U2N') > u2At(again, 'Interrupted') && u2At(again, 'U2M') > u2At(again, 'U2N') && /^Waiting for the running turn to end \(running [^)]+\) — pressing it stops that turn and sends this now$/.test(mAgain.chipTitle || '') && !/subagent/.test(mAgain.chipTitle || ''),
     '⑪ FLOATING AGAIN: the pushed message waits below the steering message\'s turn; its words now count the NEW turn\'s age and name no subagent (that turn started none — a witnessed count only)', u2Tags(again));
   console.log(`  FLOATING AGAIN: ${u2Tags(again).join(' · ')}`);
-  ok(!!(await inView('U2M a message pushed')), '⑪ …the waiting message is in the list\'s view for the picture');
+  const v11a = await inView('U2M a message pushed');
+  ok(settledIn(v11a), '⑪ …the waiting message is in the list\'s view for the picture (the layout settled there)', v11a);
   await shot('u2-floating-again');
   // THE RELEASE: only now do the held turns end — the steering message's turn ends, the drain takes the pushed one, its «written» lands it
   fs.writeFileSync(U2_HOLD, 'done\n');
@@ -785,8 +813,10 @@ else {
   console.log(`  LANDED: ${u2Tags(landed).join(' · ')}`);
   ok(g >= 0 && g === u2At(landed, 'said:U2N') + 1 && u2At(landed, 'said:U2M') > g && !landed[g].chip, '⑪ LANDED AT ITS «written»: the pushed message stands at the HEAD of its own turn — right below the steering message\'s answer, above its own, no chip (RED at 9d272c0a0: it lands at its first un-listing, its «Queued» chip left on a row that never moves)', u2Tags(landed));
   const v11 = await inView('U2M a message pushed');
-  ok(!!v11 && v11.top >= 0 && v11.bottom >= 0, '⑪ …the picture shows the landing: the message stands inside the list\'s view', v11);
+  ok(settledIn(v11), '⑪ …the picture shows the landing: the message stands inside the list\'s view (the layout settled there)', v11);
   await shot('u2-landed-at-written');
+  const v11b = await cardNow(pickOf('U2M a message pushed'));
+  ok(shownIn(v11b) && !!v11 && v11b.top === v11.top, '⑪ …and it is still there right after the shot (the same place): the picture shows the message', { atShot: v11, after: v11b });
   const live11 = S(u2Tags(landed));
   await load('en');
   ok(verdictOf((await open()).ok), '⑪ the window after a reload');
@@ -821,7 +851,7 @@ else {
   ok(!!nextStep && nextStep.text === 'Resume the conversation, then send it again' && nextStep.shown === true && nextStep.tag === 'SPAN' && nextStep.buttons === 0,
     '⑪ …and its next step is drawn in the open beside the chip: «Resume the conversation, then send it again» — small words a touch screen shows, no button (RED at 83dfd12e4: the way forward in the chip\'s hover alone)', nextStep);
   const v12 = await inView('U2Q a message');
-  ok(!!v12 && v12.top >= 0 && v12.bottom >= 0, '⑪ …the stopped bubble is in the list\'s view for the picture', v12);
+  ok(settledIn(v12), '⑪ …the stopped bubble is in the list\'s view for the picture (the layout settled there)', v12);
   await shot('u2-stopped-not-delivered');   // r10403 (2): retaken — it shows the next step beside the chip
   fs.writeFileSync(U2K_HOLD, 'done\n');   // the killed wrapper's agy ends its held turn and leaves at its input's end
 }
@@ -862,27 +892,6 @@ const FRAME_PICK = `x.originKind === 'peer-message' && !!x.webuiMsgId`, LINE_PIC
 // U3's FOLLOW (主开发 r10778 / r10779 R5): the strip's words for a frame's ✕ where the harness states its remove hands the words back, and
 // the card's words once it did
 const HANDS_BACK_WORDS = 'Take it out of the queue — its words go back to VibeSpace, not deleted (a later turn may bring them)', HANDED_WORDS = 'Not delivered — handed back to VibeSpace';
-/** THE PICTURE's FRAMING (R5 (a)): the card a row-picker names, brought into the list's view once the tail pin is idle, then the layout let
- *  SETTLE — its place, the list's scroll and its height the same on SETTLE_STILL frames in a row (the layout's own clock: never a margin of
- *  seconds; SETTLE_FRAMES its named bound), re-aimed (≤ SETTLE_AIMS) when the list moved it out of view meanwhile. → its place in that view
- *  and whether it settled (null: no such card) */
-const SETTLE_FRAMES = 600, SETTLE_STILL = 5, SETTLE_AIMS = 3;
-const cardSettled = (pick) => ev(`(async () => { const v = window.__mto; const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
-  const find = () => { const m = (v._messages || []).filter((x) => ${pick}).pop(); return m ? [...v._messageList.children].find((e) => e.dataset && e.dataset.msgId === m.id) || null : null; };
-  const look = (el) => { const a = el.getBoundingClientRect(), b = v._messageList.getBoundingClientRect(); return { top: Math.round(a.top - b.top), bottom: Math.round(b.bottom - a.bottom), shown: a.height > 0, st: Math.round(v._messageList.scrollTop), sh: v._messageList.scrollHeight, pin: !!v._fsbActive }; };
-  let aims = 0, still = 0, prev = null, n = 0, el = null;
-  for (; n < ${SETTLE_FRAMES}; n++) {
-    await frame(); el = find(); if (!el) { prev = null; still = 0; continue; }
-    const now = look(el);
-    if (!now.pin && aims < ${SETTLE_AIMS} && (aims === 0 || now.top < 0 || now.bottom < 0)) { el.scrollIntoView({ block: 'center' }); aims++; prev = null; still = 0; continue; }
-    still = prev && !now.pin && now.top === prev.top && now.st === prev.st && now.sh === prev.sh ? still + 1 : 0; prev = now;
-    if (still >= ${SETTLE_STILL}) break;
-  }
-  return el && prev ? { top: prev.top, bottom: prev.bottom, shown: prev.shown, settled: still >= ${SETTLE_STILL}, aims, frames: n } : null; })()`);
-/** the same card's place in the list's view NOW, nothing moved (the look right after the shot) */
-const cardNow = (pick) => ev(`(() => { const v = window.__mto; const m = (v._messages || []).filter((x) => ${pick}).pop(); const el = m && [...v._messageList.children].find((e) => e.dataset && e.dataset.msgId === m.id); if (!el) return null;
-  const a = el.getBoundingClientRect(), b = v._messageList.getBoundingClientRect(); return { top: Math.round(a.top - b.top), bottom: Math.round(b.bottom - a.bottom), shown: a.height > 0 }; })()`);
-const shownIn = (x) => !!x && x.shown === true && x.top >= 0 && x.bottom >= 0;   // a place read by cardSettled / cardNow: drawn, inside the list's view
 /** THE STRIP's ROW of the window's frame (R5 (b)): the row its queue lists under the frame card's own id (the view's `_queue`) */
 const STRIP_FRAME_ROW = `(() => { const v = window.__mto; const f = (v._messages || []).filter((x) => ${FRAME_PICK}).pop(); const it = f && (v._queue || []).find((q) => q && q.msgId === f.webuiMsgId);
   return it ? [...v._container.querySelectorAll('.chat-queue-item')].find((e) => e.dataset.queueId === String(it.id)) || null : null; })()`;
