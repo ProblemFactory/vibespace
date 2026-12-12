@@ -49,6 +49,56 @@ function daemonMark(env, configDirs) {
   return m ? { kind: m[1] ? 'ephemeral' : 'profile', mark: m[2] } : null;
 }
 
+// ── row B-a2fc, DESIGN B (主开发 r11495, lane lg-vault-file): A DRIVER DAEMON THAT RUNS WITH THIS KEEPER'S OWN PLAIN FILE, IN A SESSION
+// OF A PROFILE'S NAMESPACE THAT IS NOT THE PROFILE'S OWN SESSION, IS THE HUB'S TO END WHEN THAT PROFILE HAS NO LIVING BROWSER: BY THE
+// DAEMON'S OWN NUMBER AND START, READ AGAIN BESIDE EACH SIGNAL; «NO LIVING BROWSER» IS TWO FACTS AT TWO CONSECUTIVE CENSUSES; NOT READ IS
+// NEVER EMPTY; NOTHING OF A LIVING BROWSER IS TOUCHED. Nothing a lease or a mediated session is handed changes (C1): the plain file stays.
+/** C2 + C3: a LEASE-SHAPED daemon from the census's row (its env, its Chrome children) → {profileId, namespace, session} | null. Its
+ *  config is EXACTLY this keeper's plain file (`plainFiles`: the file in the keeper's folder, and in that folder's real path); its
+ *  namespace is a profile's (vs-<profileId>) or a profile's with a browser handle (vs-<profileId>-<browserKey>); its session is PRESENT
+ *  and NOT its namespace (a profile's OWN session — the keeper's on the attach road, a profile launched before launch marks — stays
+ *  outside: today's rules). A daemon with a Chrome child in the table is a browser's own daemon: never this (C3). No requirement of the
+ *  endpoint in its environment (the attach road's keeper calls drop it). The caller also requires that no local record names it. */
+function leaseShape(d, plainFiles) {
+  if (!d || !d.env || (Array.isArray(d.chrome) && d.chrome.length)) return null;
+  const cfg = typeof d.env.AGENT_BROWSER_CONFIG === 'string' ? d.env.AGENT_BROWSER_CONFIG : '';
+  if (!cfg || !(Array.isArray(plainFiles) ? plainFiles : [plainFiles]).includes(cfg)) return null;
+  const namespace = typeof d.env.AGENT_BROWSER_NAMESPACE === 'string' ? d.env.AGENT_BROWSER_NAMESPACE : '';
+  const session = typeof d.env.AGENT_BROWSER_SESSION === 'string' ? d.env.AGENT_BROWSER_SESSION : '';
+  const m = /^vs-(bp-[0-9a-f]{8})(?:-(bk-[0-9A-Za-z~._-]{1,80}))?$/.exec(namespace);
+  if (!m || !session || session === namespace) return null;
+  return { profileId: m[1], namespace, session };
+}
+/** C5 + C6: the verdict on a lease-shaped daemon by the profile its namespace names, IN THIS ORDER. `live` = the profile's local record
+ *  is live; `ident` = the identity the keeper records for that profile's browser (C4: its browser field, the attach road's own number
+ *  and start; for a record that is not live, the last identity it kept with its verdict — C13); `tableStart` = that identity's start in
+ *  THIS census's own table (undefined: absent; null: present, its start not read); `identity` = the identity module's three-state read
+ *  of `ident` ('same' | 'gone' — gone, or its number reused | 'unknown'), null while not asked. → {act: 'skip'|'keep'|'ask'|'candidate',
+ *  why, watch} — 'ask': read the identity module, then judge again; `watch`: the tick keeps the census for it (C9). */
+function leaseBVerdict({ busy = false, remote = false, live = false, ident = null, tableStart, identity = null } = {}) {
+  if (busy) return { act: 'skip', why: 'its profile is being started or stopped', watch: false };
+  if (remote) return { act: 'keep', why: "its profile's record is not this hub's to judge (a paired machine's, or one this hub did not prove)", watch: false };
+  const has = !!ident && Number.isInteger(ident.pid) && ident.pid > 1 && ident.starttime != null && ident.starttime !== '' && Number.isFinite(Number(ident.starttime));
+  if (live && !has) return { act: 'keep', why: "its profile's live browser has no recorded identity", watch: false };
+  if (live && tableStart === null) return { act: 'keep', why: "its profile's live browser's start could not be read", watch: false };
+  if (live && tableStart !== undefined && Number(tableStart) === Number(ident.starttime)) return { act: 'keep', why: "its profile's browser lives", watch: true };
+  if (has && identity == null) return { act: 'ask', why: 'its browser is not in the table as recorded: the identity module is read', watch: true };
+  if (has && identity === 'same') return { act: 'keep', why: "its profile's recorded browser lives (read again)", watch: true };
+  if (has && identity !== 'gone') return { act: 'keep', why: "its profile's recorded browser could not be proven gone — nothing is proven", watch: false };
+  return { act: 'candidate', why: has ? "its profile's browser is gone by its recorded identity" : 'its profile has no living browser', watch: true };
+}
+/** The identity module's verdict (src/proc-identity.js judge) as C6's three states: 'same' | 'gone' (gone, or the number reused) |
+ *  'unknown' (anything else — a read that failed, an identity that cannot be compared, a zombie: never «gone» on a doubt). */
+function identityState(verdict) {
+  if (verdict === 'same') return 'same';
+  if (verdict === 'gone' || verdict === 'pid-recycled') return 'gone';
+  return 'unknown';
+}
+/** A lease daemon's journal line: the profile, the namespace and the session by their ids only — never a label, never a path (C8). */
+function leaseLine({ pid, profileId, namespace = null, session = null, why, result }) {
+  return `the driver daemon pid ${pid} of ${profileId} (namespace ${namespace || '?'}, session ${session || '?'}): ${why} — ${result}`;
+}
+
 /** One /proc walk's rows (`{pid, ppid, starttime, startedAt, argv, env?}`) → the daemons with their Chrome children
  *  and their Xvfb. A daemon = an `agent-browser*` argv[0] started with AGENT_BROWSER_DAEMON=1 (a client verb is not one). */
 function daemonsFromRows(rows) {
@@ -216,4 +266,4 @@ function reportLine({ pid, startedAt = 0, now = 0 } = {}) {
   return `the browser daemon pid ${pid} (up ${durText(num(now) - num(startedAt))}) has no browser and was not started by this keeper (no launch mark, no record) — reported, left running`;
 }
 
-module.exports = { GRACE_MS, IDLE_CAP_MS, SCAN_MS, BROWSER_ENDED_MS, SILENT_WHY, daemonMark, daemonsFromRows, daemonVerdict, durText, rowNote, endedNote, endedLine, reportLine, reownVerdict, reownLine, pagesReached, namespaceVerdict, silentNoteFor };
+module.exports = { GRACE_MS, IDLE_CAP_MS, SCAN_MS, BROWSER_ENDED_MS, SILENT_WHY, daemonMark, leaseShape, leaseBVerdict, identityState, leaseLine, daemonsFromRows, daemonVerdict, durText, rowNote, endedNote, endedLine, reportLine, reownVerdict, reownLine, pagesReached, namespaceVerdict, silentNoteFor };
