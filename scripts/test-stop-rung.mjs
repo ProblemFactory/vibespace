@@ -92,7 +92,26 @@ console.log('§1 B-d8f4 — the group rung\'s counts and words (the scenes run t
   // on its FACT: the member leaves only once the wrapper's stop line («[job-wrapper] stop:», written AFTER it marked its group) is in
   // the job's log (it writes what it saw: its witness), and the main ends only once the member has left. form 'old' = the release's
   // timed shape (the red control below); `late` = a stall PLACED in the copy's stop step before it reads the group (its witness: a file)
-  const leaverScene = timed(async (wrapperText, tag, { form = 'fact', late = 0 } = {}) => {
+  // 主开发 r11345 (3): THE STOP's ROAD IS THE SCENE's FACT. The control reads «no count» only on the ENGINE's road (its mark on the group
+  // in hand). At the box's load 60 (lane lg-rewind's gate at 799af9ca0) the stop's intent landed later than the engine's 2 s bound and the
+  // release wrapper's 2 s clock: the stop took the SIGNAL road, the wrapper signalled its group itself (landed), and the control read
+  // «counted» — the leg and the placed one both. A fixed wait where a fact is awaited now: each scene's engine signals at the intent's
+  // LANDING (its bound a 30 s hang guard), the wrapper takes it by its identity (unit A, no clock), and every scene's road is read from
+  // its stop line. `land` = the intent's landing PLACED by a stand-in writer: 'past' = the form before this cure (the bound in force,
+  // placed at 300 ms; landed only once the engine's record says «not landed» and the wrapper's read is done); 'late' = 600 ms after
+  // its bytes were handed (twice that placed bound: a floor — later only makes it later)
+  const placeLanding = (jm, job, land, logNow) => {
+    const W = jm._writer(), late = Object.create(W), isStop = (file) => /[/\\]stop\.json$/.test(String(file));
+    let go = null, handed = 0; const landing = new Promise((r) => { go = r; });
+    late.dirty = (file, o) => { if (!isStop(file)) return W.dirty(file, o); handed = Date.now(); landing.then(() => W.dirty(file, o)); };
+    late.durable = (file, o = {}) => { if (!isStop(file)) return W.durable(file, o); let said = false; const answer = (v) => { if (said) return; said = true; if (o.answer) o.answer(v); }; const tb = setTimeout(() => answer(false), o.timeoutMs); landing.then(() => W.durable(file, { timeoutMs: o.timeoutMs, answer: (v) => { clearTimeout(tb); answer(v); } })); };
+    jm._writer = () => late;
+    const stopLine = () => /\[job-wrapper\] stop: SIG[A-Z]+ — /.test(logNow());
+    const when = land === 'past' ? () => { const si = job.runs[job.runs.length - 1]._stopIntent; return !!si && si.landed === false && stopLine(); } : () => handed > 0 && Date.now() - handed >= 600;
+    (async () => { await until(when, 30000); go(); })();   // a hang guard, never a verdict: the scene's road is read from its stop line
+  };
+  const roadOf = (log) => (/\[job-wrapper\] stop: SIG[A-Z]+ — [\d.]+ s to end \(the engine signalled its process group/.test(log || '') ? 'engine' : /\[job-wrapper\] stop: SIG[A-Z]+ — [\d.]+ s to end \(a signal/.test(log || '') ? 'signal' : 'none');
+  const leaverScene = timed(async (wrapperText, tag, { form = 'fact', late = 0, land = null } = {}) => {
     const dd = path.join(D, tag); fs.mkdirSync(dd, { recursive: true });
     const LP = path.join(dd, 'leaver.pid'), LS = path.join(dd, 'leaver.sh'), LEFT = path.join(dd, 'left'), STALLED = path.join(dd, 'stalled');
     const logs = `${JSON.stringify(path.join(dd, 'job-logs'))}/*/*/current.log`;
@@ -103,17 +122,19 @@ console.log('§1 B-d8f4 — the group rung\'s counts and words (the scenes run t
     // the member is RE-PARENTED before the stop (its subshell exits) and stays in the job's group: in no tree the stop reads; it leaves
     // the group (`exec setsid`: the same process, a session of its own) and ends during the drain
     const mainTrap = form === 'old' ? "trap 'sleep 0.35; exit 0' TERM" : `trap 'n=0; while [ ! -e ${LEFT} ] && [ $n -lt 300 ]; do n=$((n+1)); sleep 0.02; done; exit 0' TERM`;
-    const r = await jobScene(wrapper, tag, { deps: { memorySample: { stopMs: form === 'old' ? 1000 : 3000 } }, argv: ['sh', '-c', `${mainTrap}; (sh ${JSON.stringify(LS)} &); while :; do sleep 0.05; done`],
+    const r = await jobScene(wrapper, tag, { deps: { memorySample: { stopMs: form === 'old' ? 1000 : 3000 }, stopIntentMs: land === 'past' ? 300 : 30000 }, argv: ['sh', '-c', `${mainTrap}; (sh ${JSON.stringify(LS)} &); while :; do sleep 0.05; done`],
       ready: () => fs.existsSync(LP) && Number(fs.readFileSync(LP, 'utf8').trim()) > 1,
       before: ({ jm }) => { const id = PI.identityOf(Number(fs.readFileSync(LP, 'utf8').trim())); mine.push(id); const job = [...jm.jobs.values()][0];
+        if (land) placeLanding(jm, job, land, () => { try { return fs.readFileSync(path.join(dd, 'job-logs', job.id, String(job.runs[job.runs.length - 1].startedAt), 'current.log'), 'utf8'); } catch { return ''; } });
         return { after: async () => { await until(() => PI.aliveIdentity(id) === false, 4000); const alive = PI.aliveIdentity(id) === true; if (alive) PI.signalIdentity(id, 'SIGKILL'); return { alive, left: (job.runs[job.runs.length - 1] || {}).left || null }; } }; } });
     r.saw = (() => { try { return fs.readFileSync(LEFT, 'utf8').trim(); } catch { return form === 'old' ? 'timed' : 'never left'; } })();   // after-mark = it left only after the stop step marked the group
     r.stalled = late ? fs.existsSync(STALLED) : null;
+    r.road = roadOf(r.log);   // r11345 (3): the road its stop took, from its own stop line
     return r;
   });
   const ER = "if (p[2] === process.pid && !termed.has(termKey(p))) termed.set(termKey(p), { at, pass: 'stop', ok: true });";
   const engineRowsUnlanded = anchored(WRAP, ER, "if (p[2] === process.pid && !termed.has(termKey(p))) termed.set(termKey(p), { at, pass: 'stop' });   /* MUTANT: the field unset */", 'd8f4-engine-rows-landed');
-  const [np, npx, nl, fo, fox, dp, dpx, ep, epx, lv, lvx, lvl, lvo] = await Promise.all([
+  const [np, npx, nl, fo, fox, dp, dpx, ep, epx, lv, lvx, lvl, lvo, lvp, lvc] = await Promise.all([
     escScene(noProc, 'esc-no-proc'),
     escScene(noProcSilent, 'esc-no-proc-mut'),
     escScene(noList, 'esc-no-list'),
@@ -128,10 +149,16 @@ console.log('§1 B-d8f4 — the group rung\'s counts and words (the scenes run t
     // B-3dbd: the stop step PLACED 300 ms late in the control's copy (never load) — the fact form still forms (the member waits for the
     // stop line), and the release's timed form meets it as the second test machine's load once did
     leaverScene(engineRowsUnlanded, 'leaver-mut-late', { late: 300 }),
-    leaverScene(engineRowsUnlanded, 'leaver-mut-late-old', { form: 'old', late: 300 })
+    leaverScene(engineRowsUnlanded, 'leaver-mut-late-old', { form: 'old', late: 300 }),
+    // r11345 (3): the intent's landing PLACED late — past the bound in the form before this cure (the load's red), and late under the cure
+    leaverScene(engineRowsUnlanded, 'leaver-mut-past', { land: 'past' }),
+    leaverScene(engineRowsUnlanded, 'leaver-mut-landed-late', { land: 'late' })
   ]);
-  console.log(`    facts (r1045 leaver) ${JSON.stringify({ leaver: { ...lv.after, saw: lv.saw }, cut: { ...lvx.after, saw: lvx.saw }, late: { ...lvl.after, saw: lvl.saw, stalled: lvl.stalled }, lateOld: { ...lvo.after, saw: lvo.saw, stalled: lvo.stalled } })}`);
+  console.log(`    facts (r1045 leaver) ${JSON.stringify({ leaver: { ...lv.after, saw: lv.saw, road: lv.road }, cut: { ...lvx.after, saw: lvx.saw, road: lvx.road }, late: { ...lvl.after, saw: lvl.saw, stalled: lvl.stalled, road: lvl.road }, lateOld: { ...lvo.after, saw: lvo.saw, stalled: lvo.stalled, road: lvo.road }, past: { ...lvp.after, saw: lvp.saw, road: lvp.road }, landedLate: { ...lvc.after, saw: lvc.saw, road: lvc.road } })}`);
   // a scene that did not form (the member never saw the stop line) is a RED by name, never a judgement either way
+  ok(lv.road === 'engine' && lvx.road === 'engine' && lvl.road === 'engine', `r11345 (3): the leaver scenes' stops took the ENGINE's road (each engine signalled at its intent's landing; the wrapper took it by identity) — the leg ${lv.road}, the control ${lvx.road}, the placed late step ${lvl.road}`, { leaver: lv.road, cut: lvx.road, late: lvl.road });
+  ok(lvc.road === 'engine' && lvc.saw === 'after-mark' && !!lvc.after && !(lvc.after.left && lvc.after.left.outside), 'r11345 (3) PLACED: the control with its intent landed LATE (600 ms after it was handed: twice the placed bound of the form before) — the engine waits for the landing, the stop takes its road, and the control still reads no count', { road: lvc.road, saw: lvc.saw, after: lvc.after });
+  ok(lvp.road === 'signal' && !!lvp.after && !!(lvp.after.left && lvp.after.left.outside), 'RED (the form before this cure, placed: the engine\'s bound in force at 300 ms, the intent landed past it — a disk slower than the bound, as the box\'s load made it): the stop takes the signal road and the control reads «counted» (the load\'s red)', { road: lvp.road, after: lvp.after });
   ok(lv.saw === 'after-mark' && lvx.saw === 'after-mark', `B-3dbd: the leaver scene FORMED on its fact — the member left its group only after the wrapper's stop line said it marked the group (the leg ${lv.saw}, the control ${lvx.saw})`, { leaver: lv.saw, cut: lvx.saw });
   ok(lv.after && !lv.after.alive && lv.after.left && lv.after.left.outside === 1, 'B-d8f4 (主开发 r1045): a member the ENGINE\'s group signal reached, which then LEFT the group and ended during the drain, is the stop\'s — counted outside its group (every writer of the table says its signal landed)', lv.after);
   ok(lvx.after && !(lvx.after.left && lvx.after.left.outside), 'CONTROL (the engine\'s mark on the group without its field, in a copy): the member the stop reached is left out of what the stop reached — no count at all (red)', lvx.after);
