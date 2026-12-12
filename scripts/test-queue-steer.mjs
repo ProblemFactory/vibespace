@@ -3595,6 +3595,50 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
         ok(`⑪ a pending edit answered by Stop's remove ok:true keeps the rewrite (the gone outcome — merged with the stash when the row leaves) (${JSON.stringify(viaRemove)})`, viaRemove.pending === true && viaRemove.box === 'first, edited' && viaRemove.editing === 'q1' && verdictOf(viaRemove.final.startsWith('first, edited')));
         const viaEdit = await opAware('edit');
         ok(`⑪ CONTROL: the edit's OWN ok result still means saved — the box goes back to the pre-edit draft (${JSON.stringify(viaEdit)})`, viaEdit.pending === true && viaEdit.box === 'the draft before' && viaEdit.editing === null);
+        // (e) 主开发 r11526 (2) + r11530 — THE OTHER STATE, where the real composer meets the real class (built ONCE, here): a page whose
+        // drafts' FIRST read failed (held unread, B-96af), the person typed, a Stop puts the queue back. The read is pulled at once; it
+        // fails — the queue strip says where the messages are, the box holds only the typed text; at the join the put-back stands in
+        // front, once, the caret moved by it, and the sentence is gone
+        const other = await evaljs(`(async () => {
+          const realFetch = window.__realFetch, isSync = (u) => String(u && u.url ? u.url : u).startsWith('/api/sync/');
+          let answer = null, asked = 0;
+          window.fetch = (u, o) => { if (!isSync(u)) return realFetch(u, o); asked++; return Promise.resolve(answer ? new Response(JSON.stringify(answer), { status: 200, headers: { 'Content-Type': 'application/json' } }) : new Response('<!doctype html><p>no hub here', { status: 404, headers: { 'Content-Type': 'text/html' } })); };
+          await VS.initStateSync({ onGlobal(){}, onStateChange(){}, send: (m) => window.__stateSets.push(m) });   // its FIRST read fails
+          const sync = VS.getStateSync(), s = sync.stores.drafts;
+          const atStart = { unread: !!s.unread, failed: !!(s.unread && s.unread.failed), saw: !!s.saw };
+          clearTimeout(s.reaskT); s.reaskT = null;   // the leg says when reads come (the page's own step would ask again in 5 s)
+          const host = document.createElement('div'); document.body.appendChild(host);
+          const ci2 = new VS.ChatInput({ send(){} }, 'sess-other', { onSend(){}, onInterrupt(){}, onQueueOp(){} });
+          host.appendChild(ci2.element);
+          ci2.setQueue([{ id: 'o1', msgId: 'mo1', preview: 'queued one', text: 'queued one', kind: 'user' }], ${CODEX_VERBS});
+          const ta = ci2.element.querySelector('textarea'), strip = ci2.element.querySelector('.chat-queue-strip');
+          ta.value = 'typed while unread'; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+          clearTimeout(ci2._draftTimer); ci2._draftTimer = null; VS.saveDraft('chat', 'sess-other', ta.value);   // its 300 ms autosave, now
+          const typedKept = !!(s.typedWhileUnread && s.typedWhileUnread.get('chat:sess-other') === 'typed while unread');
+          ci2.setQueue([], ${CODEX_VERBS});   // Stop: the queue's row goes …
+          const askedBefore = asked;
+          sync._applyOp('drafts', { type: 'state-sync', store: 'drafts', op: 'set', key: 'chat:sess-other', value: ${JSON.stringify('queued one\n\n')}, version: 7, prepended: 12 });   // … and the hub's put-back arrives
+          await new Promise((r) => setTimeout(r, 80));   // the pulled read answers: a failure (no hub here)
+          const whileFailed = { pulled: asked - askedBefore, box: ta.value, shown: !strip.classList.contains('hidden'), said: (strip.textContent || '').trim() };
+          // r11536 (3): a row queued while the sentence stands — both show; when it leaves, the sentence stands alone again
+          ci2.setQueue([{ id: 'o2', msgId: 'mo2', preview: 'queued since', text: 'queued since', kind: 'user' }], ${CODEX_VERBS});
+          const withRow = { rows: strip.querySelectorAll('.chat-queue-item').length, said: (strip.textContent || '').trim() };
+          ci2.setQueue([], ${CODEX_VERBS});
+          const rowGone = { rows: strip.querySelectorAll('.chat-queue-item').length, shown: !strip.classList.contains('hidden'), said: (strip.textContent || '').trim() };
+          answer = { data: { 'chat:sess-other': ${JSON.stringify('queued one\n\n')} }, version: 7 };   // the hub's whole state, when a read can bring it
+          await sync.init('drafts');   // the store asked again, as its next step does
+          await new Promise((r) => setTimeout(r, 80));
+          const joined = { box: ta.value, sel: [ta.selectionStart, ta.selectionEnd], shown: !strip.classList.contains('hidden'), said: (strip.textContent || '').trim() };
+          host.remove();
+          return { atStart, typedKept, whileFailed, withRow, rowGone, joined };
+        })()`);
+        const SAID11 = 'The queued messages are kept: they come back into the box, in front of what you typed, as soon as your saved drafts can be read';
+        ok(`⑪ (e) r11526 (2) / r11530 the other state: a page whose drafts' first read failed, the person typed (kept on the page), a Stop puts the queue back — ONE read pulled at once; it fails: the queue strip says where the messages are, the box holds only the typed text (${JSON.stringify({ atStart: other.atStart, typedKept: other.typedKept, whileFailed: other.whileFailed })})`,
+          other.atStart.unread && other.atStart.failed && !other.atStart.saw && other.typedKept && other.whileFailed.pulled === 1 && other.whileFailed.box === 'typed while unread' && other.whileFailed.shown && other.whileFailed.said.includes(SAID11));
+        ok(`⑪ (e) r11536 (3) a row queued while the sentence stands: the row AND the sentence show; when the row leaves, the sentence stands alone (${JSON.stringify({ withRow: other.withRow, rowGone: other.rowGone })})`,
+          other.withRow.rows === 1 && other.withRow.said.includes(SAID11) && other.withRow.said.includes('queued since') && other.rowGone.rows === 0 && other.rowGone.shown && other.rowGone.said.includes(SAID11));
+        ok(`⑪ (e) …at the join the put-back stands IN FRONT of the typed text, once, the caret moved by it, and the sentence is gone (${JSON.stringify(other.joined)})`,
+          other.joined.box === 'queued one\n\n\n\ntyped while unread' && other.joined.box.split('queued one').length === 2 && other.joined.sel[0] === 32 && other.joined.sel[1] === 32 && !other.joined.shown && other.joined.said === '');
         await evaljs(`(() => { window.__ci.setQueue(window.__items, ${CODEX_VERBS}); document.querySelector('textarea').value = ''; document.getElementById('global-toasts')?.replaceChildren(); })()`);
       }
     } catch (e) {

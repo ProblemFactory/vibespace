@@ -14,6 +14,9 @@
 //   ④ the re-ask never storms: fifteen requests in a failed hour, one clock at a time; stopped once read; no visibility road
 //   ⑤ a store the HUB holds is unchanged (no «failed», no steps: the hub's lift answers it)
 //   ⑥ the composer's ONE line: its placeholder says a reload of this page loses what is typed (zh, ja)
+//   ㉑ 主开发 r11530: a Stop's put-back kept on a page whose own read failed pulls the next read to now, once (never a second while one is
+//      out, never for an ordinary op, never on a store the hub holds); a pulled read that fails leaves the steps where they stood and is
+//      told; the join takes the word away — each with its red
 // RED CONTROLS: the class before this row (U4's tiny follow, 8cf8171ab) — the stored draft overwritten, the Stage's values replaced, the
 // resync silent, one request an hour; a drifted world copy; the placeholder without its clause.
 // Run: node scripts/test-sync-failed-start.mjs
@@ -561,5 +564,91 @@ console.log('⑳ r11239 U4 — THE STAGE\'s ENTRY NOBODY PRESSED marks its write
   ok(pinned(SM, DM), '⑳ the desktop switch to the Stage (a restore, another page\'s update, a move) enters through enterOwn: its writes are the Stage\'s own; the press entries call enter()');
   ok(!pinned(SM, DM.replace('this.app.stage.enterOwn();', 'this.app.stage.enter();')), 'RED CONTROL (the switch entering through enter()): the pin names it');
 }
+
+console.log('㉑ 主开发 r11530 — A STOP\'s PUT-BACK KEPT ON A PAGE WHOSE OWN READ FAILED: the next read pulled to now, once; a failed one said in place');
+const dropQ = (id, texts) => ({ type: 'queue_dropped', dropId: id, items: texts.map((text) => ({ text })) });
+let PULL = 0;
+const T21 = 'typed on A while its drafts could not be read';
+const dueOf = (sync, store) => { const s = sync.stores[store]; const q = s && s.reaskT ? CLOCK.q.find((x) => x.id === s.reaskT) : null; return q ? q.at - CLOCK.t : null; };
+const pullScene = async (cls) => {
+  CLOCK.reset(); FAILING.clear(); FAILING.add('drafts'); NAV.isActive = true;
+  let gate = null, refuse = null;
+  const w = world('drafts', { readable: true, cls: withPrelude(cls), fetchGate: () => gate });
+  const A = w.page('A'), B = w.page('B'), K = 'chat:sess-a';
+  const door = DOOR.create({ getSyncStore: (n) => w.stores[n], log: () => { } });
+  const told = []; A.sync.onUnread((store, u, facts) => told.push({ store, unread: !!u, facts: facts || null }));
+  await A.sync.init('drafts');                               // A's start gets no answer: held unread (failed), its first step at 5 s
+  FAILING.delete('drafts'); await B.sync.init('drafts'); FAILING.add('drafts');   // B reads (the other page)
+  await CLOCK.advance(5000); await CLOCK.settle();           // A's first step fails too: the steps stand at their second (15 s)
+  const stepBefore = A.sync.stores.drafts.reaskStep, dueBefore = dueOf(A.sync, 'drafts');
+  A.sync.set('drafts', K, T21); await CLOCK.settle();        // the person types on A: kept on the page
+  const c0 = CLOCK.calls;
+  B.sync.set('drafts', K, 'B saved a draft'); await CLOCK.settle();   // (c) an ORDINARY op of the key reaches A: kept, pulls nothing
+  const ordinary = CLOCK.calls - c0;
+  FAILING.delete('drafts'); gate = new Promise((_, rej) => { refuse = rej; }); gate.catch(() => { });   // the pulled read goes out and is held there (a red with no pull leaves it unheard: caught here)
+  const c1 = CLOCK.calls;
+  door.onLiveRecord({}, 'sess-a', dropQ('d-pull-' + (++PULL), ['first queued', 'second queued'])); await CLOCK.settle();   // Stop: the hub puts the queue back
+  const pulled = CLOCK.calls - c1, readingNow = !!A.sync.stores.drafts.reading;
+  const saidWhileOut = told.some((x) => x.facts && x.facts.putbackKept);
+  door.onLiveRecord({}, 'sess-a', dropQ('d-pull-' + (++PULL), ['third queued'])); await CLOCK.settle();   // (b) a second Stop while that read is out
+  const second = CLOCK.calls - c1 - pulled;
+  FAILING.add('drafts'); refuse(new Error('planted: no answer')); gate = null; await CLOCK.settle(); await sleep(5);   // (d) the pulled read FAILS
+  const stepAfter = A.sync.stores.drafts.reaskStep, dueAfter = dueOf(A.sync, 'drafts');
+  const said = told.filter((x) => x.facts && x.facts.putbackKept).map((x) => x.facts.putbackKept);
+  const unreadKept = (A.sync.unreadOf('drafts') || {}).putbackKept || null, boxWhile = A.sync.get('drafts', K);
+  FAILING.delete('drafts'); await CLOCK.advance(dueAfter || 15000); await until(() => !A.sync.unreadOf('drafts'), 500); await CLOCK.settle(); await sleep(5);   // (e) the join
+  const last = told[told.length - 1] || null, final = A.sync.get('drafts', K);
+  return { ordinary, pulled, readingNow, saidWhileOut, second, stepBefore, dueBefore, stepAfter, dueAfter, said, unreadKept, boxWhile, final, last, unreadAfter: !!A.sync.unreadOf('drafts') };
+};
+const heldScene = async (cls) => {   // (f) a store the HUB holds: its own road lands the words at once; nothing pulled, nothing said
+  CLOCK.reset(); FAILING.clear(); NAV.isActive = true;
+  const w = world('drafts', { cls: withPrelude(cls) });   // NOT readable: the hub holds the store
+  const A = w.page('A'), K = 'chat:sess-a';
+  const told = []; A.sync.onUnread((store, u, facts) => told.push({ facts: facts || null }));
+  await A.sync.init('drafts'); A.sync.set('drafts', K, T21); await CLOCK.settle();
+  const c0 = CLOCK.calls;
+  DOOR.create({ getSyncStore: (n) => w.stores[n], log: () => { } }).onLiveRecord({}, 'sess-a', dropQ('d-held-' + (++PULL), ['held queued'])); await CLOCK.settle();
+  A.sync._applyOp('drafts', { type: 'state-sync', store: 'drafts', op: 'set', key: K, value: 'a put-back op\n\n', version: 99, prepended: 15 }); await CLOCK.settle();   // an op with a put-back on a held page
+  const box = A.sync.get('drafts', K);
+  try { w.store._hold.stop(); } catch { }
+  return { calls: CLOCK.calls - c0, box, said: told.some((x) => x.facts && x.facts.putbackKept), failed: !!(A.sync.unreadOf('drafts') || {}).failed };
+};
+const PULL_LINE = "        if (op.prepended > 0) this._pullPutback(storeName);   // r11530 (1): a kept PUT-BACK pulls the store's next read to now, once\n";
+const PULL_GUARD = "    if (!s || s.reading || !s.failed || !s.unread || !s.unread.failed || typeof s.reload !== 'function') return false;\n";
+const PULL_CLOCK = "    if (s.reaskT) { clearTimeout(s.reaskT); s.reaskT = null; }   // r11530: the step's clock goes; its index stays (where the steps stood)\n";
+const PULL_INIT = "    this.init(storeName);\n    return true;\n  }\n  _markFailed(storeName) {\n";
+const TELL_LINE = "    if (keptPutbacks.length && s.unread) { s.unread.putbackKept = keptPutbacks; this._tellUnread(storeName, s.unread, { putbackKept: keptPutbacks }); }\n";
+const JOIN_TELL = "    if (wasUnread || (msg && msg.setAside)) this._tellUnread(storeName, null, msg && msg.setAside ? { setAside: String(msg.setAside) } : null);\n";
+const NO_PULL = cutOf('r11530 the pull', [[PULL_LINE, '']]);
+const PULL_ANY = cutOf('r11530 any kept op pulls', [[PULL_LINE, "        this._pullPutback(storeName);\n"]]);
+const PULL_TWICE = cutOf('r11530 a second read', [[PULL_GUARD, "    if (!s || !s.unread || !s.unread.failed || typeof s.reload !== 'function') return false;\n"], [PULL_INIT, "    s.again = true; s.loaded = s.reload();\n    return true;\n  }\n  _markFailed(storeName) {\n"]]);
+const STEP_RESET = cutOf('r11530 the steps restarted', [[PULL_CLOCK, "    if (s.reaskT) { clearTimeout(s.reaskT); s.reaskT = null; } s.reaskStep = 0;\n"]]);
+const NO_TELL = cutOf('r11530 the failed read not told', [[TELL_LINE, '']]);
+const NO_JOIN_TELL = cutOf('r11530 the join not told', [[JOIN_TELL, '']]);
+const HELD_PULLS = cutOf('r11530 a held store pulled', [[PULL_GUARD, "    if (!s || s.reading || !s.unread || typeof s.reload !== 'function') return false;\n"], [PULL_INIT, "    s.again = true; s.loaded = s.reload();\n    return true;\n  }\n  _markFailed(storeName) {\n"]]);
+const P21 = await pullScene(CLASS);
+const front = (v) => typeof v === 'string' && v.startsWith('third queued\n\nfirst queued\n\nsecond queued') && v.split(T21).length === 2 && v.split('first queued').length === 2;
+ok(P21.pulled === 1 && P21.readingNow && !P21.saidWhileOut, '㉑ (a) a Stop\'s put-back KEPT for the join asks the store ONCE, NOW (no clock moved) — and says nothing while that read is out', P21);
+ok(P21.second === 0, '㉑ (b) a second kept put-back while that read is out asks nothing more (one read of a store at a time)', P21);
+ok(P21.ordinary === 0, '㉑ (c) an ORDINARY kept op (another page\'s save of the key) asks nothing — no request for each stroke another page types', P21);
+ok(P21.stepBefore === 1 && P21.dueBefore === 15000 && P21.stepAfter === 1 && P21.dueAfter === 15000 && P21.said.length === 1 && P21.said[0].includes('chat:sess-a') && Array.isArray(P21.unreadKept) && P21.boxWhile === T21,
+  '㉑ (d) the pulled read FAILS: the steps stand where they stood (the second, 15 s — never restarted, never skipped), and the surface is told the put-back is kept (the box: only what was typed)', P21);
+ok(front(P21.final) && !P21.unreadAfter && !!P21.last && P21.last.unread === false, '㉑ (e) at the join the queued messages stand IN FRONT of what was typed, once each, and the word is taken away (the surface told: read)', P21);
+const H21 = await heldScene(CLASS);
+ok(H21.calls === 0 && !H21.said && !H21.failed && typeof H21.box === 'string' && H21.box.includes('held queued') && H21.box.includes(T21), '㉑ (f) a store the HUB holds is unchanged: its put-back lands at once on its own road; nothing pulled, nothing said', H21);
+const R21a = NO_PULL ? await pullScene(NO_PULL) : null;
+ok(!!R21a && R21a.pulled === 0, 'RED CONTROL (a class without the pull): the kept put-back waits for the steps — no read now', R21a && { pulled: R21a.pulled });
+const R21b = PULL_TWICE ? await pullScene(PULL_TWICE) : null;
+ok(!!R21b && R21b.second >= 1, 'RED CONTROL (a pull that asks while a read is out): the second Stop sends a second request', R21b && { second: R21b.second });
+const R21c = PULL_ANY ? await pullScene(PULL_ANY) : null;
+ok(!!R21c && R21c.ordinary >= 1, 'RED CONTROL (every kept op pulls): another page\'s ordinary save sends a request', R21c && { ordinary: R21c.ordinary });
+const R21d = STEP_RESET ? await pullScene(STEP_RESET) : null;
+ok(!!R21d && R21d.dueAfter !== 15000, 'RED CONTROL (a pull that restarts the steps): after the failed pulled read the next step is not where the steps stood', R21d && { stepAfter: R21d.stepAfter, dueAfter: R21d.dueAfter });
+const R21e = NO_TELL ? await pullScene(NO_TELL) : null;
+ok(!!R21e && R21e.said.length === 0, 'RED CONTROL (a failed read that tells nothing): the queued messages are gone from sight with no word', R21e && { said: R21e.said });
+const R21f = NO_JOIN_TELL ? await pullScene(NO_JOIN_TELL) : null;
+ok(!!R21f && !(R21f.last && R21f.last.unread === false), 'RED CONTROL (a join that is not told): the word would stand after the words are back in the box', R21f && { last: R21f.last });
+const R21g = HELD_PULLS ? await heldScene(HELD_PULLS) : null;
+ok(!!R21g && R21g.calls >= 1, 'RED CONTROL (a pull that ignores the hub\'s hold): a held store is asked by the page', R21g && { calls: R21g.calls });
 
 report();

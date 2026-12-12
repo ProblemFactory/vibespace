@@ -290,6 +290,10 @@ export class ChatInput {
       const u = sync && sync.unreadOf ? sync.unreadOf('drafts') : null;
       if (u && !this._unreadSaid) { this._unreadSaid = true; this._placeholderBefore = this._textarea.placeholder; this._textarea.placeholder = t('Your saved drafts can’t be read right now: what you type stays on this page until they read again — reloading this page loses it'); }   // row B-96af (r11097): the reload clause
       else if (!u && this._unreadSaid) { this._unreadSaid = false; this._textarea.placeholder = this._placeholderBefore || t('Type a message...'); }
+      // 主开发 r11530 (2): a Stop's put-back KEPT for this conversation after a read failed — said in the queue strip, where the rows
+      // were (the box holds what was typed, so its placeholder is not seen); gone at the join, when the words stand in the box
+      const kept = !!(u && Array.isArray(u.putbackKept) && u.putbackKept.includes('chat:' + this._sessionId));
+      if (kept !== !!this._putbackKept) { this._putbackKept = kept; this._renderQueue(); }
     };
     this._offUnread = sync && sync.onUnread ? sync.onUnread((store) => { if (store === 'drafts') sayUnread(); }) : null;
     sayUnread();
@@ -2211,11 +2215,19 @@ export class ChatInput {
     this._dispatchQueueOp('reorder', String(id), { afterId });
   }
 
+  /** 主开发 r11530 (2): the queue strip's ONE line while a Stop's put-back is kept for the join — where the queued messages are (never
+   *  that they are in the box); alone in the strip, or below rows queued since */
+  _putbackKeptHtml() { return `<div class="chat-queue-head chat-queue-kept" role="status">${UI_ICONS.queue}<span>${escHtml(t('The queued messages are kept: they come back into the box, in front of what you typed, as soon as your saved drafts can be read'))}</span></div>`; }
   _renderQueue() {
     const strip = this._queueStrip;
     if (!strip) return;
     const items = this._queueCaps.queueOps ? this._queue : [];
-    if (!items.length) { strip.classList.add('hidden'); strip.innerHTML = ''; return; }
+    if (!items.length) {
+      // r11530 (2): the rows are gone and their words are kept for the join — the strip's head says where they are (never a toast:
+      // the state lasts); it never says they are in the box
+      if (this._putbackKept) { strip.classList.remove('hidden'); strip.innerHTML = this._putbackKeptHtml(); return; }
+      strip.classList.add('hidden'); strip.innerHTML = ''; return;
+    }
     strip.classList.remove('hidden');
     // BOUNDED (2.369.60, owner: 25 queued job notifications swallowed the whole
     // window — no scrolling, no messages, no input box). The rows live in a
@@ -2247,7 +2259,8 @@ export class ChatInput {
     const transientMode = !!(this._queueDrag || this._editingQueueId);
     const collapsed = this._queueCollapsed ?? (!transientMode && items.length > ChatInput.QUEUE_COLLAPSE_AT);
     strip.classList.toggle('chat-queue-collapsed', collapsed);
-    strip.innerHTML = ChatInput.queueStripHtml(items, this._queueCaps, this._queueRowState, this._editingQueueId, { collapsed, wait: this._queueWait || null });
+    // r11530 round (3): rows queued while a Stop's put-back is still kept — both stand: the rows, and below them where the put-back is
+    strip.innerHTML = ChatInput.queueStripHtml(items, this._queueCaps, this._queueRowState, this._editingQueueId, { collapsed, wait: this._queueWait || null }) + (this._putbackKept ? this._putbackKeptHtml() : '');
     const toggle = strip.querySelector('.chat-queue-toggle');
     if (toggle) toggle.onclick = (e) => { e.stopPropagation(); this._queueCollapsed = !collapsed; this._renderQueue(); };
     strip.querySelectorAll('[data-queue-op]').forEach((btn) => {
