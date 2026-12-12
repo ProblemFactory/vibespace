@@ -2290,15 +2290,18 @@ export class ChatStatusBar {
         // model's reported levels from the models cache, fall back to the union
         // of all models, then to the classic ladder if the fetch fails.
         const codexLadder = (levels) => [{ value: '', label: t('Auto (model default)') },
-          ...levels.map(v => ({ value: v, label: effortLabel(this._backend, v) }))]; // 'ultra' carries its delegation hint when the served model reports it
+          ...levels.map(v => ({ value: v, label: effortLabel(this._backend, v, { model: this._statusModel || '' }) }))]; // 'ultra' carries its delegation hint when the served model reports it; a level our table has no words for, the CLI's own (B-0444 H7)
         const loading = document.createElement('div');
         loading.className = 'chat-status-dropdown-item chat-status-dim';
         loading.textContent = t('Loading…');
         dropdown.appendChild(loading);
-        fetch('/api/available-models').then(r => r.json()).then(data => {
+        // B-0444: the conversation's OWN list — the home its CLI runs under (?session=); not a running conversation of this hub: the
+        // harness's whole list (the JOIN of every home)
+        fetch(`/api/available-models?session=${encodeURIComponent(this._sessionId || '')}`).then(r => r.json()).then(async data => {
+          if (!Array.isArray(data?.models)) data = { models: (await fetch('/api/available-models').then(r => r.json()))?.[this._backend] || [] };
           if (!dropdown.isConnected) return;
           loading.remove();
-          const models = (data?.[this._backend] || []).filter(m => m.id);
+          const models = (data.models || []).filter(m => m.id);
           noteModelCatalog(this._backend, models); // per-model multiAgentEffort for the effort tooltip (2.369.62)
           const rank = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
           const cur = models.find(m => m.id === this._statusModel);
@@ -2509,7 +2512,7 @@ export class ChatStatusBar {
         if (!Array.isArray(data?.models)) data = await fetch('/api/available-models').then(r => r.json());
         if (!dropdown.isConnected) return;
         loading.remove();
-        if (Array.isArray(data?.models) && data.report) {
+        if (Array.isArray(data?.models) && (data.report || data.pushed)) {   // B-0444: a list of the conversation's home is re-read on the push too
           if (this._modelMenuDirty) window.removeEventListener('vs-available-models-dirty', this._modelMenuDirty);
           const onDirty = (ev) => {
             if (!dropdown.isConnected) { window.removeEventListener('vs-available-models-dirty', onDirty); return; }

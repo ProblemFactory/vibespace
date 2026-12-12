@@ -173,6 +173,7 @@ export const ROWS = Object.freeze([
   ['poolCurrent', 'src/accounts.js', '_healPoolsAfterRemoval', 'pool', 1],
   ['poolCurrent', 'src/accounts.js', '_linksAgainstRecord', 'pool', 1],   // B-87fd (3), r6642 (2): the start's check compares each pool's default link with the slot record
   ['poolCurrent', 'src/accounts.js', '_poolLoginCandidates', 'pool', 1],
+  ['poolCurrent', 'src/accounts.js', 'cliHomes', 'pool', 1],   // B-0444: the home a NEW conversation of a pool would run under (its current member's) — the menu's list, never a bill
   ['poolCurrent', 'src/accounts.js', '_resolveHomeSpawn', 'spend', 1],   // the member a home spawn bills
   ['poolCurrent', 'src/accounts.js', 'evaluateOnHost', 'pool', 1],
   // (B-360d, lane chrome-157: list()'s poolCurrent row LEFT — the roster's pool row reads the KEPT link target, read off the loop)
@@ -622,6 +623,7 @@ export const CONSUMERS = Object.freeze({
   "gateOnFiled": {"file": "src/server/usage-pool-engine.js", "fields": ["why"], "why": "r5798: the pre-fire gate's judgement on the FILED reading for the offer road (no read, no schedule); _wallScope names the verdict scope; it returns ok and the verdict's reason words (`why`), which may name a member as the verdict does."},
   "cacheFactsOf": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns prompt-cache facts (TTL, lost, inFlight); usageCacheKeyFor only reads overage state and servedMemberOf (the one answer) only yields the lost boolean."},
   "claudeSideEffects": {"file": "src/server/session-brain.js", "fields": [], "why": "Device-feed twin of the stream parser: prices each usage record under resolveUsageKey and notes it live; returns nothing."},
+  "cliHomes": {"file": "src/accounts.js", "fields": ["key", "dir"], "why": "B-0444: returns a harness's CLI homes [{key, dir}]; poolCurrent names the home a NEW conversation of a pool would run under (its current member's) — the path a model menu reads, never a billing answer"},
   "cliDoor": {"file": "src/routes/provider-models.js", "fields": null, "why": "Builds the CLI-models door handler; cliTarget's account keys the listing request inside it, and the factory hands back only the handler.", "gap": "Returns an Express request handler (a closure); its outcome is an HTTP response, not a value any caller reads."},
   "consumeResetCreditFor": {"file": "src/server/usage-pool-engine.js", "fields": ["preview"], "why": "The manual reset-credit use: spends via writeResetCredit on resetCreditPreview's key inside; its return echoes that preview for the route."},
   "createBody": {"file": "src/ws-create.js", "fields": [], "why": "The create path spawns on resolveForSpawn's account and stamps the held member on the session; the async body returns nothing."},

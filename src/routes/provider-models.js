@@ -38,7 +38,7 @@ const STATUS = Object.freeze({ human_only: 403, cross_site: 403, unknown: 404, '
 // the record as a menu shows it: its rows and words — never where its key lives
 const brief = (p) => (p ? { id: p.id, kind: p.kind, label: p.label, preset: p.preset, models: p.models, defaultModel: p.defaultModel, aliases: p.aliases, modelsSource: p.modelsSource, listedBy: p.listedBy, fetchedAt: p.fetchedAt } : null);
 
-function registerProviderModelRoutes(app, { accounts, providers, activeSessions, catalogOf = () => null, refreshModels = () => { }, refresher, modelsDoor = null, modelsMint = null }) {
+function registerProviderModelRoutes(app, { accounts, providers, activeSessions, catalogOf = () => null, refreshModels = () => { }, refresher, modelsDoor = null, modelsMint = null, homes = null }) {
   // the door's key for an account: a named one's id; none (or the machine's own login) = «machine»
   const keyOf = (account) => (account && account.id && account.type !== 'provider' && account.type !== 'pooled' ? account.id : 'machine');
   const reports = (backend) => !!(modelsDoor && modelsDoor.declares(backend));
@@ -58,7 +58,26 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
     }
     return { rows: seen.size ? [...seen.values()] : null, listedAt, members };
   };
-  const menu = (backend, account, host = null) => {
+  // B-0444 (主开发 r11531 / r11539): A HARNESS WHOSE CLI WRITES ITS LIST INTO THE HOME IT RUNS UNDER (codex — `homes.handles`): a menu reads
+  // the list of the home its conversation's CLI runs under — a named account's own, a pool's member that the conversation's PROCESS holds
+  // (its stamp at the spawn, `_heldPoolMember`: what its CLI reads, whatever the pool points at since), the default home («machine»)
+  // with no account; a menu of no conversation reads the chosen account's home, and with none chosen the JOIN of every home (key null).
+  // A paired machine's conversation answers this hub's list through the ONE `host` parameter (remoteRows) — the device stating its own
+  // is a SECOND unit (B-0444's limit); the home is never a branch on the machine
+  const homeKeyOfSession = (s) => {
+    const a = acctGet(s._accountId);
+    if (!a) return 'machine';
+    if (a.type === 'pooled') return typeof s._heldPoolMember === 'string' && s._heldPoolMember ? s._heldPoolMember : null;   // no stamp: the process's member cannot be named — the JOIN
+    return a.id;
+  };
+  const homeKeyOfAccount = (backend, id) => {
+    if (id === 'subscription' || id === 'machine') return 'machine';
+    if (!id) return null;
+    let h = null; try { h = accounts && typeof accounts.cliHomes === 'function' ? accounts.cliHomes(backend, id) : null; } catch { h = null; }
+    return h ? h.key : null;
+  };
+  const homeReady = async (backend, key) => { if (homes && homes.handles(backend)) { try { await homes.ready(backend, key); } catch { } } };
+  const menu = (backend, account, host = null, homeKey = null) => {
     const provider = account ? providers.forAccount(account) : providers.forAccount({ backend });
     // THE CLI'S OWN REPORT (lane agy-models-report): no provider record + a harness that reports ⇒ the rows its CLI reported
     // for THIS account, the Default row kept first; before any report (or for another machine) the shipped rows, and `report`
@@ -66,7 +85,7 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
     const pooledHeld = !provider && !host && reports(backend) && memberBoundOf(account) ? heldUnion(backend, account) : null;   // B-4373 unit B
     const rep = pooledHeld ? { rows: pooledHeld.rows, listedAt: pooledHeld.listedAt, lastError: null, listing: false, by: modelsDoor.report(backend, 'machine').by, pool: true, members: pooledHeld.members }
       : !provider && !host && reports(backend) ? modelsDoor.report(backend, keyOf(account)) : null;
-    const m = MP.menuOf(provider, rep && rep.rows ? [{ id: '', label: 'Default' }, ...rep.rows] : catalogOf(backend));
+    const m = MP.menuOf(provider, rep && rep.rows ? [{ id: '', label: 'Default' }, ...rep.rows] : catalogOf(backend, homeKey));
     const report = !provider && reports(backend)
       ? (host ? { source: 'shipped', host: String(host), listedAt: null, lastError: null, listing: false, account: keyOf(account), by: modelsDoor.report(backend, 'machine').by }
         : { source: rep && rep.rows ? (rep.pool ? 'held-members' : 'reported') : 'shipped', listedAt: rep ? rep.listedAt : null, lastError: rep ? rep.lastError : null, listing: !!(rep && rep.listing), account: rep && rep.pool ? account.id : keyOf(account), by: rep.by, ...(rep && rep.pool ? { members: rep.members } : {}) })
@@ -75,6 +94,7 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
       backend,
       account: account && account.id ? { id: account.id, name: account.name || account.id, type: account.type || 'api' } : null,
       provider: brief(provider), models: host ? CMC.remoteRows(m.models) : m.models, empty: m.empty, open: m.open, defaultId: m.defaultId, refreshable: MP.refreshable(provider), // `host`: another machine — ONE parameter for every door
+      ...(homes && homes.handles(backend) ? { pushed: true } : {}),   // B-0444: a fresher list of this menu's home arrives by the push (available-models-dirty)
       ...(report ? { report } : {}),
     };
   };
@@ -89,6 +109,7 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
   };
   app.get('/api/available-models', async (req, res, next) => {
     const q = req.query || {};
+    if (q.session === undefined && q.account === undefined && homes) { try { await homes.ready(null, null); } catch { } }   // B-0444: the whole answer is the JOIN, every home read once at least (bounded)
     if (q.session === undefined && q.account === undefined) return next();
     if (modelsDoor) { try { await modelsDoor.ready(); } catch { } } // the cache's one async read (never a hold on the loop)
     try { refreshModels(); } catch { }
@@ -97,17 +118,21 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
       if (!s) return res.status(404).json({ error: 'no such running session', code: 'unknown' });
       const backend = String(s.backend || 'claude');
       // PAIRED MACHINES (lane cli-update-needs-nothing): the conversation's machine is the `host` parameter (not a branch)
-      return res.json({ session: String(q.session), ...menu(backend, accountOfSession(s) || { backend }, s.host || null) });
+      const hk = homeKeyOfSession(s);
+      await homeReady(backend, hk);   // B-0444 word (2): the first ask of a home never read awaits its read (bounded, off the loop)
+      return res.json({ session: String(q.session), ...menu(backend, accountOfSession(s) || { backend }, s.host || null, hk) });
     }
     const backend = String(q.backend || 'claude');
     const id = String(q.account || '');
     const host = q.host ? String(q.host) : null; // the New Session dialog's machine when it is not this hub
-    if (!id || id === 'subscription') return res.json(menu(backend, null, host));
+    const hk = homeKeyOfAccount(backend, id);
+    await homeReady(backend, hk);
+    if (!id || id === 'subscription') return res.json(menu(backend, null, host, hk));
     if (/^pv-/.test(id) && typeof providers.unread === 'function' && providers.unread()) return res.status(503).json({ error: require('./providers.js').PROVIDERS_UNREAD_WORDS, code: 'providers_unread' });   // (r3106 (5)) held: the hold's words
     const a = acctGet(id) || (/^pv-/.test(id) && providers.get(id) ? { id, backend, type: 'provider', name: providers.get(id).label } : null);
     { const lh = (() => { try { return typeof accounts.held === 'function' ? (accounts.held() || null) : null; } catch { return { code: 'held-unknown' }; } })(); if (lh) return res.status(503).json({ error: 'the accounts list could not be read — try again once it reads', code: 'accounts_unread' }); }   // r3044 (5): the list UNREAD is not «unknown account»
     if (!a) return res.status(404).json({ error: 'unknown account', code: 'unknown' });
-    res.json(menu(backend, a, host));
+    res.json(menu(backend, a, host, hk));
   });
   // THE CLI'S OWN LIST (lane agy-models-report) — two doors, a person's page only (an agent's bearer, another site: 403 by name):
   // the OPENING of a model menu (under the door's floors) and the explicit row «Refresh from …» (the floors set aside, once a

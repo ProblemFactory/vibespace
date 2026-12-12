@@ -216,13 +216,17 @@ export const BACKEND_META = {
  *  'ultra' → "… — delegates to sub-agents (multi-agent), extra usage"). A
  *  declared ui.effortExtras row (claude 'ultracode') carries its own label +
  *  hint the same way. */
-export function effortLabel(backend, value, { capitalize = false } = {}) {
+export function effortLabel(backend, value, { capitalize = false, model = '' } = {}) {
   const v = String(value || '');
   const extra = BACKEND_META[backend]?.ui?.effortExtras?.find((x) => x.value === v);
   // ui-words: the harness's level as its pickers spell it (capitalised in the release's pickers) — a protocol value, never named
   const base = capitalize ? (extra?.label || v.charAt(0).toUpperCase() + v.slice(1)) : v;
   const hint = BACKEND_META[backend]?.effortHints?.[v] || extra?.hint;
-  return hint ? `${base} — ${t(hint)}` : base;
+  if (hint) return `${base} — ${t(hint)}`;
+  // B-0444 H7: where our table has no words for a level, the CLI's own list says what it is (each model's row carries its levels'
+  // descriptions) — the CLI's words as they are, never re-typed here
+  const own = levelWordsFor(backend, v, model);
+  return own ? `${base} — ${own}` : base;
 }
 
 /** THE EFFORT PICKER ROWS (lane effort-ultracode): [head], the CLI's parsed levels, then the
@@ -246,13 +250,21 @@ export function effortOptions(backend, levels, extras, { head = null, capitalize
 // imports this module). Every fetcher of /api/available-models feeds it; an
 // unknown backend/model simply answers ''.
 const MODEL_CATALOG = new Map(); // `${backend}:${modelId}` → { multiAgentEffort }
+const LEVEL_WORDS = new Map();   // B-0444 H7: `${backend}:${level}` → the CLI's own description of that level (the last model noted that has one)
+/** The CLI's own words for a level — the model's own row first, else any noted model's — or ''. */
+function levelWordsFor(backend, level, model) {
+  const own = model ? MODEL_CATALOG.get(`${backend}:${model}`)?.effortHints?.[level] : '';
+  return own || LEVEL_WORDS.get(`${backend}:${level}`) || '';
+}
 
 /** Record what the server's model catalog says about a backend's models. */
 export function noteModelCatalog(backend, models) {
   if (!backend || !Array.isArray(models)) return;
   for (const m of models) {
     if (!m || !m.id) continue;
-    MODEL_CATALOG.set(`${backend}:${m.id}`, { multiAgentEffort: m.multiAgentEffort || '', label: m.label || '', efforts: Array.isArray(m.efforts) ? m.efforts.map(String) : null });   // + the model's own efforts (r5749: the verdict's row)
+    const hints = m.effortHints && typeof m.effortHints === 'object' ? m.effortHints : null;
+    MODEL_CATALOG.set(`${backend}:${m.id}`, { multiAgentEffort: m.multiAgentEffort || '', label: m.label || '', efforts: Array.isArray(m.efforts) ? m.efforts.map(String) : null, ...(hints ? { effortHints: hints } : {}) });   // + the model's own efforts (r5749: the verdict's row); B-0444: its levels' own words
+    if (hints) for (const [lv, words] of Object.entries(hints)) if (typeof words === 'string' && words) LEVEL_WORDS.set(`${backend}:${lv}`, words);
   }
 }
 

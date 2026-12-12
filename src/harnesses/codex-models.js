@@ -1,60 +1,220 @@
 'use strict';
-// CODEX MODEL LIST — the codex descriptor's models() (moved from server.js,
-// lane dc-ws-create; server.js keeps only the generic
-// refreshHarnessModels over every descriptor).
-// That cache is last-writer-wins AND version-gated server-side: a still-running
-// OLD codex CLI re-fetches it and writes it back WITHOUT newer models (observed
-// live TWICE: a 0.142.5 session erased the gpt-5.6 entries minutes after
-// 0.144.0 fetched them — and once it happened right before a server restart,
-// leaving the dropdown stale for the whole hourly re-read cycle). Two guards:
-// (1) union every model ever seen, PERSISTED across restarts;
-// (2) mtime-guarded re-read ON DEMAND from /api/available-models — the model/
-//     effort dropdowns fetch per click, so they're always current, no timers.
+// CODEX MODEL LISTS, BY HOME — the codex descriptor's models() (moved from server.js, lane dc-ws-create; server.js keeps only the generic
+// refreshHarnessModels over every descriptor). B-0444 (主开发 r11531 / r11539, lane lg-providers): THE MODEL LIST OF A CODEX CONVERSATION
+// IS THE LIST ITS OWN CLI WROTE — the models cache of the home that conversation's CLI runs under (a named account's own CODEX_HOME, a
+// pool's held member's, the default home with no account). The release read ONE file, the default home's, which the CLI writes only when
+// it runs with no account: a new model or level the CLI listed under an account never reached the menus. The homes are the accounts
+// module's to name (accounts.cliHomes); this file reads only `<home>/models_cache.json`, by that exact name, and of it only the names
+// below — never a sign-in file, never the cache's identity mark or etag, never a home's path in a journal line or an answer.
+//   · OFF THE LOOP (H5): every read is fs.promises — a stat, and a re-read only when the file's mtime or size moved; the FIRST ask of a
+//     home never read awaits that home's read (bounded, READ_BOUND_MS); after it the last good answer at once, and a fresher one by the
+//     push (`notify` → the page's available-models-dirty). A home whose cache is absent or does not parse falls to the JOIN, said once
+//     by the account's id (not read is never empty: the menu still lists).
+//   · THE SEEN GUARD, PER HOME (H4): every model ever seen in a home stays in that home's list (a still-running OLD codex CLI re-fetches
+//     its cache and writes it back WITHOUT newer models — observed live twice in the release's own notes), persisted in
+//     <data>/codex-models-seen.json, written through the store writer (never a synchronous write on the loop).
+//   · THE JOIN (H3): a menu that belongs to no conversation and no account: every home's seen rows by model id; where two homes list one
+//     model the row of the list the NEWEST CLI wrote decides (its `client_version`, compared as numbers by part), then the newer
+//     `fetched_at`. Nothing about a model is typed here.
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 
-const SEEN = new Map();   // every model ever seen, PERSISTED across restarts (guard 1)
-let seenFile = null;      // <data>/codex-models-seen.json — loaded once, on the first ask
-let cacheMtime = 0;       // guard 2: re-read the CLI cache only when its mtime moved
+const CACHE_NAME = 'models_cache.json';   // THE ONE FILE read in a home (H6)
+const CACHE_MAX = 16 * 1024 * 1024;       // a cache past this is not read (said once)
+const READ_BOUND_MS = 3000;               // the first ask of a home awaits its read at most this long (H5, word (2))
+const SEEN_MAX = 4 * 1024 * 1024;         // the seen file past this is not read (said once)
 
-/** → the dropdown list `[{id:'', label:'Default'}, ...seen]`, or null while
- *  nothing was ever seen (the caller keeps its own default row). */
-function models({ dataDir } = {}) {
-  if (seenFile === null && dataDir) {
-    seenFile = path.join(dataDir, 'codex-models-seen.json');
-    try { for (const m of JSON.parse(fs.readFileSync(seenFile, 'utf-8'))) if (m && m.id) SEEN.set(m.id, m); } catch {}
-  }
-  try {
-    const fp = path.join(os.homedir(), '.codex', 'models_cache.json');
-    const mt = fs.statSync(fp).mtimeMs;
-    if (mt !== cacheMtime) {
-      cacheMtime = mt;
-      const codexCache = JSON.parse(fs.readFileSync(fp, 'utf-8'));
-      if (codexCache.models?.length) {
-        const fresh = codexCache.models.map(m => {
-          const ctx = m.context_window ? (m.context_window >= 1000000 ? Math.round(m.context_window / 1000000) + 'M' : Math.round(m.context_window / 1000) + 'k') : '';
-          // Per-model reasoning levels ride along: GPT-5.6 made efforts
-          // model-specific (sol/terra add max+ultra, luna tops out at max) —
-          // clients derive dropdowns from this instead of a stale hardcoded list. Plus multiAgentEffort (2.369.62) = the level a DELEGATING effort really reasons at ('ultra' is a mode, not a level); '' = the catalog names none ⇒ the label stays a bare "ultra", never a hardcoded one (kb agent-meta.js).
-          return { id: m.slug, label: (m.display_name || m.slug) + (ctx ? ` (${ctx})` : ''), efforts: (m.supported_reasoning_levels || []).map(l => l && l.effort).filter(Boolean), multiAgentEffort: m.multi_agent_reasoning_effort || '' };
-        }).filter(m => m.id);
-        let changed = false;
-        for (const m of fresh) {
-          const prev = SEEN.get(m.id);
-          if (!prev || JSON.stringify(prev) !== JSON.stringify(m)) { SEEN.set(m.id, m); changed = true; }
-        }
-        if (changed && seenFile) {
-          try {
-            const tmp = seenFile + '.tmp';
-            fs.writeFileSync(tmp, JSON.stringify([...SEEN.values()]));
-            fs.renameSync(tmp, seenFile);
-          } catch {}
-        }
-      }
-    }
-  } catch {}
-  return SEEN.size ? [{ id: '', label: 'Default' }, ...SEEN.values()] : null;
+const HOMES = new Map();   // key ('machine' | an account id) → { key, dir, mtime, size, version, fetchedAt, rows, state, said, reading }
+const SEEN = new Map();    // key → Map(model id → row): every model ever seen IN THAT HOME (guard 1, persisted)
+const LEGACY = new Map();  // r11553 M1: the RELEASE's seen list (its array — the default home's union, which every menu showed): a row of it stays in
+                           // EVERY home's list and the join, the lowest — any row a home really read decides over it — until the owner's word on
+                           // hidden and retired rows (nothing leaves a menu in this unit)
+let seenLate = false, seenAdded = false;   // r11553 M2: the seen list landed after its bound (its rows then join — and the push)
+let seenFile = null, seenRead = null, seenSaid = false;
+let homesOf = null;        // () → [{ key, dir }] — the accounts module's homes (attach)
+let notify = null;         // () → void — the push: an open menu re-asks
+let writerOf = null;       // () → the hub's store writer (attach) — never required here: the device agent's bundle reaches this module (src/transcript-service.js → src/normalizers.js → the harness registry → codex.js), and nothing of the hub's may ride with it
+let boundMs = READ_BOUND_MS;   // the bound of a first read (a suite may hand a shorter one)
+let logLine = (m) => console.warn(m);
+
+/** A version text compared as numbers by part («0.149.2» < «0.150.0»); a part that is not a number reads 0. */
+function cmpVersion(a, b) {
+  const pa = String(a || '').split('.').map((x) => parseInt(x, 10) || 0), pb = String(b || '').split('.').map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d < 0 ? -1 : 1; }
+  return 0;
 }
 
-module.exports = { models };
+/** ONE model row of the cache, built from its named fields only (slug, display_name, context_window, supported_reasoning_levels — each
+ *  entry's effort and description —, multi_agent_reasoning_effort). A row's `visibility` is not read in this unit: nothing leaves a
+ *  menu (H4 — whether our menu follows the CLI's own picker is the owner's question). */
+function rowOf(m) {
+  if (!m || typeof m !== 'object') return null;
+  const ctx = m.context_window ? (m.context_window >= 1000000 ? Math.round(m.context_window / 1000000) + 'M' : Math.round(m.context_window / 1000) + 'k') : '';
+  // Per-model reasoning levels ride along: GPT-5.6 made efforts model-specific — clients derive dropdowns from this instead of a stale
+  // hardcoded list. Plus multiAgentEffort (2.369.62) = the level a DELEGATING effort really reasons at ('ultra' is a mode, not a level);
+  // '' = the catalog names none ⇒ the label stays a bare "ultra", never a hardcoded one (kb agent-meta.js). B-0444 H7: each level's own
+  // description rides as its hint (shown where our table has no words for that level).
+  const hints = {};
+  for (const l of Array.isArray(m.supported_reasoning_levels) ? m.supported_reasoning_levels : []) if (l && typeof l.effort === 'string' && l.effort && typeof l.description === 'string' && l.description.trim()) hints[l.effort] = l.description.trim().slice(0, 200);
+  const row = { id: typeof m.slug === 'string' ? m.slug : '', label: (m.display_name || m.slug) + (ctx ? ` (${ctx})` : ''), efforts: (m.supported_reasoning_levels || []).map(l => l && l.effort).filter(Boolean), multiAgentEffort: m.multi_agent_reasoning_effort || '' };
+  if (Object.keys(hints).length) row.effortHints = hints;
+  return row.id ? row : null;
+}
+
+/** The cache's text → { version, fetchedAt, rows } read through its named top-level fields (client_version, fetched_at, models), or null
+ *  when it does not parse or names no models. Nothing else of the file is read. */
+function parseCache(text) {
+  let j;
+  try { j = JSON.parse(text); } catch { return null; }
+  if (!j || typeof j !== 'object' || !Array.isArray(j.models)) return null;
+  const rows = j.models.map(rowOf).filter(Boolean);
+  if (!rows.length) return null;
+  return { version: typeof j.client_version === 'string' ? j.client_version : '', fetchedAt: typeof j.fetched_at === 'string' ? (Date.parse(j.fetched_at) || 0) : 0, rows };
+}
+
+const homeOf = (key) => HOMES.get(String(key)) || null;
+/** The homes as the accounts module names them now (attach), each with its state kept across asks. */
+function knownHomes() {
+  let list = [];
+  try { list = typeof homesOf === 'function' ? (homesOf() || []) : []; } catch { list = []; }
+  const out = [];
+  for (const h of list) {
+    if (!h || !h.key || !h.dir) continue;
+    const key = String(h.key);
+    let st = HOMES.get(key);
+    if (!st) { st = { key, dir: String(h.dir), mtime: 0, size: -1, version: '', fetchedAt: 0, rows: null, state: null, said: '', reading: null }; HOMES.set(key, st); }
+    else if (st.dir !== String(h.dir)) { st.dir = String(h.dir); st.mtime = 0; st.size = -1; }
+    out.push(st);
+  }
+  return out;
+}
+
+/** Said ONCE a state, by the account's id (a home's path never reaches a journal line). */
+function sayOnce(st, what) {
+  if (st.said === what) return;
+  st.said = what;
+  const who = st.key === 'machine' ? 'the default home' : `account ${st.key}`;
+  try { logLine(`[codex models] ${who}: its models list ${what}`); } catch { }
+}
+const JOIN_WORDS = ' — its menus list the join of every home\'s lists', KEPT_WORDS = ' — its last good list stands';   // r11553 S3: each case its own words
+
+/** The seen file, read ONCE off the loop: the release's shape (an array of rows — the default home's union) seeds the default home;
+ *  the new shape is { v: 2, homes: { <key>: [rows] } }. */
+function loadSeen(dataDir) {
+  if (seenRead) return seenRead;
+  if (!seenFile && dataDir) seenFile = path.join(dataDir, 'codex-models-seen.json');
+  seenRead = (async () => {
+    if (!seenFile) return;
+    try {
+      const st = await fs.promises.stat(seenFile);
+      if (st.size > SEEN_MAX) { if (!seenSaid) { seenSaid = true; logLine('[codex models] the seen list is past its bound — not read (the lists start from the homes)'); } return; }
+      const j = JSON.parse(await fs.promises.readFile(seenFile, 'utf-8'));
+      const put = (key, rows) => { if (!Array.isArray(rows)) return; const m = SEEN.get(key) || new Map(); for (const r of rows) if (r && typeof r.id === 'string' && r.id && !m.has(r.id)) { m.set(r.id, r); seenAdded = true; } SEEN.set(key, m); };
+      const putLegacy = (rows) => { if (!Array.isArray(rows)) return; for (const r of rows) if (r && typeof r.id === 'string' && r.id && !LEGACY.has(r.id)) { LEGACY.set(r.id, r); seenAdded = true; } };
+      if (Array.isArray(j)) putLegacy(j);   // the release's shape: the list every menu showed — in every home's list, the lowest (M1)
+      else if (j && j.v === 2 && j.homes && typeof j.homes === 'object') { putLegacy(j.legacy); for (const [k, rows] of Object.entries(j.homes)) put(String(k), rows); }
+    } catch { }
+  })().then(() => { if (seenLate && seenAdded && typeof notify === 'function') { try { notify(); } catch { } } });   // landed after its bound: its rows join now, and the open menus re-read
+  return seenRead;
+}
+
+function persistSeen() {
+  if (!seenFile) return;
+  const homes = {};
+  for (const [k, m] of SEEN) homes[k] = [...m.values()];
+  if (typeof writerOf !== 'function') return;   // no writer handed (a process that never attached): the seen list stays in memory
+  try { writerOf().dirty(seenFile, { name: 'codex-models-seen.write', debounceMs: 1000, produce: () => JSON.stringify({ v: 2, legacy: [...LEGACY.values()], homes }) }); } catch { }
+}
+
+/** ONE home's read, off the loop: a stat; a re-read only when the mtime or the size moved; the last good rows kept through a cache that
+ *  fails to parse. → true when the home's rows changed. */
+async function readHome(st) {
+  const fp = path.join(st.dir, CACHE_NAME);
+  let s;
+  try { s = await fs.promises.stat(fp); } catch { if (st.rows) { st.state = 'ok'; sayOnce(st, 'is absent' + KEPT_WORDS); } else if (st.state !== 'absent') { st.state = 'absent'; sayOnce(st, 'is absent' + JOIN_WORDS); } return false; }
+  if (!s.isFile() || s.size > CACHE_MAX) { st.state = st.rows ? 'ok' : 'unreadable'; sayOnce(st, 'cannot be read' + (st.rows ? KEPT_WORDS : JOIN_WORDS)); return false; }
+  if (s.mtimeMs === st.mtime && s.size === st.size && st.state !== null) return false;   // r11553 S5: an unchanged file is never read again (a good one, or one that did not parse)
+  let text;
+  try { text = await fs.promises.readFile(fp, 'utf-8'); } catch { st.state = st.rows ? 'ok' : 'unreadable'; sayOnce(st, 'cannot be read' + (st.rows ? KEPT_WORDS : JOIN_WORDS)); return false; }
+  const got = parseCache(text);
+  st.mtime = s.mtimeMs; st.size = s.size;
+  if (!got) { if (!st.rows) st.state = 'unreadable'; sayOnce(st, 'does not parse' + (st.rows ? KEPT_WORDS : JOIN_WORDS)); return false; }
+  st.version = got.version; st.fetchedAt = got.fetchedAt; st.rows = got.rows; st.state = 'ok'; st.said = '';
+  const seen = SEEN.get(st.key) || new Map();
+  let changed = false;
+  for (const r of got.rows) { const prev = seen.get(r.id); if (!prev || JSON.stringify(prev) !== JSON.stringify(r)) { seen.set(r.id, r); changed = true; } }
+  SEEN.set(st.key, seen);
+  if (changed) persistSeen();
+  return changed;
+}
+
+/** The read of a home now, or the one in flight (one at a time a home). */
+function refresh(st) {
+  if (st.reading) return st.reading;
+  st.reading = readHome(st).catch(() => false).finally(() => { st.reading = null; });
+  return st.reading;
+}
+const bounded = (p) => Promise.race([p, new Promise((z) => { const t = setTimeout(() => z(false), boundMs); if (t.unref) t.unref(); })]);
+
+/** The homes asked — `key` one home, or none: every home — read once at least (the first ask awaits it, bounded); a home read before is
+ *  answered at once and looked at again behind the answer (a fresher list → the push). */
+async function ready(key, { dataDir } = {}) {
+  // r11553 M2: the seen list is an AID, never a gate — its read awaited no longer than a home's first read; the reply goes on without it
+  const landed = await bounded(loadSeen(dataDir).then(() => true));
+  if (!landed) seenLate = true;
+  const homes = knownHomes().filter((st) => key === undefined || key === null || st.key === String(key));
+  const first = homes.filter((st) => st.state === null);
+  const later = homes.filter((st) => st.state !== null);
+  if (first.length) await bounded(Promise.all(first.map(refresh)));
+  for (const st of later) refresh(st).then((changed) => { if (changed && typeof notify === 'function') { try { notify(); } catch { } } });
+  // a home asked that holds no list it read FALLS TO THE JOIN — whole: every other home read once at least (bounded)
+  if (key !== undefined && key !== null && !homes.some((st) => st.state === 'ok')) await ready(null, { dataDir });
+}
+
+const listOf = (rows) => (rows.length ? [{ id: '', label: 'Default' }, ...rows] : null);
+/** ONE home's list (its seen rows, each as its newest read states it; then the release's rows it does not hold — M1), or null when that
+ *  home holds no list it read (→ the JOIN). */
+function listFor(key) {
+  const st = homeOf(key);
+  if (!st || st.state !== 'ok') return null;
+  const seen = SEEN.get(st.key);
+  if (!seen || !seen.size) return null;
+  return listOf([...seen.values(), ...[...LEGACY.values()].filter((r) => !seen.has(r.id))]);
+}
+
+/** THE JOIN of every home's seen rows by model id — the row of the newest CLI's list decides, then the newer fetch (H3). */
+function join() {
+  const best = new Map();   // id → { row, version, fetchedAt }
+  for (const [key, seen] of SEEN) {
+    const st = HOMES.get(key);
+    const current = st && st.rows ? new Set(st.rows.map((r) => r.id)) : new Set();
+    for (const r of seen.values()) {
+      const v = current.has(r.id) ? st.version : '', f = current.has(r.id) ? st.fetchedAt : 0;
+      const b = best.get(r.id);
+      if (!b || cmpVersion(v, b.version) > 0 || (cmpVersion(v, b.version) === 0 && f > b.fetchedAt)) best.set(r.id, { row: r, version: v, fetchedAt: f });
+    }
+  }
+  for (const r of LEGACY.values()) if (!best.has(r.id)) best.set(r.id, { row: r, version: '', fetchedAt: 0 });   // M1: the release's rows, the lowest
+  return listOf([...best.values()].map((b) => b.row));
+}
+
+/** The descriptor's models() — the hub's whole answer (server.js refreshHarnessModels): THE JOIN, from what was read (no file touched
+ *  here); every home is looked at again behind it. → the dropdown list `[{id:'', label:'Default'}, ...rows]`, or null while nothing was
+ *  ever read (the caller keeps its own default row). */
+function models({ dataDir } = {}) {
+  if (dataDir && !seenFile) seenFile = path.join(dataDir, 'codex-models-seen.json');
+  ready(null, { dataDir }).catch(() => { });
+  return join();
+}
+
+/** The wiring (src/server/account-usage-routes.js, the catalog read): the accounts module's homes and the push. */
+function attach({ dataDir, homes, notify: push, log, writer, bound } = {}) {
+  if (dataDir && !seenFile) seenFile = path.join(dataDir, 'codex-models-seen.json');
+  if (typeof homes === 'function') homesOf = homes;
+  if (typeof push === 'function') notify = push;
+  if (typeof log === 'function') logLine = log;
+  if (typeof writer === 'function') writerOf = writer;
+  if (Number.isFinite(bound) && bound > 0) boundMs = bound;
+}
+
+module.exports = { models, attach, ready, listFor, join, cmpVersion, parseCache, CACHE_NAME, _reset: () => { HOMES.clear(); SEEN.clear(); LEGACY.clear(); seenLate = false; seenAdded = false; boundMs = READ_BOUND_MS; seenFile = null; seenRead = null; seenSaid = false; homesOf = null; notify = null; writerOf = null; logLine = (m) => console.warn(m); } };

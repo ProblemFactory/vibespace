@@ -1,0 +1,341 @@
+#!/usr/bin/env node
+import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
+// test-codex-model-homes — row B-0444 (lane lg-providers, 主开发 r11531 / r11539): THE MODEL LIST OF A CODEX CONVERSATION IS THE LIST
+// ITS OWN CLI WROTE — the models cache of the home that conversation's CLI runs under. The codex sibling of
+// test-claude-update-needs-nothing: a made-up model with a made-up level in an ACCOUNT home's cache reaches that account's menus with no
+// code naming either, through the REAL route (src/routes/provider-models.js) on a real express app, the REAL reader
+// (src/harnesses/codex-models.js) over scratch homes, and the REAL accounts module's homes (src/accounts.js cliHomes). No vendor, no
+// codex run, no person's file: every home and cache is made up here.
+//   ① H10 — the account's conversation is offered the made-up model and its made-up level; another account's (whose list lacks them) is
+//      not; RED = the release's reader (the default home alone)
+//   ② H3 — two homes, one model, two writer versions: the NEWEST CLI's row decides (versions as numbers by part, not as text); then the
+//      newer fetch
+//   ③ H4 — an old CLI rewrites a home's cache without a model: the home's list keeps it (the seen guard, per home)
+//   ④ a home with no cache, a cache that does not parse: the JOIN answers (not read is never empty), said ONCE by the account's id (never
+//      a path); a cache that stops parsing keeps the last good list
+//   ⑤ word (2) — the FIRST ask of a home never read awaits its read; after it the last good answer at once and the fresher by the push
+//   ⑥ word (3) — a POOL reads the home of the member its PROCESS holds (its stamp), not the pool's current member; no stamp: the JOIN
+//   ⑦ the dialog — the chosen account's home; «subscription»: the default home; nothing chosen: the JOIN
+//   ⑧ H6 — no sign-in file opened, listed or stat-ed (every file call of the reader watched); no path and no identity mark in an answer
+//   ⑨ word (4) — the seen file: the release's array read as the default home's; the new shape written through the store writer; the
+//      release's own read meeting the new shape throws only inside its own catch
+//   ⑩ H7 — a level's own description is its hint where our table has none (ours kept); H8 — a picked level the model lists is taken end
+//      to end: the verdict passes it, the spawn and the switch carry it, the wrapper hands it to the next turn
+//   ⑪ the accounts module names the homes by the spawn's own rule (a real AccountManager in a scratch data folder)
+// r11553 (主开发's read of every product line), each with its RED (my last tip, cc7ed98ad):
+//   ⑫ M1 — a row of the RELEASE's seen list no home's cache holds stays in every home's list and the join, the lowest (a row a home
+//      read decides over it) — RED: it seeded the default home alone (an account's menu lost it)
+//   ⑬ M2 — a seen list whose read never settles holds no menu: the reply within the bound, its rows join when it lands (the push) —
+//      RED: the read awaited with no bound (the reply never comes)
+//   ⑭ S5 — a cache that does not parse is read again only when the file moved; S3 — each case its own words (the last good list
+//      stands, or the join)
+// Run: node scripts/test-codex-model-homes.mjs
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { scratch, anchored } from './scratch.mjs';
+import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { checker } from './lib/check.mjs';
+
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+const { ok, report } = checker();
+const ROOT = scratch('codex-model-homes');
+fs.mkdirSync(ROOT, { recursive: true });
+process.env.CODEX_HOME = path.join(ROOT, 'shared-codex-home');   // the default home: a scratch folder, never a person's
+fs.mkdirSync(process.env.CODEX_HOME, { recursive: true });
+process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
+const J = (x) => JSON.stringify(x);
+
+// THE WATCH (⑧): every file call the reader makes, by path — wrapped BEFORE the reader is loaded
+const touched = [], wholeReads = [], HANG = new Set();   // wholeReads: every readFile (⑭); HANG: a path whose read never settles (⑬)
+for (const k of ['stat', 'readFile', 'open', 'readdir', 'lstat', 'access']) { const real = fs.promises[k].bind(fs.promises); fs.promises[k] = (p, ...a) => { touched.push(String(p)); if (k === 'readFile') wholeReads.push(String(p)); if (k === 'readFile' && HANG.has(String(p))) return new Promise(() => { }); return real(p, ...a); }; }
+
+// THE STORE WRITER the reader is handed (attach's `writer`, as the hub's wiring hands its own): every write recorded with its bytes
+const WRITES = [];
+const WRITER = () => ({ dirty: (file, o) => { WRITES.push({ file: String(file), name: o && o.name, bytes: o && typeof o.produce === 'function' ? o.produce() : null }); } });
+const RREL = 'src/harnesses/codex-models.js';
+const RSRC = fs.readFileSync(path.join(REPO, RREL), 'utf8');
+const MK = mutantCopies('codex-model-homes', REPO);
+// RED = THE RELEASE: the reader of the default home alone (the homes the accounts name, all but «machine», never read)
+const RELEASE = MK.load(RREL, anchored(RSRC, "    if (!h || !h.key || !h.dir) continue;\n", "    if (!h || !h.key || !h.dir || h.key !== 'machine') continue;\n", 'the release: the default home alone'), 'release-default-home');
+// RED (M1, cc7ed98ad): the release's seen list seeded the default home alone
+const M1RED = MK.load(RREL, anchored(RSRC, "      if (Array.isArray(j)) putLegacy(j);", "      if (Array.isArray(j)) put('machine', j);", 'the release list seeding the default home alone (cc7ed98ad)'), 'legacy-default-home-only');
+// RED (M2, cc7ed98ad): the seen list's read awaited with no bound
+const M2RED = MK.load(RREL, anchored(RSRC, '  const landed = await bounded(loadSeen(dataDir).then(() => true));', '  const landed = await loadSeen(dataDir).then(() => true);', 'the seen read awaited with no bound (cc7ed98ad)'), 'seen-read-unbounded');
+
+// THE HOMES (made up): the default home, two accounts' homes, a home with no cache, a home whose cache does not parse
+const HOME = (k) => { const d = k === 'machine' ? process.env.CODEX_HOME : path.join(ROOT, 'codex-subs', k); fs.mkdirSync(d, { recursive: true }); return d; };
+const MARK = ['zz', 'mark', '0123456789abcdef0123456789abcdef0123456789abcdef0123456789'].join('').slice(0, 64);
+const cache = (version, fetchedAt, models) => J({ client_version: version, fetched_at: fetchedAt, zz_identity_mark: MARK, etag: 'zz-etag-not-for-anyone', models });
+const level = (effort, description) => ({ effort, description });
+const model = (slug, levels, extra = {}) => ({ slug, display_name: slug.toUpperCase(), context_window: 272000, supported_reasoning_levels: levels, visibility: 'list', ...extra });
+const write = (k, text) => { const fp = path.join(HOME(k), 'models_cache.json'); fs.writeFileSync(fp, text); const t = new Date(Date.now() + Math.floor(Math.random() * 1000) + 1000); fs.utimesSync(fp, t, t); };
+const signIn = (k) => fs.writeFileSync(path.join(HOME(k), 'auth.json'), J({ zz: 'a sign-in file the reader must never touch' }));
+const OLD = 'zz-old-model', NEW = 'zz-new-model', LEVEL = 'zz-persist', LEVEL_WORDS = 'Keep going on a long task (made up)';
+const resetHomes = () => {
+  write('machine', cache('0.9.1', '2026-01-01T00:00:00Z', [model(OLD, [level('low', 'a low level'), level('high', 'a high level')])]));
+  write('acc-a', cache('0.10.2', '2026-12-01T00:00:00Z', [model(OLD, [level('low', 'a low level')]), model(NEW, [level('low', 'a low level'), level(LEVEL, LEVEL_WORDS)])]));
+  write('acc-b', cache('0.10.2', '2026-12-01T00:00:00Z', [model(OLD, [level('low', 'a low level')])]));
+  HOME('acc-empty');
+  write('acc-torn', '{"client_version": "0.10.2", "models": [ {');
+  for (const k of ['machine', 'acc-a', 'acc-b', 'acc-empty', 'acc-torn']) signIn(k);
+};
+resetHomes();
+const HOMES = () => ['machine', 'acc-a', 'acc-b', 'acc-empty', 'acc-torn', 'acc-c'].map((k) => ({ key: k, dir: k === 'machine' ? process.env.CODEX_HOME : path.join(ROOT, 'codex-subs', k) }));
+
+// A STAND-IN ACCOUNTS MODULE (the route's readers: get, cliHomes, poolMemberOfSession, held, memberBoundPool, poolMembers)
+const ACCTS = { 'acc-a': { id: 'acc-a', backend: 'codex', type: 'subscription', name: 'A' }, 'acc-b': { id: 'acc-b', backend: 'codex', type: 'subscription', name: 'B' },
+  'acc-empty': { id: 'acc-empty', backend: 'codex', type: 'subscription', name: 'E' }, 'acc-torn': { id: 'acc-torn', backend: 'codex', type: 'subscription', name: 'T' },
+  'pool-1': { id: 'pool-1', backend: 'codex', type: 'pooled', name: 'Pool' } };
+const accounts = { get: (id) => ACCTS[id] || null, held: () => null, memberBoundPool: () => false, poolMembers: () => [],
+  poolMemberOfSession: (pid, s) => ({ id: s._heldPoolMember || 'acc-b' }),
+  cliHomes: (be, id) => { if (be !== 'codex') return id === undefined ? [] : null; if (id === undefined) return HOMES(); if (!id || id === 'subscription' || id === 'machine') return HOMES()[0]; if (id === 'pool-1') return HOMES().find((h) => h.key === 'acc-b'); return HOMES().find((h) => h.key === id) || null; } };
+const providers = { forAccount: () => null, unread: () => false, get: () => null };
+const sessions = new Map([
+  ['s-a', { backend: 'codex', _accountId: 'acc-a' }], ['s-b', { backend: 'codex', _accountId: 'acc-b' }], ['s-none', { backend: 'codex' }],
+  ['s-empty', { backend: 'codex', _accountId: 'acc-empty' }], ['s-torn', { backend: 'codex', _accountId: 'acc-torn' }],
+  ['s-pool-held-a', { backend: 'codex', _accountId: 'pool-1', _heldPoolMember: 'acc-a' }], ['s-pool-nostamp', { backend: 'codex', _accountId: 'pool-1' }],
+]);
+const express = require(path.join(REPO, 'node_modules/express'));
+const PMR = require(path.join(REPO, 'src/routes/provider-models.js'));
+const DATA = path.join(ROOT, 'data'); fs.mkdirSync(DATA, { recursive: true });
+
+/** ONE hub over a reader module: the route as written, its catalog read by home (account-usage-routes' form), a push counted */
+async function hub(CM, tag, { bound = 400 } = {}) {
+  CM._reset();
+  const pushes = [], said = [];
+  CM.attach({ dataDir: path.join(DATA, tag), homes: () => accounts.cliHomes('codex'), notify: () => pushes.push(1), log: (m) => said.push(String(m)), writer: WRITER, bound });
+  fs.mkdirSync(path.join(DATA, tag), { recursive: true });
+  const app = express(); app.use(express.json());
+  PMR.registerProviderModelRoutes(app, { accounts, providers, activeSessions: sessions, refreshModels: () => { },
+    catalogOf: (h, home) => { const own = home ? CM.listFor(home) : null; return own || CM.join(); },
+    homes: { handles: (b) => b === 'codex', ready: (b, key) => CM.ready(b ? key : null, { dataDir: path.join(DATA, tag) }) } });
+  const server = http.createServer(app);
+  await new Promise((z) => server.listen(0, '127.0.0.1', z));
+  const port = server.address().port;
+  const get = (q, wait = 20000) => new Promise((resolve) => { const t = setTimeout(() => resolve({ status: 0, body: null, text: '', timedOut: true }), wait); http.get({ host: '127.0.0.1', port, path: `/api/available-models?${q}` }, (res) => { res.on('end', () => clearTimeout(t)); let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch { } resolve({ status: res.statusCode, body: j, text: b }); }); }).on('error', (e) => resolve({ status: 0, body: null, text: String(e.message) })); });
+  return { get, pushes, said, close: () => new Promise((z) => { try { server.closeAllConnections(); } catch { } server.close(z); }) };
+}
+const ids = (r) => (r && r.body && Array.isArray(r.body.models) ? r.body.models.map((m) => m.id).filter(Boolean) : []);
+const rowOf = (r, id) => (r && r.body && Array.isArray(r.body.models) ? r.body.models.find((m) => m.id === id) : null);
+const settle = async (cond, n = 200) => { for (let i = 0; i < n && !cond(); i++) await new Promise((z) => setTimeout(z, 10)); return cond(); };
+
+try {
+const CM = require(path.join(REPO, RREL));
+console.log('① H10 — a made-up model and level in an ACCOUNT home reach that account\'s conversation, no code naming either');
+{
+  const h = await hub(CM, 'law');
+  const a = await h.get('session=s-a'), b = await h.get('session=s-b');
+  await h.close();
+  const red = await hub(RELEASE, 'law-red');
+  const ra = await red.get('session=s-a');
+  await red.close();
+  ok(ids(a).includes(NEW) && (rowOf(a, NEW)?.efforts || []).includes(LEVEL), `THE LAW: acc-a's conversation is offered ${NEW} with its level ${LEVEL} — the list its own CLI wrote (${ids(a).join(', ')})`, a.body);
+  ok(!ids(b).includes(NEW), `another account's conversation, whose list lacks them, is not offered them (${ids(b).join(', ')})`, b.body);
+  ok(!ids(ra).includes(NEW), `RED (the release — the default home alone): acc-a's conversation is NOT offered ${NEW} (${ids(ra).join(', ')})`, ra.body);
+  ok(a.body && a.body.pushed === true, 'the answer says a fresher list of this home arrives by the push (the chat\'s menu re-reads on it)', a.body);
+}
+console.log('② H3 — two homes, one model, two writer versions: the newest CLI\'s row decides; then the newer fetch');
+{
+  write('acc-a', cache('0.10.2', '2026-12-01T00:00:00Z', [model('zz-shared', [level('low', 'x')], { display_name: 'FROM-NEWEST' })]));
+  write('acc-b', cache('0.9.10', '2026-12-05T00:00:00Z', [model('zz-shared', [level('low', 'x')], { display_name: 'FROM-OLDER-BY-NUMBER' })]));
+  const h = await hub(CM, 'join');
+  const j = await h.get('backend=codex&account=');
+  await h.close();
+  ok((rowOf(j, 'zz-shared')?.label || '').startsWith('FROM-NEWEST'), `the JOIN takes the row of the list the NEWEST CLI wrote — 0.10.2 over 0.9.10, compared as numbers by part (as text 0.9.10 would win): «${rowOf(j, 'zz-shared')?.label}»`, j.body);
+  ok(CM.cmpVersion('0.10.2', '0.9.10') > 0 && CM.cmpVersion('1.2', '1.2.0') === 0 && CM.cmpVersion('0.149.0', '0.150') < 0, 'versions compared as versions: numbers by part');
+  write('acc-b', cache('0.10.2', '2026-12-09T00:00:00Z', [model('zz-shared', [level('low', 'x')], { display_name: 'FROM-NEWER-FETCH' })]));
+  const h2 = await hub(CM, 'join2');
+  const j2 = await h2.get('backend=codex&account=');
+  await h2.close();
+  ok((rowOf(j2, 'zz-shared')?.label || '').startsWith('FROM-NEWER-FETCH'), `one version in both homes: the newer fetch decides («${rowOf(j2, 'zz-shared')?.label}»)`, j2.body);
+  resetHomes();
+}
+console.log('③ H4 — an old CLI rewrites a home\'s cache without a model: the home keeps it (the seen guard)');
+{
+  const h = await hub(CM, 'seen');
+  const before = await h.get('session=s-a');
+  write('acc-a', cache('0.9.1', '2026-12-02T00:00:00Z', [model(OLD, [level('low', 'a low level')])]));   // an OLD CLI's rewrite
+  await h.get('session=s-a');   // answers the last good list at once and looks again behind it
+  await settle(() => h.pushes.length > 0 || true, 50);
+  await new Promise((z) => setTimeout(z, 150));
+  const after = await h.get('session=s-a');
+  await h.close();
+  ok(ids(before).includes(NEW) && ids(after).includes(NEW), `an old CLI's rewrite of acc-a's cache removes nothing from its list (before ${ids(before).includes(NEW)}, after ${ids(after).includes(NEW)})`, after.body);
+  resetHomes();
+}
+console.log('④ a home with no cache, a cache that does not parse: the JOIN, said once by the account\'s id');
+{
+  const h = await hub(CM, 'absent');
+  const e = await h.get('session=s-empty'), t = await h.get('session=s-torn');
+  await h.get('session=s-empty');
+  await new Promise((z) => setTimeout(z, 100));
+  const said = h.said.slice();
+  await h.close();
+  ok(ids(e).length >= 2 && ids(e).includes(NEW), `a home with NO cache falls to the JOIN — the menu still lists (${ids(e).length} models, ${NEW} among them from another home)`, e.body);
+  ok(ids(t).length >= 2, `a cache that does NOT PARSE falls to the JOIN (${ids(t).length} models)`, t.body);
+  const emptySaid = said.filter((x) => /acc-empty/.test(x)), tornSaid = said.filter((x) => /acc-torn/.test(x));
+  ok(emptySaid.length === 1 && tornSaid.length === 1 && !said.some((x) => x.includes(ROOT)), `each said ONCE, by the account's id, never a path (${emptySaid.length} · ${tornSaid.length}: «${emptySaid[0]}»)`, said);
+  // a cache that STOPS parsing after a good read: the last good list stands
+  const h2 = await hub(CM, 'torn-later');
+  const good = await h2.get('session=s-a');
+  write('acc-a', '{"client_version": "0.10.3", "models": [ {');
+  await h2.get('session=s-a'); await new Promise((z) => setTimeout(z, 150));
+  const still = await h2.get('session=s-a');
+  await h2.close();
+  ok(ids(good).includes(NEW) && ids(still).includes(NEW), 'a cache that stops parsing after a good read: the last good list of that home stands', still.body);
+  resetHomes();
+}
+console.log('⑤ word (2) — the first ask of a home never read awaits its read; then the last good answer at once, the fresher by the push');
+{
+  const h = await hub(CM, 'first');
+  const first = await h.get('session=s-a');
+  ok(ids(first).includes(NEW), `the FIRST ask of acc-a's home (never read) awaited its read and answered its list (${ids(first).join(', ')}) — never an empty or older list as if it were that home's`, first.body);
+  write('acc-a', cache('0.10.4', '2026-12-10T00:00:00Z', [model(OLD, [level('low', 'x')]), model(NEW, [level(LEVEL, LEVEL_WORDS)]), model('zz-newer-still', [level('low', 'x')])]));
+  const atOnce = await h.get('session=s-a');
+  const pushed = await settle(() => h.pushes.length > 0);
+  const fresh = await h.get('session=s-a');
+  await h.close();
+  ok(!ids(atOnce).includes('zz-newer-still') && pushed && ids(fresh).includes('zz-newer-still'), `after it: the last good answer AT ONCE (${ids(atOnce).includes('zz-newer-still') ? 'already fresh' : 'the last good'}), the fresher list by the PUSH (${h.pushes.length} push), then answered`, { atOnce: ids(atOnce), fresh: ids(fresh) });
+  resetHomes();
+}
+console.log('⑥ word (3) — a pool reads the home its PROCESS holds (its stamp), not the pool\'s current member; no stamp: the JOIN');
+{
+  const h = await hub(CM, 'pool');
+  const held = await h.get('session=s-pool-held-a'), none = await h.get('session=s-pool-nostamp');
+  await h.close();
+  ok(ids(held).includes(NEW), `a pooled conversation whose process holds acc-a (its spawn stamp) reads acc-a's home — though the pool now points at acc-b (${ids(held).join(', ')})`, held.body);
+  ok(ids(none).includes(NEW) && ids(none).length >= 2, `a pooled conversation with NO stamp: the JOIN (its process's member cannot be named — never a guess) (${ids(none).join(', ')})`, none.body);
+}
+console.log('⑦ the dialog — the chosen account\'s home; «subscription»: the default home; nothing chosen: the JOIN');
+{
+  const h = await hub(CM, 'dialog');
+  const da = await h.get('backend=codex&account=acc-a'), db = await h.get('backend=codex&account=acc-b'), ds = await h.get('backend=codex&account=subscription'), dn = await h.get('backend=codex&account=');
+  await h.close();
+  ok(ids(da).includes(NEW) && !ids(db).includes(NEW), `the dialog with acc-a chosen offers ${NEW}; with acc-b chosen it does not`, { a: ids(da), b: ids(db) });
+  ok(!ids(ds).includes(NEW) && ids(ds).includes(OLD), `«subscription» (the machine's own login): the default home's list (${ids(ds).join(', ')})`, ds.body);
+  ok(ids(dn).includes(NEW) && ids(dn).includes(OLD), `nothing chosen: the JOIN of every home (${ids(dn).join(', ')})`, dn.body);
+}
+console.log('⑧ H6 — no sign-in file touched; no path and no identity mark in an answer');
+{
+  touched.length = 0;
+  const h = await hub(CM, 'h6');
+  const answers = [await h.get('session=s-a'), await h.get('session=s-b'), await h.get('backend=codex&account='), await h.get('session=s-empty')];
+  await new Promise((z) => setTimeout(z, 100));
+  await h.close();
+  const inHomes = touched.filter((p) => p.startsWith(path.join(ROOT, 'codex-subs')) || p.startsWith(process.env.CODEX_HOME));
+  const bad = touched.filter((p) => /auth\.json$/.test(p)).concat(inHomes.filter((p) => !/\/models_cache\.json$/.test(p)));
+  ok(inHomes.length > 0 && bad.length === 0, `every file the reader touched in a home is that home's models_cache.json — no sign-in file opened, listed or stat-ed (${inHomes.length} calls in the homes, ${bad.length} other)`, bad.slice(0, 5));
+  const text = answers.map((a) => a.text).join('\n');
+  ok(!text.includes(ROOT) && !text.includes(MARK) && !text.includes('zz-etag-not-for-anyone'), 'no home\'s path, no identity mark and no etag in any answer', null);
+}
+console.log('⑨ word (4) — the seen file: the release\'s array, the new shape through the store writer, an older hub meeting it');
+{
+  {
+    const dir = path.join(DATA, 'seen'); fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'codex-models-seen.json'), J([{ id: 'zz-only-in-the-old-array', label: 'OLD ARRAY ROW', efforts: ['low'], multiAgentEffort: '' }]));
+    CM._reset();
+    CM.attach({ dataDir: dir, homes: () => accounts.cliHomes('codex'), notify: () => { }, log: () => { }, writer: WRITER });
+    await CM.ready(null, { dataDir: dir });
+    const joined = (CM.join() || []).map((m) => m.id);
+    ok(joined.includes('zz-only-in-the-old-array') && joined.includes(NEW), `the first start after the update reads the release's array as the default home's rows (nothing lost): ${joined.includes('zz-only-in-the-old-array')}`, joined);
+    await new Promise((z) => setTimeout(z, 50));
+    const w = WRITES.filter((x) => x.file === path.join(dir, 'codex-models-seen.json')).pop();
+    let shape = null; try { shape = JSON.parse(w.bytes); } catch { }
+    ok(!!w && w.name === 'codex-models-seen.write' && shape && shape.v === 2 && shape.homes && Array.isArray(shape.homes['acc-a']) && shape.homes['acc-a'].some((r) => r.id === NEW), 'the new shape { v: 2, homes: { <key>: [rows] } } is written THROUGH THE STORE WRITER (never a synchronous write on the loop)', w && { name: w.name, keys: shape && Object.keys(shape.homes || {}) });
+    // THE OLDER HUB (the release's own read line, verbatim) meeting the new shape: it throws only inside its own catch, and starts empty
+    const SEEN0 = new Map(); let escaped = null;
+    try { try { for (const m of JSON.parse(w.bytes)) if (m && m.id) SEEN0.set(m.id, m); } catch {} } catch (e) { escaped = e; }
+    ok(escaped === null && SEEN0.size === 0, 'the RELEASE\'s read meeting the new shape: its for-of over an object throws INSIDE its own try/catch — caught, its union starts empty and its next read of the default home refills it', { escaped: escaped && String(escaped) });
+  }
+}
+console.log('⑩ H7 — a level\'s own words as its hint; H8 — a picked level the model lists is taken end to end');
+{
+  const am = await import(pathToFileURL(path.join(REPO, 'src/lib/agent-meta.js')).href);
+  am.noteModelCatalog('codex', [{ id: NEW, label: NEW, efforts: ['low', LEVEL, 'ultra'], effortHints: { [LEVEL]: LEVEL_WORDS, ultra: 'the CLI\'s own words for ultra' } }]);
+  const lv = am.effortLabel('codex', LEVEL, { model: NEW }), ul = am.effortLabel('codex', 'ultra', { model: NEW });
+  ok(lv.includes(LEVEL_WORDS), `a level our table has no words for shows the CLI's own description: «${lv}»`, lv);
+  ok(!ul.includes('the CLI\'s own words for ultra') && /delegates/.test(ul), `a level with OUR hint keeps ours: «${ul}»`, ul);
+  const EV = require(path.join(REPO, 'src/effort-verdict.js')), H = require(path.join(REPO, 'src/harnesses'));
+  const ui = H.get('codex').ui;
+  const atCreate = EV.effortVerdict({ ui, levels: EV.declaredLevelsOf(ui), model: NEW, effort: LEVEL });
+  ok(atCreate.kind === 'choose' && atCreate.effort === LEVEL && !atCreate.changed, `the fence at the create and the switch (codex's levels «model-catalog», no row handed): ${LEVEL} passes AS PICKED (${J({ kind: atCreate.kind, effort: atCreate.effort, changed: atCreate.changed })})`, atCreate);
+  const { CodexAdapter } = require(path.join(REPO, 'src/adapters/codex.js'));
+  const chat = new CodexAdapter().buildSessionArgs({ cwd: '/w', effort: LEVEL, mode: 'chat' });
+  const term = new CodexAdapter().buildSessionArgs({ cwd: '/w', effort: LEVEL, mode: 'terminal' });
+  const sw = new CodexAdapter().formatSetEffort(LEVEL);
+  ok(chat?.env?.CODEX_WEBUI_EFFORT === LEVEL && J(term).includes('model_reasoning_effort') && J(term).includes(LEVEL) && JSON.parse(sw).effort === LEVEL,
+    `the spawn carries it (chat: the wrapper's env; terminal: -c model_reasoning_effort) and the switch's line carries it (${sw})`, { chatEnv: chat?.env?.CODEX_WEBUI_EFFORT });
+  const wr = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8');
+  ok(/if \(msg\.type === 'set-effort'\) \{[\s\S]{0,400}?effort = msg\.effort \|\| '';/.test(wr) && /request\('turn\/start', \{[\s\S]{0,600}?effort: effort \|\| undefined,/.test(wr),
+    'the wrapper takes the switched level as sent (no list of its own) and hands it to the next turn/start', null);
+}
+console.log('⑪ the accounts module names the homes by the spawn\'s own rule (a real AccountManager)');
+{
+  const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
+  const quiet = (fn) => { const w = console.warn, l = console.log; console.warn = () => { }; console.log = () => { }; try { return fn(); } finally { console.warn = w; console.log = l; } };
+  const adir = path.join(ROOT, 'accounts-data'); fs.mkdirSync(adir, { recursive: true });
+  const am = quiet(() => new AccountManager({ dataDir: adir }));
+  const x = quiet(() => am.createCodexSubscription({ name: 'X' })).id;
+  const all = am.cliHomes('codex'), one = am.cliHomes('codex', x), sub = am.cliHomes('codex', 'subscription'), claude = am.cliHomes('claude');
+  ok(J(all.map((h) => h.key)) === J(['machine', x]) && all[0].dir === process.env.CODEX_HOME && one && one.dir === path.join(adir, 'codex-subs', x) && sub && sub.key === 'machine' && Array.isArray(claude) && claude.length === 0 && am.cliHomes('codex', 'no-such') === null,
+    `cliHomes: the default home (the descriptor's sharedHome) + each codex account's own folder (data/codex-subs/<id>, the spawn's _acctDir); «subscription» the default; a harness without such homes: none (${J(all.map((h) => h.key))})`, { all: all.map((h) => h.key) });
+}
+const AUR = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.js'), 'utf8');
+ok(/h\.modelHomes\.attach\(\{ dataDir: path\.join\(rootDir, 'data'\), homes: \(\) => \(typeof accounts\.cliHomes === 'function' \? accounts\.cliHomes\(h\.id\) : \[\]\)/.test(AUR) && /writer: \(\) => require\('\.\.\/store-writer\.js'\)\.storeWriter\(\) \}\);/.test(AUR) && !/store-writer/.test(fs.readFileSync(path.join(REPO, RREL), 'utf8').replace(/\/\/.*$/gm, '')) && /catalogOf: \(h, home\) => \{ const L = home \? homeLists\(h\) : null; const own = L \? L\.listFor\(home\) : null;/.test(AUR) && !/=== 'codex'/.test(AUR),
+  'the hub\'s wiring: every harness whose descriptor declares modelHomes is attached to the accounts\' homes, and the catalog read asks its listFor — no harness id named', null);
+console.log('⑫ M1 — a row of the release\'s seen list stays in every home\'s list and the join, the lowest');
+{
+  const legacyLeg = async (mod, tag) => {
+    const d = path.join(DATA, tag); fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, 'codex-models-seen.json'), J([{ id: 'zz-retired', label: 'RETIRED (the release list)', efforts: ['low'], multiAgentEffort: '' }, { id: OLD, label: 'OLD BY THE RELEASE LIST', efforts: ['low'], multiAgentEffort: '' }]));
+    const h = await hub(mod, tag);
+    const a = await h.get('session=s-a'), m = await h.get('session=s-none'), j = await h.get('backend=codex&account=');
+    await h.close();
+    return { a, m, j };
+  };
+  const real = await legacyLeg(CM, 'legacy'), red = await legacyLeg(M1RED, 'legacy-red');
+  ok(ids(real.a).includes('zz-retired') && ids(real.m).includes('zz-retired') && ids(real.j).includes('zz-retired'), `a row of the RELEASE's seen list no home's cache lists stays offered — an account's conversation (${ids(real.a).includes('zz-retired')}), the default home's (${ids(real.m).includes('zz-retired')}), the join (${ids(real.j).includes('zz-retired')})`, { a: ids(real.a) });
+  ok(!/RELEASE LIST/.test(rowOf(real.a, OLD)?.label || '') && !/RELEASE LIST/.test(rowOf(real.j, OLD)?.label || ''), `the lowest: a row a home really read decides over the release's («${rowOf(real.a, OLD)?.label}»)`, null);
+  ok(!ids(red.a).includes('zz-retired') && ids(red.m).includes('zz-retired'), `RED (cc7ed98ad — the release's list seeded the default home alone): the account's conversation LOST the row (${ids(red.a).includes('zz-retired')}) — something left a menu`, { a: ids(red.a) });
+}
+console.log('⑬ M2 — a seen list whose read never settles holds no menu');
+{
+  const hangLeg = async (mod, tag) => {
+    const d = path.join(DATA, tag); fs.mkdirSync(d, { recursive: true });
+    const sf = path.join(d, 'codex-models-seen.json'); fs.writeFileSync(sf, J([{ id: 'zz-late', label: 'LATE', efforts: [], multiAgentEffort: '' }]));
+    HANG.add(sf);
+    const h = await hub(mod, tag, { bound: 300 });
+    const t0 = Date.now(); const a = await h.get('session=s-a', 1200); const ms = Date.now() - t0;   // the bound is 300 ms: a reply that waits past four of them never came by the bound
+    await h.close(); HANG.delete(sf);
+    return { a, ms };
+  };
+  const real = await hangLeg(CM, 'hang'), red = await hangLeg(M2RED, 'hang-red');
+  ok(!real.a.timedOut && real.a.status === 200 && ids(real.a).includes(NEW), `a seen list whose read NEVER settles: the menu answers within the bound (${real.ms} ms, its home's list) — the seen list an aid, never a gate`, { ms: real.ms });
+  ok(red.a.timedOut === true, `RED (cc7ed98ad — the seen read awaited with no bound): the reply never came (${red.ms} ms, timed out by the leg)`, { ms: red.ms });
+}
+console.log('⑭ S5 — an unchanged cache that does not parse is not read again; S3 — each case its own words');
+{
+  const h = await hub(CM, 'torn-once');
+  const tornPath = path.join(ROOT, 'codex-subs', 'acc-torn', 'models_cache.json');
+  wholeReads.length = 0;
+  await h.get('session=s-torn'); await h.get('session=s-torn'); await h.get('session=s-torn');
+  await new Promise((z) => setTimeout(z, 150));
+  const reads = wholeReads.filter((p) => p === tornPath).length;   // read WHOLE once; a stat alone after, the file unchanged
+  const good = await h.get('session=s-a');
+  write('acc-a', '{"client_version": "0.10.9", "models": [ {');
+  await h.get('session=s-a'); await new Promise((z) => setTimeout(z, 150));
+  const said = h.said.slice();
+  await h.close();
+  resetHomes();
+  ok(reads === 1, `a cache that does not parse is read WHOLE only when the file moved — ${reads} whole read over three asks (a stat each after it)`, { reads });
+  const tornWords = said.find((x) => /acc-torn/.test(x)) || '', keptWords = said.find((x) => /account acc-a/.test(x)) || '', absentWords = said.find((x) => /acc-c/.test(x)) || '';
+  ok(/does not parse — its menus list the join/.test(tornWords) && /does not parse — its last good list stands/.test(keptWords) && !/join/.test(keptWords) && /is absent — its menus list the join/.test(absentWords) && ids(good).includes(NEW),
+    `each case its own words — none good: «${tornWords}»; a last good list: «${keptWords}»`, said);
+}
+for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 3, label: '' })) ok(x.pass, x.name, x.detail);
+} catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
+report();

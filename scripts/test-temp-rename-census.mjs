@@ -210,7 +210,6 @@ const ROWS = [
   ["src/gmail-sync.js", "synced", "self-synced", "the person's local mail copy: the folder's file NAMES are the seen index (a torn copy would never be fetched again) — written, synced and renamed off the loop since B-ddf3 unit 1", "GmailSync._writeMessage"],
   ["src/harness-config.js", "synced", "self-synced", "a CLI's own settings file (the person's): the shipped helper syncs its temp before the rename (or the link), a failed sync fails the write, since B-ddf3 unit 2 line 2", "commitWrite", "commitCreate"],
   ["src/harnesses/claude-home.js", "move", "move", "", "moveUser", "moveUser", "relinkLegacy"],
-  ["src/harnesses/codex-models.js", "unsynced", "derived", "a cache of the CLI's model list", "models"],
   ["src/hosts.js", "move", "move", "", "HostManager.migrateDialTokenFile > later", "HostManager.migrateDialTokenFile", "HostManager._migrateDialTokensAtRead > later"],
   ["src/job-logs-sweep-worker.js", "unsynced", "derived", "B-574d ruling (c) (r4811, lane bl-jobs): the remover CHILD's count of what it removed (B-323e) is a TALLY nobody needs after a power loss — its name over a half record or an empty file reads «unknown» (not a count) at the hub and «not counted — forgotten» at the next start, never «nothing removed» (test-job-logs-remover-start); the run folders it counted are gone either way; no sync asked (as the derived family's diagnostic clause, r4761)", "countWrite"],
   ["src/job-logs-sweep-worker.js", "move", "move", "", "stateOf"],

@@ -307,7 +307,8 @@ module.exports = {
     deviceChatRefusal: (hostName) => `Codex CHAT on a paired device isn't wired yet — use TERMINAL mode for codex on "${hostName}", or codex chat on an ssh host. Claude chat works on devices.`,
   },
   billingIdentity: codexBillingIdentity,
-  models: require('./codex-models.js').models, // the /api/available-models list (~/.codex/models_cache.json, union-persisted)
+  models: require('./codex-models.js').models, // the /api/available-models list: the JOIN of every home's models_cache.json (B-0444), union-persisted
+  modelHomes: require('./codex-models.js'),     // B-0444: the CLI writes its list into the home it RUNS under — a menu reads its own home's (attach / ready / listFor)
   // THE DECLARED UI ROW (lane dc-client-billing, 2026-10-04): billing words, the accounts-store default field,
   // the usage bucket, effort/lock facts and the legacy id forms — the chrome reads THESE, never an id. The
   // client META mirrors it key for key (test-harness-contract deep-compares).

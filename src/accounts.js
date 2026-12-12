@@ -208,6 +208,30 @@ class AccountManager {
     const c = this._credsOf(be);
     return typeof c.spawnEnv === 'function' ? c.spawnEnv(dir) : { [c.spawnEnvVar]: dir };
   }
+  /** B-0444 (主开发 r11531 / r11539 — a NAMED EXCEPTION, lane lg-providers' one public reader in this file): THE CLI HOMES of a harness
+   *  whose CLI writes its own files into the home it runs under (codex: one CODEX_HOME an account, the descriptor's `sharedHome()` with no
+   *  account) — named by THIS module's rule, the spawn's (`_acctDir`). `cliHomes(backend)` → every such home, [{ key, dir }] (key «machine» =
+   *  the CLI's own default home, else the account's id; a pool has none of its own — its members are listed); `cliHomes(backend, id)` → the
+   *  home a spawn of that account runs under ({ key, dir }; «machine» / «subscription» / '' = the default home; a pool = its current
+   *  member's; a member-bound pool, an unknown id, another harness's account: null). A path is the caller's to read, never to show. */
+  cliHomes(backend, id) {
+    let c = null;
+    try { c = this._credsOf(backend); } catch { c = null; }
+    if (!c || !c.subsDirName || typeof c.sharedHome !== 'function') return id === undefined ? [] : null;
+    const machine = { key: 'machine', dir: c.sharedHome() };
+    const own = (aid) => ({ key: String(aid), dir: this._acctDir(backend, aid) });
+    if (id !== undefined) {
+      if (!id || id === 'machine' || id === 'subscription') return machine;
+      const a = this.get(id);
+      if (!a || this._acctBackend(a) !== backend) return null;
+      if (this._acctType(a) === 'pooled') { const m = this.poolCurrent(a.id); return m ? own(m) : null; }
+      return this._acctType(a) === 'subscription' ? own(a.id) : null;
+    }
+    const out = [machine];
+    if (this.held()) return out;   // the accounts could not be read: only the home that needs none
+    for (const a of this._state.accounts || []) if (a && this._acctBackend(a) === backend && this._acctType(a) === 'subscription') out.push(own(a.id));
+    return out;
+  }
   /** Every harness's default-account field (creds.defaultIdField — claude's, codex's, antigravity's …): the store's
    *  list / remove / export / import walk THESE, so a harness with a roster needs no edit here (lane antigravity-harness). */
   _defaultIdFields() {

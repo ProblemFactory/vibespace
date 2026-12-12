@@ -106,7 +106,13 @@ function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
     dataDir: path.join(rootDir, 'data'), agentEnv: () => require('../ws-handler').agentEnv(),
     onListed: ({ backend, account }) => { try { broadcastAll({ type: 'available-models-dirty', backend, account }); } catch { } },
   });
-  require('../routes/provider-models.js').registerProviderModelRoutes(app, { accounts, providers, activeSessions, catalogOf: (h) => { const m = getModels(); return m && Array.isArray(m[h]) ? m[h] : null; }, refreshModels, refresher, modelsDoor, modelsMint });
+  // B-0444 (主开发 r11531 / r11539) — THE CATALOG READ BY HOME: a harness whose descriptor declares `modelHomes` (codex: its CLI writes its
+  // list into the home it runs under) reads the homes the accounts module names (accounts.cliHomes); a menu of a home answers that home's
+  // list, else the harness's whole answer (the JOIN); a fresher list re-reads every open menu once (available-models-dirty)
+  const homeLists = (b) => { try { const h = b ? require('../harnesses').get(b) : null; return h && h.modelHomes ? h.modelHomes : null; } catch { return null; } };
+  for (const h of (() => { try { return require('../harnesses').list(); } catch { return []; } })()) if (h && h.modelHomes) h.modelHomes.attach({ dataDir: path.join(rootDir, 'data'), homes: () => (typeof accounts.cliHomes === 'function' ? accounts.cliHomes(h.id) : []), notify: () => { try { broadcastAll({ type: 'available-models-dirty', backend: h.id }); } catch { } }, writer: () => require('../store-writer.js').storeWriter() });
+  require('../routes/provider-models.js').registerProviderModelRoutes(app, { accounts, providers, activeSessions, catalogOf: (h, home) => { const L = home ? homeLists(h) : null; const own = L ? L.listFor(home) : null; if (own) return own; const m = getModels(); return m && Array.isArray(m[h]) ? m[h] : null; }, refreshModels, refresher, modelsDoor, modelsMint,
+    homes: { handles: (b) => !!homeLists(b), ready: async (b, key) => { const all = b ? [homeLists(b)] : (() => { try { return require('../harnesses').list().map((h) => h && h.modelHomes).filter(Boolean); } catch { return []; } })(); await Promise.all(all.filter(Boolean).map((L) => L.ready(b ? key : null, { dataDir: path.join(rootDir, 'data') }))); refreshModels(); } } });
 // A SUCCESSFUL LOGIN is the one moment the login-expiry watch's picture is
 // stale by construction: the deadline it warned about no longer exists. Its
 // poll is 5 min, which is a long time to keep staring at a red chip and an
