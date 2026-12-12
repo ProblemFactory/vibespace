@@ -666,11 +666,13 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
   const M6 = await scene(K, 'm6');
   ok(eStart === 'started' && !!eRec && M6.eph === 'browser_held' && M6.calls.length === 0 && M6.ephAlive && M6.attachAlive && M6.attachHeld,
     'MUST 6: a copy beside its live original — the original\'s CONVERSATION browser is never retired by the copy\'s boot nor started by the copy (refused browser_held by name: no call under its namespace, its daemon alive), and its ATTACH-ROAD record (its Chrome\'s output file in the original\'s data folder) is set aside, the Chrome alive', { eStart, M6 });
-  // 主开发 r11524 / r11540 A2: TWO layers keep a held conversation record from the retire now — the reconcile hands it nobody (its held
-  // filter) and the retire asks the one judge; the red takes out both (either alone still holds it)
-  const noRetireGuard = keeperWith({ k: anchored(anchored(kSrc, "      if (heldFor({ profileId })) return { removed: false, kept: true,", "      if (false) return { removed: false, kept: true,", 'the retire guard'), "    const orphanEph = orphanAll.filter((p) => !heldFor({ profileId: p.id }));", "    const orphanEph = orphanAll;", 'the reconcile\'s held filter') }, 'noretire');
+  // 主开发 r11524 / r11540 / r11550 / r11575: FOUR layers on this road ask the ONE held judge (heldFor) — the reconcile's held filter
+  // (the retire is handed no held record), the retire's own ask, the removal's verdict (K3) and the census's report of its daemon (K1);
+  // two more stand as at the tip: the hold's field move (a held record reads stopped, so the retire calls no Stop and no close) and the
+  // start's own held refusal while the record stands. The red takes out THE JUDGE (it answers nothing), and so all four at once
+  const noRetireGuard = keeperWith({ k: anchored(kSrc, "  function heldFor({ profileId = null, pid = null, starttime = null } = {}) {\n", "  function heldFor() { return null; }\n  function heldForAsAtTheTip({ profileId = null, pid = null, starttime = null } = {}) {\n", 'the one held judge') }, 'noretire');
   const R6a = await scene(noRetireGuard, 'm6-r1');
-  ok(R6a.calls.length > 0 || !R6a.ephAlive, 'RED (no retire guard, no reconcile filter) — the copy\'s boot retires the conversation record and its close reaches the original\'s browser under the shared namespace; the MUST 6 leg is red on it', R6a);
+  ok(R6a.calls.length > 0 || !R6a.ephAlive, 'RED (the one held judge answering nothing — the reconcile\'s filter, the retire\'s ask, the removal\'s verdict and the census\'s report all out, as at the tip) — the copy\'s boot retires the conversation record and its close reaches the original\'s browser under the shared namespace; the MUST 6 leg is red on it', R6a);
   const noStartGuard = keeperWith({ k: anchored(anchored(kSrc, "if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText('')); }", "if (false) throw namedError('browser_held', B.heldRefusalText('')); }   /* RED */", 'the conversation start\'s refusal'), "    { const hr = reg.browsers[profileId]; if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText(p.label)); }", "    /* RED: no refusal at the start */", 'the start\'s refusal') }, 'nostart');
   const R6b = await scene(noStartGuard, 'm6-r2');
   ok(R6b.eph !== 'browser_held' && (R6b.calls.length > 0 || !R6b.ephAlive), 'RED (no refusal at the conversation\'s start) — the copy starts in the original\'s namespace; the MUST 6 leg is red on it', R6b);

@@ -677,6 +677,46 @@ const srcFiles = () => {
   const st = KC.textOf('stop'), rs = KC.textOf('restartProfile'), ra = KC.textOf('releaseAll');
   ok(/if \(pre\) stopping\.add\(profileId\);\s*try \{ await pathsReady; \} finally \{ if \(pre\) stopping\.delete\(profileId\); \}/.test(st) && !/if \(why !== 'user'\) \{\s*await pathsReady/.test(st) && /\n\s*await pathsReady;\n/.test(rs) && ra.indexOf('await pathsReady;') >= 0 && ra.indexOf('await pathsReady;') < ra.indexOf('heldFor('), '⑫ A1 EVERY PRESS WAITS THE PROOF\'S READS before it asks: the Stop (every reason, the person\'s too — its stopping mark set in the caller\'s turn and taken off after the wait), the restart (every caller) and the Delete… door\'s release');
   const K0 = FILES.get('src/server/browser-keeper.js');
+  // 主开发 r11550 P1: the read at the press is the facts module's judge of a living number (no path of the process file system)
+  const ng = KC.textOf('numberGoneAtPress');
+  ok(/F\.pidAlive\(pid\)/.test(ng) && !/\/proc/.test(ng) && /rejudgeLeases\(id, 'its hold ended'\)/.test(KC.textOf('holdsLooked')), '⑫ P1 + P2 BY NAME: the read at the press asks the facts module\'s judge of a living number, never a path; a lifted hold\'s leases are judged again');
+  // 主开发 r11551: THE CENSUS OF THE LIFTS (A3's family) — every line that LIFTS a hold (a record's held field removed, a kept holder
+  // dropped) stands in a unit that looks again AT or AFTER it (holdsLooked), or in a named row whose witness its own code holds: a COPY
+  // that hides or lays the field (the record keeps its hold); a release that ends in a judging that looks; a helper whose every call
+  // stands in a unit that looks after it
+  const LIFT_RE = /delete [A-Za-z0-9_$.]+\.held\b|lockKept\.(?:delete|clear)\(/, LOOK_RE = /(^|[^\w$])holdsLooked\(\)/;
+  const LIFT_ROWS = Object.freeze({
+    agentBrowserView: { why: 'the view handed to an agent: a COPY whose held field is hidden (the record keeps its hold)', witness: 'const held = rest.held; delete rest.held;' },
+    heldProbe: { why: 'the proof\'s probe: a COPY with the held identity laid on it for the verdict (the record keeps its hold)', witness: 'const heldProbe = (rec) => { const h = rec.held, p = { ...rec }; delete p.held;' },
+    releasePending: { why: 'the held-pending release ends in proveRecords(), whose judging looks again', witness: '    proveRecords();' },
+    releaseHeldRecord: { why: 'a helper: every call stands in a unit that looks after it', callers: true, witness: 'function releaseHeldRecord(rec) {' },
+    clearProfileLock: { why: 'a start\'s lock read: every call stands in a unit that looks after it', callers: true, witness: 'async function clearProfileLock(p, ns, prev) {' },
+  });
+  function liftCensus(text, rows = LIFT_ROWS) {
+    const lines = String(text).split('\n'), code = lines.map(codeOf), unitOf = [];
+    let cur = '(module)'; lines.forEach((l) => { const m = UNIT_RE.exec(l); if (m) cur = m[1] || m[2]; unitOf.push(cur); });
+    const lastLook = new Map(); code.forEach((c, i) => { if (LOOK_RE.test(c) && !/function\s+holdsLooked\s*\(/.test(c)) lastLook.set(unitOf[i], i); });
+    const used = new Set();
+    const stands = (u, line, path = new Set()) => {
+      if (lastLook.has(u) && lastLook.get(u) >= line) return true;
+      const row = rows[u]; if (!row) return false;
+      used.add(u);
+      if (!code.some((c, i) => unitOf[i] === u && c.includes(row.witness))) return false;
+      if (!row.callers) return true;
+      if (path.has(u)) return false;
+      const re = new RegExp(`(^|[^\\w$.])${u}\\(`), calls = []; code.forEach((c, i) => { if (unitOf[i] !== u && re.test(c)) calls.push(i); });
+      if (!calls.length) return false;
+      const p2 = new Set(path); p2.add(u);
+      return calls.every((i) => stands(unitOf[i], i, p2));
+    };
+    const lifts = []; code.forEach((c, i) => { if (LIFT_RE.test(c)) lifts.push({ line: i + 1, unit: unitOf[i] }); });
+    return { lifts, bad: lifts.filter((x) => !stands(x.unit, x.line - 1)), stale: Object.keys(rows).filter((u) => !used.has(u)) };
+  }
+  const lc = liftCensus(K0);
+  ok(lc.lifts.length > 0 && lc.bad.length === 0 && lc.stale.length === 0, `⑫ r11551 THE CENSUS OF THE LIFTS: each of the keeper's ${lc.lifts.length} lines that lifts a hold (a held field removed, a kept holder dropped) is followed by a look in its own unit, or is a named row whose witness its code holds — none unnamed, no row stale`, { bad: lc.bad, stale: lc.stale });
+  ok(liftCensus(K0 + '\n  function plantedLift(rec) { delete rec.held; }\n').bad.some((x) => x.unit === 'plantedLift'), '⑫ r11551 RED CONTROL (a lift with no look): named');
+  ok(((b) => b.length === 1 && b[0].unit === 'releaseHeldRecord' && /delete rec\.held/.test(K0.split('\n')[b[0].line - 1]))(liftCensus(editAnchor(K0, "    holdsLooked();   // 主开发 r11551: the person's answer releases the holds it ends", '    ;   // ', 'src/server/browser-keeper.js')).bad), '⑫ r11551 RED CONTROL (the answer to the doubt with no look, as at the first form of this commit): RED, naming exactly the lift that lost its look — the helper\'s own «delete rec.held» (releaseHeldRecord), reached by its call in the answer — and nothing else');
+  ok(liftCensus(editAnchor(K0, '      holdsLooked();   // r11550 P2: its leases judged again, once', '      ;', 'src/server/browser-keeper.js')).bad.some((x) => x.unit === 'endHeld'), '⑫ r11551 RED CONTROL (the person\'s End with no look): named');
   const plant = (t) => heldCensus(t, HELD_ROWS['src/server/browser-keeper.js']).bad.map((s) => s.unit);
   ok(plant(K0 + '\n  const sweepHeldArrow = async (rec) => { await endProcess(rec.pid, rec.starttime); };\n').includes('sweepHeldArrow'), '⑫ A3 RED CONTROL (an ARROW that ends a process, at the keeper\'s indent): named — its own unit, never the function above it');
   ok(plant(K0 + '\n  async function plantedLate(rec) {\n    await endProcess(rec.pid, rec.starttime);\n    if (heldFor({ profileId: rec.profileId })) return;\n  }\n').includes('plantedLate'), '⑫ A3 RED CONTROL (an ending line BEFORE the judge in a function that asks later): named');
@@ -1298,7 +1338,7 @@ async function heldWorld(Kmod, tag, { kind = 'named', lease = false, other = nul
   const KE = keeperCopy('held-endable-by-number', [['endable: true /* 主开发 r11540 A5: a held row ALWAYS offers its End — with no identity it ends the hold (nothing it names can be shown alive) */, ', 'endable: Number.isInteger(h.pid) || !!(h.browser && Number.isInteger(h.browser.pid)), ']]);   // stale-pins: kept — the red's planted form is the End as it was offered at the train's tip
   const k11 = async (Kmod, tag) => {
     const w = await heldWorld(Kmod, tag, { noStart: true });
-    const v = w.kk.browserOf(w.pid0) || {}, held0 = !!(w.R() && w.R().held);
+    const v = ((w.kk.list() || {}).browsers || {})[w.pid0] || {}, held0 = !!(w.R() && w.R().held);   // the PERSON's row view (the panel's list), never the raw record
     const e1 = await w.kk.endHeld(w.pid0), h1 = !!(w.R() && w.R().held);
     try { w.d.kill('SIGKILL'); } catch { } await goneBy(w.d.pid);
     const e2 = await w.kk.endHeld(w.pid0), h2 = !!(w.R() && w.R().held);
@@ -1311,7 +1351,7 @@ async function heldWorld(Kmod, tag, { kind = 'named', lease = false, other = nul
   ok(gateOf(s12r) && s12r.e2 === 'unrecorded' && s12r.h2 && s12r.removal === 'browser_held', '⑫ A5 RED CONTROL (the tip): the End answers «unrecorded» for good — the row is a dead end, Remove refused for the run', s12r);
   const k12 = async (Kmod, tag) => {
     const w = await heldWorld(Kmod, tag, { preHeld: true });
-    const v = w.kk.browserOf(w.pid0) || {}, held0 = !!(w.R() && w.R().held);
+    const v = ((w.kk.list() || {}).browsers || {})[w.pid0] || {}, held0 = !!(w.R() && w.R().held);   // the PERSON's row view (the panel's list), never the raw record
     const e = await w.kk.endHeld(w.pid0), rv = w.kk.removeVerdict(w.pid0);
     const r = { held0, endable: !!(v.held && v.held.endable), end: e && (e.ok ? `ok ${e.ended.length}` : e.code), after: !!(w.R() && w.R().held), removal: rv.ok ? 'ok' : rv.code };
     await w.close(); return r;
@@ -1386,6 +1426,45 @@ async function heldWorld(Kmod, tag, { kind = 'named', lease = false, other = nul
   const s18 = await k17(K, 's18'), s18r = KB ? await k17(KB, 's18-red') : null;
   ok(s18.del.code === 'browser_held' && s18.fg.code === 'browser_held' && s18.leases === 1 && s18.held && s18.dir, '⑫ A6 BOTH ROUTES, DRIVEN: DELETE /api/browser/profiles/:id and the Forget with its release answer the held code — the lease, the record and the folder stand', s18);
   ok(gateOf(s18r) && s18r.fg.code !== 'browser_held' && s18r.leases === 0, '⑫ A6 RED CONTROL (the judge answering nothing): the Delete… door releases the lease and goes on', s18r);
+  // 主开发 r11550 P1: THE READ AT THE PRESS is the house's own judge of a living number — on a system whose process file system does
+  // not answer, a LIVING number with no recorded start reads «unrecorded» and the hold stands. RED = the A5 read by path (no such file:
+  // «gone» — the hold lifts over a living process)
+  const factsNoProc = path.join(ROOT, 'facts-noproc.js');
+  fs.writeFileSync(factsNoProc, absReq(editAnchor(fs.readFileSync(path.join(SRCDIR, 'browser-facts.js'), 'utf8'), /\/proc\//g, '/proc-not-here/', 'src/browser-facts.js', 'all'), SRCDIR));
+  const keeperNoProc = (name, patches = []) => {
+    let ks = fs.readFileSync(path.join(SRCDIR, 'server/browser-keeper.js'), 'utf8');
+    for (const [a, b] of patches) { if (!ks.includes(a)) return null; ks = editAnchor(ks, a, b, 'src/server/browser-keeper.js'); }
+    const f = path.join(ROOT, `keeper-${name}.js`); fs.writeFileSync(f, absReq(ks, path.join(SRCDIR, 'server'), { '../browser-facts.js': factsNoProc })); return require(f);
+  };
+  const KNP = keeperNoProc('noproc'), KNPr = keeperNoProc('noproc-path-read', [["    return F.pidAlive(pid) ? 'unrecorded' : 'gone';", "    const r = await boundedRead(fs.promises.stat(`/proc-not-here/${pid}`));\n    return r && r.e && r.e.code === 'ENOENT' ? 'gone' : 'unrecorded';"]]);
+  const k18 = async (Kmod, tag) => {
+    const w = await heldWorld(Kmod, tag, { noStart: true });
+    const held0 = !!(w.R() && w.R().held);
+    let e = null; try { e = await w.kk.endHeld(w.pid0); } catch (x) { e = { threw: String(x && x.message) }; }
+    const r = { held0, end: e && (e.ended ? e.ended.map((x) => x.result).join() : e.code || e.threw), held: !!(w.R() && w.R().held), stands: w.stands() };
+    await w.close(); return r;
+  };
+  ok(!!KNP && !!KNPr, '⑫ P1 THE COPIES formed: the keeper over a facts module whose process file system does not answer; the same with the A5 read by path');
+  const s19 = KNP ? await k18(KNP, 's19') : null, s19r = KNPr ? await k18(KNPr, 's19-red') : null;
+  ok(!!s19 && s19.held0 && s19.end === 'unrecorded' && s19.held && s19.stands, '⑫ P1 THE READ AT THE PRESS on a system whose process file system does not answer: a LIVING number with no recorded start is «unrecorded» — the hold stands', s19);
+  ok(gateOf(s19r) && s19r.end === 'gone' && !s19r.held && s19r.stands, '⑫ P1 RED CONTROL (the A5 read by path): «gone» — the hold lifts over a living process', s19r);
+  // 主开发 r11550 P2: A GRANT TAKEN AWAY WHILE THE PROFILE IS HELD — its lease stays while held (the re-judge skips a held profile) and is
+  // released when the hold ends (its leases judged again at the lift, once). RED = no judge at the lift
+  const KL = keeperCopy('held-no-rejudge-at-lift', [["try { rejudgeLeases(id, 'its hold ended'); } catch (e) {", 'try { void id; } catch (e) {']]);
+  const k19 = async (Kmod, tag) => {
+    const BPr = require('../src/browser-profiles.js'), OTHER = 'bk-000000ee';
+    const w = await heldWorld(Kmod, tag, { lease: true });
+    let nar = null; try { w.kk.updateProfile(w.pid0, { use: { mode: 'only', who: [{ kind: 'session', key: OTHER }] }, base: BPr.useStamp(w.kk.profile(w.pid0)) }, { knownKeys: [OTHER] }); } catch (e) { nar = (e && e.code) || String(e && e.message); }
+    await pause(30);
+    const whileHeld = w.kk._reg().leases.filter((l) => l.profileId === w.pid0).length;
+    let e = null; try { e = await w.kk.endHeld(w.pid0); } catch (x) { e = { threw: String(x && x.message) }; }
+    await pause(80);
+    const r = { nar, whileHeld, end: e && (e.ended ? e.ended.map((x) => x.result).join() : e.code || e.threw), held: !!(w.R() && w.R().held), after: w.kk._reg().leases.filter((l) => l.profileId === w.pid0).length };
+    await w.close(); return r;
+  };
+  const s20 = await k19(K, 's20'), s20r = KL ? await k19(KL, 's20-red') : null;
+  ok(!s20.nar && s20.whileHeld === 1 && s20.end === 'ended' && !s20.held && s20.after === 0, '⑫ P2 A GRANT TAKEN AWAY WHILE HELD: the lease stays while the profile is held, and is released when the person\'s End lifts the hold (judged again there, once)', s20);
+  ok(gateOf(s20r) && s20r.after === 1, '⑫ P2 RED CONTROL (no judge at the lift): the lease the grant no longer admits stays after the hold ends', s20r);
 }
 
 }   // r10093: the heavy twin's guard ends here
