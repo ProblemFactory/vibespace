@@ -484,7 +484,7 @@ try {
     for (const g of gs) await fetch('/api/tasks/' + g.id + '/bind', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionKey: key }) });
     for (const [state, reason] of [['working', '读简报'], ['blocked', '等回复'], ['working', '量尺寸'], ['review', '等验证'], ['working', '修 body'], ['done', '已提交']])
       await fetch('/api/session-status', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionKey: key, state, reason }) });
-    window.__spw = app.openSessionProps(s);
+    window.__spw = app.openSessionProps(s); window.__spRow = s;   // r11337 (a): the row the window reads (findSession's own object)
     return { groups: gs.length, win: !!window.__spw };
   })()`);
   check('setup: a live session in every Task Group (≥ 4), config overrides, a browser block and a status history', !!sp && gateOf(sp.win) && sp.groups >= 4, sp);
@@ -639,6 +639,103 @@ try {
     console.log(`  · TODAY'S ROAD (the RED, ${R.served()}× the patched bundle served${R.fulfillErr() ? ', a fulfill failed: ' + R.fulfillErr() : ''}): the same busy scene — history fetches ${red && red.fetches}, whole draws ${red && red.draws}`);
     check(`RED CONTROL (r10600 (1)): today's road planted on a copy — the same busy scene makes ${red && red.fetches} history fetches and ${red && red.draws} whole draws`, R.served() >= 1 && !!red && red.fetches >= 6 && red.draws >= 6, { served: R.served(), red });
     try { await send('Target.closeTarget', { targetId: R.target }); } catch { }
+  }
+  // ── r11337 (a) (lane bl-tests-chrome, 主开发 r11337 / r11438): A WORKING CONVERSATION — the facts its row CARRIES but the window never
+  // draws move at each step (todo: several a turn; turn): NOTHING is drawn and nothing fetched. The row the window reads is moved in place
+  // (findSession's own object), and each move rides a settle (an active-sessions frame that moves nothing else). RED: the moved tip's
+  // signature (the row WHOLE but its turn) on a patched bundle — a whole draw at each step ──
+  const WORK = (n) => `(async () => {
+    if (!window.__spFetch && window.__spFetch !== 0) { window.__spFetch = 0; const rf = window.fetch; window.fetch = function (u) { if (String(u).includes('/api/session-status/history')) window.__spFetch++; return rf.apply(this, arguments); }; }
+    if (!window.__spSteps && window.__spSteps !== 0) { window.__spSteps = 0; const rf2 = window.fetch; window.fetch = function (u) { if (String(u).includes('/api/session-todos')) window.__spSteps++; return rf2.apply(this, arguments); }; }   // r11438: the steps list's own asks
+    const b = ${SPB}, row = window.__spRow, base = [...(app.sidebar._webuiSessions || [])];
+    ${relayBroadcastJs("{ type: 'active-sessions', sessions: base }", 'app.ws.globalHandlers')}
+    await new Promise((r) => setTimeout(r, 900));   // one settle, uncounted: whatever an earlier scene left owed is drawn before the count
+    const f0 = window.__spFetch, t0 = window.__spSteps, steps0 = b.querySelector('.session-steps-list'); let draws = 0;
+    const obs = new MutationObserver((recs) => { if (recs.some((r) => [...r.removedNodes].some((x) => x.nodeType === 1 && x.classList.contains('task-detail-section')))) draws++; }); obs.observe(b, { childList: true });
+    for (let k = 1; k <= ${n}; k++) {
+      row.todo = { done: k % 5, total: 5, current: '工作中 第 ' + k + ' 步' }; row.turn = k % 2 ? 'running' : 'idle';
+      ${relayBroadcastJs("{ type: 'active-sessions', sessions: base }", 'app.ws.globalHandlers')}
+      await new Promise((r) => setTimeout(r, 600));
+    }
+    await new Promise((r) => setTimeout(r, 900)); obs.disconnect();
+    return { steps: ${n}, fetches: window.__spFetch - f0, draws, stepAsks: window.__spSteps - t0, sameSteps: !!steps0 && b.querySelector('.session-steps-list') === steps0 }; })()`;
+  const work = await D.ev(WORK(8));
+  console.log(`  · a working conversation, ${work && work.steps} steps of its own todo: whole draws ${work && work.draws}, history fetches ${work && work.fetches} (the moved tip's whole-row signature: its RED below)`);
+  check(`r11337 (a): A WORKING CONVERSATION — its own row's todo (${work && work.steps} steps) and turn move, facts the window never draws: 0 whole draws, 0 history fetches`, !!work && work.draws === 0 && work.fetches === 0, work);
+  check(`r11438: …and its «Agent steps» list FOLLOWS each step ALONE — asked again ${work && work.stepAsks} times for ${work && work.steps} steps, the same list element (no whole draw)`, !!work && work.stepAsks >= work.steps - 1 && gateOf(work.sameSteps), work);
+  {
+    const SP_REL = 'src/lib/session-props.js', spSrc = fs.readFileSync(path.join(repo, SP_REL), 'utf8');
+    const ROW_NOW = "    const row = SIG_FIELDS.map((k) => (s[k] === undefined ? null : s[k]));";
+    check('control: the line the RED swaps back (the row by its drawn fields) is in the window module exactly once', spSrc.split(ROW_NOW).length === 2);
+    const MUTW = mutantCopies('task-detail-sprops-whole-row', repo);
+    const whole = await buildPatchedBundle(MUTW, SP_REL, spSrc.replace(ROW_NOW, '    const { turn: _turn, ...row } = s;'), 'whole-row-sig');
+    for (const row of copiesCensus(MUTW.files, MUTW.dir, repo, { minCopies: 1, label: 'r11337 RED ' })) check(row.name, verdictOf(row.pass), row.detail);
+    const W = await newPage(1100, 900, false, { bundle: whole });
+    const ws0 = await W.ev(`(async () => { const s = { backend: 'claude', sessionId: 'aaaaaaaa-3333-4000-8000-000000000003', backendSessionId: 'aaaaaaaa-3333-4000-8000-000000000003', cwd: ${JSON.stringify(H('work/ir'))}, name: '属性窗口', status: 'live', webuiId: 'sess-props-1', webuiMode: 'chat', startedAt: Date.now() - 3600e3, pid: 4242, auth: { source: 'subscription' } };
+      window.__spw = app.openSessionProps(s); window.__spRow = s; for (let i = 0; i < 40 && !document.querySelector('.session-props .session-history-item'); i++) await new Promise((r) => setTimeout(r, 150)); await new Promise((r) => setTimeout(r, 1200)); return !!document.querySelector('.session-props .session-history-item'); })()`);
+    const red = ws0 === true ? await W.ev(WORK(8)) : null;
+    console.log(`  · THE MOVED TIP'S SIGNATURE (the RED, ${W.served()}× the patched bundle served${W.fulfillErr() ? ', a fulfill failed: ' + W.fulfillErr() : ''}): the same working steps — whole draws ${red && red.draws}`);
+    check(`RED CONTROL (r11337 (a)): the moved tip's signature (the row whole but its turn) on a patched bundle — the same ${red && red.steps} steps draw the window whole ${red && red.draws} times`, W.served() >= 1 && !!red && red.draws >= 6, { served: W.served(), red });
+    try { await send('Target.closeTarget', { targetId: W.target }); } catch { }
+    // RED CONTROL (r11438): (a) ALONE — the steps' own road cut on a copy: the same working steps ask the steps list NOTHING (frozen until
+    // another draw: worse than the release, the coordinator's word)
+    const ROAD = "    else if (s && stepsEl && stepsEl.isConnected && JSON.stringify(s.todo ?? null) !== stepsTodo) { stepsTodo = JSON.stringify(s.todo ?? null); fillSteps(stepsEl, s); }\n";
+    check('control: the steps\' road the RED cuts is in the window module exactly once', spSrc.split(ROAD).length === 2);
+    const MUTS = mutantCopies('task-detail-sprops-steps-cut', repo);
+    const frozen = await buildPatchedBundle(MUTS, SP_REL, spSrc.replace(ROAD, ''), 'steps-road-cut');
+    for (const row of copiesCensus(MUTS.files, MUTS.dir, repo, { minCopies: 1, label: 'r11438 RED ' })) check(row.name, verdictOf(row.pass), row.detail);
+    const F = await newPage(1100, 900, false, { bundle: frozen });
+    const fs0 = await F.ev(`(async () => { const s = { backend: 'claude', sessionId: 'aaaaaaaa-3333-4000-8000-000000000003', backendSessionId: 'aaaaaaaa-3333-4000-8000-000000000003', cwd: ${JSON.stringify(H('work/ir'))}, name: '属性窗口', status: 'live', webuiId: 'sess-props-1', webuiMode: 'chat', startedAt: Date.now() - 3600e3, pid: 4242, auth: { source: 'subscription' } };
+      window.__spw = app.openSessionProps(s); window.__spRow = s; for (let i = 0; i < 40 && !document.querySelector('.session-props .session-history-item'); i++) await new Promise((r) => setTimeout(r, 150)); await new Promise((r) => setTimeout(r, 1200)); return !!document.querySelector('.session-props .session-history-item'); })()`);
+    const red2 = fs0 === true ? await F.ev(WORK(8)) : null;
+    console.log(`  · (a) ALONE (the RED, ${F.served()}× the patched bundle served${F.fulfillErr() ? ', a fulfill failed: ' + F.fulfillErr() : ''}): the same working steps — steps asked ${red2 && red2.stepAsks}, whole draws ${red2 && red2.draws}`);
+    check(`RED CONTROL (r11438): (a) alone, the steps' road cut on a copy — the same ${red2 && red2.steps} steps ask the «Agent steps» list ${red2 && red2.stepAsks} times (frozen) with ${red2 && red2.draws} whole draws`, F.served() >= 1 && !!red2 && red2.stepAsks === 0 && red2.draws === 0, { served: F.served(), red2 });
+    try { await send('Target.closeTarget', { targetId: F.target }); } catch { }
+  }
+  // ── r11474 (2) (lane bl-accounts' reading): THE LIST'S FIRST ANSWER — a window on an account-bound conversation (antigravity: it lives
+  // in its account's own store) opened BEFORE the system conversations list answered says «not yet» under «On resume». The list then
+  // answers the poll's own way (no broadcast): the line goes at once (the arrival watch settles the window; the signature moved). RED: a
+  // copy without the watch keeps the line ──
+  const ARRIVE = `(async () => {
+    const sb = app.sidebar, keep = sb._systemSessions;
+    // the SCENE holds the sidebar's own poll (its 5 s answer would be the arrival too, at a time the scene does not choose): the list
+    // answers only when the scene says; the poll comes back after it
+    clearTimeout(sb._pollTimer); sb._poll = () => Promise.resolve();
+    try {
+      const s = { backend: 'antigravity', sessionId: 'agy-arrive-1', backendSessionId: 'agy-arrive-1', cwd: ${JSON.stringify(H('work/ir'))}, name: '先开的窗口', status: 'stopped', webuiMode: 'chat' };
+      sb._systemSessions = undefined;   // before the list's first answer
+      const w = app.openSessionProps(s);
+      const line = () => !!w && [...w.content.querySelectorAll('.session-detail-value')].some((x) => /它的账号要等列表回应后才能读到|has not answered yet/.test(x.textContent));
+      // THE WINDOW QUIET AFTER ITS OPEN: its own jobs and browser-sessions reads land and draw it whole (no signature asked) — the scene
+      // waits until 1200 ms pass with no whole draw (bound 10 s), so the list's answer below is the ONLY thing left that can move the line
+      const b = w.content.querySelector('.session-props > .task-detail-body');
+      let lastDraw = performance.now(), openDraws = 0;
+      const obs = new MutationObserver((recs) => { if (recs.some((r) => [...r.removedNodes].some((x) => x.nodeType === 1 && x.classList.contains('task-detail-section')))) { lastDraw = performance.now(); openDraws++; } }); obs.observe(b, { childList: true });
+      const q0 = performance.now(); while (performance.now() - lastDraw < 1200 && performance.now() - q0 < 10000) await new Promise((r) => setTimeout(r, 100));
+      obs.disconnect();
+      const before = line();
+      sb._systemSessions = Array.isArray(keep) ? keep : [];   // the list answers: the sidebar poll's own way, no broadcast
+      let goneAt = null; const t0 = performance.now();
+      for (let i = 0; i < 25 && goneAt === null; i++) { await new Promise((r) => setTimeout(r, 100)); if (!line()) goneAt = Math.round(performance.now() - t0); }
+      try { app.wm.closeWindow(w.id); } catch { }
+      return { before, goneAt, openDraws, quietAfter: Math.round(performance.now() - q0) };
+    } finally { delete sb._poll; try { sb.refresh(); } catch { } }
+  })()`;
+  const arr = await D.ev(ARRIVE);
+  check(`r11474 (2): a window opened BEFORE the system conversations list answered says «not yet» under «On resume» (${arr && arr.before}); the list answers with no broadcast and the line goes at once (${arr && arr.goneAt} ms)`, !!arr && gateOf(arr.before) && arr.goneAt !== null && arr.goneAt <= 1500, arr);
+  {
+    const SP_REL = 'src/lib/session-props.js', spSrc = fs.readFileSync(path.join(repo, SP_REL), 'utf8');
+    const WATCH = "    if (listCold) watchArrival();";
+    check('control: the arrival watch the RED cuts is in the window module exactly once', spSrc.split(WATCH).length === 2);
+    const MUTA = mutantCopies('task-detail-sprops-arrival', repo);
+    const noWatch = await buildPatchedBundle(MUTA, SP_REL, spSrc.replace(WATCH, '    void listCold;'), 'arrival-watch-cut');
+    for (const row of copiesCensus(MUTA.files, MUTA.dir, repo, { minCopies: 1, label: 'r11474 RED ' })) check(row.name, verdictOf(row.pass), row.detail);
+    const A = await newPage(1100, 900, false, { bundle: noWatch });
+    for (let i = 0; i < 40 && !(await A.ev('Array.isArray(app.sidebar && app.sidebar._systemSessions)')); i++) await sleep(150);   // its own first list, then the scene takes it away
+    const redA = await A.ev(ARRIVE);
+    console.log(`  · NO ARRIVAL WATCH (the RED, ${A.served()}× the patched bundle served${A.fulfillErr() ? ', a fulfill failed: ' + A.fulfillErr() : ''}): the line said ${redA && redA.before}, gone after the list answered: ${redA && redA.goneAt}`);
+    check(`RED CONTROL (r11474 (2)): a copy without the arrival watch — the list answers with no broadcast and the «not yet» line STAYS (${redA && redA.goneAt === null ? 'still there after 2.5 s' : 'gone at ' + (redA && redA.goneAt) + ' ms'})`, A.served() >= 1 && !!redA && gateOf(redA.before) && redA.goneAt === null, { served: A.served(), redA });
+    try { await send('Target.closeTarget', { targetId: A.target }); } catch { }
   }
   // ════ r10732 (主开发's round of r10600): THE MUST — whatever the draw reads moves the signature. A conversation on a PAIRED machine:
   // the account check's answer held, then landed, then ONE broadcast from elsewhere — the «On resume» options are no longer «检查中…»;

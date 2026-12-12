@@ -162,6 +162,18 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
   let closed = false;   // r10732 R1: the window's work ends with the window (no settle, no read, no draw after its close)
   const histRows = new Map();   // an entry's key (its kind + its time) → its row element, for the window's life
   let drawnJobsKey = null;   // r10600: the owned jobs the last draw showed (their memo's key)
+  let stepsEl = null, stepsTodo = null, stepsGen = 0;   // r11438: the steps list's kept element, the todo its steps are of, the latest fill
+  // r11474 (2) (lane bl-accounts' reading): THE LISTS' ARRIVAL. The system conversations list comes by the sidebar's own poll and the
+  // accounts list by its first read, so neither is a broadcast: a window drawn before them says «not yet» under «On resume» and
+  // nothing would settle it. While that line is drawn, this watch asks for a settle the moment either arrives (the signature names
+  // both), then stops — at the arrival, or with the window
+  let arrivalWatch = null;
+  const arrivalOf = () => `${Array.isArray(sidebar._systemSessions)}|${app._accounts?.answered === true}|${!!app._accounts?.held}`;
+  const watchArrival = () => {
+    if (arrivalWatch || closed) return;
+    const was = arrivalOf();
+    arrivalWatch = setInterval(() => { if (!closed && arrivalOf() === was) return; clearInterval(arrivalWatch); arrivalWatch = null; if (!closed) { due.draw = true; soon(); } }, 250);
+  };
   const histKeyOf = (h) => `${h && h.event === 'vcs' ? 'vcs' : 'status'}|${h && h.at}`;
   /** what a row SHOWS (equal ⇒ its element stays as it is; the day is in it: a row's time words say the date once it is not today) */
   const histSig = (h, today) => JSON.stringify([today, h.event || '', h.kind || '', h.state || '', h.reason || '', h.branch || '', h.detail || '', h.cleared || null, isCleared(h), h.setBy || '']);
@@ -303,11 +315,17 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
   // caches, the side bar's data, a setting, the person's account tails) is named here, or has a row in the census that says why not
   // (scripts/test-record-clear.mjs, r10732: a new read with no row is red) — never a list a reader keeps by hand
   const SIG_SETTINGS = ['accounts.shipSubscriptionToRemote', 'agents.allowGroupManagement', 'agents.jobNotify'];
+  // r11337 (a) (lane bl-tests-chrome): of the conversation's ROW, only the fields THE DRAW READS — its own s.<field> and those of each
+  // helper handed the row whole (startBarOf, browserSessionsAsk, file-checkpoints-words' switchModel, browserPinSummaryHtml). The row
+  // whole moved at every carried fact the window never draws (a working conversation's steps, several a turn: `todo`) and drew the
+  // window whole each time. The census (scripts/test-record-clear.mjs) holds this list to those reads, both ways: a field read with no
+  // place here is red, and so is one here that no read carries
+  const SIG_FIELDS = ['agentKind', 'agentNickname', 'agentRole', 'auth', 'autoAllowed', 'backend', 'backendSessionId', 'browserCap', 'browserFact', 'browserKey', 'claudeSessionId', 'cpuNice', 'cwd', 'effort', 'effortOrigin', 'fileCheckpoints', 'host', 'hostName', 'mode', 'modelOrigin', 'name', 'outputStyle', 'pid', 'poolPin', 'sessionId', 'spawnModel', 'startedAt', 'status', 'webuiId', 'webuiMode', 'webuiName', 'worktree', 'worktreePath'];
   let lastViewSig = null;
   const viewSig = () => {
     const s = findSession();
     if (!s) return null;
-    const { turn: _turn, ...row } = s;
+    const row = SIG_FIELDS.map((k) => (s[k] === undefined ? null : s[k]));   // r11337 (a): the fields the draw reads, never the row whole
     const groups = (sidebar._tasks || []).filter((g) => !g.archived).map((g) => [g.id, g.title, g.jobNotify ?? null, app.sidebar?.getTaskColor ? app.sidebar.getTaskColor(g) : null]);
     const rHost = s.host || null;   // a conversation on a paired machine: its account check's answer lands in the page's caches
     try {
@@ -315,8 +333,76 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
         (sidebar._getSessionTasks?.(s) || []).map((x) => x.id), (sidebar._getSessionTaskGroups?.(s) || []).map((x) => x.id), !!sidebar._tasksUnread,
         SIG_SETTINGS.map((k) => app.settings?.get?.(k) ?? null), app._browserProfiles || null,
         rHost ? [app._hostVerdicts?.[rHost] || null, app._hostAcctWarmState?.[rHost] || null, app._hostOwnUsage?.[rHost]?.orgEmail || null, app._hostOwnEmailKnown?.[rHost] || null,
-          app._hostSubsKnown?.[rHost] || null, (sidebar._hostsData?.hosts || []).find((x) => x && x.id === rHost) || null] : null]);
+          app._hostSubsKnown?.[rHost] || null, (sidebar._hostsData?.hosts || []).find((x) => x && x.id === rHost) || null] : null,
+        // r11432 (the move's meeting in this file: slice 1a's «On resume» read three things no signature named): the system conversations
+        // list's arrival, the account the conversation's HOLDER row names (another row of the list), the accounts list's answered/held facts
+        Array.isArray(sidebar._systemSessions), keptAccountOf(sidebar._allSessions, s.backend || 'claude', s.backendSessionId || s.sessionId) ?? null,
+        app._accounts?.answered === true, !!app._accounts?.held]);
     } catch { return `unread ${Date.now()}`; }
+  };
+  /** r11438 (lane bl-tests-chrome): the «Agent steps» list fetched into `stepList` — a whole draw's, and the settle's alone when only the
+   *  row's todo moved (the steps' own signal, no field the draw shows). A refill keeps the shown steps until its answer paints (only a list
+   *  never shown says «Loading…», as a draw makes it); the LATEST fill paints (a step burst is one answer at the end) */
+  const fillSteps = (stepList, s) => {
+    const my = ++stepsGen;
+    const rid = s.backendSessionId || s.sessionId;
+    fetch(`/api/session-todos?backend=${encodeURIComponent(s.backend || 'claude')}&backendSessionId=${encodeURIComponent(rid)}&cwd=${encodeURIComponent(s.cwd || '')}${s.host ? `&host=${encodeURIComponent(s.host)}` : ''}${s.webuiId ? `&webuiId=${encodeURIComponent(s.webuiId)}` : ''}`)   // B-952b smalls: the window's own conversation (a fork still on its parent's thread id)
+      .then(r => {
+        if (!r.ok) throw new Error(`${r.status} ${r.statusText || 'request failed'}`);
+        return r.json();
+        // r11438: an answer a newer fill overtook paints nothing — judged in a step of its own, so the callback below stays the release's
+        // own bytes (test-task-scan-loop lifts it whole); the catch's own guard ends it
+      }).then((answer) => { if (my !== stepsGen) throw new Error('a newer fill overtook it'); return answer; }).then(d => {
+        if (!stepList.isConnected) return;
+        stepList.style.minHeight = '';
+        const todos = (d?.todos || []).filter(t => (t.content || t.step || '').trim());
+        // B-5cf8: a machine that did not answer (or a read that failed) is said with its reason — never «hasn't kept a todo list»;
+        // steps read before it stopped answering are shown, with that said under them
+        const failed = d?.hostOffline ? t('it does not answer') : (d?.hostFetchError || d?.error || '');   // a machine that served only its last copy: worded here
+        const hostName = s.host && d?.hostFetchError ? (sidebar._hostsData?.hosts?.find(h => h.id === s.host)?.name || s.host) : '';   // the machine is named only for ITS failure
+        const failLine = (words) => `<div class="usage-warn" style="padding:2px 0">${escHtml(words)}</div>`;
+        stepList.innerHTML = todos.length ? '' : failed
+          ? failLine(hostName ? t('Couldn’t load the steps from {host} — {reason}', { host: hostName, reason: failed }) : t('Couldn’t load the steps — {reason}', { reason: failed }))
+          : `<div class="empty-hint" style="padding:2px 0">${escHtml(t("The agent hasn't kept a todo list"))}</div>`;
+        const mkStep = (t) => {
+          const li = document.createElement('div');
+          li.className = 'session-step ' + (t.status === 'completed' ? 'done' : t.status === 'in_progress' ? 'active' : '');
+          li.textContent = (t.status === 'completed' ? '✓ ' : t.status === 'in_progress' ? '▸ ' : '○ ') + (t.content || t.step || '');
+          return li;
+        };
+        // Open work first; completed collapsed to the last 2 with an
+        // expandable "N more" row (long histories drowned the actionable steps).
+        const open = todos.filter(t => t.status !== 'completed');
+        const done = todos.filter(t => t.status === 'completed');
+        for (const t of open) stepList.appendChild(mkStep(t));
+        const hidden = done.slice(0, -2);
+        if (hidden.length) {
+          const toggle = document.createElement('div');
+          toggle.className = 'session-step session-step-more';
+          toggle.textContent = t('✓ {n} more completed…', { n: hidden.length });
+          toggle.onclick = () => {
+            const frag = document.createDocumentFragment();
+            for (const t of hidden) frag.appendChild(mkStep(t));
+            toggle.replaceWith(frag);
+          };
+          stepList.appendChild(toggle);
+        }
+        for (const t of done.slice(-2)) stepList.appendChild(mkStep(t));
+        if (todos.length && failed) {
+          const warn = document.createElement('div');
+          warn.className = 'usage-warn'; warn.style.padding = '2px 0';
+          warn.textContent = hostName ? t('Couldn’t refresh the steps from {host} — {reason}. These are the last ones read.', { host: hostName, reason: failed }) : t('Couldn’t load the steps — {reason}', { reason: failed });
+          stepList.appendChild(warn);
+        }
+      }).catch((e) => {
+        // Remote sessions read the steps out of an ssh-fetched transcript — a
+        // slow/dead host used to leave this section on 'Loading…' forever.
+        if (!stepList.isConnected || my !== stepsGen) return;
+        stepList.style.minHeight = '';
+        stepList.innerHTML = `<div class="usage-warn" style="padding:2px 0">${escHtml(s.host
+          ? t('Couldn’t load the steps from {host} — {reason}', { host: sidebar._hostsData?.hosts?.find(h => h.id === s.host)?.name || s.host, reason: e?.message || t('unreachable') })
+          : t('Couldn’t load the steps — {reason}', { reason: e?.message || t('server unreachable') }))}</div>`;
+      });
   };
   const render = () => {
     const s = findSession();
@@ -558,6 +644,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     const accountsAnswered = accNow.answered === true && !accNow.held;
     const heldGone = !!heldBy && !heldOpt && accountsAnswered;
     const listCold = accountBound(sbe) && !rHost && ((!heldBy && !Array.isArray(sidebar._systemSessions)) || (!!heldBy && !heldOpt && !accountsAnswered));
+    if (listCold) watchArrival();   // r11474 (2): the «not yet» line goes the moment its list answers
     if (heldGone || listCold) {
       const v = document.createElement('span');
       v.className = 'session-detail-value';
@@ -1061,62 +1148,8 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     stepList.innerHTML = `<div class="empty-hint" style="padding:2px 0">${escHtml(t('Loading…'))}</div>`;
     if (stepsHeld) stepList.style.minHeight = stepsHeld + 'px';
     stepSec.appendChild(stepList);
-    const rid = s.backendSessionId || s.sessionId;
-    fetch(`/api/session-todos?backend=${encodeURIComponent(s.backend || 'claude')}&backendSessionId=${encodeURIComponent(rid)}&cwd=${encodeURIComponent(s.cwd || '')}${s.host ? `&host=${encodeURIComponent(s.host)}` : ''}${s.webuiId ? `&webuiId=${encodeURIComponent(s.webuiId)}` : ''}`)   // B-952b smalls: the window's own conversation (a fork still on its parent's thread id)
-      .then(r => {
-        if (!r.ok) throw new Error(`${r.status} ${r.statusText || 'request failed'}`);
-        return r.json();
-      }).then(d => {
-        if (!stepList.isConnected) return;
-        stepList.style.minHeight = '';
-        const todos = (d?.todos || []).filter(t => (t.content || t.step || '').trim());
-        // B-5cf8: a machine that did not answer (or a read that failed) is said with its reason — never «hasn't kept a todo list»;
-        // steps read before it stopped answering are shown, with that said under them
-        const failed = d?.hostOffline ? t('it does not answer') : (d?.hostFetchError || d?.error || '');   // a machine that served only its last copy: worded here
-        const hostName = s.host && d?.hostFetchError ? (sidebar._hostsData?.hosts?.find(h => h.id === s.host)?.name || s.host) : '';   // the machine is named only for ITS failure
-        const failLine = (words) => `<div class="usage-warn" style="padding:2px 0">${escHtml(words)}</div>`;
-        stepList.innerHTML = todos.length ? '' : failed
-          ? failLine(hostName ? t('Couldn’t load the steps from {host} — {reason}', { host: hostName, reason: failed }) : t('Couldn’t load the steps — {reason}', { reason: failed }))
-          : `<div class="empty-hint" style="padding:2px 0">${escHtml(t("The agent hasn't kept a todo list"))}</div>`;
-        const mkStep = (t) => {
-          const li = document.createElement('div');
-          li.className = 'session-step ' + (t.status === 'completed' ? 'done' : t.status === 'in_progress' ? 'active' : '');
-          li.textContent = (t.status === 'completed' ? '✓ ' : t.status === 'in_progress' ? '▸ ' : '○ ') + (t.content || t.step || '');
-          return li;
-        };
-        // Open work first; completed collapsed to the last 2 with an
-        // expandable "N more" row (long histories drowned the actionable steps).
-        const open = todos.filter(t => t.status !== 'completed');
-        const done = todos.filter(t => t.status === 'completed');
-        for (const t of open) stepList.appendChild(mkStep(t));
-        const hidden = done.slice(0, -2);
-        if (hidden.length) {
-          const toggle = document.createElement('div');
-          toggle.className = 'session-step session-step-more';
-          toggle.textContent = t('✓ {n} more completed…', { n: hidden.length });
-          toggle.onclick = () => {
-            const frag = document.createDocumentFragment();
-            for (const t of hidden) frag.appendChild(mkStep(t));
-            toggle.replaceWith(frag);
-          };
-          stepList.appendChild(toggle);
-        }
-        for (const t of done.slice(-2)) stepList.appendChild(mkStep(t));
-        if (todos.length && failed) {
-          const warn = document.createElement('div');
-          warn.className = 'usage-warn'; warn.style.padding = '2px 0';
-          warn.textContent = hostName ? t('Couldn’t refresh the steps from {host} — {reason}. These are the last ones read.', { host: hostName, reason: failed }) : t('Couldn’t load the steps — {reason}', { reason: failed });
-          stepList.appendChild(warn);
-        }
-      }).catch((e) => {
-        // Remote sessions read the steps out of an ssh-fetched transcript — a
-        // slow/dead host used to leave this section on 'Loading…' forever.
-        if (!stepList.isConnected) return;
-        stepList.style.minHeight = '';
-        stepList.innerHTML = `<div class="usage-warn" style="padding:2px 0">${escHtml(s.host
-          ? t('Couldn’t load the steps from {host} — {reason}', { host: sidebar._hostsData?.hosts?.find(h => h.id === s.host)?.name || s.host, reason: e?.message || t('unreachable') })
-          : t('Couldn’t load the steps — {reason}', { reason: e?.message || t('server unreachable') }))}</div>`;
-      });
+    stepsEl = stepList; stepsTodo = JSON.stringify(s.todo ?? null);   // r11438: what this draw's steps are of (the settle compares it)
+    fillSteps(stepList, s);
     // ── B-437e U1, THE FILES SWITCH (the owner's A, 2026-11-28 — 主开发 r5719 / r5725): the conversation's OWN setting, OFF by default,
     // the LAST of its settings. The CLI reads it at its start (src/file-checkpoints.js): the state line says whether it is in effect,
     // since when, or what it waits for — never a greyed box; where it cannot act (not a Claude chat) no box, one sentence why
@@ -1173,6 +1206,9 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     const draw = due.force || !s || (due.draw && viewSig() !== lastViewSig);
     due.draw = due.status = due.jobs = due.force = false;
     if (draw) render();
+    // r11438: the steps' own road — the row's todo moved (a working conversation's step) and nothing the window shows did: the steps list
+    // alone is asked again into its kept element, never a whole draw
+    else if (s && stepsEl && stepsEl.isConnected && JSON.stringify(s.todo ?? null) !== stepsTodo) { stepsTodo = JSON.stringify(s.todo ?? null); fillSteps(stepsEl, s); }
   };
   // r10732 R2: a burst that never pauses still settles — the trailing wait is bounded (2 s from the burst's first arrival)
   const soon = () => { const now = Date.now(); if (!burstAt) burstAt = now; clearTimeout(renderTimer); renderTimer = setTimeout(settle, Math.max(0, Math.min(300, burstAt + 2000 - now))); };
