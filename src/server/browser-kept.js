@@ -204,7 +204,13 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
     const k = kp();
     if (!k || typeof k.ephemeralFor !== 'function') return true;
     if (typeof k.held === 'function' && k.held()) return true;   // the B-f276 remainder: a HELD registry knows no browser — treated live (nothing removed under it)
-    try { const e = k.ephemeralFor(bk); return !!(e && (e.live || e.state === 'starting')); } catch { return true; }
+    try {
+      const e = k.ephemeralFor(bk);
+      // 主开发 r11540 A7 (i): a kept folder is named by its key — the very folder its conversation's ephemeral runs in: a HELD ephemeral
+      // (or one whose folder's holder is kept for the person) counts as live, so nothing under it is removed (the keeper's one judge)
+      if (e && e.profileId && typeof k.heldFor === 'function' && k.heldFor({ profileId: e.profileId })) return true;
+      return !!(e && (e.live || e.state === 'starting'));
+    } catch { return true; }
   }
   /** Does a LIVE SESSION carry this key right now (its conversation runs, even while its browser is stopped)? Asked at
    *  the act, never from a list read before an await (verify F2). Unknown ⇒ carried (nothing is removed on a guess). */

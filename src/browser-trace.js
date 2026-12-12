@@ -644,8 +644,11 @@ function housekeepingVerdict({ profiles = [], leases = [], browsers = {}, dirFac
 /** LANE REMOTE-PROFILE-START: a PAIRED machine's profile of a provider that owns its directory — never this machine's sweep's
  *  (queueVerdict keeps refusing it: no dir here), but the user's Delete… removes it, its folder THERE by the machine's own op. */
 function remoteOwned(profile, rowOf = B.providerRow) { return !!(profile && profile.host && !B.isEphemeralProfile(profile) && (rowOf(profile.provider) || {}).ownsDir); }
-function forgetVerdict({ profile, leases = [], browsers = {}, rowOf = B.providerRow } = {}) {
+function forgetVerdict({ profile, leases = [], browsers = {}, rowOf = B.providerRow, heldBy = null } = {}) {
   if (!profile) return { ok: false, code: 'not-found', error: 'no such profile' };
+  // 主开发 r11524 K4: a HELD profile (`heldBy`: the keeper's one judge, heldFor) is never forgotten — refused FIRST, before any lineage
+  // line is written or its folder is moved (its Chrome may run in it: under a copy, another VibeSpace's)
+  if (heldBy) return { ok: false, code: 'browser_held', error: B.heldRefusalText(profile.label, 'deleted') };
   const q = remoteOwned(profile, rowOf) ? { ok: true } : queueVerdict(profile, rowOf);
   if (!q.ok) return q;
   const held = (leases || []).filter((l) => l.profileId === profile.id);
