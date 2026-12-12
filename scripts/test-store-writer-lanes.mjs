@@ -689,21 +689,30 @@ parentPort.on('message', (m) => {
     };
     // (q4) 主开发 r8169 (1), THE MUST — THE EXIT WAITS FOR A SIDELINED WRITE, LAST (r8176 (1): after the parked and dirty stores — a healthy
     // store owed at the exit is written before the held one is waited for; RED the r8169 order, settled first). hung.json's write sidelined and still held (PLACED: the stand-in
-    // holds it until <dir>/release, which a helper THREAD writes once the exit has begun — at well.json's END event, or 300 ms after the exit's
-    // start, whichever comes first — since the exit's flush blocks this loop; gate 10 at c7e625b40 read the release's old form, a hold of
-    // 200 turns that let go by itself, ended before the sideline on a loaded machine 1: never a clock of the machine's load again); the exit begins and its flush runs: it settles
-    // the sidelined job through that job's own cells, and the bytes are ON DISK when exitFlush returns. RED (267f627f1, the tip the round
-    // read): the exit walks only the lanes' in-flight place — hung.json is not on disk when it returns.
+    // holds it until <dir>/release, which a helper THREAD writes once the exit has begun — on <dir>/verdict-read, the MARK this scene writes
+    // right after its read of the disk; BACKSTOPS only: 300 ms after well.json's END event, or 300 ms after the exit's start while well.json has
+    // not ended — since the exit's flush blocks this loop; gate 10 at c7e625b40 read the release's old form, a hold of 200 turns that let go by
+    // itself, ended before the sideline on a loaded machine 1: never a clock of the machine's load again; 主开发 r11502: the form after it let go
+    // AT well.json's END, inside the exit, so a blind exit that returned at once raced the held write to the scene's read — a red decided by the
+    // machine's load, read at load 11 by lane bl-windows); the exit begins and its flush runs: it settles the sidelined job through that job's
+    // own cells (an exit that waits for the held job never lets the scene write the mark: its hold goes by a backstop), and the bytes are ON
+    // DISK when exitFlush returns. RED (267f627f1, the tip the round read): the exit walks only the lanes' in-flight place — hung.json is not on
+    // disk when it returns, read BEFORE the hold may go (the mark comes after the read), so it fails for the copy's blindness alone. ITS CONTROL:
+    // the same scene, the same release, over the product as it stands — the green below — has the bytes on disk.
     const exitScene = async (SWx, tag) => {
       const dir = scene(`q4-${tag}`, { hold: 'whole', holdName: 'hung.json', holdTurns: 12000 });
       let T = 0; const w = SWx.create({ log: quiet, workerPath: STAND, now: () => T });
       const well = path.join(dir, 'well.json'), go = new Int32Array(new SharedArrayBuffer(8));
-      // the release's helper thread, started (online) BEFORE the exit: it waits for the exit's signal, then writes <dir>/release at well.json's
-      // END event (the order is judged by the end events) or 300 ms after the signal — no spawn and no timer of this loop inside the exit's blocking flush
+      // the release's helper thread, started (online) BEFORE the exit: it waits for the exit's signal, then writes <dir>/release — on the MARK
+      // (<dir>/verdict-read, written by this scene after its read of the disk), else by a backstop: 300 ms after well.json's END event (the order
+      // is judged by the end events), or 300 ms after the signal while well.json has not ended; the release file names which — no spawn and no
+      // timer of this loop inside the exit's blocking flush
       const helper = new Worker(`const { workerData: d } = require('worker_threads'); const fs = require('fs'); const g = new Int32Array(d.go);
         const wellEnded = () => { try { return fs.readFileSync(d.events, 'utf8').split('\\n').some((l) => l.includes('"ev":"end"') && l.includes('"name":"well.json"')); } catch { return false; } };
-        Atomics.wait(g, 0, 0); const t0 = Date.now(); while (Date.now() - t0 < 300 && !wellEnded()) Atomics.wait(g, 1, 0, 5); fs.writeFileSync(d.release, '1');`,
-        { eval: true, workerData: { go: go.buffer, events: path.join(dir, 'events.ndjson'), release: path.join(dir, 'release') } });
+        Atomics.wait(g, 0, 0); const t0 = Date.now(); let tw = 0, by = '';
+        while (!by) { if (fs.existsSync(d.mark)) by = 'the mark'; else { const t = Date.now(); if (!tw && wellEnded()) tw = t; if (tw && t - tw >= 300) by = 'the backstop after well.json'; else if (!tw && t - t0 >= 300) by = 'the backstop after the start'; else Atomics.wait(g, 1, 0, 5); } }
+        fs.writeFileSync(d.release, by);`,
+        { eval: true, workerData: { go: go.buffer, events: path.join(dir, 'events.ndjson'), release: path.join(dir, 'release'), mark: path.join(dir, 'verdict-read') } });
       try {
         await new Promise((r, j) => { helper.once('online', r); helper.once('error', j); });
         const o = await sidelineOne(w, dir, (t) => { T = t; });
@@ -711,7 +720,10 @@ parentPort.on('message', (m) => {
         Atomics.store(go, 0, 1); Atomics.notify(go, 0);   // the exit begins: the helper's clock starts
         w.beginExit(); w.exitFlush();
         const order = evs(dir).filter((e) => e.ev === 'end' && (e.name === 'hung.json' || e.name === 'well.json')).map((e) => e.name).join(' ');
-        return { sidelined: o.sidelined, disk: fs.existsSync(o.hung) ? fs.readFileSync(o.hung, 'utf8') : null, wellDisk: fs.existsSync(well) ? fs.readFileSync(well, 'utf8') : null, order };
+        const read = { sidelined: o.sidelined, disk: fs.existsSync(o.hung) ? fs.readFileSync(o.hung, 'utf8') : null, wellDisk: fs.existsSync(well) ? fs.readFileSync(well, 'utf8') : null, order };
+        fs.writeFileSync(path.join(dir, 'verdict-read'), '1');   // THE MARK: the disk is read — only now may the hold go (an exit that waited for it was let go by a backstop)
+        const rel = path.join(dir, 'release'); for (let k = 0; k < 400 && !fs.existsSync(rel); k++) await sl(5);
+        return { ...read, releasedBy: fs.existsSync(rel) ? fs.readFileSync(rel, 'utf8') : null };
       } finally { Atomics.store(go, 0, 1); Atomics.notify(go, 0); try { fs.writeFileSync(path.join(dir, 'release'), '1'); } catch { } try { await helper.terminate(); } catch { } try { w.stop(); } catch { } }
     };
     const EXIT_FIRST = M12.load('src/store-writer.js', anchored(srcW, '    // the jobs MADE and waiting for a lane (their bytes are this turn\'s or older): written next, in the order they were made\n', '    if (exiting) for (const l of LANES) for (const side of [...(l.sidelined || [])]) { if (side.inflight) settleSide(l, side, deadline, waitedBy); }\n    // the jobs MADE and waiting for a lane (their bytes are this turn\'s or older): written next, in the order they were made\n', 'the sidelined jobs settled FIRST at the exit (7e1b1a257)'), 'exit-first');
@@ -758,6 +770,7 @@ parentPort.on('message', (m) => {
     ok(xq1.sidelined && xq1.disk === '{"hung":1}' && xq1.wellDisk === '{"well":1}' && xq1.order === 'well.json hung.json', `⑫ (q4) r8169 (1) / r8176 (1) THE EXIT WAITS FOR A SIDELINED WRITE — LAST: sidelined and held when the exit began; the healthy store's write ended first, then the sidelined one (${xq1.order}); both on disk when exitFlush returned`, xq1);
     ok(xqf.sidelined && xqf.order === 'hung.json well.json', `⑫ (q4) RED (7e1b1a257: the sidelined job settled FIRST): the healthy store's exit write waited behind the held one (${xqf.order})`, xqf);
     ok(xq0.sidelined && xq0.disk === null, `⑫ (q4) RED (267f627f1: the exit blind to a sidelined write): not on disk when exitFlush returned`, xq0);
+    ok(xq1.sidelined && xq1.disk === '{"hung":1}' && xq1.releasedBy !== 'the mark', `⑫ (q4) CONTROL of that red (主开发 r11502): the same scene and the same release over the product as it stands — the held store's bytes on disk when exitFlush returned; the exit waited for the held job, so its hold went by ${xq1.releasedBy}, never by the mark the scene writes after its read`, xq1);
     ok(fq1.sidelined && fq1.unlinked && !fq1.there, `⑫ (q5) r8169 (2) A FORGOTTEN STORE's SIDELINED WRITE: it landed and its file went again (unlinked ${fq1.unlinked}; there ${fq1.there})`, fq1);
     ok(fq0.sidelined && !fq0.unlinked && fq0.there, `⑫ (q5) RED (267f627f1): the landed write left the file its owner removed (there ${fq0.there})`, fq0);
     ok(eq1.landedFirst && eq1.left === 0 && eq1.said === 0, `⑫ (q6) r8169 (3) A JOB THAT ALREADY ENDED: settled from the lane's cells, never sidelined (said ${eq1.said})`, eq1);
