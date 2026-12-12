@@ -19,6 +19,11 @@ import { createRequire } from 'node:module';
 import { freePort, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the starts' own temp folder
+// B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-feed-miss-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
 const VNC_ENV = await vncEnv();
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -52,7 +57,8 @@ function tree(tag, sha = null) {
   return { wt, home };
 }
 async function boot(t, port) {
-  const srv = spawn(process.execPath, ['server.js'], { cwd: t.wt, stdio: 'ignore', env: { ...process.env, ...VNC_ENV, PORT: String(port), HOME: t.home, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANNELS_FAKE: '1', VIBESPACE_CHANNELS_FAKE_CONVS: '3', VIBESPACE_CHANNELS_FAKE_FEED: '1', VIBESPACE_INTEGRATION_FAKE_APIKEY: 'fake_feed_miss' } });
+  // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
+  const srv = spawn(process.execPath, ['server.js'], { cwd: t.wt, stdio: 'ignore', env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(port), HOME: t.home, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANNELS_FAKE: '1', VIBESPACE_CHANNELS_FAKE_CONVS: '3', VIBESPACE_CHANNELS_FAKE_FEED: '1', VIBESPACE_INTEGRATION_FAKE_APIKEY: 'fake_feed_miss' } });
   procs.push(srv); srv.startedAt = Date.now();   // r10444: a pass of THIS server is one written after its start
   for (let i = 0; i < 160; i++) { try { await fetch(`http://127.0.0.1:${port}/api/home`); return srv; } catch { await sleep(250); } }
   return null;
@@ -92,7 +98,8 @@ const NEW = (f) => ({ ...OLD(f), mode: 'measuring', lastFlip: null, measureRev: 
 const CDP_PORT = await freePort();
 const chromeDir = scratch('feed-miss-chrome');
 roots.push(chromeDir);
-const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1400,1000', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore' });
+// B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
+const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1400,1000', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
 procs.push(chrome);
 const WebSocket = require('ws');
 let chromeUp = false;
