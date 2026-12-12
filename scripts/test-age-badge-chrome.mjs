@@ -22,6 +22,11 @@ import { createRequire } from 'node:module';
 import { freePort, ONBOARDED_SOURCE, CHROME_QUIET } from './scratch.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 5 (主开发 r11406, lane bl-ci): THE ONE SCRUB of this suite's browser start
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 5 (主开发 r11406, lane bl-ci): the start's own temp folder
+// B-1279 slice 5 (主开发 r11406, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-age-badge-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
@@ -75,7 +80,10 @@ window.ready = true;`;
   const ORIGIN = 'http://127.0.0.1:' + srv.address().port;
   const launch = async (face) => {
     const home = path.join(dir, 'home-' + face); fs.mkdirSync(home, { recursive: true });
-    const env = { ...process.env, HOME: home }; delete env.DISPLAY; delete env.WAYLAND_DISPLAY; delete env.DBUS_SESSION_BUS_ADDRESS;
+    // B-1279 slice 5 (主开发 r11406, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder; the scrub drops
+    // the session names (DISPLAY, WAYLAND_DISPLAY, the bus), so the suite's own deletes went. Still carried after it:
+    // HOME (the face's own home in its folder) and, on the runner's face, FONTCONFIG_FILE (set below: that face's fonts)
+    const env = { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: home };
     if (face === 'runner') { // the hosted runner's face: dejavu + liberation + opentype/noto (+ emoji) — runner-repro's FONTCONFIG_FILE
       const emoji = path.join(home, 'emoji'); fs.mkdirSync(emoji); try { fs.symlinkSync('/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf', path.join(emoji, 'NotoColorEmoji.ttf')); } catch { }
       const fc = path.join(home, 'fonts.conf'); fs.writeFileSync(fc, `<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>/usr/share/fonts/truetype/dejavu</dir><dir>/usr/share/fonts/truetype/liberation</dir><dir>/usr/share/fonts/opentype/noto</dir><dir>${emoji}</dir><cachedir>${path.join(home, 'fc')}</cachedir><include ignore_missing="yes">/etc/fonts/conf.d</include></fontconfig>`);

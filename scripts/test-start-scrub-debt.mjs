@@ -96,6 +96,7 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
     [97, 56, 97],   // 2026-12-10, lane bl-ci, 主开发 r11149: slice 3 — the twenty-two suites whose one Chrome start is a direct spawn handed { ...process.env, HOME: chromeHome }, each now handed driverEnv (the one scrub, runnerNames off) with its suite's own temp folder; their rows gone (22 rows, 0 hub, 22 Chrome)
     [85, 53, 85, { move: 'r11270', to: 'bl-vault' }],   // 2026-12-11, lane bl-ci, 主开发 r11270: twelve rows move to lane bl-vault's new block, every count as it stood (12 rows, 3 hub, 12 Chrome) — a MOVE, named on both lanes' entries
     [67, 53, 67],   // 2026-12-11, lane bl-ci, 主开发 r11298: slice 4 — the eighteen suites whose one Chrome start is a direct spawn handed no env (the whole process env inherited), each now handed driverEnv (the one scrub, runnerNames off) with its suite's own temp folder; their rows gone (18 rows, 0 hub, 18 Chrome)
+    [61, 53, 61],   // 2026-12-12, lane bl-ci, 主开发 r11406: slice 5 — the six suites whose one Chrome start is handed a NAMED env by shorthand, built from the whole process env, now built on driverEnv (the one scrub, runnerNames off) with its suite's own temp folder; HOME, XDG_RUNTIME_DIR and one face's FONTCONFIG_FILE still set after it; their rows gone (6 rows, 0 hub, 6 Chrome)
   ]),
   'bl-tests-a': Object.freeze([
     [35, 72, 55],   // 2026-12-06, set by lane bl-ci for lane bl-tests-a, 主开发 r9477: the lane's first entry
