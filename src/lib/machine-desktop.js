@@ -213,9 +213,10 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
     }
   }
   app._hideWelcome?.();
-  const machine = nameOf(m);
+  let machine = nameOf(m);
   const winInfo = app.wm.createWindow({ title: t('{machine} — its desktop', { machine }), type: 'machine-desktop', ...(syncId ? { syncId } : {}) });
   winInfo._machineDesktop = m.hostId;
+  winInfo._onHostRenamed = (r) => { if (r.hostId !== m.hostId) return; machine = r.to; drawTitle(); };   // the machine rename's follow (主开发 r11541 G5): its title reads the new name
   winInfo._desktopMode = mode;
   winInfo._desktopDisplay = mode === 'windows' && askedDisplay != null ? String(askedDisplay) : null;
   const c = winInfo.content;

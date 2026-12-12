@@ -2167,7 +2167,7 @@ console.log('§U1 the folder sets keyed by the machine\'s id (src/user-state-ops
   const r = UO.parseRequest([{ batch: 'oldpage:1', age: 0, ops: [{ key: 'archivedFolders', item: 'host-ab12::Mac: /work/x', value: false }, { key: 'archivedSessions', item: 'claude:s1', value: true }] }]);
   ok(!r.error && r.list[0].ops[0].item === 'host-ab12::/work/x' && r.list[0].ops[1].item === 'claude:s1', 'U1: the ops parser turns an archived folder\'s OLD item into the new key; no other op is touched', { list: r.list });
   const UOSRC = fs.readFileSync(path.join(REPO, 'src/user-state-ops.js'), 'utf8');
-  const KEEP = "    const kept = problem ? [] : ops.map((op) => (op && op.key === 'archivedFolders' && typeof op.item === 'string' && folderSetKey(op.item) !== op.item ? { ...op, item: folderSetKey(op.item) } : op));\n";
+  const KEEP = "    const kept = problem ? [] : ops.map((op) => (op && op.key === 'archivedFolders' && typeof op.item === 'string' && folderSetKey(op.item, nameOf) !== op.item ? { ...op, item: folderSetKey(op.item, nameOf) } : op));\n";
   ok(UOSRC.split(KEEP).length === 2, 'CONTROL scope: the parser\'s turn of an old item is present once');
   const RU = require(MC.write('src/user-state-ops.js', anchored(UOSRC, KEEP, '    const kept = problem ? [] : ops;\n', 'the parser keeps an old item'), 'u1-nokeep'));
   const rr = RU.parseRequest([{ batch: 'oldpage:1', age: 0, ops: [{ key: 'archivedFolders', item: 'host-ab12::Mac: /work/x', value: false }] }]);
@@ -2199,6 +2199,21 @@ console.log('§U1 the folder sets keyed by the machine\'s id (src/user-state-ops
   const moved = UO.turnFoldKeys(fset, [{ id: 'host-ab12', name: 'Mac' }, { id: 'host-w', name: 'Win' }]);
   ok(moved === 2 && fset.has('host-ab12::/w') && fset.has('host-w::C:\\p') && fset.has('/local') && fset.has('host-q::/kept') && fset.size === 4, 'F6: THE PAGE\'s fold-key turn itself moves its old keys by the machines list (a Windows one too), the rest kept', [...fset]);
   ok(SB.includes('turnFoldKeys(this._collapsedFolders, hosts) + turnFoldKeys(this._expandedFolders, hosts)'), 'F6: _moveFoldKeys IS that turn');
+  // ITS FOLLOW of unit two (主开发 r11541 G9): the two legs the round asked reds for — a bare row's GROUP and the Recent zone's CALLS
+  const GRP = "function folderGroupOf(host, cwd, name = null) { return host && hasHostLabel(cwd, name) ? folderKeyOf(host, cwd, name) : (String(cwd == null ? '' : cwd) || '/unknown'); }\n";
+  ok(UOSRC.split(GRP).length === 2, 'CONTROL scope: the folder group rule is present once');
+  const RG = require(MC.write('src/user-state-ops.js', anchored(UOSRC, GRP, "function folderGroupOf(host, cwd, name = null) { return host ? folderKeyOf(host, cwd, name) : (String(cwd == null ? '' : cwd) || '/unknown'); }\n", 'unit one\'s grouping'), 'g9-group'));
+  ok(RG.folderGroupOf('host-r', '/home/u/proj') === 'host-r::/home/u/proj', 'RED (a copy with unit one\'s grouping): a BARE row of another machine is drawn in its machine\'s group, apart from the shared folder — the F3 leg goes red');
+  ok(SR.includes("const key = folderGroupOf(s.host || null, s.cwd || '/unknown', s.hostName || null);"), 'G9: the session list groups each row by THAT rule (folderGroupOf)');
+  const rl = UO.recentFolderOf('Box: /home/u/p', { host: 'host-b', hostName: 'Box' }), rb = UO.recentFolderOf('/home/u/p', { host: 'host-b', hostName: 'Box' }), rh = UO.recentFolderOf('/home/u/p', null);
+  ok(rl.host === 'host-b' && rl.folder === '/home/u/p' && UO.folderKeyOf(rl.host, rl.folder) === 'host-b::/home/u/p' && rb.host === null && rb.folder === '/home/u/p' && rh.host === null && rh.folder === '/home/u/p',
+    'G9: the Recent zone\'s project — a LABELLED folder names its machine (its archive key holds the id), a bare one (the shared home) and a hub one are this hub\'s', { rl, rb, rh });
+  ok(SW.includes('const { host: projHost, folder: projFolder } = recentFolderOf(cwd, list[0]);'), 'G9: the Recent zone asks THAT helper, and its three calls pass its machine (below)');
+  const RFO = "function recentFolderOf(cwd, row) { const r = row || {}; return { host: r.host && hasHostLabel(cwd, r.hostName) ? r.host : null, folder: bareFolder(cwd, r.hostName || null) }; }\n";
+  ok(UOSRC.split(RFO).length === 2, 'CONTROL scope: the Recent zone\'s project helper is present once');
+  const RR9 = require(MC.write('src/user-state-ops.js', anchored(UOSRC, RFO, "function recentFolderOf(cwd, row) { return { host: null, folder: cwd }; }\n", 'unit one\'s calls'), 'g9-recent'));
+  const rr9 = RR9.recentFolderOf('Box: /home/u/p', { host: 'host-b', hostName: 'Box' });
+  ok(UO.folderKeyOf(rr9.host, rr9.folder) === '/home/u/p', 'RED (a copy with unit one\'s calls — no machine): a labelled row of another machine reads and writes THIS hub\'s own folder\'s mark — the leg above goes red', rr9);
   ok(SW.includes('this.isFolderArchived(projFolder, projHost)') && SW.includes('this.unarchiveProject(projFolder, projHost)') && SW.includes('this.archiveProject(projFolder, targets, projHost)'), 'F4: the Recent zone\'s folder calls name their machine (a labelled row never reads or writes this hub\'s own folder\'s mark)');
   // F5: a turned item keeps its fact; a batch's digest is the page's own ops
   const fslot = (item) => 'f\t' + item.length + ':' + item;

@@ -80,9 +80,11 @@ export function openMachineApp(app, m, { cmd = '', name = '', track = {}, view: 
   const id = machineDesktopId(m && m.hostId);
   if (!id) return null;
   app._hideWelcome?.();
-  const machine = nameOf(m);
+  let machine = nameOf(m);
   const winInfo = app.wm.createWindow({ title: t('{app} on {machine}', { app: name || appNameOf(cmd) || t('An app'), machine }), type: 'machine-app' });
   winInfo._machineApp = m.hostId;
+  // the machine rename's follow (主开发 r11541 G5): the title (and every later one) reads the machine's new name at a rename
+  winInfo._onHostRenamed = (r) => { if (r.hostId !== m.hostId) return; machine = r.to; app.wm.setTitle(winInfo.id, t('{app} on {machine}', { app: lastTitle || name || appNameOf(cmd) || t('An app'), machine })); };
   const c = winInfo.content;
   c.style.display = 'flex'; c.style.flexDirection = 'column';
   c.classList.add('machine-app');
@@ -257,10 +259,11 @@ export function lockedText(p) {
 export function openWindowStream(app, m, row, { fp16 = false, openDesktop = null } = {}) {
   if (!machineDesktopId(m && m.hostId) || !row || !row.id) return null;
   app._hideWelcome?.();
-  const machine = nameOf(m);
+  let machine = nameOf(m);
   let title = String(row.title || '') || t('A window');
   const winInfo = app.wm.createWindow({ title: t('{app} on {machine}', { app: title, machine }), type: 'machine-app' });
   winInfo._machineApp = m.hostId; winInfo._windowStream = String(row.id);
+  winInfo._onHostRenamed = (r) => { if (r.hostId !== m.hostId) return; machine = r.to; app.wm.setTitle(winInfo.id, t('{app} on {machine}', { app: title, machine })); };   // the machine rename's follow (G5)
   const c = winInfo.content;
   c.style.display = 'flex'; c.style.flexDirection = 'column';
   c.classList.add('machine-app', 'machine-window-stream');

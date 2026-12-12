@@ -727,9 +727,9 @@ function transferCardText(rec, { machine = '' } = {}) {
 
 // ── machines ────────────────────────────────────────────────────────────────
 /**
- * A machine ref (id / exact name / unique name-or-id substring; case-insensitive) over `hosts` (the list the
+ * A machine ref (id / exact name / an exact FORMER name — refused `renamed` — / unique name-or-id substring; case-insensitive) over `hosts` (the list the
  * caller hands in — every machine for a named ref, so a refusal can name the GRANT; the machines open to the
- * caller for a bare one). → `{ok: true, host}` | `{ok: false, code: 'no_machine'|'ambiguous'|'no_exits', error}`.
+ * caller for a bare one). → `{ok: true, host}` | `{ok: false, code: 'no_machine'|'ambiguous'|'no_exits'|'renamed', error}`.
  */
 function resolveMachine(ref, hosts) {
   const all = (Array.isArray(hosts) ? hosts : []).filter((h) => h && h.id);
@@ -742,22 +742,25 @@ function resolveMachine(ref, hosts) {
   const r = String(ref).toLowerCase();
   let m = all.find((h) => h.id === ref) || all.find((h) => nameOf(h).toLowerCase() === r);
   if (m) return { ok: true, host: m };
+  // the machine rename (主开发 r11346 U2; its follow G1, r11541): an exact FORMER name is refused BY NAME with the new one BEFORE the
+  // part match — an old name that is a part of another machine's name never reaches that other machine (a machine that TAKES the
+  // old name later holds it as its current name: the exact match above wins, and its former holder dropped it at that rename)
+  const held = formerHoldersOf(ref, all), was = held.length === 1 ? held[0] : null;
+  if (was) return refuse('renamed', { error: `"${String(ref).slice(0, 60)}" was renamed to "${nameOf(was)}" — name it "${nameOf(was)}" (or its id ${was.id})`, renamedTo: nameOf(was), hostId: was.id });
+  if (held.length > 1) return refuse('ambiguous', { error: `"${String(ref).slice(0, 60)}" is a former name of ${held.length} machines — name one: ${held.map(nameOf).join(', ')}` });
   const subs = all.filter((h) => nameOf(h).toLowerCase().includes(r) || String(h.id).toLowerCase().includes(r));
   if (subs.length === 1) return { ok: true, host: subs[0] };
   if (subs.length > 1) return refuse('ambiguous', { error: `"${String(ref).slice(0, 60)}" matches ${subs.length} machines — be more specific: ${subs.map(nameOf).join(', ')}` });
-  // the machine rename (主开发 r11346 U2): a FORMER name is refused BY NAME with the new one — never resolved silently (a new machine
-  // may take the old name later: then the current name above wins)
-  const was = renamedFrom(ref, all);
-  if (was) return refuse('renamed', { error: `"${String(ref).slice(0, 60)}" was renamed to "${nameOf(was)}" — name it "${nameOf(was)}" (or its id ${was.id})`, renamedTo: nameOf(was), hostId: was.id });
   return refuse('no_machine', { error: `no machine matches "${String(ref).slice(0, 60)}"` });
 }
-/** the machine rename (U2): the ONE machine whose former names hold `ref` (case-insensitive), or null — several ⇒ null (said as no match) */
-function renamedFrom(ref, hosts) {
+/** the machine rename (U2): EVERY machine whose former names hold `ref` exactly (case-insensitive) */
+function formerHoldersOf(ref, hosts) {
   const r = String(ref == null ? '' : ref).toLowerCase();
-  if (!r) return null;
-  const hit = (Array.isArray(hosts) ? hosts : []).filter((h) => h && h.id && Array.isArray(h.renamedFrom) && h.renamedFrom.some((f) => f && String(f.name || '').toLowerCase() === r));
-  return hit.length === 1 ? hit[0] : null;
+  if (!r) return [];
+  return (Array.isArray(hosts) ? hosts : []).filter((h) => h && h.id && Array.isArray(h.renamedFrom) && h.renamedFrom.some((f) => f && String(f.name || '').toLowerCase() === r));
 }
+/** the machine rename (U2): the ONE machine whose former names hold `ref` (case-insensitive), or null — several ⇒ null */
+function renamedFrom(ref, hosts) { const hit = formerHoldersOf(ref, hosts); return hit.length === 1 ? hit[0] : null; }
 
 // ── words ───────────────────────────────────────────────────────────────────
 const q = (s) => `"${String(s == null ? '' : s).slice(0, 60)}"`;

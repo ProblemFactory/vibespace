@@ -262,7 +262,12 @@ console.log('askState · answerVerdict · runRecord · resolveMachine');
   const HT = [{ id: 'host-1', name: 'Work Mac', renamedFrom: [{ name: 'Macbook', at: 1 }] }, { id: 'host-3', name: 'Macbook' }];
   eq(E.resolveMachine('Macbook', HT).host.id, 'host-3', 'U2: a machine that took the old name later wins (the current name before any former one)');
   const HD = [{ id: 'host-1', name: 'A', renamedFrom: [{ name: 'Old', at: 1 }] }, { id: 'host-2', name: 'B', renamedFrom: [{ name: 'old', at: 2 }] }];
-  eq(E.resolveMachine('old', HD).code, 'no_machine', 'U2: a former name two machines held is no answer of its own (no match, never a guess)');
+  eq(E.resolveMachine('old', HD).code, 'ambiguous', 'U2 / its follow G1: a former name two machines held is refused as ambiguous, naming both (never a guess)');
+  const HG = [{ id: 'host-1', name: 'Studio', renamedFrom: [{ name: 'dev', at: 1 }] }, { id: 'host-2', name: 'devbox' }];
+  ok(E.resolveMachine('dev', HG).code === 'renamed' && E.resolveMachine('DEV', HG).renamedTo === 'Studio' && E.resolveMachine('devb', HG).host.id === 'host-2',
+    'its follow G1 (r11541): an exact FORMER name is refused by name BEFORE the part match — «dev» never reaches «devbox»; a real part still matches');
+  const HO = [{ id: 'host-1', name: 'A', renamedFrom: [{ name: 'old', at: 1 }] }, { id: 'host-2', name: 'B', renamedFrom: [{ name: 'Old', at: 2 }] }, { id: 'host-3', name: 'Old server' }];
+  ok(E.resolveMachine('old', HO).code === 'ambiguous' && /former name of 2 machines/.test(E.resolveMachine('old', HO).error), 'its follow G1: a former name two machines held never falls through to a part match («Old server»)');
   eq(E.refusalText('renamed', { error: rn.error }), rn.error.slice(0, 300), 'U2: the refusal\'s words are its sentence (the agent reads the new name in it)');
 }
 console.log('THE WORDS CENSUS (poisoned names — attack 23)');

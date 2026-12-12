@@ -20,6 +20,7 @@ const path = require('path');
 const FC = require('./fd-close.js');   // B-15ac: the ONE close of a written file (a failed close said in the journal)
 const SR = require('./store-read.js'); // remainder of B-f276 (bl-jobs): a read that FAILED is no answer — held, never written over
 const HOLD = require('./store-read-hold.js');   // B-f276 family unit 2 commit 3: the kept copies' question (copiesOf)
+const MN = require('./machine-name.js');   // the machine rename's follow (主开发 r11541 G2 / G7): THE one rule of a machine's name
 const HOSTS_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v);   // hosts.json's one shape check (the start's read and the helper's)
 const READ_WAITS_MAX = 256;   // 主开发 01:20Z (4): the waits for a held hosts.json's read are BOUNDED (keyed ones replace: one a key)
 const crypto = require('crypto');
@@ -1148,7 +1149,10 @@ class HostManager {
     // referenced again. `replaces` (verifier #3): the record this one REPLACES keeps no claim on its name — the route removes it
     // once this one is saved.
     // the refusal carries a CODE (exit-routes sends it; the page words it — lane ui-language, the walk's machines-12)
-    if (this._state.hosts.some(h => h.name === rec.name && h.id !== replaces)) throw Object.assign(new Error('A host with that name exists'), { code: 'host-name-taken' });
+    // the machine rename's follow (主开发 r11541 G2 / G7): the add takes THE name rule the rename asks (src/machine-name.js — its older gap:
+    // a name holding a hidden / direction character, a slash, a back slash or a tilde came in here) and compares TAKEN folded, without case
+    { const bad = MN.nameRefusal(rec.name); if (bad && bad.code !== 'host-name-long') throw Object.assign(new Error(bad.words), { code: bad.code }); }   // (past 60: cut, as ever)
+    if (MN.takenBy(rec.name, this._state.hosts, replaces)) throw Object.assign(new Error('A host with that name exists'), { code: 'host-name-taken' });
     // Pasted/uploaded private key → stored per-host under data/ssh, 0600.
     // add() stays SYNCHRONOUS (setDialToken calls it and immediately does
     // findByDeviceId on the result), so it cannot run the ssh-keygen unlock —
@@ -1174,6 +1178,7 @@ class HostManager {
       rec.keyPath = String(keyPath);
     }
     this._state.hosts.push(rec); this._noteAdded(rec.id);
+    this._dropFormerName(rec.name, rec.id);   // the rename's follow G3: the name has a holder now
     this._save();
     return rec.id;
   }
@@ -1181,25 +1186,42 @@ class HostManager {
   /** THE MACHINE RENAME's DOOR (主开发 r11346 U2): ONE act of the store's one writer, the same for an ssh machine and a paired one.
    *  Only `name` moves — the record's id, a paired device's id, its keys, pins, mounts, grants and conversations stay (every one is
    *  keyed by the id: U1 moved the folder sets off the name). Refused, nothing changed, by name: a HELD list (hosts-unread), a machine
-   *  the list does not hold (host_not_found), an empty name (host-name-empty), one past 60 characters (host-name-long), a control
-   *  character (host-name-bad), a name ANY other record holds, ssh or paired (host-name-taken, the add's code). The old name joins the
+   *  the list does not hold (host_not_found), a name that is not text (host-name-not-text), and every refusal of THE name rule
+   *  (src/machine-name.js: empty, past 60, a control / hidden / direction character, a slash, a back slash, a tilde), a name ANY other
+   *  record holds — ssh or paired, compared without case and folded (host-name-taken, the add's code). The old name joins the
    *  record's FORMER NAMES (the last RENAMED_KEEP, with their time): the agents' resolver answers a former name by name with the new
-   *  one. The caller says it only once durable (the route's notDurable). → { changed, from, to } */
+   *  one. A name another record KEPT as a former name is taken from it (its follow G3: the person's choice; the page says whose it
+   *  was). The caller tells the pages as the add and the remove do (the route). → { changed, from, to } */
   renameMachine(id, name) {
     this._refuseIfUnread('renaming a machine');
     const h = this._state.hosts.find((x) => x.id === id);
     if (!h) throw Object.assign(new Error('host not found'), { code: 'host_not_found' });
-    const to = String(name == null ? '' : name).trim();
-    if (!to) throw Object.assign(new Error('a machine needs a name'), { code: 'host-name-empty' });
-    if ([...to].length > 60) throw Object.assign(new Error('a machine\'s name is at most 60 characters'), { code: 'host-name-long' });
-    if (/[\u0000-\u001f\u007f]/.test(to)) throw Object.assign(new Error('a machine\'s name holds no control character'), { code: 'host-name-bad' });
+    if (typeof name !== 'string') throw Object.assign(new Error('a machine\'s name is text'), { code: 'host-name-not-text' });   // its follow G6
+    const to = name.trim();
+    const bad = MN.nameRefusal(to);   // its follow G2 / G7 (r11541): THE one rule (src/machine-name.js) — hidden / direction characters, a slash, a back slash, a tilde
+    if (bad) throw Object.assign(new Error(bad.words), { code: bad.code });
     const from = String(h.name || '');
     if (to === from) return { changed: false, from, to };
-    if (this._state.hosts.some((x) => x.id !== id && x.name === to)) throw Object.assign(new Error('A host with that name exists'), { code: 'host-name-taken' });
-    h.renamedFrom = [...(Array.isArray(h.renamedFrom) ? h.renamedFrom : []).filter((f) => f && f.name !== to), ...(from ? [{ name: from, at: Date.now() }] : [])].slice(-HostManager.RENAMED_KEEP);
+    // its follow G2: taken compares WITHOUT case and after compatibility folding (the resolver matches without case) — a record's own
+    // name in another case is its own (Mac → MAC is a rename)
+    if (MN.takenBy(to, this._state.hosts, id)) throw Object.assign(new Error('A host with that name exists'), { code: 'host-name-taken' });
+    const k = MN.nameKeyOf(to);
+    h.renamedFrom = [...(Array.isArray(h.renamedFrom) ? h.renamedFrom : []).filter((f) => f && MN.nameKeyOf(f.name) !== k), ...(from ? [{ name: from, at: Date.now() }] : [])].slice(-HostManager.RENAMED_KEEP);
     h.name = to;
+    this._dropFormerName(to, id);   // its follow G3: the name has a holder now — no other record answers «renamed» for it
     this._save();
     return { changed: true, from, to };
+  }
+  /** the machine rename's follow G3 (主开发 r11541): `name` has a holder (`holderId`) — every OTHER record drops it (folded) from its former
+   *  names, so nothing answers «renamed» for a name a machine holds now. Memory only: the caller saves. */
+  _dropFormerName(name, holderId) {
+    const k = MN.nameKeyOf(name);
+    if (!k) return;
+    for (const x of this._state.hosts) {
+      if (!x || x.id === holderId || !Array.isArray(x.renamedFrom)) continue;
+      const kept = x.renamedFrom.filter((f) => !f || MN.nameKeyOf(f.name) !== k);
+      if (kept.length !== x.renamedFrom.length) x.renamedFrom = kept;
+    }
   }
 
   remove(id) {
@@ -1311,6 +1333,16 @@ class HostManager {
       if (rec.sshConfig) delete rec.sshConfig;   // B-2ca0: what ANOTHER hub's ssh config resolved is not this hub's (the SFTP road reads it)
       // its read (follow-up): the record's ID names its key file (<ssh dir>/<id>.key) and caches — only the shape this hub makes
       if (!/^host-[A-Za-z0-9_-]+$/.test(String(rec.id || ''))) { warnings.push(`${rec.name || 'a record'}: skipped — its id is not one this hub makes`); continue; }
+      // the machine rename's follow (主开发 r11541 G7): a name THE rule refuses (a control / hidden / direction character, a slash, a back
+      // slash, a tilde — src/machine-name.js) enters by no door — the record is skipped by name (rename it where it came from, or add it
+      // again here under another name); an empty or a long name is as before (its older forms)
+      { const bad = typeof rec.name === 'string' ? MN.nameRefusal(rec.name) : null; if (bad && bad.code !== 'host-name-empty' && bad.code !== 'host-name-long') { warnings.push(`the machine ${rec.id}: skipped — ${bad.words}`); continue; } }   // (named by its id: the name is what is refused)
+      // its follow G10: the FORMER names ride the record (exportBundle hands the record whole) — read as this hub keeps them: names
+      // that are text, the last RENAMED_KEEP
+      if (rec.renamedFrom !== undefined) {
+        const was = Array.isArray(rec.renamedFrom) ? rec.renamedFrom.filter((f) => f && typeof f.name === 'string' && f.name.trim() && !MN.nameRefusal(f.name)).map((f) => ({ name: f.name.trim(), at: Number(f.at) || 0 })).slice(-HostManager.RENAMED_KEEP) : [];
+        if (was.length) rec.renamedFrom = was; else delete rec.renamedFrom;
+      }
       if (rec.transport !== 'dial') {
         rec.viaConfig = rec.viaConfig === true;   // its read: a boolean, never a bundle's «yes»
         if (!rec.viaConfig) delete rec.viaConfig;
@@ -1360,6 +1392,7 @@ class HostManager {
     }
     const before = Array.isArray(this._state.hosts) ? this._state.hosts : [];
     this._state.hosts = hosts;
+    for (const r of hosts) this._dropFormerName(r.name, r.id);   // its follow G3: a name a machine holds is no other's former name
     // round wjgchwl6a (2): a machine the import DROPS is a person's removal by another door (the verdict below) — written into the removed
     // list WITH the list, before the exit lists are judged again, so no kept copy keeps its rows; a machine the import brings leaves it
     { const now = new Set(hosts.map((r) => r && String(r.id))); for (const old of before) if (old && !now.has(String(old.id))) this._noteRemoved(old.id); for (const id of now) this._noteAdded(id); }

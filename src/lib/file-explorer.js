@@ -80,6 +80,7 @@ class FileExplorer {
     this._hostSelect.innerHTML = `<option value="">${escHtml(t('Local'))}</option>`;
     this._hostSelect.onchange = () => this.setHost(this._hostSelect.value);
     this._refreshHostOptions();
+    this.winInfo._onHostRenamed = (r) => this._hostRenamed(r);   // the machine rename's follow (主开发 r11541 G5): its picker, bookmarks and title follow a rename
     this.pathInput = document.createElement('input'); this.pathInput.className = 'file-path-input';
     this._pathDrawn = '';   // what a navigation's landing last drew in the path bar (r7420 (3): _drawPath)
     this._pathCommitted = false;   // the person's text was committed (Enter, a pick, leaving the field): no longer «typing»
@@ -663,6 +664,15 @@ class FileExplorer {
   }
 
   _hostName(id) { return (this._hostNames || {})[id] || id; }
+  /** the machine rename's follow G5: a machine renamed while this window is open — its option, its bookmarks' badges and (when it is the
+   *  machine browsed) the title read the new name at once (the next navigation reads the option) */
+  _hostRenamed(r) {
+    if (!r || !r.hostId) return;
+    for (const o of this._hostSelect.options) if (o.value === r.hostId) o.textContent = r.to;
+    if (this._hostNames) this._hostNames[r.hostId] = r.to;
+    try { this._renderBookmarks(); } catch { }
+    if (this._host === r.hostId && this.currentPath) this.app.wm.setTitle(this.winInfo.id, r.to + ': ' + frontTruncate(this.currentPath));
+  }
 
   // Switch which host this explorer browses (programmatic — bookmark click,
   // remote layout sync). navigate:false skips the home load (caller navigates).

@@ -545,6 +545,10 @@ class App {
     this.ws.onGlobal((msg) => { if (msg.type === 'instance-url') setInstanceUrl(msg.status?.effectiveUrl || null); });
     this.ws.onGlobal((msg) => { if (msg.type === 'available-models-dirty') refreshAvailableModels(); }); // one signal = one re-read
     this.ws.onGlobal((msg) => { if (msg.type === 'conversation-moved') this.sidebar?.refresh?.(); }); // B-4373 slice 1a: a conversation moved to another account — every open page reads its list again (its row names the new account)
+    // THE MACHINE RENAME's follow (主开发 r11541 G5): a state change reaches every client — an open window whose TITLE carries the machine's
+    // name (an editor, a viewer, a document, the file explorer, a machine's app or desktop, a desktop app of that machine) is retitled at
+    // once by its own `_onHostRenamed({hostId, from, to})` (each window builds its own title; nothing here parses one)
+    this.ws.onGlobal((msg) => { if (msg.type === 'hosts-updated' && msg.renamed) this._hostRenamed(msg.renamed); });
     this.ws.onGlobal((msg) => { if (msg.type === 'cli-update') this._cliUpdateDone?.(msg); }); // 主开发 r5855 (4): the update door's outcome, to every open page
     this.ws.onStateChange((connected) => { if (connected) this._cliUpdateLinkBack?.(); }); // 主开发 r5907 (2): a push missed while away is read again
     this.ws.onGlobal((msg) => { if (msg.type === 'cli-copies') this._cliCopiesChanged?.(msg); }); // 主开发 r5956 (e): a copy chosen on any page, every page reads again
@@ -2817,6 +2821,12 @@ class App {
   // loaded from /api/hosts and cached (the sidebar's _hostNames is only present
   // once the Remote tab has rendered, so titles showed the raw host id).
   hostName(id) { return (this._hostNames && this._hostNames[id]) || id; }
+  /** the machine rename's follow G5: every open window that asked (`_onHostRenamed`) retitles itself; the name cache takes the new name */
+  _hostRenamed(r) {
+    if (!r || !r.hostId || typeof r.to !== 'string') return;
+    if (this._hostNames) this._hostNames[r.hostId] = r.to;
+    for (const w of this.wm?.windows?.values?.() || []) { if (w && typeof w._onHostRenamed === 'function') { try { w._onHostRenamed(r); } catch (e) { console.warn('[rename] a window was not retitled:', e && e.message); } } }
+  }
   async _ensureHostNames() {
     if (this._hostNames) return this._hostNames;
     this._hostNames = {};
@@ -2864,6 +2874,7 @@ class App {
     const openSpec = opts._tempFile ? undefined : { action: opts.view ? 'openFile' : 'openEditor', path: filePath, name: fileName, ...(opts.host ? { host: opts.host } : {}) };
     const winInfo = this.wm.createWindow({ title, type: 'editor', syncId: opts.syncId, openSpec, intoChain: opts.intoChain, quiet: !!opts.quiet });
     if (opts.host && !opts._tempFile) this._ensureHostNames().then(() => { try { this.wm.setTitle(winInfo.id, this.hostName(opts.host) + ': ' + frontTruncate(filePath)); } catch {} });
+    if (opts.host && !opts._tempFile) winInfo._onHostRenamed = (r) => { if (r.hostId === opts.host) this.wm.setTitle(winInfo.id, r.to + ': ' + frontTruncate(filePath)); };   // the rename's follow G5
     winInfo._filePath = filePath; winInfo._fileName = fileName;
     new CodeEditor(winInfo, filePath, fileName, this, opts);
     winInfo.onClose = () => {

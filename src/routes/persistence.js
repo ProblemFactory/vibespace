@@ -1245,10 +1245,32 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const keys = Array.isArray(st && st.archivedFolders) ? st.archivedFolders : [];
     const moved = _userStateTurnedAtRead;
     if (!moved) return resolve({ keys: keys.length, moved: 0 });
+    // its follow G9 (主开发 r11541): a rewrite that THREW at the call left nothing owed to the writer — after() would answer «landed» over a
+    // file that never took it; recorded only once a rewrite of the turned keys really is on disk (the next start's read tries it again)
+    if (_userStateRewriteFailed) return reject(Object.assign(new Error('user-state.json: the turned folder keys could not be written — not recorded; tried again at the next start'), { code: 'not-landed' }));
     // the read turned them in memory and handed its own rewrite to the ONE writer (no slot changed by an act: no fact moves as «now», F5);
     // the run is recorded only once that version LANDED — a write that fails there REJECTS (nothing recorded; the next start runs it again)
     userStateHold.after((ok) => (ok ? resolve({ keys: keys.length, moved }) : reject(Object.assign(new Error('user-state.json: the turned folder keys are not on disk yet — not recorded; tried again at the next start'), { code: 'not-landed' }))));
   });
+
+  /** the rename's follow G8 (主开发 r11541): the START's read runs before the machines list is built (server.js makes it later), so its
+   *  turn took a label off by the RULE alone — a name the rule cannot strip kept its key's old form until the first write. Once the list
+   *  is KNOWN (server.js: hosts.whenRead) the archived list is turned ONCE MORE by the exact names, as the read itself turns: in memory,
+   *  each turned key KEEPING its fact, and the rewrite written AT THE CALL like the read's own (the boot's one-time migrations read the
+   *  file after it); no slot changed by an act — no new number, nothing told. Held ⇒ nothing (the lift's read, after the list, turns
+   *  them). → how many keys it turned */
+  router.turnFolderSetsByNames = () => {
+    let st; try { st = readUserState(); } catch { return 0; }
+    const turned = UO.folderTurnsOf(st && st.archivedFolders, hostNameOf);
+    if (!turned.length) return 0;
+    const d = _userStateFacts.draft(); UO.moveFolderFacts(d, turned); _userStateFacts.commit(d);
+    const next = { ...st, archivedFolders: [...new Set(st.archivedFolders.filter((x) => typeof x === 'string' && x).map((k) => UO.folderSetKey(k, hostNameOf)))] };
+    _userStateCache = next; _userStateLandedSt = next;
+    _userStateTurnedAtRead += turned.length;   // the one-shot move (G9) waits for this rewrite too
+    rewriteCacheAtCall();   // the read's own write, at the call
+    try { userStateHold.set(next); } catch { /* not held here */ }
+    return turned.length;
+  };
 
   // ── Bookmarks ──
   const BOOKMARKS_FILE = path.join(dataDir, 'bookmarks.json');
@@ -1620,6 +1642,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   }
 
   let _userStateTurnedAtRead = 0;   // the rename U1's follow (F2): how many old-form folder keys the last whole read turned
+  let _userStateRewriteFailed = false;   // the rename's follow G9 (r11541): the read's own rewrite THREW (a data folder that refuses it) — the move is not on disk
   function readUserState() {
     if (_userStateCache) return _userStateCache;
     // lane sidebar-echo-order r7, C2 — NOTHING ON THE READ PATH REPLACES WHAT WAS READ: a state read whole is the state served; the
@@ -1647,11 +1670,20 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       // B-0248 (c): THE READ'S OWN REWRITE STAYS AT THE CALL (the queued-write class): the boot's one-time migrations read
       // user-state.json FROM DISK after this start read (src/server/migrations.js — the archived list leaves its groups, recorded as
       // done once), so the file they read is the one this read made — never one still owed to the writer
-      try { userStateHold.write(_userStateCache, userStateText(_userStateCache)); }
-      catch (e) { if (!_userStateReadOnlySaid) { _userStateReadOnlySaid = true; console.warn('[user-state] the normalized state could not be written back — it is served as read:', (e && (e.code || e.message)) || e); } }
+      rewriteCacheAtCall();
     }
     try { userStateHold.set(_userStateCache); } catch { /* not held here */ }   // (the hold keeps the list in memory, never a second copy of what was read)
     return _userStateCache;
+  }
+  /** THE READ'S OWN REWRITE, AT THE CALL (B-0248 (c), above) — the hold's ONE write door for its two callers: the read, and the machine
+   *  rename follow's turn by the machines' names (G8, turnFolderSetsByNames). A write that throws is said once and FLAGGED (G9: the
+   *  one-shot move is never recorded over a rewrite that did not land) */
+  function rewriteCacheAtCall() {
+    if (_userStateCache) {
+      _userStateRewriteFailed = false;
+      try { userStateHold.write(_userStateCache, userStateText(_userStateCache)); }
+      catch (e) { _userStateRewriteFailed = true; if (!_userStateReadOnlySaid) { _userStateReadOnlySaid = true; console.warn('[user-state] the normalized state could not be written back — it is served as read:', (e && (e.code || e.message)) || e); } }
+    }
   }
 
   /** B-0248 (c): WHAT LEAVES THE STORE IS WHAT LANDED — the readers outside the list's own doors that only SHOW or COUNT it (the
@@ -1712,17 +1744,22 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     // THE ONE PLACE every writer moves the facts (round 7): each slot whose value this write changes — by a page's op (`writers`),
     // or by a whole-key writer (an old page, desktop-app-prefs, a restore, the server's own archive / rename: no page)
     const next = normalizeUserState(data);
+    // the rename's follow G8 (主开发 r11541): a stored key the normaliser turns only NOW (a name the start's read could not take off) KEEPS
+    // its fact, as the read's turned keys do — the move laid on this write's draft, and the diff below reads the old list as turned
+    const turned = UO.folderTurnsOf(prev.archivedFolders, hostNameOf);
+    const prevT = turned.length ? { ...prev, archivedFolders: [...new Set(prev.archivedFolders.filter((x) => typeof x === 'string' && x).map((k) => UO.folderSetKey(k, hostNameOf)))] } : prev;
     next[UO.REV_KEY] = UO.revOf(prev) + 1;   // EVERY write gets the next number — whatever the body said
     const now = userStateNow();
     next[UO.CLOCK_KEY] = now;
     // the facts move for the keys this write REPLACED (a merge / applyOps keeps the others' references) — the diff costs the keys it
     // changed; the file's facts text still joins every kept fact (O(facts) — the kb's Limits row)
-    const after = { ...prev };
+    const after = { ...prevT };
     for (const k of UO.KEYS) if (!data || data[k] !== prev[k]) after[k] = next[k];
     const draft = facts || _userStateFacts.draft();
+    if (turned.length) UO.moveFolderFacts(draft, turned);   // (G8: before the diff — the turned keys are no act of «now»)
     // (round 10, MUST 3: `omits` = an old page's whole key — what it lacks is its ignorance; every other writer is an act at its time)
     const seen = {};
-    UO.moveFacts(draft, prev, after, now, decided || new Set(), writer, undefined, omits, whole ? UO.KEYS : null, maxMoves, seen);   // (an import decides every key whole, at its time)
+    UO.moveFacts(draft, prevT, after, now, decided || new Set(), writer, undefined, omits, whole ? UO.KEYS : null, maxMoves, seen);   // (an import decides every key whole, at its time)
     keptDropArchived(seen.moves);   // r11114: the kept seed's drop from the road's own change (asked first whether it is active)
     _userStateFacts.sweep(draft, now);   // a fact older than a week is dropped HERE, at most hourly (no op old enough to need it is applied)
     writeUserStateFile(next, draft);   // a refusal by name throws here, nothing moved; else the cache (THE PENDING STATE) and the facts
@@ -1801,7 +1838,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const answer = (extra = {}) => { const rev = UO.revOf(_userStateCache || readUserState()); answerAfter(userStateHold, res, () => res.json({ success: true, rev, epoch: userStateEpoch(), ...extra })); };
     if (Object.keys(whole).length) return res.status(400).json({ error: `whole top-level keys beside batches (${Object.keys(whole).slice(0, 4).join(', ')}) — whole keys go to PATCH /api/user-state`, code: 'malformed' });
     // (its body is read at most MAX_BODY_BYTES at its parser, below — round 12, law C: a header no longer decides it)
-    const r = UO.parseRequest(batches);
+    const r = UO.parseRequest(batches, { nameOf: hostNameOf });   // the rename's follow G8 (r11541): an old page's item turned by the exact name too
     if (r.error) return res.status(400).json({ error: r.error, code: r.code || 'malformed' });   // (round 9: a CODE the page words in the person's language)
     let cur;   // the facts are loaded WITH the state — the first request of a new process may be a re-send
     try { cur = readUserState(); } catch (e) { if (storeRefused(res, e)) return; throw e; }   // B-225b R4: held ⇒ refused by name, the page keeps its acts pending

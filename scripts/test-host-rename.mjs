@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 // test-host-rename — THE MACHINE RENAME's U2 (lane nl-mounts, 主开发 r11346; the owner's ask of 2026-12-12): ONE store act of a
-// machine's NAME, the person's door said only once durable, the agents' resolver and the pairing words, the page's control.
-// FAST, in-process: the REAL HostManager in a scratch dir, the REAL route handler (src/server/exit-routes.js) on a stand-in app,
-// each law with its RED (a copy through anchored()). Run: node scripts/test-host-rename.mjs
+// machine's NAME, the person's door told as the add and the remove doors tell, the agents' resolver and the pairing words, the page's
+// control; ITS FOLLOW (主开发 r11541 G1–G10): a former name before the part match through the REAL road, THE one name rule
+// (src/machine-name.js: folded taken, hidden / direction characters, no slash, back slash or tilde — at the rename, the add and the
+// import), a former name reused said and dropped, every page reading the list again, the windows retitled, the legs with their reds.
+// FAST, in-process: the REAL HostManager in a scratch dir, the REAL route handler (src/server/exit-routes.js) on a stand-in app, the
+// REAL exit proxy and MachineMounts, each law with its RED (a copy through anchored()). Run: node scripts/test-host-rename.mjs
 import './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +20,7 @@ const { ok, report } = checker();
 const MC = mutantCopies('host-rename', REPO);
 const ROOT = scratchDir('host-rename');
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
-const HOSTS_SRC = read('src/hosts.js'), ROUTES_SRC = read('src/server/exit-routes.js');
+const HOSTS_SRC = read('src/hosts.js'), ROUTES_SRC = read('src/server/exit-routes.js'), REACH_SRC = read('src/exit-reach.js'), PROXY_SRC = read('src/exit-proxy.js'), MM_SRC = read('src/machine-mounts.js'), MN_SRC = read('src/machine-name.js');
 let n = 0;
 const storeOf = (HM) => { const d = path.join(ROOT, 'h' + (++n)); fs.mkdirSync(d, { recursive: true }); return new HM({ dataDir: d }); };
 const codeOf = (fn) => { try { fn(); return null; } catch (e) { return (e && e.code) || 'threw'; } };
@@ -26,6 +29,7 @@ const holdIt = (H) => { const f = { file: 'hosts.json', code: 'EACCES', since: 1
 
 console.log('— ① the store: ONE act of a name, the same for an ssh machine and a paired one —');
 const { HostManager } = require(path.join(REPO, 'src/hosts.js'));
+const MN = require(path.join(REPO, 'src/machine-name.js'));
 {
   const hm = storeOf(HostManager);
   const a = hm.add({ name: 'Mac', user: 'u', host: 'mac.local', port: 22 });
@@ -43,20 +47,50 @@ const { HostManager } = require(path.join(REPO, 'src/hosts.js'));
     'U2: a name another record holds — an ssh one or a paired one — is refused by name (host-name-taken), nothing changed');
   ok(codeOf(() => hm.renameMachine(a, '   ')) === 'host-name-empty' && codeOf(() => hm.renameMachine(a, 'x'.repeat(61))) === 'host-name-long' && codeOf(() => hm.renameMachine(a, 'a\u0007b')) === 'host-name-bad' && codeOf(() => hm.renameMachine('host-nope', 'Q')) === 'host_not_found' && hm.get(a).name === 'Work Mac',
     'U2: an empty name, one past 60 characters, a control character, a machine the list does not hold — each refused by its code, nothing changed');
-  ok(hm.renameMachine(a, 'Work Mac').changed === false && hm.get(a).renamedFrom.length === 1, 'U2: the same name changes nothing (no former name added)');
+  // its follow G2 (r11541): TAKEN compares without case and folded; hidden and direction characters refused by name; G6: a name that is not text
+  ok(codeOf(() => hm.renameMachine(a, 'box')) === 'host-name-taken' && codeOf(() => hm.renameMachine(a, '\uff22\uff4f\uff58')) === 'host-name-taken' && codeOf(() => hm.renameMachine(a, 'GARAGE PI')) === 'host-name-taken' && hm.get(a).name === 'Work Mac',
+    'G2: «box» beside «Box», a full-width «Box», «GARAGE PI» beside «Garage Pi» — one name to a person and to the resolver: refused (host-name-taken), nothing changed');
+  ok(codeOf(() => hm.renameMachine(a, 'Lab\u202eone')) === 'host-name-hidden' && codeOf(() => hm.renameMachine(a, 'La\u200bb')) === 'host-name-hidden' && codeOf(() => hm.renameMachine(a, 'Lab\u2066x')) === 'host-name-hidden' && hm.get(a).name === 'Work Mac',
+    'G2: a direction override, a zero-width space, a direction isolate — refused by name (host-name-hidden, the house set src/hidden-chars.js), nothing changed');
+  ok(codeOf(() => hm.renameMachine(a, 42)) === 'host-name-not-text' && codeOf(() => hm.renameMachine(a, { name: 'x' })) === 'host-name-not-text' && codeOf(() => hm.renameMachine(a, ['Box'])) === 'host-name-not-text' && hm.get(a).name === 'Work Mac',
+    'G6: a name that is not text (a number, an object, a list) is refused by name (host-name-not-text) — never its String()');
+  ok(hm.renameMachine(a, 'WORK MAC').changed === true && hm.get(a).name === 'WORK MAC' && hm.renameMachine(a, 'Work Mac').changed === true, 'G2: a machine\'s OWN name in another case is its own (a rename, never «taken»)');
+  ok(hm.renameMachine(a, 'Work Mac').changed === false && hm.get(a).renamedFrom.length === 2 && hm.get(a).renamedFrom.map((f) => f.name).join() === 'Mac,WORK MAC', 'U2: the same name changes nothing (no former name added)', hm.get(a).renamedFrom);
   for (const nm of ['N1', 'N2', 'N3', 'N4', 'N5', 'N6']) hm.renameMachine(a, nm);
   ok(hm.get(a).renamedFrom.length === HostManager.RENAMED_KEEP && hm.get(a).renamedFrom[HostManager.RENAMED_KEEP - 1].name === 'N5', 'U2: the former names are bounded (the last RENAMED_KEEP)', hm.get(a).renamedFrom);
   ok((await hm.persisted()) === true && JSON.parse(fs.readFileSync(hm._file, 'utf8')).hosts.find((x) => x.id === a).name === 'N6', 'U2: the act goes through the store\'s one writer — on disk once persisted() says so');
-  const hh = storeOf(HostManager); const ha = hh.add({ name: 'Held', user: 'u', host: 'h.local', port: 22 }); holdIt(hh);
-  ok(codeOf(() => hh.renameMachine(ha, 'Other')) === 'hosts-unread' && hh._state.hosts.find((x) => x.id === ha).name === 'Held', 'U2: a HELD list refuses by name (hosts-unread) and nothing is changed in memory');
-  const TAKEN = "    if (this._state.hosts.some((x) => x.id !== id && x.name === to)) throw Object.assign(new Error('A host with that name exists'), { code: 'host-name-taken' });\n";
+  // G6: a HELD list — refused by name, nothing in memory AND the FILE's bytes unchanged (RED: a copy without the refusal)
+  const heldLife = async (HM) => {
+    const hh = storeOf(HM); const ha = hh.add({ name: 'Held', user: 'u', host: 'h.local', port: 22 }); await hh.persisted();
+    const bytes = fs.readFileSync(hh._file, 'utf8'); holdIt(hh);
+    const code = codeOf(() => hh.renameMachine(ha, 'Other'));
+    await new Promise((r) => setTimeout(r, 50));
+    return { code, name: hh._state.hosts.find((x) => x.id === ha).name, same: fs.readFileSync(hh._file, 'utf8') === bytes };
+  };
+  const hl = await heldLife(HostManager);
+  ok(hl.code === 'hosts-unread' && hl.name === 'Held' && hl.same, 'U2 / G6: a HELD list refuses by name (hosts-unread) — nothing changed in memory and the file\'s bytes unchanged', hl);
+  const REFUSE = "    this._refuseIfUnread('renaming a machine');\n";
+  ok(HOSTS_SRC.split(REFUSE).length === 2, 'CONTROL scope: the rename\'s held refusal is present once');
+  const hlr = await heldLife(require(MC.write('src/hosts.js', anchored(HOSTS_SRC, REFUSE, '', 'the rename over a held list'), 'held-on')).HostManager);
+  ok(hlr.code === null && hlr.name === 'Other', 'RED (a copy without the refusal): a held list takes the rename in memory — the leg above goes red (the file is kept by the store\'s own hold too)', hlr);
+  // G6: every other field byte-equal after a rename (RED: a copy that REBUILDS the record)
+  const REBUILD = "    h.name = to;\n";
+  ok(HOSTS_SRC.split(REBUILD).length === 2, 'CONTROL scope: the rename moves the name field alone, once');
+  const RB = require(MC.write('src/hosts.js', anchored(HOSTS_SRC, REBUILD, "    { const keep = { id: h.id, name: to, user: h.user, host: h.host, port: h.port, transport: h.transport, deviceId: h.deviceId, renamedFrom: h.renamedFrom }; for (const k of Object.keys(h)) delete h[k]; Object.assign(h, keep); }\n", 'the record rebuilt'), 'rebuilt')).HostManager;
+  const hb = storeOf(RB); const b1 = hb.add({ name: 'Keep', user: 'u', host: 'k.local', port: 22 }); const bBefore = without(hb.get(b1)); hb.renameMachine(b1, 'Kept');
+  ok(without(hb.get(b1)) !== bBefore, 'RED (a copy that rebuilds the record): a field is lost — the byte-equal legs above go red', { before: bBefore, after: without(hb.get(b1)) });
+  const TAKEN = "    if (MN.takenBy(to, this._state.hosts, id)) throw Object.assign(new Error('A host with that name exists'), { code: 'host-name-taken' });\n";
   ok(HOSTS_SRC.split(TAKEN).length === 2, 'CONTROL scope: the taken check is present once');
   const RH = require(MC.write('src/hosts.js', anchored(HOSTS_SRC, TAKEN, '', 'the rename takes a taken name'), 'no-taken')).HostManager;
   const hr = storeOf(RH); const r1 = hr.add({ name: 'One', user: 'u', host: 'one.local', port: 22 }); hr.add({ name: 'Two', user: 'u', host: 'two.local', port: 22 });
   ok(codeOf(() => hr.renameMachine(r1, 'Two')) === null, 'RED (a copy without the taken check): two machines end with one name — the leg above goes red');
+  const FOLD = "function nameKeyOf(name) { return String(name == null ? '' : name).normalize('NFKC').toLowerCase().trim(); }\n";
+  ok(MN_SRC.split(FOLD).length === 2, 'CONTROL scope: the one fold of a name is present once');
+  const MNx = require(MC.write('src/machine-name.js', anchored(MN_SRC, FOLD, "function nameKeyOf(name) { return String(name == null ? '' : name).trim(); }\n", 'taken compared exactly'), 'exact'));
+  ok(MNx.takenBy('box', [{ id: 'h1', name: 'Box' }]) === null && MN.takenBy('box', [{ id: 'h1', name: 'Box' }]).id === 'h1', 'RED (a copy comparing exactly): «box» beside «Box» is allowed — the G2 leg goes red');
 }
 
-console.log('— ② the door: the person\'s, refused while held, SAID only once durable —');
+console.log('— ② the door: the person\'s, refused while held, the pages told as the add and the remove doors tell them (G4) —');
 const mount = (Routes, hm) => {
   const handlers = {}, said = [];
   const reg = (m) => (p, ...hs) => { handlers[`${m} ${p}`] = hs[hs.length - 1]; };
@@ -77,24 +111,29 @@ const Routes = require(path.join(REPO, 'src/server/exit-routes.js'));
   const said1 = R.said.find((m) => m && m.type === 'hosts-updated');
   ok(ok1.statusCode === 200 && ok1.body.changed === true && ok1.body.name === 'Work Mac' && said1 && said1.renamed && said1.renamed.hostId === a && said1.renamed.from === 'Mac' && said1.renamed.to === 'Work Mac',
     'U2: the person renames — answered once durable, and every page is told (hosts-updated with the rename)', { body: ok1.body, said: R.said });
-  // NOT durable: the change is kept and owed, NOTHING is said to the pages
-  const hn = storeOf(HostManager); const na = hn.add({ name: 'Slow', user: 'u', host: 's.local', port: 22 });
-  hn.persisted = async () => false; hn.whyNotDurable = () => ({ why: 'queued', ahead: 1 });
-  const RN = mount(Routes, hn);
-  const s1 = await RN.call({ params: { id: na }, body: { name: 'Slow Two' } });
-  ok(s1.statusCode === 503 && RN.said.length === 0, 'U2: a write not yet on disk answers the not-durable 503 and broadcasts NOTHING (said only once durable)', { status: s1.statusCode, said: RN.said });
+  // G4 (r11541): NOT durable — EXACTLY what the add and the remove doors do: the pages are told at once (the list they read again is the
+  // store's memory, which holds the change), THEN the house 503 (kept and owed, said so)
+  const slow = async (R) => { const hn = storeOf(HostManager); const na = hn.add({ name: 'Slow', user: 'u', host: 's.local', port: 22 }); hn.persisted = async () => false; hn.whyNotDurable = () => ({ why: 'queued', ahead: 1 }); const RN = mount(R, hn); const s1 = await RN.call({ params: { id: na }, body: { name: 'Slow Two' } }); return { status: s1.statusCode, told: RN.said.some((m) => m && m.type === 'hosts-updated' && m.renamed && m.renamed.to === 'Slow Two'), name: hn.get(na).name }; };
+  const sl = await slow(Routes);
+  ok(sl.status === 503 && sl.told && sl.name === 'Slow Two', 'G4: a write not yet on disk — the pages are told the rename at once and the door answers the house 503 (the change kept and owed), as the add and the remove doors do', sl);
+  const TELL = "    bcastAll({ type: 'hosts-updated' });\n    if (await notDurable(res)) return;   // B-48a4 cure\n";
+  ok(ROUTES_SRC.split(TELL).length - 1 >= 2 && /app\.post\('\/api\/hosts', [\s\S]{0,4000}?    bcastAll\(\{ type: 'hosts-updated' \}\);\n    if \(await notDurable\(res\)\) return;/.test(ROUTES_SRC) && /app\.delete\('\/api\/hosts\/:id', [\s\S]{0,600}?    bcastAll\(\{ type: 'hosts-updated' \}\);\n    if \(await notDurable\(res\)\) return;/.test(ROUTES_SRC),
+    'G4: the add and the remove doors tell the pages BEFORE the durability wait (the house form the rename takes)');
   const hh = storeOf(HostManager); const ha = hh.add({ name: 'Held', user: 'u', host: 'h.local', port: 22 }); holdIt(hh);
   const RHd = mount(Routes, hh);
   const h1 = await RHd.call({ params: { id: ha }, body: { name: 'Other' } });
   ok(h1.statusCode === 503 && h1.body.code === 'hosts-unread' && RHd.said.length === 0, 'U2: a held list refuses BEFORE anything (hosts-unread), nothing said', h1.body);
-  const ORDER = "  if (await notDurable(res)) return;   // B-48a4: the change is kept and owed — nothing is said to the pages before it is on disk\n";
-  ok(ROUTES_SRC.split(ORDER).length === 2, 'CONTROL scope: the door\'s durability wait is present once');
-  const RR = require(MC.write('src/server/exit-routes.js', anchored(ROUTES_SRC, ORDER, '', 'the door says it before it is on disk'), 'said-first'));
-  const hr = storeOf(HostManager); const ra = hr.add({ name: 'Fast', user: 'u', host: 'f.local', port: 22 });
-  hr.persisted = async () => false; hr.whyNotDurable = () => ({ why: 'queued', ahead: 1 });
-  const RX = mount(RR, hr);
-  const x1 = await RX.call({ params: { id: ra }, body: { name: 'Fast Two' } });
-  ok(RX.said.length > 0 && x1.statusCode === 200, 'RED (a copy without the wait): the pages are told a name not yet on disk — the leg above goes red', { said: RX.said });
+  const ORDER = "  try { hosts.invalidateDiscovery?.(String(req.params.id)); } catch { }\n  bcastAll({ type: 'hosts-updated', renamed: { hostId: String(req.params.id), from: r.from, to: r.to } });\n  if (await notDurable(res)) return;   // B-48a4 cure\n";
+  ok(ROUTES_SRC.split(ORDER).length === 2, 'CONTROL scope: the door tells, then waits, once');
+  const RR = require(MC.write('src/server/exit-routes.js', anchored(ROUTES_SRC, ORDER, "  if (await notDurable(res)) return;\n  try { hosts.invalidateDiscovery?.(String(req.params.id)); } catch { }\n  bcastAll({ type: 'hosts-updated', renamed: { hostId: String(req.params.id), from: r.from, to: r.to } });\n", 'unit two\'s order'), 'told-late'));
+  const slr = await slow(RR);
+  ok(slr.status === 503 && !slr.told && slr.name === 'Slow Two', 'RED (a copy in unit two\'s order): the change lives in the store\'s memory and no page is told — the leg above goes red', slr);
+  // G6: the door refuses a name that is not text; G2 / G7 refusals keep their codes at the door
+  const hx = storeOf(HostManager); const xa = hx.add({ name: 'Box', user: 'u', host: 'b.local', port: 22 }); const RXd = mount(Routes, hx);
+  const nt = await RXd.call({ params: { id: xa }, body: { name: 42 } }), no = await RXd.call({ params: { id: xa }, body: { name: { to: 'x' } } });
+  const sl2 = await RXd.call({ params: { id: xa }, body: { name: 'dev/box' } }), hd = await RXd.call({ params: { id: xa }, body: { name: 'B\u202eox' } });
+  ok(nt.statusCode === 400 && nt.body.code === 'host-name-not-text' && no.body.code === 'host-name-not-text' && sl2.statusCode === 400 && sl2.body.code === 'host-name-path' && hd.body.code === 'host-name-hidden' && RXd.said.length === 0 && hx.get(xa).name === 'Box',
+    'G6 / G7: the door refuses a name that is not text, one holding a slash, one holding a direction override — each by its code, nothing said or changed', { nt: nt.body, sl2: sl2.body, hd: hd.body });
 }
 
 console.log('— ③ the pairing words, the pull mount, the runs filter —');
@@ -104,27 +143,129 @@ console.log('— ③ the pairing words, the pull mount, the runs filter —');
   ok(v.ok === false && v.code === 'already_paired' && v.name === 'Garage Pi' && /"Garage Pi"/.test(v.error) && /renamed/.test(v.error), 'U2: a new pairing typed with a renamed device\'s old name (its device id) is refused already_paired, naming the machine as it is called now', v);
   const v0 = DF.pairRequestVerdict({ deviceId: 'pi4', expect: 'new', hosts: [{ id: 'host-dial-pi4', name: 'pi4', deviceId: 'pi4', transport: 'dial' }] });
   ok(v0.code === 'already_paired' && !v0.name && !/renamed/.test(v0.error), 'U2: …and a device never renamed reads as before');
-  const MM = read('src/machine-mounts.js');
-  ok(MM.includes("const kept = !mountpoint ? this._state.mounts.find((m) => m.dir === 'pull' && m.hostId === hostId && m.remotePath === remotePath) : null;") && MM.includes("const mp = mountpoint || (kept && kept.mountpoint) || path.join(os.homedir(), 'vibespace-machines',"),
-    'U2: an Add of a pull with no mount point first finds the machine\'s existing pull of that remote folder (by its id and the folder) — never a second mount at a renamed machine\'s new path');
-  const EP = read('src/exit-proxy.js');
-  ok(EP.includes("(refId && String(l.hostId || '') === refId)") && EP.includes('const all = this._hosts(); const hit = all.find((h) => h && h.id === machine)'), 'U2: the runs filter reads a name that names a machine NOW as its id — the lines written under a former name are found');
+  // G6: the add of a pull on the REAL MachineMounts (the road to the machine stubbed: no mount is made) — RED: a copy without the find
+  const pullLife = async (MMod, tag) => {
+    const hm = storeOf(HostManager); const id = hm.add({ name: 'Lab', user: 'u', host: 'lab.local', port: 22 });
+    const dd = path.join(ROOT, 'mm-' + tag); fs.mkdirSync(dd, { recursive: true });
+    const mm = new MMod.MachineMounts({ dataDir: dd, hosts: hm, rcloneBin: () => 'rclone', broadcast: () => { }, log: () => { } }); clearInterval(mm._sweep);
+    mm._up = async () => { }; mm._realpath = async (p) => path.resolve(p); mm._resolveReals = async () => []; mm._recheckPairs = async () => { };
+    const a = await mm.mountPull(id, { remotePath: '/srv/proj' });
+    hm.renameMachine(id, 'Lab Two');
+    const b = await mm.mountPull(id, { remotePath: '/srv/proj' });
+    const pulls = mm._state.mounts.filter((m) => m.dir === 'pull' && m.hostId === id);
+    try { clearInterval(mm._sweep); } catch { }
+    return { same: a.id === b.id && a.mountpoint === b.mountpoint, count: pulls.length, mps: pulls.map((m) => path.basename(m.mountpoint)) };
+  };
+  const MMod = require(path.join(REPO, 'src/machine-mounts.js'));
+  const pl = await pullLife(MMod, 'real');
+  ok(pl.same && pl.count === 1 && pl.mps[0] === 'Lab-proj', 'U2 / G6: an Add of a pull with no mount point after a rename finds the machine\'s existing pull of that folder (by its id and the folder) — ONE record at its stored path, never a second at the new name\'s', pl);
+  const KEPT = "    const kept = !mountpoint ? this._state.mounts.find((m) => m.dir === 'pull' && m.hostId === hostId && m.remotePath === remotePath) : null;\n";
+  ok(MM_SRC.split(KEPT).length === 2, 'CONTROL scope: the pull\'s find of its record is present once');
+  const plr = await pullLife(require(MC.write('src/machine-mounts.js', anchored(MM_SRC, KEPT, '    const kept = null;\n', 'no find of the kept pull'), 'no-kept')), 'red');
+  ok(plr.count === 2 && plr.mps.includes('Lab-Two-proj'), 'RED (a copy without the find): a second record at the new name\'s place — the leg above goes red', plr);
+}
+
+console.log('— ③b the agents\' resolver: a former name before the part match, through the REAL road (G1); the runs filter (G10) —');
+{
+  const { ExitProxyManager } = require(path.join(REPO, 'src/exit-proxy.js'));
+  const GS = require(path.join(REPO, 'src/server/grants-store.js'));
+  const E = require(path.join(REPO, 'src/exit-reach.js'));
+  const hm = storeOf(HostManager);
+  const A = hm.add({ name: 'dev', user: 'u', host: 'a.local', port: 22 }), B = hm.add({ name: 'devbox', user: 'u', host: 'b.local', port: 22 });
+  hm.renameMachine(A, 'Studio');
+  const gdir = path.join(ROOT, 'grants'); fs.mkdirSync(gdir, { recursive: true });
+  const S = { name: 'agent', backend: 'claude', claudeSessionId: 'c-rename' };
+  const proxy = (EPM) => new EPM({ hosts: hm, grants: GS.create({ dataDir: gdir }), log: () => { }, sessionsMap: () => new Map([['w1', S]]) });
+  const ex = proxy(ExitProxyManager);
+  const j = ex._judge(S, 'w1', 'dev', 'use');
+  let used = null; try { await ex.use(S, 'w1', 'dev'); } catch (e) { used = e; }
+  ok(!!(j.refusal && j.refusal.code === 'renamed' && /renamed to "Studio"/.test(j.refusal.error) && used && used.code === 'renamed'),
+    'G1 (THE REAL ROAD): the hosts manager\'s own list handed to the resolver the exit proxy calls — «dev», a former name that is a PART of another machine\'s name («devbox»), is refused by name with the new one, never sent to the other machine', { refusal: j.refusal, used: used && used.code });
+  // RED 1: the old order (the part match before the former names), in a copy of the resolver
+  const i0 = REACH_SRC.indexOf('  const held = formerHoldersOf(ref, all)'), i1 = REACH_SRC.indexOf('  const subs = all.filter('), i2 = REACH_SRC.indexOf("  return refuse('no_machine'", i1);
+  const HELD = REACH_SRC.slice(i0, i1), SUBS = REACH_SRC.slice(i1, i2);
+  ok(i0 > 0 && i1 > i0 && i2 > i1 && REACH_SRC.split(HELD + SUBS).length === 2, 'CONTROL scope: the former names are asked once, right before the part match');
+  const ER = require(MC.write('src/exit-reach.js', anchored(REACH_SRC, HELD + SUBS, SUBS + HELD, 'the old order'), 'old-order'));
+  ok(ER.resolveMachine('dev', hm.list()).ok === true && ER.resolveMachine('dev', hm.list()).host.id === B, 'RED (a copy in the old order): «dev» goes silently to «devbox» — the leg above goes red');
+  // RED 2: a later projection of the list that drops the former names (in a copy of the exit proxy)
+  const LIST = '  _hosts() { try { return this.hosts.list?.() || []; } catch { return []; } }';
+  ok(PROXY_SRC.split(LIST).length === 2, 'CONTROL scope: the exit proxy reads the hosts manager\'s own list once');
+  const EPx = require(MC.write('src/exit-proxy.js', anchored(PROXY_SRC, LIST, '  _hosts() { try { return (this.hosts.list?.() || []).map((h) => ({ id: h.id, name: h.name, transport: h.transport })); } catch { return []; } }', 'a projection without the former names'), 'projected')).ExitProxyManager;
+  const jx = proxy(EPx)._judge(S, 'w1', 'dev', 'use');
+  ok(!jx.refusal && !!jx.h && jx.h.id === B, 'RED (a copy whose list drops the former names): the agent\'s «dev» reaches «devbox» — the real-road leg goes red', { refusal: jx.refusal, h: jx.h && jx.h.id });
+  // G3: the person gives the former name to another machine — it is that machine's now; the old holder drops it
+  const C = hm.add({ name: 'Bench', user: 'u', host: 'c.local', port: 22 });
+  ok(MN.formerHolderOf('dev', hm.list(), C).id === A, 'G3: the page can say whose former name «dev» is (the dialog\'s line)');
+  ok(hm.renameMachine(C, 'Dev').changed === true && !(hm.get(A).renamedFrom || []).some((f) => MN.nameKeyOf(f.name) === 'dev') && E.resolveMachine('dev', hm.list()).host.id === C,
+    'G3: a former name given to another machine is the person\'s choice (not refused) — the old holder drops it, and the resolver answers the new holder', hm.get(A).renamedFrom);
+  const addF = storeOf(HostManager); const fa = addF.add({ name: 'Old', user: 'u', host: 'o.local', port: 22 }); addF.renameMachine(fa, 'New'); addF.add({ name: 'old', user: 'u', host: 'p.local', port: 22 });
+  ok(!(addF.get(fa).renamedFrom || []).length, 'G3: …an ADD under that name takes it from the old holder too', addF.get(fa).renamedFrom);
+  // G10: the runs filter — an exact former name reads ITS machine's lines alone, never a part match into another's
+  const LINES = [{ verb: 'run', cmd: 'ls a', hostId: A, machine: 'dev', at: 1 }, { verb: 'run', cmd: 'ls b', hostId: B, machine: 'devbox', at: 2 }, { verb: 'run', cmd: 'ls a2', hostId: A, machine: 'Studio', at: 3 }];
+  const runsOf = (X) => { X.auditTail = ({ filter }) => LINES.filter(filter); return X._runs({ machine: 'dev' }).map((r) => r.hostId).sort(); };
+  const hm2 = storeOf(HostManager); const A2 = hm2.add({ name: 'dev', user: 'u', host: 'a.local', port: 22 }); hm2.add({ name: 'devbox', user: 'u', host: 'b.local', port: 22 }); hm2.renameMachine(A2, 'Studio');
+  LINES[0].hostId = LINES[2].hostId = A2; LINES[1].hostId = hm2.list().find((h) => h.name === 'devbox').id;
+  const rp = (EPM) => new EPM({ hosts: hm2, grants: GS.create({ dataDir: gdir }), log: () => { }, sessionsMap: () => new Map() });
+  const got = runsOf(rp(ExitProxyManager));
+  ok(JSON.stringify(got) === JSON.stringify([A2, A2]), 'G10: the runs filter reads an exact former name as ITS machine (its lines before and after the rename) — never another machine\'s whose name holds it', got);
+  const FORMER = "|| (!byFormer && (String(l.hostId || '') === String(machine) || String(l.machine || '').toLowerCase().includes(ref) || String(l.hostId || '').toLowerCase().includes(ref))));";
+  ok(PROXY_SRC.split(FORMER).length === 2, 'CONTROL scope: the filter\'s part match yields to a former name once');
+  const EPr = require(MC.write('src/exit-proxy.js', anchored(PROXY_SRC, FORMER, "|| String(l.hostId || '') === String(machine) || String(l.machine || '').toLowerCase().includes(ref) || String(l.hostId || '').toLowerCase().includes(ref));", 'the part match beside a former name'), 'runs-part')).ExitProxyManager;   // stale-pins: kept — the RED copy restores unit two's predicate
+  ok(runsOf(rp(EPr)).length === 3, 'RED (a copy keeping the part match): «devbox»\'s line comes back for «dev» — the leg above goes red');
 }
 
 console.log('— ④ the page: the pencil, the house dialog, every page on any tab, the words —');
 {
   const SM = read('src/lib/sidebar-mounts.js');
-  ok(SM.includes("ibtn(MI.pencil, isDial ? tr('Rename this device') : tr('Rename machine'), () => { this._renameHost(h); }),") && /async _renameHost\(h\) \{[\s\S]{0,600}showInputDialog\(\{[\s\S]{0,900}validate: \(v\) =>/.test(SM) && SM.includes("api(`/api/hosts/${encodeURIComponent(h.id)}`, { method: 'PATCH', body: JSON.stringify({ name }) })"),
+  ok(SM.includes("ibtn(MI.pencil, isDial ? tr('Rename this device') : tr('Rename machine'), () => { this._renameHost(h); }),") && /async _renameHost\(h\) \{[\s\S]{0,1400}showInputDialog\(\{[\s\S]{0,900}validate: \(v\) =>/.test(SM) && SM.includes("api(`/api/hosts/${encodeURIComponent(h.id)}`, { method: 'PATCH', body: JSON.stringify({ name }) })"),
     'U2: the machine row\'s pencil opens the house one-field dialog (no native prompt), its validate refusing inline, and calls the ONE door');
-  ok(SM.includes("if (this._activeTab !== 'mounts') { this._hostsData = null; this._ensureHostsData?.(); }") && SM.includes('if (msg.renamed) this.refresh?.();'), 'U2: every page, ON ANY TAB, reads the machines list again at a hosts change; a rename asks the session list again at once');
+  ok(SM.includes("import * as MN from '../machine-name.js';") && SM.includes('const bad = MN.nameRefusal(v);') && SM.includes('const holder = MN.takenBy(v, others);') && SM.includes('const was = MN.formerHolderOf(v, others);') && /note: \(v\) => \{ if \(MN\.nameRefusal\(v\) \|\| MN\.takenBy\(v, others\)\) return '';/.test(SM),
+    'G2 / G3 / G7: the dialog asks THE rule the store asks (src/machine-name.js — folded taken, hidden characters, no slash / back slash / tilde), and says whose former name it is in its own line (a note: OK stays)');
+  const UT = read('src/lib/utils.js');
+  ok(/note = null, kind = 'form'/.test(UT) && UT.includes("hint.setAttribute('role', 'status');") && UT.includes("body.appendChild(hint); input.addEventListener('input', noteNow); noteNow();"), 'G3: the house dialog\'s note line is said as the person types and refuses nothing (role status — the error line stays role alert)');
+  ok(SM.includes("if (msg.type === 'hosts-updated') this._hostsChanged?.(msg);"), 'U2 / G5: every page, ON ANY TAB, reads the machines list again at a hosts change (sidebar-workbench _hostsChanged)');
+  // G5 / G6: A SECOND TAB REALLY READS THE LIST AGAIN — the workbench's own methods (their text, `this` a stand-in page, fetch held by the leg)
+  const SW = read('src/lib/sidebar-workbench.js');
+  const methodOf = (src, name) => { const i = src.indexOf(`\n    ${name}(`); const j = src.indexOf('\n    },\n', i); return i > 0 && j > i ? src.slice(i + 1, j + 6) : null; };   // (the method's text, its closing brace without the comma)
+  const tabLife = (src) => {
+    const asks = [], page = { _activeTab: 'sessions', _hostsData: { hosts: [{ id: 'h1', name: 'Old' }] }, _render() { }, _moveFoldKeys() { }, refresh() { this.refreshed = (this.refreshed || 0) + 1; }, copies: [] };
+    const fetchLike = () => new Promise((res) => asks.push(res));
+    const M = new Function('fetch', `return { ${methodOf(src, '_ensureHostsData')},\n${methodOf(src, '_hostsAgain')},\n${methodOf(src, '_hostsChanged')} };`)(fetchLike);   // eslint-disable-line no-new-func — the methods' own text
+    Object.assign(page, M);
+    return { page, asks, answer: (k, name) => asks[k]({ json: () => ({ hosts: [{ id: 'h1', name }] }) }) };
+  };
+  const tick = () => new Promise((r) => setTimeout(r, 10));
+  const tab = async (src) => {
+    const T = tabLife(src);
+    T.page._hostsAgain();   // an ask already on its way (a change before the rename)
+    T.page._hostsChanged({ type: 'hosts-updated', renamed: { hostId: 'h1', from: 'Old', to: 'New' } });
+    const kept = T.page._hostsData && T.page._hostsData.hosts && T.page._hostsData.hosts[0].name;
+    T.answer(0, 'Old'); await tick(); await tick();
+    if (T.asks.length > 1) { T.answer(1, 'New'); await tick(); await tick(); }
+    return { kept, asks: T.asks.length, last: T.page._hostsData && T.page._hostsData.hosts[0].name, refreshed: T.page.refreshed || 0 };
+  };
+  const tb = await tab(SW);
+  ok(tb.kept === 'Old' && tb.asks === 2 && tb.last === 'New' && tb.refreshed === 1, 'G5 / G6: a SECOND TAB at a rename keeps its copy until the new list lands, asks AGAIN once the answer already in flight settles, and ends on the new name (the session list asked again)', tb);
+  const AGAIN = "      if (this._hostsDataLoading) this._hostsDataAgain = true; else this._ensureHostsData();\n";
+  ok(SW.split(AGAIN).length === 2, 'CONTROL scope: the ask again of an answer in flight is present once');
+  const tbr = await tab(anchored(SW, AGAIN, '      if (!this._hostsDataLoading) this._ensureHostsData();\n', 'no ask again'));
+  ok(tbr.asks === 1 && tbr.last === 'Old', 'RED (a copy that does not ask again): the answer from before the rename is cached and nothing asks again — the leg above goes red', tbr);
+  // G5: open windows whose TITLES carry the machine's name are retitled at a rename (each builds its own title)
+  const AP = read('src/lib/app.js');
+  ok(AP.includes("this.ws.onGlobal((msg) => { if (msg.type === 'hosts-updated' && msg.renamed) this._hostRenamed(msg.renamed); });") && /_hostRenamed\(r\) \{[\s\S]{0,400}for \(const w of this\.wm\?\.windows\?\.values\?\.\(\) \|\| \[\]\) \{ if \(w && typeof w\._onHostRenamed === 'function'\)/.test(AP),
+    'G5: a rename reaches every client — the app walks its open windows and each that asked retitles itself');
+  const TITLED = { 'src/lib/app.js': 1, 'src/lib/file-viewer.js': 1, 'src/lib/doc-window.js': 1, 'src/lib/file-explorer.js': 1, 'src/lib/machine-app.js': 2, 'src/lib/machine-desktop.js': 1, 'src/lib/desktop-app-window.js': 1 };
+  const short = Object.entries(TITLED).filter(([f, n]) => (read(f).match(/_onHostRenamed = /g) || []).length < n).map(([f]) => f);
+  ok(short.length === 0 && (read('src/lib/file-viewer.js').match(/renamedTitle\(winInfo, /g) || []).length === 4, 'G5: every window that writes a machine\'s name into its title retitles at a rename — the editor, the four viewers, a document, the file explorer, a machine\'s two app windows, its desktop, a desktop app of that machine', short);
   ok(SM.includes("tr('pairing id {id}', { id: h.deviceId })") && SM.includes('isDial && h.deviceId && h.deviceId !== h.name'), 'U2: a renamed paired device shows its pairing id beside its name (the device\'s own words keep it)');
-  const KEYS = ['Rename machine', 'Rename this device', 'Rename “{name}”', 'Name (the device keeps its pairing id “{id}”)', 'Give the machine a name', 'A machine’s name is at most 60 characters', 'A machine’s name holds no control character', 'Renamed to “{name}”', 'pairing id {id}', 'The device keeps the id it was paired with; its own words say this id'];
+  const KEYS = ['Rename machine', 'Rename this device', 'Rename “{name}”', 'Name (the device keeps its pairing id “{id}”)', 'Give the machine a name', 'A machine’s name is at most 60 characters', 'A machine’s name holds no control character', 'Renamed to “{name}”', 'pairing id {id}', 'The device keeps the id it was paired with; its own words say this id',
+    'A machine’s name holds no character a person cannot see ({codes})', 'A machine’s name holds no slash, back slash or tilde', '“{name}” is a former name of “{machine}” — it becomes this machine’s name'];
   const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
   const miss = KEYS.filter((k) => !ZH.includes(`  ${JSON.stringify(k)}:`) || !JA.includes(`  ${JSON.stringify(k)}:`));
   ok(miss.length === 0, 'U2: every new word has its zh and ja row', miss);
 }
 
-console.log('— ⑤ a WINDOWS machine renamed keeps its marks; a name holding a slash (主开发 r11489, unit two) —');
+console.log('— ⑤ a WINDOWS machine renamed keeps its marks; NO name holds a slash, a back slash or a tilde (G7); the former names ride a config export (G10) —');
 {
   const UO = require(path.join(REPO, 'src/user-state-ops.js'));
   const hm = storeOf(HostManager); const w = hm.add({ name: 'Win', user: 'u', host: 'win.local', port: 22 });
@@ -136,10 +277,23 @@ console.log('— ⑤ a WINDOWS machine renamed keeps its marks; a name holding a
   const k1 = keys(row(hm.get(w).name));
   ok(JSON.stringify(k0) === JSON.stringify(k1) && k1.archived === `${w}::C:\\proj\\app` && k1.unc === `${w}::\\\\srv\\share`,
     'U2: a Windows machine renamed keeps its archived folder, its fold state and its colour — each key holds its id and the folder, never the name (a drive letter and a UNC head)', { k0, k1 });
-  // THE DOOR's RULE for a name holding a slash or a tilde (F1): ALLOWED — wherever a row is drawn the caller knows the name and takes it off exactly
-  ok(hm.renameMachine(w, 'dev/box').changed === true && hm.renameMachine(w, '~lab').changed === true, 'U2: the door takes a name holding a slash or a tilde (the exact name comes off where the caller knows it — no rule needed)');
+  // G7 (主开发 r11541): unit two's choice REVERSED — the label rule cannot strip such a name, so it enters by NO door: the rename, the add, the import
+  ok(codeOf(() => hm.renameMachine(w, 'dev/box')) === 'host-name-path' && codeOf(() => hm.renameMachine(w, 'a\\b')) === 'host-name-path' && codeOf(() => hm.renameMachine(w, '~lab')) === 'host-name-path' && hm.get(w).name === 'Win Box',
+    'G7: the rename refuses a name holding a slash, a back slash or a tilde by name (host-name-path), nothing changed');
+  ok(codeOf(() => hm.add({ name: 'dev/box', user: 'u', host: 'd.local', port: 22 })) === 'host-name-path' && codeOf(() => hm.add({ name: 'L\u202eab', user: 'u', host: 'l.local', port: 22 })) === 'host-name-hidden' && codeOf(() => hm.add({ name: 'WIN BOX', user: 'u', host: 'w2.local', port: 22 })) === 'host-name-taken' && hm.list().length === 1,
+    'G7 / G2: the ADD takes the same rule (its older gap: such a name came in here) — a slash, a direction override, a name taken in another case: refused by name, nothing added');
+  const imp = storeOf(HostManager);
+  const ir = imp.importBundle({ hosts: [{ id: 'host-aa11', name: 'dev/box', user: 'u', host: 'x.local', port: 22 }, { id: 'host-bb22', name: 'Good', user: 'u', host: 'g.local', port: 22, renamedFrom: [{ name: 'Older', at: 5 }, { name: 'a/b', at: 6 }, 'junk', { name: 7 }] }, { id: 'host-cc33', name: 'B\u2066x', user: 'u', host: 'h.local', port: 22 }] });
+  const ih = imp.list();
+  ok(ih.length === 1 && ih[0].id === 'host-bb22' && ir.warnings.some((x) => /host-aa11: skipped — .*slash/.test(x)) && ir.warnings.some((x) => /host-cc33: skipped — .*cannot see/.test(x)) && JSON.stringify(ih[0].renamedFrom) === JSON.stringify([{ name: 'Older', at: 5 }]),
+    'G7 / G10: a config IMPORT skips a record whose name the rule refuses (said by its id); the former names ride the record and are read as this hub keeps them', { warnings: ir.warnings, hosts: ih });
+  const ex = storeOf(HostManager); const ea = ex.add({ name: 'Was', user: 'u', host: 'e.local', port: 22 }); ex.renameMachine(ea, 'Is');
+  ok(ex.exportBundle().hosts.find((h) => h.id === ea).renamedFrom[0].name === 'Was', 'G10: a config EXPORT hands the record whole — its former names with it');
+  // G8's case: a record that ALREADY carries such a name (from before the doors refused one) keeps its folders' keys where the name is known
   const ks = keys(row('dev/box')), kt = keys(row('~lab'));
-  ok(ks.archived === k1.archived && kt.archived === k1.archived && ks.fold === k1.fold && kt.fold === k1.fold, 'U2: …and its folders keep their keys under that name too', { ks, kt });
+  ok(ks.archived === k1.archived && kt.archived === k1.archived && ks.fold === k1.fold && kt.fold === k1.fold, 'U2 / G8: a record that already carries such a name keeps its folders\' keys wherever its name is known (the exact name comes off)', { ks, kt });
+  ok(UO.parseRequest([{ batch: 'pgpage:9', age: 0, ops: [{ key: 'archivedFolders', item: `${w}::dev/box: /x`, value: false }] }], { nameOf: (id) => (id === w ? 'dev/box' : null) }).list[0].ops[0].item === `${w}::/x`,
+    'G8: the ops door turns an old page\'s item by the same name reader the read uses');
 }
 
 report();
