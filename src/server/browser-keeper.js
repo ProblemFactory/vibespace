@@ -1731,6 +1731,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function proveRecords({ load = false, readsOver = false } = {}) {   // load: the registry's read; readsOver: the reads' close asks (主开发 r10773 / r10783)
     if (!hub.kind) return;
     const facts = hubFactsOf(), heldNow = [], released = [], provenNow = [], changedNow = [];
+    if (load) for (const r of Object.values(reg.browsers)) if (r && r.held) heldLast.add(r.profileId);   // r11550 P2: a hold the file carried in counts as seen
     let stamped = false;
     for (const rec of Object.values(reg.browsers)) {
       if (!rec || typeof rec !== 'object' || !isLocalRec(rec)) continue;
@@ -1790,6 +1791,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       dirty = true;
       hubSay('held:' + heldNow.join(','), `${heldNow.length} browser record(s) set aside at the load (not this VibeSpace's, or not proven): ${heldNow.join(', ')} — never adopted, signalled or closed here; the person decides on each row`);
     }
+    holdsLooked();   // r11550 P2: a hold this judging lifted has its leases judged again
   }
   /** a record this hub may act on by its identity: stamped with this hub (a record set aside never) */
   const ownRec = (rec) => !!rec && !rec.held && !rec.foreign && (!hub.id || !rec.hub || rec.hub === hub.id);   // a record never judged (made after the load) is the hub's own, as the release had it
@@ -1819,6 +1821,19 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       for (const [id, k] of lockKept) if (k && k.pid === pid && String(k.start) === st) return { profileId: id, kept: k };
     }
     return null;
+  }
+  /** 主开发 r11550 P2: A HOLD THAT LIFTS has its profile's leases judged again THERE, once — the lease re-judge skips a held profile
+   *  (r11540 A3), so a grant taken away while it was held releases its lease when the hold ends. The profiles held at the last look
+   *  against the ones held now, looked at every place a hold is set or lifted (the load's judging, a door that keeps a holder, the
+   *  person's Ends, a start's lock read); each one lifted is judged in the next turn (never inside the load), still not held then */
+  const heldLast = new Set();
+  function holdsLooked() {
+    const nowHeld = new Set(Object.values(reg.browsers).filter((r) => r && r.held).map((r) => r.profileId));
+    for (const id of lockKept.keys()) nowHeld.add(id);
+    const lifted = [...heldLast].filter((id) => !nowHeld.has(id));
+    heldLast.clear(); for (const id of nowHeld) heldLast.add(id);
+    if (lifted.length) setImmediate(() => { for (const id of lifted) { if (heldFor({ profileId: id }) || !profile(id)) continue; try { rejudgeLeases(id, 'its hold ended'); } catch (e) { log.warn?.(`[browser] ${id}: its leases could not be judged again after its hold ended (${(e && e.code) || 'error'})`); } } });
+    return lifted;
   }
   // ══ THE LIST (主开发 r10248 (2)/(4), row B-456e): «Browsers VibeSpace could not prove it started» — the ONE place a person finds every
   // browser this hub could not prove its own that stands in its way or carries no hub id, each with its End by the person's own press.
@@ -1857,7 +1872,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (!hit) return { ok: false, code: 'list_changed', error: 'this list changed — nothing was ended; open it again to see what it holds now' };   // r10448 (2)
     const [k, e] = hit;
     const r = await endProcess(e.pid, e.start, { termMs: 5000, site: 'the person\'s End of a browser VibeSpace could not prove' });
-    if (r === 'ended' || r === 'gone') { unproven.delete(k); for (const [id, kk] of [...lockKept]) if (kk.pid === e.pid && String(kk.start) === String(e.start)) lockKept.delete(id); }
+    if (r === 'ended' || r === 'gone') { unproven.delete(k); for (const [id, kk] of [...lockKept]) if (kk.pid === e.pid && String(kk.start) === String(e.start)) lockKept.delete(id); holdsLooked(); }   // r11550 P2
     const said = r === 'ended' ? 'ended' : r === 'gone' ? 'it had already exited: nothing to end' : r === 'unproven' ? 'not ended: that process number now belongs to another process (its start changed)' : 'not ended: it did not exit';
     log.warn?.(`[browser] the person's End of a browser VibeSpace could not prove (${e.why || 'unproven'}): ${said}`);
     notify();
@@ -2042,6 +2057,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       if (r.held) { if (!rec.held) HMK.holdRecord(rec, { why: r.held.why, whose: r.held.whose, other: r.held.other || null, at: now() }); }
       else { if (r.hub) rec.hub = r.hub; if (wasHeld && !rec.held) released.push(profileId); }
     }
+    holdsLooked();   // 主开发 r11551: the person's answer releases the holds it ends — their leases judged again (no judging of the load follows a press)
     if (!atLoad && old && old !== s.id) for (const rec of Object.values(reg.browsers)) if (rec && rec.hub === old && !rec.held && byOwnHand(rec)) { rec.hub = s.id; delete rec.foreign; }   // the own hand, to its end: a launch since the staging
     delete reg.hubAnswer; dirty = true;
     doubtItemDone(atLoad ? (s.answer === 'copy' ? s.prior : s.id) : old);   // the question's own id (at a start hub.id is the answer's already)
@@ -2120,16 +2136,18 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // leaves it (never a second stop of a display no record holds any more)
       if (h.displaySession && h.displaySession.id) await endDisplay({ profileId, displaySession: h.displaySession }, 'the person ended its browser (it was set aside)');
       delete rec.held; rec.state = 'stopped'; rec.endedAt = rec.endedAt || now(); rec.note = O.endedNote({ why: 'the person ended it (it was set aside)', at: now() });
+      holdsLooked();   // r11550 P2: its leases judged again, once
     }
     dirty = true; commit(); notify();
     return { ok: true, ended };
   }
-  /** 主开发 r11540 A5: a held identity with NO recorded start, read at the person's End: its /proc entry by number, off the loop and
-   *  bounded — none ⇒ 'gone'; there, or not read ⇒ 'unrecorded' (it cannot be told from another program) */
+  /** 主开发 r11540 A5 / r11550 P1: a held identity with NO recorded start, read at the person's End by the house's own judge of a living
+   *  number (the facts module's pidAlive, used all over the keeper): no such process, or one that exited, is 'gone'; alive, or not
+   *  readable, is 'unrecorded' (it cannot be told from another program) — never a path of the process file system, which a system
+   *  without one would read as «gone» over a living process */
   async function numberGoneAtPress(pid) {
     if (!Number.isInteger(pid) || pid <= 1) return 'gone';
-    const r = await boundedRead(fs.promises.stat(`/proc/${pid}`));
-    return r && r.e && r.e.code === 'ENOENT' ? 'gone' : 'unrecorded';
+    return F.pidAlive(pid) ? 'unrecorded' : 'gone';
   }
   /** 主开发 r10002 (1): THE PERSON's END of a folder's refused holder — the lock read AGAIN: the same pid still holds this folder, then
    *  exactly that process, its start read again (endProcess answers 'unproven' for a number whose start changed: nothing ended) */
@@ -2142,6 +2160,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const said = r === 'ended' ? 'ended' : r === 'gone' ? 'it had already exited: nothing to end' : r === 'changed' ? 'not ended: the folder\'s lock now names another process' : r === 'unproven' ? 'not ended: that process number now belongs to another process (its start changed)' : 'not ended: it did not exit';
     if (r === 'ended' || r === 'gone') unproven.delete(`${k.pid}:${k.start}`);   // r10248 (2): the list follows the press
     log.warn?.(`[browser] ${profileId}: the person's End of the holder of its folder (pid ${k.pid}, ${k.why || 'not proven this VibeSpace\'s'}): ${said}`);
+    holdsLooked();   // r11550 P2: a kept holder ended: its profile's leases judged again, once
     notify();
     return { ok: true, ended: [{ pid: k.pid, result: r }], said };
   }
@@ -2161,6 +2180,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const whose = other || anotherId ? 'another' : v.user ? 'program' : 'unproven';
     lockKept.set(profileId, { pid: v.pid, start: fh.starttime, at: now(), why: String(v.why || ''), whose, other, dir: dir || null });
     noteUnproven({ pid: v.pid, start: fh.starttime, profileId, dir: dir || null, whose, other, why: String(v.why || ''), via: 'door' });   // r10248 (2) (a): refused and kept by a door of THIS hub
+    holdsLooked();   // r11550 P2: the hold is seen (so its lift is)
     return true;
   }
   /** the held-pending records back to their identity, then proven again under «mine» */
@@ -4749,6 +4769,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // 主开发 r10448 (4): a browser carrying ANY hub id (another's, or this one's while unsettled) is not listed here — as at the start's scan
       if (B.hubMarksOf(h.cmdline || '').length) continue;
       if (!lockKept.has(rec.profileId)) lockKept.set(rec.profileId, { pid: h.pid, start: h.starttime, at: now(), why: 'it carries this conversation\'s launch mark, but nothing proves this VibeSpace started it', whose: 'unproven', other: null, dir: (h.dirs && h.dirs[0]) || null });
+      holdsLooked();   // r11550 P2: the hold is seen (so its lift is)
       noteUnproven({ pid: h.pid, start: h.starttime, profileId: rec.profileId, mark: scanMark, dir: (h.dirs && h.dirs[0]) || null, whose: 'unproven', other: null, why: 'it carries this conversation\'s launch mark, but nothing proves this VibeSpace started it', via: 'door' });   // r10248 (2) (a): EVERY such hit is listed (not only the first a row keeps)
       const k = `${rec.profileId}|${h.pid}`;
       if (!scanSaid.has(k)) { scanSaid.add(k); log.warn?.(`[browser] ${rec.profileId}: a browser carrying this conversation's launch mark runs with no live daemon (pid ${h.pid}) — nothing proves this VibeSpace started it: left running, kept for the person's End on its row`); }
@@ -5342,6 +5363,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       else {
         // r2 M1: a rung-C/D ephemeral launches on a DIRECTORY — its lock is judged first (the keeper's own orphan ended, a stranger's refused by name)
         const lk = await clearProfileLock(p, ns, prev);
+        holdsLooked();   // r11550 P2: a start's lock read judges its holder anew — a kept holder gone is a hold lifted
         if (!lk.ok) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = lk.error; commit(); throw namedError(lk.code, lk.error, { holderPid: lk.holderPid, ...(lk.endable === true ? { endable: true } : {}), ...(lk.mine === true ? { mine: true } : {}) }); }
         stampLaunchHost(rec, prev, p.dir || null); // lane profile-lock-roll (L1): a kept directory on a rolled home carries the same stale lock
         // r4 (MAJOR 2 / LOW 3): the launch carries this conversation's MARK (the keeper's file for it, unless its pairs name
@@ -6939,6 +6961,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // then the lock's holder judged: the keeper's own orphan ended, anything else refused `profile_locked` by name
       if (reaping.has(profileId)) { try { await reaping.get(profileId); } catch { /* its own log */ } }
       const lk = await clearProfileLock(p, ns, prevRec);
+      holdsLooked();   // r11550 P2: a start's lock read judges its holder anew — a kept holder gone is a hold lifted
       if (!lk.ok) { const e = failed(lk.code, lk.error); e.holderPid = lk.holderPid; if (lk.endable === true) e.endable = true; if (lk.mine === true) e.mine = true; throw e; }
       { const gs = await geoStoreAt(p, stockEnv && stockEnv.geolocation); if (!gs.ok) throw failed('browser_place_not_held', `"${p.label}" was not started: its location setting could not be written into its browser profile — ${gs.why}; it never runs where a site could read this machine's location`); }   // B-9584 U2c: FAIL CLOSED AT THE BROWSER (the profile's own stored denial), before its Chrome starts
       stampLaunchHost(rec, prevRec, p.dir || null); // lane profile-lock-roll (L1): THIS machine's name on the record — the witness the next pod reads
@@ -7306,6 +7329,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const refused = async (code, msg, items = []) => { sayNotStarted(code, msg, items); await endDisplay(rec, 'its launch was refused'); return failed(code, msg, {}, { said: true }); };
     if (reaping.has(profileId)) { try { await reaping.get(profileId); } catch { /* its own log */ } }
     const lk = await clearProfileLock(p, ns, prevRec);
+    holdsLooked();   // r11550 P2: a start's lock read judges its holder anew — a kept holder gone is a hold lifted
     if (!lk.ok) { const e = failed(lk.code, lk.error); e.holderPid = lk.holderPid; throw e; }
     { const gs = await geoStoreAt(p, stockEnv && stockEnv.geolocation); if (!gs.ok) throw failed('browser_place_not_held', `"${p.label}" was not started: its location setting could not be written into its browser profile — ${gs.why}; it never runs where a site could read this machine's location`); }   // B-9584 U2c: FAIL CLOSED AT THE BROWSER (the profile's own stored denial), before its Chrome starts
     const so = ATL.ensureSocketDir(AT.attachSocketDir({ base: attachSocketBase || B.SOCKET_DIR_BASE, uid: typeof process.getuid === 'function' ? process.getuid() : null, profileId }));
