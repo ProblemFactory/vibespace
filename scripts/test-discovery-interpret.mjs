@@ -488,8 +488,8 @@ if (fs.existsSync('/proc/self')) {
     //    own process, the record written and the roster told. RED: the release's five tries (the witness taken out) — never adopted
     const brSrc = fs.readFileSync(REPO + '/src/server/boot-restore.js', 'utf8');
     const recapSrc = brSrc.slice(brSrc.indexOf("  // B-7e2d (主开发 r11503): ONE adoption body for the restore's two roads"), brSrc.indexOf('\n  const finish = () => {'));
-    const liftRestore = (src, deps) => new Function('activeSessions', 'writeSessionMeta', 'readSessionMeta', 'broadcastActiveSessions', 'pickCodexThreadCandidate', 'path', 'BUFFERS_DIR', 'require', 'setTimeout', src + '\nreturn { recaptureIds, adoptRestoredThread };')(
-      deps.act, deps.write, () => ({}), deps.bcast, deps.pick, path, home7, deps.req, deps.setTimeout || setTimeout);
+    const liftRestore = (src, deps) => new Function('activeSessions', 'writeSessionMeta', 'readSessionMeta', 'broadcastActiveSessions', 'pickCodexThreadCandidate', 'path', 'BUFFERS_DIR', 'require', 'setTimeout', 'patchSessionMeta', src + '\nreturn { recaptureIds, adoptRestoredThread };')(
+      deps.act, deps.write, () => ({}), deps.bcast, deps.pick, path, home7, deps.req, deps.setTimeout || setTimeout, null);   // the train's form: patchSessionMeta (r10208) — none here, so the one-read write the restore keeps for a caller with no patch
     write(9);   // the rollout exists on disk; its CLI holds it only after the restart's first prompt (go)
     const wR = wrapper('R', [rp(9)]); await sidecarOf(wR);
     const restoreScene = async (src) => {
