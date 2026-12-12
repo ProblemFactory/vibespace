@@ -439,10 +439,12 @@ try {
       // r11211 W4: THE SCHEMA SUITE's OWN ANY-RECEIVER SCAN (scripts/lib/session-writes.mjs) with the three forms more — a bracket write,
       // Object.assign, a spread; the receivers those forms meet that are no session, each with its why (an entry that meets nothing is red)
       const EXTRA = [
-        { recv: 'api', why: 'a store\'s answer object (feedback-store / feedback-forward: its _hold), not a session' },
-        { recv: 'e', why: 'an Error being thrown (conversation-deliver: _judgeThrew), not a session' },
-        { recv: 'byAccount', why: 'the usage pool\'s per-account map (its __global_codex__ key), not a session' },
-        { recv: 'setOf', why: 'the usage pool\'s per-account set map (its __global_codex__ key), not a session' },
+        // 主开发 r11372 (3): EACH ENTRY HOLDS ONLY IN THE FILE IT WAS ADDED FOR — a session bound under one of these names elsewhere is
+        // a session (its write counted, never hidden)
+        { recv: 'api', files: ['src/server/feedback-store.js', 'src/server/feedback-forward.js'], why: 'a store\'s answer object (its _hold), not a session' },
+        { recv: 'e', files: ['src/server/conversation-deliver.js'], why: 'an Error being thrown (_judgeThrew), not a session' },
+        { recv: 'byAccount', files: ['src/usage-routes.js'], why: 'the usage pool\'s per-account map (its __global_codex__ key), not a session' },
+        { recv: 'setOf', files: ['src/usage-routes.js'], why: 'the usage pool\'s per-account set map (its __global_codex__ key), not a session' },
       ];
       const scan = sessionWrites(REPO, hubFiles(REPO), { forms: 'all', extra: EXTRA });
       const deadExtra = EXTRA.filter((n) => !scan.others.has(n.recv)).map((n) => n.recv);
@@ -453,6 +455,15 @@ try {
       ok(registry.length > 200 && written.size > 150 && scan.writes.size > 40 && J(deadExtra) === '[]' && J(unclassed(noNames)) === '[]' && NO.every((r) => typeof r[1] === 'string' && r[1].length > 3) && [...noNames].every((n) => !sessRows.has(n))
          && !!pick && FIELDS.has(pick) && J(unclassed(lessOneNo)) === J([pick]),
         `every session field the code makes (${registry.length} in the registry, ${written.size} written by the tree as session.<name>, ${scan.writes.size} by the schema suite's any-receiver scan with a bracket write, Object.assign and a spread: ${FIELDS.size}) is a row (${sessRows.size}) or a «holds no card id» name with its why (${noNames.size})${unclassed(noNames).length ? ` — NEITHER: ${J(unclassed(noNames))}` : ''}; RED (the typed list without one name): it is named`, { unclassed: unclassed(noNames) });
+      // r11372 (3)'s leg: a session bound under a one-letter allowlisted name in ANOTHER file (a planted tree) is a session — its write
+      // counted; RED (the entry unscoped): it hides among the non-session receivers
+      const plant = fs.mkdtempSync(path.join(ROOT, 'sw-plant-'));
+      fs.mkdirSync(path.join(plant, 'src'), { recursive: true });
+      fs.writeFileSync(path.join(plant, 'src/elsewhere.js'), 'function f(e) { e._plantedField = 1; }\n');
+      const scoped = sessionWrites(plant, ['src/elsewhere.js'], { forms: 'all', extra: EXTRA });
+      const unscoped = sessionWrites(plant, ['src/elsewhere.js'], { forms: 'all', extra: EXTRA.map(({ files, ...n }) => n) });
+      ok(scoped.writes.has('_plantedField') && !scoped.others.has('e') && !unscoped.writes.has('_plantedField') && unscoped.others.has('e'),
+        `each non-session receiver of the derivation holds only in the file it was added for: «e._plantedField =» in another file is a session field; RED (the entry unscoped): it hides`, { scoped: [...scoped.writes.keys()], unscoped: [...unscoped.others.keys()] });
       const S2 = scene(), sb = require(path.join(REPO, 'src/server/session-brain.js')).create({ engine: {} });
       const sess = { _normalizer: S2.mm, sockName: 'w-s2', backend: 'claude', backendSessionId: SID, clients: new Map(), _normEpoch: 1 };
       const { broadcastToSession } = require(path.join(REPO, 'src/server/session-broadcast.js')).createSessionBroadcast({ log: { warn() { } } });

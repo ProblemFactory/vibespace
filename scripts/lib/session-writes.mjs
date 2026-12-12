@@ -42,6 +42,7 @@ export const NON_SESSION = [
   { recv: 'h', why: 'a workflow-watcher handle (announced-once latch) — src/server/usage-pool-engine.js' },
   { recv: 'data', why: 'the ws CREATE payload (spawn-time hints: _placementModelHint, _effOutputStyle) — it is consumed at spawn and never stored on the session' },
   { recv: 'spawnAccount', why: 'the resolved ACCOUNT record for one spawn (_hostSubReady), not a session' },
+  { recv: 'this', files: ['src/codex-session-store.js'], why: 'a class instance\'s OWN field (src/codex-session-store.js: its transcript reader and wrapper-meta classes) — a live session is a plain object, never `this`' },
   { recv: 'fresh', why: 'the helper viewer\'s VIEW being built from disk (a MessageManager, src/ws-handler.js): its _heldIds, the ids it read, goes with the view (the helper watch, 主开发 r7440), not a session' },
 ];
 
@@ -49,7 +50,8 @@ export const NON_SESSION = [
 export function sessionWrites(REPO, files, { forms = 'assign', extra = [] } = {}) {
   const writes = new Map(), others = new Map(), allow = [...NON_SESSION, ...extra];
   const note = (recv, field, f) => {
-    if (allow.some((n) => n.recv === recv)) { if (!others.has(recv)) others.set(recv, new Set()); others.get(recv).add(field); return; }
+    // 主开发 r11372 (3): an entry with `files` holds only there
+    if (allow.some((n) => n.recv === recv && (!Array.isArray(n.files) || n.files.includes(f)))) { if (!others.has(recv)) others.set(recv, new Set()); others.get(recv).add(field); return; }
     if (!writes.has(field)) writes.set(field, new Set());
     writes.get(field).add(f);
   };

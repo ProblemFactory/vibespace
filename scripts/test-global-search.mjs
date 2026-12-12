@@ -295,6 +295,12 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
   const w2red = !REDS ? null : await inflight(CAPTURED, '2');
   ok(J(w2.after) === J([`u:${U}`]) && (!REDS || (w2red.after.length === 2 && w2red.after.some((m) => /^h:/.test(m)))),
     `a move refused after the cursor was replaced is owed to the live cursor: found once (${J(w2.after)}); RED (owed to the captured cursor and the new cursor's heal left out): ${REDS ? J(w2red.after) : '(its red: the heavy twin)'}`, { w2, w2red });
+  // 主开发 r11372 (2a) — W2 ALONE: the new cursor's heal OFF in BOTH arms, so the red removes only the live-cursor line: owed to the live
+  // cursor alone, the message is found once; RED (the same copy, owed to the captured cursor): twice
+  const HEALOFF = MUT.load('src/server/search-index.js', editAnchor(O1, 'walked: new Set(), heal: true, ...(owed', 'walked: new Set(), heal: false, ...(owed', 'src/server/search-index.js'), 'rk-healoff');
+  const w2alone = await inflight(HEALOFF, '3');
+  ok(J(w2alone.after) === J([`u:${U}`]) && (!REDS || (w2red.after.length === 2 && w2red.after.some((m) => /^h:/.test(m)))),
+    `W2 alone (the heal off in both arms): owed to the live cursor, found once (${J(w2alone.after)}); RED (the same, owed to the captured cursor): ${REDS ? J(w2red.after) : '(its red: the heavy twin)'}`, { w2alone });
   // (2) A MOVE THAT FAILS IS NOT SILENT: the worker refuses the move, the next flush drops the row and sends the card again under its
   // present id; RED (the fallback left out): the hit still names the hash key
   const REFUSE = MUT.write('src/search-index-worker.js', editAnchor(W1, "function rekeyMessages({ sid, host = '', moves = [] } = {}) {\n", "function rekeyMessages({ sid, host = '', moves = [] } = {}) {\n  throw new Error('the move refused (a suite\\'s worker)');\n", 'src/search-index-worker.js'), 'rk-refuse');
@@ -317,7 +323,7 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
       CL.rekeyCard(T.s._normalizer, T.from, T.to, T.s);
       x.noteRekeys(T.s, [{ from: T.from, to: T.to }]);
       const reached = await until(() => fact(x, T), 4000);
-      return { reached, left: x.stats().movesLeft || 0, said: said.filter((l) => /let go — the old row stands until the search index is rebuilt/.test(l)), tries: T.s._searchIx.tries, owed: (T.s._searchIx.redo || []).length + (T.s._searchIx.moves || []).length };
+      return { reached, left: x.stats().movesLeft || 0, said: said.filter((l) => /let go — the old row stays while the conversation is live .* it goes at the next backfill read after the conversation ends, or at a new cursor's heal/.test(l)), tries: T.s._searchIx.tries, owed: (T.s._searchIx.redo || []).length + (T.s._searchIx.moves || []).length };
     } finally { await x.close({ final: true }); }
   };
   const capped = await ceiling(SI, '1', (x) => (x.stats().movesLeft || 0) >= 1);
@@ -325,6 +331,41 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
   const forever = !REDS ? null : await ceiling(NOCEIL, '2', (x, T) => (T.s._searchIx.tries || 0) > 7);
   ok(capped.reached && capped.left === 1 && capped.said.length === 1 && capped.owed === 0 && (!REDS || (forever.reached && forever.left === 0 && forever.owed >= 1)),
     `a worker that refuses every move and drop: asked at most five flushes in a row, then left to the backfill and said once (${J(capped.said.map((l) => l.slice(0, 60)))}); RED (no ceiling): asked again and again (${REDS ? forever.tries : '(its red: the heavy twin test-global-search-reds)'} tries, still owed)`, { capped, forever });
+  // 主开发 r11372 (2b) — THE CEILING's TWO POINTS (r11211 W3), on a worker that refuses every move and every drop: (a) a flush whose move
+  // AND fallback are both refused counts ONCE — the first move refused (one try), a second move queued before the next flush, which
+  // refuses the first's fallback and the second move: two tries, never three; (b) a move queued AFTER the let-go is still owed — at the
+  // let-go only the refused batch goes, the count starts again, and a third move queued after it is owed at its first refusal (one let
+  // go). REDS: (a) each refusal counted (three); (b) the count not started again at the let-go (the third let go at its first refusal)
+  const ceil2 = async (Mod, tag) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-rk-c2${tag}-`));
+    const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 100, workerFile: DEAF });
+    const T = typedScene(`0f5e1a00-0000-4000-8000-0000000017e${tag}`);
+    const ix = () => T.s._searchIx;
+    const owedNow = (k) => (ix().redo || []).some((m) => m.from === k) || (ix().moves || []).some((m) => m.from === k);
+    try {
+      x.noteLive(T.s);
+      await until(() => !!ix() && ix().sent.has(T.from), 3000);
+      CL.rekeyCard(T.s._normalizer, T.from, T.to, T.s);
+      x.noteRekeys(T.s, [{ from: T.from, to: T.to }]);
+      await until(() => (ix().redo || []).length === 1 && (ix().tries || 0) === 1, 3000);   // the first move refused: owed, one try
+      x.noteRekeys(T.s, [{ from: 'w-rk:h:second:1', to: 'w-rk:u:0f5e1a00-0000-4000-8000-0000000017d1' }]);   // queued before the next flush
+      await until(() => (ix().redo || []).length === 2, 3000);   // that flush refused the fallback and the second move
+      const once = ix().tries;
+      await until(() => (x.stats().movesLeft || 0) >= 1, 6000);   // the ceiling's let-go
+      const left = x.stats().movesLeft || 0;
+      const third = 'w-rk:h:third:1';
+      x.noteRekeys(T.s, [{ from: third, to: 'w-rk:u:0f5e1a00-0000-4000-8000-0000000017d2' }]);
+      await until(() => (x.stats().movesLeft || 0) > left || (ix().redo || []).some((m) => m.from === third), 3000);
+      return { once, left, after: x.stats().movesLeft || 0, thirdOwed: owedNow(third) };
+    } finally { await x.close({ final: true }); }
+  };
+  const c2 = await ceil2(SI, '1');
+  const EACHCOUNT = !REDS ? null : MUT.load('src/server/search-index.js', editAnchor(O1, '    if (flush == null || cur.failedFlush !== flush) {', '    if (true) {', 'src/server/search-index.js'), 'rk-eachcount');
+  const c2a = EACHCOUNT ? await ceil2(EACHCOUNT, '2') : null;
+  const NORESTART = !REDS ? null : MUT.load('src/server/search-index.js', editAnchor(O1, '      counts.movesLeft = (counts.movesLeft || 0) + moves.length; cur.tries = 0;', '      counts.movesLeft = (counts.movesLeft || 0) + moves.length;', 'src/server/search-index.js'), 'rk-norestart');
+  const c2b = NORESTART ? await ceil2(NORESTART, '3') : null;
+  ok(c2.once === 2 && c2.left >= 1 && c2.after === c2.left && c2.thirdOwed && (!REDS || (c2a.once === 3 && c2b.after > c2b.left)),
+    `the ceiling counts flushes: a flush refusing a move and a fallback is one try (${c2.once} after two flushes); a move queued after the let-go is owed (let go ${c2.left} → ${c2.after}, the third owed ${c2.thirdOwed}); REDS: ${REDS ? `each refusal counted ${c2a.once}; the count not started again: let go ${c2b.left} → ${c2b.after}` : '(the heavy twin)'}`, { c2, c2a, c2b });
   // (3) A BATCH THAT FAILS ACROSS A RE-KEY: the card's PRESENT id leaves «sent» (never kept as sent under the new key); RED (only the
   // captured id deleted): the new key stays «sent» and no road sends the card again
   const SLOWFAIL = MUT.write('src/search-index-worker.js', editAnchor(W1, "function appendMessages({ sid, host = '', backend = null, msgs = [] } = {}) {\n",
