@@ -29,6 +29,13 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratch, freePorts, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv, SOCKET_BASE_ENV } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts, and the name of the run's own socket folder
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): the starts' own temp folder
+import { scratchDir } from './scratch.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): the hub's own home — scripts/hub-home-census.mjs reads a scratch source by scratchDir's own name
+// B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-feedback-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
+const HUB_HOME = scratchDir('hhome-feedback-ui'); fs.chmodSync(HUB_HOME, 0o700);   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): the hub's OWN home under this suite's folder, 0700 (r11409 (2))
 const require = createRequire(import.meta.url);
 const WebSocket = require('ws');
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -74,10 +81,20 @@ const [PORT, CDP] = await freePorts(2);
 // lane fleet-feedback-marks: this instance knows the maintainer key by its sha256 ONLY (the chart's maintainerKeySha)
 const MKEY = 'vsmk_' + require('node:crypto').randomBytes(32).toString('base64url');
 const MKSHA = require('node:crypto').createHash('sha256').update(MKEY).digest('hex');
-const env = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['WAYLAND_DISPLAY', 'DISPLAY', 'XDG_RUNTIME_DIR'].includes(k)) env[k] = v;
+// B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): the hub's base through THE ONE SCRUB (it drops the session names the suite cut by hand), TMPDIR this
+// suite's own folder; the names the scrub keeps stay dropped inside the one function, each with its reason; THE LEG reads a copy
+// built with every name the old code dropped PLANTED (an absence read that can fail on every runner)
+const HUB_DROPPED = [];   // none: the scrub with runner names off drops the old loop's whole list
+const HUB_OLD_DROPS = ['AGENT_BROWSER_PLANTED', 'VIBESPACE_PLANTED', 'WAYLAND_DISPLAY', 'DISPLAY', 'XDG_RUNTIME_DIR'];   // what the old hand cut dropped: each must be gone in the planted build
+const baseOf = (plant = {}) => { const e = { ...driverEnv({ ...process.env, ...plant }, { runnerNames: false }), TMPDIR: SCRUB_TMP }; for (const k of HUB_DROPPED) delete e[k]; return e; };
+const env = { ...baseOf() };
+const plantedBase = baseOf(Object.fromEntries(HUB_OLD_DROPS.map((k) => [k, 'planted'])));
+ok(HUB_OLD_DROPS.every((k) => !(k in plantedBase)) && plantedBase.TMPDIR === SCRUB_TMP && !!plantedBase[SOCKET_BASE_ENV], 'B-1279 hub slice C: the hub\'s base built on the one scrub from a copy with every name the old code dropped PLANTED drops each of them, names this suite\'s own TMPDIR and gains the run\'s own socket folder', { left: HUB_OLD_DROPS.filter((k) => k in plantedBase), ownTmp: plantedBase.TMPDIR === SCRUB_TMP, socketFolder: !!plantedBase[SOCKET_BASE_ENV] });
 Object.assign(env, { PATH: `${BIN}:/usr/bin:/bin`, CLAUDE_CMD: path.join(BIN, 'claude'), HOME, XDG_RUNTIME_DIR: XDG, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', DBUS_SESSION_BUS_ADDRESS: 'disabled:' });
 let journal = '';
-const srv = spawn(process.execPath, ['server.js'], { cwd: INST, env: { ...env, ...(await vncEnv()), PORT: String(PORT), VIBESPACE_MAINTAINER_KEY_SHA: MKSHA }, stdio: ['ignore', 'pipe', 'pipe'] });
+// B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): this hub names its loopback host itself (主开发 r11453 (b): the census cannot follow its builder's
+// two-argument scrub call) and has its OWN home under this suite's folder, 0700 (r11409 (2))
+const srv = spawn(process.execPath, ['server.js'], { cwd: INST, env: { ...env, ...(await vncEnv()), HOST: '127.0.0.1', HOME: HUB_HOME, PORT: String(PORT), VIBESPACE_MAINTAINER_KEY_SHA: MKSHA }, stdio: ['ignore', 'pipe', 'pipe'] });
 procs.add(srv);
 srv.stdout.on('data', (d) => { journal += d; }); srv.stderr.on('data', (d) => { journal += d; });
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -85,8 +102,9 @@ if (!ok(verdictOf(await until(() => journal.includes('Ready.'), 60000, 100)), 't
 
 // ── Chrome: one browser, two page targets (client A, client B) ──
 const REAL_MOUSE = '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4';
+// B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 const ch = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1280,800', REAL_MOUSE,
-  '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--lang=en-US', `--user-data-dir=${PROFILE}`, 'about:blank'], { stdio: 'ignore' });
+  '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--lang=en-US', `--user-data-dir=${PROFILE}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
 procs.add(ch);
 await until(async () => (await fetch(`http://127.0.0.1:${CDP}/json/version`)).ok, 20000, 100);
 // each client in its OWN window (a background tab runs no animation frame: its popover never opens)

@@ -18,6 +18,11 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, endRootedProcesses, CHROME_QUIET } from './scratch.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
 import { verdictOf } from './lib/check.mjs';
+import { driverEnv, SOCKET_BASE_ENV } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts, and the name of the run's own socket folder
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): the starts' own temp folder
+// B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-stage-preview'); fs.chmodSync(SCRUB_TMP, 0o700);
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 
@@ -62,12 +67,28 @@ fs.mkdirSync(home, { recursive: true }); fs.mkdirSync(chromeDir, { recursive: tr
 // bus VARIABLE — the bus itself stays reachable at XDG_RUNTIME_DIR's default socket; the keyring is kept away by
 // --password-store=basic, not by the env;
 // XDG_RUNTIME_DIR stays — the tree's own socket rules read it, keyed by the scratch root (src/agentd/client.js)
-const { DBUS_SESSION_BUS_ADDRESS: _hb, XDG_CONFIG_HOME: _hc, XDG_DATA_HOME: _hd, XDG_CACHE_HOME: _hk, XDG_STATE_HOME: _hs, ...hubBase } = process.env;
+// B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): the hub's base through THE ONE SCRUB (it drops the session names the suite cut by hand), TMPDIR this
+// suite's own folder; the names the scrub keeps stay dropped inside the one function, each with its reason; THE LEG reads a copy
+// built with every name the old code dropped PLANTED (an absence read that can fail on every runner)
+const HUB_DROPPED = ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME'];   // the runner's own config, data, cache and state folders: the hub's would land there, and the scrub keeps them
+const HUB_OLD_DROPS = ['DBUS_SESSION_BUS_ADDRESS', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME'];   // what the old hand cut dropped: each must be gone in the planted build
+const baseOf = (plant = {}) => { const e = { ...driverEnv({ ...process.env, ...plant }), TMPDIR: SCRUB_TMP }; for (const k of HUB_DROPPED) delete e[k]; return e; };
+const hubBase = { ...baseOf() };
+const plantedBase = baseOf(Object.fromEntries(HUB_OLD_DROPS.map((k) => [k, 'planted'])));
+check('B-1279 hub slice C: the hub\'s base built on the one scrub from a copy with every name the old code dropped PLANTED drops each of them, names this suite\'s own TMPDIR and gains the run\'s own socket folder', HUB_OLD_DROPS.every((k) => !(k in plantedBase)) && plantedBase.TMPDIR === SCRUB_TMP && !!plantedBase[SOCKET_BASE_ENV], { left: HUB_OLD_DROPS.filter((k) => k in plantedBase), ownTmp: plantedBase.TMPDIR === SCRUB_TMP, socketFolder: !!plantedBase[SOCKET_BASE_ENV] });
 srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...hubBase, ...VNC_ENV, HOME: home, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1' }, stdio: 'ignore' });
 // the EXCLUDED package (2026-11-17): its old reason (PORT=3987 / CDP 9337 hard-coded) was cured long ago (freePorts above); what was left
 // is its cleanup — a `pkill -f <socket path>` per dtach socket, a kill BY PATTERN — now the tree's identity stop (endRootedProcesses
 // over the throwaway worktree), and its Chrome asks no keyring (--password-store=basic; the bus variable dropped)
-const { DBUS_SESSION_BUS_ADDRESS: _bus, XDG_CONFIG_HOME: _cfg, ...chromeEnv } = process.env; chromeEnv.HOME = chromeDir;   // its crash handler too lives under the profile (B-ddc5)
+// B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): the browser's base through THE ONE SCRUB (it drops the session names the suite cut by hand), TMPDIR this
+// suite's own folder; the names the scrub keeps stay dropped inside the one function, each with its reason; THE LEG reads a copy
+// built with every name the old code dropped PLANTED (an absence read that can fail on every runner)
+const CHROME_DROPPED = ['XDG_CONFIG_HOME'];   // the runner's own config folder: the browser's would land there, and the scrub keeps it
+const CHROME_OLD_DROPS = ['DBUS_SESSION_BUS_ADDRESS', 'XDG_CONFIG_HOME'];   // what the old hand cut dropped: each must be gone in the planted build
+const chromeBaseOf = (plant = {}) => { const e = { ...driverEnv({ ...process.env, ...plant }, { runnerNames: false }), TMPDIR: SCRUB_TMP }; for (const k of CHROME_DROPPED) delete e[k]; return e; };
+const chromeEnv = { ...chromeBaseOf() }; chromeEnv.HOME = chromeDir;   // its crash handler too lives under the profile (B-ddc5)
+const plantedChrome = chromeBaseOf(Object.fromEntries(CHROME_OLD_DROPS.map((k) => [k, 'planted'])));
+check('B-1279 hub slice C: the browser\'s base built on the one scrub from a copy with every name the old code dropped PLANTED drops each of them, names this suite\'s own TMPDIR and gains the run\'s own socket folder', CHROME_OLD_DROPS.every((k) => !(k in plantedChrome)) && plantedChrome.TMPDIR === SCRUB_TMP && !!plantedChrome[SOCKET_BASE_ENV], { left: CHROME_OLD_DROPS.filter((k) => k in plantedChrome), ownTmp: plantedChrome.TMPDIR === SCRUB_TMP, socketFolder: !!plantedChrome[SOCKET_BASE_ENV] });
 chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, `--headless=new`, `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--password-store=basic',
   '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: chromeEnv });
 
