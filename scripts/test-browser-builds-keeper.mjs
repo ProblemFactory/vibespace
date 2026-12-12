@@ -2015,6 +2015,10 @@ console.log('— ⑦f B-9584 U2b: the stock browser\'s own language and zone —
     { language: { mode: 'value', value: '--no-sandbox' } },
   ];
   const kh = mkKeeper(path.join(ROOT, 'data-stock-env-hostile'), {});
+  // 主开发 r11511 (lane lg-vault-file): THE UNTOUCHED CONFIG IS THIS KEEPER'S OWN — its builder makes it for an untouched profile on the SAME
+  // keeper (a keeper's launch tail carries ITS hub's switch since row B-456e: another keeper over another data folder is another hub)
+  const pu0 = kh.createProfile({ label: 'Stock untouched on the hostile keeper' });
+  await kh.start(pu0.id, { why: 'test' }); const lu0 = lastLaunch(pu0.id); await kh.stop(pu0.id, { why: 'user' });
   const hostile = [];
   for (const [i, env] of HOSTILE.entries()) {
     const ph = kh.createProfile({ label: `Stock hostile ${i}` });
@@ -2024,7 +2028,12 @@ console.log('— ⑦f B-9584 U2b: the stock browser\'s own language and zone —
     hostile.push({ args: argsOf(lh), tz: lh && lh.tz, view: (bh.launchEnv || {}).TZ || null, envArgs: bh.envArgs || null, unf: ((bh.environment || {}).unfollowed || []).map((u) => u.key).sort() });
     await kh.stop(ph.id, { why: 'user' });
   }
-  const base0 = argsOf(s0.lu).filter((a) => !a.startsWith('--vibespace-keeper='));
+  const noMark = (args) => args.filter((a) => !a.startsWith('--vibespace-keeper='));
+  const base0 = noMark(argsOf(lu0));
+  // r11511's CONTROL: the other keeper's untouched config differs from this one's by the hub's switch ALONE (each keeper names its own hub)
+  const isHub = (a) => a.startsWith('--vibespace-hub='), other0 = noMark(argsOf(s0.lu));
+  ok(base0.some(isHub) && other0.some(isHub) && base0.find(isHub) !== other0.find(isHub) && J(base0.map((a) => (isHub(a) ? '<hub>' : a))) === J(other0.map((a) => (isHub(a) ? '<hub>' : a))),
+    '⑦f (r11511): two keepers over two data folders build the untouched config alike but for the hub\'s own switch — so the hostile starts are judged against THEIR keeper\'s own builder', { base0, other0 });
   ok(verdictOf(hostile.every((h, i) => J(h.args.filter((a) => !a.startsWith('--vibespace-keeper='))) === J(base0) && h.tz === null && h.view === null && h.envArgs === null && J(h.unf) === J(Object.keys(HOSTILE[i]).sort()))),
     '⑦f (round wyx4vuerd 6): a stored language with a comma and a switch, with a newline, or a leading dash, and a zone that is a file path — judged again at USE: the launch config is the untouched one\'s, no TZ, nothing stamped; each listed as not followed', hostile);
   // round wyx4vuerd (9): the environment is resolved ONCE a start (the attach road takes the driver road's answer; its fallback reuses it)
