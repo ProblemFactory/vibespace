@@ -340,6 +340,7 @@ console.log('§9 A VIEW IS CLASSED BY WHAT IT SHOWS (lane mount-class-by-source)
     ['src/desktop-serve.js', 'execHere — an app\'s program path', path.join(PROJ, 'bin', 'app')],
     ['src/ws-handler.js', 'a pending editor\'s file', path.join(PROJ, 'edit.md')],
     ['src/routes/files.js', 'syncRefusedBody — the storage a refused preview read names (lane file-preview-mount; only after the guard refused it)', path.join(PROJ, 'report.xlsx')],
+    ['src/server/browser-keeper.js', 'a holder\'s proof (row B-456e): the attach folder its working folder is compared with, its helper\'s output file there, a driver\'s config folder — each not read where it stands on a storage (the instance\'s own attach folder judged)', path.join(N, 'data', 'browser-env', 'attach')],
   ];
   for (const [file, what, p] of CALLERS) ok(SP.storageRootOf(p) === null, `${file} ${what}: ${p.slice(S.length)} → not a storage path after the move (as before it)`);
   const callers = [];
