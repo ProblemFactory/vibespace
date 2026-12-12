@@ -2,6 +2,11 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.442 — 2026-12-11
+
+### Fixed
+- A conversation moved to another of your Antigravity accounts can now be moved again, sub-agents and all; a second move is no longer refused.
+
 ## 2.369.441 — 2026-12-11
 
 ### Added

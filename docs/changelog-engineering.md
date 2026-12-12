@@ -4,6 +4,28 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.442 — 2026-12-11
+
+### The hotfix: four records on 2.369.441 (主开发 r11329)
+- THE RECORDS, on the release c2c96d7df. Records 3806 and 3810 (B-4373's second move, 491168355 and f77cefb81) stand as they
+  were read, no pick: a conversation moved whole moves whole again (r11246); a cut move never goes back on a walk that did not
+  finish (r11322). Then picked commit by commit (rerere off), in the coordinator's order. Record 3809 (tests only, three commits):
+  test-frontends-chrome leg 14b takes the train's cure (a landing read by its effect, every read across a leaving page bounded
+  short and asked again, no picture inside the landing's wait), and test-record-clear-ui leg 4 waits on its history row, its ⋯
+  and its menu as facts, through the right-click and through the visible door. Record 3797 (one line of scripts/ci.mjs):
+  test-jobs-memory-scopes reads alone in its hosted shard's serial part; it cures the red 2.369.441's hosted proof met on its
+  first attempt (heavy 7 of 7: this suite, at a runner load over 5).
+- THE MEETINGS: none. The four picks are clean; each picked commit carries its source's patch whole.
+- THE FAST TIER'S CAP stands as record 3810 carries it: 1122 rows, +3151 ms against the release in two rows
+  (test-agy-handover 3244 → 6158 ms, test-conversation-move 1670 → 1907 ms); the cap 3102286 + 2914 + 237 = 3105437 ms with its
+  pin. Records 3809 and 3797 move no row; no cap commit.
+- THE EARLIER READINGS AT THE CANDIDATE 2560a782a: the eight gate suites alone, both zones, all green; the unit gate of the
+  cut tree, 2064 suites, none red in either zone (run 2560a782a-20261212004426-both with its machine-1 part); the three deep
+  on machine 1, each green on its first try (2560a782a-20261212010418-box). None of them names a first-try red.
+- THE DEVICE BUNDLE: at the candidate the release's, byte for byte (5577445 bytes, its 689 inputs); none of the range's files is
+  an input. At the version step 3a3f37da2 only src/agentd/version.js moves. Signed for 2.369.442 at R0 dfc008792: 5577445
+  bytes, sha256 ef0a2041…, key 634fa9b38a807bd4; section 107's base restated to the signed size (5577445), its margin 0.02.
+
 ## 2.369.441 — 2026-12-11
 
 ### The hotfix: six lines on 2.369.440 (主开发 r11224, r11229, r11230, r11245, r11252)
