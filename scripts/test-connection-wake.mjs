@@ -15,6 +15,7 @@
 //      person's alone (r11274 (i): written only through the owner's page doors)
 //   ⑧ NEVER DELIVERED TWICE (r11274 (g)): a waiter's leaving written BEFORE its delivery; not written ⇒ nothing delivered, counted
 //   ⑨ A CONVERSATION WHOSE OWN READ SAYS SIGNED IN (r11274 (h)) leaves with no delivery; the others go by the gated twin
+//   ⑩ A CALLER THE READING REFUSED (r11422 (A1)): a waiter the press counts, woken by that press as attended
 import fs from 'node:fs';
 import path from 'node:path';
 import cp from 'node:child_process';
@@ -417,6 +418,23 @@ ok(S9.kept.state === 'signed in' && S9.kept.calls === S9.first.calls.length && J
   '⑨ …and where its read is answered by the kept reading (inside the minute), the reader leaves too and nobody is woken (no reading was made)', S9.kept);
 const S9red = await reader9(mutant('  const answered = async (id, c, readers) => { if (!readers || !readers.has(c)) return false;', '  const answered = async (id, c, readers) => { if (true) return false;', 'reader-woken'));
 ok(S9red.first.calls.includes('conv-a'), 'RED CONTROL (a class whose reading does not know its reader): the conversation is woken for the answer it just read', S9red.first);
+
+console.log('⑩ r11422 (A1) — A CALLER THE READING REFUSED WAITS, AND THE PRESS THAT COUNTS IT WAKES IT (the money unmoved: attended only by that press)');
+const refused10 = async (mod) => {
+  W([]);
+  const R = rig({ store, mod });
+  const n = R.E.noteRefused(id, { conversation: 'conv-r' });   // what the door calls on approval_needed, after the grant admitted the caller
+  const counted = [...store.get(id).waiters];
+  await approvedPress(R, counted);
+  const out = { noted: n, counted, reasons: reasons(R.L), waiters: store.get(id).waiters, lw: store.get(id).lastWake };
+  await endKids(R);
+  return out;
+};
+const S10 = await refused10(CE);
+ok(S10.noted && S10.noted.waiting === true && J(S10.counted) === J(['conv-r']) && S10.reasons['conv-r'] === 'connection-approved' && S10.waiters.length === 0 && !!S10.lw && S10.lw.woken === 1,
+  '⑩ the refused caller is a waiter, the press\'s button COUNTS it (the person reads the turn it starts), and that press wakes it as ATTENDED — the wake\'s road as for any waiter', S10);
+const S10red = await refused10(mutant('    const waiting = store.noteWaiter(row.id, String(conversation)) === true;', '    const waiting = false;', 'refused-not-noted'));
+ok(!('conv-r' in S10red.reasons) && S10red.counted.length === 0, 'RED CONTROL (a refusal that notes nobody): the press counts nobody and the refused caller is never woken', S10red);
 
 for (const c of CHILDREN) { try { if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL'); } catch { } }
 report();

@@ -15,8 +15,11 @@
 //   ④ THE DOOR — under the agent prefix; DECLARED FIELDS ONLY; a job acts as its owner, no wider; B's list leaves out what only A was
 //      granted; ONE answer for a paired machine before the store is read (R8)   RED: the row served whole · a job judged wider · the
 //      paired check after the store
-//   ⑤ THE WAITERS — a failed run on a «signed out» reading waits, a request does not; bounded at 64; the archive takes it out
-//      RED: no archive · no bound
+//   ⑤ THE WAITERS — a failed run on a «signed out» reading waits (a request from it keeps it one waiter); bounded at 64; the archive
+//      takes it out   RED: no archive · no bound
+//   ⑤b r11422 (A1/B1) — A CALLER THE READING REFUSED WAITS TOO: a run refused approval_needed (after the grant) and a request met by
+//      «signed out» each make ONE waiter, the one card stands, the words are true; a caller with no grant is told only that and is no
+//      waiter   RED: the door without the note · a door that reads the reading before the grant · the request that does not wait
 //   ⑥ THE CARD SAYS ONLY WHAT IS KNOWN (R3–R6) — after a failed run a card only where the reading SAYS signed out; the request's card
 //      names the conversation; no redraw where it says the same; never brought back right after the person closed it; «carded» only
 //      where a card stands   RED: a card on «unknown» · no name · a redraw each time · no quiet bound · carded from the phase
@@ -262,7 +265,7 @@ try {
   const q5 = await D.request(cid0, A);
   const onDisk = () => (JSON.parse(fs.readFileSync(path.join(DATA, 'connections.json'), 'utf8')).connections.find((r) => r.id === cid0) || {}).waiters || [];
   ok(f5.ok === true && f5.waiting === true && J(store.get(cid0).waiters) === J([CA]) && J(onDisk()) === J([CA]) && q5.ok === true && store.get(cid0).waiters.length === 1,
-    '⑤ a failed run on a reading that SAYS signed out is noted among the waiters (in the row, on the file through the store\'s writer); a request waits for nobody', { f5, q5, waiters: store.get(cid0).waiters });
+    '⑤ a failed run on a reading that SAYS signed out is noted among the waiters (in the row, on the file through the store\'s writer); a request from the same conversation keeps it ONE waiter', { f5, q5, waiters: store.get(cid0).waiters });
   for (let i = 0; i < 70; i++) store.noteWaiter(cid0, 'c0ffee00-0000-4000-8000-' + String(i).padStart(12, '0'));
   const w5 = store.get(cid0).waiters;
   ok(w5.length === 64 && !w5.includes(CA) && w5[63].endsWith('000000000069'), '⑤ bounded: 64 at most, the oldest leaving first', w5.length);
@@ -277,6 +280,38 @@ try {
   const s5 = MS5.create({ dataDir: dirOf('data-red5'), wss: { clients: new Set() }, writer: diskWriter(), log: quiet });
   const id5 = (await s5.declare(JSON.parse(J(DECL)))).row.id; s5.noteWaiter(id5, CA); s5.noteArchived(['claude:' + CA]);
   ok(s5.get(id5).waiters.includes(CA), 'RED CONTROL (no archive): an archived conversation keeps waiting for ever');
+
+  console.log('⑤b r11422 (A1) — A CALLER THE READING REFUSED WAITS TOO: only a caller the grant admits, once, and the person told');
+  {
+    const kept5 = [...store.get(cid0).waiters];
+    const clear = async () => { for (const c of [...store.get(cid0).waiters]) await store.takeWaiter(cid0, c); };
+    await clear(); ENG = mkEngine(); grantTo(cid0, CA);
+    await readNow(SIGNED_OUT);
+    const runs = []; for (let i = 0; i < 10; i++) runs.push(D.run(cid0, A));
+    ok(runs.every((r) => r.code === 'approval_needed' && r.waiting === true && /waits for the sign-in/.test(r.hint || '')) && J(store.get(cid0).waiters) === J([CA]) && cardsOf(ENG.todos).length === 1,
+      '⑤b a run the READING refuses (approval_needed, the grant admitted it first) makes the caller a waiter — ONCE for ten refusals — tells it so, and the connection\'s ONE card stands', { first: runs[0], waiters: store.get(cid0).waiters, cards: cardsOf(ENG.todos).length });
+    const MDw = M.load('src/server/connection-door.js', anchored(dsrc, "noted = engine && typeof engine.noteRefused === 'function' ? engine.noteRefused(v.row.id, { conversation: conversationOf(c) }) : null;", 'noted = null;', 'the note'), 'no-note');
+    await clear(); const rr = mkDoor(MDw).run(cid0, A);
+    ok(rr.code === 'approval_needed' && store.get(cid0).waiters.length === 0, 'RED CONTROL (the door without the note): a caller the reading refuses waits for nothing — after the approval nobody wakes it', { rr, waiters: store.get(cid0).waiters });
+    const nb = D.run(cid0, B);
+    const toldOnly = (a) => a.code === 'not_granted' && a.waiting === undefined && a.hint === CD.WAY.not_granted && !/wait/.test(`${a.error} ${a.hint}`);
+    ok(toldOnly(nb) && !store.get(cid0).waiters.includes(CB), '⑤b a caller the grant does NOT admit, met by a reading «signed out», is refused not_granted, TOLD ONLY THAT (no word of waiting) and is no waiter (the grant is judged first: connection-door.js runAnswer)', { nb, waiters: store.get(cid0).waiters });
+    const MDo = M.load('src/server/connection-door.js', anchored(dsrc, '  function runAnswer(id, c) {\n    const v = judge(id, c);', "  function runAnswer(id, c) {\n    { const r0 = getStore().get(String(id)); if (r0 && r0.lastReading && r0.lastReading.signedIn === false) { const n0 = getEngine().noteRefused(r0.id, { conversation: conversationOf(c) }); return no('approval_needed', 'its last reading says it is signed out', n0 && n0.waiting ? { waiting: true, hint: WAITS } : {}); } }\n    const v = judge(id, c);", 'the grant first'), 'reading-before-grant');
+    const nbo = mkDoor(MDo).run(cid0, B);
+    ok(store.get(cid0).waiters.includes(CB) && !toldOnly(nbo), 'RED CONTROL (a door that reads the reading before it judges the grant): the conversation the grant does not admit is told it waits and becomes a waiter — a turn for a caller nobody granted', { nbo });
+    await clear(); grantTo(cid0, CA, CB); tick();
+    const q = await D.request(cid0, B);
+    ok(q.ok === true && q.waiting === true && J(store.get(cid0).waiters) === J([CB]) && cardsOf(ENG.todos).length === 1, '⑤b a REQUEST met by a reading «signed out» makes the caller a waiter too (the engine\'s one writer, once) and redraws the ONE card', { q, waiters: store.get(cid0).waiters });
+    const MEq = M.load('src/server/connection-engine.js', anchored(esrc, "const waiting = (kind === 'failed' || kind === 'request') && state === false", "const waiting = kind === 'failed' && state === false", 'the request waits'), 'request-waits-not');
+    await clear(); ENG = mkEngine(MEq); tick(); await D.request(cid0, B);
+    ok(!store.get(cid0).waiters.includes(CB), 'RED CONTROL (the request that does not wait): a conversation that asked the person while the reading said signed out is never woken');
+    const stale = /nothing wakes (it|them)|waits for nobody\)|adds nobody to any list/, told = [clisrc, dsrc, manual, ...kbConn].join('\n');
+    ok(/this conversation waits for the sign-in: it is woken once the person approves it if it runs on this VibeSpace then, else at a later status check/.test(clisrc) && /now waits for the sign-in: it is woken once the person approves it if it runs on this VibeSpace then, else at a later status check/.test(dsrc)
+      && /this conversation then waits for the sign-in/.test(manual) && /this conversation also waits for the sign-in/.test(manual) && !stale.test(told),
+      '⑤b (B1) the words to the agent are true since U5 — the CLI\'s after a failed run or a request, the door\'s after a refusal, the manual\'s after a failure and a request: it waits, and is woken at the person\'s approval if it runs on this VibeSpace then, else at a later status check; «nothing wakes it», «waits for nobody)» and «adds nobody to any list» are said nowhere (CLI, door, manual, kb)');
+    ok(stale.test(told + '\nthis conversation is then noted for the connection, but nothing wakes it when the sign-in is renewed'), 'RED CONTROL (the manual\'s old sentence planted back): the check above names it');
+    await clear(); for (const c of kept5) store.noteWaiter(cid0, c); grantTo(cid0, CA); ENG = mkEngine();
+  }
 
   console.log('⑥ THE CARD SAYS ONLY WHAT IS KNOWN (r10800 R3–R6)');
   // R3: a failed run on «unknown» files no card; the agent is told the reading
@@ -385,8 +420,8 @@ try {
   console.log('the run\'s own: approval_needed, the exit code, every signal, an unanswered report, the hold on run');
   await readNow(SIGNED_OUT); const an = D.run(cid0, A);
   await readNow(UNKNOWN); const un = D.run(cid0, A);
-  ok(an.code === 'approval_needed' && /request/.test(an.hint) && un.ok === true, 'approval_needed ONLY when the reading SAYS signed out; «unknown» never blocks', { an: an.code, un: un.ok });
-  const MD9 = M.load('src/server/connection-door.js', anchored(dsrc, "v.row.lastReading.signedIn === false) return no('approval_needed'", "v.row.lastReading.signedIn !== true) return no('approval_needed'", 'unknown never blocks'), 'unknown-blocks');
+  ok(an.code === 'approval_needed' && an.waiting === true && /waits for the sign-in/.test(an.hint || '') && un.ok === true, 'approval_needed ONLY when the reading SAYS signed out (the caller then waits, r11422); «unknown» never blocks', { an: an.code, un: un.ok });
+  const MD9 = M.load('src/server/connection-door.js', anchored(dsrc, "    if (v.row.lastReading && v.row.lastReading.signedIn === false) {", "    if (v.row.lastReading && v.row.lastReading.signedIn !== true) {", 'unknown never blocks'), 'unknown-blocks');
   ok(mkDoor(MD9).run(cid0, A).code === 'approval_needed', 'RED CONTROL (unknown blocks): a tool whose reading cannot tell is refused although it may be signed in');
   await readNow(SIGNED_IN);
   HUB.answer = (m, u) => realRun(m, u) || (/\/failed$/.test(u) ? 'hang' : { status: 404, body: {} });

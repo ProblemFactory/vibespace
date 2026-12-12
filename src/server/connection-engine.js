@@ -366,9 +366,9 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
    *  there): `failed` = its command exited non-zero (that command need not be the tool at all), `request` = it asks the person to look.
    *  ONE status read at most a minute (read 'agent' — the bound is this process's own memory: a restart allows one more read).
    *  A CARD SAYS ONLY WHAT IS KNOWN: after a failed run a card only where the reading SAYS signed out (U2's own words), and the
-   *  conversation is noted among the waiters (nothing wakes it yet: U5); otherwise none — the agent is told the reading and keeps its
+   *  conversation is noted among the waiters (U5 wakes it after the approval); otherwise none — the agent is told the reading and keeps its
    *  explicit door, request. A request files THE ONE CARD naming the conversation that asks (the hub's own name for it, never agent
-   *  text) — «signed out» when the reading says so. Never a redraw where the open card says the same; never a card the person just
+   *  text) — «signed out» when the reading says so, and then it waits too (r11422). Never a redraw where the open card says the same; never a card the person just
    *  closed (QUIET_MS). → { ok, state, carded: a card of this connection stands now, waiting } */
   async function agentReport(id, { kind = 'failed', conversation = null, conversationName = null } = {}) {
     const row = store.get(String(id));
@@ -381,9 +381,24 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     const phase = kind === 'request' ? (state === false ? 'askedOut' : 'asked') : state === false ? 'needed' : null;
     const l = live.get(row.id), signing = !!(l && (l.child || l.phase === 'starting' || ALIVE.includes(l.phase)));
     if (phase && !signing) card(now0, phase, phase === 'needed' ? {} : { conversation: String(conversationName || conversation || '').slice(0, CM.LIMITS.label) }, { agent: true });
-    const waiting = kind === 'failed' && state === false && !!conversation && typeof store.noteWaiter === 'function' && store.noteWaiter(row.id, conversation) === true;
+    // r11422 (A1): a REQUEST met by a reading «signed out» waits as a failed run does — the same one writer, once (noteWaiter keeps one)
+    const waiting = (kind === 'failed' || kind === 'request') && state === false && !!conversation && typeof store.noteWaiter === 'function' && store.noteWaiter(row.id, conversation) === true;
     if (state === true && conversation && typeof store.takeWaiter === 'function') Promise.resolve(store.takeWaiter(row.id, conversation)).catch(() => null);   // r11274 (h): it has the answer (a kept reading too) — no wake
     return { ok: true, state: state === true ? 'signed in' : state === false ? 'signed out' : 'unknown', carded: !!openItemOf(row.id), waiting };
+  }
+
+  /** r11422 (A1): A CALLER THE READING REFUSED WAITS TOO — the door's `approval_needed` (asked only AFTER the grant admitted the
+   *  caller) notes it through the one writer, ONCE (a conversation refused ten times is one waiter; the list's bound as it is). The
+   *  person is told: the ONE card of this connection stands — the first lapse's, still open, or «signed out — sign in» filed now
+   *  (card()'s own rules: never a second card, never a redraw that says the same, never the one the person closed a moment ago).
+   *  No reading is made (the reading already says «signed out»: that is why it refused) → { waiting, carded } */
+  function noteRefused(id, { conversation = null } = {}) {
+    const row = store.get(String(id));
+    if (!row || !conversation || typeof store.noteWaiter !== 'function') return { waiting: false, carded: !!(row && openItemOf(row.id)) };
+    const waiting = store.noteWaiter(row.id, String(conversation)) === true;
+    const l = live.get(row.id), signing = !!(l && (l.child || l.phase === 'starting' || ALIVE.includes(l.phase)));
+    if (waiting && !signing && !openItemOf(row.id)) card(row, 'needed', {}, { agent: true });
+    return { waiting, carded: !!openItemOf(row.id) };
   }
 
   // ── U5 (主开发 r11263 / r11266) — THE WAKE AFTER AN APPROVAL ──
@@ -467,7 +482,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     finally { gating.delete(id); }
   }
 
-  return { read, signIn, stop, afterEdit, afterRemoved, agentReport, wakeGated, live: (id) => publicLive(live.get(String(id))), CARD_TYPE, WAKE_FROM };
+  return { read, signIn, stop, afterEdit, afterRemoved, agentReport, noteRefused, wakeGated, live: (id) => publicLive(live.get(String(id))), CARD_TYPE, WAKE_FROM };
 }
 
 module.exports = { create, CARD_TYPE, SIGN_IN_BOUND_MS, RUN_BOUND_MS, STOP_GRACE_MS, AGENT_READ_MS, KEEP_LINES };
