@@ -23,6 +23,19 @@ const ACCOUNTS_HELD_TEXT = 'The accounts could not be read — none is shown as 
 const { tokenTieOf } = require('./login-tie.js'); // the refresh token's fingerprint, kept in MEMORY only (row B-87fd identity unit 3, r2779)
 const accountIdentity = require('./account-identity.js'); // PURE (row B-87fd unit 2): the ONE identity record + the ONE «same account?» comparison
 const DISPLAY = require('./account-display-facts.js'); // B-360d (lane chrome-157): the list's sign-in facts, read OFF the loop and kept a folder
+// slice 1b (主开发 r11393 (a), lane bl-accounts): THE STORAGE FACT — whether this machine's own Antigravity login and the named
+// accounts' homes stand on ONE storage (a conversation moves between two stores only by rename, never a copy: memo unit 7). The
+// verdict is a PURE function of the two readings (each the device of the nearest folder that stands — the move's child judges by
+// the same climb, data/bin/agy-handover.js devOf); a reading not had is NOT READ, never «other».
+const STORAGE_MAX_AGE_MS = 10 * 60 * 1000;   // a kept reading is read again by the first list that finds it older than this
+const STORAGE_RETRY_MS = 60 * 1000;          // …and a reading not had, after a minute
+const STORAGE_TIMEOUT_MS = 5000;             // each stat's deadline at the file door
+/** the two readings → 'same' | 'other' | 'unread' (a reading that is not a device number is not read) */
+function storageVerdictOf(named, machine) {
+  const ok = (d) => typeof d === 'number' && Number.isFinite(d);
+  if (!ok(named) || !ok(machine)) return 'unread';
+  return named === machine ? 'same' : 'other';
+}
 // B-360d, THE DECISION ROAD's bound (主开发 r1221): a DECIDER counts a folder's kept sign-in facts only while the snapshot that read
 // or confirmed them (each sign-in file's stamp: size + time) started within this — a sign-in changed under the hub from a terminal is
 // seen by a decider within it; a confirmation is asked behind the ask at half of it
@@ -175,6 +188,8 @@ class AccountManager {
     const door = safeFs != null ? (typeof safeFs === 'function' ? safeFs : () => safeFs)
       : () => this._ownDoor || (this._ownDoor = new (require('./safe-fs.js').SafeFs)({ poolSize: 1, name: 'accounts-door' }));
     this._display = DISPLAY.create({ safeFs: door, onLanded: () => { this._landedN = (this._landedN || 0) + 1; this._notifyRowsSoon(); } });
+    this._door = door;   // slice 1b: the storage fact reads through the same door
+    this._storage = new Map();   // slice 1b: per account-bound harness → { read, at, named, machine, inflight }
     this._state = { version: 1, defaultAccountId: null, defaultCodexAccountId: null, accounts: [] };
     this._load();
     this._finishHeldMoves();   // r4177 (1): an asking row whose sign-in never reached the hold — set aside before anything starts on it
@@ -626,6 +641,7 @@ class AccountManager {
       ...this._providersLockOf(),   // (r3886 (B), r3908 (2)) providersUnread (the store's words while HELD) or providersDamaged ({copy}: lifted EMPTY over torn bytes) — from the SAME fact the hub's refusal reads
       ...Object.fromEntries(this._defaultIdFields().map((f) => [f, this._state[f] || null])), // defaultAccountId, defaultCodexAccountId, defaultAntigravityAccountId …
       accounts: this._rowsOf(this._state.accounts),
+      homeStorage: this.homeStorage(),   // slice 1b (r11393 (a)): per account-bound harness, one storage for the machine's own login and the named homes?
       tailsGen: this.tailsGen(),   // B-ee0a: the page reuses its read of the tails only for the same word
       ...(this.held() ? { held: this.held() } : {}),   // r2947 (3) / r3043: the accounts could not be read — never an empty list as a fact
     };
@@ -752,6 +768,43 @@ class AccountManager {
   /** ask a folder again now — a suite that wrote a sign-in file itself (the ONE seam, then displaySettled) */
   displayRefresh(id) { const a = this.get(id); if (a) this._displayRead(a, { after: this._display.clock() }); return this._display.settled(); }   // a read that started before the suite's own write is chained once
   /** a landed read that changed what is kept: ONE broadcast for the landings of 100 ms (a start lands many folders together) */
+  // ── slice 1b (主开发 r11393 (a)): THE STORAGE FACT, per ACCOUNT-BOUND harness (its accounts are HOME roots under the hub — the
+  // creds name their folder — and its machine's own login is the hub's home): read OFF the loop through the file door (a stat
+  // with its deadline a call, the nearest folder that stands, up), KEPT, and read again by ONE rule: the first list that finds no
+  // reading, or one older than STORAGE_MAX_AGE_MS (a reading not had: STORAGE_RETRY_MS), starts ONE read and answers from what is
+  // kept — it never waits on it. Only while the store holds an account of that harness (none: no move to offer). A reading that
+  // failed or passed its deadline is NOT READ ('unread'): the page offers the targets as before and the judge refuses by name at
+  // a press. → { [harness]: 'same' | 'other' | 'unread' }
+  homeStorage() {
+    const out = {};
+    for (const h of listHarnesses()) {
+      const sub = h && h.store && h.store.accountBound === true && h.creds && h.creds.subsDirName;
+      const home = sub && typeof h.creds.sharedHome === 'function' && typeof h.creds.authFile === 'string' ? h.creds.sharedHome() : null;
+      if (!home || !(this._state.accounts || []).some((a) => this._acctBackend(a) === h.id)) continue;
+      let s = this._storage.get(h.id);
+      if (!s) this._storage.set(h.id, (s = { read: false, at: 0, named: null, machine: null, inflight: false }));
+      const v = s.read ? storageVerdictOf(s.named, s.machine) : 'unread';
+      if (!s.inflight && (!s.read || Date.now() - s.at > (v === 'unread' ? STORAGE_RETRY_MS : STORAGE_MAX_AGE_MS))) this._readHomeStorage(s, path.join(this._dataDir, sub), path.dirname(path.join(home, h.creds.authFile)), v);   // the store's FOLDER (its sign-in file never touched)
+      out[h.id] = v;
+    }
+    return out;
+  }
+  _readHomeStorage(s, namedDir, machineStore, before) {
+    s.inflight = true;
+    const devUp = async (p) => {   // the device of the nearest folder that stands, up from p — null: a failure or a deadline
+      const sf = this._door();
+      if (!sf) return null;
+      for (let d = p; ; d = path.dirname(d)) {
+        try { const st = await sf.call('stat', { path: d }, { timeoutMs: STORAGE_TIMEOUT_MS }); return st && Number.isFinite(st.dev) ? st.dev : null; }
+        catch (e) { if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') || d === path.dirname(d)) return null; }
+      }
+    };
+    const land = (named, machine) => {
+      Object.assign(s, { read: true, at: Date.now(), named, machine, inflight: false });
+      if (storageVerdictOf(named, machine) !== before) this._notifyRowsSoon();   // the push carries the new word
+    };
+    Promise.all([devUp(namedDir), devUp(machineStore)]).then(([n, m]) => land(n, m), () => land(null, null));
+  }
   _notifyRowsSoon() {
     if (this._rowsSoon) return;
     this._rowsSoon = true;
@@ -4047,4 +4100,4 @@ for (const [name, namers] of LOOK_AGAIN_SLOT_WRITERS) {
   AccountManager.prototype[name] = { [name](...args) { for (const nameOf of namers) { let d = null; try { d = nameOf.apply(this, args); } catch { RR.dropRun(); continue; } if (d) RR.forget(d); } return writer.apply(this, args); } }[name];
 }
 
-module.exports = { countingSaves, AccountManager, publicNameOf, maskDefaultKeyName };
+module.exports = { countingSaves, AccountManager, publicNameOf, maskDefaultKeyName, storageVerdictOf };

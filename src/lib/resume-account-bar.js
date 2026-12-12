@@ -27,11 +27,18 @@ const button = (cls, icon, label) => {
  *  ARE that door where the page can open the switcher in one call (`onSwitch`), plain words where it cannot. The machine's own login says
  *  moving comes later (1a refuses that move by name). `named`: the holder named in the sentence (a door with no account line of its own);
  *  `picked`: the words of an account picked for it before that is not the holder — said, never dropped in silence. → HTMLElement */
-export function heldAccountNote({ holder = '', machine = false, named = false, picked = '', onSwitch = null } = {}) {
+/** slice 1b (主开发 r11393 (a)): THE ONE SENTENCE where this machine's own login and the named homes stand on OTHER storage — the
+ *  switcher's line, the row's note (on the machine's login AND on a named account) and the refusal bar say these words, and only these */
+export function apartStorageText() {
+  return t("This machine's own login keeps its files on other storage than VibeSpace's accounts, so conversations are not moved between them here.");
+}
+
+export function heldAccountNote({ holder = '', machine = false, named = false, picked = '', onSwitch = null, apart = false } = {}) {
   const note = document.createElement('div');
   note.className = 'held-account-note';
   const line = document.createElement('div');
-  if (machine) line.textContent = t("Its files are under this machine's own login, so it resumes there. It cannot be moved to another account yet.");
+  if (machine && apart) line.textContent = t("Its files are under this machine's own login, so it resumes there.");   // the storage line below says why it stays
+  else if (machine) line.textContent = t("Its files are under this machine's own login, so it resumes there. It cannot be moved to another account yet.");
   else {
     const MARK = '\u0001';   // the door's place in the sentence (a mark no sentence holds)
     const words = named
@@ -44,6 +51,8 @@ export function heldAccountNote({ holder = '', machine = false, named = false, p
     line.append(document.createTextNode(before), door, document.createTextNode(after));
   }
   note.append(line);
+  // slice 1b: OTHER storage (the accounts list's fact for this harness, a window of this machine) — the one sentence, on either side
+  if (apart) { const a = document.createElement('div'); a.className = 'held-account-apart'; a.textContent = apartStorageText(); note.append(a); }
   if (picked) {
     const p = document.createElement('div');
     p.className = 'held-account-picked';
@@ -55,7 +64,7 @@ export function heldAccountNote({ holder = '', machine = false, named = false, p
 
 /** The refusal bar for `verdict` (a refused resumeAccountVerdict). `relogin(door)` runs the relogin door; `resume(id)`
  *  resumes on the picked account. The caller puts the bar where the Resume bar was. */
-export function resumeAccountBar(verdict, { backend = 'claude', hostName = '', relogin, resume, switchBilling = null } = {}) {
+export function resumeAccountBar(verdict, { backend = 'claude', hostName = '', relogin, resume, switchBilling = null, apart = false } = {}) {
   const words = resumeAccountWords(verdict, { t, date: dayOf, hostName });
   const bar = document.createElement('div');
   bar.className = 'chat-resume-bar chat-account-bar';
@@ -115,7 +124,7 @@ export function resumeAccountBar(verdict, { backend = 'claude', hostName = '', r
   if (verdict.held && verdict.why !== 'missing-account') {
     // r11177 K1: a HELD conversation's bar names the account that holds it and the way on (Switch billing moves it) — never «no other
     // account can run it» with no way said
-    const held = heldAccountNote({ named: true, holder: (verdict.account && verdict.account.name) || '', onSwitch: typeof switchBilling === 'function' ? switchBilling : null });
+    const held = heldAccountNote({ named: true, holder: (verdict.account && verdict.account.name) || '', onSwitch: typeof switchBilling === 'function' ? switchBilling : null, apart });
     held.classList.add('chat-account-none');
     held.dataset.heldWhy = (verdict.account && verdict.account.id) || '';
     bar.append(held);

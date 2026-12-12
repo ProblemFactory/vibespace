@@ -1123,7 +1123,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
           const val = document.createElement('span'); val.className = 'session-config-held'; val.dataset.heldBy = heldBy; val.textContent = labelOf(heldBy) || heldBy;
           row.append(lbl, val);
           pop.appendChild(row);
-          const note = heldAccountNote({ machine: heldBy === 'subscription', picked: overrides.account && overrides.account !== heldBy ? labelOf(overrides.account) : '',
+          const note = heldAccountNote({ apart: app?._accounts?.homeStorage?.[s.backend || 'claude'] === 'other', machine: heldBy === 'subscription', picked: overrides.account && overrides.account !== heldBy ? labelOf(overrides.account) : '',
             onSwitch: (ev) => { pop.remove(); app.showBillingSwitcher?.(heldRowOf(app, s) || s, { x: ev.clientX, y: ev.clientY }); } });
           note.classList.add('session-config-note');
           note.dataset.heldWhy = heldBy;

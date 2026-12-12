@@ -673,7 +673,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
       const r = document.createElement('div');
       r.className = 'session-detail-row';
       r.innerHTML = '<span class="session-detail-label"></span>';
-      const note = heldAccountNote({ machine: heldBy === 'subscription', picked: pickedOpt ? pickedOpt.textContent : '', onSwitch: (e) => app.showBillingSwitcher?.(rowNow(), { x: e.clientX, y: e.clientY }) });
+      const note = heldAccountNote({ apart: app._accounts?.homeStorage?.[sbe] === 'other', machine: heldBy === 'subscription', picked: pickedOpt ? pickedOpt.textContent : '', onSwitch: (e) => app.showBillingSwitcher?.(rowNow(), { x: e.clientX, y: e.clientY }) });
       note.style.cssText = 'flex:1;min-width:0';
       note.dataset.heldWhy = heldBy;
       r.appendChild(note);

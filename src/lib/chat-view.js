@@ -8852,6 +8852,7 @@ class ChatView {
       relogin: (door) => this.app.openResumeAccountDoor?.(door),
       resume: (accountId) => this._resumeAndClose({ accountId }),
       switchBilling: (e) => this.app.showBillingSwitcher?.(this.winInfo?.id, e && (e.currentTarget || e.target)),   // r11177 K1: «Switch billing…» is the door
+      apart: !ids.hostId && this.app._accounts?.homeStorage?.[ids.backend] === 'other',   // slice 1b: the storage sentence (this machine's window only)
     });
     if (this._statusBar?.element && this._statusBar.element.parentNode === container) container.insertBefore(bar, this._statusBar.element);
     else container.appendChild(bar);

@@ -17,6 +17,9 @@
 //   ④d r11214 P1: «removed» only once the accounts list has answered with a list (held, not yet answered: no «removed», no select);
 //   ⑪ r11328 7 (D11) / r11423 M1: a window whose session object is missing — its SPEC names a paired machine — never takes the local move
 //      road, and its restart resumes ON that machine (⑪b: the same for a Claude window: the resume line is every harness's).
+//   ⑫ slice 1b (主开发 r11393 (a)): the two storages said BEFORE the press — with the accounts list's fact «other» (planted on the page;
+//      the fact itself: test-conversation-move §4) a conversation on the machine's login offers no named account and one on a named
+//      account no CLI-login line, ONE plain line (a caption) in their place; the fact NOT READ, or one storage, offers them as before.
 //   ⑩ r11205 N2: the list's poll never waits on a request that does not answer, and an older answer of either kind changes nothing (r11214 P3);
 //   ⑦ M's card repaints when its row's `moving` flips;   ⑨ r11177 K1: the refusal bar of a dead window whose holder cannot
 //   serve names the holder and the way on, no other-account door;   ⑧ through the sidebar's own merge: another harness's stopped row reads as
@@ -265,6 +268,38 @@ const menuRows = await until(() => evalJs(`(() => { const all = document.querySe
 const ticked = (menuRows || []).filter((x) => x.startsWith('✓'));
 ok(asked === true && ticked.length === 1 && ticked[0] === menuRows[0] && !/Move [ST]/.test(ticked[0]), 'the switcher ticks ONE line, the CLI-login one (the machine\'s login), though an old saved pick names S — the holder IS the tick (RED at b1e772fd0: nothing ticked; at 6943bf63f: the saved pick S ticked, r11177 K7)', { asked, menuRows });
 await evalJs(`(() => { document.querySelectorAll('.context-menu').forEach((m) => m.remove()); return true; })()`);
+
+console.log('⑫ slice 1b (主开发 r11393 (a)): the two storages said BEFORE the press — the switcher offers no move it would refuse, ONE line in its place');
+const APART = "This machine's own login keeps its files on other storage than VibeSpace's accounts, so conversations are not moved between them here.";
+const cliRow = String((menuRows || [])[0] || '').replace(/^✓\s*/, '');
+const switcherOf = async (id, holder, storage) => {
+  const asked2 = await evalJs(`(() => { const sb = window.app.sidebar, sys = sb._systemSessions, acc = window.app._accounts, was = acc.homeStorage;
+    try {
+      acc.homeStorage = ${JSON.stringify(storage)};   // THE WIRING PLANTS THE READING (the fact itself: test-conversation-move §4)
+      sb._systemSessions = [...(sys || []), { backend: 'antigravity', backendSessionId: ${JSON.stringify(id)}, sessionId: ${JSON.stringify(id)}, status: 'stopped', accountId: ${JSON.stringify(holder)}, name: 'storage leg', cwd: '/tmp' }];
+      sb._merge();
+      const row = sb._allSessions.find((r) => r.backendSessionId === ${JSON.stringify(id)});
+      if (!row) return 'no row';
+      window.app.showBillingSwitcher(row, { x: 420, y: 260 });
+      return true;
+    } finally { sb._systemSessions = sys; sb._merge(); acc.homeStorage = was; } })()`);
+  const got = await until(() => evalJs(`(() => { const all = document.querySelectorAll('.context-menu'), m = all[all.length - 1]; return m && m.getClientRects().length ? { rows: [...m.querySelectorAll('.context-menu-item')].map((x) => x.textContent.trim()), caps: [...m.querySelectorAll('.context-menu-caption')].map((x) => x.textContent.trim()) } : null; })()`).catch(() => null), 5000, 100);
+  await evalJs(`(() => { document.querySelectorAll('.context-menu').forEach((m) => m.remove()); return true; })()`);
+  return { asked: asked2, rows: (got && got.rows) || [], caps: (got && got.caps) || [] };
+};
+{
+  const m1 = await switcherOf('b0e1b000-0000-4000-8000-0000000000c1', 'subscription', { antigravity: 'other' });
+  ok(m1.asked === true && cliRow && m1.rows.some((x) => x.replace(/^✓\s*/, '') === cliRow) && !m1.rows.some((x) => /Move [ST]/.test(x)) && m1.caps.filter((c) => c === APART).length === 1,
+    '⑫ OTHER storage, a conversation on the machine\'s login: no named account offered, the CLI-login line kept, and ONE plain line says why (a caption, not a control)', m1);
+  const m2 = await switcherOf('b0e1b000-0000-4000-8000-0000000000c2', S.id, { antigravity: 'other' });
+  ok(m2.asked === true && !m2.rows.some((x) => x.replace(/^✓\s*/, '') === cliRow) && m2.rows.some((x) => /Move T/.test(x)) && m2.caps.filter((c) => c === APART).length === 1,
+    '⑫ OTHER storage, a conversation on a named account: no CLI-login line offered, the other named account kept, the SAME one line', m2);
+  const m3 = await switcherOf('b0e1b000-0000-4000-8000-0000000000c3', 'subscription', {});
+  ok(m3.asked === true && m3.rows.some((x) => /Move S/.test(x)) && m3.rows.some((x) => /Move T/.test(x)) && !m3.caps.includes(APART),
+    '⑫ the fact NOT READ: the menu as before — the targets offered (the judge refuses by name at a press), no storage line on a guess', m3);
+  const m4 = await switcherOf('b0e1b000-0000-4000-8000-0000000000c4', 'subscription', { antigravity: 'same' });
+  ok(m4.asked === true && m4.rows.some((x) => /Move T/.test(x)) && !m4.caps.includes(APART), '⑫ ONE storage: the targets offered, no storage line', m4);
+}
 
 console.log('⑦ r11158: M\'s card repaints when its row\'s `moving` flips (the render gate reads it)');
 const flips = await evalJs(`(() => { const sb = window.app.sidebar, seen = () => [...document.querySelectorAll('.session-card-moving')].filter((e) => e.offsetParent !== null).length;

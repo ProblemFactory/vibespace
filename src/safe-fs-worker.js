@@ -475,6 +475,7 @@ const OPS = {
       mode: st.mode,
       uid: st.uid,
       gid: st.gid,
+      dev: st.dev,   // slice 1b (主开发 r11393): the storage a path stands on — the accounts' storage fact compares two
     };
     if (entryCount && st.isDirectory()) {
       try { r.entryCount = fs.readdirSync(p).length; } catch {}
