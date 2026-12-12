@@ -35,9 +35,12 @@ never handed to you.
   Connections turned off, a list of connections or of grants VibeSpace cannot read right now: nothing is
   started, and the refusal says by name what to do.
 - **Signed out.** When the connection's last reading says it is signed out, `run` refuses `approval_needed`
-  before anything starts, and THIS CONVERSATION WAITS for the sign-in: the user has one card about it, and once
-  they approve the sign-in this conversation is woken — if it is running on the VibeSpace machine then, else at a
-  later status check. A conversation the connection is not granted to is told only that, and never waits.
+  before anything starts, and THIS CONVERSATION WAITS for the sign-in: the user has one card about it (none is
+  filed when they closed that card in the last ten minutes, or while their own sign-in is running — it shows its
+  own card), and once they approve the sign-in this conversation is woken — if it is running on the VibeSpace
+  machine then, else at a later status check; a wake refused then (by the spend guard, or with no way in)
+  reaches it at its next turn. At most 64 conversations wait on one connection: past that, the oldest leaves
+  the list and is not told. A conversation the connection is not granted to is told only that, and never waits.
   `vibespace-connection request <id>` files the same card and waits the same way. A reading that cannot tell
   (`unknown`) never blocks a run.
 - **Which names are handed.** Only the names the user DECLARED for the connection, and their values are VibeSpace's own: the values its own environment holds on the VibeSpace machine, not yours. A value that
@@ -56,7 +59,9 @@ never handed to you.
   report, the command says so and your command's exit code stands.
 - **A request** (`request <id>`) files or redraws the connection's one card, naming THIS conversation (by
   VibeSpace's own name for it). Where the reading says signed out, this conversation also waits for the sign-in
-  (as «Signed out» says above); otherwise nobody waits. A card the user closed is not filed again by an
+  (as «Signed out» says above). Otherwise the request starts no wait: where the reading says signed in, a wait
+  this conversation had ends (it has its answer); where it cannot tell, a wait it already has stands. A card the
+  user closed is not filed again by an
   ask for ten minutes, unless the reading changed; the command then says that no card stands.
 - **What VibeSpace keeps.** Each `run` and `request` leaves one line on the user's Connections page: when,
   this conversation (or job), and the verdict (used, refused by its code, requested) — never a word of your

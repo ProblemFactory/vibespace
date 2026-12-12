@@ -60,7 +60,7 @@ function refusedExit(r) {
 }
 const enc = (s) => encodeURIComponent(String(s));
 // r11422 (B1): what a conversation that WAITS is told — true since U5: the person's approval wakes it if it runs on this VibeSpace then
-const WAITS = 'this conversation waits for the sign-in: it is woken once the person approves it if it runs on this VibeSpace then, else at a later status check';
+const WAITS = 'this conversation waits for the sign-in: it is woken once the person approves it if it runs on this VibeSpace then, else at a later status check; a wake refused then (by the spend guard, or with no way in) reaches it at its next turn';
 const when = (t) => (Number.isFinite(t) ? new Date(t).toISOString() : 'never read');
 
 (async () => {
@@ -87,7 +87,8 @@ const when = (t) => (Number.isFinite(t) ? new Date(t).toISOString() : 'never rea
     const r = await ask('POST', '/api/agent/connection/' + enc(args[1]) + '/request');
     if (!r.ok) refusedExit(r);
     const said = r.data.carded ? 'the user has one card about this connection in their For you' : `no card stands about it now (its last reading says ${r.data.state || 'unknown'}; a card the user closed a moment ago is not brought back)`;
-    console.log(said + (r.data.waiting ? '; ' + WAITS : '; this command waits for nobody'));
+    // r11483 (3): a request that made no wait never reads as the end of a wait this conversation already has (only «signed in» ends one)
+    console.log(said + (r.data.waiting ? '; ' + WAITS : r.data.state === 'signed in' ? '; it reads signed in, so this conversation waits for nothing' : '; this request starts no wait (a wait this conversation already has stands)'));
     return;
   }
   if (verb === 'run') {
