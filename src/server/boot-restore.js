@@ -332,6 +332,13 @@ function oweRestoredPin(session) {
   if (!session || !session._browserKey || !session._browserPinOwed) return;
   try { require('./browser-keeper.js').keeper()?.owePin?.(session._browserKey, { ...session._browserPinOwed, restored: true }); } catch (e) { console.warn('[browser] a late-restored conversation\'s owed pin —', e && e.message); }
 }
+// 主开发 r11389 (row B-574d, family (3)): THE STAMP ON THE RECORD as a restore read it — set at each of the three restore sites beside the
+// session sessionFromMeta builds (kept out of the builder: suites evaluate it on its own). A turn's end compares with it in memory
+// (usage-pool-engine persistRequestStamp reads nothing of the record); an UNREAD record's is not known (null: the next turn end writes)
+function stampOnRecordOf(meta) {
+  if (!meta || typeof meta !== 'object' || require('./session-meta-verdict.js').isUnread(meta)) return null;
+  return { lastRequestAt: meta.lastRequestAt, lastRequestMember: meta.lastRequestMember, cacheFact: meta.cacheFact, compactedAt: meta.compactedAt };
+}
 function sessionFromMeta(meta, transportFacts) {
   return {
     clients: new Map(),
@@ -1933,6 +1940,7 @@ function restoreSessionsBody() {
       _goalElapsed: wrapperGoalElapsed,
       _goalTokensUsed: wrapperGoalTokens,
     });
+    session._stampOnRecord = stampOnRecordOf(meta);   // r11389: the stamp on the record, as this restore read it
     applyWrapperRead(session, id, meta, R);   // B-5a4d: the kept pictures, the normalizer, the read's end — the same on the pipe re-open
     if (!session._apiKeySource && savedBuffer) { const src = lastApiKeySource(savedBuffer); if (src) billingRead.set(session, src); }   // r1487: read here, written by the backfill
     activeSessions.set(id, session);
@@ -2278,6 +2286,7 @@ function reopenPipeSession(sockFile, meta) {
       _lastRequestMember: (typeof meta.lastRequestMember === 'string' && meta.lastRequestMember) || null, // r3: and the member that served it
       _msgReachability: meta.msgReachability || null,
     });
+    session._stampOnRecord = stampOnRecordOf(meta);   // r11389: the stamp on the record, as this restore read it
     hosts.device(null).then(async (dm) => {
       // B-5a4d (lane bl-keys-misc): A DAEMON THAT ATTACHES AT ITS FILE's END re-opens the session through the dtach road's OWN read —
       // the wrapper's history file (its held copies: they never go to stdout), the turn's state, the normalizer — and its catch-up and
@@ -2439,6 +2448,7 @@ async function readoptOrphanKeeperSessions() {
       _remotePort: rport,
       sockName, socketPath, buffer: '',
     });
+    session._stampOnRecord = stampOnRecordOf(meta);   // r11389: the stamp on the record, as this restore read it
     session._normalizer = createMessageManager('claude', id);
     session._normEpoch = Date.now();
     session._convFacts = require('../conversation-facts.js').factsAdopted(); // lane conversation-facts: adopted with no sidecar read — unknown, never guessed
