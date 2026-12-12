@@ -48,7 +48,7 @@ const WORDS = Object.freeze({
   asked: { text: i18nKey('{label}: «{conversation}» asks you to renew the sign-in'), detail: i18nKey('It asked through VibeSpace’s command. Open it to check the connection or to renew.') },
   askedOut: { text: i18nKey('{label}: signed out — «{conversation}» asks you to sign in'), detail: i18nKey('Its last reading says it is signed out. Open it to sign in.') },
   // U5 (主开发 r11263 / r11266): the wake after an approval — the hub's words, never the tool's
-  woken: { text: i18nKey('{label}: signed in — not every waiting conversation was woken'), detail: i18nKey('Woken: {woken}. At their next turn: {next}. Still waiting: {stays}. Not counted by your press (they began waiting after it): {later}.') },
+  woken: { text: i18nKey('{label}: signed in — not every waiting conversation was woken'), detail: i18nKey('Woken: {woken}. At their next turn: {next}. Still waiting: {stays}. Not counted by your press: {later}.') },
   endedWaiting: { text: i18nKey('{label}: the sign-in ended — renew again'), detail: i18nKey('Open it for what the tool said. The waiting conversations were not woken: they wait for the next sign-in.') },
   joined: { text: i18nKey('{label}: waiting for your approval'), detail: i18nKey('Your second press joined the sign-in already running: it wakes the conversations the first press counted. Open it for the approval page and the code.') },
 });
@@ -90,7 +90,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     if (!userTodos || typeof userTodos.add !== 'function' || !row) return false;
     const w = WORDS[phase], p = { label: row.label, command: row.command, ...params };
     const fill = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (p[k] !== undefined ? String(p[k]) : m));
-    const filing = { action: { type: CARD_TYPE, connection: row.id, phase }, text: fill(w.text), detail: fill(w.detail), i18n: { text: { key: w.text, params: p }, detail: [{ key: w.detail, params: p }] } };   // U5: a detail's counts ride its key too
+    const filing = { action: { type: CARD_TYPE, connection: row.id, phase }, text: fill(w.text), detail: fill(w.detail), i18n: { text: { key: w.text, params: p }, detail: [{ key: w.detail, params: /\{\w+\}/.test(w.detail) ? p : {} }] } };   // U5: params only for a detail that has its own (the wake's counts)
     try {
       const open = openItemOf(row.id);
       if (open) {
@@ -170,11 +170,12 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     if (!on()) return Promise.resolve(refused('connections_off', 'Connections are off'));
     const row = store.get(id);
     if (!row) return Promise.resolve(refused('no_such_connection', 'no connection by that id'));
-    if (why === 'agent' && reader && (reads.has(row.id) || now() - (agentAt.get(row.id) || 0) >= AGENT_READ_MS)) heard(row.id, reader);   // r11274 (h): the reading this read joins or begins
+    if (why === 'agent' && reader && reads.has(row.id) && !fresh) { const s = readerSets.get(reads.get(row.id)); if (s) s.add(String(reader)); }   // r11274 (h) / r11354 S3: a reader joins THAT reading's set
     if (why === 'agent') { const t = agentAt.get(row.id) || 0; if (now() - t < AGENT_READ_MS && reads.has(row.id)) return reads.get(row.id); if (now() - t < AGENT_READ_MS) return Promise.resolve({ ok: true, reading: row.lastReading, kept: true }); agentAt.set(row.id, now()); }
     if (reads.has(row.id) && !fresh) return reads.get(row.id);
     const before = reads.has(row.id) ? reads.get(row.id).catch(() => null) : Promise.resolve();   // a reading that began BEFORE never counts as this one
     const changed = () => refused('connection_changed', 'the connection changed or was removed while VibeSpace read it: nothing was kept');
+    const mine = new Set(why === 'agent' && reader ? [String(reader)] : []);   // r11354 S3: this reading's own readers (an agent read that begins it)
     const p = before.then(() => locate(row)).then(async (at) => {
       if (!sameRow(row)) return changed();
       if (at.refusal) { notFound(row, at); card(row, at.refusal === 'tool_not_found' ? 'missing' : 'shell', {}, { agent: why === 'agent' }); return refused(at.refusal, at.why); }
@@ -184,20 +185,17 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
       const s = r && !r.unknown && !r.timedOut && !r.overflow ? CM.readStatus(row, { exit: r.code, stdout: r.stdout }) : { signedIn: 'unknown', expiresAt: null, account: null, why: r && r.timedOut ? 'the status read passed its bound' : r && r.overflow ? 'the status answer passed its bound' : 'the status read gave no answer' };
       const reading = { signedIn: s.signedIn, expiresAt: s.expiresAt, account: s.account, asOf: now() };
       store.noteReading(row.id, reading);
-      const readers = readersOf(row.id);   // r11274 (h): the conversations whose own read this reading answers
+      const readers = mine;   // r11274 (h): the conversations whose own read THIS reading answers
       if (s.signedIn === false && !live.get(row.id)?.child) card(row, 'needed', {}, { agent: why === 'agent' });
-      if (why === 'sign-in-end') { if (s.signedIn === true) endReaders.set(row.id, readers); else endReaders.delete(row.id); }   // the press's close wakes its set: never these
       if (s.signedIn === true && why !== 'sign-in-end') wakeGated(row.id, readers);   // U5 (r11263 (2)): ANOTHER ROAD said signed in — the gated twin
       return { ok: true, reading, why: s.why };
-    }).finally(() => { if (reads.get(row.id) === p) { reads.delete(row.id); readersAt.delete(row.id); } });
-    reads.set(row.id, p);
+    }).finally(() => { if (reads.get(row.id) === p) reads.delete(row.id); });
+    reads.set(row.id, p); readerSets.set(p, mine); if (why === 'sign-in-end') endSets.set(row.id, mine);   // one child a connection: one close's reading at a time
     return p;
   }
   // r11274 (h): A CONVERSATION WHOSE OWN READ SAYS «SIGNED IN» IS NOT WOKEN FOR WHAT IT JUST READ — an agent's read names its reader;
   // the reading it joins or begins answers it inside its own turn, so it leaves the waiters with no delivery (the others: the gated twin)
-  const readersAt = new Map(), endReaders = new Map();
-  const heard = (id, c) => { let s = readersAt.get(id); if (!s) readersAt.set(id, (s = new Set())); s.add(String(c)); };
-  const readersOf = (id) => { const s = readersAt.get(id) || new Set(); readersAt.delete(id); return s; };
+  const readerSets = new WeakMap(), endSets = new Map();   // r11354 S3: a reading → the readers it answers (kept with the reading, never with the connection); a close's own reading's set
 
   // ── THE SIGN-IN CHILD (the person's press) ──
   const homeOf = () => (typeof env.HOME === 'string' && env.HOME.startsWith('/') ? env.HOME : undefined);   // its cwd: the HOME it is given, never the hub's own folder
@@ -280,7 +278,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
       l.phase = 'reading'; show(id);
       const r = await read(id, 'sign-in-end', { fresh: true });   // exit 0 AND THEN a reading that began after it
       if (!still(id, l)) return resumedGone(id, l);
-      const readers = endReaders.get(id) || null; endReaders.delete(id);   // r11274 (h): the agents' own reads it answered
+      const readers = endSets.get(id) || null; endSets.delete(id);   // r11274 (h) / r11354 S3: the readers of THIS close's own reading
       if (r && r.ok && r.reading && r.reading.signedIn === true) {
         l.phase = 'after'; show(id);
         l.after = [];
@@ -297,7 +295,8 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
           l.phase = 'signed-in'; l.why = null; l.whyCode = null; show(id);
           // U5 (r11266 (b)): THE SIGN-IN READ AS DONE after this press's own child closed — only now its set is woken
           const res = await wakeAfter(id, l, pressed, readers);
-          if (res && (res.nextTurn || res.stays || res.later)) { const r0 = store.get(id); if (r0) card(r0, 'woken', { woken: res.woken, next: res.nextTurn, stays: res.stays, later: res.later }); }
+          if (res && (res.nextTurn || res.stays || res.unwritten)) {   // r11354 F1: open only when a waiter was NOT woken now — a later one woken is in «woken»
+            const r0 = store.get(id); if (r0) card(r0, 'woken', { woken: res.woken, next: res.nextTurn, stays: res.stays, later: res.later }); }
           else cardDone(id);
           return;
         }
@@ -420,10 +419,13 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     // reading would deliver them twice, r11274 (g)); said in the journal, as a restart before its landing loses them
     if (st && st.stored === false && (st.taken || st.kept)) { try { log.warn(`[connections] the wake of ${conversation} waits for its next turn in memory only: ${st.why || 'not on disk'}`); } catch { } }
     if (st && (st.stored !== false || st.taken || st.kept)) return { done: 'next-turn', why: r && r.refused === 'spend' ? 'spend' : 'no_lane' };
-    if (typeof store.noteWaiter === 'function') store.noteWaiter(row.id, conversation);   // r11266 (c): nothing taken and lost
-    return { done: 'stays', why: 'not_kept' };
+    const back = typeof store.noteWaiter === 'function' && store.noteWaiter(row.id, conversation) === true;   // r11266 (c): nothing taken and lost
+    if (back) return { done: 'stays', why: 'not_kept' };
+    // r11354 S1: the put-back was refused (the store unreadable, the connection gone) — on no list now: counted «not written», never «still waiting»
+    try { log.warn(`[connections] the wake of ${conversation} was not delivered and could not be put back among the waiters`); } catch { }
+    return { done: 'unlisted', why: 'not_written' };
   }
-  const tally = (res, r) => { if (r.done === 'gone') return; if (r.done === 'woken') res.woken++; else if (r.done === 'next-turn') res.nextTurn++; else { res.stays++; if (r.why === 'not_written') res.unwritten++; } if (r.why && !res.why) res.why = r.why; };
+  const tally = (res, r) => { if (r.done === 'gone') return; if (r.done === 'woken') res.woken++; else if (r.done === 'next-turn') res.nextTurn++; else if (r.done === 'unlisted') res.unwritten++; else { res.stays++; if (r.why === 'not_written') res.unwritten++; } if (r.why && !res.why) res.why = r.why; };
   const freshResult = (gated) => ({ at: now(), gated, woken: 0, nextTurn: 0, stays: 0, later: 0, dropped: 0, unwritten: 0, why: null });
   /** r11274 (h): a waiter whose own read this reading answered leaves with no delivery → true when it was one */
   const answered = async (id, c, readers) => { if (!readers || !readers.has(c)) return false; try { await store.takeWaiter(id, c); } catch { } return true; };
@@ -456,7 +458,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
       if (l && (l.child || l.phase === 'starting' || ALIVE.includes(l.phase))) return null;
       const res = freshResult(true);
       for (const c of row.waiters) if (!(await answered(id, c, readers))) tally(res, await wakeOne(row, c, null));
-      if (res.woken || res.nextTurn || res.stays) { try { store.noteWake(id, res); } catch (e) { log.warn(`[connections] the wake's result could not be kept: ${e && e.message}`); } }
+      if (res.woken || res.nextTurn || res.stays || res.unwritten) { try { store.noteWake(id, res); } catch (e) { log.warn(`[connections] the wake's result could not be kept: ${e && e.message}`); } }
       return res;
     } catch (e) { log.warn(`[connections] the waiters could not be woken: ${e && e.message}`); return null; }
     finally { gating.delete(id); }

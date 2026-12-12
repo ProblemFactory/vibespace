@@ -122,7 +122,7 @@ export async function openConnectionSignIn(app, id) {
       const renews = !!(row.verbs && row.verbs.renew) && !(row.lastReading && row.lastReading.signedIn === false);
       // U5 (主开发 r11263 / r11266): the button carries the money word and the count it shows; the press posts the ids it counted
       const shown = Array.isArray(row.waiterIds) ? [...row.waiterIds] : [];
-      acts.appendChild(btn(wakeButtonWords(renews, shown.length, t) || (renews ? t('Renew the sign-in…') : t('Sign in…')), () => press('sign-in', { shown })));   // r7170: the card's word (its own key: the vault window's «Renew…» keeps its own)   // r7170: the card's word (its own key: the vault window's «Renew…» keeps its own)
+      acts.appendChild(btn(wakeButtonWords(renews, shown.length, t) || (renews ? t('Renew the sign-in…') : t('Sign in…')), () => press('sign-in', { shown })));   // r7170: the card's word (its own key: the vault window's «Renew…» keeps its own)
       acts.appendChild(btn(t('Check now'), () => press('check')));
     }
   }

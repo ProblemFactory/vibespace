@@ -50,6 +50,9 @@ function ladder({ refuse = new Set(), stashOk = true, stashAnswer = null } = {})
     stashFor: (cid, env) => { stashed.push({ cid, env }); return stashAnswer ? { ...stashAnswer } : stashOk ? { stored: true } : { stored: false, why: 'stand-in' }; } };
 }
 const pressNow = () => WO.pressOf({ headers: { 'sec-fetch-site': 'same-origin' } });   // the door's own mint (a page's same-origin request)
+// r11354 S4: A PRESS IS ITS OWN LEG's — minted and used inside a scope of its own (an immediate, then its own chain), so it rides only
+// that press's chain (the sign-in's child and its close) and never stands ambient in the suite's top-level chain for a later leg
+const pressIn = (fn) => new Promise((res, rej) => setImmediate(() => { Promise.resolve().then(fn).then(res, rej); }));
 
 // ── THE STAND-IN TOOL (invented words; it reads and writes only its own shelf) ──
 const HOST = 'gate.example.test', CODE = 'STANDIN-PLANTED-7Q';
@@ -105,9 +108,9 @@ function fakeTodos() {
     whenRead: (fn) => fn() };
 }
 const CHILDREN = [];
-function rig({ mod = CE, store, todos = fakeTodos(), ask = FOUND, on = true, boundMs, timers, L = ladder(), admits = () => true } = {}) {
+function rig({ mod = CE, store, todos = fakeTodos(), ask = FOUND, on = true, boundMs, timers, L = ladder(), admits = () => true, putBack = true } = {}) {
   const starts = [], runs = [], shows = [], kids = [], ends = [];
-  const counted = { get: (i) => store.get(i), noteReading: (i, r) => store.noteReading(i, r), showLive: (i, p) => { shows.push(i); return store.showLive(i, p); }, readable: () => (typeof store.readable === 'function' ? store.readable() : true), keptIds: () => (typeof store.keptIds === 'function' ? store.keptIds() : []), onLifted: (fn) => (typeof store.onLifted === 'function' ? store.onLifted(fn) : undefined), takeWaiter: (i, c) => store.takeWaiter(i, c), noteWaiter: (i, c) => store.noteWaiter(i, c), noteWake: (i, r) => store.noteWake(i, r) };
+  const counted = { get: (i) => store.get(i), noteReading: (i, r) => store.noteReading(i, r), showLive: (i, p) => { shows.push(i); return store.showLive(i, p); }, readable: () => (typeof store.readable === 'function' ? store.readable() : true), keptIds: () => (typeof store.keptIds === 'function' ? store.keptIds() : []), onLifted: (fn) => (typeof store.onLifted === 'function' ? store.onLifted(fn) : undefined), takeWaiter: (i, c) => store.takeWaiter(i, c), noteWaiter: (i, c) => (putBack ? store.noteWaiter(i, c) : false), noteWake: (i, r) => store.noteWake(i, r) };
   const E = mod.create({ store: counted, userTodos: todos, getDeliver: () => L, getAdmits: () => admits, ...(timers ? { timers } : {}), serverSetting: (k) => (k === 'connections.cliLogins' ? on : undefined), env: ENV, log: quiet, graceMs: 300, ...(boundMs ? { boundMs } : {}),
     ask: typeof ask === 'function' ? ask : async () => ask,
     starter: () => ({ run: (file, argv, o) => { runs.push({ file, argv, o }); return new Promise((res) => cp.execFile(file, argv, { env: o.env, timeout: o.timeoutMs, maxBuffer: o.maxBuffer }, (e, so, se) => { ends.push(argv[0]); res({ started: true, code: e ? (Number.isInteger(e.code) ? e.code : null) : 0, signal: (e && e.signal) || null, stdout: String(so || ''), stderr: String(se || ''), timedOut: !!(e && e.killed) }); })); } }),
@@ -129,7 +132,7 @@ const reset = () => rm('approve', 'approved', 'got-term', 'enter-fails', 'other-
 async function approvedPress(R, shown, { before = null, approve = true } = {}) {
   reset();
   const t0 = Date.now();
-  const s = await R.E.signIn(id, { pressed: pressNow(), shown });
+  const s = await pressIn(() => R.E.signIn(id, { pressed: pressNow(), shown }));
   await until(() => { const l = R.E.live(id); return l && l.phase === 'waiting' && l.code; });
   if (before) await before();
   if (approve) touch('approve');
@@ -143,13 +146,17 @@ const set1 = async (mod) => {
   W(['conv-a', 'conv-b']);
   const R = rig({ store, mod });
   await approvedPress(R, ['conv-a', 'conv-b', 'conv-not-waiting'], { before: async () => { store.noteWaiter(id, 'conv-late'); } });
-  const out = { reasons: reasons(R.L), lw: store.get(id).lastWake, waiters: store.get(id).waiters, phase: (R.E.live(id) || {}).phase };
+  const c1 = card(R.todos);
+  const out = { reasons: reasons(R.L), lw: store.get(id).lastWake, waiters: store.get(id).waiters, phase: (R.E.live(id) || {}).phase, card: c1 ? { phase: c1.action.phase, status: c1.status } : null };
   await endKids(R);
   return out;
 };
 const S1 = await set1(CE);
 ok(S1.phase === 'signed-in' && S1.reasons['conv-a'] === 'connection-approved' && S1.reasons['conv-b'] === 'connection-approved' && S1.reasons['conv-late'] === 'connection-approved-auto' && !('conv-not-waiting' in S1.reasons) && S1.lw && S1.lw.dropped === 1 && S1.lw.later === 1 && S1.lw.woken === 3 && S1.waiters.length === 0,
   '① the two the button counted are woken as ATTENDED; the one that began to wait after the press by the GATED twin; the id that never waited is dropped and counted', S1);
+ok(!(S1.card && S1.card.status === 'open' && S1.card.phase === 'woken'), '① (r11354 F1) every one woken — the counted two AND the later one — so no card says «not every waiting conversation was woken»: the card is closed', S1.card);
+const S1f = await set1(mutant("          if (res && (res.nextTurn || res.stays || res.unwritten)) {   // r11354 F1: open only when a waiter was NOT woken now — a later one woken is in «woken»", "          if (res && (res.nextTurn || res.stays || res.later)) {   // r11354 F1: open only when a waiter was NOT woken now — a later one woken is in «woken»", 'later-opens-the-card'));
+ok(!!(S1f.card && S1f.card.status === 'open' && S1f.card.phase === 'woken'), 'RED CONTROL (32763b45f: the card opened on `later`, woken or not): every one woken and the card says not every one was', S1f.card);
 const S1red = await set1(mutant('    const set = (l.wakeSet || []).filter((c) => row.waiters.includes(c));', '    const set = [...row.waiters];', 'set-not-fixed'));
 ok(S1red.reasons['conv-late'] === 'connection-approved', 'RED CONTROL (a set read at the delivery, not fixed at the press): the late one is woken under the attended reason', S1red.reasons);
 
@@ -158,7 +165,7 @@ const restart2 = async (mod) => {
   W(['conv-a']);
   const R = rig({ store, mod });
   reset();
-  await R.E.signIn(id, { pressed: pressNow(), shown: ['conv-a'] });
+  await pressIn(() => R.E.signIn(id, { pressed: pressNow(), shown: ['conv-a'] }));
   await until(() => { const l = R.E.live(id); return l && l.phase === 'waiting' && l.code; });
   await endKids(R);   // the hub ends: its child with it
   touch('approved');  // the person approves on the provider's page meanwhile: the tool reads signed in
@@ -181,7 +188,7 @@ const bound3 = async (mod) => {
   const timers = { set: (f, ms) => { const h = { f, ms, cleared: false }; armed.push(h); return h; }, clear: (h) => { if (h) h.cleared = true; } };
   const R = rig({ store, mod, timers });
   reset();
-  await R.E.signIn(id, { pressed: pressNow(), shown: ['conv-a'] });
+  await pressIn(() => R.E.signIn(id, { pressed: pressNow(), shown: ['conv-a'] }));
   await until(() => { const l = R.E.live(id); return l && l.phase === 'waiting' && l.code; });
   const b = armed.find((h) => h.ms === CE.SIGN_IN_BOUND_MS && !h.cleared);
   if (b) b.f();
@@ -218,7 +225,7 @@ const S4once = await once4(mutant("    const left = typeof store.takeWaiter === 
 ok(S4once.calls.filter((c) => c === 'conv-a').length === 2, 'RED CONTROL (a class that never takes a woken waiter): the next reading wakes it again', S4once.calls);
 const S4grant = await once4(mutant("    if (admitted !== true) return { done: 'stays', why: admitted === false ? 'not_granted' : 'not_running' };", '    if (false) return null;', 'grant-unread'));
 ok(S4grant.calls.includes('conv-revoked'), 'RED CONTROL (a class that does not read the grant again): the conversation the grant no longer admits is woken', S4grant.calls);
-const S4lost = await once4(mutant("    if (typeof store.noteWaiter === 'function') store.noteWaiter(row.id, conversation);   // r11266 (c): nothing taken and lost", '    ;', 'taken-and-lost'), { refuse: new Set(['conv-lost']), stashOk: false });
+const S4lost = await once4(mutant("    const back = typeof store.noteWaiter === 'function' && store.noteWaiter(row.id, conversation) === true;   // r11266 (c): nothing taken and lost", '    const back = true;', 'taken-and-lost'), { refuse: new Set(['conv-lost']), stashOk: false });
 ok(!S4lost.waiters.includes('conv-lost'), 'RED CONTROL (a class that does not put back a waiter told nothing and kept nowhere): one refused and not kept is lost', S4lost.waiters);
 
 console.log('⑤ A REFUSED WAKE (r11263 (5)) — kept for that conversation\'s next turn and SAID on the card');
@@ -235,7 +242,7 @@ const refused5 = async (mod) => {
 const S5 = await refused5(CE);
 ok(S5.phase === 'woken' && S5.status === 'open' && /Woken: 1\. At their next turn: 1\./.test(S5.detail || '') && S5.stashed.includes('conv-capped') && S5.lw.nextTurn === 1 && !S5.waiters.includes('conv-capped'),
   '⑤ the refused wake rides its conversation\'s next turn (kept: it leaves the waiters) and the card stays open saying «Woken: 1. At their next turn: 1.»', S5);
-const S5red = await refused5(mutant("          if (res && (res.nextTurn || res.stays || res.later)) { const r0 = store.get(id); if (r0) card(r0, 'woken', { woken: res.woken, next: res.nextTurn, stays: res.stays, later: res.later }); }\n          else cardDone(id);", '          cardDone(id);', 'unsaid'));
+const S5red = await refused5(mutant("          if (res && (res.nextTurn || res.stays || res.unwritten)) {   // r11354 F1: open only when a waiter was NOT woken now — a later one woken is in «woken»\n            const r0 = store.get(id); if (r0) card(r0, 'woken', { woken: res.woken, next: res.nextTurn, stays: res.stays, later: res.later }); }\n          else cardDone(id);", '          cardDone(id);', 'unsaid'));
 ok(S5red.status === 'done', 'RED CONTROL (a class that closes the card whatever the wake): the refusal is said nowhere on the card', S5red);
 
 console.log('⑥ ONE CHILD A CONNECTION (r11266 (b)) — a second press joins, changes no set; a close that did not sign in wakes nobody');
@@ -243,9 +250,9 @@ const join6 = async (mod) => {
   W(['conv-a', 'conv-b']);
   const R = rig({ store, mod });
   reset();
-  await R.E.signIn(id, { pressed: pressNow(), shown: ['conv-a'] });
+  await pressIn(() => R.E.signIn(id, { pressed: pressNow(), shown: ['conv-a'] }));
   await until(() => { const l = R.E.live(id); return l && l.phase === 'waiting' && l.code; });
-  const again = await R.E.signIn(id, { pressed: pressNow(), shown: ['conv-a', 'conv-b'] });
+  const again = await pressIn(() => R.E.signIn(id, { pressed: pressNow(), shown: ['conv-a', 'conv-b'] }));
   const joinedPhase = ((card(R.todos) || {}).action || {}).phase || null;   // read NOW: the stand-in For-you store redraws the same item in place
   touch('approve');
   await until(() => { const l = R.E.live(id); return l && l.phase === 'signed-in'; }, 10000);
@@ -263,7 +270,7 @@ const fail6 = async (mod) => {
   W(['conv-a']);
   const R = rig({ store, mod });
   reset(); touch('enter-fails');
-  await R.E.signIn(id, { pressed: pressNow(), shown: ['conv-a'] });
+  await pressIn(() => R.E.signIn(id, { pressed: pressNow(), shown: ['conv-a'] }));
   await until(() => { const l = R.E.live(id); return l && l.phase === 'waiting' && l.code; });
   touch('approve');
   await until(() => { const l = R.E.live(id); return l && l.phase === 'ended'; }, 10000);
@@ -288,6 +295,13 @@ console.log('⑦ THE RESULT STANDS ON THE ROW (r11266 (d)); THE BUTTON\'s WORDS 
   ok(worded && MD.includes("if (k === 0) return '';") && MD.includes("k === 1 ? t('Renew · wakes 1 waiting conversation once approved (starts a turn)')"), '⑦ the button says ONE as one (no plural), many with its count, and NONE with no count (the dialog\'s own words) — each in zh and ja');
   const text = (ENGINE0.match(/const wakeText = \(row\) => `([^`]*)`;/) || [])[1] || '';
   ok(!!text && text.includes('${row.label}') && !/\$\{(?!row\.label\})/.test(text), '⑦ the words to the agent are the hub\'s own: the person\'s label and fixed sentences — nothing the tool printed', text);
+  // r11354 F2: THE ROW NEVER SAYS WHERE A SIGN-IN CAME FROM — a wake by the gated twin says what the hub knows: later, not by the press
+  const fillW = (k, pp) => k.replace(/\{(\w+)\}/g, (_, w) => String(pp[w]));
+  const gatedSays = (s) => /not by your press/.test(s) && !/did not start/.test(s);
+  const GK = 'Later, not by your press: woken {woken}, at their next turn {next}, still waiting {stays}.';
+  const gw = CDM.lastWakeWords({ at: 1, gated: true, woken: 1, nextTurn: 0, stays: 0 }, fillW);
+  ok(gatedSays(gw) && ZH.includes(J(GK) + ':') && JA.includes(J(GK) + ':'), '⑦ (r11354 F2) the gated twin\'s result says the waiters were woken later, not by the press — never that someone else signed in (en / zh / ja)', gw);
+  ok(!gatedSays(fillW('After a sign-in VibeSpace did not start: woken {woken}, at their next turn {next}, still waiting {stays}.', { woken: 1, next: 0, stays: 0 })), 'RED CONTROL (the words of 32763b45f): «After a sign-in VibeSpace did not start» — a claim the hub cannot know is refused by the same check');
   const ROUTE = read('src/routes/connections.js');
   // r11274 (i): THE LABEL INSIDE THE WAKE's WORDS IS THE PERSON's — written only through the owner's page doors (every bearer refused);
   // the agent's door (src/server/connection-door.js, the CLI vibespace-connection) lists, runs, requests and reports, never writes one
@@ -314,6 +328,19 @@ const S5h = await held5(CE);
 ok(S5h.capped === 1 && !S5h.waiters.includes('conv-capped') && S5h.said, '⑤ a refused wake the stash keeps in MEMORY only («taken, not on disk») is kept for that turn: the waiter stays out, a further reading delivers nothing, the journal says it', S5h);
 const S5hred = await held5(mutant("    if (st && (st.stored !== false || st.taken || st.kept)) return", "    if (st && st.stored !== false) return", 'memory-stash-put-back'));
 ok(S5hred.capped === 2, 'RED CONTROL (a class that reads «taken, not on disk» as a refusal): the waiter is put back and the next reading delivers to it again', S5hred);
+
+{ // r11354 S1: the wake refused and kept nowhere, and its PUT-BACK refused too (the store's answer read): on no list — counted «not written», never «still waiting»
+  W(['conv-x']);
+  const L = ladder({ refuse: new Set(['conv-x']), stashOk: false });
+  const R = rig({ store, L, putBack: false });
+  touch('approved');
+  await R.E.read(id, 'person');
+  await new Promise((r) => setTimeout(r, 150));
+  const lw = store.get(id).lastWake || {};
+  ok(L.calls.length === 1 && !store.get(id).waiters.includes('conv-x') && lw.stays === 0 && lw.unwritten === 1 && LOGS.some((l) => /the wake of conv-x was not delivered and could not be put back/.test(l)),
+    '⑤ (r11354 S1) a refused wake whose put-back the store refused: the row counts it «not written» (never «still waiting»), the journal says it', { lw, waiters: store.get(id).waiters });
+  await endKids(R); rm('approved');
+}
 
 console.log('⑧ A WAITER IS NEVER DELIVERED TWICE (r11274 (g)) — its leaving written BEFORE the delivery; not written ⇒ nothing delivered, counted with that cause');
 const twice8 = async (mod) => {
