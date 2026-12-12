@@ -4,19 +4,19 @@
 // condition (limit banner observed in live session stdout AND no orchestrator
 // connection), logs it, and reports on reconnect. Single-brain preserved:
 // with a server CONNECTED the reflex must NOT fire.
-import './scratch.mjs';
+import { scratchDir, keepScratch, endDaemonsAndWait, birthRecordsUnder } from './scratch.mjs';   // FIRST (B-ba47); B-a2fc slice A: its root and the agents' end
+import { armSignalEnd } from './lib/keeper-record-ends.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentdBundle, stampPlugin } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf } from './lib/check.mjs';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(dir, '..');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-so-'));
+const tmp = scratchDir('sealed-orders');   // B-a2fc slice A: every agent root of this suite (agentd, agentd-two, agentd-mut) under its own scratch root
 const ROOT = path.join(tmp, 'agentd');
 process.env.VIBESPACE_AGENTD_ROOT = ROOT;
 process.env.HOME = path.join(tmp, 'home'); fs.mkdirSync(process.env.HOME, { recursive: true });
@@ -47,6 +47,25 @@ const bundle = path.join(tmp, 'agentd.js');
 await agentdBundle({ version, outfile: bundle });   // build:agentd's own bundle, the stamp answered in the build (scripts/agentd-bundle.mjs): nothing written under src/
 
 const { DeviceManager } = require('../src/agentd/client.js');
+// B-a2fc slice A (主开发 r11465 / r11469): ONE end, armed BEFORE the agent starts — on exit, on a throw and on SIGTERM / SIGINT / SIGHUP —
+// ends what the agents' own birth records under this run's root name (each one's pid, start and boot: endDaemonsAndWait), never a name
+// pattern, never a number alone; the root is removed only after that end saw every recorded agent gone, else it stays for the reaper
+let endDone = null;
+const endAll = () => {
+  if (endDone) return endDone;
+  let r = { pids: [], gone: false, killed: false }, standing = null;
+  // a process the shared ender saw GONE (no entry, or a zombie: every fd closed — the agents are this suite's own children, reaped only
+  // when this loop runs again) is gone, though its birth record's identity reads until that reap; still standing = a birth record under
+  // the root naming a live process the ender did not see gone
+  try { r = endDaemonsAndWait(tmp); const seenGone = new Set(r.gone ? r.pids : []); standing = new Set([...birthRecordsUnder(tmp)].filter((k) => !seenGone.has(Number(String(k).split(':')[0])))); } catch (e) { console.error(`  the agents' end: ${e && e.message}`); }
+  const clear = r.gone === true && !!standing && standing.size === 0;
+  if (clear) fs.rmSync(tmp, { recursive: true, force: true });
+  else { keepScratch(tmp); console.error(`  the agents' end: ${standing ? standing.size : 'unread'} recorded agent(s) still stand — ${tmp} kept for the gate's reaper`); }
+  endDone = { r, standing, clear, line: clear ? 'no agent of the run stands' : `${standing ? standing.size : 'unread'} agent(s) of the run stand; the root kept` };
+  return endDone;
+};
+process.on('exit', () => { try { endAll(); } catch { /* the end at exit: said above */ } });
+armSignalEnd(endAll);
 const mk = () => { const d = new DeviceManager({ dataDir, bundlePath: bundle, version, log: () => {} }); d.installLocal(); return d; };
 const dm1 = mk();
 const conn = await dm1.connect();
@@ -178,6 +197,10 @@ async function twoProvider(bundlePath, tag, { control = true } = {}) {
 
 if (failed) { try { console.error('--- daemon log ---\n' + fs.readFileSync(path.join(ROOT, 'state', 'agentd.log'), 'utf8').slice(-1200)); } catch { } }
 try { await dm2.stop?.(); } catch { }
-fs.rmSync(tmp, { recursive: true, force: true });
+// B-a2fc slice A, THE RED: the release's end (the managers' sockets closed, then the root removed) leaves the run's agents — each agent
+// root's own birth record still names its agent (agentd, agentd-two, agentd-mut: the reflex needs them running with no server)
+{ const standing = birthRecordsUnder(tmp);
+  check(`RED (the release's end): the sockets closed, ${standing.size} agent(s) of the run still stand, each named by its own birth record under the root`, standing.size >= 1); }
+{ const e = endAll(); check(`no agent of the run stands at its end: ${e.r.pids.length} ended by the birth records under its root, ${e.standing ? e.standing.size : 'unread'} still named, the root ${e.clear ? 'removed after it' : 'kept'}`, e.clear === true); }
 console.log(failed ? `FAIL (${failed})` : `ALL PASS (${passed})`);
 process.exit(failed ? 1 : 0);
