@@ -18283,7 +18283,6 @@ export default {
   "It is already on {to}.": "すでに {to} にあります。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "That account is not one of this instance's Antigravity accounts.": "そのアカウントはこのインスタンスの Antigravity アカウントではありません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "{to} is not signed in.": "{to} はサインインしていません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
-  "It cannot be moved to or from this machine's own Antigravity login yet.": "このマシン自身の Antigravity ログインへの移動、またはそこからの移動は、まだできません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "It is running — stop it, then move it.": "実行中です — 停止してから移動してください。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Its last start left no record of its program, so it cannot be proven stopped.": "前回の起動でプログラムの記録が残っていないため、停止していることを確認できません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "A usage reading of {from} is running and did not end in time — try again in a minute.": "{from} の使用量の読み取りが実行中で、時間内に終わりませんでした — 1 分後にもう一度お試しください。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
@@ -18315,7 +18314,7 @@ export default {
   "The account picked for it before, “{picked}”, is not used: its files are not there.": "以前に選んだアカウント「{picked}」は使われません。ファイルがそこにないためです。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Nothing of it was moved, but the record of the move could not be written, so it cannot be resumed yet. Press Switch billing again to settle it.": "何も移動されていませんが、移動の記録を書き込めなかったため、まだ再開できません。もう一度「課金の切り替え」を押して処理してください。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "The move was cut partway and cannot be finished yet. Press Switch billing again later; until it is finished it cannot be resumed.": "移動が途中で中断され、まだ完了できません。後でもう一度「課金の切り替え」を押してください。完了するまでは再開できません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
-  "Its files are under this machine's own login, so it resumes there. It cannot be moved to another account yet.": "ファイルがこのマシン自身のログインにあるため、ここで再開します。まだ別のアカウントへは移動できません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its files are under this machine's own login, so it resumes there. To resume it on another account, move it first with {door}.": "ファイルがこのマシン自身のログインにあるため、ここで再開します。別のアカウントで再開するには、まず{door}で移動してください。",   // B-4373 slice 1b (lane bl-accounts, 主开发 r11393 (2)): the own-root road — the machine's own login moves too
   "This machine's own login keeps its files on other storage than VibeSpace's accounts, so conversations are not moved between them here.": "このマシン自身のログインは VibeSpace のアカウントとは別のストレージにファイルを置いているため、ここでは両者の間で会話を移動しません。",   // B-4373 slice 1b (lane bl-accounts, 主开发 r11393 (a)): the two storages, said before the press
   "Its files are under this machine's own login, so it resumes there.": "ファイルがこのマシン自身のログインにあるため、ここで再開します。",   // B-4373 slice 1b (lane bl-accounts, 主开发 r11393 (a)): the two storages, said before the press
   "This is a sub-agent of another conversation: move that conversation, and it comes along.": "これは別の会話のサブエージェントです。その会話を移動すれば、一緒に移動します。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses

@@ -18284,7 +18284,6 @@ export default {
   "It is already on {to}.": "它已经在 {to} 上。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "That account is not one of this instance's Antigravity accounts.": "那个账号不是本实例的 Antigravity 账号。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "{to} is not signed in.": "{to} 未登录。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
-  "It cannot be moved to or from this machine's own Antigravity login yet.": "它暂时还不能移入或移出本机自己的 Antigravity 登录。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "It is running — stop it, then move it.": "它正在运行 — 请先停止，再移动。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Its last start left no record of its program, so it cannot be proven stopped.": "它上次启动没有留下程序记录，所以无法证明它已停止。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "A usage reading of {from} is running and did not end in time — try again in a minute.": "{from} 的用量读取正在进行，且未能及时结束 — 请一分钟后再试。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
@@ -18316,7 +18315,7 @@ export default {
   "The account picked for it before, “{picked}”, is not used: its files are not there.": "之前为它选的账号「{picked}」不会被使用：它的文件不在那里。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Nothing of it was moved, but the record of the move could not be written, so it cannot be resumed yet. Press Switch billing again to settle it.": "它的任何部分都没有被移动，但移动的记录无法写入，所以暂时还不能恢复。请再按一次「切换计费」来处理它。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "The move was cut partway and cannot be finished yet. Press Switch billing again later; until it is finished it cannot be resumed.": "移动中途被打断，暂时还无法完成。请稍后再按一次「切换计费」；完成之前无法恢复。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
-  "Its files are under this machine's own login, so it resumes there. It cannot be moved to another account yet.": "它的文件在这台机器自己的登录下，所以在这里恢复。它暂时还不能移到另一个账号。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
+  "Its files are under this machine's own login, so it resumes there. To resume it on another account, move it first with {door}.": "它的文件在这台机器自己的登录下，所以在这里恢复。要在另一个账号上恢复，请先用{door}把它移过去。",   // B-4373 slice 1b (lane bl-accounts, 主开发 r11393 (2)): the own-root road — the machine's own login moves too
   "This machine's own login keeps its files on other storage than VibeSpace's accounts, so conversations are not moved between them here.": "这台机器自己的登录把文件放在与 VibeSpace 账号不同的存储上，所以对话在这里不会在两者之间移动。",   // B-4373 slice 1b (lane bl-accounts, 主开发 r11393 (a)): the two storages, said before the press
   "Its files are under this machine's own login, so it resumes there.": "它的文件在这台机器自己的登录下，所以在这里恢复。",   // B-4373 slice 1b (lane bl-accounts, 主开发 r11393 (a)): the two storages, said before the press
   "This is a sub-agent of another conversation: move that conversation, and it comes along.": "这是另一个对话的子代理：移动那个对话，它会一起移过去。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
