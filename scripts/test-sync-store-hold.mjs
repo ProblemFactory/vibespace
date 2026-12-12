@@ -268,7 +268,7 @@ const freshScene = async (cls, tag) => {
   ok(F1.a === J && F1.shown === J, `at the lift its text JOINS the saved draft — the saved text, then what was typed (${S(F1.a)})`);
   ok(!!F1.last && F1.last.prepended === (SAVED + '\n\n').length, `…told to the composer as a PREFIX (${F1.last && F1.last.prepended} chars), landed in front of its live box as a put-back lands`);
   ok(F1.b === MADE.drafts.data['chat:sess-b'], 'its deletion of a draft it never saw deletes nothing');
-  const NOJOIN = pageCopy("      return { value: saved + SEP + typed, prepended: (saved + SEP).length };", '      return { value: typed };', 'no-join');
+  const NOJOIN = pageCopy("      return { value: saved + sep + typed, prepended: (saved + sep).length };", '      return { value: typed };', 'no-join');   // r11558 T7: the join's line, one separator
   const FX = await freshScene(NOJOIN, 'nojoin');
   ok(FX.a === 'quick note', `CONTROL (a page copy without the join): the saved draft is lost at the lift (red) (${S(FX.a)})`);
 }

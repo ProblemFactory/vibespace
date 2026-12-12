@@ -2556,7 +2556,7 @@ class StateSync {
         // held (init answers false: no surface takes it for «nothing stored»), and keeps what it holds — with any put-back the hub owed
         if (snap && snap.held === true) { s.readingOps = null; this._applyUnread(storeName, snap); for (const pb of handed) this._applyHeldPutback(storeName, { ...pb, code: snap.code }); return false; }
         if (!res.ok) { s.readingOps = null; s.failed = true; this._markFailed(storeName); return false; }   // r11052: no answer of the store's — nothing of it read; B-96af: held as a hold is, asked again on its steps
-        if (again) { const late = (s.readingOps || []).filter((op) => (op.version || 0) > (snap.version || 0)); s.readingOps = null; this._applySnapshot(storeName, snap.data || {}, snap.version || 0, { reask: true }); for (const op of late) this._applyOp(storeName, op); return true; }   // r11092 W1: through the snapshot's door — own pending sets kept, listeners told, the newer wins
+        if (again) { const late = (s.readingOps || []).filter((op) => (op.version || 0) > (snap.version || 0) && !(s.typedWhileUnread && s.typedWhileUnread.has(op.key))); s.readingOps = null;   /* r11558 T6: an op of a key TYPED here was kept and is decided by the join (r11221 K2) — never replayed after it, where its prefix would land in the box twice */ this._applySnapshot(storeName, snap.data || {}, snap.version || 0, { reask: true }); for (const op of late) this._applyOp(storeName, op); return true; }   // r11092 W1: through the snapshot's door — own pending sets kept, listeners told, the newer wins
         if (s.typedWhileUnread || s.changedWhileUnread) { this._applySnapshot(storeName, snap.data || {}, snap.version || 0, { first: true }); return true; }   // r11162 J2: set while the first read was out — the snapshot's door joins it
         s.seenWhileUnread = null; s.notKeptOwed = false; s.typedLate = null;
         s.data = snap.data || {};
@@ -2652,9 +2652,11 @@ class StateSync {
       if (s.typedWhileUnread && s.typedWhileUnread.has(op.key)) {
         if (s.seenWhileUnread) s.seenWhileUnread.delete(op.key);
         const kept = s.typedLate && s.typedLate.get(op.key);
-        const putback = op.prepended > 0 || !!(kept && kept.putback);   // r11530: a Stop's put-back stays one in the kept op (a later op of the key carries its words too)
+        const marked = !!(kept && kept.putback);   // r11530: a Stop's put-back stays one in the kept op (a later op of the key carries its words too)
+        const putback = op.op !== 'delete' && (op.prepended > 0 || marked);   // r11558 T1: a DELETE drops the mark (those words were sent or cleared on another page); T2: an ordinary op carries it
         if (!kept || (op.version || 0) >= (kept.version || 0)) (s.typedLate || (s.typedLate = new Map())).set(op.key, { version: op.version || 0, value: op.op === 'delete' ? null : op.value, putback });   // r11221 K2
-        else if (putback) kept.putback = true;
+        else if (op.prepended > 0) kept.putback = true;
+        if (marked && !s.typedLate.get(op.key).putback) this._dropPutbackMark(storeName, op.key);   // r11558 T1: told THEN, not at the next failed read
         if (op.prepended > 0) this._pullPutback(storeName);   // r11530 (1): a kept PUT-BACK pulls the store's next read to now, once
         return;
       }
@@ -2745,7 +2747,8 @@ class StateSync {
     if (typeof saved === 'string' && typeof typed === 'string') {
       if (typed === saved || typed.includes(saved)) return { value: typed };
       if (saved.includes(typed)) return null;   // nothing new: the saved text already holds it
-      return { value: saved + SEP + typed, prepended: (saved + SEP).length };
+      const sep = saved.endsWith(SEP) ? '' : SEP;   // r11558 T7: a put-back's words already end in the separator — ONE blank line before the typed text, never two
+      return { value: saved + sep + typed, prepended: (saved + sep).length };
     }
     if (Array.isArray(saved) && Array.isArray(typed)) {   // a document's comments: the saved rows, then the new ones
       const id = (r) => (r && typeof r === 'object' && r.id != null ? 'id:' + r.id : JSON.stringify(r));
@@ -2779,6 +2782,15 @@ class StateSync {
     if (s.reaskT) { clearTimeout(s.reaskT); s.reaskT = null; }   // r11530: the step's clock goes; its index stays (where the steps stood)
     this.init(storeName);
     return true;
+  }
+  /** r11558 T1: a kept op that LOST its put-back mark (a later delete of the key) — its key leaves the word at once and the surfaces are
+   *  told then, so the sentence never promises words that will not come back */
+  _dropPutbackMark(storeName, key) {
+    const s = this.stores[storeName];
+    const list = s && s.unread && Array.isArray(s.unread.putbackKept) ? s.unread.putbackKept : null;
+    if (!list || !list.includes(key)) return;
+    s.unread.putbackKept = list.filter((k) => k !== key);
+    this._tellUnread(storeName, s.unread, { putbackKept: s.unread.putbackKept });
   }
   _markFailed(storeName) {
     const s = this.stores[storeName];
