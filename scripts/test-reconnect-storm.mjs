@@ -126,6 +126,11 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { writeHugeTranscript } from './huge-transcript-fixture.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): the starts' own temp folder
+// B-1279 hub slice A2 (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-reconnect-storm'); fs.chmodSync(SCRUB_TMP, 0o700);
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const WebSocket = require('ws');
@@ -379,15 +384,17 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
   const onOut = (d) => { journal = (journal + d).slice(-20000); if (!cutSeenAt && /a client stopped draining/.test(String(d))) cutSeenAt = Date.now(); };
   // ONE start of this suite's hub (test-architecture §57c counts the starts outside scripts/hub-boot.mjs): the first, and (k)'s restart
   const bootHub = () => {
+    // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
     const p = spawn(process.execPath, ['-r', preload, 'server.js'], { cwd: wt, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: stub, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
+      env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: stub, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
     procs.add(p); p.stdout.on('data', onOut); p.stderr.on('data', onOut);
     return p;
   };
   const srv = bootHub();
   const chromeDir = scratch(`rstorm-${variant}-chrome`); dirs.add(chromeDir);
+  // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
   const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox',
-    '--disable-dev-shm-usage', '--window-size=1500,1050', '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore' });
+    '--disable-dev-shm-usage', '--window-size=1500,1050', '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
   procs.add(chrome);
   const up = await until(async () => (await fetch(`http://127.0.0.1:${PORT}/api/home`)).ok, 60000);
   if (!up) throw new Error(`${variant}: the scratch server never answered\n${journal.slice(-1500)}`);

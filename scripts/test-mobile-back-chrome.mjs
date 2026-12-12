@@ -57,6 +57,11 @@ import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedPro
 import { loadPage, afterNavigation } from './cdp-page-load.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): the starts' own temp folder
+// B-1279 hub slice A2 (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-mobile-back-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -81,7 +86,8 @@ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 const stubPath = `${wt}-claude-stub`; // never a vendor CLI: the boot probes get a version and nothing else
 fs.writeFileSync(stubPath, '#!/bin/sh\nfor a in "$@"; do case "$a" in --version) echo "2.1.288 (Claude Code) stub"; exit 0;; esac; done\nexit 0\n', { mode: 0o755 });
-const startServer = () => spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: 'ignore' });
+// B-1279 hub slice A2 (主开发 r11409, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
+const startServer = () => spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: 'ignore' });
 let srv = startServer(); // `let`: F restarts it on a For-you store with asks (the store reads data/user-todos.json at boot)
 const restartWith = async (items) => {
   const was = srv; was.kill('SIGKILL');
@@ -94,8 +100,9 @@ const restartWith = async (items) => {
 // phone under memory pressure keeps none (the existing legs never come back to a cacheable page, so nothing else moves);
 // every leg sets its own device metrics, so the 382×580 window only matters to a discarded tab's restored page
 fs.mkdirSync(chromeDir, { recursive: true }); fs.writeFileSync(path.join(chromeDir, 'Local State'), JSON.stringify({ internal_only_uis_enabled: true }));
+// B-1279 hub slice A2 (主开发 r11409, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
-  '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-features=BackForwardCache', '--window-size=382,580', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore' }); // the window a phone's: a tab shown again after a discard boots before any emulation reaches it
+  '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-features=BackForwardCache', '--window-size=382,580', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) }); // the window a phone's: a tab shown again after a discard boots before any emulation reaches it
 const other = spawn(process.execPath, ['-e', `require('http').createServer((q, s) => { s.setHeader('content-type', 'text/html'); s.end(q.url === '/link' ? '<a href="/b" style="display:block;width:100%;height:200px;background:#eee">follow</a>' : '<title>other</title><h1>another site</h1>'); }).listen(${OTHER_PORT}, '127.0.0.1')`], { stdio: 'ignore' }); // G: a cross-site previous entry; /link — a page with one link (G7's embedded page)
 const OTHER = `http://localhost:${OTHER_PORT}/`;
 const cleanup = () => {
