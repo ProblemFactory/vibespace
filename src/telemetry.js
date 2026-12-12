@@ -21,7 +21,7 @@ const IID_MINT = () => 'vs-' + require('crypto').randomBytes(6).toString('hex');
 const { isBrowserNote } = require('./browser-notes.js'); // B-402f: the browser's ResizeObserver loop note — never an error group (older pages sent it as one)
 
 class Telemetry {
-  constructor({ dataDir, version, getForwardUrl, getForwardToken, summaryTimeoutMs = 0, summaryReadMs = 0, summaryPool: pool = null }) {
+  constructor({ dataDir, version, getForwardUrl, getForwardToken, summaryTimeoutMs = 0, summaryReadMs = 0, summaryPool: pool = null, writer = null }) {
     this.dir = path.join(dataDir, 'telemetry');
     this.version = version;
     this._getForwardUrl = getForwardUrl || (() => '');
@@ -33,6 +33,8 @@ class Telemetry {
     this._summaryMs = Number(summaryTimeoutMs) > 0 ? Number(summaryTimeoutMs) : SUMMARY_TIMEOUT_MS;   // an ASK's reply deadline (a suite places a short one)
     this._readMs = Number(summaryReadMs) > 0 ? Number(summaryReadMs) : SUMMARY_READ_MS;   // the READ's own (the worker's) deadline
     this._pool = pool;   // a suite hands its own pool (a short hung-path memory); the product's is the module's
+    this._writer = writer;   // a suite hands its own store writer (B-574d); the product's is the shared one
+    this._files = new Set();   // the shards this life handed to their journals (the summaries wait for them before a read)
     try { fs.mkdirSync(this.dir, { recursive: true }); } catch {}
   }
 
@@ -83,10 +85,45 @@ class Telemetry {
       const f = this._shard(r.ts);
       byShard.set(f, (byShard.get(f) || '') + JSON.stringify(r) + '\n');
     }
-    for (const [f, text] of byShard) {
-      try { fs.appendFileSync(f, text); } catch {}
-    }
+    for (const [f, text] of byShard) this._append(f, text);
     this._forward(batch);
+  }
+
+  /** B-574d (lane card-door-in-chat, 主开发 r11321 / r11376) — NO APPEND ON THE LOOP. A flush (the 2 s timer's, and server.js's
+   *  three: the crash, the Diagnostics read, the stop) hands each shard's lines to that shard's JOURNAL — the tree's one appender
+   *  (src/device-audit.js `journal`, row B-48a4): THE STORE WRITER's thread appends them, one append in flight a file, in order;
+   *  a failed append keeps its lines for the writer's retry and the writer says it; past the journal's bound the oldest go,
+   *  said once. The crash and the stop land the queue through the writer's exitFlush (server.js), an append in flight first.
+   *  ONE ENTRY = one flush's lines of one shard. */
+  _append(f, text) {
+    try { this._journal(f).append(text); this._files.add(f); }
+    catch (e) { console.warn(`[telemetry] ${path.basename(f)}: ${text.split('\n').length - 1} record(s) not queued (${(e && e.message) || 'error'})`); }
+  }
+
+  /** a shard's ONE journal (one a file, kept for the hub's life — two small entries a month), handed to the store writer under
+   *  its timed-sync row's name (src/timed-sync.js 'telemetry.write'). REQUIRED LAZILY: src/telemetry-summary-worker.js loads
+   *  this file in its worker thread, which must not load device-audit.js (nor its device-acts.js and auth.js) */
+  _journal(f) {
+    const W = () => this._writer || require('./store-writer.js').storeWriter();
+    return require('./device-audit.js').journal({ file: f, bound: Infinity, ask: (o) => W().dirty(f, { name: 'telemetry.write', ...o }), durable: () => W().durable(f), log: (m) => console.warn(m) });
+  }
+
+  /** every line handed so far ON DISK NOW (each shard journal's whenWritten) — a reader of the FILES themselves (a suite), as
+   *  exit-proxy's auditWritten; the hub's own readers are the two summaries, which wait inside their reply deadline */
+  whenWritten() { return Promise.all([...this._files].map((f) => this._journal(f).whenWritten())).then((a) => a.every(Boolean)); }
+
+  /** the lines handed to this life's `prefix` shards ON DISK before a summary reads the files (each journal's whenWritten —
+   *  the writer's next write, its pace set aside), INSIDE the ask's one reply deadline: → the ms left of it for the read; the
+   *  deadline reached ⇒ the ask is answered «still reading» (503), never held. A failed append (its lines kept, said by the
+   *  writer) does not stop the read: the files are read as they stand */
+  _written(prefix) {
+    const t0 = Date.now(), ms = this._summaryMs;
+    const files = [...this._files].filter((f) => path.basename(f).startsWith(prefix));
+    if (!files.length) return Promise.resolve(ms);
+    let timer = null;
+    const bound = new Promise((resolve, reject) => { timer = setTimeout(() => reject(stillReading(ms)), ms); if (timer.unref) timer.unref(); });
+    const all = Promise.all(files.map((f) => this._journal(f).whenWritten().catch(() => false)));
+    return Promise.race([all, bound]).then(() => Math.max(1, ms - (Date.now() - t0))).finally(() => clearTimeout(timer));
   }
 
   /** the forward target as configured (settings first, then the deployment env) — lane feedback-forward: an agent's
@@ -131,9 +168,7 @@ class Telemetry {
       byShard.set(f, (byShard.get(f) || '') + JSON.stringify(rec) + '\n');
       n++;
     }
-    for (const [f, text] of byShard) {
-      try { fs.appendFileSync(f, text); } catch {}
-    }
+    for (const [f, text] of byShard) this._append(f, text);   // B-574d: the collector's central shards ride their own journals
     return n;
   }
 
@@ -146,13 +181,15 @@ class Telemetry {
   //    moment and open it again»); the READ goes on to its own SUMMARY_READ_MS — a slow disk that is alive finishes it, and an answer
   //    no ask was left to take is KEPT (KEPT_MS) for the next ask. A read past its own deadline ends its worker (503): the pool then
   //    refuses that folder by name for its bounded time (SafeFs's hung-path memory reads `path`), never one more thread a press. ──
+  //    B-574d: the lines handed to the shards' journals are on disk BEFORE the read (the files hold every record stamped before
+  //    the ask, as when the append was synchronous), that wait inside the same reply deadline.
   summary({ days = 14, now = Date.now() } = {}) {
-    return this._offLoop('telemetrySummary', { path: this.dir, days, now }).then((r) => ({ ...r, instance: this._instanceId() }));
+    return this._written('events-').then((left) => this._offLoop('telemetrySummary', { path: this.dir, days, now }, left)).then((r) => ({ ...r, instance: this._instanceId() }));
   }
   centralSummary({ days = 14, now = Date.now() } = {}) {   // the fleet aggregate: per-instance totals + errors over the central-* shards
-    return this._offLoop('centralSummary', { path: this.dir, days, now });
+    return this._written('central-').then((left) => this._offLoop('centralSummary', { path: this.dir, days, now }, left));
   }
-  _offLoop(op, payload) {
+  _offLoop(op, payload, replyMs = this._summaryMs) {
     const k = `${op}|${payload.days}`;
     const kept = this._kept.get(k);
     if (kept) { this._kept.delete(k); if (Date.now() - kept.at < KEPT_MS) return Promise.resolve(kept.value); }
@@ -167,7 +204,7 @@ class Telemetry {
     r.waiting++;
     let timer = null;
     const reply = new Promise((resolve, reject) => {
-      timer = setTimeout(() => reject(Object.assign(new Error(`still being read — more than ${(this._summaryMs / 1000).toFixed(this._summaryMs < 10000 ? 1 : 0)} s so far`), { status: 503, code: 'still-reading' })), this._summaryMs);
+      timer = setTimeout(() => reject(stillReading(this._summaryMs)), replyMs);
       if (timer.unref) timer.unref();
     });
     return Promise.race([r.p, reply]).finally(() => { clearTimeout(timer); r.waiting--; });
@@ -249,6 +286,8 @@ class Telemetry {
     return { cut: 'UTC', today: done(out.today), yesterday: done(out.yesterday), week: done(out.week) };
   }
 }
+/** an ask's reply past its deadline (r887): 503 «still-reading» — the route says it, the page says «wait a moment and open it again» */
+const stillReading = (ms) => Object.assign(new Error(`still being read — more than ${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s so far`), { status: 503, code: 'still-reading' });
 /** the main loop's hold row (src/server/loop-holds.js) and the cause of one that names none */
 const HOLD_ROW = 'srv-loop-hold-ms';
 const NO_CAUSE = '(no cause recorded)';

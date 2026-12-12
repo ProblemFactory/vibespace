@@ -552,6 +552,9 @@ if (!OTHER && leg('i')) {
 // ── (k) THE KEEPER IS THERE FROM BOOT (round 6, E3 a): the REAL server.js booted (a stated grace of 3 s), then the install
 //    tree (the keeper's own file + store-pace) AND the data directory (the telemetry shard the crash road appends to) hang
 //    — FIFOs nobody writes — and a crash: the keeper's line «after the crash» and the end, one grace after the crash.
+//    B-574d (lane card-door-in-chat, 主开发 r11321 / r11376): the crash road's telemetry no longer opens the shard on the main
+//    thread — its flush hands the lines to the shard's journal and the writer's exit flush appends them on ITS thread, the
+//    main thread waiting for it (futex): the keeper's line names telemetry.write IN FLIGHT and the main thread in futex
 //    Round 5's keeper was born at the FIRST store write (a hub that had written nothing loaded it at the crash, from the
 //    hanging install: no line, no end) ──
 if (!OTHER && leg('k')) {
@@ -577,8 +580,8 @@ if (!OTHER && leg('k')) {
     const log = fs.readFileSync(h.logf, 'utf8'), kl = (log.match(/\[store-write\] exit after the crash: [\d.]+ s after the crash[^\n]*/) || [''])[0];
     table.runs.bootKeeper = { crashMs, line: kl, writesBeforeCrash: writes0, threads: threadsAtBoot }; save();
     info(`(k) the crash → gone in ${crashMs != null ? (crashMs / 1000).toFixed(1) + ' s' : '(never, 30 s)'}; the writer had written ${writes0 == null ? '?' : writes0} store write(s) before it; ${kl ? kl.slice(0, 220) + '…' : '(no keeper line)'}`);
-    ok(crashMs != null && crashMs >= 3000 - 100 && crashMs < 3000 + 4000 && gateOf(/the grace a service manager gives a stop \(3\.0 s, VIBESPACE_STOP_GRACE_S\) is spent/.test(kl)) && gateOf(/the main thread is still in openat on [^ ]*events-\d{4}-\d{2}\.ndjson/.test(kl)) && gateOf(/ — the writer's exit keeper ends the process now$/.test(kl)) && !/signal|shutdown's/.test(kl),
-      `(k) E3 (a): the real server.js, its install tree and data directory hanging, then a crash — the keeper born at the BOOT said «after the crash» (the main thread in openat on the telemetry shard) and ended it ${crashMs} ms after the crash (the grace 3 s)`, { crashMs, kl, tail: log.slice(-600) });
+    ok(crashMs != null && crashMs >= 3000 - 100 && crashMs < 3000 + 4000 && gateOf(/the grace a service manager gives a stop \(3\.0 s, VIBESPACE_STOP_GRACE_S\) is spent/.test(kl)) && gateOf(/in flight [^;]*\btelemetry\.write\b/.test(kl)) && gateOf(/the main thread is still in futex/.test(kl)) && !/the main thread is still in openat on [^ ]*events-/.test(kl) && gateOf(/ — the writer's exit keeper ends the process now$/.test(kl)) && !/signal|shutdown's/.test(kl),
+      `(k) E3 (a): the real server.js, its install tree and data directory hanging, then a crash — the keeper born at the BOOT said «after the crash» (the telemetry shard's append in flight on the writer's thread, the main thread waiting for it in futex — never in openat on the shard) and ended it ${crashMs} ms after the crash (the grace 3 s)`, { crashMs, kl, tail: log.slice(-600) });
   }
 }
 // ── (j) THE RESTART (round 3, law 3): a file's first version is a fact of the DISK — a hub restarted over its conversations

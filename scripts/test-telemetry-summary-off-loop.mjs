@@ -19,6 +19,9 @@
 //   ⑥ (r887) DIFFERENT ASKS TOGETHER (days 1 and 14; the report's and the fleet's) each get their own reply; RED: a key without days
 //   ⑦ (r887, THE MUST) THE PAGE: an answer that is no report (the route's refusal, nothing at all) is SAID, never drawn; the fleet's
 //      refusal says one line; RED: today's check (nothing at all only); the words in zh and ja; the routes map a 503 to a 503
+//   ⑧ B-574d (r11321 / r11376): THE SHARDS' APPENDS ON THE ONE APPENDER (src/device-audit.js journal) — no append on the loop, one in
+//      flight a shard in order, a stall bounded and said once, the stop and the crash landing held and in-flight lines once (the
+//      real writer, server.js's order), the collector's shards alike, the summaries waiting inside their reply deadline; each leg's red
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -157,7 +160,7 @@ WD.section('②');
 say('③ RED CONTROL — this tree\'s summary read on the loop (a copy), the same FIFO answered after 400 ms');
 {
   const TSRC = fs.readFileSync(path.join(ROOT, 'src/telemetry.js'), 'utf-8');
-  const ANCHOR = "    return this._offLoop('telemetrySummary', { path: this.dir, days, now }).then((r) => ({ ...r, instance: this._instanceId() }));\n";
+  const ANCHOR = "    return this._written('events-').then((left) => this._offLoop('telemetrySummary', { path: this.dir, days, now }, left)).then((r) => ({ ...r, instance: this._instanceId() }));\n";
   ok(TSRC.split(ANCHOR).length === 2, 'control setup: the summary asks its worker on one line');
   const MC = mutantCopies('tele-offloop-onloop', ROOT);
   const ON = require(MC.write('src/telemetry.js', anchored(TSRC, ANCHOR, "    { const texts = fs.readdirSync(this.dir).filter((f) => SHARD_RE.events.test(f)).sort().slice(-3).map((f) => fs.readFileSync(path.join(this.dir, f), 'utf-8')); return Promise.resolve({ ...summarizeEvents(texts, { days, now }), instance: this._instanceId() }); }   // MUTANT: the release's road — read and summed on the loop\n", 'tele-on-loop'), 'on-loop'));
@@ -186,7 +189,7 @@ say('④ CENSUS');
   ok(methods.length > 300 && sync.length === 0 && !/function summarizeEvents[\s\S]*\bfs\./.test(TSRC.slice(TSRC.indexOf('function summarizeEvents('), TSRC.indexOf('function summarizeCentral('))), `the two summary methods hold ${sync.length} synchronous file call(s); the PURE aggregate reads no file`, sync);
   const WK = fs.readFileSync(path.join(ROOT, 'src/telemetry-summary-worker.js'), 'utf-8'), SRV = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf-8'), AU = fs.readFileSync(path.join(ROOT, 'src/server/account-usage-routes.js'), 'utf-8');
   ok(/T\.summarizeEvents\(shardsOf\(dir, T\.SHARD_RE\.events\)/.test(WK) && /T\.summarizeCentral\(shardsOf\(dir, T\.SHARD_RE\.central\)/.test(WK) && WK.includes('const { path: dir, days, now } = payload;'), 'the worker reads the shards and sums them through the same PURE functions; the folder rides as `path` (the pool\'s mount door and hung-path memory read it)');
-  ok(/_offLoop\('telemetrySummary', \{ path: this\.dir, days, now \}\)/.test(TSRC) && /_offLoop\('centralSummary', \{ path: this\.dir, days, now \}\)/.test(TSRC) && /timeouts: \{ default: SUMMARY_READ_MS \}/.test(TSRC), 'both summaries hand the folder as `path`; the product pool\'s deadline is the READ\'s (an ask\'s reply has its own)');
+  ok(/_offLoop\('telemetrySummary', \{ path: this\.dir, days, now \}, left\)/.test(TSRC) && /_offLoop\('centralSummary', \{ path: this\.dir, days, now \}, left\)/.test(TSRC) && /timeouts: \{ default: SUMMARY_READ_MS \}/.test(TSRC), 'both summaries hand the folder as `path`; the product pool\'s deadline is the READ\'s (an ask\'s reply has its own)');
   ok(/app\.get\('\/api\/telemetry\/summary', async \(req, res\) =>/.test(SRV) && /res\.json\(\{ \.\.\.\(await telemetry\.summary\(/.test(SRV) && /app\.get\('\/api\/telemetry\/central-summary', async \(req, res\) =>/.test(AU) && /\.\.\.\(await telemetry\.centralSummary\(/.test(AU),
     'both routes await the worker\'s answer (the report\'s `?drift=1` fields ride beside it, pinned by test-spend-paths)');
 }
@@ -274,6 +277,200 @@ WD.section('⑦');
   ok(/res\.status\(e && e\.status === 503 \? 503 : 500\)\.json\(\{ error: e && e\.status === 503 \? `the Diagnostics report's files did not answer in time/.test(SRV)
     && /res\.status\(e && e\.status === 503 \? 503 : 500\)\.json\(\{ collector: !!TELEMETRY_INGEST_TOKEN, error: e && e\.status === 503 \? `the fleet's telemetry files did not answer in time/.test(AU),
     'both routes answer a 503 as a 503 with their words (the fleet\'s refusal says whether this instance is a collector)');
+}
+// ⑧ B-574d (lane card-door-in-chat, 主开发 r11321 / r11376) — THE SHARDS' APPENDS RIDE THE ONE APPENDER (src/device-audit.js
+//    journal, row B-48a4): no telemetry append on the loop (L1); one in flight a shard, in order (L2); a stall bounded, the oldest
+//    dropped and said once, a failed append kept (L3); the crash's and the stop's flush land what is held AND in flight once,
+//    through the store writer's exit flush (L4); the collector's central shards by the same law (L5); the two summaries read the
+//    files after the lines handed before the ask landed, inside their reply deadline — reached ⇒ «still reading», never held (r11376).
+//    A STAND-IN for the store writer keeps the journal's ask (it takes, holds, lands or fails an append, the bytes on the REAL
+//    file); the REAL writer (src/store-writer.js create) runs server.js's stop order and crash order. Each leg has its red in a copy.
+say('⑧ the shards\' appends on the one appender (B-574d): off the loop, in order, bounded and said, landed once at the exit; the summaries wait, bounded');
+WD.section('⑧');
+{
+  const SRC8 = fs.readFileSync(path.join(ROOT, 'src/telemetry.js'), 'utf-8');
+  const DASRC8 = fs.readFileSync(path.join(ROOT, 'src/device-audit.js'), 'utf-8');
+  require(path.join(ROOT, 'src/device-audit.js'));   // loaded before any count (its module load is not the flush's)
+  const SW8 = require(path.join(ROOT, 'src/store-writer.js'));
+  const quiet8 = { log() {}, info() {}, warn() {}, error() {} };
+  const J8 = JSON.stringify;
+  const M8 = mutantCopies('tele-appends', ROOT);
+  /** a stand-in of THE STORE WRITER (as test-exit-cost ③'s): each file's last ask kept; take(f) = its thread takes ONE append
+   *  (produce) and holds it — one in flight a file, the writer's own law; land(f, ok) = it lands (its bytes appended to the REAL
+   *  file) or fails, and answers onWritten; durable(f) = everything asked lands (a writer that answers) or never answers (hang) */
+  const standin = ({ hang = false } = {}) => {
+    const asks = new Map(), held = new Map(), st = { took: 0 };
+    const take = (f) => { const o = asks.get(f); if (!o || held.has(f)) return null; const b = o.produce(); if (!b) return null; held.set(f, b.append); st.took++; return b.append; };
+    const land = (f, good = true) => { const o = asks.get(f), b = held.get(f); if (b == null) return false; held.delete(f); if (good) fs.appendFileSync(f, b); o.onWritten(good); return true; };
+    const drain = (f, max = 1000) => { for (let i = 0; i < max; i++) { if (!held.has(f) && take(f) == null) return; land(f, true); } };
+    return { st, held, take, land, drain, dirty: (f, o) => { asks.set(f, o); }, durable: (f) => (hang ? new Promise(() => { }) : Promise.resolve((drain(f), true))) };
+  };
+  let seq8 = 0;
+  const make = (Mod, tag, opts = {}) => { const dataDir = path.join(ROOTDIR, 'appends-' + tag + '-' + (++seq8)); fs.mkdirSync(dataDir, { recursive: true }); const T = new Mod.Telemetry({ dataDir, version: 't', ...opts }); return { T, ev: T._shard(Date.now()), cen: T._centralShard(Date.now()) }; };
+  const linesOf = (f) => { try { return fs.readFileSync(f, 'utf-8').split('\n').filter(Boolean).map((l) => JSON.parse(l).name); } catch { return []; } };
+  const SYNC8 = ['openSync', 'writeSync', 'appendFileSync', 'writeFileSync'];
+  const counting = (fn) => { let n = 0; const orig = {}; for (const k of SYNC8) { orig[k] = fs[k]; fs[k] = function () { n++; return orig[k].apply(this, arguments); }; } try { fn(); } finally { for (const k of SYNC8) fs[k] = orig[k]; } return n; };
+  const ev3 = (T, p, n = 3) => { for (let i = 1; i <= n; i++) T.record({ kind: 'event', name: p + i }); };
+
+  // the pins: no append of a shard left in the file; the timer still flushes; the journal required LAZILY (the summary worker
+  // loads this file in its thread and must not load device-audit.js); server.js's crash and stop flush BEFORE the writer's
+  // last exit flush; the hand-off under its timed-sync row's name
+  {
+    const at = SRC8.indexOf('  _journal(f) {'), end = SRC8.indexOf('\n  }\n', at), req = SRC8.indexOf("require('./device-audit.js')");
+    const WK = fs.readFileSync(path.join(ROOT, 'src/telemetry-summary-worker.js'), 'utf-8'), SRV = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf-8');
+    const c0 = SRV.indexOf("telemetry.record({ kind: 'server-error'"), c1 = SRV.indexOf('w0.exitFlush({ debtMs: Date.now() - tDebt })', c0);
+    const s0 = SRV.indexOf('try { telemetry.flush(); } catch {} // buffered telemetry records'), s1 = SRV.indexOf("storeWriter().exitFlush({ debtMs: Date.now() - tDebt }); } catch {} process.exit(", s0);
+    const TS = require(path.join(ROOT, 'src/timed-sync.js')).STORES['telemetry.write'];
+    ok(!/appendFileSync/.test(SRC8) && /setTimeout\(\(\) => this\.flush\(\), 2000\)/.test(SRC8), 'no appendFileSync is left in src/telemetry.js; the 2 s timer still calls flush() (now a hand-off)');
+    ok(at > 0 && req > at && req < end && SRC8.split("require('./device-audit.js')").length === 2 && !/device-audit/.test(WK), 'the journal is required LAZILY, inside _journal only — src/telemetry-summary-worker.js (which loads src/telemetry.js in its thread) loads no device-audit.js');
+    ok(c0 > 0 && c1 > c0 && s0 > 0 && s1 > s0, 'server.js: the crash road records and flushes BEFORE the writer\'s last exit flush, the stop flushes BEFORE it — the exit flush lands what the flush handed');
+    ok(!!TS && TS.file === 'src/telemetry.js' && J8(TS.sites) === J8(['_journal']) && SRC8.includes("W().dirty(f, { name: 'telemetry.write', ...o })"), 'the hand-off to the store writer is under its timed-sync row\'s literal name (telemetry.write, site _journal)');
+  }
+
+  // L1 + L5: the flush's append HELD on the writer's thread; the loop turns; the collector's request answered meanwhile (its count;
+  // its lines on their own shard's journal); landed, every line in order
+  {
+    const S = standin(); const { T, ev, cen } = make(TEL, 'held', { writer: S });
+    ev3(T, 'e');
+    const n = counting(() => T.flush());
+    const took = S.take(ev);
+    const turned = await new Promise((r) => setImmediate(() => r(true)));
+    const got = T.ingestRemote('peer-1', [{ kind: 'event', name: 'c1' }, { kind: 'event', name: 'c2' }]);
+    const meanwhile = { ev: linesOf(ev).length, cenQueued: T._journal(cen).pending().length };
+    S.land(ev, true); S.drain(cen);
+    ok(n === 0 && !!took && turned && got === 2 && meanwhile.ev === 0 && meanwhile.cenQueued === 1 && J8(linesOf(ev)) === J8(['e1', 'e2', 'e3']) && J8(linesOf(cen)) === J8(['c1', 'c2']),
+      'L1 + L5: the flush makes NO synchronous file call — its append HELD on the writer\'s thread, the loop turns, the collector\'s request answered meanwhile (its count 2, its lines on the central shard\'s own journal); landed, every line in order', { n, took: !!took, got, meanwhile, ev: linesOf(ev), cen: linesOf(cen) });
+  }
+  // RED CONTROL: today's synchronous append (a copy) — counted on the loop; and a storage that does not answer HOLDS the loop
+  const TODAY = '    try { this._journal(f).append(text); this._files.add(f); }\n';
+  const SYNCD = M8.load('src/telemetry.js', anchored(SRC8, TODAY, "    try { fs.appendFileSync(f, text); }   // MUTANT: today's synchronous append, on the loop\n", 'today-sync'), 'today-sync');
+  {
+    const S = standin(); const { T, ev } = make(SYNCD, 'today', { writer: S });
+    ev3(T, 'e');
+    const n = counting(() => T.flush());
+    ok(n >= 1 && linesOf(ev).length === 3 && S.st.took === 0, `RED CONTROL (today's synchronous append, in a copy): the flush appends ON THE LOOP — ${n} synchronous file call(s), its lines on disk before any writer took them`, { n });
+  }
+  {
+    const HOLD8 = 400;
+    const stall = async (Mod, tag) => {
+      const S = standin(); const { T, ev } = make(Mod, tag, { writer: S }); mkfifo(ev);
+      const reader = spawn(process.execPath, ['-e', `process.stdout.write('ready\\n'); setTimeout(() => { const fs = require('fs'); try { const fd = fs.openSync(${JSON.stringify(ev)}, 'r'); const b = Buffer.alloc(65536); while (fs.readSync(fd, b, 0, b.length, null) > 0); fs.closeSync(fd); } catch { } }, ${HOLD8});`], { stdio: ['ignore', 'pipe', 'ignore'] });
+      writers.add(reader);
+      await new Promise((r, j) => { reader.stdout.once('data', r); reader.once('error', j); });
+      T.record({ kind: 'event', name: 's1' });
+      const g = await loopGap(async () => { T.flush(); });
+      freeFifo(ev);
+      await new Promise((r) => (reader.exitCode != null ? r() : reader.once('exit', r)));
+      return g;
+    };
+    const was = await stall(SYNCD, 'stall-today'), mine = await stall(TEL, 'stall-mine');
+    ok(was.max >= HOLD8 * 0.8, `RED CONTROL (today's synchronous append, in a copy): a shard whose storage does not answer (a FIFO its reader opens at ${HOLD8} ms) HOLDS THE LOOP — the flush's longest gap ${was.max} ms`, was);
+    ok(mine.max < was.max / 4, `this tree, the same FIFO: the flush's longest gap ${mine.max} ms (under a quarter of the copy's ${was.max} ms) — the append waits on the writer's thread, never on the loop`, mine);
+  }
+
+  // L2: one append in flight a shard — the lines flushed behind it wait in its journal and land after it, in the order recorded
+  {
+    const S = standin(); const { T, ev } = make(TEL, 'order', { writer: S });
+    T.record({ kind: 'event', name: 'o1' }); T.flush(); S.take(ev);
+    T.record({ kind: 'event', name: 'o2' }); T.record({ kind: 'event', name: 'o3' }); T.flush();
+    T.record({ kind: 'event', name: 'o4' }); T.flush();
+    const queued = T._journal(ev).pending().length, before = linesOf(ev).length;
+    S.land(ev, true); S.drain(ev);
+    ok(queued === 3 && before === 0 && J8(linesOf(ev)) === J8(['o1', 'o2', 'o3', 'o4']), 'L2: one append in flight a shard — two flushes behind it wait in its journal (3 entries, nothing on disk) and land after it, in the order recorded', { queued, before, lines: linesOf(ev) });
+  }
+
+  // L3: a storage that hangs — the held lines bounded (the journal's QUEUE_MAX), the OLDEST go (never the one in flight, never the
+  // newest), counted, said ONCE; landed again ⇒ said once more; a failed append keeps its lines and they land once
+  {
+    const S = standin(); const { T, ev } = make(TEL, 'bound', { writer: S });
+    const said = [], warn0 = console.warn; console.warn = (m) => { said.push(String(m)); };
+    let kept = [], lost = null;
+    try {
+      const BIG = 'z'.repeat(65000);
+      T.record({ kind: 'trace', name: 'b0', detail: BIG }); T.flush(); S.take(ev);
+      for (let i = 1; i <= 80; i++) { T.record({ kind: 'trace', name: 'b' + i, detail: BIG }); T.flush(); }
+      const jr = T._journal(ev); kept = jr.pending().map((t) => JSON.parse(t).name); lost = jr.lost();
+      S.land(ev, true); S.drain(ev);
+    } finally { console.warn = warn0; }
+    const drop = said.filter((m) => /oldest unwritten lines are dropped/.test(m)), again = said.filter((m) => /written again/.test(m));
+    ok(kept[0] === 'b0' && kept[kept.length - 1] === 'b80' && kept.length < 81 && !!lost && lost.total === 81 - kept.length && drop.length === 1 && /events-\d{4}-\d{2}\.ndjson/.test(drop[0]) && again.length === 1 && linesOf(ev).length === kept.length,
+      `L3: a storage that hangs — the held lines bounded (${kept.length} of 81 kept, ${lost && lost.total} dropped: the oldest, never the one in flight nor the newest), said ONCE naming the shard, and once more when one lands`, { kept: kept.length, lost, said: said.map((m) => m.slice(0, 120)) });
+    const F = standin(); const { T: TF, ev: evF } = make(TEL, 'fail', { writer: F });
+    ev3(TF, 'f', 2); TF.flush();
+    for (let i = 0; i < 3; i++) { F.take(evF); F.land(evF, false); }
+    const keptF = TF._journal(evF).pending().length;
+    F.drain(evF);
+    ok(keptF === 1 && J8(linesOf(evF)) === J8(['f1', 'f2']), 'L3: a failed append (three failures; the writer says them, its own law) keeps its lines — they land ONCE when the disk takes them', { keptF, lines: linesOf(evF) });
+  }
+
+  // L4: the stop and the crash — server.js's order over the REAL store writer: what the flush handed (queued) and what the buffer
+  // held land ONCE, in order, through the writer's exit flush
+  const exitRun = (Mod, crash) => {
+    const w = SW8.create({ log: quiet8 }); const { T, ev } = make(Mod, crash ? 'crash' : 'stop', { writer: w });
+    T.record({ kind: 'event', name: 'h1' }); T.record({ kind: 'event', name: 'h2' }); T.flush();
+    T.record({ kind: 'event', name: 'h3' });
+    if (crash) { w.beginExit({ crash: true }); w.exitFlush({ only: 'rank0' }); T.record({ kind: 'server-error', name: 'boom' }); T.flush(); w.exitFlush({ debtMs: 0 }); }
+    else { w.beginExit(); w.exitFlush({ only: 'rank0' }); T.flush(); w.exitFlush({ debtMs: 0 }); }
+    return linesOf(ev);
+  };
+  {
+    const stop = exitRun(TEL, false), crash = exitRun(TEL, true);
+    ok(J8(stop) === J8(['h1', 'h2', 'h3']) && J8(crash) === J8(['h1', 'h2', 'h3', 'boom']), 'L4 (the REAL writer, server.js\'s order): at the stop and at the crash, the lines handed and the lines held land ONCE, in order, through the writer\'s exit flush', { stop, crash });
+    const NOHAND = '    for (const [f, text] of byShard) this._append(f, text);\n    this._forward(batch);\n';
+    const KEEPS = M8.load('src/telemetry.js', anchored(SRC8, NOHAND, '    void byShard;   // MUTANT: the flush hands nothing — the records stay in memory\n    this._forward(batch);\n', 'flush-hands-nothing'), 'flush-hands-nothing');
+    const lostStop = exitRun(KEEPS, false);
+    ok(lostStop.length === 0, 'RED CONTROL (a flush that hands nothing, in a copy): after the stop\'s exit flush the records are NOT on disk — lost when the process ends', { lostStop });
+  }
+  // L4: an append IN FLIGHT at the exit lands first and once — the writer's exit flush settles the flight, then asks the store
+  // again (src/store-writer.js flushSync); the journal took the landed lines off its queue before that ask
+  const exitLike = (S, f, max) => { if (S.held.has(f)) S.land(f, true); S.drain(f, max); };
+  const flightRun = (Mod, max = 1000) => {
+    const S = standin(); const { T, ev } = make(Mod, 'flight', { writer: S });
+    T.record({ kind: 'event', name: 'f1' }); T.flush(); S.take(ev);
+    T.record({ kind: 'event', name: 'f2' }); T.flush();
+    T.record({ kind: 'event', name: 'f3' });
+    T.flush(); exitLike(S, ev, max);
+    return linesOf(ev);
+  };
+  {
+    const once = flightRun(TEL);
+    ok(J8(once) === J8(['f1', 'f2', 'f3']), 'L4: at the stop an append IN FLIGHT (f1) lands first and ONCE, then the queued (f2) and the held (f3), in order', { once });
+    const SPLICE = '      for (const x of q.splice(0, w.n)) queuedBytes -= x.bytes;\n';
+    const fDA = M8.write('src/device-audit.js', anchored(DASRC8, SPLICE, '      /* MUTANT: the landed lines kept on the queue */\n', 'journal-keeps-landed'), 'journal-keeps-landed');
+    const TWICE = M8.load('src/telemetry.js', anchored(SRC8, "require('./device-audit.js')", `require(${JSON.stringify(fDA)})`, 'journal-copy'), 'journal-copy');
+    const twice = flightRun(TWICE, 1);
+    ok(twice.filter((x) => x === 'f1').length === 2, 'RED CONTROL (a journal whose landed lines stay on its queue, in a copy): the append in flight lands TWICE at the exit', { twice });
+  }
+
+  // the summaries (r11376): the lines handed before the ask are on disk before the read; a writer that does not answer is bounded by
+  // the ask's reply deadline — answered «still reading», never held
+  {
+    const S = standin(); const { T } = make(TEL, 'read', { writer: S });
+    T.record({ kind: 'event', name: 'r1', }); T.flush();
+    const s = await T.summary({ days: 1 });
+    ok(!!s && s.total === 1, 'the Diagnostics read: a record flushed just before the ask is in the report (the summary waited for its journal, then read the file)', { total: s && s.total });
+    const NOWAIT = "    return this._written('events-').then((left) => this._offLoop('telemetrySummary', { path: this.dir, days, now }, left)).then(";
+    const NW = M8.load('src/telemetry.js', anchored(SRC8, NOWAIT, "    return Promise.resolve(this._summaryMs /* MUTANT: no wait for the journal */).then((left) => this._offLoop('telemetrySummary', { path: this.dir, days, now }, left)).then(", 'summary-no-wait'), 'summary-no-wait');
+    const S2 = standin(); const { T: T2 } = make(NW, 'read-nowait', { writer: S2 });
+    T2.record({ kind: 'event', name: 'r1' }); T2.flush();
+    const s2 = await T2.summary({ days: 1 });
+    ok(!!s2 && s2.total === 0, 'RED CONTROL (a summary that does not wait, in a copy): the record flushed before the ask is NOT in the report', { total: s2 && s2.total });
+    const BOUND_MS = 300;
+    const askHung = async (Mod, tag) => {
+      const H = standin({ hang: true }); const { T: TH } = make(Mod, tag, { writer: H, summaryTimeoutMs: BOUND_MS });
+      TH.record({ kind: 'event', name: 'w1' }); TH.flush();
+      const t0 = Date.now();
+      const g = await loopGap(() => Promise.race([TH.summary({ days: 1 }).then(() => 'answered', (e) => (e && e.code) || 'error'), sleep(BOUND_MS * 3).then(() => 'held')]));
+      return { how: g.out, ms: Date.now() - t0, gap: g.max };
+    };
+    const hung = await askHung(TEL, 'read-hung');
+    ok(hung.how === 'still-reading' && hung.ms < BOUND_MS * 2 && hung.gap < BOUND_MS / 2, `the bound reached: a writer that never answers — the ask is answered «still reading» (503) in ${hung.ms} ms (its reply deadline ${BOUND_MS} ms), the loop never held (longest gap ${hung.gap} ms)`, hung);
+    const UNB = '    return Promise.race([all, bound]).then(() => Math.max(1, ms - (Date.now() - t0))).finally(() => clearTimeout(timer));\n';
+    const UB = M8.load('src/telemetry.js', anchored(SRC8, UNB, '    bound.catch(() => { });   // MUTANT: the wait for the journal unbounded (its bound raced by nothing)\n    return all.then(() => Math.max(1, ms - (Date.now() - t0))).finally(() => clearTimeout(timer));\n', 'written-unbounded'), 'written-unbounded');
+    const held = await askHung(UB, 'read-hung-unbounded');
+    ok(held.how === 'held', `RED CONTROL (the wait for the journal unbounded, in a copy): the ask is still unanswered after ${BOUND_MS * 3} ms — HELD`, held);
+  }
+  for (const r of copiesCensus(M8.files, M8.dir, ROOT, { minCopies: 1, label: 'B-574d appends ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
 }
 say(`\n${failed ? `${failed} FAILED (${passed} passed${skipped ? `, ${skipped} skipped` : ''})` : `ALL PASS (${passed}${skipped ? `; ${skipped} SKIPPED — the base not in this clone` : ''})`}`);
 process.exit(failed ? 1 : 0);

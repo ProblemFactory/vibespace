@@ -472,6 +472,7 @@ try {
     const tdir = path.join(HOME, 'twin-data'); fs.mkdirSync(tdir, { recursive: true });
     const tel = new Telemetry({ dataDir: tdir, version: 'twin' });
     const t0 = Date.now(); tel.record({ kind: 'metric', name: 'srv-jsonl-parse-bytes', value: size }); tel.flush();
+    await tel.whenWritten();   // B-574d: the flush hands the row to the store writer's thread (off the loop); a reader of the FILE waits for it
     const rows = [];
     for (const f of fs.readdirSync(path.join(tdir, 'telemetry'))) if (/^events-.*\.ndjson$/.test(f)) for (const l of fs.readFileSync(path.join(tdir, 'telemetry', f), 'utf8').split('\n')) { if (l) rows.push(JSON.parse(l)); }
     const row = rows.find((x) => x.name === 'srv-jsonl-parse-bytes');
