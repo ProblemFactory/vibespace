@@ -229,7 +229,6 @@ const { armResume, clientCaps, resumeFor, attachedFrameText } = require('./serve
 const historyAtFor = (data, session, setting) => { try { const HAT = require('./history-at.js'); return HAT.closedWhy({ word: (clientCaps(data) || []).includes(HAT.HISTORY_AT), rangeCards: typeof setting === 'function' ? setting('history.rangeCards') : undefined, cardUuid: harnessOf(session.backend || 'claude')?.Normalizer?.CARD_UUID === true, host: session.host || null }) === null; } catch { return false; } };
 // E7 STEP FOUR UNIT B (主开发 r11220 (ii), src/server/old-page.js): an attach WITHOUT the word while the road would be open for one that
 // says it is an OLDER page — answered as today (historyAt false), said ONCE a conversation a run in the journal (by its id only, bounded)
-const oldPageSay = (data, session, setting) => { try { require('./server/old-page.js').noteAttach({ sid: data.sessionId, caps: clientCaps(data), rangeCards: typeof setting === 'function' ? setting('history.rangeCards') : undefined, cardUuid: harnessOf(session.backend || 'claude')?.Normalizer?.CARD_UUID === true, host: session.host || null }); } catch { } };
 // perf r1: the slab an attach asked for (`slab:'floor'|'text'`) → the text window's opts
 const { attachWindowOpts } = require('./text-window.js');
 /** The clients-map entry's op-seq state (caps / armed / lagged) survives an
@@ -1970,7 +1969,8 @@ function registerWsHandler(wss, ctx) {
                 if (sess.subagentBuffers?.has(toolUseId) || sess._helperRearm?.has(toolUseId)) {   // H3: a re-armed helper may hold no record yet
                   // viewer:true — receive broadcasts but NEVER influence the
                   // parent session's PTY size (this read-only window has no terminal)
-                  sess.clients.set(ws, { ...seqStateOf(sess.clients.get(ws)), cols: 120, rows: 30, viewer: true });
+                  // 主开发 r11411 R1 / r11414: VIEWER-ONLY where this page holds no entry of its own for the parent (it draws none of its cards: no older page)
+                  { const prevV = sess.clients.get(ws); sess.clients.set(ws, { ...seqStateOf(prevV), cols: 120, rows: 30, viewer: true, ...(require('./server/old-page.js').viewerOnly(prevV) ? { viewerOnly: true } : {}) }); }
                   attachedSessions.add(sid); // so ws close removes us from the parent's clients map
                   const rawMsgs = sess.subagentBuffers.get(toolUseId) || [];
                   // Use existing sub-normalizer if available, or create one
@@ -2415,7 +2415,7 @@ function registerWsHandler(wss, ctx) {
               // the reader's one rule (finalWordFor). A VIEW carries it too
               if (ws.readyState !== WS_OPEN) break;   // r6974 belt: a socket gone meanwhile gets no answer text built
               if (attachId != null && ws.__attachLatest && ws.__attachLatest.get(data.sessionId) > attachId) break;   // r4686: AGAIN after the waits above — a newer attach that came meanwhile answers; this one builds and sends nothing
-              oldPageSay(data, session, serverSetting);   // 主开发 r11220 (ii): an older page's attach, said once a conversation a run
+              try { require('./server/old-page.js').atAttach({ ws, data, session, rangeCards: serverSetting('history.rangeCards'), harnessOf }); } catch { }   // 主开发 r11220 (ii) / r11414: an older page's attach marks the conversation (its epoch) and is said once a conversation a run
               const livePayload = { type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), name: session.name, cwd: session.cwd, mode: 'chat', historyAt: historyAtFor(data, session, serverSetting), ...require('./codex-session-store.js').finalWordFor(sm, session), historyNotLoaded: settleSaid || (session._historyLoaded ? null : (session._historyNotLoaded || null)), historyNotLoadedInfo: settleSaid ? { readerCause: 'busy' } : session._historyLoaded ? null : withRetryIn(session._historyNotLoadedInfo),   // row B-422c: the page says the history waits on the reader
                 totalCount, chatStatus, isStreaming, streamingLabel, streamingKind: isStreaming ? (session._streamingKind || null) : null, autoResume: autoResume?.statusFor?.(data.sessionId) || null, outputStyle: session._outputStyle || null, worktree: !!session._worktree, worktreePath: session._worktreePath || null, spawnOrigin: { model: session._modelOrigin || null, effort: session._effortOrigin || null }, taskState: sm.taskState(), pendingPermissions: pendingPerms,
                 // The input queue as the normalizer knows it (the wrapper's

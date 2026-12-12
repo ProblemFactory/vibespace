@@ -20,10 +20,13 @@
 //   §7 THE RE-KEY's CENSUS (主开发 r10970 B1): every field the converter keeps and every Map and Set the page's view makes is a row of
 //      the re-key's closed list; after a re-key nothing holds the old id; a wrapper copy unclaimed at the re-key is claimed after it; a
 //      search hit kept before it lands on its card after it; a row not moved keeps the re-key behind history.rangeCards (each with its RED)
-//   §8 THE OLDER PAGE (E7 step four unit B, 主开发 r11220 / r11222): while a page without the «history-at» word holds the conversation the
-//      re-key waits (read again after the walk) and ends when it leaves; two pages on one conversation each see every card once; the at
-//      road names a typed message by the id the conversation holds (asHeld) and the page knows it by both names (cardNames), whichever
-//      order the reply and the re-key come in; a card drawn above the window moves with the re-key; the journal's line once, bounded
+//   §8 THE OLDER PAGE (E7 step four unit B, 主开发 r11220 / r11222; its follow r11411 / r11414): while a page without the «history-at» word
+//      holds the conversation — attached, or attached once in its epoch (the mark) — the re-key waits (read again after the walk), past
+//      its socket's close until the epoch moves; it returns by seq or past the ring with every card once; two pages on one conversation
+//      each see every card once; the at road names a typed message by the id the conversation holds (asHeld) and the page knows it by
+//      both names, whichever order the reply and the re-key come in (order B through the page's own edit handler); a card drawn above
+//      the window moves with the re-key; the journal's line once, bounded, and the hub's own step; a viewer-only entry is no older page;
+//      two folded sends both drawn; a search hit lands by both names; a page that slept past the ring keeps the hash id and no line
 //   r10970 B3/B4 inside §1 and §2: one cursor a question (RED: one a file); the owed set taken once after the wait; the re-key removed,
 //      the owed card placed (REDs)
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
@@ -301,9 +304,16 @@ try {
     const R = require(path.join(REPO, 'src/routes/sessions.js'));
     R.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (sh) => new SS.SessionMessages(sh, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined });
     const paths = R.router.stack.filter((x) => x.route).map((x) => x.route.path);
-    const callers = fs.readdirSync(path.join(REPO, 'src/routes')).filter((f) => f.endsWith('.js') && /placeNamed/.test(read(`src/routes/${f}`)));
-    ok(paths.length > 5 && !paths.some((x) => /card-lines/.test(String(x))) && callers.length === 0 && !read('server.js').includes('placeNamed'),
-      `the at-need placing is mounted nowhere: the sessions router's ${paths.length} routes name no card-lines door, no route file and not server.js call it (${J(callers)}) — the at road's one call into card-lines is its PURE asHeld (section 8)`, { callers });
+    // 主开发 r11411 R2: THE CENSUS NOT LOOSENED — no line of a route file names placeNamed or card-lines, but for the ONE exact line of the at
+    // road's PURE helper (asHeld), allowed by name (a comment line calls nothing); a route line that called the writing functions is caught
+    // (the control: a planted line)
+    const ASHELD_LINE = "      if (older && Array.isArray(older.messages)) { const live = typeof req.query.sid === 'string' && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(req.query.sid) : null; if (live && live._normalizer) older = { ...older, messages: require('../server/card-lines.js').asHeld(live._normalizer, older.messages) }; }";
+    const namesCL = (text) => text.split('\n').filter((l) => /placeNamed|card-lines/.test(l) && l !== ASHELD_LINE && !/^\s*(\/\/|\*|\/\*)/.test(l));   // a comment line calls nothing
+    const callers = fs.readdirSync(path.join(REPO, 'src/routes')).filter((f) => f.endsWith('.js') && namesCL(read(`src/routes/${f}`)).length);
+    const allowedOnce = read('src/routes/sessions.js').split('\n').filter((l) => l === ASHELD_LINE).length;
+    const planted = namesCL(`${ASHELD_LINE}\n      const r = await require('../server/card-lines.js').place(live);`).length;
+    ok(paths.length > 5 && !paths.some((x) => /card-lines/.test(String(x))) && callers.length === 0 && allowedOnce === 1 && planted === 1 && !read('server.js').includes('placeNamed'),
+      `the at-need placing is mounted nowhere: the sessions router's ${paths.length} routes name no card-lines door, no route file and not server.js call it (${J(callers)}); the ONE line allowed by name, the at road's PURE asHeld (section 8), stands once (${allowedOnce}); the control: a planted route line calling place is caught (${planted})`, { callers });
   }
 
   console.log('§7 THE RE-KEY\'s CENSUS (主开发 r10970 B1: an id moves, so every holder is counted)');
@@ -590,7 +600,8 @@ try {
         const NEW = { page: 'with the word' }, OLD = { page: 'older' };
         const clients = new Map([[NEW, { cols: 120, rows: 30, caps: WORD }]]);
         if (old) clients.set(OLD, { cols: 120, rows: 30, caps: NOWORD });
-        const session = { _normalizer: mm, backend: 'claude', backendSessionId: SID8, cwd: CWD, clients, _residentStart: { ino: st8.ino, dev: st8.dev, byte: byte8(OLDER8.length) } };
+        const session = { _normalizer: mm, backend: 'claude', backendSessionId: SID8, cwd: CWD, clients, _normEpoch: 1000, _residentStart: { ino: st8.ino, dev: st8.dev, byte: byte8(OLDER8.length) } };
+        if (old) OP.mark(session, NOWORD, OLD);   // r11414: its attach marks the conversation with its epoch (src/ws-handler.js → old-page.js atAttach)
         return { mm, ops, session, NEW, OLD };
       };
       const turn = (mm, n) => {
@@ -630,22 +641,29 @@ try {
       ok(cd.kept && cd.r.rekeyed === 0 && cd.r.placed === 1 && !cdRed.kept && cdRed.r.rekeyed === 1,
         `an older page that attaches while the walk runs: the typed message keeps its id (${cd.r.placed} other placed); RED (the wait read before the walk only): re-keyed`, { cd, cdRed });
 
-      // (b) THE WAIT ENDS: the older page leaves (its detach, its close, its reload — its entry goes from the clients map); the next turn's
-      // end re-keys that turn's typed message. The one that waited keeps its hash id and no line — THE ROAD of a typed message sent while the
-      // switch was off and placed after it was turned on (kb-api THE LIMITS, B5: the next turn's walk starts past the highest line a card
-      // holds) until its at-need placing or a rebuild — drawn ONCE meanwhile on every page (d). RED (a wait for ANY page): the second waits too
+      // (b) THE WAIT OUTLIVES THE SOCKET, ONE EPOCH (主开发 r11411 M1 / r11414): the older page's socket closes (its entry goes from the
+      // clients map — a sleeping laptop, a lost link, or its reload: the hub cannot tell which); its attach MARKED the conversation with its
+      // epoch, so the next turn's typed message WAITS too. The epoch moves (a hub restart, a rebuild of the history): the wait ends — the
+      // at-need placing re-keys the waited ones, their lines placed. RED (the mark left out — the wait for the attached only): the second
+      // is re-keyed while the older page is away; RED (a wait for ANY page): after the epoch moved the page with the word still holds both
+      const MARKLESS = "  try { const P = require('./old-page.js'); for (const [w, c] of (session && session.clients) || []) if (P.oldPage(w, c)) return false; return true; } catch { return false; }";
       const endScene = async (M) => {
         const h = hub8(), t1 = turn(h.mm, 1), f1 = t1.id;
         await M.place(h.session);
         h.session.clients.delete(h.OLD);
         const t2 = turn(h.mm, 2), f2 = t2.id;
-        const r = await M.place(h.session);
-        return { r, t1: { kept: t1.id === f1, line: t1.srcLine }, t2: { from: f2, id: t2.id, line: t2.srcLine }, last: h.ops.filter((o) => o.op === 'lines').pop() };
+        const r2 = await M.place(h.session);
+        const away = { t2: t2.id, marked: OP.marked(h.session) };
+        h.session._normEpoch += 1;   // the epoch moves
+        await M.placeNamed(h.session, [f1, f2]);
+        return { r2, away, f1, f2, t1: { id: t1.id, line: t1.srcLine }, t2: { id: t2.id, line: t2.srcLine }, marked: OP.marked(h.session) };
       };
-      const en = await endScene(CL), enRed = await endScene(mut8(WAIT_LINE, '  return !(session && session.clients && session.clients.size);', 'a wait for any page', 'any-page'));
-      ok(en.r.rekeyed === 1 && en.t2.id === `${P8}:u:${V2}` && en.t2.line === L8(V2) && en.last && J(en.last.rekeys) === J([{ from: en.t2.from, to: `${P8}:u:${V2}` }])
-         && en.t1.kept && !Number.isFinite(en.t1.line) && enRed.r.rekeyed === 0 && enRed.t2.id === enRed.t2.from,
-        `the older page gone, the next turn's end re-keys its typed message (${String(en.t2.from).slice(-10)} → u:…${V2.slice(-4)}, line ${en.t2.line}); the one that waited keeps its hash id and no line (B5's road); RED (a wait for any page): the second waits too (${enRed.r.rekeyed} re-keyed)`, { en, enRed });
+      const MKL = mut8(WAIT_LINE, MARKLESS, 'the mark left out (the wait for the attached only)', 'markless');
+      const en = await endScene(CL), enRed = await endScene(MKL),
+        enAny = await endScene(mut8(WAIT_LINE, '  return !(session && session.clients && session.clients.size);', 'a wait for any page', 'any-page'));
+      ok(en.r2.rekeyed === 0 && en.away.t2 === en.f2 && en.away.marked && !en.marked && en.t1.id === `${P8}:u:${V1}` && en.t2.id === `${P8}:u:${V2}` && en.t1.line === L8(V1) && en.t2.line === L8(V2)
+         && enRed.r2.rekeyed === 1 && enRed.away.t2 === `${P8}:u:${V2}` && enAny.t1.id === enAny.f1 && enAny.t2.id === enAny.f2,
+        `the older page's socket closed: the next turn's typed message waits too (${en.r2.rekeyed} re-keyed — the mark stands at the epoch); the epoch moved: the at-need placing re-keys both (lines ${en.t1.line}, ${en.t2.line}); RED (the mark left out): re-keyed while the page is away (${enRed.r2.rekeyed}); RED (a wait for any page): both kept after the epoch moved`, { en, enRed, enAny });
 
       // THE PAGE, as src/lib/chat-view-seek.js draws an older page: what it holds by BOTH names (its window's cards, the older cards drawn
       // above it), then the hub's answer through slabCardsToDraw; its re-key is the real _rekeyCard over the real REKEY_PAGE
@@ -660,8 +678,9 @@ try {
         return v;
       };
       const drawInto = (v, msgs, H = HC) => {
-        const held = new Set(v._messages.flatMap((m) => H.cardNames(m)));
-        for (const g of v.gap) for (const n of H.cardNames({ id: g.dataset.gapId, uuid: g._gapUuid })) held.add(n);
+        const held = new Map();
+        for (const m of v._messages) H.holdNames(held, m);
+        for (const g of v.gap) H.holdNames(held, { id: g.dataset.gapId, uuid: g._gapUuid });
         for (const m of H.slabCardsToDraw(msgs, held)) v.gap.push({ dataset: { gapId: m.id, cardId: m.id }, _gapUuid: m.uuid || null });
       };
       const onPage = (v) => [...v._messages.map((m) => m.id), ...v.gap.map((g) => g.dataset.gapId)];
@@ -675,12 +694,15 @@ try {
       // range brings both typed messages under their records' keys, the at road names them by the held ids (the route's call: asHeld) —
       // the second is dropped (held), the first is drawn under the id the conversation holds. RED (the answer as drawn): the first is drawn
       // under an id no card of the conversation holds (a search hit and every op name the held one: a jump to it lands nowhere)
-      const C = hub8(), c1 = turn(C.mm, 1);
-      await CL.place(C.session);
-      const c2 = turn(C.mm, 2);
-      await CL.place(C.session);
+      // (r11411 R5: the older page's half reads what it was SENT — its creates as they went out — then its next read by index, merged by
+      // id; RED (the wait left out): the same page holds both typed messages under both ids)
+      const sentOf = (h) => { const ids = []; h.mm.onOp((op) => { if (op.op === 'create' && op.message && op.message.id != null) ids.push(String(op.message.id)); }); return ids; };
+      const twoTurns = async (M) => { const h = hub8(), sent = sentOf(h), a = turn(h.mm, 1); await M.place(h.session); const b = turn(h.mm, 2); await M.place(h.session); return { h, a, b, sent }; };
+      const { h: C, a: c1, b: c2, sent: sent8 } = await twoTurns(CL);
       const hubIds = C.mm.messages.map((m) => m.id);
-      const oldSeen = new Set([...hubIds, ...C.mm.messages.map((m) => m.id)]);   // its creates, then its next read by index, merged by id
+      const oldSeen = new Set([...sent8, ...hubIds]);   // its creates, then its next read by index, merged by id
+      const tr = await twoTurns(mut8(WAIT_LINE, '  return true;', 'the wait left out', 'no-wait-c'));
+      const trHash = tr.sent.filter((id) => id.includes(':h:')), oldSeenRed = [...new Set([...tr.sent, ...tr.h.mm.messages.map((m) => m.id)])];
       const win = C.mm.messages.slice(C.mm.messages.indexOf(c2));
       const anchor = HAT.anchorOf(win);
       const reply = await olderOf(anchor);
@@ -690,11 +712,12 @@ try {
       const seen = onPage(pg), seenRed = onPage(pgRed);
       const RT = read('src/routes/sessions.js');
       ok(OP.holds(C.session) && String(c1.id).includes(':h:') && String(c2.id).includes(':h:') && anchor === V2 && reply.some((m) => m.id === `${P8}:u:${V1}`) && reply.some((m) => m.id === `${P8}:u:${V2}`)
-         && oldSeen.size === hubIds.length && SEEN([...oldSeen], V1, c1.id) === 1 && SEEN([...oldSeen], V2, c2.id) === 1
+         && sent8.filter((id) => id.includes(':h:')).length === 2 && SEEN([...oldSeen], V1, c1.id) === 1 && SEEN([...oldSeen], V2, c2.id) === 1
+         && trHash.length === 2 && SEEN(oldSeenRed, V1, trHash[0]) === 2 && SEEN(oldSeenRed, V2, trHash[1]) === 2
          && new Set(seen).size === seen.length && SEEN(seen, V1, c1.id) === 1 && SEEN(seen, V2, c2.id) === 1 && seen.includes(c1.id) && seen.includes(c2.id) && OLDER8.every((r) => seen.includes(`${P8}:u:${r.uuid}`))
          && seenRed.includes(`${P8}:u:${V1}`) && !seenRed.includes(c1.id) && !hubIds.includes(`${P8}:u:${V1}`)
          && RT.includes('older = { ...older, messages: require(\'../server/card-lines.js\').asHeld(live._normalizer, older.messages) };'),
-        `two pages on one conversation, an older one holding it: by index the older page sees ${oldSeen.size} cards, each once, under the conversation's ids; by range the page with the word sees ${seen.length} (its window from the second turn, ${pg.gap.length} drawn above it), each once — the first typed message under the id the conversation holds (the route names it so: asHeld); RED (the answer as drawn): it is drawn as ${String(seenRed.find((id) => id.endsWith(V1)) || '').slice(-14)}, an id no card of the conversation holds`, { seen, seenRed });
+        `two pages on one conversation, an older one holding it: by index the older page sees ${oldSeen.size} cards, each once, under the conversation's ids; by range the page with the word sees ${seen.length} (its window from the second turn, ${pg.gap.length} drawn above it), each once — the first typed message under the id the conversation holds (the route names it so: asHeld); RED (the wait left out): the older page holds each typed message under both ids; RED (the answer as drawn): it is drawn as ${String(seenRed.find((id) => id.endsWith(V1)) || '').slice(-14)}, an id no card of the conversation holds`, { seen, seenRed });
 
       // (d) THE ORDER (r11222 (1)): a reply composed BEFORE a re-key and read AFTER that re-key's `lines` op, and the other way round — the
       // page knows a typed message by its hash id and by its record's (cardNames: the card carries its record's uuid from the stamp on, and
@@ -710,7 +733,7 @@ try {
         const hashId = t1.id, w = h.mm.messages.slice(h.mm.messages.indexOf(t1));
         const before = CL.asHeld(h.mm, await olderOf(V1));   // composed before the re-key: the held (hash) id
         const A = pageOf(w), B = pageOf(w);
-        h.session.clients.delete(h.OLD);
+        h.session.clients.delete(h.OLD); h.session._normEpoch += 1;   // the older page gone and the epoch moved: the wait ends (r11414)
         const n0 = h.ops.length;
         const r = await CL.placeNamed(h.session, [hashId]);
         const op = h.ops.slice(n0).find((o) => o.op === 'lines');
@@ -725,7 +748,7 @@ try {
       ok(od.r.lines && od.r.lines[od.hashId] && od.r.lines[od.hashId].id === od.rec && od.before && od.before.id === od.hashId && od.before.uuid === V1
          && SEEN(od.A, V1, od.hashId) === 1 && od.A.includes(od.rec) && SEEN(od.B, V1, od.hashId) === 1 && od.B.includes(od.rec)
          && SEEN(odRed.A, V1, odRed.hashId) === 2 && SEEN(odRed.B, V1, odRed.hashId) === 2
-         && SEEK8.includes('const held = new Set((this._messages || []).flatMap((m) => cardNames(m)));') && SEEK8.includes('for (const n of cardNames({ id: g.dataset.gapId, uuid: g._gapUuid })) held.add(n);'),
+         && SEEK8.includes('        for (const m of this._messages || []) holdNames(held, m);') && SEEK8.includes("        for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) holdNames(held, { id: g.dataset.gapId, uuid: g._gapUuid });"),
         `the order: a reply composed before the re-key (it names the card ${String(od.hashId).slice(-12)}, its uuid with it) read after the op moved the page's card to ${String(od.rec).slice(-12)} — once; a reply composed after it read before the op — once; RED (one name a card): twice each (${SEEN(odRed.A, V1, odRed.hashId)}, ${SEEN(odRed.B, V1, odRed.hashId)})`, { od, odRed });
 
       // (e) AFTER THE WAIT (r11222 (3)): a card a page DREW above its window from a range reply under the held id moves with the resident's
@@ -740,7 +763,7 @@ try {
         const v = pageOf(w, rows);
         drawInto(v, CL.asHeld(h.mm, await olderOf(HAT.anchorOf(w))));
         const drawnAs = v.gap.map((g) => g.dataset.gapId).find((id) => id === t1.id) || null;
-        h.session.clients.delete(h.OLD);
+        h.session.clients.delete(h.OLD); h.session._normEpoch += 1;   // the older page gone and the epoch moved: the wait ends (r11414)
         const n0 = h.ops.length;
         await CL.placeNamed(h.session, [t1.id, t2.id]);
         for (const o of h.ops.slice(n0)) if (o.op === 'lines') for (const x of o.rekeys || []) v._rekeyCard(x.from, x.to);
@@ -755,20 +778,166 @@ try {
          && afRed.g1 && afRed.g1.gap === afRed.drawnAs && !afRed.hub.includes(afRed.g1.gap),
         `after the wait: the card drawn above the window under the held id (${String(af.drawnAs).slice(-12)}) moves with the resident's when its re-key runs — ${af.seen.length} cards, each once, every typed message under its record's id; RED (the drawn cards' row left out): it keeps ${String(afRed.g1 && afRed.g1.gap).slice(-12)}, an id no card holds`, { af, afRed });
 
-      // (f) THE JOURNAL's LINE (ii): an older page's attach is said ONCE a conversation a run, by its id only, only where the road would be
-      // open for a page with the word, bounded (past `max` one line says the rest are not named); a page with the word, the switch off, a
-      // paired machine's, a harness without record uuids: nothing. And who counts as an older page: a page's socket whose attach did not say
-      // the word (none at all counts: the safe side); a headless creator's sink is no page
+      // (f) THE JOURNAL's LINE (ii) AND THE MARK (r11414): an older page's attach is said ONCE a conversation a run, by its id only, only where
+      // the road would be open for a page with the word, bounded (past `max` one line says the rest are not named); a page with the word, the
+      // switch off, a paired machine's, a harness without record uuids: nothing. Who counts as an older page: a page's socket whose attach did
+      // not say the word (none at all counts: the safe side); a headless creator's sink is no page, nor a viewer-only entry. r11411 R5: THE
+      // HUB's OWN STEP DRIVEN — old-page.js atAttach over the attach's own frame, the session, the switch and the REAL harness registry
+      // (src/harnesses: claude's cards carry their record's uuid, codex's do not): the conversation marked at its epoch and the line said;
+      // a page with the word marks nothing; a headless sink nothing. The hub calls it at every attach's answer, the create marks too (pinned)
       const lines8 = [], say = OP.sayer({ max: 2, log: (x) => lines8.push(x) });
       const open = { rangeCards: true, cardUuid: true, host: null };
       const said = [say({ sid: 'conv-1', caps: NOWORD, ...open }), say({ sid: 'conv-1', caps: NOWORD, ...open }), say({ sid: 'conv-2', caps: WORD, ...open }), say({ sid: 'conv-3', caps: NOWORD, ...open, rangeCards: undefined }),
         say({ sid: 'conv-4', caps: NOWORD, ...open, host: 'machine-b' }), say({ sid: 'conv-5', caps: null, ...open, cardUuid: false }), say({ sid: 'conv-6', caps: null, ...open }), say({ sid: 'conv-7', caps: NOWORD, ...open }), say({ sid: 'conv-8', caps: NOWORD, ...open })];
-      const who = [OP.oldPage({}, { caps: NOWORD }), OP.oldPage({}, { caps: null }), OP.oldPage({}, {}), OP.oldPage({}, { caps: WORD }), OP.oldPage({ _headless: true }, { caps: null })];
-      const WH = read('src/ws-handler.js');
+      const who = [OP.oldPage({}, { caps: NOWORD }), OP.oldPage({}, { caps: null }), OP.oldPage({}, {}), OP.oldPage({}, { caps: WORD }), OP.oldPage({ _headless: true }, { caps: null }), OP.oldPage({}, { caps: null, viewer: true, viewerOnly: true })];
+      const HR = require(path.join(REPO, 'src/harnesses'));
+      const lines9 = [], say9 = OP.sayer({ log: (x) => lines9.push(x) });
+      const sC = { backend: 'claude', host: null, _normEpoch: 77 }, sW = { backend: 'claude', host: null, _normEpoch: 77 }, sX = { backend: 'codex', host: null, _normEpoch: 77 }, sH = { backend: 'claude', host: null, _normEpoch: 77 };
+      const at = [OP.atAttach({ ws: {}, data: { sessionId: 'conv-c', caps: NOWORD }, session: sC, rangeCards: true, harnessOf: HR.get, say: say9 }),
+        OP.atAttach({ ws: {}, data: { sessionId: 'conv-w', caps: WORD }, session: sW, rangeCards: true, harnessOf: HR.get, say: say9 }),
+        OP.atAttach({ ws: {}, data: { sessionId: 'conv-x', caps: NOWORD }, session: sX, rangeCards: true, harnessOf: HR.get, say: say9 }),
+        OP.atAttach({ ws: { _headless: true }, data: { sessionId: 'conv-h' }, session: sH, rangeCards: true, harnessOf: HR.get, say: say9 })];
+      const WH = read('src/ws-handler.js'), WC = read('src/ws-create.js');
       ok(J(said) === J([true, false, false, false, false, false, true, false, false]) && lines8.length === 3 && lines8[0].includes('conv-1') && lines8[1].includes('conv-6') && lines8[2].includes('more than 2') && !lines8[2].includes('conv-7')
-         && J(who) === J([true, true, true, false, false]) && OP.SAID_MAX === 256
-         && WH.includes("              oldPageSay(data, session, serverSetting);   // 主开发 r11220 (ii): an older page's attach, said once a conversation a run\n              const livePayload = { type: 'attached',"),
-        `the journal: an older page's attach said once a conversation (${lines8.length} lines: two named, then «more than 2» once), never for a page with the word, the switch off, a paired machine's or a harness without record uuids; older = a page's socket without the word (none counts), never a headless sink; the hub says it at every attach's answer`, { said, lines8, who });
+         && J(who) === J([true, true, true, false, false, false]) && OP.SAID_MAX === 256
+         && J(at) === J([{ marked: true, said: true }, { marked: false, said: false }, { marked: true, said: false }, { marked: false, said: false }])
+         && OP.marked(sC) && sC._olderPageEpoch === 77 && !OP.marked(sW) && OP.marked(sX) && !OP.marked(sH) && lines9.length === 1 && lines9[0].includes('conv-c')
+         && WH.includes("              try { require('./server/old-page.js').atAttach({ ws, data, session, rangeCards: serverSetting('history.rangeCards'), harnessOf }); } catch { }   // 主开发 r11220 (ii) / r11414: an older page's attach marks the conversation (its epoch) and is said once a conversation a run\n              const livePayload = { type: 'attached',")
+         && WC.includes("            session._normEpoch = Date.now();\n            try { require('./server/old-page.js').mark(session, clientCaps(data), ws); } catch { }"),
+        `the journal: an older page's attach said once a conversation (${lines8.length} lines: two named, then «more than 2» once), never for a page with the word, the switch off, a paired machine's or a harness without record uuids; older = a page's socket without the word (none counts), never a headless sink nor a viewer-only entry; the hub's own step (atAttach, the real harness registry): marked and said for claude, marked and not said for codex, nothing for a page with the word or a headless sink — called at every attach's answer, and the create marks`, { said, lines8, who, at, lines9 });
+
+      // (g) THE RETURN (主开发 r11411 M1 / r11414): the older page's socket closes (a sleeping laptop, a lost link); a turn ends while it is
+      // away, and an at-need placing asks for the first turn's typed message (another page's jump). It comes back BY SEQ (the ring's frames
+      // since its last — the real ring and the real resume rung; it reads no `lines` op) or PAST THE RING (its catch-up from its window's
+      // end). The mark holds every re-key through the absence: whichever way it returns, every card once, under the ids the hub holds. RED
+      // (the mark left out — the wait for the attached only): re-keyed in the gap — by seq the second typed message, past the ring the first,
+      // each held under both ids. Then the epoch moves: the wait ends, it returns BY EPOCH (its own handler rebuilds the window from the slab,
+      // under the hub's ids) and its attach marks the new epoch
+      const SB = require(path.join(REPO, 'src/server/session-broadcast.js'));
+      const returnScene = async (M) => {
+        const h = hub8(), sent = sentOf(h), bc = SB.createSessionBroadcast({ log: { warn() { } }, event: () => { } });
+        h.mm.onOp((op) => bc.broadcastToSession(h.session, P8, { type: 'msg', sessionId: P8, ...op }));
+        const t1 = turn(h.mm, 1);
+        await M.place(h.session);
+        const win = h.mm.messages.map((m) => String(m.id)), seq0 = SB.opRingOf(h.session).seq;   // what the older page holds when it leaves
+        h.session.clients.delete(h.OLD);
+        turn(h.mm, 2);
+        await M.place(h.session);
+        await M.placeNamed(h.session, [t1.id]);
+        const hub = h.mm.messages.map((m) => String(m.id));
+        const rung = SB.resumeFor(h.session, { sinceSeq: seq0, sinceEpoch: h.session._normEpoch });
+        const bySeq = [...win];   // an older bundle applies the replay: a create adds its card, a `lines` op is not read
+        for (const f of rung.held ? rung.replay : []) { const o = JSON.parse(f); if (o.op === 'create' && o.message && o.message.id != null && !bySeq.includes(String(o.message.id))) bySeq.push(String(o.message.id)); }
+        const pastRing = [...win, ...hub.slice(win.length)];   // the catch-up: the cards past its window's end, as the hub holds them
+        const merged = (ids) => [...new Set([...ids, ...hub])];   // its next read by index, merged by id
+        return { held: rung.held, seq: merged(bySeq), past: merged(pastRing), hx: sent.filter((id) => id.includes(':h:')), h };
+      };
+      const rt = await returnScene(CL), rtRed = await returnScene(MKL);
+      rt.h.session._normEpoch += 1;   // the epoch moves: the wait ends, the at-need placing re-keys
+      await CL.placeNamed(rt.h.session, rt.hx);
+      const byEpoch = SB.resumeFor(rt.h.session, { sinceSeq: SB.opRingOf(rt.h.session).seq, sinceEpoch: rt.h.session._normEpoch - 1 });
+      const rebuilt = rt.h.mm.messages.map((m) => String(m.id));   // its own handler rebuilds the window from the slab: the hub's ids
+      rt.h.session.clients.set(rt.h.OLD, { cols: 120, rows: 30, caps: NOWORD });
+      const reAt = OP.atAttach({ ws: rt.h.OLD, data: { sessionId: P8, caps: NOWORD }, session: rt.h.session, rangeCards: true, harnessOf: null, say: () => false });
+      const once = (r, ids) => r.hx.length === 2 && SEEN(ids, V1, r.hx[0]) === 1 && SEEN(ids, V2, r.hx[1]) === 1;
+      ok(rt.held && once(rt, rt.seq) && once(rt, rt.past) && rtRed.held && SEEN(rtRed.seq, V2, rtRed.hx[1]) === 2 && SEEN(rtRed.past, V1, rtRed.hx[0]) === 2
+         && byEpoch.held === false && byEpoch.why === 'epoch' && once(rt, rebuilt) && rebuilt.includes(`${P8}:u:${V1}`) && rebuilt.includes(`${P8}:u:${V2}`) && reAt.marked && OP.marked(rt.h.session),
+        `the older page returns after a turn and an at-need placing in its absence: by seq (the ring's replay) and past the ring (the catch-up), every card once under the hub's ids; RED (the mark left out): by seq the second typed message twice, past the ring the first twice; the epoch moved: it returns by epoch (${byEpoch.why}), its window rebuilt under the record ids, and its attach marks the new epoch`, { rt: { seq: rt.seq, past: rt.past }, rtRed: { seq: rtRed.seq, past: rtRed.past }, rebuilt });
+
+      // (h) THE PAGE's RULE READS NO SWITCH (r11411 R4 (b)): two queued sends the CLI folded into ONE record — the wrapper stamps both frames
+      // with that record's uuid (the real normalizer; no placing, no re-key: as with history.rangeCards off). The window holds the second; the
+      // index road's slab brings the first, and a range brings the record's own card: the first is DRAWN (a card is never lost by the rule),
+      // the record's card is dropped (a second copy of one record); the rule reads no setting. RED (the record's id a hash card wears held as
+      // a card — this unit's rule before its follow): the first send is lost
+      const WORNASID = await import(pathToFileURL(MUT.write('src/lib/history-causes.js', anchored(HSRC, "  if (rec && held.get(rec) !== 'id') held.set(rec, 'worn');", "  if (rec) held.set(rec, 'id');", 'the worn name held as a card'), 'worn-as-id', { esm: true })).href);
+      const VF = 'c1a00000-0000-4000-8000-0000000008f0';
+      const mmF = createMessageManager('claude', P8, { threadId: SID8 });
+      mmF.processLive({ type: 'user', message: { role: 'user', content: 'first of two' }, msgId: 'w-f1', timestamp: ts(40), _fromWebui: true });
+      mmF.processLive({ type: 'user', message: { role: 'user', content: 'second of two' }, msgId: 'w-f2', timestamp: ts(41), _fromWebui: true });
+      mmF.processLive({ type: 'frame_stamp', msg_id: 'w-f1', cli_uuid: VF });
+      mmF.processLive({ type: 'frame_stamp', msg_id: 'w-f2', cli_uuid: VF });
+      const [fA, fB] = mmF.messages.filter((m) => m.role === 'user');
+      const foldDraw = (H) => { const v = pageOf([fB]); drawInto(v, [{ id: fA.id, uuid: fA.uuid, role: 'user' }, { id: `${P8}:u:${VF}`, uuid: VF, role: 'user' }], H); return onPage(v); };
+      const fd = foldDraw(HC), fdRed = foldDraw(WORNASID);
+      const SRC_DRAW = HSRC.slice(HSRC.indexOf('export function slabCardsToDraw('), HSRC.indexOf('export function holdNames('));
+      ok(!!fA && !!fB && fA.uuid === VF && fB.uuid === VF && fA.id !== fB.id && fd.length === 2 && fd.includes(fA.id) && fd.includes(fB.id) && !fd.includes(`${P8}:u:${VF}`)
+         && !fdRed.includes(fA.id) && SRC_DRAW.length > 200 && !/setting|rangeCards/i.test(SRC_DRAW),
+        `two folded sends (one record …${VF.slice(-4)}): the window holds the second, the slab brings the first and the record's card — the first drawn, the record's card dropped (${fd.length} cards); the rule reads no setting; RED (the worn name held as a card): the first send lost (${fdRed.length})`, { fd, fdRed });
+
+      // (i) A CURRENT PAGE NEVER HOLDS THE RE-KEY (r11411 R1 / r11414): a page that opened only a helper's view of the conversation — its entry
+      // made with no entry of the page for the parent: VIEWER-ONLY (src/ws-handler.js through old-page.js viewerOnly) — is no older page: the
+      // typed message is re-keyed. A page that has the parent open and then opens a helper's view (one socket, one entry, rewritten as a
+      // viewer's) still counts by its own bundle: an older one holds the wait, a current one does not. RED (viewer entries counted, as before
+      // this follow: no caps, the safe side): the re-key waits for a page that draws none of the parent's cards
+      const OPSRC = read('src/server/old-page.js');
+      const OP_VIEW = MUT.write('src/server/old-page.js', anchored(OPSRC, ' && !(c && c.viewerOnly === true)', '', 'viewer entries counted'), 'viewer-counted');
+      const CL_VIEW = mut8(WAIT_LINE, `  try { return !require(${JSON.stringify(OP_VIEW)}).holds(session); } catch { return false; }`, 'viewer entries counted (old-page)', 'viewer-counted');
+      const viewerScene = async (M) => {
+        const out = {};
+        for (const [name, prevCaps] of [['viewer-only', null], ['older parent then a helper view', NOWORD], ['current parent then a helper view', WORD]]) {
+          const h = hub8({ old: false }), t1 = turn(h.mm, 1), from = t1.id, VW = { page: name };
+          const prev = prevCaps ? { cols: 120, rows: 30, caps: prevCaps } : undefined;
+          if (prev) { h.session.clients.set(VW, prev); OP.mark(h.session, prevCaps, VW); }   // the parent's own attach (an older one marks)
+          const prevV = h.session.clients.get(VW);   // the helper view's entry, as src/ws-handler.js makes it
+          h.session.clients.set(VW, { ...(prevV ? { caps: prevV.caps || null, resumeArmed: false, lagged: null } : {}), cols: 120, rows: 30, viewer: true, ...(OP.viewerOnly(prevV) ? { viewerOnly: true } : {}) });
+          const r = await M.place(h.session);
+          out[name] = { rekeyed: r.rekeyed, kept: t1.id === from };
+        }
+        return out;
+      };
+      const vw = await viewerScene(CL), vwRed = await viewerScene(CL_VIEW);
+      ok(vw['viewer-only'].rekeyed === 1 && vw['older parent then a helper view'].rekeyed === 0 && vw['older parent then a helper view'].kept && vw['current parent then a helper view'].rekeyed === 1
+         && vwRed['viewer-only'].rekeyed === 0 && vwRed['viewer-only'].kept
+         && WH.includes("                  { const prevV = sess.clients.get(ws); sess.clients.set(ws, { ...seqStateOf(prevV), cols: 120, rows: 30, viewer: true, ...(require('./server/old-page.js').viewerOnly(prevV) ? { viewerOnly: true } : {}) }); }"),
+        `a page with only a helper's view: no older page, the typed message re-keyed; a page with the parent open, then a helper's view: an older one holds the wait, a current one does not; RED (viewer entries counted): the re-key waits for a page that draws none of the parent's cards`, { vw, vwRed });
+
+      // (d') ORDER B WHERE IT HAPPENS (r11411 R5): the page's card is born of the CREATE op — no uuid yet — and the wrapper's stamp reaches it
+      // as the EDIT op {uuid} through the page's OWN handler (src/lib/chat-view.js _onEditMessage, run here over the page's cards); the
+      // re-key runs; a reply composed AFTER it (the record's id) is read BEFORE its `lines` op: once — and once after the op. RED (the
+      // handler's assign left out: the stamp never reaches the card): twice
+      const POINT = require(path.join(REPO, 'src/rewind-door.js')).POINT_FIELDS;
+      const editOf = (src) => { const a = src.indexOf('  _onEditMessage(id, fields) {'), b = src.lastIndexOf('\n  /**', src.indexOf('  _setWorkflowVerdict(', a)); return new Function('POINT_FIELDS', 'ChatRenderers', `return ({ ${src.slice(a, b).trim()} });`)(POINT, {})._onEditMessage; };
+      const EDIT_REAL = editOf(CVS8), EDIT_RED = editOf(anchored(CVS8, '    Object.assign(msg, fields);\n', '    void fields;\n', 'the edit handler\'s assign left out'));
+      const livePage = (h, edit) => {   // a page fed the hub's ops as they go out: a create draws a card (no uuid yet), an edit runs through the page's handler
+        const v = pageOf([]);
+        Object.assign(v, { _onEditMessage: edit, _syncReviewAvailability() { }, _renderers: { patchRewindBtn() { } }, _editGapCard() { }, _pinned: false });
+        h.mm.onOp((op) => { if (op.op === 'create' && op.message && op.message.id != null) { v._messages.push({ id: String(op.message.id), uuid: null }); v._renderedMsgIds.add(String(op.message.id)); } else if (op.op === 'edit' && op.fields && 'uuid' in op.fields) v._onEditMessage(op.id, { ...op.fields }); });   // the stamp's edit
+        return v;
+      };
+      const orderB = async (edit) => {
+        const h = hub8(), v = livePage(h, edit), t1 = turn(h.mm, 1), hashId = t1.id;
+        await CL.place(h.session);   // the older page holds it: it waits
+        h.session.clients.delete(h.OLD); h.session._normEpoch += 1;   // gone, the epoch moved: the wait ends
+        const n0 = h.ops.length;
+        await CL.placeNamed(h.session, [hashId]);
+        const op = h.ops.slice(n0).find((o) => o.op === 'lines');
+        drawInto(v, CL.asHeld(h.mm, await olderOf(V1)));   // a reply composed after the re-key, read BEFORE its op
+        const pre = onPage(v);
+        for (const x of op ? op.rekeys || [] : []) v._rekeyCard(x.from, x.to);
+        return { hashId, worn: (v._messages.find((m) => m.uuid === V1) || {}).id || null, pre, post: onPage(v) };
+      };
+      const ob = await orderB(EDIT_REAL), obRed = await orderB(EDIT_RED);
+      ok(ob.worn != null && SEEN(ob.pre, V1, ob.hashId) === 1 && SEEN(ob.post, V1, ob.hashId) === 1 && SEEN(obRed.pre, V1, obRed.hashId) === 2,
+        `order B where it happens: the page's card, born of the create op, wears its record's uuid from the stamp's edit op through the page's own handler — a reply composed after the re-key and read before its op draws the message once (once after the op too); RED (the handler's assign left out): twice (${SEEN(obRed.pre, V1, obRed.hashId)})`, { ob, obRed });
+
+      // (j) A SEARCH HIT LANDS ON ITS OWN CARD (r11411 R3) — and THE NAMED LIMIT of a page WITH the word that slept past the ring while a re-key
+      // ran (r11414): no `lines` op reaches it (its resume is the catch-up from its window's end), so its card keeps the hash id and lacks its
+      // line until the view reads itself again; nothing is drawn twice (the at road's reply under the record's id is dropped: the card wears
+      // it), and a search hit naming the record's id lands on it — a window card or a drawn older card (src/lib/chat-search.js cardElOf, by
+      // both names). RED (the landing by one name, as before this follow): «another card»
+      const CSRC = read('src/lib/chat-search.js');
+      const landOf = (src) => { const a = src.indexOf('export function cardKeyOf('), b = src.indexOf('/** why a span was not searched', a); const body = anchored(anchored(src.slice(a, b), 'export function cardKeyOf(', 'function cardKeyOf(', 'the module form'), 'export function cardElOf(', 'function cardElOf(', 'the module form'); return new Function('cardNames', `${body}\nreturn cardElOf;`)(HC.cardNames); };
+      const LAND = landOf(CSRC), LAND_RED = landOf(anchored(CSRC, '    if (cardNames({ id: d.msgId || d.cardId, uuid }).some((n) => cardKeyOf(n) === want)) return el;', '    if (cardKeyOf(d.msgId || d.cardId) === want) return el;', 'the landing by one name'));
+      const S = hub8({ old: false }), pageS = livePage(S, EDIT_REAL), s1 = turn(S.mm, 1), hashS = s1.id;
+      await CL.place(S.session);   // no older page: the turn's end re-keys it — this page slept past the ring: its `lines` op never reached it
+      drawInto(pageS, CL.asHeld(S.mm, await olderOf(V1)));   // the at road's reply after the re-key: the record's id
+      const listOf = (els) => ({ querySelectorAll: () => els });
+      const winList = listOf(pageS._messages.map((m) => ({ dataset: { msgId: m.id }, _rawMsg: m }))), gapList = listOf([{ dataset: { cardId: hashS }, _gapUuid: V1 }]);
+      const hitS = `${P8}:u:${V1}`, cardS = pageS._messages.find((m) => m.id === hashS);
+      const lw = LAND(winList, hitS), lg = LAND(gapList, hitS), lwRed = LAND_RED(winList, hitS), lgRed = LAND_RED(gapList, hitS);
+      ok(s1.id === hitS && S.mm.messages.find((m) => m.id === hitS).srcLine === L8(V1) && !!cardS && cardS.uuid === V1 && !Number.isFinite(cardS.srcLine)
+         && SEEN(onPage(pageS), V1, hashS) === 1 && !!lw && lw.dataset.msgId === hashS && !!lg && lwRed === null && lgRed === null,
+        `a page with the word that slept past the ring while its typed message was re-keyed: its card keeps ${String(hashS).slice(-12)}, no line (the hub's is ${L8(V1)}); drawn once (the reply's record card dropped); a search hit naming the record's id lands on it — in the window and drawn above it; RED (the landing by one name): «another card»`, { lw: !!lw, lg: !!lg });
     } finally { CX.transcriptConvertAsync = realConvert; CL.wire(ON); }
   }
 

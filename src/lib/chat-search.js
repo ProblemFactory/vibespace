@@ -5,7 +5,7 @@ import { retryAtOf } from './history-reask.js';
 import { readerAskWords } from './reader-words.js';   // row B-422c (r3077): the refusal in the words of the cause it has   // row B-422c: the hub's next try counted on this page's clock
 import { metric } from './telemetry-client.js';
 import { enterSubmits } from './chat-enter-keys.js';
-import { searchFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
+import { searchFailedWords, cardNames } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 
 // ── E5 unit 1, commit 2 (lane bl-chat-c; 主开发 r9257 / r9267, the ten lines §2 / §8): THE PAGE's ONE SEARCH — every conversation through
 // the route's page ask (/api/session-history-gap `search=<q>&page=1[&before=<line>]`, src/transcript-service.js searchPage), newest
@@ -41,13 +41,16 @@ export function landMissWords(why) {
  *  «gap»): one record's card compares equal whichever page drew it */
 export function cardKeyOf(id) { const s = String(id == null ? '' : id), i = s.indexOf(':'); return i < 0 ? '' : s.slice(i + 1); }
 /** THE LANDING's COMPARE (主开发 r9267 (9) — by id, never by time): the drawn card (a window card's `data-msg-id`, a jump read's
- *  `data-card-id`) whose id equals `id` by its record part, or null */
+ *  `data-card-id`) whose id equals `id` by its record part, or null. 主开发 r11411 R3: by BOTH NAMES of a typed message, as the page draws
+ *  it (src/lib/history-causes.js cardNames) — a card drawn under the hash id the conversation holds, wearing its record's uuid (a window
+ *  card's message, a drawn older card's `_gapUuid`), is the card of a hit that names its record's id */
 export function cardElOf(list, id) {
   const want = cardKeyOf(id);
   if (!want || !list || typeof list.querySelectorAll !== 'function') return null;
   for (const el of list.querySelectorAll('[data-msg-id], [data-card-id]')) {
     const d = el.dataset || {};
-    if (cardKeyOf(d.msgId || d.cardId) === want) return el;
+    const uuid = (el._rawMsg && el._rawMsg.uuid) || el._gapUuid || null;
+    if (cardNames({ id: d.msgId || d.cardId, uuid }).some((n) => cardKeyOf(n) === want)) return el;
   }
   return null;
 }
