@@ -372,11 +372,14 @@ if (fs.existsSync('/proc/self')) {
     //    at the FIRST PROMPT); then the CLI writes it and holds it — adopted at the next try, by its own process; one journal line at
     //    the minute, one at the adoption, the two ids only
     const wA = wrapper('A', [rp(1)]), sideA = await sidecarOf(wA);
+    // the birth read ONCE, before the scene (the capture keeps it once found): the stand-in clock steps only on settled promises, and a
+    // real file read inside a step would let the clock run past it with no timer armed (the reader itself is read in H1 below)
+    const birthA0 = CS.birthOfSidecar(await WF.readSidecarFacts(home7, 'A', null));
     let cache = null; const holdersA = async () => cache || (cache = walk());   // the product keeps its walk 10 s: a stale answer here, renewed at the prompt
     const runScene = async ({ schedule, holders } = {}) => {
       const c = clockOf(), s = { backend: 'codex', mode: 'terminal' }, act = new Map([['wA', s]]), logs = [];
       let adopted = null;
-      CS.armCodexWitness({ id: 'wA', session: s, activeSessions: act, wrapperOf: () => WF.readSidecarFacts(home7, 'A', null).then(CS.birthOfSidecar), onAdopt: (t) => { adopted = t; s.backendSessionId = t; },
+      CS.armCodexWitness({ id: 'wA', session: s, activeSessions: act, wrapperOf: () => birthA0, onAdopt: (t) => { adopted = t; s.backendSessionId = t; },
         holdersAsync: holders ? holders(c) : holdersA, log: (l) => logs.push(l), schedule: schedule ? schedule(c) : c.schedule, now: c.now });
       return { c, s, logs, got: () => adopted };
     };
