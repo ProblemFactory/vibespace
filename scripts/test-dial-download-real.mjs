@@ -36,7 +36,7 @@ const MUT = mutantCopies('dial-download-real', REPO);
 const RFS = 'src/remote-fs.js', rfsText = fs.readFileSync(path.join(REPO, RFS), 'utf8');
 const REAL_RFS = require(path.join(REPO, RFS)).RemoteFs;
 const RED_L1 = MUT.load(RFS, anchored(rfsText, 'if (!clean && wrote) {', 'if (false) {', 'L1-clean-end'), 'L1-clean-end').RemoteFs;
-const RED_L2 = MUT.load(RFS, anchored(rfsText, '{ paced: { take, ...(this._dialBounds || DIAL_BOUNDS) }, by: this._actBy }', '{ onData: (b) => { take(b); }, by: this._actBy }', 'L2-unpaced'), 'L2-unpaced').RemoteFs;
+const RED_L2 = MUT.load(RFS, anchored(rfsText, '{ paced: { take, ...(this._dialBounds || DIAL_BOUNDS) }, by: this._actBy,', '{ onData: (b) => { take(b); }, by: this._actBy,', 'L2-unpaced'), 'L2-unpaced').RemoteFs;
 
 const version = require('../package.json').version;
 const bundle = path.join(tmp, 'agentd.js');

@@ -413,7 +413,7 @@ router.get('/api/files', async (req, res) => {
 // File info (size + binary detection) without reading full content
 router.get('/api/file/info', async (req, res) => {
   const R = rfs(req);
-  if (R) { try { return res.json(await R.fs.info(R.host, remotePath(req.query.path))); } catch (e) { return res.status(400).json(fsErrorBody(e)); } }
+  if (R) { try { return res.json(await R.fs.info(R.host, remotePath(req.query.path))); } catch (e) { return res.status(400).json({ ...fsErrorBody(e), ...(/\bENOENT\b/.test(String(e && e.message)) ? { code: 'file_not_there' } : {}) }); } }   // r10878 (3) N5: a machine's «no such file» (its agent's own ENOENT words) is told as the local road's code
   const filePath = safePath(req.query.path);
   try {
     const info = await sfs(req).call('fileInfo', { path: filePath });
@@ -2587,7 +2587,8 @@ router.get('/api/download-zip', countWire, async (req, res) => {
   const base = path.basename(fp) || 'archive';
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(base)}.zip`);
-  const child = spawn('zip', ['-r', '-y', '-', base], { cwd: path.dirname(fp), stdio: ['ignore', 'pipe', 'pipe'] });   // 主开发 r10854 (as measured): no quiet switch — with it the program names no file it left out and says no count
+  const child = spawn('zip', ['-r', '-y', '-', `./${base}`], { cwd: path.dirname(fp), stdio: ['ignore', 'pipe', 'pipe'] });   // r10878 (3): the folder's name is never an option («./» before it)
+  // 主开发 r10854 (as measured): no quiet switch — with it the program names no file it left out and says no count
   // 主开发 r10528 R1 (its order r10134 (d) amended): the zip's end by ITS OWN law (src/server/file-reply.js zipReply) — its 18 is a FINISHED
   // archive with files left out (delivered, the person told what it left out); any other non-zero end or a signal is a cut (destroyed, or
   // a 500 with its reason before any header); heard BEFORE its pipe is touched (r9801 (4): a start that failed has no stdout). The pipe

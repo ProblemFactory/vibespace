@@ -241,6 +241,28 @@ finally { globalThis.fetch = realFetch; }
 ok(J(ws) === J([{ why: 'not-found' }, { why: 'not-regular' }, { why: 'cannot-show' }, { why: 'not-picture' }, { why: 'read', detail: '503' }, { why: 'read' }]) && calls.length === 5 && calls.every(([, m]) => m === 'HEAD'),
   'its HEAD names why — no such file, not a regular file, a format that cannot be shown here, not a picture, the route\'s status; a paired machine is not asked (its road streams the whole file even for a head)', { ws, calls });
 
+console.log('— r10878 (3) N5: a picture OF A FILE that could not be shown asks its file\'s info — a file simply gone is said «not found», never a cut');
+{
+  // the viewer's own handler, read from src/lib/file-viewer.js and run with a stand-in fetch; RED: the release's handler (one line, the cut always)
+  const N5_BODY = (fv.match(/\n    img\.addEventListener\('error', async \(\) => \{\n([\s\S]*?)\n    \}, \{ once: true \}\);/) || [])[1] || '';
+  const GONE = 'This picture was not found: its file is no longer there.', CUT = 'This picture could not be shown: its transfer was cut, or this browser cannot read it. Open it again to try once more.';
+  const N5_RELEASE = `      FileViewer._sayNotLoaded(imgWrap, t('${CUT}'));`;
+  const sayOf = async (body, filePath, answer) => {
+    const asked = [], said = [];
+    const stub = async (u) => { asked.push(u); if (answer === 'throws') throw new Error('offline'); return { ok: answer.status < 300, status: answer.status, json: async () => answer.body || {} }; };
+    await new Function('fetch', 'filePath', 'hq', 'FileViewer', 'imgWrap', 't', `return (async () => {\n${body}\n})();`)(stub, filePath, '&host=h-7', { _sayNotLoaded: (w, words) => said.push(words) }, {}, (k) => k);
+    return { asked, said: said.join(' | ') };
+  };
+  const n5 = await Promise.all([sayOf(N5_BODY, '/p/a b.png', { status: 404 }), sayOf(N5_BODY, '/p/a.png', { status: 400, body: { error: 'stat /p/a.png: ENOENT', code: 'file_not_there' } }),
+    sayOf(N5_BODY, '/p/a.png', { status: 502, body: { error: 'device offline' } }), sayOf(N5_BODY, '/p/a.png', 'throws'), sayOf(N5_BODY, '', { status: 404 }), sayOf(N5_BODY, '/p/a.png', { status: 200 })]);
+  const n5r = await sayOf(N5_RELEASE, '/p/a b.png', { status: 404 });
+  ok(!!N5_BODY && n5[0].said === GONE && n5[0].asked.join() === '/api/file/info?path=%2Fp%2Fa%20b.png&host=h-7' && n5[1].said === GONE
+    && n5[2].said === CUT && n5[3].said === CUT && n5[4].said === CUT && n5[4].asked.length === 0 && n5[5].said === CUT && n5r.said === CUT,
+    `the file's info answers «gone» (404, or file_not_there from a paired machine): «${n5[0].said}»; a refusal of another kind, no answer, a file that stands, or a picture with no file (an address, nothing asked): the cut's words — RED (the release's handler, a copy): «${n5r.said}»`, n5);
+  const zhN = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default, jaN = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
+  ok(!!(zhN && zhN[GONE]) && !!(jaN && jaN[GONE]), 'its words in zh + ja', { zh: zhN && zhN[GONE], ja: jaN && jaN[GONE] });
+}
+
 console.log('— the files route serves a REGULAR file only, refused by name from its own stat (r5841 (3))');
 const require = createRequire(import.meta.url);
 const express = require('express');
@@ -338,6 +360,20 @@ console.log('— a paired machine\'s picture under the tilde is read from THAT m
     const og = oldWinOf(NoGate), og1 = fakeRes();
     og.rf.downloadTo('h-7', '~/pics/d.png', og1, { attachment: true }); await og1.done;
     ok(og1.code === 502 && og.asked.includes('sh -c echo "$HOME"'), 'RED CONTROL: with the tilde resolved before the Windows gate the old agent IS asked its shell for the home and the answer is 502 (the pick\'s four red legs)', { code: og1.code, asked: og.asked });
+    // r10878 (3) N5: THE INFO ROUTE OF A PAIRED MACHINE — its agent's «no such file» (the ENOENT words) is typed file_not_there, as this
+    // machine's own road types it; any other failure keeps its words alone. RED (the release's catch, a copy): untyped
+    const INFO_FAIL = { info: async (host, p) => { throw new Error(/gone/.test(p) ? `stat ${p}: ENOENT: no such file or directory` : 'device offline'); } };
+    const info2 = async (port, p) => { const r = await fetch(`http://127.0.0.1:${port}/api/file/info?path=${encodeURIComponent(p)}&host=h-7`); return { status: r.status, body: await r.json().catch(() => ({})) }; };
+    rfNow = INFO_FAIL;
+    const ig = await info2(srv2.address().port, '/p/gone.png'), io = await info2(srv2.address().port, '/p/other.png');
+    const N5_CATCH = "catch (e) { return res.status(400).json({ ...fsErrorBody(e), ...(/\\bENOENT\\b/.test(String(e && e.message)) ? { code: 'file_not_there' } : {}) }); } }";
+    const preRouter = M2.load('src/routes/files.js', anchored(read('src/routes/files.js'), N5_CATCH, 'catch (e) { return res.status(400).json(fsErrorBody(e)); } }', 'the info catch untyped'), 'info-untyped');
+    const app3 = express(); app3.set('env', 'test'); app3.locals.safeFs = POOL; app3.locals.getRemoteFs = () => INFO_FAIL; app3.use(preRouter);
+    const srv3 = http.createServer(app3); await new Promise((r) => srv3.listen(0, '127.0.0.1', r));
+    let igr = null; try { igr = await info2(srv3.address().port, '/p/gone.png'); } finally { srv3.closeAllConnections?.(); await new Promise((r) => srv3.close(() => r())); }
+    ok(ig.status === 400 && ig.body.code === 'file_not_there' && /ENOENT/.test(String(ig.body.error)) && io.status === 400 && io.body.code !== 'file_not_there' && io.body.error === 'device offline'
+      && !!igr && igr.status === 400 && igr.body.code !== 'file_not_there',
+      `a paired machine's «no such file» is typed file_not_there (${ig.body.code}); another failure keeps its words alone («${io.body.error}») — RED (the release's catch, a copy): untyped (${igr && igr.body.code})`, { ig, io, igr });
   } finally { srv2.closeAllConnections?.(); await new Promise((r) => srv2.close(() => r())); fs.rmSync(RHOME, { recursive: true, force: true }); }
 }
 

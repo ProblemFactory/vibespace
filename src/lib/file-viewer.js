@@ -498,7 +498,13 @@ class FileViewer {
     img.className = 'media-image';
     img.draggable = false;
     // B-a1c5 (主开发 r11053): a picture that could not be loaded SAYS so, in the product's words (a cut transfer is destroyed by the hub)
-    img.addEventListener('error', () => FileViewer._sayNotLoaded(imgWrap, t('This picture could not be shown: its transfer was cut, or this browser cannot read it. Open it again to try once more.')), { once: true });
+    // r10878 (3) N5: a picture of a FILE that could not be shown asks WHY (its file's info, as md-images asks its head): a file simply
+    // gone is said «not found», never a cut (a picture with no file — an address — keeps its line)
+    img.addEventListener('error', async () => {
+      let gone = false;
+      if (filePath) { try { const r = await fetch(`/api/file/info?path=${encodeURIComponent(filePath)}${hq}`); if (!r.ok) { const d = await r.json().catch(() => ({})); gone = r.status === 404 || d.code === 'file_not_there'; } } catch { } }
+      FileViewer._sayNotLoaded(imgWrap, gone ? t('This picture was not found: its file is no longer there.') : t('This picture could not be shown: its transfer was cut, or this browser cannot read it. Open it again to try once more.'));
+    }, { once: true });
 
     const applyZoom = () => {
       zoomLabel.textContent = zoom + '%';

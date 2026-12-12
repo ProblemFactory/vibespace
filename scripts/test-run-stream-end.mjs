@@ -68,6 +68,20 @@ try {
     const dataDir = path.join(home, 'hub-data'); fs.mkdirSync(dataDir, { recursive: true });
     const dm = new DeviceManager({ dataDir, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
     devices.push(dm);
+    // r10878 (3) P6: THE AGENT THIS SUITE RUNS IS BUILT FROM ITS OWN TREE — the bundle holds this tree's own end and its exit of a signal
+    const bundleText = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-agentd.js'), 'utf8');
+    // what the bundle must hold is READ FROM THIS TREE's sources: the end module's own answers by name and its signal exit's words, the
+    // agent's answer op — none of them written here
+    const needles = [...SE_SRC.matchAll(/why: '([a-z-]+)'/g)].map((m) => m[1]).concat((/error: `([^`$]+)\$\{/.exec(SE_SRC) || [])[1] || [])
+      .concat([...readRel('src/agentd/agentd.js').matchAll(/op: '(run-stream-end-result)'/g)].map((m) => m[1]).slice(0, 1));
+    const inBundle = (txt, n) => txt.includes(`"${n}"`) || txt.includes(`'${n}'`) || txt.includes('`' + n);
+    const freshOf = (txt) => needles.length === 4 && needles.every((n) => inBundle(txt, n));
+    const cutOne = (txt, n) => txt.split(`"${n}"`).join('').split(`'${n}'`).join('');
+    ok(freshOf(bundleText) && !freshOf(cutOne(bundleText, needles[1] || '')), `the agent this suite runs is built from its own tree: its bundle holds what this tree's sources say (${needles.join(' · ')}) — RED (one of them cut from its text): read as not this tree's`, JSON.stringify(needles));
+    // r10878 (3) P6: THE HELLO's CAPABILITY LIST, WHOLE, pinned in a FAST suite (the word's place before cli-level; test-desktop-remote keeps its own)
+    const CAPS_WHOLE = ["probe", "transcript-op", "transcript-picture", "pipe-detach", "pipe-attach-end", "device-key", "hub-key", "answer-bounds", "producer-bounds", "probe-sandbox", "kill-result", "usage-scan", "usage-scan-hub-cursor", "discovery-claims", "place-secret", "quota-refresh", "quota-refresh-bearer-law", "settings-reveal", "usage-events", "pool-orders", "sysinfo", "dir-collect", "design-fs", "session-events", "proc-list", "left-behind", "left-behind-end", "settings-merge", "peer-post", "opencode-serve", "browser-serve", "browser-builds", "browser-remove", "browser-end-daemon", "browser-stop-facts", "desktop-serve", "window-track", "window-pin", "dial-status", "run-shell", "app-install", "fs-portable", "fs-write-stream", "read-range-counted", "desktop-apps-list", "display-facts", "remoteapp-facts", "run-stream-end", "cli-level", "transcript-folds", "gap-snap", "gap-results", "peer-state", "peer-post-wait", "sent-rows", "stream-offer", "input-events", "stream-facts", "stream-screen", "stream-mac", "stream-window", "stream-windows", "settings-open", "desktop-grab", "desktop-input", "stream-mic", "stream-audio"];
+    const capsSrc = (() => { const t = readRel('src/agentd/agentd.js'), line = t.split('\n').find((l) => l.includes("capabilities: ['probe'")) || ''; const m = /capabilities: \[(.*?)\]/.exec(line.replace(/\/\*.*?\*\//g, '')); return m ? [...m[1].matchAll(/'([a-z0-9-]+)'/g)].map((x) => x[1]) : []; })();
+    ok(JSON.stringify(capsSrc) === JSON.stringify(CAPS_WHOLE), `the hello's capability list stands WHOLE as pinned (${capsSrc.length} words, run-stream-end at ${capsSrc.indexOf('run-stream-end') + 1}, just before cli-level)`, JSON.stringify(capsSrc));
     const conn = await dm.connect();
     const caps = (conn && conn.info && conn.info.capabilities) || [];
     ok(caps.includes('run-stream-end'), 'the agent states run-stream-end in its hello (the client asks only such an agent)', JSON.stringify(caps));
@@ -117,6 +131,49 @@ try {
         const r = (await factOr(sh.done)) ? await sh.done : null;
         console.log(`  · READ (not judged): the child ended by the suite, the pipe closed — only then the stream's exit (${r ? `exit ${r.code}, «${r.error}»` : 'still none: the bound came first'})`);
       }
+    }
+    // r10878 (3) THE ZIP IS THE HANDLE's OWN PROCESS: the paired machine's zip command AS src/remote-fs.js builds it, run by this real agent
+    // (its pid said first) — the process the agent holds IS the archiver (`exec`), so the end reaches it: its exit is its own answer to the
+    // polite signal (inside the grace: past it the agent sends SIGKILL), the process gone, nothing the stream started left running. READ AND SAID, not
+    // judged: the release's form (no `exec`) on THIS machine's sh — a shell that execs the last command itself (dash) hands the archiver
+    // too; another sh keeps the shell as the handle and the archiver its child: the `exec` makes it hold on every sh
+    {
+      const RFS_REL = 'src/remote-fs.js', RFS_SRC = readRel(RFS_REL), { RemoteFs } = require(path.join(REPO, RFS_REL));
+      const NoExec = MC.load(RFS_REL, anchored(RFS_SRC, "['-c', `cd ${shq(parent)} && exec zip -r - ${shq('./' + base)}`]", "['-c', `cd ${shq(parent)} && zip -r - ${shq('./' + base)}`]", 'the zip not exec\'d'), 'zip-no-exec').RemoteFs;
+      const ZD = path.join(home, 'zip src'); fs.mkdirSync(path.join(ZD, 'x'), { recursive: true }); fs.writeFileSync(path.join(ZD, 'x', 'noise.bin'), require('node:crypto').randomBytes(4 * 1048576));
+      const commandOf = async (Cls) => {   // the road's own command, caught at its runStream
+        let args = null;
+        const cap = { runStream: async (cmd, a) => { args = a; return { code: 0 }; }, status: () => ({ info: { platform: 'linux', capabilities: [] } }) };
+        const rf = new Cls({ get: (id) => ({ id, name: 'box', transport: 'dial' }), dataPlaneOn: () => false, deviceBounded: async () => cap });
+        const res = Object.assign(new EventEmitter(), { headersSent: false, destroyed: false, setHeader() { }, removeHeader() { }, status() { return res; }, json() { return res; }, write() { return true; }, end() { }, destroy() { } });
+        rf.downloadZipTo('m1', path.join(ZD, 'x'), res);
+        return (await until(() => !!args)) ? args[1] : '';
+      };
+      const handleOf = async (script) => {
+        if (!script) return { formed: false, why: 'the road\'s command was not caught' };
+        const ac = new AbortController(); let text = '', past = 0, pidR = null, endR = null, gone = false;
+        const pidP = new Promise((r) => { pidR = r; }), endP = new Promise((r) => { endR = r; }), holds = [];
+        // the pid's line taken; from the archiver's first bytes on, every piece HELD (the agent's window fills and the archiver waits on its
+        // output) — until the end: then every piece is taken at once, as the download's own take does once its reply has closed
+        const hold = () => (gone ? true : new Promise((r) => holds.push(r)));
+        const take = (b) => { if (gone) return true; if (!text.includes('\n')) { text += b.toString('latin1'); if (!text.includes('\n')) return true; past += text.length - text.indexOf('\n') - 1; pidR(Number(text.split('\n')[0])); return past > 0 ? hold() : true; } past += b.length; return hold(); };
+        const done = dm.runStream('sh', ['-c', `echo $$; ${script}`], { by: 'system:test', signal: ac.signal, onEnd: (a) => endR(a), paced: { take, silenceMs: 30000, takerMs: 30000 } }).catch((e) => ({ thrown: e && e.message }));
+        if (!(await factOr(pidP, done))) return { formed: false, why: 'the stream never said its pid' };
+        const pid = await pidP, id = PI.identityOf(pid); if (id) held.push(id);
+        if (!id || !(await until(() => past > 0))) return { formed: false, why: 'the archiver\'s first bytes never came' };   // any exec was made before them
+        let comm = null; try { comm = fs.readFileSync(`/proc/${pid}/comm`, 'utf8').trim(); } catch { }
+        ac.abort(); gone = true; for (const r of holds.splice(0)) r();   // the reply closed
+        const r = (await factOr(done)) ? await done : null, ans = (await factOr(endP)) ? await endP : null, ended = await until(() => goneOf(id));
+        return comm !== null ? { formed: true, comm, r, ans, gone: ended } : { formed: false, why: 'its process name could not be read (/proc)' };
+      };
+      const z = await handleOf(await commandOf(RemoteFs));
+      if (!z.formed) notFormed('① the zip as the handle', z.why);
+      // its exit is the ARCHIVER's own answer to the polite signal — zip ends itself on SIGTERM with its 9 («interrupted»); a program with no
+      // handler would say 143 — inside the grace: never the grace's SIGKILL (137); and the stream settled at that exit (no bound reached)
+      else ok(z.comm === 'zip' && !!z.r && !z.r.thrown && !z.r.untaken && !z.r.silent && z.r.signal !== 'SIGKILL' && (z.r.code === 9 || (z.r.code === 143 && z.r.signal === 'SIGTERM')) && !!z.ans && z.ans.ended === true && z.gone,
+        `the paired machine's zip command, run by a real agent: the process it holds IS the archiver («${z.comm}»), its end answered «ended», its exit the archiver's own answer to the polite signal inside the grace (exit ${z.r && z.r.code}${z.r && z.r.signal ? ', ' + z.r.signal : ''}), the process gone — nothing the stream started runs on`, JSON.stringify(z));
+      const zr = await handleOf(await commandOf(NoExec));
+      console.log(`  · READ (not judged): the release's form (no exec) on this machine's sh — the process the agent holds is «${zr.formed ? zr.comm : 'not read: ' + zr.why}»${zr.formed && zr.comm === 'zip' ? ' (this sh execs the last command itself; another sh keeps the shell)' : ''}; its end: ${zr.r ? `exit ${zr.r.code}, ${zr.r.signal}` : 'none read'}`);
     }
     // r11199 R4: THE LINK LOST BETWEEN THE END AND THE CLOSE — the end asked of a program that ignores SIGTERM, the link dropped inside
     // the grace; at the grace the program is ended and its close writes to a link that is gone (src/agentd/mux.js: a dead link writes
@@ -227,9 +284,10 @@ try {
   console.log('③ the client against a stand-in agent: asked only of an agent stating the word, only on the stream\'s own link');
   {
     const CL_GATE = MC.load(CL_REL, anchored(CL_SRC, "      if (!conn.info?.capabilities?.includes?.('run-stream-end')) return told({ ended: false, why: 'not-asked' });\n", '', 'the capability gate'), 'client-gate');
-    const CL_LINK = MC.load(CL_REL, anchored(CL_SRC, "    if (on && this._conn !== on) return Promise.reject(Object.assign(new Error(`${payload.op}: the link it belongs to is gone — not sent`), { code: 'link-gone', op: payload.op }));\n", '', 'the link check'), 'client-link');
+    const CL_LINK = MC.load(CL_REL, anchored(anchored(CL_SRC, "    if (on && this._conn !== on) return Promise.reject(Object.assign(new Error(`${payload.op}: the link it belongs to is gone — not sent`), { code: 'link-gone', op: payload.op }));\n", '', 'the link check'),
+      "    if (on && conn !== on) return Promise.reject(Object.assign(new Error(`${payload.op}: its link changed while it waited — not sent`), { code: 'link-gone', op: payload.op }));", '', 'the link check after the connect (r10878 (3) P4)'), 'client-link');   // the release: neither check
     let seq = 0;
-    const standIn = (DM, caps, { holdStart = false, holdHello = false, actGate = null } = {}) => {
+    const standIn = (DM, caps, { holdStart = false, holdHello = false, actGate = null, startError = false, exitFirst = false, script = null } = {}) => {
       const hub = new EventEmitter(), dev = new EventEmitter();
       hub.write = (d) => { const b = Buffer.from(d); setImmediate(() => dev.emit('data', b)); return true; }; hub.destroy = () => { };
       dev.write = (d) => { const b = Buffer.from(d); setImmediate(() => hub.emit('data', b)); return true; }; dev.destroy = () => { };
@@ -238,14 +296,20 @@ try {
       const devMux = new MX.Mux(dev, { heartbeat: false, onControl: (m) => {
         seen.push(m.op);
         if (m.op === 'hello') { helloR(); const ack = () => devMux.control({ op: 'hello-ack', protoVersion: MX.PROTO_VERSION, daemonVersion: VERSION, platform: 'linux', capabilities: caps }); if (holdHello) released.then(ack); else ack(); return; }
-        if (m.op === 'run-stream') { startR(m); const ack = () => { seen.push('(the start answered)'); devMux.control({ op: 'stream-start', id: m.id, chan: m.chan, pid: 4242 }); }; if (holdStart) released.then(ack); else ack(); return; }
+        if (m.op === 'run-stream') {
+          startR(m);
+          const ack = () => { seen.push('(the start answered)'); devMux.control(startError ? { op: 'stream-start', id: m.id, chan: m.chan, error: 'the program could not be started' } : { op: 'stream-start', id: m.id, chan: m.chan, pid: 4242 }); if (script) script(m, devMux); };
+          if (exitFirst) devMux.control({ op: 'stream-exit', chan: m.chan, code: 0, sent: 0 });   // an exit that comes before the start is answered
+          if (holdStart) released.then(ack); else ack();
+          return;
+        }
         if (m.op === 'run-stream-end') { endR(m); devMux.control({ op: 'run-stream-end-result', id: m.id, ended: true }); devMux.control({ op: 'stream-exit', chan: m.chan, code: 143, error: 'the program was ended by SIGTERM', signal: 'SIGTERM', sent: 0 }); }
       } });
       const dataDir = path.join(home, `stand-in-${++seq}`); fs.mkdirSync(dataDir, { recursive: true });
       const dm = new DM({ dataDir, bundlePath: path.join(home, 'none.js'), version: VERSION, transport: { kind: 'stream', hostToken: () => 'vsht_ok', getStream: () => hub }, log: () => { }, machine: 'box-1', ...(actGate ? { actGate } : {}) });
       devices.push(dm);
       const exitOn = (chan) => devMux.control({ op: 'stream-exit', chan, code: 0, sent: 0 });
-      return { dm, seen, sawStart, sawEnd, sawHello, release: () => releaseR(), exitOn };
+      return { dm, seen, sawStart, sawEnd, sawHello, release: () => releaseR(), exitOn, devMux, hub };
     };
     const ended = async (S, { abortAt = 'started' } = {}) => {
       const ac = new AbortController(); let endR = null; const endP = new Promise((r) => { endR = r; });
@@ -323,7 +387,193 @@ try {
     };
     const L = await sendOn(DeviceManager), LR = await sendOn(CL_LINK.DeviceManager);
     ok(!!L.e && L.e.code === 'link-gone' && L.sentA.length === 0 && L.sentB.length === 0 && LR.sentB.includes('run-stream-end'),
-      `an end is sent on the stream's own link only — that link gone, it is refused «${L.e && L.e.code}» and the newer link is never asked (a channel number there names another stream) — RED (the link check cut, in a copy): sent on the newer link`);
+      `an end is sent on the stream's own link only — that link gone, it is refused «${L.e && L.e.code}» and the newer link is never asked (a channel number there names another stream) — RED (both link checks cut, the release's, in a copy): sent on the newer link`);
+    // ── r10878 (3) — 主开发 r11240 P3 P4 P5 P6, r11443: the end's wire, its link after the connect, its one answer, the one rule ──
+    const turns = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+    // «NEVER ASKED» READ ON A FACT: a mark written on the link after every ask the hub could have made (the turns let any pending send
+    // reach the wire) — the link keeps its order, so once the stand-in saw the mark it saw every ask before it
+    let marks = 0;
+    const drained = async (S) => { await turns(); const tag = `mark-${++marks}`; S.dm._conn.mux.control({ op: tag }); return until(() => S.seen.includes(tag)); };
+    const cl = (anchor, to, tag) => MC.load(CL_REL, anchored(CL_SRC, anchor, to, tag), tag.replace(/\W+/g, '-')).DeviceManager;
+    const ACK_LINE = '    acked = true; if (signal && wantedNow() && !endAsked) { endAsked = true; askEnd(); }';
+    const OPEN_FAIL = "if (e && e.code === 'request-timeout') askEnd(); else told({ ended: false, why: 'not-opened' });";
+    const P3_RED = cl("      this._request({ op: 'run-stream-end', chan }, { audit: false, on: conn, bound: END_ANSWER_MS })\n", "      this._request({ op: 'run-stream-end', chan, timeoutMs: END_ANSWER_MS }, { audit: false, on: conn })\n", 'P3 the bound on the wire');
+    const P4_RED = cl("    if (on && conn !== on) return Promise.reject(Object.assign(new Error(`${payload.op}: its link changed while it waited — not sent`), { code: 'link-gone', op: payload.op }));", '', 'P4 the test after the connect');
+    const REFUSED_RED = cl(OPEN_FAIL, "if (e && e.code === 'request-timeout') askEnd();", 'P5 a refused open tells nothing');
+    const LATE_RED = cl(OPEN_FAIL, "told({ ended: false, why: 'not-opened' });", 'P5 a timed-out open is told not-opened');
+    const RULE_RED = cl(ACK_LINE, '    acked = true; if (endWanted && !endAsked) { endAsked = true; askEnd(); }', 'r11443 the ack exit reads endWanted alone');
+    const DEFER_RED = cl(ACK_LINE, '    acked = true;', 'P6 the deferred end never asked');
+    const BOUND_RED = cl('    const atBound = (extra) => { if (signal && !endAsked) { endWanted = true; if (acked) endIt(); } settle(extra); };', '    const atBound = (extra) => settle(extra);', 'the bound asks no end');
+    const N2_RED = cl("      if (typeof exitMsg.sent !== 'number' && paced) {   // r10878 (3) N2: NO count at its exit — clean only once nothing is held and nothing more came for a quiet spell\n        clearTimeout(stall); if (held > 0) return;\n        clearTimeout(clock);   // the exit said: the quiet spell is the one clock now (the silence's own, as long or shorter, would win the race)\n        stall = setTimeout(() => settle({ uncounted: true }), Math.min(UNCOUNTED_QUIET_MS, paced.silenceMs)); return;\n      }\n", '', 'N2 the quiet spell cut');
+    const CLOCK_RED = cl("        clearTimeout(clock);   // the exit said: the quiet spell is the one clock now (the silence's own, as long or shorter, would win the race)\n", '', 'N2 the silence clock left running');
+    const EXITS_RED = cl("    catch (e) { settled = true; clearTimeout(deadline); clearTimeout(clock); conn.sessions.delete(chan); if (signal) signal.removeEventListener('abort', onAbort);", "    catch (e) { settled = true; clearTimeout(deadline); clearTimeout(clock); conn.sessions.delete(chan);", 'P6 a failed open keeps its listener');
+    const runOf = async (S, { paced = null, timeoutMs, viaOp = false, waitMs = 0, abortAt = 'started', spy = null } = {}) => {
+      const ac = new AbortController(); let endR = null, told = null; const endP = new Promise((r) => { endR = r; });
+      if (spy) spy(ac.signal);
+      const opts = { signal: ac.signal, onEnd: (x) => { told = x; endR(x); }, ...(paced ? { paced } : {}), ...(timeoutMs ? { timeoutMs } : {}) };
+      const p = (viaOp ? S.dm._streamOp({ op: 'run-stream', cmd: 'sh', args: ['-c', ':'], by: 'system:test', ...(waitMs ? { waitMs } : {}) }, opts) : S.dm.runStream('sh', ['-c', ':'], { by: 'system:test', ...opts })).then((r) => ({ r }), (e) => ({ e }));
+      const started = await factOr(S.sawStart, p);
+      if (!started) return { formed: false };
+      const chan = (await S.sawStart).chan;
+      if (abortAt === 'started') ac.abort();
+      return { formed: true, ac, p, endP, chan, told: () => told };
+    };
+    // P3: the end's payload is op and chan (the hub's bound stays the hub's) — RED (the bound on the wire, a copy)
+    {
+      const S = standIn(DeviceManager, ['run-stream-end']), x = await runOf(S), R = standIn(P3_RED, ['run-stream-end']), xr = await runOf(R);
+      if (!x.formed || !xr.formed) notFormed('③ P3 the end\'s wire', 'the stand-in never saw the stream start');
+      else {
+        const asked = await factOr(S.sawEnd), redAsked = await factOr(R.sawEnd);
+        const keys = asked ? Object.keys(await S.sawEnd).sort().join(',') : '', redKeys = redAsked ? Object.keys(await R.sawEnd).sort().join(',') : '';
+        ok(keys === 'chan,id,op' && /timeoutMs/.test(redKeys), `P3: the end travels as op and chan only (${keys}); its answer waits on the hub's own bound — RED (the bound on the wire, a copy): ${redKeys}`);
+        await x.p; await xr.p;
+      }
+    }
+    // P4: the link test made again after the connect — RED (that line cut, a copy): sent on the link the connect handed
+    {
+      const sendSwap = async (DM) => {
+        const sentA = [], sentB = [], A = linkOf(sentA), Bl = linkOf(sentB);
+        const d = new DM({ dataDir: path.join(home, `swap-${++seq}`), bundlePath: path.join(home, 'none.js'), version: VERSION, transport: { kind: 'stream', hostToken: () => 'x', getStream: () => null }, log: () => { } });
+        d._conn = A; d.connect = async () => { d._conn = Bl; return Bl; };   // the stream's link (A) stands at the first look; the connect hands a newer one (B)
+        let e = null; try { await d._request({ op: 'run-stream-end', chan: 2 }, { audit: false, on: A, bound: 1 }); } catch (err) { e = err; }
+        return { e, sentA, sentB };
+      };
+      const L4 = await sendSwap(DeviceManager), L4R = await sendSwap(P4_RED);
+      ok(!!L4.e && L4.e.code === 'link-gone' && L4.sentA.length === 0 && L4.sentB.length === 0 && L4R.sentB.includes('run-stream-end'),
+        `P4: a link that changed while the request waited is caught AFTER the connect too (${L4.e && L4.e.code}; nothing sent on either) — RED (that test cut, a copy): sent on the newer link`);
+    }
+    // P5: a refused open tells a wanted end «not-opened» — RED (a copy that tells nothing there): the caller never hears
+    {
+      const S = standIn(DeviceManager, ['run-stream-end'], { holdStart: true, startError: true }), x = await runOf(S);
+      const R = standIn(REFUSED_RED, ['run-stream-end'], { holdStart: true, startError: true }), xr = await runOf(R);
+      if (!x.formed || !xr.formed) notFormed('③ P5 a refused open', 'the stand-in never saw the stream start');
+      else {
+        S.release(); R.release();
+        const out = await x.p, outR = await xr.p, ans = x.told(), quiet = (await drained(S)) && (await drained(R));
+        ok(quiet && !!out.e && !!ans && ans.ended === false && ans.why === 'not-opened' && !S.seen.includes('run-stream-end') && !!outR.e && xr.told() === null,
+          `P5: an end wanted while the open was out, the open REFUSED: the caller hears «${ans && ans.why}», nothing asked of the agent — RED (a copy that tells nothing there): the caller never hears`);
+      }
+    }
+    // P5: an open whose own bound passed (the agent may open it late) still has its wanted end asked, of that channel — RED (told «not-opened», a copy)
+    {
+      const S = standIn(DeviceManager, ['run-stream-end'], { holdStart: true }), x = await runOf(S, { viaOp: true, waitMs: 300 });
+      const R = standIn(LATE_RED, ['run-stream-end'], { holdStart: true }), xr = await runOf(R, { viaOp: true, waitMs: 300 });
+      if (!x.formed || !xr.formed) notFormed('③ P5 a late open', 'the stand-in never saw the stream start');
+      else {
+        const asked = await factOr(S.sawEnd), endChan = asked ? (await S.sawEnd).chan : null;
+        const outR = await xr.p, quiet = await drained(R);
+        ok(quiet && asked && endChan === x.chan && xr.told() && xr.told().why === 'not-opened' && !R.seen.includes('run-stream-end') && !!outR.e,
+          `P5: an open whose bound passed still has its wanted end asked, of THAT channel (${endChan}) — RED (a copy that tells «not-opened» instead): nothing asked, the machine's command would run on`);
+        await x.p;
+      }
+    }
+    // r11443 ONE RULE AT BOTH EXITS: the stream settled before its open was acknowledged (its exit came first), THEN the caller ended it (no
+    // listener left), THEN the open was acknowledged: the end is asked — RED (this tip before the rule: the ack exit read endWanted alone)
+    {
+      const scene = async (DM) => {
+        const S = standIn(DM, ['run-stream-end'], { holdStart: true, exitFirst: true }), x = await runOf(S, { abortAt: 'never' });
+        if (!x.formed) return { formed: false };
+        const settledFirst = await until(() => !!S.dm._conn && !S.dm._conn.sessions.has(x.chan));   // the exit settled it (its session gone)
+        x.ac.abort(); S.release();
+        const out = await x.p, quiet = await drained(S);
+        return { formed: settledFirst && quiet, asked: S.seen.includes('run-stream-end'), out };
+      };
+      const a = await scene(DeviceManager), b = await scene(RULE_RED);
+      if (!a.formed || !b.formed) notFormed('③ r11443 the one rule', 'the exit never settled the stream before its acknowledgement');
+      else ok(a.asked === true && b.asked === false,
+        `r11443: an end that came after an exit settled the stream, before its late acknowledgement, is asked once the open is acknowledged (${a.asked}) — RED (the ack exit reading endWanted alone, a copy): not asked (${b.asked})`);
+    }
+    // P6: the deferred end — an end that came while the open was out is asked once it opened — RED (that ask cut, a copy): never asked
+    {
+      const S = standIn(DEFER_RED, ['run-stream-end'], { holdStart: true }), x = await runOf(S);
+      if (!x.formed) notFormed('③ P6 the deferred end', 'the stand-in never saw the stream start');
+      else {
+        S.release(); await turns(); S.exitOn(x.chan); await x.p;
+        ok((await drained(S)) && !S.seen.includes('run-stream-end'), 'P6 RED (the deferred end\'s ask cut, a copy): an end that came while the open was out is never asked — the leg above (the real client) asks it once the start is answered');
+      }
+    }
+    // the end AT A PACED BOUND: the machine silent past its bound — the handed end is asked first, then the stream settles — RED (a copy that settles only)
+    {
+      const PACED = { take: () => true, silenceMs: 250, takerMs: 5000 };
+      const S = standIn(DeviceManager, ['run-stream-end']), x = await runOf(S, { paced: PACED, abortAt: 'never' });
+      const R = standIn(BOUND_RED, ['run-stream-end']), xr = await runOf(R, { paced: PACED, abortAt: 'never' });
+      if (!x.formed || !xr.formed) notFormed('③ the end at a bound', 'the stand-in never saw the stream start');
+      else {
+        const out = await x.p, outR = await xr.p, asked = await factOr(S.sawEnd), quiet = await drained(R);
+        ok(asked && quiet && !!out.r && out.r.silent === true && !!outR.r && outR.r.silent === true && !R.seen.includes('run-stream-end'),
+          `the silence bound passed: the handed end is asked (${S.seen.includes('run-stream-end')}) and the stream settles «${out.r && out.r.error}» — RED (a copy that settles only): the machine's command is never asked to end`);
+      }
+    }
+    // N2: an agent that says NO count at its exit: its tail that came after the exit is taken, and the end is clean only after a quiet spell
+    // — RED (the quiet spell cut, a copy): settled at the exit, the tail lost
+    {
+      const tail = (m, mux) => { mux.data(m.chan, Buffer.from('the head ')); mux.control({ op: 'stream-exit', chan: m.chan, code: 0 }); setTimeout(() => mux.data(m.chan, Buffer.from('and its tail')), 120); };
+      const run2 = async (DM) => {
+        const got = []; const S = standIn(DM, ['run-stream-end'], { script: tail });
+        const x = await runOf(S, { paced: { take: (b) => { got.push(b); return true; }, silenceMs: 600, takerMs: 5000 }, abortAt: 'never' });
+        if (!x.formed) return { formed: false };
+        const out = await x.p; return { formed: true, out, text: Buffer.concat(got).toString() };
+      };
+      const [a, b, k] = await Promise.all([run2(DeviceManager), run2(N2_RED), run2(CLOCK_RED)]);
+      if (!a.formed || !b.formed || !k.formed) notFormed('③ N2 no count', 'the stand-in never saw the stream start');
+      else {
+        ok(a.text === 'the head and its tail' && a.out.r && a.out.r.uncounted === true && !a.out.r.error && !a.out.r.silent && b.text === 'the head ',
+          `N2: an agent with no count at its exit — its tail taken, the end clean after a quiet spell («${a.text}», uncounted) — RED (that spell cut, a copy): settled at the exit, «${b.text}»`, JSON.stringify(a.out));
+        ok(k.out.r && k.out.r.silent === true && !!k.out.r.error,
+          `N2: the quiet spell is the one clock after such an exit (a silence bound of 600 ms, the spell as long) — RED (the silence clock left running, a copy): the clean end read as «${k.out.r && k.out.r.error}»`, JSON.stringify(k.out));
+      }
+    }
+    // 主开发 r11542 (the round of record 3788's form, asked of part three): THE END AND THE PACED FORM TOGETHER, on every exit — (i) an end
+    // that arrives DURING A PACED WAIT (the reply holds a piece: the taker's clock runs): asked once, of its channel; at its exit the
+    // stream settles, the held bytes credited back to the machine, the abort listener taken off; past both bounds nothing more is asked
+    // or told. (ii) A LINK THAT DROPS WHILE BOTH ARE ARMED (a piece held, the caller's end handed, not yet used): settled «device link
+    // lost», the listener off, the held bytes credited back (the dead link's write caught), no end asked; a later abort asks nothing and
+    // tells nothing. RED (a copy whose settle credits nothing back, B-a1c5 L3's line cut): the held bytes never returned. RED (a copy whose
+    // settle leaves the abort listener): the caller's signal keeps it
+    {
+      const CREDIT_RED = cl("      if (paced) { clearTimeout(clock); if (held > 0) { try { conn.mux.credit(chan, held); } catch { } held = 0; } }   // B-a1c5 L3\n", "      if (paced) { clearTimeout(clock); }\n", 'the settle credits nothing back');
+      const LISTEN_RED = cl("      clearTimeout(stall); conn.sessions.delete(chan); if (signal && onAbort) signal.removeEventListener('abort', onAbort);\n", "      clearTimeout(stall); conn.sessions.delete(chan);\n", 'the settle keeps the abort listener');
+      const BOUNDS2 = { silenceMs: 400, takerMs: 600 }, PIECE2 = 1000;
+      const both = async (DM, how) => {
+        const box = { added: 0, removed: 0 }, credited = { n: 0 }, told = []; let took = 0;
+        const S = standIn(DM, ['run-stream-end'], { script: (m, mux) => mux.data(m.chan, Buffer.alloc(PIECE2, 7)) });
+        const ac = new AbortController(), sig = ac.signal, add = sig.addEventListener.bind(sig), rem = sig.removeEventListener.bind(sig);
+        sig.addEventListener = (...a) => { if (a[0] === 'abort') box.added++; return add(...a); };
+        sig.removeEventListener = (...a) => { if (a[0] === 'abort') box.removed++; return rem(...a); };
+        const p = S.dm.runStream('sh', ['-c', ':'], { by: 'system:test', signal: sig, onEnd: (x) => told.push(x), paced: { take: (b) => { took += b.length; return new Promise(() => { }); }, ...BOUNDS2 } }).then((r) => ({ r }), (e) => ({ e }));
+        if (!(await factOr(S.sawStart, p))) return { formed: false };
+        const chan = (await S.sawStart).chan;
+        if (!(await until(() => !!S.dm._conn))) return { formed: false };
+        const mux = S.dm._conn.mux, credit = mux.credit.bind(mux);
+        mux.credit = (c, n) => { if (c === chan) credited.n += n; try { return credit(c, n); } catch (e) { throw e; } };   // the hub's credits on its own link, counted
+        if (!(await until(() => took >= PIECE2))) return { formed: false };   // the piece HELD: the taker's clock runs
+        if (how === 'end') ac.abort(); else S.hub.emit('close');   // the end during the paced wait — or the link drops
+        const out = await p;
+        await new Promise((r) => setTimeout(r, BOUNDS2.takerMs + 300));   // past both bounds
+        if (how === 'drop') { ac.abort(); await turns(); }   // a later abort
+        return { formed: true, out, box, credited: credited.n, took, told, asks: S.seen.filter((o) => o === 'run-stream-end').length };
+      };
+      const [e1, d1, ce, cd, le, ld] = await Promise.all([both(DeviceManager, 'end'), both(DeviceManager, 'drop'), both(CREDIT_RED, 'end'), both(CREDIT_RED, 'drop'), both(LISTEN_RED, 'end'), both(LISTEN_RED, 'drop')]);
+      if (![e1, d1, ce, cd, le, ld].every((x) => x.formed)) notFormed('③ the end and the paced form together', 'the piece was never held');
+      else {
+        ok(!!e1.out.r && e1.out.r.code === 143 && e1.out.r.signal === 'SIGTERM' && e1.asks === 1 && e1.told.length === 1 && e1.told[0].ended === true && e1.credited === PIECE2 && e1.box.added === 1 && e1.box.removed === 1
+          && ce.credited === 0 && le.box.removed === 0,
+          `r11542 (i) an end DURING A PACED WAIT (${PIECE2} bytes held, the taker's clock running): asked once, answered once («ended»), the stream settled at its exit (${e1.out.r && e1.out.r.code}), the held bytes credited back (${e1.credited}), the listener off (${e1.box.removed}), nothing more past both bounds — RED (no credit back at the settle, a copy): ${ce.credited}; RED (the listener kept, a copy): ${le.box.removed} taken off`, JSON.stringify({ e1, ce: ce.credited, le: le.box }));
+        ok(!!d1.out.r && d1.out.r.error === 'device link lost' && d1.asks === 0 && d1.told.length === 0 && d1.credited === PIECE2 && d1.box.added === 1 && d1.box.removed === 1
+          && cd.credited === 0 && ld.box.removed === 0,
+          `r11542 (ii) the LINK DROPS while both are armed: settled «${d1.out.r && d1.out.r.error}», no end asked, the held bytes credited back (${d1.credited}), the listener off — a later abort asks nothing and tells nothing (${d1.asks} asked, ${d1.told.length} told) — RED (no credit back, a copy): ${cd.credited}; RED (the listener kept, a copy): ${ld.box.removed} taken off`, JSON.stringify({ d1, cd: cd.credited, ld: ld.box }));
+      }
+    }
+    // P6: a failed open takes its abort listener off — RED (a copy that keeps it): the caller's signal holds a listener for a stream that never was
+    {
+      const spyOf = (box) => (sig) => { const add = sig.addEventListener.bind(sig), rem = sig.removeEventListener.bind(sig); sig.addEventListener = (...a) => { if (a[0] === 'abort') box.added++; return add(...a); }; sig.removeEventListener = (...a) => { if (a[0] === 'abort') box.removed++; return rem(...a); }; };
+      const run3 = async (DM) => { const box = { added: 0, removed: 0 }; const S = standIn(DM, ['run-stream-end'], { startError: true }); const x = await runOf(S, { abortAt: 'never', spy: spyOf(box) }); if (!x.formed) return { formed: false }; await x.p; return { formed: true, box }; };
+      const a = await run3(DeviceManager), b = await run3(EXITS_RED);
+      if (!a.formed || !b.formed) notFormed('③ P6 the failed open\'s listener', 'the stand-in never saw the stream start');
+      else ok(a.box.added === 1 && a.box.removed === 1 && b.box.added === 1 && b.box.removed === 0,
+        `P6: a refused open takes its abort listener off (${a.box.added} laid, ${a.box.removed} taken off) — RED (a copy that keeps it): ${b.box.removed} taken off`);
+    }
+
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 report();
