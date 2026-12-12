@@ -36,6 +36,8 @@
 //      touched), (b) carried + index children together over 200, (d) children-too-deep; F4 the bound at ONE run (stand-in files).
 //   ⑭ r11328: (a) an index busy at that moment («index-busy») told from one that stands unreadable; (b) a link loop on the list stands
 //      (sub-agent-record-unread); (e) a refusal of the lists proves «none» in FINISH; 5 a brain folder that is a link refused before the read.
+//   ⑮ r11423: PLAN (FINISH's check, read-only); standing and passing errors planted through the child's one IO door (a record, the
+//      brain folder, the index's stat); the sorting itself, pure; ③'s store link said as the target account's folder.
 // NOT HERE: two stores on different file systems (`different-storage`) — one scratch folder is one file system.
 // Run: node scripts/test-agy-handover.mjs
 import fs from 'node:fs';
@@ -150,7 +152,7 @@ console.log('③ REFUSALS BY NAME, nothing moved');
 {
   const cases = [
     ['side-file', (W, A) => fs.writeFileSync(path.join(STORE(W.S), 'conversations', A + '.db-wal'), 'x'), 'a file beside its database'],
-    ['link', (W) => { const d = path.join(STORE(W.T), 'conversations'); fs.rmSync(d, { recursive: true }); const real = path.join(path.dirname(W.T.root), 'elsewhere'); fs.mkdirSync(real, { recursive: true }); fs.symlinkSync(real, d); }, 'a link on the way under T'],
+    ['store-link', (W) => { const d = path.join(STORE(W.T), 'conversations'); fs.rmSync(d, { recursive: true }); const real = path.join(path.dirname(W.T.root), 'elsewhere'); fs.mkdirSync(real, { recursive: true }); fs.symlinkSync(real, d); }, 'a link on the way under T'],
     ['target-holds', (W, A) => fs.mkdirSync(path.join(STORE(W.T), 'brain', A)), 'T already holds a folder of it'],
     ['no-mark', (W) => fs.unlinkSync(path.join(W.S.root, H8.ACCOUNT_MARK)), 'S\'s root carries no mark of the product'],
     ['no-database', (W, A) => fs.unlinkSync(path.join(STORE(W.S), 'conversations', A + '.db')), 'S holds no database of it'],
@@ -161,7 +163,7 @@ console.log('③ REFUSALS BY NAME, nothing moved');
     spoil(W, A);
     const r = run('MOVE', args(W, A));
     ok(r.ok === false && r.code === code, `${what}: MOVE refuses «${code}»`, r);
-    ok(!has(W.T, A).db && (code === 'target-holds' || !has(W.T, A).brain) && (code === 'no-database' || has(W.S, A).db), `${what}: nothing moved`, { S: has(W.S, A), T: has(W.T, A) });
+    ok(!has(W.T, A).db && (code === 'target-holds' || !has(W.T, A).brain) && (code === 'no-database' || has(W.S, A).db) && (code !== 'store-link' || r.end === 'to'), `${what}: nothing moved${code === 'store-link' ? ' — and the link is said as the TARGET account\'s folder (r11423 R2 (a))' : ''}`, { S: has(W.S, A), T: has(W.T, A), end: r.end });
   }
   const W = world('not-an-id'); keepTokens(W);
   const r = run('MOVE', args(W, '../../etc'));
@@ -561,7 +563,7 @@ console.log('⑭ r11328 THE TRAIN UNIT: (a) the busy index told from the unreada
   // standing index-not-read (a folder in its place: ② above)
   const W = world('index-busy'); keepTokens(W);
   const P = ID(); conv(W.S, P); index(W.S, [{ id: P }]);
-  const lock = new DatabaseSync(path.join(STORE(W.S), 'conversation_summaries.db')); lock.exec('BEGIN EXCLUSIVE');
+  const lock = new DatabaseSync(path.join(STORE(W.S), 'conversation_summaries.db')); lock.exec('PRAGMA journal_mode=DELETE'); lock.exec('BEGIN EXCLUSIVE');   // r11423 R6: the mode pinned (an exclusive lock blocks readers only out of WAL)
   let r = null; try { r = run('CHECK', args(W, P)); } finally { try { lock.exec('COMMIT'); } catch { } lock.close(); }
   ok(r.ok === false && r.code === 'index-busy' && r.under === 'none' && whole(W.S, P), '(a): an index busy at that moment refuses «index-busy» (its words say «just now … try again») — never the standing «index-not-read» (RED at f77cefb81: index-not-read)', r);
   const r2 = run('CHECK', args(W, P));
@@ -594,6 +596,40 @@ console.log('⑭ r11328 THE TRAIN UNIT: (a) the busy index told from the unreada
   fs.symlinkSync(real, path.join(STORE(W.T), 'brain', P));
   const r = run('MOVE', backArgs(W, P, m1.ids));
   ok(r.ok === false && r.code === 'link' && fs.lstatSync(path.join(STORE(W.T), 'brain', P)).isSymbolicLink(), '5: a brain folder that is a link refuses «link» before its list is read through it (RED at f77cefb81: read through — «sub-agent-not-indexed» for the id it named)', r);
+}
+
+console.log('⑮ r11423: PLAN (FINISH\'s check, read-only); errors planted through the child\'s one IO door — a standing one on a record and on the brain folder, a passing one on the index\'s stat');
+{
+  const HC = require(CHILD);
+  // R1's PLAN: a cut move (one carried member over), FINISH's own check — its members answered, NOTHING moved
+  const W = world('plan'); keepTokens(W);
+  const { P, C, m1 } = landed(W, { subs: 2 });
+  mvBoth(W.T, W.S, C[0]);
+  const before = JSON.stringify([whole(W.T, P), whole(W.S, C[0]), whole(W.T, C[1])]);
+  const p = run('PLAN', backArgs(W, P, m1.ids));
+  ok(p.ok === true && p.mode === 'PLAN' && same(p.ids, C) && JSON.stringify([whole(W.T, P), whole(W.S, C[0]), whole(W.T, C[1])]) === before, 'R1: PLAN answers FINISH\'s members (both, one already over) and moves NOTHING (RED at eed3569cf: bad-mode)', p);
+  // R3: a STANDING error on a record of its sub-agents (EACCES on its read) — sub-agent-record-unread, never «try again»
+  const W2 = world('io-record'); keepTokens(W2);
+  const L2 = landed(W2);
+  const recFile = path.join(STORE(W2.T), 'brain', L2.P, '.system_generated', 'subagents', L2.C[0] + '.json');
+  const readWas = HC.IO.read;
+  HC.IO.read = (f) => { if (f === recFile) throw Object.assign(new Error('denied'), { code: 'EACCES' }); return readWas(f); };
+  let r2 = null; try { r2 = HC.check(backArgs(W2, L2.P, L2.m1.ids)); } finally { HC.IO.read = readWas; }
+  ok(r2 && r2.ok === false && r2.code === 'sub-agent-record-unread', 'R3: a standing error (EACCES) on a record of its sub-agents is sub-agent-record-unread (RED at eed3569cf: the planted read never reached — no IO door)', r2 && { code: r2.code, said: r2.said });
+  // R3: a STANDING error on the conversation's own brain FOLDER — history-folder-blocked (R2 (c): never «a record of its sub-agents»)
+  const brainDir = path.join(STORE(W2.T), 'brain', L2.P);
+  const lstatWas = HC.IO.lstat;
+  HC.IO.lstat = (f) => { if (f === brainDir) throw Object.assign(new Error('too long'), { code: 'ENAMETOOLONG' }); return lstatWas(f); };
+  let r3 = null; try { r3 = HC.check(backArgs(W2, L2.P, L2.m1.ids)); } finally { HC.IO.lstat = lstatWas; }
+  ok(r3 && r3.ok === false && r3.code === 'history-folder-blocked', 'R3 / R2 (c): a standing error on the brain folder itself is history-folder-blocked (RED at eed3569cf)', r3 && { code: r3.code, said: r3.said });
+  // R3: a PASSING error on the index's own stat (EIO) — index-busy, the moment's
+  const W4 = world('io-index'); keepTokens(W4);
+  const P4 = ID(); conv(W4.S, P4); index(W4.S, [{ id: P4 }]);
+  const idxFile = path.join(STORE(W4.S), 'conversation_summaries.db');
+  HC.IO.lstat = (f) => { if (f === idxFile) throw Object.assign(new Error('io'), { code: 'EIO' }); return lstatWas(f); };
+  let r4 = null; try { r4 = HC.check(args(W4, P4)); } finally { HC.IO.lstat = lstatWas; }
+  ok(r4 && r4.ok === false && r4.code === 'index-busy', 'R3: a passing error (EIO) on the index\'s own stat is index-busy — the moment\'s, never the standing index-not-read (RED at eed3569cf)', r4 && { code: r4.code });
+  ok(HC.standing('EACCES') && HC.standing('ELOOP') && !HC.standing('EIO') && HC.indexMoment({ errcode: 14 }) && HC.indexMoment({ errcode: 261 }) && !HC.indexMoment({ errcode: 26 }) && HC.indexMoment({ message: 'database is locked' }), 'R5 / R6: the sorting, PURE — EACCES and ELOOP stand, EIO passes; CANTOPEN (14) and BUSY (5, extended 261) are the moment\'s, NOTADB (26) stands; with no errcode, «database is locked» is the moment\'s', null);
 }
 
 console.log('⑦ THE SIGN-IN FILE: never named, never touched');

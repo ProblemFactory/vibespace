@@ -309,14 +309,14 @@ for (const [what, spoil] of [
   await W.H.beginMove(B, A, { from: S, to: T }); W.mv(A, 'brain');
   const r = await W.J.move({ backend: B, id: A, to: T });
   const row = W.H.rowOf(B, A);
-  ok(r.ok === true && r.said === 'Now on Home T.' && W.calls.join(',') === 'FINISH' && W.has(T, A).db && W.has(T, A).brain && !W.has(S, A).db && !W.has(S, A).brain && row.state === 'held' && row.holder === T, 'a move cut after the first rename, then the press: the REAL FINISH goes forward — «Now on Home T.», whole under T', { r, row, T: W.has(T, A), S: W.has(S, A) });
+  ok(r.ok === true && r.said === 'Now on Home T.' && W.calls.join(',') === 'PLAN,FINISH' && W.has(T, A).db && W.has(T, A).brain && !W.has(S, A).db && !W.has(S, A).brain && row.state === 'held' && row.holder === T, 'a move cut after the first rename, then the press: the REAL FINISH goes forward — «Now on Home T.», whole under T', { r, row, T: W.has(T, A), S: W.has(S, A) });
 }
 {
   const W = realWorld('cut-before'); const A = ID(); W.conv(A);
   await W.H.beginMove(B, A, { from: S, to: T });
   const r = await W.J.move({ backend: B, id: A, to: T });
   const row = W.H.rowOf(B, A);
-  ok(r.ok === false && r.code === 'settled-back' && r.said === 'The move that was cut is undone. It stays on Work S.' && W.calls.join(',') === 'FINISH' && W.has(S, A).db && W.has(S, A).brain && !W.has(T, A).db && !W.has(T, A).brain && row.state === 'held' && row.holder === S, 'a move cut before any rename, then the press: the REAL FINISH moves nothing — back, «It stays on Work S.»', { r, row });
+  ok(r.ok === false && r.code === 'settled-back' && r.said === 'The move that was cut is undone. It stays on Work S.' && W.calls.join(',') === 'PLAN' && W.has(S, A).db && W.has(S, A).brain && !W.has(T, A).db && !W.has(T, A).brain && row.state === 'held' && row.holder === S, 'a move cut before any rename, then the press: the REAL FINISH moves nothing — back, «It stays on Work S.»', { r, row });
 }
 {
   const W = realWorld('stuck'); const A = ID(), A1 = ID();
@@ -801,6 +801,63 @@ console.log('§2h r11328 THE TRAIN UNIT: the moving row names every member the c
   const mv = routes.indexOf("app.post('/api/accounts/conversation-move'"), bc = routes.indexOf("broadcastAll({ type: 'conversation-moved'", mv);
   const appJs = fs.readFileSync(path.join(REPO, 'src/lib/app.js'), 'utf8');
   ok(mv > 0 && bc > mv && /if \(msg\.type === 'conversation-moved'\) this\.sidebar\?\.refresh\?\.\(\)/.test(appJs), '8 (iii): the move route broadcasts conversation-moved and every page\'s handler reads its list again', { mv, bc });
+}
+
+console.log('§2i r11423 THE FOLLOW: R1 a row the release wrote tests its members live before FINISH; R2 the words; R3 the member words\' road, back, the restart');
+{
+  // R1: a cut move in 2.369.442's shape (no checked members), its member M alive — FINISH's own check (PLAN) answers M first: nothing moves
+  const A = ID(), M = ID(); const sessions = new Map([['sess-m', { backend: B, backendSessionId: M }]]);
+  const { J, H, calls } = judge('r1-live', { opts: { activeSessions: sessions }, child: (args) => (args[1] === 'PLAN' ? { ok: true, mode: 'PLAN', ids: [M], under: 'this' } : { ok: true, moved: true, ids: [M], mode: args[1], under: 'this' }) });
+  await H.beginMove(B, A, { from: S, to: T });   // the release's row: no checked
+  const r = await J.move({ backend: B, id: A, to: T });
+  ok(r.code === 'member-running' && calls.child.map((x) => x[1]).join(',') === 'PLAN' && H.rowOf(B, A).state === 'moving', 'R1: a moving row with no checked members — FINISH\'s own check answers its members first, the live one holds it: NO FINISH, the row stays moving (RED at eed3569cf: FINISH ran under a live member)', { r, modes: calls.child.map((x) => x[1]) });
+  const A2 = ID();
+  const j2 = judge('r1-refused', { child: (args) => (args[1] === 'PLAN' ? { ok: false, code: 'not-started', said: 'nothing stands', mode: 'PLAN', under: 'none' } : { ok: true, moved: true, mode: args[1], under: 'this' }) });
+  await j2.H.beginMove(B, A2, { from: S, to: T });
+  const r2 = await j2.J.move({ backend: B, id: A2, to: T });
+  ok(r2.code === 'settled-back' && r2.said === 'The move that was cut is undone. It stays on Work S.' && j2.calls.child.map((x) => x[1]).join(',') === 'PLAN' && j2.H.rowOf(B, A2).holder === S, 'R1: PLAN\'s refusal is FINISH\'s own, placed by the table (here: nothing stood — back, said)', r2);
+}
+{
+  // R2: (a) an ACCOUNT's store folder that is a link, at CHECK; (b) a link in FINISH's «unknown» cell; (c) the brain folder's standing error
+  const at = async (ans, mode) => { const A = ID(); const { J } = judge('r2-' + ans.code + '-' + mode, { child: (args) => (args[1] === 'CHECK' ? (mode === 'CHECK' ? { ...ans, mode: 'CHECK' } : CHECKED(args)) : args[1] === 'MOVE' ? { ok: false, code: 'io', said: 'cut', step: 'move', mode: 'MOVE', under: 'this' } : args[1] === 'PLAN' ? { ok: true, mode: 'PLAN', ids: [], under: 'this' } : { ...ans, mode: 'FINISH' }) }); const r = await J.move({ backend: B, id: A, to: T }); return mode === 'CHECK' ? r : J.move({ backend: B, id: A, to: T }); };
+  const a = await at({ ok: false, code: 'store-link', end: 'to', said: 'x', under: 'unknown' }, 'CHECK');
+  ok(a.said === 'A folder of Home T\'s Antigravity files is a link, so VibeSpace does not move conversations to it. It stays on Work S.', 'R2 (a): a link on the TARGET account\'s store is said as that account\'s folder, never «of this conversation» (RED at eed3569cf)', a);
+  const b = await at({ ok: false, code: 'link', said: 'x', under: 'unknown' }, 'FINISH');
+  ok(b.said === 'A folder or file of it is a link, so the move that was cut cannot be finished. It stays unfinished.', 'R2 (b): a link in FINISH\'s «unknown» cell says FINISH\'s own sentence — never «does not move it» where part may have moved (RED at eed3569cf)', b);
+  const c = await at({ ok: false, code: 'history-folder-blocked', said: 'x', under: 'none' }, 'CHECK');
+  ok(c.said === 'A folder of its history cannot be read, so it cannot be moved whole. It stays on Work S.', 'R2 (c): a standing error on its history\'s folder is said so — never «a record of its sub-agents» (RED at eed3569cf)', c);
+}
+{
+  // R2 (d) + R3: the member's words while its parent's move RUNS (no press) and while it is CUT (the press), through BOTH doors with their key
+  const d = dataOf('r2d'); CH.configure({ dataDir: d, writer: null, log: quiet });
+  const A = ID(), M = ID(); let release = null; const gateOpen = new Promise((res) => { release = res; });
+  const J = CM.configure({ dataDir: d, accounts, activeSessions: new Map(), log: quiet, heldNow: async (b, id) => RS.heldAccountOf(b, id, [stoppedRow(id, S)]), inFlight: () => false, keptOf, follow: async () => true, stat: async () => ({}),
+    run: async (bin, args) => { if (args[1] === 'MOVE') { await gateOpen; return { started: true, code: 0, stdout: JSON.stringify({ ok: true, moved: true, ids: [M], mode: 'MOVE', under: 'this' }) + '\n' }; } return { started: true, code: 0, stdout: JSON.stringify({ ok: true, mode: args[1], children: 1, ids: [M], under: 'none' }) + '\n' }; } });
+  const side = path.join(d, 'session-buffers'); fs.mkdirSync(side, { recursive: true }); fs.writeFileSync(path.join(side, 'sess-1-1796000000000.json'), JSON.stringify({ pid: 4242, pidStart: 'l100', pidBoot: 'b1', childPid: 4343, childStart: 'l101', childBoot: 'b1', sessionId: 'x' }));
+  RS.sweepMerge([{ status: 'stopped', backend: B, backendSessionId: A, sessionId: A, name: 'Parent study', accountId: S }], []);
+  const moving = J.move({ backend: B, id: A, to: T });   // runs: held inside its MOVE
+  for (let i = 0; i < 50 && !(CH.shared().rowOf(B, M)); i++) await new Promise((res) => setTimeout(res, 10));
+  const running = RS.heldAccountOf(B, M, [stoppedRow(M, S)]);
+  ok(!!running && running.refuse === 'This is a sub-agent of «Parent study», which is being moved to another account right now. It can be resumed once that move has ended.' && !/press/i.test(running.refuse), 'R2 (d): while the parent\'s move RUNS, the member\'s words tell no press (a press would only answer «in progress») (RED at eed3569cf)', running);
+  release(); await moving;
+  await CH.shared().beginMove(B, A, { from: T, to: S, checked: [M] });   // now a CUT move (nothing runs)
+  const cut = await RS.boundElsewhereOf(B, M, S, { rows: [stoppedRow(M, S)], stopped: async () => [], accounts });
+  ok(!!cut && cut.refuse === 'This is a sub-agent of «{parent}», whose move is not finished: press Switch billing on that conversation to finish it.' && cut.params && cut.params.parent === 'Parent study' && /«Parent study»/.test(cut.message), 'R3: the member\'s words reach the page through the STATED-account door with their key and params (ws-create builds the reader\'s sentence from them)', cut);
+  const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8'), wc = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
+  ok(zh.includes(JSON.stringify(cut.refuse) + ':') && ja.includes(JSON.stringify(cut.refuse) + ':') && wc.includes("...(held.i18n ? { i18n: held.i18n } : {})"), 'R3: …and through the NO-account door (ws-create forwards the seam\'s i18n), so a zh or ja reader gets the sentence (both dictionaries carry its key)', null);
+  RS.sweepMerge([], []); CM.configure({ dataDir: d, accounts, activeSessions: new Map(), log: quiet });
+}
+{
+  // R3: back() drops the checked members; a moving row with them is read back from disk by a new record (a restart)
+  const d = dataOf('r3-rows'); const H = CH.create({ dataDir: d, writer: null, log: quiet });
+  const A = ID(), M = ID(), A2 = ID(), M2 = ID();
+  await H.beginMove(B, A, { from: S, to: T, checked: [M] });
+  await H.back(B, A, { said: 'refused' });
+  let disk = null; try { disk = JSON.parse(fs.readFileSync(path.join(d, 'conversation-holders.json'), 'utf8')).rows[`${B}:${A}`]; } catch { disk = null; }
+  ok(H.rowOf(B, A).checked === null && !!disk && !('checked' in disk) && H.rowOf(B, M) === null, 'R3: back() drops the checked members — in memory and on disk; the member no longer answers its parent\'s row', { row: H.rowOf(B, A), disk });
+  await H.beginMove(B, A2, { from: S, to: T, checked: [M2] });
+  const H2 = CH.create({ dataDir: d, writer: null, log: quiet });   // the hub started again: the record read from disk
+  ok(JSON.stringify(H2.rowOf(B, A2).checked) === JSON.stringify([M2]) && H2.rowOf(B, M2) && H2.rowOf(B, M2).memberOf === A2, 'R3: a moving row with checked members, read back from disk after a restart, still names them (the seam refuses M2 there too)', H2.rowOf(B, A2));
 }
 
 console.log('§3 THE READ DOOR: no read of an account a move names starts');
