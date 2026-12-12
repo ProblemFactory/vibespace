@@ -80,6 +80,11 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { scratchDir, freePorts, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the starts' own temp folder
+// B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-doc-window'); fs.chmodSync(SCRUB_TMP, 0o700);
 const REPO = process.cwd();
 const require = createRequire(path.join(REPO, 'package.json'));
 const WebSocket = require('ws');
@@ -158,7 +163,8 @@ setInterval(() => {}, 1e6);
 
 // ── the server ──
 const journal = [];
-const srv = spawn(process.execPath, ['server.js'], { cwd: WT, env: { ...process.env, ...VNC_ENV, HOME, PORT: String(PORT), CLAUDE_CMD: path.join(BIN, 'claude'), PATH: BIN + ':' + process.env.PATH, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', VIBESPACE_OPENCODE_SERVE: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+// B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
+const srv = spawn(process.execPath, ['server.js'], { cwd: WT, env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, HOME, PORT: String(PORT), CLAUDE_CMD: path.join(BIN, 'claude'), PATH: BIN + ':' + process.env.PATH, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', VIBESPACE_OPENCODE_SERVE: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
 srv.stdout.on('data', (d) => journal.push(String(d))); srv.stderr.on('data', (d) => journal.push(String(d)));
 let chrome = null, ws = null, cdp = null, cleaned = false;
 const cleanup = () => {
@@ -254,7 +260,8 @@ try {
   const wrote = await stub({ kind: 'write', files: [[P, BRIEF], [TP, TABLE]] });
   ok(gateOf(wrote.ok) && fs.readFileSync(P, 'utf8') === BRIEF, 'the agent (stub) wrote docs/BRIEF.md + docs/TABLE.md', wrote);
 
-  chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${path.join(ROOT, 'chrome')}`, '--window-size=1280,900', 'about:blank'], { stdio: 'ignore', env: { ...process.env, HOME: CHOME, XDG_RUNTIME_DIR: CXDG, DISPLAY: ':' + (7000 + (CDP % 1000)) } });
+  // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
+  chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${path.join(ROOT, 'chrome')}`, '--window-size=1280,900', 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: CHOME, XDG_RUNTIME_DIR: CXDG, DISPLAY: ':' + (7000 + (CDP % 1000)) } });
   const target = await until(async () => { try { return (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find((t) => t.type === 'page'); } catch { return null; } }, 30000, 250);
   if (!ok(!!target, 'headless chrome (scratch profile, own DISPLAY, private XDG_RUNTIME_DIR + HOME) exposed a page target')) throw new Error('no chrome');
   cdp = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 256 * 1024 * 1024 });
