@@ -2520,6 +2520,74 @@ await section(async () => {
       ok(!!procRead && procRead.state === 'D' && procRead.starttime === 9000 && since === 10500 && held2.codes === '0' && held2.killed === '31337' && gateOf(/chrome 31337 LIVED in state D, an uninterruptible wait/.test(held2.lines[0] || '')) && gone.codes === '1' && gateOf(/exited \(code 9/.test(gone.lines[0] || '')) && gateOf(/its last lines: one ⏎ two [^⏎]*«redacted»[^⏎]* ⏎ three/.test(gone.lines[0] || '')) && !(gone.lines[0] || '').includes('k3Qz9Lm2Xw'),
         '§47h THE /proc ROAD (a planted root): the state and the start time read past a name with a parenthesis; the waiter reads a LIVE child\'s state there (D: the whole skip, the browser ended by the door); a launched child that ENDED is the ✗ with its OWN last lines, secrets dropped', [procRead, since, held2.lines, gone.lines]);
     } finally { fs.rmSync(procRoot, { recursive: true, force: true }); }
+    // r11534 (主开发, lane bl-tests-chrome): A HELD START IS A LATE START, NOT AN ABSENCE — the caller's bound ending with the browser
+    // ALIVE and in state D grants ONE more of its own bound, judged once; nothing else moves. Each leg on stand-ins, each with its red:
+    // a copy of the door with ONE named edit (scripts/mutant-copy.mjs, outside the tree; the edit through scratch.mjs anchored)
+    {
+      const { mutantCopies } = await import(path.resolve('scripts/mutant-copy.mjs')), { pathToFileURL } = await import('node:url');
+      const { anchored } = await import('./scratch.mjs');   // (the block's own: §47h's census below binds its own later)
+      const M47 = mutantCopies('arch47h', REPO), doorSrc = fs.readFileSync('scripts/cdp-page-target.mjs', 'utf8');
+      const copyOf = async (anchor, to, tag) => import(pathToFileURL(M47.write('scripts/cdp-page-target.mjs', anchored(doorSrc, anchor, to, `§47h r11534 red: ${tag}`), tag)).href);
+      const NOGRANT = await copyOf("  if (!st || st.state !== 'D') return null;\n", '  return null;\n', 'no grant');
+      const ANYLIVE = await copyOf("  if (!st || st.state !== 'D') return null;\n", '  if (!st) return null;\n', 'a grant to any live browser');
+      const EXITLATE = await copyOf('    if (child && ended(child)) { seen = `the browser exited (code ${child.exitCode}, signal ${child.signalCode})`; break; }', '    if (child && ended(child) && !granted) { seen = `the browser exited (code ${child.exitCode}, signal ${child.signalCode})`; break; }', 'an exit after the grant unread');
+      const REGRANT = await copyOf('    if (i === bound - 1 && granted === undefined) grant(i + 1);', '    if (i === bound - 1) grant(i + 1);', 'judged at every bound');
+      const asker = (answerAt = 0, onAsk = null) => { let n = 0; const f = async () => { n++; clock += 5; if (onAsk) onAsk(n); if (answerAt && n >= answerAt) return [{ type: 'browser' }, { type: 'page', id: 'p1' }]; throw Object.assign(new Error('refused'), { cause: { code: 'ECONNREFUSED' } }); }; f.n = () => n; return f; };
+      const stSeq = (...xs) => { let k = 0; return () => { const s = xs[Math.min(k++, xs.length - 1)]; return s ? { state: s, starttime: 1 } : null; }; };
+      const HELD = (n) => `the machine held the browser \\(state D\\) when its bound of 4 asks ended, so the door granted one more; ${n === null ? 'the other browsers of this run unread' : `${n} other browser\\(s\\) of this run's lineage held at that moment`}`;
+      // (1) HELD, THEN ANSWERING inside the grant: the suite runs, its line says the start was held, with its measure
+      let ho1 = 0; const l1 = asker(6), l1r = asker(6);
+      const h1 = await say(() => W.waitPageTarget(9, { ...io, polls: 4, everyMs: 100, child: kid(), list: l1, stat: st('D'), heldOthers: () => { ho1++; return 2; }, judged: 0 }));
+      const h1r = await say(() => NOGRANT.waitPageTarget(9, { ...io, polls: 4, everyMs: 100, child: kid(), list: l1r, stat: st('D'), heldOthers: () => 2, judged: 0, quiet: true }));
+      ok(!!h1.v && h1.v.id === 'p1' && h1.codes === '' && h1.killed === '' && l1.n() === 6 && ho1 === 1 && h1.lines.length === 1 && gateOf(new RegExp(`^\\s*· chrome's page target answered \\d+ ms after its spawn \\(ask 6 of 8, 100 ms apart — A LATE START, not an absence: ${HELD(2)}\\) — the door's measure`).test(h1.lines[0] || ''))
+        && h1r.v === null && h1r.codes === '0' && h1r.killed === '777' && l1r.n() === 4 && verdictOf(G.wholeSkipOf(h1r.lines[0] || '')),
+        '§47h r11534 (1) A HELD START IS LATE, NOT ABSENT: the browser alive and in state D at the end of its 4 asks is granted 4 more, the same pace; the page at ask 6 runs the suite, its line saying it was held (with the count of the other held browsers, read once) and its measure — RED: the door without the grant ends the same start in the whole skip at ask 4', [h1.lines, h1r.lines, l1.n(), l1r.n(), ho1]);
+      // (2) ALIVE AND NOT HELD at the bound's end: today's asks exactly (counted), today's skip, no grant read — by its asks and by its wall
+      let ho2 = 0; const l2 = asker(), l2r = asker(), l2w = asker();
+      const n2 = await say(() => W.waitPageTarget(9, { ...io, polls: 4, everyMs: 100, child: kid(), list: l2, stat: st('S'), heldOthers: () => { ho2++; return 0; }, judged: 0, quiet: true }));
+      const n2w = await say(() => W.waitPageTarget(9, { ...io, polls: 40, everyMs: 100, deadlineMs: 350, child: kid(), list: l2w, stat: st('S'), heldOthers: () => { ho2++; return 0; }, judged: 0, quiet: true }));
+      const n2r = await say(() => ANYLIVE.waitPageTarget(9, { ...io, polls: 4, everyMs: 100, child: kid(), list: l2r, stat: st('S'), heldOthers: () => 0, judged: 0, quiet: true }));
+      ok(n2.v === null && n2.codes === '0' && n2.killed === '777' && l2.n() === 4 && ho2 === 0 && gateOf(G.isSkipLine(n2.lines[0] || '')) && gateOf(/^\S+ test-zz ran nothing — PRECONDITION NOT MET \(the browser never came up: its DevTools endpoint gave no page target after 4 asks 100 ms apart, \d+ ms after its spawn — it last saw: the endpoint did not answer \(ECONNREFUSED\) — while chrome 777 LIVED in state S\)/.test(n2.lines[0] || '')) && !(n2.lines[0] || '').includes('granted')
+        && n2w.codes === '0' && l2w.n() === 4 && gateOf((n2w.lines[0] || '').includes('(the 350 ms deadline) — while chrome 777 LIVED in state S')) && n2r.codes === '0' && verdictOf(l2r.n() === 8),
+        '§47h r11534 (2) NOTHING ELSE MOVES: a browser that lives and is NOT held at its bound\'s end meets today\'s asks exactly (4 of 4, counted; by its wall: 4 asks, then today\'s deadline words) and today\'s skip, no grant and no count read — RED: a door that grants to any live browser asks 8', [n2.lines, n2w.lines, l2.n(), l2w.n(), l2r.n(), ho2]);
+      // (3) AN EXIT INSIDE THE GRANT is today's red, at once
+      const k3 = kid(), k3r = kid();
+      const l3 = asker(0, (n) => { if (n === 6) k3.exitCode = 1; }), l3r = asker(0, (n) => { if (n === 6) k3r.exitCode = 1; });
+      const e3 = await say(() => W.waitPageTarget(9, { ...io, polls: 4, everyMs: 100, child: k3, list: l3, stat: st('D'), judged: 0, quiet: true }));
+      const e3r = await say(() => EXITLATE.waitPageTarget(9, { ...io, polls: 4, everyMs: 100, child: k3r, list: l3r, stat: st('D'), judged: 0, quiet: true }));
+      ok(e3.v === null && e3.codes === '1' && e3.killed === '' && l3.n() === 6 && gateOf(/^\s*✗ the suite's chrome exposed a page target/.test(e3.lines[0] || '')) && gateOf(new RegExp(`after 6 of 8 asks 100 ms apart \\(\\d+ ms after its spawn; ${HELD(null)}\\) — it last saw: the browser exited \\(code 1`).test(e3.lines[0] || '')) && !(e3.lines[0] || '').includes('held through both bounds')
+        && e3r.codes === '1' && verdictOf(l3r.n() === 8),
+        '§47h r11534 (3) AN EXIT INSIDE THE GRANT is the red of today, at once (6 of 8 asks: the exit ends the wait), its line saying the grant (the count unread by a stand-in with no session) — RED: a door that reads no exit after its grant asks all 8', [e3.lines, l3.n(), l3r.n()]);
+      // (4) HELD THROUGH THE EXTENSION: today's skip at its end, saying held through both bounds — by its asks and by its wall
+      const l4 = asker(), l4r = asker(), l4w = asker();
+      const t4 = await say(() => W.waitPageTarget(9, { ...io, polls: 4, everyMs: 100, child: kid(), list: l4, stat: stSeq('D', 'D', 'D', 'S'), heldOthers: () => 1, judged: 0, quiet: true }));
+      const t4w = await say(() => W.waitPageTarget(9, { ...io, polls: 40, everyMs: 100, deadlineMs: 350, child: kid(), list: l4w, stat: st('D'), heldOthers: () => 1, judged: 0, quiet: true }));
+      const t4r = await say(() => REGRANT.waitPageTarget(9, { ...io, polls: 4, everyMs: 100, child: kid(), list: l4r, stat: stSeq('D', 'D', 'D', 'S'), heldOthers: () => 1, judged: 0, quiet: true }));
+      ok(t4.v === null && t4.codes === '0' && t4.killed === '777' && l4.n() === 8 && t4.lines.length === 1 && gateOf(G.isSkipLine(t4.lines[0])) && gateOf(G.wholeSkipOf(t4.lines[0])) && gateOf(new RegExp(`after 8 asks 100 ms apart, \\d+ ms after its spawn; ${HELD(1)} — held through both bounds — it last saw: the endpoint did not answer \\(ECONNREFUSED\\) — while chrome 777 LIVED in state D, an uninterruptible wait: the machine held it\\)`).test(t4.lines[0] || ''))
+        && t4w.codes === '0' && l4w.n() === 8 && gateOf((t4w.lines[0] || '').includes('(the 350 ms deadline, and the grant\'s)')) && gateOf((t4w.lines[0] || '').includes('held through both bounds')) && t4r.codes === '0' && verdictOf(l4r.n() === 16),
+        '§47h r11534 (4) HELD THROUGH THE EXTENSION: none by its end is today\'s whole skip, its line saying the grant and «held through both bounds» (by its wall: the deadline, then the grant\'s) — the grant judged ONCE — RED: a door that judges it at every bound\'s end asks 16 while the machine holds the browser', [t4.lines, t4w.lines, l4.n(), l4w.n(), l4r.n()]);
+      // (5) THE COUNT on a planted /proc: the OTHER browsers of the run's own lineage held at that moment — one held start or a held machine
+      const pr5 = fs.mkdtempSync(path.join(os.tmpdir(), 'arch47h-held-'));
+      try {
+        const plant = (pid, comm, state, ppid, session) => { fs.mkdirSync(path.join(pr5, String(pid)), { recursive: true }); fs.writeFileSync(path.join(pr5, String(pid), 'stat'), `${pid} (${comm}) ${state} ${ppid} ${pid} ${session} 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 9000 0 0\n`); };
+        const me = process.pid;
+        plant(me, 'node', 'S', 1, 100); plant(150, 'node', 'S', me, 100); plant(700, 'node', 'D', 150, 100);   // the run, and a held process that is no browser
+        plant(200, 'chrome', 'D', me, 100); plant(201, 'chrome', 'D', 200, 100);   // the door's own browser and its renderer: never counted
+        plant(300, 'chrome', 'S', 150, 100); plant(301, 'chrome', 'D', 300, 100);   // a browser of the run, held in its renderer: ONE
+        plant(400, 'chrome', 'D', 1, 100);   // an orphan of the run (its parent gone, the session kept): ONE
+        plant(600, 'headless_shell', 'D', 150, 600); plant(601, 'headless_shell', 'D', 600, 600);   // a detached browser of the run (its own session, a parent in the run): ONE
+        plant(500, 'chrome', 'D', 1, 999); plant(800, 'chrome', 'S', 150, 100);   // a browser of ANOTHER session (not the run's), and one of the run not held
+        fs.writeFileSync(path.join(pr5, 'uptime'), '100.50 3.00\n');
+        const n5 = W.heldOthersOf(200, { procRoot: pr5 });
+        const CUT = await copyOf(' || !up(p, (q, x) => x.session === me.session)) continue;', ') continue;', 'every held browser of the machine');
+        const n5r = CUT.heldOthersOf(200, { procRoot: pr5 });
+        const l5 = asker(3);
+        const w5 = await say(() => W.waitPageTarget(9, { ...io, polls: 2, everyMs: 100, child: kid({ pid: 200 }), list: l5, procRoot: pr5, judged: 0 }));
+        const unread = W.heldOthersOf(200, { procRoot: path.join(pr5, 'none') });
+        ok(n5 === 3 && unread === null && !!w5.v && l5.n() === 3 && gateOf((w5.lines[0] || '').includes("ask 3 of 4, 100 ms apart — A LATE START, not an absence: the machine held the browser (state D) when its bound of 2 asks ended, so the door granted one more; 3 other browser(s) of this run's lineage held at that moment")) && verdictOf(n5r === 4),
+          '§47h r11534 (5) THE COUNT a held start says, from the stat files alone: the OTHER browsers of the run\'s lineage held at that moment — a browser counted once with its renderers, an orphan of the run and a detached browser under it counted, the door\'s own browser never, a browser of another session never, one not held never; an unreadable root says «unread», never a number — RED: a count without the run\'s lineage takes the other session\'s browser (4)', { n5, n5r, unread, lines: w5.lines });
+      } finally { fs.rmSync(pr5, { recursive: true, force: true }); }
+    }
     const PIPE = '--remote-debugging-pipe';
     const PLANTS = {
       'scripts/test-zz-door-spawn.mjs': `import { spawn } from 'node:child_process';\nconst CHROME = '/usr/bin/google-chrome';\nconst c = ${PL_SPAWN}(CHROME, ['${P}=9', 'about:blank'], { stdio: 'ignore' });\n`,
