@@ -89,7 +89,7 @@ console.log('\n— ROUND 2 (findings from the review of this branch) —');
   // ④ + ⑤ the two wiring-shaped findings
   const wsh = read('src/ws-handler.js');
   ok('an ask we could not answer refuses ONE ACTION — `scope:\'action\'`, never the 2.363.1 "attach failed" that flips a live window read-only',
-    /type: 'error', scope: 'action', code: 'opencode-question'/.test(wsh) && /msg\?\.scope === 'action'/.test(read('src/lib/chat-view.js')));
+    /type: 'error', scope: 'action', code: 'opencode-question'/.test(wsh) && /msg\?\.scope === 'action'/.test(read('src/lib/ws.js')));   // 主开发 r11325 G2: the ONE scoped-refusal test lives in the socket's leaf (chat-view imports it)
   const cli = read('src/server/cli-env.js');
   ok('the live lane\'s dirty signal NOTIFIES every client (coalesced), and the client re-polls on it',
     /onChange: \(\(\) => \{/.test(cli) && /type: 'opencode-updated', kind: 'store'/.test(cli)
