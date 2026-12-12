@@ -26,7 +26,7 @@ import { dateOf as pageDateOf } from './page-time.js'; // lane ui-language: the 
 import { needLine, settingsDoor } from './need-line.js'; // lane ui-needs-a-button (vault-grants-4)
 import { fetchJson, showToast, createModalShell } from './utils.js';
 import { principalPicker, rosterFromApp } from './principal-picker.js';
-import { rowToPick, pickToRow, principalOfEntry } from './principal-picker-model.js';
+import { rowToPick, pickToRow, principalOfEntry, exceptHoldsConversation } from './principal-picker-model.js';
 import { revealLeftMs, revealHeaders, forgetReveal, askRevealPassword, revealWords, heldRowWords } from './vault-reveal.js';
 import { landingOf, fieldsDiffer, sameField } from './landing-merge.js'; // B-f212: THE LANDING LAW — a landing never takes a person's unsaved pick
 
@@ -308,6 +308,12 @@ export function showUseGrantDialog(row, { app = null, refresh = () => {} } = {})
   body.append(el('div', 'vw-ak-hint', u.own ? t('Its agents use it for the hosts below without asking you each time, and never see the secret itself. Another host, or a command that could go anywhere, is refused: an agent\'s own value goes only where you say.') : t('Its agents use it for the hosts below without asking you each time, and never see the secret itself. Another host, or a command that could go anywhere (a shell, a script), still asks you.')));   // B-bc3b: an agent's own entry — another host is REFUSED there, never a card
   picker = principalPicker({ items: () => [...roster(), ...extra.filter((x) => !roster().some((r) => r.key === x.key))], app, multi: true, selected: stored.selected, only: { keys: (stored.only || []).slice() }, placeholder: t('Search sessions and groups…'), label: t('Who may use it'), emptyText: t('No agent session is running'), everyone: { key: EVERYONE_KEY }, except: { selected: stored.except, extra, onChange: () => previewNow() }, onChange: () => previewNow() });
   body.append(el('div', 'vw-ak-sec', t('Who')), picker.el);
+  // 主开发 r11396 (lane bl-vault): THE ONE TRUE SENTENCE of this door's «除了» — plain text, no control, no notice, drawn ONLY while the
+  // leave-out list the Save would write holds a CONVERSATION (drawPreview, below): on this door a grant names the id it was given to
+  // (docs/kb-features.md, row B-9bf6's limit (c)); every other door moves a grant with its conversation and draws no such sentence
+  const leaveNote = el('div', 'vw-ak-hint vw-use-leave-out-note', t('Except holds for a conversation as it is now: if its agent resumes it as a copy, the copy gets a new id and is no longer left out. To keep one out for good, allow the others by name.'));
+  leaveNote.hidden = true;
+  body.append(leaveNote);
   // THE HOSTS: one list for the members this save writes; the entry's own («the hosts it was stored for») when it has them
   // the hosts box and words as a ROW draws them — the open, and a landing from another client (B-f212): the one list every member
   // shares; the entry's own («the hosts it was stored for») when that list is it, or when no member holds it yet
@@ -411,6 +417,8 @@ export function showUseGrantDialog(row, { app = null, refresh = () => {} } = {})
     return p;
   };
   const drawPreview = () => {
+    // r11396: the leave-out sentence follows the list as the Save would write it (the picker's own answer, its held ones kept)
+    try { const exNow = picker.except({ held }); leaveNote.hidden = !exceptHoldsConversation(pickToRow(picker.knownRows(), picker.selected(), exNow, { held: exNow }).except); } catch { leaveNote.hidden = true; }
     let plan = null; try { plan = planNow(); } catch { plan = null; }   // r13: the preview says what the Save would post
     preview.textContent = '';
     if (!plan || plan.error || !(plan.to.length || plan.removed.length)) { preview.hidden = true; return; }

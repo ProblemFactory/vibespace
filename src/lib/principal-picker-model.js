@@ -246,6 +246,12 @@ export function exceptRemoved(held, saved) {
   const s = new Set((Array.isArray(saved) ? saved : []).map(String));
   return [...new Set((Array.isArray(held) ? held : []).map(String))].filter((k) => !s.has(k));
 }
+/** 主开发 r11396 (lane bl-vault): does a leave-out list — what a Save writes, in the grant model's spelling (pickToRow's `except`) —
+ *  hold a CONVERSATION? The vault-use door's «Who may use it…» draws its one true sentence only then (src/lib/vault-use-row.js):
+ *  on that door a grant names the id it was given to. No other door asks it: there the grant goes with the conversation (row B-9bf6). */
+export function exceptHoldsConversation(except) {
+  return (Array.isArray(except) ? except : []).some((e) => !!e && typeof e === 'object' && e.kind === 'conversation');
+}
 /** A picker row → the grant model's principal (`{kind:'everyone'}` | `{kind:'group', id}` | `{kind:'conversation',
  *  key}` — a conversation row's `id` IS its key, the conversation id), or null. */
 export function principalOfRow(r) {
