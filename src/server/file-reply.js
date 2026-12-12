@@ -55,9 +55,9 @@ const ZIP_NAMED = /(?:could not open for reading|name not matched|not readable)\
  *  shown as it is (its trailing spaces kept, a name past ZIP_NAME_MAX cut and marked «…»), the first ZIP_NAMES. r10854: A COUNT IS SAID
  *  ONLY WHEN THE PROGRAM SAID IT — its closing «skipped: N» (`count`, else read from the text); none read (another program's shape, an
  *  output cut short, the quiet shape): `n` is null and the notice says NO number */
-function zipLeftOut(text, count = undefined, printed = undefined) {
-  const names = [];
-  for (const line of String(text || '').split('\n')) {
+function zipLeftOut(text, count = undefined, printed = undefined, first = null) {
+  const names = Array.isArray(first) ? first.slice() : [];   // r10990 (A): the stream's first names, kept apart from the bounded text
+  if (!Array.isArray(first)) for (const line of String(text || '').split('\n')) {
     const m = ZIP_NAMED.exec(line.replace(/\r$/, ''));
     if (m && m[1] && names.length < 1000) names.push(m[1].length > ZIP_NAME_MAX ? m[1].slice(0, ZIP_NAME_MAX) + '…' : m[1]);
   }
@@ -69,16 +69,19 @@ function zipLeftOut(text, count = undefined, printed = undefined) {
 function zipSaid() {
   const dec = new StringDecoder('utf8');
   let kept = '', part = '', last = '', printed = 0;
+  const first = [];   // r10990 (A): the first names the program printed, kept APART from the bounded text (a flood of unnamed warnings
+                      // before them never leaves the notice saying the program named none)
   const take = (line) => {
     if (line.trim()) last = line;   // r10953 P1: the program's LAST line, kept whatever the kept text's bound — its closing count, or none
-    if (ZIP_NAMED.test(line.replace(/\r$/, ''))) printed++;   // r10953 P2: every name it printed, counted past the kept bound too
+    const named = ZIP_NAMED.exec(line.replace(/\r$/, ''));
+    if (named) { printed++; if (named[1] && first.length < ZIP_NAMES) first.push(named[1].length > ZIP_NAME_MAX ? named[1].slice(0, ZIP_NAME_MAX) + '…' : named[1]); }   // r10953 P2: every name it printed, counted past the kept bound too
     if (!ZIP_KEEP.test(line)) return;   // a per-file line («  adding: …»): read and dropped
     if (kept.length < ZIP_SAID_MAX) kept += (line + '\n').slice(0, ZIP_SAID_MAX - kept.length);
   };
   const feed = (s) => { const lines = (part + s).split('\n'); part = lines.pop(); if (part.length > ZIP_LINE_MAX) part = part.slice(0, ZIP_LINE_MAX); for (const l of lines) take(l); };
   return {
     add(b) { feed(typeof b === 'string' ? b : dec.write(b)); },
-    leftOut() { feed(dec.end()); if (part) { take(part); part = ''; } return zipLeftOut(kept, closingCountOf(last), printed); },
+    leftOut() { feed(dec.end()); if (part) { take(part); part = ''; } return zipLeftOut(kept, closingCountOf(last), printed, first); },
   };
 }
 

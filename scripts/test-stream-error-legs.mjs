@@ -118,7 +118,7 @@ const FR_PROMISE = MR.write('src/server/file-reply.js', anchored(FR_SRC, 'functi
   // r10638: THE TWO PIPES OF THE ZIP CHILD HEARD — its output's fault is a cut (RED: that listener cut, the child dies); THE COUNT PAST THE
   // KEPT BOUND — 300 names left out, their lines past the 16 KiB head, the closing «skipped: 300» read from the kept tail (RED: the head only)
   const Z_OUT_DEAF = MR.write('src/server/file-reply.js', anchored(FR, "  if (child.stdout) child.stdout.on('error', (e) => fail(`the zip of ${base} was cut: its output failed (${(e && (e.code || e.message)) || 'error'})`));\n", '', 'the zip\'s output heard'), 'zip-out-deaf');
-  const Z_HEAD = MR.write('src/server/file-reply.js', anchored(FR, 'return zipLeftOut(kept, closingCountOf(last), printed); },', 'return zipLeftOut(kept, undefined, printed); },', 'the closing count kept apart from the bounded text'), 'zip-head-only');
+  const Z_HEAD = MR.write('src/server/file-reply.js', anchored(FR, 'return zipLeftOut(kept, closingCountOf(last), printed, first); },', 'return zipLeftOut(kept, undefined, printed, first); },', 'the closing count kept apart from the bounded text'), 'zip-head-only');
   const of = await inChild(CHILD_E, [FRM, 'outfault']), ofr = await inChild(CHILD_E, [Z_OUT_DEAF, 'outfault']);
   ok(of.code === 0 && !!of.v && of.v.cut === true && of.v.ended === false && !ofr.hung && ofr.code !== 0 && /EIO/.test(ofr.tail),
     `⑥ r10638 THE ZIP's OUTPUT HEARD: a fault of the program's output after the first byte is a CUT (destroyed) — RED (that listener cut): the child dies (${ofr.hung ? 'HUNG' : ofr.code})`, JSON.stringify({ of: of.v, ofr: { code: ofr.code, tail: ofr.tail.slice(-120) } }));
@@ -127,15 +127,17 @@ const FR_PROMISE = MR.write('src/server/file-reply.js', anchored(FR_SRC, 'functi
   ok(mn.code === 0 && !!mn.v && mn.v.ended === true && lon(mn).n === 300 && (lon(mn).names || []).length === 5 && /file-000-/.test((lon(mn).names || [])[0] || '') && !!mnr.v && lon(mnr).n !== 300,
     `⑥ r10638 THE COUNT PAST THE KEPT BOUND: 300 files left out, their lines past the 16 KiB head — told ${lon(mn).n} (the closing «skipped:» from the kept tail), the first 5 named — RED (the head only): told ${lon(mnr).n}`, JSON.stringify({ mn: lon(mn).n, mnr: lon(mnr).n }));
   // 主开发 r10854 — AS MEASURED (Zip 3.0): the three shapes WITHOUT -q, their per-file lines many times past the kept bound — every name and
-  // the count true (only warning lines and the count are kept; per-file lines dropped as they come, the pipe drained). RED (this tip's kept
-  // text: every line kept) — the per-file lines fill it, no name. THE QUIET SHAPE (no name, no count): the notice says NO number and no name.
+  // the count true (only warning lines and the count are kept; per-file lines dropped as they come, the pipe drained). RED (the tip before
+  // r10854 and r10990 (A), a copy of two edits: every line kept, and the names read from that text — since (A) the names are kept apart
+  // from the bounded text, so the one edit alone no longer reads differently) — the per-file lines fill it, no name. THE QUIET SHAPE (no
+  // name, no count): the notice says NO number and no name.
   // RED (this tip: «at least 1») — «without 1 file(s)», a number the program never said
-  const Z_ALL = MR.write('src/server/file-reply.js', anchored(FR, "    if (!ZIP_KEEP.test(line)) return;   // a per-file line («  adding: …»): read and dropped\n", '', 'only warning lines kept'), 'zip-keeps-every-line');
+  const Z_ALL = MR.write('src/server/file-reply.js', anchored(anchored(FR, "    if (!ZIP_KEEP.test(line)) return;   // a per-file line («  adding: …»): read and dropped\n", '', 'only warning lines kept'), 'return zipLeftOut(kept, closingCountOf(last), printed, first); },', 'return zipLeftOut(kept, closingCountOf(last), printed); },', 'the names read from the kept text'), 'zip-keeps-every-line');
   const Z_ONE = MR.write('src/server/file-reply.js', anchored(FR, '  return { n: Number.isFinite(k) && k > 0 ? k : null, names: names.slice(0, ZIP_NAMES),', '  return { n: Math.max(1, names.length, Number.isFinite(k) ? k : 0), names: names.slice(0, ZIP_NAMES),', 'a count only when the program said it'), 'zip-at-least-one');
   const reqZ = createRequire(import.meta.url), wordsOf = (mod, lo) => (lo ? reqZ(mod).zipLeftOutWords('proj', lo).text : 'nobody told');
   const sh = await inChild(CHILD_E, [FRM, 'shapes']), shr = await inChild(CHILD_E, [Z_ALL, 'shapes']);
   ok(!!sh.v && sh.v.ended === true && lon(sh).n === 3 && JSON.stringify(lon(sh).names) === '["proj/secret-1000.txt","proj/secret-3000.txt","proj/secret-5000.txt"]' && !!shr.v && (lon(shr).names || []).length === 0,
-    `⑥ r10854 THE THREE SHAPES (as measured), 6000 per-file lines past the kept bound: «${wordsOf(FRM, sh.v && sh.v.told && sh.v.told.lo)}» — RED (this tip: every line kept): «${wordsOf(Z_ALL, shr.v && shr.v.told && shr.v.told.lo)}»`, JSON.stringify({ sh: lon(sh), shr: lon(shr) }));
+    `⑥ r10854 THE THREE SHAPES (as measured), 6000 per-file lines past the kept bound: «${wordsOf(FRM, sh.v && sh.v.told && sh.v.told.lo)}» — RED (the tip before r10854 and r10990 (A): every line kept, the names read from it): «${wordsOf(Z_ALL, shr.v && shr.v.told && shr.v.told.lo)}»`, JSON.stringify({ sh: lon(sh), shr: lon(shr) }));
   const qt = await inChild(CHILD_E, [FRM, 'quiet']), qtr = await inChild(CHILD_E, [Z_ONE, 'quiet']);
   const qw = wordsOf(FRM, qt.v && qt.v.told && qt.v.told.lo), qwr = wordsOf(Z_ONE, qtr.v && qtr.v.told && qtr.v.told.lo);
   ok(!!qt.v && qt.v.ended === true && lon(qt).n === null && (lon(qt).names || []).length === 0 && !/\d/.test(qw.replace('«proj»', '')) && /named none and said no number/.test(qw) && /without 1 file/.test(qwr),
@@ -151,7 +153,7 @@ const FR_PROMISE = MR.write('src/server/file-reply.js', anchored(FR_SRC, 'functi
   // reaches its closing line says NO count; where the closing line follows, its count and never the name's. RED (the tip before, a copy: the
   // last «skipped: N» anywhere in the kept text): the name's number said
   const fed = (mod, text) => { const z = reqZ(mod).zipSaid(); z.add(Buffer.from(text)); return z.leftOut(); };
-  const P1_RED = MR.write('src/server/file-reply.js', anchored(FR, 'return zipLeftOut(kept, closingCountOf(last), printed); },', "return zipLeftOut(kept, ((t) => { const ks = [...t.matchAll(/skipped:\\s*(\\d+)/g)]; return ks.length ? Number(ks[ks.length - 1][1]) : null; })(kept), printed); },", 'the count from the closing line only'), 'zip-count-anywhere');
+  const P1_RED = MR.write('src/server/file-reply.js', anchored(FR, 'return zipLeftOut(kept, closingCountOf(last), printed, first); },', "return zipLeftOut(kept, ((t) => { const ks = [...t.matchAll(/skipped:\\s*(\\d+)/g)]; return ks.length ? Number(ks[ks.length - 1][1]) : null; })(kept), printed, first); },", 'the count from the closing line only'), 'zip-count-anywhere');
   const NAME9 = '\tzip warning: could not open for reading: proj/skipped:  9 (0 bytes)\n', CLOSE1 = '  files/entries read:  4 (8 bytes)  skipped:  1 (0 bytes)\n';
   const cutA = fed(FRM, NAME9), wholeA = fed(FRM, NAME9 + CLOSE1), cutR = fed(P1_RED, NAME9);
   ok(cutA.n === null && cutA.names[0] === 'proj/skipped:  9 (0 bytes)' && wholeA.n === 1 && cutR.n === 9,
@@ -163,6 +165,14 @@ const FR_PROMISE = MR.write('src/server/file-reply.js', anchored(FR_SRC, 'functi
   const p2 = fed(FRM, THREE), p2w = reqZ(FRM).zipLeftOutWords('proj', p2).text, p2r = reqZ(P2_RED).zipLeftOutWords('proj', fed(P2_RED, THREE)).text;
   ok(p2.printed === 3 && p2.n === 2 && !/\d/.test(p2w.replace('«proj»', '').replace(/proj\/[abc]\.txt/g, '')) && /proj\/a\.txt, proj\/b\.txt, proj\/c\.txt/.test(p2w) && /did not match the files it named/.test(p2w) && /without 2 file\(s\)/.test(p2r),
     `⑥ r10953 P2 A COUNT AND ITS NAMES AGREE, OR NO COUNT IS SAID: three names, «skipped: 2» → «${p2w}» — RED (the tip before, a copy): «${p2r}»`, JSON.stringify({ p2 }));
+  // 主开发 r10990 (A): THE FIRST NAMES KEPT APART FROM THE BOUNDED TEXT — a flood of unnamed warnings (each one a kept line) past the 16 KiB
+  // bound, THEN a name and the closing count: the notice names it. RED (the tip before, a copy: the names read from the bounded text): the
+  // program «named none»
+  const A_RED = MR.write('src/server/file-reply.js', anchored(FR, 'return zipLeftOut(kept, closingCountOf(last), printed, first); },', 'return zipLeftOut(kept, closingCountOf(last), printed); },', 'the first names kept apart'), 'zip-names-from-kept');
+  const FLOOD = '\tzip warning: Permission denied\n'.repeat(1200) + '\tzip warning: could not open for reading: proj/late.txt\n' + '  files/entries read:  5 (9 bytes)  skipped:  1 (0 bytes)\n';
+  const fa = fed(FRM, FLOOD), far = fed(A_RED, FLOOD), faw = reqZ(FRM).zipLeftOutWords('proj', fa).text, farw = reqZ(A_RED).zipLeftOutWords('proj', far).text;
+  ok(FLOOD.length > 2 * 16 * 1024 && JSON.stringify(fa.names) === '["proj/late.txt"]' && fa.n === 1 && far.names.length === 0,
+    `⑥ r10990 (A) A FLOOD, THEN A NAME: ${FLOOD.length} bytes of unnamed warnings before it — «${faw}» — RED (the names from the bounded text, a copy): «${farw}»`, JSON.stringify({ fa, far }));
 }
 // ⑥ 主开发 r10638 — THE ZIP LAW ON THE OTHER TRANSPORT (src/remote-fs.js downloadZipTo): a remote folder's zip after its first byte — 18 is a
 // finished archive, DELIVERED and the person told (the ssh road names them from the program's error output; the device road hands none: told

@@ -16915,6 +16915,8 @@ export default {
   "Stop its desktop": "デスクトップを停止",
   "Use its desktop": "デスクトップを使う",
   "Stop a browser": "ブラウザを停止",
+  "Stop a command it started": "自分で起動したコマンドを停止",
+  "This picture was not found: its file is no longer there.": "この画像は見つかりません：ファイルがもうありません。",
   "Install an app": "アプリをインストール",
   "Remove an app": "アプリを削除",
   "Download an app": "アプリをダウンロード",

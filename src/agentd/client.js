@@ -23,6 +23,9 @@ const FC = require('../fd-close.js');   // B-574d (lane nl-paired): the synced r
 // first 240 characters were one subject; a hash of the whole argv (cmd + args, or the shell line, + cwd) tells them apart
 const argvIdOf = (p) => (p && (p.cmd != null || p.shell != null) ? crypto.createHash('sha256').update(JSON.stringify([p.shell == null ? null : String(p.shell), p.cmd == null ? null : String(p.cmd), Array.isArray(p.args) ? p.args.map(String) : null, p.cwd == null ? null : String(p.cwd)])).digest('hex').slice(0, 16) : '');
 const FOLD_SAY_MS = 60 * 60e3, FOLDS_MAX = 256;   // B-c632: a fold of repeated refusals is said at least hourly; open folds kept
+// r10878 (3): the hub's own bound for the end's answer (never on the wire: P3), and N2's quiet spell — an agent that says NO count at
+// its exit ends clean on the paced form only once nothing is held and nothing more came for this long
+const END_ANSWER_MS = 10000, UNCOUNTED_QUIET_MS = 2000;
 // B-c632 (r1): the clients holding an open fold — said at the process's exit (a restart inside the hour keeps its count)
 const _OPEN_FOLDS = new Set();
 process.on('exit', () => { for (const dm of [..._OPEN_FOLDS]) { try { dm._foldEndAll(); } catch { } } });
@@ -908,7 +911,7 @@ class DeviceManager {
    *  (`human:` / `agent:` / `job:` / `system:`) — or it is refused HERE, in-process, `act_without_by`, logged and NEVER sent;
    *  every act that IS sent is ONE audit line (op, by, summary, ok / code, the redacted output head, ms). `audit: false` =
    *  the caller writes the line itself (a stream's line is written at its end — `_streamOp`). */
-  async _request(payload, { audit = true, consent = false, asked, on = null } = {}) {
+  async _request(payload, { audit = true, consent = false, asked, on = null, bound = 0 } = {}) {   // `bound` (r10878 (3) P3): the hub's own wait, never sent
     const act = DA.needsBy(payload);
     if (act && !DA.validBy(payload.by)) return this._refuseAct(payload);
     // r10878 (2): `on` = the link this request belongs to (a stream's own): sent on THAT link only — never on a newer link, never a new
@@ -918,6 +921,7 @@ class DeviceManager {
     // sent. `asked` = the caller judged it already (a stream's request, a write-stream's open)
     const facts = asked !== undefined ? asked : act && DA.auditable(payload) ? await this._gate(payload, { consent }) : null;
     const conn = await this.connect();
+    if (on && conn !== on) return Promise.reject(Object.assign(new Error(`${payload.op}: its link changed while it waited — not sent`), { code: 'link-gone', op: payload.op }));   // r10878 (3) P4: the same test after the connect — a fact, not an order of awaits
     const noFlag = this._policyError(conn, payload, true); if (noFlag) return Promise.reject(gateRefusal(noFlag)); // lane device-allow-flags: never travels (r11: marked so)
     const id = conn.nextId++;
     const line = audit && act && DA.auditable(payload);
@@ -941,7 +945,7 @@ class DeviceManager {
         if (e && e.code === 'control-line-too-large' && !e.params) e.params = { op: payload.op, size: AC.sizeOf(e.bytes), cap: AC.sizeOf(e.cap) };   // r310 (3): worded by code on the page
         return reject(e && e.code ? e : Object.assign(new Error(`${payload.op}: not sent — ${(e && e.message) || e}`), { code: 'request-not-sent', op: payload.op }));
       }
-      setTimeout(() => { if (conn.pending.delete(id)) { if (line) this._act(payload, { ok: false, code: 'timeout', ms: Date.now() - t0, ...askFacts(facts) }); reject(Object.assign(new Error(payload.op + ' timeout'), { code: 'request-timeout', timedOut: true })); } }, payload.waitMs || payload.timeoutMs || 30000);   // B-1754's follow (r5954 (b)): the request went out and no answer came — a fact by its code
+      setTimeout(() => { if (conn.pending.delete(id)) { if (line) this._act(payload, { ok: false, code: 'timeout', ms: Date.now() - t0, ...askFacts(facts) }); reject(Object.assign(new Error(payload.op + ' timeout'), { code: 'request-timeout', timedOut: true })); } }, bound || payload.waitMs || payload.timeoutMs || 30000);   // B-1754's follow (r5954 (b)): the request went out and no answer came — a fact by its code
     });
   }
   /** lane lg-remote-hardening (B-7f0b D8): the agent refused one of its OWN pushes by name (over the line's bound) — said in the
@@ -1591,6 +1595,14 @@ class DeviceManager {
     let exitR;
     const done = new Promise((r) => { exitR = r; });
     let received = 0, exitMsg = null, stall = null, settled = false, onAbort = null;
+    // r10878 (2)/(3): the caller's end — wanted, asked. P5: EVERY wanted end is answered ONCE: its agent's own answer, or «not-opened».
+    // One wanted while the open is out is decided by the open's own answer (opened: asked, even after the stream settled — the machine
+    // may have opened it late; the open's bound passed: asked all the same; refused: «not-opened»). ONE RULE AT BOTH EXITS OF THE OPEN
+    // (主开发 r11443): an end is wanted when it was asked for (a bound, an abort heard) OR the caller's signal stands aborted — an abort
+    // that came after a settle found no listener left, and is read here
+    let acked = false, endWanted = false, endAsked = false;
+    const wantedNow = () => endWanted || !!(signal && signal.aborted);
+    const told = (a) => { try { if (onEnd) onEnd(a); } catch { } };
     let held = 0, clock = null;   // B-a1c5: the paced form's bytes not yet credited back, and its one clock
     const settle = (extra) => {
       if (settled) return; settled = true;
@@ -1603,6 +1615,11 @@ class DeviceManager {
     };
     const check = () => {
       if (!exitMsg) return;
+      if (typeof exitMsg.sent !== 'number' && paced) {   // r10878 (3) N2: NO count at its exit — clean only once nothing is held and nothing more came for a quiet spell
+        clearTimeout(stall); if (held > 0) return;
+        clearTimeout(clock);   // the exit said: the quiet spell is the one clock now (the silence's own, as long or shorter, would win the race)
+        stall = setTimeout(() => settle({ uncounted: true }), Math.min(UNCOUNTED_QUIET_MS, paced.silenceMs)); return;
+      }
       if (typeof exitMsg.sent !== 'number' || received >= exitMsg.sent) return settle();
       if (paced && held > 0) { clearTimeout(stall); return; }   // B-a1c5: the tail waits on the hub's own credit, not the machine
       clearTimeout(stall); stall = setTimeout(() => settle({ truncated: true }), paced ? Math.min(15000, paced.silenceMs) : 15000);   // B-a1c5: never longer than the silence bound
@@ -1611,10 +1628,12 @@ class DeviceManager {
       if (!paced || settled) return;
       clearTimeout(clock);
       clock = held === 0
-        ? setTimeout(() => settle({ error: `the machine sent nothing for ${Math.round(paced.silenceMs / 1000)} s`, silent: true }), paced.silenceMs)
-        : setTimeout(() => settle({ error: `the reply took nothing for ${Math.round(paced.takerMs / 1000)} s`, untaken: true }), paced.takerMs);
+        ? setTimeout(() => atBound({ error: `the machine sent nothing for ${Math.round(paced.silenceMs / 1000)} s`, silent: true }), paced.silenceMs)
+        : setTimeout(() => atBound({ error: `the reply took nothing for ${Math.round(paced.takerMs / 1000)} s`, untaken: true }), paced.takerMs);
       if (clock.unref) clock.unref();
     };
+    // r10878 (3): AT A BOUND the caller that handed an end has it asked first (the silence, the taker's), then the stream settles
+    const atBound = (extra) => { if (signal && !endAsked) { endWanted = true; if (acked) endIt(); } settle(extra); };
     const give = (n) => { if (settled) return; held -= n; try { conn.mux.credit(chan, n); } catch { } pace(); check(); };   // taken: credited back
     const take = (b) => {
       const was = held; held += b.length;
@@ -1626,15 +1645,12 @@ class DeviceManager {
     // r10878 (2): THE CALLER's END of this stream (`signal`, an AbortSignal) — asked ONCE, on THIS stream's own link only (a
     // channel number on a newer link names another stream), of an agent that states the word only (an unknown op HANGS: never
     // asked); its answer goes to `onEnd` ({ ended, why }). The stream itself still settles by its own stream-exit.
-    let acked = false, endWanted = false, endAsked = false;
-    const endIt = () => {
-      if (endAsked) return; endAsked = true;
-      const told = (a) => { try { if (onEnd) onEnd(a); } catch { } };
-      if (settled) return told({ ended: false, why: 'settled' });
+    const askEnd = () => {
       if (!conn.info?.capabilities?.includes?.('run-stream-end')) return told({ ended: false, why: 'not-asked' });
-      this._request({ op: 'run-stream-end', chan, timeoutMs: 10000 }, { audit: false, on: conn })
+      this._request({ op: 'run-stream-end', chan }, { audit: false, on: conn, bound: END_ANSWER_MS })
         .then((m) => told({ ended: !!(m && m.ended), why: (m && m.why) || null }), (e) => told({ ended: false, why: (e && e.code) || 'error' }));
     };
+    const endIt = () => { if (endAsked) return; endAsked = true; askEnd(); };   // reached before any settle (the abort heard, a bound)
     onAbort = () => { if (settled) return; endWanted = true; if (acked) endIt(); };
     if (signal) signal.addEventListener('abort', onAbort, { once: true });
     conn.sessions.set(chan, {
@@ -1659,9 +1675,11 @@ class DeviceManager {
     pace();   // B-a1c5: the paced form's silence clock from the ask (a machine that never answers is silent)
     let ack;
     try { ack = await this._request({ ...req, chan }, { audit: false, asked }); }
-    catch (e) { settled = true; clearTimeout(deadline); clearTimeout(clock); conn.sessions.delete(chan); if (signal) signal.removeEventListener('abort', onAbort); if (line) this._act(req, { ok: false, code: (e && e.code) || 'error', ms: Date.now() - t0, ...askFacts(asked) }); throw e; }
-    if (ack.error) { settled = true; clearTimeout(deadline); clearTimeout(clock); conn.sessions.delete(chan); if (signal) signal.removeEventListener('abort', onAbort); clearTimeout(stall); if (line) this._act(req, { ok: false, code: ack.code || 'error', ms: Date.now() - t0, ...askFacts(asked) }); throw new Error(ack.error); }
-    acked = true; if (endWanted) endIt();   // r10878 (2): an end asked while the stream was being opened is asked now
+    // r10878 (3) P5: an open that timed out while the agent opened it late still has its wanted end asked, on that link, of that channel;
+    // an open that failed otherwise tells a wanted end «not-opened»
+    catch (e) { settled = true; clearTimeout(deadline); clearTimeout(clock); conn.sessions.delete(chan); if (signal) signal.removeEventListener('abort', onAbort); if (signal && wantedNow() && !endAsked) { endAsked = true; if (e && e.code === 'request-timeout') askEnd(); else told({ ended: false, why: 'not-opened' }); } if (line) this._act(req, { ok: false, code: (e && e.code) || 'error', ms: Date.now() - t0, ...askFacts(asked) }); throw e; }
+    if (ack.error) { settled = true; clearTimeout(deadline); clearTimeout(clock); conn.sessions.delete(chan); if (signal) signal.removeEventListener('abort', onAbort); if (signal && wantedNow() && !endAsked) { endAsked = true; told({ ended: false, why: 'not-opened' }); } clearTimeout(stall); if (line) this._act(req, { ok: false, code: ack.code || 'error', ms: Date.now() - t0, ...askFacts(asked) }); throw new Error(ack.error); }
+    acked = true; if (signal && wantedNow() && !endAsked) { endAsked = true; askEnd(); }   // r10878 (2)/(3): an end wanted while it was being opened is asked now — even past a settle (the one rule)
     return done;
   }
   /** R4 `usage.scan`: run the daemon's BUNDLED ledger walker (no per-harvest

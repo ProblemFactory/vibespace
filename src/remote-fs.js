@@ -39,6 +39,17 @@ const WIN_CHUNK = 4 * 1024 * 1024; // one read-range per chunk (the agent's own 
 // here and one paused program there, a reply that closed is not held at all, and a pause for a meal is longer than ten minutes (the
 // release let a short file's preview be resumed at any time). A suite shortens both through an instance's _dialBounds, never by a real wait.
 const DIAL_BOUNDS = Object.freeze({ silenceMs: 120000, takerMs: 1800000 });
+/** r10878 (3) N4 / N3: ONE wait for a reply's drain — its 'drain' and 'close' listeners laid as ONE pair, taken off TOGETHER whichever
+ *  comes first (a typed, compressed reply never keeps one behind); `ms` bounds it (the taker's bound). → 'drain' | 'close' | 'bound' */
+function drainOf(res, ms = 0) {
+  return new Promise((ok) => {
+    let t = null;
+    const end = (why) => { res.off('drain', onDrain); res.off('close', onClose); if (t) clearTimeout(t); ok(why); };
+    const onDrain = () => end('drain'), onClose = () => end('close');
+    res.on('drain', onDrain); res.on('close', onClose);
+    if (ms > 0) { t = setTimeout(() => end('bound'), ms); if (t.unref) t.unref(); }
+  });
+}
 /** The words for a Windows agent that predates `fs-portable` — the sentence lane device-upgrade-stuck says for commands. */
 function filesOutdatedText(machine, agentVersion) {
   return `this machine's agent is ${agentVersionOf(agentVersion) || 'an older version'}, too old to browse files on Windows — ${reinstallStep(machine)}`;
@@ -205,7 +216,7 @@ class RemoteFs {
     return this._shSeen.get(info);
   }
   /** A Windows agent's file → an HTTP response over read-range (no `cat` there). Same contract as _devStreamTo. */
-  async _winStreamTo(dm, filePath, res, { beforeBody = null } = {}) {
+  async _winStreamTo(dm, filePath, res, { beforeBody = null, who = null } = {}) {
     const name = () => { if (beforeBody && !res.headersSent) { try { beforeBody(); } catch { } } };
     let gone = false; res.on('close', () => { gone = true; });
     let st;
@@ -218,7 +229,10 @@ class RemoteFs {
         if (rr.counted === false) counted = false;
         if (!rr.data.length) break;
         name();
-        if (!res.write(rr.data)) await new Promise((r) => { res.once('drain', r); res.once('close', r); });
+        if (!res.write(rr.data)) {   // r10878 (3) N3 / N4: ONE wait for its drain (a pair, taken off together), bounded by the taker's clock
+          const takerMs = (this._dialBounds || DIAL_BOUNDS).takerMs;
+          if ((await drainOf(res, takerMs)) === 'bound') { console.warn(`[remote-fs] a download from ${who || 'a Windows machine'} was ended: the reply took nothing for ${Math.round(takerMs / 1000)} s — its reply was destroyed`); try { res.destroy(new Error('the reply took nothing')); } catch { } return; }
+        }
         pos += rr.data.length;
       }
       // r7308 (the short-read law, lane card-door-in-chat): a download is the whole file or it ENDS UNFINISHED (destroyed, never a
@@ -700,7 +714,7 @@ class RemoteFs {
     // the request was never answered (viewer/download hung forever, review
     // finding). Stream over the device link instead.
     if (this._host(id)?.transport === 'dial') {
-      this._win(id).then((w) => (w ? this._winStreamTo(w, filePath, res, { beforeBody: nameIt }) // lane windows-device-fs: no `cat` there
+      this._win(id).then((w) => (w ? this._winStreamTo(w, filePath, res, { beforeBody: nameIt, who: this._host(id)?.name || id }) // lane windows-device-fs: no `cat` there
         : this._devStreamTo(id, 'cat', [filePath], res, { notFoundOnFail: true, beforeBody: nameIt })),
       (e) => { if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(e.status || 502).json({ error: e.message }); } });
       return;
@@ -719,11 +733,13 @@ class RemoteFs {
     const zipName = contentDisposition((base || 'archive') + '.zip', 'attachment'); // both forms, ASCII (a CJK folder name threw here)
     if (zipName) res.setHeader('Content-Disposition', zipName);
     if (this._host(id)?.transport === 'dial') {
-      this._win(id, 'zip').then(() => this._devStreamTo(id, 'sh', ['-c', `cd ${shq(parent)} && zip -r - ${shq(base)}`], res, { notFoundOnFail: true, zip: { base: base || 'archive', notice } }),
+      // r10878 (3): the handle the agent holds IS the zip (`exec`), and the folder's name is never read as an option («./» before it: a
+      // leading dash, a space or a quote reaches zip as a path)
+      this._win(id, 'zip').then(() => this._devStreamTo(id, 'sh', ['-c', `cd ${shq(parent)} && exec zip -r - ${shq('./' + base)}`], res, { notFoundOnFail: true, zip: { base: base || 'archive', notice } }),
         (e) => { if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(e.status || 502).json({ error: e.message }); } }); // a Windows machine: refused by name
       return;
     }
-    this._streamChild(this._spawn(id, `cd ${shq(parent)} && zip -r - ${shq(base)}`), res, { zip: { base: base || 'archive', notice } });
+    this._streamChild(this._spawn(id, `cd ${shq(parent)} && exec zip -r - ${shq('./' + base)}`), res, { zip: { base: base || 'archive', notice } });   // r10878 (3): the same command law
   }
 
   // A spawned command's stdout → an HTTP response (the ssh downloads). The
@@ -771,6 +787,16 @@ class RemoteFs {
   // Same contract as _streamChild: `beforeBody` before the first byte (or at a
   // successful empty end); a failure before any byte withdraws the caller's
   // name + type (404 when notFoundOnFail, else 502) — never a named empty file.
+  /** r10878 (3) P1: the end's answer for a machine's archive, said ONCE in the journal — in every case but «ended» the program runs on */
+  _saidEnd(id, a) {
+    const who = this._host(id)?.name || id, why = (a && a.why) || 'no answer';
+    if (a && a.ended) { console.warn(`[remote-fs] the archive program on ${who} was ended`); return; }
+    if (why === 'not-opened') { console.warn(`[remote-fs] the archive program on ${who} was not ended: its open failed, so the hub holds no stream of it to end`); return; }   // P5
+    const words = why === 'not-asked' ? 'its agent is older and cannot be asked (what it still sends is taken and dropped)'
+      : why === 'link-gone' ? 'its link is gone (the agent keeps the program running into its own bounded log)'
+      : why === 'request-timeout' ? 'no answer in time' : why;
+    console.warn(`[remote-fs] the archive program on ${who} was not ended (${words}): it runs on to its own end`);
+  }
   async _devStreamTo(id, cmd, args, res, { notFoundOnFail = false, beforeBody = null, zip = null } = {}) {
     const name = () => { if (beforeBody && !res.headersSent) { try { beforeBody(); } catch { } } };
     const unname = () => { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); };
@@ -780,22 +806,29 @@ class RemoteFs {
       // B-a1c5 (主开发 r11053) L2: the reply PACES the machine (the client's paced form) — a piece is taken when the reply's write
       // answers true, else at its drain (one wait for the pieces behind it); L3: a reply that has closed holds nothing — nothing is
       // written after the close, what still arrives is taken at once (credited and dropped) until the program's end or a bound
-      let wrote = false, gone = false, drained = null;
-      res.once('close', () => { gone = true; });
+      // r10878 (3): ONLY THE ZIP HANDS AN END — asked at the reply's close before the stream's own end (the person left, or the cut);
+      // the client asks it at its own bounds (the silence, the taker's). Its answer is said once (_saidEnd)
+      let wrote = false, gone = false, drained = null, streamDone = false;
+      const ac = zip ? new AbortController() : null;
+      res.once('close', () => { gone = true; if (ac && !streamDone) ac.abort(); });
       const take = (b) => {
         if (gone || res.destroyed) return true;
         if (!wrote) name(); wrote = true;
         let fit = true; try { fit = res.write(b); } catch { return true; }
         if (fit) return true;
-        return drained || (drained = new Promise((ok) => { const go = () => { drained = null; res.off('drain', go); res.off('close', go); ok(); }; res.on('drain', go); res.on('close', go); }));
+        return drained || (drained = drainOf(res).then(() => { drained = null; }));   // r10878 (3) N4: one wait, its pair laid once and taken off together
       };
-      const r = await dm.runStream(cmd, args, { paced: { take, ...(this._dialBounds || DIAL_BOUNDS) }, by: this._actBy });
+      const r = await dm.runStream(cmd, args, { paced: { take, ...(this._dialBounds || DIAL_BOUNDS) }, by: this._actBy, ...(ac ? { signal: ac.signal, onEnd: (a) => this._saidEnd(id, a) } : {}) });
+      streamDone = true;
       // L1: the reply ends clean ONLY on the program's own clean end with every byte it sent received (exit 0, no error word, no short
       // count; a zip's 18 is a FINISHED archive, the program's own law, r10638, its left-out notice below). Any other end — the clock, a lost link, a short count,
       // silence, a reply that took nothing, a program that failed — with NO byte written is the door's refusal by name (its «not found»
       // where the caller asked for it, else its other refusal: never a named empty file, r11070 (b)); after a byte it DESTROYS the reply
       const clean = !r.error && !r.truncated && (r.code === 0 || (zip && r.code === 18));
-      if (!clean && !wrote && !res.headersSent) { unname(); return notFoundOnFail ? res.status(404).end() : res.status(502).json({ error: r.error || `the program ended with ${r.code}` }); }
+      // r10878 (3) N1: «not found» only where the PROGRAM found no file (it ended non-zero, no error word, nothing cut short); a link
+      // lost, a machine silent or a short count before the first byte says what happened
+      const foundNone = !r.error && !r.truncated && r.code != null && r.code !== 0;
+      if (!clean && !wrote && !res.headersSent) { unname(); return notFoundOnFail && foundNone ? res.status(404).end() : res.status(502).json({ error: r.error || (r.truncated ? 'the transfer was cut short before its first byte' : `the program ended with ${r.code}`) }); }
       if (!clean && wrote) {
         if (r.untaken) console.warn(`[remote-fs] a download from ${this._host(id)?.name || id} was ended: ${r.error} — its reply was destroyed`);   // L5, said once
         try { res.destroy(new Error(r.error || `the program ended with ${r.code}`)); } catch { }

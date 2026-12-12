@@ -10,11 +10,15 @@
 // client. Each leg has its red: a copy of the product with ONE named edit (scripts/mutant-copy.mjs). The bounds are shortened by
 // the instance's _dialBounds seam (400 ms of silence, 1.5 s untaken), never a real wait of minutes. The real agent, a file larger
 // than several windows through the real door: scripts/test-dial-download-real.mjs (heavy).
+// r10878 (3) (主开发 r11240, r11443): ONLY THE ZIP HANDS AN END — asked at the reply's close and at the client's bounds, its answer said
+// once in the journal; N1 «not found» only where the program found nothing; N3 the Windows road's drain bounded by the taker's clock;
+// N4 one drain wait at a time, its listeners taken off together; the zip command law run with a REAL zip on both roads.
 // Run: node scripts/test-dial-download.mjs
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import { anchored, scratch } from './scratch.mjs';   // FIRST after node's own (§113)
 import { checker } from './lib/check.mjs';
@@ -39,8 +43,9 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const rfsCopy = (from, to, tag) => MUT.load(RFS, anchored(rfsText, from, to, tag), tag).RemoteFs;
 const cliCopy = (edits, tag) => { let t = cliText; for (const [from, to] of edits) t = anchored(t, from, to, tag); return MUT.load(CLI, t, tag).DeviceManager; };
 const RED_L1 = rfsCopy('if (!clean && wrote) {', 'if (false) {', 'L1-clean-end');
-const RED_EMPTY = rfsCopy("if (!clean && !wrote && !res.headersSent) { unname(); return notFoundOnFail ? res.status(404).end() : res.status(502).json({ error: r.error || `the program ended with ${r.code}` }); }", 'if (r.code !== 0 && !wrote && notFoundOnFail && !res.headersSent) { unname(); return res.status(404).end(); }', 'b-named-empty');
-const RED_L2 = rfsCopy('{ paced: { take, ...(this._dialBounds || DIAL_BOUNDS) }, by: this._actBy }', '{ onData: (b) => { take(b); }, by: this._actBy }', 'L2-unpaced');
+const N1_LINE = "if (!clean && !wrote && !res.headersSent) { unname(); return notFoundOnFail && foundNone ? res.status(404).end() : res.status(502).json({ error: r.error || (r.truncated ? 'the transfer was cut short before its first byte' : `the program ended with ${r.code}`) }); }";
+const RED_EMPTY = rfsCopy(N1_LINE, 'if (r.code !== 0 && !wrote && notFoundOnFail && !res.headersSent) { unname(); return res.status(404).end(); }', 'b-named-empty');
+const RED_L2 = rfsCopy('{ paced: { take, ...(this._dialBounds || DIAL_BOUNDS) }, by: this._actBy,', '{ onData: (b) => { take(b); }, by: this._actBy,', 'L2-unpaced');
 const RED_L3 = rfsCopy('if (gone || res.destroyed) return true;', 'if (false) return true;', 'L3-writes-after-close');
 const RED_L4 = cliCopy([['const deadline = paced ? null : setTimeout(', 'const deadline = setTimeout('], ['async _streamOp(req, { onData, timeoutMs = 120000,', 'async _streamOp(req, { onData, timeoutMs = 1000,']], 'L4-clock-from-start');
 const RED_L5A = cliCopy([['clock = held === 0\n', 'clock = true\n']], 'L5-pause-is-silence');
@@ -51,12 +56,26 @@ const RED_T2 = cliCopy([["      if (paced && held > 0) { clearTimeout(stall); re
 // (r10638's zip law with B-a1c5 L1 for every transfer) cut whole
 const RED_T4 = rfsCopy("      if (wrote && code !== 0) {   // r10638 / B-a1c5 L1: after its first byte, by the program's own law — for EVERY transfer\n        if (zip && code === 18 && !signal) { res.end(); if (typeof zip.notice === 'function') { try { zip.notice(zip.base, said.leftOut()); } catch { } } return; }   // a zip's FINISHED archive with files left out: delivered, the person told\n        try { res.destroy(); } catch { }   // a link that dropped (ssh's own 255), a signal, a cat that failed, any other end: a cut\n        return;\n      }\n", '', 'T4-ssh-clean-end');
 
+// r10878 (3) N1: the release's line — «not found» for ANY end before the first byte (a lost link, silence, a short count)
+const RED_N1 = rfsCopy(N1_LINE, 'if (!clean && !wrote && !res.headersSent) { unname(); return notFoundOnFail ? res.status(404).end() : res.status(502).json({ error: r.error || `the program ended with ${r.code}` }); }', 'N1-any-end-not-found');
+// r10878 (3) P1: the reply's close asks no end (the release: the program ran on after the person left)
+const RED_ZIPEND = rfsCopy("res.once('close', () => { gone = true; if (ac && !streamDone) ac.abort(); });", "res.once('close', () => { gone = true; });", 'P1-no-end-at-close');
+// r10878 (3) P2: every door hands an end (a file's cat ended too)
+const RED_ONLYZIP = rfsCopy('const ac = zip ? new AbortController() : null;', 'const ac = new AbortController();', 'P2-every-door-ends');
+// r10878 (3) N4: the drain wait's close listener left behind (the Windows road's release form: «res.once('close')» at every wait, never taken off)
+const RED_N4 = rfsCopy("const end = (why) => { res.off('drain', onDrain); res.off('close', onClose); if (t) clearTimeout(t); ok(why); };", "const end = (why) => { res.off('drain', onDrain); if (t) clearTimeout(t); ok(why); };", 'N4-close-left');
+// r10878 (3) N3: the Windows road's drain with no bound (the release: a reply that takes nothing holds the download for good)
+const RED_N3 = rfsCopy("if ((await drainOf(res, takerMs)) === 'bound')", "if ((await drainOf(res)) === 'bound')", 'N3-no-taker-bound');
+// r10878 (3) (a): the folder's name handed to zip without «./» (read as an option when it leads with a dash) — each road
+const RED_ZLAW_DIAL = rfsCopy("['-c', `cd ${shq(parent)} && exec zip -r - ${shq('./' + base)}`]", "['-c', `cd ${shq(parent)} && exec zip -r - ${shq(base)}`]", 'zip-law-dial');
+const RED_ZLAW_SSH = rfsCopy("this._spawn(id, `cd ${shq(parent)} && exec zip -r - ${shq('./' + base)}`)", "this._spawn(id, `cd ${shq(parent)} && exec zip -r - ${shq(base)}`)", 'zip-law-ssh');
+
 // ── the stand-in link and machine ──
 // steps: each an async ({ send, exit, lose, st }) → … ; the machine sends only while its window is open
-function standIn(DM, steps) {
+function standIn(DM, steps, { caps = [] } = {}) {
   const dm = new DM({ dataDir: root, bundlePath: path.join(root, 'no-bundle.js'), version: '0', log: () => { } });
-  const conn = { nextId: 1, nextChan: 1, pending: new Map(), sessions: new Map(), info: { capabilities: [], platform: 'linux', posixShells: ['sh'], daemonVersion: '0' } };
-  const st = { sent: 0, credited: 0, maxHeld: 0, bytes: [], ran: null, asked: [] };
+  const conn = { nextId: 1, nextChan: 1, pending: new Map(), sessions: new Map(), info: { capabilities: caps, platform: 'linux', posixShells: ['sh'], daemonVersion: '0' } };
+  const st = { sent: 0, credited: 0, maxHeld: 0, bytes: [], ran: null, asked: [], endAsked: [], stop: false };
   let win = WINDOW, wake = null;
   const deliver = (chan, buf) => {   // the link's router, as src/agentd/client.js connect() writes it (mux.onData)
     const s = conn.sessions.get(chan);
@@ -68,6 +87,12 @@ function standIn(DM, steps) {
       const r = conn.pending.get(m.id);
       if (r) conn.pending.delete(m.id);
       if (m.op === 'run-stream') { st.asked.push({ cmd: m.cmd, args: m.args }); r?.({ id: m.id }); st.ran = run(m.chan); return; }
+      if (m.op === 'run-stream-end') {   // r10878 (3): the agent's end — its program ended by the signal, its exit said with what it sent
+        st.endAsked.push(m.chan); st.stop = true; r?.({ id: m.id, ended: true });
+        if (wake) { const w = wake; wake = null; w(); }
+        setImmediate(() => conn.sessions.get(m.chan)?.onExitMsg?.({ code: 143, signal: 'SIGTERM', error: 'the program was ended by SIGTERM', sent: st.sent }));
+        return;
+      }
       r?.({ id: m.id, ok: true });
     }),
     data: () => true, closeChan: () => { },
@@ -75,8 +100,9 @@ function standIn(DM, steps) {
   };
   dm.connect = async () => conn; dm._conn = conn;
   const send = async (chan, n, { gapMs = 0, piece = PIECE } = {}) => {
-    for (let left = n; left > 0;) {
-      while (win <= 0) await new Promise((r) => { wake = r; });
+    for (let left = n; left > 0 && !st.stop;) {
+      while (win <= 0 && !st.stop) await new Promise((r) => { wake = r; });
+      if (st.stop) break;
       const k = Math.min(piece, left, win), b = crypto.randomBytes(k);
       st.bytes.push(b); win -= k; st.sent += k; left -= k;
       st.maxHeld = Math.max(st.maxHeld, st.sent - st.credited);
@@ -90,7 +116,7 @@ function standIn(DM, steps) {
       exit: (m = {}) => conn.sessions.get(chan)?.onExitMsg?.({ code: 0, sent: st.sent, ...(typeof m === 'function' ? m(st) : m) }),
       lose: () => conn.sessions.get(chan)?.onClose?.(),
     };
-    for (const step of steps) await step(ctl);
+    for (const step of steps) { if (st.stop) break; await step(ctl); }
   }
   return { dm, conn, st };
 }
@@ -102,8 +128,8 @@ const HANG = () => () => new Promise(() => { });
 const OWED = (n) => async (c) => { const p = c.send(n); while (!c.blocked()) { if (c.st.sent >= n) break; await new Promise((r) => setImmediate(r)); } c.exit({ sent: n }); await p; };
 
 // ── one door, one transfer: a real http server, the REAL RemoteFs over the stand-in, a real client ──
-async function transfer({ RemoteFs = REAL.RemoteFs, DM = REAL.DeviceManager, door = 'download', steps, pauseMs = 0, abortAfter = 0, waitMs = 6000, machine = 'm1', bounds = BOUNDS }) {
-  const m = standIn(DM, steps);
+async function transfer({ RemoteFs = REAL.RemoteFs, DM = REAL.DeviceManager, door = 'download', steps, pauseMs = 0, abortAfter = 0, waitMs = 6000, machine = 'm1', bounds = BOUNDS, caps = [], zipPath = '/home/u/folder' }) {
+  const m = standIn(DM, steps, { caps });
   const hosts = { get: (id) => ({ id, name: machine, transport: 'dial' }), deviceBounded: async () => m.dm, dataPlaneOn: () => false };
   const rfs = new RemoteFs(hosts);
   rfs._dialBounds = bounds;
@@ -116,7 +142,7 @@ async function transfer({ RemoteFs = REAL.RemoteFs, DM = REAL.DeviceManager, doo
     res.on('error', () => { });   // a red copy's write into a closed reply is counted, never an uncaught error
     const w = res.write.bind(res);
     res.write = (...a) => { if (seen.closed) seen.writesAfterClose++; const r = w(...a); seen.maxOut = Math.max(seen.maxOut, res.writableLength); return r; };
-    if (door === 'zip') rfs.downloadZipTo('m1', '/home/u/folder', res);
+    if (door === 'zip') rfs.downloadZipTo('m1', zipPath, res);
     else rfs.downloadTo('m1', '/home/u/f.bin', res, door === 'download' ? { attachment: true } : {});
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -136,6 +162,63 @@ async function transfer({ RemoteFs = REAL.RemoteFs, DM = REAL.DeviceManager, doo
   server.close(); server.closeAllConnections?.();
   return { ...got, m, seen, whole: got.body.length === m.st.sent && sha(got.body) === sha(Buffer.concat(m.st.bytes)) };
 }
+
+// r10878 (3) N4 / N3: a reply stood in by an emitter that answers every write «full» — its drain at the next turn (N4), or never (N3);
+// the listeners on it counted at every write
+function fakeReply({ drains = true } = {}) {
+  const r = new EventEmitter(); r.setMaxListeners(0);
+  Object.assign(r, { headersSent: false, destroyed: false, writes: 0, maxClose: 0, maxDrain: 0, ended: false, statusCode: 200,
+    setHeader() { }, removeHeader() { }, status(c) { r.statusCode = c; return r; }, json() { r.headersSent = true; r.ended = true; return r; },
+    write() { r.headersSent = true; r.writes++; r.maxClose = Math.max(r.maxClose, r.listenerCount('close')); r.maxDrain = Math.max(r.maxDrain, r.listenerCount('drain')); if (drains) setImmediate(() => r.emit('drain')); return false; },
+    end() { r.ended = true; r.headersSent = true; },
+    destroy() { if (r.destroyed) return; r.destroyed = true; setImmediate(() => r.emit('close')); } });
+  return r;
+}
+// N4: 4 MiB into a reply that is full at every write (a wait at every piece) — the paired machine's road, and the Windows road (its
+// read-range answering 64 KiB a read, as an agent may answer less than asked)
+async function n4Run(RemoteFs, road = 'dial') {
+  const res = fakeReply();
+  if (road === 'win') {
+    const rfs = new RemoteFs({ get: (id) => ({ id, name: 'w-n4', transport: 'dial' }), dataPlaneOn: () => false });
+    rfs._dialBounds = BOUNDS;
+    const dm = { fsStat: async () => ({ stat: { size: 4 * 1048576, isDir: false } }), fsReadRange: async (p, pos, len) => ({ data: Buffer.alloc(Math.min(len, PIECE)), counted: true }) };
+    await rfs._winStreamTo(dm, '/f.bin', res, { who: 'w-n4' });
+    return { res };
+  }
+  const m = standIn(REAL.DeviceManager, [SEND(4 * 1048576), EXIT({ code: 0 })]);
+  const rfs = new RemoteFs({ get: (id) => ({ id, name: 'm-n4', transport: 'dial' }), deviceBounded: async () => m.dm, dataPlaneOn: () => false });
+  rfs._dialBounds = BOUNDS;
+  await rfs._devStreamTo('m1', 'cat', ['/home/u/f.bin'], res, { notFoundOnFail: true });
+  return { res, m };
+}
+// N3: a Windows machine's 12 MiB file into a reply that never drains — its taker's bound 0.5 s, judged at 2.5 s (5×)
+async function n3Run(RemoteFs) {
+  const rfs = new RemoteFs({ get: (id) => ({ id, name: 'w-past', transport: 'dial' }), dataPlaneOn: () => false });
+  rfs._dialBounds = { silenceMs: 400, takerMs: 500 };
+  const dm = { fsStat: async () => ({ stat: { size: 12 * 1048576, isDir: false } }), fsReadRange: async (p, pos, len) => ({ data: Buffer.alloc(len), counted: true }) };
+  const res = fakeReply({ drains: false });
+  const out = await Promise.race([rfs._winStreamTo(dm, '/f.bin', res, { who: 'w-past' }).then(() => 'returned'), sleep(2500).then(() => 'still held')]);
+  return { out, res };
+}
+/** a zip's entry names, read from its central directory (no unzip needed) → [names] | null (no archive). The end record's count and
+ *  offset first; where they do not lead to the directory (a zip64 end), every central header found in the archive's bytes */
+function zipNames(b) {
+  if (!b || b.length < 22 || b.subarray(0, 2).toString() !== 'PK') return null;
+  const at = (q) => (q + 46 <= b.length && b.readUInt32LE(q) === 0x02014b50 ? b.readUInt16LE(q + 28) : -1);
+  const nameAt = (q) => b.subarray(q + 46, q + 46 + b.readUInt16LE(q + 28)).toString('utf8');
+  let e = b.length - 22; while (e >= 0 && b.readUInt32LE(e) !== 0x06054b50) e--;
+  if (e >= 0) {
+    const names = [], count = b.readUInt16LE(e + 10); let q = b.readUInt32LE(e + 16);
+    for (let i = 0; i < count && at(q) >= 0; i++) { names.push(nameAt(q)); q += 46 + b.readUInt16LE(q + 28) + b.readUInt16LE(q + 30) + b.readUInt16LE(q + 32); }
+    if (count > 0 && names.length === count) return names;
+  }
+  const found = [];
+  for (let q = b.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])); q >= 0; q = b.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), q + 4)) if (at(q) >= 0) found.push(nameAt(q));
+  return found.length ? found : null;
+}
+// (a): a folder whose name leads with a dash and holds a space and a quote
+const ZROOT = path.join(root, 'zip-law'), ZNAME = "-x a'b";
+fs.mkdirSync(path.join(ZROOT, ZNAME), { recursive: true }); fs.writeFileSync(path.join(ZROOT, ZNAME, 'inner.txt'), 'the law\n');
 
 const DOORS = ['download', 'raw', 'zip'];
 const CUTS = {
@@ -172,6 +255,23 @@ const RUN = {
   owed: transfer({ steps: [OWED(16 * 1048576)], pauseMs: 1500, waitMs: 20000, bounds: B_OWED }), owedRed: transfer({ DM: RED_T2, steps: [OWED(16 * 1048576)], pauseMs: 1500, waitMs: 20000, bounds: B_OWED }),
   // r11122 T5: an exit with NO count (an agent older than the count), every byte sent, the reader paused: what the paced form does today
   noCount: transfer({ steps: [SEND(3 * PIECE), EXIT({ sent: undefined })], pauseMs: 600, waitMs: 20000, bounds: B_PAUSE }),
+  // r10878 (3) N1: the link lost before the first byte — RED: the release's line (any such end «not found»)
+  lostFirst: transfer({ door: 'download', steps: [LOSE()] }), lostFirstRed: transfer({ RemoteFs: RED_N1, door: 'download', steps: [LOSE()] }),
+  // r10878 (3) P1 / P2: the person leaves a zip — its end asked at the reply's close; a file's download hands none; an older agent is
+  // never asked; the client's own bound asks it; a zip that ended asks nothing
+  zipEnd: transfer({ door: 'zip', caps: ['run-stream-end'], steps: STEPS2, abortAfter: 2 * PIECE, machine: 'm-zipend' }),
+  zipEndRed: transfer({ RemoteFs: RED_ZIPEND, door: 'zip', caps: ['run-stream-end'], steps: STEPS2, abortAfter: 2 * PIECE, machine: 'm-zipend-red' }),
+  dlNoEnd: transfer({ door: 'download', caps: ['run-stream-end'], steps: STEPS2, abortAfter: 2 * PIECE, machine: 'm-dl' }),
+  dlNoEndRed: transfer({ RemoteFs: RED_ONLYZIP, door: 'download', caps: ['run-stream-end'], steps: STEPS2, abortAfter: 2 * PIECE, machine: 'm-dl-red' }),
+  zipOld: transfer({ door: 'zip', steps: STEPS2, abortAfter: 2 * PIECE, machine: 'm-zipold' }),
+  zipSilent: transfer({ door: 'zip', caps: ['run-stream-end'], steps: [SEND(3 * PIECE), HANG()], machine: 'm-zipsilent' }),
+  zipClean: transfer({ door: 'zip', caps: ['run-stream-end'], steps: [SEND(3 * PIECE + 9), EXIT({ code: 0 })], machine: 'm-zipclean' }),
+  // r10878 (3) N4 / N3 (each with its red copy)
+  n4: n4Run(REAL.RemoteFs), n4Red: n4Run(RED_N4), n4Win: n4Run(REAL.RemoteFs, 'win'), n4WinRed: n4Run(RED_N4, 'win'),
+  n3: n3Run(REAL.RemoteFs), n3Red: n3Run(RED_N3),
+  // r10878 (3) (a): the paired machine's zip command for that folder (run below with a real zip)
+  zipLaw: transfer({ door: 'zip', zipPath: path.join(ZROOT, ZNAME), steps: [EXIT({ code: 0 })] }),
+  zipLawRed: transfer({ RemoteFs: RED_ZLAW_DIAL, door: 'zip', zipPath: path.join(ZROOT, ZNAME), steps: [EXIT({ code: 0 })] }),
 };
 let R;
 try { R = Object.fromEntries(await Promise.all(Object.entries(RUN).map(async ([k, p]) => [k, await p]))); }
@@ -186,7 +286,9 @@ ok(R.zip18.complete === true && R.zip18.whole, 'zip: its 18 (a FINISHED archive,
 ok(R.cat18.complete === false, 'a file\'s download: an 18 is no clean end there — destroyed', { complete: R.cat18.complete });
 ok(R.clean.complete === true && R.clean.whole, 'the program\'s own clean end, every byte it sent received: ended clean, whole, in order', { complete: R.clean.complete, whole: R.clean.whole });
 ok(R.none.status === 404, `before any byte the door answers its refusal as today (404, no name), got ${R.none.status}`);
-ok(R.emptyShort.status === 404 && R.emptyShort.body.length === 0, `r11070 (b): exit 0 with a short count and NOTHING received (a tail that never came) is the door's refusal (404), never a named empty file — got ${R.emptyShort.status}`);
+const errOf = (x) => { try { return JSON.parse(x.body.toString()).error || ''; } catch { return ''; } };
+ok(R.emptyShort.status === 502 && !!errOf(R.emptyShort), `r11070 (b) with r10878 (3) N1: exit 0 with a short count and NOTHING received (a tail that never came) is a cut before the first byte — 502 with its words «${errOf(R.emptyShort)}», never «not found», never a named empty file — got ${R.emptyShort.status}`);
+ok(R.lostFirst.status === 502 && errOf(R.lostFirst) === 'device link lost' && R.lostFirstRed.status === 404, `N1: the link lost before the first byte says so (502 «${errOf(R.lostFirst)}») — RED (the release's line, a copy): «not found» (${R.lostFirstRed.status})`);
 ok(R.emptyShortRed.status === 200 && R.emptyShortRed.complete === true, `RED (b): the release's corner — a named EMPTY file answered 200, ended clean (got ${R.emptyShortRed.status})`);
 
 console.log('② L4 — A TRANSFER THAT MOVES IS NOT CUT, however long (RED: a clock from the start, the old belt at 1 s in a copy)');
@@ -221,7 +323,7 @@ console.log('⑤ L5 — THE BROWSER\'S PAUSE IS NOT THE MACHINE\'S SILENCE; a re
 console.log('⑤b r11122 T2 — THE TAIL\'s STALL IS NOT ARMED WHILE THE HUB HOLDS; T5 — AN EXIT WITH NO COUNT');
 ok(R.owed.whole && R.owed.complete === true && R.owed.m.st.maxHeld > 0, `the exit told with bytes still owed while the reader was paused 1.5 s (5× the 0.3 s silence the tail waits at most): not cut; the reader went on — whole, ended clean (${R.owed.body.length} bytes)`, { complete: R.owed.complete, got: R.owed.body.length, sent: R.owed.m.st.sent });
 ok(R.owedRed.complete === false, 'RED (the stall armed while the hub holds, a copy): «its tail never came» after 0.3 s — a reader paused near the end would be cut', { complete: R.owedRed.complete, got: R.owedRed.body.length });
-ok(R.noCount.complete === true && R.noCount.whole, 'T5 an exit with NO count (an agent older than the count), every byte sent, the reader paused: TODAY the paced form settles at that exit and ends clean — whole here, the bytes already with the hub (the train\'s N2 says the rest)', { complete: R.noCount.complete, whole: R.noCount.whole });
+ok(R.noCount.complete === true && R.noCount.whole, 'T5 with r10878 (3) N2: an exit with NO count (an agent older than the count), the reader paused: the paced form waits for the hub\'s own credit, then a quiet spell, and ends clean — whole (its tail legs: scripts/test-run-stream-end.mjs ③)', { complete: R.noCount.complete, whole: R.noCount.whole });
 
 console.log('⑤c r11122 T4 — AFTER A BYTE ON THE ssh ROAD: a child that fails is a cut (RED: the release\'s clean end, a copy)');
 {
@@ -259,6 +361,84 @@ console.log('⑤c r11122 T4 — AFTER A BYTE ON THE ssh ROAD: a child that fails
     ok(now.bytes > 0 && now.complete === clean, `${what}: ${clean ? 'ended clean' : 'the reply DESTROYED'} (${now.bytes} bytes, complete ${now.complete})`, now);
     if (!clean) ok(red.complete === true, `RED ${what}: the release's clean end (${red.bytes} bytes saved as whole)`, red);
   }
+}
+
+console.log('⑤d r10878 (3) P1 P2 — ONLY THE ZIP HANDS AN END: asked at the reply\'s close and at the client\'s bound, its answer said once');
+{
+  const lineOf = (who, tail) => said.filter((l) => l === `[remote-fs] the archive program on ${who} ${tail}`).length;
+  const z = R.zipEnd.m.st, zr = R.zipEndRed.m.st;
+  ok(z.endAsked.length === 1 && z.endAsked[0] === 1 && z.sent < 2 * 1048576 && lineOf('m-zipend', 'was ended') === 1,
+    `the person left a zip after ${2 * PIECE} bytes: its end asked ONCE, of its channel (${z.endAsked.join(',')}), the program stopped at ${z.sent} of ${2 * 1048576} bytes, said once in the journal`, { endAsked: z.endAsked, sent: z.sent, said: said.filter((l) => /m-zipend/.test(l)) });
+  ok(zr.endAsked.length === 0 && zr.sent === 2 * 1048576, `RED (the reply's close asks nothing, a copy): the program ran on to its end (${zr.sent} bytes), never asked`, { endAsked: zr.endAsked, sent: zr.sent });
+  const d = R.dlNoEnd.m.st, dr = R.dlNoEndRed.m.st;
+  ok(d.endAsked.length === 0 && d.sent === 2 * 1048576 && dr.endAsked.length === 1, `a file's download hands no end (its cat runs to its end, ${d.sent} bytes, taken and dropped) — RED (every door ends, a copy): asked ${dr.endAsked.length}`, { d: d.endAsked, red: dr.endAsked });
+  const o = R.zipOld.m.st;
+  ok(o.endAsked.length === 0 && o.sent === 2 * 1048576 && lineOf('m-zipold', 'was not ended (its agent is older and cannot be asked (what it still sends is taken and dropped)): it runs on to its own end') === 1,
+    'an older agent (no run-stream-end in its hello) is never asked: what it still sends is taken and dropped, and the journal says so once', { endAsked: o.endAsked, sent: o.sent, said: said.filter((l) => /m-zipold/.test(l)) });
+  const sl = R.zipSilent.m.st;
+  ok(sl.endAsked.length === 1 && R.zipSilent.complete === false && lineOf('m-zipsilent', 'was ended') === 1, 'a zip whose machine went silent past its bound: the end asked there by the client, the reply destroyed, said once', { endAsked: sl.endAsked, complete: R.zipSilent.complete });
+  const c = R.zipClean.m.st;
+  ok(c.endAsked.length === 0 && R.zipClean.complete === true && R.zipClean.whole && !said.some((l) => /m-zipclean/.test(l)), 'a zip that ended on its own: whole, clean, no end asked at the reply\'s close and nothing said', { endAsked: c.endAsked, complete: R.zipClean.complete });
+  // the journal's words for every answer, read from the one place that says them (r11443 (2): «settled» is reached no more — such a word is said raw)
+  const heard = [], was = console.warn; console.warn = (...a) => heard.push(a.join(' '));
+  const rfs = new REAL.RemoteFs({ get: (id) => ({ id, name: 'm-w', transport: 'dial' }), dataPlaneOn: () => false });
+  try { for (const a of [{ ended: true }, { ended: false, why: 'not-asked' }, { ended: false, why: 'link-gone' }, { ended: false, why: 'request-timeout' }, { ended: false, why: 'not-opened' }, { ended: false, why: 'settled' }, null]) rfs._saidEnd('m1', a); }
+  finally { console.warn = was; }
+  const WORDS = [
+    '[remote-fs] the archive program on m-w was ended',
+    '[remote-fs] the archive program on m-w was not ended (its agent is older and cannot be asked (what it still sends is taken and dropped)): it runs on to its own end',
+    '[remote-fs] the archive program on m-w was not ended (its link is gone (the agent keeps the program running into its own bounded log)): it runs on to its own end',
+    '[remote-fs] the archive program on m-w was not ended (no answer in time): it runs on to its own end',
+    '[remote-fs] the archive program on m-w was not ended: its open failed, so the hub holds no stream of it to end',
+    '[remote-fs] the archive program on m-w was not ended (settled): it runs on to its own end',
+    '[remote-fs] the archive program on m-w was not ended (no answer): it runs on to its own end',
+  ];
+  ok(JSON.stringify(heard) === JSON.stringify(WORDS), `the end's answer in the journal, one line each, its words by case (${heard.length} lines)`, heard);
+}
+
+console.log('⑤e r10878 (3) N3 N4 — ONE DRAIN WAIT AT A TIME, its listeners off together; THE WINDOWS ROAD\'s WAIT BOUNDED by the taker\'s clock');
+{
+  for (const [road, n, nr] of [['the paired machine\'s road', R.n4.res, R.n4Red.res], ['the Windows road', R.n4Win.res, R.n4WinRed.res]]) {
+    ok(n.ended && n.writes === 64 && n.maxClose <= 2 && n.maxDrain <= 1 && nr.maxClose >= 32,
+      `${road}: 4 MiB into a reply full at every write (${n.writes} writes, a wait at each): at most ${n.maxClose} close listener(s) stood at any write (the road's own, and one wait's at most) — RED (the wait's close listener left behind, a copy): ${nr.maxClose}`, { real: [n.writes, n.maxClose, n.maxDrain], red: [nr.writes, nr.maxClose] });
+  }
+  const lines = said.filter((l) => l === '[remote-fs] a download from w-past was ended: the reply took nothing for 1 s — its reply was destroyed');
+  ok(R.n3.out === 'returned' && R.n3.res.destroyed && R.n3.res.writes === 1 && lines.length === 1 && R.n3Red.out === 'still held' && !R.n3Red.res.destroyed,
+    `a Windows machine's file into a reply that takes nothing: ended at the taker's bound (0.5 s), destroyed, said once — RED (no bound, a copy): ${R.n3Red.out} at 2.5 s`, { real: R.n3.out, red: R.n3Red.out, lines: lines.length });
+}
+
+console.log('⑤f r10878 (3) (a) — THE ZIP COMMAND LAW: a folder that leads with a dash, with a space and a quote, reaches zip as a PATH on both roads (a REAL zip; RED: the name without «./», a copy)');
+{
+  const { spawnSync, spawn } = require('node:child_process');
+  const WANT = `${ZNAME}/ | ${ZNAME}/inner.txt`;
+  const listOf = (names) => (names ? names.slice().sort().join(' | ') : '(no archive)');
+  const scriptOf = (x) => (x.m.st.asked[0] && x.m.st.asked[0].args && x.m.st.asked[0].args[1]) || '';
+  const runDial = (x) => { const out = spawnSync('sh', ['-c', scriptOf(x)], { maxBuffer: 1 << 24 }); return { code: out.status, list: listOf(zipNames(out.stdout || Buffer.alloc(0))) }; };
+  const d = runDial(R.zipLaw), dr = runDial(R.zipLawRed);
+  ok(d.code === 0 && d.list === WANT, `a paired machine: its command, run by a real sh and zip, archives the folder by its own name (${d.list})`, { script: scriptOf(R.zipLaw), d });
+  ok(!(dr.code === 0 && dr.list === WANT), `RED (the name without «./», a copy): zip reads it as an option — exit ${dr.code}, ${dr.list}`, { script: scriptOf(R.zipLawRed), dr });
+  const sshZip = async (RemoteFs) => {
+    const rfs = new RemoteFs({ get: (id) => ({ id, name: 'ssh1', transport: 'ssh' }), dataPlaneOn: () => false });
+    rfs._spawn = (id, script) => spawn('sh', ['-c', script], { stdio: ['ignore', 'pipe', 'pipe'] });   // the far end's shell stood in by sh: the command as the road builds it
+    const server = http.createServer((req, res) => {
+      res.status = (c) => { res.statusCode = c; return res; }; res.json = (o) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); return res; };
+      res.on('error', () => { });
+      rfs.downloadZipTo('ssh1', path.join(ZROOT, ZNAME), res);
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const got = await new Promise((resolve) => {
+      const req = http.get({ host: '127.0.0.1', port: server.address().port, path: '/' }, (res) => {
+        const chunks = []; res.on('data', (b) => chunks.push(b)); res.on('error', () => { });
+        res.on('close', () => resolve({ status: res.statusCode, list: listOf(zipNames(Buffer.concat(chunks))), complete: res.complete }));
+      });
+      req.on('error', () => resolve({ status: 0, list: '(no archive)', complete: false }));
+    });
+    server.close(); server.closeAllConnections?.();
+    return got;
+  };
+  const sh = await sshZip(REAL.RemoteFs), shr = await sshZip(RED_ZLAW_SSH);
+  ok(sh.status === 200 && sh.complete === true && sh.list === WANT, `an ssh host: its command through the real reply, a whole archive of the folder by its own name (${sh.list})`, sh);
+  ok(shr.list !== WANT, `RED (the name without «./», a copy): ${shr.status}, ${shr.list}`, shr);
 }
 
 console.log('⑥ L6 — A CALLER THAT DID NOT OPT IN: its bytes, its end words, its timing as today');

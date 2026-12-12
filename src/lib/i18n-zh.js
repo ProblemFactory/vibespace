@@ -16916,6 +16916,8 @@ export default {
   "Stop its desktop": "停止它的桌面",
   "Use its desktop": "使用它的桌面",
   "Stop a browser": "停止浏览器",
+  "Stop a command it started": "停止它启动的命令",
+  "This picture was not found: its file is no longer there.": "找不到这张图片：它的文件已不在原处。",
   "Install an app": "安装应用",
   "Remove an app": "卸载应用",
   "Download an app": "下载应用",
