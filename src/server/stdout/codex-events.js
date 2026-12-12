@@ -116,16 +116,18 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           // order — a rebuild in flight queues it behind the history, which a
           // direct assignment into the normalizer from here would not honour.
           if (nextThreadId && session.backendSessionId !== nextThreadId) {
+            let idWas = null, idVerdict = null;   // row B-9bf6: the change's old id and noteIdChange's verdict, for the call after the adoption
             if (session.backendSessionId) {
               const prev = session.forkedFrom || [];
               if (!prev.includes(session.backendSessionId)) prev.push(session.backendSessionId);
               session.forkedFrom = prev;
               // row B-98ea unit 3 M3: a requested fork's FIRST change is the fork; any other change of this session's thread is a copy
-              require('../../copied-from.js').noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested, newId: nextThreadId });
+              idWas = session.backendSessionId; idVerdict = require('../../copied-from.js').noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested });
             }
             session.backendSessionId = nextThreadId;
             session.claudeSessionId = null;
             changed = true;
+            if (idVerdict) require('../../copied-from.js').idAdopted(session, idWas, nextThreadId, idVerdict);   // row B-9bf6 r11365 K2: after the adoption
           }
           if (nextThreadId) require('../sent-record.js').adoptFor(session);   // B-9a2e part 2: an id report (new or the same) — the sends made before the first one follow it
           if (nextThreadName && session.name !== nextThreadName) {

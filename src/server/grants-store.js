@@ -344,6 +344,10 @@ function followConversation({ session, oldId, newId, copy } = {}, { activeSessio
   for (const s of activeSessions && typeof activeSessions.values === 'function' ? activeSessions.values() : []) {
     if (s && s !== session && (s.backendSessionId === oldId || s.claudeSessionId === oldId)) return { ok: true, skipped: 'original lives' };
   }
+  // r11365 K3: THE NEW ID IS NOBODY ELSE'S — where another live conversation of this hub already holds it, nothing moves (said once)
+  for (const s of activeSessions && typeof activeSessions.values === 'function' ? activeSessions.values() : []) {
+    if (s && s !== session && (s.backendSessionId === newId || s.claudeSessionId === newId)) { log(`[grants] the grants of ${redactSecrets(String(oldId)).text} did not move: another live conversation holds its new id ${redactSecrets(String(newId)).text}`); return { ok: true, skipped: 'new id held' }; }
+  }
   const r = g.moveConversation(oldId, newId, 'id-change');
   if (!r.ok) log(`[grants] the grants of ${redactSecrets(String(oldId)).text} did not move to its new id ${redactSecrets(String(newId)).text} (${r.code}) — they name the old id until set again`);
   return r;
