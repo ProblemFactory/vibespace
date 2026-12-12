@@ -242,7 +242,7 @@ const refused5 = async (mod) => {
 const S5 = await refused5(CE);
 ok(S5.phase === 'woken' && S5.status === 'open' && /Woken: 1\. At their next turn: 1\./.test(S5.detail || '') && S5.stashed.includes('conv-capped') && S5.lw.nextTurn === 1 && !S5.waiters.includes('conv-capped'),
   '⑤ the refused wake rides its conversation\'s next turn (kept: it leaves the waiters) and the card stays open saying «Woken: 1. At their next turn: 1.»', S5);
-const S5red = await refused5(mutant("          if (res && (res.nextTurn || res.stays || res.unwritten)) {   // r11354 F1: open only when a waiter was NOT woken now — a later one woken is in «woken»\n            const r0 = store.get(id); if (r0) card(r0, 'woken', { woken: res.woken, next: res.nextTurn, stays: res.stays, later: res.later }); }\n          else cardDone(id);", '          cardDone(id);', 'unsaid'));
+const S5red = await refused5(mutant("          if (res && (res.nextTurn || res.stays || res.unwritten)) {   // r11354 F1: open only when a waiter was NOT woken now — a later one woken is in «woken»\n            const r0 = store.get(id); if (r0) card(r0, 'woken', { woken: res.woken, next: res.nextTurn, stays: res.stays, later: res.later, unwritten: res.unwritten }); }\n          else cardDone(id);", '          cardDone(id);', 'unsaid'));
 ok(S5red.status === 'done', 'RED CONTROL (a class that closes the card whatever the wake): the refusal is said nowhere on the card', S5red);
 
 console.log('⑥ ONE CHILD A CONNECTION (r11266 (b)) — a second press joins, changes no set; a close that did not sign in wakes nobody');
@@ -295,13 +295,18 @@ console.log('⑦ THE RESULT STANDS ON THE ROW (r11266 (d)); THE BUTTON\'s WORDS 
   ok(worded && MD.includes("if (k === 0) return '';") && MD.includes("k === 1 ? t('Renew · wakes 1 waiting conversation once approved (starts a turn)')"), '⑦ the button says ONE as one (no plural), many with its count, and NONE with no count (the dialog\'s own words) — each in zh and ja');
   const text = (ENGINE0.match(/const wakeText = \(row\) => `([^`]*)`;/) || [])[1] || '';
   ok(!!text && text.includes('${row.label}') && !/\$\{(?!row\.label\})/.test(text), '⑦ the words to the agent are the hub\'s own: the person\'s label and fixed sentences — nothing the tool printed', text);
-  // r11354 F2: THE ROW NEVER SAYS WHERE A SIGN-IN CAME FROM — a wake by the gated twin says what the hub knows: later, not by the press
+  // r11354 F2 / 主开发 r11381 — THE ROW SAYS WHAT THE HUB KNOWS AND NAMES NOBODY: a wake by the gated twin says a status check found it
+  // signed in (true on every gated road: a Check, an agent's report, the first read after a restart, a sign-in from the person's own terminal)
   const fillW = (k, pp) => k.replace(/\{(\w+)\}/g, (_, w) => String(pp[w]));
-  const gatedSays = (s) => /not by your press/.test(s) && !/did not start/.test(s);
-  const GK = 'Later, not by your press: woken {woken}, at their next turn {next}, still waiting {stays}.';
+  const GK = 'When a status check found it signed in: woken {woken}, at their next turn {next}, still waiting {stays}.';
+  const valueOf = (src, key) => { const m = src.match(new RegExp(J(key).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ': ("(?:[^"\\\\]|\\\\.)*")')); return m ? JSON.parse(m[1]) : null; };
+  const namesNobody = (s) => !!s && !/press|action|did not start|按下|操作|押/i.test(s);
   const gw = CDM.lastWakeWords({ at: 1, gated: true, woken: 1, nextTurn: 0, stays: 0 }, fillW);
-  ok(gatedSays(gw) && ZH.includes(J(GK) + ':') && JA.includes(J(GK) + ':'), '⑦ (r11354 F2) the gated twin\'s result says the waiters were woken later, not by the press — never that someone else signed in (en / zh / ja)', gw);
-  ok(!gatedSays(fillW('After a sign-in VibeSpace did not start: woken {woken}, at their next turn {next}, still waiting {stays}.', { woken: 1, next: 0, stays: 0 })), 'RED CONTROL (the words of 32763b45f): «After a sign-in VibeSpace did not start» — a claim the hub cannot know is refused by the same check');
+  const zhV = valueOf(ZH, GK), jaV = valueOf(JA, GK);
+  ok(gw === 'When a status check found it signed in: woken 1, at their next turn 0, still waiting 0.' && zhV === '状态检查发现已登录时：已唤醒 {woken}，下一轮时 {next}，仍在等待 {stays}。' && !!jaV && /状態チェック/.test(jaV) && namesNobody(gw) && namesNobody(zhV) && namesNobody(jaV),
+    '⑦ (主开发 r11381) the gated twin\'s result says a status check found it signed in — the words read in en, and the zh and ja VALUES read, none naming a press or anyone\'s act', { gw, zhV, jaV });
+  const was = ['After a sign-in VibeSpace did not start: woken {woken}, at their next turn {next}, still waiting {stays}.', 'Later, not by your press: woken {woken}, at their next turn {next}, still waiting {stays}.', '之后（并非由你的按下）：已唤醒 {woken}，下一轮时 {next}，仍在等待 {stays}。', '後で（あなたの操作によるものではなく）：起こした {woken}、次のターンで {next}、まだ待機中 {stays}。'];
+  ok(was.every((s) => !namesNobody(s)), 'RED CONTROL (the words of 32763b45f and 44ccd6cc8, en / zh / ja): each names a press, an act or a start the hub cannot know — refused by the same check');
   const ROUTE = read('src/routes/connections.js');
   // r11274 (i): THE LABEL INSIDE THE WAKE's WORDS IS THE PERSON's — written only through the owner's page doors (every bearer refused);
   // the agent's door (src/server/connection-door.js, the CLI vibespace-connection) lists, runs, requests and reports, never writes one
@@ -329,17 +334,34 @@ ok(S5h.capped === 1 && !S5h.waiters.includes('conv-capped') && S5h.said, '⑤ a 
 const S5hred = await held5(mutant("    if (st && (st.stored !== false || st.taken || st.kept)) return", "    if (st && st.stored !== false) return", 'memory-stash-put-back'));
 ok(S5hred.capped === 2, 'RED CONTROL (a class that reads «taken, not on disk» as a refusal): the waiter is put back and the next reading delivers to it again', S5hred);
 
-{ // r11354 S1: the wake refused and kept nowhere, and its PUT-BACK refused too (the store's answer read): on no list — counted «not written», never «still waiting»
+// r11354 S1: the wake refused and kept nowhere, and its PUT-BACK refused too (the store's answer read): on no list — counted «not written», never «still waiting»
+const unlisted5 = async (mod) => {
   W(['conv-x']);
   const L = ladder({ refuse: new Set(['conv-x']), stashOk: false });
-  const R = rig({ store, L, putBack: false });
+  const R = rig({ store, mod, L, putBack: false });
   touch('approved');
   await R.E.read(id, 'person');
   await new Promise((r) => setTimeout(r, 150));
-  const lw = store.get(id).lastWake || {};
-  ok(L.calls.length === 1 && !store.get(id).waiters.includes('conv-x') && lw.stays === 0 && lw.unwritten === 1 && LOGS.some((l) => /the wake of conv-x was not delivered and could not be put back/.test(l)),
-    '⑤ (r11354 S1) a refused wake whose put-back the store refused: the row counts it «not written» (never «still waiting»), the journal says it', { lw, waiters: store.get(id).waiters });
+  const out = { calls: L.calls.length, waiting: store.get(id).waiters.includes('conv-x'), lw: store.get(id).lastWake || {} };
   await endKids(R); rm('approved');
+  return out;
+};
+const S5u = await unlisted5(CE);
+ok(S5u.calls === 1 && !S5u.waiting && S5u.lw.stays === 0 && S5u.lw.unwritten === 1 && LOGS.some((l) => /the wake of conv-x was not delivered and could not be put back/.test(l)),
+  '⑤ (r11354 S1) a refused wake whose put-back the store refused: the row counts it «not written» (never «still waiting»), the journal says it', S5u);
+const S5ured = await unlisted5(mutant("    const back = typeof store.noteWaiter === 'function' && store.noteWaiter(row.id, conversation) === true;   // r11266 (c): nothing taken and lost", "    const back = (typeof store.noteWaiter === 'function' && store.noteWaiter(row.id, conversation), true);", 'put-back-unread'));
+ok(S5ured.lw.stays === 1 && !S5ured.lw.unwritten, 'RED CONTROL (r11381 (4): the put-back\'s answer not read): the row says «still waiting 1» for a conversation on no list', S5ured);
+// r11381 (2): the CARD's detail accounts for its headline where the only remainder is a waiter the list could not take back
+{
+  W(['conv-x']);
+  const L = ladder({ refuse: new Set(['conv-x']), stashOk: false });
+  const R = rig({ store, L, putBack: false });
+  await approvedPress(R, ['conv-x']);
+  const c = card(R.todos);
+  ok(!!c && c.status === 'open' && c.action.phase === 'woken' && /Still waiting: 0\./.test(c.detail || '') && /Not woken because VibeSpace could not write the waiting list: 1\./.test(c.detail || '')
+    && Array.isArray(c.i18n && c.i18n.detail) && c.i18n.detail.some((d) => d.key === 'Not woken because VibeSpace could not write the waiting list: {n}.' && d.params && d.params.n === 1),
+    '⑤ (r11381 (2)) the card stays open for the one not written back, and its detail says so — «Not woken because VibeSpace could not write the waiting list: 1.» (its own key, the row\'s words)', c && { phase: c.action.phase, detail: c.detail });
+  await endKids(R);
 }
 
 console.log('⑧ A WAITER IS NEVER DELIVERED TWICE (r11274 (g)) — its leaving written BEFORE the delivery; not written ⇒ nothing delivered, counted with that cause');
