@@ -118,16 +118,18 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
             // The agent's session id IS the conversation id (resume = session/load with it)
             let changed = false;
             if (msg.sessionId && session.backendSessionId !== msg.sessionId) {
+              let idWas = null, idVerdict = null;   // row B-9bf6: the change's old id and noteIdChange's verdict, for the call after the adoption
               if (session.backendSessionId) {
                 const prev = session.forkedFrom || [];
                 if (!prev.includes(session.backendSessionId)) prev.push(session.backendSessionId);
                 session.forkedFrom = prev;
                 // row B-98ea unit 3 M3: a requested fork's FIRST change is the fork; a new session at a resume (no load) is a copy
-                require('../../copied-from.js').noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested, newId: msg.sessionId });
+                idWas = session.backendSessionId; idVerdict = require('../../copied-from.js').noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested });
               }
               session.backendSessionId = msg.sessionId;
               session.claudeSessionId = null;
               changed = true;
+              if (idVerdict) require('../../copied-from.js').idAdopted(session, idWas, msg.sessionId, idVerdict);   // row B-9bf6 r11365 K2: after the adoption
               // B-4373 unit B (主开发 r6902): a conversation of a member-bound pool — its id is known now, so its pool mark goes to its ONE home
               // (src/server/pool-marks.js; a start never writes over a standing entry). A write refused (its store held) is said; the
               // live row keeps its mirror, and the conversation's next resume reads the home (held ⇒ refused by name, never a default)

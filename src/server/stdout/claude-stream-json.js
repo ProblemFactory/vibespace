@@ -849,6 +849,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           if (typeof msg.session_id === 'string' && msg.session_id
               && (!session.backendSessionId || ((session._forkRequested || implicitFork) && session.backendSessionId !== msg.session_id))) {
             if (implicitFork) { try { require('../file-checkpoint-chains.js').forkTookRun(session); } catch { } }   // row B-437e U1b (r6294 (1)): this run was not the parent's — its note for this start is made «off» (the parent's files chain ends here)
+            let idWas = null, idVerdict = null;   // row B-9bf6: the change's old id and noteIdChange's verdict, for the call after the adoption
             if (session.backendSessionId) {
               const prev = session.forkedFrom || [];
               if (!prev.includes(session.backendSessionId)) prev.push(session.backendSessionId);
@@ -856,11 +857,12 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               // row B-98ea unit 3 M3 + N1 (主开发 r11278): an implicit fork is a COPY of this same conversation (its id kept as copied from); a
               // fork the person ASKED for is not — and it is a resume spawn whose first id differs too (implicitFork is true for it), so the
               // request's OWN fact decides, read here before the adoption clears it below
-              require('../../copied-from.js').noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested, newId: msg.session_id });
+              idWas = session.backendSessionId; idVerdict = require('../../copied-from.js').noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested });
             }
             session.backendSessionId = msg.session_id;
             session.claudeSessionId = msg.session_id;
             session._forkRequested = false; // adopt once, then stop watching
+            if (idVerdict) require('../../copied-from.js').idAdopted(session, idWas, msg.session_id, idVerdict);   // row B-9bf6 r11365 K2: after the adoption
             if (session.sockName) {
               writeSessionMeta(session.sockName, {
                 ...(readSessionMeta(session.sockName) || {}), // preserve keys not re-listed (agentToken/taskId/accountId)

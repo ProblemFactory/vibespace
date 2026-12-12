@@ -242,7 +242,7 @@ console.log('⑦ row B-98ea unit 3\'s follow (主开发 r11207 M3, R1): «from»
   const MN1 = mutantCopies('peer-link-n1', REPO);
   try {
     const csN1 = site(PARSERS.claude);
-    const CSR = MN1.load(PARSERS.claude, anchored(csN1, "noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested, newId: msg.session_id });", "noteIdChange(session, session.backendSessionId, { forkRequested: !implicitFork, newId: msg.session_id });", 'n1-implicit'), 'n1-implicit');   // stale-pins: kept — the red plants the release's line back
+    const CSR = MN1.load(PARSERS.claude, anchored(csN1, "noteIdChange(session, session.backendSessionId, { forkRequested: !!session._forkRequested });", "noteIdChange(session, session.backendSessionId, { forkRequested: !implicitFork });", 'n1-implicit'), 'n1-implicit');   // stale-pins: kept — the red plants the release's line back
     const rr = driveN1('claude', CSR, sessionN1('claude', 'claude-par', { _resumeSpawn: true, _forkRequested: true }), ['claude-fork']);
     ok(rr.own === 'claude-fork' && JSON.stringify(rr.list) === JSON.stringify(['claude-par']), 'RED (the release\'s claude call: «not an implicit fork» for «a fork was asked»): the fork\'s LIVING PARENT is stated as copied from (the owner\'s list would draw it dead) — the claude leg above would be red', rr);
   } finally { try { fs.rmSync(MN1.dir, { recursive: true, force: true }); } catch { } }

@@ -13,19 +13,23 @@ const KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 
 /** A conversation's id moved from `oldId` (the stream parser adopted a new one). `fork`: this change is a fork the person asked for —
  *  its FIRST id change only (a later one in the same session is a copy). Otherwise the old id is kept as copied from. Mutates the session. */
-function noteIdChange(session, oldId, { forkRequested = false, newId = null } = {}) {
-  if (!session || typeof session !== 'object' || typeof oldId !== 'string' || !oldId) return;
+function noteIdChange(session, oldId, { forkRequested = false } = {}) {
+  if (!session || typeof session !== 'object' || typeof oldId !== 'string' || !oldId) return null;
   const copy = !(forkRequested && !session._forkAdopted);
-  if (!copy) session._forkAdopted = true;
-  else {
-    const was = Array.isArray(session.copiedFrom) ? session.copiedFrom.filter((x) => typeof x === 'string' && x) : [];
-    if (!was.includes(oldId)) was.push(oldId);
-    session.copiedFrom = was.slice(-COPIED_MAX);
-  }
-  // row B-9bf6 (主开发 r11333): the ONE place this hub sees a conversation's id change as it happens — the hook (installed by the
-  // stdout dispatcher, src/server/session-stdout.js) moves its grants (src/server/grants-store.js followConversation); a hook that
-  // throws changes nothing here
-  if (typeof newId === 'string' && newId && hook) { try { hook({ session, oldId, newId, copy }); } catch { /* the id change stands */ } }
+  if (!copy) { session._forkAdopted = true; return 'fork'; }
+  const was = Array.isArray(session.copiedFrom) ? session.copiedFrom.filter((x) => typeof x === 'string' && x) : [];
+  if (!was.includes(oldId)) was.push(oldId);
+  session.copiedFrom = was.slice(-COPIED_MAX);
+  return 'copy';
+}
+/** row B-9bf6 (主开发 r11333; r11365 K2): the ONE place this hub tells that a conversation's id CHANGED — each parser calls it once per
+ *  adopted change, AFTER it has assigned the new id (so every re-judge the hook's write starts reads the NEW id), with noteIdChange's
+ *  verdict. The hook (installed by src/server/session-stdout.js) moves the grants (src/server/grants-store.js followConversation); a
+ *  hook that throws moves nothing and is said ONCE by ids (K4) */
+function idAdopted(session, oldId, newId, verdict, { log = (l) => console.warn(l) } = {}) {
+  if (!hook || !session || typeof oldId !== 'string' || !oldId || typeof newId !== 'string' || !newId || oldId === newId || (verdict !== 'copy' && verdict !== 'fork')) return;
+  try { hook({ session, oldId, newId, copy: verdict === 'copy' }); }
+  catch (e) { try { log(`[grants] the id change ${oldId} → ${newId} was not followed (the hook threw: ${String(e && e.code || 'error').slice(0, 40)}) — nothing moved`); } catch { /* said nowhere */ } }
 }
 let hook = null;
 /** the id-change hook (one, the last installed): fn({session, oldId, newId, copy}) */
@@ -40,4 +44,4 @@ function copiedFromOf(session, key) {
   return out.slice(0, COPIED_MAX);
 }
 
-module.exports = { COPIED_MAX, noteIdChange, copiedFromOf, onIdChange };
+module.exports = { COPIED_MAX, noteIdChange, idAdopted, copiedFromOf, onIdChange };
