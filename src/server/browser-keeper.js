@@ -86,6 +86,7 @@ const BS = require('../browser-stuck.js'); // lane browser-unresponsive: THE hun
 const LIMITS = require('../keeper-limits.js');
 const RG = require('../runaway-guard.js'); // the ONE resource verdict + per-provider numbers + report level (2026-09-25: report only)
 const O = require('../browser-orphans.js'); // lane daemon-orphan-end: a daemon nobody holds — THE verdict (PURE)
+const PIJ = require('../proc-identity.js'); // row B-a2fc C6: the identity module's own three-state read of a recorded browser (judge)
 const HM = require('../browser-human.js'); // BROWSE YOURSELF (B-6ae8): the user as one more holder on his own tab
 const DSP = require('../browser-display.js'); // lane headless-fallback: headed is a preference, the display is a fact (PURE)
 const HC = require('../hidden-chars.js'); // lane browser-propose: a proposal card's words carry no character that is not drawn (THE one set)
@@ -314,6 +315,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   armWaitMs = ARM_WAIT_MS,
   askWaitMs = null, // lane browser-takeover-queue: how long ONE agent verb waits for the person (the gate's short one; production: the PURE module's WAIT_MS)
   daemonTable = null, endIdentity = null, orphanScanMs = O.SCAN_MS, /* lane daemon-orphan-end: the gate's process table (rows) + ending seam */
+  judgeIdentity = null, /* row B-a2fc (r11495 C6): the identity module's own read of a recorded browser (src/proc-identity.js judge) — a suite's seam */
   uptimeRead = null, /* row B-d62d's follow (主开发 r10204): the read of /proc/uptime for an open's moment — a suite's seam (unreadable, a clock that disagrees) */
   hubSwitchOf = null, /* row B-456e U3: a SUITE's seam only — the hub's switch id (a function; null from it = a hub BEFORE the update: no switch written, none believed) */
   pageAsk = null, pageAnswerMs = null, browserEndedMs = O.BROWSER_ENDED_MS, /* lane browser-daemon-survives-update: the gate's page ask (default browser-viewport pageAnswers), its bound, the ended-browser bound */
@@ -4257,6 +4259,17 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   /** r5 MAJOR 1 (iii): did THIS launch bring a browser up on `dir`? (its DevToolsActivePort / SingletonLock written anew
    *  since `stamp0`, on a machine that reads process facts) — the evidence that makes "no browser identified" a closure. */
   const launchEvidenced = (dir, stamp0) => !!dir && F.startsReadable() && F.launchStampMoved(stamp0, F.dirLaunchStamp(dir));
+  /** row B-a2fc C13 (主开发 r11495, lane lg-vault-file's line 3d): AN UNPROVEN BROWSER IS NOT A GONE ONE ON THE RECORD. Every place that
+   *  clears a record's browser identity keeps it as `browserWas` with its verdict ('gone' | 'unproven' | 'ended' | the end's own word),
+   *  so design B's exception (C5) can read it again with the identity module and keep the lease daemons of a browser that LIVES. A fresh
+   *  identity drops it (keepBrowser). */
+  function loseBrowser(rec, verdict) {
+    if (!rec) return;
+    const b = rec.browser;
+    if (b && Number.isInteger(b.pid) && b.starttime != null) rec.browserWas = { pid: b.pid, starttime: b.starttime, verdict: String(verdict || 'unproven'), at: now() };
+    rec.browser = null;
+  }
+  function keepBrowser(rec, b) { rec.browser = b; if (b) delete rec.browserWas; return b; }
   /** Record the browser this record's daemon launched (after a launch, while the daemon is ours). */
   function captureBrowser(rec, dir = null) {
     if (!rec || !isLocalRec(rec) || !Number.isInteger(rec.pid)) return null;
@@ -4264,7 +4277,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // and Chrome that does not exec carries the same flags) while its holder descends from THIS daemon (≤ 2 levels)
     let b = lockHeldUnder(rec, dir);
     if (!b) { try { b = F.browserOfDaemon(rec.pid, { dir: dir || null }); } catch { b = null; } }
+    if (!b) loseBrowser(rec, 'unproven');   // row B-a2fc C13: a launch that identified none keeps the last identity, unproven
     rec.browser = b ? { pid: b.pid, starttime: b.starttime, dir: b.dir, devtoolsPort: F.readDevToolsPort(b.dir) } : null;
+    if (b) delete rec.browserWas;   // a fresh identity drops the kept one
     return rec.browser;
   }
   /** r4 LOW 4: the holder of `dir`'s lock when it is alive, names `dir`, has a starttime and THIS record's daemon is its
@@ -4313,7 +4328,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // verify r2 (KILL CLASS / the heal): a NEW browser replaced one this record had identified (its Chrome died and the
     // tick's heal — or 0.38.1's in-place relaunch — runs another on the directory): every tab of the old one is GONE
     const replaced = !!next && (b ? !(next.pid === b.pid && next.starttime === b.starttime) : !!rec.browserLost);
-    rec.browser = next; dirty = true;
+    if (next) keepBrowser(rec, next); else loseBrowser(rec, 'unproven'); dirty = true;   // row B-a2fc C13: the heal found none — the last identity kept, unproven
     // r4 MAJOR 1: the EVIDENCE a heal needs — a browser this record had identified is gone and nothing replaced it (a daemon
     // whose browser was never identifiable — a provider launched some other way — is never "closed", never healed)
     rec.browserLost = next ? null : { pid: b.pid, at: now() };
@@ -4898,15 +4913,15 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const heldNowR = () => { const hh = heldFor({ profileId: rec.profileId }); return !!(hh && !hh.kept); };
     const pr = (async () => {
       let r = null;
-      if (b && !F.pidAlive(b.pid)) { rec.browser = null; dirty = true; r = 'gone'; }
+      if (b && !F.pidAlive(b.pid)) { loseBrowser(rec, 'gone'); dirty = true; r = 'gone'; }   // row B-a2fc C13: kept with its verdict
       else if (b && (!F.sameProcess(b.pid, b.starttime) || !B.userDataDirsOf(F.procCmdline(b.pid), [b.dir]).some((d) => B.sameDir(d, b.dir)))) {
         log.warn?.(`[browser] ${rec.profileId}: pid ${b.pid} is no longer the browser recorded for it — left alone, never signalled`);
-        rec.browser = null; dirty = true; r = 'unproven';
+        loseBrowser(rec, 'unproven'); dirty = true; r = 'unproven';   // row B-a2fc C13: NOT a gone one — kept, unproven (B's exception reads it again)
       } else if (b) {
         r = await endProcess(b.pid, b.starttime, { site: 'the keeper: its orphaned Chrome', heldNow: heldNowR });
         if (r === 'held') return r;   // r11604 F1
         log.warn?.(`[browser] ${rec.profileId}: ended its own orphaned browser pid ${b.pid} (${b.dir}) — the one recorded for it; its daemon ${rec.pid} is gone (seen by ${seenBy}): ${r}`);
-        if (r !== 'survived') { rec.browser = null; dirty = true; }
+        if (r !== 'survived') { loseBrowser(rec, r); dirty = true; }   // row B-a2fc C13: kept with the end's own word
         if (!scanMark) return r;
       }
       for (const d of dirs) {
@@ -4926,7 +4941,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         const e = await endProcess(v.pid, f.holder.starttime, { heldNow: heldNowR });
         if (e === 'held') return e;
         log.warn?.(`[browser] ${rec.profileId}: ended its own orphaned browser pid ${v.pid} (${d}) — found by the directory's lock: ${v.why}; its daemon ${rec.pid} is gone (seen by ${seenBy}): ${e}`);
-        if (e === 'survived') { rec.browser = { pid: v.pid, starttime: f.holder.starttime, dir: d }; dirty = true; }
+        if (e === 'survived') { keepBrowser(rec, { pid: v.pid, starttime: f.holder.starttime, dir: d }); dirty = true; }
         r = e;
       }
       // r4 LOW 3: an ephemeral's Chrome relaunched in place in a NEW temp directory after the record was made (rung N: no
@@ -5091,6 +5106,59 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   const orphanSeen = new Map(); // `${pid}:${starttime}` → {browserAt, said}
   const heldRecSaid = new Set();   // 主开发 r11524 K1: a held daemon's one journal line a start (`${pid}:${starttime}`)
   let orphanPending = 0; let lastOrphanScan = 0; let orphanRun = null;
+  // ── row B-a2fc, DESIGN B (主开发 r11495, lane lg-vault-file): THE LEASE AND MEDIATED DRIVER DAEMONS — owned by the keeper's plain file and a
+  // profile's namespace, judged by that profile's CURRENT browser ──
+  const leaseCount = new Map();   // C7: `<pid>:<starttime>` → how many censuses IN A ROW found it a candidate (memory only; any keep resets it)
+  const leaseLeft = new Set();    // C8: a lease daemon that did not end once — left, said once, not signalled again in this life of the hub
+  /** C4: the identity the keeper records for a profile's browser — the record's browser field (the driver road); the record's own
+   *  number and start where the record is the attach road's (the record IS its Chrome); for a record that is not live, the last identity
+   *  it kept with its verdict (C13: browserWas) when no browser field stands. */
+  function recordedIdentityOf(rec) {
+    if (!rec) return null;
+    const ok = (x) => (x && Number.isInteger(x.pid) && x.pid > 1 && x.starttime != null ? { pid: x.pid, starttime: x.starttime } : null);
+    return ok(rec.browser) || (rec.launch === 'attach' ? ok({ pid: rec.pid, starttime: rec.starttime }) : null) || (!B.isLiveBrowser(rec) ? ok(rec.browserWas) : null);
+  }
+  /** A LEASE-SHAPED daemon (O.leaseShape) judged by the profile its namespace names, in C5's order (O.leaseBVerdict): its profile being
+   *  started or stopped ⇒ not judged; a paired machine's record ⇒ kept; a live local record whose identity is not recorded or cannot be
+   *  read ⇒ kept; a live local record whose identity is in THIS census's table with the same start ⇒ kept; EVERYTHING ELSE is a candidate,
+   *  save one exception: the recorded identity the identity module proves alive and the same ⇒ kept (C6: «gone» is the table's absence AND
+   *  the module's own three-state read — gone, or its number reused; «unknown» keeps and resets). A candidate at TWO censuses in a row is
+   *  ended (C7; a table not read judges nothing and advances no count) through the keeper's existing ladder (C8: the door noted by the
+   *  profile's id; SIGTERM, SIGKILL after 5 s, each on the daemon's own number AND start read again; a daemon whose start cannot be read
+   *  is reported, never signalled; one that survives is LEFT, said once, not signalled again in this life of the hub). Journal lines: the
+   *  profile's id, the namespace, the session — never a label, never a path. → 1 while the tick must watch it (C9), else 0 */
+  async function judgeLeaseDaemon(d, lease, { rowStart, out, seenBy, unread }) {
+    if (unread) return 0;
+    const id = `${d.pid}:${d.starttime}`;
+    if (leaseLeft.has(id)) { out.reported.push({ pid: d.pid, why: 'left: it did not end when it was ended once' }); return 0; }
+    // 主开发 r11524 / r11585 — THE HELD LAW ON DESIGN B's ROAD (its restack on the law's follow): a lease daemon in the namespace of a profile
+    // that is held, whose folder's holder is kept, or whose End released a number that still lives, is REPORTED and nothing more — never
+    // counted, never ended (the census asks the judge for a marked daemon after this branch; this road asks it for its own)
+    const heldNowL = () => !!heldFor({ profileId: lease.profileId, spare: true });
+    { const hh = heldFor({ profileId: lease.profileId, spare: true }); if (hh) { leaseCount.delete(id); out.reported.push({ pid: d.pid, why: hh.released ? 'spared: its profile\'s End released a number that may still run' : 'set aside: the person decides on its row' }); return 0; } }
+    const rec = reg.browsers[lease.profileId] || null;
+    const ident = recordedIdentityOf(rec);
+    const facts = { busy: starting.has(lease.profileId) || stopping.has(lease.profileId), remote: !!rec && (!isLocalRec(rec) || !ownRec(rec)), live: !!rec && isLocalRec(rec) && B.isLiveBrowser(rec), ident,
+      tableStart: ident ? rowStart.get(ident.pid) : undefined };
+    let v = O.leaseBVerdict(facts);
+    if (v.act === 'ask') {
+      let verdict = 'unknown'; try { verdict = (judgeIdentity || PIJ.judge)(ident).verdict; } catch { verdict = 'unknown'; }
+      v = O.leaseBVerdict({ ...facts, identity: O.identityState(verdict) });
+    }
+    if (v.act !== 'candidate') { leaseCount.delete(id); if (v.act === 'keep') out.kept.push({ pid: d.pid, why: v.why }); return v.watch ? 1 : 0; }
+    const n = (leaseCount.get(id) || 0) + 1;
+    if (n < 2) { leaseCount.set(id, n); out.kept.push({ pid: d.pid, why: `${v.why} — a candidate, judged again at the next census` }); return 1; }
+    leaseCount.delete(id);
+    if (d.starttime == null) { out.reported.push({ pid: d.pid, why: 'its own start could not be read — reported, never signalled' }); return 0; }
+    if (heldNowL()) { out.reported.push({ pid: d.pid, why: 'set aside: its profile became held' }); return 0; }   // r11604 F1: asked again after the identity read
+    const end = endIdentity || ((pid, st) => endProcess(pid, st, { termMs: 5000, heldNow: heldNowL }));   // the keeper's ladder for an owned daemon (endOrphan's); r11604 F1: no further signal once held
+    noteDoor(lease.profileId, 'the sweep of leftover browsers', d.pid);
+    const result = await end(d.pid, d.starttime);
+    const line = O.leaseLine({ pid: d.pid, profileId: lease.profileId, namespace: lease.namespace, session: lease.session, why: v.why, result: result === 'survived' ? 'it did not end; left, not signalled again in this life of the hub' : result });
+    if (result === 'held') { out.reported.push({ pid: d.pid, why: 'set aside: its profile became held during its end — not signalled further' }); return 0; }   // r11604 F1
+    if (result === 'survived') { leaseLeft.add(id); log.warn?.(`[browser] ${line} (seen by ${seenBy})`); out.reported.push({ pid: d.pid, why: 'left: it did not end' }); return 0; }
+    log.log?.(`[browser] ${line} (seen by ${seenBy})`); out.ended.push({ pid: d.pid, why: v.why, result }); return 0;
+  }
   const orphanDirs = () => { const d = [CONFIG_DIR]; try { d.push(fs.realpathSync(CONFIG_DIR)); } catch { /* not yet */ } return d; };
   async function endOrphan(d, v, { rec, p, conversation, idleMs, rowIdleMs = idleMs, seenBy }) {
     const end = endIdentity || ((pid, st) => endProcess(pid, st, { termMs: 5000 })); // SIGTERM, SIGKILL after 5 s
@@ -5181,14 +5249,18 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     lastOrphanScan = t;
     orphanRun = (async () => {
       let rows = [];
-      try { rows = await (daemonTable || F.daemonRows)(); } catch (e) { log.warn?.(`[browser] the daemon census could not read the process table: ${e && e.message}`); rows = []; }
+      try { rows = await (daemonTable || F.daemonRows)(); } catch (e) { log.warn?.(`[browser] the daemon census could not read the process table: ${e && e.message}`); rows = []; rows.unread = true; }   // row B-a2fc C7: a thrown read is an UNREAD table (not read is never empty)
       const live = liveKeys(); const dirs = orphanDirs(); const out = { ended: [], kept: [], reported: [], reowned: [] }; let pending = 0;
       const daemons = O.daemonsFromRows(rows); // lane ledger-dedup-law r12: once a pass (the forget below re-derived it per daemon seen)
+      const rowStart = new Map(rows.filter((r) => r && Number.isInteger(r.pid)).map((r) => [r.pid, r.starttime == null ? null : r.starttime])); let leaseWatch = 0;   // row B-a2fc: the table's own starts (C6), the daemons the tick watches (C9)
+      const plainFiles = dirs.map((x) => path.join(x, 'machine.json'));   // row B-a2fc C2: this keeper's plain file, in its folder and that folder's real path
       for (const d of daemons) {
         const id = `${d.pid}:${d.starttime}`; const seen = orphanSeen.get(id) || {}; orphanSeen.set(id, seen);
         const rec = Object.values(reg.browsers).find((r) => isLocalRec(r) && ownRec(r) && r.pid === d.pid && r.starttime === d.starttime) || null;   // row B-456e U1
         if (rec && (starting.has(rec.profileId) || stopping.has(rec.profileId))) continue;
         const mark = O.daemonMark(d.env, dirs);
+        const lease = !rec && !mark ? O.leaseShape(d, plainFiles) : null;   // row B-a2fc C2 + C3: no record names it, no launch mark, the plain file, a lease's session
+        if (lease) { leaseWatch += await judgeLeaseDaemon(d, lease, { rowStart, out, seenBy, unread: !!rows.unread }); continue; }
         const p = rec ? profile(rec.profileId) : mark ? (mark.kind === 'ephemeral' ? reg.profiles.find((x) => isEph(x) && x.owner.id === mark.mark) : profile(mark.mark)) || null : null;
         if (p && (starting.has(p.id) || stopping.has(p.id))) continue;
         // 主开发 r11524 K1: A HELD ONE IS REPORTED AND NOTHING MORE — a daemon its profile's held record or kept holder stands for (by the
@@ -5223,8 +5295,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       }
       const present = new Set(daemons.map((d) => `${d.pid}:${d.starttime}`));
       for (const k of [...orphanSeen.keys()]) if (!present.has(k)) orphanSeen.delete(k);
+      if (!rows.unread) for (const k of [...leaseCount.keys()]) if (!present.has(k)) leaseCount.delete(k);   // row B-a2fc C7: a count lives only while its daemon is seen (a table not read changes none)
       await remoteOrphans(seenBy, t, out);
-      orphanPending = pending;
+      if (!rows.unread) orphanPending = pending + leaseWatch;   // row B-a2fc C9 (r11497): the tick does not stop under a watched lease daemon; NOT READ IS NEVER EMPTY for the watch too — an unread table keeps the count it had
       if (dirty) commit();
       return out;
     })().finally(() => { orphanRun = null; });
@@ -5813,7 +5886,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (url) {
       let x = null;
       try {
-        if (r.mediated) x = await rt.exec(null, [...(r.pinTab ? ['--pin-tab'] : []), 'open', url], { extraEnv: pairsEnv(r.env), timeout: KB.RESUME_STEP_MS });
+        // row B-a2fc (r11495's should): a mediated session's call names ITS namespace and session, so it names the plain file its
+        // other calls name (no namespace named the ephemeral's file — by the measured note another config ends a session's stream)
+        if (r.mediated) { const me = pairsEnv(r.env); x = await rt.exec(me.AGENT_BROWSER_NAMESPACE || M.mediatedNamespace(p.id, bk), [...(r.pinTab ? ['--pin-tab'] : []), 'open', url], { session: me.AGENT_BROWSER_SESSION || B.sessionNameFor(bk), extraEnv: me, timeout: KB.RESUME_STEP_MS }); }
         else { const o = await leaseCliOpts(p.id, bk); x = o ? await rt.exec(nsOf(p.id), [...(r.pinTab ? ['--pin-tab'] : []), 'open', url], { ...o, timeout: KB.RESUME_STEP_MS }) : { ok: false, error: noCdpError(p) }; }
       } catch (e) { x = { ok: false, error: String(e && e.message) }; }
       reopened = { url, title: '', ok: !!(x && x.ok), why: x && x.ok ? null : KB.stepWhyOf(x) };
@@ -7572,7 +7647,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     }
     rec.pid = r.pid; rec.starttime = await launchStart(r.pid);
     if (rec.starttime == null && F.startsReadable()) { try { r.child.kill('SIGKILL'); } catch { /* gone */ } sayNotStarted('launch_failed', unrecordedLaunch(r.pid)); await endDisplay(rec, 'its browser could not be identified'); throw failed('launch_failed', unrecordedLaunch(r.pid), {}, { said: true }); }
-    rec.browser = { pid: r.pid, starttime: rec.starttime, dir: p.dir, devtoolsPort: r.port };
+    keepBrowser(rec, { pid: r.pid, starttime: rec.starttime, dir: p.dir, devtoolsPort: r.port });   // row B-a2fc C13: a fresh identity drops the kept one
     noteHandStart(rec);   // 主开发 r10631 (1): this life's own launch (the attach road's Chrome), by its own hand
     rec.socketDir = so.dir; rec.cdpPort = r.port; rec.cdpUrl = AT.cdpUrlOf(r.port, r.wsPath); rec.executable = exe;
     if (stockEnv && stockEnv.geolocation && stockEnv.geolocation.kind === 'place') await armGeo(p, rec, stockEnv.geolocation);   // B-9584 U2c: the place ADDED on top of the stored denial BEFORE the browser is anyone's (r1264: ahead of ready and the repoint; «blocked» is the stored denial alone)
@@ -8244,7 +8319,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         const why = reg.tabLostWhy && ['life', 'place'].includes(reg.tabLostWhy[`${p.id}|${browserKey}`]) ? reg.tabLostWhy[`${p.id}|${browserKey}`] : 'closed';
         try {
           const env = require('../browser-stream.js').pairsToEnv(M.mediatedEnvFor({ browserKey, profileId: p.id, url: g.url, idleMs: idleMs() }));
-          const r = await rt.exec(null, [...(pinTab ? ['--pin-tab'] : []), 'tab', 'new'], { extraEnv: env });
+          const r = await rt.exec(M.mediatedNamespace(p.id, browserKey), [...(pinTab ? ['--pin-tab'] : []), 'tab', 'new'], { session: B.sessionNameFor(browserKey), extraEnv: env });   // row B-a2fc (r11495's should): its namespace and session — the plain file, as its other calls
           if (r && r.ok) { clearTabLost(p.id, browserKey); rebound = { how: 'new', targetId: KB.targetIdOf(r.stdout) || null, url: 'about:blank', why, text: TBS.reboundNoteText({ how: 'new', why }) }; keepRebound(p.id, browserKey, rebound); commit(); log.log?.(`[browser] ${browserKey}: a new tab bound in ${p.id} "${p.label}" through its mediated grant (${why === 'life' ? 'its tab went with the replaced browser' : 'its last one went with the stopped browser'})`); }
           else log.warn?.(`[browser] ${browserKey}: no new tab bound in ${p.id} through its grant — ${String((r && (r.stderr || r.error)) || 'no answer').trim().slice(0, 160)}; its next command may answer tab_gone`);
         } catch (e) { log.warn?.(`[browser] ${browserKey}: no new tab bound in ${p.id} through its grant — ${e && e.message}`); }
@@ -11853,7 +11928,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     factView, factFor, pinnedBy, clearPin, removeVerdict, removeOnMachine, onChange, creditUserInput, // lane S2: THE browser fact, the delete's refuse-or-warn, the re-publish hook, the input receipt's credit
     holdersFor: (browserKey) => { ensureLoaded(); return holders(B.leasesOf(reg.leases, String(browserKey || ''), { children: true })); }, // lane H: THE holder rows of one conversation (the recorder arms only on a holder)
     socketRootOf, // takeover r2: the root every command of a browser this keeper runs must land under
-    configFileFor, machineConfigFile, tailnetOf, // takeover r3: the config a command on a browser this keeper runs is NAMED with; lane tailnet-names: tailnetOf = a browser's launch stamp (the audit's LAW 2 words)
+    configFileFor, machineConfigFile, tailnetOf, configForCall /* row B-a2fc C1: the config ONE keeper call names — read-only */, // takeover r3: the config a command on a browser this keeper runs is NAMED with; lane tailnet-names: tailnetOf = a browser's launch stamp (the audit's LAW 2 words)
     setOtherHolders: (fn) => { othersFn = typeof fn === 'function' ? fn : null; },
     setDisplaySessions: (dk) => { displayKeeper = dk && typeof dk === 'object' ? dk : null; wireDisplayKeeper(); }, // lane one-browser-b1: the desktop keeper (the attach road's display sessions); lane browser-display-holders: its records read the holders, its person's stop reaches the keeper
     pictureSourceFor, xWindowFor, nativeDialogsFor, // lane browser-x-in-window (B2): the picture switch — the source verdict, the holder's X window, Chrome's own dialog windows over it
@@ -11917,7 +11992,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     setEnvironment, // B-9584 U3: the profile's environment — the person's save in its «Environment…» dialog
     // P6 (§6.2 / §6.5): is `sharing:"instance"` a value here; the proxy (the routes ask it nothing directly)
     mediationOn, isMediated, mediator: () => (mediationOn() ? mediator : null),
-    storeFile, STORE_FILE, uid, _reg: () => reg, _lockKept: () => lockKept, /* r10002 (1): a suite's seam */ _cloneHolderAlive: (p) => cloneHolderAlive(p), /* B-079b N5b (C): a suite's seam */ _engineChoiceOf: async (p, c) => recordedChoice(p, await launchEngineOf(p, c)), /* r4745: a suite's seam — the launch's recorded choice (tabWatch: states AND measures) */ tabWatchReset, /* r4745: the page watch reopened */ _takeBackFacts: () => takeBackSeen.slice(), _takeBack: async (profileId, browserKey) => { const p = profile(profileId); const o = p ? await leaseCliOpts(p.id, browserKey) : null; return o ? takeBackOwnTab(p, browserKey, o, !!(bf.lastVersion() !== undefined && B.floorVerdict(bf.lastVersion()).sharedProfiles)) : null; }, /* row B-0e4a: a suite's seam — the take-back alone, as the rebind calls it */ _proxyCredHeld: (id) => proxyCreds.has(String(id || '')), /* a suite's seam: whether the forwarders' login entry holds this profile (a yes/no — no secret crosses) */ _forwardersClose: () => Promise.all([...egressProxies.values()].map((e) => e.px.close({ cut: true }).catch(() => { }))).then(() => { egressProxies.clear(); }), /* B-8b87 cure: a suite's stand-in for this process's end (its forwarders' ports free for the next keeper's re-bind) */ _facts: bf, _runtime: rt,
+    storeFile, STORE_FILE, uid, _reg: () => reg, _tickArmed: () => !!timer /* row B-a2fc C9: a suite's seam — the real timer armed */, _reapOrphan: (profileId, seenBy = 'a suite') => { ensureLoaded(); return reapOrphan(reg.browsers[String(profileId || '')], seenBy); } /* row B-a2fc C13: a suite's seam — the keeper's own reap of a record's leftover browser */, _lockKept: () => lockKept, /* r10002 (1): a suite's seam */ _cloneHolderAlive: (p) => cloneHolderAlive(p), /* B-079b N5b (C): a suite's seam */ _engineChoiceOf: async (p, c) => recordedChoice(p, await launchEngineOf(p, c)), /* r4745: a suite's seam — the launch's recorded choice (tabWatch: states AND measures) */ tabWatchReset, /* r4745: the page watch reopened */ _takeBackFacts: () => takeBackSeen.slice(), _takeBack: async (profileId, browserKey) => { const p = profile(profileId); const o = p ? await leaseCliOpts(p.id, browserKey) : null; return o ? takeBackOwnTab(p, browserKey, o, !!(bf.lastVersion() !== undefined && B.floorVerdict(bf.lastVersion()).sharedProfiles)) : null; }, /* row B-0e4a: a suite's seam — the take-back alone, as the rebind calls it */ _proxyCredHeld: (id) => proxyCreds.has(String(id || '')), /* a suite's seam: whether the forwarders' login entry holds this profile (a yes/no — no secret crosses) */ _forwardersClose: () => Promise.all([...egressProxies.values()].map((e) => e.px.close({ cut: true }).catch(() => { }))).then(() => { egressProxies.clear(); }), /* B-8b87 cure: a suite's stand-in for this process's end (its forwarders' ports free for the next keeper's re-bind) */ _facts: bf, _runtime: rt,
     floorFacts, checkFloorNow, // B-0b8c (lane browser-probe-transient): the facts API + the For-you notice's Check again
     detachGrants, // lane lg-store-writes, the moved2 cure 2: a keeper that ends (a migration's private one) answers no grant change
     whenLanded, // lane lg-store-writes, the moved2 cure 2: a reply / a login fill waits (bounded) for the registry as it is now
