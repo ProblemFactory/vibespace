@@ -742,7 +742,8 @@ await (async () => {
     {
       const T0 = Date.now();
       const metas = new Map();
-      const metaStore = { readSessionMeta: (k) => metas.get(k) || {}, writeSessionMeta: (k, m) => { metas.set(k, m); } };
+      // 主开发 r11389 (B-574d family (3)): a turn's end writes the stamp by a PATCH (the store's own patchSessionMeta: here, at once)
+      const metaStore = { readSessionMeta: (k) => metas.get(k) || {}, writeSessionMeta: (k, m) => { metas.set(k, m); }, patchSessionMeta: (k, p) => { metas.set(k, { ...(metas.get(k) || {}), ...p }); return Promise.resolve(true); } };
       const w2 = world(engMod, { extra: [['sess-20', 20 * 60e3], ['sess-restored', 30 * 60e3], ['sess-preamble', 70 * 60e3]], metaStore });
       // AFTER A RESTART (主开发's ruling r1a′): boot-restore reads the persisted stamp back (sess-restored, 30 min — the real restore
       // is test-cache-warmth ⑦); a conversation with none has only the attach preamble's pty byte (sess-preamble)
@@ -1070,7 +1071,7 @@ await (async () => {
     // (both real feeds: test-fable-cap-pool-storm §21). RED on 749aa7bf9 by name (every new engine call is guarded).
     {
       const metasM = new Map();
-      const metaM = { readSessionMeta: (k) => metasM.get(k) || {}, writeSessionMeta: (k, m) => { metasM.set(k, m); } };
+      const metaM = { readSessionMeta: (k) => metasM.get(k) || {}, writeSessionMeta: (k, m) => { metasM.set(k, m); }, patchSessionMeta: (k, p) => { metasM.set(k, { ...(metasM.get(k) || {}), ...p }); return Promise.resolve(true); } };   // r11389: a turn's end patches
       const engsM = [];   // B-37f9: every world's engine — a held kick's ONE re-run (10 s on) is not these legs' to run
       const unTrail = () => { for (const e of engsM) if (e && e._poolKickTrail) { for (const t of e._poolKickTrail.values()) clearTimeout(t); e._poolKickTrail.clear(); } };
       const shapeM = (kind, extra, mod = engMod) => {
@@ -2205,7 +2206,7 @@ await (async () => {
       getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
       getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, armStamp: () => 1, fireNow: (sid) => { fires.push(sid); return false; }, armedIds: () => [] }),
       getQuotaProbe: () => null,
-      getSessionMetaStore: () => ({ readSessionMeta: (k) => metas.get(k) || {}, writeSessionMeta: (k, v) => metas.set(k, v) }),
+      getSessionMetaStore: () => ({ readSessionMeta: (k) => metas.get(k) || {}, writeSessionMeta: (k, v) => metas.set(k, v), patchSessionMeta: (k, p) => { metas.set(k, { ...(metas.get(k) || {}), ...p }); return Promise.resolve(true); } }),   // r11389: a turn's end patches
     });
     eng.usageEstimator.burnFor = () => ({});
     eng.usageEstimator.predictVerdict = () => ({ state: 'on', n: 99 });   // usage-predict law B3: this world's lanes are stated ON (the pool reads a burn only on an ON lane)

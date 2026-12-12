@@ -364,7 +364,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
     } finally { road.settled++; }   // THE FILE ROAD's SEAM: every publish's end, whatever its road (a file refused, a page written, a throw)
   }
 
-  function attach(session, id, ptyProcess, { feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, updateSessionTodos, applyTaskToolUpdate, emitTaskListTodos }) {
+  function attach(session, id, ptyProcess, { feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, patchSessionMeta, updateSessionTodos, applyTaskToolUpdate, emitTaskListTodos }) {
     try { require('../session-brain.js').noteTurnAttach(session); } catch { }   // B-d868: after an attach the opener is UNKNOWN until a turn starts in its sight
     session._turnLive = false;   // B-02a3: a fresh attach has seen no init — no group press until the CLI's next one (a re-attach whose bridge swallowed a result never keeps a stale «live»)
     let lineBuf = '';
@@ -374,7 +374,9 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
     function keepCost(s) {
       const st = typeof s._normalizer?.costState === 'function' ? s._normalizer.costState() : null;
       if (!st || !s.sockName) return;
-      try { writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), costKept: st }); } catch { }
+      // 主开发 r11389 (row B-574d, family (3)): written by a PATCH — the turn's end reads nothing of the record (the patch reads it off the
+      // loop, bounded, and owes the change when that read does not answer); a hard kill before it lands loses this turn's fold (the kb's limit)
+      try { if (typeof patchSessionMeta === 'function') Promise.resolve(patchSessionMeta(s.sockName, { costKept: st }, { owner: id })).catch(() => { }); } catch { }
     }
     // The directory the linked-worktree probe has already been asked about for
     // THIS attach (see the init-frame arbiter below). Per-attach closure state,

@@ -7468,25 +7468,39 @@ function servedMemberOf(session) {
 /** THE STAMP SURVIVES A RESTART (主开发's ruling, r1a′): written to the session meta at a live TURN END and in the shutdown
  *  flush — never per record (a turn makes many requests; one write per turn) — and read back by boot-restore as the
  *  stamp. An unchanged stamp is not written again. Returns true when it wrote. */
-function persistRequestStamp(session) {
+function persistRequestStamp(session, { atStop = false } = {}) {
   try {
     const at = Number(session && session._lastRequestAt) || 0;
     const compactedAt = Number(session && session._compactedAt) || null; // a compaction's reset travels with it (lane cache-warmth-compact)
     if ((!at && !compactedAt) || !session.sockName) return false;
     const member = session._lastRequestMember || null; // the member that served it travels with it (round 3)
     const cacheFact = (session._cacheFact && typeof session._cacheFact === 'object' && session._cacheFact) || null; // and what its record said (amendment 1)
-    const prev = sessionMetaStore.readSessionMeta?.(session.sockName);
     const stampOf = (m) => JSON.stringify([Number(m.lastRequestAt) || 0, m.lastRequestMember || null, m.cacheFact || null, Number(m.compactedAt) || null]);
     const next = { lastRequestAt: at || undefined, lastRequestMember: member, cacheFact, compactedAt };
+    // 主开发 r11389 (row B-574d, family (3); lane hub-loop-stalls): A TURN's END READS NOTHING OF THE RECORD. The stamp is compared
+    // in memory with the one on the record (`_stampOnRecord`: what boot-restore read — null when that record was unread, absent for a
+    // conversation of this hub with none yet: both written, never «unchanged» against nothing — then each value this road hands) and
+    // written by a PATCH (session-stdout patchSessionMeta: its read off the loop, bounded, owed when it does not answer). The EXIT
+    // keeps its synchronous road (flushRequestStamps: the stop is where a synchronous read is lawful)
+    if (!atStop) {
+      const kept = session._stampOnRecord;
+      if (kept && typeof kept === 'object' && stampOf(kept) === stampOf(next)) return false;   // nothing new
+      if (typeof sessionMetaStore.patchSessionMeta !== 'function') return false;   // the store is not wired
+      session._stampOnRecord = next;
+      Promise.resolve(sessionMetaStore.patchSessionMeta(session.sockName, next, { owner: session._webuiId || null })).catch(() => { });
+      return true;
+    }
+    const prev = sessionMetaStore.readSessionMeta?.(session.sockName);
     if (prev === undefined || (prev && stampOf(prev) === stampOf(next))) return false; // the store is not wired / nothing new
     sessionMetaStore.writeSessionMeta?.(session.sockName, { ...(prev || {}), ...next });
+    session._stampOnRecord = next;
     return true;
   } catch (e) { console.warn('[pool] request stamp not persisted:', e.message); return false; }
 }
 /** The SIGTERM / SIGINT flush (server.js shutdownNow): every live conversation's newest stamp. */
 function flushRequestStamps() {
   let n = 0;
-  for (const [, s] of activeSessions) if (persistRequestStamp(s)) n++;
+  for (const [, s] of activeSessions) if (persistRequestStamp(s, { atStop: true })) n++;   // r11389: the exit's own synchronous road
   return n;
 }
 /** THE CONVERSATION'S PROMPT-CACHE FACTS (lane cache-warmth-tiles, 2026-11-02) — ONE

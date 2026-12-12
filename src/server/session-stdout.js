@@ -61,7 +61,7 @@ function create({ rootDir, BUFFERS_DIR, META_DIR, DTACH_CMD, USAGE_SCANNER_PATH,
     checkClaudeGoalStatus, noteModelSeen, noteHarnessModels, sbSeenFirst, hosts, usageHistory, deliverRef, pagesRef, permissionRulesRef, brainRef });
   // lane global-search: the ONE live gate every consumer feeds the normalizer through also tells the search index (debounced, never throws)
   const stdoutHelpers = { feedLive: (s, m) => { feedLive(s, m); SEARCH.noteLive(s); }, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta,
-    updateSessionTodos, applyTaskToolUpdate, emitTaskListTodos };
+    patchSessionMeta /* r11389: the turn's end writes by a patch */, updateSessionTodos, applyTaskToolUpdate, emitTaskListTodos };
   // lane stop-refills-composer: THE ONE WRITER of a Stop put-back (src/server/queue-putback.js) rides that same gate, per
   // attach (it writes the draft of THIS webui id) and BEFORE the normalizer — the draft op precedes the record's meta op
   const putback = require('./queue-putback.js').create({ getSyncStore });
