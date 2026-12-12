@@ -9,6 +9,7 @@
 //             main filter searches it; expanding renders capped pages).
 // Starred sessions float to the top of their zone.
 import { t as tr, tc } from './i18n.js'; // sidebar cluster convention
+import { folderKeyOf } from '../user-state-ops.js'; // the rename's U1: a project's color by the machine's id + the bare folder (PURE CJS)
 import { staleZoneText, errorZoneText, errorChipText, failedRowText } from './stale-words.js'; // B-5278 (r951): a machine that replied is never called unreachable
 import { agoText, escHtml, hostStateChip, showConfirmDialog, showToast, stripCwdHostLabel, sessionMatchesFilter } from './utils.js';
 import { passesAgentKindFilter } from './agent-meta.js';
@@ -155,6 +156,7 @@ export function installSidebarWorkbench(Sidebar) {
         const wasHeld = !!this._hostsHeld;
         this._hostsHeld = false;
         this._hostsData = d;
+        this._moveFoldKeys?.(d.hosts);   // the rename's U1: this page's old fold keys, turned by the list (in memory)
         this._hostsDataFailAt = 0;
         // re-render when hosts are known OR a remote selection is pending —
         // with ZERO remaining hosts the heal above still needs a render pass
@@ -421,7 +423,7 @@ export function installSidebarWorkbench(Sidebar) {
       const hostLabel = st.sessions[0]?.hostName || hostId;
       for (const [cwd, list] of byProj) {
         // color key includes the host so the devbox:/tmp never shares a color with local /tmp
-        const color = `hsl(${projectHue(hostLabel + ': ' + cwd)} 55% 52%)`;
+        const color = `hsl(${projectHue(folderKeyOf(hostId, cwd))} 55% 52%)`;   // the rename's U1: the machine's id, never its name (a renamed machine keeps its colors)
         const head = document.createElement('div');
         head.className = 'wb-proj-head';
         head.title = hostLabel + ': ' + cwd;
@@ -724,7 +726,7 @@ export function installSidebarWorkbench(Sidebar) {
         // Same per-project color strip as the Recent zone — a running session
         // and its Recent siblings share a color so you can tie them to one
         // project at a glance (the Recent header's colored dot names it).
-        card.style.setProperty('--wb-strip', `hsl(${projectHue(s.cwd)} 55% 52%)`);
+        card.style.setProperty('--wb-strip', `hsl(${projectHue(folderKeyOf(s.host || null, s.cwd))} 55% 52%)`);
         applyHostStrip(card, s.host); // inner strip: which MACHINE (mixed zone)
         // second line: dim path — the context that keeps similarly-named
         // sessions distinguishable. The HOST prefix renders as its OWN
@@ -784,7 +786,7 @@ export function installSidebarWorkbench(Sidebar) {
         // Per-project color, applied at PROJECT level (header + its cards) so
         // the color↔project mapping is unambiguous — a colored dot on the
         // header names the color, the cards share the left strip.
-        const hue = projectHue(cwd);
+        const hue = projectHue(folderKeyOf(list[0]?.host || null, cwd));
         const color = `hsl(${hue} 55% 52%)`;
         const head = document.createElement('div');
         head.className = 'wb-proj-head';
@@ -910,7 +912,7 @@ export function installSidebarWorkbench(Sidebar) {
           if (histHost) {
             card = this._buildRemoteCard(s);
             card.classList.add('wb-proj-card');
-            card.style.setProperty('--wb-strip', `hsl(${projectHue(histLabel + ': ' + (s.cwd || s.projDir || ''))} 55% 52%)`);
+            card.style.setProperty('--wb-strip', `hsl(${projectHue(folderKeyOf(histHost, s.cwd || s.projDir || ''))} 55% 52%)`);
             applyHostStrip(card, histHost);
           } else {
             card = this._buildSessionCard(s);

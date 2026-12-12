@@ -5,6 +5,7 @@
  * Installed on Sidebar.prototype via installSidebarRender(Sidebar).
  */
 import { escHtml, createPopover, showContextMenu, copyText, showToast, showInputDialog, showConfirmDialog, stripCwdHostLabel } from './utils.js';
+import { folderKeyOf } from '../user-state-ops.js'; // the rename's U1: a folder group's KEY is the machine's id + the bare folder (PURE CJS)
 import { onOtherMachine } from '../task-membership.js'; // PURE: B-06de — a folder group links as another machine's row only when it IS that machine's
 import { track } from './telemetry-client.js';
 import { t as tr } from './i18n.js';
@@ -91,16 +92,18 @@ export function installSidebarRender(SidebarClass) {
     // (Calling it after the loop made every observe() land on the observer
     // that was about to be disconnected — lazy rendering never fired.)
     this._setupLazyFolders();
-    const groups = new Map();
+    // the rename's U1: a group is KEYED by the machine's id + the bare folder (folderKeyOf) — its label (a remote row's
+    // «<name>: <path>», the name read from the machine's record) is only drawn; the fold sets key on the same key
+    const groups = new Map(), labels = new Map();
     for (const s of sessions) {
-      const key = s.cwd || '/unknown';
-      if (!groups.has(key)) groups.set(key, []);
+      const key = folderKeyOf(s.host || null, s.cwd || '/unknown');
+      if (!groups.has(key)) { groups.set(key, []); labels.set(key, s.cwd || '/unknown'); }
       groups.get(key).push(s);
     }
 
     let groupEntries = [...groups.entries()];
     if (this._sortMode === 'folder') {
-      groupEntries.sort((a, b) => a[0].localeCompare(b[0]));
+      groupEntries.sort((a, b) => labels.get(a[0]).localeCompare(labels.get(b[0])));
     } else {
       groupEntries.sort((a, b) => {
         const aStarred = a[1].some(s => this._stateSetHas(this._starredIds, s)) ? 1 : 0;
@@ -112,17 +115,18 @@ export function installSidebarRender(SidebarClass) {
       });
     }
 
-    for (const [cwd, items] of groupEntries) {
+    for (const [fkey, items] of groupEntries) {
+      const cwd = labels.get(fkey);   // the label: drawn, and handed to the doors that strip it (stripCwdHostLabel)
       const group = document.createElement('div'); group.className = 'folder-group';
-      group._collapseKey = cwd; // for highlightSession to expand on jump
+      group._collapseKey = fkey; // for highlightSession to expand on jump
 
       const cwdShort = cwd.replace(/^\/home\/[^/]+/, '~');
       const hasLive = items.some(s => s.status === 'live' || s.status === 'tmux');
 
       // Huge all-stopped folders (auto-generated session dumps) start collapsed
       // so they don't dominate the sidebar; explicit expansion is remembered.
-      const autoCollapse = items.length > 100 && !hasLive && !this._expandedFolders.has(cwd);
-      if (this._collapsedFolders.has(cwd) || autoCollapse) group.classList.add('collapsed');
+      const autoCollapse = items.length > 100 && !hasLive && !this._expandedFolders.has(fkey);
+      if (this._collapsedFolders.has(fkey) || autoCollapse) group.classList.add('collapsed');
 
       const header = document.createElement('div'); header.className = 'folder-header';
       header.innerHTML = `<span class="folder-chevron">\u25BC</span><span class="folder-path">${escHtml(cwdShort)}</span><span class="folder-count">${items.length}</span>`;
@@ -156,7 +160,7 @@ export function installSidebarRender(SidebarClass) {
 
       header.onclick = (e) => {
         if (e.target.closest('.folder-add-btn')) return;
-        this._toggleCollapse(group, cwd);
+        this._toggleCollapse(group, fkey);
       };
 
       // Folder-level bulk operations (right-click / long-press). Without this,

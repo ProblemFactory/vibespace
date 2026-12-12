@@ -566,6 +566,14 @@ class HostManager {
   }
   /** (a) «is the store held?» — the one question every caller of a lookup asks before reading an absence as «gone» */
   held() { return !!this._unread; }
+  /** THE NAME A LIST DRAWS (the machine rename's U1, 主开发 r11346): a machine's name read from its RECORD by id — null while the store
+   *  is held, for no id, or for a machine the list does not hold (the caller then shows the conversation's kept copy: the last name
+   *  it knew). A name only, never a lookup's verdict: it never answers «gone» (src/hosts.js get() keeps that). */
+  nameOf(id) {
+    if (this._unread || !id) return null;
+    const h = this._state.hosts.find((x) => x.id === id);
+    return h && h.name ? String(h.name) : null;
+  }
   _heldError(what) { return Object.assign(new Error(what ? `${what}: ${this.unreadWords()}` : this.unreadWords()), { code: 'hosts-unread', status: 503 }); }
 
   /** The host record a dialed-in device belongs to (deviceId = wire identity). */

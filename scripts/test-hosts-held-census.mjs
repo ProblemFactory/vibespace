@@ -465,7 +465,7 @@ console.log('§4 every page reader of the machines list is a row');
     { file: 'src/lib/manage-agents.js', at: "const hd = await fetchJson('/api/hosts'); hostsList = hd?.hosts || []; hostsHeld", n: 1, cls: 'refuses', pin: "            : needLine({ words: t('VibeSpace cannot read its paired machines right now", why: 'the Machines tab says the hold, never «No machines yet»' },
     { file: 'src/lib/path-field.js', at: "HOSTS.p = fetchJson('/api/hosts')", n: 1, cls: 'harmless', pin: 'if (d && d.unread) { HOSTS.heldAt = Date.now(); HOSTS.p = null; return; }', why: 'names only — a held answer is not kept, asked again 30 s later' },
     { file: 'src/lib/settings-ui.js', at: "const hd = await fetchJson('/api/hosts');", n: 1, cls: 'refuses', pin: "if (hd && hd.unread) { addLine({ tone: 'dim', text: t('VibeSpace cannot read its paired machines right now", why: 'Settings\' machine check says the hold, never «No other machines registered»' },
-    { file: 'src/lib/sidebar-mounts.js', at: "api('/api/hosts'), api('/api/mount-tokens')", n: 1, cls: 'refuses', pin: 'if (!hostsHeld) this._hostsData = hd;', why: 'the Machines panel says why it is empty, the held list is never the cached roster, no mount reads as «on a removed machine»' },
+    { file: 'src/lib/sidebar-mounts.js', at: "api('/api/hosts'), api('/api/mount-tokens')", n: 1, cls: 'refuses', pin: 'if (!hostsHeld) { this._hostsData = hd;', why: 'the Machines panel says why it is empty, the held list is never the cached roster, no mount reads as «on a removed machine»' },
     { file: 'src/lib/sidebar-mounts.js', at: "const hd = await api('/api/hosts'); hosts = hd.hosts || []; held = !!hd.unread;", n: 1, cls: 'refuses', pin: "if (held) { showToast(tr('VibeSpace cannot read its paired machines right now", why: 'the mount-onto picker says the hold, never «No remote machines yet»' },
     { file: 'src/lib/sidebar-mounts.js', at: "r = await api('/api/hosts', {", n: 1, cls: 'refuses', pin: "error: (KEY_ERR[e.code] || (() => e.message))(),", why: 'Add machine (a POST): the server refuses 503 hosts-unread and its words are shown' },
     { file: 'src/lib/sidebar-rail.js', at: "fetchJson('/api/port-forwards'), fetchJson('/api/hosts')", n: 1, cls: 'harmless', pin: "this._railSetBadge('mounts', off ? off + '⏻' : '');", why: 'a badge count of offline devices — no badge while held; nothing is changed' },
@@ -966,6 +966,21 @@ console.log('§10 the boot\'s two resume roads over a held-then-read hosts.json 
   const fl = await flood(SRV10), flx = await flood(anchored(SRV10, LETGO, '{}', 'readopt-let-go-cut'));
   ok(fl.kept, 'the re-adoption\'s wait keeps its place past the store\'s bound of 256 waits (let go, it queues itself again, said) — it runs at the read, the remote road opens after it', fl);
   ok(!flx.kept, 'CONTROL (its let-go answer cut, in a copy of server.js): 300 other waits let the re-adoption go — the left-running remote conversations are never adopted until the next start, the remote road never opens — RED', flx);
+}
+
+// ── THE MACHINE RENAME's U1 (主开发 r11346): THE NAME A LIST DRAWS — hosts.nameOf, a name read from the record by id, never a verdict ──
+// The session list's two builders (server.js, src/routes/sessions.js) draw a remote row's name from the record; the conversation's kept
+// copy only for a machine the list does not hold, or while it is held (nameOf answers null — never «gone»: it is no LOOKUP of this census).
+{
+  const Mod = require(path.join(ROOT, 'src/hosts.js'));
+  const live = Object.create(Mod.HostManager.prototype); live._state = { hosts: [{ id: 'host-ab12', name: 'Work Mac', host: 'mac.local' }] }; live._hold = null;
+  ok(live.nameOf('host-ab12') === 'Work Mac' && live.nameOf('host-gone') === null && live.nameOf(null) === null, 'U1: nameOf answers the record\'s name by id; a machine the list does not hold, or no id, answers null (the kept copy is shown)');
+  const heldH = Object.create(Mod.HostManager.prototype); heldH._state = { hosts: [{ id: 'host-ab12', name: 'Work Mac' }] }; heldBy(heldH);
+  ok(heldH.nameOf('host-ab12') === null, 'U1: while the list is HELD nameOf answers null — the row shows its kept copy, never a name read from a list nobody read');
+  const SV = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8'), RS = fs.readFileSync(path.join(ROOT, 'src/routes/sessions.js'), 'utf8');
+  ok(SV.includes("hostName: (s.host && hosts.nameOf(s.host)) || s.hostName || null,") && RS.includes("hostName: (s.host && hosts && typeof hosts.nameOf === 'function' && hosts.nameOf(s.host)) || s.hostName || null,"),
+    'U1: both builders of the session list draw the name from the record by id before the kept copy (server.js, src/routes/sessions.js)');
+  ok(!/hostName: s\.hostName \|\| null,/.test(SV) && !/hostName: s\.hostName \|\| null,/.test(RS), 'U1: no builder of the session list draws the kept copy alone');   // stale-pins: kept — a deliberate absence check: the kept copy alone must stay GONE from both builders
 }
 
 for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 1, label: 'hosts-held-census ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));

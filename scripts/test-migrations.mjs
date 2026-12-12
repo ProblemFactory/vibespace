@@ -5004,6 +5004,76 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
   } catch (e) { ok(false, `B-574d: the synced replace's legs could not run on this tree (${(e && e.stack) || e})`); }
   finally { fs.rmSync(base, { recursive: true, force: true }); }
 }
+// ── THE MACHINE RENAME's U1 (主开发 r11346): 2026-12-folder-set-keys — the stored folder sets keyed by the machine's ID, never its name ──
+// The archived folders held a remote folder as «<host id>::<name>: <path>» (the list's label). The one-shot move makes it «<host id>::<path>»:
+// (a) with no hub (the file road), (b) a held list not recorded, (c) THE HUB's road through the REAL user state writer, recorded once the
+// write LANDED, and a page loaded before the update — its whole key and its un-archive op — lands in the new form; each with its RED.
+{
+  const ID = '2026-12-folder-set-keys';
+  const runOnly = (mm, r) => runMigrations({ ledgerPath: path.join(r, 'data', 'migrations.json'), migrations: mm.MIGRATIONS.filter((x) => x.id === ID), log: () => { }, warn: () => { } });
+  const mkRoot = (tag) => { const r = path.join(tmp, 'fsk-' + tag); fs.mkdirSync(path.join(r, 'data'), { recursive: true }); return r; };
+  const OLD = ['host-ab12::Mac: /work/x', 'host-ab12::/already', '/local/p', 'host-dial-pi::Pi box: ~/code', '/a::b: /c'];
+  const NEW = ['host-ab12::/work/x', 'host-ab12::/already', '/local/p', 'host-dial-pi::~/code', '/a::b: /c'];
+  const usOf = (r) => path.join(r, 'data', 'user-state.json');
+  const writeUs = (r, folders) => fs.writeFileSync(usOf(r), JSON.stringify({ stateVersion: 2, starredSessions: ['claude:s1'], archivedSessions: [], archivedFolders: folders, customNames: { 'claude:s1': 'kept' } }));
+  const readUs = (r) => JSON.parse(fs.readFileSync(usOf(r), 'utf8'));
+  const ledgerOf = (r) => { try { return JSON.parse(fs.readFileSync(path.join(r, 'data', 'migrations.json'), 'utf8')); } catch { return {}; } };
+  try {
+    // (a) THE FILE ROAD
+    const r1 = mkRoot('file'); writeUs(r1, OLD);
+    const mm1 = create({ rootDir: r1, homeDir: scratchHomeDir, serverNotice: () => { } });
+    ok(verdictOf(mm1.MIGRATIONS.some((x) => x.id === ID)), 'U1: 2026-12-folder-set-keys is registered as a ledger-keyed one-shot');
+    const res1 = runOnly(mm1, r1).find((x) => x.id === ID), u1 = readUs(r1);
+    ok(res1?.status === 'ran' && JSON.stringify(u1.archivedFolders) === JSON.stringify(NEW) && u1.customNames['claude:s1'] === 'kept' && u1.starredSessions[0] === 'claude:s1',
+      'U1 (the file road): every «<id>::<name>: <path>» becomes «<id>::<path>»; a local path, a key already new and a local path holding :: stay; nothing else of the state moves', { res1, folders: u1.archivedFolders });
+    writeUs(r1, ['host-zz::Late: /y']);
+    ok(runOnly(mm1, r1).find((x) => x.id === ID)?.status === 'already' && readUs(r1).archivedFolders[0] === 'host-zz::Late: /y', 'U1: recorded ONCE by the ledger — a later start runs nothing');
+    const MIGSRC = fs.readFileSync(path.join(REPO_ROOT, 'src/server/migrations.js'), 'utf8');
+    const CUT = "        if (moved) replaceSynced(f + '.tmp', f, JSON.stringify({ ...st, archivedFolders: [...new Set(keys.map(UO.folderSetKey))] }));\n";
+    ok(MIGSRC.split(CUT).length === 2, 'CONTROL scope: the file road\'s one write is present once');
+    const MUM = mutantCopies('migrations-folder-keys-file', REPO_ROOT);
+    const rR = mkRoot('file-red'); writeUs(rR, OLD);
+    runOnly(MUM.load('src/server/migrations.js', anchored(MIGSRC, CUT, '', 'the file road writes nothing'), 'fsk-nowrite').create({ rootDir: rR, homeDir: scratchHomeDir, serverNotice: () => { } }), rR);
+    ok(JSON.stringify(readUs(rR).archivedFolders) === JSON.stringify(OLD), 'RED (a copy whose file road writes nothing): the old keys stay — the leg above goes red');
+    // (b) A HELD LIST: failed by name, nothing rewritten, NOT recorded — the next start that reads it moves it
+    const r2 = mkRoot('held'); const TORN = '{"archivedFolders": ["host-ab12::Mac: /w"'; fs.writeFileSync(usOf(r2), TORN);
+    const res2 = runOnly(create({ rootDir: r2, homeDir: scratchHomeDir, serverNotice: () => { } }), r2).find((x) => x.id === ID);
+    ok(res2?.status === 'failed' && !(ledgerOf(r2).applied || {})[ID] && fs.readFileSync(usOf(r2), 'utf8') === TORN, 'U1: an unreadable user-state.json fails by name, rewrites nothing and is not recorded', { res2 });
+    writeUs(r2, OLD);
+    ok(runOnly(create({ rootDir: r2, homeDir: scratchHomeDir, serverNotice: () => { } }), r2).find((x) => x.id === ID)?.status === 'ran' && JSON.stringify(readUs(r2).archivedFolders) === JSON.stringify(NEW), 'U1: …and the next start that reads it moves it');
+    // (c) THE HUB's ROAD — the REAL writer (a fresh copy of src/routes/persistence.js, no edit), and a page from before the update
+    const express = require('express');
+    const PSRC = fs.readFileSync(path.join(REPO_ROOT, 'src/routes/persistence.js'), 'utf8');
+    const MUP = mutantCopies('migrations-folder-keys-hub', REPO_ROOT);
+    const hub = async (P, tag) => {
+      const r = mkRoot('hub-' + tag); writeUs(r, OLD);
+      P.setup({ dataDir: path.join(r, 'data'), wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null });
+      const res = runOnly(create({ rootDir: r, homeDir: scratchHomeDir, serverNotice: () => { }, userState: { rekeyFolderSets: () => P.router.rekeyFolderSets() } }), r).find((x) => x.id === ID);
+      const led = await waitLedger(path.join(r, 'data'), ID);
+      const moved = readUs(r).archivedFolders.slice();
+      const app = express(); app.use(express.json()); app.use(P.router);
+      const srv = await new Promise((res2) => { const x = app.listen(0, '127.0.0.1', () => res2(x)); });
+      const base = `http://127.0.0.1:${srv.address().port}/api/user-state`;
+      // a page loaded BEFORE the update: its whole key (the PATCH door), then its un-archive op (the ops door), both in the old form
+      await fetch(base, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ archivedFolders: [...moved, 'host-ab12::Mac: /later'] }) });
+      const afterWhole = readUs(r).archivedFolders.slice();
+      await fetch(base + '/batches', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batches: [{ batch: 'oldpage:1', age: 0, ops: [{ key: 'archivedFolders', item: 'host-ab12::Mac: /work/x', value: false }] }] }) });
+      const afterOp = readUs(r).archivedFolders.slice();
+      await new Promise((res2) => srv.close(res2));
+      return { res, led, moved, afterWhole, afterOp };
+    };
+    const v = await hub(MUP.load('src/routes/persistence.js', PSRC, 'fsk-real', { same: true }), 'real');   // a deliberate UNPATCHED copy: a fresh module of the real writer
+    ok(v.res?.status === 'started' && !!v.led.applied && JSON.stringify(v.moved) === JSON.stringify(NEW),
+      'U1 (the hub\'s road): moved THROUGH the user state\'s one writer and recorded only once its write landed (a stepped run)', { res: v.res, led: v.led, moved: v.moved });
+    ok(verdictOf(v.afterWhole.includes('host-ab12::/later')) && !v.afterWhole.includes('host-ab12::Mac: /later') && JSON.stringify(v.afterWhole.slice(0, NEW.length)) === JSON.stringify(NEW),
+      'U1: a page from before the update writing the OLD form (its whole key) lands in the new one — nothing it writes is lost', { afterWhole: v.afterWhole });
+    ok(!v.afterOp.includes('host-ab12::/work/x'), 'U1: …and its un-archive op in the old form meets the stored new key (the folder is un-archived)', { afterOp: v.afterOp });
+    const NORM = "    if (data && typeof data === 'object' && Array.isArray(data.archivedFolders) && data.archivedFolders.some((k) => typeof k === 'string' && UO.folderSetKey(k) !== k)) {\n";
+    ok(PSRC.split(NORM).length === 2, 'CONTROL scope: the writer\'s turn of an old key is present once');
+    const vr = await hub(MUP.load('src/routes/persistence.js', anchored(PSRC, NORM, '    if (false) {\n', 'the writer keeps an old key'), 'fsk-nonorm'), 'red');
+    ok(verdictOf(vr.afterWhole.includes('host-ab12::Mac: /later')), 'RED (a copy of the writer without the turn): the old page\'s key is stored in the old form — the leg above goes red', { afterWhole: vr.afterWhole });
+  } catch (e) { ok(false, `U1 2026-12-folder-set-keys: the legs could not run (${(e && e.stack) || e})`); }
+}
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
 /** B-a09e: a STEPPED migration's ledger row — polled on the scratch folder's own migrations.json (bounded: 10 s) until the runner

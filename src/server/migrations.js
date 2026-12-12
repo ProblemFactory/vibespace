@@ -139,7 +139,7 @@ const CLOAK_PLUGIN_WORDS = Object.freeze({
 // `tasks` (lane task-group-context) is the LIVE TaskGroupManager (or a getter): it holds data/task-groups.json in memory
 // and saves it whole, so the Context-table migration goes THROUGH it (`migrateContextRows`), the file only when there is
 // none (a suite).
-function create({ rootDir, serverNotice, homeDir = os.homedir(), channels = null, userTodos = null, desktopKeeper = null, browserKeeper = null, hosts = null, accounts = null, plugins = null, integrations = null, grants = null, note = null, tasks = null, usageHistory = null, settings = null,
+function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = null, channels = null, userTodos = null, desktopKeeper = null, browserKeeper = null, hosts = null, accounts = null, plugins = null, integrations = null, grants = null, note = null, tasks = null, usageHistory = null, settings = null,
   // 2026-11-cloak-to-plugin's measured build (CLOAK_OLD.measured): a SEAM for the suites only — a suite cannot ship the 200 MB
   // Chromium whose SHA-256 the base install stamped, so it hands the facts of the small file it plants
   cloakMeasured = CLOAK_OLD.measured }) {
@@ -1147,6 +1147,26 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), channels = null
       id: '2026-11-kept-browser-notes',
       note: "THE KEPT BROWSERS' FOLDERS OF TODAY GET THEIR NOTE (主开发 r3786 hold 8, line 821's second form — LAW 5): a kept browser's folder now holds a small note (its key, its conversation, its first time — src/server/browser-kept-note.js) written before its browser starts, and every start reconciles the rows and the bindings from the notes; a folder made before this release has none. ONE STEPPED pass (the boot never waits for it; off the loop): every row the kept list AND a binding both name, while both files read, gets its note; a row only one of them names gets nothing; a failure is not recorded and runs again at the next start",
       run() { return require('./browser-kept-note.js').noteExisting({ dataDir }).then((rep) => { console.log('[migrate] kept-browser-notes:', JSON.stringify(rep)); return rep; }); },
+    },
+    {
+      id: '2026-12-folder-set-keys',
+      note: "A FOLDER OF ANOTHER MACHINE IS KEYED BY THE MACHINE'S ID (the machine rename's U1, 主开发 r11346): the stored archived folders held a remote folder as «<host id>::<name>: <path>» — the list's LABEL, carrying the machine's NAME, so a renamed machine would lose its archived folders. Every such key becomes «<host id>::<path>» (src/user-state-ops.js folderSetKey), THROUGH the user state's ONE writer (src/routes/persistence.js rekeyFolderSets), recorded only once the write LANDED; a held list or a write that did not land throws — not recorded, tried again at the next start. A page loaded before the update and still writing the old form is turned into the new one at every write (src/routes/persistence.js writeUserState).",
+      run() {
+        // THE HUB's road: through the user state's ONE writer (the list is in its memory) — recorded once the write LANDED (a promise)
+        if (userState && typeof userState.rekeyFolderSets === 'function') return Promise.resolve(userState.rekeyFolderSets()).then((rep) => { console.log('[migrate] folder-set-keys:', JSON.stringify({ ...rep, via: 'store' })); return { ...rep, via: 'store' }; });
+        // a run with NO hub (no writer handed: the file is nobody else's) — the file itself, as 2026-10-task-group-archived-members reads
+        // it: not there ⇒ nothing to do; held (a read that failed, bytes that are not the list) ⇒ thrown by name, tried again at the next start
+        const UO = require('../user-state-ops.js');
+        const f = path.join(dataDir, 'user-state.json');
+        const st = require('../store-hold.js').readNow(f, { valid: (v) => !!v && typeof v === 'object' && !Array.isArray(v), what: 'this migration' });
+        if (st === undefined) return { keys: 0, moved: 0, via: 'file' };
+        const keys = Array.isArray(st.archivedFolders) ? st.archivedFolders.filter((k) => typeof k === 'string') : [];
+        const moved = keys.filter((k) => UO.folderSetKey(k) !== k).length;
+        if (moved) replaceSynced(f + '.tmp', f, JSON.stringify({ ...st, archivedFolders: [...new Set(keys.map(UO.folderSetKey))] }));
+        const rep = { keys: keys.length, moved, via: 'file' };
+        console.log('[migrate] folder-set-keys:', JSON.stringify(rep));
+        return rep;
+      },
     },
   ];
   /** MG1 (r2944) on the train (r3615): THE LIVE LIST STARTED OVER A FILE IT NEVER READ. The accounts list's own hold (heldThrows)

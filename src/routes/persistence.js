@@ -1234,6 +1234,18 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   // config, its backend, the moment a person changed them (the wake's configAccountOf and endedKeyOf, the inbox's reopen); a power
   // gate asks both lists (src/agent-routes.js isManagerSession: a manager only while BOTH say so)
   router.readUserStatePending = () => readUserState();
+  /** THE MACHINE RENAME'S U1 — the ONE-SHOT MOVE of the stored folder sets (src/server/migrations.js 2026-12-folder-set-keys, through
+   *  the house runner): every key of the old form (`<host id>::<name>: <path>`) becomes `<host id>::<path>` THROUGH THE ONE WRITER
+   *  (writeUserState), and the answer waits for its LANDING — a write that fails there REJECTS, so the runner records nothing and tries
+   *  again at the next start. A held list throws by name (the same). → Promise<{keys, moved}> */
+  router.rekeyFolderSets = () => new Promise((resolve, reject) => {
+    const st = readUserState();
+    const keys = Array.isArray(st && st.archivedFolders) ? st.archivedFolders.filter((k) => typeof k === 'string') : [];
+    const moved = keys.filter((k) => UO.folderSetKey(k) !== k).length;
+    if (!moved) return resolve({ keys: keys.length, moved: 0 });
+    writeUserState({ ...st, archivedFolders: [...new Set(keys.map(UO.folderSetKey))] }, { writer: null });   // a refusal by name throws here, nothing moved
+    userStateHold.after((ok) => (ok ? resolve({ keys: keys.length, moved }) : reject(Object.assign(new Error('user-state.json: the moved folder keys are not on disk yet — not recorded; tried again at the next start'), { code: 'not-landed' }))));
+  });
 
   // ── Bookmarks ──
   const BOOKMARKS_FILE = path.join(dataDir, 'bookmarks.json');
@@ -1680,6 +1692,12 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   try { require('../kept-seed.js').reachBy(keptOutOfReach); } catch { }
   function writeUserState(data, { facts = null, decided = null, writer = null, omits = false, whole = false, maxMoves = Infinity } = {}) {
     const prev = _userStateCache || readUserState();
+    // the machine rename's U1 (主开发 r11346): the folder sets hold a machine's id + the bare folder — a key of the OLD form (a page
+    // loaded before the update still writes «<id>::<name>: <path>») lands in the new one, so nothing such a page writes is lost
+    // (src/user-state-ops.js folderSetKey; the stored list was moved once at boot: src/server/migrations.js 2026-12-folder-set-keys)
+    if (data && typeof data === 'object' && Array.isArray(data.archivedFolders) && data.archivedFolders.some((k) => typeof k === 'string' && UO.folderSetKey(k) !== k)) {
+      data = { ...data, archivedFolders: [...new Set(data.archivedFolders.map((k) => (typeof k === 'string' ? UO.folderSetKey(k) : k)))] };
+    }
     // lane sidebar-echo-order («once» is on disk before it is said): the next state and its FACTS are ONE write; a write REFUSED (held,
     // a file that appeared, a full disk at the exclusive create) changes nothing here, and its caller says so. B-0248 (c): the change
     // is the PENDING state once handed to the writer — the next write builds on it (one queue a store) — and the door answers after

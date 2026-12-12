@@ -442,7 +442,7 @@ export function installSidebarMounts(Sidebar) {
       // machine-mounts.json cannot be read) is no roster — never cached as one (the Recent/History machine picks read this cache:
       // an empty held list would wipe them); the panel says WHY it is empty, and no mount reads as «on a removed machine»
       const hostsHeld = !!(hd && hd.unread), mountsHeld = !!(mm && mm.unread);
-      if (!hostsHeld) this._hostsData = hd;
+      if (!hostsHeld) { this._hostsData = hd; this._moveFoldKeys?.(hd && hd.hosts); }   // the rename's U1: this page's old fold keys, turned by the list (in memory)
       this._hostsHeld = hostsHeld;   // the pair dialog says the hold before its button (and the route refuses it by name)
       // B-a31a: a refresh keeps the place the person scrolled to — both scrollers, as Sidebar._render keeps them (2.228.3)
       const scrollers = [this.listEl, this.listEl.closest && this.listEl.closest('.sidebar-section')].filter(Boolean), keepScroll = scrollers.map((el) => el.scrollTop);

@@ -3,6 +3,7 @@ import { agoText, escHtml, createPopover, hostStateChip, sessionMatchesFilter, s
 import { t as tr } from './i18n.js';
 import { BACKEND_META, createAgentKindIcon, createBackendIcon, getAgentKindMeta, getBackendMeta, getSessionKey, AGENT_KIND_FILTER_KEY, agentKindFilterAtLoad, passesAgentKindFilter, agentKindsIn, accountBound } from './agent-meta.js';
 import { installSidebarState } from './sidebar-state.js';
+import { folderSetKey, legacyFolderKey } from '../user-state-ops.js'; // the rename's U1: the folder sets keyed by the machine's id (PURE CJS, as sidebar-state imports it)
 import { installSidebarRender } from './sidebar-render.js';
 import { installSidebarRenderMobile } from './sidebar-render-mobile.js';
 import { installSidebarMounts } from './sidebar-mounts.js';
@@ -237,7 +238,7 @@ class Sidebar {
     // Load from localStorage as initial cache/fallback
     this._starredIds = new Set(JSON.parse(localStorage.getItem('starredSessions') || '[]'));
     this._archivedIds = new Set(JSON.parse(localStorage.getItem('archivedSessions') || '[]'));
-    this._archivedFolders = new Set(JSON.parse(localStorage.getItem('archivedFolders') || '[]')); // folder keys — sessions under these default to archived (incl. future ones)
+    this._archivedFolders = new Set(JSON.parse(localStorage.getItem('archivedFolders') || '[]').map(folderSetKey)); // folder keys — sessions under these default to archived (incl. future ones)
     this._customNames = JSON.parse(localStorage.getItem('sessionCustomNames') || '{}');
     this._sessionModes = JSON.parse(localStorage.getItem('sessionModes') || '{}'); // { sessionId: 'terminal'|'chat' }
     this._sessionConfigs = JSON.parse(localStorage.getItem('sessionConfigs') || '{}'); // { sessionKey: {model, effort, permission} }
@@ -258,6 +259,8 @@ class Sidebar {
     this._agentKindFilter = agentKindFilterAtLoad(storedKind);
     this._collapsedFolders = new Set(JSON.parse(localStorage.getItem('collapsedFolders') || '[]'));
     this._expandedFolders = new Set(JSON.parse(localStorage.getItem('expandedFolders') || '[]'));
+    // the rename's U1: an old fold key (a remote folder's LABEL) waits for the machines list to be moved (_moveFoldKeys) — asked now
+    if ([...this._collapsedFolders, ...this._expandedFolders].some((k) => /^[^/~:]+: [/~]/.test(k))) setTimeout(() => this._ensureHostsData?.(), 0);
     this._expandedCardId = null; // only one card expanded at a time
 
     // Tab state: 'folders' | 'tasks' | 'mounts'
@@ -1010,6 +1013,17 @@ class Sidebar {
     localStorage.setItem('expandedFolders', JSON.stringify([...this._expandedFolders]));
   }
 
+  /** THE RENAME'S U1 (主开发 r11346): this page's OWN fold sets (localStorage, never the server's) held a remote folder by its LABEL
+   *  («<name>: <path>»); the folder sets key it by the machine's id now. Turned IN MEMORY whenever the machines list is read: the one
+   *  machine of that name ⇒ `<id>::<path>`; a key that names none stays as it was (a fold state, never data). No storage write of its
+   *  own (the page's storage writes are master's — test-user-state-echo's census): the turned sets land at the page's next fold press
+   *  (_toggleCollapse / _openFolderOf write them whole), and until then the old keys are turned again at each read of the list. */
+  _moveFoldKeys(hosts) {
+    if (!Array.isArray(hosts)) return;
+    const move = (set) => { let n = 0; for (const k of [...set]) { const nk = legacyFolderKey(k, hosts); if (nk !== k) { set.delete(k); set.add(nk); n++; } } return n; };
+    if (move(this._collapsedFolders) + move(this._expandedFolders)) this._render();
+  }
+
   _applySidebarLayoutWidth(width = this.el.offsetWidth) {
     const right = this.app.settings?.get('sidebar.position') === 'right';
     // collapsed-with-rail keeps a 44px strip on screen (sidebar.railPersistent)
@@ -1317,8 +1331,9 @@ class Sidebar {
           claudeSessionId: ws.claudeSessionId || null,
           sessionId: backendSessionId,
           // remote sessions group under a host-prefixed folder in the list.
-          // ⚠ this composed "host: /path" string is a DISPLAY/grouping KEY
-          // (archivedFolders + folder groups key on it — do not change) and
+          // ⚠ this composed "host: /path" string is the DISPLAY label
+          // (a LABEL only since the rename's U1: archivedFolders, the fold sets and the groups key on folderKeyOf — the
+          // machine's id + the bare folder, src/user-state-ops.js; the name in it is read from the record by id) and
           // MUST NOT reach any spawn: session-lifecycle strips it via
           // stripCwdHostLabel at createSession/attachSession/viewSession, and
           // ws-handler strips server-side (already-persisted openSpecs).
