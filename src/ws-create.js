@@ -1407,6 +1407,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (sessionMode === 'chat') {
             session._normalizer = createMessageManager(backend, id);
             session._normEpoch = Date.now();
+            try { require('./server/old-page.js').mark(session, clientCaps(data), ws); } catch { }   // 主开发 r11414: an older page's create marks the conversation with its epoch (the re-key waits for it)
             session._convFacts = require('./conversation-facts.js').factsFresh(); // lane conversation-facts: a CLI process this hub started — read from its first record
             // A NEW CONVERSATION IS BORN WITH ITS HISTORY LOADED (inc-mvl02dkn-gop0): `_historyLoaded` says "this
             // normalizer holds the whole conversation", and one that sees the conversation's FIRST record does — there

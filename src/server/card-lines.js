@@ -191,7 +191,7 @@ const REKEY_HOLDERS = [
   row('store', 'an artifact row', 'cannot', 'its lastId is the op that moved it (a tool call\'s own id), never a typed message\'s'),
   row('store', 'the rewind\'s kept-lines record', 'not-moved', 'a line a files rewind kept (src/server/rewind-kept-door.js) is keyed by its PRESS; it keeps the card\'s id (msgId, from the page\'s ask) seven days and is sent to every page, but NO reader reads that id today — the line\'s words read the message\'s time (msgAt) — so a stale id is met by no person; not moved (a write to the conversation\'s kept record)'),
   row('store', 'a draft', 'stable', 'drafts.json keeps the composer\'s text by its window, never a card id'),
-  row('store', 'an older page (no history-at word)', 'not-moved', 'an older bundle\'s view holds the cards it was sent and reads no `lines` op, so it cannot move a re-keyed id (主开发 r11220 (iii)): while one holds the conversation its re-key WAITS (rekeyMay, src/server/old-page.js holds) — the typed message keeps its hash id and no line, the turn\'s other cards are placed; the wait ends when the last older page leaves'),
+  row('store', 'an older page (no history-at word)', 'not-moved', 'an older bundle\'s view holds the cards it was sent and reads no `lines` op, so it cannot move a re-keyed id (主开发 r11220 (iii)): while one holds the conversation its re-key WAITS (rekeyMay, src/server/old-page.js holds) — the typed message keeps its hash id and no line, the turn\'s other cards are placed; ONE EPOCH (主开发 r11414): an older page that attached or created it marks the conversation, and the wait holds while one is attached OR the mark stands at the current epoch — it ends when the epoch moves (a hub restart, a rebuild of the history), where a returning page rebuilds its window from the slab'),
 ];
 /** 主开发 r11151 T5 — THE SESSION's FIELDS THAT HOLD NO CARD ID, TYPED with each why (read from src/session-schema.js's note or the line
  *  that writes it): with the «session» rows above they class EVERY session field the code makes — the registry's SESSION_FIELDS and
@@ -339,6 +339,7 @@ const SESSION_NO_CARD = [
   ["_oatFileGen", "a slot key and a token mint time"],
   ["_oatGen", "a token mint time"],
   ["_oatRoad", "a road word"],
+  ["_olderPageEpoch", "an epoch number: the history epoch at which an older page touched the conversation (src/server/old-page.js mark)"],
   ["_opencodePtyId", "an OpenCode serve pty id"],
   ["_outputStyle", "a style name"],
   ["_ownWrapper", "the conversation's wrapper birth {pid, start, boot}, read once from its own sidecar (B-7e2d F8)"],
@@ -481,8 +482,9 @@ function rekeyOn(holders = REKEY_HOLDERS) {
   try { return require('../transcript-service.js').rangeCardsOn(deps.serverSetting); } catch { return false; }
 }
 /** 主开发 r11220 (iii): MAY THIS CONVERSATION's TYPED MESSAGES BE RE-KEYED NOW — the switch (rekeyOn) and NO OLDER PAGE holding it (a
- *  page without the history-at word reads no `lines` op: src/server/old-page.js). Read before the walk and AGAIN after it (S5): an
- *  older page that attached while the walk ran stops it too. A module that cannot be read: the wait (today's behaviour) */
+ *  page without the history-at word reads no `lines` op: src/server/old-page.js — attached now, or attached once in this epoch: r11414's
+ *  mark). Read before the walk and AGAIN after it (S5): an older page that attached while the walk ran stops it too. A module that
+ *  cannot be read: the wait (today's behaviour) */
 function rekeyMay(session) {
   if (!rekeyOn()) return false;
   try { return !require('./old-page.js').holds(session); } catch { return false; }

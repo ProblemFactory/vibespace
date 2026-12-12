@@ -36,18 +36,34 @@ export function searchFailedWords(code) {
  *  window, a slab drawn before) is not drawn again when the hub minted it in this conversation's form (its hub session id: the ids
  *  the window's own cards carry). The release's `gap:` ids are drawn as the release drew them: a reader that carries no stamp (a
  *  paired machine's slabs are the release's lines) may mint one id for two parts of a message, and dropping either would drop a
- *  REAL card. `held` (a Set) is grown by what is drawn. PURE but for its two arguments. */
+ *  REAL card. `held` is grown by what is drawn: a Set of ids, or the page's Map of NAMES (holdNames below: a card's own id → 'id', the
+ *  record's id a hash-keyed card WEARS → 'worn'). With the Map (主开发 r11222 (1), r11411 R4 (b)): a slab card whose own id the page holds
+ *  is that card; a record's card (`:u:`) whose id a held hash card wears is that card; a hash card whose record's id the page holds AS A
+ *  CARD (moved there by a `lines` op) is that card — and NEVER is a hash card dropped for a record another hash card wears: two folded
+ *  sends share their record's uuid and are two cards, both drawn. The rule reads no switch: with history.rangeCards off it drops only a
+ *  second copy of one record. PURE but for its two arguments. */
 export function slabCardsToDraw(msgs, held) {
+  const kinds = held instanceof Map;
+  const asCard = (n) => (kinds ? held.get(n) === 'id' : held.has(n));
   const out = [];
   for (const msg of Array.isArray(msgs) ? msgs : []) {
     const id = msg && msg.id ? String(msg.id) : '';
     const names = id && !id.startsWith('gap:') ? cardNames(msg) : [];
-    if (names.some((n) => held.has(n))) continue;   // 主开发 r11222 (1): either name of a typed message held — one card
+    if (names.length && (held.has(names[0]) || (names.length > 1 && asCard(names[1])))) continue;   // one card, whichever name came first
     out.push(msg);
-    if (id) held.add(id);
-    for (const n of names) held.add(n);
+    if (kinds) { if (id) held.set(id, 'id'); if (names.length > 1 && held.get(names[1]) !== 'id') held.set(names[1], 'worn'); }
+    else { if (id) held.add(id); for (const n of names) held.add(n); }
   }
   return out;
+}
+
+/** THE PAGE's NAMES of a card it holds, into its Map (slabCardsToDraw): its own id as a card, and the record's id a hash-keyed card
+ *  wears (cardNames) — never over a card that holds that id itself. → the Map */
+export function holdNames(held, m) {
+  const [own, rec] = cardNames(m);
+  if (own) held.set(own, 'id');
+  if (rec && held.get(rec) !== 'id') held.set(rec, 'worn');
+  return held;
 }
 
 const UUID_SHAPE = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;   // src/history-at.js's own shape
