@@ -5,12 +5,13 @@
 //   vibespace-connection status <id>           one connection's state as its last reading says it (signed in / signed out / unknown)
 //   vibespace-connection run <id> -- <cmd…>    ask the hub ONCE whether this conversation may use it, then run <cmd…> HERE as this
 //                                              command's own child: your terminal, its output, its signals and its exit code are yours
-//   vibespace-connection request <id>          ask the user to look at the connection (one card in their For you; waits for nobody)
+//   vibespace-connection request <id>          ask the user to look at the connection (one card in their For you; signed out, this
+//                                              conversation also waits for the sign-in — r11422)
 // THE LAWS (r10733): THE GRANT FAILS CLOSED — no answer from the hub, an answer past its bound, a store not read, Connections off: the
 // command is NOT started, said by name with what to do. THE ASK CARRIES THE CONNECTION's ID AND NOTHING OF THE COMMAND: <cmd…> never
 // leaves this process. THE CHILD's WORLD: your own environment and the connection's declared plain names, nothing else of the hub's.
 // After a non-zero exit, ONE report (the hub reads the sign-in again — at most once a minute — and files the user's card only where the
-// reading SAYS signed out; this conversation is noted, but nothing wakes it yet); an unanswered report is said, and the command's own
+// reading SAYS signed out; this conversation is noted, and woken once the person approves the sign-in — r11422); an unanswered report is said, and the command's own
 // exit code stands. NO VERDICT, NO RUN by this command's own reading: only the door's own shape saying yes starts the child.
 // THE ONE CALL to the hub (src/cli-call.js in a checkout; its boot-time copy cli-call.js beside this file on a host).
 const CC = (() => {
@@ -30,7 +31,7 @@ const USAGE = [
   '  vibespace-connection list                  the connections open to THIS conversation (id, label, state, as of)',
   '  vibespace-connection status <id>           one connection\'s state as its last reading says it',
   '  vibespace-connection run <id> -- <cmd…>    ask the hub once, then run <cmd…> here as this command\'s own child',
-  '  vibespace-connection request <id>          ask the user to look at the connection (one card; waits for nobody)',
+  '  vibespace-connection request <id>          ask the user to look at the connection (one card; signed out, this conversation also waits)',
   '  The user decides which conversations this command serves. A plain command that starts',
   '  the tool by itself works where the tool and its sign-in are in reach: the choice decides only what THIS command does.',
 ].join('\n');
@@ -58,6 +59,8 @@ function refusedExit(r) {
   process.exit(1);
 }
 const enc = (s) => encodeURIComponent(String(s));
+// r11422 (B1): what a conversation that WAITS is told — true since U5: the person's approval wakes it if it runs on this VibeSpace then
+const WAITS = 'this conversation waits for the sign-in: it is woken once the person approves it if it runs on this VibeSpace then, else at a later status check';
 const when = (t) => (Number.isFinite(t) ? new Date(t).toISOString() : 'never read');
 
 (async () => {
@@ -83,7 +86,8 @@ const when = (t) => (Number.isFinite(t) ? new Date(t).toISOString() : 'never rea
     if (!args[1]) { console.error('usage: vibespace-connection request <id>'); process.exit(1); }
     const r = await ask('POST', '/api/agent/connection/' + enc(args[1]) + '/request');
     if (!r.ok) refusedExit(r);
-    console.log(r.data.carded ? 'the user has one card about this connection in their For you; nobody waits on it' : `no card stands about it now (its last reading says ${r.data.state || 'unknown'}; a card the user closed a moment ago is not brought back)`);
+    const said = r.data.carded ? 'the user has one card about this connection in their For you' : `no card stands about it now (its last reading says ${r.data.state || 'unknown'}; a card the user closed a moment ago is not brought back)`;
+    console.log(said + (r.data.waiting ? '; ' + WAITS : '; this command waits for nobody'));
     return;
   }
   if (verb === 'run') {
@@ -110,7 +114,7 @@ const when = (t) => (Number.isFinite(t) ? new Date(t).toISOString() : 'never rea
         // ONE report after a non-zero exit — the id only; unanswered, it is said and the command's exit code stands
         const f = await ask('POST', '/api/agent/connection/' + enc(id) + '/failed');
         if (f.unanswered) console.error(`vibespace-connection: the command exited ${exitCode}; the hub did not answer its report (${f.unanswered}), so the connection was not read again`);
-        else if (f.ok && f.data) console.error(`vibespace-connection: the command exited ${exitCode}; the connection's last reading says ${f.data.state || 'unknown'}${f.data.carded ? ' — the user has one card about it in their For you' : ''}${f.data.waiting ? '; this conversation is noted, but nothing wakes it when the sign-in is renewed: check with status' : ''}`);
+        else if (f.ok && f.data) console.error(`vibespace-connection: the command exited ${exitCode}; the connection's last reading says ${f.data.state || 'unknown'}${f.data.carded ? ' — the user has one card about it in their For you' : ''}${f.data.waiting ? '; ' + WAITS : ''}`);
         else if (!f.ok && f.data && f.data.code) console.error(`vibespace-connection: the command exited ${exitCode}; its report was refused [${f.data.code}] — ${f.data.error || ''}`);
       }
       process.exit(exitCode);

@@ -15,7 +15,7 @@ This tool is in your context only while the user has Connections turned on.
 vibespace-connection list                  the connections open to THIS conversation: id, label, state, as of
 vibespace-connection status <id>           one connection's state as its last reading says it
 vibespace-connection run <id> -- <cmd…>    ask once, then run <cmd…> here as this command's own child
-vibespace-connection request <id>          ask the user to look at the connection (one card; waits for nobody)
+vibespace-connection request <id>          ask the user to look at the connection (one card; signed out, this conversation also waits)
 ```
 
 `list`, `status` and `request` are reads and an ask: they need no permission. `run` starts a command, so it
@@ -35,8 +35,11 @@ never handed to you.
   Connections turned off, a list of connections or of grants VibeSpace cannot read right now: nothing is
   started, and the refusal says by name what to do.
 - **Signed out.** When the connection's last reading says it is signed out, `run` refuses `approval_needed`
-  before anything starts; `vibespace-connection request <id>` asks the user to sign in. A reading that cannot
-  tell (`unknown`) never blocks a run.
+  before anything starts, and THIS CONVERSATION WAITS for the sign-in: the user has one card about it, and once
+  they approve the sign-in this conversation is woken — if it is running on the VibeSpace machine then, else at a
+  later status check. A conversation the connection is not granted to is told only that, and never waits.
+  `vibespace-connection request <id>` files the same card and waits the same way. A reading that cannot tell
+  (`unknown`) never blocks a run.
 - **Which names are handed.** Only the names the user DECLARED for the connection, and their values are VibeSpace's own: the values its own environment holds on the VibeSpace machine, not yours. A value that
   reads as a secret (a credential inside a URL, a pasted key under a plain name) is NEVER handed: the run is
   refused `value_held_back`, naming the name and never the value. Nothing was run: ask the user to change the
@@ -47,12 +50,13 @@ never handed to you.
 - **After a failure.** When the command exits non-zero (not by a signal), ONE report follows, again with the id
   only: VibeSpace reads the sign-in again (at most once a minute per connection; that bound is VibeSpace's own
   memory, so a restart allows one more read). A card goes to the user's For you ONLY where that reading SAYS
-  signed out; this conversation is then noted for the connection, but nothing wakes it when the sign-in is
-  renewed: check with `status`. Where the reading cannot tell, nothing is filed — a failed command need not be
+  signed out; this conversation then waits for the sign-in and is woken as «Signed out» says above. Where the
+  reading cannot tell, nothing is filed — a failed command need not be
   the tool; if you believe the sign-in is the cause, `request` asks the user. If VibeSpace does not answer the
   report, the command says so and your command's exit code stands.
 - **A request** (`request <id>`) files or redraws the connection's one card, naming THIS conversation (by
-  VibeSpace's own name for it), and adds nobody to any list. A card the user closed is not filed again by an
+  VibeSpace's own name for it). Where the reading says signed out, this conversation also waits for the sign-in
+  (as «Signed out» says above); otherwise nobody waits. A card the user closed is not filed again by an
   ask for ten minutes, unless the reading changed; the command then says that no card stands.
 - **What VibeSpace keeps.** Each `run` and `request` leaves one line on the user's Connections page: when,
   this conversation (or job), and the verdict (used, refused by its code, requested) — never a word of your

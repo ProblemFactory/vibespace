@@ -18,7 +18,7 @@
 //     (`value_held_back`: the conversation asks the user to change the declaration) and the names held back are noted on the row (the
 //     store's ONE writer, once a name, NEVER the value). After the command's non-zero exit the CLI reports it (`failed`): judged again,
 //     one status read at most a minute (the engine's), a card only where the reading SAYS signed out, and the conversation is noted
-//     among the waiters (nothing wakes them yet: U5). `request` files the one card naming the conversation that asks; nobody waits.
+//     among the waiters (woken once the person approves: U5). A run the READING refuses (`approval_needed`, after the grant) and a `request` met by a reading «signed out» note it the same way (r11422 (A1)).
 //     A conversation on a paired machine gets ONE answer before the store is read, whatever the id (r10800 R8). NO TURN IS STARTED
 //     HERE (r10733: no spend reason).
 const GM = require('../grant-model.js');
@@ -46,6 +46,8 @@ const WAY = Object.freeze({
   job_not_running: 'only a running job may ask', job_no_owner: 'create the job from a conversation', owner_not_running: 'the user resumes this job\'s conversation; the job\'s next call is judged again',
 });
 const HUB_ONLY = 'this conversation runs on a paired machine; a connection\'s tool runs on the VibeSpace machine';
+/** r11422 (A1): what a caller the reading refused is told once it waits — the CLI's own English, true in each state */
+const WAITS = 'nothing was run; this conversation now waits for the sign-in: it is woken once the person approves it if it runs on this VibeSpace then, else at a later status check';
 const STATE = (lr) => (!lr ? 'unknown' : lr.signedIn === true ? 'signed in' : lr.signedIn === false ? 'signed out' : 'unknown');
 
 function create({ app = null, activeSessions, getStore, getEngine = () => null, getGrants, getJobs = () => null, getRecord = () => null, groupsOf = null, lineageOf = null,
@@ -134,7 +136,13 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
   function runAnswer(id, c) {
     const v = judge(id, c);
     if (!v.ok) return v;
-    if (v.row.lastReading && v.row.lastReading.signedIn === false) return no('approval_needed', 'its last reading says it is signed out');
+    if (v.row.lastReading && v.row.lastReading.signedIn === false) {
+      // r11422 (A1): the GRANT is judged first (judge above: a caller refused not_granted never reaches here, so it never waits); a
+      // caller it admits, refused by the READING, waits — through the engine's one writer, once — and is told so in true words
+      let noted = null;
+      try { const engine = getEngine(); noted = engine && typeof engine.noteRefused === 'function' ? engine.noteRefused(v.row.id, { conversation: conversationOf(c) }) : null; } catch { noted = null; }
+      return no('approval_needed', 'its last reading says it is signed out', noted && noted.waiting ? { waiting: true, hint: WAITS } : {});
+    }
     const h = handOut(v.row);
     if (h.held) return no('value_held_back', `the value VibeSpace holds for «${h.held.join('», «')}» reads as a secret, so it is never handed to a run`);
     return { ok: true, connection: fieldsOf(v.row), env: h.env };
@@ -162,7 +170,7 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
       if (!engine || typeof engine.agentReport !== 'function') return { ok: true, connection: fieldsOf(v.row), carded: false };
       return engine.agentReport(v.row.id, { kind: 'failed', conversation: conversationOf(c), conversationName: conversationNameOf(c) });
     },
-    /** the agent asks the person to look: the ONE card, naming the conversation that asks; nobody waits */
+    /** the agent asks the person to look: the ONE card, naming the conversation that asks; with the reading «signed out» it also waits (r11422) */
     async request(id, c) {
       const v = judge(id, c);
       if (!v.ok) { noteOf(v.code, id, c); return v; }
