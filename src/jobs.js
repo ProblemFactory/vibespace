@@ -6886,13 +6886,17 @@ class JobManager {
       // poll phase), so a read that HAD answered while the loop was held is taken, however late the loop came to look
       // S2: the words tell the two apart — «the disk did not answer» only of a read that was OUT; an asker that only WAITED in our line
       // reads that the log's reads wait on a read that has not returned (`EWAITED`: nothing is kept on it)
-      a.timer = setTimeout(() => setImmediate(() => {
+      // r11345 SHOULD: WHETHER IT WAS STILL WAITING IS DECIDED AT THE INSTANT THE BOUND FIRES — the deferred verdict never meets an asker
+      // that only waited and whose read went out in this very turn (the read ahead answered in it): it is a wait, never «the disk did not
+      // answer» after a read of nought milliseconds (its late read's answer is dropped, (v))
+      a.timer = setTimeout(() => { const waited = line.waiting.includes(a); setImmediate(() => {
         if (a.done) return;
         const i = line.waiting.indexOf(a);
-        if (i >= 0) { line.waiting.splice(i, 1); a.answer({ ok: false, code: 'EWAITED', words: `not read within ${Math.round(bound / 100) / 10} s: the log's reads wait on a read that has not returned` }); return; }
+        if (i >= 0) line.waiting.splice(i, 1);
+        if (waited) { a.answer({ ok: false, code: 'EWAITED', words: `not read within ${Math.round(bound / 100) / 10} s: the log's reads wait on a read that has not returned` }); return; }
         this._logStall(job.id, true);
         a.answer({ ok: false, code: 'ETIMEDOUT', words: `the log was not read within ${Math.round(bound / 100) / 10} s (the disk did not answer)` });
-      }), bound);
+      }); }, bound);
       if (typeof a.timer.unref === 'function') a.timer.unref();
       line.waiting.push(a);
       this._logPump(job.id);
@@ -6977,7 +6981,9 @@ class JobManager {
     if (this._ctlPre && this._ctlPre.has(logPath + '#last')) return { line: this._ctlPre.get(logPath + '#last') };
     const r = await this._logAsk(job, () => this._logWindow(logPath, { max: 16384 }));
     if (r.left) return { notRead: 'not read' };
-    if (!r.ok) return { notRead: r.words, ...(r.code === 'EWAITED' ? { waited: true } : {}) };
+    // r11345 MUST: A REFUSAL AT THE DOOR IS A WAIT (the job's line already holds its LOG_LINE_MAX askers: `ELINE`, no read started),
+    // never a read that did not come back — nothing kept, the line owed again at a later sweep
+    if (!r.ok) return { notRead: r.words, ...(r.code === 'EWAITED' || r.code === 'ELINE' ? { waited: true } : {}) };
     const from = r.pos > 0 ? wholeCharStart(r.buf, r.got) : 0;
     return { line: r.got > from ? M.lastLineOf(r.buf.toString('utf-8', from, r.got), 200) : '' };
   }
