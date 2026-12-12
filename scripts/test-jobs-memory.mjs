@@ -255,6 +255,18 @@ console.log('§1b PURE — the wrapper\'s judges: a refused allocation (the CODE
     const bad = cases.filter(([x, stands, why]) => { const r = st(x, startOf); return r.stands !== stands || r.why !== why; });
     ok(gateOf(typeof st === 'function') && verdictOf(!bad.length), 'r11256 S2: an intent stands only where it names this wrapper and its sender stands (its number AND its start); no wrapper, no sender, a sender gone or unread — no standing (the safe side)', bad);
   }
+  { // 主开发 r11345 (a): THE ENGINE's OWN START is read again at each stop until a read succeeds — a FAILED read (0) is never kept for the
+    // hub's whole life (every stop of that life would take the told-twice road)
+    const PIs = require('../src/proc-identity.js');   // the same module object the engine reads (this block runs before the suite's own PIM)
+    const once = (Cls) => { const E = new Cls({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'vs-jobs-sender-')), broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { } }); const real = PIs.starttimeOf; let n = 0;
+      PIs.starttimeOf = (p) => (++n === 1 ? null : real(p));
+      try { const a = E._senderIdentity(), b = E._senderIdentity(), c = E._senderIdentity(); return { a: a[1], b: b[1], kept: b === c }; } finally { PIs.starttimeOf = real; } };
+    const JSs = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
+    const TIP = mutantCopies('r11345-sender', REPO).load('src/jobs.js', anchored(JSs, "  _senderIdentity() { if (this._sender) return this._sender; const st = Number(PI.starttimeOf(process.pid)) || 0, id = [process.pid, st]; if (st > 0) this._sender = id; return id; }", "  _senderIdentity() { return this._sender || (this._sender = [process.pid, Number(PI.starttimeOf(process.pid)) || 0]); }", 'r11345: the tip keeps a failed start')).JobManager;
+    const g = once(JobManager), r = once(TIP);
+    ok(verdictOf(g.a === 0 && g.b > 0 && g.kept), `r11345 (a): a failed read of the engine's own start is not kept — read again at the next stop (${g.a} then ${g.b}, kept once read)`, g);
+    ok(gateOf(r.a === 0 && r.b === 0), 'RED (this tip, a copy): the failed read kept for the life — every later stop names a sender of start 0', r);
+  }
   { // B-f494: the wrapper's scope property for a lowered job — only a weight the server asked AND cpu ENABLED among the scope's
     // siblings (its parent's cgroup.subtree_control): THE LAW (主开发 04:23Z) — never switched ON where it was off
     const cw = WF('cpuWeightArgs');

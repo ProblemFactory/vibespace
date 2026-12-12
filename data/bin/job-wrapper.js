@@ -1573,7 +1573,7 @@ async function ended(code, signal) {
   // round 7: the stop in flight, whatever ran first. Round 8: the intent is a stop the engine MEANT — its group signal reaches us
   // too: waited a little; heard ⇒ the engine's (our handler said so); not heard ⇒ nobody delivered it — we do, the grace from now
   if (!stopping) {
-    const s0 = stopIntent(), v0 = intentVerdict(s0, intentMe(), takenIntents), s = v0.engine && s0.at > refusedAt ? s0 : null;   // B-2c5c: a stop refused while the hub was the main is no stop at its end · r11118: this run's, untaken · r11256: this road stands for no telling (the wrapper itself signals what is left, its grace from now), so WHO is the identity's alone   // B-2c5c: a stop refused while the hub was the main is no stop at its end · r11118: this run's, untaken
+    const s0 = stopIntent(), v0 = intentVerdict(s0, intentMe(), takenIntents), s = v0.engine && s0.at > refusedAt ? s0 : null;   // B-2c5c: a stop refused while the hub was the main is no stop at its end · r11118: this run's, untaken · r11256: this road stands for no telling (the wrapper itself signals what is left, its grace from now), so WHO is the identity's alone
     if (s) { await new Promise((res) => { heard = res; setTimeout(res, Math.min(500, stopMs / 2)); }); heard = null; } // (a held timer: nothing else keeps us alive now)
     if (s && !stopping) { takenIntents.add(v0.id); stopIntentAt = Number(s.at) || 0; onStop(s.sig, Date.now(), 'intent'); }
   }

@@ -3246,7 +3246,7 @@ class JobManager {
   /** 主开发 r11256 (S2): THE INTENT NAMES ITS SENDER — this hub by its number AND its start (read once a life from its own line in the
    *  kernel's table); the wrapper takes an intent as the telling in hand only while that sender still stands. No table: a start of 0,
    *  which the wrapper reads as «cannot be read» (the safe side) */
-  _senderIdentity() { return this._sender || (this._sender = [process.pid, Number(PI.starttimeOf(process.pid)) || 0]); }
+  _senderIdentity() { if (this._sender) return this._sender; const st = Number(PI.starttimeOf(process.pid)) || 0, id = [process.pid, st]; if (st > 0) this._sender = id; return id; }   // r11345 (a): a FAILED read is never kept — read again at the next stop
   /** the SIGTERM (or `sig`) to a run's WRAPPER ALONE, its identity proven at the act (A5: never a kept record taken for proof) */
   _signalWrapper(job, sig) { const stamp = this._readStamp(job); return this._verifyAlive(stamp) && PI.signalIdentity(stamp, sig, { what: `job ${job.id}'s wrapper` }).ok; }
   /** 主开发 r9404 (THE KILL LAW): a stop whose run ended while its intent waited — nothing signalled (the job's latest stamp may be a
