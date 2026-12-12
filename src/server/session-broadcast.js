@@ -97,4 +97,34 @@ function createSessionBroadcast({ limitBytes = LAGGED_LIMIT_BYTES, event = (name
   return { broadcastToSession };
 }
 
-module.exports = { createSessionBroadcast, armResume, clientCaps, opRingOf, hasOpSeqCap, resumeFor, attachedFrameText, WS_OPEN };
+// 主开发 r11504 (row B-437e, the G4 follow): THE SENDS THE HUB TOOK — the fact a page's resume judges a lost send on, never the ring's
+// silence. Kept on the live conversation (`session._takenSends`): the page's own send ids the typed door took (src/server/user-input.js
+// send(), at the take, beside the record's feed), the TAKEN_MAX newest. Born at the conversation's first take or first attach on this hub,
+// whichever comes first — a page sends only after its attach, so every id a page mints for this conversation is minted after the birth.
+// ITS REACH: since its birth, or since the take of the newest id it let go. An attach that names its doubtful ids (`awaiting`) is answered
+// with those the hub took (`taken`) and the reach as an AGE (`takenReachMs`): a send id carries its page's own instant, so the page
+// measures each id's age on its own clock — no two clocks are compared. NOT KNOWN IS NOT «NOT TAKEN»: an id older than the reach is not judged.
+const TAKEN_MAX = 256, AWAITING_MAX = 64;
+const SEND_ID_RE = /^\d{10,16}-[a-z0-9]{1,16}$/;   // the page's send id: its instant (ms), a dash, its random part (src/lib/chat-input.js)
+function takenSetOf(session, now) {
+  if (!session._takenSends) session._takenSends = { ids: new Map(), floor: now };
+  return session._takenSends;
+}
+/** At the take: a page's own send id, kept with its instant; the oldest let go past the bound moves the reach to its take. */
+function noteTaken(session, id, now = Date.now()) {
+  if (!session || typeof id !== 'string' || !SEND_ID_RE.test(id)) return;
+  const s = takenSetOf(session, now);
+  s.ids.delete(id); s.ids.set(id, now);
+  while (s.ids.size > TAKEN_MAX) { const [old, at] = s.ids.entries().next().value; s.ids.delete(old); if (at > s.floor) s.floor = at; }
+}
+/** At EVERY live attach (the set is born here when no take came first): {} for a page that names nothing (an older page); else
+ *  {taken: the named ids the hub took, takenReachMs: how far back its set reaches, as an age} — the first AWAITING_MAX ids of the shape. */
+function takenAnswerOf(session, awaiting, now = Date.now()) {
+  if (!session) return {};
+  const s = takenSetOf(session, now);
+  if (!Array.isArray(awaiting)) return {};
+  const asked = awaiting.filter((id) => typeof id === 'string' && SEND_ID_RE.test(id)).slice(0, AWAITING_MAX);
+  return { taken: asked.filter((id) => s.ids.has(id)), takenReachMs: Math.max(0, now - s.floor) };
+}
+
+module.exports = { createSessionBroadcast, armResume, clientCaps, opRingOf, hasOpSeqCap, resumeFor, attachedFrameText, WS_OPEN, noteTaken, takenAnswerOf, TAKEN_MAX, AWAITING_MAX };

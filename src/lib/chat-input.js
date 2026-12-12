@@ -60,6 +60,13 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
   window.addEventListener('pointerdown', () => { pressDown = true; }, true);
   for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { pressDown = false; }, true);
 }
+// 主开发 r11504 (row B-437e, the G4 follow): A SEND ID CARRIES ITS PAGE's OWN INSTANT — `<Date.now()>-<random>` (minted in send()); a
+// re-attach names its doubtful ids and the hub answers from its taken set (src/server/session-broadcast.js takenAnswerOf: the same shape,
+// the same bound). An id with no instant reads NaN: never within a reach
+const SEND_ID_RE = /^\d{10,16}-[a-z0-9]{1,16}$/;
+const AWAITING_MAX = 64;
+const sentInstantOf = (id) => { const at = Number(String(id).split('-')[0]); return Number.isFinite(at) && at > 0 ? at : NaN; };
+
 function afterPress(fn) {
   if (!pressDown) { setTimeout(fn, 0); return; }
   const go = () => { clearTimeout(cap); for (const type of ['pointerup', 'pointercancel']) window.removeEventListener(type, go, true); setTimeout(fn, 0); };
@@ -1390,12 +1397,19 @@ export class ChatInput {
    *  (`queued`, the attach's own queue rows) is taken and waits for its record; one this socket held and sent at the reopen
    *  (`reopened`) reached the hub over the new connection and is answered there; a press's entry carries nothing of the person's;
    *  ANY OTHER still kept is NOT TAKEN — returned, to be given back once through the refusal's own road */
-  judgeLostSends({ queued = new Set(), reopened = new Set() } = {}) {
+  //  主开发 r11504: THE JUDGEMENT STANDS ON A FACT FROM THE HUB — given back only an id this page NAMED at its re-attach (`named`) and the
+  //  hub answered for as not taken (absent from `taken`) within its reach (`reachMs`: an age; the id carries this page's own instant, so
+  //  its age is read on this page's clock). An id older than the reach is NOT KNOWN — not judged, it waits as before; an answer with no
+  //  such field judges nothing
+  judgeLostSends({ queued = new Set(), reopened = new Set(), named = null, taken = null, reachMs = null, now = Date.now() } = {}) {
     const doubt = this._inDoubt;
     this._inDoubt = null;
-    if (!doubt || !this._sentAwaiting) return [];
-    return [...doubt].filter((id) => { const p = this._sentAwaiting.get(id); return !!p && !p.action && !queued.has(id) && !reopened.has(id); });
+    if (!doubt || !this._sentAwaiting || !named || !Array.isArray(taken) || !Number.isFinite(reachMs)) return [];
+    const took = new Set(taken.map(String));
+    return [...doubt].filter((id) => { const p = this._sentAwaiting.get(id); return !!p && !p.action && !queued.has(id) && !reopened.has(id) && named.has(id) && !took.has(id) && now - sentInstantOf(id) < reachMs; });
   }
+  /** 主开发 r11504: the sends in doubt this page NAMES at its re-attach — the first AWAITING_MAX of the send id's shape (the hub answers those) */
+  doubtIds() { return [...(this._inDoubt || [])].filter((id) => SEND_ID_RE.test(id)).slice(0, AWAITING_MAX); }
   /** …any other answer to the attach (a hub restart's new epoch, a rebuilt, lagged or poisoned view) judges nothing: the doubt goes
    *  and the entries wait as before (a refusal by id, or the page's end) */
   dropDoubt() { this._inDoubt = null; }
