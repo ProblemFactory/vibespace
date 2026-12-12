@@ -7860,6 +7860,7 @@ class ChatView {
     if (!this._seqPoisoned && this._serverOpSeq != null && typeof this._lastSeq === 'number' && this._seqEpoch) {
       attachFrame.sinceSeq = this._lastSeq;
       attachFrame.sinceEpoch = this._seqEpoch;
+      this._nameDoubt(attachFrame, attachId);   // 主开发 r11504: a resume names the sends in doubt
     }
     // THE SLAB IT ASKS FOR (perf r1): a view nobody is looking at (suspended —
     // the queued reconnect of a hidden window) or one behind another attach in
@@ -8069,14 +8070,25 @@ class ChatView {
     else this._hideTyping();
   }
 
+  /** 主开发 r11504: A RESUME NAMES THE SENDS IN DOUBT (`awaiting`) — the hub answers which of them it took and how far back it knows (its
+   *  reach); kept by this attach's id, so only its own answer judges them */
+  _nameDoubt(attachFrame, attachId) {
+    const awaiting = this._chatInput?.doubtIds?.() || [];
+    if (awaiting.length) attachFrame.awaiting = awaiting;
+    this._awaitingNamed = awaiting.length ? { attachId, ids: new Set(awaiting) } : null;
+  }
+
   /** 主开发 r11400 (G4 points 5 and 6): THE SENDS THE CONNECTION LOST, at a resume whose replay is applied — a kept send the replay
-   *  did not land, that stands in no row of the attach's own queue and that this socket did not send at its reopen was NOT TAKEN:
-   *  given back ONCE through the refusal's road (its pictures to the tray — or waiting for an open edit — said in its words) */
+   *  did not land, that stands in no row of the attach's own queue and that this socket did not send at its reopen, and (主开发 r11504)
+   *  that THIS attach named and the hub answered for as NOT TAKEN within its reach, was not taken: given back ONCE through the refusal's
+   *  road (its pictures to the tray — or waiting for an open edit — said in its words). An answer with no `taken` judges nothing */
   _judgeLostSends(msg) {
     const ci = this._chatInput;
+    const named = this._awaitingNamed && msg && this._awaitingNamed.attachId === msg.attachId ? this._awaitingNamed.ids : null;   // 主开发 r11504: only what THIS attach named
+    this._awaitingNamed = null;
     if (!ci || typeof ci.judgeLostSends !== 'function') return;
     const queued = new Set((Array.isArray(msg.queue) ? msg.queue : []).map((r) => (r && r.msgId ? String(r.msgId) : null)).filter(Boolean));
-    for (const id of ci.judgeLostSends({ queued, reopened: this.ws?.reopenedIds?.() || new Set() })) this._giveRefusedBack({ msgId: id, code: 'not-taken' });
+    for (const id of ci.judgeLostSends({ queued, reopened: this.ws?.reopenedIds?.() || new Set(), named, taken: msg.taken, reachMs: msg.takenReachMs })) this._giveRefusedBack({ msgId: id, code: 'not-taken' });
   }
 
   /** The server cut this socket for this session (`lagged`, perf lane chunk D):

@@ -48,6 +48,10 @@
 //   §9 also (主开发 r11400, G4 points 5 and 6): the sends the connection lost, judged at a resume once its replay is applied — landed,
 //      queued, held by the socket, a press: kept; the rest given back once in G3's words; no drop or another answer: nothing judged
 //      (REDS: the give-back before the replay; the queue row not read; the socket's held sends not read; the doubt kept)
+//   §9 also (主开发 r11504, THE G4 FOLLOW): the judgement stands on a FACT FROM THE HUB — the resume names its doubtful ids, the hub's
+//      answer (the real noteTaken / takenAnswerOf) lists those it took and its reach; a taken send whose create was dropped stays; an id
+//      older than the reach and an answer with no field judge nothing; the take kept by the real sender; the codex goal filter spares a
+//      person's send (REDS: the judgement on the ring alone; no reach; the take not kept; the filter unspared)
 import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1133,7 +1137,7 @@ say('— §9 the page\'s door');
     const NODEL = liftText(anchored(CIT, '    this._sentAwaiting.delete(msgId);\n    if (this._pendingSend && this._pendingSend.msgId === msgId) this._pendingSend = null;\n', '    if (this._pendingSend && this._pendingSend.msgId === msgId) this._pendingSend = null;\n', 'a give-back that keeps its entry'), '  putBack(text) {', '  setDisconnected(disconnected) {', ciDeps);
     ok(twice(NODEL)[2] === 'once\n\nonce', 'RED CONTROL: a give-back that keeps the send\'s entry writes the words a second time («once\\n\\nonce»)');
     // (1) THE DEAD-LINK ROAD: words the connection-lost road gave back leave the kept entry — a refusal after the reconnect does not double them
-    const dlClass = (text) => new Function('t', 'showToast', 'saveDraft', 'landDraftPrepend', 'PUTBACK_SEP', 'document', `return class { ${sl(text, '  _announceUnsent(text, { restoredMsg, keptMsg, noneMsg }) {', '  setDisconnected(disconnected) {')} ${sl(text, '  setDisconnected(disconnected) {', '  // Called by ChatView when server traffic for this session arrives')} }`)(T, () => { }, () => { }, QPB.landDraftPrepend, QPB.PUTBACK_SEP, DOC);
+    const dlClass = (text) => new Function('t', 'showToast', 'saveDraft', 'landDraftPrepend', 'PUTBACK_SEP', 'document', `${sl(text, '// 主开发 r11504 (row B-437e, the G4 follow): A SEND ID CARRIES', '\nfunction afterPress(fn) {')}\nreturn class { ${sl(text, '  _announceUnsent(text, { restoredMsg, keptMsg, noneMsg }) {', '  setDisconnected(disconnected) {')} ${sl(text, '  setDisconnected(disconnected) {', '  // Called by ChatView when server traffic for this session arrives')} }`)(T, () => { }, () => { }, QPB.landDraftPrepend, QPB.PUTBACK_SEP, DOC);
     const dead = (Cls) => { const b = fresh(Cls); b._element = { classList: { toggle() { } } }; b.hideTyping = () => { }; b._sentAwaiting.set('mX', { text: 'X', attachments: [] }); b._pendingSend = { text: 'X', msgId: 'mX' }; b.setDisconnected(true); const second = b.refusedSend('mX'); return { value: b._textarea.value, second, kept: b._sentAwaiting.has('mX') }; };
     const d1 = dead(dlClass(CIT));
     ok(d1.value === 'X' && d1.second === null && !d1.kept, '§9 r6573 (1): a send the connection lost gives its words back ONCE — its kept entry goes with them, so the same send refused after the reconnect writes nothing («X», never «X\\n\\nX»)', JSON.stringify(d1));
@@ -1316,48 +1320,129 @@ say('— §9 the page\'s door');
     const tipCI = liftText(anchored(CIT, "    return put === 'none' && pics ? ((this._editingQueueId || this._pendingEdit) ? 'pictures-waiting' : 'pictures') : put;", "    return put === 'none' && pics ? 'restored' : put;", "this tip's put"), '  putBack(text) {', '  setDisconnected(disconnected) {', ciDeps);
     const par = paScenes(tipCI);
     ok(par.every(([, , r]) => r.put === 'restored' && r.said.length === 1 && /back in the box/.test(r.said[0]) && !/pictures/.test(r.said[0])), `RED (this tip): pictures given back alone read «back in the box» — the box empty, where the pictures are unsaid (${J(par.map(([e, k, r]) => [e, k, r.said[0]]))})`);
-    // ── 主开发 r11400 (G4 points 5 and 6): THE SENDS THE CONNECTION LOST, JUDGED AT A RESUME ──
-    // THE SCENE, every piece the real one: ChatInput's connection-lost road and its judgement (lifted with setDisconnected), chat-view's
-    // _applyHeldResume + _judgeLostSends (lifted) over the view's own give-back road (V), src/lib/ws.js's reopen note (lifted). Six
-    // sends kept when the socket dies: mL landed by the resume's replay, mQ in a row of the attach's queue, mR held by the socket and sent
-    // at its reopen, mN (pictures only — its words went back at the drop) and mW (its words kept: the box held text) not taken, mA a press
+    // ── 主开发 r11400 (G4 points 5 and 6) + 主开发 r11504 (THE FOLLOW): THE SENDS THE CONNECTION LOST, JUDGED AT A RESUME ON A FACT FROM THE HUB ──
+    // THE SCENE, every piece the real one: ChatInput's connection-lost road, the ids it names and its judgement (lifted with
+    // setDisconnected), chat-view's _applyHeldResume + _judgeLostSends (lifted) over the view's own give-back road (V), src/lib/ws.js's
+    // reopen note (lifted) and THE HUB's answer — src/server/session-broadcast.js noteTaken (at the take) and takenAnswerOf (at the
+    // attach), the real functions. Seven sends kept when the socket dies, each id carrying its page instant (a minute ago): mL landed by
+    // the resume's replay, mQ in a row of the attach's queue (a row the hub's set does not list: the rule holds by itself), mR held by the
+    // socket and sent at its reopen, mT TAKEN by the hub while the normalizer drew no create for it (the codex goal filter's road), mN
+    // (pictures only — its words went back at the drop) and mW (its words kept: the box held text) never taken, mA a press
+    const SB = require(path.join(REPO, 'src/server/session-broadcast.js'));
     const HRT = (text) => new Function('t', `return class { ${sl(text, '  _applyHeldResume(msg) {', '  /** The server cut this socket for this session')} }`)(T);
     const WSR = (text) => new Function(`${sl(text, '/** The send id of a held wire frame', '\nclass WsManager {')}\nreturn class { ${sl(text, '  _noteReopen() {', '  _noteSent(m) {')} };`)();
     const DROPLINE = (text) => text.split('\n').find((l) => l.includes('this._chatInput?.dropDoubt?.()')) || '';
-    const lostScene = ({ CIc = dlClass(CIT), HR = HRT(CVT), WS = WSR(WSJ), drop = true, other = false, dropLine = DROPLINE(CVT) } = {}) => {
+    const T0 = Date.now(), sid = (name, ago = 60000) => `${T0 - ago}-${name}`;
+    const IDS = { L: sid('ml'), Q: sid('mq'), R: sid('mr'), T: sid('mt'), N: sid('mn'), W: sid('mw'), A: sid('ma') };
+    const nameOf = (id) => (Object.entries(IDS).find(([, v]) => v === id) || ['?'])[0];
+    const tookLT = (s) => { SB.noteTaken(s, IDS.L, T0 - 59500); SB.noteTaken(s, IDS.T, T0 - 59000); };
+    const lostScene = ({ CIc = dlClass(CIT), HR = HRT(CVT), WS = WSR(WSJ), drop = true, other = false, dropLine = DROPLINE(CVT), hub = tookLT, born = T0 - 600000, answer = null, name = true } = {}) => {
       const b = fresh(CIc, 'my new words'); b._element = { classList: { toggle() { } } }; b.hideTyping = () => { };
-      for (const [id, e] of [['mL', { text: '', attachments: [{ base64: 'PL' }] }], ['mQ', { text: '', attachments: [{ base64: 'PQ' }] }], ['mR', { text: '', attachments: [{ base64: 'PR' }] }], ['mN', { text: '', attachments: [{ base64: 'PN' }] }], ['mW', { text: 'W words', attachments: [{ base64: 'PW' }] }], ['mA', { text: '', attachments: [], action: true }]]) b._sentAwaiting.set(id, e);
+      for (const [k, e] of [['L', { text: '', attachments: [{ base64: 'PL' }] }], ['Q', { text: '', attachments: [{ base64: 'PQ' }] }], ['R', { text: '', attachments: [{ base64: 'PR' }] }], ['T', { text: '', attachments: [{ base64: 'PT' }] }], ['N', { text: '', attachments: [{ base64: 'PN' }] }], ['W', { text: 'W words', attachments: [{ base64: 'PW' }] }], ['A', { text: '', attachments: [], action: true }]]) b._sentAwaiting.set(IDS[k], e);
       if (drop) b.setDisconnected(true);
-      const sock = new WS(); sock.pending = [JSON.stringify({ type: 'chat-input', sessionId: 'sess-1', text: 'r', msgId: 'mR' }), JSON.stringify({ type: 'attach', sessionId: 'sess-1' }), 'not a frame']; sock._noteReopen();
+      const sock = new WS(); sock.pending = [JSON.stringify({ type: 'chat-input', sessionId: 'sess-1', text: 'r', msgId: IDS.R }), JSON.stringify({ type: 'attach', sessionId: 'sess-1' }), 'not a frame']; sock._noteReopen();
       const v = Object.assign(new HR(), { sessionId: 'sess-1', _chatInput: b, ws: sock, _resetPending: false, _seqEpoch: 'e1', _lastSeq: 5, _normEpoch: 'e1', _seqPoisoned: false,
         _onOp() { }, applyStatus() { }, _applyLiveMeta() { }, _trace() { }, _onServerStreamLabel() { }, _hideTyping() { }, _giveActionsBack() { }, _giveRefusedBack: V.prototype._giveRefusedBack, _sayRefusedSend: V.prototype._sayRefusedSend });
-      const resume = { type: 'attached', sessionId: 'sess-1', slab: 'held', replay: [{ type: 'msg', op: 'create', sessionId: 'sess-1', seq: 6, message: { id: 'u9', role: 'user', webuiMsgId: 'mL' } }], queue: [{ msgId: 'mQ', text: 'q' }], opSeq: 6, normEpoch: 'e1', isStreaming: false };
+      // THE RE-ATTACH NAMES THE DOUBT (the page's own doubtIds, as chat-view's attach does — attach 7) and THE HUB ANSWERS IT: the real
+      // takenAnswerOf over a conversation born at its first attach (`born`), whose takes the real noteTaken kept (`hub`)
+      const frame = {}; if (name) v._nameDoubt(frame, 7);   // the view's own naming (lifted with the resume)
+      const named = frame.awaiting || [];
+      const hubS = {}; SB.takenAnswerOf(hubS, undefined, born); hub(hubS);
+      const fact = answer || SB.takenAnswerOf(hubS, named.length ? named : undefined, T0);
+      const resume = { type: 'attached', sessionId: 'sess-1', attachId: 7, slab: 'held', replay: [{ type: 'msg', op: 'create', sessionId: 'sess-1', seq: 6, message: { id: 'u9', role: 'user', webuiMsgId: IDS.L } }], queue: [{ msgId: IDS.Q, text: 'q' }], opSeq: 6, normEpoch: 'e1', isStreaming: false, ...fact };
       said.length = 0;
       if (other) new Function('epochChanged', 'msg', dropLine).call(v, true, { type: 'attached', sessionId: 'sess-1', normEpoch: 'e2', messages: [] });   // a hub restart's answer first
       new Function('epochChanged', 'msg', dropLine).call(v, false, resume);
       v._applyHeldResume(resume);
-      return { said: said.map((x) => x[0]), tray: tray(b), box: b._textarea.value, kept: [...b._sentAwaiting.keys()].sort().join() };
+      return { said: said.map((x) => x[0]), tray: tray(b), box: b._textarea.value, kept: [...b._sentAwaiting.keys()].map(nameOf).sort().join(), named: named.map(nameOf).sort().join(), taken: (fact.taken || []).map(nameOf).sort().join() };
     };
     const NOT_SENT_PICS = 'Your message was not sent; its pictures are back in the tray.', NOT_SENT_FRONT = 'Your message was not sent; it is back in the box, in front of what you typed since.';
     const lp = lostScene();
-    ok(J(lp) === J({ said: [NOT_SENT_PICS, NOT_SENT_FRONT], tray: 'PN,PW', box: 'W words\n\nmy new words', kept: 'mA,mQ,mR' }),
-      '§9 r11400 G4 (5)(6): after an attach answered AS A RESUME, its replay applied — the send the replay carried LANDS (mL, nothing said); one in a row of the attach\'s queue (mQ) and one the socket held and sent at its reopen (mR) wait for their answer; a press (mA) is not judged; the two NOT TAKEN come back ONCE — pictures to the tray, said in G3\'s words, and words the drop could not put back land in front of what was typed since', J(lp));
+    ok(J(lp) === J({ said: [NOT_SENT_PICS, NOT_SENT_FRONT], tray: 'PN,PW', box: 'W words\n\nmy new words', kept: 'A,Q,R,T', named: 'A,L,N,Q,R,T,W', taken: 'L,T' }),
+      '§9 r11400 + r11504: after an attach answered AS A RESUME, its replay applied — the send the replay carried LANDS (mL, nothing said); THE RESUME NAMED its seven doubtful sends and the hub answered which it took: mT, TAKEN though its create was never drawn, is NOT given back; one in a row of the attach\'s queue (mQ) and one the socket held and sent at its reopen (mR) wait for their answer; a press (mA) is not judged; the two the hub NEVER TOOK come back ONCE — pictures to the tray, said in G3\'s words, and words the drop could not put back land in front of what was typed since', J(lp));
+    // RED (the judgement on the ring alone — the unit's rule, no fact from the hub): the TAKEN send whose create was dropped is given back too
+    const RING_ONLY = (text) => anchored(anchored(text, "    if (!doubt || !this._sentAwaiting || !named || !Array.isArray(taken) || !Number.isFinite(reachMs)) return [];\n", "    if (!doubt || !this._sentAwaiting) return [];\n", 'the judgement with no fact'), " && named.has(id) && !took.has(id) && now - sentInstantOf(id) < reachMs; });", '; });', 'the fact not read');
+    const ringOnly = lostScene({ CIc: dlClass(RING_ONLY(CIT)) });
+    ok(ringOnly.tray === 'PT,PN,PW' && ringOnly.said.length === 3, `RED (the judgement on the ring alone): mT, a send the hub TOOK whose create the normalizer dropped, is given back — its pictures in the tray, «not sent» said, a second press sends it twice (${J(ringOnly)})`);
+    // NOT KNOWN IS NOT «NOT TAKEN»: the hub let go of its oldest takes (256 newer ones taken since) — its reach is shorter than the doubtful
+    // sends' age; NOTHING is judged (mT, let go by the set, is not given back either); and an answer with no field judges nothing
+    const evicted = (s) => { tookLT(s); for (let i = 0; i <= SB.TAKEN_MAX; i++) SB.noteTaken(s, `${T0 - 30000}-f${i}`, T0 - 30000 + i); };
+    const lpOld = lostScene({ hub: evicted }), lpNoField = lostScene({ answer: {} }), lpUnnamed = lostScene({ name: false }), lpYoung = lostScene({ born: T0 - 30000 });
+    const WAIT = { said: [], tray: '-', box: 'my new words', kept: 'A,N,Q,R,T,W' };
+    const pick = (x) => ({ said: x.said, tray: x.tray, box: x.box, kept: x.kept });
+    ok(J(pick(lpOld)) === J(WAIT) && lpOld.taken === '' && J(pick(lpNoField)) === J(WAIT) && J(pick(lpUnnamed)) === J(WAIT) && J(pick(lpYoung)) === J(WAIT),
+      '§9 r11504: AN ID OLDER THAN THE SET\'S REACH IS NOT JUDGED — after the hub let go of its oldest takes (mT among them) the doubtful sends wait as before, nothing given back; the same for a conversation whose set was born after they were sent; AN ANSWER WITH NO FIELD (an older hub) and an attach that named nothing judge nothing', J({ lpOld: pick(lpOld), lpNoField: pick(lpNoField), lpUnnamed: pick(lpUnnamed), lpYoung: pick(lpYoung) }));
+    const NO_REACH = (text) => anchored(text, " && now - sentInstantOf(id) < reachMs; });", '; });', 'the reach not read');
+    const noReach = lostScene({ CIc: dlClass(NO_REACH(CIT)), hub: evicted });
+    ok(noReach.tray === 'PT,PN,PW', `RED (no reach — «not in the set» read as «not taken»): mT, taken and let go by the bounded set, is given back (${J(noReach)})`);
     const lp0 = lostScene({ drop: false }), lp2 = lostScene({ other: true });
-    ok(J(lp0) === J({ said: [], tray: '-', box: 'my new words', kept: 'mA,mN,mQ,mR,mW' }) && J(lp2) === J(lp0),
-      '§9 r11400: no drop, no judgement (a hidden view\'s resume on a live socket gives nothing back — the replay still lands mL); and a hub restart\'s answer (a new epoch) drops the doubt — the entries wait as before, a later resume judges nothing', J({ lp0, lp2 }));
+    ok(J(pick(lp0)) === J({ said: [], tray: '-', box: 'my new words', kept: 'A,N,Q,R,T,W' }) && J(pick(lp2)) === J(pick(lp0)),
+      '§9 r11400: no drop, no judgement (a hidden view\'s resume on a live socket gives nothing back — the replay still lands mL); and a hub restart\'s answer (a new epoch) drops the doubt — the entries wait as before, a later resume judges nothing', J({ lp0: pick(lp0), lp2: pick(lp2) }));
     const wsr = new (WSR(WSJ))(); wsr.pending = [JSON.stringify({ type: 'chat-input', sessionId: 's', text: 'x', msgId: 'm-held' }), JSON.stringify({ type: 'attach', sessionId: 's' }), '{broken']; wsr._noteReopen();
     ok(J([...wsr.reopenedIds()]) === J(['m-held']) && /this\.ws\.onopen = \(\) => \{\n\s*this\._noteReopen\(\);[^\n]*\n[\s\S]*?this\._notifyState\(true\);\n\s*for \(const m of this\.pending\)/.test(WSJ),
       '§9 r11400 (a): the socket notes the sends it held while closed BEFORE its reopen\'s state notice and flush — only a chat-input\'s id, nothing else held', J([...wsr.reopenedIds()]));
-    const JUDGE = "    this._judgeLostSends(msg);   // 主开发 r11400: the replay is applied — what it did not land, and no queue row holds, was not taken\n";
-    const early = lostScene({ HR: HRT(anchored(anchored(CVT, JUDGE, '', 'the judgement after the replay'), "    for (const op of msg.replay) {\n", JUDGE + "    for (const op of msg.replay) {\n", 'the judgement before the replay')) });
-    ok(early.tray === 'PL,PN,PW' && early.said.length === 3, `RED (the give-back before the replay is applied): the send the replay carries is given back too — its pictures in the tray while its message stands sent (${J(early)})`);
     const QLINE = "    const queued = new Set((Array.isArray(msg.queue) ? msg.queue : []).map((r) => (r && r.msgId ? String(r.msgId) : null)).filter(Boolean));\n";
     const noQueue = lostScene({ HR: HRT(anchored(CVT, QLINE, "    const queued = new Set();\n", 'the queue row not read')) });
-    ok(noQueue.tray === 'PQ,PN,PW' && noQueue.kept === 'mA,mR', `RED (the queue row not read): the send the wrapper holds is given back while it waits to run (${J(noQueue)})`);
-    const noReopen = lostScene({ HR: HRT(anchored(CVT, "ci.judgeLostSends({ queued, reopened: this.ws?.reopenedIds?.() || new Set() })", "ci.judgeLostSends({ queued, reopened: new Set() })", 'the reopen not read')) });
-    ok(noReopen.tray === 'PR,PN,PW' && noReopen.kept === 'mA,mQ', `RED (the socket's held sends not read): a send that reached the hub over the new connection is given back too (${J(noReopen)})`);
+    ok(noQueue.tray === 'PQ,PN,PW' && noQueue.kept === 'A,R,T', `RED (the queue row not read): the send the wrapper holds is given back while it waits to run (${J(noQueue)})`);
+    const JUDGE_CALL = "ci.judgeLostSends({ queued, reopened: this.ws?.reopenedIds?.() || new Set(), named, taken: msg.taken, reachMs: msg.takenReachMs })";
+    const noReopen = lostScene({ HR: HRT(anchored(CVT, JUDGE_CALL, "ci.judgeLostSends({ queued, reopened: new Set(), named, taken: msg.taken, reachMs: msg.takenReachMs })", 'the reopen not read')) });
+    ok(noReopen.tray === 'PR,PN,PW' && noReopen.kept === 'A,Q,T', `RED (the socket's held sends not read): a send that reached the hub over the new connection is given back too (${J(noReopen)})`);
     const noDrop = lostScene({ other: true, dropLine: '' });
     ok(noDrop.said.length === 2, `RED (another answer keeps the doubt): after a hub restart's answer, a later resume gives back sends the old hub may have taken (${J(noDrop)})`);
+    // THE PAGE NAMES ONLY ITS OWN SEND IDS, the first 64 (the hub answers the same shape and bound); the re-attach names them only on a resume
+    { const b = fresh(dlClass(CIT)); b._element = { classList: { toggle() { } } }; b.hideTyping = () => { };
+      for (let i = 0; i < 70; i++) b._sentAwaiting.set(`${T0 - 1000 + i}-z${i}`, { text: '', attachments: [] });
+      b._sentAwaiting.set('not-an-id', { text: '', attachments: [] }); b.setDisconnected(true);
+      const ids = b.doubtIds(), hubS = {}, ans = SB.takenAnswerOf(hubS, [...ids, 'not-an-id', 42], T0);
+      const ATT = sl(CVT, '      attachFrame.sinceSeq = this._lastSeq;', '    // THE SLAB IT ASKS FOR');
+      const nv = Object.assign(new (HRT(CVT))(), { _chatInput: b }), nf = {}; nv._nameDoubt(nf, 9); const nNamed = nf.awaiting || [];
+      const nv0 = Object.assign(new (HRT(CVT))(), { _chatInput: fresh(dlClass(CIT)) }), nf0 = {}; nv0._nameDoubt(nf0, 10);
+      ok(ids.length === SB.AWAITING_MAX && !ids.includes('not-an-id') && J(nNamed) === J(ids) && nv._awaitingNamed.attachId === 9 && nv._awaitingNamed.ids.size === 64 && !('awaiting' in nf0) && nv0._awaitingNamed === null
+         && J(SB.takenAnswerOf({}, undefined, T0)) === '{}' && J(ans.taken) === '[]' && ans.takenReachMs === 0 && !!hubS._takenSends
+         && /attachFrame\.sinceEpoch = this\._seqEpoch;\n\s*this\._nameDoubt\(attachFrame, attachId\);[^\n]*\n    \}\n/.test(ATT),
+        '§9 r11504: the page names its own send ids only (the id\'s shape: its instant, a dash, its random part), the first 64, and only on a RESUME (inside the attach\'s sinceSeq branch); the hub answers that shape alone; an older page names nothing and is answered nothing (the set born at that attach all the same)', J({ n: ids.length, ans }));
+    }
+    // THE HUB KEEPS THE TAKE — the REAL sender (src/server/user-input.js): a send that WENT keeps the page's own id (with its instant);
+    // one whose write failed keeps nothing; an id the hub minted itself (no caller's id) is never asked. RED: the take not kept
+    { const NM2 = require('module');
+      const compileUI2 = (src) => { const filename = path.join(REPO, 'src/server/user-input.js'); const m = new NM2(filename, null); m.filename = filename; m.paths = NM2._nodeModulePaths(path.dirname(filename)); m._compile(src, filename); return m.exports; };
+      const take = (create, throws, msgId) => { const s = { mode: 'chat', backend: 'claude', pty: { write() { } }, buffer: '', _isStreaming: false, _turnState: 'idle' };
+        const sender = create({ activeSessions: new Map([['tk', s]]), adapterRegistry: { get: () => ({ formatChatInput: (text, id) => ({ stdinPayload: JSON.stringify({ type: 'user', text, id }), userMsg: null }) }) }, BUFFERS_DIR: os.tmpdir(),
+          broadcastToSession() { }, feedLive() { }, autoResume: null, reattachLocalPty: () => false, ptyQuietSince: () => false, log() { }, writeSessionInput: () => { if (throws) throw new Error('EPIPE'); } });
+        const r = sender.send('tk', 'words', msgId ? { msgId } : {});
+        return { ok: !!r.ok, kept: s._takenSends ? [...s._takenSends.ids.keys()] : [], answer: SB.takenAnswerOf(s, msgId ? [msgId] : [], T0) };
+      };
+      const idW = `${T0 - 5000}-went`, idF = `${T0 - 5000}-failed`;
+      const went = take(createUserInputSender, false, idW), failed = take(createUserInputSender, true, idF), minted = take(createUserInputSender, false, null);
+      const TAKE_LINE = "    if (givenMsgId) require('./session-broadcast.js').noteTaken(session, String(givenMsgId));   // 主开发 r11504: THE TAKE, KEPT — a page's resume judges a lost send on it, never on the ring's silence\n";
+      const unkept = take(compileUI2(anchored(UIT, TAKE_LINE, '', 'the take not kept')).createUserInputSender, false, idW);
+      const WSH = read('src/ws-handler.js');
+      ok(went.ok && J(went.kept) === J([idW]) && J(went.answer.taken) === J([idW]) && !failed.ok && J(failed.kept) === '[]' && J(failed.answer.taken) === '[]' && minted.ok && J(minted.kept) === '[]'
+         && UIT.indexOf(TAKE_LINE) > UIT.indexOf('      feedLive(session, userMsg);\n    }\n') && UIT.indexOf(TAKE_LINE) > UIT.indexOf('    try { writeSessionInput(session, payloadLine); }')
+         && /\.\.\.takenAnswerOf\(session, data\.awaiting\),/.test(WSH),
+        '§9 r11504: THE HUB KEEPS THE TAKE — the real sender keeps a send that WENT by the page\'s own id, beside the record\'s feed (after the write); a send whose write failed keeps nothing (the answer says not taken); an id the hub minted is never kept; every live attach\'s answer carries the set\'s answer (src/ws-handler.js)', J({ went, failed, minted }));
+      ok(unkept.ok && J(unkept.answer.taken) === '[]', `RED (the take not kept): a send that WENT is answered as not taken — the page would give it back (${J(unkept)})`);
+    }
+    // THE CODEX GOAL FILTER, A NAMED EXCEPTION (主开发 r11504): a person's typed message that holds the goal's own continue sentence is
+    // DRAWN as theirs and LANDS (its create carries its send id — the hub's own record, src/adapters/codex.js _buildUserPreview); the
+    // goal's own continue (no send id) stays undrawn and still marks the goal. RED: the filter unspared — the person's message dropped
+    { const NM3 = require('module');
+      const compileCM = (src) => { const filename = path.join(REPO, 'src/codex-message-manager.js'); const m = new NM3(filename, null); m.filename = filename; m.paths = NM3._nodeModulePaths(path.dirname(filename)); m._compile(src, filename); return m.exports; };
+      const { CodexAdapter } = require(path.join(REPO, 'src/adapters/codex.js'));
+      const GOAL = 'Continue working toward the active thread goal';
+      const goalScene = (CM) => { const m = new CM('cx-goal'); const idG = `${T0 - 2000}-goal`;
+        m.processLive(CodexAdapter._buildUserPreview(`please ${GOAL} — I typed this myself`, idG));
+        m.processLive({ timestamp: new Date().toISOString(), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: `${GOAL}.\n<objective>ship the release</objective>` }] } });
+        const mine = m.messages.filter((x) => x.role === 'user');
+        return { drawn: mine.length, landed: mine.some((x) => x.webuiMsgId === idG), goalActive: !!m._goalActive, goal: m._goalCondition || null };
+      };
+      const CMT = read('src/codex-message-manager.js');
+      const g = goalScene(require(path.join(REPO, 'src/codex-message-manager.js')).CodexMessageManager);
+      const UNSPARED = anchored(anchored(CMT, "  if (!item.webui_msg_id && asArray(item.content)", "  if (asArray(item.content)", 'the item filter unspared'), "      if (text.includes('Continue working toward the active thread goal') && !item.webui_msg_id) {", "      if (text.includes('Continue working toward the active thread goal')) {", 'the goal branch unspared');
+      const gRed = goalScene(compileCM(UNSPARED).CodexMessageManager);
+      ok(J(g) === J({ drawn: 1, landed: true, goalActive: true, goal: 'ship the release' }), '§9 r11504: a person\'s typed codex message that holds the goal\'s own continue sentence is DRAWN and LANDS (its create carries its send id); the goal\'s own continue stays undrawn and still marks the goal', J(g));
+      ok(gRed.drawn === 0 && !gRed.landed, `RED (the goal filter unspared — the release's two conditions): the person's message is never drawn — no create, its send never lands (${J(gRed)})`);
+    }
     // THE EDIT CANCELLED after a stash: the refused words come back into the box with the person's draft (the edit's own cancel, lifted)
     const cancelLaw = (text) => { const C2 = new Function('saveDraft', 'landDraftPrepend', 'PUTBACK_SEP', 'document', 't', 'showToast', `return class { ${sl(text, '  putBack(text) {', '  setDisconnected(disconnected) {')} ${sl(text, '  _cancelQueueEdit({ silent = false, keepPics = false } = {}) {', '  /** Move a row one place by KEYBOARD')} }`)(() => { }, QPB.landDraftPrepend, QPB.PUTBACK_SEP, DOC, T, () => { });
       const b = fresh(C2, 'the queued text'); b._editingQueueId = 'q-1'; b._editDraftBefore = 'my draft'; b._renderQueue = () => { }; b._textarea.focus = () => { };

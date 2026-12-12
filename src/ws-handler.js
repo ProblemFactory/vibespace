@@ -223,7 +223,7 @@ const { REMOTE_PRELUDE, nodeFinder, buildRemoteExec } = require('./remote-shell.
 const { sweepWriters } = require('./writer-sweep.js');
 const { wrapperCaps, notificationSteerOf, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, removeWrapperFiles } = require('./server/wrapper-files.js');
 // perf lane chunk D: resume BY SEQ — the attach's rung (PURE) + the entry's capability/arming state
-const { armResume, clientCaps, resumeFor, attachedFrameText } = require('./server/session-broadcast.js');
+const { armResume, clientCaps, resumeFor, attachedFrameText, takenAnswerOf } = require('./server/session-broadcast.js');
 // E7 STEP ONE (主开发 r9141 (4), src/history-at.js): THE ROAD IS SAID ON EVERY ATTACH — `historyAt` true only while the page said the
 // word, the setting history.rangeCards is on, the harness's cards carry their record's uuid and the transcript is this machine's
 const historyAtFor = (data, session, setting) => { try { const HAT = require('./history-at.js'); return HAT.closedWhy({ word: (clientCaps(data) || []).includes(HAT.HISTORY_AT), rangeCards: typeof setting === 'function' ? setting('history.rangeCards') : undefined, cardUuid: harnessOf(session.backend || 'claude')?.Normalizer?.CARD_UUID === true, host: session.host || null }) === null; } catch { return false; } };
@@ -2465,6 +2465,7 @@ function registerWsHandler(wss, ctx) {
                 goal: session._goal || null, goalElapsed: session._goalElapsed || 0, goalStatus: session._goalStatus || null,
                 leftBehind: (() => { try { return require('./server/left-behind-door.js').linesOf(session); } catch { return []; } })(),   // B-69a7 (d): a reload draws them again
                 fileCheckpoints: session._fileCheckpoints === true,   // B-437e U3: the conversation's own files fact (U1 sets it) — the page asks the files confirm only then
+                ...takenAnswerOf(session, data.awaiting),   // 主开发 r11504: the page's doubtful sends, answered — which of them this hub took, and how far back it knows
                 shownWord: true,   // C2: this hub reads the page's `view-shown` frames (an older hub never says so: the page sends none)
               };
               // + `opSeq` on both rungs (the capability advert: the last seq this

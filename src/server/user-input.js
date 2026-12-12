@@ -251,6 +251,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
       session.buffer = trimRing(session.buffer + JSON.stringify(userMsg) + '\n', session, sessionId);
       feedLive(session, userMsg);
     }
+    if (givenMsgId) require('./session-broadcast.js').noteTaken(session, String(givenMsgId));   // 主开发 r11504: THE TAKE, KEPT — a page's resume judges a lost send on it, never on the ring's silence
     // Detect broken pty stdin: the wrapper writes _stdin_ack on
     // stdout immediately when it receives stdin input. If no ack
     // AND no byte at all came back from the pty within 5s, the pipe
