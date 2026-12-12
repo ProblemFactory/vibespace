@@ -6108,6 +6108,13 @@ Constructed in `src/ws-create.js`'s factory (not server.js: that file is AT its
   browser-serve.js, browser-facts.js, browser-profiles.js and socket-dir.js are inputs of the device agent's bundle
   (src/agentd/agentd.js requires browser-serve). Legs: test-browser-pin ⑦, test-remote-profile-start ⑥; the real driver:
   test-browser-long-home (the box row).
+  THE ONE CELL LEFT, NAMED, NOT BUILT (主开发 r11412): a sub-agent helper's browser (its child key `bk-<8 hex>.<n>`, n 1 to 999)
+  runs under longer names than the 14 characters every root is judged by (`B.KEEPER_SOCKET_NAMES`, a conversation's own key)
+  and inherits its parent's decision, so with no runtime folder and a home of 31 to 38 bytes, where the parent stays on the
+  home's root, a helper's own browser passes the driver's 103 bytes at a home of 35 / 33 / 31 bytes or more (n under 10 /
+  under 100 / 100 or more) and a helper's lease of a named profile at 37 / 36 / 35, and the driver refuses it before it starts
+  anything, in its own words («Session name … is too long») — no shipped image has such a home (theirs is /home/vibe: 83
+  bytes at the most).
 * **A PAIRED MACHINE's FAILED START SAYS THE DRIVER's OWN WORDS ON THE OWNER's ROW (主开发 r9227 / r9527, WAY A)**: record
   3281's law, on the paired road too. src/browser-serve.js's `start` answers a failed launch with TODAY's words as its `error`
   (what every reply carries) and `said` beside it: the driver's own words in record 3281's order (`B.driverFailText`, its JSON
