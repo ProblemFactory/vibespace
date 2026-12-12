@@ -113,7 +113,7 @@ const census = (engineSrc, routesSrc, larkSrc) => {
   return [
     ['ENGINE: memo → verdict → ours-only → the budget verdict → ONE metered call', p('store.avatarGet(') > 0 && p('Att.fetchVerdict({ cached: f.cached') > p('store.avatarGet(') && p('authorIsOurs(') > p('Att.fetchVerdict({ cached: f.cached') && p('affordable: affordable(rec, e)') > p('authorIsOurs(') && p("case 'fetch': break;") > p('affordable: affordable(rec, e)') && p('vendor(rec, e, () => e.adapter.avatarImage(') > p("case 'fetch': break;") && body.split('.avatarImage(').length === 2],
     ['ENGINE: the bytes are bounded and SNIFFED before they are kept', p('Av.sniffImage(data)') > 0 && p('Av.AVATAR_MAX_BYTES') > 0 && p('store.avatarPut(') > p('Av.sniffImage(data)')],
-    ['ROUTE: serves OUR cached file only (a stream of r.file), private max-age=86400, nosniff, ≤ 256 KiB — never a vendor URL or a redirect', /engine\(\)\.avatarImage\(/.test(route) && /fs\.createReadStream\(r\.file\)/.test(route) && /private, max-age=86400/.test(route) && /nosniff/.test(route) && /st\.size > AVATAR_MAX_BYTES/.test(route) && !/redirect|\.url\b|fetch\(/.test(route)],
+    ['ROUTE: serves OUR cached file only (a stream of r.file through the one reader, r11123), private max-age=86400, nosniff, ≤ 256 KiB — never a vendor URL or a redirect', /engine\(\)\.avatarImage\(/.test(route) && /fileReader\(r\.file, res\)/.test(route) && /private, max-age=86400/.test(route) && /nosniff/.test(route) && /st\.size > AVATAR_MAX_BYTES/.test(route) && !/redirect|\.url\b|fetch\(/.test(route)],
     ['LARK: the bytes request is paced + metered right above it and marked gated-inline', /await pace\(1\);\s*meter\(1\);\s*let r;\s*try \{ r = await fetchFn\(url/.test(lbody)],
   ];
 };
@@ -123,7 +123,7 @@ for (const [n, p] of census(engineSrc, routesSrc, larkSrc)) ok(verdictOf(p), n);
 ok(verdictOf(/avatarImage\(author\) \{[\s\S]{0,1400}await pace\(1\);\s*meter\(1\);\s*let r;\s*try \{ r = await fetchFn\(url, \{ redirect: 'error'/.test(read('src/channels/slack.js'))), 'SLACK: the bytes request is paced + metered, no redirect followed');
 {
   const reds = (rows) => rows.filter(([, p]) => !p).map(([n]) => n);
-  const rawRoute = routesSrc.replace("const rs = fs.createReadStream(r.file);", "return res.redirect(r.meta.url); const rs = fs.createReadStream(r.file);");
+  const rawRoute = routesSrc.replace("const rs = fileReader(r.file, res);", "return res.redirect(r.meta.url); const rs = fileReader(r.file, res);");   // r11123: the stream is the train's one reader's
   ok(rawRoute !== routesSrc && verdictOf(reds(census(engineSrc, rawRoute, larkSrc)).some((n) => /^ROUTE/.test(n))), 'CONTROL: a copy of the route that serves the vendor URL raw is RED');
   const unpaced = larkSrc.replace("      await pace(1);\n      meter(1);\n      let r;\n      try { r = await fetchFn(url,", "      meter(1);\n      let r;\n      try { r = await fetchFn(url,");
   ok(unpaced !== larkSrc && verdictOf(reds(census(engineSrc, routesSrc, unpaced)).some((n) => /^LARK/.test(n))), 'CONTROL: a copy of the Lark adapter fetching the bytes without the pace is RED');
