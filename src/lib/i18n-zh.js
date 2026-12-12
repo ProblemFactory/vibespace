@@ -18460,6 +18460,7 @@ export default {
   "Not taken yet: this answer is not written yet — the storage is slow. It comes into force by itself once it is written, and asking again is safe (a newer answer replaces it).": "尚未生效：这个回答还没有写入——存储较慢。写入后它会自行生效，再回答一次是安全的（更新的回答会取代它）。",   // row B-456e (lane bl-vault, 主开发 r11015)
   "Not taken yet: a newer answer was given after this one and is not written yet — the storage is slow. Once it is written, the newer answer is the one in force.": "尚未生效：在这个回答之后又给出了一个更新的回答，它还没有写入——存储较慢。写入后，生效的是那个更新的回答。",   // row B-456e (lane bl-vault, 主开发 r11015)
   "A newer answer replaced this one: that newer answer is written and is the one in force.": "一个更新的回答取代了这个回答：那个更新的回答已经写入，并且已经生效。",
+  "Not taken: this question is not the one standing now — nothing was answered and nothing moved. Open For you again to see the question that stands.": "未生效：这个问题已不是现在待答的那一个——没有回答任何问题，也没有移动任何东西。请重新打开「待你处理」，查看现在的问题。",   // 主开发 r11479 (lane card-door-in-chat): a press naming a doubt that is not the one standing
   "This question is already answered: «It moved here» is written and in force.": "这个问题已经回答过了：「它搬到了这里」已经写入，并且已经生效。",   // row B-456e (lane bl-vault, 主开发 r11015)
   "This question is already answered: «It is a copy» is written and in force.": "这个问题已经回答过了：「这是副本」已经写入，并且已经生效。",   // row B-456e (lane bl-vault, 主开发 r11015)
   "There is no question standing about this data folder.": "关于这个数据文件夹，没有待回答的问题。",   // row B-456e (lane bl-vault, 主开发 r11015)

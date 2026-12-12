@@ -2011,6 +2011,39 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   ok(KWs.length >= 12 && !uncopied.length, `主开发 r11074 T7 ONE COPY OF THE ANSWER's WORDS: each of the keeper's ${KWs.length} words has its page copy, equal, among the tray's t() keys`, { uncopied });
   const KWp = keeperWords(wordsOf(anchored(kSrc, 'the store refused its write. The store tries it again by itself, and the answer', 'the store refused its write; it tries again by itself, and the answer', 'a word changed')));
   ok(KWp.some((w) => !TK.includes(w)), 'CONTROL (planted in a copy\'s text): a keeper\'s word whose page copy differs is red by name', null);
+  // 主开发 r11477 / r11479 (lane card-door-in-chat) — A PRESS ANSWERS THE DOUBT ITS ROW SHOWED, OR NOTHING: (1) a press that names another
+  // doubt (the id a stale item recorded) is refused BY NAME, question_changed, before the table — nothing staged, nothing answered, the doubt
+  // stands, the page's words its copy (T7 above); (2) that other doubt's open item is closed; a press that names the doubt standing is a press
+  // (it stages). The page sends its item's id and the route passes it (read in their text). Each with its red in a copy.
+  const legQC = async (Kmod) => {
+    const items = [], S = await answerScene(Kmod, { userTodos: trayOf(items) }), H = holdWriter(); let o = { kind0: S.kind0 };
+    try {
+      const other = 'zz-another-doubt';
+      items.push({ id: 'stale', status: 'open', sessionKey: 'browser', itemKey: `browser-hub-doubt:${other}`, action: { type: 'browser-hub-doubt', hub: other } });
+      const r = await S.k.answerHubDoubt('move', { hub: other });
+      o = { ...o, reply: r ? (r.ok ? 'ok' : r.code) : null, words: r ? r.error : null, stagedAfterStale: !!S.k._reg().hubAnswer, kind: S.k.hubMark().kind, stale: (items.find((i) => i.id === 'stale') || {}).status };
+      const p = S.k.answerHubDoubt('copy', { hub: S.k.hubMark().id }); p.catch(() => { });
+      const st = await stagedOf(S.k); o.rightStaged = !!(st && st.answer === 'copy'); o.formed = S.kind0 === 'doubt' && !!st;
+    } finally { H.restore(); sceneEnd(S); }
+    return o;
+  };
+  const greenQC = (o) => o.kind0 === 'doubt' && o.reply === 'question_changed' && o.words === KW.changed && !o.stagedAfterStale && o.kind === 'doubt' && o.stale === 'done' && o.rightStaged;
+  const QC0 = await legQC(K);
+  if (formedOr('(qc)', QC0)) ok(greenQC(QC0), '主开发 r11479 (1) (2) A PRESS ANSWERS THE DOUBT ITS ROW SHOWED, OR NOTHING — a press naming another doubt is refused question_changed (its words the keeper\'s, copied on the page): nothing staged, the doubt stands, that doubt\'s open item closed; a press naming the doubt standing stages', QC0);
+  const QC_CHECK = '    if (asked !== undefined && asked !== hub.id) {';
+  const QC1 = await legQC(MU.load('src/server/browser-keeper.js', anchored(kSrc, QC_CHECK, '    if (false) {   /* RED (主开发 r11479 (1)): the press\'s doubt not judged */', 'the doubt the press names'), 'press-names-no-doubt'));
+  if (formedOr('RED (qc1)', QC1)) ok(!greenQC(QC1) && QC1.reply !== 'question_changed' && QC1.stagedAfterStale, 'RED (1): a judge that does not read the doubt the press names — the stale item\'s press is staged as an answer to the doubt standing', QC1);
+  const QC_CLOSE = '      if (asked) doubtItemDone(String(asked).slice(0, 80));   // its stale item closed — the press found it, it is pressed no more\n';
+  const QC2 = await legQC(MU.load('src/server/browser-keeper.js', anchored(kSrc, QC_CLOSE, '', 'the stale item closed'), 'stale-item-kept'));
+  if (formedOr('RED (qc2)', QC2)) ok(!greenQC(QC2) && QC2.reply === 'question_changed' && QC2.stale === 'open', 'RED (2): a judge that refuses but leaves the other doubt\'s item open — it stays to be pressed', QC2);
+  {
+    const page = fs.readFileSync(path.join(REPO, 'src/lib/user-todos-actions.js'), 'utf8'), route = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
+    const sends = (t) => t.includes("body: JSON.stringify({ answer, hub: rec.action && typeof rec.action.hub === 'string' ? rec.action.hub : null })");
+    const passes = (t) => /const hubAsked = req\.body && typeof req\.body\.hub === 'string' \? req\.body\.hub\.slice\(0, 80\) : null;/.test(t) && t.includes('k.answerHubDoubt(answer, { hub: hubAsked })');
+    ok(sends(page) && passes(route), '主开发 r11479 (1): the page\'s press sends the id its item recorded (action.hub) and the route passes it to the judge — a press that names none is null, refused as question_changed');
+    const pageOld = anchored(page, "body: JSON.stringify({ answer, hub: rec.action && typeof rec.action.hub === 'string' ? rec.action.hub : null })", 'body: JSON.stringify({ answer })', 'the press without its doubt');
+    ok(!sends(pageOld), 'RED (page): today\'s press ({answer} only) names no doubt — read red by name');
+  }
   // sync-stage: THE STAGING AND ITS COMMIT ARE ONE SYNCHRONOUS STEP (the table's cannot-cells): in stageAnswer no await stands between the
   // staged answer set in memory and its commit — read in the keeper's own text, with a planted control
   const syncStage = (text) => { const a = text.indexOf('    reg.hubAnswer = { token, answer, id, prior, here: hub.here,'), b = a < 0 ? -1 : text.indexOf('dirty = true; commit();', a); return a > 0 && b > a && !/\bawait\b/.test(text.slice(a, b)); };

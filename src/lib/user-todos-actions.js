@@ -644,7 +644,7 @@ export function inboxModel(app) {
       if (btn && btn.door === 'jump') { jump(rec.sessionKey || null, rec); return true; }
       if (btn && btn.door === 'job-secrets') return answerJobSecrets(answer);
       if (btn && btn.door === 'hub-mark') {   // row B-456e U1: the person's word on this data folder (cookie route; an agent's bearer is refused)
-        const r = await fetchJson('/api/browser/hub-doubt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer }) });
+        const r = await fetchJson('/api/browser/hub-doubt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer, hub: rec.action && typeof rec.action.hub === 'string' ? rec.action.hub : null }) });   // 主开发 r11479: the press names the doubt its row showed
         if (r && r.ok) { showToast(answer === 'move' ? t('This VibeSpace takes its browsers back') : t('This VibeSpace keeps its own mark')); return true; }
         // 主开发 r10879 (a): «not taken yet» says the true state — what is still read or written, nothing changed, asking again is safe
         const c = r && r.code;
@@ -656,6 +656,7 @@ export function inboxModel(app) {
           : c === 'answer_not_taken' && r.partial ? (r.newer ? t('Not finished: a newer answer was given after this one, and its step into force did not finish ({what}). Part of it stands in this run; the next start completes it from what was written.', { what: String(r.what || '') }) : t('Not finished: its step into force did not finish ({what}). Part of it stands in this run; the next start completes it from what was written.', { what: String(r.what || '') }))   // 主开发 r11080
           : c === 'answer_not_taken' ? (r.newer ? t('Not taken: a newer answer was given after this one; it is written, but its step into force failed ({what}). It is not in force in this run; the next start completes it from what was written, or answer again.', { what: String(r.what || '') }) : t('Not taken: the answer is written, but its step into force failed ({what}). It is not in force in this run; the next start completes it from what was written, or answer again.', { what: String(r.what || '') }))   // 主开发 r11074 T2
           : c === 'question_unread' ? (r.unread === 'mark' ? t('Not taken: this data folder\'s own mark could not be read, so the question about it cannot be answered now. It is read again at the next start; the question stays open until then.') : t('Not taken: this data folder\'s old place could not be read yet, so the question about it cannot be answered now. It is read again at the next start; the question stays open until then.'))   // 主开发 r11074 T4: the item stays open
+          : c === 'question_changed' ? t('Not taken: this question is not the one standing now — nothing was answered and nothing moved. Open For you again to see the question that stands.')
           : (r && r.error) || t('The answer was not taken'), { type: 'error' }); return false;
       }   // B-ef1b: the retired job-secrets notice's two buttons (move into the vault / delete the file)
       if (btn && btn.door === 'terminal-move') return (await openTerminalMoveDialog(app, rec)) === 'moved';   // B-ca30 unit 2: Move now… (the confirm says first; the pressing page restarts it)

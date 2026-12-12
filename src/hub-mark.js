@@ -414,7 +414,7 @@ const ANSWER_LIFE = Object.freeze({
     'late|start': { disk: 'the doubt as it stood, or the staged answer if it landed', force: 'the doubt, or the answer whole', tell: 'nothing waits', start: 'the doubt as it stood, or the answer whole', legs: ['b-staging', 'b-landed'] },
   }),
   /** the reply codes the door sends — every one (主开发 r11074 T1: a code not here is red, by the suite's census over the keeper) */
-  tell: Object.freeze({ taken: 'ok', notWritten: 'answer_not_written', replaced: 'answer_replaced', answered: 'no_doubt', reading: 'answer_still_reading', notTaken: 'answer_not_taken', unread: 'question_unread', bad: 'bad_answer' }),
+  tell: Object.freeze({ taken: 'ok', notWritten: 'answer_not_written', replaced: 'answer_replaced', answered: 'no_doubt', reading: 'answer_still_reading', notTaken: 'answer_not_taken', unread: 'question_unread', bad: 'bad_answer', changed: 'question_changed' }),   // 主开发 r11479 (lane card-door-in-chat): a press naming a doubt that is not the one standing — refused at the door, before any cell of the table (nothing read, staged or answered)
   /** 主开发 r11074 T3: the two events the table folds, one sentence each — where each falls */
   folded: Object.freeze({
     'a landing that fails': 'falls under the bound: a write the store refused is no landing (the writer tries it again, the step stays registered); the press is told at its bound «not taken yet … the store refused its write», and a landing that comes later is late · landing',
