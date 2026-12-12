@@ -1647,14 +1647,34 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
       // A REAL StateSync over a fake socket: `saveDraft`/`loadDraft` are the
       // draft channel this control is forbidden to borrow (round-2 finding 5)
       // and required to fall back to when a rewrite loses its row (round-3) —
-      // both are unobservable without one. /api/sync/* 404s into HTML here, so
-      // init lands on its own catch and the store starts empty.
+      // both are unobservable without one. 主开发 r11526 (1): this page has no hub,
+      // so ITS STORE's READ IS ANSWERED HERE with a true empty whole state — every
+      // draft leg below runs on a READ store, as on a person's page (a read that
+      // fails is held UNREAD since row B-96af: nothing would be sent, and the
+      // put-back legs would meet the unread road instead of their own).
       const syncReady = await evaljs(`(async () => {
         window.__stateSets = [];
+        const realFetch = window.__realFetch = window.fetch.bind(window);
+        const isSync = (u) => String(u && u.url ? u.url : u).startsWith('/api/sync/');
+        // the premise's CONTROL first: the store's read left WITHOUT a reply
+        let hang = null;
+        window.fetch = (u, o) => (isSync(u) ? new Promise((r) => { hang = r; }) : realFetch(u, o));
+        VS.initStateSync({ onGlobal(){}, onStateChange(){}, send(){} });
+        const c = VS.getStateSync().stores.drafts;
+        window.__premiseControl = { unread: !!c.unread, reading: !!c.reading, saw: !!c.saw };
+        // THE PAGE A PERSON HAS: the read answered with a true empty whole state
+        window.fetch = (u, o) => (isSync(u) ? Promise.resolve(new Response(JSON.stringify({ data: {}, version: 0 }), { status: 200, headers: { 'Content-Type': 'application/json' } })) : realFetch(u, o));
+        if (hang) hang(new Response(JSON.stringify({ data: {}, version: 0 }), { status: 200, headers: { 'Content-Type': 'application/json' } }));   // the control's own read ends too (its StateSync is left behind)
         await VS.initStateSync({ onGlobal(){}, onStateChange(){}, send: (m) => window.__stateSets.push(m) });
+        const s = VS.getStateSync().stores.drafts;
+        window.__premise = { unread: !!s.unread, reading: !!s.reading, saw: !!s.saw };
         return !!VS.getStateSync();
       })()`);
       ok('a REAL StateSync backs the draft channel (saveDraft is a silent no-op without one — every draft assert below would pass vacuously)', syncReady === true);
+      const premise = await evaljs('({ now: window.__premise, control: window.__premiseControl })');
+      const isRead = (p) => !!p && p.unread === false && p.reading === false && p.saw === true;
+      ok(`r11526 (1) PREMISE: this page's drafts store is READ — neither unread nor reading — as on a person's page (its read answered with a true empty whole state) (${JSON.stringify(premise.now)})`, isRead(premise.now));
+      ok(`NEGATIVE CONTROL (the store's read left without a reply): the same premise is red — the store is still reading (${JSON.stringify(premise.control)})`, !isRead(premise.control) && premise.control.reading === true);
       const built = await evaljs(`(() => {
         window.__ops = []; window.__sent = [];
         const ci = new VS.ChatInput({ send(f){ window.__sent.push(f); } }, 'sess-verbs',  { onSend(){}, onInterrupt(){}, onQueueOp: (op, id, extra) => window.__ops.push({ op, id, extra }) });
