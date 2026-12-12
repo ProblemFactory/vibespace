@@ -47,7 +47,7 @@ const WAY = Object.freeze({
 });
 const HUB_ONLY = 'this conversation runs on a paired machine; a connection\'s tool runs on the VibeSpace machine';
 /** r11422 (A1): what a caller the reading refused is told once it waits — the CLI's own English, true in each state */
-const WAITS = 'nothing was run; this conversation now waits for the sign-in: it is woken once the person approves it if it runs on this VibeSpace then, else at a later status check';
+const WAITS = 'nothing was run; this conversation now waits for the sign-in: it is woken once the person approves it if it runs on this VibeSpace then, else at a later status check; a wake refused then (by the spend guard, or with no way in) reaches it at its next turn';
 const STATE = (lr) => (!lr ? 'unknown' : lr.signedIn === true ? 'signed in' : lr.signedIn === false ? 'signed out' : 'unknown');
 
 function create({ app = null, activeSessions, getStore, getEngine = () => null, getGrants, getJobs = () => null, getRecord = () => null, groupsOf = null, lineageOf = null,

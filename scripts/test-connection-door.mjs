@@ -310,6 +310,26 @@ try {
       && /this conversation then waits for the sign-in/.test(manual) && /this conversation also waits for the sign-in/.test(manual) && !stale.test(told),
       '⑤b (B1) the words to the agent are true since U5 — the CLI\'s after a failed run or a request, the door\'s after a refusal, the manual\'s after a failure and a request: it waits, and is woken at the person\'s approval if it runs on this VibeSpace then, else at a later status check; «nothing wakes it», «waits for nobody)» and «adds nobody to any list» are said nowhere (CLI, door, manual, kb)');
     ok(stale.test(told + '\nthis conversation is then noted for the connection, but nothing wakes it when the sign-in is renewed'), 'RED CONTROL (the manual\'s old sentence planted back): the check above names it');
+    // r11483 (4): NOT NOTED — the writer answers false (a store held, a landing refused): the old hint, no word of waiting
+    await clear(); grantTo(cid0, CA); ENG = mkEngine(); await readNow(SIGNED_OUT); tick();
+    const nw0 = store.noteWaiter, oldHint = (a) => a.code === 'approval_needed' && a.waiting === undefined && a.hint === CD.WAY.approval_needed && !/wait/.test(`${a.error} ${a.hint}`);
+    let nn = null; store.noteWaiter = () => false; try { nn = D.run(cid0, A); } finally { store.noteWaiter = nw0; }
+    ok(!!nn && oldHint(nn) && store.get(cid0).waiters.length === 0, '⑤b r11483 (4) NOT NOTED (the writer answers false): the refusal keeps its old hint, with no word of waiting — and nobody waits', nn);
+    const MDw2 = M.load('src/server/connection-door.js', anchored(dsrc, 'noted && noted.waiting ? { waiting: true, hint: WAITS } : {}', '{ waiting: true, hint: WAITS }', 'waits only when noted'), 'waits-unnoted');
+    let nr = null; store.noteWaiter = () => false; try { nr = mkDoor(MDw2).run(cid0, A); } finally { store.noteWaiter = nw0; }
+    ok(!!nr && !oldHint(nr) && /waits for the sign-in/.test(nr.hint || ''), 'RED CONTROL (a door that says it waits whatever the writer answered): a conversation on no list is told it will be woken', nr);
+    // r11483 (3): the CLI after a request — a request that made no wait never reads as the end of an earlier wait
+    const reqSays = async (body, cli = CLI) => { HUB.answer = (m, u) => (/\/request$/.test(u) ? { status: 200, body: { ok: true, ...body } } : { status: 404, body: {} }); return (await runCli(['request', cid0], { cli })).out; };
+    const reqOk = (a, b, c) => /this request starts no wait \(a wait this conversation already has stands\)/.test(a) && /it reads signed in, so this conversation waits for nothing/.test(b) && /this conversation waits for the sign-in/.test(c) && !/waits for nobody/.test(a + b + c);
+    const q1 = await reqSays({ state: 'unknown', carded: true, waiting: false }), q2 = await reqSays({ state: 'signed in', carded: false, waiting: false }), q3 = await reqSays({ state: 'signed out', carded: true, waiting: true });
+    ok(reqOk(q1, q2, q3), '⑤b r11483 (3) after a request the CLI says what is true for a conversation that may already wait: «starts no wait (a wait … already has stands)» where it cannot tell, «signed in … waits for nothing», the waiting words where it waits', [q1, q2, q3]);
+    const redCliQ = M.write('data/bin/vibespace-connection', anchored(clisrc, ": r.data.state === 'signed in' ? '; it reads signed in, so this conversation waits for nothing' : '; this request starts no wait (a wait this conversation already has stands)'));", ": '; this command waits for nobody'));", 'the request\'s no-wait words'), 'request-waits-for-nobody');
+    ok(!reqOk(await reqSays({ state: 'unknown', carded: true, waiting: false }, redCliQ), q2, q3), 'RED CONTROL (the old words): «this command waits for nobody» is printed to a conversation that may already wait');
+    // r11483 (1)-(3): the manual names the card's two no-card cases and the bound; the door's and the CLI's words name the third road
+    const THIRD = 'a wake refused then (by the spend guard, or with no way in) reaches it at its next turn';
+    const toldAll = (man, cs, ds) => cs.includes(THIRD) && ds.includes(THIRD) && man.includes('reaches it at its next turn') && /none is\s+filed when they closed that card in the last ten minutes, or while their own sign-in is running/.test(man) && /the oldest leaves\s+the list and is not told/.test(man);
+    ok(toldAll(manual, clisrc, dsrc), '⑤b r11483 (1)-(3) the manual says when no card is filed (closed in the last ten minutes; the person\'s own sign-in running) and that past 64 the oldest leaves untold; the door\'s and the CLI\'s words name the third road (a wake refused at the approval reaches it at its next turn)');
+    ok(!toldAll(manual.replace(/the oldest leaves\s+the list and is not told/, ''), clisrc, dsrc) && !toldAll(manual, clisrc.split(THIRD).join(''), dsrc), 'RED CONTROL (a manual without the bound; a CLI without the third road): the check above names each');
     await clear(); for (const c of kept5) store.noteWaiter(cid0, c); grantTo(cid0, CA); ENG = mkEngine();
   }
 
