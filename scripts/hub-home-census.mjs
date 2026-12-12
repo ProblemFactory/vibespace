@@ -351,7 +351,7 @@ export function census(dir) {
 export const SITE_ROWS = Object.freeze([
   { file: 'test-feed-miss-ui.mjs', env: /HOME: t\.home\b/, why: "boot(t, port): t is setup()'s { wt, home }, home = scratchHome(`feed-miss-${tag}-home`)" },
   { file: 'test-https-hub-chrome.mjs', env: /HOME: fakeHome, .*\.\.\.env \}$/, why: "boot(tag, env, dataDir): HOME = scratchHome('https-hub-home'); the caller's env spread after it carries TLS / tailscale keys alone (no call in the file names a HOME)" },
-  { file: 'test-roster-reset-eta.mjs', env: /^srvEnv$/, why: "srvEnv = { ...VNC_ENV, ...envFor(shape) }: envFor's block returns { ...process.env, HOME: home = scratchHome('roster-eta-home'), PATH without a CLI dir, SHELL = the shape's login shell } minus the CLI keys" },
+  { file: 'test-roster-reset-eta.mjs', env: /^\{ \.\.\.envFor\(srvShape\), \.\.\.VNC_ENV \}$/, why: "the env built at the spawn, { ...envFor(srvShape), ...VNC_ENV } (B-1279 hub slice E: the pin moved with its site): envFor's block returns { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, HOME: home = scratchHome('roster-eta-home'), PATH without a CLI dir, SHELL = the shape's login shell } minus the CLI keys" },
   { file: 'xpra-window-boot.mjs', env: /HOME: env\.HOME \|\| fakeHome/, why: "spawnCopy(name, cwd, env): the copy's env HOME — its callers hand srvEnv and the control envs, built on fakeHome = scratchHome('deskxpra-home') — else fakeHome itself" },
 ]);
 /** THE NAMED FILES: a file that boots a hub and is not re-homed, with its reason. None. */

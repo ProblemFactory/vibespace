@@ -7,6 +7,11 @@ import net from 'node:net';
 import { ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
 import { verdictOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice E (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice E (主开发 r11409, lane bl-ci): the starts' own temp folder
+// B-1279 hub slice E (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-run-collapse-fold'); fs.chmodSync(SCRUB_TMP, 0o700);
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 const require = createRequire(new URL('../server.js', import.meta.url));
@@ -23,8 +28,9 @@ for (const f of ['src','public','server.js']) execSync(`rm -rf ${wt}/${f} && cp 
 fs.symlinkSync(path.join(repo,'node_modules'), path.join(wt,'node_modules'));
 execSync('npm run build:bundles',{cwd:wt,stdio:'ignore'});
 fs.mkdirSync(path.join(wt,'data'),{recursive:true}); fs.rmSync(fakeHome,{recursive:true,force:true}); fs.mkdirSync(fakeHome,{recursive:true});
-const srv = spawn(process.execPath,['server.js'],{cwd:wt,env:{...process.env, ...VNC_ENV,PORT:String(PORT),HOME:fakeHome,VIBESPACE_SKIP_AGENT_HOOKS:'1'},stdio:'ignore'});
-const chrome = spawn(CHROME,[...CHROME_QUIET, ...CHROME_STORE, '--headless=new',`--remote-debugging-port=${CDP}`,'--no-first-run','--disable-gpu','--disable-background-timer-throttling',`--user-data-dir=${chromeDir}`,'about:blank'],{stdio:'ignore'});
+// B-1279 hub slice E (主开发 r11409, lane bl-ci): the hub and the browser through THE ONE SCRUB, each handed this suite's own temp folder (the file's own spelling, no spaces)
+const srv = spawn(process.execPath,['server.js'],{cwd:wt,env:{...driverEnv(process.env),TMPDIR:SCRUB_TMP, ...VNC_ENV,PORT:String(PORT),HOME:fakeHome,VIBESPACE_SKIP_AGENT_HOOKS:'1'},stdio:'ignore'});
+const chrome = spawn(CHROME,[...CHROME_QUIET, ...CHROME_STORE, '--headless=new',`--remote-debugging-port=${CDP}`,'--no-first-run','--disable-gpu','--disable-background-timer-throttling',`--user-data-dir=${chromeDir}`,'about:blank'],{stdio:'ignore',env:driverEnv(process.env,{runnerNames:false,tmp:SCRUB_TMP})});
 process.on('exit',()=>{ for (const p of [chrome,srv]) { try{p.kill('SIGKILL');}catch{} } try{execSync(`git worktree remove --force ${wt}`,{stdio:'ignore'});}catch{} try{fs.rmSync(chromeDir,{recursive:true,force:true});}catch{} try{fs.rmSync(fakeHome,{recursive:true,force:true});}catch{} });
 for (let i=0;i<40;i++){ try { await fetch(`http://127.0.0.1:${PORT}/api/home`); break; } catch { await sleep(250);} }
 const WebSocket = require('ws');
