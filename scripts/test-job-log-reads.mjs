@@ -108,7 +108,9 @@ const C = {
   noBound: copy([['bound = boundMs != null ? boundMs : (this.d.logReadBoundMs || LOG_READ_BOUND_MS);', 'bound = 1e9;   // MUTANT (this tip): no bound']]),
   noCap: copy([['    const most = this.d.logReadsOutMax || LOG_READS_OUT_MAX;\n', '    const most = Infinity;   // MUTANT (this tip): no count across jobs\n']]),
   firstStamp: copy([['const coveredByClear = (job, run) => { const m = clearMarkOf(job); return m > 0 && !((Number(run && run.startedAt) || 0) > m); };', 'const coveredByClear = (job, run) => !!(job && job.clearedAt) && !((Number(run && run.startedAt) || 0) > job.clearedAt);   // MUTANT (this tip 8abd00067): the FIRST stamp only']]),
-  atTimer: copy([['      a.timer = setTimeout(() => setImmediate(() => {', '      a.timer = setTimeout(() => [0].forEach(() => {   // MUTANT (this tip): the verdict AT the timer, before this turn\'s I/O']]),
+  atTimer: copy([['      a.timer = setTimeout(() => { const waited = line.waiting.includes(a); setImmediate(() => {', '      a.timer = setTimeout(() => { const waited = line.waiting.includes(a); [0].forEach(() => {   // MUTANT (8abd00067): the verdict AT the timer, before this turn\'s I/O']]),
+  waitAtVerdict: copy([['      a.timer = setTimeout(() => { const waited = line.waiting.includes(a); setImmediate(() => {', '      a.timer = setTimeout(() => { setImmediate(() => { const waited = line.waiting.includes(a);   // MUTANT (this tip bc36b5910): «still waiting» read at the deferred verdict']]),
+  doorKept: copy([["    if (!r.ok) return { notRead: r.words, ...(r.code === 'EWAITED' || r.code === 'ELINE' ? { waited: true } : {}) };\n", "    if (!r.ok) return { notRead: r.words, ...(r.code === 'EWAITED' ? { waited: true } : {}) };   // MUTANT (this tip bc36b5910): a refusal at the door kept «not read»\n"]]),
   keepWaited: copy([['      if (asked >= (this.d.logOwedPerSweep || LOG_OWED_PER_SWEEP)) return;\n', '      // MUTANT (this tip): every owed run asked at once\n'], ['      if (l && l.waited) { delete run._lastAsked; return; }   // r11226 S2: «not read» is kept only for a read that was OUT — this one only waited: owed again\n', '      // MUTANT (this tip): a read that only waited is kept «not read» for good\n']]),
   sameJob: copy([['        if (w && w.size) for (const j of [...w]) { if (j === id) continue; w.delete(j); this._logPump(j); }\n        if (w) w.delete(id);\n        this._logPump(id);\n', '        this._logPump(id);   // MUTANT (this tip): the same job first\n        if (w && w.size) for (const j of [...w]) { w.delete(j); this._logPump(j); }\n']]),
   noMove: copy([["      if (!moved && !ended) {\n", "      if (!ended) {   // MUTANT: the run's move unread\n"]]),
@@ -625,6 +627,55 @@ console.log('⑫ r11226 S1–S5 — the bound measures the read; nothing kept on
   }
 }
 
-for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 15, label: 'r11096 / r11226 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
+console.log('⑬ r11345 — a refusal at the door is a wait; whether an asker still waited is decided at the instant its bound fires');
+{
+  const never = new Promise(() => { });
+  // THE LINE-FULL ROAD (the MUST): the job's line already holds its LOG_LINE_MAX (8) askers — one read out on a disk that has not
+  // answered yet, eight waiting — when its ended run's last line is asked: refused at the door (`ELINE`, no read started). Nothing is
+  // kept: the line stays owed, the owed sweep asks it again, and once the disk answers it is READ
+  const full = async (Mod, tag) => {
+    const g = gates(), files = new Map(), LF = standIn(files, { hold: (p, t) => (t === 1 ? g(1).p : null) });
+    const J = engineOf(Mod, mkDir('job-log-reads-full-' + tag), LF, { logReadBoundMs: 60000 });
+    const j = mkJob(`jb-6d6d${tag === 'g' ? 0 : 1}001`, { state: 'failed' }); j.runs[0].endedAt = T0 - 30e3; J.jobs.set(j.id, j); files.set(logOf(J, j), { buf: lines(3, 'f'), ino: 161 });
+    const run = j.runs[0], shows = Array.from({ length: 9 }, () => J.logTailOf(j, { tail: 1 }));   // one out, eight waiting: the line full
+    await waitFact(() => LF.opens === 1);
+    J._keepLastLine(j, run);   // the run's end asks its last line
+    await waitFact(() => !run._lastAsked || !!run.lastLineNot);
+    const door = { kept: run.lastLineNot || null, owed: !run._lastAsked && run.lastLine == null && !run.lastLineNot, started: LF.opens - 1 };
+    g(1).r(); await Promise.all(shows);   // the disk answers: the line drains
+    // the owed sweep — it asks (or skips) at once; its OWN asks counted (a run's `_lastAsked` is no witness: a copy that keeps «not read»
+    // never clears it after the first ask)
+    let sweptAsks = 0; const keep0 = J._keepLastLine.bind(J); J._keepLastLine = (jj, rr) => { sweptAsks++; return keep0(jj, rr); };
+    J._lastLinesOwed();
+    J._keepLastLine = keep0;
+    const swept = sweptAsks > 0;
+    if (swept) await waitFact(() => run.lastLine != null || !!run.lastLineNot);
+    return { door, swept, last: run.lastLine == null ? null : run.lastLine, notAfter: run.lastLineNot || null };
+  };
+  const gF = await full({ JobManager }, 'g'), rF = await full(C.doorKept, 'r');
+  ok(verdictOf(gF.door.kept === null && gF.door.owed && gF.door.started === 0 && gF.swept && /f 3/.test(gF.last || '') && !gF.notAfter), `MUST: the line full (eight askers waiting): the last line refused at the door is a WAIT — no read started, nothing kept, owed; the owed sweep asks it again and it is READ («${gF.last}»)`, gF);
+  ok(gateOf(/already wait/.test(rF.door.kept || '') && !rF.swept && rF.last === null), `RED (this tip, a copy): the refusal kept «not read» for good and the owed sweep skips it («${rF.door.kept}»)`, rF);
+
+  // THE WAIT DECIDED AT THE BOUND (the SHOULD): A (a show) is out, B (the run's last line) waits behind it in the job's line. THE
+  // PLACEMENT, by due times (no race): A's open sets its answer due a bound and a half from now, then HOLDS the hub's loop four bounds (S1's
+  // hold); when the loop comes back, A's bound, B's bound and A's answer are all due in ONE timers phase and run in that order — so A's
+  // read answers AFTER B's bound fired and BEFORE B's deferred verdict, and B's read goes OUT in that very turn
+  const atBound = async (Mod, tag) => {
+    const BOUND = 40, files = new Map();   // short: the order is by due times, whatever the bound
+    const LF = standIn(files, { hold: (p, t) => (t === 1 ? new Promise((r) => { setTimeout(r, BOUND * 1.5); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, BOUND * 4); }) : never) });
+    const J = engineOf(Mod, mkDir('job-log-reads-bound-' + tag), LF, { logReadBoundMs: BOUND });
+    const j = mkJob(`jb-7d7d${tag === 'g' ? 0 : 1}001`, { state: 'failed' }); j.runs[0].endedAt = T0 - 30e3; J.jobs.set(j.id, j); files.set(logOf(J, j), { buf: lines(2, 'b'), ino: 171 });
+    const run = j.runs[0], show = J.logTailOf(j, { tail: 2 });   // A: out first
+    J._keepLastLine(j, run);   // B: waits behind A
+    const a = await show;
+    await waitFact(() => LF.opens === 2 && (!run._lastAsked || !!run.lastLineNot));
+    return { a: a && (a.text || a.notRead), opens: LF.opens, kept: run.lastLineNot || null, owed: !run._lastAsked && run.lastLine == null && !run.lastLineNot };
+  };
+  const gB = await atBound({ JobManager }, 'g'), rB = await atBound(C.waitAtVerdict, 'r');
+  ok(verdictOf(/b 2/.test(gB.a || '') && gB.opens === 2 && gB.kept === null && gB.owed), `SHOULD: an asker still WAITING when its bound fired is a wait though its read went out in that very turn — nothing kept, owed (${gB.opens} reads started)`, gB);
+  ok(gateOf(/the disk did not answer/.test(rB.kept || '') && !rB.owed && rB.opens === 2), `RED (this tip, a copy: «still waiting» read at the deferred verdict): kept «${rB.kept}» for good after a read of nought milliseconds`, rB);
+}
+
+for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 17, label: 'r11096 / r11226 / r11345 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
 console.log(`\n${fail ? `${fail} FAILED, ${pass} passed` : `ALL PASS (${pass})`}`);
 process.exit(fail ? 1 : 0);
