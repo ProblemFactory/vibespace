@@ -3,7 +3,7 @@ import { agoText, escHtml, createPopover, hostStateChip, sessionMatchesFilter, s
 import { t as tr } from './i18n.js';
 import { BACKEND_META, createAgentKindIcon, createBackendIcon, getAgentKindMeta, getBackendMeta, getSessionKey, AGENT_KIND_FILTER_KEY, agentKindFilterAtLoad, passesAgentKindFilter, agentKindsIn, accountBound } from './agent-meta.js';
 import { installSidebarState } from './sidebar-state.js';
-import { folderSetKey, legacyFolderKey } from '../user-state-ops.js'; // the rename's U1: the folder sets keyed by the machine's id (PURE CJS, as sidebar-state imports it)
+import { folderSetKey, turnFoldKeys } from '../user-state-ops.js'; // the rename's U1: the folder sets keyed by the machine's id (PURE CJS, as sidebar-state imports it)
 import { installSidebarRender } from './sidebar-render.js';
 import { installSidebarRenderMobile } from './sidebar-render-mobile.js';
 import { installSidebarMounts } from './sidebar-mounts.js';
@@ -260,7 +260,7 @@ class Sidebar {
     this._collapsedFolders = new Set(JSON.parse(localStorage.getItem('collapsedFolders') || '[]'));
     this._expandedFolders = new Set(JSON.parse(localStorage.getItem('expandedFolders') || '[]'));
     // the rename's U1: an old fold key (a remote folder's LABEL) waits for the machines list to be moved (_moveFoldKeys) — asked now
-    if ([...this._collapsedFolders, ...this._expandedFolders].some((k) => /^[^/~:]+: [/~]/.test(k))) setTimeout(() => this._ensureHostsData?.(), 0);
+    if ([...this._collapsedFolders, ...this._expandedFolders].some((k) => k.includes(': ') && !k.includes('::'))) setTimeout(() => this._ensureHostsData?.(), 0);   // any key a machine's label may head (F1: a name with a colon, a drive-letter path)
     this._expandedCardId = null; // only one card expanded at a time
 
     // Tab state: 'folders' | 'tasks' | 'mounts'
@@ -1020,8 +1020,7 @@ class Sidebar {
    *  (_toggleCollapse / _openFolderOf write them whole), and until then the old keys are turned again at each read of the list. */
   _moveFoldKeys(hosts) {
     if (!Array.isArray(hosts)) return;
-    const move = (set) => { let n = 0; for (const k of [...set]) { const nk = legacyFolderKey(k, hosts); if (nk !== k) { set.delete(k); set.add(nk); n++; } } return n; };
-    if (move(this._collapsedFolders) + move(this._expandedFolders)) this._render();
+    if (turnFoldKeys(this._collapsedFolders, hosts) + turnFoldKeys(this._expandedFolders, hosts)) this._render();   // the pure turn (src/user-state-ops.js, F6)
   }
 
   _applySidebarLayoutWidth(width = this.el.offsetWidth) {

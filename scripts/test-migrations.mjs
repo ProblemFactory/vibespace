@@ -5029,7 +5029,7 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
     writeUs(r1, ['host-zz::Late: /y']);
     ok(runOnly(mm1, r1).find((x) => x.id === ID)?.status === 'already' && readUs(r1).archivedFolders[0] === 'host-zz::Late: /y', 'U1: recorded ONCE by the ledger — a later start runs nothing');
     const MIGSRC = fs.readFileSync(path.join(REPO_ROOT, 'src/server/migrations.js'), 'utf8');
-    const CUT = "        if (moved) replaceSynced(f + '.tmp', f, JSON.stringify({ ...st, archivedFolders: [...new Set(keys.map(UO.folderSetKey))] }));\n";
+    const CUT = "        if (moved) replaceSynced(f + '.tmp', f, JSON.stringify({ ...st, archivedFolders: [...new Set(keys.map((k) => UO.folderSetKey(k)))], ...(st[UO.FACTS_KEY] !== undefined ? { [UO.FACTS_KEY]: UO.rekeyFolderFacts(st[UO.FACTS_KEY], pairs) } : {}) }));\n";
     ok(MIGSRC.split(CUT).length === 2, 'CONTROL scope: the file road\'s one write is present once');
     const MUM = mutantCopies('migrations-folder-keys-file', REPO_ROOT);
     const rR = mkRoot('file-red'); writeUs(rR, OLD);
@@ -5068,10 +5068,62 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
     ok(verdictOf(v.afterWhole.includes('host-ab12::/later')) && !v.afterWhole.includes('host-ab12::Mac: /later') && JSON.stringify(v.afterWhole.slice(0, NEW.length)) === JSON.stringify(NEW),
       'U1: a page from before the update writing the OLD form (its whole key) lands in the new one — nothing it writes is lost', { afterWhole: v.afterWhole });
     ok(!v.afterOp.includes('host-ab12::/work/x'), 'U1: …and its un-archive op in the old form meets the stored new key (the folder is un-archived)', { afterOp: v.afterOp });
-    const NORM = "    if (data && typeof data === 'object' && Array.isArray(data.archivedFolders) && data.archivedFolders.some((k) => typeof k === 'string' && UO.folderSetKey(k) !== k)) {\n";
-    ok(PSRC.split(NORM).length === 2, 'CONTROL scope: the writer\'s turn of an old key is present once');
-    const vr = await hub(MUP.load('src/routes/persistence.js', anchored(PSRC, NORM, '    if (false) {\n', 'the writer keeps an old key'), 'fsk-nonorm'), 'red');
-    ok(verdictOf(vr.afterWhole.includes('host-ab12::Mac: /later')), 'RED (a copy of the writer without the turn): the old page\'s key is stored in the old form — the leg above goes red', { afterWhole: vr.afterWhole });
+    const NORM = "      archivedFolders: Array.isArray(source.archivedFolders) ? [...new Set(source.archivedFolders.filter((x) => typeof x === 'string' && x).map((k) => UO.folderSetKey(k, hostNameOf)))] : [],\n";
+    ok(PSRC.split(NORM).length === 2, 'CONTROL scope: the normaliser\'s turn of an old key is present once');
+    const vr = await hub(MUP.load('src/routes/persistence.js', anchored(PSRC, NORM, "      archivedFolders: Array.isArray(source.archivedFolders) ? source.archivedFolders.filter((x) => typeof x === 'string' && x) : [],\n", 'the normaliser keeps an old key'), 'fsk-nonorm'), 'red');   // stale-pins: kept — the RED copy restores the normaliser of the base (no turn)
+    ok(verdictOf(vr.afterWhole.includes('host-ab12::Mac: /later')), 'RED (a copy of the normaliser without the turn): the old page\'s key is stored in the old form — the leg above goes red', { afterWhole: vr.afterWhole });
+    // ── THE FOLLOW (主开发 r11489) ──
+    // F1: a Windows machine's stored keys (a drive letter, a UNC head) are moved by the ONE migration too, and each moved item keeps its fact (F5)
+    const rW = mkRoot('win'); const slotF = (item) => 'f\t' + item.length + ':' + item;
+    fs.writeFileSync(usOf(rW), JSON.stringify({ stateVersion: 2, archivedFolders: ['host-w::Win: C:\\Users\\x', 'host-w::Win: \\\\srv\\share', 'host-w::C:\\kept'], stateFacts: { [slotF('host-w::Win: C:\\Users\\x')]: { at: 7 } } }));
+    runOnly(create({ rootDir: rW, homeDir: scratchHomeDir, serverNotice: () => { } }), rW);
+    const uW = readUs(rW);
+    ok(JSON.stringify(uW.archivedFolders) === JSON.stringify(['host-w::C:\\Users\\x', 'host-w::\\\\srv\\share', 'host-w::C:\\kept']) && !!(uW.stateFacts || {})[slotF('host-w::C:\\Users\\x')] && !(uW.stateFacts || {})[slotF('host-w::Win: C:\\Users\\x')],
+      'F1/F5 (the file road): a Windows machine\'s drive-letter and UNC keys lose the machine\'s name, and each moved item keeps its fact', uW);
+    // F2: THE READ turns the list — the ledger already stamped, old items seeded: a new page's un-archive stays un-archived, a whole write never brings it back
+    const read2 = async (P, tag) => {
+      const r = mkRoot('read-' + tag); writeUs(r, ['host-ab12::Mac: /w', '/local/p']);
+      fs.writeFileSync(path.join(r, 'data', 'migrations.json'), JSON.stringify({ applied: { [ID]: 1 } }));   // the ledger stamped (a hub downgraded and updated again)
+      P.setup({ dataDir: path.join(r, 'data'), wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null });
+      const app = express(); app.use(express.json()); app.use(P.router);
+      const srv = await new Promise((res2) => { const x = app.listen(0, '127.0.0.1', () => res2(x)); });
+      const base = `http://127.0.0.1:${srv.address().port}/api/user-state`;
+      const shown = ((await (await fetch(base)).json()).archivedFolders || []).slice();
+      await fetch(base + '/batches', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batches: [{ batch: 'newpage:1', age: 0, ops: [{ key: 'archivedFolders', item: 'host-ab12::/w', value: false }] }] }) });
+      await fetch(base, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ starredSessions: ['claude:s9'] }) });
+      // and an ARCHIVE op in the OLD form (F6) lands as the new key
+      await fetch(base + '/batches', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batches: [{ batch: 'oldpage:1', age: 0, ops: [{ key: 'archivedFolders', item: 'host-ab12::Mac: /arch', value: true }] }] }) });
+      const after = readUs(r).archivedFolders.slice();
+      await new Promise((res2) => srv.close(res2));
+      return { shown, after };
+    };
+    const g2 = await read2(MUP.load('src/routes/persistence.js', PSRC, 'f2-real', { same: true }), 'real');
+    ok(JSON.stringify(g2.shown) === JSON.stringify(['host-ab12::/w', '/local/p']) && !g2.after.includes('host-ab12::/w') && !g2.after.some((k) => k.includes('Mac: ')),
+      'F2: with the ledger stamped and old items stored, the READ turns them — a new page sees one form, its un-archive stays un-archived and a whole write never brings it back', g2);
+    ok(g2.after.includes('host-ab12::/arch'), 'F6: an ARCHIVE op in the old form lands as the new key', g2.after);
+    const g2r = await read2(MUP.load('src/routes/persistence.js', anchored(PSRC, NORM, "      archivedFolders: Array.isArray(source.archivedFolders) ? source.archivedFolders.filter((x) => typeof x === 'string' && x) : [],\n", 'the read keeps an old key'), 'f2-red'), 'red');   // stale-pins: kept — the RED copy restores the normaliser of the base (no turn)
+    ok(verdictOf(g2r.shown.includes('host-ab12::Mac: /w')), 'RED (a copy whose read keeps the old form): the page meets the old item and its un-archive misses it — the leg above goes red', g2r);
+    // F6: THE HUB's ROAD over a HELD store: rejected by name, NOTHING recorded
+    const rH = mkRoot('hub-held'); fs.writeFileSync(usOf(rH), '{"archivedFolders": ["host-ab12::Mac: /w"');
+    const PH = MUP.load('src/routes/persistence.js', PSRC, 'f6-held', { same: true });
+    PH.setup({ dataDir: path.join(rH, 'data'), wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null });
+    const rhRes = runOnly(create({ rootDir: rH, homeDir: scratchHomeDir, serverNotice: () => { }, userState: { rekeyFolderSets: () => PH.router.rekeyFolderSets() } }), rH).find((x) => x.id === ID);
+    await new Promise((res2) => setTimeout(res2, 300));
+    ok(!(ledgerOf(rH).applied || {})[ID] && rhRes && rhRes.status !== 'ran', 'F6: the hub\'s road over a HELD user state is rejected by name — nothing recorded (the next start runs it again)', { rhRes, led: ledgerOf(rH) });
+    // F6: a LANDING REFUSED — the run rejects, nothing recorded; a copy that resolves before the landing is RED
+    const AFTER = "    userStateHold.after((ok) => (ok ? resolve({ keys: keys.length, moved }) : reject(";
+    ok(PSRC.split(AFTER).length === 2, 'CONTROL scope: the move waits for its landing once');
+    const landing = async (P, tag) => {
+      const r = mkRoot('land-' + tag); writeUs(r, ['host-ab12::Mac: /w']);   // an old key on disk: the start's READ turns it and hands its own rewrite to the writer
+      P.setup({ dataDir: path.join(r, 'data'), wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null });
+      runOnly(create({ rootDir: r, homeDir: scratchHomeDir, serverNotice: () => { }, userState: { rekeyFolderSets: () => P.router.rekeyFolderSets() } }), r);
+      await new Promise((res2) => setTimeout(res2, 300));
+      return !!(ledgerOf(r).applied || {})[ID];
+    };
+    const refused = await landing(MUP.load('src/routes/persistence.js', anchored(PSRC, AFTER, "    ((cb) => cb(false))((ok) => (ok ? resolve({ keys: keys.length, moved }) : reject(", 'the landing refused'), 'f6-refused'), 'refused');
+    ok(refused === false, 'F6: a landing REFUSED rejects the run — nothing recorded');
+    const early = await landing(MUP.load('src/routes/persistence.js', anchored(PSRC, AFTER, "    resolve({ keys: keys.length, moved }); ((cb) => cb(false))((ok) => (ok ? resolve({ keys: keys.length, moved }) : reject(", 'resolved before the landing'), 'f6-early'), 'early');
+    ok(early === true, 'RED (a copy that resolves before the landing): the run is recorded over a write that never landed — the leg above goes red');
   } catch (e) { ok(false, `U1 2026-12-folder-set-keys: the legs could not run (${(e && e.stack) || e})`); }
 }
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);

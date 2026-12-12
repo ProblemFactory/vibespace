@@ -1162,7 +1162,9 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
         if (st === undefined) return { keys: 0, moved: 0, via: 'file' };
         const keys = Array.isArray(st.archivedFolders) ? st.archivedFolders.filter((k) => typeof k === 'string') : [];
         const moved = keys.filter((k) => UO.folderSetKey(k) !== k).length;
-        if (moved) replaceSynced(f + '.tmp', f, JSON.stringify({ ...st, archivedFolders: [...new Set(keys.map(UO.folderSetKey))] }));
+        // the follow (主开发 r11489 F5): each turned item KEEPS its fact (the act that decided the old item decides the new one)
+        const pairs = keys.map((k) => [k, UO.folderSetKey(k)]).filter(([a, b]) => a !== b);
+        if (moved) replaceSynced(f + '.tmp', f, JSON.stringify({ ...st, archivedFolders: [...new Set(keys.map((k) => UO.folderSetKey(k)))], ...(st[UO.FACTS_KEY] !== undefined ? { [UO.FACTS_KEY]: UO.rekeyFolderFacts(st[UO.FACTS_KEY], pairs) } : {}) }));
         const rep = { keys: keys.length, moved, via: 'file' };
         console.log('[migrate] folder-set-keys:', JSON.stringify(rep));
         return rep;

@@ -2172,20 +2172,54 @@ console.log('§U1 the folder sets keyed by the machine\'s id (src/user-state-ops
   const RU = require(MC.write('src/user-state-ops.js', anchored(UOSRC, KEEP, '    const kept = problem ? [] : ops;\n', 'the parser keeps an old item'), 'u1-nokeep'));
   const rr = RU.parseRequest([{ batch: 'oldpage:1', age: 0, ops: [{ key: 'archivedFolders', item: 'host-ab12::Mac: /work/x', value: false }] }]);
   ok(rr.list[0].ops[0].item === 'host-ab12::Mac: /work/x', 'RED (a copy without the turn): the old item stays old — an old page\'s un-archive would miss the stored key');
-  const FKO = "function folderKeyOf(host, cwd) { const f = bareFolder(cwd) || '(unknown)'; return host ? `${host}::${f}` : f; }\n";
+  const FKO = "function folderKeyOf(host, cwd, name = null) { const f = bareFolder(cwd, name) || '(unknown)'; return host ? `${host}::${f}` : f; }\n";
   ok(UOSRC.split(FKO).length === 2, 'CONTROL scope: folderKeyOf is present once');
-  const RK = require(MC.write('src/user-state-ops.js', anchored(UOSRC, FKO, "function folderKeyOf(host, cwd) { const f = String(cwd || '') || '(unknown)'; return host ? `${host}::${f}` : f; }\n", 'the key keeps the label'), 'u1-label'));
+  const RK = require(MC.write('src/user-state-ops.js', anchored(UOSRC, FKO, "function folderKeyOf(host, cwd, name = null) { const f = String(cwd || '') || '(unknown)'; return host ? `${host}::${f}` : f; }\n", 'the key keeps the label'), 'u1-label'));
   ok(RK.folderKeyOf('host-ab12', 'Mac: /x') !== RK.folderKeyOf('host-ab12', 'Work Mac: /x'), 'RED (a copy whose key keeps the label): a renamed machine\'s folder changes key — its archive would be lost');
   // THE PAGE reads that ONE key (source pins: the page modules are browser code — test-sidebar-scroll drives the grouping in chrome)
   const rd = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
   const SR = rd('src/lib/sidebar-render.js'), SS = rd('src/lib/sidebar-state.js'), SB = rd('src/lib/sidebar.js'), SW = rd('src/lib/sidebar-workbench.js'), SM = rd('src/lib/sidebar-mounts.js');
-  ok(SR.includes("const key = folderKeyOf(s.host || null, s.cwd || '/unknown');") && SR.includes('group._collapseKey = fkey;') && SR.includes('this._collapsedFolders.has(fkey)') && SR.includes('!this._expandedFolders.has(fkey)') && SR.includes('this._toggleCollapse(group, fkey);'),
+  ok(SR.includes("const key = folderGroupOf(s.host || null, s.cwd || '/unknown', s.hostName || null);") && SR.includes('group._collapseKey = fkey;') && SR.includes('this._collapsedFolders.has(fkey)') && SR.includes('!this._expandedFolders.has(fkey)') && SR.includes('this._toggleCollapse(group, fkey);'),
     'U1 (the page): a folder group is keyed by folderKeyOf (the machine\'s id + the bare folder) and its fold state reads and writes THAT key — the label is only drawn');
-  ok(SS.includes("if (sessionOrKey && typeof sessionOrKey === 'object') return folderKeyOf(sessionOrKey.host || null, sessionOrKey.cwd || '(unknown)');") && SS.includes('this._archivedFolders = new Set((c.archivedFolders || []).map(folderSetKey));'),
+  ok(SS.includes("if (sessionOrKey && typeof sessionOrKey === 'object') return folderKeyOf(sessionOrKey.host || null, sessionOrKey.cwd || '(unknown)', sessionOrKey.hostName || null);") && SS.includes('this._archivedFolders = new Set((c.archivedFolders || []).map(folderSetKey));'),
     'U1 (the page): the archive key is folderKeyOf, and a state read turns an old key into the new one');
   ok(/\n  _moveFoldKeys\(hosts\) \{/.test(SB) && SW.includes('this._moveFoldKeys?.(d.hosts);') && SM.includes('this._moveFoldKeys?.(hd && hd.hosts);'),
     'U1 (the page): this page\'s old fold keys are turned by the machines list, wherever the page reads it (the workbench and the Remote panel) — with no storage write of its own');
   ok(!/projectHue\((hostLabel|histLabel) \+ ': '/.test(SW) && !/projectHue\(s\.cwd\)/.test(SW), 'U1 (the page): no project color is hashed from a machine\'s name — a renamed machine keeps its colors');   // stale-pins: kept — a deliberate absence check: a color hashed from a name must stay GONE
+  // ── THE FOLLOW (主开发 r11489): F1 every path a machine can have · F3 a bare row's group · F4 the Recent zone's machine · F5 the facts ──
+  ok(UO.folderKeyOf('host-w', 'Win: C:\\Users\\x') === 'host-w::C:\\Users\\x' && UO.folderKeyOf('host-w', 'Win: C:/Users/x') === 'host-w::C:/Users/x' && UO.folderKeyOf('host-w', 'Win: \\\\srv\\share') === 'host-w::\\\\srv\\share' && UO.folderKeyOf('host-a', 'srv:1: /x') === 'host-a::/x',
+    'F1: the label comes off a drive-letter path, a forward-slash drive path, a UNC head and a name holding a colon — the name never stays in the key');
+  ok(UO.folderKeyOf(null, 'C:\\Users\\x') === 'C:\\Users\\x' && UO.bareFolder('/a: /b') === '/a: /b', 'F1: a bare Windows path and a path holding «: » keep themselves');
+  ok(UO.folderKeyOf('host-s', 'dev/box: /x', 'dev/box') === 'host-s::/x' && UO.folderKeyOf('host-s', 'dev/box: /x') === 'host-s::dev/box: /x', 'F1: a name holding a slash comes off EXACTLY where the caller knows it (the rule cannot see it — said as the limit where no name is known)');
+  ok(UO.folderGroupOf('host-w', 'Win: C:\\p', 'Win') === UO.folderGroupOf('host-w', 'Win: C:\\p', null) && UO.folderGroupOf('host-w', 'Win: C:\\p', 'Win') === 'host-w::C:\\p',
+    'F1: the running card and the Recent zone hash ONE input for one Windows project (folderGroupOf, with or without the name)');
+  ok(UO.folderGroupOf('host-r', '/home/u/proj') === '/home/u/proj' && UO.folderGroupOf(null, '/home/u/proj') === '/home/u/proj' && UO.folderGroupOf('host-r', 'Box: /home/u/proj', 'Box') === 'host-r::/home/u/proj',
+    'F3: a row of another machine whose folder arrives BARE keeps that folder\'s group (the shared home, as the base drew it); a labelled row is its machine\'s');
+  const fset = new Set(['Mac: /w', 'Win: C:\\p', '/local', 'host-q::/kept']);
+  const moved = UO.turnFoldKeys(fset, [{ id: 'host-ab12', name: 'Mac' }, { id: 'host-w', name: 'Win' }]);
+  ok(moved === 2 && fset.has('host-ab12::/w') && fset.has('host-w::C:\\p') && fset.has('/local') && fset.has('host-q::/kept') && fset.size === 4, 'F6: THE PAGE\'s fold-key turn itself moves its old keys by the machines list (a Windows one too), the rest kept', [...fset]);
+  ok(SB.includes('turnFoldKeys(this._collapsedFolders, hosts) + turnFoldKeys(this._expandedFolders, hosts)'), 'F6: _moveFoldKeys IS that turn');
+  ok(SW.includes('this.isFolderArchived(projFolder, projHost)') && SW.includes('this.unarchiveProject(projFolder, projHost)') && SW.includes('this.archiveProject(projFolder, targets, projHost)'), 'F4: the Recent zone\'s folder calls name their machine (a labelled row never reads or writes this hub\'s own folder\'s mark)');
+  // F5: a turned item keeps its fact; a batch's digest is the page's own ops
+  const fslot = (item) => 'f\t' + item.length + ':' + item;
+  const facts0 = { [fslot('host-ab12::Mac: /w')]: { at: 5, page: 'p1' }, other: { at: 1 } };
+  const facts1 = UO.rekeyFolderFacts(facts0, [['host-ab12::Mac: /w', 'host-ab12::/w']]);
+  ok(!!facts1[fslot('host-ab12::/w')] && facts1[fslot('host-ab12::/w')].at === 5 && !facts1[fslot('host-ab12::Mac: /w')] && facts1.other.at === 1 && !!facts0[fslot('host-ab12::Mac: /w')], 'F5: a turned archived folder KEEPS its fact (the act that decided the old item decides the new one); the rest untouched, the input not mutated');
+  const dOld = UO.parseRequest([{ batch: 'pgpage:1', age: 0, ops: [{ key: 'archivedFolders', item: 'host-ab12::Mac: /w', value: true }] }]).list[0].digest;
+  const dNew = UO.parseRequest([{ batch: 'pgpage:1', age: 0, ops: [{ key: 'archivedFolders', item: 'host-ab12::/w', value: true }] }]).list[0].digest;
+  ok(typeof dOld === 'string' && dOld !== dNew, 'F5: a batch\'s digest is the page\'s OWN ops as sent — a batch re-sent after the restart is the same batch, never «a reused id»');
+  const DIG = "    list.push({ id: b.batch, seq: id.seq, age: Math.max(0, Number(b.age) || 0), ops: kept, problem, code, digest: problem ? null : digestOf(ops) });\n";
+  ok(UOSRC.split(DIG).length === 2, 'CONTROL scope: the digest of the ops as sent is present once');
+  const RD = require(MC.write('src/user-state-ops.js', anchored(UOSRC, DIG, DIG.replace('digestOf(ops)', 'digestOf(kept)'), 'the digest of the turned ops'), 'f5-digest'));
+  ok(RD.parseRequest([{ batch: 'pgpage:1', age: 0, ops: [{ key: 'archivedFolders', item: 'host-ab12::Mac: /w', value: true }] }]).list[0].digest === RD.parseRequest([{ batch: 'pgpage:1', age: 0, ops: [{ key: 'archivedFolders', item: 'host-ab12::/w', value: true }] }]).list[0].digest,
+    'RED (a copy digesting the turned ops): the re-sent batch digests anew — the leg above goes red');
+  const HL = "const HOST_LABEL_RE = /^[^/~]+?: (?=[/~]|[A-Za-z]:[\\\\/]|\\\\\\\\)/;\n";
+  ok(UOSRC.split(HL).length === 2, 'CONTROL scope: the one label rule is present once');
+  const RW = require(MC.write('src/user-state-ops.js', anchored(UOSRC, HL, "const HOST_LABEL_RE = /^[^/~]+: (?=[/~])/;\n", 'the rule of the base'), 'f1-posix'));   // stale-pins: kept — the RED copy restores the label rule of the base
+  ok(RW.folderKeyOf('host-w', 'Win: C:\\Users\\x') === 'host-w::Win: C:\\Users\\x', 'RED (a copy with the base\'s rule): a Windows machine\'s NAME stays in its folder key — the legs above go red');
+  const UT = rd('src/lib/utils.js'), WC = rd('src/ws-create.js'), IR = rd('src/inbox-reopen.js');
+  ok(UT.includes('return bareFolder(cwd);') && WC.includes("require('./user-state-ops.js').bareFolder(cwd)") && ((m) => !!m && new RegExp(m[1]).source === UO.HOST_LABEL_RE.source)(IR.match(/const HOST_LABEL_RE = \/(.+)\/;\n/)) && !/\/\^\[\^\/~\]\+: \(\?=\[\/~\]\)\//.test(UT + WC + IR),   // stale-pins: kept — a deliberate absence check: the base's rule must stay GONE from every copy
+    'F1: every copy of the rule reads the ONE rule (the page\'s strip, the session start, the inbox reopen) — no copy of the base\'s rule is left');   // stale-pins: kept — a deliberate absence check: the base's rule must stay GONE from every copy
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);

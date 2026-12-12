@@ -515,8 +515,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // (real incident, userL h200). Strip iff the remainder is a real
           // absolute/home path; heals old clients + already-persisted layouts.
           {
-            const m = /^[^/~]+: (?=[/~])/.exec(cwd);
-            if (m) { console.warn(`[session] stripped display host-label from cwd: ${cwd}`); cwd = cwd.slice(m[0].length); }
+            const bare = require('./user-state-ops.js').bareFolder(cwd);   // THE ONE label rule (the follow, 主开发 r11489 F1: a POSIX, a drive-letter and a UNC path)
+            if (bare !== cwd) { console.warn(`[session] stripped display host-label from cwd: ${cwd}`); cwd = bare; }
           }
           if (!cwd) {
             if (data.hostId && hosts) {

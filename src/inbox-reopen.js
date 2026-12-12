@@ -32,7 +32,10 @@ const REOPEN_CFG_KEYS = Object.freeze(['model', 'permission', 'effort', 'outputS
 
 const str = (v) => (typeof v === 'string' ? v : '');
 /** "host: /path" (a merged record's display cwd) → the real path — the client's stripCwdHostLabel (src/lib/utils.js). */
-const realCwd = (cwd) => { const c = str(cwd); const m = c.match(/^[^/~]+: (?=[/~])/); return m ? c.slice(m[0].length) : c; };
+// THE ONE label rule (src/user-state-ops.js HOST_LABEL_RE — the follow, 主开发 r11489 F1: a POSIX, a drive-letter and a UNC path), copied
+// here because this module is PURE (test-architecture: it imports nothing); test-user-state-echo pins the copy to the rule, byte for byte
+const HOST_LABEL_RE = /^[^/~]+?: (?=[/~]|[A-Za-z]:[\\/]|\\\\)/;
+const realCwd = (cwd) => { const c = str(cwd); const m = c.match(HOST_LABEL_RE); return m ? c.slice(m[0].length) : c; };
 
 /** `<backend>:<id>` → {backend, id} | null (no conversation id: a `webui:` key, a server producer's bucket). */
 function conversationOfKey(key) {
