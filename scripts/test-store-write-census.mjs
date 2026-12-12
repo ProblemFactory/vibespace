@@ -579,6 +579,97 @@ console.log('② the synchronous flushes the main thread waits on — named debt
   ok(!bad.length && verdictOfGuard(WAITS.every((w) => w[2].length >= 40)), `the ${WAITS.length} synchronous flushes the main thread still WAITS on are named, each with its caller and its cost (${WAITS.map((w) => w[0].replace(/^src\//, '')).join(', ')})`, bad);
   const planted = new Map(got); planted.set('src/zz-new-wait.js', 1);
   ok(verdictOfGuard([...planted].some(([f]) => !WAITS.find((w) => w[0] === f))), 'CONTROL: a new synchronous flush in a file with no row is red by name (UNNAMED: src/zz-new-wait.js)');
+  // 主开发 r11357 (row B-574d, family (4), lane lg-store-writes) — EACH WAIT HAS ITS CLASS. Outside the exit and the boot before the
+  // listen no main-thread call waits on the writer's thread: a door that needs its store on disk AWAITS the landing (durable /
+  // whenDurable), a step that must follow it rides it (afterLanding). Every call above is named by the text of its own line (the
+  // most specific row a line holds names it) and given its class — SERVING (a door that runs while the hub serves: a press, a
+  // message, a job's start, a timer — THE DEBT: it only falls), STOP (the stop's hand-over, a store's close), BOOT (the boot
+  // before the listen: a migration, a lock, a sweep), SUITE (a store made again in the same process — a hub's boot owes nothing —
+  // or a suite's own read). SERVING_MAX is their count: a cure lowers it in its own commit; a new call, a call whose line changed,
+  // a class moved is red by name. The class is read from the code by a person (this census reads text, never who calls)
+  const SERVING_MAX = 19, CLASSES = ['serving', 'stop', 'boot', 'suite'];
+  const WAIT_CALLS = [   // [file, the text of the call's own line (its most specific row), class, the door]
+    ['src/accounts.js', 'let r = null; try { r = W.flushSync(', 'serving', '_save({ now: true }): a sign-in or a person\'s account press'],
+    ['src/channel-store.js', 'const r = W().flushSync([indexFile]);', 'serving', 'the index\'s flush(): a person\'s clear-history'],
+    ['src/channel-store.js', 'const r = W().flushSync(', 'stop', 'writeNow(): close(), a change after close'],
+    ['src/desktop-serve.js', '{ try { const r = writer.flushSync(', 'stop', 'shutdown(): the machine\'s stop hands over'],
+    ['src/desktop-serve.js', 'const f = writer.flushSync(', 'boot', 'reshapeStore(): a boot migration\'s reshape'],
+    ['src/hosts.js', 'riter.js\').storeWriter()).flushSync(', 'stop', 'flushThrottled(): the shutdown\'s hand-over (and the boot\'s dial-token and grants migrations)'],
+    ['src/jobs.js', 'const r = this._writer().flushSync([file], deadline !=', 'serving', '_onDisk(): a job\'s start, at each agent call'],
+    ['src/jobs.js', 'const r = this._writer().flushSync(', 'boot', '_lockOnDisk(): the engine\'s lock at the boot'],
+    ['src/jobs.js', 'wed.length) { const r = W.flushSync(', 'suite', '_load(): an engine made again in the same process (a hub\'s boot owes nothing)'],
+    ['src/machine-mounts.js', '(W.pending(this._file)) W.flushSync(', 'suite', 'the list made again in the same process (a hub\'s boot owes nothing)'],
+    ['src/machine-mounts.js', 'if (now) W.flushSync(', 'serving', '_save({ now }): a person\'s act on a paired machine\'s storage'],
+    ['src/mounts.js', '(W.pending(this._file)) W.flushSync(', 'suite', 'the list made again in the same process (a hub\'s boot owes nothing)'],
+    ['src/mounts.js', 'let r = null; try { r = W.flushSync(', 'serving', '_save({ now: true }): a person\'s act on the storage list'],
+    ['src/port-forward.js', '(W.pending(this.file)) W.flushSync(', 'suite', 'the list made again in the same process (a hub\'s boot owes nothing)'],
+    ['src/port-forward.js', 'e = W.flushDeadline()); W.flushSync(', 'serving', '_persist({ now: { bound } }): a machine\'s removal, one bound shared'],
+    ['src/port-forward.js', 'if (now) W.flushSync(', 'serving', '_persist({ now }): a Ports press, a machine removed, a service'],
+    ['src/reading-repair.js', 'writer.js\').storeWriter().flushSync(', 'boot', 'repairGlobalFile(): the readings\' repair migration'],
+    ['src/server/auto-resume.js', 'try { r = W.flushSync(', 'serving', 'landRecord(): a continue\'s record, on its timer'],
+    ['src/server/browser-bindings.js', 'return true; const r = W.flushSync(', 'suite', 'landedNow(): a suite\'s read after an act (no hub caller)'],
+    ['src/server/browser-env.js', 'pending(f)) { const r = W.flushSync(', 'boot', 'registeredDirs(): the boot\'s sweep'],
+    ['src/server/browser-env.js', 'return true; const r = W.flushSync(', 'suite', '_cwdLanded(): a suite\'s read (no hub caller)'],
+    ['src/server/browser-keeper.js', '(storeKey)) { const r = W.flushSync(', 'suite', 'load(): a keeper made again in the same process (a hub\'s boot owes nothing)'],
+    ['src/server/browser-keeper.js', 'storeKey)) return true; const r = W.flushSync(', 'serving', 'landNow(): a lineage move (saveNow)'],
+    ['src/server/browser-keeper.js', 'wed.length) { const r = W.flushSync(', 'stop', 'recordsLanded(): the keeper\'s shutdown'],
+    ['src/server/browser-keeper.js', 'return true; const r = W.flushSync(', 'stop', 'ledgerLanded(): the keeper\'s shutdown'],
+    ['src/server/channel-api.js', 'const r = SW().flushSync(', 'serving', 'save({ act }): a person\'s press on the API proposals'],
+    ['src/server/channels-attention.js', 'const r = SW().flushSync(', 'serving', 'save({ act: true }): a person\'s label'],
+    ['src/server/cli-model-catalog.js', 'dataDir) { try { writer().flushSync(', 'suite', '_reset(): suite-only'],
+    ['src/server/conversation-deliver.js', 'try { r = SW().flushSync([stashFile], { waite', 'serving', 'writeStashNow(): a message stashed for a conversation\'s next turn'],
+    ['src/server/conversation-deliver.js', 'try { r = SW().flushSync(', 'serving', 'writeRetryNow(): the retry park\'s doors and the stamps'],
+    ['src/server/decision-engine.js', 'f)); if (owed.length) W().flushSync(', 'suite', 'create(): an engine made again in the same process'],
+    ['src/server/desktop-app-keeper.js', '{ const r = remoteWriter.flushSync(', 'stop', 'flushRemote(): the keeper\'s shutdown'],
+    ['src/server/device-alerts.js', 'shSync === \'function\') w0.flushSync(', 'suite', 'create(): a ledger made again in the same process'],
+    ['src/server/feedback-forward.js', 'shSync === \'function\' ? w.flushSync(', 'serving', 'save({ land: true }): a report queued, a key before a request names it'],
+    ['src/server/migrations.js', 'const r = SWm.flushSync(', 'boot', 'landStores: a boot whose migration ran'],
+    ['src/server/session-stdout.js', 'const r = storeWriter().flushSync(', 'serving', 'writeSessionMeta({ sync }): a dead socket retired, also by the late re-probe while the hub serves'],
+    ['src/server/window-targets-engine.js', 'return true; const r = W.flushSync(', 'suite', 'storesLandedNow(): a suite\'s read (landedIn: no hub caller)'],
+    ['src/session-status.js', 'writer.js\').storeWriter().flushSync(', 'serving', 'flush(): the set routes (and the shutdown)'],
+    ['src/store-hold.js', 'const r = w.flushSync(', 'suite', 'readAtStart(): a store made again in the same process'],
+    ['src/task-groups.js', '(W.pending(this._file)) W.flushSync(', 'suite', 'a store made again in the same process'],
+    ['src/task-groups.js', 'if (boot) { const r = W.flushSync([this._file]); const', 'boot', 'the boot\'s save'],
+    ['src/task-groups.js', 'const r = W.flushSync([this._file]);', 'serving', '_landNow(): a config import\'s answer'],
+    ['src/task-groups.js', 'const r = W.flushSync(', 'serving', '_archiveSettle(): an archive or a drop'],
+    ['src/turn-carry.js', 'f (W().pending(file)) W().flushSync(', 'suite', 'createOutstanding(): a table made again in the same process'],
+    ['src/usage-estimator.js', 'writer.js\').storeWriter().flushSync(', 'boot', 'flushRates(): the boot\'s settleRates and the ledger backfill migration'],
+    ['src/usage-history.js', 'writer.js\').storeWriter().flushSync(', 'suite', 'flushCursors(): no hub caller (a suite\'s)'],
+    ['src/user-todos.js', 'const r = this._W().flushSync(', 'serving', '_flush(): a record clear (and the stop, a migration)'],
+  ];
+  const callLines = (text) => text.split('\n').filter((l) => !/^\s*(\/\/|\*)/.test(l) && /\.flushSync\(/.test(l));
+  const waitClassFindings = (texts, rows, max) => {   // texts: Map file → its text
+    const bad = []; let serving = 0;
+    for (const [f, text] of texts) {
+      const mine = rows.filter((r) => r[0] === f), named = new Map();
+      for (const l of callLines(text)) {
+        const m = mine.filter((r) => l.includes(r[1])), best = m.length ? Math.max(...m.map((r) => r[1].length)) : -1, top = m.filter((r) => r[1].length === best);
+        if (top.length !== 1) { bad.push(`UNCLASSED: ${f} — a synchronous flush on a line no row names: ${l.trim().slice(0, 100)} — give it its class (r11357); a door that serves awaits its landing instead`); continue; }
+        named.set(top[0], (named.get(top[0]) || 0) + 1);
+      }
+      for (const r of mine) {
+        const n = named.get(r) || 0;
+        if (n !== 1) bad.push(`${f}: the row «${r[1].slice(0, 60)}» names ${n} call lines — one`);
+        if (!CLASSES.includes(r[2])) bad.push(`${f}: «${r[2]}» is no class (${CLASSES.join(', ')})`);
+        if (r[2] === 'serving' && n === 1) serving++;
+      }
+    }
+    for (const r of rows) if (!texts.has(r[0])) bad.push(`DEAD: ${r[0]} no longer waits — remove its class row`);
+    if (serving !== max) bad.push(`THE SERVING WAITS are ${serving}, SERVING_MAX says ${max} — ${serving > max ? 'a door that serves waits on the writer\'s thread again: it awaits its landing (r11357)' : 'a cure lowers SERVING_MAX in its own commit'}`);
+    return { bad, serving };
+  };
+  const texts = new Map([...got.keys()].map((f) => [f, repoText(f)]));
+  const wc = waitClassFindings(texts, WAIT_CALLS, SERVING_MAX);
+  const perFile = [...got].filter(([f, n]) => WAIT_CALLS.filter((r) => r[0] === f).length !== n).map(([f, n]) => `${f}: ${n} calls, ${WAIT_CALLS.filter((r) => r[0] === f).length} class rows`);
+  ok(!wc.bad.length && !perFile.length, `r11357: each of the ${WAIT_CALLS.length} waits has its class — ${CLASSES.map((c) => `${WAIT_CALLS.filter((r) => r[2] === c).length} ${c}`).join(', ')}; the SERVING waits (the debt: doors that run while the hub serves) are ${wc.serving} of SERVING_MAX ${SERVING_MAX}`, [...wc.bad, ...perFile]);
+  // its reds: a wait planted in a served door; a serving door re-classed without its cure; a cured call whose row and count stay
+  { const f = 'src/server/channels-attention.js', plant = new Map(texts); plant.set(f, texts.get(f) + '\n  const again = SW().flushSync([FILE]);\n');
+    ok(verdictOfGuard(waitClassFindings(plant, WAIT_CALLS, SERVING_MAX).bad.some((b) => /^UNCLASSED: src\/server\/channels-attention\.js/.test(b))), 'r11357 RED: a synchronous flush planted in a served door (channels-attention) is red by name (UNCLASSED)'); }
+  { const moved = WAIT_CALLS.map((r) => (r[0] === 'src/server/conversation-deliver.js' && r[2] === 'serving' ? [r[0], r[1], 'stop', r[3]] : r));
+    ok(verdictOfGuard(waitClassFindings(texts, moved, SERVING_MAX).bad.some((b) => /^THE SERVING WAITS are 17, SERVING_MAX says 19/.test(b))), 'r11357 RED: the delivery doors re-classed «stop» without their cure are red (the serving count falls without SERVING_MAX)'); }
+  { const f = 'src/server/auto-resume.js', cured = new Map(texts); cured.set(f, callLines(texts.get(f)).reduce((t, l) => t.replace(l, ''), texts.get(f)));
+    const cb = waitClassFindings(cured, WAIT_CALLS, SERVING_MAX).bad;
+    ok(verdictOfGuard(cb.some((b) => /^src\/server\/auto-resume\.js: the row .* names 0 call lines/.test(b)) && cb.some((b) => /^THE SERVING WAITS are 18, SERVING_MAX says 19 — a cure lowers SERVING_MAX/.test(b))), 'r11357 RED: a serving wait cured (auto-resume\'s line gone) with its row and SERVING_MAX left is red twice by name — the row and the count move with the cure'); }
 }
 
 console.log('③ red controls');
