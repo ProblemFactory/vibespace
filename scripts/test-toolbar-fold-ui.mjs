@@ -37,6 +37,11 @@ import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice B (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice B (主开发 r11409, lane bl-ci): the starts' own temp folder
+// B-1279 hub slice B (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
+// handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-toolbar-fold-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port (test-architecture §57)
 const require = createRequire(import.meta.url);
 const { WebSocket } = require('ws');
@@ -199,7 +204,8 @@ else await (async () => {
   // no agent CLI on the server's PATH (a dir holding claude / codex is dropped; node rides a private dir of its own)
   const NODE_BIN = path.join(ROOT, 'node-bin'); fs.mkdirSync(NODE_BIN, { recursive: true }); fs.symlinkSync(process.execPath, path.join(NODE_BIN, 'node'));
   const PATH = [NODE_BIN, ...(process.env.PATH || '').split(':').filter((d) => d && !fs.existsSync(path.join(d, 'claude')) && !fs.existsSync(path.join(d, 'codex')))].join(':');
-  const env = { ...process.env, ...VNC_ENV, PATH, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' };
+  // B-1279 hub slice B (主开发 r11409, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
+  const env = { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PATH, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' };
   let journal = '';
   const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env, stdio: ['ignore', 'pipe', 'pipe'] });
   procs.add(srv); srv.stdout.on('data', (d) => { journal += d; }); srv.stderr.on('data', (d) => { journal += d; });
@@ -218,7 +224,8 @@ else await (async () => {
   /** One chrome (a font set) and its page helpers. */
   async function openChrome(dejavu) {
     const CDP = await freePort();
-    const cenv = { ...process.env };
+    // B-1279 hub slice B (主开发 r11409, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
+    const cenv = { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) };
     if (dejavu) {
       const fc = path.join(ROOT, 'fonts.conf');
       fs.writeFileSync(fc, `<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>/usr/share/fonts/truetype/dejavu</dir><dir>/usr/share/fonts/truetype/liberation</dir><dir>/usr/share/fonts/opentype/noto</dir><dir>/usr/share/fonts/opentype/noto-cjk</dir><dir>/usr/share/fonts/truetype/noto</dir><cachedir>${ROOT}/fc-cache</cachedir><include ignore_missing="yes">/etc/fonts/conf.d</include></fontconfig>`);
