@@ -42,7 +42,6 @@ const WORDS = Object.freeze({
   'target-signed-out': '{to} is not signed in.',
   'target-pooled': '{to} is a pool, not an account that holds conversations.',
   'target-other-kind': '{to} is not an Antigravity account.',
-  'machine-login': 'It cannot be moved to or from this machine\'s own Antigravity login yet.',   // r11205 N4: what is true now, no promise
   running: 'It is running — stop it, then move it.',
   'side-file-unproven': 'Its last start left no record of its program, so it cannot be proven stopped.',
   'usage-read-running': 'A usage reading of {from} is running and did not end in time — try again in a minute.',
@@ -69,6 +68,7 @@ const WORDS = Object.freeze({
   'is-sub-agent': 'This is a sub-agent of «{parent}»: move that conversation, and it comes along.',
   'is-sub-agent-untitled': 'This is a sub-agent of another conversation: move that conversation, and it comes along.',   // its parent has no title: a person never reads its id (test-channel-names)
   'different-storage': 'The two accounts keep their files on different storage, so nothing was moved.',
+  'storage-apart': 'This machine\'s own login keeps its files on other storage than VibeSpace\'s accounts, so conversations are not moved between them here.',   // slice 1b: THE ONE SENTENCE (resume-account-bar apartStorageText)
   'target-holds': '{to} already holds files of this conversation.',
   'no-database': '{from} holds no database of this conversation.',
   'not-durable': 'The record of the move could not be written, so nothing was moved.',
@@ -138,6 +138,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   run = (bin, args, opts) => require('./child-starter').childStarter().run(bin, args, opts),
   readJson = async (f) => { try { return JSON.parse(await fs.promises.readFile(f, 'utf8')); } catch (e) { return e && e.code === 'ENOENT' ? undefined : null; } },
   stat = (f) => fs.promises.stat(f),
+  homeDir = null,   // slice 1b: the machine's own login's root (the hub's home — the harness's sharedHome) unless a suite names a stand-in
   log = console } = {}) {
   if (!dataDir) throw new Error('conversation-move: dataDir is required');
   const running = new Map();   // '<backend>:<id>' → { from, to } while a move of it RUNS in this hub (a press, or the start's recovery — r11128 R1); cleared in a finally
@@ -172,11 +173,24 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   function rootOf(backend, accountId) {
     const h = harnessOf(backend);
     const sub = h && h.creds && h.creds.subsDirName;
+    const mark = require('../harnesses/antigravity.js').ACCOUNT_MARK;
+    // slice 1b (主开发 r11393 (2)): THE OWN-ROOT ROAD — the machine's own login is a store too: its root is the hub's own home, and it
+    // carries no mark (the person's own login, not a home VibeSpace made); the child judges such an end `own` (its store must stand)
+    if (String(accountId || '') === MACHINE_LOGIN) {
+      const home = homeDir || (h && h.creds && typeof h.creds.sharedHome === 'function' ? h.creds.sharedHome() : null);
+      return sub && typeof home === 'string' && path.isAbsolute(home) ? { root: home, mark, own: true } : null;
+    }
     if (!sub || !/^[a-z]+-[0-9a-f]{6,32}$/.test(String(accountId || ''))) return null;
-    return { root: path.join(dataDir, sub, accountId), mark: require('../harnesses/antigravity.js').ACCOUNT_MARK };
+    return { root: path.join(dataDir, sub, accountId), mark, own: false };
   }
   /** the target fit for a move (r11128 R6: a pool or an account of another kind by its own cause) → null | a refusal code */
   async function targetCauseOf(backend, target, h) {
+    if (target === MACHINE_LOGIN) {   // slice 1b: the machine's own login — signed in when its sign-in file stands (STAT'ed, never read)
+      const r = rootOf(backend, target);
+      if (!r) return 'target-unknown';
+      try { await stat(path.join(r.root, h.creds.authFile)); } catch { return 'target-signed-out'; }
+      return null;
+    }
     let ta = null; try { ta = accounts && accounts.get(target); } catch { ta = null; }
     if (!ta) return 'target-unknown';
     if (ta.type === 'pooled' || ta.pooled === true) return 'target-pooled';
@@ -210,7 +224,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   // r11246 D2: `carried` = the set the conversation's last landing recorded (its row's `set`), handed to the child as is; none = no set
   const argsOf = (backend, conv, from, to, ids, carried = null) => {
     const src = rootOf(backend, from), dst = rootOf(backend, to);
-    return src && dst ? { id: conv, from: { account: from, root: src.root, own: false }, to: { account: to, root: dst.root, own: false }, mark: src.mark, ids: { wrapper: (ids && ids.wrapper) || null, cli: (ids && ids.cli) || null }, waitMs: GATE_WAIT_MS, ...(Array.isArray(carried) ? { carried } : {}) } : null;
+    return src && dst ? { id: conv, from: { account: from, root: src.root, own: !!src.own }, to: { account: to, root: dst.root, own: !!dst.own }, mark: src.mark, ids: { wrapper: (ids && ids.wrapper) || null, cli: (ids && ids.cli) || null }, waitMs: GATE_WAIT_MS, ...(Array.isArray(carried) ? { carried } : {}) } : null;
   };
   /** r11246 D8: a member of the set (a sub-agent the move carries) running as a conversation of its own — its files would move under it */
   const liveAny = (backend, ids) => (Array.isArray(ids) ? ids : []).some((m) => liveOf(backend, m) || inFlight(backend, m));
@@ -266,7 +280,6 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     const target = String(to || '');
     const P = { from: nameOf(from), to: nameOf(target) };
     if (target === from) return refuse('same-account', P);
-    if (from === MACHINE_LOGIN || target === MACHINE_LOGIN) return refuse('machine-login', P);
     { const cause = await targetCauseOf(backend, target, h); if (cause) return refuse(cause, P); }
     const ids = await idsOf(backend, conv);
     if (ids.unproven) return refuse('side-file-unproven', P);
@@ -291,7 +304,10 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     { const r = await child('CHECK', a); const o = outcomeOf('CHECK', r);
       // R7: the parent is named by its TITLE; a parent with none is «another conversation» — a person never reads its id
       const parentTitle = r && r.parent && typeof r.parent.title === 'string' && r.parent.title.trim() ? r.parent.title.trim() : '';
-      const wordsCode = r && r.code === 'is-sub-agent' && !parentTitle ? 'is-sub-agent-untitled' : (r ? wordsOf(r) : 'failed');
+      // slice 1b (r11393 (a)): between the machine's own login and a named account, other storage is said in THE ONE SENTENCE the
+      // switcher's line and the held note say (two named accounts apart keep the plain different-storage words)
+      const apart = r && r.code === 'different-storage' && (from === MACHINE_LOGIN || target === MACHINE_LOGIN);
+      const wordsCode = r && r.code === 'is-sub-agent' && !parentTitle ? 'is-sub-agent-untitled' : apart ? 'storage-apart' : (r ? wordsOf(r) : 'failed');
       if (o.row !== 'go') return answerOf(false, (r && r.code) || 'silent', partsOf(o.words, { ...P, parent: parentTitle }, wordsCode), { row: 'none' });
       checked = r && Array.isArray(r.ids) ? r.ids : []; }
     if (liveAny(backend, checked)) return refuse('member-running', P);   // D8: the members the check found, before the row

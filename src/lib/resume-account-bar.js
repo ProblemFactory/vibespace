@@ -24,8 +24,8 @@ const button = (cls, icon, label) => {
 /** r11177 K1 — A CONVERSATION THAT LIVES UNDER ONE ACCOUNT (an account-bound harness, on this machine): NO DOOR DRAWS AN ACCOUNT CHOICE
  *  THAT IS NOT ONE, AND NO PICK IS DROPPED IN SILENCE. The ONE note every such door draws (the card's popover, Session Properties' «On
  *  resume», the refusal bar): one sentence, always drawn — no hover (a phone has none) — naming the working path; the words «Switch billing…»
- *  ARE that door where the page can open the switcher in one call (`onSwitch`), plain words where it cannot. The machine's own login says
- *  moving comes later (1a refuses that move by name). `named`: the holder named in the sentence (a door with no account line of its own);
+ *  ARE that door where the page can open the switcher in one call (`onSwitch`), plain words where it cannot. The machine's own login has the
+ *  same door (slice 1b: the own-root road moves it), and where its storage is apart from the named homes' (`apart`) the one storage line instead. `named`: the holder named in the sentence (a door with no account line of its own);
  *  `picked`: the words of an account picked for it before that is not the holder — said, never dropped in silence. → HTMLElement */
 /** slice 1b (主开发 r11393 (a)): THE ONE SENTENCE where this machine's own login and the named homes stand on OTHER storage — the
  *  switcher's line, the row's note (on the machine's login AND on a named account) and the refusal bar say these words, and only these */
@@ -38,10 +38,11 @@ export function heldAccountNote({ holder = '', machine = false, named = false, p
   note.className = 'held-account-note';
   const line = document.createElement('div');
   if (machine && apart) line.textContent = t("Its files are under this machine's own login, so it resumes there.");   // the storage line below says why it stays
-  else if (machine) line.textContent = t("Its files are under this machine's own login, so it resumes there. It cannot be moved to another account yet.");
   else {
     const MARK = '\u0001';   // the door's place in the sentence (a mark no sentence holds)
-    const words = named
+    const words = machine
+      ? t("Its files are under this machine's own login, so it resumes there. To resume it on another account, move it first with {door}.", { door: MARK })
+      : named
       ? t('Its files are under “{account}”, so it resumes only there. To resume it on another account, move it first with {door}.', { account: holder, door: MARK })
       : t('Its files are under this account, so it resumes there. To resume it on another account, move it first with {door}.', { door: MARK });
     const [before, after = ''] = words.split(MARK);

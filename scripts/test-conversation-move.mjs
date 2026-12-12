@@ -8,7 +8,7 @@
 //      rows with no record answer the old account (tonight's road).
 //   §2 THE JUDGE (src/server/conversation-move.js): a stopped conversation moves — the 'moving' row durable BEFORE the child, the child
 //      told MOVE with both roots under the hub's agy-subs, the row 'held' on the target, the kept record asked to follow, «Now on …»;
-//      refused BY NAME with nothing begun: running, a resume in flight, a side file with no identities, the machine's own login (1b),
+//      refused BY NAME with nothing begun: running, a resume in flight, a side file with no identities,
 //      a target signed out, the same account, a usage read of the source that does not end within the bound; a read that ends within it
 //      lets the move go on; a child refusal with nothing under the target puts the row BACK on the source (said) and names the act; a
 //      child cut partway or silent keeps the row MOVING (unfinished); a second press while moving refuses; a resume that began between
@@ -136,7 +136,6 @@ function judge(tag, over = {}) {
   const cases = [
     ['running', (o) => ({ ...o, opts: { activeSessions: new Map([['sess-9', { backend: B, backendSessionId: '%ID%' }]]) } })],
     ['in flight', (o) => ({ ...o, opts: { inFlight: () => true } })],
-    ['machine-login', (o) => ({ ...o, opts: { heldNow: async () => ({ accountId: 'subscription' }) } })],
     ['target-signed-out', (o) => ({ ...o, stat: async () => { throw Object.assign(new Error('no'), { code: 'ENOENT' }); } })],
   ];
   for (const [what, mk] of cases) {
@@ -270,15 +269,17 @@ console.log('§2c THE TABLE THROUGH THE JUDGE WITH THE REAL CHILD on scratch fol
 const H8 = require(path.join(REPO, 'src/harnesses/antigravity.js'));
 const realRun = async (bin, args) => { const r = spawnSync(bin, args, { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH || '/usr/bin:/bin', LANG: 'C.UTF-8' } }); return { started: true, code: r.status, stdout: String(r.stdout || '') }; };
 const INDEX_SQL = "CREATE TABLE IF NOT EXISTS `conversation_summaries` (`conversation_id` text,`title` text NOT NULL DEFAULT \"\",`preview` text NOT NULL DEFAULT \"\",`step_count` integer NOT NULL DEFAULT 0,`last_modified_time` datetime NOT NULL,`workspace_uris` text NOT NULL,`status` text NOT NULL DEFAULT \"\",`parent_conversation_id` text NOT NULL DEFAULT \"\",`nesting_depth` integer NOT NULL DEFAULT 0,`last_user_input_time` datetime NOT NULL,PRIMARY KEY (`conversation_id`))";
-function realWorld(tag, { durable = null, accts = accounts, door = null, run = null, inFlight = () => false } = {}) {
+function realWorld(tag, { durable = null, accts = accounts, door = null, run = null, inFlight = () => false, home = null } = {}) {
   const d = dataOf('real-' + tag);
   const root = (acct) => path.join(d, 'agy-subs', acct);
-  const store = (acct) => path.join(root(acct), '.gemini', 'antigravity-cli');
+  // slice 1b: `home` = a stand-in of the hub's home — the machine's own login's store ('subscription'), no mark (the own-root road)
+  const store = (acct) => (acct === 'subscription' && home ? path.join(home, '.gemini', 'antigravity-cli') : path.join(root(acct), '.gemini', 'antigravity-cli'));
   for (const a of [S, T]) {
     for (const sub of ['conversations', 'brain']) fs.mkdirSync(path.join(store(a), sub), { recursive: true });
     fs.writeFileSync(path.join(root(a), H8.ACCOUNT_MARK), '');
     fs.writeFileSync(path.join(root(a), H8.TOKEN_REL), 'STAND-IN', { mode: 0o600 });
   }
+  if (home) { for (const sub of ['conversations', 'brain']) fs.mkdirSync(path.join(store('subscription'), sub), { recursive: true }); fs.writeFileSync(path.join(home, H8.TOKEN_REL), 'STAND-IN', { mode: 0o600 }); }
   { const x = new DatabaseSync(path.join(store(S), 'conversation_summaries.db')); x.exec(INDEX_SQL); x.close(); }
   const conv = (id, { parent = '', depth = 0, subs = [], title = 'stand-in' } = {}) => {
     const x = new DatabaseSync(path.join(store(S), 'conversations', id + '.db')); x.exec('CREATE TABLE stand_in (k TEXT)'); x.close();
@@ -292,7 +293,7 @@ function realWorld(tag, { durable = null, accts = accounts, door = null, run = n
   CH.configure({ dataDir: d, writer: null, log: quiet, ...(durable ? { durable } : {}) });
   const calls = [];
   const J = CM.create({ dataDir: d, accounts: accts, activeSessions: new Map(), log: quiet, heldNow: async (b, id) => RS.heldAccountOf(b, id, [stoppedRow(id, S)]), inFlight,
-    keptOf: async () => null, follow: async () => true, run: async (bin, args) => { calls.push(args[1]); return run ? run(bin, args) : realRun(bin, args); }, usageDoor: door, usageBoundMs: 2000 });
+    keptOf: async () => null, follow: async () => true, run: async (bin, args) => { calls.push(args[1]); return run ? run(bin, args) : realRun(bin, args); }, usageDoor: door, usageBoundMs: 2000, ...(home ? { homeDir: home } : {}) });
   const has = (acct, id) => ({ db: fs.existsSync(path.join(store(acct), 'conversations', id + '.db')), brain: fs.existsSync(path.join(store(acct), 'brain', id)) });
   const mv = (id, what) => fs.renameSync(path.join(store(S), what === 'db' ? 'conversations' : 'brain', what === 'db' ? id + '.db' : id), path.join(store(T), what === 'db' ? 'conversations' : 'brain', what === 'db' ? id + '.db' : id));
   return { d, J, H: CH.shared(), calls, store, has, conv, mv };
@@ -966,6 +967,58 @@ console.log('§4 slice 1b (主开发 r11393 (a)): THE STORAGE FACT — a pure ve
   ok(sentenceCensus(cut).some((b) => /session-card\.js: a held note drawn without/.test(b)), 'NEGATIVE CONTROL: the popover\'s note drawn without the storage word is red by name', sentenceCensus(cut));
   const twice = files.map(([f, t]) => [f, f === 'session-lifecycle.js' ? t.replace('items.push({ caption: apartStorageText() })', `items.push({ caption: t(${JSON.stringify(SENT)}) })`) : t]);
   ok(sentenceCensus(twice).some((b) => /literal stands in/.test(b)) && sentenceCensus(twice).some((b) => /switcher's line is not/.test(b)), 'NEGATIVE CONTROL: the sentence spelled again in the switcher is red by name', sentenceCensus(twice));
+}
+
+console.log('§5 slice 1b (主开发 r11393 (2)): THE OWN-ROOT ROAD — the machine\'s own login moves too (its root the hub\'s home, no mark, `own`)');
+{
+  const HOME5 = path.join(ROOT, 'own-home'); fs.mkdirSync(HOME5, { recursive: true });
+  const M = 'subscription';
+  {
+    // (a) a named account → the machine's own login: the child told with the TARGET own (its root the hub's home), the row held on it
+    const { J, calls, H } = judge('own-to', { opts: { homeDir: HOME5 } });
+    const A = ID();
+    const r = await J.move({ backend: B, id: A, to: M });
+    const mv = calls.child.find((x) => x[1] === 'MOVE'); const a = mv ? JSON.parse(mv[2]) : null;
+    ok(r.ok === true && r.to === M && typeof r.said === 'string' && r.said.includes("this machine's login"), '(a) a named account\'s conversation moves to the machine\'s own login (RED on the release: refused machine-login)', r);
+    ok(!!a && a.to.account === M && a.to.root === HOME5 && a.to.own === true && a.from.own === false && a.from.root.endsWith(path.join('agy-subs', S)), '(a) the child is told the target is OWN: the hub\'s home, no mark asked', a && { from: a.from, to: a.to });
+    const row = H.rowOf(B, A);
+    ok(!!row && row.state === 'held' && row.holder === M && row.from === S, '(a) the holder record: held on the machine\'s own login', row);
+  }
+  {
+    // (b) the machine's own login signed out (its sign-in file not standing — STAT'ed, never read): refused by name, nothing begun
+    const stats = [];
+    const { J, calls, H } = judge('own-signed-out', { opts: { homeDir: HOME5 }, stat: async (f) => { stats.push(f); throw Object.assign(new Error('no'), { code: 'ENOENT' }); } });
+    const A = ID();
+    const r = await J.move({ backend: B, id: A, to: M });
+    ok(r.ok === false && r.code === 'target-signed-out' && calls.child.length === 0 && H.rowOf(B, A) === null && stats.includes(path.join(HOME5, H8.TOKEN_REL)), '(b) the machine\'s own login signed out: «… is not signed in», its sign-in file only STAT\'ed, nothing begun', { r, stats });
+  }
+  {
+    // (c) the machine's own login → a named account: the SOURCE own
+    const { J, calls, H } = judge('own-from', { opts: { homeDir: HOME5, heldNow: async () => ({ accountId: M }) } });
+    const A = ID();
+    const r = await J.move({ backend: B, id: A, to: T });
+    const mv = calls.child.find((x) => x[1] === 'MOVE'); const a = mv ? JSON.parse(mv[2]) : null;
+    ok(r.ok === true && r.from === M && r.to === T && !!a && a.from.account === M && a.from.root === HOME5 && a.from.own === true && a.to.own === false && H.rowOf(B, A).holder === T, '(c) a conversation on the machine\'s own login moves to a named account (the source OWN)', { r, from: a && a.from });
+  }
+  {
+    // (d) other storage at the check: between the machine's login and a named account THE ONE SENTENCE; two named accounts the plain words
+    const DS = { ok: false, code: 'different-storage', said: 'the two accounts\' stores are on different storage', mode: 'CHECK', under: 'none' };
+    const j1 = judge('own-apart', { opts: { homeDir: HOME5 }, child: () => DS });
+    const r1 = await j1.J.move({ backend: B, id: ID(), to: M });
+    ok(r1.ok === false && r1.code === 'different-storage' && r1.said.startsWith("This machine's own login keeps its files on other storage than VibeSpace's accounts, so conversations are not moved between them here."), '(d) the machine\'s login and a named account apart: THE ONE SENTENCE (the switcher\'s line, the held note)', r1);
+    const j2 = judge('named-apart', { child: () => DS });
+    const r2 = await j2.J.move({ backend: B, id: ID(), to: T });
+    ok(r2.ok === false && r2.code === 'different-storage' && r2.said.startsWith('The two accounts keep their files on different storage'), '(d) two named accounts apart keep the plain words', r2);
+  }
+  {
+    // (e) THROUGH THE REAL CHILD (its own code path: `own`, no mark, a stand-in of the hub's home): the pair moves, nothing copied
+    const W = realWorld('own-real', { home: path.join(ROOT, 'own-home-real') }); const A = ID(), A1 = ID();
+    W.conv(A, { subs: [A1] }); W.conv(A1, { parent: A, depth: 1 });
+    const r = await W.J.move({ backend: B, id: A, to: M });
+    const row = W.H.rowOf(B, A);
+    ok(r.ok === true && row.state === 'held' && row.holder === M && W.has(M, A).db && W.has(M, A).brain && W.has(M, A1).db && !W.has(S, A).db && !W.has(S, A).brain && !fs.existsSync(path.join(path.join(ROOT, 'own-home-real'), H8.ACCOUNT_MARK)),
+      '(e) with the REAL child: the conversation and its sub-agent move into the machine\'s own login\'s store (no mark asked or laid there)', { r, row, to: W.has(M, A), sub: W.has(M, A1), left: W.has(S, A) });
+  }
 }
 
 report();
