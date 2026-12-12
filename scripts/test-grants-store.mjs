@@ -1532,6 +1532,20 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
   const r5a = GM.moveConversationKey(k5a, X, Y), r5b = GM.moveConversationKey(k5b, X, Y);
   ok(r5a.moved === 0 && r5a.row === k5a && r5b.moved === 0 && r5b.row === k5b && !GM.validateWrite(BP[0], BP[1], { to: [{ kind: 'conversation', key: Y }], except: [{ kind: 'conversation', key: Y }] }).ok,
     'r11365 K5: where the move would make a row give AND leave out one conversation (which the write check refuses), the row is left as it is', { r5a, r5b });
+  // r11397 a: a row K5 leaves as it is is SAID ONCE in the journal, by its door and resource ids (never a name): a grant that stops
+  // following its conversation leaves a trace
+  const k5s = seeded('k5-said'), k5lines = [];
+  k5s.g.set(BP[0], BP[1], { to: [{ kind: 'conversation', key: Y, name: 'Bee' }], except: [{ kind: 'conversation', key: X }] }, 'user');
+  const k5row = J(k5s.g.rowsFor(...BP));
+  GS.followConversation({ session: {}, oldId: X, newId: Y, copy: true }, { activeSessions: new Map(), store: k5s.g, log: (l) => k5lines.push(l) });
+  const k5said = k5lines.filter((l) => l.includes('left as it is'));
+  ok(J(k5s.g.rowsFor(...BP)) === k5row && k5said.length === 1 && k5said[0].includes(BP[0]) && k5said[0].includes(BP[1]) && k5said[0].includes(X) && k5said[0].includes(Y) && !k5said[0].includes('Bee'),
+    'r11397 a: the row K5 leaves as it is is said ONCE in the journal — its door and resource by their ids, both conversation ids, never a name', k5lines);
+  // r11397 c: K4's line masks its ids as its sibling lines do (a token-shaped id, built at run time, is never written in clear)
+  const tokenish = ['gh', 'p_'].join('') + 'Q'.repeat(36), k4m = [];
+  CF.onIdChange(() => { throw Object.assign(new Error('boom'), { code: 'EBOOM' }); });
+  try { CF.idAdopted({ backendSessionId: Y }, tokenish, Y, 'copy', { log: (l) => k4m.push(l) }); } finally { CF.onIdChange(null); }
+  ok(k4m.length === 1 && !k4m[0].includes(tokenish) && k4m[0].includes(Y), 'r11397 c: K4\'s journal line masks a token-shaped id as the sibling lines do', k4m);
   // r11365 K6: the store-UNREADABLE branch moves nothing and is said once; no journal line holds a name or a path
   const ud = path.join(ROOT, 'b9bf6-unreadable'); fs.mkdirSync(ud, { recursive: true }); fs.writeFileSync(path.join(ud, 'grants.json'), '{not json');
   const ug = GS.create({ dataDir: ud, log: () => {} }), k6 = [];
@@ -1565,6 +1579,15 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
     const EARLY = MB.load(PARSER.codex.replace(/^\.\.\//, ''), anchored(xsrc, "            session.backendSessionId = nextThreadId;\n            session.claudeSessionId = null;\n            changed = true;\n            if (idVerdict) require('../../copied-from.js').idAdopted(session, idWas, nextThreadId, idVerdict);", "            if (idVerdict) require('../../copied-from.js').idAdopted(session, idWas, nextThreadId, idVerdict);\n            session.backendSessionId = nextThreadId;\n            session.claudeSessionId = null;\n            changed = true;\n            void 0;", 'hook-before-adopt'), 'hook-before-adopt');
     const e2 = caseOf('codex', 'red-early', { modOver: EARLY });
     ok(e2.judged.length === 3 && e2.judged.every((k) => k === X), 'RED (the hook called BEFORE the parser adopts the new id): every re-judge of the landing reads the OLD id — the K2 legs above would be red', e2.judged);
+    // r11397 b: the same planted red at the claude and the ACP parsers (the codex one stands above)
+    const ksrc = fs.readFileSync(path.join(REPO, PARSER.claude.replace(/^\.\.\//, '')), 'utf8');
+    const EARLYC = MB.load(PARSER.claude.replace(/^\.\.\//, ''), anchored(ksrc, "            session.backendSessionId = msg.session_id;\n            session.claudeSessionId = msg.session_id;\n            session._forkRequested = false; // adopt once, then stop watching\n            if (idVerdict) require('../../copied-from.js').idAdopted(session, idWas, msg.session_id, idVerdict);", "            if (idVerdict) require('../../copied-from.js').idAdopted(session, idWas, msg.session_id, idVerdict);\n            session.backendSessionId = msg.session_id;\n            session.claudeSessionId = msg.session_id;\n            session._forkRequested = false; // adopt once, then stop watching\n            void 0;", 'hook-before-adopt-claude'), 'hook-before-adopt-claude');
+    const ec = caseOf('claude', 'red-early', { modOver: EARLYC });
+    ok(ec.judged.length === 3 && ec.judged.every((k) => k === X), 'RED (claude: the hook called BEFORE the adoption): every re-judge of the landing reads the OLD id — the claude K2 leg above would be red', ec.judged);
+    const asrc = fs.readFileSync(path.join(REPO, PARSER.acp.replace(/^\.\.\//, '')), 'utf8');
+    const EARLYA = MB.load(PARSER.acp.replace(/^\.\.\//, ''), anchored(asrc, "              session.backendSessionId = msg.sessionId;\n              session.claudeSessionId = null;\n              changed = true;\n              if (idVerdict) require('../../copied-from.js').idAdopted(session, idWas, msg.sessionId, idVerdict);", "              if (idVerdict) require('../../copied-from.js').idAdopted(session, idWas, msg.sessionId, idVerdict);\n              session.backendSessionId = msg.sessionId;\n              session.claudeSessionId = null;\n              changed = true;\n              void 0;", 'hook-before-adopt-acp'), 'hook-before-adopt-acp');
+    const ea = caseOf('acp', 'red-early', { modOver: EARLYA });
+    ok(ea.judged.length === 3 && ea.judged.every((k) => k === X), 'RED (ACP: the hook called BEFORE the adoption): every re-judge of the landing reads the OLD id — the ACP K2 leg above would be red', ea.judged);
     const csrc = fs.readFileSync(path.join(REPO, 'src/copied-from.js'), 'utf8');
     const CFX = MB.load('src/copied-from.js', anchored(csrc, "  const copy = !(forkRequested && !session._forkAdopted);\n", "  const copy = true;\n", 'fork-as-copy-b9'), 'fork-as-copy-b9');
     const rf = seeded('red-fork');

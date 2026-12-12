@@ -29,7 +29,11 @@ function noteIdChange(session, oldId, { forkRequested = false } = {}) {
 function idAdopted(session, oldId, newId, verdict, { log = (l) => console.warn(l) } = {}) {
   if (!hook || !session || typeof oldId !== 'string' || !oldId || typeof newId !== 'string' || !newId || oldId === newId || (verdict !== 'copy' && verdict !== 'fork')) return;
   try { hook({ session, oldId, newId, copy: verdict === 'copy' }); }
-  catch (e) { try { log(`[grants] the id change ${oldId} → ${newId} was not followed (the hook threw: ${String(e && e.code || 'error').slice(0, 40)}) — nothing moved`); } catch { /* said nowhere */ } }
+  catch (e) {
+    // r11397 c: the ids masked as the sibling lines mask them (src/server/grants-store.js) — read lazily: this module stays pure
+    const mask = (x) => { try { return require('./secret-shapes.js').redactSecrets(String(x)).text; } catch { return '(an id)'; } };
+    try { log(`[grants] the id change ${mask(oldId)} → ${mask(newId)} was not followed (the hook threw: ${String(e && e.code || 'error').slice(0, 40)}) — nothing moved`); } catch { /* said nowhere */ }
+  }
 }
 let hook = null;
 /** the id-change hook (one, the last installed): fn({session, oldId, newId, copy}) */

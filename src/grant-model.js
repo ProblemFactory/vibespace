@@ -777,7 +777,9 @@ function moveConversationKey(row, from, to) {
   const f = str(from), t = str(to);
   if (!row || typeof row !== 'object' || f === t || !CONVERSATION_KEY_RE.test(f) || !CONVERSATION_KEY_RE.test(t) || /^webui:/.test(t)) return { row, moved: 0 };
   // r11365 K1: THE VAULT'S MARKS ARE THE VAULT'S — a door whose members carry a mark (its entry fields declare `mac`: the vault's HMAC
-  // over the member and the row's leave-out list) is never rewritten here; its rows stay byte for byte (kb-features limit (c))
+  // over the member and the row's leave-out list) is never rewritten here; its rows stay byte for byte (kb-features limit (c)). ITS
+  // BOUNDARY (r11397 d): the test reads the model's DECLARED entry fields only — a door whose mark lived only BESIDE the row (a sidecar,
+  // not a declared field) would not be caught by it
   if (Object.values(ENTRY_FIELDS[row.door] || {}).includes('mac')) return { row, moved: 0 };
   let moved = 0;
   const has = (list, k) => Array.isArray(list) && list.some((e) => e && e.kind === 'conversation' && e.key === k);
@@ -786,7 +788,7 @@ function moveConversationKey(row, from, to) {
   const next = { ...row, to: each(row.to), except: each(row.except) };
   // r11365 K5: never a row that gives AND leaves out the same conversation (the store's write check refuses it: except_conflicts) —
   // where the move would make one, the row is left as it is
-  if (has(next.to, t) && has(next.except, t)) return { row, moved: 0 };
+  if (has(next.to, t) && has(next.except, t)) return { row, moved: 0, left: true };   // r11397 a: the follower says it once
   return moved ? { row: next, moved } : { row, moved: 0 };
 }
 // ── the one spelling ────────────────────────────────────────────────────────

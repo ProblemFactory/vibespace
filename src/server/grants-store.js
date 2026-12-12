@@ -290,15 +290,16 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
    *  refusal (nothing moved). A row this release cannot read is never touched. */
   api.moveConversation = (from, to, by = 'id-change') => {
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — nothing was moved` };
-    const at = now(), changes = [];
+    const at = now(), changes = [], left = [];
     for (const [k, r] of rows) {
       if (!GM.normRow(r).ok) continue;
       const m = GM.moveConversationKey(r, from, to);
+      if (m.left) left.push({ door: r.door, resource: r.resource });   // r11397 a: K5 left it as it is — the follower says so once
       if (m.moved) changes.push({ k, next: m.row, line: { at, by: String(by), op: 'move', door: r.door, resource: r.resource, from: redactSecrets(String(from)).text, to: redactSecrets(String(to)).text, entries: m.moved } });
     }
-    if (!changes.length) return { ok: true, moved: [] };
+    if (!changes.length) return { ok: true, moved: [], left };
     const w = land(changes);
-    return w.ok ? { ok: true, moved: changes.map((c) => ({ door: c.line.door, resource: c.line.resource })) } : w;
+    return w.ok ? { ok: true, moved: changes.map((c) => ({ door: c.line.door, resource: c.line.resource })), left } : w;
   };
   api.onChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
   api.flush = () => { /* every write lands before `set` answers — nothing is ever pending */ };
@@ -349,6 +350,8 @@ function followConversation({ session, oldId, newId, copy } = {}, { activeSessio
     if (s && s !== session && (s.backendSessionId === newId || s.claudeSessionId === newId)) { log(`[grants] the grants of ${redactSecrets(String(oldId)).text} did not move: another live conversation holds its new id ${redactSecrets(String(newId)).text}`); return { ok: true, skipped: 'new id held' }; }
   }
   const r = g.moveConversation(oldId, newId, 'id-change');
+  // r11397 a: a row the move left as it is (it would give AND leave out the conversation) — said ONCE, by its door and resource ids
+  for (const x of (r && r.left) || []) log(`[grants] the grant row ${x.door} ${redactSecrets(String(x.resource)).text} names both ${redactSecrets(String(oldId)).text} and ${redactSecrets(String(newId)).text} — left as it is (it would give and leave out one conversation)`);
   if (!r.ok) log(`[grants] the grants of ${redactSecrets(String(oldId)).text} did not move to its new id ${redactSecrets(String(newId)).text} (${r.code}) — they name the old id until set again`);
   return r;
 }
