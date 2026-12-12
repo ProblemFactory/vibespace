@@ -79,7 +79,7 @@ function keeperOf(Kmod, tag, { mediator = null, lineage = null } = {}) {
   return { k, grp, own, lnk, D };
 }
 const resolveOf = async (k, profileId, browserKey) => { try { await k.attach({ profileId, browserKey, sessionId: null, taskIds: [], groupsUnreadable: true }); return { code: 'admitted' }; } catch (e) { return { code: e && e.code, error: String(e && e.message), remedy: e && e.remedy }; } };
-const auditOf = (D) => { try { return fs.readFileSync(path.join(D, 'browser-audit.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+const auditOf = async (w) => { await w.k.auditWritten(); /* B-574d family (2) (主开发 r11374, lane bl-vault): the keeper's line is queued — read after it is written */ try { return fs.readFileSync(path.join(w.D, 'browser-audit.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const leaseOn = (k, profileId, browserKey) => !!B.findLease(k._reg().leases, profileId, browserKey);
 const unread = (bk) => groupsOf.set(bk, { ids: [], unreadable: true, live: true });
 const member = (bk, ids) => groupsOf.set(bk, { ids, unreadable: false, live: true });
@@ -92,7 +92,7 @@ try {
       const t0 = clock; const a = await resolveOf(w.k, w.grp.id, KEY);
       clock = t0 + 59 * 1000; const b = await resolveOf(w.k, w.grp.id, KEY);
       clock = t0 + 61 * 1000; const c = await resolveOf(w.k, w.grp.id, KEY);
-      const out = { a, b, c, stands: leaseOn(w.k, w.grp.id, KEY), audit: auditOf(w.D).map((l) => l.verb) };
+      const out = { a, b, c, stands: leaseOn(w.k, w.grp.id, KEY), audit: (await auditOf(w)).map((l) => l.verb) };
       clock = t0 + 3600 * 1000; try { w.k.shutdown(); } catch { /* */ }
       return out;
     };
@@ -214,7 +214,7 @@ try {
       clock = t0 + 61 * 1000; const notHeard = [await ch.event()];   // an event not forwarded
       after(); clock = t0 + 95 * 1000;
       const n = w.k._rereadUnread();
-      const out = { notHeard, n, stands: leaseOn(w.k, w.grp.id, KEY), bound: w.k.unreadBoundFor({ profileId: w.grp.id, browserKey: KEY }), read: codeOf(await ch.call('Browser.getVersion')), audit: auditOf(w.D).filter((l) => /^lease-/.test(l.verb || '')) };
+      const out = { notHeard, n, stands: leaseOn(w.k, w.grp.id, KEY), bound: w.k.unreadBoundFor({ profileId: w.grp.id, browserKey: KEY }), read: codeOf(await ch.call('Browser.getVersion')), audit: (await auditOf(w)).filter((l) => /^lease-/.test(l.verb || '')) };
       await ch.close(); try { med.shutdown(); } catch { } clock = t0 + 3600 * 1000; try { w.k.shutdown(); } catch { /* */ }
       return out;
     };
@@ -585,7 +585,7 @@ try {
       const evs = []; const off = w8.k.onLease((ev) => { if (ev && ev.kind === 'unread-bound') evs.push(ev); });
       clock = t0 + 61 * 1000; w8.k._rereadUnread(); const first = evs.length; w8.k._rereadUnread(); const second = evs.length;
       try { off(); } catch { /* */ } clock = t0 + 3600 * 1000; try { w8.k.shutdown(); } catch { /* */ }
-      return { first, second, ev: evs[0] || null, said: auditOf(w8.D).filter((l) => l.verb === 'lease-unread-bound').length };
+      return { first, second, ev: evs[0] || null, said: (await auditOf(w8)).filter((l) => l.verb === 'lease-unread-bound').length };
     };
     const r = await tickSays(K, 'tick-says');
     ok(r.first === 1 && r.second === 1 && !!r.ev && r.ev.profileId === 'bp-0000a641' && r.ev.browserKey === KEY && r.said === 1, 'r9308: past the bound with nobody reading, the tick says it ONCE — the audit line and one «unread-bound» lease event (its lease, its key), not again at the next tick', r);

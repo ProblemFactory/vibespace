@@ -231,7 +231,7 @@ const CLI = path.join(REPO, 'data/bin/vibespace-browser');
 const cliEnvFor = (s) => ({ TMPDIR: cliTmpOf(ROOT), PATH: PATH_ENV, HOME: fakeHome, FAKE_AB_STATE: AB_STATE, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: s.agentToken, ...S.pairsToEnv(s._browserEnv) });
 const cli = (args, env) => new Promise((resolve) => execFile(process.execPath, [CLI, ...args], { env, encoding: 'utf8', timeout: 30000 }, (err, stdout, stderr) => resolve({ status: err ? (typeof err.code === 'number' ? err.code : null) : 0, stdout: String(stdout || ''), stderr: String(stderr || '') })));
 const ephOf = (key) => k._reg().profiles.filter((p) => B.isEphemeralProfile(p) && p.owner.id === key);
-const auditLines = () => { try { return fs.readFileSync(k.auditFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+const auditLines = async () => { await k.auditWritten(); /* B-574d family (2) (主开发 r11374, lane bl-vault): the line is queued — read after it is written */ try { return fs.readFileSync(k.auditFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 {
   // ─ the first page verb
   let c = await cli(['snapshot'], cliEnvFor(sessA));
@@ -249,7 +249,7 @@ const auditLines = () => { try { return fs.readFileSync(k.auditFile, 'utf8').tri
   const cm = cmds();
   ok(cm.length === 1 && cm[0].verb === 'snapshot' && cm[0].ns === 'vs-' + KEY_A && cm[0].socketDir === SOCK, 'the command itself ran on that browser');
   ok(verdictOf(/^profile: \(ephemeral\) this conversation's browser$/m.test(c.stderr)), 'the CLI names the browser it acted on');
-  const au = auditLines();
+  const au = await auditLines();
   ok(au.length === 1 && au[0].verb === 'snapshot' && au[0].profileId === p.id && au[0].browserKey === KEY_A && au[0].sessionId === 'sess-a', 'ONE audit line, naming the ephemeral record', au);
   // ─ the route's answer
   const r = await post('/api/agent/browser/resolve', { argv: ['click', '@e1'], wrapper: true }, sessA.agentToken);

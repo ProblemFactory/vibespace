@@ -6697,9 +6697,17 @@ the attachment-set view (`browser-profiles.attachmentsFor`), `tell(key)` records
 the told view, `resolveFor({browserKey, handle, subagent})` = the blindness
 check FIRST (a moved fingerprint ⇒ `profile_changed` once, and the session is
 told) THEN `resolveHandle`; every agent-route mutation ends in `tell`, a USER's
-UI act deliberately does not. `newChild`/`dropChild`, `audit()` appends ONE
-`{at, sessionId, browserKey, profileId, verb, ok}` line to
-`data/browser-audit.jsonl` (0600, the verb only — never a fill's content),
+UI act deliberately does not. `newChild`/`dropChild`, `audit()` queues ONE
+`{at, sessionId, browserKey, profileId, verb, ok}` line for
+`data/browser-audit.jsonl` (0600, the verb only — never a fill's content;
+B-574d family (2), lane bl-vault, 主开发 r11374: through THE ONE APPENDER, src/device-audit.js `journal`, on the store
+writer's thread, as the linked VibeSpaces' `auditPeer()` lines for data/browser-peer-audit.jsonl — no file call on the
+hub's loop, no ring; `auditWritten()` = a suite's read after a command. TWO LIMITS, SAID: a hard kill (a SIGKILL, an OOM
+kill) loses the lines queued since the last landed append — the store writer's pace for the file, at least 0.5 s — where
+the release, appending before the command was answered, lost none at a kill; and on the store writer's thread-loss road
+(its thread dies after a batch landed and before its answer reached the hub) the retry appends that batch again, so a line
+can stand twice — the lines carry no id, so a reader cannot tell the copy from the first, as in the device, exit and
+window audits),
 `adoptScratch({label, scratchDir, owner})` MOVES a rung-C scratch directory
 under `~/.agent-browser/vs-bp-<id>` (the login kept; EXDEV refused by name),
 and `taskGroupDefaultFor(facts)` asks the wiring's `taskGroupDefault` dep (the

@@ -247,6 +247,8 @@ let workId, persId;
   live.add(KEY_A);
   // audit
   const al = k.audit({ sessionId: 's1', browserKey: KEY_A, profileId: workId, verb: ['fill', '@e7', 'hunter2-secret'], ok: true });
+  const aw = await k.auditWritten();   // B-574d family (2) (主开发 r11374, lane bl-vault): the line is QUEUED in the one appender — read after it is written
+  ok(aw === true, 'B-574d (2): auditWritten() answers true once the queued audit line is on disk');
   const auditText = fs.readFileSync(k.auditFile, 'utf8');
   ok(auditText.trim() === al && JSON.parse(al).verb === 'fill' && !auditText.includes('hunter2') && (fs.statSync(k.auditFile).mode & 0o777) === 0o600, 'the audit file is append-only JSONL, 0600, verb only');
   // adoptScratch
@@ -403,6 +405,7 @@ console.log('— ③ the routes, the shipped CLI and the per-session config: a m
   { const n = R.convertPinnedDirs(); ok(n === 1 && be.resolvedProfileDir(KEY_A) === be.scratchDirFor(KEY_A) && gateOf(k.pinFor(KEY_A)) && k.pinFor(KEY_A).profileId === pers.id, `owner ruling A: the boot conversion put the pre-ruling pinned session back on its own browser (${n} converted) — the pin itself stays (Personal)`); ok(R.convertPinnedDirs() === 0, '…and a second pass converts nothing (idempotent)'); }
   // audit
   await cli(['--profile', 'work', '--', 'fill', '@e7', 'hunter2-secret']);
+  await k.auditWritten();   // B-574d family (2) (主开发 r11374, lane bl-vault): the CLI's audit line is queued — read after it is written
   const audit = fs.readFileSync(k.auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   ok(audit.length >= 4 && gateOf(audit.every((a) => a.sessionId === 'sess-1' && a.browserKey === KEY_A)) && audit[audit.length - 1].verb === 'fill' && audit[audit.length - 1].profileId === work.id && !fs.readFileSync(k.auditFile, 'utf8').includes('hunter2'), 'every wrapped command leaves ONE audit line (session, key, profile, verb, ok) — never a fill\'s content');
   // UI attach / detach notices; aliases through the routes
@@ -629,6 +632,95 @@ console.log('— r3079: the conversations\' records unread — the boot sweep re
     ok(pre !== src && !fs.existsSync(sc.files[RUN].cfg) && r.swept >= 1, 'CONTROL (RED): with the release\'s reading (an unread listing is «no conversation») the copy\'s sweep removes the running conversation\'s indirection', JSON.stringify({ swept: r.swept, run: fs.existsSync(sc.files[RUN].cfg) }));
     }
   }
+}
+
+// ═══ B-574d family (2) (主开发 r11373 / r11374, lane bl-vault): THE KEEPER's TWO AUDIT FILES THROUGH THE ONE APPENDER ═══════════════
+// the conversations' data/browser-audit.jsonl (one line a browser command of every agent) and the linked VibeSpaces'
+// data/browser-peer-audit.jsonl go through src/device-audit.js journal on the store writer — never an append on the hub's loop.
+// A stand-in writer keeps every hand-off and writes nothing; the leg plays the writer's thread (one append in flight a file, the
+// file's NEWEST hand-off taken, as src/store-writer.js keeps it). Each leg with its red in a copy of the keeper:
+//   ⓐ a command's audit line (and a linked one's) makes NO synchronous file call (RED: the release's mkdir + append on the loop)
+//   ⓑ the writer held: the command is answered at once, its line lands after, in order behind the one in flight (RED: each line handed
+//      to the writer on its own — the writer keeps a file's newest hand-off, an earlier line is gone)
+//   ⓒ a failed append keeps its lines: they land ONCE at the writer's retry (RED: the peer file's own owed string — the batch is gone)
+//   ⓓ the stop's landing (the real writer's synchronous flush, the exit's own call) writes every queued line, each once (RED: ⓑ's copy)
+console.log('— B-574d (2): the keeper\'s two audit files through the one appender (src/device-audit.js journal), never an append on the loop');
+{
+  const SW = require('../src/store-writer.js');
+  const realWriter = SW.storeWriter;
+  const KF = 'src/server/browser-keeper.js';
+  const KSRC = fs.readFileSync(path.join(REPO, KF), 'utf8');
+  const MA = mutantCopies('browser-handles-audit', REPO);
+  const CONV_NOW = "try { convJournal().append(line + '\\n'); } catch (e) { log.warn?.(`[browser] audit line not queued: ${e && e.message}`); }";
+  const PEER_NOW = "try { peerJournal().append(line + '\\n'); } catch (e) { log.warn?.(`[browser] a linked command's audit line not queued: ${e && e.message}`); }";
+  const K_SYNC = MA.load(KF, editAnchor(KSRC, CONV_NOW, "try { fs.mkdirSync(dataDir, { recursive: true }); fs.appendFileSync(path.join(dataDir, AUDIT_FILE), line + '\\n', { mode: FILE_MODE }); } catch (e) { log.warn?.(`[browser] audit line not written: ${e.message}`); }", KF), 'release-sync');
+  const K_EACH = MA.load(KF, editAnchor(KSRC, CONV_NOW, "try { askAudit({ mode: FILE_MODE, makeDir: true, produce: () => ({ append: line + '\\n' }) }); } catch (e) { log.warn?.(e && e.message); }", KF), 'each-own');
+  const K_OWED = MA.load(KF, editAnchor(editAnchor(KSRC, '  function auditPeer({', "  let auditOwedRed = '';\n  function auditPeer({", KF), PEER_NOW, "auditOwedRed += line + '\\n'; try { askPeerAudit({ mode: FILE_MODE, makeDir: true, produce: () => { if (!auditOwedRed) return null; const b = auditOwedRed; auditOwedRed = ''; return { append: b }; } }); } catch (e) { log.warn?.(e && e.message); }", KF), 'peer-owed');
+  let held = null;
+  SW.storeWriter = () => held || realWriter();   // the keeper asks for its writer at each hand-off: the stand-in while a leg holds it
+  const standIn = () => { const asks = []; return { asks, dirty(file, o) { asks.push({ file, o }); return true; }, durable: async () => true, pending: () => false }; };
+  const newest = (f) => { const a = held.asks.filter((x) => x.file === f); return a.length ? a[a.length - 1] : null; };
+  const land = (f) => { const h = newest(f); const b = h ? h.o.produce() : null; if (b && b.append) { fs.appendFileSync(f, b.append); if (typeof h.o.onWritten === 'function') h.o.onWritten(true); } return b; };
+  const fileOf = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
+  let world = 0;
+  const keeperIn = (Mod) => { const d = path.join(ROOT, `audit-world-${++world}`); fs.mkdirSync(d, { recursive: true }); return { d, k: Mod.create({ dataDir: d, homeDir: HOME, env: keeperEnv, broadcast: () => { }, serverSetting: (x) => settings[x], serverNotice: () => { }, getTelemetry: () => null, liveKeys: () => new Set([KEY_A]), limits: { ...LIMITS, CONCURRENT_CAP: 3 }, log, tickMs: 3600e3, install: false }) }; };
+  try {
+    // ⓐ
+    const loopCalls = (dir, fn) => {
+      const names = ['mkdirSync', 'appendFileSync', 'writeFileSync', 'openSync', 'writeSync', 'statSync', 'renameSync'], seen = [], orig = {};
+      for (const n of names) { orig[n] = fs[n]; fs[n] = function (...a) { if (typeof a[0] === 'string' && a[0].startsWith(dir)) seen.push(n); return orig[n].apply(this, a); }; }
+      try { fn(); } finally { for (const n of names) fs[n] = orig[n]; }
+      return seen;
+    };
+    held = standIn();
+    const A = keeperIn(K), A0 = keeperIn(K_SYNC);
+    const seenA = loopCalls(A.d, () => { A.k.audit({ sessionId: 's1', browserKey: KEY_A, verb: ['click', '@e1'] }); A.k.auditPeer({ browserKey: KEY_A, verb: ['snapshot'], peer: 'lk-1', conversation: 'c-1' }); });
+    ok(seenA.length === 0 && newest(path.join(A.d, 'browser-audit.jsonl')) !== null && newest(path.join(A.d, 'browser-peer-audit.jsonl')) !== null, 'B-574d (2) ⓐ a command\'s audit line and a linked command\'s make NO synchronous file call on the loop — each handed to the store writer (the one appender)', seenA);
+    const seenA0 = loopCalls(A0.d, () => { A0.k.audit({ sessionId: 's1', browserKey: KEY_A, verb: ['click', '@e1'] }); });
+    ok(seenA0.includes('appendFileSync') && seenA0.includes('mkdirSync'), 'CONTROL (RED) ⓐ: the release\'s audit makes a mkdir and an append on the loop at every command', seenA0);
+    // ⓑ
+    const sceneB = (Mod) => {
+      held = standIn();
+      const W = keeperIn(Mod), f = path.join(W.d, 'browser-audit.jsonl');
+      const l1 = W.k.audit({ sessionId: 's1', browserKey: KEY_A, verb: ['open', 'https://a.example'] });
+      const h1 = newest(f), b1 = h1 ? h1.o.produce() : null;   // the writer's thread takes the first batch: one append in flight
+      const l2 = W.k.audit({ sessionId: 's1', browserKey: KEY_A, verb: ['click', '@e2'] });
+      const l3 = W.k.audit({ sessionId: 's1', browserKey: KEY_A, verb: ['fill', '@e3', 'hunter2'] });
+      const before = fileOf(f);
+      if (b1 && b1.append) { fs.appendFileSync(f, b1.append); if (typeof h1.o.onWritten === 'function') h1.o.onWritten(true); }   // the first append lands
+      land(f);   // the next: what is queued behind it
+      return { before, got: fileOf(f), want: [l1, l2, l3].join('\n') + '\n', answered: [l1, l2, l3].every((l) => typeof l === 'string') };
+    };
+    const B1 = sceneB(K), B0 = sceneB(K_EACH);
+    ok(B1.answered === true && B1.before === '' && B1.got === B1.want, 'B-574d (2) ⓑ the writer held: three commands answered at once (nothing on disk yet), their lines land after — in order, each once, behind the append in flight', B1);
+    ok(B0.got !== B0.want, 'CONTROL (RED) ⓑ: each line handed to the writer on its own — the writer keeps the file\'s newest hand-off, a line is gone', B0);
+    // ⓒ
+    const sceneC = (Mod) => {
+      held = standIn();
+      const W = keeperIn(Mod), f = path.join(W.d, 'browser-peer-audit.jsonl');
+      const p1 = W.k.auditPeer({ browserKey: KEY_A, verb: ['snapshot'], peer: 'lk-1', conversation: 'c-1' });
+      const h1 = newest(f), b1 = h1 ? h1.o.produce() : null;
+      if (h1 && typeof h1.o.onWritten === 'function') h1.o.onWritten(false);   // the append FAILED: nothing on disk
+      land(f);   // the writer's retry
+      land(f);   // and once more: nothing is owed twice
+      return { tried: !!(b1 && b1.append), got: fileOf(f), want: p1 + '\n' };
+    };
+    const C1 = sceneC(K), C0 = sceneC(K_OWED);
+    ok(C1.tried === true && C1.got === C1.want, 'B-574d (2) ⓒ a failed append keeps its lines: the linked command\'s line lands ONCE at the writer\'s retry', C1);
+    ok(C0.tried === true && C0.got === '', 'CONTROL (RED) ⓒ: the peer file\'s own owed string — the failed batch is gone at the retry', C0);
+    // ⓓ the real writer
+    held = null;
+    const sceneD = (Mod) => {
+      const W = keeperIn(Mod), f = path.join(W.d, 'browser-audit.jsonl');
+      const ls = [1, 2, 3].map((n) => W.k.audit({ sessionId: 's1', browserKey: KEY_A, verb: ['click', '@e' + n] }));
+      realWriter().flushSync([f]);   // the stop's landing: the exit flush's own synchronous call
+      return { got: fileOf(f), want: ls.join('\n') + '\n' };
+    };
+    const D1 = sceneD(K), D0 = sceneD(K_EACH);
+    ok(D1.got === D1.want, 'B-574d (2) ⓓ the stop\'s landing (the writer\'s synchronous flush) writes every queued line, in order, each once', D1);
+    ok(D0.got !== D0.want, 'CONTROL (RED) ⓓ: each line handed on its own — the stop\'s landing writes only the newest', D0);
+  } finally { held = null; SW.storeWriter = realWriter; }
+  for (const r of copiesCensus(MA.files, MA.dir, REPO, { label: 'audit control: ' })) ok(verdictOf(r.pass), r.name, r.detail);
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
