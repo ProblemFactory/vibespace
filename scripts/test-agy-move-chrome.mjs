@@ -26,10 +26,11 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
-import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';   // §113: the scratch import first
+import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';   // §113: the scratch import first
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { startChrome } from './cdp-page-target.mjs';   // the browser door (test-architecture §47h)
 import { checker } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r11444): THE ONE SCRUB of the Chrome this suite starts
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -88,7 +89,12 @@ const cwdOf = (k) => { const d = path.join(WORK, k); fs.mkdirSync(d, { recursive
 const STUB = path.join(ROOT, 'bin', 'agy'); fs.mkdirSync(path.dirname(STUB), { recursive: true }); fs.writeFileSync(STUB, '#!/bin/sh\nexit 0\n', { mode: 0o755 });   // a stand-in: nothing in this scene starts agy
 const hub = startHub({ root: ROOT, tree: WT, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VS_NO_REAL_CLI: '1', ANTIGRAVITY_CMD: STUB, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_AGENTD_ROOT: path.join(ROOT, 'agentd') } });
 if (!(await hub.ready())) { console.error(`✗ the hub did not come ready\n${hub.log().slice(-3000)}`); process.exit(1); }
-const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1400,900', `--user-data-dir=${path.join(ROOT, 'chrome-profile')}`, 'about:blank'], { wait: 'page', suite: 'test-agy-move-chrome', env: { ...process.env, HOME: CHROME_HOME } });   // the browser door (§47h); its HOME in the root (hub-boot's rule nine)
+// 主开发 r11444 (B-1279's form, as the train's other Chrome suites start theirs): THE CHROME THROUGH THE ONE SCRUB — keeper-record-ends
+// driverEnv over the vendor-key scrub: the run's root, its OWN temp and runtime folders (the scrub's second law), the session names dropped;
+// its HOME under the run's root, as before
+const RUN_TMP = path.join(ROOT, 'chrome-tmp'), RUN_XDG = path.join(ROOT, 'chrome-xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+const chromeEnv = driverEnv(withoutVendorKeys({ ...process.env }), { roots: [ROOT], tmp: RUN_TMP, xdg: RUN_XDG, home: CHROME_HOME });
+const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1400,900', `--user-data-dir=${path.join(ROOT, 'chrome-profile')}`, 'about:blank'], { wait: 'page', suite: 'test-agy-move-chrome', env: chromeEnv });   // the browser door (§47h); its HOME in the root (hub-boot's rule nine)
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });
 const WebSocket = require('ws');
 if (!target) { console.error('✗ chrome never exposed a CDP page target'); process.exit(1); }
