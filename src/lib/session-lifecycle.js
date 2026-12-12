@@ -34,6 +34,7 @@ import { deviceLocale } from './i18n.js';
 import { SIGN_IN } from '../day-one.js'; // lane door-day-one-landing: a sign-in terminal is not a session row
 import { resumeAccountOf, keptAccountOf, i18nParams } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a resume nobody gave an account goes to the one its row names
 import { resumeAccountVerdict } from '../resume-account.js'; // lane resume-account-door: the pinned account is asked FIRST at the Resume press
+import { apartStorageText } from './resume-account-bar.js'; // slice 1b (r11393 (a)): the ONE storage sentence the switcher's line says
 import { onVaultFacts, vaultFacts } from './vault-unlock.js'; // B-864f: a conversation whose folder waits for the vault resumes once it is unlocked
 import { inTurn } from './resume-pacer.js'; // B-864f: ONE lane with the bulk resume — never two creates in flight
 import { openCliMissingDialog, cliMissingWords } from './cli-missing-dialog.js'; // lane cli-shell-truth: a CLI the person's login shell cannot find is refused by name — a dialog
@@ -1785,6 +1786,14 @@ export function installSessionLifecycle(App, ctx = {}) {
     // page ('subscription' = the machine's login ⇒ the CLI-login line is ticked, not nothing), read through heldAcct above
     // r11177 K7: where the row names its holder, the holder IS the tick and nothing else is read (the machine's login ⇒ the CLI-login line)
     const currentId = live?.webuiId ? (live.accountId || null) : heldAcct ? (heldAcct === 'subscription' ? null : heldAcct) : (savedAcct && savedAcct !== 'subscription' ? savedAcct : null);
+    // slice 1b (主开发 r11393 (a)): where this machine's own login and the named homes of an account-bound harness stand on OTHER storage
+    // (the accounts list's fact, read off the hub's loop), a move between them is refused at the press — so the switcher offers none of
+    // those rows and says it in ONE line of plain text. Only where the holder is KNOWN (a running conversation's account, a stopped one's
+    // holder); a fact NOT READ ('unread') offers them as before (the judge refuses different-storage by name at a press); a paired
+    // machine's window is not this hub's storage.
+    const apartStorage = accountBound(backend) && !hostOfSwitch && this._accounts?.homeStorage?.[backend] === 'other';
+    const onMachine = apartStorage && (live?.webuiId ? !live.accountId : heldAcct === 'subscription');
+    const onNamed = apartStorage && (live?.webuiId ? !!live.accountId : !!heldAcct && heldAcct !== 'subscription');
     const doSwitch = async (acctVal, label) => {
       if (!backendSessionId) {
         showToast(t('Nothing to resume yet — send a message first, or pick the account in the New Session dialog'), { type: 'error' });
@@ -2044,7 +2053,8 @@ export function installSessionLifecycle(App, ctx = {}) {
     // switcher pick can change that. Say so instead of leaving a menu that
     // looks like it should work but "does nothing".
     const helperActive = live?.auth?.source === 'api-other' && live?.auth?.detail === 'apiKeyHelper';
-    items.push({
+    if (onMachine || onNamed) items.push({ caption: apartStorageText() });   // slice 1b: the ONE line, in the rows' place
+    if (!onNamed) items.push({
       // labelHtml contract: every text part escHtml'd inside rowHtml; only the
       // usage spans carry markup (see utils.showContextMenu).
       labelHtml: rowHtml((currentId === null ? '✓ ' : '') + cliLabel, helperActive ? ' · apiKeyHelper (API)' : '',
@@ -2058,6 +2068,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         title: t('The CLI prefers a configured apiKeyHelper over the machine\u2019s own OAuth login. Picking a NAMED subscription account below bypasses the helper for that session (the helper is neutralized at spawn); this CLI-login entry keeps billing via the helper.') });
     }
     for (const a of accts) {
+      if (onMachine) break;   // slice 1b: no named account nor pool is a target of a conversation on the machine's own login here
       const cur = currentId === a.id;
       // Pooled pseudo-accounts are neither API keys nor plain subscriptions
       // (user report: the switcher tagged the pool '· API'): the row names

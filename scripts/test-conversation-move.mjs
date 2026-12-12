@@ -33,6 +33,11 @@
 //      its cell; (e) through the REAL child: a cut that moved nothing and a record gone bad since goes BACK; 8 the three wirings.
 //   §3 THE READ DOOR (src/server/cli-usage-door.js): a person's read of an account a move names is refused by name (account-moving);
 //      readingNow is null with no read in flight.
+//   §4 slice 1b (主开发 r11393 (a)) THE STORAGE FACT (src/accounts.js homeStorage): ① the verdict is PURE (two device numbers handed in;
+//      anything else NOT READ, never «other»); ② through the store with its file door a stand-in that plants the readings: no account of
+//      the harness asks nothing; nothing standing is NOT READ; the list that starts a read answers at once; the landing pushes the list;
+//      THE RULE (nothing asked inside the kept age; an old reading read again once); ③ a stat past its deadline is NOT READ; ④ the
+//      nearest folder that stands, up (the child's devOf climbs the same); ⑤ THE ONE SENTENCE: one function, every door uses it.
 // Run: node scripts/test-conversation-move.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -869,6 +874,98 @@ console.log('§3 THE READ DOOR: no read of an account a move names starts');
   const r = await door.read(S, { person: true });
   ok(!!r && r.ok === false && r.code === 'account-moving' && r.status === 409, 'a person\'s read of an account a move names is refused by name', r);
   ok(door.readingNow(S) === null && door.readingNow(T) === null, 'readingNow: null with no read in flight');
+}
+
+console.log('§4 slice 1b (主开发 r11393 (a)): THE STORAGE FACT — a pure verdict of two readings, read off the loop, kept, NOT READ its own state');
+{
+  const { AccountManager, storageVerdictOf } = require(path.join(REPO, 'src/accounts.js'));
+  const AGY = require(path.join(REPO, 'src/harnesses/antigravity.js'));
+  // ① THE VERDICT IS PURE: two device numbers handed in (no second device needed); anything that is not a number is NOT READ
+  ok(storageVerdictOf(5, 5) === 'same' && storageVerdictOf(5, 6) === 'other', '① the verdict: equal readings are one storage, two readings two storages');
+  ok([[null, 5], [5, null], [undefined, 5], ['5', 5], [NaN, 5], [5, Infinity]].every(([a, b]) => storageVerdictOf(a, b) === 'unread'), '① a reading not had (null, none, a string, not finite) is NOT READ — never «other»');
+  // ② the wiring: the store's file door is a stand-in that PLANTS the two readings by path and counts its asks
+  const mk = (plant) => {
+    const asks = [];
+    const door = { call: async (op, pl) => {
+      asks.push({ op, path: pl && pl.path });
+      const r = op === 'stat' && pl && typeof pl.path === 'string' ? plant(pl.path) : undefined;
+      if (r instanceof Error) throw r;
+      if (r && typeof r === 'object') return r;
+      throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+    } };
+    const data = path.join(ROOT, 'acc4-' + Math.random().toString(36).slice(2, 8)); fs.mkdirSync(data, { recursive: true });
+    let pushes = 0;
+    const am = new AccountManager({ dataDir: data, safeFs: () => door, onChange: () => { pushes++; } });
+    return { am, asks, data, pushes: () => pushes };
+  };
+  const machineStore = path.dirname(path.join(AGY.creds ? AGY.creds.sharedHome() : require('node:os').homedir(), AGY.TOKEN_REL));
+  const storageAsks = (asks) => asks.filter((a) => a.op === 'stat' && (a.path.endsWith(path.sep + 'agy-subs') || a.path === machineStore)).length;
+  const settle = () => new Promise((r) => setTimeout(r, 250));   // past the store's 100 ms coalescing of its pushes (_notifyRowsSoon)
+  {
+    let plant = () => undefined;   // phase 0: nothing stands — every stat ENOENT up to the root
+    const w = mk((p) => plant(p));
+    ok(!('antigravity' in w.am.list().homeStorage) && storageAsks(w.asks) === 0, '② no Antigravity account: no fact asked, none said');
+    const a = w.am.createHomeSubscription('antigravity', { name: 'N1' }); fs.writeFileSync(path.join(a.dir, AGY.TOKEN_REL), 'LOGIN', { mode: 0o600 }); w.am.finalizeHomeSubscription(a.id);
+    await settle();   // the account's own pushes drained; its list started a read that found nothing standing
+    ok(w.am.list().homeStorage.antigravity === 'unread' && storageAsks(w.asks) > 0, '② a reading that found nothing standing is NOT READ (never «other»)', w.am.list().homeStorage);
+    plant = (p) => (p.endsWith(path.sep + 'agy-subs') ? { dev: 5 } : p === machineStore ? { dev: 6 } : undefined);
+    for (const st of w.am._storage.values()) st.at = 0;   // the kept reading made old (its rule: a reading not had, after STORAGE_RETRY_MS)
+    const pBefore = w.pushes();
+    const first = w.am.list().homeStorage.antigravity;
+    ok(first === 'unread', '② the list that starts the read answers from what is kept, at once (it never waits on the read)', first);
+    await settle();
+    ok(w.am.list().homeStorage.antigravity === 'other', '② the read lands off the loop: the planted readings (5, 6) are «other»', w.am.list().homeStorage);
+    ok(w.pushes() > pBefore, '② a landing that changes the word pushes the list (accounts-updated)', { before: pBefore, after: w.pushes() });
+    const n1 = storageAsks(w.asks);
+    w.am.list(); w.am.list(); await settle();
+    ok(storageAsks(w.asks) === n1, '② THE RULE: a list inside the kept reading\'s age asks nothing again', { before: n1, after: storageAsks(w.asks) });
+    for (const st of w.am._storage.values()) st.at = 0;   // the kept reading made old (STORAGE_MAX_AGE_MS)
+    w.am.list(); await settle();
+    ok(storageAsks(w.asks) > n1, '② THE RULE: a list that finds the kept reading old starts ONE read again', { before: n1, after: storageAsks(w.asks) });
+  }
+  {
+    // ③ NOT READ is its own state: a stat past its deadline (the door's own error) is never «other»
+    const w = mk((p) => (p.endsWith(path.sep + 'agy-subs') ? { dev: 5 } : p === machineStore ? Object.assign(new Error('deadline'), { code: 'ETIMEDOUT' }) : undefined));
+    const a = w.am.createHomeSubscription('antigravity', { name: 'N1' }); fs.writeFileSync(path.join(a.dir, AGY.TOKEN_REL), 'LOGIN', { mode: 0o600 }); w.am.finalizeHomeSubscription(a.id);
+    w.am.list(); await settle();
+    ok(w.am.list().homeStorage.antigravity === 'unread', '③ a reading past its deadline is NOT READ — the menu offers the targets as before', w.am.list().homeStorage);
+  }
+  {
+    // ④ the nearest folder that stands, up: a store folder not made yet is judged by its parent (the child's devOf climbs the same)
+    const home = path.dirname(path.dirname(machineStore));
+    const w = mk((p) => (p.endsWith(path.sep + 'agy-subs') ? { dev: 7 } : p === home ? { dev: 7 } : undefined));
+    const a = w.am.createHomeSubscription('antigravity', { name: 'N1' }); fs.writeFileSync(path.join(a.dir, AGY.TOKEN_REL), 'LOGIN', { mode: 0o600 }); w.am.finalizeHomeSubscription(a.id);
+    w.am.list(); await settle();
+    ok(w.am.list().homeStorage.antigravity === 'same', '④ the machine\'s store not made yet: its nearest folder that stands answers (one storage)', w.am.list().homeStorage);
+  }
+}
+
+{
+  // ⑤ THE ONE SENTENCE (r11393 (a): the same words wherever it is said): ONE function holds its literal t(); the switcher's line and the
+  // held note say it through that function; every door that draws the held note hands it the storage word
+  const LIB = path.join(REPO, 'src/lib');
+  const SENT = "This machine's own login keeps its files on other storage than VibeSpace's accounts, so conversations are not moved between them here.";
+  const files = fs.readdirSync(LIB).filter((f) => f.endsWith('.js') && !/^i18n-/.test(f)).map((f) => [f, fs.readFileSync(path.join(LIB, f), 'utf8')]);
+  const sentenceCensus = (fl) => {
+    const bad = [];
+    const homes = fl.filter(([, t]) => t.includes(SENT)).map(([f]) => f);
+    if (homes.length !== 1 || homes[0] !== 'resume-account-bar.js') bad.push(`the sentence's literal stands in ${JSON.stringify(homes)}, not in resume-account-bar.js alone`);
+    const bar = (fl.find(([f]) => f === 'resume-account-bar.js') || [])[1] || '';
+    if (!/export function apartStorageText\(\) \{\s*return t\("This machine's own login/.test(bar)) bad.push('apartStorageText is not the one function holding the literal t()');
+    if (!/if \(apart\) \{[^}]*apartStorageText\(\)/.test(bar)) bad.push('the held note does not say it through apartStorageText');
+    const life = (fl.find(([f]) => f === 'session-lifecycle.js') || [])[1] || '';
+    if (!life.includes('items.push({ caption: apartStorageText() })')) bad.push("the switcher's line is not apartStorageText()");
+    for (const [f, t] of fl) for (const m of t.matchAll(/heldAccountNote\(\{([^}]*)\}/g)) if (!/\bapart\b/.test(m[1]) && f !== 'resume-account-bar.js') bad.push(`${f}: a held note drawn without the storage word`);
+    for (const m of bar.matchAll(/= heldAccountNote\(\{([^}]*)\}/g)) if (!/\bapart\b/.test(m[1])) bad.push('resume-account-bar.js: the bar\'s held note drawn without the storage word');
+    return bad;
+  };
+  const bad = sentenceCensus(files);
+  ok(bad.length === 0, '⑤ THE ONE SENTENCE: one function holds its literal; the switcher\'s line and every held note (Properties, the popover, the bar) say it through it', bad);
+  // NEGATIVE CONTROLS: a door that draws the note without the word, and the sentence spelled a second time, are each red by name
+  const cut = files.map(([f, t]) => [f, f === 'session-card.js' ? t.replace("heldAccountNote({ apart: app?._accounts?.homeStorage?.[s.backend || 'claude'] === 'other', ", 'heldAccountNote({ ') : t]);
+  ok(sentenceCensus(cut).some((b) => /session-card\.js: a held note drawn without/.test(b)), 'NEGATIVE CONTROL: the popover\'s note drawn without the storage word is red by name', sentenceCensus(cut));
+  const twice = files.map(([f, t]) => [f, f === 'session-lifecycle.js' ? t.replace('items.push({ caption: apartStorageText() })', `items.push({ caption: t(${JSON.stringify(SENT)}) })`) : t]);
+  ok(sentenceCensus(twice).some((b) => /literal stands in/.test(b)) && sentenceCensus(twice).some((b) => /switcher's line is not/.test(b)), 'NEGATIVE CONTROL: the sentence spelled again in the switcher is red by name', sentenceCensus(twice));
 }
 
 report();
