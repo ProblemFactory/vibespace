@@ -5968,7 +5968,6 @@ await section(async () => {
     'test-readings-attribution.mjs': ['root', 'd2', 'dir', 'd3', 'd4', 'home'],
     'test-reset-credit-ui.mjs': ['SDIR', 'root', 'SD', 'td'],
     'test-session-brain-dark.mjs': ['home', 'dataDir'],
-    'test-sysinfo-op.mjs': ['home', 'dataDir'],
     'test-user-todos-expiry.mjs': ['d'],
     'test-user-todos-layout.mjs': ['d'],
   };

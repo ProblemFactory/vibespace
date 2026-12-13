@@ -8,7 +8,7 @@
 // compatible with the local read; (2) the capability gates an old daemon;
 // (3) the ssh-script fallback's parse still yields the same field names. (4c) B-460d's remainder: a paired machine's
 // conversation starts below its machine's agent — this real agent, the started process's niceness read from /proc.
-import { endDaemonsAndWait, DAEMON_ROOT_ENV, DAEMON_ARGV, DAEMON_COMM } from './scratch.mjs';
+import { endDaemonsAndWait, scratchDir, birthRecordsUnder } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -43,17 +43,23 @@ function editAnchor(text, from, to, file, mode = 'one') {
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
 
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-sysop-'));
+// B-a2fc slice C (主开发 r11642 (6) / r11709 (A)): ONE root for everything this suite mints, by scratchDir under /tmp and STAMPED with this
+// run's record (a root with no record is never read by the gate's reaper): the agent's HOME (its agent root inside it), the manager's
+// data, and every planted tree and fake program folder below (mint: a fresh folder in it)
+const SCR = scratchDir('sysop');
+const mint = (tag) => fs.mkdtempSync(path.join(SCR, `${tag}-`));
+const home = mint('home');
 process.env.HOME = home;
-process.env.VIBESPACE_AGENTD_ROOT = path.join(home, 'agentd-root');
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-sysop-data-'));
+const AGENT_ROOT = path.join(home, 'agentd-root');
+process.env.VIBESPACE_AGENTD_ROOT = AGENT_ROOT;
+const dataDir = mint('data');
 
 // B-6ae9 (主开发 r10199 / r10202): THE PLANTED GROUP — this suite's real agent and its own module read the SAME planted cgroup v2 tree,
 // handed through VIBESPACE_SYSINFO_ROOT before the agent starts: a file cache mostly ACTIVE (the case 2.312.0's working set missed)
 const G = 2 ** 30, B = (gb) => Math.round(gb * G);
 const plantV2 = (stat, { current, max = B(10), pressure = null, events = null } = {}) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-sysop-root-')), d = path.join(root, 'sys/fs/cgroup');
-  process.on('exit', () => { try { fs.rmSync(root, { recursive: true, force: true }); } catch { } });   // B-6ae9: the planted tree ends with the suite (TMPDIR may be a per-run folder: not a /tmp/vs-* scratch)
+  const root = mint('cgroup-v2'), d = path.join(root, 'sys/fs/cgroup');
+  process.on('exit', () => { try { fs.rmSync(root, { recursive: true, force: true }); } catch { } });   // B-6ae9: the planted tree ends with the suite (a folder in the suite's stamped root, which goes at exit too)
   fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(d, 'memory.current'), String(current) + '\n'); fs.writeFileSync(path.join(d, 'memory.max'), String(max) + '\n');
   fs.writeFileSync(path.join(d, 'memory.stat'), Object.entries(stat).map(([k, v]) => `${k} ${v}`).join('\n') + '\n');
@@ -63,8 +69,8 @@ const plantV2 = (stat, { current, max = B(10), pressure = null, events = null } 
 };
 // r10277: a planted cgroup v1 group (its usage, its limit, its memory.stat)
 const plantV1 = (stat, usage, limit = B(10)) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-sysop-v1g-')), d = path.join(root, 'sys/fs/cgroup/memory');
-  process.on('exit', () => { try { fs.rmSync(root, { recursive: true, force: true }); } catch { } });   // r10277: the planted tree ends with the suite (TMPDIR may be a per-run folder: not a /tmp/vs-* scratch)
+  const root = mint('cgroup-v1g'), d = path.join(root, 'sys/fs/cgroup/memory');
+  process.on('exit', () => { try { fs.rmSync(root, { recursive: true, force: true }); } catch { } });   // r10277: the planted tree ends with the suite (a folder in the suite's stamped root, which goes at exit too)
   fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(d, 'memory.usage_in_bytes'), String(usage) + '\n'); fs.writeFileSync(path.join(d, 'memory.limit_in_bytes'), String(limit) + '\n');
   fs.writeFileSync(path.join(d, 'memory.stat'), Object.entries(stat).map(([k, v]) => `${k} ${v}`).join('\n') + '\n');
@@ -75,34 +81,14 @@ const ACTIVE_ROOT = plantV2(ACTIVE, { current: B(9.2) });
 process.env.VIBESPACE_SYSINFO_ROOT = ACTIVE_ROOT;
 const { DeviceManager } = require(REPO + '/src/agentd/client.js');
 const dm = new DeviceManager({ dataDir, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
-// B-b403: the daemon is ended ONCE — by the leg after the ops, else at exit (a red, a throw) — by the IDENTITY of this run's own
-// unique root (endDaemonsAndWait: a daemon whose VIBESPACE_AGENTD_ROOT lies under the mkdtemp root above), never a pid by name.
-// The ender takes a /tmp scratch root only (scratch.mjs endDaemonsOf); the leg follows that rule (a TMPDIR elsewhere is said)
-const enderTakes = path.resolve(String(process.env.VIBESPACE_AGENTD_ROOT || '')).startsWith('/tmp/');
-// B-b403 cure 2 (主开发 06:13Z): OFF /tmp the ender refuses the root (endDaemonsOf's rule), so the daemon is ended by ITS OWN pid —
-// the one it wrote in <root>/state/agentd.pid, taken only while that process names this very root (VIBESPACE_DEVICE_ROOT /
-// VIBESPACE_AGENTD_ROOT, as the ender reads them) and is a daemon (comm or argv); anything else is refused by name, never signalled.
-// The identity is the ender's own (scratch.mjs DAEMON_ROOT_ENV / DAEMON_COMM / DAEMON_ARGV, cure 3), never a copy. Said limit: only
-// the pid in the pid file is ended — a self-upgrade re-exec child that has not yet written its pid would be missed; this suite runs
-// bundle 0.0.0-t against the version it expects, so its daemon never self-upgrades
-const endOwnDaemonByPid = (root, { waitMs = 5000 } = {}) => {
-  const r = path.resolve(String(root || '')), under = (v) => !!v && (path.resolve(v) === r || path.resolve(v).startsWith(r + '/'));
-  const tmpR = path.resolve(os.tmpdir());
-  if (tmpR === '/') return { pid: null, why: 'the temp folder is / — no root can be told from a person\'s own here: refused' };
-  if (!r.startsWith(tmpR + '/')) return { pid: null, why: `root ${r} is not under this process's temp folder — refused` };   // never a person's own root
-  let pid = 0; try { pid = Number(fs.readFileSync(path.join(r, 'state', 'agentd.pid'), 'utf8').trim()); } catch { return { pid: null, why: 'no pid file' }; }
-  const gone = () => { try { return /^\d+ \([^)]*\) [ZX]/.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return true; } };
-  if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid) return { pid, why: 'not a pid' };
-  if (gone()) return { pid, gone: true, why: 'already gone' };
-  let env = [], comm = '', argv = []; try { env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0'); comm = fs.readFileSync(`/proc/${pid}/comm`, 'utf8').trim(); argv = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'); } catch { }
-  const mine = DAEMON_ROOT_ENV.some((n) => under((env.find((kv) => kv.startsWith(n + '=')) || '').slice(n.length + 1)));
-  if (!mine || !(comm.startsWith(DAEMON_COMM) || argv.some((a) => DAEMON_ARGV.test(a)))) return { pid, why: `pid ${pid} is not this root's daemon — refused, not signalled` };
-  try { process.kill(pid, 'SIGKILL'); } catch { }
-  const end = Date.now() + waitMs; while (!gone() && Date.now() < end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-  return { pid, gone: gone() };
-};
+// B-b403: the daemon is ended ONCE — by the leg after the ops, else at exit or on a signal (a red, a throw, a stop) — by its OWN
+// BIRTH RECORD under this run's stamped root (scratch.mjs endDaemonsAndWait: the identities that record names, signalled and waited
+// for), never a pid by name. B-a2fc slice C (主开发 r11709 (A)): the root is a scratchDir, always under /tmp, so the ender always takes
+// it — the pid-file road this suite kept for a root off /tmp (its pid file, an environment check, a kill by that number) is gone
 let daemonEnded = false;
-process.on('exit', () => { if (!daemonEnded) try { daemonEnded = true; if (enderTakes) endDaemonsAndWait(process.env.VIBESPACE_AGENTD_ROOT); else endOwnDaemonByPid(process.env.VIBESPACE_AGENTD_ROOT); } catch { } });
+process.on('exit', () => { if (!daemonEnded) try { daemonEnded = true; endDaemonsAndWait(AGENT_ROOT); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));   // the exit hooks end the agent, then the root
+process.on('exit', () => { try { fs.rmSync(SCR, { recursive: true, force: true }); } catch { } });   // AFTER the agent's own end (registered after it)
 await dm.connect();   // after the exit hook: a throw here no longer leaks the daemon (cure 2, the reader's note)
 
 // 1. capability advertised + op works against a REAL daemon
@@ -224,7 +210,9 @@ ok(verdictOf(/daemon lacks proc-list \(capabilities gate\)/.test(cli)), 'proc-li
   const niceOf = (pid) => { const f = statOf(pid); return f ? Number(f[16]) : NaN; };
   const ppidOf = (pid) => { const f = statOf(pid); return f ? Number(f[1]) : NaN; };
   const gone = (pid) => { const f = statOf(pid); return !f || f[0] === 'Z' || f[0] === 'X'; };
-  const agentPid = Number(fs.readFileSync(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state', 'agentd.pid'), 'utf8').trim());
+  // the agent's pid by its OWN BIRTH RECORD, the identity checked (scratch.mjs birthRecordsUnder: pid:start of the process the record
+  // still names) — read only, for its nice; never a pid file's bare number (B-a2fc slice C)
+  const agentPid = Number(String([...birthRecordsUnder(AGENT_ROOT)][0] || '').split(':')[0]);
   const agentNice = niceOf(agentPid), want = Math.min(19, agentNice + 5);
   const tag = `vs460-${process.pid}`, started = [];
   const scriptOf = () => `: ${tag}; sleep 30 & echo $! > "$VS460_PID"; wait`;   // the pid file's path rides the session's env (any TMPDIR spelling)
@@ -379,7 +367,7 @@ ok(verdictOf(sigText.includes(require(REPO + '/src/cli-identity.js').pidAliveShe
 // into the rest of the suite — plus the pre-fix buffer as the NEGATIVE
 // CONTROL, because an assert that cannot fail is not an assert.
 {
-  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-fakeps-'));
+  const bin = mint('fakeps');
   // ~6 MiB of plausible `ps aux` / `ps axo` output: over the old 4 MiB
   // topProcs cap, under the new 64 MiB one.
   fs.writeFileSync(path.join(bin, 'ps'), `#!/usr/bin/env node
@@ -445,42 +433,19 @@ try { await dm.stop?.(); } catch { }
 // B-b403 (lane bl-scratch, 2026-11-17): the daemon is setsid-detached by design (it outlives a hub), and dm.stop() drops the link
 // only — so it outlived every run, adopted by the user manager. The suite ends the daemon of its own root, and waits.
 {
-  if (!enderTakes) { daemonEnded = true; const e = endOwnDaemonByPid(process.env.VIBESPACE_AGENTD_ROOT); ok(e.gone === true, `B-b403: the daemon root ${process.env.VIBESPACE_AGENTD_ROOT} lies outside /tmp, where endDaemonsOf refuses a root by its rule — so the suite ends its daemon by its own pid, identity-checked (${JSON.stringify(e)})`); }
-  else {
-    let e = null; daemonEnded = true; try { e = endDaemonsAndWait(process.env.VIBESPACE_AGENTD_ROOT); } catch (err) { e = { error: err.message }; }
-    ok(!!e && e.pids?.length >= 1 && e.gone === true, `B-b403: the suite ends its device daemon (by its own root's identity) before it ends (${JSON.stringify(e)})`);
-  }
+  let e = null; daemonEnded = true; try { e = endDaemonsAndWait(AGENT_ROOT); } catch (err) { e = { error: err.message }; }
+  ok(!!e && e.pids?.length >= 1 && e.gone === true, `B-b403: the suite ends its device daemon (by its own root's identity) before it ends (${JSON.stringify(e)})`);
 }
-// B-b403 cure 2: the pid road, proven on every box (the test machines' TMPDIR is /tmp, so the real daemon never takes it there) —
-// a stand-in daemon (node running a file named agentd.js, its root in its env), alive and named by its root's pid file, ends. RED
-// CONTROLS, each planted in that file, refused and alive: a stranger of another root (the root check), a process of this root that
-// is not a daemon (the comm / argv check); and a root outside the temp folder is refused before anything is read. The stand-ins
-// share the suite's group and end when their stdin closes, so a signal to the suite never leaves them behind
-{
-  const { spawn: spawnSD } = await import('node:child_process');
-  const sd = path.join(home, 'pid-road'), rootA = path.join(sd, 'root-a'), rootB = path.join(sd, 'root-b');
-  fs.mkdirSync(path.join(rootA, 'state'), { recursive: true });
-  const STAND_IN = "process.stdin.on('end', () => process.exit(0)); process.stdin.on('error', () => process.exit(0)); process.stdin.resume();\n";
-  for (const f of ['agentd.js', 'helper.js']) fs.writeFileSync(path.join(sd, f), STAND_IN);
-  const start = (root, file) => spawnSD(process.execPath, [path.join(sd, file)], { env: { PATH: process.env.PATH, VIBESPACE_AGENTD_ROOT: root }, stdio: ['pipe', 'ignore', 'ignore'] });
-  const a = start(rootA, 'agentd.js'), b = start(rootB, 'agentd.js'), c = start(rootA, 'helper.js');
-  const endSD = () => { for (const k of [a, b, c]) { try { if (k.exitCode === null && k.signalCode === null) k.kill('SIGKILL'); } catch { } } };
-  process.once('exit', endSD);
-  const execd = (k, f) => { try { return fs.readFileSync(`/proc/${k.pid}/cmdline`, 'utf8').includes(f); } catch { return false; } };
-  { const end = Date.now() + 5000; while (!(execd(a, 'agentd.js') && execd(b, 'agentd.js') && execd(c, 'helper.js')) && Date.now() < end) await new Promise((r) => setTimeout(r, 20)); }   // the condition, not a clock
-  const lives = (p) => { try { return !/^\d+ \([^)]*\) [ZX]/.test(fs.readFileSync(`/proc/${p}/stat`, 'utf8')); } catch { return false; } };
-  const plant = (k) => { fs.writeFileSync(path.join(rootA, 'state', 'agentd.pid'), String(k.pid)); return endOwnDaemonByPid(rootA); };
-  const stranger = plant(b), notDaemon = plant(c), outside = endOwnDaemonByPid(path.resolve(os.tmpdir(), '..', `vs-outside-root-${process.pid}`));
-  const aliveBefore = lives(a.pid), ended = plant(a);
-  ok(gateOf(aliveBefore) && ended.gone === true && !ended.why, `B-b403 cure 2: off /tmp the daemon is ended by its own pid, identity-checked — the root's daemon, alive, ends (${JSON.stringify(ended)})`);
-  ok(gateOf(/refused/.test(stranger.why || '')) && gateOf(lives(b.pid)) && gateOf(/refused/.test(notDaemon.why || '')) && gateOf(lives(c.pid)) && verdictOf(/not under this process's temp folder/.test(outside.why || '')),
-    `B-b403 cure 2 CONTROLS: refused and alive — a stranger of another root (${stranger.why}), this root's process that is not a daemon (${notDaemon.why}); a root outside the temp folder (${outside.why})`);
-  endSD();
-}
+// B-b403 cure 2's legs (the pid road off /tmp, on stand-in daemons) are gone with the road (主开发 r11709 (A)): this suite's root is a
+// scratchDir, always under /tmp, so the birth-record ender always takes it. The three refusals those legs proved stand proven FOR THE
+// BIRTH-RECORD ENDER in test-scratch-reaper's B-442c scene (endDaemonsOf, over the identity reader endDaemonIdsOf that
+// endDaemonsAndWait calls too): a daemon of ANOTHER root is left alive, a process of this root that is not a daemon is left alive
+// (one leg, «…and leaves a non-daemon with the same env (a session) and another root's daemon alive»), and a root outside /tmp is
+// refused («endDaemonsOf refuses a root outside /tmp (a scratch dir only)»)
 // ── 2.369.68: `ps` output past 4 MiB must not empty the top-procs list ──
 {
   const os = await import('node:os'); const fs = await import('node:fs'); const path = await import('node:path');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-fatps-'));
+  const dir = mint('fatps');
   const fake = path.join(dir, 'ps');
   // a fake `ps` printing 5.5 MB: 25k rows of ~220 chars in `ps aux` shape
   fs.writeFileSync(fake, `#!/usr/bin/env node
@@ -534,15 +499,15 @@ process.stdout.write(rows.join('\\n') + '\\n');
     'B-6ae9 cgroup v2: the mostly-ACTIVE and mostly-inactive caches read the same (neither counted), tmpfs counted (shmem), sock added once beside kernel, a kernel with no «kernel» field summed from its parts', vs);
   const total = (st, current) => current - (st.file - st.shmem) - st.slab_reclaimable;
   ok(v2(ACTIVE, B(9.2)).used === total(ACTIVE, B(9.2)) && [inactive, tmpfs, sock, noKernelField].every((m) => m.used <= m.raw), 'B-6ae9: the check against the group\'s total — used = current − (file − shmem) − slab_reclaimable over a consistent stat, and never above it');
-  const v1root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-sysop-v1-')), v1d = path.join(v1root, 'sys/fs/cgroup/memory');
-  process.on('exit', () => { try { fs.rmSync(v1root, { recursive: true, force: true }); } catch { } });   // B-6ae9: the planted tree ends with the suite (TMPDIR may be a per-run folder: not a /tmp/vs-* scratch)
+  const v1root = mint('cgroup-v1'), v1d = path.join(v1root, 'sys/fs/cgroup/memory');
+  process.on('exit', () => { try { fs.rmSync(v1root, { recursive: true, force: true }); } catch { } });   // B-6ae9: the planted tree ends with the suite (a folder in the suite's stamped root, which goes at exit too)
   fs.mkdirSync(v1d, { recursive: true });
   fs.writeFileSync(path.join(v1d, 'memory.usage_in_bytes'), String(B(9)) + '\n'); fs.writeFileSync(path.join(v1d, 'memory.limit_in_bytes'), String(B(10)) + '\n');
   fs.writeFileSync(path.join(v1d, 'memory.stat'), `total_cache ${B(7)}\ntotal_shmem ${B(1)}\ntotal_rss ${B(2)}\ntotal_inactive_file ${B(1)}\n`);
   const v1 = si.memInfo({ root: v1root });
   ok(v1.source === 'cgroup1' && v1.kind === 2 && v1.used === B(3), `B-6ae9 cgroup v1: usage − total_cache + total_shmem (${(v1.used / G).toFixed(1)} GiB; the tip read 8)`, v1);
-  const hostRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-sysop-host-'));
-  process.on('exit', () => { try { fs.rmSync(hostRoot, { recursive: true, force: true }); } catch { } });   // B-6ae9: the planted tree ends with the suite (TMPDIR may be a per-run folder: not a /tmp/vs-* scratch)
+  const hostRoot = mint('host');
+  process.on('exit', () => { try { fs.rmSync(hostRoot, { recursive: true, force: true }); } catch { } });   // B-6ae9: the planted tree ends with the suite (a folder in the suite's stamped root, which goes at exit too)
   fs.mkdirSync(path.join(hostRoot, 'proc')); fs.writeFileSync(path.join(hostRoot, 'proc/meminfo'), `MemTotal: ${Math.round(os.totalmem() / 1024)} kB\nMemAvailable: ${Math.round(os.totalmem() / 2048)} kB\n`);
   const host = si.memInfo({ root: hostRoot });
   ok(host.source === 'host' && !host.kind && host.used === os.totalmem() - Math.round(os.totalmem() / 2048) * 1024, 'B-6ae9 a host with no group: MemTotal − MemAvailable, unchanged — no kind (its figure did not change)');
