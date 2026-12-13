@@ -1280,11 +1280,15 @@ router.post('/api/archive', async (req, res) => {
   } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
   const type = archiveType(destPath);
   let cmd, args;
-  if (type === 'zip') { cmd = 'zip'; args = ['-r', '-q', '-y', destPath, ...names]; }
+  // r11841 (r11685's law, on THIS machine): A NAME IS NEVER AN OPTION OF THE PROGRAM IT IS HANDED TO — a selected file another party
+  // named «--logfile-path=…» or «--checkpoint-action=exec=…» is a member, never a command: zip's names ride behind «./» (zip stores them
+  // without it), tar's after its end-of-options mark «--», and a name beginning with «@» behind «./» (bsdtar reads one as another archive);
+  // r11844: and zip reads no name as a PATTERN («-nw»): a selected «a[1].txt» is that file, never «a1.txt» in its place
+  if (type === 'zip') { cmd = 'zip'; args = ['-r', '-q', '-y', '-nw', destPath, ...names.map((n) => './' + n)]; }
   else if (type === 'tar') {
     const n = destPath.toLowerCase();
     const flag = n.endsWith('.tar') ? '-cf' : (n.endsWith('.bz2') || n.endsWith('.tbz2')) ? '-cjf' : (n.endsWith('.xz') || n.endsWith('.txz')) ? '-cJf' : '-czf';
-    cmd = 'tar'; args = [flag, destPath, ...names];
+    cmd = 'tar'; args = [flag, destPath, '--', ...names.map((x) => (x.startsWith('@') ? './' + x : x))];
   } else return res.status(400).json({ error: 'dest must end in .zip, .tar, .tar.gz/.tgz, .tar.bz2 or .tar.xz' });
   execFile(cmd, args, { cwd: parent, timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }, async (err, out, stderr) => {
     // r11815: AN ARCHIVE ITS ARCHIVER FINISHED IS MADE — its own «finished, with something left out or changed» end (zip's 18, GNU

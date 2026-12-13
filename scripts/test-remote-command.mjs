@@ -600,7 +600,7 @@ try {
       if (!zipRed) notFormed('⑪ the folder zip\'s red', `this zip archived a folder named «${ZDIR}» even with no «./» (${JSON.stringify(z1)}): its harm NOT MEASURED here`);
     }
   }
-  console.log('⑫ (r11787) WHAT FIT AT THE RELEASE STILL FITS — the archive in parts; the half-done law; an archive the release made is still made (r11812 M2), and on this machine (r11815); the links test\'s last link; odd names; the build before the out file; a dash member by a real unzip');
+  console.log('⑫ (r11787) WHAT FIT AT THE RELEASE STILL FITS — the archive in parts; the half-done law; an archive the release made is still made (r11812 M2), and on this machine (r11815); a name never an option here too (r11841), nor a pattern (r11844); the links test\'s last link; odd names; the build before the out file; a dash member by a real unzip');
   {
     const RFS_REL = 'src/remote-fs.js', RFS_SRC = readRel(RFS_REL);
     const { RemoteFs } = require(path.join(REPO, RFS_REL));
@@ -801,6 +801,49 @@ try {
         if (!(b.tip.ran >= 1)) notFormed('⑫ M2 here: a bsdtar\'s 1 by a stand-in', `the stand-in tar was not run by the route (${JSON.stringify(b)})`);
         else { hereRows.bsd1 = b; if (!(removedHere(b.tip.answers[0]) && /file changed as we read it/.test(b.tip.answers[0].error || '') && b.tip.asked === 1)) hereBad.push('bsd1'); }
       } else notFormed('⑫ M2 here: the tar', 'no tar on this machine');
+      // r11841: A NAME IS NEVER AN OPTION, ON THIS MACHINE TOO — a folder another party filled: files named as zip's log-file option and as
+      // tar's checkpoint and its action (each beginning with a dash; the action a harmless marker write in the scratch), handed to the
+      // route's local road: archived as MEMBERS by the real zip and the real tar, no marker. RED (the amend's line — the names bare, a
+      // copy): the marker made
+      const BARE = anchored(anchored(FILES_SRC, "...names.map((n) => './' + n)]; }", '...names]; }', 'zip names bare'), "'--', ...names.map((x) => (x.startsWith('@') ? './' + x : x))]", '...names]', 'tar names bare');
+      const CHECK_HERE = ['--checkpoint=1', `--checkpoint-action=exec=touch ${MARK}`], ZOPT_HERE = `--logfile-path=${MARK}`;
+      let bareSeq = 0;
+      const bare = async (red, prog) => {
+        const d = freshDir('bare12'), dir = path.join(d, 'filled'); fs.mkdirSync(dir);
+        const names = prog === 'zip' ? [ZOPT_HERE, 'plain.txt'] : [...CHECK_HERE, 'plain.txt'];   // an ordinary file beside them (none: an empty archive refused first)
+        for (const n of names) fs.writeFileSync(path.join(dir, n), 'a file\n');
+        const dest = path.join(d, prog === 'zip' ? 'out.zip' : 'out.tar');
+        const router = MC.load(FILES_REL, red ? BARE : FILES_SRC, `files-bare-${red ? 'red' : 'tip'}-${++bareSeq}`, red ? {} : { same: true });
+        const a = await postHere(router, { paths: names.map((n) => path.join(dir, n)), dest });
+        const members = fs.existsSync(dest) ? (prog === 'zip' ? zipMembers(dest) : String(cp.spawnSync(TAR_BIN, ['-tf', dest]).stdout || '').split('\n').filter(Boolean)) : [];
+        return { status: a.status, error: (a.body && a.body.error) || null, members, whole: names.every((n) => members.includes(n)), marked: marked(d) || marked(dir) };
+      };
+      const bareRows = {};
+      if (ZIP_BIN) bareRows.zip = { tip: await bare(false, 'zip'), red: await bare(true, 'zip') }; else notFormed('⑫ N1 here: the zip', 'no zip on this machine');
+      if (TAR_BIN) bareRows.tar = { tip: await bare(false, 'tar'), red: await bare(true, 'tar') }; else notFormed('⑫ N1 here: the tar', 'no tar on this machine');
+      for (const [k, x] of Object.entries(bareRows)) if (!x.red.marked) { notFormed(`⑫ N1 here: the ${k} red`, `the names handed bare made no marker here (${JSON.stringify(x.red)}): this ${k} did not read them as its options — its harm NOT MEASURED`); x.unformed = true; }
+      if (!Object.keys(bareRows).length) notFormed('⑫ N1 here: a name is never an option', 'no zip and no tar on this machine');
+      else ok(Object.values(bareRows).every((x) => x.tip.status === 200 && x.tip.whole && !x.tip.marked),
+        `N1 HERE (r11841, the route's local road): ${Object.entries(bareRows).map(([k, x]) => `${k} — files named «${(k === 'zip' ? [ZOPT_HERE] : CHECK_HERE).join('» and «')}» archived as members (${x.tip.members.length}), no marker${x.unformed ? '' : ' — RED (the names bare, a copy): the marker MADE'}`).join('; ')}`, JSON.stringify(bareRows));
+      // r11844: ON THIS ROAD ZIP READS NO NAME AS A PATTERN — two files, «a[1].txt» and «a1.txt», only the first selected: the archive holds
+      // exactly that one (zip's «-nw», as the other machine's road). RED (the amend's line, no «-nw», a copy): another member in its place,
+      // or the selected one left out
+      const WILD_RED = anchored(FILES_SRC, "args = ['-r', '-q', '-y', '-nw', destPath,", "args = ['-r', '-q', '-y', destPath,", 'zip reading a name as a pattern');
+      const wild = async (red) => {
+        const d = freshDir('wild12'), dir = path.join(d, 'filled'); fs.mkdirSync(dir);
+        for (const n of ['a[1].txt', 'a1.txt']) fs.writeFileSync(path.join(dir, n), `${n}\n`);
+        const dest = path.join(d, 'out.zip');
+        const router = MC.load(FILES_REL, red ? WILD_RED : FILES_SRC, `files-wild-${red ? 'red' : 'tip'}-${++bareSeq}`, red ? {} : { same: true });
+        const a = await postHere(router, { paths: [path.join(dir, 'a[1].txt')], dest });
+        return { status: a.status, error: (a.body && a.body.error) || null, members: fs.existsSync(dest) ? zipMembers(dest) : [] };
+      };
+      if (!ZIP_BIN) notFormed('⑫ N2 here: zip reads no name as a pattern', 'no zip on this machine');
+      else {
+        const w0 = await wild(false), w1 = await wild(true);
+        const exact = (x) => x.status === 200 && JSON.stringify(x.members) === JSON.stringify(['a[1].txt']);
+        if (exact(w1)) notFormed('⑫ N2 here: the red', `this zip read «./a[1].txt» as the name itself even with no «-nw» (${JSON.stringify(w1)}): its harm NOT MEASURED`);
+        ok(exact(w0), `N2 HERE (r11844): «a[1].txt» and «a1.txt» in one folder, only the first selected — the archive holds exactly «a[1].txt»${exact(w1) ? '' : ` — RED (no «-nw», a copy): ${w1.status === 200 ? `the archive holds ${JSON.stringify(w1.members)}` : `refused (${String(w1.error).slice(0, 120)})`}`}`, JSON.stringify({ w0, w1 }));
+      }
       try { require(path.join(REPO, 'src/server/child-starter.js')).childStarter().closePipe(); } catch { }
       if (!Object.keys(hereRows).length) notFormed('⑫ M2 here: the local road', 'no scene formed on this machine');
       else ok(!hereBad.length,
