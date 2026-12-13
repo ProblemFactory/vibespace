@@ -38,6 +38,12 @@
 //      the harness asks nothing; nothing standing is NOT READ; the list that starts a read answers at once; the landing pushes the list;
 //      THE RULE (nothing asked inside the kept age; an old reading read again once); ③ a stat past its deadline is NOT READ; ④ the
 //      nearest folder that stands, up (the child's devOf climbs the same); ⑤ THE ONE SENTENCE: one function, every door uses it.
+//   §5 slice 1b (主开发 r11393 (2)) THE OWN-ROOT ROAD: both ways at the judge (the end own: the hub's home, no mark), the machine's login
+//      signed out, other storage said in the one sentence, and through the REAL child into a stand-in home.
+//   §6 r11633 slice 1b's follow: M1 a sign-in stat that never settles (the named refusal within the bound, no row), an error that is not
+//      «absent»; A2 another machine's row; A3 the second check; A1 the own-road words and a home reached through a link (the REAL child);
+//      A5 a relative, root or empty home for either end; A6 the production root, the road OUT of the home and the side file both ways
+//      (the REAL child), the page's two copies of the fact; r11635 no second press for the own end's standing refusals; A4 the name.
 // Run: node scripts/test-conversation-move.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -104,6 +110,7 @@ console.log('§1 THE RECORD OUTRANKS the old root\'s index row and the kept reco
 }
 
 console.log('§2 THE JUDGE');
+let SF0 = null; const door0 = () => SF0 || (SF0 = new (require(path.join(REPO, 'src/safe-fs.js')).SafeFs)({ poolSize: 1, name: 'conv-move-suite' }));   // r11633: ONE door for every judge here
 const keptOf = async () => ({ meta: { webuiSessionId: 'sess-1-1796000000000' } });
 function judge(tag, over = {}) {
   const d = dataOf('judge-' + tag);
@@ -115,7 +122,7 @@ function judge(tag, over = {}) {
     // heldNow: the real seam over a stopped row naming S (the old root's index)
     heldNow: async (b, id) => RS.heldAccountOf(b, id, [stoppedRow(id, S)]), inFlight: () => false, keptOf, follow: async (key, to) => { calls.follow.push([key, to]); return true; },
     run: async (bin, args) => { calls.child.push(args); const r = over.child ? over.child(args) : { ok: true, moved: true, children: 0, mode: args[1] }; return r === null ? { started: true, timedOut: true, stdout: '' } : { started: true, code: 0, stdout: JSON.stringify(r) + '\n' }; },
-    stat: over.stat || (async () => ({})), usageDoor: over.usageDoor || null, usageBoundMs: 120, ...over.opts });
+    stat: over.stat || (async () => ({})), usageDoor: over.usageDoor || null, usageBoundMs: 120, safeFs: door0, ...over.opts });
   return { J, d, calls, H: CH.shared() };
 }
 {
@@ -269,7 +276,7 @@ console.log('§2c THE TABLE THROUGH THE JUDGE WITH THE REAL CHILD on scratch fol
 const H8 = require(path.join(REPO, 'src/harnesses/antigravity.js'));
 const realRun = async (bin, args) => { const r = spawnSync(bin, args, { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH || '/usr/bin:/bin', LANG: 'C.UTF-8' } }); return { started: true, code: r.status, stdout: String(r.stdout || '') }; };
 const INDEX_SQL = "CREATE TABLE IF NOT EXISTS `conversation_summaries` (`conversation_id` text,`title` text NOT NULL DEFAULT \"\",`preview` text NOT NULL DEFAULT \"\",`step_count` integer NOT NULL DEFAULT 0,`last_modified_time` datetime NOT NULL,`workspace_uris` text NOT NULL,`status` text NOT NULL DEFAULT \"\",`parent_conversation_id` text NOT NULL DEFAULT \"\",`nesting_depth` integer NOT NULL DEFAULT 0,`last_user_input_time` datetime NOT NULL,PRIMARY KEY (`conversation_id`))";
-function realWorld(tag, { durable = null, accts = accounts, door = null, run = null, inFlight = () => false, home = null } = {}) {
+function realWorld(tag, { durable = null, accts = accounts, door = null, run = null, inFlight = () => false, home = null, holder = S } = {}) {
   const d = dataOf('real-' + tag);
   const root = (acct) => path.join(d, 'agy-subs', acct);
   // slice 1b: `home` = a stand-in of the hub's home — the machine's own login's store ('subscription'), no mark (the own-root road)
@@ -281,19 +288,19 @@ function realWorld(tag, { durable = null, accts = accounts, door = null, run = n
   }
   if (home) { for (const sub of ['conversations', 'brain']) fs.mkdirSync(path.join(store('subscription'), sub), { recursive: true }); fs.writeFileSync(path.join(home, H8.TOKEN_REL), 'STAND-IN', { mode: 0o600 }); }
   { const x = new DatabaseSync(path.join(store(S), 'conversation_summaries.db')); x.exec(INDEX_SQL); x.close(); }
-  const conv = (id, { parent = '', depth = 0, subs = [], title = 'stand-in' } = {}) => {
-    const x = new DatabaseSync(path.join(store(S), 'conversations', id + '.db')); x.exec('CREATE TABLE stand_in (k TEXT)'); x.close();
-    const sg = path.join(store(S), 'brain', id, '.system_generated');
+  const conv = (id, { parent = '', depth = 0, subs = [], title = 'stand-in', at = S } = {}) => {   // r11633: `at` = the store it is written in
+    const x = new DatabaseSync(path.join(store(at), 'conversations', id + '.db')); x.exec('CREATE TABLE stand_in (k TEXT)'); x.close();
+    const sg = path.join(store(at), 'brain', id, '.system_generated');
     fs.mkdirSync(path.join(sg, 'logs'), { recursive: true });
     if (subs.length) { fs.mkdirSync(path.join(sg, 'subagents'), { recursive: true }); for (const c of subs) fs.writeFileSync(path.join(sg, 'subagents', c + '.json'), JSON.stringify({ conversationId: c })); }   // the vendor's record names its own id (kb: the Antigravity store; r11246 D4 reads it)
-    const ix = new DatabaseSync(path.join(store(S), 'conversation_summaries.db'));
+    const ix = new DatabaseSync(path.join(store(at), 'conversation_summaries.db')); ix.exec(INDEX_SQL);
     ix.prepare('INSERT OR REPLACE INTO conversation_summaries (conversation_id, title, last_modified_time, workspace_uris, parent_conversation_id, nesting_depth, last_user_input_time) VALUES (?,?,?,?,?,?,?)').run(id, title, '2026-12-10 01:00:00.000000000+00:00', '[]', parent, depth, '2026-12-10 01:00:00.000000000+00:00');
     ix.close();
   };
   CH.configure({ dataDir: d, writer: null, log: quiet, ...(durable ? { durable } : {}) });
   const calls = [];
-  const J = CM.create({ dataDir: d, accounts: accts, activeSessions: new Map(), log: quiet, heldNow: async (b, id) => RS.heldAccountOf(b, id, [stoppedRow(id, S)]), inFlight,
-    keptOf: async () => null, follow: async () => true, run: async (bin, args) => { calls.push(args[1]); return run ? run(bin, args) : realRun(bin, args); }, usageDoor: door, usageBoundMs: 2000, ...(home ? { homeDir: home } : {}) });
+  const J = CM.create({ dataDir: d, accounts: accts, activeSessions: new Map(), log: quiet, heldNow: async (b, id) => RS.heldAccountOf(b, id, [stoppedRow(id, holder)]), inFlight,
+    keptOf: async () => null, follow: async () => true, run: async (bin, args) => { calls.push(args[1]); return run ? run(bin, args) : realRun(bin, args); }, usageDoor: door, usageBoundMs: 2000, safeFs: door0, ...(home ? { homeDir: home } : {}) });
   const has = (acct, id) => ({ db: fs.existsSync(path.join(store(acct), 'conversations', id + '.db')), brain: fs.existsSync(path.join(store(acct), 'brain', id)) });
   const mv = (id, what) => fs.renameSync(path.join(store(S), what === 'db' ? 'conversations' : 'brain', what === 'db' ? id + '.db' : id), path.join(store(T), what === 'db' ? 'conversations' : 'brain', what === 'db' ? id + '.db' : id));
   return { d, J, H: CH.shared(), calls, store, has, conv, mv };
@@ -890,6 +897,7 @@ console.log('§3 THE READ DOOR: no read of an account a move names starts');
 }
 
 console.log('§4 slice 1b (主开发 r11393 (a)): THE STORAGE FACT — a pure verdict of two readings, read off the loop, kept, NOT READ its own state');
+const homeWas4 = process.env.HOME;   // r11633 A7: put back whichever way the section ends
 try {
   const { AccountManager, storageVerdictOf } = require(path.join(REPO, 'src/accounts.js'));
   const AGY = require(path.join(REPO, 'src/harnesses/antigravity.js'));
@@ -911,36 +919,42 @@ try {
     const am = new AccountManager({ dataDir: data, safeFs: () => door, onChange: () => { pushes++; } });
     return { am, asks, data, pushes: () => pushes };
   };
+  // r11633 A7: the section's OWN scratch home, set before any account is built (the machine login's store is read under it), put back after
+  const HOME4 = path.join(ROOT, 'home-s4'); fs.mkdirSync(HOME4, { recursive: true });
+  process.env.HOME = HOME4;
   const machineStore = path.dirname(path.join(AGY.creds ? AGY.creds.sharedHome() : require('node:os').homedir(), AGY.TOKEN_REL));
+  ok(machineStore.startsWith(HOME4 + path.sep), 'A7: the section reads its OWN scratch home, never the real one', machineStore);
   const storageAsks = (asks) => asks.filter((a) => a.op === 'stat' && (a.path.endsWith(path.sep + 'agy-subs') || a.path === machineStore)).length;
-  const settle = () => new Promise((r) => setTimeout(r, 250));   // past the store's 100 ms coalescing of its pushes (_notifyRowsSoon)
+  // r11633 A7: each wait waits on its EFFECT (bounded 3 s), never a fixed time
+  const waitFor = async (fn, ms = 3000) => { const t0 = Date.now(); for (;;) { const v = fn(); if (v) return v; if (Date.now() - t0 > ms) return v; await new Promise((r) => setTimeout(r, 15)); } };
+  const landed = (w) => [...w.am._storage.values()].every((st) => st.read && !st.inflight) && !w.am._rowsSoon;   // the read landed and its push went
   {
     let plant = () => undefined;   // phase 0: nothing stands — every stat ENOENT up to the root
     const w = mk((p) => plant(p));
     ok(!('antigravity' in w.am.list().homeStorage) && storageAsks(w.asks) === 0, '② no Antigravity account: no fact asked, none said');
     const a = w.am.createHomeSubscription('antigravity', { name: 'N1' }); fs.writeFileSync(path.join(a.dir, AGY.TOKEN_REL), 'LOGIN', { mode: 0o600 }); w.am.finalizeHomeSubscription(a.id);
-    await settle();   // the account's own pushes drained; its list started a read that found nothing standing
+    await waitFor(() => landed(w));   // the account's own pushes went; its list's read landed, nothing standing
     ok(w.am.list().homeStorage.antigravity === 'unread' && storageAsks(w.asks) > 0, '② a reading that found nothing standing is NOT READ (never «other»)', w.am.list().homeStorage);
     plant = (p) => (p.endsWith(path.sep + 'agy-subs') ? { dev: 5 } : p === machineStore ? { dev: 6 } : undefined);
     for (const st of w.am._storage.values()) st.at = 0;   // the kept reading made old (its rule: a reading not had, after STORAGE_RETRY_MS)
     const pBefore = w.pushes();
     const first = w.am.list().homeStorage.antigravity;
     ok(first === 'unread', '② the list that starts the read answers from what is kept, at once (it never waits on the read)', first);
-    await settle();
+    await waitFor(() => w.am.list().homeStorage.antigravity === 'other' && landed(w));
     ok(w.am.list().homeStorage.antigravity === 'other', '② the read lands off the loop: the planted readings (5, 6) are «other»', w.am.list().homeStorage);
     ok(w.pushes() > pBefore, '② a landing that changes the word pushes the list (accounts-updated)', { before: pBefore, after: w.pushes() });
     const n1 = storageAsks(w.asks);
-    w.am.list(); w.am.list(); await settle();
-    ok(storageAsks(w.asks) === n1, '② THE RULE: a list inside the kept reading\'s age asks nothing again', { before: n1, after: storageAsks(w.asks) });
+    w.am.list(); w.am.list();
+    ok(storageAsks(w.asks) === n1 && [...w.am._storage.values()].every((st) => !st.inflight), '② THE RULE: a list inside the kept reading\'s age asks nothing again', { before: n1, after: storageAsks(w.asks) });
     for (const st of w.am._storage.values()) st.at = 0;   // the kept reading made old (STORAGE_MAX_AGE_MS)
-    w.am.list(); await settle();
+    w.am.list(); await waitFor(() => storageAsks(w.asks) > n1 && landed(w));
     ok(storageAsks(w.asks) > n1, '② THE RULE: a list that finds the kept reading old starts ONE read again', { before: n1, after: storageAsks(w.asks) });
   }
   {
     // ③ NOT READ is its own state: a stat past its deadline (the door's own error) is never «other»
     const w = mk((p) => (p.endsWith(path.sep + 'agy-subs') ? { dev: 5 } : p === machineStore ? Object.assign(new Error('deadline'), { code: 'ETIMEDOUT' }) : undefined));
     const a = w.am.createHomeSubscription('antigravity', { name: 'N1' }); fs.writeFileSync(path.join(a.dir, AGY.TOKEN_REL), 'LOGIN', { mode: 0o600 }); w.am.finalizeHomeSubscription(a.id);
-    w.am.list(); await settle();
+    w.am.list(); await waitFor(() => landed(w));
     ok(w.am.list().homeStorage.antigravity === 'unread', '③ a reading past its deadline is NOT READ — the menu offers the targets as before', w.am.list().homeStorage);
   }
   {
@@ -948,10 +962,27 @@ try {
     const home = path.dirname(path.dirname(machineStore));
     const w = mk((p) => (p.endsWith(path.sep + 'agy-subs') ? { dev: 7 } : p === home ? { dev: 7 } : undefined));
     const a = w.am.createHomeSubscription('antigravity', { name: 'N1' }); fs.writeFileSync(path.join(a.dir, AGY.TOKEN_REL), 'LOGIN', { mode: 0o600 }); w.am.finalizeHomeSubscription(a.id);
-    w.am.list(); await settle();
+    w.am.list(); await waitFor(() => w.am.list().homeStorage.antigravity !== 'unread' && landed(w));
     ok(w.am.list().homeStorage.antigravity === 'same', '④ the machine\'s store not made yet: its nearest folder that stands answers (one storage)', w.am.list().homeStorage);
   }
+  {
+    // r11633 A6 (i): THE REAL file door — its worker's stat answer carries the device (every leg above plants a door; with the field
+    // dropped, production would read NOT READ for ever and stay green), and the keeper through it reads this scratch's ONE storage
+    const { SafeFs } = require(path.join(REPO, 'src/safe-fs.js'));
+    const sf = new SafeFs({ poolSize: 1, name: 's4-real' });
+    let st = null; try { st = await sf.call('stat', { path: ROOT }, { timeoutMs: 5000 }); } catch (e) { st = { error: e && e.message }; }
+    ok(!!st && Number.isFinite(st.dev) && st.dev === fs.statSync(ROOT).dev, 'A6 (i): the REAL door\'s stat answer carries the device (RED on 0650eca15: no dev field)', st && { dev: st.dev, error: st.error });
+    const data = path.join(ROOT, 'acc4-real'); fs.mkdirSync(data, { recursive: true });
+    const am = new AccountManager({ dataDir: data, safeFs: () => sf, onChange: () => { } });
+    const a = am.createHomeSubscription('antigravity', { name: 'N1' }); fs.writeFileSync(path.join(a.dir, AGY.TOKEN_REL), 'LOGIN', { mode: 0o600 }); am.finalizeHomeSubscription(a.id);
+    am.list();
+    const v = await waitFor(() => { const x = am.list().homeStorage.antigravity; return x !== 'unread' ? x : null; }, 6000);
+    const same = fs.statSync(data).dev === fs.statSync(HOME4).dev;
+    ok(v === (same ? 'same' : 'other'), 'A6 (i): through the REAL door the keeper reads the scratch\'s storage as it stands (one device here: «same»)', { v, same });
+  }
+  process.env.HOME = homeWas4;
 } catch (e) {
+  process.env.HOME = homeWas4;
   // a store with no storage fact (the release before slice 1b: no storageVerdictOf, no homeStorage) fails HERE by name, and §5 still runs
   ok(false, '§4: the store gives no storage fact — ' + (e && e.message), String(e && e.stack || e).split('\n').slice(0, 2));
 }
@@ -995,7 +1026,7 @@ console.log('§5 slice 1b (主开发 r11393 (2)): THE OWN-ROOT ROAD — the mach
     const r = await J.move({ backend: B, id: A, to: M });
     const mv = calls.child.find((x) => x[1] === 'MOVE'); const a = mv ? JSON.parse(mv[2]) : null;
     ok(r.ok === true && r.to === M && typeof r.said === 'string' && r.said.includes("this machine's login"), '(a) a named account\'s conversation moves to the machine\'s own login (RED on the release: refused machine-login)', r);
-    ok(!!a && a.to.account === M && a.to.root === HOME5 && a.to.own === true && a.from.own === false && a.from.root.endsWith(path.join('agy-subs', S)), '(a) the child is told the target is OWN: the hub\'s home, no mark asked', a && { from: a.from, to: a.to });
+    ok(!!a && a.to.account === M && a.to.root === fs.realpathSync(HOME5) && a.to.own === true && a.from.own === false && a.from.root.endsWith(path.join('agy-subs', S)), '(a) the child is told the target is OWN: the hub\'s home, no mark asked', a && { from: a.from, to: a.to });
     const row = H.rowOf(B, A);
     ok(!!row && row.state === 'held' && row.holder === M && row.from === S, '(a) the holder record: held on the machine\'s own login', row);
   }
@@ -1005,7 +1036,7 @@ console.log('§5 slice 1b (主开发 r11393 (2)): THE OWN-ROOT ROAD — the mach
     const { J, calls, H } = judge('own-signed-out', { opts: { homeDir: HOME5 }, stat: async (f) => { stats.push(f); throw Object.assign(new Error('no'), { code: 'ENOENT' }); } });
     const A = ID();
     const r = await J.move({ backend: B, id: A, to: M });
-    ok(r.ok === false && r.code === 'target-signed-out' && calls.child.length === 0 && H.rowOf(B, A) === null && stats.includes(path.join(HOME5, H8.TOKEN_REL)), '(b) the machine\'s own login signed out: «… is not signed in», its sign-in file only STAT\'ed, nothing begun', { r, stats });
+    ok(r.ok === false && r.code === 'target-signed-out' && calls.child.length === 0 && H.rowOf(B, A) === null && stats.some((f) => f === path.join(HOME5, H8.TOKEN_REL) || f === path.join(fs.realpathSync(HOME5), H8.TOKEN_REL)), '(b) the machine\'s own login signed out: «… is not signed in», its sign-in file only STAT\'ed, nothing begun', { r, stats });
   }
   {
     // (c) the machine's own login → a named account: the SOURCE own
@@ -1013,7 +1044,7 @@ console.log('§5 slice 1b (主开发 r11393 (2)): THE OWN-ROOT ROAD — the mach
     const A = ID();
     const r = await J.move({ backend: B, id: A, to: T });
     const mv = calls.child.find((x) => x[1] === 'MOVE'); const a = mv ? JSON.parse(mv[2]) : null;
-    ok(r.ok === true && r.from === M && r.to === T && !!a && a.from.account === M && a.from.root === HOME5 && a.from.own === true && a.to.own === false && H.rowOf(B, A).holder === T, '(c) a conversation on the machine\'s own login moves to a named account (the source OWN)', { r, from: a && a.from });
+    ok(r.ok === true && r.from === M && r.to === T && !!a && a.from.account === M && a.from.root === fs.realpathSync(HOME5) && a.from.own === true && a.to.own === false && H.rowOf(B, A).holder === T, '(c) a conversation on the machine\'s own login moves to a named account (the source OWN)', { r, from: a && a.from });
   }
   {
     // (d) other storage at the check: between the machine's login and a named account THE ONE SENTENCE; two named accounts the plain words
@@ -1033,6 +1064,130 @@ console.log('§5 slice 1b (主开发 r11393 (2)): THE OWN-ROOT ROAD — the mach
     const row = W.H.rowOf(B, A);
     ok(r.ok === true && row.state === 'held' && row.holder === M && W.has(M, A).db && W.has(M, A).brain && W.has(M, A1).db && !W.has(S, A).db && !W.has(S, A).brain && !fs.existsSync(path.join(path.join(ROOT, 'own-home-real'), H8.ACCOUNT_MARK)),
       '(e) with the REAL child: the conversation and its sub-agent move into the machine\'s own login\'s store (no mark asked or laid there)', { r, row, to: W.has(M, A), sub: W.has(M, A1), left: W.has(S, A) });
+  }
+}
+
+console.log('§6 r11633: slice 1b\'s follow — the sign-in stat bounded (M1); own words (A1); another machine (A2); the second check (A3); the name (A4); the home (A5, A6)');
+{
+  const HOME6 = path.join(ROOT, 'own-home-6'); fs.mkdirSync(HOME6, { recursive: true });
+  const M = 'subscription';
+  const APART6 = "This machine's own login keeps its files on other storage than VibeSpace's accounts, so conversations are not moved between them here.";
+  const race = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r({ hung: true }), ms))]);
+  // M1: a stat of the sign-in file that NEVER settles — the named refusal within the bound, nothing begun, no row
+  for (const to of [M, T]) {
+    const j = judge('m1-hang-' + (to === M ? 'own' : 'named'), { opts: { homeDir: HOME6, statBoundMs: 150 }, stat: () => new Promise(() => { }) });
+    const A = ID(); const t0 = Date.now();
+    const r = await race(j.J.move({ backend: B, id: A, to }), 4000);
+    ok(!r.hung && r.ok === false && r.code === 'sign-in-unknown' && j.calls.child.length === 0 && j.H.rowOf(B, A) === null,   // the race above is the bound's judge
+      `M1: a sign-in stat that never settles (${to === M ? "the machine's own login" : 'a named account'}) — refused by name within the bound, nothing begun, no row (RED at 77f1f04b4: the press waits for ever)`, { r, ms: Date.now() - t0 });
+  }
+  {
+    const j = judge('m1-eacces', { opts: { homeDir: HOME6 }, stat: async () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); } });
+    const r = await j.J.move({ backend: B, id: ID(), to: M });
+    ok(r.ok === false && r.code === 'sign-in-unknown' && r.said.startsWith("Whether this machine's login is signed in could not be read just now") && j.calls.child.length === 0,
+      'M1: an error that is not «absent» is its own refusal — never «not signed in», a guess (RED at 77f1f04b4: target-signed-out)', r);
+    const j2 = judge('m1-absent', { opts: { homeDir: HOME6 }, stat: async () => { throw Object.assign(new Error('no'), { code: 'ENOENT' }); } });
+    const r2 = await j2.J.move({ backend: B, id: ID(), to: M });
+    ok(r2.ok === false && r2.code === 'target-signed-out', 'M1: «absent» alone is «not signed in»', r2);
+  }
+  // A2: a row another machine holds — refused by name at the judge (the route carries no machine); the seam's answer names it
+  {
+    const j = judge('a2-other-machine', { opts: { heldNow: async () => ({ accountId: S, host: 'h-paired-1' }) } });
+    const A = ID(); const r = await j.J.move({ backend: B, id: A, to: T });
+    ok(r.ok === false && r.code === 'other-machine' && r.said.startsWith('This conversation is held on another machine') && j.calls.child.length === 0 && j.H.rowOf(B, A) === null,
+      'A2: a conversation another machine holds is refused by name, nothing begun (RED at 77f1f04b4: judged against this hub\'s home)', r);
+    const A2 = ID(); const seam = RS.heldAccountOf(B, A2, [{ ...stoppedRow(A2, S), host: 'h-paired-1' }]);
+    ok(!!seam && seam.accountId === S && seam.host === 'h-paired-1', 'A2: the seam\'s answer names the row\'s machine', seam);
+  }
+  // A3: other storage found at the SECOND check (MOVE, after the gate) says THE ONE SENTENCE where one end is the machine's login
+  {
+    const j = judge('a3-second', { opts: { homeDir: HOME6 }, child: (args) => (args[1] === 'CHECK' ? { ok: true, children: 0, mode: 'CHECK', under: 'none' } : { ok: false, code: 'different-storage', said: 'apart', mode: args[1], under: 'none' }) });
+    const r = await j.J.move({ backend: B, id: ID(), to: M });
+    ok(r.ok === false && typeof r.said === 'string' && r.said.startsWith(APART6), 'A3: the second check says the one sentence too (RED at 77f1f04b4: the plain two-accounts words)', r);
+  }
+  // A1: the child's own-road refusals each say their own sentence (never the bare «the move did not happen»)
+  for (const [ans, to, words] of [
+    [{ code: 'store-link', end: 'to' }, M, "This machine's own login keeps its Antigravity files behind a link"],
+    [{ code: 'no-store' }, M, "This machine's own login holds no Antigravity conversations yet"],
+    [{ code: 'no-root', end: 'to' }, M, "This machine's home folder is missing or is not a plain folder"],
+    [{ code: 'no-root', end: 'to' }, T, 'The home folder of Home T is missing or is not a plain folder'],
+  ]) {
+    const j = judge(`a1-${ans.code}-${to === M ? 'own' : 'named'}`, { opts: { homeDir: HOME6 }, child: () => ({ ok: false, ...ans, said: 'refused', mode: 'CHECK', under: 'none' }) });
+    const r = await j.J.move({ backend: B, id: ID(), to });
+    ok(r.ok === false && r.code === ans.code && typeof r.said === 'string' && r.said.startsWith(words), `A1: ${ans.code} toward ${to === M ? "the machine's own login" : 'a named account'} says its own sentence (RED at 77f1f04b4: «The move did not happen.»)`, r);
+  }
+  {
+    // A1: a home reached through a LINK — the child is handed its REAL folder (one realpath through the door), so such a machine moves at all
+    const real = path.join(ROOT, 'home-real-6'), link = path.join(ROOT, 'home-link-6');
+    fs.mkdirSync(real, { recursive: true }); fs.symlinkSync(real, link);
+    const W = realWorld('own-link', { home: link }); const A = ID(); W.conv(A);
+    const r = await W.J.move({ backend: B, id: A, to: M });
+    ok(r.ok === true && fs.existsSync(path.join(real, '.gemini', 'antigravity-cli', 'conversations', A + '.db')) && !W.has(S, A).db,
+      'A1: a home reached through a link moves, the child handed its real folder (RED at 77f1f04b4: no-root)', { r });
+  }
+  // A5: a home that cannot be named has its OWN word for the end it is — as the target and as the SOURCE
+  for (const [what, home] of [['relative', 'rel/home'], ['the file system\'s root', '/']]) {
+    const j = judge('a5-to-' + what.replace(/\W+/g, '-'), { opts: { homeDir: home } });
+    const r = await j.J.move({ backend: B, id: ID(), to: M });
+    ok(r.ok === false && r.code === 'home-unknown' && j.calls.child.length === 0, `A5: a home that is ${what}, as the target — home-unknown, nothing begun`, r);
+    const jf = judge('a5-from-' + what.replace(/\W+/g, '-'), { opts: { homeDir: home, heldNow: async () => ({ accountId: M }) } });
+    const rf = await jf.J.move({ backend: B, id: ID(), to: T });
+    ok(rf.ok === false && rf.code === 'home-unknown' && jf.calls.child.length === 0, `A5: a home that is ${what}, as the SOURCE — its own word, never «target unknown» (RED at 77f1f04b4)`, rf);
+  }
+  {
+    const HS = require(path.join(REPO, 'src/harnesses')), H0 = HS.get(B);
+    const j = judge('a5-empty', { opts: { harnessOf: (id) => (id === B ? { ...H0, creds: { ...H0.creds, sharedHome: () => '' } } : HS.get(id)) } });
+    const r = await j.J.move({ backend: B, id: ID(), to: M });
+    ok(r.ok === false && r.code === 'home-unknown' && j.calls.child.length === 0, 'A5: an EMPTY home (the harness answers none) — home-unknown', r);
+  }
+  {
+    // A6 (vi): the PRODUCTION root — no home handed: the harness's own (the hub's home), resolved to its real folder
+    const j = judge('a6-prod-root');
+    const r = await j.J.move({ backend: B, id: ID(), to: M });
+    const mv = j.calls.child.find((x) => x[1] === 'MOVE'); const a = mv ? JSON.parse(mv[2]) : null;
+    const home = require('node:os').homedir();
+    ok(r.ok === true && !!a && a.to.own === true && a.to.root === fs.realpathSync(home), 'A6 (vi): no home handed — the child is told the hub\'s own home, its real folder, own', { r, to: a && a.to, home });
+  }
+  {
+    // A6 (iv): the own road OUT of the home, through the REAL child
+    const W = realWorld('own-out', { home: path.join(ROOT, 'own-home-out'), holder: M }); const A = ID();
+    W.conv(A, { at: M });
+    const r = await W.J.move({ backend: B, id: A, to: T });
+    ok(r.ok === true && W.has(T, A).db && W.has(T, A).brain && !W.has(M, A).db && !W.has(M, A).brain, 'A6 (iv): with the REAL child, a conversation moves OUT of the machine\'s own login\'s store into a named account', { r, to: W.has(T, A), left: W.has(M, A) });
+  }
+  // A6 (v): a file beside the database refuses on the own road, BOTH directions, through the REAL child — nothing moved
+  for (const [dir, holder, to] of [['into the home', S, M], ['out of the home', M, T]]) {
+    const W = realWorld('own-side-' + dir.replace(/\W+/g, '-'), { home: path.join(ROOT, 'own-home-side-' + dir.replace(/\W+/g, '-')), holder }); const A = ID();
+    W.conv(A, { at: holder });
+    fs.writeFileSync(path.join(W.store(holder), 'conversations', A + '.db-wal'), '');
+    const r = await W.J.move({ backend: B, id: A, to });
+    ok(r.ok === false && r.code === 'side-file' && W.has(holder, A).db && !W.has(to, A).db, `A6 (v): a file beside its database refuses ${dir} (the REAL child), nothing moved`, r);
+  }
+  {
+    // A6 (ii): the page keeps the fact from the push AND from the list's answer (GET) — and a copy cut from either is red by name
+    const APPJS = fs.readFileSync(path.join(REPO, 'src/lib/app.js'), 'utf8');
+    const keeps = (src) => ({ push: /msg\.type === 'accounts-updated'[\s\S]{0,700}?homeStorage: msg\.homeStorage \|\| \{\}/.test(src), list: /refreshAccounts\(\) \{[\s\S]{0,1000}?homeStorage: d\.homeStorage \|\| \{\}/.test(src) });
+    const k = keeps(APPJS);
+    ok(k.push && k.list, 'A6 (ii): the page keeps the storage fact from the push AND from the list\'s answer', k);
+    const cutPush = keeps(APPJS.replace('homeStorage: msg.homeStorage || {}, ', '')), cutList = keeps(APPJS.replace('homeStorage: d.homeStorage || {}, ', ''));
+    ok(!cutPush.push && cutPush.list && cutList.push && !cutList.list, 'NEGATIVE CONTROL: the push\'s copy cut, or the list\'s, is red by name', { cutPush, cutList });
+  }
+  // r11635: the own end's STANDING refusals offer NO second press — in FINISH's «this» cell and in its «unknown» cell
+  for (const [ans, under] of [[{ code: 'store-link', end: 'to' }, 'this'], [{ code: 'no-store' }, 'this'], [{ code: 'no-root', end: 'to' }, 'unknown']]) {
+    const j = judge(`own-stays-${ans.code}-${under}`, { opts: { homeDir: HOME6 }, child: (args) => (args[1] === 'FINISH' ? { ok: false, ...ans, said: 'refused', mode: 'FINISH', under } : { ok: true, moved: true, mode: args[1], under: 'this' }) });
+    const A = ID();
+    await j.H.beginMove(B, A, { from: S, to: M, checked: [] });
+    const r = await j.J.move({ backend: B, id: A, to: M });
+    ok(r.ok === false && typeof r.said === 'string' && !/again/i.test(r.said) && r.said.includes('stays unfinished') && j.H.rowOf(B, A).state === 'moving',
+      `r11635: ${ans.code} at the machine's own end, FINISH's «${under}» cell — its own sentence and «stays unfinished», NO second press offered (RED at 77f1f04b4: «press again»)`, r);
+  }
+  {
+    // A4: the machine login's NAME is translated where the page builds the judge's sentence; the server names it in English once
+    const LIFE = fs.readFileSync(path.join(REPO, 'src/lib/session-lifecycle.js'), 'utf8'), JUDGE = fs.readFileSync(path.join(REPO, 'src/server/conversation-move.js'), 'utf8');
+    const ZH = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), JA = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
+    const key = "\"this machine's login\":";
+    ok(LIFE.includes('const nameIn = (v) => (v === "this machine\'s login" ? t("this machine\'s login") : v);') && LIFE.includes('nameIn(v)') && JUDGE.includes("return 'this machine\\'s login';") && ZH.includes(key) && JA.includes(key),
+      'A4: the page says the machine login\'s name in the person\'s language (its zh and ja entries); the judge names it once (RED at 77f1f04b4: English inside a zh / ja sentence)');
   }
 }
 

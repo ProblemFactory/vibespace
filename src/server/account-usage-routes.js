@@ -1252,7 +1252,7 @@ const usageDoor = require('./cli-usage-door.js').createCliUsageDoor({
 require('./pool-marks.js').configure({ dataDir: path.join(rootDir, 'data') });
 require('./conversation-holders.js').configure({ dataDir: path.join(rootDir, 'data') });   // B-4373 slice 1a: THE HOLDER RECORD of a moved conversation (read first wherever the hub names its account)
 try { require('./conversation-holders.js').shared().prime(); } catch { }   // r11128 R9: the holder record read at the hub's start, never first at a use on the loop
-require('./conversation-move.js').configure({ dataDir: path.join(rootDir, 'data'), accounts, activeSessions, usageDoor });   // B-4373 slice 1a: THE MOVE A PERSON PRESSES — its judge (the route below)
+require('./conversation-move.js').configure({ dataDir: path.join(rootDir, 'data'), accounts, activeSessions, usageDoor, safeFs: () => app.locals.safeFs });   /* r11633 M1: the file door, with its deadline */   // B-4373 slice 1a: THE MOVE A PERSON PRESSES — its judge (the route below)
 // …and the boot's recovery of a move a stop cut (a 'moving' row): FINISH forward, or back on the source with nothing under the target — off the
 // boot's own turn (a child each), once
 { const t = setTimeout(() => { try { const J = require('./conversation-move.js').shared(); if (J) J.recover().catch((e) => console.warn('[conversation-move] the boot\'s recovery:', e && e.message)); } catch { } }, 5000); if (t && t.unref) t.unref(); }

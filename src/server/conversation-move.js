@@ -68,6 +68,15 @@ const WORDS = Object.freeze({
   'is-sub-agent': 'This is a sub-agent of «{parent}»: move that conversation, and it comes along.',
   'is-sub-agent-untitled': 'This is a sub-agent of another conversation: move that conversation, and it comes along.',   // its parent has no title: a person never reads its id (test-channel-names)
   'different-storage': 'The two accounts keep their files on different storage, so nothing was moved.',
+  'sign-in-unknown': 'Whether {to} is signed in could not be read just now, so nothing was moved. Try again in a minute.',   // r11633 M1
+  'other-machine': 'This conversation is held on another machine, so it is not moved from this one.',   // r11633 A2
+  'home-unknown': 'This machine\'s home folder could not be named, so nothing moves to or from its own login.',   // r11633 A5
+  'no-root-from': 'The home folder of {from} is missing or is not a plain folder, so VibeSpace does not move conversations from it.',   // r11633 A1
+  'no-root-to': 'The home folder of {to} is missing or is not a plain folder, so VibeSpace does not move conversations to it.',
+  'no-root-own': 'This machine\'s home folder is missing or is not a plain folder, so VibeSpace does not move conversations to or from its own login.',
+  'store-link-own': 'This machine\'s own login keeps its Antigravity files behind a link, so VibeSpace does not move conversations to or from it.',
+  'no-store': 'One of the two accounts holds no Antigravity files yet, so nothing was moved.',
+  'no-store-own': 'This machine\'s own login holds no Antigravity conversations yet, so nothing moves to or from it until Antigravity has run one there.',
   'storage-apart': 'This machine\'s own login keeps its files on other storage than VibeSpace\'s accounts, so conversations are not moved between them here.',   // slice 1b: THE ONE SENTENCE (resume-account-bar apartStorageText)
   'target-holds': '{to} already holds files of this conversation.',
   'no-database': '{from} holds no database of this conversation.',
@@ -137,10 +146,20 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   usageDoor = null, usageBoundMs = null,   // the wait for a running read: the read door's own bound (TIMEOUT_MS) unless a suite names a shorter one
   run = (bin, args, opts) => require('./child-starter').childStarter().run(bin, args, opts),
   readJson = async (f) => { try { return JSON.parse(await fs.promises.readFile(f, 'utf8')); } catch (e) { return e && e.code === 'ENOENT' ? undefined : null; } },
-  stat = (f) => fs.promises.stat(f),
+  stat = null,   // slice 1b follow (r11633 M1): a stat through the FILE DOOR with its deadline (SafeFs, the storage fact's own road) unless a suite names one
+  safeFs = null, statBoundMs = 5000,
   homeDir = null,   // slice 1b: the machine's own login's root (the hub's home — the harness's sharedHome) unless a suite names a stand-in
   log = console } = {}) {
   if (!dataDir) throw new Error('conversation-move: dataDir is required');
+  // r11633 M1: the sign-in file of a target (named or the machine's own login) is STAT'ed through the file door with its deadline,
+  // and the judge bounds it itself (a door that never answers never holds a press): ABSENT alone is «not signed in»; a deadline or
+  // any other error is its own refusal by name (sign-in-unknown), nothing begun, no row
+  let ownDoor = null;
+  const door = () => (typeof safeFs === 'function' ? safeFs() : safeFs) || ownDoor || (ownDoor = new (require('../safe-fs.js').SafeFs)({ poolSize: 1, name: 'move-door' }));
+  const viaDoor = (op, payload) => door().call(op, payload, { timeoutMs: statBoundMs });
+  const bounded = (pr) => { let t = null; return Promise.race([Promise.resolve(pr), new Promise((_, rej) => { t = setTimeout(() => rej(Object.assign(new Error('past its bound'), { code: 'ETIMEDOUT' })), statBoundMs + 250); if (t.unref) t.unref(); })]).finally(() => clearTimeout(t)); };
+  const statOf = (f) => bounded(stat ? stat(f) : viaDoor('stat', { path: f }));
+  const signedInCause = async (f) => { try { await statOf(f); return null; } catch (e) { return e && e.code === 'ENOENT' ? 'target-signed-out' : 'sign-in-unknown'; } };
   const running = new Map();   // '<backend>:<id>' → { from, to } while a move of it RUNS in this hub (a press, or the start's recovery — r11128 R1); cleared in a finally
   const stuckSaid = new Set();   // M4: a row no press can settle is said in the journal ONCE
   const nameOf = (id) => { if (id === MACHINE_LOGIN) return 'this machine\'s login'; let a = null; try { a = accounts && accounts.get(id); } catch { a = null; } return (a && a.name) || id; };
@@ -150,11 +169,15 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     if (key === 'code+unfinished') return [...(WORDS[code] ? [{ key: WORDS[code], params: P }] : []), { key: WORDS[NO_PRESS.has(code) ? 'finish-stays' : 'unfinished'], params: P }];   // r11322 F2
     if (key === 'settled-back') return [{ key: WORDS['settled-back'], params: P }, { key: WORDS.stays, params: P }];
     if (key === 'target-holds') return [{ key: WORDS['target-holds'], params: P }, { key: WORDS.stays, params: P }];
+    // r11635: the machine's own end that STANDS (a store behind a link, a home that cannot be used, no store yet) — its own sentence and «stays
+    // unfinished», never «press again» in the «this» cell either (no press clears it)
+    if (key === 'finish-held' && OWN_STANDING.has(code)) return [{ key: WORDS[code], params: P }, { key: WORDS['finish-stays'], params: P }];
     if (key === 'finish-held') return [{ key: WORDS[FINISH_WORDS[code] || 'finish-held'], params: P }];   // r11205 N3
     return [{ key: WORDS[key] || WORDS.failed, params: P }];
   };
   /** the FINISH cell «a refusal, under this» (r11177 K5): a code with its own true sentence; the codes no press clears say so (r11205 N3,
    *  r11246 D1 — the walk's refusals now reach this cell: every one of them says what stands) */
+  const OWN_STANDING = new Set(['store-link-own', 'no-root-own', 'no-store-own']);   // r11635: the own end's standing refusals (also in NO_PRESS)
   const FINISH_WORDS = { running: 'finish-running', 'side-file': 'finish-side-file', 'is-sub-agent': 'finish-sub-agent', 'different-storage': 'finish-storage',
     'index-absent': 'finish-index-absent', link: 'finish-link', 'history-folder-blocked': 'finish-history',   // r11328 (c), 5 — index-busy keeps the cell's own «press again later» (a)
     ...Object.fromEntries(['index-not-read', 'sub-agent-not-indexed', 'sub-agent-record-differs', 'sub-agent-record-unread', 'member-own-conversation', 'member-under-other', 'too-many-children', 'children-too-deep'].map((c) => [c, 'finish-members'])) };
@@ -162,14 +185,37 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
    *  never told «press again» in any cell; r11328 (a): index-not-read is now the index that STANDS unreadable — index-busy and
    *  sub-agent-list-failed are the moment's own failures and keep it; index-absent's own sentence names its press (c) */
   const UNKNOWN_WORDS = { link: 'finish-link', 'history-folder-blocked': 'finish-history' };   // r11423 R2 (b): FINISH's own sentence in its «unknown» cell
-  const NO_PRESS = new Set(['index-absent', 'index-not-read', 'link', 'store-link-from', 'store-link-to', 'history-folder-blocked', 'sub-agent-not-indexed', 'sub-agent-record-differs', 'sub-agent-record-unread', 'member-own-conversation', 'member-under-other', 'too-many-children', 'children-too-deep']);
+  const NO_PRESS = new Set(['index-absent', 'index-not-read', 'link', 'store-link-from', 'store-link-to', 'store-link-own', 'no-root-own', 'no-root-from', 'no-root-to', 'no-store-own', 'history-folder-blocked', 'sub-agent-not-indexed', 'sub-agent-record-differs', 'sub-agent-record-unread', 'member-own-conversation', 'member-under-other', 'too-many-children', 'children-too-deep']);
   /** r11423 R2 (a): the words' code of a child's answer — a store folder that is a link is named by ITS account (from or to) */
-  const wordsOf = (r) => (r && r.code === 'store-link' ? (r.end === 'to' ? 'store-link-to' : 'store-link-from') : r && r.code === 'running' ? 'program-alive' : r && r.code);
+  // r11633 A1 / A3: the words of a child's answer know BOTH ends — a refusal at the machine's own login's end says its own sentence (a store
+  // behind a link, no store yet, a home that cannot be used), and other storage between the machine's login and a named account says
+  // THE ONE SENTENCE at the second check too; in a FINISH cell (`finish`) the code stays the cell's own but for those ends' words
+  const wordsOf = (r, from = null, to = null, finish = false) => {
+    if (!r) return r;
+    const c = r.code, ownEnd = (end) => (end === 'to' ? to : from) === MACHINE_LOGIN, anyOwn = from === MACHINE_LOGIN || to === MACHINE_LOGIN;
+    if (c === 'store-link') return ownEnd(r.end) ? 'store-link-own' : r.end === 'to' ? 'store-link-to' : 'store-link-from';
+    if (c === 'no-root') return ownEnd(r.end) ? 'no-root-own' : r.end === 'to' ? 'no-root-to' : 'no-root-from';
+    if (c === 'no-store') return anyOwn ? 'no-store-own' : 'no-store';
+    if (finish) return c;
+    if (c === 'different-storage' && anyOwn) return 'storage-apart';
+    return c === 'running' ? 'program-alive' : c;
+  };
   const answerOf = (ok, code, parts, extra = {}) => ({ ok, code, said: parts.map((x) => fill(x.key, x.params)).join(' '), parts, ...extra });
   /** a refusal before the child is asked (no row written): its words and «It stays on …» */
   const refuse = (code, p = {}, extra = {}) => answerOf(false, code, partsOf('code', p, code), extra);
   const liveOf = (backend, id) => { for (const [, s] of activeSessions || []) if (s && (s.backend || 'claude') === backend && !s.host && s.backendSessionId === id) return true; return false; };
   /** a named account's root under this hub (the harness's own folder of account homes) + its mark → { root, mark } | null */
+  /** the machine's own login's home: absolute, and not the file system's root (r11633 A6) — else none (its own word, home-unknown) */
+  const homeOf = (h) => { const home = homeDir || (h && h.creds && typeof h.creds.sharedHome === 'function' ? h.creds.sharedHome() : null);
+    return typeof home === 'string' && home && path.isAbsolute(home) && path.resolve(home) !== path.parse(path.resolve(home)).root ? path.resolve(home) : null; };
+  // r11633 A1: a home reached through a link (common on shared machines) is handed to the child as its REAL folder — resolved ONCE a
+  // press through the file door with its deadline; not resolved (a deadline, an error): the home as named, and the child says why
+  const realHome = new Map();
+  async function resolveHome(backend) {
+    const home = homeOf(harnessOf(backend));
+    if (!home) return;
+    try { const r = await bounded(viaDoor('realpath', { path: home })); const real = r && typeof r.path === 'string' ? r.path : (typeof r === 'string' ? r : null); if (real && path.isAbsolute(real)) realHome.set(home, real); } catch { realHome.delete(home); }
+  }
   function rootOf(backend, accountId) {
     const h = harnessOf(backend);
     const sub = h && h.creds && h.creds.subsDirName;
@@ -177,8 +223,8 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     // slice 1b (主开发 r11393 (2)): THE OWN-ROOT ROAD — the machine's own login is a store too: its root is the hub's own home, and it
     // carries no mark (the person's own login, not a home VibeSpace made); the child judges such an end `own` (its store must stand)
     if (String(accountId || '') === MACHINE_LOGIN) {
-      const home = homeDir || (h && h.creds && typeof h.creds.sharedHome === 'function' ? h.creds.sharedHome() : null);
-      return sub && typeof home === 'string' && path.isAbsolute(home) ? { root: home, mark, own: true } : null;
+      const home = homeOf(h);
+      return sub && home ? { root: realHome.get(home) || home, mark, own: true } : null;   // r11633 A1: its REAL folder where the home is a link
     }
     if (!sub || !/^[a-z]+-[0-9a-f]{6,32}$/.test(String(accountId || ''))) return null;
     return { root: path.join(dataDir, sub, accountId), mark, own: false };
@@ -187,9 +233,8 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   async function targetCauseOf(backend, target, h) {
     if (target === MACHINE_LOGIN) {   // slice 1b: the machine's own login — signed in when its sign-in file stands (STAT'ed, never read)
       const r = rootOf(backend, target);
-      if (!r) return 'target-unknown';
-      try { await stat(path.join(r.root, h.creds.authFile)); } catch { return 'target-signed-out'; }
-      return null;
+      if (!r) return 'home-unknown';   // r11633 A5: its own word for the end it is
+      return signedInCause(path.join(r.root, h.creds.authFile));   // r11633 M1
     }
     let ta = null; try { ta = accounts && accounts.get(target); } catch { ta = null; }
     if (!ta) return 'target-unknown';
@@ -197,8 +242,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     if ((ta.backend || 'claude') !== backend) return 'target-other-kind';
     const r = rootOf(backend, target);
     if (!r) return 'target-unknown';
-    try { await stat(path.join(r.root, h.creds.authFile)); } catch { return 'target-signed-out'; }   // STAT'ed, never read
-    return null;
+    return signedInCause(path.join(r.root, h.creds.authFile));   // STAT'ed, never read — r11633 M1: through the door, bounded; absent alone is «not signed in»
   }
   /** the identities of the conversation's last wrapper (its side file) → { wrapper, cli } | { unproven } | { none } */
   async function idsOf(backend, id) {
@@ -280,6 +324,8 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     const target = String(to || '');
     const P = { from: nameOf(from), to: nameOf(target) };
     if (target === from) return refuse('same-account', P);
+    if (held && held.host) return refuse('other-machine', P);   // r11633 A2: the route carries no machine — a row another machine holds is refused here
+    if (from === MACHINE_LOGIN || target === MACHINE_LOGIN) await resolveHome(backend);   // r11633 A1
     { const cause = await targetCauseOf(backend, target, h); if (cause) return refuse(cause, P); }
     const ids = await idsOf(backend, conv);
     if (ids.unproven) return refuse('side-file-unproven', P);
@@ -287,7 +333,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     const carried = cut && cut.state === 'held' && cut.holder === from && Array.isArray(cut.set) ? cut.set : null;
     if (liveAny(backend, carried)) return refuse('member-running', P);   // D8: before the check, the row's own set
     const a = argsOf(backend, conv, from, target, ids, carried);
-    if (!a) return refuse('target-unknown', P);
+    if (!a) return refuse(from === MACHINE_LOGIN || target === MACHINE_LOGIN ? 'home-unknown' : 'target-unknown', P);   // r11633 A5
     running.set(k, { from, to: target });   // from here no new usage read of either account starts (runningWith)
     // r10992 Q3 / r11177 K9: a usage read of the SOURCE running — wait for it inside the read door's own bound FIRST, then the check: the
     // check reads the folder's index, and a read writing it at that instant would make the check refuse where the person used to wait
@@ -306,8 +352,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       const parentTitle = r && r.parent && typeof r.parent.title === 'string' && r.parent.title.trim() ? r.parent.title.trim() : '';
       // slice 1b (r11393 (a)): between the machine's own login and a named account, other storage is said in THE ONE SENTENCE the
       // switcher's line and the held note say (two named accounts apart keep the plain different-storage words)
-      const apart = r && r.code === 'different-storage' && (from === MACHINE_LOGIN || target === MACHINE_LOGIN);
-      const wordsCode = r && r.code === 'is-sub-agent' && !parentTitle ? 'is-sub-agent-untitled' : apart ? 'storage-apart' : (r ? wordsOf(r) : 'failed');
+      const wordsCode = r && r.code === 'is-sub-agent' && !parentTitle ? 'is-sub-agent-untitled' : (r ? wordsOf(r, from, target) : 'failed');
       if (o.row !== 'go') return answerOf(false, (r && r.code) || 'silent', partsOf(o.words, { ...P, parent: parentTitle }, wordsCode), { row: 'none' });
       checked = r && Array.isArray(r.ids) ? r.ids : []; }
     if (liveAny(backend, checked)) return refuse('member-running', P);   // D8: the members the check found, before the row
@@ -325,7 +370,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     if (landed) log.log(`[conversation-move] ${backend}:${conv}: moved ${from} → ${target}`);
     else if (done.row === 'moving') log.warn(`[conversation-move] ${backend}:${conv}: the move ${from} → ${target} is not finished (${r ? `${r.code}: ${r.said}` : 'no answer'}) — it stays «moving»; the next press settles it`);
     // r11246 D8: the child's gate on a stopped row («running») names what runs — its last program, still alive
-    return answerOf(landed, landed ? 'moved' : done.words === 'settled-meanwhile' ? 'settled-meanwhile' : done.row === 'moving' ? 'unfinished' : (r && r.code) || 'failed', partsOf(done.words, { ...P, on: done.on ? nameOf(done.on) : '' }, wordsOf(r)), { from, to: landed ? target : from, row: done.row });
+    return answerOf(landed, landed ? 'moved' : done.words === 'settled-meanwhile' ? 'settled-meanwhile' : done.row === 'moving' ? 'unfinished' : (r && r.code) || 'failed', partsOf(done.words, { ...P, on: done.on ? nameOf(done.on) : '' }, wordsOf(r, from, target)), { from, to: landed ? target : from, row: done.row });   // r11633 A3: the second check says the one sentence too
   }
 
   /** r11084 / r11128 — A CUT MOVE SETTLED BY THE PERSON's NEXT PRESS (or the start's recovery): the child's FINISH by the ROW's OWN direction (a
@@ -334,6 +379,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     const P = { from: nameOf(row.from), to: nameOf(row.to), named: nameOf(named) };
     // round w50fef4e6: «settled first» is said only where this FINISH settled it — landed, or went back
     const first = named && named !== row.to ? [{ key: WORDS['finished-first'], params: P }] : [];
+    if (row.from === MACHINE_LOGIN || row.to === MACHINE_LOGIN) await resolveHome(backend);   // r11633 A1
     const a = argsOf(backend, conv, row.from, row.to, { wrapper: row.wrapper, cli: row.cli }, row.set);   // r11246 D2: the last landing's set (beginMove kept it)
     if (!a) { await CH.sayMoving(backend, conv, 'an account of the move is gone'); return answerOf(false, 'unfinished', [{ key: WORDS.unfinished, params: P }], { settled: true, row: 'moving' }); }
     // r11423 R1: FINISH NEVER MOVES A MEMBER IT HAS NOT TESTED LIVE — a row 2.369.442 wrote names no checked members: FINISH's own check
@@ -345,7 +391,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       if (!p.ok) {
         const o0 = outcomeOf('FINISH', p);
         const { o: done0 } = await apply(CH, backend, conv, o0, p, row.to);
-        return answerOf(false, done0.words === 'settled-meanwhile' ? 'settled-meanwhile' : done0.row === 'back' ? (o0.words === 'settled-back' ? 'settled-back' : p.code || 'failed') : done0.words === 'stuck' ? 'stuck' : 'unfinished', /* the same codes as the FINISH's own (another writer may settle it meanwhile) */ [...(done0.row === 'back' ? first : []), ...partsOf(done0.words, { ...P, on: done0.on ? nameOf(done0.on) : '' }, p.code === 'store-link' ? wordsOf(p) : p.code)], { settled: true, from: row.from, to: row.from, row: done0.row });
+        return answerOf(false, done0.words === 'settled-meanwhile' ? 'settled-meanwhile' : done0.row === 'back' ? (o0.words === 'settled-back' ? 'settled-back' : p.code || 'failed') : done0.words === 'stuck' ? 'stuck' : 'unfinished', /* the same codes as the FINISH's own (another writer may settle it meanwhile) */ [...(done0.row === 'back' ? first : []), ...partsOf(done0.words, { ...P, on: done0.on ? nameOf(done0.on) : '' }, wordsOf(p, row.from, row.to, true))], { settled: true, from: row.from, to: row.from, row: done0.row });
       }
       planned = Array.isArray(p.ids) ? p.ids : [];
     }
@@ -358,7 +404,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     else if (done.row === 'back') log.log(`[conversation-move] ${key}: the cut move ${row.from} → ${row.to} went back (${r ? r.code : 'no answer'})`);
     else if (done.words === 'stuck' && !stuckSaid.has(key)) { stuckSaid.add(key); log.warn(`[conversation-move] ${key}: ${row.from} and ${row.to} each hold part of it as two copies — VibeSpace moves neither copy, and no press settles it while both stand (${JSON.stringify((r && r.where) || {})})`); }
     const code = landed ? 'moved' : done.words === 'settled-meanwhile' ? 'settled-meanwhile' : done.row === 'back' ? (o.words === 'settled-back' ? 'settled-back' : (r && r.code) || 'failed') : done.words === 'stuck' ? 'stuck' : 'unfinished';
-    return answerOf(landed, code, [...(landed || done.row === 'back' ? first : []), ...partsOf(done.words, { ...P, on: done.on ? nameOf(done.on) : '' }, r && r.code === 'store-link' ? wordsOf(r) : r && r.code)], { settled: true, from: row.from, to: landed ? row.to : row.from, row: done.row });
+    return answerOf(landed, code, [...(landed || done.row === 'back' ? first : []), ...partsOf(done.words, { ...P, on: done.on ? nameOf(done.on) : '' }, r ? wordsOf(r, row.from, row.to, true) : r && r.code)], { settled: true, from: row.from, to: landed ? row.to : row.from, row: done.row });
   }
 
   /** THE START's RECOVERY (memo unit 7 (7), r11128 R1): every 'moving' row, settled as a press settles it, under the same in-memory mark */

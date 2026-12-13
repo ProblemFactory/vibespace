@@ -1814,7 +1814,9 @@ export function installSessionLifecycle(App, ctx = {}) {
         const r = await fetchJson('/api/accounts/conversation-move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backend, id: backendSessionId, to: acctVal }) });
         // r11128 R3: no answer (the hub went away mid-press) is «not known», never «did not happen» — the list's row says where it stands
         if (!r) { showToast(t('The hub did not answer, so whether it moved is not known — look at the conversation\'s account in the list.'), { type: 'error' }); this.sidebar?.refresh?.(); return; }
-        const said = Array.isArray(r.parts) && r.parts.length ? r.parts.map((x) => t(x.key, x.params || {})).join(' ') : (r.said || r.error || t('The move did not happen.'));
+        // r11633 A4: the machine login's NAME rides the judge's sentence as a parameter — said in the person's language here
+        const nameIn = (v) => (v === "this machine's login" ? t("this machine's login") : v);
+        const said = Array.isArray(r.parts) && r.parts.length ? r.parts.map((x) => t(x.key, Object.fromEntries(Object.entries(x.params || {}).map(([k, v]) => [k, nameIn(v)])))).join(' ') : (r.said || r.error || t('The move did not happen.'));
         showToast(said, r.ok ? {} : { type: 'error' });
         this.sidebar?.refresh?.();
         return;
