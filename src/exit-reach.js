@@ -42,6 +42,7 @@
  */
 const R = require('./window-reach.js');
 const GM = require('./grant-model.js');   // PURE → PURE: THE grant model (lane grants-unify)
+const MN = require('./machine-name.js');   // PURE → PURE: THE rule of a machine's name — the resolver reads a name as a person does (the rename's second follow, r11573 H5)
 const { sessionKeyOf, callerKeys, normPrincipal, principalKey, principalsNow } = R;
 
 const GRANTS = Object.freeze(['use', 'run']);
@@ -740,8 +741,13 @@ function resolveMachine(ref, hosts) {
     return refuse('ambiguous', { error: `more than one exit machine — name one: ${all.map(nameOf).join(', ')}` });
   }
   const r = String(ref).toLowerCase();
-  let m = all.find((h) => h.id === ref) || all.find((h) => nameOf(h).toLowerCase() === r);
-  if (m) return { ok: true, host: m };
+  const byId = all.find((h) => h.id === ref);
+  if (byId) return { ok: true, host: byId };
+  // the machine rename's second follow (主开发 r11573 H5): a CURRENT name is matched as a person reads it (src/machine-name.js nameKeyOf:
+  // folded, without case) — two machines whose names a person cannot tell apart are refused «ambiguous» naming both, never the first listed
+  const named = all.filter((h) => MN.nameKeyOf(nameOf(h)) === MN.nameKeyOf(ref));
+  if (named.length === 1) return { ok: true, host: named[0] };
+  if (named.length > 1) return refuse('ambiguous', { error: `"${String(ref).slice(0, 60)}" names ${named.length} machines a person cannot tell apart — name one by its id: ${named.map((h) => `${nameOf(h)} (${h.id})`).join(', ')}` });
   // the machine rename (主开发 r11346 U2; its follow G1, r11541): an exact FORMER name is refused BY NAME with the new one BEFORE the
   // part match — an old name that is a part of another machine's name never reaches that other machine (a machine that TAKES the
   // old name later holds it as its current name: the exact match above wins, and its former holder dropped it at that rename)
@@ -755,9 +761,9 @@ function resolveMachine(ref, hosts) {
 }
 /** the machine rename (U2): EVERY machine whose former names hold `ref` exactly (case-insensitive) */
 function formerHoldersOf(ref, hosts) {
-  const r = String(ref == null ? '' : ref).toLowerCase();
+  const r = MN.nameKeyOf(ref);   // (the second follow: folded, as a current name is)
   if (!r) return [];
-  return (Array.isArray(hosts) ? hosts : []).filter((h) => h && h.id && Array.isArray(h.renamedFrom) && h.renamedFrom.some((f) => f && String(f.name || '').toLowerCase() === r));
+  return (Array.isArray(hosts) ? hosts : []).filter((h) => h && h.id && Array.isArray(h.renamedFrom) && h.renamedFrom.some((f) => f && MN.nameKeyOf(f.name) === r));
 }
 /** the machine rename (U2): the ONE machine whose former names hold `ref` (case-insensitive), or null — several ⇒ null */
 function renamedFrom(ref, hosts) { const hit = formerHoldersOf(ref, hosts); return hit.length === 1 ? hit[0] : null; }
@@ -913,7 +919,7 @@ function migrateExitAccess(h, { now = Date.now() } = {}) {
   return { kind: on ? 'converted' : 'defaulted', exit: { use: { mode }, run: { mode, ask: false }, updatedAt: Number(now) || Date.now(), updatedBy: 'migration' } };
 }
 
-module.exports = { renamedFrom,
+module.exports = { renamedFrom, formerHoldersOf,
   agentVersionOf, reinstallStep,
   GRANTS, MODES, HUB_MODES, WHO_MAX, REFUSALS, EXIT_RUN_TIMEOUT_MS, ASK_TTL_MS, CMD_MAX, LAST_RUN_CMD_MAX, ASK_STATES, WAY_OUT,
   OUTPUT_HEAD_BYTES, RUNS_DEFAULT, RUNS_MAX, RUN_SHELL_CAP, CMD_FOLD_LINES, CMD_FOLD_CHARS,

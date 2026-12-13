@@ -32,6 +32,17 @@ import * as MN from '../machine-name.js'; // the machine rename's follow (主开
 import * as MW from '../mount-error-words.js'; // B-af94: a mount's words BY CODE (the hub's one table) — worded here in the reader's language
 import { personChange } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { coalesce, singleFlight, patchLastRunRow, rowsByHost, noteLastRun, overlayLastRuns, slowNote, patchHostFace } from './mounts-live.js'; // B-a31a: the panel under a burst — a row patch, one refresh at a time
+/** THE MACHINE RENAME's follows (主开发 r11541 G2 / G7, r11573 H2): a refusal of THE name rule (src/machine-name.js) in the person's words —
+ *  the rename dialog and the Add machine dialog say the same */
+function nameRefusalWords(bad) {
+  return ({
+    'host-name-empty': tr('Give the machine a name'),
+    'host-name-long': tr('A machine’s name is at most 60 characters'),
+    'host-name-bad': tr('A machine’s name holds no control character'),
+    'host-name-hidden': tr('A machine’s name holds no character a person cannot see ({codes})', { codes: (bad.named || bad.codes || []).join(', ') }),
+    'host-name-path': tr('A machine’s name holds no slash, back slash or tilde'),
+  })[bad && bad.code] || (bad && bad.words) || '';
+}
 /** B-af94: a mount's words in the reader's language — the hub's CODE + params (src/mount-error-words.js: a cloud row, a pull
  *  row — B-fcc7 not empty, B-844b / B-6c4f a folder in use or nested —, every machine-mount refusal) through t(); the hub's
  *  English for a code this page does not know (its sentence, a tool's own text). */
@@ -1272,14 +1283,7 @@ export function installSidebarMounts(Sidebar) {
       const isDial = h.transport === 'dial';
       const others = (this._hostsData?.hosts || []).filter((x) => x && x.id !== h.id);   // (captured before the dialog opens — the approval census' rule)
       const takenWords = (n) => tr('A machine named “{name}” already exists — pick another name.', { name: n });
-      // its follow G2 / G7 (主开发 r11541): THE one rule the store asks (src/machine-name.js), said in the person's words
-      const refusalWords = (bad) => ({
-        'host-name-empty': tr('Give the machine a name'),
-        'host-name-long': tr('A machine’s name is at most 60 characters'),
-        'host-name-bad': tr('A machine’s name holds no control character'),
-        'host-name-hidden': tr('A machine’s name holds no character a person cannot see ({codes})', { codes: (bad.codes || []).join(', ') }),
-        'host-name-path': tr('A machine’s name holds no slash, back slash or tilde'),
-      })[bad.code] || bad.words;
+      const refusalWords = nameRefusalWords;   // its follow G2 / G7: THE one rule the store asks, in the person's words (shared with the Add dialog)
       const name = await showInputDialog({
         title: tr('Rename “{name}”', { name: h.name || h.id }),
         label: isDial && h.deviceId ? tr('Name (the device keeps its pairing id “{id}”)', { id: h.deviceId }) : tr('Name'),
@@ -1291,7 +1295,7 @@ export function installSidebarMounts(Sidebar) {
           return holder ? takenWords(holder.name) : '';
         },
         // its follow G3: a FORMER name another machine kept is the person's choice — SAID (only then), never refused
-        note: (v) => { if (MN.nameRefusal(v) || MN.takenBy(v, others)) return ''; const was = MN.formerHolderOf(v, others); return was ? tr('“{name}” is a former name of “{machine}” — it becomes this machine’s name', { name: String(v).trim(), machine: was.name || was.id }) : ''; },
+        note: (v) => { const was = MN.formerNoteOf(v, others); return was ? tr('“{name}” is a former name of “{machine}” — it becomes this machine’s name', { name: String(v).trim(), machine: was.name || was.id }) : ''; },
       });
       if (name == null) return;
       try {
@@ -2150,6 +2154,8 @@ export function installSidebarMounts(Sidebar) {
         // what was pasted (+ the localized reason) instead of dead-ending the
         // whole Add-machine flow. The passphrase is only ever sent with the
         // attempt that needs it — never stored client-side beyond this loop.
+        // the rename's second follow H2 (主开发 r11573): THE name rule, asked here as the rename dialog asks it (an empty name is the address's)
+        { const bad = v.name ? MN.nameRefusal(v.name) : null; if (bad && bad.code !== 'host-name-long') throw new Error(nameRefusalWords(bad)); }
         let r;
         for (;;) {
           try {
@@ -2161,6 +2167,7 @@ export function installSidebarMounts(Sidebar) {
           } catch (e) {
             // the server names its refusal by code; the words are the page's (lane ui-language, the walk's machines-12)
             if (e.code === 'host-name-taken') throw new Error(tr('A machine named “{name}” already exists — pick another name.', { name: v.name }));
+            { const bad = MN.nameRefusal(v.name); if (bad && bad.code === e.code) throw new Error(nameRefusalWords(bad)); }   // the rename's second follow H2: the name rule's refusals in the person's words
             if (e && e.code === 'host-name-taken') e.door = this._hostRowDoor(v.name, close); // lane ui-needs-a-button (machines-12)
             // B-2ca0 follow-up: the record verdict's own refusals, worded (the hub's English is for logs and other callers)
             if (e && e.code === 'port-form') throw new Error(tr('The port is a whole number from 1 to 65535.'));

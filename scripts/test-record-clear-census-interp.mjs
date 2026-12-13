@@ -788,6 +788,7 @@ const I_RECV = {
   'src/server/host-key-watch.js|w': ['host', 'the host-key item\'s words — a machine name and the fingerprint it showed (itemOf), the machine\'s own record (lane lg-remote-hardening)'],
   'src/server/pairing-word-watch.js|w': ['host', 'the spent pairing word\'s item words — a machine name and the key the refused agent showed (itemOf), the machine\'s own record (lane lg-remote-hardening, B-7f0b)'],
   'src/dial-facts.js|exact': ['host', 'the paired machine\'s own name in the already_paired refusal (the machine rename, U2)'],
+  'src/dial-facts.js|holder': ['host', 'the machine whose name a new pairing\'s device id twins, named in the name_taken refusal (the machine rename\'s second follow, r11573 H3)'],
   'src/lib/sidebar-mounts.js|r': ['host', 'the machine\'s new name in the rename\'s own toast (the machine rename, U2)'],
   'src/lib/sidebar-mounts.js|holder': ['host', 'the machine rename\'s follow (G2, r11541): the machine whose name a typed one folds to, named in the rename dialog\'s taken line'],
   'src/lib/sidebar-mounts.js|was': ['host', 'the machine rename\'s follow (G3, r11541): the machine that kept a typed name as a former name, named in the rename dialog\'s note line'],

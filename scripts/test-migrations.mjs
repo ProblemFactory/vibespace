@@ -5164,9 +5164,9 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
     ok(g81.atStart.includes('host-s::dev/box: /x') && g81.turned === 2 && JSON.stringify(g81.shown) === JSON.stringify(['host-s::/x', 'host-s::/y']) && JSON.stringify(g81.folders) === JSON.stringify(g81.shown) && g81.facts[slotS('host-s::/x')] === tF && !g81.facts[slotS('host-s::dev/box: /x')],
       'G8 (1): the start\'s read (no machines list yet) keeps a key whose name the rule cannot strip; once the list is KNOWN it is turned ONCE MORE by the exact name — in memory and on disk, the item KEEPING its fact', g81);
     ok(!g81.afterOp.includes('host-s::/y'), 'G8 (2): an OLD page\'s un-archive in the old form is turned by the same name reader — it meets the stored key (the folder is un-archived)', g81.afterOp);
-    const TURN = '  router.turnFolderSetsByNames = () => {\n';
+    const TURN = '  router.turnFolderSetsByNames = ({ atStart = true } = {}) => {\n';
     ok(PSRC.split(TURN).length === 2, 'CONTROL scope: the turn once the list is known is present once');
-    const g81r = await g8(MUP.load('src/routes/persistence.js', anchored(PSRC, TURN, '  router.turnFolderSetsByNamesGone = () => {\n', 'no turn when the list is known'), 'g8-noturn'), 'noturn', 'turn');
+    const g81r = await g8(MUP.load('src/routes/persistence.js', anchored(PSRC, TURN, '  router.turnFolderSetsByNamesGone = ({ atStart = true } = {}) => {\n', 'no turn when the list is known'), 'g8-noturn'), 'noturn', 'turn');
     ok(g81r.shown.includes('host-s::dev/box: /x'), 'RED (a copy without the turn): the key keeps its old form until a write — the leg above goes red', g81r);
     const NAMEOF = '    const r = UO.parseRequest(batches, { nameOf: hostNameOf });';
     ok(PSRC.split(NAMEOF).length === 2, 'CONTROL scope: the ops door hands its name reader once');
@@ -5179,6 +5179,28 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
     ok(PSRC.split(MOVE).length === 2, 'CONTROL scope: the write\'s fact move is present once');
     const g83r = await g8(MUP.load('src/routes/persistence.js', anchored(PSRC, MOVE, '    if (false) UO.moveFolderFacts(draft, turned);', 'no fact move at the write'), 'g8-nomove'), 'nomove', 'write');
     ok(!g83r.facts[slotS('host-s::/x')], 'RED (a copy without the move): the turned key has no fact (its act lost) — the leg above goes red', g83r.facts);
+    // ITS SECOND FOLLOW (主开发 r11573 H4): a turn by names that runs LATE (the machines list held at the start, read later) is the STORE
+    // WRITER's — nothing synchronous on the loop after the start (RED: a copy that writes it at the call)
+    const late = async (P, tag) => {
+      const r = mkRoot('h4-' + tag);
+      fs.writeFileSync(usOf(r), JSON.stringify({ stateVersion: 2, starredSessions: [], archivedSessions: [], archivedFolders: ['host-s::dev/box: /x'], customNames: {}, stateFacts: { [slotS('host-s::dev/box: /x')]: tF } }));
+      fs.writeFileSync(path.join(r, 'data', 'migrations.json'), JSON.stringify({ applied: { [ID]: 1 } }));
+      let known = false; const hostsStub = { nameOf: (id) => (known && id === 'host-s' ? 'dev/box' : null) };
+      P.setup({ dataDir: path.join(r, 'data'), wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => hostsStub });
+      known = true;   // the held machines list reads, long after the start
+      const n = P.router.turnFolderSetsByNames({ atStart: false });
+      const atCall = readUs(r).archivedFolders.slice();
+      await new Promise((res2) => setTimeout(res2, 300));
+      const after = readUs(r);
+      return { n, atCall, landed: after.archivedFolders, fact: (after.stateFacts || {})[slotS('host-s::/x')] === tF };
+    };
+    const h4 = await late(MUP.load('src/routes/persistence.js', PSRC, 'h4-real', { same: true }), 'real');
+    ok(h4.n === 1 && JSON.stringify(h4.atCall) === JSON.stringify(['host-s::dev/box: /x']) && JSON.stringify(h4.landed) === JSON.stringify(['host-s::/x']) && h4.fact,
+      'H4: a LATE turn by names hands its rewrite to the store writer (the file is untouched when the call returns) and it lands — the item keeping its fact', h4);
+    const LATE = '    if (!atStart) {\n';
+    ok(PSRC.split(LATE).length === 2, 'CONTROL scope: the late road is present once');
+    const h4r = await late(MUP.load('src/routes/persistence.js', anchored(PSRC, LATE, '    if (false) {\n', 'the late turn written at the call'), 'h4-atcall'), 'atcall');
+    ok(JSON.stringify(h4r.atCall) === JSON.stringify(['host-s::/x']), 'RED (a copy writing the late turn at the call): the file is rewritten ON THE LOOP inside the call — the leg above goes red', h4r);
   } catch (e) { ok(false, `U1 2026-12-folder-set-keys: the legs could not run (${(e && e.stack) || e})`); }
 }
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);

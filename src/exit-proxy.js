@@ -39,6 +39,7 @@ const DOOR = require('./mount-door'); // B-afc4: the blocked-path door — asked
 const crypto = require('crypto');
 const os = require('os');
 const E = require('./exit-reach.js');
+const MN = require('./machine-name.js');   // the machine rename's second follow (r11573 H6): a machine named as the resolver reads a name
 // 主开发 r8967 (2): AN OPEN CONNECTION NEVER GETS MORE THAN A NEW ASK IN THE SAME STATE WOULD GET. A holder kept only because its Task
 // Group membership is still being READ (B-55dc: a moved cwd's realpath with no fact yet) is kept at most UNREAD_HOLD_MS after the re-judge
 // that first found it unread — the 60 s a waiting ask gets — and is then WITHDRAWN by its own reason (its folder could not be read); while
@@ -389,7 +390,16 @@ class ExitProxyManager {
     // its follow (主开发 r11541 G1 / G10): an EXACT former name of one machine is read as that machine's id ALONE — never a part match
     // into another machine's lines (the resolver's order: current exact, then former exact, then the part match)
     let refId = null, byFormer = false;
-    if (ref) { const all = this._hosts(); const hit = all.find((h) => h && h.id === machine) || all.find((h) => h && String(h.name || '').toLowerCase() === ref); const was = hit ? null : E.renamedFrom(machine, all); refId = hit ? hit.id : was ? was.id : null; byFormer = !!was; }   // the store's ONE list read here (_hosts: a held list reads as none — the name-substring road stays)
+    if (ref) {   // the store's ONE list read here (_hosts: a held list reads as none)
+      const all = this._hosts(), byId = all.find((h) => h && h.id === machine) || null;
+      // its second follow (主开发 r11573 H6): read as the resolver reads — a current name folded; two machines a person cannot tell apart,
+      // or an exact former name two machines held, answer «ambiguous» naming them (never a part match into either's lines)
+      const named = byId ? [] : all.filter((h) => h && MN.nameKeyOf(h.name) === MN.nameKeyOf(machine)), held = byId || named.length ? [] : E.formerHoldersOf(machine, all);
+      const two = named.length > 1 ? named : held.length > 1 ? held : null;
+      if (two) throw namedError('ambiguous', `"${String(machine).slice(0, 60)}" ${named.length > 1 ? 'names' : 'is a former name of'} ${two.length} machines — name one by its id: ${two.map((h) => `${h.name || h.id} (${h.id})`).join(', ')}`);
+      const hit = byId || named[0] || null, was = hit ? null : held[0] || null;
+      refId = hit ? hit.id : was ? was.id : null; byFormer = !!was;
+    }
     const out = [];
     // verify r1 F2: the predicate rides INTO the tail read — a quiet machine's (or conversation's) rows are found behind
     // another machine's storm (the old 2 MiB window held ~240 lines of 8 KiB heads: the owner's list of B read 0 of 1)

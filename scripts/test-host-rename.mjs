@@ -219,7 +219,7 @@ console.log('— ④ the page: the pencil, the house dialog, every page on any t
   const SM = read('src/lib/sidebar-mounts.js');
   ok(SM.includes("ibtn(MI.pencil, isDial ? tr('Rename this device') : tr('Rename machine'), () => { this._renameHost(h); }),") && /async _renameHost\(h\) \{[\s\S]{0,1400}showInputDialog\(\{[\s\S]{0,900}validate: \(v\) =>/.test(SM) && SM.includes("api(`/api/hosts/${encodeURIComponent(h.id)}`, { method: 'PATCH', body: JSON.stringify({ name }) })"),
     'U2: the machine row\'s pencil opens the house one-field dialog (no native prompt), its validate refusing inline, and calls the ONE door');
-  ok(SM.includes("import * as MN from '../machine-name.js';") && SM.includes('const bad = MN.nameRefusal(v);') && SM.includes('const holder = MN.takenBy(v, others);') && SM.includes('const was = MN.formerHolderOf(v, others);') && /note: \(v\) => \{ if \(MN\.nameRefusal\(v\) \|\| MN\.takenBy\(v, others\)\) return '';/.test(SM),
+  ok(SM.includes("import * as MN from '../machine-name.js';") && SM.includes('const bad = MN.nameRefusal(v);') && SM.includes('const holder = MN.takenBy(v, others);') && SM.includes('note: (v) => { const was = MN.formerNoteOf(v, others);') && SM.includes('const refusalWords = nameRefusalWords;'),
     'G2 / G3 / G7: the dialog asks THE rule the store asks (src/machine-name.js — folded taken, hidden characters, no slash / back slash / tilde), and says whose former name it is in its own line (a note: OK stays)');
   const UT = read('src/lib/utils.js');
   ok(/note = null, kind = 'form'/.test(UT) && UT.includes("hint.setAttribute('role', 'status');") && UT.includes("body.appendChild(hint); input.addEventListener('input', noteNow); noteNow();"), 'G3: the house dialog\'s note line is said as the person types and refuses nothing (role status — the error line stays role alert)');
@@ -282,11 +282,33 @@ console.log('— ⑤ a WINDOWS machine renamed keeps its marks; NO name holds a 
     'G7: the rename refuses a name holding a slash, a back slash or a tilde by name (host-name-path), nothing changed');
   ok(codeOf(() => hm.add({ name: 'dev/box', user: 'u', host: 'd.local', port: 22 })) === 'host-name-path' && codeOf(() => hm.add({ name: 'L\u202eab', user: 'u', host: 'l.local', port: 22 })) === 'host-name-hidden' && codeOf(() => hm.add({ name: 'WIN BOX', user: 'u', host: 'w2.local', port: 22 })) === 'host-name-taken' && hm.list().length === 1,
     'G7 / G2: the ADD takes the same rule (its older gap: such a name came in here) — a slash, a direction override, a name taken in another case: refused by name, nothing added');
+  // ITS SECOND FOLLOW (主开发 r11573 H1, the MUST): a bundle's record is an EXISTING record — imported WHOLE with its name, said once by id and name
   const imp = storeOf(HostManager);
   const ir = imp.importBundle({ hosts: [{ id: 'host-aa11', name: 'dev/box', user: 'u', host: 'x.local', port: 22 }, { id: 'host-bb22', name: 'Good', user: 'u', host: 'g.local', port: 22, renamedFrom: [{ name: 'Older', at: 5 }, { name: 'a/b', at: 6 }, 'junk', { name: 7 }] }, { id: 'host-cc33', name: 'B\u2066x', user: 'u', host: 'h.local', port: 22 }] });
-  const ih = imp.list();
-  ok(ih.length === 1 && ih[0].id === 'host-bb22' && ir.warnings.some((x) => /host-aa11: skipped — .*slash/.test(x)) && ir.warnings.some((x) => /host-cc33: skipped — .*cannot see/.test(x)) && JSON.stringify(ih[0].renamedFrom) === JSON.stringify([{ name: 'Older', at: 5 }]),
-    'G7 / G10: a config IMPORT skips a record whose name the rule refuses (said by its id); the former names ride the record and are read as this hub keeps them', { warnings: ir.warnings, hosts: ih });
+  const ih = imp.list(), byIdI = (id) => ih.find((h) => h.id === id);
+  ok(ih.length === 3 && byIdI('host-aa11').name === 'dev/box' && byIdI('host-aa11').host === 'x.local' && byIdI('host-cc33').name === 'B\u2066x' && ir.warnings.some((x) => /"dev\/box" \(host-aa11\) is imported with its name — .*slash.*no NEW machine takes such a name: rename it/.test(x)) && ir.warnings.some((x) => /"B⟦U\+2066⟧x" \(host-cc33\) is imported with its name — .*cannot see/.test(x)) && JSON.stringify(byIdI('host-bb22').renamedFrom) === JSON.stringify([{ name: 'Older', at: 5 }]),
+    'H1 (the MUST): a config IMPORT keeps a record whose name the rule now refuses — whole, its name unchanged, SAID once by its id and its name (a hidden character spelled visibly) with the way to rename it; G10: the former names ride the record, read as this hub keeps them', { warnings: ir.warnings, hosts: ih.map((h) => [h.id, h.name]) });
+  // the SAME hub: export, then import — the machine stands, nothing is judged removed (RED: the tip's skip, in a copy)
+  const sameLife = async (HM) => {
+    const st = storeOf(HM); const lid = st.add({ name: 'lab', user: 'u', host: 'lab.local', port: 22 });
+    st._state.hosts.find((x) => x.id === lid).name = 'lab/gpu';   // a record from before: the older add took such a name
+    const removed = []; const real = st._noteRemoved.bind(st); st._noteRemoved = (id) => { removed.push(id); return real(id); };
+    const w = st.importBundle(JSON.parse(JSON.stringify(st.exportBundle()))).warnings;
+    const rec = st._state.hosts.find((x) => x.id === lid);
+    return { kept: !!rec && rec.name === 'lab/gpu' && rec.host === 'lab.local', removed: removed.includes(lid), said: w.some((x) => x.includes(`"lab/gpu" (${lid}) is imported with its name`)) };
+  };
+  const sl = await sameLife(HostManager);
+  ok(sl.kept && !sl.removed && sl.said, 'H1: on the SAME hub an export then an import keeps the machine (its address with it) — nothing is judged removed, the warning said', sl);
+  const KEEP_LINE = HOSTS_SRC.split('\n').find((l) => l.includes('is imported with its name')) + '\n';
+  ok(HOSTS_SRC.split(KEEP_LINE).length === 2, 'CONTROL scope: the import\'s keep of such a record is present once');
+  const SKIP_LINE = "      { const bad = typeof rec.name === 'string' ? MN.nameRefusal(rec.name) : null; if (bad && bad.code !== 'host-name-empty' && bad.code !== 'host-name-long') { warnings.push(`the machine ${rec.id}: skipped — ${bad.words}`); continue; } }\n";
+  const slr = await sameLife(require(MC.write('src/hosts.js', anchored(HOSTS_SRC, KEEP_LINE, SKIP_LINE, 'the import skips the record (the first follow\'s form)'), 'import-skip')).HostManager);   // stale-pins: kept — the RED copy restores the first follow's skip
+  ok(!slr.kept && slr.removed, 'RED (a copy with the first follow\'s skip): the machine is gone and judged REMOVED — the legs above go red', slr);
+  // H5: twins in a bundle — all kept, SAID together; the resolver answers «ambiguous»
+  const tw = storeOf(HostManager);
+  const tr5 = tw.importBundle({ hosts: [{ id: 'host-dd44', name: 'box', user: 'u', host: 'b1.local', port: 22 }, { id: 'host-ee55', name: 'Box', user: 'u', host: 'b2.local', port: 22 }] });
+  ok(tw.list().length === 2 && tr5.warnings.some((x) => /cannot tell apart: "box" \(host-dd44\), "Box" \(host-ee55\) — all kept; an agent naming one is answered «ambiguous»/.test(x)) && require(path.join(REPO, 'src/exit-reach.js')).resolveMachine('BOX', tw.list()).code === 'ambiguous',
+    'H5: a bundle\'s twins (case, folding) are all kept and SAID in one warning; an agent naming one is answered «ambiguous», never the first listed', tr5.warnings);
   const ex = storeOf(HostManager); const ea = ex.add({ name: 'Was', user: 'u', host: 'e.local', port: 22 }); ex.renameMachine(ea, 'Is');
   ok(ex.exportBundle().hosts.find((h) => h.id === ea).renamedFrom[0].name === 'Was', 'G10: a config EXPORT hands the record whole — its former names with it');
   // G8's case: a record that ALREADY carries such a name (from before the doors refused one) keeps its folders' keys where the name is known
@@ -294,6 +316,65 @@ console.log('— ⑤ a WINDOWS machine renamed keeps its marks; NO name holds a 
   ok(ks.archived === k1.archived && kt.archived === k1.archived && ks.fold === k1.fold && kt.fold === k1.fold, 'U2 / G8: a record that already carries such a name keeps its folders\' keys wherever its name is known (the exact name comes off)', { ks, kt });
   ok(UO.parseRequest([{ batch: 'pgpage:9', age: 0, ops: [{ key: 'archivedFolders', item: `${w}::dev/box: /x`, value: false }] }], { nameOf: (id) => (id === w ? 'dev/box' : null) }).list[0].ops[0].item === `${w}::/x`,
     'G8: the ops door turns an old page\'s item by the same name reader the read uses');
+}
+
+console.log('— ⑥ its SECOND follow (主开发 r11573 H2–H8): the pairing door, the runs filter, the words, the note and the retitle in behaviour —');
+{
+  // H3: the PAIRING door — a new device whose id another machine's NAME holds (case, width) is refused naming that machine and the way on
+  const DF = require(path.join(REPO, 'src/dial-facts.js')), DF_SRC = read('src/dial-facts.js');
+  const pv = DF.pairRequestVerdict({ deviceId: 'macbook', expect: 'new', hosts: [{ id: 'host-1111', name: 'MacBook', transport: 'ssh' }] });
+  const pw = DF.pairRequestVerdict({ deviceId: 'macbook', expect: 'new', hosts: [{ id: 'host-2222', name: 'ＭａｃＢｏｏｋ', transport: 'ssh' }] });
+  ok(pv.ok === false && pv.code === 'name_taken' && pv.holder.id === 'host-1111' && /the machine "MacBook" \(host-1111\) in another case/.test(pv.error) && /rename "MacBook" \(the pencil on its row\), then pair this device/.test(pv.error) && pw.code === 'name_taken',
+    'H3: a pairing whose device id another machine\'s NAME holds in another case (or width) is refused — the words NAME the holder and the way on (rename it, then pair)', pv);
+  ok(DF.pairRequestVerdict({ deviceId: 'pi4', expect: 'existing', hosts: [{ id: 'host-dial-pi4', name: 'pi4', deviceId: 'pi4', transport: 'dial' }] }).ok === true && DF.pairRequestVerdict({ deviceId: 'Pi4', expect: 'new', hosts: [{ id: 'host-dial-pi4', name: 'pi4', deviceId: 'pi4', transport: 'dial' }] }).code === 'name_case_taken',
+    'H3: a re-pair of the device itself is no twin; a paired device\'s case twin keeps its own refusal (name_case_taken)');
+  ok(DF_SRC.includes("const fold = (x) => String(x == null ? '' : x).normalize('NFKC').toLowerCase().trim();") && MN_SRC.includes("function nameKeyOf(name) { return String(name == null ? '' : name).normalize('NFKC').toLowerCase().trim(); }"),
+    'H3: the pairing verdict folds a name as THE rule does (dial-facts imports nothing: its spelling pinned beside nameKeyOf)');
+  const hp = storeOf(HostManager); const pa = hp.add({ name: 'pi4', user: 'u', host: 'p.local', port: 22 }); hp.renameMachine(pa, 'Lab');
+  hp.setDialToken('pi4', 'c'.repeat(64));
+  ok(!(hp.get(pa).renamedFrom || []).some((f) => MN.nameKeyOf(f.name) === 'pi4') && !!hp.findByDeviceId('pi4'), 'H3: a PAIRING takes a former name from its old holder too (G3 at every door)', hp.get(pa).renamedFrom);
+  // H6: the runs filter answers «ambiguous» as the resolver does — an exact former name two machines held, two current names alike
+  const { ExitProxyManager } = require(path.join(REPO, 'src/exit-proxy.js'));
+  const GS = require(path.join(REPO, 'src/server/grants-store.js'));
+  const gdir = path.join(ROOT, 'grants6'); fs.mkdirSync(gdir, { recursive: true });
+  const h6 = storeOf(HostManager); const x1 = h6.add({ name: 'One', user: 'u', host: 'o.local', port: 22 }), x2 = h6.add({ name: 'Two', user: 'u', host: 't.local', port: 22 });
+  for (const id of [x1, x2]) h6._state.hosts.find((x) => x.id === id).renamedFrom = [{ name: 'dev', at: 1 }];   // two holders (a bundle from before could carry them)
+  const ep6 = new ExitProxyManager({ hosts: h6, grants: GS.create({ dataDir: gdir }), log: () => { }, sessionsMap: () => new Map() }); ep6.auditTail = ({ filter }) => [].filter(filter);
+  const codeOfRuns = (machine) => { try { ep6._runs({ machine }); return null; } catch (e) { return (e && e.code) || 'threw'; } };
+  h6._state.hosts.find((x) => x.id === x2).name = 'one';   // and two CURRENT names a person cannot tell apart
+  ok(codeOfRuns('dev') === 'ambiguous' && codeOfRuns('ONE') === 'ambiguous' && codeOfRuns(x1) === null, 'H6: the runs filter answers «ambiguous» for an exact former name two machines held and for two current names alike — never the part match into either\'s lines; an id still reads its machine');
+  // H7: a joiner inside an emoji is refused, SAID by the character's name
+  const jr = MN.nameRefusal('dev‍box');
+  ok(jr.code === 'host-name-hidden' && jr.named[0] === 'U+200D (a zero-width joiner, as inside an emoji)' && /zero-width joiner, as inside an emoji/.test(jr.words), 'H7: a joiner inside an emoji is refused by the character\'s name (a refusal harms nobody)', jr);
+  ok(read('src/lib/machine-desktop.js').includes("win._onHostRenamed({ hostId, from: m.label, to: n })"), 'H7: a machine desktop restored from a SAVED layout reads the machine\'s name as it is now (every other titled window rebuilds from the live list)');
+  // H8 (a): the dialog's NOTE in behaviour — said only for a free name another machine kept (RED: a copy that notes a taken name too)
+  const rows = [{ id: 'A', name: 'Studio', renamedFrom: [{ name: 'dev' }, { name: 'box' }] }, { id: 'B', name: 'Box' }];
+  ok(MN.formerNoteOf('DEV', rows).id === 'A' && MN.formerNoteOf('box', rows) === null && MN.formerNoteOf('a/b', rows) === null && MN.formerNoteOf('fresh', rows) === null,
+    'H8: the note names the machine that kept a FREE name (any case); a taken name is the validate\'s line and a refused one too — never a note');
+  const NOTEGUARD = '  if (nameRefusal(name) || takenBy(name, others)) return null;\n';
+  ok(MN_SRC.split(NOTEGUARD).length === 2, 'CONTROL scope: the note\'s guard is present once');
+  const MNn = require(MC.write('src/machine-name.js', anchored(MN_SRC, NOTEGUARD, '', 'the note without its guard'), 'note-open'));
+  ok(MNn.formerNoteOf('box', rows) !== null, 'RED (a copy without the guard): a TAKEN name gets a note beside its refusal — the leg above goes red');
+  // H8 (b): the RETITLE in behaviour — the app's own walk (its text, `this` a stand-in app): every window that asked is told, one that throws stops none
+  const AP = read('src/lib/app.js');
+  const walkOf = (src) => { const i = src.indexOf('\n  _hostRenamed(r) {'), j = src.indexOf('\n  }\n', i); return new Function(`return { ${src.slice(i + 1, j + 4)} };`)(); };   // eslint-disable-line no-new-func — the method's own text
+  const walk = (src) => {
+    const told = [], wins = new Map([['w1', { _onHostRenamed: () => { throw new Error('a window that throws (placed)'); } }], ['w2', { _onHostRenamed: (r) => told.push(['w2', r.to]) }], ['w3', {}]]);
+    const app = { _hostNames: { h1: 'Old' }, wm: { windows: wins }, ...walkOf(src) };
+    const warn = console.warn; console.warn = () => { };
+    try { app._hostRenamed({ hostId: 'h1', from: 'Old', to: 'New' }); } catch { } finally { console.warn = warn; }
+    return { told: told.length, name: app._hostNames.h1 };
+  };
+  const wk = walk(AP);
+  ok(wk.told === 1 && wk.name === 'New', 'H8: a rename reaches every window that asked — one that throws stops none — and the name cache reads the new name', wk);
+  const TRY = "{ if (w && typeof w._onHostRenamed === 'function') { try { w._onHostRenamed(r); } catch (e) { console.warn('[rename] a window was not retitled:', e && e.message); } } }";
+  ok(AP.split(TRY).length === 2, 'CONTROL scope: the walk\'s per-window guard is present once');
+  const wkr = walk(anchored(AP, TRY, "{ if (w && typeof w._onHostRenamed === 'function') w._onHostRenamed(r); }", 'no per-window guard'));
+  ok(wkr.told === 0, 'RED (a copy without the per-window guard): one window\'s throw leaves the others with the old name — the leg above goes red', wkr);
+  // H2: the Add machine dialog asks THE rule and words its codes as the rename dialog does
+  const SM = read('src/lib/sidebar-mounts.js');
+  ok(SM.includes("{ const bad = v.name ? MN.nameRefusal(v.name) : null; if (bad && bad.code !== 'host-name-long') throw new Error(nameRefusalWords(bad)); }") && SM.includes('{ const bad = MN.nameRefusal(v.name); if (bad && bad.code === e.code) throw new Error(nameRefusalWords(bad)); }') && /function nameRefusalWords\(bad\) \{/.test(SM),
+    'H2: the Add machine dialog asks the name rule before it sends, and words the door\'s codes, in the same words as the rename dialog (zh, ja)');
 }
 
 report();
