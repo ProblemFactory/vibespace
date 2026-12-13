@@ -559,9 +559,9 @@ console.log('— B-f1b5 the driver\'s tab through the hub\'s proxy: a listed pag
   const MED = require('../src/server/cdp-mediator.js'), VP = require('../src/server/browser-viewport.js');
   const MUTF = mutantCopies('geohold-bf1b5', REPO);
   const medSrc = fs.readFileSync(path.join(REPO, 'src/server/cdp-mediator.js'), 'utf8');
-  const NO_SPLIT = MUTF.load('src/server/cdp-mediator.js', anchored(medSrc, "        if (addr.kind === 'create') {\n", "        if (addr.kind === 'create' && false) {\n", 'B-f1b5 RED: the create forwarded as written'), 'no-split');
-  const LISTED_ONLY = MUTF.load('src/server/cdp-mediator.js', anchored(medSrc, "          v.rewrite = { ...(v.rewrite || (msg.params && typeof msg.params === 'object' ? msg.params : {})), url: 'about:blank' };", "          if (!gate.listed(g.profileId, addr.url)) return later(forwardNow);\n          v.rewrite = { ...(v.rewrite || (msg.params && typeof msg.params === 'object' ? msg.params : {})), url: 'about:blank' };", 'r11597 M2 RED: an unlisted create forwarded as written'), 'listed-only');
-  const NO_WAIT = MUTF.load('src/server/cdp-mediator.js', anchored(medSrc, '        if (!checkTid || !doc || gate.placedNow(g.profileId, checkTid)) return later(forwardNow);', '        return later(forwardNow);', 'B-f1b5 RED: the create judged alone'), 'no-wait');
+  const NO_SPLIT = MUTF.load('src/server/cdp-mediator.js', anchored(medSrc, "      if (addr.kind === 'create') {\n", "      if (addr.kind === 'create' && false) {\n", 'B-f1b5 RED: the create forwarded as written'), 'no-split');
+  const LISTED_ONLY = MUTF.load('src/server/cdp-mediator.js', anchored(medSrc, "        v.rewrite = { ...(v.rewrite || (msg.params && typeof msg.params === 'object' ? msg.params : {})), url: 'about:blank' };", "        if (!gate.listed(g.profileId, addr.url)) return later(forwardNow);\n        v.rewrite = { ...(v.rewrite || (msg.params && typeof msg.params === 'object' ? msg.params : {})), url: 'about:blank' };", 'r11597 M2 RED: an unlisted create forwarded as written'), 'listed-only');
+  const NO_WAIT = MUTF.load('src/server/cdp-mediator.js', anchored(medSrc, '      if (!checkTid || !doc || gate.placedNow(g.profileId, checkTid)) return later(forwardNow);', '      return later(forwardNow);', 'B-f1b5 RED: the create judged alone'), 'no-wait');
   const c = await chrome();
   const { h, ctl } = await holdOn(c, { ...PLACE, sites: [ORIGIN] }, { boundMs: 3000 });
   const pid = `bp-${c.tag}`, asks = [];

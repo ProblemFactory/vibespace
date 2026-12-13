@@ -999,12 +999,22 @@ async function doorPlaceLeg(Kmod, tag, sites, { med = standInMediator(), placeAn
     'r11597 M1 (NO HOLD AT ALL): the plan lists the site — the keeper\'s door refuses place_not_set at once, the empty tab closed; the gate handed to the proxy is ARMED by the plan and answers «not placed»', M1a);
   ok(M1b.code === 'place_not_set' && !M1b.opened && gateOk(M1b, /the location hold is gone/), 'r11597 M1 (THE HOLD GONE): refused at once by the door; the proxy\'s gate armed by the plan, «not placed»', M1b);
   let ks1 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-  for (const [a, b] of [["listsPlan && !(fact && fact.state === 'held') ?", 'false ?'], ['    if (listsPlan && place && place.placed !== true) {', '    if (false) {'], ['          if (ready.placed !== true && placeListsSites(p)) {', '          if (ready.placed === false && placeListsSites(p)) {'],
+  for (const [a, b] of [["listsPlan && (!fact || fact.state === 'gone' || fact.state === 'down') ?", 'false ?'], ['    if (listsPlan && place && place.placed !== true) {', '    if (false) {'], ['          if (ready.placed !== true && placeListsSites(p)) {', '          if (ready.placed === false && placeListsSites(p)) {'],
     ["    listsSites: (pid) => placeListsSites(profile(String(pid || ''))),", "    listsSites: (pid) => { const g = geoHoldOwn; return !!(g && typeof g.listsSites === 'function' && g.listsSites(pid)); },"],
     ['    listed: (pid, url) => planListsUrl(profile(String(pid || \'\')), url),', "    listed: (pid, url) => { const g = geoHoldOwn; return !!(g && typeof g.listed === 'function' && g.listed(pid, url)); },"]]) ks1 = anchored(ks1, a, b, 'r11597 M1 RED: the keeper as 4acc4ba25 built it');
   const kf1 = path.join(ROOT, 'keeper-bf1b5-m1-red.js'); fs.writeFileSync(kf1, absReq(ks1, path.join(REPO, 'src/server')));
   const M1r = await doorPlaceLeg(require(kf1), 'door-nohold-red', ['https://b.example'], NOHOLD);
   ok(M1r.code == null && M1r.opened && !!M1r.gateProbe && M1r.gateProbe.lists === false, 'r11597 M1 RED (the hold\'s live state decides, as first built): with no hold the listed site is OPENED with no place, and the proxy\'s gate is OFF', { code: M1r.code, opened: M1r.opened, gate: M1r.gateProbe });
+  // r11600 N1: A HOLD THAT IS COMING IS WAITED FOR — a hold LOST (re-arming) whose place comes back inside the bound: the tab placed, the
+  // address sent. RED: the refusal at once for every state but «held» (as r11597's first form had it) — refused for nothing
+  const COMING = { placeAnswer: { placed: true }, fact: { state: 'lost' } };
+  const N1g = await doorPlaceLeg(K, 'door-lost-back', ['https://b.example'], COMING);
+  ok(N1g.code == null && N1g.opened && !N1g.closed && !N1g.saidRefused, 'r11600 N1: a hold LOST and back inside the bound — waited for: the tab placed, the address sent, nothing refused', N1g);
+  let ksL = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+  ksL = anchored(ksL, "listsPlan && (!fact || fact.state === 'gone' || fact.state === 'down') ?", "listsPlan && !(fact && fact.state === 'held') ?", 'r11600 N1 RED: refused at once for every state but held');
+  const kfL = path.join(ROOT, 'keeper-bf1b5-n1-red.js'); fs.writeFileSync(kfL, absReq(ksL, path.join(REPO, 'src/server')));
+  const N1r = await doorPlaceLeg(require(kfL), 'door-lost-back-red', ['https://b.example'], COMING);
+  ok(N1r.code === 'place_not_set' && !N1r.opened && /the location hold is lost/.test(N1r.threw || ''), 'r11600 N1 RED (refused at once for every state but held): a hold re-arming meets the open — refused for nothing, the agent told to ask again', N1r);
   // B-f1b5 (r11594 line 2 RULED): ON A ROAD THE PROXY DOES NOT STAND ON (this hub without its proxy) an AGENT's lease on a profile whose
   // place lists sites is REFUSED by name before anything opens — place_needs_proxy, its words saying what the person can do; a place
   // with no listed site is not refused. RED: the check cut — the command goes on to the raw road (here the door's own refusal answers)

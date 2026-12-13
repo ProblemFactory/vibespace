@@ -878,10 +878,10 @@ const BLANK_ADDRESS = /^about:blank(?:[?#].*)?$/i;
  *  (Target.createTarget with an address other than about:blank) · `{kind: 'navigate', url}` (Page.navigate) · `{kind: 'script'}`
  *  (the page's own script is run: an address it may set is unknown) · null (no address reaches a tab by this call). */
 function addressOf(method, params) {
-  const m = String(method || ''), prm = params && typeof params === 'object' ? params : {};
-  if (m === 'Target.createTarget') { const u = typeof prm.url === 'string' ? prm.url.trim() : ''; return u && !BLANK_ADDRESS.test(u) ? { kind: 'create', url: u } : null; }
-  if (m === 'Page.navigate') { const u = typeof prm.url === 'string' ? prm.url.trim() : ''; return u && !BLANK_ADDRESS.test(u) ? { kind: 'navigate', url: u } : null; }
-  if (ADDRESS_SCRIPT_METHODS.has(m)) return { kind: 'script' };
+  method = String(method || ''); const prm = params && typeof params === 'object' ? params : {};
+  if (method === 'Target.createTarget') { const u = typeof prm.url === 'string' ? prm.url.trim() : ''; return u && !BLANK_ADDRESS.test(u) ? { kind: 'create', url: u } : null; }
+  if (method === 'Page.navigate') { const u = typeof prm.url === 'string' ? prm.url.trim() : ''; return u && !BLANK_ADDRESS.test(u) ? { kind: 'navigate', url: u } : null; }
+  if (ADDRESS_SCRIPT_METHODS.has(method)) return { kind: 'script' };
   return null;
 }
 const PLACE_NOT_SET_CODE = 'place_not_set', PLACE_NEEDS_PROXY_CODE = 'place_needs_proxy', ADDRESS_NOT_SENT_CODE = 'address_not_sent';

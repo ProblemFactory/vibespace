@@ -6098,9 +6098,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   async function readyFor(profileId, targetId, { ms = GH.BOUND_MS } = {}) {
     const t0 = now(), bound = ms, g = geo(), pid = String(profileId || ''), id = String(targetId || '');
     // r11597 M1: THE PLAN (what the person set) decides, never the hold's live state — where the profile's place lists sites, a tab
-    // is placed only when the hold KNOWS it set: a hold absent, arming, lost, down or gone is NOT PLACED, answered at once
+    // is placed only when the hold KNOWS it set. r11600 N1: a hold that is COMING is waited for — ABSENT, GONE or DOWN (nothing will
+    // place the tab) is NOT PLACED at once; ARMING or LOST (the hold's own code brings both back: the arm ends in «held», a lost one
+    // re-arms) waits the ONE bound through whenPlaced
     const listsPlan = placeListsSites(profile(pid)), fact = listsPlan && g && typeof g.factOf === 'function' ? g.factOf(pid) : null;
-    const notHolding = listsPlan && !(fact && fact.state === 'held') ? { placed: false, why: fact ? `the location hold is ${fact.state}` : 'no location hold stands for this profile' } : null;
+    const notHolding = listsPlan && (!fact || fact.state === 'gone' || fact.state === 'down') ? { placed: false, why: fact ? `the location hold is ${fact.state}` : 'no location hold stands for this profile' } : null;
     const [arm, place] = await Promise.all([
       paintWatch && typeof paintWatch.whenArmed === 'function' ? Promise.resolve(paintWatch.whenArmed(pid, id, { ms: bound })).catch((e) => ({ armed: false, why: `the watch did not answer (${String(e && e.message).slice(0, 80)})` })) : Promise.resolve({ armed: false, why: 'not watched' }),
       notHolding ? Promise.resolve(notHolding) : g && typeof g.whenPlaced === 'function' ? Promise.resolve(g.whenPlaced(pid, id, { ms: bound })).catch((e) => ({ placed: false, why: `the hold did not answer (${String(e && e.message).slice(0, 80)})` })) : Promise.resolve({ placed: null, why: 'no place held' }),
@@ -6226,7 +6228,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
           // every site: sent and said, as before.
           if (ready.placed !== true && placeListsSites(p)) {   // r11597 M1: only a place KNOWN set is sent
             let site = null; try { site = new URL(String(url)).origin; } catch { site = null; }
-            try { await VP().closeTarget(rec.cdpUrl, id); } catch (e) { log.warn?.(`[browser] ${holderKey} on ${p.id}: the empty tab ${id.slice(0, 8)} could not be closed — ${e && e.message} (the hold closes a tab without its place itself)`); }
+            try { await (typeof closeTargetFn === 'function' ? closeTargetFn(rec.cdpUrl, id) : VP().closeTarget(rec.cdpUrl, id)); } catch (e) { log.warn?.(`[browser] ${holderKey} on ${p.id}: the empty tab ${id.slice(0, 8)} could not be closed — ${e && e.message} (the hold closes a tab without its place itself)`); }
             log.log?.(`[browser] ${holderKey} on ${p.id}: its new tab was not sent to ${site || 'its address'} — its planned place was not set (${ready.placeWhy || 'not placed'}, after ${ready.ms} ms); the empty tab closed, the agent told place_not_set`);
             return { ok: false, code: M.PLACE_NOT_SET_CODE, targetId: null, window: 'own', windowId: made.windowId, error: M.placeNotSetWords({ site, ms: ready.ms, why: ready.placeWhy }), ready };
           }
@@ -7349,8 +7351,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     listed: (pid, url) => planListsUrl(profile(String(pid || '')), url),
     placedNow: (pid, tid) => { const g = geoHoldOwn; return !!(g && typeof g.placedNow === 'function' && g.placedNow(pid, tid)); },
     readyFor: (pid, tid) => readyFor(pid, tid),
-    navigate: async (pid, tid, url) => { const rec = reg.browsers[String(pid || '')]; if (!rec || !rec.cdpUrl) return { ok: false, error: 'the browser answered no CDP url' }; return VP().navigateTarget(rec.cdpUrl, tid, url); },
-    close: async (pid, tid) => { const rec = reg.browsers[String(pid || '')]; if (!rec || !rec.cdpUrl) return false; return VP().closeTarget(rec.cdpUrl, tid); },
+    navigate: async (pid, tid, url) => { const rec = reg.browsers[String(pid || '')]; if (!rec || !rec.cdpUrl) return { ok: false, error: 'the browser answered no CDP url' }; return require('./browser-viewport.js').navigateTarget(rec.cdpUrl, tid, url); },
+    close: async (pid, tid) => { const rec = reg.browsers[String(pid || '')]; if (!rec || !rec.cdpUrl) return false; return typeof closeTargetFn === 'function' ? closeTargetFn(rec.cdpUrl, tid) : require('./browser-viewport.js').closeTarget(rec.cdpUrl, tid); },
   });
   /** row B-98ea lane A (主开发 r6995 (1)): THE ROAD a LINKED holder may run on — the SCOPE road only (a scoped address minted for its
    *  lease); every other road refused BY NAME, never the raw endpoint: an instance-shared profile (mediated), a paired machine's, an
