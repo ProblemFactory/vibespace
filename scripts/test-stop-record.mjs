@@ -373,6 +373,16 @@ const RELEASE_WALK = (src) => {
   t = anchored(t, /^ {2}\/\/ B-25a2 \(r7981\): judged from the LISTING[^]*?\n {2}for \(const k of doubt\) [^\n]*\n/m, '', 'the release\'s walk: no decision from its listing');
   return anchored(t, ' || keptNow.has(r[0])) continue;', ' || (kt && kt(r[0]))) continue;', 'the release\'s walk: the fresh chain of each row');
 };
+// r11563 (主开发, lane bl-tests-chrome by a named exception): THE CONTROL's SCENE is G LISTED BY A RECORD WALK in its half second in the
+// job's tree (born with the job; its subshell ends at 0.5 s, READY after it). It is read from the scene's own reads log, never from the
+// record the leg judges: the walk lists a child from its parent's children file and reads that child's stat at once (childTreeOf), and
+// the stand-in logs each real read with the reader's pid — a walker is a process that read its OWN children file (the wrapper's walk
+// starts there), never this suite. A product whose record dropped G after listing it is still judged, and red.
+const listedByWalk = (logFile, pid) => {
+  let rows = []; try { rows = fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => l.split(' ')); } catch { return false; }
+  const walkers = new Set(rows.filter((r) => r[1] === 'read' && r[0] === r[2] && r[3] === `task/${r[0]}/children` && r[0] !== String(process.pid)).map((r) => r[0]));
+  return pid > 1 && rows.some((r) => walkers.has(r[0]) && r[1] === 'read' && Number(r[2]) === pid && r[3] === 'stat');
+};
 const holdScene = async (form, src) => {
   const dd = path.join(D, `b25-${form}`), f = (n) => path.join(dd, n), q = (x) => JSON.stringify(x);
   fs.mkdirSync(path.join(dd, 'bin'), { recursive: true });
@@ -397,7 +407,7 @@ const holdScene = async (form, src) => {
   const script = `echo $$ > ${SF}; ( setsid env -i /bin/sh -c 'echo $$ > ${GF}; exec sleep 300' & sleep 0.5 ); : > ${READY}; while :; do sleep 0.1; done`;
   const job = E5.jobs.get(E5.create({ kind: 'task', name: `b25-${form}`, cmd: { argv: ['sh', '-c', script] }, owner }, caller).job.id);
   const watch = setInterval(() => { const g = pidIn(GF); if (g > 1 && !own.has(g)) { own.add(g); addOwn(g); put(); } }, 10);   // G: ours before it leaves the tree
-  const out = { form, up: false, held: null, gone: null, judged: false, laterOk: false, outOk: false, ready: false, gRecorded: false, ended: false, ever: [], sigs: [], g: 0, gAlive: null };
+  const out = { form, up: false, held: null, gone: null, judged: false, laterOk: false, outOk: false, ready: false, listedG: false, gRecorded: false, ended: false, ever: [], sigs: [], g: 0, gAlive: null };
   try {
     out.up = await until(async () => { await E5._sweep(); const st = E5._readStamp(job); if (st && st.pid) addOwn(st.pid); return !!st && E5._verifyAlive(st) && pidIn(SF) > 1; });
     const S = pidIn(SF);
@@ -415,7 +425,8 @@ const holdScene = async (form, src) => {
     out.ready = await until(() => fs.existsSync(READY) && pidIn(GF) > 1, 5000);
     const gp = pidIn(GF), g = gp > 1 ? { pid: gp, starttime: Number(PI.starttimeOf(gp)), bootId: PI.bootIdOf() } : null;
     if (g) { ours.push(g); out.g = gp; }
-    out.gRecorded = await until(() => { const w = jsonOf(NOTE); return !!w && !!g && w.ever.includes(gp); }, 3000);
+    out.listedG = !!g && await until(() => listedByWalk(LOG, gp), 3000);   // r11563: the control's scene — G listed by a record walk in its window (READY: the window closed)
+    out.gRecorded = out.listedG && await until(() => { const w = jsonOf(NOTE); return !!w && !!g && w.ever.includes(gp); }, 3000);
     E5.stop(job);
     out.ended = await until(async () => { await E5._sweep(); const r0 = job.runs[job.runs.length - 1]; return !!(r0 && r0.endedAt); }, 15000);
     out.gAlive = g ? PI.aliveIdentity(g) === true : null;
@@ -436,10 +447,31 @@ ok(formed5(B5) && made5(B5).length === 0, 'THE HOLD SCENE (the probe\'s, a fast 
 ok(formed5(B5) && B5.held.listed.includes(X1) && B5.held.listed.includes(Y1) && !B5.ever.includes(Y1) && sent5(B5, Y1).length === 0, 'r8125 (c) THE COST AS BUILT, pinned: a PLAIN child Y, listed under a plain lister caught in its exit instant (PF_EXITING), is a doubt — never recorded, and the stop (Y out of the tree since, no mark) does not end it', { yInRecord: B5.ever.includes(Y1), ySent: sent5(B5, Y1) });
 ok(!!B5.reach && B5.reach.doubt === 2 && B5.saidDoubt, `r8125 (a): WHAT THE STOP LEFT ALONE ON A DOUBT IS SAID — H1 and Y still stand, no reach signalled them: the run's reach doubt ${B5.reach && B5.reach.doubt}, and the job's log «2 processes not stopped: not proven the job's (listed under one that was ending: pid H1, Y) — they may still be running» (主开发 r8908 (2))`, { reach: B5.reach, said: B5.saidDoubt });
 ok(formed5(B5c) && !(B5c.reach && B5c.reach.doubt) && !B5c.saidDoubt && !B5c.ever.includes(Y1), 'RED (a stop that counts no doubt): the same two are left and NOTHING says it (the law above bites)', { reach: B5c.reach, said: B5c.saidDoubt });
-ok(B5.gRecorded && B5.g > 1 && sent5(B5, B5.g).length === 1 && B5.gAlive === false, 'THE CONTROL (real): G, a plain child of the job never under a kept process (its own session, no environment, out of the tree after half a second), was RECORDED and the stop ENDED it, one signal, as today', { gRecorded: B5.gRecorded, sent: sent5(B5, B5.g), gAlive: B5.gAlive });
+// r11563 THE CONTROL's SCENE FORMS, or is said NOT FORMED and formed ONCE more (the suite's own holdScene of the cure's form again, in
+// its own folder — no line of it changed); a second miss is a red of the SCENE, worded so. The product's answer on G (recorded, one
+// signal, ended) is judged exactly as before wherever a walk listed G. The hosted UTC red at load 48 ({"gRecorded":false,"sent":[],
+// "gAlive":true}): no walk listed G in its half second — the product rightly kept no row it never listed.
+const gOf = (z) => ({ g: z.g, listedG: z.listedG, gRecorded: z.gRecorded, sent: sent5(z, z.g), gAlive: z.gAlive });
+const gVerdict = (z) => (!z.listedG ? 'not formed' : z.gRecorded && z.g > 1 && sent5(z, z.g).length === 1 && z.gAlive === false ? 'green' : 'red');
+let G5 = B5;
+if (gVerdict(B5) === 'not formed') { console.log(`  · NOT FORMED (the control's scene): no record walk listed G (pid ${B5.g}) in its half second in the job's tree — formed once more`); G5 = await holdScene('cure-g', WRAP); }
+if (gVerdict(G5) === 'not formed') ok(false, 'NOT FORMED, twice — the control\'s scene, never the product: no record walk listed G in its half second in the job\'s tree, in either try (the product\'s answer on G is not judged)', [gOf(B5), gOf(G5)]);
+else ok(gVerdict(G5) === 'green', `THE CONTROL (real): G, a plain child of the job never under a kept process (its own session, no environment, out of the tree after half a second), was RECORDED and the stop ENDED it, one signal, as today${G5 === B5 ? '' : ' (its scene formed at the second try)'}`, gOf(G5));
+{
+  // r11563 its controls, PURE: the verdict over a formed scene's facts reads the PRODUCT — G not recorded, signalled twice, or still alive
+  // is red — and a scene no walk listed G in reads NOT FORMED, never the product's; the witness reads a WALKER's read of G's stat only
+  // (a walker read its own children file), never this suite's own read of G, nor a read by a process that walks nothing
+  const gz = { listedG: true, gRecorded: true, g: 4242, sigs: [[4242, 'stop']], gAlive: false };
+  const verdicts = [gVerdict(gz), gVerdict({ ...gz, gRecorded: false, sigs: [], gAlive: true }), gVerdict({ ...gz, sigs: [[4242, 'stop'], [4242, 'force']] }), gVerdict({ ...gz, gAlive: true }), gVerdict({ ...gz, listedG: false, gRecorded: false, sigs: [], gAlive: true })];
+  const WL = path.join(D, 'listed-by-walk.log'), me = String(process.pid);
+  fs.writeFileSync(WL, ['901 read 901 task/901/children', '901 read 902 stat', `${me} read ${me} task/${me}/children`, `${me} read 903 stat`, '905 read 904 stat', '901 refused 906 stat', ''].join('\n'));
+  const seen = [902, 903, 904, 906, 907].map((p) => listedByWalk(WL, p));
+  ok(verdicts.join() === 'green,red,red,red,not formed' && seen.join() === 'true,false,false,false,false',
+    'THE CONTROL\'s VERDICT (r11563): on a formed scene the product is judged — G not recorded, signalled twice or left alive is RED; a scene no walk listed G in is NOT FORMED, never the product\'s; its witness is a walker\'s read of G\'s stat alone (never this suite\'s own read, a read by a process that walks nothing, or a refused one)', { verdicts, seen });
+}
 ok(formed5(B5r) && B5r.ever.includes(H1) && sent5(B5r, H1).length > 0 && B5r.ever.includes(H2) && sent5(B5r, H2).length > 0, 'RED (the release\'s walk, the same scene): H1 ENTERED the record and the stop SIGNALLED it (the probe\'s race); H2 entered it at the later walk and was signalled too, each a made-up number, so the signal reached nothing (the law above bites)', { madeUpInRecordOrSignalled: made5(B5r) });
 {
-  const rows = ['cure', 'release', 'nocount'].flatMap((form) => { try { return fs.readFileSync(path.join(D, `b25-${form}`, 'reads.log'), 'utf8').split('\n').filter(Boolean).map((l) => l.split(' ')); } catch { return []; } });
+  const rows = ['cure', 'release', 'nocount', ...(G5 === B5 ? [] : ['cure-g'])].flatMap((form) => { try { return fs.readFileSync(path.join(D, `b25-${form}`, 'reads.log'), 'utf8').split('\n').filter(Boolean).map((l) => l.split(' ')); } catch { return []; } });
   ok(rows.some((r) => r[1] === 'table' && Number(r[2]) === K1) && rows.every((r) => r[1] !== 'read' || Number(r[2]) < NEVER_A_PID) && !rows.some((r) => r[1] === 'read' && (Number(r[2]) === process.ppid || Number(r[2]) === 1)), `the scene's stand-in: every made-up row was answered by its table, never opened; nothing this suite did not make was read (${rows.length} reads, ${rows.filter((r) => r[1] === 'refused').length} refused)`);
   ok(SI.adoptOf({ [S5]: [K1, NEVER_A_PID - 5, MU(99)] }, SI.strangersOf([{ pid: K1 }])).get(S5).join() === String(K1) && SI.adoptOf(null, new Map()).size === 0, 'THE KILL LAW (the table\'s adoption): only a made-up stranger the table holds is ever listed as a child of ours; a number a real process can hold, or one the table does not hold, never');
   const ADOPT = path.join(D, 'standin-adopt-any.cjs');
