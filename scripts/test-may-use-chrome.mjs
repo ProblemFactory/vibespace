@@ -34,6 +34,11 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, ONBOARDED_SOURCE, vncEnv, withoutVendorKeys, CHROME_QUIET } from './scratch.mjs';
 import { mintRoot, startHub } from './hub-boot.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE ONE SCRUB of this suite's browser start
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): the start's own temp folder
+// B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE START'S OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
+// names), so the browser start is handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-may-use-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -73,7 +78,7 @@ check(`the hub answered within the boot budget (${booted ? 'yes' : 'NO'})`, boot
 if (!booted) { console.log(hub.log().slice(-2000)); console.log('FAILED'); process.exit(1); }
 // the suite's own Chrome: no keyring (--password-store=basic), no session bus (a locked keyring hangs a headless navigation)
 const { DBUS_SESSION_BUS_ADDRESS: _bus, ...chromeEnv } = process.env;
-const chrome = spawn(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--password-store=basic', '--disable-background-timer-throttling', '--window-size=1600,1000', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: chromeEnv });
+const chrome = spawn(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--password-store=basic', '--disable-background-timer-throttling', '--window-size=1600,1000', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(chromeEnv, { runnerNames: false, tmp: SCRUB_TMP }) });
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });   // the helper leaves a suite's own Chrome alone (it is not rooted by HOME)
 
 // ── raw CDP ──
