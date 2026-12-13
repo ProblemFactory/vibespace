@@ -12,10 +12,9 @@
 //       ENDS — the suites' crash stand-in — until its pool respawns one)
 //   (c) a collect refused for NO CAPABILITY is served by the release's road too, and holds nothing
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { endDaemonsAndWait, DAEMON_ROOT_ENV, DAEMON_ARGV, DAEMON_COMM, anchored } from './scratch.mjs';
+import { endDaemonsAndWait, scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -28,12 +27,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // THE DEAD-PATH STAND-IN (src/dir-ops.js deadStandIn, VIBESPACE_DIROPS_TEST=1): a folder named `vs-dead-…` is a read HELD in the
 // worker the collector's handle sent it to — never a real pipe — until the suite puts a `.go` inside it (`.held` / `.left` say it)
 process.env.VIBESPACE_DIROPS_TEST = '1';
-const homeMint = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-dcfb-'));
+// B-a2fc slice C (主开发 r11642 (6)): ONE root, minted by scratchDir under /tmp and STAMPED with this run's record (a root with no
+// record is never read by the gate's reaper); the home, the agent's own root and the manager's data are folders in it — the
+// agent's root lies OUTSIDE the home (its state never moves the listed home), and the home holds no record of its own
+const SCR = scratchDir('dcfb');
+const homeMint = path.join(SCR, 'home'); fs.mkdirSync(homeMint);
 const HOME = fs.realpathSync(homeMint);
 process.env.HOME = HOME;
-const rootMint = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-dcfb-root-'));
+const rootMint = path.join(SCR, 'agentd-root'); fs.mkdirSync(rootMint);
 process.env.VIBESPACE_AGENTD_ROOT = rootMint;
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-dcfb-data-'));
+const dataDir = path.join(SCR, 'data'); fs.mkdirSync(dataDir);
 const mk = (rel) => fs.mkdirSync(path.join(HOME, rel), { recursive: true });
 const OLD = (Date.now() - 3600e3) / 1000;
 const setOld = (dir) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isSymbolicLink()) { try { fs.lutimesSync(p, OLD, OLD); } catch { } } else { if (e.isDirectory()) setOld(p); fs.utimesSync(p, OLD, OLD); } } fs.utimesSync(dir, OLD, OLD); };
@@ -41,39 +44,18 @@ const setOld = (dir) => { for (const e of fs.readdirSync(dir, { withFileTypes: t
 const DC = require(REPO + '/src/dir-collect.js'), DS = require(REPO + '/src/server/dir-slice.js');
 const { DeviceManager } = require(REPO + '/src/agentd/client.js');
 const dm = new DeviceManager({ dataDir, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
-// B-b403: the daemon is ended ONCE — by the leg after the ops, else at exit (a red, a throw) — by the IDENTITY of this run's own
-// unique root (endDaemonsAndWait: a daemon whose VIBESPACE_AGENTD_ROOT lies under the mkdtemp root above), never a pid by name.
-// The ender takes a /tmp scratch root only (scratch.mjs endDaemonsOf); the leg follows that rule (a TMPDIR elsewhere is said)
-const enderTakes = path.resolve(String(process.env.VIBESPACE_AGENTD_ROOT || '')).startsWith('/tmp/');
-// B-b403 cure 2 (主开发 06:13Z): OFF /tmp the ender refuses the root (endDaemonsOf's rule), so the daemon is ended by ITS OWN pid —
-// the one it wrote in <root>/state/agentd.pid, taken only while that process names this very root (VIBESPACE_DEVICE_ROOT /
-// VIBESPACE_AGENTD_ROOT, as the ender reads them) and is a daemon (comm or argv); anything else is refused by name, never signalled.
-// The identity is the ender's own (scratch.mjs DAEMON_ROOT_ENV / DAEMON_COMM / DAEMON_ARGV, cure 3), never a copy. Said limit: only
-// the pid in the pid file is ended — a self-upgrade re-exec child that has not yet written its pid would be missed; this suite runs
-// bundle 0.0.0-t against the version it expects, so its daemon never self-upgrades
-const endOwnDaemonByPid = (root, { waitMs = 5000 } = {}) => {
-  const r = path.resolve(String(root || '')), under = (v) => !!v && (path.resolve(v) === r || path.resolve(v).startsWith(r + '/'));
-  const tmpR = path.resolve(os.tmpdir());
-  if (tmpR === '/') return { pid: null, why: 'the temp folder is / — no root can be told from a person\'s own here: refused' };
-  if (!r.startsWith(tmpR + '/')) return { pid: null, why: `root ${r} is not under this process's temp folder — refused` };   // never a person's own root
-  let pid = 0; try { pid = Number(fs.readFileSync(path.join(r, 'state', 'agentd.pid'), 'utf8').trim()); } catch { return { pid: null, why: 'no pid file' }; }
-  const gone = () => { try { return /^\d+ \([^)]*\) [ZX]/.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return true; } };
-  if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid) return { pid, why: 'not a pid' };
-  if (gone()) return { pid, gone: true, why: 'already gone' };
-  let env = [], comm = '', argv = []; try { env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0'); comm = fs.readFileSync(`/proc/${pid}/comm`, 'utf8').trim(); argv = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'); } catch { }
-  const mine = DAEMON_ROOT_ENV.some((n) => under((env.find((kv) => kv.startsWith(n + '=')) || '').slice(n.length + 1)));
-  if (!mine || !(comm.startsWith(DAEMON_COMM) || argv.some((a) => DAEMON_ARGV.test(a)))) return { pid, why: `pid ${pid} is not this root's daemon — refused, not signalled` };
-  try { process.kill(pid, 'SIGKILL'); } catch { }
-  const end = Date.now() + waitMs; while (!gone() && Date.now() < end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-  return { pid, gone: gone() };
-};
+// B-b403: the daemon is ended ONCE — by the leg after the ops, else at exit or on a signal (a red, a throw, a stop) — by its OWN
+// BIRTH RECORD under this run's stamped root (scratch.mjs endDaemonsAndWait: the identities that record names, signalled and waited
+// for), never a pid by name. B-a2fc slice C (主开发 r11469 / r11642): the root is a scratchDir, always under /tmp, so the ender always
+// takes it — the pid-file road this suite kept for a root off /tmp (its pid file, an environment check, a kill by that number) is gone
 let daemonEnded = false;
-process.on('exit', () => { if (!daemonEnded) try { daemonEnded = true; if (enderTakes) endDaemonsAndWait(process.env.VIBESPACE_AGENTD_ROOT); else endOwnDaemonByPid(process.env.VIBESPACE_AGENTD_ROOT); } catch { } });
+process.on('exit', () => { if (!daemonEnded) try { daemonEnded = true; endDaemonsAndWait(rootMint); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));   // the exit hooks above end the agent, then the root
 await dm.connect();   // after the exit hook: a throw here no longer leaks the daemon (cure 2, the reader's note)
 
 
-// the three temp folders go at exit — AFTER the agent's own end (its exit hook above runs first: an agent never outlives its root)
-process.on('exit', () => { for (const d of [homeMint, rootMint, dataDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } });
+// the scratch root goes at exit — AFTER the agent's own end (its exit hook above runs first: an agent never outlives its root)
+process.on('exit', () => { try { fs.rmSync(SCR, { recursive: true, force: true }); } catch { } });
 await sleep(300); setOld(HOME);   // (anything the agent's start touched in the home: old again)
 console.log('⑩ THE LAW (r2974): a machine\'s listing is never worse than the release\'s — the collector serves only while it can');
 {
@@ -218,7 +200,7 @@ console.log('⑩ THE LAW (r2974): a machine\'s listing is never worse than the r
 
 {
   let e = null; daemonEnded = true;
-  try { e = enderTakes ? endDaemonsAndWait(process.env.VIBESPACE_AGENTD_ROOT) : endOwnDaemonByPid(process.env.VIBESPACE_AGENTD_ROOT); } catch (err) { e = { error: err.message }; }
+  try { e = endDaemonsAndWait(rootMint); } catch (err) { e = { error: err.message }; }
   ok(!!(!!e && e.gone === true), `the agent this suite started is ended by its own root (${JSON.stringify(e)})`);
 }
 report();
