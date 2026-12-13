@@ -66,6 +66,7 @@ const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const k = JSON.stringify(String(u.searchParams.get('k') || '').replace(/[^\w-]/g, '')), i = JSON.stringify(String(u.searchParams.get('i') || '0').replace(/\D/g, ''));
   if (req.method === 'POST' && u.pathname === '/report') { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => { try { const o = { at: Date.now(), ...JSON.parse(b) }; (HELD.has(o.k) ? heldReports : reports).push(o); } catch { /* not ours */ } res.end('ok'); }); return; }
+  if (u.pathname === '/redir') { const to = String(u.searchParams.get('to') || ''); res.statusCode = to.startsWith(`http://127.0.0.1:${PORT}/geo?`) ? 302 : 400; if (res.statusCode === 302) res.setHeader('Location', to); return res.end(''); }   // B-f1b5 r11597 M2: a site's own redirect (to this rig's page only)
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   if (u.pathname === '/geo') return res.end(page(`${say}${READ}read(${k},${i});window.again=(n)=>read(${k},String(n));`));
   if (u.pathname === '/pop') return res.end(page(`${say}${READ}${POP}`));   // B-9584 (B): a listed site's popup read in the same script that opens it
@@ -559,11 +560,13 @@ console.log('— B-f1b5 the driver\'s tab through the hub\'s proxy: a listed pag
   const MUTF = mutantCopies('geohold-bf1b5', REPO);
   const medSrc = fs.readFileSync(path.join(REPO, 'src/server/cdp-mediator.js'), 'utf8');
   const NO_SPLIT = MUTF.load('src/server/cdp-mediator.js', anchored(medSrc, "        if (addr.kind === 'create') {\n", "        if (addr.kind === 'create' && false) {\n", 'B-f1b5 RED: the create forwarded as written'), 'no-split');
+  const LISTED_ONLY = MUTF.load('src/server/cdp-mediator.js', anchored(medSrc, "          v.rewrite = { ...(v.rewrite || (msg.params && typeof msg.params === 'object' ? msg.params : {})), url: 'about:blank' };", "          if (!gate.listed(g.profileId, addr.url)) return later(forwardNow);\n          v.rewrite = { ...(v.rewrite || (msg.params && typeof msg.params === 'object' ? msg.params : {})), url: 'about:blank' };", 'r11597 M2 RED: an unlisted create forwarded as written'), 'listed-only');
   const NO_WAIT = MUTF.load('src/server/cdp-mediator.js', anchored(medSrc, '        if (!checkTid || !doc || gate.placedNow(g.profileId, checkTid)) return later(forwardNow);', '        return later(forwardNow);', 'B-f1b5 RED: the create judged alone'), 'no-wait');
   const c = await chrome();
   const { h, ctl } = await holdOn(c, { ...PLACE, sites: [ORIGIN] }, { boundMs: 3000 });
   const pid = `bp-${c.tag}`, asks = [];
-  const gate = { documentTypes: GH.DOCUMENT_TYPES, listsSites: (p) => h.listsSites(p), listed: (p, u) => h.listed(p, u), placedNow: (p, t) => h.placedNow(p, t),
+  const planSites = [ORIGIN];   // the profile's PLAN (what the person set) — the gate reads it, never the hold's live state (r11597 M1)
+  const gate = { documentTypes: GH.DOCUMENT_TYPES, listsSites: (p) => p === pid, listed: (p, u) => { try { return p === pid && planSites.includes(new URL(u).origin); } catch { return false; } }, placedNow: (p, t) => h.placedNow(p, t),
     readyFor: async (p, t) => { asks.push(t); const r = await h.whenPlaced(p, t, { ms: 3000 }); return { ...r, armed: true, ...(r.placed === false ? { placeWhy: r.why } : {}) }; },
     navigate: (p, t, u) => VP.navigateTarget(c.url, t, u), close: (p, t) => VP.closeTarget(c.url, t) };
   const viaProxy = async (Mod, k, how, { url = `${ORIGIN}/geo?k=${k}&i=0` } = {}) => {
@@ -590,7 +593,12 @@ console.log('— B-f1b5 the driver\'s tab through the hub\'s proxy: a listed pag
   const r2 = await viaProxy(NO_WAIT, 'f1b5-two-step-red', 'two-step');
   ok(!(r2.rep && isPlace(r2.rep)), `B-f1b5 RED (the create judged alone): the navigate went up at once — the listed page read BEFORE its place (${J(r2.rep)})`, r2);
   const u3 = await viaProxy(MED, 'f1b5-unlisted', 'create', { url: `http://localhost:${PORT}/geo?k=f1b5-unlisted&i=0` });
-  ok(u3.asked === 0 && !!u3.res && !u3.res.error, 'B-f1b5 an UNLISTED site through the proxy: forwarded as written, no wait asked', { asked: u3.asked, res: u3.res });
+  ok(u3.asked === 1 && !!u3.res && !u3.res.error, 'B-f1b5 r11597 M2: an UNLISTED site through the proxy is born empty too — one wait, then its address', { asked: u3.asked, res: u3.res });
+  const redir = (k) => ({ url: `http://localhost:${PORT}/redir?to=${encodeURIComponent(`${ORIGIN}/geo?k=${k}&i=0`)}` });
+  const g5 = await viaProxy(MED, 'f1b5-redirect', 'create', redir('f1b5-redirect'));
+  ok(!!g5.rep && isPlace(g5.rep) && g5.asked === 1, `B-f1b5 r11597 M2: an UNLISTED address that REDIRECTS to the listed site — born empty, placed, then sent: the listed page's first script reads the PLANNED place (${J(g5.rep)})`, g5);
+  const r5 = await viaProxy(LISTED_ONLY, 'f1b5-redirect-red', 'create', redir('f1b5-redirect-red'));
+  ok(!(r5.rep && isPlace(r5.rep)) && r5.asked === 0, `B-f1b5 r11597 M2 RED (an unlisted create forwarded as written): the redirect lands on the listed site BEFORE its place — the order turned (${J(r5.rep)})`, r5);
   ctl.place = 'swallow';
   const n4 = await viaProxy(MED, 'f1b5-unplaced', 'create');
   ok(!!n4.res && /^place_not_set: /.test(String(n4.res.error || '')) && !n4.rep, `B-f1b5 the place NEVER set: the create is refused «place_not_set» by name and the listed page never opened (${String(n4.res && n4.res.error).slice(0, 160)})`, n4);
