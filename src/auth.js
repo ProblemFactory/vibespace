@@ -94,6 +94,9 @@ class Auth {
     this._attempts = new Map(); // ip -> { fails, lockUntil }
     this.sockets = loginSockets.create();   // B-2c22 U1 (L1): the raw upgrade sockets of the page roads, by login digest — every revoke below ends its own
     this._clerk = clerk; // optional ClerkAuth (src/clerk-auth.js)
+    // B-9d93 U2 (主开发 r11746): the sign-in table cuts the single-sign-on provider's own cookie names from what the hub forwards for a
+    // page WHILE this hub signs in through it — its live state, asked at each cut (a person may turn it on or off while the hub runs)
+    require('./signin-table.js').useSsoState(() => !!(this._clerk && this._clerk.enabled));
     this._load();
     this._afterLoad();
   }

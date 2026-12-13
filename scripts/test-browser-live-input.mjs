@@ -1230,9 +1230,10 @@ async function standaloneLegs(W, { S, pid, tag, seatRace = false }) {
   // nothing said)
   await P.click(sid, 200, 140); await until(async () => ((await view()).owns && (W.inner(tag) || {}).act === 'b' ? true : null), LANDED_MS, 50);
   const WQ = `const bw = [...window.app.wm.windows.values()].find((x) => x.type === 'browser'); const bf = bw && bw.element.querySelector('iframe');`;
-  // (a same-origin page — the Web view hides a cross-origin one as "blocked"; a blob: page is what an HTML code block's Preview opens)
-  await q(`window.app.openBrowser(URL.createObjectURL(new Blob(['<input id=i style="width:90%;height:80px">'], { type: 'text/html' }))); return 1;`);
-  o.wvUp = !!(await until(() => q(`${WQ} return bf && bf.getBoundingClientRect().width > 50 && bf.contentDocument && bf.contentDocument.getElementById('i') ? true : null;`), 15000, 200));
+  // (a blob: page is what an HTML code block's Preview opens; since B-9d93 U2 it opens on an OPAQUE origin — nothing here reads its
+  // document, so the page itself says it is up and what its field holds, by message)
+  await q(`window.__wvPage = {}; window.addEventListener('message', (e) => { if (e.data && e.data.wvLive) window.__wvPage = { up: true, field: e.data.field }; }); window.app.openBrowser(URL.createObjectURL(new Blob(['<input id=i style="width:90%;height:80px"><script>const i = document.getElementById("i"); const say = () => parent.postMessage({ wvLive: 1, field: i.value }, "*"); i.oninput = say; say();<\\/script>'], { type: 'text/html' }))); return 1;`);
+  o.wvUp = !!(await until(() => q(`${WQ} return bf && bf.getBoundingClientRect().width > 50 && window.__wvPage.up ? true : null;`), 15000, 200));
   if (o.wvUp) {
     await q(`${WQ} return ${place('bw', 960, 740, 700, 300)};`); await sleep(1200);
     await P.click(sid, 200, 140); await until(async () => ((await view()).owns && (W.inner(tag) || {}).act === 'b' ? true : null), LANDED_MS, 50);
@@ -1240,7 +1241,7 @@ async function standaloneLegs(W, { S, pid, tag, seatRace = false }) {
     o.wvPress = await P.clickEl(`${WQ} return bf;`); await until(async () => ((await q('return L.state().frameReclaims;')) > fr0 ? true : null), LANDED_MS, 50);
     o.wv = { view: await view(), frames: (await q('return L.state().frameReclaims;')) - fr0, toast: await P.ev(`[...document.querySelectorAll('#global-toasts .global-toast')].map((x) => x.textContent).join(' | ')`) };
     await P.type('wv'); await typedLanded(P, W, tag, 'wv', bw0);
-    o.wvTyped = { page: (W.inner(tag) || {}).b, b: bw0, field: await q(`${WQ} return bf.contentDocument.getElementById('i').value;`) };
+    o.wvTyped = { page: (W.inner(tag) || {}).b, b: bw0, field: await q('return window.__wvPage.field;') };
     await q(`${WQ} window.app.wm.closeWindow(bw.id); return 1;`); await sleep(300);
   }
   // verify r2 (H3): a key HELD in the page when the keys leave it — measured on cd867c05: Shift held across a minimize, and

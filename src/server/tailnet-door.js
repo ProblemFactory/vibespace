@@ -344,7 +344,7 @@ function create({ dataDir = null, reach = () => null, fresh = null, settleMs = S
   }
   /** B-9d93 U1: the proxy's SOCKET upgrade — the same cut before the package's onUpgrade (the dispatcher has judged the sign-in) */
   function upgradeOf(unblocker) {
-    return function tailnetUpgrade(req, socket, head) { require('../signin-table.js').dropSignIn(req.headers); return unblocker.onUpgrade(req, socket, head); };
+    return function tailnetUpgrade(req, socket, head) { require('../signin-table.js').dropSignIn(req.headers); handshakeWithoutCookies(socket); return unblocker.onUpgrade(req, socket, head); };
   }
   return { ensure, boot, sync, synced: () => syncing, close, launch, missFor, connect, agents: () => ({ httpAgent: mkAgent(false, connect), httpsAgent: mkAgent(true, connect) }), embedded: embeddedOf, upgrade: upgradeOf, pacText: () => pacText(reachNow()), settled: reachSettled, port, reach: reachNow, url: () => (px && TR.pacPath(token) ? `http://127.0.0.1:${px.port()}${TR.pacPath(token)}` : null) };
 }
@@ -374,9 +374,21 @@ function agents() {
   const mk = (secure) => { const a = new (secure ? https.Agent : http.Agent)(agentOptions(secure ? https.globalAgent : http.globalAgent)); const base = a.createConnection.bind(a); a.createConnection = (o, cb) => instance().connect(o, cb, secure, base); return a; };
   return { httpAgent: mk(false), httpsAgent: mk(true) };
 }
+/** B-9d93 U2 (主开发 r11743): NOTHING FROM ELSEWHERE LANDS AS THE HUB's — a proxied site's Set-Cookie bearing a name of this hub's
+ *  sign-in is dropped from the answer, always (the package rewrites a site's cookies onto the hub's host under /proxy/<site>/: one
+ *  with the sign-in's name would ride the hub's own requests on that path). A response step of the package (after its own cookie
+ *  step), handed to it by server.js */
+/** B-9d93 U2: the package answers a proxied SOCKET with the site's own handshake head, every header copied and its Set-Cookie NOT
+ *  rewritten (lib/websockets.js: a site's cookie at its own path, on the hub's host, a sign-in's name among them): its first write to
+ *  the browser (that head, one string) goes out with no cookie at all */
+function handshakeWithoutCookies(socket) {
+  const write = socket.write;
+  socket.write = function firstWrite(chunk, ...rest) { socket.write = write; return write.call(this, typeof chunk === 'string' ? require('../signin-table.js').headCookies(chunk, () => []) : chunk, ...rest); };
+}
+function dropSignInCookies(data) { if (data && data.headers && data.headers['set-cookie'] != null) data.headers['set-cookie'] = require('../signin-table.js').setCookiesWithoutSignIn(data.headers['set-cookie']); }
 const embedded = (unblocker, opts) => { const mw = (req, res, next) => instance().embedded(unblocker, opts)(req, res, next); return mw; };
 const upgrade = (unblocker) => (req, socket, head) => instance().upgrade(unblocker)(req, socket, head);   // B-9d93 U1: the proxy's socket, its sign-in cut
 const launch = (o) => instance().launch(o);
 const missFor = (url, o) => instance().missFor(url, o);
 
-module.exports = { create, configure, follow, instance, roadChanged, agents, embedded, upgrade, launch, missFor, STATE_FILE, LAUNCH_WHY, SAY_WINDOW_MS, SETTLE_MS, HUNG_KEEP_MS, agentOptions, plainDetail };
+module.exports = { create, configure, follow, instance, roadChanged, agents, embedded, upgrade, dropSignInCookies, launch, missFor, STATE_FILE, LAUNCH_WHY, SAY_WINDOW_MS, SETTLE_MS, HUNG_KEEP_MS, agentOptions, plainDetail };

@@ -8,6 +8,8 @@ import { enterSubmits } from './chat-enter-keys.js';
  * Open an embedded browser window with URL bar, proxy toggle, and error overlay.
  * Returns the winInfo object.
  */
+/** B-9d93 U2: the opaque frame's allowances — its scripts, forms, pop-ups (opaque too) and dialogs; the frame's own origin is never granted */
+export const OPAQUE_SANDBOX = 'allow-scripts allow-forms allow-popups allow-modals';
 export function openBrowser(app, url, { syncId, proxy = false, title = '' } = {}) { // `title`: a page with no host (a blob: report) is named by its opener (lane ui-plain-words)
   app._hideWelcome();
   const startUrl = url || '';
@@ -48,12 +50,14 @@ export function openBrowser(app, url, { syncId, proxy = false, title = '' } = {}
   const openExtBtn = document.createElement('button');
   openExtBtn.className = 'file-tool-btn'; openExtBtn.textContent = '\u2197'; openExtBtn.title = 'Open in new tab';
   openExtBtn.style.width = '28px';
-  openExtBtn.onclick = () => { if (urlInput.value) window.open(urlInput.value, '_blank'); };
+  // B-9d93 U2: a blob: or data: page never opens as a tab of its own (there it would run as the hub's own page): no ↗ for it
+  openExtBtn.onclick = () => { if (urlInput.value && !/^(blob|data):/.test(urlInput.value)) window.open(urlInput.value, '_blank'); };
   urlBar.append(urlInput, goBtn, proxyBtn, openExtBtn);
 
   const iframe = document.createElement('iframe');
   iframe.style.cssText = 'flex:1;border:none;width:100%;background:#fff';
-  // No sandbox for maximum compatibility — same-origin pages (noVNC, local services) work fully
+  // No sandbox for an address (maximum compatibility — same-origin pages, noVNC, local services, work fully); a page made here from
+  // text (blob:/data:) gets the opaque sandbox in navigate()
   // External sites may still block via X-Frame-Options (browser security, can't bypass)
 
   const errorMsg = document.createElement('div');
@@ -74,6 +78,11 @@ export function openBrowser(app, url, { syncId, proxy = false, title = '' } = {}
     urlInput.value = u;
     errorMsg.style.display = 'none';
     iframe.style.display = '';
+    // B-9d93 U2 (主开发 r11743): A PAGE MADE HERE FROM TEXT AN AGENT WROTE (the chat's HTML Preview, a report: a blob: or a data: URL)
+    // opens on an OPAQUE origin — a blob: carries the origin of the page that made it, the hub's — never the hub's own page: its scripts
+    // run, its own storage does not live (the code editor's preview has lived so); any other address as before
+    if (/^(blob|data):/.test(u)) iframe.setAttribute('sandbox', OPAQUE_SANDBOX); else iframe.removeAttribute('sandbox');
+    openExtBtn.style.display = /^(blob|data):/.test(u) ? 'none' : '';
     iframe.src = proxyMode ? `/proxy/${u}` : u;
     try { app.wm.setTitle(winInfo.id, new URL(u).hostname || title || t('Web view')); } catch {}
     winInfo._browserUrl = u;
@@ -91,6 +100,9 @@ export function openBrowser(app, url, { syncId, proxy = false, title = '' } = {}
     // and a menu of ours stayed open over it): a same-origin page's Escape closes every [data-popover] float, as the app's own
     // keydown does; the listener goes with the window (its controller) or the next navigation (a new window object)
     try { iframe.contentWindow.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing) document.querySelectorAll('[data-popover]').forEach((p) => p.remove()); }, { signal: winInfo._listenerCtl?.signal }); } catch { /* a cross-origin page: nothing of it is ours (it is hidden below) */ }
+    // B-9d93 U2: a page this window sandboxed itself (a blob:/data: page: an opaque origin BY DESIGN, never readable from here) is
+    // not «blocked» — it shows; no «Open in new tab» is offered for it
+    if (iframe.hasAttribute('sandbox')) return;
     try { iframe.contentWindow.document; } catch {
       // Cross-origin blocked — show error
       errorMsg.innerHTML = `<p>This site blocked iframe embedding (X-Frame-Options).</p><p style="margin-top:8px"><a href="${escHtml(urlInput.value)}" target="_blank" style="color:var(--accent)">Open in new tab \u2197</a></p><p style="margin-top:12px;font-size:11px;opacity:0.6">Tip: Same-origin pages (noVNC, local services) work fine in this browser.</p>`;
