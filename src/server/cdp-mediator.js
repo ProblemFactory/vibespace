@@ -117,6 +117,11 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
   let server = null, wss = null, port = null, listening = null, closed = false;
   let loginFence = initLoginFence && typeof initLoginFence === 'object' ? initLoginFence : null;
   function setLoginFence(f) { loginFence = f && typeof f === 'object' ? f : null; }
+  // B-f1b5 (主开发 r11590 / r11594): THE PLACE GATE — the keeper's location hold and its ONE wait, handed in (as the login fence is):
+  // { listsSites(profileId), listed(profileId, url), placedNow(profileId, targetId), readyFor(profileId, targetId) → Promise<{placed,
+  // armed, ms, why}>, navigate(profileId, targetId, url) → Promise<{ok, error}>, close(profileId, targetId) → Promise }. null: no gate.
+  let placeGate = null;
+  function setPlaceGate(f) { placeGate = f && typeof f === 'object' && typeof f.listsSites === 'function' && typeof f.readyFor === 'function' ? f : null; }
 
   const view = (g) => M.grantView(g);
   function mintToken() { for (;;) { const t = crypto.randomBytes(24).toString('base64url'); if (M.isToken(t) && !grants.has(t)) return t; } }
@@ -341,7 +346,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
       const ct = resolveCallTarget(p, g, msg, sid);
       const tid = ct.tid;
       const checkTid = tid || ct.innerParamTid;
-      const forwardAfterFence = () => {
+      const forwardNow = () => {
         if (loginFence && !credit) {
           if (msg.method === 'Network.getRequestPostData' || msg.method === 'Fetch.getRequestPostData' || msg.method === 'Network.replayXHR') {
             const reqId = msg.params && msg.params.requestId ? String(msg.params.requestId) : '';
@@ -426,6 +431,44 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
         if (conn.pending.size > 10000) { const first = conn.pending.keys().next().value; conn.pending.delete(first); }
         if (v.rewrite && !conn.saidRewrite) { conn.saidRewrite = true; log.log?.(`[cdp-mediator] ${g.browserKey || '?'} on ${g.profileId || '?'}: its creates open in windows of their own (Target.createTarget rewritten newWindow:true, focus:false — a CDP reply carries Chrome's shape, so this line is where it is said)`); } // verify r2 ③
         try { up.send(v.rewrite ? JSON.stringify({ ...msg, params: v.rewrite }) : String(data)); } catch (e) { conn.pending.delete(msg.id); try { sendOwn(JSON.stringify(M.refusal(msg.id, 'upstream_gone', e && e.message || 'send failed', v.pending.sessionId))); } catch { /* gone */ } }
+      };
+      // B-f1b5 (主开发 r11590 / r11594): THE PLACE BEFORE A LISTED SITE's FIRST SCRIPT — judged where an ADDRESS reaches a tab, on a
+      // profile whose location hold lists sites (M.addressOf). A CREATE with a listed address is sent as an EMPTY tab and its answer
+      // held (splitReply below): the keeper's ONE wait (readyFor: the place set on THAT tab and the passkey watch armed, the hold's
+      // own bound), then the address, then the answer. A NAVIGATE to a listed address, or a call that runs the page's script, on a
+      // tab NOT YET PLACED waits the same readyFor before it is forwarded. Not placed inside the bound ⇒ refused by name
+      // (place_not_set), the address never sent. Every later call of this connection keeps its order behind a held one. The person's
+      // own input (a credit) is never held. An unlisted address pays nothing.
+      const placeChained = (fn) => {
+        const p0 = conn.placeChain = Promise.resolve(conn.placeChain).then(() => (ws.readyState === WebSocket.OPEN ? fn() : null)).catch((e) => log.warn?.(`[cdp-mediator] ${g.profileId}: a call held for the place threw — ${e && e.message}`));
+        p0.then(() => { if (conn.placeChain === p0) conn.placeChain = null; });
+      };
+      const refusePlace = (r, url) => {
+        g.refusals = (g.refusals || 0) + 1;
+        let site = null; try { site = url ? new URL(String(url)).origin : null; } catch { site = null; }
+        try { sendOwn(JSON.stringify(M.refusal(msg.id, M.PLACE_NOT_SET_CODE, M.placeNotSetWords({ site, ms: r && r.ms, why: r && r.why }), sid))); } catch { /* gone */ }
+      };
+      const forwardAfterFence = () => {
+        const gate = placeGate;
+        let addr = null;
+        try { addr = gate && !credit && gate.listsSites(g.profileId) ? M.addressOf(checkMethod, checkParams) : null; } catch (e) { addr = null; log.warn?.(`[cdp-mediator] ${g.profileId}: the place gate's look threw — ${e && e.message}`); }
+        const later = (fn) => (conn.placeChain ? placeChained(fn) : fn());
+        if (!addr) return later(forwardNow);
+        if (addr.kind === 'create') {
+          if (!gate.listed(g.profileId, addr.url)) return later(forwardNow);
+          if (ct.wrapped) return later(() => refusePlace(null, addr.url));   // a create carried inside another call is never split: refused by name
+          v.rewrite = { ...(v.rewrite || (msg.params && typeof msg.params === 'object' ? msg.params : {})), url: 'about:blank' };   // born EMPTY (the window rewrite kept)
+          v.pending.split = { url: addr.url };
+          return later(forwardNow);
+        }
+        if (addr.kind === 'navigate' && !gate.listed(g.profileId, addr.url)) return later(forwardNow);
+        const ty = checkTid && g.placeTypes ? g.placeTypes.get(String(checkTid)) : undefined;
+        const docTypes = Array.isArray(gate.documentTypes) ? gate.documentTypes : ['page'];
+        const doc = conn.kind === 'page' || (ty !== undefined && docTypes.includes(ty));   // an iframe or a worker is never placed: never held (its type is announced before its session exists)
+        if (!checkTid || !doc || gate.placedNow(g.profileId, checkTid)) return later(forwardNow);   // the tab is shown placed already (the hold's own record)
+        placeChained(() => Promise.resolve(gate.readyFor(g.profileId, checkTid))
+          .catch((e) => ({ placed: false, why: `the wait did not answer (${String(e && e.message).slice(0, 60)})` }))
+          .then((r) => { if (ws.readyState !== WebSocket.OPEN) return; if (r && r.placed === false) refusePlace(r, addr.url || null); else forwardNow(); }));
       };
       const checkMethod = ct.wrapped ? (ct.innerMethod || msg.method) : msg.method;
       const checkParams = ct.wrapped ? ct.innerParams : (msg.params || null);
@@ -561,8 +604,13 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
         }
         return;
       }
+      if (msg.method === 'Target.attachedToTarget' || msg.method === 'Target.targetCreated' || msg.method === 'Target.targetInfoChanged') {   // B-f1b5: the types the place gate reads
+        const ti = msg.params && msg.params.targetInfo;
+        if (ti && ti.targetId && ti.type) { g.placeTypes = g.placeTypes || new Map(); g.placeTypes.set(String(ti.targetId), String(ti.type)); if (g.placeTypes.size > 4096) g.placeTypes.delete(g.placeTypes.keys().next().value); }
+      }
       if (msg.id != null && conn.pending.has(msg.id)) {
         const pend = conn.pending.get(msg.id); conn.pending.delete(msg.id);
+        if (pend.method === 'Target.createTarget' && !msg.error && msg.result && typeof msg.result.targetId === 'string') { g.placeTypes = g.placeTypes || new Map(); g.placeTypes.set(msg.result.targetId, 'page'); }
         if (conn.credits && conn.credits.has(msg.id)) { const c = conn.credits.get(msg.id); conn.credits.delete(msg.id); settleCredit(c, M.creditReceipt(msg)); } // lane S2: the receipt is the browser's own answer
         const out = M.admitReply(msg, pend, g.scope, { explicit: g.mode === M.SCOPE_MODE }); // the scope road: an attach by id admits its target
         // an ABORTED call (the takeover answered it browser_interrupted already): its scope growth stands, its reply is swallowed —
@@ -606,6 +654,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
             }
           }
         }
+        if (pend.split && placeGate && !msg.error && msg.result && typeof msg.result.targetId === 'string' && msg.result.targetId) { splitReply(pend, msg, out, msg.result.targetId); return; }   // B-f1b5
         try { for (const ev of out.emit) sendClient(JSON.stringify(ev)); sendClient(JSON.stringify(out.reply), out.reply); } catch { /* gone */ }
         return;
       }
@@ -616,6 +665,30 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
       if (!ev) { g.dropped = (g.dropped || 0) + 1; return; }
       deliverEvent(ev, ev === msg ? String(data) : null);
     });
+    /** B-f1b5 (主开发 r11590 / r11594): a create with a listed address was sent EMPTY — its answer is HELD: the keeper's ONE wait
+     *  (readyFor on THAT tab: the place set, the passkey watch armed, the hold's own bound), then the address on the tab's own page
+     *  socket, then the answer (it stays inside the driver's own wait for that call). The place not set ⇒ the empty tab is CLOSED and
+     *  the create answered «place_not_set» by name: the listed site is never opened without its place. */
+    function splitReply(pend, msg, out, newTid) {
+      const gate = placeGate, url = pend.split.url;
+      let site = null; try { site = new URL(String(url)).origin; } catch { site = null; }
+      Promise.resolve().then(() => gate.readyFor(g.profileId, newTid))
+        .catch((e) => ({ placed: false, why: `the wait did not answer (${String(e && e.message).slice(0, 60)})` }))
+        .then(async (r) => {
+          if (r && r.placed === false) {
+            try { await gate.close(g.profileId, newTid); } catch (e) { log.warn?.(`[cdp-mediator] ${g.profileId}: the empty tab ${String(newTid).slice(0, 8)} could not be closed — ${e && e.message} (the hold closes a tab without its place itself)`); }
+            g.refusals = (g.refusals || 0) + 1;
+            log.log?.(`[cdp-mediator] ${g.browserKey || '?'} on ${g.profileId}: a new tab for ${site || 'a listed site'} was not sent there — its planned place was not set (${r.why || 'not placed'}, after ${r.ms} ms); the empty tab closed, the agent told place_not_set`);
+            if (ws.readyState === WebSocket.OPEN) { try { sendOwn(JSON.stringify(M.refusal(msg.id, M.PLACE_NOT_SET_CODE, M.placeNotSetWords({ site, ms: r.ms, why: r.why }), pend.sessionId))); } catch { /* gone */ } }
+            return;
+          }
+          let nav = null;
+          try { nav = await gate.navigate(g.profileId, newTid, url); } catch (e) { nav = { ok: false, error: String(e && e.message) }; }
+          if (!(nav && nav.ok)) log.warn?.(`[cdp-mediator] ${g.profileId}: the new tab ${String(newTid).slice(0, 8)} was placed but not sent to ${site || 'its address'} (${String((nav && nav.error) || 'no answer').slice(0, 120)}) — it stays empty`);
+          if (ws.readyState !== WebSocket.OPEN) return;
+          try { for (const ev of out.emit) sendClient(JSON.stringify(ev)); sendClient(JSON.stringify(out.reply), out.reply); } catch { /* gone */ }
+        });
+    }
     ws.on('close', () => closeBoth(1000, ''));
     ws.on('error', () => closeBoth(1011, 'client error'));
     up.on('close', () => closeBoth(1011, 'upstream closed'));
@@ -1004,7 +1077,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
     for (const conn of g.conns) for (const p of conn.pending.values()) if (p && p.aborted && p.interruptAt === g.lastInterrupt.at) unsettled++;
     return { ...g.lastInterrupt, methods: [...g.lastInterrupt.methods], landedMethods: [...(g.lastInterrupt.landedMethods || [])], terminateAnswers: [...g.lastInterrupt.terminateAnswers], unsettled };
   }
-  return { listen, port: () => port, grantFor, repoint, revoke, revokeWhere, takeUnreadDropped, putBackDownloads, adopt, onTold: (fn) => { if (typeof fn !== 'function') return () => { }; toldListeners.add(fn); return () => toldListeners.delete(fn); }, onFolder: (fn) => { if (typeof fn !== 'function') return () => { }; folderListeners.add(fn); return () => folderListeners.delete(fn); }, windowToldOf: (profileId, browserKey) => { const g = grantOf(profileId, browserKey); return g && g.windowTold ? { ...g.windowTold } : null; }, downloadWindowOf: (profileId) => { const w = windows.get(String(profileId)); return w && w.st ? { phase: w.st.phase, browserKey: w.browserKey, began: w.st.began ? w.st.began.length : 0, pending: !!w.st.pending, ordered: !!w.st.ordered, then: w.st.then || null, deadline: w.st.deadline || null } : null; }, admitTarget, urlFor, list, available: () => !closed, shutdown, creditInput, interrupt, interruptForFill, interruptionOf, setLoginFence, _grant: grantOf, _closeTargetsOf: closeTargetsOf };
+  return { listen, port: () => port, grantFor, repoint, revoke, revokeWhere, takeUnreadDropped, putBackDownloads, adopt, onTold: (fn) => { if (typeof fn !== 'function') return () => { }; toldListeners.add(fn); return () => toldListeners.delete(fn); }, onFolder: (fn) => { if (typeof fn !== 'function') return () => { }; folderListeners.add(fn); return () => folderListeners.delete(fn); }, windowToldOf: (profileId, browserKey) => { const g = grantOf(profileId, browserKey); return g && g.windowTold ? { ...g.windowTold } : null; }, downloadWindowOf: (profileId) => { const w = windows.get(String(profileId)); return w && w.st ? { phase: w.st.phase, browserKey: w.browserKey, began: w.st.began ? w.st.began.length : 0, pending: !!w.st.pending, ordered: !!w.st.ordered, then: w.st.then || null, deadline: w.st.deadline || null } : null; }, admitTarget, urlFor, list, available: () => !closed, shutdown, creditInput, interrupt, interruptForFill, interruptionOf, setLoginFence, setPlaceGate, _grant: grantOf, _closeTargetsOf: closeTargetsOf };
 }
 
 module.exports = { create, MAX_PAYLOAD, CLIENT_QUEUE_MAX_BYTES, FRAME_WITHHELD_CODE, frameWithheldWords /* r2445 */, REFUSE_TEXT, INTERNAL_ID_BASE, UNCLASSIFIED_KEEP, UNCLASSIFIED_SAY, VERSION_RETRY_MS, FETCH_MS, ADOPT_TRIES, ADOPT_GAP_MS, ADOPT_WAIT_MS };

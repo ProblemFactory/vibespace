@@ -319,7 +319,24 @@ function create({ WebSocketImpl = WS, now = Date.now, log = console, boundMs = B
       look();
     });
   }
-  return { arm, disarm, heldOf, factOf, rearmNow, regrant, dispose, whenPlaced, _holds: holds };
+  /** B-f1b5 (主开发 r11590 / r11594): READ ONLY, for the hub's proxy, which judges where an ADDRESS reaches a tab. `listed`: the hold
+   *  HOLDS this profile and the address's exact origin is one of its plan's sites (the origins its grants give the place to); an
+   *  address that does not parse, or a profile with no hold, is not listed. `placedNow`: the same look whenPlaced makes, answered at
+   *  once (a tab is placed when one of its sessions is in `h.tabs`). Nothing of the hold's timing changes. */
+  function listed(profileId, url) {
+    const h = holds.get(String(profileId || ''));
+    if (!h || h.state === 'gone' || !h.plan || !Array.isArray(h.plan.sites) || !h.plan.sites.length) return false;
+    let origin = '';
+    try { origin = new URL(String(url || '')).origin; } catch { return false; }
+    return h.plan.sites.includes(origin);
+  }
+  /** B-f1b5: does the profile's hold list ANY site (the place given to listed sites)? — the proxy's gate is armed only there. */
+  function listsSites(profileId) { const h = holds.get(String(profileId || '')); return !!(h && h.state !== 'gone' && h.plan && Array.isArray(h.plan.sites) && h.plan.sites.length); }
+  function placedNow(profileId, targetId) {
+    const h = holds.get(String(profileId || '')), tid = String(targetId || '').toUpperCase();
+    return !!(h && tid && [...h.tabs.values()].some((x) => String(x).toUpperCase() === tid));
+  }
+  return { arm, disarm, heldOf, factOf, rearmNow, regrant, dispose, whenPlaced, listed, listsSites, placedNow, _holds: holds };
 }
 
 module.exports = { create, overrideOf, planOf, DOCUMENT_TYPES, BOUND_MS, CLOSE_MS, ARM_MS, REARM_MS, GRANT_MS };
