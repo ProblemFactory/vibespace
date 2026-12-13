@@ -35,8 +35,12 @@
  * Slack meters each method × workspace × app on its own) → the engine's pace → the meter → the request; a spent
  * method is the typed `rate-limited` with `retryAfterSec`, a 429 honours `Retry-After` for that method alone.
  *
- * SENDING AS THE PERSON, ONLY THROUGH THE OUTBOX (D8, D20, D21): `caps.policyModes: ['review']` — "send directly" is
- * never offered (src/channel-policy.js clamps a stored `direct` to review, fail closed); `caps.prepareSend` — when a
+ * SENDING AS THE PERSON, THROUGH THE OUTBOX (D8, D20, D21; «send directly», 主开发 r11355): `caps.policyModes:
+ * ['review', 'direct']` — "send directly" is chosen for ONE conversation at a time (`accountPolicyModes: ['review']`: the
+ * account always asks first) and holds only where who would see it is a kind in `directAudiences` (a DM, a private channel,
+ * the workspace); a conversation shared with another organization, or one whose audience is not known yet, waits for the
+ * person (src/channel-policy.js withAudience — the policy read, the picker, the send cap and the verdict read it); the
+ * default stays review; `caps.prepareSend` — when a
  * proposal is made, `prepareSend(convId, {text})` resolves each `@Name` against the conversation's members ONCE
  * (two people answering one name = `unresolved`, the proposal refused by name; no one = words that notify nobody)
  * and says who will be notified; that decision is stored on the proposal, shown on the card and handed back verbatim
@@ -254,7 +258,14 @@ const caps = Object.freeze({
   // F4 / D7: a per-message list; added / removed as the person (own only); named emoji; custom emoji pictures are a
   // later step (their host is not in this adapter's egress yet) — drawn as `:name:`
   reactions: Object.freeze({ read: 'list', add: true, remove: 'own', vocabulary: 'names', custom: 'none', perMessageMax: null }),
-  policyModes: Object.freeze(['review']),
+  // Slack «send directly» (主开发 r11355, the owner's bounds): a CONVERSATION may be set to send directly; the ACCOUNT never reads
+  // direct (`accountPolicyModes`: a send row at the account grain or on a rule stays refused); and direct holds only where who
+  // would see it is a kind listed here (`directAudiences`) — a conversation shared with another organization, or one whose
+  // audience is not known yet, reads review (src/channel-policy.js withAudience). The default stays review: nothing turns
+  // direct at the update
+  policyModes: Object.freeze(['review', 'direct']),
+  accountPolicyModes: Object.freeze(['review']),
+  directAudiences: Object.freeze(['dm', 'private', 'public']),
   prepareSend: true,
   mentionId: '^[A-Z0-9][A-Z0-9_]{1,40}$',   // B-82c2: Slack's own id shape for a prepared mention (U…/W…; the registry held it for every adapter)
   retention: 'purge-on-remove',
@@ -1059,7 +1070,11 @@ function create(record = {}, deps = {}) {
           orgs.push(n.name);
         }
       }
-      const kind = c.is_im ? 'dm' : ext ? 'external' : (c.is_private || c.is_mpim || c.is_group) ? 'private' : 'public';
+      // Slack «send directly» (主开发 r11355 D1): SHARED WINS OVER «DM» — a conversation that carries the shared flag is `external`
+      // whatever else it is (a direct message shared with a person of another organization is never read as an internal DM).
+      // NAMED LIMITS (the kinds read what the flags say): a workspace guest inside an internal conversation, a conversation shared
+      // across one organization's own workspaces, and a group DM whose flag is not set are not seen as another organization
+      const kind = ext ? 'external' : c.is_im ? 'dm' : (c.is_private || c.is_mpim || c.is_group) ? 'private' : 'public';
       const membersN = Number.isFinite(Number(c.num_members)) ? Number(c.num_members) : null;
       return {
         read: member ? 'yes' : 'no', sendAs, why, at: now(),

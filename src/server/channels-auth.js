@@ -1588,7 +1588,9 @@ function create(engineCtx) {
     // moved since (the other door, another window) is refused by name, never written over
     if (opts && opts.base !== undefined && (opts.base || null) !== (rec.policy && rec.policy.mode ? rec.policy.mode : null)) return { ok: false, code: 'policy-changed', error: 'the account\'s sending policy changed since this dialog read it — here it is as it is now; nothing was saved', policy: policyFor(rec, null) };
     if (mode !== null && !P.POLICY_MODES.includes(mode)) return { ok: false, code: 'bad-policy', error: `mode must be ${P.POLICY_MODES.join('|')} (or null to use the adapter's default)` };
-    if (mode !== null && !P.policyModesOf(registry.capsOf(rec.kind)).includes(mode)) return { ok: false, code: 'bad-policy', why: 'mode-not-offered', error: `${vendorNameOf(rec)} does not allow the "${mode}" policy — every message on it waits for your approval` };
+    // Slack «send directly» (主开发 r11355 D4): the ACCOUNT's own list — on an adapter whose conversations offer direct, the refusal
+    // says where it is chosen
+    if (mode !== null && !P.policyModesOf(registry.capsOf(rec.kind), 'account').includes(mode)) return { ok: false, code: 'bad-policy', why: 'mode-not-offered', error: P.policyModesOf(registry.capsOf(rec.kind), 'conversation').includes(mode) ? `on ${vendorNameOf(rec)}, "send directly" is chosen for one conversation at a time — the account always asks first` : `${vendorNameOf(rec)} does not allow the "${mode}" policy — every message on it waits for your approval` };
     const t = now();
     await store.adapters.update(() => { rec.policy = mode === null ? null : { mode, by, at: t }; });
     try { store.audit({ kind: 'policy', op: 'set', scope: { kind: 'adapter', id: adapterId }, mode, at: t, by }); } catch {}

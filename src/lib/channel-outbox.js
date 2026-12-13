@@ -491,9 +491,11 @@ export function stateLabel(state) {
   }
 }
 /** Why the policy sent this to review — the closed reason set, in words. */
-export function reasonLabel(r) {
+export function reasonLabel(r, detail = null) {
   switch (r) {
     case 'channel-policy': return t('this channel requires review');
+    // Slack «send directly» (主开发 r11355 E3): the audience rule's two cases, read from the card's own verdict
+    case 'audience': return detail && detail.audience === 'shared' ? t('it includes people from another organization') : t('who would see it is not known yet');
     case 'links': return t('the text carries a link');
     case 'attachments': return t('it carries an attachment');
     case 'off-hours': return t('outside working hours');
@@ -648,7 +650,7 @@ export function renderProposalCard(app, p, { compact = false, line = false, onLi
   if (p.policy) {
     const pol = el('span', 'chan-prop-policy');
     if (p.policy.mode === 'direct') pol.textContent = t('Sent directly: the channel policy is "direct" and no guard applied.');
-    else pol.textContent = t('Needs approval: {why}', { why: (p.policy.reasons || []).map(reasonLabel).join('; ') || t('review') });
+    else pol.textContent = t('Needs approval: {why}', { why: (p.policy.reasons || []).map((r) => reasonLabel(r, p.policy.detail)).join('; ') || t('review') });
     // lane guards-door: a GUARD held it — say where the owner switches it, from the place he hits it
     if (p.policy.mode !== 'direct' && (p.policy.reasons || []).some((r) => P.GUARD_REASONS.includes(r))) pol.textContent += ' ' + t('(a guard — change it in the policy row)');
     if (p.policy.detail && p.policy.detail.unknownPolicy) pol.textContent += ' ' + t('(the stored policy value was not understood — review, fail closed)');

@@ -1020,7 +1020,7 @@ const p2 = await newPage();
   const slackAcct = async () => (((await api('GET', '/api/channels')).json || {}).adapters || []).find((a) => a.kind === 'slack') || null;
   let acct = null;
   for (let i = 0; i < 60 && !acct; i++) { acct = await slackAcct(); if (!acct) await sleep(200); }
-  ok(gateOf(acct) && gateOf(acct.auth) && acct.auth.state === 'connected' && acct.retention === 'purge-on-remove' && JSON.stringify(acct.policyModes) === '["review"]', `step ③ + Connect created the Slack account (connected, purge-on-remove, review only) — ${JSON.stringify(acct && { id: acct.id, state: acct.auth && acct.auth.state })}`);
+  ok(gateOf(acct) && gateOf(acct.auth) && acct.auth.state === 'connected' && acct.retention === 'purge-on-remove' && JSON.stringify(acct.policyModes) === '["review","direct"]', `step ③ + Connect created the Slack account (connected, purge-on-remove, the conversation grain's modes — 主开发 r11355: direct per conversation) — ${JSON.stringify(acct && { id: acct.id, state: acct.auth && acct.auth.state })}`);
   // the forget is the DIALOG's, after the connect's reply lands (src/lib/channel-account-dialogs.js: post → steps.connected →
   // memory.forget): the account on the server is no proof it ran yet — read the PAGE's own state, within a bound (ckpt61
   // hosted cure: one read raced the handler on try 1); red only if the remembered app survives the bound

@@ -38,9 +38,9 @@ const ZH = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).hr
 const JA = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
 const miss = new Set();
 const tOf = (D) => (s, p) => { if (D && !(s in D)) miss.add(s); return fill(D ? D[s] || s : s, p); };
-const LARK = ['review', 'direct'], SLACK = ['review'];
+const LARK = ['review', 'direct'], REVIEW_ONLY = ['review'];   // a review-only vendor — a STAND-IN row (Slack offers direct per conversation since 主开发 r11355; its ACCOUNT grain reads this list)
 const grid = [];
-for (const modes of [LARK, SLACK]) for (const grain of ['account', 'conversation']) for (const pol of [
+for (const modes of [LARK, REVIEW_ONLY]) for (const grain of ['account', 'conversation']) for (const pol of [
   { mode: 'review', source: 'default', declared: null, inherits: null },
   { mode: 'direct', source: 'account', declared: 'direct', inherits: { mode: 'review', source: 'default' } },
   { mode: 'review', source: 'conversation', declared: 'review', inherits: { mode: 'direct', source: 'account' } },
@@ -55,8 +55,8 @@ const acctNone = m('account', { mode: 'review', source: 'default', declared: nul
 ok(acctNone.value === null && acctNone.choices.map((c) => c.value).join() === 'review,direct,' && gateOf(/^Not set on this account/.test(acctNone.sourceText)) && verdictOf(/The vendor's default \(review\)/.test(acctNone.choices[2].label)), 'account, nothing set: review / direct / the vendor\'s default (review), "Not set on this account"', JSON.stringify(acctNone));
 const acctDirect = m('account', { mode: 'direct', source: 'account', declared: 'direct', modes: LARK, inherits: { mode: 'review', source: 'default' } });
 ok(acctDirect.value === 'direct' && acctDirect.own === 'direct' && gateOf(/^Set on this account: direct/.test(acctDirect.sourceText)) && verdictOf(/^Direct — agents with send authority send without your approval/.test(acctDirect.words)), 'account direct: its own value, "Set on this account: direct", the Direct words', JSON.stringify(acctDirect));
-const slack = m('account', { mode: 'review', source: 'default', declared: null, modes: SLACK });
-ok(!slack.offersDirect && slack.choices.map((c) => c.value).join() === 'review,', 'a review-only vendor (Slack) offers review + the default only — never direct', JSON.stringify(slack.choices));
+const slack = m('account', { mode: 'review', source: 'default', declared: null, modes: REVIEW_ONLY });
+ok(!slack.offersDirect && slack.choices.map((c) => c.value).join() === 'review,', 'a review-only vendor (a stand-in row; Slack\'s ACCOUNT grain reads the same list) offers review + the default only — never direct', JSON.stringify(slack.choices));
 const convInh = m('conversation', { mode: 'direct', source: 'account', declared: 'direct', modes: LARK, inherits: null });
 ok(convInh.value === null && gateOf(/^Inherits the account: direct — pick one above to change it for this conversation only/.test(convInh.sourceText)) && convInh.choices[2].label === "Use the account's (direct)", 'a conversation with no policy: "Inherits the account: direct", the null choice = "Use the account\'s (direct)"', JSON.stringify(convInh));
 const convOwn = m('conversation', { mode: 'review', source: 'conversation', declared: 'review', modes: LARK, inherits: { mode: 'direct', source: 'account' } });
@@ -169,7 +169,7 @@ try {
   const cli = SRC('data/bin/vibespace-channels');
   const pw = cli.match(/const policyWords = (\(p\) => `[^\n]+`;)/);
   const policyWords = pw ? new Function('return ' + pw[1].replace(/;$/, ''))() : null;
-  ok(gateOf(policyWords) && policyWords({ mode: 'direct', source: 'account' }) === 'direct (account)' && policyWords({ mode: 'review', source: 'conversation' }) === 'review (this conversation)' && gateOf(/status <conversation>/.test(cli)) && gateOf(/policy: \$\{policyWords\(c\.policy\)\}/.test(cli)) && verdictOf(/chips\.push\(`policy: \$\{policyWords\(\{ mode: c\.policy, source: c\.policySource \}\)\}`\)/.test(cli)), 'the CLI: `policy: direct (account)` / `review (this conversation)` on status <conversation> and on every list row');
+  ok(gateOf(policyWords) && policyWords({ mode: 'direct', source: 'account' }) === 'direct (account)' && policyWords({ mode: 'review', source: 'conversation' }) === 'review (this conversation)' && gateOf(/status <conversation>/.test(cli)) && gateOf(/policy: \$\{policyWords\(c\.policy\)\}/.test(cli)) && verdictOf(/chips\.push\(`policy: \$\{policyWords\(\{ mode: c\.policy, source: c\.policySource, why: c\.policyWhy \}\)\}`\)/.test(cli)), 'the CLI: `policy: direct (account)` / `review (this conversation)` on status <conversation> and on every list row');
 } finally { server.close(); }
 
 console.log('⑤ the doors (source) + a patched-copy control');

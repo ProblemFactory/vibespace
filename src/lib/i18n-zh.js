@@ -5783,6 +5783,13 @@ export default {
   "Rejected: {reason}": "已拒绝: {reason}",
   "Rejected.": "已拒绝。",
   "this channel requires review before anything is sent": "这个频道要求任何东西发出前先经审批",
+  "it includes people from another organization: every message waits for your approval": "这里有其他组织的人：每条消息都要等你批准",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
+  "who would see it is not known yet: every message waits for your approval until it is — it is read when the conversation is next opened or written to": "还不知道谁会看到：在知道之前，每条消息都要等你批准——下次打开或写入这个会话时会读取",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
+  "Not full delegation — {why}": "不是完全放权——{why}",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
+  "send waits: who would see it is not known yet — it is read when the conversation is next opened or written to": "发送需等待：还不知道谁会看到——下次打开或写入这个会话时会读取",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
+  "it includes people from another organization": "这里有其他组织的人",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
+  "who would see it is not known yet": "还不知道谁会看到",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
+  "On this channel, “send directly” is chosen for one conversation at a time (its Reach & policy…); the account always asks first.": "在这个渠道，「直接发送」一次只为一个会话选择（在它的「可见性与策略…」里）；账号层面总是先问你。",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
   "sending is not offered on this conversation ({why})": "这个会话不提供发送({why})",
   "Leading and trailing whitespace is trimmed before saving.": "保存前会去掉首尾空白。",
   "Fake channel (test adapter)": "测试频道(测试适配器)",

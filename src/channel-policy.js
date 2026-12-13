@@ -82,7 +82,7 @@ const POLICY_MODES = Object.freeze(['direct', 'review']);
  *  value reads `propose` (fail closed — spec §6.5). */
 const REACTION_POLICIES = Object.freeze(['propose', 'direct', 'off']);
 const reactionPolicyOf = (v) => (REACTION_POLICIES.includes(v) ? v : 'propose');
-const DECISION_REASONS = Object.freeze(['channel-policy', 'links', 'attachments', 'off-hours', 'authority', 'reaction-policy', 'recall']);
+const DECISION_REASONS = Object.freeze(['channel-policy', 'links', 'attachments', 'off-hours', 'authority', 'reaction-policy', 'recall', 'audience']);   // `audience`: Slack «send directly» (主开发 r11355 D2) — who would see it is another organization, or not known yet
 const RECEIPT_STATUSES = Object.freeze(['sent', 'rejected', 'edited', 'expired', 'failed', 'withdrawn']);
 /** The reason stored on a withdrawal the agent gave no words for — a CONTRACT
  *  string (the CLI prints it, the receipt carries it), never rendered as-is by
@@ -151,21 +151,50 @@ const isTerminal = (state) => TERMINAL_STATES.includes(state);
  *  reads `review`, and says so. design 012 (Slack S1): `caps` = the adapter's capability row — a mode its
  *  `caps.policyModes` does not allow (Slack forbids `direct`: every send as the person passes the Outbox card) reads
  *  `review` too, `clamped: true` (the stored choice is kept, never obeyed). */
-function policyMode(policy, caps = null) {
+function policyMode(policy, caps = null, grain = 'conversation') {
   const m = policy && typeof policy === 'object' ? policy.mode : policy;
   if (m === undefined || m === null) return { mode: 'review', unknown: false, declared: null };
   if (POLICY_MODES.includes(m)) {
-    if (!policyModesOf(caps).includes(m)) return { mode: 'review', unknown: false, declared: m, clamped: true };
+    if (!policyModesOf(caps, grain).includes(m)) return { mode: 'review', unknown: false, declared: m, clamped: true };
     return { mode: m, unknown: false, declared: m };
   }
   return { mode: 'review', unknown: true, declared: String(m).slice(0, 40) };
 }
 /** The policy modes an adapter allows (its `caps.policyModes`, else every mode) — what the picker offers. A row that
- *  names none of the known modes reads `['review']` (fail closed). */
-function policyModesOf(caps) {
-  const pm = caps && Array.isArray(caps.policyModes) ? caps.policyModes.filter((x) => POLICY_MODES.includes(x)) : null;
+ *  names none of the known modes reads `['review']` (fail closed). Slack «send directly» (主开发 r11355 D4): at the
+ *  ACCOUNT grain an adapter's `caps.accountPolicyModes` (when it names one) is the list — Slack's is `['review']`: the
+ *  account never reads direct, so a send row at the account grain or on a rule stays refused (the cap at the write). */
+function policyModesOf(caps, grain = 'conversation') {
+  const list = grain === 'account' && caps && Array.isArray(caps.accountPolicyModes) ? caps.accountPolicyModes : caps && Array.isArray(caps.policyModes) ? caps.policyModes : null;
+  const pm = list ? list.filter((x) => POLICY_MODES.includes(x)) : null;
   if (!pm) return POLICY_MODES.slice();
   return pm.length ? pm : ['review'];
+}
+/** THE AUDIENCE RULE (Slack «send directly», 主开发 r11355 D2 / D3): an adapter whose row names `directAudiences` sends
+ *  directly only into a conversation whose audience KIND is known and listed there. → null (no rule here, or listed) |
+ *  'shared' (`external`: people of another organization see it) | 'unknown' (no kind, or one not listed: who would see it is
+ *  not known yet).
+ *  Read off the ONE policy object the policy read builds (`audience` + `directAudiences` ride on it). */
+function audienceHold(policy) {
+  const p = policy && typeof policy === 'object' ? policy : null;
+  if (!p || !Array.isArray(p.directAudiences)) return null;
+  if (p.source === 'audience') return p.audienceWhy === 'shared' ? 'shared' : 'unknown';   // the policy read already held it
+  const kind = p.audience && typeof p.audience === 'object' && typeof p.audience.kind === 'string' ? p.audience.kind : '';
+  if (kind && p.directAudiences.includes(kind)) return null;
+  return kind === 'external' ? 'shared' : 'unknown';   // a kind it cannot name (none, or one this rule does not know) is not known
+}
+/** The policy read's last step (D3 — ONE fact for what is said and what is done): `pol` as the grain reads it, the adapter
+ *  row `caps`, the conversation's kept caps `convCaps` (null at the account grain). An adapter without `directAudiences` is
+ *  untouched. With one, the policy carries `audience` and `directAudiences`; a direct the rule holds reads `mode: 'review'`,
+ *  `source: 'audience'`, `declared: 'direct'`, `heldFrom` (where the direct came from), `audienceWhy`. */
+function withAudience(pol, caps, convCaps) {
+  const da = caps && Array.isArray(caps.directAudiences) ? caps.directAudiences.filter((x) => typeof x === 'string') : null;
+  if (!da || !pol || typeof pol !== 'object') return pol;
+  const audience = convCaps && convCaps.audience && typeof convCaps.audience === 'object' ? convCaps.audience : null;
+  const out = { ...pol, audience, directAudiences: da };
+  if (out.mode !== 'direct') return out;
+  const why = audienceHold(out);
+  return why ? { ...out, mode: 'review', source: 'audience', declared: 'direct', heldFrom: pol.source || null, audienceWhy: why } : out;
 }
 /** THE POLICY ROW (lane account-policy-door, userW 2026-10-07 "想给整个 Lark 配置可见性与策略，但配不了" — the ACCOUNT's
  *  policy had a route and no door): ONE model for every door that shows or sets a sending policy — the account's
@@ -201,10 +230,18 @@ function guardRowsOf(g, { t = fillT, owner = false, localTz = '' } = {}) {
 function policyRowModel({ grain = 'account', policy = null, guards = null, t = fillT, modeText = (m) => m, owner = false, localTz = '' } = {}) {
   const pol = policy && typeof policy === 'object' ? policy : { mode: 'review', source: 'default' };
   const order = ['review', 'direct'].filter((m) => POLICY_MODES.includes(m));   // the safer choice first
-  const modes = Array.isArray(pol.modes) && pol.modes.length ? order.filter((m) => pol.modes.includes(m)) : order;
+  // Slack «send directly» (主开发 r11355 D3 + r11359 (a)): a direct the audience rule holds reads review with ONE clause; a
+  // conversation KNOWN shared offers no direct at all (review alone); a not-known audience still offers it (kept, read
+  // review until the audience is known)
+  const held = pol.source === 'audience' ? (pol.audienceWhy === 'shared' ? 'shared' : 'unknown') : null;
+  const modes0 = Array.isArray(pol.modes) && pol.modes.length ? order.filter((m) => pol.modes.includes(m)) : order;
+  const modes = held === 'shared' ? modes0.filter((m) => m !== 'direct') : modes0;
   const conv = grain === 'conversation';
-  const own = pol.source === (conv ? 'conversation' : 'account') && POLICY_MODES.includes(pol.declared) ? pol.declared : null;
+  const ownSrc = held ? pol.heldFrom : pol.source;
+  const own = ownSrc === (conv ? 'conversation' : 'account') && POLICY_MODES.includes(pol.declared) ? pol.declared : null;
   const mode = pol.mode === 'direct' ? 'direct' : 'review';
+  const heldWords = held === 'shared' ? t('it includes people from another organization: every message waits for your approval')
+    : held ? t('who would see it is not known yet: every message waits for your approval until it is — it is read when the conversation is next opened or written to') : null;
   // the `null` choice reads: with an own value, what removing it reads (`inherits`); without one, what it reads now
   const inh = own ? (pol.inherits && typeof pol.inherits === 'object' ? pol.inherits : null) : { mode, source: pol.source };
   const inhMode = inh && inh.mode === 'direct' ? 'direct' : 'review';
@@ -217,7 +254,7 @@ function policyRowModel({ grain = 'account', policy = null, guards = null, t = f
   };
   const choices = modes.map((m) => ({ value: m, label: WORDS[m] }));
   choices.push({ value: null, label: conv && inh && inh.source === 'account' ? t('Use the account\'s ({mode})', { mode: modeText(inhMode) }) : t('The vendor\'s default ({mode})', { mode: modeText(inhMode) }) });
-  const sourceText = conv
+  const sourceText = heldWords ? heldWords : conv
     ? (own ? t('This conversation\'s own policy: {mode} — without it, it would read {other}', { mode: modeText(mode), other: modeText(inhMode) })
       : pol.source === 'account' ? t('Inherits the account: {mode} — pick one above to change it for this conversation only', { mode: modeText(mode) })
         : t('Inherits the vendor\'s default: {mode} — pick one above to change it for this conversation only', { mode: modeText(mode) }))
@@ -232,10 +269,12 @@ function policyRowModel({ grain = 'account', policy = null, guards = null, t = f
   const guardsText = on.length ? t('Guards on top (also in Settings → Channels): {list} always needs your approval, whatever the policy', { list: on.join(' · ') }) : t('No guard is on (also in Settings → Channels) — the policy alone decides');
   // FULL DELEGATION said in plain words — only when the policy reads direct AND no guard asks
   const asking = guardRows.filter((r) => r.state === 'ask').map((r) => r.label);
-  const delegationText = mode !== 'direct' ? t('Not full delegation — the policy is Review: every message waits for your approval')
+  const delegationText = heldWords ? t('Not full delegation — {why}', { why: heldWords }) : mode !== 'direct' ? t('Not full delegation — the policy is Review: every message waits for your approval')
     : asking.length ? t('Not full delegation — still asks you: {list}', { list: asking.join(' · ') })
       : t('Full delegation: an agent with send authority sends anything — files, links, at any hour — without asking');
-  return { grain, modes, offersDirect: modes.includes('direct'), value: own && modes.includes(own) ? own : null, own, mode, source: pol.source || 'default', inherits: inh ? { mode: inhMode, source: inh.source || 'default' } : null, choices, words: WORDS[mode], sourceText, guardsText, guardRows, delegationText, fullDelegation: mode === 'direct' && !asking.length };
+  // D4: an account that always asks first on an adapter whose CONVERSATIONS offer direct says so (its own sentence, not «no direct»)
+  const perConversation = !conv && !modes.includes('direct') && Array.isArray(pol.convModes) && pol.convModes.includes('direct');
+  return { grain, modes, offersDirect: modes.includes('direct'), perConversation, held, value: held === 'shared' ? 'review' : own && modes.includes(own) ? own : null, own, mode, source: pol.source || 'default', inherits: inh ? { mode: inhMode, source: inh.source || 'default' } : null, choices, words: WORDS[mode], sourceText, guardsText, guardRows, delegationText, fullDelegation: mode === 'direct' && !asking.length };
 }
 /** WHERE A POLICY IS CHANGED (the invariant: a refusal that names a value names where to change it) — the account's
  *  ⋯ → Reach & policy… for an account-grain value, the conversation's row menu for its own. */
@@ -308,7 +347,11 @@ function decideOutbound({ channelPolicy = null, guards = {}, proposal = {}, now 
   const detail = { unknownPolicy: false, guardsUnparseable: null, offHours: null, policyDeclared: null };
   const pm = policyMode(channelPolicy);
   detail.policyDeclared = pm.declared;
+  // Slack «send directly» (r11355 D2): the audience rule rides on the policy it is handed — a direct where who would see it
+  // is another organization, or not known (no audience at all), reads review with reason `audience`, by construction
+  const held = pm.unknown ? null : audienceHold(pm.mode === 'direct' || (channelPolicy && channelPolicy.source === 'audience') ? channelPolicy : null);
   if (pm.unknown) { detail.unknownPolicy = true; reasons.push('channel-policy'); }
+  else if (held) { detail.audience = held; reasons.push('audience'); }
   else if (pm.mode === 'review') reasons.push('channel-policy');
 
   const g = guards && typeof guards === 'object' ? guards : null;
@@ -1780,6 +1823,7 @@ module.exports = {
   userDecidedSend,   // lane owner-press-attended
   sentIdsOf,   // lane channel-reply-real
   sharedFilesOf, rekeyByFiles,   // lane slack-file-send-key
+  audienceHold, withAudience,   // Slack «send directly» (主开发 r11355 D2 / D3)
   OUTBOX_STATES, TRANSITIONS, TERMINAL_STATES, POLICY_MODES, DECISION_REASONS, RECEIPT_STATUSES, PROPOSAL_TTL_MS, TEXT_MAX_BYTES, HONESTY_LINE_DEFAULT, IDEMPOTENCY_MODES,
   WITHDRAWABLE_STATES, WITHDRAWN_DEFAULT_REASON, withdrawVerdict, withdrawWhy, withdrawReason,
   RECEIPT_DIFF_MAX, RECEIPT_BLOCK_MAX_BYTES, RECEIPT_GUIDANCE, receiptDiff, receiptFeedback, receiptFateOf, receiptFateText, receiptPacedText, RECEIPT_DELIVERIES, receiptDeliveryVerdict, utf8Bytes,

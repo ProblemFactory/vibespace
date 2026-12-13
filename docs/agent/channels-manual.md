@@ -817,8 +817,19 @@ Without a workspace app, the person makes their own app with a one-time setup to
 - "What did Alice say in #launch?" → `vibespace-channels read <slack conv>` like any channel. A message from an app shows
   as `<name> · app` (a bot may post under any name — an app is never a person); a user group or `@here` mention is its
   own kind, never "mentions you".
-- "Reply to Bob in Slack" → `vibespace-channels propose <conv> --text "…"`. EVERY Slack proposal waits for the person's
-  approval on the Outbox card — there is no "send directly" on Slack, whatever a policy says.
+- "Reply to Bob in Slack" → `vibespace-channels propose <conv> --text "…"`. A Slack proposal waits for the person's approval
+  on the Outbox card unless the person set THAT conversation to "send directly" (it is chosen one conversation at a time; the
+  account always asks first) and you hold send authority there. Even then it waits where who would see it includes people of
+  another organization, or is not known yet: the card's reason is `audience` — "shared" (people of another organization) or
+  "unknown" (who would see it is not known yet; it is read when the conversation is next opened or written to). What the kinds
+  cannot see: a workspace guest inside an internal conversation, a conversation shared across one organization's own
+  workspaces, and a group DM whose shared flag is not set are not read as another organization. The audience rule governs
+  the Outbox roads; the raw channel API keeps its own approval for each call. Who would see it is read AT the send: a
+  proposal that would go out directly reads the conversation once more first (one Slack read per direct send, inside the
+  account's rate back-off); a read that fails or is held back leaves it "unknown" and the proposal waits for the person.
+- Pacing on Slack: one message a second per conversation — a second send within that second waits once (about a second) and
+  goes; a third at once is refused (`rate-limited`), never queued and never sent later. A lost answer (`unknown`) is never
+  resent and no receipt comes by itself: the propose answers "not pending" with the unknown words.
 - @mentions: write `@Name` (a handle like `@alice.c`, a display name, the full name as Slack shows it — `@Alice Chen` or
   `@AliceChen` —, or a first name), or a member's Slack id as `<@U0ABC123>` (kept as their mention; a name inside its
   `|label` is not a mention of its own). A name that answers two people is REFUSED, never guessed down to a shorter one;

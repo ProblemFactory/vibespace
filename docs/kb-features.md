@@ -4127,7 +4127,24 @@ takes the User OAuth Token (`xoxp-`). `oauth-loopback` has a third mode, `paste`
 the last page while fresh). Per-method sliding minutes inside the adapter (`slack-limits.js`: Tier 1–4 floors, one
 message a second per conversation, a 429 holds that method). Render: `slack-text.js` maps mrkdwn / rich_text / Block
 Kit / legacy attachments onto the existing block kinds — an unknown block is a card titled with its type. Sending:
-`caps.policyModes: ['review']` (channel-policy clamps a stored `direct`), `caps.prepareSend` resolves @names to ids at
+«send directly» per CONVERSATION (lane nl-mounts, 主开发 r11355): `caps.policyModes: ['review', 'direct']`,
+`caps.accountPolicyModes: ['review']` (the account never reads direct: a send row at the account grain or on a rule stays
+refused), `caps.directAudiences: ['dm', 'private', 'public']` — the policy read (policyFor → channel-policy withAudience)
+holds a direct as review (`source: 'audience'`, `audienceWhy: 'shared' | 'unknown'`) where who would see it is another
+organization (`convCaps.audience.kind: 'external'`, decided FIRST: a shared DM is external) or not known; the picker, the
+delegation line, the agents' status and list, the send cap (a grant made while unknown is KEPT and capped; known shared ⇒
+refused at the write) and the verdict (reason `audience`, the reaction road too) read that one fact; a known-shared
+conversation offers no direct. The default stays review: nothing turned direct at the update. Named limits: a workspace
+guest in an internal conversation, a conversation shared across one organization's own workspaces and a group DM whose flag
+is unset are not seen as another organization. The rule governs the Outbox roads; the raw channel API keeps its own approval.
+AUDIENCE READ AT THE SEND (主开发 r11837 M1): where the policy would send directly under the rule (a conversation's direct,
+obeyed or held, and a drafter who could send), the propose — and a direct reaction — reads the conversation again BEFORE
+the verdict, whatever the kept copy's age (it is fresh for six hours otherwise): the same polite refreshConvCaps, inside the
+account's vendor back-off; the verdict judges that read. COST: one conversations.info a direct send. A read that fails or
+the back-off refuses is NOT KNOWN (the kept caps without their audience): the proposal waits, reason audience, nothing sent.
+An approved send is the person's own act and is not re-read.
+A token caller sets no policy and grants no send (the policy door, every access / assignment write carrying `send`). Pacing:
+a second send to one conversation within a second waits once, a third is refused, never queued. `caps.prepareSend` resolves @names to ids at
 propose (stored, shown, sent verbatim; ambiguous ⇒ refused), `convCaps.audience` = who will see it; `idempotency:
 'none'`. `caps.retention: 'purge-on-remove'` — removing the account deletes msgs/<id>/, attachments/<id>/ and its ended
 proposals (Slack's Developer Policy). The first real install answers the probe list written into the account's setup

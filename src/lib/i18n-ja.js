@@ -5782,6 +5782,13 @@ export default {
   "Rejected: {reason}": "却下: {reason}",
   "Rejected.": "却下しました。",
   "this channel requires review before anything is sent": "このチャンネルは何かを送る前に承認を必要とします",
+  "it includes people from another organization: every message waits for your approval": "ほかの組織の人が含まれています：すべてのメッセージがあなたの承認を待ちます",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
+  "who would see it is not known yet: every message waits for your approval until it is — it is read when the conversation is next opened or written to": "誰が見るかがまだわかりません：わかるまですべてのメッセージがあなたの承認を待ちます——次にこの会話を開くか書き込むときに読み取ります",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
+  "Not full delegation — {why}": "完全な委任ではありません——{why}",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
+  "send waits: who would see it is not known yet — it is read when the conversation is next opened or written to": "送信は待機中：誰が見るかがまだわかりません——次にこの会話を開くか書き込むときに読み取ります",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
+  "it includes people from another organization": "ほかの組織の人が含まれています",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
+  "who would see it is not known yet": "誰が見るかがまだわかりません",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
+  "On this channel, “send directly” is chosen for one conversation at a time (its Reach & policy…); the account always asks first.": "このチャネルでは「直接送信」は会話ごとに選びます（その「閲覧権とポリシー…」で）。アカウントは常に先に確認します。",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
   "sending is not offered on this conversation ({why})": "この会話では送信が提供されません({why})",
   "Leading and trailing whitespace is trimmed before saving.": "保存前に前後の空白は取り除かれます。",
   "Fake channel (test adapter)": "テストチャンネル(テストアダプタ)",

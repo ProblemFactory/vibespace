@@ -441,7 +441,9 @@ function printReplaced(r) {
 }
 
 // lane account-policy-door: a sending policy as `direct (account)` / `review (this conversation)` — the mode and WHERE it comes from
-const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p && p.source ? ` (${p.source === 'conversation' ? 'this conversation' : p.source === 'account' ? 'account' : 'the vendor\'s default'})` : ''}`;
+// Slack «send directly» (主开发 r11355 D3): a direct the AUDIENCE rule holds reads review, and says why from the source word
+const audienceWords = (why) => (why === 'shared' ? 'it includes people from another organization' : 'who would see it is not known yet');
+const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p && p.source ? ` (${p.source === 'audience' ? audienceWords(p.audienceWhy || p.why) : p.source === 'conversation' ? 'this conversation' : p.source === 'account' ? 'account' : 'the vendor\'s default'})` : ''}`;
 
 (async () => {
   if (!verb || verb === 'list') {
@@ -480,7 +482,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     const via = (v) => (v && v !== 'conversation' ? ` via the ${v === 'account' ? 'whole account' : 'rule'}` : '');
     for (const c of rows) {
       const chips = [c.level === 'requestable' ? 'requestable (not readable yet)' : 'visible', c.canSend ? `reply → ${c.policy === 'direct' ? 'sends directly' : 'user approves'}` : `no reply (${c.sendWhy || 'not offered'})`];
-      if (c.policy) chips.push(`policy: ${policyWords({ mode: c.policy, source: c.policySource })}`);
+      if (c.policy) chips.push(`policy: ${policyWords({ mode: c.policy, source: c.policySource, why: c.policyWhy })}`);
       // R4: ACCESS and NOTIFICATION are two separate facts
       const acc = c.access || (c.assigned ? { authority: c.authority, via: c.assignedVia } : null);
       if (acc) chips.push(`access${via(acc.via)} (${acc.authority === 'send' ? 'may send' : 'drafts'})`);
