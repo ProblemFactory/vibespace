@@ -1882,6 +1882,7 @@ console.log('— ⑫ B-f1b5 the real driver meets the split create — `tab new`
     const KR = scratch('mc12'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
     const KH = path.join(KR, 'h'), KXD = path.join(KR, 'x');
     for (const d of [path.join(KH, '.agent-browser'), KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+    driverHome(KH);   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch (as ④'s; test-architecture §47g)
     const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
     const quiet = { log() { }, warn() { }, error() { } };
     const PLACE12 = { latitude: 12.5, longitude: 45.25 };   // a stand-in place: a round made-up pair (no person's, no city's)
