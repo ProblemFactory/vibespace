@@ -84,17 +84,23 @@ function withMaster(dataDir, fn, { use } = {}) {
   if (!r.master) throw Object.assign(new Error(`the app logins' key could not be read (${r.refused.code})`), { code: r.refused.code });
   try { return fn(r.master); } finally { r.master.fill(0); }
 }
-// ── 主开发 r11547 / r11608 (family six, lane hub-loop-stalls): THE APP LOGINS' ROWS KEPT ──
-// V1 rows only — a label, a date, a length class, never a secret — per app store under its sealed file's identity (size, mtime,
-// inode), the app folder's identity and the vault's epoch; dropped by the vault's lock IN ITS OWN ACT (onDrop: memory only,
-// synchronous) and when the epoch or an identity moved; never in a file, a journal line, a worker or a broadcast. THE LISTING
+// ── 主开发 r11547 / r11608 / r11615 (family six, lane hub-loop-stalls): THE APP LOGINS' ROWS KEPT ──
+// V1 rows only — a label, a date, a length class, never a secret — kept under the vault's epoch, the apps folder's identity and
+// EVERY app's store identity (size, mtime, inode; none for an app with no store: an app is watched with or without one, so a first
+// login sealed after the read drops the kept rows — r11615 B); dropped by the vault's lock IN ITS OWN ACT (onDrop: memory only,
+// synchronous) and when the epoch or any identity moved; never in a file, a journal line, a worker or a broadcast. THE LISTING
 // (appSecretListing) reads without a note («a listing reads labels, never a value, and is no use»): the first time ONE STORE A TURN,
 // each file read off the loop, each turn asking the vault's door again and zeroing what it got at the turn's end (V3: a lock between
-// turns ends the read, nothing kept); one read in flight (V5); while it runs the window shows its reading state (V8). THE ONE-ROW
-// LOOKUP (appSecretRows) reads the kept rows; until the first read has landed it takes the release's synchronous road (Ask A — a
-// named limit). A store has no size bound (Ask B — a named limit: one store is opened and parsed whole in its turn).
-const KEPT = { dir: null, epoch: null, dirIdent: null, stores: null, reading: null };
-const keptDrop = () => { KEPT.dir = null; KEPT.epoch = null; KEPT.dirIdent = null; KEPT.stores = null; };   // the vault's drop
+// turns ends the read, nothing kept); one read in flight (V5); while it runs the window shows its reading state (V8). A READ THAT
+// ENDED FOR A CAUSE OTHER THAN A LOCK (the door refused for another cause, a store could not be read or opened — r11615 A) keeps
+// THAT store's error by its code under the same epoch and identities: the listing answers it as the release did, never «reading»,
+// and reads again only when the epoch or an identity moves. THE ONE-ROW LOOKUP (appSecretRows) reads the kept rows; until a read
+// has landed (or while one ended on a store's error) it takes the release's synchronous road and its answer (Ask A — a named
+// limit). A store has no size bound (Ask B — a named limit: one store is opened and parsed whole in its turn).
+const KEPT = { dir: null, epoch: null, dirIdent: null, apps: null, stores: null, failed: null, reading: null };
+const keptDrop = () => { KEPT.dir = null; KEPT.epoch = null; KEPT.dirIdent = null; KEPT.apps = null; KEPT.stores = null; KEPT.failed = null; };   // the vault's drop
+const LOCKED = require('./key-file.js').VAULT_LOCKED;   // the vault's lock refusal: a read it ends keeps nothing
+const codeOf = (e) => String((e && (e.code || e.reason)) || 'error').slice(0, 60);   // = vault-contents' codeOf: the code the window shows
 const providerOf = (dataDir) => { try { return require('./secret-box').vaultForDir(dataDir); } catch { return null; } };
 const epochOf = (v) => (v && typeof v.epoch === 'function' ? v.epoch() : null);
 const sealedOf = (dataDir, id) => path.join(dataDir, 'desktop-apps', id, 'portal', require('./desktop-apps').SECRETS_STORE_FILE);
@@ -107,48 +113,57 @@ function itemsFrom(raw, id, master) {
   const key = appKeyOf(master, id);
   try { const items = JSON.parse(require('./secret-box').decWith(key, JSON.parse(raw).sealed)); return Array.isArray(items) ? items : []; } finally { key.fill(0); }
 }
-/** The kept rows while the vault's epoch and every identity stand (one stat of the apps folder, one of each kept store) → rows | null. */
-function keptRows(dataDir) {
-  if (!KEPT.stores || KEPT.dir !== path.resolve(String(dataDir || ''))) return null;
+/** What is kept, while the vault's epoch and every identity stand — one stat of the apps folder and one of EVERY app's store path,
+ *  with or without a store (r11615 B) → { rows } | { failed: { code } } (r11615 A) | null (none kept, or dropped now). */
+function keptOf(dataDir) {
+  if (!KEPT.apps || KEPT.dir !== path.resolve(String(dataDir || ''))) return null;
   if (epochOf(providerOf(dataDir)) !== KEPT.epoch) { keptDrop(); return null; }
   let dirSt = null; try { dirSt = fs.statSync(path.join(dataDir, 'desktop-apps')); } catch { dirSt = null; }
   if (identOf(dirSt) !== KEPT.dirIdent) { keptDrop(); return null; }
-  for (const s of KEPT.stores) { let st = null; try { st = fs.statSync(sealedOf(dataDir, s.id)); } catch { st = null; } if (identOf(st) !== s.ident) { keptDrop(); return null; } }
-  return KEPT.stores.flatMap((s) => s.rows);
+  for (const a of KEPT.apps) { let st = null; try { st = fs.statSync(sealedOf(dataDir, a.id), { throwIfNoEntry: false }) || null; } catch { st = null; } if (identOf(st) !== a.ident) { keptDrop(); return null; } }
+  return KEPT.failed ? { failed: KEPT.failed } : { rows: KEPT.stores.flatMap((s) => s.rows) };
 }
-/** THE FIRST READ, off the loop and one store a turn → landed (true) | ended (false: a lock, an epoch that moved, a refusal). */
+/** THE FIRST READ, off the loop and one store a turn → landed (true) | ended (false): by a lock or an epoch that moved — nothing
+ *  kept; for another cause — that store's error kept by its code, the rest of the apps watched, not read (r11615 A). */
 async function readKept(dataDir, { next = () => new Promise((r) => setImmediate(r)) } = {}) {
   const v = providerOf(dataDir), ep0 = epochOf(v);
   if (v && typeof v.onDrop === 'function') v.onDrop(keptDrop);
   const fsp = fs.promises, base = path.join(dataDir, 'desktop-apps');
   let dirSt = null, ids = [];
   try { dirSt = await fsp.stat(base); ids = (await fsp.readdir(base, { withFileTypes: true })).filter((d) => d.isDirectory() && /^[\w.-]{1,120}$/.test(d.name)).map((d) => d.name); } catch { dirSt = null; ids = []; }
-  const stores = [];
+  const apps = [], stores = []; let failed = null;
   for (const id of ids) {
-    let st = null, raw = null;
-    try { st = await fsp.stat(sealedOf(dataDir, id)); raw = await fsp.readFile(sealedOf(dataDir, id), 'utf8'); } catch { continue; }   // no store: no rows
+    let ident = null; try { ident = identOf(await fsp.stat(sealedOf(dataDir, id))); } catch { ident = null; }   // no store: none (the release's existsSync said «not held» too)
+    apps.push({ id, ident });   // EVERY app folder, with or without a store (r11615 B)
+    if (failed || !ident) continue;   // after a store's error the rest are watched, not read
+    let raw = null;
+    try { raw = await fsp.readFile(sealedOf(dataDir, id), 'utf8'); } catch (e) { if (!(e && e.code === 'ENOENT')) failed = { code: codeOf(e) }; continue; }   // gone between: its identity moved (read again at the next ask)
     await next();   // ONE STORE A TURN
     if (epochOf(v) !== ep0) return false;   // a lock (or an unlock) between two turns: the read ends, nothing kept
     let items = null;
-    try { items = withMaster(dataDir, (master) => itemsFrom(raw, id, master), { use: false }); } catch { return false; }   // the vault's door asked again this turn; refused ⇒ the read ends
-    stores.push({ id, ident: identOf(st), rows: rowsOf(id, items) });
+    try { items = withMaster(dataDir, (master) => itemsFrom(raw, id, master), { use: false }); }   // the vault's door asked again this turn
+    catch (e) { if ((e && e.code === LOCKED) || epochOf(v) !== ep0) return false; failed = { code: codeOf(e) }; continue; }   // a refusal for another cause, a store that cannot be opened: its error (r11615 A)
+    stores.push({ id, rows: rowsOf(id, items) });
   }
   if (epochOf(v) !== ep0) return false;
-  KEPT.dir = path.resolve(dataDir); KEPT.epoch = ep0; KEPT.dirIdent = identOf(dirSt); KEPT.stores = stores;
-  if (v && typeof v.contentsChanged === 'function') v.contentsChanged();   // the window reads again: the kept rows
-  return true;
+  KEPT.dir = path.resolve(dataDir); KEPT.epoch = ep0; KEPT.dirIdent = identOf(dirSt); KEPT.apps = apps; KEPT.stores = failed ? null : stores; KEPT.failed = failed;
+  if (v && typeof v.contentsChanged === 'function') v.contentsChanged();   // the window reads again: the kept rows (or the store's error)
+  return !failed;
 }
-/** THE LISTING (the Vault window's): the kept rows, or {reading: true} while the first read runs (one in flight; it starts here). */
+/** THE LISTING (the Vault window's): the kept rows; a read that ended on a store's error, that error by its code (thrown, as the
+ *  release's was); else {reading: true} while the first read runs (one in flight; it starts here). */
 function appSecretListing({ dataDir } = {}) {
-  const rows = keptRows(dataDir);
-  if (rows) return { rows };
+  const k = keptOf(dataDir);
+  if (k && k.failed) throw Object.assign(new Error(`the app logins could not be read (${k.failed.code})`), { code: k.failed.code });
+  if (k) return { rows: k.rows };
   if (!KEPT.reading) KEPT.reading = readKept(dataDir).catch(() => false).finally(() => { KEPT.reading = null; });
   return { rows: [], reading: true };
 }
-/** THE ONE-ROW LOOKUP's rows (vault-run-door rowOf, its ten sites): the kept rows; before the first read lands, the release's road. */
+/** THE ONE-ROW LOOKUP's rows (vault-run-door rowOf): the kept rows; before a read has landed, or while one ended on a store's
+ *  error, the release's road and its answer. */
 function appSecretRows({ dataDir } = {}) {
-  const kept = keptRows(dataDir);
-  if (kept) return kept;
+  const k = keptOf(dataDir);
+  if (k && k.rows) return k.rows;
   return releaseRows({ dataDir });
 }
 function releaseRows({ dataDir } = {}) {

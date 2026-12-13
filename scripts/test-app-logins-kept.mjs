@@ -15,6 +15,11 @@
 //      and the lookup — each with a planted control
 //   ⑨ THE COST of one store opened and parsed whole on the loop (Ask B: no size bound — a named limit): PRINTED, never judged
 //   ⑩ THE READING STATE: the contents list and its inventory say «reading» while the first read runs (V8)
+//   ⑪ A STORE THE DOOR REFUSES for another cause than a lock, and ⑫ A DAMAGED STORE: the listing answers that store's error by
+//      its code as the release did, never «reading», no read at every ask; a lock and an unlock (⑪) or the store re-sealed (⑫)
+//      reads again (r11615 A) — RED each: a copy whose read ends with nothing kept
+//   ⑬ A STORE THAT APPEARS AFTER THE READ (an app's first login): the next lookup and the next listing hold it (r11615 B) — RED a
+//      copy that watches only the stores it read
 // Run: node scripts/test-app-logins-kept.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -68,7 +73,10 @@ const count = (fn) => { COUNT.n = 0; COUNT.per = new Map(); COUNT.on = true; try
 // a sealed file read synchronously while SYNC.on (the release's road reads each store with readFileSync on the loop)
 const SYNC = { on: false, n: 0 }, rfs0 = fs.readFileSync;
 fs.readFileSync = function (p, ...a) { if (SYNC.on && typeof p === 'string' && p.endsWith(path.join('portal', DA.SECRETS_STORE_FILE))) SYNC.n++; return rfs0.call(this, p, ...a); };
-const freshAS = (tag, src = read('src/app-secrets.js')) => M.load('src/app-secrets.js', src, tag);   // a module of its own: its own kept rows
+const AS_SRC = read('src/app-secrets.js');
+const freshAS = (tag, src = AS_SRC) => M.load('src/app-secrets.js', src, tag, src === AS_SRC ? { same: true } : {});   // a module of its own: its own kept rows (the product's copy unpatched: `same`)
+const RELEASE_SRC = editAnchor(AS_SRC, "  const k = keptOf(dataDir);\n  if (k && k.rows) return k.rows;\n  return releaseRows({ dataDir });", "  return releaseRows({ dataDir });", 'src/app-secrets.js');   // the release's road: every lookup decrypts every store
+const releaseCode = (dataDir, tag) => { try { freshAS(tag, RELEASE_SRC).appSecretRows({ dataDir }); return null; } catch (e) { return String((e && (e.code || e.reason)) || 'error'); } };   // what the release answered (vault-contents' codeOf)
 const landed = (AS) => until(() => !!(AS._kept && AS._kept.stores), 30000);
 
 try {
@@ -86,7 +94,7 @@ try {
       `the listing answers «reading» at once (no decrypt in the call: ${inCall}); the read decrypts ${COUNT.n} stores, at most ${Math.max(0, ...perTurn)} a turn, each file read off the loop (${SYNC.n} synchronous reads); ${rows.length} rows kept`, { perTurn, sync: SYNC.n });
     ok(JSON.stringify(w.eng.lastUse('app-secrets')) === use0, `⑥ the listing's FIRST read notes NO use of the app logins' key (its last use stays the sealing's: ${use0})`);
     COUNT.n = 0; COUNT.per = new Map(); COUNT.on = true; SYNC.n = 0; SYNC.on = true;
-    const relRows = freshAS('release-road', editAnchor(read('src/app-secrets.js'), "  const kept = keptRows(dataDir);\n  if (kept) return kept;\n  return releaseRows({ dataDir });", "  return releaseRows({ dataDir });", 'src/app-secrets.js')).appSecretRows({ dataDir: w.d });
+    const relRows = freshAS('release-road', RELEASE_SRC).appSecretRows({ dataDir: w.d });
     COUNT.on = false; SYNC.on = false;
     ok(relRows.length === 12 && Math.max(0, ...COUNT.per.values()) === w.ids.length && SYNC.n === w.ids.length,
       `RED (the release's road): one call decrypts all ${Math.max(0, ...COUNT.per.values())} stores in ONE turn, reading ${SYNC.n} files on the loop`);
@@ -95,7 +103,7 @@ try {
     const again = count(() => w.AS.appSecretListing({ dataDir: w.d }));
     ok(!again.reading && (again.rows || []).length === 12 && COUNT.n === 0, `a second open: the kept rows (${(again.rows || []).length}), no decrypt (${COUNT.n})`);
     ok(JSON.stringify(w.eng.lastUse('app-secrets')) === use1, '⑥ a second open (the kept rows) notes no use either');
-    const ASnone = freshAS('no-kept', editAnchor(read('src/app-secrets.js'), "  if (!KEPT.stores || KEPT.dir !== path.resolve(String(dataDir || ''))) return null;", "  return null;", 'src/app-secrets.js'));
+    const ASnone = freshAS('no-kept', editAnchor(read('src/app-secrets.js'), "  if (!KEPT.apps || KEPT.dir !== path.resolve(String(dataDir || ''))) return null;", "  return null;", 'src/app-secrets.js'));
     ASnone.appSecretListing({ dataDir: w.d }); await until(() => !ASnone._kept.reading, 30000);
     const second = count(() => ASnone.appSecretListing({ dataDir: w.d }));
     ok(second.reading === true, `RED (no kept rows): the second open reads again («reading»)`);
@@ -106,7 +114,7 @@ try {
     await landed(w.AS);
     const after = w.AS.appSecretListing({ dataDir: w.d }).rows || [];
     ok(moved.reading === true && after.length === 13 && after.some((r) => r.label === 'app1 login 3'), `a re-sealed store (its file's identity moved): the kept rows dropped, read again — ${after.length} rows, the new login listed`);
-    const ASname = freshAS('by-name', editAnchor(read('src/app-secrets.js'), "if (identOf(st) !== s.ident) { keptDrop(); return null; }", "if (!st) { keptDrop(); return null; }", 'src/app-secrets.js'));
+    const ASname = freshAS('by-name', editAnchor(read('src/app-secrets.js'), "if (identOf(st) !== a.ident) { keptDrop(); return null; }", "if (!st !== !a.ident) { keptDrop(); return null; }", 'src/app-secrets.js'));
     ASname.appSecretListing({ dataDir: w.d }); await landed(ASname);
     w.seal('app2', w.itemsOf('app2', 5));
     const stale = ASname.appSecretListing({ dataDir: w.d }).rows || [];
@@ -116,6 +124,7 @@ try {
     const rv = w.AS.appSecretReveal({ dataDir: w.d }, 'app0', after.find((r) => r.entry === 'app0').field);
     ok(typeof rv === 'string' && (w.eng.lastUse('app-secrets') || {}).at === T.now, 'a REVEAL is a use: noted as before, at its own time');
     console.log('⑦ THE ONE-ROW LOOKUP reads the kept rows');
+    w.AS.appSecretListing({ dataDir: w.d }); await landed(w.AS);   // ③'s red re-sealed app2 in this world: the kept rows dropped, read again first
     const look = count(() => w.AS.appSecretRows({ dataDir: w.d })), keptNow = w.AS.appSecretListing({ dataDir: w.d }).rows || [];
     ok(look.length > 0 && JSON.stringify(look) === JSON.stringify(keptNow) && COUNT.n === 0, `the one-row lookup reads the kept rows (${look.length}), no decrypt (${COUNT.n})`);
     console.log('④ THE LOCK DROPS every kept row in its own act — a quiet lock too');
@@ -196,8 +205,70 @@ try {
     ok(planted === 1, `RED (a second caller planted): the census counts it (${planted})`);
     const drops = files.filter((f) => /\.onDrop\(/.test(read(f)));
     ok(drops.length === 1 && drops[0] === 'src/app-secrets.js', `who registers a drop: ${drops.join(', ')} (one)`);
-    const keptReaders = (asSrc.match(/(?<!function )keptRows\(dataDir\)/g) || []).length, keptExport = files.filter((f) => f !== 'src/app-secrets.js' && /\._kept\b/.test(read(f)));
+    // outside the module: a file that requires src/app-secrets.js and names its `_kept` (other modules' own `_kept` fields are not it)
+    const readsKept = (src) => /require\([^)]*app-secrets(?:\.js)?['"]\)/.test(src) && /\._kept\b/.test(src);
+    const keptReaders = (asSrc.match(/(?<!function )keptOf\(dataDir\)/g) || []).length, keptExport = files.filter((f) => f !== 'src/app-secrets.js' && readsKept(read(f)));
     ok(keptReaders === 2 && keptExport.length === 0, `nothing reads the kept rows but the listing and the one-row lookup (${keptReaders} readers in the module, ${keptExport.length} outside)`);
+    ok(readsKept(read('src/server/mounts-plugins-wiring.js') + "\nconst k = require('../app-secrets.js')._kept.stores;\n") && !readsKept(read('src/server/mounts-plugins-wiring.js')), 'RED (a reader of the kept rows planted outside the module): the census counts it');
+  }
+  console.log('⑪ ⑫ A STORE THAT CANNOT BE OPENED — its error by its code, as the release answered; never «reading», no read at every ask (r11615 A)');
+  {
+    const RED_SRC = editAnchor(AS_SRC, "    catch (e) { if ((e && e.code === LOCKED) || epochOf(v) !== ep0) return false; failed = { code: codeOf(e) }; continue; }", "    catch { return false; }", 'src/app-secrets.js');   // bca6400fd: the read ends, nothing kept
+    const SEALED = (d, id) => path.join(d, 'desktop-apps', id, 'portal', DA.SECRETS_STORE_FILE);
+    // a scene: the cause set, the read run to its end, then two more asks; what the listing and the window answered
+    const scene = async (tag, src, cause) => {
+      const AS = freshAS(tag, src);
+      const w = await world(tag, { apps: 3, items: 2, AS });
+      const lk0 = SB.lawfulKey;
+      if (cause === 'refused') SB.lawfulKey = () => ({ ok: false, code: 'key-malformed' });   // the store's own key refused — not a lock
+      else fs.writeFileSync(SEALED(w.d, 'app1'), JSON.stringify({ v: 1, n: 2, sealed: 'not.a.seal' }));   // a damaged store: its seal cannot be opened
+      try {
+        const rel = releaseCode(w.d, tag + '-release');
+        AS.appSecretListing({ dataDir: w.d });
+        const ended = await until(() => !AS._kept.reading, 30000);
+        const asks = [];
+        count(() => { for (let k = 0; k < 2; k++) { let r = null, code = null; try { r = AS.appSecretListing({ dataDir: w.d }); } catch (e) { code = e.code; } asks.push({ reading: !!(r && r.reading), code, again: !!AS._kept.reading }); } });
+        const st = ((w.vc.list().stores) || []).find((s) => s.store === 'app-secrets') || {};
+        const out = { rel, ended, asks, decrypts: COUNT.n, window: { error: st.error || null, reading: !!st.reading } };
+        await until(() => !AS._kept.reading, 30000);
+        // what makes it read again: the cause gone, then the epoch (a lock and an unlock) or the store's identity (re-sealed)
+        SB.lawfulKey = lk0;
+        if (cause === 'refused') { w.eng.lock('door'); await w.eng.unlock(PW); } else w.seal('app1', w.itemsOf('app1', 2));
+        const again = AS.appSecretListing({ dataDir: w.d });
+        await landed(AS);
+        out.readAgain = again.reading === true && (AS.appSecretListing({ dataDir: w.d }).rows || []).length === 6;
+        return out;
+      } finally { SB.lawfulKey = lk0; }
+    };
+    for (const cause of ['refused', 'damaged']) {
+      const s = await scene('a-' + cause, AS_SRC, cause);
+      ok(s.ended === true && !!s.rel && s.asks.every((a) => a.code === s.rel && !a.reading && !a.again) && s.decrypts === 0 && s.window.error === s.rel && !s.window.reading && s.readAgain,
+        `${cause === 'refused' ? '⑪ a store the door REFUSES (its own key, not a lock)' : '⑫ a DAMAGED store (its seal cannot be opened)'}: the listing answers ${s.asks.map((a) => a.code).join(', ')} at each ask — the release's answer (${s.rel}), the window shows it (${s.window.error}); never «reading», no read at an ask (${s.decrypts} decrypts); ${cause === 'refused' ? 'a lock and an unlock' : 'the store re-sealed'} reads again`, s);
+      const r = await scene('a-' + cause + '-red', RED_SRC, cause);
+      ok(r.asks.some((a) => a.reading || a.again) && !r.asks.some((a) => a.code === r.rel), `RED ${cause} (the read ends with nothing kept): the listing says «reading» and reads again at every ask (${r.asks.map((a) => (a.reading ? 'reading' : a.code) + (a.again ? '+read' : '')).join(', ')})`, r);
+    }
+  }
+  console.log('⑬ A STORE THAT APPEARS AFTER THE READ — the next lookup and the next listing hold it (r11615 B)');
+  {
+    const RED_SRC = editAnchor(AS_SRC, "    apps.push({ id, ident });   // EVERY app folder, with or without a store (r11615 B)\n", "    if (ident) apps.push({ id, ident });   // bca6400fd: the stores read, only\n", 'src/app-secrets.js');
+    const scene = async (tag, src) => {
+      const AS = freshAS(tag, src);
+      const w = await world(tag, { apps: 2, items: 2, AS });
+      fs.mkdirSync(path.join(w.d, 'desktop-apps', 'app9', 'portal'), { recursive: true });   // an app with no store yet
+      AS.appSecretListing({ dataDir: w.d }); const read0 = await landed(AS);
+      const before = (AS.appSecretListing({ dataDir: w.d }).rows || []).length;
+      w.seal('app9', w.itemsOf('app9', 1));   // its FIRST login, sealed after the read
+      const has = (rows) => (rows || []).some((r) => r.label === 'app9 login 0');
+      const look = has(AS.appSecretRows({ dataDir: w.d }));
+      const l1 = AS.appSecretListing({ dataDir: w.d });
+      await until(() => !AS._kept.reading, 30000);
+      const list = has(l1.rows) || has(AS.appSecretListing({ dataDir: w.d }).rows);
+      return { read0, before, look, list };
+    };
+    const s = await scene('appears', AS_SRC);
+    ok(s.read0 === true && s.before === 4 && s.look && s.list, `an app with no store at the read seals its first login: the next one-row lookup holds it (${s.look}) and the next listing does (${s.list})`, s);
+    const r = await scene('appears-red', RED_SRC);
+    ok(r.read0 === true && !r.look && !r.list, `RED (only the stores read are watched): the new login is in neither the lookup (${r.look}) nor the listing (${r.list})`, r);
   }
   console.log('⑨ THE COST of one store opened and parsed whole on the loop (Ask B: no size bound — a named limit), PRINTED');
   {

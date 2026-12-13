@@ -488,7 +488,7 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
     setup: 'owner-only', unlock: 'owner-only', change: 'owner-only', confirm: 'owner-only', setIdleLock: 'owner-only', touch: 'owner-only',
     keptFacts: 'owner-only', keptRemove: 'owner-only', fileDecryptReady: 'hub-only' /* B-0830 U3b: can this hub decrypt (a memory place, ssh-keygen) — read by the paste door before an agent's decrypt card is filed; no route names it */, fileDecrypt: 'owner-only' /* B-0830 U3a (b): the owner's decrypt-then-store — the contents door inside the page's 验证是你 window only */,   // lane lg-vault-file U1c: the kept files' line facts (sizes, dates — never an id) and their removal — the person's contents door only
     keyFor: 'hub-only', secretGet: 'hub-only', secretPut: 'hub-only', secretDrop: 'hub-only', secretAdopt: 'hub-only', resumeSeal: 'hub-only', audit: 'hub-only', idleTick: 'hub-only', close: 'hub-only',
-    onUnlock: 'hub-only', onOpen: 'hub-only', onLock: 'hub-only', onBlocked: 'hub-only', onFailing: 'hub-only',
+    onUnlock: 'hub-only', onOpen: 'hub-only', onLock: 'hub-only', onDrop: 'hub-only' /* 主开发 r11608 (family six): a store's memory-only drop run inside every lock — answers no bytes, no route names it */, onBlocked: 'hub-only', onFailing: 'hub-only',
     macOf: 'hub-only',
     useCounts: 'receipt',   // lane vault-use-grants: counts of the vault-use lines per entry / per grant (numbers — never a value)
     contentsChanged: 'hub-only',   // lane vault-use-grants: THE ONE NOTIFY (a counter broadcast to the owner's pages — never a name or a value)
