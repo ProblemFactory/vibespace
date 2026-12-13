@@ -4,6 +4,84 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.443 — 2026-12-13
+
+### The hotfix: eleven lines and three tests-only units on 2.369.442 (主开发 r11716, r11723, r11732, r11792, r11804)
+- THE RECORDS, on the release f5ee5ca0f, picked commit by commit (rerere off, -x), in the coordinator's order, 26 commits: record
+  3826 (one commit on 2.369.441's c2c96d7df: the memory scopes' backstop) and record 3851 (one commit on c2c96d7df: telemetry's
+  appends on the one appender), both engineering only; records 3871 and 3879 (the stall and storage watch's journal lines name
+  no person's storage and no path of a person's — the rest of the journal: row B-ae8c, on the train; test-fs-canary's row at 6.0 s); records 3893 and 3920 (read-only connected apps: the
+  read-by-POST fence and the verb class); records 3903 and 3904 (row B-86f1: the capture's words say what is kept, and the
+  programs list); record 3905 (the answer lane, four commits: an awaited store is written first whatever its own size; at a stop the newest state
+  of a store whose earlier write was stuck is written, and the stop's words say which bound held and which store it left); records 3906 to
+  3908 (row B-7e2d: a terminal Codex conversation learns its own thread from its own process, four commits; the train takes
+  their train form, record 3921); records 3913, 3914 and 3925 (row B-0444: the Codex model menu reads the account's own list);
+  records 3918 and 3926 (row B-3972 unit (i): a name on another machine never becomes a command there, on the workflow view's
+  fetch and the mounts' commands; the file browser is the next unit); then record 3931 (the verb class's follow) and record
+  3932 (an Antigravity usage window that states no reset field), each its own line; then, after the first road's hosted
+  proof (below), three tests-only units, each its own line: record 3942 (the mount row's leg (e) reads the hub's own log lines
+  without asking for a path, with its control), record 3944 (test-remote-command ⑤c: a shell that never asked the stand-in's
+  stat is not formed, by name) and record 3945 (test-fleet-stage: the stand-in's lateness counts reads, never the clock).
+- THE MEETINGS, each of the integrator's standing classes: scripts/test-store-write-census.mjs's DEBT_MAX (record 3913 over
+  record 3851): both clauses kept, 543 − 2 − 2 = 539 by arithmetic; docs/kb-bugfix-invariants.md at its end, twice (record
+  3918's essay over B-7e2d's; record 3932's over the ten lines'): both sides kept whole. Every other pick is clean; each picked
+  commit carries its source's patch.
+- THE FAST TIER'S CAP: 3105437 ms at the release; record 3879 moved the line and its pin to 3105537 with test-fs-canary's row
+  (5900 → 6000 ms). The table: 1122 rows, 3104910 ms → 1124 rows, 3117351 ms, +12441 ms in five rows
+  (test-chat-status-bar-effort 188 → 942, test-codex-model-homes new 4787, test-fs-canary 5900 → 6000, test-remote-command
+  new 6000, test-store-writer-lanes 7900 → 8700). The cap commit 538254442: the release's 3105437 + 12441 = 3117878 ms, with its
+  pin (work/road443h/capset443.py, adopted r11732). The three tests-only units move no row: the cap stands, no further cap commit.
+- THE EARLIER READINGS AT THE CANDIDATE 538254442: the eight gate suites alone, both zones, all green, none on a second try
+  (538254442-20261213165039-both to -170955-both); the unit gate of the cut tree, 2177 suites, one red: test-delivery-wake-line
+  in the box zone at load 43.8 (538254442-20261213171134-both), and red again in its UTC form alone at load 61 to 66
+  (538254442-20261213174326-both). Placed: the posting mark's real-time budget of 500 ms crossed by the test machine's slow
+  writes at load 42 and above, the same at the release's own code (red at 062f33b16 on the release's store writer); alone with
+  the machine to itself it is green in both zones, 114 each, no store-write wait printed (538254442-20261213175429-both); its
+  rig's cure is a train unit. The three deep on machine 1, each green on its first try (538254442-20261213173715-box).
+- AT THE SECOND CANDIDATE bba2c9f3e (538254442 and the three units): the eight gate suites alone, both zones, all green
+  (bba2c9f3e-20261213204619-both to -210648-both), the build checks green in the first of them; the table 1124 rows,
+  3117351 ms: no fast row moved.
+- THE FIRST ROAD, NEVER PUSHED: the version step 2c3f50450, R0 f12cd80d7 and the release commit 849fd2ede (kept by name). Its
+  hosted proof (run 49152991615 on ci/hotfix443-1213) was red in two legs, both the tests' own. test-remote-command ⑤c, in
+  both «fast 1/2» jobs: established on test machine 1, which holds BusyBox v1.37.0: busybox sh and ash run their own stat
+  applet and never the stand-in first on the PATH (the product answered rightly; the leg's scene did not form); the hosted
+  runner's own build is not measured, its crossed line has the same shape; cured by record 3944. test-fleet-stage leg (a), in
+  «heavy 3/7», both tries, and the same on its one re-run: row (a) read «0 min» in the runner's own fail logs; from the code,
+  the stand-in cluster served the old target for a fixed 1500 ms of wall clock and a slow runner's first read landed after
+  it; cured by record 3945. Its mount row 3134 (test-store-slow-storage at 849fd2ede) was red in leg (e) alone: the suite's
+  reader asked for the data dir's path, which record 3871's journal words no longer carry (the leg unread, not refuted); row
+  3135 with the cured reader at cb8c66655 (the product of 849fd2ede, record 3942's commit) is green and whole, ALL PASS (39).
+  At 849fd2ede the whole fast tier, 4500 rows at nought in both zones (849fd2ede-20261213182700-both), the four always and
+  the three deep green.
+- CARRIED to this release by the coordinator's byte check, made at the release commit before the push (it differs from
+  849fd2ede in three suites' own files, one fixture that test-fleet-stage alone names and this log; the signed manifest the
+  same bytes): the box rows 3118 to 3132 at 849fd2ede and row 3133 at its R0 f12cd80d7 (four with no skip line: 3122, 3125,
+  3130, 3131; eleven partial by a named skip, the real programs not run on the box; one with no reading: 3132, its probe
+  skipped whole), mount row 3135, and the desktop run of 42 pairs (849fd2ede-20261213192213-box: the two placed rows as at
+  2.369.442). READ AGAIN at this release's own commit before the push: the whole fast tier, the four always, the three deep
+  and the hosted proof on a new branch.
+- THE HEAVY READS: the four classes over the range name 167 heavy suites (a suite's own body changed 6, a changed product file
+  named in its code 166, changed words 0, the last proof's reds 2). Read alone on the kit at the candidate, one try each:
+  test-discovery-interpret ALL PASS (56) (538254442-20261213165911-box), test-fs-canary-holds (79) (-171022-box),
+  test-record-clear-census-interp (67) (-172011-box), test-agy-harness-wrappers (173) (-172619-box; and at the release (173),
+  f5ee5ca0f-20261213164825-box), and test-jobs-memory-scopes PARTIAL: 121 passed, 0 failed, 12 skipped — its cgroup rung, no
+  user systemd with a memory controller on the kit machine, the same twelve at 2.369.441's release (-171456-box). Record 3932's
+  own: test-antigravity-session ALL PASS (31) on the kit; test-agy-cli-probe a box row. NOT READ: test-sync-fs-guard-server (not
+  read at a hotfix cut; its changed lines read by the coordinator at record 3871's take) and the seven driver-handed browser rows
+  (not read on the release line); the mount row (the test-store-slow-storage kind) by the coordinator's own word.
+- THE DEVICE BUNDLE: at the candidate 5596681 bytes shipped, +19236 against the release's 5577445 (689 inputs at both, none new
+  or gone): src/codex-session-store.js +9618 and src/discovery-facts.js +2919 (row B-7e2d), src/harnesses/codex-models.js
+  +9757 (row B-0444), the rest +1061 by 1 KB or less. At the version step 2fc32d4c9 the same 5596681 bytes (only src/agentd/version.js's text moves).
+  Signed for 2.369.443 at R0 15d2ce2ec: 5596681 bytes, sha256 ac5391eb…, key 634fa9b38a807bd4, the manifest the first road's
+  R0 f12cd80d7's byte for byte; section 107's base restated to the signed size (5596681), its margin 0.02.
+
+### lg-providers — an Antigravity usage window that states no reset field (主开发 r11691)
+- agy 1.5.30 states a five-hour window that has not started with four fields only — remaining exactly 1 and NO reset_time — and the judge read
+  the whole answer as not understood, so a resting account's usage never refreshed. The judge now reads a window wholly unused with no reset (the
+  epoch, or no field: absent or null) as not started; a reset present and not a date stays not understood. The stand-in capture is
+  scripts/fixtures/antigravity-usage-1.5.30.json; legs test-antigravity-usage ⑧c with reds at the release. Beside it: the by-hand capture
+  script reads an account's home and never seeds it (captureEnvOf; ⑧d).
+
 ## 2.369.442 — 2026-12-11
 
 ### The hotfix: four records on 2.369.441 (主开发 r11329)

@@ -2,6 +2,18 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.443 — 2026-12-13
+
+### Fixed
+- Codex: the model menu reads the model list of the account the conversation runs on, so a new model or effort level appears without a VibeSpace update.
+- Codex: a terminal conversation whose first message comes over a minute after it starts knows its own history without a restart, never another conversation's.
+- Lark and Slack: a call that could change something no longer passes as a read. A few real reads are now refused (or ask you first) until they are listed.
+- Machines over ssh: a file or folder name can no longer run as a command on the remote machine when the workflow view loads or a mount is connected or removed.
+- VibeSpace's journal: lines about slow storage and stalls no longer carry the names you gave your storages, or paths of your folders.
+- A save you wait on goes first even when its file is large; when VibeSpace stops, a store whose earlier write was stuck is still saved in its newest state.
+- «Report a problem» now says what it keeps: the last part of your conversations and terminals on this machine, and a list of the programs running for them.
+- Antigravity: an account with a usage window that has not started yet no longer shows «usage not read»; its usage refreshes again.
+
 ## 2.369.442 — 2026-12-11
 
 ### Fixed
