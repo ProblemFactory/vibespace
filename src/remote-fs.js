@@ -729,17 +729,20 @@ class RemoteFs {
   // any other end, a signal or a link that drops is a CUT, destroyed — never a short archive answered as whole
   downloadZipTo(id, dirPath, res, { notice = null } = {}) {
     const parent = path.posix.dirname(dirPath), base = path.posix.basename(dirPath);
+    // r11638 Z2: A ROOT IS NOT ONE ARCHIVE — the base was empty for «/» (and «.» or «..» for a path ending so): with «./» before it the
+    // zip would take the whole root of that machine (or the folder above), with no word to the person. Refused by name, on both roads
+    if (!base || base === '.' || base === '..') { res.status(400).json({ error: 'a file system\'s root (or a path ending in «.» or «..») cannot be downloaded as one archive — choose a folder', code: 'zip_root_refused' }); return; }
     res.setHeader('Content-Type', 'application/zip');
     const zipName = contentDisposition((base || 'archive') + '.zip', 'attachment'); // both forms, ASCII (a CJK folder name threw here)
     if (zipName) res.setHeader('Content-Disposition', zipName);
     if (this._host(id)?.transport === 'dial') {
       // r10878 (3): the handle the agent holds IS the zip (`exec`), and the folder's name is never read as an option («./» before it: a
       // leading dash, a space or a quote reaches zip as a path)
-      this._win(id, 'zip').then(() => this._devStreamTo(id, 'sh', ['-c', `cd ${shq(parent)} && exec zip -r - ${shq('./' + base)}`], res, { notFoundOnFail: true, zip: { base: base || 'archive', notice } }),
+      this._win(id, 'zip').then(() => this._devStreamTo(id, 'sh', ['-c', `cd ${shq(parent)} && exec zip -r -nw - ${shq('./' + base)}`], res, { notFoundOnFail: true, zip: { base: base || 'archive', notice } }),
         (e) => { if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(e.status || 502).json({ error: e.message }); } }); // a Windows machine: refused by name
       return;
     }
-    this._streamChild(this._spawn(id, `cd ${shq(parent)} && exec zip -r - ${shq('./' + base)}`), res, { zip: { base: base || 'archive', notice } });   // r10878 (3): the same command law
+    this._streamChild(this._spawn(id, `cd ${shq(parent)} && exec zip -r -nw - ${shq('./' + base)}`), res, { zip: { base: base || 'archive', notice } });   // r10878 (3): the same command law
   }
 
   // A spawned command's stdout → an HTTP response (the ssh downloads). The
@@ -792,6 +795,10 @@ class RemoteFs {
     const who = this._host(id)?.name || id, why = (a && a.why) || 'no answer';
     if (a && a.ended) { console.warn(`[remote-fs] the archive program on ${who} was ended`); return; }
     if (why === 'not-opened') { console.warn(`[remote-fs] the archive program on ${who} was not ended: its open failed, so the hub holds no stream of it to end`); return; }   // P5
+    // r11638 Z1: three answers that are NOT «it runs on» — each its own true sentence
+    if (why === 'no-stream') { console.warn(`[remote-fs] the archive program on ${who} was not ended: it was no longer running there, or was never opened there — nothing was left to end`); return; }
+    if (why === 'already-ending') { console.warn(`[remote-fs] the archive program on ${who} was already being ended`); return; }
+    if (why === 'link_lost') { console.warn(`[remote-fs] the archive program on ${who}: its link was lost before the agent answered the end — whether it was ended is not known (if it was not, the agent keeps it running into its own bounded log)`); return; }
     const words = why === 'not-asked' ? 'its agent is older and cannot be asked (what it still sends is taken and dropped)'
       : why === 'link-gone' ? 'its link is gone (the agent keeps the program running into its own bounded log)'
       : why === 'request-timeout' ? 'no answer in time' : why;

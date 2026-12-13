@@ -1648,7 +1648,7 @@ class DeviceManager {
     const askEnd = () => {
       if (!conn.info?.capabilities?.includes?.('run-stream-end')) return told({ ended: false, why: 'not-asked' });
       this._request({ op: 'run-stream-end', chan }, { audit: false, on: conn, bound: END_ANSWER_MS })
-        .then((m) => told({ ended: !!(m && m.ended), why: (m && m.why) || null }), (e) => told({ ended: false, why: (e && e.code) || 'error' }));
+        .then((m) => told({ ended: !!(m && m.ended), why: (m && m.why) || null }), (e) => told({ ended: false, why: (e && e.code) || 'error' }));   // r11638 Z1: a link lost while its answer was awaited rejects WITH its code (replyError: «link_lost»)
     };
     const endIt = () => { if (endAsked) return; endAsked = true; askEnd(); };   // reached before any settle (the abort heard, a bound)
     onAbort = () => { if (settled) return; endWanted = true; if (acked) endIt(); };
@@ -1675,10 +1675,11 @@ class DeviceManager {
     pace();   // B-a1c5: the paced form's silence clock from the ask (a machine that never answers is silent)
     let ack;
     try { ack = await this._request({ ...req, chan }, { audit: false, asked }); }
-    // r10878 (3) P5: an open that timed out while the agent opened it late still has its wanted end asked, on that link, of that channel;
-    // an open that failed otherwise tells a wanted end «not-opened»
-    catch (e) { settled = true; clearTimeout(deadline); clearTimeout(clock); conn.sessions.delete(chan); if (signal) signal.removeEventListener('abort', onAbort); if (signal && wantedNow() && !endAsked) { endAsked = true; if (e && e.code === 'request-timeout') askEnd(); else told({ ended: false, why: 'not-opened' }); } if (line) this._act(req, { ok: false, code: (e && e.code) || 'error', ms: Date.now() - t0, ...askFacts(asked) }); throw e; }
-    if (ack.error) { settled = true; clearTimeout(deadline); clearTimeout(clock); conn.sessions.delete(chan); if (signal) signal.removeEventListener('abort', onAbort); if (signal && wantedNow() && !endAsked) { endAsked = true; told({ ended: false, why: 'not-opened' }); } clearTimeout(stall); if (line) this._act(req, { ok: false, code: ack.code || 'error', ms: Date.now() - t0, ...askFacts(asked) }); throw new Error(ack.error); }
+    // r10878 (3) P5 + r11638 Z4: an open that TIMED OUT where the caller handed an end has that end asked all the same — wanted or not
+    // yet — on that link, of that channel (the machine may open it late: unasked it would run with no reader and nobody would end it);
+    // an open that failed otherwise tells a wanted end «not-opened». THE OPEN's ONE FAILURE EXIT (r11638 Z6): an answer that carries an
+    // error is rejected by _request itself (m.error → reject), so it lands here too — the release's second exit for it was never reached
+    catch (e) { settled = true; clearTimeout(deadline); clearTimeout(clock); conn.sessions.delete(chan); if (signal) signal.removeEventListener('abort', onAbort); if (signal && !endAsked && e && e.code === 'request-timeout') { endAsked = true; askEnd(); } else if (signal && wantedNow() && !endAsked) { endAsked = true; told({ ended: false, why: 'not-opened' }); } if (line) this._act(req, { ok: false, code: (e && e.code) || 'error', ms: Date.now() - t0, ...askFacts(asked) }); throw e; }
     acked = true; if (signal && wantedNow() && !endAsked) { endAsked = true; askEnd(); }   // r10878 (2)/(3): an end wanted while it was being opened is asked now — even past a settle (the one rule)
     return done;
   }

@@ -362,18 +362,31 @@ console.log('— a paired machine\'s picture under the tilde is read from THAT m
     ok(og1.code === 502 && og.asked.includes('sh -c echo "$HOME"'), 'RED CONTROL: with the tilde resolved before the Windows gate the old agent IS asked its shell for the home and the answer is 502 (the pick\'s four red legs)', { code: og1.code, asked: og.asked });
     // r10878 (3) N5: THE INFO ROUTE OF A PAIRED MACHINE — its agent's «no such file» (the ENOENT words) is typed file_not_there, as this
     // machine's own road types it; any other failure keeps its words alone. RED (the release's catch, a copy): untyped
-    const INFO_FAIL = { info: async (host, p) => { throw new Error(/gone/.test(p) ? `stat ${p}: ENOENT: no such file or directory` : 'device offline'); } };
+    const INFO_FAIL = { info: async (host, p) => { throw new Error(/sshgone/.test(p) ? `stat: cannot stat '${p}': No such file or directory` : /gone/.test(p) ? `stat ${p}: ENOENT: no such file or directory` : 'device offline'); } };   // r11638 Z3: the ssh road's own words beside the agent's
     const info2 = async (port, p) => { const r = await fetch(`http://127.0.0.1:${port}/api/file/info?path=${encodeURIComponent(p)}&host=h-7`); return { status: r.status, body: await r.json().catch(() => ({})) }; };
     rfNow = INFO_FAIL;
-    const ig = await info2(srv2.address().port, '/p/gone.png'), io = await info2(srv2.address().port, '/p/other.png');
-    const N5_CATCH = "catch (e) { return res.status(400).json({ ...fsErrorBody(e), ...(/\\bENOENT\\b/.test(String(e && e.message)) ? { code: 'file_not_there' } : {}) }); } }";
+    const ig = await info2(srv2.address().port, '/p/gone.png'), io = await info2(srv2.address().port, '/p/other.png'), isw = await info2(srv2.address().port, '/p/sshgone.png');
+    const N5_CATCH = "catch (e) { return res.status(400).json({ ...fsErrorBody(e), ...(/\\bENOENT\\b|No such file or directory/.test(String(e && e.message)) ? { code: 'file_not_there' } : {}) }); } }";
     const preRouter = M2.load('src/routes/files.js', anchored(read('src/routes/files.js'), N5_CATCH, 'catch (e) { return res.status(400).json(fsErrorBody(e)); } }', 'the info catch untyped'), 'info-untyped');
     const app3 = express(); app3.set('env', 'test'); app3.locals.safeFs = POOL; app3.locals.getRemoteFs = () => INFO_FAIL; app3.use(preRouter);
     const srv3 = http.createServer(app3); await new Promise((r) => srv3.listen(0, '127.0.0.1', r));
     let igr = null; try { igr = await info2(srv3.address().port, '/p/gone.png'); } finally { srv3.closeAllConnections?.(); await new Promise((r) => srv3.close(() => r())); }
-    ok(ig.status === 400 && ig.body.code === 'file_not_there' && /ENOENT/.test(String(ig.body.error)) && io.status === 400 && io.body.code !== 'file_not_there' && io.body.error === 'device offline'
+    ok(ig.status === 400 && ig.body.code === 'file_not_there' && /ENOENT/.test(String(ig.body.error)) && isw.body.code === 'file_not_there' && io.status === 400 && io.body.code !== 'file_not_there' && io.body.error === 'device offline'
       && !!igr && igr.status === 400 && igr.body.code !== 'file_not_there',
-      `a paired machine's «no such file» is typed file_not_there (${ig.body.code}); another failure keeps its words alone («${io.body.error}») — RED (the release's catch, a copy): untyped (${igr && igr.body.code})`, { ig, io, igr });
+      `a paired machine's «no such file» is typed file_not_there (${ig.body.code}), the ssh road's own words too (${isw.body.code}); another failure keeps its words alone («${io.body.error}») — RED (the release's catch, a copy): untyped (${igr && igr.body.code})`, { ig, isw, io, igr });
+    // r11638 Z3: THIS MACHINE's OWN ROAD says the same code for a missing file (the same missing picture says one thing on every road) —
+    // RED (the release's local catch, a copy): untyped
+    {
+      const LOCAL_CATCH = "  } catch (err) { res.status(err.status || 400).json({ error: err.message, ...(err && err.code === 'ENOENT' ? { code: 'file_not_there' } : {}) }); }";
+      const preLocal = M2.load('src/routes/files.js', anchored(read('src/routes/files.js'), LOCAL_CATCH, '  } catch (err) { res.status(err.status || 400).json({ error: err.message }); }', 'the local info catch untyped'), 'info-local-untyped');
+      const local = async (port) => { const r = await fetch(`http://127.0.0.1:${port}/api/file/info?path=${encodeURIComponent(path.join(RHOME, 'no-such-picture.png'))}`); return { status: r.status, body: await r.json().catch(() => ({})) }; };
+      const il = await local(srv2.address().port);
+      const app4 = express(); app4.set('env', 'test'); app4.locals.safeFs = POOL; app4.use(preLocal);
+      const srv4 = http.createServer(app4); await new Promise((r) => srv4.listen(0, '127.0.0.1', r));
+      let ilr = null; try { ilr = await local(srv4.address().port); } finally { srv4.closeAllConnections?.(); await new Promise((r) => srv4.close(() => r())); }
+      ok(il.status >= 400 && il.body.code === 'file_not_there' && !!ilr && ilr.status >= 400 && ilr.body.code !== 'file_not_there',
+        `this machine's own «no such file» says the same code (${il.status} ${il.body.code}) — RED (the release's local catch, a copy): ${ilr && ilr.body.code}`, { il, ilr });
+    }
   } finally { srv2.closeAllConnections?.(); await new Promise((r) => srv2.close(() => r())); fs.rmSync(RHOME, { recursive: true, force: true }); }
 }
 
