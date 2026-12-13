@@ -52,6 +52,10 @@
 //      answer (the real noteTaken / takenAnswerOf) lists those it took and its reach; a taken send whose create was dropped stays; an id
 //      older than the reach and an answer with no field judge nothing; the take kept by the real sender; the codex goal filter spares a
 //      person's send (REDS: the judgement on the ring alone; no reach; the take not kept; the filter unspared)
+//   §9 also (主开发 r11607, T1–T4): the take kept where the write succeeded (a feed that throws after it: still TAKEN); the named ids
+//      bounded before they are tested; a negative age not judged and the hub's reach on a clock that does not step; the goal filter
+//      reads every spelling of a person's send id (REDS: the take after the feed; test then bound; the negative age judged; the
+//      reach on the wall clock; the filter reading one spelling)
 import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1361,7 +1365,7 @@ say('— §9 the page\'s door');
     ok(J(lp) === J({ said: [NOT_SENT_PICS, NOT_SENT_FRONT], tray: 'PN,PW', box: 'W words\n\nmy new words', kept: 'A,Q,R,T', named: 'A,L,N,Q,R,T,W', taken: 'L,T' }),
       '§9 r11400 + r11504: after an attach answered AS A RESUME, its replay applied — the send the replay carried LANDS (mL, nothing said); THE RESUME NAMED its seven doubtful sends and the hub answered which it took: mT, TAKEN though its create was never drawn, is NOT given back; one in a row of the attach\'s queue (mQ) and one the socket held and sent at its reopen (mR) wait for their answer; a press (mA) is not judged; the two the hub NEVER TOOK come back ONCE — pictures to the tray, said in G3\'s words, and words the drop could not put back land in front of what was typed since', J(lp));
     // RED (the judgement on the ring alone — the unit's rule, no fact from the hub): the TAKEN send whose create was dropped is given back too
-    const RING_ONLY = (text) => anchored(anchored(text, "    if (!doubt || !this._sentAwaiting || !named || !Array.isArray(taken) || !Number.isFinite(reachMs)) return [];\n", "    if (!doubt || !this._sentAwaiting) return [];\n", 'the judgement with no fact'), " && named.has(id) && !took.has(id) && now - sentInstantOf(id) < reachMs; });", '; });', 'the fact not read');
+    const RING_ONLY = (text) => anchored(anchored(text, "    if (!doubt || !this._sentAwaiting || !named || !Array.isArray(taken) || !Number.isFinite(reachMs)) return [];\n", "    if (!doubt || !this._sentAwaiting) return [];\n", 'the judgement with no fact'), " && named.has(id) && !took.has(id) && ageWithin(now - sentInstantOf(id), reachMs); });", '; });', 'the fact not read');
     const ringOnly = lostScene({ CIc: dlClass(RING_ONLY(CIT)) });
     ok(ringOnly.tray === 'PT,PN,PW' && ringOnly.said.length === 3, `RED (the judgement on the ring alone): mT, a send the hub TOOK whose create the normalizer dropped, is given back — its pictures in the tray, «not sent» said, a second press sends it twice (${J(ringOnly)})`);
     // NOT KNOWN IS NOT «NOT TAKEN»: the hub let go of its oldest takes (256 newer ones taken since) — its reach is shorter than the doubtful
@@ -1372,7 +1376,7 @@ say('— §9 the page\'s door');
     const pick = (x) => ({ said: x.said, tray: x.tray, box: x.box, kept: x.kept });
     ok(J(pick(lpOld)) === J(WAIT) && lpOld.taken === '' && J(pick(lpNoField)) === J(WAIT) && J(pick(lpUnnamed)) === J(WAIT) && J(pick(lpYoung)) === J(WAIT),
       '§9 r11504: AN ID OLDER THAN THE SET\'S REACH IS NOT JUDGED — after the hub let go of its oldest takes (mT among them) the doubtful sends wait as before, nothing given back; the same for a conversation whose set was born after they were sent; AN ANSWER WITH NO FIELD (an older hub) and an attach that named nothing judge nothing', J({ lpOld: pick(lpOld), lpNoField: pick(lpNoField), lpUnnamed: pick(lpUnnamed), lpYoung: pick(lpYoung) }));
-    const NO_REACH = (text) => anchored(text, " && now - sentInstantOf(id) < reachMs; });", '; });', 'the reach not read');
+    const NO_REACH = (text) => anchored(text, " && ageWithin(now - sentInstantOf(id), reachMs); });", '; });', 'the reach not read');
     const noReach = lostScene({ CIc: dlClass(NO_REACH(CIT)), hub: evicted });
     ok(noReach.tray === 'PT,PN,PW', `RED (no reach — «not in the set» read as «not taken»): mT, taken and let go by the bounded set, is given back (${J(noReach)})`);
     const lp0 = lostScene({ drop: false }), lp2 = lostScene({ other: true });
@@ -1414,14 +1418,46 @@ say('— §9 the page\'s door');
       };
       const idW = `${T0 - 5000}-went`, idF = `${T0 - 5000}-failed`;
       const went = take(createUserInputSender, false, idW), failed = take(createUserInputSender, true, idF), minted = take(createUserInputSender, false, null);
-      const TAKE_LINE = "    if (givenMsgId) require('./session-broadcast.js').noteTaken(session, String(givenMsgId));   // 主开发 r11504: THE TAKE, KEPT — a page's resume judges a lost send on it, never on the ring's silence\n";
+      const TAKE_LINE = "    if (givenMsgId) require('./session-broadcast.js').noteTaken(session, String(givenMsgId));   // 主开发 r11504 + r11607 T1: THE TAKE, KEPT WHERE THE WRITE SUCCEEDED — before any later step can throw; a resume judges a lost send on it, never on the ring's silence\n";
       const unkept = take(compileUI2(anchored(UIT, TAKE_LINE, '', 'the take not kept')).createUserInputSender, false, idW);
       const WSH = read('src/ws-handler.js');
       ok(went.ok && J(went.kept) === J([idW]) && J(went.answer.taken) === J([idW]) && !failed.ok && J(failed.kept) === '[]' && J(failed.answer.taken) === '[]' && minted.ok && J(minted.kept) === '[]'
-         && UIT.indexOf(TAKE_LINE) > UIT.indexOf('      feedLive(session, userMsg);\n    }\n') && UIT.indexOf(TAKE_LINE) > UIT.indexOf('    try { writeSessionInput(session, payloadLine); }')
+         && UIT.includes("true through every door (a press too)\n    }\n" + TAKE_LINE) && UIT.indexOf(TAKE_LINE) < UIT.indexOf('      feedLive(session, userMsg);\n    }\n')
          && /\.\.\.takenAnswerOf\(session, data\.awaiting\),/.test(WSH),
         '§9 r11504: THE HUB KEEPS THE TAKE — the real sender keeps a send that WENT by the page\'s own id, beside the record\'s feed (after the write); a send whose write failed keeps nothing (the answer says not taken); an id the hub minted is never kept; every live attach\'s answer carries the set\'s answer (src/ws-handler.js)', J({ went, failed, minted }));
       ok(unkept.ok && J(unkept.answer.taken) === '[]', `RED (the take not kept): a send that WENT is answered as not taken — the page would give it back (${J(unkept)})`);
+      // r11607 T1: A LATER STEP THAT THROWS AFTER THE WRITE — the record's feed to the normalizer, the take already kept: answered TAKEN.
+      // RED: the take kept after the feed (the follow's first place) — the send that reached the agent answered «not taken»
+      const thrown = (create) => { const s = { mode: 'chat', backend: 'claude', pty: { write() { } }, buffer: '', _isStreaming: false, _turnState: 'idle' }, id = `${T0 - 4000}-feedthrow`;
+        const sender = create({ activeSessions: new Map([['tf', s]]), adapterRegistry: { get: () => ({ formatChatInput: (text, mid) => ({ stdinPayload: JSON.stringify({ type: 'user', text, id: mid }), userMsg: { type: 'user', id: mid } }) }) }, BUFFERS_DIR: os.tmpdir(),
+          broadcastToSession() { }, feedLive() { throw new Error('the normalizer threw on the record'); }, autoResume: null, reattachLocalPty: () => false, ptyQuietSince: () => false, log() { }, writeSessionInput: () => { } });
+        let threw = false; try { sender.send('tf', 'words', { msgId: id }); } catch { threw = true; }
+        return { threw, taken: SB.takenAnswerOf(s, [id], T0).taken.length === 1 }; };
+      const AFTER_FEED = anchored(anchored(UIT, TAKE_LINE, '', 'the take lifted'), '      feedLive(session, userMsg);\n    }\n', '      feedLive(session, userMsg);\n    }\n' + TAKE_LINE, 'the take after the feed');
+      const th = thrown(createUserInputSender), thRed = thrown(compileUI2(AFTER_FEED).createUserInputSender);
+      ok(th.threw && th.taken, `§9 r11607 T1: the take is kept WHERE THE WRITE SUCCEEDED — a feed that throws after the write (the line already went) leaves the send answered TAKEN (${J(th)})`);
+      ok(thRed.threw && !thRed.taken, `RED (the take after the feed — the follow's first place): the same throw leaves the send answered «not taken» — given back, a second turn (${J(thRed)})`);
+    }
+    // r11607 T2 + T3 (the hub): the named ids are BOUNDED BEFORE THEY ARE TESTED, and the reach is read on a clock that does not step
+    { const NM4 = require('module');
+      const compileSB = (src) => { const filename = path.join(REPO, 'src/server/session-broadcast.js'); const m = new NM4(filename, null); m.filename = filename; m.paths = NM4._nodeModulePaths(path.dirname(filename)); m._compile(src, filename); return m.exports; };
+      const SBT = read('src/server/session-broadcast.js');
+      const bounded = (M) => { const s = {}, id = `${T0 - 1000}-late`; M.noteTaken(s, id, 5); return M.takenAnswerOf(s, [...Array.from({ length: M.AWAITING_MAX }, (_, i) => 'not-an-id-' + i), id], 9).taken.length; };
+      const TESTED_FIRST = anchored(SBT, "  const asked = awaiting.slice(0, AWAITING_MAX).filter((id) => typeof id === 'string' && SEND_ID_RE.test(id));", "  const asked = awaiting.filter((id) => typeof id === 'string' && SEND_ID_RE.test(id)).slice(0, AWAITING_MAX);", 'tested, then bound');
+      const stepped = (M) => { const s = {}, id = `${T0 - 1000}-step`, real = Date.now; M.noteTaken(s, id); try { Date.now = () => real() + 3600000; return M.takenAnswerOf(s, [id]).takenReachMs; } finally { Date.now = real; } };
+      const WALL = anchored(SBT, 'const monoNow = () => performance.now();', 'const monoNow = () => Date.now();', 'the reach on the wall clock');
+      const bRed = bounded(compileSB(TESTED_FIRST)), r = stepped(SB), rRed = stepped(compileSB(WALL));
+      ok(bounded(SB) === 0 && r < 60000, `§9 r11607 T2 + T3: the hub tests at most the first ${SB.AWAITING_MAX} named ids (a taken id named 65th is not answered — the bound comes BEFORE the test); a wall clock set an hour forward between the take and the answer leaves the reach as it was (${Math.round(r)} ms: a clock that does not step)`, J({ r }));
+      ok(bRed === 1, `RED (tested, then bound): the hub tests every named id however many — the 65th answered (${bRed})`);
+      ok(rRed >= 3600000, `RED (the reach on the wall clock): a clock set an hour forward lengthens the reach by that hour (${Math.round(rRed)} ms)`);
+    }
+    // r11607 T3 (the page): A NEGATIVE AGE IS NOT JUDGED — a send id whose instant is LATER than the page's now (its clock set back since the
+    // id was minted): not given back. RED: the age compared without its sign — given back
+    { const judgeAt = (C) => { const b = fresh(C); const id = `${T0 + 60000}-ahead`; b._sentAwaiting.set(id, { text: '', attachments: [{ base64: 'PA' }] }); b._inDoubt = new Set([id]);
+        return b.judgeLostSends({ named: new Set([id]), taken: [], reachMs: 600000, now: T0 }).length; };
+      const SIGNLESS = anchored(CIT, 'const ageWithin = (age, reachMs) => age >= 0 && age < reachMs;', 'const ageWithin = (age, reachMs) => age < reachMs;', 'the age without its sign');
+      ok(judgeAt(dlClass(CIT)) === 0, '§9 r11607 T3: a send whose id carries an instant AFTER the page\'s now (the page\'s clock set back) is not judged — it waits as before');
+      ok(judgeAt(dlClass(SIGNLESS)) === 1, 'RED (the age without its sign): that send is given back — «within the reach» by a negative age');
     }
     // THE CODEX GOAL FILTER, A NAMED EXCEPTION (主开发 r11504): a person's typed message that holds the goal's own continue sentence is
     // DRAWN as theirs and LANDS (its create carries its send id — the hub's own record, src/adapters/codex.js _buildUserPreview); the
@@ -1438,10 +1474,21 @@ say('— §9 the page\'s door');
       };
       const CMT = read('src/codex-message-manager.js');
       const g = goalScene(require(path.join(REPO, 'src/codex-message-manager.js')).CodexMessageManager);
-      const UNSPARED = anchored(anchored(CMT, "  if (!item.webui_msg_id && asArray(item.content)", "  if (asArray(item.content)", 'the item filter unspared'), "      if (text.includes('Continue working toward the active thread goal') && !item.webui_msg_id) {", "      if (text.includes('Continue working toward the active thread goal')) {", 'the goal branch unspared');
+      const UNSPARED = anchored(anchored(CMT, "  if (!personSendIdOf(item) && asArray(item.content)", "  if (asArray(item.content)", 'the item filter unspared'), "      if (text.includes('Continue working toward the active thread goal') && !personSendIdOf(item)) {", "      if (text.includes('Continue working toward the active thread goal')) {", 'the goal branch unspared');
       const gRed = goalScene(compileCM(UNSPARED).CodexMessageManager);
       ok(J(g) === J({ drawn: 1, landed: true, goalActive: true, goal: 'ship the release' }), '§9 r11504: a person\'s typed codex message that holds the goal\'s own continue sentence is DRAWN and LANDS (its create carries its send id); the goal\'s own continue stays undrawn and still marks the goal', J(g));
       ok(gRed.drawn === 0 && !gRed.landed, `RED (the goal filter unspared — the release's two conditions): the person's message is never drawn — no create, its send never lands (${J(gRed)})`);
+      // r11607 T4: THE GOAL FILTER READS EVERY SPELLING OF A PERSON's SEND ID its neighbour reads (userItemOf's webuiMsgId) — a record
+      // naming it as client_msg_id or webuiMsgId is drawn as the person's too. RED: the filter reading one spelling
+      const spelled = (CM) => ['client_msg_id', 'webuiMsgId', 'clientMsgId'].map((k) => { const m = new CM('cx-spell-' + k), idS = `${T0 - 2000}-${k.toLowerCase().replace(/_/g, '')}`;
+        m.processLive({ timestamp: new Date().toISOString(), type: 'response_item', payload: { type: 'message', role: 'user', [k]: idS, content: [{ type: 'input_text', text: `please ${GOAL} — typed` }] } });
+        return m.messages.some((x) => x.role === 'user' && x.webuiMsgId === idS); });
+      const spellings = (line) => (line.match(/item\.(\w+)/g) || []).join();
+      const helperLine = CMT.split('\n').find((l) => l.startsWith('const personSendIdOf = ')) || '', nbLine = CMT.split('\n').find((l) => l.startsWith('  const webuiMsgId = item.')) || '';
+      const ONE_SPELLING = anchored(CMT, 'const personSendIdOf = (item) => item.webui_msg_id || item.webuiMsgId || item.client_msg_id || item.clientMsgId || null;', 'const personSendIdOf = (item) => item.webui_msg_id || null;', 'one spelling');
+      const sp = spelled(require(path.join(REPO, 'src/codex-message-manager.js')).CodexMessageManager), spRed = spelled(compileCM(ONE_SPELLING).CodexMessageManager);
+      ok(J(sp) === '[true,true,true]' && !!helperLine && spellings(helperLine) === spellings(nbLine), `§9 r11607 T4: the goal filter's two conditions read the SAME spellings as userItemOf's id line (${spellings(helperLine)}) — a person's message named in any of them is drawn (${J(sp)})`);
+      ok(J(spRed) === '[false,false,false]', `RED (the filter reading one spelling): a person's message named client_msg_id / webuiMsgId / clientMsgId is dropped as the goal's (${J(spRed)})`);
     }
     // THE EDIT CANCELLED after a stash: the refused words come back into the box with the person's draft (the edit's own cancel, lifted)
     const cancelLaw = (text) => { const C2 = new Function('saveDraft', 'landDraftPrepend', 'PUTBACK_SEP', 'document', 't', 'showToast', `return class { ${sl(text, '  putBack(text) {', '  setDisconnected(disconnected) {')} ${sl(text, '  _cancelQueueEdit({ silent = false, keepPics = false } = {}) {', '  /** Move a row one place by KEYBOARD')} }`)(() => { }, QPB.landDraftPrepend, QPB.PUTBACK_SEP, DOC, T, () => { });

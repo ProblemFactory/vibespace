@@ -66,6 +66,8 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
 const SEND_ID_RE = /^\d{10,16}-[a-z0-9]{1,16}$/;
 const AWAITING_MAX = 64;
 const sentInstantOf = (id) => { const at = Number(String(id).split('-')[0]); return Number.isFinite(at) && at > 0 ? at : NaN; };
+// r11607 T3: a NEGATIVE age (this page's clock set back since the id was minted) is not judged — never «within the reach»
+const ageWithin = (age, reachMs) => age >= 0 && age < reachMs;
 
 function afterPress(fn) {
   if (!pressDown) { setTimeout(fn, 0); return; }
@@ -1406,7 +1408,7 @@ export class ChatInput {
     this._inDoubt = null;
     if (!doubt || !this._sentAwaiting || !named || !Array.isArray(taken) || !Number.isFinite(reachMs)) return [];
     const took = new Set(taken.map(String));
-    return [...doubt].filter((id) => { const p = this._sentAwaiting.get(id); return !!p && !p.action && !queued.has(id) && !reopened.has(id) && named.has(id) && !took.has(id) && now - sentInstantOf(id) < reachMs; });
+    return [...doubt].filter((id) => { const p = this._sentAwaiting.get(id); return !!p && !p.action && !queued.has(id) && !reopened.has(id) && named.has(id) && !took.has(id) && ageWithin(now - sentInstantOf(id), reachMs); });
   }
   /** 主开发 r11504: the sends in doubt this page NAMES at its re-attach — the first AWAITING_MAX of the send id's shape (the hub answers those) */
   doubtIds() { return [...(this._inDoubt || [])].filter((id) => SEND_ID_RE.test(id)).slice(0, AWAITING_MAX); }
