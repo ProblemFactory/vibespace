@@ -1255,7 +1255,7 @@ function heldAccountOf(backend, id, rows = _heldRows) {
   const k = `${backend || 'claude'}:${id}`;
   const r = (rows || []).find((x) => x && x.status === 'stopped' && !x.forkPending && `${x.backend || 'claude'}:${x.backendSessionId || x.sessionId}` === k);
   if (!r) return null;
-  if (typeof r.accountId === 'string' && r.accountId) return { accountId: r.accountId };
+  if (typeof r.accountId === 'string' && r.accountId) return { accountId: r.accountId, ...(r.host ? { host: String(r.host) } : {}) };   // r11633 A2: a row another machine holds says so
   // B-a5a4 (4): a kept meta of an account-bound harness that named no account carries 'subscription' on its row (the machine's
   // own login — boot-restore stoppedSessions, as agy-discover's rows say it), so this seam AND the page's verdict read one account
   return accountBoundOf(backend) ? { refuse: NO_TRANSCRIPT_HERE } : null;

@@ -20,6 +20,8 @@
 //   ⑫ slice 1b (主开发 r11393 (a)): the two storages said BEFORE the press — with the accounts list's fact «other» (planted on the page;
 //      the fact itself: test-conversation-move §4) a conversation on the machine's login offers no named account and one on a named
 //      account no CLI-login line, ONE plain line (a caption) in their place; the fact NOT READ, or one storage, offers them as before.
+//   ⑫b r11633 A6 (iii): the one storage line drawn right under the held note's sentence on its three surfaces — Properties (a fresh window), the
+//      card's popover, and the refusal bar (inside ⑨: the same bar drawn again with the fact planted «other»).
 //   ⑪c r11565 (2): the MENU half of M1 — a paired machine's stopped window lists its rows by that machine (a pool refused, its verdicts
 //      read; the verdict taken away refuses the row); ⑪ / ⑪b judge the REAL create message the page sent (r11565 (3)).
 //   ⑩ r11205 N2: the list's poll never waits on a request that does not answer, and an older answer of either kind changes nothing (r11214 P3);
@@ -302,6 +304,20 @@ const switcherOf = async (id, holder, storage) => {
   const m4 = await switcherOf('b0e1b000-0000-4000-8000-0000000000c4', 'subscription', { antigravity: 'same' });
   ok(m4.asked === true && m4.rows.some((x) => /Move T/.test(x)) && !m4.caps.includes(APART), '⑫ ONE storage: the targets offered, no storage line', m4);
 }
+console.log('⑫b r11633 A6 (iii): the one storage line drawn under the held note — Session Properties and the card\'s popover (the bar: ⑨)');
+{
+  // a FRESH Properties window (every one open is closed first: an open window keeps its last draw), the fact planted «other» on the page
+  await evalJs(`(() => { for (const w of [...window.app.wm.windows.values()]) if (w._sessionPropsKey) window.app.wm.closeWindow(w.id); window.__hsWas = window.app._accounts.homeStorage; window.app._accounts.homeStorage = { antigravity: 'other' };
+    const row = ${rowsOf}.find((r) => r.backendSessionId === ${JSON.stringify(A)}); if (row) window.app.openSessionProps(row); return !!row; })()`);
+  const props = await until(() => evalJs(noteOf('document')).then((x) => (x && Array.isArray(x.lines) && x.lines.includes(APART) ? x : null)).catch(() => null), 10000, 200);
+  ok(!!props && props.noteDrawn && props.lines[1] === APART, '⑫b Properties: a conversation ON A NAMED ACCOUNT draws the one storage line right under its held note\'s sentence (before the earlier pick\'s line) (RED at 0650eca15: no such line)', props);
+  await evalJs(`(() => { for (const w of [...window.app.wm.windows.values()]) if (w._sessionPropsKey) window.app.wm.closeWindow(w.id); document.querySelectorAll('.session-config-popover').forEach((p) => p.remove()); return true; })()`);
+  await evalJs(`(() => { const card = [...document.querySelectorAll('.session-item-card')].find((c) => (c.textContent || '').includes('Kiln glaze notes')); const b = card && card.querySelector('.session-expand-btn'); if (b && !card.classList.contains('expanded')) b.click(); return !!b; })()`);
+  const gear12 = await until(() => evalJs(`(() => { const card = [...document.querySelectorAll('.session-item-card.expanded')].find((c) => (c.textContent || '').includes('Kiln glaze notes')); const g = card && [...card.querySelectorAll('button')].find((b) => b.title === 'Session parameters'); if (!g) return false; g.click(); return true; })()`).catch(() => false), 10000, 200);
+  const pop12 = await until(() => evalJs(`(() => { const p = document.querySelector('.session-config-popover'); if (!p) return null; return ${noteOf('p')}; })()`).then((x) => (x && Array.isArray(x.lines) ? x : null)).catch(() => null), 10000, 200);
+  ok(!!gear12 && !!pop12 && pop12.noteDrawn && pop12.lines[1] === APART, '⑫b the card\'s popover: the same held note, the same one line right under its sentence', pop12);
+  await evalJs(`(() => { document.querySelectorAll('.session-config-popover').forEach((p) => p.remove()); window.app._accounts.homeStorage = window.__hsWas; return true; })()`);
+}
 
 console.log('⑦ r11158: M\'s card repaints when its row\'s `moving` flips (the render gate reads it)');
 const flips = await evalJs(`(() => { const sb = window.app.sidebar, seen = () => [...document.querySelectorAll('.session-card-moving')].filter((e) => e.offsetParent !== null).length;
@@ -332,6 +348,13 @@ const barNote = await until(() => evalJs(`(() => { const bar = [...document.quer
 ok(!!barShown && barShown.verdict && barShown.verdict.held === true && barShown.verdict.why === 'wiped' && !!barNote && barNote.drawn && barNote.switchDoor === false
   && !!barNote.note && barNote.note[0] === 'Its files are under “Move S (old)”, so it resumes only there. To resume it on another account, move it first with Switch billing….' && barNote.door === 'Switch billing…',
   'the bar of a conversation that lives under S, S signed out: no other-account door, ONE note naming S and the way on, «Switch billing…» its door (RED at 6943bf63f: «no other account can run it», the way on unsaid)', { barShown, barNote });
+// r11633 A6 (iii): the SAME bar drawn again with the storage fact planted «other» — the one storage line stands last under its note
+const barApart = await evalJs(`(() => { const acc = window.app._accounts, was = acc.homeStorage; acc.homeStorage = { antigravity: 'other' };
+  try { const hit = [...window.app.sessions.entries()].find(([, v]) => v && typeof v._showAccountRefusalBar === 'function' && (v._getSessionIds?.() || {}).backendSessionId === ${JSON.stringify(Q)}); if (!hit) return null;
+    const v = hit[1], ids = v._getSessionIds(); const verdict = window.app._resumeAccountVerdict({ backend: ids.backend, backendSessionId: ids.backendSessionId }); if (!verdict || verdict.ok) return { verdict: !!verdict };
+    v._showAccountRefusalBar(verdict, ids); const bar = [...document.querySelectorAll('.chat-account-bar')].pop(); const note = bar && bar.querySelector('[data-held-why]');
+    return { lines: note ? [...note.children].map((x) => (x.textContent || '').trim()) : null, drawn: note ? note.getClientRects().length > 0 : false }; } finally { acc.homeStorage = was; } })()`).catch((e) => ({ error: e.message }));
+ok(!!barApart && barApart.drawn && Array.isArray(barApart.lines) && barApart.lines[1] === APART, '⑫b the refusal bar: with the fact «other», the one storage line stands right under its held note\'s sentence (RED at 0650eca15)', barApart);
 const opened9 = await evalJs(`(() => { const d = [...document.querySelectorAll('.chat-account-bar [data-held-why] .held-account-door')].pop(); if (!d) return false; d.click(); return true; })()`);
 const menu9 = await until(() => evalJs(`(() => { const all = document.querySelectorAll('.context-menu'), m = all[all.length - 1]; return m && m.getClientRects().length ? [...m.querySelectorAll('.context-menu-item')].map((x) => x.textContent.trim()) : null; })()`).catch(() => null), 5000, 100);
 ok(opened9 === true && !!menu9 && menu9.some((x) => /Move T \(new\)/.test(x)), '…and that door opens the billing switcher on this conversation', { opened9, menu9 });

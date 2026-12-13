@@ -40,10 +40,11 @@ const IO = { lstat: (p) => fs.lstatSync(p), readdir: (p) => fs.readdirSync(p), r
 
 /** the store's folders of one end → { cli, conv, brain } | a refusal; a link anywhere on the way is refused */
 function storeOf(end, mark, { forTarget = false } = {}) {
-  if (!end || typeof end.root !== 'string' || !path.isAbsolute(end.root)) return no('no-root', 'an account root was not given');
+  const side = { end: forTarget ? 'to' : 'from' };   // r11633 A1: which end — the judge words it (the machine's own login has its own sentence)
+  if (!end || typeof end.root !== 'string' || !path.isAbsolute(end.root)) return no('no-root', 'an account root was not given', side);
   const root = path.resolve(end.root);
   const rs = lst(root);
-  if (!rs || rs.error || !rs.isDirectory() || rs.isSymbolicLink()) return no('no-root', `the account's root is not a folder (${end.account})`);
+  if (!rs || rs.error || !rs.isDirectory() || rs.isSymbolicLink()) return no('no-root', `the account's root is not a folder (${end.account})`, side);
   if (!end.own) {   // a NAMED account's root carries the product's mark (src/harnesses/antigravity.js ACCOUNT_MARK)
     const m = lst(path.join(root, String(mark || '')));
     if (!mark || !m || m.error || !m.isFile()) return no('no-mark', `the folder of ${end.account} is not an account home VibeSpace keeps`);
