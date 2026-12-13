@@ -561,17 +561,19 @@ console.log('— B-f1b5 the driver\'s tab through the hub\'s proxy: a listed pag
   const medSrc = fs.readFileSync(path.join(REPO, 'src/server/cdp-mediator.js'), 'utf8');
   const NO_SPLIT = MUTF.load('src/server/cdp-mediator.js', anchored(medSrc, "      if (addr.kind === 'create') {\n", "      if (addr.kind === 'create' && false) {\n", 'B-f1b5 RED: the create forwarded as written'), 'no-split');
   const LISTED_ONLY = MUTF.load('src/server/cdp-mediator.js', anchored(medSrc, "        v.rewrite = { ...(v.rewrite || (msg.params && typeof msg.params === 'object' ? msg.params : {})), url: 'about:blank' };", "        if (!gate.listed(g.profileId, addr.url)) return later(forwardNow);\n        v.rewrite = { ...(v.rewrite || (msg.params && typeof msg.params === 'object' ? msg.params : {})), url: 'about:blank' };", 'r11597 M2 RED: an unlisted create forwarded as written'), 'listed-only');
+  const NO_PAUSE = MUTF.load('src/server/browser-geo-hold.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/browser-geo-hold.js'), 'utf8'), '{ autoAttach: true, waitForDebuggerOnStart: true, flatten: true }', '{ autoAttach: true, waitForDebuggerOnStart: false, flatten: true }', 'B-f1b5 r11649 RED: the hold arms with no pause of a birth'), 'no-pause');   // r11649: the hold's own wall cut
   const NO_WAIT = MUTF.load('src/server/cdp-mediator.js', anchored(medSrc, '      if (!checkTid || !doc || gate.placedNow(g.profileId, checkTid)) return later(forwardNow);', '      return later(forwardNow);', 'B-f1b5 RED: the create judged alone'), 'no-wait');
   const c = await chrome();
   const { h, ctl } = await holdOn(c, { ...PLACE, sites: [ORIGIN] }, { boundMs: 3000 });
-  const pid = `bp-${c.tag}`, asks = [];
+  const asks = [];
   const planSites = [ORIGIN];   // the profile's PLAN (what the person set) — the gate reads it, never the hold's live state (r11597 M1)
-  const gate = { documentTypes: GH.DOCUMENT_TYPES, listsSites: (p) => p === pid, listed: (p, u) => { try { return p === pid && planSites.includes(new URL(u).origin); } catch { return false; } }, placedNow: (p, t) => h.placedNow(p, t),
-    readyFor: async (p, t) => { asks.push(t); const r = await h.whenPlaced(p, t, { ms: 3000 }); return { ...r, armed: true, ...(r.placed === false ? { placeWhy: r.why } : {}) }; },
-    navigate: (p, t, u) => VP.navigateTarget(c.url, t, u), close: (p, t) => VP.closeTarget(c.url, t) };
-  const viaProxy = async (Mod, k, how, { url = `${ORIGIN}/geo?k=${k}&i=0` } = {}) => {
-    const med = Mod.create({ log: quiet }); med.setPlaceGate(gate);
-    const g = await med.grantFor({ profileId: pid, browserKey: 'bk-0000f1b5', upstream: c.url });
+  const gateOf = (cX, hX, pidX) => ({ documentTypes: GH.DOCUMENT_TYPES, listsSites: (p) => p === pidX, listed: (p, u) => { try { return p === pidX && planSites.includes(new URL(u).origin); } catch { return false; } }, placedNow: (p, t) => hX.placedNow(p, t),
+    readyFor: async (p, t) => { asks.push(t); const r = await hX.whenPlaced(p, t, { ms: 3000 }); return { ...r, armed: true, ...(r.placed === false ? { placeWhy: r.why } : {}) }; },
+    navigate: (p, t, u) => VP.navigateTarget(cX.url, t, u), close: (p, t) => VP.closeTarget(cX.url, t) });
+  const pid = `bp-${c.tag}`, MAIN = { c, pid, gate: gateOf(c, h, pid) };
+  const viaProxy = async (Mod, k, how, { url = `${ORIGIN}/geo?k=${k}&i=0`, on = MAIN } = {}) => {
+    const med = Mod.create({ log: quiet }); med.setPlaceGate(on.gate);
+    const g = await med.grantFor({ profileId: on.pid, browserKey: 'bk-0000f1b5', upstream: on.c.url });
     const drv = await connect(g.url);
     const a0 = asks.length;
     let res = null;
@@ -590,8 +592,18 @@ console.log('— B-f1b5 the driver\'s tab through the hub\'s proxy: a listed pag
   ok(!(r1.rep && isPlace(r1.rep)) && r1.asked === 0, `B-f1b5 RED (the create forwarded as written): the listed page's first script read BEFORE its place — the order turned (${J(r1.rep)})`, r1);
   const g2 = await viaProxy(MED, 'f1b5-two-step', 'two-step');
   ok(!!g2.rep && isPlace(g2.rep) && g2.asked >= 1, `B-f1b5 THE TWO-STEP RACE through the proxy: an empty create, then a navigate to the listed site at once — its first script reads the PLANNED place (${J(g2.rep)})`, g2);
-  const r2 = await viaProxy(NO_WAIT, 'f1b5-two-step-red', 'two-step');
-  ok(!(r2.rep && isPlace(r2.rep)), `B-f1b5 RED (the create judged alone): the navigate went up at once — the listed page read BEFORE its place (${J(r2.rep)})`, r2);
+  // r11649: ON REAL CHROME THE TWO-STEP ORDER STANDS ON TWO WALLS — the hold's own pause of an EMPTY birth (waitForDebuggerOnStart: the
+  // birth waits until the hold has placed it) and the proxy's wait. The proxy's wait cut ALONE is a READING (said, never judged): the
+  // hold's pause still holds the empty birth. The RED cuts BOTH (a hold armed with no pause, on a Chrome of its own) and must read first
+  const r2 = await viaProxy(NO_WAIT, 'f1b5-two-step-one-wall', 'two-step');
+  console.log(`  · B-f1b5 READING (r11649, said not judged): the proxy's wait cut ALONE, the hold's own pause of the empty birth still holds it — the listed page read ${r2.rep ? (isPlace(r2.rep) ? 'the PLANNED place' : 'BEFORE its place') : 'nothing'} (${J(r2.rep)})`);
+  const c2 = await chrome();
+  const H2 = await holdOn(c2, { ...PLACE, sites: [ORIGIN] }, { G: NO_PAUSE, boundMs: 3000 });
+  H2.ctl.place = 'delay:400';
+  const pid2 = `bp-${c2.tag}`, BARE = { c: c2, pid: pid2, gate: gateOf(c2, H2.h, pid2) };
+  const r2b = await viaProxy(NO_WAIT, 'f1b5-two-step-red', 'two-step', { on: BARE });
+  ok(!(r2b.rep && isPlace(r2b.rep)), `B-f1b5 RED (r11649: BOTH walls cut — the proxy's wait AND the hold's pause of an empty birth): the navigate went up at once and the birth ran unheld — the listed page read BEFORE its place (${J(r2b.rep)})`, r2b);
+  H2.h.dispose(); await stop(c2);
   const u3 = await viaProxy(MED, 'f1b5-unlisted', 'create', { url: `http://localhost:${PORT}/geo?k=f1b5-unlisted&i=0` });
   ok(u3.asked === 1 && !!u3.res && !u3.res.error, 'B-f1b5 r11597 M2: an UNLISTED site through the proxy is born empty too — one wait, then its address', { asked: u3.asked, res: u3.res });
   const redir = (k) => ({ url: `http://localhost:${PORT}/redir?to=${encodeURIComponent(`${ORIGIN}/geo?k=${k}&i=0`)}` });
