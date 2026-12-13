@@ -1442,5 +1442,118 @@ console.log('— ⑤ the one door: raw CDP refused before any server call; the t
     'live-fill verb script gate admits only exact canonical locator/scroll/nav shapes (including CSS attribute selectors) and refuses piggyback, bracket-index, and returnByValue escapes');
 }
 
+// ═══ B-f1b5 (主开发 r11590 / r11594): THE PLACE GATE — where an ADDRESS reaches a tab through the proxy ═══
+// A stand-in upstream answers every call (each one seen, in order, with its instant); the keeper's gate is a stand-in that logs each ask
+// of its ONE wait (readyFor) and its answer. Every leg is judged by ORDER, never a clock bound; each with its RED (a copy, one edit).
+console.log('— ⑩ B-f1b5 the place gate: a listed site\'s address reaches a tab only after its place is set (the create split, the second road, the refusal)');
+{
+  const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+  const MUTP = mutantCopies('mediation-place', REPO);
+  const LISTED = 'https://listed.example/page', OTHER = 'https://other.example/page';
+  const placeUp = async ({ childType = null } = {}) => {
+    const upWss = new WebSocketServer({ noServer: true }), seen = [], st = { n: 0 };
+    const up = http.createServer((q, r) => r.end('{}'));
+    up.on('upgrade', (req, sock, head) => { sock.on('error', () => { }); upWss.handleUpgrade(req, sock, head, (ws) => {
+      ws.on('message', (d) => {
+        let m = null; try { m = JSON.parse(String(d)); } catch { return; }
+        seen.push({ at: Date.now(), method: m.method, params: m.params || {}, sessionId: m.sessionId || null });
+        let result = {};
+        if (m.method === 'Target.createTarget') result = { targetId: `TP${++st.n}` };
+        else if (m.method === 'Target.attachToTarget') {
+          result = { sessionId: `S-${m.params.targetId}` };
+          ws.send(JSON.stringify({ method: 'Target.attachedToTarget', params: { sessionId: `S-${m.params.targetId}`, targetInfo: { targetId: m.params.targetId, type: 'page', url: 'about:blank' }, waitingForDebugger: false } }));
+          // a CHILD of that page, auto-attached on its session (an out-of-process frame, or a page it opened): its type as the scene asks
+          if (childType) ws.send(JSON.stringify({ method: 'Target.attachedToTarget', sessionId: `S-${m.params.targetId}`, params: { sessionId: 'S-CH1', targetInfo: { targetId: 'CH1', type: childType, url: 'about:blank', openerId: m.params.targetId }, waitingForDebugger: false } }));
+        }
+        else if (m.method === 'Page.navigate') result = { frameId: 'F1' };
+        ws.send(JSON.stringify({ id: m.id, ...(m.sessionId ? { sessionId: m.sessionId } : {}), result }));
+      });
+    }); });
+    await new Promise((r) => up.listen(0, '127.0.0.1', r));
+    return { up, seen, url: `ws://127.0.0.1:${up.address().port}/devtools/browser/PLACE-ID` };
+  };
+  const placeGateOf = ({ answer = true, ms = 60, placed = [] } = {}) => {
+    const log = [], done = new Set(placed);
+    return { log, documentTypes: ['page'], listsSites: () => true, listed: (pid, url) => String(url).startsWith('https://listed.example'), placedNow: (pid, tid) => done.has(tid),
+      readyFor: async (pid, tid) => { log.push({ k: 'ask', tid, at: Date.now() }); await sleep(ms); if (answer) done.add(tid); log.push({ k: 'answer', tid, at: Date.now() }); return answer ? { placed: true, armed: true, ms } : { placed: false, armed: true, ms, placeWhy: 'the bound', why: 'the bound' }; },
+      navigate: async (pid, tid, url) => { log.push({ k: 'nav', tid, url, at: Date.now() }); return { ok: true }; },
+      close: async (pid, tid) => { log.push({ k: 'close', tid, at: Date.now() }); return true; } };
+  };
+  const placeScene = async (Mod, gateOpts, steps, upOpts = {}) => {
+    const U = await placeUp(upOpts), med = Mod.create({ log: { log() { }, warn() { } } }), G = placeGateOf(gateOpts);
+    med.setPlaceGate(G);
+    const g = await med.grantFor({ profileId: 'bp-000000f1', browserKey: 'bk-000000f1', upstream: U.url });
+    const ws = new WebSocket(g.url); await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
+    const got = []; ws.on('message', (d) => { try { got.push({ at: Date.now(), m: JSON.parse(String(d)) }); } catch { /* none */ } });
+    let id = 0;
+    const call = (method, params = {}, sessionId = null) => { const i = ++id; ws.send(JSON.stringify({ id: i, method, params, ...(sessionId ? { sessionId } : {}) })); const t0 = Date.now(); return new Promise((res) => { const look = () => { const r = got.find((x) => x.m.id === i); if (r) return res(r); if (Date.now() - t0 > 5000) return res(null); setTimeout(look, 5); }; look(); }); };
+    const out = await steps(call);
+    try { ws.close(); } catch { /* gone */ } med.shutdown(); U.up.close();
+    return { out, seen: U.seen, log: G.log };
+  };
+  const firstSeen = (S, method, pred = () => true) => S.seen.find((x) => x.method === method && pred(x)) || null;
+  const logAt = (S, k) => (S.log.find((x) => x.k === k) || {}).at;
+  // (1) THE CREATE, SPLIT: a create to a listed site goes upstream EMPTY; its answer waits for the place, then the address, then the answer
+  const createListed = (call) => call('Target.createTarget', { url: LISTED });
+  const s1 = await placeScene(MED, {}, createListed);
+  const c1 = firstSeen(s1, 'Target.createTarget');
+  ok(!!c1 && c1.params.url === 'about:blank' && !!s1.out && !!s1.out.m.result && s1.out.m.result.targetId === 'TP1' && logAt(s1, 'ask') >= c1.at && logAt(s1, 'answer') <= logAt(s1, 'nav') && s1.log.some((x) => x.k === 'nav' && x.url === LISTED && x.tid === 'TP1') && s1.out.at >= logAt(s1, 'nav'),
+    `⑩ (1) a create to a LISTED site is sent upstream EMPTY (${c1 && c1.params.url}); its answer is held: the place set on THAT tab (readyFor), then the address, then the answer (waited ${logAt(s1, 'answer') - logAt(s1, 'ask')} ms)`, { seen: s1.seen.map((x) => x.method), log: s1.log });
+  const noSplit = MUTP.load('src/server/cdp-mediator.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/server/cdp-mediator.js'), 'utf8'), "        if (addr.kind === 'create') {\n", "        if (addr.kind === 'create' && false) {\n", 'src/server/cdp-mediator.js'), 'no-split');
+  const r1 = await placeScene(noSplit, {}, createListed);
+  const rc1 = firstSeen(r1, 'Target.createTarget');
+  ok(!!rc1 && rc1.params.url === LISTED && r1.log.length === 0, '⑩ (1) RED (the create forwarded as written): the listed address goes upstream WITH the tab\'s birth, and no wait is ever asked — its first script before its place', { url: rc1 && rc1.params.url, log: r1.log });
+  // (2) NOT PLACED IN THE BOUND: the empty tab closed, the create refused place_not_set, the address never sent
+  const s2 = await placeScene(MED, { answer: false }, createListed);
+  ok(!!s2.out && M.refusalCodeOf(s2.out.m) === 'place_not_set' && /could not be set on the tab/.test(s2.out.m.error.message) && /it was not sent to https:\/\/listed\.example/.test(s2.out.m.error.message) && s2.log.some((x) => x.k === 'close' && x.tid === 'TP1') && !s2.log.some((x) => x.k === 'nav'),
+    '⑩ (2) the place NOT set in the bound: the empty tab is closed, the create is refused «place_not_set» with its words (the driver hands them to the tool), the address is never sent', s2.out && s2.out.m);
+  const sendsAnyway = MUTP.load('src/server/cdp-mediator.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/server/cdp-mediator.js'), 'utf8'), '          if (r && r.placed === false) {\n', '          if (false) {\n', 'src/server/cdp-mediator.js'), 'sends-anyway');
+  const r2 = await placeScene(sendsAnyway, { answer: false }, createListed);
+  ok(!!r2.out && !!r2.out.m.result && r2.log.some((x) => x.k === 'nav' && x.url === LISTED), '⑩ (2) RED (sent all the same): the listed site is opened on a tab whose place was NOT set', r2.log);
+  // (3) AN UNLISTED SITE PAYS NOTHING: forwarded as written, no wait asked
+  const s3 = await placeScene(MED, {}, (call) => call('Target.createTarget', { url: OTHER }));
+  const c3 = firstSeen(s3, 'Target.createTarget');
+  ok(!!c3 && c3.params.url === OTHER && s3.log.length === 0 && !!s3.out && !!s3.out.m.result, '⑩ (3) a create to an UNLISTED site is forwarded as written — no wait, no split', { url: c3 && c3.params.url, log: s3.log });
+  // (4) THE SECOND ROAD — THE TWO-STEP RACE: an EMPTY create (as written), the attach, then at once a navigate to a listed site: the
+  // navigate reaches the tab only after its place; a call that runs the page's script on that tab the same; an iframe is never held
+  const twoStep = async (call) => {
+    const c = await call('Target.createTarget', { url: 'about:blank' });
+    const tid = c && c.m.result && c.m.result.targetId;
+    const a = await call('Target.attachToTarget', { targetId: tid, flatten: true });
+    const sid = a && a.m.result && a.m.result.sessionId;
+    const nav = await call('Page.navigate', { url: LISTED }, sid);
+    return { tid, sid, nav };
+  };
+  const s4 = await placeScene(MED, {}, twoStep);
+  const n4 = firstSeen(s4, 'Page.navigate');
+  ok(!!n4 && !!s4.out.sid && n4.sessionId === s4.out.sid && logAt(s4, 'ask') !== undefined && n4.at >= logAt(s4, 'answer') && !!s4.out.nav && !!s4.out.nav.m.result,
+    `⑩ (4) THE TWO-STEP RACE: an empty create forwarded as written, then a navigate to a LISTED site at once — it reaches the tab only after the place is set on it (asked ${logAt(s4, 'ask') - s4.seen[0].at} ms in, answered before the navigate went up)`, { seen: s4.seen.map((x) => [x.method, x.at]), log: s4.log });
+  const noWait = MUTP.load('src/server/cdp-mediator.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/server/cdp-mediator.js'), 'utf8'), '        if (!checkTid || !doc || gate.placedNow(g.profileId, checkTid)) return later(forwardNow);', '        return later(forwardNow);', 'src/server/cdp-mediator.js'), 'no-wait');
+  const r4 = await placeScene(noWait, {}, twoStep);
+  ok(!!firstSeen(r4, 'Page.navigate') && r4.log.length === 0, '⑩ (4) RED (the create judged alone): the navigate to the listed site goes up at once, the place never asked — the same race in two steps', r4.log);
+  const s5 = await placeScene(MED, { answer: false }, twoStep);
+  ok(!firstSeen(s5, 'Page.navigate') && !!s5.out.nav && M.refusalCodeOf(s5.out.nav.m) === 'place_not_set', '⑩ (5) the second road NOT placed in the bound: the navigate is refused «place_not_set» and never reaches the tab', s5.out.nav && s5.out.nav.m);
+  const s6 = await placeScene(MED, {}, async (call) => {
+    const c = await call('Target.createTarget', { url: 'about:blank' }); const tid = c.m.result.targetId;
+    const a = await call('Target.attachToTarget', { targetId: tid, flatten: true });
+    const ev = await call('Runtime.evaluate', { expression: '1' }, a.m.result.sessionId);
+    const again = await call('Runtime.evaluate', { expression: '2' }, a.m.result.sessionId);
+    return { ev, again };
+  });
+  const e6 = s6.seen.filter((x) => x.method === 'Runtime.evaluate');
+  ok(e6.length === 2 && e6[0].at >= logAt(s6, 'answer') && s6.log.filter((x) => x.k === 'ask').length === 1, '⑩ (6) a call that runs the page\'s script on a tab NOT YET PLACED waits the same place (asked once); once placed, the next runs at once', { asks: s6.log.filter((x) => x.k === 'ask').length });
+  const childScene = (childType) => placeScene(MED, { placed: ['TP1'] }, async (call) => {
+    const c = await call('Target.createTarget', { url: 'about:blank' });
+    await call('Target.attachToTarget', { targetId: c.m.result.targetId, flatten: true });
+    await sleep(30);   // the child's attach event has reached the proxy (it is sent right after the page's)
+    return { ev: await call('Runtime.evaluate', { expression: '1' }, 'S-CH1') };
+  }, { childType });
+  const s7 = await childScene('iframe'), c7 = await childScene('page');
+  const up7 = firstSeen(s7, 'Runtime.evaluate', (x) => x.sessionId === 'S-CH1'), upc7 = firstSeen(c7, 'Runtime.evaluate', (x) => x.sessionId === 'S-CH1');
+  ok(!!up7 && !s7.log.some((x) => x.tid === 'CH1') && !!upc7 && c7.log.some((x) => x.k === 'ask' && x.tid === 'CH1') && upc7.at >= logAt(c7, 'answer'),
+    '⑩ (7) an IFRAME (a target the hold never places) is never held — its script call reaches it at once; CONTROL: the same child typed a page IS held until its place (so the session was read, and the type alone decides)', { iframe: s7.log, page: c7.log });
+  for (const r of copiesCensus(MUTP.files, MUTP.dir, REPO, { minCopies: 3 })) ok(verdictOf(r.pass), '⑩ tree ' + r.name + (r.pass ? '' : ' — ' + r.detail));
+}
+
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

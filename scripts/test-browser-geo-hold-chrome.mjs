@@ -547,6 +547,56 @@ const refusedRead = (x) => !!x && x.err === 1 && x.lat === undefined;   // the r
   ok(!!closedEv && closedEv.shut === true && rU.length === 0, '(B) with sites on the list, a tab the hold could not place is CLOSED — it never reads (r1791)', F.Bunplaced);
   h.dispose(); await stop(c);
 }
+// ── B-f1b5 (主开发 r11590 / r11594): THE DRIVER's TAB, THROUGH THE HUB's PROXY, in this rig. The DRIVER is played by a raw CDP client on
+// a lease's own proxied url (the REAL cdp-mediator, its place gate built as the keeper builds it: the hold's own answers, readyFor =
+// the hold's whenPlaced, the address and the close on the tab's own page socket). The hold's place is made SLOW (its socket sends
+// it 400 ms late): a RED loses by ORDER, never by luck — row 2776 read a create-with-address win its race by ~4 ms on an idle box.
+// Green = the listed page's FIRST SCRIPT reads the planned place; red = it read before the place (the dead provider answers no
+// position). Nothing leaves the machine.
+console.log('— B-f1b5 the driver\'s tab through the hub\'s proxy: a listed page\'s first script reads the place, on the create and on the second road');
+{
+  const MED = require('../src/server/cdp-mediator.js'), VP = require('../src/server/browser-viewport.js');
+  const MUTF = mutantCopies('geohold-bf1b5', REPO);
+  const medSrc = fs.readFileSync(path.join(REPO, 'src/server/cdp-mediator.js'), 'utf8');
+  const NO_SPLIT = MUTF.load('src/server/cdp-mediator.js', anchored(medSrc, "        if (addr.kind === 'create') {\n", "        if (addr.kind === 'create' && false) {\n", 'B-f1b5 RED: the create forwarded as written'), 'no-split');
+  const NO_WAIT = MUTF.load('src/server/cdp-mediator.js', anchored(medSrc, '        if (!checkTid || !doc || gate.placedNow(g.profileId, checkTid)) return later(forwardNow);', '        return later(forwardNow);', 'B-f1b5 RED: the create judged alone'), 'no-wait');
+  const c = await chrome();
+  const { h, ctl } = await holdOn(c, { ...PLACE, sites: [ORIGIN] }, { boundMs: 3000 });
+  const pid = `bp-${c.tag}`, asks = [];
+  const gate = { documentTypes: GH.DOCUMENT_TYPES, listsSites: (p) => h.listsSites(p), listed: (p, u) => h.listed(p, u), placedNow: (p, t) => h.placedNow(p, t),
+    readyFor: async (p, t) => { asks.push(t); const r = await h.whenPlaced(p, t, { ms: 3000 }); return { ...r, armed: true, ...(r.placed === false ? { placeWhy: r.why } : {}) }; },
+    navigate: (p, t, u) => VP.navigateTarget(c.url, t, u), close: (p, t) => VP.closeTarget(c.url, t) };
+  const viaProxy = async (Mod, k, how, { url = `${ORIGIN}/geo?k=${k}&i=0` } = {}) => {
+    const med = Mod.create({ log: quiet }); med.setPlaceGate(gate);
+    const g = await med.grantFor({ profileId: pid, browserKey: 'bk-0000f1b5', upstream: c.url });
+    const drv = await connect(g.url);
+    const a0 = asks.length;
+    let res = null;
+    try {
+      if (how === 'create') res = await drv.send('Target.createTarget', { url });
+      else { const t = await drv.send('Target.createTarget', { url: 'about:blank' }); const at = await drv.send('Target.attachToTarget', { targetId: t.targetId, flatten: true }); res = await drv.send('Page.navigate', { url }, at.sessionId); }
+    } catch (e) { res = { error: String(e && e.message) }; }
+    const rep = (await reportsOf((x) => x.k === k, 1, 5000))[0] || null;
+    drv.close(); med.shutdown();
+    return { res, rep, asked: asks.length - a0 };
+  };
+  ctl.place = 'delay:400';
+  const g1 = await viaProxy(MED, 'f1b5-create', 'create');
+  ok(!!g1.rep && isPlace(g1.rep) && g1.asked === 1, `B-f1b5 the CREATE through the proxy (the place 400 ms slow): the listed page's first script reads the PLANNED place — born empty, placed, then sent (${J(g1.rep)})`, g1);
+  const r1 = await viaProxy(NO_SPLIT, 'f1b5-create-red', 'create');
+  ok(!(r1.rep && isPlace(r1.rep)) && r1.asked === 0, `B-f1b5 RED (the create forwarded as written): the listed page's first script read BEFORE its place — the order turned (${J(r1.rep)})`, r1);
+  const g2 = await viaProxy(MED, 'f1b5-two-step', 'two-step');
+  ok(!!g2.rep && isPlace(g2.rep) && g2.asked >= 1, `B-f1b5 THE TWO-STEP RACE through the proxy: an empty create, then a navigate to the listed site at once — its first script reads the PLANNED place (${J(g2.rep)})`, g2);
+  const r2 = await viaProxy(NO_WAIT, 'f1b5-two-step-red', 'two-step');
+  ok(!(r2.rep && isPlace(r2.rep)), `B-f1b5 RED (the create judged alone): the navigate went up at once — the listed page read BEFORE its place (${J(r2.rep)})`, r2);
+  const u3 = await viaProxy(MED, 'f1b5-unlisted', 'create', { url: `http://localhost:${PORT}/geo?k=f1b5-unlisted&i=0` });
+  ok(u3.asked === 0 && !!u3.res && !u3.res.error, 'B-f1b5 an UNLISTED site through the proxy: forwarded as written, no wait asked', { asked: u3.asked, res: u3.res });
+  ctl.place = 'swallow';
+  const n4 = await viaProxy(MED, 'f1b5-unplaced', 'create');
+  ok(!!n4.res && /^place_not_set: /.test(String(n4.res.error || '')) && !n4.rep, `B-f1b5 the place NEVER set: the create is refused «place_not_set» by name and the listed page never opened (${String(n4.res && n4.res.error).slice(0, 160)})`, n4);
+  ctl.place = 'pass';
+  h.dispose(); await stop(c);
+}
 console.log('\nFACT ⑥ the hold dead inside a pause: ' + J({ paused: F.deathPaused, rearm: F.rearm, openedWhileDown: F.down }) + ' (a tab opened while it is down: the dead provider here; on a machine with a working one, this machine\'s real place where the site holds the permission)');
 console.log('FACT ③ «blocked» (the stored denial alone) first read: ' + J(F.blocked));
 console.log('FACT (B) ' + J({ B: F.B, death: F.Bdeath, watch: F.Bwatch, unplaced: F.Bunplaced }));

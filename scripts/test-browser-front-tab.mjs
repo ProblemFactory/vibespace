@@ -949,5 +949,58 @@ async function doorWaitLeg(Kmod, tag, { armMs = 40, placeMs = 70 } = {}) {
     ok(R.g.ok && R.g.armAsk === null && R.g.openAt >= 0, 'B-23e3 unit (a) RED «the door as lined» (no wait): the address is sent without the watch or the hold ever asked — its first page is born unwatched', R.g);
   }
 }
+// ── B-f1b5 (主开发 r11594, line 8 RULED): ONE LAW ON EVERY ROAD — where the profile's planned place LISTS sites and the hold did not set
+// it on the keeper's own new tab inside the bound, the tab is NOT sent to its address: the empty tab is closed and the agent refused by
+// name (place_not_set). A place with no listed site is sent and said as before. RED: the door as unit (a) lined it (sent and said)
+// The hub's proxy, a STAND-IN: an agent's lease on a shared profile takes the scope road through it (as on every hub with its proxy);
+// every call the keeper makes of it answers at once, nothing is mediated (the stand-in driver connects nowhere)
+const standInMediator = () => ({ available: () => true, grantFor: async ({ browserKey }) => ({ url: `ws://127.0.0.1:9/devtools/browser/scope-${browserKey}`, token: 'stand-in' }), repoint() { }, admitTarget() { }, urlFor: () => null, takeUnreadDropped: () => null, revoke() { }, interruptionOf: () => null, interrupt: () => ({ ok: true }), setPlaceGate() { }, port: () => 9, onTold: () => () => { }, onFolder: () => () => { }, list: () => [], creditInput: () => null, adopt: async () => true });
+async function doorPlaceLeg(Kmod, tag, sites, { med = standInMediator() } = {}) {
+  const fakeGeo = { whenPlaced: () => Promise.resolve({ placed: false, why: 'the bound' }), arm: async () => ({ ok: false }), disarm() { }, heldOf: () => null, factOf: () => null, rearmNow() { }, regrant() { }, dispose() { } };
+  const X = await world(Kmod, tag, { browse: false, opts: { geoHold: () => fakeGeo, ...(med ? { mediator: med } : {}) } });
+  X.k.setPaintWatch({ paintFacts: () => null, thawPaint: () => null, stillTabs: () => null, frameFillsOf: () => null, whenArmed: () => Promise.resolve({ armed: true }) });
+  X.winOf.set(X.aTab, 1); X.winOf.set(X.bTab, 2);
+  const env = await X.k.setEnvironment(X.p.id, { environment: { location: { mode: 'value', value: { latitude: 12.5, longitude: 45.25 }, ...(sites.length ? { sites } : {}) } } });
+  const T = F2(0xDB01), url = 'https://b.example/door-place';
+  X.hooks.openTabInWindow = async () => { X.edit(X.NS, (st) => { st.tabs.push({ tabId: 'tdp1', targetId: T, url: 'about:blank', title: 'Page blank', label: null, opener: null }); }); X.winOf.set(T, 2); return { ok: true, targetId: T, windowId: 2, inWindow: true }; };
+  const j0 = X.journal.length, a0 = X.acted.length;
+  let res = null, code = null; try { res = await X.k.agentTabAct({ browserKey: KB, argv: ['tab', 'new', url] }); } catch (e) { res = { threw: String(e && e.message) }; code = e && e.code; }
+  X.hooks.openTabInWindow = null;
+  const lines = fs.readFileSync(path.join(X.DATA, '..', 'ab', 'cmds.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const opened = lines.some((l) => (Array.isArray(l.argv) ? l.argv.join(' ') : String(l.argv || '')).includes('open ' + url));
+  const out = { envOk: !!(env && env.ok !== false), code, threw: res && res.threw, opened, closed: X.acted.slice(a0).includes('closeTarget'), saidRefused: X.journal.slice(j0).some((l) => /its new tab was not sent to https:\/\/b\.example — its planned place was not set/.test(l)), saidSent: X.journal.slice(j0).some((l) => /was sent to its address before its planned place was set/.test(l)) };
+  X.k.shutdown();
+  return out;
+}
+{
+  const P1 = await doorPlaceLeg(K, 'door-place', ['https://b.example']);
+  ok(P1.envOk && P1.code === 'place_not_set' && /the planned place of this browser profile could not be set on the tab/.test(P1.threw || '') && /it was not sent to https:\/\/b\.example/.test(P1.threw || '') && !P1.opened && P1.closed && P1.saidRefused && !P1.saidSent,
+    'B-f1b5 (r11594 line 8): the keeper\'s own new tab whose planned place (listing sites) was NOT set is NEVER sent to its address — the empty tab closed, the agent refused place_not_set with its words, the journal says it', P1);
+  const P0 = await doorPlaceLeg(K, 'door-place-nolist', []);
+  ok(P0.envOk && P0.code == null && P0.opened && !P0.closed && P0.saidSent, 'B-f1b5: a place with NO listed site (every site reads «denied») — the tab is sent and SAID, as unit (a) lined it', P0);
+  // RED: the door as unit (a) lined it (the place's refusal cut) — the listed site is opened with no place set
+  let ksP = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+  const j0 = ksP.indexOf('          if (ready.placed === false && placeListsSites(p)) {'), j1 = j0 < 0 ? -1 : ksP.indexOf('          if (ready.placed === false) log.warn?.', j0);
+  if (j0 < 0 || j1 < 0) ok(false, 'CONTROL setup: the door\'s place refusal is in the keeper (B-f1b5)', { j0, j1 });
+  else {
+    ksP = anchored(ksP, ksP.slice(j0, j1), '', 'B-f1b5 RED: the door as unit (a) lined it');
+    const kfP = path.join(ROOT, 'keeper-bf1b5-door-red.js'); fs.writeFileSync(kfP, absReq(ksP, path.join(REPO, 'src/server')));
+    const PR = await doorPlaceLeg(require(kfP), 'door-place-red', ['https://b.example']);
+    ok(PR.code == null && PR.opened && !PR.closed && PR.saidSent, 'B-f1b5 RED «the door as unit (a) lined it»: the listed site is opened with its place NOT set — sent and only said', PR);
+  }
+  // B-f1b5 (r11594 line 2 RULED): ON A ROAD THE PROXY DOES NOT STAND ON (this hub without its proxy) an AGENT's lease on a profile whose
+  // place lists sites is REFUSED by name before anything opens — place_needs_proxy, its words saying what the person can do; a place
+  // with no listed site is not refused. RED: the check cut — the command goes on to the raw road (here the door's own refusal answers)
+  const N1 = await doorPlaceLeg(K, 'door-noproxy', ['https://b.example'], { med: null });
+  ok(N1.envOk && N1.code === 'place_needs_proxy' && /cannot hold this conversation's tabs to it on this browser \(this hub's browser proxy is not available\)/.test(N1.threw || '') && /bring the proxy back \(restart VibeSpace\) or take the place off that profile/.test(N1.threw || '') && !N1.opened && !N1.closed,
+    'B-f1b5 (r11594 line 2): no proxy on this hub — an agent\'s command on a profile whose place lists a site is refused place_needs_proxy before anything opens, its words saying what the person can do', N1);
+  const N0 = await doorPlaceLeg(K, 'door-noproxy-nolist', [], { med: null });
+  ok(N0.envOk && N0.code !== 'place_needs_proxy' && N0.opened, 'B-f1b5: no proxy, a place with NO listed site — not refused (no site may read the place)', N0);
+  let ksN = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+  ksN = anchored(ksN, '    { const np = placeNeedsProxyOf(profile(profileId), browserKey); if (np) throw np; }   // B-f1b5: never the raw endpoint for a listed place\n', '', 'B-f1b5 RED: the raw road not refused');
+  const kfN = path.join(ROOT, 'keeper-bf1b5-noproxy-red.js'); fs.writeFileSync(kfN, absReq(ksN, path.join(REPO, 'src/server')));
+  const NR = await doorPlaceLeg(require(kfN), 'door-noproxy-red', ['https://b.example'], { med: null });
+  ok(NR.code !== 'place_needs_proxy', 'B-f1b5 RED (the raw road not refused): the agent\'s command goes on toward the raw road — no place_needs_proxy', NR);
+}
 
 report();
