@@ -1544,7 +1544,8 @@ console.log('— ㉑ B-882d\'s wider gap (lane bl-chat-c, 主开发 r9147 (3)): 
       return { ms: w.exited.at - t0, meta, has: !!meta && Object.prototype.hasOwnProperty.call(meta, 'childExitCode'), childExitCode: meta ? meta.childExitCode : undefined, wrapperSignal: meta ? meta.wrapperSignal : undefined, at: meta ? meta.wrapperSignalAt : undefined };
     } finally { await w.stop(); }
   };
-  const LONG = (text) => editAnchor(text, 'finalizeExit(0); }, 500).unref();', 'finalizeExit(0); }, 6000).unref();', 'data/bin/agy-wrapper.js');
+  // r11718 U1: the wrapper's own end now waits for its CLI (endAfterChild); the LONG copy stretches its one timed road — the fallback for a CLI caught in a restart — so the last record is the CLI exit's, never a timer's
+  const LONG = (text) => editAnchor(text, 'setTimeout(() => finalizeExit(0), ERR_TAIL_MS + 100);', 'setTimeout(() => finalizeExit(0), 6000);', 'data/bin/agy-wrapper.js');
   const HUP_LONG = path.join(MUTBIN, 'agy-wrapper-b882d-wide-hup-long.js'), HUP_RED = path.join(MUTBIN, 'agy-wrapper-b882d-wide-hup-red.js');
   fs.writeFileSync(HUP_LONG, LONG(srcW));
   fs.writeFileSync(HUP_RED, LONG(editAnchor(editAnchor(srcW, 'shuttingDown ? null : { code, signal }', '{ code, signal }', 'data/bin/agy-wrapper.js'), '  if (ownSignal) { meta.wrapperSignal = ownSignal.sig; meta.wrapperSignalAt = ownSignal.at; }\n', '', 'data/bin/agy-wrapper.js')));
@@ -2148,6 +2149,84 @@ console.log('— ㉕ B-f3d9 W2 (主开发 r9903 / r10251): a result\'s match, BY
   mm.processLive({ type: 'acp', kind: 'usage', sessionId: 's', total: { input: 13, output: 6, thinking: 0, cacheRead: 0, total: 19 }, turn: null, last: null, durationSeconds: null, unattributed: { input: 3, output: 1, thinking: 0, cacheRead: 0, total: 4 } });
   const st = mm._status;
   ok('W2 THE PAGE\'s FEED: after a result that closed no turn the normalizer keeps the last turn\'s own figure and time, counts the total once (19), and carries the spend given to no turn (4) — the bar says it beside the turn\'s figure', !!st.turnUsage && st.turnUsage.total === 15 && st.turnMs === 2000 && !!st.totalUsage && st.totalUsage.total_tokens === 19 && !!st.unattributed && st.unattributed.total === 4, { turn: st.turnUsage, ms: st.turnMs, total: st.totalUsage, un: st.unattributed });
+}
+
+console.log('— ㉘ r11718 U1 (the memo\'s unit 6): the wrapper ends ONLY AFTER ITS CLI, and «confirmed» comes from the CLI\'s own init');
+{
+  const metaOf = (w) => { try { return JSON.parse(fs.readFileSync(path.join(w.dir, 's.json'), 'utf8')); } catch { return null; } };
+  const aliveP = (pid) => { if (!(pid > 0)) return false; try { process.kill(pid, 0); return true; } catch { return false; } };
+  {
+    // a CLI that IGNORES the polite signal (the stand-in, its input closed, waits 60 s and ignores SIGTERM): the wrapper is NOT gone while it lives,
+    // SIGKILL ends it at the wrapper's bound (a suite's seam: 1.5 s), and the wrapper exits only then — no program left
+    const w = startWrapper({ env: { AGY_STUB_EXIT_DELAY_MS: '60000', AGY_WEBUI_END_KILL_MS: '1500' } });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      // the side file names the CLI 200 ms after its start (scheduleMeta): the leg waits on that fact, never on a guess
+      const cliPid = await w.until(() => (metaOf(w) || {}).childPid, 8000, 'the side file names its CLI');
+      const t0 = Date.now(); try { w.child.kill('SIGTERM'); } catch { }
+      await sleep(900);
+      const stillAt900 = w.exited === null && aliveP(cliPid);
+      await w.until(() => w.exited, 8000, 'the wrapper ends after its CLI').catch(() => null);
+      const m = metaOf(w);
+      ok('㉘ a CLI that ignores SIGTERM: the wrapper is NOT gone while it lives, SIGKILL ends it at the bound, the wrapper exits only after it — no program left (RED at 966ab8050: the wrapper exits 500 ms after its signal and leaves its CLI alive)',
+        stillAt900 && !!w.exited && !aliveP(cliPid) && !!m && !!m.cliEnd && m.cliEnd.signal === 'SIGKILL' && m.cliEnd.pid === cliPid && w.exited.at >= t0 + 1400, { stillAt900, exited: w.exited && w.exited.at - t0, cliAlive: aliveP(cliPid), cliEnd: m && m.cliEnd });
+    } finally { await w.stop(); }
+  }
+  {
+    // THE USUAL END (a CLI that ends on its input's close, as the walks measured): the wrapper ends at its CLI's exit, under a second; its
+    // first record says it ends after its CLI
+    const w = startWrapper({ env: {} });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      const first = metaOf(w);
+      const t0 = Date.now(); try { w.child.kill('SIGTERM'); } catch { }
+      await w.until(() => w.exited, 5000, 'the wrapper ends').catch(() => null);
+      const m = metaOf(w);
+      ok('㉘ the usual end: a CLI that ends on its input\'s close — the wrapper ends at its exit, under a second, and its side file said endsAfterChild from its first record (RED at 966ab8050: no such field)',
+        !!first && first.endsAfterChild === true && !!w.exited && w.exited.at - t0 < 1000 && !!m && !!m.cliEnd && m.cliEnd.signal === null, { first: first && first.endsAfterChild, ms: w.exited && w.exited.at - t0, cliEnd: m && m.cliEnd });
+    } finally { await w.stop(); }
+  }
+  const ASKED = 'a11b2c3d-0000-4000-8000-0000000000e1';
+  const confirmedOf = async (wrapper, env) => {
+    const w = startWrapper({ wrapper, env: { AGY_WEBUI_RESUME_ID: ASKED, ...env } });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      await sleep(400);   // the init's records written (the meta 200 ms after)
+      const m = metaOf(w);
+      return { meta: m && m.confirmed, rec: w.all('session', (r) => r.how === 'confirmed').map((r) => r.sessionId) };
+    } finally { await w.stop(); }
+  };
+  const yes = await confirmedOf(WRAPPER, {});
+  ok('㉘ «confirmed»: the CLI\'s own init names the id it was asked to open — the side file and a session record (how confirmed) say it (RED at 966ab8050: never written)',
+    !!yes.meta && yes.meta.id === ASKED && yes.rec.length >= 1 && yes.rec.every((id) => id === ASKED), yes);
+  const other = await confirmedOf(WRAPPER, { AGY_STUB_INIT_OTHER: '1' });
+  ok('㉘ an init that names ANOTHER id is never «confirmed» (no field, no record)', !other.meta && other.rec.length === 0, other);
+  const ANY = path.join(MUTBIN, 'agy-wrapper-u1-confirms-any.js');
+  fs.writeFileSync(ANY, editAnchor(fs.readFileSync(WRAPPER, 'utf8'), 'if (asked && from && from === child && ev.conversation_id === asked) {', 'if (asked && from && from === child) {', 'data/bin/agy-wrapper.js'));
+  const any = await confirmedOf(ANY, { AGY_STUB_INIT_OTHER: '1' });
+  ok('㉘ NEGATIVE CONTROL: a copy that confirms whatever id the init names reads «confirmed» on ANOTHER id — red by name', !!any.meta, any);
+  // r11724 (a): a confirmed fact is THIS CLI's alone — a restart whose NEW CLI names another id leaves nothing confirmed (the old word dropped at the start)
+  const restartOther = async (wrapper) => {
+    const dir = fs.mkdtempSync(path.join(ROOT, 'w-')), flag = path.join(dir, 'other-now');
+    const w = startWrapper({ wrapper, dir, env: { AGY_WEBUI_RESUME_ID: ASKED, AGY_STUB_INIT_OTHER_IF: flag } });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      const before = await w.until(() => (metaOf(w) || {}).confirmed, 5000, 'confirmed by the first CLI').catch(() => null);
+      fs.writeFileSync(flag, '1');
+      const n0 = w.stub().filter((x) => x.argv && x.argv.includes('--input-format')).length;
+      w.send({ type: 'set-model', model: 'gemini-3.8-flash-medium' });
+      await w.until(() => w.stub().filter((x) => x.argv && x.argv.includes('--input-format')).length > n0, 8000, 'the restart\'s new CLI').catch(() => null);
+      await sleep(600);   // its init read and the meta written (200 ms after)
+      const m = metaOf(w);
+      return { before: !!before, after: m && m.confirmed ? m.confirmed : null, childPid: m && m.childPid };
+    } finally { await w.stop(); }
+  };
+  const ro = await restartOther(WRAPPER);
+  ok('㉘ r11724: a restart whose new CLI names ANOTHER id is not confirmed — the first CLI\'s word is dropped at the new start', ro.before && ro.after === null, ro);
+  const KEEPS = path.join(MUTBIN, 'agy-wrapper-u1-keeps-confirmed.js');
+  fs.writeFileSync(KEEPS, editAnchor(fs.readFileSync(WRAPPER, 'utf8'), "  delete meta.confirmed;   // r11724 (a)", "  void 0;   // r11724 (a)", 'data/bin/agy-wrapper.js'));
+  const rk = await restartOther(KEEPS);
+  ok('㉘ NEGATIVE CONTROL (r11724): a copy that keeps the old word across its restart stands «confirmed» for a CLI that never said it — red by name', !!rk.after && rk.after.pid !== rk.childPid, rk);
 }
 
 console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');

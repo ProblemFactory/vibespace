@@ -325,4 +325,14 @@ function sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff, isActive = () => false } =
   return swept;
 }
 
-module.exports = { resolveWrapperFiles, resolveWrapperFilesAsync, readSidecarFacts, SIDECAR_FACTS_MS, wrapperCaps, heldWrapperCaps, capsOfMeta, primeWrapperCaps, noteAdvertVerbs, dropWrapperCaps, capsGapReads: () => capsGap.reads, CAPS_PRIME_EVERY_MS, CAPS_PRIME_BOUND_MS, notificationSteerOf, sweepAgedWrapperFiles, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, WRAPPER_FILE_KINDS, AGED_WRAPPER_FILE, removeWrapperFiles };
+/** r11724 (主开发, U1's must): A CONFIRMED FACT IS BELIEVED ONLY FOR THE CLI THAT GAVE IT. `confirmed` = what a «confirmed» record stated
+ *  ({id, pid, start, at}: its CLI's number and start); `side` = the wrapper's side file NOW. True only where the record names the wrapper's
+ *  child now, by number AND start, both read — a record of an older CLI (a restart's, a replay's) proves nothing about the living one. PURE */
+function confirmedNow(confirmed, side, id = null) {
+  if (!confirmed || typeof confirmed !== 'object' || !side || typeof side !== 'object') return false;
+  if (id != null && confirmed.id !== id) return false;
+  const pid = Number(confirmed.pid), start = typeof confirmed.start === 'string' ? confirmed.start : '';
+  return Number.isInteger(pid) && pid > 0 && !!start && Number(side.childPid) === pid && side.childStart === start;
+}
+
+module.exports = { confirmedNow, resolveWrapperFiles, resolveWrapperFilesAsync, readSidecarFacts, SIDECAR_FACTS_MS, wrapperCaps, heldWrapperCaps, capsOfMeta, primeWrapperCaps, noteAdvertVerbs, dropWrapperCaps, capsGapReads: () => capsGap.reads, CAPS_PRIME_EVERY_MS, CAPS_PRIME_BOUND_MS, notificationSteerOf, sweepAgedWrapperFiles, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, WRAPPER_FILE_KINDS, AGED_WRAPPER_FILE, removeWrapperFiles };

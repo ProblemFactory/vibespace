@@ -101,6 +101,29 @@ const LEG = trackLegs(console);   // B-7e49: each printed mark counted under its
 console.log('— ① the descriptor, re-derived from what agy 1.4.3 measured');
 {
   const helpFlags = Object.keys(FX.help.flags);
+  {
+    // r11718 U1 (the memo's unit 6): THE WRAPPER's END BOUND IS A FACT THE HARNESS STATES — agy's row covers its wrapper's own end (SIGKILL at
+    // END_KILL_MS, then its last words' tail); NO other harness states one, so every other end waits as before; the hub's end reads it
+    // through the registry (never a branch on a name)
+    const wsrc = fs.readFileSync(path.join(REPO, 'data/bin/agy-wrapper.js'), 'utf8'), hsrc = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
+    const killMs = Number((/: 5000;   \/\/ \(the env: a suite's seam\)/.test(wsrc) && 5000) || 0), tailMs = 500 + 100;
+    const others = H.list().filter((x) => x && x.id !== 'antigravity' && x.wrapperEndBoundMs != null).map((x) => x.id);
+    ok('r11718 U1: agy\'s descriptor STATES its wrapper\'s end bound, at least the wrapper\'s SIGKILL and its tail; no other harness states one; the hub\'s end waits max(its own, that) — read through the registry',
+      Number(g.wrapperEndBoundMs) >= killMs + tailMs && killMs === 5000 && others.length === 0 && hsrc.includes('Math.max(END_BOUNDS.namedMs, ownBound)') && hsrc.includes('harnessOf(session.backend || \'claude\') || {}).wrapperEndBoundMs'),
+      { bound: g.wrapperEndBoundMs, killMs, others });
+  }
+  {
+    // r11724 (b): A CONFIRMED FACT IS BELIEVED ONLY FOR THE CLI THAT GAVE IT — the record names its CLI by number AND start and carries its own
+    // moment; the hub keeps them AS STATED; a reader believes it only where they equal the wrapper's child NOW (a replayed record proves nothing)
+    const WF = require(path.join(REPO, 'src/server/wrapper-files.js')), ev = fs.readFileSync(path.join(REPO, 'src/server/stdout/acp-events.js'), 'utf8');
+    const rec = { id: 'c1', pid: 4242, start: 's9', at: 1000 };
+    const cn = typeof WF.confirmedNow === 'function' ? WF.confirmedNow : () => true;
+    const line = ev.split('\n').find((l) => l.includes("msg.how === 'confirmed'")) || '';
+    ok('r11724: a confirmed record is believed only where it names the wrapper\'s child NOW (number AND start); an older CLI\'s (a restart, a replay) or one with no start proves nothing; the hub keeps its stated moment, never the read\'s clock',
+      cn(rec, { childPid: 4242, childStart: 's9' }, 'c1') === true && cn(rec, { childPid: 4243, childStart: 's9' }) === false && cn(rec, { childPid: 4242, childStart: 's8' }) === false
+        && cn({ ...rec, start: '' }, { childPid: 4242, childStart: '' }) === false && cn(rec, { childPid: 4242, childStart: 's9' }, 'c2') === false
+        && /at: Number\.isFinite\(msg\.at\) \? msg\.at : null/.test(line) && !line.includes('Date.now()'), { line: line.trim().slice(0, 200) });
+  }
   ok('the executable is `agy` (cli-env resolves exe.command; ANTIGRAVITY_CMD overrides), the chat wrapper is agy\'s own', g.exe.command === 'agy' && g.wrapper === 'data/bin/agy-wrapper.js' && g.Adapter === AgyAdapter && verdictOf(fs.existsSync(path.join(REPO, g.wrapper))));
   ok('the journal is the ACP one: caps.streamProtocol acp-events + the ACP normalizer (agy itself is not ACP)', capsOf('antigravity').streamProtocol === 'acp-events' && g.Normalizer === AcpMessageManager && g.caps === capsOf('antigravity'));
   const all = agyFlags({ model: 'm', effort: 'max', permissionMode: 'plan', resumeId: 'c-1' });

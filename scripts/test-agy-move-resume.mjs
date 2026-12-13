@@ -13,6 +13,8 @@
 //   ② THE RESUME: A and B stating NO account start on T (the stand-in finds them there); stating S is refused NAMING T; stating T
 //      starts on T. The list shows A and B ONCE each, on T, though S's index still lists A; C stays on S.
 //   ③ A RESTART (the kept records loaded again): the list and the no-account Resume of A and B, again on T.
+//   ⑥ r11718 U1: a person's Terminate of a conversation whose CLI ignores SIGTERM and its input's end ends BOTH the CLI and its wrapper
+//      within the bound (the wrapper waits for its CLI and kills it at its own bound; the hub's end waits the harness's stated bound).
 //   ⑤ THE SECOND MOVE (r11246): A pressed back to S moves whole with A1 though T holds no index (the stand-in writes none — it does
 //      not model the vendor's indexing): the set A's landing recorded carries A1; A resumes on S. ④ THE START's RECOVERY follows.
 // RED CONTROL (the record not asked — tonight's road): a second copy whose seam never asks the holder record (routes/sessions holderOf
@@ -60,6 +62,7 @@ async function scenario(tag, edit = null) {
   const DATA = path.join(WT, 'data'), META = path.join(DATA, 'session-meta');
   // the stand-in agy
   const REC = path.join(R, 'stand-in-starts.jsonl'), STUB = path.join(BIN, 'agy');
+  const IGNORE = path.join(R, 'stand-in-ignores-term');   // r11718 U1: present at a stand-in's start ⇒ it ignores its input's end, SIGTERM and SIGHUP (only SIGKILL ends it)
   fs.writeFileSync(STUB, `#!${process.execPath}
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -70,8 +73,9 @@ if (!id) process.exit(0);
 const found = (() => { try { return fs.statSync(path.join(process.env.HOME || '/nonexistent', '.gemini', 'antigravity-cli', 'conversations', id + '.db')).isFile(); } catch { return false; } })();
 fs.appendFileSync(${JSON.stringify(REC)}, JSON.stringify({ pid: process.pid, home: process.env.HOME || null, id, found }) + '\\n');
 if (!found) { process.stderr.write('conversation "' + id + '" not found\\n'); process.exit(1); }
-process.stdin.on('data', () => {}); process.stdin.on('end', () => process.exit(0)); process.stdin.on('error', () => {});
-process.on('SIGTERM', () => process.exit(0)); process.on('SIGHUP', () => process.exit(0));
+const stubborn = fs.existsSync(${JSON.stringify(IGNORE)});
+process.stdin.on('data', () => {}); process.stdin.on('end', () => { if (!stubborn) process.exit(0); }); process.stdin.on('error', () => {});
+process.on('SIGTERM', () => { if (!stubborn) process.exit(0); }); process.on('SIGHUP', () => { if (!stubborn) process.exit(0); });
 setInterval(() => {}, 60000);
 `, { mode: 0o755 });
   const starts = () => { try { return fs.readFileSync(REC, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
@@ -152,7 +156,7 @@ setInterval(() => {}, 60000);
     try { const r = await fetch(`${h.base}/api/accounts/conversation-move`, { method: 'POST', headers: { ...ownerPageHeaders(h.base), 'Content-Type': 'application/json' }, body: JSON.stringify({ backend: 'antigravity', id, to: to.id }), signal: AbortSignal.timeout(60000) }); return { status: r.status, ...(await r.json()) }; }
     catch (e) { return { error: e.message }; }
   }
-  return { S, T, C, boot, halt, list, resume, press, starts, indexed, keptOf, DATA, itemsOf };
+  return { S, T, C, boot, halt, list, resume, press, starts, indexed, keptOf, DATA, itemsOf, IGNORE };
 }
 
 console.log('THE FIXED TREE');
@@ -212,6 +216,18 @@ console.log('THE FIXED TREE');
   ok(!!settled && settled.holder === T.id && whole(T.dir, C.D) && none(S.dir, C.D), 'the start\'s recovery ran FINISH forward: D held on T, whole under T, nothing under S', { settled, T: whole(T.dir, C.D), S: none(S.dir, C.D) });
   const nd = await W.resume(h, C.D, null);
   ok(nd.home === 'T' && nd.found === true, 'D stating no account starts on T after the recovery', nd);
+  console.log('⑥ r11718 U1 (the memo\'s unit 6): a person\'s Terminate of a conversation whose CLI IGNORES the polite signal ends BOTH, within the bound');
+  fs.writeFileSync(W.IGNORE, '1');
+  const stubborn = await W.resume(h, C.C, null, { keep: true });
+  fs.rmSync(W.IGNORE, { force: true });
+  let wpid = null; try { wpid = JSON.parse(fs.readFileSync(path.join(W.DATA, 'session-buffers', stubborn.sid + '.json'), 'utf8')).pid; } catch { wpid = null; }
+  const t0 = Date.now();
+  h.ws.send(JSON.stringify({ type: 'kill', sessionId: stubborn.sid }));
+  const bothGone = await until(() => !alive(stubborn.pid) && !(wpid > 0 && alive(wpid)), 15000, 100);
+  const ms = Date.now() - t0;
+  ok(stubborn.found === true && stubborn.pid > 0 && wpid > 0 && !!bothGone && ms <= 11000,
+    '⑥ the CLI that ignores SIGTERM and its input\'s end, and its wrapper, are BOTH gone within the bound after a person\'s Terminate — no program left (RED at 966ab8050: the hub ends the wrapper at 2 s, the wrapper had already left its CLI, and the CLI outlives the end)',
+    { cli: stubborn.pid, wrapper: wpid, ms, cliAlive: stubborn.pid > 0 && alive(stubborn.pid), wrapperAlive: wpid > 0 && alive(wpid) });
   await W.halt(h);
 }
 

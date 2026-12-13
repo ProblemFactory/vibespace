@@ -101,6 +101,8 @@ const state = {
   mode: MODES.includes(process.env.AGY_WEBUI_MODE || '') ? (process.env.AGY_WEBUI_MODE || '') : '',
 };
 const meta = {
+  // r11718 U1 (the memo's unit 6): THIS wrapper ends only after its CLI — said in its first record; a side file without it is «not proven»
+  endsAfterChild: true,
   pid: process.pid, startedAt: Date.now(), mode: 'chat', backend: HARNESS, cwd: baseCwd,
   sessionId: resumeId || null, sessionName: sessionName || null, streaming: false, activePromptId: null,
   model: state.model, agentMode: state.mode, effort: state.effort, configOptions: [], modes: null, availableCommands: [], todos: [], usage: null, pendingRequests: {},
@@ -280,6 +282,12 @@ let child = null, shuttingDown = false, restarting = false, sessionRecorded = fa
 // how long that drain may hold the exit (a grandchild of agy can keep the pipe open)
 let childEnding = null;
 const ERR_TAIL_MS = Number(process.env.AGY_WEBUI_ERR_TAIL_MS) > 0 ? Number(process.env.AGY_WEBUI_ERR_TAIL_MS) : 500;   // (the env: a suite's seam)
+// r11718 U1 (the memo's unit 6): THE WRAPPER ENDS ONLY AFTER ITS CLI. On this wrapper's own signal the CLI's input is closed, SIGTERM
+// follows at END_TERM_MS, SIGKILL at END_KILL_MS, and this wrapper exits ONLY at the CLI's exit (as restartChild already waits): it is
+// never gone while its CLI lives. The hub's end gives it its bound (the descriptor's wrapperEndBoundMs) before any harder signal
+const END_TERM_MS = 500;
+const END_KILL_MS = Number(process.env.AGY_WEBUI_END_KILL_MS) > 0 ? Number(process.env.AGY_WEBUI_END_KILL_MS) : 5000;   // (the env: a suite's seam)
+const askedOf = new WeakMap();   // a CLI process → the conversation id it was STARTED with (--conversation): its init must name it to be «confirmed»
 /** Resolves when a user line may be written to agy (see AUTH_GATE): agy spoke, or the grace passed with no sign-in request. */
 function authGate() {
   return new Promise((resolve) => {
@@ -314,6 +322,8 @@ function startChild() {
   catch (err) { notice('error', `Could not start Antigravity (${cmd}): ${err.message}`, 'spawn-failed'); finalizeExit(1); return; }
   const mine = child;
   allApprovedOf.set(child, args.includes('--dangerously-skip-permissions'));   // r11401: a late line of THIS process is judged by it
+  askedOf.set(child, meta.sessionId || null);   // r11718 U1: the id this CLI was asked to open
+  delete meta.confirmed;   // r11724 (a): a confirmed fact is THIS CLI's alone — every new start drops the last one's word until its own init comes
   meta.childPid = child.pid;
   { const b = birthOf(child.pid); meta.childStart = b ? b.start : ''; meta.childBoot = b ? b.boot : ''; if (b && b.unread) meta.childBirth = 'unread'; else delete meta.childBirth; }   // its child's birth, with the pid
   scheduleMeta();
@@ -363,9 +373,11 @@ function startChild() {
       if (code === 2) notice('error', 'Antigravity ended this session (exit 2): its stream refused a message it does not take in a running session (a slash command or a control message). Resume the conversation to continue.', 'agent-exited');
       else if (!markReadyDone || code) notice('error', `Antigravity exited (${signal ? 'signal ' + signal : 'exit code ' + code}) — see agy-wrapper.log. Resume the conversation to continue.`, 'agent-exited');
     }
-    finalizeExit(authFailed ? 1 : (code ?? 0), shuttingDown ? null : { code, signal });   // 主开发 r9208 (1): an end AFTER this wrapper's own signal (the handler below closed agy's input) is no end by itself — no pair (finalizeExit records the signal)
+    finalizeExit(authFailed ? 1 : (ownSignal ? 0 : (code ?? 0)), shuttingDown ? null : { code, signal });   // r11724: on this wrapper's OWN signal road its exit code stays nought (the CLI's own end is in cliEnd)   // 主开发 r9208 (1): an end AFTER this wrapper's own signal (the handler below closed agy's input) is no end by itself — no pair (finalizeExit records the signal)
   };
   child.on('exit', (code, signal) => {
+    // r11718 U1: the CLI's OWN exit and its moment, kept on EVERY end (its own, a restart's, this wrapper's signal)
+    meta.cliEnd = { pid: mine.pid, code: Number.isInteger(code) ? code : null, signal: signal || null, at: Date.now() }; scheduleMeta();
     if (mine !== child) return; // an old child after a restart
     child = null;
     if (restarting) return;   // the restart path starts the next one
@@ -666,6 +678,16 @@ function handleEvent(line, from = null) {
     meta.agy = { ...(meta.agy || {}), model: typeof init.model === 'string' && init.model ? init.model.slice(0, 200) : null };
     scheduleMeta();   // the init's facts are WRITTEN by the init (ckpt61 hosted red): a restart's adoptConversation returns early (the same conversation) and the spawn's own write fires 200 ms after the spawn — an init later than that (a node start on a loaded runner) left the meta naming the OLD process's model
     adoptConversation(ev.conversation_id, resumeId && ev.conversation_id === resumeId ? 'load' : (resumeId ? 'new' : 'new'));
+    // r11718 U1: «CONFIRMED» — THIS CLI's own init names the id it was STARTED with (a restart after a move lands where it was asked);
+    // another id, or none, stays 'new': never written at this wrapper's boot, only from the CLI's own word
+    const asked = askedOf.get(from);
+    if (asked && from && from === child && ev.conversation_id === asked) {
+      // r11724 (b): it names ITS CLI by number AND start (as the side file names the child) and carries its OWN moment: a reader believes it
+      // only where they equal the wrapper's child NOW (src/server/wrapper-files.js confirmedNow) — a replayed record proves nothing
+      const at = Date.now();
+      meta.confirmed = { id: asked, pid: from.pid, start: meta.childStart || '', at };   // written by the init's OWN write above (the same tick) — no write of its own (⑦c's control)
+      record('session', { sessionId: asked, cwd: baseCwd, how: 'confirmed', pid: from.pid, start: meta.childStart || '', at });
+    }
     return;
   }
   if (ev.event === 'step_update') {
@@ -1489,7 +1511,24 @@ function finalizeExit(code, childEnd = null) {   // childEnd: the CHILD's own ex
   log(`session ended code=${code}`);
   process.exit(code ?? 0);
 }
-for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { shuttingDown = true; if (!ownSignal) ownSignal = { sig, at: Date.now() }; try { child?.stdin.end(); } catch { } setTimeout(() => { try { child?.kill('SIGTERM'); } catch { } finalizeExit(0); }, 500).unref(); });
+// r11718 U1 (the memo's unit 6): THIS WRAPPER's OWN SIGNAL ends its CLI first — input closed, SIGTERM at END_TERM_MS, SIGKILL at
+// END_KILL_MS — and the wrapper exits ONLY at the CLI's exit: its 'exit' handler (startChild) says the last words and ends it; a CLI
+// caught in a restart (no next start while shutting down) has no such road, so this one ends the wrapper then, after the words' tail.
+// No CLI living (never started, already gone): nothing to wait for. Before this unit the wrapper exited 500 ms after the signal
+// without waiting, and a CLI that ignored SIGTERM outlived it.
+let endArmed = false;
+function endAfterChild() {
+  if (endArmed) return;
+  endArmed = true;
+  const cli = child || childEnding;
+  const alive = (p) => !!p && p.exitCode === null && p.signalCode === null;
+  if (!alive(cli)) { finalizeExit(0); return; }
+  try { cli.stdin.end(); } catch { }
+  const term = setTimeout(() => { try { if (alive(cli)) cli.kill('SIGTERM'); } catch { } }, END_TERM_MS);
+  const hard = setTimeout(() => { try { if (alive(cli)) cli.kill('SIGKILL'); } catch { } }, END_KILL_MS);
+  cli.once('exit', () => { clearTimeout(term); clearTimeout(hard); setTimeout(() => finalizeExit(0), ERR_TAIL_MS + 100); });
+}
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { shuttingDown = true; if (!ownSignal) ownSignal = { sig, at: Date.now() }; endAfterChild(); });
 
 function boot() {
   // a RESUMED conversation started with no stated mode runs in its OWN mode (THE CONVERSATION'S MODE above) — never

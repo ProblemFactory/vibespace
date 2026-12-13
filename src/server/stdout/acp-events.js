@@ -152,6 +152,10 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
             }
             if (Array.isArray(msg.models) && msg.models.length) { try { noteHarnessModels?.(session.backend, msg.models); } catch {} }
             if (msg.how === 'load' || msg.how === 'resume') newLabel = '';
+            // r11718 U1: the CLI's own init named the id it was asked to open — kept on the session (a landing's proof is this, never the wrapper's boot)
+            // r11724 (b): kept AS STATED (its CLI's number and start, its own moment) — never the read's clock: a replayed record reads as the old CLI's word, and
+            // a reader believes it only where it names the wrapper's child NOW (wrapper-files confirmedNow)
+            if (msg.how === 'confirmed' && msg.sessionId) session._cliConfirmed = { id: String(msg.sessionId), pid: Number.isInteger(msg.pid) ? msg.pid : null, start: typeof msg.start === 'string' ? msg.start : '', at: Number.isFinite(msg.at) ? msg.at : null };
           } else if (msg.kind === 'config') {
             noteMode(msg);
             if (Array.isArray(msg.models) && msg.models.length) { try { noteHarnessModels?.(session.backend, msg.models); } catch {} }

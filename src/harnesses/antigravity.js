@@ -311,6 +311,9 @@ module.exports = {
   exe: { command: 'agy' },     // the agent executable cli-env resolves (the `acp` row's twin for a non-ACP agent)
   ownUpdate: Object.freeze(['update']),   // 主开发 r5800: agy's own updater (`agy update`) — the update door runs it as the shell's path
   wrapper: 'data/bin/agy-wrapper.js',
+  // r11718 U1 (the memo's unit 6): the wrapper ends ONLY AFTER ITS CLI (its input closed, SIGTERM at 0.5 s, SIGKILL at 5 s, then its
+  // last words' tail): the hub's end never signals it harder before this bound (src/ws-handler.js endLocalDtach) — a fact this row states
+  wrapperEndBoundMs: 6500,
   Normalizer: AcpMessageManager,
   store: {
     // THE LIST (lane dead-socket-keeps-chat-meta): every account root's own index (conversation_summaries.db) — a title and

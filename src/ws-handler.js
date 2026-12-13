@@ -693,7 +693,10 @@ function registerWsHandler(wss, ctx) {
             masters.push(mid); named.push(mid, ...kids);
           }
           for (const m of masters) PI.signalIdentity(m, 'SIGTERM', { what: `a dtach master of ${what}` });
-          let left = await endWait(named, END_BOUNDS.namedMs);
+          // r11718 U1: a wrapper that ends only after its CLI (its harness STATES that bound: wrapperEndBoundMs) is never signalled harder
+          // before it has passed — else the hard signal ends the wrapper and leaves its CLI alive; every other harness waits as before
+          const ownBound = (() => { try { const b = Number((harnessOf(session.backend || 'claude') || {}).wrapperEndBoundMs); return b > 0 ? b : 0; } catch { return 0; } })();
+          let left = await endWait(named, Math.max(END_BOUNDS.namedMs, ownBound));
           if (left.length) { for (const m of left) PI.signalIdentity(m, 'SIGKILL', { what: `a process of ${what}` }); left = await endWait(left, END_BOUNDS.namedHardMs); }
           standing.push(...left);
           if (unread.length) standing.push(...(await standingNow(unread)));   // r9058 (2): its argv not read — judged as it stands, never signalled
