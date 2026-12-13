@@ -2268,7 +2268,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
           ta.value = 'disconnected rewrite\\n';
           window.__ci._send();
           const during = ` + rowState('q1') + `;
-          window.__ci.setDisconnected(true);
+          window.__ci.setDisconnected(true); window.__ci.dropDoubt();
           window.__ci.setDisconnected(false);
           window.__ci.setQueue(window.__items, ${CODEX_VERBS});     // the reconnect republish
           const out = { during, after: ` + rowState('q1') + `, box: ta.value, editing: window.__ci._editingQueueId, pending: !!window.__ci._pendingEdit };
@@ -2287,7 +2287,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
           ta.value = 'rewrite\\n';
           window.__ci._send();
           ta.value = 'I changed my mind entirely';        // the user typed something ELSE
-          window.__ci.setDisconnected(true);
+          window.__ci.setDisconnected(true); window.__ci.dropDoubt();
           window.__ci.setDisconnected(false);
           const out = { box: ta.value, state: ` + rowState('q1') + `, editing: window.__ci._editingQueueId, pending: !!window.__ci._pendingEdit };
           window.__ci.setQueue(window.__items, ${CODEX_VERBS});
@@ -2716,7 +2716,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
         // Compact button disables itself over a send that never happened.
         await evaljs(setup('a half-typed prompt'));
         const actionOffline = await evaljs(`(() => {
-          window.__ci.setDisconnected(true);
+          window.__ci.setDisconnected(true); window.__ci.dropDoubt();
           const ta = document.querySelector('textarea');
           const answer = window.__ci.sendText('/compact');
           const out = { answer, box: ta.value, sent: window.__sent.map((f) => f.text),
@@ -2963,7 +2963,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
           ta.value = 'a half-typed prompt';
           window.__ci.sendText('/compact');
           ta.value = '';                                // the user sends/clears the box
-          window.__ci.setDisconnected(true);            // …then the socket dies
+          window.__ci.setDisconnected(true); window.__ci.dropDoubt();            // …then the socket dies
           const out = { box: ta.value, toast: document.getElementById('global-toasts')?.textContent || '' };
           window.__ci.setDisconnected(false);
           window.__ci.hideTyping(); window.__ci._pendingSend = null;
@@ -2983,7 +2983,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
           ta.value = 'a message the user just sent';
           window.__ci._send();
           ta.value = 'the next thing I am typing';       // they kept drafting
-          window.__ci.setDisconnected(true);
+          window.__ci.setDisconnected(true); window.__ci.dropDoubt();
           const out = { box: ta.value, toast: document.getElementById('global-toasts')?.textContent || '' };
           window.__ci.setDisconnected(false);
           window.__ci.hideTyping(); window.__ci._pendingSend = null;
@@ -3005,7 +3005,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
           window.__ci.sendText('/compact');
           window.__ci._pendingSend = null;              // as the pre-fix release left it
           ta.value = '';
-          window.__ci.setDisconnected(true);
+          window.__ci.setDisconnected(true); window.__ci.dropDoubt();
           const out = { box: ta.value, toast: document.getElementById('global-toasts')?.textContent || '' };
           window.__ci.setDisconnected(false);
           window.__ci.hideTyping(); window.__ci._pendingSend = null;
@@ -3023,7 +3023,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
         const emptyBail = await evaljs(`(() => {
           const ta = document.querySelector('textarea');
           ta.value = '';
-          window.__ci.setDisconnected(true);
+          window.__ci.setDisconnected(true); window.__ci.dropDoubt();
           const answer = window.__ci.sendText('/compact');
           const out = { answer, box: ta.value, sent: window.__sent.map((f) => f.text),
             toast: document.getElementById('global-toasts')?.textContent || '' };
@@ -3053,7 +3053,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
           };
           const ta = document.querySelector('textarea');
           ta.value = '';
-          window.__ci.setDisconnected(true);
+          window.__ci.setDisconnected(true); window.__ci.dropDoubt();
           const answer = window.__ci.sendText('/compact');
           const out = { answer, box: ta.value };
           delete window.__ci.sendText;
@@ -3099,7 +3099,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
           const answer = window.__ci.sendText('/compact');   // …the action, over the EMPTY box it left
           const out = { answer, afterUserSend, slot: window.__ci._pendingSend?.text ?? null,
             draft: VS.loadDraft('chat', 'sess-verbs'), box: ta.value, sent: window.__sent.map((f) => f.text) };
-          window.__ci.setDisconnected(true);            // …and then the socket dies
+          window.__ci.setDisconnected(true); window.__ci.dropDoubt();            // …and then the socket dies
           out.afterDead = { box: ta.value, toast: document.getElementById('global-toasts')?.textContent || '' };
           window.__ci.setDisconnected(false);
           ${neuter ? 'delete window.__ci.sendText;' : ''}
@@ -3137,7 +3137,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
           const answer = window.__ci.sendText('/compact');
           const out = { answer, slot: window.__ci._pendingSend?.text ?? null,
             draft: VS.loadDraft('chat', 'sess-verbs'), box: ta.value, sent: window.__sent.map((f) => f.text) };
-          window.__ci.setDisconnected(true);
+          window.__ci.setDisconnected(true); window.__ci.dropDoubt();
           out.afterDead = { box: ta.value, toast: document.getElementById('global-toasts')?.textContent || '' };
           window.__ci.setDisconnected(false);
           ${neuter ? 'delete window.__ci.sendText;' : ''}
@@ -3178,7 +3178,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
           window.__ci._renderAttachments();
           window.__ci._send();                          // an image with no words
           const out = { slotText: window.__ci._pendingSend?.text ?? null, sent: window.__sent.length };
-          window.__ci.setDisconnected(true);
+          window.__ci.setDisconnected(true); window.__ci.dropDoubt();
           out.box = ta.value;
           out.toast = document.getElementById('global-toasts')?.textContent || '';
           window.__ci.setDisconnected(false);
@@ -3237,7 +3237,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
           window.__ci._send();                          // /goal is intercepted: _pendingGoal armed
           const armed = !!window.__ci._pendingGoal;
           ta.value = ${JSON.stringify(busy ? 'the next thing I am typing' : '')};
-          window.__ci.setDisconnected(true);
+          window.__ci.setDisconnected(true); window.__ci.dropDoubt();
           const out = { armed, box: ta.value, pendingGoal: !!window.__ci._pendingGoal,
             toast: document.getElementById('global-toasts')?.textContent || '' };
           window.__ci.setDisconnected(false);
@@ -3403,7 +3403,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
           const answer = window.__ci.sendText(${JSON.stringify(DESIGN_MSG)}, { carriesUserText: true });   // ② the DESIGN caller
           const out = { answer, afterAction, slot: window.__ci._pendingSend?.text ?? null,
             draft: VS.loadDraft('chat', 'sess-verbs'), box: ta.value, sent: window.__sent.length };
-          window.__ci.setDisconnected(true);            // …the frame went into a half-open socket
+          window.__ci.setDisconnected(true); window.__ci.dropDoubt();            // …the frame went into a half-open socket
           out.afterDead = { box: ta.value, toast: document.getElementById('global-toasts')?.textContent || '' };
           window.__ci.setDisconnected(false);
           ${neuter ? 'delete window.__ci.sendText;' : ''}
@@ -3439,7 +3439,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
           window.__ci._send();                          // the USER's send — unconfirmed
           const answer = window.__ci.sendText(${JSON.stringify(DESIGN_MSG)}, { carriesUserText: true });
           const out = { answer, slot: window.__ci._pendingSend?.text ?? null, draft: VS.loadDraft('chat', 'sess-verbs') };
-          window.__ci.setDisconnected(true);
+          window.__ci.setDisconnected(true); window.__ci.dropDoubt();
           out.afterDead = { box: ta.value, toast: document.getElementById('global-toasts')?.textContent || '' };
           window.__ci.setDisconnected(false);
           ta.value = '';

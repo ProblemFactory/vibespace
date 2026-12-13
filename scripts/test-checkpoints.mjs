@@ -56,6 +56,10 @@
 //      bounded before they are tested; a negative age not judged and the hub's reach on a clock that does not step; the goal filter
 //      reads every spelling of a person's send id (REDS: the take after the feed; test then bound; the negative age judged; the
 //      reach on the wall clock; the filter reading one spelling)
+//   §9 also (主开发 r11634, the dead socket's early give-back): a pending send's words WAIT for the hub's word — out of the box at the
+//      drop, the composer's own line says so, the draft store keeps them; not taken: back once; taken: nothing back, the pin cleared;
+//      the hub cannot say: today's road once; text typed meanwhile never replaced; the bound counted only while the socket is dead
+//      (REDS: the release's road at the drop; a bound that counts while the socket is up)
 import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1142,10 +1146,10 @@ say('— §9 the page\'s door');
     ok(twice(NODEL)[2] === 'once\n\nonce', 'RED CONTROL: a give-back that keeps the send\'s entry writes the words a second time («once\\n\\nonce»)');
     // (1) THE DEAD-LINK ROAD: words the connection-lost road gave back leave the kept entry — a refusal after the reconnect does not double them
     const dlClass = (text) => new Function('t', 'showToast', 'saveDraft', 'landDraftPrepend', 'PUTBACK_SEP', 'document', `${sl(text, '// 主开发 r11504 (row B-437e, the G4 follow): A SEND ID CARRIES', '\nfunction afterPress(fn) {')}\nreturn class { ${sl(text, '  _announceUnsent(text, { restoredMsg, keptMsg, noneMsg }) {', '  setDisconnected(disconnected) {')} ${sl(text, '  setDisconnected(disconnected) {', '  // Called by ChatView when server traffic for this session arrives')} }`)(T, () => { }, () => { }, QPB.landDraftPrepend, QPB.PUTBACK_SEP, DOC);
-    const dead = (Cls) => { const b = fresh(Cls); b._element = { classList: { toggle() { } } }; b.hideTyping = () => { }; b._sentAwaiting.set('mX', { text: 'X', attachments: [] }); b._pendingSend = { text: 'X', msgId: 'mX' }; b.setDisconnected(true); const second = b.refusedSend('mX'); return { value: b._textarea.value, second, kept: b._sentAwaiting.has('mX') }; };
+    const dead = (Cls) => { const b = fresh(Cls); b._element = { classList: { toggle() { } } }; b.hideTyping = () => { }; b._sentAwaiting.set('mX', { text: 'X', attachments: [] }); b._pendingSend = { text: 'X', msgId: 'mX' }; b._showPending = () => { }; b._clearPending = () => { }; b._clearSentPin = () => { }; b.setDisconnected(true); b.dropDoubt(); const second = b.refusedSend('mX'); return { value: b._textarea.value, second, kept: b._sentAwaiting.has('mX') }; };
     const d1 = dead(dlClass(CIT));
     ok(d1.value === 'X' && d1.second === null && !d1.kept, '§9 r6573 (1): a send the connection lost gives its words back ONCE — its kept entry goes with them, so the same send refused after the reconnect writes nothing («X», never «X\\n\\nX»)', JSON.stringify(d1));
-    const d0 = dead(dlClass(anchored(CIT, "      }) === 'restored' && this._wordsGivenBack(sentId);   // r6573 (1), r11186 F2: the words never twice, the pictures still", '      });', 'the release\'s dead-link road')));
+    const d0 = dead(dlClass(anchored(CIT, "    }) === 'restored' && this._wordsGivenBack(id);   // r6573 (1), r11186 F2: the words never twice, the pictures still", '    });', 'the release\'s dead-link road')));
     ok(d0.value === 'X\n\nX', 'RED CONTROL (the release\'s dead-link road: its kept entry left): the refusal after the reconnect writes the words a second time', JSON.stringify(d0));
     // (2) THE CARET moves only when the box is the active element (the Stop put-back's own rule — a Safari textarea focuses on a selection)
     const caret = (Cls, active) => { const b = fresh(Cls, 'typing'); b._sentAwaiting.set('mK', { text: 'other', attachments: [] }); DOC.activeElement = active ? b._textarea : null; b.refusedSend('mK'); DOC.activeElement = null; return [b._textarea.value, b._textarea.selectionStart, b._textarea.selectionEnd].join('|'); };
@@ -1217,8 +1221,8 @@ say('— §9 the page\'s door');
       `RED (this tip): a refused save that reopens the edit puts the picture in its tray (${exR.refusedStillQueued}); a dropped row never brings it (${exR.rowDropped}); a switch drops it into the next edit's tray (${exR.switched})`, J(exR));
     // F2 THE CONNECTION-LOST ROAD KEEPS THE PICTURES: the words given back once, the entry keeps the send's picture; a refusal after the
     // reconnect gives the picture back, never the words twice. RED: this tip's road (the entry dropped — the picture lost)
-    const deadPics = (Cls) => { const b = fresh(Cls); b._element = { classList: { toggle() { } } }; b.hideTyping = () => { }; b._sentAwaiting.set('mX', { text: 'X', attachments: [{ base64: 'PX' }] }); b._pendingSend = { text: 'X', msgId: 'mX' }; b.setDisconnected(true); const second = b.refusedSend('mX'); return { value: b._textarea.value, second, pics: tray(b) }; };
-    const dp = deadPics(dlClass(CIT)), dpr = deadPics(dlClass(anchored(CIT, "      }) === 'restored' && this._wordsGivenBack(sentId);   // r6573 (1), r11186 F2: the words never twice, the pictures still", "      }) === 'restored' && sentId && this._sentAwaiting && this._sentAwaiting.delete(sentId);", "this tip's dead-link road")));
+    const deadPics = (Cls) => { const b = fresh(Cls); b._element = { classList: { toggle() { } } }; b.hideTyping = () => { }; b._sentAwaiting.set('mX', { text: 'X', attachments: [{ base64: 'PX' }] }); b._pendingSend = { text: 'X', msgId: 'mX' }; b._showPending = () => { }; b._clearPending = () => { }; b._clearSentPin = () => { }; b.setDisconnected(true); b.dropDoubt(); const second = b.refusedSend('mX'); return { value: b._textarea.value, second, pics: tray(b) }; };
+    const dp = deadPics(dlClass(CIT)), dpr = deadPics(dlClass(anchored(CIT, "    }) === 'restored' && this._wordsGivenBack(id);   // r6573 (1), r11186 F2: the words never twice, the pictures still", "    }) === 'restored' && id && this._sentAwaiting && this._sentAwaiting.delete(id);", "this tip's dead-link road")));
     ok(dp.value === 'X' && dp.second === 'pictures' && dp.pics === 'PX', '§9 r11186 F2: a send with a picture the connection lost — its words back once («X»), its picture kept and given back by the refusal after the reconnect, said as pictures back in the tray (r11325 G3)', J(dp));
     ok(dpr.second === null && dpr.pics === '-', `RED (this tip: the entry dropped with the words): the picture lost (${J(dpr)})`);
     // F4 A FRAME SCOPED TO AN ACTION IS NO OPENING's ANSWER: a second window still opening never takes another window's refused send for
@@ -1365,7 +1369,7 @@ say('— §9 the page\'s door');
     ok(J(lp) === J({ said: [NOT_SENT_PICS, NOT_SENT_FRONT], tray: 'PN,PW', box: 'W words\n\nmy new words', kept: 'A,Q,R,T', named: 'A,L,N,Q,R,T,W', taken: 'L,T' }),
       '§9 r11400 + r11504: after an attach answered AS A RESUME, its replay applied — the send the replay carried LANDS (mL, nothing said); THE RESUME NAMED its seven doubtful sends and the hub answered which it took: mT, TAKEN though its create was never drawn, is NOT given back; one in a row of the attach\'s queue (mQ) and one the socket held and sent at its reopen (mR) wait for their answer; a press (mA) is not judged; the two the hub NEVER TOOK come back ONCE — pictures to the tray, said in G3\'s words, and words the drop could not put back land in front of what was typed since', J(lp));
     // RED (the judgement on the ring alone — the unit's rule, no fact from the hub): the TAKEN send whose create was dropped is given back too
-    const RING_ONLY = (text) => anchored(anchored(text, "    if (!doubt || !this._sentAwaiting || !named || !Array.isArray(taken) || !Number.isFinite(reachMs)) return [];\n", "    if (!doubt || !this._sentAwaiting) return [];\n", 'the judgement with no fact'), " && named.has(id) && !took.has(id) && ageWithin(now - sentInstantOf(id), reachMs); });", '; });', 'the fact not read');
+    const RING_ONLY = (text) => anchored(anchored(text, "    if (!doubt || !this._sentAwaiting || !named || !Array.isArray(taken) || !Number.isFinite(reachMs)) { this._wordWaitEnds('unjudged'); return []; }", "    if (!doubt || !this._sentAwaiting) { this._wordWaitEnds('unjudged'); return []; }", 'the judgement with no fact'), " && named.has(id) && !took.has(id) && ageWithin(now - sentInstantOf(id), reachMs); });", '; });', 'the fact not read');
     const ringOnly = lostScene({ CIc: dlClass(RING_ONLY(CIT)) });
     ok(ringOnly.tray === 'PT,PN,PW' && ringOnly.said.length === 3, `RED (the judgement on the ring alone): mT, a send the hub TOOK whose create the normalizer dropped, is given back — its pictures in the tray, «not sent» said, a second press sends it twice (${J(ringOnly)})`);
     // NOT KNOWN IS NOT «NOT TAKEN»: the hub let go of its oldest takes (256 newer ones taken since) — its reach is shorter than the doubtful
@@ -1490,6 +1494,53 @@ say('— §9 the page\'s door');
       ok(J(sp) === '[true,true,true]' && !!helperLine && spellings(helperLine) === spellings(nbLine), `§9 r11607 T4: the goal filter's two conditions read the SAME spellings as userItemOf's id line (${spellings(helperLine)}) — a person's message named in any of them is drawn (${J(sp)})`);
       ok(J(spRed) === '[false,false,false]', `RED (the filter reading one spelling): a person's message named client_msg_id / webuiMsgId / clientMsgId is dropped as the goal's (${J(spRed)})`);
     }
+    // ── 主开发 r11634 (row B-437e, the dead socket's early give-back): A PENDING SEND's WORDS WAIT FOR THE HUB's WORD ──
+    // THE SCENE: ChatInput's own roads lifted for it (the connection-lost road, the wait and its bound, the judgement, the refusal's road,
+    // the delivery's pin clear, the composer's own line) over a draft store and a stand-in clock that does not step; the view's real
+    // resume (its naming and its judgement, lifted) answered by the hub's real noteTaken / takenAnswerOf
+    const dwClass = (text, store, clock) => new Function('t', 'showToast', 'saveDraft', 'loadDraft', 'clearDraft', 'landDraftPrepend', 'PUTBACK_SEP', 'document', 'setTimeout', 'clearTimeout', 'performance', 'escHtml',
+      `${sl(text, '// 主开发 r11504 (row B-437e, the G4 follow): A SEND ID CARRIES', '\nfunction afterPress(fn) {')}\nreturn class { ${sl(text, '  _announceUnsent(text, { restoredMsg, keptMsg, noneMsg }) {', '  setDisconnected(disconnected) {')} ${sl(text, '  setDisconnected(disconnected) {', '  // Called by ChatView when server traffic for this session arrives')} ${sl(text, "  /** The delivery's clear of THIS send's draft pin", '  // /goal has no ack of its own')} ${sl(text, '  _showPending(label) {', '  focus() {')} }`)(
+      T, (m, o) => said.push([m, o && o.type]), (k, id, v) => store.set(id, v), (k, id) => (store.has(id) ? store.get(id) : null), (k, id) => store.delete(id), QPB.landDraftPrepend, QPB.PUTBACK_SEP, DOC, clock.setTimeout, clock.clearTimeout, { now: clock.now }, (s) => String(s));
+    const stepClock = () => { const c = { t: 0, q: [], n: 0 }; c.now = () => c.t; c.setTimeout = (fn, ms) => { const e = { id: ++c.n, at: c.t + ms, fn }; c.q.push(e); return e.id; };
+      c.clearTimeout = (id) => { c.q = c.q.filter((e) => e.id !== id); }; c.advance = (ms) => { const end = c.t + ms; for (;;) { c.q.sort((a, b2) => a.at - b2.at); const e = c.q[0]; if (!e || e.at > end) break; c.q.shift(); c.t = e.at; e.fn(); } c.t = end; }; return c; };
+    const WAIT_WORDS = 'Connection lost — waiting to learn whether your last message was sent';
+    const DW_ID = `${T0 - 5000}-mwait`;
+    const waitBox = ({ src = CIT, typed = '' } = {}) => { const store = new Map(), clock = stepClock(), b = fresh(dwClass(src, store, clock), ''); b._sessionId = 'sess-w'; b._element = { classList: { toggle() { } } }; b.hideTyping = () => { };
+      b._streamStatus = { innerHTML: '', classList: { add() { }, remove() { } }, querySelector: () => null };
+      b._sentAwaiting.set(DW_ID, { text: 'W words', attachments: [{ base64: 'PW' }] }); store.set('sess-w', 'W words'); b._pendingSend = { text: 'W words', storeBefore: null, msgId: DW_ID };
+      said.length = 0; b.setDisconnected(true); if (typed) b._textarea.value = typed;
+      const atDrop = { box: b._textarea.value, line: b._streamStatus.innerHTML.includes(WAIT_WORDS), said: said.map((x) => x[0]), store: store.get('sess-w') || null };
+      return { b, store, clock, atDrop }; };
+    const resume = (b, { took = false, field = true } = {}) => { const v = Object.assign(new (HRT(CVT))(), { sessionId: 'sess-1', _chatInput: b, ws: { reopenedIds: () => new Set() }, _resetPending: false, _seqEpoch: 'e1', _lastSeq: 5, _normEpoch: 'e1', _seqPoisoned: false,
+        _onOp() { }, applyStatus() { }, _applyLiveMeta() { }, _trace() { }, _onServerStreamLabel() { }, _hideTyping() { }, _giveActionsBack() { }, _giveRefusedBack: V.prototype._giveRefusedBack, _sayRefusedSend: V.prototype._sayRefusedSend });
+      const frame = {}; v._nameDoubt(frame, 7); const hubS = {}; SB.takenAnswerOf(hubS, undefined, T0 - 600000); if (took) SB.noteTaken(hubS, DW_ID, T0 - 4000);
+      v._applyHeldResume({ type: 'attached', sessionId: 'sess-1', attachId: 7, slab: 'held', replay: [], queue: [], opSeq: 6, normEpoch: 'e1', isStreaming: false, ...(field ? SB.takenAnswerOf(hubS, frame.awaiting, T0) : {}) }); };
+    const after = (s) => ({ box: s.b._textarea.value, tray: tray(s.b), said: said.map((x) => x[0]), line: s.b._streamStatus.innerHTML.includes(WAIT_WORDS), store: s.store.get('sess-w') || null, waiting: !!s.b._wordWait });
+    const sNot = waitBox(); resume(sNot.b); const aNot = after(sNot);
+    const sTook = waitBox(); resume(sTook.b, { took: true }); const aTook = after(sTook);
+    const sMute = waitBox(); sMute.b.dropDoubt(); const aMute = after(sMute);
+    const sNoField = waitBox(); resume(sNoField.b, { field: false }); const aNoField = after(sNoField);
+    ok(J(sNot.atDrop) === J({ box: '', line: true, said: [], store: 'W words' }) && fresh(dwClass(CIT, sNot.store, stepClock()), '') && sNot.store.get('sess-w') === 'W words',
+      `§9 r11634: AT THE DROP a pending send's words stay OUT of the box, nothing said but the composer's own line «${WAIT_WORDS}»; the draft store keeps them (a reload or a closed tab loses nothing) (${J(sNot.atDrop)})`);
+    ok(aNot.box === 'W words' && aNot.tray === 'PW' && aNot.said.length === 1 && !aNot.line && !aNot.waiting && aTook.box === '' && aTook.tray === '-' && aTook.said.length === 0 && !aTook.line && aTook.store === null && !aTook.waiting,
+      `§9 r11634: THE RESUME's REPLY DECIDES — not taken: words and pictures back ONCE («${aNot.said[0]}»); taken: nothing back, nothing said, the draft pin cleared as a delivery clears it; the composer's line gone either way (${J({ aNot, aTook })})`);
+    ok(aMute.box === 'W words' && aMute.said.length === 1 && /may not have been sent; the text was restored/.test(aMute.said[0]) && !aMute.line && J(aNoField) === J(aMute),
+      `§9 r11634: WHERE THE HUB CANNOT SAY (another answer; an answer with no field) — today's road at that moment, once, with today's sentence (${J({ aMute, aNoField })})`);
+    // (i) TEXT TYPED WHILE IT WAITS is never replaced: not taken — the words land IN FRONT of it (the refusal's rule, as today); the hub
+    // cannot say — the box is left alone and today's sentence says so (the rule for a box that holds text, as today)
+    const tNot = waitBox({ typed: 'my typing' }); resume(tNot.b); const tMute = waitBox({ typed: 'my typing' }); tMute.b.dropDoubt();
+    ok(tNot.b._textarea.value === 'W words\n\nmy typing' && tMute.b._textarea.value === 'my typing' && /the input already had text, so it was left alone/.test(said.map((x) => x[0]).join('|')),
+      `§9 r11634 (i): what the person types while it waits is never replaced — not taken: the words in front of it; the hub cannot say: left alone, said (${J({ not: tNot.b._textarea.value, mute: tMute.b._textarea.value })})`);
+    // (iii) THE BOUND: 30 s of a DEAD socket, counted from its end on the clock that does not step, not counted while it is up
+    const bound = (src) => { const s = waitBox({ src }); s.clock.advance(10000); s.b.setDisconnected(false); s.clock.advance(60000); const upFor60 = { box: s.b._textarea.value, waiting: !!s.b._wordWait };
+      s.b.setDisconnected(true); s.clock.advance(19000); const at19 = { box: s.b._textarea.value, waiting: !!s.b._wordWait }; s.clock.advance(1000); return { upFor60, at19, at20: { box: s.b._textarea.value, waiting: !!s.b._wordWait } }; };
+    const bd = bound(CIT), bdRed = bound(anchored(CIT, "  _pauseWordWait() { const w = this._wordWait; if (!w || !w.timer) return; clearTimeout(w.timer); w.timer = null; w.left -= monoNow() - w.since; }", '  _pauseWordWait() { }', 'a bound that counts while the socket is up'));
+    ok(J(bd) === J({ upFor60: { box: '', waiting: true }, at19: { box: '', waiting: true }, at20: { box: 'W words', waiting: false } }),
+      `§9 r11634 (iii): the thirty seconds count only while the socket is DEAD — 10 s dead, a minute up (still waiting), dead again: today's road at 20 s more, not before (${J(bd)})`);
+    ok(bdRed.upFor60.box === 'W words' && !bdRed.upFor60.waiting, `RED (a bound that counts while the socket is up): today's road ran while the socket was up and the resume could still answer (${J(bdRed)})`);
+    // RED: THE RELEASE's ROAD AT THE DROP — the words back at once; a send the hub TOOK then stands in the box under «may not have been sent»
+    const relTook = waitBox({ src: anchored(CIT, '      waitFor = () => this._waitForWord(sentId, text, pending);', '      waitFor = () => this._todaysRoad(sentId, text);', "the release's road at the drop") }); resume(relTook.b, { took: true });
+    ok(relTook.atDrop.box === 'W words' && relTook.b._textarea.value === 'W words', `RED (the release's road at the drop): a send the hub TOOK is back in the box at the drop — a second press sends it twice (${J(relTook.atDrop)})`);
     // THE EDIT CANCELLED after a stash: the refused words come back into the box with the person's draft (the edit's own cancel, lifted)
     const cancelLaw = (text) => { const C2 = new Function('saveDraft', 'landDraftPrepend', 'PUTBACK_SEP', 'document', 't', 'showToast', `return class { ${sl(text, '  putBack(text) {', '  setDisconnected(disconnected) {')} ${sl(text, '  _cancelQueueEdit({ silent = false, keepPics = false } = {}) {', '  /** Move a row one place by KEYBOARD')} }`)(() => { }, QPB.landDraftPrepend, QPB.PUTBACK_SEP, DOC, T, () => { });
       const b = fresh(C2, 'the queued text'); b._editingQueueId = 'q-1'; b._editDraftBefore = 'my draft'; b._renderQueue = () => { }; b._textarea.focus = () => { };
