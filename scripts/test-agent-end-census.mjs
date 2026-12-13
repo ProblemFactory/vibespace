@@ -3,7 +3,8 @@
 // IS ENDED BY ITS OWN BIRTH RECORD. The law (r11469): the agent's root under the suite's own scratch root, STAMPED with its run record
 // (a root with no record is never read by the gate's reaper); ONE end, armed BEFORE the start, on exit, on a throw and on SIGTERM /
 // SIGINT / SIGHUP, that ends what the birth records under that root name (scripts/scratch.mjs endDaemonsAndWait / endDaemonsOf, or
-// scripts/lib/ends-by-identity.mjs endAgent), never a name pattern, never a number alone (a lock or pid file's, a log line's).
+// scripts/lib/ends-by-identity.mjs endAgent), never a call of a kill-by-name program, never a kill call aimed at a number (whatever its
+// source: a lock or pid file's, a log line's, a held handle's pid — census piece two, r11859).
 // READ: every module under scripts/ and scripts/lib/ (.mjs, .js, .cjs), its comments taken out. A START SHAPE: a DeviceManager made
 // in it; a spawn, fork or exec whose line hands it the agent's file (its built name or its release name), a name bound to that file,
 // or a dial flag; a spawn, fork or exec whose options hand an agent root (either root name: 主开发 r11651 — a program that reaches
@@ -26,55 +27,52 @@ const { ok, report } = checker();
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TABLE = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts/fixtures/agent-end-census.json'), 'utf8'));
 
-// ── THE READER: a line with its strings, template text, regex literals and comments blanked (a template's ${…} kept: it is code) ──
+// ── THE READER ── (its keywords: a '/' after one of them opens a regex literal)
 const KW = new Set(['return', 'typeof', 'case', 'in', 'of', 'void', 'throw', 'delete', 'new', 'else', 'do', 'instanceof', 'yield', 'await']);
-function codeOf(line) {
-  let out = '', i = 0; const n = line.length;
-  const prevSig = () => { const t = out.trimEnd(); return t ? t[t.length - 1] : ''; };
-  const prevWord = () => { const m = /([A-Za-z_$][\w$]*)\s*$/.exec(out); return m ? m[1] : ''; };
-  while (i < n) {
-    const ch = line[i];
-    if (ch === "'" || ch === '"' || ch === '`') {
-      const q = ch; i++; out += ' ';
-      while (i < n) {
-        const c = line[i];
-        if (c === '\\') { i += 2; continue; }
-        if (q === '`' && line.startsWith('${', i)) {
-          let d = 0, j = i + 2;
-          while (j < n) { if (line[j] === '{') d++; else if (line[j] === '}') { if (d === 0) break; d--; } j++; }
-          out += ' ' + codeOf(line.slice(i + 2, j)) + ' '; i = j + 1; continue;
-        }
-        if (c === q) { i++; break; }
-        i++;
+/** THE READER OF A WHOLE FILE (B-a2fc slice C census piece two, 主开发 r11858 / r11859 (c)): ONE pass carries a template string and a
+ *  block comment ACROSS lines — read line by line, the inner lines of a template that spans lines (a fake program's source written to a
+ *  file) read as code, and so did a block comment's. Two views, column for column (each line keeps its length):
+ *    kept — comments blanked, strings and regex literals KEPT (a path, a flag, a program's word lives in a string);
+ *    code — strings, template text and regex literals blanked too; a template's ${…} is code and stays. */
+function lexOf(text) {
+  const kept = [], code = [], stack = [];   // stack: the braces opened inside each ${…} still open
+  let st = null, lastSig = '';   // st: null (code) | "'" | '"' | '`' | '*' (a block comment); lastSig: the last significant code character
+  for (const line of String(text).split('\n')) {
+    let k = '', c = '';
+    const n = line.length;
+    for (let i = 0; i < n;) {
+      const ch = line[i];
+      if (st === '*') { if (ch === '*' && line[i + 1] === '/') { k += '  '; c += '  '; i += 2; st = null; } else { k += ' '; c += ' '; i++; } continue; }
+      if (st === "'" || st === '"' || st === '`') {
+        if (ch === '\\') { const t = line.slice(i, i + 2); k += t; c += ' '.repeat(t.length); i += t.length; continue; }
+        if (st === '`' && ch === '$' && line[i + 1] === '{') { k += '${'; c += '  '; i += 2; stack.push(0); st = null; lastSig = '{'; continue; }
+        if (ch === st) { k += ch; c += ' '; i++; st = null; lastSig = 'x'; continue; }   // a string's end is a value
+        k += ch; c += ' '; i++; continue;
       }
-      continue;
-    }
-    if (line.startsWith('//', i)) break;
-    if (line.startsWith('/*', i)) { const j = line.indexOf('*/', i + 2); i = j < 0 ? n : j + 2; continue; }
-    if (ch === '/') {
-      const p = prevSig(), w = prevWord();
-      if (p === '' || '(,=:[!&|?{};+-*%<>~^'.includes(p) || KW.has(w)) {
-        i++; let cls = false;
-        while (i < n) { const c = line[i]; if (c === '\\') { i += 2; continue; } if (c === '[') cls = true; else if (c === ']') cls = false; else if (c === '/' && !cls) { i++; break; } i++; }
-        while (i < n && /[A-Za-z]/.test(line[i])) i++;
-        out += ' '; continue;
+      if (stack.length && ch === '}') {
+        if (stack[stack.length - 1] === 0) { stack.pop(); k += '}'; c += ' '; i++; st = '`'; continue; }   // the ${…} closes: back in the template
+        stack[stack.length - 1]--;
+      } else if (stack.length && ch === '{') stack[stack.length - 1]++;
+      if (ch === "'" || ch === '"' || ch === '`') { st = ch; k += ch; c += ' '; i++; continue; }
+      if (ch === '/' && line[i + 1] === '/') { k += ' '.repeat(n - i); c += ' '.repeat(n - i); break; }
+      if (ch === '/' && line[i + 1] === '*') { st = '*'; k += '  '; c += '  '; i += 2; continue; }
+      // a '/' opens a regex literal after an operator, an opening, the file's start, or a keyword — the word read only here, from the line's
+      // own code view (no work for every character). ITS TWO NAMED LIMITS (主开发 r11878; neither stands in the tree today): (1) a keyword, then
+      // a literal, then a '/' on ONE line reads as a regex's opening (the literal is blanks in the code view, so the keyword is the word read);
+      // (2) a '/' that opens a line after a line ending in a keyword reads as a division (the word is read within the line only)
+      if (ch === '/' && (lastSig === '' || '(,=:[!&|?{};+-*%<>~^'.includes(lastSig) || KW.has((/([A-Za-z_$][\w$]*)\s*$/.exec(c) || [])[1]))) {
+        let j = i + 1, cls = false;   // a regex literal: kept as it is, blanked in the code view
+        while (j < n) { const x = line[j]; if (x === '\\') { j += 2; continue; } if (x === '[') cls = true; else if (x === ']') cls = false; else if (x === '/' && !cls) { j++; break; } j++; }
+        while (j < n && /[A-Za-z]/.test(line[j])) j++;
+        j = Math.min(j, n); k += line.slice(i, j); c += ' '.repeat(j - i); i = j; lastSig = 'x'; continue;
       }
+      k += ch; c += ch; i++;
+      if (ch > ' ') lastSig = ch;
     }
-    out += ch; i++;
+    if (st === "'" || st === '"') st = null;   // a plain string never spans a line
+    kept.push(k); code.push(c.split('...').join('   '));
   }
-  return out.split('...').join(' ');
-}
-/** the line with its trailing line comment taken out, its strings KEPT (a path or a flag lives in a string) */
-function keptOf(line) {
-  let out = '', q = null;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (q) { if (ch === '\\') { out += line.slice(i, i + 2); i++; continue; } if (ch === q) q = null; out += ch; continue; }
-    if (ch === "'" || ch === '"' || ch === '`') { q = ch; out += ch; continue; }
-    if (line.startsWith('//', i)) break;
-    out += ch;
-  }
-  return out;
+  return { kept, code };
 }
 
 // ── THE FACTS of one module, by its text ── (each shape's words built from pieces: this file's own lines are no shape)
@@ -86,9 +84,34 @@ const DIAL = ["'", '--', 'dial', "'"].join(''), STDIO = ['--', 'stdio'].join('')
 const ROOT_ENV = new RegExp('\\b' + ['VIBESPACE', '(?:AGENTD|DEVICE)', 'ROOT'].join('_') + '\\b');   // 主开发 r11651: a start handed an agent root
 const INSTALL = new RegExp('\\b' + ['install', 'Agentd'].join('') + '\\s*\\(');
 const ENDERS = ['endDaemonsAndWait', 'endDaemonsOf', 'endAgent'];
-const NAME_PATTERN = new RegExp('\\b(?:' + ['pk' + 'ill', 'pg' + 'rep'].join('|') + ')\\b');
-const NUMBER_FILE = new RegExp(['agentd', '(?:pid|lock)'].join('\\.'));
-const LOG_PID = ['spawned local daemon', 'pid'].join(' ');
+// 主开发 r11858 / r11859 (a) THE NAME RULE, narrowed to a CALL: an exec or a spawn (by any of child_process's names) whose OWN arguments
+// hold the program's word in a string — the program itself, or a shell text handed to it — or a name bound to such a string. A word in a
+// comment, a string that is no call's argument, a regex or an assertion's message is no call.
+// (b) THE NUMBER RULE, narrowed THE SAME WAY AND NO FURTHER: a KILL CALL whose target is a number — a process kill with a signal other than
+// 0 (a held handle's pid too), or an exec of the kill program — WHATEVER the number's source. Only a handle's own kill and the identity
+// helpers pass; a probe (signal 0) ends nothing. A pid file's or a log line's NAME that is no call is no lack.
+const NAME_WORD = new RegExp('\\b(?:' + ['pk' + 'ill', 'pg' + 'rep'].join('|') + ')\\b');
+const KILL_WORD = new RegExp('\\b' + ['ki', 'll'].join('') + '\\b(?!all)');
+const EXEC_AT = new RegExp('(?<![\\w$])(?:(?:cp|child_process|childProcess)\\.)?(?:' + [['ex', 'ec'], ['ex', 'ecSync'], ['ex', 'ecFile'], ['ex', 'ecFileSync'], ['sp', 'awn'], ['sp', 'awnSync']].map((p) => p.join('')).join('|') + ')\\s*\\(', 'g');
+/** the exec / spawn calls whose own arguments hold `word` in a string (or a name bound to a string holding it): their line numbers. The
+ *  two views line up column for column, so a call's arguments are read in the code view (its parentheses) and their strings in the kept
+ *  view; a call may span lines. */
+function callsOf(code, kept, word) {
+  const C = code.join('\n'), K = kept.join('\n'), out = [];
+  const starts = [0]; for (const l of code) starts.push(starts[starts.length - 1] + l.length + 1);   // each line's offset in C
+  const lineAt = (o) => { let lo = 0, hi = starts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= o) lo = mid; else hi = mid - 1; } return lo + 1; };
+  const strOf = (a, b) => { let t = ''; for (let i = a; i < b; i++) t += C[i] === ' ' && K[i] !== ' ' ? K[i] : ' '; return t; };   // its strings only
+  const strOfLine = (i) => { let t = ''; for (let j = 0; j < code[i].length; j++) t += code[i][j] === ' ' && kept[i][j] !== ' ' ? kept[i][j] : ' '; return t; };
+  const bound = new Set();   // a name bound on a line whose strings hold the word (const PROG = '<the program>')
+  code.forEach((c, i) => { const m = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/.exec(c); if (m && word.test(strOfLine(i))) bound.add(m[1]); });
+  const boundRe = bound.size ? new RegExp('(?<![\\w$.])(?:' + [...bound].map(esc).join('|') + ')(?![\\w$])') : null;
+  for (const m of C.matchAll(EXEC_AT)) {
+    const from = m.index + m[0].length; let d = 0, to = from;
+    for (; to < C.length; to++) { const ch = C[to]; if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) { if (d === 0) break; d--; } }
+    if (word.test(strOf(from, to)) || (boundRe && boundRe.test(C.slice(from, to)))) out.push(lineAt(m.index));
+  }
+  return out;
+}
 /** the line of a loop that arms a signal by name: for (const sig of ['SIGTERM', …]) process.on(sig, …) */
 const SIG_LOOP = /for\s*\(\s*const\s+([A-Za-z_$][\w$]*)\s+of\s+\[([^\]]*)\]\s*\)\s*process\.(?:on|once)\(\s*\1\b/;
 const loopLineOf = (kept, sig) => { const i = kept.findIndex((k) => { const m = SIG_LOOP.exec(k); return !!m && m[2].includes(`'${sig}'`); }); return i < 0 ? null : i + 1; };
@@ -132,7 +155,7 @@ function signalsOf(kept, code) {
 }
 const LACKS = ['no-stamp', 'own-temp-root', 'no-birth-end', 'no-exit-end', 'signals-incomplete', 'name-pattern-end', 'number-end'];
 function factsOf(text) {
-  const raw = text.split('\n'), code = raw.map(codeOf), kept = raw.map(keptOf);
+  const { code, kept } = lexOf(text);
   const wholeCode = code.join('\n'), wholeKept = kept.join('\n');
   const named = new Set();   // a name bound to the agent's file (const X = path.join(…, '<the file>') or a string): a spawn handed it starts it too
   kept.forEach((k) => { if (AGENT_FILE.test(k)) for (const m of k.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:path\.(?:join|resolve)\s*\(|['"`])/g)) named.add(m[1]); });
@@ -157,11 +180,13 @@ function factsOf(text) {
     sigs: ['SIGTERM', 'SIGINT', 'SIGHUP'].map((s) => lineOf(kept, new RegExp(`process\\.(?:on|once)\\(\\s*'${s}'`)) || loopLineOf(kept, s)),   // a listener each, or a loop over the names
     scans: kept.some((k) => SCAN.test(k)),
     signals: signalsOf(kept, code),
-    numberEnd: (NUMBER_FILE.test(wholeKept) && /process\.kill\s*\(/.test(wholeCode)) || wholeKept.includes(LOG_PID),
+    nameCalls: callsOf(code, kept, NAME_WORD),
+    killCalls: callsOf(code, kept, KILL_WORD),
   };
   f.signalsAt = f.signalArm || (f.sigs.every(Boolean) ? Math.max(...f.sigs) : null);
   f.unfollowed = f.scans ? f.signals.filter((x) => x.cls === 'unfollowed').map((x) => x.line) : [];   // r11666: said by name, counted
-  f.namePattern = NAME_PATTERN.test(wholeKept) || f.unfollowed.length > 0;   // pkill / pgrep, or a scanning file's signal the rule cannot follow
+  f.namePattern = f.nameCalls.length > 0 || f.unfollowed.length > 0;   // a call of the kill-by-name programs, or a scanning file's signal the rule cannot follow
+  f.numberEnd = f.signals.length > 0 || f.killCalls.length > 0;   // every kill call aimed at a number (r11859 (b)): a process kill whose signal is not 0, an exec of the kill program
   f.lacks = [
     !f.stamp && 'no-stamp', f.ownTemp && 'own-temp-root', !f.enders.length && 'no-birth-end', !f.exitArm && 'no-exit-end',
     !f.signalsAt && 'signals-incomplete', f.namePattern && 'name-pattern-end', f.numberEnd && 'number-end',
@@ -310,7 +335,7 @@ const clean = (c) => !c.unseen.length && !c.dead.length && !c.wrong.length;
   // (c) ONE number's own environment read, then that number signalled: clean; another number, or the kill BEFORE the read: counted
   const check = (order, victim) => { const read = `const env = fs.readFileSync(${ENV_OF('pid')}, 'latin1');`, kill = `if (env.includes(tmp)) ${KILL}(${victim}, 'SIGKILL');`; return ['const pid = rec.pid, other = rec.ppid;', ...(order === 'read-first' ? [read, kill] : [kill, read])]; };
   const c6 = meetsWith(check('read-first', 'pid')), c6r = meetsWith(check('read-first', 'other')), c6b = meetsWith(check('kill-first', 'pid'));
-  ok(clean(c6) && c6.unfollowed.length === 0, `one number whose own environment is read on an earlier line, then that number signalled, is a one-number identity check, no name pattern${clean(c6) ? '' : ': ' + JSON.stringify(c6)}`);
+  ok(!c6.wrong.some((w) => /lacks [^;]*name-pattern-end/.test(w)) && c6.wrong.some((w) => /lacks [^;]*number-end/.test(w)) && c6.unfollowed.length === 0, `one number whose own environment is read on an earlier line, then that number signalled, is a one-number identity check: no name pattern — and its kill of a number is still a NUMBER end (r11859 (b): whatever the number's source) (${c6.wrong.join('; ')})`);
   ok(counted(c6r), `RED: the check read of one number and ANOTHER number signalled is counted (${c6r.wrong.join('; ')})`);
   ok(counted(c6b), `RED: the number signalled BEFORE its environment is read is counted (${c6b.wrong.join('; ')})`);
   // (d) a handle's own kill method in a scanning file signals no number: clean; the same handle's pid signalled by number: counted
@@ -321,6 +346,35 @@ const clean = (c) => !c.unseen.length && !c.dead.length && !c.wrong.length;
   // (e) a signal whose arguments the line does not close cannot be followed: counted, never passed
   const c8 = meetsWith([`const n = fs.${LIST}.length;`, `${KILL}(`, "  pid, 'SIGKILL');"]);
   ok(counted(c8), `RED: a signal whose call runs past its line in a scanning file is counted, never passed by silence (${c8.wrong.join('; ')})`);
+}
+{
+  // census piece two (主开发 r11858 / r11859): THE NAME RULE is a CALL, THE NUMBER RULE every kill call aimed at a number, THE READER carries
+  // a template string and a block comment across lines — each with its control BOTH ways (the planted words built from pieces)
+  const meetsWith = (extra) => run({ 'scripts/test-p-meets.mjs': [...MEETS, ...extra] }, { 'scripts/test-p-meets.mjs': meetsRow });
+  const has = (c, lack) => c.wrong.some((w) => new RegExp(`lacks [^;]*\\b${lack}\\b`).test(w));
+  const EXS = ['ex', 'ecSync'].join(''), EXF = ['ex', 'ecFileSync'].join(''), SPS = SP + 'Sync', KW_ = ['ki', 'll'].join('');
+  // (a) the name rule: a shell text handed to an exec, a call that spans lines, a name bound to the program's word — each a CALL; a module
+  //     that only SAYS the word (a comment, a string no call is handed, an assertion's regex and message) is none
+  const nShell = meetsWith([EXS + '(`' + PK + ' -f ${tmp}`);']);
+  const nMulti = meetsWith([SPS + '(', "  '" + PK + "',", "  ['-f', tmp],", ');']);
+  const nBound = meetsWith(["const PROG = '" + PK + "';", EXF + "(PROG, ['-f', tmp]);"]);
+  const nSay = meetsWith(['// no ' + PK + ' here, ever', "const note = 'the installer holds no " + PK + "';", 'ok(!/' + PK + "/.test(note), 'no " + PK + " is left');"]);
+  ok(has(nShell, 'name-pattern-end') && has(nMulti, 'name-pattern-end') && has(nBound, 'name-pattern-end'), `RED: a kill-by-name handed to a shell, a call that spans lines and a name bound to the program's word are each a name end (${[nShell, nMulti, nBound].map((c) => c.wrong.join('; ')).join(' | ')})`);
+  ok(clean(nSay), `a module that only SAYS the word — a comment, a string no call is handed, an assertion's regex and message — is no name end${clean(nSay) ? '' : ': ' + JSON.stringify(nSay)}`);
+  // (b) the number rule: a held handle's pid signalled by number, an exec of the kill program — each a NUMBER end; the handle's own kill,
+  //     the identity helper, a probe (signal 0) and a pid file NAMED in a read are none
+  const bHandle = meetsWith(['const child = ' + SP + "('sleep', ['9']);", KILL + "(child.pid, 'SIGTERM');"]);
+  const bTool = meetsWith([EXF + "('" + KW_ + "', ['-9', String(rec.pid)]);"]);
+  const bClean = meetsWith(['const child = ' + SP + "('sleep', ['9']);", "child.kill('SIGTERM');", "endId(rec, 'SIGKILL');", KILL + '(child.pid, 0);', "const n = Number(fs.readFileSync(path.join(tmp, 'state', '" + PIDF + "'), 'utf8'));"]);
+  ok(has(bHandle, 'number-end') && has(bTool, 'number-end'), `RED: a held handle's pid signalled by number, and an exec of the kill program, are each a number end — whatever the number's source (${bHandle.wrong.join('; ')} | ${bTool.wrong.join('; ')})`);
+  ok(clean(bClean), `the handle's own kill, the identity helper, a probe (signal 0) and a pid file named in a read are no number end${clean(bClean) ? '' : ': ' + JSON.stringify(bClean)}`);
+  // (c) the reader: a kill and a kill-by-name INSIDE a template string that spans lines (a fake program's source written to a file) and inside
+  //     a block comment are text; the same kill right after the template closes is code
+  const TPL = "fs.writeFileSync(path.join(tmp, 'fake.js'), `#!/usr/bin/env node";
+  const rTpl = meetsWith([TPL, KILL + "(Number(process.argv[2]), 'SIGKILL');", PK + ' -f x', '`);', '/*', '  ' + KILL + "(rec.pid, 'SIGKILL');", '  ' + EXF + "('" + PK + "', []);", '*/']);
+  const rAfter = meetsWith([TPL, '`);', KILL + "(Number(process.argv[2]), 'SIGKILL');"]);
+  ok(clean(rTpl), `a kill and a kill-by-name inside a template string that spans lines, and inside a block comment, are text, no end${clean(rTpl) ? '' : ': ' + JSON.stringify(rTpl)}`);
+  ok(has(rAfter, 'number-end'), `RED: the same kill right after the template closes is code — a number end (${rAfter.wrong.join('; ')})`);
 }
 {
   const c = run({ 'scripts/test-p-why.mjs': [`const dm = new ${MGR}({ transport: { kind: 'stream' } });`] }, { 'scripts/test-p-why.mjs': { kind: 'not-a-start', why: '' } });

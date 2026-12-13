@@ -9,6 +9,7 @@
 // (3) the ssh-script fallback's parse still yields the same field names. (4c) B-460d's remainder: a paired machine's
 // conversation starts below its machine's agent — this real agent, the started process's niceness read from /proc.
 import { endDaemonsAndWait, scratchDir, birthRecordsUnder } from './scratch.mjs';
+import { idOf, endId } from './lib/ends-by-identity.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -245,7 +246,15 @@ ok(verdictOf(/daemon lacks proc-list \(capabilities gate\)/.test(cli)), 'proc-li
     else console.log(`  ⊘ SKIP (the run's niceness ${agentNice}): 1 leg not formed — the RED CONTROL (the spec with the prefix dropped reads NOT lowered): at 19 no step below it can be shown, the leg above is a judged PREMISE (the niceness is the agent's, which starts at the run's own)`);
   } finally {
     for (const s of started) {
-      if (s.child && ppidOf(s.child) === s.sh) { try { process.kill(s.child, 'SIGKILL'); } catch { } }   // this leg's own sleep (its parent: the session's shell)
+      // B-a2fc slice C (主开发 r11859, superseding r11714's standing row): the leg's own sleep (the session's shell's child; no handle holds it)
+      // is ended by its IDENTITY, in this order — (1) its identity taken (number and start), (2) the parent check, (3) its identity read again
+      // and the same; only then is it this leg's own, ended by endId. A check that fails, or an identity that moved between (1) and (3), is
+      // left alone and SAID, never ended
+      if (s.child) {
+        const id1 = idOf(s.child), parentOk = ppidOf(s.child) === s.sh, id2 = idOf(s.child);
+        const why = !id1 ? 'no such process' : !parentOk ? 'its parent is not the session\'s shell' : !id2 || String(id2.starttime) !== String(id1.starttime) ? 'its identity moved during the check' : null;
+        if (why) console.log(`    the leg's sleep (pid ${s.child}) is left alone, never ended: ${why}`); else endId(id1, 'SIGKILL');
+      }
       try { s.h.kill(); } catch { }
     }
     const end = Date.now() + 5000;
