@@ -92,6 +92,44 @@ const LOG_PID = ['spawned local daemon', 'pid'].join(' ');
 /** the line of a loop that arms a signal by name: for (const sig of ['SIGTERM', …]) process.on(sig, …) */
 const SIG_LOOP = /for\s*\(\s*const\s+([A-Za-z_$][\w$]*)\s+of\s+\[([^\]]*)\]\s*\)\s*process\.(?:on|once)\(\s*\1\b/;
 const loopLineOf = (kept, sig) => { const i = kept.findIndex((k) => { const m = SIG_LOOP.exec(k); return !!m && m[2].includes(`'${sig}'`); }); return i < 0 ? null : i + 1; };
+// B-a2fc slice C cut one (主开发 r11642 / r11666): A FILE THAT SCANS AND SIGNALS. A line that lists the process table or names an
+// environment makes the file a SCANNING one. Then EVERY signal in it (a process kill with a signal other than 0, read on its code line)
+// must be shown to take a number the suite holds, by the ONE shape this rule reads (主开发 r11666 named the two it may read):
+//   checked — ONE number whose own environment the file reads (the /proc entry of that one name, its environ) on an EARLIER line, then
+//             signals that same name: a one-number identity check before the kill (the rule reads the order and the one name, not the
+//             branch; where the number came from is number-end's to judge).
+// A signal-0 probe is no signal; a handle's own kill method (child.kill) signals no number and is no site. ANY OTHER signal in a
+// scanning file — on the listing's line, through a name bound to it, a pid taken off any name (a name read anywhere in the file is no
+// proof the one signalled is a spawn's handle), or a number the rule cannot follow — is a name-pattern end, said by name (unfollowed)
+// and counted: a narrower rule never passes by silence.
+const SCAN = /\/environ\b|'environ'|readdirSync\(\s*'\/proc'\s*\)/;
+const SIGNAL_AT = /process\.kill\s*\(/g;
+/** the arguments of the call whose `(` ends at `i` on one code line (its strings already blanked): null when the line ends first */
+function argsOn(c, i) {
+  const out = []; let depth = 0, cur = '';
+  for (let j = i; j < c.length; j++) {
+    const ch = c[j];
+    if ('([{'.includes(ch)) { depth++; cur += ch; continue; }
+    if (')]}'.includes(ch)) { if (depth === 0) { out.push(cur.trim()); return out; } depth--; cur += ch; continue; }
+    if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  return null;
+}
+/** every signal of a file: [{ line, cls: 'checked' | 'unfollowed' }] — a signal-0 probe is none */
+function signalsOf(kept, code) {
+  const out = [];
+  code.forEach((c, i) => {
+    for (const m of c.matchAll(SIGNAL_AT)) {
+      const a = argsOn(c, m.index + m[0].length);
+      if (a && a.length >= 2 && a[1] === '0') continue;
+      const first = a ? a[0].replace(/\s+/g, '') : '';
+      const checked = /^[A-Za-z_$][\w$]*$/.test(first) && kept.slice(0, i).some((k) => new RegExp('/proc/\\$\\{\\s*' + esc(first) + '\\s*\\}/environ\\b').test(k));
+      out.push({ line: i + 1, cls: checked ? 'checked' : 'unfollowed' });
+    }
+  });
+  return out;
+}
 const LACKS = ['no-stamp', 'own-temp-root', 'no-birth-end', 'no-exit-end', 'signals-incomplete', 'name-pattern-end', 'number-end'];
 function factsOf(text) {
   const raw = text.split('\n'), code = raw.map(codeOf), kept = raw.map(keptOf);
@@ -117,10 +155,13 @@ function factsOf(text) {
     exitArm: lineOf(kept, /process\.(?:on|once)\(\s*'exit'/),
     signalArm: lineOf(code, /\barmSignalEnd\s*\(/),
     sigs: ['SIGTERM', 'SIGINT', 'SIGHUP'].map((s) => lineOf(kept, new RegExp(`process\\.(?:on|once)\\(\\s*'${s}'`)) || loopLineOf(kept, s)),   // a listener each, or a loop over the names
-    namePattern: NAME_PATTERN.test(wholeKept) || (/\/environ\b|'environ'|readdirSync\(\s*'\/proc'\s*\)/.test(wholeKept) && /process\.kill\s*\(/.test(wholeCode)),   // pkill / pgrep, or a scan of the process table with a kill
+    scans: kept.some((k) => SCAN.test(k)),
+    signals: signalsOf(kept, code),
     numberEnd: (NUMBER_FILE.test(wholeKept) && /process\.kill\s*\(/.test(wholeCode)) || wholeKept.includes(LOG_PID),
   };
   f.signalsAt = f.signalArm || (f.sigs.every(Boolean) ? Math.max(...f.sigs) : null);
+  f.unfollowed = f.scans ? f.signals.filter((x) => x.cls === 'unfollowed').map((x) => x.line) : [];   // r11666: said by name, counted
+  f.namePattern = NAME_PATTERN.test(wholeKept) || f.unfollowed.length > 0;   // pkill / pgrep, or a scanning file's signal the rule cannot follow
   f.lacks = [
     !f.stamp && 'no-stamp', f.ownTemp && 'own-temp-root', !f.enders.length && 'no-birth-end', !f.exitArm && 'no-exit-end',
     !f.signalsAt && 'signals-incomplete', f.namePattern && 'name-pattern-end', f.numberEnd && 'number-end',
@@ -133,8 +174,8 @@ const MODULE = /\.(?:mjs|js|cjs)$/;
 const modulesOf = (root) => ['scripts', 'scripts/lib'].flatMap((d) => { let ents = []; try { ents = fs.readdirSync(path.join(root, d), { withFileTypes: true }); } catch { } return ents.filter((e) => e.isFile() && MODULE.test(e.name)).map((e) => `${d}/${e.name}`); }).sort();
 const KINDS = new Set(['meets', 'debt', 'not-a-start', 'manual', 'hub-owned']);
 function census({ root, rows, debtCeiling }) {
-  const files = modulesOf(root), facts = {}, res = { unseen: [], dead: [], wrong: [], byImport: {}, kinds: {}, files: files.length };
-  for (const rel of files) { const f = factsOf(fs.readFileSync(path.join(root, rel), 'utf8')); facts[rel] = f; if (f.starts.length && !rows[rel]) res.unseen.push(`${rel}:${f.starts[0].line} (${f.starts[0].kind})`); }
+  const files = modulesOf(root), facts = {}, res = { unseen: [], dead: [], wrong: [], byImport: {}, kinds: {}, files: files.length, unfollowed: [] };
+  for (const rel of files) { const f = factsOf(fs.readFileSync(path.join(root, rel), 'utf8')); facts[rel] = f; if (f.starts.length && !rows[rel]) res.unseen.push(`${rel}:${f.starts[0].line} (${f.starts[0].kind})`); if (f.starts.length && f.unfollowed.length) res.unfollowed.push(`${rel}:${f.unfollowed.join(',')}`); }
   for (const [rel, r] of Object.entries(rows)) {
     res.kinds[r.kind] = (res.kinds[r.kind] || 0) + 1;
     if (!files.includes(rel)) { res.dead.push(`${rel}: no such module`); continue; }
@@ -179,6 +220,9 @@ console.log(`  ${T.files} modules read; rows: ${Object.entries(T.kinds).map(([k,
 for (const [h, ts] of Object.entries(T.byImport)) console.log(`  by import, ${h} (${TABLE.rows[h].kind}): ${ts.length} test(s)`);
 const lackCount = {}; for (const r of Object.values(TABLE.rows)) for (const l of r.lacks || []) lackCount[l] = (lackCount[l] || 0) + 1;
 console.log(`  the debt, by what it lacks: ${LACKS.map((l) => `${l} ${lackCount[l] || 0}`).join(' · ')}`);
+console.log(`  said by name (主开发 r11666), a scanning file's signals the rule cannot follow (file:lines, its row's kind) — counted as name-pattern-end in a debt row: ${T.unfollowed.length ? T.unfollowed.map((u) => `${u} (${(TABLE.rows[u.split(':')[0]] || {}).kind || 'no row'})`).join(' · ') : 'none'}`);
+const judgedUnfollowed = T.unfollowed.filter((u) => ['meets', 'debt'].includes((TABLE.rows[u.split(':')[0]] || {}).kind));
+ok(judgedUnfollowed.every((u) => (TABLE.rows[u.split(':')[0]].lacks || []).includes('name-pattern-end')), `every meets or debt row the rule cannot follow is counted: its row lacks name-pattern-end (${judgedUnfollowed.length} of the ${T.unfollowed.length} said)`);
 ok(T.unseen.length === 0, `no start shape is UNSEEN (in no row)${T.unseen.length ? ': ' + T.unseen.join('; ') : ''}`);
 ok(T.dead.length === 0, `no row is dead${T.dead.length ? ': ' + T.dead.join('; ') : ''}`);
 ok(T.wrong.length === 0, `every row holds: the meets rows meet the law, each debt row lacks exactly what it says, each other row says why, the ceiling is the debt's count${T.wrong.length ? ': ' + T.wrong.join('; ') : ''}`);
@@ -250,6 +294,33 @@ const clean = (c) => !c.unseen.length && !c.dead.length && !c.wrong.length;
   const scan = [...MEETS, `for (const d of fs.${LIST}) { if (homeOf(d) === tmp) ${KILL}(Number(d), 'SIGKILL'); }`];
   const c3 = run({ 'scripts/test-p-meets.mjs': scan }, { 'scripts/test-p-meets.mjs': meetsRow });
   ok(c3.wrong.some((w) => /lacks name-pattern-end/.test(w)), `RED: a scan of the process table that kills what it matches is a name pattern (${c3.wrong.join('; ')})`);
+  // cut one (主开发 r11666): every shape the narrower rule reads as clean, with its planted control BOTH ways; what it cannot follow
+  // is counted and said by name
+  const meetsWith = (extra) => run({ 'scripts/test-p-meets.mjs': [...MEETS, ...extra] }, { 'scripts/test-p-meets.mjs': meetsRow });
+  const counted = (c) => c.wrong.some((w) => /lacks name-pattern-end/.test(w)) && c.unfollowed.some((u) => u.startsWith('scripts/test-p-meets.mjs:'));
+  const ENV_OF = (v) => '`/proc/${' + v + '}/' + 'environ`';
+  // (a) a signal-0 probe of what a listing returned is no signal; the same call with a real signal is counted
+  const probe = (sig) => [`const clientsOf = (s) => fs.${LIST}.filter((n) => cmdOf(n).includes(s));`, `ok(clientsOf(sock).every((p) => { try { ${KILL}(p, ${sig}); return false; } catch { return true; } }), 'gone');`];
+  const c5 = meetsWith(probe('0')), c5r = meetsWith(probe("'SIGKILL'"));
+  ok(clean(c5) && c5.unfollowed.length === 0, `a process-table listing that only observes, with a signal-0 probe of what it found, is no end${clean(c5) ? '' : ': ' + JSON.stringify(c5)}`);
+  ok(counted(c5r), `RED: the same probe with a real signal is a name-pattern end, said by name (${c5r.wrong.join('; ')} | ${c5r.unfollowed.join('; ')})`);
+  // (b) a kill of what a NAME bound to the listing returns: counted (the picture-path-nagle shape at the base)
+  const c4 = meetsWith([`const homePids = (h) => fs.${LIST}.filter((d) => homeOf(d) === h).map(Number);`, `for (const p of homePids(tmp)) { try { ${KILL}(p, 'SIGKILL'); } catch { } }`]);
+  ok(counted(c4), `RED: a kill of what a name bound to a process-table listing returns is a name-pattern end, said by name (${c4.wrong.join('; ')})`);
+  // (c) ONE number's own environment read, then that number signalled: clean; another number, or the kill BEFORE the read: counted
+  const check = (order, victim) => { const read = `const env = fs.readFileSync(${ENV_OF('pid')}, 'latin1');`, kill = `if (env.includes(tmp)) ${KILL}(${victim}, 'SIGKILL');`; return ['const pid = rec.pid, other = rec.ppid;', ...(order === 'read-first' ? [read, kill] : [kill, read])]; };
+  const c6 = meetsWith(check('read-first', 'pid')), c6r = meetsWith(check('read-first', 'other')), c6b = meetsWith(check('kill-first', 'pid'));
+  ok(clean(c6) && c6.unfollowed.length === 0, `one number whose own environment is read on an earlier line, then that number signalled, is a one-number identity check, no name pattern${clean(c6) ? '' : ': ' + JSON.stringify(c6)}`);
+  ok(counted(c6r), `RED: the check read of one number and ANOTHER number signalled is counted (${c6r.wrong.join('; ')})`);
+  ok(counted(c6b), `RED: the number signalled BEFORE its environment is read is counted (${c6b.wrong.join('; ')})`);
+  // (d) a handle's own kill method in a scanning file signals no number: clean; the same handle's pid signalled by number: counted
+  const held = (end) => [`const child = ${SP}('sleep', ['9']);`, `const n = fs.${LIST}.length;`, `try { ${end}; } catch { }`];
+  const c7 = meetsWith(held("child.kill('SIGKILL')")), c7r = meetsWith(held(`${KILL}(-child.pid, 'SIGKILL')`));
+  ok(clean(c7) && c7.unfollowed.length === 0, `a scanning file that ends its own child through the handle's kill method signals no number: no name pattern${clean(c7) ? '' : ': ' + JSON.stringify(c7)}`);
+  ok(counted(c7r), `RED: the same child's pid signalled by number in a scanning file is counted — a name is no proof of a handle (${c7r.wrong.join('; ')})`);
+  // (e) a signal whose arguments the line does not close cannot be followed: counted, never passed
+  const c8 = meetsWith([`const n = fs.${LIST}.length;`, `${KILL}(`, "  pid, 'SIGKILL');"]);
+  ok(counted(c8), `RED: a signal whose call runs past its line in a scanning file is counted, never passed by silence (${c8.wrong.join('; ')})`);
 }
 {
   const c = run({ 'scripts/test-p-why.mjs': [`const dm = new ${MGR}({ transport: { kind: 'stream' } });`] }, { 'scripts/test-p-why.mjs': { kind: 'not-a-start', why: '' } });

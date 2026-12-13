@@ -23,7 +23,7 @@ import path from 'node:path';
 import net from 'node:net';
 import http from 'node:http';
 import { createRequire } from 'node:module';
-import { scratch, scratchHome } from './scratch.mjs';
+import { scratch, scratchHome, endDaemonsAndWait, endRootedProcesses, keepScratch } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -57,12 +57,18 @@ const XDG = path.join(work, 'xdg'); fs.mkdirSync(XDG, { recursive: true, mode: 0
 const homeNow = scratchHome('picnagle-home', fs, ['.vibespace']);
 const homeOld = scratchHome('picnagle-home-old', fs, ['.vibespace']);
 const rootOf = (h) => path.join(h, 'agentd-root');
-// every process this run's daemons left carries its scratch HOME (the pidfile alone missed them: ci's reaper found two per run)
-const D = require(path.join(REPO, 'src/desktop-display.js'));
-const homePids = (h) => fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d) && Number(d) !== process.pid && D.environHas(Number(d), `HOME=${h}`)).map(Number);
+// B-a2fc slice C (主开发 r11469 / r11642): the run's agents end by their OWN birth records under each home's agent root (scripts/scratch.mjs
+// endDaemonsAndWait: the daemon and its re-exec child, by identity, SIGTERM then SIGKILL at its bound), then everything else rooted in
+// the home (endRootedProcesses: a process whose cwd, HOME, root variable or argument names the home — the helpers the daemons left),
+// never a scan of every process's environment ended by a bare number (the pid file alone missed them; ci's reaper found two per run).
+// A home is removed only when its agents were seen gone; otherwise it is kept for the gate's reaper (test-architecture §84's row).
 const cleanup = () => {
-  for (const h of [homeNow, homeOld]) for (const p of homePids(h)) { try { process.kill(p, 'SIGKILL'); } catch { } }
-  for (const d of [homeNow, homeOld, work]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
+  for (const h of [homeNow, homeOld]) {
+    let r = null; try { r = endDaemonsAndWait(rootOf(h)); } catch { }
+    try { endRootedProcesses(h); } catch { }
+    if (r && r.gone) { try { fs.rmSync(h, { recursive: true, force: true }); } catch { } } else keepScratch(h);
+  }
+  try { fs.rmSync(work, { recursive: true, force: true }); } catch { }
 };
 process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
