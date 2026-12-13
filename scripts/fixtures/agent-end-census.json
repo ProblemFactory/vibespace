@@ -1,0 +1,684 @@
+{
+ "about": "B-a2fc slice C piece one (主开发 r11469 / r11642, lane bl-tests-a, 2026-12-13): the table of scripts/test-agent-end-census.mjs. Every module under scripts/ (the lib folder too) that holds a START SHAPE of a device agent (a DeviceManager made in it; a spawn, fork or exec handed the agent's file, a name bound to it, or a dial flag; a --stdio start where the agent is named; the hosts install road) is a row. KINDS: meets (the law: its root through scratchDir, stamped; ONE end through the birth-record enders of scripts/scratch.mjs or endAgent, armed on exit and on SIGTERM / SIGINT / SIGHUP BEFORE its first start — `start` names that start's line; no name pattern, no lock, pid-file or log-line number ends it; `ender` names the ender it uses), debt (`lacks`: exactly what the census reads missing — a lack that is gone or a new one is red; THE LIST ONLY FALLS: `debtCeiling` is the count of debt rows and may only be lowered), not-a-start (`why`: it only looks like one), manual (`why`: run by hand, in no tier), hub-owned (`witness`: the hub boot's own rooted end, a line of that file, word for word). A test that imports a helper row is that row's by the import. A shape in no row is UNSEEN and red; a dead row is red.",
+ "debtCeiling": 64,
+ "rows": {
+  "scripts/dbg-daemon-open-latency.mjs": {
+   "kind": "manual",
+   "why": "a debug script run by hand, in no tier"
+  },
+  "scripts/dbg-dial-session-e2e.mjs": {
+   "kind": "manual",
+   "why": "a debug script run by hand, in no tier"
+  },
+  "scripts/dbg-open-coalesce.mjs": {
+   "kind": "manual",
+   "why": "a debug script run by hand, in no tier"
+  },
+  "scripts/dbg-pair-smoke.mjs": {
+   "kind": "manual",
+   "why": "a debug script run by hand, in no tier"
+  },
+  "scripts/hub-boot.mjs": {
+   "kind": "hub-owned",
+   "witness": "  const rest = endRooted(root, { signal, procRoot, kill, graceMs, done: new Set([`${pid}:${starttime}`]) });",
+   "why": "every hub a suite boots through this helper starts its own device agent under the hub's minted root; endHub ends the hub, then endRooted ends what is rooted there (its agent too)"
+  },
+  "scripts/pairing-ui-harness.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-birth-end",
+    "signals-incomplete",
+    "number-end"
+   ]
+  },
+  "scripts/spawn-env-census.mjs": {
+   "kind": "not-a-start",
+   "why": "names the --stdio bridge in a census sentence (:429); it starts nothing"
+  },
+  "scripts/test-agent-lock.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-birth-end",
+    "no-exit-end",
+    "signals-incomplete",
+    "name-pattern-end",
+    "number-end"
+   ]
+  },
+  "scripts/test-agent-msg.mjs": {
+   "kind": "not-a-start",
+   "why": "stream transport :95."
+  },
+  "scripts/test-agentd-adopt.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete",
+    "number-end"
+   ]
+  },
+  "scripts/test-agentd-bigread.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-agentd-debts.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "no-birth-end",
+    "signals-incomplete",
+    "number-end"
+   ]
+  },
+  "scripts/test-agentd-devicemount.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-agentd-dial.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete",
+    "number-end"
+   ]
+  },
+  "scripts/test-agentd-hidden-start.mjs": {
+   "kind": "not-a-start",
+   "why": "reads source text only (:226, :239, :256)."
+  },
+  "scripts/test-agentd-m3m4.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-agentd-real-ssh.mjs": {
+   "kind": "manual",
+   "why": "a manual run on a real remote host (EXCLUDED, MANUAL in ci.mjs): its agent and its pid file live on that host; it ends it by that remote pid file"
+  },
+  "scripts/test-agentd-remote.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete",
+    "number-end"
+   ]
+  },
+  "scripts/test-agentd-robustness.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-agentd-session-pins.mjs": {
+   "kind": "not-a-start",
+   "why": "text only (:38)."
+  },
+  "scripts/test-agentd-session.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete",
+    "name-pattern-end"
+   ]
+  },
+  "scripts/test-agentd-socks.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-agentd-stay-window.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "no-birth-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-agentd-stay.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "no-birth-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-agentd-switchover.mjs": {
+   "kind": "manual",
+   "why": "a manual run on a real remote host id (MANUAL in ci.mjs): the hub installs and starts the agent there"
+  },
+  "scripts/test-agentd-transfer.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-birth-end",
+    "signals-incomplete",
+    "number-end"
+   ]
+  },
+  "scripts/test-agentd-tunnel.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-agentd-upgrade-loop.mjs": {
+   "kind": "not-a-start",
+   "why": "Local DMs at :27, :55 and :118 are never connected (_expectedVersion only). ; :104 uses a stream transport. ; :152 calls _upgrade(fm) over a fake mux, which never connects (client.js:759-770)."
+  },
+  "scripts/test-agentd-upgrade-signature.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-agentd-wired.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-agentd-workers.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-agentd.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-answer-caps.mjs": {
+   "kind": "not-a-start",
+   "why": "stream transports :179, :196, :201, :208."
+  },
+  "scripts/test-browser-paired-scope.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp"
+   ]
+  },
+  "scripts/test-browser-providers.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-ci-gate-reaper.mjs": {
+   "kind": "not-a-start",
+   "why": "its root-handed starts are stand-ins: sleep processes the suite starts and judges over a table of their own linked entries (section 9e, lines 1061 and 1087), never the agent"
+  },
+  "scripts/test-cli-level-op.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-codex-subagents.mjs": {
+   "kind": "not-a-start",
+   "why": "spawnSync of agentd.js --discovery-snapshot-child at :443. That mode is one-shot and returns (agentd.js:466-475)."
+  },
+  "scripts/test-desktop-display-modes-chrome.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp"
+   ]
+  },
+  "scripts/test-desktop-remote.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "name-pattern-end",
+    "number-end"
+   ]
+  },
+  "scripts/test-desktop-v2-chrome.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp"
+   ]
+  },
+  "scripts/test-desktop-v2-latency-chrome.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp"
+   ]
+  },
+  "scripts/test-desktop-webrtc-chrome.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp"
+   ]
+  },
+  "scripts/test-desktop-xpra-window-open.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-birth-end",
+    "no-exit-end",
+    "signals-incomplete",
+    "name-pattern-end"
+   ]
+  },
+  "scripts/test-device-acts.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-device-agent-setup.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-device-durable-writes.mjs": {
+   "kind": "not-a-start",
+   "why": "spawnSync with --land-upgrade / --write-policy (:187, :197, :208, :230). One-shot modes (agentd.js:889, :1174, guard :1203)."
+  },
+  "scripts/test-device-install-check.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "signals-incomplete",
+    "name-pattern-end",
+    "number-end"
+   ]
+  },
+  "scripts/test-device-key-pin-real.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-device-key-pin.mjs": {
+   "kind": "not-a-start",
+   "why": "stream transports :72, :603, :1126."
+  },
+  "scripts/test-device-mount-rclone.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-device-policy.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-device-producer-bounds.mjs": {
+   "kind": "not-a-start",
+   "why": "stream :111, :517, :640."
+  },
+  "scripts/test-device-secret-quota.mjs": {
+   "kind": "meets",
+   "ender": "endDaemonsAndWait",
+   "start": "const conn = await dm.connect();"
+  },
+  "scripts/test-device-unit-cure-mux.mjs": {
+   "kind": "not-a-start",
+   "why": "stream :75, :161, :225, :257."
+  },
+  "scripts/test-device-unit-cure.mjs": {
+   "kind": "not-a-start",
+   "why": "stream :364. The spawn at :308 is sh."
+  },
+  "scripts/test-dial-download-real.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-dial-facts.mjs": {
+   "kind": "not-a-start",
+   "why": "text only (:867, :887)."
+  },
+  "scripts/test-dial-link-kept.mjs": {
+   "kind": "not-a-start",
+   "why": "stream :54, :800, :826."
+  },
+  "scripts/test-dial-token-sinks.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "no-birth-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-dir-collect-fallback.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "signals-incomplete",
+    "name-pattern-end",
+    "number-end"
+   ]
+  },
+  "scripts/test-dir-collect.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "signals-incomplete",
+    "name-pattern-end",
+    "number-end"
+   ]
+  },
+  "scripts/test-dir-complete.mjs": {
+   "kind": "not-a-start",
+   "why": "its install road runs against a dead host (h-dead): every road is refused by name, nothing is installed or started (:1063)"
+  },
+  "scripts/test-exit-run.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-birth-end",
+    "signals-incomplete",
+    "name-pattern-end",
+    "number-end"
+   ]
+  },
+  "scripts/test-host-mounts-tunnel.mjs": {
+   "kind": "manual",
+   "why": "a manual run on a real remote host id (MANUAL in ci.mjs): the hub installs the agent there over ssh"
+  },
+  "scripts/test-host-stale-dialer-ui.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-birth-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-hosts-held-census.mjs": {
+   "kind": "not-a-start",
+   "why": "text only (:253)."
+  },
+  "scripts/test-hub-act-ask.mjs": {
+   "kind": "not-a-start",
+   "why": "local DMs whose connect is stubbed (:143 with :159; :556)."
+  },
+  "scripts/test-hub-boot.mjs": {
+   "kind": "not-a-start",
+   "why": "its root-handed start is a node -e keeper stand-in (line 81) the rooted end legs plant under a device root, never the agent"
+  },
+  "scripts/test-hub-start-failures.mjs": {
+   "kind": "not-a-start",
+   "why": "runs the stand-in AGF (:191-193). reexec.handOver is called with spawnNext stubbed, and no agentd.js runs (:189-190)."
+  },
+  "scripts/test-link-frames.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp"
+   ]
+  },
+  "scripts/test-local-device.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-local-discovery-device.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-birth-end",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-mac-ard-signin-chrome.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp"
+   ]
+  },
+  "scripts/test-machine-app-chrome.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp"
+   ]
+  },
+  "scripts/test-machine-desktop-apps-chrome.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp"
+   ]
+  },
+  "scripts/test-machine-probes.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-machine-setup.mjs": {
+   "kind": "not-a-start",
+   "why": "spawnSync --setup / --setup-plan (:43-44). One-shot (agentd.js:901)."
+  },
+  "scripts/test-pair-dialog-ui.mjs": {
+   "kind": "not-a-start",
+   "why": "its root-handed start runs the agent once in its one-shot --write-policy mode (spawnSync, line 610), which writes the list and returns"
+  },
+  "scripts/test-path-field-chrome.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root"
+   ]
+  },
+  "scripts/test-picture-path-nagle.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-birth-end",
+    "name-pattern-end"
+   ]
+  },
+  "scripts/test-reattach-ladder.mjs": {
+   "kind": "not-a-start",
+   "why": "stream :131."
+  },
+  "scripts/test-remoteapp-facts-op.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-restore-liveness.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "name-pattern-end"
+   ]
+  },
+  "scripts/test-scratch-reaper.mjs": {
+   "kind": "not-a-start",
+   "why": "its root-handed start is a stand-in process the reaper legs plant (line 910), never the agent"
+  },
+  "scripts/test-sealed-orders.mjs": {
+   "kind": "meets",
+   "ender": "endDaemonsAndWait",
+   "start": "const conn = await dm1.connect();"
+  },
+  "scripts/test-session-brain-dark.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-birth-end",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-slab-device-results.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete",
+    "number-end"
+   ]
+  },
+  "scripts/test-sock-path.mjs": {
+   "kind": "not-a-start",
+   "why": "local DM at :122 is never connected; it only reads _sock and status()."
+  },
+  "scripts/test-stream-locked.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-stream-mac-daemon.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-stream-mic-op.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-stream-op.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-stream-sound-op.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-synced-installs.mjs": {
+   "kind": "not-a-start",
+   "why": "runs the install script over a stub agentd.js ('// the new agent', :349)."
+  },
+  "scripts/test-sysinfo-op.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "signals-incomplete",
+    "name-pattern-end",
+    "number-end"
+   ]
+  },
+  "scripts/test-transcript-parity.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete",
+    "number-end"
+   ]
+  },
+  "scripts/test-usage-events-push.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "signals-incomplete",
+    "number-end"
+   ]
+  },
+  "scripts/test-usage-scan-op.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "own-temp-root",
+    "no-exit-end",
+    "signals-incomplete"
+   ]
+  },
+  "scripts/test-usage-walk-bounds.mjs": {
+   "kind": "not-a-start",
+   "why": "stream :255, :475."
+  },
+  "scripts/test-windows-device-fs.mjs": {
+   "kind": "debt",
+   "lacks": [
+    "no-stamp",
+    "no-birth-end",
+    "signals-incomplete",
+    "number-end"
+   ]
+  }
+ }
+}
