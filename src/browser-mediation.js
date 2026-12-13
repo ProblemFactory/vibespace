@@ -887,13 +887,13 @@ function addressOf(method, params) {
 const PLACE_NOT_SET_CODE = 'place_not_set', PLACE_NEEDS_PROXY_CODE = 'place_needs_proxy', ADDRESS_NOT_SENT_CODE = 'address_not_sent';
 /** The refusal's words when the planned place could not be set on a tab inside the hold's bound (one shape for the proxy and the
  *  keeper's door): what was not done, why it matters, what to do. `site` = the listed origin (or null: a script on a tab not placed). */
-function placeNotSetWords({ site = null, ms = null, why = null } = {}) {
+function placeNotSetWords({ site = null, ms = null, why = null, closed = null } = {}) {   // r11769: `closed` false ⇒ the words say the empty tab could NOT be closed
   const within = ms == null ? '' : ` in ${Math.round(Number(ms) / 100) / 10} s`;
-  return `the planned place of this browser profile could not be set on the tab${within}${why ? ` (${String(why).slice(0, 80)})` : ''}, so ${site ? `it was not sent to ${String(site).slice(0, 120)}` : 'nothing ran in it'} — a listed site there would have read no planned place. Ask again; if it keeps failing, the browser may be busy or its location hold down (stop and start the browser)`;
+  return `the planned place of this browser profile could not be set on the tab${within}${why ? ` (${String(why).slice(0, 80)})` : ''}, so ${site ? `it was not sent to ${String(site).slice(0, 120)}` : 'nothing ran in it'}${closed === false ? '; the empty tab it was born as could NOT be closed and is still open, blank' : ''} — a listed site there would have read no planned place. Ask again; if it keeps failing, the browser may be busy or its location hold down (stop and start the browser)`;
 }
 /** r11597 S1: the hub placed the new tab but its own navigation to the address FAILED — the answer never claims an open that did not happen. */
-function addressNotSentWords({ site = null, error = null } = {}) {
-  return `the new tab's planned place was set, but VibeSpace could not send it to ${site ? String(site).slice(0, 120) : 'its address'}${error ? ` (${String(error).slice(0, 120)})` : ''} — the empty tab was closed; ask again`;
+function addressNotSentWords({ site = null, error = null, closed = null } = {}) {
+  return `the new tab's planned place was set, but VibeSpace could not send it to ${site ? String(site).slice(0, 120) : 'its address'}${error ? ` (${String(error).slice(0, 120)})` : ''} — ${closed === false ? 'the empty tab could NOT be closed and is still open, blank' : 'the empty tab was closed'}; ask again`;
 }
 /** r11597 S2: a create CARRIED INSIDE another call (Target.sendMessageToTarget) is never split for the planned place — the plain call is the way. */
 function wrappedCreateWords() {

@@ -1473,24 +1473,24 @@ console.log('— ⑩ B-f1b5 the place gate: a listed site\'s address reaches a t
     await new Promise((r) => up.listen(0, '127.0.0.1', r));
     return { up, seen, url: `ws://127.0.0.1:${up.address().port}/devtools/browser/PLACE-ID` };
   };
-  const placeGateOf = ({ answer = true, ms = 60, placed = [], navOk = true } = {}) => {
+  const placeGateOf = ({ answer = true, ms = 60, placed = [], navOk = true, lists = true, closeOk = true, listedThrows = false } = {}) => {
     const log = [], done = new Set(placed);
-    return { log, documentTypes: ['page'], listsSites: () => true, listed: (pid, url) => String(url).startsWith('https://listed.example'), placedNow: (pid, tid) => done.has(tid),
+    return { log, documentTypes: ['page'], listsSites: () => { if (lists === 'throw') throw new Error('the stand-in plan could not be read'); return lists; } /* r11769 M4: 'throw' / null = a plan not read */, listed: (pid, url) => { if (listedThrows) throw new Error('the stand-in look «listed» threw'); return String(url).startsWith('https://listed.example'); }, placedNow: (pid, tid) => done.has(tid),
       readyFor: async (pid, tid) => { log.push({ k: 'ask', tid, at: Date.now() }); await sleep(ms); if (answer) done.add(tid); log.push({ k: 'answer', tid, at: Date.now() }); return answer ? { placed: true, armed: true, ms } : { placed: false, armed: true, ms, placeWhy: 'the bound', why: 'the bound' }; },
       navigate: async (pid, tid, url) => { log.push({ k: 'nav', tid, url, at: Date.now() }); return navOk ? { ok: true } : { ok: false, error: 'the stand-in refused the navigation' }; },
-      close: async (pid, tid) => { log.push({ k: 'close', tid, at: Date.now() }); return true; } };
+      close: async (pid, tid) => { log.push({ k: 'close', tid, at: Date.now() }); return closeOk ? true : { ok: false, error: 'the stand-in close failed' }; } };
   };
   const placeScene = async (Mod, gateOpts, steps, upOpts = {}, grantOpts = {}) => {
-    const U = await placeUp(upOpts), med = Mod.create({ log: { log() { }, warn() { } } }), G = placeGateOf(gateOpts);
+    const U = await placeUp(upOpts), said = [], med = Mod.create({ log: { log: (x) => said.push(String(x)), warn: (x) => said.push(String(x)) } }), G = placeGateOf(gateOpts);
     med.setPlaceGate(G);
     const g = await med.grantFor({ profileId: 'bp-000000f1', browserKey: 'bk-000000f1', upstream: U.url, ...grantOpts });
     const ws = new WebSocket(g.url); await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
     const got = []; ws.on('message', (d) => { try { got.push({ at: Date.now(), m: JSON.parse(String(d)) }); } catch { /* none */ } });
     let id = 0;
     const call = (method, params = {}, sessionId = null) => { const i = ++id; ws.send(JSON.stringify({ id: i, method, params, ...(sessionId ? { sessionId } : {}) })); const t0 = Date.now(); return new Promise((res) => { const look = () => { const r = got.find((x) => x.m.id === i); if (r) return res(r); if (Date.now() - t0 > 5000) return res(null); setTimeout(look, 5); }; look(); }); };
-    const out = await steps(call);
+    const out = await steps(call, { med, ws });
     try { ws.close(); } catch { /* gone */ } med.shutdown(); U.up.close();
-    return { out, seen: U.seen, log: G.log };
+    return { out, seen: U.seen, log: G.log, said };
   };
   const firstSeen = (S, method, pred = () => true) => S.seen.find((x) => x.method === method && pred(x)) || null;
   const logAt = (S, k) => (S.log.find((x) => x.k === k) || {}).at;
@@ -1533,7 +1533,7 @@ console.log('— ⑩ B-f1b5 the place gate: a listed site\'s address reaches a t
   const n4 = firstSeen(s4, 'Page.navigate');
   okT(!!n4 && !!s4.out.sid && n4.sessionId === s4.out.sid && logAt(s4, 'ask') !== undefined && n4.at >= logAt(s4, 'answer') && !!s4.out.nav && !!s4.out.nav.m.result,
     `⑩ (4) THE TWO-STEP RACE: an empty create forwarded as written, then a navigate to a LISTED site at once — it reaches the tab only after the place is set on it (asked ${logAt(s4, 'ask') - s4.seen[0].at} ms in, answered before the navigate went up)`, { seen: s4.seen.map((x) => [x.method, x.at]), log: s4.log });
-  const noWait = MUTP.load('src/server/cdp-mediator.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/server/cdp-mediator.js'), 'utf8'), '      if (!checkTid || !doc || gate.placedNow(g.profileId, checkTid)) return later(forwardNow);', '      return later(forwardNow);', 'src/server/cdp-mediator.js'), 'no-wait');
+  const noWait = MUTP.load('src/server/cdp-mediator.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/server/cdp-mediator.js'), 'utf8'), '      if (!checkTid || !doc || gate.placedNow(g.profileId, checkTid)) return laterSend();', '      return laterSend();', 'src/server/cdp-mediator.js'), 'no-wait');
   const r4 = await placeScene(noWait, {}, twoStep);
   okT(!!firstSeen(r4, 'Page.navigate') && r4.log.length === 0, '⑩ (4) RED (the create judged alone): the navigate to the listed site goes up at once, the place never asked — the same race in two steps', r4.log);
   const s5 = await placeScene(MED, { answer: false }, twoStep);
@@ -1569,6 +1569,105 @@ console.log('— ⑩ B-f1b5 the place gate: a listed site\'s address reaches a t
   const saw9 = (x) => ({ code: x.out ? M.refusalCodeOf(x.out.m) : null, words: x.out && x.out.m.error ? String(x.out.m.error.message) : null /* the WHOLE words judged (the kit's re-read at 6e2ee345d: a 300-character cut hid the law's own last words) */, sent: !!firstSeen(x, 'Target.sendMessageToTarget'), asks: x.log.length });
   const law9 = (x) => { const w = saw9(x); return w.code === 'method_refused' && /never judges/.test(w.words || '') && /attach with `flatten: true` and send the call on that session/.test(w.words || '') && !/ask again/i.test(w.words || '') && !w.sent && w.asks === 0; };
   okT(law9(s9m) && law9(s9s), '⑩ (9) r11597 S2 (as the road is, r11640): a create carried inside Target.sendMessageToTarget is refused by the WHOLE-PROFILE LAW first, on the mediated road and the scope road, in its own words (the call inside is never judged; the plain call is the way), never sent, no wait asked', { mediated: saw9(s9m), scope: saw9(s9s) });
+  // ── r11769 (主开发, the full round's MUSTS): the person's input never waits behind an agent's held call (M1); a call that waited is
+  // judged again before it is sent (M2); a plan that could not be read is never «no sites» (M4); the split's answer reads its driver
+  // and its grant before the hub sends the address; a close that failed is said as it answered. Each must with its RED (a copy, one edit)
+  const medSrc10 = fs.readFileSync(path.join(REPO, 'src/server/cdp-mediator.js'), 'utf8');
+  const codeOf = (x) => (x && x.m ? M.refusalCodeOf(x.m) : null), wordsOf = (x) => (x && x.m && x.m.error ? String(x.m.error.message) : '');
+  const born = async (call) => { const c = await call('Target.createTarget', { url: 'about:blank' }); const tid = c.m.result.targetId; const a = await call('Target.attachToTarget', { targetId: tid, flatten: true }); return { tid, sid: a.m.result.sessionId }; };
+  const KEY = { type: 'keyDown', key: 'a', code: 'KeyA', text: 'a' };   // a key, never a press by coordinates (test-still-press's ratchet)
+  // (10) M1: an agent's navigate waits for the place (400 ms); the person's own key (a credit, as the live view's bridge spends it) on
+  // the same connection goes AT ONCE — before the wait settles — and its receipt is the browser's own
+  const credScene = (Mod) => placeScene(Mod, { ms: 400 }, async (call, { med }) => {
+    const { tid, sid } = await born(call);
+    const navP = call('Page.navigate', { url: LISTED }, sid);
+    await sleep(30);
+    const cr = med.creditInput({ profileId: 'bp-000000f1', browserKey: 'bk-000000f1', record: { type: 'input_keyboard', eventType: KEY.type, key: KEY.key, code: KEY.code, text: KEY.text }, targetId: tid });
+    const inP = call('Input.dispatchKeyEvent', { ...KEY }, sid);
+    const [nav, inp, credit] = await Promise.all([navP, inP, cr]);
+    return { nav, inp, credit };
+  });
+  const s10 = await credScene(MED), i10 = firstSeen(s10, 'Input.dispatchKeyEvent'), n10 = firstSeen(s10, 'Page.navigate');
+  okT(!!i10 && !!n10 && logAt(s10, 'answer') !== undefined && i10.at < logAt(s10, 'answer') && i10.at < n10.at && !!(s10.out.credit && s10.out.credit.ok),
+    `⑩ (10) r11769 M1: the PERSON's own input (a credit) on a connection whose agent navigate waits for the place goes AT ONCE — sent ${i10 ? i10.at - logAt(s10, 'ask') : '?'} ms after the wait began, before it settled; its receipt the browser's own`, { seen: s10.seen.map((x) => [x.method, x.at]), log: s10.log, credit: s10.out.credit });
+  const credRed = MUTP.load('src/server/cdp-mediator.js', editAnchor(medSrc10, '      if (credit) return forwardNow();\n', '', 'src/server/cdp-mediator.js'), 'credit-chained');
+  const r10 = await credScene(credRed), ri10 = firstSeen(r10, 'Input.dispatchKeyEvent');
+  okT(!!ri10 && logAt(r10, 'answer') !== undefined && ri10.at >= logAt(r10, 'answer'), '⑩ (10) RED (the credit through the agent\'s chain, as 332d1ba0c had it): the person\'s key waits behind the held navigate — sent only after the place answered', { seen: r10.seen.map((x) => [x.method, x.at]), log: r10.log });
+  // (11) M2: an agent's navigate waits for the place, its own key chained behind it; the person takes over DURING the wait — when the
+  // wait settles both are judged again: refused in the pause's own words, never sent. (11b) a split create the same: its empty tab
+  // closed, the address never sent
+  const pauseScene = (Mod) => { const P = { v: false }; return placeScene(Mod, { ms: 300 }, async (call) => {
+    const { sid } = await born(call);
+    const navP = call('Page.navigate', { url: LISTED }, sid);
+    await sleep(20);
+    const inP = call('Input.dispatchKeyEvent', { ...KEY }, sid);
+    await sleep(20); P.v = true;
+    const [nav, inp] = await Promise.all([navP, inP]);
+    return { nav, inp };
+  }, {}, { paused: () => P.v }); };
+  const splitPauseScene = (Mod) => { const P = { v: false }; return placeScene(Mod, { ms: 300 }, async (call) => { const cP = call('Target.createTarget', { url: LISTED }); await sleep(60); P.v = true; return cP; }, {}, { paused: () => P.v }); };
+  const s11 = await pauseScene(MED), s11b = await splitPauseScene(MED);
+  okT(codeOf(s11.out.nav) === M.INTERRUPTED_CODE && codeOf(s11.out.inp) === M.INTERRUPTED_CODE && !firstSeen(s11, 'Page.navigate') && !firstSeen(s11, 'Input.dispatchKeyEvent'),
+    '⑩ (11) r11769 M2: a navigate held for the place and the agent\'s key chained behind it — the person took over during the wait: when it settles BOTH are judged again, refused in the pause\'s own words, never sent', { nav: s11.out.nav && s11.out.nav.m, inp: s11.out.inp && s11.out.inp.m, seen: s11.seen.map((x) => x.method) });
+  okT(codeOf(s11b.out) === M.INTERRUPTED_CODE && !s11b.log.some((x) => x.k === 'nav') && s11b.log.some((x) => x.k === 'close' && x.tid === 'TP1'),
+    '⑩ (11b) r11769 M2 on the split: a create held for its place, the person took over during the wait — judged again before the hub sends the address: refused in the pause\'s words, the empty tab closed, the address never sent', { out: s11b.out && s11b.out.m, log: s11b.log });
+  let notAgain = editAnchor(medSrc10, '      const no = judgedAgain(g, conn, msg);\n', '      const no = null;\n', 'src/server/cdp-mediator.js');
+  notAgain = editAnchor(notAgain, '        const no = pend.split.call ? judgedAgain(g, conn, pend.split.call) : null;\n', '        const no = null;\n', 'src/server/cdp-mediator.js');
+  const pauseRed = MUTP.load('src/server/cdp-mediator.js', notAgain, 'not-judged-again');
+  const r11 = await pauseScene(pauseRed), r11b = await splitPauseScene(pauseRed);
+  okT(!!firstSeen(r11, 'Page.navigate') && !!firstSeen(r11, 'Input.dispatchKeyEvent') && r11b.log.some((x) => x.k === 'nav'),
+    '⑩ (11) RED (judged once, before the wait — as 332d1ba0c had it): the held navigate, the key behind it and the split\'s address all reach the tab under the person\'s hands', { seen: r11.seen.map((x) => x.method), split: r11b.log });
+  // (12) M4: the plan could not be read (the gate's look throws; the look answers no plan — a profile the keeper no longer finds): a
+  // create to a listed site and a navigate on a tab not placed are refused BY NAME as not placed, nothing of them sent, no wait asked,
+  // said once; the empty create (no address) passes
+  const unreadScene = (Mod, lists) => placeScene(Mod, { lists }, async (call) => {
+    const cr = await call('Target.createTarget', { url: LISTED });
+    const { sid } = await born(call);
+    const nav = await call('Page.navigate', { url: LISTED }, sid);
+    const nav2 = await call('Page.navigate', { url: OTHER }, sid);
+    return { cr, nav, nav2 };
+  });
+  const unread12 = (x) => codeOf(x.out.cr) === 'place_not_set' && /the plan of its place could not be read/.test(wordsOf(x.out.cr)) && codeOf(x.out.nav) === 'place_not_set' && codeOf(x.out.nav2) === 'place_not_set'
+    && x.seen.filter((y) => y.method === 'Target.createTarget').length === 1 && !firstSeen(x, 'Page.navigate') && !x.log.some((y) => y.k === 'ask') && x.said.filter((l) => /the plan of its place could not be read/.test(l)).length === 1;
+  const s12t = await unreadScene(MED, 'throw'), s12n = await unreadScene(MED, null);
+  okT(unread12(s12t) && unread12(s12n), '⑩ (12) r11769 M4: a plan that could NOT be read (the look throws · the look answers no plan) is never «no sites» — the listed create and both navigates refused by name as not placed, nothing of them sent, no wait asked, said ONCE; the empty create passes',
+    { thrown: { cr: wordsOf(s12t.out.cr), seen: s12t.seen.map((x) => x.method), said: s12t.said }, none: { cr: wordsOf(s12n.out.cr), seen: s12n.seen.map((x) => x.method) } });
+  const openRed = MUTP.load('src/server/cdp-mediator.js', editAnchor(medSrc10, '      if (lists === false) return laterSend();\n', '      if (lists !== true) return laterSend();\n', 'src/server/cdp-mediator.js'), 'unread-open');
+  const r12 = await unreadScene(openRed, 'throw'), rc12 = firstSeen(r12, 'Target.createTarget', (x) => x.params.url === LISTED);
+  okT(!!rc12 && !!firstSeen(r12, 'Page.navigate') && !codeOf(r12.out.cr), '⑩ (12) RED (not read taken as «no sites», as 332d1ba0c had it): the listed create goes up WITH its address and the navigate at once — unheld', { seen: r12.seen.map((x) => [x.method, x.params.url || null]) });
+  // (13) the split create's answer: the driver's connection closes during the wait — the hub sends no address, the empty tab is closed
+  const goneScene = (Mod) => placeScene(Mod, { ms: 300 }, async (call, { ws }) => { call('Target.createTarget', { url: LISTED }); await sleep(60); try { ws.close(); } catch { /* gone */ } await sleep(600); return null; });
+  const s13 = await goneScene(MED);
+  okT(!s13.log.some((x) => x.k === 'nav') && s13.log.some((x) => x.k === 'close' && x.tid === 'TP1') && s13.said.some((l) => /the driver's connection is gone; the empty tab closed/.test(l)),
+    '⑩ (13) r11769: the split create\'s driver went away during the wait — the hub sends NO address, the empty tab is closed, said (never a tab left at the site in a scope that no longer exists)', { log: s13.log, said: s13.said.filter((l) => /new tab/.test(l)) });
+  const goneRed = MUTP.load('src/server/cdp-mediator.js', editAnchor(medSrc10, '        if (ws.readyState !== WebSocket.OPEN || grants.get(g.token) !== g) {\n', '        if (false) {\n', 'src/server/cdp-mediator.js'), 'split-gone');
+  const r13 = await goneScene(goneRed);
+  okT(r13.log.some((x) => x.k === 'nav'), '⑩ (13) RED (the driver and the grant not read, as 332d1ba0c had it): the hub sends the address to a tab nobody will be told of', r13.log);
+  // (14) a close that FAILED is said as it answered — the refusal never promises it, the journal names it
+  const s14 = await placeScene(MED, { answer: false, closeOk: false }, createListed), s14b = await placeScene(MED, { navOk: false, closeOk: false }, createListed);
+  okT(codeOf(s14.out) === 'place_not_set' && /the empty tab it was born as could NOT be closed and is still open, blank/.test(wordsOf(s14.out)) && s14.said.some((l) => /the empty tab could NOT be closed, the agent told place_not_set/.test(l))
+    && codeOf(s14b.out) === 'address_not_sent' && /the empty tab could NOT be closed and is still open, blank/.test(wordsOf(s14b.out)) && !/the empty tab was closed/.test(wordsOf(s14b.out)),
+    '⑩ (14) r11769: where the empty tab could NOT be closed, the refusal says so (place_not_set and address_not_sent alike) and the journal names it — never «closed»', { notSet: wordsOf(s14.out), notSent: wordsOf(s14b.out) });
+  // (15) r11807: a gate whose «listed» THROWS on a profile that lists sites — the create and the navigate (not placed in the bound) are
+  // refused by name as NOT READ, nothing of them sent, no uncaught throw (each call gets its answer), said once. RED: the looks outside any
+  // catch (f522aff3c) — read on the navigate's road, whose throw the chain swallows: the agent's navigate gets NO answer (the create's road
+  // would end the suite's own process on an uncaught throw — the kit's red of f522aff3c itself)
+  const s15 = await placeScene(MED, { answer: false, listedThrows: true }, async (call) => {
+    const cr = await call('Target.createTarget', { url: LISTED });
+    const { sid } = await born(call);
+    const nav = await call('Page.navigate', { url: LISTED }, sid);
+    return { cr, nav };
+  });
+  okT(codeOf(s15.out.cr) === 'place_not_set' && /the plan of its place could not be read/.test(wordsOf(s15.out.cr)) && codeOf(s15.out.nav) === 'place_not_set' && /the plan of its place could not be read/.test(wordsOf(s15.out.nav))
+    && !firstSeen(s15, 'Target.createTarget', (x) => x.params.url === LISTED) && !firstSeen(s15, 'Page.navigate') && s15.said.filter((l) => /the plan of its place could not be read \(its look «listed» could not be read\)/.test(l)).length === 1,
+    '⑩ (15) r11807: the gate\'s look «listed» THROWS — the listed create and the navigate not placed are refused by name as not read, nothing of them sent, every call answered, said once', { cr: wordsOf(s15.out.cr), nav: wordsOf(s15.out.nav), seen: s15.seen.map((x) => x.method), said: s15.said.filter((l) => /could not be read/.test(l)) });
+  const rawGate = MUTP.load('src/server/cdp-mediator.js', editAnchor(medSrc10, "typeof f.readyFor === 'function' ? guardedGate(f) : null; }\n", "typeof f.readyFor === 'function' ? f : null; }\n", 'src/server/cdp-mediator.js'), 'raw-looks');
+  const r15 = await placeScene(rawGate, { answer: false, listedThrows: true }, async (call) => {
+    const { sid } = await born(call);
+    const navP = call('Page.navigate', { url: LISTED }, sid);
+    return { nav: await Promise.race([navP, sleep(800).then(() => 'NO ANSWER')]) };
+  });
+  okT(r15.out.nav === 'NO ANSWER' && !firstSeen(r15, 'Page.navigate') && r15.said.some((l) => /a call held for the place threw/.test(l)), '⑩ (15) RED (the looks outside any catch, as f522aff3c had them): the navigate\'s «listed» throws in the held call — the agent\'s navigate gets NO answer at all', { nav: r15.out.nav, said: r15.said.filter((l) => /threw/.test(l)) });
   for (const r of copiesCensus(MUTP.files, MUTP.dir, REPO, { minCopies: 3 })) ok(verdictOf(r.pass), '⑩ tree ' + r.name + (r.pass ? '' : ' — ' + r.detail));
 }
 
