@@ -32,6 +32,13 @@ console.log('① the faces are named for who drives them — labels at their sou
   const html = read('public/index.html');
   ok(verdictOf(/<button id="btn-browser" class="toolbar-action">[\s\S]*?<span data-i18n>Web view<\/span><\/button>/.test(html)), "toolbar #btn-browser reads 'Web view' (id unchanged)");
   const bw = read('src/lib/browser-window.js');
+  // B-9d93 U2 (主开发 r11743): a page made here from an agent's text (a blob: or data: URL — the chat's HTML Preview) opens on an OPAQUE
+  // origin; the sandbox never allows the same origin, and any other address drops it
+  const opaque = (t) => /export const OPAQUE_SANDBOX = 'allow-scripts allow-forms allow-popups allow-modals';/.test(t) && /if \(\/\^\(blob\|data\):\/\.test\(u\)\) iframe\.setAttribute\('sandbox', OPAQUE_SANDBOX\); else iframe\.removeAttribute\('sandbox'\);\s*openExtBtn\.style\.display = \/\^\(blob\|data\):\/\.test\(u\) \? 'none' : '';\s*iframe\.src = /.test(t) && !/allow-same-origin/.test(t) && /openExtBtn\.onclick = \(\) => \{ if \(urlInput\.value && !\/\^\(blob\|data\):\/\.test\(urlInput\.value\)\) window\.open\(/.test(t) && /if \(iframe\.hasAttribute\('sandbox'\)\) return;\s*try \{ iframe\.contentWindow\.document; \} catch \{/.test(t);
+  ok(verdictOf(opaque(bw)), 'B-9d93 U2: the Web view opens a blob: or data: page on an opaque origin (the frame\'s own origin never granted), SHOWS it (never judged «blocked») and never as a tab of its own, any other address as before');
+  ok(verdictOf(!opaque(bw.replace("if (/^(blob|data):/.test(u)) iframe.setAttribute('sandbox', OPAQUE_SANDBOX); else iframe.removeAttribute('sandbox');", ''))), 'RED CONTROL: the release\'s Web view (no sandbox for a blob) reads red');
+  ok(verdictOf(!opaque(bw.replace("if (urlInput.value && !/^(blob|data):/.test(urlInput.value)) window.open(", 'if (urlInput.value) window.open('))), 'RED CONTROL: the release\'s ↗ (a blob: page opened as a tab of its own) reads red');
+  ok(verdictOf(!opaque(bw.replace("if (iframe.hasAttribute('sandbox')) return;", ''))), 'RED CONTROL: a Web view that judges its own opaque page as any cross-origin one (hidden as «blocked», a new-tab link offered) reads red');
   ok(gateOf(/let startTitle = t\('Web view'\);/.test(bw)) && gateOf(/type: 'browser', label: 'Web view',/.test(bw)) && verdictOf(/action: 'openBrowser'/.test(bw)), "the web view's untitled window + kind label say 'Web view' (type browser, action openBrowser unchanged)");
   ok(verdictOf(/registerCommand\(\{ id: 'browser\.open', title: 'Open a web view',/.test(read('src/lib/command-mode.js'))), "command browser.open is titled 'Open a web view' (plain English like its siblings — wrapped in t() where rendered; id unchanged)");
   const mn = read('src/lib/mobile-nav.js');

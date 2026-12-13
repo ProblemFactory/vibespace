@@ -145,5 +145,50 @@ target.close(); srv.close();
   await new Promise((r) => rec.close(r));
 }
 
+// ── B-9d93 U2 (主开发 r11743): NOTHING FROM ELSEWHERE LANDS AS THE HUB's — a service's cookie bearing the sign-in's name is dropped; every
+// other one is kept under ITS OWN mount (Path under /svc/<name>, Domain removed), never the whole site ──
+{
+  const SET = ['vs_token=evil; Path=/', 'sess=1; Path=/', 'd=2; Domain=example.test; Path=/a', 'p=3; Path=/svc/home/x', 'n=4'];
+  const svc = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/plain', 'set-cookie': SET }); res.end('svc'); });
+  await new Promise((r) => svc.listen(0, '127.0.0.1', r));
+  const answer = async (PM) => {
+    const reg = { home: { pathMount: 'home', localPort: svc.address().port } };
+    const pmx = PM.create({ getPortForwards: () => ({ pathMountTarget: (n) => (reg[n] ? { localPort: reg[n].localPort, rec: reg[n] } : null) }), requestAuthed: () => true });
+    const a = express(); a.use('/svc', pmx.handler);
+    const s = http.createServer(a); await new Promise((r) => s.listen(0, '127.0.0.1', r));
+    const r = await fetch(`http://127.0.0.1:${s.address().port}/svc/home/`);
+    await new Promise((x) => s.close(x));
+    return r.headers.getSetCookie();
+  };
+  const g = await answer(require(REPO + '/src/server/path-mounts.js'));
+  ok(JSON.stringify(g) === JSON.stringify(['sess=1; Path=/svc/home', 'd=2; Path=/svc/home/a', 'p=3; Path=/svc/home/x', 'n=4; Path=/svc/home']), 'B-9d93 U2: a service\'s cookies land under its own mount (Path under /svc/home, its Domain removed, its own mount path kept, a cookie without a Path given the mount\'s) and its vs_token never lands', JSON.stringify(g));
+  // 主开发 r11748 (2): «/» or none becomes the mount's own address WITHOUT the closing slash — judged by the browsers' path-match
+  // rule, RFC 6265 5.1.4 («the cookie-path and the request-path are identical», or a prefix of it whose last character is «/», or a
+  // prefix followed in the request-path by «/»): the bare mount address and all under it carry it; a SIBLING mount never does
+  const pathMatch = (req, cp) => req === cp || (req.startsWith(cp) && (cp.endsWith('/') || req[cp.length] === '/'));
+  const sessPath = ((g.find((c) => /^sess=1;/.test(c)) || '').match(/; Path=([^;]+)/) || [])[1] || '';
+  ok(pathMatch('/svc/home', sessPath) && pathMatch('/svc/home/', sessPath) && pathMatch('/svc/home/x/y', sessPath) && !pathMatch('/svc/home2', sessPath) && !pathMatch('/svc/home2/x', sessPath) && !pathMatch('/svc', sessPath) && !pathMatch('/', sessPath), 'B-9d93 U2: a service\'s whole-site cookie rides the bare mount address and all under it, and NEVER its sibling mount (home2) or the hub\'s own paths', sessPath);
+  ok(!pathMatch('/svc/home', '/svc/home/') && pathMatch('/svc/home2', '/svc/home') === false && pathMatch('/svc/home2', '/svc/') === true, 'CONTROL (the judge itself): with the closing slash the bare mount address would carry none of it; the sibling is told apart only by the «/» rule — a path that stops at /svc/ would reach it', sessPath);
+  const MUT2 = mutantCopies('path-mounts-u2', REPO);
+  const red = await answer(MUT2.load('src/server/path-mounts.js', anchored(fs.readFileSync(REPO + '/src/server/path-mounts.js', 'utf8'), "      if (h['set-cookie'] != null) h['set-cookie'] = mountCookies(h['set-cookie'], p.name);\n", '', 'the mount\'s cookies'), 'u2-no-mount'));
+  ok(red.some((c) => /^vs_token=evil/.test(c)) && red.includes('sess=1; Path=/'), 'RED CONTROL (the release\'s /svc, in a copy): the service\'s vs_token lands, and its cookie covers the whole site', JSON.stringify(red));
+  // its SOCKET answer: the head's cookies as HTTP's; every byte after the head as it came
+  svc.on('upgrade', (req, socket) => { socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSet-Cookie: vs_token=evil; Path=/\r\nSet-Cookie: sess=1; Path=/\r\n\r\nTAIL'); socket.end(); });
+  const wsAnswer = async (PM) => {
+    const reg = { home: { pathMount: 'home', localPort: svc.address().port } };
+    const pmx = PM.create({ getPortForwards: () => ({ pathMountTarget: (n) => (reg[n] ? { localPort: reg[n].localPort, rec: reg[n] } : null) }), requestAuthed: () => true });
+    const s = http.createServer(); s.on('upgrade', (req, socket, head) => pmx.handleUpgrade(req, socket, head));
+    await new Promise((r) => s.listen(0, '127.0.0.1', r)); const pt = s.address().port;
+    const got = await new Promise((resolve) => { let d = ''; const c = net.connect(pt, '127.0.0.1', () => c.write('GET /svc/home/ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n')); c.on('data', (x) => { d += x; }); const t = setTimeout(() => { c.destroy(); resolve(d); }, 2000); c.on('close', () => { clearTimeout(t); resolve(d); }); c.on('error', () => {}); });
+    await new Promise((r) => s.close(r));
+    return got;
+  };
+  const ws = await wsAnswer(require(REPO + '/src/server/path-mounts.js'));
+  ok(ws === 'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSet-Cookie: sess=1; Path=/svc/home\r\n\r\nTAIL', 'B-9d93 U2: /svc\'s SOCKET answer sets the service\'s cookie under its own mount and never its vs_token — the bytes after the head as they came', JSON.stringify(ws));
+  const wsRed = await wsAnswer(MUT2.load('src/server/path-mounts.js', anchored(fs.readFileSync(REPO + '/src/server/path-mounts.js', 'utf8'), "      socket.pipe(up);\n      headThrough(up, socket,", "      socket.pipe(up).pipe(socket); (() => 0)(up, socket,", 'the socket answer\'s cookies'), 'u2-no-head'));
+  ok(/\r\nSet-Cookie: vs_token=evil; Path=\/\r\n/.test(wsRed) && /\r\nSet-Cookie: sess=1; Path=\/\r\n/.test(wsRed), 'RED CONTROL (the release\'s raw socket pipe, in a copy): the service\'s socket answer lands vs_token and a whole-site cookie on the hub', JSON.stringify(wsRed));
+  await new Promise((r) => svc.close(r));
+}
+
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

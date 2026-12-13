@@ -139,13 +139,27 @@ const heldJson = (held, lang, w) => ({ error: 'signin-held', reason: held.kind |
  *  hub's own https shares ONE port and host with http, and a Secure cookie set over it would lock the http origin out */
 const loginCookie = (token, maxAgeS, headers = {}) => `${TOKEN_COOKIE}=${token}; HttpOnly; Path=/; Max-Age=${maxAgeS}; SameSite=Lax;${headers['x-forwarded-proto'] === 'https' ? ' Secure;' : ''}`;
 const CLEAR_COOKIE = `${TOKEN_COOKIE}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax`;
-/** the login token a Cookie header carries, or null */
+/** B-9d93 (主开发 r11743 / r11746): THE SIGN-IN's NAMES — the cookies that ARE this hub's sign-in: its own token always; and, while
+ *  this hub signs in through single sign-on (Clerk: auth.js hands the table its live state), every cookie bearing a name of that
+ *  provider's own cookies, as its pages give them (clerk.com/docs/guides/development/sdk-development/terminology: «__session» —
+ *  «A short-lived session JWT to validate requests in your application or your API.»; «__client_uat» — «`uat` stands for Updated
+ *  At and helps Clerk to check if the user session is still valid.»; «__clerk_db_jwt» — «The Development Browser JWT.»;
+ *  «__client» — «This is a long-lived `HttpOnly` cookie that is used to issue short-lived session JWTs.»; «__clerk_handshake» — «Clerk is
+ *  using other non-persistent cookies (e.g., `__clerk_handshake`) for internal mechanisms»), each also in its suffixed
+ *  form (@clerk/shared keys: `getSuffixedCookieName = (cookieName, cookieSuffix) => `${cookieName}_${cookieSuffix}``, the suffix 8
+ *  characters of base64url). A request cannot tell whose a name is, so EVERY occurrence goes (r11746: a cut that guesses is no fence) */
+const SSO_COOKIE_RE = /^(?:__session|__client_uat|__clerk_db_jwt|__client|__clerk_handshake)(?:_[A-Za-z0-9_-]{8})?$/;
+let ssoOn = () => false;
+/** auth.js hands its live single-sign-on state (a person may turn it on or off while the hub runs) */
+function useSsoState(fn) { ssoOn = typeof fn === 'function' ? fn : () => false; }
+/** is `name` a cookie of this hub's sign-in now? */
+function isSignInName(name) { const n = String(name || '').trim(); return n === TOKEN_COOKIE || (!!ssoOn() && SSO_COOKIE_RE.test(n)); }
 /** B-9d93 U1 (主开发 r11743): THE HUB's OWN SIGN-IN NEVER LEAVES THE HUB. A request the hub FORWARDS for a page (the embedded browser's
- *  proxy and its socket, a /svc mount and its socket) goes out WITHOUT this hub's sign-in cookie — cut after the auth layer has read
- *  it, before the forwarder is handed the request. Only the hub's own cookie goes (by its exact name, TOKEN_COOKIE): a site's or a
- *  service's own cookies travel as the browser sent them, in their order. → the Cookie header without it ('' when nothing is left) */
+ *  proxy and its socket, a /svc mount and its socket) goes out WITHOUT this hub's sign-in — cut after the auth layer has read it,
+ *  before the forwarder is handed the request. Only the sign-in's names go (isSignInName); a site's or a service's own cookies travel
+ *  as the browser sent them, in their order. → the Cookie header without them ('' when nothing is left) */
 function withoutSignIn(cookieHeader) {
-  return String(cookieHeader || '').split(';').map((p) => p.trim()).filter((p) => p && p.split('=')[0].trim() !== TOKEN_COOKIE).join('; ');
+  return String(cookieHeader || '').split(';').map((p) => p.trim()).filter((p) => p && !isSignInName(p.split('=')[0])).join('; ');
 }
 /** cut the sign-in from a request's own headers, in place (a header left empty is removed) → the headers */
 function dropSignIn(headers) {
@@ -154,6 +168,23 @@ function dropSignIn(headers) {
   if (rest) headers.cookie = rest; else delete headers.cookie;
   return headers;
 }
+/** B-9d93 U2 (主开发 r11743): NOTHING FROM ELSEWHERE LANDS AS THE HUB's — the Set-Cookie lines of an answer the hub forwards (a proxied
+ *  site's, a mounted service's) without any line bearing a sign-in name → the kept lines (an array) */
+function setCookiesWithoutSignIn(lines) {
+  return [].concat(lines == null ? [] : lines).filter((l) => !isSignInName(String(l).split(';')[0].split('=')[0]));
+}
+/** B-9d93 U2: a socket's answer HEAD (its text up to the blank line) with its Set-Cookie lines put through `fix` (their values in, the
+ *  kept values out: an array) — every other line as it came → the head */
+function headCookies(head, fix) {
+  const lines = String(head).split('\r\n');
+  const isSet = (l) => /^set-cookie[ \t]*:/i.test(l);
+  if (!lines.some(isSet)) return String(head);
+  const kept = fix(lines.filter(isSet).map((l) => l.slice(l.indexOf(':') + 1).trim()));
+  const out = []; let put = false;
+  for (const l of lines) { if (!isSet(l)) out.push(l); else if (!put) { put = true; for (const v of kept) out.push(`Set-Cookie: ${v}`); } }
+  return out.join('\r\n');
+}
+/** the login token a Cookie header carries, or null */
 function cookieTokenOf(cookieHeader) {
   const m = String(cookieHeader || '').match(new RegExp('(?:^|;\\s*)' + TOKEN_COOKIE + '=([a-f0-9]+)'));
   return m ? m[1] : null;
@@ -172,5 +203,5 @@ function rateFail(map, ip, now) {
 module.exports = {
   heldOf,
   TOKEN_COOKIE, TOKEN_TTL_MS, TOKEN_IDLE_MS, TOKEN_SLIDE_SAVE_MS, MAX_TOKENS, OWN_RULE_UPGRADES, LOCAL_ROAD, routeKey, DECLARE_ENV, heldWords, heldCause, escHtml, tokenDigest, DIGEST_RE, loginAlive, cookieMaxAge, judgeRead,
-  heldJournal, HELD_UPGRADE, SCRYPT_KEYLEN, hashSync, hash, hashMatches, migrateTokens, addLogin, heldPage, heldJson, loginCookie, CLEAR_COOKIE, cookieTokenOf, withoutSignIn, dropSignIn, RATE_FAILS, RATE_LOCK_MS, rateCheck, rateFail,
+  heldJournal, HELD_UPGRADE, SCRYPT_KEYLEN, hashSync, hash, hashMatches, migrateTokens, addLogin, heldPage, heldJson, loginCookie, CLEAR_COOKIE, cookieTokenOf, withoutSignIn, dropSignIn, isSignInName, useSsoState, setCookiesWithoutSignIn, headCookies, SSO_COOKIE_RE, RATE_FAILS, RATE_LOCK_MS, rateCheck, rateFail,
 };

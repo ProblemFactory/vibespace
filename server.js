@@ -555,7 +555,8 @@ const unblocker = new Unblocker({
   responseMiddleware: [
     function stripFrameHeaders(data) {
       delete data.headers['x-frame-options'];
-    }
+    },
+    require('./src/server/tailnet-door.js').dropSignInCookies,   // B-9d93 U2: a site's cookie bearing a sign-in name never lands on the hub
   ],
 });
 app.use(require('./src/server/tailnet-door.js').embedded(unblocker)); // lane tailnet-names (LAW 2): a tailnet host's miss says why through Tailscale

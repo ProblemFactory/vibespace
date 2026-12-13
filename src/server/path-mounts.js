@@ -21,6 +21,35 @@ const NAME_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
 // (auth.js) so that per-mount `pathPublic` can work — which makes the checks
 // HERE the only gate for private mounts. requestAuthed is injected; both the
 // HTTP handler and the ws upgrade enforce it, pinned by test-path-mounts.
+/** B-9d93 U2: a service's Set-Cookie lines kept under its own mount → the lines (sign-in names dropped; no Domain). EVERY line gets a
+ *  Path under /svc/<name>: one already under the mount stays (a prefix-aware app's own); «/», NONE, or one a browser ignores (not
+ *  starting with «/») becomes the mount's own address WITHOUT the closing slash — by the path-match rule (RFC 6265 5.1.4) that covers
+ *  /svc/<name> and all under it and no sibling mount (/svc/<name>2); any other path goes under the mount. A line with no Path is given
+ *  one because the browser's own default, for an answer to /svc/<name> (no slash), would be /svc: every mount's */
+function mountCookies(lines, name) {
+  const base = `/svc/${name}`;
+  return require('../signin-table.js').setCookiesWithoutSignIn(lines).map((l) => String(l).split(';').map((x) => x.trim()).filter((x, i) => i === 0 || !/^domain=/i.test(x)).map((x, i) => {
+    if (i === 0 || !/^path=/i.test(x)) return x;
+    const v = x.slice(x.indexOf('=') + 1).trim();
+    if (v === base || v.startsWith(`${base}/`)) return `Path=${v}`;
+    return v === '/' || !v.startsWith('/') ? `Path=${base}` : `Path=${base}${v}`;
+  }).join('; ')).map((l) => (/;\s*path=/i.test(l) ? l : `${l}; Path=${base}`));
+}
+/** B-9d93 U2: a service's SOCKET answer reaches the browser with its head put through `fix` (the head read whole first, up to 64 KiB —
+ *  a longer one is no answer: both ends close); every byte after the head passes as it came */
+function headThrough(from, to, fix) {
+  let buf = Buffer.alloc(0);
+  const early = () => { try { to.end(); } catch { } };
+  const onData = (d) => {
+    buf = Buffer.concat([buf, d]);
+    const i = buf.indexOf('\r\n\r\n');
+    if (i < 0) { if (buf.length > 65536) { from.removeListener('data', onData); from.destroy(); to.destroy(); } return; }
+    from.removeListener('data', onData); from.removeListener('end', early);
+    to.write(Buffer.concat([Buffer.from(fix(buf.subarray(0, i + 4).toString('latin1')), 'latin1'), buf.subarray(i + 4)]));
+    from.pipe(to);
+  };
+  from.on('data', onData); from.once('end', early);
+}
 function create({ getPortForwards, requestAuthed = () => true, holdSocket = () => false }) {   // holdSocket: B-2c22 U1 (L5) — a PRIVATE mount's socket only
   /** parse /svc/<name>[/rest] → {name, rest} or null */
   function parse(url) {
@@ -60,6 +89,9 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
       // absolute-path redirects come back under the mount (fixes the classic
       // login → "/login" bounce off the prefix)
       if (h.location && /^\//.test(h.location) && !h.location.startsWith('/svc/')) h.location = `/svc/${p.name}${h.location}`;
+      // B-9d93 U2 (主开发 r11743): NOTHING FROM ELSEWHERE LANDS AS THE HUB's — a service's cookie bearing a sign-in name is dropped; every
+      // other one is kept under ITS OWN mount (its Path under /svc/<name>, its Domain removed), never the whole site
+      if (h['set-cookie'] != null) h['set-cookie'] = mountCookies(h['set-cookie'], p.name);
       res.writeHead(ur.statusCode || 502, h);
       ur.pipe(res);
     });
@@ -85,7 +117,8 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
       lines.push(`x-forwarded-prefix: /svc/${p.name}`, '', '');
       up.write(lines.join('\r\n'));
       if (head && head.length) up.write(head);
-      socket.pipe(up).pipe(socket);
+      socket.pipe(up);
+      headThrough(up, socket, (h) => require('../signin-table.js').headCookies(h, (v) => mountCookies(v, p.name)));   // B-9d93 U2: its answer's cookies as HTTP's
     });
     up.on('error', () => { try { socket.destroy(); } catch { } });
     socket.on('error', () => { try { up.destroy(); } catch { } });
@@ -94,4 +127,4 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
 
   return { handler, handleUpgrade, _parse: parse };
 }
-module.exports = { create };
+module.exports = { create, mountCookies };
