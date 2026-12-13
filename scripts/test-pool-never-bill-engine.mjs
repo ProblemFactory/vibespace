@@ -95,7 +95,7 @@ const PAYING_OUT = { paying: true, u5: 0.1, u7: 0.99 };   // a paying member pas
   const cause = { kind: 'pool-waits', member: { id: 'm1', name: 'acct-d' }, holdTo: { id: 'm2', name: 'acct-o' } };
   const card = String(AR.armNoticeFor('the pool waits by its own setting (acct-d bills)', NOW + 3600e3, NOW, cause) || '');
   ck('④b the wait\'s card says the pool waits by its own setting and names the door that changes it (「成员与分配方式…」), never a usage limit', /按它自己的设置等待/.test(card) && /成员与分配方式/.test(card) && !/用量上限/.test(card), card);
-  const arm = (c, { turnEnd = true } = {}) => {
+  const arm = async (c, { turnEnd = true } = {}) => {
     const sent = [], s = { mode: 'chat', backend: 'claude', pty: {}, _isStreaming: false, _stoppedBy: null }, sessions = new Map([['s1', s]]);
     const ar = AR.create({ dataDir: scratchDir('pool-never-bill-ar'), activeSessions: sessions, serverSetting: () => true, sendToSession: (id, s2, text) => { sent.push(text); return true; } });
     const resets = Date.now() + 10 * 60000;
@@ -103,6 +103,7 @@ const PAYING_OUT = { paying: true, u5: 0.1, u7: 0.99 };   // a paying member pas
     if (turnEnd) ar.noteRecovered('s1', 'turn completed normally');
     const kept = ar.armedIds().includes('s1');
     const n = ar.tick(resets + AR.GRACE_MS + 1);
+    await ar.whenSettled();   // r11645: the continue follows its record's landing (the writer's reply road)
     return { armed, kept, n, sent: sent.length };
   };
   const w = await quiet(async () => arm(cause)), r1 = await quiet(async () => arm(null)), r2 = await quiet(async () => arm(null, { turnEnd: false }));

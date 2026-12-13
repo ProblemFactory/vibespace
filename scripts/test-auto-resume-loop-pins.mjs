@@ -133,7 +133,7 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
   const ar2src = read('src/server/auto-resume.js');
   ok('WIRING: the refusal notice is chosen by the REASON (the call site passes the check through; round 1 computed `chk` and dropped it)', /breakerNotice\(id, session, label \|\| key, kind, chk\)/.test(ar2src) && /function breakerNotice\(id, session, label, kind, chk\) \{[\s\S]{0,700}refusalNoticeFor\(\{[\s\S]{0,200}reason: chk && chk\.reason/.test(ar2src));
   ok('WIRING: a journal-only refusal spends no notice budget (the return is ABOVE the stamp)', /if \(!n\) return;[\s\S]{0,220}r\.notices\[n\.cls\] = now; save\(\);/.test(ar2src));
-  ok('WIRING: the identity is re-resolved INSIDE deliver (after the gate) and re-checked before spending', /const deliver = \(\) => \{[\s\S]{0,1400}const ident2 = identityFor\(id, session\) \|\| ident;[\s\S]{0,400}const chk2 = canFire\(id, key2, kind, now2\);[\s\S]{0,200}if \(!chk2\.ok\)/.test(ar2src) && /recordBeforeDelivery\(id, key2, kind, origin, tick\)/.test(ar2src) && /function recordBeforeDelivery\(id, key, kind, origin = null, tick = null\) \{[\s\S]{0,400}noteFired\(id, key, kind, Date\.now\(\), origin\)/.test(ar2src) && /announce\(id, session, key2, kind, note, \{ carried: !!carried\.note \}\)/.test(ar2src));
+  ok('WIRING: the identity is re-resolved INSIDE deliver (after the gate) and re-checked before spending', /const deliver = \(\) => \{[\s\S]{0,1400}const ident2 = identityFor\(id, session\) \|\| ident;[\s\S]{0,400}const chk2 = canFire\(id, key2, kind, now2\);[\s\S]{0,200}if \(!chk2\.ok\)/.test(ar2src) && /recordBeforeDelivery\(id, key2, kind, origin, tick, \(putBack\) => \{/.test(ar2src) && /function recordBeforeDelivery\(id, key, kind, origin = null, tick = null, then\) \{[\s\S]{0,900}noteFired\(id, key, kind, Date\.now\(\), origin\)/.test(ar2src) && /announce\(id, session, key2, kind, note, \{ carried: !!carried\.note \}\)/.test(ar2src));
   // 2026-09-08: `cause` joined the inputs — the immediate path has a second
   // caller now (the new-member wake), and `kind:'now'` can no longer stand in
   // for "a pool switch". Pinned here so the card keeps naming what unblocked it.
@@ -161,7 +161,7 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
   // and the fail-closed arm are pinned TOGETHER — one expression, because they
   // live in one call and a merge that keeps either alone is the bug.
   ok('WIRING (r3): a gate VETO is recorded where it is known — the async branch (whose rejection arm never delivers), the sync branch, and it holds the reading edge per WALL',
-    /gate\.then\(\s*\(g2\) => \{ if \(g2 === false\) noteGateRefusal\(id, kind, origin\); else deliver\(\); \},\s*\(e\) => \{ gateFailedClosed\(id, 'rejected', e\); \}/.test(ar2src)
+    /gate\.then\(\s*\(g2\) => \{ if \(g2 === false\) noteGateRefusal\(id, kind, origin\); else return deliver\(\); \},[^\n]*\n\s*\(e\) => \{ gateFailedClosed\(id, 'rejected', e\); \}/.test(ar2src)
     && /if \(gate === false\) noteGateRefusal\(id, kind, origin\);/.test(ar2src)
     && /function noteGateRefusal\(id, kind, origin\) \{[\s\S]{0,500}if \(origin && origin\.via === READING_EDGE && origin\.wall\) \{ r\.edgeHeld = \{ wall: origin\.wall, until: now \+ EDGE_HOLD_MS \}; changed = true; \}/.test(ar2src)
     // …and the disk write is conditional: the no-hold paths (timed tick,

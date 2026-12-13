@@ -16,7 +16,11 @@ const sessions = new Map([['s1', { mode: 'chat', backend: 'claude', pty: {}, _is
 const ar = AR.create({ dataDir, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
   sendToSession: () => { process.kill(process.pid, 'SIGKILL'); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W,
   ...(where === 'before' ? { authorizeSpend: () => { process.kill(process.pid, 'SIGKILL'); return { ok: true }; }, releaseSpend: () => { } } : {}) });
-let n = null;
-try { n = ar.tick(Number(resetsMs) + AR.GRACE_MS + 1); } catch (e) { n = 'threw ' + ((e && e.message) || e); }
-process.stdout.write('NOT KILLED ' + JSON.stringify(n) + '\n');
-process.exit(3);
+(async () => {
+  let n = null;
+  try { n = ar.tick(Number(resetsMs) + AR.GRACE_MS + 1); } catch (e) { n = 'threw ' + ((e && e.message) || e); }
+  // 主开发 r11645: the continue's delivery follows its record's landing on the writer's reply road — wait for it to settle
+  try { if (typeof ar.whenSettled === 'function') await ar.whenSettled(); } catch { }
+  process.stdout.write('NOT KILLED ' + JSON.stringify(n) + '\n');
+  process.exit(3);
+})();

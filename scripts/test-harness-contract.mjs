@@ -959,6 +959,7 @@ console.log('— auto-resume conformance (owner ruling 2026-09-08)');
     } else {
       ok(!!rec, `${id}: declares the '${verb.form}' verb ⇒ the wait is armed`);
       const fired = w.ar.tick(Date.now() + 60000 + 60000);
+      await w.ar.whenSettled();   // r11645: the continue follows its record's landing (the writer's reply road)
       ok(fired === 1 && w.sent.length === 1 && w.sent[0].backend === id,
         `${id}: …and the continue is DELIVERED through its own '${verb.form}' verb into that harness's channel`, JSON.stringify(w.sent));
       // lane resume-words: the words that reach the channel ARE continuePromptFor's — the wall lifted on this account,
@@ -978,7 +979,9 @@ console.log('— auto-resume conformance (owner ruling 2026-09-08)');
   {
     const w = mkAr('claude', { sendToSession: () => false });
     w.ar.armIfEnabled('s1', w.s, Date.now() + 1000, 'usage limit', { bucket: 'fiveHour' });
-    ok(w.ar.tick(Date.now() + 60000) === 0 && w.ar.statusFor('s1').armed === true, 'a verb that could not deliver leaves the promise standing (never a phantom continue)');
+    const n0 = w.ar.tick(Date.now() + 60000);
+    await w.ar.whenSettled();   // r11645: its record lands, the verb refuses, the wait is put back
+    ok(n0 <= 1 && w.ar.statusFor('s1').armed === true, 'a verb that could not deliver leaves the promise standing (never a phantom continue)');
     try { fs.rmSync(w.dir, { recursive: true, force: true }); } catch { }
   }
 
@@ -1038,7 +1041,7 @@ console.log('— auto-resume conformance (owner ruling 2026-09-08)');
     ok(verdictOf(/if \(!verbFor\(session\)\) \{ log\(/.test(arSrc)), 'WIRING: armIfEnabled refuses a harness with no resume verb (never a promise nobody can keep)');
     // lane auto-resume-bulk: the ONE `verb.deliver(` now lives in `deliverContinue`, which the single continue AND the
     // bulk resume both call — each under its own gate (test-spend-paths' census reads every `sendToSession(` site)
-    ok(verdictOf(/const verb = verbFor\(session\);[\s\S]{0,1200}deliverContinue\(session, verb, continuePromptFor\(note, label2, freshRun\(id, a2\)\), \(s2, text\) => sentNoted\(s2, text, sendToSession\(id, s2, text, \{ \.\.\.carried, byPress: !!pressPaid \}\)\)\)/.test(arSrc)), 'WIRING: the ONE fire choke point runs the DESCRIPTOR\'s verb, handing it the ORCH channel');
+    ok(verdictOf(/const verb = verbFor\(session\);[\s\S]{0,4000}deliverContinue\(session, verb, continuePromptFor\(note, label2, freshRun\(id, a2\)\), \(s2, text\) => sentNoted\(s2, text, sendToSession\(id, s2, text, \{ \.\.\.carried, byPress: !!pressPaid \}\)\)\)/.test(arSrc)), 'WIRING: the ONE fire choke point runs the DESCRIPTOR\'s verb, handing it the ORCH channel');
     ok((arSrc.match(/verb\.deliver\(/g) || []).length === 1 && verdictOf(/function deliverContinue\(session, verb, prompt, sendChatInput\) \{ return !!verb\.deliver\(session, prompt, \{ sendChatInput \}\); \}/.test(arSrc)), 'WIRING: …and there is exactly ONE of them (a second fire path is how the loop breaker — and the spend authorizer — get bypassed)');
     ok((arSrc.match(/\bdeliverContinue\(/g) || []).length === 3, 'WIRING: …called from exactly TWO gated places — attemptFire (one continue, spendOk) and resumeBatch (the bulk resume, ONE batch authorization) — never a third');
     // lg-recovery U1 cure: THE OVERLOAD LIST IS A CONFORMANCE ROW — every registered harness either DECLARES quota.overloadErrors
