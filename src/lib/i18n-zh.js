@@ -1066,6 +1066,8 @@ export default {
   "Still attaching — your draft is kept here; send it once this window is back.": "仍在接入——草稿已保留在这里；窗口接入后再发送。",
   "Connection lost — your message may not have been sent; the text was restored to the input": "连接中断——消息可能未送达；内容已恢复到输入框",
   "Connection lost — waiting to learn whether your last message was sent": "连接中断——正在等待确认上一条消息是否已送达",
+  "Connection lost — your message may not have been sent; it is back in the box, in front of what you typed since": "连接中断——消息可能未送达；已放回输入框，排在你之后打的字前面",
+  "Connection lost — your message may not have been sent; it is in your draft, not in the queued message you are editing": "连接中断——消息可能未送达；已放进你的草稿，没有放进你正在编辑的排队消息",
   "Dock to top": "停靠到顶部",
   "Double-click to rename": "双击重命名",
   "Drop to upload to the working directory": "拖放以上传到工作目录",

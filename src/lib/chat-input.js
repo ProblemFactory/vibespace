@@ -1,4 +1,4 @@
-import { escHtml, saveDraft, loadDraft, clearDraft, getStateSync, showContextMenu, showToast, uploadFilesBatched, postWithProgress, placeToastsSoon, showImageOverlay, onOutsidePress, isTouchDevice } from './utils.js';
+import { escHtml, saveDraft as storeDraft, loadDraft, clearDraft, getStateSync, showContextMenu, showToast, uploadFilesBatched, postWithProgress, placeToastsSoon, showImageOverlay, onOutsidePress, isTouchDevice } from './utils.js';
 import { startProgress, record as recordUploadBytes, resend as resendUploadBytes, pause as pauseUpload, filesDone as uploadFilesDone, view as uploadView } from '../upload-progress.js';   // B-bf17: the upload's line, ONE model
 import { uploadLineWords, lineTicker } from './upload-line.js';
 import { resumeRoad, uploadMark, askLanded } from './upload-resume.js';   // B-e0c3: a file of one piece or more goes on after a break; nothing placed twice
@@ -31,6 +31,9 @@ import { createImageDoor, refusalText, heldOf } from './image-attach.js'; // B-c
 import { lateFocus, startNow } from './late-focus.js'; // B-c87d: a focus after an await goes through THE door (the keyboard stays where the person last put it)
 import { imageLimitsOf } from '../backend-caps.js'; // batch 20 cure: the numbers a picture is judged by are its conversation's HARNESS row
 import { queueRowSteerable } from '../queue-chips.js'; // PURE — B-f3d9 U3's follow (主开发 r10778): THE ONE GATE of a steer, the strip's and the chip's
+
+// 主开发 r11684 M2: every write of a conversation's chat draft keeps a standing wait's words IN FRONT of what it writes (keepWaiting, below)
+const saveDraft = (kind, id, value) => storeDraft(kind, id, kind === 'chat' ? keepWaiting(id, value) : value);
 
 /** THE CAMERA DOOR (lane phone-take-photo, owner 2026-11-09 «为啥我在手机上添加图片的时候不能拍照»): Android Chrome opens an
  *  image-only file input in its system PHOTO PICKER — a gallery with no camera in it — so a phone sheet that offers
@@ -72,6 +75,18 @@ const ageWithin = (age, reachMs) => age >= 0 && age < reachMs;
 // page's clock that does not step; not counted while the socket is up), then today's road
 const WORD_WAIT_MS = 30000;
 const monoNow = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+// 主开发 r11684 M4: the thirty seconds are seconds the page was AWAKE and VISIBLE with a dead socket — hidden or frozen time is not
+// counted, and a wake gives the socket WAKE_GRACE_MS to come back before the bound can end a wait; a bound's timer that fires LATE_MS
+// past its time fired after the page slept (no awake second passed meanwhile)
+const WAKE_GRACE_MS = 10000;
+const LATE_MS = 2000;
+const pageAsleep = () => typeof document !== 'undefined' && !!document && document.visibilityState === 'hidden';
+const WAKE_EVENTS = ['visibilitychange', 'freeze', 'resume'];
+const onPageWake = (fn) => { if (typeof document === 'undefined' || !document || typeof document.addEventListener !== 'function') return null; for (const e of WAKE_EVENTS) document.addEventListener(e, fn); return () => { for (const e of WAKE_EVENTS) document.removeEventListener(e, fn); }; };
+// 主开发 r11684 M2: THE WORDS A WAIT HOLDS, by conversation — while it stands every write of that conversation's draft keeps them IN
+// FRONT of what is written (the person's typing, an edit's draft, a window's close): the store a reload reads holds both
+const WAITING_WORDS = new Map();
+const keepWaiting = (id, value) => { const w = WAITING_WORDS.get(id); if (!w) return value; const v = typeof value === 'string' ? value : ''; return v.trim() ? w + PUTBACK_SEP + v : w; };
 
 function afterPress(fn) {
   if (!pressDown) { setTimeout(fn, 0); return; }
@@ -1200,6 +1215,7 @@ export class ChatInput {
     this._streamStatus.innerHTML = '';
     this._typingLabel = null;
     this._typingKind = null;
+    this._drawWordWait?.();   // 主开发 r11684 M1: a wait's line stands while the wait stands (the view's drop handler clears this line right after the drop)
   }
 
   // ── Stop, once (round-3 review) ─────────────────────────────────────────
@@ -1434,32 +1450,75 @@ export class ChatInput {
    *  Meanwhile the draft store keeps the words (the send pinned them; only a delivery clears the pin): a reload or a closed tab loses
    *  nothing. */
   _waitForWord(id, text, pending) {
-    if (this._wordWait) this._wordWaitEnds('unjudged');   // one wait at a time: an older one takes today's road first
+    if (this._wordWait) this._wordWaitEnds('unjudged');   // one wait at a time: an older one takes today's road first (r11684 S4)
     if (!id || !this._sentAwaiting || !this._sentAwaiting.has(id)) { this._todaysRoad(id, text); return; }
-    this._wordWait = { id, text, pending, left: WORD_WAIT_MS, since: 0, timer: null };
-    this._showPending(t('Connection lost — waiting to learn whether your last message was sent'));
-    this._armWordWait();
+    this._wordWait = { id, text, pending, sid: this._sessionId, left: WORD_WAIT_MS, since: 0, wall: 0, timer: null, dead: false, off: null };
+    if (text) {   // 主开发 r11684 M2: from now on every write of this conversation's draft keeps the words IN FRONT (of what was typed since the send too)
+      WAITING_WORDS.set(this._sessionId, text);
+      const typed = this._pendingEdit ? this._pendingEdit.draftBefore : this._editingQueueId ? this._editDraftBefore : (this._textarea ? this._textarea.value : '');
+      if (typeof typed === 'string' && typed.trim()) saveDraft('chat', this._sessionId, typed);
+    }
+    this._wordWait.off = onPageWake(() => this._wordWaitWake());   // M4: the page hidden or frozen stops the count; a wake gives the socket its chance
+    this._drawWordWait();
   }
-  /** the bound counts only while the socket is dead: from its end, on the clock that does not step; paused while it is up */
-  _armWordWait() { const w = this._wordWait; if (!w || w.timer) return; w.since = monoNow(); w.timer = setTimeout(() => this._wordWaitEnds('unjudged'), Math.max(0, w.left)); }
-  _pauseWordWait() { const w = this._wordWait; if (!w || !w.timer) return; clearTimeout(w.timer); w.timer = null; w.left -= monoNow() - w.since; }
-  /** a wait ends: 'given' (the refusal's road spoke) or 'taken' — silently; 'unjudged' — today's road, once */
+  /** 主开发 r11684 M1: THE WAIT's LINE STANDS WHILE THE WAIT STANDS — drawn at its start and again by whatever clears the composer's line
+   *  meanwhile (the view's drop handler hides the typing line right after it tells the composer); it goes only at the wait's end */
+  _drawWordWait() { if (this._wordWait) this._showPending(t('Connection lost — waiting to learn whether your last message was sent')); }
+  /** 主开发 r11634 + r11684 M3/M4: THE BOUND COUNTS ONLY WHILE THE SOCKET IS DEAD AND THE PAGE AWAKE AND VISIBLE — on the clock that does
+   *  not step; it stops while the socket is up (a re-attach: its own end ends the wait) and while the page is hidden or frozen */
+  _runWordWait() {
+    const w = this._wordWait;
+    if (!w) return;
+    const run = w.dead && !pageAsleep();
+    if (run && !w.timer) { w.since = monoNow(); w.wall = Date.now(); w.timer = setTimeout(() => this._wordWaitDue(), Math.max(0, w.left)); }
+    else if (!run && w.timer) { clearTimeout(w.timer); w.timer = null; w.left -= monoNow() - w.since; }
+  }
+  /** the bound's time is up — unless its timer fired LATE (the page slept: no awake second passed) or the page is hidden: then a wake
+   *  gives the socket WAKE_GRACE_MS first */
+  _wordWaitDue() {
+    const w = this._wordWait;
+    if (!w) return;
+    w.timer = null;
+    if (Math.max(monoNow() - w.since, Date.now() - w.wall) - w.left > LATE_MS || pageAsleep()) { w.left = WAKE_GRACE_MS; this._runWordWait(); return; }
+    this._wordWaitEnds('unjudged');
+  }
+  /** M4: hidden or frozen — the count stops (what it counted is kept); shown again — the socket has WAKE_GRACE_MS before the bound */
+  _wordWaitWake() {
+    const w = this._wordWait;
+    if (!w) return;
+    if (!pageAsleep() && !w.timer) w.left = Math.max(w.left, WAKE_GRACE_MS);
+    this._runWordWait();
+  }
+  /** 主开发 r11684 M3: THE RE-ATTACH's OWN END with the socket up — its refusal (the view's attach error) or its bound (the view's 30 s
+   *  safety, no answer) — ends a wait no judgement reached, by today's road (its reply ends it by the judgement, or dropDoubt) */
+  endWordWait() { this._wordWaitEnds('unjudged'); }
+  /** a wait ends: 'given' (the refusal's road spoke) or 'taken' — silently; 'unjudged' — today's road, once (r11684 M2: never nowhere) */
   _wordWaitEnds(how, id = null) {
     const w = this._wordWait;
     if (!w || (id && w.id !== id)) return;
     this._wordWait = null;
     if (w.timer) clearTimeout(w.timer);
+    if (w.off) w.off();
+    if (WAITING_WORDS.get(w.sid) === w.text) WAITING_WORDS.delete(w.sid);
     this._clearPending();
-    if (how === 'taken') this._clearSentPin(w.pending);
-    else if (how === 'unjudged') this._todaysRoad(w.id, w.text);
+    if (how === 'taken') {   // r11684 M2: EXACTLY the waiting words leave the store — what was typed while it waited stays
+      const head = w.text ? w.text + PUTBACK_SEP : '', stored = loadDraft('chat', this._sessionId);
+      if (head && typeof stored === 'string' && stored.startsWith(head)) saveDraft('chat', this._sessionId, stored.slice(head.length));
+      else this._clearSentPin(w.pending);   // nothing typed: the pin alone, cleared as a delivery clears it
+    } else if (how === 'unjudged') this._todaysRoad(w.id, w.text, true);
   }
-  /** TODAY's ROAD (the dead socket's give-back as it stood): the words into a free box, said; a box holding text left alone, said */
-  _todaysRoad(id, text) {
-    this._announceUnsent(text, {
+  /** TODAY's ROAD (the dead socket's give-back as it stood): the words into a free box, said; a box holding text left alone, said —
+   *  r11684 M2: at a WAIT's END (`atWaitEnd`) never nowhere — a box holding text takes them IN FRONT of it, a blank line between, and an
+   *  open edit into the draft it hands back (the refusal's road's own landing, _wordsBack), said */
+  _todaysRoad(id, text, atWaitEnd = false) {
+    const front = atWaitEnd && !!text && !!this._textarea && (!!this._textarea.value.trim() || !!this._editingQueueId || !!this._pendingEdit);
+    const put = front ? this._wordsBack(text) : this._announceUnsent(text, {
       restoredMsg: t('Connection lost — your message may not have been sent; the text was restored to the input'),
       keptMsg: t('Connection lost — your last message may not have been sent (the input already had text, so it was left alone)'),
       noneMsg: t('Connection lost — your last message may not have been sent'),
-    }) === 'restored' && this._wordsGivenBack(id);   // r6573 (1), r11186 F2: the words never twice, the pictures still
+    });
+    if (front) showToast(put === 'stashed' ? t('Connection lost — your message may not have been sent; it is in your draft, not in the queued message you are editing') : t('Connection lost — your message may not have been sent; it is back in the box, in front of what you typed since'), { type: 'error' });
+    if (put === 'restored' || put === 'prefixed' || put === 'stashed') this._wordsGivenBack(id);   // r6573 (1), r11186 F2: the words never twice, the pictures still
   }
 
   setDisconnected(disconnected) {
@@ -1522,8 +1581,9 @@ export class ChatInput {
       });
     }
     if (waitFor) waitFor();   // r11634: after the goal's own line is cleared — the wait's line is the composer's last word
-    else if (dead) this._armWordWait();   // a wait that outlived a reconnect counts again from this end
-    else this._pauseWordWait();   // the socket is up (or the re-attach hold): the bound does not count
+    // 主开发 r11684 M3: THE BOUND COUNTS ONLY WHILE THE SOCKET IS REALLY DEAD — a drop names no reason; the view's re-attach ('reattach':
+    // the socket up, its attach in flight) and its hold ('attaching') are a socket UP: the count stops and the re-attach's own end ends it
+    if (this._wordWait) { this._wordWait.dead = dead && this._disconnectedWhy !== 'reattach'; this._runWordWait(); }
   }
 
   // Called by ChatView when server traffic for this session arrives: the send
@@ -1625,6 +1685,7 @@ export class ChatInput {
   _clearPending() {
     // Only clear OUR line: a real turn may have started streaming meanwhile
     // (a /goal set immediately provokes one) and must keep its indicator.
+    if (this._wordWait) return;   // 主开发 r11684 M1: the wait's line goes only at the wait's end (_wordWaitEnds lets go of the wait first)
     if (!this._streamStatus || !this._pendingLine) return;
     this._pendingLine = false;
     if (this._streamStatus.querySelector('.chat-interrupt-btn')) return;
@@ -1652,6 +1713,10 @@ export class ChatInput {
     // textarea about to be destroyed.
     const unstashed = this._unstashedEditText();
     if (unstashed !== null) saveDraft('chat', this._sessionId, unstashed);
+    // 主开发 r11684 S1: A CLOSED WINDOW ENDS ITS WAIT — its timer off, nothing written into a box that is gone, nothing said; the store
+    // keeps the words (an autosave still pending is written now, while the wait still keeps them in front)
+    const ww = this._wordWait;
+    if (ww) { if (this._draftTimer) { clearTimeout(this._draftTimer); this._draftTimer = null; saveDraft('chat', this._sessionId, this._textarea ? this._textarea.value : ''); } this._wordWait = null; if (ww.timer) clearTimeout(ww.timer); if (ww.off) ww.off(); if (WAITING_WORDS.get(ww.sid) === ww.text) WAITING_WORDS.delete(ww.sid); }
     if (this._goalTimer) { clearTimeout(this._goalTimer); this._goalTimer = null; }
     if (this._editTimer) { clearTimeout(this._editTimer); this._editTimer = null; }
     // A reorder drag in flight owns window-level listeners — a closed window

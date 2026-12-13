@@ -60,6 +60,15 @@
 //      drop, the composer's own line says so, the draft store keeps them; not taken: back once; taken: nothing back, the pin cleared;
 //      the hub cannot say: today's road once; text typed meanwhile never replaced; the bound counted only while the socket is dead
 //      (REDS: the release's road at the drop; a bound that counts while the socket is up)
+//   §9 also (主开发 r11684, the dead-socket unit's SHORT round): the wait's line stands through the view's own drop handler; the store
+//      keeps the waiting words in front of what is typed (typed through the box's real input event) and no end puts them nowhere; the
+//      bound counts only while the socket is really dead (the view's reconnect road: an attach in flight gives nothing back, an attach
+//      never answered ends at the re-attach's own 30 s safety); awake and visible seconds only (hidden, slept: a wake's grace); a
+//      closed window ends its wait; two waits (REDS: the unit's hideTyping; the store writing the box alone; the box left alone; the
+//      pin alone at a take; today's re-attach reason; no end at the safety; hidden time counted; no wake grace; a late timer obeyed;
+//      a dispose that leaves the wait)
+//   §9 also (主开发 r11715): several sends given back at one judgement stand in the box in the order they were sent, what was typed
+//      since last (RED: oldest first, each in front: the box reads them backwards)
 import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1149,7 +1158,7 @@ say('— §9 the page\'s door');
     const dead = (Cls) => { const b = fresh(Cls); b._element = { classList: { toggle() { } } }; b.hideTyping = () => { }; b._sentAwaiting.set('mX', { text: 'X', attachments: [] }); b._pendingSend = { text: 'X', msgId: 'mX' }; b._showPending = () => { }; b._clearPending = () => { }; b._clearSentPin = () => { }; b.setDisconnected(true); b.dropDoubt(); const second = b.refusedSend('mX'); return { value: b._textarea.value, second, kept: b._sentAwaiting.has('mX') }; };
     const d1 = dead(dlClass(CIT));
     ok(d1.value === 'X' && d1.second === null && !d1.kept, '§9 r6573 (1): a send the connection lost gives its words back ONCE — its kept entry goes with them, so the same send refused after the reconnect writes nothing («X», never «X\\n\\nX»)', JSON.stringify(d1));
-    const d0 = dead(dlClass(anchored(CIT, "    }) === 'restored' && this._wordsGivenBack(id);   // r6573 (1), r11186 F2: the words never twice, the pictures still", '    });', 'the release\'s dead-link road')));
+    const d0 = dead(dlClass(anchored(CIT, "    if (put === 'restored' || put === 'prefixed' || put === 'stashed') this._wordsGivenBack(id);   // r6573 (1), r11186 F2: the words never twice, the pictures still", '    void put;', 'the release\'s dead-link road')));
     ok(d0.value === 'X\n\nX', 'RED CONTROL (the release\'s dead-link road: its kept entry left): the refusal after the reconnect writes the words a second time', JSON.stringify(d0));
     // (2) THE CARET moves only when the box is the active element (the Stop put-back's own rule — a Safari textarea focuses on a selection)
     const caret = (Cls, active) => { const b = fresh(Cls, 'typing'); b._sentAwaiting.set('mK', { text: 'other', attachments: [] }); DOC.activeElement = active ? b._textarea : null; b.refusedSend('mK'); DOC.activeElement = null; return [b._textarea.value, b._textarea.selectionStart, b._textarea.selectionEnd].join('|'); };
@@ -1222,7 +1231,7 @@ say('— §9 the page\'s door');
     // F2 THE CONNECTION-LOST ROAD KEEPS THE PICTURES: the words given back once, the entry keeps the send's picture; a refusal after the
     // reconnect gives the picture back, never the words twice. RED: this tip's road (the entry dropped — the picture lost)
     const deadPics = (Cls) => { const b = fresh(Cls); b._element = { classList: { toggle() { } } }; b.hideTyping = () => { }; b._sentAwaiting.set('mX', { text: 'X', attachments: [{ base64: 'PX' }] }); b._pendingSend = { text: 'X', msgId: 'mX' }; b._showPending = () => { }; b._clearPending = () => { }; b._clearSentPin = () => { }; b.setDisconnected(true); b.dropDoubt(); const second = b.refusedSend('mX'); return { value: b._textarea.value, second, pics: tray(b) }; };
-    const dp = deadPics(dlClass(CIT)), dpr = deadPics(dlClass(anchored(CIT, "    }) === 'restored' && this._wordsGivenBack(id);   // r6573 (1), r11186 F2: the words never twice, the pictures still", "    }) === 'restored' && id && this._sentAwaiting && this._sentAwaiting.delete(id);", "this tip's dead-link road")));
+    const dp = deadPics(dlClass(CIT)), dpr = deadPics(dlClass(anchored(CIT, "    if (put === 'restored' || put === 'prefixed' || put === 'stashed') this._wordsGivenBack(id);   // r6573 (1), r11186 F2: the words never twice, the pictures still", "    if (put === 'restored' && id && this._sentAwaiting) this._sentAwaiting.delete(id);", "this tip's dead-link road")));
     ok(dp.value === 'X' && dp.second === 'pictures' && dp.pics === 'PX', '§9 r11186 F2: a send with a picture the connection lost — its words back once («X»), its picture kept and given back by the refusal after the reconnect, said as pictures back in the tray (r11325 G3)', J(dp));
     ok(dpr.second === null && dpr.pics === '-', `RED (this tip: the entry dropped with the words): the picture lost (${J(dpr)})`);
     // F4 A FRAME SCOPED TO AN ACTION IS NO OPENING's ANSWER: a second window still opening never takes another window's refused send for
@@ -1365,13 +1374,15 @@ say('— §9 the page\'s door');
       return { said: said.map((x) => x[0]), tray: tray(b), box: b._textarea.value, kept: [...b._sentAwaiting.keys()].map(nameOf).sort().join(), named: named.map(nameOf).sort().join(), taken: (fact.taken || []).map(nameOf).sort().join() };
     };
     const NOT_SENT_PICS = 'Your message was not sent; its pictures are back in the tray.', NOT_SENT_FRONT = 'Your message was not sent; it is back in the box, in front of what you typed since.';
+    // 主开发 r11715: several given back at one judgement go NEWEST FIRST (each lands in front, so the box reads them in sent order); the
+    // tray then takes their pictures in that order (newest send's first)
     const lp = lostScene();
-    ok(J(lp) === J({ said: [NOT_SENT_PICS, NOT_SENT_FRONT], tray: 'PN,PW', box: 'W words\n\nmy new words', kept: 'A,Q,R,T', named: 'A,L,N,Q,R,T,W', taken: 'L,T' }),
+    ok(J(lp) === J({ said: [NOT_SENT_FRONT, NOT_SENT_PICS], tray: 'PW,PN', box: 'W words\n\nmy new words', kept: 'A,Q,R,T', named: 'A,L,N,Q,R,T,W', taken: 'L,T' }),
       '§9 r11400 + r11504: after an attach answered AS A RESUME, its replay applied — the send the replay carried LANDS (mL, nothing said); THE RESUME NAMED its seven doubtful sends and the hub answered which it took: mT, TAKEN though its create was never drawn, is NOT given back; one in a row of the attach\'s queue (mQ) and one the socket held and sent at its reopen (mR) wait for their answer; a press (mA) is not judged; the two the hub NEVER TOOK come back ONCE — pictures to the tray, said in G3\'s words, and words the drop could not put back land in front of what was typed since', J(lp));
     // RED (the judgement on the ring alone — the unit's rule, no fact from the hub): the TAKEN send whose create was dropped is given back too
     const RING_ONLY = (text) => anchored(anchored(text, "    if (!doubt || !this._sentAwaiting || !named || !Array.isArray(taken) || !Number.isFinite(reachMs)) { this._wordWaitEnds('unjudged'); return []; }", "    if (!doubt || !this._sentAwaiting) { this._wordWaitEnds('unjudged'); return []; }", 'the judgement with no fact'), " && named.has(id) && !took.has(id) && ageWithin(now - sentInstantOf(id), reachMs); });", '; });', 'the fact not read');
     const ringOnly = lostScene({ CIc: dlClass(RING_ONLY(CIT)) });
-    ok(ringOnly.tray === 'PT,PN,PW' && ringOnly.said.length === 3, `RED (the judgement on the ring alone): mT, a send the hub TOOK whose create the normalizer dropped, is given back — its pictures in the tray, «not sent» said, a second press sends it twice (${J(ringOnly)})`);
+    ok(ringOnly.tray === 'PW,PN,PT' && ringOnly.said.length === 3, `RED (the judgement on the ring alone): mT, a send the hub TOOK whose create the normalizer dropped, is given back — its pictures in the tray, «not sent» said, a second press sends it twice (${J(ringOnly)})`);
     // NOT KNOWN IS NOT «NOT TAKEN»: the hub let go of its oldest takes (256 newer ones taken since) — its reach is shorter than the doubtful
     // sends' age; NOTHING is judged (mT, let go by the set, is not given back either); and an answer with no field judges nothing
     const evicted = (s) => { tookLT(s); for (let i = 0; i <= SB.TAKEN_MAX; i++) SB.noteTaken(s, `${T0 - 30000}-f${i}`, T0 - 30000 + i); };
@@ -1382,7 +1393,7 @@ say('— §9 the page\'s door');
       '§9 r11504: AN ID OLDER THAN THE SET\'S REACH IS NOT JUDGED — after the hub let go of its oldest takes (mT among them) the doubtful sends wait as before, nothing given back; the same for a conversation whose set was born after they were sent; AN ANSWER WITH NO FIELD (an older hub) and an attach that named nothing judge nothing', J({ lpOld: pick(lpOld), lpNoField: pick(lpNoField), lpUnnamed: pick(lpUnnamed), lpYoung: pick(lpYoung) }));
     const NO_REACH = (text) => anchored(text, " && ageWithin(now - sentInstantOf(id), reachMs); });", '; });', 'the reach not read');
     const noReach = lostScene({ CIc: dlClass(NO_REACH(CIT)), hub: evicted });
-    ok(noReach.tray === 'PT,PN,PW', `RED (no reach — «not in the set» read as «not taken»): mT, taken and let go by the bounded set, is given back (${J(noReach)})`);
+    ok(noReach.tray === 'PW,PN,PT', `RED (no reach — «not in the set» read as «not taken»): mT, taken and let go by the bounded set, is given back (${J(noReach)})`);
     const lp0 = lostScene({ drop: false }), lp2 = lostScene({ other: true });
     ok(J(pick(lp0)) === J({ said: [], tray: '-', box: 'my new words', kept: 'A,N,Q,R,T,W' }) && J(pick(lp2)) === J(pick(lp0)),
       '§9 r11400: no drop, no judgement (a hidden view\'s resume on a live socket gives nothing back — the replay still lands mL); and a hub restart\'s answer (a new epoch) drops the doubt — the entries wait as before, a later resume judges nothing', J({ lp0: pick(lp0), lp2: pick(lp2) }));
@@ -1391,10 +1402,10 @@ say('— §9 the page\'s door');
       '§9 r11400 (a): the socket notes the sends it held while closed BEFORE its reopen\'s state notice and flush — only a chat-input\'s id, nothing else held', J([...wsr.reopenedIds()]));
     const QLINE = "    const queued = new Set((Array.isArray(msg.queue) ? msg.queue : []).map((r) => (r && r.msgId ? String(r.msgId) : null)).filter(Boolean));\n";
     const noQueue = lostScene({ HR: HRT(anchored(CVT, QLINE, "    const queued = new Set();\n", 'the queue row not read')) });
-    ok(noQueue.tray === 'PQ,PN,PW' && noQueue.kept === 'A,R,T', `RED (the queue row not read): the send the wrapper holds is given back while it waits to run (${J(noQueue)})`);
+    ok(noQueue.tray === 'PW,PN,PQ' && noQueue.kept === 'A,R,T', `RED (the queue row not read): the send the wrapper holds is given back while it waits to run (${J(noQueue)})`);
     const JUDGE_CALL = "ci.judgeLostSends({ queued, reopened: this.ws?.reopenedIds?.() || new Set(), named, taken: msg.taken, reachMs: msg.takenReachMs })";
     const noReopen = lostScene({ HR: HRT(anchored(CVT, JUDGE_CALL, "ci.judgeLostSends({ queued, reopened: new Set(), named, taken: msg.taken, reachMs: msg.takenReachMs })", 'the reopen not read')) });
-    ok(noReopen.tray === 'PR,PN,PW' && noReopen.kept === 'A,Q,T', `RED (the socket's held sends not read): a send that reached the hub over the new connection is given back too (${J(noReopen)})`);
+    ok(noReopen.tray === 'PW,PN,PR' && noReopen.kept === 'A,Q,T', `RED (the socket's held sends not read): a send that reached the hub over the new connection is given back too (${J(noReopen)})`);
     const noDrop = lostScene({ other: true, dropLine: '' });
     ok(noDrop.said.length === 2, `RED (another answer keeps the doubt): after a hub restart's answer, a later resume gives back sends the old hub may have taken (${J(noDrop)})`);
     // THE PAGE NAMES ONLY ITS OWN SEND IDS, the first 64 (the hub answers the same shape and bound); the re-attach names them only on a resume
@@ -1498,20 +1509,24 @@ say('— §9 the page\'s door');
     // THE SCENE: ChatInput's own roads lifted for it (the connection-lost road, the wait and its bound, the judgement, the refusal's road,
     // the delivery's pin clear, the composer's own line) over a draft store and a stand-in clock that does not step; the view's real
     // resume (its naming and its judgement, lifted) answered by the hub's real noteTaken / takenAnswerOf
-    const dwClass = (text, store, clock) => new Function('t', 'showToast', 'saveDraft', 'loadDraft', 'clearDraft', 'landDraftPrepend', 'PUTBACK_SEP', 'document', 'setTimeout', 'clearTimeout', 'performance', 'escHtml',
-      `${sl(text, '// 主开发 r11504 (row B-437e, the G4 follow): A SEND ID CARRIES', '\nfunction afterPress(fn) {')}\nreturn class { ${sl(text, '  _announceUnsent(text, { restoredMsg, keptMsg, noneMsg }) {', '  setDisconnected(disconnected) {')} ${sl(text, '  setDisconnected(disconnected) {', '  // Called by ChatView when server traffic for this session arrives')} ${sl(text, "  /** The delivery's clear of THIS send's draft pin", '  // /goal has no ack of its own')} ${sl(text, '  _showPending(label) {', '  focus() {')} }`)(
-      T, (m, o) => said.push([m, o && o.type]), (k, id, v) => store.set(id, v), (k, id) => (store.has(id) ? store.get(id) : null), (k, id) => store.delete(id), QPB.landDraftPrepend, QPB.PUTBACK_SEP, DOC, clock.setTimeout, clock.clearTimeout, { now: clock.now }, (s) => String(s));
+    const dwClass = (text, store, clock, doc = DOC) => new Function('t', 'showToast', 'storeDraft', 'loadDraft', 'clearDraft', 'landDraftPrepend', 'PUTBACK_SEP', 'document', 'setTimeout', 'clearTimeout', 'performance', 'escHtml',
+      `${sl(text, 'const saveDraft = (kind, id, value) =>', '\n')}\n${sl(text, '// 主开发 r11504 (row B-437e, the G4 follow): A SEND ID CARRIES', '\nfunction afterPress(fn) {')}\nreturn class { ${sl(text, '  _announceUnsent(text, { restoredMsg, keptMsg, noneMsg }) {', '  setDisconnected(disconnected) {')} ${sl(text, '  setDisconnected(disconnected) {', '  // Called by ChatView when server traffic for this session arrives')} ${sl(text, "  /** The delivery's clear of THIS send's draft pin", '  // /goal has no ack of its own')} ${sl(text, '  _showPending(label) {', '  focus() {')} ${sl(text, '  hideTyping() {', '  // ── Stop, once (round-3 review)')} ${sl(text, '  dispose() {', '  // ── Private ──')} _wireInput() { ${sl(text, "    this._textarea.addEventListener('input', () => {", '    // Sync draft from other clients via StateSync')} } }`)(
+      T, (m, o) => said.push([m, o && o.type]), (k, id, v) => store.set(id, v), (k, id) => (store.has(id) ? store.get(id) : null), (k, id) => store.delete(id), QPB.landDraftPrepend, QPB.PUTBACK_SEP, doc, clock.setTimeout, clock.clearTimeout, { now: clock.now }, (s) => String(s));
     const stepClock = () => { const c = { t: 0, q: [], n: 0 }; c.now = () => c.t; c.setTimeout = (fn, ms) => { const e = { id: ++c.n, at: c.t + ms, fn }; c.q.push(e); return e.id; };
       c.clearTimeout = (id) => { c.q = c.q.filter((e) => e.id !== id); }; c.advance = (ms) => { const end = c.t + ms; for (;;) { c.q.sort((a, b2) => a.at - b2.at); const e = c.q[0]; if (!e || e.at > end) break; c.q.shift(); c.t = e.at; e.fn(); } c.t = end; }; return c; };
     const WAIT_WORDS = 'Connection lost — waiting to learn whether your last message was sent';
     const DW_ID = `${T0 - 5000}-mwait`;
-    const waitBox = ({ src = CIT, typed = '' } = {}) => { const store = new Map(), clock = stepClock(), b = fresh(dwClass(src, store, clock), ''); b._sessionId = 'sess-w'; b._element = { classList: { toggle() { } } }; b.hideTyping = () => { };
-      b._streamStatus = { innerHTML: '', classList: { add() { }, remove() { } }, querySelector: () => null };
+    // r11684: a box whose input event runs the composer's own listener (its 300 ms autosave, lifted) — the person's typing as the page has it
+    const typingBox = (value = '') => { const ls = []; return { value, selectionStart: 0, selectionEnd: 0, addEventListener(type, fn) { if (type === 'input') ls.push(fn); }, dispatchEvent(ev) { if (ev && ev.type === 'input') for (const fn of ls.slice()) fn(ev); return true; }, setSelectionRange(a, c) { this.selectionStart = a; this.selectionEnd = c; } }; };
+    const waitBox = ({ src = CIT, typed = '', doc = DOC, drop = null, wire = false } = {}) => { const store = new Map(), clock = stepClock(), b = fresh(dwClass(src, store, clock, doc), ''); b._sessionId = 'sess-w'; b._element = { classList: { toggle() { } } };
+      b._updateSendModes = () => { }; b._endStopPending = () => { }; b._autoSize = () => { }; b._judgeHeldDraft = () => { }; b._unstashedEditText = () => null; b._draftTimer = null;   // what hideTyping, the listener and dispose call beside their own work
+      b._streamStatus = { innerHTML: '', hidden: true, classList: { add(c) { if (c === 'hidden') b._streamStatus.hidden = true; }, remove(c) { if (c === 'hidden') b._streamStatus.hidden = false; } }, querySelector: () => null };
+      if (wire) { b._textarea = typingBox(''); b._wireInput(); }
       b._sentAwaiting.set(DW_ID, { text: 'W words', attachments: [{ base64: 'PW' }] }); store.set('sess-w', 'W words'); b._pendingSend = { text: 'W words', storeBefore: null, msgId: DW_ID };
-      said.length = 0; b.setDisconnected(true); if (typed) b._textarea.value = typed;
+      said.length = 0; (drop || ((x) => x.setDisconnected(true)))(b, clock); if (typed) b._textarea.value = typed;
       const atDrop = { box: b._textarea.value, line: b._streamStatus.innerHTML.includes(WAIT_WORDS), said: said.map((x) => x[0]), store: store.get('sess-w') || null };
       return { b, store, clock, atDrop }; };
-    const resume = (b, { took = false, field = true } = {}) => { const v = Object.assign(new (HRT(CVT))(), { sessionId: 'sess-1', _chatInput: b, ws: { reopenedIds: () => new Set() }, _resetPending: false, _seqEpoch: 'e1', _lastSeq: 5, _normEpoch: 'e1', _seqPoisoned: false,
+    const resume = (b, { took = false, field = true, cvt = CVT } = {}) => { const v = Object.assign(new (HRT(cvt))(), { sessionId: 'sess-1', _chatInput: b, ws: { reopenedIds: () => new Set() }, _resetPending: false, _seqEpoch: 'e1', _lastSeq: 5, _normEpoch: 'e1', _seqPoisoned: false,
         _onOp() { }, applyStatus() { }, _applyLiveMeta() { }, _trace() { }, _onServerStreamLabel() { }, _hideTyping() { }, _giveActionsBack() { }, _giveRefusedBack: V.prototype._giveRefusedBack, _sayRefusedSend: V.prototype._sayRefusedSend });
       const frame = {}; v._nameDoubt(frame, 7); const hubS = {}; SB.takenAnswerOf(hubS, undefined, T0 - 600000); if (took) SB.noteTaken(hubS, DW_ID, T0 - 4000);
       v._applyHeldResume({ type: 'attached', sessionId: 'sess-1', attachId: 7, slab: 'held', replay: [], queue: [], opSeq: 6, normEpoch: 'e1', isStreaming: false, ...(field ? SB.takenAnswerOf(hubS, frame.awaiting, T0) : {}) }); };
@@ -1527,20 +1542,128 @@ say('— §9 the page\'s door');
     ok(aMute.box === 'W words' && aMute.said.length === 1 && /may not have been sent; the text was restored/.test(aMute.said[0]) && !aMute.line && J(aNoField) === J(aMute),
       `§9 r11634: WHERE THE HUB CANNOT SAY (another answer; an answer with no field) — today's road at that moment, once, with today's sentence (${J({ aMute, aNoField })})`);
     // (i) TEXT TYPED WHILE IT WAITS is never replaced: not taken — the words land IN FRONT of it (the refusal's rule, as today); the hub
-    // cannot say — the box is left alone and today's sentence says so (the rule for a box that holds text, as today)
+    // cannot say — 主开发 r11684 M2: the words land IN FRONT of it too (never nowhere), said
     const tNot = waitBox({ typed: 'my typing' }); resume(tNot.b); const tMute = waitBox({ typed: 'my typing' }); tMute.b.dropDoubt();
-    ok(tNot.b._textarea.value === 'W words\n\nmy typing' && tMute.b._textarea.value === 'my typing' && /the input already had text, so it was left alone/.test(said.map((x) => x[0]).join('|')),
-      `§9 r11634 (i): what the person types while it waits is never replaced — not taken: the words in front of it; the hub cannot say: left alone, said (${J({ not: tNot.b._textarea.value, mute: tMute.b._textarea.value })})`);
+    ok(tNot.b._textarea.value === 'W words\n\nmy typing' && tMute.b._textarea.value === 'W words\n\nmy typing' && /may not have been sent; it is back in the box, in front of what you typed since/.test(said.map((x) => x[0]).join('|')),
+      `§9 r11634 (i) + r11684 M2: what the person types while it waits is never replaced, and the words are never put nowhere — not taken: in front of it; the hub cannot say: in front of it, said (${J({ not: tNot.b._textarea.value, mute: tMute.b._textarea.value, said: said.map((x) => x[0]) })})`);
     // (iii) THE BOUND: 30 s of a DEAD socket, counted from its end on the clock that does not step, not counted while it is up
     const bound = (src) => { const s = waitBox({ src }); s.clock.advance(10000); s.b.setDisconnected(false); s.clock.advance(60000); const upFor60 = { box: s.b._textarea.value, waiting: !!s.b._wordWait };
       s.b.setDisconnected(true); s.clock.advance(19000); const at19 = { box: s.b._textarea.value, waiting: !!s.b._wordWait }; s.clock.advance(1000); return { upFor60, at19, at20: { box: s.b._textarea.value, waiting: !!s.b._wordWait } }; };
-    const bd = bound(CIT), bdRed = bound(anchored(CIT, "  _pauseWordWait() { const w = this._wordWait; if (!w || !w.timer) return; clearTimeout(w.timer); w.timer = null; w.left -= monoNow() - w.since; }", '  _pauseWordWait() { }', 'a bound that counts while the socket is up'));
+    const bd = bound(CIT), bdRed = bound(anchored(CIT, "    if (this._wordWait) { this._wordWait.dead = dead && this._disconnectedWhy !== 'reattach'; this._runWordWait(); }", '    if (this._wordWait) { this._wordWait.dead = true; this._runWordWait(); }', 'a bound that counts while the socket is up'));
     ok(J(bd) === J({ upFor60: { box: '', waiting: true }, at19: { box: '', waiting: true }, at20: { box: 'W words', waiting: false } }),
       `§9 r11634 (iii): the thirty seconds count only while the socket is DEAD — 10 s dead, a minute up (still waiting), dead again: today's road at 20 s more, not before (${J(bd)})`);
     ok(bdRed.upFor60.box === 'W words' && !bdRed.upFor60.waiting, `RED (a bound that counts while the socket is up): today's road ran while the socket was up and the resume could still answer (${J(bdRed)})`);
     // RED: THE RELEASE's ROAD AT THE DROP — the words back at once; a send the hub TOOK then stands in the box under «may not have been sent»
     const relTook = waitBox({ src: anchored(CIT, '      waitFor = () => this._waitForWord(sentId, text, pending);', '      waitFor = () => this._todaysRoad(sentId, text);', "the release's road at the drop") }); resume(relTook.b, { took: true });
     ok(relTook.atDrop.box === 'W words' && relTook.b._textarea.value === 'W words', `RED (the release's road at the drop): a send the hub TOOK is back in the box at the drop — a second press sends it twice (${J(relTook.atDrop)})`);
+    // 主开发 r11715 (found by box row 3115): SEVERAL SENDS GIVEN BACK AT ONE JUDGEMENT STAND IN THE BOX IN THE ORDER THEY WERE SENT, WHAT WAS
+    // TYPED SINCE LAST — three kept at one drop (the oldest two sent before the one that waits), typing in the box, the hub took none: the
+    // view's own judgement (lifted) gives them back by the refusal's road. RED (the release's order: oldest first, each in front): backwards
+    const IDA = `${T0 - 9000}-mfirst`, IDB = `${T0 - 7000}-msecond`;
+    const JUDGE_ONE = "ci.judgeLostSends({ queued, reopened: this.ws?.reopenedIds?.() || new Set(), named, taken: msg.taken, reachMs: msg.takenReachMs })";
+    const order = (cvt) => { const sx = waitBox({ typed: 'my typing', drop: (b) => { const w = b._sentAwaiting.get(DW_ID); b._sentAwaiting.clear(); b._sentAwaiting.set(IDA, { text: 'first', attachments: [] }); b._sentAwaiting.set(IDB, { text: 'second', attachments: [] }); b._sentAwaiting.set(DW_ID, w); b.setDisconnected(true); } });
+      resume(sx.b, { cvt }); return { box: sx.b._textarea.value, kept: [...sx.b._sentAwaiting.keys()].length, waiting: !!sx.b._wordWait }; };
+    const inOrder = order(CVT), backwards = order(anchored(CVT, `${JUDGE_ONE}.reverse())`, `${JUDGE_ONE})`, "the release's give-back order"));
+    ok(J(inOrder) === J({ box: 'first\n\nsecond\n\nW words\n\nmy typing', kept: 0, waiting: false }), `§9 r11715: three sends the hub took none of, given back at one judgement — the box reads them in the order they were sent, then what was typed (${J(inOrder)})`);
+    ok(backwards.box === 'W words\n\nsecond\n\nfirst\n\nmy typing', `RED (oldest first, each in front): the box reads them backwards (${J(backwards)})`);
+    // ── 主开发 r11684 (the dead-socket unit's SHORT round): M1–M4, S1, S4 — THROUGH THE VIEW's OWN HANDLERS where the page calls them ──
+    // THE VIEW, lifted: its drop handler (the constructor's _stateHandler, its own container), its _hideTyping, its reconnect road
+    // (_reconnectAttach → _reattach: the attach frame, the ladder, the 30 s safety, the answer's handler) and its held resume
+    // (_applyHeldResume → _judgeLostSends); stand-ins only for what draws elsewhere (the notice, the status, the catch-up)
+    const SHT = (cvt) => new Function('container', `return function () { ${sl(cvt, '    this._stateHandler = (connected) => {', '    this.ws.onStateChange(this._stateHandler);')} }`);
+    const RVT = (cvt, clock) => new Function('t', 'document', 'setTimeout', 'performance', 'pageSeen', 'attachIdSeq',
+      `return class { ${sl(cvt, '  _reconnectAttach() {', "  /** Apply a `slab:'held'` attach")} ${sl(cvt, '  _applyHeldResume(msg) {', '  /** The server cut this socket for this session')} ${sl(cvt, '  _hideTyping() {', '  /**\n   * Stop ticking and repaint')} }`)(T, DOC, clock.setTimeout, { now: clock.now }, () => false, 0);
+    const reView = (b, clock, cvt = CVT) => { const RV = RVT(cvt, clock); const v = Object.assign(new RV(), { sessionId: 'sess-1', _chatInput: b, app: null, _readOnly: false, _disposed: false, _suspended: false, _attachHold: null, _hasConnected: true,
+        _serverOpSeq: 5, _lastSeq: 5, _seqEpoch: 'e1', _normEpoch: 'e1', _seqPoisoned: false, _resetPending: false,
+        ws: { frames: [], hs: [], send(f) { this.frames.push(f); }, onGlobal(h) { this.hs.push(h); }, offGlobal(h) { this.hs = this.hs.filter((x) => x !== h); }, reopenedIds: () => new Set(), attachesInFlight: () => 0 },
+        _connNotice: { down() { }, up() { }, answered() { } }, _attachSlabHint() { return 'text'; }, _trace() { }, _clearAttachHold() { }, _applyLiveMeta() { }, applyStatus() { }, _onOp() { }, _onServerStreamLabel() { }, _freezeCollab() { },
+        _reattachCatchUp() { }, _armViewReset() { }, _fullViewReset() { }, _giveActionsBack() { }, _giveRefusedBack: V.prototype._giveRefusedBack, _sayRefusedSend: V.prototype._sayRefusedSend });
+      SHT(cvt)({ classList: { toggle() { } } }).call(v); return v; };
+    // the hub's answer to the view's own attach frame (the real noteTaken / takenAnswerOf over the ids THAT frame named), as the socket hands it
+    const reply = (v, took) => { const frame = v.ws.frames[v.ws.frames.length - 1]; const hubS = {}; SB.takenAnswerOf(hubS, undefined, T0 - 600000); if (took) SB.noteTaken(hubS, DW_ID, T0 - 4000);
+      const msg = { type: 'attached', sessionId: 'sess-1', attachId: frame.attachId, slab: 'held', replay: [], queue: [], opSeq: 6, normEpoch: 'e1', isStreaming: false, ...SB.takenAnswerOf(hubS, frame.awaiting, T0) };
+      v._lastAttachedAt = Date.now(); for (const h of v.ws.hs.slice()) h(msg); };
+    // M1: THE WAIT's LINE STANDS WHILE THE WAIT STANDS — the drop driven through the view's OWN handler (it tells the composer, then hides
+    // the typing line on its next line); the composer's real hideTyping and line; then what clears other lines (the goal's _clearPending,
+    // the view's _hideTyping again); gone only at the wait's end. RED (the unit's hideTyping): the line wiped at the drop
+    const m1 = (src) => { let v = null; const s = waitBox({ src, drop: (b, clock) => { v = reView(b, clock); v._stateHandler(false); } });
+      const afterHandler = s.atDrop.line && !s.b._streamStatus.hidden;
+      s.b._clearPending(); v._hideTyping(); const afterClears = s.b._streamStatus.innerHTML.includes(WAIT_WORDS) && !s.b._streamStatus.hidden;
+      s.b.dropDoubt(); return { afterHandler, afterClears, atEnd: s.b._streamStatus.innerHTML.includes(WAIT_WORDS) }; };
+    const m1ok = m1(CIT), m1red = m1(anchored(CIT, "    this._drawWordWait?.();   // 主开发 r11684 M1: a wait's line stands while the wait stands (the view's drop handler clears this line right after the drop)\n", '', "the unit's hideTyping"));
+    ok(J(m1ok) === J({ afterHandler: true, afterClears: true, atEnd: false }), `§9 r11684 M1: after the page's own drop handler has run the wait's line is on the screen («${WAIT_WORDS}»); the goal's clear and the view's hide leave it; it goes at the wait's end (${J(m1ok)})`);
+    ok(m1red.afterHandler === false, `RED (the unit's hideTyping): the view's handler wipes the line it was just told to draw — for the wait nothing says the words wait (${J(m1red)})`);
+    // M2: WHILE A WAIT STANDS THE STORE HOLDS THE WAITING WORDS, whatever the person types — the typing made through the box's real input
+    // event (the composer's own listener, its 300 ms autosave and the module's one draft writer, lifted) — and no end puts them nowhere
+    const typeIn = (sx, text) => { sx.b._textarea.value = text; sx.b._textarea.dispatchEvent(new Event('input', { bubbles: true })); sx.clock.advance(300); };
+    const m2 = (src, end) => { const sx = waitBox({ src, wire: true }); typeIn(sx, 'my typing'); const stored = sx.store.get('sess-w') || null; said.length = 0; end(sx);
+      const atEnd = { box: sx.b._textarea.value, store: sx.store.get('sess-w') || null, said: said.map((x) => x[0]) }; typeIn(sx, sx.b._textarea.value + '!');
+      return { stored, atEnd, box: sx.b._textarea.value, store: sx.store.get('sess-w') || null }; };
+    const NOT_WRAPPED = (text) => anchored(text, "const saveDraft = (kind, id, value) => storeDraft(kind, id, kind === 'chat' ? keepWaiting(id, value) : value);", 'const saveDraft = (kind, id, value) => storeDraft(kind, id, value);', 'the store writes the box alone');
+    const reload = m2(CIT, () => { }), reloadRed = m2(NOT_WRAPPED(CIT), () => { });
+    ok(reload.stored === 'W words\n\nmy typing', `§9 r11684 M2 (a): typed while it waits, through the box's own input event — what the store keeps (the value a reload loads) holds BOTH: the waiting words in front of the typing (${J(reload.stored)})`);
+    ok(reloadRed.stored === 'my typing', `RED (the store writes the box alone): the typing overwrote the only copy — a reload loads the typing alone (${J(reloadRed.stored)})`);
+    const mute = m2(CIT, (sx) => sx.b.dropDoubt()), muteRed = m2(anchored(CIT, "    const front = atWaitEnd && !!text && !!this._textarea && (!!this._textarea.value.trim() || !!this._editingQueueId || !!this._pendingEdit);", '    const front = false;', 'the box left alone at the end'), (sx) => sx.b.dropDoubt());
+    ok(mute.atEnd.box === 'W words\n\nmy typing' && mute.atEnd.store === 'W words\n\nmy typing' && mute.atEnd.said.length === 1 && /in front of what you typed since/.test(mute.atEnd.said[0]) && mute.store === 'W words\n\nmy typing!',
+      `§9 r11684 M2 (b): the hub cannot say — the words land IN FRONT of what was typed, said once; box and store hold both, and the next keystroke keeps them (${J(mute)})`);
+    ok(!/W words/.test(muteRed.box) && !/W words/.test(muteRed.store), `RED (the box left alone at the end): the next keystroke and the waiting words are nowhere — box ${J(muteRed.box)}, store ${J(muteRed.store)}`);
+    const took = m2(CIT, (sx) => resume(sx.b, { took: true })), tookRed = m2(anchored(CIT, "      if (head && typeof stored === 'string' && stored.startsWith(head)) saveDraft('chat', this._sessionId, stored.slice(head.length));\n      else this._clearSentPin(w.pending);", '      this._clearSentPin(w.pending);', 'the pin alone at a take'), (sx) => resume(sx.b, { took: true }));
+    ok(J(took.atEnd) === J({ box: 'my typing', store: 'my typing', said: [] }), `§9 r11684 M2 (c): TAKEN — exactly the waiting words leave the store, the typing stays in box and store, nothing said (${J(took.atEnd)})`);
+    ok(tookRed.atEnd.store === 'W words\n\nmy typing', `RED (the pin alone at a take): the store keeps the taken words in front of the typing — a reload shows them, one press sends twice (${J(tookRed.atEnd)})`);
+    // M3: THE BOUND COUNTS ONLY WHILE THE SOCKET IS REALLY DEAD — the drop and the reconnect driven through the view's own handler and its
+    // reconnect road. (1) an attach in flight longer than what was left of the bound gives nothing back, and its TAKEN answer clears the
+    // pin; (2) an attach that never answers ends the wait at the re-attach's own bound — its 30 s safety — by today's road
+    const m3 = (cvt, { took = null, dead = 25000, inFlight = 20000, after = 60000 } = {}) => { let v = null; const sx = waitBox({ drop: (b, clock) => { v = reView(b, clock, cvt); v._stateHandler(false); } });
+      sx.clock.advance(dead); v._stateHandler(true); const asked = v.ws.frames.length;
+      sx.clock.advance(inFlight); const during = { box: sx.b._textarea.value, waiting: !!sx.b._wordWait, said: said.length };
+      if (took !== null) reply(v, took); sx.clock.advance(after);
+      return { asked, during, box: sx.b._textarea.value, waiting: !!sx.b._wordWait, said: said.map((x) => x[0]), store: sx.store.get('sess-w') || null }; };
+    const TODAYS_REASON = anchored(CVT, "    if (keepDisabled && this._chatInput) this._chatInput.setDisconnected(true, this._attachHold ? 'attaching' : 'reattach');", "    if (keepDisabled && this._chatInput) this._chatInput.setDisconnected(true, this._attachHold ? 'attaching' : null);", "today's re-attach reason");
+    const inFlight = m3(CVT, { took: true }), inFlightRed = m3(TODAYS_REASON, { took: true });
+    ok(J(inFlight) === J({ asked: 1, during: { box: '', waiting: true, said: 0 }, box: '', waiting: false, said: [], store: null }),
+      `§9 r11684 M3 (1): 25 s dead, then the socket up and the view's re-attach in flight 20 s (5 s were left of the bound): nothing back; its answer says TAKEN — the pin cleared, nothing back, nothing said (${J(inFlight)})`);
+    ok(inFlightRed.during.box === 'W words' && inFlightRed.box === 'W words', `RED (today's re-attach reason: the socket up read as dead): the words came back 5 s into the attach, and its answer then said the hub took them — one press sends twice (${J(inFlightRed)})`);
+    const SAFETY_END = "      if (gen === this._reattachGen && !this._disconnected && !this._disposed && (this._lastAttachedAt || 0) < reattachAt) this._chatInput?.endWordWait?.();\n";
+    const never = m3(CVT, { dead: 5000, inFlight: 29900, after: 100 }), neverRed = m3(anchored(CVT, SAFETY_END, '', 'no end at the safety'), { dead: 5000, inFlight: 29900, after: 150000 });
+    ok(never.during.waiting && never.during.box === '' && !never.waiting && never.box === 'W words' && never.said.length === 1 && /the text was restored to the input/.test(never.said[0]),
+      `§9 r11684 M3 (2): an attach that never answers — still waiting 29.9 s into it; at the re-attach's own bound (its 30 s safety, the call before Send is given back) today's road, once (${J(never)})`);
+    ok(neverRed.waiting === true && neverRed.box === '', `RED (no end at the safety): a wait whose socket is up and whose attach never answers has no end at all — still waiting three minutes on (${J(neverRed)})`);
+    // M4: THE 30 s ARE SECONDS THE PAGE WAS AWAKE AND VISIBLE with a dead socket — by seams: the clock, the page's visible state.
+    // 25 s dead; then hidden a minute (or the page asleep a minute, visible: its timer fires late, at the wake); 6 s after the wake the
+    // socket is back and the hub took the send: nothing back
+    const visDoc = () => { const ls = new Map(); return { activeElement: null, visibilityState: 'visible', addEventListener(type, fn) { if (!ls.has(type)) ls.set(type, []); ls.get(type).push(fn); },
+      removeEventListener(type, fn) { ls.set(type, (ls.get(type) || []).filter((x) => x !== fn)); }, fire(type) { for (const fn of (ls.get(type) || []).slice()) fn({ type }); }, count: () => [...ls.values()].reduce((n, a) => n + a.length, 0) }; };
+    const m4 = (src, how) => { const doc = visDoc(); const sx = waitBox({ src, doc }); const c = sx.clock; c.advance(25000);
+      if (how === 'hidden') { doc.visibilityState = 'hidden'; doc.fire('visibilitychange'); c.advance(60000); doc.visibilityState = 'visible'; doc.fire('visibilitychange'); }
+      else { c.t += 60000; const due = c.q.filter((e) => e.at <= c.t); c.q = c.q.filter((e) => e.at > c.t); for (const e of due) e.fn(); }   // asleep: no timer ran; at the wake the due one fires late
+      c.advance(6000); const at6 = { box: sx.b._textarea.value, waiting: !!sx.b._wordWait };
+      sx.b.setDisconnected(false); resume(sx.b, { took: true });
+      return { at6, box: sx.b._textarea.value, said: said.length, listeners: doc.count() }; };
+    const M4_OK = J({ at6: { box: '', waiting: true }, box: '', said: 0, listeners: 0 });
+    const hid = m4(CIT, 'hidden'), slept = m4(CIT, 'slept');
+    ok(J(hid) === M4_OK && J(slept) === M4_OK, `§9 r11684 M4: a minute hidden, or a minute asleep with the page visible, is not counted, and the wake gives the socket its chance — 6 s after it the socket is back, the hub took the send: nothing back; no listener left (${J({ hid, slept })})`);
+    const hidRed = m4(anchored(CIT, "const pageAsleep = () => typeof document !== 'undefined' && !!document && document.visibilityState === 'hidden';", 'const pageAsleep = () => false;', 'hidden time counted'), 'hidden');
+    const graceRed = m4(anchored(CIT, '    if (!pageAsleep() && !w.timer) w.left = Math.max(w.left, WAKE_GRACE_MS);\n', '', 'no wake grace'), 'hidden');
+    const lateRed = m4(anchored(CIT, '    if (Math.max(monoNow() - w.since, Date.now() - w.wall) - w.left > LATE_MS || pageAsleep()) {', '    if (pageAsleep()) {', 'a late timer obeyed'), 'slept');
+    ok(hidRed.box === 'W words' && graceRed.box === 'W words' && graceRed.at6.box === 'W words' && lateRed.box === 'W words' && lateRed.at6.box === 'W words',
+      `RED (hidden time counted; no wake grace; a late timer obeyed): the words came back while hidden, 5 s after the wake, at the wake — before the socket's chance, and the hub had taken the send (${J({ hidRed, graceRed, lateRed })})`);
+    // S1: A CLOSED WINDOW ENDS ITS WAIT — the composer's own dispose (lifted), the person typing up to the close through the box's input
+    // event: no timer left, nothing written into the box, nothing said, no listener; the store keeps the words (the autosave still pending
+    // written with them in front). RED (a dispose that leaves the wait): the bound fires into a box that is gone, said
+    const s1 = (src) => { const doc = visDoc(); const sx = waitBox({ src, doc, wire: true }); sx.b._textarea.value = 'half'; sx.b._textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      sx.b.dispose(); sx.clock.advance(120000);
+      return { box: sx.b._textarea.value, said: said.length, store: sx.store.get('sess-w') || null, timers: sx.clock.q.length, listeners: doc.count(), waiting: !!sx.b._wordWait }; };
+    const s1ok = s1(CIT), s1red = s1(anchored(CIT, '    if (ww) { if (this._draftTimer) {', '    if (false) { if (this._draftTimer) {', 'a dispose that leaves the wait'));
+    ok(J(s1ok) === J({ box: 'half', said: 0, store: 'W words\n\nhalf', timers: 0, listeners: 0, waiting: false }), `§9 r11684 S1: a closed window ends its wait — no timer, nothing written into the box, no toast, no listener; the store keeps the words in front of what was typed (${J(s1ok)})`);
+    ok(s1red.said === 1 && s1red.box === 'W words\n\nhalf', `RED (a dispose that leaves the wait): thirty seconds on the bound writes the words into a box that is gone, and says so (${J(s1red)})`);
+    // S4: TWO WAITS — an older standing wait sent down today's road by a newer drop (through the page it forms only when Send is live while
+    // a wait stands: an older re-attach's safety giving the composer back under a newer cycle). The older: once, in the box, said; the
+    // newer waits, its line drawn, and the store keeps it in front of the older's words
+    const ID2 = `${T0 - 1000}-mnext`;
+    const s4 = (() => { const sx = waitBox(); sx.b.setDisconnected(false); sx.b._sentAwaiting.set(ID2, { text: 'N words', attachments: [] }); sx.b._pendingSend = { text: 'N words', storeBefore: null, msgId: ID2 }; said.length = 0;
+      sx.b.setDisconnected(true); return { box: sx.b._textarea.value, said: said.map((x) => x[0]), waitingFor: sx.b._wordWait ? sx.b._wordWait.id : null, line: sx.b._streamStatus.innerHTML.includes(WAIT_WORDS), store: sx.store.get('sess-w') || null }; })();
+    ok(s4.box === 'W words' && s4.said.length === 1 && /the text was restored to the input/.test(s4.said[0]) && s4.waitingFor === ID2 && s4.line && s4.store === 'N words\n\nW words',
+      `§9 r11684 S4: two waits — the older takes today's road at the newer drop, once, said; the newer waits under its line, the store keeping it in front of the older's words (${J(s4)})`);
     // THE EDIT CANCELLED after a stash: the refused words come back into the box with the person's draft (the edit's own cancel, lifted)
     const cancelLaw = (text) => { const C2 = new Function('saveDraft', 'landDraftPrepend', 'PUTBACK_SEP', 'document', 't', 'showToast', `return class { ${sl(text, '  putBack(text) {', '  setDisconnected(disconnected) {')} ${sl(text, '  _cancelQueueEdit({ silent = false, keepPics = false } = {}) {', '  /** Move a row one place by KEYBOARD')} }`)(() => { }, QPB.landDraftPrepend, QPB.PUTBACK_SEP, DOC, T, () => { });
       const b = fresh(C2, 'the queued text'); b._editingQueueId = 'q-1'; b._editDraftBefore = 'my draft'; b._renderQueue = () => { }; b._textarea.focus = () => { };
