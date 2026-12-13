@@ -60,13 +60,18 @@ console.log('(g) C1: the unsaved-sign-in warning is withdrawn only by a write th
   const eng = ENG.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => { }, log: quiet, userTodos });
   await eng.pass('fake-poll', { force: true });
   const unsaved = () => [...todos.values()].find((t) => /could not be saved to disk/.test(t.text || ''));
+  // 主开发 r11754: THE WRITER SETTLED BEFORE THE BLOCK. The block stands at the writer's OWN temporary name for adapters.json, and the
+  // forced pass's write of that file can still be in flight when the pass returns: under load the writer made that very name first
+  // (EEXIST at the mkdir, the UTC zone of run 26a32c055-20261213161849-both). So the block is made only once that write has landed
+  // (the process's writer, the one the engine's store writes through); the red still forms: every LATER write is refused while it stands
+  const settled = await SW.storeWriter().whenDurable([path.join(dir, 'adapters.json')]);
   const block = path.join(dir, `adapters.json.tmp-${process.pid}-w`);
   fs.mkdirSync(block);   // THE STORAGE FAILS: every write of adapters.json is refused (EISDIR) until it is removed
   fs.writeFileSync(ROT, 'rotated-g');   // the vendor rotates the refresh token at the next pass
   const p1 = await eng.pass('fake-poll');   // a TIMER pass: its sign-in check rotates the token
   const filed = unsaved();
   const liveEnc = (eng.store.adapters.live().adapters.find((x) => x.id === 'fake-poll').auth || {}).tokenEnc;
-  ok(!!filed && filed.status === 'open' && !!liveEnc, `(g1) the rotated sign-in's durable write FAILED ⇒ the For-you item is filed (the process keeps the new token in memory; the pass ${p1 && p1.ok ? 'went on' : 'failed'})`, { p1: p1 && { ok: p1.ok, why: p1.why }, filed: !!filed, liveEnc: !!liveEnc });
+  ok(gateOf(settled) && !!filed && filed.status === 'open' && !!liveEnc, `(g1) the rotated sign-in's durable write FAILED ⇒ the For-you item is filed (the process keeps the new token in memory; the pass ${p1 && p1.ok ? 'went on' : 'failed'})`, { p1: p1 && { ok: p1.ok, why: p1.why }, filed: !!filed, liveEnc: !!liveEnc });
   const p2 = await eng.pass('fake-poll');   // a TIMER pass (no discovery due) that SUCCEEDS on the in-memory token — its one update is the PACED stamp
   await sleep(300);
   const diskEnc1 = (((readJson(path.join(dir, 'adapters.json')) || {}).adapters || []).find((x) => x.id === 'fake-poll') || {}).auth;
