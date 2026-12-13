@@ -32,6 +32,17 @@ import * as MN from '../machine-name.js'; // the machine rename's follow (主开
 import * as MW from '../mount-error-words.js'; // B-af94: a mount's words BY CODE (the hub's one table) — worded here in the reader's language
 import { personChange } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { coalesce, singleFlight, patchLastRunRow, rowsByHost, noteLastRun, overlayLastRuns, slowNote, patchHostFace } from './mounts-live.js'; // B-a31a: the panel under a burst — a row patch, one refresh at a time
+/** the machine rename's last commit (主开发 r11586): a refused character NAMED in the person's language, its code beside it — the rule's own
+ *  names (src/machine-name.js CHAR_NAMES) are the server's English; each has its row here (test-host-rename pins the two tables equal) */
+function charWords(codes) {
+  const W = {
+    'U+200B': tr('a zero-width space'), 'U+200C': tr('a zero-width non-joiner'), 'U+200D': tr('a zero-width joiner, as inside an emoji'), 'U+FEFF': tr('a byte order mark'),
+    'U+00AD': tr('a soft hyphen'), 'U+200E': tr('a direction mark'), 'U+200F': tr('a direction mark'), 'U+202A': tr('a direction embedding'), 'U+202B': tr('a direction embedding'),
+    'U+202C': tr('a direction pop'), 'U+202D': tr('a direction override'), 'U+202E': tr('a direction override'), 'U+2066': tr('a direction isolate'), 'U+2067': tr('a direction isolate'),
+    'U+2068': tr('a direction isolate'), 'U+2069': tr('a direction isolate'),
+  };
+  return (Array.isArray(codes) ? codes : []).map((c) => (W[c] ? `${c} (${W[c]})` : c)).join(', ');
+}
 /** THE MACHINE RENAME's follows (主开发 r11541 G2 / G7, r11573 H2): a refusal of THE name rule (src/machine-name.js) in the person's words —
  *  the rename dialog and the Add machine dialog say the same */
 function nameRefusalWords(bad) {
@@ -39,7 +50,7 @@ function nameRefusalWords(bad) {
     'host-name-empty': tr('Give the machine a name'),
     'host-name-long': tr('A machine’s name is at most 60 characters'),
     'host-name-bad': tr('A machine’s name holds no control character'),
-    'host-name-hidden': tr('A machine’s name holds no character a person cannot see ({codes})', { codes: (bad.named || bad.codes || []).join(', ') }),
+    'host-name-hidden': tr('A machine’s name holds no character a person cannot see ({codes})', { codes: charWords(bad.codes) }),
     'host-name-path': tr('A machine’s name holds no slash, back slash or tilde'),
   })[bad && bad.code] || (bad && bad.words) || '';
 }

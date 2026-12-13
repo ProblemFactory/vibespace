@@ -12,6 +12,16 @@ export default {
   "A machine’s name holds no control character": "マシン名に制御文字は使えません",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
   "A machine’s name holds no character a person cannot see ({codes})": "マシン名に目に見えない文字は使えません（{codes}）",   // the machine rename's follow (lane nl-mounts, 主开发 r11541 G2 / G3 / G7)
   "A machine’s name holds no slash, back slash or tilde": "マシン名にスラッシュ、バックスラッシュ、チルダは使えません",   // the machine rename's follow (lane nl-mounts, 主开发 r11541 G2 / G3 / G7)
+  "a zero-width space": "ゼロ幅スペース",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a zero-width non-joiner": "ゼロ幅非接合子",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a zero-width joiner, as inside an emoji": "ゼロ幅接合子（絵文字の中など）",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a byte order mark": "バイト順マーク",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a soft hyphen": "ソフトハイフン",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a direction mark": "方向マーク",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a direction embedding": "方向埋め込み",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a direction pop": "方向ポップ",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a direction override": "方向上書き",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a direction isolate": "方向分離",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
   "“{name}” is a former name of “{machine}” — it becomes this machine’s name": "「{name}」は「{machine}」の以前の名前です — このマシンの名前になります",   // the machine rename's follow (lane nl-mounts, 主开发 r11541 G2 / G3 / G7)
   "Renamed to “{name}”": "「{name}」に名前を変更しました",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
   "pairing id {id}": "ペアリング ID {id}",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
