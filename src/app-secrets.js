@@ -97,7 +97,8 @@ function withMaster(dataDir, fn, { use } = {}) {
 // and reads again only when the epoch or an identity moves. THE ONE-ROW LOOKUP (appSecretRows) reads the kept rows; until a read
 // has landed (or while one ended on a store's error) it takes the release's synchronous road and its answer (Ask A — a named
 // limit). A store has no size bound (Ask B — a named limit: one store is opened and parsed whole in its turn).
-const KEPT = { dir: null, epoch: null, dirIdent: null, apps: null, stores: null, failed: null, reading: null };
+const KEPT = { dir: null, epoch: null, dirIdent: null, apps: null, stores: null, failed: null, reading: null, owed: null };
+const RETRY_FLOOR_MS = 30e3;   // r11719 M5: a kept error is read again at an ask once this has passed since its read (said in the kb)
 const keptDrop = () => { KEPT.dir = null; KEPT.epoch = null; KEPT.dirIdent = null; KEPT.apps = null; KEPT.stores = null; KEPT.failed = null; };   // the vault's drop
 const LOCKED = require('./key-file.js').VAULT_LOCKED;   // the vault's lock refusal: a read it ends keeps nothing
 const codeOf = (e) => String((e && (e.code || e.reason)) || 'error').slice(0, 60);   // = vault-contents' codeOf: the code the window shows
@@ -105,9 +106,11 @@ const providerOf = (dataDir) => { try { return require('./secret-box').vaultForD
 const epochOf = (v) => (v && typeof v.epoch === 'function' ? v.epoch() : null);
 const sealedOf = (dataDir, id) => path.join(dataDir, 'desktop-apps', id, 'portal', require('./desktop-apps').SECRETS_STORE_FILE);
 const identOf = (st) => (st ? `${st.size}:${st.mtimeMs}:${st.ino}` : null);
+/** r11719 M4: a base64 secret's decoded length from its own text's length — no buffer of the secret is made. */
+const encodedLength = (b64) => { const n = b64.length, pad = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0; return Math.max(0, Math.floor((n * 3) / 4) - pad); };
 const rowsOf = (id, items) => items.map((it, i) => ({
   entry: id, field: `item.${i}.${Number(it && it.created) || 0}`, kind: 'login', label: String((it && it.label) || `#${i + 1}`), detail: id,
-  createdAt: Number(it && it.created) ? Number(it.created) * 1000 : null, bytes: typeof (it && it.secret) === 'string' ? Buffer.from(it.secret, 'base64').length : null,
+  createdAt: Number(it && it.created) ? Number(it.created) * 1000 : null, size: typeof (it && it.secret) === 'string' ? require('./vault-size.js').sizeClassOf(encodedLength(it.secret)) : 'unknown',   // r11719 M4: the length CLASS, never the length
 }));
 function itemsFrom(raw, id, master) {
   const key = appKeyOf(master, id);
@@ -126,12 +129,15 @@ function keptOf(dataDir) {
 /** THE FIRST READ, off the loop and one store a turn → landed (true) | ended (false): by a lock or an epoch that moved — nothing
  *  kept; for another cause — that store's error kept by its code, the rest of the apps watched, not read (r11615 A). */
 async function readKept(dataDir, { next = () => new Promise((r) => setImmediate(r)) } = {}) {
-  const v = providerOf(dataDir), ep0 = epochOf(v);
+  const v = providerOf(dataDir), ep0 = epochOf(v), was = KEPT.failed && KEPT.dir === path.resolve(String(dataDir || '')) ? KEPT.failed.code : null;   // r11719 M5: the error a retry read began under
   if (v && typeof v.onDrop === 'function') v.onDrop(keptDrop);
   const fsp = fs.promises, base = path.join(dataDir, 'desktop-apps');
-  let dirSt = null, ids = [];
-  try { dirSt = await fsp.stat(base); ids = (await fsp.readdir(base, { withFileTypes: true })).filter((d) => d.isDirectory() && /^[\w.-]{1,120}$/.test(d.name)).map((d) => d.name); } catch { dirSt = null; ids = []; }
-  const apps = [], stores = []; let failed = null;
+  let dirSt = null, ids = [], failed = null;
+  // r11719 M2: NOT LISTED IS NEVER «NO APPS» — only «no such folder» is; a folder whose stat or listing fails for another cause is the
+  // store's error by its code, kept under the very identity the next ask's stat reads (this stat's own, or none when it failed)
+  try { dirSt = await fsp.stat(base); } catch (e) { dirSt = null; if (!(e && e.code === 'ENOENT')) failed = { code: codeOf(e) }; }
+  if (dirSt) { try { ids = (await fsp.readdir(base, { withFileTypes: true })).filter((d) => d.isDirectory() && /^[\w.-]{1,120}$/.test(d.name)).map((d) => d.name); } catch (e) { ids = []; if (!(e && e.code === 'ENOENT')) failed = { code: codeOf(e) }; } }
+  const apps = [], stores = [];
   for (const id of ids) {
     let ident = null; try { ident = identOf(await fsp.stat(sealedOf(dataDir, id))); } catch { ident = null; }   // no store: none (the release's existsSync said «not held» too)
     apps.push({ id, ident });   // EVERY app folder, with or without a store (r11615 B)
@@ -139,29 +145,44 @@ async function readKept(dataDir, { next = () => new Promise((r) => setImmediate(
     let raw = null;
     try { raw = await fsp.readFile(sealedOf(dataDir, id), 'utf8'); } catch (e) { if (!(e && e.code === 'ENOENT')) failed = { code: codeOf(e) }; continue; }   // gone between: its identity moved (read again at the next ask)
     await next();   // ONE STORE A TURN
-    if (epochOf(v) !== ep0) return false;   // a lock (or an unlock) between two turns: the read ends, nothing kept
+    if (epochOf(v) !== ep0) return 'moved';   // a lock (or an unlock) between two turns: the read ends, nothing kept
     let items = null;
     try { items = withMaster(dataDir, (master) => itemsFrom(raw, id, master), { use: false }); }   // the vault's door asked again this turn
-    catch (e) { if ((e && e.code === LOCKED) || epochOf(v) !== ep0) return false; failed = { code: codeOf(e) }; continue; }   // a refusal for another cause, a store that cannot be opened: its error (r11615 A)
+    catch (e) { if ((e && e.code === LOCKED) || epochOf(v) !== ep0) return 'moved'; failed = { code: codeOf(e) }; continue; }   // a refusal for another cause, a store that cannot be opened: its error (r11615 A)
     stores.push({ id, rows: rowsOf(id, items) });
   }
-  if (epochOf(v) !== ep0) return false;
-  KEPT.dir = path.resolve(dataDir); KEPT.epoch = ep0; KEPT.dirIdent = identOf(dirSt); KEPT.apps = apps; KEPT.stores = failed ? null : stores; KEPT.failed = failed;
-  if (v && typeof v.contentsChanged === 'function') v.contentsChanged();   // the window reads again: the kept rows (or the store's error)
-  return !failed;
+  if (epochOf(v) !== ep0) return 'moved';   // the check AT THE WRITE: nothing read before a lock is kept after it
+  KEPT.dir = path.resolve(dataDir); KEPT.epoch = ep0; KEPT.dirIdent = identOf(dirSt); KEPT.apps = apps; KEPT.stores = failed ? null : stores; KEPT.failed = failed ? { ...failed, at: Date.now() } : null;
+  if (!(failed && was === failed.code) && v && typeof v.contentsChanged === 'function') v.contentsChanged();   // the window reads again; r11719 M5: a read that lands the SAME error tells nobody (no loop)
+  return failed ? 'failed' : 'landed';
+}
+/** ONE read in flight (V5). r11719 M3: a read that ended with nothing kept under a moved epoch is followed by the read a newer ask
+ *  is owed (the ask that came after an unlock found this read in flight and was answered «reading»): never «reading» with no read. */
+function startRead(dataDir) {
+  const ep = epochOf(providerOf(dataDir));
+  KEPT.owed = null;
+  KEPT.reading = readKept(dataDir).catch(() => false).then((r) => {
+    KEPT.reading = null;
+    if (r === 'moved' && KEPT.owed !== null && KEPT.owed !== ep && KEPT.owed === epochOf(providerOf(dataDir))) startRead(dataDir);
+  });
 }
 /** THE LISTING (the Vault window's): the kept rows; a read that ended on a store's error, that error by its code (thrown, as the
  *  release's was); else {reading: true} while the first read runs (one in flight; it starts here). */
 function appSecretListing({ dataDir } = {}) {
   const k = keptOf(dataDir);
-  if (k && k.failed) throw Object.assign(new Error(`the app logins could not be read (${k.failed.code})`), { code: k.failed.code });
+  if (k && k.failed) {
+    if (!KEPT.reading && Date.now() - (k.failed.at || 0) >= RETRY_FLOOR_MS) startRead(dataDir);   // r11719 M5: read again once the floor has passed — one read in flight
+    throw Object.assign(new Error(`the app logins could not be read (${k.failed.code})`), { code: k.failed.code });
+  }
   if (k) return { rows: k.rows };
-  if (!KEPT.reading) KEPT.reading = readKept(dataDir).catch(() => false).finally(() => { KEPT.reading = null; });
+  if (KEPT.reading) KEPT.owed = epochOf(providerOf(dataDir));   // r11719 M3: this ask is owed a read of its epoch
+  else startRead(dataDir);
   return { rows: [], reading: true };
 }
 /** THE ONE-ROW LOOKUP's rows (vault-run-door rowOf): the kept rows; before a read has landed, or while one ended on a store's
  *  error, the release's road and its answer. */
 function appSecretRows({ dataDir } = {}) {
+  if (KEPT.failed && KEPT.dir === path.resolve(String(dataDir || ''))) return releaseRows({ dataDir });   // r11719 M5: while an error is kept, straight to the release's road
   const k = keptOf(dataDir);
   if (k && k.rows) return k.rows;
   return releaseRows({ dataDir });

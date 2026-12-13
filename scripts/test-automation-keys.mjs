@@ -1431,7 +1431,7 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
   const HELD_LINE = "const heldAuto = g.id === 'automation' && !!(st.auto && st.auto.held);";
   ok(gateOf(VW.includes(HELD_LINE)) && gateOf(VW.includes("if (!g.rows.length && !heldAuto && (st.purpose === 'all' || filtered)) continue;")) 
     && gateOf(VW.includes("want.push(emptyEl([familyHeldWords('automation_unread'), more].filter(Boolean).join(' '), `held-${g.id}`));"))
-    && gateOf(VW.includes("if (!g.rows.length) { if (!heldAuto) want.push(emptyEl(t('Nothing stored here'), `empty-${g.id}`)); continue; }"))
+    && gateOf(VW.includes("if (!g.rows.length) { if (!heldAuto && !g.reading) want.push(emptyEl(t('Nothing stored here'), `empty-${g.id}`)); continue; }"))   // lane hub-loop-stalls (主开发 r11719 M1): a group whose store is being read draws no «Nothing stored here» either; the held automation group's law unchanged
     && verdictOf(/grants\\\.json\$\/\.test\(f\) \? t\('The key grants are read once, when VibeSpace starts: mend that list by hand, then restart VibeSpace/.test(VW)),
     'r3074 THE PAGE SAYS IT (the automation store\'s next touch (1)(2)): the automation group is drawn while its list is held (even in the «all» view), the hold said WHENEVER its mark is set (above its rows too) in the ONE table\'s words, the key grants\' restart said by the door — never «Nothing stored here», never a data/ path, never «restore a copy»');
 }

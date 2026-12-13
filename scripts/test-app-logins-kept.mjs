@@ -20,11 +20,18 @@
 //      reads again (r11615 A) — RED each: a copy whose read ends with nothing kept
 //   ⑬ A STORE THAT APPEARS AFTER THE READ (an app's first login): the next lookup and the next listing hold it (r11615 B) — RED a
 //      copy that watches only the stores it read
+//   THE FULL ROUND's FOLLOW (主开发 r11719): ⑭ M1 the window while a store reads (no «nothing stored», no count a number) · ⑮ M2
+//   an apps folder that cannot be listed (its code, never «no apps», no read at every ask) · ⑯ M3 a lock and an unlock while the
+//   first read waits (the newer ask's read runs, the rows land) · ⑰ M4 the kept row holds the length CLASS · ⑱ M5 a kept error
+//   read again after its floor, the same error telling nobody, the lookup straight to the release's road · ⑲ T1 the check at the
+//   write · ⑳ T4 the identity before the bytes, the real writer's rename, this hub's own forget; ⑤ reads its scene and gets its
+//   red (T1); ⑧ counts every spelling of the option (T2) and plants a second drop registrant (T3) — each with its red
 // Run: node scripts/test-app-logins-kept.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { scratch } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
@@ -149,16 +156,32 @@ try {
     w.eng.lock('shutdown', { quiet: true });
     ok(AS._kept.stores !== null, 'RED (the drop on the lock hooks): a quiet lock leaves the kept rows standing');
   }
-  console.log('⑤ A LOCK MID-READ — the read ends, nothing kept, the listing answers locked');
+  console.log('⑤ A LOCK MID-READ — the read ends, nothing kept, the listing answers locked (its scene read first: a store decrypted, none landed)');
   {
-    const AS = freshAS('mid');
-    const w = await world('mid', { apps: 4, items: 2, AS });
-    w.AS.appSecretListing({ dataDir: w.d });
-    await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
-    w.eng.lock('door');
-    const ended = await until(() => !w.AS._kept.reading, 30000);
-    const inv = w.vc.list();
-    ok(ended === true && w.AS._kept.stores === null && inv.state === 'locked' && (inv.rows || []).length === 0, `a lock between two turns: the read ends (${ended}), nothing kept, the window answers locked (${inv.state})`);
+    // the read held at its SECOND store's file (a gate), so the lock (and the unlock) fall between two of its turns, every time
+    const scene = async (tag, src, unlock) => {
+      const AS = freshAS(tag, src);
+      const w = await world(tag, { apps: 4, items: 2, AS });
+      const rf0 = fs.promises.readFile; let n = 0, release = () => {}, waited = false; const gate = new Promise((r) => { release = r; });
+      fs.promises.readFile = async function (p, ...a) { if (typeof p === 'string' && p.endsWith(path.join('portal', DA.SECRETS_STORE_FILE)) && ++n === 2) { waited = true; await gate; } return rf0.call(this, p, ...a); };
+      COUNT.n = 0; COUNT.per = new Map(); COUNT.on = true;
+      try {
+        w.AS.appSecretListing({ dataDir: w.d });
+        const formed = await until(() => waited, 30000) === true && COUNT.n >= 1 && w.AS._kept.stores === null;   // a store decrypted, nothing landed
+        const before = COUNT.n;
+        w.eng.lock('door');
+        if (unlock) await w.eng.unlock(PW);
+        release();
+        const ended = await until(() => !w.AS._kept.reading, 30000);
+        return { formed, ended: ended === true, after: COUNT.n - before, kept: w.AS._kept.stores !== null, state: w.vc.list().state };
+      } finally { COUNT.on = false; release(); fs.promises.readFile = rf0; }
+    };
+    const s = await scene('mid', AS_SRC, false);
+    ok(s.formed && s.ended && !s.kept && s.state === 'locked', `a lock between two turns (its scene formed): the read ends, nothing kept, the window answers locked (${s.state})`, s);
+    const u = await scene('mid-unlock', AS_SRC, true);
+    ok(u.formed && u.ended && !u.kept && u.after === 0, `a lock AND an unlock between two turns: the read ends at its next turn — no store decrypted under the new unlock (${u.after}), nothing kept`, u);
+    const r = await scene('mid-red', editAnchor(AS_SRC, "    if (epochOf(v) !== ep0) return 'moved';   // a lock (or an unlock) between two turns: the read ends, nothing kept\n", '', 'src/app-secrets.js'), true);
+    ok(r.formed && r.after >= 1, `RED (no check at the turn): the read begun before the lock decrypts on under the new unlock (${r.after} stores)`, r);
   }
   console.log('⑥ RED — the door without its one condition notes the listing as a use');
   {
@@ -196,15 +219,34 @@ try {
     const files = [];
     const walk = (dir) => { for (const e of fs.readdirSync(path.join(REPO, dir), { withFileTypes: true })) { const rel = dir + '/' + e.name; if (e.isDirectory()) { if (e.name !== 'node_modules') walk(rel); } else if (/\.(c|m)?js$/.test(e.name)) files.push(rel); } };
     walk('src'); files.push('server.js');
-    const noNote = (src) => (String(src).match(/[,(]\s*\{ use: false \}\s*\)/g) || []).length;   // a CALL handed { use: false } (a passthrough's spread is not a caller)
-    const hits = files.map((f) => [f, noNote(read(f))]).filter(([, n]) => n > 0);
+    // r11719 T2: EVERY SPELLING of the option across the product — the key «use: false» in any object, spaced or not, on a code line:
+    // each such line is the ONE caller (the listing's read), a named pass-through, or a named field of another object that never
+    // reaches the vault's door; any other line is a second caller, by name
+    const COMMENT = /^\s*(\/\/|\*|\/\*)/, USE = /\buse\s*:\s*false\b/;
+    const useLines = (src) => String(src).split('\n').map((l) => l.replace(/\s\/\/.*$/, '')).filter((l) => !COMMENT.test(l) && USE.test(l));
+    const NAMED = [
+      ['src/app-secrets.js', /withMaster\(dataDir, \(master\) => itemsFrom\(raw, id, master\), \{ use: false \}\)/, "THE caller: the listing's read (readKept)"],
+      ['src/app-secrets.js', /SB\.lawfulKey\(keyFile, \{ hasCiphertext: .*\.\.\.\(use === false \? \{ use: false \} : \{\}\) \}\)/, 'a pass-through: appSecretsMaster to lawfulKey'],
+      ['src/app-secrets.js', /appSecretsMaster\(\{ dataDir, \.\.\.\(use === false \? \{ use: false \} : \{\}\) \}\)/, 'a pass-through: withMaster to appSecretsMaster'],
+      ['src/secret-box.js', /v\.keyFor\(path\.basename\(keyFile\), \{ keyFile, raw, hasCiphertext, legacy, \.\.\.\(use === false \? \{ use: false \} : \{\}\) \}\)/, "a pass-through: lawfulKey to the vault's door"],
+      ['src/engine-kernel.js', /const no = \(why, extra = \{\}\) => \(\{ use: false, /, "not the option: a kernel verdict's own field"],
+      ['src/exit-reach.js', /const changed = \{ use: false, run: false \};/, "not the option: exit-reach's own change marks"],
+      ['src/server/engine-distribution.js', /off = \{ \.\.\.road, use: false, host: null \}/, "not the option: a distribution road's own field"],
+    ];
+    const census = (pairs) => {
+      const unnamed = [], hits = new Map(NAMED.map((n) => [n[2], 0]));
+      for (const [f, src] of pairs) for (const l of useLines(src)) { const n = NAMED.find(([nf, re]) => nf === f && re.test(l)); if (n) hits.set(n[2], hits.get(n[2]) + 1); else unnamed.push(`${f}: ${l.trim().slice(0, 90)}`); }
+      return { unnamed, hits };
+    };
     const asSrc = read('src/app-secrets.js');
-    const listingRoad = /withMaster\(dataDir, \(master\) => itemsFrom\(raw, id, master\), \{ use: false \}\)/.test(asSrc);
-    ok(hits.length === 1 && hits[0][0] === 'src/app-secrets.js' && listingRoad, `THE READ WITHOUT A NOTE HAS ONE CALLER — the app logins' listing (${hits.map(([f, n]) => f + ' ×' + n).join(', ')})`);
-    const planted = noNote(read('src/server/vault-run-door.js') + "\nconst x = SB.lawfulKey(f, { use: false });\n");
-    ok(planted === 1, `RED (a second caller planted): the census counts it (${planted})`);
+    const c = census(files.map((f) => [f, read(f)]));
+    ok(c.unnamed.length === 0 && [...c.hits.values()].every((n) => n === 1), `THE READ WITHOUT A NOTE HAS ONE CALLER — every spelling of the option read: ${[...c.hits].map(([w, n]) => `${w} ×${n}`).join('; ')}${c.unnamed.length ? ' — UNNAMED: ' + c.unnamed.join(' | ') : ''}`);
+    const planted = census([...files.map((f) => [f, read(f)]), ['src/server/vault-run-door.js', read('src/server/vault-run-door.js') + "\nconst x = SB.lawfulKey(f, {use:false});\n"]]);
+    ok(planted.unnamed.length === 1 && /vault-run-door/.test(planted.unnamed[0]), `RED (a second caller planted in another spelling, «{use:false}»): the census names it (${planted.unnamed.join(' | ')})`);
     const drops = files.filter((f) => /\.onDrop\(/.test(read(f)));
     ok(drops.length === 1 && drops[0] === 'src/app-secrets.js', `who registers a drop: ${drops.join(', ')} (one)`);
+    const plantedDrops = [...files.map((f) => [f, read(f)]), ['src/zz-planted.js', 'vault.onDrop(() => {});\n']].filter(([, s]) => /\.onDrop\(/.test(s)).length;
+    ok(plantedDrops === 2, `RED (r11719 T3: a second registrant planted): the drop census counts it (${plantedDrops})`);
     // outside the module: a file that requires src/app-secrets.js and names its `_kept` (other modules' own `_kept` fields are not it)
     const readsKept = (src) => /require\([^)]*app-secrets(?:\.js)?['"]\)/.test(src) && /\._kept\b/.test(src);
     const keptReaders = (asSrc.match(/(?<!function )keptOf\(dataDir\)/g) || []).length, keptExport = files.filter((f) => f !== 'src/app-secrets.js' && readsKept(read(f)));
@@ -213,7 +255,7 @@ try {
   }
   console.log('⑪ ⑫ A STORE THAT CANNOT BE OPENED — its error by its code, as the release answered; never «reading», no read at every ask (r11615 A)');
   {
-    const RED_SRC = editAnchor(AS_SRC, "    catch (e) { if ((e && e.code === LOCKED) || epochOf(v) !== ep0) return false; failed = { code: codeOf(e) }; continue; }", "    catch { return false; }", 'src/app-secrets.js');   // bca6400fd: the read ends, nothing kept
+    const RED_SRC = editAnchor(AS_SRC, "    catch (e) { if ((e && e.code === LOCKED) || epochOf(v) !== ep0) return 'moved'; failed = { code: codeOf(e) }; continue; }", "    catch { return 'moved'; }", 'src/app-secrets.js');   // bca6400fd: the read ends, nothing kept
     const SEALED = (d, id) => path.join(d, 'desktop-apps', id, 'portal', DA.SECRETS_STORE_FILE);
     // a scene: the cause set, the read run to its end, then two more asks; what the listing and the window answered
     const scene = async (tag, src, cause) => {
@@ -269,6 +311,181 @@ try {
     ok(s.read0 === true && s.before === 4 && s.look && s.list, `an app with no store at the read seals its first login: the next one-row lookup holds it (${s.look}) and the next listing does (${s.list})`, s);
     const r = await scene('appears-red', RED_SRC);
     ok(r.read0 === true && !r.look && !r.list, `RED (only the stores read are watched): the new login is in neither the lookup (${r.look}) nor the listing (${r.list})`, r);
+  }
+  console.log('⑭ r11719 M1 — WHILE A STORE IS BEING READ no place of the window says nothing is stored, no count of it is a number');
+  {
+    const VI = require(path.join(REPO, 'src/vault-inventory.js'));
+    const rows = [];
+    const vr = VI.viewOf(rows, { purpose: 'app-logins', reading: ['app-secrets'] }), g = vr.groups.find((x) => x.id === 'app-logins');
+    ok(!!g && g.reading === true && g.rows.length === 0 && vr.counts['app-logins'] === null && vr.counts.all === null,
+      `the purpose view «App logins» while its store reads: the group says reading (${g && g.reading}), its count and All's are no number (${vr.counts['app-logins']}, ${vr.counts.all})`, vr.counts);
+    const quiet = VI.viewOf(rows, { purpose: 'app-logins' });
+    ok(quiet.counts['app-logins'] === 0 && !quiet.groups.find((x) => x.id === 'app-logins').reading, 'no store reading: the counts are numbers, no group says reading (the view as before)');
+    const VIR = M.load('src/vault-inventory.js', editAnchor(read('src/vault-inventory.js'), '  const readingP = new Set((reading || []).flatMap((s) => purposesOfStore(s)));', '  const readingP = new Set();', 'src/vault-inventory.js'), 'reading-blind');
+    const red = VIR.viewOf(rows, { purpose: 'app-logins', reading: ['app-secrets'] });
+    ok(red.counts['app-logins'] === 0 && !red.groups.find((x) => x.id === 'app-logins').reading, `RED (e69cf0d56's draw): the group counts 0 and says nothing of its read (${red.counts['app-logins']})`);
+    const vw = read('src/lib/vault-window.js');
+    ok(/h\.n\.textContent = g\.reading \? '…' : String\(g\.rows\.length\);/.test(vw) && /if \(!heldAuto && !g\.reading\) want\.push\(emptyEl\(t\('Nothing stored here'\)/.test(vw) && /counts\[id\] === null \? '…' : String\(counts\[id\] \|\| 0\)/.test(vw) && /reading: \(d\.stores \|\| \[\]\)\.filter\(\(s\) => s && s\.reading\)\.map\(\(s\) => s\.store\)/.test(vw),
+      'the window draws it: the head\'s count and the rail\'s say «…», no «Nothing stored here» under a group that reads, the stores that read handed to the view');
+  }
+  console.log('⑮ r11719 M2 — AN APPS FOLDER THAT STANDS AND CANNOT BE LISTED is its error by its code, never «no apps», and is not read again at every ask');
+  {
+    const scene = async (tag, src) => {
+      const AS = freshAS(tag, src);
+      const w = await world(tag, { apps: 2, items: 2, AS });
+      const base = path.join(w.d, 'desktop-apps'), rd0 = fs.promises.readdir; let lists = 0;
+      fs.promises.readdir = async function (p, ...a) { if (p === base) { lists++; throw Object.assign(new Error('EACCES: a stand-in'), { code: 'EACCES' }); } return rd0.call(this, p, ...a); };
+      try {
+        const asks = [];
+        for (let k = 0; k < 5; k++) { let r = null, code = null; try { r = AS.appSecretListing({ dataDir: w.d }); } catch (e) { code = e.code; } asks.push(code || (r && r.reading ? 'reading' : 'rows')); await until(() => !AS._kept.reading, 30000); }
+        return { lists, asks };
+      } finally { fs.promises.readdir = rd0; }
+    };
+    const s = await scene('unlisted', AS_SRC);
+    ok(s.lists === 1 && s.asks[0] === 'reading' && s.asks.slice(1).every((a) => a === 'EACCES'), `five asks: one listing tried (${s.lists}); the asks after it answered by its code (${s.asks.join(', ')}), never «no apps», never read again`, s);
+    const RED = editAnchor(AS_SRC, "  try { dirSt = await fsp.stat(base); } catch (e) { dirSt = null; if (!(e && e.code === 'ENOENT')) failed = { code: codeOf(e) }; }\n  if (dirSt) { try { ids = (await fsp.readdir(base, { withFileTypes: true })).filter((d) => d.isDirectory() && /^[\\w.-]{1,120}$/.test(d.name)).map((d) => d.name); } catch (e) { ids = []; if (!(e && e.code === 'ENOENT')) failed = { code: codeOf(e) }; } }\n",
+      "  try { dirSt = await fsp.stat(base); ids = (await fsp.readdir(base, { withFileTypes: true })).filter((d) => d.isDirectory() && /^[\\w.-]{1,120}$/.test(d.name)).map((d) => d.name); } catch { dirSt = null; ids = []; }\n", 'src/app-secrets.js');
+    const r = await scene('unlisted-red', RED);
+    ok(r.lists >= 5 && r.asks.every((a) => a === 'reading'), `RED (e69cf0d56's read): «no apps» kept under no identity, the next ask drops it — read again at every ask (${r.lists} listings, ${r.asks.join(', ')})`, r);
+  }
+  console.log('⑯ r11719 M3 — A LOCK AND AN UNLOCK WHILE THE FIRST READ WAITS ON ITS FILE: the ask after the unlock gets its read, the rows land');
+  {
+    const scene = async (tag, src, bound) => {
+      const AS = freshAS(tag, src);
+      const w = await world(tag, { apps: 2, items: 2, AS });
+      const f0 = path.join(w.d, 'desktop-apps', 'app0', 'portal', DA.SECRETS_STORE_FILE), rf0 = fs.promises.readFile;
+      let release = () => {}, waited = false; const gate = new Promise((r) => { release = r; });
+      fs.promises.readFile = async function (p, ...a) { if (p === f0 && !waited) { waited = true; await gate; } return rf0.call(this, p, ...a); };
+      try {
+        AS.appSecretListing({ dataDir: w.d });
+        const formed = await until(() => waited, 30000);   // its scene: the first read waits on app0's file
+        w.eng.lock('door'); await w.eng.unlock(PW);
+        const asked = AS.appSecretListing({ dataDir: w.d });
+        release();
+        const landed = await until(() => !!AS._kept.stores, bound);
+        return { formed: formed === true, askedReading: asked.reading === true, landed: landed === true, rows: (AS._kept.stores || []).flatMap((x) => x.rows).length };
+      } finally { release(); fs.promises.readFile = rf0; }
+    };
+    const s = await scene('owed', AS_SRC, 30000);
+    ok(s.formed && s.askedReading && s.landed && s.rows === 4, `the read that waited ended under a moved epoch; the ask after the unlock (answered «reading») got its own read: ${s.rows} rows landed`, s);
+    const RED = editAnchor(AS_SRC, "    if (r === 'moved' && KEPT.owed !== null && KEPT.owed !== ep && KEPT.owed === epochOf(providerOf(dataDir))) startRead(dataDir);\n", '', 'src/app-secrets.js');
+    const r = await scene('owed-red', RED, 1500);
+    ok(r.formed && r.askedReading && !r.landed, 'RED (no read owed to the newer ask): its scene formed, and the window is left on «reading» with no read running', r);
+  }
+  console.log('⑰ r11719 M4 — THE KEPT ROW HOLDS THE LENGTH CLASS, never the length');
+  {
+    const AS = freshAS('class');
+    const w = await world('class', { apps: 1, items: 3, AS });
+    AS.appSecretListing({ dataDir: w.d }); await landed(AS);
+    const kept = AS._kept.stores.flatMap((x) => x.rows), VI = require(path.join(REPO, 'src/vault-inventory.js'));
+    const want = w.itemsOf('app0', 3).map((it) => VI.sizeClassOf(Buffer.from(it.secret, 'base64').length));
+    ok(kept.length === 3 && kept.every((r, i) => r.size === want[i] && !('bytes' in r)), `the kept rows: a class each (${kept.map((r) => r.size).join(', ')}), no length kept`, kept.map((r) => ({ size: r.size, bytes: r.bytes })));
+    const inv = (w.vc.list().rows || []).filter((r) => r.store === 'app-secrets');
+    ok(inv.length === 3 && inv.every((r) => r.size === 'short'), `the window's rows keep their class (${inv.map((r) => r.size).join(', ')})`);
+    const ASR = freshAS('class-red', editAnchor(AS_SRC, "size: typeof (it && it.secret) === 'string' ? require('./vault-size.js').sizeClassOf(encodedLength(it.secret)) : 'unknown',", "bytes: typeof (it && it.secret) === 'string' ? Buffer.from(it.secret, 'base64').length : null,", 'src/app-secrets.js'));
+    const w2 = await world('class-red', { apps: 1, items: 3, AS: ASR });
+    ASR.appSecretListing({ dataDir: w2.d }); await landed(ASR);
+    ok(ASR._kept.stores.flatMap((x) => x.rows).every((r) => typeof r.bytes === 'number'), 'RED (e69cf0d56\'s row): the exact length of each secret kept until the lock');
+  }
+  console.log('⑱ r11719 M5 — A KEPT ERROR IS READ AGAIN ONCE ITS FLOOR HAS PASSED; THE SAME ERROR AGAIN TELLS NOBODY; THE LOOKUP GOES STRAIGHT TO THE RELEASE\'S ROAD');
+  {
+    const scene = async (tag, src, bound = 30000) => {
+      const AS = freshAS(tag, src);
+      const w = await world(tag, { apps: 2, items: 2, AS });
+      const pv = SB.vaultForDir(w.d), cc0 = pv.contentsChanged, base = path.join(w.d, 'desktop-apps'), st0 = fs.promises.stat, ss0 = fs.statSync, lk0 = SB.lawfulKey;
+      let notices = 0, reads = 0, stats = 0;
+      pv.contentsChanged = (...a) => { notices++; return cc0.apply(pv, a); };
+      fs.promises.stat = async function (p, ...a) { if (p === base) reads++; return st0.call(this, p, ...a); };
+      SB.lawfulKey = () => ({ ok: false, code: 'key-malformed' });   // a cause that moves no identity
+      const ask = () => { try { AS.appSecretListing({ dataDir: w.d }); } catch { } };
+      try {
+        ask(); await until(() => !AS._kept.reading, 30000);
+        const kept = (AS._kept.failed || {}).code, n0 = notices, r0 = reads;
+        ask(); await until(() => !AS._kept.reading, 30000);
+        const inFloor = reads - r0;   // inside the floor: no read
+        fs.statSync = function (p, ...a) { if (typeof p === 'string' && p.startsWith(base)) stats++; return ss0.call(this, p, ...a); };
+        try { AS.appSecretRows({ dataDir: w.d }); } catch { }
+        fs.statSync = ss0;
+        AS._kept.failed.at = 0;   // the floor passed (its time moved back by the leg)
+        ask(); await until(() => !AS._kept.reading, 30000);
+        const same = { reads: reads - r0 - inFloor, notices: notices - n0 };
+        SB.lawfulKey = lk0; AS._kept.failed.at = 0;   // the cause cured, the floor passed
+        ask(); const landedRows = await until(() => !!AS._kept.stores, bound);
+        return { kept, inFloor, lookupStats: stats, same, landed: landedRows === true };
+      } finally { SB.lawfulKey = lk0; pv.contentsChanged = cc0; fs.promises.stat = st0; fs.statSync = ss0; }
+    };
+    const s = await scene('floor', AS_SRC);
+    ok(s.kept === 'key-malformed' && s.inFloor === 0 && s.same.reads === 1 && s.same.notices === 0 && s.landed && s.lookupStats === 0,
+      `the error kept (${s.kept}): no read inside its floor (${s.inFloor}); the floor passed, the same error: ONE read, NO notice (${s.same.reads}, ${s.same.notices}); the cause cured: the next ask's read landed the rows; the lookup meanwhile stats nothing kept (${s.lookupStats})`, s);
+    const RA = editAnchor(AS_SRC, "    if (!KEPT.reading && Date.now() - (k.failed.at || 0) >= RETRY_FLOOR_MS) startRead(dataDir);", '', 'src/app-secrets.js');
+    const ra = await scene('floor-red-a', RA, 1500);
+    ok(!ra.landed, 'RED (an error kept for the vault\'s whole unlocked life): the cause cured, the floor passed — the rows never land', ra);
+    const RB = editAnchor(AS_SRC, "  if (!(failed && was === failed.code) && v && typeof v.contentsChanged === 'function') v.contentsChanged();", "  if (v && typeof v.contentsChanged === 'function') v.contentsChanged();", 'src/app-secrets.js');
+    const rb = await scene('floor-red-b', RB);
+    ok(rb.same.notices >= 1, `RED (a read that lands the same error tells the window): ${rb.same.notices} notice(s), a window open asks again — the loop`, rb.same);
+    const RC = editAnchor(AS_SRC, "  if (KEPT.failed && KEPT.dir === path.resolve(String(dataDir || ''))) return releaseRows({ dataDir });", '', 'src/app-secrets.js');
+    const rc = await scene('floor-red-c', RC);
+    ok(rc.lookupStats > 0, `RED (the lookup through the kept identities while an error is kept): ${rc.lookupStats} stats before the release's road`, rc);
+  }
+  console.log('⑲ r11719 T1 — THE CHECK AT THE WRITE: a lock and an unlock after the last store\'s turn — nothing read before the lock is kept after it');
+  {
+    const scene = async (tag, src) => {
+      const AS = freshAS(tag, src);
+      const w = await world(tag, { apps: 1, items: 2, AS });
+      fs.mkdirSync(path.join(w.d, 'desktop-apps', 'app9', 'portal'), { recursive: true });   // a second app with no store: its stat is the read's last await
+      const base = path.join(w.d, 'desktop-apps'), rd0 = fs.promises.readdir;
+      fs.promises.readdir = async function (p, ...a) { const l = await rd0.call(this, p, ...a); return p === base ? l.sort((x, y) => (x.name < y.name ? -1 : 1)) : l; };   // app0 first
+      const f9 = path.join(w.d, 'desktop-apps', 'app9', 'portal', DA.SECRETS_STORE_FILE), st0 = fs.promises.stat; let hit = false, decrypted = 0;
+      fs.promises.stat = async function (p, ...a) { if (p === f9 && !hit) { hit = true; decrypted = COUNT.n; w.eng.lock('door'); await w.eng.unlock(PW); } return st0.call(this, p, ...a); };
+      COUNT.n = 0; COUNT.per = new Map(); COUNT.on = true;
+      try {
+        AS.appSecretListing({ dataDir: w.d });
+        const ended = await until(() => hit && !AS._kept.reading, 30000);
+        return { formed: hit && decrypted >= 1, ended: ended === true, kept: !!AS._kept.stores };
+      } finally { COUNT.on = false; fs.promises.stat = st0; fs.promises.readdir = rd0; }
+    };
+    const s = await scene('write-check', AS_SRC);
+    ok(s.formed && s.ended && !s.kept, 'its scene formed (app0 decrypted before the lock): the read ended, NOTHING kept after the unlock', s);
+    const r = await scene('write-check-red', editAnchor(AS_SRC, "  if (epochOf(v) !== ep0) return 'moved';   // the check AT THE WRITE: nothing read before a lock is kept after it\n", '', 'src/app-secrets.js'));
+    ok(r.formed && r.ended && r.kept, 'RED (no check at the write): the rows read before the lock are kept after the unlock', r);
+  }
+  console.log('⑳ r11719 T4 — THE IDENTITY BEFORE THE BYTES; THE REAL WRITER\'S RENAME; THIS HUB\'S OWN FORGET — each seen by the next listing');
+  {
+    // the identity order: a store re-sealed right after its bytes were read — kept under the OLDER identity, so the next ask reads again
+    const order = async (tag, src) => {
+      const AS = freshAS(tag, src);
+      const w = await world(tag, { apps: 2, items: 2, AS });
+      const f0 = path.join(w.d, 'desktop-apps', 'app0', 'portal', DA.SECRETS_STORE_FILE), rf0 = fs.promises.readFile; let done = false;
+      fs.promises.readFile = async function (p, ...a) { const b = await rf0.call(this, p, ...a); if (p === f0 && !done) { done = true; w.seal('app0', w.itemsOf('app0', 3)); } return b; };
+      try {
+        AS.appSecretListing({ dataDir: w.d }); await landed(AS);
+        const l2 = AS.appSecretListing({ dataDir: w.d }); await until(() => !AS._kept.reading, 30000);
+        const rows = l2.reading ? (AS.appSecretListing({ dataDir: w.d }).rows || []) : (l2.rows || []);
+        return { formed: done, seen: rows.some((r) => r.label === 'app0 login 2') };
+      } finally { fs.promises.readFile = rf0; }
+    };
+    const s = await order('order', AS_SRC);
+    ok(s.formed && s.seen, 'a store re-sealed between its read and its decrypt: the next listing reads it again — the new login listed', s);
+    const r = await order('order-red', editAnchor(AS_SRC, "    try { raw = await fsp.readFile(sealedOf(dataDir, id), 'utf8'); }", "    try { raw = await fsp.readFile(sealedOf(dataDir, id), 'utf8'); apps[apps.length - 1].ident = identOf(await fsp.stat(sealedOf(dataDir, id))); }", 'src/app-secrets.js'));
+    ok(r.formed && !r.seen, 'RED (the identity taken after the bytes): the older rows kept under the newer identity — the new login never listed', r);
+    // the real writer (src/app-secrets-seal.js: a temp file renamed over the store), then a listing
+    const AS = freshAS('writer');
+    const w = await world('writer', { apps: 2, items: 2, AS });
+    AS.appSecretListing({ dataDir: w.d }); await landed(AS);
+    const m = AS.appSecretsMaster({ dataDir: w.d }).master, key = Buffer.from(crypto.hkdfSync('sha256', m, Buffer.from('app1', 'utf8'), Buffer.from('vibespace app-secrets v1', 'utf8'), 32)); m.fill(0);
+    const kf = path.join(w.d, 'seal-key.hex'); fs.writeFileSync(kf, key.toString('hex'), { mode: 0o600 }); key.fill(0);
+    const kfd = fs.openSync(kf, 'r'), store1 = path.join(w.d, 'desktop-apps', 'app1', 'portal', DA.SECRETS_STORE_FILE), ino0 = fs.statSync(store1).ino;
+    const sealed = spawnSync(process.execPath, [path.join(REPO, 'src/app-secrets-seal.js'), 'seal', store1], { input: JSON.stringify(w.itemsOf('app1', 3)), stdio: ['pipe', 'pipe', 'pipe', kfd], env: { PATH: process.env.PATH || '', VS_APP_SECRETS_FD: '3' }, timeout: 20000 });
+    fs.closeSync(kfd); fs.rmSync(kf, { force: true });
+    const renamed = sealed.status === 0 && fs.statSync(store1).ino !== ino0;
+    const l = AS.appSecretListing({ dataDir: w.d }); await landed(AS);
+    const after = AS.appSecretListing({ dataDir: w.d }).rows || [];
+    ok(renamed && l.reading === true && after.some((x) => x.label === 'app1 login 2'), `the real writer sealed a third login (a rename: ${renamed}): the next listing read again and holds it`, { status: sealed.status, stderr: String(sealed.stderr || '').slice(0, 160) });
+    // this hub's own forget (no bus: the store removed), then a listing
+    const f = await AS.forgetAppSecrets({ rec: null, dir: path.join(w.d, 'desktop-apps', 'app1') });
+    const l3 = AS.appSecretListing({ dataDir: w.d }); await landed(AS);
+    const gone = AS.appSecretListing({ dataDir: w.d }).rows || [];
+    ok(f.ok === true && l3.reading === true && !gone.some((x) => x.entry === 'app1') && gone.some((x) => x.entry === 'app0'), `this hub's forget (${f.via}): the next listing read again — app1's logins gone, app0's kept`);
   }
   console.log('⑨ THE COST of one store opened and parsed whole on the loop (Ask B: no size bound — a named limit), PRINTED');
   {
