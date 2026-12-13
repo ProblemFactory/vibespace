@@ -618,6 +618,63 @@ if (fs.existsSync('/proc/self')) {
     const S6 = await throwAfterId(CS), S6red = await throwAfterId(compileStore(csSrc.split('\n').filter((l) => !l.includes('// S6 (主开发 r11625)')).join('\n')));
     ok(S6.witness === null && S6.adopted === 1 && S6.failed === 0 && S6.told === 1 && S6.timers === 0, `B-7e2d S6: an adoption that throws after the id is set ends the witness with its ONE adoption line and its broadcast (${JSON.stringify(S6)})`);
     ok(S6red.adopted === 0 && S6red.told === 0, `RED (the follow's catch): the line never said, no page told (${JSON.stringify(S6red)})`);
+    // ── 主开发 r11628 (S1 of r11625, the train's own unit): F4's LAW AT THE PICK — ONE THREAD, ONE CONVERSATION ──
+    // (a) THE LAW (codex-session-store pickStands over a stand-in walk): no local conversation waiting for its witness — the pick stands at
+    //     once, no walk asked (the picker's road as it was); one waiting — the walk asked is one that began AT the pick or later, and the pick
+    //     stands only when that walk shows the thread held by no waiting conversation's own process; a waiting one whose wrapper is not read
+    //     yet, or a walk not known — not on this try; a conversation on another machine is no witness's
+    const W1 = { backend: 'codex', mode: 'terminal', _codexWitness: 'waiting', _ownWrapper: { pid: 4100, start: 'l500', boot: 'b' } };
+    const heldAs = (t) => [{ threadId: t, pid: 4101, start: 'l600', boot: 'b', kind: 'primary', chain: [{ pid: 4101, start: 'l600' }, { pid: 4100, start: 'l500' }] }];
+    const askedS1 = [];
+    const stands = (act, t, holders) => CS.pickStands(act, 'P', t, 777, async (since) => { askedS1.push(since); return holders; });
+    const law = [await stands(new Map([['P', {}]]), 'T-A', heldAs('T-A')), await stands(new Map([['P', {}], ['W', W1]]), 'T-A', heldAs('T-A')),
+      await stands(new Map([['P', {}], ['W', W1]]), 'T-A', heldAs('T-B')), await stands(new Map([['P', {}], ['W', { ...W1, _ownWrapper: null }]]), 'T-A', heldAs('T-B')),
+      await stands(new Map([['P', {}], ['W', W1]]), 'T-A', null), await stands(new Map([['P', {}], ['W', { ...W1, host: 'h1' }]]), 'T-A', heldAs('T-A'))];
+    ok(JSON.stringify(law) === JSON.stringify([true, false, true, false, false, true]) && askedS1.length === 3 && askedS1.every((x) => x === 777),
+      `B-7e2d S1 (主开发 r11628): the pick stands at once with none waiting; with a local conversation waiting it stands only on a walk that began at the pick (${JSON.stringify(askedS1)}) and shows the thread held by no waiting conversation's own process; a wrapper not read yet or a walk not known: not this try; another machine's: no witness's (${JSON.stringify(law)})`);
+    // (b) THE RESTORE's OWN PASS (the restore, lifted): a CHAT conversation restored with no id, first in the roster, whose picker is handed
+    //     the new thread of a local TERMINAL conversation restored beside it — that thread is held by the terminal one's own process. The
+    //     pick waits for a walk that began after it: the terminal one adopts its own thread, the chat one never takes it. RED (the train
+    //     form's pick, adopted at once): the chat one takes it at the first pass, and the terminal one's own adoption is refused for good
+    write(21); const wQ = wrapper('Q', [rp(21)]); await sidecarOf(wQ); fs.writeFileSync(wQ.go, ''); await heldUntil([tid(21)]);
+    const PICK_S1 = recapSrc.slice(recapSrc.indexOf("            // S1 (主开发 r11628): ONE THREAD, ONE CONVERSATION AT THE PICK"), recapSrc.indexOf("            }, () => { });\n", recapSrc.indexOf("            // S1 (主开发 r11628): ONE THREAD, ONE CONVERSATION AT THE PICK")) + "            }, () => { });\n".length);
+    const pickAtOnce = recapSrc.replace(PICK_S1, "            if (adoptRestoredThread(id, s, matched.backendSessionId || matched.sessionId || null, matched)) broadcastActiveSessions();\n");
+    const road1 = async (src) => { const c = clockOf();
+      const sC = { backend: 'codex', mode: 'chat', sockName: 'sC', cwd: FOLDER, createdAt: 1, name: 'C' }, sQ = { backend: 'codex', mode: 'terminal', sockName: 'sQ', socketPath: null, cwd: FOLDER, createdAt: 1, name: 'Q' };
+      const act = new Map([['C', sC], ['Q', sQ]]);
+      const CSshim = { ...CS, armCodexWitness: (o) => CS.armCodexWitness({ ...o, holdersAsync: async () => walk(), schedule: c.schedule, now: c.now, log: () => { } }), pickStands: (a, e, t2) => CS.pickStands(a, e, t2, Date.now(), async () => walk()) };
+      const req = (m) => (m === '../codex-session-store' ? CSshim : m === './wrapper-files.js' ? WF : m === './sent-record.js' ? { adoptFor() { } } : require(m));
+      const R = liftRestore(src, { act, write: () => { }, bcast: () => { }, pick: () => ({ backendSessionId: tid(21), sessionId: tid(21), startedAt: Date.now(), cwd: FOLDER, name: 'Q' }), req, setTimeout: (fn, ms) => { c.schedule(fn, ms); return 0; } });
+      R.recaptureIds(5);
+      for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
+      const firstPass = sC.backendSessionId || null;
+      for (let i = 0; i < 60 && !sQ.backendSessionId; i++) { await c.runUntil(c.t + 2000); await sleep7(25); }
+      await c.runUntil(c.t + 30000);
+      return { firstPass, C: sC.backendSessionId || null, Q: sQ.backendSessionId || null }; };
+    const R1 = await road1(recapSrc), R1red = await road1(pickAtOnce);
+    ok(R1.firstPass === null && R1.C === null && R1.Q === tid(21), `B-7e2d S1: at the restore's own pass a chat conversation's picker handed a waiting terminal conversation's new thread does not take it; the terminal one adopts its own (${JSON.stringify(R1)})`);
+    ok(R1red.firstPass === tid(21) && R1red.Q === null, `RED (the train form's pick, adopted at once): the chat conversation takes the terminal one's thread at the first pass, and the terminal one never learns its id (${JSON.stringify(R1red)})`);
+    // (c) BETWEEN TWO WALKS (the create's picker, src/ws-create.js startCodexPicker, lifted): a conversation on ANOTHER machine with the same
+    //     folder is handed a thread a local waiting conversation's own process began to hold after the last kept walk. It is never adopted;
+    //     the picker's forty tries end. RED (the train form's: adopted at once)
+    write(22); const wL = wrapper('L2', [rp(22)]); await sidecarOf(wL); fs.writeFileSync(wL.go, ''); await heldUntil([tid(22)]);
+    const birthL = CS.birthOfSidecar(await WF.readSidecarFacts(home7, 'L2', null));
+    const pickerSrc = wcSrc.slice(wcSrc.indexOf('          const startCodexPicker = () => {'), wcSrc.indexOf('\n          };\n', wcSrc.indexOf('          const startCodexPicker = () => {')) + '\n          };\n'.length);
+    const PICKER_S1 = pickerSrc.slice(pickerSrc.indexOf('              if (matched) {   // S1 (主开发 r11628)'), pickerSrc.indexOf('                return;\n              }\n') + '                return;\n              }\n'.length);
+    const road2 = async (src) => { const c = clockOf(), picks = [];
+      const sH = { backend: 'codex', mode: 'terminal', host: 'h1', cwd: FOLDER, createdAt: 1 }, sL = { backend: 'codex', mode: 'terminal', cwd: FOLDER, _codexWitness: 'waiting', _ownWrapper: birthL };
+      const act = new Map([['H', sH], ['L', sL]]);
+      const store = { ...CS, pickStands: (a, e, t2) => CS.pickStands(a, e, t2, Date.now(), async () => walk()) };
+      const start = new Function('session', 'id', 'activeSessions', 'pickCodexThreadCandidate', 'path', 'adoptCodexThread', 'codexStore', 'setTimeout', src + '\nreturn startCodexPicker;')(
+        sH, 'H', act, () => { picks.push(1); return { backendSessionId: tid(22), sessionId: tid(22), cwd: FOLDER }; }, path, (t) => { sH.backendSessionId = t; return true; }, store, (fn, ms) => { c.schedule(fn, ms); return 0; });
+      start();
+      await c.runUntil(c.t + 1600); for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
+      const firstTry = sH.backendSessionId || null;
+      await c.runUntil(c.t + 70000);
+      return { firstTry, id: sH.backendSessionId || null, picks: picks.length, ended: !!sH._codexCaptureEnded }; };
+    const R2 = await road2(pickerSrc), R2red = await road2(pickerSrc.replace(PICKER_S1, "              if (matched && adoptCodexThread(matched.backendSessionId || matched.sessionId || null, matched)) return;\n"));
+    ok(R2.firstTry === null && R2.id === null && R2.picks === 40 && R2.ended, `B-7e2d S1: between two walks a conversation on another machine with the same folder is never handed a thread a local waiting conversation's own process holds — its forty tries end (${JSON.stringify(R2)})`);
+    ok(R2red.firstTry === tid(22), `RED (the train form's: adopted at once): the conversation on the other machine takes the local one's thread at its first try (${JSON.stringify(R2red)})`);
     // ④ THE REFUSAL'S WORDS, BY THE MODE AND THE STATE (H8), and the wiring (H3, H4)
     ok(why({ backend: 'codex', mode: 'terminal', _codexWitness: 'waiting' }) === CS.CID_NOT_MATCHED && why({ backend: 'codex', mode: 'terminal', _codexPicking: true }) === CS.CID_NOT_MATCHED
        && why({ backend: 'codex', mode: 'terminal', _codexCaptureEnded: true }) === CS.CID_NOT_MATCHABLE && why({ backend: 'codex', mode: 'chat', _codexCaptureEnded: true }) === null
@@ -627,7 +684,7 @@ if (fs.existsSync('/proc/self')) {
     ok(/const codexRoad = codexStore \? codexStore\.captureRoadOf\(\{ mode: sessionMode, host: session\.host, backendSessionId: session\.backendSessionId \}\) : null;/.test(wc)
        && /if \(codexRoad === 'witness'\) \{/.test(wc) && /\} else if \(codexRoad === 'picker'\) startCodexPicker\(\);/.test(wc) && (wc.match(/pickCodexThreadCandidate\(\{/g) || []).length === 1
        && /readSidecarFacts\(BUFFERS_DIR, id, null\)\.then\(codexStore\.sidecarBirthOf\)/.test(wc) && /onNoBirth: startCodexPicker, announce: broadcastActiveSessions \}\);/.test(wc)
-       && /if \(matched && adoptCodexThread\(matched\.backendSessionId \|\| matched\.sessionId \|\| null, matched\)\) return;/.test(wc),
+       && /codexStore\.pickStands\(activeSessions, id, tid\)\.then\(\(ok\) => \{\n\s*if \(ok && activeSessions\.has\(id\) && adoptCodexThread\(tid, matched\)\) return;/.test(wc),
       'B-7e2d (H3, H4): the create arms the WITNESS for a local terminal conversation where a process file system can be read; the folder-and-time picker runs only where none can (a remote host, no procfs); CHAT MODE never guesses (its stream names its thread)');
   } finally {
     const PI7 = require(REPO + '/src/proc-identity.js');   // the stand-in codex children are grandchildren: ended through an identity, never a bare number
