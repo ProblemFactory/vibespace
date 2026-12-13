@@ -94,9 +94,13 @@ function identityState(verdict) {
   if (verdict === 'gone' || verdict === 'pid-recycled') return 'gone';
   return 'unknown';
 }
-/** A lease daemon's journal line: the profile, the namespace and the session by their ids only — never a label, never a path (C8). */
+/** A lease daemon's journal line: the profile, the namespace and the session by their ids only — never a label, never a path (C8).
+ *  主开发 r11816 S1: the session is the daemon's own variable, unchecked by the shape (a driver run by hand may put a path or many lines
+ *  there) — printed only in the hub's own session shapes (a conversation's key, a helper's, a person's browsing), anything else «?». */
+const LEASE_SESSION_RE = /^vs-(?:bk-[0-9a-f]{8}(?:\.\d{1,4})?|hu-[0-9a-f]{8})$/;
 function leaseLine({ pid, profileId, namespace = null, session = null, why, result }) {
-  return `the driver daemon pid ${pid} of ${profileId} (namespace ${namespace || '?'}, session ${session || '?'}): ${why} — ${result}`;
+  const s = typeof session === 'string' && LEASE_SESSION_RE.test(session) ? session : '?';
+  return `the driver daemon pid ${pid} of ${profileId} (namespace ${namespace || '?'}, session ${s}): ${why} — ${result}`;
 }
 
 /** One /proc walk's rows (`{pid, ppid, starttime, startedAt, argv, env?}`) → the daemons with their Chrome children

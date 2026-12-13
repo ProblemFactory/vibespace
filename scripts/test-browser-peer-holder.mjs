@@ -201,7 +201,7 @@ async function mediatedTab(Kmod, tag) {
 }
 {
   const c = await mediatedTab(K, 'med-cure');
-  ok(c.attached && !!c.tabList && c.tabList.cdp === GRANT && c.tabList.ns === null && !!c.tabList.namespace && c.tabList.namespace !== 'vs-bp-0000a009', 'A MEDIATED lease\'s current tab is read under its OWN mediated view (its grant\'s address, its own namespace) — never the raw endpoint', c);
+  ok(c.attached && !!c.tabList && c.tabList.cdp === GRANT && !!c.tabList.namespace && c.tabList.ns === c.tabList.namespace && c.tabList.namespace !== 'vs-bp-0000a009', 'A MEDIATED lease\'s current tab is read under its OWN mediated view (its grant\'s address, its own namespace — the call names it too, 主开发 r11816 S3: the plain file its session\'s other calls name) — never the raw endpoint', c);
   const REL = anchored(KSRC, "    } else o = await leaseCliOpts(p.id, bk);\n", "    } else o = await leaseCliOpts(p.id, bk);\n    if (isMediated(p)) { o = await leaseCliOpts(p.id, bk); ns = nsOf(p.id); }\n", 'the release read: the raw endpoint under the lease session');   // the release's read (leaseCliOpts on every road), planted as the RED
   const r = await mediatedTab(M.load('src/server/browser-keeper.js', REL, 'raw-tab'), 'med-red');
   ok(r.attached && !!r.tabList && r.tabList.cdp !== GRANT && /^ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\//.test(String(r.tabList.cdp)), 'RED (the release\'s read: leaseCliOpts on the mediated road): the tab list is asked over the RAW endpoint under the lease\'s session', r);
