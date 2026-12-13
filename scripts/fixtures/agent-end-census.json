@@ -38,13 +38,7 @@
   "scripts/test-agent-lock.mjs": {
    "kind": "debt",
    "lacks": [
-    "no-stamp",
-    "own-temp-root",
-    "no-birth-end",
-    "no-exit-end",
-    "signals-incomplete",
-    "name-pattern-end",
-    "number-end"
+    "name-pattern-end"
    ]
   },
   "scripts/test-agent-msg.mjs": {

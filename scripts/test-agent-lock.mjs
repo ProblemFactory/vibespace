@@ -23,11 +23,12 @@
 // functions on `bash -s`. RED controls: a registration that writes no block — the container start starts nothing; the
 // first tip's drop (to the end of the file) — the owner's lines after a lone begin vanish.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { scratchDir, endDaemonsAndWait } from './scratch.mjs';   // FIRST of the lib imports (B-a2fc slice C: the stamped root and the birth-record end)
 import { mutantCopies } from './mutant-copy.mjs';
+import { idOf, endId } from './lib/ends-by-identity.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -61,7 +62,13 @@ const stalledReleaseAgent = (() => {
   return src.includes(A) && S ? MUT.write(AGENT, src.split(A).join('').split(S).join(`Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${STALL_MS}); ` + S), 'release-stalled') : null;
 })();
 const roots = [];
-const mkRoot = () => { const r = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-agentlock-')); roots.push(r); fs.mkdirSync(path.join(r, 'agentd', 'state'), { recursive: true }); return r; };
+// B-a2fc slice C (主开发 r11469 / r11642): ONE root, minted by scratchDir under /tmp and STAMPED with this run's record; every leg's root is a
+// fresh folder in it (mkRoot and the legs below). The end is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and
+// ends every agent under it by its own birth record (endDaemonsAndWait), then the root; each leg still ends its own children first
+const SCR = scratchDir('agentlock');
+process.on('exit', () => { try { endDaemonsAndWait(SCR); } catch { } try { fs.rmSync(SCR, { recursive: true, force: true }); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
+const mkRoot = () => { const r = fs.mkdtempSync(path.join(SCR, 'agentlock-')); roots.push(r); fs.mkdirSync(path.join(r, 'agentd', 'state'), { recursive: true }); return r; };
 const envOf = (root) => ({ PATH: process.env.PATH, HOME: root, VIBESPACE_AGENTD_ROOT: path.join(root, 'agentd'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1' });
 const lockOf = (root) => path.join(root, 'agentd', 'state', 'agentd.lock');
 // start the agent. «STARTED» IS A FACT OF THE AGENT's OWN (主开发 r4263, the final hosted run of 2.369.419, 45603569761: Node 22 at
@@ -83,7 +90,7 @@ const run = async (root, child, w = watch(child)) => {
   }
   const started = took && w.exit === null, timedOut = !took && w.exit === null;
   if (timedOut) ok(`HARNESS: the agent (pid ${child.pid}) neither wrote its own lock nor exited within ${RUN_BOUND_MS / 1000} s — no verdict is read from this start`, false, { root });
-  if (w.exit === null) { try { process.kill(child.pid, 'SIGTERM'); } catch { } }   // ours: we started it and hold its pid
+  if (w.exit === null) { try { child.kill('SIGTERM'); } catch { } }   // ours: by its own handle
   for (const t0 = Date.now(); !w.closed && Date.now() - t0 < 10000;) await sleep(20);   // its exit and the end of its stderr (the refusal's words)
   return { started, exit: w.exit, refusedSaid: /already running/.test(w.err), ...(timedOut ? { timedOut } : {}) };
 };
@@ -130,7 +137,7 @@ console.log('§2 the other two answers stand');
   await sleep(100);
   fs.writeFileSync(lockOf(root), String(sib.pid) + '\n');   // planted as the shell's echo plants it (a newline): the agent's own write never ends in one
   const r = await run(root, agentIn(root, path.join(REPO, AGENT)));
-  try { process.kill(sib.pid, 'SIGTERM'); } catch { }   // ours: we started it and hold its pid
+  try { sib.kill('SIGTERM'); } catch { }   // ours: by its own handle
   ok(`a lock holding a LIVE sibling agent (pid ${sib.pid}) — the agent still refuses, «already running», exit 3`, !r.started && r.exit === 3 && verdictOf(r.refusedSaid), r);
 }
 console.log('§3 B-8475 a live pid blocks only when it is an agent of THIS root');
@@ -140,7 +147,7 @@ const otherHolds = async (agentFile, envFor) => {
   await sleep(100);
   fs.writeFileSync(lockOf(root), String(holder.pid) + '\n');   // planted as the shell's echo plants it (a newline): the agent's own write never ends in one
   const r = await run(root, agentIn(root, agentFile));
-  try { process.kill(holder.pid, 'SIGTERM'); } catch { }   // ours: we started it and hold its pid
+  try { holder.kill('SIGTERM'); } catch { }   // ours: by its own handle
   return r;
 };
 const otherRootEnv = (other) => ({ PATH: process.env.PATH, HOME: other, VIBESPACE_AGENTD_ROOT: path.join(other, 'agentd') });
@@ -161,13 +168,13 @@ const hubShapeEnv = (other) => ({ PATH: process.env.PATH, HOME: other });   // t
     LH.holdsRoot(1, '/r', { read: () => env({ VIBESPACE_DEVICE_ROOT: '/r' }) }) === true && LH.holdsRoot(1, '/r', { read: () => env({ VIBESPACE_DEVICE_ROOT: '/x' }) }) === false
     && LH.holdsRoot(1, '/r', { read: () => { throw deny; } }) === null && LH.holdsRoot(1, '/r', { read: () => { throw none; } }) === null);
   {   // a root whose folder name is not ASCII: node decodes its env as UTF-8, so the block is read as UTF-8 too
-    const uni = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-agentlock-\u00e9-')); roots.push(uni); fs.mkdirSync(path.join(uni, 'agentd', 'state'), { recursive: true });
+    const uni = fs.mkdtempSync(path.join(SCR, 'agentlock-\u00e9-')); roots.push(uni); fs.mkdirSync(path.join(uni, 'agentd', 'state'), { recursive: true });
     const holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)', 'vibespace-agentd-same'], { stdio: 'ignore', env: envOf(uni) });
     await sleep(100);
     fs.writeFileSync(lockOf(uni), String(holder.pid) + '\n');   // planted as the shell's echo plants it (a newline): the agent's own write never ends in one
     const viaUtf8 = LH.holdsRoot(holder.pid, path.join(uni, 'agentd')), viaLatin1 = LH.holdsRoot(holder.pid, path.join(uni, 'agentd'), { read: (f) => fs.readFileSync(f, 'latin1') });
     const u = await run(uni, agentIn(uni, path.join(REPO, AGENT)));
-    try { process.kill(holder.pid, 'SIGTERM'); } catch { }   // ours: we started it and hold its pid
+    try { holder.kill('SIGTERM'); } catch { }   // ours: by its own handle
     ok(`a live agent of THIS root whose folder name is not ASCII (${path.basename(uni)}) BLOCKS — the second start refuses, «already running», exit 3 — ${JSON.stringify(u)}`, viaUtf8 === true && !u.started && u.exit === 3 && verdictOf(u.refusedSaid), { viaUtf8, u });
     ok('RED CONTROL: the same block read as latin1 (the first tip) answers «another root» for that genuine agent — two agents of one root would run', viaLatin1 === false, viaLatin1);
     fs.rmSync(uni, { recursive: true, force: true });
@@ -179,7 +186,7 @@ const hubShapeEnv = (other) => ({ PATH: process.env.PATH, HOME: other });   // t
     fs.writeFileSync(lockOf(real), String(holder.pid) + '\n');   // planted as the shell's echo plants it (a newline): the agent's own write never ends in one
     const viaCanon = LH.holdsRoot(holder.pid, path.join(real, 'agentd')), viaResolve = LH.holdsRoot(holder.pid, path.join(real, 'agentd'), { canon: path.resolve });
     const a2 = await run(real, agentIn(real, path.join(REPO, AGENT)));
-    try { process.kill(holder.pid, 'SIGTERM'); } catch { }   // ours: we started it and hold its pid
+    try { holder.kill('SIGTERM'); } catch { }   // ours: by its own handle
     ok(`a live agent of THIS root spelled through a symlink BLOCKS — the second start refuses, «already running» — ${JSON.stringify(a2)}`, viaCanon === true && !a2.started && a2.exit === 3 && verdictOf(a2.refusedSaid), { viaCanon, a2 });
     ok('RED CONTROL: the same roots compared as written (path.resolve, the first tips) answer «another root» — two agents of one root would run', viaResolve === false, viaResolve);
   }
@@ -187,7 +194,7 @@ const hubShapeEnv = (other) => ({ PATH: process.env.PATH, HOME: other });   // t
     let tids = []; try { tids = fs.readdirSync('/proc/self/task').map(Number).filter((t) => t !== process.pid); } catch { }
     const other = spawn('sleep', ['30'], { stdio: 'ignore' }); await sleep(50);
     const okT = typeof LH.isOwnThread === 'function' && tids.length > 0 && LH.isOwnThread(tids[0]) === true && LH.isOwnThread(process.pid) === false && LH.isOwnThread(other.pid) === false && LH.isOwnThread(0) === false;
-    try { process.kill(other.pid, 'SIGTERM'); } catch { }   // ours: we started it and hold its pid
+    try { other.kill('SIGTERM'); } catch { }   // ours: by its own handle
     const AD = fs.readFileSync(path.join(REPO, AGENT), 'utf8');
     ok(`isOwnThread: a thread of this process (${tids[0]}) ⇒ true; this process's own pid, another process, 0 ⇒ false — and the agent treats a lock naming one of its own threads as stale, right after its own pid`,
       gateOf(okT) && verdictOf(AD.includes("        if (pid === process.pid) { fs.unlinkSync(LOCK); continue; }\n        if (LH.isOwnThread(pid)) { fs.unlinkSync(LOCK); continue; }")), { tids: tids.slice(0, 4) });
@@ -212,7 +219,7 @@ console.log('§4 B-8475 the image\'s user boot hook: the installer registers the
   ok('the take-over and the retire stop a lock\'s pid only when it is an agent of THAT root (root_of_pid before each kill)',
     gateOf(SH.includes('OLDROOT=$(root_of_pid "$OLDPID"); if [ -n "$OLDROOT" ] && ! same_root "$OLDROOT" "$ROOT"; then OLDCMD="(an agent of another root)"; fi\n    case "$OLDCMD" in'))
     && verdictOf(/SR=\$\(root_of_pid "\$SP"\)\n\s+if \[ -n "\$SR" \] && ! same_root "\$SR" "\$HOME\/\.vibespace\/\$N"; then\n[^\n]*not stopped"\n\s+elif ! seen_agent "\$SP" "\$HOME\/\.vibespace\/\$N"; then/.test(SH)));   // r8020: the retire's stop is stop_sibling_agent's (the process the check saw)
-  const T = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-boothook-')); roots.push(T);
+  const T = fs.mkdtempSync(path.join(SCR, 'boothook-')); roots.push(T);
   const H = path.join(T, 'home'); fs.mkdirSync(H, { recursive: true });
   const HOOK = path.join(H, '.vibespace-init.sh');
   const mkDev = (name, withFiles = true) => { const R = path.join(H, '.vibespace', name); fs.mkdirSync(path.join(R, 'state'), { recursive: true }); fs.mkdirSync(path.join(R, 'current'), { recursive: true }); if (withFiles) { fs.writeFileSync(path.join(R, 'state', 'dial.json'), '{"url":"wss://hub.invalid/api/device-dial"}'); fs.writeFileSync(path.join(R, 'current', 'vibespace-device.js'), '// stand-in'); } return R; };
@@ -321,11 +328,26 @@ console.log('§4 B-8475 the image\'s user boot hook: the installer registers the
   fs.writeFileSync(stay, `#!/bin/sh\necho $$ > ${JSON.stringify(stayPid)}\nexec sleep 30\n`, { mode: 0o755 });
   const R4 = mkDev('device@d'); fs.writeFileSync(path.join(R4, 'state', 'node-path'), stay);
   const waitHook = '#!/bin/bash\nsleep 0.2 &\nwait\necho own-after-wait\n';
-  const stopStay = () => { let pid = 0; try { pid = Number(fs.readFileSync(stayPid, 'utf8').trim()); } catch { } let comm = ''; try { comm = fs.readFileSync(`/proc/${pid}/comm`, 'utf8').trim(); } catch { } if (pid > 1 && comm === 'sleep') { try { process.kill(pid, 'SIGTERM'); } catch { } } fs.rmSync(stayPid, { force: true }); return { pid, comm }; };   // ours: the stand-in this hook started, by its own pid file and its name
+  // r11722 (B-a2fc slice C): A NUMBER IS THE SUITE's OWN BY MORE THAN ITS NAME. The stand-in sleep (a grandchild the hook starts; no handle
+  // holds it) is taken only when (1) its pid file stands under this run's stamped root, (2) the process it names began AFTER this run
+  // began (its start, read by its identity, later than this process's own), and (3) it is a sleep. Its identity (pid AND start) is then
+  // recorded, and it is ended by that identity, read again at the signal (ends-by-identity endId). One it cannot prove so is left
+  // alone and SAID — never ended.
+  const RUN_ID = idOf(process.pid);
+  const standInOf = (pidFile) => {
+    const under = path.resolve(pidFile).startsWith(path.resolve(SCR) + path.sep);
+    let pid = 0; try { pid = Number(fs.readFileSync(pidFile, 'utf8').trim()) || 0; } catch { }
+    const id = pid > 1 ? idOf(pid) : null;
+    let comm = ''; try { comm = fs.readFileSync(`/proc/${pid}/comm`, 'utf8').trim(); } catch { }
+    const after = !!id && !!RUN_ID && Number(id.starttime) > Number(RUN_ID.starttime);
+    const why = !under ? 'its pid file is not under this run\'s stamped root' : !id ? 'no such process' : !after ? 'it began before this run' : comm !== 'sleep' ? `it is ${comm || '?'}, not a sleep` : null;
+    return { pid, comm, id: why ? null : id, why };
+  };
+  const stopStay = (own) => { let ended = null; if (own.id) ended = endId(own.id, 'SIGTERM').ok; else if (own.pid > 1) console.log(`    the stand-in pid ${own.pid} is left alone, never ended: ${own.why}`); fs.rmSync(stayPid, { force: true }); return { pid: own.pid, comm: own.comm, ended }; };   // ours: the stand-in this hook started, by its identity
   // (主开发 r1324's same look: the stand-in's pid file is written by `echo $$ > file` — created EMPTY before the echo — and the stand-in is
   // its script (comm node-stay) until its `exec sleep`: «started» is the FACT, the file holding a pid whose process is the stand-in's sleep, waited on the wall
   // clock, bounded 10 s and said (runningMs); never «the file exists» within twenty looks)
-  const bootWait = async (f) => { fs.writeFileSync(HOOK, waitHook); fs.rmSync(stayPid, { force: true }); reg(f, R4, 'device-d'); const t0 = Date.now(); const b = spawnSync('bash', [HOOK], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: H }, timeout: 4000 }); const ms = Date.now() - t0; const tR = Date.now(); let started = false; while (!started && Date.now() - tR < 10000) { let pid = 0; try { pid = Number(fs.readFileSync(stayPid, 'utf8').trim()) || 0; } catch { } try { started = pid > 1 && fs.readFileSync(`/proc/${pid}/comm`, 'utf8').trim() === 'sleep'; } catch { } if (!started) await sleep(50); } return { status: b.status, signal: b.signal, timedOut: !!(b.error && b.error.code === 'ETIMEDOUT'), ms, said: /own-after-wait/.test(b.stdout || ''), started, runningMs: Date.now() - tR, stopped: stopStay() }; };
+  const bootWait = async (f) => { fs.writeFileSync(HOOK, waitHook); fs.rmSync(stayPid, { force: true }); reg(f, R4, 'device-d'); const t0 = Date.now(); const b = spawnSync('bash', [HOOK], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: H }, timeout: 4000 }); const ms = Date.now() - t0; const tR = Date.now(); let started = false; while (!started && Date.now() - tR < 10000) { let pid = 0; try { pid = Number(fs.readFileSync(stayPid, 'utf8').trim()) || 0; } catch { } try { started = pid > 1 && fs.readFileSync(`/proc/${pid}/comm`, 'utf8').trim() === 'sleep'; } catch { } if (!started) await sleep(50); } return { status: b.status, signal: b.signal, timedOut: !!(b.error && b.error.code === 'ETIMEDOUT'), ms, said: /own-after-wait/.test(b.stdout || ''), started, runningMs: Date.now() - tR, stopped: stopStay(standInOf(stayPid)) }; };
   const w1 = await bootWait(F);
   ok(`a person's hook ending in \`wait\` RETURNS while the registered agent runs on (the block's subshell) — ${JSON.stringify(w1)}`, w1.status === 0 && !w1.timedOut && gateOf(w1.said) && gateOf(w1.started) && w1.stopped.comm === 'sleep', w1);   // returned by its status and no spawn timeout (an agent left holding the hook's stdout keeps the pipe open: status 0 with ETIMEDOUT) — no wall-clock bound (the ratchet is at 0)
   if (!REDS) console.log('    RED CONTROL (the block without its subshell: the hook does not return): run by the heavy twin test-agent-lock-reds (B-7e49)');
@@ -347,7 +369,7 @@ console.log('§4 B-8475 the image\'s user boot hook: the installer registers the
   await sleep(100);
   const rootOf = (pid) => bashIn(F, `root_of_pid ${pid}`).stdout.trim();
   const got = [rootOf(pD.pid), rootOf(pH.pid), rootOf(2 ** 22 + 7)];
-  for (const c of [pD, pH]) { try { process.kill(c.pid, 'SIGTERM'); } catch { } }   // ours: we started them and hold their pids
+  for (const c of [pD, pH]) { try { c.kill('SIGTERM'); } catch { } }   // ours: by their own handles
   ok(`root_of_pid: DEVICE_ROOT first, else <HOME>/.vibespace/agentd; a pid with no readable block ⇒ nothing — ${JSON.stringify(got)}`, got[0] === '/d' && got[1] === '/h/.vibespace/agentd' && got[2] === '');
   {   // RED CONTROL: the boot start with the short ALLOW list (2310a79ac) — the proxy and the CA store are lost after a restart
     const AL = ANCHOR(FNS, '    if [ -n "\\$N" ]; then\n      VIBESPACE_DEVICE_ROOT=', 'allow-list start');
@@ -393,7 +415,7 @@ console.log('§5 r8020 THE KILL LAW AT THE INSTALLER: a signal goes only to the 
   ok('r8037 (3): «left as is» ends the installer with its own code 20, and the hub\'s graduation road reads that code: no rollback, the installer\'s last words thrown as the answer',
     gateOf(KILLFNS.includes('  echo "$2"\n  exit 20\n}')) && gateOf(WIRING.includes('const LEFT_AS_IS = 20;') && WIRING.includes('if (!inst.ok && inst.code !== LEFT_AS_IS) { rollBack();'))
     && verdictOf(/if \(inst\.code === LEFT_AS_IS\) \{[^\n]*throw Object\.assign\(new Error\('the pairing is written on the machine, but it kept its running agent — '/.test(WIRING)));
-  const T = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-killlaw-')); roots.push(T);
+  const T = fs.mkdtempSync(path.join(SCR, 'killlaw-')); roots.push(T);
   const file = (name, text) => { const f = path.join(T, name); fs.writeFileSync(f, text); return f; };
   // the REAL twin reads the start of a process THIS suite made, in the tree's own form (its /proc road)
   if (process.platform === 'linux') {
@@ -597,7 +619,7 @@ console.log('§6 B-a40d THE HUB\'s TEARDOWN (主开发 r8747 / r8749): ONE text,
   const DT = require(path.join(REPO, 'src/server/dial-teardown.js'));
   const SH = fs.readFileSync(path.join(REPO, 'scripts/vibespace-agentd-install.sh'), 'utf8');
   const WIRING = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-  const T = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-teardown-')); roots.push(T);
+  const T = fs.mkdtempSync(path.join(SCR, 'teardown-')); roots.push(T);
   const P = 4194320, C = P + 1, X = P + 2, UID = String(process.getuid ? process.getuid() : '');   // made-up pids at 2^22 and above: no live process carries one
   // THE STAND-INS (§5's): the process table is a folder ($TBL/<pid> = its start now; UNREAD; absent = gone); kill and sleep are recorded,
   // never run; systemctl, launchctl and drop_hook_block RECORD the words they were given. Defined after the product's blocks, before its call
