@@ -144,7 +144,7 @@ const close = (h) => { try { h.e2.stop(); } catch { } };
 const ESRC = engineSource(REPO);
 const MK = mutantCopies('old-mail-wiring', REPO);
 const SWITCH = "    if (stopped || !oldMail || oldMailOn !== true || indexHeld()) return { off: true, driver: !!oldMail };\n";
-const NOTE = "      if (by === 'owner' && oldMail && oldMailAdapter(rec)) oldMail.noteCall(adapterId, OLD_MAIL_OPEN_WORST);   // U3c unit B (B6; r11290 M1): a PERSON's own read goes at once and is counted in the run's minute AT ITS WORST, before it goes\n";
+const NOTE = "      const noted = by === 'owner' && oldMail && oldMailAdapter(rec) ? oldMail.noteCall(adapterId, OLD_MAIL_OPEN_WORST) : null;   // U3c unit B (B6; r11290 M1): a PERSON's own read goes at once and is counted in the run's minute AT ITS WORST, before it goes (r11839 M4: moved to the instant it answered)\n";
 const ASYNC_VERDICT = "      const verdictOf = (m) => ProcIdentity.tokenVerdicts([{ pid: m.pid, token: m.start, bootId: m.bootId }]).then((a) => a[0]);   // B5: off the loop\n";
 ok([SWITCH, NOTE, ASYNC_VERDICT].every((x) => ESRC.split(x).length === 2), 'control setup: the switch\'s read, a person\'s read noted and the asynchronous verdict are present ONCE each in the engine');
 const ENG_noSwitch = MK.load('src/server/channels-engine.js', ESRC.replace(SWITCH, () => "    if (stopped || !oldMail || indexHeld()) return { off: true, driver: !!oldMail };\n"), 'switch-not-read');
@@ -526,6 +526,41 @@ console.log('㉒ C1–C3 THE ACCOUNT\'s OWN PAGE through the real row: dark, not
   close(dead);
   ok(heldRow.oldMail && heldRow.oldMail.line === 'hold' && heldRow.oldMail.why === 'signin-dead' && still === 0 && lifted >= 1,
     `C1 / C4: a sign-in dead — the row carries its ONE line (${J(heldRow.oldMail)}), nothing asked while it stands (${still}); a person's sign-in lifts it (${lifted} read)`);
+}
+
+console.log('㉓ r11839 (smalls): another hub\'s hold — ONE journal line a process, by the account\'s id, the page silent; an asked mail that ENDED still counts what else of its conversation landed');
+{
+  const rowOf = (h) => (h.e2.digest({ scope: 'accounts' }).adapters || []).find((a) => a.id === 'gmail') || null;
+  const JOURNAL = "      if (v.hold === 'another-hub' && !oldMailSaid.has(`another:${rec.id}`)) { oldMailSaid.add(`another:${rec.id}`); log.log(`[channels] ${rec.id}: the older mails' run is held — another hub process owns it (another-hub)`); }   // r11839 (small): another hub's hold — ONE journal line a process, by the account's id (the page stays silent)\n";
+  const LANDED = "    return said(mine && (mine.ok === true || mine.end !== undefined) ? { ...mine, landed } : (mine || { end: 'removed', landed }));   // r11839 (small): an asked mail that ENDED still tells what else of its conversation landed\n";
+  ok([JOURNAL, LANDED].every((x) => ESRC.split(x).length === 2), 'control setup: the another-hub journal line and the ended ask\'s landed count are present ONCE each in the engine');
+  const ENG_noJournal = MK.load('src/server/channels-engine.js', ESRC.replace(JOURNAL, () => ''), 'another-hub-silent');
+  const ENG_endDrops = MK.load('src/server/channels-engine.js', ESRC.replace(LANDED, () => "    return said(mine && mine.ok === true ? { ...mine, landed } : (mine || { end: 'removed' }));\n"), 'end-drops-landed');
+  const hubLeg = async (eng, tag) => {
+    const said = [];
+    const h = await rig(tag, { eng, log: { log: (x) => said.push(String(x)), info() {}, warn() {}, error() {} } });
+    const t1 = await tick1(h); h.mono.t += 10e3; h.pace.t += 600e3;
+    fs.writeFileSync(path.join(h.dir, 'channels', 'gmail', `${OMR.OWNER_PREFIX}99`), '{}');   // another hub process took a later generation of this account's run
+    const t = await ticks(h, 4);
+    const row = rowOf(h);
+    close(h);
+    return { t1, holds: t.flatMap((x) => (x.seen || []).filter((y) => y.hold === 'another-hub')).length, lines: said.filter((x) => /another hub process owns it \(another-hub\)/.test(x)), row };
+  };
+  const hub = await hubLeg(ENG, 'another-hub'), hubRed = await hubLeg(ENG_noJournal, 'another-hub-red');
+  ok(hub.t1.seen.some((x) => x.asked !== undefined) && hub.holds >= 2 && hub.lines.length === 1 && /^\[channels\] gmail: /.test(hub.lines[0]) && hub.row && hub.row.oldMail === null,
+    `ANOTHER HUB's HOLD: met at ${hub.holds} ticks, ONE journal line a process naming the account by its id («${hub.lines[0]}»), the account's page silent (${J(hub.row && hub.row.oldMail)})`);
+  ok(hubRed.holds >= 2 && hubRed.lines.length === 0, `RED (4a286acee — no line): ${hubRed.holds} ticks held by another hub and nothing in the journal says why`);
+  const endLeg = async (eng, tag) => {
+    const h = await rig(tag, { eng, omit: ['m-old-1'] });   // the asked mail (the conversation's oldest) is no longer in the vendor's read: it ENDS («removed»); its sibling lands in that ask
+    await ticks(h, 8);
+    const st = stateOf(h.dir), row = rowOf(h), kept2 = await keptOf(h.e2, 'm-old-2');
+    close(h);
+    return { kept: st && st.kept, end: st && st.rows && st.rows['thr_old_0001\nm-old-1'], line: row && row.oldMail, kept2: !!kept2 };
+  };
+  const end = await endLeg(ENG, 'end-landed'), endRed = await endLeg(ENG_endDrops, 'end-landed-red');
+  ok(end.kept2 && end.kept === 1 && end.line && end.line.line === 'end' && end.line.kept === 1,
+    `N COUNTS WHAT LANDED: the asked mail ended, its sibling landed in that same ask — the state counts it (kept ${end.kept}) and the end line says it (${J(end.line)})`, end);
+  ok(endRed.kept2 && endRed.kept === 0, `RED (4a286acee — the ended ask's count dropped): the sibling landed on disk yet the run counts ${endRed.kept}`, endRed);
 }
 
 for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 13, label: '' })) ok(x.pass, x.name, x.detail);

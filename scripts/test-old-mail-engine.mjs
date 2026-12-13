@@ -43,6 +43,11 @@
 //      meeting with no change ENDS the run under the hold's name (at most six asks a hold) — RED: the hold met for ever, no count
 //   ⑲ A RESTART reads the count back (nothing asked before its instant, the count goes on); an ask that moves on clears it
 //   ⑳ A RUN WHOSE OWN MARK IS GONE with none later ends QUIETLY («account-gone»: nothing written) — RED: «another hub», held for ever
+// U3c unit C's follow (主开发 r11839), each with its RED:
+//   ⑱b M1 TWO HOLDS THAT LIFT BY THEMSELVES, MET IN TURN, ARE ONE COUNT: the sixth meeting ends the run under the class met then — RED:
+//      the count of the same hold only (4a286acee): the run asks for ever
+//   ㉑ M4 SIX CALLS IN ANY MINUTE OF THE INSTANTS THEY LEAVE: an ask whose third call leaves twenty seconds late keeps it in the minute —
+//      RED: the calls stamped at the ask's start (4a286acee): a seventh call in one minute of send instants
 // Run: node scripts/test-old-mail-engine.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -525,7 +530,7 @@ console.log('⑬ B6 a person\'s own reads of the provider are counted in the sam
     R.close(); lastOf.delete(mod); shut(oo);
     return { first, second, minute, asked: total(b) };
   };
-  const real = await noteLeg(E), red = await noteLeg(copy('  function noteCall(account, n = 1) { if (closed) return; const k = Number.isSafeInteger(n) && n >= 1 ? n : 1; const t = tick(); while (asks.length && asks[0] <= t - 60e3) asks.shift(); for (let i = 0; i < k; i++) asks.push(t); }   // r11290 Q3: the noted calls pruned as they age (a dark hub\'s opens never grow it)\n', '  function noteCall() { }\n', 'a person\'s reads not counted', 'note-deaf'));
+  const real = await noteLeg(E), red = await noteLeg(copy('  function noteCall(account, n = 1) { if (closed) return () => {}; const k = Number.isSafeInteger(n) && n >= 1 ? n : 1; const t = tick(); prune(t); stamp(t, k); let moved = false; return () => { if (closed || moved) return; moved = true; const t1 = tick(); prune(t1); restamp(t, k, t1); }; }   // r11290 Q3: the noted calls pruned as they age (a dark hub\'s opens never grow it)\n', '  function noteCall() { return () => {}; }\n', 'a person\'s reads not counted', 'note-deaf'));
   ok(real.first.asked !== undefined && real.second.wait === 'hub-minute' && real.minute === 5 && real.asked === 1,
     `A PERSON's OWN READS (B6) are counted in the run's minute (${real.minute}): the run's next ask WAITS for the room they took (${J(real.second)})`, real);
   ok(red.second.asked !== undefined && red.asked === 2, `RED (a person's reads not counted): the run asks again inside the same minute (${J(red.second)}) — seven calls`, red);
@@ -621,7 +626,7 @@ console.log('⑮ M2 a read owed before an ask (the labels listing) only where th
 // ═══ ⑯ r11335 P1 / N2: THE LIVE READ COUNTED AGAIN; A SCOPE HOLD IS THE DRIVER's ═══
 console.log('⑯ P1 the minute read again before the live read (a person\'s opens noted while the ask was in flight); N2 a hold at the prepare door gives up the running place');
 {
-  const LIVE0 = "      { const t2 = tick(); while (asks.length && asks[0] <= t2 - 60e3) asks.shift(); if (asks.length + liveWorstCalls > OMR.HUB_ASKS_PER_MIN) return { wait: 'live-minute' }; }\n";
+  const LIVE0 = "      { const t2 = tick(); prune(t2); if (asks.length + liveWorstCalls > OMR.HUB_ASKS_PER_MIN) return { wait: 'live-minute' }; }\n";
   const liveBlind = copy(LIVE0, '', 'the live read judged only at the ask (e26f95f01)', 'live-blind');
   const liveLeg = async (mod) => {
     const d = tmp('live-minute'), oo = openStore(d), c = { t: 1e6 }, b = box(['odd', 'kept']);
@@ -796,6 +801,73 @@ console.log('⑳ C4 a run whose own mark is gone with none later ends quietly (�
   const asHub = copy("      if (after) { owners.delete(account); return { hold: after === 'unreadable' ? 'owner-unreadable' : after === 'gone' ? 'account-gone' : 'another-hub' }; }   //", "      if (after) { owners.delete(account); return { hold: after === 'unreadable' ? 'owner-unreadable' : 'another-hub' }; }   //", 'a gone mark read as another hub (unit B)', 'gone-another-hub');
   const red = await goneLeg(asHub);
   ok(red.v2.hold === 'another-hub' && red.held === 'another-hub', `RED (unit B — «another hub»): held for ever under a name that is not its own (${red.v2.hold})`, red.v2);
+}
+
+console.log('⑱b r11839 M1: two holds that lift by themselves, met in turn, are ONE count — the sixth meeting ends the run under the class met then');
+{
+  const turnLeg = async (mod) => {
+    const dir = tmp('turns'), o = openStore(dir), clock = { t: 6e6 }, b = box(['rate']);
+    const d = doors(b);
+    let k = 0;
+    d.ask = async (id) => { b.asked[id] = (b.asked[id] || 0) + 1; return k++ % 2 === 0 ? REPLY.rate : REPLY.odd; };   // the minute's limit, then no answer, in turn
+    d.live = async () => false;   // the odd answer's live read refused: «account-unanswered»
+    const R = runsOf(mod, { files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+    await startState(o.st);
+    const met = [], waits = [];
+    let v = null;
+    for (let i = 0; i < 14; i++) {
+      v = await R.step(ACC, d);
+      if (v.ended) break;
+      if (v.retry) { met.push(`${v.retry.why}:${v.retry.n}`); waits.push((v.retry.until - clock.t) / 60e3); }
+      clock.t = v.retry ? v.retry.until : clock.t + 60e3; R.lift(ACC);
+    }
+    await o.w.durable(path.join(dir, ACC, OMR.STATE_FILE));
+    const disk = JSON.parse(fs.readFileSync(path.join(dir, ACC, OMR.STATE_FILE), 'utf8'));
+    shut(o);
+    return { v, met, waits, asks: total(b), disk };
+  };
+  const real = await turnLeg(E);
+  ok(real.v.ended === 'account-unanswered' && real.asks === OMR.RETRY_TRIES && real.disk.ended === 'account-unanswered' && !('retry' in real.disk)
+    && J(real.met) === J(['rate-minute:1', 'account-unanswered:2', 'rate-minute:3', 'account-unanswered:4', 'rate-minute:5']) && J(real.waits) === J([15, 30, 60, 120, 240]),
+    `M1: the minute's limit and no answer, met in turn with no progress between, are ONE count (${real.met.join(' · ')}); the SIXTH meeting ends the run under the class met then («${real.v.ended}», ${real.asks} asks), each wait on its class's ladder`, { met: real.met, v: real.v });
+  const sameOnly = copy('    const prev = st && st.retry ? st.retry.n : 0;', '    const prev = st && st.retry && st.retry.why === why ? st.retry.n : 0;', 'the count of the SAME hold only (4a286acee)', 'same-hold-count');
+  const red = await turnLeg(sameOnly);
+  ok(red.v.ended === undefined && red.asks >= 14 && red.met.every((m) => m.endsWith(':1')), `RED (the count of the same hold only — 4a286acee): each meeting a first again (${red.met.slice(0, 4).join(' · ')} …), ${red.asks} asks and no end`, { asks: red.asks });
+}
+
+console.log('㉑ r11839 M4: six calls in ANY minute of the instants they LEAVE — a call its adapter sends late never makes a seventh');
+{
+  const sendLeg = async (mod) => {
+    const dir = tmp('send'), o = openStore(dir), clock = { t: 3e6 }, b = box(['kept', 'kept', 'odd', 'kept', 'kept']);
+    const sends = [];
+    let n = 0, lives = 0;
+    const d = doors(b);
+    d.ask = async (id) => {
+      b.asked[id] = (b.asked[id] || 0) + 1; n++;
+      if (n === 1) { sends.push(clock.t, clock.t); clock.t += 20e3; sends.push(clock.t); b.kept.add(id); return { ok: true, calls: 3 }; }   // A: its third call leaves twenty seconds late (a refresh first, the adapter's own pace)
+      sends.push(clock.t, clock.t);
+      if (b.kind[id] === 'odd') return { ...REPLY.odd, calls: 2 };
+      b.kept.add(id); return { ok: true, calls: 2 };
+    };
+    d.live = async () => { lives++; sends.push(clock.t, clock.t); return { ok: true, calls: 2 }; };   // a live read that refreshes: two calls
+    const R = runsOf(mod, { files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, worstCalls: 3, liveWorstCalls: 2, firstAskAfterMs: 0 });
+    await startState(o.st);
+    const t0 = clock.t;
+    const vA = await R.step(ACC, d);
+    clock.t = t0 + 61e3;   // a minute after A was ENTERED (its stamps at the start would be gone; its late call left at t0 + 20 s)
+    const vB = await R.step(ACC, d);
+    for (let i = 0; i < 120 && lives === 0; i++) { const v = await R.step(ACC, d); if (v.done || v.ended || v.hold) break; clock.t += 1e3; }
+    let worst = 0;
+    for (const s0 of sends) worst = Math.max(worst, sends.filter((x) => x >= s0 && x < s0 + 60e3).length);
+    shut(o);
+    return { vA, vB, worst, asks: n, lives, calls: sends.length };
+  };
+  const real = await sendLeg(E);
+  ok(real.vA.asked !== undefined && real.vB.wait === 'hub-minute' && real.worst <= 6 && real.asks >= 3 && real.lives === 1,
+    `M4: an ask whose third call left twenty seconds late keeps it in the minute — the next ask a minute after the first was entered WAITS (${J(real.vB)}); over ${real.calls} calls (${real.asks} asks, a live read that refreshed) the most in any minute of SEND instants is ${real.worst}`, real);
+  const atStart = copy('    { const ta = tick(); restamp(t, 1, ta); stamp(ta, told - 1); }   // r11839 M4: every call of the ask at the instant it ANSWERED — none was sent later\n', '    for (let k = 1; k < told; k++) asks.push(t);\n', 'the calls stamped at the ask\'s start (4a286acee)', 'stamp-at-start');
+  const red = await sendLeg(atStart);
+  ok(red.vB.asked !== undefined && red.worst === 7, `RED (the calls stamped at the ask's START — 4a286acee): the next ask goes while the late call is still in the minute — ${red.worst} calls in one minute of send instants`, { vB: red.vB, worst: red.worst });
 }
 
 for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 19, label: '' })) ok(c.pass, c.name, c.detail);

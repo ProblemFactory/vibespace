@@ -70,7 +70,7 @@ import * as R from '../integration-registry.js';
 import { routeErrorText, groupErrorText, statusTagParts, viewSwitchText } from './channel-words.js';
 // g3 (design §22): the IM-first list's arithmetic and the group dialogs.
 import { groupListRows, foldsFrom, GROUP_ADAPTER_ID, firstScreen, statusTag, filterRows, internalBlock, isInternal } from './channel-groups-view.js';
-import { accountFold, accountFoldDefault, accountFoldKey, accountMatches, foldsToWrite, needsYou } from './channel-groups-view.js';   // lane channels-fold-default
+import { accountFold, accountFoldDefault, accountFoldKey, accountMatches, foldsToWrite, needsYou, oldMailNeedsYou } from './channel-groups-view.js';   // lane channels-fold-default
 // design 008 (B-3cf8): the rows this panel HOLDS — the first read + every page read, keyed (PURE)
 import { createRowStore, applyFirst, applyPage, applyBroadcast, listRows, focusRowsOf, ensureList, pageQueryOf, accountList, cardCount, archiveNotReady, archiveNoteState } from './channel-rows.js';
 import { afterCursor, PAGE_MAX, listRowModel, attentionPolicy, ATTENTION_RULES, firstScreenSplit } from '../channel-focus.js';
@@ -403,7 +403,7 @@ function pushNoticeParts(a, kinds) {
  *  error line + button when its sign-in died or its client is gone, a
  *  consent in flight, the countdown to a due re-authorization, a failing
  *  lane. Returns zero or more elements. */
-function accountLines(app, a, kinds) {
+function accountLines(app, a, kinds, { open = true } = {}) {   // `open`: the section is drawn open (r11839 M2: a folded section's notes are hidden)
   const out = [];
   const info = [];   // lane channel-row-notices: the ⓘ fold's lines
   let hl = null;
@@ -572,7 +572,7 @@ function accountLines(app, a, kinds) {
   }
   // U3c unit C (主开发 r11120 C1–C3): THE OLDER MAILS' RUN — ONE quiet line on this account's own page (the engine's facts, built off
   // its loop; nothing while the run is dark); never a card, a push, a toast or an item; an end line stands until the page was seen once
-  { const om = a.oldMail ? chanCaps.oldMailLineText(a.oldMail, { t, vendor: a.vendor ? t(a.vendor) : (a.label || a.kind) }) : ''; if (om && oldMailLineShown(a.id, a.oldMail)) { const n = noteLine('chan-sec-note', om); n.dataset.chanOldMail = String(a.oldMail.line); out.push(n); } }
+  { const om = a.oldMail ? chanCaps.oldMailLineText(a.oldMail, { t, vendor: a.vendor ? t(a.vendor) : (a.label || a.kind) }) : ''; if (om && oldMailLineShown(a.id, a.oldMail, open)) { const n = noteLine('chan-sec-note', om); n.dataset.chanOldMail = String(a.oldMail.line); out.push(n); } }
   if (walkOn && !walkDrawn) out.push(...walkCard());   // r7863 (1): the vault locked, the sign-in expired, no client, signing in — a walk that is on is drawn with its hold's words and its Stop
   if (a.lastAuthError && !(a.flow && a.flow.running)) out.push(noteLine('chan-sec-note', t('Last connect failed: {error}', { error: a.lastAuthError }), { warn: true }));
   // lane slack-grid-identity: an ACCEPTED sign-in whose vendor now names the organisation the workspace joined says so —
@@ -1413,21 +1413,21 @@ let SEEN = null;
 const seenFrom = (st) => { const s = st && st.channelsNoticesSeen; return s && typeof s === 'object' && !Array.isArray(s) ? Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof k === 'string' && typeof v === 'string' && v.length <= 200)) : {}; };
 /** U3c unit C (主开发 r11120 C2): THE OLDER MAILS' END LINES stand until the person has SEEN the account's page once — user state
  *  `channelsOldMailSeen` {accountId: the end's sig}, loaded with the folds (one GET), written whole (PATCH merge-only), kept to the live
- *  accounts. A line drawn on THIS page stands for this page (OM_SHOWN); the next page that meets a seen sig draws nothing. */
+ *  accounts. A line drawn VISIBLE in this tab stands for the tab's life (OM_SHOWN); another tab drops it once the seen mark lands; the next
+ *  page that meets a seen sig draws nothing. r11839 M2: the mark is written only at a draw into an OPEN section (a folded one hides its
+ *  notes: drawn there, the line is still owed) or at the press that unfolds it — chanCaps.oldMailSeenStep. */
 let OM_SEEN = null, OM_SEEN_READ = false;
 const OM_SHOWN = new Set();
 const omSeenFrom = (st) => { const s = st && st.channelsOldMailSeen; return s && typeof s === 'object' && !Array.isArray(s) ? Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof k === 'string' && typeof v === 'string')) : {}; };
-function oldMailLineShown(id, v) {
-  if (!v || v.line !== 'end') return true;
-  const key = `${id}\n${v.sig}`;
-  if (OM_SHOWN.has(key)) return true;   // drawn on this page already: it stands here
-  if (OM_SEEN_READ && OM_SEEN && OM_SEEN[id] === v.sig) return false;   // seen on a page before: gone
-  OM_SHOWN.add(key);
-  if (!OM_SEEN_READ) return true;   // never read (a held list): drawn on this page only, nothing written WHOLE over the hub's
+function oldMailLineShown(id, v, open = true) {
+  const key = `${id}\n${v && v.sig}`;
+  const s = chanCaps.oldMailSeenStep(v, { open, shownHere: OM_SHOWN.has(key), seen: OM_SEEN ? OM_SEEN[id] : null, seenRead: OM_SEEN_READ });   // r11839 M2
+  if (s.draw && open && v && v.line === 'end') OM_SHOWN.add(key);   // drawn VISIBLE in this tab: it stands here for the tab's life
+  if (!s.mark) return s.draw;
   const next = { ...(OM_SEEN || {}), [id]: String(v.sig) };
   OM_SEEN = LIVE_ACCOUNTS ? Object.fromEntries(Object.entries(next).filter(([k]) => k === id || LIVE_ACCOUNTS.has(k))) : next;
   fetch('/api/user-state', { method: 'PATCH', headers: JSON_HDR, body: JSON.stringify({ channelsOldMailSeen: OM_SEEN }) }).catch(() => {});
-  return true;
+  return s.draw;
 }
 function setSeen(id, sig) {
   const next = { ...(SEEN || {}), [id]: sig };
@@ -2360,10 +2360,11 @@ export function renderChannelsPanel(app, c) {
       const nowFolded = !sec.classList.contains('chan-collapsed');
       sec.classList.toggle('chan-collapsed', nowFolded);
       setFold(accountFoldKey(a.id), nowFolded);   // lane channels-fold-default: the person's choice, kept (user state)
+      if (!nowFolded && a.oldMail) oldMailLineShown(a.id, a.oldMail, true);   // r11839 M2: the press that unfolds it shows the end line — seen now
     };
     h.oncontextmenu = (ev) => { ev.preventDefault(); openMenu(ev.clientX, ev.clientY); };
     sec.appendChild(h);
-    for (const n of accountLines(app, a, kinds)) sec.appendChild(n);
+    for (const n of accountLines(app, a, kinds, { open: !folded })) sec.appendChild(n);
     // THE ACCOUNT AND PATTERN GRAINS (§7.3): one line each, the editor on click
     for (const n of grainLines(a)) sec.appendChild(n);
     const rowsEl = keep('rows:' + a.id, () => { const el = document.createElement('div'); el.className = 'chan-rows'; return el; });
@@ -2539,6 +2540,7 @@ export function renderChannelsPanel(app, c) {
     for (const r of focusRowsOf(store, now)) if (r && r.key && r.adapterId === a.id && !own.has(r.key)) own.set(r.key, r);
     let needN = 0;
     for (const r of own.values()) if (needsYou(r, now)) needN++;
+    if (oldMailNeedsYou(a.oldMail)) needN++;   // r11839 M2: a hold of the older mails' run a person must lift is the account needing them
     if (!DEFAULT_FOLD.has(a.id)) DEFAULT_FOLD.set(a.id, accountFoldDefault({ needN, dot: a.connectable ? accountDot(a) : adapterDot(a) }));
     let matchRows = [];
     if (q.trim()) {
