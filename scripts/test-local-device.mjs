@@ -9,11 +9,10 @@
 // and an unverified keystone is how "local never had the sweep" repeats
 // with the opposite sign.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { endDaemonsAndWait } from './scratch.mjs';
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -24,8 +23,14 @@ const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its 
 // throwaway root + dataDir (never the user's real ~/.vibespace or data/):
 // construct device #0 EXACTLY as server.js does — the DeviceManager's local
 // transport provisions and spawns its own daemon under VIBESPACE_AGENTD_ROOT.
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-dev0-'));
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-dev0-data-'));
+// B-a2fc slice C (主开发 r11469 / r11642): ONE root, minted by scratchDir under /tmp and STAMPED with this run's record; the agent's root
+// and the manager's data are folders in it. The end is armed BEFORE the start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends
+// device #0 by its own birth record (endDaemonsAndWait), then the root; the closing leg below ends it first on the ordinary road
+const SCR = scratchDir('dev0');
+const root = path.join(SCR, 'root'); fs.mkdirSync(root);
+const dataDir = path.join(SCR, 'data'); fs.mkdirSync(dataDir);
+process.on('exit', () => { try { endDaemonsAndWait(root); } catch { } try { fs.rmSync(SCR, { recursive: true, force: true }); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 process.env.VIBESPACE_AGENTD_ROOT = path.join(root, 'agentd');
 const { DeviceManager } = require(path.join(REPO, 'src/agentd/client.js'));
 const dm = new DeviceManager({
@@ -73,7 +78,6 @@ try { dm.stop?.(); } catch { }
 // under a racing rmSync (ENOTEMPTY, the 2.369.217 runner red)
 const end = endDaemonsAndWait(root);
 ok(end.pids.length >= 1 && gateOf(end.gone) && !end.killed, 'device #0 ends on SIGTERM and is gone before its root is removed');
-fs.rmSync(root, { recursive: true, force: true });
-fs.rmSync(dataDir, { recursive: true, force: true });
+fs.rmSync(SCR, { recursive: true, force: true });
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
