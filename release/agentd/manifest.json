@@ -1,9 +1,9 @@
 {
   "v": 1,
-  "version": "2.369.442",
-  "sha256": "ef0a20412f001478a713162e92a4ebc4e8d15c0c6fac12fee4c0431e16adb14d",
+  "version": "2.369.443",
+  "sha256": "ac5391eb97e4fe906e2ccf4731ac08c8df2cf975839bb9c5e1fcdfd3d5d7e4ba",
   "keyId": "634fa9b38a807bd4",
-  "sig": "QeQAippZpLM7xPo2fYJjUjke+8Ia8lFHbOfmCBxX7URr97GJd5HA3ySsLW9y/Cx0/9WkIYSvH2zHxK83m8BtCA==",
+  "sig": "E4fu/6FJIGbLnNYKLnyc3nXpXUJnR5FRuNxtLNB/BZGLN2qfXLDLx2fbO/HgMoYs49ZsI88ujRQlkxsiirFHBQ==",
   "chain": [],
   "keys": [
     {
