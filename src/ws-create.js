@@ -2326,10 +2326,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           };
           const codexStore = typeof SP.threadBaseline === 'function' ? require('./codex-session-store') : null;
           const codexRoad = codexStore ? codexStore.captureRoadOf({ mode: sessionMode, host: session.host, backendSessionId: session.backendSessionId }) : null;   // the ONE decision (the restore asks it too)
-          if (codexRoad === 'witness') {
-            codexStore.armCodexWitness({ id, session, activeSessions, wrapperOf: () => require('./server/wrapper-files.js').readSidecarFacts(BUFFERS_DIR, id, null).then(codexStore.birthOfSidecar),   // this create's own sidecar (no resolver walk), off the loop
-              onAdopt: (threadId) => adoptCodexThread(threadId, codexStore.keptThreadEntryOf(threadId)) });
-          } else if (codexRoad === 'picker') {
+          // the folder-and-time picker: the road where no witness can be read (another machine, no process file system) — and, M1 (主开发
+          // r11625), of a conversation whose own sidecar records NO birth (the witness can never come)
+          const startCodexPicker = () => {
             session._codexPicking = true;   // the refusal says «not matched yet» while it runs (codex-session-store codexIdWhy)
             const tryCapture = (attempts) => {
               if (!activeSessions.has(id)) return;
@@ -2344,12 +2343,16 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 pathLib: path,
               });
 
-              if (matched) { adoptCodexThread(matched.backendSessionId || matched.sessionId || null, matched); return; }
+              if (matched && adoptCodexThread(matched.backendSessionId || matched.sessionId || null, matched)) return;   // S5 (主开发 r11625): a refused adoption keeps trying
 
               setTimeout(() => tryCapture(attempts - 1), 1500);
             };
             setTimeout(() => tryCapture(40), 1500);
-          }
+          };
+          if (codexRoad === 'witness') {
+            codexStore.armCodexWitness({ id, session, activeSessions, wrapperOf: () => require('./server/wrapper-files.js').readSidecarFacts(BUFFERS_DIR, id, null).then(codexStore.sidecarBirthOf),   // this create's own sidecar (no resolver walk), off the loop
+              onAdopt: (threadId) => adoptCodexThread(threadId, codexStore.keptThreadEntryOf(threadId)), onNoBirth: startCodexPicker, announce: broadcastActiveSessions });
+          } else if (codexRoad === 'picker') startCodexPicker();
 
           // Read childPid from wrapper metadata after it has time to spawn
           setTimeout(() => refreshWebuiPids(), 3000);

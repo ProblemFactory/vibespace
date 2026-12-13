@@ -52,7 +52,7 @@ const NON_SESSION = [
   { recv: 'h', why: 'a workflow-watcher handle (announced-once latch) — src/server/usage-pool-engine.js' },
   { recv: 'data', why: 'the ws CREATE payload (spawn-time hints: _placementModelHint, _effOutputStyle) — it is consumed at spawn and never stored on the session' },
   { recv: 'spawnAccount', why: 'the resolved ACCOUNT record for one spawn (_hostSubReady), not a session' },
-  { recv: 'this', why: 'a class instance\'s OWN field (src/codex-session-store.js: its transcript reader and wrapper-meta classes) — a live session is a plain object, never `this`' },
+  { recv: 'this', file: 'src/codex-session-store.js', why: 'a class instance\'s OWN field (its transcript reader and wrapper-meta classes) — a live session is a plain object, never `this`; scoped to that one file (主开发 r11625 S7)' },
   { recv: 'fresh', why: 'the helper viewer\'s VIEW being built from disk (a MessageManager, src/ws-handler.js): its _heldIds, the ids it read, goes with the view (the helper watch, 主开发 r7440), not a session' },
 ];
 const writes = new Map();   // field → Set(file) — SESSION fields
@@ -62,7 +62,7 @@ for (const f of FILES) {
   try { src = fs.readFileSync(path.join(REPO, f), 'utf-8'); } catch { continue; }
   for (const m of src.matchAll(/\b([A-Za-z_$][\w$]*)\._([A-Za-z0-9_]+)\s*=[^=]/g)) {
     const recv = m[1], field = '_' + m[2];
-    if (NON_SESSION.some((n) => n.recv === recv)) {
+    if (NON_SESSION.some((n) => n.recv === recv && (!n.file || n.file === f))) {
       if (!others.has(recv)) others.set(recv, new Set());
       others.get(recv).add(field);
       continue;

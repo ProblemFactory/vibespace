@@ -1824,22 +1824,26 @@ function restoreSessions() {
     }
     return !!s.backendSessionId;
   };
-  const recaptureIds = (attempts, only = null) => {   // r6695 (5): `only` — a late survivor's own
+  const restorePicks = new Set();   // S4 (主开发 r11625): the conversations THIS pass's picker tries — a create's own capture is never swept
+  const recaptureIds = (attempts, only = null, byPicker = false) => {   // r6695 (5): `only` — a late survivor's own; M1 (r11625): `byPicker` — its sidecar records no birth
     let changed = false, missing = false;
     for (const [id, s] of activeSessions) {
       if (only && id !== only) continue;
       if (s.backend === 'codex' && !s.backendSessionId) {
+        if ((s._codexPicking && !restorePicks.has(id)) || s._codexWitness === 'waiting') continue;   // S4 (主开发 r11625): a capture already running (the create's picker, a witness) is its own — never swept, never marked ended
         // F2: another machine — nothing on this hub reaches its file; its refusal says so (never a restart's promise)
         if (s.host) { if (s.mode !== 'chat') s._codexCaptureEnded = true; continue; }
         const CS = require('../codex-session-store');
         // F3 (主开发 r11503): a LOCAL terminal conversation is armed with the SAME witness as at its create — its wrapper's birth from its
         // own sidecar, off the loop; no end while it lives without an id — never the five tries of the folder and the clock
-        if (CS.captureRoadOf({ mode: s.mode, host: s.host, backendSessionId: s.backendSessionId }) === 'witness') {
-          CS.armCodexWitness({ id, session: s, activeSessions, wrapperOf: () => require('./wrapper-files.js').readSidecarFacts(BUFFERS_DIR, id, s.socketPath || null).then(CS.birthOfSidecar),
-            onAdopt: (tid) => { const ok = adoptRestoredThread(id, s, tid, CS.keptThreadEntryOf(tid)); if (ok) broadcastActiveSessions(); return ok; } });
+        if (!byPicker && CS.captureRoadOf({ mode: s.mode, host: s.host, backendSessionId: s.backendSessionId }) === 'witness') {
+          // S3 (主开发 r11625): its own sidecar by its id alone — no socket path, as the create (a path made the resolver walk every process)
+          CS.armCodexWitness({ id, session: s, activeSessions, wrapperOf: () => require('./wrapper-files.js').readSidecarFacts(BUFFERS_DIR, id, null).then(CS.sidecarBirthOf),
+            onAdopt: (tid) => { const ok = adoptRestoredThread(id, s, tid, CS.keptThreadEntryOf(tid)); if (ok) broadcastActiveSessions(); return ok; },
+            onNoBirth: () => recaptureIds(5, id, true), announce: broadcastActiveSessions });   // M1: a sidecar with no birth — the release's five tries, at once
           continue;
         }
-        if (s.mode !== 'chat') s._codexPicking = true;   // F2: a hub with no process file system — «not matched yet» while it tries
+        if (s.mode !== 'chat') { s._codexPicking = true; restorePicks.add(id); }   // F2: «not matched yet» while it tries (no process file system, or M1's no birth)
         try {
           const matched = pickCodexThreadCandidate({ activeSessions, webuiSessionId: id, cwd: s.cwd, createdAt: s.createdAt, baselineThreadIds: null, pathLib: path });
           // no create-time baseline here — refuse clearly-stale threads (the
@@ -1849,11 +1853,11 @@ function restoreSessions() {
           }
         } catch {}
         if (!s.backendSessionId) missing = true;
-        if (!s.backendSessionId && attempts <= 1 && s._codexPicking) { delete s._codexPicking; s._codexCaptureEnded = true; }   // F2: its tries spent — the true way out
+        if (!s.backendSessionId && attempts <= 1 && s._codexPicking) { delete s._codexPicking; restorePicks.delete(id); s._codexCaptureEnded = true; }   // F2: its tries spent — the true way out
       }
     }
     if (changed) broadcastActiveSessions();
-    if (missing && attempts > 1) setTimeout(() => recaptureIds(attempts - 1, only), 2000);
+    if (missing && attempts > 1) setTimeout(() => recaptureIds(attempts - 1, only, byPicker), 2000);
   };
   const finish = () => {   // B-cd4b unit 3: after the LAST registration batch (every survivor in the live set): the attaches, the said lines, the timers
   deadFactsNow = null;   // r7934 (6): the boot's map of the dead runs' facts ends with its retires (every one ran in the batches above) — no later retire reads a past boot's answer

@@ -479,8 +479,8 @@ if (fs.existsSync('/proc/self')) {
     // F2 (MUST) THE SENTENCE TRUE WHERE IT IS REACHED: a conversation on another machine is told no restart's promise; the restart sentence
     //    names no «Terminate and Resume». RED: the unit's words (another machine told «a hub restart matches it again»)
     const liftWhy = (src) => new Function(src.slice(src.indexOf('const CID_NOT_MATCHED = '), src.indexOf('\n}\n', src.indexOf('function codexIdWhy(')) + 3) + '\nreturn codexIdWhy;')();
-    const unitWhy = liftWhy(csSrc.replace("  if (session.host && (session._codexPicking || session._codexCaptureEnded)) return CID_ELSEWHERE;   // F2: another machine — nothing on this hub reaches its file\n", ''));
-    ok(why({ backend: 'codex', mode: 'terminal', host: 'h1', _codexCaptureEnded: true }) === CS.CID_ELSEWHERE && why({ backend: 'codex', mode: 'terminal', host: 'h1', _codexPicking: true }) === CS.CID_ELSEWHERE
+    const unitWhy = liftWhy(csSrc.replace("  if (session.host && session._codexCaptureEnded) return CID_ELSEWHERE;   // F2: another machine — nothing on this hub reaches its file; S2 (主开发 r11625): said once its picker ENDED (while it tries — a shared home can match — «not matched yet»)\n", ''));
+    ok(why({ backend: 'codex', mode: 'terminal', host: 'h1', _codexCaptureEnded: true }) === CS.CID_ELSEWHERE && why({ backend: 'codex', mode: 'terminal', host: 'h1', _codexPicking: true }) === CS.CID_NOT_MATCHED
        && !/restart|Terminate|Resume/.test(CS.CID_ELSEWHERE) && !/Terminate|Resume/.test(CS.CID_NOT_MATCHABLE) && /restart/.test(unitWhy({ backend: 'codex', mode: 'terminal', host: 'h1', _codexCaptureEnded: true }) || ''),
       'B-7e2d F2 (MUST): a terminal conversation on another machine is told this hub cannot match it (and what does: chat mode names its id) — never a restart, which skips it; RED (the unit): «a hub restart matches it again» told there');
     // F3 THE RESTORE ARMS THE SAME WITNESS: src/server/boot-restore.js's own recapture (lifted, its adoption body with it) over a restored
@@ -512,7 +512,7 @@ if (fs.existsSync('/proc/self')) {
     RS.refresh(); await RS.c.runUntil(RS.c.t + 31000);
     ok(RS.picks.length === 0 && RS.before.id === null && RS.before.why === CS.CID_NOT_MATCHED && RS.sR.backendSessionId === tid(9) && JSON.stringify(RS.writes) === JSON.stringify([['sR', tid(9)]]) && RS.bcast() === 1,
       `B-7e2d F3: at the restore a local terminal conversation with no id is ARMED with its own process's witness (no try of the picker), told «not matched yet» meanwhile; its rollout written a minute after the restart is adopted — the record written, the roster told (${JSON.stringify({ before: RS.before, id: RS.sR.backendSessionId, writes: RS.writes, picks: RS.picks.length })})`);
-    const fiveTries = recapSrc.slice(0, recapSrc.indexOf('        if (CS.captureRoadOf(')) + recapSrc.slice(recapSrc.indexOf('          continue;\n        }\n', recapSrc.indexOf('        if (CS.captureRoadOf(')) + '          continue;\n        }\n'.length);
+    const fiveTries = recapSrc.slice(0, recapSrc.indexOf('        if (!byPicker && CS.captureRoadOf(')) + recapSrc.slice(recapSrc.indexOf('          continue;\n        }\n', recapSrc.indexOf('        if (!byPicker && CS.captureRoadOf(')) + '          continue;\n        }\n'.length);
     const RR = await restoreScene(fiveTries);
     RR.refresh(); await RR.c.runUntil(RR.c.t + 600000);
     ok(RR.picks.length === 5 && !RR.sR.backendSessionId && RR.sR._codexCaptureEnded === true, `RED (the release's five tries at the restore): the picker tried ${RR.picks.length} times and stopped; the conversation never learns its id`);
@@ -579,6 +579,45 @@ if (fs.existsSync('/proc/self')) {
       await c.runUntil(3600000); const armed = s._codexWitness;
       fs.writeFileSync(wH.go, ''); await heldUntil([tid(11)]); cacheH = null; await c.runUntil(c.t + 31000);
       ok(armed === 'waiting' && got === tid(11), `B-7e2d: a first prompt AN HOUR after the create — still armed at the hour, adopted at the next try (${JSON.stringify({ armed, got })})`); }
+    // ── 主开发 r11625, THE SECOND FOLLOW (M1, S2 to S7) ──
+    // M1: A SIDECAR THAT IS THERE AND RECORDS NO BIRTH (a wrapper older than the birth's record) — at the restore the release's road runs
+    //    at once: the picker's five tries, «not matched yet» while they try, the true way out once spent; the sidecar read by its id alone
+    //    (S3: no socket path). RED (30427c9c6: the birth alone asked): the witness waits for ever — no try, «not matched yet» for good
+    fs.writeFileSync(path.join(home7, 'N.json'), JSON.stringify({ pid: 4242, streaming: false }));
+    const noBirthScene = async (src) => { const c = clockOf(), q = [], picks = [], paths = [];
+      const sN = { backend: 'codex', mode: 'terminal', sockName: 'sN', socketPath: path.join(home7, 'no-such.sock'), cwd: FOLDER, createdAt: 1, name: 'N' }, act = new Map([['N', sN]]);
+      const CSshim = { ...CS, armCodexWitness: (o) => CS.armCodexWitness({ ...o, holdersAsync: async () => [], schedule: c.schedule, now: c.now, log: () => { } }) };
+      const req = (m) => (m === '../codex-session-store' ? CSshim : m === './wrapper-files.js' ? { readSidecarFacts: (b, i, sp) => { paths.push(sp); return WF.readSidecarFacts(b, i, sp); } } : m === './sent-record.js' ? { adoptFor() { } } : require(m));
+      const R = liftRestore(src, { act, write: () => { }, bcast: () => { }, pick: () => { picks.push(CS.codexIdWhy(sN)); return null; }, req, setTimeout: (fn) => { q.push(fn); return 0; } });
+      R.recaptureIds(5, 'N');
+      for (let i = 0; i < 40 && !picks.length && !sN._ownWrapper; i++) { await c.runUntil(c.t + 2000); await sleep7(25); }
+      await c.runUntil(c.t + 60000);
+      while (q.length) q.shift()();
+      return { picks, ended: !!sN._codexCaptureEnded, why: CS.codexIdWhy(sN), witness: sN._codexWitness || null, paths };
+    };
+    const NB = await noBirthScene(recapSrc), NBred = await noBirthScene(recapSrc.replace('.then(CS.sidecarBirthOf)', '.then(CS.birthOfSidecar)'));
+    ok(NB.picks.length === 5 && NB.picks.every((w) => w === CS.CID_NOT_MATCHED) && NB.ended && NB.why === CS.CID_NOT_MATCHABLE && NB.witness === null && NB.paths.length >= 1 && NB.paths.every((x) => x === null),
+      `B-7e2d M1 (主开发 r11625): a restored conversation whose sidecar records a number and NO birth takes the release's road at once — the picker's five tries, «not matched yet» while each tries, the true way out once spent; the sidecar read by its id alone (S3) (${JSON.stringify({ picks: NB.picks.length, ended: NB.ended, witness: NB.witness, paths: NB.paths })})`);
+    ok(NBred.picks.length === 0 && NBred.witness === 'waiting' && NBred.why === CS.CID_NOT_MATCHED, `RED (30427c9c6 — the birth alone asked): the witness waits for ever, no try of the picker, «not matched yet» for its whole life (${JSON.stringify({ picks: NBred.picks.length, witness: NBred.witness })})`);
+    // S2 + S4: THE RESTORE's MARK OF A CONVERSATION ON ANOTHER MACHINE, driven — a restored one is marked at once and told «cannot match»;
+    //    one whose create's picker still tries is left to it, «not matched yet» while it tries. RED (S4's skip taken out): the trying one is marked ended
+    const hostScene = (src) => { const hR = { backend: 'codex', mode: 'terminal', host: 'h1', cwd: FOLDER, createdAt: 1 }, hC = { backend: 'codex', mode: 'terminal', host: 'h1', cwd: FOLDER, createdAt: 2, _codexPicking: true };
+      const R = liftRestore(src, { act: new Map([['hR', hR], ['hC', hC]]), write: () => { }, bcast: () => { }, pick: () => null, req: (m) => (m === './sent-record.js' ? { adoptFor() { } } : require(m)), setTimeout: () => 0 });
+      R.recaptureIds(5); return { restored: CS.codexIdWhy(hR), creating: CS.codexIdWhy(hC), creatingEnded: !!hC._codexCaptureEnded }; };
+    const HS = hostScene(recapSrc), HSred = hostScene(recapSrc.replace("        if ((s._codexPicking && !restorePicks.has(id)) || s._codexWitness === 'waiting') continue;", ''));
+    ok(HS.restored === CS.CID_ELSEWHERE && HS.creating === CS.CID_NOT_MATCHED && !HS.creatingEnded, `B-7e2d S2 + S4: at the restore a conversation on another machine is marked at once and told it cannot be matched here; one whose create's picker still tries is never swept — «not matched yet» while it tries (${JSON.stringify(HS)})`);
+    ok(HSred.creatingEnded && HSred.creating === CS.CID_ELSEWHERE, `RED (S4's skip taken out): the restore's pass marks a create's still-trying capture ended (${JSON.stringify(HSred)})`);
+    // S6: AN ADOPTION THAT THROWS AFTER THE ID IS SET still ends the witness with its ONE adoption line and its broadcast. RED (the
+    //    follow's catch): the line never said, no page told — the witness ends in silence at its next step
+    const NMs = require('module');
+    const compileStore = (src) => { const filename = path.join(REPO, 'src/codex-session-store.js'); const m = new NMs(filename, null); m.filename = filename; m.paths = NMs._nodeModulePaths(path.dirname(filename)); m._compile(src, filename); return m.exports; };
+    const throwAfterId = async (CSm) => { const c = clockOf(), s = { backend: 'codex', mode: 'terminal' }, act = new Map([['w8', s]]), logs = []; let told = 0;
+      CSm.armCodexWitness({ id: 'w8', session: s, activeSessions: act, wrapperOf: () => W6, onAdopt: (tt) => { s.backendSessionId = tt; throw new Error('the record write threw'); }, announce: () => { told++; }, holdersAsync: async () => H6, log: (l) => logs.push(l), schedule: c.schedule, now: c.now });
+      await c.runUntil(10000);
+      return { witness: s._codexWitness || null, adopted: logs.filter((l) => /adopted/.test(l)).length, failed: logs.filter((l) => /adoption failed/.test(l)).length, told, timers: c.q.length }; };
+    const S6 = await throwAfterId(CS), S6red = await throwAfterId(compileStore(csSrc.split('\n').filter((l) => !l.includes('// S6 (主开发 r11625)')).join('\n')));
+    ok(S6.witness === null && S6.adopted === 1 && S6.failed === 0 && S6.told === 1 && S6.timers === 0, `B-7e2d S6: an adoption that throws after the id is set ends the witness with its ONE adoption line and its broadcast (${JSON.stringify(S6)})`);
+    ok(S6red.adopted === 0 && S6red.told === 0, `RED (the follow's catch): the line never said, no page told (${JSON.stringify(S6red)})`);
     // ④ THE REFUSAL'S WORDS, BY THE MODE AND THE STATE (H8), and the wiring (H3, H4)
     ok(why({ backend: 'codex', mode: 'terminal', _codexWitness: 'waiting' }) === CS.CID_NOT_MATCHED && why({ backend: 'codex', mode: 'terminal', _codexPicking: true }) === CS.CID_NOT_MATCHED
        && why({ backend: 'codex', mode: 'terminal', _codexCaptureEnded: true }) === CS.CID_NOT_MATCHABLE && why({ backend: 'codex', mode: 'chat', _codexCaptureEnded: true }) === null
@@ -586,7 +625,9 @@ if (fs.existsSync('/proc/self')) {
        && !/first turn/.test(CS.CID_NOT_MATCHED + CS.CID_NOT_MATCHABLE) && /why: codexIdWhyOf\(s\) \|\| NO_CID_YET/.test(ar),
       'B-7e2d (H8): a terminal codex conversation\'s refusal says what is true — not matched yet while its capture runs; the true way out once a capture with no witness ended; never «after its first turn» (its turns name no id); chat, a conversation with its id, and one no codex capture marked keep their own sentence');
     ok(/const codexRoad = codexStore \? codexStore\.captureRoadOf\(\{ mode: sessionMode, host: session\.host, backendSessionId: session\.backendSessionId \}\) : null;/.test(wc)
-       && /if \(codexRoad === 'witness'\) \{/.test(wc) && /\} else if \(codexRoad === 'picker'\) \{/.test(wc) && (wc.match(/pickCodexThreadCandidate\(\{/g) || []).length === 1,
+       && /if \(codexRoad === 'witness'\) \{/.test(wc) && /\} else if \(codexRoad === 'picker'\) startCodexPicker\(\);/.test(wc) && (wc.match(/pickCodexThreadCandidate\(\{/g) || []).length === 1
+       && /readSidecarFacts\(BUFFERS_DIR, id, null\)\.then\(codexStore\.sidecarBirthOf\)/.test(wc) && /onNoBirth: startCodexPicker, announce: broadcastActiveSessions \}\);/.test(wc)
+       && /if \(matched && adoptCodexThread\(matched\.backendSessionId \|\| matched\.sessionId \|\| null, matched\)\) return;/.test(wc),
       'B-7e2d (H3, H4): the create arms the WITNESS for a local terminal conversation where a process file system can be read; the folder-and-time picker runs only where none can (a remote host, no procfs); CHAT MODE never guesses (its stream names its thread)');
   } finally {
     const PI7 = require(REPO + '/src/proc-identity.js');   // the stand-in codex children are grandchildren: ended through an identity, never a bare number

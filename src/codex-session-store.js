@@ -92,6 +92,10 @@ function birthOfSidecar(f) {
   if (!f || !Number.isInteger(f.pid) || f.pid <= 1 || typeof f.pidStart !== 'string' || f.pidStart[0] !== 'l') return null;
   return { pid: f.pid, start: f.pidStart, boot: typeof f.pidBoot === 'string' ? f.pidBoot : '' };
 }
+/** M1 (主开发 r11625): THE SIDECAR's ANSWER, three ways — a birth; `{ noBirth: true }` for a sidecar that is THERE and records none (a
+ *  wrapper older than the birth's record, a token of another form: the witness can never come, so the capture takes the picker's
+ *  road at once); null = not written yet (waited for, as before). */
+const sidecarBirthOf = (f) => (f ? (birthOfSidecar(f) || { noBirth: true }) : null);
 const birthTicks = (t) => (typeof t === 'string' && t[0] === 'l' && /^l\d+$/.test(t) ? Number(t.slice(1)) : NaN);
 /** PURE — WHICH THREAD IS THE CONVERSATION'S. A holder is the conversation's own only when its chain (read fresh, in the walk that
  *  found it) passes through THAT wrapper — the same number AND the same start, under the same boot: a reused number adopts nothing —
@@ -148,7 +152,7 @@ const WITNESS_ARMED = new WeakSet();
  *  and answers true (false: refused — another live conversation holds that thread). Ends when the adoption returned true or the conversation
  *  ends. The journal hears ONE line at the first minute of a wait, ONE if its own process holds two threads that are no sub-agent's,
  *  and ONE at the adoption (the conversation's id and the thread's — no name, no path). */
-function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, holdersAsync = listCodexRolloutHoldersAsync, log = console.log, schedule = setTimeout, now = Date.now }) {
+function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNoBirth = null, announce = null, holdersAsync = listCodexRolloutHoldersAsync, log = console.log, schedule = setTimeout, now = Date.now }) {
   if (!session || WITNESS_ARMED.has(session)) return false;
   WITNESS_ARMED.add(session);
   session._codexWitness = 'waiting';
@@ -166,6 +170,7 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, hold
     const birth = session._ownWrapper ? Promise.resolve(session._ownWrapper) : Promise.resolve().then(() => wrapperOf()).catch(() => null);   // read off the loop; kept once found
     birth.then((w) => {
       if (over()) { end(); return undefined; }
+      if (w && w.noBirth && !session._ownWrapper) { end(); if (typeof onNoBirth === 'function') onNoBirth(); return undefined; }   // M1 (主开发 r11625): a sidecar with no birth — the picker's road, at once
       if (w && !session._ownWrapper) session._ownWrapper = w;
       if (!session._ownWrapper) { next(); return undefined; }
       return Promise.resolve().then(() => holdersAsync()).then(onHolders);
@@ -179,7 +184,9 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, hold
         // its name, never its message: a message can carry a path); a refusal (F4: the thread is another live conversation's) is said by
         // the adoption body and that thread is not asked again
         let ok = false;
-        try { ok = onAdopt(v.threadId) === true; } catch (e) { if (!saidThrow) { saidThrow = true; log(`[session] ${id}: the codex thread's adoption failed (${(e && (e.code || e.name)) || 'error'}) — still waiting`); } next(); return; }
+        try { ok = onAdopt(v.threadId) === true; } catch (e) {
+          if (session.backendSessionId === v.threadId) { end(); log(`[session] ${id}: codex thread ${v.threadId} adopted — held open by its own process`); try { if (typeof announce === 'function') announce(); } catch { } return; }   // S6 (主开发 r11625): the id was set before the throw — adopted, said once, every page told
+          if (!saidThrow) { saidThrow = true; log(`[session] ${id}: the codex thread's adoption failed (${(e && (e.code || e.name)) || 'error'}) — still waiting`); } next(); return; }
         if (!ok) { refusedTid = v.threadId; next(); return; }
         end();
         log(`[session] ${id}: codex thread ${v.threadId} adopted — held open by its own process`);
@@ -209,7 +216,7 @@ const CID_ELSEWHERE = "VibeSpace cannot match a terminal conversation on another
 function codexIdWhy(session) {
   if (!session || session.mode === 'chat' || session.backendSessionId || session.claudeSessionId) return null;   // the flags below: set by the codex capture alone
   if (session._codexWitness === 'waiting') return CID_NOT_MATCHED;
-  if (session.host && (session._codexPicking || session._codexCaptureEnded)) return CID_ELSEWHERE;   // F2: another machine — nothing on this hub reaches its file
+  if (session.host && session._codexCaptureEnded) return CID_ELSEWHERE;   // F2: another machine — nothing on this hub reaches its file; S2 (主开发 r11625): said once its picker ENDED (while it tries — a shared home can match — «not matched yet»)
   if (session._codexPicking) return CID_NOT_MATCHED;
   if (session._codexCaptureEnded) return CID_NOT_MATCHABLE;
   return null;
@@ -1291,7 +1298,7 @@ module.exports = {
   getCodexHistorySessionId,
   listCodexThreads,
   listCodexThreadsAsync,
-  listCodexRolloutHoldersAsync, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, witnessDelay, birthOfSidecar, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
+  listCodexRolloutHoldersAsync, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, witnessDelay, birthOfSidecar, sidecarBirthOf, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
   collectCodexThreadMetas,
   collectCodexThreadMetasAsync,
   assembleCodexThreads,
