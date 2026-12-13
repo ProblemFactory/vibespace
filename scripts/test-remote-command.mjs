@@ -262,8 +262,14 @@ try {
       const others = SHELLS.map(([name, argv]) => ({ name, ...runMt(argv, MT) }));
       const redFormed = red.rc !== null && red.asked[0] === '-c';   // its scene: the first form was asked, and answered nothing
       const redHarm = redFormed && red.out !== '1234567890' && !red.asked.includes('-f');
-      ok(now.out === '1234567890' && now.asked.join() === '-c,-f' && others.every((x) => x.out === '1234567890'),
-        `zsh as sh: the first form answered nothing, the second was asked (${now.asked.join(' then ')}): ${now.out}; the same under ${others.map((x) => x.name).join(', ')}${redHarm ? ` — RED (the test without its first half, a copy, zsh as sh): «${red.out}», the second form never asked` : ''}`, JSON.stringify({ now, red, others }));
+      // r11791 THE LAW: A LEG's STAND-IN IS READ ONLY WHERE THE SHELL UNDER TEST REALLY RAN IT — a shell that never asked the stand-in
+      // stat first on the PATH (e.g. a busybox built to prefer its own applets) answered by ITS OWN program: for that shell this leg's
+      // scene did not form — NOT FORMED by name, never a cross and never counted as «the same». Every shell's answer is printed whole
+      const ranIt = others.filter((x) => x.asked.length > 0), ownProgram = others.filter((x) => !x.asked.length);
+      for (const x of ownProgram) notFormed(`⑤c under ${x.name}`, `it never asked the stand-in stat first on the PATH (it answered «${x.out}», rc ${x.rc}, by a program of its own): this leg's scene did not form there`);
+      const said = others.map((x) => `${x.name} «${x.out}» (asked ${x.asked.join(' then ') || 'nothing'})`).join('; ');
+      ok(now.out === '1234567890' && now.asked.join() === '-c,-f' && ranIt.length > 0 && ranIt.every((x) => x.out === '1234567890' && x.asked.join() === '-c,-f'),
+        `zsh as sh: the first form answered nothing, the second was asked (${now.asked.join(' then ')}): ${now.out}; every shell's answer: ${said}${redHarm ? ` — RED (the test without its first half, a copy, zsh as sh): «${red.out}», the second form never asked` : ''}`, JSON.stringify({ now, red, others }));
       if (!redHarm) notFormed('⑤c the red (zsh as sh, the test without its first half)', `this zsh asked the second form anyway (${JSON.stringify(red)}): the harm was NOT MEASURED here`);
     }
   }
