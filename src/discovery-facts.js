@@ -542,8 +542,9 @@ function listOpenCodexRolloutPaths({ sessionsDir } = {}) {
 /** THE ONE fd WALK OF THE CODEX CLIs on a procfs (B-7e2d: its two readers walk alike, once each — listOpenCodexRolloutPaths and
  *  listOpenCodexRolloutHolders): for each process the CLI predicate calls codex, `before(pid)` (a falsy answer skips it), then its fd
  *  links — the rollouts it holds under `root` handed to `held(pid, paths, mark)` with `before`'s answer. false when /proc cannot be
- *  listed (nothing handed). */
-function walkCodexRolloutFds(root, { before = null, held }) {
+ *  listed (nothing handed). A process whose fd folder cannot be read is skipped, and told to `unreadable(pid, error)` when asked
+ *  (S3, 主开发 r11810: the holders walk judges it). */
+function walkCodexRolloutFds(root, { before = null, held, unreadable = null }) {
   let procEntries = [];
   try { procEntries = fs.readdirSync('/proc', { withFileTypes: true }); } catch { return false; }
   for (const entry of procEntries) {
@@ -553,7 +554,7 @@ function walkCodexRolloutFds(root, { before = null, held }) {
     const mark = before ? before(pid) : true;
     if (!mark) continue;
     let fds = [];
-    try { fds = fs.readdirSync(`/proc/${pid}/fd`); } catch { continue; }
+    try { fds = fs.readdirSync(`/proc/${pid}/fd`); } catch (e) { if (unreadable) unreadable(pid, e); continue; }
     const paths = [];
     for (const fd of fds) {
       let target = '';
@@ -684,7 +685,19 @@ function listOpenCodexRolloutHolders({ sessionsDir, maxHops = 8, statOf: statRea
     return null;
   }
   const out = [];
-  walkCodexRolloutFds(root, {
+  // S3 F1 (主开发 r11810): NOT KNOWN IS NEVER NONE — a Codex process OF THE HUB's OWN USER whose open files cannot be read makes the walk
+  // not known (its threads would be absent, and after S2 an absent thread is the side a pick STANDS on beside an unread waiter); a
+  // process of ANOTHER user is skipped as before (its threads are not under this home; a shared machine keeps its witness); one that
+  // ended between the two reads is gone
+  const myUid = typeof process.getuid === 'function' ? process.getuid() : null;
+  let unknown = false;
+  const listed = walkCodexRolloutFds(root, {
+    unreadable: (pid, e) => {
+      if (e && (e.code === 'ENOENT' || e.code === 'ESRCH')) return;   // it ended between the reads: gone
+      const uid = require('./cli-identity').procUid(pid);   // its owner, by the one reader of it (cli-identity procUid): no read of this module's own
+      if (uid == null) return;   // gone meanwhile
+      if (myUid === null || uid === myUid) unknown = true;
+    },
     before: (pid) => statOf(pid),   // the identity BEFORE its open files are read
     held: (pid, paths, first) => {
       if (!paths.length) return;
@@ -701,6 +714,7 @@ function listOpenCodexRolloutHolders({ sessionsDir, maxHops = 8, statOf: statRea
       for (const fp of new Set(paths)) { const threadId = codexThreadIdOf(fp); out.push({ path: fp, threadId, pid: Number(pid), start: me.start, boot, chain, kind: kindOf(fp, threadId, me.start) }); }
     },
   });
+  if (listed === false || unknown) return null;   // S3 F1: the process list not read, or one of our own processes' open files not read — NOT KNOWN
   HELD_KIND = seen;
   return out;
 }

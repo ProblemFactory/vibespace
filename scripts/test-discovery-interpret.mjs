@@ -753,6 +753,44 @@ if (fs.existsSync('/proc/self')) {
     const S2s = await s2Scene(stSrc), S2red = await s2Scene(stSrc.replace('      if (waiting.some(([, s]) => !s._ownWrapper) && holders.some((h) => h && h.threadId === threadId)) return false;', '      if (waiting.some(([, s]) => !s._ownWrapper)) return false;'));
     ok(S2s.firstTry === tid(24) && S2s.picks === 1 && !S2s.ended, `B-7e2d S2: a thread no process holds is taken by the picker at its first try though a local conversation waits with its wrapper never read (${JSON.stringify(S2s)})`);
     ok(S2red.id === null && S2red.picks === 40 && S2red.ended, `RED (S1's refusal: an unread waiter refuses every pick): the conversation on the other machine ends its forty tries with no id (${JSON.stringify(S2red)})`);
+    // ── 主开发 r11810 (row B-7e2d's S3): NOT KNOWN IS NEVER NONE, IN THE WALK ITSELF ──
+    // F1: the holders walk (src/discovery-facts.js walkCodexRolloutFds + listOpenCodexRolloutHolders, lifted over a stand-in /proc: two Codex
+    //     processes — 501 holds T-A and is read; 502 holds T-B, its open files per the case) beside a waiter whose wrapper is not read, and a
+    //     pick of T-B. (a) the process list not readable: the walk null, the pick not yes. (b) 502 of the hub's own user, its open files not
+    //     readable: the walk null, not yes. (c) 502 of ANOTHER user, not readable: the walk known (T-A only), as before. (d) 502 gone between
+    //     the reads: the walk known. REDS: the list's «false» ignored (an empty walk: the pick stands); today's skip of our own unreadable
+    //     process (T-B absent: the pick stands)
+    const DFsrc = fs.readFileSync(REPO + '/src/discovery-facts.js', 'utf8');
+    const holdersSrc3 = DFsrc.slice(DFsrc.indexOf('/** THE ONE fd WALK OF THE CODEX CLIs'), DFsrc.indexOf('\n}\n', DFsrc.indexOf('function listOpenCodexRolloutHolders(')) + 3);
+    const roS3 = (t) => `/S3/sessions/rollout-2026-12-13T00-00-00-${t}.jsonl`;
+    const TA3 = '7e2d0000-0000-4000-8000-0000000000a1', TB3 = '7e2d0000-0000-4000-8000-0000000000b2';
+    const fakeProc3 = ({ listErr = null, fdErr = null, owner502 = 1000 } = {}) => {
+      const err = (code) => Object.assign(new Error(code), { code });
+      return {
+        readdirSync: (q) => { if (q === '/proc') { if (listErr) throw err(listErr); return ['501', '502'].map((name) => ({ name, isDirectory: () => true })); }
+          if (q === '/proc/501/fd') return ['3']; if (q === '/proc/502/fd') { if (fdErr) throw err(fdErr); return ['3']; } throw err('ENOENT'); },
+        readlinkSync: (q) => (q === '/proc/501/fd/3' ? roS3(TA3) : q === '/proc/502/fd/3' ? roS3(TB3) : ''),
+        statSync: (q) => { if (q === '/proc/501') return { uid: 1000 }; if (q === '/proc/502' && fdErr !== 'ENOENT') return { uid: owner502 }; throw err('ENOENT'); },
+      }; };
+    const liftHolders3 = (src, fsx) => new Function('fs', 'path', 'require', 'process', 'isCliProcess', 'classifyCodexThread', 'readHeadText', src + '\nreturn listOpenCodexRolloutHolders;')(
+      fsx, path, (m) => (m === './proc-identity' ? { hasProc: () => true, bootToken: () => 'b', statRest: () => null } : m === './cli-identity' ? { procUid: (pid) => { try { return fsx.statSync(`/proc/${pid}`).uid; } catch { return null; } } } : require(m)), { platform: 'linux', getuid: () => 1000 }, (pid, k) => k === 'codex', D7.classifyCodexThread, () => '');
+    const S3U = { backend: 'codex', mode: 'terminal', _codexWitness: 'waiting' };   // a waiter whose wrapper is not read
+    const s3walk = async (src, io) => { const rows = liftHolders3(src, fakeProc3(io))({ sessionsDir: '/S3/sessions', statOf: () => ({ ppid: 1, start: 'l1' }) });
+      const pick = await CS.pickStands(new Map([['P', {}], ['U', S3U]]), 'P', TB3, 0, async () => rows);
+      return { rows: rows === null ? null : rows.map((r) => (r.threadId === TA3 ? 'A' : r.threadId === TB3 ? 'B' : '?')).join(''), pick }; };
+    const S3all = [await s3walk(holdersSrc3, {}), await s3walk(holdersSrc3, { listErr: 'EACCES' }), await s3walk(holdersSrc3, { fdErr: 'EACCES' }), await s3walk(holdersSrc3, { fdErr: 'EACCES', owner502: 0 }), await s3walk(holdersSrc3, { fdErr: 'ENOENT' })];
+    ok(JSON.stringify(S3all) === JSON.stringify([{ rows: 'AB', pick: false }, { rows: null, pick: false }, { rows: null, pick: false }, { rows: 'A', pick: true }, { rows: 'A', pick: true }]),
+      `B-7e2d S3 F1 (主开发 r11810): not known is never none — the process list not read, or our own Codex process's open files not read: the walk NOT KNOWN, the pick beside an unread waiter not yes; another user's unreadable process skipped and one gone between the reads gone: the walk known, as before (${JSON.stringify(S3all)})`);
+    const S3aRed = await s3walk(holdersSrc3.replace('  if (listed === false || unknown) return null;', '  if (unknown) return null;'), { listErr: 'EACCES' });
+    const S3bRed = await s3walk(holdersSrc3.replace('      if (myUid === null || uid === myUid) unknown = true;\n', ''), { fdErr: 'EACCES' });
+    ok(JSON.stringify(S3aRed) === JSON.stringify({ rows: '', pick: true }) && JSON.stringify(S3bRed) === JSON.stringify({ rows: 'A', pick: true }),
+      `RED (the list's «false» ignored; our own unreadable process skipped): an empty walk, a walk without T-B — the pick beside an unread waiter STANDS (${JSON.stringify({ S3aRed, S3bRed })})`);
+    // F3: ON THE REAL WALK's ROW — a real stand-in process (the suite's own wrapper helper) holds tid(25); beside a waiter whose wrapper is
+    //     not read, a pick of tid(25): refused. RED (S2's refusal of a held thread taken out): it stands
+    write(25); const wL3 = wrapper('L3', [rp(25)]); await sidecarOf(wL3); fs.writeFileSync(wL3.go, ''); await heldUntil([tid(25)]);
+    const realPick = (src) => liftStands(src)(new Map([['P', {}], ['U', S3U]]), 'P', tid(25));
+    const F3s = await realPick(stSrc), F3red = await realPick(stSrc.replace('      if (waiting.some(([, s]) => !s._ownWrapper) && holders.some((h) => h && h.threadId === threadId)) return false;', ''));
+    ok(F3s === false && F3red === true, `B-7e2d S3 F3: on the REAL walk's row — a thread a real process holds, beside a waiter whose wrapper is not read: the pick refused. RED (S2's refusal taken out): it stands (${JSON.stringify({ F3s, F3red })})`);
     // ④ THE REFUSAL'S WORDS, BY THE MODE AND THE STATE (H8), and the wiring (H3, H4)
     ok(why({ backend: 'codex', mode: 'terminal', _codexWitness: 'waiting' }) === CS.CID_NOT_MATCHED && why({ backend: 'codex', mode: 'terminal', _codexPicking: true }) === CS.CID_NOT_MATCHED
        && why({ backend: 'codex', mode: 'terminal', _codexCaptureEnded: true }) === CS.CID_NOT_MATCHABLE && why({ backend: 'codex', mode: 'chat', _codexCaptureEnded: true }) === null
