@@ -293,7 +293,7 @@ console.log('⑥ the tab\'s navigation diary (lane phone-back-reload)');
   ok('CONTROL (RED from round 2): round 2\'s regex census passes the ternary and the shorthand shapes — this one reds both', !round2(PLANTED['a ternary argument whose branch reads location.href']) && !round2(PLANTED['a shorthand key the set never declared']) && verdictOf(round2("navNote({ k: 'boot', href: location.href })")));
   const rec = read('src/lib/incident-recorder.js');
   ok('the snapshot carries the diary (out.navLog = navLogRead()) — every capture, manual or automatic', gateOf(rec.includes("import { navLogRead } from './nav-log.js';")) && verdictOf(rec.includes('try { out.navLog = navLogRead(); } catch { }')));
-  ok('autoCaptureIncident takes the toast\'s words (a back that cost a load is no freeze); the freeze words stay the default', gateOf(/app\.autoCaptureIncident = async \(reason, detail, \{ toastKey = 'Freeze captured automatically \(\{id\}\) — see Diagnostics → Incidents' \} = \{\}\) => \{/.test(rec)) && verdictOf(rec.includes('showToast(t(toastKey, { id: r.id }));')));
+  ok('autoCaptureIncident takes the toast\'s words (a back that cost a load is no freeze); the freeze words stay the default', gateOf(/app\.autoCaptureIncident = async \(reason, detail, \{ toastKey = 'Freeze captured automatically \(\{id\}\)\.' \} = \{\}\) => \{/.test(rec)) && verdictOf(rec.includes('showToast(`${t(toastKey, { id: r.id })} ${t(CAPTURE_WORDS.auto)}`);')));
 }
 
 console.log('⑦ THE WHEEL AND THE FINE SCROLL TRACE (lane run-open-jump, B-a7a9 — inc-mvzai8oc-j70t; r2: their own rings, the window\'s head kept)');
@@ -414,6 +414,56 @@ console.log('⑦ THE WHEEL AND THE FINE SCROLL TRACE (lane run-open-jump, B-a7a9
   const wheelRec = { t: 1793625787053, k: 'wheel', el: 'div.chat-compact-content<div.chat-compact-msg<div.chat-msg.chat-msg-assistant<div.chat-message-list.chat-minimap-active', deltaY: -12345.67, deltaMode: 0, ctrl: 1, n: 999, stBefore: 123456, stAfter: 123456, droppedBefore: 123456 };
   const kb = Buffer.byteLength(JSON.stringify({ fine: Array(F.FINE_SCROLL_CAP).fill(wide), wheel: Array(F.WHEEL_RING_CAP).fill(wheelRec) }, null, 1)) / 1024;
   ok(`a full fine ring (${F.FINE_SCROLL_CAP}) + a full wheel ring (${F.WHEEL_RING_CAP}) = ${kb.toFixed(0)} KB per window in bundle.json — far inside the hub's body cap`, kb < 512, kb);
+}
+
+console.log('⑧ 主开发 r11580 (row B-86f1, W6) — WHAT A PERSON IS TOLD ABOUT THE CAPTURE IS WHAT THE FREEZE KEEPS: every kind it copies is named (en / zh / ja), none denied, none claimed that it does not keep');
+{
+  const FREEZE = read('src/incident.js'), rec = read('src/lib/incident-recorder.js');
+  const ZH = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default, JA = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
+  const localOf = (src) => { const a = src.indexOf('async function captureLocal('), b = a >= 0 ? src.indexOf('\n}\n', a) : -1; return b > a ? src.slice(a, b) : ''; };
+  // THE FREEZE's CONTENT COPIES on this machine (src/incident.js captureLocal), each a kind a person is told of; `in`: the sentences that name it
+  const ALL = ['face', 'fold', 'foldRest', 'after', 'auto'];   // the fold is two lines (each within I18N_KEY_MAX, the For-you store bound)
+  const HERE = ['face', 'fold', 'after', 'auto'];   // the sentences that tell what is kept ON THIS MACHINE (foldRest tells the other machines and the page)
+  const KINDS = [
+    { kind: 'the conversations\' records', mark: /copyCapped\(fp, path\.join\(frozen, 'transcripts'/, in: HERE, en: /conversations/, zh: /对话/, ja: /会話/ },
+    { kind: 'the terminals\' screens', mark: /copyTail\(path\.join\(bufDir, id\), path\.join\(frozen, 'buffers'/, in: HERE, en: /terminals/, zh: /终端/, ja: /ターミナル/ },
+    { kind: 'the conversations\' state files', mark: /copyJsonWhole\(src, path\.join\(frozen, 'session-meta', f\)/, in: ['fold', 'after'], en: /state/, zh: /状态/, ja: /状態/ },
+    { kind: 'the wrappers\' state', mark: /copyJsonWhole\(path\.join\(bufDir, f\), path\.join\(frozen, 'buffers', f\)/, in: ['fold', 'after'], en: /state/, zh: /状态/, ja: /状態/ },
+  ];
+  // what the freeze lists (no copy): the programs running for them, with their command lines
+  const LISTED = [{ kind: 'the running programs', mark: /'-eo', 'pid,ppid,lstart,etime,rss,stat,args'/, in: HERE, en: /programs/, zh: /程序/, ja: /プログラム/ }];
+  // the old words' denials of what the freeze keeps, and kinds it does NOT keep
+  const DENY = { en: /never (?:any )?text you typed|transcript fingerprints|— local and on every machine/, zh: /不会抓取你输入的文字|绝不包含你输入的文字或消息内容|转录指纹/, ja: /入力した文字は記録しません|入力テキストやメッセージ内容は含みません|トランスクリプト指紋/ };
+  const CLAIM = { en: /screenshot|screen recording|password|clipboard|your files/i, zh: /截图|录屏|密码|剪贴板/, ja: /スクリーンショット|録画|パスワード|クリップボード/ };
+  const wordsOf = (src) => { const out = {}; for (const n of ALL) { const m = new RegExp(`\\b${n}: i18nKey\\('((?:[^'\\\\]|\\\\.)*)'\\)`).exec(src); out[n] = m ? m[1].replace(/\\'/g, '\'') : null; } return out; };
+  const judge = (recSrc, freezeSrc, dicts) => {
+    const en = wordsOf(recSrc), loc = localOf(freezeSrc), out = { missing: [], denies: [], claims: [], unnamedCopies: 0, absent: [] };
+    for (const n of ALL) if (!en[n]) out.absent.push(n);
+    const copies = (loc.match(/\bcopy(?:Tail|Capped|JsonWhole)\(/g) || []).length;
+    out.unnamedCopies = copies - KINDS.filter((k) => k.mark.test(loc)).length;   // a copy the words name no kind for
+    for (const k of [...KINDS, ...LISTED]) {
+      if (!k.mark.test(loc)) continue;   // a kind the freeze does not keep (any more) is asked of no sentence
+      for (const n of k.in) for (const [lang, text] of [['en', en[n]], ['zh', dicts.zh[en[n]]], ['ja', dicts.ja[en[n]]]]) if (!text || !k[lang].test(text)) out.missing.push(`${n}/${lang}: ${k.kind}`);
+    }
+    for (const n of ALL) for (const [lang, text] of [['en', en[n]], ['zh', dicts.zh[en[n]]], ['ja', dicts.ja[en[n]]]]) {
+      if (text && DENY[lang].test(text)) out.denies.push(`${n}/${lang}`);
+      if (text && CLAIM[lang].test(text)) out.claims.push(`${n}/${lang}`);
+    }
+    return out;
+  };
+  const clean = (j) => !j.missing.length && !j.denies.length && !j.claims.length && j.unnamedCopies === 0 && !j.absent.length;
+  const J8 = judge(rec, FREEZE, { zh: ZH, ja: JA });
+  ok('⑧ the capture\'s words (the face, its fold, the sentence after it, the automatic toast) name every kind the freeze copies or lists on this machine, in en / zh / ja, deny none and claim none it does not keep', clean(J8), J8);
+  ok('⑧ the recorder draws them: the face, its fold (two lines) and the sentence after it through CAPTURE_WORDS, and the automatic capture\'s toast says CAPTURE_WORDS.auto after the caller\'s words', verdictOf(rec.includes('t(CAPTURE_WORDS.face)') && rec.includes('t(CAPTURE_WORDS.fold), t(CAPTURE_WORDS.foldRest)') && rec.includes('t(CAPTURE_WORDS.after)') && rec.includes('${t(CAPTURE_WORDS.auto)}')));
+  const oldFace = rec.replace(/\bface: i18nKey\('(?:[^'\\]|\\.)*'\)/, "face: i18nKey('It captures the state of this machine and of the machines your conversations use — never text you typed.')");
+  const R8a = judge(oldFace, FREEZE, { zh: { ...ZH, 'It captures the state of this machine and of the machines your conversations use — never text you typed.': '会抓取这台机器和你的对话所用机器的现场——不会抓取你输入的文字。' }, ja: { ...JA, 'It captures the state of this machine and of the machines your conversations use — never text you typed.': 'このマシンと、会話が使うマシンの状態を記録します——入力した文字は記録しません。' } });
+  ok('RED CONTROL (the old face, planted: «— never text you typed»): the words DENY a kind the freeze keeps, and name none of them', !clean(R8a) && R8a.denies.length > 0 && R8a.missing.length > 0, R8a);
+  const auto = wordsOf(rec).auto, claimed = auto + ' And a screenshot of your screen.';
+  const R8b = judge(rec.replace(`auto: i18nKey('${auto.replace(/'/g, "\\'")}')`, () => `auto: i18nKey('${claimed.replace(/'/g, "\\'")}')`), FREEZE, { zh: { ...ZH, [claimed]: ZH[auto] + '另外还有你屏幕的截图。' }, ja: { ...JA, [claimed]: JA[auto] + '画面のスクリーンショットも保存しました。' } });
+  ok('RED CONTROL (a claimed kind, planted: «a screenshot of your screen»): the words CLAIM a kind the freeze does not keep', !clean(R8b) && R8b.claims.length > 0, R8b);
+  const loc = localOf(FREEZE), at = loc.indexOf('  // TERMINAL TAILS');
+  const R8c = judge(rec, at > 0 ? FREEZE.replace(loc, () => loc.slice(0, at) + "  copyCapped(path.join(dataDir, 'vault.json'), path.join(frozen, 'vault.json'), 4096);\n" + loc.slice(at)) : '', { zh: ZH, ja: JA });
+  ok('RED CONTROL (a freeze that copies one more kind, planted: a store file): a copy the words name no kind for', at > 0 && !clean(R8c) && R8c.unnamedCopies === 1, R8c);
 }
 
 console.log(`\nfull console ring with stacks: ${(ringBytes / 1024).toFixed(0)} KB in bundle.json`);

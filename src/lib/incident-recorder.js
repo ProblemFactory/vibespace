@@ -15,6 +15,19 @@
 // diary (./nav-log.js, lane phone-back-reload) rides every capture as
 // snapshot.navLog: entry shapes, back verdicts, versions — never a URL.
 import { t } from './i18n.js';
+const i18nKey = (s) => s;   // the extraction marker (scripts/i18n-extract.mjs)
+/** 主开发 r11580 (row B-86f1) — WHAT THE CAPTURE TELLS A PERSON ABOUT WHAT IT KEEPS IS TRUE, at the press, after it, for a capture nobody
+ *  pressed: the freeze (src/incident.js captureLocal) copies the last part of conversations' records and terminals' screens, the
+ *  programs running for them and their state on this machine — only fingerprints from other machines — into this VibeSpace's own data
+ *  folder (the newest thirty). THE ONE PLACE of those words: test-incident-recorder ⑧ ties them to what the freeze copies. Each is
+ *  within I18N_KEY_MAX, the For-you store bound (src/user-todos.js; test-one-card-vault L1), so the fold is two lines: fold, foldRest. */
+export const CAPTURE_WORDS = Object.freeze({
+  face: i18nKey('It keeps a copy of the last part of your conversations and terminals on this machine, and of the programs running for them; from other machines it keeps only a fingerprint of each conversation. The copy stays on this VibeSpace (the newest thirty are kept), whoever looks after this VibeSpace can read it, and the capture sends it nowhere.'),
+  fold: i18nKey('This freezes the whole scene. On this machine: the last part of up to twelve conversations\' records (what was said in them, up to 512 KB each) and of up to twenty terminals\' screens (what they showed, typing included, 64 KB each); the programs running for them, with their command lines; the conversations\' state files, lock files and the server\'s recent log lines.'),
+  foldRest: i18nKey('From the other machines your conversations use: only the size, time and fingerprint of each conversation\'s record, a short list of programs and the start of lock files — no content. Also the last few minutes of this page\'s activity (clicks, window events, errors — that list holds no text you typed). Capture this BEFORE you try to fix things yourself — afterwards the evidence is gone.'),
+  after: i18nKey('The scene is kept: the last part of your conversations and terminals on this machine, the programs running for them and their state (from other machines only fingerprints). It stays on this VibeSpace and is sent nowhere. You can now troubleshoot freely: resuming, killing or restarting anything will NOT destroy it. A follow-up snapshot of the next 2 minutes attaches automatically.'),
+  auto: i18nKey('It kept the last part of your conversations and terminals on this machine, and the programs running for them; the copy stays on this VibeSpace.'),
+});
 import { techFoldHtml } from './plain-words.js'; // lane ui-plain-words (gear-and-system-16): the face first, what it captures folded
 import { onRendererFreeze } from './telemetry-client.js';
 import { BUILD_VERSION } from './build-version.js';
@@ -256,7 +269,7 @@ export function installIncidentRecorder(app) {
   // toast names the incident id so the capture is never silent.
   let lastAuto = 0;
   // toastKey (lane phone-back-reload): the words naming the capture ({id}) — a back that cost a load is no freeze
-  app.autoCaptureIncident = async (reason, detail, { toastKey = 'Freeze captured automatically ({id}) — see Diagnostics → Incidents' } = {}) => {
+  app.autoCaptureIncident = async (reason, detail, { toastKey = 'Freeze captured automatically ({id}).' } = {}) => {
     if (Date.now() - lastAuto < 10 * 60e3) return null;
     lastAuto = Date.now();
     const note = `auto: ${reason} — ${detail}`.slice(0, 2000);
@@ -264,7 +277,7 @@ export function installIncidentRecorder(app) {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ note, rings, snapshot: snapshot(), version: BUILD_VERSION, auto: true }),
     });
-    if (r?.id) showToast(t(toastKey, { id: r.id }));
+    if (r?.id) showToast(`${t(toastKey, { id: r.id })} ${t(CAPTURE_WORDS.auto)}`);   // r11580 W4: a capture nobody pressed says what it kept and where it stays
     else showToast(t('Freeze capture failed ({err})', { err: r?.error || 'no answer' }), { type: 'error' });
     return r?.id || null;
   };
@@ -277,8 +290,8 @@ export function installIncidentRecorder(app) {
     if (shell.raised) return;   // raised: the same subject's form, as it was // (Escape from inside: the note typed is asked about, never dropped — lane dialog-yield r2)
     const body = shell.body;
     body.innerHTML = `
-      <div class="usage-note" style="margin-bottom:6px">${escHtml(t('Press Capture now before you fix anything — fixing it erases what went wrong.'))} ${escHtml(t('It captures the state of this machine and of the machines your conversations use — never text you typed.'))}</div>
-      ${techFoldHtml([t('This freezes the whole scene — the last few minutes of UI activity (clicks, window events, errors; never any text you typed or message content), plus the live environment on this instance AND on every machine your sessions use: process tables, session state, lock files, transcript fingerprints. Capture this BEFORE you try to fix things yourself — afterwards the evidence is gone.')], { summary: t('What it captures') })}
+      <div class="usage-note" style="margin-bottom:6px">${escHtml(t('Press Capture now before you fix anything — fixing it erases what went wrong.'))} ${escHtml(t(CAPTURE_WORDS.face))}</div>
+      ${techFoldHtml([t(CAPTURE_WORDS.fold), t(CAPTURE_WORDS.foldRest)], { summary: t('What it captures') })}
       <textarea class="dialog-input" rows="5" style="width:100%;box-sizing:border-box" placeholder="${escHtml(t('What went wrong? (optional but helpful)'))}"></textarea>`;
     const ta = body.querySelector('textarea');
     const btn = document.createElement('button');
@@ -321,7 +334,7 @@ export function installIncidentRecorder(app) {
           <div class="usage-section-title">${escHtml(t('Scene captured. Send this ID to the admin:'))}</div>
           <div class="mono" style="font-size:20px;font-weight:700;margin:10px 0;user-select:all">${escHtml(r.id)}</div>
           <div class="usage-note">${escHtml(t('Captured. You can fix things now — nothing you do will erase it.'))}</div>
-          ${techFoldHtml([t('The full environment is frozen (processes, session state, locks, transcript fingerprints — local and on every machine involved), so you can now troubleshoot freely: resuming, killing or restarting anything will NOT destroy the evidence. A follow-up snapshot of the next 2 minutes attaches automatically.')])}
+          ${techFoldHtml([t(CAPTURE_WORDS.after)])}
         </div>`;
       btn.textContent = t('Copy ID');
       btn.disabled = false;

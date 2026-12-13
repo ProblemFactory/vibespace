@@ -401,7 +401,7 @@ export function installMobileBack(app) {
     const why = `${prev.map((r) => r.k + (r.v ? ':' + r.v : '') + (r.slow ? ` slow ${r.slow} ms` : '')).join(' > ')} → ${facts.type} boot (${step}, ${shapeAtBoot || 'no navigation API'})`;
     const recent = navLogRead().some((r) => r.k === 'capture' && Date.now() - r.t < CAPTURE_EVERY_MS);
     navNote(late ? { k: 'cost', capture: recent ? 0 : 1, why: 'slow' } : { k: 'cost', capture: recent ? 0 : 1 });
-    if (!recent) app.ready?.then?.(() => app.autoCaptureIncident?.(late ? 'a slow exit' : 'a back press cost a page load', why, { toastKey: 'A back press reloaded the page — captured automatically ({id}), see Diagnostics → Incidents' }))
+    if (!recent) app.ready?.then?.(() => app.autoCaptureIncident?.(late ? 'a slow exit' : 'a back press cost a page load', why, { toastKey: 'A back press reloaded the page — captured automatically ({id}).' }))
       .then?.((id) => { if (id) navNote({ k: 'capture', id: String(id).slice(0, 40) }); });
   }
   window.addEventListener('pagehide', (e) => { navNote({ k: 'hide', p: e.persisted ? 1 : 0, ek: entryKey() }); });
