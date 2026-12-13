@@ -35,17 +35,6 @@
   "bl-jobs": {},
   "card-door-in-chat": {},
   "bl-vault": {},
-  "bl-windows": {
-   "scripts/test-artifacts-handover-ui.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-fit-390-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-may-use-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-path-field-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-phone-composer-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-raw-filename-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-toast-pass-through.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-usage-reads-off-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-vendor-bypass-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-voice-chrome.mjs": {"hub": 0, "chrome": 1}
-  }
+  "bl-windows": {}
  }
 }

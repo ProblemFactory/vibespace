@@ -12,6 +12,11 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CHROME_STORE, CHROME_QUIET } from './scratch.mjs';   // lane setting-doors: a suite's Chrome keeps its own store
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE ONE SCRUB of this suite's browser start
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): the start's own temp folder
+// B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE START'S OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
+// names), so the browser start is handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-vendor-bypass-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -36,7 +41,7 @@ const C = ${JSON.stringify(CARDS)}; const E = (s) => s.replace(/&/g, '&amp;').re
 document.getElementById('m').innerHTML = C.map((c) => '<div class="chat-message assistant" data-card="' + c.id + '"><div class="chat-tool-use"><span class="chat-tool-label">⌘ Bash</span><details class="chat-diff"><summary class="chat-diff-summary">Input</summary><pre>' + E(c.cmd) + '</pre></details><details class="chat-diff"><summary class="chat-diff-summary">' + E(c.out) + '</summary></details>' + window.__holder({ toolName: 'Bash', input: { command: c.cmd } }) + '</div></div>').join('');
 document.title = 'rendered';
 </script></body></html>`;
-const env = { PATH: process.env.PATH, HOME: path.join(tmp, 'home'), XDG_RUNTIME_DIR: path.join(tmp, 'xdg'), TMPDIR: tmp, LANG: 'C.UTF-8' };
+const env = { ...driverEnv({ PATH: process.env.PATH, LANG: 'C.UTF-8' }, { runnerNames: false, tmp: SCRUB_TMP }), HOME: path.join(tmp, 'home'), XDG_RUNTIME_DIR: path.join(tmp, 'xdg') };   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): through the one scrub over the start's own small env (its TMPDIR now the suite's own scratch folder), its HOME and runtime folder set after
 fs.mkdirSync(env.HOME); fs.mkdirSync(env.XDG_RUNTIME_DIR, { mode: 0o700 });
 const chrome = (args) => execFileSync(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-first-run', '--disable-gpu', '--allow-file-access-from-files', `--user-data-dir=${path.join(tmp, 'prof')}`, '--virtual-time-budget=3000', ...args], { env, encoding: 'utf-8', timeout: 60000, stdio: ['ignore', 'pipe', 'ignore'] });
 const cardOf = (dom, id) => { const i = dom.indexOf(`data-card="${id}"`); const j = dom.indexOf('data-card="', i + 12); return i < 0 ? '' : dom.slice(i, j < 0 ? undefined : j); };
