@@ -300,8 +300,6 @@ function create({ dataDir = null, reach = () => null, fresh = null, settleMs = S
     s.on('error', fail);
     s.on('data', onData);
   }
-  /** a suite's `lookup` whose answers go through its `dial` too (DNS answers an address; the suite's network maps it) */
-  const dialled = (lk) => (h, o, cb) => lk(h, o, (e, a, fam) => (e ? cb(e) : Array.isArray(a) ? cb(null, a.map((x) => ({ ...x, address: dial ? dial(x.address) : x.address }))) : cb(null, dial ? dial(a) : a, fam)));
   /** an agent's createConnection: the route of THIS host decides (`base` = the agent's own — the ordinary road) */
   function connect(options, cb, secure, base) {
     const host = String(options.host || options.hostname || '');
@@ -309,8 +307,21 @@ function create({ dataDir = null, reach = () => null, fresh = null, settleMs = S
     const route = TR.routeFor(host, r, { via: 'embedded' });
     if (route.startsWith('resolve:')) { const ip = route.slice(8); return base({ ...options, host: dial ? dial(ip) : ip, ...(secure ? { servername: options.servername || host } : {}) }, cb); }
     if (route === 'http-proxy') { tunnel(options, cb, secure, TR.reachOf(r)); return undefined; }
-    if (!lookup && !dial) return base(options, cb); // THE ORDINARY ROAD, unchanged
-    return base({ ...options, ...(lookup ? { lookup: dialled(lookup) } : {}), ...(dial && net.isIP(host) ? { host: dial(host) } : {}) }, cb); // (a suite's seams: `lookup` answers a name, `dial` maps an address)
+    // B-9d93 half one, P1 (主开发 r11771): THIS ROAD (the cookie road, /proxy/) SERVES THE PERSON's OWN MACHINES ONLY — a PUBLIC address
+    // is refused HERE, at the connection, on the address the name answers (judged before a suite's `dial` maps it): a name judged
+    // own at the mint that answers a public address later never brings another site's page onto the hub's origin. Another site's
+    // page is the sealed road's (src/server/proxy-pass.js).
+    const PP = require('./proxy-pass.js'), hub = PP.ownAddresses();
+    const refused = () => Object.assign(new Error(`refused: ${host} answers a public address — another site's page opens sealed (from the Web view), never on this road`), { code: 'EPUBLICADDRESS' });
+    if (net.isIP(host)) { if (!PP.isOwnAddress(host, hub)) { process.nextTick(() => cb(refused())); return undefined; } return base({ ...options, ...(dial ? { host: dial(host) } : {}) }, cb); }
+    const own = (lk) => (h, o, cb2) => lk(h, { ...(o || {}), all: true }, (e, as) => {
+      if (e) return cb2(e);
+      const kept = (Array.isArray(as) ? as : [{ address: as }]).map((x) => (x && typeof x === 'object' ? x : { address: x })).filter((x) => PP.isOwnAddress(x.address, hub));
+      if (!kept.length) return cb2(refused());
+      const mapped = kept.map((x) => { const a = dial ? dial(x.address) : x.address; return { address: a, family: net.isIP(a) || x.family || 4 }; });
+      return o && o.all ? cb2(null, mapped) : cb2(null, mapped[0].address, mapped[0].family);
+    });
+    return base({ ...options, lookup: own(lookup || dns.lookup) }, cb); // THE ORDINARY ROAD: the system's lookup (a suite's `lookup` / `dial` seams the same way), its answers judged
   }
   const mkAgent = (secure, route) => { const a = new (secure ? https.Agent : http.Agent)(agentOptions(secure ? https.globalAgent : http.globalAgent)); const base = a.createConnection.bind(a); a.createConnection = (o, cb) => route(o, cb, secure, base); return a; };
   const pageHtml = (m, err) => {

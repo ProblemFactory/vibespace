@@ -288,6 +288,12 @@
    "count": 1,
    "verdict": "not-a-window-id",
    "why": "revealWindow's raise flag (no window id)"
+  },
+  {
+   "key": "browser-window.js · after-await · r · await postJson('/api/proxy/pass', { url: u, view: winInfo.id",
+   "count": 2,
+   "verdict": "not-a-window-id",
+   "why": "B-9d93 P1: r is the pass mint's ANSWER (own, or the sealed address, its pass, the frame's sandbox and the keep's pace), not a window id — the view's id rode the request only; the answer acts on this window's own frame, after the navSeq guard (a newer navigation wins)"
   }
  ]
 }

@@ -81,6 +81,34 @@ export function openBrowser(app, url, { syncId, proxy = false, title = '' } = {}
   const errorMsg = document.createElement('div');
   errorMsg.style.cssText = 'display:none;flex:1;padding:20px;text-align:center;color:var(--text-dim);font-size:12px';
 
+  // B-9d93 half one, P1 (主开发 r11771): A PUBLIC SITE IN PROXY MODE OPENS SEALED. The Web view asks the hub for its pass with a
+  // same-origin POST from this, the hub's own page (a replay, a restore and a view an agent opened mint the same way — no press);
+  // an own machine's address stays on the cookie road (/proxy/). The frame of a sealed page carries the seal's sandbox, and the
+  // pass is KEPT by this view every keepEveryMs while it is open (never by use): it ends within a minute of the view's close.
+  let pass = null, keepTimer = 0, navSeq = 0;
+  const stopKeep = () => { clearInterval(keepTimer); keepTimer = 0; pass = null; };
+  winInfo._listenerCtl?.signal?.addEventListener('abort', stopKeep, { once: true });
+  const postJson = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json()).catch(() => null);
+  const keepAlive = (ms) => {
+    clearInterval(keepTimer);
+    keepTimer = setInterval(async () => {
+      if (!pass) return;
+      const r = await postJson('/api/proxy/pass/keep', { passes: [pass] });
+      // gone (the hub restarted): minted again by itself (C3), the page opened again
+      if (r && Array.isArray(r.alive) && !r.alive.includes(pass)) { pass = null; if (proxyMode && /^https?:/.test(urlInput.value)) openProxied(urlInput.value); }
+    }, ms);
+  };
+  const openProxied = async (u) => {
+    const seq = ++navSeq;
+    const r = await postJson('/api/proxy/pass', { url: u, view: winInfo.id });
+    if (seq !== navSeq) return;   // a newer navigation won
+    if (r && r.own) { stopKeep(); iframe.removeAttribute('sandbox'); iframe.src = `/proxy/${u}`; return; }
+    if (r && r.address && r.pass) { iframe.setAttribute('sandbox', String(r.sandbox || '')); iframe.src = r.address; if (r.pass !== pass) { pass = r.pass; keepAlive(r.keepEveryMs || 20000); } return; }
+    stopKeep();   // refused or no answer: words in the view — never the cookie road for an address the hub did not judge
+    errorMsg.textContent = t('This address could not be opened through the proxy.');
+    errorMsg.style.display = ''; iframe.style.display = 'none';
+  };
+
   const navigate = (u) => {
     if (!u) return;
     // r12059 M-a: a HUB-OWN /proxy/ address is read as its TARGET in proxy mode (one place: every caller, every old layout, a typed one).
@@ -106,9 +134,9 @@ export function openBrowser(app, url, { syncId, proxy = false, title = '' } = {}
     // B-9d93 U2 (主开发 r11743): A PAGE MADE HERE FROM TEXT AN AGENT WROTE (the chat's HTML Preview, a report: a blob: or a data: URL)
     // opens on an OPAQUE origin — a blob: carries the origin of the page that made it, the hub's — never the hub's own page: its scripts
     // run, its own storage does not live (the code editor's preview has lived so); any other address as before
-    if (/^(blob|data):/.test(u)) iframe.setAttribute('sandbox', OPAQUE_SANDBOX); else iframe.removeAttribute('sandbox');
     openExtBtn.style.display = /^(blob|data):/.test(u) ? 'none' : '';
-    iframe.src = proxyMode ? `/proxy/${u}` : u;
+    // B-9d93 P1 (主开发 r11771): in proxy mode an http(s) address is MINTED (a public one opens sealed); any other address as before
+    if (proxyMode && /^https?:/.test(u)) openProxied(u); else { ++navSeq; stopKeep(); if (/^(blob|data):/.test(u)) iframe.setAttribute('sandbox', OPAQUE_SANDBOX); else iframe.removeAttribute('sandbox'); iframe.src = u; }
     try { app.wm.setTitle(winInfo.id, new URL(u).hostname || title || t('Web view')); } catch {}
     winInfo._browserUrl = u;
     if (winInfo._openSpec) winInfo._openSpec.url = u; // keep multi-client replay in sync with navigation

@@ -541,6 +541,7 @@ const SPELLINGS = [
   { file: 'src/routes/files.js', has: "attachment; filename*=UTF-8''${encodeURIComponent(base)}.zip", why: 'local /api/download-zip: filename* only, encodeURIComponent returns ASCII (the CJK leg in ④ downloads it)' },
   { file: 'src/server/published-pages.js', has: 'filename="${dispositionName(rec.name)}"', why: 'dispositionName replaces every run of [^\\w.\\-] (\\w is ASCII without the u flag) by _ — ASCII, though a CJK name degrades to underscores (a finding)' },
   { file: 'src/routes/persistence.js', has: 'attachment; filename="${name}"', why: 'the config export: name = vibespace-config-<ISO date>.json, ASCII by construction' },  { file: 'src/server/file-reply.js', has: "const BODY_HEADERS = ['Content-Length', 'Content-Disposition',", why: 'no value at all: the header NAME a status that sends no body takes off before it is answered (主开发 r10528 R2) — nothing is set here' },
+  { file: 'src/server/proxy-pass.js', has: "'content-disposition': 'a download\\'s name',", why: 'NOT a value the hub sets (B-9d93 P1, the seal): a row of PASSED_HEADERS, the response headers a sealed answer keeps — its string is the reason; the site\'s own value passes as the package leaves it (read by node as latin1, so it never holds a character above U+00FF)' },
 ];
 function spelling(sources, decl = SPELLINGS) {
   const raw = [], used = new Set();

@@ -171,6 +171,164 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   ok('B-9d93 F3 wiring: server.js mounts the arrival door at /proxy/ BEFORE the package\'s wrapper', doorAt > 0 && pkgAt > doorAt);
 }
 
+// 4c. B-9d93 HALF ONE, P1 (主开发 r11764 / r11771): A PUBLIC TARGET IS SERVED SEALED — only under a pass (/sealed/<pass>/), its every
+// answer sealed, its pass kept only by the hub's own page, never reaching the person's own machines; the cookie road /proxy/
+// serves OWN machines only. A loopback stand-in poses as a PUBLIC site: the suite's lookup answers a public-looking address for
+// its name and `dial` maps that address to the stand-in (no real site is ever asked).
+{
+  const PPM = require(path.join(REPO, 'src/server/proxy-pass.js'));
+  const PUB = '93.184.215.14', PRIV = '192.168.7.7';
+  const got = [];
+  const site = http.createServer((req, res) => {
+    got.push({ url: req.url, cookie: req.headers.cookie || null, referer: req.headers.referer || null, origin: req.headers.origin || null });
+    if (req.url === '/go') { res.writeHead(302, { location: `http://site.test:${site.address().port}/landed` }); return res.end(); }
+    res.writeHead(200, { 'content-type': 'text/html', 'set-cookie': 'sid=1; Path=/', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" });
+    res.end(`<html><body><a href="http://other.test:${site.address().port}/x">other</a></body></html>`);
+  });
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+  const SP = site.address().port;
+  const lookup = (h, o, cb) => { const ip = h === 'site.test' || h === 'other.test' ? PUB : h === 'evil.test' ? PRIV : h === 'both.test' ? [PUB, PRIV] : null; if (!ip) return cb(Object.assign(new Error('ENOTFOUND ' + h), { code: 'ENOTFOUND' })); const list = (Array.isArray(ip) ? ip : [ip]).map((a) => ({ address: a, family: 4 })); return o && o.all ? cb(null, list) : cb(null, list[0].address, 4); };
+  const dial = (ip) => (ip === PUB || ip === PRIV ? '127.0.0.1' : ip);
+  let clock = 1000000;
+  // (1) THE JUDGE
+  const J = (u, extra = {}) => PPM.judgeTarget(u, { lookup, hubAddrs: ['203.0.113.9'], isTailnetName: (h) => h === 'box.tail1234.ts.net', ...extra });
+  const jv = await Promise.all(['http://127.0.0.1/', 'http://10.1.2.3/', 'http://100.101.1.2/', 'http://[fd7a:115c:a1e0::5]/', 'http://localhost/app', 'http://app.localhost/', 'http://box.tail1234.ts.net/', 'http://203.0.113.9/', 'http://site.test/', 'http://both.test/', 'http://evil.test/', 'http://nowhere.test/', 'javascript:alert(1)'].map((u) => J(u)));
+  ok('B-9d93 P1 (S2): the judge of «own» — loopback, private, the tailnet\'s CGNAT and v6 range, localhost names, a tailnet name, this hub\'s own address are OWN; a public answer, a name answering a public AND a private address, and a name that does not resolve are PUBLIC; a non-http address is no target', jv.slice(0, 8).every((x) => x.ok && x.own) && jv.slice(8, 10).every((x) => x.ok && !x.own) && jv[10].ok && jv[10].own && jv[11].ok && !jv[11].own && !jv[12].ok, JSON.stringify(jv.map((x) => (x.ok ? (x.own ? 'own' : 'public') : 'no'))));
+  // (2) THE PASS: one per view, kept only by keep(), never by use; gone DIES_AFTER_MS after its last keep
+  const P = PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock });
+  const p1 = P.mint('view-a'), p1b = P.mint('view-a'), p2 = P.mint('view-b');
+  clock += PPM.DIES_AFTER_MS - 1000; P.live(p1); P.live(p1);   // USE, not keep
+  const keptB = P.keep([p2]);
+  clock += 2000;
+  ok('B-9d93 P1 (C2): a pass is one per Web view; USE never keeps it (gone a minute after its last keep, whatever used it); the hub\'s own page keeps it', p1 === p1b && p1 !== p2 && PPM.PASS_RE.test(p1) && P.live(p1) === null && keptB.includes(p2) && P.live(p2) !== null, JSON.stringify({ p1: !!P.live(p1), p2: !!P.live(p2) }));
+  // (3) THE SEALED ROAD end to end (an express app: the door at /sealed/, as server.js mounts it)
+  const app5 = express(); app5.use('/sealed/', P.door);
+  const S5 = http.createServer(app5); await new Promise((r) => S5.listen(0, '127.0.0.1', r));
+  const H = `http://127.0.0.1:${S5.address().port}`;
+  const live = P.mint('view-c');
+  const ask5 = async (u, h = {}) => { const r = await timed(fetch(H + u, { headers: h, redirect: 'manual' }), 6000).catch((e) => ({ status: 0, e })); if (!r.headers) return { status: 0, text: String(r.e) }; return { status: r.status, text: await r.text(), csp: r.headers.get('content-security-policy'), acao: r.headers.get('access-control-allow-origin'), setCookie: r.headers.get('set-cookie'), xfo: r.headers.get('x-frame-options'), loc: r.headers.get('location') }; };
+  got.length = 0;
+  const page = await ask5(`/sealed/${live}/http://site.test:${SP}/page`, { cookie: 'vs_token=' + 'c'.repeat(64), referer: `${H}/sealed/${live}/http://site.test:${SP}/`, origin: 'null' });
+  const sent = got.find((x) => x.url === '/page');
+  ok('B-9d93 P1 (S1): a public page under its pass is answered SEALED — the sandbox without same-origin or top navigation, allow-origin «*», no Set-Cookie, no frame refusal — and its links stay under the same pass (C1: another public site, sealed too)', page.status === 200 && page.csp === PPM.SEAL && !/allow-same-origin|allow-top-navigation/.test(page.csp) && page.acao === '*' && page.setCookie === null && page.xfo === null && page.text.includes(`/sealed/${live}/http://other.test:${SP}/x`), JSON.stringify({ status: page.status, csp: page.csp, acao: page.acao, sc: page.setCookie }));
+  ok('B-9d93 P1 (S4): what the target receives carries NOTHING of the hub — no cookie, a Referer without the pass, the Origin its own', !!sent && sent.cookie === null && !String(sent.referer || '').includes('/sealed/') && sent.origin === `http://site.test:${SP}`, JSON.stringify(sent));
+  const red1 = await ask5(`/sealed/${live}/http://site.test:${SP}/go`);
+  ok('B-9d93 P1 (S4): a redirect from the target is answered FOR THE BROWSER under the pass, sealed — never sent onward', red1.status === 302 && String(red1.loc).includes(`/sealed/${live}/http://site.test:${SP}/landed`) && red1.csp === PPM.SEAL, JSON.stringify(red1));
+  got.length = 0;
+  const ownIp = await ask5(`/sealed/${live}/http://127.0.0.1:${SP}/own`), rebind = await ask5(`/sealed/${live}/http://evil.test:${SP}/own`), both = await ask5(`/sealed/${live}/http://both.test:${SP}/mixed`);
+  ok('B-9d93 P1 (S2): under a pass, an OWN address and a name that answers a private address are REFUSED at the connection — the stand-in never asked; a name answering public AND private reaches only the public answer', ownIp.status !== 200 && rebind.status !== 200 && !got.some((x) => x.url === '/own') && both.status === 200 && both.csp === PPM.SEAL, JSON.stringify({ own: ownIp.status, rebind: rebind.status, both: both.status, asked: got.map((x) => x.url) }));
+  const dead = await ask5(`/sealed/${'Z'.repeat(24)}/http://site.test:${SP}/page`), shortP = await ask5(`/sealed/abc/http://site.test:${SP}/page`);
+  ok('B-9d93 P1 (C2): a pass that is not live (never minted, ended, or not a pass) is refused in words (410), sealed — nothing fetched', dead.status === 410 && dead.csp === PPM.SEAL && shortP.status === 410, JSON.stringify([dead.status, shortP.status]));
+  // REDs: the agents without the connection judge, and the response without the seal (copies of the module)
+  const MUP = mutantCopies('proxy-pass-p1', REPO);
+  const SRCPP = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
+  const noJudge = MUP.load('src/server/proxy-pass.js', anchored(SRCPP, "  const agents = { httpAgent: publicOnlyAgent(false, seams), httpsAgent: publicOnlyAgent(true, seams) };", "  const agents = { httpAgent: new http.Agent(), httpsAgent: new https.Agent() };", 'the connection judge'), 'p1-nojudge');
+  const PR = noJudge.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock });
+  const appR = express(); appR.use('/sealed/', PR.door); const SR = http.createServer(appR); await new Promise((r) => SR.listen(0, '127.0.0.1', r));
+  got.length = 0;
+  const rp = PR.mint('view-r');
+  await timed(fetch(`http://127.0.0.1:${SR.address().port}/sealed/${rp}/http://127.0.0.1:${SP}/own`), 6000).catch(() => null);
+  ok('RED CONTROL (the package\'s plain agents, in a copy): a public page\'s pass reaches the person\'s OWN address — the stand-in is asked', got.some((x) => x.url === '/own'), JSON.stringify(got.map((x) => x.url)));
+  await new Promise((r) => SR.close(r));
+  const noSeal = MUP.load('src/server/proxy-pass.js', anchored(SRCPP, "  h['content-security-policy'] = SEAL;\n", '', 'the seal on the answer'), 'p1-noseal');
+  const hh = { 'content-security-policy': "frame-ancestors 'none'" }; noSeal.sealedResponse({ headers: hh });
+  ok('RED CONTROL (the response step without its seal, in a copy): the site\'s answer keeps no seal of the hub\'s', hh['content-security-policy'] === undefined, JSON.stringify(hh));
+  // (4) THE MINT AND THE KEEP (cookie doors of the hub's own page)
+  const appM = express(); appM.use(express.json()); P.registerRoutes(appM);
+  const SM = http.createServer(appM); await new Promise((r) => SM.listen(0, '127.0.0.1', r));
+  const post = async (u, b) => { const r = await fetch(`http://127.0.0.1:${SM.address().port}${u}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); return { status: r.status, json: await r.json().catch(() => null) }; };
+  const mp = await post('/api/proxy/pass', { url: `http://site.test:${SP}/a`, view: 'view-m' }), mo = await post('/api/proxy/pass', { url: `http://127.0.0.1:${SP}/a`, view: 'view-m' }), mx = await post('/api/proxy/pass', { url: 'javascript:alert(1)', view: 'view-m' });
+  const kp = await post('/api/proxy/pass/keep', { passes: [mp.json && mp.json.pass, 'Q'.repeat(24)] });
+  ok('B-9d93 P1 (C3): the mint answers a public address with its sealed address, the frame\'s sandbox and the keep\'s pace; an own address stays on the cookie road; a non-http address is refused; the keep answers the passes still alive', mp.status === 200 && mp.json.address === `/sealed/${mp.json.pass}/http://site.test:${SP}/a` && mp.json.sandbox === PPM.SEALED_SANDBOX && mp.json.keepEveryMs === PPM.KEEP_EVERY_MS && mo.json && mo.json.own === true && mx.status === 400 && JSON.stringify(kp.json.alive) === JSON.stringify([mp.json.pass]), JSON.stringify({ mp: mp.json, mo: mo.json, mx: mx.status, kp: kp.json }));
+  await new Promise((r) => SM.close(r));
+  // (5) THE COOKIE ROAD SERVES OWN MACHINES ONLY: its door (words for a public target) and its connection judge (tailnet-door)
+  const appO = express(); appO.use('/proxy/', P.ownRoad(() => 'en')); appO.use((req, res) => res.end('own road'));
+  const SO = http.createServer(appO); await new Promise((r) => SO.listen(0, '127.0.0.1', r));
+  const oPub = await fetch(`http://127.0.0.1:${SO.address().port}/proxy/http://site.test:${SP}/a`).then(async (r) => ({ status: r.status, text: await r.text() }));
+  const oOwn = await fetch(`http://127.0.0.1:${SO.address().port}/proxy/http://127.0.0.1:${SP}/a`).then(async (r) => ({ status: r.status, text: await r.text() }));
+  ok('B-9d93 P1: a PUBLIC target on the cookie road (an older page\'s frame) gets words and one press that reloads VibeSpace; an own target goes on as today', oPub.status === 403 && /sealed now/.test(oPub.text) && /href="\/" target="_top"/.test(oPub.text) && oOwn.text === 'own road', JSON.stringify({ pub: oPub.status, own: oOwn.text }));
+  await new Promise((r) => SO.close(r));
+  const TDP = require(path.join(REPO, 'src/server/tailnet-door.js')).create({ log: { log() {}, info() {}, warn() {}, error() {} }, lookup, dial });
+  const viaRoad = (host) => new Promise((resolve) => { const q = http.get({ host, port: SP, path: '/road', agent: TDP.agents().httpAgent }, (r) => { r.resume(); resolve('reached ' + r.statusCode); }); q.on('error', (e) => resolve(e.code || e.message)); });
+  got.length = 0;
+  const roadPub = await viaRoad('site.test'), roadOwn = await viaRoad('127.0.0.1');
+  ok('B-9d93 P1: the cookie road\'s CONNECTION refuses a public answer (a name judged own that answers a public address later) and reaches an own one', roadPub === 'EPUBLICADDRESS' && roadOwn === 'reached 200', JSON.stringify({ roadPub, roadOwn }));
+  // (6) THE DOOR CLASS: /sealed/<pass>/ is a door (the pass its credential, never the cookie or the same-origin rule) — any method
+  const DC = require(path.join(REPO, 'src/door.js'));
+  const dcl = (m, pth) => DC.doorClassOf({ method: m, path: pth, headers: { 'sec-fetch-site': 'cross-site', origin: 'null' } }).kind;
+  ok('B-9d93 P1: /sealed/<a 24-character pass>/… is a DOOR for any method (a sealed page\'s own form); a short one is the owner\'s page road as before', dcl('GET', `/sealed/${'a'.repeat(24)}/http://x/`) === 'door' && dcl('POST', `/sealed/${'a'.repeat(24)}/http://x/f`) === 'door' && dcl('GET', '/sealed/abc/http://x/') !== 'door', JSON.stringify([dcl('GET', `/sealed/${'a'.repeat(24)}/x`), dcl('GET', '/sealed/abc/x')]));
+  // (7) THE WIRING (server.js): the body parser leaves /sealed/ bodies to the package; the order of the /proxy/ doors; the socket
+  const SVP = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
+  const at = (n) => SVP.indexOf(n);
+  ok('B-9d93 P1 wiring: the JSON parser leaves /sealed/ bodies to the package; /proxy/ is the arrival door, then the own road, then the package; /sealed/ mounts the door; a /sealed/ socket is held, then handed to the pass\'s door with no cookie asked', /OWN_BODY_RE = \/\^\\\/\(\?:proxy\\\/\|sealed\\\//.test(SVP) && at("app.use('/proxy/', require('./src/write-origin.js').proxyArrivalDoor(") < at("app.use('/proxy/', proxyPass.ownRoad());") && at("app.use('/proxy/', proxyPass.ownRoad());") < at("app.use(require('./src/server/tailnet-door.js').embedded(unblocker));") && at("app.use('/sealed/', proxyPass.door);") > 0 && /pathname\.startsWith\('\/sealed\/'\)\) \{[^\n]*\n\s*require\('\.\/src\/server\/live-socket\.js'\)\.holdRawSocket\(socket, 'a sealed page of another site'\); proxyPass\.upgrade\(req, socket, head\);/.test(SVP));
+  // (8) M1 (主开发 r11830): THE SCHEME IS JUDGED BEFORE THE PACKAGE, on both roads, plain and socket — the package takes any path
+  //     <prefix>http… as a target and dials every scheme that is not exactly http: or https: with NO agent (lib/proxy.js,
+  //     lib/websockets.js): a recorder on http.request / https.request fails the leg if a request leaves by another agent
+  const httpM = require('http'), httpsM = require('https');
+  const judged = new Set([P.agents.httpAgent, P.agents.httpsAgent]);
+  const outside = [];
+  const wrap = (mod) => { const orig = mod.request; mod.request = function (...args) { const o = args.find((x) => x && typeof x === 'object' && !(x instanceof URL)) || {}; if (!judged.has(o.agent) && String(o.host || o.hostname || '').match(/site\.test|127\.0\.0\.1/) && Number(o.port) === SP) outside.push(`${o.protocol || ''}//${o.host || o.hostname}:${o.port}${o.path || ''}`); return orig.apply(this, args); }; return () => { mod.request = orig; }; };
+  const unwrap = [wrap(httpM), wrap(httpsM)];
+  const TDJ = require(path.join(REPO, 'src/server/tailnet-door.js')).create({ log: { log() {}, info() {}, warn() {}, error() {} }, lookup, dial });
+  for (const a of [TDJ.agents().httpAgent, TDJ.agents().httpsAgent]) judged.add(a);
+  const cookieRoad = (Pinst) => { const a = express(); a.use('/proxy/', Pinst.ownRoad(() => 'en')); a.use(new Unblocker({ prefix: '/proxy/', ...TDJ.agents() })); return a; };
+  const listen = async (a) => { const s = http.createServer(a); await new Promise((r) => s.listen(0, '127.0.0.1', r)); return s; };
+  const tricks = (pre) => [`${pre}httpx://site.test:${SP}/a`, `${pre}httpx://127.0.0.1:${SP}/a`, `${pre}HTTPX://site.test:${SP}/a`, `${pre}http%09x://site.test:${SP}/a`, `${pre}http+unix://site.test:${SP}/a`];
+  const plainAll = async (base, list) => { const out = []; for (const u of list) { const r = await timed(fetch(base + u, { redirect: 'manual' }), 6000).catch(() => null); out.push(r ? r.status : 0); if (r) await r.arrayBuffer().catch(() => null); } return out; };
+  const sockAsk = (port, u) => new Promise((resolve) => { let d = ''; const c = net.connect(port, '127.0.0.1', () => c.write(`GET ${u} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`)); c.on('data', (x) => { d += x; }); const t = setTimeout(() => { c.destroy(); resolve(d.split('\r\n')[0]); }, 3000); c.on('close', () => { clearTimeout(t); resolve(d.split('\r\n')[0]); }); c.on('error', () => {}); });
+  const roads = async (PPmod, Pinst, tr = tricks) => {   // `tr`: the targets (the red's are loopback only: a copy that dials outside must reach no name past the loopback, B-9dd0)
+    outside.length = 0; got.length = 0;
+    const SS = http.createServer(); SS.on('request', (q, r) => { const ap = express(); ap.use('/sealed/', Pinst.door); ap(q, r); }); SS.on('upgrade', (q, so, h) => Pinst.upgrade(q, so, h)); await new Promise((r) => SS.listen(0, '127.0.0.1', r));
+    const pp = Pinst.mint('view-m1');
+    const sealedPlain = await plainAll(`http://127.0.0.1:${SS.address().port}`, tr(`/sealed/${pp}/`));
+    const sealedSock = await sockAsk(SS.address().port, `/sealed/${pp}/httpx://127.0.0.1:${SP}/ws`);
+    const CR = await listen(cookieRoad(Pinst));
+    const cookiePlain = await plainAll(`http://127.0.0.1:${CR.address().port}`, tr('/proxy/'));
+    SS.closeAllConnections(); CR.closeAllConnections();   // an answer a dial left hanging never holds the close
+    await new Promise((r) => SS.close(r)); await new Promise((r) => CR.close(r));
+    return { sealedPlain, sealedSock, cookiePlain, outside: [...outside], asked: got.map((x) => x.url) };
+  };
+  const m1 = await roads(PPM, P);
+  ok('B-9d93 P1 M1: on BOTH roads every first word that is not exactly http or https (httpx, a capital HTTPX, an encoded tab, http+unix) is refused or redirected BEFORE the package dials (a capital HTTPX is no target of the package: on the cookie road the own road\'s judge refuses its public host, 403) — no request leaves by another agent than the judged ones, the stand-in is never asked; the sealed socket the same', m1.outside.length === 0 && !m1.asked.length && m1.sealedPlain.every((x) => x === 400 || (x >= 300 && x < 400)) && m1.cookiePlain.every((x) => x === 400 || x === 403 || (x >= 300 && x < 400)) && /^HTTP\/1\.1 400/.test(m1.sealedSock), JSON.stringify(m1));
+  const SRCM1 = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
+  const noScheme = MUP.load('src/server/proxy-pass.js', anchored(SRCM1, 'const schemeRefused = (reqUrl, prefix) => { const s = packageScheme(reqUrl, prefix); return s !== null && s !== \'http:\' && s !== \'https:\'; };', 'const schemeRefused = () => false;', 'the scheme judge'), 'p1-noscheme');
+  const PN = noScheme.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock });
+  for (const a of [PN.agents.httpAgent, PN.agents.httpsAgent]) judged.add(a);
+  const m1red = await roads(noScheme, PN, (pre) => tricks(pre).map((u) => u.replace('site.test', '127.0.0.1')));
+  ok('RED CONTROL (the scheme judge out, in a copy): an httpx target leaves by Node\'s own agent — around every connection judge, on both roads', m1red.outside.length > 0, JSON.stringify(m1red.outside.slice(0, 4)));
+  for (const u of unwrap) u();
+  // (9) M2: UNDER A PASS ONLY NAMED RESPONSE HEADERS PASS — every header that acts on the origin or the host (and a made-up one)
+  //     is dropped; the seal's own headers are the hub's; (M3) every sealed answer says no-referrer
+  const ORIGIN_ACTING = { 'clear-site-data': '"*"', 'nel': '{"report_to":"x","max_age":1}', 'report-to': '{"group":"x","max_age":1,"endpoints":[{"url":"https://x"}]}', 'reporting-endpoints': 'x="https://x"', 'strict-transport-security': 'max-age=1', 'alt-svc': 'h3=":443"', 'accept-ch': 'Sec-CH-UA', 'service-worker-allowed': '/', 'set-login': 'logged-in', 'origin-agent-cluster': '?1', 'www-authenticate': 'Basic realm="x"', 'link': '</x>; rel=preload', 'x-made-up-header': '1' };
+  const hsite = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/plain', ...ORIGIN_ACTING }); r.end('h'); });
+  await new Promise((r) => hsite.listen(0, '127.0.0.1', r));
+  const hdrs = async (Pinst) => { const ap = express(); ap.use('/sealed/', Pinst.door); const s = await listen(ap); const pp = Pinst.mint('view-m2'); const r = await fetch(`http://127.0.0.1:${s.address().port}/sealed/${pp}/http://site.test:${hsite.address().port}/h`); await r.text(); await new Promise((x) => s.close(x)); return Object.fromEntries([...r.headers.entries()]); };
+  const hh2 = await hdrs(P);
+  ok('B-9d93 P1 M2: none of the site\'s headers that act on the origin or the host reaches the browser (nor a made-up one); its type passes; the seal\'s own headers are the hub\'s, M3 no-referrer among them', Object.keys(ORIGIN_ACTING).every((k) => hh2[k] === undefined) && hh2['content-type'] === 'text/plain' && hh2['content-security-policy'] === PPM.SEAL && hh2['referrer-policy'] === 'no-referrer', JSON.stringify(hh2));
+  const noList = MUP.load('src/server/proxy-pass.js', anchored(SRCM1, "  for (const k of Object.keys(h)) if (!Object.prototype.hasOwnProperty.call(PASSED_HEADERS, k.toLowerCase())) delete h[k];\n", '', 'the named list'), 'p1-nolist');
+  const hhRed = await hdrs(noList.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
+  ok('RED CONTROL (the named list out, in a copy): the site\'s Clear-Site-Data, Strict-Transport-Security and the made-up header reach the browser from the hub\'s origin', hhRed['clear-site-data'] !== undefined && hhRed['strict-transport-security'] !== undefined && hhRed['x-made-up-header'] !== undefined, JSON.stringify(Object.keys(hhRed)));
+  await new Promise((r) => hsite.close(r));
+  // (10) M4 (主开发 r11835): the SEALED SOCKET's handshake head reaches the browser with only what a handshake needs — the site's
+  //      cookie and its origin-acting headers on that head are dropped; the bytes after it as they came
+  const wsSite = http.createServer(); wsSite.on('upgrade', (q, so) => { so.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSet-Cookie: sid=1; Path=/\r\nStrict-Transport-Security: max-age=1\r\nClear-Site-Data: "*"\r\nX-Made-Up: 1\r\n\r\nTAIL'); so.end(); });
+  await new Promise((r) => wsSite.listen(0, '127.0.0.1', r));
+  const wsHead = async (Pinst) => { const s = http.createServer(); s.on('upgrade', (q, so, h) => Pinst.upgrade(q, so, h)); await new Promise((r) => s.listen(0, '127.0.0.1', r)); const pp = Pinst.mint('view-m4'); const got4 = await new Promise((resolve) => { let d = ''; const c = net.connect(s.address().port, '127.0.0.1', () => c.write(`GET /sealed/${pp}/http://site.test:${wsSite.address().port}/ws HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`)); c.on('data', (x) => { d += x; }); const t = setTimeout(() => { c.destroy(); resolve(d); }, 4000); c.on('close', () => { clearTimeout(t); resolve(d); }); c.on('error', () => {}); }); await new Promise((r) => s.close(r)); return got4; };
+  const w4 = await wsHead(P);
+  ok('B-9d93 P1 M4: under a pass the socket\'s handshake head carries only the status line, Upgrade, Connection and the accept value — the site\'s Set-Cookie, Strict-Transport-Security, Clear-Site-Data and a made-up header are dropped; the bytes after the head as they came', /^HTTP\/1\.1 101 /.test(w4) && /\r\nUpgrade: websocket\r\n/i.test(w4) && /Sec-WebSocket-Accept: /i.test(w4) && !/set-cookie|strict-transport|clear-site-data|x-made-up/i.test(w4) && w4.endsWith('TAIL'), JSON.stringify(w4));
+  const noHs = MUP.load('src/server/proxy-pass.js', anchored(SRCM1, "    sealFirstWrite(socket);   // M4: the handshake head under the seal's own list\n", '', 'the handshake seal'), 'p1-nohs');
+  const w4red = await wsHead(noHs.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
+  ok('RED CONTROL (the pass door without the handshake seal, in a copy): the site\'s Set-Cookie and its origin-acting headers reach the browser on the socket\'s head, from the hub\'s host', /set-cookie: sid=1/i.test(w4red) && /strict-transport-security/i.test(w4red), JSON.stringify(w4red));
+  await new Promise((r) => wsSite.close(r));
+  // small S1: the view that asks names itself, bounded
+  const appS1 = express(); appS1.use(express.json()); P.registerRoutes(appS1); const SS1 = await listen(appS1);
+  const ms = async (view) => (await fetch(`http://127.0.0.1:${SS1.address().port}/api/proxy/pass`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(view === undefined ? { url: 'http://site.test/' } : { url: 'http://site.test/', view }) })).status;
+  const s1 = [await ms(undefined), await ms(''), await ms('v'.repeat(129)), await ms('v'.repeat(128))];
+  ok('B-9d93 P1 small S1: a mint with no view, an empty one or one over 128 characters is refused (400) — never one shared pass', JSON.stringify(s1) === JSON.stringify([400, 400, 400, 200]), JSON.stringify(s1));
+  await new Promise((r) => SS1.close(r));
+  await new Promise((r) => S5.close(r)); await new Promise((r) => site.close(r));
+}
+
 // 5. wiring pins: server.js carries the exact pattern (unstaged-wiring class)
 const sv = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
 // lane webhook-l1-server: the skip is ONE pattern now (/proxy/ + the webhook door + its pairing route read their own bytes)

@@ -201,7 +201,7 @@ registerWebdav(app, { tokens: mountTokens });
 // consuming a proxied JSON POST forwarded a body-less request that hung the
 // target on Content-Length (inc-mt2bpw2f: page rendered, every button dead).
 // Skip here rather than mount unblocker earlier: auth must keep covering /proxy/. lane webhook-l1-server: /hook/<slug> + the pairing read their OWN raw bytes after their refusals.
-const jsonBody = express.json({ limit: '50mb' }), OWN_BODY_RE = /^\/(?:proxy\/|hook\/|api\/channels\/webhook\/[^/]+\/pair$|api\/feedback\/forward$|api\/peer-link\/(?:pair|ask)$|api\/frontend\/pair$|api\/frontend\/v1\/[a-z]{2,16}(?:\.[a-z]{2,16})?$)/; // lane feedback-forward: the hub's forward door reads ≤ 64 KB AFTER its token
+const jsonBody = express.json({ limit: '50mb' }), OWN_BODY_RE = /^\/(?:proxy\/|sealed\/|hook\/|api\/channels\/webhook\/[^/]+\/pair$|api\/feedback\/forward$|api\/peer-link\/(?:pair|ask)$|api\/frontend\/pair$|api\/frontend\/v1\/[a-z]{2,16}(?:\.[a-z]{2,16})?$)/; // lane feedback-forward: the hub's forward door reads ≤ 64 KB AFTER its token
 app.use((req, res, next) => (OWN_BODY_RE.test(req.path) || (persistenceRouter.ownsBody && persistenceRouter.ownsBody(req.path)) ? next() : jsonBody(req, res, next)));   // lane sidebar-echo-order r13 (law C): the ops door reads its own body — skipped here by its parser's OWN match (the router's), never a second expression
 
 app.get('/xterm.css', (req, res) => {
@@ -561,6 +561,12 @@ const unblocker = new Unblocker({
   ],
 });
 app.use('/proxy/', require('./src/write-origin.js').proxyArrivalDoor(require('./src/landing-lang.js').landingLang)); // B-9d93 (主开发 r11764 F3): a proxied address is never a TOP-LEVEL document of the hub
+// B-9d93 half one, P1 (主开发 r11771): A PUBLIC TARGET IS SERVED SEALED, only under a pass (/sealed/<pass>/, a door of src/door.js);
+// the cookie road /proxy/ serves the person's OWN machines only (src/server/proxy-pass.js)
+const proxyPass = require('./src/server/proxy-pass.js').create({ isTailnetName: (h) => require('./src/tailnet-reach.js').maybeTailnet(h, require('./src/server/tailnet-door.js').instance().reach()), langOf: require('./src/landing-lang.js').landingLang });
+app.use('/proxy/', proxyPass.ownRoad());
+app.use('/sealed/', proxyPass.door);
+proxyPass.registerRoutes(app);
 app.use(require('./src/server/tailnet-door.js').embedded(unblocker)); // lane tailnet-names (LAW 2): a tailnet host's miss says why through Tailscale
 
 // Ctrl+G editor: POST /api/editor/open (the `code` helper, vsst_ auth) + /api/editor/signal — src/routes/editor.js
@@ -1511,9 +1517,13 @@ hub.attachToServers('upgrade', (req, socket, head) => { // BOTH servers (http + 
     if (!auth.requestAuthed(req)) return deny();
     auth.holdSocket(req, socket);
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  } else if (pathname.startsWith('/sealed/')) {   // B-9d93 P1: a sealed page's socket — the pass is the credential, never the cookie
+    require('./src/server/live-socket.js').holdRawSocket(socket, 'a sealed page of another site'); proxyPass.upgrade(req, socket, head);
   } else if (pathname.startsWith('/proxy/')) {
     if (!auth.requestAuthed(req)) return deny();
     auth.holdSocket(req, socket);
+    if (proxyPass.schemeRefused(req.url, '/proxy/')) { socket.end('HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n'); return undefined; }   // B-9d93 P1 M1 (r11830): only http and https reach the package
+
     require('./src/server/live-socket.js').holdRawSocket(socket, 'the embedded browser\'s proxy'); require('./src/server/tailnet-door.js').upgrade(unblocker)(req, socket, head);   // B-9d93 U1: the hub's sign-in cut before the package's onUpgrade   // row B-e351 (r10190): held before the hand-off — unblocker 2.3.1 holds it only once the upstream answered
   } else if (desktopStream.upgradeId(pathname)) {
     // /api/vnc (the singleton desktop) + /api/desktop/<id>/stream: ONE bridge, cookie auth checked inside

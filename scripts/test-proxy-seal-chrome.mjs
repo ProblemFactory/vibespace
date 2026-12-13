@@ -94,5 +94,59 @@ ok(!!seal && /^threw /.test(seal.localStorage) && /^threw /.test(seal.sessionSto
 ok(!!sealedRead && sealedRead.cookie === '', '(b) a sealed page\'s sub-request SENDS NO cookie — not even the one its own origin\'s page set (frame-host.js:38, read again here)', sealedRead);
 ok(gateOf(typeof jarAfter === 'string') && verdictOf(!/laxdefault=1|strict=1|none=1/.test(jarAfter)), '(c) a Set-Cookie on the answer to a sealed page\'s sub-request is NOT KEPT by the browser — a default (Lax) one, a Strict one, a None one on plain http: the top page\'s own request carries none of them', jarAfter);
 
+// ② THE SEAL THROUGH THE REAL MODULE (src/server/proxy-pass.js): a top page of the hub's origin frames a sealed address exactly as
+//    the Web view does (the sandbox the mint answers, the address under the pass); a loopback stand-in poses as a PUBLIC site (the
+//    module's lookup answers a public-looking address for its names, `dial` maps it to the stand-in) — no real site is asked.
+console.log('② a sealed page through src/server/proxy-pass.js, in a real browser');
+{
+  const express = require(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'node_modules', 'express'));
+  const Unblocker = require(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'node_modules', 'unblocker'));
+  const PPM = require(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src', 'server', 'proxy-pass.js'));
+  const PUB = '93.184.215.14';
+  const asked = [];
+  // M3 (主开发 r11830): a SECOND stand-in the sealed page asks DIRECTLY (an address its script built): it answers the Referer it got
+  const refGot = [];
+  const refSrv = http.createServer((req, res) => { refGot.push(req.headers.referer || ''); res.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/plain' }); res.end(req.headers.referer || ''); });
+  await new Promise((r) => refSrv.listen(0, '127.0.0.1', r));
+  const site = http.createServer((req, res) => {
+    asked.push({ url: req.url, cookie: req.headers.cookie || '', referer: req.headers.referer || '' });
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'sid=1; Path=/' });
+    res.end(`<!doctype html><title>site</title><a id="l" href="http://site.test:${site.address().port}/next">next</a><script>(async () => {
+      const out = {};
+      try { localStorage.setItem('a', '1'); out.ls = 'kept'; } catch (e) { out.ls = 'threw ' + e.name; }
+      try { out.parentDoc = String(!!parent.document); } catch (e) { out.parentDoc = 'threw ' + e.name; }
+      try { top.location.href = '/hijacked'; out.topNav = 'navigated'; } catch (e) { out.topNav = 'threw ' + e.name; }
+      try { const w = window.open('about:blank'); out.popup = w ? 'opened' : 'blocked'; try { out.popupStorage = (w.localStorage.setItem('b', '1'), 'kept'); } catch (e) { out.popupStorage = 'threw ' + e.name; } } catch (e) { out.popup = 'threw ' + e.name; }
+      out.own = await fetch('http://127.0.0.1:' + location.port + '/x').then((r) => r.status, (e) => 'err');
+      out.directRef = await fetch('http://127.0.0.1:${refSrv.address().port}/ref').then((r) => r.text(), (e) => 'err ' + e.message);
+      out.href = location.href; out.link = document.getElementById('l').href;
+      parent.postMessage({ sealed: out }, '*');
+    })();</script>`);
+  });
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+  const lookup = (h, o, cb) => (h === 'site.test' ? (o && o.all ? cb(null, [{ address: PUB, family: 4 }]) : cb(null, PUB, 4)) : cb(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' })));
+  const P = PPM.create({ Unblocker, lookup, dial: (ip) => (ip === PUB ? '127.0.0.1' : ip), hubAddrs: () => [] });
+  const app = express(); app.use('/sealed/', P.door);
+  const passNow = P.mint('chrome-view');
+  const SP = site.address().port;
+  app.get('/top', (req, res) => { res.type('html').send(`<!doctype html><title>hub</title><script>document.cookie = 'vs_token=hubcookie; path=/'; window.__sealed = null; addEventListener('message', (e) => { if (e.data && e.data.sealed) window.__sealed = e.data.sealed; });</script><iframe id="f" sandbox="${PPM.SEALED_SANDBOX}" src="/sealed/${passNow}/http://site.test:${SP}/page"></iframe>`); });
+  const hubSrv = http.createServer(app); await new Promise((r) => hubSrv.listen(0, '127.0.0.1', r));
+  await cmd('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });   // §47: before EVERY navigate
+  await cmd('Page.navigate', { url: `http://127.0.0.1:${hubSrv.address().port}/top` });
+  let sealed = null;
+  for (let i = 0; i < 100 && !sealed; i++) { await sleep(100); try { sealed = await evalJs('window.__sealed'); } catch { /* loading */ } }
+  const topHere = await evalJs('location.pathname').catch(() => '?');
+  const first = asked.find((x) => x.url === '/page');
+  console.log('    MEASURED ②: ' + JSON.stringify({ sealed, topHere, siteGot: first }));
+  ok(!!sealed && /^threw /.test(sealed.ls), '② a sealed page\'s storage throws (the storage unit behind P1 answers it)', sealed);
+  ok(!!sealed && /^threw /.test(sealed.parentDoc) && topHere === '/top', '② it cannot reach the hub\'s page (its parent is another origin) nor navigate the hub\'s tab (no top navigation)', { sealed, topHere });
+  ok(!!sealed && (sealed.popup === 'blocked' || /^threw /.test(String(sealed.popupStorage))), '② its pop-up is sealed too (it inherits the sandbox: storage throws there)', sealed);
+  ok(!!sealed && String(sealed.link).includes(`/sealed/${passNow}/http://site.test:${SP}/next`), '② its links stay under the same pass (C1)', sealed && sealed.link);
+  ok(!!first && first.cookie === '' && !first.referer.includes('/sealed/'), '② the public site receives no cookie of the hub\'s and no Referer naming the pass (S4)', first);
+  ok(!!sealed && sealed.own !== 200, '② a fetch from the sealed page to an own address directly is not readable as the hub\'s (no cookie, another origin)', sealed && sealed.own);
+  ok(!!sealed && sealed.directRef === '' && refGot.length > 0 && refGot.every((x) => x === ''), '② M3: a DIRECT request of the sealed page to another site carries NO Referer (the hub\'s address never leaves: Referrer-Policy no-referrer on every sealed answer)', { directRef: sealed && sealed.directRef, refGot });
+  await new Promise((r) => hubSrv.close(r)); await new Promise((r) => site.close(r)); await new Promise((r) => refSrv.close(r));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

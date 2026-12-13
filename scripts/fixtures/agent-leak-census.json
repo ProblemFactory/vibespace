@@ -3,6 +3,7 @@
   "doors": {
     "p === '/dav' || p.startsWith('/dav/')": "other: WebDAV — a scoped Bearer mount token (src/webdav.js MountTokens), never a session or job token",
     "p.startsWith('/api/agent/')": "bearer",
+    "/^\\/sealed\\/[A-Za-z0-9_-]{24}\\//.test(p)": "other: B-9d93 P1 — the sealed pass door: the PASS in its path is the credential (minted by the owner's page, kept by its view, gone a minute after its last keep); it reads no cookie, no agent bearer reaches anything through it, and what it serves is a public site under the seal",
     "p === '/api/editor/open'": "bearer",
     "p === '/agentd.js' || p === '/agentd-install.sh' || p === '/agentd-install.ps1' || p === '/vibespace-device.js' || p === '/vibespace-device-install.sh' || p === '/vibespace-device-install.ps1'": "other: the device bundle and its installers are public files (no secret, no conversation fact)",
     "p === '/api/agentd-dial'": "other: the device dial upgrade — the per-device dial token judges it",

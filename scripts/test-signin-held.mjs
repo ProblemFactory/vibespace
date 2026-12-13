@@ -243,7 +243,9 @@ console.log('— ④ THE REAL UPGRADE ROAD: server.js\'s own dispatcher — whil
     const pathMounts = PM.create({ getPortForwards: () => ({ pathMountTarget: (n) => (n === 'app' ? { rec: { pathPublic: true }, localPort: svcHttp.address().port } : null) }), requestAuthed: (req) => auth.requestAuthed(req) });
     const reached = [];
     // row B-e351 (r10190): the dispatcher asks the hub's own modules by `require` (the proxy's raw socket held before its hand-off) — the hub's require, from the repo's root
-    const dispatch = new Function('auth', 'wss', 'unblocker', 'desktopStream', 'browserStream', 'pathMounts', 'require', `return ${dispatcherSrc};`)(auth, wss, { onUpgrade: (q, s) => { reached.push('proxy'); s.destroy(); } }, { upgradeId: () => null }, null, pathMounts, createRequire(path.join(REPO, 'server.js')));
+    // B-9d93 P1: the dispatcher also asks the sealed pass table (a /sealed/ socket; the cookie road's scheme judge) — a stand-in here
+    const proxyPass = { schemeRefused: () => false, upgrade: (q, s) => { reached.push('sealed'); s.destroy(); } };
+    const dispatch = new Function('auth', 'wss', 'unblocker', 'desktopStream', 'browserStream', 'pathMounts', 'require', 'proxyPass', `return ${dispatcherSrc};`)(auth, wss, { onUpgrade: (q, s) => { reached.push('proxy'); s.destroy(); } }, { upgradeId: () => null }, null, pathMounts, createRequire(path.join(REPO, 'server.js')), proxyPass);
     const srv = http.createServer((q, r) => r.end()); srv.on('upgrade', dispatch);
     await new Promise((r) => srv.listen(0, '127.0.0.1', r));
     const shake = (p) => new Promise((resolve) => {

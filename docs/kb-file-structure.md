@@ -1007,6 +1007,7 @@ src/server/vault-hooks.js — ORCH the vault's OPEN sweeps (host tokens, frp, vo
   (lane vault-use-law: + THE DAILY-FAILURE CARD — onFailing ⇒ one For-you row per actor × entry (its text = the pair), urgent for a wrong second password; the owner resolves it, an unlock never does)
 src/server/csp-reports.js — ORCH the CSP sink: POST /api/csp-report (no cookie; 32 KB, 60 new lines/min) → data/csp-reports.jsonl + ONE For-you notice per new app-page pair; a sanitizer-parse report is counted apart, no notice — and an old app line it explains is re-judged at boot; GET = the count
 src/server/frame-host.js — ORCH THE FRAME HOST (B-8679, B-5b2c): GET /frame-host?kind=design|mail|preview|eml|docx = ONE host document, its kind's policy as a real header (always sandbox, no report-uri); the preview's folder door /frame-host/f/<token>/ ⇒ kb-file-structure.md
+src/server/proxy-pass.js — ORCH THE PUBLIC PASS (B-9d93 half one, P1): a public target only at /sealed/<pass>/ (a door), every answer sealed, the pass kept by its Web view (20 s, gone at 60 s), «own» judged at the mint and every connection ⇒ «B-9d93 HALF ONE, P1»
 src/lib/frame-host.js — CLIENT the frame host's writer: writeFrame(f, html, src) keeps the document on the element (__frameDoc), navigates, posts it on the HOST's load (hidden from the caller); hostAddress(kind) for the preview / .eml / altChunk ⇒ kb-file-structure.md
 src/vault-blocked.js — PURE who a vault_locked refusal stopped (lane vault-locked-refusal-notice): createBlocked by lock epoch (≤ 50 × 8), itemWords; B-627b: WAITS — each kind of wait ONE flat word (en/zh/ja), one line a waiter; TOLD/agentWords — THE words to an agent
 src/vault-loud.js — PURE what a LOCKED vault says at once (lane vault-locked-loud): LOUD_TABLE + vaultLoudState({facts, dismissed, on, seen}) → the dialog (once per lock in a tab, sessionStorage), the ⚙ mark, the urgent item; lockKey = boot:lockedSince. Gate: scripts/test-vault-loud.mjs (fast)
@@ -18126,6 +18127,56 @@ THE LAW (L1 of row B-9d93): A PAGE THE HUB DID NOT WRITE NEVER RUNS AS THE HUB'S
   - LEFT FOR THE SECOND HALF (r11956 W5d), said as it is: inside the Web view's frame a proxied page still runs on the hub's origin and can reach the app from there. The pages the frame rule (F2) leaves out, by name — the held page (src/auth.js), the channel consent landing pages, the two close pages, the published page's shell, the xpra files — none takes a password.
   - NOT CLOSED where a browser sends no Sec-Fetch-Dest (Safari before 16.4, Firefox before 90): there the road is as at the release.
 - Legs, each with its red: test-raw-filename ⑪ (r11956 W6: HEAD, a 206 range and a 304 of a sealed .html keep both headers; the names table, local and remote), test-csp-report (⑤'s verdict restated, the release's route red, the senders census), test-proxy-post 4b (r11956: the loopback press, the frames and the worker refused, the one script's hash; r12059: the loopback spellings, the forwarded marks, the «local» words), test-path-mounts (the F3 block; r12059: the press's one redirect), test-artifacts-panel (r11956 M1: the service rows' menus; r12059 M-a: the row door with no chat view, the Web view's navigate door), test-raw-filename (r12059: a real 304 by node:http — Node's fetch adds Cache-Control: no-cache to a request carrying a validator, so send answered it 200; the endings table's red), heavy test-svc-arrival-chrome (r12059 M-b: the press measured in Chrome).
+
+### B-9d93 HALF ONE, P1 (lane card-door-in-chat, 主开发 r11764 / r11771) — A PUBLIC TARGET IS SERVED SEALED · src/server/proxy-pass.js · src/door.js · server.js · src/server/tailnet-door.js · src/lib/browser-window.js
+
+THE LAWS: S1 a page of a target that is not one of the person's own machines is nobody's page · S2 it never reaches the person's machines through the hub · S3/C3 the Web view mints a pass by itself (a same-origin POST from the hub's own page; no press) · S4 the pass never leaves the hub · C2 a pass lives only while its Web view lives.
+- **THE ROADS.** The proxy stays on the hub's origin.
+  - The cookie road `/proxy/<target>` serves the person's OWN machines only (proxy-pass `ownRoad`).
+  - A PUBLIC target is served only at `/sealed/<pass>/<target>`, a DOOR of src/door.js: the pass is the credential, never the cookie or the same-origin rule.
+- **THE SEAL.** Every answer under a pass (the package's own redirects and errors and the door's words included) carries `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads`: never same-origin, never top navigation. It also carries `Access-Control-Allow-Origin: *` with no credentials and no Set-Cookie.
+  - MEASURED (test-proxy-seal-chrome ①, Chrome 158): in such a page localStorage, sessionStorage, indexedDB and document.cookie THROW; its requests carry NO cookie; a Set-Cookie on their answers is NOT kept.
+  - A public site's own sign-in therefore does not hold inside the Web view; ↗ (its own address) is the road. The hub keeping a site's cookies is NOT built (r11771 C4: the owner's word). The storage in memory is its own unit behind this one.
+- **THE JUDGE «OWN»** (proxy-pass `isOwnAddress` / `judgeTarget`):
+  - own: loopback, private, link-local, unique-local, the tailnet's CGNAT and v6 range (src/address-verdict.js non-public), this machine's own interface addresses, localhost names, a tailnet name or bare label;
+  - a name is own only when EVERY answer is own;
+  - it runs at the mint, and AGAIN AT EVERY CONNECTION on the resolved address:
+    - the sealed road's agents (`publicOnlyAgent`) dial only public answers;
+    - the cookie road's connect() (tailnet-door) refuses a public answer: rebinding either way.
+  - A device of the person's network that serves a third party's page is own: it stays as today.
+- **C1.** A pass serves the PUBLIC WEB, any host: links, pictures and pop-ups to other public sites stay under it, each document its own opaque origin.
+- **M1 (r11830), THE CONNECTION IS THE JUDGE.** The mint's verdict and the cookie road's early verdict only choose WHICH ROAD is offered: the hub's parser and the package's parser are two parsers.
+  - The package (unblocker 2.3.1, lib/unblocker.js initData) takes any path beginning `<prefix>http` as a target (`httpx://` included). lib/proxy.js and lib/websockets.js give the agent ONLY to exactly `http:` / `https:`; every other scheme is dialled with Node's own agent, around every connection judge.
+  - So the hub reads the target AS THE PACKAGE READS IT (proxy-pass `packageScheme`: its own lib/get-real-url.js, then the legacy url.parse it uses) BEFORE the package is handed the request: on both roads (the sealed door and socket; the cookie road's door and the dispatcher's /proxy/ socket branch).
+  - Any other first word is refused by name (400). Outside that branch the package only redirects (the formatted target differs from the raw one) or adds `http://` itself (its agent).
+  - A leg records every http.request / https.request: none may leave by another agent than the judged ones.
+- **M2 (r11830), UNDER A PASS ONLY NAMED RESPONSE HEADERS PASS** (proxy-pass `PASSED_HEADERS`, each with its reason: type, length, encoding, language, disposition, ranges, caching and validators, date, the redirect's location as the package writes it, retry-after).
+  - The answer is served from the HUB's origin, and a header acting on the origin or the host (Clear-Site-Data, NEL / Report-To / Reporting-Endpoints, Strict-Transport-Security, Alt-Svc, Accept-CH, Service-Worker-Allowed, Set-Login, Origin-Agent-Cluster, WWW-Authenticate, Link…) would act on the HUB's.
+  - Everything else of the site is dropped; the seal's own headers are the hub's. Whether a browser honours each on a sealed document is NOT ESTABLISHED: the list is a pass list.
+- **M3 (r11830).** Every sealed answer says `Referrer-Policy: no-referrer`: a sealed page's DIRECT requests (an address its script built) never carry the hub's address.
+- **M4 (r11835), THE SEAL COVERS THE SOCKET's HANDSHAKE.** The package writes the site's own 101 head, every header copied, as ONE first write (lib/websockets.js), and M2's list never runs on that road. The pass door filters that first write to `HANDSHAKE_HEADERS`: the status line, Upgrade, Connection, Sec-WebSocket-Accept / -Protocol / -Extensions. Everything else of the site is dropped (a Set-Cookie there would land on the hub's host). The bytes after it pass as they come.
+- **NOT MEASURED (r11835):** the chrome row's measure read a cookie marked for every site (SameSite=None) only on PLAIN http, where a browser keeps none without Secure. Whether a browser would keep one on an HTTPS hub from a sealed page's answer is not measured. The two lists (M2's headers, M4's handshake) drop every Set-Cookie of the site anyway, so it is moot.
+- **A COST BY NAME (r11830 S2): «own» is by ADDRESS.** A person's own service on a PUBLIC address (a cloud machine, a home server by its public name) is a public site here: served sealed.
+- **The view's id is required** (1 to 128 characters) at the mint, so mints with no id never share one pass.
+- **C2, THE PASS's LIFE, IN NUMBERS:**
+  - one pass per open Web view;
+  - kept by the view every KEEP_EVERY_MS = 20 s (POST /api/proxy/pass/keep, a cookie door);
+  - gone DIES_AFTER_MS = 60 s after its last keep, WHATEVER USES IT (use never keeps it);
+  - MAX_LIVE = 64 at once (the least recently kept goes first);
+  - memory only, so a hub restart ends every pass. Sign-out ends them within a minute (the keep is a cookie door). No binding to a network address.
+- **S4.** ONE package instance per live pass, built with prefix `/sealed/<pass>/`. Every address it writes for the browser carries the pass; what goes onward carries none of the hub's:
+  - the target's own address;
+  - the package's referer step strips the prefix (a Referer still naming /sealed/ is dropped);
+  - the Origin is the target's own;
+  - no cookie or authorization.
+- **THE WEB VIEW.**
+  - In proxy mode an http(s) address is minted (POST /api/proxy/pass {url, view}).
+  - `{own}` → /proxy/<url> unsealed as today. `{address, sandbox}` → the frame gets that sandbox and the sealed address. The load check never judges a frame it sandboxed «blocked».
+  - A pass the keep finds gone (a restart) is minted again by itself.
+- **WHAT A SEALED PAGE LOSES, BY NAME:** its storage and cookie calls (they throw); its sign-in; credentialed fetches to its own address (`*` with no credentials); its service worker; navigating the hub's tab.
+- **WHAT STOPS:** a public site's page on the cookie road. An older page's frame that still asks /proxy/<public> gets words with a press that reloads VibeSpace.
+- **NOT ESTABLISHED:** how many of a person's usual public sites survive the seal without the storage unit (no suite asks a real site).
+- Legs, each with its red: test-proxy-post 4c, test-browser-faces (the Web view pin), test-proxy-seal-chrome (heavy: ① the measure, ② a sealed page through the real module in a real browser).
 
 ### src/routes/files.js — GET /api/file/raw is NAMED (lane raw-filename)
 

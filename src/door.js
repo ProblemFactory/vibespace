@@ -73,6 +73,10 @@ function doorClassOf(r, { enabled = true } = {}) {
   // The ROUTE judges it (src/server/frame-host.js: a live token, a web file under that folder, no dot name, no symlink
   // out). GET exactly. Pinned by scripts/test-csp-report.mjs ⑧.
   if (req.method === 'GET' && /^\/frame-host\/f\/[A-Za-z0-9_-]{24}\//.test(p)) return next();
+  // A SEALED PAGE OF ANOTHER SITE (row B-9d93 half one, P1 — 主开发 r11771): its requests carry NO cookie (measured in
+  // test-proxy-seal-chrome ①) and its writes say Origin null — the PASS in its address is the credential, judged by the ROUTE
+  // (src/server/proxy-pass.js: a live pass, kept only by the hub's own page). Any method: a sealed page posts its own forms.
+  if (/^\/sealed\/[A-Za-z0-9_-]{24}\//.test(p)) return next();
   // Path-mounted services (2.359.0): auth is PER MOUNT — the handler in
   // src/server/path-mounts.js enforces requestAuthed for private mounts
   // and lets `pathPublic` ones through (the shareable-link case). A

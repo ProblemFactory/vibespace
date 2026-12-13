@@ -18772,4 +18772,5 @@ export default {
   "A data folder with the same mark is still at {old}. Until you answer, the browsers running when this VibeSpace started are set aside: nothing adopts, signals or closes them; new ones start on this computer only. «It moved here»: {old} is a move's leftover; this VibeSpace takes its browsers back. «It is a copy»: this VibeSpace takes its own mark; those browsers stay the other VibeSpace's.": "{old} 处仍有一个带相同标记的数据文件夹。在你回答之前，本 VibeSpace 启动时正在运行的浏览器被搁置：不会被接管、发送信号或关闭；新浏览器只在本机启动。「它搬到了这里」：{old} 是搬迁留下的；本 VibeSpace 收回它的浏览器。「这是副本」：本 VibeSpace 使用自己的标记；那些浏览器仍属于另一个 VibeSpace。",   // row B-456e (主开发 r12694 W2, lane lg-vault-file)
   "Set aside until you answer whether this VibeSpace moved here or is a copy — the question could not be put in For you yet": "在你回答本 VibeSpace 是搬到了这里还是副本之前被搁置——这个问题暂时没能放进「待你处理」",   // row B-456e (主开发 r12694, lane lg-vault-file)
   "Set aside while this VibeSpace reads its own place": "本 VibeSpace 正在读取自己的位置，在此期间被搁置",   // row B-456e (主开发 r12694, lane lg-vault-file)
+  "This address could not be opened through the proxy.": "此地址无法经代理打开。",   // B-9d93 P1 (card-door-in-chat)
 };
