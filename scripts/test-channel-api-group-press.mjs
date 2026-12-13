@@ -148,7 +148,7 @@ const stopRun = async (Orch) => { const w = countingWriter(), Wd = await world(O
     "    const denied = j.run.map((id) => { const m = reject(id, { reason, by }); return { id, ok: !!m.ok, ...(m.ok ? {} : { code: m.code }) }; });", 'the deny landing each line'), 'per-line');
   const rd = await denyRun(PerLine);
   ok(rd.w.flushes.length >= 25, `RED ⑥ a deny that lands each line: ${rd.w.flushes.length} synchronous flushes for one press`, rd.w.flushes.length);
-  const NoStop = M6.load('src/server/channel-api.js', anchored(SRC, "      if (r && (r.notOnDisk || STOPPERS.has(r.code))) {", "      if (false) {", 'the stop cut'), 'no-stop');
+  const NoStop = M6.load('src/server/channel-api.js', anchored(SRC, "      if (r && (r.notOnDisk || r.logOwed || STOPPERS.has(r.code))) {", "      if (false) {", 'the stop cut'), 'no-stop');
   const rs = await stopRun(NoStop);
   ok(rs.w.flushes.length === 5, `RED ⑥ an approve that never stops: ${rs.w.flushes.length} flushes, each its own wait on a stalled storage`, rs.w.flushes.length);
 }

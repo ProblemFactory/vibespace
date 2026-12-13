@@ -265,9 +265,9 @@ export function landingWriter() {
     if (b == null) return;
     if (o.makeDir) fs.mkdirSync(path.dirname(file), { recursive: true });
     // B-574d family 2: an APPEND store (src/device-audit.js journal's batch, `{ append }`) is appended NOW — past its `rotateAt` the live
-    // file moves to `.1` first, as the writer's thread rolls a ring (store-writer-worker.js)
+    // file moves to `.1` (or the ring's own `rotateTo`) first, as the writer's thread rolls a ring (store-writer-worker.js)
     if (b && typeof b === 'object' && !Buffer.isBuffer(b) && !Array.isArray(b) && typeof b.append === 'string') {
-      if (o.rotateAt > 0) { let size = 0; try { size = fs.statSync(file).size; } catch { /* a first line */ } if (size > 0 && size + Buffer.byteLength(b.append) > o.rotateAt) fs.renameSync(file, file + '.1'); }
+      if (o.rotateAt > 0) { let size = 0; try { size = fs.statSync(file).size; } catch { /* a first line */ } if (size > 0 && size + Buffer.byteLength(b.append) > o.rotateAt) fs.renameSync(file, o.rotateTo || file + '.1'); }
       fs.appendFileSync(file, b.append);
       return;
     }

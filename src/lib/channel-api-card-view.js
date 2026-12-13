@@ -28,6 +28,14 @@ export function heldRefusalText(code) {
 }
 /** Approve / Reject / 重新提交 — the same route from every surface; Approve and Resubmit name the frozen digest they were
  *  pressed on (Resubmit files the vendor's redirect target as a NEW card — nothing runs, B-fc37). */
+/** B-574d family 2's follow, G1 (主开发 r11562): A PRESS WHOSE LINE IN THE ACCOUNT's API LOG IS NOT ON DISK YET SAYS SO, in the person's
+ *  own words — the answer's owed word (`logOwed`), whatever else the answer says (the record's «not on disk» is its own sentence).
+ *  The tier dialog's Save, a card's press and a press for many ask it. → whether it was said */
+export function sayLogOwed(r) {
+  if (!r || typeof r !== 'object' || r.logOwed !== 'api_log_owed') return false;
+  showToast(t('Its line in this account’s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can — a restart before then loses that line.'), { type: 'warn', duration: 12000 });
+  return true;
+}
 export async function answerApiProposal(id, answer, { shown = null, always = false, reason = null } = {}) {
   const pid = encodeURIComponent(id), no = (e) => ({ ok: false, error: String((e && e.message) || e) });
   const r = answer === 'reject'
@@ -36,7 +44,9 @@ export async function answerApiProposal(id, answer, { shown = null, always = fal
       ? await fetchJson(`/api/channels/api/proposals/${pid}/resubmit`, { method: 'POST', headers: JSON_HDR, body: JSON.stringify({ shown }) }).catch(no)
       : await fetchJson(`/api/channels/api/proposals/${pid}/approve`, { method: 'POST', headers: JSON_HDR, body: JSON.stringify({ shown, always }) }).catch(no);
   if (!r || !r.ok) showToast(r && r.code === 'not-pending' ? t('That request was already decided') : heldRefusalText(r && r.code) || (r && r.error) || t('server unreachable'), { type: 'error' });
-  else if (r.notOnDisk) showToast(t('It ran, but its outcome is not on disk yet (the storage did not write it); it is written again. If VibeSpace restarts first, this card stays at «Running…» — the call ran once and never runs again.'), { type: 'warn' });   // B-574d (主开发 r5041 (b)): an Approve that RAN whose outcome is not on disk yet
+  else if (r.notOnDisk) showToast(t('It ran, but its outcome is not on disk yet (the storage did not write it); it is written again. If VibeSpace restarts first, this card stays at «Running…» — the call ran once and never runs again.'), { type: 'warn' });   // G9: the RECORD left (only then)
+  sayLogOwed(r);   // G1: the LOG line left — its own sentence, a refused press's too
+  // B-574d (主开发 r5041 (b)): an Approve that RAN whose outcome is not on disk yet
   refreshApiCards({ changed: true });   // the answer changed the records: a read already in flight is read once more
   return !!(r && r.ok);
 }
@@ -369,6 +379,7 @@ function renderApiGroupCard(card, prev = null, { app = null, records: recs = [],
           const nr = G.notRunWords(r, { t });
           if (nr) { showToast(nr, { type: 'error' }); giveBack(); }
           if (r.notOnDisk) showToast(t(G.WORDS.notOnDisk), { type: 'warn' });
+          sayLogOwed(r);   // G1 (主开发 r11562): a run's line, a Deny's, the hour's — not on disk yet, said
         }
         groupAnswers.set(card.key, r);
         refreshApiCards({ changed: true });

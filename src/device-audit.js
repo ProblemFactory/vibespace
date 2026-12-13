@@ -55,7 +55,8 @@ function durationMs(s) {
  *  loses nothing.
  *  WHAT A CRASH CAN LOSE (a SIGKILL, an OOM kill — a stop writes the queue): the lines queued since the last landed append — the writer's pace for the ring (at least 0.5 s, store-pace's floor; on a slow mount its last measured write), up to QUEUE_MAX (4 MB) while the storage does not answer; the run route answers the agent before its line is on disk, so a kill right after a command can drop that command's line from the owner's Commands list (its card and the agent's reply said it ran).
  *  A failed append keeps its lines for the writer's retry; the writer says the failure (its own law, every store); past QUEUE_MAX the oldest unwritten lines go — never one an
- *  append in flight carries, never the newest — said once until a line lands. `pending()` = the lines not known on disk yet
+ *  append in flight carries, never the newest, never a KEPT one (`append(text, {keep: true})`: a line its owner answered for)
+ *  while a line not kept is left — said once until a line lands. `pending()` = the lines not known on disk yet
  *  (oldest first): every reader judges them FIRST (the newest) and judges each record ONCE by its own id (a line that landed
  *  but whose answer is not back, a rotation between two reads of the ring). `whenWritten()` = every line queued before it on
  *  disk NOW (the writer's `durable`, its pace set aside) — a reader of the FILE itself (a suite); the hub never waits on it.
@@ -64,13 +65,13 @@ function durationMs(s) {
  *  → { append(text, {id}), pending(), whenWritten(), lost(), file } */
 const QUEUE_MAX = 4 * 1024 * 1024;   // the unwritten lines' bound (a storage that never answers keeps at most this much in memory)
 const JOURNALS = new Map();          // file → its one journal: a SECOND journal() of a file gets the FIRST one (its ask, durable and bound — a second caller's are not used; the hub has one manager of each file, only a suite could build two)
-function journal({ file, bound = AUDIT_MAX_BYTES, mode = null, ask, durable, log = () => {} } = {}) {
+function journal({ file, bound = AUDIT_MAX_BYTES, mode = null, ask, durable, log = () => {}, rollTo = null } = {}) {
   if (JOURNALS.has(file)) return JOURNALS.get(file);
   const batchMax = Math.max(1, Math.floor(bound / 2));
   const q = [];                       // {seq, text, bytes, id} not known on disk, oldest first
   let seq = 0, queuedBytes = 0, inFlight = null, dropped = 0;
   let lostTotal = 0, lostAt = null;   // B-f7a6: every line DROPPED since the hub started — a person reads it on the machine's Commands (exit audit) or Activity (device audit) list
-  const opts = { produce, onWritten, ...(mode == null ? {} : { mode }), allowEmpty: false, rotateAt: bound, makeDir: true };   // a data dir not made yet is made on the writer's thread (the old code's mkdir per line)
+  const opts = { produce, onWritten, ...(mode == null ? {} : { mode }), allowEmpty: false, rotateAt: bound, ...(rollTo ? { rotateTo: rollTo } : {}), makeDir: true };   // `rollTo` (r11562 G7): the ring's rolled file by its owner's own name (the channel API's: the release's api.1.ndjson)   // a data dir not made yet is made on the writer's thread (the old code's mkdir per line)
   function produce() {
     if (!q.length) return null;       // nothing queued: equal to the disk — the ONLY null
     let n = 0, bytes = 0;
@@ -86,13 +87,17 @@ function journal({ file, bound = AUDIT_MAX_BYTES, mode = null, ask, durable, log
     }
     if (q.length) ask(opts);          // the rest (a batch past half the bound, or a failed append's lines for the retry)
   }
-  function append(text, { id = null } = {}) {
+  // `keep` (B-574d family 2's follow, 主开发 r11562 G5): a line its owner ANSWERED for — a write the vendor ran (its agent told
+  // «kept» when it is owed), a person's press — OUTLIVES the pace's lines under the bound: the oldest line NOT kept goes first; while
+  // only kept lines are left (each a call or a press, bounded by those) they all stay, past the bound
+  function append(text, { id = null, keep = false } = {}) {
     const t = String(text);
     const bytes = Buffer.byteLength(t);
-    q.push({ seq: ++seq, text: t, bytes, id });
+    q.push({ seq: ++seq, text: t, bytes, id, keep: keep === true });
     queuedBytes += bytes;
     while (queuedBytes > QUEUE_MAX) {
-      const at = inFlight ? inFlight.n : 0;   // never a line an append in flight carries
+      let at = inFlight ? inFlight.n : 0;     // never a line an append in flight carries
+      while (at < q.length - 1 && q[at].keep) at++;
       if (q.length <= at + 1) break;          // the newest line always stays
       const [x] = q.splice(at, 1); queuedBytes -= x.bytes; lostTotal++; lostAt = Date.now();
       if (dropped++ === 0) log(`[audit] ${path.basename(file)}: the storage has not answered — the oldest unwritten lines are dropped (bound ${Math.round(QUEUE_MAX / 1048576)} MB; said once until a line lands)`);

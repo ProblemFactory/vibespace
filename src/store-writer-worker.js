@@ -276,11 +276,11 @@ function writeJob(m, fs = FS) {
     try {
       size0 = fs.fstatSync(fd).size;
       folderCheck(fs, m, fd);   // B-574d: before a ring's rotation and before its bytes (EFOLDER: nothing appended)
-      // B-48a4: A RING (the hub's two audits): past `rotateAt` the live file moves to `.1` HERE — on the writer's thread, in
+      // B-48a4: A RING (the hub's audits): past `rotateAt` the live file moves to `.1` (or the ring's own `rotateTo`, G7) HERE — on the writer's thread, in
       // order with every append of the file, before these bytes — never on the main loop or the fs threadpool; the old `.1` goes
       if (m.rotateAt > 0 && size0 > 0 && size0 + (m.parts || []).reduce((n, b) => n + (typeof b === 'string' ? Buffer.byteLength(b) : (b && b.byteLength) || 0), 0) > m.rotateAt) {
         const was = fd; fd = null; fs.closeSync(was);
-        try { fs.renameSync(m.file, m.file + '.1'); } catch { /* a rename the storage refuses (a hand-placed .1, EACCES): the ring keeps RECORDING past its bound, as the release's main-thread code did — a line is worth more than the bound */ }
+        try { fs.renameSync(m.file, m.rotateTo || m.file + '.1'); } catch { /* a rename the storage refuses (a hand-placed .1, EACCES): the ring keeps RECORDING past its bound, as the release's main-thread code did — a line is worth more than the bound */ }
         fd = openA();
         size0 = fs.fstatSync(fd).size;
       }
