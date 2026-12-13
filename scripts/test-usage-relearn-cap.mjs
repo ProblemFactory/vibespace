@@ -80,8 +80,8 @@ console.log('§13 A FOLD OWNS WHAT IT FOLDS — past the live cap every identity
   const EM = src.includes(from) ? require(M.write('src/usage-estimator.js', editAnchor(src, from, "      f.file = this._lineCache.has(identityKey) ? (lr ? lr.sig : null) : 'no entry'; f.nLines = lines.length; f.at = Date.now();", "src/usage-estimator.js"), 'no-entry')) : null;
   const R = EM ? fleet(EM.UsageEstimator, WORLDS[0][1], WORLDS[0][2]) : null;
   ok(!!R && (R.landed < R.ids || verdictOf(R.reads.some((n) => n > 1))), `RED: «no cache entry» read as moved (round 2) ⇒ ${R && R.landed} of ${R && R.ids} landed, whole reads ${R && R.reads.join('/')}, ${R && R.abandoned} folds abandoned`, R);
-  const M2 = mutantCopies('usage-relearn-stepped-overdraft', REPO), from2 = "    if (!firstsWaiting && (cachedNow || (!own && (this._coldBytes || 0) < COLD_READ_TURN_BYTES))) f.open();";
-  const EM2 = src.includes(from2) ? require(M2.write('src/usage-estimator.js', editAnchor(editAnchor(src, from2, '    if (!firstsWaiting) f.open();', "src/usage-estimator.js"), "        if (!f.steps) { const own = this._ownFold && !this._ownFold.done && this._ownFold !== f; if (own || this._viewLacks(f.key) || (!this._readsNoFile(f.key) && (this._coldBytes || 0) >= COLD_READ_TURN_BYTES) || (!f.first && this._firstsQueued(f))) return false; f.open(); }", '        if (!f.steps) { if (this._viewLacks(f.key) || (!f.first && this._firstsQueued(f))) return false; f.open(); }', "src/usage-estimator.js"), 'overdraft')) : null;
+  const M2 = mutantCopies('usage-relearn-stepped-overdraft', REPO), from2 = "    if (!firstsWaiting && (cachedNow || (!own && (this._coldBytes || 0) < COLD_READ_TURN_BYTES))) { try { f.open(); }";   // row B-6604: the ask's open ends a throw as its fold's
+  const EM2 = src.includes(from2) ? require(M2.write('src/usage-estimator.js', editAnchor(editAnchor(src, from2, '    if (!firstsWaiting) { try { f.open(); }', "src/usage-estimator.js"), "        if (!f.steps) { const own = this._ownFold && !this._ownFold.done && this._ownFold !== f; if (own || this._viewLacks(f.key) || (!this._readsNoFile(f.key) && (this._coldBytes || 0) >= COLD_READ_TURN_BYTES) || (!f.first && this._firstsQueued(f))) return false; f.open(); }", '        if (!f.steps) { if (this._viewLacks(f.key) || (!f.first && this._firstsQueued(f))) return false; f.open(); }', "src/usage-estimator.js"), 'overdraft')) : null;
   const R2 = EM2 ? fleet(EM2.UsageEstimator, WORLDS[0][1], WORLDS[0][2]) : null;
   ok(!!R2 && R2.maxOwn > 1, `RED: no bound on the folds that hold uncached lines ⇒ ${R2 && R2.maxOwn} at a time (the cap overdrawn by more than one identity)`, R2);
 }
@@ -242,8 +242,8 @@ console.log('§19 NO DECISION ON A MIXED BASIS — a cold boot reads every membe
   const EM = src.includes(from) ? require(M.write('src/usage-estimator.js', editAnchor(src, from, '  basisRaw(accountIds) { return false;\n', "src/usage-estimator.js"), 'mixed')) : null;
   const R = EM ? boot(EM.UsageEstimator, 0.1) : null;
   ok(!!R && R.mixed > 0, `RED: no basis rule ⇒ ${R && R.mixed} of ${R && R.passes} passes rank members on a MIXED basis (estimated beside raw)`, R);
-  const M2 = mutantCopies('usage-relearn-stepped-noseed', REPO), from2 = '  _seedRates() {\n    this._seeded = true;\n';
-  const EM2 = src.includes(from2) ? require(M2.write('src/usage-estimator.js', editAnchor(src, from2, '  _seedRates() {\n    this._seeded = true; return;\n', "src/usage-estimator.js"), 'no-seed')) : null;
+  const M2 = mutantCopies('usage-relearn-stepped-noseed', REPO), from2 = '    this._seeded = true;\n    let all = null;';   // row B-6604: the seed reads through _readRates first
+  const EM2 = src.includes(from2) ? require(M2.write('src/usage-estimator.js', editAnchor(src, from2, '    this._seeded = true; return;\n    let all = null;', "src/usage-estimator.js"), 'no-seed')) : null;
   const R2 = EM2 ? boot(EM2.UsageEstimator, 0.1, { restart: true }) : null;
   ok(!!R2 && gateOf(R2.firstRaw) && R2.firstEst < OWNER.length, `RED: rates.json not read back ⇒ a restart's first decision reads raw (${R2 && R2.firstRaw}), ${R2 && R2.firstEst} of ${OWNER.length} estimated — it forgot`, R2);
 }
