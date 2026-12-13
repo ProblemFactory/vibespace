@@ -41,7 +41,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_QUIET, chromeNames, driverArgs } from './scratch.mjs';
+import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_QUIET, chromeNames, driverArgs, takeCspReports } from './scratch.mjs';
 import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict, askDriverDaemon, driverSocketRoot, sameProcess, tiedUnder, withoutSession, armSignalEnd, verdictJudged, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
@@ -1232,8 +1232,13 @@ async function standaloneLegs(W, { S, pid, tag, seatRace = false }) {
   const WQ = `const bw = [...window.app.wm.windows.values()].find((x) => x.type === 'browser'); const bf = bw && bw.element.querySelector('iframe');`;
   // (a blob: page is what an HTML code block's Preview opens; since B-9d93 U2 it opens on an OPAQUE origin — nothing here reads its
   // document, so the page itself says it is up and what its field holds, by message)
-  await q(`window.__wvPage = {}; window.addEventListener('message', (e) => { if (e.data && e.data.wvLive) window.__wvPage = { up: true, field: e.data.field }; }); window.app.openBrowser(URL.createObjectURL(new Blob(['<input id=i style="width:90%;height:80px"><script>const i = document.getElementById("i"); const say = () => parent.postMessage({ wvLive: 1, field: i.value }, "*"); i.oninput = say; say();<\\/script>'], { type: 'text/html' }))); return 1;`);
+  await q(`window.__wvPage = {}; window.addEventListener('message', (e) => { if (e.data && e.data.wvLive) window.__wvPage = { up: true, field: e.data.field }; }); window.app.openBrowser(URL.createObjectURL(new Blob(['<input id=i style="width:90%;height:80px"><script>/* wv ${tag} */ const i = document.getElementById("i"); const say = () => parent.postMessage({ wvLive: 1, field: i.value }, "*"); i.oninput = say; say();<\\/script>'], { type: 'text/html' }))); return 1;`);
   o.wvUp = !!(await until(() => q(`${WQ} return bf && bf.getBoundingClientRect().width > 50 && window.__wvPage.up ? true : null;`), 15000, 200));
+  // r11850 (主开发): a page made from TEXT (this blob page) takes the policy of the page that made it — the opaque sandbox does not
+  // change that — so its inline script is REPORTED under the app page's report-only policy (nothing blocked): ONE line, as a frame
+  // the page made (src/app-csp.js). The leg takes ITS OWN report by name, the match narrow, exactly one; every other report stays
+  // for the end check, which stays a failure
+  if (o.wvUp) o.wvReport = (await takeCspReports((r) => r.directive === 'script-src-elem' && r.blocked === 'inline' && r.document === 'blob' && String(r.sample || '').startsWith(`/* wv ${tag} */`), { want: 1, ms: 5000 })).length;
   if (o.wvUp) {
     await q(`${WQ} return ${place('bw', 960, 740, 700, 300)};`); await sleep(1200);
     await P.click(sid, 200, 140); await until(async () => ((await view()).owns && (W.inner(tag) || {}).act === 'b' ? true : null), LANDED_MS, 50);
@@ -1620,6 +1625,7 @@ if (want('split')) {
     `verify r2 (H1b'): the chat pressed on ANOTHER desktop (a yield), back on the view's desktop — its home gone, the yield ends: before any key the caret is in the sink ("${t.deskBack && t.deskBack.chip}"), "k2" reaches the page, the chat box keeps "k1"`, JSON.stringify({ desks: t.desks, press: t.deskPressComposer, yielded: t.deskYielded, back: t.deskBack, typed: t.deskBackTyped }));
   ok(gateOf(t.expandPress) && gateOf(t.expandPress.ok) && t.q1.view.active === 'sink' && gateOf(t.q1.view.owns) && t.q1.cues === 1 && gateOf(/Typing still goes to the browser — click the text box itself to type there/.test(t.q1.toast)) && gateOf(t.q1Press.ok) && gateOf(t.q1Typed.yielded) && t.q1Typed.composer === 'ok',
     `verify r2 (Q1): the composer's expand button (a press of his that focuses the box) is still reclaimed — and SAID once ("${t.q1 && t.q1.toast}"); following the advice (a press on the box itself) yields, "ok" lands in the composer`, JSON.stringify({ press: t.expandPress, q1: t.q1, press2: t.q1Press, typed: t.q1Typed }));
+  ok(t.wvReport === 1, `r11850: a text-made page's inline script is reported under the app page's policy — ONE line, taken by name (as a frame the page made; report-only, nothing blocked)${t.wvReport === 0 ? ' — NONE: the page did not stand under the policy, or its script did not run' : t.wvReport > 1 ? ' — MORE THAN ONE: something more was reported' : ''}`, String(t.wvReport));
   ok(gateOf(t.wvUp) && gateOf(t.wvPress) && gateOf(t.wvPress.ok) && t.wv.view.active === 'sink' && gateOf(t.wv.view.owns) && t.wv.frames >= 1 && gateOf(/Typing still goes to the browser — to type in another page, hand back first/.test(t.wv.toast)) && t.wvTyped.page === t.wvTyped.b + 'wv' && t.wvTyped.field === '',
     `verify r2 (H5): a real press INTO a Web view page's field while you drive is taken back (the frame's press is indistinguishable from its own script) and SAID ("${t.wv && t.wv.toast}"); "wv" reaches the agent's page as the chip says`, JSON.stringify({ up: t.wvUp, press: t.wvPress, wv: t.wv, typed: t.wvTyped }));
   ok(gateOf(t.deskUp) && gateOf(t.deskPress) && gateOf(t.deskPress.ok) && t.deskAfter.active === true && gateOf(t.deskAfter.view.yielded) && !t.deskAfter.view.owns && t.deskAfter.view.chip === 'Keyboard is outside the browser — click the picture to keep using the page' && t.deskTyped.page === t.deskTyped.b,
