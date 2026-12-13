@@ -871,7 +871,7 @@ class UsageEstimator {
     f.open = () => {
       const w0 = this.wholeReads || 0;
       const lines = this.lines(identityKey), lr = this._lastRead && this._lastRead.key === identityKey ? this._lastRead : null;
-      f.file = lr ? lr.sig : this._sigNow(identityKey); f.nLines = lines.length; f.at = Date.now(); f.lines = lines; f.dirty = false; // an invalidation before the open is in what it reads (round 4, small 2)
+      f.file = lr ? lr.sig : this._sigNow(identityKey); f.nLines = lines.length; f.at = Date.now(); f.lines = lines; f.dirty = this._invAfterView(identityKey); // an open clears only an invalidation that is in the bytes it reads (round 4, small 2): outside a view every one before the open is; through a view, one that landed after the view's read stays on the fold and its landing is stale (r11615 M1)
       f.own = !this._lineCache.has(identityKey); if (f.own) this._ownFold = f; // its lines are the fold's alone (the cache refused them)
       f.lastAt = 0; for (const l of lines) if ((l.fetchedAt || 0) > f.lastAt) f.lastAt = l.fetchedAt || 0;
       f.ids = this.accountIdsFor(identityKey, [], lines);
@@ -1004,25 +1004,29 @@ class UsageEstimator {
     };
   }
   async viewFor(identityKey) {
-    const fsp = fs.promises, files = new Map(), fp = this._file(identityKey);
-    let st = null; try { st = await fsp.stat(fp); } catch { st = null; }
-    const e = { st, whole: null, parts: [] };
-    if (st) {
-      const sig = sigOf(st), c = this._lineCache.get(identityKey), m = this._meta && this._meta.get(identityKey);
-      const proves = (x) => !!(x && x.wins && x.ino === st.ino && (x.btime || 0) === (st.birthtimeMs || 0) && st.size > x.size && x.endsNl);
-      const need = [c, m].filter((x) => !(x && x.sig === sig));
-      if (need.some((x) => !proves(x))) e.whole = await fsp.readFile(fp);
-      else if (need.length) {
-        const fh = await fsp.open(fp, 'r');
-        try {
-          const at = async (off, len) => { const b = Buffer.alloc(len); let got = 0; while (got < len) { const r = await fh.read(b, got, len - got, off + got); if (!r.bytesRead) break; got += r.bytesRead; } return { off, buf: b.subarray(0, got) }; };
-          for (const x of need) for (const [off, want] of x.wins) e.parts.push(await at(off, want.length));
+    const fsp = fs.promises, files = new Map(), fp = this._file(identityKey), inv = this._invOf(identityKey);   // r11615 M1: the invalidations counted when its read began
+    // r11615 M2: A VIEW's BYTES AND ITS STAT ARE OF ONE MOMENT — one handle and its own stat (a rename between cannot pair one file's
+    // stat with another's bytes), then never a byte past that size and never fewer: a read that comes back short (a rewrite between)
+    // is no view of that file — no entry (a turn's fold waits for the next turn's view; a sweep's step reads it as with no view)
+    let fh = null; try { fh = await fsp.open(fp, 'r'); } catch { fh = null; }
+    let e = { st: null, whole: null, parts: [], inv }, torn = false;
+    if (fh) {
+      try {
+        const st = await fh.stat(); e.st = st;
+        const at = async (off, len) => { const b = Buffer.alloc(len); let got = 0; while (got < len) { const r = await fh.read(b, got, len - got, off + got); if (!r.bytesRead) break; got += r.bytesRead; } if (got < len) torn = true; return { off, buf: b.subarray(0, got) }; };
+        const sig = sigOf(st), c = this._lineCache.get(identityKey), m = this._meta && this._meta.get(identityKey);
+        const proves = (x) => !!(x && x.wins && x.ino === st.ino && (x.btime || 0) === (st.birthtimeMs || 0) && st.size > x.size && x.endsNl);
+        const need = [c, m].filter((x) => !(x && x.sig === sig));
+        if (need.some((x) => !proves(x))) e.whole = (await at(0, st.size)).buf;   // the whole file AS OF ITS STAT: the stat's size, no more
+        else if (need.length) {   // the parts road: every proof window and the tail lie inside the stat's size already
+          for (const x of need) for (const [off, want] of x.wins) if (!torn) e.parts.push(await at(off, want.length));
           const from = Math.min(...need.map((x) => x.size));
-          e.parts.push(await at(from, st.size - from));
-        } finally { await fh.close(); }
-      }
+          if (!torn) e.parts.push(await at(from, st.size - from));
+        }
+      } finally { await fh.close(); }
     }
-    files.set(fp, e);
+    if (torn) { e = null; this.viewTorn = (this.viewTorn || 0) + 1; }
+    if (e) files.set(fp, e);
     if (!this._seeded || !this._ratesAll) {
       const rf = path.join(this.dir, 'rates.json');
       let rst = null, whole = null; try { rst = await fsp.stat(rf); whole = await fsp.readFile(rf); } catch { rst = null; whole = null; }
@@ -1109,7 +1113,7 @@ class UsageEstimator {
       // read OFF the loop first, and the turn's body reads through it; `relearnTurnView` (a suite's stepper) hands a view at once
       const body = (view) => this.withView(view, () => this._turnBody());
       if (typeof this.relearnTurnView === 'function') return body(this.relearnTurnView(this._turnKeys()));
-      this._turnView().then(body, () => body({ key: 'relearn-turn', turn: true, files: new Map() }));
+      this._turnView().then(body, () => { this._turnArmed = false; this._turnLeft = this.relearnStepLines || RELEARN_STEP_LINES; this.turnViewsFailed = (this.turnViewsFailed || 0) + 1; });   // r11615 S2: a view that failed reads nothing on the loop — the turn ends (disarmed, the next turn's budget set) and the next ask arms one again
     });
   }
   /** The distinct identities of the queued folds (the turn's view reads their files). */
@@ -1132,8 +1136,8 @@ class UsageEstimator {
         const e = v && v.files.get(fp);
         if (e) { for (const [k, x] of v.files) if (!files.has(k)) files.set(k, x); if (e.whole) bytes += e.whole.length; continue; }
       }
-      let st = null; try { st = await fsp.stat(fp); } catch { st = null; }
-      files.set(fp, { st, whole: null, parts: [] });
+      const inv = this._invOf(f.key); let st = null; try { st = await fsp.stat(fp); } catch { st = null; }
+      files.set(fp, { st, whole: null, parts: [], inv });
     }
     if (!this._seeded || !this._ratesAll) {
       const rf = path.join(this.dir, 'rates.json');
@@ -1141,13 +1145,23 @@ class UsageEstimator {
     }
     return { key: 'relearn-turn', turn: true, files };
   }
-  /** A fold the turn's view holds only the stat of, whose open would read its file (no cached proof): it waits for the next turn,
-   *  whose view reads it (r11549 (b)) — never a synchronous read in a relearn turn. Outside a turn's view: false (as before). */
+  /** A fold the turn's view holds only the stat of, whose open would read ANY byte of its file: it waits for the next turn, whose
+   *  view reads it (r11549 (b)) — never a synchronous read in a relearn turn. A stat only serves an UNCHANGED cached file; one that
+   *  only grew waits too, its tail read by the next turn's view under the proof (r11615 S1). Outside a turn's view: false (as before). */
   _viewLacks(key) {
     if (!this._view || !this._view.turn) return false;
     const v = this._view.files.get(this._file(key));
-    if (!v) return true;   // a fold queued while the view was read: the next turn's view reads its file
-    return !!(v.st && !v.whole && !(v.parts && v.parts.length) && !this._readsNoFile(key));
+    if (!v) return true;   // a fold queued while the view was read (or its read came back torn): the next turn's view reads its file
+    if (!v.st || v.whole || (v.parts && v.parts.length)) return false;   // no file, or its bytes in hand
+    const c = this._lineCache.get(key);
+    return !(c && c.sig === sigOf(v.st));
+  }
+  /** r11615 M1: the invalidations of `key` counted so far (invalidate raises it; a view records it when its read begins). */
+  _invOf(key) { return (this._invN && this._invN.get(key)) || 0; }
+  /** r11615 M1: an invalidation of `key` landed after the read of the view the open reads through began → its landing is stale. */
+  _invAfterView(key) {
+    const v = this._view && this._view.files.get(this._file(key));
+    return !!(v && v.inv !== undefined && v.inv !== this._invOf(key));
   }
   _turnBody() {
     {
@@ -1259,6 +1273,7 @@ class UsageEstimator {
   invalidate(identityKey) {
     const c = this._rateCache.get(identityKey); if (c) c.stale = true; // served while the relearn folds (usage-relearn-stepped)
     const f = this._folds && this._folds.get(identityKey); if (f) f.dirty = true; // round 2 (MUST 3): it goes on; what it lands is stale at once
+    if (!this._invN) this._invN = new Map(); this._invN.set(identityKey, this._invOf(identityKey) + 1); // r11615 M1: counted — a view records the count its read began at
     for (const [k, m] of this._estMemo) if (m.ik === identityKey) this._estMemo.delete(k); // usage-cpu U3: that identity's estimates only. The line cache stays: lines() reads a grown file by its tail and a rewritten one whole (its stat says which)
   }
   /** The ledger this estimator reads is still loading past its takeover bound (the boot's stepped warm) → {bytesLeft, at},

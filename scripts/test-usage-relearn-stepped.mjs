@@ -33,6 +33,9 @@
 //   a restart seeds the last rates from rates.json) · §20 the pins that bite (an uncached identity's rates = a synchronous
 //   fold's; the 4 MB stop; one fold holds uncached lines — driven by an eviction mid-fold) · §21 the basis bounded (round 4b:
 //   a member whose fold throws, whose file keeps changing or whose meta is starved holds its pool raw ≤ 60 s, said by name)
+//   THE VIEW (主开发 r11467 (3)): §13 the relearn turn reads through its view · §14 its follow (r11615): an invalidation after the
+//   view's read leaves the landing stale (M1); a view's bytes and stat of one moment (M2); a grown file's stat only waits (S1); a
+//   view that failed reads nothing (S2); a lone file past the cold budget read whole (S4) — each with its red
 // Run: node scripts/test-usage-relearn-stepped.mjs (~4 s, no network; RLS_SIZES=full adds §9's 200 000 / 700 000-line rows)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -560,9 +563,7 @@ console.log('§13 THE RELEARN TURN READS THROUGH ITS VIEW (主开发 r11467 (3),
     rmWorld(w);
     // RED: the tip's road — the turn with no view — reads the anchors files on the loop
     const M = mutantCopies('usage-relearn-stepped-view', REPO), src = read('src/usage-estimator.js');
-    const noView = editAnchor(src,
-      "      if (typeof this.relearnTurnView === 'function') return body(this.relearnTurnView(this._turnKeys()));\n      this._turnView().then(body, () => body({ key: 'relearn-turn', turn: true, files: new Map() }));\n",
-      "      body(null);   // the tip's turn: no view\n", 'src/usage-estimator.js');
+    const noView = editAnchor(src, "      this._turnView().then(body, ", "      return body(null);   // the tip's turn: no view\n      this._turnView().then(body, ", 'src/usage-estimator.js');   // r11615 S2 moved the line's end: the anchor is its head
     const EM = require(M.write('src/usage-estimator.js', noView, 'tip-road'));
     const w2 = world(REPO, { seed: 137, rows: 1500, pairs: [5000, 300, 120, 400], steps: [1, 30, 60, 20] });   // a 5 000-line re-fold: the turns after the ask run
     const e2 = new EM.UsageEstimator({ anchorsDir: w2.adir, usageHistory: w2.uh, resolveIdentity: w2.est.resolveIdentity, lagS: 20 });
@@ -577,6 +578,164 @@ console.log('§13 THE RELEARN TURN READS THROUGH ITS VIEW (主开发 r11467 (3),
     ok(redSettled === true && COUNT.n > 0, `RED (the tip's road: the turn without its view): the same rewritten re-folds' TURNS make ${COUNT.n} synchronous reads of anchors files on the loop (${[...new Set(COUNT.what)].join(', ')})`, { n: COUNT.n });
     rmWorld(w2);
   } finally { fsx.readFileSync = real.readFileSync; fsx.openSync = real.openSync; fsx.statSync = real.statSync; RRm.stat = real.stat; COUNT.on = false; }
+}
+console.log('§14 THE VIEW\'s FOLLOW (主开发 r11615) — a learn from older bytes is never served as fresh (M1); a record is never read twice into the cache (M2); a stat only serves only an unchanged file (S1); a view that failed reads nothing (S2); a lone file past the budget is read whole (S4)');
+{
+  // the same instrument as §13: every SYNCHRONOUS read of an anchors file while COUNT.on
+  const fsx = require('fs'), RRm = require(path.join(REPO, 'src/run-reads.js'));
+  const COUNT = { on: false, n: 0, what: [] }, real = { readFileSync: fsx.readFileSync, openSync: fsx.openSync, statSync: fsx.statSync, stat: RRm.stat, pStat: fsx.promises.stat, pOpen: fsx.promises.open };
+  const anchorFile = (p) => typeof p === 'string' && path.basename(p).startsWith('anchors-');
+  const note = (fn, p) => { if (COUNT.on && anchorFile(p)) { COUNT.n++; COUNT.what.push(fn); } };
+  fsx.readFileSync = function (p, ...a) { note('readFileSync', p); return real.readFileSync.call(this, p, ...a); };
+  fsx.openSync = function (p, ...a) { note('openSync', p); return real.openSync.call(this, p, ...a); };
+  fsx.statSync = function (p, ...a) { note('statSync', p); return real.statSync.call(this, p, ...a); };
+  RRm.stat = function (p, ...a) { note('RR.stat', p); return real.stat.call(this, p, ...a); };
+  const quiet = (fn) => { const was = COUNT.on; COUNT.on = false; try { return fn(); } finally { COUNT.on = was; } };   // the leg's own writes are not the product's reads
+  const until = async (cond, ms) => { const t0 = Date.now(); while (!cond()) { if (Date.now() - t0 > ms) return null; await new Promise((r) => setTimeout(r, 5)); } return true; };
+  const BUDGET = EST.COLD_READ_TURN_BYTES;
+  // one more anchor record at the file's end (a sweep's append: the next minute, paired with the last)
+  const appendRec = (fp) => quiet(() => { const last = JSON.parse(real.readFileSync.call(fsx, fp, 'utf8').trim().split('\n').pop()); const rec = { ...last, ts: last.ts + 60e3, fetchedAt: last.fetchedAt + 60e3, prevFetchedAt: last.fetchedAt }; fsx.appendFileSync(fp, JSON.stringify(rec) + '\n'); return rec; });
+  const rewrite = (fp) => quiet(() => { const b = real.readFileSync.call(fsx, fp); fsx.rmSync(fp); fsx.writeFileSync(fp, b); });   // a repair: the same bytes, a new inode
+  const ended = (est, k) => !(est._folds && est._folds.get(k));
+  const landings = (est, k) => { let n = 0; const rl = est._ratesLanded.bind(est); est._ratesLanded = (x) => { if (x === k) n++; return rl(x); }; return () => n; };   // the key's landings from now on
+  const make = (EM, w) => { const e = new EM.UsageEstimator({ anchorsDir: w.adir, usageHistory: w.uh, resolveIdentity: w.est.resolveIdentity, lagS: 20 }); e.relearnIdleNext = (fn) => setImmediate(fn); return e; };
+  const primed = async (est) => { est.primeIfCold(); return until(() => !est._ledgerLoading(), 30000); };
+  const SHAPE = { rows: 600, pairs: [1200, 300, 600, 600], steps: [1, 20, 2, 2] };
+  // M1 + S1, ONE SCENE: a first learn A (1 200 lines) opened at the ask and queued (a turn's lines: 300), and B — learned, its cached
+  // file only GREW one record — queued unopened behind it. A's file repaired, so A is abandoned at its next chunk: the turn reaches
+  // B while its view holds B as a stat only (the opened A ahead spent the view's lines). S1: B waits — no synchronous read — and
+  // the next turn's view reads its tail by the proof. M1: a second record appended and B invalidated AFTER that view's read and
+  // BEFORE its body: B's fold ends in that turn, its landing STALE; the next ask's re-fold lands fresh, every record once.
+  const sceneAB = async (EM, seed) => {
+    const w = world(REPO, { seed, ...SHAPE }), [A, B] = [w.IDS[0][0], w.IDS[1][0]];
+    let est = null;
+    try {
+      est = make(EM, w); est.relearnStepLines = 300;
+      const ok0 = await primed(est);
+      est.ratesFor(B); const firstB = await until(() => ended(est, B) && !est._turnArmed && !!(est._rateCache.get(B) || {}).rates, 30000);
+      const fpA = est._file(A), fpB = est._file(B), rec1 = appendRec(fpB); est.invalidate(B);
+      est.ratesFor(A); est.ratesFor(B);   // the handler: A opens at the ask (a first learn), B waits behind it unopened
+      const queuedB = !!(est._folds.get(B) && !est._folds.get(B).steps && est._folds.get(A) && est._folds.get(A).steps);
+      rewrite(fpA); const landedB = landings(est, B);
+      const lacked = new Map(), vl = est._viewLacks.bind(est); est._viewLacks = (k) => { const r = vl(k); if (r) lacked.set(k, (lacked.get(k) || 0) + 1); return r; };
+      let rec2 = null; const tv = est._turnView.bind(est);
+      est._turnView = async () => { const v = await tv(); const e = v.files.get(fpB); if (!rec2 && e && (e.whole || (e.parts && e.parts.length))) { rec2 = appendRec(fpB); est.invalidate(B); } return v; };   // M1: between the view's read and its body
+      COUNT.on = true; COUNT.n = 0; COUNT.what = [];
+      const settled = await until(() => ended(est, B) && landedB() >= 1, 30000);
+      COUNT.on = false;
+      const got = { ok0, firstB, queuedB, settled, n: COUNT.n, what: [...new Set(COUNT.what)], lackedB: lacked.get(B) || 0, rec2: !!rec2, stale: !!(est._rateCache.get(B) || {}).stale, landedStale: est.landedStale || 0 };
+      est._turnView = tv;
+      est.ratesFor(B); got.again = await until(() => ended(est, B) && !(est._rateCache.get(B) || {}).stale, 30000);   // the next ask: the re-fold reads what the view did not hold
+      const lines = est.lines(B), seen = (r) => r ? lines.filter((l) => l.fetchedAt === r.fetchedAt).length : -1;
+      got.once = seen(rec1) === 1 && seen(rec2) === 1 && new Set(lines.map((l) => l.fetchedAt)).size === lines.length;
+      got.sync = got.again === true && near(est._rateCache.get(B).rates, EST.learnRates(lines, { priors: est.priorsFor(B), costFn: est._costFn(est.accountIdsFor(B, [], lines)) }));
+      return got;
+    } finally { COUNT.on = false; if (est) est.close(); rmWorld(w); }
+  };
+  // S2: a turn whose view read throws (once) — an opened fold queued; the turn reads nothing on the loop and ends; the next ask arms one again
+  const sceneS2 = async (EM, seed) => {
+    const w = world(REPO, { seed, ...SHAPE }), A = w.IDS[0][0];
+    let est = null;
+    try {
+      est = make(EM, w); est.relearnStepLines = 300;
+      const ok0 = await primed(est);
+      let threw = 0, pre = false, ab0 = 0; const tv = est._turnView.bind(est);
+      // the view that throws is the first of a turn whose body would fold (its budget left: the handler's turn spent the first one's)
+      est._turnView = () => { if (!threw && (est._turnLeft ?? 1) > 0) { threw++; const f = est._folds && est._folds.get(A); pre = !!(f && f.steps && !f.done); ab0 = est.foldsAbandoned || 0; return Promise.reject(new Error('the view read failed (the leg)')); } return tv(); };   // pre: the fold opened and queued when the view failed
+      est.ratesFor(A);   // a first learn opened at the ask, queued (its lines past the turn's)
+      COUNT.on = true; COUNT.n = 0; COUNT.what = [];
+      await until(() => threw > 0, 30000); await tick(); await tick();
+      const failed = { n: COUNT.n, what: [...new Set(COUNT.what)], armed: !!est._turnArmed, left: est._turnLeft, waiting: !!(est._folds.get(A) && !est._folds.get(A).done), counted: est.turnViewsFailed || 0, pre, abandoned: (est.foldsAbandoned || 0) - ab0 };
+      COUNT.on = false;
+      est.ratesFor(A);   // the next ask (joins the fold in flight): a turn armed again
+      COUNT.on = true; COUNT.n = 0; COUNT.what = [];
+      const landed = await until(() => ended(est, A) && !!(est._rateCache.get(A) || {}).rates, 30000);
+      COUNT.on = false;
+      return { ok0, failed, landed, after: COUNT.n };
+    } finally { COUNT.on = false; if (est) est.close(); rmWorld(w); }
+  };
+  // M2: a record appended between the view's stat and its read (the leg's hook: right after the first stat of the file the view
+  // takes — its handle's or the path's), then the view's lines kept and the next read: every record once
+  const sceneM2 = async (EM, seed) => {
+    const w = world(REPO, { seed, ...SHAPE }), B = w.IDS[1][0];
+    let est = null;
+    try {
+      est = make(EM, w); const fp = est._file(B), n0 = quiet(() => real.readFileSync.call(fsx, fp, 'utf8').trim().split('\n').length);
+      let rec = null; const after = () => { if (!rec) rec = appendRec(fp); };
+      fsx.promises.stat = async function (p, ...a) { const s = await real.pStat.call(this, p, ...a); if (p === fp) after(); return s; };
+      fsx.promises.open = async function (p, ...a) { const fh = await real.pOpen.call(this, p, ...a); if (p === fp) { const st0 = fh.stat.bind(fh); fh.stat = async (...x) => { const s = await st0(...x); after(); return s; }; } return fh; };
+      let v = null; try { v = await est.viewFor(B); } finally { fsx.promises.stat = real.pStat; fsx.promises.open = real.pOpen; }
+      est.withView(v, () => est.lines(B));   // the view's lines kept in the cache
+      const lines = est.lines(B);   // the next read: the file's own (its tail, by the proof)
+      return { rec: !!rec, n0, total: lines.length, twice: rec ? lines.filter((l) => l.fetchedAt === rec.fetchedAt).length : -1 };
+    } finally { fsx.promises.stat = real.pStat; fsx.promises.open = real.pOpen; if (est) est.close(); rmWorld(w); }
+  };
+  // S4: a LONE file past the turn's cold budget (600 records padded to about 4.6 MB), a re-fold queued unopened behind a first learn:
+  // the turn that reaches it reads it whole through its view and it lands — never starved
+  const sceneS4 = async (EM, seed) => {
+    const w = world(REPO, { seed, ...SHAPE }), H = w.IDS[2][0], A = w.IDS[3][0];
+    let est = null;
+    try {
+      est = make(EM, w); const fpH = est._file(H);
+      quiet(() => { const recs = real.readFileSync.call(fsx, fpH, 'utf8').trim().split('\n').map((l) => ({ ...JSON.parse(l), pad: 'x'.repeat(7600) })); fsx.writeFileSync(fpH, recs.map((r) => JSON.stringify(r)).join('\n') + '\n'); });
+      const size = real.statSync.call(fsx, fpH).size;
+      const ok0 = await primed(est);
+      est.relearnStepLines = 50000; est.ratesFor(H); est.relearnStepLines = 300;   // H first learned at its ask (outside the count)
+      const firstH = await until(() => ended(est, H) && !est._turnArmed && !!(est._rateCache.get(H) || {}).rates, 30000);
+      rewrite(fpH); est.invalidate(H);
+      est.ratesFor(A); est.ratesFor(H);   // A (a first learn) opens at the ask; H, a re-fold of a cold file, waits behind it unopened
+      const queuedH = !!(est._folds.get(H) && !est._folds.get(H).steps), landedH = landings(est, H);
+      let turns = 0; const cold = [];
+      const tb = est._turnBody.bind(est); est._turnBody = () => { turns++; cold[turns] = 0; return tb(); };
+      const cs = est._coldSpent.bind(est); est._coldSpent = (b) => { cold[turns] = (cold[turns] || 0) + b; return cs(b); };
+      COUNT.on = true; COUNT.n = 0; COUNT.what = [];
+      await until(() => (ended(est, H) && landedH() >= 1) || turns > 40, 30000);
+      const landed = ended(est, H) && landedH() >= 1;
+      COUNT.on = false;
+      const lines = est.lines(H);
+      return { ok0, firstH, queuedH, size, landed, turns, n: COUNT.n, worst: Math.max(0, ...cold.filter((x) => typeof x === 'number')),
+        sync: landed && near(est._rateCache.get(H).rates, EST.learnRates(lines, { priors: est.priorsFor(H), costFn: est._costFn(est.accountIdsFor(H, [], lines)) })) };
+    } finally { COUNT.on = false; if (est) est.close(); rmWorld(w); }
+  };
+  try {
+    const M = mutantCopies('usage-relearn-stepped-follow', REPO), src = read('src/usage-estimator.js'), F = 'src/usage-estimator.js';
+    const own = EST;
+    const ab = await sceneAB(own, 141);
+    ok(ab.ok0 === true && ab.firstB === true && ab.queuedB && ab.settled === true && ab.n === 0 && ab.lackedB >= 1,
+      `S1 (r11615): a queued fold whose cached file only GREW, held by its turn's view as a stat only, waits (${ab.lackedB} turn(s)) — NO synchronous read of an anchors file in the turns (${ab.n}: ${ab.what.join(' ') || 'none'}); the next turn's view read its tail`, ab);
+    ok(ab.rec2 && ab.stale && ab.landedStale >= 1 && ab.again === true && ab.once && ab.sync,
+      `M1 (r11615): an invalidation that landed AFTER the view's read and before its body stays on the fold — its landing in that turn is STALE (${ab.landedStale} stale landing(s)); the next ask's re-fold lands fresh, every record once, its rates the synchronous learn's`, ab);
+    const s2 = await sceneS2(own, 143);
+    ok(s2.ok0 === true && s2.failed.pre && s2.failed.n === 0 && !s2.failed.armed && s2.failed.left === 300 && s2.failed.waiting && s2.failed.counted === 1 && s2.landed === true && s2.after === 0,
+      `S2 (r11615): a turn whose view read THROWS reads nothing on the loop (${s2.failed.n}) and ends — disarmed, the next turn's budget set (${s2.failed.left}), its fold still queued, counted (${s2.failed.counted}); the next ask arms a turn again and the fold lands through the views (${s2.after} synchronous reads)`, s2);
+    const m2 = await sceneM2(own, 147);
+    ok(m2.rec && m2.twice === 1 && m2.total === m2.n0 + 1,
+      `M2 (r11615): a record appended between the view's stat and its read — the view's bytes stop at its stat's size; the next read takes the record by the tail: every record ONCE (${m2.total} lines = ${m2.n0} + 1)`, m2);
+    const s4 = await sceneS4(own, 149);
+    ok(s4.ok0 === true && s4.firstH === true && s4.queuedH && s4.size > BUDGET && s4.landed === true && s4.n === 0 && s4.worst >= s4.size && s4.sync,
+      `S4 (r11615): a LONE file past the turn's cold budget (${Math.round(s4.size / 1024)} KB, the budget ${Math.round(BUDGET / 1024)} KB) is read whole by the turn that reaches it (${Math.round(s4.worst / 1024)} KB in one turn) and lands — never starved; no synchronous read (${s4.n}); its rates the synchronous learn's`, s4);
+    // THE REDS, each the 4f62351a5 line back in a copy of the source
+    const red = (from, to, tag) => { const t = editAnchor(src, from, to, F); return t === src ? null : require(M.write(F, t, tag)); };
+    const S1R = red("    if (!v.st || v.whole || (v.parts && v.parts.length)) return false;   // no file, or its bytes in hand\n    const c = this._lineCache.get(key);\n    return !(c && c.sig === sigOf(v.st));\n",
+      "    return !!(v.st && !v.whole && !(v.parts && v.parts.length) && !this._readsNoFile(key));\n", 's1-tail-on-loop');
+    const s1r = S1R ? await sceneAB(S1R, 151) : null;
+    ok(!!s1r && s1r.settled === true && s1r.n > 0, `RED S1 (the tip's lacking check: a grown file's stat only passes): the same turns read the anchors file on the loop (${s1r ? s1r.n : '—'}: ${s1r ? s1r.what.join(' ') : ''})`, s1r);
+    const M1R = red('f.dirty = this._invAfterView(identityKey);', 'f.dirty = false;', 'm1-open-clears');
+    const m1r = M1R ? await sceneAB(M1R, 153) : null;
+    ok(!!m1r && m1r.rec2 && m1r.settled === true && !m1r.stale, `RED M1 (the open clears every mark): the landing after the invalidation is served FRESH (stale ${m1r ? m1r.stale : '—'})`, m1r);
+    const S2R = red('() => { this._turnArmed = false; this._turnLeft = this.relearnStepLines || RELEARN_STEP_LINES; this.turnViewsFailed = (this.turnViewsFailed || 0) + 1; }',
+      "() => body({ key: 'relearn-turn', turn: true, files: new Map() })", 's2-empty-view');
+    // the red's premise: the fold opened and queued when the view failed, and not abandoned by a cost-memo epoch that moved meanwhile
+    // (a ledger cache rebuilt in the background moves it: the fold's judge then ends it before its file's stat) — up to three worlds
+    let s2r = null; for (const seed of [157, 163, 167]) { if (!S2R) break; s2r = await sceneS2(S2R, seed); if (s2r.failed.pre && s2r.failed.abandoned === 0) break; }
+    ok(!!s2r && s2r.failed.pre && s2r.failed.abandoned === 0 && s2r.failed.n > 0, `RED S2 (the body over an empty view): the failed turn reads the anchors file on the loop (${s2r ? s2r.failed.n : '—'}: ${s2r ? s2r.failed.what.join(' ') : ''})`, s2r && s2r.failed);
+    const M2R = (() => { const a = editAnchor(src, 'const st = await fh.stat(); e.st = st;', 'const st = await fsp.stat(fp); e.st = st;', F); const t = editAnchor(a, 'e.whole = (await at(0, st.size)).buf;', 'e.whole = await fsp.readFile(fp);', F); return t === src ? null : require(M.write(F, t, 'm2-two-awaits')); })();
+    const m2r = M2R ? await sceneM2(M2R, 159) : null;
+    ok(!!m2r && m2r.rec && m2r.twice === 2, `RED M2 (the stat and the whole bytes from two awaits): the appended record is held TWICE (${m2r ? m2r.twice : '—'})`, m2r);
+    const S4R = red('if (!f.steps && left > 0 && bytes < COLD_READ_TURN_BYTES) {', 'if (!f.steps && left > 0 && bytes + (((await fsp.stat(fp).catch(() => null)) || { size: 0 }).size) <= COLD_READ_TURN_BYTES) {', 's4-no-lone');
+    const s4r = S4R ? await sceneS4(S4R, 161) : null;
+    ok(!!s4r && s4r.queuedH && s4r.landed === false, `RED S4 (a file read only while it fits the budget): the lone file past it is never read — starved after ${s4r ? s4r.turns : '—'} turns`, s4r && { landed: s4r.landed, turns: s4r.turns });
+  } finally { fsx.readFileSync = real.readFileSync; fsx.openSync = real.openSync; fsx.statSync = real.statSync; RRm.stat = real.stat; fsx.promises.stat = real.pStat; fsx.promises.open = real.pOpen; COUNT.on = false; }
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
