@@ -22,6 +22,8 @@ import { pressVerdict } from './press-arm.js'; // B-ef04: a card row that opens 
 /** B-ef04: the transcript's rows that OPEN A CONVERSATION — a channel card's row, a peer's name — a press on one that the list just
  *  moved under a still pointer is refused */
 const MOVED_PRESS_ROWS = '.chat-channel-touch, .chat-peer-name';
+/** E7 step four unit C: the page waits at most this for the hub's at-need placing (then the index road) */
+const AT_NEED_WAIT_MS = 3000;
 /** the cure: a row by a KEY that outlives a re-render — a channel row's own key, else its record and its words (a peer's name is
  *  rebuilt by innerHTML when its message re-renders) — so no node is kept and a redrawn row is the same row */
 const pressKeyOf = (row) => (!row ? null : row.dataset?.key ? 'k:' + row.dataset.key : 'm:' + (row.closest?.('[data-msg-id]')?.dataset?.msgId || '') + '|' + (row.textContent || ''));
@@ -3247,6 +3249,8 @@ class ChatView {
       // E5 (lane bl-chat-c, 主开发 r9267): ONE search for every conversation (the route's page ask); a hit past the window the hub
       // holds lands by line — the jump read round its line, then the card whose id equals the hit's (chat-view-seek jumpToFileMatch)
       jumpToFileMatch: (m) => this.jumpToFileMatch(m),
+      historyAtOpen: () => this._historyAtOn(),            // E7 step four unit C: a held hit by its own line, its road open
+      askCardLines: (ids) => this._askCardLines(ids),      // …and the hub's at-need placing, on a press
       jumpMissOf: () => this._jumpMiss || null,   // 主开发 r9484 MUST 2: why that jump drew no card (chat-view-seek _seekTeleport), said in the bar
       // 主开发 r10702 (c): the road's mark of the file its lines belong to (the start's, else the map's — E7 step two's law 1): the bar's
       // page asks carry it, so a search paged across a moved file is refused by name and started again in the present file
@@ -5554,6 +5558,19 @@ class ChatView {
     }
   }
 
+  /** E7 STEP FOUR UNIT C (主开发 r11659): THE HUB's AT-NEED PLACING, ASKED ON A PRESS (the search bar's held hit with no own line) — the POST
+   *  door /api/session-card-lines, at most AT_NEED_WAIT_MS; → {<asked id>: {id, line}} or null (busy, refused, slow, the road closed: the
+   *  caller takes the index road). The answer's lines reach every page of the conversation by the lines op as well */
+  async _askCardLines(ids) {
+    const list = Array.isArray(ids) ? ids.filter((x) => typeof x === 'string' && x).slice(0, 16) : [];
+    if (!list.length || !this._historyAtOn()) return null;
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const t = ac ? setTimeout(() => ac.abort(), AT_NEED_WAIT_MS) : null;
+    try {
+      const r = await fetchJson('/api/session-card-lines', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: this.sessionId, ids: list }), ...(ac ? { signal: ac.signal } : {}) });
+      return r && r.lines && typeof r.lines === 'object' ? r.lines : null;
+    } finally { if (t) clearTimeout(t); }
+  }
   /** THE DELIVERY ORDER (lane midturn-order — the owner, 2026-11-07): the server moved ONE card (src/message-window.js
    *  `_moveBefore`): a person's message the agent had not read takes its place — below every record that happened while
    *  it waited, or back where it rode a tool result. `from` / `to` are its indices in the server's list (after the move).

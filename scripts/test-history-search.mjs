@@ -606,7 +606,7 @@ SECT.push(['⑪', Date.now()]);
   const svcOf = (TSm) => TSm.createTranscriptService({ activeSessions: ACTIVE, createSessionMessages: (sh) => new SS.SessionMessages(sh, undefined, {}), hosts: null });
   const kref = () => ({ backend: 'claude', sessionId: CSID, cwd: CWD, memo: {} });
   const g = await svcOf(require(path.join(REPO, SVC_REL))).searchPage(kref(), KF.fp, QK, { prefix: SIDKEY });
-  const FILEONLY = MUT.load(SVC_REL, anchored(SVC_SRC, '    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before) });\n', '', 'the file only'), 'file-only');
+  const FILEONLY = MUT.load(SVC_REL, anchored(SVC_SRC, '    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), lineOwn });\n', '', 'the file only'), 'file-only');
   const r = await svcOf(FILEONLY).searchPage(kref(), KF.fp, QK, { prefix: SIDKEY });
   const hs = g.hits || [], at = (id) => hs.findIndex((x) => x.id === id), line = (k) => (hs.find((x) => keyOf(x.id) === k) || {}).line;
   const p1 = hs[at(PEER1.id)], p2 = hs[at(PEER2.id)];
@@ -1086,6 +1086,42 @@ SECT.push(['⑱', Date.now()]);
   const d1r = await landScene(SILENT, { jump: other, drawnAfter: [other] });
   ok(J(d1.seen) === J([['near', 'gap:m:msg_e5h000000a']]) && d1.status === '1/1 · The message of this result was not found where the jump landed, so the nearest match is shown' && J(d1r.seen) === J(d1.seen) && saysNone(d1r),
     `(d) the jump landed where no drawn card's id equals the hit's: the nearest match shown AND said — «${d1.status}»; RED (the release of this unit): the same card shown, «${d1r.status}» — nothing said`, { d1, d1r });
+  // E7 STEP FOUR UNIT C (主开发 r11659 / r11663): A HELD HIT's ROAD (the REAL _jumpToSearchResult). A hit the hub holds (its `index`) whose
+  // line is its card's own (`lineOwn`), the view's road open: THE AT ROAD's read by that line (jumpToFileMatch handed `held: true`), then
+  // its own card by id — no index jump, nothing said. The read drew no card by id (it failed, the file moved, a re-key between the ask and
+  // the draw — or it drew only a neighbour): THE INDEX ROAD, exact for a held card, nothing said (law (b): never a neighbour said as the
+  // hit); RED (the at road with no fallback — the line road's ending): nothing landed, «could not be shown» said. The road closed: the
+  // index road, no jump read (the release). No own line: the door asked ONCE, the pressed hit first with the list's other held hits that
+  // have none; answered, the at road by the answered line; not answered, the index road
+  const HELD = (o = {}) => ({ id: `${SIDKEY}:m:msg_e5h00000c1`, index: 7, line: 140, lineOwn: true, ts: T0 + 140, role: 'assistant', preview: 'lantern', ...o });
+  const heldEl = { dataset: { msgId: HELD().id }, isConnected: true }, nearEl = { dataset: { cardId: 'gap:m:msg_e5h00000c2', line: '140' }, isConnected: true };
+  const heldScene = async (CSm, { open = true, hit = HELD(), jump = 'own', others = [], answer = null } = {}) => {
+    const seen = [], jumps = [], indexJumps = [], asks = []; let drawnNow = [];
+    const cs = pageOf(CSm, { real: true, _messageList: { querySelectorAll: () => drawnNow }, _serverSearchResults: [hit, ...others], _searchResultIdx: 0, _expandEl() { }, _onNav: () => { },
+      _revealInEl: (e) => seen.push(['in', e && e.dataset ? e.dataset.msgId || e.dataset.cardId : e]), _revealNearest: (e) => seen.push(['near', e && e.dataset ? e.dataset.cardId : e]),
+      _historyAtOpen: () => open, _askCardLines: async (ids) => { asks.push(ids); return answer; }, _getWindowBounds: () => ({ windowStart: 100, windowEnd: 150 }),
+      _jumpToIndex: async (i) => { indexJumps.push(i); drawnNow = [heldEl]; },
+      _jumpToFileMatch: async (m) => { jumps.push([m.line, m.held === true]); if (jump === 'own') { drawnNow = [heldEl]; return heldEl; } if (jump === 'near') { drawnNow = [nearEl]; return nearEl; } return null; } });
+    await cs._jumpToSearchResult(0);
+    return { seen, jumps, indexJumps, asks, status: cs._searchStatus.textContent, hit };
+  };
+  const OWN = J([['in', HELD().id]]);
+  const u1 = await heldScene(CS), u2 = await heldScene(CS, { jump: 'none' }), u3 = await heldScene(CS, { jump: 'near' }), u4 = await heldScene(CS, { open: false });
+  ok(J(u1.jumps) === J([[140, true]]) && J(u1.indexJumps) === '[]' && J(u1.seen) === OWN && saysNone(u1)
+     && J(u2.jumps) === J([[140, true]]) && J(u2.indexJumps) === '[7]' && J(u2.seen) === OWN && saysNone(u2)
+     && J(u3.jumps) === J([[140, true]]) && J(u3.indexJumps) === '[7]' && J(u3.seen) === OWN && saysNone(u3)
+     && J(u4.jumps) === '[]' && J(u4.indexJumps) === '[7]' && J(u4.seen) === OWN && saysNone(u4),
+    `unit C: a held hit by its own line takes the at road (${J(u1.jumps)}: the line, held) and lands on its own card, no index jump; its read drew no card by id, or only a neighbour: the index road (${J(u2.indexJumps)}, ${J(u3.indexJumps)}) lands on its own card, nothing said; the road closed: the index road alone`, { u1, u2, u3, u4 });
+  const NOFALL = await bundleSearch(anchored(CS_SRC, "      road = 'index';\n    }\n", "      if (results === this._serverSearchResults) this._sayLandMiss('none'); return;\n    }\n", 'the at road with no fallback to the index road'));
+  const u2r = await heldScene(NOFALL, { jump: 'none' }), u3r = await heldScene(NOFALL, { jump: 'near' });
+  ok(J(u2r.indexJumps) === '[]' && J(u2r.seen) === '[]' && String(u2r.status).includes(W1) && J(u3r.indexJumps) === '[]' && J(u3r.seen) === '[]' && String(u3r.status).includes(W1),
+    `RED (law (b): the at road with no fallback): its read missed — nothing landed, «${u2r.status}» said of a card the index road lands exactly`, { u2r, u3r });
+  const OTHER = { id: `${SIDKEY}:m:msg_e5h00000c3`, index: 9, line: 5, ts: T0 + 5, role: 'assistant', preview: 'lantern' }, OWNED = { id: `${SIDKEY}:m:msg_e5h00000c4`, index: 11, line: 6, lineOwn: true, ts: T0 + 6, role: 'assistant', preview: 'lantern' }, PAST = { id: `${SIDKEY}:m:msg_e5h00000c5`, line: 8, ts: T0 + 8, role: 'assistant', preview: 'lantern' };
+  const ua1 = await heldScene(CS, { hit: HELD({ lineOwn: undefined, line: 3 }), others: [OTHER, OWNED, PAST].map((h) => ({ ...h })), answer: { [HELD().id]: { id: HELD().id, line: 140 }, [OTHER.id]: { id: OTHER.id, line: 141 } } });
+  const ua2 = await heldScene(CS, { hit: HELD({ lineOwn: undefined, line: 3 }), answer: null });
+  ok(J(ua1.asks) === J([[HELD().id, OTHER.id]]) && J(ua1.jumps) === J([[140, true]]) && J(ua1.indexJumps) === '[]' && J(ua1.seen) === OWN && ua1.hit.lineOwn === true && ua1.hit.line === 140 && saysNone(ua1)
+     && J(ua2.asks) === J([[HELD().id]]) && J(ua2.jumps) === '[]' && J(ua2.indexJumps) === '[7]' && J(ua2.seen) === OWN && saysNone(ua2),
+    `unit C: a held hit with no own line asks the door ONCE (${J(ua1.asks.map((x) => x.map((i) => i.slice(-3))))}: the pressed first, the list's other held hit with none — never one with its own line, never one the hub does not hold); answered, the at road by the answered line; not answered, the index road`, { ua1, ua2 });
   // r9687 (a): A LATE JUMP's SENTENCE IS JUDGED BY ITS PRESS — the first press goes to a hit past the window (its jump read slow, then
   // empty); before it comes back the second press lands on a hit that IS drawn: the bar keeps that landing's words, nothing «could not be shown»
   const DRAWN = { id: `${SIDKEY}:m:msg_e5h000000b`, index: 3, line: 120, ts: T0 + 120, role: 'assistant', preview: 'lantern' };

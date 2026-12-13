@@ -310,12 +310,15 @@ try {
     // road's PURE helper (asHeld), allowed by name (a comment line calls nothing); a route line that called the writing functions is caught
     // (the control: a planted line)
     const ASHELD_LINE = "      if (older && Array.isArray(older.messages)) { const live = typeof req.query.sid === 'string' && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(req.query.sid) : null; if (live && live._normalizer) older = { ...older, messages: require('../server/card-lines.js').asHeld(live._normalizer, older.messages) }; }";
-    const namesCL = (text) => text.split('\n').filter((l) => /placeNamed|card-lines/.test(l) && l !== ASHELD_LINE && !/^\s*(\/\/|\*|\/\*)/.test(l));   // a comment line calls nothing
+    // 主开发 r11659 (E7 step four unit C): THE DOOR's two lines, allowed by name too — its POST path and its one call into card-lines (askAtNeed)
+    const DOOR_LINES = ["  router.post('/api/session-card-lines', async (req, res) => {", "    try { r = await require('../server/card-lines.js').askAtNeed(live, b.ids); } catch { r = { lines: {}, said: 'not-read' }; }"];
+    const namesCL = (text) => text.split('\n').filter((l) => /placeNamed|card-lines/.test(l) && l !== ASHELD_LINE && !DOOR_LINES.includes(l) && !/^\s*(\/\/|\*|\/\*)/.test(l));   // a comment line calls nothing
     const callers = fs.readdirSync(path.join(REPO, 'src/routes')).filter((f) => f.endsWith('.js') && namesCL(read(`src/routes/${f}`)).length);
-    const allowedOnce = read('src/routes/sessions.js').split('\n').filter((l) => l === ASHELD_LINE).length;
+    const RTL = read('src/routes/sessions.js').split('\n'), allowedOnce = RTL.filter((l) => l === ASHELD_LINE).length, doorOnce = DOOR_LINES.map((d) => RTL.filter((l) => l === d).length);
+    const cardPaths = R.router.stack.filter((x) => x.route && /card-lines/.test(String(x.route.path))).map((x) => `${Object.keys(x.route.methods || {}).join(',')} ${x.route.path}`);
     const planted = namesCL(`${ASHELD_LINE}\n      const r = await require('../server/card-lines.js').place(live);`).length;
-    ok(paths.length > 5 && !paths.some((x) => /card-lines/.test(String(x))) && callers.length === 0 && allowedOnce === 1 && planted === 1 && !read('server.js').includes('placeNamed'),
-      `the at-need placing is mounted nowhere: the sessions router's ${paths.length} routes name no card-lines door, no route file and not server.js call it (${J(callers)}); the ONE line allowed by name, the at road's PURE asHeld (section 8), stands once (${allowedOnce}); the control: a planted route line calling place is caught (${planted})`, { callers });
+    ok(paths.length > 5 && J(cardPaths) === J(['post /api/session-card-lines']) && callers.length === 0 && allowedOnce === 1 && J(doorOnce) === '[1,1]' && planted === 1 && !read('server.js').includes('placeNamed'),
+      `the at-need placing is mounted ONCE, as a write: the sessions router's ${paths.length} routes name one card-lines door, ${J(cardPaths)} (E7 step four unit C, section 9); no other route line and not server.js call it (${J(callers)}); the lines allowed by name — the at road's PURE asHeld (section 8) and the door's two — each stand once (${allowedOnce}, ${J(doorOnce)}); the control: a planted route line calling place is caught (${planted})`, { callers, cardPaths });
   }
 
   console.log('§7 THE RE-KEY\'s CENSUS (主开发 r10970 B1: an id moves, so every holder is counted)');
@@ -1034,6 +1037,85 @@ try {
       const rz = resizedOf(seqOf(WH)), rzRed = resizedOf(seqOf(anchored(WH, 'const seqStateOf = (prev) => (prev ? {', 'const seqStateOf = (prev) => (prev ? { ...prev,', 'a seqStateOf that carried every field')));
       ok(OP.oldPage({}, rz) === true && !('viewerOnly' in rz) && OP.oldPage({}, rzRed) === false && WH.includes("session.clients.set(ws, { ...seqStateOf(prev), cols: data.cols, rows: data.rows, real: true });"),
         `a resize that rewrites a viewer-only entry: its entry counts as an older page again (the safe side: the re-key waits) — seqStateOf carries no viewerOnly; RED (a seqStateOf that carried every field): the viewer-only mark kept`, { rz, rzRed });
+
+      console.log('§9 THE AT-NEED PLACING\'s DOOR (E7 step four unit C, 主开发 r11659: src/routes/sessions.js POST /api/session-card-lines; card-lines askAtNeed; the page\'s road)');
+      // (n) THE DOOR, driven through the sessions router's own handler: a page of this hub only (a bearer and a cross-site page refused by name);
+      // the switch off walks nothing; an unknown conversation answered by name. Its answer is the turn's-end placing's own (RED: a door that
+      // does not place); one walk in flight a conversation — a second ask waits for it (RED: no wait, two walks); a floor after the
+      // conversation's last walk ended, read at the ask (RED: no floor, a second walk inside it); owed, folded and waiting cards answered
+      // «nothing-to-place», no line
+      const RS = require(path.join(REPO, 'src/routes/sessions.js')), LIVE9 = new Map();
+      RS.setup({ activeSessions: LIVE9, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (sh) => new SS.SessionMessages(sh, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: ON.serverSetting });
+      const doorLayer = RS.router.stack.filter((x) => x.route && x.route.path === '/api/session-card-lines' && x.route.methods && x.route.methods.post).pop();
+      const PAGE_H = { 'sec-fetch-site': 'same-origin', host: 'hub.test' };
+      const door = async (body, headers = PAGE_H) => { const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } }; await doorLayer.route.stack[0].handle({ method: 'POST', headers, body, socket: {} }, res); return { code: res.statusCode, ...(res.body || {}) }; };
+      const walksOf = async (fn) => { const was = CX.transcriptFoldsAsync; let n = 0; CX.transcriptFoldsAsync = async (...a) => { n++; return was(...a); }; try { const r = await fn(); return { r, walks: n }; } finally { CX.transcriptFoldsAsync = was; } };
+      const s9 = hub8({ old: false }), t9 = turn(s9.mm, 1), from9 = t9.id, reply9 = s9.mm.messages.find((m) => m.role === 'assistant');
+      LIVE9.set('door-9', s9.session);
+      const bearer = await door({ sessionId: 'door-9', ids: [from9] }, { ...PAGE_H, authorization: 'Bearer vsst_' + 'x'.repeat(8) });
+      const cross = await door({ sessionId: 'door-9', ids: [from9] }, { 'sec-fetch-site': 'cross-site', host: 'hub.test' });
+      CL.wire({ serverSetting: () => undefined });
+      const off9 = await walksOf(() => door({ sessionId: 'door-9', ids: [from9] }));
+      CL.wire(ON);
+      const none9 = await door({ sessionId: 'no-such-conversation', ids: [from9] });
+      ok(!!doorLayer && bearer.code === 403 && bearer.error === 'page-only' && bearer.why === 'bearer' && cross.code === 403 && cross.error === 'page-only' && cross.why === 'cross-site'
+         && off9.r.code === 200 && off9.r.said === 'switch-off' && off9.walks === 0 && J(off9.r.lines) === '{}' && t9.id === from9 && !Number.isFinite(t9.srcLine) && none9.said === 'no-session',
+        `the door: a bearer and a cross-site page refused by name (403 page-only: ${bearer.why}, ${cross.why}); with the switch off nothing walked (${off9.r.said}, ${off9.walks} walks); an unknown conversation said (${none9.said})`, { bearer, cross, off: off9.r, none9 });
+      const ans9 = await walksOf(() => door({ sessionId: 'door-9', ids: [from9, reply9.id] }));
+      const tw = hub8({ old: false }), tt = turn(tw.mm, 1), tfrom = tt.id, treply = tw.mm.messages.find((m) => m.role === 'assistant');
+      await CL.place(tw.session);   // the turn's end, the twin
+      const NOPLACE = mut8('  const p = placeNamed(session, want);', "  const p = Promise.resolve({ lines: {}, said: 'none-held' });", 'the door that does not place', 'door-noplace');
+      const tr9 = hub8({ old: false }), ttr = turn(tr9.mm, 1), noPlace = await NOPLACE.askAtNeed(tr9.session, [ttr.id]);
+      ok(ans9.r.code === 200 && ans9.walks === 1 && J(ans9.r.lines[from9]) === J({ id: `${P8}:u:${V1}`, line: L8(V1) }) && J(ans9.r.lines[reply9.id]) === J({ id: reply9.id, line: L8(VA1) })
+         && tt.id === `${P8}:u:${V1}` && tt.srcLine === L8(V1) && treply.srcLine === L8(VA1) && t9.id === tt.id && reply9.srcLine === treply.srcLine
+         && J(noPlace.lines) === '{}' && !Number.isFinite(ttr.srcLine),
+        `the door's answer is the turn's-end placing's own: the typed message re-keyed to its record's id at line ${L8(V1)}, the reply at ${L8(VA1)}, one walk (${ans9.walks}); RED (a door that does not place): no line`, { lines: ans9.r.lines });
+      const s9b = hub8({ old: false }); turn(s9b.mm, 1); const ids9b = s9b.mm.messages.map((m) => m.id);
+      const both = await walksOf(() => Promise.all([CL.askAtNeed(s9b.session, ids9b), CL.askAtNeed(s9b.session, ids9b)]));
+      const NOWAIT = mut8("  if (st.p) {   // one in flight: this ask waits for that walk's answer", '  if (false) {', 'no wait for the walk in flight', 'door-nowait');
+      const s9br = hub8({ old: false }); turn(s9br.mm, 1); const ids9br = s9br.mm.messages.map((m) => m.id);
+      const bothRed = await walksOf(() => Promise.all([NOWAIT.askAtNeed(s9br.session, ids9br), NOWAIT.askAtNeed(s9br.session, ids9br)]));
+      ok(both.walks === 1 && J(both.r[0].lines) === J(both.r[1].lines) && Object.keys(both.r[1].lines).length === ids9b.length && bothRed.walks === 2,
+        `one walk in flight a conversation: two asks at once walk once (${both.walks}), the second answered from the first; RED (no wait): two walks (${bothRed.walks})`, { both: both.r, bothRed: bothRed.walks });
+      let clock9 = 1e6; const now9 = () => clock9;
+      const floorScene = async (M) => {
+        const h = hub8({ old: false }); turn(h.mm, 1); const ids = h.mm.messages.map((m) => m.id);
+        await M.askAtNeed(h.session, [ids[0]], { now: now9 });   // a walk, ended at the clock
+        clock9 += 500; const inside = await walksOf(() => M.askAtNeed(h.session, ids, { now: now9 }));
+        clock9 += M.AT_NEED_FLOOR_MS; const past = await walksOf(() => M.askAtNeed(h.session, ids, { now: now9 }));
+        return { inside, past };
+      };
+      const fl9 = await floorScene(CL), fl9Red = await floorScene(mut8("  if (now() - st.endedAt < floorMs) return { lines: {}, said: 'busy' };\n", '', 'no floor', 'door-nofloor'));
+      ok(CL.AT_NEED_FLOOR_MS === 2000 && fl9.inside.r.said === 'busy' && fl9.inside.walks === 0 && J(fl9.inside.r.lines) === '{}' && fl9.past.r.said !== 'busy' && fl9.past.walks === 1 && Object.keys(fl9.past.r.lines).length === 1
+         && fl9Red.inside.r.said !== 'busy' && fl9Red.inside.walks === 1,
+        `the floor: an ask inside ${CL.AT_NEED_FLOOR_MS} ms of the conversation's last walk is «busy», nothing walked; past it, a walk; RED (no floor): it walks inside it`, { fl9, fl9Red: fl9Red.inside.r });
+      const owe = hub8({ old: false }); turn(owe.mm, 1); const oweReply = owe.mm.messages.find((m) => m.role === 'assistant'); oweReply.permission = { resolved: false };   // an open ask on it: owed
+      const owed9 = await CL.askAtNeed(owe.session, [oweReply.id]);
+      const fo9 = hub8({ old: false });
+      fo9.mm.processLive({ type: 'user', message: { role: 'user', content: 'gather the logs' }, msgId: 'w-n1', timestamp: ts(36), _fromWebui: true });
+      fo9.mm.processLive({ type: 'user', message: { role: 'user', content: 'and the traces' }, msgId: 'w-n2', timestamp: ts(37), _fromWebui: true });
+      fo9.mm.processLive({ type: 'frame_stamp', msg_id: 'w-n1', cli_uuid: VG }); fo9.mm.processLive({ type: 'frame_stamp', msg_id: 'w-n2', cli_uuid: VG });
+      const fold9 = fo9.mm.messages.filter((m) => m.role === 'user' && m.uuid === VG), foldFrom = fold9.map((m) => m.id), folded9 = await CL.askAtNeed(fo9.session, foldFrom);
+      const wt9 = hub8(), wtt = turn(wt9.mm, 1), wtFrom = wtt.id, wtReply = wt9.mm.messages.find((m) => m.role === 'assistant'), waited9 = await CL.askAtNeed(wt9.session, [wtFrom, wtReply.id]);
+      ok(owed9.said === 'nothing-to-place' && J(owed9.lines) === '{}' && !Number.isFinite(oweReply.srcLine)
+         && folded9.said === 'nothing-to-place' && J(folded9.lines) === '{}' && J(fold9.map((m) => m.id)) === J(foldFrom)
+         && !waited9.lines[wtFrom] && wtt.id === wtFrom && J(waited9.lines[wtReply.id]) === J({ id: wtReply.id, line: L8(VA1) }),
+        `owed, folded and waiting cards: an open ask's card «nothing-to-place», two folded sends «nothing-to-place» (both keep their ids), a typed message an older page holds waits (no line, its id kept) while the reply beside it is placed`, { owed9, folded9, waited9 });
+
+      // (o) THE PAGE's ROAD CHOOSER (src/lib/history-causes.js heldRoad, PURE; 主开发 r11663): a card the hub does not hold → by line (today);
+      // the road closed → the index road (today); its own line → THE AT ROAD's read by that line; none → ask once; asked → the index road (its
+      // fallback). A RED for each branch (the search's use of it, and the at road's fallback to the index road: test-history-search ⑭)
+      const ROAD = [{ held: false }, { held: true, lineOwn: true, line: 7, open: false }, { held: true, lineOwn: true, line: 7, open: true }, { held: true, open: true }, { held: true, open: true, asked: true }];
+      const roads = (H) => ROAD.map((x) => H.heldRoad(x));
+      const roadRed = async (from, to, tag) => roads(await import(pathToFileURL(MUT.write('src/lib/history-causes.js', anchored(HSRC, from, to, tag), tag, { esm: true })).href));
+      const rd = roads(HC);
+      const rdRed = [await roadRed("  if (!held) return 'line';\n", '', 'held not asked'), await roadRed("  if (!open) return 'index';\n", '', 'the closed road not asked'),
+        await roadRed("  if (lineOwn && Number.isInteger(line)) return 'at';\n", '', 'its own line not asked'), await roadRed("  return asked ? 'index' : 'ask';\n", "  return 'index';\n", 'never asked'), await roadRed("  return asked ? 'index' : 'ask';\n", "  return 'ask';\n", 'asked again')];
+      const ids16 = HC.askIdsOf('a', ['b', 'a', ...Array.from({ length: 20 }, (_, i) => `x${i}`)]);
+      ok(J(rd) === J(['line', 'index', 'at', 'ask', 'index']) && rdRed[0][0] !== 'line' && rdRed[1][1] !== 'index' && rdRed[2][2] !== 'at' && rdRed[3][3] !== 'ask' && rdRed[4][4] !== 'index'
+         && ids16.length === 16 && ids16[0] === 'a' && ids16[1] === 'b' && new Set(ids16).size === 16,
+        `the road chooser: not held → line, closed → index, its own line → the at road, none → ask, asked → index (${J(rd)}); each branch's red bites; the ask's ids: the pressed first, at most 16, once each`, { rd, rdRed });
+
     } finally { CX.transcriptConvertAsync = realConvert; CL.wire(ON); }
   }
 

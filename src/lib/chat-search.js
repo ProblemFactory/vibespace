@@ -5,7 +5,7 @@ import { retryAtOf } from './history-reask.js';
 import { readerAskWords } from './reader-words.js';   // row B-422c (r3077): the refusal in the words of the cause it has   // row B-422c: the hub's next try counted on this page's clock
 import { metric } from './telemetry-client.js';
 import { enterSubmits } from './chat-enter-keys.js';
-import { searchFailedWords, cardNames } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
+import { searchFailedWords, cardNames, heldRoad, askIdsOf } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 
 // ── E5 unit 1, commit 2 (lane bl-chat-c; 主开发 r9257 / r9267, the ten lines §2 / §8): THE PAGE's ONE SEARCH — every conversation through
 // the route's page ask (/api/session-history-gap `search=<q>&page=1[&before=<line>]`, src/transcript-service.js searchPage), newest
@@ -118,7 +118,9 @@ class ChatSearch {
    * @param {(hit: {line: number, id?: string, ts?: number}) => Promise<Element|null>} callbacks.jumpToFileMatch - E5: a hit past what the hub holds, by line
    * @param {() => string|null} callbacks.jumpMissOf - r9484 MUST 2: why the last jump drew no card ('read' | 'empty'), when the view knows
    */
-  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onReveal, fileMark }) {
+  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onReveal, fileMark, historyAtOpen, askCardLines }) {
+    this._historyAtOpen = historyAtOpen || null;   // E7 step four unit C: is this view's road by line open (its attach's historyAt)
+    this._askCardLines = askCardLines || null;     // …and the hub's at-need placing, asked on a press (chat-view _askCardLines)
     this._messageList = messageList;
     this._getSessionIds = getSessionIds;
     this._getSessionId = getSessionId;
@@ -594,10 +596,41 @@ class ChatSearch {
     const drawn = hit.id ? cardElOf(this._messageList, hit.id) : null;
     if (drawn) { this._expandEl(drawn); this._revealInEl(drawn); return; }
 
+    // E7 STEP FOUR UNIT C (主开发 r11659 / r11663): A HELD HIT BY ITS OWN LINE — with this view's road by line open, a hit the hub holds
+    // whose line is its card's own (`lineOwn`) takes the at road's read by that line (below); one with no own line asks the hub's at-need
+    // placing ONCE, on this press, with the other held hits of this list that have none (≤ 16, the pressed first): answered, the at road —
+    // the answer teaches the whole list; else the index road below, exact for a held card. A hit the hub does not hold, or the road closed:
+    // the release's two roads, the chooser (history-causes heldRoad, PURE) not asked
+    const atOpen = !!(this._historyAtOpen && this._historyAtOpen());
+    let road = !Number.isFinite(hit.index) ? 'line' : !atOpen ? 'index' : heldRoad({ held: true, lineOwn: hit.lineOwn === true, line: hit.line, open: atOpen });
+    if (road === 'ask') {
+      const others = results.filter((h, j) => j !== idx && h && Number.isFinite(h.index) && h.lineOwn !== true).map((h) => h.id);
+      let got = null;
+      out.add(press);   // r9914 (ii): this press's ask is out until it comes back
+      try { got = this._askCardLines ? await this._askCardLines(askIdsOf(hit.id, others)) : null; } finally { out.delete(press); }
+      if (press !== this._landPress) return;   // r9687 (a): a newer press has landed while the ask was out
+      for (const h of results) { const l = got && h && h.id ? got[h.id] : null; if (l && Number.isInteger(l.line)) { h.line = l.line; h.lineOwn = true; if (typeof l.id === 'string' && l.id) h.id = l.id; } }
+      road = heldRoad({ held: true, lineOwn: hit.lineOwn === true, line: hit.line, open: true, asked: true });
+    }
+
+    // 主开发 r11663: A HELD HIT BY ITS OWN LINE — the at road's older page ending past that line (it reaches into the resident, its cards
+    // named by the ids the conversation holds), then the card BY ID; the read failed, or the card not found by id in what it drew (the
+    // file moved, a re-key between the ask and the draw): THE INDEX ROAD below, exact for a held card — never a neighbour said as the hit
+    if (road === 'at') {
+      out.add(press);   // r9914 (ii): this press's jump is out until it comes back
+      let atEl = null;
+      try { atEl = this._jumpToFileMatch ? await this._jumpToFileMatch({ ...hit, held: true }) : null; } finally { out.delete(press); }
+      await again();
+      if (press !== this._landPress) return;   // r9687 (a): a newer press has landed while this jump was out
+      const own = atEl && hit.id ? cardElOf(this._messageList, hit.id) : null;
+      if (own) { this._expandEl(own); this._revealInEl(own); return; }
+      road = 'index';
+    }
+
     // Past the window the hub holds: hits carry {line, ts, id} instead of a
     // window index — delegate the seek/scroll to ChatView, then reveal inside
     // the hit's own card, else the nearest highlight (a hit with no id).
-    if (!Number.isFinite(hit.index)) {
+    if (road === 'line') {
       // MUST 2 (主开发 r9484): A HIT THAT CANNOT BE SHOWN IS SAID — one sentence in the bar, its cause when known (landMissWords) — and
       // NOTHING is revealed in its place: never a neighbour shown as the hit (a hit with no line to go to; a jump that drew no card)
       if (!this._jumpToFileMatch || !Number.isFinite(hit.line)) { this._sayLandMiss('place'); return; }
