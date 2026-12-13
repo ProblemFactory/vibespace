@@ -1,0 +1,291 @@
+#!/usr/bin/env node
+// test-agent-end-census — B-a2fc slice C piece one (主开发 r11469 / r11642; lane bl-tests-a, 2026-12-13): A DEVICE AGENT A MODULE STARTS
+// IS ENDED BY ITS OWN BIRTH RECORD. The law (r11469): the agent's root under the suite's own scratch root, STAMPED with its run record
+// (a root with no record is never read by the gate's reaper); ONE end, armed BEFORE the start, on exit, on a throw and on SIGTERM /
+// SIGINT / SIGHUP, that ends what the birth records under that root name (scripts/scratch.mjs endDaemonsAndWait / endDaemonsOf, or
+// scripts/lib/ends-by-identity.mjs endAgent), never a name pattern, never a number alone (a lock or pid file's, a log line's).
+// READ: every module under scripts/ and scripts/lib/ (.mjs, .js, .cjs), its comments taken out. A START SHAPE: a DeviceManager made
+// in it; a spawn, fork or exec whose line hands it the agent's file (its built name or its release name), a name bound to that file,
+// or a dial flag; a spawn, fork or exec whose options hand an agent root (either root name: 主开发 r11651 — a program that reaches
+// the line as a value from a helper is seen by its root); a --stdio start in a module that names the agent; the hosts install road.
+// THE LIMIT, named: a start of the node program through a value from a helper with NO root in its environment. Each module with one is a ROW of
+// scripts/fixtures/agent-end-census.json: meets / debt / not-a-start / manual / hub-owned (the hub boot's own rooted end, by its line).
+// A test that imports a helper row is that row's by the import. A shape in no row is UNSEEN and red; a dead row is red; a meets row
+// that lacks anything is red; a debt row whose lacks are not exactly the ones read is red (a cured lack leaves its row; a new one is
+// a regression); THE LIST ONLY FALLS: debtCeiling is the count of debt rows, never above it, never left above it.
+// CONTROLS: planted modules under this suite's own scratch folder, judged by the same census. This suite starts no agent and
+// signals nothing; its own words name no start (each planted shape is built from pieces).
+import './scratch.mjs';   // FIRST of the lib imports: the suite runs on its own temp home
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { checker } from './lib/check.mjs';
+import { scratchDir } from './scratch.mjs';
+
+const { ok, report } = checker();
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const TABLE = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts/fixtures/agent-end-census.json'), 'utf8'));
+
+// ── THE READER: a line with its strings, template text, regex literals and comments blanked (a template's ${…} kept: it is code) ──
+const KW = new Set(['return', 'typeof', 'case', 'in', 'of', 'void', 'throw', 'delete', 'new', 'else', 'do', 'instanceof', 'yield', 'await']);
+function codeOf(line) {
+  let out = '', i = 0; const n = line.length;
+  const prevSig = () => { const t = out.trimEnd(); return t ? t[t.length - 1] : ''; };
+  const prevWord = () => { const m = /([A-Za-z_$][\w$]*)\s*$/.exec(out); return m ? m[1] : ''; };
+  while (i < n) {
+    const ch = line[i];
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const q = ch; i++; out += ' ';
+      while (i < n) {
+        const c = line[i];
+        if (c === '\\') { i += 2; continue; }
+        if (q === '`' && line.startsWith('${', i)) {
+          let d = 0, j = i + 2;
+          while (j < n) { if (line[j] === '{') d++; else if (line[j] === '}') { if (d === 0) break; d--; } j++; }
+          out += ' ' + codeOf(line.slice(i + 2, j)) + ' '; i = j + 1; continue;
+        }
+        if (c === q) { i++; break; }
+        i++;
+      }
+      continue;
+    }
+    if (line.startsWith('//', i)) break;
+    if (line.startsWith('/*', i)) { const j = line.indexOf('*/', i + 2); i = j < 0 ? n : j + 2; continue; }
+    if (ch === '/') {
+      const p = prevSig(), w = prevWord();
+      if (p === '' || '(,=:[!&|?{};+-*%<>~^'.includes(p) || KW.has(w)) {
+        i++; let cls = false;
+        while (i < n) { const c = line[i]; if (c === '\\') { i += 2; continue; } if (c === '[') cls = true; else if (c === ']') cls = false; else if (c === '/' && !cls) { i++; break; } i++; }
+        while (i < n && /[A-Za-z]/.test(line[i])) i++;
+        out += ' '; continue;
+      }
+    }
+    out += ch; i++;
+  }
+  return out.split('...').join(' ');
+}
+/** the line with its trailing line comment taken out, its strings KEPT (a path or a flag lives in a string) */
+function keptOf(line) {
+  let out = '', q = null;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (q) { if (ch === '\\') { out += line.slice(i, i + 2); i++; continue; } if (ch === q) q = null; out += ch; continue; }
+    if (ch === "'" || ch === '"' || ch === '`') { q = ch; out += ch; continue; }
+    if (line.startsWith('//', i)) break;
+    out += ch;
+  }
+  return out;
+}
+
+// ── THE FACTS of one module, by its text ── (each shape's words built from pieces: this file's own lines are no shape)
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const AGENT_FILE = new RegExp([['agentd', 'js'], ['vibespace-device', 'js']].map((p) => esc(p.join('.'))).join('|'));
+const MANAGER = new RegExp('\\bnew\\s+(?:[A-Za-z_$][\\w$]*\\.)*' + ['Device', 'Manager'].join('') + '\\s*\\(');
+const SPAWN = new RegExp('(?:(?<![\\w$.])(?:' + ['sp' + 'awn', 'sp' + 'awnSync', 'fo' + 'rk', 'exec' + 'File', 'exec' + 'FileSync'].join('|') + ')|\\b(?:cp|child_process|childProcess)\\.(?:' + ['sp' + 'awn', 'sp' + 'awnSync', 'fo' + 'rk', 'exec' + 'File', 'exec' + 'FileSync', 'ex' + 'ec', 'ex' + 'ecSync'].join('|') + '))\\s*\\(');
+const DIAL = ["'", '--', 'dial', "'"].join(''), STDIO = ['--', 'stdio'].join('');
+const ROOT_ENV = new RegExp('\\b' + ['VIBESPACE', '(?:AGENTD|DEVICE)', 'ROOT'].join('_') + '\\b');   // 主开发 r11651: a start handed an agent root
+const INSTALL = new RegExp('\\b' + ['install', 'Agentd'].join('') + '\\s*\\(');
+const ENDERS = ['endDaemonsAndWait', 'endDaemonsOf', 'endAgent'];
+const NAME_PATTERN = new RegExp('\\b(?:' + ['pk' + 'ill', 'pg' + 'rep'].join('|') + ')\\b');
+const NUMBER_FILE = new RegExp(['agentd', '(?:pid|lock)'].join('\\.'));
+const LOG_PID = ['spawned local daemon', 'pid'].join(' ');
+/** the line of a loop that arms a signal by name: for (const sig of ['SIGTERM', …]) process.on(sig, …) */
+const SIG_LOOP = /for\s*\(\s*const\s+([A-Za-z_$][\w$]*)\s+of\s+\[([^\]]*)\]\s*\)\s*process\.(?:on|once)\(\s*\1\b/;
+const loopLineOf = (kept, sig) => { const i = kept.findIndex((k) => { const m = SIG_LOOP.exec(k); return !!m && m[2].includes(`'${sig}'`); }); return i < 0 ? null : i + 1; };
+const LACKS = ['no-stamp', 'own-temp-root', 'no-birth-end', 'no-exit-end', 'signals-incomplete', 'name-pattern-end', 'number-end'];
+function factsOf(text) {
+  const raw = text.split('\n'), code = raw.map(codeOf), kept = raw.map(keptOf);
+  const wholeCode = code.join('\n'), wholeKept = kept.join('\n');
+  const named = new Set();   // a name bound to the agent's file (const X = path.join(…, '<the file>') or a string): a spawn handed it starts it too
+  kept.forEach((k) => { if (AGENT_FILE.test(k)) for (const m of k.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:path\.(?:join|resolve)\s*\(|['"`])/g)) named.add(m[1]); });
+  const namedRe = named.size ? new RegExp('(?<![\\w$.])(?:' + [...named].map(esc).join('|') + ')(?![\\w$])') : null;
+  const starts = [];
+  code.forEach((c, i) => {
+    const k = kept[i];
+    if (MANAGER.test(c)) starts.push({ kind: 'manager', line: i + 1 });
+    if (SPAWN.test(c) && (AGENT_FILE.test(k) || k.includes(DIAL) || (namedRe && namedRe.test(c)))) starts.push({ kind: 'spawn', line: i + 1 });
+    if (k.includes(STDIO) && /agentd/.test(wholeKept)) starts.push({ kind: 'stdio', line: i + 1 });
+    if (INSTALL.test(c)) starts.push({ kind: 'install', line: i + 1 });
+    if (SPAWN.test(c) && ROOT_ENV.test(k)) starts.push({ kind: 'root', line: i + 1 });   // r11651: a start whose options hand an agent root, whatever its program
+  });
+  const lineOf = (arr, rx) => { const i = arr.findIndex((x) => rx.test(x)); return i < 0 ? null : i + 1; };
+  const f = {
+    starts,
+    stamp: /\bscratchDir\s*\(|\bscratchHome\s*\(|\bstampScratchRun\s*\(/.test(wholeCode),   // scratchHome stamps its home too (scripts/scratch.mjs)
+    ownTemp: /\bmkdtempSync\s*\([^)]*\btmpdir\s*\(/.test(wholeCode),
+    enders: ENDERS.filter((m) => new RegExp(`\\b${m}\\s*\\(`).test(wholeCode)),
+    exitArm: lineOf(kept, /process\.(?:on|once)\(\s*'exit'/),
+    signalArm: lineOf(code, /\barmSignalEnd\s*\(/),
+    sigs: ['SIGTERM', 'SIGINT', 'SIGHUP'].map((s) => lineOf(kept, new RegExp(`process\\.(?:on|once)\\(\\s*'${s}'`)) || loopLineOf(kept, s)),   // a listener each, or a loop over the names
+    namePattern: NAME_PATTERN.test(wholeKept) || (/\/environ\b|'environ'|readdirSync\(\s*'\/proc'\s*\)/.test(wholeKept) && /process\.kill\s*\(/.test(wholeCode)),   // pkill / pgrep, or a scan of the process table with a kill
+    numberEnd: (NUMBER_FILE.test(wholeKept) && /process\.kill\s*\(/.test(wholeCode)) || wholeKept.includes(LOG_PID),
+  };
+  f.signalsAt = f.signalArm || (f.sigs.every(Boolean) ? Math.max(...f.sigs) : null);
+  f.lacks = [
+    !f.stamp && 'no-stamp', f.ownTemp && 'own-temp-root', !f.enders.length && 'no-birth-end', !f.exitArm && 'no-exit-end',
+    !f.signalsAt && 'signals-incomplete', f.namePattern && 'name-pattern-end', f.numberEnd && 'number-end',
+  ].filter(Boolean);
+  return f;
+}
+
+// ── THE CENSUS over a tree: its modules, the table's rows ──
+const MODULE = /\.(?:mjs|js|cjs)$/;
+const modulesOf = (root) => ['scripts', 'scripts/lib'].flatMap((d) => { let ents = []; try { ents = fs.readdirSync(path.join(root, d), { withFileTypes: true }); } catch { } return ents.filter((e) => e.isFile() && MODULE.test(e.name)).map((e) => `${d}/${e.name}`); }).sort();
+const KINDS = new Set(['meets', 'debt', 'not-a-start', 'manual', 'hub-owned']);
+function census({ root, rows, debtCeiling }) {
+  const files = modulesOf(root), facts = {}, res = { unseen: [], dead: [], wrong: [], byImport: {}, kinds: {}, files: files.length };
+  for (const rel of files) { const f = factsOf(fs.readFileSync(path.join(root, rel), 'utf8')); facts[rel] = f; if (f.starts.length && !rows[rel]) res.unseen.push(`${rel}:${f.starts[0].line} (${f.starts[0].kind})`); }
+  for (const [rel, r] of Object.entries(rows)) {
+    res.kinds[r.kind] = (res.kinds[r.kind] || 0) + 1;
+    if (!files.includes(rel)) { res.dead.push(`${rel}: no such module`); continue; }
+    if (!KINDS.has(r.kind)) { res.wrong.push(`${rel}: a kind the census does not know (${r.kind})`); continue; }
+    const f = facts[rel];
+    if (r.kind === 'hub-owned') {
+      const lines = fs.readFileSync(path.join(root, rel), 'utf8').split('\n');
+      if (!r.witness || !lines.includes(r.witness) || !r.why) res.wrong.push(`${rel}: a hub-owned row whose witness line is not in it, word for word, or that says no why`);
+      continue;
+    }
+    if (!f.starts.length) { res.dead.push(`${rel}: no start shape is left in it — its row is dead`); continue; }
+    if (r.kind === 'not-a-start' || r.kind === 'manual') { if (!r.why || String(r.why).trim().length < 12) res.wrong.push(`${rel}: a ${r.kind} row with no why`); continue; }
+    if (r.kind === 'meets') {
+      const lines = fs.readFileSync(path.join(root, rel), 'utf8').split('\n'), at = lines.map((l, i) => (l.trim() === String(r.start || '').trim() ? i + 1 : 0)).filter(Boolean);
+      if (f.lacks.length) res.wrong.push(`${rel}: a meets row that lacks ${f.lacks.join(', ')}`);
+      else if (!f.enders.includes(r.ender)) res.wrong.push(`${rel}: a meets row whose named ender (${r.ender}) it does not call (it calls ${f.enders.join(', ') || 'none'})`);
+      else if (at.length !== 1) res.wrong.push(`${rel}: its start line («${r.start}») stands ${at.length} times in it, not once`);
+      else if (!(f.exitArm < at[0] && f.signalsAt < at[0])) res.wrong.push(`${rel}: its end is armed AFTER its first start (exit at line ${f.exitArm}, signals at line ${f.signalsAt}, the start at line ${at[0]})`);
+      continue;
+    }
+    // debt: exactly the lacks read
+    const want = [...(r.lacks || [])].sort(), got = [...f.lacks].sort();
+    if (!got.length) res.wrong.push(`${rel}: it meets the law now — its row moves to meets (the list only falls)`);
+    else if (want.join() !== got.join()) res.wrong.push(`${rel}: it lacks ${got.join(', ')}; its row says ${want.join(', ')} (a cured lack leaves the row; a new one is a regression)`);
+    else if (want.some((x) => !LACKS.includes(x))) res.wrong.push(`${rel}: a lack the census does not read`);
+  }
+  const debts = Object.values(rows).filter((r) => r.kind === 'debt').length;
+  if (debts > debtCeiling) res.wrong.push(`${debts} debt rows, over the ceiling ${debtCeiling} (the list only falls)`);
+  if (debtCeiling > debts) res.wrong.push(`the ceiling ${debtCeiling} stands above the ${debts} debt rows: lower it (the list only falls)`);
+  // a test that imports a helper row is that row's, by the import
+  const helpers = Object.keys(rows).filter((rel) => !/^scripts\/test-/.test(rel));
+  for (const rel of files.filter((x) => /^scripts\/test-/.test(x))) {
+    const text = fs.readFileSync(path.join(root, rel), 'utf8');
+    for (const h of helpers) { const b = esc(path.basename(h)); if (new RegExp(`(?:from\\s+|require\\(\\s*)['"]\\./(?:lib/)?${b}['"]`).test(text)) (res.byImport[h] = res.byImport[h] || []).push(rel); }
+  }
+  return res;
+}
+
+console.log('① THE TREE: every module under scripts/ with a start shape is a row, every row holds');
+const T = census({ root: REPO, rows: TABLE.rows, debtCeiling: TABLE.debtCeiling });
+console.log(`  ${T.files} modules read; rows: ${Object.entries(T.kinds).map(([k, n]) => `${k} ${n}`).join(' · ')}; debt ceiling ${TABLE.debtCeiling}`);
+for (const [h, ts] of Object.entries(T.byImport)) console.log(`  by import, ${h} (${TABLE.rows[h].kind}): ${ts.length} test(s)`);
+const lackCount = {}; for (const r of Object.values(TABLE.rows)) for (const l of r.lacks || []) lackCount[l] = (lackCount[l] || 0) + 1;
+console.log(`  the debt, by what it lacks: ${LACKS.map((l) => `${l} ${lackCount[l] || 0}`).join(' · ')}`);
+ok(T.unseen.length === 0, `no start shape is UNSEEN (in no row)${T.unseen.length ? ': ' + T.unseen.join('; ') : ''}`);
+ok(T.dead.length === 0, `no row is dead${T.dead.length ? ': ' + T.dead.join('; ') : ''}`);
+ok(T.wrong.length === 0, `every row holds: the meets rows meet the law, each debt row lacks exactly what it says, each other row says why, the ceiling is the debt's count${T.wrong.length ? ': ' + T.wrong.join('; ') : ''}`);
+ok((T.kinds.meets || 0) >= 2 && (T.byImport['scripts/hub-boot.mjs'] || []).length > 0, `the census is not vacuous: ${T.kinds.meets || 0} meets rows (slice A's two), ${(T.byImport['scripts/hub-boot.mjs'] || []).length} test(s) hub-owned by their import`);
+
+console.log('② CONTROLS — planted modules under this suite\'s own scratch folder, judged by the same census');
+const P = scratchDir('agent-end-census');
+const AG = ['agentd', 'js'].join('.'), PIDF = ['agentd', 'pid'].join('.'), MGR = ['Device', 'Manager'].join(''), SP = ['sp', 'awn'].join(''), PK = ['pk', 'ill'].join('');
+// the planted signal and listing words are built too: test-pid-identity's two text ratchets (a signal by a number; a walk of the
+// process table) read every suite's whole text, strings included — a control here is no site of either
+const KILL = ['process', 'kill'].join('.'), LIST = ['readdir', "Sync('/proc')"].join('');
+const plant = (rel, lines) => { fs.mkdirSync(path.dirname(path.join(P, rel)), { recursive: true }); fs.writeFileSync(path.join(P, rel), lines.join('\n') + '\n'); };
+const MEETS = [
+  "import { scratchDir, endDaemonsAndWait } from './scratch.mjs';", "import { armSignalEnd } from './lib/keeper-record-ends.mjs';",
+  "const tmp = scratchDir('planted');", 'const endAll = () => endDaemonsAndWait(tmp);',
+  "process.on('exit', endAll);", 'armSignalEnd(endAll);', `const dm = new ${MGR}({});`, 'const conn = await dm.connect();',
+];
+const meetsRow = { kind: 'meets', ender: 'endDaemonsAndWait', start: 'const conn = await dm.connect();' };
+const run = (files, rows, debtCeiling = Object.values(rows).filter((r) => r.kind === 'debt').length) => {
+  fs.rmSync(path.join(P, 'scripts'), { recursive: true, force: true });
+  for (const [rel, lines] of Object.entries(files)) plant(rel, lines);
+  return census({ root: P, rows, debtCeiling });
+};
+const clean = (c) => !c.unseen.length && !c.dead.length && !c.wrong.length;
+{
+  const c = run({ 'scripts/test-p-meets.mjs': MEETS }, { 'scripts/test-p-meets.mjs': meetsRow });
+  ok(clean(c), `a planted module that meets the law (stamped root, the birth-record end armed on exit and on the signals before its start) passes${clean(c) ? '' : ': ' + JSON.stringify(c)}`);
+}
+{
+  const c = run({ 'scripts/test-p-meets.mjs': MEETS, 'scripts/test-p-new.mjs': [`const dm = new ${MGR}({});`, 'await dm.connect();'] }, { 'scripts/test-p-meets.mjs': meetsRow });
+  ok(c.unseen.length === 1 && /test-p-new\.mjs:1 \(manager\)/.test(c.unseen[0]), `RED: a start with no row is UNSEEN (${c.unseen.join('; ')})`);
+}
+{
+  const c = run({ 'scripts/test-p-meets.mjs': [...MEETS, `execFileSync('${PK}', ['-f', tmp]);`] }, { 'scripts/test-p-meets.mjs': meetsRow });
+  ok(c.wrong.some((w) => /lacks name-pattern-end/.test(w)), `RED: a meets row whose end also runs a name pattern (${c.wrong.join('; ')})`);
+}
+{
+  const c = run({ 'scripts/test-p-meets.mjs': [...MEETS, `${KILL}(Number(fs.readFileSync(path.join(tmp, 'state', '${PIDF}'), 'utf8')));`] }, { 'scripts/test-p-meets.mjs': meetsRow });
+  ok(c.wrong.some((w) => /lacks number-end/.test(w)), `RED: a meets row whose end kills by a pid file's number (${c.wrong.join('; ')})`);
+}
+{
+  const late = [MEETS[0], MEETS[1], MEETS[2], MEETS[3], MEETS[6], MEETS[7], MEETS[4], MEETS[5]];
+  const c = run({ 'scripts/test-p-meets.mjs': late }, { 'scripts/test-p-meets.mjs': meetsRow });
+  ok(c.wrong.some((w) => /armed AFTER its first start/.test(w)), `RED: a meets row whose end is armed after its first start (${c.wrong.join('; ')})`);
+}
+{
+  const lacking = [`const dm = new ${MGR}({});`, 'await dm.connect();', "const tmp = scratchDir('planted');"];
+  const c = run({ 'scripts/test-p-debt.mjs': lacking }, { 'scripts/test-p-debt.mjs': { kind: 'debt', lacks: ['no-stamp', 'no-birth-end', 'no-exit-end', 'signals-incomplete'] } });
+  ok(c.wrong.some((w) => /its row says .*no-stamp/.test(w) && !/it lacks [^;]*no-stamp/.test(w)), `RED: a debt row that still names a lack the module no longer has (its stamp came) — the lack leaves the row (${c.wrong.join('; ')})`);
+  const cured = run({ 'scripts/test-p-debt.mjs': MEETS }, { 'scripts/test-p-debt.mjs': { kind: 'debt', lacks: ['no-stamp'] } });
+  ok(cured.wrong.some((w) => /meets the law now/.test(w)), `RED: a debt row whose module meets the law now — it moves to meets (${cured.wrong.join('; ')})`);
+}
+{
+  const c = run({ 'scripts/test-p-text.mjs': [`const text = fs.readFileSync(path.join(REPO, 'src/agentd/${AG}'), 'utf8');`] }, { 'scripts/test-p-text.mjs': { kind: 'not-a-start', why: 'reads the agent\'s text only' } });
+  ok(c.dead.some((d) => /test-p-text\.mjs: no start shape is left/.test(d)) && !c.unseen.length, `RED: a row for a module with no start shape is dead — a text read of the agent's file is no start (${c.dead.join('; ')})`);
+  const s = run({ 'scripts/test-p-standin.mjs': [`const d = ${SP}('sh', [path.join(dir, 'fake-daemon.sh')]);`] }, {});
+  ok(clean(s), `a stand-in daemon (a shell script of its own) is no start shape: nothing to row${clean(s) ? '' : ': ' + JSON.stringify(s)}`);
+}
+{
+  // the three readings of r11654's gate-eve correction: scratchHome stamps; a loop over the three names arms them; a scan of the
+  // process table with a kill is a name pattern
+  const homeLoop = [MEETS[0].replace('scratchDir', 'scratchHome'), MEETS[1].replace("import { armSignalEnd } from './lib/keeper-record-ends.mjs';", ''), "const tmp = scratchHome('planted');", MEETS[3], MEETS[4],
+    "for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { endAll(); process.exit(1); });", MEETS[6], MEETS[7]];
+  const c1 = run({ 'scripts/test-p-meets.mjs': homeLoop }, { 'scripts/test-p-meets.mjs': meetsRow });
+  ok(clean(c1), `a module whose root is a stamped scratchHome and whose signals are armed by a loop over the three names meets the law${clean(c1) ? '' : ': ' + JSON.stringify(c1)}`);
+  const two = homeLoop.map((l) => l.replace("['SIGTERM', 'SIGINT', 'SIGHUP']", "['SIGTERM', 'SIGINT']"));
+  const c2 = run({ 'scripts/test-p-meets.mjs': two }, { 'scripts/test-p-meets.mjs': meetsRow });
+  ok(c2.wrong.some((w) => /lacks signals-incomplete/.test(w)), `RED: a loop over two of the three names (no SIGHUP) leaves the signals incomplete (${c2.wrong.join('; ')})`);
+  const scan = [...MEETS, `for (const d of fs.${LIST}) { if (homeOf(d) === tmp) ${KILL}(Number(d), 'SIGKILL'); }`];
+  const c3 = run({ 'scripts/test-p-meets.mjs': scan }, { 'scripts/test-p-meets.mjs': meetsRow });
+  ok(c3.wrong.some((w) => /lacks name-pattern-end/.test(w)), `RED: a scan of the process table that kills what it matches is a name pattern (${c3.wrong.join('; ')})`);
+}
+{
+  const c = run({ 'scripts/test-p-why.mjs': [`const dm = new ${MGR}({ transport: { kind: 'stream' } });`] }, { 'scripts/test-p-why.mjs': { kind: 'not-a-start', why: '' } });
+  ok(c.wrong.some((w) => /a not-a-start row with no why/.test(w)), `RED: a not-a-start row that says no why (${c.wrong.join('; ')})`);
+}
+{
+  const files = { 'scripts/p-harness.mjs': [`export const boot = (root) => ${SP}(process.execPath, [path.join(root, 'current', '${AG}')]);`], 'scripts/test-p-uses.mjs': ["import { boot } from './p-harness.mjs';"] };
+  const c = run(files, { 'scripts/p-harness.mjs': { kind: 'debt', lacks: ['no-stamp', 'no-birth-end', 'no-exit-end', 'signals-incomplete'] } });
+  ok(clean(c) && (c.byImport['scripts/p-harness.mjs'] || []).join() === 'scripts/test-p-uses.mjs', `a helper with a start shape is a row, and the test that imports it is that row's by the import (${JSON.stringify(c.byImport)})`);
+  const u = run(files, {});
+  ok(u.unseen.some((x) => /p-harness\.mjs:1 \(spawn\)/.test(x)), `RED: a helper's start in no row is UNSEEN (${u.unseen.join('; ')})`);
+  // r11651: a test that is a row by its import AND starts an agent of its own through the helper's value (its program a destructured
+  // name, bound by no path join or string here) — seen by the agent root its options hand
+  const RK = ['VIBESPACE', 'AGENTD', 'ROOT'].join('_');
+  const sinks = { ...files, 'scripts/test-p-sinks.mjs': ["import { bundle } from './p-harness.mjs';", `const d = ${SP}(process.execPath, [bundle], { detached: true, env: { ${RK}: root } });`] };
+  const hRow = { 'scripts/p-harness.mjs': { kind: 'debt', lacks: ['no-stamp', 'no-birth-end', 'no-exit-end', 'signals-incomplete'] } };
+  const s1 = run(sinks, hRow);
+  ok(s1.unseen.some((x) => /test-p-sinks\.mjs:2 \(root\)/.test(x)), `RED (r11651): a test that is a helper's by its import but starts an agent of its own through the helper's value is UNSEEN by the root it hands — never passed as the helper's (${s1.unseen.join('; ')})`);
+  const s2 = run(sinks, { ...hRow, 'scripts/test-p-sinks.mjs': { kind: 'debt', lacks: ['no-stamp', 'no-birth-end', 'no-exit-end', 'signals-incomplete'] } });
+  ok(clean(s2), `…and with a row of its own beside the helper's it is judged by it${clean(s2) ? '' : ': ' + JSON.stringify(s2)}`);
+}
+{
+  const rows = { 'scripts/test-p-meets.mjs': meetsRow, 'scripts/test-p-gone.mjs': { kind: 'debt', lacks: ['no-stamp'] } };
+  const c = run({ 'scripts/test-p-meets.mjs': MEETS }, rows, 1);
+  ok(c.dead.some((d) => /test-p-gone\.mjs: no such module/.test(d)), `RED: a row for a module that is gone (${c.dead.join('; ')})`);
+  const lacking = [`const dm = new ${MGR}({});`, 'await dm.connect();'];
+  const over = run({ 'scripts/test-p-a.mjs': lacking, 'scripts/test-p-b.mjs': lacking }, { 'scripts/test-p-a.mjs': { kind: 'debt', lacks: ['no-stamp', 'no-birth-end', 'no-exit-end', 'signals-incomplete'] }, 'scripts/test-p-b.mjs': { kind: 'debt', lacks: ['no-stamp', 'no-birth-end', 'no-exit-end', 'signals-incomplete'] } }, 1);
+  ok(over.wrong.some((w) => /over the ceiling/.test(w)), `RED: a debt row added over the ceiling (the list only falls) (${over.wrong.join('; ')})`);
+  const above = run({ 'scripts/test-p-a.mjs': lacking }, { 'scripts/test-p-a.mjs': { kind: 'debt', lacks: ['no-stamp', 'no-birth-end', 'no-exit-end', 'signals-incomplete'] } }, 3);
+  ok(above.wrong.some((w) => /lower it/.test(w)), `RED: a ceiling left above the debt's count (${above.wrong.join('; ')})`);
+}
+{
+  const hub = ['export function endHub() {', '  const rest = endRooted(root, {});', '}'];
+  const c = run({ 'scripts/p-hub.mjs': hub }, { 'scripts/p-hub.mjs': { kind: 'hub-owned', witness: '  const rest = endRooted(root, {});', why: 'its hub starts the agent and its rooted end ends it' } });
+  ok(clean(c), `a hub-owned row whose witness line stands in its file passes${clean(c) ? '' : ': ' + JSON.stringify(c)}`);
+  const w = run({ 'scripts/p-hub.mjs': hub }, { 'scripts/p-hub.mjs': { kind: 'hub-owned', witness: '  endRooted(root);', why: 'x' } });
+  ok(w.wrong.some((x) => /witness line is not in it/.test(x)), `RED: a hub-owned row whose witness line is not in its file (${w.wrong.join('; ')})`);
+}
+report();
