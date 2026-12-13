@@ -74,18 +74,26 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   // B-574d family 2: `lines` = the credentials whose audit line this press wrote — their rings land in the SAME flush as the record
   // (a person's decision and its line on disk together, or the answer says not on disk); `lastLeft` = the files that flush left
   let lastLeft = [];
+  const leftOf = (r, files) => (!r || r.deferred ? files : (r.left || []).map((x) => x && x.file).filter(Boolean));   // a flush deferred to the exit's own is no landing
   function save({ act = false, deadline = null, lines = [] } = {}) {
     if (act) lastLeft = [];
-    if (!hold.writable('an API proposal change')) return true;
-    try { SW().dirty(stateFile, { name: 'api-proposals.write', makeDir: true, produce: () => JSON.stringify(state) }); } catch (e) { log.warn('[channel-api] the state write was not handed to the store writer:', e && e.message); return false; }
-    if (!act) return true;
-    const files = [stateFile, ...[...new Set(lines.map((c) => credDir(c)))]];
+    const rings = [...new Set(lines.map((c) => credDir(c)))];
+    // the follow, G4 (主开发 r11562): A PRESS NEVER RIDES THE PACE IN SILENCE — where the record may not be written (its hold names a
+    // second file), the rings the press named still land in its ONE flush (the same door), or are said owed (linesLeft)
+    const writable = hold.writable('an API proposal change');
+    if (writable) { try { SW().dirty(stateFile, { name: 'api-proposals.write', makeDir: true, produce: () => JSON.stringify(state) }); } catch (e) { log.warn('[channel-api] the state write was not handed to the store writer:', e && e.message); if (act) lastLeft = [stateFile, ...rings]; return false; } }
+    if (!act || (!writable && !rings.length)) return true;
+    const files = writable ? [stateFile, ...rings] : rings;
     const r = SW().flushSync(files, deadline != null ? { deadline } : {});   // r5931 M2: a press for many shares ONE deadline (store-writer r5156)
-    lastLeft = !r || r.deferred ? files : (r.left || []).map((x) => x && x.file).filter(Boolean);
-    return !!r && !r.deferred && !files.some((f) => lastLeft.includes(f));   // a flush deferred to the exit's own is no landing
+    lastLeft = leftOf(r, files);
+    // G9: `true` = THE RECORD is on disk (or not this press's to write: its hold); a ring the flush left is said by its own word (linesLeft
+    // ⇒ the owed word), never as the record
+    return !writable || !lastLeft.includes(stateFile);
   }
-  /** the answer's words when a press's line (or a write's) is not on disk yet — the call ran; its line is kept for the writer */
-  const LOG_OWED = Object.freeze({ logOwed: 'api_log_owed', logOwedWhy: 'it ran — its line in the API log is not on disk yet (the storage did not write it in time); it is kept and the store writer writes it' });
+  /** the answer's words when a line in the API log is not on disk yet — its journal keeps it for the writer. The follow, G9 (主开发
+   *  r11562): EACH CASE ITS OWN TRUE SENTENCE (`what`: it ran, the access was changed, the hour was opened, …) — the code is one */
+  const owedOf = (what) => Object.freeze({ logOwed: 'api_log_owed', logOwedWhy: `${what} — its line in the API log is not on disk yet (the storage did not write it in time); it is kept and the store writer writes it` });
+  const LOG_OWED = owedOf('it ran');   // a write that reached the vendor (or may have), an approved card's run
   const linesLeft = (creds) => creds.some((c) => lastLeft.includes(credDir(c)));
   // r5729 (lane hub-loop-stalls, the owner's incident — measured by the coordinator on real data): A PERSON's PRESS WRITES A RECORD WHOSE
   // SIZE DOES NOT GROW WITH THE BODIES WAITING. The release kept every frozen body (an upload: up to 1 MiB, base64) INSIDE this file, so
@@ -139,30 +147,46 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
    *  in order, one in flight; the ring rolled THERE, before the append, to `api.ndjson.1`), stamped with its OWN id (the tail judges
    *  each record once). WHEN IT IS ON DISK: a call that WRITES at the vendor — and the run of an approved card — answers only once its
    *  line has landed (the call's road waits, bounded; a person's press lands it in its own flush); a read and a refusal ride the
-   *  writer's pace — a hard kill (SIGKILL, an OOM kill) may lose those lines only. → the ring's file */
-  const journaled = new Set();   // the ring files this hub handed a line to (only their journals have a pending part to lend)
-  function audit(cred, line) {
+   *  writer's pace — a hard kill (SIGKILL, an OOM kill) may lose those lines, and a WRITE's line too in the window between its
+   *  vendor's reply and its landing (its agent then has no answer either; the release's window was the body's read before its
+   *  page-cache append — the follow's (4), the kb says both windows). → the ring's file */
+  const journaled = new Set();
+  const LANDING_FLOOR_MS = 2000;   // G6: the least a write's landing is given after its vendor's reply   // the ring files this hub handed a line to (only their journals have a pending part to lend)
+  // the follow, G5 (主开发 r11562): `keep` — a line this file ANSWERS for (a write the vendor ran or may have, a person's press)
+  // outlives the pace's lines under the journal's bound; `id` — the line's own id, when its caller keeps it (G2: an approved run's)
+  function audit(cred, line, { keep = false, id = null } = {}) {
     const f = credDir(cred);
     journaled.add(f);
-    try { auditJournal(f).append(JSON.stringify({ ...line, id: crypto.randomBytes(6).toString('hex') }) + '\n'); }
+    const lid = id || crypto.randomBytes(6).toString('hex');
+    try { auditJournal(f).append(JSON.stringify({ ...line, id: lid }) + '\n', { id: lid, keep }); }
     catch (e) { log.warn('[channel-api] an audit line was not queued:', e && e.message); }
     return f;
   }
+  const rolledOf = (f) => f.replace(/\.ndjson$/, '.1.ndjson');   // the ring's rolled file: the release's name
   /** a ring file's ONE journal (kept for the hub's life), handed to the store writer under its timed-sync row's name
    *  (src/timed-sync.js 'channel-api-audit.write'); required here, as the other journals' owners require it */
   function auditJournal(f) {
-    return require('../device-audit.js').journal({ file: f, bound: AUDIT_RING_BYTES, ask: (o) => SW().dirty(f, { name: 'channel-api-audit.write', ...o }), durable: () => SW().durable(f), log: (m) => log.warn(m) });
+    // G7 (主开发 r11562): ONE ROLLED FILE — the writer rolls the ring to the RELEASE's own name (api.1.ndjson), so every reader (an
+    // older hub after a downgrade too) reads the one rolled file and nothing of a person's log is left beside it
+    return require('../device-audit.js').journal({ file: f, bound: AUDIT_RING_BYTES, rollTo: rolledOf(f), ask: (o) => SW().dirty(f, { name: 'channel-api-audit.write', ...o }), durable: () => SW().durable(f), log: (m) => log.warn(m) });
   }
   /** 主开发 r11418: A CALL THAT WRITES AT THE VENDOR IS NEVER MISSING FROM THE PERSON's LOG — its line ON DISK before its answer,
    *  awaited on the call's own road (never the loop), bounded by the call's own deadline (F.TIMEOUT_MS): true = landed; false = OWED
    *  (the journal keeps it for the writer; the answer says so by name) */
-  async function lineLanded(f) {
+  // G6 (主开发 r11562): THE BOUND IS THE CALL's OWN — what is LEFT of the call's deadline (`until`, a wall-clock instant: the call's
+  // start + F.TIMEOUT_MS), never under LANDING_FLOOR_MS (an answer that came at the very end still gives its landing that chance);
+  // with no `until` (a person's tier change) the whole F.TIMEOUT_MS
+  async function lineLanded(f, { until = null } = {}) {
     let timer = null;
-    const bound = new Promise((resolve) => { timer = setTimeout(() => resolve(false), F.TIMEOUT_MS); if (timer.unref) timer.unref(); });
+    const ms = until != null ? Math.max(LANDING_FLOOR_MS, until - Date.now()) : F.TIMEOUT_MS;
+    const bound = new Promise((resolve) => { timer = setTimeout(() => resolve(false), ms); if (timer.unref) timer.unref(); });
     try { return await Promise.race([auditJournal(f).whenWritten().catch(() => false), bound]); } finally { clearTimeout(timer); }
   }
   /** every line of `cred` handed so far ON DISK NOW — a reader of the FILE itself (a suite), as exit-proxy's auditWritten */
   const auditWritten = (cred) => auditJournal(credDir(String(cred))).whenWritten();
+  /** G5 (主开发 r11562): the lines of `cred`'s ring its journal DROPPED since the hub started (its bound, a storage that did not answer)
+   *  → {total, lastAt} — the person's log says it where it is read (as a machine's Commands and Activity lists say theirs) */
+  const auditLost = (cred) => { const f = credDir(String(cred)); return journaled.has(f) ? auditJournal(f).lost() : { total: 0, lastAt: null }; };
   /** The newest ≤ TAIL_LINES lines of one ring file, read backwards from its end (≤ TAIL_BYTES) — `whole` = the file's
    *  start was reached (a cut first line is dropped, never half-parsed). */
   function tailRows(f) {
@@ -189,8 +213,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   function auditTail(cred, { n = 50, principal = null } = {}) {
     const f = credDir(cred);
     const live = tailRows(f);
-    // the ring rolled by the store writer's thread is `api.ndjson.1`; a hub that rolled before (B-574d family 2) left `api.1.ndjson`
-    const rolled = () => { const r1 = tailRows(`${f}.1`); return r1.rows.length ? r1 : tailRows(f.replace(/\.ndjson$/, '.1.ndjson')); };
+    // G7: the ring's ONE rolled file, the release's name — rolled there by the store writer's thread (rollTo), as the release rolled it
+    const rolled = () => tailRows(rolledOf(f));
     const rows = live.whole && live.rows.length < TAIL_LINES ? [...rolled().rows.slice(live.rows.length - TAIL_LINES), ...live.rows] : live.rows;
     // B-574d family 2: the journal's lines not known on disk yet are the NEWEST — judged after the file's, each record ONCE by its id
     // (a line that landed whose answer is not back, a roll between two reads)
@@ -691,21 +715,25 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   /** r5931 M4: did the call reach (or may it have reached) the vendor? A status or a withheld answer: it did; no answer in time: it may
    *  have; any other refusal of run() came before the one fetch */
   const sentOf = (r) => !!r && (r.ok || r.status != null || r.withheld === true || r.code === 'api_vendor_unreachable');   // r5982 (e): reached (a status, a withheld answer) or MAY have been (no answer in time) — nothing else
-  function hourSaid(ctx, cred, c, req, h, r = { ok: true }) {
+  // G3: `owed` — the call's line is not on disk yet: the person reads that too, right after the hour's notice (never folded)
+  const HOUR_LOG_OWED = 'Its line in {account}\'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.';
+  function hourSaid(ctx, cred, c, req, h, r = { ok: true }, { owed = false } = {}) {
     if (typeof notice !== 'function') return;
     const k = `${cred}|${ctx.id}|${h.cls}`, account = (c && c.label) || cred, left = () => Math.max(1, Math.round((h.until - now()) / 60e3));
     // (g) a notice's key is its own and the server's sent-notices table never keeps it (`keep: false` — it would grow by one a call)
     const say = (key, params) => { try { notice(`api-hour:${k}:${now()}:${++hourSeq}`, W.fillWords(key, params), { level: 1, i18n: { key, params }, keep: false }); } catch (e) { log.warn?.('[channel-api] the hour\'s notice failed:', e && e.message); } };
     const w = W.describeCall(c && c.api, { ...req, credLabel: account });
     const what = W.fillWords(w.text ? w.text.en : w.key, w.params || {});
+    const owedSay = () => { if (owed) say(HOUR_LOG_OWED, { account }); };
     // a vendor's 4xx / 5xx reaches the agent as data: for the person it did not end well
-    if (!r.ok || Number(r.status) >= 400) { const why = r.withheld ? 'withheld' : r.status ? 'status' : 'unreachable'; say(HOUR_FAILED[why], { what, left: left(), account, ...(why === 'status' ? { status: String(r.status) } : {}) }); return; }
+    if (!r.ok || Number(r.status) >= 400) { const why = r.withheld ? 'withheld' : r.status ? 'status' : 'unreachable'; say(HOUR_FAILED[why], { what, left: left(), account, ...(why === 'status' ? { status: String(r.status) } : {}) }); return owedSay(); }
     const f = hourFolds.get(k);
-    if (f) { f.n++; return; }
+    if (f) { f.n++; return owedSay(); }
     say(HOUR_ONE, { what, left: left(), account });
     const fold = { n: 0, timer: foldTimer(() => { hourFolds.delete(k); if (fold.n) say(HOUR_MANY, { n: fold.n, account, left: left() }); }, hourFoldMs) };
     if (fold.timer && fold.timer.unref) fold.timer.unref();
     hourFolds.set(k, fold);
+    owedSay();
   }
   /** r5982 (a): THE HOUR DOES NOT COME BACK WHEN ACCESS COMES BACK, by any road (a Task Group left, an exception added): a call judged
    *  WITHOUT the access (no tier, or read only) ends this conversation's windows on the account through the window's own door — never on
@@ -724,7 +752,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   async function call(ctx, input = {}) {
     const cred = String(input.cred || '');
     { const pz = pausedOf(cred); if (pz) return { ok: false, code: 'store-blocked', error: pz.error }; }
-    const line = (req, extra) => audit(cred, F.auditLine({ at: now(), principal: ctx, conv: ctx.id, cred, req, ...extra }));
+    const line = (req, extra, o) => audit(cred, F.auditLine({ at: now(), principal: ctx, conv: ctx.id, cred, req, ...extra }), o);
     const asked = () => ({ method: String(input.method || '').toUpperCase().slice(0, 8), host: null, path: String(input.path || '').slice(0, 200), query: [] });
     endHourOf(ctx, cred);   // r5982 (a): the hour of a conversation judged WITHOUT its access ends here (its own statement: the ungranted branch below only logs)
     // a call on a credential this conversation holds no access to is a refused call too — its line in THAT credential's
@@ -793,24 +821,33 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const g = c.gate();
     if (g) { line(req, { verdict: 'refused', code: 'api_budget' }); return { ...g, code: 'api_budget', touch }; }
     stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, now()]);
+    const callAt = Date.now();   // G6: the call's own deadline is this instant + F.TIMEOUT_MS (the vendor fetch's)
     // r8348: the stream carries the hub's own session key (the orphans' judge) and the asking call's stop
     const r = await run(ctx, cred, c, req, null, streamAsk ? { bound: streamBound, id: newId(), sess: typeof input.sess === 'string' && input.sess ? input.sess.slice(0, 200) : null, signal: input.signal && typeof input.signal.addEventListener === 'function' ? input.signal : null } : null);
     const trusted = vd.why === 'write-all' && sensitive ? { trust: 'write-all', sensitive } : {};   // 完全信任 · 敏感 on the log line and the chat row
-    if (underHour && sentOf(r)) { const t1 = now(); for (const [k0, v0] of hourRan) if (!(v0.until > t1)) hourRan.delete(k0); const hk = hourKey(cred, ctx.id, underHour.cls, underHour.at); hourRan.set(hk, { n: ((hourRan.get(hk) || {}).n || 0) + 1, until: underHour.until }); hourSaid(ctx, cred, c, req, underHour, r); }   // r5931 M4 / (h): every call it sent, shown and counted; r5982 (e): an ended window's count leaves
-    const ranFile = line(req, { verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused', code: r.ok ? null : r.code, status: r.status || null, bytes: r.bytes || 0, ms: r.ms || 0, bodySha: req.body ? crypto.createHash('sha256').update(req.body).digest('hex') : null, ...trusted, redirect: r.ok ? null : r.to ? { to: r.to, why: r.why } : null, ...(underHour ? { by: `window:${underHour.cls}` } : {}) });   // r5809: a call the hour admitted says so
+    const sent = sentOf(r), awaited = cls === 'write' && sent;
+    if (underHour && sent) { const t1 = now(); for (const [k0, v0] of hourRan) if (!(v0.until > t1)) hourRan.delete(k0); const hk = hourKey(cred, ctx.id, underHour.cls, underHour.at); hourRan.set(hk, { n: ((hourRan.get(hk) || {}).n || 0) + 1, until: underHour.until }); }   // r5931 M4 / (h): every call it sent, counted; r5982 (e): an ended window's count leaves
+    const ranFile = line(req, { verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused', code: r.ok ? null : r.code, status: r.status || null, bytes: r.bytes || 0, ms: r.ms || 0, bodySha: req.body ? crypto.createHash('sha256').update(req.body).digest('hex') : null, ...trusted, redirect: r.ok ? null : r.to ? { to: r.to, why: r.why } : null, ...(underHour ? { by: `window:${underHour.cls}` } : {}) }, { keep: awaited });   // r5809: a call the hour admitted says so; G5: a write's line is KEPT
     // B-574d family 2 (主开发 r11418 / r11498): a WRITE that reached the vendor (or may have) answers only once its line is on disk — the
     // line is written after the vendor's reply, as before; a read (a streamed read among them: a write never streams) rides the writer's pace;
     // the access taken away during the run answers «it ran» (noTier, B-a64a) and carries the owed line too
-    const owed = cls === 'write' && sentOf(r) && !(await lineLanded(ranFile)) ? LOG_OWED : null;
-    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran: sentOf(r) }), ...(owed || {}) };
+    const owed = awaited && !(await lineLanded(ranFile, { until: callAt + F.TIMEOUT_MS })) ? LOG_OWED : null;
+    // G3 (主开发 r11562): THE HOUR's NOTICE COMES AFTER ITS LINE — said once the line landed, or with the owed word (a kill before the
+    // landing never leaves a notice the person saw with no line)
+    if (underHour && sent) hourSaid(ctx, cred, c, req, underHour, r, { owed: !!owed });
+    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran: sent }), ...(owed || {}) };
     return { ...r, ...(owed || {}), touch: { ...touch, count: r.status || 0, ...(trusted.trust ? { trust: 'write-all' } : {}) } };
   }
+  // G2: an approved card's run whose line its press's flush left — {f, lid} by proposal id, until the journal no longer holds that line
+  // (it landed); memory only (an ordered stop lands it; a restart has none owed)
+  const owedRuns = new Map();
+  const runLineOwed = (id) => { const o = owedRuns.get(id); if (!o) return false; if (auditJournal(o.f).pending().some((t) => t.includes(`"id":"${o.lid}"`))) return true; owedRuns.delete(id); return false; };
   /** One of the caller's OWN proposals (its outcome, for `wait`); another's = the uniform not-found. */
   function proposalFor(ctx, id) {
     if (hold.held()) return heldRefusal();
     const p = state.proposals[String(id || '')];
     if (!p || p.principal.id !== ctx.id || tierNow(ctx, p.cred).tier === 'none') return { ok: false, code: 'not-found', error: 'no such API proposal of yours' };
-    return { ok: true, proposal: proposalView(p, { agent: true }) };
+    return { ok: true, proposal: proposalView(p, { agent: true }), ...(runLineOwed(p.id) ? LOG_OWED : {}) };
   }
   /** This conversation's own audit lines on one credential. */
   function logFor(ctx, cred) {
@@ -841,9 +878,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const r = await e.setApiGrants(cred, rows, { by, except, removeExcept: Array.isArray(removeExcept) ? removeExcept : [] });   // lane grants-unify: «除了» — the members of a granted Task Group / All agents left out
     // a NEW 完全信任 writes its own line in the credential's API log: who holds it, when, by whom (the dialog shows it)
     let tierLines = 0;
-    if (r.ok) for (const g of rows) if (g.api === 'write-all' && !before.has(`${g.principal.kind}:${g.principal.id}`) && ++tierLines) audit(cred, { at: now(), cred, principal: { kind: g.principal.kind, id: g.principal.id, name: g.principal.name || null }, conv: null, method: null, host: null, path: null, verdict: 'granted', tier: 'write-all', by: String(by).slice(0, 64) });
+    if (r.ok) for (const g of rows) if (g.api === 'write-all' && !before.has(`${g.principal.kind}:${g.principal.id}`) && ++tierLines) audit(cred, { at: now(), cred, principal: { kind: g.principal.kind, id: g.principal.id, name: g.principal.name || null }, conv: null, method: null, host: null, path: null, verdict: 'granted', tier: 'write-all', by: String(by).slice(0, 64) }, { keep: by === 'user' });
     // …and lowering one (any step down, a removal = none) writes the same-shaped `lowered` line (tier-verify L2)
-    if (r.ok) for (const [k, g] of was) { const to = (rows.find((x) => pk(x) === k) || { api: 'none' }).api; if (F.TIERS.indexOf(to) < F.TIERS.indexOf(g.api) && ++tierLines) audit(cred, { at: now(), cred, principal: { kind: g.principal.kind, id: g.principal.id, name: g.principal.name || null }, conv: null, method: null, host: null, path: null, verdict: 'lowered', tier: to, from: g.api, by: String(by).slice(0, 64) }); }
+    if (r.ok) for (const [k, g] of was) { const to = (rows.find((x) => pk(x) === k) || { api: 'none' }).api; if (F.TIERS.indexOf(to) < F.TIERS.indexOf(g.api) && ++tierLines) audit(cred, { at: now(), cred, principal: { kind: g.principal.kind, id: g.principal.id, name: g.principal.name || null }, conv: null, method: null, host: null, path: null, verdict: 'lowered', tier: to, from: g.api, by: String(by).slice(0, 64) }, { keep: by === 'user' }); }
     // a tier below "Read + write" ends that principal's always-allowed shapes — a later re-widen starts asking again (verify r1 M1)
     if (r.ok) {
       const n = state.shapes.length;
@@ -862,7 +899,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     }
     // B-574d family 2: the OWNER's change of a tier is a person's decision — its lines on disk before the answer (the grant landed by
     // the engine's own road first), awaited off the loop, bounded; not landed ⇒ said by name, the journal keeps them
-    if (r.ok && tierLines && by === 'user' && !(await lineLanded(credDir(cred)))) return { ...r, ...LOG_OWED };
+    if (r.ok && tierLines && by === 'user' && !(await lineLanded(credDir(cred)))) return { ...r, ...owedOf('the access was changed') };   // G9: nothing ran — its own sentence
     return r;
   }
   // a RECORDED principal (a shape, a proposal) carries the groups it was filed with — the hold rides it too (主开发 05:42Z (3): at the
@@ -963,12 +1000,15 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const ctx = judgedCtx(p.principal);   // the recorded list: its own mark + the hold now (主开发 05:42Z (3))
     const c = credentialOf(p.cred);
     // a decided card that runs nothing is a refused call on its log line, like any other (lane channel-api-log-blank)
-    const refused = (code) => audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req: req || p.frozen, verdict: 'refused', code, proposal: p.id, by }));
-    if (!req || !c) { p.status = 'failed'; p.reason = !req ? (p.frozen && p.frozen.bodyFile && !bodyKept ? 'the request\'s body is not on disk any more — nothing ran' : 'the frozen request no longer matches its digest — nothing ran') : 'the credential is gone'; refused('api_frozen_mismatch'); save({ act: true, deadline, lines: [p.cred] }); notifyOwner([p.id]); return { ok: false, code: 'api_frozen_mismatch', error: p.reason }; }
+    const refused = (code) => audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req: req || p.frozen, verdict: 'refused', code, proposal: p.id, by }), { keep: true });
+    // the follow, G1's second half (主开发 r11562; the lane's find (2)): a press that ran nothing lands its record AND its refused line
+    // in its one flush; whatever was left is SAID — the record not on disk (notOnDisk), the line not on disk (its own owed words)
+    const refusedSaid = (code, error) => { const landed = save({ act: true, deadline, lines: [p.cred] }); notifyOwner([p.id]); return { ok: false, code, error, ...(landed ? {} : { notOnDisk: true }), ...(linesLeft([p.cred]) ? owedOf('nothing ran') : {}) }; };
+    if (!req || !c) { p.status = 'failed'; p.reason = !req ? (p.frozen && p.frozen.bodyFile && !bodyKept ? 'the request\'s body is not on disk any more — nothing ran' : 'the frozen request no longer matches its digest — nothing ran') : 'the credential is gone'; refused('api_frozen_mismatch'); return refusedSaid('api_frozen_mismatch', p.reason); }
     // the follow-owed read: Task Groups HELD and the card's access comes through a group — its tier is UNKNOWN: refused BY NAME, the card
     // stays pending (never used up on «no longer holds API access», a false end)
     if (tierNow(ctx, p.cred).tier === 'none' && heldTierUnknown(ctx, p.cred)) return unknownRefusal(p.principal);
-    if (tierNow(ctx, p.cred).tier === 'none') { p.status = 'failed'; p.reason = 'the agent no longer holds API access to this credential — nothing ran'; refused('api_not_granted'); save({ act: true, deadline, lines: [p.cred] }); notifyOwner([p.id]); return { ok: false, code: 'api_not_granted', error: p.reason }; }
+    if (tierNow(ctx, p.cred).tier === 'none') { p.status = 'failed'; p.reason = 'the agent no longer holds API access to this credential — nothing ran'; refused('api_not_granted'); return refusedSaid('api_not_granted', p.reason); }
     const was = { decidedAt: p.decidedAt, decidedBy: p.decidedBy }, shapesBefore = state.shapes.length;
     p.status = 'running'; p.decidedAt = now(); p.decidedBy = by;
     if (always && p.offersAlways) state.shapes.push({ id: `shape-${crypto.randomBytes(5).toString('hex')}`, cred: p.cred, principal: `${ctx.kind}:${ctx.id}`, principalName: ctx.name || null, groups: ctx.groups, ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : ctx.inheritedGroups && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...markOf(p.principal), shape: F.shapeOf(req), at: now(), by });   // the shape keeps the list's own mark
@@ -985,9 +1025,15 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     p.result = r.ok ? { status: r.status, headers: r.headers, json: r.json, text: r.text, binary: r.binary || false, bytes: r.bytes, truncated: r.truncated, ...(r.scopeSays ? { scopeSays: r.scopeSays } : {}) } : { code: r.code, error: r.error, ...(r.to ? { status: r.status || null, from: r.from, to: r.to, why: r.why, resubmit: r.resubmit === true } : {}) };
     // 重新提交 (B-fc37): the target the vendor pointed at, kept SERVER-side (its query may be signed) for resubmit()
     if (!r.ok && r.resubmit === true && kept.target) p.redirect = { status: r.status, ...kept.target };
-    audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req, status: r.status || null, bytes: r.bytes || 0, ms: r.ms || 0, verdict: r.ok ? 'approved' : r.withheld ? 'withheld' : 'refused', code: r.ok ? null : r.code, proposal: p.id, by, redirect: r.ok ? null : r.to ? { to: r.to, why: r.why } : null }));
+    const lid = crypto.randomBytes(6).toString('hex');
+    audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req, status: r.status || null, bytes: r.bytes || 0, ms: r.ms || 0, verdict: r.ok ? 'approved' : r.withheld ? 'withheld' : 'refused', code: r.ok ? null : r.code, proposal: p.id, by, redirect: r.ok ? null : r.to ? { to: r.to, why: r.why } : null }), { keep: true, id: lid });
     const landed = save({ act: true, deadline, lines: [p.cred] }); notifyOwner([p.id]);
-    return { ok: true, proposal: proposalView(p), ...(landed ? {} : { notOnDisk: true }), ...(linesLeft([p.cred]) ? LOG_OWED : {}) };   // B-574d: the call RAN — its outcome kept in memory and written again when not on disk
+    // G2 (主开发 r11562): the agent WAITING on this card learns its outcome with the owed word while its line is not on disk
+    const owedLine = linesLeft([p.cred]);
+    if (owedLine) owedRuns.set(p.id, { f: credDir(p.cred), lid });
+    // B-574d: the call RAN — its outcome kept in memory and written again when not on disk; G9: `notOnDisk` = THE RECORD left, the owed
+    // word = the LOG line left (each said as what it is)
+    return { ok: true, proposal: proposalView(p), ...(landed ? {} : { notOnDisk: true }), ...(owedLine ? LOG_OWED : {}) };
   }
   /** 重新提交 (B-fc37) — the user's door on an approved card whose run the vendor redirected to a target the fence did not
    *  clear (it would need the user, or is heavier than the call): that target becomes a NEW proposal — its own card,
@@ -1030,10 +1076,10 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     }
     const np = fileProposal({ ...ctx, groupsUnreadable: p.principal.groupsUnreadable === true }, p.cred, c, v.req, { cls, sensitive, note: p.note || null, why: 'resubmit', extra: { resubmitOf: p.id }, id: nid, bodyFile: nbf });   // the new record keeps the OLD list's mark (its groups were recorded then)
     p.resubmittedAs = np.id;
-    audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req: v.req, verdict: 'resubmitted', proposal: np.id, by }));
+    audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req: v.req, verdict: 'resubmitted', proposal: np.id, by }), { keep: true });
     const landed = save({ act: true, lines: [p.cred] }); notifyOwner([p.id, np.id]);
-    if (!landed) return notOnDisk('The new card was filed');
-    return { ok: true, proposal: proposalView(np) };
+    if (!landed) return notOnDisk('The new card was filed');   // G9: the record left (the log line's own word rides beside it below otherwise)
+    return { ok: true, proposal: proposalView(np), ...(linesLeft([p.cred]) ? owedOf('the new card was filed') : {}) };
   }
   /** r5931 M2: a Reject's MARK (status, who, why, its audit line) — nothing written yet: its caller lands it (one landing a press) */
   function markRejected(id, { reason = null, by = 'user' } = {}) {
@@ -1041,7 +1087,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (!p) return { ok: false, code: 'not-found', error: 'no such API proposal' };
     if (p.status !== 'pending') return { ok: false, code: 'not-pending', error: `this proposal is ${p.status} already` };
     p.status = 'rejected'; p.decidedAt = now(); p.decidedBy = by; p.reason = reason ? String(reason).slice(0, 500) : null;
-    audit(p.cred, F.auditLine({ at: now(), principal: p.principal, conv: p.conv, cred: p.cred, req: p.frozen, verdict: 'rejected', proposal: p.id, by }));   // r5729: the line names method, host, path, query keys — never a thaw (a whole body decoded) for it
+    audit(p.cred, F.auditLine({ at: now(), principal: p.principal, conv: p.conv, cred: p.cred, req: p.frozen, verdict: 'rejected', proposal: p.id, by }), { keep: by === 'user' });   // G5: a person's Reject is kept (a sweep's rides the pace); r5729: the line names method, host, path, query keys — never a thaw (a whole body decoded) for it
     return { ok: true, p };
   }
   function reject(id, { reason = null, by = 'user' } = {}) {
@@ -1053,8 +1099,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // withdrawn when the agent's conversation or access is gone) on a timer or an agent's broadcast: HANDED, like every machine-made write.
     // A restart before that ending lands reads the card pending again, and the next sweep ends it again (the release's rule)
     const landed = save({ act: by === 'user', lines: [p.cred] }); notifyOwner([p.id]);
-    if (!landed) return notOnDisk('The card was rejected');
-    return { ok: true, proposal: proposalView(p) };
+    if (!landed) return notOnDisk('The card was rejected');   // G9: THE RECORD was left; only the log line left is said by its own word
+    return { ok: true, proposal: proposalView(p), ...(by === 'user' && linesLeft([p.cred]) ? owedOf('the card was rejected') : {}) };
   }
   /** r5730 / r5731 (the owner's yes, r5735 — lane bl-proposals): ONE PRESS FOR MANY — a card of many's bulk press. WHAT RUNS IS WHAT
    *  WAS SHOWN: src/channel-api-group.js judgeCover over the records (each line still waiting, of the card's conversation and account,
@@ -1079,11 +1125,13 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       const id = j.run[i];
       if (i) await new Promise((res) => setImmediate(res));
       const r = await approve(id, { by, digest: shown.get(id) });
-      ran.push({ id, ok: !!(r && r.ok), ...(r && !r.ok ? { code: r.code || null } : {}), ...(r && r.notOnDisk ? { notOnDisk: true } : {}) });
+      ran.push({ id, ok: !!(r && r.ok), ...(r && !r.ok ? { code: r.code || null } : {}), ...(r && r.notOnDisk ? { notOnDisk: true } : {}), ...(r && r.logOwed ? { logOwed: r.logOwed, logOwedWhy: r.logOwedWhy } : {}) });
       if (!(r && r.ok)) notRun.push({ id, code: (r && r.code) || 'refused' });
-      if (r && (r.notOnDisk || STOPPERS.has(r.code))) { for (const rest of j.run.slice(i + 1)) notRun.push({ id: rest, code: 'press_stopped' }); break; }
+      // a flush that left the record OR a ring stops the press (G1/G10: a stalled ring costs one bound, the rest wait, said)
+      if (r && (r.notOnDisk || r.logOwed || STOPPERS.has(r.code))) { for (const rest of j.run.slice(i + 1)) notRun.push({ id: rest, code: 'press_stopped' }); break; }
     }
-    return { ok: true, ran, ...(notRun.length ? { notRun: notRunOf(notRun) } : {}), ...(ran.some((x) => x.notOnDisk) ? { notOnDisk: true } : {}), ...coverFacts(j) };
+    const owedRow = ran.find((x) => x.logOwed);   // G1 (主开发 r11562): the person's page reads the owed word on the press's answer
+    return { ok: true, ran, ...(notRun.length ? { notRun: notRunOf(notRun) } : {}), ...(ran.some((x) => x.notOnDisk) ? { notOnDisk: true } : {}), ...(owedRow ? { logOwed: owedRow.logOwed, logOwedWhy: owedRow.logOwedWhy } : {}), ...coverFacts(j) };
   }
   /** …and «Deny these n»: the lines drawn, under the same judge (a line that came after, or changed, is not denied by it). */
   function denyMany(press, { by = 'user', reason = null } = {}) {
@@ -1095,7 +1143,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const landed = marked.length ? save({ act: by === 'user', lines: marked.map((id) => state.proposals[id] && state.proposals[id].cred).filter(Boolean) }) : true;
     if (marked.length) notifyOwner(marked);
     const notRun = denied.filter((d) => !d.ok).map((d) => ({ id: d.id, code: d.code || 'refused' }));
-    return { ok: true, denied, ...(notRun.length ? { notRun: notRunOf(notRun) } : {}), ...(landed ? {} : { notOnDisk: true }), ...coverFacts(j) };
+    const owedDeny = by === 'user' && marked.length && linesLeft(marked.map((id) => state.proposals[id] && state.proposals[id].cred).filter(Boolean));
+    return { ok: true, denied, ...(notRun.length ? { notRun: notRunOf(notRun) } : {}), ...(landed ? {} : { notOnDisk: true }), ...(owedDeny ? owedOf('the cards were denied') : {}), ...coverFacts(j) };
   }
   /** r5730 / r5731 / r5809: «ALLOW <CLASS> FOR 1 HOUR» — the window opened through its ONE door (the engine's setApiWindow over the
    *  conversation's own entry; src/channel-api-window.js open: its end the earlier of the end the card SHOWED and one hour from the
@@ -1109,11 +1158,12 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const t0 = now();
     const w = await e.setApiWindow(cred, { kind: 'agent', id: conv }, (entry) => WIN.open(entry, cls, { now: t0, by, shown: press.until }), { by });
     if (!w || !w.ok) return { ok: false, code: (w && w.code) || 'window_refused', error: (w && w.error) || 'the hour was not opened — nothing ran' };
-    audit(cred, F.auditLine({ at: t0, principal: { kind: 'agent', id: conv }, conv, cred, req: { method: '', host: null, path: '', query: [] }, verdict: 'window', code: cls }));   // the hour opened: its class on the line (the window's end is in the grants audit)
+    audit(cred, F.auditLine({ at: t0, principal: { kind: 'agent', id: conv }, conv, cred, req: { method: '', host: null, path: '', query: [] }, verdict: 'window', code: cls }), { keep: by === 'user' });   // the hour opened: its class on the line (the window's end is in the grants audit)
     const r = await approveMany({ ...press, cls }, { by });
     // B-574d family 2: the hour's line is a person's decision — on disk before the answer, through the press's one landing (save)
     if (by === 'user') save({ act: true, lines: [cred] });
-    return { ...r, window: { cls, until: w.window.until }, ...(by === 'user' && linesLeft([cred]) ? LOG_OWED : {}) };
+    // G1 / G9 (主开发 r11562): a run's own owed word stands (it ran); else the hour's line left is said as what it is — never «it ran»
+    return { ...r, window: { cls, until: w.window.until }, ...(!r.logOwed && by === 'user' && linesLeft([cred]) ? owedOf('the hour was opened') : {}) };
   }
   /** …and its REVOKE (the API access dialog): the window taken away through the same door, at once. */
   async function closeWindow(cred, conv, cls, { by = 'user' } = {}) {
@@ -1160,7 +1210,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     save(); notifyOwner([]);
   });
   const close = () => { try { offShapeLift(); } catch { } hold.stop(); };
-  return { creds, docs, call, keptFileOf, apiOrphans, removeApiOrphans, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, pictureOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, auditWritten, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
+  return { creds, docs, call, keptFileOf, apiOrphans, removeApiOrphans, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, pictureOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, auditWritten, auditLost, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
 }
 
 module.exports = { create, AUDIT_RING_BYTES, TAIL_LINES, TAIL_BYTES };

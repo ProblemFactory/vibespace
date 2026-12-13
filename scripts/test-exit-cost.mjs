@@ -476,7 +476,7 @@ console.log('⑦ the cure — the readers\' SHOULDs');
   const fc = path.join(SCR, 'ring-refused.jsonl'); fs.writeFileSync(fc, 'x'.repeat(2000) + '\n');
   const refusing = new Proxy(fs, { get: (t, k) => (k === 'renameSync' ? () => { throw Object.assign(new Error('refused'), { code: 'EACCES' }); } : t[k]) });
   let thrown = null; try { writeJob({ file: fc, append: true, parts: [Buffer.from('new line\n')], rotateAt: 1000 }, refusing); } catch (e) { thrown = e; }
-  const WKr = compileAt('src/store-writer-worker.js', [["        try { fs.renameSync(m.file, m.file + '.1'); } catch {", "        { fs.renameSync(m.file, m.file + '.1'); } if (0) {"]]);
+  const WKr = compileAt('src/store-writer-worker.js', [["        try { fs.renameSync(m.file, m.rotateTo || m.file + '.1'); } catch {", "        { fs.renameSync(m.file, m.rotateTo || m.file + '.1'); } if (0) {"]]);
   let thrownC = null; try { WKr.writeJob({ file: fc, append: true, parts: [Buffer.from('control line\n')], rotateAt: 1000 }, refusing); } catch (e) { thrownC = e; }
   ok(!!(!thrown && fs.readFileSync(fc, 'utf8').endsWith('new line\n') && thrownC && thrownC.code === 'EACCES'), `a rotation's rename the storage refuses keeps the ring recording past its bound; CONTROL (RED): without the fallback the append fails (${thrownC && thrownC.code})`);
   // (d) generateKey reads the key fresh: the kept facts are dropped

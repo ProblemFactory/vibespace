@@ -753,8 +753,8 @@ console.log('⑪ B-574d family 2\'s train form (lane card-door-in-chat, 主开�
   };
   const s0 = await streamedHeld(ORCH);
   ok(s0.r !== 'held' && s0.r.ok === true && !!s0.r.kept && s0.held === 1 && !s0.onDisk && s0.own === 1, 'a streamed READ is answered at once (its file kept) while its line is HELD at the writer — the pace, never a wait; right after, the caller\'s own log shows it from the pending part', { r: s0.r === 'held' ? 'held' : s0.r.ok, held: s0.held, onDisk: s0.onDisk, own: s0.own });
-  const READWAIT11 = "    const owed = cls === 'write' && sentOf(r) && !(await lineLanded(ranFile)) ? LOG_OWED : null;";
-  const s1 = await streamedHeld(MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, READWAIT11, "    const owed = sentOf(r) && !(await lineLanded(ranFile)) ? LOG_OWED : null;   // MUTANT: a read waits too", 'stream-read-waits'), 'stream-read-waits'));
+  const READWAIT11 = "    const owed = awaited && !(await lineLanded(ranFile, { until: callAt + F.TIMEOUT_MS })) ? LOG_OWED : null;";
+  const s1 = await streamedHeld(MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, READWAIT11, "    const owed = sent && !(await lineLanded(ranFile, { until: callAt + F.TIMEOUT_MS })) ? LOG_OWED : null;   // MUTANT: a read waits too", 'stream-read-waits'), 'stream-read-waits'));
   ok(s1.r === 'held', 'RED CONTROL (a read that waits for its line, in a copy): the streamed read\'s answer is HELD while the storage does not answer', { r: s1.r === 'held' ? 'held' : 'answered' });
 }
 

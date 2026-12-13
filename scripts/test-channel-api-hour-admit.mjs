@@ -111,7 +111,7 @@ const failRun = async (Orch) => {
   ok(!!(a.status === 500 && t.some((x) => /^Sent under your hour, and the vendor answered 500: /.test(x)) && t.some((x) => /^Sent under your hour, but no answer came in time — it may have run: /.test(x)) && t.length === 2 && c.code === 'api_cred_expired'),
     '⑤ a call the vendor answered 500 and one that timed out (it may have run) are each SHOWN, saying it did not end well; one refused before anything was sent says nothing', t);
   const M5 = mutantCopies('api-hour-admit-m4', ROOT);
-  const OkOnly = M5.load('src/server/channel-api.js', anchored(fs.readFileSync(ORCHP, 'utf8'), '    if (underHour && sentOf(r)) {', '    if (underHour && r.ok && !(Number(r.status) >= 400)) {', 'the notice only when it ended well (the release)'), 'ok-only');
+  const OkOnly = M5.load('src/server/channel-api.js', anchored(fs.readFileSync(ORCHP, 'utf8'), '    if (underHour && sent) hourSaid(', '    if (underHour && r.ok && !(Number(r.status) >= 400)) hourSaid(', 'the notice only when it ended well (the release)'), 'ok-only');
   const red = await failRun(OkOnly);
   ok(red.Wd.notices.length === 0, 'RED ⑤ the notice only when the call ended well: the two calls that went out and did not end well are in the log alone', red.Wd.notices.map((n) => n.text));
 }

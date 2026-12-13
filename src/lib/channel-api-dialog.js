@@ -10,7 +10,7 @@ import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE f
 import { techFold } from './plain-words.js';
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { rowToPick, principalOfRow, exceptRemoved } from './principal-picker-model.js';   // lane grants-unify: «除了» — a stored row drawn, a pick written
-import { placeApiGroups, onApiCards } from './channel-api-card-view.js';
+import { placeApiGroups, onApiCards, sayLogOwed } from './channel-api-card-view.js';
 import * as G from '../channel-api-group.js';   // r5931 (d): a press refused whole, in the person's words by its code   // B-2198 part 2: the ONE card (chat · Outbox · For you · here)
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -80,6 +80,23 @@ export async function showApiAccessDialog(app, cred) {
       prev = r;
     }
   };
+  // G5 (主开发 r11562): the lines this account's log DROPPED since the hub started (the journal's bound, a storage that did not answer)
+  // — one line above the log, as a machine's Commands and Activity lists say theirs; none ⇒ no line
+  const lostWords = (lost) => {
+    const n = lost && Number(lost.total) > 0 ? Math.floor(Number(lost.total)) : 0;
+    if (!n) return '';
+    const at = when(Number(lost.lastAt) || 0, { seconds: true, words: true });
+    return n === 1 ? t('Since the hub started, this account’s API log dropped 1 line, at {when}: the storage did not write it in time — this log may miss it', { when: at })
+      : t('Since the hub started, this account’s API log dropped {n} lines, the last at {when}: the storage did not write them in time — this log may miss some', { n, when: at });
+  };
+  const paintLost = (lost) => {
+    const words = lostWords(lost);
+    let n = logEl.querySelector('.chan-api-loglost');
+    if (!words) { if (n) n.remove(); return; }
+    if (!n) { n = el('div', 'chan-api-lognote chan-api-loglost'); }
+    if (n.textContent !== words) n.textContent = words;
+    if (logEl.firstChild !== n) logEl.insertBefore(n, logEl.firstChild);
+  };
   const loadLog = () => {
     const cred = cur.id, seq = ++logSeq;
     if (logOf !== cred) { for (const r of [...logEl.querySelectorAll('.chan-api-logrow')]) r.remove(); logOf = cred; }
@@ -88,6 +105,7 @@ export async function showApiAccessDialog(app, cred) {
       if (seq !== logSeq) return;   // a newer read (another credential, a re-draw) owns the box
       if (!j || !Array.isArray(j.lines)) throw new Error(t('the answer holds no lines'));
       paintLog(j.lines);
+      paintLost(j.lost);
     }).catch((e) => {
       if (seq !== logSeq) return;
       for (const r of [...logEl.querySelectorAll('.chan-api-logrow')]) r.remove();
@@ -216,6 +234,7 @@ export async function showApiAccessDialog(app, cred) {
       if (!r || r.error) { const why = r && r.code === 'except_unnamed' ? t('This grant changed while the dialog was open — close it and open it again') : (r && r.error) || t('server unreachable'); showToast(why, { type: 'error' }); return why; }
       // r5982 (b): a save that ENDED a standing hour says so (taking access away ends the hour)
       for (const w of (r && Array.isArray(r.endedWindows) ? r.endedWindows : [])) showToast(t('This save ended the hour for {class} from {conversation} — taking access away ends it', { class: w.cls === 'large-body' ? t('large requests') : t('uploads'), conversation: endedName(w.conv) }), { type: 'warn' });
+      sayLogOwed(r);   // the follow, G1 (主开发 r11562): the access changed, its «granted» / «lowered» line not on disk yet — said, never a clean save
       close();
       return true;
     };
