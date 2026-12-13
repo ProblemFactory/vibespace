@@ -1,6 +1,7 @@
 # KB: Bug-fix invariants (incident essays)
 
 ## INDEX (one line per incident; essays below)
+- (2026-12-13) AN ANTIGRAVITY USAGE WINDOW STATED WITH NO RESET FIELD READ AS «NOT UNDERSTOOD» — a resting account never refreshed (agy 1.5.30, 主开发 r11691). 不变量 = a window wholly unused with no reset (the epoch, or NO field) has not started; a reset present and not a date stays unparsed
 
 **A new incident = its essay below + ONE line appended at the END of this list (≤ 300 chars, a head + `(kb-bugfix-invariants)`); CLAUDE.md gets a line only for a law or a routing-table change (lane claude-md-diet, B-23e7).**
 
@@ -11517,3 +11518,21 @@ INVARIANTS:
 - The decode's sentinel is a DOT: no double-byte encoding (GBK, GB18030, Big5, Shift-JIS) reads a byte below 0x30 as a trail byte.
 - fish, csh and tcsh are held by RULE MODELS of their word reading in scripts/test-remote-command.mjs, said as models: no test machine holds them.
 - Every line that calls one of the seven runners, calls the ssh argument builder, or names ssh or rsync as a program is a row of scripts/fixtures/remote-command-census.json (built, argv, none or debt); a line in that reach with no row is red; DEBT_SITES only falls.
+### lg-providers — HOTFIX: an Antigravity usage window that states NO reset field (主开发 r11691; one commit on the release f5ee5ca0f)
+- THE CAUSE (agy 1.5.30's own answer, measured by the coordinator; the stand-in capture committed as scripts/fixtures/antigravity-usage-1.5.30.json):
+  one group HALF in use — its five-hour bucket not started is stated with four fields only (id, name, window, remaining_fraction exactly 1): NO
+  reset_time field at all and no description; the same group's weekly bucket in use. The judge (src/harnesses/antigravity-usage.js) read a reset
+  that is not a string as no date → the whole answer null → «not understood», so every read of an account with one idle window wrote nothing
+  (the row's number stood still from 2026-12-08). r5799's law covered the epoch (1.5.19's form), not a field left out.
+- THE LAW (r5799 law 1 made whole): a window the vendor states as wholly unused (remaining exactly 1) with no reset stated has not started,
+  whether «no reset» is the epoch or NO FIELD AT ALL (absent, or null): nothing used, its reset unknown (resetsAt null), never costing the account
+  its other windows. Still never guessed: no reset beside a fraction below one; a reset field present and not a date (an empty string, a number,
+  an object); a reset before the epoch; a fraction outside its bounds; a window code no capture shows.
+- WHAT A PERSON SEES for the idle window: what r5799 already draws for a window not started — 0 % with no countdown, its tooltip «… · not started —
+  no reset yet»; the account's other windows as stated; the «not understood» mark cleared by the first reading, the automatic reads resumed.
+- BESIDE IT (S1): scripts/agy-usage-capture.mjs (run by hand) took an account's spawn env through creds.spawnEnv, which SEEDS the account's home
+  from the CALLER's home: run under another home it would unlink every link of that account's home the caller lacked. THE CAPTURE READS, IT NEVER
+  SEEDS: src/harnesses/antigravity.js captureEnvOf(dir) — the spawn env without the seeding step, refused by name (no-login-folder) where the
+  account's login folder is absent.
+- Gates: test-antigravity-usage ⑧c (the 1.5.30 capture a reading, the idle window, the variants, null beside exactly 1, the door's road — each with
+  its red at the release's judge) and ⑧d (no link moves; RED the seeding spawnEnv unlinks it).

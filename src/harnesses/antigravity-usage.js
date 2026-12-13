@@ -32,6 +32,12 @@
 // wholly unused with no reset HAS NOT STARTED — it reads as nothing used, its reset unknown (resetsAt null: quota-model's
 // state 'unknown'), and it never costs the account its other windows. Everything else stays unparsed, never guessed: the epoch
 // beside a fraction below one, a reset before the epoch, a fraction outside its bounds, a window code no capture shows.
+// THE THIRD CAPTURE (agy 1.5.30, 主开发 r11691 — a resting account's usage read as «not understood» from 2026-12-08; scripts/
+// fixtures/antigravity-usage-1.5.30.json, stand-in values in the earlier captures' style): the same shape, but ONE GROUP HALF IN
+// USE — its five-hour bucket not started is stated with four fields only (id, name, window, remaining_fraction exactly 1): NO
+// reset_time field at all and no description, its weekly bucket in use. THE LAW (r5799 law 1 made whole): a window wholly unused
+// with no reset stated — the epoch, OR NO FIELD AT ALL (absent, or null) — has not started. Still never guessed: no reset beside a
+// fraction below one, a reset field that is present and is not a date (an empty string, a number, an object).
 const QM = require('../quota-model.js');
 
 /** The reading command (the CLI answers it itself; stdin must be a closed PIPE — a character device makes an
@@ -45,7 +51,7 @@ const isStr = (v) => typeof v === 'string' && v.length > 0;
 
 /** `usage-groups` (agy 1.4.3): the envelope → a typed LimitSet (src/quota-model.js) — one limit per group (scope
  *  'model': the group's models share it), one window per bucket (usedPct = 100 × (1 − remaining_fraction), resetsAt =
- *  reset_time; a window not started — wholly unused at the epoch — resetsAt null), source 'cli-usage'; agy's own names ride `extra.windowNames` ("<group>/<kind>" → the bucket's name) so
+ *  reset_time; a window not started — wholly unused with no reset stated: the epoch, or no field — resetsAt null), source 'cli-usage'; agy's own names ride `extra.windowNames` ("<group>/<kind>" → the bucket's name) so
  *  the card says them as agy does. null = not this shape (the judge then says 'unparsed'). */
 function readingOfUsageGroups(env, { measuredAt = null } = {}) {
   const cmd = env && typeof env.command === 'object' && env.command ? env.command : null;
@@ -61,8 +67,9 @@ function readingOfUsageGroups(env, { measuredAt = null } = {}) {
       const kind = Object.prototype.hasOwnProperty.call(WINDOW_KINDS, b.window) ? WINDOW_KINDS[b.window] : null;
       const rf = b.remaining_fraction;
       const reset = isStr(b.reset_time) ? Date.parse(b.reset_time) : NaN;
-      const notStarted = rf === 1 && reset === 0;   // r5799 law 1: wholly unused, its reset the epoch — a window not started
-      if (!kind || kinds.has(kind) || typeof rf !== 'number' || !Number.isFinite(rf) || rf < 0 || rf > 1 || !Number.isFinite(reset) || (reset <= 0 && !notStarted)) return null;
+      const noReset = !Object.prototype.hasOwnProperty.call(b, 'reset_time') || b.reset_time === null;   // r11691: NO reset field at all (absent, or null) — a present field that is not a date stays not understood
+      const notStarted = rf === 1 && (reset === 0 || noReset);   // r5799 law 1 made whole (r11691): wholly unused with no reset stated — the epoch or no field — a window not started
+      if (!kind || kinds.has(kind) || typeof rf !== 'number' || !Number.isFinite(rf) || rf < 0 || rf > 1 || (!Number.isFinite(reset) && !notStarted) || (reset <= 0 && !notStarted)) return null;
       kinds.add(kind);
       windows.push(QM.makeWindow({ kind, usedPct: Math.round((1 - rf) * 10000) / 100, resetsAt: notStarted ? null : Math.floor(reset / 1000), measuredAt: at }));
       windowNames[`${g.name}/${kind}`] = b.name;

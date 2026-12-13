@@ -28,7 +28,9 @@ const env = { ...process.env };
 for (const k of H.creds.keyEnvVars) delete env[k]; // an ambient key would answer for ANOTHER login (the agent door's rule)
 if (account) {
   if (!fs.existsSync(path.join(account, H.ACCOUNT_MARK))) { console.error(`${account} is not an Antigravity account root (no ${H.ACCOUNT_MARK})`); process.exit(1); }
-  Object.assign(env, H.creds.spawnEnv(account));
+  // 主开发 r11691 S1: THE CAPTURE READS, IT NEVER SEEDS — the account's spawn env as the hub keeps the home (spawnEnv would seed it from
+  // THIS caller's home and unlink what that home lacks); refused by name where its login folder is absent
+  try { Object.assign(env, H.captureEnvOf(account)); } catch (e) { console.error(e && e.message ? e.message : String(e)); process.exit(1); }
 }
 let version = null;
 try { version = String(execFileSync(agy, ['--version'], { env, timeout: 10000 })).trim(); } catch { version = null; }

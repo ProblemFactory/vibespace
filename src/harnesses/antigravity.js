@@ -176,6 +176,14 @@ function parseAgyAuthDir(dir, rd = null) {   // rd: the accounts list's kept sna
 const shq = (v) => "'" + String(v).replace(/'/g, "'\\''") + "'";
 /** The spawn env of an account: its root as HOME and the bus disabled (the login is the root's file). */
 const spawnEnvOf = (dir) => ({ HOME: dir, DBUS_SESSION_BUS_ADDRESS: 'disabled:' });
+/** 主开发 r11691 S1 — THE CAPTURE READS, IT NEVER SEEDS: a named account's spawn environment for scripts/agy-usage-capture.mjs (run by hand)
+ *  WITHOUT the seeding step — the home as the hub keeps it (the seed reads the CALLER's home: run under another home it would unlink every
+ *  link of the account's home that home lacks). Refused by name where the account's login folder is absent. */
+function captureEnvOf(dir) {
+  const login = path.join(dir, path.dirname(TOKEN_REL));
+  if (!fs.existsSync(login)) throw Object.assign(new Error(`${dir} has no Antigravity login folder (${path.dirname(TOKEN_REL)}) — not captured`), { code: 'no-login-folder' });
+  return spawnEnvOf(dir);
+}
 
 /** THE QUOTA CONTRACT (lane antigravity-card-fixes): NULL_QUOTA's honest nothing — NO probe rung (`'cli-usage'` would arm claude's auto-cli TIMER, src/server/auto-cli-loop.js,
  *  and spawn `claude -p /usage` on these accounts) — plus `onDemand`: the usage command agy answers without a turn,
@@ -372,6 +380,7 @@ module.exports.AGY_QUOTA = AGY_QUOTA;
 module.exports.AGY_SLASH_COMMANDS = AGY_SLASH_COMMANDS;   // the commands agy answers itself — the wrapper keeps exactly these out of its stream
 module.exports.AGY_CONTEXT_WINDOWS = AGY_CONTEXT_WINDOWS;
 module.exports.TOKEN_REL = TOKEN_REL;
+module.exports.captureEnvOf = captureEnvOf;   // r11691 S1: the by-hand capture's env — read, never seeded
 module.exports.ACCOUNT_MARK = ACCOUNT_MARK;
 module.exports.seedHomeRoot = seedHomeRoot;
 module.exports.parseAgyAuthDir = parseAgyAuthDir;

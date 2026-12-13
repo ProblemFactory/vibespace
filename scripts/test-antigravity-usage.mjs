@@ -27,12 +27,18 @@
 //      is told the same (law 2); the account's read record keeps the mark and its row says why its number is old (law 3).
 //      REDS (in ⑦): the release's parser (the capture → null), a parser reading ANY fraction at the epoch, the release's door
 //      (three reads), a door that keeps no mark, a door that never clears it, a door that stops a person's press too;
+//   ⑧c agy 1.5.30 (主开发 r11691 — a resting account read as «not understood» from 2026-12-08; scripts/fixtures/
+//      antigravity-usage-1.5.30.json): a group HALF in use whose idle five-hour bucket states NO reset field at all reads as a window
+//      not started; no reset beside a fraction below one, a reset present and not a date stay unparsed; null beside exactly 1 is a
+//      reading; the door's road: a press answered in that shape writes the reading, clears the mark and lifts the stop. REDS (in ⑦):
+//      the release's judge (the capture → unparsed; at the door the mark and the stop stand)
 //   ⑧b THE FOLLOW (主开发 r5868): a reading understood LIFTS the «not understood» stop (never a turn's); EVERY CAUSE the door names
 //      (the program not found, a start that failed, no answer in time, no answer, an error, signed out, a turn, a write refused)
 //      is kept on the record and said in its own words beside the age, and a failed press says the same words; a mark whose
 //      write failed is taken back. REDS (in ⑦): a door that lifts nothing, one that lifts a turn's stop too, one that names no
 //      timeout, a record that keeps a mark its write lost.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -265,7 +271,6 @@ function captureLegs(Mod) {
     'a reset BEFORE the epoch, wholly unused': (e) => { bk(e, 1, 0).reset_time = '1969-12-31T23:59:59Z'; },
     'a fraction outside its bounds beside the epoch (1.2)': (e) => { bk(e, 1, 1).remaining_fraction = 1.2; },
     'a window code no capture shows, beside the epoch (daily)': (e) => { bk(e, 1, 0).window = 'daily'; },
-    'the unused bucket with no reset_time at all': (e) => { delete bk(e, 1, 1).reset_time; },
   };
   const verdicts = Object.entries(breaks).map(([k, f]) => { const e = clone(FIX2.envelope); f(e); return [k, judge(Mod, e, AT2).verdict]; });
   leg(`…EVERYTHING ELSE STAYS UNPARSED: each of ${verdicts.length} variants of the unused group leaves the answer unparsed`, verdicts.every(([, v]) => v === 'unparsed'), verdicts.filter(([, v]) => v !== 'unparsed').map(([k, v]) => `${k} → ${v}`).join('; '));
@@ -277,12 +282,76 @@ for (const r of captureLegs(U)) ok(r.name, verdictOf(r.pass), r.detail);
   ok('the 1.5.19 fixture is the signed-in capture, scrubbed: version, argv, no e-mail, no token-length string, no turn; the unused buckets as the CLI stated them', gateOf(/signed-in capture/.test(FIX2.provenance)) && FIX2.version === '1.5.19' && JSON.stringify(FIX2.argv) === JSON.stringify(U.USAGE_ARGV) && !/@/.test(raw) && !/[A-Za-z0-9_-]{40,}/.test(raw) && U.turnSigns(FIX2.envelope).length === 0 && verdictOf(FIX2.envelope.command.data.groups[1].buckets.every((b) => b.remaining_fraction === 1 && b.reset_time === '1970-01-01T00:00:00Z' && !('description' in b))));
 }
 
+// ── ⑧c agy 1.5.30: A GROUP HALF IN USE — its idle window states NO reset field at all (主开发 r11691) ──────────────
+console.log('⑧c agy 1.5.30: a window wholly unused with NO reset field has not started; a reset field present and not a date stays not understood');
+const FIX3_REL = 'scripts/fixtures/antigravity-usage-1.5.30.json';
+const FIX3 = JSON.parse(read(FIX3_REL));
+const AT3 = Date.parse(FIX3.capturedAt);
+function capture3Legs(Mod) {
+  const out = [];
+  const leg = (name, pass, detail) => { if (typeof name !== 'string' || !name) throw new TypeError(`leg(name, pass): the name first (${typeof name})`); out.push({ name, pass: !!pass, detail }); };
+  const j = judge(Mod, FIX3.envelope, AT3);
+  leg('THE 1.5.30 CAPTURE is a READING of two limits — on the release it was unparsed, so a resting account was never read', j.verdict === 'reading' && j.shape === 'usage-groups' && !!j.reading && j.reading.limits.length === 2, `${j.verdict} ${j.why || ''}`);
+  const set = j.reading;
+  const w = (l, k) => set && set.limits.find((x) => x.limitId === l)?.windows.find((x) => x.kind === k);
+  const g7 = w('Gemini Models', '7d'), g5 = w('Gemini Models', '5h'), c7 = w('Claude and GPT models', '7d'), c5 = w('Claude and GPT models', '5h');
+  leg('…THE IDLE FIVE-HOUR WINDOW (four fields: remaining 1, NO reset_time, no description): nothing used, reset UNKNOWN (resetsAt null, state unknown)', !!c5 && c5.usedPct === 0 && c5.resetsAt === null && c5.state === 'unknown' && c5.measuredAt === AT3, JSON.stringify(c5));
+  leg('…the other three windows as stated: its group\'s weekly 10 % used (reset 2030-01-08), the other group 25 % and 50 % used, each with its reset', c7?.usedPct === 10 && c7.resetsAt === Date.parse('2030-01-08T00:00:00Z') / 1000 && g7?.usedPct === 25 && g5?.usedPct === 50 && g5.resetsAt === Date.parse('2030-01-01T05:00:00Z') / 1000, JSON.stringify({ c7, g7, g5 }));
+  const bk = (e, gi, bi) => e.command.data.groups[gi].buckets[bi];
+  const v = (f) => { const e = clone(FIX3.envelope); f(e); return judge(Mod, e, AT3).verdict; };
+  const stays = {
+    'no reset beside a fraction below one (the weekly bucket in use, its reset_time removed)': (e) => { delete bk(e, 1, 0).reset_time; },
+    'a reset present and EMPTY beside exactly 1': (e) => { bk(e, 1, 1).reset_time = ''; },
+    'a reset present as a NUMBER beside exactly 1': (e) => { bk(e, 1, 1).reset_time = 0; },
+    'a reset present as an OBJECT beside exactly 1': (e) => { bk(e, 1, 1).reset_time = {}; },
+  };
+  const verdicts = Object.entries(stays).map(([k, f]) => [k, v(f)]);
+  leg(`…STILL NEVER GUESSED: each of ${verdicts.length} variants stays unparsed`, verdicts.every(([, x]) => x === 'unparsed'), verdicts.filter(([, x]) => x !== 'unparsed').map(([k, x]) => `${k} → ${x}`).join('; '));
+  leg('…a reset stated as NULL beside exactly 1 reads as not started too (a reading)', v((e) => { bk(e, 1, 1).reset_time = null; }) === 'reading');
+  return out;
+}
+for (const r of capture3Legs(U)) ok(r.name, verdictOf(r.pass), r.detail);
+{
+  const raw = read(FIX3_REL);
+  const idle = FIX3.envelope.command.data.groups[1].buckets[1];
+  ok('the 1.5.30 fixture: version, argv, no e-mail, no token-length string, no turn; the idle bucket exactly as the CLI stated it (four fields, no reset_time)', FIX3.version === '1.5.30' && JSON.stringify(FIX3.argv) === JSON.stringify(U.USAGE_ARGV) && !/@/.test(raw) && !/[A-Za-z0-9_-]{40,}/.test(raw) && U.turnSigns(FIX3.envelope).length === 0 && verdictOf(JSON.stringify(Object.keys(idle).sort()) === JSON.stringify(['id', 'name', 'remaining_fraction', 'window']) && idle.remaining_fraction === 1));
+}
+
+// ── ⑧d THE CAPTURE READS, IT NEVER SEEDS (主开发 r11691 S1) ──────────────
+console.log('⑧d the by-hand capture reads an account\'s home as the hub keeps it — no link of it moves under another caller\'s home');
+{
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-capture-env-'));
+  const acctDir = path.join(root, 'acct'), caller = path.join(root, 'caller-home'), machineSkills = path.join(root, 'machine-skills');
+  const cliDir = path.join(acctDir, path.dirname(AGY.TOKEN_REL));
+  for (const d of [cliDir, caller, machineSkills]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(acctDir, AGY.ACCOUNT_MARK), 'An Antigravity account home kept by VibeSpace.\n');
+  const link = path.join(cliDir, 'skills');
+  fs.symlinkSync(machineSkills, link);   // the account's link, made when its home was seeded on the hub's own machine
+  const linkNow = () => { try { return fs.lstatSync(link).isSymbolicLink() ? fs.readlinkSync(link) : 'not a link'; } catch { return null; } };
+  const homeWas = process.env.HOME;
+  let env = null, refused = null, redAfter = null;
+  try {
+    process.env.HOME = caller;   // the capture run by hand under ANOTHER home (a stand-in, another user, a service's env): it lacks the link
+    env = AGY.captureEnvOf(acctDir);
+    const after = linkNow();
+    try { AGY.captureEnvOf(path.join(root, 'no-login')); } catch (e) { refused = e && e.code; }
+    ok('S1: the capture\'s env is the account\'s own (HOME its root, no session bus) and NO link of its home moved under a caller\'s home that lacks it', gateOf(env && env.HOME === acctDir && env.DBUS_SESSION_BUS_ADDRESS === 'disabled:') && verdictOf(after === machineSkills), JSON.stringify({ env, after }));
+    ok('…an account root with no login folder is refused by name (no-login-folder), nothing made', refused === 'no-login-folder' && !fs.existsSync(path.join(root, 'no-login')));
+    AGY.creds.spawnEnv(acctDir);   // RED — the release's road (the capture called spawnEnv, which seeds from the caller's home)
+    redAfter = linkNow();
+    ok(`RED (the release's capture — spawnEnv seeds from the caller's home): the account's link UNLINKED (${redAfter})`, redAfter === null);
+  } finally { if (homeWas === undefined) delete process.env.HOME; else process.env.HOME = homeWas; try { fs.rmSync(root, { recursive: true, force: true }); } catch { } }
+  ok('…the capture script takes that env, never the seeding one', verdictOf(read('scripts/agy-usage-capture.mjs').includes('Object.assign(env, H.captureEnvOf(account))') && !read('scripts/agy-usage-capture.mjs').includes('H.creds.spawnEnv(account)')));
+}
+
 // law 2 + law 3 over a door module: the CLI an in-process stand-in (no spawn), the count's writer the store writer's two verbs
 const UNREAD_ANSWERS = {
   unread: { code: 0, out: JSON.stringify({ conversation_id: '', status: 'SUCCESS', response: 'stand-in', duration_seconds: 0, num_turns: 0, usage: { input_tokens: 0, output_tokens: 0 } }) + '\n' },
   capture2: { code: 0, out: JSON.stringify(FIX2.envelope) + '\n' },
+  capture3: { code: 0, out: JSON.stringify(FIX3.envelope) + '\n' },
 };
-async function unreadLegs(DoorMod, tag) {
+/** `cap` = the answer that is understood (its capture's version `ver`); `judgeWith` = a parser module the door judges with (a red's copy) */
+async function unreadLegs(DoorMod, tag, { cap = 'capture2', ver = '1.5.19', judgeWith = null } = {}) {
   const out = [];
   const leg = (name, pass, detail) => { if (typeof name !== 'string' || !name) throw new TypeError(`leg(name, pass): the name first (${typeof name})`); out.push({ name, pass: !!pass, detail }); };
   const a2 = am.createHomeSubscription('antigravity', { name: `Unused group ${tag}` });
@@ -298,7 +367,8 @@ async function unreadLegs(DoorMod, tag) {
     return c;
   };
   const writer = { dirty(f, o) { owed.set(f, o); }, durable(f) { const o = owed.get(f); if (!o) return Promise.resolve(false); fs.writeFileSync(f, o.produce()); return Promise.resolve(true); } };
-  const mk = () => DoorMod.createCliUsageDoor({ accounts: am, harnessOf: (id) => harnesses.get(id), cacheDir: CACHE,
+  const harnessFor = (id) => { const h = harnesses.get(id); return judgeWith && h ? { ...h, quota: { ...h.quota, onDemand: { ...h.quota.onDemand, judge: (a) => judgeWith.judgeUsageAnswer(a) } } } : h; };
+  const mk = () => DoorMod.createCliUsageDoor({ accounts: am, harnessOf: harnessFor, cacheDir: CACHE,
     cliCmds: { check: async (be, o) => (be === 'antigravity' && o && o.force === true ? STUB : null) },
     agentEnv: () => ({ PATH: process.env.PATH }), setting: (k) => (k === 'antigravity.autoUsageReads' ? 'on' : 'manual'),
     spawnImpl: fakeSpawn, now: () => clock.t, mono: () => clock.m, log: (l) => logs.push(l), countWriter: writer });
@@ -319,12 +389,12 @@ async function unreadLegs(DoorMod, tag) {
   leg('LAW 3: the account\'s read record keeps the FIRST answer not understood (unreadAt) — and /api/usage serves the row with it', rec.unreadAt === firstAt && row && row.reads.unreadAt === firstAt, JSON.stringify({ rec, row }));
   DR._forget();
   leg('…on disk: a hub restart\'s reader says the same (the store writer wrote it)', DR.todayOf(DR.readDoorReads(CACHE, a2.id), clock.t).unreadAt === firstAt);
-  mode = 'capture2'; step();
+  mode = cap; step();
   const p2 = await door.read(a2.id, { person: true });
   const rec2 = DR.todayOf(DR.readDoorReads(CACHE, a2.id), clock.t);
   step(); const r4 = await door.read(a2.id, { afterTurn: true });
   const resumed = logs.filter((l) => l.includes(a2.id) && /the automatic reads of this account resume/.test(l)).length;
-  leg('…a press answered in the 1.5.19 shape writes the reading, CLEARS the mark and LIFTS the «not understood» stop (r5868 (1)): the next after-turn read RUNS, said once', p2.ok === true && p2.limits === 2 && rec2.unreadAt === null && r4.ok === true && mine() === 4 && resumed === 1 && door.stoppedWhy(a2.id) === null && door.stopSaid(a2.id) === false, JSON.stringify({ p2, rec2, r4: r4.code, resumed }));
+  leg(`…a press answered in the ${ver} shape writes the reading, CLEARS the mark and LIFTS the «not understood» stop (r5868 (1)): the next after-turn read RUNS, said once`, p2.ok === true && p2.limits === 2 && rec2.unreadAt === null && r4.ok === true && mine() === 4 && resumed === 1 && door.stoppedWhy(a2.id) === null && door.stopSaid(a2.id) === false, JSON.stringify({ p2, rec2, r4: r4.code, resumed }));
   const door2 = mk();   // a new hub life
   step(); const r5 = await door2.read(a2.id, { afterTurn: true });
   leg('…after a restart (a new door) the automatic read runs too', r5.ok === true && mine() === 5, JSON.stringify(r5));
@@ -334,6 +404,7 @@ const { EventEmitter } = await import('node:events');
 const DR = require(path.join(REPO, 'src/door-reads.js'));
 const W = require(path.join(REPO, 'src/usage-cache-write.js'));
 for (const r of await unreadLegs(DOOR, 'real')) ok(r.name, verdictOf(r.pass), r.detail);
+for (const r of await unreadLegs(DOOR, 'real-1530', { cap: 'capture3', ver: '1.5.30' })) ok(r.name, verdictOf(r.pass), r.detail);   // r11691: the r5868 leg's twin in the 1.5.30 shape
 {
   // THE ROW'S WORDS (law 3): the reading the door wrote, a later answer not understood — the cell says so beside the age
   const c = W.readCacheObject(CACHE, acct.id);
@@ -477,13 +548,19 @@ console.log('⑦ negative controls (patched copies outside the tree)');
   const redP = (await doorLegs(noPace)).filter((r) => !r.pass).map((r) => r.name);
   ok(`control no-pace (every press runs agy): the "inside the minute" leg is RED (${redP.length} red)`, verdictOf(redP.some((n) => /inside the minute/.test(n))), redP.join(' | ').slice(0, 300));
   // ⑧'s reds (主开发 r5799): the release's parser; a parser reading ANY fraction at the epoch; the release's door; a door with no mark
-  const NS_FIND = "      const notStarted = rf === 1 && reset === 0;";
+  const NS_FIND = "      const notStarted = rf === 1 && (reset === 0 || noReset);";
   const relParser = M.load('src/harnesses/antigravity-usage.js', editAnchor(PSRC, "(reset <= 0 && !notStarted)", "reset <= 0", "src/harnesses/antigravity-usage.js"), 'release-parser');
   const redR = captureLegs(relParser).filter((r) => !r.pass).map((r) => r.name);
   ok(`control release-parser (a reset at the epoch refused, as on 6b620ab1f): THE 1.5.19 CAPTURE leg is RED — the parser answers null (${redR.length} red)`, gateOf(redR.some((n) => /^THE 1\.5\.19 CAPTURE/.test(n))) && relParser.readingOfUsageGroups(FIX2.envelope, { measuredAt: AT2 }) === null, redR.join(' | ').slice(0, 300));
-  const loose = M.load('src/harnesses/antigravity-usage.js', editAnchor(PSRC, NS_FIND, "      const notStarted = reset === 0;", "src/harnesses/antigravity-usage.js"), 'epoch-any-fraction');
+  const loose = M.load('src/harnesses/antigravity-usage.js', editAnchor(PSRC, NS_FIND, "      const notStarted = reset === 0 || noReset;", "src/harnesses/antigravity-usage.js"), 'epoch-any-fraction');
   const redL = captureLegs(loose).filter((r) => !r.pass);
   ok(`control epoch-any-fraction (the epoch read as «not started» beside a used fraction): the STAYS UNPARSED leg is RED (${redL.length} red)`, verdictOf(redL.some((r) => /EVERYTHING ELSE STAYS UNPARSED/.test(r.name) && /0\.6\) → reading/.test(r.detail || ''))), redL.map((r) => r.detail).join(' | ').slice(0, 300));
+  // ⑧c's reds (主开发 r11691): the release's judge — a window with NO reset field never «not started» — over the capture and at the door
+  const rel1530 = M.load('src/harnesses/antigravity-usage.js', editAnchor(PSRC, NS_FIND, "      const notStarted = rf === 1 && reset === 0;", "src/harnesses/antigravity-usage.js"), 'release-no-reset-field');
+  const red3 = capture3Legs(rel1530).filter((r) => !r.pass).map((r) => r.name);
+  ok(`control release-no-reset-field (no reset field read as not understood, as at f5ee5ca0f): THE 1.5.30 CAPTURE leg is RED — unparsed (${red3.length} red)`, verdictOf(red3.some((n) => /^THE 1\.5\.30 CAPTURE/.test(n))), red3.join(' | ').slice(0, 300));
+  const red3d = (await unreadLegs(DOOR, 'release-1530', { cap: 'capture3', ver: '1.5.30', judgeWith: rel1530 })).filter((r) => !r.pass).map((r) => r.name);
+  ok(`control release-no-reset-field at the door: a press answered in the 1.5.30 shape writes nothing, the mark and the stop stand — the CLEARS leg is RED (${red3d.length} red)`, verdictOf(red3d.some((n) => /1\.5\.30 shape writes the reading, CLEARS the mark/.test(n))), red3d.join(' | ').slice(0, 300));
   const relDoor = M.load('src/server/cli-usage-door.js', editAnchor(DSRC, "    if (j.verdict === 'unparsed') {", "    if (false && j.verdict === 'unparsed') {", "src/server/cli-usage-door.js"), 'release-door');
   const redD = (await unreadLegs(relDoor, 'release-door')).filter((r) => !r.pass);
   ok(`control release-door (an answer not understood stops nothing, as on 6b620ab1f): the LAW 2 leg is RED — three reads (${redD.length} red)`, verdictOf(redD.some((r) => /^LAW 2/.test(r.name) && /"runs":3/.test(r.detail || ''))), redD.map((r) => r.detail).join(' | ').slice(0, 300));
