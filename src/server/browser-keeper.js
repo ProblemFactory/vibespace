@@ -6090,6 +6090,21 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     }
     return r;
   }
+  /** B-23e3 unit (a) (主开发 r9690 / r9705; r9787: THE ARM's END) — LIFTED as THE ONE WAIT by B-f1b5 (主开发 r11590 / r11594): is THIS tab
+   *  ready to be sent to its address? The dialog watch's arm (whenArmed, through the watch the keeper already holds) AND, where the
+   *  profile has a planned place, the location hold's «place set» (whenPlaced), both read only, both under ONE bound (the hold's own,
+   *  GH.BOUND_MS). Read by the keeper's own door (openOwnTab) and by the hub's proxy for every tab the driver makes or sends to a listed
+   *  site (setPlaceGate below). → {armed, paired?, placed (true | false | null: no place held), ms, why?, placeWhy?} */
+  async function readyFor(profileId, targetId, { ms = GH.BOUND_MS } = {}) {
+    const t0 = now(), bound = ms, g = geo(), pid = String(profileId || ''), id = String(targetId || '');
+    const [arm, place] = await Promise.all([
+      paintWatch && typeof paintWatch.whenArmed === 'function' ? Promise.resolve(paintWatch.whenArmed(pid, id, { ms: bound })).catch((e) => ({ armed: false, why: `the watch did not answer (${String(e && e.message).slice(0, 80)})` })) : Promise.resolve({ armed: false, why: 'not watched' }),
+      g && typeof g.whenPlaced === 'function' ? Promise.resolve(g.whenPlaced(pid, id, { ms: bound })).catch((e) => ({ placed: false, why: `the hold did not answer (${String(e && e.message).slice(0, 80)})` })) : Promise.resolve({ placed: null, why: 'no place held' }),
+    ]);
+    return { armed: !!(arm && arm.armed), ...(arm && arm.armed && arm.paired != null ? { paired: !!arm.paired } : {}), placed: place ? place.placed : null, ms: now() - t0, ...(arm && !arm.armed ? { why: arm.why } : {}), ...(place && place.placed === false ? { placeWhy: place.why } : {}) };
+  }
+  /** B-f1b5: does this profile's planned place list ANY site (the place given to listed sites — a tab without it is refused there)? */
+  const placeListsSites = (p) => { const plan = p ? geoPlanFor(p) : null; return !!(plan && plan.kind === 'place' && Array.isArray(plan.sites) && plan.sites.length); };
   function openOwnTabMarked(p, holderKey, o = {}) { return keeperMakes(p && p.id, () => openOwnTab(p, holderKey, o)); } // every caller outside the body goes through the mark
   async function openOwnTab(p, holderKey, { url = '', ns = null, opts = {}, pin = [], fallback = true, json = false, timeout = 30000, _again = false, birth = '' } = {}) {
     const rec = p ? reg.browsers[p.id] : null;
@@ -6191,18 +6206,24 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         if (url) {
           // B-23e3 unit (a) (主开发 r9690 / r9705; r9787: THE ARM's END — after the reach, the authenticator's pairing and the pending
           // list, never the «armed» flag alone): THE TAB IS SENT TO ITS ADDRESS ONLY AFTER THE DIALOG WATCH HAS ARMED IT and, where the
-          // profile has a planned place, after the location hold has SET it — both under ONE bound (the hold's own); at the bound it is
-          // sent all the same and SAID (never left unsent, never silently unwatched). The tab is the keeper's own empty one (made above),
+          // profile has a planned place, after the location hold has SET it — both under ONE bound (the hold's own; readyFor, B-f1b5's ONE
+          // wait); at the bound it is sent all the same and SAID (never silently unwatched) — but a PLACE not set where the profile's
+          // place lists sites is refused by name (B-f1b5, below). The tab is the keeper's own empty one (made above),
           // so the address's document is born watched (row 2776: armed 13 / 34 ms after the birth, seen, one record). The watch is the one
           // the keeper already holds (setPaintWatch); the place is the keeper's own hold (geo()); both answers are read only
-          const t0 = now(), bound = GH.BOUND_MS, g = geo();
-          const [arm, place] = await Promise.all([
-            paintWatch && typeof paintWatch.whenArmed === 'function' ? Promise.resolve(paintWatch.whenArmed(p.id, id, { ms: bound })).catch((e) => ({ armed: false, why: `the watch did not answer (${String(e && e.message).slice(0, 80)})` })) : Promise.resolve({ armed: false, why: 'not watched' }),
-            g && typeof g.whenPlaced === 'function' ? Promise.resolve(g.whenPlaced(p.id, id, { ms: bound })).catch((e) => ({ placed: false, why: `the hold did not answer (${String(e && e.message).slice(0, 80)})` })) : Promise.resolve({ placed: null, why: 'no place held' }),
-          ]);
-          ready = { armed: !!(arm && arm.armed), ...(arm && arm.armed && arm.paired != null ? { paired: !!arm.paired } : {}), placed: place ? place.placed : null, ms: now() - t0, ...(arm && !arm.armed ? { why: arm.why } : {}) };
+          ready = await readyFor(p.id, id);
           if (!ready.armed) log.warn?.(`[browser] ${holderKey} on ${p.id}: its new tab ${id.slice(0, 8)} was sent to its address before the passkey watch armed it (${ready.why}, after ${ready.ms} ms) — a passkey asked on its first page is not watched`);
-          if (ready.placed === false) log.warn?.(`[browser] ${holderKey} on ${p.id}: its new tab ${id.slice(0, 8)} was sent to its address before its planned place was set (${place.why}, after ${ready.ms} ms) — its first page may read no place yet`);
+          // B-f1b5 (主开发 r11594, line 8 RULED): ONE LAW ON EVERY ROAD — where the profile's place lists sites and it was NOT set on this
+          // tab inside the bound, the tab is NOT sent to its address: the empty tab is closed and the agent refused by name
+          // (place_not_set). The arm's rule stands (not armed ⇒ sent and said, above). A place with no listed site reads «denied» for
+          // every site: sent and said, as before.
+          if (ready.placed === false && placeListsSites(p)) {
+            let site = null; try { site = new URL(String(url)).origin; } catch { site = null; }
+            try { await VP().closeTarget(rec.cdpUrl, id); } catch (e) { log.warn?.(`[browser] ${holderKey} on ${p.id}: the empty tab ${id.slice(0, 8)} could not be closed — ${e && e.message} (the hold closes a tab without its place itself)`); }
+            log.log?.(`[browser] ${holderKey} on ${p.id}: its new tab was not sent to ${site || 'its address'} — its planned place was not set (${ready.placeWhy || 'not placed'}, after ${ready.ms} ms); the empty tab closed, the agent told place_not_set`);
+            return { ok: false, code: M.PLACE_NOT_SET_CODE, targetId: null, window: 'own', windowId: made.windowId, error: M.placeNotSetWords({ site, ms: ready.ms, why: ready.placeWhy }), ready };
+          }
+          if (ready.placed === false) log.warn?.(`[browser] ${holderKey} on ${p.id}: its new tab ${id.slice(0, 8)} was sent to its address before its planned place was set (${ready.placeWhy}, after ${ready.ms} ms) — its first page may read no place yet`);
           // lane site-reset-windows: the url is NAVIGATED, never waited for — as the binary's own `tab new <url>` did before this
           // lane (0.38.1 waits for nothing there). The binary's `open` waits for the page's load: a page that never settles (userW's
           // stale-login loop) sat its 25 s timeout and the agent's `tab new` failed tab_failed with its tab opened and bound, the
@@ -6308,7 +6329,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // Chrome's last focused window — often another conversation's, hiding its page); its session is bound there and
       // navigates itself; a label is the lease's (the binary labels only the tabs it creates)
       const made = await openOwnTabMarked(p, bk, { url: w.url || '', ns, opts: o, pin, json: true });
-      if (!made.ok) throw namedError(made.code === 'window_busy' ? 'window_busy' : 'tab_failed', made.error || 'the tab could not be opened', made.code === 'window_busy' && made.why ? { why: made.why } : {}); // verify r2 T1: window_busy by name (the window lives; nothing opened); verify r5 ⑤: the refusal carries WHY (user_driving / bind_failed / ladder) to the route and the CLI's JSON
+      if (!made.ok) throw namedError(made.code === 'window_busy' ? 'window_busy' : made.code === M.PLACE_NOT_SET_CODE ? M.PLACE_NOT_SET_CODE /* B-f1b5 */ : 'tab_failed', made.error || 'the tab could not be opened', made.code === 'window_busy' && made.why ? { why: made.why } : {}); // verify r2 T1: window_busy by name (the window lives; nothing opened); verify r5 ⑤: the refusal carries WHY (user_driving / bind_failed / ladder) to the route and the CLI's JSON
       const id = made.targetId;
       const l = B.findLease(reg.leases, p.id, bk);
       if (id && l) { l.tabRoots = TBS.addRoot(l.tabRoots, id); if (made.window === 'own') { l.windowIn = WIN.instanceOf(rec); if ((made.remade || WIN.windowIdOf(l.windowId) == null) && WIN.windowIdOf(made.windowId) != null) l.windowId = WIN.windowIdOf(made.windowId); } if (w.label) l.tabLabels = WIN.withTabLabel(l.tabLabels, w.label, id); save(); } // T2 ⑧: a later tab is IN the holder's window; a lost window is re-minted once
@@ -7217,7 +7238,20 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   const noCdpError = (p) => `"${p ? p.label : 'this profile'}"'s browser answered no CDP url — a command cannot join it without starting a second browser on the same profile directory (Chrome refuses that); stop it from the Browser panel and run the command again`;
   /** The options of ONE CLI call under a lease's own session: `{ session, extraEnv: { AGENT_BROWSER_CDP } }` —
    *  never a `dir`. null when the browser has no CDP url (the caller refuses `browser_no_cdp`). */
+  /** B-f1b5 (主开发 r11594, line 2 RULED): an AGENT's lease on a profile whose planned place lists any site, on a road the hub's proxy
+   *  does not stand on (no proxy here; an outside endpoint — a browser this hub did not start), is REFUSED by name: the hub cannot hold
+   *  its tabs to the place there, and the person set it so that a listed site never reads this machine's own position. → a named
+   *  error, or null (the place holds, or this lease is no agent's / takes a proxied road). */
+  function placeNeedsProxyOf(p, browserKey) {
+    const bk = String(browserKey || '');
+    if (!p || !((B.isBrowserKey(bk) || B.isChildKey(bk)) && !HM.isHumanKey(bk)) || !placeListsSites(p)) return null;   // an AGENT's lease only: the person's own session is never refused
+    const road = leaseRoadOf(p, bk);
+    if (road.mode || !(road.why === 'no-proxy' || road.why === 'external' || road.why === 'remote-session')) return null;   // (a conversation on another machine: its driver runs there, never behind this hub's proxy)
+    const n = geoPlanFor(p).sites.length;
+    return namedError(M.PLACE_NEEDS_PROXY_CODE, `"${p.label}" has a planned place for ${n} listed site${n === 1 ? '' : 's'}, and VibeSpace cannot hold this conversation's tabs to it on this browser (${road.why === 'external' ? 'it is a browser this hub did not start' : road.why === 'remote-session' ? 'this conversation runs on another machine, outside this hub\'s browser proxy' : 'this hub\'s browser proxy is not available'}) — it was not used. The person can ${road.why === 'no-proxy' ? 'bring the proxy back (restart VibeSpace) or take the place off that profile' : 'take the place off that profile'}`);
+  }
   async function leaseCliOpts(profileId, browserKey) {
+    { const np = placeNeedsProxyOf(profile(profileId), browserKey); if (np) throw np; }   // B-f1b5: never the raw endpoint for a listed place
     const raw = await leaseCdpUrl(profileId);
     // the lease session's OWN launch view = what its CLI child runs with (attachedEnvFor: the CDP url + idle 0) —
     // a keeper call with another view would restart that daemon and lose the agent's pinned tab (measured on 0.38.1)
@@ -7298,6 +7332,18 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const l = t.profileId ? B.findLease(reg.leases, t.profileId, String(t.browserKey)) : null;
     const ev = { profileId: t.profileId || null, browserKey: String(t.browserKey), sessionId: (l && l.sessionId) || null, why: t.why, text: M.windowToldText(t.why, { label: p ? B.cleanLabel(p.label) : null }) };   // (the store's own cut — never a split pair)
     for (const fn of folderListeners) { try { fn(ev); } catch (e) { log.warn?.(`[browser] a download-folder listener threw — ${e && e.message}`); } }
+  });
+  // B-f1b5 (主开发 r11590 / r11594): THE PLACE GATE handed to the hub's proxy — the ONE place every tab the DRIVER makes or sends to an
+  // address passes on a profile that can bear a place (the mediated road and the scope road). Its wait is the keeper's own (readyFor);
+  // the address is sent on the tab's own page socket (as the keeper's door sends it); a tab not placed is closed by its handle.
+  if (mediator && typeof mediator.setPlaceGate === 'function') mediator.setPlaceGate({
+    documentTypes: GH.DOCUMENT_TYPES,
+    listsSites: (pid) => { const g = geoHoldOwn; return !!(g && typeof g.listsSites === 'function' && g.listsSites(pid)); },
+    listed: (pid, url) => { const g = geoHoldOwn; return !!(g && typeof g.listed === 'function' && g.listed(pid, url)); },
+    placedNow: (pid, tid) => { const g = geoHoldOwn; return !!(g && typeof g.placedNow === 'function' && g.placedNow(pid, tid)); },
+    readyFor: (pid, tid) => readyFor(pid, tid),
+    navigate: async (pid, tid, url) => { const rec = reg.browsers[String(pid || '')]; if (!rec || !rec.cdpUrl) return { ok: false, error: 'the browser answered no CDP url' }; return VP().navigateTarget(rec.cdpUrl, tid, url); },
+    close: async (pid, tid) => { const rec = reg.browsers[String(pid || '')]; if (!rec || !rec.cdpUrl) return false; return VP().closeTarget(rec.cdpUrl, tid); },
   });
   /** row B-98ea lane A (主开发 r6995 (1)): THE ROAD a LINKED holder may run on — the SCOPE road only (a scoped address minted for its
    *  lease); every other road refused BY NAME, never the raw endpoint: an instance-shared profile (mediated), a paired machine's, an
@@ -8199,6 +8245,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // hub-side CDP url, never by a directory — the pair rides the env only
     // (the subshell and the `--` form), `use --print` withholds it (§5.1)
     const noteOut = takeRebound(p.id, browserKey, rebound); // verify r3 (F4): this answer carries the note (its own, or one an abandoned answer left)
+    { const np = placeNeedsProxyOf(p, browserKey); if (np) throw np; }   // B-f1b5 (r11594 line 2): a listed place is never handed a road the proxy does not stand on
     const leaseUrl = await leaseUrlFor(p, browserKey, leaseCdp); // lane browser-shared-profile-freeze: the scope road's own url (else the raw one)
     if (leaseCdp && !leaseUrl) throw namedError('scope_unavailable', `"${p.label}" is shared with your other conversations through VibeSpace, and VibeSpace could not give this conversation a connection of its own just now — it is not attached (the browser itself is never handed out); try again in a moment`);   // (lane chrome-157, the .401 read L2b)
     return { lease: leaseView(d.lease), created: d.created, resumed: d.resumed, others: d.others, profile: pview(p), browser, mediated: false, env: B.attachedEnvFor({ browserKey, profileId: p.id, cdpUrl: leaseUrl, socketDir: rec && rec.launch === 'attach' ? rec.socketDir : null }), cdpUrl: leaseUrl !== leaseCdp ? leaseUrl : rec ? rec.cdpUrl : null, pinTab, ...(added ? { added } : {}), ...(noteOut ? { rebound: noteOut } : {}) };

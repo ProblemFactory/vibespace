@@ -866,6 +866,31 @@ function judgeScope(msg, scope = null, { place = null } = {}) {
  *     so its drivers run HERE and the same proxy stands in front of that forward — a machine is a PARAMETER, never a second road
  *     (B-19a9: the 30 s bind under another holder's tabs, and the false «tab gone», are the hub's drivers' on either machine).
  */
+// ── B-f1b5 (主开发 r11590 / r11594, lane bl-tests-chrome): THE PLACE IS SET BEFORE A LISTED SITE's FIRST SCRIPT, on every road by which
+// an agent makes a tab. Row 2776 measured it: a tab MADE WITH ITS ADDRESS runs its first script ~9 ms after its birth while the
+// location hold's pause holds it not at all; the place came first only by a race of ~4 ms. The law is judged where an ADDRESS
+// REACHES A TAB through the hub's proxy, never only at the create: the create with its address (a new browser context's too), a
+// navigate on a target, and a call that runs the page's own script on a tab not yet placed (the address it may set is unknown).
+// A tab a page's OWN script opens (window.open) is the hold's own pause: the hold auto-attaches it, waiting, and places it first.
+const ADDRESS_SCRIPT_METHODS = new Set(['Runtime.evaluate', 'Runtime.callFunctionOn', 'Runtime.runScript', 'Page.setDocumentContent']);
+const BLANK_ADDRESS = /^about:blank(?:[?#].*)?$/i;
+/** WHERE AN ADDRESS REACHES A TAB (PURE): one CDP call (for a wrapped one, its inner method and params) → `{kind: 'create', url}`
+ *  (Target.createTarget with an address other than about:blank) · `{kind: 'navigate', url}` (Page.navigate) · `{kind: 'script'}`
+ *  (the page's own script is run: an address it may set is unknown) · null (no address reaches a tab by this call). */
+function addressOf(method, params) {
+  const m = String(method || ''), prm = params && typeof params === 'object' ? params : {};
+  if (m === 'Target.createTarget') { const u = typeof prm.url === 'string' ? prm.url.trim() : ''; return u && !BLANK_ADDRESS.test(u) ? { kind: 'create', url: u } : null; }
+  if (m === 'Page.navigate') { const u = typeof prm.url === 'string' ? prm.url.trim() : ''; return u && !BLANK_ADDRESS.test(u) ? { kind: 'navigate', url: u } : null; }
+  if (ADDRESS_SCRIPT_METHODS.has(m)) return { kind: 'script' };
+  return null;
+}
+const PLACE_NOT_SET_CODE = 'place_not_set', PLACE_NEEDS_PROXY_CODE = 'place_needs_proxy';
+/** The refusal's words when the planned place could not be set on a tab inside the hold's bound (one shape for the proxy and the
+ *  keeper's door): what was not done, why it matters, what to do. `site` = the listed origin (or null: a script on a tab not placed). */
+function placeNotSetWords({ site = null, ms = null, why = null } = {}) {
+  const within = ms == null ? '' : ` in ${Math.round(Number(ms) / 100) / 10} s`;
+  return `the planned place of this browser profile could not be set on the tab${within}${why ? ` (${String(why).slice(0, 80)})` : ''}, so ${site ? `it was not sent to ${String(site).slice(0, 120)}` : 'nothing ran in it'} — a listed site there would have read no planned place. Ask again; if it keeps failing, the browser may be busy or its location hold down (stop and start the browser)`;
+}
 function leaseRoadVerdict({ mediated = false, proxy = false, ephemeral = false, external = false, remoteSession = false, paired = false, agent = false } = {}) {
   if (mediated) return { mode: MEDIATED_MODE, why: 'mediated' };
   if (!proxy) return { mode: null, why: 'no-proxy' };
@@ -1146,7 +1171,7 @@ module.exports = {
   interruptPlan, INTERRUPTED_CODE, // the owner's ruling (2026-09-27): a takeover interrupts what is in flight
   LIVE_FILL_CODE, LIVE_FILL_REFUSED_DOMAINS, LIVE_FILL_CLOSED_METHODS, LIVE_FILL_EVENTS_ALLOWED, liveFillEventAllowed, LIVE_FILL_ALLOWED_CLASSES, LIVE_FILL_VERB_METHODS, isAllowedVerbScript, fencedReadResult, liveFillCdpVerdict, // lane vault-login-chrome r3+r4+r5+r28: census-class CDP fence + dropped page read events while a vault secret stands filled in the tab
   CDP_REFUSAL_CODE, refusal, refusalCodeOf, judge, admitReply, filterEvent,
-  SCOPE_MODE, MEDIATED_MODE, judgeScope, leaseRoadVerdict, LOGIN_CHANNEL_CODE, loginFillChannelVerdict, // lane browser-shared-profile-freeze + vault-login r29: the scope road & the ONE login-channel verdict
+  SCOPE_MODE, MEDIATED_MODE, judgeScope, leaseRoadVerdict, addressOf, PLACE_NOT_SET_CODE, PLACE_NEEDS_PROXY_CODE, placeNotSetWords, /* B-f1b5 */ LOGIN_CHANNEL_CODE, loginFillChannelVerdict, // lane browser-shared-profile-freeze + vault-login r29: the scope road & the ONE login-channel verdict
   INPUT_CREDIT_MS, isInputMethod, takeCredit, creditReceipt, creditExpectation, creditMatches, creditSessionOk, CREDIT_METHODS, // lane S2: the user's own input passes the paused fence on a credit BOUND to its record's own CDP call AND to the tab the user is looking at (verify r2)
   creditExpiryReceipt, ALWAYS_REFUSED_WHY, // verify r3: honest expiry words (spent / other_tab / not_dispatched); the deaf-page method's words
   mediatedNamespace, mediatedEnvFor, grantKey, grantView, mediationSentence,
