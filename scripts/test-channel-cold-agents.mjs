@@ -32,6 +32,7 @@
 //      C4d's line; the leg left the fast suite with the follow, 主开发 r9321 (3): no fast row over ten seconds)
 //   C4d's REQUIRED FOLLOW (主开发 r9321, round wf_a619762a-f82), each leg with its red as today's code in a copy:
 //   ⑪ (F1) every hot hit judged again after the older wait: a grant taken away while the agents' scan waits gives nothing
+//      (r11563: its scene — the scan held at its gate — waited on that condition, bounded in time; NOT FORMED is said, formed once more)
 //   ⑫ (F2 F3 F4) not read is said as not read: a torn segment in the middle of a walk is passed; a stretch's place inside a torn
 //      segment passes; a read that FAILED behind a place or a shown row answers «cannot be read now» (archive-unreadable); the 410 words
 //   ⑬ (F4) the store NEVER started, through both doors: the release's answers
@@ -364,30 +365,54 @@ try {
   {
     const { makeRecord } = require(path.join(REPO, 'src/channel-record.js'));
     const ARCH = Array.from({ length: 21 }, (_, i) => th(`arch_${i}`, `Made-up archived thread ${i}`, T0 - DAY - i * 1000));
-    const leg = async (tag, eng) => {
+    // r11563 (主开发, lane bl-tests-chrome by a named exception): THE SCENE is the agents' scan RUNNING and HELD at its gate when the
+    // grant is taken away. Its wait stands on that condition — the scan reaching its gate: the store's scanSteps, called only from the
+    // engine's runScan after its running count rose — bounded in TIME (SCENE_MS), never a count of loop turns: on a gate run at load 6
+    // the 2000 turns ran out before the scan began (0 running) and the product's right answer read as its red. A scene not formed in
+    // the bound is said NOT FORMED by name and formed ONCE more on a world of its own; a second miss is a red of the SCENE, never of the
+    // product (whose answer is then not judged). `formWithin` is the bound (its control below plants a gate that is never reached).
+    const SCENE_MS = 10000;
+    const leg = async (tag, eng, { formWithin = SCENE_MS, gateReached = true } = {}) => {
       const w = await world(tag, { archive: ARCH, per: 7, hot: [th('hot_0', 'Made-up hot thread 0', T0 - 1000)], eng });
       await grantAccount(w);
       await w.e.store.appendRecords(A, 'hot_0', [makeRecord({ adapterId: A, convId: 'hot_0', vendorId: 'hot_0-m', at: T0 - 1000, author: { id: 'u1', name: 'userW' }, text: 'a needle in a made-up thread', mentions: [], attachments: [] })]);
       const base = await w.e.searchFor(AG, 'needle');
-      let open; const gate = new Promise((z) => { open = z; }); const real = w.e.store.cold.scanSteps;
-      w.e.store.cold.scanSteps = async (...x) => { await gate; return real(...x); };
-      let after = null, running = 0, revoked = null;
+      let open, reached; const gate = new Promise((z) => { open = z; }), atGate = new Promise((z) => { reached = z; }); const real = w.e.store.cold.scanSteps;
+      w.e.store.cold.scanSteps = async (...x) => { if (gateReached) reached(); await gate; return real(...x); };
+      let after = null, running = 0, revoked = null, formedMs = null, why = null, bound = null;
       try {
-        const p = w.e.searchFor(AG, 'needle');
-        for (let i = 0; i < 2000 && w.e.searchStats().agentsRunning < 1; i++) await turns(1);
+        const t0 = Date.now(), p = w.e.searchFor(AG, 'needle');
+        const at = await Promise.race([atGate.then(() => 'gate'), new Promise((z) => { bound = setTimeout(z, formWithin, 'bound'); })]);
+        clearTimeout(bound);
         running = w.e.searchStats().agentsRunning;
+        if (at !== 'gate' || running < 1) {
+          why = `the agents' scan had not reached its gate ${Date.now() - t0} ms after the ask (its bound ${formWithin} ms; ${running} running)`;
+          open(); await p;   // the scan let go: nothing judged on a scene that did not form
+          return { formed: false, why };
+        }
+        formedMs = Date.now() - t0;
         revoked = await w.e.setGrain(A, { kind: 'account' }, { access: [{ principal: { kind: 'agent', id: 'agent-9', name: 'Other' }, authority: 'draft' }] });   // the person hands the account to another agent while the older scan waits
         open();
         after = await p;
-      } finally { open(); }
+      } finally { clearTimeout(bound); open(); }
       const hot = (r) => (r && r.results ? r.results.filter((x) => x.key === `${A}/hot_0`) : []);
-      return { base: hot(base), after: hot(after), afterText: JSON.stringify(after), running, revoked };
+      return { formed: true, formedMs, base: hot(base), after: hot(after), afterText: JSON.stringify(after), running, revoked };
     };
-    const r = await leg('hot-reach');
-    ok(r.base.length === 1 && r.running === 1 && !!(r.revoked && r.revoked.ok) && r.after.length === 0 && !/needle/.test(r.afterText),
-      `the hot hit before (${r.base.length}); the grant taken away while the agents' scan waited (${r.running} running): the answer after the wait holds ${r.after.length} hot hits and none of the thread's text`, r.afterText.slice(0, 300));
-    const rr = await leg('hot-reach-red', accessCopy('hot-not-again', [['        if (!still.get(k)) results.splice(i, 1);\n', '', 'the hot hits not judged again']]));
-    ok(rr.after.length === 1 && /needle/.test(rr.afterText), `RED (today's code: the hot hits judged once, before the wait): the thread's text handed after the grant was taken away (${rr.after.length} hit)`);
+    /** the scene formed, or said NOT FORMED by name and formed once more (each try its own world) → the try that formed, or the second miss */
+    const formed = async (tag, eng, o) => { const a = await leg(tag, eng, o); if (a.formed) return a; if (!o || !o.quiet) console.log(`  · NOT FORMED (⑪ ${tag}): ${a.why} — formed once more`); const b = await leg(`${tag}-again`, eng, o); return b.formed ? b : { ...b, first: a.why }; };
+    const sceneRed = (tag, x) => ok(false, `NOT FORMED, twice — the scene, never the product (⑪ ${tag}: its answer is not judged): ${x.first}; again: ${x.why}`);
+    const r = await formed('hot-reach');
+    if (!r.formed) sceneRed('hot-reach', r);
+    else ok(r.base.length === 1 && r.running === 1 && !!(r.revoked && r.revoked.ok) && r.after.length === 0 && !/needle/.test(r.afterText),
+      `the hot hit before (${r.base.length}); the grant taken away while the agents' scan waited (${r.running} running, at its gate ${r.formedMs} ms after the ask): the answer after the wait holds ${r.after.length} hot hits and none of the thread's text`, r.afterText.slice(0, 300));
+    const rr = await formed('hot-reach-red', accessCopy('hot-not-again', [['        if (!still.get(k)) results.splice(i, 1);\n', '', 'the hot hits not judged again']]));
+    if (!rr.formed) sceneRed('hot-reach-red', rr);
+    else ok(rr.after.length === 1 && /needle/.test(rr.afterText), `RED (today's code: the hot hits judged once, before the wait): the thread's text handed after the grant was taken away (${rr.after.length} hit)`);
+    // r11563 THE SCENE'S OWN ROAD, its control: a scan whose gate is never reached (planted) is said NOT FORMED at its bound and formed
+    // once more; the second miss answers the scene's words — the product's answer never judged (no grant taken, no answer read)
+    const nf = await formed('hot-reach-unformed', null, { formWithin: 200, gateReached: false, quiet: true });
+    ok(nf.formed === false && /^the agents' scan had not reached its gate \d+ ms after the ask \(its bound 200 ms; \d+ running\)$/.test(nf.first || '') && /its bound 200 ms/.test(nf.why || '') && nf.after === undefined,
+      'THE SCENE\'S ROAD (r11563): a scene that does not form in its bound is said NOT FORMED and formed once more; a second miss is the scene\'s, and no answer of the product is judged', { first: nf.first, why: nf.why });
   }
 
   /** the segment file of number n under a world's folder (the suite's own scratch folder) */
