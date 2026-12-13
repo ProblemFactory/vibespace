@@ -2976,6 +2976,36 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
         ok(`…a dead socket WAITS for the hub's word (the box empty, the composer's own line says so); the resume answering «not taken» gives back the USER's unconfirmed message, not the action's — once, by the refusal's road (主开发 r11684 S3: the scene that lets the resume judge) (${JSON.stringify(olderSlotDead)})`,
           olderSlotDead.atDrop.box === '' && gateOf(olderSlotDead.atDrop.line) && JSON.stringify(olderSlotDead.puts) === '["restored"]' && verdictOf(olderSlotDead.box === 'a message the user just sent'));
 
+        // 主开发 r11782 (4): THE ORDER LAW IN THE REAL PAGE — two sends kept at one drop, typing in the box since, the resume's answer none
+        // taken: the view's own judgement (src/lib/chat-view.js _judgeLostSends, lifted into the page: this page carries the composer alone)
+        // over the page's REAL composer, its real box and its real draft store. The box: the sends in the order sent, the typing last.
+        // NEGATIVE CONTROL (the release's order, oldest first): the box reads them backwards
+        const JUDGE_SRC = (() => { const cv = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8'); const a = cv.indexOf('  _judgeLostSends(msg) {'); return cv.slice(a, cv.indexOf('\n  }\n', a) + 4); })();
+        const orderScene = (judgeSrc) => `(() => {
+          window.__ci._sentAwaiting.clear(); window.__ci._inDoubt = null;   // the page made clean first (no earlier scene's send lands here)
+          const ta = document.querySelector('textarea');
+          ta.value = 'the first message'; window.__ci._send();
+          ta.value = 'the second message'; window.__ci._send();
+          window.__ci.setDisconnected(true);                // the socket dies: the second waits, both stand in doubt
+          ta.value = 'what I typed since';
+          const V = new Function('return class { ' + ${JSON.stringify('@@JUDGE@@')} + ' }')();
+          const v = Object.assign(new V(), { _chatInput: window.__ci, ws: { reopenedIds: () => new Set() }, _awaitingNamed: { attachId: 7, ids: new Set(window.__ci.doubtIds()) },
+            _giveRefusedBack(m) { window.__ci.refusedSend(m.msgId); } });
+          v._judgeLostSends({ attachId: 7, queue: [], taken: [], takenReachMs: 600000 });
+          const out = { box: ta.value, draft: VS.loadDraft('chat', 'sess-verbs') };
+          window.__ci.setDisconnected(false); window.__ci.hideTyping(); window.__ci._pendingSend = null;
+          clearTimeout(window.__ci._draftTimer); window.__ci._draftTimer = null;
+          return out;
+        })()`.replace(JSON.stringify('@@JUDGE@@'), () => JSON.stringify(judgeSrc));
+        await evaljs(setup(''));
+        const orderLaw = await evaljs(orderScene(JUDGE_SRC));
+        ok(`r11782 (4) THE ORDER LAW in the real page — two sends given back at one judgement stand in the box in the order they were sent, the typing last (${JSON.stringify(orderLaw)})`,
+          orderLaw.box === 'the first message\n\nthe second message\n\nwhat I typed since' && verdictOf(orderLaw.draft === orderLaw.box));
+        await evaljs(setup(''));
+        const orderNeutered = await evaljs(orderScene(JUDGE_SRC.replace('.reverse())', ')')));
+        ok(`negative control: the release's order (oldest first, each in front) — the box reads them backwards (${JSON.stringify(orderNeutered)})`,
+          orderNeutered.box === 'the second message\n\nthe first message\n\nwhat I typed since');
+
         // …and when the box is NOT free the notice has to change with it: a
         // sentence that says "the text was restored to the input" over an
         // input holding something else reports a rescue that did not happen,
