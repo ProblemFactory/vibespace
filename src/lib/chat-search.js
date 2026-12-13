@@ -47,7 +47,11 @@ export function cardKeyOf(id) { const s = String(id == null ? '' : id), i = s.in
 export function cardElOf(list, id) {
   const want = cardKeyOf(id);
   if (!want || !list || typeof list.querySelectorAll !== 'function') return null;
-  for (const el of list.querySelectorAll('[data-msg-id], [data-card-id]')) {
+  const els = [...list.querySelectorAll('[data-msg-id], [data-card-id]')];
+  // 主开发 r11614 T2: the card that HOLDS the id first, then one that wears it — two folded sends wear one record's uuid, and a hit naming
+  // one of them by its own id lands on that card, never on its neighbour of the same record
+  for (const el of els) { const d = el.dataset || {}; if (cardKeyOf(d.msgId || d.cardId) === want) return el; }
+  for (const el of els) {
     const d = el.dataset || {};
     const uuid = (el._rawMsg && el._rawMsg.uuid) || el._gapUuid || null;
     if (cardNames({ id: d.msgId || d.cardId, uuid }).some((n) => cardKeyOf(n) === want)) return el;

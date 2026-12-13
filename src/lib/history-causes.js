@@ -40,7 +40,8 @@ export function searchFailedWords(code) {
  *  record's id a hash-keyed card WEARS → 'worn'). With the Map (主开发 r11222 (1), r11411 R4 (b)): a slab card whose own id the page holds
  *  is that card; a record's card (`:u:`) whose id a held hash card wears is that card; a hash card whose record's id the page holds AS A
  *  CARD (moved there by a `lines` op) is that card — and NEVER is a hash card dropped for a record another hash card wears: two folded
- *  sends share their record's uuid and are two cards, both drawn. The rule reads no switch: with history.rangeCards off it drops only a
+ *  sends share their record's uuid and are two cards, both drawn — in every order, the switch on too: the hub re-keys neither of them
+ *  (src/server/card-lines.js place, 主开发 r11614 T1), so no page ever holds that record's id as a card beside them. The rule reads no switch: with history.rangeCards off it drops only a
  *  second copy of one record. PURE but for its two arguments. */
 export function slabCardsToDraw(msgs, held) {
   const kinds = held instanceof Map;

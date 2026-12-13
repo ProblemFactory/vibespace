@@ -27,7 +27,10 @@
  * from one asleep, so the mark is the conversation's — a page's reload or its closed tab does not lift it. An older bundle re-attaches
  * its open conversations at its reconnect BEFORE its stale-tab look reloads it (the look fetches the hub's version first), so after an
  * update every conversation open in an older tab is marked once: its typed messages take the road of a typed message sent with the
- * switch off until the next start (drawn once on every page; nothing lost; their line and record id at the at-need placing or a rebuild).
+ * switch off until the next start (drawn once on every page; nothing lost). Their line and record id come only once the epoch moves: the
+ * at-need placing (card-lines placeNamed) asks the same wait (rekeyMay), and no route mounts it today (r11614 T3 (a)). The mark is made
+ * with the switch off too, so a switch turned on mid-epoch re-keys nothing in a marked conversation until its epoch moves (T3 (c)); ANY
+ * socket client whose attach or create lacks the word marks a conversation — for one epoch (T3 (d)).
  * A helper's view (sub-agent) makes an entry on the parent conversation; one made where the page holds no entry of its own for the parent
  * is VIEWER-ONLY (`viewerOnly`) and is no older page — that page draws none of the parent's cards (主开发 r11411 R1 / r11414).
  */
@@ -36,9 +39,10 @@ const { HISTORY_AT, closedWhy } = require('../history-at.js');
 const SAID_MAX = 256;   // the conversations a hub run names in its journal (an id each, ~40 bytes): past it one line, then silence
 
 /** One entry of a conversation's clients map — its socket `ws`, its entry `c` — is an OLDER PAGE: a page's socket (a headless creator's
- *  sink, an agent's or a job's open, is no page) whose attach did not say the word. The let-go's census reads the same shape
- *  (src/shown-clock.js 'old-page'): an entry with no caps at all (a page older than the caps) counts as one — the safe side, where the
- *  re-key waits. A VIEWER-ONLY entry (a helper's view the page opened without the conversation itself: `viewerOnly` below) is none. */
+ *  sink, an agent's or a job's open, is no page) whose attach did not say the word: an entry with no caps at all (a page older than the
+ *  caps) counts as one — the safe side, where the re-key waits. A VIEWER-ONLY entry (a helper's view the page opened without the
+ *  conversation itself: `viewerOnly` below) is none. The let-go's census (src/shown-clock.js 'old-page') reads the caps alone and still
+ *  counts a viewer-only entry (r11614 T3 (b)): the two differ there, and the let-go's is the safe side (a history kept loaded). */
 function oldPage(ws, c) {
   return !(ws && ws._headless === true) && !(c && c.viewerOnly === true) && !(c && Array.isArray(c.caps) && c.caps.includes(HISTORY_AT));
 }

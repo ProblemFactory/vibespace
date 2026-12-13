@@ -550,12 +550,17 @@ async function place(session, { ids = null, prefix = null } = {}) {
   const fp = require('../session-store.js').knownPathOf(bsid, session.cwd || '');
   if (!fp) return { placed: 0, rekeyed: 0, said: 'no-file' };
   const owed = owedIds(mm), want = ids ? new Set(ids) : null, asks = [], rekeyGo = rekeyMay(session);
+  // 主开发 r11614 T1: FOLDED SENDS — two queued sends the CLI folds into ONE record, both cards wearing its uuid: neither is re-keyed (both
+  // keep their hash ids and no line; the page's rule draws both, src/lib/history-causes.js slabCardsToDraw), never the newer alone
+  const worn = new Map();
+  for (const m of mm.messages) if (m && keyPartOf(m.id).startsWith('h:') && anchorable(m.uuid)) worn.set(m.uuid, (worn.get(m.uuid) || 0) + 1);
   let top = -1;
   for (const m of mm.messages) if (m && Number.isFinite(m.srcLine) && m.srcLine > top) top = m.srcLine;
   for (let i = mm.messages.length - 1; i >= 0 && asks.length < KEYS_MAX; i--) {
     const m = mm.messages[i];
     if (!m || owed.has(m.id) || (want && !want.has(m.id))) continue;
     const a = askOf(m);
+    if (a && a.rekey && (worn.get(m.uuid) || 0) > 1) continue;   // T1: a folded send is never re-keyed (another hash card wears its record)
     if (a && a.rekey && !rekeyGo) continue;   // 主开发 r10970 B1: a typed message is asked only when its re-key may run (rekeyMay: the switch, no older page) — else it keeps its id and no line: today's
     if (a) asks.push({ ...a, id: m.id });
   }
