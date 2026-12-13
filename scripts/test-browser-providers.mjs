@@ -40,6 +40,7 @@ import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratchDir, deadPort, endDaemonsAndWait } from './scratch.mjs';
+import { endId } from './lib/ends-by-identity.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const require = createRequire(import.meta.url);
@@ -79,12 +80,13 @@ const f = path.join(st, ns + '.json');
 const writeState = (s) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f); };   // the fake's state by a temp file of its own process and a rename: no verb's read meets a torn file when two of its processes run at once (lane bl-loop-b, 主开发 r5152)
 const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const startOf = (p) => { try { const t = fs.readFileSync('/proc/' + p + '/stat', 'utf8'); return Number(t.slice(t.lastIndexOf(')') + 2).split(' ')[19]) || null; } catch { return null; } };   // its start, read by the one that started it (B-a2fc slice C)
 const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab');
 const [a, b] = argv;
 if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.0' : null } }); process.exit(0); }
-if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, profile: process.env.AGENT_BROWSER_PROFILE || null, idle: process.env.AGENT_BROWSER_IDLE_TIMEOUT_MS || null, cdp: process.env.AGENT_BROWSER_CDP || null }; writeState(s); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s, session: process.env.AGENT_BROWSER_SESSION || null }) + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
+if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, start: startOf(c.pid), profile: process.env.AGENT_BROWSER_PROFILE || null, idle: process.env.AGENT_BROWSER_IDLE_TIMEOUT_MS || null, cdp: process.env.AGENT_BROWSER_CDP || null }; writeState(s); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s, session: process.env.AGENT_BROWSER_SESSION || null }) + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:' + (process.env.FAKE_AB_CDP_PORT || '${DEAD_CDP}') + '/devtools/browser/fake-' + ns } }); process.exit(0); }
 if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); closed = 1; } catch { } } try { fs.unlinkSync(f); } catch { } fs.appendFileSync(path.join(st, 'closes.log'), JSON.stringify({ ns, session: process.env.AGENT_BROWSER_SESSION || null, closed }) + '\\n'); out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
 out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.slice(2).join(' ') }); process.exit(1);
@@ -98,7 +100,14 @@ let daemonEnded = false;   // B-b403: ③'s daemon is ended ONCE — by the leg 
 // ender takes a /tmp scratch root only (scratch.mjs endDaemonsOf), and the leg follows that rule (a TMPDIR elsewhere is said)
 const enderTakes = () => path.resolve(String(process.env.VIBESPACE_AGENTD_ROOT || '')).startsWith('/tmp/');
 function cleanup() {
-  for (const l of launches()) if (l.pid) { try { process.kill(l.pid, 'SIGKILL'); } catch { /* gone */ } }
+  // B-a2fc slice C (主开发 r11859): the fake's sleep is ended by its IDENTITY — the start the fake recorded beside its number at the moment it
+  // started it — through endId (pid and start read again at the signal). One whose start is missing or no longer matches is left alone and
+  // SAID, never ended
+  for (const l of launches()) if (l.pid) {
+    if (l.start == null) { console.log(`  · the fake browser's sleep (pid ${l.pid}) is left alone, never ended: no start was recorded beside its number`); continue; }
+    const r = endId({ pid: Number(l.pid), starttime: Number(l.start) }, 'SIGKILL');
+    if (!r.ok && r.why !== 'gone') console.log(`  · the fake browser's sleep (pid ${l.pid}) is left alone, never ended: ${r.why}`);
+  }
   for (const s of servers) { try { s.close(); } catch { /* gone */ } }
   try { dmReal?.stop?.(); } catch { /* gone */ }
   if (!daemonEnded && enderTakes()) try { daemonEnded = true; endDaemonsAndWait(process.env.VIBESPACE_AGENTD_ROOT); } catch { /* gone */ }   // B-b403: stop() drops the link only; the daemon is setsid-detached by design
