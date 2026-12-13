@@ -274,10 +274,11 @@
  },
  {
   "key": "jobs · src/jobs.js · JobManager._spawn · _save()",
-  "verdict": "sync",
-  "why": "The run's record, then its spec, are waited by ONE bounded landing (_onDisk under one deadline) before any child exists — both landed => the child now; the hub stopping or the spec refused => refused by name (throws); past the bound => waiting for the disk, the child RIDES the spec's landing (_ride), once.",
-  "branch": "if (intent.ok && specOn.ok) {",
-  "stops": "the child: spawned only over its record and spec on disk"
+  "verdict": "rides",
+  "why": "B-574d family (4) (主开发 r11357 / r11620): a start waits on nothing — its record handed with the run's mark (diskWait), its spec handed AT the record's landing, its child spawned ONCE at the spec's landing (_spawnLanded, run._spawned); the press waits for the run's ONE answer (the starter's, «waiting for the disk» at the writer's bound, or an ender's words)",
+  "at": "src/jobs.js:this._ride(specPath, 'its spec', landed)",
+  "crash": "its mark judges it at the next boot: never started twice",
+  "readers": "none before its landing: no child, no spec"
  },
  {
   "key": "jobs · src/jobs.js · JobManager._spawnLanded · _dirty = true",
@@ -287,6 +288,16 @@
   "key": "jobs · src/jobs.js · JobManager._startAnswered · _dirty = true",
   "verdict": "none",
   "why": "the next paced save carries it"
+ },
+ {
+  "key": "jobs · src/jobs.js · JobManager._takenBack · _save()",
+  "verdict": "none",
+  "why": "a refused start taken back, said"
+ },
+ {
+  "key": "jobs · src/jobs.js · JobManager._fireRefused · _save()",
+  "verdict": "none",
+  "why": "a refused one-shot parked, said"
  },
  {
   "key": "jobs · src/jobs.js · JobManager._failedStart · _save()",

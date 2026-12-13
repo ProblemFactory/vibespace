@@ -112,6 +112,9 @@ const caller = { conversationId: 'conv-budget', sessionId: 'sess-b', sessionCrea
 const OTHER = { conversationId: 'conv-other', sessionId: 'sess-o', sessionCreatedAt: 1, groups: new Set(['grp-g']) };   // a groupmate: control by the group grant
 const PERSON = { isUser: true, groups: new Set() };
 const limitDir = (v) => { const d = fs.mkdtempSync(path.join(TMP, 'lim-')); fs.writeFileSync(path.join(d, 'memory.max'), v + '\n'); return d; };
+// B-574d family (4) (主开发 r11620): a start waits on nothing — its child is spawned at its spec's landing; a measure is of THAT run
+// (taken at or after its spawn), so every start still landing is awaited before the sampler reads (the base spawned it inside the press)
+const landed = async (jm) => { for (const j of [...jm.jobs.values()]) { const r = j.runs && j.runs[j.runs.length - 1]; if (r && r.diskWait && !r._spawned && !r.endedAt) await Promise.race([jm.startAnswer(j, 0), new Promise((res) => setTimeout(res, 5000))]); } };
 const MEASURE = new Map();   // THE PLACED MEASURE: job name → MB (absent = the measure answers nothing)
 const said = [], delivered = [];   // the For-you filings · the conversation deliveries (the owner notice's road)
 function engine(name, { limit, JM = JobManager, ctx = null } = {}) {
@@ -139,7 +142,7 @@ async function noLimitScene(JM) {
   const jn = engine(`no-limit-${++runN}`, { limit: limitDir('max'), JM });
   const made = ['nx', 'ny', 'nz'].map((n) => mk(jn, n, '8G'));
   for (const n of ['nx', 'ny', 'nz']) MEASURE.set(n, 7000);
-  await jn._sampleUse();
+  await landed(jn); await jn._sampleUse();
   const w = mk(jn, 'nw', '8G');
   const snap = (() => { jn._budgetMemo = null; return jn.snapshot(byName(jn, 'nw') || byName(jn, 'nx')); })();
   return { made: made.map((r) => r.error || 'ok'), w: w.error || 'ok', field: 'memoryBudget' in snap, sampled: !!byName(jn, 'nx')._use };
@@ -149,7 +152,7 @@ async function idleScene(JM) {
   const ji = engine(`idle-${++runN}`, { limit: limitDir(MB12G), JM });
   mk(ji, 'ia', '4G'); mk(ji, 'ib', '4G');
   MEASURE.set('ia', 100); MEASURE.set('ib', 100);
-  await ji._sampleUse();
+  await landed(ji); await ji._sampleUse();
   const c = mk(ji, 'ic', '4G');
   return { c: c.error || 'ok' };
 }
@@ -159,7 +162,7 @@ async function privacyScene(JM) {
   const shared = mk(jp, 'shared-api', '4G', { access: { view: 'group', control: 'session' } });
   const api = mk(jp, 'api', '4G', { access: { view: 'group', control: 'group' } });
   MEASURE.set('secret-train', 4000); MEASURE.set('shared-api', 2000); MEASURE.set('api', 100);
-  await jp._sampleUse();
+  await landed(jp); await jp._sampleUse();
   const j = byName(jp, 'api'); endRun(j, 'done');
   const other = jp.start(j, { caller: OTHER });   // a groupmate starts the owner's job by the group's control grant
   const mine = jp.start(j, { caller });   // the owner conversation
@@ -176,7 +179,7 @@ async function pressScene(JM, tag) {
   // the person STOPPED it earlier: down, not wanted up; its last run proven over (persisted — a new engine must not doubt it)
   const r = s1.runs[s1.runs.length - 1]; r.endedAt = Date.now(); r.doubtOver = { by: 'stop', at: Date.now() }; s1.state = 'down'; s1.desiredUp = false; j1._touch(s1); j1._save();
   MEASURE.set('hog', 6000);
-  await j1._sampleUse();
+  await landed(j1); await j1._sampleUse();
   const before = JSON.stringify({ desiredUp: s1.desiredUp, supervise: s1.supervise, state: s1.state, runs: s1.runs.length });
   const press = j1.start(s1, { caller: PERSON });
   const after = JSON.stringify({ desiredUp: s1.desiredUp, supervise: s1.supervise, state: s1.state, runs: s1.runs.length });
@@ -218,7 +221,7 @@ async function deferredScene(JM, mode) {
   ds.memoryMb = 4096;   // made beside an unmeasured job, its bound raised after: the press asks 4 GB beside 6 GB in use
   const r0 = ds.runs[ds.runs.length - 1]; r0.endedAt = Date.now(); r0._scopeEmpty = true; ds.state = 'down'; ds.desiredUp = mode === 'edge';
   MEASURE.set(`hold-${mode}`, 6000);
-  await je._sampleUse();
+  await landed(je); await je._sampleUse();
   const was = JSON.stringify({ desiredUp: ds.desiredUp, supervise: ds.supervise });
   let release; const gate = new Promise((r) => { release = r; });
   je._pending = () => true; je._clearBefore = () => gate;   // the last run's reap, held
@@ -244,13 +247,14 @@ async function staleScene(JM) {
   const sv = je.create({ kind: 'service', name: 'svc-stale', cmd: { argv: ['sh', '-c', 'sleep 1'], cwd: TMP }, memoryMb: '1G', owner, access: { view: 'group', control: 'group' } }, caller);
   const s1 = sv.job ? je.jobs.get(sv.job.id) : null;
   if (!s1) return { error: sv.error };
+  await landed(je);   // B-574d family (4): the service is UP once its spec landed (a press before that finds its start waiting, one run)
   s1.memoryMb = 4096;
   const ans = je.start(s1, { caller: OTHER });
   const stale = !!s1._press;
   s1.supervise = { consecutiveFails: 3, parkedAt: null };
   const r = s1.runs[s1.runs.length - 1]; r.endedAt = Date.now(); r._scopeEmpty = true; s1.state = 'down'; s1.desiredUp = true;
   MEASURE.set('hold-stale', 6000);
-  await je._sampleUse();
+  await landed(je); await je._sampleUse();
   let release; const gate = new Promise((x) => { release = x; });
   je._pending = () => true; je._clearBefore = () => gate;
   const d0 = delivered.length, s0 = said.length;
@@ -277,10 +281,10 @@ async function askScene(JM) {
     const n1 = `${tag}-1`, n2 = `${tag}-2`, n3 = `${tag}-3`;
     const r1 = mkd(je, n1);
     MEASURE.set(n1, 100);
-    await je._sampleUse();
+    await landed(je); await je._sampleUse();
     const r2 = mkd(je, n2);
     MEASURE.set(n1, 1600); MEASURE.set(n2, 100);
-    await je._sampleUse();
+    await landed(je); await je._sampleUse();
     const r3 = mkd(je, n3);
     const snap = factsOf(je, byName(je, n1));
     out[tag] = { first: r1.error || 'ok', second: r2.error || 'ok', third: r3.error || 'ok', bound: byName(je, n1) && byName(je, n1).runs[0].memoryMb, snap };
@@ -288,17 +292,17 @@ async function askScene(JM) {
   // a 7 GB pod (budget 5.25 GB, half 2.6 GB): one job using 2 GB — a job that NAMED 4 GB is judged on 4 GB; one that names none on half
   const j7 = engine(`ask-named-${++runN}`, { limit: limitDir(LIM7G), JM });
   mkd(j7, 'w-1'); MEASURE.set('w-1', 2000);
-  await j7._sampleUse();
+  await landed(j7); await j7._sampleUse();
   const named = mk(j7, 'named-4g', '4G'), unnamed = mkd(j7, 'w-2');
   out.named = { named: named.error || 'ok', unnamed: unnamed.error || 'ok' };
   // r1033: a job whose OWN memory the person set to «unbounded» (the person alone may) — the 4 GB pod again
   const ju = engine(`ask-own0-${++runN}`, { limit: limitDir(LIM4G), JM });
   const own0 = (n) => ju.create({ kind: 'task', name: n, cmd: { argv: ['sh', '-c', 'sleep 1'], cwd: TMP }, memoryMb: 0, owner }, PERSON);
   mkd(ju, 'o-1'); MEASURE.set('o-1', 100);
-  await ju._sampleUse();
+  await landed(ju); await ju._sampleUse();
   const o2 = own0('o-own0');
   MEASURE.set('o-1', 1600); MEASURE.set('o-own0', 100);
-  await ju._sampleUse();
+  await landed(ju); await ju._sampleUse();
   const o3 = own0('o-own0-b');
   out.own0 = { second: o2.error || 'ok', third: o3.error || 'ok' };
   return out;
@@ -328,7 +332,7 @@ const jm = engine('pod', { limit: limitDir(MB12G) });
   const a = mk(jm, 'a', '4G'), b = mk(jm, 'b', '4G');
   ok(!!a.job && !!b.job && factsOf(jm, byName(jm, 'b')).unmeasured === 2, 'NO MEASURE YET (a fresh hub, a boot\'s replay): two 4 GB jobs start, and the doors say the budget is not judged now — never a refusal on a guess', { a: a.error, b: b.error, facts: factsOf(jm, byName(jm, 'b')) });
   MEASURE.set('a', 3000); MEASURE.set('b', 3000);
-  await jm._sampleUse();
+  await landed(jm); await jm._sampleUse();
   ok(byName(jm, 'a')._use && byName(jm, 'a')._use.mb === 3000 && byName(jm, 'b')._use.mb === 3000, 'the sampler reads each running job\'s OWN measure through the seam (a placed measure, never real load)', byName(jm, 'a')._use);
   const n0 = jm.jobs.size;
   const c = mk(jm, 'c', '4G');
@@ -337,13 +341,13 @@ const jm = engine('pod', { limit: limitDir(MB12G) });
   const r = await idleScene(JobManager);
   ok(r.c === 'ok', 'two jobs IDLE (100 MB each, 4 GB bounds): a third 4 GB job starts — their bounds (8 GB) are never counted (the ruling)', r);
   MEASURE.set('a', 100); MEASURE.set('b', 100);
-  await jm._sampleUse();
+  await landed(jm); await jm._sampleUse();
   const c2 = mk(jm, 'c2', '4G');
   const svc = jm.create({ kind: 'service', name: 'svc', cmd: { argv: ['sh', '-c', 'sleep 1'], cwd: TMP }, memoryMb: '4G', owner }, caller);
   const sj = svc.job ? jm.jobs.get(svc.job.id) : null;
   for (const n of ['a', 'b', 'c2']) MEASURE.set(n, 3000);
   MEASURE.set('svc', 100);
-  await jm._sampleUse();
+  await landed(jm); await jm._sampleUse();
   // a stopped task started again by its owner conversation: refused, its record exactly as it was
   const d = byName(jm, 'a'); endRun(d, 'done');
   const before = JSON.stringify({ state: d.state, runs: d.runs.length, desiredUp: d.desiredUp, supervise: d.supervise });
@@ -354,7 +358,7 @@ const jm = engine('pod', { limit: limitDir(MB12G) });
   const sr2 = jm.start(d, { caller });
   ok(!sr2.error && asked(d), 'the same start once the measures are older than 15 s: NOT judged — it starts (a stale measure is no measure)', { sr2, state: d.state });
   endRun(d, 'done');
-  await jm._sampleUse();
+  await landed(jm); await jm._sampleUse();
   // a schedule's fires past the budget: each fire skipped and said; ONE alarm a stretch of skips; the schedule kept
   const cron = jm.create({ kind: 'cron', name: 'nightly', schedule: { everyMs: 3600e3 }, action: { type: 'spawn-task', task: { cmd: { argv: ['sh', '-c', 'true'], cwd: TMP }, memoryMb: '4G' } }, owner }, caller);
   const cj = jm.jobs.get(cron.job.id), next0 = cj.nextFireAt;
@@ -427,7 +431,7 @@ const SPAWN_VERDICT = '{ const bv = this._budgetVerdict(job, M.memoryMbOf(job, t
   const jx = engine('pod-mut', { limit: limitDir(MB12G), JM: JX.JobManager });
   mk(jx, 'p', '4G'); mk(jx, 'q', '4G'); mk(jx, 'r', '1G');
   MEASURE.set('p', 3000); MEASURE.set('q', 3000); MEASURE.set('r', 100);
-  await jx._sampleUse();
+  await landed(jx); await jx._sampleUse();
   const r = byName(jx, 'p'); endRun(r, 'done');
   const sr = jx.start(r, { caller });
   ok(!sr.error && asked(r), 'CONTROL (no verdict at the start, in a copy): the start past the budget GOES — the verdict line is what refuses it', { sr, state: r.state });

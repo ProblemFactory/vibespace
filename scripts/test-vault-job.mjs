@@ -243,6 +243,7 @@ async function legHanded() {
   W.put(S);
   const r = W.create({});
   const job = W.jm.jobs.get(r.job && r.job.id);
+  if (job) await W.jm.startAnswer(job, 0);   // B-574d family (4): a start waits on nothing — its spawn comes at its spec's landing (a vault job's answer settles at it)
   const ch0 = job && job.proc ? linkOf(job.proc.pid, 3) : '';
   row(!!job && job.state === 'up' && !written.some((t) => t.includes(S)), 'the job starts with its value — and no file the engine wrote (the spec file, jobs.json) holds it, caught as each was written', r.error);
   await W.until(() => W.got().length === 1);
@@ -1365,7 +1366,7 @@ async function legCronStopped(jobs = null) {
   row(!!child && child.state === 'waiting' && child.waitFor === 'vault' && child.runs.length === 0, 'a scheduled run fired while locked waits (its cron\'s task carried the reference)', r.error || (child && child.state));
   W.jm.stop(cron);
   await W.vault.unlock(PW);
-  await W.until(() => false, 20);
+  await W.until(() => W.got().length > 0, 80);   // B-574d family (4): a start at the unlock rides its landing — the fact awaited, bounded
   rows.started = W.got().length > 0;
   row(child && child.state === 'interrupted' && child.runs.length === 0 && W.got().length === 0, 'its cron stopped while it waited ⇒ the unlock starts NOTHING (the run never got its value)', child && { state: child.state, runs: child.runs.length });
   W.end();
@@ -1451,6 +1452,7 @@ async function legStopDrain(wrap = WRAP_SRC, { frameFirst = false } = {}) {
   if (!marked) { row(false, 'round 2: a stop while the wrapper drains — the drain-marker copy could not be built (its anchor is missing)'); return rows; }
   const W = await world(frameFirst ? 'stopdrainf' : wrap === WRAP_SRC ? 'stopdrain' : 'stopdrainm', { jobs: HELD, wrap: marked }); W.put(SENT('sd')); W.release();
   const job = W.jm.jobs.get(W.create({}).job.id);
+  await W.jm.startAnswer(job, 0);   // B-574d family (4): the spawn at its spec's landing
   const wpid = job.proc && job.proc.pid;
   const ctlOf = () => { const d = path.join(W.dd, 'job-logs', job.id); try { const r = fs.readdirSync(d).sort(); return r.length ? path.join(d, r[r.length - 1]) : null; } catch { return null; } };
   const inDrainNow = () => { const c = ctlOf(); return !!c && fs.existsSync(path.join(c, 'draining.mark')); };
@@ -1482,6 +1484,7 @@ async function legStopDrainLate() {
   if (!LATE_DRAIN || !HELD) return [false, 'CONTROL (B-7fda) — the late-drain copies could not be built (an anchor is missing)'];
   const W = await world('stopdrainlate', { jobs: HELD, wrap: LATE_DRAIN }); W.put(SENT('sl')); W.release();
   const job = W.jm.jobs.get(W.create({}).job.id);
+  await W.jm.startAnswer(job, 0);   // B-574d family (4): the spawn at its spec's landing
   const wpid = job.proc && job.proc.pid;
   const ctlOf = () => { const d = path.join(W.dd, 'job-logs', job.id); try { const r = fs.readdirSync(d).sort(); return r.length ? path.join(d, r[r.length - 1]) : null; } catch { return null; } };
   const inDrainNow = () => { const c = ctlOf(); return !!c && fs.existsSync(path.join(c, 'draining.mark')); };
@@ -1516,6 +1519,7 @@ async function mutant(name, { jobs = null, wrap = WRAP_SRC }, red) {
     W.put(S);
     const r = W.create({});
     const job = W.jm.jobs.get(r.job && r.job.id);
+    if (job) await W.jm.startAnswer(job, 0);   // B-574d family (4): the spawn at its spec's landing
     const ch0 = job && job.proc ? linkOf(job.proc.pid, 3) : '';
     await W.until(() => W.got().length >= 1 || (job && ['done', 'failed'].includes(job.state)));
     const g = W.got()[0] || {};

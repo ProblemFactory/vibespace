@@ -131,6 +131,9 @@ try {
       J1._fireCron(cron, 'cron');
       child = child || [...J1.jobs.values()].find((x) => x.cronParent === cron.id);
       const run = child.runs[child.runs.length - 1]; fired.push(run.startedAt); these.push(run.startedAt);
+      // B-574d family (4): a fire's child spawns at its spec's landing, and a newer start REPLACES a run still waiting (said, never run):
+      // each fire waits for its own spawn, as the loop did inside the fire before
+      await until(() => !!(run._spawned || run.endedAt), 5000, 5);
     }
     await until(() => these.every((ts) => has(d1, 'job-logs', child.id, String(ts), 'exit.json')), 15000, 5);
     await until(() => !J1._verifyAlive(J1._readStamp(child)), 5000, 5);

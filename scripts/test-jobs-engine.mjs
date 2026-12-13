@@ -770,7 +770,7 @@ setInterval(() => { }, 1000);
       const E = path.join(sdir, 'excl-' + tag);
       fs.mkdirSync(path.join(E, 'bin'), { recursive: true });
       fs.writeFileSync(path.join(E, 'bin', 'job-wrapper.js'), WRAP);
-      const X = new JM({ ...deps, dataDir: E }); X.init();
+      const X = new JM({ ...deps, dataDir: E, startBoundMs: 60000 }); X.init();   // B-574d family (4): the refusal comes inside its bound (the start's answer), whatever the box's load
       const jx = X.jobs.get(X.create({ kind: 'task', name: 'excl', cmd: { argv: ['true'] }, restart: 'never', owner }, caller).job.id);
       await until(() => fs.existsSync(path.join(path.dirname(jx.runs[jx.runs.length - 1].log), 'exit.json')), 15000);
       await X._sweep();
@@ -780,7 +780,9 @@ setInterval(() => { }, 1000);
       fs.symlinkSync(bait, planted);
       const realNow = Date.now; Date.now = () => T;
       let r; try { r = X.start(jx); } finally { Date.now = realNow; }
-      const f = { state: jx.state, error: (r && r.error) || '', bait: fs.readFileSync(bait, 'utf8'), link: (() => { try { return fs.lstatSync(planted).isSymbolicLink(); } catch { return false; } })() };
+      // B-574d family (4): a start waits on nothing — its spec is written at its record's landing, a refusal is the start's ANSWER
+      const sa = await Promise.race([X.startAnswer(jx, 0), new Promise((res) => setTimeout(() => res(null), 20000))]);
+      const f = { state: jx.state, error: (r && r.error) || (sa && sa.error) || '', bait: fs.readFileSync(bait, 'utf8'), link: (() => { try { return fs.lstatSync(planted).isSymbolicLink(); } catch { return false; } })() };
       if (!f.error) await until(() => fs.existsSync(path.join(path.dirname(planted), 'exit.json')), 15000);
       for (const t of X._timers || []) clearInterval(t);
       X.shutdown();

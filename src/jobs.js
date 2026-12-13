@@ -184,6 +184,9 @@ const WRAPPER_PROTO = 3;
 // release left it «up» with no process until the next restart); a wrapper that shows up after its start was failed is looked for
 // LATE_LOOK_MS — and stopped by its own stamp
 const JOB_START_ANSWER_MS = 15000;
+// B-574d family (4) (主开发 r11620): a start's answer bound where the writer names no deadline (a suite's stand-in) — a pod's third of its grace
+const START_BOUND_MS = 10000;
+const START_REPLY_KEYS = ['ok', 'pending', 'code', 'words', 'state', 'waitFor', 'after', 'vaultWait'];   // the start part of a reply (_startReply's keys)
 const boundWords = (ms) => (ms >= 1000 ? `${Math.round(ms / 1000)} s` : `${ms} ms`);   // a bound in a person's words (a suite's placed one is under a second)
 const START_LOOK_MS = 60000;
 const SPEC_REFUSED = new Set(['EEXIST', 'EFOLDER', 'EFOLDERMODE']);   // 主开发 r9665: a spec's write the store writer refuses FOR GOOD — the start refused by name
@@ -4453,58 +4456,96 @@ class JobManager {
     // AFTER the run's record lands: a spec is never on disk before the record that names its run (the next boot judges every spec by it)
     let specBytes = JSON.stringify(spec);
     const run = job.runs[job.runs.length - 1];
-    run._stateBefore = stateBefore;   // what a start taken back at the hub's stop gives back (runtime-only)
-    // THE ONE WAIT (主开发 r9737 (a)): ONE bound — the store writer's synchronous flush's own (syncBoundMs, the bound the engine waits
-    // for its records today) — shared by the record and the spec under ONE deadline (flushDeadline): the record first, then the spec;
-    // never a second wait. A wait that reaches the bound is said by the writer as the loop's wait (its waits' own line)
+    run._stateBefore = stateBefore;   // what a start taken back gives back (runtime-only)
+    // B-574d FAMILY (4), THE JOBS DOOR (主开发 r11357 / r11620): A START WAITS ON NOTHING. Its record is handed with its run MARKED
+    // (diskWait: the mark the next boot judges a kill by, r9737 (c)), its spec handed AT the record's landing, its child spawned ONCE at
+    // the spec's landing (_spawnLanded → _spawnRun: run._spawned, _specLive) — r9737 (b)'s road, now the only one. What a press awaits is
+    // THE RUN's ONE ANSWER (_runAnswer), settled once by whichever comes first: the starter's answer (the spawn came within the bound),
+    // «waiting for the disk» AT the bound the loop waited until r11620 (the writer's flushDeadline, read HERE: R1, the bound kept), or
+    // an ender's words (a Stop, a removal, the hub's stop, a newer start, a refusal). While the storage holds the write a start waited
+    // behind, a start is told at once (no bound)
+    const held = this._intentHeld ? (() => { const f = this._flying(); return f && f.file === this._intentHeld.file && f.writes === this._intentHeld.writes ? f : null; })() : null;
     let W0 = null; try { W0 = this._writer(); } catch { }
-    const flying = () => { try { const x = (W0 && typeof W0.stats === 'function' ? W0.stats() : []).find((r) => r.inflight); return x ? { file: x.file, writes: x.writes } : null; } catch { return null; } };   // the store by its FILE (test-record-clear-census follows a `.name` into a sentence)
-    const held = this._intentHeld ? (() => { const f = flying(); return f && f.file === this._intentHeld.file && f.writes === this._intentHeld.writes ? f : null; })() : null;
-    const dl = W0 && typeof W0.flushDeadline === 'function' ? W0.flushDeadline() : null;
-    const intent = held
-      ? { ok: false, why: `the storage still holds ${path.basename(held.file)}'s write (${Math.round((now() - this._intentHeld.at) / 1000)} s since a start waited behind it)` }
-      : this._onDisk(this.file, 'the run\'s intent', dl);
-    let specOn = null;
-    if (intent.ok) { this._specStore(job, run, specPath, specBytes); specOn = this._onDisk(specPath, 'its spec', dl); }
-    const stopping = /deferred|stopping/.test(`${intent.why || ''} ${(specOn && specOn.why) || ''}`);
-    const refused = specOn && !specOn.ok ? this._specRefusal(specPath, specOn) : null;
-    if (stopping || refused) {
-      // REFUSED BY NAME (r9665's law: a start told refused never runs by itself later) — the hub is stopping (its exit's flush writes
-      // the store next: nothing of this start reaches the disk), or the writer refused the spec for good (a name already there, a folder
-      // not its own or not settable to 0700). Its run taken back, the record as it was before (a person's start: failed), said
-      if (specOn) this._forgetSpec(run, specPath);
-      job.runs.pop();
-      job.state = trigger === 'manual' || !stateBefore || stateBefore === 'starting' ? 'failed' : stateBefore;
-      const parent = job.cronParent ? this.jobs.get(job.cronParent) : null;
-      const door = parent ? (parent.schedule && parent.schedule.at ? 'a one-time schedule does not come back by itself: schedule it again (vibespace-job run … --at "+5m", or a new time) if it still matters' : 'its schedule runs it again at its next time')
-        : 'start it again once the storage answers';
-      const what = refused ? `not started (${trigger}): its spec could not be written (${refused}) — no process was started; ${door}`
-        : `not started (${trigger}): its run could not be recorded on disk first (${(specOn && specOn.why) || intent.why}) — no process was started; ${door}`;
-      this._touch(job, { what, alarm: true });
-      this._save();
-      throw Object.assign(new Error(what), { code: 'EVSNOTONDISK' });
-    }
-    if (job.runs.length > 20) job.runs.splice(0, job.runs.length - 20);   // after the check: a refused start never costs the oldest run its entry
-    // the run-arming clears come AFTER the check (the U4/U5 cure 2): a refused start leaves the record as it was
+    // the writer's own synchronous bound, measured on ITS clock (a monotonic one — never the engine's Date.now): its deadline less its now
+    const syncMs = W0 && typeof W0.flushDeadline === 'function' ? W0.flushDeadline() - W0.flushDeadline(0) : null;
+    // the run-arming clears: a start taken back within its bound gives the record's own field back (the U4/U5 cure 2: the record as it was)
+    if (Object.prototype.hasOwnProperty.call(job, 'ack')) run._ack = job.ack;
     delete job.ack; // a NEW run is a new claim on the user's attention (triage §13)
     delete job._stopRequested; delete job._termAt; delete job._stopForce; delete job._forced; // round 5: a stop said to an ENDED run never stops the next
     for (const t of job._killSteps || []) clearTimeout(t); // round 6: …nor does its kill timer — a new run disarms every timer of the last
     delete job._killSteps;
-    const go = () => this._spawnRun(job, run, { trigger, ctl, specPath, vj, pri });
-    if (intent.ok && specOn.ok) { specBytes = null; go(); return; }   // inside the bound: the child now
-    // AT THE BOUND (主开发 r9737 (b)): THE START IS TOLD THE TRUTH — «waiting for the disk» — and its child is spawned ONCE at the spec's
-    // durable answer (the record's landing first, when the record is what waits); while the storage holds that same write, a start
-    // waits no bound at all (said at once). The record marks it (diskWait): the next boot judges a stop in between by it (r9737 (c))
-    if (!held) { const f = flying(); this._intentHeld = f ? { ...f, at: now() } : null; }
     run.diskWait = true;
-    const words = run._waitWords = `waiting for the disk: ${intent.ok ? 'its spec' : 'its run'} is not on disk yet (${(intent.ok ? specOn.why : intent.why) || 'not answered'}) — it starts once, when the storage answers`;
+    run._specPath = specPath;   // the run's own spec, for its enders (runtime-only)
+    this._runAnswer(job, run, this.d.startBoundMs != null ? this.d.startBoundMs : Number.isFinite(syncMs) && syncMs >= 0 ? syncMs : START_BOUND_MS);   // a suite's seam, else the writer's own bound
+    // the oldest run's entry goes only when this one spawns (a start taken back never costs it)
+    const go = () => { if (this._specLive(job, run) && job.runs.length > 20) job.runs.splice(0, job.runs.length - 20); this._spawnRun(job, run, { trigger, ctl, specPath, vj, pri }); };
+    const landed = () => { if (!run.cancelled) this._spawnLanded(job, run, go, trigger); };
+    if (held) this._atBound(job, run, `the storage still holds ${path.basename(held.file)}'s write (${Math.round((now() - this._intentHeld.at) / 1000)} s since a start waited behind it)`);
+    this._ride(this.file, 'the run\'s intent', () => { run._recordLanded = true; if (run.cancelled || !this._specLive(job, run)) return; this._specStore(job, run, specPath, specBytes); specBytes = null; this._ride(specPath, 'its spec', landed); });
+    this._save();
+  }
+  /** the store the writer has IN FLIGHT, by its FILE (test-record-clear-census follows a `.name` into a sentence) — the «same write» test */
+  _flying() { try { const W = this._writer(); const x = (W && typeof W.stats === 'function' ? W.stats() : []).find((r) => r.inflight); return x ? { file: x.file, writes: x.writes } : null; } catch { return null; } }
+  /** B-574d family (4) (主开发 r11620): A START's ONE ANSWER — what every press that finds the run waiting awaits (startAnswer); settled
+   *  ONCE by whichever comes first: the starter's answer (_askStart), «waiting for the disk» at the bound (_atBound), an ender (_answerEnd) */
+  _runAnswer(job, run, boundMs) {
+    let settle = null;
+    const p = new Promise((r) => { settle = r; });
+    const a = run._answer = { p, at: now(), done: false, timer: null };
+    a.settle = (v) => { if (a.done) return false; a.done = true; if (a.timer) { clearTimeout(a.timer); a.timer = null; } settle(v); return true; };
+    a.timer = setTimeout(() => { a.timer = null; this._atBound(job, run); }, Math.max(0, boundMs));   // not unref'd: a press waits on it (cleared at the settle)
+    job._startAnswerAt = now(); job._startAnswer = p;
+    return a;
+  }
+  /** an ender's words for a start that waits: its press answered with them (nothing when it was answered already) */
+  _answerEnd(run, v) { const a = run && run._answer; if (a && !a.done) a.settle(v); }
+  /** AT THE BOUND (主开发 r9737 (b), its words kept: R1): THE START IS TOLD THE TRUTH — «waiting for the disk» — its child spawned once at
+   *  the landing; the writer's flight kept, so a start behind that same write is told at once */
+  _atBound(job, run, heldWhy = null) {
+    const a = run._answer;
+    if (!a || a.done) return;
+    // 主开发 r11679: THE BOUND ALWAYS SETTLES — by construction, whatever an ender forgot: a run spawned is answered by its starter; one that
+    // ended, was cancelled or is no longer its job's start is answered «not started» in its own words; only a run still waiting is told the wait
+    if (run._spawned) { a.settle(job._startAnswer && job._startAnswer !== a.p ? job._startAnswer : { ok: true }); return; }
+    if (run.endedAt || run.cancelled || !this._specLive(job, run, true)) { a.settle({ error: `not started: ${run.startFailed || 'its start ended before its child was spawned'} — no process was started`, code: 'not-started' }); return; }
+    if (!heldWhy) { const f = this._flying(); this._intentHeld = f ? { ...f, at: now() } : null; }
+    const onDisk = !!run._recordLanded, why = heldWhy || this._boundWhy(onDisk ? run._specPath : this.file, a.at);
+    const words = run._waitWords = `waiting for the disk: ${onDisk ? 'its spec' : 'its run'} is not on disk yet (${why}) — it starts once, when the storage answers`;
     this._touch(job, { what: words });
     this.d.log(`[jobs] ${job.id}: ${words}`);
-    job._startAnswerAt = now(); job._startAnswer = Promise.resolve({ ok: true, waiting: 'disk', words });
-    const landed = () => { if (!run.cancelled) this._spawnLanded(job, run, go, trigger); };
-    if (intent.ok) { specBytes = null; this._ride(specPath, 'its spec', landed); }
-    else this._ride(this.file, 'the run\'s intent', () => { if (run.cancelled || !this._specLive(job, run)) return; this._specStore(job, run, specPath, specBytes); specBytes = null; this._ride(specPath, 'its spec', landed); });
+    a.settle({ ok: true, waiting: 'disk', words });
+  }
+  /** why a start's store is not on disk at its bound: the writer's refusal by its code, else its write held since the press */
+  _boundWhy(file, since) {
+    let w = null; try { const W = this._writer(); w = W && typeof W.whyNotDurable === 'function' ? W.whyNotDurable(file) : null; } catch { }
+    if (w && w.why === 'failed') return `the write failed (${w.code || 'an error'})`;
+    return `its write was still held by the storage at the bound (${((now() - since) / 1000).toFixed(1)} s)`;
+  }
+  /** A START REFUSED WITHIN ITS BOUND (r9665's law: a start told refused never runs by itself later) — the writer refused its spec for
+   *  good, or the hub stopped: its run TAKEN BACK, the record as it was before (a person's start: failed), said, its press answered with
+   *  the words (the not-on-disk code); a schedule's fire takes the schedule's refusal road (_fireRefused) */
+  _takenBack(job, run, why) {
+    const trigger = run.trigger, stateBefore = run._stateBefore;
+    this._forgetSpec(run, run._specPath);
+    delete run.diskWait;
+    const i = (job.runs || []).indexOf(run); if (i >= 0) job.runs.splice(i, 1);
+    job.state = trigger === 'manual' || !stateBefore || stateBefore === 'starting' ? 'failed' : stateBefore;
+    if (Object.prototype.hasOwnProperty.call(run, '_ack')) job.ack = run._ack;
+    delete job.proc;
+    const parent = job.cronParent ? this.jobs.get(job.cronParent) : null;
+    const door = parent ? (parent.schedule && parent.schedule.at ? 'a one-time schedule does not come back by itself: schedule it again (vibespace-job run … --at "+5m", or a new time) if it still matters' : 'its schedule runs it again at its next time')
+      : 'start it again once the storage answers';
+    const what = `not started (${trigger}): ${why} — no process was started; ${door}`;
+    this._touch(job, { what, alarm: true });
     this._save();
+    if (parent && trigger !== 'manual') this._fireRefused(parent, what);
+    this._answerEnd(run, { error: what, code: 'not-on-disk' });
+  }
+  /** A FIRE REFUSED (its child's start taken back within its bound — the U4/U5 cure's road, reached through the child's answer since
+   *  r11620): a one-shot is parked, said; a recurring schedule keeps its next slot (the tick moved it at the fire) */
+  _fireRefused(job, what) {
+    if (job.schedule && job.schedule.at) { job.state = 'failed'; job.desiredUp = false; job.nextFireAt = null; this._touch(job, { what: `its scheduled run was refused — ${what}`, alarm: true }); this._save(); return; }
+    this._touch(job);
   }
   /** 主开发 r10007 (m1) / r10129 (R5): A SCHEDULE STOPPED OR REMOVED ends its children's starts that WAIT FOR THE DISK — ONE ender for
    *  both doors: each ended not started (its spec forgotten or removed), never a child spawned at a landing after the person's word */
@@ -4523,6 +4564,7 @@ class JobManager {
     job.state = run._stateBefore && run._stateBefore !== 'starting' ? run._stateBefore : job.kind === 'task' ? 'interrupted' : 'down';
     delete job.proc;
     this._touch(job, { what: `not started: ${why} — no process was started` });
+    this._answerEnd(run, { error: `not started: ${why} — no process was started`, code: 'not-started' });   // r11620: a press still waiting hears it
   }
   /** 主开发 r9737 (B-574d unit 2, line 7 / (c)): AT THE ENGINE's END (the hub's stop: before the exit's flush) a start still WAITING FOR
    *  THE DISK is REFUSED — its run taken back from the record (the exit's flush writes the record without it), its spec forgotten (never
@@ -4533,6 +4575,7 @@ class JobManager {
     for (const job of this.jobs.values()) {
       const run = (job.runs || [])[(job.runs || []).length - 1];
       if (!run || !run.diskWait || run._spawned || run.endedAt) continue;
+      if (run._answer && !run._answer.done) { this._takenBack(job, run, 'its run could not be recorded on disk first (the hub is stopping)'); continue; }   // r11620: within its bound — refused by name, as before the cure
       this._forgetSpec(run, path.join(this._ctlDir(job, run.startedAt), `spec.${run.startedAt}.json`));
       job.runs.pop();
       job.state = run._stateBefore && run._stateBefore !== 'starting' ? run._stateBefore : job.kind === 'task' ? 'failed' : 'down';
@@ -4544,7 +4587,7 @@ class JobManager {
    *  answer — ONCE (run._spawned). A run taken back, stopped, ended or no longer its job's last is never spawned: its spec removed */
   _spawnRun(job, run, { trigger, ctl, specPath, vj, pri }) {
     if (run._spawned) return;
-    if (!this._specLive(job, run)) { this._removeSpec(specPath); return; }
+    if (!this._specLive(job, run)) { this._removeSpec(specPath); this._answerEnd(run, { error: 'not started: it was no longer its job\'s start when its spec landed — no process was started', code: 'not-started' }); return; }
     run._spawned = true;
     const wrapper = path.join(this.d.dataDir, 'bin', 'job-wrapper.js');
     let child, frame = null;
@@ -4570,6 +4613,7 @@ class JobManager {
     job.proc = { pid: child.pid };
     this._touch(job);
     if (job.kind === 'service' && job.publish && (job.ports || []).length) this._ensurePublish(job);
+    this._answerEnd(run, { ok: true });   // r11620: a vault job's own spawn is its answer
   }
   /** B-91aa's remainder: THE STARTER the jobs engine asks (the hub's ONE — src/server/child-starter.js; a suite hands its own through
    *  its seam setChildStarter) */
@@ -4592,6 +4636,7 @@ class JobManager {
     job._startAnswer = Promise.resolve(p).then((r) => r, (e) => ({ started: false, error: (e && e.message) || String(e) })).then((r) => {
       try { return this._startAnswered(job, run, specPath, trigger, r); } catch (e) { this.d.log(`[jobs] ${job.id}: its start's answer could not be judged: ${(e && e.message) || e}`); return { error: `spawn failed: ${(e && e.message) || e}` }; }
     });
+    this._answerEnd(run, job._startAnswer);   // r11620: spawned within its bound — the press hears the starter
   }
   /** the starter's answer for ONE run: its pid ⇒ 'up' (the cross-check kept); none — a start error, or no answer — ⇒ the run's OWN
    *  stamp decides first (a wrapper that started and wrote it is a start, whatever the pipe lost), else a FAILED START, said */
@@ -4635,7 +4680,21 @@ class JobManager {
   }
   /** a person's press waits for ITS start's answer (r4591 (2)): the promise of the start asked at or after `since` (null: none asked —
    *  a deferred start, a wait, a vault job's direct one) — answered in today's failed-start words, never a silent «starting» */
-  startAnswer(job, since = 0) { return job && job._startAnswer && (job._startAnswerAt || 0) >= since ? job._startAnswer : Promise.resolve(null); }
+  startAnswer(job, since = 0) {
+    // B-574d family (4) (主开发 r11620, interleaving (1)): a run whose start still waits within its bound — every press that finds it
+    // (a second start, a restart) waits for ITS one answer: one run, one answer, never a second run
+    const run = job && job.runs && job.runs[job.runs.length - 1];
+    if (run && run._answer && !run._answer.done && run.diskWait && !run._spawned && !run.endedAt) return run._answer.p;
+    return job && job._startAnswer && (job._startAnswerAt || 0) >= since ? job._startAnswer : Promise.resolve(null);
+  }
+  /** B-574d family (4) (主开发 r11620, route change (i)): A PRESS's REPLY, its start part MADE AT ITS START's ANSWER by the ONE maker
+   *  (_startReply) — a start now waits on nothing, so the part made at the press predates the landing. The routes call it once the
+   *  answer came (a start was asked at or after the press); the reply's other fields (the job, its name) stay */
+  startReplied(r, job) {
+    if (!r || !job) return r;
+    for (const k of START_REPLY_KEYS) delete r[k];
+    return Object.assign(r, this._startReply(job));
+  }
   /** a run whose start FAILED is looked at for LATE_LOOK_MS: a wrapper of it that shows up (its own stamp in its own run folder, proven
    *  by its birth) is STOPPED by that stamp, said once — the kill law: only what the job started and holds */
   _lateLook(job, run) {
@@ -4677,6 +4736,7 @@ class JobManager {
   /** a start that waited for the disk, its spec refused for good by the writer after the bound — the run ends a FAILED START, said; it
    *  never runs later (r9665's law) */
   _specRefusedLater(job, run, specPath, err) {
+    if (run._answer && !run._answer.done) { this._takenBack(job, run, `its spec could not be written (${this._specRefusal(specPath, { why: (err && err.code) || '' }) || (err && (err.message || err.code)) || 'refused'})`); return; }   // r11620: within its bound — refused by name, its record as it was (U4/U5)
     const live = this._specLive(job, run, true);   // 主开发 r10007 (R3): read BEFORE the cancel (a cancelled run is never live: the failed start went unsaid, its run never ended)
     run.cancelled = true; delete run.diskWait; run.notSpawned = true;   // r10129 (R6): it never ran — no clock
     try { this._writer().forget(specPath); } catch { }
@@ -4695,7 +4755,11 @@ class JobManager {
   /** the spec LANDED for a start that waited: its child spawned once — a spawn that throws at the landing is a failed start, said */
   _spawnLanded(job, run, go, trigger) {
     try { go(); this._dirty = true; }   // its spawn's stamp (spawnedAt, the mark gone) rides the next paced save
-    catch (e) { if (!run.endedAt && this._specLive(job, run, true)) this._failedStart(job, run, trigger, `its start at the disk's landing failed (${(e && e.message) || e})`); }
+    catch (e) {
+      const why = `its start at the disk's landing failed (${(e && e.message) || e})`;
+      if (!run.endedAt && this._specLive(job, run, true)) this._failedStart(job, run, trigger, why);
+      this._answerEnd(run, { error: `not started (${trigger}): ${why}` });   // r11620: a press still waiting hears the failed start
+    }
   }
   /** r4683 (c): the late look's read of a failed start's pid record — OFF the loop (it runs on the hub's tick for up to LATE_LOOK_MS a
    *  failed start; data/ may sit on a network mount) */
@@ -5498,7 +5562,10 @@ class JobManager {
   _budgetUseOf(j, lim = this._instanceLimit()) {
     const run = j && j.runs && j.runs[j.runs.length - 1];
     if (!run || run.endedAt) return null;
-    if (run.diskWait && !run._spawned) return { mb: M.budgetAskOf(M.memoryMbOf(j, this._memoryCtx({ hub: true })), M.budgetMbOf(lim && lim.mb)).mb, at: now(), waiting: true };
+    if (run.diskWait && !run._spawned) {
+      if (run._answer && !run._answer.done) return null;   // B-574d family (4): within its bound — as at the base, where it was spawned at once and not measured yet
+      return { mb: M.budgetAskOf(M.memoryMbOf(j, this._memoryCtx({ hub: true })), M.budgetMbOf(lim && lim.mb)).mb, at: now(), waiting: true };
+    }
     const u = j._use;
     return u && Number(u.at) >= (spawnOf(run) || 0) ? u : null;
   }
@@ -6975,6 +7042,7 @@ class JobManager {
     const last = job.runs && job.runs[job.runs.length - 1];
     if (job.kind === 'cron') for (const k of this.jobs.values()) if (k.cronParent === job.id) this._settleWait(k, 'its schedule was removed'); // lane vault-job-road: a removed cron's waiting run never starts
     if (job.kind === 'cron') this._endDiskWaits(job, 'removed');   // 主开发 r10007 (m1) / r10129 (R5): …nor a child's start that waits for the disk (a turn nobody keeps)
+    if (last && last.diskWait && !last._spawned && !last.endedAt) this._waitedNotStarted(job, last, 'removed while it waited for the disk');   // B-574d family (4) (r11620, interleaving (3)): its spec forgotten, its press answered
     this.jobs.delete(job.id); this._dirty = true; this._save();
     try { this.d.onRunEnded?.(job, null); } catch { }   // round wxzvih2as's MUST (1): A PERSON's REMOVAL BEATS THE COPIES: the person's removal releases the job's browser handle BY ID (a kept copy never keeps it)
     // B-0248 step 3: a stale archived copy of this live record (a crash between an archive's landing and jobs.json's) goes with it

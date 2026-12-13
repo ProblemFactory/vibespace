@@ -219,6 +219,8 @@ console.log('— ④ B-460d: what a conversation starts never outranks the hub �
   // records its ask exactly as the seam records a spawn (nothing executes); handed back below
   const CSm = require(path.join(REPO, 'src/server/child-starter.js'));
   CSm.setChildStarter({ run: (cmd, args) => { try { if (globalThis.__vsJobAsked) globalThis.__vsJobAsked(cmd, args); } catch { } return Promise.resolve({ started: true, pid: noProcessPid(4343), starttime: null }); }, noteDirect() { }, stats: () => ({}) });
+  // B-574d family (4) (主开发 r11620): the start's answer (its spawn rides its spec's landing on the writer's thread), awaited at most 5 s
+  const startedOf = (jm, r) => { const j = r && r.job ? jm.jobs.get(r.job.id) : null; return j ? Promise.race([jm.startAnswer(j, 0), new Promise((res) => setTimeout(res, 5000))]) : Promise.resolve(null); };
   const jobArgv = async (setting) => {
     const got = [];
     globalThis.__vsJobSpawn = (cmd, args) => { got.push([cmd, ...args]); return { pid: noProcessPid(4343), unref() { }, on() { }, once() { }, stdio: [], kill() { } }; };
@@ -227,6 +229,7 @@ console.log('— ④ B-460d: what a conversation starts never outranks the hub �
     const jm = new jobsMod.JobManager({ dataDir: dir, broadcast() { }, notifyUser() { return { ok: true }; }, log() { }, spawnPriority: () => SPRI.priorityFor({ serverSetting: setting, log: quiet }) });
     jm.init(); for (const t of jm._timers || []) clearInterval(t); jm._timers = [];
     const r = jm.create({ kind: 'task', name: 'nice-check', cmd: { argv: ['sh', '-c', 'true'], cwd: dir }, owner: { conversation: null, sessionId: 's-N', sessionCreatedAt: 1, groupsSnapshot: [] } }, { isUser: true, groups: new Set() });
+    await startedOf(jm, r);   // B-574d family (4): a start waits on nothing — its wrapper is asked at its spec's landing, its answer awaited
     try { for (const j of jm.jobs.values()) j.desiredUp = false; jm.shutdown(); } catch { }
     const sp = (got[0] || []).find((w) => /\/spec\.\d+\.json$/.test(String(w)));   // B-f494: the spec the wrapper would read (nothing ran: still on disk)
     let spec = null; try { spec = sp ? JSON.parse(fs.readFileSync(sp, 'utf8')) : null; } catch { spec = null; }
@@ -246,7 +249,7 @@ console.log('— ④ B-460d: what a conversation starts never outranks the hub �
     const ctl = await (async () => { const got = []; globalThis.__vsJobSpawn = (cmd, args) => { got.push([cmd, ...args]); return { pid: noProcessPid(4345), unref() { }, on() { }, once() { }, stdio: [], kill() { } }; }; globalThis.__vsJobAsked = (cmd, args) => { got.push([cmd, ...args]); };
       const dir = scratchDir('sline-jobs-nw'); const jm = new jobsNoW.JobManager({ dataDir: dir, broadcast() { }, notifyUser() { return { ok: true }; }, log() { }, spawnPriority: () => SPRI.priorityFor({ serverSetting: () => undefined, log: quiet }) });
       jm.init(); for (const t of jm._timers || []) clearInterval(t); jm._timers = [];
-      jm.create({ kind: 'task', name: 'nice-cw', cmd: { argv: ['sh', '-c', 'true'], cwd: dir }, owner: { conversation: null, sessionId: 's-W', sessionCreatedAt: 1, groupsSnapshot: [] } }, { isUser: true, groups: new Set() });
+      await startedOf(jm, jm.create({ kind: 'task', name: 'nice-cw', cmd: { argv: ['sh', '-c', 'true'], cwd: dir }, owner: { conversation: null, sessionId: 's-W', sessionCreatedAt: 1, groupsSnapshot: [] } }, { isUser: true, groups: new Set() }));
       try { for (const j of jm.jobs.values()) j.desiredUp = false; jm.shutdown(); } catch { }
       const sp = (got[0] || []).find((w) => /\/spec\.\d+\.json$/.test(String(w))); try { return sp ? JSON.parse(fs.readFileSync(sp, 'utf8')) : null; } catch { return null; } })();
     ok(!!JON && !!JON.spec && JON.spec.cpuWeight === 33 && !!JOFF && !!JOFF.spec && JOFF.spec.cpuWeight === undefined && !!ctl && ctl.cpuWeight === undefined,
@@ -267,7 +270,7 @@ console.log('— ④ B-460d: what a conversation starts never outranks the hub �
     jm.init(); for (const t of jm._timers || []) clearInterval(t); jm._timers = [];
     const made = jm.create({ kind: 'task', name: 'nice-err', cmd: { argv: ['sh', '-c', 'true'], cwd: dir }, owner: { conversation: null, sessionId: 's-E', sessionCreatedAt: 1, groupsSnapshot: [] } }, { isUser: true, groups: new Set() });
     const j0 = made && made.job ? jm.jobs.get(made.job.id) : null;
-    if (j0) { j0.vault = [{ name: 'K', ref: 'vault://k' }]; try { jm._spawn(j0, 'manual'); } catch { } }   // a vault job's start: the engine's own spawn
+    if (j0) { await Promise.race([jm.startAnswer(j0, 0), new Promise((res) => setTimeout(res, 5000))]); j0.vault = [{ name: 'K', ref: 'vault://k' }]; try { jm._spawn(j0, 'manual'); } catch { } await Promise.race([jm.startAnswer(j0, 0), new Promise((res) => setTimeout(res, 5000))]); }   // a vault job's start: the engine's own spawn (B-574d family (4): at its spec's landing, awaited)
     let threw = null;
     try { if (kid) kid.emit('error', Object.assign(new Error(`spawn ${NICE} ENOENT`), { code: 'ENOENT' })); } catch (e) { threw = e; }
     try { for (const j of jm.jobs.values()) j.desiredUp = false; jm.shutdown(); } catch { }

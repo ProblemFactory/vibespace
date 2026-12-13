@@ -314,6 +314,7 @@ async function nextBootScene(JMx, tag, kind = 'service') {
   const j1 = new JobManager(deps); j1.init(); for (const t of j1._timers || []) clearInterval(t); j1._timers = [];
   const r = j1.create({ kind, name: 'hub-' + kind, cmd: { argv: ['sleep', '300'] }, owner: OWNER }, CALLER);
   const id = r.job && r.job.id, job = j1.jobs.get(id), run = job.runs[job.runs.length - 1];
+  await until(() => !!run._spawned, 5000);   // B-574d family (4): a start waits on nothing — its child is spawned at its spec's landing (the base spawned it inside create)
   const dead = require('node:child_process').spawnSync(process.execPath, ['-e', '0']).pid;   // a pid that has ended: the killed wrapper's
   job.state = 'up'; if (kind === 'service') job.desiredUp = true; delete run.endedAt; run.hubMain = true; run.hubMainAt = 1;   // proven and kept by an older boot
   const ctl = j1._ctlDir(job, run.startedAt); fs.mkdirSync(ctl, { recursive: true });
