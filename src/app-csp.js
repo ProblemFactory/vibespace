@@ -56,8 +56,16 @@
 // PURE: imports nothing (scripts/test-architecture.mjs PURE set). The sink is src/server/csp-reports.js.
 
 const HEADER = 'Content-Security-Policy-Report-Only';
-/** The ENFORCING header's name — nothing sends it in this release (test-csp-report pins it absent); the later lane's switch. */
+/** The ENFORCING header's name — it carries ONE directive since row B-9d93 (FRAMED_HERE, below); the rest of the policy stays
+ *  report-only until the later lane's switch. */
 const ENFORCE_HEADER = 'Content-Security-Policy';
+/** B-9d93 (主开发 r11764 F2): THE HUB'S OWN DOCUMENTS REFUSE EVERY FRAMER BUT THEMSELVES — enforced, and alone. The report-only policy's
+ *  frame-ancestors only reported, and the hub sent no X-Frame-Options, so any site could frame the app page (a press there is the
+ *  person's press on the hub). This policy's own notes name no framer of the app page but this origin («framed only by this
+ *  origin», above); the hub's own frames of it (none) would pass. Sent on the app page, both forms' sign-in page and the arrival
+ *  page (src/write-origin.js arrivalPage). The published pages, the frame host and the desktop bridge are OTHER documents, with
+ *  their own policies: untouched. → [header, value] for res.set(...) */
+const FRAMED_HERE = Object.freeze([ENFORCE_HEADER, "frame-ancestors 'self'"]);
 const REPORT_PATH = '/api/csp-report';
 
 /** THE APP PAGE'S POLICY — one row per directive, its sources in the order they are written. */
@@ -252,7 +260,7 @@ function noticeWords(r) {
 }
 
 module.exports = {
-  HEADER, ENFORCE_HEADER, REPORT_PATH, APP_POLICY, policyString, appPolicy, loginPolicy,
+  HEADER, ENFORCE_HEADER, FRAMED_HERE, REPORT_PATH, APP_POLICY, policyString, appPolicy, loginPolicy,
   DIRECTIVES, KEYWORDS, TOKEN_SEGMENT, SAMPLE_MAX, uriOf, reportOf, reportsOf, REPORT_TYPES, isReportType, FRAME_DOCUMENTS, noticeWorthy, lineKey, pairKey,
   KIND_SANITIZER, PARSE_SCRIPTS, siteOf, purifyParseSites, sideOf,
   NOTICE_TEXT, NOTICE_DETAIL, noticeWords,

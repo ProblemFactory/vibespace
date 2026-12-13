@@ -232,7 +232,6 @@
   "/api/file/info",
   "/api/file/locate",
   "/api/file/raw",
-  "/api/file/serve/*",
   "/api/file/stat",
   "/api/file/transfer-status",
   "/api/files",

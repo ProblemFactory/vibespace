@@ -78,6 +78,36 @@ ok('proxied non-JSON POST delivers its body', p2.got === 9, JSON.stringify(p2));
 const l = await timed(fetch(`${base}/api/local`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"a":1}' }).then((r) => r.json()), 4000).catch((e) => ({ err: e.message }));
 ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed.a === 1, JSON.stringify(l));
 
+// 4b. B-9d93 (主开发 r11764 F3): A /proxy/ ADDRESS IS NEVER ANSWERED AS A TOP-LEVEL DOCUMENT OF THE HUB's ORIGIN — a link from
+// elsewhere, a typed address or a proxied page's own pop-up gets the hub's page in words, its one press the site at its OWN address;
+// the Web view's frame and every sub-request are served as before (the browser's own marks, Sec-Fetch-Dest / Sec-Fetch-Site)
+{
+  const WO = require(path.join(REPO, 'src/write-origin.js'));
+  const LL = require(path.join(REPO, 'src/landing-lang.js'));
+  const seen = [];
+  const hubOf = async (door) => { const a = express(); if (door) a.use('/proxy/', door); a.use((req, res) => { seen.push(req.originalUrl); res.end('served'); }); const s = http.createServer(a); await new Promise((r) => s.listen(0, '127.0.0.1', r)); return s; };
+  const ask = async (s, p, h) => { const r = await fetch(`http://127.0.0.1:${s.address().port}${p}`, { headers: h, redirect: 'manual' }); return { status: r.status, text: await r.text(), csp: r.headers.get('content-security-policy'), store: r.headers.get('cache-control') }; };
+  const S = await hubOf(WO.proxyArrivalDoor(LL.landingLang));
+  const top = await ask(S, '/proxy/https://example.test/a?b=1', { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'none' });
+  const topZh = await ask(S, '/proxy/https://example.test/', { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'same-origin', 'accept-language': 'zh-CN' });
+  const frame = await ask(S, '/proxy/https://example.test/a', { 'sec-fetch-dest': 'iframe', 'sec-fetch-site': 'same-origin' });
+  const sub = await ask(S, '/proxy/https://example.test/x.js', { 'sec-fetch-dest': 'script', 'sec-fetch-site': 'same-origin' });
+  const unmarked = await ask(S, '/proxy/https://example.test/u', {});
+  const bad = await ask(S, '/proxy/javascript:alert(1)', { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'cross-site' });
+  ok('B-9d93 F3: a /proxy/ address arriving as a TOP-LEVEL document gets the hub\'s page in words (403, no-store, a policy of its own that loads nothing and is framed by nobody else), its ONE press the site at its own address — the proxied page is never answered', top.status === 403 && /opens inside VibeSpace/.test(top.text) && top.text.includes('href="https://example.test/a?b=1"') && /frame-ancestors 'self'/.test(top.csp || '') && /default-src 'none'/.test(top.csp || '') && /no-store/.test(top.store || '') && !seen.includes('/proxy/https://example.test/a?b=1'), JSON.stringify(top).slice(0, 300));
+  ok('B-9d93 F3: … in the person\'s language (Accept-Language zh)', topZh.status === 403 && topZh.text.includes('只在 VibeSpace 的网页视图里打开'), topZh.text.slice(0, 200));
+  ok('B-9d93 F3: the Web view\'s frame, a sub-request of the page and a browser that sends no mark are served as before', frame.text === 'served' && sub.text === 'served' && unmarked.text === 'served', JSON.stringify([frame.status, sub.status, unmarked.status]));
+  ok('B-9d93 F3: an address that is not http(s) gets the words with NO press (nothing to open)', bad.status === 403 && !/<a /.test(bad.text), bad.text.slice(0, 200));
+  await new Promise((r) => S.close(r));
+  const R = await hubOf(null);
+  const rtop = await ask(R, '/proxy/https://example.test/a?b=1', { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'none' });
+  ok('RED CONTROL (the release: no door before the package): the same top-level arrival is answered as the proxied page', rtop.text === 'served', String(rtop.status));
+  await new Promise((r) => R.close(r));
+  const SVF = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
+  const doorAt = SVF.indexOf("app.use('/proxy/', require('./src/write-origin.js').proxyArrivalDoor(require('./src/landing-lang.js').landingLang));"), pkgAt = SVF.indexOf("app.use(require('./src/server/tailnet-door.js').embedded(unblocker));");
+  ok('B-9d93 F3 wiring: server.js mounts the arrival door at /proxy/ BEFORE the package\'s wrapper', doorAt > 0 && pkgAt > doorAt);
+}
+
 // 5. wiring pins: server.js carries the exact pattern (unstaged-wiring class)
 const sv = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
 // lane webhook-l1-server: the skip is ONE pattern now (/proxy/ + the webhook door + its pairing route read their own bytes)

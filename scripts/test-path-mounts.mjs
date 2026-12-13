@@ -113,6 +113,40 @@ ok(gateOf(/101 Switching Protocols/.test(wsResp)) && verdictOf(wsResp.includes('
   ok(pf.pathMountTarget('myapp') === null, 'cleared mount resolves to null');
 }
 
+// ── B-9d93 (主开发 r11764 F3): A PRIVATE MOUNT IS NOT ANSWERED TO A TOP-LEVEL ARRIVAL THE BROWSER MARKS AS COMING FROM ELSEWHERE —
+// the hub's page in words, its one press the same address (then the person's own act, from the hub's page); a frame, a sub-request,
+// the person's own typed address and a PUBLIC mount are served as before ──
+{
+  const PMF = require(REPO + '/src/server/path-mounts.js');
+  const svcS = http.createServer((req, res) => res.end('svc'));
+  await new Promise((r) => svcS.listen(0, '127.0.0.1', r));
+  const reg = { home: { pathMount: 'home', localPort: svcS.address().port }, pub: { pathMount: 'pub', localPort: svcS.address().port, pathPublic: true } };
+  const arrive = async (PMod) => {
+    const pmx = PMod.create({ getPortForwards: () => ({ pathMountTarget: (n) => (reg[n] ? { localPort: reg[n].localPort, rec: reg[n] } : null) }), requestAuthed: () => true });
+    const a = express(); a.use('/svc', pmx.handler);
+    const s = http.createServer(a); await new Promise((r) => s.listen(0, '127.0.0.1', r));
+    const ask = async (p, h) => { const r = await fetch(`http://127.0.0.1:${s.address().port}${p}`, { headers: h }); return { status: r.status, text: await r.text() }; };
+    const out = {
+      elsewhere: await ask('/svc/home/x?y=1', { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'cross-site' }),
+      sibling: await ask('/svc/home/', { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'same-site', 'accept-language': 'ja' }),
+      own: await ask('/svc/home/', { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'same-origin' }),
+      typed: await ask('/svc/home/', { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'none' }),
+      frame: await ask('/svc/home/', { 'sec-fetch-dest': 'iframe', 'sec-fetch-site': 'cross-site' }),
+      unmarked: await ask('/svc/home/', {}),
+      pub: await ask('/svc/pub/', { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'cross-site' }),
+    };
+    await new Promise((r) => s.close(r));
+    return out;
+  };
+  const g = await arrive(PMF);
+  ok(g.elsewhere.status === 403 && /opens from VibeSpace itself/.test(g.elsewhere.text) && g.elsewhere.text.includes('href="/svc/home/x?y=1"') && g.sibling.status === 403 && g.sibling.text.includes('VibeSpace 自身から開きます'), 'B-9d93 F3: a PRIVATE mount arrived at as a page from another site (cross-site, or a same-site sibling) gets the hub\'s page in words, its one press the same address — in the person\'s language', JSON.stringify({ e: g.elsewhere.status, s: g.sibling.status }));
+  ok(['own', 'typed', 'frame', 'unmarked', 'pub'].every((k) => g[k].text === 'svc'), 'B-9d93 F3: from the hub\'s own page, a typed address, inside a frame, a browser with no mark, and a PUBLIC mount — served as before', JSON.stringify(Object.fromEntries(['own', 'typed', 'frame', 'unmarked', 'pub'].map((k) => [k, g[k].status]))));
+  const MUF = mutantCopies('path-mounts-f3', REPO);
+  const red = await arrive(MUF.load('src/server/path-mounts.js', anchored(fs.readFileSync(REPO + '/src/server/path-mounts.js', 'utf8'), "    if (!t.rec?.pathPublic && require('../write-origin.js').svcArrivalRefused(req, res, require('../landing-lang.js').landingLang)) return;   // B-9d93 (主开发 r11764 F3): a private mount, arrived at from elsewhere as a page\n", '', 'the arrival door'), 'f3-release'));
+  ok(red.elsewhere.text === 'svc', 'RED CONTROL (the release\'s /svc, in a copy): a private mount is answered as a page of the hub to an arrival from another site', String(red.elsewhere.status));
+  await new Promise((r) => svcS.close(r));
+}
+
 target.close(); srv.close();
 // ── B-9d93 U1 (主开发 r11743): THE HUB's OWN SIGN-IN NEVER RIDES TO THE SERVICE — what /svc forwards (HTTP and its socket) carries
 // the service's own cookies and never the hub's sign-in; the mount's own auth still reads it (the cut is AFTER the read) ──

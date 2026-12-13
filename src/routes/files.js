@@ -462,10 +462,26 @@ router.get('/api/file/binary', async (req, res) => {
 // event, as res.download does), so a 404 / 403 answers byte-for-byte as before.
 // The remote branch names the file inside RemoteFs.downloadTo (inline unless
 // attachment). Census of every byte-serving route: scripts/test-raw-filename.mjs.
+// B-9d93 (主开发 r11764 F1): A FILE AMONG THE PERSON'S FILES IS NEVER ANSWERED AS A PAGE OF THE HUB. This road answers inline, at
+// the hub's own origin, so a link to an HTML or an SVG file (a cloned repository's, a saved attachment's) ran its script AS THE HUB.
+// Every answer says «do not guess the type» (nosniff); a type a browser runs as a DOCUMENT (HTML, XHTML, SVG, XML) is SEALED: the
+// sandbox directive alone, an opaque origin where nothing runs — no script, no form, no pop-up, no storage. The type is the one
+// sendFile answers by (express's own table, by the name); a remote machine's file is typed by the same name here, since its stream
+// names no type (a browser then guessed it from the bytes). Pictures, media and the PDF stay as they are: their types are none of
+// these, and a sandbox on an <img>'s answer would change nothing anyway.
+const RAW_SEALED = 'sandbox';
+const DOCUMENT_TYPE = /^(?:text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/xml|application\/xml|text\/xsl|application\/[\w.+-]*\+xml)$/i;
+function rawSeal(res, name) {
+  const type = express.static.mime.lookup(String(name || ''));
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  if (DOCUMENT_TYPE.test(type)) res.setHeader('Content-Security-Policy', RAW_SEALED);
+  return type;
+}
 router.get('/api/file/raw', async (req, res) => {
   const R = rfs(req);
-  if (R) return remoteStream(res, () => R.fs.downloadTo(R.host, remotePath(req.query.path), res));
+  if (R) { res.setHeader('Content-Type', rawSeal(res, fileNameOf(remotePath(req.query.path)))); return remoteStream(res, () => R.fs.downloadTo(R.host, remotePath(req.query.path), res)); }
   const filePath = safePath(req.query.path);
+  rawSeal(res, fileNameOf(filePath));
   // Fail-fast on a wedged mount (sendFile itself streams via main-thread fs and
   // can't be pooled without a rewrite); a missing file (non-503) falls through
   // to sendFile's own 404 so behaviour is unchanged for the normal cases.
@@ -485,16 +501,9 @@ router.get('/api/file/raw', async (req, res) => {
   } catch (err) { res.status(400).json({ error: err.message }); }
 });
 
-// Path-based file serving — enables <base href> for HTML preview.
-// /api/file/serve/home/user/project/style.css → serves /home/user/project/style.css
-// This allows relative paths in HTML previews (CSS, images, fonts, JS) to resolve correctly.
-router.get('/api/file/serve/*', async (req, res) => {
-  const filePath = '/' + req.params[0]; // reconstruct absolute path
-  try {
-    if (!(await sfs(req).call('exists', { path: filePath })).exists) return res.status(404).end();
-    res.sendFile(filePath);
-  } catch (err) { res.status(err.status || 400).json({ error: err.message }); }
-});
+// B-9d93 (主开发 r11764 F1): GET /api/file/serve/* is GONE. It served any file by its path with no header at all (an HTML or SVG
+// file ran as the hub's page), and nothing called it: the HTML preview's folder is the frame host's door since lane
+// frame-host-preview (src/server/frame-host.js), and no client, tool, CLI or manual names it (searched for the line).
 
 // Download file
 // U7 (主开发 r8207 (10)): an UPLOAD or a DOWNLOAD in flight — each request counted from its start to its answer's end (the

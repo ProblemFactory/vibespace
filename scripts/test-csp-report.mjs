@@ -77,7 +77,7 @@ import path from 'node:path';
 import http from 'node:http';
 import Module, { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
-import { scratch, cspWhat, cspSanitizerLine } from './scratch.mjs';
+import { scratch, cspWhat, cspSanitizerLine, anchored } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -123,7 +123,7 @@ function pinFails(value) {
 }
 const POLICY = C.appPolicy();
 ok(pinFails(POLICY).length === 0, `the app policy holds every pin: ${POLICY}`, pinFails(POLICY));
-ok(C.HEADER === 'Content-Security-Policy-Report-Only' && C.ENFORCE_HEADER === 'Content-Security-Policy', 'the header is the REPORT-ONLY one (the enforcing name is declared, never sent)');
+ok(C.HEADER === 'Content-Security-Policy-Report-Only' && C.ENFORCE_HEADER === 'Content-Security-Policy' && JSON.stringify(C.FRAMED_HERE) === JSON.stringify(['Content-Security-Policy', "frame-ancestors 'self'"]) && Object.isFrozen(C.FRAMED_HERE), 'the header is the REPORT-ONLY one; the enforcing one carries ONE directive, frame-ancestors \'self\' (B-9d93, 主开发 r11764 F2), and nothing else');
 {
   const src = readRepo('src/app-csp.js');
   const cut = "  ['object-src', [\"'none'\"]],\n";
@@ -769,7 +769,7 @@ ok(verdictOf(/res\.set\(\.\.\.cspReports\.header\(\)\)/.test(indexRoute)), 'the 
   const at = (needle) => SRV.indexOf(needle);
   ok(at('app.use(auth.middleware());') < at(sinkLine) && at(sinkLine) < at('const jsonBody = express.json('), 'the sink mounts AFTER the gate (its door is the gate\'s) and BEFORE the json body parser (it reads its own 32 KB)');
 }
-async function appPage({ env = null } = {}) {
+async function appPage({ env = null, route = indexRoute } = {}) {
   const dir = path.join(ROOT, 'srv-' + Math.random().toString(16).slice(2)); fs.mkdirSync(path.join(dir, 'public'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'public', 'index.html'), '<!doctype html><html><head><link rel="stylesheet" href="/style.css"></head><body><script src="/bundle.js"></script></body></html>');
   fs.writeFileSync(path.join(dir, 'public', 'style.css'), ''); fs.writeFileSync(path.join(dir, 'public', 'bundle.js'), '');
@@ -777,19 +777,20 @@ async function appPage({ env = null } = {}) {
   const req = (m) => require(m.startsWith('./') ? path.join(REPO, m) : m);
   const prev = process.env.VIBESPACE_CSP_REPORTS_FILE;
   if (env) process.env.VIBESPACE_CSP_REPORTS_FILE = env; else delete process.env.VIBESPACE_CSP_REPORTS_FILE;
-  try { new Function('app', 'require', 'path', 'fs', '__dirname', 'userTodos', 'console', `${sinkLine}\n${indexRoute}\nreturn cspReports;`)(app, req, path, fs, dir, null, { log() { }, warn() { } }); }
+  try { new Function('app', 'require', 'path', 'fs', '__dirname', 'userTodos', 'console', `${sinkLine}\n${route}\nreturn cspReports;`)(app, req, path, fs, dir, null, { log() { }, warn() { } }); }
   finally { if (prev === undefined) delete process.env.VIBESPACE_CSP_REPORTS_FILE; else process.env.VIBESPACE_CSP_REPORTS_FILE = prev; }
   const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
   return { dir, port: srv.address().port, close: () => new Promise((c) => srv.close(c)) };
 }
 const get = (port, p) => new Promise((resolve) => http.get({ host: '127.0.0.1', port, path: p, headers: { accept: 'text/html' } }, (x) => { let d = ''; x.on('data', (c) => { d += c; }); x.on('end', () => resolve({ status: x.statusCode, headers: x.headers, text: d })); }).on('error', (e) => resolve({ status: 0, error: e.code })));
-/** The enforcing-header verdict for one response: null = only the report-only header, with every pin. */
-const pageVerdict = (headers, M = C) => (headers['content-security-policy'] ? 'the ENFORCING header is sent' : !headers[M.HEADER.toLowerCase()] ? `no ${M.HEADER}` : M.HEADER !== 'Content-Security-Policy-Report-Only' ? `${M.HEADER} is not the report-only header` : (pinFails(headers[M.HEADER.toLowerCase()]).join('; ') || null));
+/** The enforcing-header verdict for one response: null = the report-only header with every pin, and the enforcing one carrying the
+ *  frame rule ALONE (B-9d93 F2: no framer but this origin) — the enforcing header with anything more, or without the frame rule, is red. */
+const pageVerdict = (headers, M = C) => (headers['content-security-policy'] !== "frame-ancestors 'self'" ? (headers['content-security-policy'] ? `the ENFORCING header carries more than the frame rule («${headers['content-security-policy'].slice(0, 60)}»)` : 'the enforcing frame rule is NOT sent (any site may frame the page)') : !headers[M.HEADER.toLowerCase()] ? `no ${M.HEADER}` : M.HEADER !== 'Content-Security-Policy-Report-Only' ? `${M.HEADER} is not the report-only header` : (pinFails(headers[M.HEADER.toLowerCase()]).join('; ') || null));
 {
   const P = await appPage();
   for (const p of ['/', '/index.html']) {
     const r = await get(P.port, p);
-    ok(r.status === 200 && pageVerdict(r.headers) === null && verdictOf(/bundle\.js\?v=/.test(r.text)), `GET ${p}: Content-Security-Policy-Report-Only with every pin; the enforcing header is NOT sent`, { status: r.status, verdict: pageVerdict(r.headers) });
+    ok(r.status === 200 && pageVerdict(r.headers) === null && verdictOf(/bundle\.js\?v=/.test(r.text)), `GET ${p}: Content-Security-Policy-Report-Only with every pin; the enforcing header carries frame-ancestors 'self' alone (B-9d93 F2)`, { status: r.status, verdict: pageVerdict(r.headers) });
   }
   const r = await post({ port: P.port }, report());
   ok(r.status === 204 && linesOf(path.join(P.dir, 'data', SINK.FILE)).length === 1, 'a report to that hub lands in ITS data/csp-reports.jsonl', r.status);
@@ -801,8 +802,13 @@ const pageVerdict = (headers, M = C) => (headers['content-security-policy'] ? 't
   await Q.close();
   // MUTANT: the header renamed to the enforcing one
   const M = load(path.join(REPO, 'src/app-csp.js'), readRepo('src/app-csp.js').replace("const HEADER = 'Content-Security-Policy-Report-Only';", "const HEADER = 'Content-Security-Policy';"));
-  const v = pageVerdict({ [M.HEADER.toLowerCase()]: M.appPolicy() }, M);
+  const v = pageVerdict({ [M.HEADER.toLowerCase()]: M.appPolicy(), 'content-security-policy': M.appPolicy() }, M);
   ok(gateOf(v) && verdictOf(/ENFORCING/.test(v)), 'MUTANT (the header renamed to Content-Security-Policy) ⇒ RED: the enforcing header is sent', v);
+  // B-9d93 F2's RED: the release's index route (no enforced frame rule) — any site may frame the app page
+  const FRAME_LINE = "    res.set(...require('./src/app-csp.js').FRAMED_HERE); // B-9d93 (主开发 r11764 F2): …but its frame-ancestors is ENFORCED, alone — no framer but this origin\n";
+  const Rel = await appPage({ route: anchored(indexRoute, FRAME_LINE, '', 'F2 frame line') });
+  const rr = await get(Rel.port, '/'); await Rel.close();
+  ok(rr.status === 200 && pageVerdict(rr.headers) === 'the enforcing frame rule is NOT sent (any site may frame the page)', 'RED CONTROL (the release\'s index route, without the line): the enforcing frame rule is NOT sent — the verdict above goes red', pageVerdict(rr.headers));
 }
 {
   const dir = path.join(ROOT, 'auth'); fs.mkdirSync(dir, { recursive: true });
@@ -813,7 +819,7 @@ const pageVerdict = (headers, M = C) => (headers['content-security-policy'] ? 't
   const r = await get(port, '/login'), r2 = await get(port, '/login');
   const pol = r.headers[C.HEADER.toLowerCase()] || '';
   const nonce = (/<script nonce="([^"]+)">/.exec(r.text) || [])[1];
-  ok(r.status === 200 && !r.headers['content-security-policy'] && !!nonce && gateOf(pol.includes(`'nonce-${nonce}'`)) && gateOf(/object-src 'none'/.test(pol)) && verdictOf(/report-uri \/api\/csp-report/.test(pol)), 'the sign-in page: report-only, its one inline script carries this response\'s nonce (in the policy), object-src \'none\'', { pol, nonce });
+  ok(r.status === 200 && r.headers['content-security-policy'] === "frame-ancestors 'self'" && !!nonce && gateOf(pol.includes(`'nonce-${nonce}'`)) && gateOf(/object-src 'none'/.test(pol)) && verdictOf(/report-uri \/api\/csp-report/.test(pol)), 'the sign-in page: report-only (its enforcing header the frame rule alone, B-9d93 F2), its one inline script carries this response\'s nonce (in the policy), object-src \'none\'', { pol, nonce });
   ok(nonce !== (/<script nonce="([^"]+)">/.exec(r2.text) || [])[1], 'a fresh nonce per response');
   const x = await post({ port }, report());
   const xs = await new Promise((resolve) => { const b = JSON.stringify(report()); const q = http.request({ host: '127.0.0.1', port, path: '/api/csp-report', method: 'POST', headers: { 'content-type': 'application/csp-report', 'content-length': Buffer.byteLength(b), origin: 'null', 'sec-fetch-site': 'cross-site' } }, (y) => { y.resume(); y.on('end', () => resolve(y.statusCode)); }); q.end(b); });
@@ -1266,5 +1272,22 @@ console.log('⑨ the source map beside the bundle is served to nobody (lane vaul
 }
 
 fs.rmSync(ROOT, { recursive: true, force: true }); // the reports this suite made ON PURPOSE (its own exit check reads scratch roots)
+// B-9d93 (主开发 r11764 F2): WHO sends the frame rule. The app page, both forms' sign-in page (src/auth.js, src/interface/signin.js) by
+// FRAMED_HERE; the arrival page (src/write-origin.js) in its own policy with the same ancestors. The published pages, the frame host
+// and the design page are OTHER documents with their own policies: none of them names the rule (untouched; ⑦ reads the frame host's
+// answer whole). The desktop bridge is a socket, not a document.
+{
+  const walkF = (d) => fs.readdirSync(path.join(REPO, d), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walkF(path.join(d, e.name)) : /\.js$/.test(e.name) ? [path.join(d, e.name)] : []);
+  // comment LINES dropped, never a guessed block span: a «/*» inside a line comment (server.js names «/api/file/serve/*») would
+  // erase the code after it up to the next «*/» — the class test-spend-paths and test-hub-start-failures record
+  const codeF = (t) => t.split('\n').filter((l) => !/^\s*(?:\/\/|\*|\/\*)/.test(l)).join('\n');
+  const senders = ['server.js', ...walkF('src')].filter((f) => f !== 'src/app-csp.js' && /\bFRAMED_HERE\b/.test(codeF(readRepo(f)))).sort();
+  ok(JSON.stringify(senders) === JSON.stringify(['server.js', 'src/auth.js', 'src/interface/signin.js']), 'B-9d93 F2: the frame rule is sent by the app page (server.js), the sign-in page (src/auth.js) and the piped form\'s sign-in page (src/interface/signin.js) — and by nothing else', senders);
+  const WO = require(path.join(REPO, 'src/write-origin.js'));
+  ok(gateOf(/frame-ancestors 'self'/.test(WO.ARRIVAL_CSP)) && verdictOf(/default-src 'none'/.test(WO.ARRIVAL_CSP)), 'B-9d93 F2: the arrival page (F3) carries the same ancestors in its own enforcing policy, and loads nothing', WO.ARRIVAL_CSP);
+  const others = ['src/server/published-pages.js', 'src/server/frame-host.js', 'src/routes/design.js'];
+  ok(others.every((f) => !/FRAMED_HERE|app-csp\.js/.test(codeF(readRepo(f)))), 'B-9d93 F2: the published pages, the frame host and the design page keep their own policies — none takes the app page\'s frame rule', others);
+}
+
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

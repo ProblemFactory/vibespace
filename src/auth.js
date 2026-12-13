@@ -818,6 +818,7 @@ class Auth {
       // lane app-page-csp: the sign-in page reports too — its one inline script carries this response's nonce
       const nonce = crypto.randomBytes(16).toString('base64');
       res.set(appCsp.HEADER, appCsp.loginPolicy({ nonce, clerkHost: this._clerk?.enabled ? this._clerk.frontendApi : '' }));
+      res.set(...appCsp.FRAMED_HERE);   // B-9d93 (主开发 r11764 F2): the page a password is typed into is framed by nobody else
       res.type('html').send(loginHtml({ clerk: this._clerk, passwordEnabled: this._held ? false : this.passwordEnabled, held: this._held, nonce, lang: landingLang(req.headers['accept-language']) }));   // held under single sign-on: SSO only, the held words
     });
 

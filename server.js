@@ -178,7 +178,8 @@ app.get(['/', '/index.html'], (req, res, next) => {
     const ground = launchGround.groundOf(req.headers.cookie); // the launch ground's OWN cookie (vs_ground: a colour or nothing) — never the session's; test-auth declares this one read
     html = launchImage.withLinks(html, ground); // the home-screen copy's launch image, in the colour the page itself paints first
     html = launchGround.withGround(html, ground); // the launch wears the stored theme's ground from the first paint
-    res.set('Cache-Control', 'no-cache'); res.set(...cspReports.header()); // the app page: Content-Security-Policy-Report-Only (never the enforcing header — a later lane's switch)
+    res.set('Cache-Control', 'no-cache'); res.set(...cspReports.header()); // the app page: Content-Security-Policy-Report-Only (the enforcing switch is a later lane's)
+    res.set(...require('./src/app-csp.js').FRAMED_HERE); // B-9d93 (主开发 r11764 F2): …but its frame-ancestors is ENFORCED, alone — no framer but this origin
     res.type('html').send(html);
   } catch { next(); }
 });
@@ -559,6 +560,7 @@ const unblocker = new Unblocker({
     require('./src/server/tailnet-door.js').dropSignInCookies,   // B-9d93 U2: a site's cookie bearing a sign-in name never lands on the hub
   ],
 });
+app.use('/proxy/', require('./src/write-origin.js').proxyArrivalDoor(require('./src/landing-lang.js').landingLang)); // B-9d93 (主开发 r11764 F3): a proxied address is never a TOP-LEVEL document of the hub
 app.use(require('./src/server/tailnet-door.js').embedded(unblocker)); // lane tailnet-names (LAW 2): a tailnet host's miss says why through Tailscale
 
 // Ctrl+G editor: POST /api/editor/open (the `code` helper, vsst_ auth) + /api/editor/signal — src/routes/editor.js

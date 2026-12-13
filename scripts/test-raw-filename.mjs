@@ -444,7 +444,6 @@ const CENSUS = [
   { file: 'src/routes/files.js', has: 'child.stdout.pipe(res, { end: false });', route: 'GET /api/download-zip', verdict: 'named', how: "attachment; filename*=UTF-8''<dir>.zip" },
   { file: 'src/server/frame-host.js', has: 'res.sendFile(path.relative(f.dir, real), { root: f.dir', route: 'GET /frame-host/f/:tok/*', verdict: 'declared', why: 'path-addressed: the code editor HTML preview\'s folder (lane frame-host-preview) — the URL ENDS in the file\'s own name (a previewed page\'s own stylesheet / script / picture), so a save is named by it' },
   { file: 'src/routes/chat-attachments.js', has: 'rs.pipe(dec).pipe(res);', route: 'GET /api/chat-picture/:tx/:key/:n', verdict: 'declared', why: 'a picture drawn by <img src> in the chat, read from the record it came in (lane chat-attachments-persist, the cut) — never a download; nosniff, a picture type from the closed table' },
-  { file: 'src/routes/files.js', has: "res.sendFile(filePath);\n", route: 'GET /api/file/serve/*', verdict: 'declared', why: 'path-addressed: the URL ENDS in the file\'s own name (the HTML preview\'s <base href> assets), so a save is named by it' },
   { file: 'src/remote-fs.js', has: 'child.stdout.pipe(res, { end: false });', route: 'RemoteFs._streamChild (the ssh downloads)', verdict: 'named', how: 'the caller\'s name: attachment set by downloadTo / downloadZipTo, inline through beforeBody; withdrawn on a 404 / 502' },
   { file: 'src/remote-fs.js', has: 'this._tildeAbs(id, filePath).then((abs) => this.downloadTo(id, abs, res, { ...opts, tildeDone: true })', route: 'RemoteFs.downloadTo — a home-relative path (~/…), r5948 (1)', verdict: 'named', how: 'resolved once (_tildeAbs), then it enters downloadTo AGAIN with the absolute path and the same opts: THAT handler names the file (attachment set by downloadTo, inline through beforeBody) — the census reads the re-entry in this span; the r6604 leg (③) shows the same header as the absolute path\'s' },
   { file: 'src/agent-routes.js', has: 'st.pipe(res);', route: 'GET /api/agent/channels/attachment', verdict: 'declared', why: 'an AGENT bearer only, never a browser: the CLI writes the bytes to the path it chose (`vibespace-channels attachment … --out`), so no save is named by a header — the bare `attachment` keeps a stray page from rendering it (lane channel-attach-read, classified at the 2.369.203 integration)' },
@@ -899,6 +898,43 @@ console.log('⑩ B-3767 — the upload\'s temp folder is THIS hub\'s own (src/se
       }
     }
   } finally { if (prevTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = prevTmp; await S.close(); }
+}
+
+// ⑪ B-9d93 (主开发 r11764 F1): A FILE AMONG THE PERSON'S FILES IS NEVER ANSWERED AS A PAGE OF THE HUB — /api/file/raw says «do not
+// guess the type» on every answer and SEALS a type a browser runs as a document (the sandbox directive alone: an opaque origin, no
+// script, no form); pictures, media, the PDF and text are answered as before; a remote file is typed by its name (its stream names
+// none, so a browser guessed from the bytes); /api/file/serve/* is gone
+console.log('⑪ B-9d93 F1 — the file roads never answer a page of the hub');
+{
+  const PAGE = '<!doctype html><title>t</title><script>document.title = "ran"</script>';
+  const DOCS = [['page.html', 'text/html'], ['pic.svg', 'image/svg+xml'], ['feed.xml', 'application/xml'], ['p.xhtml', 'application/xhtml+xml'], ['a.rss', 'application/rss+xml']];
+  const KEEP = [['photo.png', 'image/png'], ['clip.mp4', 'video/mp4'], ['tune.mp3', 'audio/mpeg'], ['季度报告 (终稿).pdf', 'application/pdf'], ['note.txt', 'text/plain']];
+  for (const [n] of DOCS) fs.writeFileSync(path.join(DIR, n), PAGE);
+  for (const n of ['clip.mp4', 'tune.mp3', 'note.txt']) fs.writeFileSync(path.join(DIR, n), 'bytes');
+  const remoteAsked = [];
+  const standIn = { downloadTo: (id, p, res) => { remoteAsked.push(p); res.end(PAGE); } };   // a remote stream: bytes only, no type of its own
+  const answers = async (router) => {
+    const S = await serve(router, standIn);
+    try {
+      const head = async (q) => { const r = await fetch(`${S.base}${q}`); await r.arrayBuffer(); return { status: r.status, type: (r.headers.get('content-type') || '').split(';')[0], csp: r.headers.get('content-security-policy'), sniff: r.headers.get('x-content-type-options') }; };
+      const out = {};
+      for (const [n] of [...DOCS, ...KEEP]) out[n] = await head(`/api/file/raw?path=${encodeURIComponent(path.join(DIR, n))}`);
+      out.remote = await head(`/api/file/raw?path=${encodeURIComponent('~/repo/page.html')}&host=box`);
+      out.serve = await head(`/api/file/serve${path.join(DIR, 'page.html')}`);
+      return out;
+    } finally { await S.close(); }
+  };
+  const g = await answers(filesRouter);
+  const sealed = (r, type) => r.status === 200 && r.type === type && r.csp === 'sandbox' && r.sniff === 'nosniff';
+  ok(DOCS.every(([n, type]) => sealed(g[n], type)), 'B-9d93 F1: an HTML, SVG, XML, XHTML and an +xml file are answered SEALED (Content-Security-Policy: sandbox — nothing runs, an opaque origin) and nosniff', JSON.stringify(DOCS.map(([n]) => [n, g[n]])));
+  ok(KEEP.every(([n, type]) => g[n].status === 200 && g[n].type === type && g[n].csp === null && g[n].sniff === 'nosniff'), 'B-9d93 F1: the picture, the media (video, audio), the PDF and a text file are answered as before — their own type, no policy (the explorer\'s and the chat\'s previews untouched) — and nosniff', JSON.stringify(KEEP.map(([n]) => [n, g[n]])));
+  ok(sealed(g.remote, 'text/html') && remoteAsked.includes('~/repo/page.html'), 'B-9d93 F1: a REMOTE machine\'s HTML file is typed by its name and sealed the same (its stream names no type)', JSON.stringify(g.remote));
+  ok(g.serve.status === 404, 'B-9d93 F1: GET /api/file/serve/* is gone (404 — the framework\'s own not-found page): no caller, and it answered any file as the hub\'s page', JSON.stringify(g.serve));
+  // RED: the release's two roads, in a copy (no seal, no type for a remote stream, the serve road back)
+  const OLD_SERVE = "router.get('/api/file/serve/*', async (req, res) => {\n  const filePath = '/' + req.params[0];\n  try {\n    if (!(await sfs(req).call('exists', { path: filePath })).exists) return res.status(404).end();\n    res.sendFile(filePath);\n  } catch (err) { res.status(err.status || 400).json({ error: err.message }); }\n});\n";
+  const rel = anchored(anchored(anchored(FILES_SRC, '  rawSeal(res, fileNameOf(filePath));\n', '', 'F1 local seal'), "  if (R) { res.setHeader('Content-Type', rawSeal(res, fileNameOf(remotePath(req.query.path)))); return remoteStream(", '  if (R) { return remoteStream(', 'F1 remote seal'), "// B-9d93 (主开发 r11764 F1): GET /api/file/serve/* is GONE.", OLD_SERVE + '// (the release\'s road, back in this copy)', 'F1 serve road');
+  const r = await answers(M.load('src/routes/files.js', rel, 'f1-release'));
+  ok(r['page.html'].status === 200 && r['page.html'].type === 'text/html' && r['page.html'].csp === null && r.remote.type === '' && r.serve.status === 200 && r.serve.csp === null, 'RED CONTROL (the release\'s roads, in a copy): an HTML file is answered as a page of the hub, a remote one with no type at all, and the serve road answers it too', JSON.stringify({ page: r['page.html'], remote: r.remote, serve: r.serve }));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

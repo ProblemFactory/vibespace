@@ -329,7 +329,7 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
       if (!enabled() || authed(req, facts.secure)) return redirect(req, res, '/', cookies);
       const nonce = crypto.randomBytes(16).toString('base64');   // its one inline script carries this answer's nonce (lane app-page-csp)
       return answer(res, 200, loginHtml({ clerk: ck, passwordEnabled: held ? false : passwordEnabled(), held, nonce, lang: landingLang(req.headers['accept-language']) }),
-        { [appCsp.HEADER]: appCsp.loginPolicy({ nonce, clerkHost: sso() ? ck.frontendApi : '' }), 'Content-Type': 'text/html; charset=utf-8' }, cookies);
+        { [appCsp.HEADER]: appCsp.loginPolicy({ nonce, clerkHost: sso() ? ck.frontendApi : '' }), [appCsp.FRAMED_HERE[0]]: appCsp.FRAMED_HERE[1], 'Content-Type': 'text/html; charset=utf-8' }, cookies);   // B-9d93 F2: framed by nobody else
     }
     if (key === '/api/logout') {
       req.resume();
