@@ -635,6 +635,14 @@ function create(deps = {}) {
   const oldMailConv = new Map();     // account → { convId, vids } — the conversation a page stands in, its candidates oldest first
   const oldMailLabels = new Map();   // r11190 4 / r11335 N1: account → {key, ids, missing} | {key, failed} — the labels listing, the answer to ONE set of names (cleared at the driver's close)
   const oldMailHeldScope = new Map();   // r11335 N1 / N2: account → the scope's key when the driver held it for its scope (a changed key lifts it)
+  // U3c unit C (主开发 r11120 C1–C5): what the account's OWN PAGE reads of the run (the one line of a hold a person must lift, the end
+  // lines, the working line) — built OFF the loop at the run's tick and read here as it stands (the row never reads a file); the person's
+  // facts a PERSON hold was met on (its lift); the owed conversations counted off the loop (the working line's figure)
+  const oldMailViews = new Map();       // account → {line: 'hold', why, words?} | {line: 'end', kept, refused, sig} | {line: 'working', figure} | absent (nothing said)
+  const oldMailPersonSig = new Map();   // account → the person's facts when a PERSON hold was met (a sign-in, the account switched on, the storage limit): a change lifts it
+  const oldMailCounts = new Map();      // account → {owed: n | null, at, counting} — the owed conversations after the cursor
+  let oldMailSince = null;              // L10: the driver's start — an account's first ask only after its own live pass since then
+  let oldMailStarting = false;          // C5: the start's one road, in flight
   // B-f37d A2: the boot trace's step (server.js wires bootTrace.step through channels-wiring): a start step's hold carries its name
   const bootStep = typeof deps.bootStep === 'function' ? deps.bootStep : (name, fn) => fn();
   // B-f276 (主开发 r460): A HELD INDEX PAUSES THE CHANNELS ENGINE — nothing runs half-blind over the empty list. While the
@@ -1381,7 +1389,7 @@ function create(deps = {}) {
     const pd = paceDecl(rec);   // lane R5: the per-second figure the budget sentence names beside the minute's
     // verify r3 (T2 ②): the minute's meter is a FIXED window; the per-second bucket (`burst` at once, then `perSec`) is what
     // bounds a SLIDING minute — at most limit + burst (the day walk measured 64 under 60 + 5): the card names the burst
-    return { unit: b.unit, limit: b.limit, spent: Math.round(w.spent), spentBy: { timer: Math.round(by.timer || 0), agent: Math.round(by.agent || 0), owner: Math.round(by.owner || 0), walk: Math.round(by.walk || 0), auto: Math.round(by.auto || 0) }, exhausted, waiting: exhausted ? (e.waiting || 0) : 0, resetInSeconds: exhausted ? Math.max(0, Math.ceil((w.at + 60e3 - t) / 1000)) : 0, setting: b.setting, learned: learnedView(rec, b, t), settingKey: b.settingKey, perSec: pd ? Math.round(pd.unitsPerSec * 100) / 100 : null, burst: pd ? Math.round(pd.burst * 100) / 100 : null };
+    return { unit: b.unit, limit: b.limit, spent: Math.round(w.spent), spentBy: { timer: Math.round(by.timer || 0), agent: Math.round(by.agent || 0), owner: Math.round(by.owner || 0), walk: Math.round(by.walk || 0), auto: Math.round(by.auto || 0), oldmail: Math.round(by.oldmail || 0) }, exhausted, waiting: exhausted ? (e.waiting || 0) : 0, resetInSeconds: exhausted ? Math.max(0, Math.ceil((w.at + 60e3 - t) / 1000)) : 0, setting: b.setting, learned: learnedView(rec, b, t), settingKey: b.settingKey, perSec: pd ? Math.round(pd.unitsPerSec * 100) / 100 : null, burst: pd ? Math.round(pd.burst * 100) / 100 : null };
   }
   /** lane gmail-quota-share: the learned ceiling as the card words it (null = polling at the setting). */
   function learnedView(rec, b, t = now()) {
@@ -5475,6 +5483,9 @@ function create(deps = {}) {
       // census, the attachment cache and the account / pattern grains — all
       // STRUCTURE the card words
       budget: budgetView(rec, live.get(rec.id) || paceCarry.get(rec.id) || null, t),
+      // U3c unit C (C1–C3): the older mails' run on THIS account's own page — only while the switch is on (dark: nothing), as the run's
+      // tick built it off the loop; never a card, a push, a toast or an item
+      oldMail: oldMailOn === true ? (oldMailViews.get(rec.id) || null) : null,
       // B-5ab4 step 3A U2: THE EARLIER-MESSAGES WALK as the card words it (channel-caps walkLines): the adapter's walk or why none,
       // the hub's keeping (bounded ⇒ no control), the person's record, the account's logs' size on disk (read off the loop)
       ...(() => { const c = registry.capsOf(rec.kind); return { walkKind: c.walk || null, walkWhy: c.walkWhy || null }; })(), walkBounded: !historyKept(), walk: isAllMail(rec) ? coldWalkView(rec) : walkView(rec), walkLogBytes: walkLogBytesOf(rec), walkLogPartial: walkLogPartialOf(rec),
@@ -8162,7 +8173,7 @@ function create(deps = {}) {
   // a conversation at most OLD_MAIL_CONV_PAGES pages of 200 records (its older records past that are not offered, said once); a part
   // past the frame's own size (2 MiB) ends «over»; the order is built once a run an account (one sort of its conversation ids).
   const OLD_MAIL_TICK_MS = 10e3, OLD_MAIL_CONVS_A_PAGE = 32, OLD_MAIL_CONV_PAGES = 50, OLD_MAIL_PART_MAX = 2 * 1024 * 1024;
-  const OLD_MAIL_WORST_CALLS = 2;   // B2: Gmail's ask = ONE read of the thread, and the adapter may refresh its token inside it (a second call to Google); a refresh SUPERSEDED meanwhile re-reads once more (rare: a third — said, not reserved)
+  const OLD_MAIL_WORST_CALLS = 3;   // B2: Gmail's ask = ONE read of the thread, and the adapter may refresh its token inside it (a second call to Google); a refresh SUPERSEDED meanwhile re-reads once more — the third, RESERVED (主开发 r11656 (2): six calls at most in ANY minute; a call that can happen and is not reserved could make seven — the pace three conversations a minute)
   const OLD_MAIL_LIVE_WORST = 2;    // r11390 (1): Gmail's live read = the profile read, and a refresh of the sign-in inside it — reserved at its worst before it goes
   const OLD_MAIL_LIST_LIFE_MS = 10 * 60e3;   // r11390 (3) / (5): a labels listing, kept or failed, lives at most ten minutes — then the step's own door lists again (counted)
   const oldMailNow = () => (typeof oldMailMono === 'function' ? oldMailMono() : performance.now());   // the run's clock that only rises (the driver's own)
@@ -8269,14 +8280,14 @@ function create(deps = {}) {
     if (Number.isFinite(attachmentBudgetBytes())) return { hold: 'limit-set' };
     let got;
     try { got = await spendAs('oldmail', () => vendor(rec, e, () => ad.keptBodiesOf(convId))); }
-    catch (err) { const d = (err && err.detail) || {}; return { code: err instanceof ChannelError ? err.code : 'transport', ...(d.status != null ? { status: d.status } : {}), ...(d.reason != null ? { reason: d.reason } : {}) }; }   // no calls told: the worst case is counted
+    catch (err) { const d = (err && err.detail) || {}; return { code: err instanceof ChannelError ? err.code : 'transport', ...(d.status != null ? { status: d.status } : {}), ...(d.reason != null ? { reason: d.reason } : {}), ...(d.retryAfterSec != null ? { retryAfterSec: d.retryAfterSec } : {}) }; }   // no calls told: the worst case is counted; U3c unit C (C4): the vendor's stated wait rides the answer
     const calls = got && Number.isSafeInteger(got.calls) ? got.calls : undefined;
     const said = (x) => (calls !== undefined ? { ...x, calls } : x);
     const cov = OldMailRun.coverageOf(oldMailScope(rec, ad), got && got.labels);
     if (cov === 'hold') { const L0 = oldMailLabels.get(rec.id); oldMailHeldScope.set(rec.id, L0 ? L0.key : 'none'); return said({ hold: 'scope-changed' }); }   // r11335 N1: the scope changed while the ask was in flight (after the step's door): held, nothing ended — lifted at the next tick, where the door asks the new question
     if (cov === 'outside') return said({ end: 'outside' });
     const byId = new Map((got && Array.isArray(got.mails) ? got.mails : []).map((m) => [String(m.id), m]));
-    let mine = null;
+    let mine = null, landed = 0;   // U3c unit C (C2): the owed mails THIS ask landed (the conversation's read lands every one) — the end line counts them all
     for (const v of await oldMailCandidates(rec.id, convId, ad)) {
       const m = byId.get(v), me = v === vid;
       if (!m) { if (me) mine = { end: 'removed' }; continue; }   // the vendor's own read of the conversation no longer holds it
@@ -8290,9 +8301,10 @@ function create(deps = {}) {
       try { put = await store.attachmentPut(rec.id, convId, L.att, { msg: L.msg, data: L.data, mime: L.mime, textFrom: L.textFrom }, { budgetBytes: lim }); }
       catch (err) { log.warn(`[channels] ${rec.id}/${convId}: an older mail's full text could not be kept (${(err && err.code) || 'error'})`); if (me) mine = { hold: (err && (err.code === 'ENOSPC' || err.code === 'EDQUOT')) ? 'disk-low' : 'store-error' }; break; }
       if (!put) { if (me) mine = { hold: 'account-changed' }; break; }
+      landed++;
       if (me) mine = { ok: true };
     }
-    return said(mine || { end: 'removed' });
+    return said(mine && mine.ok === true ? { ...mine, landed } : (mine || { end: 'removed' }));
   }
   /** IS THE RUN's TURN HERE? null = go, else why it waits (orderVerdict's, and the account's own live work first) */
   function oldMailWhy(rec, e, ad) {
@@ -8300,6 +8312,7 @@ function create(deps = {}) {
     // the account's own live work first (the U3c list's 4): its first sync not yet passed, a pass in flight, a person's requests waiting —
     // never the walk's wider «owed» (a change feed due between two ticks is the tick's, not a reason to wait)
     if (!rec.lastPass) return 'first-sync';
+    if (!(rec.lastPass.ok === true && Number(rec.lastOkAt) >= Number(oldMailSince))) return 'live-pass';   // U3c unit C (L10): its first ask only after its own live pass SINCE the start — a pass that failed last, or none since, waits
     if (e.passing) return 'pass';
     if (e.dq && Array.isArray(e.dq.requests) && e.dq.requests.length) return 'requests';
     const b = budgetDecl(rec), w = win(e), share = Math.max(1, Math.floor((b.limit * walkBudgetSharePct()) / 100));
@@ -8324,11 +8337,15 @@ function create(deps = {}) {
       // step's own door asks the new question
       // r11390 (2): a hold for a scope that changed while an ask was out is lifted at the next tick WHATEVER the scope reads then; (3) a name
       // not found or a failed listing is tried again once its listing is past its life (ten minutes) — the listing at the step's door, counted
+      // U3c unit C (C4): a SELF hold whose instant came is lifted (its count is in the state); a PERSON hold is lifted by the person's act
+      // on that account — a sign-in, the account switched on again, the storage limit changed (r10434 (iv)) — read as the facts it was met on
+      if (oldMail.retryDue(rec.id)) oldMail.lift(rec.id);
+      { const h0 = oldMail.holdOf(rec.id); if (h0 && OldMailRun.PERSON_HOLDS.includes(h0.why) && oldMailPersonSig.has(rec.id) && oldMailPersonSig.get(rec.id) !== oldMailPersonOf(rec)) { oldMail.lift(rec.id); oldMailPersonSig.delete(rec.id); } }
       const hs = oldMail.heldOf(rec.id), hk = oldMailHeldScope.get(rec.id), L1 = oldMailLabels.get(rec.id);
       const aged = !!(L1 && oldMailNow() - L1.at >= OLD_MAIL_LIST_LIFE_MS);
       if (hs && OLD_MAIL_SCOPE_HOLDS.has(hs) && (hs === 'scope-changed' || (hk !== undefined && hk !== oldMailScopeKey(oldMailScopeNow(ad))) || ((hs === 'labels-not-found' || hs === 'labels-list-failed') && aged))) { oldMail.lift(rec.id); oldMailHeldScope.delete(rec.id); }
       const why = oldMailWhy(rec, e, ad);
-      if (why) { seen.push({ account: rec.id, wait: why }); continue; }
+      if (why) { seen.push({ account: rec.id, wait: why }); await oldMailView(rec, why); continue; }
       const c0 = oldMail.callsMade();
       const v = await oldMail.step(rec.id, {
         page: (cursor, n) => oldMailPage(rec, ad, cursor, n),
@@ -8337,9 +8354,106 @@ function create(deps = {}) {
         prepare: () => oldMailPrepare(rec, e, ad),   // r11290 M2: the labels listing, where the step itself would ask
       });
       seen.push({ account: rec.id, ...v });
+      if (v.notStarted === true) oldMailStart().catch((err) => log.warn(`[channels] the older mails' run: its start failed (it is tried again at the next tick): ${(err && err.code) || (err && err.message) || err}`));   // C5: the accounts standing at the switch, once
+      if (typeof v.hold === 'string' && OldMailRun.PERSON_HOLDS.includes(v.hold) && !oldMailPersonSig.has(rec.id)) oldMailPersonSig.set(rec.id, oldMailPersonOf(rec));
+      if (typeof v.ended === 'string' && !oldMailSaid.has(`end:${rec.id}:${v.ended}`)) { oldMailSaid.add(`end:${rec.id}:${v.ended}`); log.log(v.ended === 'account-gone' ? `[channels] ${rec.id}: the older mails' run ended — the account's folder is gone (account-gone)` : `[channels] ${rec.id}: the older mails' run ended under «${v.ended}» after ${OldMailRun.RETRY_TRIES} tries with no change`); }   // C4: the journal once (an account's id, never an address)
+      await oldMailView(rec, null);
       if (oldMail.callsMade() > c0 || v.asked !== undefined || v.prepared === true || v.wait === 'hub-minute' || v.wait === 'start-minute' || v.wait === 'busy' || v.wait === 'pages' || v.wait === 'live-minute') break;   // r11390 (6): one step that reached the provider a tick
     }
     return { seen, minute: oldMail.callsLastMinute() };
+  }
+  /** C4: the person's facts a PERSON hold is met on — a sign-in (its time), the account switched on, the storage limit: a change is the
+   *  person's act that lifts it */
+  function oldMailPersonOf(rec) { return `${rec.lastAuthAt || ''}|${rec.enabled !== false}|${attachmentBudgetBytes()}`; }
+  /** C1: THE VENDOR's OWN WORDS inside the account's refusal line are another party's text — cleaned (no control or bidi marks), bounded,
+   *  and escaped where the page draws them (the panel sets text, never markup) */
+  const OLD_MAIL_WORDS_MAX = 200;
+  const oldMailWordsOf = (w) => String(w || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, OLD_MAIL_WORDS_MAX);
+  /** C1–C3: WHAT THE ACCOUNT's OWN PAGE SAYS of its run, built here (off the loop: the state read through the files' async door) and kept
+   *  for the row; a change re-sends the rows. A PERSON hold → its ONE line (C1); the run's end written → the end lines (C2); the run on
+   *  this account now, nothing held → the working line (C3); anything else (a hold that lifts by itself, the hub's own, a turn not yet
+   *  come) → nothing. */
+  async function oldMailView(rec, why) {
+    const id = rec.id, h = oldMail ? oldMail.holdOf(id) : null;
+    let v = null;
+    if (h && OldMailRun.PERSON_HOLDS.includes(h.why)) v = { line: 'hold', why: h.why, ...(h.why === 'account-refused' && h.words ? { words: oldMailWordsOf(h.words) } : {}) };
+    else if (why === 'limit-set') v = { line: 'hold', why: 'limit-set' };   // the run waits while a storage limit is set (orderVerdict): the person's to change
+    else {
+      let rd = null;
+      try { rd = OldMailRun.stateRead(await oldMailFiles.oldMailRead(id)); } catch { rd = { hold: 'state-unreadable' }; }
+      if (rd.hold === 'state-unreadable') v = { line: 'hold', why: 'state-unreadable' };
+      else if (rd.state && (typeof rd.ended === 'string' || (OldMailRun.stateEnd(rd.state).done && rd.state.written === true))) {
+        const c = OldMailRun.stateEnd(rd.state).counts, kept = Number(rd.state.kept) || 0, refused = Number(c.refused) || 0;
+        // r11656 (3): an end that is NOT the run's own completion (the sixth meeting of a hold that lifts by itself) says so — its class
+        if (rd.ended !== 'account-gone') { const stopped = typeof rd.ended === 'string' ? OldMailRun.stopClassOf(rd.ended) : null; v = { line: 'end', kept, refused, ...(stopped ? { stopped } : {}), sig: `${kept}/${refused}/${rd.ended || 'done'}` }; }
+      } else if (!h && rd.state && oldMail && oldMail.runningNow() === id) {
+        oldMailCount(rec, rd.state);
+        const n = oldMailCounts.get(id);
+        const perMin = OldMailRun.convsPerMin(OLD_MAIL_WORST_CALLS);   // the run's own pace: the hub's six less the calls an ask reserves
+        // the FIRST count still in flight says nothing yet (never «could not be counted» of a count not done): its landing draws the line
+        if (!(n && n.counting === true && !Number.isSafeInteger(n.owed))) v = { line: 'working', perMin, figure: OldMailRun.workingFigure(n && Number.isSafeInteger(n.owed) ? n.owed : null, perMin) };
+      }
+    }
+    const was = oldMailViews.get(id);
+    if (JSON.stringify(was || null) === JSON.stringify(v)) return;
+    if (v) oldMailViews.set(id, v); else oldMailViews.delete(id);
+    try { notify([]); } catch { /* the page reads it at its next draw */ }
+  }
+  /** C3: THE OWED CONVERSATIONS after the cursor — the store's own count, OFF the loop (each conversation's candidates through the same
+   *  async door the page reads), at most once in OLD_MAIL_COUNT_LIFE_MS an account, bounded in time: past OLD_MAIL_COUNT_MAX_MS it is NOT
+   *  counted (the line says so, no figure) */
+  const OLD_MAIL_COUNT_LIFE_MS = 30 * 60e3, OLD_MAIL_COUNT_MAX_MS = 60e3;
+  function oldMailCount(rec, st) {
+    const id = rec.id, c0 = oldMailCounts.get(id);
+    if (c0 && (c0.counting || oldMailNow() - c0.at < OLD_MAIL_COUNT_LIFE_MS)) return;
+    const ad = oldMailAdapter(rec);
+    if (!ad) return;
+    oldMailCounts.set(id, { owed: c0 ? c0.owed : null, at: oldMailNow(), counting: true });
+    (async () => {
+      const t0 = oldMailNow(), order = oldMailOrder(id);
+      const [cc] = st.cursor === null ? [null] : oldMailSplit(st.cursor);
+      let i = cc === null ? 0 : Math.max(0, order.indexOf(cc)), owed = 0;
+      for (; i < order.length; i++) {
+        if (stopped || oldMailNow() - t0 > OLD_MAIL_COUNT_MAX_MS) return null;
+        const vids = await oldMailCandidates(id, order[i], ad);
+        let any = false;
+        for (const vid of vids) if (!(await oldMailKept(id, order[i], vid))) { any = true; break; }
+        if (any) owed++;
+      }
+      return owed;
+    })().then((owed) => { oldMailCounts.set(id, { owed: Number.isSafeInteger(owed) ? owed : null, at: oldMailNow(), counting: false }); })
+      .catch(() => { oldMailCounts.set(id, { owed: null, at: oldMailNow(), counting: false }); })
+      .then(() => (stopped ? null : oldMailView(rec, null))).catch(() => { });   // the count landed (or could not be made): the page's line drawn from it now
+  }
+  /** C5 — THE START (主开发 r11120 C5; L10): the engine's own ledger road — the migrations' runner with its ledger beside the store (the
+   *  old cache's move's), its entry read off the loop first: ONCE, it names the accounts standing at the switch that the run reads (an
+   *  older-mails adapter) and writes each one's state ONCE, one account at a time (each write landed before the next); an account with a
+   *  state already is never written again. Only while the switch is on (the tick calls it); an account's first ask then waits for its own
+   *  live pass since the start (oldMailWhy). */
+  const OLD_MAIL_START_ID = '2026-12-old-mail-start';
+  async function oldMailStart() {
+    if (oldMailStarting || stopped || oldMailOn !== true) return;
+    oldMailStarting = true;
+    try {
+      if (typeof store.oldAttachmentsMoved !== 'function' || (await store.oldAttachmentsMoved(OLD_MAIL_START_ID))) return;   // the ledger read OFF the loop: once recorded, nothing more
+      const accounts = adapterRecords().adapters.filter((r) => oldMailAdapter(r)).map((r) => r.id);
+      let ran = null;   // the runner records a stepped migration when it ENDS and returns at once: the start stays in flight until then
+      require('../migration-runner.js').runMigrations({
+        ledgerPath: store.filesMovedLedger, log: (l) => log.log(l), warn: (l) => log.warn(l),
+        migrations: [{ id: OLD_MAIL_START_ID, note: 'the older mails\' run: each account standing at the switch has its state, written once (U3c unit C)',
+          run: () => (ran = (async () => {
+            let wrote = 0;
+            for (const id of accounts) {
+              const was = OldMailRun.stateRead(await oldMailFiles.oldMailRead(id));
+              if (!was.missing) continue;   // a state there already (another start, a run under way): never written again
+              if (!(await oldMailFiles.oldMailWrite(id, OldMailRun.stateNew(), { land: true }))) throw new Error(`the state of ${id} did not land`);   // a start not on disk is not recorded: tried again at the next tick
+              wrote++;
+            }
+            log.log(`[channels] the older mails' run: ${wrote} account(s) given their state (${accounts.length} read by the run)`);
+          })()) }],
+      });
+      if (ran) await ran;
+    } finally { oldMailStarting = false; }
   }
   function oldMailKick() {
     if (oldMailTimer || stopped || !oldMail || oldMailOn !== true) return;
@@ -8372,7 +8486,7 @@ function create(deps = {}) {
     oldMailOrders.clear(); oldMailConv.clear(); oldMailHeldScope.clear();   // r11290 Q5: the run's order and the conversation its pages stand in go with the driver
   }
   /** r11290 Q5: a REMOVED account's run's memories go with it (its order, the conversation its pages stood in, its labels listing) */
-  function oldMailForget(id) { oldMailOrders.delete(id); oldMailConv.delete(id); oldMailLabels.delete(id); oldMailHeldScope.delete(id); }
+  function oldMailForget(id) { oldMailOrders.delete(id); oldMailConv.delete(id); oldMailLabels.delete(id); oldMailHeldScope.delete(id); oldMailViews.delete(id); oldMailPersonSig.delete(id); oldMailCounts.delete(id); }
 
   // ══ lane message-facts (B-f066, design 007 S5): THE FACTS OF A MESSAGE STORED BEFORE THEM ═══════════════
   // The owner opens Details on a message whose record carries no facts (stored before the lane): ONE `factsOf` of the
@@ -13335,6 +13449,7 @@ function create(deps = {}) {
   }
   function start() {
     if (timer || stopped) return;
+    if (oldMailSince === null) oldMailSince = now();   // U3c unit C (L10): «since the start» — an account's first ask after its own live pass since this engine started
     if (indexHeld()) {   // B-f276: no tick, no boot pass, no push lane while a family is held
       sayPaused();
       // A2 (r487): THE START ON READ — when every held family has read again (taken in place), this SAME start runs once; the index

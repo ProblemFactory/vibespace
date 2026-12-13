@@ -18644,4 +18644,22 @@ export default {
   "Its line in {account}'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.": "{account} の API ログへの 1 行はまだディスクに書き込まれていません（ストレージが書き込みませんでした）。保持されており、ストレージが書き込めるときに書き込まれます。",   // B-574d family 2's follow (lane card-door-in-chat, 主开发 r11562)
   "One more call under your hour: its line in {account}'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.": "1 時間の許可でさらに 1 件の呼び出し：{account} の API ログへのその 1 行はまだディスクに書き込まれていません（ストレージが書き込みませんでした）。保持されており、ストレージが書き込めるときに書き込まれます。",   // r11877 S3 (lane card-door-in-chat): the hour's owed notices folded, with their count
   "{n} more calls under your hour: their lines in {account}'s API log are not on disk yet (the storage did not write them); they are kept and written when the storage can.": "1 時間の許可でさらに {n} 件の呼び出し：{account} の API ログへのそれらの行はまだディスクに書き込まれていません（ストレージが書き込みませんでした）。保持されており、ストレージが書き込めるときに書き込まれます。",   // r11877 S3 (lane card-door-in-chat): the hour's owed notices folded, with their count
+  "Older mails wait: sign in to this account again to fetch their full text.": "古いメールは待機中です：全文を取得するには、このアカウントにもう一度サインインしてください。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "Older mails wait: this account's access no longer covers reading mail.": "古いメールは待機中です：このアカウントのアクセス権にメールの読み取りが含まれなくなりました。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "Older mails wait while a storage limit is set; remove it to keep their full text.": "古いメールは待機中です：保存容量の上限が設定されている間は取得しません。全文を保存するには上限を外してください。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1, r11656 (1))
+  "Fetching the full text of older mails stopped before it finished: {vendor} kept limiting how often this account may be read.": "古いメールの全文の取得は完了前に止まりました：{vendor} がこのアカウントの読み取り頻度を制限し続けました。",   // U3c unit C (lane lg-providers, 主开发 r11656 (3))
+  "Fetching the full text of older mails stopped before it finished: this account kept not answering.": "古いメールの全文の取得は完了前に止まりました：このアカウントが応答しないままでした。",   // U3c unit C (lane lg-providers, 主开发 r11656 (3))
+  "Fetching the full text of older mails stopped before it finished: this account's sign-in could not be renewed.": "古いメールの全文の取得は完了前に止まりました：このアカウントのサインインを更新できませんでした。",   // U3c unit C (lane lg-providers, 主开发 r11656 (3))
+  "Fetching the full text of older mails stopped before it finished: this account's own pace kept turning its reads away.": "古いメールの全文の取得は完了前に止まりました：このアカウント自身のペースが読み取りを断り続けました。",   // U3c unit C (lane lg-providers, 主开发 r11656 (3))
+  "Older mails are paused: their progress could not be read.": "古いメールは一時停止中です：進行状況を読み取れませんでした。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "{vendor} refuses this account's older mail texts: “{words}”.": "{vendor} はこのアカウントの古いメールの本文を拒否しています：「{words}」。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "The full text of 1 older mail was fetched.": "古いメール 1 通の全文を取得しました。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "The full text of {n} older mails was fetched.": "古いメール {n} 通の全文を取得しました。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "{vendor} refused 1 older mail; it keeps the text it had.": "{vendor} は古いメール 1 通を拒否しました。そのメールは元の本文のままです。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "{vendor} refused {n} older mails; they keep the text they had.": "{vendor} は古いメール {n} 通を拒否しました。それらのメールは元の本文のままです。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "Fetching the full text of older mails — about 1 hour (at most {k} conversations a minute).": "古いメールの全文を取得しています —— 約 1 時間（1 分あたり最大 {k} 件の会話）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "Fetching the full text of older mails — about {n} hours (at most {k} conversations a minute).": "古いメールの全文を取得しています —— 約 {n} 時間（1 分あたり最大 {k} 件の会話）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "Fetching the full text of older mails — about 1 minute (at most {k} conversations a minute).": "古いメールの全文を取得しています —— 約 1 分（1 分あたり最大 {k} 件の会話）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "Fetching the full text of older mails — about {n} minutes (at most {k} conversations a minute).": "古いメールの全文を取得しています —— 約 {n} 分（1 分あたり最大 {k} 件の会話）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "Fetching the full text of older mails — how long it takes could not be counted (at most {k} conversations a minute).": "古いメールの全文を取得しています —— かかる時間は数えられませんでした（1 分あたり最大 {k} 件の会話）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
 };

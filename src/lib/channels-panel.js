@@ -570,6 +570,9 @@ function accountLines(app, a, kinds) {
   } else {
     out.push(healthLine(a, t('Not connected — sign in to fetch its conversations.'), { verbs: [btn(t('Connect'), reauth, 'mounts-btn-primary')] }));
   }
+  // U3c unit C (主开发 r11120 C1–C3): THE OLDER MAILS' RUN — ONE quiet line on this account's own page (the engine's facts, built off
+  // its loop; nothing while the run is dark); never a card, a push, a toast or an item; an end line stands until the page was seen once
+  { const om = a.oldMail ? chanCaps.oldMailLineText(a.oldMail, { t, vendor: a.vendor ? t(a.vendor) : (a.label || a.kind) }) : ''; if (om && oldMailLineShown(a.id, a.oldMail)) { const n = noteLine('chan-sec-note', om); n.dataset.chanOldMail = String(a.oldMail.line); out.push(n); } }
   if (walkOn && !walkDrawn) out.push(...walkCard());   // r7863 (1): the vault locked, the sign-in expired, no client, signing in — a walk that is on is drawn with its hold's words and its Stop
   if (a.lastAuthError && !(a.flow && a.flow.running)) out.push(noteLine('chan-sec-note', t('Last connect failed: {error}', { error: a.lastAuthError }), { warn: true }));
   // lane slack-grid-identity: an ACCEPTED sign-in whose vendor now names the organisation the workspace joined says so —
@@ -1408,6 +1411,24 @@ let foldsWired = false;
  *  folds (one GET), written whole (PATCH merge-only), kept to the live accounts; a notice whose state changed is shown again. */
 let SEEN = null;
 const seenFrom = (st) => { const s = st && st.channelsNoticesSeen; return s && typeof s === 'object' && !Array.isArray(s) ? Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof k === 'string' && typeof v === 'string' && v.length <= 200)) : {}; };
+/** U3c unit C (主开发 r11120 C2): THE OLDER MAILS' END LINES stand until the person has SEEN the account's page once — user state
+ *  `channelsOldMailSeen` {accountId: the end's sig}, loaded with the folds (one GET), written whole (PATCH merge-only), kept to the live
+ *  accounts. A line drawn on THIS page stands for this page (OM_SHOWN); the next page that meets a seen sig draws nothing. */
+let OM_SEEN = null, OM_SEEN_READ = false;
+const OM_SHOWN = new Set();
+const omSeenFrom = (st) => { const s = st && st.channelsOldMailSeen; return s && typeof s === 'object' && !Array.isArray(s) ? Object.fromEntries(Object.entries(s).filter(([k, v]) => typeof k === 'string' && typeof v === 'string')) : {}; };
+function oldMailLineShown(id, v) {
+  if (!v || v.line !== 'end') return true;
+  const key = `${id}\n${v.sig}`;
+  if (OM_SHOWN.has(key)) return true;   // drawn on this page already: it stands here
+  if (OM_SEEN_READ && OM_SEEN && OM_SEEN[id] === v.sig) return false;   // seen on a page before: gone
+  OM_SHOWN.add(key);
+  if (!OM_SEEN_READ) return true;   // never read (a held list): drawn on this page only, nothing written WHOLE over the hub's
+  const next = { ...(OM_SEEN || {}), [id]: String(v.sig) };
+  OM_SEEN = LIVE_ACCOUNTS ? Object.fromEntries(Object.entries(next).filter(([k]) => k === id || LIVE_ACCOUNTS.has(k))) : next;
+  fetch('/api/user-state', { method: 'PATCH', headers: JSON_HDR, body: JSON.stringify({ channelsOldMailSeen: OM_SEEN }) }).catch(() => {});
+  return true;
+}
 function setSeen(id, sig) {
   const next = { ...(SEEN || {}), [id]: sig };
   SEEN = LIVE_ACCOUNTS ? Object.fromEntries(Object.entries(next).filter(([k]) => k === id || LIVE_ACCOUNTS.has(k))) : next;
@@ -1424,13 +1445,15 @@ async function loadFolds(app) {
   if (!foldsWired) {
     foldsWired = true;
     app.ws.onGlobal((msg) => { if (msg.type === 'user-state-updated' && msg.state && msg.state.channelsNoticesSeen) { SEEN = seenFrom(msg.state); SEEN_READ = true; } });   // lane channel-row-notices
+    app.ws.onGlobal((msg) => { if (msg.type === 'user-state-updated' && msg.state && msg.state.channelsOldMailSeen) { OM_SEEN = omSeenFrom(msg.state); OM_SEEN_READ = true; } });   // U3c unit C (C2)
     app.ws.onGlobal((msg) => { if (msg.type === 'user-state-updated' && msg.state && msg.state.channelsPanelFolds) { if (FOLD_WRITES > 0) return; FOLDS = foldsFrom(msg.state); FOLDS_READ = true; for (const l of [...FOLD_LISTENERS]) { if (!l.c.isConnected) { FOLD_LISTENERS.delete(l); continue; } try { l.draw(); } catch {} } } });
   }
   if (FOLDS && FOLDS_READ) return FOLDS;
   const st = await fetchJson('/api/user-state');
-  if (!stateLanded(st)) { if (!FOLDS) FOLDS = foldsFrom({}); if (!SEEN) SEEN = {}; return FOLDS; }   // B-225b R4: no map read (a held list) — the defaults drawn, nothing written
+  if (!stateLanded(st)) { if (!FOLDS) FOLDS = foldsFrom({}); if (!SEEN) SEEN = {}; if (!OM_SEEN) OM_SEEN = {}; return FOLDS; }   // B-225b R4: no map read (a held list) — the defaults drawn, nothing written
   FOLDS = foldsFrom(st); FOLDS_READ = true;
   SEEN = seenFrom(st); SEEN_READ = true;   // lane channel-row-notices
+  OM_SEEN = omSeenFrom(st); OM_SEEN_READ = true;   // U3c unit C (C2)
   return FOLDS;
 }
 function setFold(part, folded) {

@@ -1283,6 +1283,40 @@ function walkPressToast(r, { t = defaultT, row = {}, stamp, size, errorText = (x
   return first ? { type: first.warn ? 'warn' : 'info', text: first.text } : null;
 }
 
+/** U3c unit C (主开发 r11120 C1–C3): THE OLDER MAILS' RUN, said on the account's OWN page — the row's `oldMail` (the engine builds it
+ *  off the loop; nothing while the run is dark) → its ONE quiet line, or ''. Never a card, a push, a toast or an item.
+ *  C1 — a hold a PERSON must lift, its own sentence (a hold that lifts by itself says nothing); the account's refusal carries the
+ *  vendor's own words (another party's text: cleaned and bounded by the engine, set as text by the page). C2 — the end lines (the page
+ *  shows them until the person has seen the page once). C3 — the working line: owed conversations at five a minute, minutes under an
+ *  hour, no figure where they could not be counted. */
+function oldMailLineText(v, { t = defaultT, vendor = '' } = {}) {   // `vendor` = the account's vendor as the page names it (§83: no vendor id spelled here)
+  if (!v || typeof v !== 'object') return '';
+  if (v.line === 'hold') {
+    if (v.why === 'account-refused') return t("{vendor} refuses this account's older mail texts: “{words}”.", { words: String(v.words || ''), vendor });
+    if (v.why === 'signin-dead') return t('Older mails wait: sign in to this account again to fetch their full text.');
+    if (v.why === 'scope-narrowed') return t("Older mails wait: this account's access no longer covers reading mail.");
+    if (v.why === 'limit-set') return t('Older mails wait while a storage limit is set; remove it to keep their full text.');   // 主开发 r11656 (1): the run waits while a limit is SET (unit B's verdict): the words follow it
+    if (v.why === 'state-unreadable') return t('Older mails are paused: their progress could not be read.');
+    return '';
+  }
+  if (v.line === 'end') {
+    const kept = Number(v.kept) || 0, refused = Number(v.refused) || 0;
+    // 主开发 r11656 (3): an end that is NOT the run's own completion says so first — why in a person's words, then the counts as they stood
+    const stop = v.stopped === 'rate' ? t("Fetching the full text of older mails stopped before it finished: {vendor} kept limiting how often this account may be read.", { vendor }) : v.stopped === 'unanswered' ? t("Fetching the full text of older mails stopped before it finished: this account kept not answering.") : v.stopped === 'refresh' ? t("Fetching the full text of older mails stopped before it finished: this account's sign-in could not be renewed.") : v.stopped === 'pace' ? t("Fetching the full text of older mails stopped before it finished: this account's own pace kept turning its reads away.") : '';
+    const a = kept === 1 ? t('The full text of 1 older mail was fetched.') : t('The full text of {n} older mails was fetched.', { n: kept.toLocaleString('en-US') });
+    if (!refused) return stop ? `${stop} ${a}` : a;
+    const b = refused === 1 ? t('{vendor} refused 1 older mail; it keeps the text it had.', { vendor }) : t('{vendor} refused {n} older mails; they keep the text they had.', { n: refused.toLocaleString('en-US'), vendor });
+    return stop ? `${stop} ${a} ${b}` : `${a} ${b}`;
+  }
+  if (v.line === 'working') {
+    const f = v.figure, k = Number.isSafeInteger(v.perMin) && v.perMin >= 1 ? v.perMin : '?';
+    if (f && Number.isSafeInteger(f.hours)) return f.hours === 1 ? t('Fetching the full text of older mails — about 1 hour (at most {k} conversations a minute).', { k }) : t('Fetching the full text of older mails — about {n} hours (at most {k} conversations a minute).', { n: f.hours, k });
+    if (f && Number.isSafeInteger(f.minutes)) return f.minutes === 1 ? t('Fetching the full text of older mails — about 1 minute (at most {k} conversations a minute).', { k }) : t('Fetching the full text of older mails — about {n} minutes (at most {k} conversations a minute).', { n: f.minutes, k });
+    return t('Fetching the full text of older mails — how long it takes could not be counted (at most {k} conversations a minute).', { k });
+  }
+  return '';
+}
+
 /** THE VENDOR BUDGET SENTENCE (§6.2) — `{unit, limit, exhausted, waiting,
  *  resetInSeconds}` from the account row; empty while the budget holds. */
 function budgetText(budget, { t = defaultT } = {}) {
@@ -1990,6 +2024,7 @@ function narrowRowVerdict(flow, scopes = []) {
 }
 
 module.exports = {
+  oldMailLineText,   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3): the older mails' run on the account's own page
   consentChainText, narrowRowVerdict,   // lane lark-consent-chain
   autoFetchText,   // B-5ab4 part B unit 2 (lane bl-vault): the account card's line on the fetch by itself
   autoKeptText, agentsKeptText, agentsGoText, accountRemoveWords, withApiLeft, overSizeText,   // B-5ab4 part B unit 2 (lane bl-vault): the card's kept line; a tile's «larger than the size»

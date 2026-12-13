@@ -113,8 +113,10 @@ function classify(answer) {
   if (code === 'not-found') return { cls: 'hold', why: 'hub-not-found' };   // the adapter's not-found with no 404 is the HUB's (gmail.js throws it with no status): never a mail's end
   if (code === 'auth-expired' || st === 401) return { cls: 'hold', why: 'signin-dead' };
   if (code === 'rate-limited' || st === 429 || st === 403) {   // r10363 (3): the provider's quota and rate refusals are holds
-    if (any(RATE_DAY_REASONS)) return { cls: 'hold', why: 'rate-day' };
-    if (code === 'rate-limited' || st === 429 || any(RATE_MINUTE_REASONS)) return { cls: 'hold', why: 'rate-minute' };
+    // U3c unit C (C4): the vendor's STATED wait rides the hold (its Retry-After, in seconds — a positive finite number, else none)
+    const ra = Number(a.retryAfterSec), waitMs = Number.isFinite(ra) && ra > 0 ? Math.round(ra * 1000) : null;
+    if (any(RATE_DAY_REASONS)) return { cls: 'hold', why: 'rate-day', ...(waitMs ? { waitMs } : {}) };
+    if (code === 'rate-limited' || st === 429 || any(RATE_MINUTE_REASONS)) return { cls: 'hold', why: 'rate-minute', ...(waitMs ? { waitMs } : {}) };
   }
   const refused = code === 'forbidden' || st === 403;
   if (refused && any(SCOPE_REASONS)) return { cls: 'hold', why: 'scope-narrowed' };
@@ -286,6 +288,61 @@ function hubVerdict({ account = null, running = null, runningHeld = false, runni
   return { go: true, running: account };
 }
 
+// ── U3c unit C (主开发 r11120 C1 / C3 / C4; r10434 (iv)): WHAT A HOLD ASKS OF A PERSON, ITS RETRIES, THE WORKING LINE's FIGURE ─────────
+/** r10434 (iv): A HOLD A PERSON MUST LIFT asks NOTHING while it stands — a person's act on that account (a sign-in, an edit, a
+ *  Reconnect, the storage limit changed) starts the run again — and is the ONE line the account's own page says (C1). */
+const PERSON_HOLDS = Object.freeze(['signin-dead', 'scope-narrowed', 'limit-set', 'state-unreadable', 'account-refused']);
+/** r10434 (iv): A HOLD THAT CAN LIFT BY ITSELF — a rate (the minute's, the day's), an odd reply whose live read was refused
+ *  (account-unanswered), a token refresh that failed, a pace that gave up the call — says NOTHING while it waits (C1) and is tried again
+ *  (C4). Every other hold (the hub's own: another hub, an owner that cannot be read, the store, the disk, the vault, a setting, the
+ *  scope's, an unknown name) is neither: no retry here, and never an END written by the retries (an end is a write of the state — one the
+ *  store refuses, or one that would end the run for the hub that owns it). */
+const SELF_HOLDS = Object.freeze(['rate-minute', 'rate-day', 'account-unanswered', 'refresh-failed', 'pace-abort']);
+/** C4: SIX TRIES — a try is one meeting of the hold (the ask that met it, and its live read where it has one): the sixth with no change
+ *  ENDS the run for that account (at most six live reads a hold). Between them the vendor's stated wait, else 15 minutes doubling (15,
+ *  30, 60, 120, 240) — and for A DAY's RATE 1 hour doubling (1, 2, 4, 8, 16 h: 主开发 r11656 — the six meetings span more than a day, so a
+ *  day's limit met at its start is tried after the day turns). A stated wait is held to RETRY_MAX_WAIT_MS (a day). */
+const RETRY_TRIES = 6, RETRY_BASE_MS = 15 * 60e3, RETRY_DAY_BASE_MS = 3600e3, RETRY_MAX_WAIT_MS = 24 * 3600e3;
+/** C4 — A SELF HOLD MET (again). `tries` = the meetings of this hold before this one, with no change between (0: its first); `waitMs` =
+ *  the vendor's stated wait (classify's), if any; `now` = the hub's clock. → {retry: {why, n, until}} (the count and the instant the hold
+ *  is lifted — the state carries both: a restart neither forgets the count nor asks early) | {end: why} (this was the sixth meeting with
+ *  no change: the run ENDS for that account under that hold's name) | {none: true} (not a self hold: no retry here). */
+function retryVerdict({ why = '', tries = 0, waitMs = null, now = 0 } = {}) {
+  if (!SELF_HOLDS.includes(why)) return { none: true };
+  const n = (Number.isSafeInteger(tries) && tries >= 0 ? tries : RETRY_TRIES) + 1;   // a count that is not a count reads as spent (fail closed: never a try for ever)
+  if (n >= RETRY_TRIES) return { end: why };
+  const stated = Number.isFinite(waitMs) && waitMs > 0 ? Math.min(waitMs, RETRY_MAX_WAIT_MS) : 0;
+  return { retry: { why, n, until: Number(now) + (stated || (why === 'rate-day' ? RETRY_DAY_BASE_MS : RETRY_BASE_MS) * 2 ** (n - 1)) } };
+}
+/** r11656 (3): AN END THAT IS NOT THE RUN's OWN COMPLETION — the class of the hold it ended under, as the page says it in a person's words
+ *  (one sentence a class): 'rate' (the minute's or the day's), 'unanswered', 'refresh', 'pace'; anything else (a version this build does
+ *  not know, the folder gone) → null */
+function stopClassOf(ended) {
+  if (ended === 'rate-minute' || ended === 'rate-day') return 'rate';
+  if (ended === 'account-unanswered') return 'unanswered';
+  if (ended === 'refresh-failed') return 'refresh';
+  if (ended === 'pace-abort') return 'pace';
+  return null;
+}
+/** C4 — THE STATE's RETRY read back: {why, n, until} of its own kind, else null (an end, a count and a time not of their kind fail
+ *  closed: stateRead holds the whole state by name). `now` bounds a time set ahead (a clock stepped back): never later than now + the
+ *  longest wait. */
+function retryOf(r, now = 0) {
+  if (!isPlainRetry(r)) return null;
+  return { why: r.why, n: r.n, until: Math.min(r.until, Number(now) + RETRY_MAX_WAIT_MS) };
+}
+function isPlainRetry(r) { return !!r && typeof r === 'object' && !Array.isArray(r) && SELF_HOLDS.includes(r.why) && Number.isSafeInteger(r.n) && r.n >= 1 && r.n < RETRY_TRIES && Number.isFinite(r.until); }
+/** C3 — THE WORKING LINE's FIGURE: owed CONVERSATIONS at the run's own pace — `perMin` = the asks a minute the hub's six let go with the
+ *  calls an ask reserves (HUB_ASKS_PER_MIN − the ask's worst: an ask goes only while the minute holds fewer than six with its worst
+ *  added). `owed` = the store's count (null: it could not be counted) → {minutes: m} under an hour | {hours: h} (rounded to the nearest
+ *  whole hour, at least 1) | null (said without a figure) */
+function convsPerMin(worstCalls) { return Number.isSafeInteger(worstCalls) && worstCalls >= 1 && worstCalls < HUB_ASKS_PER_MIN ? HUB_ASKS_PER_MIN - worstCalls : null; }
+function workingFigure(owed, perMin) {
+  if (!(Number.isSafeInteger(owed) && owed >= 0) || !(Number.isSafeInteger(perMin) && perMin >= 1)) return null;
+  const minutes = Math.max(1, Math.ceil(owed / perMin));
+  return minutes < 60 ? { minutes } : { hours: Math.max(1, Math.round(minutes / 60)) };
+}
+
 /** L1's FACT, derived from the vendor's reply of now (PURE): a NON-EMPTY plain part carried INLINE gives «plain» (the old ingest kept it
  *  as the text), else «html» (the formatted part's words, or the snippet that stood in: a plain part served by attachment id, an empty
  *  one, none). `plainInline` = the inline text/plain body decoded (null when none, or served by attachment id). */
@@ -318,9 +375,12 @@ function stateRead(read) {
   const v = read.value;
   if (v.v !== STATE_V) return { ended: 'state-version' };
   const ok = isCount(v.pass) && v.pass >= 1 && (v.cursor === null || (typeof v.cursor === 'string' && v.cursor !== '')) && typeof v.firstDone === 'boolean'
-    && isCount(v.kept) && typeof v.written === 'boolean' && isPlain(v.rows) && Object.values(v.rows).every(isPlain);
+    && isCount(v.kept) && typeof v.written === 'boolean' && isPlain(v.rows) && Object.values(v.rows).every(isPlain)
+    && (v.ended === undefined || v.ended === null || (typeof v.ended === 'string' && v.ended !== ''))   // U3c unit C (C4): the hold's name a run ENDED under
+    && (v.retry === undefined || v.retry === null || isPlainRetry(v.retry));   // C4: a self hold's count and its lift's instant
   if (!ok) return { hold: 'state-unreadable' };
-  return { state: { v: STATE_V, pass: v.pass, cursor: v.cursor, firstDone: v.firstDone, kept: v.kept, written: v.written, rows: { ...v.rows }, row: v.row === undefined ? null : v.row } };
+  const state = { v: STATE_V, pass: v.pass, cursor: v.cursor, firstDone: v.firstDone, kept: v.kept, written: v.written, rows: { ...v.rows }, row: v.row === undefined ? null : v.row, ...(typeof v.ended === 'string' ? { ended: v.ended } : {}), ...(isPlainRetry(v.retry) ? { retry: { why: v.retry.why, n: v.retry.n, until: v.retry.until } } : {}) };
+  return typeof v.ended === 'string' ? { ended: v.ended, state } : { state };   // an end under a hold's name: never asked again, its counts still read (C2)
 }
 /** THE NEXT ASK, the cursor's form (r10434 (i); r10498: the order is never built from every mail at every step). `page` = the store's
  *  next owed mails AFTER the cursor, in its own order, each {id, keptPart} (U3c's door: a mail with a kept part is not owed; the caller
@@ -369,7 +429,8 @@ function stateAfter(state, { id, out, pass, first = false } = {}) {
   if (out.skip === true) return { state: st, land: false };   // stepNext's advance: the cursor alone
   // a kept mail and an end BREAK the run's row (no refusal); a kept mail lands its write only when it changes an exception — its own row
   // gone, or a row broken (a restart must never bring back a row a kept mail broke: refused · kept · refused · refused holds nothing)
-  if (out.kept === true) { if (st.rows[id]) delete st.rows[id]; st.kept += 1; st.row = null; return { state: st, land: !!state.rows[id] || state.row !== null }; }
+  if (out.kept === true) { if (st.rows[id]) delete st.rows[id]; st.kept += Number.isSafeInteger(out.n) && out.n >= 0 ? out.n : 1;   // U3c unit C (C2): the mails the ask landed (one ask lands its conversation's owed mails)
+    st.row = null; return { state: st, land: !!state.rows[id] || state.row !== null }; }
   if (out.end !== undefined) { st.rows[id] = { ...(st.rows[id] || {}), end: String(out.end) }; st.row = null; return { state: st, land: true }; }
   const r = out.odd;
   if (!r) return { state: st, land: false };
@@ -420,5 +481,6 @@ function ownerVerdict(marks, { self = null, verdictOf = () => 'unknown' } = {}) 
 
 module.exports = { KEPT_BODY_PREFIX, keptBodyName, isKeptBodyName, keptBodyLanding,
   ENDS, HOLDS, RATE_MINUTE_REASONS, RATE_DAY_REASONS, SCOPE_REASONS, UNREACHED_TODAY, REFUSE_AT, STRIKE_GAP_MS, STREAK_AT, COST, HUB_ASKS_PER_MIN,
+  PERSON_HOLDS, SELF_HOLDS, RETRY_TRIES, RETRY_BASE_MS, RETRY_DAY_BASE_MS, RETRY_MAX_WAIT_MS, convsPerMin, retryVerdict, retryOf, stopClassOf, workingFigure,
   hasEnd, strikesOf, rowedOf, owedOf, classify, mayAsk, clampFuture, streakOf, afterOdd, placeOf, nextOf, endOf, orderVerdict, coverageOf, hubVerdict, factOf,
   STATE_V, STATE_FILE, OWNER_PREFIX, stateNew, stateRead, stepNext, stateAfter, stateClamped, stateEnd, ownerVerdict };

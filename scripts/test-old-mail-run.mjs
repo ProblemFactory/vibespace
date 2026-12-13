@@ -785,8 +785,8 @@ console.log('⑬ U3b: the state read back, the cursor\'s page, the owner of the 
   const held = M.stateAfter(rowed, { id: 'e', out: { hold: 'rate-minute' }, pass: 1, first: true });
   ok(k.state.row === null && k.land === true && plain.land === false && plain.state.cursor === 'c' && plain.state.kept === 1 && !plain.state.rows.c && odd.land === true && odd.state.rows.d.strikes === 1 && held.state === rowed && held.land === false,
     'the state after an ask: a kept mail has NO row and only moves the cursor (owed, not awaited) — unless it breaks a row, which LANDS; a strike lands before the next ask; a hold settles nothing (the cursor unmoved)', { k: [k.land, k.state.row], plain: [plain.land, plain.state.cursor], odd: odd.land });
-  const rowKept = copy('  if (out.kept === true) { if (st.rows[id]) delete st.rows[id]; st.kept += 1; st.row = null; return { state: st, land: !!state.rows[id] || state.row !== null }; }',
-    '  if (out.kept === true) { if (st.rows[id]) delete st.rows[id]; st.kept += 1; return { state: st, land: !!state.rows[id] }; }', 'a kept mail leaves the row standing, unlanded', 'kept-row');
+  const rowKept = copy('    st.row = null; return { state: st, land: !!state.rows[id] || state.row !== null }; }',
+    '    return { state: st, land: !!state.rows[id] }; }', 'a kept mail leaves the row standing, unlanded', 'kept-row');
   const kr = rowKept.stateAfter(rowed, { id: 'b', out: { kept: true }, pass: 1, first: true });
   ok(kr.state.row !== null && kr.land === false, 'RED (a kept mail that leaves the row standing, its write not landed): refused · kept · refused · refused would hold after a restart — the leg above would go red');
   // line 2: the owner — the newest generation; a live owner or one this process cannot judge is never taken; a gone one is, by the NEXT generation
@@ -818,6 +818,58 @@ console.log('⑬ U3b: the state read back, the cursor\'s page, the owner of the 
   console.log(`  · THE STATE BY ARITHMETIC: at 100 000 owed mails, one in a thousand an exception — 100 rows, each in its largest form, and a row of the run standing: ${bytes} bytes (a state with no row: ${small} bytes); one whole write per exception, landed before the next ask; a kept mail moves the cursor only (owed, not awaited)`);
   ok(bytes <= 16 * 1024 && small <= 256, `the state is as large as its exceptions: ${bytes} bytes at 100 000 owed with 100 exceptions (≤ 16 KiB), ${small} bytes with none — never as large as the mailbox`);
 }
+console.log('⑭ U3c unit C: the hold classes, the retry verdict (C4), the state\'s end and count, the working line\'s figure (C3), the page\'s sentences (C1–C3)');
+{
+  const P = new Set(M.PERSON_HOLDS), S = new Set(M.SELF_HOLDS);
+  ok(['signin-dead', 'scope-narrowed', 'limit-set', 'state-unreadable', 'account-refused'].every((h) => P.has(h)) && ['rate-minute', 'rate-day', 'account-unanswered'].every((h) => S.has(h))
+    && [...P].every((h) => !S.has(h)) && ['another-hub', 'owner-unreadable', 'store-error', 'vault-locked', 'disk-low'].every((h) => !P.has(h) && !S.has(h)) && [...P, ...S].every((h) => M.HOLDS.includes(h) || h === 'state-unreadable'),
+    'the hold classes: a person\'s five (r10434 (iv)), the ones that lift by themselves (a rate, an odd reply whose live read was refused), the hub\'s own in neither', { P: [...P], S: [...S] });
+  const MIN = 60e3, t0 = 1e9;
+  const seqOf = (why) => { const seq = []; let tries = 0, v; for (let i = 0; i < 10; i++) { v = M.retryVerdict({ why, tries, now: t0 }); if (v.end) break; seq.push((v.retry.until - t0) / MIN); tries = v.retry.n; } return { seq, v, tries }; };
+  const mn = seqOf('rate-minute'), dy = seqOf('rate-day');
+  ok(J(mn.seq) === J([15, 30, 60, 120, 240]) && mn.v.end === 'rate-minute' && mn.tries === M.RETRY_TRIES - 1, `C4: 15 minutes doubling (${mn.seq.join(', ')}), the sixth meeting ENDS under the hold's name`, mn);
+  ok(J(dy.seq) === J([60, 120, 240, 480, 960]) && dy.v.end === 'rate-day' && dy.seq.reduce((a, b) => a + b, 0) > 24 * 60,
+    `r11656: A DAY's RATE tried across more than a day — 1, 2, 4, 8, 16 hours (${dy.seq.reduce((a, b) => a + b, 0) / 60} h before the sixth meeting)`, dy);
+  // r11656's leg: a day's rate that LIFTS AFTER TWENTY HOURS is met again and the run goes on (the vendor answers by the clock the
+  // meetings reach); RED — the day's rate on the minute's 15 minutes doubling: the sixth meeting comes under eight hours, the run ends
+  const dayWalk = (mod) => { let tries = 0, t = t0, v = null; for (let i = 0; i < 10; i++) { if (t >= t0 + 20 * 3600e3) return { goesOn: true, at: (t - t0) / 3600e3 }; v = mod.retryVerdict({ why: 'rate-day', tries, now: t }); if (v.end) return { ended: v.end, at: (t - t0) / 3600e3 }; tries = v.retry.n; t = v.retry.until; } return { stuck: true }; };
+  const dayReal = dayWalk(M), dayRed = dayWalk(copy("(why === 'rate-day' ? RETRY_DAY_BASE_MS : RETRY_BASE_MS)", 'RETRY_BASE_MS', 'the day\'s rate on the minute\'s doubling (r11120)', 'day-on-minute'));
+  ok(dayReal.goesOn === true && dayRed.ended === 'rate-day' && dayRed.at < 8, `a day's rate that lifts after twenty hours is met again and the run goes on (at ${dayReal.at} h); RED (15 minutes doubling): ended under «rate-day» at ${dayRed.at} h, before the day turned`, { dayReal, dayRed });
+  ok(M.retryVerdict({ why: 'rate-minute', tries: 0, waitMs: 90e3, now: t0 }).retry.until === t0 + 90e3 && M.retryVerdict({ why: 'rate-minute', tries: 0, waitMs: 10 * 86400e3, now: t0 }).retry.until === t0 + M.RETRY_MAX_WAIT_MS,
+    'the vendor\'s stated wait is the wait, held to a day');
+  ok(M.retryVerdict({ why: 'signin-dead', tries: 0, now: t0 }).none === true && M.retryVerdict({ why: 'rate-minute', tries: 'x', now: t0 }).end === 'rate-minute',
+    'a person\'s hold is no retry; a count that is not a count reads as spent (fail closed — never a try for ever)');
+  const c1 = M.classify({ code: 'rate-limited', status: 429, retryAfterSec: 30 }), c2 = M.classify({ code: 'rate-limited', status: 429, retryAfterSec: 'soon' });
+  ok(c1.why === 'rate-minute' && c1.waitMs === 30e3 && c2.waitMs === undefined, 'classify: a rate hold carries the vendor\'s stated wait (Retry-After), and none that is not a number', [c1, c2]);
+  const base = M.stateNew();
+  const rEnd = M.stateRead({ value: { ...base, ended: 'rate-day' } }), rRetry = M.stateRead({ value: { ...base, retry: { why: 'rate-minute', n: 2, until: t0 } } });
+  const bad = [{ ...base, ended: '' }, { ...base, ended: 7 }, { ...base, retry: { why: 'signin-dead', n: 1, until: t0 } }, { ...base, retry: { why: 'rate-minute', n: 6, until: t0 } }, { ...base, retry: { why: 'rate-minute', n: 1, until: 'x' } }];
+  ok(rEnd.ended === 'rate-day' && rEnd.state && rEnd.state.ended === 'rate-day' && rRetry.state.retry.n === 2 && bad.every((b) => M.stateRead({ value: b }).hold === 'state-unreadable'),
+    'the state: an end under a hold\'s name reads as ENDED with its counts kept; a count read back; a field not of its kind holds the state by name');
+  ok(M.retryOf({ why: 'rate-minute', n: 1, until: t0 + 40 * 86400e3 }, t0).until === t0 + M.RETRY_MAX_WAIT_MS, 'a count\'s instant set far ahead (a clock stepped back) is held to a day');
+  const k = M.convsPerMin(3), f = (n) => J(M.workingFigure(n, k));
+  ok(k === 3 && M.convsPerMin(2) === 4 && M.convsPerMin(6) === null && f(0) === J({ minutes: 1 }) && f(6) === J({ minutes: 2 }) && f(177) === J({ minutes: 59 }) && f(180) === J({ hours: 1 }) && f(1800) === J({ hours: 10 }) && M.workingFigure(null, k) === null && M.workingFigure(-1, k) === null && M.workingFigure(10, null) === null,
+    'C3: owed conversations at the run\'s own pace — the hub\'s six less the three calls an ask reserves (r11656 (2): three a minute) — minutes under an hour, hours past it, no figure where none was counted');
+  const C = require(path.join(REPO, 'src/channel-caps.js'));
+  const say = (v) => C.oldMailLineText(v, { vendor: 'Gmail' });   // the page hands the account's vendor (§83: the shared file spells none)
+  ok(say({ line: 'hold', why: 'signin-dead' }) === 'Older mails wait: sign in to this account again to fetch their full text.'
+    && say({ line: 'hold', why: 'scope-narrowed' }) === "Older mails wait: this account's access no longer covers reading mail."
+    && say({ line: 'hold', why: 'limit-set' }) === 'Older mails wait while a storage limit is set; remove it to keep their full text.'
+    && say({ line: 'hold', why: 'state-unreadable' }) === 'Older mails are paused: their progress could not be read.'
+    && say({ line: 'hold', why: 'account-refused', words: 'Mail service not enabled' }) === "Gmail refuses this account's older mail texts: “Mail service not enabled”."
+    && say({ line: 'hold', why: 'rate-minute' }) === '' && say({ line: 'hold', why: 'another-hub' }) === '',
+    'C1: a person\'s hold, its own sentence (the refusal with the vendor\'s words); a hold that lifts by itself and the hub\'s own say nothing');
+  ok(say({ line: 'end', kept: 1200, refused: 0 }) === 'The full text of 1,200 older mails was fetched.' && say({ line: 'end', kept: 1, refused: 3 }) === 'The full text of 1 older mail was fetched. Gmail refused 3 older mails; they keep the text they had.',
+    'C2: the end lines, the refused one only where mails were refused');
+  const stopLine = say({ line: 'end', kept: 40, refused: 2, stopped: 'rate' });
+  ok(M.stopClassOf('rate-day') === 'rate' && M.stopClassOf('account-unanswered') === 'unanswered' && M.stopClassOf('refresh-failed') === 'refresh' && M.stopClassOf('pace-abort') === 'pace' && M.stopClassOf('account-gone') === null && M.stopClassOf('state-version') === null
+    && stopLine === 'Fetching the full text of older mails stopped before it finished: Gmail kept limiting how often this account may be read. The full text of 40 older mails was fetched. Gmail refused 2 older mails; they keep the text they had.'
+    && ['unanswered', 'refresh', 'pace'].every((c) => /^Fetching the full text of older mails stopped before it finished: /.test(say({ line: 'end', kept: 1, refused: 0, stopped: c }))),
+    'r11656 (3): an end that is not the run\'s own completion says so — why, in a person\'s words, one sentence a class — then the counts as they stood', stopLine);
+  ok(say({ line: 'working', perMin: 4, figure: { hours: 4 } }) === 'Fetching the full text of older mails — about 4 hours (at most 4 conversations a minute).' && say({ line: 'working', perMin: 4, figure: { minutes: 20 } }).includes('about 20 minutes') && say({ line: 'working', perMin: 4, figure: null }).includes('could not be counted') && !/\d/.test(say({ line: 'working', perMin: 4, figure: null }).replace('at most 4 conversations', '')),
+    'C3: the working line — hours, minutes, and no figure where it could not be counted');
+}
+
 for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 50, label: '' })) ok(c.pass, c.name, c.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 report();
