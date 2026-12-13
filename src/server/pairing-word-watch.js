@@ -54,21 +54,21 @@ function create({ userTodos = null, hosts = null, log = () => {}, bcast = () => 
   function spent(h, facts = {}) {
     if (!h || !h.id || !userTodos) return false;
     const machine = nameOf(h.name), fp = (facts && facts.fp) || null;
-    if (ours(h.id).length) { log(`[pairing-word] ${machine}: another agent holding its spent pairing word was refused (key ${fp || 'none proved'}) — its open For-you item already says it`); return false; }
+    if (ours(h.id).length) { log(`[pairing-word] ${h.id}: another agent holding its spent pairing word was refused (key ${fp || 'none proved'}) — its open For-you item already says it`); return false; }
     const w = itemOf({ machine, fp, door: DF.pairingDoorOf(h) });
     w.i18n.text.params.id = String(h.id);
     try { userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', by: 'agent', sessionName: 'Machines' }); }
-    catch (e) { log(`[pairing-word] For-you item not filed for ${machine}: ${e.message}`); return false; }
-    log(`[pairing-word] ${machine}: an agent holding its spent pairing command was refused (key ${fp || 'none proved'}) — told the user (For you, urgent)`);
+    catch (e) { log(`[pairing-word] For-you item not filed for ${h.id}: ${e.message}`); return false; }
+    log(`[pairing-word] ${h.id}: an agent holding its spent pairing command was refused (key ${fp || 'none proved'}) — told the user (For you, urgent)`);
     try { bcast(); } catch { }
     return true;
   }
   /** a forget, a new pairing command, a removal or an import (`notice`): the episode is the person's — our items of it go */
   function decided(h, kind = 'ssh', { notice = false } = {}) {
     if (!h || !h.id || !userTodos || kind !== 'device' || !notice) return false;
-    const name = nameOf(h.name), items = ours(h.id);
+    const items = ours(h.id);
     for (const it of items) retract(it);
-    if (items.length) log(`[pairing-word] ${name}: decided by the person — the For-you item is resolved`);
+    if (items.length) log(`[pairing-word] ${h.id}: decided by the person — the For-you item is resolved`);
     return items.length > 0;
   }
   if (hosts) {

@@ -345,6 +345,24 @@ console.log('— the page: the door, the dialog, the words in zh + ja —');
   ok(dlgAt > 0 && readAt > dlgAt && shellAt > readAt && /isDialRow|h\.transport === 'dial'/.test(sm.slice(shellAt, shellAt + 6000)), 'the Host key dialog reads a partial record (an item\'s {id, name}) WHOLE from the hosts route before it draws — so a device item shows the device-key section', [dlgAt, readAt, shellAt]);
   const words = ['{name} showed an ssh host key that is not the key pinned for it ({fp}) — VibeSpace did not connect. If its key really changed, compare it on the machine and pin it again in Remote → {name} → Host key…', '{name} showed an ssh host key that is not the key this VibeSpace saw before ({fp}) — VibeSpace did not connect. If its key really changed, compare it on the machine and pin the key it shows now in Remote → {name} → Host key…', '{name}: its host-key pin cannot be used — its address is not one plain host name, so VibeSpace does not connect to it. Remove it and add it again with its plain address (Remote → {name} → Remove host, then Remote → Add machine)', 'pin cannot be used', 'Host key of "{name}"', 'Host key of "{name}"…', 'Pinned: VibeSpace connects to {name} only while it shows this key.', 'Not pinned: VibeSpace trusts the key {name} showed the first time it connected.', 'Check the key now', 'Pin this key', 'Pin the key it shows now', 'Remove the pin', 'host key changed', '{machine}: its ssh host key changed — VibeSpace did not connect'];
   for (const d of ['src/lib/i18n-zh.js', 'src/lib/i18n-ja.js']) { const t = read(d); ok(words.every((w) => t.includes(JSON.stringify(w) + ':')), `${d}: every new word has its row`, words.filter((w) => !t.includes(JSON.stringify(w) + ':'))); }
+  // 主开发 r11789 / r11790 (row B-ae8c unit 1): THE MACHINE'S ID IS THE DIALOG'S FIRST LINE — read only, copied with the conversation
+  // properties' own control — and it is the very word the machine files' journal lines name the machine by (h.id; device-upgrade-watch's
+  // records keyed by the hostKey, hosts.js's h.id). A person who reads «[host-key] host-…» in the journal finds the machine here.
+  {
+    const idOf = (src) => { const d0 = src.indexOf('async _showHostKeyDialog(h, { scanNow = false, done = null } = {}) {'), at = d0 > 0 ? src.indexOf("const idRow = el('div', 'session-detail-row host-key-id')", d0) : -1, first = d0 > 0 ? src.indexOf('body.append(', d0) : -1, end = at > 0 ? src.indexOf('body.append(idRow); }', at) : -1;
+      const line = at > 0 && end > at ? src.slice(at, end) : '';
+      return { first: at > 0 && first > at && first === src.indexOf('body.append(idRow)', at), copiesId: /el\('span', 'session-detail-value session-detail-copyable', String\(h\.id \|\| ''\)\)/.test(line) && /copyText\(String\(h\.id \|\| ''\)\)/.test(line) && !/h\.name/.test(line), control: /tr\('Click to copy'\)/.test(line) && /tr\('Copied!'\)/.test(line) && /tr\('ID'\)/.test(line) };
+    };
+    const I = idOf(sm);
+    ok(I.first && I.copiesId && I.control, 'B-ae8c (r11790): the Host key dialog\'s FIRST line is the machine\'s ID, read only, its value h.id, copied with the conversation properties\' control (Click to copy / Copied!)', I);
+    const J5 = { 'src/server/pairing-word-watch.js': /\[pairing-word\] \$\{h\.id\}: /, 'src/server/host-key-watch.js': /\[host-key\] \$\{h\.id\}: /, 'src/server/device-upgrade-watch.js': /\[device-upgrade\] \$\{key\}: /, 'src/server/ledger-shape-notice.js': /notice for \$\{ev\.host\} was not filed/, 'src/port-forward.js': /new port\(s\) on \$\{h\.id\}: / };
+    const NAMEY = /(?:log|warn)\(`[^`]*\$\{(?:machine|name|m|rec\.machine|g\.machine|h\.name|nameOf\([^)]*\)|ev\.hostName)\b/;   // names only — a whole path stays in the journal on the machine (r11931)
+    const off = Object.entries(J5).filter(([f, rx]) => { const t = read(f); return !rx.test(t) || NAMEY.test(t); }).map(([f]) => f);
+    ok(off.length === 0, 'B-ae8c (r11789): the five machine files journal the machine by its registry id — the word the dialog shows and copies — and no journal line there prints a name a person gave', off);
+    const planted = sm.replace("'session-detail-value session-detail-copyable', String(h.id || ''))", "'session-detail-value session-detail-copyable', String(h.name || ''))");
+    const P = idOf(planted), noRow = idOf(sm.replace("const idRow = el('div', 'session-detail-row host-key-id')", "const idRow0 = el('div', 'x')"));
+    ok(planted !== sm && !P.copiesId && !noRow.first, 'RED CONTROL (B-ae8c): a dialog whose ID line shows the machine\'s NAME, and a dialog with no ID line, are refused', { P, noRow });
+  }
   const css = read('public/style.css');
   ok(/\.host-key-same \{ color: var\(--green\); \}/.test(css) && /\.host-key-diff \{ color: var\(--red\);/.test(css), 'the dialog\'s marks are theme variables');
 }

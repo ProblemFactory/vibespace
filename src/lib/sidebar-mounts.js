@@ -2937,6 +2937,12 @@ export function installSidebarMounts(Sidebar) {
       const typeWord = (t) => String(t || '').replace(/^ssh-|^ecdsa-sha2-|@openssh\.com$/g, '').toUpperCase();
       const row = (k, mark) => { const d = el('div', 'host-key-row'); d.append(el('code', 'host-key-fp', `${typeWord(k.type)} ${k.fp}`)); if (mark) d.append(el('span', 'host-key-mark ' + mark.cls, mark.text)); return d; };
       const btn = (text, cls, fn) => { const b = el('button', cls, text); b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { showToast(hostKeyErrorWords(h, e) || tr('Failed'), { type: 'error' }); } finally { b.disabled = false; } }; return b; };
+      // 主开发 r11789 / r11790 (row B-ae8c): THE MACHINE'S ID — the word every journal line names this machine by — the dialog's FIRST
+      // line, read only, copied with the conversation properties' own control (src/lib/session-props.js row(): click to copy)
+      { const idRow = el('div', 'session-detail-row host-key-id'); idRow.append(el('span', 'session-detail-label', tr('ID')));
+        const idv = el('span', 'session-detail-value session-detail-copyable', String(h.id || '')); idv.dataset.tip = tr('Click to copy');
+        idv.onclick = () => { copyText(String(h.id || '')); idv.dataset.tip = tr('Copied!'); setTimeout(() => { idv.dataset.tip = tr('Click to copy'); }, 900); };
+        idRow.append(idv); body.append(idRow); }
       const isDialRow = h.transport === 'dial';
       // lane lg-remote-hardening (D3): the DEVICE key its agent proves — pinned at its first proof, refused when it changed
       const deviceSection = () => {

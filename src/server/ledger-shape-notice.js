@@ -425,7 +425,7 @@ function wire({ usageHistory, userTodos, log = (m) => console.log('[usage]', m),
           if (it.status !== 'open') { it.status = 'open'; it.resolvedAt = null; it.resolvedBy = null; it.expiresAt = null; it.createdAt = now; delete it.judged; }
           return true;
         });
-      } catch (e) { log(`the growth alarm's notice for ${name || ev.host} was not filed: ${e.message}`); }
+      } catch (e) { log(`the growth alarm's notice for ${ev.host} was not filed: ${e.message}`); }
     } else if (ev.kind === 'resumed') {
       const it = itemOf(ev.host, ev.shard); // whatever it says (r5)
       open.delete(keyOf(ev.host, ev.shard));
@@ -526,7 +526,7 @@ function wire({ usageHistory, userTodos, log = (m) => console.log('[usage]', m),
         open.set(keyOf(ev.host, ev.shard), it.id);
       }
       return flushed();
-    } catch (e) { log(`the dropped count of ${ev.hostName || ev.host} was not filed: ${e.message}`); return false; }
+    } catch (e) { log(`the dropped count of ${ev.host} was not filed: ${e.message}`); return false; }
   }
   /** Boot: every open notice re-judged BY THE RULE THAT OPENED IT — its shard still out of shape ⇒ that month paused again
    *  (the same item re-worded in place), else closed; a notice the index opened is judged by the index (usage-history

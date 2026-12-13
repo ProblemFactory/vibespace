@@ -122,14 +122,14 @@ function create({ userTodos = null, hosts = null, log = () => {}, bcast = () => 
     if (open.some((it) => it.text === w.text && it.detail === w.detail)) return false; // the same episode: said once (a restart reads the same items)
     for (const it of open) retract(it); // another key / another refusal: the old item goes, ONE new one says this one
     if (!file(h, w, 'urgent', kind)) return false;
-    log(kind === 'device' ? `[host-key] ${machine}: its agent did not prove the pinned device key (${fp || 'no key shown'}) — told the user (For you, urgent)` : `[host-key] ${machine}: ssh refused the host key it showed (${fp || 'no fingerprint said'}) — told the user (For you, urgent)`);
+    log(kind === 'device' ? `[host-key] ${h.id}: its agent did not prove the pinned device key (${fp || 'no key shown'}) — told the user (For you, urgent)` : `[host-key] ${h.id}: ssh refused the host key it showed (${fp || 'no fingerprint said'}) — told the user (For you, urgent)`);
     try { bcast(); } catch { }
     return true;
   }
   // ONE filing door for both items (the For-you census counts a producer's add sites)
   function file(h, w, urgency, kind) {
     try { userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency, by: 'agent', sessionName: 'Machines', action: { type: 'host-key', hostId: String(h.id), kind } }); return true; }
-    catch (e) { const machine = nameOf(h.name); log(`[host-key] For-you item not filed for ${machine}: ${e.message}`); return false; }
+    catch (e) { log(`[host-key] For-you item not filed for ${h.id}: ${e.message}`); return false; }
   }
   /** unit 3's cure: the person forgot a machine's device key and the next agent's proof was pinned — WHICH key is told (a
    *  notice, not urgent: the person opened that pin themselves). A refusal or a proof does not take it. */
@@ -140,7 +140,7 @@ function create({ userTodos = null, hosts = null, log = () => {}, bcast = () => 
     const older = notices(h.id);
     if (!file(h, w, 'normal', 'device')) return false;
     for (const it of older) retract(it); // ONE notice per machine: the newest key (filed first, so a failed filing loses none)
-    log(`[host-key] ${machine}: the device key ${facts.fp || '?'} was pinned after the person forgot the old one — told the user (For you)`);
+    log(`[host-key] ${h.id}: the device key ${facts.fp || '?'} was pinned after the person forgot the old one — told the user (For you)`);
     try { bcast(); } catch { }
     return true;
   }
@@ -148,13 +148,12 @@ function create({ userTodos = null, hosts = null, log = () => {}, bcast = () => 
    *  decided — our items of that kind go. */
   function decided(h, kind = 'ssh', { notice = false, part = null } = {}) {
     if (!h || !h.id || !userTodos) return false;
-    const name = nameOf(h.name);
     // r3873 (4): a pin of ONE of a machine's two keys (part 'machine' | 'hop') decides that key's item only — the other stays while it is
     // refused; a both pin, an unpin, a removal or a new pairing (no part) decides every item of the kind
     const isHopItem = (it) => /^\{machine\}: its jump host's /.test(String((it.i18n && it.i18n.text && it.i18n.text.key) || ''));
     const items = ours(h.id, kind).filter((it) => kind !== 'ssh' || (part !== 'machine' && part !== 'hop') || (part === 'hop') === isHopItem(it)).concat(kind === 'device' && notice ? notices(h.id) : []); // the notice: only a removal, a new pairing or a Forget
     for (const it of items) retract(it);
-    if (items.length) log(`[host-key] ${name}: decided by the person — the For-you item is resolved`);
+    if (items.length) log(`[host-key] ${h.id}: decided by the person — the For-you item is resolved`);
     return items.length > 0;
   }
   if (hosts) {
