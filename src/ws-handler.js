@@ -1970,7 +1970,7 @@ function registerWsHandler(wss, ctx) {
                   // viewer:true — receive broadcasts but NEVER influence the
                   // parent session's PTY size (this read-only window has no terminal)
                   // 主开发 r11411 R1 / r11414: VIEWER-ONLY where this page holds no entry of its own for the parent (it draws none of its cards: no older page)
-                  { const prevV = sess.clients.get(ws); sess.clients.set(ws, { ...seqStateOf(prevV), cols: 120, rows: 30, viewer: true, ...(require('./server/old-page.js').viewerOnly(prevV) ? { viewerOnly: true } : {}) }); }
+                  { const prevV = sess.clients.get(ws); let vOnly = false; try { vOnly = require('./server/old-page.js').viewerOnly(prevV); } catch { } sess.clients.set(ws, { ...seqStateOf(prevV), cols: 120, rows: 30, viewer: true, ...(vOnly ? { viewerOnly: true } : {}) }); }   // r11614 T4: a module that cannot be read counts it (the safe side)
                   attachedSessions.add(sid); // so ws close removes us from the parent's clients map
                   const rawMsgs = sess.subagentBuffers.get(toolUseId) || [];
                   // Use existing sub-normalizer if available, or create one
