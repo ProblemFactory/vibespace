@@ -30,7 +30,7 @@
 //   ⑪ (r11685) A NAME IS NEVER AN OPTION OF THE PROGRAM IT IS HANDED TO: a member named as tar's to-command previewed, files named as
 //      tar's checkpoint action archived, a folder named as a zip option zipped — the real tar and zip in this scratch, the harm a marker
 //      there; a root refused as one archive
-//   ⑫ (r11787, (ii-a)'s follow; r11806 L1; r11812 M2 — an archive its archiver FINISHED, zip 18 / GNU tar 1, is made and its words said) WHAT FIT AT THE RELEASE STILL FITS: 300 names of 15 Chinese characters archived by a real zip and a
+//   ⑫ (r11787, (ii-a)'s follow; r11806 L1; r11812 M2 — an archive its archiver FINISHED, zip 18 / GNU tar 1, is made and its words said; r11815 the same on this machine's road) WHAT FIT AT THE RELEASE STILL FITS: 300 names of 15 Chinese characters archived by a real zip and a
 //      real tar in PARTS under the bound (the tip before refused them whole); the links test's last link broken; an empty, «.» or «..»
 //      name refused by name; a name past the bound leaves no out file; a member whose name begins with «-» read through a real unzip
 // A SHELL THIS MACHINE LACKS is said NOT FORMED by name in the closing line, never dropped (F3 (c)); every red reads that its scene
@@ -600,7 +600,7 @@ try {
       if (!zipRed) notFormed('⑪ the folder zip\'s red', `this zip archived a folder named «${ZDIR}» even with no «./» (${JSON.stringify(z1)}): its harm NOT MEASURED here`);
     }
   }
-  console.log('⑫ (r11787) WHAT FIT AT THE RELEASE STILL FITS — the archive in parts; the half-done law; an archive the release made is still made (r11812 M2); the links test\'s last link; odd names; the build before the out file; a dash member by a real unzip');
+  console.log('⑫ (r11787) WHAT FIT AT THE RELEASE STILL FITS — the archive in parts; the half-done law; an archive the release made is still made (r11812 M2), and on this machine (r11815); the links test\'s last link; odd names; the build before the out file; a dash member by a real unzip');
   {
     const RFS_REL = 'src/remote-fs.js', RFS_SRC = readRel(RFS_REL);
     const { RemoteFs } = require(path.join(REPO, RFS_REL));
@@ -662,13 +662,16 @@ try {
         const zip = ext === '.zip', ran = path.join(d, 'ran'), bad = path.join(dir, 'unreadable.bin');
         if (zip) standIn(d, 'zip', `printf x >> '${ran}'\ncase $(cat '${ran}') in xx*) echo 'zip I/O error: a stand-in: the disk filled at this part' >&2; exit 14;; esac\nexec '${ZIP_BIN}' "$@"`);
         else { fs.writeFileSync(bad, 'secret\n'); fs.chmodSync(bad, 0o000); }
-        const dest = path.join(d, `out${ext}`); if (standing) fs.writeFileSync(dest, 'the archive that stood\n');
+        const dest = path.join(d, `out${ext}`);
+        if (standing && zip) { fs.writeFileSync(path.join(d, 'stood.txt'), 'the archive that stood\n'); cp.spawnSync(ZIP_BIN, ['-q', dest, 'stood.txt'], { cwd: d }); }   // a REAL archive: zip adds to it (a text file it refuses at once)
+        else if (standing) fs.writeFileSync(dest, 'the archive that stood\n');
+        const stood = standing && fs.existsSync(dest) ? fs.readFileSync(dest) : null;
         let code = null, msg = '';
         try { await machine(Cls, d).makeArchive('h12', dest, dir, zip ? NAMES : [...NAMES, 'unreadable.bin']); } catch (e) { code = e && e.code; msg = String(e && e.message); }
         const readable = !zip && (() => { try { fs.readFileSync(bad); return true; } catch { return false; } })();   // a root runner reads it: no scene
         if (!zip) fs.chmodSync(bad, 0o600);
         const now = fs.existsSync(dest) ? fs.readFileSync(dest) : null;
-        return { formed: (zip ? runsOf(ran) >= 2 : !readable) && code !== null, code, step: (msg.match(/(part \d+ of \d+|its last step|its first step)/) || [])[1] || null, kept: standing ? (!!now && now.toString() === 'the archive that stood\n') : now === null, beside: fs.readdirSync(d).filter((f) => /\.vs-(?:part|names)-/.test(f)) };
+        return { formed: (zip ? runsOf(ran) >= 2 : !readable) && code !== null && (!standing || !!stood), code, step: (msg.match(/(part \d+ of \d+|its last step|its first step)/) || [])[1] || null, kept: standing ? (!!now && !!stood && Buffer.compare(now, stood) === 0) : now === null, beside: fs.readdirSync(d).filter((f) => /\.vs-(?:part|names)-/.test(f)) };
       };
       const halfRows = {};
       if (ZIP_BIN) halfRows.zip = { absent: await half(RemoteFs, '.zip', false), standing: await half(RemoteFs, '.zip', true) };
@@ -735,7 +738,73 @@ try {
       } else notFormed('⑫ M2 the tar', 'no tar on this machine');
       if (!Object.keys(m2rows).length) notFormed('⑫ M2 an archive the release made is still made', 'no scene formed on this machine');
       else ok(!m2bad.length,
-        `M2: an archive its archiver FINISHED is made — ${Object.entries(m2rows).map(([k, x]) => ({ zip18: `zip ending 18 (a stand-in after the real zip, run by ${x.tip.ran} parts): made whole, its words «${String(x.tip.warnings).slice(0, 90)}» in the answer`, zipReal18: `a real zip leaving out an unreadable file (18): made whole, its words «${String(x.tip.warnings).slice(0, 90)}»`, zip12: `a real zip whose last part holds only absent names: made whole of the rest, «${String(x.tip.warnings).slice(0, 60)}…» said and no «Nothing to do»; three absent names alone: not made (${x.none.code})${notMade(x.red) ? ' — RED (the amend): not made' : ''}`, gnu1: `GNU tar ending 1 (a stand-in after the real tar): made whole, its words «${String(x.tip.warnings).slice(0, 90)}»`, bsd1: `a tar naming itself bsdtar ending 1: NOT made (${x.tip.code}, its last step said with its words), nothing left` })[k]).join('; ')} — RED (the amend's lines, a copy): ${['zip18', 'zipReal18', 'gnu1'].filter((k) => m2rows[k]).map((k) => `${k} ${notMade(m2rows[k].red) ? 'not made, the archive removed' : 'MADE (red NOT formed)'}`).join(', ')}${m2bad.length ? ` — WRONG: ${m2bad.join(', ')}` : ''}`, JSON.stringify(m2rows));
+        `M2: an archive its archiver FINISHED is made — ${Object.entries(m2rows).map(([k, x]) => ({ zip18: () => `zip ending 18 (a stand-in after the real zip, run by ${x.tip.ran} parts): made whole, its words «${String(x.tip.warnings).slice(0, 90)}» in the answer`, zipReal18: () => `a real zip leaving out an unreadable file (18): made whole, its words «${String(x.tip.warnings).slice(0, 90)}»`, zip12: () => `a real zip whose last part holds only absent names: made whole of the rest, «${String(x.tip.warnings).slice(0, 60)}…» said and no «Nothing to do»; three absent names alone: not made (${x.none.code})${notMade(x.red) ? ' — RED (the amend): not made' : ''}`, gnu1: () => `GNU tar ending 1 (a stand-in after the real tar): made whole, its words «${String(x.tip.warnings).slice(0, 90)}»`, bsd1: () => `a tar naming itself bsdtar ending 1: NOT made (${x.tip.code}, its last step said with its words), nothing left` })[k]()).join('; ')} — RED (the amend's lines, a copy): ${['zip18', 'zipReal18', 'gnu1'].filter((k) => m2rows[k]).map((k) => `${k} ${notMade(m2rows[k].red) ? 'not made, the archive removed' : 'MADE (red NOT formed)'}`).join(', ')}${m2bad.length ? ` — WRONG: ${m2bad.join(', ')}` : ''}`, JSON.stringify(m2rows));
+      // r11815: THE SAME LAW ON THIS MACHINE — the route's local road (src/routes/files.js) keeps an archive its archiver finished: a
+      // stand-in first on the hub's PATH running the real program, then ending zip's 18 / GNU tar's 1 with a warning line — 200, made,
+      // the words and the size (two acts: tar's version line asked ONCE); a real zip run quiet leaving out an unreadable file (18): made,
+      // its words or the hub's sentence for its end; a stand-in tar naming itself bsdtar ending 1: 400 and the archive removed, as
+      // before. RED (the amend's local road, a copy): 400, the archive removed
+      const FILES_REL = 'src/routes/files.js', FILES_SRC = readRel(FILES_REL);
+      const FINISHED = "const finished = !err || (type === 'zip' && end === 18) || (type === 'tar' && end === 1 && await gnuTarHere());";
+      let hereSeq = 0;
+      const routerOf = (red) => MC.load(FILES_REL, red ? anchored(FILES_SRC, FINISHED, 'const finished = !err;', 'the amend local road') : FILES_SRC, `files-here-${red ? 'red' : 'tip'}-${++hereSeq}`, red ? {} : { same: true });
+      const pool = { call: async (op, { path: p }) => { if (op === 'exists') return { exists: fs.existsSync(p) }; if (op === 'unlink') { fs.unlinkSync(p); return {}; } if (op === 'stat') return { size: fs.statSync(p).size }; throw new Error(`the stand-in pool has no ${op}`); } };
+      const postHere = (router, body) => new Promise((resolve) => {
+        const layer = router.stack.find((l) => l.route && l.route.path === '/api/archive' && l.route.methods.post);
+        const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { resolve({ status: this.code, body: b }); return this; } };
+        Promise.resolve(layer.route.stack[0].handle({ body, query: {}, headers: {}, get: () => undefined, socket: {}, app: { locals: { safeFs: pool } } }, res, (e) => resolve({ status: 'next', body: String(e) }))).catch((e) => resolve({ status: 'threw', body: String(e) }));
+      });
+      const HERE_ENDS = {
+        zip18: (ran) => `printf x >> '${ran}'\n'${ZIP_BIN}' "$@"; r=$?; [ "$r" -eq 0 ] || exit "$r"\necho 'zip warning: could not open for reading: a stand-in left this out' >&2\nexit 18`,
+        gnu1: (ran, asked) => `case $1 in --version) printf x >> '${asked}'; exec '${TAR_BIN}' --version;; esac\nprintf x >> '${ran}'\n'${TAR_BIN}' "$@"; r=$?; [ "$r" -eq 0 ] || exit "$r"\necho 'tar: a stand-in: file changed as we read it' >&2\nexit 1`,
+        bsd1: (ran, asked) => `case $1 in --version) printf x >> '${asked}'; echo 'bsdtar 3.7.2 - libarchive 3.7.2 (a stand-in)'; exit 0;; esac\nprintf x >> '${ran}'\n'${TAR_BIN}' "$@"; r=$?; [ "$r" -eq 0 ] || exit "$r"\necho 'tar: a stand-in: file changed as we read it' >&2\nexit 1`,
+      };
+      const here = async (red, prog, end, { unreadable = false, acts = 1 } = {}) => {
+        const d = freshDir('here12'), dir = path.join(d, 'filled'), bin = path.join(d, 'bin'); fs.mkdirSync(dir); fs.mkdirSync(bin, { recursive: true });
+        const names = ['one.txt', 'two.txt', 'three.txt']; names.forEach((n, i) => fs.writeFileSync(path.join(dir, n), `file ${i}\n`));
+        const ran = path.join(d, 'ran'), asked = path.join(d, 'asked'), bad = path.join(dir, 'unreadable.bin');
+        if (end) standIn(d, prog, HERE_ENDS[end](ran, asked));
+        if (unreadable) { fs.writeFileSync(bad, 'secret\n'); fs.chmodSync(bad, 0o000); }
+        const router = routerOf(red), was = process.env.PATH, answers = [];
+        process.env.PATH = `${bin}:${was}`;   // the hub's own PATH: its archiver and its version ask find the stand-in first
+        try {
+          for (let k = 0; k < acts; k++) {
+            const dest = path.join(d, `out${k}${prog === 'zip' ? '.zip' : '.tar.gz'}`);
+            const a = await postHere(router, { paths: (unreadable ? [...names, 'unreadable.bin'] : names).map((n) => path.join(dir, n)), dest });
+            const exists = fs.existsSync(dest);
+            const members = exists ? (prog === 'zip' ? zipMembers(dest) : String(cp.spawnSync(TAR_BIN, ['-tzf', dest]).stdout || '').split('\n').filter(Boolean)) : [];
+            answers.push({ status: a.status, success: !!(a.body && a.body.success), warnings: (a.body && a.body.warnings) || null, size: (a.body && a.body.size) ?? null, error: (a.body && a.body.error) || null, exists, whole: names.every((n) => members.includes(n)) });
+          }
+        } finally { process.env.PATH = was; }
+        const readable = unreadable && (() => { try { fs.readFileSync(bad); return true; } catch { return false; } })();   // a root runner reads it: no scene
+        if (unreadable) fs.chmodSync(bad, 0o600);
+        return { ran: end ? runsOf(ran) : null, asked: end ? runsOf(asked) : null, readable, answers };
+      };
+      const madeHere = (a, words) => a.status === 200 && a.success && a.exists && a.whole && a.size > 0 && typeof a.warnings === 'string' && a.warnings.length > 0 && a.warnings.includes(words);
+      const removedHere = (a) => a.status === 400 && !a.success && !a.exists;
+      const hereRows = {}, hereBad = [];
+      if (ZIP_BIN) {
+        const z = { tip: await here(false, 'zip', 'zip18'), red: await here(true, 'zip', 'zip18') };
+        if (!(z.tip.ran >= 1 && z.red.ran >= 1)) notFormed('⑫ M2 here: zip\'s 18 by a stand-in', `the stand-in zip was not run by the route (${JSON.stringify(z)})`);
+        else { hereRows.zip18 = z; if (!(madeHere(z.tip.answers[0], 'a stand-in left this out') && removedHere(z.red.answers[0]))) hereBad.push('zip18'); }
+        const q = { tip: await here(false, 'zip', null, { unreadable: true }), red: await here(true, 'zip', null, { unreadable: true }) };
+        if (q.tip.readable || q.red.readable) notFormed('⑫ M2 here: zip\'s 18 by a real zip', 'the unreadable file was read here (a root runner?)');
+        else { hereRows.zipReal18 = q; if (!(madeHere(q.tip.answers[0], '') && removedHere(q.red.answers[0]))) hereBad.push('zipReal18'); }
+      } else notFormed('⑫ M2 here: the zip', 'no zip on this machine');
+      if (TAR_BIN) {
+        if (/GNU tar/.test(String(cp.spawnSync(TAR_BIN, ['--version']).stdout || ''))) {
+          const g = { tip: await here(false, 'tar', 'gnu1', { acts: 2 }), red: await here(true, 'tar', 'gnu1') };
+          if (!(g.tip.ran >= 2 && g.red.ran >= 1)) notFormed('⑫ M2 here: GNU tar\'s 1 by a stand-in', `the stand-in tar was not run by the route (${JSON.stringify(g)})`);
+          else { hereRows.gnu1 = g; if (!(g.tip.answers.every((a) => madeHere(a, 'file changed as we read it')) && g.tip.asked === 1 && removedHere(g.red.answers[0]))) hereBad.push('gnu1'); }
+        } else notFormed('⑫ M2 here: GNU tar\'s 1', 'this machine\'s tar is not GNU tar: NOT MEASURED');
+        const b = { tip: await here(false, 'tar', 'bsd1') };
+        if (!(b.tip.ran >= 1)) notFormed('⑫ M2 here: a bsdtar\'s 1 by a stand-in', `the stand-in tar was not run by the route (${JSON.stringify(b)})`);
+        else { hereRows.bsd1 = b; if (!(removedHere(b.tip.answers[0]) && /file changed as we read it/.test(b.tip.answers[0].error || '') && b.tip.asked === 1)) hereBad.push('bsd1'); }
+      } else notFormed('⑫ M2 here: the tar', 'no tar on this machine');
+      try { require(path.join(REPO, 'src/server/child-starter.js')).childStarter().closePipe(); } catch { }
+      if (!Object.keys(hereRows).length) notFormed('⑫ M2 here: the local road', 'no scene formed on this machine');
+      else ok(!hereBad.length,
+        `M2 HERE (r11815, the route's local road): ${Object.entries(hereRows).map(([k, x]) => ({ zip18: () => `zip ending 18 (a stand-in after the real zip): 200, made whole (${x.tip.answers[0].size} bytes), «${String(x.tip.answers[0].warnings).slice(0, 80)}»`, zipReal18: () => `a real zip run quiet leaving out an unreadable file (18): 200, made whole, ${String(x.tip.answers[0].warnings).startsWith('zip ended 18:') ? 'the hub\'s sentence for its end (zip said nothing)' : 'zip\'s own words'} «${String(x.tip.answers[0].warnings).slice(0, 80)}»`, gnu1: () => `GNU tar ending 1 (a stand-in after the real tar), two acts: 200 both, made whole, «${String(x.tip.answers[0].warnings).slice(0, 80)}», its version line asked ${x.tip.asked} time(s)`, bsd1: () => `a tar naming itself bsdtar ending 1: ${x.tip.answers[0].status}, the archive removed, its first line the error` })[k]()).join('; ')} — RED (the amend's local road, a copy): ${['zip18', 'zipReal18', 'gnu1'].filter((k) => hereRows[k]).map((k) => `${k} ${removedHere(hereRows[k].red.answers[0]) ? '400, the archive removed' : 'KEPT (red NOT formed)'}`).join(', ')}${hereBad.length ? ` — WRONG: ${hereBad.join(', ')}` : ''}`, JSON.stringify(hereRows));
       // F2: the links test's LAST link broken — the folder link before it is still a folder; RED (today's line, a copy): read as a file
       const LINKS_RED = cut(`[ -d "$b/$n" ] && printf '%s\\\\n' "$a"; done; exit 0\``, `[ -d "$b/$n" ] && printf '%s\\\\n' "$a"; done\``, 'the links test ending on its test');
       const links = async (Cls) => {

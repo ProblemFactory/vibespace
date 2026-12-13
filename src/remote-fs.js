@@ -67,6 +67,12 @@ const fsErrorBody = (e) => ({ error: String((e && e.message) || e), ...(e && FS_
 // every remote archive). files.js requires this too so the shapes can't
 // drift again.
 const ARCHIVE_LIST_MAX = 20000;
+/** r11812 M2 / r11815: what an archiver SAID when it finished — its progress lines («adding:», «updating:») left out, at most 800
+ *  characters: the ONE shape of an archive act's «warnings», made on another machine (makeArchive) or on this one (the route) */
+function archiveSaid(text) {
+  const s = String(text || '').split('\n').filter((l) => l.trim() && !/^\s*(?:adding|updating): /.test(l)).join('\n').trim();
+  return s.length > 800 ? `${s.slice(0, 800)} …` : s;
+}
 function parseArchiveListing(kind, out) {
   const entries = [];
   for (const line of String(out || '').split('\n')) {
@@ -1029,8 +1035,8 @@ class RemoteFs {
     } catch (e) { await drop(); throw said('its last step', e); }
     // MADE — and the person is told what the program said about what it left out or changed, in the act's own answer (a part's
     // «nothing to do» line is not said: the archive was made of the other parts)
-    const told = asDest(heard.map((h) => (h.end === 12 ? h.words.split('\n').filter((x) => !/Nothing to do/.test(x)).join('\n') : h.words)).filter(Boolean).join('\n')).trim();
-    return told ? { success: true, warnings: told.length > 800 ? `${told.slice(0, 800)} …` : told } : { success: true };
+    const told = archiveSaid(asDest(heard.map((h) => (h.end === 12 ? h.words.split('\n').filter((x) => !/Nothing to do/.test(x)).join('\n') : h.words)).filter(Boolean).join('\n')));
+    return told ? { success: true, warnings: told } : { success: true };
   }
 
   // Directory autocomplete (delegated — HostManager already has it)
@@ -1038,4 +1044,4 @@ class RemoteFs {
   dirSlice(id, opts) { return this.hosts.dirSlice(id, opts, { by: this._actBy }); }  // lane path-field: the path field's slice on that machine
 }
 
-module.exports = { RemoteFs, parseArchiveListing, FS_PORTABLE_CAP, WIN_REFUSED, filesOutdatedText, fsErrorBody, shq, shqp, homeFromOutput };   // B-e0df (r6340 (6)): the ONE quoting pair, a name and a path, for the routes too
+module.exports = { RemoteFs, parseArchiveListing, archiveSaid, FS_PORTABLE_CAP, WIN_REFUSED, filesOutdatedText, fsErrorBody, shq, shqp, homeFromOutput };   // B-e0df (r6340 (6)): the ONE quoting pair, a name and a path, for the routes too

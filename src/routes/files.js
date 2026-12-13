@@ -66,7 +66,7 @@ function remoteStream(res, fn) {
 // resolved absolute path. app.locals.safeFs is wired in server.js; if the pool
 // couldn't start, sfs() REFUSES by name (B-3b03: a path op never runs on the main thread). Timeouts surface as
 // err.status===503 → the routes map that to a "storage not responding" reply.
-const { parseArchiveListing, fsErrorBody, shq: shqName, shqp: shqPath } = require('../remote-fs');   // B-e0df (r6340 (6)): the one quoting pair // verify-r2: a Files refusal travels as a code the client words
+const { parseArchiveListing, archiveSaid, fsErrorBody, shq: shqName, shqp: shqPath } = require('../remote-fs');   // B-e0df (r6340 (6)): the one quoting pair // verify-r2: a Files refusal travels as a code the client words
 const { contentDisposition, fileNameOf } = require('../file-disposition');
 // B-23e5, 主开发's r275 / r316 / r1368: A PERSON'S OWN PRESS IS TRIED — the page marks a person's press with this header (the Files
 // window's Refresh, a folder / a bookmark opened, the path field's Enter, Up, the context menu's Open, the code editor's open / pressed
@@ -1239,6 +1239,18 @@ function archiveType(p) {
   return null;
 }
 
+// r11815 (r11812 M2 on THIS machine): which tar runs here is told by its OWN version line, ONCE — the starter's child (off the loop),
+// bounded 5 s; an ask that did not answer is not kept. Only GNU tar's «1» at a create is a finished archive (a file changed while it
+// was read); any other tar ends 1 for any error (bsdtar, busybox)
+let _gnuTar = null, _gnuTarAsk = null;
+function gnuTarHere() {
+  if (_gnuTar !== null) return Promise.resolve(_gnuTar);
+  _gnuTarAsk = _gnuTarAsk || childStarter().run('tar', ['--version'], { timeoutMs: 5000, capture: true, envAdd: { PATH: process.env.PATH || '' } })
+    .then((r) => { if (!r || r.timedOut || r.overflow || r.unknown) return false; _gnuTar = r.code === 0 && /GNU tar/.test(String(r.stdout || '')); return _gnuTar; }, () => false)
+    .finally(() => { _gnuTarAsk = null; });
+  return _gnuTarAsk;
+}
+
 // Create an archive from files/folders that share one parent directory.
 // Runs with cwd = parent so the archive holds clean relative paths.
 router.post('/api/archive', async (req, res) => {
@@ -1274,10 +1286,16 @@ router.post('/api/archive', async (req, res) => {
     const flag = n.endsWith('.tar') ? '-cf' : (n.endsWith('.bz2') || n.endsWith('.tbz2')) ? '-cjf' : (n.endsWith('.xz') || n.endsWith('.txz')) ? '-cJf' : '-czf';
     cmd = 'tar'; args = [flag, destPath, ...names];
   } else return res.status(400).json({ error: 'dest must end in .zip, .tar, .tar.gz/.tgz, .tar.bz2 or .tar.xz' });
-  execFile(cmd, args, { cwd: parent, timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }, async (err, _o, stderr) => {
-    if (err) { try { await sfs(req).call('unlink', { path: destPath }); } catch {} return res.status(400).json({ error: (stderr || err.message).split('\n')[0] }); }
+  execFile(cmd, args, { cwd: parent, timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }, async (err, out, stderr) => {
+    // r11815: AN ARCHIVE ITS ARCHIVER FINISHED IS MADE — its own «finished, with something left out or changed» end (zip's 18, GNU
+    // tar's 1 at a create) lands it as the release's other machine did, and the answer says made with the program's words and the
+    // size; every other end as before (the archive removed, the program's first line the act's error)
+    const end = err && typeof err.code === 'number' && !err.killed ? err.code : null;   // the program's own end (never a bound or a start that failed)
+    const finished = !err || (type === 'zip' && end === 18) || (type === 'tar' && end === 1 && await gnuTarHere());
+    if (!finished) { try { await sfs(req).call('unlink', { path: destPath }); } catch {} return res.status(400).json({ error: (stderr || err.message).split('\n')[0] }); }
     let size = 0; try { size = (await sfs(req).call('stat', { path: destPath })).size; } catch {}
-    res.json({ success: true, dest: destPath, size });
+    const said = archiveSaid(`${out || ''}\n${stderr || ''}`) || (end === 18 ? 'zip ended 18: it could not read some of the files and left them out' : end === 1 ? 'tar ended 1: some files changed while they were being archived' : '');
+    res.json({ success: true, dest: destPath, size, ...(said ? { warnings: said } : {}) });
   });
 });
 
