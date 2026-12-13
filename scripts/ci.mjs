@@ -1531,7 +1531,7 @@ export const SUITES = [
   { name: 'test-ci-shard-deadline', tier: 'fast', why: 'in-process · 4.1 s (read ALONE on machine 1, both zones 4140 / 4014 ms, run 49508815e-20261207191654-both, the first wave enough — lane bl-ci, 主开发 r9742 / r9924 (1), 2026-12-07) — THE SHARD LAW\'s moving parts end to end: the job\'s deadline pure (the clock handed in), nine stub-repository runs of the real ci.mjs (one a copy without the stop guard), three --shard-timings --dry-run CLI runs and the writer on a stub, all at once; the stop of what runs (four children) waits about 4 s, once more at 15 s when a child had not started' },
   { name: 'test-ci-probe', tier: 'fast', why: 'in-process · 4.2 s (read ALONE on machine 1, both zones 4198 / 4230 ms, run 31f06debe-20261208003621-both, at the follow of four — lane bl-ci, 主开发 r9859 (5) / r10057, 2026-12-08) — THE HAND-STARTED HOSTED PROBE: ci.mjs probeRefusals, probeCountOk and probeRuns pure, ten CLI children of ci.mjs at once (each refused or a dry run, each heavy child handed a lock the suite holds), and .github/workflows/probe.yml read by its text with twelve red copies' },
   { name: 'test-stale-pins', tier: 'fast', why: 'in-process · 0.8 s (read 772 / 739 ms, the box zone / UTC, in its first gate 76207d4ff-20261202120923-both, 12 lanes; lane bl-ci, 主开发 r7353 / r7630: the stale-pin scan in the tree, scripts/stale-pins.mjs — git only, over a scratch repository the suite builds itself)' },
-  { name: 'test-ci-gate-reaper', tier: 'fast', why: 'LAW architecture · 1.7 s (restated 2026-11-16 on 2.369.404, lane cli-update-needs-nothing: five runs 1647–1799 ms at load 6.4–6.6, median 1720 — was 1.5 s; B2 r2\'s §9b\' legs load a copy of ci.mjs) — the gate\'s own gate, part 5/11: §9 the scratch-orphan reaper, §9b the singleton Desktop\'s X server, §9c a scratch root off the arguments, §9d the directory sweep, §10 the launcher once for real (a stub repository)' },
+  { name: 'test-ci-gate-reaper', tier: 'fast', why: 'LAW architecture · 3.4 s (B-a2fc slice B, 主开发 r11581 F6, lane bl-tests-a 2026-12-13: §9e, the reaper\'s reading of the agents\' birth records, in; read ALONE on test machine 1 at c0c8e11dd — 3285 ms box zone, 3445 ms UTC, run c0c8e11dd-20261213035503-both (the kit lane\'s QUIET timing run, load 2.48 at its start), stated at the larger zone; the cap by that arithmetic, +1700 ms) (was 1.7 s: restated 2026-11-16 on 2.369.404, lane cli-update-needs-nothing: five runs 1647–1799 ms at load 6.4–6.6, median 1720 — was 1.5 s; B2 r2\'s §9b\' legs load a copy of ci.mjs) — the gate\'s own gate, part 5/11: §9 the scratch-orphan reaper, §9b the singleton Desktop\'s X server, §9c a scratch root off the arguments, §9d the directory sweep, §10 the launcher once for real (a stub repository)' },
   { name: 'test-ci-gate-hang', tier: 'fast', why: 'LAW architecture · 5.2 s — the gate\'s own gate, part 6/11: §11 a hang leaves a report (five planted suites under a 3 s budget, at once)' },
   { name: 'test-ci-gate-watchdog', tier: 'fast', why: 'LAW architecture · 4.1 s — the gate\'s own gate, part 7/11: §12 a suite\'s own clock fires before the gate\'s and names its leg (two planted suites under a 4 s row, at once)' },
   { name: 'test-ci-gate-hook-env', tier: 'fast', why: 'LAW architecture · 4.4 s (B-e381 r6 + its follow, 主开发 r1121: ALONE on the test machine, both zones, the median of four — 5646 / 4373 ms box, 4219 / 4355 ms UTC, runs 17734fe0d-20261121101521-box, -102104-box, -101907-UTC, -102154-UTC: the tip\'s suite but for two folder-pick checks (no hook run) and the hook\'s `type -P`; r6 alone 3.0 s, the follow adds the root\'s and the bound\'s eight hook runs) — the gate\'s own gate, part 8/11 (B-e381 r6, 主开发 r1063: the unit\'s own legs, split from test-ci-gate-push §4 and test-ci-gate-tiers §8i): §A the real pre-push hook (the kit\'s rig) runs its tiers in its own env — every refusal it adds driven (no node, a root that is a link / writable by others / not one\'s own / unwritable, a folder holding more, a manager\'s shim, a folder made before npm, a tier path without timeout), each cut in a copy of the hook; §B the push\'s own ALL GREEN line counts a by-name skip (r1037)' },
@@ -2661,7 +2661,10 @@ const fmtAge = (ms) => (ms == null ? '?' : ms >= 60000 ? `${Math.round(ms / 6000
  *  each with its evidence — root, via, rule, owner, age), `spared` (candidates it would not, and why) and `ignored`
  *  (processes naming the scratch shape where there is no root: a file, a symlink, a gone path never shown to be a
  *  directory). `now` / `staleMs` / `exists` / `readRecord` / `bootId` are parameters for the same reason. */
-export function judgeScratch({ procRoot = defaultProcRoot(), now = Date.now(), staleMs = REAP_STALE_MS, exists = null, readRecord = readRunRecord, bootId, self = process.pid, say = null } = {}) {
+// B-a2fc slice B (r11581 F2): what a birth record could not take is said ONCE A RUN for its root and number — the reaper sweeps after every
+// suite, and one leftover record would repeat in every sweep of a gate's log
+const BIRTH_SAID_IN_RUN = new Set();
+export function judgeScratch({ procRoot = defaultProcRoot(), now = Date.now(), staleMs = REAP_STALE_MS, exists = null, readRecord = readRunRecord, bootId, self = process.pid, say = null, readBirths = birthRecordsUnder } = {}) {
   const res = { victims: [], spared: [], ignored: [], roots: new Map(), said: [] };
   let pids = [];
   // verify r4 (X4c, 2026-09-30): A TABLE THAT CANNOT BE READ IS SAID. r1 (K7) refused a seam naming no table; one that vanished AFTER the
@@ -2735,17 +2738,20 @@ export function judgeScratch({ procRoot = defaultProcRoot(), now = Date.now(), s
   // its roots has a live owner (its cwd or HOME naming a live run while its root variable or argument names this one) — a row spared by
   // the product's mark, a process in a group, one with no claim and the ignored list are never touched. It is then judged in that root's
   // group as the other members are: owned by a live process outside, or younger than the stale floor, it is kept; else a victim,
-  // signalled by the same identity re-check. (B3) A record naming a process that does not name that root is SAID, once a sweep, and
+  // signalled by the same identity re-check. (B3) A record naming a process that does not name that root is SAID, once a run, and
   // changes nothing. A record that names nothing (gone, a number reused, another boot, unreadable, or src/proc-identity.js not
-  // loadable in a copied tree) changes nothing.
-  const said = new Set();
+  // loadable in a copied tree) changes nothing. (F1, r11581) THE READER IS ASKED ONLY FOR A ROOT B2 COULD USE: a dead root that a
+  // process spared by a live owner names itself — no other root's record can admit anyone, so no other root is read (the walk enters
+  // a folder whatever it is, a mount that does not answer too, with no bound in time); on an ordinary box nothing is read at all.
+  const said = new Set(), wanted = new Set();
+  for (const pid of sparedLive) for (const r of namesOf.get(pid) || []) wanted.add(r);
   for (const ri of [...res.roots.values()]) {
-    if (ri.kind !== 'dir' || !ri.owner || ri.owner.alive) continue;
-    let named = new Set(); try { named = birthRecordsUnder(ri.root, { procRoot }); } catch { }
+    if (ri.kind !== 'dir' || !ri.owner || ri.owner.alive || !wanted.has(ri.root)) continue;
+    let named = new Set(); try { named = readBirths(ri.root, { procRoot }); } catch { }
     for (const k of named) {
       const [pid, start] = String(k).split(':').map(Number), i = infos.get(pid);
       if (!i || Number(i.starttime) !== start) continue;
-      if (!(namesOf.get(pid) || new Set()).has(ri.root)) { said.add(`[ci] scratch reaper: a birth record under ${ri.root} names pid ${pid}, a process that does not name that root itself — nothing changed by it (a record never adds a root)`); continue; }
+      if (!(namesOf.get(pid) || new Set()).has(ri.root)) { const key = `${ri.root}\0${pid}`; if (!BIRTH_SAID_IN_RUN.has(key)) { BIRTH_SAID_IN_RUN.add(key); said.add(`[ci] scratch reaper: a birth record under ${ri.root} names pid ${pid}, a process that does not name that root itself — nothing changed by it (a record never adds a root; said once a run)`); } continue; }
       if (!sparedLive.has(pid)) continue;
       res.spared = res.spared.filter((o) => o.pid !== pid); sparedLive.delete(pid);
       if (!groups.has(ri.root)) groups.set(ri.root, []);
@@ -3002,7 +3008,7 @@ const signalVictims = (list, sig, procRoot, log = console.log) => {
 /** SIGTERM, then SIGKILL the survivors after `graceMs` — under the sweep lock. Returns the list it acted on
  *  (empty with `.skipped` = the reason when the lock was not had). */
 export function reapScratchOrphans({ log = console.log, graceMs = 3000, lockPath, lockWaitMs = REAPER_LOCK_WAIT_MS, ...opts } = {}) {
-  const seam = opts.procRoot ? null : procRootSeam(); opts.say = log; // verify r1 K7: a refused seam THROWS here (the caller prints it), before any /proc question; B-a2fc slice B (r11559 B3): the judge says what a birth record could not take, in this sweep's own lines
+  const seam = opts.procRoot ? null : procRootSeam(); opts.say = log; // verify r1 K7: a refused seam THROWS here (the caller prints it), before any /proc question; B-a2fc slice B (r11559 B3): the judge says what a birth record could not take, in this sweep's own lines (this log REPLACES a caller's own say: no caller hands one)
   // verify r3 (T3): the table ANNOUNCED is the table JUDGED — the one resolution above is handed to the judge (the judge's own
   // default resolved the seam again, so a symlink re-pointed between the announce line and the judge listed another table's rows)
   const table = seam || opts.procRoot;
@@ -3030,7 +3036,7 @@ export function reapScratchOrphans({ log = console.log, graceMs = 3000, lockPath
 // lane's suite in flight (its root's owner is alive, or its server is a live
 // child of this runner), so the sweep is safe to run mid-tier.
 export async function reapScratchOrphansAsync({ log = console.log, graceMs = 3000, lockPath, lockWaitMs = REAPER_LOCK_WAIT_MS, ...opts } = {}) {
-  const seam = opts.procRoot ? null : procRootSeam(); opts.say = log; // B-a2fc slice B (r11559 B3)
+  const seam = opts.procRoot ? null : procRootSeam(); opts.say = log; // B-a2fc slice B (r11559 B3: this log REPLACES a caller's own say: no caller hands one)
   const table = seam || opts.procRoot; // verify r3 (T3): announced = judged
   if (!hasProcRoot(table)) return [];
   const lock = await acquireReaperLockAsync({ lockPath, waitMs: lockWaitMs });
