@@ -412,7 +412,7 @@ console.log('⑥ controls: a planted instance of each rule is RED by name');
   ok(JSON.stringify(detNow, Object.keys(detNow).sort()) === JSON.stringify(DET, Object.keys(DET).sort()), '`details: [` stands only on the carriers that draw it (a settings row, the harness and channel rows, an app card) — a new one is a decision, not a habit', detNow);
   ok(/title: cliMissingTitle\(cliMissingState\(msg \|\| \{\}\), w\.cli\)/.test(read('src/lib/cli-missing-dialog.js')), 'the CLI-missing dialog draws its title by the state (cliMissingTitle), never a hard-wired «was not found» (closure 2)');
   const ir = read('src/lib/incident-recorder.js');
-  ok(/face: i18nKey\('It keeps a copy of the last part of your conversations and terminals on this machine, and of the programs running for them; from other machines it keeps only a fingerprint of each conversation\. The copy stays on this VibeSpace/.test(ir) && /t\(CAPTURE_WORDS\.face\)/.test(ir), 'gear-and-system-16: the capture\'s reach — what it keeps on this machine and from others, and where the copy stays — is on the face (主开发 r11580)');
+  ok(/face: i18nKey\('It keeps a copy of the last part of your conversations and terminals on this machine, and a list of the programs running for them; from other machines it keeps only a fingerprint of each conversation\. The copy stays on this VibeSpace/.test(ir) && /t\(CAPTURE_WORDS\.face\)/.test(ir), 'gear-and-system-16: the capture\'s reach — what it keeps on this machine and from others, and where the copy stays — is on the face (主开发 r11580)');
 }
 
 // ── closure 2 (5a–5e): pins that bite where the verifier's mutants survived ──

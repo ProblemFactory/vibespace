@@ -17,16 +17,17 @@
 import { t } from './i18n.js';
 const i18nKey = (s) => s;   // the extraction marker (scripts/i18n-extract.mjs)
 /** 主开发 r11580 (row B-86f1) — WHAT THE CAPTURE TELLS A PERSON ABOUT WHAT IT KEEPS IS TRUE, at the press, after it, for a capture nobody
- *  pressed: the freeze (src/incident.js captureLocal) copies the last part of conversations' records and terminals' screens, the
- *  programs running for them and their state on this machine — only fingerprints from other machines — into this VibeSpace's own data
+ *  pressed: the freeze (src/incident.js captureLocal) copies the last part of conversations' records and terminals' screens and their
+ *  state, and LISTS the programs running for them (r11611: a list, not the programs), on this machine — only fingerprints from other
+ *  machines — into this VibeSpace's own data
  *  folder (the newest thirty). THE ONE PLACE of those words: test-incident-recorder ⑧ ties them to what the freeze copies. Each is
  *  within I18N_KEY_MAX, the For-you store bound (src/user-todos.js; test-one-card-vault L1), so the fold is two lines: fold, foldRest. */
 export const CAPTURE_WORDS = Object.freeze({
-  face: i18nKey('It keeps a copy of the last part of your conversations and terminals on this machine, and of the programs running for them; from other machines it keeps only a fingerprint of each conversation. The copy stays on this VibeSpace (the newest thirty are kept), whoever looks after this VibeSpace can read it, and the capture sends it nowhere.'),
+  face: i18nKey('It keeps a copy of the last part of your conversations and terminals on this machine, and a list of the programs running for them; from other machines it keeps only a fingerprint of each conversation. The copy stays on this VibeSpace (the newest thirty are kept), whoever looks after this VibeSpace can read it, and the capture sends it nowhere.'),
   fold: i18nKey('This freezes the whole scene. On this machine: the last part of up to twelve conversations\' records (what was said in them, up to 512 KB each) and of up to twenty terminals\' screens (what they showed, typing included, 64 KB each); the programs running for them, with their command lines; the conversations\' state files, lock files and the server\'s recent log lines.'),
   foldRest: i18nKey('From the other machines your conversations use: only the size, time and fingerprint of each conversation\'s record, a short list of programs and the start of lock files — no content. Also the last few minutes of this page\'s activity (clicks, window events, errors — that list holds no text you typed). Capture this BEFORE you try to fix things yourself — afterwards the evidence is gone.'),
-  after: i18nKey('The scene is kept: the last part of your conversations and terminals on this machine, the programs running for them and their state (from other machines only fingerprints). It stays on this VibeSpace and is sent nowhere. You can now troubleshoot freely: resuming, killing or restarting anything will NOT destroy it. A follow-up snapshot of the next 2 minutes attaches automatically.'),
-  auto: i18nKey('It kept the last part of your conversations and terminals on this machine, and the programs running for them; the copy stays on this VibeSpace.'),
+  after: i18nKey('The scene is kept: the last part of your conversations and terminals on this machine and their state, and a list of the programs running for them (from other machines only fingerprints). It stays on this VibeSpace and is sent nowhere. You can now troubleshoot freely: resuming, killing or restarting anything will NOT destroy it. A follow-up snapshot of the next 2 minutes attaches automatically.'),
+  auto: i18nKey('It kept the last part of your conversations and terminals on this machine, and a list of the programs running for them; the copy stays on this VibeSpace.'),
 });
 import { techFoldHtml } from './plain-words.js'; // lane ui-plain-words (gear-and-system-16): the face first, what it captures folded
 import { onRendererFreeze } from './telemetry-client.js';
