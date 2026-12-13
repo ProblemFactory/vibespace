@@ -9,16 +9,27 @@
 //      stat read as absent): rates fitted from the priors alone land fresh and are written
 //   ② a whole read failing with EMFILE — nothing cached; the next asks in the window read nothing; after it the real rates land —
 //      RED (the release's catch): the empty read is cached and served from a readable file
-//   ③ the rates file failing at the seed — not seeded; after its window it seeds — RED: never seeded
+//   ③ the rates file failing at the seed — not seeded, its read EXACTLY once a window; after its window it seeds — RED: never seeded
 //   ④ the rates file failing at a persist — the file is not written — RED: overwritten with the one identity
-//   ⑤ a file failing for many asks — its reads bounded by the window — RED: a read at every ask
-//   ⑥ the line said once a file: the identity's key and the code, never a path under the data folder
+//   ⑤ a file failing for many asks — EXACTLY three read attempts at the first ask, none at each ask after it — RED: a read at
+//      every ask
+//   ⑥ the line said EXACTLY once a file (over two windows): the identity's key and the code, never a path under the data folder
+// THE FOLLOW (主开发 r11852):
+//   ⑦ F2 — the SMALL cost prime meets a file not read: the prime lands (failed, master's road for the epoch), said once — RED:
+//      the epoch never primed and never said
+//   ⑧ F3 — a STAT that fails: twenty asks inside its window stat nothing, one stat at its end — RED: a stat at every ask
+//   ⑨ T1 — the road production takes: a landing in a relearn TURN whose view could not read the rates file writes nothing,
+//      every identity's rates kept — RED (the views' failure read as absent): the file rewritten with one identity
+//   ⑩ ⑪ ⑫ T3 — as at the base: a truly absent rates and anchors file (a new account) lands and is written; a damaged rates file
+//      is read as empty; a file whose signature MOVES inside a window is read at once (the file changed, the window not aged)
+//   (F1, the boot's relearn, is read by scripts/test-migrations.mjs leg (F): the backfill's own world)
 // Each red reads its scene first (the stand-in met, the identity learned) before its harm.
 // Run: node scripts/test-usage-not-read.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import './scratch.mjs';   // FIRST after node's own (B-ba47; 主开发 r11852 T4): handed a home outside every temp root, this suite runs on a temp home of its own before any of its code
 import { mutantCopies } from './mutant-copy.mjs';
 import { rmWorld, world, near, EST } from './usage-relearn-world.mjs';
 const require = createRequire(import.meta.url);
@@ -32,14 +43,17 @@ const tick = () => new Promise((r) => setImmediate(r));
 
 // THE STAND-INS: a path's stat (run-reads, the readers' own), its open and its whole read fail with a code while the path is listed
 const RRm = require(path.join(REPO, 'src/run-reads.js'));
-const real = { stat: RRm.stat, openSync: fs.openSync, readFileSync: fs.readFileSync, warn: console.warn };
-const FAIL = { stat: new Map(), open: new Map(), read: new Map() }, N = { stat: 0, open: 0, read: 0 };
+const real = { stat: RRm.stat, openSync: fs.openSync, readFileSync: fs.readFileSync, warn: console.warn, pstat: fs.promises.stat, preadFile: fs.promises.readFile };
+const FAIL = { stat: new Map(), open: new Map(), read: new Map(), vstat: new Map(), vread: new Map() }, N = { stat: 0, open: 0, read: 0, vstat: 0, vread: 0 };
 const boom = (code) => Object.assign(new Error(`${code}: a stand-in failure`), { code });
 RRm.stat = function (p, ...a) { if (FAIL.stat.has(p)) { N.stat++; throw boom(FAIL.stat.get(p)); } return real.stat.call(this, p, ...a); };
 fs.openSync = function (p, ...a) { if (typeof p === 'string' && FAIL.open.has(p)) { N.open++; throw boom(FAIL.open.get(p)); } return real.openSync.call(this, p, ...a); };
 fs.readFileSync = function (p, ...a) { if (typeof p === 'string' && FAIL.read.has(p)) { N.read++; throw boom(FAIL.read.get(p)); } return real.readFileSync.call(this, p, ...a); };
-const said = [];
-console.warn = (...a) => { const s = a.map(String).join(' '); if (/could not be read/.test(s)) said.push(s); else real.warn(...a); };
+// the VIEWS' own reads (off the loop: fs.promises) — a relearn turn's view and the sweep's read the rates file through these (T1)
+fs.promises.stat = function (p, ...a) { if (typeof p === 'string' && FAIL.vstat.has(p)) { N.vstat++; return Promise.reject(boom(FAIL.vstat.get(p))); } return real.pstat.call(this, p, ...a); };
+fs.promises.readFile = function (p, ...a) { if (typeof p === 'string' && FAIL.vread.has(p)) { N.vread++; return Promise.reject(boom(FAIL.vread.get(p))); } return real.preadFile.call(this, p, ...a); };
+const said = [], primeSaid = [];
+console.warn = (...a) => { const s = a.map(String).join(' '); if (/could not be read/.test(s)) said.push(s); else if (/the first cost sweep/.test(s)) primeSaid.push(s); else real.warn(...a); };
 const lift = () => { for (const m of Object.values(FAIL)) m.clear(); };
 
 const SHAPE = { rows: 600, pairs: [300, 300, 120, 120], steps: [2, 20, 60, 20] };
@@ -93,7 +107,7 @@ async function sceneWhole(EM, seed) {
 }
 // ③ ④: the rates file holds A's and B's rates; a fresh estimator whose read of it fails with EIO seeds nothing and writes nothing
 async function sceneRates(EM, seed) {
-  const w = world(REPO, { seed, ...SHAPE }), [A, B, C] = [w.IDS[0][0], w.IDS[1][0], w.IDS[2][0]];
+  const w = world(REPO, { seed, ...SHAPE }), [A, B, C] = [w.IDS[0][0], w.IDS[1][0], w.IDS[2][0]], s0 = said.length;
   let est = null;
   try {
     const rf = path.join(w.adir, 'rates.json'), kept = { computedAt: 1, nAnchors: 3, buckets: { sevenDay: { rate: 0.0123, impliedFullUsd: 81.3, nPairs: 3, obsDu: 0.1, obsCostUsd: 8, priorFullUsd: null } } };
@@ -107,12 +121,12 @@ async function sceneRates(EM, seed) {
     lift(); windowsPass(est);
     est.ratesFor(B);   // the next ask after the window: the seed reads again
     const seededAfter = !!(est._rateCache.get(A) || {}).seeded;
-    return { ok0, ok1, met, seededIn, seededAfter, unchanged: textIn === text0, keptOthers: (() => { try { const j = JSON.parse(textIn); return !!(j[A] && j[B]); } catch { return false; } })() };
+    return { ok0, ok1, met, seededIn, seededAfter, unchanged: textIn === text0, keptOthers: (() => { try { const j = JSON.parse(textIn); return !!(j[A] && j[B]); } catch { return false; } })(), said: said.slice(s0).filter((x) => x.includes('the rates file')) };
   } finally { lift(); if (est) est.close(); rmWorld(w); }
 }
 // ⑤: B learned (its meta kept), then one record appended (its meta must read the tail) while its file cannot be opened or read
 async function sceneMany(EM, seed) {
-  const w = world(REPO, { seed, ...SHAPE }), B = w.IDS[1][0];
+  const w = world(REPO, { seed, ...SHAPE }), B = w.IDS[1][0], s0 = said.length;
   let est = null;
   try {
     est = make(EM, w); const ok0 = await primed(est);
@@ -120,9 +134,117 @@ async function sceneMany(EM, seed) {
     const fp = est._file(B), last = JSON.parse(real.readFileSync.call(fs, fp, 'utf8').trim().split('\n').pop());
     fs.appendFileSync(fp, JSON.stringify({ ...last, ts: last.ts + 60e3, fetchedAt: last.fetchedAt + 60e3, prevFetchedAt: last.fetchedAt }) + '\n');
     N.open = 0; N.read = 0; FAIL.open.set(fp, 'EMFILE'); FAIL.read.set(fp, 'EMFILE');
-    for (let k = 0; k < 20; k++) est.basisRaw(['sub-b']);   // twenty asks of the pool's basis: each wants B's meta
-    const reads = N.open + N.read;
-    return { ok0, ok1, reads, met: reads > 0 };
+    const now = () => N.open + N.read;
+    est.basisRaw(['sub-b']);   // the first ask of the pool's basis: it wants B's meta
+    const first = now(), each = [];
+    for (let k = 0; k < 19; k++) { const n0 = now(); est.basisRaw(['sub-b']); each.push(now() - n0); }   // nineteen more, inside the window
+    const reads = now();
+    windowsPass(est); const n1 = now(); est.basisRaw(['sub-b']); const again = now() - n1;   // the window passed, the file failing still: read again
+    return { ok0, ok1, reads, first, each, after: each.reduce((a, b) => a + b, 0), again, met: reads > 0, said: said.slice(s0).filter((x) => x.includes('the anchors of')) };
+  } finally { lift(); if (est) est.close(); rmWorld(w); }
+}
+
+// ⑦ (r11852 F2): a FRESH estimator; B's whole read fails once (EMFILE, a stand-in: B marked not read), then B is readable — the
+// first cost prime (the SMALL path) reads B's file for its key (it answers) and asks B's lines inside the mark's window
+async function scenePrime(EM, seed) {
+  const w = world(REPO, { seed, ...SHAPE }), B = w.IDS[1][0], p0 = primeSaid.length;
+  let est = null;
+  try {
+    est = make(EM, w); est.primeOpts = { syncMaxRows: 1e9 };   // the small path, whatever the ledger's rows
+    N.read = 0; FAIL.read.set(est._file(B), 'EMFILE');
+    let threw = false; try { est.lines(B); } catch (e) { threw = !!(e && e.notRead); }
+    const met = N.read; lift();
+    est.primeIfCold();
+    const pr = est._priming || {}, ep = pr.epoch;
+    est.primeIfCold();   // a later ask of the same epoch
+    return { threw, met, done: pr.done === true, primed: ep != null && est._primedEpoch === ep, failed: !!(pr.result && pr.result.failed), said: primeSaid.slice(p0) };
+  } finally { lift(); if (est) est.close(); rmWorld(w); }
+}
+// ⑧ (r11852 F3): B learned, its rates made stale; its STAT fails with EIO (a stand-in); an ask = B's rates and the pool's basis
+async function sceneStatWindow(EM, seed) {
+  const w = world(REPO, { seed, ...SHAPE }), B = w.IDS[1][0], s0 = said.length;
+  let est = null;
+  try {
+    est = make(EM, w); const ok0 = await primed(est);
+    est.ratesFor(B); const ok1 = await learned(est, B);
+    est.invalidate(B);
+    const ask = () => { est.ratesFor(B); est.basisRaw(['sub-b']); };
+    N.stat = 0; FAIL.stat.set(est._file(B), 'EIO');
+    ask(); const first = N.stat, each = [];
+    for (let k = 0; k < 20; k++) { const n0 = N.stat; ask(); each.push(N.stat - n0); }   // twenty asks inside the window
+    windowsPass(est); const n1 = N.stat; ask(); const atEnd = N.stat - n1;   // the window's end
+    return { ok0, ok1, first, each, inWindow: each.reduce((a, b) => a + b, 0), atEnd, said: said.slice(s0).filter((x) => x.includes('the anchors of')) };
+  } finally { lift(); if (est) est.close(); rmWorld(w); }
+}
+// ⑨ (r11852 T1): the rates file holds B's and C's rates; a fresh estimator seeds them (on the loop: read); A's first learn (300
+// pairs: past a fold's first chunk, RELEARN_CHUNK_LINES) goes on after its ask under a small turn budget and LANDS IN A TURN —
+// through the turn's view, whose own stat and read of the rates file (fs.promises, off the loop) fail with EIO
+async function sceneView(EM, seed) {
+  const w = world(REPO, { seed, ...SHAPE }), [A, B, C] = [w.IDS[0][0], w.IDS[1][0], w.IDS[2][0]];
+  let est = null;
+  try {
+    const rf = path.join(w.adir, 'rates.json'), kept = { computedAt: 1, nAnchors: 3, buckets: { sevenDay: { rate: 0.0123, impliedFullUsd: 81.3, nPairs: 3, obsDu: 0.1, obsCostUsd: 8, priorFullUsd: null } } };
+    fs.writeFileSync(rf, JSON.stringify({ [B]: kept, [C]: kept }, null, 1));
+    const text0 = real.readFileSync.call(fs, rf, 'utf8');
+    est = make(EM, w); const ok0 = await primed(est);
+    est.relearnStepLines = 16;   // A's fold goes past its first chunk at the ask: the rest, and its landing, in a turn under the turn's view
+    const inView = [], pr = est._persistRates.bind(est);
+    est._persistRates = (k, ...a) => { if (k === A) inView.push(!!(est._view && est._view.turn)); return pr(k, ...a); };
+    N.vstat = 0; N.vread = 0; FAIL.vstat.set(rf, 'EIO'); FAIL.vread.set(rf, 'EIO');
+    est.ratesFor(A);   // its seed first (on the loop: the file read, B and C seeded stale)
+    const seeded = !!(est._rateCache.get(B) || {}).seeded;
+    const ok1 = await learned(est, A);
+    est.flushRates();
+    const met = N.vstat + N.vread, textIn = real.readFileSync.call(fs, rf, 'utf8');
+    let j = null; try { j = JSON.parse(textIn); } catch { j = null; }
+    return { ok0, ok1, seeded, met, inView, unchanged: textIn === text0, keptOthers: !!(j && j[B] && j[C]), onlyA: !!(j && j[A] && !j[B] && !j[C]) };
+  } finally { lift(); if (est) est.close(); rmWorld(w); }
+}
+// ⑩ (r11852 T3): a NEW account — no anchors file and no rates file (each «no such file»)
+async function sceneAbsent(EM, seed) {
+  const w = world(REPO, { seed, ...SHAPE }), NEW = 'email:new@x', s0 = said.length;
+  let est = null;
+  try {
+    const rf = path.join(w.adir, 'rates.json'); fs.rmSync(rf, { force: true });
+    est = make(EM, w); const ok0 = await primed(est);
+    const absent = !fs.existsSync(est._file(NEW)) && !fs.existsSync(rf);
+    est.ratesFor(NEW); const ok1 = await learned(est, NEW);
+    est.flushRates();
+    let j = null; try { j = JSON.parse(real.readFileSync.call(fs, rf, 'utf8')); } catch { j = null; }
+    return { ok0, ok1, absent, written: !!(j && j[NEW]), marks: est._notReadMarks ? est._notReadMarks.size : 0, notRead: est.notReadN || 0, said: said.length - s0 };
+  } finally { lift(); if (est) est.close(); rmWorld(w); }
+}
+// ⑪ (r11852 T3): a DAMAGED rates file (it reads, it does not parse)
+async function sceneDamaged(EM, seed) {
+  const w = world(REPO, { seed, ...SHAPE }), C = w.IDS[2][0], s0 = said.length;
+  let est = null;
+  try {
+    const rf = path.join(w.adir, 'rates.json'); fs.writeFileSync(rf, '{"torn": {"computedAt": 1, "buck');
+    est = make(EM, w); const ok0 = await primed(est);
+    est.ratesFor(C); const ok1 = await learned(est, C);
+    est.flushRates();
+    let j = null; try { j = JSON.parse(real.readFileSync.call(fs, rf, 'utf8')); } catch { j = null; }
+    return { ok0, ok1, seededN: est.ratesSeeded || 0, onlyC: !!(j && Object.keys(j).length === 1 && j[C]), notRead: est.notReadN || 0, said: said.length - s0 };
+  } finally { lift(); if (est) est.close(); rmWorld(w); }
+}
+// ⑫ (r11852 T3): B learned; a record appended while B's file cannot be opened or read (EMFILE): marked; readable again, then the
+// FILE changes inside the window (one more record) — the window is never aged by hand
+async function sceneMoved(EM, seed) {
+  const w = world(REPO, { seed, ...SHAPE }), B = w.IDS[1][0];
+  let est = null;
+  try {
+    est = make(EM, w); const ok0 = await primed(est);
+    est.ratesFor(B); const ok1 = await learned(est, B);
+    const fp = est._file(B), n0 = est.lines(B).length;
+    const rec = () => { const last = JSON.parse(real.readFileSync.call(fs, fp, 'utf8').trim().split('\n').pop()); return JSON.stringify({ ...last, ts: last.ts + 60e3, fetchedAt: last.fetchedAt + 60e3, prevFetchedAt: last.fetchedAt }) + '\n'; };
+    fs.appendFileSync(fp, rec());
+    FAIL.open.set(fp, 'EMFILE'); FAIL.read.set(fp, 'EMFILE');
+    let threw = false; try { est.lines(B); } catch (e) { threw = !!(e && e.notRead); }
+    lift();
+    let heldSame = false; try { est.lines(B); } catch (e) { heldSame = !!(e && e.notRead); }   // the same signature, inside the window: held
+    fs.appendFileSync(fp, rec());   // the file itself changes: its signature moves
+    let lines = null; try { lines = est.lines(B); } catch { lines = null; }
+    return { ok0, ok1, threw, heldSame, readAtOnce: Array.isArray(lines) && lines.length === n0 + 2, markGone: !(est._notReadMarks && est._notReadMarks.has(fp)) };
   } finally { lift(); if (est) est.close(); rmWorld(w); }
 }
 
@@ -152,15 +274,15 @@ try {
   }
   console.log('③ ④ THE RATES FILE THAT CANNOT BE READ (EIO) — not seeded, not written; seeded after its window');
   {
-    const s = await sceneRates(EST, 223);
-    ok(s.ok0 === true && s.ok1 === true && s.met >= 1 && !s.seededIn && s.seededAfter,
+    const s = await sceneRates(EST, 223); globalThis.__rates = s;
+    ok(s.ok0 === true && s.ok1 === true && s.met === 1 && !s.seededIn && s.seededAfter,
       `③ the seed's read failed (${s.met} reads, one a window): nothing seeded meanwhile; after the window the next ask seeded the kept rates`, s);
     ok(s.unchanged && s.keptOthers, `④ a landing while the rates file could not be read wrote NOTHING: the file is as it was, every identity's kept rates in it`, s);
     const R3 = red([["    let buf = null; try { buf = this._readRates(path.join(this.dir, 'rates.json')); } catch (e) { if (e && e.notRead) return; throw e; }   // B-6604: not read — not seeded; asked again after its window\n    this._seeded = true;\n",
       "    this._seeded = true;\n    let buf = null; try { buf = this._readAll(path.join(this.dir, 'rates.json')); } catch { return; }\n"]], 'seed-none');
     const r3 = R3 ? await sceneRates(R3, 227) : null;
     ok(!!r3 && r3.ok1 === true && r3.met >= 1 && !r3.seededAfter, `RED ③ (the release's seed: any failure read as none) — its scene read first (the read failed ${r3 ? r3.met : '—'} times): NEVER seeded after the window`, r3);
-    const R4 = red([["        let buf = null; try { buf = this._readRates(fp); } catch (e) { if (e && e.notRead) return; throw e; }",
+    const R4 = red([["        let buf = null; try { buf = this._readRates(fp); } catch (e) { if (e && e.notRead) return e; throw e; }",
       "        let buf = null; try { buf = this._readAll(fp); } catch { buf = null; }"]], 'persist-blind');
     const r4 = R4 ? await sceneRates(R4, 229) : null;
     ok(!!r4 && r4.ok1 === true && r4.met >= 1 && !r4.unchanged && !r4.keptOthers, `RED ④ (the release's persist: a failed read starts from nothing) — its scene read first (the read failed): the file was OVERWRITTEN, the other identities' kept rates gone`, r4);
@@ -168,18 +290,66 @@ try {
   console.log('⑤ A FILE THAT KEEPS FAILING — read once a window, whoever asks');
   {
     const s = await sceneMany(EST, 233);
-    ok(s.ok0 === true && s.ok1 === true && s.met && s.reads <= 3, `twenty asks of the pool's basis while B's file cannot be opened or read: ${s.reads} read attempts (its first ask's tail, open and whole read), none after`, s);
-    const R = red([["  _notReadHeld(fp, sig) { const m = this._notReadMarks && this._notReadMarks.get(fp); return m && m.sig === sig && Date.now() < m.retryAt ? m : null; }",
+    ok(s.ok0 === true && s.ok1 === true && s.first === 3 && s.after === 0 && s.each.length === 19,
+      `twenty asks of the pool's basis while B's file cannot be opened or read: EXACTLY ${s.first} read attempts at the first (the meta's tail open, the lines' tail open and whole read), ${s.after} at the nineteen after it`, s);
+    const R = red([["  _notReadHeld(fp, sig) { const m = this._notReadMarks && this._notReadMarks.get(fp); return m && !m.fresh && m.sig === sig && Date.now() < m.retryAt ? m : null; }",
       "  _notReadHeld(fp, sig) { return null; }"]], 'no-window');
     const r = R ? await sceneMany(R, 239) : null;
-    ok(!!r && r.ok1 === true && r.met && r.reads >= 20, `RED (no window) — its scene read first (the reads failed): a read at every ask (${r ? r.reads : '—'})`, r);
+    ok(!!r && r.ok1 === true && r.first >= 1 && r.each.every((n) => n >= 1), `RED (no window) — its scene read first (the reads failed at the first ask: ${r ? r.first : '—'}): a read at EVERY ask (${r ? r.reads : '—'} in all)`, r);
+    globalThis.__many = s;
   }
   console.log('⑥ SAID ONCE A FILE: the identity\'s key and the code, never a path');
   {
     const lines = said.filter((s) => s.includes('email:b@x')), rates = said.filter((s) => s.includes('the rates file'));
     ok(lines.length >= 1 && lines.every((s) => /\((EIO|EMFILE)\)/.test(s) && !s.includes(path.sep + 'usage-anchors')) && rates.length >= 1 && rates.every((s) => !s.includes('rates.json')),
       `the not-read lines name the identity by its key with the code (${lines.length}) and the rates file by that name (${rates.length}) — no path`, { lines: lines.slice(0, 2), rates: rates.slice(0, 1) });
+    const m = globalThis.__many || {}, r3 = globalThis.__rates || {};
+    ok(Array.isArray(m.said) && m.said.length === 1 && m.again >= 1 && /the anchors of email:b@x could not be read \(EMFILE\)/.test(m.said[0]),
+      `SAID EXACTLY ONCE: B's file failing over two windows (read again after the first: ${m.again}) — one line (${m.said ? m.said.length : '—'})`, m.said);
+    ok(Array.isArray(r3.said) && r3.said.length === 1 && /the rates file could not be read \(EIO\)/.test(r3.said[0]), `SAID EXACTLY ONCE: the rates file failing at the seed and at a persist — one line (${r3.said ? r3.said.length : '—'})`, r3.said);
   }
-} finally { RRm.stat = real.stat; fs.openSync = real.openSync; fs.readFileSync = real.readFileSync; console.warn = real.warn; }
+  console.log('⑦ F2 — THE SMALL COST PRIME MEETS A FILE NOT READ: it lands (failed), said once an epoch');
+  {
+    const s = await scenePrime(EST, 241);
+    ok(s.threw && s.met === 1 && s.done && s.primed && s.failed && s.said.length === 1 && /the first cost sweep stopped \(reading anchor file \d+ of \d+ threw: not read \(EMFILE\)\)/.test(s.said[0]),
+      `B's mark stood (its read failed: ${s.met}); the prime LANDED (failed: master's road for the epoch, never pending), said once over two asks`, s);
+    const R = red([["    if (small) {\n      const groups = []; let k = 0;\n      try { while (k < files.length) { const g = groupOf(files[k++]); if (g) groups.push(g); } } catch (e) { stopped(e, `reading anchor file ${k} of ${files.length}`); return; }\n      finish(groups, () => { }); return;\n    }\n",
+      "    if (small) { const groups = []; for (const f of files) { const g = groupOf(f); if (g) groups.push(g); } finish(groups, () => { }); return; }\n"]], 'prime-small-uncaught');
+    const r = R ? await scenePrime(R, 243) : null;
+    ok(!!r && r.threw && r.met === 1 && !r.done && !r.primed && r.said.length === 0, `RED (the small path with no catch) — its scene read first (B's mark stood: ${r ? r.met : '—'}): the epoch NEVER primed (pending for good) and NEVER said`, r);
+  }
+  console.log('⑧ F3 — A STAT THAT FAILS (EIO): no stat inside its window, whoever asks; one at its end');
+  {
+    const s = await sceneStatWindow(EST, 247);
+    ok(s.ok0 === true && s.ok1 === true && s.first === 1 && s.inWindow === 0 && s.each.length === 20 && s.atEnd === 1,
+      `B's stat failed at the first ask (${s.first}): twenty asks inside its window statted it ${s.inWindow} times; ONE stat at the window's end (${s.atEnd})`, s);
+    ok(s.said.length === 1, `…said once over the two windows (${s.said.length})`, s.said);
+    const R = red([["    const m = this._notReadMarks && this._notReadMarks.get(fp); if (m && m.sig.startsWith('error:') && Date.now() < m.retryAt) throw notReadError(m.code);\n",
+      "    const m = this._notReadMarks && this._notReadMarks.get(fp);\n"]], 'stat-every-ask');
+    const r = R ? await sceneStatWindow(R, 251) : null;
+    ok(!!r && r.ok1 === true && r.first >= 1 && r.each.every((n) => n >= 1), `RED (the stat before the window) — its scene read first (the stat failed: ${r ? r.first : '—'}): a stat at EVERY ask (${r ? r.inWindow : '—'} over twenty)`, r);
+  }
+  console.log('⑨ T1 — THE ROAD PRODUCTION TAKES: a landing in a relearn turn whose view could not read the rates file');
+  {
+    const s = await sceneView(EST, 257);
+    ok(s.ok0 === true && s.ok1 === true && s.seeded && s.met >= 1 && s.inView.length >= 1 && s.inView.every(Boolean) && s.unchanged && s.keptOthers,
+      `A's first learn landed in a TURN (its persist under the turn's view: ${JSON.stringify(s.inView)}), the view's reads of the rates file failed (${s.met}): NOTHING written, every identity's rates kept`, s);
+    const R = red([["      if (!bad) { try { rst = await fsp.stat(rf); whole = await fsp.readFile(rf); } catch (err) { rst = null; whole = null; bad = !(err && err.code === 'ENOENT');",
+      "      if (!bad) { try { rst = await fsp.stat(rf); whole = await fsp.readFile(rf); } catch (err) { rst = null; whole = null; bad = false;"],
+      ["let rst = null, whole = null, bad = false; try { rst = await fsp.stat(rf); whole = await fsp.readFile(rf); } catch (err) { rst = null; whole = null; bad = !(err && err.code === 'ENOENT');",
+      "let rst = null, whole = null, bad = false; try { rst = await fsp.stat(rf); whole = await fsp.readFile(rf); } catch (err) { rst = null; whole = null; bad = false;"]], 'view-absent');
+    const r = R ? await sceneView(R, 263) : null;
+    ok(!!r && r.ok1 === true && r.met >= 1 && r.inView.some(Boolean) && !r.unchanged && r.onlyA, `RED (the views' failed read taken for «no such file») — its scene read first (a landing in a turn, the view's reads failed: ${r ? r.met : '—'}): the file REWRITTEN holding one identity`, r);
+  }
+  console.log('⑩ ⑪ ⑫ T3 — AS AT THE BASE: absent is absent, a damaged file reads as empty, a moved signature reads at once');
+  {
+    const a = await sceneAbsent(EST, 269);
+    ok(a.ok0 === true && a.absent && a.ok1 === true && a.written && a.marks === 0 && a.notRead === 0 && a.said === 0, `⑩ a NEW account (no anchors file, no rates file — «no such file» each): its first learn landed and the rates file was written; nothing marked, nothing said`, a);
+    const d = await sceneDamaged(EST, 271);
+    ok(d.ok0 === true && d.ok1 === true && d.seededN === 0 && d.onlyC && d.notRead === 0 && d.said === 0, `⑪ a DAMAGED rates file (it reads, it does not parse): read as empty — nothing seeded, written anew holding the one identity; not a «not read»`, d);
+    const v = await sceneMoved(EST, 277);
+    ok(v.ok0 === true && v.ok1 === true && v.threw && v.heldSame && v.readAtOnce && v.markGone, `⑫ inside the window the same signature is held, and the FILE CHANGED (its signature moved) is read AT ONCE — the window never aged by hand`, v);
+  }
+} finally { RRm.stat = real.stat; fs.openSync = real.openSync; fs.readFileSync = real.readFileSync; fs.promises.stat = real.pstat; fs.promises.readFile = real.preadFile; console.warn = real.warn; }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
