@@ -68,6 +68,10 @@ const AWAITING_MAX = 64;
 const sentInstantOf = (id) => { const at = Number(String(id).split('-')[0]); return Number.isFinite(at) && at > 0 ? at : NaN; };
 // r11607 T3: a NEGATIVE age (this page's clock set back since the id was minted) is not judged — never «within the reach»
 const ageWithin = (age, reachMs) => age >= 0 && age < reachMs;
+// 主开发 r11634: how long a pending send's words wait for the hub's word while the socket is DEAD (counted from the socket's end on the
+// page's clock that does not step; not counted while the socket is up), then today's road
+const WORD_WAIT_MS = 30000;
+const monoNow = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 
 function afterPress(fn) {
   if (!pressDown) { setTimeout(fn, 0); return; }
@@ -1333,6 +1337,7 @@ export class ChatInput {
     if (!p) return null;                       // this box did not send it (another view of the conversation): nothing to say
     this._sentAwaiting.delete(msgId);
     if (this._pendingSend && this._pendingSend.msgId === msgId) this._pendingSend = null;
+    this._wordWaitEnds('given', msgId);   // r11634: the refusal's road speaks for a send that waited for the hub's word
     if (p.action) return 'action';            // an action (Compact now): nothing goes back into the box; the view says it
     const put = this._wordsBack(p ? p.text : '');
     // the pictures come back WITH the words, after any the person added since — none of theirs removed (主开发 r6527); an open queue
@@ -1382,7 +1387,7 @@ export class ChatInput {
   picsWaitingForEdit() { return (this._picsAfterEdit && this._picsAfterEdit.length) || 0; }
 
   /** The hub drew this send's message (its own id): nothing to give back for it any more. */
-  sentLanded(msgId) { if (this._sentAwaiting && msgId) this._sentAwaiting.delete(msgId); }
+  sentLanded(msgId) { if (this._sentAwaiting && msgId) this._sentAwaiting.delete(msgId); this._wordWaitEnds('taken', msgId); }   // r11634: a landed send's wait ends, nothing back
 
   /** row B-437e's follow (r6573 (1); 主开发 r11186 F2): THIS send's words were given back (the connection-lost road) — never twice:
    *  its kept entry keeps only its PICTURES (a refusal after the reconnect gives them back, the words not again); with none it goes */
@@ -1406,15 +1411,56 @@ export class ChatInput {
   judgeLostSends({ queued = new Set(), reopened = new Set(), named = null, taken = null, reachMs = null, now = Date.now() } = {}) {
     const doubt = this._inDoubt;
     this._inDoubt = null;
-    if (!doubt || !this._sentAwaiting || !named || !Array.isArray(taken) || !Number.isFinite(reachMs)) return [];
+    if (!doubt || !this._sentAwaiting || !named || !Array.isArray(taken) || !Number.isFinite(reachMs)) { this._wordWaitEnds('unjudged'); return []; }   // r11634: the hub cannot say — today's road, once
     const took = new Set(taken.map(String));
-    return [...doubt].filter((id) => { const p = this._sentAwaiting.get(id); return !!p && !p.action && !queued.has(id) && !reopened.has(id) && named.has(id) && !took.has(id) && ageWithin(now - sentInstantOf(id), reachMs); });
+    const back = [...doubt].filter((id) => { const p = this._sentAwaiting.get(id); return !!p && !p.action && !queued.has(id) && !reopened.has(id) && named.has(id) && !took.has(id) && ageWithin(now - sentInstantOf(id), reachMs); });
+    // r11634: a send that waited for the hub's word — given back (the refusal's road, by the caller) or TAKEN (listed taken, in a queue row,
+    // sent again at the reopen, landed) ends silently; one not judged (not named, older than the reach) takes today's road, once
+    const w = this._wordWait;
+    if (w && !back.includes(w.id)) this._wordWaitEnds(took.has(w.id) || queued.has(w.id) || reopened.has(w.id) || !this._sentAwaiting.has(w.id) ? 'taken' : 'unjudged', w.id);
+    return back;
   }
   /** 主开发 r11504: the sends in doubt this page NAMES at its re-attach — the first AWAITING_MAX of the send id's shape (the hub answers those) */
   doubtIds() { return [...(this._inDoubt || [])].filter((id) => SEND_ID_RE.test(id)).slice(0, AWAITING_MAX); }
   /** …any other answer to the attach (a hub restart's new epoch, a rebuilt, lagged or poisoned view) judges nothing: the doubt goes
    *  and the entries wait as before (a refusal by id, or the page's end) */
-  dropDoubt() { this._inDoubt = null; }
+  dropDoubt() { this._inDoubt = null; this._wordWaitEnds('unjudged'); }   // r11634: a send waiting for the hub's word takes today's road, once
+
+  /** 主开发 r11634 (row B-437e, the dead socket's early give-back): A PENDING SEND's WORDS WAIT FOR THE HUB's WORD. At the drop the
+   *  words of a send whose conversation has answered nothing yet stay OUT of the box; the composer's own line says it waits. The
+   *  resume's judgement decides — not taken: words and pictures back ONCE by the refusal's road; taken (listed taken, in a queue row,
+   *  sent again at the reopen, landed): nothing back, its draft pin cleared as a delivery clears it. Where the hub cannot say (another
+   *  answer, an id not judged), or after WORD_WAIT_MS of a dead socket, today's road at that moment, once, with today's sentence.
+   *  Meanwhile the draft store keeps the words (the send pinned them; only a delivery clears the pin): a reload or a closed tab loses
+   *  nothing. */
+  _waitForWord(id, text, pending) {
+    if (this._wordWait) this._wordWaitEnds('unjudged');   // one wait at a time: an older one takes today's road first
+    if (!id || !this._sentAwaiting || !this._sentAwaiting.has(id)) { this._todaysRoad(id, text); return; }
+    this._wordWait = { id, text, pending, left: WORD_WAIT_MS, since: 0, timer: null };
+    this._showPending(t('Connection lost — waiting to learn whether your last message was sent'));
+    this._armWordWait();
+  }
+  /** the bound counts only while the socket is dead: from its end, on the clock that does not step; paused while it is up */
+  _armWordWait() { const w = this._wordWait; if (!w || w.timer) return; w.since = monoNow(); w.timer = setTimeout(() => this._wordWaitEnds('unjudged'), Math.max(0, w.left)); }
+  _pauseWordWait() { const w = this._wordWait; if (!w || !w.timer) return; clearTimeout(w.timer); w.timer = null; w.left -= monoNow() - w.since; }
+  /** a wait ends: 'given' (the refusal's road spoke) or 'taken' — silently; 'unjudged' — today's road, once */
+  _wordWaitEnds(how, id = null) {
+    const w = this._wordWait;
+    if (!w || (id && w.id !== id)) return;
+    this._wordWait = null;
+    if (w.timer) clearTimeout(w.timer);
+    this._clearPending();
+    if (how === 'taken') this._clearSentPin(w.pending);
+    else if (how === 'unjudged') this._todaysRoad(w.id, w.text);
+  }
+  /** TODAY's ROAD (the dead socket's give-back as it stood): the words into a free box, said; a box holding text left alone, said */
+  _todaysRoad(id, text) {
+    this._announceUnsent(text, {
+      restoredMsg: t('Connection lost — your message may not have been sent; the text was restored to the input'),
+      keptMsg: t('Connection lost — your last message may not have been sent (the input already had text, so it was left alone)'),
+      noneMsg: t('Connection lost — your last message may not have been sent'),
+    }) === 'restored' && this._wordsGivenBack(id);   // r6573 (1), r11186 F2: the words never twice, the pictures still
+  }
 
   setDisconnected(disconnected) {
     // WHY sending waits (B-a26e, 主开发 r4529 (a)): 'attaching' = the window's re-attach HOLD (the socket is up, the hub is slow to
@@ -1433,27 +1479,23 @@ export class ChatInput {
     this._element.classList.toggle('chat-input-disconnected', dead);
     this._element.classList.toggle('chat-input-attaching', disconnected && !dead);
     if (dead && this._sentAwaiting && this._sentAwaiting.size) this._inDoubt = new Set([...(this._inDoubt || []), ...this._sentAwaiting.keys()]);   // 主开发 r11400: every send not yet landed is in doubt until a resume judges it
+    let waitFor = null;
     if (dead && this._pendingSend) {
       // The socket died with a send still unconfirmed — the message may never
-      // have reached the server. Restore the text (draft was never cleared)
-      // so the user can re-send after checking the conversation; without this
-      // the prompt vanished with zero trace.
-      const { text } = this._pendingSend;
-      const sentId = this._pendingSend.msgId;   // r6573 (1): the kept entry of THIS send
+      // have reached the server, or may have. 主开发 r11634: its words WAIT for
+      // the hub's word (the resume's judgement) instead of coming back at once
+      // (a send the hub took came back into the box and could be sent twice);
+      // the draft was never cleared, so nothing is lost meanwhile.
+      const pending = this._pendingSend;
+      const { text } = pending;
+      const sentId = pending.msgId;   // r6573 (1): the kept entry of THIS send
       this._pendingSend = null;
       this.hideTyping();
-      // …into a box that may already hold the NEXT thing the user typed (they
-      // keep drafting while a send is in flight, and `sendText` hands this
-      // slot back over a half-typed prompt) — that text is theirs and is not
-      // overwritten. THE SENTENCE CHANGES WITH IT (round-6), and the THIRD
-      // state is real (round-7): an attachments-only send carries text `''`,
-      // so "the input already had text, so it was left alone" was told to
-      // users whose input was empty and whose send had no text to restore.
-      this._announceUnsent(text, {
-        restoredMsg: t('Connection lost — your message may not have been sent; the text was restored to the input'),
-        keptMsg: t('Connection lost — your last message may not have been sent (the input already had text, so it was left alone)'),
-        noneMsg: t('Connection lost — your last message may not have been sent'),
-      }) === 'restored' && this._wordsGivenBack(sentId);   // r6573 (1), r11186 F2: the words never twice, the pictures still
+      // Today's road (_todaysRoad) runs only where the hub cannot say: into a box
+      // that may already hold the NEXT thing the user typed — that text is theirs
+      // and is not overwritten (THE SENTENCE CHANGES WITH IT, round-6; an
+      // attachments-only send carries text '' — the third sentence, round-7).
+      waitFor = () => this._waitForWord(sentId, text, pending);
     }
     if (dead && this._pendingEdit) {
       // Same class: the edit frame may never have reached the server, and its
@@ -1479,6 +1521,9 @@ export class ChatInput {
         keptMsg: t('Connection lost before the goal was set — the input already had text, so your command was left alone'),
       });
     }
+    if (waitFor) waitFor();   // r11634: after the goal's own line is cleared — the wait's line is the composer's last word
+    else if (dead) this._armWordWait();   // a wait that outlived a reconnect counts again from this end
+    else this._pauseWordWait();   // the socket is up (or the re-attach hold): the bound does not count
   }
 
   // Called by ChatView when server traffic for this session arrives: the send
@@ -1488,6 +1533,12 @@ export class ChatInput {
     const pending = this._pendingSend;
     if (!pending) return;
     this._pendingSend = null;
+    this._clearSentPin(pending);
+  }
+
+  /** The delivery's clear of THIS send's draft pin (r11634: also a resume's «taken» for a send that waited for the hub's word) */
+  _clearSentPin(pending) {
+    if (!pending) return;
     // THE CLEAR IS TEXT-AWARE (round-6 verifier). This deferred clear exists
     // to remove THE SENT TEXT from the store once delivery is proven — it is
     // not a licence to empty the draft channel. Since `sendText` hands an

@@ -294,6 +294,8 @@ try {
     const went = await waitFor(`${label}: the send in the free window`, async () => { const o = await chatOutOf(P, S0); return o.length > n0 ? o : null; }, 10000, 50);
     await P.ev('(window.__shortClock = true, true)');   // the ladder's next rungs short: the hold comes
     const fh = await waitFor(`${label}: the hold after the send`, async () => { const f = await facts(P, S0); return f && (f.hold || f.readOnly) ? f : null; }, 60000, 100);
+    // 主开发 r11634: the composer's own line at that moment — the dead-link road now WAITS for the hub's word («waiting to learn …») instead of giving the words back
+    const waitLine = await P.ev(`(() => { const s = ${VIEW(S0)}._chatInput._streamStatus; return !!s && /waiting to learn whether your last message was sent/.test(s.textContent || ''); })()`);
     const lost = (await toastSays(P, '/Connection lost/')) - lost0;
     await release(P, S0);
     const back5 = await waitFor(`${label}: the landing`, async () => { const f = await facts(P, S0); return f && !f.hold && !f.held ? f : null; }, 15000, 100);
@@ -301,14 +303,14 @@ try {
     await pressSend(P, S0);
     await sleep(0);
     const after5 = await waitFor(`${label}: the press after the landing answered`, async () => { const f = await facts(P, S0); const o = await chatOutOf(P, S0); return f && (f.text === '' || o.filter((x) => x.text === msg).length > before5) ? o : null; }, 10000, 100);
-    return { went: !!went && went[went.length - 1].text === msg, free: !!free, fh, lost, back: !!back5, sends: (after5 || []).filter((x) => x.text === msg).length };
+    return { went: !!went && went[went.length - 1].text === msg, free: !!free, fh, lost, back: !!back5, sends: (after5 || []).filter((x) => x.text === msg).length, waitLine };
   };
   console.log('── ⑤ a send in the free window before the hold ──');
   const r5 = await freeWindowSend(SIDS.e, '⑤', false);
   check(`⑤ a send in the release's free window (after its 30 s safety, before the hold) went to the hub; when the hold came the box was NOT given it back (${JSON.stringify(r5.fh?.text)}, «Connection lost» ${r5.lost}) and after the landing it was sent ONCE in all (${r5.sends})`, r5.free && r5.went && !!r5.fh && r5.fh.hold && r5.fh.text === '' && r5.lost === 0 && r5.back && r5.sends === 1, r5);
   console.log('── control ⑤: the hold\'s reason blinded ──');
   const r5x = await freeWindowSend(SIDS.y, 'CONTROL ⑤', true);
-  check(`CONTROL ⑤: with the hold's reason blinded the composer's dead-link road runs — the message comes back into the box (${JSON.stringify(r5x.fh?.text?.slice(0, 40))}; «Connection lost» toasts counted: ${r5x.lost}) — the leg can go red`, !!r5x.fh && /sent in the free window/.test(r5x.fh.text || ''), r5x);   // the fault itself: the message given back into the box (the toast stack may merge a repeated «Connection lost»: reported, never judged)
+  check(`CONTROL ⑤: with the hold's reason blinded the composer's dead-link road runs — since 主开发 r11634 that road WAITS for the hub's word: the composer's own line says it waits (${r5x.waitLine}); the box holds ${JSON.stringify(r5x.fh?.text?.slice(0, 40))} (a send the hub took is not given back), «Connection lost» toasts counted: ${r5x.lost} — the leg can go red`, !!r5x.fh && r5x.waitLine === true, r5x);   // the road the hold must not run, seen running: its line (before r11634 it gave the words back into the box)
   await P.ev(`(() => { const v = [...app.sessions.values()].find((x) => x && x._chatInput); const CI = v && Object.getPrototypeOf(v._chatInput); if (CI && CI.__blind) { CI.setDisconnected = CI.__orig; delete CI.__orig; delete CI.__blind; } return 1; })()`);   // the blind goes: the prototype's own method is put back
 
   // ⑥ PAST THE HUB's ACKNOWLEDGEMENT (r4686): the ack reaches the page; the answer is held — no second attach at the hub's door

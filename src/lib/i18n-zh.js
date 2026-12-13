@@ -1065,6 +1065,7 @@ export default {
   "Disconnected — reconnecting… your draft is kept": "已断开——正在重连…你的草稿已保留",
   "Still attaching — your draft is kept here; send it once this window is back.": "仍在接入——草稿已保留在这里；窗口接入后再发送。",
   "Connection lost — your message may not have been sent; the text was restored to the input": "连接中断——消息可能未送达；内容已恢复到输入框",
+  "Connection lost — waiting to learn whether your last message was sent": "连接中断——正在等待确认上一条消息是否已送达",
   "Dock to top": "停靠到顶部",
   "Double-click to rename": "双击重命名",
   "Drop to upload to the working directory": "拖放以上传到工作目录",

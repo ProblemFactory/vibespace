@@ -1064,6 +1064,7 @@ export default {
   "Disconnected — reconnecting… your draft is kept": "切断されました——再接続中… 下書きは保持されます",
   "Still attaching — your draft is kept here; send it once this window is back.": "接続中です——下書きはここに残っています。このウィンドウが接続されたら送信してください。",
   "Connection lost — your message may not have been sent; the text was restored to the input": "接続が切断されました——メッセージが送信されていない可能性があります。テキストを入力欄に復元しました",
+  "Connection lost — waiting to learn whether your last message was sent": "接続が切断されました——前回のメッセージが送信されたかどうかの確認を待っています",
   "Dock to top": "上部に固定",
   "Double-click to rename": "ダブルクリックで名前変更",
   "Drop to upload to the working directory": "ドロップで作業ディレクトリにアップロード",
