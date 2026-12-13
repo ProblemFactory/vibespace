@@ -242,7 +242,7 @@ class PortForwardManager {
       if (h.id === LOCAL_ID) fresh = fresh.filter((p) => !LOCAL_IGNORE_PROCS.has(p.proc) && p.port !== 7400);
       if (h.id === LOCAL_ID) fresh = fresh.filter((p) => !p.service); // registered services never toast as anonymous new ports
       if (fresh.length) {
-        this.log(`new port(s) on ${h.name || h.id}: ${fresh.map((p) => p.port + (p.proc ? '(' + p.proc + ')' : '')).join(', ')}`);
+        this.log(`new port(s) on ${h.id}: ${fresh.map((p) => p.port + (p.proc ? '(' + p.proc + ')' : '')).join(', ')}`);
         this.broadcast?.({ type: 'machine-ports-new', hostId: h.id, hostName: h.name || h.id, ports: fresh });
       }
       // Orphaned listeners (B-16d9): a dev server whose cwd was DELETED is
@@ -253,7 +253,7 @@ class PortForwardManager {
         const freshO = interesting.filter((p) => p.orphan && p.pid && !seenO.has(p.pid));
         freshO.forEach((p) => seenO.add(p.pid));
         if (freshO.length) {
-          this.log(`orphaned listener(s): ${freshO.map((p) => `${p.port}(${p.proc || '?'} pid ${p.pid}, cwd deleted)`).join(', ')}`);
+          this.log(`orphaned listener(s): ${freshO.map((p) => `${p.port}(${p.proc || '?'} pid ${p.pid}, its folder deleted)`).join(', ')}`);
           this.broadcast?.({ type: 'machine-ports-orphan', hostId: h.id, hostName: h.name || h.id, ports: freshO });
         }
       }
@@ -581,7 +581,7 @@ class PortForwardManager {
     try { cwd = fs.readlinkSync(`/proc/${pid}/cwd`); } catch { throw new Error('process is gone already'); }
     if (!cwd.endsWith(' (deleted)')) throw new Error('refusing: the process cwd still exists (not an orphan)');
     process.kill(pid, 'SIGTERM');
-    this.log(`killed orphaned listener pid ${pid} (cwd ${cwd})`);
+    this.log(`killed orphaned listener pid ${pid} (cwd ${cwd})`);   // B-ae8c (r11931): the WHOLE folder — the person who removes it needs all of it; its private part is masked at the doors that carry the journal off the machine
     return { ok: true };
   }
 

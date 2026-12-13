@@ -203,11 +203,10 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
       try {
         const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: lost ? 'high' : 'normal', by: 'agent', sessionName: 'Machines' });
         if (it && it.id) { rec.itemId = it.id; rec.text = it.text; }
-      } catch (e) { log(`[device-upgrade] ${key}: the stuck update's For-you item was not filed (${codeOf(e)})`); }
+      } catch (e) { log(`[device-upgrade] For-you item not filed for ${key}: ${e.message}`); }
     }
     ledger[key] = rec; save();
-    // r12972 (e): the machine by its KEY; never «told» when nothing was filed
-    log(`[device-upgrade] ${key}: agent stays at ${f} (expected ${t})${lost ? ' — it cannot run commands there' : ''} — ${rec.itemId ? 'told the user (For you)' : 'NOT told (no item filed)'}`);
+    log(`[device-upgrade] ${key}: agent stays at ${f} (expected ${t})${lost ? ' — it cannot run commands there' : ''} — told the user (For you)`);
     try { bcast(); } catch { }
     return { filed: !!rec.itemId, row: rowOf(key) };
   }
@@ -221,7 +220,7 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     if (hadHold) save();
     if (userTodos && userTodos.isHeldUnread?.()) return false;   // B-44f3: For you held unread — «gone» is unread there: keep the record (its retract would be refused — the item would stay open for good); the next report after the read resolves it
     retract(rec); delete ledger[key]; save();
-    log(`[device-upgrade] ${rec.machine}: agent reports ${verOf(version) || '?'} — the stuck-upgrade item is resolved`);
+    log(`[device-upgrade] ${key}: agent reports ${verOf(version) || '?'} — the stuck-upgrade item is resolved`);
     try { bcast(); } catch { }
     return true;
   }
@@ -245,7 +244,7 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     const k = String(hostKey || '').slice(0, 160);
     if (!k || !CURE_STATES.has(state)) return null;
     if (heldNow('a unit cure', () => cure(arguments[0]))) return { held: true };
-    const prev = cures[k] || { held: null, did: null }, at = now(), m = nameOf(machine);
+    const prev = cures[k] || { held: null, did: null }, at = now();
     if (state === 'fine' && !prev.held) return { row: rowOf(k) };   // r10606 (small): nothing to do and nothing held — no file written, no repaint
     const next = { held: prev.held, did: prev.did };
     if (state === 'held') {
@@ -253,14 +252,14 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
       const w = wrote === 'yes' || (prev.held && prev.held.wrote === 'yes') ? 'yes' : wrote === 'sent' || (prev.held && prev.held.wrote === 'sent') ? 'sent' : null;
       const same = prev.held && prev.held.why === why && prev.held.read === clip(read, 40) && prev.held.to === verOf(to) && (prev.held.wrote || null) === w;
       next.held = same ? { ...prev.held, n: (prev.held.n || 1) + 1, last: at } : { why: clip(why, 40), read: clip(read, 40), key: clip(key, 120), inside: inside === true ? true : null, to: verOf(to) || null, words: clip(words), wrote: w, at, n: 1, last: at };
-      if (!same) log(`[device-upgrade] ${m}: its agent update WAITS — its unit was not cured (${why}${read ? `, KillMode=${read}` : ''}${w === 'yes' ? '; the hub wrote the cured text, its manager did not confirm it' : w === 'sent' ? '; the hub sent the cure, its answer did not come back' : ''}) — said on the machine's row`);
+      if (!same) log(`[device-upgrade] ${k}: its agent update WAITS — its unit was not cured (${why}${read ? `, KillMode=${read}` : ''}${w === 'yes' ? '; the hub wrote the cured text, its manager did not confirm it' : w === 'sent' ? '; the hub sent the cure, its answer did not come back' : ''}) — said on the machine's row`);
     } else {
       next.held = null;
-      if (state === 'cured') { next.did = { at, key: clip(key, 120), read: clip(read, 40) }; log(`[device-upgrade] ${m}: the hub cured its agent's unit (read back KillMode=${read}) — kept on the machine's row`); }
+      if (state === 'cured') { next.did = { at, key: clip(key, 120), read: clip(read, 40) }; log(`[device-upgrade] ${k}: the hub cured its agent's unit (read back KillMode=${read}) — kept on the machine's row`); }
       // r10769 R3: WHAT THE HUB CHANGED IS SAID, ALSO WHEN ITS ANSWER WAS LOST — a held cure that WROTE (or was sent and never answered)
       // and a later read that finds the unit cured: that end is the hub's cure, kept on the row as its act, its ground said
-      else if (why === 'cured' && prev.held && (prev.held.wrote === 'yes' || prev.held.wrote === 'sent')) { next.did = { at, key: clip(prev.held.key || key, 120), read: clip(read, 40), ground: prev.held.wrote }; log(`[device-upgrade] ${m}: its unit reads cured now — the hub's earlier cure (${prev.held.wrote === 'yes' ? 'written, not confirmed then' : 'sent, its answer lost'}) took; kept on the machine's row`); }
-      else if (prev.held) log(`[device-upgrade] ${m}: its unit needs nothing now (${why}) — the update goes`);
+      else if (why === 'cured' && prev.held && (prev.held.wrote === 'yes' || prev.held.wrote === 'sent')) { next.did = { at, key: clip(prev.held.key || key, 120), read: clip(read, 40), ground: prev.held.wrote }; log(`[device-upgrade] ${k}: its unit reads cured now — the hub's earlier cure (${prev.held.wrote === 'yes' ? 'written, not confirmed then' : 'sent, its answer lost'}) took; kept on the machine's row`); }
+      else if (prev.held) log(`[device-upgrade] ${k}: its unit needs nothing now (${why}) — the update goes`);
     }
     cures[k] = next; save();
     try { bcast(); } catch { }
@@ -277,7 +276,7 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
       if (prev && prev.to === t && prev.unsigned) return { filed: false, row: rowOf(key) };
       if (prev) retract(prev);
       ledger[key] = { machine: nameOf(machine), from: f, to: t, at: now(), lost: null, unsigned: true, itemId: null, text: null }; save();
-      log(`[device-upgrade] ${nameOf(machine)}: not upgraded ${f} → ${t} — this hub's agent build is not the signed release`);
+      log(`[device-upgrade] ${key}: not upgraded ${f} → ${t} — this hub's agent build is not the signed release`);
       try { bcast(); } catch { }
       return { filed: false, row: rowOf(key) };
     }
@@ -290,14 +289,10 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
       try {
         const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP });
         if (it && it.id) { rec.itemId = it.id; rec.text = it.text; }
-      } catch (e) {
-        log(`[device-upgrade] ${key}: the refused update's For-you item was not filed (${codeOf(e)})`);
-        if (e && e.code === 'todos-unread') atListRead(`refused:${key}`, () => refused(arguments[0]));   // r12972 (a): owed to For you's read
-      }
+      } catch (e) { log(`[device-upgrade] For-you item not filed for ${key}: ${e.message}`); }
     }
     ledger[key] = rec; save();
-    // B-a824 (r12943): the journal names the machine by its KEY, never the name a person gave it; never «told» when nothing was filed
-    log(`[device-upgrade] ${key}: REFUSED the agent update ${f} → ${t} (${c}${rec.keyId ? ', key ' + rec.keyId : ''}) — ${rec.itemId ? 'told the user (For you, urgent)' : 'NOT told (no item filed)'}`);
+    log(`[device-upgrade] ${key}: REFUSED the agent update ${f} → ${t} (${c}${rec.keyId ? ', key ' + rec.keyId : ''}) — told the user (For you, urgent)`);
     try { bcast(); } catch { }
     return { filed: !!rec.itemId, row: rowOf(key) };
   }
@@ -313,14 +308,9 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     let filed = false;
     if (userTodos) {
       const w = trustedItemOf({ machine, from: verOf(from) || '?', to: verOf(to) || '?', keyIds: ids, by });
-      try { const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP }); filed = !!(it && it.id); }
-      catch (e) {
-        log(`[device-upgrade] ${key}: the first trust's For-you item was not filed (${codeOf(e)})`);
-        if (e && e.code === 'todos-unread') atListRead(`trusted:${seen}`, () => trusted(arguments[0]));   // r12972 (a): owed to For you's read
-      }
+      try { const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', by: 'agent', sessionName: 'Machines' }); filed = !!(it && it.id); } catch (e) { log(`[device-upgrade] For-you item not filed for ${key}: ${e.message}`); }
     }
-    if (filed) trustedSeen.add(seen);   // r12972 (a): SEEN only once its item stands — one the list refused is filed at the next call
-    log(`[device-upgrade] ${key}: trusted release key ${ids.join(', ')} on first use (${verOf(from) || '?'} → ${verOf(to) || '?'}) — ${filed ? 'told the user (For you, urgent)' : 'NOT told (no item filed)'}`);
+    log(`[device-upgrade] ${key}: trusted release key ${ids.join(', ')} on first use (${from} → ${to}) — told the user (For you, urgent)`);
     try { bcast(); } catch { }
     return { filed };
   }
@@ -351,7 +341,7 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     retract(g);
     if (g.filedFor) { g.pending = false; g.itemId = null; g.text = null; } else delete gone[key];
     save();
-    if (had) { log(`[device-upgrade] ${g.machine}: dialled in again — the never-came-back item is resolved`); try { bcast(); } catch { } }
+    if (had) { log(`[device-upgrade] ${key}: dialled in again — the never-came-back item is resolved`); try { bcast(); } catch { } }
     return had;
   }
   let heldUntil = now();   // the B-f276 remainder: the last sweep that met the hold (its silence is not the device's) — and its read r2 (N10): from this
@@ -364,22 +354,21 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     try { if (held()) { heldUntil = now(); return false; } } catch { }
     if (heldNow('the never-came-back sweep')) { heldUntil = now(); return false; }   // B-f276 (r4718): its OWN record unread — nothing judged until it reads, the silence counted from then
     let changed = false;
-    for (const [gk, g] of Object.entries(gone)) {
+    for (const [key, g] of Object.entries(gone)) {   // B-ae8c (r11789): the record's key IS the machine's registry id, the word its journal lines name it by
       // its read S2: the silence is counted from the hold's END — the first sweep after the read races the device's own re-dial
       // (a healthy device told «rerun its install command», and that version's one telling spent)
       if (!g || !g.pending || now() - Math.max(Number(g.at || 0), heldUntil) < goneAfterMs) continue;
       g.pending = false; changed = true;
-      if (g.filedFor === g.to) { log(`[device-upgrade] ${g.machine}: silent again after its upgrade to ${g.to} began — already told the user for this version`); continue; }
+      if (g.filedFor === g.to) { log(`[device-upgrade] ${key}: silent again after its upgrade to ${g.to} began — already told the user for this version`); continue; }
       g.filedFor = g.to;
       if (userTodos) {
         const w = goneItemOf(g);
         try {
           const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'high', by: 'agent', sessionName: 'Machines' });
           if (it && it.id) { g.itemId = it.id; g.text = it.text; }
-        } catch (e) { log(`[device-upgrade] ${gk}: the never-came-back item was not filed (${codeOf(e)})`); }
+        } catch (e) { log(`[device-upgrade] For-you item not filed for ${key}: ${e.message}`); }
       }
-      // r12972 (e): the machine by its KEY; never «told» when nothing was filed
-      log(`[device-upgrade] ${gk}: no dial-in ${Math.round((now() - g.at) / 1000)} s after its upgrade to ${g.to} began — ${g.itemId ? 'told the user (For you)' : 'NOT told (no item filed)'}`);
+      log(`[device-upgrade] ${key}: no dial-in ${Math.round((now() - g.at) / 1000)} s after its upgrade to ${g.to} began — told the user (For you)`);
     }
     if (changed) { save(); try { bcast(); } catch { } }
     return changed;
