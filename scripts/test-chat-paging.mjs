@@ -1436,28 +1436,45 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       if (!(await stage(lang, 1280, 800, false))) continue;
       try {
         // E4 (c) line 8 (主开发 r9600): an UNSEEDED resident takes E1 for every older page of its load — so the view opens with the switch
-        // ON by name (its shown attach walks and seeds it), and the switch goes OFF only for the slab's ask, after the open
-        const onAtOpen = await evaljs(SETTING(true));
-        await evaljs(PLANT_G);
-        const o = await open(SIDG, `slab then range ${lang}`, (x) => x.cards > 0 && x.armed, `§4i (g) ${lang}: the view open and its probe answered`);
-        const off = o ? await evaljs(SETTING(false)) : false;
-        const f = o ? await wheelUntil(SIDG, (x) => !!x.farTool, 150000, `§4i (g) ${lang}: the far call's card drawn by E1's slab`) : null;
-        const noted = f ? await evaljs(G_NOTE) : null;
-        await sleep(300);
-        check(`§4i (g) ${lang}: the slab first — the view opened with history.rangeCards ON (set: ${onAtOpen}: seeded at its shown attach), then OFF (set: ${off}): the older page is E1's slab, answered as drawn WHILE the far call ran (THE SECOND PLANT: ${noted && noted.ran} card in its running state) — the far call «running…» (${f && f.farTool ? (f.farTool.pending ? 'running…' : 'not pending') : 'not drawn'}); its Input part opened (${JSON.stringify(noted)})`,
+        // ON by name (its shown attach asks the seed), and the switch goes OFF only for the slab's ask, after the open
+        const gOpen = async (n) => {
+          const onAtOpen = await evaljs(SETTING(true));
+          await evaljs(PLANT_G);
+          const o = await open(SIDG, `slab then range ${lang}${n > 1 ? ' (load ' + n + ')' : ''}`, (x) => x.cards > 0 && x.armed, `§4i (g) ${lang}: the view open and its probe answered${n > 1 ? ' (load ' + n + ')' : ''}`);
+          const off = o ? await evaljs(SETTING(false)) : false;
+          const f = o ? await wheelUntil(SIDG, (x) => !!x.farTool, 150000, `§4i (g) ${lang}: the far call's card drawn by E1's slab${n > 1 ? ' (load ' + n + ')' : ''}`) : null;
+          const noted = f ? await evaljs(G_NOTE) : null;
+          await sleep(300);
+          return { onAtOpen, off, f, noted };
+        };
+        const gNext = async (s) => {
+          const on = await evaljs(SETTING(true));   // ON again by name (off by default in the release .436)
+          const g = s.noted ? await gWheel(SIDG, (x) => x.replaced === true || x.asked >= 3, 150000, `§4i (g) ${lang}: the next older page, the range's copy replacing the slab's`) : null;
+          await sleep(400);
+          return { on, r: g ? await evaljs(G_READ(SIDG)) : null };
+        };
+        // 主开发 r11665 (2): THE LEG IS FORMED BY A NEW LOAD, NOT LEFT TO THE RUNNER's SPEED — where the next page answers «unseeded» (the resident
+        // not seeded at its load), the hub's own word that its walk has landed is asked (the route's walk=1: it joins a walk in flight and
+        // answers only once that walk has ended — src/transcript-service.js walkTurn; the kept seed is then on disk), and the scene is LOADED
+        // ONCE MORE (a new load's shown attach seeds from it); only a SECOND «unseeded» is not formed by name
+        const G_WALK = (sid) => `(async () => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); const v = hit ? hit[1] : null; if (!v || typeof v._gapQueryBase !== 'function') return { asked: false }; const r = await fetch('/api/session-history-gap?' + v._gapQueryBase() + '&walk=1' + v._gapSidQ()); const j = await r.json().catch(() => null); return { asked: true, status: r.status, answer: j }; })()`;
+        let s = await gOpen(1);
+        const { onAtOpen, off, f, noted } = s;
+        check(`§4i (g) ${lang}: the slab first — the view opened with history.rangeCards ON (set: ${onAtOpen}: its shown attach asks the seed), then OFF (set: ${off}): the older page is E1's slab, answered as drawn WHILE the far call ran (THE SECOND PLANT: ${noted && noted.ran} card in its running state) — the far call «running…» (${f && f.farTool ? (f.farTool.pending ? 'running…' : 'not pending') : 'not drawn'}); its Input part opened (${JSON.stringify(noted)})`,
           !!onAtOpen && !!off && !!f && !!f.farTool && f.farTool.pending === true && f.farTool.gap === true && !!noted && noted.input && noted.prev && noted.first && noted.ran === 1, sayRow(f));
         await shoot(SIDG, `${nos[0]}-slab-first-${lang}-1280.png`);
-        const on = await evaljs(SETTING(true));   // ON again by name (off by default in the release .436)
-        const g = noted ? await gWheel(SIDG, (x) => x.replaced === true || x.asked >= 3, 150000, `§4i (g) ${lang}: the next older page, the range's copy replacing the slab's`) : null;
-        await sleep(400);
-        const r = g ? await evaljs(G_READ(SIDG)) : null;
-        // 主开发 r11517: THE PREMISE, READ — the replace is judged only where the next page's answer SAYS «range». A resident not seeded at its
-        // load (the attach's seed past its 250 ms on a slow runner) takes E1's slab for EVERY older page of that load and says «unseeded»
-        // (src/routes/sessions.js, rangeRoad); the slab draws a «gap:» id again and never replaces in place (src/lib/chat-view-seek.js: the
-        // replace is the range's alone), so the plant's copy stood as a second card (the hosted run 48974531123's first-try cross)
+        let { on, r } = await gNext(s), reloaded = null;
+        if (r && r.carried && r.carried.page === 'unseeded') {
+          const walked = await evaljs(G_WALK(SIDG));
+          await closeView(SIDG); await evaljs(UNPLANT);
+          s = await gOpen(2);
+          ({ on, r } = await gNext(s));
+          reloaded = { walked: !!walked && walked.asked === true && walked.status === 200, page: r && r.carried ? r.carried.page : null, slabFirst: !!s.f && !!s.f.farTool && s.f.farTool.pending === true && !!s.noted && s.noted.ran === 1 };
+          console.log(`  · §4i (g) ${lang}: the first load answered «unseeded» — the hub's walk asked (${JSON.stringify(walked)}), the scene loaded once more: ${JSON.stringify(reloaded)}`);
+        }
         const gFormed = !r || (!!r.carried && r.carried.page === 'range');
-        if (!gFormed) { skipped.push(`§4i (g) ${lang} NOT FORMED (the next page answered «${r.carried ? r.carried.page : 'no word'}», not the range: the resident was not seeded at its load)`); console.log(`  ⊘ SKIP §4i (g) ${lang}: NOT FORMED — the next older page was answered «${r.carried ? r.carried.page : 'no word'}», never the range (the resident not seeded at its load: every page of that load is E1's slab); the replace is not judged`); }
-        else check(`§4i (g) ${lang}: the range after (the setting back: ${on}; the copy carried by the plant: ${JSON.stringify(r && r.carried)}) — the far call REPLACED IN PLACE: ${r && r.n} card, a new element ${r && r.replaced}, its place kept ${r && r.placeKept}, its result drawn ${r && r.result} (running… ${r && r.pending}), its Input still open ${r && r.inputOpen}, a short mark «${r && r.mark}» (the whole copy kept: ${r && r.wholeKept}); the page above drawn above the slab's first card (${r && r.above ? `line ${r.above.line} < ${r.above.firstLine}` : 'none'}) (主开发 r9089 (6))`,
+        if (!gFormed) { skipped.push(`§4i (g) ${lang} NOT FORMED (the next page answered «${r.carried ? r.carried.page : 'no word'}», not the range${reloaded ? ', AGAIN after the hub\'s walk landed and the scene loaded once more' : ''}: the resident was not seeded at its load)`); console.log(`  ⊘ SKIP §4i (g) ${lang}: NOT FORMED — the next older page was answered «${r.carried ? r.carried.page : 'no word'}», never the range (the resident not seeded at its load: every page of that load is E1's slab); the replace is not judged`); }
+        else check(`§4i (g) ${lang}: the range after${reloaded ? ' (formed by a NEW LOAD after the hub\'s walk landed: ' + JSON.stringify(reloaded) + ')' : ''} (the setting back: ${on}; the copy carried by the plant: ${JSON.stringify(r && r.carried)}) — the far call REPLACED IN PLACE: ${r && r.n} card, a new element ${r && r.replaced}, its place kept ${r && r.placeKept}, its result drawn ${r && r.result} (running… ${r && r.pending}), its Input still open ${r && r.inputOpen}, a short mark «${r && r.mark}» (the whole copy kept: ${r && r.wholeKept}); the page above drawn above the slab's first card (${r && r.above ? `line ${r.above.line} < ${r.above.firstLine}` : 'none'}) (主开发 r9089 (6))`,
           !!on && !!r && r.n === 1 && r.replaced === true && r.placeKept === true && r.result === true && r.pending === false && r.inputOpen === true && /^\d+:[0-9a-f]+$/.test(r.mark || '') && r.wholeKept === false
             && !!r.above && r.above.gap === true && r.above.line < r.above.firstLine, JSON.stringify(r));
         await evaljs(`(() => { const c = document.querySelector('.chat-msg[data-tool-id="toolu_e4far_0001"]'); if (c) c.scrollIntoView({ block: 'center' }); return 1; })()`);
