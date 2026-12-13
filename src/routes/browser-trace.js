@@ -112,6 +112,7 @@ const STATUS = {
   not_ours: 400, leased: 409, running: 409, forget_failed: 500, forgotten_unread: 503, passkeys_unread: 503,   // r3008: the ledger of the browsers set aside could not be read — HELD
   // BROWSE YOURSELF verify r1 (H4): Delete… while the user browses it himself — refused by name (Close / Quit first)
   browsing_yourself: 409, delete_failed: 500, adopt_failed: 409, label_required: 400, label_taken: 409,
+  profile_locked: 409,   // 主开发 r11585 (c): the set-aside refused — a living process holds the folder it would move (read through the keeper's one door)
   // P6 (§6.2): `sharing` edits through PATCH — refused by the verdict (no proxy / paired machine / unknown value)
   sharing_refused: 400, pinned: 409, not_editable: 409,
   // "Who can use it" is a LIST (2026-09-27): the whole-list rule + the write's refusals + the resolver's
@@ -439,6 +440,8 @@ router.post('/api/browser/profiles/:id/forget', async (req, res) => {
     { const ph = ctx.keeper && typeof ctx.keeper.passkeyHeldNow === 'function' ? ctx.keeper.passkeyHeldNow() : null; if (ph) return res.status(503).json({ error: `this browser was not set aside: its passkeys could not be read (${ph.code || 'unread'}) — nothing was released, stopped, unpinned or moved; VibeSpace reads them again by itself, then it can be set aside`, code: 'passkeys_unread' }); }   // r3632 MUST 1: HELD — refused BEFORE the release and the stop
     let released = null;
     if (ctx.keeper && typeof ctx.keeper.ready === 'function') await ctx.keeper.ready();   // 主开发 r11540 A1: the Delete… door waits for this start's proof reads before its release and its verdicts
+    // 主开发 r11585 (c): the set-aside renames the folder — a living holder of it is read FIRST, before any lease is released or pin cleared
+    { const fd = ctx.keeper && typeof ctx.keeper.folderDoor === 'function' ? ctx.keeper.folderDoor(req.params.id) : { ok: true }; if (!fd.ok) return res.status(STATUS[fd.code] || 409).json({ error: fd.error, code: fd.code, ...(fd.endable ? { endable: true } : {}) }); }
     if (release && typeof ctx?.releaseProfile === 'function') released = await ctx.releaseProfile(req.params.id);
     const kv = ctx.keeper && typeof ctx.keeper.removeVerdict === 'function' ? ctx.keeper.removeVerdict(req.params.id) : { ok: true };
     if (!kv.ok) return res.status(STATUS[kv.code] || 409).json({ error: kv.error, code: kv.code });

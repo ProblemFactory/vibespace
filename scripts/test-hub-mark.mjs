@@ -307,6 +307,38 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
     '«IT MOVED HERE»: the held browser is proven again and adopted by its identity (the person\'s word, never a guess)', { ansM, state: recM && recM.state, pid: recM && recM.pid, calls: fake.calls().slice(c0).map((c) => c.verb) });
   try { await kM.stop(A.p.id); } catch { } kM.shutdown(); flush();
 }
+// 主开发 r11584 R7 (lane lg-vault-file): THE DOUBT'S ANSWER LIFTING A HOLD, DRIVEN — a copy in the doubt (its original's browser held
+// pending), a conversation's lease on that profile, the profile's grant narrowed WHILE held (the re-judge skips a held profile:
+// r11540 A3): the person's answer «it moved here» lifts the hold, and THERE the lease is judged again (r11550 P2 / r11551) and
+// released. RED = the answer with no look (the first form of r11551's commit): the lease the grant no longer admits stays
+{
+  const BPq = require('../src/browser-profiles.js'), KEYL = 'bk-0000a7c1', OTHERL = 'bk-0000a7c2';
+  const lookScene = async (Kmod, tag) => {
+    const A = await hubA(tag);
+    const id = idOf(A.D); A.k.shutdown(); flush();
+    const cl = JSON.parse(fs.readFileSync(claimOf(id), 'utf8')); fs.writeFileSync(claimOf(id), JSON.stringify({ ...cl, start: -1 }));   // its holder gone (another start)
+    const D = copyOf(A.D, tag);
+    const regF = path.join(D, 'browser-profiles.json'), doc = JSON.parse(fs.readFileSync(regF, 'utf8'));
+    doc.leases = [...(Array.isArray(doc.leases) ? doc.leases : []), { profileId: A.p.id, browserKey: KEYL, at: Date.now() }]; fs.writeFileSync(regF, JSON.stringify(doc));
+    const k = mk(Kmod, D, { liveKeys: () => new Set([KEYL]) }); const out = {};
+    try {
+      await k.boot();
+      out.doubt = k.hubMark().kind === 'doubt'; out.held0 = !!((k._reg().browsers[A.p.id] || {}).held);
+      try { k.updateProfile(A.p.id, { use: { mode: 'only', who: [{ kind: 'session', key: OTHERL }] }, base: BPq.useStamp(k.profile(A.p.id)) }, { knownKeys: [OTHERL] }); out.nar = 'ok'; } catch (e) { out.nar = (e && e.code) || String(e && e.message); }
+      await sleep(40);
+      out.whileHeld = k._reg().leases.filter((l) => l.profileId === A.p.id).length;
+      const ans = await k.answerHubDoubt('move'); out.ans = !!(ans && ans.ok);
+      await sleep(120);
+      out.held = !!((k._reg().browsers[A.p.id] || {}).held); out.after = k._reg().leases.filter((l) => l.profileId === A.p.id).length;
+    } finally { try { await k.stop(A.p.id); } catch { } k.shutdown(); flush(); }
+    return out;
+  };
+  const L7 = await lookScene(K, 'answer-look');
+  ok(L7.doubt && L7.held0 && L7.nar === 'ok' && L7.whileHeld === 1 && L7.ans && !L7.held && L7.after === 0, 'r11584 R7 THE DOUBT\'S ANSWER LIFTING A HOLD, DRIVEN: a lease whose grant was narrowed while its profile was held stays while held; the person\'s answer «it moved here» lifts the hold and that lease is judged again there — released', L7);
+  const noLook = MK.load('src/server/browser-keeper.js', anchored(kSrc, "    holdsLooked();   // 主开发 r11551: the person's answer releases the holds it ends", '    ;   // ', 'the answer\'s look'), 'noanswerlook');
+  const L7r = await lookScene(noLook, 'answer-look-red');
+  ok(L7r.ans && !L7r.held && L7r.after === 1, 'r11584 R7 RED CONTROL (the answer with no look): the hold lifts and the lease its grant no longer admits stays', L7r);
+}
 // (e) THE MOVE: the hub stopped, its folder moved, its browser left running — the same mark, re-owned
 {
   const A = await hubA('move');
@@ -670,7 +702,7 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
   // (the retire is handed no held record), the retire's own ask, the removal's verdict (K3) and the census's report of its daemon (K1);
   // two more stand as at the tip: the hold's field move (a held record reads stopped, so the retire calls no Stop and no close) and the
   // start's own held refusal while the record stands. The red takes out THE JUDGE (it answers nothing), and so all four at once
-  const noRetireGuard = keeperWith({ k: anchored(kSrc, "  function heldFor({ profileId = null, pid = null, starttime = null } = {}) {\n", "  function heldFor() { return null; }\n  function heldForAsAtTheTip({ profileId = null, pid = null, starttime = null } = {}) {\n", 'the one held judge') }, 'noretire');
+  const noRetireGuard = keeperWith({ k: anchored(kSrc, "  function heldFor({ profileId = null, pid = null, starttime = null, spare = false } = {}) {\n", "  function heldFor() { return null; }\n  function heldForAsAtTheTip({ profileId = null, pid = null, starttime = null, spare = false } = {}) {\n", 'the one held judge') }, 'noretire');
   const R6a = await scene(noRetireGuard, 'm6-r1');
   ok(R6a.calls.length > 0 || !R6a.ephAlive, 'RED (the one held judge answering nothing — the reconcile\'s filter, the retire\'s ask, the removal\'s verdict and the census\'s report all out, as at the tip) — the copy\'s boot retires the conversation record and its close reaches the original\'s browser under the shared namespace; the MUST 6 leg is red on it', R6a);
   const noStartGuard = keeperWith({ k: anchored(anchored(kSrc, "if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText('')); }", "if (false) throw namedError('browser_held', B.heldRefusalText('')); }   /* RED */", 'the conversation start\'s refusal'), "    { const hr = reg.browsers[profileId]; if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText(p.label)); }", "    /* RED: no refusal at the start */", 'the start\'s refusal') }, 'nostart');
