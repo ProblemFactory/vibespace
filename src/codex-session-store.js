@@ -153,18 +153,23 @@ function ownedThreadIds(activeSessions, exceptId = null) {
 }
 /** S1 (主开发 r11625, r11628): F4's LAW AT THE PICK — while another LOCAL conversation waits for its witness, a thread the folder-and-time
  *  picker chose is adopted only on a holders walk that BEGAN AFTER the pick, and only when that walk shows the thread held by no waiting
- *  conversation's own process (as its thread, one of two, or one whose head is not read yet). A waiting one whose wrapper is not read
- *  yet, or a walk not known: not on this try (the picker tries again). With none waiting: at once, the picker's road as it was. Judged a
+ *  conversation's own process (as its thread, one of two, or one whose head is not read yet). A walk not known: not on this try (the
+ *  picker tries again). S2 (主开发 r11742): a waiting one whose wrapper is not read yet refuses only a thread some process holds. With none waiting: at once, the picker's road as it was. Judged a
  *  tick after the pick, so a restore's pass that arms its witnesses in the same loop counts them. → Promise<boolean> */
 function pickStands(activeSessions, exceptId, threadId, pickedAt = steadyNow(), walkSince = holdersWalkSince) {
   return Promise.resolve().then(() => {
     const waiting = [...(activeSessions || [])].filter(([oid, s]) => oid !== exceptId && !!s && !s.host && s._codexWitness === 'waiting' && !s.backendSessionId && !s.claudeSessionId);
     if (!threadId || !waiting.length) return true;
-    if (waiting.some(([, s]) => !s._ownWrapper)) return false;
-    return Promise.resolve(walkSince(pickedAt)).then((holders) => Array.isArray(holders) && !waiting.some(([, s]) => {
-      const v = ownThreadOf(s._ownWrapper, holders);
-      return v.threadId === threadId || (v.ambiguous || []).includes(threadId) || (v.unread || []).includes(threadId);
-    }));
+    return Promise.resolve(walkSince(pickedAt)).then((holders) => {
+      if (!Array.isArray(holders)) return false;   // a walk not known: not yes
+      // S2 (主开发 r11742): A WAITING CONVERSATION WHOSE WRAPPER IS NOT READ REFUSES ONLY A PICK WHOSE THREAD SOME PROCESS OF THIS MACHINE
+      // HOLDS — a living conversation holds its own thread open (the witness's own premise), so a thread no process holds cannot be its own
+      if (waiting.some(([, s]) => !s._ownWrapper) && holders.some((h) => h && h.threadId === threadId)) return false;
+      return !waiting.some(([, s]) => {
+        const v = ownThreadOf(s._ownWrapper, holders);   // a wrapper not read: {} — held by none of its own
+        return v.threadId === threadId || (v.ambiguous || []).includes(threadId) || (v.unread || []).includes(threadId);
+      });
+    });
   }).catch(() => false);
 }
 /** THE ONE DECISION of a new codex conversation's id road (the create and the restore ask it): null — chat (its stream names its thread,

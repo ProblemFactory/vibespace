@@ -630,8 +630,8 @@ if (fs.existsSync('/proc/self')) {
     const law = [await stands(new Map([['P', {}]]), 'T-A', heldAs('T-A')), await stands(new Map([['P', {}], ['W', W1]]), 'T-A', heldAs('T-A')),
       await stands(new Map([['P', {}], ['W', W1]]), 'T-A', heldAs('T-B')), await stands(new Map([['P', {}], ['W', { ...W1, _ownWrapper: null }]]), 'T-A', heldAs('T-B')),
       await stands(new Map([['P', {}], ['W', W1]]), 'T-A', null), await stands(new Map([['P', {}], ['W', { ...W1, host: 'h1' }]]), 'T-A', heldAs('T-A'))];
-    ok(JSON.stringify(law) === JSON.stringify([true, false, true, false, false, true]) && askedS1.length === 3 && askedS1.every((x) => x === 777),
-      `B-7e2d S1 (主开发 r11628): the pick stands at once with none waiting; with a local conversation waiting it stands only on a walk that began at the pick (${JSON.stringify(askedS1)}) and shows the thread held by no waiting conversation's own process; a wrapper not read yet or a walk not known: not this try; another machine's: no witness's (${JSON.stringify(law)})`);
+    ok(JSON.stringify(law) === JSON.stringify([true, false, true, true, false, true]) && askedS1.length === 4 && askedS1.every((x) => x === 777),
+      `B-7e2d S1 (主开发 r11628) + S2 (r11742): the pick stands at once with none waiting; with a local conversation waiting it stands only on a walk that began at the pick (${JSON.stringify(askedS1)}) and shows the thread held by no waiting conversation's own process; a waiter whose wrapper is not read refuses only a thread some process holds (here none does: it stands); a walk not known: not this try; another machine's: no witness's (${JSON.stringify(law)})`);
     // (b) THE RESTORE's OWN PASS (the restore, lifted): a CHAT conversation restored with no id, first in the roster, whose picker is handed
     //     the new thread of a local TERMINAL conversation restored beside it — that thread is held by the terminal one's own process. The
     //     pick waits for a walk that began after it: the terminal one adopts its own thread, the chat one never takes it. RED (the train
@@ -726,6 +726,33 @@ if (fs.existsSync('/proc/self')) {
     await settle7(); process.off('unhandledRejection', swallow7);
     ok(F2.id === tid(23) && F2.picks === 2 && F2.adoptions === 2, `B-7e2d S1 follow F2: a throw in the create's adoption is a no — the next try comes and adopts (${JSON.stringify(F2)})`);
     ok(F2red.id === null && F2red.picks === 1, `RED (no catch): the tries end at the throw, the conversation never learns its id (${JSON.stringify(F2red)})`);
+    // ── 主开发 r11742 (row B-7e2d's S2): AN UNREAD WAITER REFUSES ONLY A PICK WHOSE THREAD SOME PROCESS OF THIS MACHINE HOLDS ──
+    // (a) the law over a stand-in walk, a waiter whose wrapper is not read: a thread no process holds — stands; a thread a process holds
+    //     (any process) — not yes; no walk known — not yes
+    const U1 = { backend: 'codex', mode: 'terminal', _codexWitness: 'waiting' };
+    const heldByStranger = (t) => [{ threadId: t, pid: 4201, start: 'l700', boot: 'b', kind: 'primary', chain: [{ pid: 4201, start: 'l700' }] }];
+    const unreadLaw = [await stands(new Map([['P', {}], ['U', U1]]), 'T-A', heldByStranger('T-B')), await stands(new Map([['P', {}], ['U', U1]]), 'T-A', heldByStranger('T-A')),
+      await stands(new Map([['P', {}], ['U', U1]]), 'T-A', null)];
+    ok(JSON.stringify(unreadLaw) === JSON.stringify([true, false, false]),
+      `B-7e2d S2 (主开发 r11742): a waiter whose wrapper is not read — a thread no process holds stands (a living conversation holds its own open); one a process holds: not yes; no walk known: not yes (${JSON.stringify(unreadLaw)})`);
+    // (b) THE CREATE's PICKER (lifted) with its pickStands lifted: a conversation on ANOTHER machine with the same folder is handed a thread
+    //     whose rollout is on disk and held by NO process, while a local conversation waits with its wrapper never read — adopted at its
+    //     first try. RED (S1's refusal: any unread waiter refuses every pick): its forty tries end with no id
+    write(24);   // the rollout written, no process holding it
+    const stSrc = CSsrc.slice(CSsrc.indexOf('function pickStands('), CSsrc.indexOf("\n/** THE ONE DECISION of a new codex conversation's id road"));
+    const liftStands = (src) => new Function('ownThreadOf', 'holdersWalkSince', 'steadyNow', src + '\nreturn pickStands;')(CS.ownThreadOf, async () => walk(), () => performance.now());
+    const s2Scene = async (src) => { const c = clockOf(), picks = [];
+      const sH = { backend: 'codex', mode: 'terminal', host: 'h1', cwd: FOLDER, createdAt: 1 }, sU = { backend: 'codex', mode: 'terminal', cwd: FOLDER, _codexWitness: 'waiting' };
+      const act = new Map([['H', sH], ['U', sU]]);
+      const start = new Function('session', 'id', 'activeSessions', 'pickCodexThreadCandidate', 'path', 'adoptCodexThread', 'codexStore', 'setTimeout', pickerSrc + '\nreturn startCodexPicker;')(
+        sH, 'H', act, () => { picks.push(1); return { backendSessionId: tid(24), sessionId: tid(24), cwd: FOLDER }; }, path, (t) => { sH.backendSessionId = t; return true; }, { ...CS, pickStands: liftStands(src) }, (fn, ms) => { c.schedule(fn, ms); return 0; });
+      start(); await c.runUntil(c.t + 1600); for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
+      const firstTry = sH.backendSessionId || null;
+      await c.runUntil(c.t + 70000);
+      return { firstTry, id: sH.backendSessionId || null, picks: picks.length, ended: !!sH._codexCaptureEnded }; };
+    const S2s = await s2Scene(stSrc), S2red = await s2Scene(stSrc.replace('      if (waiting.some(([, s]) => !s._ownWrapper) && holders.some((h) => h && h.threadId === threadId)) return false;', '      if (waiting.some(([, s]) => !s._ownWrapper)) return false;'));
+    ok(S2s.firstTry === tid(24) && S2s.picks === 1 && !S2s.ended, `B-7e2d S2: a thread no process holds is taken by the picker at its first try though a local conversation waits with its wrapper never read (${JSON.stringify(S2s)})`);
+    ok(S2red.id === null && S2red.picks === 40 && S2red.ended, `RED (S1's refusal: an unread waiter refuses every pick): the conversation on the other machine ends its forty tries with no id (${JSON.stringify(S2red)})`);
     // ④ THE REFUSAL'S WORDS, BY THE MODE AND THE STATE (H8), and the wiring (H3, H4)
     ok(why({ backend: 'codex', mode: 'terminal', _codexWitness: 'waiting' }) === CS.CID_NOT_MATCHED && why({ backend: 'codex', mode: 'terminal', _codexPicking: true }) === CS.CID_NOT_MATCHED
        && why({ backend: 'codex', mode: 'terminal', _codexCaptureEnded: true }) === CS.CID_NOT_MATCHABLE && why({ backend: 'codex', mode: 'chat', _codexCaptureEnded: true }) === null
