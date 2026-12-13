@@ -2493,6 +2493,8 @@ export default {
   "Create folder failed": "フォルダの作成に失敗しました",
   "Created": "作成日時",
   "Created {name} ({size})": "{name} を作成しました（{size}）",
+  "Created {name}": "{name} を作成しました",
+  "Created {name}; the archiver said: {words}": "{name} を作成しました。アーカイバの報告：{words}",
   "Cut": "切り取り",
   "Cut ({n})": "切り取り（{n}）",
   "Cut {n} items": "{n} 個の項目を切り取りました",

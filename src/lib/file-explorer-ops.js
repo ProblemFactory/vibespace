@@ -682,7 +682,8 @@ export function installExplorerOps(FileExplorer) {
     // zip/tar child can outlive the server and complete anyway (#28)
     if (!r) showToast(t('Compress failed: server unreachable — it may still have completed'), { type: 'error' });
     else if (!r.ok) showToast(t('Compress failed: {msg}', { msg: (d?.error && fsErrorText(d)) || t('unknown error') }), { type: 'error', action: fsErrorAction(d, here.host) });
-    else showToast(t('Created {name} ({size})', { name: out.trim(), size: formatSize(d.size || 0) }));
+    else if (d?.warnings) showToast(t('Created {name}; the archiver said: {words}', { name: out.trim(), words: d.warnings }), { type: 'warn', duration: 20000 });   // r11812 M2: made, with the program's own words about what it left out or changed
+    else showToast(d?.size != null ? t('Created {name} ({size})', { name: out.trim(), size: formatSize(d.size) }) : t('Created {name}', { name: out.trim() }));   // another machine's archive answers no size: never «0 B»
     this.refresh();
   },
 

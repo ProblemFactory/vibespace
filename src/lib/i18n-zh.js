@@ -2493,6 +2493,8 @@ export default {
   "Create folder failed": "创建文件夹失败",
   "Created": "创建时间",
   "Created {name} ({size})": "已创建 {name}（{size}）",
+  "Created {name}": "已创建 {name}",
+  "Created {name}; the archiver said: {words}": "已创建 {name}；归档程序说：{words}",
   "Cut": "剪切",
   "Cut ({n})": "剪切（{n}）",
   "Cut {n} items": "已剪切 {n} 个项目",

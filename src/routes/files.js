@@ -1249,8 +1249,8 @@ router.post('/api/archive', async (req, res) => {
     try {
       const parent = path.posix.dirname(remotePath(paths[0]));
       const names = paths.map(p => path.posix.basename(p));
-      await R.fs.makeArchive(R.host, remotePath(dest), parent, names);
-      return res.json({ success: true, dest });
+      const made = await R.fs.makeArchive(R.host, remotePath(dest), parent, names);
+      return res.json({ success: true, dest, ...(made && made.warnings ? { warnings: made.warnings } : {}) });   // r11812 M2: made, and what the archiver said it left out or changed
     } catch (e) { return res.status(400).json(fsErrorBody(e)); }
   }
   const absPaths = paths.map(safePath);

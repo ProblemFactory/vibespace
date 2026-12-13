@@ -489,14 +489,44 @@
   },
   {
    "file": "src/remote-fs.js",
-   "at": "const child = this._spawn(id, RC.remoteCommand(`n=$1; shift; { ${script}; } | head -c \"$n\"`, [String(cap + 1), ...args]));   // the cap INSIDE the script: the login shell sees no pipe",
+   "at": "const child = this._spawn(id, cmd);   // built above (F4): the cap INSIDE the script, the login shell sees no pipe",
    "n": 1,
    "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
    "at": "await this._run(id, cmd, { timeoutMs: 300000 });",
-   "n": 2,
+   "n": 1,
+   "cls": "built"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "if (!kind) { await this._run(id, RC.remoteCommand(CD, [parentDir])); return { success: true }; }",
+   "n": 1,
+   "cls": "built"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "const drop = () => this._run(id, RC.remoteCommand(`${CD}; ${dec('a', 2)}; ${rel('a')}; ${dec('b', 3)}; ${rel('b')}; rm -f \"$a\" \"$b\"`, [parentDir, tmp, listF]), { timeoutMs: 60000 }).catch(() => { });",
+   "n": 1,
+   "cls": "built"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "await this._run(id, RC.remoteCommand(kind === 'zip'",
+   "n": 1,
+   "cls": "built"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "try { await this._run(id, RC.remoteCommand(PART, [parentDir, side, ...parts[k]]), { timeoutMs: 300000 }); }",
+   "n": 1,
+   "cls": "built"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "await this._run(id, RC.remoteCommand(`${CD}; ${dec('t', 2)}; ${rel('t')}; ${dec('d', 3)}; ${rel('d')}; ${dec('l', 4)}; ${rel('l')}; ${BUILD}; ${SYNC_FILE}; sync_file \"$t\" && mv -f \"$t\" \"$d\"`, [parentD",
+   "n": 1,
    "cls": "built"
   },
   {
