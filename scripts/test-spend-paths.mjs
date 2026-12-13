@@ -2872,7 +2872,7 @@ if (VS_SPEND_PATHS_REAL) {   // the heavy twin test-spend-paths-real (moved verb
 
   // NEGATIVE CONTROLS: each exit's own `giveBack();` removed in a patched copy
   const legFails = (r) => !(r.holdsOpen === 0 && r.refired);
-  const mSend = mutantModule('src/server/auto-resume.js', [["could not deliver the continue prompt (will retry)`); giveBack(); return false; }", "could not deliver the continue prompt (will retry)`); return false; }"]]);
+  const mSend = mutantModule('src/server/auto-resume.js', [["could not deliver the continue prompt (will retry)`); giveBack(); putBack(() => close(false)); return; }", "could not deliver the continue prompt (will retry)`); putBack(() => close(false)); return; }"]]);
   ok('§4b CONTROL: the failed-send patch applies to the real file (a needle that misses would pass by doing nothing)', !mSend.err, mSend.err);
   if (mSend.mod) {
     const r = await failedSendLeg(mSend.mod);
@@ -5333,12 +5333,13 @@ console.log('\n§9 fail closed: an authorizer that throws spends nothing (P8)');
     const MASTER_PROMISE = 'gate.then((g2) => { if (g2 !== false) deliver(); }).catch(() => deliver()).finally(() => { session._arFiring = false; });';
     const subs = [
       ["catch (e) { gateFailedClosed(id, 'threw', e); gate = false; }", 'catch { gate = true; }'],
-      [`gate.then(
-        (g2) => { if (g2 === false) noteGateRefusal(id, kind, origin); else deliver(); },
+      [`const chain = gate.then(
+        (g2) => { if (g2 === false) noteGateRefusal(id, kind, origin); else return deliver(); },   // r11645: the chain waits for the delivery or its put-back
         (e) => { gateFailedClosed(id, 'rejected', e); },   // never deliver() from here
       )
         .catch((e) => { log(\`[auto-resume] \${id}: delivering the continue threw after the gate allowed it: \${(e && e.message) || e}\`); })
-        .finally(() => { session._arFiring = false; });`, MASTER_PROMISE],
+        .finally(() => { session._arFiring = false; if (pressed) pressEnd(0); });   // r11646 (ii): the mark comes down once the delivery or its put-back has settled · B-9a24 U1: a delivery ended the press row with 1 first
+      track(chain);`, MASTER_PROMISE],   // r11645: the chain's present form (the pressed row's end and the settle's track ride it)
     ];
     const preM = mutantModule('src/server/auto-resume.js', subs);
     const preSrc = preM.file ? fs.readFileSync(preM.file, 'utf8') : '';

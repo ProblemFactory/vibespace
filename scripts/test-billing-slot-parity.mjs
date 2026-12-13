@@ -250,7 +250,8 @@ export const ROWS = Object.freeze([
   ['identityFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'deliver', 'spend', 1],
   ['identityFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'fireNowOnClaim', 'spend', 1],   // B-9a24 U1 follow (r5474): the press's test asks the breaker its own reason on the identity it lands on
   ['identityFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'breakerSays', 'spend', 1],   // B-9a24 U2b: the queue asks the breaker its word on the identity a continue lands on before it queues it
-  ['identityFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'resumeBatch', 'spend', 2],
+  ['identityFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'resumeBatch', 'spend', 3],   // r11645: + the look on the record's yes (the account the batch authorized moved ⇒ not delivered)
+  ['identityFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'notNow', 'spend', 1],   // r11646: the delivery's re-check on its record's yes — the account the spend was authorized on, asked again
   ['identityFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'stoppedRows', 'pile', 1],
   ['identityFor@src/server/spend-guard.js', 'src/server/spend-guard.js', 'authorize', 'pile', 1],
   ['identityFor@src/server/spend-guard.js', 'src/server/spend-guard.js', 'authorizeBatch', 'pile', 1],
@@ -635,7 +636,8 @@ export const CONSUMERS = Object.freeze({
   "fallbackStatus": {"file": "src/server/usage-pool-engine.js", "fields": ["provider"], "why": "B-d578 F3a: the pool row's counts per fallback provider: provider = the member heldPoolMemberFor names (a provider id), canReturn counted by fallbackBackTarget."},
   "fallbackFactOf": {"file": "src/server/usage-pool-engine.js", "fields": ["provider", "back"], "why": "B-d578 r3918: the conversation's own strip fact: provider = the member heldPoolMemberFor names (a provider id), back = the member fallbackBackVerdict names now; reads only, moves nothing."},
   "crossVerdictNow": {"file": "src/server/usage-pool-engine.js", "fields": ["curFor"], "why": "B-d578 F2: the ONE re-judgement under allow of a conversation (the cross card's answer through crossMoveNow, the fallback queue's move through fallbackJudge): sessionBillingMember/poolCurrentFor give its currentId, returned as curFor beside the verdict so the caller moves FROM that member."},
-  "deliver": {"file": "src/server/auto-resume.js", "fields": [], "why": "attemptFire's post-gate closure: re-resolves identityFor, authorizes and charges the continue inside; returns only a boolean delivered."},
+  "deliver": {"file": "src/server/auto-resume.js", "fields": [], "why": "attemptFire's post-gate closure: re-resolves identityFor, authorizes and charges the continue inside; returns a boolean when it settled at once, else a promise of it while its record is out (r11645)."},
+  "notNow": {"file": "src/server/auto-resume.js", "fields": [], "why": "r11646: deliver's re-check on its record's landing yes — resolves identityFor only to compare the key the spend was authorized on (a moved account is not delivered); returns a code word or null."},
   "fireNowOnClaim": {"file": "src/server/auto-resume.js", "fields": [], "why": "B-9a24 U1 follow: the press's one test; resolves identityFor only to ask the loop breaker (canFire) its own reason before attemptFire, and returns sent / why / the breaker's reason word, never an account."},
   "breakerSays": {"file": "src/server/auto-resume.js", "fields": [], "why": "B-9a24 U2b: resolves identityFor only to ask the loop breaker (canFire) its word on an immediate continue now, so the one queue never holds a continue the breaker refuses; returns the breaker's answer, never an account."},
   "deliverToConversation": {"file": "src/server/conversation-deliver.js", "fields": ["identity"], "why": "delivers a message after the spend check; a refusal's object echoes the verdict's identity for the refusal's words and the stash"},

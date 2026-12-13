@@ -1966,7 +1966,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       ck(`mark try (r8829 (6)) THE REAL BATCH tells the try: handed ⇒ «sending» then the continue (${J(sc.handed)}); the person typed after its gate ⇒ «ended: running», nothing sent (${J(sc.typed)}); the spend asked again refuses ⇒ «ended» (${J(sc.refused)}); the try ended meanwhile ⇒ nothing handed (${J(sc.undone)})`,
         J(sc.handed) === J(['sending', 'sent:a']) && J(sc.typed) === J(['ended:running']) && sc.refused.length === 1 && /^ended:/.test(sc.refused[0]) && J(sc.undone) === J(['sending']));
       { const sw = await batchScene(AR_MOD, { stopInWait: true });
-        const SW_FROM = "          if (rec.stopAsked) { putBack(); skip('stopped'); continue; }   // 主开发 r8836 D: a Stop (or auto-continue off for all) in the wait — nothing handed, its parts fresh\n";
+        const SW_FROM = "          if (rec.stopAsked) { await putBackNow(); skip('stopped'); continue; }   // 主开发 r8836 D: a Stop (or auto-continue off for all) in the wait — nothing handed, its parts fresh\n";   // r11645: the put-back awaited
         const SWR = AR_SRC.split(SW_FROM).length === 2 ? MPM.load('src/server/auto-resume.js', anchored(AR_SRC, SW_FROM, '', 'stop-in-the-wait'), 'stop-in-the-wait') : null;
         const swr = SWR ? await batchScene(SWR, { stopInWait: true }) : null;
         ck(`mark try (r8836 D): a Stop asked in the sending's wait hands nothing — the try told «ended: stopped» (${J(sw)}); its RED, the tip before it, hands the continue anyway (${J(swr)})`, J(sw) === J(['sending', 'ended:stopped']) && !!swr && swr.includes('sent:a')); }

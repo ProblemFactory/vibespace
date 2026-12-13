@@ -61,13 +61,9 @@ if (!STALLS) console.log('(the red-control runs of the stall scenes M, M2, M4, O
 // r7512: THE REAL WRITE UNDER A PLACED CLOCK WAITS FOR ITS OWN END (the writer's exit form, deadline: Infinity) — never the real writer's
 // own wall-clock bound (a third of the grace, 200 ms in the legs of graceMs 600): only the leg's PLACED clock judges such a landing (T, TA, TB, M2, M4)
 const ownEnd = (o = {}) => ({ ...o, budgetMs: undefined, deadline: Infinity });
-// r8102 (主开发): THE WRITER FREE AGAIN, ON THE CLOCK THE LEG HOLDS (M2, M4's last tick) — every landing waits for its own end and takes
-// nothing on the leg's clock (flushDeadline reads it, standing still), so a loaded machine's real write never spends the tick's one bound
-// (the release before: each tick's landing a real write against the real 200 ms bound, retried up to 20 ticks)
-const freeOnLegClock = (W, f0, count = () => { }) => { W.flushDeadline = (b = 200) => b; W.flushSync = (files, o = {}) => { count(); return f0(files, ownEnd(o)); }; };
 /** a wait ON THE FACT the leg judges, its expiry a NAMED harness line (r4340 law 1) */
 const waitFor = async (pred, ms, what) => { const t0 = Date.now(); while (!pred()) { if (Date.now() - t0 > ms) throw new Error(`the harness waited ${ms} ms for ${what} — it never came`); await sleep(10); } };
-const LAND_CHECK = "    if (!landRecord(`the continue of ${id}`, { tick })) { back(); save(); return null; }";
+const LAND_CHECK = "    const out = landRecordThen(`the continue of ${id}`, { tick }, (landed) => {";   // r11645: the record's landing, on the writer's reply road
 // 主开发 r5135 law 1: A CONTROL IS JUDGED ON THE FACT THAT ITS PLANT WAS IN FORCE. Each red copy carries its WITNESS — the planted site
 // marks itself when the product reaches it (MARK, counted here; the copy a CHILD runs appends its mark to a file — KMARK); a placed
 // hold or refusal is witnessed by the stand-in thread that applied it (SAND.applied). A plant never read in the window is a NAMED
@@ -102,11 +98,12 @@ console.log('K. a REAL KILL inside the first continue\'s delivery, then a fresh 
     const armAfterKill = armOnDisk(d);
     const fresh = world(AR, d, mkW());
     const again = hush(() => fresh.ar.tick(resets + AR.GRACE_MS + 120000));
+    await fresh.ar.whenSettled();   // r11645: its continue follows its record's landing
     return { armedBefore, signal: r && r.signal, out: String((r && r.stdout) || '').trim().slice(0, 160), err: String((r && r.stderr) || '').trim().slice(-240), armAfterKill, again, sentAgain: fresh.sent.length };
   };
   const k = await killRun(path.join(REPO, 'src/server/auto-resume.js'));
   ok(k.armedBefore === true && k.signal === 'SIGKILL' && k.armAfterKill === false && k.again === 0 && k.sentAgain === 0, 'K1 a KILL inside the first continue\'s delivery: the record was on disk before it (the arm off), so the fresh start continues nothing more — at most once', k);
-  const queued = MUT.write('src/server/auto-resume.js', anchored(ARSRC, LAND_CHECK, '    save();' + KMARK, 'record only queued'), 'record-queued');
+  const queued = MUT.write('src/server/auto-resume.js', anchored(ARSRC, LAND_CHECK, '    save();' + KMARK + '\n    const out = ((w0, o0, f) => { f(true); return true; })(`the continue of ${id}`, { tick }, (landed) => {', 'record only queued'), 'record-queued');
   try { fs.unlinkSync(KMARK_FILE); } catch { }
   const kx = await killRun(queued);
   const kxRead = (() => { try { return fs.readFileSync(KMARK_FILE, 'utf8').split(' ').filter(Boolean).length; } catch { return 0; } })();
@@ -121,6 +118,7 @@ console.log('K. a REAL KILL inside the first continue\'s delivery, then a fresh 
     const r = spawnSync(process.execPath, [KILL, path.join(REPO, 'src/server/auto-resume.js'), d, SAND.path, String(resets), 'before'], { encoding: 'utf8', timeout: 30000 });
     const armAfterKill = armOnDisk(d), fresh = world(AR, d, mkW());
     const again = hush(() => fresh.ar.tick(resets + AR.GRACE_MS + 120000));
+    await fresh.ar.whenSettled();   // r11645: its continue follows its record's landing
     return { signal: r.signal, armAfterKill, again, sentAgain: fresh.sent.length };
   })();
   ok(kb.signal === 'SIGKILL' && kb.armAfterKill === true && kb.again === 1 && kb.sentAgain === 1, 'K2 a kill placed BEFORE the landing: the arm is still on disk, so after the restart the conversation is continued ONCE', kb);
@@ -128,7 +126,7 @@ console.log('K. a REAL KILL inside the first continue\'s delivery, then a fresh 
 
 console.log('L. a record that cannot land: nothing is delivered, the arm stands');
 {
-  const landRun = (Mod) => {
+  const landRun = async (Mod) => {
     const d = dirOf('l'), W = mkW({ durableMs: 300 }), auth = [], rel = [];
     const sessions = new Map([['s1', sess()]]), sent = [];
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
@@ -140,43 +138,46 @@ console.log('L. a record that cannot land: nothing is delivered, the arm stands'
     W.flushSync([fileOf(d)]);
     SAND.failOn('auto-resume.json', true);
     let first = null;
-    try { first = hush(() => w.ar.tick(resets + AR.GRACE_MS + 1)); } finally { SAND.failOn('auto-resume.json', false); }
+    try { first = hush(() => w.ar.tick(resets + AR.GRACE_MS + 1)); await w.ar.whenSettled(); } finally { SAND.failOn('auto-resume.json', false); }   // r11645: its record's answer, then the storage well
     const sentWhileRefused = w.sent.length, armedWhileRefused = hush(() => w.ar.statusFor('s1')).armed === true;
     const second = hush(() => w.ar.tick(resets + AR.GRACE_MS + 2000));
+    await w.ar.whenSettled();
     return { first, sentWhileRefused, armedWhileRefused, second, sent: w.sent.length, armOnDisk: armOnDisk(d), auth: auth.length, released: rel.length, releasedOnce: rel.length === 1 && rel[0] === auth[0] };
   };
-  const l = landRun(AR);
+  const l = await landRun(AR);
   ok(l.auth === 2 && l.releasedOnce, 'L2 the refused landing\'s spend hold is given back EXACTLY once (the second, delivered, is charged)', l);
-  ok(l.first === 0 && l.sentWhileRefused === 0 && l.armedWhileRefused && l.second === 1 && l.sent === 1 && l.armOnDisk === false, 'L1 a continue whose record cannot land is NOT delivered (the arm stands); with the disk answering the next tick continues it once, its record on disk', l);
-  const AMun = MUT.load('src/server/auto-resume.js', anchored(ARSRC, "    const landed = !!r && !r.deferred && Array.isArray(r.written) && r.written.includes('auto-resume.write') && !(r.left || []).some((x) => x && x.file === file);", '    const landed = true;' + MARK('L'), 'landing unchecked'), 'landing-unchecked');
+  ok(l.first === 1 && l.sentWhileRefused === 0 && l.armedWhileRefused && l.second === 1 && l.sent === 1 && l.armOnDisk === false, 'L1 a continue whose record cannot land is NOT delivered (the arm stands); with the disk answering the next tick continues it once, its record on disk', l);
+  const AMun = MUT.load('src/server/auto-resume.js', anchored(ARSRC, "      if (!landed) { if (flying.get(id) === token) { flying.delete(id); back(); save(); } then(null); return; }\n", '     ' + MARK('L') + '\n', 'a landing not checked'), 'landing-unchecked');   // r11645: the reply road's no, planted away
   plantWindow();
-  const lx = landRun(AMun), lxW = { read: plantRead('L'), fail: applied('fail') };
+  const lx = await landRun(AMun), lxW = { read: plantRead('L'), fail: applied('fail') };
   redIf(lxW.read > 0 && lxW.fail > 0, `the copy's unchecked landing read ${lxW.read} time(s), the placed refusal applied ${lxW.fail} time(s)`, lx.sentWhileRefused === 1, 'RED CONTROL (a landing that is not checked): the continue goes out while its record is not on disk — red', lx);
 }
 
 console.log('D. a delivery that fails: the arm and the breaker are put back');
 {
-  const failRun = (Mod) => {
+  const failRun = async (Mod) => {
     const d = dirOf('d'); let tries = 0;
     const w = world(Mod, d, mkW(), () => (++tries > 1));   // the first delivery fails, the next succeeds
     const resets = Date.now() + 60000;
     hush(() => w.ar.armIfEnabled('s1', w.sessions.get('s1'), resets, '5h limit'));
     const first = hush(() => w.ar.tick(resets + AR.GRACE_MS + 1));
+    await w.ar.whenSettled();   // r11645: the delivery follows its record's landing
     const armedAfterFail = hush(() => w.ar.statusFor('s1')).armed === true;
     const second = hush(() => w.ar.tick(resets + AR.GRACE_MS + 2000));
+    await w.ar.whenSettled();
     return { first, armedAfterFail, second, sent: w.sent.length, tries };
   };
-  const dd = failRun(AR);
-  ok(dd.first === 0 && dd.armedAfterFail && dd.second === 1 && dd.sent === 1, 'D1 a delivery that fails puts the arm and the breaker back: the next tick continues it once', dd);
-  const AMnb = MUT.load('src/server/auto-resume.js', anchored(ARSRC, '      if (!ok) { putBack(); log(', '      if (!ok) {' + MARK('D') + ' log(', 'no put-back'), 'no-put-back');
+  const dd = await failRun(AR);
+  ok(dd.first === 1 && dd.armedAfterFail && dd.second === 1 && dd.sent === 1, 'D1 a delivery that fails puts the arm and the breaker back: the next tick continues it once', dd);
+  const AMnb = MUT.load('src/server/auto-resume.js', anchored(ARSRC, "could not deliver the continue prompt (will retry)`); giveBack(); putBack(() => close(false)); return; }", "could not deliver the continue prompt (will retry)`); giveBack();" + MARK('D') + " close(false); return; }", 'no put-back'), 'no-put-back');
   plantWindow();
-  const dx = failRun(AMnb), dxW = plantRead('D');
+  const dx = await failRun(AMnb), dxW = plantRead('D');
   redIf(dxW > 0, `the copy's failed-delivery branch without its put-back read ${dxW} time(s)`, dx.sent === 0 && !dx.armedAfterFail, 'RED CONTROL (no put-back after a failed delivery): the conversation is never continued — red', dx);
 }
 
 console.log('D2. F2 (主开发 r4551): the put-back is ON DISK, or said');
 {
-  const putRun = (Mod) => {
+  const putRun = async (Mod) => {
     const d = dirOf('d2'), logs = [], sessions = new Map([['s1', sess()]]);
     let tries = 0;
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
@@ -184,23 +185,23 @@ console.log('D2. F2 (主开发 r4551): the put-back is ON DISK, or said');
     const resets = Date.now() + 60000;
     hush(() => ar.armIfEnabled('s1', sessions.get('s1'), resets, '5h limit'));
     SAND.hold('auto-resume.json', 300);   // every write waits 300 ms on the thread: a queued put-back is NOT on disk when the call returns
-    let first = null;
-    try { first = hush(() => ar.tick(resets + AR.GRACE_MS + 1)); } finally { SAND.unhold('auto-resume.json'); }
-    return { first, armOnDiskAtReturn: armOnDisk(d), said: logs.filter((l) => /had the wait put back in memory only/.test(l)).length };
+    let first = null, armOnDiskAtSettle = null;
+    try { first = hush(() => ar.tick(resets + AR.GRACE_MS + 1)); await ar.whenSettled(); armOnDiskAtSettle = armOnDisk(d); } finally { SAND.unhold('auto-resume.json'); }   // r11645 law 4: read when its firing mark comes down
+    return { first, armOnDiskAtSettle, said: logs.filter((l) => /had the wait put back in memory only/.test(l)).length };
   };
-  const d2 = putRun(AR);
-  ok(d2.first === 0 && d2.armOnDiskAtReturn === true && d2.said === 0, 'D2 a delivery that fails after a good landing: the arm and the breaker are put back ON DISK when the call returns (nothing to say)', d2);
-  const AMq = MUT.load('src/server/auto-resume.js', anchored(ARSRC, "      if (landRecord(`the wait of ${id} put back`, { tick })) return;\n", '     ' + MARK('D2') + '\n', 'put-back only queued'), 'put-back-queued');
+  const d2 = await putRun(AR);
+  ok(d2.first === 1 && d2.armOnDiskAtSettle === true && d2.said === 0, 'D2 a delivery that fails after a good landing: the arm and the breaker are put back ON DISK before the conversation\'s firing mark comes down (主开发 r11645 law 4 — nothing to say)', d2);
+  const AMq = MUT.load('src/server/auto-resume.js', anchored(ARSRC, "landRecordThen(`the wait of ${id} put back`, { tick }, (ok) => { if (!ok) said(); finish(); });", "landRecordThen(`the wait of ${id} put back`, { tick }, (ok) => { if (!ok) said(); });" + MARK('D2') + " finish();", 'put-back only queued'), 'put-back-queued');   // r11645: the mark comes down before the put-back lands
   plantWindow();
-  const d2x = putRun(AMq), d2xW = { read: plantRead('D2'), hold: applied('hold') };
-  redIf(d2xW.read > 0 && d2xW.hold > 0, `the copy's site of the removed put-back landing read ${d2xW.read} time(s), the placed hold applied ${d2xW.hold} time(s)`, d2x.armOnDiskAtReturn === false, 'RED CONTROL (the put-back only queued): the call returns while the file still has the arm off — red', d2x);
+  const d2x = await putRun(AMq), d2xW = { read: plantRead('D2'), hold: applied('hold') };
+  redIf(d2xW.read > 0 && d2xW.hold > 0, `the copy's site of the removed put-back landing read ${d2xW.read} time(s), the placed hold applied ${d2xW.hold} time(s)`, d2x.armOnDiskAtSettle === false, 'RED CONTROL (the put-back only queued): the call returns while the file still has the arm off — red', d2x);
   // D3: the put-back cannot land (the storage starts refusing at the failed delivery): ONE journal line, a count and a code, no account
   const d = dirOf('d3'), logs = [], sessions = new Map([['s1', sess()]]);
   const ar = hush(() => AR.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
     sendToSession: () => { SAND.failOn('auto-resume.json', true); return false; }, notify: () => { }, broadcast: () => { }, storeWriter: mkW({ durableMs: 300 }), log: (l) => logs.push(String(l)) }));
   const resets = Date.now() + 60000;
   hush(() => ar.armIfEnabled('s1', sessions.get('s1'), resets, '5h limit'));
-  try { hush(() => ar.tick(resets + AR.GRACE_MS + 1)); } finally { SAND.failOn('auto-resume.json', false); }
+  try { hush(() => ar.tick(resets + AR.GRACE_MS + 1)); await ar.whenSettled(); } finally { SAND.failOn('auto-resume.json', false); }   // r11645: the put-back's answer before the storage is well again
   const said = logs.filter((l) => /^\[auto-resume\] 1 continue not delivered had the wait put back in memory only \(not-durable\)/.test(l));
   ok(said.length === 1 && !/acct|account/i.test(said[0]) && hush(() => ar.statusFor('s1')).armed === true, 'D3 a put-back that cannot land is said ONCE in the journal, a count and a code (not-durable), no account — the arm stands in memory', { said, armed: ar.statusFor('s1').armed });
 }
@@ -209,7 +210,7 @@ console.log('M. F1 (主开发 r4551): at most ONE bounded wait a tick');
 {
   const stallRun = async (Mod) => {
     plantWindow(); const d = dirOf('m'), W = mkW({ graceMs: 600 });   // its bound: a third of the grace, 200 ms
-    let flushes = 0; const f0 = W.flushSync; W.flushSync = (...a) => { flushes++; return f0(...a); };
+    let flushes = 0; const f0 = W.flushSync, d0 = W.durable; W.durable = (...a) => { flushes++; return d0(...a); };   // r11645: a record's landing is asked on the reply road (durable)
     const auth = [], rel = [], sent = [], logs = [];
     const sessions = new Map(['m1', 'm2', 'm3'].map((k) => [k, sess()]));
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
@@ -218,45 +219,47 @@ console.log('M. F1 (主开发 r4551): at most ONE bounded wait a tick');
     const resets = Date.now() + 60000;
     for (const k of sessions.keys()) hush(() => ar.armIfEnabled(k, sessions.get(k), resets, '5h limit'));
     f0([fileOf(d)]); await setupLanded(W, fileOf(d)); flushes = 0;   // r6087: the setup's write landed
-    SAND.hold('auto-resume.json', 700);   // PLACED: the writer's thread holds its write 0.7 s, past the 200 ms bound
+    SAND.holdUntil('auto-resume.json');   // PLACED: the writer's thread holds its write until the leg lifts it (a fact, never a clock — r10680), past the 200 ms bound
     const n1 = hush(() => ar.tick(resets + AR.GRACE_MS + 1));
-    const t1 = { n: n1, flushes: flushes, sent: sent.length, auth: auth.length, released: rel.length, onceEach: rel.length === auth.length && new Set(rel).size === rel.length, plants: Object.fromEntries(PLANTS), held: applied('hold') };
+    await ar.whenSettled();   // r11645: the tick's records are out together; their answers come at the bound
+    const askedBefore = flushes; hush(() => ar.fireNow('m1', 'a pool move')); const afterRefusal = flushes - askedBefore; await ar.whenSettled();   // F1: refused at once until the next tick
+    const t1 = { n: n1, afterRefusal, flushes: askedBefore, sent: sent.length, auth: auth.length, released: rel.length, onceEach: rel.length === auth.length && new Set(rel).size === rel.length, plants: Object.fromEntries(PLANTS), held: applied('hold') };
     flushes = 0;
+    const heldBefore2 = applied('hold');
     const n2 = hush(() => ar.tick(resets + AR.GRACE_MS + 2));   // the next tick: the stalled job is still the lane's
-    const t2 = { n: n2, flushes: flushes, sent: sent.length, plants: Object.fromEntries(PLANTS), said: logs.filter((l) => /could not be written to auto-resume\.json — nothing was sent \(tried again later\)/.test(l)).length };
+    await ar.whenSettled();
+    const t2 = { n: n2, flushes: flushes, asked: applied('hold') - heldBefore2, sent: sent.length, plants: Object.fromEntries(PLANTS), said: logs.filter((l) => /could not be written to auto-resume\.json — nothing was sent \(tried again later\)/.test(l)).length };
     const snap = () => JSON.stringify({ s: W.stats().map(({ oldestAgeMs, maxAgeMs, ...x }) => x), p: W.pending(fileOf(d)), w: W.waits() });
     const before = snap(); for (let q = 0; q < 100; q++) W.laneHeld(fileOf(d));
     const readsOnly = snap() === before;
     SAND.unhold('auto-resume.json');
     await waitFor(() => !W.laneHeld(fileOf(d)) && !W.stats().some((x) => x.file === fileOf(d) && x.inflight), 10000, 'the stalled write to settle');
-    freeOnLegClock(W, f0, () => { flushes++; }); flushes = 0;   // r8102: the writer free again, judged on the leg's clock
+    W.flushDeadline = (b = 200) => b; W.durable = (f, o = {}) => { flushes++; return d0(f, { ...o, timeoutMs: 60000 }); }; flushes = 0;   // r8102: the writer free again, judged on the leg's clock (each landing waits for its own end)
     const n3 = hush(() => ar.tick(resets + AR.GRACE_MS + 3)), f3 = flushes;
+    await ar.whenSettled();
     return { t1, t2, n3, f3, plants3: Object.fromEntries(PLANTS), sent: sent.length, once: new Set(sent).size === sent.length, readsOnly };
   };
   const m = await stallRun(AR);
-  ok(m.t1.n === 0 && m.t1.flushes === 1 && m.t1.sent === 0 && m.t1.auth === 3 && m.t1.onceEach, 'M1 three due arms and a stalled writer: ONE bounded wait in the tick (one flush asked), nothing delivered, each spend hold given back once', m);
-  ok(m.t2.n === 0 && m.t2.flushes === 0, 'N1 the next tick while the writer still reports that lane held: refused at once — no flush asked, no wait', m.t2);
+  ok(m.t1.n === 3 && m.t1.flushes === 3 && m.t1.afterRefusal === 0 && m.t1.sent === 0 && m.t1.auth === 4 && m.t1.onceEach && m.t1.held === 1, 'M1 three due arms and a stalled writer: the tick\'s three records out TOGETHER, their waits inside ONE bound, the loop never waiting (主开发 r11652: the tick spends at most one bound in all with its landings out); the disk asked once (one write held); nothing delivered, each spend hold given back once (four: the tick\'s three and the pool move\'s); a continue asked after the refusal and before the next tick is refused at once (F1)', m);
+  ok(m.t2.sent === 0 && m.t2.asked === 0, 'N1 the next tick while the stalled write is still the lane\'s: its records go out again (the loop never waits), the disk is asked NOTHING new (no second write while the stalled one holds the lane), nothing delivered', m.t2);
   ok(m.n3 === 3 && m.f3 === 3 && m.sent === 3 && m.once, 'M2 the writer free again (r8102: on the leg\'s clock, each landing waiting for its own end): the next tick continues all three, each once — three landings asked', m);
   if (STALLS) {   // r8228: M2's red-control run lives in the heavy twin (test-auto-resume-record-stalls); the fast row keeps the law's own leg
     // r8152 (1): M2's RED — the tick's refusal never ended (its per-tick reset removed): the writer free again, the next tick still refuses
     const m2x = await stallRun(MUT.load('src/server/auto-resume.js', anchored(ARSRC, "    landingRefused = false;   // F1: each tick may wait once on a landing\n", '   ' + MARK('M2') + '\n', 'the tick\'s refusal never ended'), 'refusal-never-ends'));
     redIf((m2x.plants3.M2 || 0) >= 3 && m2x.t1.held > 0, `the copy's site of the removed per-tick reset read ${m2x.plants3.M2 || 0} time(s) over the three ticks, the placed stall applied ${m2x.t1.held} time(s)`, m2x.n3 === 0 && m2x.sent === 0, 'RED CONTROL (the tick\'s refusal never ended — its per-tick reset removed): the writer free again, the next tick still refuses every due arm — nothing continued', m2x);
   }
-  ok(m.t2.said === 1, 'N3 the stall is said ONCE in the journal — by the landing that waited; the tick\'s other refusals and the next tick\'s (the lane still held) waited on nothing and say nothing again (r5209)', m.t2);
+  ok(m.t2.said === 2, 'N3 the stall is said ONCE A TICK in the journal — by the tick\'s first landing refused; the tick\'s other landings, out with it, say nothing again (r5209, 主开发 r11652)', m.t2);
   ok(m.readsOnly === true, 'N2 laneHeld only READS: asked a hundred times while the lane is held, the writer\'s state is the same as before (no store, no lane, no wait changed)', m.readsOnly);
   if (STALLS) {   // r8228: M's red-control run lives in the heavy twin (test-auto-resume-record-stalls); the fast row keeps the law's own leg
-    const both = anchored(anchored(anchored(anchored(ARSRC, "    if (tick && !(budget > 0)) { lastRefusal = 'tick-bound'; return false; }", '', 'no tick bound (r6130: a third guard; the release had none)'), '...(budget != null ? { budgetMs: budget } : {})', '', 'the flush without the budget'), '    if (landingRefused) return false;\n', '   ' + MARK('M') + '\n', 'no per-tick refusal'), "    if (!laneCut && typeof W.laneHeld === 'function' && W.laneHeld(file)) { landingRefused = true; refusedWhy = lastRefusal = 'lane-held'; return false; }   // F1: the writer already reports that lane held — refused at once, without the wait\n", '', 'no lane question');
+    const both = anchored(anchored(anchored(anchored(ARSRC, "    if (tick && !(budget > 0)) { lastRefusal = 'tick-bound'; return false; }   // r6226: this tick's landings spent a whole bound — refused at once\n", '', 'no tick bound (r6130: a third guard; the release had none)'), "...(Number.isFinite(bound) && bound > 0 ? { timeoutMs: bound } : {}), ", '', 'the landing without the budget'), "    if (landingRefused) return false;\n    const W = writer();\n    const budget = tick ? tick.bound - tick.held : null;\n", "   " + MARK('M') + "\n    const W = writer();\n    const budget = tick ? tick.bound - tick.held : null;\n", 'no per-tick refusal'), "    if (!laneCut && typeof W.laneHeld === 'function' && W.laneHeld(file)) { landingRefused = true; refusedWhy = lastRefusal = 'lane-held'; return false; }   // F1\n", '', 'no lane question');   // r11645: the reply road's own guards (landRecordThen)
     const mx = await stallRun(MUT.load('src/server/auto-resume.js', both, 'f1-off'));
-    redIf((mx.t1.plants.M || 0) >= 3 && mx.t1.held > 0, `the copy's site of the removed per-tick refusal read ${mx.t1.plants.M || 0} time(s) in the tick, the placed stall applied ${mx.t1.held} time(s)`, mx.t1.flushes === 3, 'RED CONTROL (F1\'s two guards removed): the tick waits once a due arm — three waits in a row — red', mx.t1);
-    const lq = anchored(ARSRC, "    if (!laneCut && typeof W.laneHeld === 'function' && W.laneHeld(file)) { landingRefused = true; refusedWhy = lastRefusal = 'lane-held'; return false; }   // F1: the writer already reports that lane held — refused at once, without the wait\n", '   ' + MARK('N') + '\n', 'no lane question');
-    const nx = await stallRun(MUT.load('src/server/auto-resume.js', lq, 'lane-question-off'));
-    redIf((nx.t2.plants.N || 0) - (nx.t1.plants.N || 0) > 0 && nx.t1.held > 0, `the copy's site of the removed lane question read ${(nx.t2.plants.N || 0) - (nx.t1.plants.N || 0)} time(s) in the next tick, the placed stall applied ${nx.t1.held} time(s)`, nx.t2.flushes === 1, 'RED CONTROL (laneHeld\'s question removed): the next tick waits its bound again on the same stalled job — red', nx.t2);
+    redIf((mx.t1.plants.M || 0) >= 3 && mx.t1.held > 0, `the copy's site of the removed per-tick refusal read ${mx.t1.plants.M || 0} time(s) in the tick, the placed stall applied ${mx.t1.held} time(s)`, mx.t1.afterRefusal === 1, 'RED CONTROL (F1\'s guards removed, on the reply road): a continue asked after the tick\'s refusal and before the next tick asks the stalled disk again (another landing out) — red', mx.t1);
   }
 }
 
 console.log('M3. the per-tick refusal ends at the next tick\'s start — a fact of the tick, never a clock of its own');
 {
-  const d = dirOf('m3'), W = mkW({ durableMs: 300 }); let flushes = 0; const f0 = W.flushSync; W.flushSync = (...a) => { flushes++; return f0(...a); };
+  const d = dirOf('m3'), W = mkW({ durableMs: 300 }); let flushes = 0; const f0 = W.flushSync, d0 = W.durable; W.durable = (...a) => { flushes++; return d0(...a); };   // r11645: a record's landing is asked on the reply road
   const sessions = new Map([['p1', sess()], ['p2', sess()]]), sent = [];
   const ar = hush(() => AR.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
     sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W }));
@@ -264,13 +267,14 @@ console.log('M3. the per-tick refusal ends at the next tick\'s start — a fact 
   hush(() => ar.armIfEnabled('p1', sessions.get('p1'), resets, '5h limit'));
   f0([fileOf(d)]); await setupLanded(W, fileOf(d)); flushes = 0;   // r6087: the setup's write landed
   SAND.failOn('auto-resume.json', true);   // PLACED: the write fails at once (no stall)
-  let first = null; try { first = hush(() => ar.tick(resets + AR.GRACE_MS + 1)); } finally { SAND.failOn('auto-resume.json', false); }
+  let first = null; try { first = hush(() => ar.tick(resets + AR.GRACE_MS + 1)); await ar.whenSettled(); } finally { SAND.failOn('auto-resume.json', false); }   // r11645: its record's answer (failed), then the storage well
   const f1 = flushes;
   // the writer answers again — but no tick has started: a continue asked outside the tick (a pool move's fireNow) is still refused at once
   hush(() => ar.armIfEnabled('p2', sessions.get('p2'), Date.now() + 3600e3, '5h limit'));
   const moved = hush(() => ar.fireNow('p2', 'a pool move')), f2 = flushes;
   const next = hush(() => ar.tick(resets + AR.GRACE_MS + 2)), f3 = flushes;   // the next tick's start ends it
-  ok(first === 0 && f1 === 1 && moved === false && f2 === 1 && next === 1 && f3 === 2 && sent.join() === 'p1', 'M3 after a refused landing the writer answers again, yet a continue asked before the next tick starts is refused at once (no flush); the next tick\'s start ends the refusal and its continue goes', { first, f1, moved, f2, next, f3, sent });
+  await ar.whenSettled();
+  ok(first === 1 && f1 === 1 && moved === false && f2 === 1 && next === 1 && f3 === 2 && sent.join() === 'p1', 'M3 after a refused landing the writer answers again, yet a continue asked before the next tick starts is refused at once (no flush); the next tick\'s start ends the refusal and its continue goes', { first, f1, moved, f2, next, f3, sent });
 }
 
 console.log('B. the bulk resume\'s site: a record that cannot land');
@@ -279,7 +283,7 @@ console.log('B. the bulk resume\'s site: a record that cannot land');
     const d = dirOf('b'), rel = [], sent = [], taken = [];
     const stoppedRow = (name) => ({ backend: 'claude', mode: 'chat', pty: {}, name, _slot: 'A', _stoppedBy: { kind: 'quota', at: Date.now() - 60000, resetsAt: Date.now() - 1000 } });
     const rows = new Map([['b', stoppedRow('B1')], ...(two ? [['c', stoppedRow('C1')]] : [])]);
-    const W = mkW({ durableMs: 300 }); let flushes = 0; const f0 = W.flushSync; W.flushSync = (...a) => { flushes++; return f0(...a); };
+    const W = mkW({ durableMs: 300 }); let flushes = 0; const d0 = W.durable; W.durable = (...a) => { flushes++; return d0(...a); };   // r11645: the bulk's record is asked on the reply road
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: rows, serverSetting: () => false, sendToSession: (id) => { sent.push(id); return true; }, storeWriter: W,
       fireIdentity: (id, s2) => ({ key: s2._slot, name: s2._slot }),
       authorizeSpendBatch: (items) => { const holds = items.map((x) => ({ sessionId: x.id, identity: x.identity, hold: 'h' + (taken.push(null)) })); taken.splice(taken.length - holds.length, holds.length, ...holds.map((x) => x.hold)); return { ok: true, holds }; },   // every hold its own name (the row re-asks the gate: a new hold)
@@ -310,84 +314,50 @@ console.log('B. the bulk resume\'s site: a record that cannot land');
   redIf(bxW.read > 0 && bxW.fail > 0, `the copy's site of the removed bulk check read ${bxW.read} time(s), the placed refusal applied ${bxW.fail} time(s)`, bx.sent === 1, 'RED CONTROL (the bulk site\'s refused landing not checked): the continue goes out with no record on disk — red', bx);
 }
 
-console.log('M4. r4812 M1: the stalled job is the FILE\'s OWN write, already in flight before the tick — the next tick waits no more');
+console.log('M4. r4812 M1: a write given up on IN FLIGHT marks its lane held — the stamp\'s sync wait (主开发 r11645: the stamp keeps that road) gives up on the file\'s own write; every later landing of the lane is refused at once until THAT job settles — the record\'s landing asks the lane first');
 {
-  const inflightRun = async (Mod) => {
-    const d = dirOf('m4'), W = mkW({ graceMs: 600 });   // its bound: 200 ms
-    let flushes = 0; const f0 = W.flushSync; W.flushSync = (...a) => { flushes++; return f0(...a); };
+  const heldLaneRun = async (Mod, SWm = SW) => {
+    plantWindow(); const d = dirOf('m4'), W = SWm.create({ log: quiet, workerPath: SAND.path, durableMs: 1500, graceMs: 600 }); lives.push(W);   // its bound: 200 ms
+    let flushes = 0, asks = 0; const f0 = W.flushSync, d0 = W.durable;
+    W.flushSync = (...a) => { flushes++; return f0(...a); }; W.durable = (...a) => { asks++; return d0(...a); };
     const sessions = new Map([['q1', sess()], ['q2', sess()]]), sent = [];
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
       sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W }));
     const resets = Date.now() + 60000;
     hush(() => ar.armIfEnabled('q1', sessions.get('q1'), resets, '5h limit'));
     f0([fileOf(d)]); await setupLanded(W, fileOf(d)); flushes = 0;   // r6087: the setup's write landed
-    SAND.hold('auto-resume.json', 700);   // PLACED: the thread holds the file's next write 0.7 s
+    SAND.holdUntil('auto-resume.json');   // PLACED: the thread holds the file's next write until the leg lifts it (a fact — r10680)
     hush(() => ar.armIfEnabled('q2', sessions.get('q2'), Date.now() + 3600e3, '5h limit'));   // a save: the file's OWN async write …
-    W.durable(fileOf(d)).catch(() => { });                                                     // … posted at once
+    d0(fileOf(d)).catch(() => { }); asks = 0;                                                    // … posted at once
     await waitFor(() => W.stats().some((x) => x.file === fileOf(d) && x.inflight), 5000, 'the file\'s own write to be in flight');
-    const n1 = hush(() => ar.tick(resets + AR.GRACE_MS + 1)), f1 = flushes;   // its landing gives up on THAT job (the bound)
-    const n2 = hush(() => ar.tick(resets + AR.GRACE_MS + 2)), f2 = flushes - f1;   // the job still in flight: refused at once
+    const s1 = hush(() => ar.askUnpressedRead('k1')), f1 = flushes;          // the stamp's sync wait gives up on THAT job (the bound)
+    // a tick with nothing due ends F1's one refused wait (it is a tick's), so the next stamp is judged by the LANE alone — without it F1
+    // refused it in the red copy too and M4's red control could not bite (the kit's heavy read at 77ec24c6e, 77ec24c6e-20261213191316-box)
+    hush(() => ar.tick(resets - 3600e3));   // an hour early: before every arm's six-minute lead (WF_LEAD_MS) — nothing due, nothing read
+    const s2 = hush(() => ar.askUnpressedRead('k2')), f2 = flushes - f1;     // the job still in flight: the lane held — refused at once
+    const n = hush(() => ar.tick(resets + AR.GRACE_MS + 1)), a1 = asks;       // the tick's record: the lane held — refused at once, no landing asked
+    await ar.whenSettled();
     SAND.unhold('auto-resume.json');
     await waitFor(() => !W.laneHeld(fileOf(d)) && !W.stats().some((x) => x.file === fileOf(d) && x.inflight), 10000, 'the stalled write to settle');
-    freeOnLegClock(W, f0, () => { flushes++; });   // r8102: settled, the writer free again on the leg's clock
-    const n3 = hush(() => ar.tick(resets + AR.GRACE_MS + 3));
-    return { n1, f1, n2, f2, n3, sent: sent.join() };
+    W.flushDeadline = (b = 200) => b; W.durable = (f, o = {}) => d0(f, { ...o, timeoutMs: 60000 });   // r8102: the writer free again, on the leg's clock
+    const n3 = hush(() => ar.tick(resets + AR.GRACE_MS + 2));
+    await ar.whenSettled();
+    return { s1: s1 && s1.ok, f1, s2: s2 && s2.ok, f2, n, a1, n3, sent: sent.join(), read: { M4: plantRead('M4'), N: plantRead('N') }, held: applied('hold') };
   };
-  const m4 = await inflightRun(AR);
-  ok(m4.n1 === 0 && m4.f1 === 1 && m4.n2 === 0 && m4.f2 === 0 && m4.n3 === 1 && m4.sent === 'q1', 'M4 the file\'s own write in flight when the tick comes: ONE wait, then every later landing is refused at once until THAT job settles (no flush asked); settled, the next tick (r8102: on the leg\'s clock) continues it once', m4);
-  if (STALLS) {   // r8228: M4's red-control run lives in the heavy twin (test-auto-resume-record-stalls); the fast row keeps the law's own leg
+  const m4 = await heldLaneRun(AR);
+  ok(m4.s1 === false && m4.f1 === 1 && m4.s2 === false && m4.f2 === 0 && m4.n === 0 && m4.a1 === 0 && m4.n3 === 1 && m4.sent === 'q1', 'M4 the file\'s own write in flight: the stamp\'s sync wait gives up on it ONCE (its bound), and the lane is held — the next stamp and the tick\'s record are refused at once (no flush, no landing asked, nothing delivered) until THAT job settles; settled, the next tick continues it once', m4);
+  if (STALLS) {   // r8228: M4's red-control runs live in the heavy twin (test-auto-resume-record-stalls); the fast row keeps the law's own leg
     const SWSRC = fs.readFileSync(path.join(REPO, 'src/store-writer.js'), 'utf8');
     const SWx = MUT.write('src/store-writer.js', anchored(SWSRC, '{ held.add(l); l.heldBy = l.inflight; const s0 = stores.get(busy.name);', '{ held.add(l);' + MARK('M4') + ' const s0 = stores.get(busy.name);', 'in-flight job not marked'), 'inflight-unmarked');   // stale-pins: kept (the red copy plants the pre-cure form on purpose)
     const SWm = require(SWx);
-    const redRun = async () => {   // the same scene over a writer made from the copy (the tip before this cure)
-      plantWindow(); const d = dirOf('m4x'), W = SWm.create({ log: quiet, workerPath: SAND.path, durableMs: 1500, graceMs: 600 }); lives.push(W);
-      let flushes = 0; const f0 = W.flushSync; W.flushSync = (...a) => { flushes++; return f0(...a); };
-      const sessions = new Map([['q1', sess()], ['q2', sess()]]);
-      const ar = hush(() => AR.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined), sendToSession: () => true, notify: () => { }, broadcast: () => { }, storeWriter: W }));
-      const resets = Date.now() + 60000;
-      hush(() => ar.armIfEnabled('q1', sessions.get('q1'), resets, '5h limit'));
-      f0([fileOf(d)]); await setupLanded(W, fileOf(d)); flushes = 0;   // r6087: the setup's write landed
-      SAND.hold('auto-resume.json', 700);
-      hush(() => ar.armIfEnabled('q2', sessions.get('q2'), Date.now() + 3600e3, '5h limit')); W.durable(fileOf(d)).catch(() => { });
-      await waitFor(() => W.stats().some((x) => x.file === fileOf(d) && x.inflight), 5000, 'the file\'s own write to be in flight (red)');
-      hush(() => ar.tick(resets + AR.GRACE_MS + 1)); const f1 = flushes;
-      hush(() => ar.tick(resets + AR.GRACE_MS + 2)); const f2 = flushes - f1;
-      SAND.unhold('auto-resume.json');
-      await waitFor(() => !W.stats().some((x) => x.file === fileOf(d) && x.inflight), 10000, 'the stalled write to settle (red)');
-      return { f1, f2, read: plantRead('M4'), held: applied('hold') };
-    };
-    const m4x = await redRun();
-    redIf(m4x.read > 0 && m4x.held > 0, `the writer copy's unmarked give-up read ${m4x.read} time(s), the placed hold applied ${m4x.held} time(s)`, m4x.f2 === 1, 'RED CONTROL (the in-flight job given up on not marked held — this unit\'s tip): the next tick waits its bound again — red', m4x);
+    const m4x = await heldLaneRun(AR, SWm);
+    redIf(m4x.read.M4 > 0 && m4x.held > 0, `the writer copy's unmarked give-up read ${m4x.read.M4} time(s), the placed hold applied ${m4x.held} time(s)`, m4x.f2 === 1, 'RED CONTROL (the in-flight job given up on not marked held — the tip before r4812): the next stamp waits again (a second flush)', m4x);
+    // r11645: the RECORD's own lane question (landRecordThen) removed — on a held lane its landing is asked anyway
+    const lq = MUT.load('src/server/auto-resume.js', anchored(ARSRC, "    if (!laneCut && typeof W.laneHeld === 'function' && W.laneHeld(file)) { landingRefused = true; refusedWhy = lastRefusal = 'lane-held'; return false; }   // F1\n", '   ' + MARK('N') + '\n', 'no lane question'), 'lane-question-off');
+    const nx = await heldLaneRun(lq);
+    redIf(nx.read.N > 0 && nx.held > 0, `the copy's site of the removed lane question read ${nx.read.N} time(s), the placed hold applied ${nx.held} time(s)`, nx.a1 === 1, 'RED CONTROL (the record\'s lane question removed): on the lane the stamp\'s give-up holds, the tick\'s record asks a landing anyway — red', nx);
   }
 }
-
-console.log('M6. r6087 PLACED AT WILL: a setup write that outlasts its bound leaves the lane held — the tick then waits on nothing');
-{
-  const run = async (settled) => {
-    plantWindow(); const d = dirOf(settled ? 'm6c' : 'm6o'), W = mkW({ graceMs: 600 });   // the bound: 200 ms
-    let flushes = 0; const f0 = W.flushSync; W.flushSync = (...a) => { flushes++; return f0(...a); };
-    const sessions = new Map([['r1', sess()]]);
-    const ar = hush(() => AR.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
-      sendToSession: () => true, notify: () => { }, broadcast: () => { }, storeWriter: W }));
-    const resets = Date.now() + 60000;
-    SAND.hold('auto-resume.json', 300);   // PLACED in the SETUP's window: its own write outlasts the 200 ms bound
-    hush(() => ar.armIfEnabled('r1', sessions.get('r1'), resets, '5h limit'));
-    f0([fileOf(d)]);
-    const heldAfterSetup = W.laneHeld(fileOf(d)), setupHold = applied('hold');
-    SAND.unhold('auto-resume.json');
-    if (settled) await setupLanded(W, fileOf(d));   // the cure: wait FOR the setup's write
-    flushes = 0;
-    SAND.hold('auto-resume.json', 300);   // the scene's own placed stall (as M1: past the bound)
-    const n = hush(() => ar.tick(resets + AR.GRACE_MS + 1)), f = flushes;
-    SAND.unhold('auto-resume.json');
-    await waitFor(() => !W.laneHeld(fileOf(d)) && !W.stats().some((x) => x.file === fileOf(d) && x.inflight), 10000, 'the stalls to settle');
-    return { heldAfterSetup, setupHold, n, f };
-  };
-  const old = await run(false), cured = await run(true);
-  redIf(old.setupHold >= 1 && old.heldAfterSetup === true, `the placed setup hold applied ${old.setupHold} time(s), the lane held after the setup: ${old.heldAfterSetup}`, old.f === 0 && old.n === 0, 'M6 RED CONTROL (the old setup, no wait for its write): the tick\'s landing is refused at once — no flush, no wait: the red of M1, N3, M4 formed at will', old);
-  ok(cured.f === 1 && cured.n === 0, 'M6 the cure: the scene waits FOR its setup\'s write, and the tick then makes its ONE bounded wait (one flush asked)', cured);
-}
-
 console.log('M5. r4812 M2: while the store is held nothing touches the arms — a person\'s press, then the lift: the file\'s arm stands');
 {
   const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers: { 'sec-fetch-site': 'same-origin' } });
@@ -414,7 +384,7 @@ console.log('M5. r4812 M2: while the store is held nothing touches the arms — 
   const m5 = await heldPress(AR);
   ok(m5.heldAtPress && m5.refused && m5.lifted && m5.armInMemory && m5.onDisk === true, 'M5 a person\'s press while the store is held is refused up front by its code (the hold\'s words); at the lift the arm the file held stands — in memory and on disk', m5);
   let red = anchored(ARSRC, "    if (hold.held()) return { ok: false, why: 'held', code: 'auto_resume_unread', error: hold.words() };", "    if (hold.held() && !isPress(pressed)) return { ok: false, why: 'held', code: 'auto_resume_unread', error: hold.words() };" + MARK('M5press'), 'a press passes the hold');   // stale-pins: kept (the red copy plants the pre-cure form on purpose)
-  red = anchored(red, "    if (hold.held()) { refusedWhy = 'held'; return null; }\n", '   ' + MARK('M5rec') + '\n', 'the record step touches arms while held');
+  red = anchored(red, "    if (hold.held()) { refusedWhy = 'held'; then(null); return; }\n", '   ' + MARK('M5rec') + '\n', 'the record step touches arms while held');   // r11645: the record step's held refusal on the reply road
   plantWindow();
   const m5x = await heldPress(MUT.load('src/server/auto-resume.js', red, 'held-press-touches')), m5xW = { press: plantRead('M5press'), rec: plantRead('M5rec') };
   redIf(m5xW.press > 0 && m5xW.rec > 0 && m5x.heldAtPress, `the copy's press past the hold read ${m5xW.press} time(s), its record step without the held refusal ${m5xW.rec} time(s), the placed unreadable start ${m5x.heldAtPress ? 'in force' : 'NOT in force'}`, m5x.lifted && m5x.armInMemory === false, 'RED CONTROL (this unit\'s tip: a press passes the hold and the record step takes the arm off): at the lift the file\'s arm is deleted — red', m5x);
@@ -422,7 +392,7 @@ console.log('M5. r4812 M2: while the store is held nothing touches the arms — 
 
 console.log('M6. r4812 REQUIRED 2: landed means WRITTEN — a flush that wrote nothing and left nothing is no landing');
 {
-  const nothingRun = (Mod) => {
+  const nothingRun = async (Mod) => {
     const d = dirOf('m6'), W = mkW(), logs = [];
     const d0 = W.dirty; let broken = false;
     W.dirty = function (f, o) { if (broken && path.basename(String(f)) === 'auto-resume.json') throw new Error('placed: the hand-over throws'); return d0.call(this, f, o); };
@@ -434,40 +404,31 @@ console.log('M6. r4812 REQUIRED 2: landed means WRITTEN — a flush that wrote n
     W.flushSync([fileOf(d)]);
     broken = true;   // PLACED: the save's hand-over to the writer throws (save logs it) — the flush then has nothing to write and nothing left
     let n = null; try { n = hush(() => ar.tick(resets + AR.GRACE_MS + 1)); } finally { broken = false; }
+    await ar.whenSettled();
     return { n, sent: sent.length, persistFailed: logs.some((l) => /persist failed/.test(l)) };
   };
-  const m6 = nothingRun(AR);
+  const m6 = await nothingRun(AR);
   ok(m6.n === 0 && m6.sent === 0 && m6.persistFailed, 'M6 the save\'s hand-over throws: the flush writes nothing and leaves nothing — NOT a landing: nothing is sent', m6);
   plantWindow();
-  const m6x = nothingRun(MUT.load('src/server/auto-resume.js', anchored(ARSRC, "    const landed = !!r && !r.deferred && Array.isArray(r.written) && r.written.includes('auto-resume.write') && !(r.left || []).some((x) => x && x.file === file);", '    const landed = !!r && !r.deferred && !(r.left || []).some((x) => x && x.file === file);' + MARK('M6'), 'not-left read as landed'), 'not-left-landed'));   // stale-pins: kept (the red copy plants the pre-cure form on purpose)
+  const m6x = await nothingRun(MUT.load('src/server/auto-resume.js', anchored(ARSRC, "    if (!handed) { end(false); return true; }", '   ' + MARK('M6'), 'nothing handed read as landed'), 'not-handed-landed'));   // r11645: the reply road's «nothing handed» answer planted away — the writer, owed nothing, says landed
   const m6xW = plantRead('M6');
-  redIf(m6xW > 0 && m6x.persistFailed, `the copy's «not left» landing read ${m6xW} time(s), the placed hand-over throw ${m6x.persistFailed ? 'in force' : 'NOT in force'}`, m6x.sent === 1, 'RED CONTROL (this unit\'s tip: «not among the files left» read as landed): the continue goes out on a record only memory holds — red', m6x);
+  redIf(m6xW > 0 && m6x.persistFailed, `the copy's «nothing handed» answer planted away, read ${m6xW} time(s), the placed hand-over throw ${m6x.persistFailed ? 'in force' : 'NOT in force'}`, m6x.sent === 1, 'RED CONTROL (the reply road\'s «nothing handed» answer removed — the writer, owed nothing, says landed): the continue goes out on a record only memory holds — red', m6x);
 }
 
-console.log('O. r5209: LANDED is WRITTEN and NOT LEFT — an older job of the file written, the current version left at the bound');
+console.log('O. r5209: LANDED is the CURRENT version WRITTEN — an older job of the file written, the current version not yet');
 {
-  // r8102 / r8152 (主开发): THE REAL WRITER's OWN ANSWER, ON A CLOCK THE LEG HOLDS — never a real write raced against the real 200 ms bound
-  // (run 6f73678a7-20261203003816-both: on a loaded machine the older job did not land inside it — «written [], left [two]», the red a
-  // named skip), and never an answer the leg types. This scene's writer reads ITS time from the leg (create's own `now`): real until the
-  // tick; through the tick it STANDS (the busy lane's job and the older job land, however long the disk takes), and it moves past the bound
-  // (JUMP_MS) once the thread holds the CURRENT version's write (PLACED: held 600 ms; witnessed by the stand-in thread itself, its second
-  // hold applied); after the tick it runs on from there. So the flush's answer — the older job written, the current version left «still
-  // held by the storage at the bound», the lane held — is the real writer's own, every field of it (src/store-writer.js flushSync, land()).
-  // r8152 (2): no leg of the writer's own suites judges that answer (test-store-writer-order ⑤ (2) holds a write 700 ms past its 300 ms
-  // bound and judges only the line it says) — owed there; this leg reads it in its scene and judges the product's reading of it
-  const JUMP_MS = 1000;
-  const olderRun = async (Mod) => {
+  // r11645: the record rides durable(), which answers its OWN version (src/store-writer.js: a waiter resolves only when the written
+  // version reaches the one it asked for). The scene: another store's write holds the whole-write lane (PLACED, 600 ms); auto-resume.json's
+  // first job, made meanwhile, waits for it MADE (parked) — the older job. The tick's record is a NEWER version: when the lane frees, the
+  // older job is written at once and the current version's write is held 4 s (PLACED: holdSeq — the thread's own witness, its second hold
+  // applied), past the tick's bound (1 s: a grace of 3 s); the record's answer at its bound is NO — nothing sent, the hold given back
+  const olderRun = async (Mod, SWm = SW) => {
     plantWindow();
-    let freeze = null, jumped = false, offset = 0;
-    const legNow = () => { if (freeze == null) return performance.now() + offset; if (!jumped && applied('hold') >= 2) jumped = true; return jumped ? freeze + JUMP_MS : freeze; };
-    const d = dirOf('o'), W = mkW({ graceMs: 600, now: legNow }), F = fileOf(d), BUSY = path.join(d, 'busy.json');   // the bound: 200 ms (on the leg's clock)
-    let answer = null; const f0 = W.flushSync; W.flushSync = (...a) => { const r = f0(...a); if (Array.isArray(a[0]) && a[0].includes(F)) answer = r; return r; };
+    const d = dirOf('o'), W = SWm.create({ log: quiet, workerPath: SAND.path, durableMs: 1500, graceMs: 3000 }), F = fileOf(d), BUSY = path.join(d, 'busy.json'); lives.push(W);
     const auth = [], rel = [], sent = [], sessions = new Map([['o1', sess()]]);
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
       sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W,
       authorizeSpend: (id, s2, ident, o) => { if (!(o && o.hold)) return { ok: true }; const h = { id, n: auth.length }; auth.push(h); return { ok: true, hold: h }; }, releaseSpend: (id, s2, h) => { rel.push(h); }, noteSpend: () => { } }));
-    // PLACED: another store's write holds the whole-write lane (600 ms, past the leg's few steps below); auto-resume.json's FIRST job of
-    // this writer, made meanwhile by the other lane, waits for it MADE (parked) — the older job. The tick's flush waits for that job's end
     SAND.hold('busy.json', 600);
     W.dirty(BUSY, { name: 'busy.write', produce: () => '{}' }); W.durable(BUSY).catch(() => { });
     await waitFor(() => W.stats().some((x) => x.file === BUSY && x.inflight), 5000, 'the other store\'s write to hold the lane');
@@ -475,44 +436,153 @@ console.log('O. r5209: LANDED is WRITTEN and NOT LEFT — an older job of the fi
     hush(() => ar.armIfEnabled('o1', sessions.get('o1'), resets, '5h limit')); W.durable(F).catch(() => { });
     await waitFor(() => W.stats().some((x) => x.file === F && x.inflight && !x.dirty), 5000, 'auto-resume.json\'s first job to wait for the lane, made');
     const parked = W.stats().some((x) => x.file === BUSY && x.inflight);
-    SAND.clearApplied('auto-resume.json'); SAND.holdSeq('auto-resume.json', [0, 600]);   // PLACED: the older job written at once; the current version's write held 600 ms
-    freeze = legNow(); jumped = false;
-    let n = null;
-    try { n = hush(() => ar.tick(resets + AR.GRACE_MS + 1)); } finally { offset = (jumped ? freeze + JUMP_MS : freeze) - performance.now(); freeze = null; SAND.unhold('auto-resume.json'); }
+    SAND.clearApplied('auto-resume.json'); SAND.holdSeq('auto-resume.json', [0, 4000]);   // PLACED: the older job written at once; the current version's write held 4 s
+    const n = hush(() => ar.tick(resets + AR.GRACE_MS + 1));
+    await ar.whenSettled();
+    // the current version's write begins once the older job is written. In a writer copy whose waiters answer at ANY landing the record
+    // is answered at the older job's landing, BEFORE that write begins — so its hold (the thread's witness) is waited for, bounded, before
+    // the holds are read and lifted; else the red's scene read «not formed» and its control was never judged (the kit's PARTIAL reading at
+    // 21f4e5425, run 21f4e5425-20261214002632-box). The law's own run has it already at its settle (the tick's bound outlasts the lane's hold)
+    for (let i = 0; i < 300 && applied('hold') < 2; i++) await sleep(10);
     const holds = applied('hold');
-    SAND.unhold('busy.json');
+    SAND.unhold('auto-resume.json'); SAND.unhold('busy.json');
     await waitFor(() => !W.stats().some((x) => x.file === F && x.inflight), 10000, 'the file\'s writes to settle');
-    const left = (answer && answer.left) || [];
-    const formed = parked && jumped && holds >= 2 && !!answer && (answer.written || []).includes('auto-resume.write') && left.some((x) => x && x.file === F && /still held by the storage at the bound/.test(x.why || ''));
-    return { parked, jumped, holds, formed, written: answer && answer.written, left: left.map((x) => `${x.name}: ${x.why}`), n, sent: sent.length, auth: auth.length, releasedOnce: rel.length === 1 && rel[0] === auth[0], read: plantRead('O') };
+    const formed = parked && holds >= 2;   // the older job written (the current version's write began after it)
+    return { parked, holds, formed, n, sent: sent.length, auth: auth.length, releasedOnce: rel.length === 1 && rel[0] === auth[0], read: plantRead('O') };
   };
   const o = await olderRun(AR);
-  redIf(o.formed, `the scene: the older job parked behind the busy lane (${o.parked}); the leg's clock past the bound at the current version's write (${o.jumped}, the thread's holds applied ${o.holds}); the real writer answered written ${JSON.stringify(o.written)}, left ${JSON.stringify(o.left)}`,
-    o.n === 0 && o.sent === 0 && o.auth === 1 && o.releasedOnce, 'O1 an older job of the file written and the CURRENT version left: NOT landed — nothing sent, the spend hold given back once', o);
+  redIf(o.formed, `the scene: the older job parked behind the busy lane (${o.parked}), written before the current version's held write (the thread's holds applied ${o.holds})`,
+    o.n === 1 && o.sent === 0 && o.auth === 1 && o.releasedOnce, 'O1 an older job of the file written and the CURRENT version not yet at the bound: NOT landed — nothing sent, the spend hold given back once', o);
   if (STALLS) {   // r8228: O's red-control run lives in the heavy twin (test-auto-resume-record-stalls); the fast row keeps the law's own leg
-    const ox = await olderRun(MUT.load('src/server/auto-resume.js', anchored(ARSRC, "    const landed = !!r && !r.deferred && Array.isArray(r.written) && r.written.includes('auto-resume.write') && !(r.left || []).some((x) => x && x.file === file);", "    const landed = !!r && !r.deferred && Array.isArray(r.written) && r.written.includes('auto-resume.write');" + MARK('O'), 'left unchecked'), 'left-unchecked'));   // stale-pins: kept (the red copy plants the lined tip's form on purpose)
-    redIf(ox.formed && ox.read > 0, `the copy's «written» alone read ${ox.read} time(s); the scene formed: written ${JSON.stringify(ox.written)}, left ${JSON.stringify(ox.left)}`,
-      ox.sent === 1, 'RED CONTROL (the lined tip d88407e80: «written» alone read as landed): the continue goes out while the current record is left unwritten — red', ox);
+    const SWSRC2 = fs.readFileSync(path.join(REPO, 'src/store-writer.js'), 'utf8');
+    const SWo = require(MUT.write('src/store-writer.js', anchored(SWSRC2, 'for (const w of s.waiters) { if (w.version <= s.writtenVersion) {', 'for (const w of s.waiters) { if (true) {' + MARK('O'), 'any landing answers every waiter'), 'any-landing-answers'));
+    const ox = await olderRun(AR, SWo);
+    redIf(ox.formed && ox.read > 0, `the writer copy's waiters answered by any landing, read ${ox.read} time(s); the scene formed (holds ${ox.holds})`,
+      ox.sent === 1, 'RED CONTROL (a waiter answered by ANY landing of its file — an older job): the continue goes out while the current record is unwritten — red', ox);
   }
   // r4784 on every push (a source pin; the heavy loop suite judges the line itself): the continue's journal line names no account
   ok(ARSRC.includes("${moved ? ' (landed on another account)' : ''} — continued immediately") && !/landed on \$\{/.test(ARSRC), 'O2 the continue\'s journal line names no account — «(landed on another account)», never a name (r4784)');
 }
 
-for (const W of lives) { try { W.stop(); } catch { } }
-console.log('T. r6130 (主开发): ONE TICK HOLDS THE LOOP FOR STORAGE AT MOST ONE BOUND, WHATEVER IT LANDS');
+console.log('G. 主开发 r11708 (the must): A CONVERSATION THAT IS GONE GETS NOTHING BACK — forgotten while its record is out, the write then failing');
 {
-  // THE PLACED CLOCK (never a run's timing): the writer's flush is the real one, and each landing is PLACED at 80 ms on the writer's own
-  // clock (flushDeadline reads it) — so a 200 ms bound holds two landings and the third is past it; the release (no tick bound) lands all.
-  // r7512: THE REAL WRITE UNDER A PLACED CLOCK WAITS FOR ITS OWN END (the writer's exit form, deadline: Infinity) — never the real
-  // writer's own wall-clock bound (a third of the grace, 200 ms): a loaded machine overran it once (TB on the second machine: the tick's
-  // first landing on free storage left by the real bound, the lane held, every landing after refused «storage-busy»). Only the
-  // PLACED clock judges a landing; a write whose bound is the leg's subject (TC's cut, held by a PLACED hold) keeps the real bound
-  // (ownEnd: with the helpers above, r8102 — M2 and M4's last tick use it too)
+  const goneRun = async (Mod) => {
+    plantWindow(); const d = dirOf('g'), W = mkW({ graceMs: 600, durableMs: 60000 }), F = fileOf(d);
+    const sessions = new Map([['g1', sess()]]), sent = [];
+    const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
+      sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W }));
+    const resets = Date.now() + 60000;
+    hush(() => ar.armIfEnabled('g1', sessions.get('g1'), resets, '5h limit'));
+    W.flushSync([F]); await setupLanded(W, F);
+    SAND.holdUntil('auto-resume.json');   // PLACED: the record's write held until the leg lifts it
+    const n = hush(() => ar.tick(resets + AR.GRACE_MS + 1));
+    await waitFor(() => W.stats().some((x) => x.file === F && x.inflight), 5000, 'the record\'s write to be in flight');
+    hush(() => ar.forget('g1')); sessions.delete('g1');   // the conversation ends while its record is out
+    SAND.failOn('auto-resume.json', true); SAND.unhold('auto-resume.json');   // PLACED: then that write fails
+    await ar.whenSettled();
+    SAND.failOn('auto-resume.json', false);
+    await W.durable(F, { timeoutMs: 10000 });   // the store's state owed now, landed
+    let disk = null; try { disk = JSON.parse(fs.readFileSync(F, 'utf8')); } catch { disk = null; }
+    const back = !!disk && (!!(disk.armed || {}).g1 || !!(disk.fires || {}).g1);
+    return { n, sent: sent.length, back, memory: ar._armed.has('g1') || ar._fires.has('g1'), read: plantRead('G'), failed: applied('fail') };
+  };
+  const g = await goneRun(AR);
+  ok(g.n === 1 && g.sent === 0 && g.back === false && g.memory === false, 'G1 a conversation forgotten while its record is out, the write then failing: NOTHING comes back — no arm and no fire of it in memory or in the store, nothing sent', g);
+  const GSRC = anchored(ARSRC, "      if (!landed) { if (flying.get(id) === token) { flying.delete(id); back(); save(); } then(null); return; }\n", "      if (!landed) { if (flying.get(id) === token) flying.delete(id); back(); save();" + MARK('G') + " then(null); return; }\n", 'the not-landed branch as it stood');
+  const gx = await goneRun(MUT.load('src/server/auto-resume.js', GSRC, 'gone-gets-back'));
+  redIf(gx.read > 0 && gx.failed > 0, `the copy's not-landed branch read ${gx.read} time(s), the placed failure applied ${gx.failed} time(s)`, gx.back === true, 'RED CONTROL (the not-landed branch as it stood before r11708): the gone conversation\'s arm and fire come back into the store — red', gx);
+}
+
+console.log('H. 主开发 r11652 (1): A HEALTHY DISK — five waiting, ONE tick, FIVE deliveries, each after ITS record is on disk');
+{
+  // the second fire of the tick meets the first one's write in flight on the same file: a write in flight is no held lane (laneHeld is
+  // set only where a synchronous flush GAVE UP on a lane's job) — every fire's record goes out, and each delivery reads its own record
+  // landed (the conversation's arm off ON DISK) at the moment it is sent. The bound is the writer's (a grace of 30 s: never a race)
+  const d = dirOf('h'), W = mkW({ graceMs: 30000 }), F = fileOf(d), ids = ['h1', 'h2', 'h3', 'h4', 'h5'];
+  const sessions = new Map(ids.map((k) => [k, sess()])), sent = [], seen = [];
+  const armOff = (id) => { try { return !(JSON.parse(fs.readFileSync(F, 'utf8')).armed || {})[id]; } catch { return null; } };
+  const ar = hush(() => AR.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
+    sendToSession: (id) => { seen.push(armOff(id)); sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W }));
+  const resets = Date.now() + 60000;
+  for (const [i, k] of ids.entries()) hush(() => ar.armIfEnabled(k, sessions.get(k), resets + i * 1000, '5h limit'));
+  W.flushSync([F]); await setupLanded(W, F);
+  const n = hush(() => ar.tick(resets + 5000 + AR.GRACE_MS + 1));
+  await ar.whenSettled();
+  ok(n === 5 && sent.length === 5 && new Set(sent).size === 5 && seen.every((x) => x === true) && ids.every((k) => !sessions.get(k)._arFiring), 'H1 five waiting conversations, ONE tick: FIVE deliveries in that tick, each once, each after ITS record was on disk (its arm off on disk when it was sent); every firing mark down after', { n, sent, seen });
+}
+
+console.log('I. 主开发 r11646 (i): A THROW ON THE WRITER\'s REPLY ROAD IS THIS CONVERSATION\'s ALONE');
+{
+  // the conversation's state read by the delivery's re-check (on the record's yes) throws (PLACED: a getter armed only after the tick handed the record out):
+  // contained — said once; NOT delivered: the money hold given back, the wait put back (its card still waiting), the firing mark down;
+  // another store's reply in the same window is answered as ever (the writer is not hurt)
+  const throwRun = async (Mod) => {
+    plantWindow(); const d = dirOf('i'), W = mkW({ graceMs: 30000 }), F = fileOf(d), OTHER = path.join(d, 'other.json');
+    let armThrow = false;
+    const s1 = sess(); Object.defineProperty(s1, '_isStreaming', { configurable: true, get() { if (armThrow) throw new Error('PLANT: the conversation\'s state read throws on the reply road'); return false; } });
+    const sessions = new Map([['i1', s1]]), sent = [], rel = [], logs = [];
+    const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
+      sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W, log: (l) => logs.push(String(l)),
+      fireIdentity: () => ({ key: 'A', name: 'A' }),
+      authorizeSpend: (id, s2, ident, o) => (o && o.hold ? { ok: true, hold: 'h1' } : { ok: true }), releaseSpend: (id, s2, h) => { rel.push(h); }, noteSpend: () => { } }));
+    const resets = Date.now() + 60000;
+    hush(() => ar.armIfEnabled('i1', sessions.get('i1'), resets, '5h limit'));
+    W.flushSync([F]); await setupLanded(W, F);
+    W.dirty(OTHER, { name: 'other.write', produce: () => '{"o":1}' });
+    const otherP = W.durable(OTHER, { timeoutMs: 10000 });   // another store's reply in the same window
+    const n = hush(() => ar.tick(resets + AR.GRACE_MS + 1)); armThrow = true;
+    await Promise.race([ar.whenSettled(), sleep(3000)]);   // soft: the red's mark never comes down
+    armThrow = false;   // the plant read once on the reply road — the leg's own reads below see the conversation as it is
+    const otherOk = await otherP;
+    return { n, sent: sent.length, released: rel.length, mark: !!sessions.get('i1')._arFiring, armed: hush(() => ar.statusFor('i1')).armed === true, said: logs.filter((l) => /the continue's delivery threw/.test(l)).length, otherOk, read: plantRead('I') };
+  };
+  const i = await throwRun(AR);
+  ok(i.n === 1 && i.sent === 0 && i.released === 1 && i.mark === false && i.armed && i.said === 1 && i.otherOk === true, 'I1 a throw on the reply road (the re-check\'s read of the conversation) is contained: said once, NOT delivered — the money hold given back once, the wait put back (the card still waiting), the firing mark down; another store\'s reply in the same window answered', i);
+  const ISRC = anchored(ARSRC, "         } catch (e) {   // r11646 (i): A THROW ON THE WRITER's REPLY ROAD IS THIS CONVERSATION's ALONE", "         } catch (e) { " + MARK('I') + " throw e;   // the plant: not contained", 'the reply road\'s catch rethrows');
+  const ix = await throwRun(MUT.load('src/server/auto-resume.js', ISRC, 'not-contained'));
+  redIf(ix.read > 0, `the copy's rethrowing catch read ${ix.read} time(s)`, ix.mark === true, 'RED CONTROL (the throw not contained — rethrown into the writer\'s reply): the conversation\'s firing mark stays up for good (its continues stopped until a restart) — red', ix);
+}
+
+console.log('X. 主开发 r11646 (ii): THE FIRING MARK COMES DOWN ON EVERY ROAD — the hub stops while a record is out');
+{
+  // the record's write held; the hub's stop begins (beginExit); the write lands: the reply's yes meets the stop — NOT delivered, the wait
+  // put back, and the exit's flush writes it: the next start finds the arm; the firing mark is down. (Delivered: H1; not delivered: L1, T1;
+  // gone: G1 — each ends with the mark down.) RED: the fire's settle that lowers the mark removed — it stays up for good
+  const exitRun = async (Mod) => {
+    plantWindow(); const d = dirOf(Mod === AR ? 'x' : 'xx'), W = mkW({ graceMs: 600, durableMs: 60000 }), F = fileOf(d);
+    const sessions = new Map([['x1', sess()]]), sent = [];
+    const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
+      sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W }));
+    const resets = Date.now() + 60000;
+    hush(() => ar.armIfEnabled('x1', sessions.get('x1'), resets, '5h limit'));
+    W.flushSync([F]); await setupLanded(W, F);
+    SAND.holdUntil('auto-resume.json');
+    const n = hush(() => ar.tick(resets + AR.GRACE_MS + 1));
+    await waitFor(() => W.stats().some((x) => x.file === F && x.inflight), 5000, 'the record\'s write to be in flight');
+    W.beginExit();   // the hub's stop begins while the record's write is held
+    SAND.unhold('auto-resume.json');
+    await waitFor(() => !W.stats().some((x) => x.file === F && x.inflight), 10000, 'the held write to land');
+    hush(() => W.exitFlush());   // the exit's flush: what is owed now is written
+    await Promise.race([ar.whenSettled(), sleep(3000)]);
+    let armAfter = null; try { armAfter = !!(JSON.parse(fs.readFileSync(F, 'utf8')).armed || {}).x1; } catch { armAfter = null; }
+    return { n, sent: sent.length, armAfter, mark: !!sessions.get('x1')._arFiring, read: plantRead('X') };
+  };
+  const x = await exitRun(AR);
+  ok(x.n === 1 && x.sent === 0 && x.armAfter === true && x.mark === false, 'X1 the hub stops while a record is out: its yes meets the stop — NOT delivered, the wait put back and written by the exit\'s flush (the next start continues it once); the firing mark down', x);
+  const XSRC = anchored(ARSRC, "      track(done.then(() => { }, () => { }).then(() => { pressEnd(0); session._arFiring = false; }));", "      track(done.then(() => { }, () => { }).then(() => { pressEnd(0);" + MARK('X') + " }));", 'the settle that lowers the mark');
+  const xx = await exitRun(MUT.load('src/server/auto-resume.js', XSRC, 'mark-left-up'));
+  redIf(xx.read > 0, `the copy's settle without the mark read ${xx.read} time(s)`, xx.mark === true, 'RED CONTROL (the fire\'s settle without lowering the mark): the firing mark stays up for good — that conversation\'s continues stopped until a restart — red', xx);
+}
+
+for (const W of lives) { try { W.stop(); } catch { } }
+console.log('T. r6130 restated (主开发 r11652): ONE TICK SPENDS AT MOST ONE BOUND IN ALL WITH ITS LANDINGS OUT — what it could not land keeps its place at the head of the next');
+{
+  // r11645: a tick's records go out together on the writer's reply road (the loop never waits); the bound is the tick's (a third of the
+  // grace, 200 ms) — the writer's own durable bound never limits here (60 s). The records' write is held until the leg lifts it (a fact,
+  // r10680): every landing of the tick is answered NO at the tick's bound — nothing sent, each hold given back; lifted, the write lands
+  // and NOTHING goes out until a tick asks (a continue only inside a tick's bound); the next tick sends them ONCE, the left first
   const tickRun = async (Mod) => {
-    plantWindow(); const d = dirOf(Mod === AR ? 't' : 'tx'), W = mkW({ graceMs: 600 });   // the bound: 200 ms
-    let clock = 0, flushes = 0; const realFlush = W.flushSync.bind(W);
-    W.flushDeadline = (b = 200) => clock + b;
-    W.flushSync = (files, o = {}) => { flushes++; const r = realFlush(files, ownEnd(o)); if (o.budgetMs != null && 80 > o.budgetMs) { clock += o.budgetMs; return { written: [], left: (files || []).map((f) => ({ file: f, why: 'the bound' })) }; } clock += 80; return r; };
+    plantWindow(); const d = dirOf(Mod === AR ? 't' : 'tx'), W = mkW({ graceMs: 600, durableMs: 60000 }), F = fileOf(d);
     const sent = [], auth = [], rel = [], logs = [];
     const sessions = new Map(['t1', 't2', 't3'].map((k) => [k, sess()]));
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
@@ -520,123 +590,138 @@ console.log('T. r6130 (主开发): ONE TICK HOLDS THE LOOP FOR STORAGE AT MOST O
       authorizeSpend: (id, s2, ident, o) => { if (!(o && o.hold)) return { ok: true }; const h = { id, n: auth.length }; auth.push(h); return { ok: true, hold: h }; }, releaseSpend: (id, s2, h) => { rel.push(h); }, noteSpend: () => { } }));
     const resets = Date.now() + 60000;
     for (const [i, k] of ['t1', 't2', 't3'].entries()) hush(() => ar.armIfEnabled(k, sessions.get(k), resets + i * 1000, '5h limit'));   // t1 the oldest
-    realFlush([fileOf(d)]);
-    await waitFor(() => !W.laneHeld(fileOf(d)) && !W.stats().some((x) => x.file === fileOf(d) && x.inflight), 10000, 'the setup write to land');
-    clock = 0; flushes = 0;
+    W.flushSync([F]); await setupLanded(W, F);
+    SAND.holdUntil('auto-resume.json');
     const n1 = hush(() => ar.tick(resets + 2000 + AR.GRACE_MS + 1));
-    const flushes1 = flushes, sent1 = sent.slice(), rel1 = rel.length;
-    await waitFor(() => !W.laneHeld(fileOf(d)) && !W.stats().some((x) => x.file === fileOf(d) && x.inflight), 10000, 'the writes to settle');
+    await Promise.race([ar.whenSettled(), sleep(2000)]);   // a soft wait: the green settles at its 200 ms bound; the red's records stay out
+    const sent1 = sent.slice(), rel1 = rel.length;
+    SAND.unhold('auto-resume.json');
+    await waitFor(() => !W.stats().some((x) => x.file === F && x.inflight), 10000, 'the held write to land');
+    await sleep(50); await ar.whenSettled();
+    const sentBetween = sent.length - sent1.length;   // nothing goes out between the ticks
     const n2 = hush(() => ar.tick(resets + 2000 + AR.GRACE_MS + 2));
-    return { n1, flushes1, sent1, rel1, n2, sent2: sent.slice(sent1.length), said: logs.filter((l) => /the last tick's storage bound left \d+ landing\(s\)/.test(l)).length };
+    await ar.whenSettled();
+    return { n1, sent1, rel1, sentBetween, n2, sent2: sent.slice(sent1.length + sentBetween), said: logs.filter((l) => /the last tick's storage bound left \d+ landing\(s\)/.test(l)).length, read: plantRead('T') };
   };
   const t = await tickRun(AR);
-  ok(t.flushes1 === 3 && t.sent1.join() === 't1,t2' && t.n1 === 2, 'T1 three continues, each landing placed at 80 ms inside the 200 ms bound: the tick holds the loop ONE bound — two land and are sent, the third gets only what is left of the bound (40 ms), gives up and is left (three landings asked, two sent)', t);
-  ok(t.rel1 === 1 && t.sent2.join() === 't3' && t.n2 === 1, 'T2 a refused record: no send, its money hold given back, no count — and the next tick sends it ONCE, what the last tick left first', t);
+  ok(t.n1 === 3 && t.sent1.length === 0 && t.rel1 === 3 && t.sentBetween === 0, 'T1 three records out together, the storage holding their write past the tick\'s bound: every landing answered NO at that ONE bound — nothing sent, each money hold given back, and nothing goes out after the bound until a tick asks', t);
+  ok(t.n2 === 3 && t.sent2.join() === 't1,t2,t3', 'T2 the next tick sends each ONCE, the oldest first (what the last tick left keeps its place at the head)', t);
   ok(t.said === 1, 'T3 the journal says ONCE how many landings the last tick\'s bound left for this one (code words, no account)', t);
-  // RED: the release's landing (no tick bound): each landing waits its own whole bound — the tick holds the loop k bounds
-  const TSRC = anchored(anchored(ARSRC, "    if (tick && !(budget > 0)) { lastRefusal = 'tick-bound'; return false; }", '   ' + MARK('T'), 'no tick bound'),
-    "...(budget != null ? { budgetMs: budget } : {})", '', 'the flush without the budget');
-  const ARt = MUT.load('src/server/auto-resume.js', TSRC, 'no-tick-bound');
-  const tx = await tickRun(ARt);
-  redIf(plantRead('T') > 0 && tx.flushes1 > 0, `the copy's site of the removed bound read ${plantRead('T')} time(s), the placed landings asked ${tx.flushes1} time(s)`, tx.sent1.length === 3 && tx.flushes1 === 3, 'RED CONTROL (the release: every landing its own bound): three placed landings in ONE tick, three sends — the loop held 240 ms, past the one bound', tx);
-  // TA (r6226 M1): THE BOUND IS OF TIME HELD, NOT OF THE CLOCK — an asynchronous gate answers 300 ms after the tick's start (past the 200 ms
-  // bound), storage free: its record LANDS, ONE delivery, the gate asked ONCE over the ticks after (the release continued it; the clock
-  // form refused it and asked the gate — a vendor read — again every tick)
+  // RED: the bound removed from the record's landing (and its tick guard) — the records stay out past the tick's bound and land when the
+  // storage answers: the continues go out AFTER their tick, outside any tick's bound
+  const TSRC = anchored(anchored(ARSRC, "    if (tick && !(budget > 0)) { lastRefusal = 'tick-bound'; return false; }   // r6226: this tick's landings spent a whole bound — refused at once\n", '   ' + MARK('T') + '\n', 'no tick bound'),
+    "...(Number.isFinite(bound) && bound > 0 ? { timeoutMs: bound } : {}), ", '', 'the landing without the budget');
+  const tx = await tickRun(MUT.load('src/server/auto-resume.js', TSRC, 'no-tick-bound'));
+  redIf(tx.read > 0, `the copy's site of the removed bound read ${tx.read} time(s)`, tx.sentBetween >= 1, 'RED CONTROL (the record\'s landing without the tick\'s bound): the continues go out after their tick, when the storage answers — outside any tick\'s bound', tx);
+  // TA (r6226 M1, restated by 主开发 r11652): THE BOUND IS OF TIME A TICK's LANDINGS ARE OUT, NOT OF THE CLOCK — an asynchronous gate
+  // answers 0.9 s after the tick's start (past its 0.6 s bound — a grace of 1.8 s), storage free: its record LANDS, ONE delivery, the gate
+  // asked ONCE over the ticks after (the clock form refused it and asked the gate — a vendor read — again every tick)
   const asyncRun = async (Mod) => {
-    const d = dirOf(Mod === AR ? 'ta' : 'tax'), W = mkW({ graceMs: 600 }), sent = []; let gates = 0;
-    let clock = 0; const realFlush = W.flushSync.bind(W);   // r7512: the placed clock, as T and TB — the landing judged by it alone
-    W.flushDeadline = (b = 200) => clock + b;
-    W.flushSync = (files, o = {}) => { const r = realFlush(files, ownEnd(o)); if (o.budgetMs != null && 80 > o.budgetMs) { clock += o.budgetMs; return { written: [], left: (files || []).map((f) => ({ file: f, why: 'the bound' })) }; } clock += 80; return r; };
+    const d = dirOf(Mod === AR ? 'ta' : 'tax'), W = mkW({ graceMs: 1800 }), sent = []; let gates = 0;
     const sessions = new Map([['g1', sess()]]);
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
       sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W,
-      beforeFire: () => { gates++; return new Promise((r) => setTimeout(() => r(true), 300)); } }));
+      beforeFire: () => { gates++; return new Promise((r) => setTimeout(() => r(true), 900)); } }));
     const resets = Date.now() + 60000;
     hush(() => ar.armIfEnabled('g1', sessions.get('g1'), resets, '5h limit'));
     W.flushSync([fileOf(d)]);
     await waitFor(() => !W.laneHeld(fileOf(d)) && !W.stats().some((x) => x.file === fileOf(d) && x.inflight), 10000, 'the setup write to land');
-    for (let k = 1; k <= 3; k++) { hush(() => ar.tick(resets + AR.GRACE_MS + k)); await waitFor(() => !sessions.get('g1')._arFiring, 5000, 'the gate to answer'); }
+    for (let k = 1; k <= 3; k++) { hush(() => ar.tick(resets + AR.GRACE_MS + k)); await waitFor(() => !sessions.get('g1')._arFiring, 8000, 'the gate to answer and its continue to settle'); }
     return { gates, sent: sent.slice() };
   };
   const ta = await asyncRun(AR);
-  ok(ta.sent.join() === 'g1' && ta.gates === 1, 'TA r6226 M1: a gate answering past the tick\'s bound on free storage — the record LANDS (the bound counts time HELD, not the clock), ONE delivery, the gate asked once over three ticks', ta);
-  const TASRC = anchored(ARSRC, "    const budget = tick ? tick.bound - tick.held : null;", "    const budget = tick ? tick.bound - (Date.now() - tick.startedAt) : null; " + MARK('TA'), 'the clock form');
+  ok(ta.sent.join() === 'g1' && ta.gates === 1, 'TA r6226 M1 (restated): a gate answering past the tick\'s bound on free storage — the record LANDS (the bound counts the time the tick\'s landings are OUT, not the clock), ONE delivery, the gate asked ONCE', ta);
+  const TASRC = anchored(ARSRC, "    const W = writer();\n    const budget = tick ? tick.bound - tick.held : null;", "    const W = writer();\n    const budget = tick ? tick.bound - (Date.now() - tick.startedAt) : null; " + MARK('TA'), 'the clock form');
   const tax = await asyncRun(MUT.load('src/server/auto-resume.js', TASRC, 'clock-form'));
-  redIf(plantRead('TA') > 0, `the copy's clock form read ${plantRead('TA')} time(s)`, tax.sent.length === 0 && tax.gates >= 2, 'RED CONTROL (the tip 61cf72201: a clock deadline from the tick\'s start): the record is refused after a slow gate on free storage — nothing delivered, and the gate (a vendor read) asked again', tax);
-  // TB (r6226 M2): A PERSON's PRESS AND A POOL's FIRE KEEP THEIR OWN BOUND — right after a tick whose fires held its whole bound, a bulk
-  // resume pressed delivers every row and a pool's fire is delivered (the tick's refusal sets no shared flag)
+  redIf(plantRead('TA') > 0, `the copy's clock form read ${plantRead('TA')} time(s)`, tax.sent.length === 0 && tax.gates >= 2, 'RED CONTROL (the tip 61cf72201: a clock deadline from the tick\'s start): the gate answered past it refuses the landing, and the gate is asked again every tick — red', tax);
+  // TB (r6226 M2, restated by 主开发 r11652): A PERSON's PRESS AND A POOL's FIRE KEEP THEIR OWN BOUND — the tick's CUT arises where a
+  // landing still waits with the tick's bound: the usage-read STAMP (r11645: it keeps the synchronous road), asked by the fire's gate with
+  // the tick. The tick's first stamp lands in 80 ms of the writer's own (placed) clock; the second gets only the 120 ms left and is PLACED
+  // past it (250 ms): cut by the tick's word, its fire deferred to the next tick — and right after it a pool's fire and a bulk resume
+  // pressed are each delivered on their own bound (the tick's cut sets no shared flag). A tick whose ONE landing outlasts its whole bound
+  // is a stall, not a cut (F1's shared refusal, M3)
   const pressRun = async (Mod) => {
     const d = dirOf(Mod === AR ? 'tb' : 'tbx'), W = mkW({ graceMs: 600 });
     let clock = 0; const realFlush = W.flushSync.bind(W);
     W.flushDeadline = (b = 200) => clock + b;
-    W.flushSync = (files, o = {}) => { const r = realFlush(files, ownEnd(o)); if (o.budgetMs != null && 80 > o.budgetMs) { clock += o.budgetMs; return { written: [], left: (files || []).map((f) => ({ file: f, why: 'the bound' })) }; } clock += 80; return r; };
+    let k = 0;
+    W.flushSync = (files, o = {}) => { const r = realFlush(files, ownEnd(o)); const cost = ++k === 1 ? 80 : 250; if (o.budgetMs != null && cost > o.budgetMs) { clock += o.budgetMs; return { written: [], left: (files || []).map((f) => ({ file: f, why: 'the bound' })) }; } clock += cost; return r; };
     const sent = [], taken = [];
     const stopped = (name) => ({ backend: 'claude', mode: 'chat', pty: {}, name, _slot: 'A', _stoppedBy: { kind: 'quota', at: Date.now() - 60000, resetsAt: Date.now() - 1000 } });
-    const sessions = new Map([...['t1', 't2', 't3', 'p1'].map((k) => [k, sess()]), ['b1', stopped('B1')], ['b2', stopped('B2')]]);
-    const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
+    const sessions = new Map([...['t2', 't3', 'p1'].map((x) => [x, sess()]), ['b1', stopped('B1')], ['b2', stopped('B2')]]);
+    let ar = null;
+    ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
       sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W, fireIdentity: (id, s2) => ({ key: 'A', name: 'A' }),
+      // the gate asks the stamp with the tick (as the engine's unpressedReadDoor does); a stamp the tick's bound cut defers the fire
+      beforeFire: (id, s2, o) => { const r = ar.askUnpressedRead('k-' + id, o && o.tick ? { tick: o.tick } : undefined); if (r && r.why === 'tick-bound') s2._gateDeferred = { why: 'tick-bound', tick: o && o.tick }; return !!(r && r.ok); },
       authorizeSpendBatch: (items) => ({ ok: true, holds: items.map((x) => ({ sessionId: x.id, identity: x.identity, hold: 'h' + taken.push(x.id) })) }),
       renewSpend: () => { }, releaseSpend: () => { }, noteBatchSpend: () => { }, wallVerdict: () => ({ usable: true, blockedUntil: 0 }), bulkPaceMs: 5, bulkGateWaitMs: 50, bulkGateHoldMs: 80 }));
     const resets = Date.now() + 60000;
-    for (const [i, k] of ['t1', 't2', 't3'].entries()) hush(() => ar.armIfEnabled(k, sessions.get(k), resets + i * 1000, '5h limit'));
+    hush(() => ar.armIfEnabled('t2', sessions.get('t2'), resets, '5h limit'));
+    hush(() => ar.armIfEnabled('t3', sessions.get('t3'), resets + 1000, '5h limit'));
     hush(() => ar.armIfEnabled('p1', sessions.get('p1'), Date.now() + 3600e3, '5h limit'));
     realFlush([fileOf(d)]);
     await waitFor(() => !W.laneHeld(fileOf(d)) && !W.stats().some((x) => x.file === fileOf(d) && x.inflight), 10000, 'the setup write to land');
-    clock = 0;
-    hush(() => ar.tick(resets + 2000 + AR.GRACE_MS + 1));   // two land, the third is the tick's refusal (its bound held)
+    clock = 0; k = 0;
+    hush(() => ar.tick(resets + 1000 + AR.GRACE_MS + 1));   // t2's stamp lands (80 ms); t3's is cut by the tick's bound: the tick's own refusal
+    await ar.whenSettled();
     const afterTick = sent.slice();
     const fired = hush(() => ar.fireNow('p1', 'a pool move'));
+    await ar.whenSettled();
     let st = null; const r0 = hush(() => ar.resumeBatch({}));
     await waitFor(() => { st = ar.batchStatus(r0.batchId); return !!(st && st.done); }, 10000, 'the bulk resume to end');
-    return { afterTick, fired, bulkSent: sent.filter((x) => x === 'b1' || x === 'b2'), failed: ((st && st.failed) || []).map((f) => f.why) };
+    return { afterTick, fired, pDelivered: sent.includes('p1'), bulkSent: sent.filter((x) => x === 'b1' || x === 'b2'), failed: ((st && st.failed) || []).map((f) => f.why) };
   };
   const tb = await pressRun(AR);
-  ok(tb.afterTick.join() === 't1,t2' && tb.fired === true && tb.bulkSent.length === 2 && tb.failed.length === 0, 'TB r6226 M2: right after a tick that held its whole bound, a pool\'s fire is delivered and a bulk resume delivers every row on its own bound — the tick\'s refusal refuses no landing that is not the tick\'s', tb);
+  ok(!tb.afterTick.includes('t3') && tb.fired === true && tb.pDelivered && tb.bulkSent.length === 2 && tb.failed.length === 0, 'TB r6226 M2 (restated): right after a tick whose stamp its own bound cut, a pool\'s fire is delivered and a bulk resume delivers every row on its own bound — the tick\'s cut refuses no landing that is not the tick\'s', tb);
   const TBSRC = anchored(ARSRC, "    if (!landed && tick && budget < tick.bound && !(r && r.deferred) && waited + 1 >= budget) { lastRefusal = 'tick-bound'; refusedAtOnce = true; tick.held = Math.max(tick.held, tick.bound); laneCut = true; }", "   " + MARK('TB') + " if (false) { }", 'the tick refusal as a shared flag');
   plantWindow(); const tbx = await pressRun(MUT.load('src/server/auto-resume.js', TBSRC, 'shared-flag'));
-  redIf(plantRead('TB') > 0, `the copy's line read ${plantRead('TB')} time(s)`, !(tbx.fired === true && tbx.bulkSent.length === 2), 'RED CONTROL (the tick\'s refusal sets the shared flag, as the tip\'s did): the pool\'s fire or the bulk resume is refused after it', tbx);
-  // TC (r6279): A LANE HELD BY A TICK's CUT LANDING IS A FACT OF THAT TICK — over the REAL flush. The tick's first landing holds the
-  // loop 160 ms on the writer's placed clock; its second gets only the 40 ms left while the writer's thread holds that write 140 ms
-  // (PLACED), so the writer really marks the lane held; its third is refused by the tick's own word. Then a pool's fire and a bulk
-  // resume land on their own whole bound (the flush settles the cut write first) — no shared flag
+  redIf(plantRead('TB') > 0, `the copy's line read ${plantRead('TB')} time(s)`, !(tbx.fired === true && tbx.pDelivered && tbx.bulkSent.length === 2), 'RED CONTROL (the tick\'s cut sets the shared flag, as the tip\'s did): the pool\'s fire or the bulk resume is refused after it', tbx);
+  // TC (r6279, restated by 主开发 r11652): A LANE HELD BY A TICK's CUT LANDING IS A FACT OF THAT TICK — over the REAL flush, on the road
+  // that still waits with the tick's bound (the STAMP, asked by the fire's gate with the tick). t0's stamp holds the loop 160 ms on the
+  // writer's placed clock; the next write of the file is held 140 ms on the thread (PLACED) — t1's stamp gets only the 40 ms left, gives
+  // up with that write in flight (the writer really marks the lane held) and is cut by the tick's own word (t0's record, in the same
+  // write, is cut with it: nothing is delivered in the tick). Then a pool's fire and a bulk resume land on their own whole bound (the
+  // flush settles the cut write first) — no shared flag, and the cut lane is no stall
   const cutRun = async (Mod) => {
     const d = dirOf(Mod === AR ? 'tc' : 'tcx'), W = mkW({ graceMs: 600 });   // the bound: 200 ms
     let clock = 0, n = 0; const realFlush = W.flushSync.bind(W);
     W.flushDeadline = (b = 200) => clock + b;
-    W.flushSync = (files, o = {}) => { n++; if (n === 1) { clock += 160; return realFlush(files, ownEnd(o)); } const r = realFlush(files, o.budgetMs != null ? o : ownEnd(o)); clock += o.budgetMs != null ? o.budgetMs : 200; return r; };   // r7512: the cut (a budget: the tick's 40 ms against the PLACED 140 ms hold) keeps the real bound; a fire's or a bulk row's landing (its own whole bound) waits for its write's own end
+    W.flushSync = (files, o = {}) => { n++; if (n === 1) { clock += 160; return realFlush(files, ownEnd(o)); } const r = realFlush(files, o.budgetMs != null ? o : ownEnd(o)); clock += o.budgetMs != null ? o.budgetMs : 200; return r; };   // r7512: the cut — a real budget against the PLACED held write
     const sent = [], taken = [];
     const stopped = (name) => ({ backend: 'claude', mode: 'chat', pty: {}, name, _slot: 'A', _stoppedBy: { kind: 'quota', at: Date.now() - 60000, resetsAt: Date.now() - 1000 } });
-    const sessions = new Map([...['t1', 't2', 't3', 'p1'].map((k) => [k, sess()]), ['b1', stopped('B1')], ['b2', stopped('B2')]]);
-    const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
+    const sessions = new Map([...['t0', 't1', 'p1'].map((k) => [k, sess()]), ['b1', stopped('B1')], ['b2', stopped('B2')]]);
+    let ar = null;
+    ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
       sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W, fireIdentity: (id, s2) => ({ key: 'A', name: 'A' }),
+      beforeFire: (id, s2, o) => { const r = ar.askUnpressedRead('k-' + id, o && o.tick ? { tick: o.tick } : undefined); if (r && r.why === 'tick-bound') s2._gateDeferred = { why: 'tick-bound', tick: o && o.tick }; return !!(r && r.ok); },
       authorizeSpendBatch: (items) => ({ ok: true, holds: items.map((x) => ({ sessionId: x.id, identity: x.identity, hold: 'h' + taken.push(x.id) })) }),
       renewSpend: () => { }, releaseSpend: () => { }, noteBatchSpend: () => { }, wallVerdict: () => ({ usable: true, blockedUntil: 0 }), bulkPaceMs: 5, bulkGateWaitMs: 50, bulkGateHoldMs: 80 }));
     const resets = Date.now() + 60000;
-    for (const [i, k] of ['t1', 't2', 't3'].entries()) hush(() => ar.armIfEnabled(k, sessions.get(k), resets + i * 1000, '5h limit'));
+    for (const [i, k] of ['t0', 't1'].entries()) hush(() => ar.armIfEnabled(k, sessions.get(k), resets + i * 1000, '5h limit'));
     hush(() => ar.armIfEnabled('p1', sessions.get('p1'), Date.now() + 3600e3, '5h limit'));
     realFlush([fileOf(d)]);
     await waitFor(() => !W.laneHeld(fileOf(d)) && !W.stats().some((x) => x.file === fileOf(d) && x.inflight), 10000, 'the setup write to land');
     clock = 0; n = 0; plantWindow();
     SAND.holdSeq('auto-resume.json', [0, 140, 0]);   // PLACED: the tick's second write is held 140 ms on the thread; every other write takes nothing
-    let cutHeld = false;
-    try {
-      hush(() => ar.tick(resets + 2000 + AR.GRACE_MS + 1));
-      cutHeld = W.laneHeld(fileOf(d));   // the witness: the writer's own lane mark, really set by the cut landing
-    } finally { }
+    hush(() => ar.tick(resets + 1000 + AR.GRACE_MS + 1));
+    const cutHeld = W.laneHeld(fileOf(d));   // the witness: the writer's own lane mark, really set by the cut landing
+    await ar.whenSettled();
     const afterTick = sent.slice();
     const fired = hush(() => ar.fireNow('p1', 'a pool move'));
+    await ar.whenSettled();
     let st = null; const r0 = hush(() => ar.resumeBatch({}));
     await waitFor(() => { st = ar.batchStatus(r0.batchId); return !!(st && st.done); }, 10000, 'the bulk resume to end');
     SAND.unhold('auto-resume.json');
-    return { afterTick, cutHeld, holds: applied('hold'), fired, bulkSent: sent.filter((x) => x === 'b1' || x === 'b2'), failed: ((st && st.failed) || []).map((f) => f.why) };
+    return { afterTick, cutHeld, holds: applied('hold'), fired, pDelivered: sent.includes('p1'), bulkSent: sent.filter((x) => x === 'b1' || x === 'b2'), failed: ((st && st.failed) || []).map((f) => f.why) };
   };
   const tc = await cutRun(AR);
-  ok(tc.cutHeld === true && tc.holds >= 2, 'TC r6279 (the witness): the tick\'s second landing, given only the 40 ms left, gave up with its write in flight — the writer\'s own lane mark is really set', tc);
-  ok(tc.afterTick.join() === 't1' && tc.fired === true && tc.bulkSent.length === 2 && tc.failed.length === 0, 'TC r6279: a lane held by a tick\'s cut landing refuses the tick\'s own third landing by the tick\'s word and nothing else — a pool\'s fire is delivered and a bulk resume delivers every row, each waiting its own bound (no shared flag)', tc);
+  ok(tc.cutHeld === true && tc.holds >= 2, 'TC r6279 (the witness): the tick\'s second stamp, given only the 40 ms left, gave up with its write in flight — the writer\'s own lane mark is really set', tc);
+  ok(tc.afterTick.length === 0 && tc.fired === true && tc.pDelivered && tc.bulkSent.length === 2 && tc.failed.length === 0, 'TC r6279 (restated): a lane held by a tick\'s cut landing refuses the tick\'s own landings by the tick\'s word and nothing else — a pool\'s fire is delivered and a bulk resume delivers every row, the cut lane no stall', tc);
   if (STALLS) {   // r8228: TC's red-control run lives in the heavy twin (test-auto-resume-record-stalls); the fast row keeps the law's own leg
     const TCSRC = anchored(ARSRC, "    const W = writer();\n    const wNow = ", "    const W = writer();\n    if (typeof W.laneHeld === 'function' && W.laneHeld(file)) {" + MARK('TC') + " landingRefused = true; refusedWhy = 'lane-held'; return false; }\n    const wNow = ", 'the tip\'s order: the lane\'s mark asked before the tick\'s bound');   // stale-pins: kept (the red control plants the tip's order on purpose)
     const tcx = await cutRun(MUT.load('src/server/auto-resume.js', TCSRC, 'lane-first'));
-    redIf(plantRead('TC') > 0 && tcx.cutHeld === true, `the copy's lane question refused ${plantRead('TC')} landing(s) on the cut write's mark (the mark really set: ${tcx.cutHeld})`, !(tcx.fired === true && tcx.bulkSent.length === 2), 'RED CONTROL (the tip b1efb2c31: the lane\'s mark asked before the tick\'s bound): the cut landing\'s mark sets the shared flag — the pool\'s fire or the bulk resume is refused after it', tcx);
+    redIf(plantRead('TC') > 0 && tcx.cutHeld === true, `the copy's lane question refused ${plantRead('TC')} landing(s) on the cut write's mark (the mark really set: ${tcx.cutHeld})`, !(tcx.fired === true && tcx.pDelivered && tcx.bulkSent.length === 2), 'RED CONTROL (the tip b1efb2c31: the lane\'s mark asked before the tick\'s bound): the cut landing\'s mark sets the shared flag — the pool\'s fire or the bulk resume is refused after it', tcx);
   }
 }
 
