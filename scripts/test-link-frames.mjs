@@ -20,7 +20,7 @@ import net from 'node:net';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import { mutantCopies } from './mutant-copy.mjs';
-import { endDaemonsAndWait, endDaemonsOf, scratch, anchored } from './scratch.mjs';
+import { endDaemonsAndWait, endDaemonsOf, scratchDir, anchored } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -206,7 +206,8 @@ for (const [name, M, want] of [['the frame code', Mux, true], ['RED CONTROL (the
 console.log('§3 A LINK INSIDE A LINK, over a REAL daemon — the outer channel starved of credit');
 // device #0 constructed as server.js does (test-local-device's recipe): a SCRATCH DEVICE AGENT (the built
 // data/bin/vibespace-agentd.js, started detached by the DeviceManager) in its own roots from THE TREE'S SCRATCH HELPER
-// (scratch.mjs scratch(): /tmp/vs-<name>-<pid>, the shape the identity stop accepts — never a path this suite spells, the gate's
+// (scratch.mjs scratchDir(): /tmp/vs-<name>-<pid>, minted AND stamped with this run's record (B-a2fc slice C, 主开发 r11642 (6): a root
+// with no record is never read by the gate's reaper), the shape the identity stop accepts — never a path this suite spells, the gate's
 // census), the daemon root env the agent prefers REMOVED and HOME pointed at the scratch root BEFORE the manager is built; the
 // agent is stopped on EVERY path — the end, an exit, a signal. The stop is registered BEFORE the first mint, so at an exit it
 // runs before the helper removes the roots (a daemon never outlives its root).
@@ -214,8 +215,7 @@ let root = null, dataDir = null, scratchEnded = false;
 const endScratch = () => { if (scratchEnded || !root) return; scratchEnded = true; try { endDaemonsOf(root); } catch { } for (const d of [root, dataDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } };
 process.on('exit', endScratch);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { endScratch(); process.exit(128 + (sig === 'SIGINT' ? 2 : sig === 'SIGTERM' ? 15 : 1)); });
-root = scratch('linkframes'); dataDir = scratch('linkframes-data');
-fs.mkdirSync(root, { recursive: true }); fs.mkdirSync(dataDir, { recursive: true });
+root = scratchDir('linkframes'); dataDir = scratchDir('linkframes-data');
 delete process.env.VIBESPACE_DEVICE_ROOT;                    // the agent takes it before VIBESPACE_AGENTD_ROOT (agentd.js ROOT)
 process.env.VIBESPACE_AGENTD_ROOT = path.join(root, 'agentd');
 process.env.HOME = root;

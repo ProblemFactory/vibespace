@@ -34,6 +34,7 @@ const rootOf = (h) => path.join(h, 'agentd-root');
 const devices = [];
 const cleanup = () => { for (const d of devices) { try { d.stop(); } catch { } } for (const h of homes) endDaemonsOf(rootOf(h)); for (const d of [...homes, copyDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } };
 process.on('exit', cleanup);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });   // B-a2fc slice C (主开发 r11469): the end on all three
 function deviceOn(h, bundlePath = BUNDLE) {
   process.env.HOME = h; process.env.VIBESPACE_AGENTD_ROOT = rootOf(h);
   const dataDir = path.join(h, 'hub-data'); fs.mkdirSync(dataDir, { recursive: true });
