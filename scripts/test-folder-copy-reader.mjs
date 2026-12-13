@@ -218,7 +218,7 @@ try {
       { what: 'a folder extracted on THIS machine', start: "if (!destHost) destChild = spawn('tar', ['-xf', '-', '-C', stageLocal]);", consumers: [{ text: "destChild.stderr?.on('data'" }] },
       { what: 'a folder read on another machine', start: "srcChild = inst._spawn(srcHost, `cd ${shqp(srcParent)} && tar -cf -", consumers: SRC_READ },
       { what: 'a folder read on THIS machine', start: "srcChild = spawn('tar', ['-cf', '-', './' + path.basename(sp)]", consumers: SRC_READ },
-      { what: 'a file read on another machine', start: "const rc = inst._spawn(srcHost, `cat ${shqp(src)}`);", consumers: [{ text: "rc.stderr?.on('data'" }, { text: "rc.on('close'" }, ...FILE_READ] },
+      { what: 'a file read on another machine', start: "const rc = inst._spawn(srcHost, `cat ${shqp(src)}`, { unbuilt: true });", consumers: [{ text: "rc.stderr?.on('data'" }, { text: "rc.on('close'" }, ...FILE_READ] },
       { what: 'a file read on THIS machine', start: 'reader = fs.createReadStream(safePath(src));', consumers: FILE_READ },
       { what: 'a file written on another machine', start: "const w = spawn(" + "'ssh', [...inst.hosts.sshArgs(h), '--',", consumers: [{ text: "w.stderr?.on('data'" }] },
       { what: 'a folder zipped for a download', start: "const child = spawn('zip', ['-r', '-y', '-nw', '-', `./${base}`]", consumers: [{ text: 'child.stdout.pipe(res, { end: false });' }] },

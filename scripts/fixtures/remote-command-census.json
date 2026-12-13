@@ -171,21 +171,21 @@
   },
   {
    "file": "src/hosts.js",
-   "at": "readRemote: async (off, len) => this._ssh(h, `tail -c +${off + 1} ${JSON.stringify(remotePath)} | head -c ${len}`, { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' }),",
+   "at": "readRemote: async (off, len) => this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; tail -c +\"$2\" \"$f\" | head -c \"$3\"`, [remotePath, String(off + 1), String(len)]), { timeoutMs: 120000, maxBuffer:",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/hosts.js",
-   "at": "const delta = await this._ssh(h, `tail -c +${localSizeSsh + 1} ${JSON.stringify(remotePath)}`, { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' });",
+   "at": "const delta = await this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; tail -c +\"$2\" \"$f\"`, [remotePath, String(localSizeSsh + 1)]), { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'bu",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/hosts.js",
-   "at": "const buf = await this._ssh(h, `cat ${JSON.stringify(remotePath)}`, { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' });",
+   "at": "const buf = await this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; cat \"$f\"`, [remotePath]), { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' });   // B-3972 (ii-a)",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/hosts.js",
@@ -345,9 +345,9 @@
   },
   {
    "file": "src/remote-fs.js",
-   "at": "if (!this._homes.has(id)) { const h = homeFromOutput(await this._run(id, 'echo \"$HOME\"', { timeoutMs: 15000 })); if (h) this._homes.set(id, h); }",
+   "at": "if (!this._homes.has(id)) { const h = homeFromOutput(await this._run(id, RC.remoteCommand('echo \"$HOME\"'), { timeoutMs: 15000 })); if (h) this._homes.set(id, h); }",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
@@ -357,7 +357,7 @@
   },
   {
    "file": "src/remote-fs.js",
-   "at": "async runScript(id, script, { timeoutMs = 30000, maxBuffer = 40 * 1024 * 1024 } = {}) { return this._run(id, String(script), { timeoutMs, maxBuffer }); }",
+   "at": "async runScript(id, script, { timeoutMs = 30000, maxBuffer = 40 * 1024 * 1024 } = {}) { return this._run(id, String(script), { timeoutMs, maxBuffer, unbuilt: true }); }   // B-3972: the design engine'",
    "n": 1,
    "cls": "debt"
   },
@@ -369,45 +369,45 @@
   },
   {
    "file": "src/remote-fs.js",
-   "at": "const out = await this._run(id, 'printf %s \"$HOME\"');",
+   "at": "const out = await this._run(id, RC.remoteCommand('printf %s \"$HOME\"'));",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const out = (await this._run(id, cmd)).toString();",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
-   "at": "const dirLinks = new Set((await this._run(id, test).catch(() => Buffer.from(''))).toString().split('\\n').filter(Boolean));",
+   "at": "const ask = async () => { if (!part.length) return; const out = (await this._run(id, RC.remoteCommand(LINKS_SH, [realPath, ...part])).catch(() => Buffer.from(''))).toString(); for (const l of out.spli",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const out = (await this._run(id, cmd)).toString().trim().split('\\n');",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
-   "at": "const out = (await this._run(id, `if [ -e ${shq(filePath)} ] || [ -L ${shq(filePath)} ]; then echo there; else echo not-there; fi`)).toString().trim();",
+   "at": "const out = (await this._run(id, RC.remoteCommand(`${dec('f', 1)}; ${rel('f')}; if [ -e \"$f\" ] || [ -L \"$f\" ]; then echo there; else echo not-there; fi`, [filePath]))).toString().trim();",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
-   "at": "const buf = await this._run(id, `cat ${shq(filePath)}`, { maxBuffer: maxBytes + 1024 });",
+   "at": "const buf = await this._run(id, RC.remoteCommand(`${dec('f', 1)}; ${rel('f')}; cat \"$f\"`, [filePath]), { maxBuffer: maxBytes + 1024 });",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
    "at": "return this._run(id, cmd, { maxBuffer: len + 4096 });",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
@@ -417,97 +417,97 @@
   },
   {
    "file": "src/remote-fs.js",
-   "at": "await this._run(id, `mkdir -p ${shqp(dirPath)}`); return { success: true };",
+   "at": "await this._run(id, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${rel('d')}; mkdir -p \"$d\"`, [dirPath])); return { success: true };",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
-   "at": "async rename(id, from, to) { const w = await this._win(id); if (w) { await w.fsMove(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, `mv -n ${shqp(from)} ${shqp(to)}`); ",
+   "at": "async rename(id, from, to) { const w = await this._win(id); if (w) { await w.fsMove(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
-   "at": "await this._run(id, `rm -rf ${shq(target)}`); return { success: true };",
+   "at": "await this._run(id, RC.remoteCommand(`${dec('t', 1)}; ${rel('t')}; rm -rf \"$t\"`, [target])); return { success: true };",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const out = (await this._run(id, cmd, { timeoutMs: 30000 })).toString().trim().split('\\n');",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
-   "at": "async copy(id, from, to) { const w = await this._win(id); if (w) { await w.fsCopy(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, `cp -rn ${shqp(from)} ${shqp(to)}`, { ",
+   "at": "async copy(id, from, to) { const w = await this._win(id); if (w) { await w.fsCopy(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${at",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
-   "at": "async move(id, from, to) { const w = await this._win(id); if (w) { await w.fsMove(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, `mv -n ${shqp(from)} ${shqp(to)}`, { t",
+   "at": "async move(id, from, to) { const w = await this._win(id); if (w) { await w.fsMove(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${at",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
-   "at": "const out = String(await this._run(id, `sh -c '${probe}' sh ${shqp(p)}${besides == null ? '' : ` ${shqp(besides)}`}`)).trim().split('\\n').pop().trim();",
+   "at": "const out = String(await this._run(id, RC.remoteCommand(probe, besides == null ? [p] : [p, besides]))).trim().split('\\n').pop().trim();",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
-   "at": "const lines = String(await this._run(id, `sh -c '${probe}' sh ${part.join(' ')}`)).split('\\n').map((l) => l.trim());",
+   "at": "const lines = String(await this._run(id, RC.remoteCommand(probe, part))).split('\\n').map((l) => l.trim());",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
-   "at": "this._streamChild(this._spawn(id, `cat ${shq(filePath)}`), res, { beforeBody: nameIt });",
+   "at": "this._streamChild(this._spawn(id, RC.remoteCommand(`${dec('f', 1)}; ${rel('f')}; cat \"$f\"`, [filePath])), res, { beforeBody: nameIt });",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
    "at": "this._streamChild(this._spawn(id, `cd ${shq(parent)} && exec zip -r -nw - ${shq('./' + base)}`), res, { zip: { base: base || 'archive', notice } });   // r10878 (3): the same command law",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const out = (await this._run(id, cmd, { timeoutMs: 30000, maxBuffer: 32 * 1024 * 1024 })).toString();",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
-   "at": "const names = (await this._run(id, `tar -tf ${ap} 2>/dev/null | head -20000`, { timeoutMs: 30000, maxBuffer: 32 * 1024 * 1024 })).toString();",
+   "at": "const names = (await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${rel('a')}; tar -tf \"$a\" 2>/dev/null | head -20000`, [archivePath]), { timeoutMs: 30000, maxBuffer: 32 * 1024 * 1024 })).toString(",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
-   "at": "const child = this._spawn(id, `${cmd} | head -c ${cap + 1}`);",
+   "at": "const child = this._spawn(id, RC.remoteCommand(`n=$1; shift; { ${script}; } | head -c \"$n\"`, [String(cap + 1), ...args]));   // the cap INSIDE the script: the login shell sees no pipe",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",
    "at": "await this._run(id, cmd, { timeoutMs: 300000 });",
    "n": 2,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "rfsInst._run(host, `find ~/.vibespace/paste -type f -mmin +1440 -delete 2>/dev/null || true`).catch(() => {});",
+   "at": "rfsInst._run(host, `find ~/.vibespace/paste -type f -mmin +1440 -delete 2>/dev/null || true`, { unbuilt: true }).catch(() => {});",
    "n": 1,
    "cls": "debt"
   },
   {
    "file": "src/routes/files.js",
-   "at": "return inst._run(host, DU_SH(p)).then((r) => parseInt(r.stdout ?? r, 10) || 0).catch(() => 0);",
+   "at": "return inst._run(host, DU_SH(p), { unbuilt: true }).then((r) => parseInt(r.stdout ?? r, 10) || 0).catch(() => 0);",
    "n": 1,
    "cls": "debt"
   },
@@ -519,37 +519,37 @@
   },
   {
    "file": "src/routes/files.js",
-   "at": "const child = R.fs._spawn(R.host, `sh -c ${sqm(`${reader} | sh -c ${sqm(script)}`)}`);   // one sh whatever the login shell (M-2)",
+   "at": "const child = R.fs._spawn(R.host, `sh -c ${sqm(`${reader} | sh -c ${sqm(script)}`)}`, { unbuilt: true });   // one sh whatever the login shell (M-2)",
    "n": 1,
    "cls": "debt"
   },
   {
    "file": "src/routes/files.js",
-   "at": "if (op) { op.holdsCancel = true; op.cancel = () => { R.fs._run(R.host, `[ -d ${sqpm(book)} ] && : > ${sqpm(book + '/stop')}`).catch(endChild); const t = setTimeout(endChild, CANCEL_END_MS); if (t.unre",
+   "at": "if (op) { op.holdsCancel = true; op.cancel = () => { R.fs._run(R.host, `[ -d ${sqpm(book)} ] && : > ${sqpm(book + '/stop')}`, { unbuilt: true }).catch(endChild); const t = setTimeout(endChild, CANCEL_",
    "n": 1,
    "cls": "debt"
   },
   {
    "file": "src/routes/files.js",
-   "at": "if (host) { const out = String(await inst._run(host, `sh -c ${shq(PROBE)} sh ${shqp(p)} ${shq(salt)} ${chain ? 'chain' : 'one'}`)); return { id: ((/^ID (\\S*)$/m.exec(out) || [])[1]) || '', di: [...out",
+   "at": "if (host) { const out = String(await inst._run(host, `sh -c ${shq(PROBE)} sh ${shqp(p)} ${shq(salt)} ${chain ? 'chain' : 'one'}`, { unbuilt: true })); return { id: ((/^ID (\\S*)$/m.exec(out) || [])[1])",
    "n": 1,
    "cls": "debt"
   },
   {
    "file": "src/routes/files.js",
-   "at": "const make = () => (destHost ? inst._run(destHost, `mkdir -- ${shqp(mark)}`) : fs.promises.mkdir(safePath(mark)));",
+   "at": "const make = () => (destHost ? inst._run(destHost, `mkdir -- ${shqp(mark)}`, { unbuilt: true }) : fs.promises.mkdir(safePath(mark)));",
    "n": 1,
    "cls": "debt"
   },
   {
    "file": "src/routes/files.js",
-   "at": "const drop = () => (destHost ? inst._run(destHost, `rmdir -- ${shqp(mark)}`) : fs.promises.rmdir(safePath(mark))).catch(() => { });",
+   "at": "const drop = () => (destHost ? inst._run(destHost, `rmdir -- ${shqp(mark)}`, { unbuilt: true }) : fs.promises.rmdir(safePath(mark))).catch(() => { });",
    "n": 1,
    "cls": "debt"
   },
   {
    "file": "src/routes/files.js",
-   "at": "const there = srcHost ? /^seen$/m.test(String(await inst._run(srcHost, `if [ -d ${shqp(seen)} ]; then echo seen; else echo not-seen; fi`))) : await fs.promises.lstat(safePath(seen)).then((st) => st.is",
+   "at": "const there = srcHost ? /^seen$/m.test(String(await inst._run(srcHost, `if [ -d ${shqp(seen)} ]; then echo seen; else echo not-seen; fi`, { unbuilt: true }))) : await fs.promises.lstat(safePath(seen))",
    "n": 1,
    "cls": "debt"
   },
@@ -567,7 +567,7 @@
   },
   {
    "file": "src/routes/files.js",
-   "at": "if (srcHost) srcChild = inst._spawn(srcHost, `cd ${shqp(srcParent)} && tar -cf - ${shq('./' + base)}`);",
+   "at": "if (srcHost) srcChild = inst._spawn(srcHost, `cd ${shqp(srcParent)} && tar -cf - ${shq('./' + base)}`, { unbuilt: true });",
    "n": 1,
    "cls": "debt"
   },
@@ -579,7 +579,7 @@
   },
   {
    "file": "src/routes/files.js",
-   "at": "const rc = inst._spawn(srcHost, `cat ${shqp(src)}`);",
+   "at": "const rc = inst._spawn(srcHost, `cat ${shqp(src)}`, { unbuilt: true });",
    "n": 1,
    "cls": "debt"
   },

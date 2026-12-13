@@ -203,8 +203,9 @@ const { SSH_ENV_KEEP, EGRESS_ENV, RCLONE_ENV_KEEP } = require('../src/agent-env.
     await hm._ssh(host, 'echo x'); rows.push(['HostManager._ssh (multiplexed)', envs()]);
     const { RemoteFs } = require('../src/remote-fs.js');
     const rf = new RemoteFs(hm);
-    await rf._run('h-ae', 'echo x'); rows.push(['RemoteFs._run', envs()]);
-    await new Promise((res) => rf._spawn('h-ae', 'echo x').on('close', res)); rows.push(['RemoteFs._spawn (a download stream)', envs()]);
+    const RC = require('../src/remote-command.js');   // B-3972 (ii-a): remote-fs's runners take only the builder's form
+    await rf._run('h-ae', RC.remoteCommand('echo x')); rows.push(['RemoteFs._run', envs()]);
+    await new Promise((res) => rf._spawn('h-ae', RC.remoteCommand('echo x')).on('close', res)); rows.push(['RemoteFs._spawn (a download stream)', envs()]);
     await rf.write('h-ae', '/tmp/x', Buffer.from('hi')).catch(() => { }); rows.push(['RemoteFs.write', envs()]);
     // ws-handler's execFileAsync is module-private: its text, extracted by acorn, run as written
     const acorn = require('acorn');

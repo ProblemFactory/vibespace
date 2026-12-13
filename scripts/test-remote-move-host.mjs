@@ -45,8 +45,8 @@ const PULL0 = load(anchored(FILES, "!req.body?.srcHost && !(req.query?.host || r
 const { RemoteFs } = require(path.join(REPO, RFS_REL));
 // the probe's two guards, each cut in a copy: quoted unlike the move (`~` read literally), a probe that failed read as «absent»
 const RELM = load(anchored(FILES, "      if (!(await deviceRoad(R))) { const stageRnd = require('crypto').randomBytes(6).toString('hex'); const sm = await sameHostStagedCopy(R, { from: remotePath(req.body.src), to, op, rnd: stageRnd, move: true }); return res.status(sm.status).json(sm.body); }\n", '', 'the release\'s ssh move (one mv -n) given back — row B-420a\'s follow carried it'), 'relm');
-const LITERAL = require(MC.write(RFS_REL, anchored(RFS, "' sh ${shqp(p)}", "' sh ${shq(p)}", 'the probe quoted unlike the move'), 'literal')).RemoteFs;
-const ABSENT = require(MC.write(RFS_REL, anchored(RFS, '`)).trim().split(', '`).catch(() => \'not-there\')).trim().split(', 'a failed probe read as absent'), 'absent')).RemoteFs;
+const LITERAL = require(MC.write(RFS_REL, anchored(RFS, "const probe = `${dec('p', 1)}; ${atHome('p')}; ", "const probe = `${dec('p', 1)}; ", 'the probe reading its path unlike the move'), 'literal')).RemoteFs;   // B-3972 (ii-a): `~` read literally
+const ABSENT = require(MC.write(RFS_REL, anchored(RFS, 'besides == null ? [p] : [p, besides]))).trim().split(', 'besides == null ? [p] : [p, besides])).catch(() => \'not-there\')).trim().split(', 'a failed probe read as absent'), 'absent')).RemoteFs;
 const WINOPEN = require(MC.write(RFS_REL, anchored(RFS, 'stat /.test(String(e && e.message))) return false; throw e; } }', 'stat /.test(String(e && e.message))) return false; return false; } }', 'a Windows agent\'s failed stat read as absent'), 'winopen')).RemoteFs;
 const touched = [];
 require(path.join(REPO, 'src/machine-mounts.js')).registerPullDoor(() => ({ touched: (p) => touched.push(p) }));   // this machine's pull folders: every touch recorded
@@ -159,7 +159,7 @@ try {
     const res = await paste(LIVE, sc, machine(RemoteFs, sc, { refuse: /not-there/ }), pasteBody(from, dest, false, 'm1'));
     const r0 = scene(); standing(r0, [r0.home]);
     await paste(RELM, r0, machine(ABSENT, r0, { refuse: /not-there/ }), pasteBody(path.join(r0.home, 'proj'), path.join(r0.home, 'site'), false, 'm1'));
-    ok(res.code === 400 && /Connection refused/.test(JSON.stringify(res.body)) && !sc.calls.remote.some((c) => /^mv /.test(c)) && read(path.join(from, 'a.txt')) === 'the remote file\n' && !sc.calls.pool.length
+    ok(res.code === 400 && /Connection refused/.test(JSON.stringify(res.body)) && !sc.calls.remote.some((c) => /\bmv -n /.test(c)) && read(path.join(from, 'a.txt')) === 'the remote file\n' && !sc.calls.pool.length
       && read(path.join(r0.home, 'site/proj/a.txt')) === 'the remote file\n',
       `400 «${res.body && res.body.error}», no move sent; RED (a failed probe read as absent, in a copy): the move went on and nested «proj» INSIDE the standing folder`, res.body);
   }

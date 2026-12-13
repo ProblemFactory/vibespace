@@ -326,7 +326,7 @@ console.log('— a paired machine\'s picture under the tilde is read from THAT m
     ok(hoBad.length === 0, `the home is the output's LAST line, kept only when an absolute path (${HO_ROWS.length} rows: a banner first, CRLF, an empty $HOME under a banner, a word, a drive, the unexpanded name, a control character)`, hoBad);
     const BANNER = Buffer.from('Welcome to box\nLast login: Sun Nov 29 from the office\n');
     const bannerOf = (Cls, env) => { const rf = sshOf(Cls); rf._asked = 0;
-      rf._run = async (id, cmd) => { if (cmd === 'echo "$HOME"') rf._asked++; return Buffer.concat([BANNER, execFileSync('sh', ['-c', cmd], { env })]); }; return rf; };
+      rf._run = async (id, cmd) => { if (String(cmd).includes('echo "$HOME"')) rf._asked++; return Buffer.concat([BANNER, execFileSync('sh', ['-c', cmd], { env })]); }; return rf; };
     const bk = bannerOf(RemoteFs, HOMED), bk1 = await read2(bk, '~/pics/d.png'), bk2 = await read2(bk, '~/pics/d.png');
     ok(bk._asked === 1 && bk1.status === 200 && bk1.bytes.equals(PIC) && bk2.status === 200 && bk._homes.get('h-7') === RHOME,
       'a machine whose login file prints a banner first: its home is the LAST line, the picture under the tilde FOUND, asked once and kept (witness: the banner went out with the one answer)', { asked: bk._asked, first: bk1.status, second: bk2.status, kept: bk._homes.get('h-7') });
@@ -334,7 +334,7 @@ console.log('— a paired machine\'s picture under the tilde is read from THAT m
     ok(bn._asked === 2 && !bn._homes.has('h-7') && bn1.status === 404 && bn2.status === 404,
       'a banner over an EMPTY home: nothing is kept (asked again at the next read) and the path is read as written — a banner\'s line is never the home', { asked: bn._asked, kept: bn._homes.get('h-7'), first: bn1.status });
     // RED CONTROL: the smalls' own form (the whole output trimmed) caches the banner as the home for good and finds nothing
-    const { RemoteFs: Trim } = M2.load('src/remote-fs.js', anchored(RFS, `homeFromOutput(await this._run(id, 'echo "$HOME"', { timeoutMs: 15000 }))`, `String(await this._run(id, 'echo "$HOME"', { timeoutMs: 15000 })).trim()`, 'the whole output trimmed'), 'bannertrim');
+    const { RemoteFs: Trim } = M2.load('src/remote-fs.js', anchored(RFS, `homeFromOutput(await this._run(id, RC.remoteCommand('echo "$HOME"'), { timeoutMs: 15000 }))`, `String(await this._run(id, RC.remoteCommand('echo "$HOME"'), { timeoutMs: 15000 })).trim()`, 'the whole output trimmed'), 'bannertrim');
     const bt = bannerOf(Trim, HOMED), bt1 = await read2(bt, '~/pics/d.png');
     ok(bt._asked === 1 && bt1.status === 404 && /^Welcome to box/.test(String(bt._homes.get('h-7') || '')),
       'RED CONTROL: with the whole output trimmed the banner is cached as the home for good and the picture is not found', { asked: bt._asked, status: bt1.status, kept: bt._homes.get('h-7') });

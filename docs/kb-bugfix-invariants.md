@@ -11633,6 +11633,8 @@ INVARIANTS:
 - A command past 64 KiB is refused by name, never cut; the script's alphabet is printable ASCII, so the bound counts bytes.
 - The decode's sentinel is a DOT: no double-byte encoding (GBK, GB18030, Big5, Shift-JIS) reads a byte below 0x30 as a trail byte.
 - fish, csh and tcsh are held by RULE MODELS of their word reading in scripts/test-remote-command.mjs, said as models: no test machine holds them.
+- UNIT (ii-a) (主开发 r11682 / r11683): src/remote-fs.js's runners (_run, _spawn) take ONLY the builder's form — RC.isBuilt parses it; a bare string is refused by name (remote_command_unbuilt) before anything is sent; `unbuilt: true` marks the census's listed debt alone (src/routes/files.js: unit (ii-b); runScript's design-engine scripts: unit (iii)). Every road a person presses in that file rides the builder, and so does src/hosts.js's transcript fetch (a path the machine's own find returned, which sat inside double quotes).
+- THE LAW's SECOND FORM (r11685): a name is never an option of the program it is handed to — a decoded path absolute or behind «./», tar's members and names after «--», zip's names behind «./» with -nw, unzip's member with a leading «-» escaped, a root never one archive.
 - Every line that calls one of the seven runners, calls the ssh argument builder, or names ssh or rsync as a program is a row of scripts/fixtures/remote-command-census.json (built, argv, none or debt); a line in that reach with no row is red; DEBT_SITES only falls.
 ### lg-providers — HOTFIX: an Antigravity usage window that states NO reset field (主开发 r11691; one commit on the release f5ee5ca0f)
 - THE CAUSE (agy 1.5.30's own answer, measured by the coordinator; the stand-in capture committed as scripts/fixtures/antigravity-usage-1.5.30.json):

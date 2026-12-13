@@ -596,7 +596,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
   const sshProbeOnly = () => {
     hm._hostDownUntil?.clear();
     hm._ssh = async (h, cmd) => {
-      if (/^cat /.test(cmd)) throw new Error('the refusal path must never whole-cat an over-cap remote');
+      if (/^cat |; cat "\$f"' sh /.test(cmd)) throw new Error('the refusal path must never whole-cat an over-cap remote');   // B-3972 (ii-a): the builder's form too
       return Buffer.from(`${remote.data.length} ${remote.mtime}\n${remote.path}\n`);
     };
   };
@@ -736,8 +736,8 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
     const cats = [], tails = [];
     const rem = { bytes: body, size: body.length, mtime: 14000 };          // what the host reports vs what it serves
     sshHm._ssh = async (h, cmd) => {
-      if (/^cat /.test(cmd)) { cats.push(cmd); return rem.bytes; }
-      const m = /^tail -c \+(\d+) /.exec(cmd);
+      if (/^cat |; cat "\$f"' sh /.test(cmd)) { cats.push(cmd); return rem.bytes; }
+      const m = /^tail -c \+(\d+) /.exec(cmd) || /tail -c \+"\$2" "\$f"(?: \| head -c "\$3")?' sh '[^']*' '(\d+)'/.exec(cmd);   // B-3972 (ii-a): the builder's form (either tail), its count an argument
       if (m) { tails.push(Number(m[1])); return rem.bytes.subarray(Number(m[1]) - 1); }   // `tail -c +N` is 1-based
       return Buffer.from(`${rem.size} ${rem.mtime}\n${sl.remotePath}\n`);
     };
@@ -857,8 +857,8 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
     const cats = [], tails = [];
     const rem = { bytes: zc1, mtime: 23000 };
     sshHm2._ssh = async (h, cmd) => {
-      if (/^cat /.test(cmd)) { cats.push(cmd); return rem.bytes; }
-      const m = /^tail -c \+(\d+) /.exec(cmd);
+      if (/^cat |; cat "\$f"' sh /.test(cmd)) { cats.push(cmd); return rem.bytes; }
+      const m = /^tail -c \+(\d+) /.exec(cmd) || /tail -c \+"\$2" "\$f"(?: \| head -c "\$3")?' sh '[^']*' '(\d+)'/.exec(cmd);   // B-3972 (ii-a): the builder's form (either tail), its count an argument
       if (m) { tails.push(Number(m[1])); return rem.bytes.subarray(Number(m[1]) - 1); }
       return Buffer.from(`${rem.bytes.length} ${rem.mtime}\n${rpath}\n`);
     };
@@ -891,8 +891,8 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
     let tailMode = 'ok';
     const rem = { bytes: grown, size: grown.length, mtime: 26000 };
     sshHm3._ssh = async (h, cmd) => {
-      if (/^cat /.test(cmd)) { cats.push(cmd); return rem.bytes; }
-      const m = /^tail -c \+(\d+) /.exec(cmd);
+      if (/^cat |; cat "\$f"' sh /.test(cmd)) { cats.push(cmd); return rem.bytes; }
+      const m = /^tail -c \+(\d+) /.exec(cmd) || /tail -c \+"\$2" "\$f"(?: \| head -c "\$3")?' sh '[^']*' '(\d+)'/.exec(cmd);   // B-3972 (ii-a): the builder's form (either tail), its count an argument
       if (m) {
         tails.push(Number(m[1]));
         if (tailMode === 'throw') throw new Error('tail: illegal option -- c');                       // a host whose tail has no -c +N
@@ -995,8 +995,8 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
       const hmx = new HostManager({ dataDir });
       hmx._state.hosts.push({ id: hid, name: hid });
       hmx._ssh = async (h, cmd) => {
-        if (/^cat /.test(cmd)) { log.cats.push(cmd); return rem.bytes; }
-        const m = /^tail -c \+(\d+) /.exec(cmd);
+        if (/^cat |; cat "\$f"' sh /.test(cmd)) { log.cats.push(cmd); return rem.bytes; }
+        const m = /^tail -c \+(\d+) /.exec(cmd) || /tail -c \+"\$2" "\$f"(?: \| head -c "\$3")?' sh '[^']*' '(\d+)'/.exec(cmd);   // B-3972 (ii-a): the builder's form too
         if (m) {
           log.tails.push(Number(m[1]));
           if (rem.gate && rem.gate.p) await rem.gate.p;
@@ -1190,8 +1190,8 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
           },
         });
         hmx._ssh = async (h, cmd) => {                                        // a REACHABLE legacy rung — the whole point
-          if (/^cat /.test(cmd)) { log.cats.push(cmd); return rem.bytes; }
-          const m = /^tail -c \+(\d+) /.exec(cmd);
+          if (/^cat |; cat "\$f"' sh /.test(cmd)) { log.cats.push(cmd); return rem.bytes; }
+          const m = /^tail -c \+(\d+) /.exec(cmd) || /tail -c \+"\$2" "\$f"(?: \| head -c "\$3")?' sh '[^']*' '(\d+)'/.exec(cmd);   // B-3972 (ii-a): the builder's form too
           if (m) { log.tails.push(Number(m[1])); return rem.bytes.subarray(Number(m[1]) - 1); }
           return Buffer.from(`${rem.bytes.length} ${rem.mtime}\n${rem.path}\n`);
         };
@@ -1373,8 +1373,8 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
         const rem = { statSize: body.length, bytes: Buffer.concat([body, Buffer.from(ticks(1, 2))]), mtime: 39000 };   // grew between the probe and the cat
         const log = { cats: [], tails: [] };
         hmN._ssh = async (h, cmd) => {
-          if (/^cat /.test(cmd)) { log.cats.push(cmd); return rem.bytes; }
-          const m = /^tail -c \+(\d+) /.exec(cmd);
+          if (/^cat |; cat "\$f"' sh /.test(cmd)) { log.cats.push(cmd); return rem.bytes; }
+          const m = /^tail -c \+(\d+) /.exec(cmd) || /tail -c \+"\$2" "\$f"(?: \| head -c "\$3")?' sh '[^']*' '(\d+)'/.exec(cmd);   // B-3972 (ii-a): the builder's form too
           if (m) { log.tails.push(Number(m[1])); return rem.bytes.subarray(Number(m[1]) - 1); }
           return Buffer.from(`${rem.statSize} ${rem.mtime}\n${rpath}\n`);
         };
@@ -1424,10 +1424,10 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
         const hmx = new HostManager({ dataDir });
         hmx._state.hosts.push({ id: hid, name: hid });                         // no transport ⇒ the legacy rung, which is the rung that produced this shape
         hmx._ssh = async (h, cmd) => {
-          if (/^cat /.test(cmd)) { log.cats.push(cmd); return rem.bytes; }
-          const g = /^tail -c \+(\d+) .* \| head -c (\d+)$/.exec(cmd);
+          if (/^cat |; cat "\$f"' sh /.test(cmd)) { log.cats.push(cmd); return rem.bytes; }
+          const g = /^tail -c \+(\d+) .* \| head -c (\d+)$/.exec(cmd) || /tail -c \+"\$2" "\$f" \| head -c "\$3"' sh '[^']*' '(\d+)' '(\d+)'$/.exec(cmd);   // B-3972 (ii-a)
           if (g) { const off = Number(g[1]) - 1, len = Number(g[2]); log.probes.push([off, len]); return rem.bytes.subarray(off, off + len); }
-          const m = /^tail -c \+(\d+) /.exec(cmd);
+          const m = /^tail -c \+(\d+) /.exec(cmd) || /tail -c \+"\$2" "\$f"(?: \| head -c "\$3")?' sh '[^']*' '(\d+)'/.exec(cmd);   // B-3972 (ii-a): the builder's form too
           if (m) { log.tails.push(Number(m[1])); return rem.bytes.subarray(Number(m[1]) - 1); }
           return Buffer.from(`${rem.bytes.length} ${rem.mtime}\n${rem.path}\n`);
         };
@@ -1514,7 +1514,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
         const hm8 = sshRung('hha', rem, log);
         const okSsh = hm8._ssh.bind(hm8);
         let deltaDies = true;
-        hm8._ssh = async (h, cmd) => { if (deltaDies && /^tail -c \+/.test(cmd) && !/\| head -c /.test(cmd)) throw new Error('connection reset while streaming the tail'); return okSsh(h, cmd); };
+        hm8._ssh = async (h, cmd) => { if (deltaDies && /^tail -c \+|tail -c \+"\$2" "\$f"/.test(cmd) && !/\| head -c /.test(cmd)) throw new Error('connection reset while streaming the tail'); return okSsh(h, cmd); };
         let err = null;
         try { await hm8.fetchTranscript('hha', 'codex', sl.tid, { maxBytes: CAP }); } catch (e) { err = String(e && e.message || e); }
         ok(gateOfGuard(err) && gateOfGuard(/connection reset while streaming the tail/.test(err)) && verdictOf(fs.readFileSync(sl.cache).equals(held)),

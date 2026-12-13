@@ -1029,7 +1029,7 @@ function sweepPasteTemps(rfsInst, host) {
   const now = Date.now();
   if (now - (_pasteSweepAt.get(host) || 0) < 60 * 60 * 1000) return;
   _pasteSweepAt.set(host, now);
-  rfsInst._run(host, `find ~/.vibespace/paste -type f -mmin +1440 -delete 2>/dev/null || true`).catch(() => {});
+  rfsInst._run(host, `find ~/.vibespace/paste -type f -mmin +1440 -delete 2>/dev/null || true`, { unbuilt: true }).catch(() => {});
 }
 
 // THE CLIPBOARD'S POLL (the paste below): how long the clipboard is asked whether it holds the picture — today's bound
@@ -1609,7 +1609,7 @@ function localDuBytes(p) {
       .then((r) => parseInt(String((r && r.stdout) || ''), 10) || 0, () => 0)), () => 0);
 }
 function remoteDuBytes(inst, host, p) {
-  return inst._run(host, DU_SH(p)).then((r) => parseInt(r.stdout ?? r, 10) || 0).catch(() => 0);
+  return inst._run(host, DU_SH(p), { unbuilt: true }).then((r) => parseInt(r.stdout ?? r, 10) || 0).catch(() => 0);
 }
 // Poll dest size into op.done while a branch we can't instrument runs.
 function attachDuPoll(op, duFn) {
@@ -2034,8 +2034,8 @@ async function sameHostMerge(R, { from, to, move, op }) {
   const rnd = require('crypto').randomBytes(6).toString('hex');
   const script = `${SYNC_TREE}\n${folderMergeScript({ rnd, parent, dest: to, base, shq: sqm, shqp: sqpm, ownFs: ownFs(to), shown: to })}`;
   const reader = `{ sh -c 'cd "$1" && exec tar -cf - "./$2"' sh ${sqpm(path.posix.dirname(from.replace(/\/+$/, '')))} ${sqm(base)} || echo "VS-SRC-FAILED $?" >&2; }`;
-  { const p = pressedBefore(op, move ? 'moved' : 'copied'); if (p) return p; }
-  const child = R.fs._spawn(R.host, `sh -c ${sqm(`${reader} | sh -c ${sqm(script)}`)}`);   // one sh whatever the login shell (M-2)
+    { const p = pressedBefore(op, move ? 'moved' : 'copied'); if (p) return p; }
+    const child = R.fs._spawn(R.host, `sh -c ${sqm(`${reader} | sh -c ${sqm(script)}`)}`, { unbuilt: true });   // one sh whatever the login shell (M-2)
   child.on('error', () => { });   // heard here; its close answers (RemoteFs._spawn says a start that failed)
   if (!child.stdout || !child.stderr) return { status: 400, body: { error: 'the merge could not be started on that machine' } };
   let out = '', err = '';   // its consumers in the same turn as its start (the reader law: nothing between them)
@@ -2048,7 +2048,7 @@ async function sameHostMerge(R, { from, to, move, op }) {
   const book = `${to.replace(/\/+$/, '')}/${PARTIAL_SUFFIX}-${rnd}/.vs-keep-${rnd}`;
   let ended = false;   // the road ended its child by its handle after a Cancel
   const endChild = () => { if (child.pid > 0 && Number.isInteger(child.pid) && child.exitCode === null && child.signalCode === null) { ended = true; try { child.kill('SIGTERM'); } catch { } } };
-  if (op) { op.holdsCancel = true; op.cancel = () => { R.fs._run(R.host, `[ -d ${sqpm(book)} ] && : > ${sqpm(book + '/stop')}`).catch(endChild); const t = setTimeout(endChild, CANCEL_END_MS); if (t.unref) t.unref(); child.once('close', () => clearTimeout(t)); }; }
+  if (op) { op.holdsCancel = true; op.cancel = () => { R.fs._run(R.host, `[ -d ${sqpm(book)} ] && : > ${sqpm(book + '/stop')}`, { unbuilt: true }).catch(endChild); const t = setTimeout(endChild, CANCEL_END_MS); if (t.unref) t.unref(); child.once('close', () => clearTimeout(t)); }; }
   const code = await new Promise((resolve) => child.on('close', (c) => resolve(c)));
   const notes = [...out.matchAll(/^VS-MERGE-(LEFT|SKIPPED) (.+)$/gm)].map((m) => ({ code: m[1] === 'LEFT' ? 'stage_left' : 'stage_skipped', name: m[2], dest: to }));
   const srcFailed = /VS-SRC-FAILED (\d+)/.exec(err);
@@ -2084,7 +2084,7 @@ async function moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDi
   const digest = (raw) => (raw ? require('crypto').createHash('sha256').update(salt + raw).digest('hex') : '');
   const PROBE = `i=$(cat /etc/machine-id 2>/dev/null); [ -n "$i" ] || i=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null); h=; [ -z "$i" ] || h=$( { printf '%s' "$2$i" | sha256sum 2>/dev/null || printf '%s' "$2$i" | shasum -a 256 2>/dev/null; } | cut -c1-64); printf 'ID %s\\n' "$h"; d() { stat -L -c '%d:%i' -- "$1" 2>/dev/null || stat -L -f '%d:%i' -- "$1" 2>/dev/null; }; p=$1; while :; do [ ! -e "$p" ] || printf 'DI %s\\n' "$(d "$p")"; [ "$3" = chain ] || break; case $p in /|.) break ;; esac; p=$(dirname -- "$p"); done`;   // dirname: no comment opening in this string (a census's stripper reads one)
   const ask = async (host, p, chain) => {
-    if (host) { const out = String(await inst._run(host, `sh -c ${shq(PROBE)} sh ${shqp(p)} ${shq(salt)} ${chain ? 'chain' : 'one'}`)); return { id: ((/^ID (\S*)$/m.exec(out) || [])[1]) || '', di: [...out.matchAll(/^DI (\d+:\d+)$/gm)].map((m) => m[1]) }; }
+    if (host) { const out = String(await inst._run(host, `sh -c ${shq(PROBE)} sh ${shqp(p)} ${shq(salt)} ${chain ? 'chain' : 'one'}`, { unbuilt: true })); return { id: ((/^ID (\S*)$/m.exec(out) || [])[1]) || '', di: [...out.matchAll(/^DI (\d+:\d+)$/gm)].map((m) => m[1]) }; }
     let raw = ''; for (const f of ['/etc/machine-id', '/proc/sys/kernel/random/boot_id']) { try { raw = (await fs.promises.readFile(f, 'utf8')).trim(); if (raw) break; } catch { } }
     const di = []; let q = safePath(p);
     for (;;) { try { const st = await fs.promises.stat(q, { bigint: true }); di.push(`${st.dev}:${st.ino}`); } catch { } if (!chain || q === path.dirname(q)) break; q = path.dirname(q); }   // bigint: a 64-bit inode exact, as stat prints it
@@ -2099,13 +2099,13 @@ async function moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDi
   if (!destIsDir && fileOf(src).name !== fileOf(destPath).name) return null;
   const markIn = destIsDir ? destPath.replace(/\/+$/, '') : fileOf(destPath).dir, seenIn = destIsDir ? src.replace(/\/+$/, '') : fileOf(src).dir;
   const mark = `${markIn}/${PARTIAL_SUFFIX}-${R}`, seen = `${seenIn}/${PARTIAL_SUFFIX}-${R}`;
-  const make = () => (destHost ? inst._run(destHost, `mkdir -- ${shqp(mark)}`) : fs.promises.mkdir(safePath(mark)));
-  const drop = () => (destHost ? inst._run(destHost, `rmdir -- ${shqp(mark)}`) : fs.promises.rmdir(safePath(mark))).catch(() => { });
+  const make = () => (destHost ? inst._run(destHost, `mkdir -- ${shqp(mark)}`, { unbuilt: true }) : fs.promises.mkdir(safePath(mark)));
+  const drop = () => (destHost ? inst._run(destHost, `rmdir -- ${shqp(mark)}`, { unbuilt: true }) : fs.promises.rmdir(safePath(mark))).catch(() => { });
   // fresh read 3 (S8): only a destination that may not be written lets the move go on without the mark (the merge refuses it by name);
   // any other failure to make it (a link that dropped, a probe out of time) is this move's failure, said — never «not refused»
   try { await make(); } catch (me) { if ((me && /^(EACCES|EPERM|EROFS)$/.test(me.code || '')) || /Permission denied|Read-only file system/.test(String(me && me.message))) return null; throw me; }   // nothing made (a folder that may not be written: the merge refuses it by name)
   try {
-    const there = srcHost ? /^seen$/m.test(String(await inst._run(srcHost, `if [ -d ${shqp(seen)} ]; then echo seen; else echo not-seen; fi`))) : await fs.promises.lstat(safePath(seen)).then((st) => st.isDirectory(), () => false);
+    const there = srcHost ? /^seen$/m.test(String(await inst._run(srcHost, `if [ -d ${shqp(seen)} ]; then echo seen; else echo not-seen; fi`, { unbuilt: true }))) : await fs.promises.lstat(safePath(seen)).then((st) => st.isDirectory(), () => false);
     return there ? words : null;
   } finally { await drop(); }
 }
@@ -2231,7 +2231,7 @@ async function crossHostTransfer(req, res, { move }) {
       if (!destHost) destChild = spawn('tar', ['-xf', '-', '-C', stageLocal]);   // this machine's extract, into the stage made above
       destChild.on('error', (e) => console.warn(`[files] a copy's writer could not be started: ${(e && e.code) || e}`));   // ckpt61 cure 2: the hub survives a start that fails (the road's own failure words owed: the next unit)
       // S-12: the folder named as `./<name>` — a name that starts with a dash is never read by tar as an option (its members still land as <name>/…)
-      if (srcHost) srcChild = inst._spawn(srcHost, `cd ${shqp(srcParent)} && tar -cf - ${shq('./' + base)}`);
+      if (srcHost) srcChild = inst._spawn(srcHost, `cd ${shqp(srcParent)} && tar -cf - ${shq('./' + base)}`, { unbuilt: true });
       else { const sp = safePath(src); srcChild = spawn('tar', ['-cf', '-', './' + path.basename(sp)], { cwd: path.dirname(sp) }); }
       srcChild.on('error', (e) => { srcStartFailed = e; console.warn(`[files] a copy's reader could not be started: ${(e && e.code) || e}`); });   // ckpt61 cure 2's owed words, said (r6399): the copy's answer names a reader that never started
       srcEnd = new Promise((resolve) => srcChild.on('close', (code) => { srcClosed = true; resolve(code); }));
@@ -2315,7 +2315,7 @@ async function crossHostTransfer(req, res, { move }) {
       // 主开发 r6632 (4): EACH FORM OF THE SIZE IS ASKED ON ITS OWN and its answer read alone — only digits are a size (on GNU `-f` is the
       // FILE SYSTEM's form: a failed `-c` fell into it, its text mixed with wc's number, and the size was lost); a file that states its
       // size as 0 is asked for one byte — a file its system writes as it is read (/proc's kind) gives one: refused by name, never «truncated»
-      srcSaid = String(await inst._run(srcHost, `sh -c ${shq('f=$1; num() { case $1 in ""|*[!0-9]*) return 1 ;; esac; }; if [ -e "$f" ]; then if [ -r "$f" ]; then n=$(stat -L -c %s -- "$f" 2>/dev/null); num "$n" || n=$(stat -L -f %z -- "$f" 2>/dev/null); num "$n" || { n=$(wc -c < "$f") || exit 1; n=$(echo $n); }; if [ "$n" = 0 ] && [ -f "$f" ]; then case $(head -c 1 -- "$f" | wc -c) in *1*) n=VS-SRC-ZERO-BYTES ;; esac; fi; echo "$n"; else echo VS-SRC-DENIED; fi; elif [ -L "$f" ]; then echo VS-SRC-DANGLING; elif [ -d "$(dirname -- "$f")" ] && [ ! -x "$(dirname -- "$f")" ]; then echo VS-SRC-DENIED; else echo VS-SRC-GONE; fi')} sh ${shqp(src)}`)).trim();
+      srcSaid = String(await inst._run(srcHost, `sh -c ${shq('f=$1; num() { case $1 in ""|*[!0-9]*) return 1 ;; esac; }; if [ -e "$f" ]; then if [ -r "$f" ]; then n=$(stat -L -c %s -- "$f" 2>/dev/null); num "$n" || n=$(stat -L -f %z -- "$f" 2>/dev/null); num "$n" || { n=$(wc -c < "$f") || exit 1; n=$(echo $n); }; if [ "$n" = 0 ] && [ -f "$f" ]; then case $(head -c 1 -- "$f" | wc -c) in *1*) n=VS-SRC-ZERO-BYTES ;; esac; fi; echo "$n"; else echo VS-SRC-DENIED; fi; elif [ -L "$f" ]; then echo VS-SRC-DANGLING; elif [ -d "$(dirname -- "$f")" ] && [ ! -x "$(dirname -- "$f")" ]; then echo VS-SRC-DENIED; else echo VS-SRC-GONE; fi')} sh ${shqp(src)}`, { unbuilt: true })).trim();
       srcSize = parseInt(srcSaid, 10);
     } else { const st = await fs.promises.stat(safePath(src)); srcSize = st.size; if (srcSize === 0 && st.isFile() && await zeroHasBytes(safePath(src))) srcSaid = 'VS-SRC-ZERO-BYTES'; }   // r6340 (5) · r6632 (4)
     if (!Number.isFinite(srcSize)) srcSize = null;
@@ -2360,7 +2360,7 @@ async function crossHostTransfer(req, res, { move }) {
   // r6493 (3)): a reader that failed or never started fails the copy in its own words before anything takes the name
   let reader, readerFailed = Promise.resolve(null);
   if (srcHost) {
-    const rc = inst._spawn(srcHost, `cat ${shqp(src)}`);
+    const rc = inst._spawn(srcHost, `cat ${shqp(src)}`, { unbuilt: true });
     readerChild = rc;
     let rSaid = '', rErr = null;
     rc.on('error', (e) => { rErr = e; });

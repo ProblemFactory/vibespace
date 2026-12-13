@@ -70,7 +70,7 @@ const pool = (W) => ({ call: async (op, x) => W.runOp(op, x).result });
 // one RED for both machines: this machine's guard lives in the worker (a worker copy, the live route), the other's in the route (a route copy)
 const redOf = (local, sfwText, filesText, tag) => (local ? { cht: LIVE, W: worker(sfwText, `w-${tag}`) } : { cht: load(filesText, tag), W: W_LIVE });
 const RFS = require(path.join(REPO, 'src/remote-fs.js')).RemoteFs;
-const PROBE = /^(?:sh -c 'if \[ -e |\[ -e )/;   // the probe's own text (standsAt's, the release's): PROBE_FAIL fails it as a machine out of reach
+const PROBE = /then echo same; else echo there; fi|^\[ -e /;   // the probe's own words (standsAt's: the release's form and the builder's, B-3972 (ii-a)): PROBE_FAIL fails it as a machine out of reach
 const transfer = async (cht, s, { src, dest, overwrite = true, move = false, local = false, hosts = null, op = null, penv = {}, W = W_LIVE, P = null }) => {
   const run = (h, cmd) => (s.e.PROBE_FAIL && PROBE.test(cmd) ? Promise.reject(new Error('ssh: connect to host made-up-host port 22: Connection refused'))
     : s.e.PROBE_HOLD && PROBE.test(cmd) && !fs.existsSync(s.e.PROBE_HOLD + '.go') ? (async () => { fs.writeFileSync(s.e.PROBE_HOLD + '.held', ''); let i = 0; while (!fs.existsSync(s.e.PROBE_HOLD + '.go') && i < 1200) { await turn(); i++; } return run(h, cmd); })()   // r6470 (1): the check held (a ceiling, never the judge)

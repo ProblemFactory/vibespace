@@ -75,4 +75,27 @@ const decodeArg = (v, n) => `${v}=$(printf %b. "\${${n}}"); ${v}=\${${v}%.}`;
  *  program and its arguments (src/machine-mounts.js _run): the program and every argument ride encoded */
 const ARGV_SCRIPT = 'for a in "$@"; do v=$(printf %b. "$a"); set -- "$@" "${v%.}"; shift; done; exec "$@"';   // the list is expanded once, before the loop: each original argument is read, its decoded form appended, the original shifted off
 
-module.exports = { MAX_COMMAND, encodeArg, scriptFault, quoteScript, remoteCommand, decodeArg, ARGV_SCRIPT };
+/** B-3972 unit (ii-a) (主开发 r11682, THE RUNNER LAST): is this string the builder's own form — `sh -c '<script>' sh` and its encoded
+ *  arguments, nothing else? PARSED, never judged by a prefix: the script's quoted spans joined only by '\'' (it holds no backslash
+ *  before a quote, so the join is unambiguous), its text inside scriptFault's alphabet, every argument [A-Za-z0-9._/-] or \0ooo
+ *  inside plain quotes, the whole within MAX_COMMAND. A runner that takes only this form cannot hand a name to a login shell. */
+function isBuilt(cmd) {
+  if (typeof cmd !== 'string' || cmd.length > MAX_COMMAND || !cmd.startsWith("sh -c '")) return false;
+  let i = 7, script = '';
+  for (;;) {
+    const j = cmd.indexOf("'", i);
+    if (j < 0) return false;
+    script += cmd.slice(i, j);
+    if (cmd.startsWith("'\\''", j)) { script += "'"; i = j + 4; continue; }
+    i = j + 1; break;
+  }
+  return scriptFault(script) === null && /^ sh(?: '(?:[A-Za-z0-9._/-]|\\0[0-7]{3})*')*$/.test(cmd.slice(i));
+}
+
+/** the runner's gate: the builder's form passes as it is; anything else is refused BY NAME before anything is sent */
+function mustBeBuilt(cmd) {
+  if (isBuilt(cmd)) return cmd;
+  throw named('remote_command_unbuilt', 'a command for another machine was refused before it was sent: it was not made by the one builder (src/remote-command.js), so a name in it could reach that machine\'s login shell');
+}
+
+module.exports = { MAX_COMMAND, encodeArg, scriptFault, quoteScript, remoteCommand, decodeArg, ARGV_SCRIPT, isBuilt, mustBeBuilt };

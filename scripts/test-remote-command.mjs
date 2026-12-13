@@ -20,7 +20,16 @@
 //      none, or listed debt — the debt only falls, BY A LEDGER (FOUNDING, a count a file: r11683 F3 (a)); a runner reached under
 //      another name (called bare, bound, taken as a value, destructured) is in the reach (F3 (b)); A FOUNDING COUNT RISES ONLY BY THE
 //      COORDINATOR'S WORD AT A PICK's MEETING, each row named with the record that brought it (r12024)
-//   ⑧ nothing the SIGNED device agent bundles is touched: src/agentd/agentd.js's require graph reaches none of the four files
+//   ⑧ nothing the SIGNED device agent bundles is touched: src/agentd/agentd.js's require graph reaches none of the files units (i) and
+//      (ii-a) change
+//   ⑨ (ii-a, 主开发 r11682) src/remote-fs.js's ROADS a person presses, driven for real through its REAL runners (a stand-in ssh first on
+//      the path runs each command as sshd does, «<shell> -c <command>»): a folder of hostile names listed, read, previewed, downloaded,
+//      zipped, archived, moved — no marker made, every name byte for byte; the listing's link test under the fish MODEL (the release's
+//      line two commands)
+//   ⑩ THE RUNNER LAST: remote-fs's _run and _spawn take only the builder's form (RC.isBuilt, parsed), a bare string refused by name
+//   ⑪ (r11685) A NAME IS NEVER AN OPTION OF THE PROGRAM IT IS HANDED TO: a member named as tar's to-command previewed, files named as
+//      tar's checkpoint action archived, a folder named as a zip option zipped — the real tar and zip in this scratch, the harm a marker
+//      there; a root refused as one archive
 // A SHELL THIS MACHINE LACKS is said NOT FORMED by name in the closing line, never dropped (F3 (c)); every red reads that its scene
 // formed before its harm (F3 (d))
 // Run: node scripts/test-remote-command.mjs
@@ -299,7 +308,8 @@ try {
     //   src/spawn/ssh.js 9 → 10: the hook register's ask in a call of its own (78ad2dc21, B-1bdf unit 2a's follow: the sign-in notice's
     //   bounded register), a SECOND ssh process after the tools' ship, a fixed command
     const FOUNDING = {
-      'src/hosts.js': 34, 'src/remote-fs.js': 27, 'src/routes/files.js': 17, 'src/spawn/ssh.js': 10, 'src/server/mounts-plugins-wiring.js': 5,
+      'src/hosts.js': 31, 'src/remote-fs.js': 4, 'src/routes/files.js': 15,   // (ii-a): hosts 34 → 31 (the transcript fetch), remote-fs 27 → 4
+      'src/spawn/ssh.js': 9, 'src/server/mounts-plugins-wiring.js': 5,
       'src/ws-create.js': 3, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 3, 'src/server/boot-restore.js': 3,
       'src/server/account-usage-routes.js': 2, 'src/ctx-sync.js': 2, 'src/server/remote-cli.js': 2, 'src/ws-handler.js': 1, 'src/writer-sweep.js': 1,
       'src/server/stdout/claude-stream-json.js': 1, 'src/incident.js': 1, 'src/agentd/client.js': 1, 'src/agentd/attach-cli.js': 1,
@@ -343,9 +353,11 @@ try {
     };
     const texts = walk('src').sort().map((f) => [f, readRel(f)]);
     const sites = scan(texts), c = census(FIX.rows, sites);
+    const rfsGate = (readRel('src/remote-fs.js').match(/^    if \(!unbuilt\) RC\.mustBeBuilt\(cmd\);/gm) || []).length === 2;   // (ii-a): _run's and _spawn's gate, both
     const mm = readRel('src/machine-mounts.js'), argvProof = mm.includes("'--', RC.remoteCommand(RC.ARGV_SCRIPT, [cmd, ...args])];");
     const classOk = FIX.rows.every((r) => {
-      if (r.cls === 'built') return r.at.includes('remoteCommand(') || (r.file === 'src/machine-mounts.js' && r.at.includes(['execFile(', "'ssh', sshArgs"].join('')) && argvProof);   // the needle in two pieces: ci.mjs's tier rule reads a spawn-family call naming ssh in one literal as a run of ssh
+      if (r.cls === 'built') return r.at.includes('remoteCommand(') || (r.file === 'src/machine-mounts.js' && r.at.includes(['execFile(', "'ssh', sshArgs"].join('')) && argvProof)
+        || (r.file === 'src/remote-fs.js' && /\bthis\._(?:run|spawn)\(/.test(r.at) && !/\bunbuilt: true\b/.test(r.at) && rfsGate);   // (ii-a): its runners refuse a bare string   // the needle in two pieces: ci.mjs's tier rule reads a spawn-family call naming ssh in one literal as a run of ssh
       if (r.cls === 'argv') return r.file === 'src/machine-mounts.js' && r.at.includes('._run(') && argvProof;
       if (r.cls === 'none') return /\['-G',|'-O', 'exit'|'ProxyCommand=' \+ \['ssh'/.test(r.at) || (r.file === 'src/sysinfo.js' && /\b_run\(bin, args/.test(r.at));   // sysinfo: the hub's own starter of a LOCAL program
       return r.cls === 'debt';
@@ -374,7 +386,7 @@ try {
       JSON.stringify({ unseen: c.unseen.map((s) => `${s.file} ${s.at.slice(0, 90)} ×${s.n}`), stale: c.stale.map((r) => `${r.file} ${r.at.slice(0, 90)} ×${r.n}`), debt, over, sixSeen }));
   }
 
-  console.log('⑧ NOTHING THE SIGNED DEVICE AGENT BUNDLES: its require graph reaches none of the four files this unit changes');
+  console.log('⑧ NOTHING THE SIGNED DEVICE AGENT BUNDLES: its require graph reaches none of the files units (i) and (ii-a) change');
   {
     const reach = (entry, extra = null) => {
       const seen = new Set(), todo = [entry];
@@ -388,10 +400,200 @@ try {
       }
       return seen;
     };
-    const THREE = ['src/remote-command.js', 'src/hosts.js', 'src/machine-mounts.js', 'src/loop-census.js'];   // r11683 F3 (e): the fourth
+    const THREE = ['src/remote-command.js', 'src/hosts.js', 'src/machine-mounts.js', 'src/loop-census.js', 'src/remote-fs.js', 'src/routes/files.js'];   // r11683 F3 (e); (ii-a) the two it changes
     const g = reach('src/agentd/agentd.js'), redG = reach('src/agentd/agentd.js', "\nrequire('../remote-command.js');\n");
     ok(g.size > 10 && THREE.every((f) => !g.has(f)) && redG.has('src/remote-command.js'),
       `the agent's require graph (${g.size} files from src/agentd/agentd.js) holds none of ${THREE.join(', ')}: the hub builds the command, the machine's sh runs it as it runs any — RED (a require planted in a copy of its text): reached`);
+  }
+  console.log('⑨ (ii-a) src/remote-fs.js\'s ROADS, driven for real through its REAL runners: no marker, every name byte for byte');
+  {
+    const { RemoteFs } = require(path.join(REPO, 'src/remote-fs.js'));
+    const HOSTILE = ["a'b", `x\\'; touch ${MARK}; #`, `$(touch ${MARK})`, `\`touch ${MARK}\``, `;touch ${MARK}`, '-n', '*', '漢字 名前', 'a\\', '!x', 'a b'];
+    const hasTar = !!has('tar'), hasZip = !!has('zip');
+    if (!SHELLS.length) notFormed('⑨ the roads', 'no shell found on this machine');
+    else {
+      const rows = [], LINK = `$(touch ${MARK}) link`;
+      for (const [sname, argv] of SHELLS) {
+        const d = freshDir('rfs9'), home = path.join(d, 'home'), dir = path.join(home, 'dir'), bin = path.join(d, 'bin'), sentLog = path.join(d, 'sent');
+        fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(bin); fs.mkdirSync(path.join(dir, 'sub dir'));
+        HOSTILE.forEach((n, i) => fs.writeFileSync(path.join(dir, n), `content of ${i}\n`));
+        fs.symlinkSync(path.join(dir, 'sub dir'), path.join(dir, LINK));
+        // the stand-in ssh: its LAST argument is the command; run as sshd runs it, by THIS login shell, in the scene's folder
+        fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nfor a; do last=$a; done\nprintf '%s\\n' "$last" >> '${sentLog}'\ncd '${d}' && exec ${argv.join(' ')} -c "$last"\n`, { mode: 0o755 });
+        const env = { ...ENV, PATH: `${bin}:${ENV.PATH}`, HOME: home };
+        const hosts = { get: (id) => ({ id, name: 'm9', transport: 'ssh' }), sshArgs: () => ['m9'], sshEnv: () => env, dataPlaneOn: () => false };
+        const rfs = new RemoteFs(hosts); rfs._win = async () => null; rfs._dev = async () => null;
+        const streamed = (child) => new Promise((resolve) => { const out = []; child.stdout.on('data', (b) => out.push(b)); child.on('close', (code) => resolve({ code, bytes: Buffer.concat(out) })); });
+        const got = {}, bad = [];
+        const step = async (name, fn) => { try { got[name] = await fn(); } catch (e) { bad.push(`${name}: ${(e && e.message) || e}`); } };
+        await step('home', () => rfs.home('h9'));
+        await step('list', () => rfs.list('h9', dir));
+        const f0 = path.join(dir, HOSTILE[1]), f2 = path.join(dir, HOSTILE[2]);
+        await step('info', () => rfs.info('h9', f0));
+        await step('read', () => rfs.readText('h9', f2));
+        await step('range', () => rfs.readBinary('h9', f2, 3, 4));
+        await step('stat', () => rfs.stat('h9', f0));
+        await step('standsAt', () => rfs.standsAt('h9', f0));
+        await step('standsMany', () => rfs.standsMany('h9', [...HOSTILE.map((n) => path.join(dir, n)), path.join(dir, 'not here')]));
+        await step('tildeStands', () => rfs.standsAt('h9', `~/dir/${HOSTILE[0]}`));
+        const nd = path.join(dir, `new ${HOSTILE[3]}`);
+        await step('mkdir', async () => { await rfs.mkdir('h9', nd); return fs.statSync(nd).isDirectory(); });
+        await step('copy', async () => { await rfs.copy('h9', f0, path.join(nd, HOSTILE[4])); return fs.readFileSync(path.join(nd, HOSTILE[4]), 'utf8'); });
+        await step('rename', async () => { await rfs.rename('h9', path.join(nd, HOSTILE[4]), path.join(nd, HOSTILE[5])); return fs.existsSync(path.join(nd, HOSTILE[5])) && !fs.existsSync(path.join(nd, HOSTILE[4])); });
+        await step('move', async () => { await rfs.move('h9', path.join(nd, HOSTILE[5]), path.join(nd, HOSTILE[6])); return fs.existsSync(path.join(nd, HOSTILE[6])); });
+        await step('remove', async () => { await rfs.remove('h9', path.join(nd, HOSTILE[6])); return !fs.existsSync(path.join(nd, HOSTILE[6])); });
+        await step('download', () => { let child = null; rfs._streamChild = (c) => { child = c; }; rfs.downloadTo('h9', f2, { headersSent: false, setHeader() {}, removeHeader() {}, status() { return this; }, json() {} }); return child ? streamed(child) : null; });
+        if (hasTar) {
+          const tarAt = path.join(home, `pack ${HOSTILE[7]}.tar`), ARCH = [0, 2, 3, 10].map((i) => HOSTILE[i]);   // no backslash: GNU tar's verbose listing escapes it
+          await step('makeArchive', async () => { await rfs.makeArchive('h9', tarAt, dir, ARCH); return fs.existsSync(tarAt); });
+          await step('archiveList', () => rfs.archiveList('h9', tarAt));
+          const outLocal = path.join(d, 'entry.out');
+          await step('archiveEntry', async () => { await rfs.archiveExtractEntry('h9', tarAt, HOSTILE[2], outLocal); return fs.readFileSync(outLocal, 'utf8'); });
+          const xd = path.join(home, `out ${HOSTILE[8]}`);
+          await step('archiveExtract', async () => { await rfs.archiveExtract('h9', tarAt, xd); return fs.readFileSync(path.join(xd, HOSTILE[0]), 'utf8'); });
+          await step('fetchToLocal', async () => { await rfs.fetchToLocal('h9', f0, path.join(d, 'fetched')); return fs.readFileSync(path.join(d, 'fetched'), 'utf8'); });
+        }
+        if (hasZip) await step('zip', () => { let child = null; rfs._streamChild = (c) => { child = c; }; rfs.downloadZipTo('h9', path.join(dir, 'sub dir'), { headersSent: false, setHeader() {}, removeHeader() {}, status() { return this; }, json() {} }); return child ? streamed(child) : null; });
+        const sent = fs.existsSync(sentLog) ? fs.readFileSync(sentLog, 'utf8').split('\n').filter(Boolean) : [];
+        const names = (got.list && got.list.items || []).map((i) => i.name);
+        const want = {
+          home: got.home === home,
+          list: HOSTILE.every((n) => names.includes(n)) && (got.list.items.find((i) => i.name === LINK) || {}).isDirectory === true,
+          info: !!got.info && got.info.isDirectory === false && got.info.size === 'content of 1\n'.length,
+          read: !!got.read && got.read.content === 'content of 2\n',
+          range: Buffer.isBuffer(got.range) && got.range.toString() === 'tent',
+          stat: !!got.stat && got.stat.size === 'content of 1\n'.length,
+          standsAt: got.standsAt === true && got.tildeStands === true,
+          standsMany: Array.isArray(got.standsMany) && got.standsMany.join() === [...HOSTILE.map(() => true), false].join(),
+          writes: got.mkdir === true && got.copy === 'content of 1\n' && got.rename === true && got.move === true && got.remove === true,
+          download: !!got.download && got.download.code === 0 && got.download.bytes.toString() === 'content of 2\n',
+          ...(hasTar ? { archive: got.makeArchive === true && !!got.archiveList && [0, 2, 3, 10].every((i) => got.archiveList.entries.some((e) => e.name === HOSTILE[i])) && got.archiveEntry === 'content of 2\n' && got.archiveExtract === 'content of 0\n' && got.fetchToLocal === 'content of 1\n' } : {}),
+          ...(hasZip ? { zip: !!got.zip && got.zip.code === 0 && got.zip.bytes.subarray(0, 2).toString() === 'PK' } : {}),
+        };
+        rows.push({ shell: sname, failed: Object.keys(want).filter((k) => !want[k]), bad, marked: marked(d) || marked(home) || marked(dir), unbuilt: sent.filter((c) => !RC.isBuilt(c)).length, sent: sent.length });
+      }
+      if (!hasTar) notFormed('⑨ the archive roads', 'no tar on this machine');
+      if (!hasZip) notFormed('⑨ the folder zip', 'no zip on this machine');
+      // the listing's link test under the fish MODEL: the release's line (names inline through shq) for a link named «x\'; touch M; #»
+      // reads as TWO commands; the built command this tree sends reads as ONE with its intended words (MODELS, said as models)
+      const M = globalThis.__vsB3972Models, shq9 = (x) => `'${String(x).replace(/'/g, `'\\''`)}'`, LN = `x\\'; touch ${MARK}; #`;
+      const releaseLine = `[ -d ${shq9(path.posix.join('/w', LN))} ] && echo ${shq9(LN)}`;
+      const rfsSrc = readRel('src/remote-fs.js'), linksSh = /const LINKS_SH = `([^`]*)`;/.exec(rfsSrc);
+      const LINKS = linksSh ? linksSh[1].split("${dec('b', 1)}").join(RC.decodeArg('b', 1)).split('\\${n%.}').join('${n%.}').split('\\\\n').join('\\n') : null;
+      const builtLine = LINKS ? RC.remoteCommand(LINKS, ['/w', LN]) : '';
+      const fishRelease = M ? M.fishModel(releaseLine) : null;
+      ok(rows.every((x) => !x.failed.length && !x.bad.length && !x.marked && x.unbuilt === 0 && x.sent > 10) && !!M && !!LINKS && fishRelease && fishRelease.cmds && fishRelease.cmds.some((c) => c[0] === 'touch' && c[1] === MARK) && M.oneCommand(M.fishModel, builtLine, ['sh', '-c', LINKS, 'sh', RC.encodeArg('/w'), RC.encodeArg(LN)]),
+        `the roads under ${rows.map((x) => `${x.shell} (${x.sent} commands, every one the builder's)`).join(', ')}: a folder of ${HOSTILE.length} hostile names and a link named «${LINK}» — listed (the link a folder), read, previewed, a range read, stated, stood (a «~/» path as shqp read it), made, copied, renamed, moved, removed, downloaded${hasTar ? ', archived, listed, an entry previewed, extracted, fetched' : ''}${hasZip ? ', zipped' : ''}; no marker made — the listing's link test under the fish MODEL: the release's line ${fishRelease && fishRelease.cmds ? fishRelease.cmds.length : '?'} commands, a «touch» among them; the built one ONE (said as a model)`, JSON.stringify(rows));
+    }
+  }
+
+  console.log('⑩ THE RUNNER LAST (ii-a): remote-fs\'s _run and _spawn take only the builder\'s form; a bare string refused by name');
+  {
+    const good = [RC.remoteCommand('echo x'), RC.remoteCommand("printf '%s' \"$1\"", ["it's"]), RC.remoteCommand(DUMP, ['/a', 'b c', '\n'])];
+    const forged = ["sh -c 'echo x' sh 'a'; touch M", "sh -c 'echo x' sh 'a'b'", "sh -c 'echo hi!' sh", "sh -c 'x' sh '\\0'", "cat 'x'", "sh -c 'x'\\'' sh", "sh -c 'x' sh  'a'", `sh -c 'x' sh '${'a'.repeat(RC.MAX_COMMAND)}'`];
+    const verdicts = forged.map((c) => RC.isBuilt(c));
+    const { RemoteFs } = require(path.join(REPO, 'src/remote-fs.js'));
+    const RFS_REL = 'src/remote-fs.js', RFS_SRC = readRel(RFS_REL);
+    const OPEN = MC.load(RFS_REL, anchored(RFS_SRC, '    if (!unbuilt) RC.mustBeBuilt(cmd);\n    const h = this._host(id);', '    const h = this._host(id);', 'the runner without its gate'), 'rfs-runner-open').RemoteFs;
+    const hostsOf = () => ({ get: (id) => ({ id, name: 'm10', transport: 'dial' }), dataPlaneOn: () => false });
+    const tryRun = async (Cls, cmd, opts) => { const r = new Cls(hostsOf()); r._dev = async () => ({ runCmd: async (c, a) => ({ code: 0, stdout: `ran ${a[1].length}` }) }); try { await r._run('h10', cmd, opts); return 'ran'; } catch (e) { return (e && e.code) || String(e); } };
+    const refused = await tryRun(RemoteFs, 'echo hi'), builtRan = await tryRun(RemoteFs, RC.remoteCommand('echo hi')), debtRan = await tryRun(RemoteFs, 'echo hi', { unbuilt: true }), openRan = await tryRun(OPEN, 'echo hi');
+    let spawnRefused = null; try { new RemoteFs(hostsOf())._spawn('h10', 'cat x'); } catch (e) { spawnRefused = e && e.code; }
+    ok(good.every((c) => RC.isBuilt(c)) && verdicts.every((v) => v === false) && refused === 'remote_command_unbuilt' && spawnRefused === 'remote_command_unbuilt' && builtRan === 'ran' && debtRan === 'ran' && openRan === 'ran',
+      `the builder's form parsed (${good.length} built, each true); ${forged.length} forged look-alikes refused by the parse (a command after the last argument, a quote inside one, a «!», a backslash before a quote, a bare command, a doubled space, past the bound); _run and _spawn refuse a bare string by name (${refused}, ${spawnRefused}), the built one runs, the census's listed debt (unbuilt: true) runs — RED (the runner without its gate, a copy): a bare string ${openRan}`, JSON.stringify({ verdicts, refused, spawnRefused, builtRan, debtRan, openRan }));
+  }
+  console.log('⑪ (r11685) A NAME IS NEVER AN OPTION OF THE PROGRAM IT IS HANDED TO: the real tar and zip in this scratch, the harm a marker there');
+  {
+    const RFS_REL = 'src/remote-fs.js', RFS_SRC = readRel(RFS_REL);
+    const { RemoteFs } = require(path.join(REPO, RFS_REL));
+    const cut = (from, to, tag) => MC.load(RFS_REL, anchored(RFS_SRC, from, to, tag), tag.replace(/\W+/g, '-')).RemoteFs;
+    const MEMBER_RED = cut('tar -xOf "$a" -- "$e"', 'tar -xOf "$a" "$e"', 'a member handed to tar with no end mark');
+    const MAKE_RED = cut('*.tar) tar -cf "$d" -- "$@"', '*.tar) tar -cf "$d" "$@"', 'the names handed to tar with no end mark');
+    const ZIP_RED = cut('cd "$p" && zip -r -nw - "./$b"', 'cd "$p" && zip -r -nw - "$b"', 'the folder handed to zip with no dot-slash');
+    const tar = has('tar'), zip = has('zip'), shArgv = (SHELLS[0] || [])[1];
+    // one machine: a stand-in ssh runs each command as sshd does (the scene's folder its cwd, so a program's own cwd is there too)
+    const machine = (Cls, d, first = null) => {   // first: a folder before the PATH (the machine's own programs, e.g. its tar)
+      const bin = path.join(d, 'bin'), home = path.join(d, 'home'); fs.mkdirSync(bin, { recursive: true }); fs.mkdirSync(home, { recursive: true });
+      fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nfor a; do last=$a; done\ncd '${d}' && exec ${shArgv.join(' ')} -c "$last"\n`, { mode: 0o755 });
+      const env = { ...ENV, PATH: `${first ? first + ':' : ''}${bin}:${ENV.PATH}`, HOME: home };
+      const r = new Cls({ get: (id) => ({ id, name: 'm11', transport: 'ssh' }), sshArgs: () => ['m11'], sshEnv: () => env, dataPlaneOn: () => false });
+      r._win = async () => null; r._dev = async () => null; return r;
+    };
+    // a member named as tar's to-command: under «-O» GNU tar keeps writing to stdout (measured at 0b89de033: no command ran), but the name
+    // IS read as an option — every member printed, not its own; a member named as tar's compress program runs that program to read the
+    // archive: the marker (r11685's harm, a command on the person's machine)
+    const MEMBER = `--to-command=touch ${MARK}`, MEMBER_PROG = `--use-compress-program=sh -c "touch ${MARK}"`, CHECK = ['--checkpoint=1', `--checkpoint-action=exec=touch ${MARK}`], ZDIR = `--logfile-path=${MARK}`;
+    if (!shArgv || !tar) notFormed('⑪ tar\'s two roads', !shArgv ? 'no shell found on this machine' : 'no tar on this machine: NOT MEASURED');
+    else {
+      // (1) AN ENTRY's PREVIEW: an archive (made here, by the real tar) whose member is named as tar's to-command
+      const entry = async (Cls, member = MEMBER) => {
+        const d = freshDir('opt-entry'), src = path.join(d, 'src'); fs.mkdirSync(src);
+        fs.writeFileSync(path.join(src, member), 'the member\n'); fs.writeFileSync(path.join(src, 'plain.txt'), 'plain\n');
+        const ar = path.join(d, 'hostile.tar'); const made = cp.spawnSync('tar', ['-cf', ar, '-C', src, '--', member, 'plain.txt']);
+        const out = path.join(d, 'entry.out'); let err = null;
+        try { await machine(Cls, d).archiveExtractEntry('h11', ar, member, out); } catch (e) { err = (e && e.message) || String(e); }
+        return { formed: made.status === 0 && fs.existsSync(ar), content: fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : null, marked: marked(d), err };
+      };
+      // (2) THE MAKING OF AN ARCHIVE: a folder another party filled, two of its files named as tar's checkpoint and its action
+      const make = async (Cls) => {
+        const d = freshDir('opt-make'), dir = path.join(d, 'filled'); fs.mkdirSync(dir);
+        const NAMES = [...CHECK, 'plain.txt'];   // with an ordinary file beside them (with none, tar refuses an empty archive first)
+        for (const n of NAMES) fs.writeFileSync(path.join(dir, n), 'a file\n');
+        const ar = path.join(d, 'made.tar'); let err = null;
+        try { await machine(Cls, d).makeArchive('h11', ar, dir, NAMES); } catch (e) { err = (e && e.message) || String(e); }
+        const list = fs.existsSync(ar) ? String(cp.spawnSync('tar', ['-tf', ar]).stdout || '').split('\n').filter(Boolean) : [];
+        return { list, marked: marked(d) || marked(dir), err };
+      };
+      const e0 = await entry(RemoteFs), e1 = await entry(MEMBER_RED), p0 = await entry(RemoteFs, MEMBER_PROG), p1 = await entry(MEMBER_RED, MEMBER_PROG), m0 = await make(RemoteFs), m1 = await make(MAKE_RED);
+      ok(e0.formed && e0.content === 'the member\n' && !e0.marked && e1.formed && e1.content !== 'the member\n'
+        && p0.formed && p0.content === 'the member\n' && !p0.marked && p1.formed && p1.marked
+        && [...CHECK, 'plain.txt'].every((n) => m0.list.includes(n)) && !m0.marked && m1.marked,
+        `members named «${MEMBER}» and «${MEMBER_PROG}» previewed: each its own bytes, no marker; files named «${CHECK.join('» and «')}» archived: stored as names, no marker — RED (tar with no «--» before the member, a copy): the to-command member read as an option (every member printed: ${JSON.stringify(e1.content)}; «-O» kept its command from running), the compress-program member's marker ${p1.marked ? 'MADE' : 'not made'}; RED (tar with no «--» before the names, a copy): the marker ${m1.marked ? 'MADE' : 'not made'}`, JSON.stringify({ e0, e1, p0, p1, m0, m1 }));
+    }
+    // r11693: bsdtar (a Mac's tar) reads a NAME beginning with «@», in create mode, as ANOTHER archive whose entries it appends — past
+    // its «--» (its manual, BUGS: «To archive a file called @foo … you must specify it as ./@foo»; a leading «./» is removed in create
+    // mode). A selected file so named rides behind «./». Measured where a bsdtar is at hand (the machine's tar pointed at it); RED: the
+    // fence cut, a copy — the made archive holds the OTHER archive's entries
+    const bsd = has('bsdtar');
+    if (!shArgv || !bsd) notFormed('⑪ bsdtar\'s «@» name', !bsd ? 'no bsdtar on this machine: NOT MEASURED (its manual, BUGS: «To archive a file called @foo or -foo you must specify it as ./@foo or ./-foo»)' : 'no shell found on this machine');
+    else {
+      const AT_RED = cut('case $a in @*) set -- "$@" "./$a";; *) set -- "$@" "$a";; esac', 'set -- "$@" "$a"', 'an @ name handed to tar bare');
+      const atScene = async (Cls) => {
+        const d = freshDir('opt-at'), dir = path.join(d, 'filled'), tb = path.join(d, 'tarbin'), inner = path.join(d, 'inner');
+        for (const x of [dir, tb, inner]) fs.mkdirSync(x);
+        fs.symlinkSync(bsd, path.join(tb, 'tar'));   // the machine's tar IS bsdtar
+        fs.writeFileSync(path.join(inner, 'smuggled.txt'), 'from another archive\n');
+        cp.spawnSync(bsd, ['-cf', path.join(dir, '@other.tar'), '-C', inner, 'smuggled.txt']);
+        fs.writeFileSync(path.join(dir, 'plain.txt'), 'plain\n');
+        const ar = path.join(d, 'made.tar'); let err = null;
+        try { await machine(Cls, d, tb).makeArchive('h11', ar, dir, ['@other.tar', 'plain.txt']); } catch (e) { err = (e && e.message) || String(e); }
+        return { list: fs.existsSync(ar) ? String(cp.spawnSync(bsd, ['-tf', ar]).stdout || '').split('\n').filter(Boolean) : [], err };
+      };
+      const a0 = await atScene(RemoteFs), a1 = await atScene(AT_RED);
+      ok(a0.list.includes('@other.tar') && a0.list.includes('plain.txt') && !a0.list.includes('smuggled.txt') && a1.list.includes('smuggled.txt'),
+        `bsdtar: a selected file named «@other.tar» archived as itself (${a0.list.join(', ')}) — RED (the name handed bare, a copy): the archive holds the other archive's entries (${a1.list.join(', ')})`, JSON.stringify({ a0, a1 }));
+    }
+    if (!shArgv || !zip) notFormed('⑪ the folder zip', !shArgv ? 'no shell found on this machine' : 'no zip on this machine: NOT MEASURED');
+    else {
+      // (3) THE FOLDER ZIP: a folder named as a zip option (its log file's path: a file made where zip runs)
+      const zipOf = async (Cls, folder) => {
+        const d = freshDir('opt-zip'), parent = path.join(d, 'parent'); fs.mkdirSync(path.join(parent, folder), { recursive: true });
+        fs.writeFileSync(path.join(parent, folder, 'inner.txt'), 'inside\n');
+        const r = machine(Cls, d); let child = null; r._streamChild = (c) => { child = c; };
+        const res = { statusCode: 200, body: null, headersSent: false, setHeader() {}, removeHeader() {}, status(n) { this.statusCode = n; return this; }, json(o) { this.body = o; return this; } };
+        r.downloadZipTo('h11', path.join(parent, folder), res);
+        const got = child ? await new Promise((resolve) => { const b = []; child.stdout.on('data', (x) => b.push(x)); child.on('close', (code) => resolve({ code, bytes: Buffer.concat(b) })); }) : null;
+        return { code: got && got.code, zip: !!got && got.bytes.subarray(0, 2).toString() === 'PK', marked: marked(d) || marked(parent) || fs.existsSync(path.join(parent, MARK)), status: res.statusCode, body: res.body };
+      };
+      const z0 = await zipOf(RemoteFs, ZDIR), z1 = await zipOf(ZIP_RED, ZDIR);
+      const roots = []; for (const p of ['/', '/home/u/..', '/home/u/.']) { const res = { statusCode: 200, body: null, setHeader() {}, removeHeader() {}, status(n) { this.statusCode = n; return this; }, json(o) { this.body = o; return this; } }; let spawned = false; const r = machine(RemoteFs, freshDir('opt-root')); r._spawn = () => { spawned = true; return null; }; r.downloadZipTo('h11', p, res); roots.push({ p, status: res.statusCode, code: res.body && res.body.code, spawned }); }
+      // RED (the name with no «./», a copy): zip reads the folder's name as ITS OPTION — measured at 0b89de033 as nothing archived (exit 12);
+      // a made file where an option writes one. Not formed only if zip archived the folder anyway
+      const zipRed = z1.marked ? 'the marker MADE' : (!z1.zip && z1.code !== 0 ? `the name read as zip's option: nothing archived (exit ${z1.code})` : null);
+      ok(z0.code === 0 && z0.zip && !z0.marked && roots.every((x) => x.status === 400 && x.code === 'zip_root_refused' && !x.spawned),
+        `a folder named «${ZDIR}» zipped: an archive (exit ${z0.code}), no marker; «/», «..» and «.» as a folder: refused by name (zip_root_refused), nothing spawned${zipRed ? ` — RED (the name with no «./», a copy): ${zipRed}` : ''}`, JSON.stringify({ z0, z1, roots }));
+      if (!zipRed) notFormed('⑪ the folder zip\'s red', `this zip archived a folder named «${ZDIR}» even with no «./» (${JSON.stringify(z1)}): its harm NOT MEASURED here`);
+    }
   }
 } catch (e) { ok(false, `the suite itself failed: ${(e && e.stack) || e}`); }
 report();

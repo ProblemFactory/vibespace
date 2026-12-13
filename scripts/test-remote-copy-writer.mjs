@@ -112,9 +112,10 @@ const sshStand = (R, up = () => true) => async (h, cmd) => {
   const b = R.bytes;
   let m;
   if (cmd.includes("stat -c '%s %Y'")) return Buffer.from(`${b.length} ${R.mtimeS}\n${R.path}\n`);
-  if ((m = /^tail -c \+(\d+) "[^"]+" \| head -c (\d+)$/.exec(cmd))) return b.subarray(Number(m[1]) - 1, Number(m[1]) - 1 + Number(m[2]));
-  if ((m = /^tail -c \+(\d+) "[^"]+"$/.exec(cmd))) return b.subarray(Number(m[1]) - 1);
-  if (/^cat "[^"]+"$/.test(cmd)) return b;
+  // B-3972 (ii-a): the builder's form — `sh -c '<decode>; tail …' sh '<path>' '<N>' '<LEN>'` (the counts digits, riding as themselves)
+  if ((m = /tail -c \+"\$2" "\$f" \| head -c "\$3"' sh '[^']*' '(\d+)' '(\d+)'$/.exec(cmd))) return b.subarray(Number(m[1]) - 1, Number(m[1]) - 1 + Number(m[2]));
+  if ((m = /tail -c \+"\$2" "\$f"' sh '[^']*' '(\d+)'$/.exec(cmd))) return b.subarray(Number(m[1]) - 1);
+  if (/; cat "\$f"' sh '[^']*'$/.test(cmd)) return b;
   throw new Error(`the stand-in ssh knows no such command (${cmd.slice(0, 60)})`);
 };
 let nR = 0, nS = 0;

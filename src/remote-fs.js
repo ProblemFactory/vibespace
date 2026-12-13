@@ -110,6 +110,18 @@ const shqp = (s) => {
   if (str.startsWith('~/')) return `"$HOME"/${shq(str.slice(2))}`;
   return shq(str);
 };
+// B-3972 unit (ii-a) (主开发 r11648 / r11682): EVERY COMMAND THIS FILE SENDS DOWN THE ssh ROAD is the one builder's (src/remote-command.js):
+// a fixed script run by sh, every name ONE encoded argument decoded inside it — the person's LOGIN shell (fish, csh …) reads only that
+// form, so no byte of a name becomes a command there. dec(v, n): the n-th argument into $v. atHome(v): a path read as shqp read it — `~`
+// and `~/…` are that machine's home, resolved INSIDE the script (only where the release used shqp; a shq path keeps a literal `~`).
+const RC = require('./remote-command.js');
+const dec = (v, n) => RC.decodeArg(v, n);
+const atHome = (v) => `case $${v} in "~") ${v}=$HOME;; "~/"*) ${v}=$HOME/\${${v}#"~/"};; esac`;
+// r11685 (THE LAW's SECOND FORM): A NAME IS NEVER AN OPTION OF THE PROGRAM IT IS HANDED TO. rel(v): a path that does not begin with «/»
+// rides behind «./» (an empty one stays empty: never «./» for a «rm -rf») — every caller can hand one (src/routes/files.js remotePath
+// passes the request's text as it is). A member or a name list ends by the program's own mark: tar's «--»; zip's names behind «./»
+// with -nw (no wildcard: r10878); unzip's member with a leading «-» escaped (its pattern reads «\-» as a plain «-»).
+const rel = (v) => `case $${v} in /*|"") ;; *) ${v}=./$${v};; esac`;
 
 // 主开发 r6231: AN SSH MACHINE's HOME IS READ FROM A COMMAND's OUTPUT AND KEPT FOR THE HUB's LIFE — so only its LAST line
 // counts (a login file that prints writes first: its words would otherwise be cached as the home for good), and only an
@@ -164,7 +176,7 @@ class RemoteFs {
       await this._win(id);
       return this._devAbs(id, dm, s);
     }
-    if (!this._homes.has(id)) { const h = homeFromOutput(await this._run(id, 'echo "$HOME"', { timeoutMs: 15000 })); if (h) this._homes.set(id, h); }
+    if (!this._homes.has(id)) { const h = homeFromOutput(await this._run(id, RC.remoteCommand('echo "$HOME"'), { timeoutMs: 15000 })); if (h) this._homes.set(id, h); }
     const home = this._homes.get(id);
     return home ? (s === '~' ? home : home + s.slice(1)) : s;
   }
@@ -278,7 +290,12 @@ class RemoteFs {
   // dial machines). runCmd caps stdout at 1MB / timeout ≤30s — plenty for the
   // metadata-class commands _run carries; streamed downloads use _spawn, which
   // stays ssh-only (dial downloads ride the device fs read-range elsewhere).
-  async _run(id, cmd, { timeoutMs = 15000, maxBuffer = 16 * 1024 * 1024 } = {}) {
+  // B-3972 unit (ii-a), THE RUNNER LAST (主开发 r11682): _run and _spawn take ONLY a command the one builder made (RC.isBuilt parses its
+  // form) — a bare string is refused BY NAME (remote_command_unbuilt) before anything is sent, on both roads. `unbuilt: true` is the
+  // census's LISTED DEBT alone (each such call a debt row of scripts/fixtures/remote-command-census.json): src/routes/files.js (unit
+  // (ii-b)) and runScript's callers in src/server/design-engine.js (unit (iii)); it goes when they do.
+  async _run(id, cmd, { timeoutMs = 15000, maxBuffer = 16 * 1024 * 1024, unbuilt = false } = {}) {
+    if (!unbuilt) RC.mustBeBuilt(cmd);
     const h = this._host(id);
     if (h?.transport === 'dial') {
       const dm = await this._dev(id);
@@ -299,10 +316,11 @@ class RemoteFs {
   /** ONE remote command → its stdout (Buffer): a caller's own bounded script (the Design window's read lists and
    *  base64-cats a folder in a single round trip — src/server/design-engine.js remoteReadScript). Same transport as
    *  every metadata op here: ssh, or the device link for a dial host (whose answer is bounded by the link). */
-  async runScript(id, script, { timeoutMs = 30000, maxBuffer = 40 * 1024 * 1024 } = {}) { return this._run(id, String(script), { timeoutMs, maxBuffer }); }
+  async runScript(id, script, { timeoutMs = 30000, maxBuffer = 40 * 1024 * 1024 } = {}) { return this._run(id, String(script), { timeoutMs, maxBuffer, unbuilt: true }); }   // B-3972: the design engine's scripts — listed debt (unit (iii))
 
   // Spawn a remote command and pipe its stdout to a stream (downloads).
-  _spawn(id, cmd) {
+  _spawn(id, cmd, { unbuilt = false } = {}) {
+    if (!unbuilt) RC.mustBeBuilt(cmd);   // B-3972 (ii-a): the builder's form only, as _run
     const h = this._host(id);
     const c = spawn('ssh', [...this.hosts.sshArgs(h, { multiplex: true }), '--', cmd], { env: this.hosts.sshEnv() });
     c.on('error', (e) => console.warn(`[remote-fs] an ssh child could not be started: ${(e && e.code) || e}`));   // ckpt61 cure 2: the hub survives a start that fails (the road's own failure words owed: the next unit) (its callers attach none)
@@ -318,7 +336,7 @@ class RemoteFs {
     if (this._host(id)?.transport !== 'dial') await this.hosts.refuseUnreachable?.(id);
     const dm = await this._dev(id);
     if (dm) { try { const h = await this._devHome(id, dm); if (h) return h; } catch { /* legacy */ } }
-    const out = await this._run(id, 'printf %s "$HOME"');
+    const out = await this._run(id, RC.remoteCommand('printf %s "$HOME"'));
     return out.toString().trim() || '/';
   }
 
@@ -349,13 +367,13 @@ class RemoteFs {
     // find -printf is GNU-only — on a macOS/BSD ssh host it errored into
     // 2>/dev/null and every folder rendered EMPTY (audit 2.192.0). Probe once
     // per listing; BSD path maps stat -f %HT to the %y type char.
-    const cmd = `cd ${shqp(d)} 2>/dev/null && pwd && { if find . -maxdepth 0 -printf '' 2>/dev/null; then `
+    const cmd = RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${rel('d')}; cd "$d" 2>/dev/null && pwd && { if find . -maxdepth 0 -printf '' 2>/dev/null; then `
       + `find . -maxdepth 1 -mindepth 1 -printf '%y\\t%s\\t%T@\\t%f\\n' 2>/dev/null; else `
       + `find . -mindepth 1 -maxdepth 1 2>/dev/null | while IFS= read -r f; do `
       + `st=$(stat -f '%HT|%z|%m' "$f" 2>/dev/null) || continue; `
       + `ft=\${st%%|*}; rest=\${st#*|}; fs=\${rest%%|*}; fm=\${rest#*|}; `
       + `case "$ft" in Directory) y=d;; Symbolic*) y=l;; *) y=f;; esac; `
-      + `[ -n "$fs" ] && printf '%s\\t%s\\t%s\\t%s\\n' "$y" "$fs" "$fm" "$(basename "$f")"; done; fi; } | LC_ALL=C sort`;
+      + `[ -n "$fs" ] && printf '%s\\t%s\\t%s\\t%s\\n' "$y" "$fs" "$fm" "$(basename "$f")"; done; fi; } | LC_ALL=C sort`, [d]);
     const out = (await this._run(id, cmd)).toString();
     const lines = out.split('\n');
     const realPath = lines.shift() || d;
@@ -372,8 +390,17 @@ class RemoteFs {
     // resolve symlinked dirs in one extra call (only if any symlinks)
     const links = items.filter(i => i.isSymlink).map(i => i.name);
     if (links.length) {
-      const test = links.map(n => `[ -d ${shq(path.posix.join(realPath, n))} ] && echo ${shq(n)}`).join('; ');
-      const dirLinks = new Set((await this._run(id, test).catch(() => Buffer.from(''))).toString().split('\n').filter(Boolean));
+      // B-3972 (ii-a): THE NAMES THIS LISTING READ are another party's — each rides as an encoded argument; the machine answers with
+      // the ENCODED form of each link that is a folder (ASCII, one a line: a name holding a newline stays one answer), mapped back here.
+      // Asked in parts under the builder's bound (an encoded name is up to five characters a byte)
+      const LINKS_SH = `${dec('b', 1)}; shift; for a in "$@"; do n=$(printf %b. "$a"); n=\${n%.}; [ -d "$b/$n" ] && printf '%s\\n' "$a"; done`;
+      const byEnc = new Map(links.map((n) => [RC.encodeArg(n), n]));
+      const dirLinks = new Set();
+      const room = RC.MAX_COMMAND - RC.remoteCommand(LINKS_SH, [realPath]).length - 16;
+      let part = [], size = 0;
+      const ask = async () => { if (!part.length) return; const out = (await this._run(id, RC.remoteCommand(LINKS_SH, [realPath, ...part])).catch(() => Buffer.from(''))).toString(); for (const l of out.split('\n')) if (byEnc.has(l)) dirLinks.add(byEnc.get(l)); part = []; size = 0; };
+      for (const n of links) { const e = RC.encodeArg(n).length + 3; if (part.length && size + e > room) await ask(); part.push(n); size += e; }
+      await ask();
       for (const i of items) if (i.isSymlink && dirLinks.has(i.name)) i.isDirectory = true;
     }
     items.sort((a, b) => (a.isDirectory !== b.isDirectory) ? (a.isDirectory ? -1 : 1) : a.name.localeCompare(b.name));
@@ -410,7 +437,7 @@ class RemoteFs {
     // across sh/dash/bash — NUL count drops ⇒ binary; $'\\x00' needs bash)
     // 主开发 r6632 (4), the class: the two forms of stat are asked APART and only digits are an answer (on GNU `-f` is the FILE SYSTEM's form —
     // a failed `-c` fell into it, its text read as the size and every line after it shifted, a binary file read as text); wc the size's fallback
-    const cmd = `f=${shqp(filePath)}; ok2() { case $1 in ""|*[!0-9' ']*) return 1 ;; esac; }; sm() { a=$(stat -c '%s %Y' -- "$1" 2>/dev/null); ok2 "$a" || a=$(stat -f '%z %m' -- "$1" 2>/dev/null); ok2 "$a" || { n=$(wc -c 2>/dev/null < "$1") && a="$(($n)) 0" || a='0 0'; }; echo "$a"; }; if [ -d "$f" ]; then echo "dir"; sm "$f"; else echo "file"; sm "$f"; n=$(head -c 8192 "$f" | wc -c); z=$(head -c 8192 "$f" | tr -d '\\000' | wc -c); [ "$n" = "$z" ] && echo TXT || echo BIN; fi`;
+    const cmd = RC.remoteCommand(`${dec('f', 1)}; ${atHome('f')}; ${rel('f')}; ok2() { case $1 in "") return 1 ;; esac; [ -z "$(printf %s "$1" | tr -d '0123456789 ')" ]; }; sm() { a=$(stat -c '%s %Y' -- "$1" 2>/dev/null); ok2 "$a" || a=$(stat -f '%z %m' -- "$1" 2>/dev/null); ok2 "$a" || { n=$(wc -c 2>/dev/null < "$1") && a="$(($n)) 0" || a='0 0'; }; echo "$a"; }; if [ -d "$f" ]; then echo "dir"; sm "$f"; else echo "file"; sm "$f"; n=$(head -c 8192 "$f" | wc -c); z=$(head -c 8192 "$f" | tr -d '\\000' | wc -c); [ "$n" = "$z" ] && echo TXT || echo BIN; fi`, [filePath]);
     const out = (await this._run(id, cmd)).toString().trim().split('\n');
     const isDirectory = out[0] === 'dir';
     const [size, mtime] = (out[1] || '0 0').split(' ');
@@ -436,7 +463,7 @@ class RemoteFs {
       // r2299 ★7: THE FILE's OWN STAT — the device's (or Windows agent's) answer that this entry does not exist; never a folder listing
       try { await dm.fsStat(await this._devAbs(id, dm, filePath)); return false; } catch (e) { return /^ENOENT: no such file or directory, stat /.test(String(e && e.message)); }
     }
-    const out = (await this._run(id, `if [ -e ${shq(filePath)} ] || [ -L ${shq(filePath)} ]; then echo there; else echo not-there; fi`)).toString().trim();
+    const out = (await this._run(id, RC.remoteCommand(`${dec('f', 1)}; ${rel('f')}; if [ -e "$f" ] || [ -L "$f" ]; then echo there; else echo not-there; fi`, [filePath]))).toString().trim();
     return out === 'not-there';
   }
   async _readText(id, filePath, maxBytes = 10 * 1024 * 1024) {
@@ -457,7 +484,7 @@ class RemoteFs {
     }
     const info = await this.info(id, filePath);
     if (info.size > maxBytes) { const e = new Error('File too large (>10MB). Use hex viewer.'); e.size = info.size; throw e; }
-    const buf = await this._run(id, `cat ${shq(filePath)}`, { maxBuffer: maxBytes + 1024 });
+    const buf = await this._run(id, RC.remoteCommand(`${dec('f', 1)}; ${rel('f')}; cat "$f"`, [filePath]), { maxBuffer: maxBytes + 1024 });
     return { path: filePath, content: buf.toString('utf-8'), size: info.size };
   }
 
@@ -472,7 +499,7 @@ class RemoteFs {
       } catch { /* legacy */ }
     }
     const len = Math.min(length, 1048576);
-    const cmd = `dd if=${shq(filePath)} bs=1 skip=${offset | 0} count=${len | 0} 2>/dev/null`;
+    const cmd = RC.remoteCommand(`${dec('f', 1)}; ${rel('f')}; dd if="$f" bs=1 skip="$2" count="$3" 2>/dev/null`, [filePath, String(offset | 0), String(len | 0)]);   // the two counts: digits, which ride as themselves
     return this._run(id, cmd, { maxBuffer: len + 4096 });
   }
 
@@ -581,16 +608,16 @@ class RemoteFs {
     const w = await this._win(id); if (w) { await w.fsMkdir(dirPath, { by: this._actBy }); return { success: true }; }
     const dm = await this._dev(id);
     if (dm) { try { await dm.fsMkdir(await this._devAbs(id, dm, dirPath), { by: this._actBy }); return { success: true }; } catch { } }
-    await this._run(id, `mkdir -p ${shqp(dirPath)}`); return { success: true };
+    await this._run(id, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${rel('d')}; mkdir -p "$d"`, [dirPath])); return { success: true };
   }
 
-  async rename(id, from, to) { const w = await this._win(id); if (w) { await w.fsMove(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, `mv -n ${shqp(from)} ${shqp(to)}`); return { success: true }; }
+  async rename(id, from, to) { const w = await this._win(id); if (w) { await w.fsMove(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${atHome('a')}; ${rel('a')}; ${dec('b', 2)}; ${atHome('b')}; ${rel('b')}; mv -n "$a" "$b"`, [from, to])); return { success: true }; }
 
   async remove(id, target) {
     const w = await this._win(id); if (w) { await w.fsRm(target, true, { by: this._actBy }); return { success: true }; }
     const dm = await this._dev(id);
     if (dm) { try { await dm.fsRm(await this._devAbs(id, dm, target), true, { by: this._actBy }); return { success: true }; } catch { } }
-    await this._run(id, `rm -rf ${shq(target)}`); return { success: true };
+    await this._run(id, RC.remoteCommand(`${dec('t', 1)}; ${rel('t')}; rm -rf "$t"`, [target])); return { success: true };
   }
 
   async stat(id, target, withDu = false) {
@@ -622,15 +649,15 @@ class RemoteFs {
     // POSIX-portable recursive size (the dial fast path above does the same). 主开发 r6632 (4), the class: the two forms asked APART — only an
     // answer that starts «<digits>|<digits>|» is taken (on GNU `-f` is the FILE SYSTEM's form: a failed `-c` fell into it, its text read as the
     // size and the du line shifted); wc the size's fallback, one line always (the du line stays the second)
-    const cmd = `f=${shqp(target)}; okp() { case $1 in [0-9]*'|'[0-9]*'|'*) return 0 ;; esac; return 1; }; a=$(stat -c '%s|%Y|%A|%U|%G|%F' -- "$f" 2>/dev/null); okp "$a" || a=$(stat -f '%z|%m|%Sp|%Su|%Sg|%HT' -- "$f" 2>/dev/null); okp "$a" || { n=$(wc -c 2>/dev/null < "$f") && a="$(($n))|0||||" || a='0|0||||'; }; echo "$a"; ${withDu ? '{ [ -d "$f" ] && { du -sb "$f" 2>/dev/null | cut -f1 || du -sk "$f" 2>/dev/null | cut -f1 | awk \'{print $1*1024}\'; } || echo; }' : 'echo'}`;
+    const cmd = RC.remoteCommand(`${dec('f', 1)}; ${atHome('f')}; ${rel('f')}; okp() { case $1 in [0-9]*'|'[0-9]*'|'*) return 0 ;; esac; return 1; }; a=$(stat -c '%s|%Y|%A|%U|%G|%F' -- "$f" 2>/dev/null); okp "$a" || a=$(stat -f '%z|%m|%Sp|%Su|%Sg|%HT' -- "$f" 2>/dev/null); okp "$a" || { n=$(wc -c 2>/dev/null < "$f") && a="$(($n))|0||||" || a='0|0||||'; }; echo "$a"; ${withDu ? '{ [ -d "$f" ] && { du -sb "$f" 2>/dev/null | cut -f1 || du -sk "$f" 2>/dev/null | cut -f1 | awk \'{print $1*1024}\'; } || echo; }' : 'echo'}`, [target]);
     const out = (await this._run(id, cmd, { timeoutMs: 30000 })).toString().trim().split('\n');
     const [size, mtime, mode, uid, gid, kind] = (out[0] || '').split('|');
     return { path: target, size: parseInt(size) || 0, modified: (parseInt(mtime) || 0) * 1000, mode, uid, gid, kind, du: withDu ? (parseInt(out[1]) || null) : undefined };
   }
 
   // copy/move WITHIN the same host (cross-host relay handled in files.js)
-  async copy(id, from, to) { const w = await this._win(id); if (w) { await w.fsCopy(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, `cp -rn ${shqp(from)} ${shqp(to)}`, { timeoutMs: 120000 }); return { success: true }; }
-  async move(id, from, to) { const w = await this._win(id); if (w) { await w.fsMove(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, `mv -n ${shqp(from)} ${shqp(to)}`, { timeoutMs: 120000 }); return { success: true }; }
+  async copy(id, from, to) { const w = await this._win(id); if (w) { await w.fsCopy(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${atHome('a')}; ${rel('a')}; ${dec('b', 2)}; ${atHome('b')}; ${rel('b')}; cp -rn "$a" "$b"`, [from, to]), { timeoutMs: 120000 }); return { success: true }; }
+  async move(id, from, to) { const w = await this._win(id); if (w) { await w.fsMove(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${atHome('a')}; ${rel('a')}; ${dec('b', 2)}; ${atHome('b')}; ${rel('b')}; mv -n "$a" "$b"`, [from, to]), { timeoutMs: 120000 }); return { success: true }; }
   /** 主开发 r6586: is machine `id` reached through a Windows agent (its fs ops; a case-blind disk that reads no `besides`)? */
   async isWindowsAgent(id) { return !!(await this._win(id)); }
   /** B-6821: does `p` stand on machine `id` (a link too)? The machine's OWN answer — true / false; a probe that could not run THROWS
@@ -642,8 +669,8 @@ class RemoteFs {
   async standsAt(id, p, { besides = null } = {}) {
     const w = await this._win(id);
     if (w) { try { await w.fsStat(await this._devAbs(id, w, p)); return true; } catch (e) { if (/^ENOENT: no such file or directory, stat /.test(String(e && e.message))) return false; throw e; } }
-    const probe = 'if [ -e "$1" ] || [ -L "$1" ]; then if [ -n "$2" ] && [ "$1" -ef "$2" ]; then echo same; else echo there; fi; else echo not-there; fi';
-    const out = String(await this._run(id, `sh -c '${probe}' sh ${shqp(p)}${besides == null ? '' : ` ${shqp(besides)}`}`)).trim().split('\n').pop().trim();
+    const probe = `${dec('p', 1)}; ${atHome('p')}; ${rel('p')}; ${dec('b', 2)}; ${atHome('b')}; ${rel('b')}; if [ -e "$p" ] || [ -L "$p" ]; then if [ -n "$b" ] && [ "$p" -ef "$b" ]; then echo same; else echo there; fi; else echo not-there; fi`;
+    const out = String(await this._run(id, RC.remoteCommand(probe, besides == null ? [p] : [p, besides]))).trim().split('\n').pop().trim();
     if (out === 'there' || out === 'not-there' || out === 'same') return out === 'there';
     throw new Error(`${p}: that machine did not say whether anything stands there`);
   }
@@ -666,14 +693,14 @@ class RemoteFs {
       return out;
     }
     // its marks on their own lines: a login file's text without a newline never merges into the first answer (its second read's NIT)
-    const probe = 'echo; echo stands-start; for p; do if [ -e "$p" ] || [ -L "$p" ]; then echo 1; else echo 0; fi; done; echo stands-end';
+    const probe = `echo; echo stands-start; for a in "$@"; do p=$(printf %b. "$a"); p=\${p%.}; ${atHome('p')}; ${rel('p')}; if [ -e "$p" ] || [ -L "$p" ]; then echo 1; else echo 0; fi; done; echo stands-end`;
     const out = [];
     // chunks bounded by count AND bytes: ssh hands the whole line as ONE argument (Linux caps one at 128 KiB) — its second read's NIT
     const parts = []; let cur = [], bytes = 0;
-    for (const p of list) { const q = shqp(p); if (cur.length && (cur.length >= 200 || bytes + q.length > 48 * 1024)) { parts.push(cur); cur = []; bytes = 0; } cur.push(q); bytes += q.length + 1; }
+    for (const p of list) { const q = RC.encodeArg(p).length + 3; if (cur.length && (cur.length >= 200 || bytes + q > 48 * 1024)) { parts.push(cur); cur = []; bytes = 0; } cur.push(p); bytes += q; }   // the ENCODED length (B-3972 (ii-a))
     if (cur.length) parts.push(cur);
     for (const part of parts) {
-      const lines = String(await this._run(id, `sh -c '${probe}' sh ${part.join(' ')}`)).split('\n').map((l) => l.trim());
+      const lines = String(await this._run(id, RC.remoteCommand(probe, part))).split('\n').map((l) => l.trim());
       const start = lines.lastIndexOf('stands-start'), end = lines.lastIndexOf('stands-end');
       const ans = start < 0 || end < start ? [] : lines.slice(start + 1, end);
       if (ans.length !== part.length || ans.some((x) => x !== '0' && x !== '1')) throw new Error(`that machine did not say whether ${part.length} names stand there`);
@@ -719,7 +746,7 @@ class RemoteFs {
       (e) => { if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(e.status || 502).json({ error: e.message }); } });
       return;
     }
-    this._streamChild(this._spawn(id, `cat ${shq(filePath)}`), res, { beforeBody: nameIt });
+    this._streamChild(this._spawn(id, RC.remoteCommand(`${dec('f', 1)}; ${rel('f')}; cat "$f"`, [filePath])), res, { beforeBody: nameIt });
   }
 
   // Stream a folder as a zip (download-zip)
@@ -742,7 +769,7 @@ class RemoteFs {
         (e) => { if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(e.status || 502).json({ error: e.message }); } }); // a Windows machine: refused by name
       return;
     }
-    this._streamChild(this._spawn(id, `cd ${shq(parent)} && exec zip -r -nw - ${shq('./' + base)}`), res, { zip: { base: base || 'archive', notice } });   // r10878 (3): the same command law
+      this._streamChild(this._spawn(id, RC.remoteCommand(`${dec('p', 1)}; ${rel('p')}; ${dec('b', 2)}; cd "$p" && exec zip -r -nw - "./$b"`, [parent, base])), res, { zip: { base: base || 'archive', notice } });   // r10878 (3): the same command law — B-3972 (ii-a): through the one builder
   }
 
   // A spawned command's stdout → an HTTP response (the ssh downloads). The
@@ -857,24 +884,23 @@ class RemoteFs {
   // Archives
   async archiveList(id, archivePath) {
     await this._win(id, 'archive-list');
-    const ap = shq(archivePath);
     const kind = /\.zip$/i.test(archivePath) ? 'zip' : 'tar';
-    const cmd = kind === 'zip'
-      ? `unzip -l -qq ${ap} 2>/dev/null | head -20050`
-      : `tar -tvf ${ap} 2>/dev/null | head -20050`;
+    const cmd = RC.remoteCommand(kind === 'zip'
+      ? `${dec('a', 1)}; ${rel('a')}; unzip -l -qq "$a" 2>/dev/null | head -20050`
+      : `${dec('a', 1)}; ${rel('a')}; tar -tvf "$a" 2>/dev/null | head -20050`, [archivePath]);
     const out = (await this._run(id, cmd, { timeoutMs: 30000, maxBuffer: 32 * 1024 * 1024 })).toString();
     const parsed = parseArchiveListing(kind, out);
     if (parsed.entries.length || kind === 'zip' || !out.trim()) return parsed;
     // BSD tar (macOS hosts) lists a different -tvf column layout the GNU
     // regex can't read — degrade to plain names rather than an empty viewer
-    const names = (await this._run(id, `tar -tf ${ap} 2>/dev/null | head -20000`, { timeoutMs: 30000, maxBuffer: 32 * 1024 * 1024 })).toString();
+    const names = (await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${rel('a')}; tar -tf "$a" 2>/dev/null | head -20000`, [archivePath]), { timeoutMs: 30000, maxBuffer: 32 * 1024 * 1024 })).toString();
     const entries = names.split('\n').filter(Boolean).map((n) => ({ name: n, size: 0, isDirectory: n.endsWith('/') }));
     return { type: kind, entries, total: entries.length, truncated: false };
   }
   // Stream a remote shell command's stdout into a LOCAL file, binary-safe on
   // both transports, size-capped. Core for archive entry extraction and the
   // local-parser previews (xlsx/docx/csv) that have no remote library.
-  async _streamCmdToFile(id, cmd, outPath, cap, { timeoutMs = 120000, what = 'file', exitZero = false } = {}) {   // exitZero (r11079 (g)): a program whose ONLY clean end is 0 (cat)
+  async _streamCmdToFile(id, { script, args = [] }, outPath, cap, { timeoutMs = 120000, what = 'file', exitZero = false } = {}) {   // B-3972 (ii-a): a fixed script and its names, never a command string   // exitZero (r11079 (g)): a program whose ONLY clean end is 0 (cat)
     const h = this._host(id);
     let wsFault = null;
     const ws = fs.createWriteStream(outPath);
@@ -884,6 +910,7 @@ class RemoteFs {
       const dm = await this._dev(id);
       if (!dm) { try { ws.destroy(); } catch { } throw new Error(`device "${h.name}" is offline`); }
       let over = false;
+      const cmd = RC.remoteCommand(script, args);   // B-3972 (ii-a): the same built command; the device's sh reads it
       const r = await dm.runStream('sh', ['-c', cmd], { onData: (b) => { written += b.length; if (written > cap) { over = true; return; } try { ws.write(b); } catch { } }, by: this._actBy });
       await new Promise((done) => { if (wsFault) return done(); ws.on('error', done); ws.end(done); });   // 主开发 r10134 (f): a writer that failed never finishes — its error ends the wait
       if (wsFault) throw Object.assign(new Error(`${what} could not be written here (${wsFault.code || wsFault.message})`), { status: 500 });
@@ -893,8 +920,8 @@ class RemoteFs {
       if (r.error || r.truncated || (exitZero && r.code !== 0)) throw new Error(`${what} was not read whole (${r.error || (r.truncated ? 'its tail never came' : `its program ended with ${r.code}`)}) — open it again`);
       return { size: written };
     }
-    const child = this._spawn(id, `${cmd} | head -c ${cap + 1}`);
-    ws.on('error', () => { try { child.kill(); } catch { } });   // 主开发 r10134 (should): a writer's fault ends the pull AT ONCE — the pipe only pauses the remote cat, said at the 2-minute bound before
+      const child = this._spawn(id, RC.remoteCommand(`n=$1; shift; { ${script}; } | head -c "$n"`, [String(cap + 1), ...args]));   // the cap INSIDE the script: the login shell sees no pipe
+      ws.on('error', () => { try { child.kill(); } catch { } });   // 主开发 r10134 (should): a writer's fault ends the pull AT ONCE — the pipe only pauses the remote cat, said at the 2-minute bound before
     child.stdout.on('data', (b) => { written += b.length; });
     child.stdout.pipe(ws);
     child.stderr.on('data', () => { });
@@ -911,32 +938,28 @@ class RemoteFs {
   // Pull one remote file to a local path (bounded).
   async fetchToLocal(id, filePath, outPath, cap = 20 * 1024 * 1024) {
     const w = await this._win(id); if (w) return this._winFetchToLocal(w, filePath, outPath, cap);
-    return this._streamCmdToFile(id, `cat ${shq(filePath)}`, outPath, cap, { what: 'file', exitZero: true });
+    return this._streamCmdToFile(id, { script: `${dec('f', 1)}; ${rel('f')}; cat "$f"`, args: [filePath] }, outPath, cap, { what: 'file', exitZero: true });
   }
   // Extract ONE entry off the host into a LOCAL file (the archive viewer's
   // entry-click path — it opens the temp file through the normal viewer
   // pipeline, which is local by definition).
   async archiveExtractEntry(id, archivePath, entry, outPath) {
     await this._win(id, 'archive-entry');
-    const ap = shq(archivePath);
-    // unzip treats [ ] * ? as globs — escape for a literal member name
-    const zipLit = shq(entry.replace(/([\[\]*?])/g, '\\$1'));
-    const en = shq(entry);
-    const cmd = `case ${ap} in *.zip) unzip -p ${ap} ${zipLit};; *) tar -xOf ${ap} ${en};; esac`;
-    return this._streamCmdToFile(id, cmd, outPath, 200 * 1024 * 1024, { what: 'entry' });
+    // unzip treats [ ] * ? as globs — escape for a literal member name (the escaped form rides as its own argument)
+    const zipLit = entry.replace(/([\[\]*?])/g, '\\$1').replace(/^-/, '\\-');   // r11685: a member «-x» / «-d» is never unzip's option
+    const script = `${dec('a', 1)}; ${rel('a')}; ${dec('e', 2)}; ${dec('z', 3)}; case "$a" in *.zip) unzip -p "$a" "$z";; *) tar -xOf "$a" -- "$e";; esac`;   // r11685: a member is never tar's option (its to-command, its checkpoint action)
+    return this._streamCmdToFile(id, { script, args: [archivePath, entry, zipLit] }, outPath, 200 * 1024 * 1024, { what: 'entry' });
   }
   async archiveExtract(id, archivePath, destDir) {
     await this._win(id, 'archive-extract');
-    const ap = shq(archivePath), dd = shq(destDir);
-    const cmd = `mkdir -p ${dd} && case ${ap} in *.zip) unzip -n ${ap} -d ${dd};; *.tar.gz|*.tgz) tar -xzkf ${ap} -C ${dd};; *.tar) tar -xkf ${ap} -C ${dd};; *) tar -xkf ${ap} -C ${dd};; esac`;
+    const cmd = RC.remoteCommand(`${dec('a', 1)}; ${rel('a')}; ${dec('d', 2)}; ${rel('d')}; mkdir -p "$d" && case "$a" in *.zip) unzip -n "$a" -d "$d";; *.tar.gz|*.tgz) tar -xzkf "$a" -C "$d";; *.tar) tar -xkf "$a" -C "$d";; *) tar -xkf "$a" -C "$d";; esac`, [archivePath, destDir]);
     await this._run(id, cmd, { timeoutMs: 300000 });
     return { success: true };
   }
   async makeArchive(id, destPath, parentDir, names) {
     await this._win(id, 'make-archive');
-    const list = names.map(shq).join(' ');
-    const dp = shq(destPath);
-    const cmd = `cd ${shq(parentDir)} && case ${dp} in *.zip) zip -r ${dp} ${list};; *.tar.gz|*.tgz) tar -czf ${dp} ${list};; *.tar) tar -cf ${dp} ${list};; *.tar.xz) tar -cJf ${dp} ${list};; esac`;
+    // the selected names decoded in place (as the argv script does), then handed to the archiver as "$@"
+    const cmd = RC.remoteCommand(`${dec('p', 1)}; ${rel('p')}; ${dec('d', 2)}; ${rel('d')}; shift 2; for a in "$@"; do v=$(printf %b. "$a"); set -- "$@" "\${v%.}"; shift; done; cd "$p" && case "$d" in *.zip) for a in "$@"; do case $a in /*) set -- "$@" "$a";; *) set -- "$@" "./$a";; esac; shift; done; zip -r -nw "$d" "$@";; *.tar.gz|*.tgz|*.tar|*.tar.xz) for a in "$@"; do case $a in @*) set -- "$@" "./$a";; *) set -- "$@" "$a";; esac; shift; done; case "$d" in *.tar.gz|*.tgz) tar -czf "$d" -- "$@";; *.tar) tar -cf "$d" -- "$@";; *.tar.xz) tar -cJf "$d" -- "$@";; esac;; esac`, [parentDir, destPath, ...names]);   // r11685: a selected name is never tar's or zip's option; r11693: a name beginning with «@» rides behind «./» in tar too — bsdtar reads it in create mode as ANOTHER archive whose entries it appends, past its «--» (its manual: «./@foo»; it removes a leading «./» in create mode)
     await this._run(id, cmd, { timeoutMs: 300000 });
     return { success: true };
   }

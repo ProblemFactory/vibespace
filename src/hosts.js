@@ -3697,7 +3697,7 @@ class HostManager {
     // whose first LEN bytes are still exactly the region under test.
     await healOverStamp(remotePath, localSizeSsh, size, {
       usable: usableSsh,
-      readRemote: async (off, len) => this._ssh(h, `tail -c +${off + 1} ${JSON.stringify(remotePath)} | head -c ${len}`, { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' }),
+      readRemote: async (off, len) => this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; tail -c +"$2" "$f" | head -c "$3"`, [remotePath, String(off + 1), String(len)]), { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' }),   // B-3972 (ii-a), r11683: the path the machine's own find returned rides ENCODED (it sat inside double quotes)
     });
     // APPEND-ONLY DELTA ON THE LEGACY RUNG TOO (B-7638 round 2). The slab rung
     // has grown an over-cap slot by its delta since 2.187.0; this rung only
@@ -3723,7 +3723,7 @@ class HostManager {
     if (canDeltaSsh) {
       try {
         if (size > localSizeSsh) {
-          const delta = await this._ssh(h, `tail -c +${localSizeSsh + 1} ${JSON.stringify(remotePath)}`, { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' });
+          const delta = await this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; tail -c +"$2" "$f"`, [remotePath, String(localSizeSsh + 1)]), { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' });   // B-3972 (ii-a)
           // fewer bytes than the stat promised = a truncated read: never stamp
           // those (the 2.187.0 stump rule). MORE is normal on a live transcript —
           // it grew between the stat and the read, and an append-only file's
@@ -3755,7 +3755,7 @@ class HostManager {
       }
     }
     if (!grewSsh) {
-      const buf = await this._ssh(h, `cat ${JSON.stringify(remotePath)}`, { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' });
+      const buf = await this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; cat "$f"`, [remotePath]), { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' });   // B-3972 (ii-a)
       meta = (await this._landCacheNotExact(metaPath, meta, id, { ...(fidSsh || {}), size: buf.length, copy: copyNowSsh })) || meta;   // r4006 law D + r11050 + r11093: the landing named, and what this rung knows of the copy
       await this._landCacheWhole(cachePath, buf, id);   // B-0248 unit 4: the store writer's thread writes it (landed before its record)
       said.landed = true;   // r11050: the new file's bytes stand now

@@ -217,7 +217,7 @@ function sshFs(Cls, { bin = 'sh' } = {}) {
   const rf = new Cls({ get: (id) => ({ id, name: 'box', transport: 'ssh' }), dataPlaneOn: () => false, sshArgs: () => [] });
   // a lone `cat` is exec'd, so the child IS the streaming process — as `ssh` is in production
   rf.children = [];
-  rf._spawn = (id, cmd) => { const c = spawn(bin, ['-c', cmd.startsWith('cat ') ? 'exec ' + cmd : cmd]); c.on('error', () => { }); children.push(c); rf.children.push(c); return c; };
+  rf._spawn = (id, cmd) => { const c = spawn(bin, ['-c', cmd.startsWith('cat ') || cmd.startsWith('sh -c ') ? 'exec ' + cmd : cmd]); c.on('error', () => { }); children.push(c); rf.children.push(c); return c; };   // B-3972 (ii-a): a built command exec'd too (its sh execs the cat)
   return rf;
 }
 function brokenSshFs(Cls) { // no ssh binary: the spawn itself fails (ENOENT) — the child emits 'error'
@@ -257,8 +257,8 @@ const { RemoteFs: RemoteFsPre } = M.load('src/remote-fs.js', editAnchor(editAnch
 const filesNoBelt = M.load('src/routes/files.js', editAnchor(FILES_SRC, BELT, '  return fn();', "src/routes/files.js"), 'nobelt');
 // r2 (3) controls: the pre-r2 raw sendFile (send's legacy dotfile rule) and the pre-r2 ssh stream (pipe's default end, no 'error', no kill)
 const filesNoDot = M.load('src/routes/files.js', editAnchor(FILES_SRC, LOCAL_NAMING, "res.sendFile(filePath, named ? { headers: { 'Content-Disposition': named } } : {});", "src/routes/files.js"), 'nodotfiles');
-const STREAM_R2 = "this._streamChild(this._spawn(id, `cat ${shq(filePath)}`), res, { beforeBody: nameIt });";
-const STREAM_PRE = "const child = this._spawn(id, `cat ${shq(filePath)}`);\n    child.stdout.once('data', nameIt);\n    child.stdout.pipe(res);\n    child.stderr.on('data', () => {});\n    child.on('close', (code) => { if (code !== 0 && !res.headersSent) res.status(404).end(); });";
+const STREAM_R2 = "this._streamChild(this._spawn(id, RC.remoteCommand(`${dec('f', 1)}; ${rel('f')}; cat \"$f\"`, [filePath])), res, { beforeBody: nameIt });";   // B-3972 (ii-a): the builder's form
+const STREAM_PRE = "const child = this._spawn(id, RC.remoteCommand(`${dec('f', 1)}; ${rel('f')}; cat \"$f\"`, [filePath]));\n    child.stdout.once('data', nameIt);\n    child.stdout.pipe(res);\n    child.stderr.on('data', () => {});\n    child.on('close', (code) => { if (code !== 0 && !res.headersSent) res.status(404).end(); });";
 ok(verdictOf(RFS_SRC.includes(STREAM_R2)), 'the r2 (3) stream line the control replaces is present verbatim');
 const { RemoteFs: RemoteFsPreStream } = M.load('src/remote-fs.js', editAnchor(RFS_SRC, STREAM_R2, STREAM_PRE, "src/remote-fs.js"), 'prestream');
 // the pre-r2 stream has no child 'error' listener — in the server that is uncaughtException ⇒ exit(1); here it is caught and counted
