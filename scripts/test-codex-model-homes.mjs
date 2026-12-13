@@ -71,6 +71,9 @@ const M3RED = MK.load(RREL, anchored(RSRC, '  if (!seenLanded) { seenWanted = tr
 // RED (r11616): a FAILED read counted as a landing — the file written over with the bytes it was never had
 const M4RED = MK.load(RREL, anchored(RSRC, '    seenLanded = known;\n', '    seenLanded = true;\n', 'a failed seen read counted as landed'), 'seen-failed-read-landed');
 const M2RED = MK.load(RREL, anchored(RSRC, '  if (!seenGate && seenRead) seenGate = bounded(sr.then(() => true))', '  if (!seenGate && seenRead) seenGate = sr.then(() => true)', 'the seen read awaited with no bound (cc7ed98ad)'), 'seen-read-unbounded');
+// RED (r11671 S3): a seen file past its bound counted as a landing (written over); a write asked before any data folder is known dropped
+const S3BOUND = MK.load(RREL, anchored(RSRC, "(the lists start from the homes)'); } return false; }", "(the lists start from the homes)'); } return true; }", 'a file past its bound counted as landed'), 'seen-past-bound-landed');
+const S3EARLY = MK.load(RREL, anchored(RSRC, '  if (!seenFile) { seenWanted = true; return; }', '  if (!seenFile) return;', 'a write before any data folder dropped'), 'seen-early-write-dropped');
 // RED (r11618 F3, 5372cecc3): the seen bound paid again by every ask, and twice by the fall to the join
 const F3RED = MK.load(RREL, anchored(RSRC, '  if (seenGate && !seenLate && !inner) await seenGate;', '  if (seenGate) await bounded(sr.then(() => true));', 'the seen bound paid by every ask (5372cecc3)'), 'seen-bound-every-ask');
 // RED (r11618 F4, 5372cecc3): a conversation whose account was removed answered the default home's list
@@ -429,6 +432,50 @@ console.log('⑰ r11618 F4 — a conversation whose account was removed: no home
   const real = await goneLeg(PMR, 'gone'), red = await goneLeg(F4RED, 'gone-red');
   ok(real.status === 200 && ids(real).includes(NEW) && ids(real).includes(OLD), `its account removed: the JOIN — the model only an account's CLI listed is offered (${ids(real).join(', ')})`, ids(real));
   ok(!ids(red).includes(NEW) && ids(red).includes(OLD), `RED (5372cecc3 — the default home's list): ${ids(red).join(', ')}`, ids(red));
+}
+
+console.log('⑱ r11671 S3 — a seen file past its bound is never written over; a write asked before any data folder is known waits for the read');
+{
+  const boundLeg = async (mod, tag) => {
+    const d = path.join(DATA, tag); fs.mkdirSync(d, { recursive: true });
+    const sf = path.join(d, 'codex-models-seen.json');
+    fs.writeFileSync(sf, '[' + ' '.repeat(4 * 1024 * 1024) + ']');   // past its 4 MiB bound: never read
+    const alive = setInterval(() => { }, 50);
+    mod._reset();
+    mod.attach({ dataDir: d, homes: () => accounts.cliHomes('codex'), notify: () => { }, log: () => { }, writer: WRITER, bound: 60 });
+    const before = WRITES.length;
+    await mod.ready('acc-a', { dataDir: d });
+    await new Promise((z) => setTimeout(z, 30));
+    clearInterval(alive);
+    return { writes: WRITES.slice(before).filter((w) => w.file === sf).length, own: (mod.listFor('acc-a') || []).map((m) => m.id) };
+  };
+  const b = await boundLeg(CM, 'past-bound'), bRed = await boundLeg(S3BOUND, 'past-bound-red');
+  ok(b.writes === 0 && b.own.includes(NEW), `a seen file past its bound: not read, and NOT written over (${b.writes} writes) — the home's list still answered`, b);
+  ok(bRed.writes >= 1, `RED (a file past its bound counted as landed): written over (${bRed.writes})`, bRed);
+  const earlyLeg = async (mod, tag) => {
+    const d = path.join(DATA, tag); fs.mkdirSync(d, { recursive: true });
+    const sf = path.join(d, 'codex-models-seen.json');
+    fs.writeFileSync(sf, J([{ id: 'zz-early-release-row', label: 'EARLY RELEASE ROW', efforts: [], multiAgentEffort: '' }]));
+    const alive = setInterval(() => { }, 50);
+    mod._reset();
+    mod.attach({ homes: () => accounts.cliHomes('codex'), notify: () => { }, log: () => { }, writer: WRITER, bound: 60 });   // no data folder yet
+    const before = WRITES.length;
+    await mod.ready('acc-a');   // a home read lands: its write is asked with no data folder known
+    const early = WRITES.slice(before).length;
+    mod.attach({ dataDir: d });
+    await mod.ready('acc-a', { dataDir: d });   // the data folder known: the file's read lands
+    await new Promise((z) => setTimeout(z, 30));
+    clearInterval(alive);
+    const writes = WRITES.slice(before).filter((w) => w.file === sf);
+    let last = null; try { last = JSON.parse(writes[writes.length - 1].bytes); } catch { }
+    return { early, writes: writes.length, last };
+  };
+  const has = (rows, id) => Array.isArray(rows) && rows.some((r) => r && r.id === id);
+  const e = await earlyLeg(CM, 'early'), eRed = await earlyLeg(S3EARLY, 'early-red');
+  const L = e.last || {};
+  ok(e.early === 0 && e.writes === 1 && has(L.legacy, 'zz-early-release-row') && has(L.homes && L.homes['acc-a'], NEW),
+    `a write asked before any data folder is known WAITS for the read: nothing written then, ONE write at the landing — the file's rows and the home's (${e.writes})`, L);
+  ok(eRed.writes === 0, `RED (the early write dropped): the home's rows never written at the landing (${eRed.writes} writes)`, eRed);
 }
 for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 3, label: '' })) ok(x.pass, x.name, x.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }

@@ -2300,11 +2300,11 @@ export class ChatStatusBar {
         fetch(`/api/available-models?session=${encodeURIComponent(this._sessionId || '')}`).then(r => r.json()).then(async data => {
           // r11618 F2: the conversation's own answer feeds the ladder only when its rows carry levels — another machine's rows and a
           // provider account's carry none: then the whole list, as the release read it
-          if (!(Array.isArray(data?.models) && data.models.some(m => Array.isArray(m?.efforts) && m.efforts.length))) data = { models: (await fetch('/api/available-models').then(r => r.json()))?.[this._backend] || [] };
+          if (!(Array.isArray(data?.models) && data.models.some(m => Array.isArray(m?.efforts) && m.efforts.length))) data = { models: (await fetch('/api/available-models').then(r => r.json()))?.[this._backend] || [], whole: true };
           if (!dropdown.isConnected) return;
           loading.remove();
           const models = (data.models || []).filter(m => m.id);
-          noteModelCatalog(this._backend, models); // per-model multiAgentEffort for the effort tooltip (2.369.62)
+          if (data.whole === true) noteModelCatalog(this._backend, models); // per-model multiAgentEffort for the effort tooltip (2.369.62) — r11671 S1: the page's SHARED catalogue is noted from a WHOLE read alone; a conversation's own answer feeds its own ladder and nothing else
           const rank = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
           const cur = models.find(m => m.id === this._statusModel);
           let levels = (cur?.efforts?.length ? cur.efforts : [...new Set(models.flatMap(m => m.efforts || []))])
