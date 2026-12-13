@@ -17,8 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { anchored } from './scratch.mjs';
-import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
+import { anchored, scratchDir, endDaemonsAndWait } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 
@@ -33,7 +32,10 @@ const J = (x) => JSON.stringify(x);
 const KiB = 1024, MiB = 1024 * 1024;
 
 // ── the scratch HOME, set BEFORE any of the tree's modules (the agent inherits it through its start's env) ──
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-slabdev-'));
+// B-a2fc slice C (主开发 r11469 / r11642): ONE root, minted by scratchDir under /tmp and STAMPED with this run's record; the HOME, the
+// manager's data and any leg's own folder are folders in it (the home holds no record of its own)
+const SCR = scratchDir('slabdev');
+const home = path.join(SCR, 'home'); fs.mkdirSync(home);
 process.env.HOME = home;
 const origHomedir = os.homedir;
 os.homedir = () => home;
@@ -97,8 +99,13 @@ const toolView = (m) => (m ? { status: m.status, block: m.content && m.content[0
 const pressOf = async (H, ref, fp, to, opts = {}) => { try { return { slab: await H.gapSlabAt(ref, fp, 0, to, { prefix: 'gap', results: true, ...opts }) }; } catch (e) { return { code: (e && e.code) || String(e) }; } };
 
 // ── THE REAL AGENT ──
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-slabdev-data-'));
-process.env.VIBESPACE_AGENTD_ROOT = path.join(home, 'agentd-root');
+const dataDir = path.join(SCR, 'data'); fs.mkdirSync(dataDir);
+const AGENT_ROOT = path.join(home, 'agentd-root');
+process.env.VIBESPACE_AGENTD_ROOT = AGENT_ROOT;
+// the end armed BEFORE the start (B-a2fc slice C): on exit and on SIGTERM, SIGINT and SIGHUP the agent is ended by its own birth
+// record (scratch.mjs endDaemonsAndWait), then the root goes; the teardown below ends it first on the ordinary road
+process.on('exit', () => { try { endDaemonsAndWait(AGENT_ROOT); } catch { } try { fs.rmSync(SCR, { recursive: true, force: true }); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 const { DeviceManager } = require(path.join(REPO, 'src/agentd/client.js'));
 const dm = new DeviceManager({ dataDir, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
 // the hub's view of the machine: its agent as the hub reaches it (hosts.deviceBounded), the capabilities it says, every slab ask seen
@@ -209,7 +216,7 @@ await leg('§3c', async () => {
   // by its code — never the stall's thirty seconds then «still being read»
   const CL_PATH = path.join(REPO, 'src/agentd/client.js');
   const linkLoss = async (DM) => {
-    const dd = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-slabdev-dm-'));
+    const dd = fs.mkdtempSync(path.join(SCR, 'dm-'));
     const d = new DM({ dataDir: dd, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
     const conn = { nextChan: 1, sessions: new Map() };
     d.connect = async () => conn;
@@ -312,16 +319,10 @@ await leg('§5', async () => {
 } finally {
   os.homedir = origHomedir;
   C._setTranscriptPoolForTest(null);
-  // the agent ended by its own birth record, then the scratch removed (its state files written while it shuts down: retried)
-  let pid = 0;
-  try { pid = parseInt(fs.readFileSync(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state', 'agentd.pid'), 'utf-8')) || 0; } catch { }
-  if (pid) {
-    endAgent(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state'), 'SIGTERM');
-    const until = Date.now() + 5000;
-    while (Date.now() < until) { try { process.kill(pid, 0); } catch { break; } await new Promise((r) => setTimeout(r, 50)); }
-    endAgent(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state'), 'SIGKILL');
-  }
-  for (const d of [home, dataDir]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  // the agent ended by its own birth record — SIGTERM, waited for, SIGKILL at its bound (scratch.mjs endDaemonsAndWait; it was endAgent,
+  // then a wait on the pid file's number, then endAgent again) — then the scratch removed (state files written while it shuts down: retried)
+  try { endDaemonsAndWait(AGENT_ROOT); } catch { }
+  fs.rmSync(SCR, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

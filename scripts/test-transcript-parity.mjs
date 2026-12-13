@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
+import { scratchDir, endDaemonsAndWait } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -27,7 +27,10 @@ const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its 
 
 // ── fixture HOME, set BEFORE any src require (CODEX_SESSIONS_DIR binds at
 // module load) — the daemon child inherits it via spawn env ──
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-tparity-'));
+// B-a2fc slice C (主开发 r11469 / r11642): ONE root, minted by scratchDir under /tmp and STAMPED with this run's record; the HOME, the
+// manager's data and any leg's own folder are folders in it (the home holds no record of its own)
+const SCR = scratchDir('tparity');
+const home = path.join(SCR, 'home'); fs.mkdirSync(home);
 process.env.HOME = home;
 const origHomedir = os.homedir;
 os.homedir = () => home;
@@ -139,8 +142,13 @@ const svc = createTranscriptService({
 });
 
 // ── real daemon ──
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-tparity-data-'));
-process.env.VIBESPACE_AGENTD_ROOT = path.join(home, 'agentd-root');
+const dataDir = path.join(SCR, 'data'); fs.mkdirSync(dataDir);
+const AGENT_ROOT = path.join(home, 'agentd-root');
+process.env.VIBESPACE_AGENTD_ROOT = AGENT_ROOT;
+// the end armed BEFORE the start (B-a2fc slice C): on exit and on SIGTERM, SIGINT and SIGHUP the agent is ended by its own birth
+// record (scratch.mjs endDaemonsAndWait), then the root goes; the teardown below ends it first on the ordinary road
+process.on('exit', () => { try { endDaemonsAndWait(AGENT_ROOT); } catch { } try { fs.rmSync(SCR, { recursive: true, force: true }); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 const { DeviceManager } = require(REPO + '/src/agentd/client.js');
 const dm = new DeviceManager({ dataDir, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
 await dm.connect();
@@ -414,18 +422,10 @@ os.homedir = origHomedir;
 // three red fast gates on 2026-09-23 with every assertion green). Wait for the
 // pid to be gone first, then remove with retries.
 {
-  let pid = 0;
-  try { pid = parseInt(fs.readFileSync(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state', 'agentd.pid'), 'utf-8')) || 0; } catch { }
-  if (pid) {
-    endAgent(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state'), 'SIGTERM');   // B-0bd4 U1: by its own birth record
-    const until = Date.now() + 5000;
-    while (Date.now() < until) {
-      try { process.kill(pid, 0); } catch { break; }
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    endAgent(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state'), 'SIGKILL');   // the same proof again (a gone one: nothing sent)
-  }
-  for (const d of [home, dataDir]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  // by its own birth record — SIGTERM, waited for, SIGKILL at its bound (scratch.mjs endDaemonsAndWait; it was endAgent, then a wait on
+  // the pid file's number, then endAgent again: B-0bd4 U1's road, now the shared ender's)
+  try { endDaemonsAndWait(AGENT_ROOT); } catch { }
+  fs.rmSync(SCR, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

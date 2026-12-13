@@ -21,14 +21,13 @@
 // Lane apple-signing round 3 (acceptance r1 B1): the Mac screen helper row rides its OWN signature (helperSig) — the bundle message
 // never changes shape; the CROSS-VERSION leg proves the 2.369.361 verifier takes a record with the row (a golden sig + a RED control).
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { endDaemonsAndWait, anchored } from './scratch.mjs';
+import { endDaemonsAndWait, anchored, scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -50,7 +49,12 @@ function editAnchor(text, from, to, file, mode = 'one') {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const readMark = (f) => { try { return fs.existsSync(f) && JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } }; // a mark still landing reads as 'not yet', never a crash
 const until = async (fn, ms = 10000, step = 50) => { const end = Date.now() + ms; for (;;) { const v = fn(); if (v) return v; if (Date.now() > end) return v; await sleep(step); } };
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-sig-'));
+// B-a2fc slice C (主开发 r11469 / r11642): the root is minted by scratchDir under /tmp and STAMPED with this run's record; the end is armed
+// BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under it by its own birth record
+// (endDaemonsAndWait), then the root; the finally below ends each tracked root first on the ordinary road
+const tmp = scratchDir('sig');
+process.on('exit', () => { try { endDaemonsAndWait(tmp); } catch { } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 const roots = [];
 const C = { crypto };
 const row = (k) => ({ keyId: k.keyId, publicKey: k.publicKey });
