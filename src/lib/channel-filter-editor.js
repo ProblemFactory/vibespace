@@ -337,8 +337,11 @@ export function grantAccessBody(app, st, body, { close, target, notify = true, r
       : t('Who may see this conversation and act on it: read, search, refresh and reply. Access alone never wakes anyone.')));
   if (st.kind === 'pattern') patternEditor(body, st.pattern, () => {});
   let cap = F.authorityCapCode(st.caps);
+  // Slack «send directly» (主开发 r11359 (b)): while who would see it is not known, a send grant is still offered and KEPT (it reads
+  // capped until the audience is known — the note says so); every other cap refuses it here
+  const refusesSend = () => F.writeCapCode(st.caps);   // the write's ONE answer (src/channel-filter.js writeCapCode)
   const capWords = (c) => F.authorityCapText(c, { t, sendWhyText: chanCaps.sendWhyText });
-  const rows = st.access.map((r) => ({ key: pkOf(r.principal), authority: r.authority === 'send' && !cap ? 'send' : 'draft' }));
+  const rows = st.access.map((r) => ({ key: pkOf(r.principal), authority: r.authority === 'send' && !refusesSend() ? 'send' : 'draft' }));
   const onlyWas = new Set(st.access.filter((r) => r.principal && r.principal.kind === 'group' && r.principal.only === true).map((r) => pkOf(r.principal)));   // the chain's cure (C)
   // ALL AGENTS's row first (the chips put it first; the rows follow)
   rows.sort((a, b) => (b.key === EVERYONE_KEY) - (a.key === EVERYONE_KEY));
@@ -398,7 +401,7 @@ export function grantAccessBody(app, st, body, { close, target, notify = true, r
   const syncCap = () => {
     capNote.textContent = '';
     if (cap) {
-      const words = t('Direct send is not offered here: {why}', { why: capWords(cap) });
+      const words = cap.code === 'audience-unknown' ? capWords(cap) : t('Direct send is not offered here: {why}', { why: capWords(cap) });   // r11359 (b): offered, kept, said
       if (cap.code === 'policy-review' && policyAbove) capNote.textContent = `${words} — ${t('to allow it, change the Sending policy above.')}`;
       else if (cap.code === 'policy-review') {
         const pd = P.policyDoorOf({ grain: st.kind === 'conversation' ? 'conversation' : 'account', source: st.kind === 'conversation' && st.conv && st.conv.policy ? st.conv.policy.source : 'account' }, t);
@@ -423,7 +426,7 @@ export function grantAccessBody(app, st, body, { close, target, notify = true, r
       const auth = el('div', 'chan-access-auth');
       auth.setAttribute('role', 'radiogroup');
       auth.setAttribute('aria-label', t('Authority'));
-      const opts = cap ? [['draft', t('May draft replies (you approve)')]] : [['draft', t('May draft replies (you approve)')], ['send', t('May reply directly')]];
+      const opts = refusesSend() ? [['draft', t('May draft replies (you approve)')]] : [['draft', t('May draft replies (you approve)')], ['send', t('May reply directly')]];
       // lane ui-needs-a-button (channels-policy-7): ONE possible answer is said, not offered — no lone radio
       if (opts.length === 1) auth.appendChild(el('span', 'chan-radio-words chan-auth-only', t('Can only draft (you approve)')));
       else for (const [value, words] of opts) {
@@ -506,7 +509,7 @@ export function grantAccessBody(app, st, body, { close, target, notify = true, r
     st.caps = caps;
     cap = F.authorityCapCode(caps);
     const clean = drawn() === base;   // a policy the person just SAVED in section ① re-reads the rows — not their change
-    if (cap) for (const r of rows) r.authority = 'draft';
+    if (refusesSend()) for (const r of rows) r.authority = 'draft';
     syncCap();
     draw();
     if (clean) base = drawn();

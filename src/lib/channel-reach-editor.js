@@ -140,7 +140,9 @@ export function policyRowEl(app, { grain, policy, onPick }) {
   sel.onchange = () => onPick(sel.value === '' ? null : sel.value, m, sel);
   box.appendChild(sel);
   box.appendChild(el('div', 'chan-flow-note chan-policy-source', m.sourceText));
-  if (!m.offersDirect) box.appendChild(el('div', 'chan-flow-note', t('This channel offers no “send directly”: every message an agent drafts here waits for your approval on the Outbox card.')));
+  // Slack «send directly» (主开发 r11355 D4): an account that always asks first on a channel whose CONVERSATIONS may send directly
+  // says where it is chosen; a channel with no direct at all keeps its own sentence
+  if (!m.offersDirect) box.appendChild(el('div', 'chan-flow-note', m.perConversation ? t('On this channel, “send directly” is chosen for one conversation at a time (its Reach & policy…); the account always asks first.') : t('This channel offers no “send directly”: every message an agent drafts here waits for your approval on the Outbox card.')));
   // the guards drawn where the policy is read (lane guards-door) — a store change redraws the select's words + the rows
   const paint = () => {
     const cur = box.querySelector('.chan-policy-guard-rows');

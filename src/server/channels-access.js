@@ -73,11 +73,20 @@ function create(engineCtx) {
     try { dflt = registry.get(rec.kind).policyDefault || null; } catch {}
     // lane account-policy-door: `inherits` = what this grain reads WITHOUT its own value (a conversation: the
     // account's; the account: the vendor's default) — every door says where the value comes from
-    const dv = { mode: P.policyMode(dflt || 'review', pc).mode, source: dflt ? 'adapter-default' : 'default' };
-    const av = acct && acct.mode ? { mode: P.policyMode(acct, pc).mode, source: 'account' } : dv;
-    if (own && own.mode) return { mode: P.policyMode(own, pc).mode, source: 'conversation', declared: own.mode, modes: P.policyModesOf(pc), inherits: av };
-    if (acct && acct.mode) return { mode: av.mode, source: 'account', declared: acct.mode, modes: P.policyModesOf(pc), inherits: en ? null : dv };
-    return { mode: dv.mode, source: dv.source, declared: dflt || null, modes: P.policyModesOf(pc), inherits: null };
+    // Slack «send directly» (主开发 r11355 D4): the ACCOUNT step reads the adapter's ACCOUNT list (Slack: review only), so an
+    // account never reads direct there; the grain = 'account' when no conversation is named. `convModes` = what a conversation
+    // of this account may be set to (the account picker's own sentence reads it)
+    const grain = en ? 'conversation' : 'account';
+    const dv = { mode: P.policyMode(dflt || 'review', pc, grain).mode, source: dflt ? 'adapter-default' : 'default' };
+    const av = acct && acct.mode ? { mode: P.policyMode(acct, pc, 'account').mode, source: 'account' } : dv;
+    const modes = P.policyModesOf(pc, grain), convModes = P.policyModesOf(pc, 'conversation');
+    let pol;
+    if (own && own.mode) pol = { mode: P.policyMode(own, pc).mode, source: 'conversation', declared: own.mode, modes, convModes, inherits: av };
+    else if (acct && acct.mode) pol = { mode: av.mode, source: 'account', declared: acct.mode, modes, convModes, inherits: en ? null : dv };
+    else pol = { mode: dv.mode, source: dv.source, declared: dflt || null, modes, convModes, inherits: null };
+    // D2 / D3: the AUDIENCE rides on this ONE object (the conversation's kept caps), and a direct it holds reads review with its
+    // source word — the picker, the delegation line, the status, the agent's list, the send cap and the verdict all read it
+    return P.withAudience(pol, pc, en ? effectiveConvCaps(rec, en) : null);
   }
   function policyRequiresReview(rec, en) { return policyFor(rec, en).mode === 'review'; }
   /** The two READ-TIME facts `authority:'send'` is capped by (§7.3). */
@@ -86,7 +95,8 @@ function create(engineCtx) {
     const u = caps.offers(c, effectiveConvCaps(rec, en), 'send-as-user', t);
     const b = caps.offers(c, effectiveConvCaps(rec, en), 'send-as-bot', t);
     const offersSend = !!(u.offered || b.offered);
-    return { offersSend, sendWhy: offersSend ? null : (u.why || b.why || 'unknown'), policyRequiresReview: policyRequiresReview(rec, en) };
+    const pf = policyFor(rec, en);   // (r11359 (b): the cap says why — the audience's case — and an unknown one keeps a grant)
+    return { offersSend, sendWhy: offersSend ? null : (u.why || b.why || 'unknown'), policyRequiresReview: pf.mode === 'review', audienceWhy: pf.source === 'audience' ? pf.audienceWhy : null };
   }
   /** Heal an entry to the P2 shape (rows seeded before P2 carry none of it). */
   function healP2(en) {
@@ -1089,6 +1099,9 @@ function create(engineCtx) {
     if (mode !== null && !P.POLICY_MODES.includes(mode)) return { ok: false, code: 'bad-policy', error: `mode must be ${P.POLICY_MODES.join('|')} (or null to use the adapter's default)` };
     const prec = adapterRecords().adapters.find((r) => r.id === adapterId) || null;
     if (mode !== null && prec && !P.policyModesOf(registry.capsOf(prec.kind)).includes(mode)) return { ok: false, code: 'bad-policy', why: 'mode-not-offered', error: `${vendorNameOf(prec)} does not allow the "${mode}" policy — every message on it waits for your approval` };
+    // Slack «send directly» (主开发 r11359 (a)): a conversation KNOWN shared with another organization offers no direct — refused by
+    // name with its clause; one whose audience is not known yet keeps the choice (it reads review until the audience is known)
+    if (mode === 'direct' && prec) { const { en: en0 } = convFor(adapterId, convId); const pf0 = policyFor(prec, en0 || null); if (P.audienceHold({ ...pf0, mode: 'direct', source: 'conversation' }) === 'shared') return { ok: false, code: 'bad-policy', why: 'audience-shared', error: 'this conversation includes people from another organization: every message waits for your approval — "send directly" is not offered here' }; }
     const t = now();
     await store.index.update(() => { const e2 = store.index.entry(adapterId, convId, { create: false }); if (e2) e2.policy = mode === null ? null : { mode, by, at: t }; }, { durable: true });
     try { store.audit({ kind: 'policy', op: 'set', scope: { kind: 'conversation', id: `${adapterId}/${convId}` }, mode, at: t, by }); } catch {}
@@ -2304,7 +2317,7 @@ function create(engineCtx) {
         level: reach.level, unread: en.unread || 0, lastAt: en.lastAt || null, polledAt: laneOf(en).lastPollAt || null,
         canSend: !!who.as, sendWhy: who.why, sendAs: who.as, identityMarking: c.identityMarking,
         // lane account-policy-door: the effective mode AND where it comes from (account / conversation / vendor default)
-        ...(() => { const pf = policyFor(rec, en); return { policy: pf.mode, policySource: pf.source }; })(),
+        ...(() => { const pf = policyFor(rec, en); return { policy: pf.mode, policySource: pf.source, ...(pf.source === 'audience' ? { policyWhy: pf.audienceWhy } : {}) }; })(),
         access: acc.length ? { authority, via: acc[0].source, as: acc[0].row.principal.kind } : null,
         watched: wat.length ? { notify: wat[0].watcher.notify, mode: wat[0].watcher.mode, via: wat[0].source, as: wat[0].watcher.principal.kind, delivery: F.deliveryModeOf(wat[0].watcher), setBy: F.watchOriginOf(wat[0].watcher) } : null,
         // the pre-R4 names (a CLI older than this server reads them)
@@ -2871,7 +2884,7 @@ function create(engineCtx) {
     const { en, rec } = convFor(k.slice(0, i), k.slice(i + 1));
     if (!en || !rec || rec.enabled === false || !ACL.canSee(reachFor(ctx, rec, en).level)) return null;
     const pf = policyFor(rec, en);
-    return { ok: true, conversation: { key: agentId(en.key), adapterId: en.adapterId, adapter: rec.label || rec.id, title: agentTitle(en, en.id), policy: { mode: pf.mode, source: pf.source } } };
+    return { ok: true, conversation: { key: agentId(en.key), adapterId: en.adapterId, adapter: rec.label || rec.id, title: agentTitle(en, en.id), policy: { mode: pf.mode, source: pf.source, ...(pf.source === 'audience' ? { audienceWhy: pf.audienceWhy } : {}) } } };
   }
   /** The caller's OWN proposals (drafted under its conversation id), newest first — what `status` and `proposals` read. */
   const ownProposals = (ctx) => proposalsFor().filter((p) => p.draftedBy && p.draftedBy.kind === 'agent' && ctx && p.draftedBy.id === ctx.id);

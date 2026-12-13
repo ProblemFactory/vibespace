@@ -8,7 +8,9 @@
 //   ③ prepareSend at propose: two Alices ⇒ refused by name, nothing created; @Bob ⇒ <@U…> stored, the notify line and
 //      the audience line on the proposal; a member renamed before approval changes nothing sent; & < > escaped;
 //      over 4 000 characters refused; thread+chat ⇒ reply_broadcast
-//   ④ the policy: "direct" is refused by name on a Slack conversation and account; a stored "direct" reads review
+//   ④ the policy (Slack «send directly», 主开发 r11355): "direct" is chosen per CONVERSATION and refused by name on the account; a
+//      stored "direct" sends directly where who would see it is listed (#general), and reads review in a conversation shared with
+//      another organization (reason `audience`)
 //   ⑤ a lost answer stays `unknown` and is never resent (idempotency none)
 //   ⑥ removing the account deletes its local copy (logs, files, ended proposals); a control with `retention:'keep'`
 //      leaves them
@@ -163,7 +165,7 @@ const W1 = await mkEngine('connect');
   ok(!said.includes(TOKEN) && !said.includes(TOKEN.slice(5, 25)), 'no log line, broadcast frame or answer carries the token (or a piece of it)');
   const view = eng.digest().adapters.find((x) => x.id === 'slack');
   ok(gateOf(view) && gateOf(view.setup) && gateOf(view.setup.probes) && view.setup.probes.userOnlyManifest === 'accepted' && view.setup.probes.planLimited === true, 'the account view carries the setup report (the first real install\'s probes by name)');
-  ok(gateOf(view) && view.retention === 'purge-on-remove' && view.policyModes.join() === 'review', 'the account view says removing deletes the local copy, and that only "review" is offered');
+  ok(gateOf(view) && view.retention === 'purge-on-remove' && view.policyModes.join() === 'review,direct', 'the account view says removing deletes the local copy, and lists the CONVERSATION grain\'s modes (r11355: the account view\'s list is left as the conversation\'s)');
 }
 
 // ── ② the first pass ──
@@ -320,16 +322,18 @@ async function mentionLeg(name, registry = undefined, { limited = false } = {}) 
 }
 
 // ── ④ the policy ──
-console.log('④ no "send directly" on Slack');
+console.log('④ "send directly" on Slack: per conversation, never the account, never a shared conversation');
 {
   const { eng } = W1;
   const r1 = await eng.setPolicy('slack', 'C0GENERAL', 'direct');
-  ok(r1.ok === false && r1.why === 'mode-not-offered', `setPolicy direct on a Slack conversation: refused by name (${r1.error})`);
+  ok(r1.ok === true && r1.policy.mode === 'direct' && r1.policy.source === 'conversation', `setPolicy direct on a Slack conversation (#general): chosen for that conversation (${JSON.stringify(r1.policy && { mode: r1.policy.mode, source: r1.policy.source, why: r1.policy.audienceWhy })})`);
   const r2 = await eng.setAccountPolicy('slack', 'direct');
-  ok(r2.ok === false && r2.why === 'mode-not-offered', '…and on the account');
-  await eng.store.index.update(() => { const en = eng.store.index.entry('slack', 'C0GENERAL', { create: false }); en.policy = { mode: 'direct', by: 'user', at: clock }; });
-  const p = await eng.propose({ kind: 'user' }, 'slack', 'C0GENERAL', { text: 'from the owner, through review' });
-  ok(p.ok === true && p.decision.mode === 'review', 'a "direct" written before (an old file) is CLAMPED: the decision is review, never a send without the card');
+  ok(r2.ok === false && r2.why === 'mode-not-offered' && /one conversation at a time/.test(r2.error) === true, '…and refused by name on the account (it says where "send directly" is chosen)');
+  await eng.store.index.update(() => { const en = eng.store.index.entry('slack', 'C0SHARED1', { create: false }); if (en) en.policy = { mode: 'direct', by: 'user', at: clock }; });
+  const p = await eng.propose({ kind: 'user' }, 'slack', 'C0SHARED1', { text: 'from the owner, through review' });
+  ok(p.ok === true && p.decision.mode === 'review' && p.decision.reasons.includes('audience') === true && p.decision.detail.audience === 'shared', 'a "direct" stored on a conversation SHARED with another organization reads review (reason audience, shared): never a send without the card', p.decision);
+  await eng.setPolicy('slack', 'C0GENERAL', null);   // (the world's later parts read #general as the vendor's default again)
+  await eng.store.index.update(() => { const en = eng.store.index.entry('slack', 'C0SHARED1', { create: false }); if (en) en.policy = null; });
   const full = await eng.conversation ? null : null; void full;
   ok(verdictOf(P.policyModesOf({ ...slack.caps, policyModes: undefined }).includes('direct')), 'CONTROL: a caps row without policyModes offers direct (the row is what withholds it)');
 }

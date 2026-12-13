@@ -1509,7 +1509,19 @@ and restored at boot.
   adapter does not read it for one (a stored value is kept).
   The fleet admin (vibespace-admin ≥ 2.11.0) serves the same static page at `GET /relay/` (+ `/relay/relay.js`; `/relay`
   → 308 `/relay/` with the query byte for byte), `data-allow` = its `VIBE_DOMAIN`; it reads, logs and calls nothing.
-- The account view adds `policyModes` (`['review']` for Slack), `retention` (`purge-on-remove`) and `setup {probes, at}`.
+- The account view adds `policyModes` (the CONVERSATION grain's modes: `['review', 'direct']` for Slack since 主开发 r11355 — its
+  account grain reads `caps.accountPolicyModes`, review only), `retention` (`purge-on-remove`) and `setup {probes, at}`. A policy
+  view (`policyFor`) on an adapter with `directAudiences` carries `audience` and `directAudiences`, and a direct the audience
+  rule holds reads `{mode:'review', source:'audience', declared:'direct', heldFrom, audienceWhy:'shared'|'unknown'}`; the
+  account view of a policy carries `convModes`. `PUT /api/channels/:adapterId/:convId/policy {mode:'direct'}` on a conversation
+  KNOWN shared ⇒ 400 `bad-policy` why `audience-shared`; the account's PUT of `direct` on Slack ⇒ `mode-not-offered` (it says
+  where direct is chosen). The conversation policy PUT and every access / assignment / rule write whose list carries `send`
+  refuse a bearer (403 `agent-forbidden`). A send grant's cap codes add `audience-shared` (refused at the write) and
+  `audience-unknown` (kept at the write, read capped). The agents' list rows add `policyWhy`, the status `policy.audienceWhy`.
+  A lost answer: the propose's inline receipt and the collect door answer `receiptPending: false` / `pending: false` with the
+  unknown words. A propose (or a direct reaction) the policy would send directly under the audience rule reads the
+  conversation once before its verdict (one `conversations.info` a direct send, polite); a failed or held-back read ⇒ the
+  decision is review with reason `audience`, `detail.audience: 'unknown'`.
 - `PUT …/policy {mode:'direct'}` on a Slack conversation or account = `{ok:false, code:'bad-policy', why:'mode-not-offered'}`.
 - A Slack proposal carries `prepared {mentions:[{name,id}], notifies, plain, at}` and `audience {kind: dm|private|public|external,
   orgs, members, title}`; `propose` refuses `why:'mention-ambiguous'` (`ambiguous:[names]`) and `why:'too-long'` (> 4 000).

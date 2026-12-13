@@ -1034,7 +1034,7 @@ function validateAssignment(input, caps = {}) {
   const authority = a.authority === undefined ? 'draft' : a.authority;
   if (!AUTHORITIES.includes(authority)) return no('authority', `authority must be ${AUTHORITIES.join('|')}`);
   if (authority === 'send') {
-    const cap = authorityCap(caps);
+    const stop = writeCapCode(caps), cap = stop ? authorityCapText(stop) : null;
     if (cap) return { ok: false, error: `authority 'send' is not available here: ${cap}`, code: 'authority-capped', why: cap };
   }
   let dailyWakeCap = a.dailyWakeCap === undefined || a.dailyWakeCap === null || a.dailyWakeCap === '' ? DEFAULT_DAILY_WAKE_CAP : Number(a.dailyWakeCap);
@@ -1063,18 +1063,29 @@ function validateAssignment(input, caps = {}) {
   };
 }
 
+/** THE CAP AT A WRITE (Slack «send directly», 主开发 r11359 (b)): a send grant made while WHO WOULD SEE is not known is KEPT —
+ *  it reads capped until the audience is known (the read-time clamp, effectiveAuthority), and holds by itself once an allowed
+ *  kind is read; a conversation KNOWN shared refuses it, with its clause; every other cap refuses as before. Both write doors
+ *  (an access row, an assignment) read this ONE answer. */
+function writeCapCode(caps = {}) {
+  const c = authorityCapCode(caps);
+  return c && c.code === 'audience-unknown' ? authorityCapCode({ ...caps, policyRequiresReview: false }) : c;
+}
 /** Why `authority:'send'` is capped RIGHT NOW (null = not capped). Policy is
  *  checked first only because its sentence is the more actionable one; both
  *  caps only narrow, so the order cannot change the answer. */
-function authorityCap({ offersSend = false, sendWhy = null, policyRequiresReview = true } = {}) {
-  const c = authorityCapCode({ offersSend, sendWhy, policyRequiresReview });
+function authorityCap({ offersSend = false, sendWhy = null, policyRequiresReview = true, audienceWhy = null } = {}) {
+  const c = authorityCapCode({ offersSend, sendWhy, policyRequiresReview, audienceWhy });
   return c ? authorityCapText(c) : null;
 }
 /** The same cap as STRUCTURE (a3 i18n): `{code:'policy-review'}` or
  *  `{code:'send-not-offered', sendWhy}` — the client words it with its own
  *  `t` (+ channel-caps' `sendWhyText` for the reason); the route's `error`
  *  and the stored `authorityWhy` keep the English sentence as the contract. */
-function authorityCapCode({ offersSend = false, sendWhy = null, policyRequiresReview = true } = {}) {
+function authorityCapCode({ offersSend = false, sendWhy = null, policyRequiresReview = true, audienceWhy = null } = {}) {
+  // Slack «send directly» (r11355 D3): a review the AUDIENCE rule holds says why, by its case (the policy read's `audienceWhy`)
+  if (policyRequiresReview && audienceWhy === 'shared') return { code: 'audience-shared', sendWhy: null };
+  if (policyRequiresReview && audienceWhy === 'unknown') return { code: 'audience-unknown', sendWhy: null };
   if (policyRequiresReview) return { code: 'policy-review', sendWhy: null };
   if (!offersSend) return { code: 'send-not-offered', sendWhy: sendWhy || 'unknown' };
   return null;
@@ -1082,6 +1093,8 @@ function authorityCapCode({ offersSend = false, sendWhy = null, policyRequiresRe
 function authorityCapText(cap, { t = (s, p) => (p ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in p ? String(p[k]) : m)) : String(s)), sendWhyText = (w) => String(w || 'unknown') } = {}) {
   if (!cap) return '';
   if (cap.code === 'policy-review') return t('this channel requires review before anything is sent');
+  if (cap.code === 'audience-shared') return t('it includes people from another organization: every message waits for your approval');
+  if (cap.code === 'audience-unknown') return t('send waits: who would see it is not known yet — it is read when the conversation is next opened or written to');
   if (cap.code === 'send-not-offered') return t('sending is not offered on this conversation ({why})', { why: sendWhyText(cap.sendWhy || 'unknown', { t }) });
   return String(cap.code || '');
 }
@@ -1137,7 +1150,7 @@ function validateAccessRow(input, caps = {}) {
   const authority = a.authority === undefined || a.authority === null ? 'draft' : a.authority;
   if (!AUTHORITIES.includes(authority)) return refuse('bad-access', `authority must be ${AUTHORITIES.join('|')}`, { why: 'authority' });
   if (authority === 'send') {
-    const cap = authorityCap(caps);
+    const stop = writeCapCode(caps), cap = stop ? authorityCapText(stop) : null;   // r11359 (b): an audience not known yet keeps the grant
     if (cap) return { ok: false, code: 'authority-capped', error: `authority 'send' is not available here: ${cap}`, why: cap, principal: pv.principal };
   }
   return { ok: true, row: { principal: pv.principal, authority } };
@@ -2005,7 +2018,7 @@ module.exports = {
   validateRule, validateFilter, filterProblemText, MAX_RULES, ruleWhy, windowWords, placeHit, PLACE_WHYS, matchRecord, estimate,
   // lane decision-rule: the `decision` kind — its bounds, the pre-judge's key + question, the verdict, the cost line
   DECISION, decisionKeyOf, decisionQuestion, decisionHit, decisionRulesOf, isRouteRule, routeNames, decisionThreshold, decisionPerHour, decisionCost,
-  validateAssignment, ASSIGN_REFUSALS, authorityCap, authorityCapCode, authorityCapText, effectiveAuthority, pickRoundRobin, paceVerdict, digestCap, pruneLedger, countSince,
+  validateAssignment, ASSIGN_REFUSALS, authorityCap, authorityCapCode, authorityCapText, writeCapCode, effectiveAuthority, pickRoundRobin, paceVerdict, digestCap, pruneLedger, countSince,
   renderWakeBlock, renderDigestBlock, whyText,
   // 2026-09-26: the three grains + conversation patterns + the scope digest
   ASSIGN_SCOPES, CONV_RULE_KINDS, CONV_KINDS, validatePattern, matchConversation, patternSummary, expectedWakesPerDay, renderScopeDigestBlock,

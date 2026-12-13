@@ -75,6 +75,12 @@ const SIGNIN_IS_OWNERS = 'a sign-in is the owner\'s — an agent token may not s
  *  read it and a forged landing ends the owner's sign-in with a vendor
  *  refusal). The agent surface is /api/agent/channels/*, never these. */
 const ACCOUNT_IS_OWNERS = 'an account is the owner\'s — an agent token may not change, end or remove one';
+// Slack «send directly» (主开发 r11355 E1): A TOKEN CALLER SETS NO POLICY AND GRANTS NO SEND — the conversation's policy door and
+// every access write whose list carries a send authority refuse a bearer (reads and draft grants unchanged), as the account's door does
+const POLICY_IS_OWNERS = 'a sending policy is the owner\'s — an agent token may not set one';
+const SEND_IS_OWNERS = 'send authority is the owner\'s to grant — an agent token may not grant it (reads and draft grants are unchanged)';
+const grantsSend = (list) => Array.isArray(list) && list.some((x) => x && typeof x === 'object' && x.authority === 'send');
+const assignsSend = (b) => !!(b && ((b.assignment && typeof b.assignment === 'object' && b.assignment.authority === 'send') || grantsSend(b.access)));   // a legacy assignment or a rule's access
 /** lane owner-composer-attach: the owner's own send (words + files, no approval) — an agent drafts through /api/agent/channels/*. */
 const OWN_SEND_IS_OWNERS = 'sending as the owner is the owner\'s — an agent token proposes a reply instead';
 const RULE_PREVIEW_IS_OWNERS = 'a notification rule\'s preview is the owner\'s — an agent token may not run one';
@@ -622,6 +628,7 @@ router.put('/api/channels/adapters/:id/access', async (req, res) => {
     forHost(req);
     const list = listOf(req.body, 'access');
     if (list === undefined) return bad(res, 400, 'access is required (a list of {principal, authority}; [] removes everyone)', { code: 'bad-request' });
+    if (grantsSend(list) && refuseAgentBearer(req, res, SEND_IS_OWNERS)) return;   // E1
     if (wakeRefused(req, res, { ...accountGrain(req), proposed: { access: list, ...exceptOf(req.body) } })) return;   // r8: the write's whole new list — a row whose reach it cannot change is not held by it
     scopeAnswer(res, await engine().setAccess(req.params.id, { kind: 'account' }, list, { base: req.body.base, ...exceptOf(req.body) }));
   } catch (e) { fail(res, e); }
@@ -640,6 +647,7 @@ router.put('/api/channels/adapters/:id/patterns/:pid/access', async (req, res) =
     forHost(req);
     const list = listOf(req.body, 'access');
     if (list === undefined) return bad(res, 400, 'access is required', { code: 'bad-request' });
+    if (grantsSend(list) && refuseAgentBearer(req, res, SEND_IS_OWNERS)) return;   // E1
     if (wakeRefused(req, res, ruleGrain(req))) return;
     scopeAnswer(res, await engine().setGrain(req.params.id, { kind: 'pattern', id: req.params.pid }, { access: list, ...(req.body.pattern !== undefined ? { pattern: req.body.pattern } : {}), ...(req.body.base !== undefined ? { base: req.body.base } : {}), ...exceptOf(req.body) }));
   } catch (e) { fail(res, e); }
@@ -660,6 +668,7 @@ router.put('/api/channels/adapters/:id/assignment', async (req, res) => {
     forHost(req);
     const b = req.body || {};
     if (!('assignment' in b)) return bad(res, 400, 'assignment is required (an object, or null to unassign)', { code: 'bad-request' });
+    if (assignsSend(b) && refuseAgentBearer(req, res, SEND_IS_OWNERS)) return;   // E1
     if (wakeRefused(req, res, accountGrain(req), assignmentRowsOf(b.assignment))) return;
     scopeAnswer(res, await engine().setScopeAssignment(req.params.id, { kind: 'account' }, b.assignment === null ? null : { ...(b.assignment || {}), estimateAtSet: b.estimateAtSet || null }));
   } catch (e) { fail(res, e); }
@@ -674,6 +683,7 @@ router.post('/api/channels/adapters/:id/patterns', async (req, res) => {
   try {
     forHost(req);
     const b = req.body || {};
+    if (assignsSend(b) && refuseAgentBearer(req, res, SEND_IS_OWNERS)) return;   // E1
     if (wakeRefused(req, res, ruleGrain(req), b.assignment !== undefined ? assignmentRowsOf(b.assignment) : b.watchers)) return;
     if (b.assignment !== undefined) return scopeAnswer(res, await engine().setScopeAssignment(req.params.id, { kind: 'pattern' }, { ...(b.assignment || {}), estimateAtSet: b.estimateAtSet || null }));
     scopeAnswer(res, await engine().setGrain(req.params.id, { kind: 'pattern' }, { pattern: b.pattern, access: b.access === undefined ? [] : b.access, ...(b.watchers !== undefined ? { watchers: b.watchers } : {}), ...exceptOf(b), ...(b.watchExcept !== undefined ? { watchExcept: b.watchExcept } : {}), ...(Array.isArray(b.watchRemoveExcept) ? { watchRemoveExcept: b.watchRemoveExcept } : {}) }));
@@ -683,6 +693,7 @@ router.put('/api/channels/adapters/:id/patterns/:pid', async (req, res) => {
   try {
     forHost(req);
     const b = req.body || {};
+    if (assignsSend(b) && refuseAgentBearer(req, res, SEND_IS_OWNERS)) return;   // E1
     if (wakeRefused(req, res, ruleGrain(req), b.assignment !== undefined ? assignmentRowsOf(b.assignment) : b.watchers)) return;
     if (b.assignment !== undefined) return scopeAnswer(res, await engine().setScopeAssignment(req.params.id, { kind: 'pattern', id: req.params.pid }, { ...(b.assignment || {}), estimateAtSet: b.estimateAtSet || null }));
     scopeAnswer(res, await engine().setGrain(req.params.id, { kind: 'pattern', id: req.params.pid }, { ...(b.pattern !== undefined ? { pattern: b.pattern } : {}), ...(b.access !== undefined ? { access: b.access } : {}), ...(b.watchers !== undefined ? { watchers: b.watchers } : {}), ...exceptOf(b), ...(b.watchExcept !== undefined ? { watchExcept: b.watchExcept } : {}), ...(Array.isArray(b.watchRemoveExcept) ? { watchRemoveExcept: b.watchRemoveExcept } : {}), ...(b.base !== undefined ? { base: b.base } : {}) }));
@@ -1339,6 +1350,7 @@ router.put('/api/channels/:adapterId/:convId/assignment', async (req, res) => {
     forHost(req);
     const b = req.body || {};
     if (!('assignment' in b)) return bad(res, 400, 'assignment is required (an object, or null to unassign)', { code: 'bad-request' });
+    if (assignsSend(b) && refuseAgentBearer(req, res, SEND_IS_OWNERS)) return;   // E1
     if (wakeRefused(req, res, convGrain(req), assignmentRowsOf(b.assignment))) return;
     const input = b.assignment === null ? null : { ...(b.assignment && typeof b.assignment === 'object' ? b.assignment : {}), estimateAtSet: b.estimateAtSet || (b.assignment && b.assignment.estimateAtSet) || null };
     answer(res, await engine().setAssignment(req.params.adapterId, req.params.convId, input));
@@ -1351,6 +1363,7 @@ router.put('/api/channels/:adapterId/:convId/access', async (req, res) => {
     forHost(req);
     const list = listOf(req.body, 'access');
     if (list === undefined) return bad(res, 400, 'access is required (a list of {principal, authority}; [] removes everyone)', { code: 'bad-request' });
+    if (grantsSend(list) && refuseAgentBearer(req, res, SEND_IS_OWNERS)) return;   // E1
     if (wakeRefused(req, res, convGrain(req))) return;
     answer(res, await engine().setAccess(req.params.adapterId, { kind: 'conversation', convId: req.params.convId }, list, { base: req.body.base, ...exceptOf(req.body) }));
   } catch (e) { fail(res, e); }
@@ -1537,6 +1550,7 @@ router.put('/api/channels/:adapterId/:convId/policy', async (req, res) => {
   try {
     forHost(req);
     const b = req.body || {};
+    if (refuseAgentBearer(req, res, POLICY_IS_OWNERS)) return;   // E1
     if (!('mode' in b)) return bad(res, 400, 'mode is required (direct | review | null)', { code: 'bad-request' });
     answer3(res, await engine().setPolicy(req.params.adapterId, req.params.convId, b.mode === null ? null : String(b.mode), 'user'));
   } catch (e) { fail(res, e); }

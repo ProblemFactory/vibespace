@@ -653,15 +653,19 @@ for (const { kind, caps } of REGISTERED) {
   const got = cases.map(([extra, re]) => re.test(refusal({ ...good, ...extra }) || ''));
   ok(verdictOf(got.every(Boolean)), 'a malformed policyModes / prepareSend / retention row is refused at registration, by name', JSON.stringify(got));
   ok(refusal({ ...good, policyModes: ['review'], prepareSend: true, retention: 'purge-on-remove' }) === null && refusal(good) === null, '…while the Slack shape and the absent rows (every other adapter) validate');
-  ok(slackMod.caps.policyModes.join() === 'review' && slackMod.caps.prepareSend === true && slackMod.caps.retention === 'purge-on-remove', 'the Slack adapter declares review only, prepareSend, purge-on-remove');
-  const clamp = P.policyMode({ mode: 'direct' }, slackMod.caps);
-  ok(clamp.mode === 'review' && clamp.clamped === true && clamp.declared === 'direct' && P.policyMode({ mode: 'direct' }, null).mode === 'direct' && P.policyModesOf(slackMod.caps).join() === 'review' && P.policyModesOf({}).join() === 'direct,review', 'policyMode clamps a stored "direct" to review on a vendor that forbids it (fail closed), and leaves every other adapter\'s direct alone');
+  // Slack «send directly» (lane nl-mounts, 主开发 r11355): a CONVERSATION may send directly, the ACCOUNT never (accountPolicyModes),
+  // and direct holds only for the audiences the row lists — the clamp's legs run on a STAND-IN row that omits direct
+  ok(slackMod.caps.policyModes.join() === 'review,direct' && slackMod.caps.accountPolicyModes.join() === 'review' && slackMod.caps.directAudiences.join() === 'dm,private,public' && slackMod.caps.prepareSend === true && slackMod.caps.retention === 'purge-on-remove', 'the Slack adapter declares direct per conversation, review only for the account, the audiences direct may reach, prepareSend, purge-on-remove');
+  const reviewOnly = { ...slackMod.caps, policyModes: ['review'], accountPolicyModes: undefined };   // a vendor that forbids direct (a stand-in row)
+  const clamp = P.policyMode({ mode: 'direct' }, reviewOnly);
+  ok(clamp.mode === 'review' && clamp.clamped === true && clamp.declared === 'direct' && P.policyMode({ mode: 'direct' }, null).mode === 'direct' && P.policyModesOf(reviewOnly).join() === 'review' && P.policyModesOf({}).join() === 'direct,review', 'policyMode clamps a stored "direct" to review on a vendor that forbids it (fail closed), and leaves every other adapter\'s direct alone');
+  ok(P.policyMode({ mode: 'direct' }, slackMod.caps, 'account').clamped === true && P.policyMode({ mode: 'direct' }, slackMod.caps).mode === 'direct' && P.policyModesOf(slackMod.caps, 'account').join() === 'review', 'Slack: a stored "direct" reads review at the ACCOUNT grain (clamped), direct at the conversation grain');
   const psrc = fs.readFileSync(path.join(REPO, 'src/channel-policy.js'), 'utf-8');
-  const CLAMP = "    if (!policyModesOf(caps).includes(m)) return { mode: 'review', unknown: false, declared: m, clamped: true };\n";
+  const CLAMP = "    if (!policyModesOf(caps, grain).includes(m)) return { mode: 'review', unknown: false, declared: m, clamped: true };\n";
   ok(verdictOf(psrc.includes(CLAMP)), 'the patch site of the clamp control is in channel-policy.js');
   const MC10 = mutantCopies('chan-contract-slack', REPO);
   const P2 = require(MC10.write('src/channel-policy.js', editAnchor(psrc, CLAMP, '', "src/channel-policy.js"), 'noclamp'));
-  ok(P2.policyMode({ mode: 'direct' }, slackMod.caps).mode === 'direct', 'NEGATIVE CONTROL — a channel-policy copy without the clamp obeys a stored "direct" on Slack (the rule is what refuses it)');
+  ok(P2.policyMode({ mode: 'direct' }, reviewOnly).mode === 'direct' && P2.policyMode({ mode: 'direct' }, slackMod.caps, 'account').mode === 'direct', 'NEGATIVE CONTROL — a channel-policy copy without the clamp obeys a stored "direct" on a review-only vendor and on Slack\'s account (the rule is what refuses it)');
   // the wrapper: gated by the row, bounded
   const r = CH.createChannelRegistry();
   r.register({ kind: 'prep', caps: { ...good, prepareSend: true, mentionId: '^[A-Z0-9][A-Z0-9_]{1,40}$' }, create: () => ({ auth: { state: async () => ({ state: 'connected' }) }, convCaps: async () => ({ read: 'yes', sendAs: ['user'] }), history: async () => ({ records: [], reachedAnchor: true }), send: async () => ({ ok: true }), reconcile: async () => ({}), prepareSend: async () => ({ text: 'x', notifies: ['Bob\u202e', 'A'.repeat(500), 'Eve'], unresolved: [], mentions: [{ name: 'Bob', id: 'U1BOB' }, { name: 'Ann', id: 'U2ANN' }, { name: 'Eve', id: 'not an id' }], tooLong: false, sendMax: 4000 }) }) });

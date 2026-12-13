@@ -612,6 +612,21 @@ function create(engineCtx) {
     return removed;
   }
 
+  /** Slack «send directly» (主开发 r11837 M1): does this proposal ask for the AUDIENCE READ AT THE SEND? — the adapter's row names
+   *  the audience rule (`directAudiences`), the conversation's policy is a direct (obeyed, or held by the rule on the kept copy),
+   *  and the drafter could send under it (the person, or an agent holding a send row here). The read is the propose's SAME
+   *  polite read (refreshConvCaps, inside the account's vendor back-off): ONE conversation read a direct send. */
+  function audienceReadWanted(rec, en, ctx) {
+    let pf0 = null;
+    try { pf0 = policyFor(rec, en); } catch { return false; }
+    if (!pf0 || !Array.isArray(pf0.directAudiences) || !(pf0.mode === 'direct' || pf0.source === 'audience')) return false;
+    if (!ctx || ctx.kind === 'user') return true;
+    const eff = effectiveFor(en);
+    return !!(eff && eff.access.some((x) => F.rowNames(x.row, ctx) && x.row.authority === 'send'));
+  }
+  /** The kept caps without their audience: who would see it NOT KNOWN (the policy then reads review, reason audience). */
+  const dropAudience = (cc) => { if (!cc || typeof cc !== 'object') return cc; const { audience, ...kept } = cc; void audience; return kept; };
+
   async function propose(ctx, adapterId, convId, input, guards = {}) {
     const { en, rec } = convFor(adapterId, convId);
     if (!en || !rec) return ACL.notFound();
@@ -624,13 +639,18 @@ function create(engineCtx) {
     // refresh, so the first direct send on a never-resolved conversation was
     // downgraded to review with reason `authority`, the second went direct)
     let enNow = en;
-    if (!who.as && (who.why === 'unknown' || who.why === 'stale' || caps.CONV_CAPS_FAIL_WHYS.includes(who.why))) {
+    // Slack «send directly» (主开发 r11837 M1): A DIRECT SEND IS JUDGED ON AN AUDIENCE READ AT THAT SEND — where the policy would
+    // send directly under the audience rule, the conversation is read again BEFORE the verdict, whatever the kept copy's age
+    const audienceRead = !(input && input.direct === true && (!ctx || ctx.kind === 'user')) && audienceReadWanted(rec, en, ctx);
+    if ((!who.as && (who.why === 'unknown' || who.why === 'stale' || caps.CONV_CAPS_FAIL_WHYS.includes(who.why))) || audienceRead) {
       // A proposal is a better refresh trigger than a render (§4's second
       // trigger, applied where the answer decides a real message): resolve
       // ONCE, then re-ask. A conversation whose caps were never resolved has none cached.
       let fresh = null;
       try { fresh = await refreshConvCaps(adapterId, convId, { polite: true }); } catch (err) { log.warn(`[channels] convCaps refresh at propose failed: ${(err && err.message) || err}`); }
-      if (fresh) { enNow = { ...en, convCaps: fresh }; who = sendIdentityFor(rec, enNow, now()); }
+      const heard = !!(fresh && fresh.read !== 'unknown');
+      if (fresh && (heard || !who.as)) { enNow = { ...en, convCaps: fresh }; who = sendIdentityFor(rec, enNow, now()); }
+      else if (audienceRead) enNow = { ...en, convCaps: dropAudience(en.convCaps) };   // M1: a read that failed or the back-off refused is NOT KNOWN — the proposal waits (reason audience), the kept copy is never judged
     }
     const askAt = caps.CONV_CAPS_FAIL_WHYS.includes(who.why) ? Number(((enNow && enNow.convCaps) || {}).retryAt) || null : null;   // lane gmail-reply-known
     if (!who.as) return { ok: false, code: 'send-not-available', error: `sending is not available on this conversation (${who.why}${askAt ? `; asked again at ${new Date(askAt).toISOString()}` : ''})`, why: who.why, ...(askAt ? { retryAt: askAt } : {}) };
@@ -721,7 +741,7 @@ function create(engineCtx) {
     }
     let decision = own
       ? { mode: 'direct', reasons: [], detail: { ownMessage: true } }
-      : P.decideOutbound({ channelPolicy: policyFor(rec, en), guards: guardsFromSettings(), proposal: { ...v.proposal, authority }, now: t });
+      : P.decideOutbound({ channelPolicy: policyFor(rec, enNow), guards: guardsFromSettings(), proposal: { ...v.proposal, authority }, now: t });   // D2: the REFRESHED entry (its audience)
     if (guards && guards.forceReview && !own && decision.mode === 'direct') decision = { ...decision, mode: 'review', reasons: [...new Set([...(decision.reasons || []), 'attachments'])] };   // lane bl-msg B-da74 r2: an agent's «rest» is the user's to approve
     if (ccByAgent && decision.mode === 'direct') {
       const effC = effectiveForAccount(rec.id);
@@ -811,6 +831,9 @@ function create(engineCtx) {
   const commandDeadline = (ctx, guards, decision, at) => (ctx && ctx.kind === 'agent' ? at + Plan.commandBudgetMs({ collectWindowMs: collectsInline(guards, decision) ? collectWindow() : null }) : null);
   function inlineReceiptOf(fresh, guards, decision) {
     if (!collectsInline(guards, decision)) return {};
+    // Slack «send directly» (主开发 r11355 E2): A LOST ANSWER PROMISES NO RECEIPT — once the proposal is `unknown` (the request left
+    // and its answer was lost; never resent) nothing more comes by itself: «not pending», with the unknown words
+    if (fresh && fresh.state === 'unknown' && !fresh.receipt) return { receiptText: String(fresh.reason || 'outcome unknown — check the conversation on the platform').slice(0, 600), receiptPending: false, unknown: true };
     if (!fresh || !fresh.receipt) return { receiptText: null, receiptPending: true, collectWindowMs: collectWindow() };   // the CLI polls as long as the hold lasts
     let receiptText = null;
     try { receiptText = renderReceiptText(fresh, fresh.receipt); } catch { receiptText = null; }
@@ -861,7 +884,14 @@ function create(engineCtx) {
       const capsA = authorityCapsFor(rec, en, t);
       if (effA && effA.access.some((x) => F.rowNames(x.row, ctx) && F.effectiveAuthority(x.row, capsA).authority === 'send')) authority = 'send';
     }
-    const decision = agent ? P.decideReaction({ reactionPolicy: row, channelPolicy: policyFor(rec, en), authority, now: t }) : { mode: 'direct', reasons: [], detail: { ownMessage: true } };
+    // M1 (主开发 r11837): a DIRECT reaction is a direct send — the same audience read before its verdict (not heard ⇒ not known)
+    let enR = en;
+    if (agent && row === 'direct' && audienceReadWanted(rec, en, ctx)) {
+      let fresh = null;
+      try { fresh = await refreshConvCaps(adapterId, convId, { polite: true }); } catch (err) { log.warn(`[channels] convCaps refresh at a reaction failed: ${(err && err.message) || err}`); }
+      enR = fresh && fresh.read !== 'unknown' ? { ...en, convCaps: fresh } : { ...en, convCaps: dropAudience(en.convCaps) };
+    }
+    const decision = agent ? P.decideReaction({ reactionPolicy: row, channelPolicy: policyFor(rec, enR), authority, now: t }) : { mode: 'direct', reasons: [], detail: { ownMessage: true } };
     if (decision.refused) return { ok: false, code: decision.code, why: decision.why, error: `reactions are not offered here (${decision.why})` };
     const drafter = agent ? { kind: 'agent', id: ctx.id, name: ctx.name || null } : { kind: 'user', id: null, name: null };
     // verify r2 (IDENTITY): offerNow / the vocabulary were awaits — a revoke that landed meanwhile creates NOTHING
@@ -1653,7 +1683,9 @@ function create(engineCtx) {
       };
     } else if (lost) {
       to = 'unknown';
-      patch = (q) => { q.reason = `outcome unknown: ${threw ? 'the adapter threw mid-send' : 'the request left and the answer was lost'} (${(r.detail && r.detail.message) || r.message || r.code}); NOT retried automatically — check the conversation on the platform, or press Check outcome`; q.failure = { code: r.code || 'vendor-error', detail: r.detail || null, at: t }; };
+      // E2: «press Check outcome» only where the channel can look an outcome up (an adapter with no idempotency key cannot)
+      const canLook = (() => { try { return !!(rec && P.canReconcile(registry.capsOf(rec.kind)).ok); } catch { return false; } })();
+      patch = (q) => { q.reason = `outcome unknown: ${threw ? 'the adapter threw mid-send' : 'the request left and the answer was lost'} (${(r.detail && r.detail.message) || r.message || r.code}); NOT retried automatically — check the conversation on the platform${canLook ? ', or press Check outcome' : ''}`; q.failure = { code: r.code || 'vendor-error', detail: r.detail || null, at: t }; };
     } else {
       to = 'failed';
       const why = (r && r.detail && (r.detail.reason || r.detail.message)) || (r && r.message) || (r && r.code) || 'refused';
@@ -2357,6 +2389,7 @@ function create(engineCtx) {
     const p = store.outbox.snapshot().proposals[id];
     if (!p || !p.draftedBy || p.draftedBy.kind !== 'agent' || !p.draftedBy.id) return ACL.notFound();
     if (!ctx || ctx.kind !== 'agent' || String(ctx.id) !== String(p.draftedBy.id)) return ACL.notFound();   // only the drafter — uniform not-found
+    if (!p.receipt && p.state === 'unknown') return { ok: true, pending: false, unknown: true, state: p.state, receiptText: String(p.reason || 'outcome unknown — check the conversation on the platform').slice(0, 600), proposal: agentProposalView(ctx, p) };   // E2: the collect door says it too
     if (!p.receipt) return { ok: true, pending: true, state: p.state, proposal: agentProposalView(ctx, p) };
     const already = !!(p.receiptDelivery && p.receiptDelivery.road && p.receiptDelivery.road !== 'inline');   // the message road already took it
     if (!already && p.receipt.road !== 'inline') {

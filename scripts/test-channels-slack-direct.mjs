@@ -1,0 +1,468 @@
+#!/usr/bin/env node
+// SLACK «SEND DIRECTLY», ONE CONVERSATION AT A TIME (主开发 r11355 + r11359, B-4d19). FAST: the PURE rule, the REAL engine over
+// the recorded Slack answers (scripts/fixtures/slack-vendor.cjs) and the real routes over a stand-in engine — no live call,
+// no real workspace. The owner's bounds are legs: the default stays review; NOTHING turns direct at the update; a conversation
+// shared with another organization stays review, and a send grant made while the audience is not known reads capped until it
+// is known and is refused at the write where it is known shared.
+//   ① the PURE rule (D2 / D3): direct holds for a DM, a private channel, the workspace; a shared conversation, a missing
+//      audience or a kind it does not list reads review with reason `audience` (the guards still add); a row without
+//      `directAudiences` is untouched; the picker, the delegation line and the cap say the case's clause; the write keeps a
+//      grant while the audience is not known and refuses it where it is known shared; zh and ja carry every new word.
+//      REDS: a copy with no audience rule; a copy where a missing audience reads direct
+//   ② D1 SHARED WINS OVER «DM»: a direct message carrying the shared flag reads `external`. RED: the old order
+//   ③ D4 the account never reads direct: the setter refuses it by name; a hand-written account direct reads review
+//   ④ D3 + E7 on the real engine: «send directly» on a conversation whose audience is not known is KEPT and reads review;
+//      a send grant there is KEPT and capped; the agent's proposal re-reads the audience once and, the conversation being
+//      shared, waits (reason audience) — nothing sent; then the picker offers review alone, the status line and the
+//      agent's list say why, a second «direct» and a second grant are refused with the clause. RED: the wiring left out
+//   ⑤ r11359 (b): the same grant on a conversation read PRIVATE afterwards holds by itself — no second write — and sends
+//   ⑥ M1 (r11837) a direct send is judged on an audience read AT that send: a kept copy an hour old says private, the
+//      vendor now says shared ⇒ waits, nothing sent; the read fails ⇒ not known, waits; private again ⇒ sent with exactly one
+//      read; after a re-authorize each direct proposal reads once. RED: a copy judging the kept copy sends into the shared one
+//   ⑦ E2 a lost answer promises no receipt (inline and at the collect door), and offers no «Check outcome» on Slack.
+//      RED: the old promise
+//   ⑧ E6 nothing at the update: under the RELEASE row every setter refuses direct and every send grant is refused at every
+//      grain; a duplicate and a backup carry no policy. CONTROL: the same rows, where the new row allows them, send at once
+//   ⑨ E1 a token caller sets no policy and grants no send (eight doors); reads and draft grants pass. RED: one door open
+//   ⑩ E5 the pacing as it is: three sends at once to one conversation on the real adapter — two sent, one refused before
+//      any request (one message a second per conversation), none lost
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { scratch } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { engineSource } from './channels-engine-src.mjs';
+import { checker } from './lib/check.mjs';
+import { verdictOf, gateOf } from './lib/check.mjs';
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+const { ok, report } = checker();
+// a red control's product edit, its anchor judged BY NAME (B-0d3e): any count but one is a red row of this suite naming the anchor
+function editAnchor(text, from, to, file) {
+  const t = String(text), n = t.split(String(from)).length - 1;
+  if (n !== 1) ok(false, `ANCHOR (${file}): ${JSON.stringify(String(from)).slice(0, 100)} — found ${n} times, one meant: the copy is not the control it says`);
+  return t.replace(from, () => to);
+}
+
+const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
+const STORE = require(path.join(REPO, 'src/server/integration-store.js'));
+const CH = require(path.join(REPO, 'src/channels/index.js'));
+const slack = require(path.join(REPO, 'src/channels/slack.js'));
+const P = require(path.join(REPO, 'src/channel-policy.js'));
+const F = require(path.join(REPO, 'src/channel-filter.js'));
+const { createSlackVendor, FX, TOKEN } = require(path.join(REPO, 'scripts/fixtures/slack-vendor.cjs'));
+const express = require('express');
+const ROOT = scratch('chan-slack-direct');
+const MC = mutantCopies('slack-direct', REPO);
+const engines = [];
+const servers = [];
+process.on('exit', () => { for (const e of engines) { try { e.stop(); } catch {} } for (const s of servers) { try { s.close(); } catch {} } try { fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {} });
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => process.exit(143));
+const SHIFT = Math.floor(Date.now() / 1000) - 1700000100 - 3600;   // the recorded instants moved to an hour ago (as test-channels-slack-send)
+let clock = Date.now();
+const now = () => clock;
+const FAST_PACE = (() => { let t = 0; return { paceClock: () => t, sleep: (ms) => new Promise((r) => { t += ms; setImmediate(r); }) }; })();
+const AGENT = { kind: 'agent', id: 'agent-direct-1', name: 'Worker', groups: [], msgLevelFor: () => 'none' };
+const PRINCIPAL = { kind: 'agent', id: AGENT.id, name: AGENT.name };
+const quiet = { log() {}, warn() {}, error() {} };
+const SHARED_WORDS = 'it includes people from another organization: every message waits for your approval';
+const UNKNOWN_WORDS = 'who would see it is not known yet: every message waits for your approval until it is — it is read when the conversation is next opened or written to';
+const UNKNOWN_CAP = 'send waits: who would see it is not known yet — it is read when the conversation is next opened or written to';
+const ROW = slack.caps;   // the NEW row: policyModes review+direct, accountPolicyModes review, directAudiences dm/private/public
+
+const failInfo = { on: false };   // ⑥ (b): conversations.info fails while on (a transport error)
+async function mkEngine(name, { engMod = ENG, registry = undefined, mode = {}, fetchWrap = null } = {}) {
+  const v = createSlackVendor({ mode: { tsShift: SHIFT, ...mode } });
+  const dir = path.join(ROOT, name); fs.mkdirSync(dir, { recursive: true });
+  const integrations = STORE.create({ dataDir: path.join(dir, 'store'), env: {}, now, broadcast: () => {}, drivePresets: () => [], log: quiet });
+  const eng = engMod.create({ dataDir: path.join(dir, 'eng'), env: {}, now, broadcast: () => {}, integrations, fetch: fetchWrap ? fetchWrap(v.fetchFn) : v.fetchFn, log: quiet, ...(registry ? { registry } : {}), ...FAST_PACE });
+  engines.push(eng);
+  return { eng, v };
+}
+async function settle(eng, id) {
+  for (let i = 0; i < 200; i++) { if (eng.store.readTail(id, 'C0GENERAL', { limit: 1 }).length) return true; await new Promise((r) => setTimeout(r, 25)); }
+  return false;
+}
+async function connected(name, opts) {
+  const m = await mkEngine(name, opts);
+  const st = await m.eng.startOAuth({ kind: 'slack' });
+  const flowId = st.flowId || (st.flow && st.flow.flowId);
+  await m.eng.oauthCallback({ flowId, url: TOKEN });
+  const c = await m.eng.connect('slack', { flowId });
+  const id = c.adapter.id;
+  const settled = await settle(m.eng, id);
+  return { ...m, id, settled };
+}
+const recOf = (eng, id) => eng.adapterRecords().adapters.find((r) => r.id === id);
+const infoCalls = (v, convId) => v.calls.filter((c) => c.method === 'conversations.info' && c.params && c.params.channel === convId).length;
+/** WHO WOULD SEE IT NOT KNOWN: the conversation's kept caps (read, send) without their audience — a copy kept before the
+ *  audience was read, as a re-authorize's re-judged copy is (a never-read conversation offers no send at all: no grant there). */
+async function forgetAudience(eng, id, convId) {
+  await eng.refreshConvCaps(id, convId);
+  await eng.store.index.update(() => { const en = eng.store.index.entry(id, convId, { create: false }); if (en && en.convCaps) { const { audience, ...kept } = en.convCaps; void audience; en.convCaps = kept; } });
+}
+/** «send directly» chosen while the audience is not known, an agent granted send there — both KEPT (r11359 (a), (b)). */
+async function directWhileUnknown(W, convId) {
+  const { eng, id } = W;
+  await forgetAudience(eng, id, convId);
+  await eng.setReach(id, convId, { principal: PRINCIPAL, level: 'visible' });
+  const pol = await eng.setPolicy(id, convId, 'direct');
+  const acc = await eng.setAccess(id, { kind: 'conversation', convId }, [{ principal: PRINCIPAL, authority: 'send' }]);
+  return { pol, acc };
+}
+/** An engine copy (the engine and its three family files as ONE text) with one product line edited. */
+function engineCopy(from, to, tag) { return require(MC.write('src/server/channels-engine.js', editAnchor(engineSource(REPO), from, to, `channels engine (${tag})`), tag)); }
+
+// ── ① the PURE rule ──
+console.log('① the pure audience rule, its words and the write\'s cap');
+{
+  const base = { mode: 'direct', source: 'conversation', declared: 'direct', modes: ['review', 'direct'] };
+  const pol = (kind) => P.withAudience(base, ROW, kind === undefined ? null : { audience: kind === null ? null : { kind } });
+  const dm = pol('dm'), priv = pol('private'), pub = pol('public'), ext = pol('external'), none = pol(null), odd = pol('somewhere-else');
+  ok(dm.mode === 'direct' && priv.mode === 'direct' && pub.mode === 'direct' && pub.source === 'conversation', 'a DM, a private channel, the workspace: «send directly» holds (the listed kinds)');
+  ok(ext.mode === 'review' && ext.source === 'audience' && ext.audienceWhy === 'shared' && ext.declared === 'direct' && ext.heldFrom === 'conversation', 'a conversation SHARED with another organization reads review — source audience, why shared, the choice kept as declared', ext);
+  ok(none.mode === 'review' && none.audienceWhy === 'unknown' && odd.mode === 'review' && odd.audienceWhy === 'unknown' && pol(undefined).audienceWhy === 'unknown', 'no audience, or a kind the rule does not list: review, why unknown (fail closed)');
+  ok(P.withAudience(base, { policyModes: ['review', 'direct'] }, { audience: { kind: 'external' } }).mode === 'direct', 'a row without directAudiences is untouched (another adapter\'s direct stays direct)');
+  const d = (channelPolicy, proposal = {}) => P.decideOutbound({ channelPolicy, guards: {}, proposal: { text: 'hello', authority: 'send', ...proposal }, now: Date.parse('2026-12-14T10:00:00Z') });
+  const dPub = d(pub), dExt = d(ext), dNone = d({ ...base, directAudiences: ['dm', 'private', 'public'] }), dLink = d(ext, { text: 'see https://example.com' });
+  ok(dPub.mode === 'direct' && dPub.reasons.length === 0, 'the verdict: a listed audience with send authority sends directly', dPub);
+  ok(dExt.mode === 'review' && dExt.reasons.includes('audience') === true && dExt.detail.audience === 'shared' && dExt.reasons.includes('channel-policy') === false, 'the verdict: shared ⇒ review, reason audience (shared) — the case named, not the plain policy reason', dExt);
+  ok(dNone.mode === 'review' && dNone.detail.audience === 'unknown', 'the verdict: a direct handed with no audience at all reads review (unknown) — by construction', dNone);
+  ok(dLink.reasons.includes('audience') === true && dLink.reasons.includes('links') === true, 'the guards still add their own reasons beside it (a link)', dLink.reasons);
+  const rx = P.decideReaction({ reactionPolicy: 'direct', channelPolicy: ext, authority: 'send' });
+  ok(rx.mode === 'review' && rx.reasons.includes('audience') === true, 'the reaction road reads the same object: a direct reaction in a shared conversation waits (reason audience)', rx);
+  ok(P.DECISION_REASONS.includes('audience') === true, 'the closed reason set carries audience');
+  // the picker, the delegation line (r11359 (a))
+  const mShared = P.policyRowModel({ grain: 'conversation', policy: { ...ext, inherits: { mode: 'review', source: 'default' } } });
+  ok(mShared.modes.join() === 'review' && mShared.value === 'review' && mShared.offersDirect === false && mShared.sourceText === SHARED_WORDS && mShared.delegationText === `Not full delegation — ${SHARED_WORDS}`, 'the picker for a KNOWN-shared conversation lists review alone, its value review, with the sentence (and the delegation line says it)', mShared);
+  const mUnknown = P.policyRowModel({ grain: 'conversation', policy: { ...none, inherits: { mode: 'review', source: 'default' } } });
+  ok(mUnknown.modes.join() === 'review,direct' && mUnknown.value === 'direct' && mUnknown.mode === 'review' && mUnknown.sourceText === UNKNOWN_WORDS, 'an audience NOT known: the picker still offers direct, the choice kept, reading review with its clause', mUnknown);
+  const mAcct = P.policyRowModel({ grain: 'account', policy: { mode: 'review', source: 'default', modes: P.policyModesOf(ROW, 'account'), convModes: P.policyModesOf(ROW, 'conversation') } });
+  ok(mAcct.offersDirect === false && mAcct.perConversation === true && mAcct.choices.map((c) => c.value).join() === 'review,', 'the ACCOUNT picker offers review only and knows its conversations may send directly (its own sentence)', mAcct.choices);
+  // the cap: its words, the write, the read
+  const capsShared = { offersSend: true, sendWhy: null, policyRequiresReview: true, audienceWhy: 'shared' }, capsUnknown = { ...capsShared, audienceWhy: 'unknown' };
+  ok(F.authorityCapText(F.authorityCapCode(capsShared)) === SHARED_WORDS && F.authorityCapText(F.authorityCapCode(capsUnknown)) === UNKNOWN_CAP, 'the cap says the case\'s clause (shared / not known yet)');
+  const wU = F.validateAccess([{ principal: PRINCIPAL, authority: 'send' }], capsUnknown), wS = F.validateAccess([{ principal: PRINCIPAL, authority: 'send' }], capsShared);
+  ok(wU.ok === true && wS.ok === false && wS.code === 'authority-capped' && String(wS.why) === SHARED_WORDS, 'the WRITE: a send grant while the audience is not known is KEPT; where it is known shared it is refused with the clause', { wU, wS });
+  const aU = F.validateAssignment({ principal: PRINCIPAL, authority: 'send' }, capsUnknown), aS = F.validateAssignment({ principal: PRINCIPAL, authority: 'send' }, capsShared);
+  ok(aU.ok === true && aS.ok === false && aS.code === 'authority-capped', 'the assignment door reads the same write cap (kept / refused)', { aU: aU.ok, aS });
+  const rU = F.effectiveAuthority({ authority: 'send' }, capsUnknown), rK = F.effectiveAuthority({ authority: 'send' }, { offersSend: true, sendWhy: null, policyRequiresReview: false, audienceWhy: null });
+  ok(rU.authority === 'draft' && rU.clamped === true && rU.why === UNKNOWN_CAP && rK.authority === 'send', 'the READ: the kept grant reads capped (draft) until the audience is known, then send — no second write', { rU, rK });
+  ok(F.writeCapCode({ offersSend: false, sendWhy: 'not-a-member', policyRequiresReview: true, audienceWhy: 'unknown' }).code === 'send-not-offered', 'a not-known audience lifts only its own cap at the write: a conversation that offers no send still refuses');
+  // zh and ja carry every word this unit added (the reason's two cases, the clauses, the delegation line, the account's sentence)
+  const ZH = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default;
+  const JA = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
+  const WORDS = [SHARED_WORDS, UNKNOWN_WORDS, UNKNOWN_CAP, 'Not full delegation — {why}', 'it includes people from another organization', 'who would see it is not known yet',
+    'On this channel, “send directly” is chosen for one conversation at a time (its Reach & policy…); the account always asks first.'];
+  const missing = WORDS.filter((w) => !(w in ZH) || !(w in JA));
+  ok(missing.length === 0, `zh and ja carry every new word (${WORDS.length})`, missing);
+  const OUTBOX = fs.readFileSync(path.join(REPO, 'src/lib/channel-outbox.js'), 'utf-8');
+  const caseLine = OUTBOX.split('\n').find((l) => l.includes("case 'audience':")) || '';
+  ok(caseLine.includes("t('it includes people from another organization')") === true && caseLine.includes("t('who would see it is not known yet')") === true && caseLine.includes("detail.audience === 'shared'") === true, 'the card\'s reason words (reasonLabel) read the case from the card\'s own verdict', caseLine.trim());
+  // REDS: the rule is what holds
+  const PSRC = fs.readFileSync(path.join(REPO, 'src/channel-policy.js'), 'utf-8');
+  const noRule = require(MC.write('src/channel-policy.js', editAnchor(PSRC, '  if (!p || !Array.isArray(p.directAudiences)) return null;\n', '  return null;\n', 'src/channel-policy.js'), 'no-audience-rule'));
+  const missDirect = require(MC.write('src/channel-policy.js', editAnchor(PSRC, "  if (kind && p.directAudiences.includes(kind)) return null;\n", "  if (!kind || p.directAudiences.includes(kind)) return null;\n", 'src/channel-policy.js'), 'missing-reads-direct'));
+  const extRed = noRule.decideOutbound({ channelPolicy: { ...base, audience: { kind: 'external' }, directAudiences: ['dm', 'private', 'public'] }, guards: {}, proposal: { text: 'hello', authority: 'send' }, now: Date.parse('2026-12-14T10:00:00Z') });
+  const noneRed = missDirect.withAudience(base, ROW, null);
+  ok(extRed.mode === 'direct' && noneRed.mode === 'direct', 'NEGATIVE CONTROLS — a copy with no audience rule sends straight into a shared conversation; a copy where a missing audience passes reads direct (the rule is what holds both)', { extRed: extRed.mode, noneRed: noneRed.mode });
+}
+
+// ── ② D1: shared wins over «DM» ──
+console.log('② a direct message shared with another organization reads external');
+{
+  const tokens = { read: () => ({ token: { access_token: TOKEN, scopes: String(FX.scopesHeader).split(','), teamName: 'Acme' }, why: null }), write: async () => {}, clear: async () => {} };
+  FX['conversations.info'].D0EXTIM01 = { ok: true, channel: { id: 'D0EXTIM01', is_im: true, is_ext_shared: true, user: 'U0EXT0001', connected_team_ids: ['T0OTHER01'] } };
+  const kindOf = async (mod) => { const v = createSlackVendor({ mode: { tsShift: SHIFT } }); const a = mod.create({ id: 'd1' }, { fetch: v.fetchFn, now, tokens }); const cc = await a.convCaps('D0EXTIM01'); return cc && cc.audience ? cc.audience.kind : null; };
+  const SSRC = fs.readFileSync(path.join(REPO, 'src/channels/slack.js'), 'utf-8');
+  const oldOrder = require(MC.write('src/channels/slack.js', editAnchor(SSRC, "const kind = ext ? 'external' : c.is_im ? 'dm' :", "const kind = c.is_im ? 'dm' : ext ? 'external' :", 'src/channels/slack.js'), 'im-first'));   // stale-pins: kept — the RED copy writes the old order back on purpose
+  const k = await kindOf(slack), kRed = await kindOf(oldOrder);
+  delete FX['conversations.info'].D0EXTIM01;
+  ok(k === 'external', `an IM carrying the shared flag reads external (${k}) — so «send directly» there reads review`);
+  ok(kRed === 'dm', `NEGATIVE CONTROL — the old order (is_im first) reads it as an internal DM (${kRed})`);
+}
+
+// ── the main world: the real engine, the new row ──
+const W = await connected('main');
+ok(W.settled === true, 'the main world: Slack connected through the engine, its first pass landed');
+
+// ── ③ D4: the account never reads direct ──
+console.log('③ the account always asks first');
+{
+  const { eng, id } = W;
+  const r = await eng.setAccountPolicy(id, 'direct');
+  ok(r.ok === false && r.why === 'mode-not-offered' && /one conversation at a time/.test(r.error) === true, 'the account setter refuses direct by name, and says where it is chosen', r);
+  await eng.store.adapters.update(() => { recOf(eng, id).policy = { mode: 'direct', by: 'user', at: clock }; });
+  const pa = eng.policyFor(recOf(eng, id), null);
+  ok(pa.mode === 'review' && pa.source === 'account' && pa.declared === 'direct', 'an account direct written by hand reads review (the account\'s own list)', pa);
+  const ac = await eng.setAccess(id, { kind: 'account' }, [{ principal: PRINCIPAL, authority: 'send' }]);
+  ok(ac.ok === false && ac.code === 'authority-capped', 'so a send row at the account grain stays refused (policy-review)', ac);
+  await eng.store.adapters.update(() => { recOf(eng, id).policy = null; });
+  const red = P.policyMode({ mode: 'direct' }, { ...ROW, accountPolicyModes: undefined }, 'account');
+  ok(red.mode === 'direct', 'NEGATIVE CONTROL — a row without accountPolicyModes reads an account direct as direct (the row is what withholds it)');
+}
+
+// ── ④ D3 + E7 on the real engine ──
+console.log('④ a shared conversation: kept, re-read once, held — and every reader says why');
+async function sharedLeg(W0) {
+  const { eng, v, id } = W0;
+  const { pol, acc } = await directWhileUnknown(W0, 'C0SHARED1');
+  const before = { posted: v.state.posted.length, info: infoCalls(v, 'C0SHARED1') };
+  const p = await eng.propose(AGENT, id, 'C0SHARED1', { text: 'a reply from the agent' });
+  return { pol, acc, p, sent: v.state.posted.length - before.posted, reads: infoCalls(v, 'C0SHARED1') - before.info };
+}
+{
+  const { eng, id } = W;
+  const L = await sharedLeg(W);
+  ok(L.pol.ok === true && L.pol.policy.mode === 'review' && L.pol.policy.source === 'audience' && L.pol.policy.audienceWhy === 'unknown', '«send directly» on a conversation whose audience is not known yet: KEPT, reading review (not known yet)', L.pol);
+  ok(L.acc.ok === true, 'a send grant there is KEPT (r11359 (b))', L.acc);
+  ok(L.p.ok === true && L.p.decision.mode === 'review' && L.p.decision.reasons.includes('audience') === true && L.p.decision.detail.audience === 'shared' && L.sent === 0 && L.reads === 1, `the agent's proposal re-reads the audience ONCE (${L.reads}), finds it shared and waits for the person (reason audience) — nothing sent (${L.sent})`, L.p.decision);
+  const view = eng.conversationView(id, 'C0SHARED1');
+  const m = P.policyRowModel({ grain: 'conversation', policy: view.policy });
+  ok(view.policy.source === 'audience' && view.policy.audienceWhy === 'shared' && m.modes.join() === 'review' && m.value === 'review' && m.sourceText === SHARED_WORDS, 'now KNOWN shared: the picker lists review alone, with the sentence', { policy: view.policy, modes: m.modes });
+  const capV = F.authorityCapCode(view.authorityCaps);
+  ok(gateOf(capV) && capV.code === 'audience-shared', 'the grant\'s cap now says shared', view.authorityCaps);
+  const st = eng.statusFor(AGENT, `${id}/C0SHARED1`);
+  ok(gateOf(st) && gateOf(st.conversation) && st.conversation.policy.mode === 'review' && st.conversation.policy.source === 'audience' && st.conversation.policy.audienceWhy === 'shared', 'the status line (vibespace-channels status) says review and why', st && st.conversation);
+  const list = eng.listFor(AGENT);
+  const row = (list.conversations || []).find((c) => String(c.key).endsWith('C0SHARED1') === true);
+  ok(gateOf(row) && row.policy === 'review' && row.policySource === 'audience' && row.policyWhy === 'shared', 'the agent\'s list says review and why (its chip reads «it includes people from another organization»)', row && { policy: row.policy, src: row.policySource, why: row.policyWhy });
+  // the CLI's words for that row (the same two functions the CLI prints its chip and its status line with)
+  const CLI = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-channels'), 'utf-8');
+  const aw = CLI.match(/const audienceWords = (\(why\) => \([^\n]+\));/), pw = CLI.match(/const policyWords = (\(p\) => `[^\n]+`);/);
+  const words = aw && pw ? new Function('audienceWords', 'return ' + pw[1])(new Function('return ' + aw[1])()) : null;
+  ok(gateOf(words) && gateOf(row) && words({ mode: row.policy, source: row.policySource, why: row.policyWhy }) === 'review (it includes people from another organization)' && words({ mode: 'review', source: 'audience', audienceWhy: 'unknown' }) === 'review (who would see it is not known yet)' && verdictOf(/policyWords\(\{ mode: c\.policy, source: c\.policySource, why: c\.policyWhy \}\)/.test(CLI)), 'the CLI says it: «policy: review (it includes people from another organization)» on the list row, «… (who would see it is not known yet)» for the other case', aw && pw ? null : 'the CLI\'s two functions were not found');
+  const again = await eng.setPolicy(id, 'C0SHARED1', 'direct');
+  ok(again.ok === false && again.why === 'audience-shared' && /another organization/.test(again.error) === true, 'a second «direct» on the known-shared conversation is refused with the clause', again);
+  await eng.setAccess(id, { kind: 'conversation', convId: 'C0SHARED1' }, []);
+  const acc2 = await eng.setAccess(id, { kind: 'conversation', convId: 'C0SHARED1' }, [{ principal: PRINCIPAL, authority: 'send' }]);
+  ok(acc2.ok === false && acc2.code === 'authority-capped' && String(acc2.why) === SHARED_WORDS, 'a send grant made where it is known shared is refused at the write, with the clause', acc2);
+  // RED (E7): the engine's policy read without the audience step
+  const noWire = engineCopy('    return P.withAudience(pol, pc, en ? effectiveConvCaps(rec, en) : null);\n', '    return pol;\n', 'no-audience-wiring');
+  const WR = await connected('no-wiring', { engMod: noWire });
+  const LR = await sharedLeg(WR);
+  ok(LR.p.ok === true && LR.p.decision.mode === 'direct' && LR.sent === 1, `NEGATIVE CONTROL — an engine copy whose policy read leaves the audience out SENDS straight into the shared conversation (${LR.sent} sent): the wiring is what holds it`, LR.p.decision);
+}
+
+// ── ⑤ r11359 (b): known private afterwards — the kept grant holds by itself ──
+console.log('⑤ the audience read private: the kept grant holds with no second write');
+{
+  const { eng, v, id } = W;
+  const { pol, acc } = await directWhileUnknown(W, 'G0PRIVATE');
+  const capsBefore = eng.conversationView(id, 'G0PRIVATE').authorityCaps;
+  const rBefore = F.effectiveAuthority({ authority: 'send' }, capsBefore);
+  ok(pol.ok === true && acc.ok === true && rBefore.authority === 'draft' && rBefore.why === UNKNOWN_CAP, 'kept and capped while not known (the cap\'s clause)', { pol: pol.ok, acc: acc.ok, rBefore });
+  await eng.refreshConvCaps(id, 'G0PRIVATE');
+  const viewAfter = eng.conversationView(id, 'G0PRIVATE');
+  const rAfter = F.effectiveAuthority({ authority: 'send' }, viewAfter.authorityCaps);
+  ok(viewAfter.policy.mode === 'direct' && viewAfter.policy.source === 'conversation' && rAfter.authority === 'send', 'once read private: the policy reads direct and the same grant reads send — no second act of the person', { policy: viewAfter.policy, rAfter });
+  const n0 = v.state.posted.length;
+  const p = await eng.propose(AGENT, id, 'G0PRIVATE', { text: 'straight to the private channel' });
+  ok(p.ok === true && p.decision.mode === 'direct' && v.state.posted.length === n0 + 1, 'and the agent\'s proposal sends directly', p.decision);
+}
+
+// ── ⑥ M1 + E4: a direct send is judged on an audience read AT that send ──
+console.log('⑥ a direct send reads the audience at the send (an hour-old copy, a failed read, a re-authorize)');
+/** «send directly» on G0PRIVATE with the agent's send grant, its audience read private (the kept copy). */
+async function privateDirect(W0) {
+  const { eng, id } = W0;
+  await eng.setReach(id, 'G0PRIVATE', { principal: PRINCIPAL, level: 'visible' });
+  await eng.setPolicy(id, 'G0PRIVATE', 'direct');
+  await eng.refreshConvCaps(id, 'G0PRIVATE');
+  return eng.setAccess(id, { kind: 'conversation', convId: 'G0PRIVATE' }, [{ principal: PRINCIPAL, authority: 'send' }]);
+}
+/** The vendor stand-in says G0PRIVATE is now SHARED with another organization while `fn` runs (the fixture restored after). */
+async function sharedMeanwhile(fn) {
+  const info = FX['conversations.info'].G0PRIVATE.channel, was = { ...info };
+  Object.assign(info, { is_ext_shared: true, connected_team_ids: ['T0OTHER01'] });
+  try { return await fn(); } finally { for (const k of Object.keys(info)) if (!(k in was)) delete info[k]; Object.assign(info, was); }
+}
+/** One agent proposal on G0PRIVATE → { p, reads, sent } (the conversation reads and the requests it made). */
+async function proposePrivate(W0, text) {
+  const { eng, v, id } = W0;
+  const i0 = infoCalls(v, 'G0PRIVATE'), n0 = v.state.posted.length;
+  const p = await eng.propose(AGENT, id, 'G0PRIVATE', { text });
+  return { p, reads: infoCalls(v, 'G0PRIVATE') - i0, sent: v.state.posted.length - n0 };
+}
+async function reauthLeg(W0) {
+  const { eng, v, id } = W0;
+  await eng.setReach(id, 'C0GENERAL', { principal: PRINCIPAL, level: 'visible' });
+  const pol = await eng.setPolicy(id, 'C0GENERAL', 'direct');
+  await eng.refreshConvCaps(id, 'C0GENERAL');
+  const acc = await eng.setAccess(id, { kind: 'conversation', convId: 'C0GENERAL' }, [{ principal: PRINCIPAL, authority: 'send' }]);
+  clock += 1000;
+  await eng.store.adapters.update(() => { recOf(eng, id).lastAuthAt = clock; });   // a Re-authorize: the kept copy is re-judged from the scopes, with no audience
+  clock += 1000;
+  const held = eng.policyFor(recOf(eng, id), eng.store.index.peek(`${id}/C0GENERAL`));
+  const i0 = infoCalls(v, 'C0GENERAL'), n0 = v.state.posted.length;
+  const p1 = await eng.propose(AGENT, id, 'C0GENERAL', { text: 'first after the re-authorize' });
+  const i1 = infoCalls(v, 'C0GENERAL');
+  clock += 2000;
+  const p2 = await eng.propose(AGENT, id, 'C0GENERAL', { text: 'second after the re-authorize' });
+  return { pol, acc, held, p1, p2, reads1: i1 - i0, reads2: infoCalls(v, 'C0GENERAL') - i1, sent: v.state.posted.length - n0 };
+}
+const AUDIENCE_READ_LINE = "    const audienceRead = !(input && input.direct === true && (!ctx || ctx.kind === 'user')) && audienceReadWanted(rec, en, ctx);\n";
+{
+  // (a) the kept copy an HOUR old says private (fresh for six hours); the vendor now says shared ⇒ the direct proposal waits
+  const { eng, id } = W;
+  clock += 3600e3;
+  const kept = eng.conversationView(id, 'G0PRIVATE').policy;
+  const A = await sharedMeanwhile(() => proposePrivate(W, 'shared since the last read'));
+  ok(kept.mode === 'direct' && A.p.ok === true && A.p.decision.mode === 'review' && A.p.decision.reasons.includes('audience') === true && A.p.decision.detail.audience === 'shared' && A.reads === 1 && A.sent === 0, `M1: a kept copy an hour old says private, the conversation is shared now — the direct proposal reads it at the send (${A.reads} read), waits (reason audience, shared), nothing sent (${A.sent})`, A.p.decision);
+  // (c) the read says private again ⇒ sent, with exactly one read
+  clock += 2000;
+  const C = await proposePrivate(W, 'private again');
+  ok(C.p.ok === true && C.p.decision.mode === 'direct' && C.reads === 1 && C.sent === 1, `M1: the read says private again — sent, with exactly one read (${C.reads} read, ${C.sent} sent)`, C.p.decision);
+  // E4: after a re-authorize every direct proposal reads it (one read each) and sends
+  const R = await reauthLeg(W);
+  ok(R.pol.ok === true && R.acc.ok === true && R.held.source === 'audience' && R.held.audienceWhy === 'unknown', 'after the re-authorize the kept copy carries no audience: the direct reads review (not known yet)', R.held);
+  ok(R.p1.ok === true && R.p1.decision.mode === 'direct' && R.reads1 === 1 && R.p2.ok === true && R.p2.decision.mode === 'direct' && R.reads2 === 1 && R.sent === 2, `after it, each direct proposal reads the conversation once (${R.reads1}, ${R.reads2}) and sends (${R.sent})`, { p1: R.p1.decision, p2: R.p2.decision });
+  // (b) the read FAILS (a transport error on conversations.info) ⇒ not known: waits, nothing sent
+  const WF = await connected('read-fails', { fetchWrap: (f) => (u, init) => (failInfo.on && String((u && u.url) || u).includes('/conversations.info') ? Promise.reject(new Error('socket hang up')) : f(u, init)) });
+  const accF = await privateDirect(WF);
+  clock += 2000;
+  failInfo.on = true;
+  let B;
+  try { B = await proposePrivate(WF, 'the read fails'); } finally { failInfo.on = false; }
+  ok(accF.ok === true && B.p.ok === true && B.p.decision.mode === 'review' && B.p.decision.reasons.includes('audience') === true && B.p.decision.detail.audience === 'unknown' && B.sent === 0, `M1: the read fails — not known: the proposal waits (reason audience, unknown), nothing sent (${B.sent}); the kept private copy is never judged`, B.p.decision);
+  // RED: the propose judging the KEPT copy (no read at the send) — the a187e36ca road
+  const keptJudged = engineCopy(AUDIENCE_READ_LINE, '    const audienceRead = false;\n', 'kept-copy-judged');
+  const WK = await connected('kept-copy', { engMod: keptJudged });
+  await privateDirect(WK);
+  clock += 3600e3;
+  const K = await sharedMeanwhile(() => proposePrivate(WK, 'shared since the last read'));
+  ok(K.p.ok === true && K.p.decision.mode === 'direct' && K.sent === 1 && K.reads === 0, `NEGATIVE CONTROL — a copy that judges the kept copy SENDS into the conversation shared since its last read (${K.sent} sent, ${K.reads} reads): the read at the send is what holds it`, K.p.decision);
+  const RN = await reauthLeg(WK);
+  ok(RN.p1.ok === true && RN.p1.decision.mode === 'review' && RN.p1.decision.detail.audience === 'unknown' && RN.reads1 === 0, `NEGATIVE CONTROL — the same copy leaves every proposal waiting (not known yet) after a re-authorize (${RN.reads1} reads)`, RN.p1.decision);
+}
+
+// ── ⑦ E2: a lost answer promises no receipt ──
+console.log('⑦ a lost answer promises no receipt');
+async function lostLeg(W0) {
+  const { eng, v, id } = W0;
+  await eng.setReach(id, 'C0GENERAL', { principal: PRINCIPAL, level: 'visible' });
+  await eng.setPolicy(id, 'C0GENERAL', 'direct');
+  await eng.refreshConvCaps(id, 'C0GENERAL');
+  await eng.setAccess(id, { kind: 'conversation', convId: 'C0GENERAL' }, [{ principal: PRINCIPAL, authority: 'send' }]);
+  const p = await eng.propose(AGENT, id, 'C0GENERAL', { text: 'will be lost' }, { collect: true });
+  const q = p.ok ? eng.store.outbox.snapshot().proposals[p.proposal.id] : null;
+  const c = p.ok ? await eng.collectReceipt(AGENT, p.proposal.id) : null;
+  return { p, q, c, posted: v.state.posted.length };
+}
+{
+  const WL = await connected('lost', { mode: { lose: { 'chat.postMessage': true } } });
+  const L = await lostLeg(WL);
+  ok(L.p.ok === true && L.p.decision.mode === 'direct' && gateOf(L.q) && L.q.state === 'unknown' && L.posted === 1, 'a direct send whose answer was lost: UNKNOWN, one request', { state: L.q && L.q.state });
+  ok(L.p.receiptPending === false && L.p.unknown === true && /outcome unknown/.test(String(L.p.receiptText)) === true, 'the inline answer says not pending, with the unknown words (the CLI never prints «the receipt will come as a message»)', { pending: L.p.receiptPending, text: L.p.receiptText });
+  ok(/Check outcome/.test(String(L.p.receiptText)) === false && /check the conversation on the platform/.test(String(L.p.receiptText)) === true, 'Slack cannot look an outcome up: no «press Check outcome», only «check the conversation on the platform»', L.p.receiptText);
+  ok(gateOf(L.c) && L.c.ok === true && L.c.pending === false && L.c.unknown === true, 'the collect door says the same (not pending, unknown)', L.c);
+  const SRC_LINE = engineSource(REPO).split('\n').find((l) => l.includes("if (fresh && fresh.state === 'unknown' && !fresh.receipt) return {")) || '<missing line>';
+  const oldPromise = engineCopy(SRC_LINE + '\n', '', 'unknown-promises-receipt');
+  const WO = await connected('lost-old', { engMod: oldPromise, mode: { lose: { 'chat.postMessage': true } } });
+  const LO = await lostLeg(WO);
+  ok(LO.p.ok === true && LO.p.receiptPending === true, 'NEGATIVE CONTROL — a copy without that answer promises a receipt that will never come (pending)', { pending: LO.p.receiptPending });
+}
+
+// ── ⑧ E6: nothing at the update ──
+console.log('⑧ under the release row no stored direct and no send row can exist');
+{
+  const SSRC = fs.readFileSync(path.join(REPO, 'src/channels/slack.js'), 'utf-8');
+  const NEW = "  policyModes: Object.freeze(['review', 'direct']),\n  accountPolicyModes: Object.freeze(['review']),\n  directAudiences: Object.freeze(['dm', 'private', 'public']),\n";
+  const release = require(MC.write('src/channels/slack.js', editAnchor(SSRC, NEW, "  policyModes: Object.freeze(['review']),\n", 'src/channels/slack.js'), 'release-row'));   // stale-pins: kept — the RED copy writes the release row back on purpose
+  const reg = CH.createChannelRegistry(); reg.register(release.adapter);
+  const WR = await connected('release', { registry: reg });
+  const { eng, id } = WR;
+  const sp = await eng.setPolicy(id, 'C0GENERAL', 'direct'), sa = await eng.setAccountPolicy(id, 'direct');
+  ok(sp.ok === false && sp.why === 'mode-not-offered' && sa.ok === false && sa.why === 'mode-not-offered', 'the release row: both setters refuse direct (conversation, account)', { sp, sa });
+  const send = [{ principal: PRINCIPAL, authority: 'send' }];
+  const gA = await eng.setAccess(id, { kind: 'account' }, send);
+  const gP = await eng.setGrain(id, { kind: 'pattern' }, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'general' }] }, access: send });
+  const gC = await eng.setAccess(id, { kind: 'conversation', convId: 'C0GENERAL' }, send);
+  const capped = (g) => g.ok === false && g.code === 'authority-capped' && /requires review/.test(String(g.why)) === true;
+  ok(gateOf(capped(gA)) && gateOf(capped(gP)) && verdictOf(capped(gC)), 'the release row: a send grant is refused at EVERY grain (account, rule, conversation — policy-review), so no stored send row can exist', { gA, gP, gC });
+  const dup = ENG.DUPLICATE_FIELDS.flatMap((f) => f.paths).filter((p) => /polic/i.test(p));
+  ok(ENG.DUPLICATE_FIELDS.length > 0 && dup.length === 0, `an account's duplicate copies no policy (its fields: ${ENG.DUPLICATE_FIELDS.map((f) => f.key).join(', ')})`, dup);
+  const PERS = fs.readFileSync(path.join(REPO, 'src/routes/persistence.js'), 'utf-8');
+  const sections = [...PERS.matchAll(/\btake\('(\w+)'/g)].map((x) => x[1]);
+  ok(sections.length >= 5 && sections.filter((s) => /chan|integr|slack|polic/i.test(s)).length === 0, `a backup carries no channel account and no policy (its sections: ${sections.join(', ')})`);
+  // CONTROL: the same rows where the NEW row allows them (a conversation set direct, a send grant) send at once
+  clock += 2000;   // past Slack's one-second gap since this conversation's last send (⑥)
+  const n0 = W.v.state.posted.length;
+  const pc = await W.eng.propose(AGENT, W.id, 'C0GENERAL', { text: 'the control: sent at once' });
+  ok(pc.ok === true && pc.decision.mode === 'direct' && W.v.state.posted.length === n0 + 1, 'CONTROL — under the new row a conversation set direct with a send row SENDS at once: the update is quiet only because no road could write them before', pc.decision);
+}
+
+// ── ⑨ E1: a token caller sets no policy and grants no send ──
+console.log('⑨ a token caller sets no policy and grants no send');
+{
+  const BEARER = { Authorization: 'Bearer vsst_' + 'a'.repeat(32) }, OWNER = { 'Sec-Fetch-Site': 'same-origin' };
+  const SEND = [{ principal: PRINCIPAL, authority: 'send' }], DRAFT = [{ principal: PRINCIPAL, authority: 'draft' }];
+  const DOORS = [
+    ['the conversation\'s policy', 'PUT', '/api/channels/slack/C0GENERAL/policy', { mode: 'direct' }],
+    ['the account\'s access', 'PUT', '/api/channels/adapters/slack/access', { access: SEND }],
+    ['a rule\'s access', 'PUT', '/api/channels/adapters/slack/patterns/p1/access', { access: SEND }],
+    ['a conversation\'s access', 'PUT', '/api/channels/slack/C0GENERAL/access', { access: SEND }],
+    ['the account\'s assignment', 'PUT', '/api/channels/adapters/slack/assignment', { assignment: { principal: PRINCIPAL, authority: 'send' } }],
+    ['a conversation\'s assignment', 'PUT', '/api/channels/slack/C0GENERAL/assignment', { assignment: { principal: PRINCIPAL, authority: 'send' } }],
+    ['a new rule', 'POST', '/api/channels/adapters/slack/patterns', { pattern: { match: 'any', rules: [{ kind: 'title', value: 'x' }] }, access: SEND }],
+    ['a rule\'s edit', 'PUT', '/api/channels/adapters/slack/patterns/p1', { access: SEND }],
+  ];
+  async function askAll(R) {
+    const reached = [];
+    // a stand-in engine: every verb answers ok and is RECORDED (the refusal must come before any of them); the wake gate's two
+    // reads answer «the account exists, nothing held»
+    const FIXED = { adapterRecords: () => ({ adapters: [{ id: 'slack', kind: 'slack' }] }), wakeHeldAt: () => ({ held: false }) };
+    const stub = new Proxy({}, { get: (_, k) => (typeof k !== 'string' || k === 'then' ? undefined : (...a) => { reached.push(k); return FIXED[k] ? FIXED[k](...a) : { ok: true }; }) });
+    R.setup({ getEngine: () => stub });
+    const app = express(); app.use(express.json()); app.use(R.router);
+    const s = await new Promise((resolve) => { const x = app.listen(0, '127.0.0.1', () => resolve(x)); });
+    servers.push(s);
+    // a raw request (the headers sent as written): the owner's own page says same-origin, a token caller carries its bearer
+    const one = (method, url, body, headers = {}) => new Promise((resolve) => {
+      const n = reached.length, data = JSON.stringify(body);
+      const rq = http.request({ host: '127.0.0.1', port: s.address().port, path: url, method, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data), ...headers } }, (res) => {
+        let b = ''; res.setEncoding('utf8'); res.on('data', (c) => { b += c; });
+        res.on('end', () => { let j = {}; try { j = JSON.parse(b); } catch { j = { raw: b.slice(0, 200) }; } resolve({ status: res.statusCode, j, reached: reached.slice(n).filter((k) => !FIXED[k]) }); });
+      });
+      rq.on('error', (e) => resolve({ status: 0, j: { error: String((e && e.message) || e) }, reached: reached.slice(n) }));
+      rq.end(data);
+    });
+    const out = { agent: [], owner: [] };
+    for (const [name, method, url, body] of DOORS) { out.agent.push({ name, ...(await one(method, url, body, BEARER)) }); out.owner.push({ name, ...(await one(method, url, body, OWNER)) }); }
+    out.draft = await one('PUT', '/api/channels/slack/C0GENERAL/access', { access: DRAFT }, BEARER);
+    s.close();
+    return out;
+  }
+  const routes = require(path.join(REPO, 'src/routes/channels.js'));
+  const A = await askAll(routes);
+  const open = A.agent.filter((x) => !(x.status === 403 && x.j.code === 'agent-forbidden' && x.reached.length === 0));
+  ok(open.length === 0, `a vsst_ caller is refused 403 agent-forbidden at each of the ${DOORS.length} doors, the engine never reached`, open.map((x) => `${x.name}: ${x.status} ${x.j.code} ${x.reached.join()}`));
+  const ownerOff = A.owner.filter((x) => x.j.code === 'agent-forbidden' || x.reached.length === 0);
+  ok(ownerOff.length === 0, 'the owner\'s own calls pass the same doors (each reaches the engine)', ownerOff.map((x) => `${x.name}: ${x.status} ${x.j.code}`));
+  ok(A.draft.j.code !== 'agent-forbidden' && A.draft.reached.length > 0, 'a DRAFT grant by a token caller is unchanged (not this refusal)', A.draft);
+  const RSRC = fs.readFileSync(path.join(REPO, 'src/routes/channels.js'), 'utf-8');
+  const R2 = require(MC.write('src/routes/channels.js', editAnchor(RSRC, '    if (refuseAgentBearer(req, res, POLICY_IS_OWNERS)) return;   // E1\n', '', 'src/routes/channels.js'), 'policy-door-open'));
+  const B = await askAll(R2);
+  routes.setup({ getEngine: () => null });
+  const pol = B.agent[0];
+  ok(pol.status !== 403 && pol.reached.includes('setPolicy') === true, `NEGATIVE CONTROL — a routes copy without the policy door's refusal lets a token set a sending policy (${pol.status}, the engine reached)`, pol);
+}
+
+// ── ⑩ E5: the pacing as it is ──
+console.log('⑩ three sends at once to one conversation, on the real adapter');
+{
+  const v = createSlackVendor({ mode: { tsShift: SHIFT } });
+  let c5 = Date.parse('2026-12-14T10:00:00Z');
+  const tokens = { read: () => ({ token: { access_token: TOKEN, scopes: String(FX.scopesHeader).split(','), teamName: 'Acme' }, why: null }), write: async () => {}, clear: async () => {} };
+  // the adapter's own wait for Slack's one-second gap moves ITS clock when the wait ends (a stand-in clock: exact, instantaneous)
+  const a = slack.create({ id: 'pace' }, { fetch: v.fetchFn, now: () => c5, sleep: (ms) => { const until = c5 + ms; return new Promise((r) => setImmediate(() => { if (c5 < until) c5 = until; r(); })); }, tokens });
+  const rs = await Promise.allSettled([1, 2, 3].map((i) => a.send('C0GENERAL', { text: `at once ${i}` })));
+  const sent = rs.filter((r) => r.status === 'fulfilled' && r.value && r.value.ok === true).length;
+  const refused = rs.filter((r) => r.status === 'rejected' && r.reason && r.reason.code === 'rate-limited' && r.reason.detail && r.reason.detail.why === 'send-gap' && r.reason.detail.bucket === true);
+  const lost = rs.filter((r) => r.status === 'rejected' && r.reason && (r.reason.code === 'transport' || (r.reason.detail && r.reason.detail.lost === true)));
+  ok(sent === 2 && refused.length === 1 && lost.length === 0 && v.state.posted.length === 2, `two sent, one refused BEFORE any request (one message a second per conversation), none lost (${sent} sent, ${refused.length} refused, ${lost.length} lost, ${v.state.posted.length} requests)`, rs.map((r) => (r.status === 'fulfilled' ? 'sent' : `${r.reason && r.reason.code}`)));
+}
+
+report();
