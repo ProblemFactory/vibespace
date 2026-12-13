@@ -232,7 +232,7 @@ process.on('exit', () => { try { client && client.kill('SIGKILL'); } catch { } t
 // the creates and their answers (the resume road's)
 const SPY = `(() => { window.__letGo = []; window.__attachOut = []; window.__stripLetGo = false; window.__creates = []; window.__answers = []; window.__fetches = []; window.__attached = [];
   window.__byId = [];
-  const f0 = window.fetch; window.fetch = function (u, o) { let s = ''; try { s = String(u && u.url || u); if (s.includes('/api/session-messages') || s.includes('/api/session-history-gap')) window.__fetches.push({ url: s, at: Date.now() }); } catch { } const p = f0.apply(this, arguments); if (/[?&]before=/.test(s)) p.then((r) => r.clone().json().then((j) => window.__byId.push({ url: s, body: j }), () => { }), () => { }); return p; };
+  const f0 = window.fetch; window.fetch = function (u, o) { let s = ''; try { s = String(u && u.url || u); if (s.includes('/api/session-messages') || s.includes('/api/session-history-gap') || s.includes('/api/session-card-lines')) window.__fetches.push({ url: s, at: Date.now() }); } catch { } const p = f0.apply(this, arguments); if (/[?&]before=/.test(s)) p.then((r) => r.clone().json().then((j) => window.__byId.push({ url: s, body: j }), () => { }), () => { }); return p; };
   const s0 = WebSocket.prototype.send;
   WebSocket.prototype.send = function (d) {
     try { if (typeof d === 'string' && d.startsWith('{"type":"attach"')) { const o = JSON.parse(d); if (window.__stripLetGo && Array.isArray(o.caps)) { o.caps = o.caps.filter((x) => x !== 'history-let-go'); d = JSON.stringify(o); } window.__attachOut.push({ sid: o.sessionId, shown: o.shown !== false, caps: o.caps || null, at: Date.now() }); } } catch { }
@@ -957,25 +957,35 @@ try {
   // the fallback) lands there too. RED: the same press by the slab read lands on another card — it never draws a line the hub holds
   const LN = await open('ln');
   let lnRead = null, lnWarm = null, lnAt = null, lnPress = null, lnRed = null, lnAsked = null, lnSearch = null, lnBack = null, lnMiss = null;
+  let lnDoor = null, lnFail = null, lnMoved = null, lnDown = null, lnDownR = null, lnMap = null, lnMapR = null, lnRedraw = null, lnRedrawR = null, lnHeld = null;
   if (LN.S0) {
     await P.ev(`(app.ws.send({ type: 'chat-input', sessionId: ${JSON.stringify(LN.S0)}, text: 'one more line, please', msgId: 'ln-' + Date.now() }), true)`);
     lnRead = await waitFor('the reply card learning its file line', () => P.ev(`(() => { const v = ${VIEW(LN.S0)}; const m = (v._messages || []).find((x) => String(x.id).endsWith(':m:msg_reply_1')); if (!m || !Number.isInteger(m.srcLine)) return null; const el = v._elements.get(m.id); return { id: m.id, line: m.srcLine, el: el && el.dataset ? el.dataset.line || null : null, idx: v._windowStart + v._messages.indexOf(m) }; })()`), 30000, 200);
   }
   if (lnRead) {
-    // the at road's range for the card's line drawn by the hub (its convert pass answered: `cards: 'range'`, the reply among them) —
+    // FIRST the open ask (the stand-in asks to use a tool and waits): its tool record closes the reply's run in the file — the at road's
+    // range leaves out the file's last run while it is still open (the warm-up below waited 60 s for a line it never draws), and (c) reads
+    // the person's own across the REAL search press with that ask open
+    await P.ev(`(app.ws.send({ type: 'chat-input', sessionId: ${JSON.stringify(LN.S0)}, text: 'OPEN-ASK: may I list the folder?', msgId: 'ln-ask-' + Date.now() }), true)`);
+    lnAsked = await waitFor('«ln»\'s open ask', () => P.ev(`(() => { const v = ${VIEW(LN.S0)}; const a = (v._pendingAsks || []).filter((x) => x && x.msgId); return a.length ? a.map((x) => [x.msgId, String(x.requestId)]) : null; })()`), 30000, 200);
+    // THE AT ROAD's TARGET: a card the hub holds whose line the range draws — the fixture's last record (line 699), in the window. (Read
+    // at c198c0ada: the range never drew the reply appended at line 700 after the conversation's pass — for such
+    // a card the at read draws no card by its id and THE INDEX ROAD lands it, law (b): the reply's scenes below are that road's.)
+    lnHeld = await P.ev(`(() => { const v = ${VIEW(LN.S0)}; const m = (v._messages || []).find((x) => String(x.id).endsWith(':m:msg_ln_${RECS.ln.length}')); return m ? { id: m.id, idx: v._windowStart + v._messages.indexOf(m), line: ${RECS.ln.length - 1} } : null; })()`);
+    // the at road's range for the card's line drawn by the hub (its convert pass answered: `cards: 'range'`, the target among them) —
     // the wait is on that fact; the page's press below asks the very same read. The pass is walked as the page walks it at a person's
     // first turn toward older history (the E4 walk ask, `walk=1`: fire-and-forget); each answer the wait reads is kept to be said
     await P.ev(`(() => { const v = ${VIEW(LN.S0)}; const base = v._gapQueryBase(); if (base) fetch('/api/session-history-gap?' + base + '&walk=1' + v._gapSidQ()).catch(() => { }); return true; })()`);
     lnWarm = await waitFor('the at road\'s read ending past «ln»\'s reply line', () => P.ev(`(async () => { const v = ${VIEW(LN.S0)}; const base = v._gapQueryBase(); if (!base) return null;
-      const r = await fetch('/api/session-history-gap?' + base + '&at=1&endLine=${lnRead.line + 1}&count=600' + v._gapSidQ()).then(async (x) => ({ status: x.status, body: await x.json().catch(() => null) })).catch((e) => ({ status: 0, body: null, err: String(e) }));
+      const r = await fetch('/api/session-history-gap?' + base + '&at=1&endLine=${(lnHeld ? lnHeld.line : lnRead.line) + 1}&count=600' + v._gapSidQ()).then(async (x) => ({ status: x.status, body: await x.json().catch(() => null) })).catch((e) => ({ status: 0, body: null, err: String(e) }));
       const b = r.body || {}, ms = Array.isArray(b.messages) ? b.messages : [];
       window.__lnWarmLast = { status: r.status, err: r.err || null, cards: b.cards || null, refused: b.refused || null, why: b.why || null, from: b.fromLine, to: b.toLine, tail: b.tailStartLine, total: b.totalLines, n: ms.length, last: ms.slice(-2).map((m) => String(m.id).split(':').slice(1).join(':')) };
-      return b.cards === 'range' && ms.some((m) => String(m.id).endsWith(':m:msg_reply_1')) ? { cards: b.cards, n: ms.length, from: b.fromLine, to: b.toLine } : null; })()`), 60000, 500);
+      return b.cards === 'range' && ms.some((m) => String(m.id).endsWith(':m:msg_ln_${RECS.ln.length}')) ? { cards: b.cards, n: ms.length, from: b.fromLine, to: b.toLine } : null; })()`), 60000, 500);
     const lnWarmLast = lnWarm ? null : await P.ev('window.__lnWarmLast || null');
     if (lnWarmLast) console.log(`    (the at road's read the wait last saw: ${JSON.stringify(lnWarmLast)})`);
     // the press, from the view jumped to the file's top (the reply card not drawn): 'at' — by its OWN line, held (unit C's road); 'window'
     // — the index road (the fallback); 'line' — the slab read by its line (the RED)
-    const pressWith = (road) => P.ev(`(async () => { const v = ${VIEW(LN.S0)}; const want = ${JSON.stringify(lnRead.id)}, line = ${lnRead.line}, idx = ${lnRead.idx};   // its place in the hub's list (read in the live window; later sends append after it)
+    const pressWith = (road, tg = lnRead) => P.ev(`(async () => { const v = ${VIEW(LN.S0)}; const want = ${JSON.stringify(tg.id)}, line = ${tg.line}, idx = ${tg.idx};   // its place in the hub's list (read in the live window; later sends append after it)
       let el = null, err = null;
       try {
         await v._seekTeleport(2);   // the view jumped elsewhere (the file's top): the reply card is not drawn
@@ -988,12 +998,9 @@ try {
       } catch (e) { err = String(e && e.message); }
       return { idx, err };
     })()`);
-    lnAt = await pressWith('at');   // run whatever the wait saw: its outcome is the check
+    lnAt = lnHeld ? await pressWith('at', lnHeld) : null;   // run whatever the wait saw: its outcome is the check
     lnPress = await pressWith('window'); lnRed = await pressWith('line');
     await P.ev(`(async () => { const v = ${VIEW(LN.S0)}; if (v._teleported) await v.jumpToBottom(); return !v._teleported; })()`);   // the live window again before the next turn
-    // (c) THE PERSON's OWN, across the REAL search press: an open ask (the stand-in asks to use a tool and waits), the composer's words
-    await P.ev(`(app.ws.send({ type: 'chat-input', sessionId: ${JSON.stringify(LN.S0)}, text: 'OPEN-ASK: may I list the folder?', msgId: 'ln-ask-' + Date.now() }), true)`);
-    lnAsked = await waitFor('«ln»\'s open ask', () => P.ev(`(() => { const v = ${VIEW(LN.S0)}; const a = (v._pendingAsks || []).filter((x) => x && x.msgId); return a.length ? a.map((x) => [x.msgId, String(x.requestId)]) : null; })()`), 30000, 200);
     const searchPress = (hitLine, own) => P.ev(`(async () => { const v = ${VIEW(LN.S0)}; const want = ${JSON.stringify(lnRead.id)}, idx = ${lnRead.idx};
       const box = v._chatInput && v._chatInput._textarea; if (box) { box.value = 'half a thought, not sent'; box.dispatchEvent(new Event('input', { bubbles: true })); }
       await v._seekTeleport(2);
@@ -1017,13 +1024,66 @@ try {
         return { ask: m.id, drawn: true, box: box ? box.value : null, asks: (v._pendingAsks || []).filter((x) => x && x.msgId).map((x) => [x.msgId, String(x.requestId)]) }; })()`), 30000, 200);
       // (b) on the page: a held hit whose line is NOT its card's (line 3: a neighbour's) — the at read draws no card by id, the index road
       lnMiss = await searchPress(3, true);
+      // 主开发 r11739 — THE FOLLOW's SCENES ON THE REAL LANDING, each from the view jumped to the file's top (the reply not drawn), the
+      // search's REAL press on the held hit, at most one thing PLANTED in the page (a slow or failing at read, a slow door) and, for a RED,
+      // the landing's own guard planted away
+      const ROW = "(v._historyStatus && v._historyStatus.isConnected ? (v._historyStatus.dataset.kind || '') + ': ' + String(v._historyStatus.textContent || '') : '')";
+      const landWith = ({ hitLine, own, plant = '', during = '', red = '', tg = lnRead }) => P.ev(`(async () => { const v = ${VIEW(LN.S0)}; const want = ${JSON.stringify(tg.id)}, idx = ${tg.idx};
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), AT = (u) => /[?&]at=1(&|$)/.test(u) && /[?&]endLine=/.test(u);
+        await v._seekTeleport(2);
+        const g0 = v._gapFetch, a0 = v._askCardLines, ac0 = v._search._actedSince, ri0 = v._search._revealInEl, ji0 = v._search._jumpToIndex;
+        window.__planted = 0; window.__door = []; window.__reveals = []; window.__indexJumps = [];
+        v._search._revealInEl = function (el) { window.__reveals.push(el && el.dataset ? String(el.dataset.msgId || el.dataset.cardId || '') : null); return ri0.call(this, el); };
+        v._search._jumpToIndex = (i) => { window.__indexJumps.push(i); return ji0(i); };
+        ${plant}
+        ${red}
+        const t = Date.now();
+        v._search._serverSearchResults = [{ id: want, index: idx, line: ${hitLine}, lineOwn: ${own}, ts: Date.now(), role: 'assistant', preview: 'REPLY-after-let-go 1' }];
+        v._search._searchResultIdx = 0;
+        const pressed = v._search._jumpToSearchResult(0);
+        let row = null; const out = {};
+        ${during}
+        await pressed;
+        await sleep(400);   // a jump the person pressed meanwhile settles
+        v._gapFetch = g0; v._askCardLines = a0; v._search._actedSince = ac0; v._search._revealInEl = ri0; v._search._jumpToIndex = ji0;
+        const fs = window.__fetches.filter((x) => x.at >= t).map((x) => x.url), el = v._searchCardEl(want);
+        return { ...out, row, planted: window.__planted, door: window.__door, atAsks: fs.filter((u) => AT(u)).length, doorAsks: fs.filter((u) => u.includes('/api/session-card-lines')).length,
+          landed: el && el.dataset ? String(el.dataset.msgId || el.dataset.cardId || '') : '', reveals: window.__reveals, indexJumps: window.__indexJumps, revealed: window.__reveals.some((x) => x === want), teleported: !!v._teleported, pinned: !!v._pinned,
+          said: v._search._landMiss || null, status: ${ROW}, win: [v._windowStart, v._windowEnd] };
+      })()`);
+      // T2 THE REAL DOOR FROM THE REAL PAGE: the at road's target as a held hit with NO own line (a neighbour's anchor, line 3) — ONE POST
+      // of the door on the wire, answered its own line; then the at road by that line draws it and the landing is by its id (no index road)
+      lnDoor = lnHeld ? await landWith({ tg: lnHeld, hitLine: 3, own: false, plant: 'v._askCardLines = async (ids) => { const r = await a0.call(v, ids); window.__door.push({ ids, r }); return r; };' }) : null;
+      // T3 THE TELEPORT's TWO SILENT ENDS for a held read, through the REAL teleport: the read failed; the file moved — the index road
+      lnFail = await landWith({ hitLine: lnRead.line, own: true, plant: "v._gapFetch = async (u) => { if (AT(u)) { window.__planted++; return { ok: false, error: 'planted' }; } return g0.call(v, u); };" });
+      lnMoved = await landWith({ hitLine: lnRead.line, own: true, plant: "v._gapFetch = async (u) => { if (AT(u)) { window.__planted++; return { ok: true, data: { refused: 'file-moved', file: 'zz-planted-mark', tailStartLine: 0, totalLines: 0 } }; } return g0.call(v, u); };" });
+      // M1 THE WAY BACK PRESSED DURING THE AT READ (PLANTED: the read answers 1.2 s late): the view stays at the newest; M2: the jump's own
+      // load row shows during the wait. RED: the landing's M1 guard planted away — the index road moves the view to the hit after the person went back
+      const SLOW_AT = 'v._gapFetch = async (u) => { if (AT(u)) { window.__planted++; await sleep(1200); } return g0.call(v, u); };';
+      const DOWN = `await sleep(700); row = ${ROW}; v._scrollBtn.click();`;
+      lnDown = await landWith({ hitLine: lnRead.line, own: true, plant: SLOW_AT, during: DOWN });
+      lnDownR = await landWith({ hitLine: lnRead.line, own: true, plant: SLOW_AT, during: DOWN, red: 'v._search._actedSince = () => false;' });
+      // M1 A MINIMAP PRESS DURING THE DOOR's WAIT (PLANTED: the door answers 1.2 s late): the view stays where the minimap took it; M2 the row.
+      // RED: the landing's M1 guards planted away — after the door, the view goes to the hit after the minimap press
+      const SLOW_DOOR = 'v._askCardLines = async (ids) => { window.__planted++; await sleep(1200); return a0.call(v, ids); };';
+      const MAP = `await sleep(700); row = ${ROW}; out.k = 5; v._chatMinimap._jumpToIndex(5);`;
+      lnMap = await landWith({ hitLine: 3, own: false, plant: SLOW_DOOR, during: MAP });
+      lnMapR = await landWith({ hitLine: 3, own: false, plant: SLOW_DOOR, during: MAP, red: 'v._search._actedSince = () => false;' });
+      // r11745: THE VIEW REDRAWN UNDER THE AT READ, NO ACT OF THE PERSON (the table's own redraw: a re-attach healed by a full reset; PLANTED:
+      // the read answers 2 s late) — the read refused as stale is a read that did not land: THE INDEX ROAD lands the press on its own card.
+      // RED: 41218b5ec's silent end (a stale refusal read as an act, planted into the search's question) — the press does nothing
+      const SLOWER_AT = 'v._gapFetch = async (u) => { if (AT(u)) { window.__planted++; await sleep(2000); } return g0.call(v, u); };';
+      const REDRAW = `await sleep(300); const r0 = v._gapRedraws || 0; v._seqPoisoned = true; v._reattach(); for (let k = 0; k < 15 && (v._gapRedraws || 0) <= r0; k++) await sleep(100); out.redrawn = (v._gapRedraws || 0) > r0;`;
+      lnRedraw = await landWith({ hitLine: lnRead.line, own: true, plant: SLOWER_AT, during: REDRAW });
+      lnRedrawR = await landWith({ hitLine: lnRead.line, own: true, plant: SLOWER_AT, during: REDRAW, red: 'v._search._actedSince = (t) => v._lastTeleportRefused === true || ac0(t);' });
     }
   }
   const LNL = RECS.ln.length;
   check(`L (E7 step three): a real turn's reply card LEARNED ITS FILE LINE at the turn's end — ${lnRead ? `${lnRead.id.split(':').slice(1).join(':')} at line ${lnRead.line}, its element data-line ${lnRead.el}` : 'NOTHING learned'} (the file held ${LNL} lines before it)`,
     !!lnRead && lnRead.line === LNL && lnRead.el === String(LNL), lnRead);
-  check(`L (E7 step four unit C, 主开发 r11663 — the scene's RED made green): from the view jumped to the file's top, the press on that held card BY ITS OWN LINE takes the at road's read (${lnAt && lnAt.atAsks} ask at=1&endLine=${lnRead ? lnRead.line + 1 : '?'}, ${lnAt && lnAt.slabAsks} slab reads; the range ${lnWarm ? `${lnWarm.from}–${lnWarm.to}, ${lnWarm.n} cards` : 'not drawn'}) and lands on ITS OWN card by id — landed on ${lnAt && lnAt.landed}`,
-    !!lnAt && lnAt.drawnAfterJump === false && lnAt.atAsks === 1 && lnAt.slabAsks === 0 && /:m:msg_reply_1$/.test(lnAt.landed || '') && lnAt.teleported === true, { lnAt, lnWarm });
+  const HELDRE = new RegExp(`:m:msg_ln_${RECS.ln.length}$`);
+  check(`L (E7 step four unit C, 主开发 r11663 — the scene's RED made green): from the view jumped to the file's top, the press on a held card BY ITS OWN LINE (line ${lnHeld ? lnHeld.line : '?'}) takes the at road's read (${lnAt && lnAt.atAsks} ask at=1&endLine=${lnHeld ? lnHeld.line + 1 : '?'}, ${lnAt && lnAt.slabAsks} slab reads; the range ${lnWarm ? `${lnWarm.from}–${lnWarm.to}, ${lnWarm.n} cards` : 'not drawn'}) and lands on ITS OWN card by id — landed on ${lnAt && lnAt.landed}`,
+    !!lnHeld && !!lnAt && lnAt.drawnAfterJump === false && lnAt.atAsks === 1 && lnAt.slabAsks === 0 && HELDRE.test(lnAt.landed || '') && lnAt.teleported === true, { lnHeld, lnAt, lnWarm });
   check(`L: the window's road (the index road — the at road's fallback) lands on ITS OWN card by id too — index ${lnPress && lnPress.idx}, landed on ${lnPress && lnPress.landed}`,
     !!lnPress && lnPress.drawnAfterJump === false && lnPress.idx != null && /:m:msg_reply_1$/.test(lnPress.landed || '') && lnPress.teleported === false, lnPress);
   check(`L — RED CONTROL (the slab read by line for a held card, the dropped commit's): the same press lands on ANOTHER card (${lnRed && lnRed.landed}) — a slab read never draws a line the hub holds`,
@@ -1033,6 +1093,25 @@ try {
     !!lnSearch && lnSearch.atAsks === 1 && lnSearch.slabAsks === 0 && /:m:msg_reply_1$/.test(lnSearch.landed || '') && lnSearch.said === null && lnSearch.box === 'half a thought, not sent' && askSame(lnSearch) && lnSearch.down === true, { lnSearch, lnAsked });
   check(`L (c): ↓ — back to the newest: the live window, the open ask's card drawn and still open (${lnBack && lnBack.ask ? lnBack.ask.split(':').slice(1).join(':') : 'none'}), the words still in the box («${lnBack && lnBack.box}»)`,
     !!lnBack && lnBack.drawn === true && lnBack.box === 'half a thought, not sent' && askSame(lnBack), lnBack);
+  const REPLY = /:m:msg_reply_1$/, JUMPING = /^loading: Jumping to that point in the conversation/;
+  check(`L (T2, r11739): THE REAL DOOR FROM THE REAL PAGE — a held hit with no own line: ${lnDoor && lnDoor.doorAsks} POST of the door on the wire, answered ${lnDoor && lnDoor.door && lnDoor.door[0] ? JSON.stringify(Object.values(lnDoor.door[0].r || {}).map((l) => l.line)) : 'nothing'}, then ${lnDoor && lnDoor.atAsks} at read drawing it and the landing by its id (${lnDoor && lnDoor.landed}; index jumps ${lnDoor && JSON.stringify(lnDoor.indexJumps)}), nothing said`,
+    !!lnHeld && !!lnDoor && lnDoor.doorAsks === 1 && lnDoor.door.length === 1 && lnDoor.door[0].ids[0] === lnHeld.id && !!lnDoor.door[0].r && lnDoor.door[0].r[lnHeld.id] && lnDoor.door[0].r[lnHeld.id].line === lnHeld.line && lnDoor.atAsks === 1 && lnDoor.revealed === true && lnDoor.indexJumps.length === 0 && lnDoor.teleported === true && HELDRE.test(lnDoor.landed || '') && lnDoor.said === null, lnDoor);
+  check(`L (T3, r11739): the held read FAILED in the real teleport (${lnFail && lnFail.planted} planted) — the index road lands on its own card (${lnFail && lnFail.landed}), nothing said (${lnFail && lnFail.said}), no row («${lnFail && lnFail.status}»)`,
+    !!lnFail && lnFail.planted === 1 && lnFail.revealed === true && REPLY.test(lnFail.landed || '') && lnFail.teleported === false && lnFail.said === null && !/Couldn't jump there/.test(lnFail.status || ''), lnFail);
+  check(`L (T3): the held read refused for a MOVED file in the real teleport (${lnMoved && lnMoved.planted} planted) — the index road lands on its own card (${lnMoved && lnMoved.landed}), nothing said, no row («${lnMoved && lnMoved.status}»)`,
+    !!lnMoved && lnMoved.planted === 1 && lnMoved.revealed === true && REPLY.test(lnMoved.landed || '') && lnMoved.teleported === false && lnMoved.said === null && !/Couldn't jump there|moved/.test(lnMoved.status || ''), lnMoved);
+  check(`L (M1 + M2, r11739): the way back pressed DURING the held at read — the view stays at the newest (teleported ${lnDown && lnDown.teleported}, pinned ${lnDown && lnDown.pinned}), the hit not revealed (${lnDown && lnDown.revealed}), nothing said; during the wait the jump's own load row («${lnDown && lnDown.row}»)`,
+    !!lnDown && lnDown.planted === 1 && lnDown.teleported === false && lnDown.pinned === true && lnDown.reveals.length === 0 && lnDown.indexJumps.length === 0 && lnDown.said === null && JUMPING.test(lnDown.row || ''), lnDown);
+  check(`L — RED CONTROL (M1's guards planted away): the same way back during the read, and the landing moves the view to the hit after it (revealed ${lnDownR && lnDownR.revealed}, pinned ${lnDownR && lnDownR.pinned})`,
+    !!lnDownR && lnDownR.planted === 1 && lnDownR.revealed === true, lnDownR);
+  check(`L (M1 + M2, r11739): a minimap press DURING the door's wait — the view stays where the minimap took it (index ${lnMap && lnMap.k} in ${lnMap ? JSON.stringify(lnMap.win) : '?'}), ${lnMap && lnMap.atAsks} at read, the hit not revealed; the jump's own load row during the wait («${lnMap && lnMap.row}»)`,
+    !!lnMap && lnMap.planted === 1 && lnMap.atAsks === 0 && lnMap.reveals.length === 0 && lnMap.indexJumps.length === 0 && lnMap.teleported === false && lnMap.win[0] <= lnMap.k && lnMap.k < lnMap.win[1] && JUMPING.test(lnMap.row || ''), lnMap);
+  check(`L — RED CONTROL (M1's guards planted away): after the door the landing takes the view to the hit after the minimap press (${lnMapR && lnMapR.atAsks} at read, revealed ${lnMapR && lnMapR.revealed})`,
+    !!lnMapR && lnMapR.planted === 1 && lnMapR.atAsks === 1 && lnMapR.revealed === true, lnMapR);
+  check(`L (r11745): the view REDRAWN under the held at read with no act of the person (redrawn ${lnRedraw && lnRedraw.redrawn}) — the read refused as stale did not land, so THE INDEX ROAD lands the press on its own card (${lnRedraw && lnRedraw.landed}, revealed ${lnRedraw && lnRedraw.revealed}), nothing said`,
+    !!lnRedraw && lnRedraw.redrawn === true && lnRedraw.planted === 1 && lnRedraw.revealed === true && REPLY.test(lnRedraw.landed || '') && lnRedraw.said === null, lnRedraw);
+  check(`L — RED CONTROL (41218b5ec's silent end: a stale refusal ending the landing): the same redraw, and the press does nothing (revealed ${lnRedrawR && lnRedrawR.revealed})`,
+    !!lnRedrawR && lnRedrawR.redrawn === true && lnRedrawR.planted === 1 && lnRedrawR.indexJumps.length === 0 && lnRedrawR.reveals.length === 0, lnRedrawR);
   check(`L (b, r11663): a held hit whose line is not its card's — the at read drew no card by id (${lnMiss && lnMiss.atAsks} at read), THE INDEX ROAD lands on its own card (${lnMiss && lnMiss.landed}, the live window: ${lnMiss ? !lnMiss.teleported : '?'}), nothing said (${lnMiss && lnMiss.said})`,
     !!lnMiss && lnMiss.atAsks === 1 && /:m:msg_reply_1$/.test(lnMiss.landed || '') && lnMiss.teleported === false && lnMiss.said === null, lnMiss);
 

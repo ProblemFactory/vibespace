@@ -1053,12 +1053,13 @@ try {
       const s9 = hub8({ old: false }), t9 = turn(s9.mm, 1), from9 = t9.id, reply9 = s9.mm.messages.find((m) => m.role === 'assistant');
       LIVE9.set('door-9', s9.session);
       const bearer = await door({ sessionId: 'door-9', ids: [from9] }, { ...PAGE_H, authorization: 'Bearer vsst_' + 'x'.repeat(8) });
+      const bearerCookie = await door({ sessionId: 'door-9', ids: [from9] }, { ...PAGE_H, authorization: 'Bearer vsst_' + 'y'.repeat(8), cookie: 'vs_session=' + 'z'.repeat(12) });   // r11739 T4: a bearer WITH the person's cookie
       const cross = await door({ sessionId: 'door-9', ids: [from9] }, { 'sec-fetch-site': 'cross-site', host: 'hub.test' });
       CL.wire({ serverSetting: () => undefined });
       const off9 = await walksOf(() => door({ sessionId: 'door-9', ids: [from9] }));
       CL.wire(ON);
       const none9 = await door({ sessionId: 'no-such-conversation', ids: [from9] });
-      ok(!!doorLayer && bearer.code === 403 && bearer.error === 'page-only' && bearer.why === 'bearer' && cross.code === 403 && cross.error === 'page-only' && cross.why === 'cross-site'
+      ok(!!doorLayer && bearerCookie.code === 403 && bearerCookie.error === 'page-only' && bearerCookie.why === 'bearer' && bearer.code === 403 && bearer.error === 'page-only' && bearer.why === 'bearer' && cross.code === 403 && cross.error === 'page-only' && cross.why === 'cross-site'
          && off9.r.code === 200 && off9.r.said === 'switch-off' && off9.walks === 0 && J(off9.r.lines) === '{}' && t9.id === from9 && !Number.isFinite(t9.srcLine) && none9.said === 'no-session',
         `the door: a bearer and a cross-site page refused by name (403 page-only: ${bearer.why}, ${cross.why}); with the switch off nothing walked (${off9.r.said}, ${off9.walks} walks); an unknown conversation said (${none9.said})`, { bearer, cross, off: off9.r, none9 });
       const ans9 = await walksOf(() => door({ sessionId: 'door-9', ids: [from9, reply9.id] }));
@@ -1089,6 +1090,36 @@ try {
       ok(CL.AT_NEED_FLOOR_MS === 2000 && fl9.inside.r.said === 'busy' && fl9.inside.walks === 0 && J(fl9.inside.r.lines) === '{}' && fl9.past.r.said !== 'busy' && fl9.past.walks === 1 && Object.keys(fl9.past.r.lines).length === 1
          && fl9Red.inside.r.said !== 'busy' && fl9Red.inside.walks === 1,
         `the floor: an ask inside ${CL.AT_NEED_FLOOR_MS} ms of the conversation's last walk is «busy», nothing walked; past it, a walk; RED (no floor): it walks inside it`, { fl9, fl9Red: fl9Red.inside.r });
+      // r11739 S1: THE FLOOR ON A CLOCK THAT DOES NOT STEP — the door's own default clock (no clock handed): a walk ends, the wall clock is
+      // stepped back an hour while the steady clock passes the floor: the next ask walks. RED (the wall clock): «busy» for the whole step
+      const stepScene = async (M) => {
+        const pd = Object.getOwnPropertyDescriptor(globalThis, 'performance'), realNow = Date.now;
+        let steady = 5e6, wall = realNow();
+        Object.defineProperty(globalThis, 'performance', { value: { now: () => steady }, configurable: true, writable: true });
+        Date.now = () => wall;
+        try {
+          const h = hub8({ old: false }); turn(h.mm, 1); const [uId, rId] = h.mm.messages.map((m) => m.id);
+          await M.askAtNeed(h.session, [rId]);   // a walk, ended at the door's own clock
+          wall -= 3600000; steady += M.AT_NEED_FLOOR_MS + 1;
+          return await walksOf(() => M.askAtNeed(h.session, [uId]));
+        } finally { if (pd) Object.defineProperty(globalThis, 'performance', pd); Date.now = realNow; }
+      };
+      const st9 = await stepScene(CL), st9Red = await stepScene(mut8('const steadyNow = () => globalThis.performance.now();', 'const steadyNow = () => Date.now();', 'the floor on the wall clock', 'door-wallclock'));
+      ok(st9.walks === 1 && st9.r.said !== 'busy' && st9Red.walks === 0 && st9Red.r.said === 'busy',
+        `the floor on a steady clock: the wall clock stepped back an hour, the steady one past the floor — the next ask walks (${st9.walks}); RED (the wall clock): «${st9Red.r.said}» for the whole step`, { st9: st9.r, st9Red: st9Red.r });
+      // r11739 S2: NO WALK WHERE NOTHING IS ASKED OF IT — inside the floor an ask whose every id has its line is answered from what the
+      // conversation holds (no walk) and the floor does not move: past it, counted from the WALK's end, an ask walks. RED: «busy»
+      const keptScene = async (M) => {
+        let c = 1e6; const nowF = () => c;
+        const h = hub8({ old: false }); turn(h.mm, 1); const [uId, rId] = h.mm.messages.map((m) => m.id);
+        await M.askAtNeed(h.session, [rId], { now: nowF });   // the reply placed
+        c += 500; const kept = await walksOf(() => M.askAtNeed(h.session, [rId], { now: nowF }));
+        c += M.AT_NEED_FLOOR_MS - 400; const next = await walksOf(() => M.askAtNeed(h.session, [uId], { now: nowF }));
+        return { kept, next, rId };
+      };
+      const kp9 = await keptScene(CL), kp9Red = await keptScene(mut8('  if (Object.keys(kept).length === want.length) return { lines: kept, said: null };\n', '', 'every id placed, walked anyway', 'door-kept'));
+      ok(kp9.kept.walks === 0 && kp9.kept.r.said === null && J(kp9.kept.r.lines) === J({ [kp9.rId]: { id: kp9.rId, line: L8(VA1) } }) && kp9.next.walks === 1 && kp9Red.kept.r.said === 'busy',
+        `an ask whose every id has its line: answered from what is held (line ${L8(VA1)}), ${kp9.kept.walks} walks, the floor not moved (the next ask past the walk's floor walks: ${kp9.next.walks}); RED (walked anyway): «${kp9Red.kept.r.said}» inside the floor`, { kept: kp9.kept.r, kp9Red: kp9Red.kept.r });
       const owe = hub8({ old: false }); turn(owe.mm, 1); const oweReply = owe.mm.messages.find((m) => m.role === 'assistant'); oweReply.permission = { resolved: false };   // an open ask on it: owed
       const owed9 = await CL.askAtNeed(owe.session, [oweReply.id]);
       const fo9 = hub8({ old: false });
