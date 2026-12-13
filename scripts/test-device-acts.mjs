@@ -14,17 +14,21 @@
 //   ⑧ the census: every act call in the hub passes `by`; MUTANT hosts.js run-cmd without it ⇒ RED
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { endDaemonsAndWait } from './scratch.mjs';
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-device-acts-'));
+// B-a2fc slice C (主开发 r11469 / r11642): the root is minted by scratchDir under /tmp and STAMPED with this run's record; the end is
+// armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under that root by its own birth record
+// (endDaemonsAndWait), then the root; a leg's own finally still ends its agent first on the ordinary road
+const tmp = scratchDir('device-acts');
+process.on('exit', () => { try { endDaemonsAndWait(tmp); } catch { } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 const DA = require('../src/device-acts.js');
 const DAU = require('../src/device-audit.js');
 const ALERTS = require('../src/server/device-alerts.js');
