@@ -10,8 +10,12 @@
 //   ① THE START (C5): each account given its state by the run's own road (the store's ledger), the first ask after its own live pass
 //   ② THE WORKING LINE (C3) on A's own page while the run works (its second conversation's read HELD by the suite's mark)  pictures 1 (en), 2 (zh)
 //   ③ B — the names that cannot be read: no line on its page, not one read of its conversations
-//   ④ THE END LINES (C2): the hold lifted, A's run ends — «The full text of 3 older mails was fetched.»                  picture 3 (en)
-//   ⑤ SEEN ONCE: the next page draws no end line                                                                          picture 4 (en)
+//   ④ A HOLD A PERSON MUST LIFT (r11839 M2): a storage limit set (the suite's own switch of the setting) — A's line says it, the hold is
+//      the ACCOUNT needing the person: its section opens by itself at the page's first draw, and folded its head counts it      pictures 3, 4
+//   ⑤ THE END LINE (C2) WHILE A's SECTION IS FOLDED (r11839 M2): the limit removed, A's run ends — the folded section holds the line
+//      hidden and NO seen mark is written; the press that unfolds it shows «The full text of 3 older mails was fetched.» and marks it
+//                                                                                                                         pictures 5, 6
+//   ⑥ SEEN ONCE: the next page draws no end line                                                                          picture 7 (en)
 // Shots: the kit's --shots folder (VS_UI_SHOTS_DIR), else a scratch folder; <n>-<scene>-<lang>.png, run.log.
 // Requires google-chrome (SKIP without). Run: node scripts/test-old-mail-scene-chrome.mjs
 import { execSync } from 'node:child_process';
@@ -39,6 +43,7 @@ const TRANSCRIPT = [];
 const { ok, report } = checker({ log: (l) => { TRANSCRIPT.push(String(l)); console.log(l); } });
 const say = (l) => { TRANSCRIPT.push(String(l)); console.log(l); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const J = (x) => JSON.stringify(x);
 const PORT = await freePort(), CDP_PORT = await freePort();
 const ROOT = mintRoot('old-mail-scene'), wt = path.join(ROOT, 't');
 const fakeHome = path.join(ROOT, 'home'); for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace']) fs.mkdirSync(path.join(fakeHome, d), { recursive: true });
@@ -47,6 +52,7 @@ const SHOTS = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DI
 fs.mkdirSync(SHOTS, { recursive: true });
 process.on('exit', () => { try { fs.writeFileSync(path.join(SHOTS, 'run.log'), TRANSCRIPT.join('\n') + '\n'); } catch { } });
 const DONE = path.join(ROOT, 'seeded.json'), HOLD2 = path.join(ROOT, 'hold-second-read'), CALLS = path.join(ROOT, 'run-calls.ndjson'), PRELOAD = path.join(ROOT, 'old-mail-scene-preload.cjs');
+const LIMIT = path.join(ROOT, 'storage-limit-set');   // r11839 M2: while this file stands the hub reads a storage limit (64 MB) — the suite's own switch of the setting
 const STUB = path.join(ROOT, 'stub'); fs.mkdirSync(STUB, { recursive: true });
 fs.writeFileSync(path.join(STUB, 'mode.json'), JSON.stringify({ email: 'member.a@example.invalid', refresh: 'ok', expiresIn: 3600 }));
 // the hub's Google client by the env rung (no presets file written or named)
@@ -57,7 +63,7 @@ fs.writeFileSync(HOLD2, 'held by the suite until its working-line pictures\n');
 fs.writeFileSync(PRELOAD, `'use strict';
 const Module = require('module'), path = require('path'), fs = require('fs'), http = require('http');
 const WT = process.cwd(), ENG = path.join(WT, 'src/server/channels-engine.js');
-const DONE = ${JSON.stringify(DONE)}, HOLD2 = ${JSON.stringify(HOLD2)}, CALLS = ${JSON.stringify(CALLS)};
+const DONE = ${JSON.stringify(DONE)}, HOLD2 = ${JSON.stringify(HOLD2)}, CALLS = ${JSON.stringify(CALLS)}, LIMIT = ${JSON.stringify(LIMIT)};
 const sleep = (ms) => new Promise((z) => setTimeout(z, ms));
 const b64u = (s) => Buffer.from(s, 'utf-8').toString('base64url');
 const HTML = '<html><body><h2>Your parking is confirmed</h2><p>Booking <b>P-123</b>.</p></body></html>';
@@ -93,7 +99,8 @@ Module._load = function (request, parent, isMain) {
     let f = null; try { f = Module._resolveFilename(request, parent, isMain); } catch { }
     if (f === ENG) { wrapped = true; const c0 = m.create; m.create = function (o = {}, ...rest) {
       // THE SWITCH, for THIS suite's hub only: the run on, its first ask not held a whole minute (the scene is short)
-      const e = c0.call(this, { ...o, oldMailOn: true, oldMailFirstAskMs: 0 }, ...rest);
+      const ss = o.serverSetting;   // r11839 M2: the storage limit read as set while the suite's mark stands (a person's setting, here the suite's)
+      const e = c0.call(this, { ...o, oldMailOn: true, oldMailFirstAskMs: 0, serverSetting: (k) => (k === 'channels.attachmentBudgetMB' && fs.existsSync(LIMIT) ? 64 : (typeof ss === 'function' ? ss(k) : undefined)) }, ...rest);
       if (!seeded) { seeded = true; seed(e).catch((err) => { try { fs.writeFileSync(DONE, JSON.stringify({ failed: String((err && err.stack) || err) })); } catch { } }); }
       return e; }; }
   }
@@ -180,6 +187,18 @@ const cardLine = (id) => evaljs(`(async () => { const sleep = (ms) => new Promis
   if (card().classList.contains('chan-collapsed')) card().querySelector('.chan-sec-head').click();
   await sleep(300); const line = card().querySelector('[data-chan-old-mail]'); if (line) line.scrollIntoView({ block: 'center' });
   return { card: true, line: line ? { kind: line.dataset.chanOldMail, text: line.textContent.trim() } : null }; })()`);
+/** the rail and the Accounts part opened, the account's section LEFT AS IT IS (no press on its head) → its fold, its run line (and whether it is
+ *  VISIBLE), the folded head's need words */
+const cardPeek = (id) => evaljs(`(async () => { const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const sb = window.app.sidebar; if (!sb._railEl) return { rail: false };
+  const shown = (el) => !!el && el.getClientRects().length > 0;
+  if (!shown(document.querySelector('.rail-panel-channels'))) sb._railGo('channels'); let p = null; for (let i = 0; i < 80 && !shown(p = document.querySelector('.rail-panel-channels')); i++) await sleep(250); if (!shown(p)) return { panel: false };
+  const focus = p.querySelector('.chan-view-btn[data-view="focus"]'); if (focus) { focus.click(); await sleep(300); }
+  const part = p.querySelector('.chan-part[data-part="accounts"]'); if (part && part.classList.contains('chan-part-collapsed')) part.querySelector('.chan-part-head').click();
+  const card = () => p.querySelector('.chan-sec[data-adapter=${JSON.stringify(id)}]'); for (let i = 0; i < 40 && !card(); i++) await sleep(100); if (!card()) return { card: false };
+  await sleep(300); const c = card(), line = c.querySelector('[data-chan-old-mail]'), need = c.querySelector('.chan-sec-fold-need');
+  return { card: true, folded: c.classList.contains('chan-collapsed'), need: need && shown(need) ? need.title : '', line: line ? { kind: line.dataset.chanOldMail, text: line.textContent.trim(), visible: shown(line) } : null }; })()`);
+const pressHead = (id) => evaljs(`(() => { const c = document.querySelector('.rail-panel-channels .chan-sec[data-adapter=${JSON.stringify(id)}]'); if (!c) return false; c.querySelector('.chan-sec-head').click(); return true; })()`);
+const seenOf = (id) => evaljs(`fetch('/api/user-state').then((r) => r.json()).then((s) => (s && s.channelsOldMailSeen && s.channelsOldMailSeen[${JSON.stringify(id)}]) || null)`);
 async function waitLine(id, cond, ms = 120000) { const t0 = Date.now(); let v = null; for (;;) { v = await cardLine(id); if (v && cond(v)) return { ok: true, v }; if (Date.now() - t0 > ms) return { ok: false, v }; await sleep(1000); } }
 const zhRow = (k) => { const line = fs.readFileSync(path.join(repo, 'src/lib/i18n-zh.js'), 'utf8').split('\n').find((x) => x.trim().startsWith(JSON.stringify(k) + ':')); return line ? JSON.parse(line.trim().replace(/^"(?:[^"\\]|\\.)*":\s*/, '').replace(/,\s*(\/\/.*)?$/, '')) : null; };
 const callsOf = () => { try { return fs.readFileSync(CALLS, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
@@ -208,21 +227,54 @@ try {
   const bReads = callsOf().filter((c) => c.path === '/threads/thr_old_0101').length;
   ok(vb && vb.card === true && vb.line === null && bReads === 0, `B's page says nothing of the run (a scope it can only hold), and its old conversation was never read (${bReads})`, vb);
 
-  console.log('④ the end lines: the hold lifted, A\'s run ends');
-  fs.rmSync(HOLD2, { force: true });
+  console.log('④ a hold a person must lift (r11839 M2): the storage limit set — the account needing the person, open by itself, counted when folded');
+  fs.writeFileSync(LIMIT, 'a storage limit, set by the suite\n');
+  fs.rmSync(HOLD2, { force: true });   // the held read lands at the put under the limit: the run holds by «limit-set»
+  const LIMIT_WORDS = 'Older mails wait while a storage limit is set; remove it to keep their full text.';
   ok(verdictOf(await load('en')), 'the page loaded the app (en)');
-  const end = await waitLine(A, (v) => !!(v.line && v.line.kind === 'end'), 180000);
-  ok(end.ok && end.v.line.text === 'The full text of 3 older mails was fetched.', `C2: A's run ended — «${end.v && end.v.line && end.v.line.text}»`, end.v);
-  await shot('3-end-en');
-  const aReads = callsOf().filter((c) => /^\/threads\/thr_old_000[123]$/.test(c.path));
-  ok(aReads.length === 3 && new Set(aReads.map((c) => c.path)).size === 3, `one read a conversation, none twice (${aReads.map((c) => c.path).join(', ')})`);
+  await evaljs("fetch('/api/user-state', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channelsPanelFolds: {} }) }).then((r) => r.ok)");   // no fold choice left from the presses above: the page's own default decides
+  let hp0 = null; for (let i = 0; i < 60 && !(hp0 && hp0.line && hp0.line.text === LIMIT_WORDS); i++) { await load('en'); hp0 = await cardPeek(A); if (!(hp0 && hp0.line && hp0.line.text === LIMIT_WORDS)) await sleep(1000); }
+  ok(!!(hp0 && hp0.line && hp0.line.text === LIMIT_WORDS), 'the hold stands on A\'s page (the storage limit read as set)', hp0);
+  // the page decides a section's fold at its FIRST draw and holds it (a need that comes later raises the folded head, it never opens the
+  // list under the person's hand): the page that first saw the hold may have drawn A before it came — a fresh page draws it with the hold
+  ok(verdictOf(await load('en')), 'a fresh page: its first draw already holds the hold');
+  const hp = await cardPeek(A);
+  ok(hp && hp.card === true && hp.folded === false && hp.line && hp.line.kind === 'hold' && hp.line.visible === true,
+    `M2: a person's hold opens A's section BY ITSELF at the page's first draw — the line in sight: «${hp && hp.line && hp.line.text}»`, hp);
+  await shot('3-hold-open-en');
+  await pressHead(A); await sleep(500);
+  const hf = await cardPeek(A);
+  ok(hf && hf.folded === true && /^1 need attention$/.test(hf.need), `M2: folded by a press, A's head still says it — «${hf && hf.need}»`, hf);
+  await shot('4-hold-folded-en');
 
-  console.log('⑤ seen once: the next page draws no end line');
+  console.log('⑤ the end line while A\'s section is folded (r11839 M2): drawn hidden, never marked seen; the press that unfolds it shows it and marks it');
+  fs.rmSync(LIMIT, { force: true });   // the person's act: the limit removed — the hold lifted, the run goes on to its end
+  let endDisk = null; for (let i = 0; i < 360 && !(endDisk && endDisk.written === true); i++) { endDisk = st(A); if (!(endDisk && endDisk.written === true)) await sleep(500); }
+  ok(!!(endDisk && endDisk.written === true), 'A\'s run ended: its end written in its state', endDisk && { kept: endDisk.kept, written: endDisk.written });
+  ok(verdictOf(await load('en')), 'the page loaded the app (en)');
+  let fe = null; for (let i = 0; i < 60 && !(fe && fe.line && fe.line.kind === 'end'); i++) { fe = await cardPeek(A); if (!(fe && fe.line && fe.line.kind === 'end')) await sleep(1000); }
+  await sleep(3000);   // more draws of the folded section: none of them may mark the line seen
+  const seenFolded = await seenOf(A), fe2 = await cardPeek(A);
+  ok(fe && fe.folded === true && fe.line && fe.line.kind === 'end' && fe.line.visible === false && fe2.line && fe2.line.visible === false && seenFolded === null,
+    `M2: the end line drawn into the FOLDED section is hidden there and NOT marked seen (${J(seenFolded)}) — it is still owed`, { fe, seenFolded });
+  await shot('5-end-folded-en');
+  await pressHead(A); await sleep(500);
+  const fo = await cardPeek(A);
+  let seenOpen = null; for (let i = 0; i < 20 && !seenOpen; i++) { seenOpen = await seenOf(A); if (!seenOpen) await sleep(250); }
+  ok(fo && fo.folded === false && fo.line && fo.line.visible === true && fo.line.text === 'The full text of 3 older mails was fetched.' && typeof seenOpen === 'string' && seenOpen.length > 0,
+    `C2 + M2: the press that unfolds A shows «${fo && fo.line && fo.line.text}» — and marks it seen then (${seenOpen})`, { fo, seenOpen });
+  if (fo && fo.line && fo.line.visible) await evaljs(`(() => { const l = document.querySelector('.rail-panel-channels .chan-sec[data-adapter=${JSON.stringify(A)}] [data-chan-old-mail]'); if (l) l.scrollIntoView({ block: 'center' }); return true; })()`);
+  await shot('6-end-en');
+  const aReads = callsOf().filter((c) => /^\/threads\/thr_old_000[123]$/.test(c.path)), by = (c) => aReads.filter((x) => x.path === `/threads/${c}`).length;
+  ok(by('thr_old_0001') === 1 && (by('thr_old_0002') === 1 || by('thr_old_0002') === 2) && by('thr_old_0003') === 1,
+    `one read a conversation — the second once, or twice where its read was in flight when the limit was set (it landed at the put under the limit, kept nothing, and was asked again once the person removed it): ${aReads.map((c) => c.path).join(', ')}`);
+
+  console.log('⑥ seen once: the next page draws no end line');
   ok(verdictOf(await load('en')), 'the page loaded the app again (en)');
   await sleep(2000);
   const after = await cardLine(A);
   ok(after && after.card === true && after.line === null, 'C2: the end line stood until the page was seen once — the next page draws none', after);
-  await shot('4-seen-en');
+  await shot('7-seen-en');
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 try { ws.close(); } catch { }
 report();

@@ -298,21 +298,26 @@ const PERSON_HOLDS = Object.freeze(['signin-dead', 'scope-narrowed', 'limit-set'
  *  scope's, an unknown name) is neither: no retry here, and never an END written by the retries (an end is a write of the state — one the
  *  store refuses, or one that would end the run for the hub that owns it). */
 const SELF_HOLDS = Object.freeze(['rate-minute', 'rate-day', 'account-unanswered', 'refresh-failed', 'pace-abort']);
-/** C4: SIX TRIES — a try is one meeting of the hold (the ask that met it, and its live read where it has one): the sixth with no change
- *  ENDS the run for that account (at most six live reads a hold). Between them the vendor's stated wait, else 15 minutes doubling (15,
- *  30, 60, 120, 240) — and for A DAY's RATE 1 hour doubling (1, 2, 4, 8, 16 h: 主开发 r11656 — the six meetings span more than a day, so a
- *  day's limit met at its start is tried after the day turns). A stated wait is held to RETRY_MAX_WAIT_MS (a day). */
+/** C4: SIX TRIES — a try is one meeting of a hold that lifts by itself (the ask that met it, and its live read where it has one), WHICHEVER
+ *  such hold it is (主开发 r11839 M1): the sixth with no progress between ENDS the run for that account (at most six live reads). Between
+ *  them the vendor's stated wait, else 15 minutes doubling (15, 30, 60, 120, 240) — and for A DAY's RATE 1 hour doubling (1, 2, 4, 8, 16
+ *  h: 主开发 r11656 — the six meetings span more than a day, so a day's limit met at its start is tried after the day turns), never less
+ *  than that step whatever wait is stated (r11839 M3). A stated wait is held to RETRY_MAX_WAIT_MS (a day). */
 const RETRY_TRIES = 6, RETRY_BASE_MS = 15 * 60e3, RETRY_DAY_BASE_MS = 3600e3, RETRY_MAX_WAIT_MS = 24 * 3600e3;
-/** C4 — A SELF HOLD MET (again). `tries` = the meetings of this hold before this one, with no change between (0: its first); `waitMs` =
- *  the vendor's stated wait (classify's), if any; `now` = the hub's clock. → {retry: {why, n, until}} (the count and the instant the hold
- *  is lifted — the state carries both: a restart neither forgets the count nor asks early) | {end: why} (this was the sixth meeting with
- *  no change: the run ENDS for that account under that hold's name) | {none: true} (not a self hold: no retry here). */
+/** C4 — A SELF HOLD MET (again). `tries` = the meetings of ANY hold that lifts by itself before this one, with no progress between (0:
+ *  its first — 主开发 r11839 M1: two such holds met in turn are ONE count, so no run asks for ever); `waitMs` = the vendor's stated wait
+ *  (classify's), if any; `now` = the hub's clock. → {retry: {why, n, until}} (the count and the instant the hold is lifted — the state
+ *  carries both: a restart neither forgets the count nor asks early; the wait follows the ladder of the hold met NOW) | {end: why} (this
+ *  was the sixth meeting with no progress: the run ENDS for that account under the name of the hold met then) | {none: true} (not a self
+ *  hold: no retry here). A DAY's rate waits the LONGER of the stated wait and its ladder's step (r11839 M3: a day's limit that states a
+ *  minute is still tried across more than a day); every other self hold takes the stated wait where there is one. */
 function retryVerdict({ why = '', tries = 0, waitMs = null, now = 0 } = {}) {
   if (!SELF_HOLDS.includes(why)) return { none: true };
   const n = (Number.isSafeInteger(tries) && tries >= 0 ? tries : RETRY_TRIES) + 1;   // a count that is not a count reads as spent (fail closed: never a try for ever)
   if (n >= RETRY_TRIES) return { end: why };
   const stated = Number.isFinite(waitMs) && waitMs > 0 ? Math.min(waitMs, RETRY_MAX_WAIT_MS) : 0;
-  return { retry: { why, n, until: Number(now) + (stated || (why === 'rate-day' ? RETRY_DAY_BASE_MS : RETRY_BASE_MS) * 2 ** (n - 1)) } };
+  const ladder = (why === 'rate-day' ? RETRY_DAY_BASE_MS : RETRY_BASE_MS) * 2 ** (n - 1);
+  return { retry: { why, n, until: Number(now) + (why === 'rate-day' ? Math.max(stated, ladder) : (stated || ladder)) } };
 }
 /** r11656 (3): AN END THAT IS NOT THE RUN's OWN COMPLETION — the class of the hold it ended under, as the page says it in a person's words
  *  (one sentence a class): 'rate' (the minute's or the day's), 'unanswered', 'refresh', 'pace'; anything else (a version this build does
@@ -413,7 +418,8 @@ function stepNext(state, { page, now } = {}) {   // r10956 M1: no default page �
   if (v.ask !== undefined) return { ask: ids[v.ask], pass: v.pass, clamped };
   return { ...v, clamped };
 }
-/** THE STATE AFTER ONE ASK (PURE): `id` = the mail asked; `out` = {kept: true} | {end: why} | {odd: afterOdd's verdict} | {hold} ; `pass`
+/** THE STATE AFTER ONE ASK (PURE): `id` = the mail asked; `out` = {kept: true, n?} | {end: why, n?} | {odd: afterOdd's verdict} | {hold} ; `n` = the
+ *  owed mails the ask landed (its conversation's read lands every one, the asked mail's own end or not); `pass`
  *  = the ask's pass. → {state, land} — `land` true: an EXCEPTION, on disk BEFORE the next ask (the struck mail, the run's row, a row's
  *  restore — ONE write); false: a kept mail, the cursor alone (owed, not awaited). In the first pass the cursor moves past the mail. A
  *  HOLD (classify's) settles nothing: the state as it stood, the cursor unmoved — the mail is asked again when the hold lifts. */
@@ -431,7 +437,8 @@ function stateAfter(state, { id, out, pass, first = false } = {}) {
   // gone, or a row broken (a restart must never bring back a row a kept mail broke: refused · kept · refused · refused holds nothing)
   if (out.kept === true) { if (st.rows[id]) delete st.rows[id]; st.kept += Number.isSafeInteger(out.n) && out.n >= 0 ? out.n : 1;   // U3c unit C (C2): the mails the ask landed (one ask lands its conversation's owed mails)
     st.row = null; return { state: st, land: !!state.rows[id] || state.row !== null }; }
-  if (out.end !== undefined) { st.rows[id] = { ...(st.rows[id] || {}), end: String(out.end) }; st.row = null; return { state: st, land: true }; }
+  if (out.end !== undefined) { st.rows[id] = { ...(st.rows[id] || {}), end: String(out.end) }; if (Number.isSafeInteger(out.n) && out.n > 0) st.kept += out.n;   // r11839 (small): the asked mail ended, yet other owed mails of its conversation landed in that ask — they count
+    st.row = null; return { state: st, land: true }; }
   const r = out.odd;
   if (!r) return { state: st, land: false };
   for (const [k, was] of Object.entries(r.restore || {})) st.rows[k] = was;

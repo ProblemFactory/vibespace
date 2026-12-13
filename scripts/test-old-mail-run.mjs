@@ -36,6 +36,7 @@ import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
@@ -700,7 +701,7 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
     return { calls: calls.length, worst, putOff };
   };
   const mins = await minuteScene(EM);
-  const SLOT = 'asksLastMinute: asks.length + worstCalls });', LIVE_AGAIN = "      { const t2 = tick(); while (asks.length && asks[0] <= t2 - 60e3) asks.shift(); if (asks.length + liveWorstCalls > OMR.HUB_ASKS_PER_MIN) return { wait: 'live-minute' }; }\n";
+  const SLOT = 'asksLastMinute: asks.length + worstCalls });', LIVE_AGAIN = "      { const t2 = tick(); prune(t2); if (asks.length + liveWorstCalls > OMR.HUB_ASKS_PER_MIN) return { wait: 'live-minute' }; }\n";
   const sevenRed = await minuteScene(MUT.load(EREL, anchored(anchored(ESRC, SLOT, 'asksLastMinute: asks.length });', 'the live read not counted before the ask (fe801b0dd)'), LIVE_AGAIN, '', 'nor the minute read again before it (fe801b0dd)'), 'ome-seventh-call'));
   const slotRed = await minuteScene(copyE(SLOT, 'asksLastMinute: asks.length });', 'the live read\'s slot not kept at the ask', 'no-slot'));
   ok(mins.calls >= 40 && mins.worst <= 6 && mins.putOff === 0, `NO MINUTE HOLDS A SEVENTH CALL: ${mins.calls} calls to the provider at the full pace over odd answers (each ask and its live read), the most in any window of a minute ${mins.worst} — every call counted before it goes, the live read's slot kept (no live read put off: ${mins.putOff})`);
@@ -835,6 +836,15 @@ console.log('⑭ U3c unit C: the hold classes, the retry verdict (C4), the state
   const dayWalk = (mod) => { let tries = 0, t = t0, v = null; for (let i = 0; i < 10; i++) { if (t >= t0 + 20 * 3600e3) return { goesOn: true, at: (t - t0) / 3600e3 }; v = mod.retryVerdict({ why: 'rate-day', tries, now: t }); if (v.end) return { ended: v.end, at: (t - t0) / 3600e3 }; tries = v.retry.n; t = v.retry.until; } return { stuck: true }; };
   const dayReal = dayWalk(M), dayRed = dayWalk(copy("(why === 'rate-day' ? RETRY_DAY_BASE_MS : RETRY_BASE_MS)", 'RETRY_BASE_MS', 'the day\'s rate on the minute\'s doubling (r11120)', 'day-on-minute'));
   ok(dayReal.goesOn === true && dayRed.ended === 'rate-day' && dayRed.at < 8, `a day's rate that lifts after twenty hours is met again and the run goes on (at ${dayReal.at} h); RED (15 minutes doubling): ended under «rate-day» at ${dayRed.at} h, before the day turned`, { dayReal, dayRed });
+  // 主开发 r11839 M3: A DAY's LIMIT THAT STATES A SHORT WAIT (sixty seconds) and lifts after twenty hours — the wait is the LONGER of the
+  // stated one and the ladder's step, so the six meetings still span more than a day: met again, the run goes on; RED (the stated wait in
+  // place of the day's ladder — unit C as lined, 4a286acee): the sixth meeting within minutes, ended for good before the day turned
+  const statedWalk = (mod) => { let tries = 0, t = t0, v = null; for (let i = 0; i < 10; i++) { if (t >= t0 + 20 * 3600e3) return { goesOn: true, at: (t - t0) / 3600e3 }; v = mod.retryVerdict({ why: 'rate-day', tries, waitMs: 60e3, now: t }); if (v.end) return { ended: v.end, at: (t - t0) / 3600e3 }; tries = v.retry.n; t = v.retry.until; } return { stuck: true }; };
+  const stReal = statedWalk(M), stRed = statedWalk(copy("until: Number(now) + (why === 'rate-day' ? Math.max(stated, ladder) : (stated || ladder))", 'until: Number(now) + (stated || ladder)', 'the stated wait in place of the day\'s ladder (4a286acee)', 'day-stated'));
+  ok(stReal.goesOn === true && stReal.at > 24 && stRed.ended === 'rate-day' && stRed.at < 0.1,
+    `r11839 M3: a day's limit stating 60 s that lifts after twenty hours is met again and the run goes on (the meetings reach ${stReal.at} h); RED (the stated wait in place of the ladder): ended under «rate-day» at ${Math.round(stRed.at * 60)} min`, { stReal, stRed });
+  ok(M.retryVerdict({ why: 'rate-day', tries: 0, waitMs: 3 * 3600e3, now: t0 }).retry.until === t0 + 3 * 3600e3 && M.retryVerdict({ why: 'rate-day', tries: 0, waitMs: 60e3, now: t0 }).retry.until === t0 + 3600e3,
+    'r11839 M3: a day\'s rate waits the LONGER — a stated three hours over the first step\'s hour, the first step\'s hour over a stated minute');
   ok(M.retryVerdict({ why: 'rate-minute', tries: 0, waitMs: 90e3, now: t0 }).retry.until === t0 + 90e3 && M.retryVerdict({ why: 'rate-minute', tries: 0, waitMs: 10 * 86400e3, now: t0 }).retry.until === t0 + M.RETRY_MAX_WAIT_MS,
     'the vendor\'s stated wait is the wait, held to a day');
   ok(M.retryVerdict({ why: 'signin-dead', tries: 0, now: t0 }).none === true && M.retryVerdict({ why: 'rate-minute', tries: 'x', now: t0 }).end === 'rate-minute',
@@ -868,6 +878,32 @@ console.log('⑭ U3c unit C: the hold classes, the retry verdict (C4), the state
     'r11656 (3): an end that is not the run\'s own completion says so — why, in a person\'s words, one sentence a class — then the counts as they stood', stopLine);
   ok(say({ line: 'working', perMin: 4, figure: { hours: 4 } }) === 'Fetching the full text of older mails — about 4 hours (at most 4 conversations a minute).' && say({ line: 'working', perMin: 4, figure: { minutes: 20 } }).includes('about 20 minutes') && say({ line: 'working', perMin: 4, figure: null }).includes('could not be counted') && !/\d/.test(say({ line: 'working', perMin: 4, figure: null }).replace('at most 4 conversations', '')),
     'C3: the working line — hours, minutes, and no figure where it could not be counted');
+}
+
+console.log('⑭b r11839 M2: the end line marked seen only where it was drawn visible; a hold a person must lift is the account needing them');
+{
+  const CREL = 'src/channel-caps.js', CSRC = fs.readFileSync(path.join(REPO, CREL), 'utf8'), C = require(path.join(REPO, CREL));
+  const END = { line: 'end', kept: 3, refused: 0, sig: '3/0' };
+  const stepOf = (mod, o, v = END) => J(mod.oldMailSeenStep(v, o));
+  const D = (draw, mark) => J({ draw, mark });
+  ok(stepOf(C, { open: false, seenRead: true }) === D(true, false) && stepOf(C, { open: true, seenRead: true }) === D(true, true),
+    'M2: an END line drawn into a FOLDED section is put on the page hidden and writes NO seen mark; drawn into an OPEN one (the first draw after the unfold, or the press itself) it is marked');
+  ok(stepOf(C, { open: true, seenRead: true, seen: '3/0' }) === D(false, false) && stepOf(C, { open: false, shownHere: true, seenRead: true }) === D(true, false) && stepOf(C, { open: true, seenRead: false }) === D(true, false)
+    && stepOf(C, { open: true, seenRead: true }, { line: 'hold', why: 'limit-set' }) === D(true, false) && stepOf(C, { open: false, seenRead: true }, { line: 'working', perMin: 3, figure: null }) === D(true, false),
+    'M2: a line seen before draws nothing; one drawn visible in this tab stands for the tab\'s life; a list never read writes nothing whole over the hub\'s; a hold and the working line are never marked');
+  const foldedMarks = MUT.load(CREL, anchored(CSRC, "  if (!open) return { draw: true, mark: false };   // a folded section: hidden — never seen, nothing written\n", '', 'the mark at any draw (unit C as lined, 4a286acee)'), 'omr-seen-folded');
+  ok(stepOf(foldedMarks, { open: false, seenRead: true }) === D(true, true), 'RED (the mark written at any draw — 4a286acee): a FOLDED section\'s hidden end line is marked seen, never shown again');
+  const VREL = 'src/lib/channel-groups-view.js', VSRC = fs.readFileSync(path.join(REPO, VREL), 'utf8');
+  const V = await import(pathToFileURL(path.join(REPO, VREL)).href);
+  const needOf = (mod, v) => mod.oldMailNeedsYou(v);
+  ok(needOf(V, { line: 'hold', why: 'limit-set' }) === true && needOf(V, { line: 'hold', why: 'account-refused', words: 'x' }) === true && needOf(V, END) === false && needOf(V, { line: 'working', perMin: 3 }) === false && needOf(V, null) === false
+    && V.accountFoldDefault({ needN: 1, dot: 'ok' }) === false && V.accountFoldDefault({ needN: 0, dot: 'ok' }) === true,
+    'M2: a hold a PERSON must lift counts as the account needing the person (its section opens at its first draw, its folded head counts it); the working line and an end line stay quiet');
+  const VQ = await import(pathToFileURL(MUT.write(VREL, anchored(VSRC, "export function oldMailNeedsYou(v) { return !!v && typeof v === 'object' && v.line === 'hold'; }", 'export function oldMailNeedsYou(v) { return false; }', 'a hold drawn only into a hidden place (4a286acee)'), 'omr-hold-quiet')).href);
+  ok(needOf(VQ, { line: 'hold', why: 'limit-set' }) === false, 'RED (4a286acee — the hold not counted): a person\'s hold is drawn only into a folded section that nothing opens');
+  const PANEL = fs.readFileSync(path.join(REPO, 'src/lib/channels-panel.js'), 'utf8');
+  ok(PANEL.split('if (oldMailNeedsYou(a.oldMail)) needN++;').length === 2 && PANEL.split('accountLines(app, a, kinds, { open: !folded })').length === 2 && PANEL.split('if (!nowFolded && a.oldMail) oldMailLineShown(a.id, a.oldMail, true);').length === 2,
+    'M2 wired in the panel: the hold counted into the section\'s need, the section\'s fold handed to the line, the unfold press marks the line it shows');
 }
 
 for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 50, label: '' })) ok(c.pass, c.name, c.detail);

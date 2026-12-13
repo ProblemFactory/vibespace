@@ -1287,8 +1287,8 @@ function walkPressToast(r, { t = defaultT, row = {}, stamp, size, errorText = (x
  *  off the loop; nothing while the run is dark) → its ONE quiet line, or ''. Never a card, a push, a toast or an item.
  *  C1 — a hold a PERSON must lift, its own sentence (a hold that lifts by itself says nothing); the account's refusal carries the
  *  vendor's own words (another party's text: cleaned and bounded by the engine, set as text by the page). C2 — the end lines (the page
- *  shows them until the person has seen the page once). C3 — the working line: owed conversations at five a minute, minutes under an
- *  hour, no figure where they could not be counted. */
+ *  shows them until the person has seen the page once). C3 — the working line: owed conversations at the run's pace (three a minute: the
+ *  hub's six less the three calls an ask reserves), minutes under an hour, no figure where they could not be counted. */
 function oldMailLineText(v, { t = defaultT, vendor = '' } = {}) {   // `vendor` = the account's vendor as the page names it (§83: no vendor id spelled here)
   if (!v || typeof v !== 'object') return '';
   if (v.line === 'hold') {
@@ -1315,6 +1315,19 @@ function oldMailLineText(v, { t = defaultT, vendor = '' } = {}) {   // `vendor` 
     return t('Fetching the full text of older mails — how long it takes could not be counted (at most {k} conversations a minute).', { k });
   }
   return '';
+}
+/** 主开发 r11839 M2: THE END LINE IS MARKED SEEN ONLY WHERE IT WAS DRAWN VISIBLE (PURE; the panel holds the memory). `v` = the row's oldMail;
+ *  `open` = the account's section is drawn OPEN (a folded section's notes are hidden by the page); `shownHere` = this tab drew it visible
+ *  already; `seen` = the account's seen mark (user state), `seenRead` = that mark was read (a held list writes nothing whole over the
+ *  hub's). → {draw, mark}: `draw` = the line goes on the page (into a folded section too: hidden there, and still owed); `mark` = THIS
+ *  draw writes the seen mark — only a draw into an open section (the first after the person unfolds it, or the unfold press itself). A
+ *  line that is not an end is never marked (a hold, the working line: drawn while they stand). */
+function oldMailSeenStep(v, { open = true, shownHere = false, seen = null, seenRead = false } = {}) {
+  if (!v || typeof v !== 'object' || v.line !== 'end') return { draw: true, mark: false };
+  if (shownHere) return { draw: true, mark: false };   // drawn visible in this tab already: it stands here (the tab's life)
+  if (seenRead && seen === v.sig) return { draw: false, mark: false };   // seen before (this tab or another): gone
+  if (!open) return { draw: true, mark: false };   // a folded section: hidden — never seen, nothing written
+  return { draw: true, mark: seenRead === true };
 }
 
 /** THE VENDOR BUDGET SENTENCE (§6.2) — `{unit, limit, exhausted, waiting,
@@ -2025,6 +2038,7 @@ function narrowRowVerdict(flow, scopes = []) {
 
 module.exports = {
   oldMailLineText,   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3): the older mails' run on the account's own page
+  oldMailSeenStep,   // r11839 M2: the end line marked seen only where it was drawn visible
   consentChainText, narrowRowVerdict,   // lane lark-consent-chain
   autoFetchText,   // B-5ab4 part B unit 2 (lane bl-vault): the account card's line on the fetch by itself
   autoKeptText, agentsKeptText, agentsGoText, accountRemoveWords, withApiLeft, overSizeText,   // B-5ab4 part B unit 2 (lane bl-vault): the card's kept line; a tile's «larger than the size»

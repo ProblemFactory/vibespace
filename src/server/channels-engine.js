@@ -8063,8 +8063,8 @@ function create(deps = {}) {
       let r;
       // verify r2: the OWNER's fetch names its spender too — `e.chargeBy` is the pass's, and an agent's own refresh in flight
       // (`chargeTo: 'agent'`) put the owner's opened picture on the agents' share
-      if (by === 'owner' && oldMail && oldMailAdapter(rec)) oldMail.noteCall(adapterId, OLD_MAIL_OPEN_WORST);   // U3c unit B (B6; r11290 M1): a PERSON's own read goes at once and is counted in the run's minute AT ITS WORST, before it goes
-      try { r = await spendAs(agent ? 'agent' : by === 'auto' ? 'auto' : 'owner', () => vendor(rec, e, () => e.adapter.fetchAttachment(convId, { messageId: owner.vendorId, attachmentId: attId, mime: att.mime || null, name: att.name || null, answers: [owner.replyTo, owner.root].filter((x) => typeof x === 'string' && x), streamed: !!fspec }))); }
+      const noted = by === 'owner' && oldMail && oldMailAdapter(rec) ? oldMail.noteCall(adapterId, OLD_MAIL_OPEN_WORST) : null;   // U3c unit B (B6; r11290 M1): a PERSON's own read goes at once and is counted in the run's minute AT ITS WORST, before it goes (r11839 M4: moved to the instant it answered)
+      try { r = await Promise.resolve(spendAs(agent ? 'agent' : by === 'auto' ? 'auto' : 'owner', () => vendor(rec, e, () => e.adapter.fetchAttachment(convId, { messageId: owner.vendorId, attachmentId: attId, mime: att.mime || null, name: att.name || null, answers: [owner.replyTo, owner.root].filter((x) => typeof x === 'string' && x), streamed: !!fspec })))).finally(() => { if (noted) noted(); }); }
       catch (err) {
         const code = err instanceof ChannelError ? err.code : 'vendor-error';
         const retryAfterSec = Number(err && err.detail && err.detail.retryAfterSec) || null;
@@ -8304,7 +8304,7 @@ function create(deps = {}) {
       landed++;
       if (me) mine = { ok: true };
     }
-    return said(mine && mine.ok === true ? { ...mine, landed } : (mine || { end: 'removed' }));
+    return said(mine && (mine.ok === true || mine.end !== undefined) ? { ...mine, landed } : (mine || { end: 'removed', landed }));   // r11839 (small): an asked mail that ENDED still tells what else of its conversation landed
   }
   /** IS THE RUN's TURN HERE? null = go, else why it waits (orderVerdict's, and the account's own live work first) */
   function oldMailWhy(rec, e, ad) {
@@ -8356,6 +8356,7 @@ function create(deps = {}) {
       seen.push({ account: rec.id, ...v });
       if (v.notStarted === true) oldMailStart().catch((err) => log.warn(`[channels] the older mails' run: its start failed (it is tried again at the next tick): ${(err && err.code) || (err && err.message) || err}`));   // C5: the accounts standing at the switch, once
       if (typeof v.hold === 'string' && OldMailRun.PERSON_HOLDS.includes(v.hold) && !oldMailPersonSig.has(rec.id)) oldMailPersonSig.set(rec.id, oldMailPersonOf(rec));
+      if (v.hold === 'another-hub' && !oldMailSaid.has(`another:${rec.id}`)) { oldMailSaid.add(`another:${rec.id}`); log.log(`[channels] ${rec.id}: the older mails' run is held — another hub process owns it (another-hub)`); }   // r11839 (small): another hub's hold — ONE journal line a process, by the account's id (the page stays silent)
       if (typeof v.ended === 'string' && !oldMailSaid.has(`end:${rec.id}:${v.ended}`)) { oldMailSaid.add(`end:${rec.id}:${v.ended}`); log.log(v.ended === 'account-gone' ? `[channels] ${rec.id}: the older mails' run ended — the account's folder is gone (account-gone)` : `[channels] ${rec.id}: the older mails' run ended under «${v.ended}» after ${OldMailRun.RETRY_TRIES} tries with no change`); }   // C4: the journal once (an account's id, never an address)
       await oldMailView(rec, null);
       if (oldMail.callsMade() > c0 || v.asked !== undefined || v.prepared === true || v.wait === 'hub-minute' || v.wait === 'start-minute' || v.wait === 'busy' || v.wait === 'pages' || v.wait === 'live-minute') break;   // r11390 (6): one step that reached the provider a tick

@@ -49,15 +49,25 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   const goneSet = new Set();       // C4: accounts whose run ended «account-gone» in this process (nothing written: no folder) — never taken again
   const done = new Set();          // accounts whose run has ended (its end line written)
   const owners = new Map();        // account → the generation of the run's owner this process holds
-  const asks = [];                 // the hub's asks of this run in the last minute (its six)
+  const asks = [];                 // the hub's calls of this run in the last minute (its six), each at the instant it is KNOWN SENT BY — r11839 M4 below
+  /** 主开发 r11839 M4 — SIX CALLS IN ANY MINUTE OF THE INSTANTS THEY LEAVE: a call is counted at the instant its door ANSWERED (the ask, the
+   *  live read, the read owed before an ask, a person's open). The adapter may send a call seconds after the door was entered (its own
+   *  pace, a refresh first), never after the door answered (the wrapper awaits the adapter's whole call: no call is left in flight), so a
+   *  minute of these stamps holds every call a minute of SEND instants holds — and the gate keeps the stamps at six. While a door is in
+   *  flight its first call stands at the instant it was entered (nothing else of the run goes meanwhile: one step a hub); at its answer
+   *  it moves there. Stamps are no longer in order: the minute is pruned by a whole walk. */
+  const prune = (t) => { for (let i = asks.length - 1; i >= 0; i--) if (asks[i] <= t - 60e3) asks.splice(i, 1); };
+  const stamp = (t, k) => { for (let i = 0; i < k; i++) asks.push(t); };
+  const restamp = (t0, k, t1) => { let left = k; for (let i = 0; i < asks.length && left > 0; i++) if (asks[i] === t0) { asks[i] = t1; left--; } stamp(t1, left); };   // a stamp the minute already let go is put back at the answer
   let made = 0;                    // r11390 (6): the calls THIS RUN made to the provider since its start (a person's opens not among them) — the engine's tick reads it to take at most one step that reaches the provider a tick
   const hold = (account, why, words) => { held.set(account, why); heldWords.set(account, words ? String(words) : null); return { hold: why, ...(words ? { words } : {}) }; };
   /** C4 (主开发 r11120; r10434 (iv)): A HOLD MET with the state as it stands. A SELF hold (a rate, an odd reply whose live read was refused,
    *  a refresh that failed, a pace that gave up) writes its count and the instant it is lifted INTO THE STATE (landed before anything more
-   *  is asked; a restart reads both back), or — at its sixth meeting with no change — ENDS the run for that account under its own name
-   *  (the end written once, landed). Any other hold is held as before (a person's act, or the hub's own state, lifts it). */
+   *  is asked; a restart reads both back), or — at the sixth meeting of such holds, whichever they were, with no progress between (r11839
+   *  M1) — ENDS the run for that account under the name of the hold met then (the end written once, landed). Any other hold is held as
+   *  before (a person's act, or the hub's own state, lifts it). */
   async function heldBy(account, st, why, words = null, waitMs = null) {
-    const prev = st && st.retry && st.retry.why === why ? st.retry.n : 0;
+    const prev = st && st.retry ? st.retry.n : 0;   // 主开发 r11839 M1: the meetings of ANY hold that lifts by itself with no progress between (two met in turn are one count: never a run that asks for ever)
     const rv = OMR.retryVerdict({ why, tries: prev, waitMs, now: now() });
     if (rv.none) return hold(account, why, words);
     const { retry: _r, ...rest } = st;
@@ -177,7 +187,7 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     if (own2.hold) return hold(account, own2.hold);
     const t = tick();
     if (t - started < firstAskAfterMs) return { wait: 'start-minute' };   // r11014 T3: a process's FIRST ask waits a whole minute after its driver's start
-    while (asks.length && asks[0] <= t - 60e3) asks.shift();
+    prune(t);
     // r10956 M2 — EVERY CALL TO THE PROVIDER IS COUNTED BEFORE IT GOES, the live read as an ask: an ask goes only while the live read it may
     // need still fits in the hub's six a minute (its slot kept: at most five asks a minute when nothing answers odd, never a seventh call)
     // B2 (r11120): the ask's own calls at their WORST case (worstCalls) and the live read's slot kept: asksLastMinute = the minute's calls +
@@ -192,34 +202,36 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
       let pr = null;
       try { pr = await prepare(); } catch { pr = { made: true }; }
       let pc = 0;
-      if (pr && pr.made === true) { pc = Number.isSafeInteger(pr.calls) && pr.calls >= 1 ? pr.calls : worstCalls; for (let k = 0; k < pc; k++) asks.push(t); made += pc; }
+      if (pr && pr.made === true) { pc = Number.isSafeInteger(pr.calls) && pr.calls >= 1 ? pr.calls : worstCalls; stamp(tick(), pc); made += pc; }   // r11839 M4: its calls at the instant the read answered
       // r11335 N2: A SCOPE THE RUN CAN ONLY HOLD is the DRIVER's hold — the account gives up the hub's one running place (hubVerdict's
       // head: a held account never makes the others wait); the caller lifts it when the scope's words change
       if (pr && typeof pr.hold === 'string' && pr.hold) return hold(account, pr.hold);
       if (pc) return { prepared: true, calls: pc };
     }
-    asks.push(t); made += 1;
+    asks.push(t); made += 1;   // the ask's first call, at the instant it was entered while it is in flight (r11839 M4: moved to its answer below)
     let answer;
     try { answer = await ask(v.ask); } catch (err) { answer = { error: String((err && err.code) || err) }; }
     // B2: ONE ASK = ONE CALL, OR THE CALLS IT MADE ARE TOLD — the minute counts what the engine is told; an answer that says nothing is
     // counted at the worst case (one call is already in the minute)
     const told = answer && Number.isSafeInteger(answer.calls) && answer.calls >= 1 ? answer.calls : worstCalls;
-    for (let k = 1; k < told; k++) asks.push(t);
+    { const ta = tick(); restamp(t, 1, ta); stamp(ta, told - 1); }   // r11839 M4: every call of the ask at the instant it ANSWERED — none was sent later
     made += told - 1;
     const c = OMR.classify(answer);
     let out, r = null;
     if (c.cls === 'ok') out = { kept: true, n: Number.isSafeInteger(answer && answer.landed) && answer.landed >= 0 ? answer.landed : 1 };   // U3c unit C (C2): every owed mail the ask landed counts
-    else if (c.cls === 'end') out = { end: c.why };
+    else if (c.cls === 'end') out = { end: c.why, ...(Number.isSafeInteger(answer && answer.landed) && answer.landed > 0 ? { n: answer.landed } : {}) };   // r11839 (small): the other owed mails of its conversation that landed count
     else if (c.cls === 'hold') return heldBy(account, st, c.why, null, c.waitMs);   // the state as it stood (C4: a self hold's count and its instant added): the mail is asked again when the hold lifts
     else {
       // r11335 P1: THE COUNT IS THE LAW AT THE LIVE READ TOO — the minute read AGAIN before it (a person's open noted while the ask was in
       // flight): where the live read AT ITS WORST would not fit (r11390 (1): a refresh of the sign-in inside it — liveWorstCalls), the live
       // read is put off — the odd answer written nowhere, nothing struck, the mail asked again later
-      { const t2 = tick(); while (asks.length && asks[0] <= t2 - 60e3) asks.shift(); if (asks.length + liveWorstCalls > OMR.HUB_ASKS_PER_MIN) return { wait: 'live-minute' }; }
-      asks.push(tick()); made += 1;   // the live read is one of the hub's six
+      { const t2 = tick(); prune(t2); if (asks.length + liveWorstCalls > OMR.HUB_ASKS_PER_MIN) return { wait: 'live-minute' }; }
+      const tl = tick(); stamp(tl, 1); made += 1;   // the live read is one of the hub's six
       let liveOk = false;
       // B2: the live read answers true, or {ok: true, calls} — the calls it TOLD beyond its one counted in the minute (a token refresh)
-      try { const lr = await live(); liveOk = lr === true || (!!lr && lr.ok === true); const lc = lr && Number.isSafeInteger(lr.calls) ? lr.calls : 1; for (let k = 1; k < lc; k++) asks.push(tick()); made += Math.max(0, lc - 1); } catch { liveOk = false; }
+      let lc = 1;
+      try { const lr = await live(); liveOk = lr === true || (!!lr && lr.ok === true); lc = lr && Number.isSafeInteger(lr.calls) && lr.calls >= 1 ? lr.calls : 1; made += lc - 1; } catch { liveOk = false; }
+      { const tl2 = tick(); restamp(tl, 1, tl2); stamp(tl2, lc - 1); }   // r11839 M4: the live read's calls at the instant it answered
       r = OMR.afterOdd(st.rows[v.ask] || {}, { liveOk, pass: v.pass, now: now(), id: v.ask, c, streak: OMR.streakOf(st.row, c) });
       out = { odd: r };
     }
@@ -247,8 +259,9 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   /** C4: a SELF hold whose instant has come — the caller lifts it (the next step asks again, the state's count read back) */
   function retryDue(account) { const a = String(account), u = retryUntil.get(a); return held.has(a) && u !== undefined && now() >= u; }
   /** B6 (r11120): a PERSON's own read of the provider (an open while the run waits its turn) goes at once and is counted in the SAME minute:
-   *  the engine tells the driver each such call, and the run's next ask waits for the room it took */
-  function noteCall(account, n = 1) { if (closed) return; const k = Number.isSafeInteger(n) && n >= 1 ? n : 1; const t = tick(); while (asks.length && asks[0] <= t - 60e3) asks.shift(); for (let i = 0; i < k; i++) asks.push(t); }   // r11290 Q3: the noted calls pruned as they age (a dark hub's opens never grow it)
+   *  the engine tells the driver each such call, and the run's next ask waits for the room it took. → `landed()`: the caller calls it when
+   *  that read ANSWERED — its calls move to that instant (r11839 M4: never a send later than the stamp) */
+  function noteCall(account, n = 1) { if (closed) return () => {}; const k = Number.isSafeInteger(n) && n >= 1 ? n : 1; const t = tick(); prune(t); stamp(t, k); let moved = false; return () => { if (closed || moved) return; moved = true; const t1 = tick(); prune(t1); restamp(t, k, t1); }; }   // r11290 Q3: the noted calls pruned as they age (a dark hub's opens never grow it)
   /** the driver goes (the engine's stop): its slot in this process is free; a step after it asks nothing */
   function close() { closed = true; if (liveDriver === me) liveDriver = null; }
   /** the account REMOVED (line 2): its run and its state dropped at the removal — the running place freed */
