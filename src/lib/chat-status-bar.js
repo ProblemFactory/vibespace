@@ -2298,7 +2298,9 @@ export class ChatStatusBar {
         // B-0444: the conversation's OWN list — the home its CLI runs under (?session=); not a running conversation of this hub: the
         // harness's whole list (the JOIN of every home)
         fetch(`/api/available-models?session=${encodeURIComponent(this._sessionId || '')}`).then(r => r.json()).then(async data => {
-          if (!Array.isArray(data?.models)) data = { models: (await fetch('/api/available-models').then(r => r.json()))?.[this._backend] || [] };
+          // r11618 F2: the conversation's own answer feeds the ladder only when its rows carry levels — another machine's rows and a
+          // provider account's carry none: then the whole list, as the release read it
+          if (!(Array.isArray(data?.models) && data.models.some(m => Array.isArray(m?.efforts) && m.efforts.length))) data = { models: (await fetch('/api/available-models').then(r => r.json()))?.[this._backend] || [] };
           if (!dropdown.isConnected) return;
           loading.remove();
           const models = (data.models || []).filter(m => m.id);

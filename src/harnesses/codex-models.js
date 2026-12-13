@@ -31,6 +31,8 @@ const LEGACY = new Map();  // r11553 M1: the RELEASE's seen list (its array — 
                            // hidden and retired rows (nothing leaves a menu in this unit)
 let seenLate = false, seenAdded = false;   // r11553 M2: the seen list landed after its bound (its rows then join — and the push)
 let seenFile = null, seenRead = null, seenSaid = false;
+let seenGate = null;       // r11618 F3: ONE bound for the seen read, shared by every ask — paid once
+let seenLanded = false, seenWanted = false;   // r11616: the seen file is NEVER written before its own read has landed — a write asked earlier waits for the landing
 let homesOf = null;        // () → [{ key, dir }] — the accounts module's homes (attach)
 let notify = null;         // () → void — the push: an open menu re-asks
 let writerOf = null;       // () → the hub's store writer (attach) — never required here: the device agent's bundle reaches this module (src/transcript-service.js → src/normalizers.js → the harness registry → codex.js), and nothing of the hub's may ride with it
@@ -98,28 +100,40 @@ function sayOnce(st, what) {
 }
 const JOIN_WORDS = ' — its menus list the join of every home\'s lists', KEPT_WORDS = ' — its last good list stands';   // r11553 S3: each case its own words
 
-/** The seen file, read ONCE off the loop: the release's shape (an array of rows — the default home's union) seeds the default home;
- *  the new shape is { v: 2, homes: { <key>: [rows] } }. */
+/** The seen file, read ONCE off the loop: the release's shape (an array of rows — the default home's union) is the release's list, in
+ *  every home's list (M1); the new shape is { v: 2, legacy: [rows], homes: { <key>: [rows] } }. Its LANDING — the file's bytes known:
+ *  read (parsed or not) or absent — lets the file be written: a write asked before it is made then, of the merged state (what the file
+ *  held, and what the homes added). A read that FAILED (the file there, its bytes not had) or a file past its bound is no landing. */
 function loadSeen(dataDir) {
   if (seenRead) return seenRead;
   if (!seenFile && dataDir) seenFile = path.join(dataDir, 'codex-models-seen.json');
+  if (!seenFile) return Promise.resolve();   // no data folder known yet: nothing read — and nothing written (r11616), the read starts once one is
   seenRead = (async () => {
-    if (!seenFile) return;
+    let known = true;   // r11616: the file's bytes known (read, or absent) — only then may it be written over
     try {
       const st = await fs.promises.stat(seenFile);
-      if (st.size > SEEN_MAX) { if (!seenSaid) { seenSaid = true; logLine('[codex models] the seen list is past its bound — not read (the lists start from the homes)'); } return; }
+      if (st.size > SEEN_MAX) { if (!seenSaid) { seenSaid = true; logLine('[codex models] the seen list is past its bound — not read, and not written over (the lists start from the homes)'); } return false; }
       const j = JSON.parse(await fs.promises.readFile(seenFile, 'utf-8'));
       const put = (key, rows) => { if (!Array.isArray(rows)) return; const m = SEEN.get(key) || new Map(); for (const r of rows) if (r && typeof r.id === 'string' && r.id && !m.has(r.id)) { m.set(r.id, r); seenAdded = true; } SEEN.set(key, m); };
       const putLegacy = (rows) => { if (!Array.isArray(rows)) return; for (const r of rows) if (r && typeof r.id === 'string' && r.id && !LEGACY.has(r.id)) { LEGACY.set(r.id, r); seenAdded = true; } };
       if (Array.isArray(j)) putLegacy(j);   // the release's shape: the list every menu showed — in every home's list, the lowest (M1)
       else if (j && j.v === 2 && j.homes && typeof j.homes === 'object') { putLegacy(j.legacy); for (const [k, rows] of Object.entries(j.homes)) put(String(k), rows); }
-    } catch { }
-  })().then(() => { if (seenLate && seenAdded && typeof notify === 'function') { try { notify(); } catch { } } });   // landed after its bound: its rows join now, and the open menus re-read
+    } catch (e) { if (e && e.code && e.code !== 'ENOENT') known = false; }   // absent, or bytes that do not parse: known; a failed read: not
+    return known;
+  })().then((known) => {
+    seenLanded = known;
+    if (seenWanted) { seenWanted = false; persistSeen(); }   // r11616: the write asked while the read was in flight, now — the file's rows merged with the homes'
+    if (seenLate && seenAdded && typeof notify === 'function') { try { notify(); } catch { } }   // landed after its bound: its rows join now, and the open menus re-read
+  });
   return seenRead;
 }
 
+/** The seen file's write, through the store writer — NEVER before the file's own read has landed (主开发 r11616: a write before it
+ *  replaced on disk what the slow read had not delivered); a read that never lands, or failed, leaves the file as it is, the lists kept
+ *  in memory. */
 function persistSeen() {
-  if (!seenFile) return;
+  if (!seenFile) { seenWanted = true; return; }   // no data folder known yet: the write waits for the file's read like any other (r11616)
+  if (!seenLanded) { seenWanted = true; loadSeen(); return; }   // r11616 THE LAW: the write waits for the read's landing (asked again there)
   const homes = {};
   for (const [k, m] of SEEN) homes[k] = [...m.values()];
   if (typeof writerOf !== 'function') return;   // no writer handed (a process that never attached): the seen list stays in memory
@@ -154,21 +168,24 @@ function refresh(st) {
   st.reading = readHome(st).catch(() => false).finally(() => { st.reading = null; });
   return st.reading;
 }
-const bounded = (p) => Promise.race([p, new Promise((z) => { const t = setTimeout(() => z(false), boundMs); if (t.unref) t.unref(); })]);
+const bounded = (p) => { let t = null; const cap = new Promise((z) => { t = setTimeout(() => z(false), boundMs); if (t.unref) t.unref(); }); return Promise.race([p, cap]).finally(() => clearTimeout(t)); };   // its timer cleared once the race settles (r11618)
 
 /** The homes asked — `key` one home, or none: every home — read once at least (the first ask awaits it, bounded); a home read before is
  *  answered at once and looked at again behind the answer (a fresher list → the push). */
-async function ready(key, { dataDir } = {}) {
-  // r11553 M2: the seen list is an AID, never a gate — its read awaited no longer than a home's first read; the reply goes on without it
-  const landed = await bounded(loadSeen(dataDir).then(() => true));
-  if (!landed) seenLate = true;
+async function ready(key, { dataDir, inner = false } = {}) {
+  // r11553 M2 + r11618 F3: the seen list is an AID, never a gate — ONE bound for its read, shared by every ask and PAID ONCE: an ask while
+  // it is in flight waits what is left of it; once it has timed out no ask awaits it again (its rows join at its landing, then the push);
+  // the inner ask (the fall to the join below) never pays it
+  const sr = loadSeen(dataDir);
+  if (!seenGate && seenRead) seenGate = bounded(sr.then(() => true)).then((landed) => { if (!landed) seenLate = true; return landed; });
+  if (seenGate && !seenLate && !inner) await seenGate;
   const homes = knownHomes().filter((st) => key === undefined || key === null || st.key === String(key));
   const first = homes.filter((st) => st.state === null);
   const later = homes.filter((st) => st.state !== null);
   if (first.length) await bounded(Promise.all(first.map(refresh)));
   for (const st of later) refresh(st).then((changed) => { if (changed && typeof notify === 'function') { try { notify(); } catch { } } });
   // a home asked that holds no list it read FALLS TO THE JOIN — whole: every other home read once at least (bounded)
-  if (key !== undefined && key !== null && !homes.some((st) => st.state === 'ok')) await ready(null, { dataDir });
+  if (key !== undefined && key !== null && !homes.some((st) => st.state === 'ok')) await ready(null, { dataDir, inner: true });
 }
 
 const listOf = (rows) => (rows.length ? [{ id: '', label: 'Default' }, ...rows] : null);
@@ -217,4 +234,4 @@ function attach({ dataDir, homes, notify: push, log, writer, bound } = {}) {
   if (Number.isFinite(bound) && bound > 0) boundMs = bound;
 }
 
-module.exports = { models, attach, ready, listFor, join, cmpVersion, parseCache, CACHE_NAME, _reset: () => { HOMES.clear(); SEEN.clear(); LEGACY.clear(); seenLate = false; seenAdded = false; boundMs = READ_BOUND_MS; seenFile = null; seenRead = null; seenSaid = false; homesOf = null; notify = null; writerOf = null; logLine = (m) => console.warn(m); } };
+module.exports = { models, attach, ready, listFor, join, cmpVersion, parseCache, CACHE_NAME, _reset: () => { HOMES.clear(); SEEN.clear(); LEGACY.clear(); seenLate = false; seenAdded = false; seenLanded = false; seenWanted = false; seenGate = null; boundMs = READ_BOUND_MS; seenFile = null; seenRead = null; seenSaid = false; homesOf = null; notify = null; writerOf = null; logLine = (m) => console.warn(m); } };

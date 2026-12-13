@@ -21,6 +21,9 @@
 //      levels, and the REAL ws-create (a stub pty) answers an antigravity create asking ultracode by name, spawning nothing.
 //   ⑥ MUTANTS — the route answering claude's rows to every backend (the base) ⇒ ② RED; the agy adapter dropping
 //      instead of refusing (the base) ⇒ ⑤ RED; the bar's base guards (`[]` is truthy) ⇒ ④b RED (an empty menu).
+//   ⑦ A CODEX CONVERSATION ON ANOTHER MACHINE (主开发 r11618 F2, row B-0444): its own answer's rows carry no levels — the
+//      ladder reads the whole list, as the release did (RED: the bar at 5372cecc3 falls to the classic five), and rows that
+//      carry no levels never overwrite the page's catalogue (RED: agent-meta at 5372cecc3 loses the label and the hint).
 // The menu itself, opened in a real document: scripts/test-effort-menu-chrome.mjs (heavy).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -551,6 +554,58 @@ console.log('— ⑦ RED CONTROLS: the release\'s shape restored in a copy ⇒ t
   const relEv = M.load('src/effort-verdict.js', editAnchor(vsrc, "  const offered = options.filter((o) => o && (!o.value || (v.kind === 'choose' && (!v.offer || v.offer.includes(String(o.value))))));", '  const offered = options.filter(Boolean);', 'src/effort-verdict.js'), 'ev-no-filter');
   const rd = relEv.effortDoorView({ ui: agyUi, options: [{ value: '' }, ...FIVE.map((v) => ({ value: v }))], model: 'gemini-4-carbon-high', effort: 'max' });
   ok(verdictOf(rd.offered.some((o) => o.value === 'max')), 'RED CONTROL (a door that filters nothing): «max» is OFFERED beside gemini-4-carbon-high — the owner\'s pair, pickable', rd.offered.map((o) => o.value));
+}
+
+console.log('— ⑦ r11618 F2: a codex conversation on another machine — the ladder reads what the release read; the page\'s catalogue keeps its levels');
+{
+  // the codex effort ladder, opened through the bar's OWN delegated click (④b's rig); its two asks answered by a stand-in of the
+  // route: the conversation's own answer (another machine's rows: an id and a label, NO levels — the route's remoteRows) and the
+  // whole list (this hub's catalogue: levels, the delegation hint, the label)
+  const MODEL = 'gpt-r11618';
+  const REMOTE = { models: [{ id: '', label: 'Default' }, { id: MODEL, label: MODEL }] };
+  const WHOLE = { codex: [{ id: '', label: 'Default' }, { id: MODEL, label: 'GPT R (made up)', efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'], multiAgentEffort: 'high', effortHints: { ultra: 'Hands the work to helpers (made up)' } }] };
+  const ladder = async (mod) => {
+    globalThis.document = { createElement: (t) => new FakeEl(t), addEventListener() {}, removeEventListener() {} };
+    globalThis.getComputedStyle = () => ({ position: 'relative', minWidth: '0' });
+    const asked = [], picked = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => { asked.push(String(url)); const body = /\?session=/.test(String(url)) ? REMOTE : WHOLE; return { json: async () => JSON.parse(JSON.stringify(body)) }; };
+    try {
+      const bar = new mod.ChatStatusBar({ send(m) { if (m && m.type === 'set-effort') picked.push(m.effort); } }, 'sid-remote', { backend: 'codex', getToolMsg: () => null, openSubagentViewer() {}, openInTempEditor() {} });
+      bar.applyStatus({ model: MODEL, effort: 'max' });
+      const box = new FakeEl('div');
+      box.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 40, width: 800, height: 40 });
+      box.querySelector = (sel) => box.children.find((c) => ('.' + c.className.split(' ').join('.')).includes(sel)) || null;
+      bar._popupContainer = box;
+      const effortEl = new FakeEl('span'); effortEl.className = 'chat-status-effort';
+      effortEl.getBoundingClientRect = () => ({ left: 100, top: 0, right: 180, bottom: 30, width: 80, height: 30 });
+      bar._onClick({ target: { closest: (sel) => (sel === '.chat-status-effort' ? effortEl : null) }, stopPropagation() {} });
+      const dd = box.children.find((c) => /chat-status-dropdown/.test(c.className));
+      for (let i = 0; i < 200 && dd && !dd.children.some((c) => typeof c.onclick === 'function'); i++) await new Promise((z) => setTimeout(z, 2));
+      const items = dd ? dd.children.filter((c) => typeof c.onclick === 'function') : [];
+      for (const it of items) it.onclick({ stopPropagation() {} });
+      return { asked, levels: picked.filter(Boolean) };
+    } finally { if (realFetch) globalThis.fetch = realFetch; else delete globalThis.fetch; }
+  };
+  am.noteModelCatalog('codex', WHOLE.codex);   // the page's catalogue as the boot read it (app.js: the whole list)
+  const real = await ladder(await import(pathToFileURL(path.join(REPO, 'src/lib/chat-status-bar.js')).href));
+  ok(real.levels.includes('max') && real.levels.includes('ultra') && real.asked.some((u) => /\?session=/.test(u)) && real.asked.includes('/api/available-models'),
+    'a conversation on another machine: its own answer carries no levels ⇒ the ladder reads the whole list, as the release did — «max» and «ultra» offered', real);
+  ok(am.modelLabelFor('codex', MODEL) === 'GPT R (made up)' && am.multiAgentReasoningFor('codex', MODEL) === 'high',
+    'the page\'s catalogue after that ask still holds the local row: its label and its delegation hint', [am.modelLabelFor('codex', MODEL), am.multiAgentReasoningFor('codex', MODEL)]);
+  const M = mutantCopies('chat-status-bar-effort-f2', REPO);
+  const bsrc = read('src/lib/chat-status-bar.js');
+  const F2 = "          if (!(Array.isArray(data?.models) && data.models.some(m => Array.isArray(m?.efforts) && m.efforts.length))) data = { models:";
+  const redBar = await import(pathToFileURL(M.write('src/lib/chat-status-bar.js', editAnchor(bsrc, F2, '          if (!Array.isArray(data?.models)) data = { models:', 'src/lib/chat-status-bar.js'), 'ladder-session-rows', { esm: true })).href);
+  const red = await ladder(redBar);
+  ok(!red.levels.includes('max') && !red.levels.includes('ultra') && !red.asked.includes('/api/available-models'),
+    'RED (5372cecc3 — the answer is still a list, the fall-back never runs): the ladder falls to the classic five, «max» and «ultra» gone', red);
+  const msrc = read('src/lib/agent-meta.js');
+  const G = "    if (!(Array.isArray(m.efforts) && m.efforts.length) && MODEL_CATALOG.get(`${backend}:${m.id}`)?.efforts?.length) continue;";
+  const redMeta = await import(pathToFileURL(M.write('src/lib/agent-meta.js', editAnchor(msrc, G, '    // (5372cecc3: every row noted as it came)', 'src/lib/agent-meta.js'), 'catalogue-overwritten', { esm: true })).href);
+  redMeta.noteModelCatalog('codex', WHOLE.codex); redMeta.noteModelCatalog('codex', REMOTE.models);
+  ok(redMeta.modelLabelFor('codex', MODEL) === MODEL && redMeta.multiAgentReasoningFor('codex', MODEL) === '',
+    'RED (5372cecc3\'s catalogue — level-less rows noted over it): the local row\'s label and delegation hint lost for every conversation on the page', [redMeta.modelLabelFor('codex', MODEL), redMeta.multiAgentReasoningFor('codex', MODEL)]);
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

@@ -262,6 +262,7 @@ export function noteModelCatalog(backend, models) {
   if (!backend || !Array.isArray(models)) return;
   for (const m of models) {
     if (!m || !m.id) continue;
+    if (!(Array.isArray(m.efforts) && m.efforts.length) && MODEL_CATALOG.get(`${backend}:${m.id}`)?.efforts?.length) continue;   // r11618 F2: a row that carries no levels (another machine's, a provider account's) never overwrites what the catalogue holds
     const hints = m.effortHints && typeof m.effortHints === 'object' ? m.effortHints : null;
     MODEL_CATALOG.set(`${backend}:${m.id}`, { multiAgentEffort: m.multiAgentEffort || '', label: m.label || '', efforts: Array.isArray(m.efforts) ? m.efforts.map(String) : null, ...(hints ? { effortHints: hints } : {}) });   // + the model's own efforts (r5749: the verdict's row); B-0444: its levels' own words
     if (hints) for (const [lv, words] of Object.entries(hints)) if (typeof words === 'string' && words) LEVEL_WORDS.set(`${backend}:${lv}`, words);

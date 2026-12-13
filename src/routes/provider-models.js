@@ -65,8 +65,9 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
   // A paired machine's conversation answers this hub's list through the ONE `host` parameter (remoteRows) — the device stating its own
   // is a SECOND unit (B-0444's limit); the home is never a branch on the machine
   const homeKeyOfSession = (s) => {
+    if (!s._accountId || s._accountId === 'subscription' || s._accountId === 'machine') return 'machine';   // no account (the CLI's own login): the default home
     const a = acctGet(s._accountId);
-    if (!a) return 'machine';
+    if (!a) return null;   // r11618 F4: its account removed since — its CLI runs under a home that can no longer be named: the JOIN
     if (a.type === 'pooled') return typeof s._heldPoolMember === 'string' && s._heldPoolMember ? s._heldPoolMember : null;   // no stamp: the process's member cannot be named — the JOIN
     return a.id;
   };

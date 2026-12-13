@@ -51,7 +51,9 @@ const J = (x) => JSON.stringify(x);
 
 // THE WATCH (⑧): every file call the reader makes, by path — wrapped BEFORE the reader is loaded
 const touched = [], wholeReads = [], HANG = new Set();   // wholeReads: every readFile (⑭); HANG: a path whose read never settles (⑬)
-for (const k of ['stat', 'readFile', 'open', 'readdir', 'lstat', 'access']) { const real = fs.promises[k].bind(fs.promises); fs.promises[k] = (p, ...a) => { touched.push(String(p)); if (k === 'readFile') wholeReads.push(String(p)); if (k === 'readFile' && HANG.has(String(p))) return new Promise(() => { }); return real(p, ...a); }; }
+const HOLD = new Map();   // path → a gate: its read waits until the leg opens it (⑮)
+const FAIL = new Set();   // a path whose read FAILS (the file there, its bytes not had — EIO) (⑮)
+for (const k of ['stat', 'readFile', 'open', 'readdir', 'lstat', 'access']) { const real = fs.promises[k].bind(fs.promises); fs.promises[k] = (p, ...a) => { touched.push(String(p)); if (k === 'readFile') wholeReads.push(String(p)); if (k === 'readFile' && HANG.has(String(p))) return new Promise(() => { }); if (k === 'readFile' && HOLD.has(String(p))) return HOLD.get(String(p)).then(() => real(p, ...a)); if (k === 'readFile' && FAIL.has(String(p))) return Promise.reject(Object.assign(new Error('a read that fails (made up)'), { code: 'EIO' })); return real(p, ...a); }; }
 
 // THE STORE WRITER the reader is handed (attach's `writer`, as the hub's wiring hands its own): every write recorded with its bytes
 const WRITES = [];
@@ -64,7 +66,16 @@ const RELEASE = MK.load(RREL, anchored(RSRC, "    if (!h || !h.key || !h.dir) co
 // RED (M1, cc7ed98ad): the release's seen list seeded the default home alone
 const M1RED = MK.load(RREL, anchored(RSRC, "      if (Array.isArray(j)) putLegacy(j);", "      if (Array.isArray(j)) put('machine', j);", 'the release list seeding the default home alone (cc7ed98ad)'), 'legacy-default-home-only');
 // RED (M2, cc7ed98ad): the seen list's read awaited with no bound
-const M2RED = MK.load(RREL, anchored(RSRC, '  const landed = await bounded(loadSeen(dataDir).then(() => true));', '  const landed = await loadSeen(dataDir).then(() => true);', 'the seen read awaited with no bound (cc7ed98ad)'), 'seen-read-unbounded');
+// RED (r11616, 5372cecc3): the seen file written while its own read was still in flight
+const M3RED = MK.load(RREL, anchored(RSRC, '  if (!seenLanded) { seenWanted = true; loadSeen(); return; }   // r11616 THE LAW: the write waits for the read\'s landing (asked again there)\n', '', 'the write not waiting for the seen read (5372cecc3)'), 'seen-write-before-read');
+// RED (r11616): a FAILED read counted as a landing — the file written over with the bytes it was never had
+const M4RED = MK.load(RREL, anchored(RSRC, '    seenLanded = known;\n', '    seenLanded = true;\n', 'a failed seen read counted as landed'), 'seen-failed-read-landed');
+const M2RED = MK.load(RREL, anchored(RSRC, '  if (!seenGate && seenRead) seenGate = bounded(sr.then(() => true))', '  if (!seenGate && seenRead) seenGate = sr.then(() => true)', 'the seen read awaited with no bound (cc7ed98ad)'), 'seen-read-unbounded');
+// RED (r11618 F3, 5372cecc3): the seen bound paid again by every ask, and twice by the fall to the join
+const F3RED = MK.load(RREL, anchored(RSRC, '  if (seenGate && !seenLate && !inner) await seenGate;', '  if (seenGate) await bounded(sr.then(() => true));', 'the seen bound paid by every ask (5372cecc3)'), 'seen-bound-every-ask');
+// RED (r11618 F4, 5372cecc3): a conversation whose account was removed answered the default home's list
+const PMR_REL = 'src/routes/provider-models.js', PMR_SRC = fs.readFileSync(path.join(REPO, PMR_REL), 'utf8');
+const F4RED = MK.load(PMR_REL, anchored(PMR_SRC, "    if (!a) return null;   // r11618 F4:", "    if (!a) return 'machine';   // r11618 F4 undone:", 'a removed account answered the default home (5372cecc3)'), 'removed-account-default-home');
 
 // THE HOMES (made up): the default home, two accounts' homes, a home with no cache, a home whose cache does not parse
 const HOME = (k) => { const d = k === 'machine' ? process.env.CODEX_HOME : path.join(ROOT, 'codex-subs', k); fs.mkdirSync(d, { recursive: true }); return d; };
@@ -98,19 +109,20 @@ const sessions = new Map([
   ['s-a', { backend: 'codex', _accountId: 'acc-a' }], ['s-b', { backend: 'codex', _accountId: 'acc-b' }], ['s-none', { backend: 'codex' }],
   ['s-empty', { backend: 'codex', _accountId: 'acc-empty' }], ['s-torn', { backend: 'codex', _accountId: 'acc-torn' }],
   ['s-pool-held-a', { backend: 'codex', _accountId: 'pool-1', _heldPoolMember: 'acc-a' }], ['s-pool-nostamp', { backend: 'codex', _accountId: 'pool-1' }],
+  ['s-gone', { backend: 'codex', _accountId: 'acc-removed' }],   // r11618 F4: its account removed since
 ]);
 const express = require(path.join(REPO, 'node_modules/express'));
 const PMR = require(path.join(REPO, 'src/routes/provider-models.js'));
 const DATA = path.join(ROOT, 'data'); fs.mkdirSync(DATA, { recursive: true });
 
 /** ONE hub over a reader module: the route as written, its catalog read by home (account-usage-routes' form), a push counted */
-async function hub(CM, tag, { bound = 400 } = {}) {
+async function hub(CM, tag, { bound = 400, pmr = PMR } = {}) {
   CM._reset();
   const pushes = [], said = [];
   CM.attach({ dataDir: path.join(DATA, tag), homes: () => accounts.cliHomes('codex'), notify: () => pushes.push(1), log: (m) => said.push(String(m)), writer: WRITER, bound });
   fs.mkdirSync(path.join(DATA, tag), { recursive: true });
   const app = express(); app.use(express.json());
-  PMR.registerProviderModelRoutes(app, { accounts, providers, activeSessions: sessions, refreshModels: () => { },
+  pmr.registerProviderModelRoutes(app, { accounts, providers, activeSessions: sessions, refreshModels: () => { },
     catalogOf: (h, home) => { const own = home ? CM.listFor(home) : null; return own || CM.join(); },
     homes: { handles: (b) => b === 'codex', ready: (b, key) => CM.ready(b ? key : null, { dataDir: path.join(DATA, tag) }) } });
   const server = http.createServer(app);
@@ -335,6 +347,88 @@ console.log('⑭ S5 — an unchanged cache that does not parse is not read again
   const tornWords = said.find((x) => /acc-torn/.test(x)) || '', keptWords = said.find((x) => /account acc-a/.test(x)) || '', absentWords = said.find((x) => /acc-c/.test(x)) || '';
   ok(/does not parse — its menus list the join/.test(tornWords) && /does not parse — its last good list stands/.test(keptWords) && !/join/.test(keptWords) && /is absent — its menus list the join/.test(absentWords) && ids(good).includes(NEW),
     `each case its own words — none good: «${tornWords}»; a last good list: «${keptWords}»`, said);
+}
+console.log('⑮ r11616 — the seen file is never written before its own read has landed; then ONE write, the merged state');
+{
+  const heldLeg = async (mod, tag) => {
+    const d = path.join(DATA, tag); fs.mkdirSync(d, { recursive: true });
+    const sf = path.join(d, 'codex-models-seen.json');
+    fs.writeFileSync(sf, J({ v: 2, legacy: [{ id: 'zz-release-row', label: 'RELEASE ROW', efforts: [], multiAgentEffort: '' }], homes: { 'acc-gone': [{ id: 'zz-other-home', label: 'OTHER HOME', efforts: [], multiAgentEffort: '' }] } }));
+    let open; HOLD.set(sf, new Promise((z) => { open = z; }));
+    const alive = setInterval(() => { }, 50);   // no server holds the loop in this leg (the reader's own timers are unref'd, as in the hub)
+    mod._reset();
+    mod.attach({ dataDir: d, homes: () => accounts.cliHomes('codex'), notify: () => { }, log: () => { }, writer: WRITER, bound: 60 });
+    const before = WRITES.length;
+    await mod.ready('acc-a', { dataDir: d });   // the seen read held past its bound: the home's read lands meanwhile, its rows new to this process
+    await new Promise((z) => setTimeout(z, 30));
+    const early = WRITES.slice(before).filter((w) => w.file === sf).length;
+    open(); HOLD.delete(sf);
+    await settle(() => WRITES.slice(before).some((w) => w.file === sf), 50);
+    await new Promise((z) => setTimeout(z, 30));
+    const writes = WRITES.slice(before).filter((w) => w.file === sf);
+    clearInterval(alive);
+    let last = null; try { last = JSON.parse(writes[writes.length - 1].bytes); } catch { }
+    return { early, writes: writes.length, last };
+  };
+  const has = (rows, id) => Array.isArray(rows) && rows.some((r) => r && r.id === id);
+  const real = await heldLeg(CM, 'held'), red = await heldLeg(M3RED, 'held-red');
+  const L = real.last || {};
+  ok(real.early === 0, `the seen read held, a home's read landed: the writer asked NOTHING (${real.early} writes asked before the landing)`, real);
+  ok(real.writes === 1 && has(L.legacy, 'zz-release-row') && has(L.homes && L.homes['acc-gone'], 'zz-other-home') && has(L.homes && L.homes['acc-a'], NEW),
+    `the read landed: ONE write, the merged state — the release's rows, another home's rows and the new home's (${real.writes} write(s))`, L);
+  const R = red.last || {};
+  ok(red.early >= 1 && !has(R.legacy, 'zz-release-row') && !has(R.homes && R.homes['acc-gone'], 'zz-other-home'),
+    `RED (5372cecc3 — the write not waiting for the read): written while the read was held, the release's rows and the other home's lost on disk (${red.early} early)`, R);
+  const failLeg = async (mod, tag) => {
+    const d = path.join(DATA, tag); fs.mkdirSync(d, { recursive: true });
+    const sf = path.join(d, 'codex-models-seen.json');
+    fs.writeFileSync(sf, J({ v: 2, legacy: [{ id: 'zz-release-row', label: 'RELEASE ROW', efforts: [], multiAgentEffort: '' }], homes: {} }));
+    FAIL.add(sf);
+    const alive = setInterval(() => { }, 50);
+    mod._reset();
+    mod.attach({ dataDir: d, homes: () => accounts.cliHomes('codex'), notify: () => { }, log: () => { }, writer: WRITER, bound: 60 });
+    const before = WRITES.length;
+    await mod.ready('acc-a', { dataDir: d });
+    await new Promise((z) => setTimeout(z, 30));
+    FAIL.delete(sf); clearInterval(alive);
+    const own = (mod.listFor('acc-a') || []).map((m) => m.id);
+    return { writes: WRITES.slice(before).filter((w) => w.file === sf).length, own };
+  };
+  const failed = await failLeg(CM, 'failed'), failedRed = await failLeg(M4RED, 'failed-red');
+  ok(failed.writes === 0 && failed.own.includes(NEW), `a seen read that FAILED (EIO: the file there, its bytes not had) is no landing: the file NOT written over (${failed.writes} writes), the home's list still answered`, failed);
+  ok(failedRed.writes >= 1, `RED (a failed read counted as landed): the file written over with rows it was never had (${failedRed.writes} write(s))`, failedRed);
+}
+console.log('⑯ r11618 F3 — the seen bound is paid ONCE; the late landing joins its rows, ONE push');
+{
+  const SEEN_BOUND = 300;   // the bound this leg hands the reader (attach's `bound`): every span below is judged against it
+  const onceLeg = async (mod, tag) => {
+    const d = path.join(DATA, tag); fs.mkdirSync(d, { recursive: true });
+    const sf = path.join(d, 'codex-models-seen.json'); fs.writeFileSync(sf, J([{ id: 'zz-late', label: 'LATE', efforts: [], multiAgentEffort: '' }]));
+    let open; HOLD.set(sf, new Promise((z) => { open = z; }));
+    const h = await hub(mod, tag, { bound: SEEN_BOUND });
+    const timed = async (q) => { const t0 = Date.now(); const a = await h.get(q, 3000); return { a, ms: Date.now() - t0 }; };
+    const first = await timed('session=s-a'), second = await timed('session=s-a'), fall = await timed('session=s-empty');
+    const pushesBefore = h.pushes.length;
+    open(); HOLD.delete(sf);
+    await settle(() => h.pushes.length > pushesBefore, 100);
+    await new Promise((z) => setTimeout(z, 50));
+    const after = await h.get('session=s-a');
+    const pushes = h.pushes.length - pushesBefore;
+    await h.close();
+    return { first, second, fall, after, pushes };
+  };
+  const real = await onceLeg(CM, 'once'), red = await onceLeg(F3RED, 'once-red');
+  ok(real.second.ms < SEEN_BOUND && real.fall.ms < SEEN_BOUND && !ids(real.second.a).includes('zz-late'),
+    `the seen read hanging: the bound paid by the first ask alone (${real.first.ms} ms); a second ask answered at once (${real.second.ms} ms), and an ask that falls to the join pays no bound (${real.fall.ms} ms)`, { first: real.first.ms, second: real.second.ms, fall: real.fall.ms });
+  ok(ids(real.after).includes('zz-late') && real.pushes === 1, `the late landing: its rows join the lists and ONE push arrives (${real.pushes})`, { pushes: real.pushes, ids: ids(real.after) });
+  ok(red.second.ms >= SEEN_BOUND && red.fall.ms >= 2 * SEEN_BOUND, `RED (5372cecc3 — the seen bound paid by every ask): a second ask waited ${red.second.ms} ms, the fall to the join ${red.fall.ms} ms (twice)`, { second: red.second.ms, fall: red.fall.ms });
+}
+console.log('⑰ r11618 F4 — a conversation whose account was removed: no home can be told, the JOIN answers');
+{
+  const goneLeg = async (pmr, tag) => { const h = await hub(CM, tag, { pmr }); const a = await h.get('session=s-gone'); await h.close(); return a; };
+  const real = await goneLeg(PMR, 'gone'), red = await goneLeg(F4RED, 'gone-red');
+  ok(real.status === 200 && ids(real).includes(NEW) && ids(real).includes(OLD), `its account removed: the JOIN — the model only an account's CLI listed is offered (${ids(real).join(', ')})`, ids(real));
+  ok(!ids(red).includes(NEW) && ids(red).includes(OLD), `RED (5372cecc3 — the default home's list): ${ids(red).join(', ')}`, ids(red));
 }
 for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 3, label: '' })) ok(x.pass, x.name, x.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
