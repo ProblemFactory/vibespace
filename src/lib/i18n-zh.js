@@ -12,6 +12,16 @@ export default {
   "A machine’s name holds no control character": "机器名称不能包含控制字符",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
   "A machine’s name holds no character a person cannot see ({codes})": "机器名称不能包含看不见的字符（{codes}）",   // the machine rename's follow (lane nl-mounts, 主开发 r11541 G2 / G3 / G7)
   "A machine’s name holds no slash, back slash or tilde": "机器名称不能包含斜杠、反斜杠或波浪号",   // the machine rename's follow (lane nl-mounts, 主开发 r11541 G2 / G3 / G7)
+  "a zero-width space": "零宽空格",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a zero-width non-joiner": "零宽不连字",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a zero-width joiner, as inside an emoji": "零宽连字（例如表情符号内部）",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a byte order mark": "字节顺序标记",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a soft hyphen": "软连字符",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a direction mark": "方向标记",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a direction embedding": "方向嵌入符",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a direction pop": "方向结束符",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a direction override": "方向覆盖符",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
+  "a direction isolate": "方向隔离符",   // the machine rename's last commit (lane nl-mounts, 主开发 r11586): a refused character named
   "“{name}” is a former name of “{machine}” — it becomes this machine’s name": "“{name}”是“{machine}”以前的名称 — 它将成为这台机器的名称",   // the machine rename's follow (lane nl-mounts, 主开发 r11541 G2 / G3 / G7)
   "Renamed to “{name}”": "已重命名为“{name}”",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)
   "pairing id {id}": "配对 ID {id}",   // the machine rename (lane nl-mounts, 主开发 r11346 U2)

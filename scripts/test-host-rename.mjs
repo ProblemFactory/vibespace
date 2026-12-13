@@ -259,7 +259,8 @@ console.log('— ④ the page: the pencil, the house dialog, every page on any t
   ok(short.length === 0 && (read('src/lib/file-viewer.js').match(/renamedTitle\(winInfo, /g) || []).length === 4, 'G5: every window that writes a machine\'s name into its title retitles at a rename — the editor, the four viewers, a document, the file explorer, a machine\'s two app windows, its desktop, a desktop app of that machine', short);
   ok(SM.includes("tr('pairing id {id}', { id: h.deviceId })") && SM.includes('isDial && h.deviceId && h.deviceId !== h.name'), 'U2: a renamed paired device shows its pairing id beside its name (the device\'s own words keep it)');
   const KEYS = ['Rename machine', 'Rename this device', 'Rename “{name}”', 'Name (the device keeps its pairing id “{id}”)', 'Give the machine a name', 'A machine’s name is at most 60 characters', 'A machine’s name holds no control character', 'Renamed to “{name}”', 'pairing id {id}', 'The device keeps the id it was paired with; its own words say this id',
-    'A machine’s name holds no character a person cannot see ({codes})', 'A machine’s name holds no slash, back slash or tilde', '“{name}” is a former name of “{machine}” — it becomes this machine’s name'];
+    'A machine’s name holds no character a person cannot see ({codes})', 'A machine’s name holds no slash, back slash or tilde', '“{name}” is a former name of “{machine}” — it becomes this machine’s name',
+    ...new Set(Object.values(MN.CHAR_NAMES))];   // (主开发 r11586: each named character in the person's language)
   const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
   const miss = KEYS.filter((k) => !ZH.includes(`  ${JSON.stringify(k)}:`) || !JA.includes(`  ${JSON.stringify(k)}:`));
   ok(miss.length === 0, 'U2: every new word has its zh and ja row', miss);
@@ -371,6 +372,14 @@ console.log('— ⑥ its SECOND follow (主开发 r11573 H2–H8): the pairing d
   ok(AP.split(TRY).length === 2, 'CONTROL scope: the walk\'s per-window guard is present once');
   const wkr = walk(anchored(AP, TRY, "{ if (w && typeof w._onHostRenamed === 'function') w._onHostRenamed(r); }", 'no per-window guard'));
   ok(wkr.told === 0, 'RED (a copy without the per-window guard): one window\'s throw leaves the others with the old name — the leg above goes red', wkr);
+  // 主开发 r11586 (1): a refused character is NAMED in the person's language — the page's table holds every name of the rule's (src/machine-name.js
+  // CHAR_NAMES) through t(), each with its zh and ja row (above), and its words keep the code beside the name
+  const SMc = read('src/lib/sidebar-mounts.js');
+  const missing = Object.keys(MN.CHAR_NAMES).filter((c) => !SMc.includes(`'${c}': tr('${MN.CHAR_NAMES[c]}')`));
+  const cwI = SMc.indexOf('function charWords(codes) {'), cwJ = SMc.indexOf('\n}\n', cwI);
+  const charWords = new Function('tr', `${SMc.slice(cwI, cwJ + 2)}\nreturn charWords;`)((x) => `<${x}>`);   // eslint-disable-line no-new-func — the function's own text, its t() a marker
+  ok(missing.length === 0 && charWords(['U+200D', 'U+2066']) === 'U+200D (<a zero-width joiner, as inside an emoji>), U+2066 (<a direction isolate>)' && charWords(['U+E0001']) === 'U+E0001' && SMc.includes("{ codes: charWords(bad.codes) }"),
+    'r11586 (1): the page names a refused character in the PERSON\'s language (each of the rule\'s names has its t() row, zh and ja), the code beside it; a character with no name keeps its code', { missing });
   // H2: the Add machine dialog asks THE rule and words its codes as the rename dialog does
   const SM = read('src/lib/sidebar-mounts.js');
   ok(SM.includes("{ const bad = v.name ? MN.nameRefusal(v.name) : null; if (bad && bad.code !== 'host-name-long') throw new Error(nameRefusalWords(bad)); }") && SM.includes('{ const bad = MN.nameRefusal(v.name); if (bad && bad.code === e.code) throw new Error(nameRefusalWords(bad)); }') && /function nameRefusalWords\(bad\) \{/.test(SM),
