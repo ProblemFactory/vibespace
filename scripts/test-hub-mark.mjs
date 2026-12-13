@@ -251,7 +251,7 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
   const A2 = A.pid && alive(A.pid) ? A : await hubA('copy2');
   const R2 = await actsOfB(noRefuse, copyOf(A2.D, 'copy-red2'), A2);
   ok(R2.start !== 'browser_held' && R2.calls.length > 0, 'RED (a held browser started): B\'s start of the copied profile calls the driver under the first hub\'s name — the start row is red on it', { start: R2.start, calls: R2.calls });
-  const leaky = MK.load('src/server/browser-keeper.js', anchored(kSrc, '    return { ...rec, held: heldViewOf(rec.held), cdpUrl: undefined,', '    return { ...rec, cdpUrl: undefined,', 'the held view'), 'leaky');
+  const leaky = MK.load('src/server/browser-keeper.js', anchored(kSrc, '    return { ...rec, held: heldViewOf(rec.held, { record: true }), cdpUrl: undefined,', '    return { ...rec, cdpUrl: undefined,', 'the held view'), 'leaky');
   const A3 = A2.pid && alive(A2.pid) ? A2 : await hubA('copy3');
   const R3 = await actsOfB(leaky, copyOf(A3.D, 'copy-red3'), A3);
   ok(R3.viewHasPid === true, 'RED (a view of the whole held field): the person\'s view carries the first hub\'s process numbers — the view row is red on it');
@@ -337,7 +337,36 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
   ok(L7.doubt && L7.held0 && L7.nar === 'ok' && L7.whileHeld === 1 && L7.ans && !L7.held && L7.after === 0, 'r11584 R7 THE DOUBT\'S ANSWER LIFTING A HOLD, DRIVEN: a lease whose grant was narrowed while its profile was held stays while held; the person\'s answer «it moved here» lifts the hold and that lease is judged again there — released', L7);
   const noLook = MK.load('src/server/browser-keeper.js', anchored(kSrc, "    holdsLooked();   // 主开发 r11551: the person's answer releases the holds it ends", '    ;   // ', 'the answer\'s look'), 'noanswerlook');
   const L7r = await lookScene(noLook, 'answer-look-red');
-  ok(L7r.ans && !L7r.held && L7r.after === 1, 'r11584 R7 RED CONTROL (the answer with no look): the hold lifts and the lease its grant no longer admits stays', L7r);
+  ok(L7r.doubt && L7r.held0 && L7r.nar === 'ok' && L7r.whileHeld === 1 && L7r.ans && !L7r.held && L7r.after === 1, 'r11584 R7 RED CONTROL (the answer with no look): the hold lifts and the lease its grant no longer admits stays', L7r);
+}
+// 主开发 r11604 (lane lg-vault-file): THE RELEASED NUMBER's GUARD DROPS AT A START THAT PASSED THE FOLDER's LOCK READ, driven — a hold an
+// earlier load wrote names a living number with NO recorded start; the person's End clears the row (that number released, spared); a
+// start of the profile reads its folder's lock (nothing holds it) and the guard drops though the number still lives. RED = the starts
+// with no drop (the guard rides the new record for as long as that number lives)
+{
+  const guardScene = async (Kmod, tag) => {
+    const A = await hubA(tag); A.k.shutdown(); flush();
+    const st = spawn('sleep', ['120'], { stdio: 'ignore' }); holders.push(st); await sleep(50);   // the held number: a living process nothing proves (no start recorded for it); held by its handle (the exit ends it too)
+    const regF = path.join(A.D, 'browser-profiles.json'), doc = JSON.parse(fs.readFileSync(regF, 'utf8')), r0 = doc.browsers[A.p.id] || {};
+    doc.browsers[A.p.id] = { profileId: A.p.id, ns: r0.ns, state: 'stopped', endedAt: Date.now() - 60000, hostId: null, external: false, ...(r0.mark ? { mark: r0.mark } : {}), ...(r0.hub ? { hub: r0.hub } : {}),
+      held: { why: 'a hold an earlier load wrote, its number with no recorded start', whose: 'unproven', other: null, at: Date.now() - 60000, pid: st.pid, state: 'ready' } };
+    fs.writeFileSync(regF, JSON.stringify(doc));
+    const k = mk(Kmod, A.D); const out = {};
+    try {
+      await k.boot();
+      out.held0 = !!((k._reg().browsers[A.p.id] || {}).held);
+      const e = await k.endHeld(A.p.id); out.end = e && e.ended ? e.ended.map((x) => x.result).join() : (e && e.code) || null;
+      out.released = !!((k._reg().browsers[A.p.id] || {}).released); out.lives = alive(st.pid);
+      try { await k.start(A.p.id); out.start = 'started'; } catch (x) { out.start = (x && x.code) || String(x && x.message); }
+      out.after = !!((k._reg().browsers[A.p.id] || {}).released); out.livesAfter = alive(st.pid);
+    } finally { try { await k.stop(A.p.id); } catch { } k.shutdown(); flush(); try { st.kill('SIGKILL'); } catch { } }   // 主开发 r11610: by its handle, never a bare number; the world's own process: its keeper's stop, and the fake's reap at the exit
+    return out;
+  };
+  const G = await guardScene(K, 'released-guard');
+  ok(G.held0 && G.end === 'unrecorded' && G.released && G.lives && !G.after && G.livesAfter, 'r11604 THE RELEASED NUMBER\'S GUARD DROPS AT A START THAT PASSED THE LOCK READ, driven: the End cleared the row and released a living number; the start read its folder free and the guard dropped, the number still living', G);
+  const noDrop = MK.load('src/server/browser-keeper.js', anchored(anchored(anchored(kSrc, "        if (lk.ok) delete rec.released;", '        ;', 'the ephemeral start\'s drop'), "      if (lk.ok) delete rec.released;", '      ;', 'the driver start\'s drop'), "    if (lk.ok) delete rec.released;", '    ;', 'the attach start\'s drop'), 'noguarddrop');
+  const Gr = await guardScene(noDrop, 'released-guard-red');
+  ok(Gr.held0 && Gr.end === 'unrecorded' && Gr.released && Gr.lives && Gr.start === 'started' && Gr.after, 'r11604 RED CONTROL (the starts with no drop): the guard rides the new record for as long as that number lives', Gr);
 }
 // (e) THE MOVE: the hub stopped, its folder moved, its browser left running — the same mark, re-owned
 {

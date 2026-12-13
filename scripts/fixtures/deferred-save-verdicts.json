@@ -1356,6 +1356,31 @@
   "stops": "the person's «ended»: it says it finishes on landing"
  },
  {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > releasedLive · dirty = true",
+  "verdict": "none",
+  "why": "guard dropped; the next ask rereads"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > finishOwed · dirty = true",
+  "verdict": "none",
+  "why": "left owed; the next End finishes"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > finishOwed · commit()",
+  "verdict": "none",
+  "why": "left owed; the next End finishes"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > stop > owe · dirty = true",
+  "verdict": "none",
+  "why": "owed tail; the End finishes it"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > stop > owe · commit()",
+  "verdict": "none",
+  "why": "owed tail; the End finishes it"
+ },
+ {
   "key": "browser-keeper · src/server/browser-keeper.js · create > releasePending · dirty = true",
   "verdict": "none",
   "why": "the next start judges again"
