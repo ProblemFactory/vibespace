@@ -50,7 +50,7 @@ const SCRUB_TMP = scrubTmpOf('stmp-restore-liveness'); fs.chmodSync(SCRUB_TMP, 0
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
-const { scratch, freePort, endDaemonsOf, endRootedProcesses } = await import(path.join(REPO, 'scripts/scratch.mjs'));
+const { scratchDir, freePort, endDaemonsAndWait, endRootedProcesses, keepScratch } = await import(path.join(REPO, 'scripts/scratch.mjs'));
 
 // Master's fire-and-forget leaves `handle.ready` REJECTIONS unattached. In the
 // server they are swallowed by server.js's global `unhandledRejection` handler
@@ -79,9 +79,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const streamHas = (frames, re, from = 0) => re.test(frames.slice(from).map((f) => String(f.data || '')).join(''));
 
 // ── throwaway everything (2.369.76 law: per-process paths, free ports) ──
-const ROOT = scratch('restore-liveness');
-fs.rmSync(ROOT, { recursive: true, force: true });
-fs.mkdirSync(ROOT, { recursive: true });
+const ROOT = scratchDir('restore-liveness');   // B-a2fc slice C (主开发 r11642): minted AND stamped with this run's record — a root with no record is never read by the gate's reaper
 
 // The pre-fix controls are patched copies written OUTSIDE the tree
 // (scripts/mutant-copy.mjs: this process's scratch dir, `require` re-bound on
@@ -96,7 +94,6 @@ let CONTROL_MODULE = null, CONTROL_SRC = null;
 
 const daemonRoots = new Set();      // every VIBESPACE_AGENTD_ROOT we spawned into
 const servers = new Set();          // every worktree server child
-const stray = new Set();            // dtach fixture sockets
 // Every `git worktree add` we made. It is REGISTERED here rather than removed
 // at the end of the block that created it, because a leg may bail out early
 // (an unmeasurable fixture is a loud fail, not a reason to skip §5/§6) and a
@@ -118,34 +115,39 @@ const worktrees = new Set();
 const E2E_ROOT = path.join(ROOT, 'daemons', 'e2e');
 const LEFT_RE = /^scratch: endDaemonsOf\(\): left pid (\d+) /;
 const ends = { passes: 0, strangers: 0, ownNamed: 0 };
+// B-a2fc slice C (主开发 r11642): each root's agents end by their OWN birth records and are WAITED for (scripts/scratch.mjs
+// endDaemonsAndWait: the same road as endDaemonsOf — the same «left» lines — then SIGTERM, a wait, SIGKILL at its bound); the count of
+// roots whose agents were not seen gone is returned: ROOT is removed only when it is 0 (else kept for the gate's reaper)
 function killDaemons() {
   const said = [], ended = new Set(), write = process.stderr.write;
+  let standing = 0;
   process.stderr.write = function (chunk, ...rest) { const m = LEFT_RE.exec(String(chunk)); if (m) said.push(Number(m[1])); return write.call(this, chunk, ...rest); };
   try {
-    for (const root of [...daemonRoots].sort((x, y) => (y === E2E_ROOT) - (x === E2E_ROOT))) { try { for (const pid of endDaemonsOf(root)) ended.add(pid); } catch { } }
+    for (const root of [...daemonRoots].sort((x, y) => (y === E2E_ROOT) - (x === E2E_ROOT))) { try { const r = endDaemonsAndWait(root); for (const pid of r.pids) ended.add(pid); if (!r.gone) standing++; } catch { standing++; } }
   } finally { process.stderr.write = write; }
   ends.passes++;
   for (const pid of said) { if (ended.has(pid)) ends.ownNamed++; else ends.strangers++; }
+  return standing;
 }
 function cleanup() {
-  killDaemons();
+  const standing = killDaemons();
   for (const s of servers) { try { s.kill('SIGKILL'); } catch { } }
-  for (const sock of stray) { try { execFileSync('pkill', ['-f', sock], { stdio: 'ignore' }); } catch { } }
   // …and everything ELSE still living under our scratch root. The §4 fixture's
   // dtach master is spawned by the SERVER (a ws `create`), so it is in no set
   // of ours, and `dtach -c` deliberately outlives the process that started it
   // — that is the very property under test. Deleting ROOT does not end it: it
   // would keep running against an unlinked socket path forever (MEASURED: 8
   // stranded `dtach -c` + pty-wrapper + zsh trees, some 3.5 h old, before this
-  // line existed). ROOT is per-pid (scripts/scratch.mjs), so this pattern can
-  // only ever match processes this run created; it runs BEFORE the rmSync so
-  // the paths it matches on still exist. `pkill -f` reads argv only — the device
-  // daemon rewrites its title — so scratch.mjs endRootedProcesses (cwd, HOME, the
-  // daemon's root env, argv) is the end of everything rooted here (B-442c).
-  try { execFileSync('pkill', ['-f', ROOT], { stdio: 'ignore' }); } catch { }
+  // line existed). It runs BEFORE the rmSync so the paths it matches on still
+  // exist. scratch.mjs endRootedProcesses (cwd, HOME, the daemon's root env,
+  // argv; each one by its identity) is the end of everything rooted here
+  // (B-442c): the server's keepers by their command under <wt>/data/sockets
+  // (r7711), the suite's own fixture masters and their programs by lineage
+  // (dtach -N, startFixture). The name patterns that stood beside it (pkill -f
+  // ROOT, and one a fixture socket) are gone: B-a2fc slice C, 主开发 r11642.
   try { endRootedProcesses(ROOT); } catch { }
   for (const wt of worktrees) { try { execFileSync('git', ['-C', REPO, 'worktree', 'remove', '--force', wt], { stdio: 'ignore' }); } catch { } }
-  try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
+  if (standing) keepScratch(ROOT); else { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } }   // r11469 (c): kept for the reaper when an agent was not seen gone
 }
 process.on('exit', cleanup);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
@@ -249,25 +251,33 @@ function makeEngine({ getDeviceMgr, modulePath }) {
 
 // a REAL dtach session whose program prints a marker on a timer
 let sockSeq = 0;
+// B-a2fc slice C (主开发 r11642): each fixture's dtach master is THIS process's own child — dtach -N (dtach 0.9): a new session, never
+// daemonized, in the foreground until its program exits — so the run's rooted end (scratch.mjs endRootedProcesses, at cleanup) ends the
+// master and its program by their LINEAGE, a fact the run holds. It was daemonized (-n: no lineage left) and ended by a name pattern
+// (pkill -f <socket>). dtach makes the socket before it starts the program, as -n did before it returned: the socket is waited for, bounded.
+function startFixture(dir, prog) {
+  const sock = path.join(dir, 's.sock');
+  const master = spawn('dtach', ['-N', sock, '-E', '-z', process.execPath, prog], { stdio: 'ignore' });
+  master.once('error', () => { });   // a dtach that cannot start leaves no socket: the throw below says so
+  master.unref();
+  const until = Date.now() + 10000;
+  while (!fs.existsSync(sock) && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  if (!fs.existsSync(sock)) throw new Error(`dtach fixture: no socket at ${sock} within 10 s of its master's start (pid ${master.pid})`);
+  return sock;
+}
 function mkDtachFixture(tag) {
   const dir = path.join(ROOT, 'dtach', tag + '-' + (++sockSeq));
   fs.mkdirSync(dir, { recursive: true });
   const prog = path.join(dir, 'emit.js');
   fs.writeFileSync(prog, `let n=0;setInterval(()=>process.stdout.write('TICK'+(++n)+'\\n'),250);setTimeout(()=>process.exit(0),120000);\n`);
-  const sock = path.join(dir, 's.sock');
-  execFileSync('dtach', ['-n', sock, '-E', '-z', process.execPath, prog]);
-  stray.add(sock);
-  return sock;
+  return startFixture(dir, prog);
 }
 function mkQuietFixture(tag) {
   const dir = path.join(ROOT, 'dtach', tag + '-' + (++sockSeq));
   fs.mkdirSync(dir, { recursive: true });
   const prog = path.join(dir, 'quiet.js');
   fs.writeFileSync(prog, `process.stdin.resume();setTimeout(()=>process.exit(0),120000);\n`);
-  const sock = path.join(dir, 's.sock');
-  execFileSync('dtach', ['-n', sock, '-E', '-z', process.execPath, prog]);
-  stray.add(sock);
-  return sock;
+  return startFixture(dir, prog);
 }
 
 const { DeviceManager } = require(path.join(REPO, 'src/agentd/client.js'));
@@ -877,8 +887,9 @@ e2e: {
     // the send: the .322 chain's backlog, made deterministic). The pre-fix wait (12 s from the send) calls the session dead; the
     // wait for the attach's own answer streams it
     if (sRest.ok) {
-      // both clients connected FIRST, then the server stopped, then both attaches sent — the server reaches them 13 s later
-      let opened = 0, stopped = null; const bothOpen = () => { if (++opened === 2) { process.kill(srv.pid, 'SIGSTOP'); stopped = sleep(13000).then(() => process.kill(srv.pid, 'SIGCONT')); } return new Promise((r) => { const t = setInterval(() => { if (stopped) { clearInterval(t); r(); } }, 20); }); };
+      // both clients connected FIRST, then the server stopped, then both attaches sent — the server reaches them 13 s later (stopped and
+      // continued through its own handle: B-a2fc slice C, 主开发 r11666 — a signal by a number in a file that lists the process table is counted)
+      let opened = 0, stopped = null; const bothOpen = () => { if (++opened === 2) { srv.kill('SIGSTOP'); stopped = sleep(13000).then(() => srv.kill('SIGCONT')); } return new Promise((r) => { const t = setInterval(() => { if (stopped) { clearInterval(t); r(); } }, 20); }); };
       const preFix = (async () => {
         const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
         await new Promise((r) => { ws.once('open', r); ws.once('error', r); }); ws.on('error', () => { });

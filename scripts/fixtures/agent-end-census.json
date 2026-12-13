@@ -1,6 +1,6 @@
 {
  "about": "B-a2fc slice C piece one (主开发 r11469 / r11642, lane bl-tests-a, 2026-12-13): the table of scripts/test-agent-end-census.mjs. Every module under scripts/ (the lib folder too) that holds a START SHAPE of a device agent (a DeviceManager made in it; a spawn, fork or exec handed the agent's file, a name bound to it, or a dial flag; a --stdio start where the agent is named; the hosts install road) is a row. KINDS: meets (the law: its root through scratchDir, stamped; ONE end through the birth-record enders of scripts/scratch.mjs or endAgent, armed on exit and on SIGTERM / SIGINT / SIGHUP BEFORE its first start — `start` names that start's line; no name pattern, no lock, pid-file or log-line number ends it; `ender` names the ender it uses), debt (`lacks`: exactly what the census reads missing — a lack that is gone or a new one is red; THE LIST ONLY FALLS: `debtCeiling` is the count of debt rows and may only be lowered), not-a-start (`why`: it only looks like one), manual (`why`: run by hand, in no tier), hub-owned (`witness`: the hub boot's own rooted end, a line of that file, word for word). A test that imports a helper row is that row's by the import. A shape in no row is UNSEEN and red; a dead row is red.",
- "debtCeiling": 64,
+ "debtCeiling": 62,
  "rows": {
   "scripts/dbg-daemon-open-latency.mjs": {
    "kind": "manual",
@@ -415,7 +415,6 @@
     "no-stamp",
     "own-temp-root",
     "signals-incomplete",
-    "name-pattern-end",
     "number-end"
    ]
   },
@@ -425,7 +424,6 @@
     "no-stamp",
     "own-temp-root",
     "signals-incomplete",
-    "name-pattern-end",
     "number-end"
    ]
   },
@@ -539,11 +537,9 @@
    ]
   },
   "scripts/test-picture-path-nagle.mjs": {
-   "kind": "debt",
-   "lacks": [
-    "no-birth-end",
-    "name-pattern-end"
-   ]
+   "kind": "meets",
+   "ender": "endDaemonsAndWait",
+   "start": "try { await dm.connect(); } finally { process.env.HOME = realHome; }"
   },
   "scripts/test-reattach-ladder.mjs": {
    "kind": "not-a-start",
@@ -556,11 +552,9 @@
    ]
   },
   "scripts/test-restore-liveness.mjs": {
-   "kind": "debt",
-   "lacks": [
-    "no-stamp",
-    "name-pattern-end"
-   ]
+   "kind": "meets",
+   "ender": "endDaemonsAndWait",
+   "start": "return new DeviceManager({"
   },
   "scripts/test-scratch-reaper.mjs": {
    "kind": "not-a-start",
