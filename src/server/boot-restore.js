@@ -2057,7 +2057,7 @@ function restoreSessionsBody() {
   };
   const restorePicks = new Set();   // S4 (主开发 r11625): the conversations THIS pass's picker tries — a create's own capture is never swept
   const recaptureIds = (attempts, only = null, byPicker = false) => {   // r6695 (5): `only` — a late survivor's own; M1 (r11625): `byPicker` — its sidecar records no birth
-    let changed = false, missing = false;
+    let missing = false;
     for (const [id, s] of activeSessions) {
       if (only && id !== only) continue;
       if (s.backend === 'codex' && !s.backendSessionId) {
@@ -2080,14 +2080,18 @@ function restoreSessionsBody() {
           // no create-time baseline here — refuse clearly-stale threads (the
           // same startedAt window the claude lock guard uses)
           if (matched && (Number(matched.startedAt) || 0) > (s.createdAt || 0) - 5000) {
-            if (adoptRestoredThread(id, s, matched.backendSessionId || matched.sessionId || null, matched)) changed = true;
+            // S1 (主开发 r11628): ONE THREAD, ONE CONVERSATION AT THE PICK — while a local conversation waits for its witness (at the restore's
+            // own pass no holders walk has run yet), adopted only on a holders walk that began after the pick; told when it lands
+            const tid = matched.backendSessionId || matched.sessionId || null;
+            CS.pickStands(activeSessions, id, tid).then((ok) => {
+              if (ok && activeSessions.get(id) === s && !s.backendSessionId && adoptRestoredThread(id, s, tid, matched)) broadcastActiveSessions();
+            }, () => { });
           }
         } catch {}
         if (!s.backendSessionId) missing = true;
         if (!s.backendSessionId && attempts <= 1 && s._codexPicking) { delete s._codexPicking; restorePicks.delete(id); s._codexCaptureEnded = true; }   // F2: its tries spent — the true way out
       }
     }
-    if (changed) broadcastActiveSessions();
     if (missing && attempts > 1) setTimeout(() => recaptureIds(attempts - 1, only, byPicker), 2000);
   };
   const finish = () => {   // B-cd4b unit 3: after the LAST registration batch (every survivor in the live set): the attaches, the said lines, the timers

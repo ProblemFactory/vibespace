@@ -69,18 +69,32 @@ function listOpenCodexThreadIdsAsync() {
 // OWN CLI holds open — a descendant of the conversation's wrapper, that wrapper proven by its number AND its start (the birth token
 // the wrapper records for itself in its first record, read by the hub once) — never its folder, never its clock. The walk runs in the
 // transcript worker (codexRolloutHolders), kept 10 s like the open ids; one walk serves every conversation waiting.
-let _holdersCache = null;
+let _holdersCache = null;   // { holders, at: its answer's instant, began: the walk's own start }
 let _holdersInflight = null;
+let _holdersInflightAt = 0;   // S1 (主开发 r11628): when the walk in flight BEGAN
+function startHoldersWalk() {
+  const began = Date.now();
+  const p = transcriptWorkerCall('codexRolloutHolders', {}, () => null).then((arr) => {
+    if (!Array.isArray(arr)) return null;
+    _holdersCache = { holders: arr, at: Date.now(), began };
+    return arr;
+  }, () => null).finally(() => { if (_holdersInflight === p) _holdersInflight = null; });
+  _holdersInflight = p; _holdersInflightAt = began;
+  return p;
+}
 /** The holders walk's answer (an array), or null = not known (the worker could not answer, or no process file system). */
 function listCodexRolloutHoldersAsync() {
   if (_holdersCache && Date.now() - _holdersCache.at < 10000) return Promise.resolve(_holdersCache.holders);
   if (_holdersInflight) return _holdersInflight;
-  _holdersInflight = transcriptWorkerCall('codexRolloutHolders', {}, () => null).then((arr) => {
-    if (!Array.isArray(arr)) return null;
-    _holdersCache = { holders: arr, at: Date.now() };
-    return arr;
-  }, () => null).finally(() => { _holdersInflight = null; });
-  return _holdersInflight;
+  return startHoldersWalk();
+}
+/** S1 (主开发 r11628): a holders walk that BEGAN at `t` or later — the kept one or the one in flight when it did, else a new one (after
+ *  an older one in flight has ended): what a process held before `t` never judges a pick made at `t` */
+function holdersWalkSince(t) {
+  if (_holdersCache && _holdersCache.began >= t) return Promise.resolve(_holdersCache.holders);
+  if (_holdersInflight && _holdersInflightAt >= t) return _holdersInflight;
+  if (_holdersInflight) return _holdersInflight.then(() => holdersWalkSince(t), () => holdersWalkSince(t));
+  return startHoldersWalk();
 }
 const keptHolders = () => (_holdersCache && Date.now() - _holdersCache.at <= KEPT_MAX_MS ? _holdersCache.holders : null);
 /** Can this machine read a witness at all (a process file system — the holders walk's only rung on this base)? */
@@ -135,6 +149,22 @@ function ownedThreads(activeSessions, holders) {
  *  (the kept holders walk): never a picker's candidate. */
 function ownedThreadIds(activeSessions, exceptId = null) {
   return new Set([...ownedThreads(activeSessions, keptHolders())].filter(([, v]) => v.id !== exceptId).map(([t]) => t));
+}
+/** S1 (主开发 r11625, r11628): F4's LAW AT THE PICK — while another LOCAL conversation waits for its witness, a thread the folder-and-time
+ *  picker chose is adopted only on a holders walk that BEGAN AFTER the pick, and only when that walk shows the thread held by no waiting
+ *  conversation's own process (as its thread, one of two, or one whose head is not read yet). A waiting one whose wrapper is not read
+ *  yet, or a walk not known: not on this try (the picker tries again). With none waiting: at once, the picker's road as it was. Judged a
+ *  tick after the pick, so a restore's pass that arms its witnesses in the same loop counts them. → Promise<boolean> */
+function pickStands(activeSessions, exceptId, threadId, pickedAt = Date.now(), walkSince = holdersWalkSince) {
+  return Promise.resolve().then(() => {
+    const waiting = [...(activeSessions || [])].filter(([oid, s]) => oid !== exceptId && !!s && !s.host && s._codexWitness === 'waiting' && !s.backendSessionId && !s.claudeSessionId);
+    if (!threadId || !waiting.length) return true;
+    if (waiting.some(([, s]) => !s._ownWrapper)) return false;
+    return Promise.resolve(walkSince(pickedAt)).then((holders) => Array.isArray(holders) && !waiting.some(([, s]) => {
+      const v = ownThreadOf(s._ownWrapper, holders);
+      return v.threadId === threadId || (v.ambiguous || []).includes(threadId) || (v.unread || []).includes(threadId);
+    }));
+  }).catch(() => false);
 }
 /** THE ONE DECISION of a new codex conversation's id road (the create and the restore ask it): null — chat (its stream names its thread,
  *  H4) or an id already known; 'witness' — a LOCAL terminal conversation where a process file system can be read; 'picker' — a terminal
@@ -1298,7 +1328,7 @@ module.exports = {
   getCodexHistorySessionId,
   listCodexThreads,
   listCodexThreadsAsync,
-  listCodexRolloutHoldersAsync, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, witnessDelay, birthOfSidecar, sidecarBirthOf, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
+  listCodexRolloutHoldersAsync, holdersWalkSince, pickStands, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, witnessDelay, birthOfSidecar, sidecarBirthOf, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
   collectCodexThreadMetas,
   collectCodexThreadMetasAsync,
   assembleCodexThreads,

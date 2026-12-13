@@ -2352,7 +2352,14 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 pathLib: path,
               });
 
-              if (matched && adoptCodexThread(matched.backendSessionId || matched.sessionId || null, matched)) return;   // S5 (主开发 r11625): a refused adoption keeps trying
+              if (matched) {   // S1 (主开发 r11628): ONE THREAD, ONE CONVERSATION AT THE PICK — while a local conversation waits for its witness, adopted only on a holders walk that began after the pick
+                const tid = matched.backendSessionId || matched.sessionId || null;
+                codexStore.pickStands(activeSessions, id, tid).then((ok) => {
+                  if (ok && activeSessions.has(id) && adoptCodexThread(tid, matched)) return;   // S5 (主开发 r11625): a refused adoption keeps trying
+                  setTimeout(() => tryCapture(attempts - 1), 1500);
+                });
+                return;
+              }
 
               setTimeout(() => tryCapture(attempts - 1), 1500);
             };
