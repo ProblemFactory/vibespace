@@ -1449,6 +1449,7 @@ console.log('— ⑩ B-f1b5 the place gate: a listed site\'s address reaches a t
 {
   const REPO = path.resolve(new URL('..', import.meta.url).pathname);
   const MUTP = mutantCopies('mediation-place', REPO);
+  const okT = (c, n, d) => ok(c, n, d === undefined ? undefined : typeof d === 'string' ? d : JSON.stringify(d).slice(0, 900));   // r11640: a detail says what it saw, as text
   const LISTED = 'https://listed.example/page', OTHER = 'https://other.example/page';
   const placeUp = async ({ childType = null } = {}) => {
     const upWss = new WebSocketServer({ noServer: true }), seen = [], st = { n: 0 };
@@ -1497,26 +1498,26 @@ console.log('— ⑩ B-f1b5 the place gate: a listed site\'s address reaches a t
   const createListed = (call) => call('Target.createTarget', { url: LISTED });
   const s1 = await placeScene(MED, {}, createListed);
   const c1 = firstSeen(s1, 'Target.createTarget');
-  ok(!!c1 && c1.params.url === 'about:blank' && !!s1.out && !!s1.out.m.result && s1.out.m.result.targetId === 'TP1' && logAt(s1, 'ask') >= c1.at && logAt(s1, 'answer') <= logAt(s1, 'nav') && s1.log.some((x) => x.k === 'nav' && x.url === LISTED && x.tid === 'TP1') && s1.out.at >= logAt(s1, 'nav'),
+  okT(!!c1 && c1.params.url === 'about:blank' && !!s1.out && !!s1.out.m.result && s1.out.m.result.targetId === 'TP1' && logAt(s1, 'ask') >= c1.at && logAt(s1, 'answer') <= logAt(s1, 'nav') && s1.log.some((x) => x.k === 'nav' && x.url === LISTED && x.tid === 'TP1') && s1.out.at >= logAt(s1, 'nav'),
     `⑩ (1) a create to a LISTED site is sent upstream EMPTY (${c1 && c1.params.url}); its answer is held: the place set on THAT tab (readyFor), then the address, then the answer (waited ${logAt(s1, 'answer') - logAt(s1, 'ask')} ms)`, { seen: s1.seen.map((x) => x.method), log: s1.log });
   const noSplit = MUTP.load('src/server/cdp-mediator.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/server/cdp-mediator.js'), 'utf8'), "      if (addr.kind === 'create') {\n", "      if (addr.kind === 'create' && false) {\n", 'src/server/cdp-mediator.js'), 'no-split');
   const r1 = await placeScene(noSplit, {}, createListed);
   const rc1 = firstSeen(r1, 'Target.createTarget');
-  ok(!!rc1 && rc1.params.url === LISTED && r1.log.length === 0, '⑩ (1) RED (the create forwarded as written): the listed address goes upstream WITH the tab\'s birth, and no wait is ever asked — its first script before its place', { url: rc1 && rc1.params.url, log: r1.log });
+  okT(!!rc1 && rc1.params.url === LISTED && r1.log.length === 0, '⑩ (1) RED (the create forwarded as written): the listed address goes upstream WITH the tab\'s birth, and no wait is ever asked — its first script before its place', { url: rc1 && rc1.params.url, log: r1.log });
   // (2) NOT PLACED IN THE BOUND: the empty tab closed, the create refused place_not_set, the address never sent
   const s2 = await placeScene(MED, { answer: false }, createListed);
-  ok(!!s2.out && M.refusalCodeOf(s2.out.m) === 'place_not_set' && /could not be set on the tab/.test(s2.out.m.error.message) && /it was not sent to https:\/\/listed\.example/.test(s2.out.m.error.message) && s2.log.some((x) => x.k === 'close' && x.tid === 'TP1') && !s2.log.some((x) => x.k === 'nav'),
+  okT(!!s2.out && M.refusalCodeOf(s2.out.m) === 'place_not_set' && /could not be set on the tab/.test(s2.out.m.error.message) && /it was not sent to https:\/\/listed\.example/.test(s2.out.m.error.message) && s2.log.some((x) => x.k === 'close' && x.tid === 'TP1') && !s2.log.some((x) => x.k === 'nav'),
     '⑩ (2) the place NOT set in the bound: the empty tab is closed, the create is refused «place_not_set» with its words (the driver hands them to the tool), the address is never sent', s2.out && s2.out.m);
   const sendsAnyway = MUTP.load('src/server/cdp-mediator.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/server/cdp-mediator.js'), 'utf8'), '        if (!(r && r.placed === true) && pend.split.listed) {\n', '        if (false) {\n', 'src/server/cdp-mediator.js'), 'sends-anyway');
   const r2 = await placeScene(sendsAnyway, { answer: false }, createListed);
-  ok(!!r2.out && !!r2.out.m.result && r2.log.some((x) => x.k === 'nav' && x.url === LISTED), '⑩ (2) RED (sent all the same): the listed site is opened on a tab whose place was NOT set', r2.log);
+  okT(!!r2.out && !!r2.out.m.result && r2.log.some((x) => x.k === 'nav' && x.url === LISTED), '⑩ (2) RED (sent all the same): the listed site is opened on a tab whose place was NOT set', r2.log);
   // (3) r11597 M2: AN UNLISTED ADDRESS WAITS TOO (a site's own redirect can land it on a listed site): born EMPTY, placed, then sent
   const s3 = await placeScene(MED, {}, (call) => call('Target.createTarget', { url: OTHER }));
   const c3 = firstSeen(s3, 'Target.createTarget');
-  ok(!!c3 && c3.params.url === 'about:blank' && s3.log.some((x) => x.k === 'ask') && s3.log.some((x) => x.k === 'nav' && x.url === OTHER) && !!s3.out && !!s3.out.m.result && s3.out.at >= logAt(s3, 'nav'),
+  okT(!!c3 && c3.params.url === 'about:blank' && s3.log.some((x) => x.k === 'ask') && s3.log.some((x) => x.k === 'nav' && x.url === OTHER) && !!s3.out && !!s3.out.m.result && s3.out.at >= logAt(s3, 'nav'),
     '⑩ (3) r11597 M2: a create to an UNLISTED site is born EMPTY too and waits the one wait (a few ms), then its address, then its answer', { url: c3 && c3.params.url, log: s3.log });
   const s3b = await placeScene(MED, { answer: false }, (call) => call('Target.createTarget', { url: OTHER }));
-  ok(!!s3b.out && !!s3b.out.m.result && !s3b.out.m.error && s3b.log.some((x) => x.k === 'nav' && x.url === OTHER) && !s3b.log.some((x) => x.k === 'close'),
+  okT(!!s3b.out && !!s3b.out.m.result && !s3b.out.m.error && s3b.log.some((x) => x.k === 'nav' && x.url === OTHER) && !s3b.log.some((x) => x.k === 'close'),
     '⑩ (3b) r11597 M2: an UNLISTED address whose place was not set in the bound is SENT and said — never refused', s3b.log);
   // (4) THE SECOND ROAD — THE TWO-STEP RACE: an EMPTY create (as written), the attach, then at once a navigate to a listed site: the
   // navigate reaches the tab only after its place; a call that runs the page's script on that tab the same; an iframe is never held
@@ -1530,13 +1531,13 @@ console.log('— ⑩ B-f1b5 the place gate: a listed site\'s address reaches a t
   };
   const s4 = await placeScene(MED, {}, twoStep);
   const n4 = firstSeen(s4, 'Page.navigate');
-  ok(!!n4 && !!s4.out.sid && n4.sessionId === s4.out.sid && logAt(s4, 'ask') !== undefined && n4.at >= logAt(s4, 'answer') && !!s4.out.nav && !!s4.out.nav.m.result,
+  okT(!!n4 && !!s4.out.sid && n4.sessionId === s4.out.sid && logAt(s4, 'ask') !== undefined && n4.at >= logAt(s4, 'answer') && !!s4.out.nav && !!s4.out.nav.m.result,
     `⑩ (4) THE TWO-STEP RACE: an empty create forwarded as written, then a navigate to a LISTED site at once — it reaches the tab only after the place is set on it (asked ${logAt(s4, 'ask') - s4.seen[0].at} ms in, answered before the navigate went up)`, { seen: s4.seen.map((x) => [x.method, x.at]), log: s4.log });
   const noWait = MUTP.load('src/server/cdp-mediator.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/server/cdp-mediator.js'), 'utf8'), '      if (!checkTid || !doc || gate.placedNow(g.profileId, checkTid)) return later(forwardNow);', '      return later(forwardNow);', 'src/server/cdp-mediator.js'), 'no-wait');
   const r4 = await placeScene(noWait, {}, twoStep);
-  ok(!!firstSeen(r4, 'Page.navigate') && r4.log.length === 0, '⑩ (4) RED (the create judged alone): the navigate to the listed site goes up at once, the place never asked — the same race in two steps', r4.log);
+  okT(!!firstSeen(r4, 'Page.navigate') && r4.log.length === 0, '⑩ (4) RED (the create judged alone): the navigate to the listed site goes up at once, the place never asked — the same race in two steps', r4.log);
   const s5 = await placeScene(MED, { answer: false }, twoStep);
-  ok(!firstSeen(s5, 'Page.navigate') && !!s5.out.nav && M.refusalCodeOf(s5.out.nav.m) === 'place_not_set', '⑩ (5) the second road NOT placed in the bound: the navigate is refused «place_not_set» and never reaches the tab', s5.out.nav && s5.out.nav.m);
+  okT(!firstSeen(s5, 'Page.navigate') && !!s5.out.nav && M.refusalCodeOf(s5.out.nav.m) === 'place_not_set', '⑩ (5) the second road NOT placed in the bound: the navigate is refused «place_not_set» and never reaches the tab', s5.out.nav && s5.out.nav.m);
   const s6 = await placeScene(MED, {}, async (call) => {
     const c = await call('Target.createTarget', { url: 'about:blank' }); const tid = c.m.result.targetId;
     const a = await call('Target.attachToTarget', { targetId: tid, flatten: true });
@@ -1545,7 +1546,7 @@ console.log('— ⑩ B-f1b5 the place gate: a listed site\'s address reaches a t
     return { ev, again };
   });
   const e6 = s6.seen.filter((x) => x.method === 'Runtime.evaluate');
-  ok(e6.length === 2 && e6[0].at >= logAt(s6, 'answer') && s6.log.filter((x) => x.k === 'ask').length === 1, '⑩ (6) a call that runs the page\'s script on a tab NOT YET PLACED waits the same place (asked once); once placed, the next runs at once', { asks: s6.log.filter((x) => x.k === 'ask').length });
+  okT(e6.length === 2 && e6[0].at >= logAt(s6, 'answer') && s6.log.filter((x) => x.k === 'ask').length === 1, '⑩ (6) a call that runs the page\'s script on a tab NOT YET PLACED waits the same place (asked once); once placed, the next runs at once', { asks: s6.log.filter((x) => x.k === 'ask').length });
   const childScene = (childType) => placeScene(MED, { placed: ['TP1'] }, async (call) => {
     const c = await call('Target.createTarget', { url: 'about:blank' });
     await call('Target.attachToTarget', { targetId: c.m.result.targetId, flatten: true });
@@ -1554,16 +1555,20 @@ console.log('— ⑩ B-f1b5 the place gate: a listed site\'s address reaches a t
   }, { childType });
   const s7 = await childScene('iframe'), c7 = await childScene('page');
   const up7 = firstSeen(s7, 'Runtime.evaluate', (x) => x.sessionId === 'S-CH1'), upc7 = firstSeen(c7, 'Runtime.evaluate', (x) => x.sessionId === 'S-CH1');
-  ok(!!up7 && !s7.log.some((x) => x.tid === 'CH1') && !!upc7 && c7.log.some((x) => x.k === 'ask' && x.tid === 'CH1') && upc7.at >= logAt(c7, 'answer'),
+  okT(!!up7 && !s7.log.some((x) => x.tid === 'CH1') && !!upc7 && c7.log.some((x) => x.k === 'ask' && x.tid === 'CH1') && upc7.at >= logAt(c7, 'answer'),
     '⑩ (7) an IFRAME (a target the hold never places) is never held — its script call reaches it at once; CONTROL: the same child typed a page IS held until its place (so the session was read, and the type alone decides)', { iframe: s7.log, page: c7.log });
   // (8) r11597 S1: the hub's own navigate of the placed tab FAILS — the create is answered BY NAME, the empty tab closed, never a tab id
   const s8 = await placeScene(MED, { navOk: false }, createListed);
-  ok(!!s8.out && M.refusalCodeOf(s8.out.m) === 'address_not_sent' && /could not send it to https:\/\/listed\.example/.test(s8.out.m.error.message) && s8.log.some((x) => x.k === 'close' && x.tid === 'TP1') && !(s8.out.m.result && s8.out.m.result.targetId),
+  okT(!!s8.out && M.refusalCodeOf(s8.out.m) === 'address_not_sent' && /could not send it to https:\/\/listed\.example/.test(s8.out.m.error.message) && s8.log.some((x) => x.k === 'close' && x.tid === 'TP1') && !(s8.out.m.result && s8.out.m.result.targetId),
     '⑩ (8) r11597 S1: the placed tab could not be sent to its address — the create answered «address_not_sent» by name, the empty tab closed; no tab id claims an open that did not happen', s8.out && s8.out.m);
-  // (9) r11597 S2: a create CARRIED INSIDE another call is never split — refused in its own words (the plain call is the way), never sent
-  const s9 = await placeScene(MED, {}, async (call) => { const c = await call('Target.createTarget', { url: 'about:blank' }); return call('Target.sendMessageToTarget', { targetId: c.m.result.targetId, message: JSON.stringify({ id: 7, method: 'Target.createTarget', params: { url: LISTED } }) }); }, {}, { mode: M.SCOPE_MODE });
-  ok(!!s9.out && M.refusalCodeOf(s9.out.m) === 'place_not_set' && /send Target\.createTarget as a plain call/.test(s9.out.m.error.message) && !/ask again/i.test(s9.out.m.error.message) && !firstSeen(s9, 'Target.sendMessageToTarget'),
-    '⑩ (9) r11597 S2: a create carried inside Target.sendMessageToTarget is refused in words true for it (never split; the plain call is the way) and never sent', s9.out && s9.out.m);
+  // (9) r11597 S2, as the road is (主开发 r11640): a create CARRIED INSIDE Target.sendMessageToTarget never reaches the place gate — the
+  // WHOLE-PROFILE LAW (src/cdp-census.js, its sendMessageToTarget row; judge and judgeScope alike) refuses the wrapped call by its own name
+  // first, in words true for it (the call inside is never judged; the plain call on its own session is the way), and it is never sent
+  const wrapped9 = (mode) => placeScene(MED, {}, async (call) => { const c = await call('Target.createTarget', { url: 'about:blank' }); return call('Target.sendMessageToTarget', { targetId: c.m.result.targetId, message: JSON.stringify({ id: 7, method: 'Target.createTarget', params: { url: LISTED } }) }); }, {}, mode ? { mode } : {});
+  const s9m = await wrapped9(null), s9s = await wrapped9(M.SCOPE_MODE);
+  const saw9 = (x) => ({ code: x.out ? M.refusalCodeOf(x.out.m) : null, words: x.out && x.out.m.error ? String(x.out.m.error.message).slice(0, 300) : null, sent: !!firstSeen(x, 'Target.sendMessageToTarget'), asks: x.log.length });
+  const law9 = (x) => { const w = saw9(x); return w.code === 'method_refused' && /never judges/.test(w.words || '') && /attach with `flatten: true` and send the call on that session/.test(w.words || '') && !/ask again/i.test(w.words || '') && !w.sent && w.asks === 0; };
+  okT(law9(s9m) && law9(s9s), '⑩ (9) r11597 S2 (as the road is, r11640): a create carried inside Target.sendMessageToTarget is refused by the WHOLE-PROFILE LAW first, on the mediated road and the scope road, in its own words (the call inside is never judged; the plain call is the way), never sent, no wait asked', { mediated: saw9(s9m), scope: saw9(s9s) });
   for (const r of copiesCensus(MUTP.files, MUTP.dir, REPO, { minCopies: 3 })) ok(verdictOf(r.pass), '⑩ tree ' + r.name + (r.pass ? '' : ' — ' + r.detail));
 }
 
