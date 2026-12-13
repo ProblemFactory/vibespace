@@ -1087,14 +1087,14 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   const HUB_ONLY = /^s\d+(?:\.\d+)?$/;   // a card minted outside any record (src/message-window.js _nextId's s-fallback): no transcript record
   /** a card id's record part — `<prefix>:<recordKey>[.n]` without its prefix (a live card's is the hub session's, a jump read's «gap») */
   const cardKeyOf = (id) => { const s = String(id == null ? '' : id), i = s.indexOf(':'); return i < 0 ? '' : s.slice(i + 1); };
-  async function searchPage(ref, fp, q, { before = null, prefix = 'gap', gap = null, signal = null, asker = null } = {}) {
+  async function searchPage(ref, fp, q, { before = null, prefix = 'gap', gap = null, signal = null, asker = null, lineOwn = false } = {}) {
     const r = norm(ref), query = String(q == null ? '' : q);
     if (r.host || !fp) return oldWayPage(ref, fp, query, gap);
     const x = await require('./adapters/codex.js').transcriptSearchAsync(fp, r.backend || 'claude', query, { before: Number.isFinite(before) ? before : null, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow(), signal, ...(typeof asker === 'string' && asker ? { asker } : {}) });   // r9484 (b): one ask an asker and a file
     if (x && x.superseded) return { superseded: true };   // a newer ask of this conversation took its place: dropped, never queued
     if (!x || x.stopped) return { stopped: true };        // the asker hung up
     const page = { hits: Array.isArray(x.hits) ? x.hits : [], covered: Array.isArray(x.covered) ? x.covered : null, notSearched: Array.isArray(x.notSearched) ? x.notSearched : [], more: !!x.more, before: x.more && Number.isFinite(x.before) ? x.before : null };
-    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before) });
+    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), lineOwn });
     return page;
   }
   /** THE WINDOW THE HUB HOLDS, joined to one page (above). Read only when the page reaches it (its span past the resident's first line),
@@ -1106,7 +1106,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  placed by its line (else the anchor rule below), with its index; a card whose record part a disk hit of this page carries is skipped
    *  (never counted twice; a later page's copy the page keeps once, by its id). The streaming reply, whose record is not a whole line yet,
    *  is found so. */
-  async function joinResident(ref, page, q, { gap = null, first = true } = {}) {
+  async function joinResident(ref, page, q, { gap = null, first = true, lineOwn = false } = {}) {
     const lo = gap && Number.isFinite(gap.tailStartLine) ? gap.tailStartLine : 0;   // the resident's first line (the whole file: no gap)
     const span = page.covered;
     if (span && !(span[1] > lo)) return;   // this page lies wholly below what the hub holds
@@ -1117,7 +1117,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (!mm || !Array.isArray(mm.messages) || v.notLoaded) { page.notSearched.push({ from: null, to: null, why: 'hub-cards' }); return; }
     const list = mm.messages, at = new Map(), lineOf = new Map();
     for (let i = 0; i < list.length; i++) { const k = cardKeyOf(list[i] && list[i].id); if (k && !at.has(k)) at.set(k, i); }
-    for (const h of page.hits) { const k = cardKeyOf(h.id), i = at.get(k); if (i !== undefined) h.index = i; if (k) lineOf.set(k, h.line); }
+    for (const h of page.hits) { const k = cardKeyOf(h.id), i = at.get(k); if (i !== undefined) { h.index = i; if (lineOwn) h.lineOwn = true; } if (k) lineOf.set(k, h.line); }   // E7 step four unit C (r11659): a disk hit's line is its own record's
     const N = q.toLowerCase(), CT = require('./card-search-text.js');
     const seam = first && N ? { top: span ? span[1] : -Infinity, form: CT.formOf(mm) } : null;   // r9484 (c): the first page only (above)
     let anchor = null;
@@ -1130,7 +1130,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
         let st = '';
         try { st = String(CT.cardSearchText(m, seam.form) || ''); } catch { st = ''; }
         const sp = st.toLowerCase().indexOf(N);
-        if (sp >= 0) page.hits.push({ id: m.id, line: src != null ? src : anchor == null ? lo : anchor, ts: Number(m.ts) || 0, role: m.role || null, preview: CT.previewAt(st, sp, N.length, 160), index: i });
+        if (sp >= 0) page.hits.push({ id: m.id, line: src != null ? src : anchor == null ? lo : anchor, ts: Number(m.ts) || 0, role: m.role || null, preview: CT.previewAt(st, sp, N.length, 160), index: i, ...(lineOwn && src != null ? { lineOwn: true } : {}) });   // unit C: own only when the card holds its line (else a neighbour's anchor)
         continue;
       }
       let text = '';

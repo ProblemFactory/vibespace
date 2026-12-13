@@ -174,7 +174,7 @@ function setup(ctx) {
       // two windows or devices of one person searching one conversation never end each other's search. Any other shape is ignored
       const asker = typeof req.query.asker === 'string' && /^[0-9a-f]{8,32}$/.test(req.query.asker) ? req.query.asker : null;
       let page;
-      try { page = await transcripts.searchPage(ref, fp, String(req.query.search), { before: req.query.before !== undefined && Number.isInteger(b) && b >= 0 ? b : null, prefix: seam.prefix, gap, signal: ac.signal, asker }); }
+      try { page = await transcripts.searchPage(ref, fp, String(req.query.search), { before: req.query.before !== undefined && Number.isInteger(b) && b >= 0 ? b : null, prefix: seam.prefix, gap, signal: ac.signal, asker, lineOwn: createTranscriptService.rangeCardsOn(serverSetting) }); }
       catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); return res.status(code ? 503 : 502).json({ error: code || 'search-failed', code: code || 'search-failed' }); }   // a cause by its code word, never «no match»
       if (page && page.stopped) return res.end();   // nobody to answer
       return res.json(gap && gap.file && page && Array.isArray(page.hits) ? { ...page, file: gap.file } : page);   // E5: never the query (ruling (5)); 主开发 r10742 (2): the page names the file it was read from (its mark)
@@ -258,6 +258,20 @@ function setup(ctx) {
   // (never block the event loop: no sync fs against a home that may be NFS).
   // The 10s per-root cache stays: the walk is not free even in the worker.
   const _subagentCache = new Map(); // rootThreadId → { at, list }
+  // E7 STEP FOUR UNIT C (主开发 r11659): THE AT-NEED PLACING's DOOR — a page's press asks the lines of held cards that have none (≤ 16, the
+  // pressed one first): a WRITE (it places, may re-key, broadcasts the lines op), so a POST, a page of this hub only (no bearer, the strict
+  // page verdict), bounded in card-lines askAtNeed. → {lines: {<asked id>: {id, line}}, said} ⇒ kb-api «THE AT-NEED PLACING's DOOR»
+  router.post('/api/session-card-lines', async (req, res) => {
+    const why = require('../write-origin.js').ownerPageWhy(req);
+    if (why) return res.status(403).json({ error: 'page-only', why });
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const live = typeof b.sessionId === 'string' && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(b.sessionId) : null;
+    if (!live) return res.json({ lines: {}, said: 'no-session' });
+    let r = null;
+    try { r = await require('../server/card-lines.js').askAtNeed(live, b.ids); } catch { r = { lines: {}, said: 'not-read' }; }
+    res.json({ lines: (r && r.lines) || {}, said: (r && r.said) || null });
+  });
+
   router.get('/api/subagents', async (req, res) => {
     const backend = String(req.query.backend || 'claude');
     const threadId = String(req.query.threadId || '');

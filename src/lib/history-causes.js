@@ -67,6 +67,25 @@ export function holdNames(held, m) {
   return held;
 }
 
+/** E7 STEP FOUR UNIT C (主开发 r11659): THE ROAD OF A HELD CARD's JUMP (PURE). `held`: the hub holds the card (a window index); `lineOwn`
+ *  and `line`: its OWN file line is known; `open`: this view's road by line is open (its attach's historyAt, history.rangeCards on);
+ *  `asked`: the at-need door was asked on this press already. → 'at' (主开发 r11663: the at road's older page ending past its OWN line, then
+ *  the card by id — a slab read never draws a line the hub holds) | 'ask' (ask the door once) | 'index' (the index road: exact for a held
+ *  card — no longer the first road where the switch is on, and the fallback there) | 'line' (a card the hub does not hold, by line as
+ *  today). With the road closed, every held card keeps today's index road */
+export function heldRoad({ held = false, lineOwn = false, line = null, open = false, asked = false } = {}) {
+  if (!held) return 'line';
+  if (!open) return 'index';
+  if (lineOwn && Number.isInteger(line)) return 'at';
+  return asked ? 'index' : 'ask';
+}
+/** the at-need ask's ids: the pressed card FIRST, then the other held cards with no line of their own that the same surface shows (≤ 16) */
+export function askIdsOf(first, others = []) {
+  const out = [];
+  for (const id of [first, ...(Array.isArray(others) ? others : [])]) if (typeof id === 'string' && id && !out.includes(id) && out.length < 16) out.push(id);
+  return out;
+}
+
 const UUID_SHAPE = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;   // src/history-at.js's own shape
 /** E7 STEP FOUR UNIT B (主开发 r11222 (1)): ONE CARD, TWO NAMES. A typed message is keyed by its own bytes' hash (`<prefix>:h:…`) until its
  *  re-key gives it its record's key (`<prefix>:u:<uuid>`, the id a full load and E4's range cards give it); the card carries that record's
