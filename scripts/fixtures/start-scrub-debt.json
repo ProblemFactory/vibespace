@@ -7,7 +7,6 @@
  },
  "rows": {
   "bl-ci": {
-   "scripts/test-artifacts-handover-ui.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-channel-threads-ui.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-channel-window-render.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-channels-aggregate-ui.mjs": {"hub": 1, "chrome": 1},
@@ -27,25 +26,20 @@
    "scripts/test-doc-window.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-feed-miss-ui.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-feedback-ui.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-fit-390-chrome.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-foryou-honest-chrome.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-global-search-ui.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-group-report-card.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-https-hub-chrome.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-integrations-ui.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-layout-placeholder-ui.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-may-use-chrome.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-mobile-back-chrome.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-mobile-gaps.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-mobile-select.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-opencode-plugin.mjs": {"hub": 2, "chrome": 1},
-   "scripts/test-path-field-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-phone-composer-chrome.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-phone-desktop-sync.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-phone-refusal-wrap-chrome.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-phone-resume-keeps-layout-ui.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-plugin-consent-chrome.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-raw-filename-chrome.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-readings-attribution.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-reconnect-storm.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-refresh-note-chrome.mjs": {"hub": 1, "chrome": 1},
@@ -63,16 +57,24 @@
    "scripts/test-stage-preview.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-tab-close-confirm-ui.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-title-chips-ui.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-toast-pass-through.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-toolbar-fold-ui.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-usage-reads-off-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-vendor-bypass-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-voice-chrome.mjs": {"hub": 0, "chrome": 1}
+   "scripts/test-toolbar-fold-ui.mjs": {"hub": 1, "chrome": 1}
   },
   "bl-tests-a": {},
   "lg-vault-file": {},
   "bl-jobs": {},
   "card-door-in-chat": {},
-  "bl-vault": {}
+  "bl-vault": {},
+  "bl-windows": {
+   "scripts/test-artifacts-handover-ui.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-fit-390-chrome.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-may-use-chrome.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-path-field-chrome.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-phone-composer-chrome.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-raw-filename-chrome.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-toast-pass-through.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-usage-reads-off-chrome.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-vendor-bypass-chrome.mjs": {"hub": 0, "chrome": 1},
+   "scripts/test-voice-chrome.mjs": {"hub": 0, "chrome": 1}
+  }
  }
 }
