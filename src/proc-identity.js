@@ -34,7 +34,11 @@ const i18nKey = (k) => k; // the extraction marker scripts/i18n-extract.mjs read
 const PROC_ROOT = '/proc';
 const UNPROVABLE = 'a process this build cannot prove is ours — restart it to re-record';
 
-const rootOf = (opts) => (opts && opts.procRoot) || PROC_ROOT;
+// B-8e39 (主开发 r11620 (3)): a SUITE's stand-in process root for every read of this module that names none (setProcRoot: a machine with
+// no /proc on a Linux box — the judge and every reader of a job's run take it, their lines unchanged); null in a hub
+let _procRootSeam = null;
+const rootOf = (opts) => (opts && opts.procRoot) || _procRootSeam || PROC_ROOT;
+function setProcRoot(dir) { _procRootSeam = dir || null; }
 const pidOk = (pid) => Number.isInteger(Number(pid)) && Number(pid) > 1;
 
 /** The fields after comm (rest[0] = state, field 3; rest[19] = starttime, field 22), or null. */
@@ -87,6 +91,32 @@ function psOf(pid, opts, ownEnv) {   // ownEnv: read the release's way (this rea
   if (!out) return { ran: true, state: null, lstart: null };
   const sp = out.indexOf(' ');
   return { ran: true, state: out.slice(0, sp), lstart: out.slice(sp + 1).trim().replace(/\s+/g, ' ') };
+}
+/** B-8e39 (主开发 r11620 (3) / r11752 M1): CAN THIS MACHINE SAY WHEN A PROCESS STARTED? — the hub's ONE probe, kept for its boot. A procfs
+ *  answers at once, with no exec (the Linux road: nothing changes there) → { ok: true, how: 'proc' }, else null (the probe is owed). */
+function startReadableNow(opts) { return hasProc(opts) ? { ok: true, how: 'proc' } : null; }
+const START_PROBE_MS = 3000;
+/** …and where there is no procfs, the listing B-0bd4 U1 recorded for that road (`ps -o stat= -o lstart=` of the hub's OWN pid, in the C
+ *  locale and UTC) read by a CHILD with a bound — never a synchronous exec on the loop. A listing that fails, answers nothing or hangs
+ *  past its bound is «not read»: asked twice more, 10 ms apart, then { ok: false } (the start text cannot be read here) */
+function startReadable(opts = {}) {
+  const now0 = startReadableNow(opts);
+  if (now0) return Promise.resolve(now0);
+  const bound = Number(opts.probeMs) > 0 ? Number(opts.probeMs) : START_PROBE_MS;
+  const once = () => new Promise((res) => {
+    try {
+      execFile('ps', ['-o', 'stat=', '-o', 'lstart=', '-p', String(process.pid)], { encoding: 'utf8', timeout: bound, env: psBirthEnv() }, (err, stdout) => {
+        const out = String(stdout || '').trim(), sp = out.indexOf(' ');
+        if (!err && sp > 0 && out.slice(sp + 1).trim()) res({ ok: true, how: 'ps' });
+        else res({ ok: false, how: 'ps', why: err ? (err.killed ? 'no answer within its bound' : String(err.code || 'it failed')) : 'it answered nothing' });
+      });
+    } catch (e) { res({ ok: false, how: 'ps', why: String((e && e.code) || 'it could not start') }); }
+  });
+  return (async () => {
+    let last = null;
+    for (let i = 0; i < 3; i++) { last = await once(); if (last.ok) return last; if (i < 2) await new Promise((r) => setTimeout(r, 10)); }
+    return last;
+  })();
 }
 
 // B-0bd4 U0 (主开发 r6722 / r6725 — the coordinator's reading on a real Windows build 26300: no wmic; Get-Process answers a process's
@@ -849,7 +879,7 @@ function hubShapedIn(pid, checkout, popts) {
 module.exports = { hubShapedIn,
   childTreeOf, keptByChain, hubChain, treeOf, endTree, treeLine, treeNotice, TREE_NOTICE, keepOut, keptOut,
   PROC_ROOT, UNPROVABLE, WITHHELD_KEY, LEGACY_LINE,
-  hasProc, bootIdOf, starttimeOf, stateOf, pgidOf, ppidOf, statOf, statRest, envOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, sparedOf, clearPoll, reportOnce, startToken,
+  hasProc, startReadableNow, startReadable, START_PROBE_MS, setProcRoot, bootIdOf, starttimeOf, stateOf, pgidOf, ppidOf, statOf, statRest, envOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, sparedOf, clearPoll, reportOnce, startToken,
   bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, sshTerminateScript, withheldWords, noBirthWords, notReadWords, differsWords, secondStepWords, killAnswerOutcome, legacyOnce,
   wallStartOf, birthReading, winBirthOf, birthToken, WIN_BIRTH_MS, powershellPath, startTokenOf, birthOf, psBirthEnv,
   _resetReported: () => { _reported.clear(); _legacySaid.clear(); },

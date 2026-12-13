@@ -186,6 +186,16 @@ const WRAPPER_PROTO = 3;
 const JOB_START_ANSWER_MS = 15000;
 // B-574d family (4) (主开发 r11620): a start's answer bound where the writer names no deadline (a suite's stand-in) — a pod's third of its grace
 const START_BOUND_MS = 10000;
+// B-8e39 (主开发 r11620 (3) / r11752): WHERE THIS MACHINE CANNOT SAY WHEN A PROCESS STARTED (no /proc, and the listing B-0bd4 U1
+// recorded for that road answers nothing) a job's start is refused BY NAME, no run made — every run would read ended at its first tick
+// and no stop could name its process. A person's words (M4: what is missing, what to do; never an internal name) — the panel words
+// its code (no-identity) in the reader's language
+const NO_IDENTITY_WORDS = 'not started: this machine does not tell VibeSpace when a program started, and without that VibeSpace could not stop this job safely — nothing was started. Run the job on a machine that tells it (any Linux machine does)';
+const IDENTITY_WAIT_WORDS = 'waiting: VibeSpace is still checking that this machine tells it when a program started — the job starts once it has';
+// B-8e39 (r11763 (2); ALSO CURED): A WAIT's SENTENCE BY WHAT IT WAITS FOR — the agent's (the snapshot's waitWords, a press's `after`).
+// VJ.waitWords knows the vault's two alone: a job waiting for its storage (or for the identity) was told to unlock the vault
+const STORAGE_WAIT_WORDS = 'the job waits for its folder\'s storage (a wait, never a failure) and starts by itself once the storage is back';
+const waitWordsOf = (why) => (why === 'identity' ? IDENTITY_WAIT_WORDS : why === 'storage' ? STORAGE_WAIT_WORDS : VJ.waitWords(why));
 const START_REPLY_KEYS = ['ok', 'pending', 'code', 'words', 'state', 'waitFor', 'after', 'vaultWait'];   // the start part of a reply (_startReply's keys)
 const boundWords = (ms) => (ms >= 1000 ? `${Math.round(ms / 1000)} s` : `${ms} ms`);   // a bound in a person's words (a suite's placed one is under a second)
 const START_LOOK_MS = 60000;
@@ -394,6 +404,7 @@ class JobManager {
   _copies() { return this.__copies || (this.__copies = HOLD.copiesOf({ file: this.file, prefix: path.basename(asideOf(this.file)).replace(/\d+$/, ''), log: (m) => { try { this.d.log(m); } catch { } } })); }
   init({ lockRead = null } = {}) {   // lockRead: the lock hold's lift (B-f276 s1126) — its answer, never a second read on the loop
     try {
+      this._identityAnswer();   // B-8e39 (r11752 M1): the probe starts with the boot (on a procfs: answered at once, no exec)
       // B-574d's jobs slice, its last debt site (主开发 r10912): the job-logs folder is made OFF THE LOOP — nothing waits on it (a start
       // makes its own run folder, and says so to its person when it cannot); a folder that cannot be made is said once
       fs.promises.mkdir(this.logsDir, { recursive: true }).catch((e) => { try { this.d.log(`[jobs] the job-logs folder could not be made (${(e && e.code) || e}) — each start makes its own run folder and says so if it cannot`); } catch { } });
@@ -4341,7 +4352,7 @@ class JobManager {
     const again = job.state === 'waiting' && job.waitFor === why;
     job.state = 'waiting'; job.waitFor = why; job.proc = null;
     if (why === 'vault' && door) { door.blocked(this.labelOf(job));   /* B-627b: the job's label — the door's line says «Background job “<label>” waits to start» */ if (!again && typeof door.waited === 'function') door.waited(job, why); }   // stage L3's F3: the wait's ONE audit line — at its start, never a sweep
-    this._touch(job, again ? undefined : { what: words || VJ.waitWords(why) });   // r7317 (5): a storage wait says the door's own sentence
+    this._touch(job, again ? undefined : { what: words || waitWordsOf(why) });   // r7317 (5): a storage wait says the door's own sentence
     this._save();
   }
   /** the frame to the wrapper's fd 3 — written, ended, zeroed (on its write, an error or the close). ONE use line per value,
@@ -4362,7 +4373,7 @@ class JobManager {
   }
   /** round 2 — A WAIT IS ANSWERED AS ONE: a start that ended `waiting` says what it waits for (the hub's words: the door that
    *  exists NOW), never «started» nor another start's reason */
-  _waitAnswer(job) { return { ok: true, state: 'waiting', waitFor: job.waitFor || null, after: VJ.waitWords(job.waitFor) }; }
+  _waitAnswer(job) { return { ok: true, state: 'waiting', waitFor: job.waitFor || null, after: waitWordsOf(job.waitFor) }; }
   /** 主开发 r10129 (MUST A): THE ONE ANSWER OF A START — made from the job as it stands after the act, never by hand at a return of
    *  start, restart or create (test-jobs-triage's census reads the three: no answer built there): its last run WAITING FOR THE DISK
    *  (pending, its code and words — the person, the agent, the command and the panel read the code); a wait for its values or its
@@ -4393,6 +4404,9 @@ class JobManager {
   _spawn(job, trigger, { caller = null, fire = false } = {}) {
     const vet = M.vetSpec(job);
     if (!vet.ok) { this._refuseRun(job, vet, trigger); throw new Error(vet.error); }
+    // B-8e39 (r11752): A START THE HUB CAN PROVE — refused by name where no process start can be read here (no run made); the probe's
+    // answer is the boot's, read once (M1): only a start made while it is still out waits on it (said; asked again at its answer)
+    if (this._identityGate(job, trigger) === false) return;
     // 主开发 r7317 (5): THE START DOOR — a run whose folder's storage is down, parked, being connected or behind the locked vault never
     // starts (src/server/cwd-wait.js askNow: no probe on this synchronous road): a timer's fire is skipped and said, a person's press is
     // refused at once, any other start WAITS for the storage's back — BEFORE the budget, the vault and any count (a skipped fire of a job
@@ -4483,6 +4497,40 @@ class JobManager {
     if (held) this._atBound(job, run, `the storage still holds ${path.basename(held.file)}'s write (${Math.round((now() - this._intentHeld.at) / 1000)} s since a start waited behind it)`);
     this._ride(this.file, 'the run\'s intent', () => { run._recordLanded = true; if (run.cancelled || !this._specLive(job, run)) return; this._specStore(job, run, specPath, specBytes); specBytes = null; this._ride(specPath, 'its spec', landed); });
     this._save();
+  }
+  /** B-8e39 (主开发 r11752 M1): CAN THIS MACHINE SAY WHEN A PROCESS STARTED — answered at once on a procfs (no exec: the Linux road
+   *  unchanged); else by ONE bounded child (PI.startReadable), started at the boot or by the first start that needs it, its answer kept
+   *  for the engine's life; null while it is out */
+  _identityAnswer() {
+    if (this._idAnswer) return this._idAnswer;
+    const now0 = PI.startReadableNow();
+    if (now0) return (this._idAnswer = now0);
+    if (!this._idProbe) {
+      this._idProbe = PI.startReadable({ probeMs: this.d.identityProbeMs }).then((a) => a, () => ({ ok: false, how: 'ps', why: 'it could not start' })).then((a) => {
+        this._idAnswer = a;
+        if (!a.ok) this.d.log(`[jobs] this machine gives the hub no process start to read (no /proc; ps -o lstart= of its own pid: ${a.why || 'nothing'}) — every job's start is refused by name (B-8e39)`);
+        this._identityRead();
+      });
+    }
+    return null;
+  }
+  /** THE GATE of one start: null (it may start) | false (the probe is out: it WAITS, said) | throws (refused by name, no run made) */
+  _identityGate(job, trigger) {
+    const a = this._identityAnswer();
+    if (a && a.ok) return null;
+    if (!a) { this._waitFor(job, 'identity', null, IDENTITY_WAIT_WORDS); return false; }
+    this._refuseRun(job, { error: NO_IDENTITY_WORDS, code: 'no-identity' }, trigger);
+    throw Object.assign(new Error(NO_IDENTITY_WORDS), { code: 'no-identity' });
+  }
+  /** the probe answered: every start that waited on it is asked again — through _startAfter, as the storage's back asks (refused there
+   *  by name when the answer is no) */
+  _identityRead() {
+    if (this.readOnly || !this.ready) return;
+    for (const job of this.jobs.values()) {
+      if (job.state !== 'waiting' || job.waitFor !== 'identity') continue;
+      if (!this._waitLive(job)) { this._settleWait(job, 'its schedule was stopped or removed while it waited'); continue; }
+      try { this._startAfter(job, 'identity-read', () => this._waitLive(job)); } catch (e) { this.d.log(`[jobs] identity-read start of ${job.id} refused:`, e.message); }
+    }
   }
   /** the store the writer has IN FLIGHT, by its FILE (test-record-clear-census follows a `.name` into a sentence) — the «same write» test */
   _flying() { try { const W = this._writer(); const x = (W && typeof W.stats === 'function' ? W.stats() : []).find((r) => r.inflight); return x ? { file: x.file, writes: x.writes } : null; } catch { return null; } }
@@ -6719,6 +6767,7 @@ class JobManager {
     if (job.kind !== 'cron') {
       try { this._spawn(job, 'manual'); } catch (e) {
         if (e && e.code === 'storage_down') { this.jobs.delete(job.id); this.d.log(`[jobs] create of «${this.labelOf(job)}» refused: ${e.message}`); return { error: e.message, code: e.code, ...(e.storage ? { storage: e.storage } : {}), created: false }; }   // 主开发 r8170 (4): refused by name with its storage — nothing created
+        if (e && e.code === 'no-identity') { this._touch(job); return { error: e.message, code: e.code, job: this.snapshot(job, { author: true }) }; }   // B-8e39: refused by name (its run never made), the job kept with its words
         job.state = 'failed'; this._touch(job); return { error: `spawn failed: ${e.message}`, job: this.snapshot(job, { author: true }) };
       }
     } else { job.nextFireAt = M.nextFire(job.schedule, now(), undefined, null); this._touch(job); } // a fresh schedule: no fire to remember (lane int361)
@@ -7211,7 +7260,7 @@ class JobManager {
       cmd: job.cmd ? { argv: job.cmd.argv, cwd: job.cmd.cwd || null, envKeys: Object.keys(job.cmd.env || {}) } : null,
       ...((b) => (b ? { memoryBudget: { ...b, ...this._askFacts(job, b) } } : {}))(this._budgetFacts()),   // B-b14a: the instance's budget for running jobs — numbers only ({budgetMb, running, usedMb} or {…, unmeasured}); NO field without a limit
       mayRead: M.mayReadOf(job),   // B-3992: the jobs this job's token may READ beside itself (null: only itself)
-      vault: VJ.refsOf(job).map((r) => ({ name: r.name, ref: r.ref })), waitFor: job.state === 'waiting' ? job.waitFor || null : null, waitWords: job.state === 'waiting' ? VJ.waitWords(job.waitFor) : null, // lane vault-job-road: REFERENCES only, never a value
+      vault: VJ.refsOf(job).map((r) => ({ name: r.name, ref: r.ref })), waitFor: job.state === 'waiting' ? job.waitFor || null : null, waitWords: job.state === 'waiting' ? waitWordsOf(job.waitFor) : null, // lane vault-job-road: REFERENCES only, never a value
       // a cron's action TYPE (an enum: 'notify' | 'spawn-task' | null) — the panel words what --notify-user does per kind
       // (lane job-notify-user r2: the snapshot carried no action, so a notify cron read «when each run ends»)
       actionType: (job.action && typeof job.action.type === 'string' && job.action.type) || null,

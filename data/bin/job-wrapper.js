@@ -202,18 +202,36 @@ let stopWordInHand = null;   // the engine's word taken at this stop: its tree r
 let wordTelling = false;   // 主开发 r12630: FROM THE WORD's TAKE TO THE STOP's LAST TELLING (or its refusal) — nothing synchronous to the data disk meanwhile
 const logPath = path.join(ctlDir, 'current.log');
 
-function readStat(pid) {
-  try {
-    const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf-8');
-    return Number(s.slice(s.lastIndexOf(')') + 2).split(' ')[19]); // field 22 (starttime), after comm
-  } catch { return 0; }
+const PROC = '/proc';   // B-8e39: the stamp's process root (one name: a suite's copy points it nowhere, as a machine with no /proc)
+function bootId() { try { return fs.readFileSync(`${PROC}/sys/kernel/random/boot_id`, 'utf-8').trim(); } catch { return ''; } }
+/** B-8e39 (主开发 r11620 (3) / r11752): THE WRAPPER's OWN START, the record every reader of the hub proves its run by. On a procfs: its
+ *  field 22, exactly as before. Where /proc has no such file (a machine with no process file system): the start text B-0bd4 U1
+ *  recorded for that road — `ps -p <own pid> -o lstart=` in the C locale and UTC (the spec's PATH alone), whitespace folded — the very record the hub's judge
+ *  reads there ({ starttime: null, lstart, lform: 'u' }). Read in this process, each ask bounded (M1: a listing that hangs is «not
+ *  read»), asked twice more 10 ms apart; still nothing ⇒ { unread }: the job is NOT started (below), never a run no stop could name.
+ *  Its grain (M2): the text counts whole seconds — a number given again within the same second reads «same» */
+const OWN_START_MS = spec && Number(spec.startReadMs) > 0 ? Number(spec.startReadMs) : 3000;
+function ownStart() {
+  let code = '';
+  try { const s = fs.readFileSync(`${PROC}/${process.pid}/stat`, 'utf-8'); return { starttime: Number(s.slice(s.lastIndexOf(')') + 2).split(' ')[19]) }; } catch (e) { code = (e && e.code) || ''; }
+  if (code !== 'ENOENT' || fs.existsSync(`${PROC}/self`)) return { starttime: 0 };   // a procfs that did not answer: the record as before
+  const env = { PATH: (spec && spec.env && typeof spec.env.PATH === 'string' && spec.env.PATH) || '/usr/bin:/bin', LC_ALL: 'C', LANG: 'C', TZ: 'UTC0' };   // the job's own PATH (never this process's env)
+  for (let i = 0; i < 3; i++) {
+    let r = null; try { r = spawnSync('ps', ['-p', String(process.pid), '-o', 'lstart='], { encoding: 'utf-8', timeout: OWN_START_MS, env, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { r = null; }
+    const t = String((r && r.stdout) || '').trim().replace(/\s+/g, ' ');
+    if (t && !(r && r.error)) return { starttime: null, lstart: t, lform: 'u' };
+    if (i < 2) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); } catch { } }
+  }
+  return { starttime: null, unread: true };
 }
-function bootId() { try { return fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf-8').trim(); } catch { return ''; } }
+const own = ownStart();
+if (own.unread && !refusal) { refusal = 'this machine did not tell when this job\'s wrapper started (no /proc, and ps -o lstart= answered nothing three times) — a job it could never stop by its identity is not started'; refusedAs = 'no_identity'; }
 
 // ── first act: identity stamp (atomic tmp+rename) ──
 const stamp = {
   pid: process.pid,
-  starttime: readStat(process.pid),
+  starttime: own.starttime,
+  ...(own.lstart ? { lstart: own.lstart, lform: own.lform } : {}),
   bootId: bootId(),
   argvHash: crypto.createHash('sha256').update(JSON.stringify(spec ? spec.argv : null)).digest('hex').slice(0, 16),
   startedAt: Date.now(),
@@ -238,7 +256,7 @@ if (refusal) {
   const line = windowEnd ? `[job-wrapper] not started: ${refusal}\n` : `[job-wrapper] refused: ${refusal}\n`;
   try { process.stderr.write(line); } catch { }
   try { fs.appendFileSync(logPath, line); } catch { }
-  writeExit(windowEnd ? { code: 75, signal: null, endedAt: Date.now(), reason: 'update_window', proto: { server: proto, wrapper: PROTO } } : { code: 2, signal: null, endedAt: Date.now(), ...(spec && spec.vault !== undefined ? { refused: refusedAs } : {}) }); // the code only where the hub waits for an ACK (a job without values: its record as before)
+  writeExit(windowEnd ? { code: 75, signal: null, endedAt: Date.now(), reason: 'update_window', proto: { server: proto, wrapper: PROTO } } : { code: 2, signal: null, endedAt: Date.now(), ...((spec && spec.vault !== undefined) || refusedAs === 'no_identity' ? { refused: refusedAs } : {}) }); // the code only where the hub waits for an ACK (a job without values: its record as before)
   process.exit(windowEnd ? 75 : 2);
 }
 

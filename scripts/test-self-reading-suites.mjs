@@ -100,6 +100,7 @@ const SELF_READERS = {
   'test-engine-distribution.mjs': ['anchors'],
   'test-fs-canary.mjs': ['anchors'],
   'test-index-journal.mjs': ['anchors'],
+  'test-job-no-procfs.mjs': ['counts'],   // B-8e39 (r11763 (3)): its seam pin's positive control counts its own setProcRoot calls
   'test-ledger-rebuild.mjs': ['anchors'],
   'test-local-discovery-device.mjs': ['slices'],
   'test-loop-hold-live.mjs': ['counts'],

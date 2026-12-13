@@ -15925,6 +15925,7 @@ export default {
   "This change is in effect, but the window's mode (how the agent sees it) is not on disk yet (the storage is slow or failing). If VibeSpace restarts before it is written, that mode may be lost — look at the window's sharing again then.": "此更改已生效，但窗口的模式（agent 如何看到它）尚未写入磁盘（存储很慢或出错）。如果 VibeSpace 在写入前重启，这个模式可能丢失——届时请再查看窗口的共享。",
   "This change is in effect, but the window's mode (how the agent sees it) and its holder are not on disk yet (the storage is slow or failing). If VibeSpace restarts before they are written, that mode may be lost, and a conversation that held the window before may hold it again (until its next step, if the window is no longer shared with it) — look at the window's sharing again then.": "此更改已生效，但窗口的模式（agent 如何看到它）和占用者尚未写入磁盘（存储很慢或出错）。如果 VibeSpace 在写入前重启，这个模式可能丢失，之前占用这个窗口的对话也可能再次占用它（如果窗口已不再与它共享，则只到它的下一步为止）——届时请再查看窗口的共享。",
   "Not started: its run could not be saved first (the storage is slow or failing) — nothing was started. Start it again once the storage answers.": "未启动：它的运行记录没能先保存（存储很慢或出错）——什么都没有启动。存储恢复后请再启动一次。",
+  "Not started: this machine does not tell VibeSpace when a program started, and without that VibeSpace could not stop this job safely. Nothing was started — run the job on a machine that does (any Linux machine does).": "未启动：这台机器不告诉 VibeSpace 程序是何时启动的，没有这一点 VibeSpace 就无法安全地停止这个任务。什么都没有启动——请在能告诉它的机器上运行这个任务（任何 Linux 机器都可以）。",
   // lane account-reset-door: the reset claim, the reset a reading shows, the pool's causes in a person's words (one per cause)
   "Could not mark it as reset": "没能标记为已重置",
   "Did you reset {name} on Anthropic’s site?": "你已在 Anthropic 官网重置了 {name} 吗？",
@@ -16460,6 +16461,7 @@ export default {
   "after you approved its secret": "在你批准它的密钥之后",
   "after the vault was unlocked": "在保险库解锁之后",
   "after its storage came back": "在它的存储恢复之后",
+  "after VibeSpace could read when programs start here": "在 VibeSpace 能读到这里程序的启动时间之后",
   "created this key": "创建了这把密钥",
   "revoked this key": "吊销了这把密钥",
   "granted this key": "授权了这把密钥",

@@ -15924,6 +15924,7 @@ export default {
   "This change is in effect, but the window's mode (how the agent sees it) is not on disk yet (the storage is slow or failing). If VibeSpace restarts before it is written, that mode may be lost — look at the window's sharing again then.": "この変更は有効になりましたが、ウィンドウのモード（agent からの見え方）はまだディスクに書き込まれていません（ストレージが遅いかエラーです）。書き込まれる前に VibeSpace が再起動すると、そのモードが失われる可能性があります——その時はウィンドウの共有をもう一度確認してください。",
   "This change is in effect, but the window's mode (how the agent sees it) and its holder are not on disk yet (the storage is slow or failing). If VibeSpace restarts before they are written, that mode may be lost, and a conversation that held the window before may hold it again (until its next step, if the window is no longer shared with it) — look at the window's sharing again then.": "この変更は有効になりましたが、ウィンドウのモード（agent からの見え方）と使用者はまだディスクに書き込まれていません（ストレージが遅いかエラーです）。書き込まれる前に VibeSpace が再起動すると、そのモードが失われたり、以前このウィンドウを使用していた会話が再び使用したりする可能性があります（ウィンドウがもうその会話と共有されていなければ、次の操作までです）——その時はウィンドウの共有をもう一度確認してください。",
   "Not started: its run could not be saved first (the storage is slow or failing) — nothing was started. Start it again once the storage answers.": "開始していません：実行の記録を先に保存できませんでした（ストレージが遅いかエラーです）——何も開始していません。ストレージが応答したらもう一度開始してください。",
+  "Not started: this machine does not tell VibeSpace when a program started, and without that VibeSpace could not stop this job safely. Nothing was started — run the job on a machine that does (any Linux machine does).": "開始していません：このマシンはプログラムがいつ起動したかを VibeSpace に伝えないため、VibeSpace はこのジョブを安全に止められません。何も開始していません——それを伝えるマシン（Linux ならどれでも）でジョブを実行してください。",
   // lane account-reset-door: the reset claim, the reset a reading shows, the pool's causes in a person's words (one per cause)
   "Could not mark it as reset": "リセット済みとして記録できませんでした",
   "Did you reset {name} on Anthropic’s site?": "Anthropic のサイトで {name} をリセットしましたか？",
@@ -16459,6 +16460,7 @@ export default {
   "after you approved its secret": "シークレットを承認した後",
   "after the vault was unlocked": "保管庫のロック解除後",
   "after its storage came back": "ストレージが戻った後",
+  "after VibeSpace could read when programs start here": "VibeSpace がここでのプログラムの起動時刻を読めるようになった後",
   "created this key": "この鍵を作成",
   "revoked this key": "この鍵を失効",
   "granted this key": "この鍵を付与",
