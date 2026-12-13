@@ -1856,6 +1856,103 @@ if (raw) raw.ws.close();
 { const B0 = { A: '1', B: '2' }, gained = envGainWords('driver ask', 'planted', 1, B0, { A: '1', B: '2', TMPDIR: '/r/t' }, 'TMPDIR', '/r/t'), first = envGainWords('driver ask', 'planted', 2, B0, { TMPDIR: '/r/t', A: '1', B: '2' }, 'TMPDIR', '/r/t'),
     two = envGainWords('driver ask', 'planted', 3, B0, { A: '1', B: '2', TMPDIR: '/r/t', C: '3' }, 'TMPDIR', '/r/t'), had = envGainWords('driver ask', 'planted', 4, { ...B0, TMPDIR: '/r/s' }, { ...B0, TMPDIR: '/r/t' }, 'TMPDIR', '/r/t');
   ok(gained === '' && /at its start 2 \(planted\) is NOT its env as it was with exactly one name gained \(TMPDIR, at its end\)/.test(first) && !!two && !!had, 'r10233 RED: a world-root ask whose env gains TMPDIR anywhere but its end, gains a second name, or had a TMPDIR already, is red by its kind and its call; exactly one name gained at the end is silent', { gained, first, two, had }); }
+// ═══ ⑫ B-f1b5 (主开发 r11600 N2; lane bl-tests-chrome by a named exception): THE REAL DRIVER MEETS THE SPLIT CREATE, THROUGH THE TOOL ═══
+// On a profile whose planned place lists a site, every tab the REAL driver makes with an address is born EMPTY at the hub's proxy, sent
+// by the hub on its own socket, and answered late (B-f1b5, cdp-mediator placeForward / placeSplitReply). No leg had met that with the
+// real driver. Here: the real keeper (its location hold armed by the profile's own place), the REAL mediator, the real routes and
+// `vibespace-browser`, and a real Chrome on a profile whose proxy is a DEAD loopback port. The keeper hands Chrome ONE proxy argument, the
+// hub's own forwarder (src/server/egress-proxy.js) with the profile's proxy behind it, and no bypass list: the loopback page loads by
+// Chrome's own implicit rule for loopback, and every other request goes to the forwarder, which dials only the profile's proxy (a dead
+// port here) and answers its failure with a 502, never a direct connection — so nothing leaves the machine. `tab new` to a LISTED and to an UNLISTED address, on a MEDIATED profile and on a SHARED one
+// (the scope road). Read: the tool's answer and its time, the tab's address as the driver reads it afterwards (`get url`), and the
+// listed page's first script having read the PLANNED place; the unlisted page's first script reading NO place at all. NO RED OF ITS OWN
+// (主开发 r11661): the reds of the order stand where the order is made (test-browser-mediation ⑩, and test-browser-geo-hold-chrome on
+// real Chrome); this section reads what only the real driver can show — its answer, its time, the address it reads afterwards — and those
+// marks fail by themselves on a hang or a wrong address. A HANG ENDS THE SECTION at its first (a call its 90 s bound ended is red and
+// said; nothing more is asked). A box row of the integrator (主开发 r11600).
+console.log('— ⑫ B-f1b5 the real driver meets the split create — `tab new` through the tool on a profile whose place lists a site');
+{
+  const Kk = require('../src/server/browser-keeper.js'), Ff = require('../src/browser-facts.js'), D12 = require('../src/server/browser-dialogs.js');
+  const REAL12 = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
+  if (REAL12) probeEnvLeg('leg 12 (REAL12)');   // 主开发 r11661 (1): the probe names its env at its start (the end's count reads every probe)
+  let ver12 = null; try { ver12 = REAL12 ? execFileSync(REAL12, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], tmp: CLI_TMP, home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
+  if (!ver12) skip(`${DRIVER.skip} ⑫ no real agent-browser resolves past the shim — the split-create leg needs it`);
+  else if (!CHROME) skip('⑫ no chrome on this box for the split-create leg');
+  else await (async () => {
+    const KR = scratch('mc12'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
+    const KH = path.join(KR, 'h'), KXD = path.join(KR, 'x');
+    for (const d of [path.join(KH, '.agent-browser'), KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+    const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
+    const quiet = { log() { }, warn() { }, error() { } };
+    const PLACE12 = { latitude: 12.5, longitude: 45.25 };   // a stand-in place: a round made-up pair (no person's, no city's)
+    // the loopback page: its FIRST script reads the position and reports it (the place, or the error's code)
+    const reports12 = [];
+    const page12 = http.createServer((req, res) => {
+      const u = new URL(req.url, 'http://x');
+      if (req.method === 'POST' && u.pathname === '/report') { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => { try { reports12.push({ at: Date.now(), ...JSON.parse(b) }); } catch { /* not ours */ } res.end('ok'); }); return; }
+      const k = JSON.stringify(String(u.searchParams.get('k') || '').replace(/[^\w-]/g, ''));
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.end(`<!doctype html><meta charset="utf-8"><title>p12</title><script>const k=${k},t0=Date.now();const say=(o)=>fetch('/report',{method:'POST',body:JSON.stringify({k,...o,ms:Date.now()-t0})});navigator.geolocation.getCurrentPosition((p)=>say({lat:p.coords.latitude,lng:p.coords.longitude}),(e)=>say({err:e.code}),{timeout:3000});</script>`);
+    });
+    const P12 = await freePort(); await new Promise((r) => page12.listen(P12, '127.0.0.1', r));
+    const ORIGIN12 = `http://127.0.0.1:${P12}`, DEAD12 = await freePort();   // nothing listens on DEAD12: the location provider's call ends there
+    const med12 = MED.create({ log: quiet }); await med12.listen();
+    const KEY12 = 'bk-0000f1b2', TOKEN12 = 'vsst_mc12_place', SID12 = 'sess-mc12';
+    const KEY12S = 'bk-0000f1b3', TOKEN12S = 'vsst_mc12_place_s', SID12S = 'sess-mc12s';
+    const kk = Kk.create({ ...socketPlaces(), dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set([KEY12, KEY12S]), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, mediator: med12, daemonTable: heldTable(runHeld) });
+    let srv12 = null, dw12 = null;
+    try {
+      const placeEnv = { location: { mode: 'value', value: PLACE12, sites: [ORIGIN12] } };
+      const pm = kk.createProfile({ label: 'Placed mediated', proxy: `http://127.0.0.1:${DEAD12}`, sharing: 'instance' }, { owner: { kind: 'instance', id: null } });
+      const ps = kk.createProfile({ label: 'Placed shared', proxy: `http://127.0.0.1:${DEAD12}` }, { owner: { kind: 'instance', id: null } });
+      const e1 = await kk.setEnvironment(pm.id, { environment: placeEnv }), e2 = await kk.setEnvironment(ps.id, { environment: placeEnv });
+      const sessions12 = new Map([[SID12, { agentToken: TOKEN12, _browserKey: KEY12, _browserVariant: 'D', _browserEnv: null, name: 'Chat place', cwd: KR }],
+        [SID12S, { agentToken: TOKEN12S, _browserKey: KEY12S, _browserVariant: 'D', _browserEnv: null, name: 'Chat place shared', cwd: KR }]]);
+      dw12 = D12.create({ keeper: kk, log: quiet, leaseCountOf: () => 1, holdersOf: () => [] });
+      const R12 = require('../src/routes/browser.js');
+      R12.setup({ keeper: kk, activeSessions: sessions12, dialogs: dw12, tasksForSession: () => [] });
+      const express12 = require(path.join(REPO, 'node_modules/express'));
+      const app12 = express12(); app12.use(express12.json()); app12.use(R12.router);
+      srv12 = http.createServer(app12); const port12 = await freePort(); await new Promise((r) => srv12.listen(port12, '127.0.0.1', r));
+      await kk.attach({ profileId: pm.id, browserKey: KEY12, sessionId: SID12 });
+      await kk.attach({ profileId: ps.id, browserKey: KEY12S, sessionId: SID12S });
+      const PW12 = path.join(KR, 'passwd.cjs'); fs.writeFileSync(PW12, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(KH)} });\n`);
+      const cli12 = (token, args) => new Promise((resolve) => {
+        const env12 = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD, VIBESPACE_API: `http://127.0.0.1:${port12}`, VIBESPACE_SESSION_TOKEN: token, VIBESPACE_SESSION_CWD: KR };
+        const t0 = Date.now(), c = spawn(process.execPath, ['--require', PW12, path.join(REPO, 'data/bin/vibespace-browser'), ...args], { env: env12, cwd: KR });
+        let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
+        let hung = false; const t = setTimeout(() => { hung = true; c.kill('SIGKILL'); }, 90000);
+        c.on('exit', (code) => { clearTimeout(t); resolve({ code, out, err, ms: Date.now() - t0, hung }); });
+      });
+      const reportOf = async (k) => { const t0 = Date.now(); while (Date.now() - t0 < 5000 && !reports12.some((x) => x.k === k)) await sleep(50); return reports12.find((x) => x.k === k) || null; };
+      const isPlace12 = (x) => !!x && x.lat !== undefined && Math.abs(x.lat - PLACE12.latitude) < 1e-6 && Math.abs(x.lng - PLACE12.longitude) < 1e-6;
+      // r11661 (4): A HANG ENDS THE SECTION at its first — a call its 90 s bound ended is red and said, and nothing more is asked
+      const HANG = Symbol('hang');
+      const call = async (token, args) => { const r = await cli12(token, args); if (r.hung) { ok(false, `⑫ B-f1b5 a HANG: \`vibespace-browser ${args.join(' ')}\` was ended by its 90 s bound — the section asks nothing more`, JSON.stringify({ args, out: r.out.slice(-300), err: r.err.slice(-300) })); throw HANG; } return r; };
+      const one = async (token, k, url) => {
+        const nw = await call(token, ['tab', 'new', url]), gu = await call(token, ['get', 'url']);
+        return { nw: { code: nw.code, ms: nw.ms, out: nw.out.trim().slice(0, 300), err: nw.err.trim().slice(0, 300) }, url: gu.out.trim(), urlCode: gu.code, rep: await reportOf(k) };
+      };
+      const at = (k) => `${ORIGIN12}/geo?k=${k}`, un = (k) => `http://localhost:${P12}/geo?k=${k}`;   // localhost is not the listed origin (127.0.0.1)
+      const unlistedRead = (rep) => (!rep ? 'nothing inside the wait (5 s)' : rep.lat !== undefined ? `A PAIR (${rep.lat}, ${rep.lng})` : `the error code ${rep.err}`);
+      try { for (const [road, token, tag] of [['mediated', TOKEN12, 'm'], ['scope (shared)', TOKEN12S, 's']]) {
+        const L = await one(token, `n2-${tag}-listed`, at(`n2-${tag}-listed`)), U = await one(token, `n2-${tag}-unlisted`, un(`n2-${tag}-unlisted`));
+        console.log(`  · ⑫ ${road}: tab new LISTED — the tool answered ${L.nw.code} in ${L.nw.ms} ms, the driver reads the tab at ${L.url}, the page read ${JSON.stringify(L.rep)} · tab new UNLISTED — ${U.nw.code} in ${U.nw.ms} ms, at ${U.url}, its first script read ${unlistedRead(U.rep)}`);
+        ok(gateOf(e1 && e1.ok !== false) && gateOf(e2 && e2.ok !== false) && L.nw.code === 0 && L.urlCode === 0 && gateOf(L.url.startsWith(at(`n2-${tag}-listed`))) && verdictOf(isPlace12(L.rep)),
+          `⑫ B-f1b5 the REAL ${ver12} on the ${road} road: \`tab new\` to a LISTED site answers 0 (${L.nw.ms} ms) — the tab born empty, placed, sent by the hub; the driver then reads it AT its address, and the page's first script read the PLANNED place`, JSON.stringify(L));
+        ok(U.nw.code === 0 && U.urlCode === 0 && verdictOf(U.url.startsWith(un(`n2-${tag}-unlisted`))), `⑫ B-f1b5 the ${road} road: \`tab new\` to an UNLISTED site answers 0 (${U.nw.ms} ms) and the driver reads the tab at its address (born empty too, r11597 M2)`, JSON.stringify(U));
+        // r11661 (2): THE PLANNED PLACE IS A LISTED SITE's ONLY, AND NO PLACE AT ALL REACHES AN UNLISTED ONE
+        ok(!(U.rep && U.rep.lat !== undefined), `⑫ B-f1b5 the ${road} road: the UNLISTED page's first script read NO place — ${unlistedRead(U.rep)}; never the planned pair, never any pair`, JSON.stringify(U.rep));
+      } } catch (e) { if (e !== HANG) throw e; }
+    } finally {
+      try { dw12 && dw12.shutdown(); } catch { }
+      try { kk.shutdown(); } catch { }
+      try { await med12.shutdown(); } catch { }
+      try { srv12 && srv12.close(); } catch { }
+      try { page12.close(); } catch { }
+    }
+  })();
+}
 // B-1279 (主开发 r8222 (3)): the suite's own end and its verdict — what the run named, and what of it still stands
 endDone = endAll();
 console.log(`the end: ${endDone.ended.signalled.length} process(es) the run held ended by pid + start time (${endDone.ended.hard.length} by the hard signal) — ${endDone.v.line}`);
