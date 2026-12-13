@@ -1483,9 +1483,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const rec0 = reg.browsers[profileId];
     const remote = !!rec0 && !isLocalRec(rec0) && !rec0.external;
     stopOutcomes.delete(profileId);
-    await stop(profileId, { why: 'manager' });
+    const sv = await stop(profileId, { why: 'manager' });
     const rec = reg.browsers[profileId];
     if (!rec) return { freed: false, why: 'its record is gone' };
+    // 主开发 r11584 R5: AN ANSWER SAYS WHAT WAS DONE — a Stop that answered a held row's view acted on nothing: never «freed»
+    if (sv && sv.held) { stopOutcomes.delete(profileId); return { freed: false, why: 'set aside: VibeSpace could not prove it started this browser — the person decides on its row' }; }
     if (remote) {
       const o = stopOutcomes.get(profileId) || null; stopOutcomes.delete(profileId);
       if (rec.lastError === 'manager') rec.lastError = null;   // who stopped it is `stoppedBy` — the panel says it; never the error field
@@ -1805,12 +1807,17 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  held record or a kept holder names. WHILE A RECORD IS HELD, NOTHING IN THE HUB ENDS, SIGNALS, CLOSES, STOPS THE DISPLAY OF,
    *  RELEASES THE LEASES OF, RENAMES THE FOLDER OF, DELETES THE LAUNCH FILE OF, RE-OWNS OR LAUNCHES BESIDE ANYTHING IT OR ITS
    *  PROFILE's LAUNCH MARK NAMES; only the person's own press on its row acts (endHeld, endKeptHolder). Every road that does one of
-   *  those asks THIS (the census of the class: test-browser-orphans ⑫). → the held record, a kept holder `{profileId, kept}`, or null */
-  function heldFor({ profileId = null, pid = null, starttime = null } = {}) {
+   *  those asks THIS (the census of the class: test-browser-orphans ⑫). → the held record, a kept holder `{profileId, kept}`, or null
+   *  主开发 r11585 (a): `spare` — asked by the roads that end, signal, close or re-own what a profile's LAUNCH MARK names (the census of
+   *  daemons, the boot's re-own, the display reconcile, the retire, the kept store): a profile whose record carries a number its person's
+   *  End RELEASED with nothing ended (`released`, R1) answers `{profileId, released}` while that number lives. A NUMBER ALONE IS NEVER
+   *  ENOUGH TO END, AND IT IS ENOUGH TO SPARE: no road acts by it; Start and Remove are not held by it (asked without `spare`) */
+  function heldFor({ profileId = null, pid = null, starttime = null, spare = false } = {}) {
     if (profileId != null) {
       const r = reg.browsers[profileId];
       if (r && r.held) return r;
       if (lockKept.has(profileId)) return { profileId, kept: lockKept.get(profileId) };
+      if (spare && r && r.released && releasedLive(r)) return { profileId, released: r.released };
     }
     if (Number.isInteger(pid) && starttime != null && String(starttime) !== '') {
       const st = String(starttime);
@@ -1821,6 +1828,21 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       for (const [id, k] of lockKept) if (k && k.pid === pid && String(k.start) === st) return { profileId: id, kept: k };
     }
     return null;
+  }
+  /** 主开发 r11585 (b): THE RELEASED NUMBER's GUARD ENDS when that number is read gone — no process of it, or one whose start (read at the
+   *  press where it could be) is another's now — and at a start of that profile that passed the folder's lock read (the three starts drop
+   *  it there). It never stands behind a number another program takes after the press. Read at the ask, by the house's judge of a living
+   *  number (F.pidAlive, r11550 P1); a start that cannot be read is no change. → true while it stands (dropped from the record when not) */
+  function releasedLive(r) {
+    const left = (Array.isArray(r.released) ? r.released : []).filter((x) => {
+      if (!x || !Number.isInteger(x.pid) || x.pid <= 1 || !F.pidAlive(x.pid)) return false;
+      const st = x.start != null ? F.procStart(x.pid) : null;
+      return st == null || String(st) === String(x.start);
+    });
+    if (left.length) { if (left.length !== r.released.length) { r.released = left; dirty = true; } return true; }
+    delete r.released; dirty = true;
+    log.log?.(`[browser] ${r.profileId}: the number its person's End released is gone — the launch mark of this profile is the census's again`);
+    return false;
   }
   /** 主开发 r11550 P2: A HOLD THAT LIFTS has its profile's leases judged again THERE, once — the lease re-judge skips a held profile
    *  (r11540 A3), so a grant taken away while it was held releases its lease when the hold ends. The profiles held at the last look
@@ -2119,27 +2141,46 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const rec = reg.browsers[profileId];
     if ((!rec || !rec.held) && lockKept.has(profileId)) return endKeptHolder(profileId);
     if (!rec || !rec.held) return { ok: false, code: 'not_held', error: 'this browser is not set aside' };
+    // 主开发 r11584 R2: ONE END AT A TIME — a second press while this record's End runs (two pages) is answered as running and acts on nothing
+    if (endingHeld.has(profileId)) return { ok: false, code: 'end_running', error: 'its End is already running — nothing more was done' };
     const h = rec.held, ended = [];
     const ids = [Number.isInteger(h.pid) ? { pid: h.pid, start: h.starttime } : null, h.browser && Number.isInteger(h.browser.pid) ? { pid: h.browser.pid, start: h.browser.starttime } : null].filter(Boolean);
     // r10133 MUST 3 / (c): «unproven» (that number is no longer that process) counts as gone; a record with no recorded start answers
-    // «unrecorded» — never «the number belongs to another process» — and keeps its End and its way on (close it there, or by hand)
+    // «unrecorded» — never «the number belongs to another process» — never signalled; its press clears the row all the same (r11584 R1)
     endingHeld.add(profileId); heldReading.delete(profileId);   // 主开发 r10783: NOTHING IS RELEASED UNDER A PERSON's HAND — no judging of this hold while its End runs
     // 主开发 r11540 A5: NO HELD ROW IS A DEAD END — an identity with no recorded start is read at the press (its number, off the loop,
     // bounded): no such process is GONE (new evidence: the hold can end); a process of that number living, or a read not answered, is
-    // «unrecorded» (the End says it cannot tell, and what the person can do). A record that names no process at all ends its hold
-    try { for (const x of ids) { const r = x.start != null && String(x.start) !== '' ? await endProcess(x.pid, x.start, { termMs: 5000, site: 'the person\'s End of a browser set aside' }) : await numberGoneAtPress(x.pid); ended.push({ pid: x.pid, result: r }); } } finally { endingHeld.delete(profileId); }
-    h.ended = { at: now(), result: ended.map((x) => `${x.pid}: ${x.result}`).join(', ') };
-    log.warn?.(`[browser] ${profileId}: the person ENDED a browser set aside (${h.whose}${h.other ? `, ${h.other}` : ''}): ${h.ended.result}`);
-    if (ended.every((x) => x.result === 'ended' || x.result === 'gone' || x.result === 'unproven')) {
-      // 主开发 r11524 K2 / r11540 A4: its display (the attach road's, kept while it was held: reconcileDisplays asks the held judge) goes
-      // WITH the person's End, ONCE — its stop SETTLES before the hold lifts, so a tick landing meanwhile still finds it held and
-      // leaves it (never a second stop of a display no record holds any more)
-      if (h.displaySession && h.displaySession.id) await endDisplay({ profileId, displaySession: h.displaySession }, 'the person ended its browser (it was set aside)');
-      delete rec.held; rec.state = 'stopped'; rec.endedAt = rec.endedAt || now(); rec.note = O.endedNote({ why: 'the person ended it (it was set aside)', at: now() });
-      holdsLooked();   // r11550 P2: its leases judged again, once
-    }
-    dirty = true; commit(); notify();
-    return { ok: true, ended };
+    // «unrecorded» (the End says it cannot tell, and what the person can do: R1 below). A record that names no process at all ends its hold
+    // 主开发 r11584 R2: the mark stands over the WHOLE End — the display's stop and the lift too (a second press finds it until the lift is done)
+    let cleared = false;
+    try {
+      for (const x of ids) { const r = x.start != null && String(x.start) !== '' ? await endProcess(x.pid, x.start, { termMs: 5000, site: 'the person\'s End of a browser set aside' }) : await numberGoneAtPress(x.pid); ended.push({ pid: x.pid, result: r }); }
+      h.ended = { at: now(), result: ended.map((x) => `${x.pid}: ${x.result}`).join(', ') };
+      log.warn?.(`[browser] ${profileId}: the person ENDED a browser set aside (${h.whose}${h.other ? `, ${h.other}` : ''}): ${h.ended.result}`);
+      // 主开发 r11584 R1 / r11585: NO HELD ROW WAITS ON A PROCESS THE HUB CANNOT NAME — an identity with NO recorded start («unrecorded»: a
+      // process of that number lives, or it cannot be read) is never signalled, and the person's press CLEARS the hold all the same; an
+      // identity WITH a start that did not end keeps it (it is provable; its End can be pressed again). Its number is RELEASED onto the
+      // record (`released`: the number, the start read now where it can be, the time): the roads that act by the profile's launch mark
+      // spare what it names (heldFor's `spare`) until that number is read gone or a start of this profile passes the folder's lock read
+      if (ended.every((x) => x.result === 'ended' || x.result === 'gone' || x.result === 'unproven' || x.result === 'unrecorded')) {
+        const released = ended.filter((x) => x.result === 'unrecorded').map((x) => ({ pid: x.pid, start: F.procStart(x.pid), at: now() }));
+        // 主开发 r11524 K2 / r11540 A4: its display (the attach road's, kept while it was held: reconcileDisplays asks the held judge) goes
+        // WITH the person's End, ONCE — its stop SETTLES before the hold lifts, so a tick landing meanwhile still finds it held and
+        // leaves it (never a second stop of a display no record holds any more). Its bound: the display stop's own (endDisplay). A
+        // RELEASED number may still run on it: the display stays, spared by the reconcile with the number (R1)
+        if (!released.length && h.displaySession && h.displaySession.id) await endDisplay({ profileId, displaySession: h.displaySession }, 'the person ended its browser (it was set aside)');
+        delete rec.held; rec.state = 'stopped'; rec.endedAt = rec.endedAt || now();
+        if (released.length) {
+          cleared = true;
+          rec.released = released;
+          rec.note = `cleared by the person at ${BS.utcClock(now())} UTC — nothing was ended: VibeSpace never recorded when that browser started, so it cannot tell whether it still runs; a browser of this profile that still runs is closed where it was started`;
+          log.warn?.(`[browser] ${profileId}: the person CLEARED its row — nothing was ended (no start recorded for pid ${released.map((x) => x.pid).join(', ')}): spared, never ended, until that number is gone or a start of it reads its folder free`);
+        } else rec.note = O.endedNote({ why: 'the person ended it (it was set aside)', at: now() });
+        holdsLooked();   // r11550 P2: its leases judged again, once
+      }
+      dirty = true; commit(); notify();
+      return { ok: true, ended, ...(cleared ? { cleared: true } : {}) };
+    } finally { endingHeld.delete(profileId); }
   }
   /** 主开发 r11540 A5 / r11550 P1: a held identity with NO recorded start, read at the person's End by the house's own judge of a living
    *  number (the facts module's pidAlive, used all over the keeper): no such process, or one that exited, is 'gone'; alive, or not
@@ -2151,18 +2192,33 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   /** 主开发 r10002 (1): THE PERSON's END of a folder's refused holder — the lock read AGAIN: the same pid still holds this folder, then
    *  exactly that process, its start read again (endProcess answers 'unproven' for a number whose start changed: nothing ended) */
+  const endingKept = new Set();   // 主开发 r11584 R2: the profiles whose kept holder's End runs now (one at a time)
   async function endKeptHolder(profileId) {
-    const k = lockKept.get(profileId); lockKept.delete(profileId);
-    const p = profile(profileId);
-    let h = null; try { const d = k.dir || (p && p.dir) || null; const f = d ? F.lockHolderFacts(d) : null; h = f && f.holder; } catch { h = null; }   // the folder it holds (a scan's Chrome: its own temp folder)
-    // soft first, hard only on the same start (endProcess); each answer by name — 'gone' is a success said as such
-    const r = !h || !h.alive ? 'gone' : h.pid !== k.pid ? 'changed' : await endProcess(k.pid, k.start, { termMs: 5000, site: 'the person\'s End of a folder\'s holder' });
-    const said = r === 'ended' ? 'ended' : r === 'gone' ? 'it had already exited: nothing to end' : r === 'changed' ? 'not ended: the folder\'s lock now names another process' : r === 'unproven' ? 'not ended: that process number now belongs to another process (its start changed)' : 'not ended: it did not exit';
-    if (r === 'ended' || r === 'gone') unproven.delete(`${k.pid}:${k.start}`);   // r10248 (2): the list follows the press
-    log.warn?.(`[browser] ${profileId}: the person's End of the holder of its folder (pid ${k.pid}, ${k.why || 'not proven this VibeSpace\'s'}): ${said}`);
-    holdsLooked();   // r11550 P2: a kept holder ended: its profile's leases judged again, once
-    notify();
-    return { ok: true, ended: [{ pid: k.pid, result: r }], said };
+    if (endingKept.has(profileId)) return { ok: false, code: 'end_running', error: 'its End is already running — nothing more was done' };
+    const k = lockKept.get(profileId);
+    if (!k) return { ok: false, code: 'not_held', error: 'this browser is not set aside' };
+    endingKept.add(profileId);
+    try {
+      const p = profile(profileId), d = k.dir || (p && p.dir) || null;
+      let h = null; try { const f = d ? F.lockHolderFacts(d) : null; h = f && f.holder; } catch { h = null; }   // the folder it holds (a scan's Chrome: its own temp folder)
+      // soft first, hard only on the same start (endProcess); each answer by name — 'gone' is a success said as such
+      const r = !h || !h.alive ? 'gone' : h.pid !== k.pid ? 'changed' : await endProcess(k.pid, k.start, { termMs: 5000, site: 'the person\'s End of a folder\'s holder' });
+      const said = r === 'ended' ? 'ended' : r === 'gone' ? 'it had already exited: nothing to end' : r === 'changed' ? 'not ended: the folder\'s lock now names another process' : r === 'unproven' ? 'not ended: that process number now belongs to another process (its start changed)' : 'not ended: it did not exit';
+      // 主开发 r11584 R3 (THE LAW): A KEPT HOLDER's HOLD IS LIFTED ONLY WHERE ITS END PROVED THE HOLDER GONE — on every other answer it
+      // stands (the Delete door, the retire, the census of daemons and the lease re-judge keep reading it held); where the folder's lock
+      // now names ANOTHER living holder, THAT one is the holder kept, through the one door that keeps a holder (its own provable End). A
+      // later press on the same entry only: a hold set again meanwhile (a door, a start's lock read) is never taken off by this answer
+      if (r === 'ended' || r === 'gone') { if (lockKept.get(profileId) === k) lockKept.delete(profileId); unproven.delete(`${k.pid}:${k.start}`); }   // r10248 (2): the list follows the press
+      else if (r === 'changed' && p && p.dir && d === p.dir && lockKept.get(profileId) === k) {
+        const { facts, v } = folderLockRead(p, reg.browsers[profileId] || null);
+        if (v.kind === 'free' || v.kind === 'stale-previous-start' || v.kind === 'stale-previous-host') lockKept.delete(profileId);   // nothing living holds it now
+        else keepHolder(profileId, v, facts.holder, p.dir);   // the new holder kept (one the door cannot keep leaves this entry standing: a start's lock read judges it anew)
+      }
+      log.warn?.(`[browser] ${profileId}: the person's End of the holder of its folder (pid ${k.pid}, ${k.why || 'not proven this VibeSpace\'s'}): ${said}${lockKept.has(profileId) ? ' — its folder stays held for the person\'s End' : ''}`);
+      holdsLooked();   // r11550 P2: a kept holder ended: its profile's leases judged again, once
+      notify();
+      return { ok: true, ended: [{ pid: k.pid, result: r }], said };
+    } finally { endingKept.delete(profileId); }
   }
   /** A HOLDER REFUSED at the one door is KEPT for the person's End on its row, at EVERY site that refuses it — the start, the heal, the
    *  reaper's folder pass (the scan by the mark keeps its own): alive on this machine, not proven this hub's, no live daemon its parent,
@@ -4528,6 +4584,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         if (stuck && stuck.profileId && stuck.profileId !== profileId) stuck = null;
         pages = BS.pageAnswerVerdict(await askPages(rec));
       }
+      // 主开发 r11584 R4: the pages' answer was AWAITED after the judge was asked — a hold that landed meanwhile is refused here, nobody told
+      { const hh = heldFor({ profileId }); if (hh && !hh.kept) throw namedError('browser_held', B.heldRefusalText(p.label, 'restarted')); }
       const a = BS.restartAdmission({ by: 'agent', unresponsive: rec.unresponsive || null, humanDriving: driving, label: p.label, pages, stuck });
       if (!a.ok) { log.log?.(`[browser] ${browserKey || 'an agent'} on ${profileId}: restart refused ${a.code}${pages ? ` (its pages: ${pages.why}, ${pages.answered.length} answered, ${pages.silent.length} did not)` : ''}`); throw namedError(a.code, a.error); }
       admitted = { why: a.why, pages };
@@ -4535,7 +4593,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const u = rec.unresponsive || null;
     const who = by === 'user' ? 'the user' : `the conversation ${sessionName ? '"' + sessionName + '"' : browserKey || 'an agent'}`;
     const others = reg.leases.filter((l) => l.profileId === profileId && l.browserKey !== browserKey).map((l) => ({ browserKey: l.browserKey, sessionId: l.sessionId || null }));
-    await stop(profileId, { why: 'user' });
+    const sv = await stop(profileId, { why: 'user' });
+    // 主开发 r11584 R4: A «RESTARTED» CARD ONLY FOR A RESTART THAT HAPPENED — a Stop that answered a held row's view acted on nothing (a
+    // hold that landed during its waits, r11584 R8): the restart is refused by the held refusal, no start, no card, no line of «restarted»
+    if ((sv && sv.held) || (() => { const hh = heldFor({ profileId }); return !!(hh && !hh.kept); })()) throw namedError('browser_held', B.heldRefusalText(p.label, 'restarted'));
     answers.delete(profileId);
     if (rec.unresponsive) rec.unresponsive = null;
     resolveUnresponsive(rec, 'browser-restarted');
@@ -4857,11 +4918,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     reaping.set(rec.profileId, pr);
     return pr.finally(() => { if (reaping.get(rec.profileId) === pr) reaping.delete(rec.profileId); });
   }
-  /** Before a launch on `p.dir`: who holds its SingletonLock? The keeper's own orphan is ended; anything it cannot prove
-   *  its own is a refusal by name (`profile_locked`, the pid named). → `{ok}` | `{ok:false, code, error, holderPid}`. */
-  async function clearProfileLock(p, ns, prev) {
-    if (!p || !p.dir) return { ok: true };
-    lockKept.delete(p.id);   // r10002 (1): each lock read judges its holder anew
+  /** THE ONE READ of a profile's folder lock through the one door (holderDoor) — a start's (clearProfileLock) and the Delete… door's
+   *  (folderDoor, 主开发 r11585 (c)): its facts and the verdict, nothing acted on → {facts, v} */
+  function folderLockRead(p, prev) {
     const facts = F.lockHolderFacts(p.dir);
     // row B-456e U1 (law 4): the identity door and the launch mark's door are handed THIS hub's own record only — a copied or unproven
     // record names no browser, and a bare mark is ours only beside a record this hub proved
@@ -4878,6 +4937,37 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const ps0 = podStartMs();
     const holder0 = ps0 != null && facts.holder && facts.holder.alive && facts.holder.cmdline != null ? { ...facts.holder, namesDir: (facts.holder.dirs || []).some((d) => B.sameDir(d, p.dir) || !String(d).startsWith('/') || F.sameRealDir(d, p.dir) !== false) } : facts.holder;
     const v = holderDoor({ podStartMs: ps0, lock: facts.lock, holder: holder0, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markOf(p), launchHosts: launchHostsFor(prev, p.dir) });   // r10136: the one door
+    return { facts, v };
+  }
+  /** 主开发 r11585 (c): THE DELETE… DOOR READS THE FOLDER FIRST — the set-aside (the trace's forgetProfile) RENAMES a local profile's
+   *  folder; the DELETE route's removal never touches it (removeProfile: «the directory itself is NEVER deleted by this»). A living
+   *  holder of that folder is read through the ONE door, as a start does, BEFORE anything is released, unpinned or moved: free or a
+   *  stale lock ⇒ on; a living holder ⇒ kept for the person's End where the door can keep it (keepHolder: its own provable End) and
+   *  refused by name — nothing ended here, nothing moved. A held profile answers its own refusal at the verdicts after this; a live
+   *  record of this hub is its own Stop's (the release stops it, the verdict refuses it running). → {ok} | {ok:false, code, error} */
+  function folderDoor(profileId) {
+    ensureLoaded();
+    const p = profile(profileId);
+    if (!p || !p.dir || p.host) return { ok: true };
+    if (heldFor({ profileId })) return { ok: true, held: true };   // its own refusal follows (the release, the verdict, the Forget's)
+    const prev = reg.browsers[profileId] || null;
+    if (B.isLiveBrowser(prev)) return { ok: true, live: true };
+    let exists = false; try { exists = fs.statSync(p.dir).isDirectory(); } catch { exists = false; }
+    if (!exists) return { ok: true };
+    const { facts, v } = folderLockRead(p, prev);
+    if (v.kind === 'free' || v.kind === 'stale-previous-start' || v.kind === 'stale-previous-host') return { ok: true, verdict: v.kind };
+    const endable = keepHolder(p.id, v, facts.holder, p.dir);
+    const rf = B.profileLockedRefusal({ label: p.label, dir: p.dir, verdict: { ...v, endable } });
+    log.warn?.(`[browser] ${p.id}: NOT set aside — a living process holds its folder (${v.kind}${endable ? ', kept for the person\'s End on its row' : ''}); nothing was moved`);
+    notify();
+    return { ok: false, ...rf };
+  }
+  /** Before a launch on `p.dir`: who holds its SingletonLock? The keeper's own orphan is ended; anything it cannot prove
+   *  its own is a refusal by name (`profile_locked`, the pid named). → `{ok}` | `{ok:false, code, error, holderPid}`. */
+  async function clearProfileLock(p, ns, prev) {
+    if (!p || !p.dir) return { ok: true };
+    lockKept.delete(p.id);   // r10002 (1): each lock read judges its holder anew
+    const { facts, v } = folderLockRead(p, prev);
     if (v.kind === 'free') return { ok: true, verdict: v };
     if (v.kind === 'stale-previous-start') { const t = clearPreviousStartLock(p, p.dir, v); if (!t.ok) return { ok: false, ...t.refusal }; return { ok: true, verdict: v, removed: t.removed }; }   // B-079b N5b: files only, no signal
     if (v.kind === 'stale-previous-host') { const t = takeOverStaleLock(p, p.dir, v); if (!t.ok) return { ok: false, ...t.refusal }; return { ok: true, verdict: v, tookOver: v.host, removed: t.removed }; } // verify r1 (F5): a lock still there is a refusal, never a launch
@@ -5021,7 +5111,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    * (the census judges this one) or the profile has no record to re-own it into.
    */
   async function bootReown(d, rec0, p) {
-    if (heldFor({ profileId: p && p.id, pid: d.pid, starttime: d.starttime })) return null;   // 主开发 r11524: never re-owned, never ended, no word on its row (its one caller judged it first: K1)
+    if (heldFor({ profileId: p && p.id, pid: d.pid, starttime: d.starttime, spare: !rec0 })) return null;   // 主开发 r11524: never re-owned, never ended, no word on its row (its one caller judged it first: K1)
     const rec = rec0 || reg.browsers[p.id] || null;
     if (!rec || !isLocalRec(rec)) return null;
     if (B.isLiveBrowser(rec) && !(rec.pid === d.pid && rec.starttime === d.starttime)) return null;
@@ -5083,10 +5173,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         // 主开发 r11524 K1: A HELD ONE IS REPORTED AND NOTHING MORE — a daemon its profile's held record or kept holder stands for (by the
         // record or the launch mark), or one a held record names by number and start: no re-own, no endpoint ask, no verdict, no end,
         // no word on its row (the row's own words stand: its End is the person's); one journal line a start, ids only
-        { const hh = heldFor({ profileId: p ? p.id : null, pid: d.pid, starttime: d.starttime });
+        // 主开发 r11585 (a): a daemon no record of this hub names, whose profile's End RELEASED a number that still lives, is spared the same way
+        { const hh = heldFor({ profileId: p ? p.id : null, pid: d.pid, starttime: d.starttime, spare: !rec });
           if (hh) {
-            out.reported.push({ pid: d.pid, why: 'set aside: the person decides on its row' });
-            if (!heldRecSaid.has(id)) { heldRecSaid.add(id); log.warn?.(`[browser] the browser daemon pid ${d.pid} of ${(p && p.id) || hh.profileId || 'a held record'} is set aside: never ended here — the person decides on its row`); }
+            out.reported.push({ pid: d.pid, why: hh.released ? 'spared: its profile\'s End released a number that may still run' : 'set aside: the person decides on its row' });
+            if (!heldRecSaid.has(id)) { heldRecSaid.add(id); log.warn?.(hh.released ? `[browser] the browser daemon pid ${d.pid} of ${hh.profileId} is spared: the number its person's End released (nothing was ended) may still run — never ended here until that number is gone or a start of it reads its folder free` : `[browser] the browser daemon pid ${d.pid} of ${(p && p.id) || hh.profileId || 'a held record'} is set aside: never ended here — the person decides on its row`); }
             continue;
           } }
         const conversation = p && isEph(p) ? p.owner.id : mark && mark.kind === 'ephemeral' ? mark.mark : null;
@@ -5310,6 +5401,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // one refusal later). Reproduced on a rolled kept directory; both ride the new record now (the mark + this machine's name
       // are set again at the launch below).
       if (prev && prev.mark) rec.mark = prev.mark;
+      if (prev && prev.released) rec.released = prev.released;   // 主开发 r11585 (b): the released number's guard rides the new record until this start's lock read passes
       if (prev && prev.tailnet !== undefined) rec.tailnet = prev.tailnet; // lane tailnet-names: an ADOPTED daemon runs with its launch's view (a fresh launch below decides again)
       if (prev && prev.quietLog) rec.quietLog = true; // B-1789 cure: …and with its launch's quiet log switches — a server restart ADOPTS it with the keeper's file it launched under (no stamp ⇒ none: a daemon from before the cure); a fresh launch below stamps it
       { const lh = launchHostsFor(prev, p.dir || null); if (lh.length) { rec.hosts = lh; rec.host = prev && prev.host ? prev.host : lh[lh.length - 1]; } } // verify r4 (S26b): a retired record's directory still knows
@@ -5364,6 +5456,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         // r2 M1: a rung-C/D ephemeral launches on a DIRECTORY — its lock is judged first (the keeper's own orphan ended, a stranger's refused by name)
         const lk = await clearProfileLock(p, ns, prev);
         holdsLooked();   // r11550 P2: a start's lock read judges its holder anew — a kept holder gone is a hold lifted
+        if (lk.ok && p.dir) delete rec.released;   // 主开发 r11585 (b): the folder's lock read passed — nothing of the old browser holds it: its mark is the census's again
         if (!lk.ok) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = lk.error; commit(); throw namedError(lk.code, lk.error, { holderPid: lk.holderPid, ...(lk.endable === true ? { endable: true } : {}), ...(lk.mine === true ? { mine: true } : {}) }); }
         stampLaunchHost(rec, prev, p.dir || null); // lane profile-lock-roll (L1): a kept directory on a rolled home carries the same stale lock
         // r4 (MAJOR 2 / LOW 3): the launch carries this conversation's MARK (the keeper's file for it, unless its pairs name
@@ -6691,7 +6784,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // record): a record whose daemon is SEEN gone (its recorded pid is not there, or is another process now) has nothing for the CLI to close. It
       // is recorded stopped and the browser its dead daemon left is ended by identity — the tick's own act for a gone daemon
       // (markEphemeralGone, then its reap awaited) — with no CLI start. A daemon that runs is still closed by the CLI.
-      if (heldFor({ profileId })) return { removed: false, kept: true, why: 'set aside: another VibeSpace\'s, not proven, or its folder\'s holder kept (the person decides on its row)' };   // row B-456e U1; 主开发 r11540 A2: the judge, a kept holder too
+      if (heldFor({ profileId, spare: true })) return { removed: false, kept: true, why: 'set aside: another VibeSpace\'s, not proven, or its folder\'s holder kept (the person decides on its row)' };   // row B-456e U1; 主开发 r11540 A2: the judge, a kept holder too
       { const rec0 = reg.browsers[profileId];
         if (B.isLiveBrowser(rec0) && isLocalRec(rec0) && !starting.has(profileId) && !stopping.has(profileId) && daemonSeenGone(rec0)) {
           markEphemeralGone(rec0, 'its retire');
@@ -6870,6 +6963,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // r5 LOW 3: the LAUNCH-MARK lineage rides every new record (a refused start too) — a profile once launched with the
       // mark never falls back to the pre-mark rule, whatever record comes next (set again at the launch below)
       if (prevRec && prevRec.mark) rec.mark = prevRec.mark;
+      if (prevRec && prevRec.released) rec.released = prevRec.released;   // 主开发 r11585 (b): the released number's guard rides the new record until this start's lock read passes
       // lane profile-lock-roll (L1): the LAUNCH-HOST lineage rides every new record too (a refused start keeps the witness;
       // this machine's name is added only at the launch below)
       { const lh = launchHostsFor(prevRec, p.dir || null); if (lh.length) { rec.hosts = lh; rec.host = prevRec && prevRec.host ? prevRec.host : lh[lh.length - 1]; } }
@@ -6962,6 +7056,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       if (reaping.has(profileId)) { try { await reaping.get(profileId); } catch { /* its own log */ } }
       const lk = await clearProfileLock(p, ns, prevRec);
       holdsLooked();   // r11550 P2: a start's lock read judges its holder anew — a kept holder gone is a hold lifted
+      if (lk.ok && p.dir) delete rec.released;   // 主开发 r11585 (b): the folder's lock read passed — nothing of the old browser holds it: its mark is the census's again
       if (!lk.ok) { const e = failed(lk.code, lk.error); e.holderPid = lk.holderPid; if (lk.endable === true) e.endable = true; if (lk.mine === true) e.mine = true; throw e; }
       { const gs = await geoStoreAt(p, stockEnv && stockEnv.geolocation); if (!gs.ok) throw failed('browser_place_not_held', `"${p.label}" was not started: its location setting could not be written into its browser profile — ${gs.why}; it never runs where a site could read this machine's location`); }   // B-9584 U2c: FAIL CLOSED AT THE BROWSER (the profile's own stored denial), before its Chrome starts
       stampLaunchHost(rec, prevRec, p.dir || null); // lane profile-lock-roll (L1): THIS machine's name on the record — the witness the next pod reads
@@ -7282,7 +7377,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     try { recs = displayKeeper.liveRecords() || []; } catch { return; }
     for (const d of recs) {
       if (!DA.isDisplayForBrowser(d) || !d.forBrowser || starting.has(d.forBrowser) || stopping.has(d.forBrowser)) continue;
-      if (heldFor({ profileId: d.forBrowser })) continue;   // 主开发 r11524 K2: a held profile's display is the held Chrome's — it goes with the person's End (endHeld), never here
+      if (heldFor({ profileId: d.forBrowser, spare: true })) continue;   // 主开发 r11524 K2: a held profile's display is the held Chrome's — it goes with the person's End (endHeld), never here
       const rec = reg.browsers[d.forBrowser];
       if (rec && B.isLiveBrowser(rec) && rec.launch === 'attach' && rec.displaySession && rec.displaySession.id === d.id) continue;
       endDisplay({ profileId: d.forBrowser, displaySession: { id: d.id } }, 'no live browser record names it');
@@ -7330,6 +7425,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (reaping.has(profileId)) { try { await reaping.get(profileId); } catch { /* its own log */ } }
     const lk = await clearProfileLock(p, ns, prevRec);
     holdsLooked();   // r11550 P2: a start's lock read judges its holder anew — a kept holder gone is a hold lifted
+    if (lk.ok && p.dir) delete rec.released;   // 主开发 r11585 (b): the folder's lock read passed — nothing of the old browser holds it: its mark is the census's again
     if (!lk.ok) { const e = failed(lk.code, lk.error); e.holderPid = lk.holderPid; throw e; }
     { const gs = await geoStoreAt(p, stockEnv && stockEnv.geolocation); if (!gs.ok) throw failed('browser_place_not_held', `"${p.label}" was not started: its location setting could not be written into its browser profile — ${gs.why}; it never runs where a site could read this machine's location`); }   // B-9584 U2c: FAIL CLOSED AT THE BROWSER (the profile's own stored denial), before its Chrome starts
     const so = ATL.ensureSocketDir(AT.attachSocketDir({ base: attachSocketBase || B.SOCKET_DIR_BASE, uid: typeof process.getuid === 'function' ? process.getuid() : null, profileId }));
@@ -7569,6 +7665,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     { const hh = heldFor({ profileId }); if (hh && !hh.kept && reg.browsers[profileId]) return browserView(reg.browsers[profileId]); }
     const rec = reg.browsers[profileId];
     if (!rec) throw namedError('not-found', `no browser record for ${profileId}`);
+    // 主开发 r11584 R8: THE PERSON's ANSWER TO THE DOUBT CAN NEWLY HOLD A RECORD while this Stop waits (applyStagedNow: a record the staged
+    // answer holds, its identity unchanged, is held at the landing — `if (r.held) { if (!rec.held) HMK.holdRecord(…) }` — and a Stop's
+    // stopping mark is no guard there). NO ACT LANDS ON A RECORD THAT BECAME HELD: each act after a wait asks the judge again, and a
+    // record held now answers its row's view, nothing more done
+    const heldNow = () => { const hh = heldFor({ profileId }); return !!(hh && !hh.kept); };
     if (!B.isLiveBrowser(rec)) {
       // B-346d (主开发 r8989 / r9284): a record that is not live (its daemon gone, or stopped at a hub start) is no Stop's no-op while
       // its namespace still runs a daemon — the sweep by identity; nothing of its namespace lives ⇒ the no-op it always was
@@ -7583,7 +7684,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         if (why === 'user' && isLocalRec(rec) && Number.isInteger(rec.pid) && rec.pid > 1 && pidVerdictOf(rec) === 'ours') {
           noteDoor(profileId, 'the stop (user) of its recorded daemon, the record not live', rec.pid); // B-346d U1: named BEFORE it acts
           let xs0 = []; try { xs0 = ownXvfbOf(await (daemonTable || F.daemonRows)(), rec.pid); } catch { xs0 = []; }   // r9923 (the round's should): its own display, read before its end
+          if (heldNow()) return browserView(rec);   // r11584 R8
           const r0 = await endProcess(rec.pid, rec.starttime, { termMs: 1500, site: 'the keeper: its stop (a record not live)' });
+          if (heldNow()) return browserView(rec);   // r11584 R8
           if (r0 === 'ended' || r0 === 'gone') { try { await reapOrphan(rec, 'the stop'); } catch { /* its own log */ } for (const x of xs0) if (x.starttime != null) await endProcess(x.pid, x.starttime, { termMs: 1500, site: 'the keeper: its stop (a record not live)' }); }
           own0 = { pid: rec.pid, result: r0 };
         }
@@ -7595,7 +7698,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         // is gone by its number and start; a clause from before this cure (no subject kept) goes with the record's own daemon, as it did
         const standGone = rec.standingOf ? subjectGone(rec.standingOf) : ownGone;
         if (rec.standingText && standGone) { if (rec.lastError) rec.lastError = String(rec.lastError).split('; ').filter((x) => x !== rec.standingText).join('; ') || null; delete rec.standingText; delete rec.standingOf; }
+        if (heldNow()) return browserView(rec);   // r11584 R8
         const sw = await sweepNamespace(rec, p0, why);
+        if (heldNow()) return browserView(rec);   // r11584 R8
         if (own0 && !(own0.result === 'ended' || own0.result === 'gone')) sw.left.unshift({ session: rec.ns, pid: own0.pid, why: own0.result === 'survived' ? 'it survived SIGKILL' : 'it was not the same process at the signal: never signalled' });
         const endedPids = [...(own0 && (own0.result === 'ended' || own0.result === 'gone') ? [own0.pid] : []), ...sw.ended.map((d) => d.pid)];
         if (endedPids.length || sw.left.length || rec.standing) {
@@ -7618,6 +7723,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       const p = profile(profileId);
       const inflight = starting.get(profileId);
       if (inflight) { try { await inflight; } catch { /* the failed start already wrote its verdict */ } }
+      if (heldNow()) return browserView(rec);   // r11584 R8: the start in flight
       if (!isLocalRec(rec)) {
         // P4: nothing of ours to signal HERE. An external browser is left
         // running (it is somebody else's) and only the forward is closed; a
@@ -7636,6 +7742,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
             else if (facts) throw namedError(e && e.code === 'stop_facts_unsupported' ? 'stop_facts_unsupported' : 'host_unavailable', `${rec.hostId}: ${(e && e.message) || 'the machine could not be asked'}`);
             else left = `${rec.hostId} could not be asked to stop it (${e.message}) — the browser may still run there`;
           }
+          if (heldNow()) return browserView(rec);   // r11584 R8
           if (r && typeof r.outcome === 'string') {
             const said = remoteStopWords(rec.hostId, r);
             stopOutcomes.set(profileId, { outcome: r.outcome, survivors: Array.isArray(r.survivors) ? r.survivors.slice(0, 8) : [], holder: r.holder || null, why: said });
@@ -7662,16 +7769,19 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // lane browser-resume (§3.9): a conversation's own browser's tabs are READ before it closes (bounded; the relay's
       // last list stands when they cannot be) — they are what its kept entry gives back
       if (isEph(p)) await captureKeptTabs(p, rec, 'the stop');
+      if (heldNow()) return browserView(rec);   // r11584 R8: the kept tabs
       // The CLI's own stop first — it owns the daemon and chromium. A managed
       // ephemeral browser is asked under its session's pairs (its socket dir).
       if (isEph(p)) await rt.closeAll(null, { extraEnv: pairsEnv(pairsOf(profileId) || [`AGENT_BROWSER_SESSION=${rec.ns}`, `AGENT_BROWSER_NAMESPACE=${rec.ns}`]) });
       else { try { await rt.closeAll(rec.ns, { dir: p ? p.dir : null, extraEnv: rec.launchEnv || { AGENT_BROWSER_IDLE_TIMEOUT_MS: '0' } }); } catch (e) { log.warn?.(`[browser] ${profileId}: the CLI's close-all failed (${(e && e.code) || ''} ${(e && e.message) || e}) — the stop goes on to its ladder`); } } // naive study 2: the launch's own view // B-8b87 round 3: a close-all that fails never aborts the stop
+      if (heldNow()) return browserView(rec);   // r11584 R8: the CLI's close
       // lane one-browser-b1: on the ATTACH road the record's process IS Chrome (this keeper spawned it; a CDP session's close
       // never ends an attached browser — measured) — ended by its identity now, then its display session goes with it
-      if (rec.launch === 'attach') { await endProcess(rec.pid, rec.starttime, { termMs: STOP_GRACE_MS, site: 'the keeper: its stop' }); await endDisplay(rec, `its browser stopped (${why})`); }
+      if (rec.launch === 'attach') { await endProcess(rec.pid, rec.starttime, { termMs: STOP_GRACE_MS, site: 'the keeper: its stop' }); if (heldNow()) return browserView(rec); await endDisplay(rec, `its browser stopped (${why})`); if (heldNow()) return browserView(rec); }   // r11584 R8
       let left = null, leftOf = null;   // r9923 (i): the clause, and the process it names (its number and start)
       const until = now() + STOP_GRACE_MS;
       while (now() < until && rec.pid && F.pidAlive(rec.pid)) await sleep(100);
+      if (heldNow()) return browserView(rec);   // r11584 R8: the wait for its own exit
       if (rec.pid && F.pidAlive(rec.pid)) {
         const v = pidVerdictOf(rec);
         if (v === 'ours') {
@@ -7679,6 +7789,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
           if (F.sameProcess(rec.pid, rec.starttime)) { try { process.kill(rec.pid, 'SIGTERM'); SL.noteSignal(rec.pid, 'the keeper: its stop', 'SIGTERM', now(), rec.starttime); } catch { /* gone */ } } // B-346d's recorder (c); r9284: its pid and start read again at the signal
           const t2 = now() + 1500;
           while (now() < t2 && F.pidAlive(rec.pid)) await sleep(100);
+          if (heldNow()) return browserView(rec);   // r11584 R8
           if (F.pidAlive(rec.pid) && F.sameProcess(rec.pid, rec.starttime)) { try { process.kill(rec.pid, 'SIGKILL'); SL.noteSignal(rec.pid, 'the keeper: its stop', 'SIGKILL', now(), rec.starttime); } catch { /* gone */ } await sleep(200); }
           if (F.pidAlive(rec.pid) && F.sameProcess(rec.pid, rec.starttime)) { left = `daemon pid ${rec.pid} survived SIGKILL`; leftOf = { kind: 'daemon', pid: rec.pid, starttime: rec.starttime }; }
         } else { left = `daemon pid ${rec.pid} is still alive but not provably ours (${v}) — left alone, never signalled`; leftOf = { kind: 'daemon', pid: rec.pid, starttime: F.procStart(rec.pid) }; }   // the process at that number NOW
@@ -7689,12 +7800,15 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         // a moment for it to exit by itself (the recorded browser, or — verify r3 — whatever holds a minted directory's lock)
         const holderAlive = () => (rec.browser && F.pidAlive(rec.browser.pid)) || [rec.browser && rec.browser.dir, p && p.dir].filter(Boolean).some((d) => { const l = F.readSingletonLock(d); return !!(l && l.host === os.hostname() && F.pidAlive(l.pid)); });
         for (let i = 0; i < 15 && holderAlive(); i++) await sleep(100);
+        if (heldNow()) return browserView(rec);   // r11584 R8
         const rr = await reapOrphan(rec, 'the stop');
         if (rr === 'survived') { left = `its browser pid ${rec.browser ? rec.browser.pid : '?'} survived SIGKILL`; leftOf = rec.browser ? { kind: 'browser', pid: rec.browser.pid, starttime: rec.browser.starttime } : null; }
       }
       // B-346d (主开发 r8989 / r9284): what its namespace still runs (a conversation's session daemon, a daemon restarted under the record)
       // is ended by identity, or left and said with its pid
+      if (heldNow()) return browserView(rec);   // r11584 R8: the reap
       const sw = await sweepNamespace(rec, p, why);
+      if (heldNow()) return browserView(rec);   // r11584 R8: the sweep — nothing is stamped on a record held now
       rec.state = why === 'failed' ? 'failed' : 'stopped';
       rec.endedAt = now(); rec.stoppedBy = why;
       if (why === 'idle') rec.lastError = `stopped after ${Math.round(idleMs() / 60000)} min with no lease (idle timeout)`;
@@ -7713,6 +7827,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // BROWSE YOURSELF (B-6ae8): the user's own tab went with the browser (a Stop, Quit, a switch, Delete…) — his browsing
       // ends `stopped` here, never outliving the Chrome it was in
       if (humans.has(profileId)) await endHuman(profileId, 'stopped', { closeTab: false });
+      if (heldNow()) { commit(); return browserView(rec); }   // r11584 R8
       // …and every CONVERSATION on it lost its tab too (the owner, 5: "they reopen with `tab new` on their next command"):
       // measured on the real 0.38.1 (test-browser-human-ui (e)), a session pinned to a tab of the stopped Chrome answers
       // `tab_gone` on its next command — marked, so its next attach binds a new tab first (the rule the "Who can use it"
@@ -8431,6 +8546,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const conversations = reg.leases.filter((l) => l.profileId === pid).map((l) => l.browserKey);
     const b = reg.browsers[pid] ? await stop(pid, { why: 'user' }) : null;
     if (humans.has(pid)) await endHuman(pid, 'stopped', { closeTab: false });
+    // 主开发 r11584 R5: the answer is the Stop's own — a held row's view is a Stop that acted on nothing: never «stopped»
+    if (b && b.held) return { stopped: false, held: true, browser: b, conversations };
     return { stopped: true, browser: b, conversations };
   }
   /** The tick's arm: an away holder past its keep ends `left` (his tab closes); a holder whose browser is no longer live
@@ -10844,7 +10961,12 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     for (const { handle } of J.jobChildrenToRelease(reg.children, jobRunning)) releaseJobHandle(handle, 'its job is not running');
     const live = liveKeys();
     const r = B.reconcileLeases({ leases: reg.leases, liveKeys: live, now: now(), graceMs });
+    // 主开发 r11584 R6 (b): A HELD PROFILE's LEASE IS RELEASED BY NOBODY — a lease no live session carries, on a profile held or whose
+    // folder's holder is kept, stays (its revoke closes that conversation's tabs in the browser the record names); the reconcile after
+    // the lift judges it again
+    const heldKept = [];
     for (const d of r.dropped) {
+      if (d.lease.profileId && heldFor({ profileId: d.lease.profileId })) { heldKept.push(d); continue; }
       const rec = reg.browsers[d.lease.profileId];
       if (rec && !r.kept.some((l) => l.profileId === d.lease.profileId)) rec.lastLeaseDroppedAt = now();
       if (d.lease.profileId) dropInputsFor(d.lease.browserKey, d.lease.profileId); // P3
@@ -10857,6 +10979,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     }
     // P3: an EPHEMERAL takeover (no lease) dies with its session too
     for (const k of [...inputs.keys()]) if (k.endsWith('|ephemeral') && !B.keyCarried(k.slice(0, -'|ephemeral'.length), live)) dropInputsFor(k.slice(0, -'|ephemeral'.length), null);
+    if (heldKept.length) { r.kept.push(...heldKept.map((d) => d.lease)); r.dropped = r.dropped.filter((d) => !heldKept.includes(d)); }
     reg.leases = r.kept;
     // §3.7: a child handle lives exactly as long as its parent is carried —
     // the same rule and the same grace as a lease (at boot, at once).
@@ -10878,8 +11001,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // 主开发 r11524 K6: a HELD one is neither stopped nor removed (retireEphemeral keeps it) — so it is not said to be: one true line a
     // start, ids only, and it is not handed to the retire at all
     const orphanAll = reg.profiles.filter((p) => isEph(p) && !reg.leases.some((l) => l.profileId === p.id));
-    const orphanEph = orphanAll.filter((p) => !heldFor({ profileId: p.id }));   // r11540 A2: a kept holder's too (only the person's End clears it)
-    for (const p of orphanAll) if (!orphanEph.includes(p) && !heldRecSaid.has('eph:' + p.id)) { heldRecSaid.add('eph:' + p.id); log.log?.(`[browser] ephemeral ${p.id}: no live session carries ${p.owner.id} — it is set aside: kept, never stopped or removed here (the person decides on its row)`); }
+    const orphanEph = orphanAll.filter((p) => !heldFor({ profileId: p.id, spare: true }));   // r11540 A2: a kept holder's too (only the person's End clears it); r11585 (a): a released number that lives too (the retire spares it)
+    for (const p of orphanAll) if (!orphanEph.includes(p) && !heldRecSaid.has('eph:' + p.id)) { heldRecSaid.add('eph:' + p.id); log.log?.(`[browser] ephemeral ${p.id}: no live session carries ${p.owner.id} — ${heldFor({ profileId: p.id }) ? 'it is set aside: kept, never stopped or removed here (the person decides on its row)' : 'the number its person\'s End released may still run: kept, never stopped or removed here, until that number is gone'}`); }
     for (const p of orphanEph) log.log?.(`[browser] ephemeral ${p.id} "${p.label}": no live session carries ${p.owner.id} — stopping it and removing the record`);
     r.retired = retireInSteps(orphanEph.map((p) => p.id)); // keeper-sweep-yields L1: bounded steps, never one loop turn
     r.retiring = orphanEph.map((p) => p.id);
@@ -11569,7 +11692,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   const api = {
     hubSwitch, unprovenBrowsers, endUnproven, scanAtStart,   // row B-456e U3 + 主开发 r10248: the switch's id (settled only), THE LIST, its End, the start's scan
-    hubMark: () => ({ kind: hub.kind, id: hub.id, why: hub.why, oldPath: hub.oldPath, claimed: !!hub.claimFile }), answerHubDoubt, endHeld, heldFor, ready: () => pathsReady,   // row B-456e U1; 主开发 r11524: the one judge of «is this held» (the trace's Forget asks it); r11540 A1: the proof's reads, which every press waits for
+    hubMark: () => ({ kind: hub.kind, id: hub.id, why: hub.why, oldPath: hub.oldPath, claimed: !!hub.claimFile }), answerHubDoubt, endHeld, heldFor, folderDoor, ready: () => pathsReady,   // row B-456e U1; 主开发 r11524: the one judge of «is this held» (the trace's Forget asks it); r11540 A1: the proof's reads, which every press waits for; r11585 (c): the Delete… door's folder read
     // row B-456e U1 (r9829 (8)): a folder's lineage for the orphan door — marked at all, and by THIS registry's own token
     // row B-456e U1 (r9829 (8)): does a live process hold this folder (its SingletonLock's holder alive and naming it)? — the orphan door's question
     folderHeld: (dir) => { let h = null; try { const lk = F.lockHolderFacts(dir); h = lk && lk.holder; } catch { h = null; } return h && h.alive && (h.dirs || []).some((d) => B.sameDir(d, dir)) ? { pid: h.pid } : null; },

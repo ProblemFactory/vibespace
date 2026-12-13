@@ -1095,6 +1095,9 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (!v.ok) throw namedError(v.code, v.error);
     // lane S2: a profile a conversation still PINS is never moved aside (the rename would come before the removal's own refusal)
     if (!unpin && typeof keeper.pinnedBy === 'function' && keeper.pinnedBy(id).length) { const pv = require('../browser-fact.js').deletePinnedVerdict({ label: p.label, pinnedBy: keeper.pinnedBy(id) }); throw namedError(pv.code, pv.error); }
+    // 主开发 r11585 (c): the rename below moves the folder — a living holder of it is read first through the keeper's ONE door, kept for
+    // the person's End where it can be and refused by name: nothing moved (the route asked it before its release too)
+    if (typeof keeper.folderDoor === 'function') { const fd = keeper.folderDoor(id); if (!fd.ok) throw namedError(fd.code, fd.error, { holderPid: fd.holderPid, ...(fd.endable ? { endable: true } : {}) }); }
     for (const tp of [...taps.values()]) if (tp.profileId === id) unwatch({ sessionId: tp.sessionId, profileId: id });
     const bytes = sizeCache.get(p.dir) ? sizeCache.get(p.dir).bytes : null;
     let to = null;

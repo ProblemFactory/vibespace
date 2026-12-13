@@ -208,7 +208,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
       const e = k.ephemeralFor(bk);
       // 主开发 r11540 A7 (i): a kept folder is named by its key — the very folder its conversation's ephemeral runs in: a HELD ephemeral
       // (or one whose folder's holder is kept for the person) counts as live, so nothing under it is removed (the keeper's one judge)
-      if (e && e.profileId && typeof k.heldFor === 'function' && k.heldFor({ profileId: e.profileId })) return true;
+      if (e && e.profileId && typeof k.heldFor === 'function' && k.heldFor({ profileId: e.profileId, spare: true })) return true;
       return !!(e && (e.live || e.state === 'starting'));
     } catch { return true; }
   }

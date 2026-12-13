@@ -557,7 +557,7 @@ const HELD_VERBS = Object.freeze([
   ['signals', /\.kill\(/],
   ['closes', /\brt\.close(?:All)?\(|closeForward\(|\brt\.exec\(.*\[\s*'(?:tab',\s*'close|close)'/],
   ['stops a display', /(^|[^\w$.])endDisplay\(|displayKeeper\.stop\(/],
-  ['releases a lease', /(^|[^\w$.])detach\(|reg\.leases = reg\.leases\.filter\(/],
+  ['releases a lease', /(^|[^\w$.])detach\(|reg\.leases = (?!reg\.leases\.map\()|\bmediator\.revoke\(/],   // 主开发 r11584 R6 (b): any new lease list (a map keeps every lease: none released) and the mediator's revoke
   ['renames or removes a file or a folder', /\bfs\.(?:promises\.)?(?:renameSync|rename|rmSync|rm|unlinkSync|unlink|rmdirSync|rmdir)\(/],
   ['removes a record or a profile', /delete reg\.browsers\[|reg\.profiles = reg\.profiles\.filter\(|(^|[^\w$])removeProfile\(/],
   ['re-owns', /Object\.assign\(rec, \{ pid: /],
@@ -570,7 +570,7 @@ const HELD_ROWS = Object.freeze({
     writeRecordSynced: { why: 'the module\'s synced write renames or removes ITS OWN temp file', witness: 'await fs.promises.rename(tmp, file);' },
     endUnproven: { why: 'THE PERSON\'S END of a row of THE LIST — their own press, by number and start', witness: "site: 'the person\\'s End of a browser VibeSpace" },
     endHeld: { why: 'THE PERSON\'S END of a held record — the one act the law leaves: the identities held there, then its display once', witness: "if (!rec || !rec.held) return { ok: false, code: 'not_held'" },
-    endKeptHolder: { why: 'THE PERSON\'S END of a folder\'s kept holder — the lock read again', witness: 'const k = lockKept.get(profileId); lockKept.delete(profileId);' },
+    endKeptHolder: { why: 'THE PERSON\'S END of a folder\'s kept holder — the lock read again', witness: "site: 'the person\\'s End of a folder\\'s holder'" },
     cloneProfile: { why: 'removes ITS OWN half-made copy folder when a copy fails: a new profile, no record yet', witness: 'try { await fs.promises.rm(d, { recursive: true, force: true }); }' },
     removeProfile: { why: 'its ONE verdict, removeVerdict, refuses a held profile first (K3; the census reads that verdict below)', witness: 'const rv = removeVerdict(id);' },
     closeLeaseSession: { why: 'a lease\'s session is closed only on a LIVE local record (a held record reads stopped)', witness: 'if (!B.isLiveBrowser(rec) || !isLocalRec(rec)) return;' },
@@ -597,6 +597,7 @@ const HELD_ROWS = Object.freeze({
     geoStoreAt: PRIM('async function geoStoreAt(p, plan) {'),
     startEphemeral: PRIM('function startEphemeral(p, {'),
     detach: PRIM("function detach({ profileId, profile: ref, browserKey, by = 'agent' } = {}) {"),
+    reconcile: { why: 'the kept list it assigns holds every lease of a held profile: each lease no live session carries asks the judge first in the drop loop (r11584 R6 (b)), its revoke after that ask on the same road', witness: 'if (d.lease.profileId && heldFor({ profileId: d.lease.profileId })) { heldKept.push(d); continue; }' },
   }),
   'src/server/browser-trace.js': Object.freeze({
     writeJsonAtomic: { why: 'the module\'s atomic write renames ITS OWN temp file', witness: 'fs.renameSync(tmp, file);' },
@@ -610,32 +611,67 @@ const HELD_ROWS = Object.freeze({
 });
 /** the OTHER files: found by the census's own grep (a call into the keeper's acting doors or the trace's Forget on a keeper-like
  *  receiver; or a module that reads a conversation's browser by the keeper and removes or renames files) — each a row */
-const HELD_FILE_SIG = /\b(?:k|keeper|kp|kk|ctx\.keeper|keeper\(\)|tr|trace|ks)\.(?:stop|removeProfile|releaseAll|restartProfile|endHeld|endUnproven|endKeptHolder|stopEphemeralOf|forgetProfile|forgetOrphan|detach|retireEphemeral|forget)\(/;
+const HELD_FILE_SIG = /\b(?:k|keeper|kp|kk|ctx\.keeper|keeper\(\)|tr|trace|ks|browserKeeper)\.(?:stop|removeProfile|releaseAll|restartProfile|endHeld|endUnproven|endKeptHolder|stopEphemeralOf|forgetProfile|forgetOrphan|detach|retireEphemeral|forget|managerStop|quitHuman)\(/;   // r11584 R6 (c): the plugins wiring's receiver, the manager's stop and the quit
 const HELD_FILE_ROWS = Object.freeze({
   'src/routes/browser.js': { why: 'its presses reach the keeper\'s doors, each of which waits for the proof\'s reads and asks the judge (stop, restartProfile, releaseAll, removeVerdict before removeProfile; endHeld and endUnproven are the person\'s End; a holder\'s own detach)', witness: "if (typeof k.ready === 'function') await k.ready();" },
   'src/routes/browser-trace.js': { why: 'the Delete… door waits for the proof\'s reads before its release and its verdicts', witness: "if (ctx.keeper && typeof ctx.keeper.ready === 'function') await ctx.keeper.ready();" },
   'src/server/window-targets-engine.js': { why: 'a window target\'s opener gone or stopped: the browser keeper\'s stop, which waits for the proof\'s reads and asks the judge', witness: "keeper.stop(rec.id, { why: 'opener-gone' })" },
-  'src/server/browser-kept.js': { why: 'a kept folder (named by its key: the folder its conversation\'s ephemeral runs in) is removed only while that ephemeral is not live — and a held one counts as live (the keeper\'s judge)', witness: "typeof k.heldFor === 'function' && k.heldFor({ profileId: e.profileId })" },
+  'src/server/browser-kept.js': { why: 'a kept folder (named by its key: the folder its conversation\'s ephemeral runs in) is removed only while that ephemeral is not live — and a held one counts as live (the keeper\'s judge)', witness: "typeof k.heldFor === 'function' && k.heldFor({ profileId: e.profileId, spare: true })" },
   'src/routes/peer-link.js': { why: 'a linked VibeSpace\'s own leases go when the person ends that link: a holder that leaves, nothing of the browser touched', witness: "k.detach({ profileId: pid, browserKey: bk, by: 'user' })" },
   'src/server/browser-peer-door.js': { why: 'a peer holder\'s own lease ends with its door: its claim only', witness: "k.detach({ profileId, browserKey: bk, by: 'user' })" },
   'src/routes/desktop-apps.js': { why: 'ctx.keeper here is the DESKTOP keeper: an application\'s stop, no browser record', witness: "ctx.keeper.stop(req.params.id, { why: 'user', force:" },
   'src/lib/voice-input.js': { why: 'a media track\'s stop (the microphone): no browser record', witness: 'stream.getTracks().forEach((tr) => tr.stop())' },
+  'src/server/mounts-plugins-wiring.js': { why: 'the plugins\' stop of a browser row (r11584 R6 (c), the ninth file): the keeper\'s managerStop, which enters the Stop that waits for the proof\'s reads and asks the judge, and answers by that Stop\'s own answer (R5)', witness: 'stop: (id) => browserKeeper.managerStop(id)' },
 });
 const HELD_SCANNED = Object.freeze(['src/server/browser-keeper.js', 'src/server/browser-trace.js']);
 const UNIT_RE = /^ {0,2}(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(|^ {0,2}(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/;
 const codeOf = (l) => (/^\s*(\*|\/\*|\/\/)/.test(l) ? '' : l.replace(/(^|[\s;{}),])\/\/.*$/, '$1'));
-const askRe = /(^|[^\w$])heldFor\(/, declRe = /function\s+heldFor\s*\(/;
+const askRe = /(^|[^\w$])heldFor\(/, declRe = /function\s+heldFor\s*\(/, EXIT_RE = /(^|[^\w$])(?:return|throw|continue|break)\b/;
+const indentOf = (c) => /^ */.exec(c)[0].length;
+/** 主开发 r11584 R6 (a): AN ASK COVERS ONLY THE ROAD IT GUARDS. Its answer is TESTED, in one of two forms: (exit) the ask inside an
+ *  `if (` condition, or its answer named (the last const/let/var before it on its line) and that name read by an `if (` within the
+ *  unit's next five code lines — and that if's own line or its body (the lines right after it, deeper) holds a return, a throw, a
+ *  continue or a break: it then covers every later line of the BLOCK the ask stands in (an `else`, a closed branch — any code line at a
+ *  smaller indent — ends the road); or (guard) the ask NEGATED inside the `if (` of the acting line itself: that line after the ask, and
+ *  the if's own body. An ask whose answer is unused, tested with no way out, or standing in another branch covers nothing.
+ *  WHAT THE TEXT CANNOT TELL: that the ask names the very profile the act acts on — each road names it its own way (profileId,
+ *  rec.profileId, p.id, d.forBrowser, d.lease.profileId, a daemon's resolved profile): the census reads the road, never the value; the
+ *  heavy twin's scenes drive each road with a held record of the profile it acts on */
+function askRoads(code, unitOf) {
+  const roads = [], full = (j) => code[j].trim() !== '';
+  code.forEach((c, i) => {
+    if (!askRe.test(c) || declRe.test(c)) return;
+    const u = unitOf[i], at = c.search(/heldFor\(/), ifAt = c.lastIndexOf('if (', at), ind = indentOf(c);
+    const names = [...c.slice(0, at).matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/g)], nm = names.length ? names[names.length - 1][1] : null;
+    const win = []; for (let j = i; j < code.length && unitOf[j] === u && win.length < 6; j++) if (full(j)) win.push(j);
+    const readsIt = (j) => { const k = code[j].indexOf('if ('); return k >= 0 && new RegExp(`(^|[^\\w$.])${nm.replace(/\$/g, '\\$')}([^\\w$]|$)`).test(code[j].slice(k)); };
+    const g = ifAt >= 0 ? i : nm ? win.find(readsIt) : undefined;
+    const exitsAt = (gl) => { const k = code[gl].indexOf('if (', gl === i && ifAt >= 0 ? ifAt : 0); if (EXIT_RE.test(code[gl].slice(Math.max(0, k)))) return true; const gi = indentOf(code[gl]); for (let j = gl + 1; j < code.length && unitOf[j] === u; j++) { if (!full(j)) continue; if (indentOf(code[j]) <= gi) break; if (EXIT_RE.test(code[j])) return true; } return false; };
+    // the ask NEGATED in its own if guards that if's body only (a way out inside it is taken when NOT held); the polarity of a NAMED
+    // answer is not read (`if (!v.ok) throw` is a verdict's own form) — the scenes drive it
+    if (ifAt >= 0 && /!\s*(?:[\w$]+\.)?heldFor\($/.test(c.slice(ifAt, at + 'heldFor('.length))) {
+      let to = i; for (let j = i + 1; j < code.length && unitOf[j] === u; j++) { if (!full(j)) continue; if (indentOf(code[j]) <= ind) break; to = j; }
+      roads.push({ unit: u, from: i, to, kind: 'guard' });
+    } else if (g !== undefined && exitsAt(g)) {
+      let to = i; for (let j = i + 1; j < code.length && unitOf[j] === u; j++) { if (!full(j)) continue; if (indentOf(code[j]) < ind) break; to = j; }
+      roads.push({ unit: u, from: i, to, kind: 'exit' });
+    }
+  });
+  return roads;
+}
 function heldCensus(text, rows) {
   const lines = String(text).split('\n'), unitOf = [], code = lines.map(codeOf), units = new Map();
   let cur = '(module)';
   lines.forEach((l, i) => { const m = UNIT_RE.exec(l); if (m) cur = m[1] || m[2]; unitOf.push(cur); if (!units.has(cur)) units.set(cur, []); units.get(cur).push(i); });
   const firstAsk = new Map();
   code.forEach((c, i) => { if (askRe.test(c) && !declRe.test(c) && !firstAsk.has(unitOf[i])) firstAsk.set(unitOf[i], i); });
+  const roads = askRoads(code, unitOf);
+  const onRoad = (u, line) => roads.some((r) => r.unit === u && r.from <= line && line <= r.to);
   const textOf = (u) => (units.get(u) || []).map((i) => code[i]).join('\n');
   const callsOf = (u) => { const re = new RegExp(`(^|[^\\w$.])${u}\\(`), out = []; code.forEach((c, i) => { if (unitOf[i] !== u && re.test(c)) out.push(i); }); return out; };
   const used = new Set();
   const stands = (u, line, path = new Set()) => {
-    if (firstAsk.has(u) && firstAsk.get(u) <= line) return true;
+    if (onRoad(u, line)) return true;   // r11584 R6 (a): on the road a TESTED ask guards (was: after any ask in the unit)
     const row = rows[u]; if (!row) return false;
     used.add(u);
     if (!(units.get(u) || []).some((i) => code[i].includes(row.witness))) return false;
@@ -648,7 +684,7 @@ function heldCensus(text, rows) {
   const sites = [];
   code.forEach((c, i) => { for (const [what, re] of HELD_VERBS) if (re.test(c)) sites.push({ line: i + 1, unit: unitOf[i], what }); });
   const bad = sites.filter((s) => !stands(s.unit, s.line - 1));
-  return { sites, bad, stale: Object.keys(rows).filter((u) => !used.has(u)), units: [...new Set(sites.map((s) => s.unit))], textOf, firstAsk, unitOf };
+  return { sites, bad, stale: Object.keys(rows).filter((u) => !used.has(u)), units: [...new Set(sites.map((s) => s.unit))], textOf, firstAsk, unitOf, roads };
 }
 function heldFileCensus(files, fileRows = HELD_FILE_ROWS, scanned = HELD_SCANNED) {
   const found = [];
@@ -670,8 +706,8 @@ const srcFiles = () => {
   const [, KC] = results[0], [, TC] = results[1];
   const judge = KC.textOf('heldFor');
   ok(/r && r\.held/.test(judge) && /lockKept/.test(judge) && /h\.pid === pid/.test(judge) && /h\.browser && h\.browser\.pid === pid/.test(judge), '⑫ THE ONE JUDGE reads both holds: a record set aside (its held process and its held browser, by number and start) and a folder\'s holder kept for the person', judge.slice(0, 160));
-  const MUST = ['orphanCensus', 'bootReown', 'reconcileDisplays', 'removeVerdict', 'releaseAll', 'restartProfile', 'stop', 'adoptAll', 'retireEphemeral', 'markDaemonGone', 'rejudgeLeases', 'attach'];
-  const asks = MUST.filter((u) => !KC.firstAsk.has(u));
+  const MUST = ['orphanCensus', 'bootReown', 'reconcileDisplays', 'removeVerdict', 'releaseAll', 'restartProfile', 'stop', 'adoptAll', 'retireEphemeral', 'markDaemonGone', 'rejudgeLeases', 'attach', 'reconcile', 'folderDoor'];
+  const asks = MUST.filter((u) => !KC.roads.some((r) => r.unit === u));   // r11584 R6 (a): each road's ask TESTED (a road it guards), not only named
   const rv = KC.textOf('removeVerdict');
   ok(asks.length === 0 && rv.indexOf('heldFor(') >= 0 && rv.indexOf('heldFor(') < rv.indexOf("code: 'leased'") && TC.firstAsk.has('forgetProfile'), '⑫ THE ROADS BY NAME ask the judge (the census, the boot\'s re-own, the display, the removal\'s verdict — FIRST, the release, the restart, the Stop, the start\'s adoption, the retire, the gone mark, the grants\' re-judging, the attach\'s remote drop; the trace\'s Forget)', { asks });
   const st = KC.textOf('stop'), rs = KC.textOf('restartProfile'), ra = KC.textOf('releaseAll');
@@ -722,16 +758,36 @@ const srcFiles = () => {
   ok(plant(K0 + '\n  async function plantedLate(rec) {\n    await endProcess(rec.pid, rec.starttime);\n    if (heldFor({ profileId: rec.profileId })) return;\n  }\n').includes('plantedLate'), '⑫ A3 RED CONTROL (an ending line BEFORE the judge in a function that asks later): named');
   const pc = plant(K0 + '\n  async function plantedClose(rec) { await rt.closeAll(rec.ns, {}); }\n  function plantedDetach(l) { detach(l); }\n  async function plantedLaunch(p) { await rt.launch(p.id, []); }\n');
   ok(pc.includes('plantedClose') && pc.includes('plantedDetach') && pc.includes('plantedLaunch'), '⑫ A3 RED CONTROL (a close, a detach and a launch outside the judge): each named', pc.slice(-3));
-  ok(plant(editAnchor(K0, '  function heldFor({ profileId = null, pid = null, starttime = null } = {}) {\n', '  function heldFor({ profileId = null, pid = null, starttime = null } = {}) {\n    endProcess(1, 1);\n', 'src/server/browser-keeper.js')).includes('heldFor'), '⑫ A3 RED CONTROL (an end inside the judge\'s own unit: its declaration is no ask): named');
+  ok(plant(editAnchor(K0, '  function heldFor({ profileId = null, pid = null, starttime = null, spare = false } = {}) {\n', '  function heldFor({ profileId = null, pid = null, starttime = null, spare = false } = {}) {\n    endProcess(1, 1);\n', 'src/server/browser-keeper.js')).includes('heldFor'), '⑫ A3 RED CONTROL (an end inside the judge\'s own unit: its declaration is no ask): named');
   const cy = heldCensus(K0 + '\n  async function cycA(r) { await endProcess(r.pid, r.starttime); return cycB(r); }\n  async function cycB(r) { return cycA(r); }\n', { ...HELD_ROWS['src/server/browser-keeper.js'], cycA: PRIM('async function cycA(r) {'), cycB: PRIM('async function cycB(r) {') });
   ok(cy.bad.some((s) => s.unit === 'cycA'), '⑫ A3 RED CONTROL (two primitive rows that call each other): a cycle passes nothing', cy.bad.map((s) => s.unit).slice(-2));
   ok(heldCensus(K0, { ...HELD_ROWS['src/server/browser-keeper.js'], ghostRoad: { why: 'a road that is gone', witness: 'x' } }).stale.includes('ghostRoad'), '⑫ A3 RED CONTROL (a row for a road that is gone): stale, named');
   const { healBrowser: _drop, ...noHeal } = HELD_ROWS['src/server/browser-keeper.js'];
   ok(heldCensus(K0, noHeal).bad.some((s) => s.unit === 'healBrowser'), '⑫ A3 RED CONTROL (a road\'s row taken out): its lines named');
   ok(heldCensus(K0, { ...HELD_ROWS['src/server/browser-keeper.js'], reapOrphan: { ...HELD_ROWS['src/server/browser-keeper.js'].reapOrphan, witness: 'a reason its own code does not hold' } }).bad.some((s) => s.unit === 'reapOrphan'), '⑫ A3 RED CONTROL (a row whose witness its own code no longer holds): named');
-  ok(plant(editAnchor(K0, '      if (heldFor({ profileId: d.forBrowser })) continue;', '      ;', 'src/server/browser-keeper.js')).includes('reconcileDisplays'), '⑫ A3 RED CONTROL (the display reconcile without its judge, as at the train\'s tip): named');
+  ok(plant(editAnchor(K0, '      if (heldFor({ profileId: d.forBrowser, spare: true })) continue;', '      ;', 'src/server/browser-keeper.js')).includes('reconcileDisplays'), '⑫ A3 RED CONTROL (the display reconcile without its judge, as at the train\'s tip): named');
   const nf = new Map(FILES); nf.set('src/server/planted-road.js', 'module.exports = (keeper, id) => keeper.removeProfile(id);\n');
   ok(heldFileCensus(nf).unrowed.includes('src/server/planted-road.js'), '⑫ A3 RED CONTROL (a NEW file that removes a profile through the keeper): red until it is a row');
+  // 主开发 r11584 R6: the three gaps the readers showed, each with its planted control
+  const pa = plant(K0 + '\n  async function plantedBranch(rec, x) {\n    if (x) {\n      if (heldFor({ profileId: rec.profileId })) return;\n    } else {\n      await endProcess(rec.pid, rec.starttime);\n    }\n  }\n'
+    + '  async function plantedUnused(rec) {\n    heldFor({ profileId: rec.profileId });\n    await endProcess(rec.pid, rec.starttime);\n  }\n'
+    + '  async function plantedNoWayOut(rec) {\n    if (heldFor({ profileId: rec.profileId })) log.warn?.(\'held\');\n    await endProcess(rec.pid, rec.starttime);\n  }\n'
+    + '  async function plantedAfterGuard(rec) {\n    if (!heldFor({ profileId: rec.profileId })) log.log?.(\'free\');\n    await endProcess(rec.pid, rec.starttime);\n  }\n');
+  ok(['plantedBranch', 'plantedUnused', 'plantedNoWayOut', 'plantedAfterGuard'].every((u) => pa.includes(u)), '⑫ R6 (a) RED CONTROLS (an ask in ONE branch and the end on another; an ask whose answer is unused; an ask tested with no way out; an end after a negated ask\'s own if): each named — an ask covers only the road it guards', pa.slice(-4));
+  const pg = plant(K0 + '\n  async function plantedGuarded(rec) {\n    if (!heldFor({ profileId: rec.profileId })) await endProcess(rec.pid, rec.starttime);\n    { const hh = heldFor({ profileId: rec.profileId });\n      if (hh) {\n        continue;\n      } }\n    await endProcess(rec.pid, rec.starttime);\n  }\n');
+  ok(!pg.includes('plantedGuarded'), '⑫ R6 (a) CONTROL (the two tested forms: a negated ask in the acting line\'s own if; a named answer whose if leaves the road): green', pg.slice(-2));
+  const pb = plant(K0 + '\n  function plantedLeaseList(kept) { reg.leases = kept; }\n  function plantedRevoke(l) { if (mediator) mediator.revoke({ profileId: l.profileId, browserKey: l.browserKey }); }\n');
+  ok(pb.includes('plantedLeaseList') && pb.includes('plantedRevoke') && !plant(K0 + '\n  function plantedLeaseMap(d) { reg.leases = reg.leases.map((l) => (l === d.old ? d.lease : l)); }\n').includes('plantedLeaseMap'), '⑫ R6 (b) RED CONTROLS (a new lease list and the mediator\'s revoke outside the judge): each named; a lease replaced in place (a map: none released) is no release', pb.slice(-2));
+  ok(heldCensus(editAnchor(K0, 'if (d.lease.profileId && heldFor({ profileId: d.lease.profileId })) { heldKept.push(d); continue; }', 'if (false) { heldKept.push(d); continue; }', 'src/server/browser-keeper.js'), HELD_ROWS['src/server/browser-keeper.js']).bad.some((s) => s.unit === 'reconcile'), '⑫ R6 (b) RED CONTROL (the reconcile with no ask, as at the tip): its revoke and its kept list named');
+  const nf9 = new Map(FILES); nf9.set('src/server/planted-wiring.js', 'module.exports = (browserKeeper) => ({ stop: (id) => browserKeeper.managerStop(id), quit: (k) => browserKeeper.quitHuman(k) });\n');
+  const fc9 = heldFileCensus(nf9), fcTip = heldFileCensus(FILES, (({ ['src/server/mounts-plugins-wiring.js']: _w, ...rest }) => rest)(HELD_FILE_ROWS));
+  ok(fc9.unrowed.includes('src/server/planted-wiring.js') && fcTip.unrowed.includes('src/server/mounts-plugins-wiring.js'), '⑫ R6 (c) RED CONTROLS (a NEW file reaching the manager\'s stop or the quit through browserKeeper; the plugins wiring with its row taken out, as at the tip): each red until it is a row', { new: fc9.unrowed, tip: fcTip.unrowed });
+  // 主开发 r11585 (b): THE RELEASED NUMBER's GUARD ENDS AT A START THAT PASSED THE FOLDER's LOCK READ — each start's lock read drops it right
+  // after, on a pass only (a refusal keeps it), and the two places a start makes its new record carry it from the record before
+  const guardAtStarts = (t) => { const ls = String(t).split('\n'), at = ls.map((l, i) => (/const lk = await clearProfileLock\(/.test(codeOf(l)) ? i : -1)).filter((i) => i >= 0);
+    return { reads: at.length, drops: at.filter((i) => ls.slice(i + 1, i + 4).some((x) => codeOf(x).includes('if (lk.ok && p.dir) delete rec.released;'))).length, carries: (String(t).match(/if \((prev|prevRec) && \1\.released\) rec\.released = \1\.released;/g) || []).length }; };
+  const gs = guardAtStarts(K0), gp = guardAtStarts(K0 + '\n  async function plantedStart(p, ns, prev) {\n    const lk = await clearProfileLock(p, ns, prev);\n    if (!lk.ok) throw new Error(lk.error);\n  }\n');
+  ok(gs.reads === 3 && gs.drops === 3 && gs.carries === 2 && gp.reads === 4 && gp.drops === 3, '⑫ r11585 (b) THE GUARD AT THE STARTS: each of the three starts\' lock reads drops the released number on a pass; both new records carry it until then; RED CONTROL: a planted fourth lock read with no drop is counted short', { gs, gp });
 }
 {
   // K6 (and K3, K4): the held refusal's words say WHAT was refused — the start's are unchanged
@@ -1165,7 +1221,7 @@ console.log('— ⑫ 主开发 r11524: a held record is the person\'s alone — 
  *  'silent' (a Chrome child whose endpoint never answers) or 'bare' (no Chrome), each started two minutes ago and carrying this keeper's
  *  launch mark; `boot`: the hub's start runs (its proof's reads end first). The census's own end is the endIdentity seam (a stand-in it
  *  names is ended by its own handle); the person's End ends the stand-in by its number and start, as the product does. */
-async function heldWorld(Kmod, tag, { kind = 'named', lease = false, other = null, table = null, boot = true, recordLive = true, kept = false, noStart = false, preHeld = false, withBrowser = null, noMark = false, lateStopMs = 0 } = {}) {
+async function heldWorld(Kmod, tag, { kind = 'named', lease = false, other = null, table = null, boot = true, recordLive = true, kept = false, noStart = false, preHeld = false, withBrowser = null, noMark = false, lateStopMs = 0, hooks = {}, pathReadMs = null } = {}) {
   const BPr = require('../src/browser-profiles.js'), DAm = require('../src/desktop-apps.js');
   const base = path.join(ROOT, 'held12-' + tag), dataDir = path.join(base, 'data'), prof = path.join(base, 'prof'), run = path.join(base, 'ns', 'run');
   for (const x of [path.join(dataDir, 'browser-env'), prof, run]) fs.mkdirSync(x, { recursive: true });
@@ -1195,9 +1251,11 @@ async function heldWorld(Kmod, tag, { kind = 'named', lease = false, other = nul
   const log = { log: (l) => lines.push(l), warn: (l) => lines.push(l), error: (l) => lines.push(l) };
   let clk = Date.now();
   const rt0 = F.createBrowserRuntime({ env: { PATH: path.join(ROOT, 'nobin') } });
-  const runtime = Object.assign(Object.create(rt0), { info: async () => ({ ok: false, active: false, pid: null, raw: { code: 1, error: 'timeout', killed: true } }), closeAll: async () => ({ ok: true, code: 0, stdout: '', stderr: '' }) });
+  // 主开发 r11584 R4 / R8: `hooks` — a suite's hand inside a press's later waits (the CLI's close, the pages' answer): the moment the
+  // person's answer to the doubt could land a hold
+  const runtime = Object.assign(Object.create(rt0), { info: async () => ({ ok: false, active: false, pid: null, raw: { code: 1, error: 'timeout', killed: true } }), closeAll: async () => { if (hooks.onCloseAll) hooks.onCloseAll(); return { ok: true, code: 0, stdout: '', stderr: '' }; } });
   const kk = Kmod.create({ dataDir, homeDir: ROOT, env: () => ({ PATH: path.join(ROOT, 'nobin'), HOME: ROOT }), liveKeys: () => new Set([...(lease ? [KEY] : []), ...(other ? [other] : [])]), install: false, log, now: () => clk, tickMs: 3600e3, runtime,
-    pageAsk: async () => ({ list: true, pages: [] }), daemonTable: async () => rows, displaySessions,
+    pageAsk: async () => { if (hooks.onPages) hooks.onPages(); return hooks.pagesAnswer || { list: true, pages: [] }; }, daemonTable: async () => rows, displaySessions, ...(pathReadMs ? { pathReadMs } : {}),
     endIdentity: async (pid, st) => { ends.push(`${pid}:${st}`); if (pid === d.pid) { try { d.kill('SIGKILL'); } catch { } } return 'ended'; } });
   if (hold) kk._lockKept().set(pid0, { pid: hold.pid, start: F.procStart(hold.pid), at: Date.now(), why: 'a suite\'s kept holder of its folder', whose: 'unproven', other: null, dir: eph ? null : prof });   // the keeper's own seam (the door that keeps one is test-hub-mark's)
   if (boot) await kk.boot();
@@ -1209,11 +1267,14 @@ async function heldWorld(Kmod, tag, { kind = 'named', lease = false, other = nul
 {
   // RED of each = the tip: ONE keeper copy whose judge answers nothing (every road that asks it walks as at the tip), and for A1 a copy
   // in which no press waits for the proof's reads
-  const KB = keeperCopy('held-judge-blind', [['  function heldFor({ profileId = null, pid = null, starttime = null } = {}) {\n', '  function heldFor() { return null; }\n  function heldForAsAtTheTip({ profileId = null, pid = null, starttime = null } = {}) {\n']]);
+  const KB = keeperCopy('held-judge-blind', [['  function heldFor({ profileId = null, pid = null, starttime = null, spare = false } = {}) {\n', '  function heldFor() { return null; }\n  function heldForAsAtTheTip({ profileId = null, pid = null, starttime = null, spare = false } = {}) {\n']]);
   const KP = keeperCopy('held-press-no-wait', [
     ["    const pre = !stopping.has(profileId) && !starting.has(profileId) && !!reg.browsers[profileId];\n    if (pre) stopping.add(profileId);\n    try { await pathsReady; } finally { if (pre) stopping.delete(profileId); }\n    { const hh = heldFor({ profileId }); if (hh && !hh.kept && reg.browsers[profileId]) return browserView(reg.browsers[profileId]); }\n", ''],
     ["    await pathsReady;\n    { const hh = heldFor({ profileId }); if (hh && !hh.kept) throw namedError('browser_held', B.heldRefusalText(p.label, 'restarted')); }", "    { const hh = heldFor({ profileId }); if (hh && !hh.kept) throw namedError('browser_held', B.heldRefusalText(p.label, 'restarted')); }"],
-    ["    await pathsReady;   // 主开发 r11540 A1: a press waits for this start's proof reads before it asks (a record not judged yet reads live)\n", '']]);
+    ["    await pathsReady;   // 主开发 r11540 A1: a press waits for this start's proof reads before it asks (a record not judged yet reads live)\n", ''],
+    ["    const heldNow = () => { const hh = heldFor({ profileId }); return !!(hh && !hh.kept); };", '    const heldNow = () => false;'],
+    ["      // 主开发 r11584 R4: the pages' answer was AWAITED after the judge was asked — a hold that landed meanwhile is refused here, nobody told\n      { const hh = heldFor({ profileId }); if (hh && !hh.kept) throw namedError('browser_held', B.heldRefusalText(p.label, 'restarted')); }\n", ''],
+    ["    if ((sv && sv.held) || (() => { const hh = heldFor({ profileId }); return !!(hh && !hh.kept); })()) throw namedError('browser_held', B.heldRefusalText(p.label, 'restarted'));", '    void sv;']]);
   ok(!!KB && !!KP, '⑫ THE RED COPIES formed (each anchor found once): the judge answering nothing; no press waiting');
   const said = (w) => w.lines.filter((l) => /is set aside: never ended here/.test(l)).length;
   // K1 (1): a held record's silent Chrome, a minute and two on
@@ -1318,7 +1379,7 @@ async function heldWorld(Kmod, tag, { kind = 'named', lease = false, other = nul
   ok(gateOf(s9dr) && s9dr.leases === 0, '⑫ A1 RED CONTROL (no wait): the Delete… door\'s release detaches the lease', s9dr);
   // 主开发 r11540 A4: the person's End stops the display ONCE — a tick landing while that stop has not settled leaves it (the hold lifts
   // only after the stop settles). RED = the tip (the stop not awaited, the hold lifted in the same turn: a second stop)
-  const KD = keeperCopy('held-display-not-awaited', [['      if (h.displaySession && h.displaySession.id) await endDisplay({ profileId, displaySession: h.displaySession }', '      if (h.displaySession && h.displaySession.id) endDisplay({ profileId, displaySession: h.displaySession }']]);
+  const KD = keeperCopy('held-display-not-awaited', [['if (!released.length && h.displaySession && h.displaySession.id) await endDisplay({ profileId, displaySession: h.displaySession }', 'if (!released.length && h.displaySession && h.displaySession.id) endDisplay({ profileId, displaySession: h.displaySession }']]);
   const k10 = async (Kmod, tag) => {
     const w = await heldWorld(Kmod, tag, { kind: 'attach', lateStopMs: 400 });
     const endP = w.kk.endHeld(w.pid0);
@@ -1334,21 +1395,39 @@ async function heldWorld(Kmod, tag, { kind = 'named', lease = false, other = nul
   ok(gateOf(s11r) && s11r.stops.length >= 2, '⑫ A4 RED CONTROL (the tip: the stop not awaited, the hold lifted at once): the tick stops that display a second time', s11r);
   // 主开发 r11540 A5: NO HELD ROW IS A DEAD END — (a) a number with no recorded start: the End says it cannot tell while that number
   // lives, and ends the hold once it is gone — then Remove works; (b) no number at all: the row offers its End, which ends the hold
-  const KN = keeperCopy('held-nostart-unrecorded', [['await numberGoneAtPress(x.pid)', "'unrecorded'"]]);
-  const KE = keeperCopy('held-endable-by-number', [['endable: true /* 主开发 r11540 A5: a held row ALWAYS offers its End — with no identity it ends the hold (nothing it names can be shown alive) */, ', 'endable: Number.isInteger(h.pid) || !!(h.browser && Number.isInteger(h.browser.pid)), ']]);   // stale-pins: kept — the red's planted form is the End as it was offered at the train's tip
+  // 主开发 r11584 R1 / r11585: NO HELD ROW WAITS ON A PROCESS THE HUB CANNOT NAME — a number with no recorded start, living: the End
+  // signals nothing, answers «unrecorded», and CLEARS the row; its note says nothing was ended; the number is released onto the record;
+  // Remove is not held by it. RED = the tip (40f0c685e: «unrecorded» kept the hold — the row a dead end while that process lives)
+  const KN = keeperCopy('held-nostart-kept-as-at-the-tip', [[" || x.result === 'unrecorded')) {", ')) {']]);
   const k11 = async (Kmod, tag) => {
     const w = await heldWorld(Kmod, tag, { noStart: true });
     const v = ((w.kk.list() || {}).browsers || {})[w.pid0] || {}, held0 = !!(w.R() && w.R().held);   // the PERSON's row view (the panel's list), never the raw record
-    const e1 = await w.kk.endHeld(w.pid0), h1 = !!(w.R() && w.R().held);
-    try { w.d.kill('SIGKILL'); } catch { } await goneBy(w.d.pid);
-    const e2 = await w.kk.endHeld(w.pid0), h2 = !!(w.R() && w.R().held);
+    const e1 = await w.kk.endHeld(w.pid0), r1 = w.R() || {}, h1 = !!r1.held;
     const rv = w.kk.removeVerdict(w.pid0);
-    const r = { held0, endable: !!(v.held && v.held.endable), e1: e1 && e1.ended && e1.ended.map((x) => x.result).join(), h1, e2: e2 && (e2.ended ? e2.ended.map((x) => x.result).join() : e2.code), h2, removal: rv.ok ? 'ok' : rv.code };
+    const r = { held0, endable: !!(v.held && v.held.endable), e1: e1 && e1.ended && e1.ended.map((x) => x.result).join(), cleared: !!(e1 && e1.cleared), h1, released: (r1.released || []).map((x) => x.pid).join(), pid: w.d.pid, note: String(r1.note || ''), stands: w.stands(), removal: rv.ok ? 'ok' : rv.code };
     await w.close(); return r;
   };
   const s12 = await k11(K, 's12'), s12r = KN ? await k11(KN, 's12-red') : null;
-  ok(s12.held0 && s12.endable && s12.e1 === 'unrecorded' && s12.h1 && s12.e2 === 'gone' && !s12.h2 && s12.removal !== 'browser_held', '⑫ A5 A NUMBER WITH NO RECORDED START: while that number lives the End says it cannot tell (the hold stays); once it is gone, the End ends the hold — and Remove works', s12);
-  ok(gateOf(s12r) && s12r.e2 === 'unrecorded' && s12r.h2 && s12r.removal === 'browser_held', '⑫ A5 RED CONTROL (the tip): the End answers «unrecorded» for good — the row is a dead end, Remove refused for the run', s12r);
+  ok(s12.held0 && s12.endable && s12.e1 === 'unrecorded' && s12.cleared && !s12.h1 && s12.released === String(s12.pid) && /nothing was ended/.test(s12.note) && s12.stands && s12.removal === 'ok', '⑫ R1 A NUMBER WITH NO RECORDED START, LIVING: one press CLEARS the row — nothing signalled (it still stands), the End says «unrecorded», the note says nothing was ended, the number is released onto the record, and Remove is not held by it', s12);
+  ok(gateOf(s12r) && s12r.e1 === 'unrecorded' && s12r.h1 && s12r.removal === 'browser_held', '⑫ R1 RED CONTROL (the tip): «unrecorded» keeps the hold — the row a dead end, Remove refused, while that process lives', s12r);
+  // 主开发 r11585 (a)/(b): A NUMBER ALONE IS NEVER ENOUGH TO END, AND IT IS ENOUGH TO SPARE — the released number's daemon (its launch mark
+  // names the profile, no record of this hub names it) is REPORTED by two censuses, never ended; once that number is read gone, the
+  // guard ends and the mark is the census's again. RED = a judge with no spare (the census ends it at once)
+  const KR = keeperCopy('held-released-not-spared', [['      if (spare && r && r.released && releasedLive(r)) return { profileId, released: r.released };\n', '']]);
+  const k20 = async (Kmod, tag) => {
+    const w = await heldWorld(Kmod, tag, { noStart: true, table: 'bare' });
+    const held0 = !!(w.R() && w.R().held);
+    const e = await w.kk.endHeld(w.pid0);
+    const c1 = await w.census(61_000), c2 = await w.census(61_000);
+    const before = { ends: w.ends.slice(), stands: w.stands(), released: !!(w.R() && w.R().released), reported: [c1, c2].every((c) => c && c.reported.some((x) => x.pid === w.d.pid)) };
+    try { w.d.kill('SIGKILL'); } catch { } await goneBy(w.d.pid);
+    await w.census(61_000);
+    const r = { held0, end: e && e.ended && e.ended.map((x) => x.result).join(), before, after: { released: !!(w.R() && w.R().released), ended: w.ends.includes(`${w.d.pid}:${w.dst}`) } };
+    await w.close(); return r;
+  };
+  const s21 = await k20(K, 's21'), s21r = KR ? await k20(KR, 's21-red') : null;
+  ok(s21.held0 && s21.end === 'unrecorded' && s21.before.ends.length === 0 && s21.before.stands && s21.before.released && s21.before.reported && !s21.after.released && s21.after.ended, '⑫ R1 (a)/(b) THE RELEASED NUMBER SPARES, NEVER ENDS: two censuses report its profile\'s daemon and end nothing; once that number is read gone the guard ends — the mark is the census\'s again', s21);
+  ok(gateOf(s21r) && s21r.before.ends.length > 0, '⑫ R1 RED CONTROL (a judge with no spare): the census ends the daemon of the number the person\'s End released', s21r);
   const k12 = async (Kmod, tag) => {
     const w = await heldWorld(Kmod, tag, { preHeld: true });
     const v = ((w.kk.list() || {}).browsers || {})[w.pid0] || {}, held0 = !!(w.R() && w.R().held);   // the PERSON's row view (the panel's list), never the raw record
@@ -1395,17 +1474,20 @@ async function heldWorld(Kmod, tag, { kind = 'named', lease = false, other = nul
   ok(s16.held && s16.said === 1 && s16.ends.length === 0 && s16.byText && s16.byNumber && s16.browser && s16.browserNum && !s16.other, '⑫ A6 THE JUDGE BY IDENTITY: a daemon with NO launch mark is matched to the held record by its number and start (reported, said once); the held browser\'s own identity too; a start as a number or as text the same; another start is not the record\'s', s16);
   ok(gateOf(s16r) && s16r.said === 0 && !s16r.byText, '⑫ A6 RED CONTROL (the judge answering nothing): the held daemon is not known as held', s16r);
   // 主开发 r11540 A6: AN END THAT ENDS ONE HELD PROCESS AND NOT ANOTHER — the hold stays and its display stays (across a tick)
-  const KS = keeperCopy('held-display-on-any-end', [["    if (ended.every((x) => x.result === 'ended' || x.result === 'gone' || x.result === 'unproven')) {\n      // 主开发 r11524 K2 / r11540 A4", "    if (h.displaySession && h.displaySession.id) await endDisplay({ profileId, displaySession: h.displaySession }, 'any end');\n    if (ended.every((x) => x.result === 'ended' || x.result === 'gone' || x.result === 'unproven')) {\n      // 主开发 r11524 K2 / r11540 A4"]]);
+  // r11584 R1: the browser with no start is RELEASED (the hold lifts), and its display stays — spared by the reconcile with the number
+  const KS = keeperCopy('held-display-on-any-end', [["      if (ended.every((x) => x.result === 'ended' || x.result === 'gone' || x.result === 'unproven' || x.result === 'unrecorded')) {\n", "      if (h.displaySession && h.displaySession.id) await endDisplay({ profileId, displaySession: h.displaySession }, 'any end');\n      if (ended.every((x) => x.result === 'ended' || x.result === 'gone' || x.result === 'unproven' || x.result === 'unrecorded')) {\n"]]);
+  const KRD = keeperCopy('held-display-not-spared', [['      if (heldFor({ profileId: d.forBrowser, spare: true })) continue;', '      if (heldFor({ profileId: d.forBrowser })) continue;']]);   // stale-pins: kept — the red's planted form is the reconcile as it asked at the unit's tip (no spare)
   const k16 = async (Kmod, tag) => {
     const w = await heldWorld(Kmod, tag, { kind: 'attach', withBrowser: 'nostart' });
     const e = await w.kk.endHeld(w.pid0);
     let threw = null; try { await w.kk.tick(); } catch (x) { threw = String(x && x.message); }
-    const r = { end: e && e.ended && e.ended.map((x) => x.result).join(), held: !!(w.R() && w.R().held), stops: w.stops.slice(), threw };
+    const r = { end: e && e.ended && e.ended.map((x) => x.result).join(), held: !!(w.R() && w.R().held), released: ((w.R() || {}).released || []).map((x) => x.pid).includes(w.b.pid), stops: w.stops.slice(), threw };
     await w.close(); return r;
   };
-  const s17 = await k16(K, 's17'), s17r = KS ? await k16(KS, 's17-red') : null;
-  ok(s17.end === 'ended,unrecorded' && s17.held && s17.stops.length === 0 && !s17.threw, '⑫ A6 AN END THAT ENDS ONE HELD PROCESS AND NOT ANOTHER: the hold stays, and so does its display (across a tick)', s17);
-  ok(gateOf(s17r) && s17r.stops.length > 0, '⑫ A6 RED CONTROL (a display stopped at any End): the display of a browser still held goes', s17r);
+  const s17 = await k16(K, 's17'), s17r = KS ? await k16(KS, 's17-red') : null, s17d = KRD ? await k16(KRD, 's17-red-spare') : null;
+  ok(s17.end === 'ended,unrecorded' && !s17.held && s17.released && s17.stops.length === 0 && !s17.threw, '⑫ A6 + R1 AN END THAT ENDS ONE HELD PROCESS, THE OTHER WITH NO START: the row clears, that browser\'s number is released — and its display stays (across a tick: the reconcile spares it with the number)', s17);
+  ok(gateOf(s17r) && s17r.stops.length > 0, '⑫ A6 RED CONTROL (a display stopped at any End): the display of a browser that may still run goes', s17r);
+  ok(gateOf(s17d) && s17d.stops.length > 0, '⑫ R1 RED CONTROL (the display reconcile with no spare): the tick stops the display the released number may still run on', s17d);
   // 主开发 r11540 A6: BOTH ROUTES DRIVEN — the profile's DELETE and the Forget with its release (the Delete… door), over a held profile
   // with a lease: each answers the held code; the lease, the record and the folder stand
   const express = require('express');
@@ -1441,13 +1523,13 @@ async function heldWorld(Kmod, tag, { kind = 'named', lease = false, other = nul
     const w = await heldWorld(Kmod, tag, { noStart: true });
     const held0 = !!(w.R() && w.R().held);
     let e = null; try { e = await w.kk.endHeld(w.pid0); } catch (x) { e = { threw: String(x && x.message) }; }
-    const r = { held0, end: e && (e.ended ? e.ended.map((x) => x.result).join() : e.code || e.threw), held: !!(w.R() && w.R().held), stands: w.stands() };
+    const r = { held0, end: e && (e.ended ? e.ended.map((x) => x.result).join() : e.code || e.threw), held: !!(w.R() && w.R().held), released: !!(w.R() && w.R().released), stands: w.stands() };
     await w.close(); return r;
   };
   ok(!!KNP && !!KNPr, '⑫ P1 THE COPIES formed: the keeper over a facts module whose process file system does not answer; the same with the A5 read by path');
   const s19 = KNP ? await k18(KNP, 's19') : null, s19r = KNPr ? await k18(KNPr, 's19-red') : null;
-  ok(!!s19 && s19.held0 && s19.end === 'unrecorded' && s19.held && s19.stands, '⑫ P1 THE READ AT THE PRESS on a system whose process file system does not answer: a LIVING number with no recorded start is «unrecorded» — the hold stands', s19);
-  ok(gateOf(s19r) && s19r.end === 'gone' && !s19r.held && s19r.stands, '⑫ P1 RED CONTROL (the A5 read by path): «gone» — the hold lifts over a living process', s19r);
+  ok(!!s19 && s19.held0 && s19.end === 'unrecorded' && !s19.held && s19.released && s19.stands, '⑫ P1 + R1 THE READ AT THE PRESS on a system whose process file system does not answer: a LIVING number with no recorded start is «unrecorded» — never signalled; the row clears and its number is RELEASED (spared)', s19);
+  ok(gateOf(s19r) && s19r.end === 'gone' && !s19r.held && !s19r.released && s19r.stands, '⑫ P1 RED CONTROL (the A5 read by path): «gone» over a living process — the hold lifts with NO number released, nothing spared', s19r);
   // 主开发 r11550 P2: A GRANT TAKEN AWAY WHILE THE PROFILE IS HELD — its lease stays while held (the re-judge skips a held profile) and is
   // released when the hold ends (its leases judged again at the lift, once). RED = no judge at the lift
   const KL = keeperCopy('held-no-rejudge-at-lift', [["try { rejudgeLeases(id, 'its hold ended'); } catch (e) {", 'try { void id; } catch (e) {']]);
@@ -1465,6 +1547,150 @@ async function heldWorld(Kmod, tag, { kind = 'named', lease = false, other = nul
   const s20 = await k19(K, 's20'), s20r = KL ? await k19(KL, 's20-red') : null;
   ok(!s20.nar && s20.whileHeld === 1 && s20.end === 'ended' && !s20.held && s20.after === 0, '⑫ P2 A GRANT TAKEN AWAY WHILE HELD: the lease stays while the profile is held, and is released when the person\'s End lifts the hold (judged again there, once)', s20);
   ok(gateOf(s20r) && s20r.after === 1, '⑫ P2 RED CONTROL (no judge at the lift): the lease the grant no longer admits stays after the hold ends', s20r);
+  // ═══ 主开发 r11584 / r11585 — THE FOLLOW's legs (R1 (c), R2, R3, R4, R5, R7, R8), each with its red ═══
+  const HMKm = require('../src/hub-mark.js'), HMm = require('../src/browser-human.js');
+  // a hold LANDING in a press's later wait (the person's answer to the doubt: applyStagedNow holds a record whose identity it staged —
+  // r11584 R8's answer from the code): the suite lays the record back first (as the release does), then holds it at the hook
+  const unhold = (rec) => { const h = rec.held; delete rec.held; for (const k of HMKm.HELD_FIELDS) if (h[k] !== undefined) rec[k] = h[k]; if (h.state !== undefined) rec.state = h.state; if (h.endedAt !== undefined) rec.endedAt = h.endedAt; else delete rec.endedAt; };
+  const rehold = (rec) => { if (rec && !rec.held) HMKm.holdRecord(rec, { why: 'a suite\'s answer to the doubt, landing in a press\'s wait', whose: 'another', other: null, at: Date.now() }); };
+  // a LIVING holder of a folder: its command line names the folder, the folder's lock names it (this machine, its number)
+  const folderHolder = async (dir) => {
+    const c = spawn(process.execPath, ['-e', 'setInterval(() => { }, 1e9)', '--', `--user-data-dir=${dir}`], { stdio: 'ignore' });
+    await startedAll([c]);
+    try { fs.unlinkSync(path.join(dir, 'SingletonLock')); } catch { }
+    fs.symlinkSync(`${os.hostname()}-${c.pid}`, path.join(dir, 'SingletonLock'));
+    return c;
+  };
+  // R2: ONE END AT A TIME — a second press while the first End waits for its display's stop answers «running» and acts on nothing
+  const KR2 = keeperCopy('held-two-ends', [["    if (endingHeld.has(profileId)) return { ok: false, code: 'end_running', error: 'its End is already running — nothing more was done' };\n", '']]);
+  const k21 = async (Kmod, tag) => {
+    const w = await heldWorld(Kmod, tag, { kind: 'attach', lateStopMs: 400 });
+    const p1 = w.kk.endHeld(w.pid0);
+    const t0 = Date.now(); while (!w.stops.length && Date.now() - t0 < 6000) await pause(10);
+    let e2 = null; try { e2 = await w.kk.endHeld(w.pid0); } catch (x) { e2 = { code: String(x && x.message) }; }
+    let e1 = null; try { e1 = await p1; } catch (x) { e1 = { code: String(x && x.message) }; }
+    await pause(50);
+    const r = { e1: e1 && (e1.ok ? e1.ended.map((x) => x.result).join() : e1.code), e2: e2 && (e2.ok ? `ok ${e2.ended.map((x) => x.result).join()}` : e2.code), stops: w.stops.slice(), held: !!(w.R() && w.R().held) };
+    await w.close(); return r;
+  };
+  const s22 = await k21(K, 's22'), s22r = KR2 ? await k21(KR2, 's22-red') : null;
+  ok(s22.e1 === 'ended' && s22.e2 === 'end_running' && s22.stops.length === 1 && !s22.held, '⑫ R2 ONE END AT A TIME: a second press while the first End waits for its display\'s stop is answered «running» and acts on nothing — the display stopped once', s22);
+  ok(gateOf(s22r) && (s22r.stops.length >= 2 || /^ok/.test(String(s22r.e2))), '⑫ R2 RED CONTROL (no mark asked at the press): the second press passes the held check and acts again', s22r);
+  // R3 (THE LAW): A KEPT HOLDER's HOLD LIFTS ONLY WHERE ITS END PROVED IT GONE — the folder's lock now names ANOTHER living holder: the End
+  // answers «not ended», THAT holder is the one kept (its own End), and the Delete door (Remove, Forget) still refuses
+  const KR3 = keeperCopy('held-kept-dropped-first', [["    endingKept.add(profileId);\n", "    endingKept.add(profileId); lockKept.delete(profileId);\n"], ["      else if (r === 'changed' && p && p.dir && d === p.dir && lockKept.get(profileId) === k) {", '      else if (false) {']]);
+  const k22 = async (Kmod, tag) => {
+    const w = await heldWorld(Kmod, tag, { recordLive: false, kept: true });
+    const c = await folderHolder(w.prof);
+    let e = null; try { e = await w.kk.endHeld(w.pid0); } catch (x) { e = { code: String(x && x.message) }; }
+    const kept = w.kk._lockKept().get(w.pid0) || null, rv = w.kk.removeVerdict(w.pid0);
+    const tr = TRS.create({ dataDir: w.dataDir, homeDir: ROOT, keeper: w.kk, log: { log() { }, warn() { }, error() { } } });
+    let fg = null; try { await tr.forgetProfile(w.pid0); } catch (x) { fg = (x && x.code) || String(x && x.message); }
+    try { tr.shutdown(); } catch { }
+    const r = { end: e && (e.ended ? e.ended.map((x) => x.result).join() : e.code), keptPid: kept ? kept.pid === c.pid : false, removal: rv.ok ? 'ok' : rv.code, fg, dir: fs.existsSync(w.prof), holder: F.pidAlive(c.pid) };
+    try { c.kill('SIGKILL'); } catch { } await goneBy(c.pid);
+    await w.close(); return r;
+  };
+  const s23 = await k22(K, 's23'), s23r = KR3 ? await k22(KR3, 's23-red') : null;
+  ok(s23.end === 'changed' && s23.keptPid && s23.removal === 'browser_held' && s23.fg === 'browser_held' && s23.dir && s23.holder, '⑫ R3 A KEPT HOLDER\'S END THAT DID NOT END (the lock names another living holder): the hold stands — THAT holder is kept (its own End), Remove and Forget refuse, the folder stays, nothing signalled', s23);
+  ok(gateOf(s23r) && s23r.removal === 'ok', '⑫ R3 RED CONTROL (the tip: the kept hold dropped before the lock is read): the profile reads free while a living browser holds its folder', s23r);
+  // R1 (c) / r11585: THE DELETE… DOOR READS THE FOLDER FIRST — a stopped profile (no hold) whose folder a living process holds: the
+  // Forget route with its release answers profile_locked before anything is released or moved; the holder is kept for its own End
+  const KF = keeperCopy('delete-door-no-lock-read', [['    if (!p || !p.dir || p.host) return { ok: true };\n', '    return { ok: true };\n']]);
+  const k23 = async (Kmod, tag) => {
+    const w = await heldWorld(Kmod, tag, { recordLive: false, lease: true });
+    const c = await folderHolder(w.prof);
+    const tr = TRS.create({ dataDir: w.dataDir, homeDir: ROOT, keeper: w.kk, log: { log() { }, warn() { }, error() { } } });
+    BTr.setup({ keeper: w.kk, trace: tr, releaseProfile: (id) => w.kk.releaseAll(id), pinGuard: () => null, unpinProfile: () => ({ cleared: 0 }) });
+    const app = express(); app.use(express.json()); app.use(BTr.router);
+    const srv = await new Promise((res) => { const s0 = app.listen(0, '127.0.0.1', () => res(s0)); });
+    let fg = null; try { const r0 = await fetch(`http://127.0.0.1:${srv.address().port}/api/browser/profiles/${w.pid0}/forget`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ release: true, unpin: true }) }); let j = null; try { j = await r0.json(); } catch { } fg = { status: r0.status, code: j && j.code, endable: !!(j && j.endable) }; } catch (x) { fg = { status: 0, code: String(x && x.message) }; }
+    await new Promise((res) => srv.close(res));
+    const sibs = fs.readdirSync(w.base).filter((n) => n.startsWith('prof') && n !== 'prof');
+    const kept = w.kk._lockKept().get(w.pid0) || null;
+    const r = { fg, leases: w.kk._reg().leases.filter((l) => l.profileId === w.pid0).length, dir: fs.existsSync(w.prof), moved: sibs, kept: kept ? kept.pid === c.pid : false, holder: F.pidAlive(c.pid), still: !!w.kk.profile(w.pid0) };
+    try { tr.shutdown(); } catch { }
+    try { c.kill('SIGKILL'); } catch { } await goneBy(c.pid);
+    await w.close(); return r;
+  };
+  const s24 = await k23(K, 's24'), s24r = KF ? await k23(KF, 's24-red') : null;
+  ok(s24.fg.status === 409 && s24.fg.code === 'profile_locked' && s24.fg.endable && s24.leases === 1 && s24.dir && s24.moved.length === 0 && s24.kept && s24.holder && s24.still, '⑫ R1 (c) THE DELETE… DOOR READS THE FOLDER FIRST: a living holder of the folder — refused profile_locked before any lease is released or anything moved; the holder kept for its own End, never signalled', s24);
+  ok(gateOf(s24r) && (s24r.moved.length > 0 || !s24r.dir) && s24r.leases === 0, '⑫ R1 (c) RED CONTROL (no lock read at the door): the lease is released and the folder moved aside under its living holder', s24r);
+  // R4: A «RESTARTED» CARD ONLY FOR A RESTART THAT HAPPENED — a hold landing while an agent's restart waits for the pages' answer, or while
+  // the person's restart's Stop waits on the CLI's close: the held refusal, nobody told «restarted». RED = the tip (no ask after the waits)
+  const KR4 = keeperCopy('held-restart-card-as-at-the-tip', [
+    ["      // 主开发 r11584 R4: the pages' answer was AWAITED after the judge was asked — a hold that landed meanwhile is refused here, nobody told\n      { const hh = heldFor({ profileId }); if (hh && !hh.kept) throw namedError('browser_held', B.heldRefusalText(p.label, 'restarted')); }\n", ''],
+    ["    if ((sv && sv.held) || (() => { const hh = heldFor({ profileId }); return !!(hh && !hh.kept); })()) throw namedError('browser_held', B.heldRefusalText(p.label, 'restarted'));", '    void sv;']]);
+  const k24 = async (Kmod, tag, by) => {
+    const hooks = {};
+    const w = await heldWorld(Kmod, tag, { kind: 'ephemeral', other: 'bk-000000e2', hooks });
+    unhold(w.R());
+    if (by === 'agent') { hooks.pagesAnswer = { list: false, error: 'a suite: the page list did not answer' }; hooks.onPages = () => rehold(w.R()); }
+    else hooks.onCloseAll = () => rehold(w.R());
+    let code = null; try { await w.kk.restartProfile(w.pid0, { by, browserKey: by === 'agent' ? 'bk-000000e2' : null }); } catch (e) { code = (e && e.code) || String(e && e.message); }
+    const r = { by, code, told: w.lines.filter((l) => /restarted by/.test(l)).length, held: !!(w.R() && w.R().held), stands: w.stands() };
+    await w.close(); return r;
+  };
+  const s25 = await k24(K, 's25', 'agent'), s26 = await k24(K, 's26', 'user');
+  const s25r = KR4 ? await k24(KR4, 's25-red', 'agent') : null, s26r = KR4 ? await k24(KR4, 's26-red', 'user') : null;
+  ok(s25.code === 'browser_held' && s25.told === 0 && s25.held && s25.stands && s26.code === 'browser_held' && s26.told === 0 && s26.held && s26.stands, '⑫ R4 A HOLD LANDING IN A RESTART\'S WAIT (an agent\'s: the pages\' answer; the person\'s: its Stop\'s close): the held refusal, nobody told «restarted», nothing ended', { s25, s26 });
+  ok(gateOf(s25r) && gateOf(s26r) && s25r.told > 0 && s26r.told > 0, '⑫ R4 RED CONTROL (the tip): the Stop acted on nothing, and the other holders are told «restarted» all the same', { s25r, s26r });
+  // R5: AN ANSWER SAYS WHAT WAS DONE — the manager's stop and the human session's quit on a held row: never «freed», never «stopped»
+  const KR5 = keeperCopy('held-answers-as-at-the-tip', [
+    ["    if (sv && sv.held) { stopOutcomes.delete(profileId); return { freed: false, why: 'set aside: VibeSpace could not prove it started this browser — the person decides on its row' }; }\n", ''],
+    ["    if (b && b.held) return { stopped: false, held: true, browser: b, conversations };\n", '']]);
+  const k25 = async (Kmod, tag) => {
+    const w = await heldWorld(Kmod, tag);
+    let m = null; try { m = await w.kk.managerStop(w.pid0); } catch (e) { m = { threw: (e && e.code) || String(e && e.message) }; }
+    let q = null; try { q = await w.kk.quitHuman(HMm.humanKeyFor(w.pid0)); } catch (e) { q = { threw: (e && e.code) || String(e && e.message) }; }
+    const r = { freed: m && m.freed, why: m && String(m.why || '').slice(0, 40), stopped: q && q.stopped, held: !!(w.R() && w.R().held), stands: w.stands() };
+    await w.close(); return r;
+  };
+  const s27 = await k25(K, 's27'), s27r = KR5 ? await k25(KR5, 's27-red') : null;
+  ok(s27.freed === false && /set aside/.test(s27.why) && s27.stopped === false && s27.held && s27.stands, '⑫ R5 THE ANSWERS SAY WHAT WAS DONE: the manager\'s stop and the quit on a held row answer not freed, not stopped — the Stop acted on nothing', s27);
+  ok(gateOf(s27r) && (s27r.freed === true || s27r.stopped === true), '⑫ R5 RED CONTROL (the tip): «freed» / «stopped» answered for a Stop that acted on nothing', s27r);
+  // R7 (a): A PRESS WHILE A PROOF's READ NEVER ANSWERS returns within the reads' bound (a path read bounded at 300 ms here). RED = a read
+  // with no bound: the press waits for ever
+  const KNA = keeperCopy('held-read-never-answers', [['await boundedRead(HMK.helperWitness(pid, f))', 'await boundedRead(new Promise(() => { }))']]);
+  const KNAr = keeperCopy('held-read-never-answers-unbounded', [['await boundedRead(HMK.helperWitness(pid, f))', 'await boundedRead(new Promise(() => { }))'], ['if (credit >= ms && tick) {', 'if (false && tick) {']]);
+  const k26 = async (Kmod, tag) => {
+    const w = await heldWorld(Kmod, tag, { kind: 'attach', boot: false, pathReadMs: 300 });
+    const t0 = Date.now();
+    const v = await Promise.race([w.kk.stop(w.pid0, { why: 'user' }).then((x) => ({ view: x }), (e) => ({ threw: (e && e.code) || String(e && e.message) })), pause(4000).then(() => ({ timeout: true }))]);
+    const r = { ms: Date.now() - t0, timeout: !!v.timeout, threw: v.threw || null, held: !!(w.R() && w.R().held), stands: w.stands() };
+    await w.close(); return r;
+  };
+  ok(!!KNA && !!KNAr, '⑫ R7 THE COPIES formed: a proof\'s path read that never answers; the same with the reads\' bound taken out');
+  const s28 = KNA ? await k26(KNA, 's28') : null, s28r = KNAr ? await k26(KNAr, 's28-red') : null;
+  ok(!!s28 && !s28.timeout && !s28.threw && s28.ms < 2500 && s28.held && s28.stands, '⑫ R7 (a) A PRESS WHILE A PROOF\'S READ NEVER ANSWERS: the person\'s Stop returns within the reads\' bound — the record judged held, nothing signalled', s28);
+  ok(gateOf(s28r) && s28r.timeout, '⑫ R7 (a) RED CONTROL (a read with no bound): the press waits for ever', s28r);
+  // R7 (b): a SECOND Stop, a Start and a Delete pressed during a Stop's wait — each waits the same reads, then the judge: nothing acts
+  const k27 = async (Kmod, tag) => {
+    const w = await heldWorld(Kmod, tag, { kind: 'attach', boot: false, lease: true });
+    const code = (pr) => pr.then((x) => (x && x.held ? 'held view' : 'acted'), (e) => (e && e.code) || String(e && e.message));
+    const [a1, a2, a3, a4] = await Promise.all([code(w.kk.stop(w.pid0, { why: 'user' })), code(w.kk.stop(w.pid0, { why: 'user' })), code(w.kk.start(w.pid0)), code(w.kk.releaseAll(w.pid0))]);
+    await goneBy(w.d.pid, 2000);
+    const r = { a1, a2, a3, a4, stands: w.stands(), held: !!(w.R() && w.R().held), leases: w.kk._reg().leases.filter((l) => l.profileId === w.pid0).length };
+    await w.close(); return r;
+  };
+  const s29 = await k27(K, 's29'), s29r = KP ? await k27(KP, 's29-red') : null;
+  ok(s29.a1 === 'held view' && s29.a2 === 'held view' && s29.a3 === 'browser_held' && s29.a4 === 'browser_held' && s29.stands && s29.held && s29.leases === 1, '⑫ R7 (b) A SECOND STOP, A START AND A DELETE during a Stop\'s wait: each waits the same reads and asks the judge — the row\'s view, the held refusals; nothing ended, the lease kept', s29);
+  ok(gateOf(s29r) && !s29r.stands, '⑫ R7 (b) RED CONTROL (no press waits): the browser whose proof was still being read is ended', s29r);
+  // R8 (the answer from the code: the person's answer to the doubt CAN newly hold a record a Stop is acting on): a hold landing while the
+  // Stop waits on the CLI's close — the Stop asks again and acts on nothing more: no display stopped, no «stopped» stamped or said
+  const KR8 = keeperCopy('held-stop-asks-once', [['    const heldNow = () => { const hh = heldFor({ profileId }); return !!(hh && !hh.kept); };', '    const heldNow = () => false;']]);
+  const k28 = async (Kmod, tag) => {
+    const hooks = {};
+    const w = await heldWorld(Kmod, tag, { kind: 'attach', hooks });
+    unhold(w.R()); hooks.onCloseAll = () => rehold(w.R());
+    let v = null; try { v = await w.kk.stop(w.pid0, { why: 'user' }); } catch (e) { v = { threw: (e && e.code) || String(e && e.message) }; }
+    const rec = w.R() || {};
+    const r = { view: !!(v && v.held), threw: (v && v.threw) || null, held: !!rec.held, stoppedBy: rec.stoppedBy || null, said: w.lines.filter((l) => /" stopped \(user\)/.test(l)).length, stops: w.stops.slice(), stands: w.stands() };
+    await w.close(); return r;
+  };
+  const s30 = await k28(K, 's30'), s30r = KR8 ? await k28(KR8, 's30-red') : null;
+  ok(s30.view && !s30.threw && s30.held && !s30.stoppedBy && s30.said === 0 && s30.stops.length === 0 && s30.stands, '⑫ R8 A HOLD LANDING IN A STOP\'S LATER WAIT: the Stop asks again after its wait and acts on nothing more — the held row\'s view, no display stopped, nothing stamped or said «stopped»', s30);
+  ok(gateOf(s30r) && (s30r.stoppedBy === 'user' || s30r.said > 0 || s30r.stops.length > 0 || !!s30r.threw), '⑫ R8 RED CONTROL (the Stop asks once, before its waits): it stamps and says «stopped» on a record that became held', s30r);
 }
 
 }   // r10093: the heavy twin's guard ends here
