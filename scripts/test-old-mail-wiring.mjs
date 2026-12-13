@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
+// U3c unit C (主开发 r11120 C1–C5): ㉑ THE START — once, through the store's own ledger, nothing while dark (RED: no ledger read: written
+// again); ㉒ THE ACCOUNT's OWN PAGE through the real row — dark nothing, the working line, the end lines, the spend road, a person's hold
+// and its lift by a sign-in.
 // test-old-mail-wiring — U3c unit B (lane lg-providers, 主开发 r11120): THE OLDER MAILS' RUN WIRED INTO THE CHANNELS ENGINE, DARK — through
 // the REAL engine (src/server/channels-engine.js) over a FAKE Gmail (made-up ids, no real mailbox, no real provider), each law with its RED
 // where it can have one:
@@ -459,6 +462,70 @@ console.log('⑨ the landing hands the budget: with no limit set nothing is ever
   close(lim);
   ok(reads === 0 && kept === null && t.every((x) => (x.seen || []).every((y) => y.wait === 'limit-set')) && real.usage.files >= 2 && real.usage.bytes >= 2 * HTML.length,
     `WITH A NUMBER SET the run lands nothing while it stands (${J(t[0])}); the kept texts sit in the SAME bounded cache as every kept attachment (${real.usage.files} files, ${real.usage.bytes} bytes counted toward the account's limit)`);
+}
+
+console.log('㉑ C5 THE START: the engine\'s own ledger road — each account standing at the switch given its state ONCE; nothing while the switch is off');
+{
+  const START_GATE = "      if (typeof store.oldAttachmentsMoved !== 'function' || (await store.oldAttachmentsMoved(OLD_MAIL_START_ID))) return;";
+  ok(ESRC.split(START_GATE).length === 2, 'control setup: the start\'s ledger read is ONE line of the engine');
+  const START_ID = "        migrations: [{ id: OLD_MAIL_START_ID, note:";
+  ok(ESRC.split(START_ID).length === 2, 'control setup: the start\'s ledger entry is named ONCE');
+  const ENG_noLedger = MK.load('src/server/channels-engine.js', ESRC.replace(START_GATE, () => "      if (typeof store.oldAttachmentsMoved !== 'function') return;").replace(START_ID, () => "        migrations: [{ id: OLD_MAIL_START_ID + ':' + Date.now(), note:"), 'start-no-ledger');   // no ledger: neither the entry read nor one id recorded
+  const startLeg = async (eng, tag, on = true) => {
+    const h = await rig(tag, { on, eng, own: false });
+    await ticks(h, 3);
+    const first = stateOf(h.dir);
+    let ledger = null; try { ledger = JSON.parse(fs.readFileSync(path.join(h.dir, 'channels', 'files-moved.json'), 'utf8')); } catch { }
+    // an account connected AFTER the start ran: the start names the accounts standing at the switch, ONCE — it gives this one nothing
+    const r = await h.e2.connect('gmail', { clientPreset: 'channels', newAccount: true }), id2 = r.adapter.id;
+    await get(`${r.flow.redirectUri}/?state=${new URL(r.flow.consentUrl).searchParams.get('state')}&code=auth-code-${tag}-2`);
+    const passed = () => { const r0 = h.e2.store.adapters.live().adapters.find((x) => x.id === id2); return !!(r0 && r0.lastPass); };
+    for (let i = 0; i < 2000 && !passed(); i++) await new Promise((z) => setTimeout(z, 5));
+    await h.e2.idle(id2); await h.e2.settleWakes();
+    await ticks(h, 3);
+    let later = null; try { later = JSON.parse(fs.readFileSync(path.join(h.dir, 'channels', id2, OMR.STATE_FILE), 'utf8')); } catch { }
+    close(h);
+    return { first, ledger, later };
+  };
+  const real = await startLeg(ENG, 'start'), off = await startLeg(ENG, 'start-off', false), red = await startLeg(ENG_noLedger, 'start-red');
+  ok(!!real.first && real.first.pass >= 1 && !!(real.ledger && real.ledger.applied && real.ledger.applied['2026-12-old-mail-start']) && real.later === null,
+    `THE START with the switch on: the account standing at the switch given its state, recorded ONCE in the store's own ledger — an account connected after it is given nothing (${J(real.later)})`, { ledger: real.ledger });
+  ok(off.first === null && !(off.ledger && off.ledger.applied && off.ledger.applied['2026-12-old-mail-start']), 'the switch off: no state written, nothing recorded (the run dark)');
+  ok(!!red.later, 'RED (no ledger read): the start runs again and writes the later account\'s state — never once');
+}
+
+console.log('㉒ C1–C3 THE ACCOUNT\'s OWN PAGE through the real row: dark, nothing; the working line; the end lines; the spend road; a person\'s hold and its lift');
+{
+  const rowOf = (h) => (h.e2.digest({ scope: 'accounts' }).adapters || []).find((a) => a.id === 'gmail') || null;
+  const dark = await rig('page-dark', { on: false });
+  await ticks(dark, 2);
+  const darkRow = rowOf(dark); close(dark);
+  ok(!!darkRow && darkRow.oldMail === null, 'the switch off: the row says nothing of the run (dark)', darkRow && darkRow.oldMail);
+  const h = await rig('page-run');
+  const t1 = await tick1(h); h.mono.t += 10e3; h.pace.t += 600e3;
+  for (let i = 0; i < 400 && !(rowOf(h) || {}).oldMail; i++) await new Promise((z) => setTimeout(z, 5));   // the count off the loop lands, and draws the line (a count in flight says nothing)
+  const during = rowOf(h);
+  await ticks(h, 8);
+  const after = rowOf(h);
+  close(h);
+  ok(t1.seen.some((x) => x.asked !== undefined) && during.oldMail && during.oldMail.line === 'working' && during.oldMail.perMin === 3 && !!during.oldMail.figure && (Number.isSafeInteger(during.oldMail.figure.minutes) || Number.isSafeInteger(during.oldMail.figure.hours)),
+    `C3: while the run works on the account its row carries the working line (${J(during.oldMail)})`);
+  ok(during.budget && during.budget.spentBy && during.budget.spentBy.oldmail > 0 && 'walk' in during.budget.spentBy && 'auto' in during.budget.spentBy,
+    `r11290: the account card's spend breakdown lists what the run spent beside the other roads (${J(during.budget && during.budget.spentBy)})`);
+  ok(after.oldMail && after.oldMail.line === 'end' && after.oldMail.kept === 2 && after.oldMail.refused === 0 && typeof after.oldMail.sig === 'string',
+    `C2: the run's end written — the row carries the end line (${J(after.oldMail)})`);
+  const dead = await rig('page-signin', { threadStatus: 401 });
+  await ticks(dead, 3);
+  const heldRow = rowOf(dead);
+  const c0 = dead.calls.length;
+  await ticks(dead, 2);
+  const still = threadReads(dead.calls, c0).length;
+  await dead.e2.store.adapters.update((ad) => { const r0 = ad.adapters.find((x) => x.id === 'gmail'); r0.lastAuthAt = T0 + 1; });   // a person's sign-in
+  await ticks(dead, 2);
+  const lifted = threadReads(dead.calls, c0).length;
+  close(dead);
+  ok(heldRow.oldMail && heldRow.oldMail.line === 'hold' && heldRow.oldMail.why === 'signin-dead' && still === 0 && lifted >= 1,
+    `C1 / C4: a sign-in dead — the row carries its ONE line (${J(heldRow.oldMail)}), nothing asked while it stands (${still}); a person's sign-in lifts it (${lifted} read)`);
 }
 
 for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 13, label: '' })) ok(x.pass, x.name, x.detail);

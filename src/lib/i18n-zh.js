@@ -18605,4 +18605,22 @@ export default {
   "Its line in {account}'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.": "它在 {account} 的 API 日志里的那一行还没写入磁盘（存储没有写入它）；它被保留，存储可用时会写入。",   // B-574d family 2's follow (lane card-door-in-chat, 主开发 r11562)
   "One more call under your hour: its line in {account}'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.": "你的 1 小时许可内又有 1 个调用：它在 {account} 的 API 日志里的那一行还没写入磁盘（存储没有写入它）；它被保留，存储可用时会写入。",   // r11877 S3 (lane card-door-in-chat): the hour's owed notices folded, with their count
   "{n} more calls under your hour: their lines in {account}'s API log are not on disk yet (the storage did not write them); they are kept and written when the storage can.": "你的 1 小时许可内又有 {n} 个调用：它们在 {account} 的 API 日志里的行还没写入磁盘（存储没有写入它们）；它们被保留，存储可用时会写入。",   // r11877 S3 (lane card-door-in-chat): the hour's owed notices folded, with their count
+  "Older mails wait: sign in to this account again to fetch their full text.": "旧邮件等待中：请重新登录此账号，以获取它们的全文。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "Older mails wait: this account's access no longer covers reading mail.": "旧邮件等待中：此账号的授权已不包含读取邮件。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "Older mails wait while a storage limit is set; remove it to keep their full text.": "旧邮件等待中：设置了存储上限时不会获取；请取消上限以保存它们的全文。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1, r11656 (1))
+  "Fetching the full text of older mails stopped before it finished: {vendor} kept limiting how often this account may be read.": "旧邮件全文的获取在完成前停止了：{vendor} 一直在限制此账号的读取频率。",   // U3c unit C (lane lg-providers, 主开发 r11656 (3))
+  "Fetching the full text of older mails stopped before it finished: this account kept not answering.": "旧邮件全文的获取在完成前停止了：此账号一直没有应答。",   // U3c unit C (lane lg-providers, 主开发 r11656 (3))
+  "Fetching the full text of older mails stopped before it finished: this account's sign-in could not be renewed.": "旧邮件全文的获取在完成前停止了：此账号的登录无法续期。",   // U3c unit C (lane lg-providers, 主开发 r11656 (3))
+  "Fetching the full text of older mails stopped before it finished: this account's own pace kept turning its reads away.": "旧邮件全文的获取在完成前停止了：此账号自身的节奏一直在拒绝它的读取。",   // U3c unit C (lane lg-providers, 主开发 r11656 (3))
+  "Older mails are paused: their progress could not be read.": "旧邮件已暂停：无法读取它们的进度。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "{vendor} refuses this account's older mail texts: “{words}”.": "{vendor} 拒绝提供此账号旧邮件的全文：“{words}”。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "The full text of 1 older mail was fetched.": "已获取 1 封旧邮件的全文。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "The full text of {n} older mails was fetched.": "已获取 {n} 封旧邮件的全文。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "{vendor} refused 1 older mail; it keeps the text it had.": "{vendor} 拒绝了 1 封旧邮件；它保留原有的文本。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "{vendor} refused {n} older mails; they keep the text they had.": "{vendor} 拒绝了 {n} 封旧邮件；它们保留原有的文本。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "Fetching the full text of older mails — about 1 hour (at most {k} conversations a minute).": "正在获取旧邮件的全文 —— 大约 1 小时（每分钟最多 {k} 个会话）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "Fetching the full text of older mails — about {n} hours (at most {k} conversations a minute).": "正在获取旧邮件的全文 —— 大约 {n} 小时（每分钟最多 {k} 个会话）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "Fetching the full text of older mails — about 1 minute (at most {k} conversations a minute).": "正在获取旧邮件的全文 —— 大约 1 分钟（每分钟最多 {k} 个会话）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "Fetching the full text of older mails — about {n} minutes (at most {k} conversations a minute).": "正在获取旧邮件的全文 —— 大约 {n} 分钟（每分钟最多 {k} 个会话）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "Fetching the full text of older mails — how long it takes could not be counted (at most {k} conversations a minute).": "正在获取旧邮件的全文 —— 所需时间无法估算（每分钟最多 {k} 个会话）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
 };

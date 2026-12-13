@@ -38,6 +38,11 @@
 // r11390 (the small follow):
 //   ⑰ (1) THE MINUTE IS THE LAW TO THE LAST CALL: the live read reserved at ITS worst (a refresh inside it) — five in the minute, the
 //      live read put off — RED: one reserved, the live read goes and refreshes: the seventh call (165885564)
+// U3c unit C (主开发 r11120 C4; r10434 (iv)), each with its RED:
+//   ⑱ A HOLD THAT LIFTS BY ITSELF: the vendor's stated wait, else 15 minutes doubling; the count and the instant IN THE STATE; the sixth
+//      meeting with no change ENDS the run under the hold's name (at most six asks a hold) — RED: the hold met for ever, no count
+//   ⑲ A RESTART reads the count back (nothing asked before its instant, the count goes on); an ask that moves on clears it
+//   ⑳ A RUN WHOSE OWN MARK IS GONE with none later ends QUIETLY («account-gone»: nothing written) — RED: «another hub», held for ever
 // Run: node scripts/test-old-mail-engine.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -210,7 +215,7 @@ console.log('③ two hubs on one data folder: one asks, the other holds; a gone 
   };
   const mk = (mod) => (st, live3) => runsOf(mod, { files: st, self: markA, verdictOf: verdicts(live3), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
   const real = await takeDuring(mk(E));
-  const noCheck = copy('    const own2 = await ownerOf(account);\n    if (own2.hold) return hold(account, own2.hold);\n', '', 'no owner check before the ask', 'no-owner-check');
+  const noCheck = copy("    const own2 = await ownerOf(account);\n    if (own2.hold === 'account-gone') return gone(account);\n    if (own2.hold) return hold(account, own2.hold);\n", '', 'no owner check before the ask', 'no-owner-check');
   const red = await takeDuring(mk(noCheck));
   ok(real.v.hold === 'another-hub' && real.asked === 0, `a takeover DURING the step (another hub takes the next generation while the store's page is read): the owner is judged again just before the ask — it HOLDS and asks nothing (${J(real.v)})`);
   ok(red.asked === 1, `RED (no owner check just before the ask): the run asks once more after another hub took it — two runs (${J(red.v)})`);
@@ -276,7 +281,7 @@ console.log('③c each refusal under its own name once the run is owned: a folde
     return { first, v, asked: total(b) - before };
   };
   const real = await listingLeg(E);
-  const red = await listingLeg(copy("      if (after) { owners.delete(account); return { hold: after === 'unreadable' ? 'owner-unreadable' : 'another-hub' }; }   // another process took a later generation (r11014 T1: a listing that fails is said by its own name)", "      if (after) { owners.delete(account); return { hold: 'another-hub' }; }", 'a failed listing said as another hub (3463810d6)', 'listing-another-hub'));
+  const red = await listingLeg(copy("      if (after) { owners.delete(account); return { hold: after === 'unreadable' ? 'owner-unreadable' : after === 'gone' ? 'account-gone' : 'another-hub' }; }   //", "      if (after) { owners.delete(account); return { hold: 'another-hub' }; }   //", 'a failed listing said as another hub (3463810d6)', 'listing-another-hub'));
   ok(real.first.asked !== undefined && real.v.hold === 'owner-unreadable' && real.asked === 0, `AN OWNED RUN WHOSE FOLDER CANNOT BE LISTED holds under its OWN name and asks nothing (r11014 T1): ${J(real.v)}`);
   ok(red.v.hold === 'another-hub', `RED (3463810d6): the same listing said as «another hub» — a person looks for a second VibeSpace that is not there (${J(red.v)})`);
   // a take whose write failed for another reason than «it exists» — the store's name
@@ -326,8 +331,8 @@ async function failLeg(mod) {
   const real = await failLeg(E);
   ok(real.out[0].hold === 'store-error' && real.asks === 1 && real.out.slice(1).every((v) => v.hold === 'store-error' && v.still === true),
     `the first mail's strike did not land: the run HOLDS («store-error») and asks nothing more (${real.asks} ask in four steps) until a lift`, real.out);
-  const blind = copy("    if (!(await store.oldMailWrite(account, a.state, { land: a.land }))) return hold(account, 'store-error');   // an exception not on disk: nothing more is asked",
-    '    await store.oldMailWrite(account, a.state, { land: a.land });', 'the write\'s answer not read', 'write-blind');
+  const blind = copy("    if (!(await store.oldMailWrite(account, moved, { land: a.land || a.state.retry !== undefined }))) return hold(account, 'store-error');   // an exception not on disk: nothing more is asked",
+    '    await store.oldMailWrite(account, moved, { land: a.land || a.state.retry !== undefined });', 'the write\'s answer not read', 'write-blind');
   const red = await failLeg(blind);
   ok(red.asks > 1, `RED (the write's answer not read): the run asks on over a strike that is not on disk (${red.asks} asks in four steps)`);
 }
@@ -343,6 +348,7 @@ console.log('⑥ the hub\'s one running place: a second account waits; the first
   const w2 = await R.step('gm-2', doors(b2)); clock.t += 10e3;
   const h1 = await R.step('gm-1', doors(b1)); clock.t += 10e3;
   const s2 = await R.step('gm-2', doors(b2)); clock.t += 10e3;
+  if (h1.retry) clock.t = h1.retry.until;   // U3c unit C (C4): a hold that lifts by itself is lifted at ITS instant (the state's count)
   R.lift('gm-1');
   const w1 = await R.step('gm-1', doors(b1));
   ok(s1.asked !== undefined && w2.wait === 'another-account' && h1.hold === 'rate-minute' && s2.asked !== undefined && R.runningNow() === 'gm-2' && w1.wait === 'another-account',
@@ -699,6 +705,97 @@ console.log('⑰ (1) the live read reserved at its worst before it goes: five in
   ok(red.lives1 === 1 && red.minute === 7, `RED (one call reserved — 165885564): the live read goes and refreshes — the SEVENTH call (${red.minute} in the minute)`, red);
   let threw = null; try { E.createOldMailRuns({ files: {}, self: markA, verdictOf: () => 'same', liveWorstCalls: 6 }); } catch (e) { threw = e && e.code; }   // refused before any file is touched
   ok(threw === 'bad-worst-calls', `a live read's worst past five is refused by name (${threw})`);
+}
+
+console.log('⑱ C4 a hold that lifts by itself: the stated wait, else 15 minutes doubling; six meetings with no change end the run under its name');
+{
+  const sixLeg = async (mod, { stated = null } = {}) => {
+    const dir = tmp('six'), o = openStore(dir), clock = { t: 5e6 }, b = box(['rate']);
+    const d = doors(b);
+    d.ask = async (id) => { b.asked[id] = (b.asked[id] || 0) + 1; return { ...REPLY.rate, ...(stated ? { retryAfterSec: stated } : {}) }; };
+    const R = runsOf(mod, { files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+    await startState(o.st);
+    const waits = [], states = [];
+    let v = null, early = 0;
+    for (let i = 0; i < 12; i++) {
+      v = await R.step(ACC, d);
+      if (v.ended) break;
+      if (v.retry) { waits.push(v.retry.until - clock.t); states.push((await o.st.oldMailRead(ACC)).value.retry); }
+      if ((await R.step(ACC, d)).asked !== undefined) early++;   // asked again before its instant: never
+      if (R.retryDue(ACC)) early++;
+      clock.t = (v.retry ? v.retry.until : clock.t + 60e3); if (R.retryDue(ACC)) R.lift(ACC); else R.lift(ACC);
+    }
+    await o.w.durable(path.join(dir, ACC, OMR.STATE_FILE));
+    const disk = JSON.parse(fs.readFileSync(path.join(dir, ACC, OMR.STATE_FILE), 'utf8'));
+    const after = await R.step(ACC, d);
+    shut(o);
+    return { v, waits, states, asks: total(b), early, disk, after };
+  };
+  const real = await sixLeg(E), stated = await sixLeg(E, { stated: 120 });
+  const MIN = 60e3;
+  ok(J(real.waits) === J([15, 30, 60, 120, 240].map((m) => m * MIN)) && real.early === 0 && real.states.every((r, i) => r && r.why === 'rate-minute' && r.n === i + 1),
+    `no stated wait: 15 minutes doubling — ${real.waits.map((w) => w / MIN).join(', ')} min — each meeting's count and instant in the state on disk, nothing asked before it`, real.states);
+  ok(real.v.ended === 'rate-minute' && real.asks === OMR.RETRY_TRIES && real.disk.ended === 'rate-minute' && real.after.ended === 'rate-minute' && !('retry' in real.disk),
+    `the SIXTH meeting with no change ENDS the run under the hold's name, written once (${real.asks} asks — at most six a hold); a step after it asks nothing`, { v: real.v, disk: { ended: real.disk.ended } });
+  ok(stated.waits.length === 5 && stated.waits.every((w) => w === 120e3), `the vendor's STATED wait (Retry-After 120 s) is the wait (${stated.waits.map((w) => w / 1000).join(', ')} s)`, stated.waits);
+  const noCount = copy("    else if (c.cls === 'hold') return heldBy(account, st, c.why, null, c.waitMs);", "    else if (c.cls === 'hold') return hold(account, c.why);", 'the self hold met with no count (unit B)', 'no-count');
+  const red = await sixLeg(noCount);
+  ok(red.v.ended === undefined && red.asks >= 12 && !('retry' in red.disk), `RED (unit B's hold — no count, no instant): the hold met for ever, ${red.asks} asks and no end`, { asks: red.asks });
+}
+
+console.log('⑲ C4 a restart reads the count back — nothing asked before its instant; an ask that moves on clears the count');
+{
+  const dir = tmp('restart'), clock = { t: 7e6 };
+  let o = openStore(dir);
+  const b = box(['rate']); let mode = 'rate';
+  const d = doors(b); d.ask = async (id) => { b.asked[id] = (b.asked[id] || 0) + 1; if (mode === 'ok') { b.kept.add(id); return { ok: true }; } return REPLY.rate; };
+  let R = runsOf(E, { files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  await startState(o.st);
+  const v1 = await R.step(ACC, d); clock.t = v1.retry.until; R.lift(ACC);
+  const v2 = await R.step(ACC, d);
+  await o.w.durable(path.join(dir, ACC, OMR.STATE_FILE)); shut(o);
+  // the restart: a new store and driver on the same folder (this process's own mark: its generation taken again by the next)
+  o = openStore(dir);
+  R = runsOf(E, { files: o.st, self: markB, verdictOf: verdicts(new Set([1002])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const asks0 = total(b);
+  const v3 = await R.step(ACC, d);
+  const asks1 = total(b);
+  clock.t = v2.retry.until; R.lift(ACC);
+  const v4 = await R.step(ACC, d);
+  mode = 'ok'; clock.t = v4.retry.until; R.lift(ACC);
+  const v5 = await R.step(ACC, d);
+  await o.w.durable(path.join(dir, ACC, OMR.STATE_FILE));
+  const disk = JSON.parse(fs.readFileSync(path.join(dir, ACC, OMR.STATE_FILE), 'utf8'));
+  shut(o);
+  ok(v1.retry.n === 1 && v2.retry.n === 2 && v3.hold === 'rate-minute' && asks1 === asks0, `after a restart the state's instant holds: nothing asked before it (${asks1 - asks0} asks), the hold read back (${v3.hold})`, { v3 });
+  ok(v4.retry && v4.retry.n === 3, `the count goes on across the restart — the third meeting (${v4.retry && v4.retry.n}), never a first again`, v4.retry);
+  ok(v5.asked !== undefined && !('retry' in disk), `an ask that moves on (kept) clears the count (${J(disk.retry || null)})`, { v5 });
+}
+
+console.log('⑳ C4 a run whose own mark is gone with none later ends quietly («account-gone»): nothing written, no hold to lift');
+{
+  const goneLeg = async (mod) => {
+    const dir = tmp('gone'), o = openStore(dir), clock = { t: 9e6 }, b = box(['kept', 'odd', 'kept']);
+    const R = runsOf(mod, { files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+    await startState(o.st);
+    const d = doors(b);
+    const v1 = await R.step(ACC, d);
+    await o.w.durable(path.join(dir, ACC, OMR.STATE_FILE));
+    for (const f of fs.readdirSync(path.join(dir, ACC))) if (f.startsWith(OMR.OWNER_PREFIX)) fs.rmSync(path.join(dir, ACC, f));   // its own mark removed, none later
+    const before = fs.readFileSync(path.join(dir, ACC, OMR.STATE_FILE), 'utf8');
+    clock.t += 10e3;
+    const v2 = await R.step(ACC, d), v3 = await R.step(ACC, d);
+    const asks = total(b);
+    const same = fs.readFileSync(path.join(dir, ACC, OMR.STATE_FILE), 'utf8') === before;
+    shut(o);
+    return { v1, v2, v3, asks, same, held: R.heldOf(ACC), done: R.doneOf ? R.doneOf(ACC) : null };
+  };
+  const real = await goneLeg(E);
+  ok(real.v1.asked !== undefined && real.v2.ended === 'account-gone' && real.v2.quiet === true && real.held === null && real.done === true && real.same && real.asks === 1,
+    `its own mark gone with none later: the run ENDS quietly («${real.v2.ended}»), nothing written over the state, no hold left to lift, nothing more asked (${real.asks} ask)`, { v2: real.v2, v3: real.v3 });
+  const asHub = copy("      if (after) { owners.delete(account); return { hold: after === 'unreadable' ? 'owner-unreadable' : after === 'gone' ? 'account-gone' : 'another-hub' }; }   //", "      if (after) { owners.delete(account); return { hold: after === 'unreadable' ? 'owner-unreadable' : 'another-hub' }; }   //", 'a gone mark read as another hub (unit B)', 'gone-another-hub');
+  const red = await goneLeg(asHub);
+  ok(red.v2.hold === 'another-hub' && red.held === 'another-hub', `RED (unit B — «another hub»): held for ever under a name that is not its own (${red.v2.hold})`, red.v2);
 }
 
 for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 19, label: '' })) ok(c.pass, c.name, c.detail);
