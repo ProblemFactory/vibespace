@@ -383,7 +383,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     if (!v) return NOT_GRANTED();
     // B-4e97: the hosts the HELD token reaches; the rest named with the scopes they need (the consent is the owner's)
     const r = F.reachOf(v, c && typeof c.scopes === 'function' ? c.scopes() : null);
-    return { ok: true, cred, vendor: v.label, docs: v.docs, hosts: r.reach, ...(r.needs.length ? { needsScope: r.needs, needsScopeSays: 'these hosts need a permission this account\'s sign-in did not ask for — calls there are refused (403); whether its sign-in asks for more is the user\'s decision' } : {}), tier: tr.tier, tierSays: F.TIER_SAYS[tr.tier] || tr.tier, fence: { readByPost: v.readByPost.map(String), sensitive: v.sensitive.map(String), sensitiveAlso: ['DELETE', `a body over ${F.SENSITIVE_BODY / 1024} KiB`, 'an upload'], budget: { perMin: F.BUDGET_DEFAULT.perMin, perDay: tr.perDay || F.BUDGET_DEFAULT.perDay }, bodyMax: F.BODY_MAX, responseMax: F.RESPONSE_MAX } };
+    return { ok: true, cred, vendor: v.label, docs: v.docs, hosts: r.reach, ...(r.needs.length ? { needsScope: r.needs, needsScopeSays: 'these hosts need a permission this account\'s sign-in did not ask for — calls there are refused (403); whether its sign-in asks for more is the user\'s decision' } : {}), tier: tr.tier, tierSays: F.TIER_SAYS[tr.tier] || tr.tier, fence: { readByPost: v.readByPost.map(String), ...(v.methodsInPath ? { methodsInPath: true, methodsInPathSays: 'this API names its method in the path: a GET or a HEAD reads only at the paths listed under readByPost too; any other is a write' } : {}), sensitive: v.sensitive.map(String), sensitiveAlso: ['DELETE', `a body over ${F.SENSITIVE_BODY / 1024} KiB`, 'an upload'], budget: { perMin: F.BUDGET_DEFAULT.perMin, perDay: tr.perDay || F.BUDGET_DEFAULT.perDay }, bodyMax: F.BODY_MAX, responseMax: F.RESPONSE_MAX } };
   }
   /** ONE PROPOSAL: the FROZEN request (what the user's Approve runs), the policy, the agent's note; the oldest decided
    *  ones beyond PROPOSALS_KEEP are dropped. The caller saves + tells the owner. */
@@ -473,7 +473,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     const req = v.req;
     const cls = F.classOf(c, req), sensitive = F.sensitiveOf(c, req), shape = F.shapeOf(req);
     const shapes = shapesOf(ctx, cred);
-    const vd = F.verdict({ tier: tr.tier, cls, sensitive, shape, shapes, method: req.method });   // 主开发 r11562: a POST refused as a write says where the reads by POST are listed
+    const vd = F.verdict({ tier: tr.tier, cls, sensitive, shape, shapes, method: F.listJudged(c, req) ? req.method : null });   // 主开发 r11562 / r11624 V1: a call its row's LIST judged says where the reads are listed
     const touch = { op: 'api', adapterId: cred, title: `${req.method} ${req.path}`, kind: c.kind };
     if (!vd.ok) { line(req, { verdict: 'refused', code: vd.code }); return { ...vd, touch }; }
     const bs = F.budgetCheck(stamps.get(`${cred}|${ctx.id}`) || [], now(), { perDay: tr.perDay });
@@ -512,7 +512,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
       const id = fileProposal(ctx, cred, c, req, { cls, sensitive, note: typeof input.why === 'string' && input.why.trim() ? input.why.trim().slice(0, 200) : null, why: vd.why, id: nid, bodyFile }).id;
       save(); notifyOwner([id]);
       line(req, { verdict: 'proposed', proposal: id, bodySha: req.body ? crypto.createHash('sha256').update(req.body).digest('hex') : null });
-      return { ok: false, code: 'api_pending', error: `this call waits for the user's approval (${sensitive ? `sensitive: ${sensitive}; your tier is ${F.TIER_SAYS[tr.tier] || tr.tier} — only Full trust (write-all) runs a sensitive call without asking` : `a write under "ask each"${req.method === 'POST' ? `; ${F.POST_READS_SAY}` : ''}`}) — proposal ${id}; \`vibespace-channels api wait ${id}\` prints the outcome`, proposal: proposalView(state.proposals[id], { agent: true }), touch: { ...touch, proposalId: id } };
+      return { ok: false, code: 'api_pending', error: `this call waits for the user's approval (${sensitive ? `sensitive: ${sensitive}; your tier is ${F.TIER_SAYS[tr.tier] || tr.tier} — only Full trust (write-all) runs a sensitive call without asking` : `a write under "ask each"${F.listJudged(c, req) ? `; ${F.readsSay(req.method)}` : ''}`}) — proposal ${id}; \`vibespace-channels api wait ${id}\` prints the outcome`, proposal: proposalView(state.proposals[id], { agent: true }), touch: { ...touch, proposalId: id } };
     }
     const g = c.gate();
     if (g) { line(req, { verdict: 'refused', code: 'api_budget' }); return { ...g, code: 'api_budget', touch }; }

@@ -856,7 +856,8 @@ vibespace-channels api log <cred>                # your own calls on that creden
   VibeSpace's to set and are refused by name. A body is at most 1 MiB; an answer at most 4 MiB (`"truncated": true`
   says so); a binary answer needs `--out <file>` (under the project, the temp dir or ~/Downloads).
 - Tiers: `read` (GET/HEAD + the POST paths the vendor's own pages say read — `api docs <cred>` prints them under
-  `fence.readByPost`; any other POST is a write), `write-ask` (every write is a proposal the user approves),
+  `fence.readByPost`; any other POST is a write; where the API names its method in the path — Slack's, `fence.methodsInPath` —
+  a GET reads only at those listed paths too), `write-ask` (every write is a proposal the user approves),
   `write-auto` (writes run). DELETE, permission / member / transfer paths, a body over 256 KiB and an upload ALWAYS
   ask, whatever the tier. A proposal answers `api_pending <id>` (exit 4): stop and `api wait <id>` — what the user
   approves is exactly the request you sent. `--wait` / `api wait` print the outcome once the user decides, with the

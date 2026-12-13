@@ -93,7 +93,20 @@ const API_ROW = Object.freeze({
   // query.», https://docs.slack.dev/reference/methods/search.files «Searches for files matching a query.»,
   // https://docs.slack.dev/reference/methods/search.messages «Searches for messages matching a query.»; a method takes a POST too:
   // https://docs.slack.dev/apis/web-api/ «POST parameters presented as `application/x-www-form-urlencoded`»
-  readByPost: Object.freeze([/^\/api\/[a-z.]+\.(list|info|history|replies)$/, /^\/api\/search\.(all|files|messages)$/]),
+  // B-a2df (主开发 r11624 V1): SLACK's PATHS NAME METHODS — the same page: «Pass arguments as: GET querystring parameters, POST
+  // parameters presented as `application/x-www-form-urlencoded`, or a mix of both GET and POST parameters» — so the verb does not class
+  // a call here: a GET or a HEAD reads only at the paths this list names too (`methodsInPath`), any other is a write. The named reads
+  // beside the two families, each its page: https://docs.slack.dev/reference/methods/auth.test «Checks authentication & identity.»,
+  // https://docs.slack.dev/reference/methods/conversations.members «Retrieve members of a conversation.»,
+  // https://docs.slack.dev/reference/methods/users.conversations «List conversations the calling user is a member of.»,
+  // https://docs.slack.dev/reference/methods/users.getPresence «Gets user presence information.»,
+  // https://docs.slack.dev/reference/methods/users.lookupByEmail «Find a user with an email address.»,
+  // https://docs.slack.dev/reference/methods/users.profile.get «Retrieve a user's profile information, including their custom status.»,
+  // https://docs.slack.dev/reference/methods/team.profile.get «Retrieve a team's profile.»,
+  // https://docs.slack.dev/reference/methods/reactions.get «Gets reactions for an item.»,
+  // https://docs.slack.dev/reference/methods/chat.getPermalink «Retrieve a permalink URL for a specific extant message»
+  readByPost: Object.freeze([/^\/api\/[a-z.]+\.(list|info|history|replies)$/, /^\/api\/search\.(all|files|messages)$/, /^\/api\/(auth\.test|conversations\.members|users\.conversations|users\.getPresence|users\.lookupByEmail|users\.profile\.get|team\.profile\.get|reactions\.get|chat\.getPermalink)$/]),
+  methodsInPath: true,
   sensitive: Object.freeze([/^\/api\/admin\./, /\.(delete|remove|kick|invite|archive)$/, /^\/api\/files\.upload/, /^\/api\/users\.admin/]),
 });
 const i18nKey = (s) => s;

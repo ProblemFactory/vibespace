@@ -76,7 +76,7 @@ function vendorRowOf(cred) {
   let row = null;
   if (hosts && hosts.length && hosts.every((h) => typeof h === 'string' && /^[a-z0-9.-]+$/.test(h)) && docs && rbp && sen) {
     const r = rbp.map(asPattern), x = sen.map(asPattern);
-    if (!r.includes(null) && !x.includes(null)) row = Object.freeze({ label: String(a.label || ''), hosts: Object.freeze([...hosts]), docs: Object.freeze(docs.map(String)), readByPost: Object.freeze(r), sensitive: Object.freeze(x), refresh: typeof a.refresh === 'string' ? a.refresh : null, hostScopes: hostScopesOf(a.hostScopes, hosts) });
+    if (!r.includes(null) && !x.includes(null)) row = Object.freeze({ label: String(a.label || ''), hosts: Object.freeze([...hosts]), docs: Object.freeze(docs.map(String)), readByPost: Object.freeze(r), methodsInPath: a.methodsInPath === true, sensitive: Object.freeze(x), refresh: typeof a.refresh === 'string' ? a.refresh : null, hostScopes: hostScopesOf(a.hostScopes, hosts) });
   }
   ROWS.set(a, row);
   return row;
@@ -129,12 +129,23 @@ function validateRequest(cred, input = {}) {
   return { ok: true, req: { method, host, path: raw, query, headers, body } };
 }
 
-/** read | write — GET/HEAD and the vendor's read-by-POST paths read; everything else writes. */
+/** read | write — GET/HEAD and the vendor's read-by-POST paths read; everything else writes.
+ *  B-a2df (主开发 r11624 V1): THE VERB CLASSES A CALL ONLY WHERE THE VENDOR's API IS BUILT SO. A row whose paths NAME METHODS
+ *  (`methodsInPath`: a method in the path, its arguments in the query or the body) reads only at the paths its list
+ *  names, whatever the verb: a GET or a HEAD of any other path is a WRITE (not known is a write). A row whose API is built on
+ *  the verb (REST — its own pages say a GET reads) keeps GET and HEAD as reads. */
 function classOf(cred, req) {
   const v = vendorRowOf(cred);
-  if (READ_METHODS.includes(req.method)) return 'read';
-  if (req.method === 'POST' && v && v.readByPost.some((re) => re.test(req.path))) return 'read';
+  const listed = () => !!v && v.readByPost.some((re) => re.test(req.path));
+  if (READ_METHODS.includes(req.method)) return v && v.methodsInPath && !listed() ? 'write' : 'read';
+  if (req.method === 'POST' && listed()) return 'read';
   return 'write';
+}
+/** r11624 V1: was this call's class judged by its row's LIST (a POST; a GET or a HEAD on a row whose paths name methods)? — then a
+ *  refusal or a card of it says where the reads are listed (`readsSay`) */
+function listJudged(cred, req) {
+  const v = vendorRowOf(cred);
+  return !!req && (req.method === 'POST' || (READ_METHODS.includes(req.method) && !!v && v.methodsInPath === true));
 }
 /** SENSITIVE (always a proposal, never auto, never "always allow"): DELETE, the vendor's path list, a big body, an upload. */
 function sensitiveOf(cred, req) {
@@ -157,7 +168,8 @@ function shapeOf(req) {
 /**
  * THE VERDICT: tier × class ⇒ `run` | `propose` | a refusal (by name, with the next step).
  * `shapes` = the always-allowed shapes of THIS (credential, conversation) — honoured for a non-sensitive write only.
- * `method` = the agent's own call's (主开发 r11562): a POST refused as a write says where the reads by POST are listed.
+ * `method` = the agent's own call's, given only where its class was judged by its row's LIST (`listJudged`: a POST; r11624 V1 a GET
+ *  or a HEAD on a row whose paths name methods) — its refusal says where the reads are listed (主开发 r11562).
  */
 function verdict({ tier, cls, sensitive, shape = null, shapes = [], method = null }) {
   const t = TIERS.includes(tier) ? tier : 'none';
@@ -165,7 +177,7 @@ function verdict({ tier, cls, sensitive, shape = null, shapes = [], method = nul
   // 完全信任: a sensitive call RUNS for the principal the owner named (journaled as `write-all`, still under the budget)
   if (sensitive) return t === 'write-all' ? { ok: true, action: 'run', why: 'write-all' } : { ok: true, action: 'propose', why: `sensitive:${sensitive}` };
   if (cls === 'read') return { ok: true, action: 'run', why: 'read' };
-  if (t === 'read') return refuse('api_tier_read', `your tier on this credential is ${TIER_SAYS.read} — a write needs the user to widen it to "Read + write" in API access…${method === 'POST' ? ` (${POST_READS_SAY})` : ''}`);
+  if (t === 'read') return refuse('api_tier_read', `your tier on this credential is ${TIER_SAYS.read} — a write needs the user to widen it to "Read + write" in API access…${method ? ` (${readsSay(method)})` : ''}`);
   if (t === 'write-auto' || t === 'write-all') return { ok: true, action: 'run', why: t };
   if (shape && Array.isArray(shapes) && shapes.includes(shape)) return { ok: true, action: 'run', why: 'always-allowed' };
   return { ok: true, action: 'propose', why: 'write-ask' };
@@ -179,7 +191,8 @@ const TIER_SAYS = Object.freeze({
 });
 /** 主开发 r11562: WHERE A POST READS — said to the agent whose POST was judged a write (refused under Read, or waiting under «ask each»):
  *  the vendor row names each read-by-POST path from the vendor's own page; any other POST is a write (not known is a write) */
-const POST_READS_SAY = 'a POST reads only at the paths this credential\'s API notes list as reads (`vibespace-channels api docs <cred>` prints them under fence.readByPost); any other POST is a write';
+const readsSay = (method) => `a ${method} reads only at the paths this credential's API notes list as reads (\`vibespace-channels api docs <cred>\` prints them under fence.readByPost); any other ${method} is a write`;   // r11624 V1: a GET on a row whose paths name methods says the same
+const POST_READS_SAY = readsSay('POST');
 /** May a card offer "Run and always allow this call shape"? Never for a sensitive call, never for a read. */
 const offersAlways = ({ cls, sensitive }) => cls === 'write' && !sensitive;
 
@@ -420,7 +433,7 @@ function apiGrant({ principal, cred, tier, perDay = null, at = null, by = 'user'
 
 module.exports = {
   METHODS, READ_METHODS, BODY_MAX, RESPONSE_MAX, SENSITIVE_BODY, PATH_MAX, TIMEOUT_MS, REDIRECTS_MAX, REDIRECT_STATUSES, BUDGET_DEFAULT, SHOWN_BODY_MAX, PENDING_MAX,
-  HEADER_ALLOW, HEADER_REFUSED, RESPONSE_HEADER_ALLOW, TIERS, EVERYONE_TIER, TIER_SAYS, POST_READS_SAY, REDIRECT_WHY,
+  HEADER_ALLOW, HEADER_REFUSED, RESPONSE_HEADER_ALLOW, TIERS, EVERYONE_TIER, TIER_SAYS, POST_READS_SAY, readsSay, listJudged, REDIRECT_WHY,
   vendorRowOf, reachOf, insufficientScopeOf, validateRequest, classOf, sensitiveOf, shapeOf, verdict, offersAlways, freeze, thaw, digestOf, urlOf,
   bodyKindOf, base64Bytes, SHOWN_PREFIX_BYTES, shownPrefixOf, bodyPartsOf, pictureKindOf, PARTS_MAX, PART_TEXT_MAX, PICTURE_MAX,
   callText, addressOf, redirectRequest, judgeRedirect, retarget, boundResponse, responseHeaders, budgetCheck, auditLine, logTail, LOG_TAIL_MAX, apiGrant,

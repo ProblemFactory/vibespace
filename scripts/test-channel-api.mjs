@@ -83,7 +83,7 @@ const ROWS = [
   { name: '"." / ".." segments and encoded "/" are refused', judge: (M, K = C) => M.validateRequest(K.lark, { method: 'GET', path: '/open-apis/../auth' }).code === 'api_bad_request' && M.validateRequest(K.lark, { method: 'GET', path: '/a/%2e%2e/b' }).code === 'api_bad_request',
     mutant: [`if (raw.split('/').some((s) => ['.', '..'].includes(s.replace(/%2e/gi, '.')) || /%2f/i.test(s)))`, `if (false)`] },
   { name: 'a read-by-POST path reads only where its vendor row NAMES it (Lark /open-apis/search/v2/message); any other POST writes — a Google POST …:batchGet too (主开发 r11562: its pages give the batch gets as GETs)', judge: (M, K = C) => M.classOf(K.lark, { method: 'POST', path: '/open-apis/search/v2/message' }) === 'read' && M.classOf(K.google, { method: 'POST', host: 'sheets.googleapis.com', path: '/v4/spreadsheets/1:batchGet' }) === 'write' && M.classOf(K.lark, { method: 'POST', path: '/open-apis/docx/v1/documents' }) === 'write',
-    mutant: [`if (req.method === 'POST' && v && v.readByPost.some((re) => re.test(req.path))) return 'read';`, ``] },
+    mutant: [`  if (req.method === 'POST' && listed()) return 'read';`, ``] },
   { name: 'DELETE is SENSITIVE ⇒ a proposal even under write-auto (never auto-run)', judge: (M, K = C) => { const req = { method: 'DELETE', path: '/open-apis/im/v1/messages/om_1', headers: {}, body: null }; const s = M.sensitiveOf(K.lark, req); return s === 'delete' && M.verdict({ tier: 'write-auto', cls: 'write', sensitive: s }).action === 'propose'; },
     mutant: [`  if (req.method === 'DELETE') return 'delete';`, ``] },
   // 完全信任 (2026-10-13, lane api-tier-write-all): THE VERDICT TABLE — every tier × class × sensitive, printed; the old
@@ -153,7 +153,21 @@ const ROWS = [
   { name: 'r11562: the Google row lists no read by POST (its pages give each batch get as a GET) — a POST …:batchGet on any of its hosts is a write', judge: (M, K = C) => ['/v4/spreadsheets/1/values:batchGet', '/v1/people:batchGet', '/x/y:batchGet'].every((p) => M.classOf(K.google, { method: 'POST', path: p }) === 'write'),
     file: 'src/channels/gmail.js', cred: 'google', mutant: ['  readByPost: Object.freeze([]),', '  readByPost: Object.freeze([/:batchGet$/]),'] },
   { name: 'r11562: a POST refused as a write under Read says where the reads by POST are listed (api docs, fence.readByPost); another method\'s refusal does not', judge: (M) => { const p = M.verdict({ tier: 'read', cls: 'write', method: 'POST' }), d = M.verdict({ tier: 'read', cls: 'write', method: 'PUT' }); return p.code === 'api_tier_read' && p.error.includes(M.POST_READS_SAY) && /api docs <cred>/.test(M.POST_READS_SAY) && /fence\.readByPost/.test(M.POST_READS_SAY) && d.code === 'api_tier_read' && !d.error.includes(M.POST_READS_SAY); },
-    mutant: ["${method === 'POST' ? ` (${POST_READS_SAY})` : ''}", ''] },
+    mutant: ["${method ? ` (${readsSay(method)})` : ''}", ''] },
+  // B-a2df (主开发 r11624 V1): THE VERB CLASSES A CALL ONLY WHERE THE VENDOR's API IS BUILT SO — Slack names methods in its paths
+  { name: 'r11624 V1: on a row whose paths name methods (Slack) a GET or a HEAD reads only at a listed path — a GET of a writing method (a message posted or changed, a reaction, a pin, a topic) is a WRITE; a GET of a listed read reads; Lark\'s and Google\'s GETs still read — RED: the release\'s verb-only class', judge: (M, K = C) => ['/api/chat.postMessage', '/api/chat.update', '/api/reactions.add', '/api/pins.add', '/api/conversations.setTopic', '/api/conversations.mark'].every((p) => M.classOf(K.slack, { method: 'GET', path: p }) === 'write' && M.classOf(K.slack, { method: 'HEAD', path: p }) === 'write') && ['/api/conversations.history', '/api/users.profile.get', '/api/search.messages'].every((p) => M.classOf(K.slack, { method: 'GET', path: p }) === 'read') && M.classOf(K.lark, { method: 'GET', path: '/open-apis/im/v1/chats' }) === 'read' && M.classOf(K.google, { method: 'GET', path: '/gmail/v1/users/me/messages' }) === 'read',
+    mutant: ["  if (READ_METHODS.includes(req.method)) return v && v.methodsInPath && !listed() ? 'write' : 'read';", "  if (READ_METHODS.includes(req.method)) return 'read';"] },
+  { name: 'r11624 V1: a GET judged by its row\'s list is refused under Read with the clause for THAT verb (where the reads are listed); a Lark GET is not list-judged', judge: (M, K = C) => { const g = M.verdict({ tier: 'read', cls: 'write', method: M.listJudged(K.slack, { method: 'GET', path: '/api/chat.postMessage' }) ? 'GET' : null }); return M.listJudged(K.slack, { method: 'GET', path: '/api/x' }) && !M.listJudged(K.lark, { method: 'GET', path: '/x' }) && M.listJudged(K.lark, { method: 'POST', path: '/x' }) && g.code === 'api_tier_read' && g.error.includes(M.readsSay('GET')) && /a GET reads only at the paths/.test(M.readsSay('GET')) && M.POST_READS_SAY === M.readsSay('POST'); },
+    mutant: ["  return !!req && (req.method === 'POST' || (READ_METHODS.includes(req.method) && !!v && v.methodsInPath === true));", "  return !!req && req.method === 'POST';"] },
+  { name: 'r11624 V1: Slack\'s nine named reads (auth.test … chat.getPermalink) read by GET and by POST; conversations.mark (it sets the read cursor) is a write', judge: (M, K = C) => ['auth.test', 'conversations.members', 'users.conversations', 'users.getPresence', 'users.lookupByEmail', 'users.profile.get', 'team.profile.get', 'reactions.get', 'chat.getPermalink'].every((m) => M.classOf(K.slack, { method: 'GET', path: `/api/${m}` }) === 'read' && M.classOf(K.slack, { method: 'POST', path: `/api/${m}` }) === 'read') && M.classOf(K.slack, { method: 'GET', path: '/api/conversations.mark' }) === 'write',
+    file: 'src/channels/slack.js', cred: 'slack', mutant: [', /^\\/api\\/(auth\\.test|conversations\\.members|users\\.conversations|users\\.getPresence|users\\.lookupByEmail|users\\.profile\\.get|team\\.profile\\.get|reactions\\.get|chat\\.getPermalink)$/]),', ']),'] },
+  // r11624 V3: the spellings of a listed path that must stay writes; a listed path at the row's second host; the redirect road's refusal
+  { name: 'r11624 V3: a listed read\'s other spellings are WRITES — a trailing slash, a doubled slash, a capital, an encoded letter, a semicolon (Lark by POST, Slack by GET) — RED: the release\'s segment patterns', judge: (M, K = C) => ['/open-apis/search/v2/message/', '/open-apis//search/v2/message', '/open-apis/search/v2//message', '/open-apis/Search/v2/message', '/open-apis/search/v2/m%65ssage', '/open-apis/search/v2/message;x'].every((p) => M.classOf(K.lark, { method: 'POST', path: p }) === 'write') && ['/api/conversations.list/', '/api//conversations.list', '/api/Conversations.list', '/api/conversations.l%69st', '/api/conversations.list;x'].every((p) => M.classOf(K.slack, { method: 'GET', path: p }) === 'write'),
+    file: 'src/channels/lark.js', cred: 'lark', mutant: ['  readByPost: Object.freeze([\n', '  readByPost: Object.freeze([/\\/search(\\/|$)/, /\\/batch_get(\\/|$)/, /\\/query(\\/|$)/, /\\/list(\\/|$)/,\n'] },
+  { name: 'r11624 V3: a listed path at the row\'s SECOND host reads as at its first (open.larksuite.com) and the call goes there', judge: (M, K = C) => { const v = M.validateRequest(K.lark, { method: 'POST', host: 'open.larksuite.com', path: '/open-apis/search/v2/message', body: '{}' }); return v.ok && v.req.host === 'open.larksuite.com' && M.classOf(K.lark, v.req) === 'read'; },
+    mutant: ['  const host = input.host ? String(input.host).toLowerCase() : v.hosts[0];', '  const host = v.hosts[0];'] },
+  { name: 'r11624 V3: a redirect refused under Read says the redirect\'s own words — never the read-list clause (nothing of the call\'s own class is said there)', judge: (M) => { const s0 = M.validateRequest(C.lark, { method: 'POST', path: '/open-apis/search/v2/message', body: '{"q":1}' }).req; const r = M.judgeRedirect(C.lark, { call: s0, req: s0, status: 307, location: '/open-apis/im/v1/messages', tier: 'read' }); return r.code === 'api_redirect_unjudged' && !r.error.includes(M.POST_READS_SAY) && !/reads only at the paths/.test(r.error); },
+    mutant: ["  if (!vd.ok) return unjudged(status, from, at, 'tier', vd.code);", "  if (!vd.ok) return unjudged(status, from, at, 'tier', vd.code + ' ' + verdict({ tier, cls, sensitive, method: to.method }).error);"] },
 ];
 for (const r of ROWS) {
   ok(verdictOf(r.judge(F)), r.name);
@@ -651,10 +665,14 @@ console.log('⑥ the declared row: census, the registry contract, a fake vendor 
     return [...(src.startsWith('^') && src.endsWith('$') && !src.endsWith('\\$') ? [] : [`${who}: ${lit} is not anchored at both ends`]), ...(/\/\/.*https:\/\//.test(after) || /https:\/\//.test(above) ? [] : [`${who}: ${lit} carries no page beside it`])];
   }));
   const vendorRows = [...rows.map((m) => ({ who: m.kind, row: m.api, text: textOf(`src/channels/${m.kind}.js`) })), ...Object.entries(MountManager.OAUTH_API).map(([v, row]) => ({ who: `mount-${v}`, row, text: textOf('src/mounts.js') }))];
-  const pb = postReadsBad(vendorRows);
+  const pb = [...postReadsBad(vendorRows), ...vendorRows.flatMap(({ who, row }) => (row.readByPost || []).map((x) => [x, CH.readPatternFlaw(x)]).filter(([, why]) => why).map(([x, why]) => `${who}: ${String(x)} ${why}`))];
   ok(pb.length === 0 && vendorRows.length === 4 && vendorRows.find((x) => x.who === 'lark').row.readByPost.length > 4, 'CENSUS (主开发 r11562): every read-by-POST pattern of every vendor row is anchored at both ends and carries its vendor page beside it', { pb, rows: vendorRows.map((x) => `${x.who}:${x.row.readByPost.length}`) });
   const planted = postReadsBad([{ who: 'lark', row: { readByPost: [...LARK.API_ROW.readByPost, /\/search(\/|$)/] }, text: textOf('src/channels/lark.js') + '\n    /\\/search(\\/|$)/,   // https://open.feishu.cn/document/x\n' }]);
   ok(planted.length === 1 && /not anchored at both ends/.test(planted[0]), 'CONTROL: a planted pattern that matches a segment anywhere is red, even with a page beside it', planted);
+  // r11624 V2: the two shapes the round showed passing the anchors alone — an alternation whose second branch is unanchored, a wildcard
+  // between the anchors — and a class that can hold a slash: the REGISTRY's own check refuses each (and so the census reads them red)
+  const SHAPES = [[/^\/open-apis\/a$|\/search$/, /alternation outside a group/], [/^\/open-apis\/.*$/, /wildcard that can cross a slash/], [/^\/open-apis\/[^x]+\/search$/, /wildcard that can cross a slash/], [/^\/open-apis\/\S+\/search$/, /wildcard that can cross a slash/], [/^\/open-apis\/search/, /not anchored at both ends/]];
+  ok(SHAPES.every(([re, want]) => want.test(String(CH.readPatternFlaw(re)))) && [...LARK.API_ROW.readByPost, ...SLACK.API_ROW.readByPost].every((re) => CH.readPatternFlaw(re) === null), 'r11624 V2: the registry\'s own check refuses a read pattern with an alternation outside a group, a wildcard that can cross a slash, or an end not anchored — every shipped pattern passes it', SHAPES.map(([re]) => `${re} → ${CH.readPatternFlaw(re)}`));
   const pageless = postReadsBad([{ who: 'lark', row: LARK.API_ROW, text: mutate(textOf('src/channels/lark.js'), '/^\\/open-apis\\/search\\/v2\\/message$/,   // https://open.feishu.cn/document/server-docs/search-v2/suite-search/create', '/^\\/open-apis\\/search\\/v2\\/message$/,   // (no page)') }]);
   ok(pageless.length === 1 && /carries no page/.test(pageless[0]), 'CONTROL: a named path whose page is taken away is red', pageless);
   try { eng0.stop(); } catch {}
@@ -673,6 +691,10 @@ console.log('⑥ the declared row: census, the registry contract, a fake vendor 
     ['an http docs URL', () => reg().register({ ...withBearer(base('d1')), api: { ...ROW, docs: ['http://docs.acme.test'] } }), /docs must be/],
     ['an unanchored string pattern', () => reg().register({ ...withBearer(base('p1')), api: { ...ROW, sensitive: ['/admin/'] } }), /sensitive must be a list of RegExp or strings anchored/],
     ['an unknown key', () => reg().register({ ...withBearer(base('k1')), api: { ...ROW, paths: [] } }), /paths is not a key/],
+    ['a read pattern anchored at its start only (r11624 V2)', () => reg().register({ ...withBearer(base('v2a')), api: { ...ROW, readByPost: ['^/v1/search'] } }), /readByPost .* is not anchored at both ends/],
+    ['a read pattern with an alternation outside a group (r11624 V2)', () => reg().register({ ...withBearer(base('v2b')), api: { ...ROW, readByPost: [/^\/v1\/a$|\/search$/] } }), /readByPost .* holds an alternation outside a group/],
+    ['a read pattern with a wildcard between its anchors (r11624 V2)', () => reg().register({ ...withBearer(base('v2c')), api: { ...ROW, readByPost: [/^\/v1\/.*$/] } }), /readByPost .* holds a wildcard that can cross a slash/],
+    ['a methodsInPath that is not true or false (r11624 V1)', () => reg().register({ ...withBearer(base('v2d')), api: { ...ROW, methodsInPath: 'yes' } }), /methodsInPath must be true or false/],
   ];
   for (const [name, fn, want] of cases) { const m = refusal(fn); ok(!!m && verdictOf(want.test(m)), `the registry THROWS on ${name} (like an undeclared capability)`, m); }
   const good = reg(); const gb = base('acme-ok'); good.register({ ...withBearer(gb), api: ROW });
@@ -1208,6 +1230,35 @@ console.log('\nB-4e97: the raw API says which hosts the token reaches, and a sco
   const Pre = MUT.load('src/server/channel-api.js', editAnchor(editAnchor(OSRC4, DOCS_NEW, "hosts: v.hosts, ...(false ? { needsScope: r.needs,", "src/server/channel-api.js"), RUN_NEW, 'ms: now() - t0 };', "src/server/channel-api.js"), 'b4e97-pre');   // stale-pins: kept (the release's line, restored by the red control)
   const P4 = await run4(Pre);
   ok(P4.docs.hosts.length === 8 && P4.sc.status === 403 && P4.sc.scopeSays === undefined && P4.unreach.scopeSays === undefined, 'RED CONTROL: the release\'s orchestrator lists all eight hosts and passes the scope 403 back with no word — the legs above are red on it', JSON.stringify({ hosts: P4.docs.hosts.length, sc: P4.sc.scopeSays }));
+}
+
+// ── B-a2df (主开发 r11624): THE VERB CLASSES A CALL ONLY WHERE THE VENDOR's API IS BUILT SO — the hub's own road ──
+console.log('B-a2df: a GET on a row whose paths name methods reads only at a listed path (the hub\'s own road)');
+{
+  const slackEng = () => { const e = fakeEngine(); e.apiAccounts = () => [{ id: 'slack-1', kind: 'slack', label: 'Slack (test)' }]; e.apiCredential = (id) => (id === 'slack-1' ? { id, kind: 'slack', api: SLACK.API_ROW, label: 'Slack (test)', source: 'channels', bearer: async () => 'xoxp-TEST', gate: () => null, charge: () => {}, rateLimited: () => {} } : null); return e; };
+  const postUnder = async (Mod, tier, call) => {
+    const api = mkOrch(Mod, slackEng(), fs.mkdtempSync(path.join(tmpRoot, 'v1-')));
+    await api.setTiers('slack-1', [{ principal: { kind: 'agent', id: 'conv-A' }, tier }]);
+    const n0 = seen.length; const r = await api.call(A, { cred: 'slack-1', ...call }); return { r, sent: seen.slice(n0).filter((x) => x.host === 'slack.com').length };
+  };
+  const GETPOST = { method: 'GET', path: '/api/chat.postMessage', query: { channel: 'C1', text: 'made up' } };
+  const g = await postUnder(ORCH, 'read', GETPOST);
+  ok(g.r.code === 'api_tier_read' && g.sent === 0 && g.r.error.includes(F.readsSay('GET')), 'r11624 V1: under Read a GET of the message-posting method (its arguments in the query) is REFUSED, nothing sent — the refusal says where the reads are listed, for a GET', { code: g.r.code, sent: g.sent });
+  const fenceVO = MUT.write('src/channel-api.js', mutate(SRC, "  if (READ_METHODS.includes(req.method)) return v && v.methodsInPath && !listed() ? 'write' : 'read';", "  if (READ_METHODS.includes(req.method)) return 'read';"), 'v1-verb-only-fence');
+  const gRed = await postUnder(MUT.load('src/server/channel-api.js', mutate(OSRC, "const F = require('../channel-api.js');", `const F = require(${JSON.stringify(fenceVO)});`), 'v1-verb-only'), 'read', GETPOST);
+  ok(gRed.sent === 1 && gRed.r.code !== 'api_tier_read', 'RED CONTROL (the release\'s verb-only class, in a copy of the fence): the GET of the message-posting method RUNS under Read — it reaches the vendor', { code: gRed.r.code, sent: gRed.sent });
+  const rd = await postUnder(ORCH, 'read', { method: 'GET', path: '/api/conversations.history', query: { channel: 'C1' } });
+  ok(rd.r.code !== 'api_tier_read' && rd.sent === 1, 'r11624 V1: under Read a GET of a listed read runs as before', { code: rd.r.code, sent: rd.sent });
+  // r11624 V3: under «ask each» a POST that read yesterday (a Lark path holding an old segment) is a CARD, and its words carry the clause
+  const askEach = async (Mod) => {
+    const eng = fakeEngine(); const api = mkOrch(Mod, eng, fs.mkdtempSync(path.join(tmpRoot, 'v3-')));
+    await api.setTiers('lark-1', [{ principal: { kind: 'agent', id: 'conv-A' }, tier: 'write-ask' }]);
+    const n0 = seen.length; const r = await api.call(A, { cred: 'lark-1', method: 'POST', path: '/open-apis/contact/v3/users/search', body: '{"query":"made up"}' }); return { r, sent: seen.length - n0 };
+  };
+  const ae = await askEach(ORCH);
+  ok(ae.r.code === 'api_pending' && ae.sent === 0 && ae.r.error.includes(F.POST_READS_SAY), 'r11624 V3: under «ask each» a POST that read yesterday (it only holds an old segment) is a card — nothing sent — and the agent\'s words say where the reads by POST are listed', { code: ae.r.code, sent: ae.sent });
+  const aeRed = await askEach(MUT.load('src/server/channel-api.js', mutate(OSRC, "${F.listJudged(c, req) ? `; ${F.readsSay(req.method)}` : ''}", ''), 'v3-pending-no-clause'));
+  ok(aeRed.r.code === 'api_pending' && !aeRed.r.error.includes(F.POST_READS_SAY), 'RED CONTROL (the pending words without the clause, in a copy): the card is filed but the agent is not told where the reads are listed', { has: aeRed.r.error.includes(F.POST_READS_SAY) });
 }
 
 for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 20, label: '' })) ok(verdictOf(c.pass), c.name, c.detail);

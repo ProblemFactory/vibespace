@@ -655,16 +655,60 @@ function validateCaps(kind, caps, { channelSettings } = {}) {
  *   · label       — the vendor's name as `api docs` and the API access dialog say it
  *   · hosts       — bare lowercase hostnames; `hosts[0]` is the default, a call may name another (`--host`), never one outside
  *   · docs        — the vendor's own API reference, https URLs (VibeSpace keeps no API map of its own)
- *   · readByPost  — the vendor's read-by-POST paths (a POST that reads): RegExp, or a string anchored with `^`
+ *   · readByPost  — the vendor's read-by-POST paths (a POST that reads): RegExp, or a string anchored with `^` — each NAMES its paths
+ *                   (B-a2df, 主开发 r11562 / r11624 V2: anchored at both ends, no alternation outside a group, no wildcard that
+ *                   can cross a slash — a row that breaks it is refused at register, by name)
+ *   · methodsInPath — (optional, r11624 V1) true when the vendor's paths NAME METHODS (Slack's): a GET or a HEAD then reads only at
+ *                   the paths readByPost lists — any other is a write
  *   · sensitive   — the paths that ALWAYS ask (never auto, never "always allow"): RegExp, or a string anchored with `^`
  *   · refresh     — (optional) the https token endpoint VibeSpace refreshes the credential at itself
  *   · describe    — (optional, r5730 / r5731) the kind's OWN describer of a call: PURE (call) → its words {key, params?, text?:
  *                   {en, zh, ja}, object?} | null — what a person reads on its card's line; with none, the shared words table
  *                   (src/api-call-words.js describeCall: the ONE order, the card's one road) */
-const API_ROW_KEYS = Object.freeze(['label', 'hosts', 'docs', 'readByPost', 'sensitive', 'refresh', 'hostScopes', 'describe']);
+const API_ROW_KEYS = Object.freeze(['label', 'hosts', 'docs', 'readByPost', 'sensitive', 'refresh', 'hostScopes', 'describe', 'methodsInPath']);
 const API_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
 const httpsUrl = (u) => { try { const x = new URL(String(u)); return typeof u === 'string' && x.protocol === 'https:' && API_HOST.test(x.hostname); } catch { return false; } };
 const apiPattern = (p) => p instanceof RegExp || (typeof p === 'string' && p.length > 1 && p.startsWith('^'));
+/** B-a2df (主开发 r11624 V2): A READ PATTERN NAMES ITS PATHS — what is wrong with one (`readByPost`'s), or null. Refused: not anchored
+ *  at both ends; an alternation outside a group (`^\/a$|\/b` reads «any path holding /b»); a wildcard that can cross a slash (`.`,
+ *  `\S`, `\W`, `\D`, a class that holds `/` or a range over it, a negated class that does not leave `/` out) — the release's Lark row
+ *  matched a segment anywhere; the next row cannot bring that back */
+const slashIn = (t) => (t === '/' || t === '\\/');
+const codeOf = (t) => (t.length === 1 ? t.charCodeAt(0) : t.length === 2 && t[0] === '\\' && !/[A-Za-z0-9]/.test(t[1]) ? t.charCodeAt(1) : null);
+function classCrossesSlash(body, neg) {
+  const toks = [];
+  for (let k = 0; k < body.length; k++) { if (body[k] === '\\') { toks.push(body.slice(k, k + 2)); k++; } else toks.push(body[k]); }
+  let slash = false, wild = false;
+  for (let k = 0; k < toks.length; k++) {
+    if (/^\\[SWD]$/.test(toks[k])) wild = true;
+    if (slashIn(toks[k])) slash = true;
+    if (toks[k + 1] === '-' && k + 2 < toks.length) { const a = codeOf(toks[k]), b = codeOf(toks[k + 2]); if (a == null || b == null || (a <= 47 && b >= 47)) slash = true; k += 2; }
+  }
+  return neg ? !slash : (slash || wild);
+}
+function readPatternFlaw(p) {
+  const src = p instanceof RegExp ? p.source : typeof p === 'string' ? (() => { try { return new RegExp(p).source; } catch { return null; } })() : null;
+  if (src == null) return 'is not a pattern';
+  let esc = 0; for (let k = src.length - 2; k >= 0 && src[k] === '\\'; k--) esc++;
+  if (!src.startsWith('^') || !src.endsWith('$') || esc % 2 === 1) return 'is not anchored at both ends';
+  let depth = 0;
+  for (let i = 1; i < src.length - 1; i++) {
+    const c = src[i];
+    if (c === '\\') { if ('SWD'.includes(src[i + 1])) return 'holds a wildcard that can cross a slash'; i++; continue; }
+    if (c === '[') {
+      let j = i + 1; const neg = src[j] === '^'; if (neg) j++;
+      let body = ''; if (src[j] === ']') { body += ']'; j++; }
+      while (j < src.length && src[j] !== ']') { if (src[j] === '\\') { body += src.slice(j, j + 2); j += 2; continue; } body += src[j]; j++; }
+      if (classCrossesSlash(body, neg)) return 'holds a wildcard that can cross a slash';
+      i = j; continue;
+    }
+    if (c === '.') return 'holds a wildcard that can cross a slash';
+    if (c === '(') depth++;
+    else if (c === ')') depth--;
+    else if (c === '|' && depth === 0) return 'holds an alternation outside a group';
+  }
+  return null;
+}
 function validateApi(kind, api) {
   const bad = (msg) => { throw new Error(`channel adapter '${kind}': api.${msg}`); };
   if (!api || typeof api !== 'object' || Array.isArray(api)) throw new Error(`channel adapter '${kind}': api must be the raw-API row {${API_ROW_KEYS.join(', ')}}`);
@@ -674,6 +718,8 @@ function validateApi(kind, api) {
   if (new Set(api.hosts).size !== api.hosts.length) bad('hosts holds a duplicate');
   if (!Array.isArray(api.docs) || !api.docs.length || !api.docs.every(httpsUrl)) bad('docs must be the vendor\'s own API reference as https URLs (at least one)');
   for (const k of ['readByPost', 'sensitive']) if (!Array.isArray(api[k]) || !api[k].every(apiPattern)) bad(`${k} must be a list of RegExp or strings anchored with "^"`);
+  for (const p of api.readByPost) { const why = readPatternFlaw(p); if (why) bad(`readByPost ${String(p)} ${why} — a read pattern NAMES its paths (B-a2df: anchored at both ends, no alternation outside a group, no wildcard that crosses a slash)`); }
+  if (api.methodsInPath !== undefined && typeof api.methodsInPath !== 'boolean') bad('methodsInPath must be true or false (true: the vendor\'s paths name methods — a GET reads only at the paths readByPost lists)');
   if (api.refresh !== undefined && !httpsUrl(api.refresh)) bad('refresh must be an https URL (the token endpoint)');
   if (api.describe !== undefined && typeof api.describe !== 'function') bad('describe must be a function (call) → the call\'s words {key, params?, text?, object?} | null');
   // B-4e97: `hostScopes` = {host: [scope, …]} — a host the token reaches only while it holds ONE of these scopes (absent = any)
@@ -1332,7 +1378,7 @@ function bodyChunks(r, what) {
 }
 
 module.exports = {
-  createChannelRegistry, ChannelError, bodyChunks, notConnectedError, vaultLockedWhy, validateCaps, validateMethods, validateApi, API_ROW_KEYS,
+  createChannelRegistry, ChannelError, bodyChunks, notConnectedError, vaultLockedWhy, validateCaps, validateMethods, validateApi, readPatternFlaw, API_ROW_KEYS,
   CHANNEL_ERROR_CODES, RETENTION_MODES, AUDIENCE_KINDS, RECEIVE_MODES, SCAN_SOURCES, HISTORY_MODES, SEND_IDENTITIES, IDENTITY_MARKING, TOS_RISK, METHOD_GATES, OLDER_HISTORY, WALK_KINDS, BUDGET_UNITS, PACE_COSTS, RENDER_MODES, GLYPHS, TITLE_FORMS, FEED_METHODS, BY_ID_KINDS,
   SEARCH_METHODS, SEARCH_HIT_FIELDS, searchRowOf,
   peerName,
