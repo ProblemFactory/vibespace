@@ -69,11 +69,12 @@ function listOpenCodexThreadIdsAsync() {
 // OWN CLI holds open — a descendant of the conversation's wrapper, that wrapper proven by its number AND its start (the birth token
 // the wrapper records for itself in its first record, read by the hub once) — never its folder, never its clock. The walk runs in the
 // transcript worker (codexRolloutHolders), kept 10 s like the open ids; one walk serves every conversation waiting.
-let _holdersCache = null;   // { holders, at: its answer's instant, began: the walk's own start }
+let _holdersCache = null;   // { holders, at: its answer's wall instant (its ten-second age), began: the walk's own start on the steady clock }
 let _holdersInflight = null;
-let _holdersInflightAt = 0;   // S1 (主开发 r11628): when the walk in flight BEGAN
+let _holdersInflightAt = 0;   // S1 (主开发 r11628): when the walk in flight BEGAN, on the steady clock
+const steadyNow = () => performance.now();   // r11740 F1: «begun at the pick or later» read on a clock that does not step (a wall clock set back would read an older walk as newer)
 function startHoldersWalk() {
-  const began = Date.now();
+  const began = steadyNow();
   const p = transcriptWorkerCall('codexRolloutHolders', {}, () => null).then((arr) => {
     if (!Array.isArray(arr)) return null;
     _holdersCache = { holders: arr, at: Date.now(), began };
@@ -155,7 +156,7 @@ function ownedThreadIds(activeSessions, exceptId = null) {
  *  conversation's own process (as its thread, one of two, or one whose head is not read yet). A waiting one whose wrapper is not read
  *  yet, or a walk not known: not on this try (the picker tries again). With none waiting: at once, the picker's road as it was. Judged a
  *  tick after the pick, so a restore's pass that arms its witnesses in the same loop counts them. → Promise<boolean> */
-function pickStands(activeSessions, exceptId, threadId, pickedAt = Date.now(), walkSince = holdersWalkSince) {
+function pickStands(activeSessions, exceptId, threadId, pickedAt = steadyNow(), walkSince = holdersWalkSince) {
   return Promise.resolve().then(() => {
     const waiting = [...(activeSessions || [])].filter(([oid, s]) => oid !== exceptId && !!s && !s.host && s._codexWitness === 'waiting' && !s.backendSessionId && !s.claudeSessionId);
     if (!threadId || !waiting.length) return true;

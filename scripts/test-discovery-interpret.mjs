@@ -637,7 +637,8 @@ if (fs.existsSync('/proc/self')) {
     //     pick waits for a walk that began after it: the terminal one adopts its own thread, the chat one never takes it. RED (the train
     //     form's pick, adopted at once): the chat one takes it at the first pass, and the terminal one's own adoption is refused for good
     write(21); const wQ = wrapper('Q', [rp(21)]); await sidecarOf(wQ); fs.writeFileSync(wQ.go, ''); await heldUntil([tid(21)]);
-    const PICK_S1 = recapSrc.slice(recapSrc.indexOf("            // S1 (主开发 r11628): ONE THREAD, ONE CONVERSATION AT THE PICK"), recapSrc.indexOf("            }, () => { });\n", recapSrc.indexOf("            // S1 (主开发 r11628): ONE THREAD, ONE CONVERSATION AT THE PICK")) + "            }, () => { });\n".length);
+    const PICK_S1_AT = recapSrc.indexOf("            // S1 (主开发 r11628): ONE THREAD, ONE CONVERSATION AT THE PICK");
+    const PICK_S1 = recapSrc.slice(PICK_S1_AT, recapSrc.indexOf('\n', recapSrc.indexOf("            }).catch(() => { });", PICK_S1_AT)) + 1);
     const pickAtOnce = recapSrc.replace(PICK_S1, "            if (adoptRestoredThread(id, s, matched.backendSessionId || matched.sessionId || null, matched)) broadcastActiveSessions();\n");
     const road1 = async (src) => { const c = clockOf();
       const sC = { backend: 'codex', mode: 'chat', sockName: 'sC', cwd: FOLDER, createdAt: 1, name: 'C' }, sQ = { backend: 'codex', mode: 'terminal', sockName: 'sQ', socketPath: null, cwd: FOLDER, createdAt: 1, name: 'Q' };
@@ -675,6 +676,56 @@ if (fs.existsSync('/proc/self')) {
     const R2 = await road2(pickerSrc), R2red = await road2(pickerSrc.replace(PICKER_S1, "              if (matched && adoptCodexThread(matched.backendSessionId || matched.sessionId || null, matched)) return;\n"));
     ok(R2.firstTry === null && R2.id === null && R2.picks === 40 && R2.ended, `B-7e2d S1: between two walks a conversation on another machine with the same folder is never handed a thread a local waiting conversation's own process holds — its forty tries end (${JSON.stringify(R2)})`);
     ok(R2red.firstTry === tid(22), `RED (the train form's: adopted at once): the conversation on the other machine takes the local one's thread at its first try (${JSON.stringify(R2red)})`);
+    // ── 主开发 r11740 (S1's SHORT round, record 3933): ITS TINY FOLLOW ──
+    // F3 + F1: THE WALK SINCE THE PICK, ITSELF (codex-session-store's walk block, lifted over a stand-in worker, a stand-in steady clock and a
+    //   stand-in wall clock): a kept walk begun at the pick is reused; one begun before is not; ONE new walk serves two waiters after an older
+    //   one in flight has ended; a walk that failed answers «not known»; and with the WALL clock set back while a walk is in flight, a pick
+    //   made after it began still waits for a new walk (the steady clock). REDS: the walk in flight taken whatever its start; the wall clock
+    const CSsrc = fs.readFileSync(REPO + '/src/codex-session-store.js', 'utf8');
+    const walkBlock = CSsrc.slice(CSsrc.indexOf('let _holdersCache = null;'), CSsrc.indexOf('const keptHolders = '));
+    const settle7 = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
+    const liftWalk = (src, clk, calls, pend) => new Function('transcriptWorkerCall', 'performance', 'Date', src + '\nreturn { holdersWalkSince, steadyNow };')(
+      () => { calls.push(clk.t); return new Promise((r) => pend.push(r)); }, { now: () => clk.t }, { now: () => clk.wall });
+    const walkScene = async (src) => { const clk = { t: 0, wall: 5000 }, calls = [], pend = [], answer = (v) => { const r = pend.shift(); if (r) r(v); };
+      const W = liftWalk(src, clk, calls, pend);
+      clk.t = 100; const p1 = W.holdersWalkSince(100); await settle7(); answer(['h1']); const r1 = await p1;
+      const p2 = W.holdersWalkSince(100); await settle7(); const reused = calls.length === 1; const r2 = await p2;
+      clk.t = 200; const p3 = W.holdersWalkSince(150); await settle7(); const fresh = calls.length; answer(['h3']); const r3 = await p3;
+      clk.t = 300; const older = W.holdersWalkSince(300); clk.t = 310; const a = W.holdersWalkSince(305), b = W.holdersWalkSince(305);
+      await settle7(); const whileOlder = calls.length; answer(['old']); await settle7(); const afterOlder = calls.length;
+      answer(['new']); const [ra, rb] = await Promise.all([a, b]); await older;
+      clk.t = 400; const pf = W.holdersWalkSince(400); await settle7(); answer('not an array'); const rf = await pf;
+      return { r1, reused, r2, fresh, r3, whileOlder, afterOlder, ra, rb, rf }; };
+    // F1: the WALL clock set back an hour while a walk is in flight — a pick made after that walk began still waits for a new one
+    const wallScene = async (src) => { const clk = { t: 500, wall: 5000 }, calls = [], pend = [], answer = (v) => { const r = pend.shift(); if (r) r(v); };
+      const W = liftWalk(src, clk, calls, pend);
+      const flying = W.holdersWalkSince(W.steadyNow()); await settle7();
+      clk.t = 520; clk.wall = 5000 - 3600000; const pick = W.holdersWalkSince(W.steadyNow()); await settle7(); const atPick = calls.length;
+      answer(['before the pick']); await settle7(); answer(['after the pick']); const rp = await pick; await flying;
+      return { atPick, rp }; };
+    const WS7 = await walkScene(walkBlock), WL7 = await wallScene(walkBlock);
+    const WS7red = await walkScene(walkBlock.replace('  if (_holdersInflight && _holdersInflightAt >= t) return _holdersInflight;\n  if (_holdersInflight) return _holdersInflight.then(() => holdersWalkSince(t), () => holdersWalkSince(t));\n', '  if (_holdersInflight) return _holdersInflight;\n'));
+    const WL7red = await wallScene(walkBlock.replace('const steadyNow = () => performance.now();', 'const steadyNow = () => Date.now();'));
+    ok(JSON.stringify(WS7) === JSON.stringify({ r1: ['h1'], reused: true, r2: ['h1'], fresh: 2, r3: ['h3'], whileOlder: 3, afterOlder: 4, ra: ['new'], rb: ['new'], rf: null })
+       && JSON.stringify(WL7) === JSON.stringify({ atPick: 1, rp: ['after the pick'] }),
+      `B-7e2d S1 follow F3 + F1 (主开发 r11740): the walk since the pick — a kept walk begun at the pick reused, one begun before not; ONE new walk for two waiters after the older ended; a failed walk «not known»; with the wall clock set back an hour, a pick made after a walk began still waits for a new one (${JSON.stringify({ WS7, WL7 })})`);
+    ok(JSON.stringify(WS7red.ra) === JSON.stringify(['old']) && JSON.stringify(WL7red.rp) === JSON.stringify(['before the pick']),
+      `RED (the walk in flight taken whatever its start; the wall clock): a walk begun BEFORE the pick judges it (${JSON.stringify({ red: WS7red.ra, wall: WL7red.rp })})`);
+    // F2: A THROW IN THE CREATE's ADOPTION IS A NO — the next try comes (the create's picker, lifted; none waiting, so the pick stands at once;
+    //   the adoption throws once, then lands). RED (the answer's chain with no catch): the tries end at the throw, no id
+    const throwScene = async (src) => { const c = clockOf(), picks = []; let n = 0;
+      const sT = { backend: 'codex', mode: 'terminal', host: 'h1', cwd: FOLDER, createdAt: 1 }, act = new Map([['T', sT]]);
+      const start = new Function('session', 'id', 'activeSessions', 'pickCodexThreadCandidate', 'path', 'adoptCodexThread', 'codexStore', 'setTimeout', src + '\nreturn startCodexPicker;')(
+        sT, 'T', act, () => { picks.push(1); return { backendSessionId: tid(23), sessionId: tid(23), cwd: FOLDER }; }, path,
+        (t) => { if (++n === 1) throw new Error('a write failed'); sT.backendSessionId = t; return true; }, CS, (fn, ms) => { c.schedule(fn, ms); return 0; });
+      start(); await c.runUntil(c.t + 10000); for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r));
+      return { id: sT.backendSessionId || null, picks: picks.length, adoptions: n }; };
+    const swallow7 = () => { };   // the red's own chain has no catch: its rejection is the train form's, kept from ending this suite
+    process.on('unhandledRejection', swallow7);
+    const F2 = await throwScene(pickerSrc), F2red = await throwScene(pickerSrc.replace("                  try { adopted = ok && activeSessions.has(id) && adoptCodexThread(tid, matched) === true; } catch { adopted = false; }", '                  adopted = ok && activeSessions.has(id) && adoptCodexThread(tid, matched) === true;'));
+    await settle7(); process.off('unhandledRejection', swallow7);
+    ok(F2.id === tid(23) && F2.picks === 2 && F2.adoptions === 2, `B-7e2d S1 follow F2: a throw in the create's adoption is a no — the next try comes and adopts (${JSON.stringify(F2)})`);
+    ok(F2red.id === null && F2red.picks === 1, `RED (no catch): the tries end at the throw, the conversation never learns its id (${JSON.stringify(F2red)})`);
     // ④ THE REFUSAL'S WORDS, BY THE MODE AND THE STATE (H8), and the wiring (H3, H4)
     ok(why({ backend: 'codex', mode: 'terminal', _codexWitness: 'waiting' }) === CS.CID_NOT_MATCHED && why({ backend: 'codex', mode: 'terminal', _codexPicking: true }) === CS.CID_NOT_MATCHED
        && why({ backend: 'codex', mode: 'terminal', _codexCaptureEnded: true }) === CS.CID_NOT_MATCHABLE && why({ backend: 'codex', mode: 'chat', _codexCaptureEnded: true }) === null
@@ -684,7 +735,7 @@ if (fs.existsSync('/proc/self')) {
     ok(/const codexRoad = codexStore \? codexStore\.captureRoadOf\(\{ mode: sessionMode, host: session\.host, backendSessionId: session\.backendSessionId \}\) : null;/.test(wc)
        && /if \(codexRoad === 'witness'\) \{/.test(wc) && /\} else if \(codexRoad === 'picker'\) startCodexPicker\(\);/.test(wc) && (wc.match(/pickCodexThreadCandidate\(\{/g) || []).length === 1
        && /readSidecarFacts\(BUFFERS_DIR, id, null\)\.then\(codexStore\.sidecarBirthOf\)/.test(wc) && /onNoBirth: startCodexPicker, announce: broadcastActiveSessions \}\);/.test(wc)
-       && /codexStore\.pickStands\(activeSessions, id, tid\)\.then\(\(ok\) => \{\n\s*if \(ok && activeSessions\.has\(id\) && adoptCodexThread\(tid, matched\)\) return;/.test(wc),
+       && /codexStore\.pickStands\(activeSessions, id, tid\)\.then\(\(ok\) => \{\n\s*let adopted = false;\n\s*try \{ adopted = ok && activeSessions\.has\(id\) && adoptCodexThread\(tid, matched\) === true; \} catch \{ adopted = false; \}[^\n]*\n\s*if \(adopted\) return;/.test(wc),
       'B-7e2d (H3, H4): the create arms the WITNESS for a local terminal conversation where a process file system can be read; the folder-and-time picker runs only where none can (a remote host, no procfs); CHAT MODE never guesses (its stream names its thread)');
   } finally {
     const PI7 = require(REPO + '/src/proc-identity.js');   // the stand-in codex children are grandchildren: ended through an identity, never a bare number

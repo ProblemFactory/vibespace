@@ -2085,7 +2085,7 @@ function restoreSessionsBody() {
             const tid = matched.backendSessionId || matched.sessionId || null;
             CS.pickStands(activeSessions, id, tid).then((ok) => {
               if (ok && activeSessions.get(id) === s && !s.backendSessionId && adoptRestoredThread(id, s, tid, matched)) broadcastActiveSessions();
-            }, () => { });
+            }).catch(() => { });   // r11740 F2: a throw in the adoption is a no — the next pass tries again
           }
         } catch {}
         if (!s.backendSessionId) missing = true;
