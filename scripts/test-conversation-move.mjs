@@ -809,7 +809,7 @@ console.log('§2h r11328 THE TRAIN UNIT: the moving row names every member the c
   ok(mv > 0 && bc > mv && /if \(msg\.type === 'conversation-moved'\) this\.sidebar\?\.refresh\?\.\(\)/.test(appJs), '8 (iii): the move route broadcasts conversation-moved and every page\'s handler reads its list again', { mv, bc });
 }
 
-console.log('§2i r11423 THE FOLLOW: R1 a row the release wrote tests its members live before FINISH; R2 the words; R3 the member words\' road, back, the restart');
+console.log('§2i r11423 THE FOLLOW: R1 a row the release wrote tests its members live before FINISH (r11565: a check with NO reply moves nothing); R2 the words; R3 the member words\' road, back, the restart');
 {
   // R1: a cut move in 2.369.442's shape (no checked members), its member M alive — FINISH's own check (PLAN) answers M first: nothing moves
   const A = ID(), M = ID(); const sessions = new Map([['sess-m', { backend: B, backendSessionId: M }]]);
@@ -822,6 +822,18 @@ console.log('§2i r11423 THE FOLLOW: R1 a row the release wrote tests its member
   await j2.H.beginMove(B, A2, { from: S, to: T });
   const r2 = await j2.J.move({ backend: B, id: A2, to: T });
   ok(r2.code === 'settled-back' && r2.said === 'The move that was cut is undone. It stays on Work S.' && j2.calls.child.map((x) => x[1]).join(',') === 'PLAN' && j2.H.rowOf(B, A2).holder === S, 'R1: PLAN\'s refusal is FINISH\'s own, placed by the table (here: nothing stood — back, said)', r2);
+  // r11565 (the round's (1)): FINISH's own check gives NO reply — a timeout, a throw: the move stays as cut, said unfinished, FINISH never run
+  for (const [what, child] of [
+    ['a timeout', (args) => (args[1] === 'PLAN' ? null : { ok: true, moved: true, mode: args[1], under: 'this' })],
+    ['a throw', (args) => { if (args[1] === 'PLAN') throw new Error('the check died'); return { ok: true, moved: true, mode: args[1], under: 'this' }; }],
+  ]) {
+    const A3 = ID();
+    const j3 = judge('r1-silent-' + what.replace(/\W+/g, '-'), { child });
+    await j3.H.beginMove(B, A3, { from: S, to: T });
+    const r3 = await j3.J.move({ backend: B, id: A3, to: T });
+    ok(r3.ok === false && r3.code === 'unfinished' && j3.calls.child.map((x) => x[1]).join(',') === 'PLAN' && j3.H.rowOf(B, A3).state === 'moving',
+      `R1 (r11565): ${what} at FINISH's own check — the move stays as cut, said unfinished, FINISH never run (RED at eed3569cf: FINISH ran)`, { r3, modes: j3.calls.child.map((x) => x[1]), row: j3.H.rowOf(B, A3) });
+  }
 }
 {
   // R2: (a) an ACCOUNT's store folder that is a link, at CHECK; (b) a link in FINISH's «unknown» cell; (c) the brain folder's standing error
@@ -878,7 +890,7 @@ console.log('§3 THE READ DOOR: no read of an account a move names starts');
 }
 
 console.log('§4 slice 1b (主开发 r11393 (a)): THE STORAGE FACT — a pure verdict of two readings, read off the loop, kept, NOT READ its own state');
-{
+try {
   const { AccountManager, storageVerdictOf } = require(path.join(REPO, 'src/accounts.js'));
   const AGY = require(path.join(REPO, 'src/harnesses/antigravity.js'));
   // ① THE VERDICT IS PURE: two device numbers handed in (no second device needed); anything that is not a number is NOT READ
@@ -939,6 +951,9 @@ console.log('§4 slice 1b (主开发 r11393 (a)): THE STORAGE FACT — a pure ve
     w.am.list(); await settle();
     ok(w.am.list().homeStorage.antigravity === 'same', '④ the machine\'s store not made yet: its nearest folder that stands answers (one storage)', w.am.list().homeStorage);
   }
+} catch (e) {
+  // a store with no storage fact (the release before slice 1b: no storageVerdictOf, no homeStorage) fails HERE by name, and §5 still runs
+  ok(false, '§4: the store gives no storage fact — ' + (e && e.message), String(e && e.stack || e).split('\n').slice(0, 2));
 }
 
 {

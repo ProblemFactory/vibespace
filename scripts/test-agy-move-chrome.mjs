@@ -20,6 +20,8 @@
 //   ⑫ slice 1b (主开发 r11393 (a)): the two storages said BEFORE the press — with the accounts list's fact «other» (planted on the page;
 //      the fact itself: test-conversation-move §4) a conversation on the machine's login offers no named account and one on a named
 //      account no CLI-login line, ONE plain line (a caption) in their place; the fact NOT READ, or one storage, offers them as before.
+//   ⑪c r11565 (2): the MENU half of M1 — a paired machine's stopped window lists its rows by that machine (a pool refused, its verdicts
+//      read; the verdict taken away refuses the row); ⑪ / ⑪b judge the REAL create message the page sent (r11565 (3)).
 //   ⑩ r11205 N2: the list's poll never waits on a request that does not answer, and an older answer of either kind changes nothing (r11214 P3);
 //   ⑦ M's card repaints when its row's `moving` flips;   ⑨ r11177 K1: the refusal bar of a dead window whose holder cannot
 //   serve names the holder and the way on, no other-account door;   ⑧ through the sidebar's own merge: another harness's stopped row reads as
@@ -340,23 +342,46 @@ await evalJs(`(() => { document.querySelectorAll('.context-menu').forEach((m) =>
 // row's press is a no-op: the vacuous form red control T1 caught)
 const PAIRED = 'f00dface-0000-4000-8000-0000000000ff', PAIRED_C = 'f00dface-0000-4000-8000-0000000000cc';
 const restartOn = async (backend, id, login) => {
-  const w = await evalJs(`(() => { const win = window.app.wm.createWindow({ title: 'A paired machine stopped conversation', type: 'chat', openSpec: { backend: ${JSON.stringify(backend)}, backendSessionId: ${JSON.stringify(id)}, hostId: 'h-paired-1', cwd: '/' } }); window.app.sidebar.setSessionConfig(${JSON.stringify(backend)} + ':' + ${JSON.stringify(id)}, { account: ${JSON.stringify(T.id)} }); window.__movePosts = []; window.__resumes = []; const f = window.fetch; window.__fetchWas = f; window.fetch = (u, o) => { try { if (String(u).includes('/api/accounts/conversation-move')) window.__movePosts.push(String(u)); } catch { } return f(u, o); }; window.__resumeWas = window.app.resumeSession; window.app.resumeSession = (...args) => { window.__resumes.push({ id: args[0], hostId: (args[3] || {}).hostId || null, backend: (args[3] || {}).backend || null }); return Promise.resolve(null); }; window.app.showBillingSwitcher(win.id, { x: 420, y: 260 }); return win.id; })()`);
+  const w = await evalJs(`(() => { const win = window.app.wm.createWindow({ title: 'A paired machine stopped conversation', type: 'chat', openSpec: { backend: ${JSON.stringify(backend)}, backendSessionId: ${JSON.stringify(id)}, hostId: 'h-paired-1', cwd: '/' } }); window.app.sidebar.setSessionConfig(${JSON.stringify(backend)} + ':' + ${JSON.stringify(id)}, { account: ${JSON.stringify(T.id)} }); window.__movePosts = []; window.__resumes = []; const f = window.fetch; window.__fetchWas = f; window.fetch = (u, o) => { try { if (String(u).includes('/api/accounts/conversation-move')) window.__movePosts.push(String(u)); } catch { } return f(u, o); }; window.__resumeWas = window.app.resumeSession; window.app.resumeSession = (...args) => { window.__resumes.push({ id: args[0], hostId: (args[3] || {}).hostId || null, backend: (args[3] || {}).backend || null }); return window.__resumeWas.apply(window.app, args); };   /* r11565 (3): the REAL resume runs — the leg judges its create message */ window.app.showBillingSwitcher(win.id, { x: 420, y: 260 }); return win.id; })()`);
   const pressed = await until(() => evalJs(`(() => { const all = document.querySelectorAll('.context-menu'), m = all[all.length - 1]; if (!m) return null; const els = [...m.querySelectorAll('*')].filter((e) => (e.textContent || '').trim().startsWith(${JSON.stringify(login)})); const el = els[els.length - 1]; if (!el) return null; el.click(); return true; })()`).catch(() => null), 10000, 200);
   const moveConfirm = await until(() => evalJs(`document.body.innerText.includes('Move this conversation to')`).catch(() => false), 1500, 100);
   const restart = await until(() => evalJs(`(() => { const b = [...document.querySelectorAll('button')].filter((x) => x.getClientRects().length && x.textContent.trim() === 'Switch & restart'); const el = b[b.length - 1]; if (!el) return null; el.click(); return true; })()`).catch(() => null), 10000, 200);
   const resumed = await until(() => evalJs('window.__resumes.length ? window.__resumes[0] : null').catch(() => null), 10000, 100);
+  // r11565 (3): THE REAL CREATE MESSAGE the page sent for it (the socket's own frames), never the stand-in's argument
+  const created = await until(() => evalJs(`(window.__sent || []).find((m) => m && m.type === 'create' && (m.resumeId === ${JSON.stringify(id)} || m.backendSessionId === ${JSON.stringify(id)})) || null`).catch(() => null), 15000, 200);
   const posts = await evalJs('window.__movePosts.length');
   const seen = resumed ? null : await evalJs(`({ menus: [...document.querySelectorAll('.context-menu')].map((m) => (m.textContent || '').slice(0, 300)), buttons: [...document.querySelectorAll('button')].filter((x) => x.getClientRects().length).map((x) => x.textContent.trim()).slice(0, 12) })`).catch((e) => e.message);
   // it closes what it opened: the window, the menu, the saved pick, the fetch and resume stand-ins
   await evalJs(`(() => { if (window.__fetchWas) window.fetch = window.__fetchWas; if (window.__resumeWas) window.app.resumeSession = window.__resumeWas; document.querySelectorAll('.context-menu').forEach((m) => m.remove()); try { window.app.sidebar.setSessionConfig(${JSON.stringify(backend)} + ':' + ${JSON.stringify(id)}, {}); } catch { } try { window.app.wm.closeWindow?.(${JSON.stringify(w)}); } catch { } return true; })()`);
-  return { w, pressed, moveConfirm, restart, resumed, posts, seen };
+  return { w, pressed, moveConfirm, restart, resumed, created: created && { type: created.type, hostId: created.hostId || null, backend: created.backend || null, resumeId: created.resumeId || null }, posts, seen };
 };
 console.log('⑪ r11328 7 (D11) / r11423 M1: a paired machine\'s stopped Antigravity window — never the local move road; its restart resumes ON that machine');
 const p11 = await restartOn('antigravity', PAIRED, 'Google login');
-ok(!!p11.w && !!p11.pressed && !p11.moveConfirm && p11.posts === 0 && !!p11.restart && !!p11.resumed && p11.resumed.hostId === 'h-paired-1' && p11.resumed.id === PAIRED, '…the switch takes no move road (no move confirm, no post), and «Switch & restart» resumes ON the paired machine — the create\'s machine is h-paired-1 (RED at eed3569cf: no machine, a CLI on THIS machine; at f77cefb81: the move\'s confirm)', p11);
+ok(!!p11.w && !!p11.pressed && !p11.moveConfirm && p11.posts === 0 && !!p11.restart && !!p11.created && p11.created.hostId === 'h-paired-1' && p11.created.backend === 'antigravity', '…the switch takes no move road (no move confirm, no post), and «Switch & restart» resumes ON the paired machine — the REAL create message names h-paired-1 (r11565 (3)) (RED at eed3569cf: no machine, a CLI on THIS machine; at f77cefb81: the move\'s confirm)', p11);
 console.log('⑪b r11423 M1: the same one reading cures the same press for another harness (Claude): its restart resumes on the paired machine');
 const p11b = await restartOn('claude', PAIRED_C, 'CLI login');
-ok(!!p11b.w && !!p11b.pressed && !!p11b.restart && !!p11b.resumed && p11b.resumed.hostId === 'h-paired-1' && p11b.resumed.backend === 'claude', '…a paired machine\'s stopped Claude window: «Switch & restart» resumes on h-paired-1 too (RED at eed3569cf: no machine — the resume line was every harness\'s)', p11b);
+ok(!!p11b.w && !!p11b.pressed && !!p11b.restart && !!p11b.created && p11b.created.hostId === 'h-paired-1' && p11b.created.backend === 'claude', '…a paired machine\'s stopped Claude window: «Switch & restart» resumes on h-paired-1 too — its REAL create message (r11565 (3)) (RED at eed3569cf: no machine — the resume line was every harness\'s)', p11b);
+console.log('⑪c r11565 (2): the MENU half of M1 — a paired machine\'s stopped window lists its rows by THAT machine: a pool refused there, the machine\'s verdicts read');
+{
+  const POOL = { id: 'agy-pool-c11', name: 'Pool C', type: 'pooled', pooled: true, backend: 'antigravity', loggedIn: true, current: null, currentName: null };
+  const menuOn = async (verdicts) => {
+    const w = await evalJs(`(() => { const acc = window.app._accounts; window.__accWas = acc.accounts; acc.accounts = [...(acc.accounts || []), ${JSON.stringify(POOL)}];
+      window.__hvWas = window.app._hostVerdicts; window.app._hostVerdicts = { ...(window.app._hostVerdicts || {}), 'h-paired-1': ${JSON.stringify(verdicts)} };
+      const win = window.app.wm.createWindow({ title: 'A paired machine stopped conversation (menu)', type: 'chat', openSpec: { backend: 'antigravity', backendSessionId: ${JSON.stringify('f00dface-0000-4000-8000-0000000000c1')}, hostId: 'h-paired-1', cwd: '/' } });
+      window.app.showBillingSwitcher(win.id, { x: 420, y: 260 }); return win.id; })()`);
+    const rows = await until(() => evalJs(`(() => { const all = document.querySelectorAll('.context-menu'), m = all[all.length - 1]; return m && m.getClientRects().length ? [...m.querySelectorAll('.context-menu-item')].map((x) => ({ text: x.textContent.trim(), off: x.classList.contains('context-menu-off'), why: (x.querySelector('.door-why') || {}).textContent || '' })) : null; })()`).catch(() => null), 5000, 100);
+    await evalJs(`(() => { document.querySelectorAll('.context-menu').forEach((m) => m.remove()); const acc = window.app._accounts; if (window.__accWas) acc.accounts = window.__accWas; window.app._hostVerdicts = window.__hvWas; try { window.app.wm.closeWindow?.(${JSON.stringify(w)}); } catch { } return true; })()`);
+    return rows || [];
+  };
+  const rowOf = (rows, re) => rows.find((r) => re.test(r.text)) || null;
+  const m1 = await menuOn({ [T.id]: { usable: true, how: 'host-held' } });
+  const pool = rowOf(m1, /Pool C/), t1 = rowOf(m1, /Move T/), s1 = rowOf(m1, /Move S/);
+  ok(!!pool && pool.off && /Pooled accounts/.test(pool.why), '⑪c a pooled account is REFUSED on the paired machine\'s window, its words said (RED at eed3569cf: the spec\'s machine unread, the pool offered as on this machine)', { pool });
+  ok(!!t1 && !t1.off && !!s1 && s1.off, '⑪c the machine\'s VERDICTS are read: T, held on that machine by its verdict, is offered; S, with none there, is refused by its own words', { t1, s1 });
+  const m2 = await menuOn({});
+  const t2 = rowOf(m2, /Move T/);
+  ok(!!t2 && t2.off, '⑪c CONTROL: the same menu with the machine\'s verdict for T taken away refuses T — the verdict above was what offered it', { t2 });
+}
 sock.close();
 hub.stop();
 report();
