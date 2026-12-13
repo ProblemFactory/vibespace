@@ -537,9 +537,10 @@ async function markedWalk(pred, { procRoot = '/proc', batch = 64 } = {}) {
  *  startedAt, argv, env?}`; env read only for an `agent-browser*` argv[0] — the names the verdict needs). startedAt =
  *  wall-clock ms from /proc/uptime and the stat starttime (USER_HZ 100). */
 const DAEMON_ENV = ['AGENT_BROWSER_DAEMON', 'AGENT_BROWSER_CONFIG', 'AGENT_BROWSER_SESSION', 'AGENT_BROWSER_NAMESPACE', 'AGENT_BROWSER_CDP', 'XAUTHORITY'];   // B-346d r9766 (a): the namespace too — a lease's session name repeats across the profiles one conversation leases
-async function daemonRows({ procRoot = '/proc', batch = 64, hz = 100 } = {}) {
+async function daemonRows({ procRoot = '/proc', batch = 64, hz = 100, pids = null } = {}) {
   let names = [];
   try { names = (await fs.promises.readdir(procRoot)).filter((x) => /^\d+$/.test(x)); } catch { const none = []; none.unread = true; return none; }   // B-346d r9766: NOT READ IS NEVER EMPTY — a table that could not be read says so (`unread`), never «no process»
+  if (pids) { const only = new Set([...pids].map(Number)); names = names.filter((x) => only.has(Number(x))); }   // 主开发 r11816 L1: a suite's real reader over ITS OWN processes alone — no other process's command line, start or environment is read
   let up = 0; try { up = Number(String(await fs.promises.readFile(`${procRoot}/uptime`, 'utf8')).split(' ')[0]) || 0; } catch { up = 0; }
   const at = Date.now();
   const rows = [];
