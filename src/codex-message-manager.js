@@ -160,10 +160,12 @@ function peerRecordOf(item, content, recorded = null) {   // recorded: the route
 //     card shows); stamps = the message's provenance: the peer card's originKind + name + PATH + group + channel, or a
 //     plain message's auto-resume label
 const GOAL_CONTINUE = 'Continue working toward the active thread goal';
+// r11607 T4: a person's send id in every spelling userItemOf reads (its `webuiMsgId` line below) — the goal filter's two conditions read it
+const personSendIdOf = (item) => item.webui_msg_id || item.webuiMsgId || item.client_msg_id || item.clientMsgId || null;
 const SP = require('./sent-provenance.js'); // B-9a2e (PURE): what VibeSpace itself sent — a rollout keeps no mark of who typed
 /** `ctx` = {conv, at}: the record's conversation and instant (no ctx ⇒ no record is asked — today's answer). */
 function userItemOf(item, ctx = null) {
-  if (!item.webui_msg_id && asArray(item.content).map((b) => b.text || '').join('').includes(GOAL_CONTINUE)) return null; // the goal's auto-continue: never a message (its state: _processResponseMessage) — 主开发 r11504 (a NAMED EXCEPTION): a record carrying a person's send id (the hub's own record of a send it took) is the person's message; the goal's own continue carries none
+  if (!personSendIdOf(item) && asArray(item.content).map((b) => b.text || '').join('').includes(GOAL_CONTINUE)) return null; // the goal's auto-continue: never a message (its state: _processResponseMessage) — 主开发 r11504 (a NAMED EXCEPTION): a record carrying a person's send id (the hub's own record of a send it took) is the person's message; the goal's own continue carries none
   const content = [];
   for (const block of asArray(item.content)) {
     if (block.type === 'input_text') content.push({ type: 'text', text: block.text || '' });
@@ -1309,7 +1311,7 @@ class CodexMessageManager extends MessageWindow {
     // Detect Codex thread goal auto-continue messages (role=developer or user with goal context)
     if (role === 'developer' || role === 'user') {
       const text = asArray(item.content).map(b => b.text || '').join('');
-      if (text.includes('Continue working toward the active thread goal') && !item.webui_msg_id) {   // 主开发 r11504 (a NAMED EXCEPTION): a person's send that holds the sentence is never the goal's continue
+      if (text.includes('Continue working toward the active thread goal') && !personSendIdOf(item)) {   // 主开发 r11504 (a NAMED EXCEPTION): a person's send that holds the sentence is never the goal's continue
         this._goalActive = true;
         const match = text.match(/<(?:untrusted_)?objective>\s*([\s\S]*?)\s*<\/(?:untrusted_)?objective>/);
         if (match) this._goalCondition = match[1].trim();

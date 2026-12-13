@@ -106,12 +106,15 @@ function createSessionBroadcast({ limitBytes = LAGGED_LIMIT_BYTES, event = (name
 // measures each id's age on its own clock — no two clocks are compared. NOT KNOWN IS NOT «NOT TAKEN»: an id older than the reach is not judged.
 const TAKEN_MAX = 256, AWAITING_MAX = 64;
 const SEND_ID_RE = /^\d{10,16}-[a-z0-9]{1,16}$/;   // the page's send id: its instant (ms), a dash, its random part (src/lib/chat-input.js)
+// r11607 T3: the set's instants and the reach are read on a clock that does not step (a wall clock set forward between an eviction
+// and the answer would lengthen the reach); the page's own ids keep their wall instant — the page reads their age on its own clock
+const monoNow = () => performance.now();
 function takenSetOf(session, now) {
   if (!session._takenSends) session._takenSends = { ids: new Map(), floor: now };
   return session._takenSends;
 }
 /** At the take: a page's own send id, kept with its instant; the oldest let go past the bound moves the reach to its take. */
-function noteTaken(session, id, now = Date.now()) {
+function noteTaken(session, id, now = monoNow()) {
   if (!session || typeof id !== 'string' || !SEND_ID_RE.test(id)) return;
   const s = takenSetOf(session, now);
   s.ids.delete(id); s.ids.set(id, now);
@@ -119,11 +122,11 @@ function noteTaken(session, id, now = Date.now()) {
 }
 /** At EVERY live attach (the set is born here when no take came first): {} for a page that names nothing (an older page); else
  *  {taken: the named ids the hub took, takenReachMs: how far back its set reaches, as an age} — the first AWAITING_MAX ids of the shape. */
-function takenAnswerOf(session, awaiting, now = Date.now()) {
+function takenAnswerOf(session, awaiting, now = monoNow()) {
   if (!session) return {};
   const s = takenSetOf(session, now);
   if (!Array.isArray(awaiting)) return {};
-  const asked = awaiting.filter((id) => typeof id === 'string' && SEND_ID_RE.test(id)).slice(0, AWAITING_MAX);
+  const asked = awaiting.slice(0, AWAITING_MAX).filter((id) => typeof id === 'string' && SEND_ID_RE.test(id));   // r11607 T2: bounded BEFORE it is tested
   return { taken: asked.filter((id) => s.ids.has(id)), takenReachMs: Math.max(0, now - s.floor) };
 }
 

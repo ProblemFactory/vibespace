@@ -203,6 +203,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
       log(`[${sessionId}] chat-input write failed (${origin}): ${e.message}`);
       return { ok: false, code: 'send_failed', error: 'writing to the session failed: ' + e.message };   // 主开发 r11325 G3: true through every door (a press too)
     }
+    if (givenMsgId) require('./session-broadcast.js').noteTaken(session, String(givenMsgId));   // 主开发 r11504 + r11607 T1: THE TAKE, KEPT WHERE THE WRITE SUCCEEDED — before any later step can throw; a resume judges a lost send on it, never on the ring's silence
     // 主开发 r11325 G1: A SEND THAT DID NOT GO LEAVES NOTHING BEHIND THAT SAYS IT WENT — the conversation set running, the request
     // stamped sent (the cache tile), the loop breaker cleared for a person's prompt, a compaction's «Compacting context…» told to
     // EVERY window and a Stop's SIGINT fallback cancelled happen only once the line WENT (here). Before, all were done ahead of the
@@ -251,7 +252,6 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
       session.buffer = trimRing(session.buffer + JSON.stringify(userMsg) + '\n', session, sessionId);
       feedLive(session, userMsg);
     }
-    if (givenMsgId) require('./session-broadcast.js').noteTaken(session, String(givenMsgId));   // 主开发 r11504: THE TAKE, KEPT — a page's resume judges a lost send on it, never on the ring's silence
     // Detect broken pty stdin: the wrapper writes _stdin_ack on
     // stdout immediately when it receives stdin input. If no ack
     // AND no byte at all came back from the pty within 5s, the pipe
