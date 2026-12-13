@@ -32,7 +32,8 @@ import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { scratch } from './scratch.mjs';
+import { scratchDir, endDaemonsAndWait } from './scratch.mjs';
+import { idOf, endIds } from './lib/ends-by-identity.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -42,14 +43,18 @@ let pass = 0, fail = 0;
 const ok = (c, name, extra) => { if (typeof name !== 'string') throw new TypeError('ok(cond, name): the name is not a string'); if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.error(`  ✗ ${name}${extra !== undefined ? '\n      ' + JSON.stringify(extra).slice(0, 1500) : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms, step = 25) => { const end = Date.now() + ms; for (;;) { const v = fn(); if (v) return v; if (Date.now() > end) return v; await sleep(step); } };
-const T = scratch('agentd-debts');
-fs.mkdirSync(T, { recursive: true });
+const T = scratchDir('agentd-debts');
 
-const kids = [], started = [];   // the daemons, and the programs their pipe conversations started (detached: ended by pid)
+const kids = [], started = [];   // the daemons, and the IDENTITIES of the programs their pipe conversations started (detached: each ended
+// by its pid AND its start time, read again at the signal — scripts/lib/ends-by-identity.mjs endIds; never a pid alone)
 const endKids = (sig) => { for (const c of kids) if (c.exitCode === null && c.signalCode === null) { try { c.kill(sig); } catch { } } };
-const endStarted = () => { for (const p of started) if (p > 1) { try { process.kill(p, 'SIGKILL'); } catch { } } };
-process.on('exit', () => { endKids('SIGKILL'); endStarted(); });
-for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => { endKids('SIGKILL'); endStarted(); process.exit(128 + os.constants.signals[sig]); });
+const endStarted = () => { try { endIds(started, 'SIGKILL'); } catch { } };
+// B-a2fc slice C (主开发 r11469 / r11642): …then by their OWN BIRTH RECORDS under the stamped root (scratch.mjs endDaemonsAndWait:
+// the identities those records name, signalled and waited for — a self-upgrade's re-exec child no handle holds too), on exit and on
+// SIGTERM, SIGINT and SIGHUP; the root is minted and stamped by scratchDir (a root with no record is never read by the gate's reaper)
+const endAll = () => { endKids('SIGKILL'); endStarted(); try { endDaemonsAndWait(T); } catch { } };
+process.on('exit', endAll);
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(sig, () => { endAll(); process.exit(128 + os.constants.signals[sig]); });
 
 const C = { crypto }, K = SIG.generateKeyPair(C), KROW = { keyId: K.keyId, publicKey: K.publicKey };
 const bundle = path.join(T, 'agentd-debts.js');
@@ -192,7 +197,7 @@ try {
       L.mux.control({ op: 'open-pipe-session', chan, sid, ...spec, cwd: T, env: {} });
       const m = await L.wait((x) => (x.op === 'pipe-session-open' || x.op === 'session-error') && x.chan === chan, 8000);
       pids.push(m.op === 'pipe-session-open' ? m.pid : m.op);
-      if (Number.isInteger(m.pid) && m.pid > 1) started.push(m.pid);
+      if (Number.isInteger(m.pid) && m.pid > 1) { const id = idOf(m.pid); if (id) started.push(id); }   // its identity while it lives
     }
     const st = await settle(d, sids, o);
     return { delta: fdsOf(d) - base, pids, sids, unopened: st.unopened, extra: st.extra, named: st.named, gaveUp: st.gaveUp, per: Object.fromEntries(sids.map((x) => [x, st.h.get(x)])) };
@@ -250,6 +255,7 @@ finally {
   endKids('SIGTERM');
   await until(() => kids.every((c) => c.exitCode !== null || c.signalCode !== null), 5000);
   endKids('SIGKILL'); endStarted();
+  try { endDaemonsAndWait(T); } catch { }   // by their birth records, while the root still holds them
   try { fs.rmSync(T, { recursive: true, force: true }); } catch { }
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
