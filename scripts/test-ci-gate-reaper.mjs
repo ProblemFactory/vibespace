@@ -23,6 +23,7 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(sig, () => { for
 import { REHOME_PREFIX } from './scratch.mjs';
 import { SOCKET_BASE_PREFIX, PRODUCT_TMP_NAMES } from './scratch-run.mjs';   // 主开发 r9818 (3): the run's socket folder's prefix   // B-ba47 B2: the re-home root's prefix (§9b')
 import { noProcessPid } from './lib/no-process.mjs';   // B-a2fc slice B (§9e): a number no process can hold, for the stand-in table's rows
+import { birthRecordsUnder } from './scratch.mjs';   // B-a2fc slice B (§9e, r11581 F1): the real reader, wrapped by a counting one
 
 try {
 
@@ -996,6 +997,14 @@ console.log('\n§9e an agent\'s own birth record under a root whose owner is gon
   mk9(P(17), { name: 'sleep', argv: ['sleep', '3600'], ppid: P(0) }); birth9(path.join(dead9, 'a7'), P(17), 12345);
   mk9(P(18), { name: 'node', argv: ['node', 'tool.js'], ppid: P(0), cwd: live9, env: { HOME: live9 } }); birth9(path.join(dead9, 'a8'), P(18), 12345);
   mk9(P(19), { name: 'node', argv: ['node', 'tool.js'], ppid: P(0), cwd: MARKED9 }); birth9(path.join(dead9, 'a9'), P(19), 12345);
+  // r11581 F3: a process the record names that is ALREADY IN A GROUP (its cwd a gone root, its root variable the dead one), and one on
+  // the IGNORED list (its only claim a gone root never shown to be a folder): each stays where the names road put it
+  const gone9 = mktmp('agents9e-gone'), goneB9 = mktmp('agents9e-goneb'); for (const d of [gone9, goneB9]) fs.rmSync(d, { recursive: true, force: true });   // two scratch roots that are GONE: minted by the kit, then removed (no raw mint)
+  mk9(P(20), { name: 'vibespace-devic', argv: ['node', 'agentd.js'], ppid: P(0), cwd: gone9, env: { VIBESPACE_AGENTD_ROOT: path.join(dead9, 'a20') } }); birth9(path.join(dead9, 'a20'), P(20), 12345);
+  mk9(P(21), { name: 'node', argv: ['node', goneB9], ppid: P(0) }); birth9(path.join(dead9, 'a21'), P(21), 12345);   // the root itself as an argument: never shown to be a folder (a path below it would be)
+  // r11581 F1: a SECOND dead root whose only claimer is in its group (no process spared by a live owner names it): never read
+  const deadX9 = mktmp('agents9e-deadx'); record9(deadX9, 'agents9e-deadx', P(6), 12345);
+  mk9(P(23), { name: 'node', argv: ['node', 'x.js'], ppid: P(0), cwd: deadX9 }); birth9(path.join(deadX9, 'a23'), P(23), 12345);
   const verdict9 = (mod) => { const v = mod.judgeScratch({ procRoot: T9, now: N9, self: 999999, exists: ex9 }); const of = (k) => v.victims.find((o) => o.pid === P(k)) || v.spared.find((o) => o.pid === P(k)) || v.ignored.find((o) => o.pid === P(k)) || null; return { v, of, out: (k) => v.victims.some((o) => o.pid === P(k)) }; };
   const tip9 = verdict9({ judgeScratch });
   const a1 = tip9.of(10);
@@ -1010,9 +1019,19 @@ console.log('\n§9e an agent\'s own birth record under a root whose owner is gon
   ok(!tip9.out(17) && !tip9.of(17) && saidOf(tip9.v, 17) === 1, 'r11559 (B1, B3): a record naming a process that names no root: it stays out of every list, as before, and the sweep SAYS so once — the record adds no root');
   ok(!tip9.out(18) && /its root's owner is alive/.test((tip9.of(18) || {}).why || '') && saidOf(tip9.v, 18) === 1, 'r11559 (B1, B3): a record naming a process whose names are the live root\'s only: spared there, as before, and said once');
   ok(!tip9.out(19) && /a folder of the product/.test((tip9.of(19) || {}).why || '') && saidOf(tip9.v, 19) === 1, 'r11559 (B2, B3): a record naming a process spared as a folder of the product by its mark: never undone, and said once');
-  ok(tip9.v.said.length === 3 && (await import('./ci.mjs')).verdictReport(tip9.v).slice(0, 3).join('\n') === tip9.v.said.join('\n'), `the said lines lead the dry run's report (3: ${JSON.stringify(tip9.v.said.map((l) => l.replace(dead9, '<dead root>')))})`);
+  ok(tip9.v.said.length === 4 && saidOf(tip9.v, 21) === 1 && (await import('./ci.mjs')).verdictReport(tip9.v).slice(0, 4).join('\n') === tip9.v.said.join('\n'), `the said lines lead the dry run's report (4: ${JSON.stringify(tip9.v.said.map((l) => l.replace(dead9, '<dead root>')))})`);
+  const rows20 = [...tip9.v.victims, ...tip9.v.spared].filter((o) => o.pid === P(20));
+  ok(rows20.length === 1 && rows20[0].root === gone9 && rows20[0].via === 'cwd' && saidOf(tip9.v, 20) === 0, `r11581 F3: a process the record names that is already in a group (its cwd a gone root) stays in that group, judged there by its own name, and is not said (it names the dead root): ${JSON.stringify(rows20.map((o) => ({ root: o.root === gone9 ? 'the gone root' : o.root, via: o.via })))}`);
+  ok(tip9.v.ignored.some((o) => o.pid === P(21)) && !tip9.out(21) && ![...tip9.v.spared].some((o) => o.pid === P(21)), 'r11581 F3: a process on the ignored list that a record names stays on the ignored list, only said');
+  // r11581 F2: SAID ONCE A RUN — the same table judged again in this process says nothing more
+  const again9 = judgeScratch({ procRoot: T9, now: N9, self: 999999, exists: ex9 });
+  ok(again9.said.length === 0 && again9.victims.some((o) => o.pid === P(10)), `r11581 F2: a second sweep over the same records says nothing again (said once a run), and judges as before (${again9.said.length} said)`);
+  // r11581 F1: THE READER IS ASKED ONLY FOR A ROOT B2 COULD USE — a counting reader around the real one
+  const asked9 = [], counting9 = (root, o) => { asked9.push(root); return birthRecordsUnder(root, o); };
+  judgeScratch({ procRoot: T9, now: N9, self: 999999, exists: ex9, readBirths: counting9 });
+  ok(asked9.length === 1 && asked9[0] === dead9 && !asked9.includes(deadX9) && !asked9.includes(live9), `r11581 F1: the reader is asked for the ONE dead root a process spared by a live owner names, never for a dead root no such process names (its record under it unread), never for a live root: asked ${JSON.stringify(asked9.map((r) => (r === dead9 ? 'the dead root' : r === deadX9 ? 'the second dead root' : r)))}`);
   const CISRC9 = fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf-8'), M9e = mutantCopies('cigate9e', REPO);
-  const READ9 = 'let named = new Set(); try { named = birthRecordsUnder(ri.root, { procRoot }); } catch { }';
+  const READ9 = 'let named = new Set(); try { named = readBirths(ri.root, { procRoot }); } catch { }';
   ok(CISRC9.includes(READ9), 'CONTROL: the reaper\'s birth-record read is in ci.mjs (the anchor of the release\'s copy below)');
   const rel9 = await import(pathToFileURL(M9e.write('scripts/ci.mjs', CISRC9.replace(READ9, 'let named = new Set();'), 'no-birth')).href);
   const relV = verdict9(rel9);
@@ -1021,6 +1040,18 @@ console.log('\n§9e an agent\'s own birth record under a root whose owner is gon
   ok(CISRC9.includes(B1) && CISRC9.includes(B2), 'CONTROL: the record\'s two bounds (B1 the process names the root itself, B2 only a row its live owner spared) are in ci.mjs');
   const built9 = verdict9(await import(pathToFileURL(M9e.write('scripts/ci.mjs', CISRC9.replace(B1, 'if (false) {').replace(B2, ''), 'record-alone')).href));
   ok(built9.out(17) && built9.out(18) && built9.out(19), `CONTROL (the record alone, as first built — r11559's find): the process naming no root, the one naming the live root only and the one spared by the product's mark each become the dead root's victims (red): ${JSON.stringify([17, 18, 19].map((k) => built9.out(k)))}`);
+  ok(built9.v.victims.filter((o) => o.pid === P(20)).length === 2, 'CONTROL (r11581 F3, the record alone): the process already in a group is taken into the dead root too — judged twice (red)');
+  ok(built9.out(21), 'CONTROL (r11581 F3, the record alone): the process on the ignored list becomes the dead root\'s victim (red)');
+  const WANT9 = ' || !wanted.has(ri.root)) continue;';
+  ok(CISRC9.includes(WANT9), 'CONTROL: F1\'s bound on the roots read is in ci.mjs');
+  const walkAll9 = await import(pathToFileURL(M9e.write('scripts/ci.mjs', CISRC9.replace(WANT9, ') continue;'), 'walk-every-dead-root')).href);
+  const askedAll9 = []; walkAll9.judgeScratch({ procRoot: T9, now: N9, self: 999999, exists: ex9, readBirths: (root, o) => { askedAll9.push(root); return birthRecordsUnder(root, o); } });
+  ok(askedAll9.includes(deadX9), `CONTROL (r11581 F1, the walk as first built: every dead root read): the second dead root's records are read too (red): ${askedAll9.length} root(s) asked`);
+  const SAID9 = 'if (!BIRTH_SAID_IN_RUN.has(key))';
+  ok(CISRC9.includes(SAID9), 'CONTROL: F2\'s once-a-run memory is in ci.mjs');
+  const sweepSaid9 = await import(pathToFileURL(M9e.write('scripts/ci.mjs', CISRC9.replace(SAID9, 'if (true)'), 'said-every-sweep')).href);
+  const s1 = sweepSaid9.judgeScratch({ procRoot: T9, now: N9, self: 999999, exists: ex9 }).said.length, s2 = sweepSaid9.judgeScratch({ procRoot: T9, now: N9, self: 999999, exists: ex9 }).said.length;
+  ok(s1 === 4 && s2 === 4, `CONTROL (r11581 F2, said once a sweep): the second sweep says the same ${s2} lines again (red)`);
   // THE ONE LEG THAT SIGNALS: two stand-in sleeps this suite starts — a live root's owner (cwd /, no root named), and an «agent» whose
   // cwd and HOME name that live root while its record lies under a root whose owner is gone. The table lists only those two (their own
   // /proc entries, linked), so nothing else on the machine is judged, and the agent's parent — this suite — is outside it.
@@ -1047,6 +1078,46 @@ console.log('\n§9e an agent\'s own birth record under a root whose owner is gon
     ok(tipB.list.length === 1 && tipB.list[0].pid === stand9.pid && tipB.list[0].via === 'its birth record' && sig9 === 'SIGTERM' && ownerStands && tipB.lines.some((l) => l.includes('named by its birth record')),
       `the reaper ends the stand-in agent its record names (SIGTERM, by its number and start re-read), and nothing else: listed ${JSON.stringify(tipB.list.map((o) => o.pid === stand9.pid ? 'the agent' : o.pid))}, its end ${sig9}, the owner sleep ${ownerStands ? 'still runs' : 'ENDED'}`);
   } finally { for (const c of [owner9, stand9]) { try { c.kill('SIGKILL'); } catch { } } }
+  // r11581 F3: THROUGH THE REAL READER over real processes — three stand-in sleeps this suite starts, each spared by the live root its
+  // cwd and HOME name while its root variable names a dead root: one whose record is of another boot; one whose STATE FOLDER under the
+  // dead root is a link into another tree; one whose FOLDER above the state is such a link. Judged over a table of their own linked
+  // /proc entries (with the machine's boot): never signalled. None is named, so each stays spared by its live root.
+  const TR9 = mktmp('procroot9e-rr'), deadR9 = mktmp('agents9e-deadr'), liveR9 = mktmp('agents9e-liver'), other9 = mktmp('agents9e-other');
+  const ownerR9 = spawn('sleep', ['60'], { cwd: '/', env: { PATH: process.env.PATH }, stdio: 'ignore' });
+  const sl9 = (sub) => spawn('sleep', ['60'], { cwd: liveR9, env: { PATH: process.env.PATH, HOME: liveR9, VIBESPACE_AGENTD_ROOT: path.join(deadR9, sub) }, stdio: 'ignore' });
+  const sBoot9 = sl9('agentd-boot'), sState9 = sl9('agentd-statelink'), sDir9 = sl9('agentd-dirlink');
+  try {
+    await new Promise((r) => setTimeout(r, 150));
+    for (const c of [ownerR9, sBoot9, sState9, sDir9]) fs.symlinkSync(`/proc/${c.pid}`, path.join(TR9, String(c.pid)));
+    const bootR9 = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+    fs.mkdirSync(path.join(TR9, 'sys', 'kernel', 'random'), { recursive: true }); fs.writeFileSync(path.join(TR9, 'sys', 'kernel', 'random', 'boot_id'), bootR9 + '\n');
+    record9(liveR9, 'agents9e-liver', ownerR9.pid, startOf(ownerR9.pid)); record9(deadR9, 'agents9e-deadr', P(5), 12345);
+    birth9(path.join(deadR9, 'agentd-boot'), sBoot9.pid, startOf(sBoot9.pid), 'b9e-another-boot');   // its record: of another boot
+    birth9(path.join(other9, 'agentd-s'), sState9.pid, startOf(sState9.pid), bootR9); fs.mkdirSync(path.join(deadR9, 'agentd-statelink'));
+    fs.symlinkSync(path.join(other9, 'agentd-s', 'state'), path.join(deadR9, 'agentd-statelink', 'state'));   // its state folder: a link into another tree
+    birth9(path.join(other9, 'agentd-d'), sDir9.pid, startOf(sDir9.pid), bootR9);
+    fs.symlinkSync(path.join(other9, 'agentd-d'), path.join(deadR9, 'agentd-dirlink'));   // its folder above the state: a link into another tree
+    const judgeR9 = (readBirths) => { const v = judgeScratch({ procRoot: TR9, now: Date.now(), staleMs: 0, self: 999999, ...(readBirths ? { readBirths } : {}) }); return { v, out: (c) => v.victims.some((o) => o.pid === c.pid), spared: (c) => v.spared.some((o) => o.pid === c.pid && /its root's owner is alive/.test(o.why)) }; };
+    const real9 = judgeR9(null);
+    ok([sBoot9, sState9, sDir9].every((c) => !real9.out(c) && real9.spared(c)), `r11581 F3: through the REAL reader, a record of another boot names nothing, a state folder linked into another tree is not read, a folder linked into another tree is not walked — each agent stays spared by its live root: ${JSON.stringify([sBoot9, sState9, sDir9].map((c) => real9.out(c)))}`);
+    // the stand-in readers of the two reds: one that follows links (the real reader's tie cut), one that skips the boot (its boot check cut)
+    const standIn9 = ({ follow, boot }) => (root, { procRoot: pr }) => {
+      const out = new Set();
+      const walk = (d, k) => {
+        if (k > 5) return;
+        let b = null; try { b = JSON.parse(fs.readFileSync(path.join(d, 'state', 'agentd.birth'), 'utf8')); } catch { }
+        if (b && (!boot || b.boot === bootR9)) { let st = 0; try { st = Number(fs.readFileSync(path.join(pr, String(b.pid), 'stat'), 'utf8').split(') ').pop().split(' ')[19]); } catch { } if (st && `l${st}` === b.start) out.add(`${b.pid}:${st}`); }
+        let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { }
+        for (const e of ents) { const q = path.join(d, e.name); let dir = e.isDirectory(); if (!dir && follow && e.isSymbolicLink()) { try { dir = fs.statSync(q).isDirectory(); } catch { } } if (dir && e.name !== 'state') walk(q, k + 1); }
+      };
+      walk(root, 0);
+      return out;
+    };
+    const linkRed9 = judgeR9(standIn9({ follow: true, boot: true }));
+    ok(linkRed9.out(sState9) && linkRed9.out(sDir9), 'CONTROL (r11581 F3, a reader that follows links): the agents whose records lie in another tree become the dead root\'s victims (red)');
+    const bootRed9 = judgeR9(standIn9({ follow: false, boot: false }));
+    ok(bootRed9.out(sBoot9), 'CONTROL (r11581 F3, a reader that skips the boot): the agent whose record is of another boot becomes the dead root\'s victim (red)');
+  } finally { for (const c of [ownerR9, sBoot9, sState9, sDir9]) { try { c.kill('SIGKILL'); } catch { } } }
   for (const r of copiesCensus(M9e.files, M9e.dir, REPO)) ok(r.pass, r.name, r.detail);
 }
 
