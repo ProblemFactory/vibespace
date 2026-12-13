@@ -268,6 +268,9 @@ console.log('askState · answerVerdict · runRecord · resolveMachine');
     'its follow G1 (r11541): an exact FORMER name is refused by name BEFORE the part match — «dev» never reaches «devbox»; a real part still matches');
   const HO = [{ id: 'host-1', name: 'A', renamedFrom: [{ name: 'old', at: 1 }] }, { id: 'host-2', name: 'B', renamedFrom: [{ name: 'Old', at: 2 }] }, { id: 'host-3', name: 'Old server' }];
   ok(E.resolveMachine('old', HO).code === 'ambiguous' && /former name of 2 machines/.test(E.resolveMachine('old', HO).error), 'its follow G1: a former name two machines held never falls through to a part match («Old server»)');
+  const HW = [{ id: 'host-1', name: 'box' }, { id: 'host-2', name: 'Box' }, { id: 'host-3', name: 'boxes' }];
+  ok(E.resolveMachine('BOX', HW).code === 'ambiguous' && /names 2 machines a person cannot tell apart — name one by its id: box \(host-1\), Box \(host-2\)/.test(E.resolveMachine('BOX', HW).error) && E.resolveMachine('host-2', HW).host.id === 'host-2' && E.resolveMachine('\uff42\uff4f\uff58\uff45\uff53', HW).host.id === 'host-3',
+    'its second follow H5 (r11573): two CURRENT names a person cannot tell apart are refused «ambiguous» naming both (never the first listed); an id still reaches each; a full-width name is read as a person reads it');
   eq(E.refusalText('renamed', { error: rn.error }), rn.error.slice(0, 300), 'U2: the refusal\'s words are its sentence (the agent reads the new name in it)');
 }
 console.log('THE WORDS CENSUS (poisoned names — attack 23)');

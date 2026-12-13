@@ -1019,8 +1019,9 @@ try { hosts.migrateDialTokenFile(path.join(AGENTD_DIR, 'dial-tokens.json')); }
 catch (e) { console.warn('[hosts] dial-token migration failed:', e.message); }
 hosts.dialOnline = (deviceId) => agentdDials.has(deviceId);
 // the machine rename's follow G8 (主开发 r11541): the start read of the conversation list ran before this list existed — its archived folders
-// are turned ONCE MORE by the machines' exact names as soon as the list is known (now, or once a held hosts.json reads)
-try { hosts.whenRead(() => { try { persistenceRouter.turnFolderSetsByNames?.(); } catch (e) { console.warn('[user-state] the archived folders were not turned by the machines\' names:', e && e.message); } }, 'the archived folders turned by the machines\' names', 'user-state-folder-turn'); } catch { }
+// are turned ONCE MORE by the machines' exact names as soon as the list is known (now, or once a held hosts.json reads — then LATE: through
+// the store writer, its second follow H4)
+try { const atStart = !(hosts.held && hosts.held()); hosts.whenRead(() => { try { persistenceRouter.turnFolderSetsByNames?.({ atStart }); } catch (e) { console.warn('[user-state] the archived folders were not turned by the machines\' names:', e && e.message); } }, 'the archived folders turned by the machines\' names', 'user-state-folder-turn'); } catch { }
 // ── R4 push-triggered remote ledger (docs/design-three-tier.md): a connected
 // daemon fs.watches its transcript dirs (.claude/sessions+projects and
 // .codex/sessions) and pushes one debounced dirty per change burst; we

@@ -572,6 +572,12 @@ function pairRequestVerdict({ deviceId = '', expect = null, hosts = [] } = {}) {
   if (!exact) {
     const twin = list.find((h) => String(h.deviceId).toLowerCase() === id.toLowerCase());
     if (twin) return { ok: false, code: 'name_case_taken', twin: String(twin.deviceId), error: `"${id}" differs from the paired device "${twin.deviceId}" only by upper / lower case — VibeSpace keeps one name for both (a case-insensitive disk shares their files); pick another name, or give "${twin.deviceId}" a new command from its pairing icon` };
+    // the machine rename's second follow (主开发 r11573 H3): a NEW device's id is its machine's name (the add's dial road) — one that a
+    // person cannot tell apart from ANOTHER machine's name (after the paired-device twin above) (the same name, or in another case / width — src/machine-name.js nameKeyOf's
+    // fold, spelled here: this module imports nothing, a leg pins the two equal) is refused naming that machine and the way on
+    const fold = (x) => String(x == null ? '' : x).normalize('NFKC').toLowerCase().trim();
+    const holder = (Array.isArray(hosts) ? hosts : []).find((h) => h && h.id && h.name && fold(h.name) === fold(id) && fold(h.deviceId) !== fold(id));   // (a paired device's own case twin is name_case_taken's, above)
+    if (holder) return { ok: false, code: 'name_taken', holder: { id: String(holder.id), name: String(holder.name).slice(0, 60) }, error: `"${id}" is the name of the machine "${String(holder.name).slice(0, 60)}" (${holder.id})${String(holder.name) !== id ? ' in another case' : ''} — two machines never share a name a person cannot tell apart: rename "${String(holder.name).slice(0, 60)}" (the pencil on its row), then pair this device — or pick another name for it` };
   }
   // verify-r6 P2: the sheet's Generate / "Replace its pairing" named a device that is NO LONGER paired (removed in
   // another window, or by another user, while the sheet was open) — it re-created the pairing silently; refused by name

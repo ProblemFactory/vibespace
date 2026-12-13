@@ -1247,6 +1247,9 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     if (!moved) return resolve({ keys: keys.length, moved: 0 });
     // its follow G9 (主开发 r11541): a rewrite that THREW at the call left nothing owed to the writer — after() would answer «landed» over a
     // file that never took it; recorded only once a rewrite of the turned keys really is on disk (the next start's read tries it again)
+    // (what resets the flag: every write at the call — the read's own rewrite, and the turn by names at the start — sets it false before
+    // it writes and true if it throws, so it says the LAST such write; a later one that lands clears an earlier failure, rightly: the
+    // file then holds the turned keys)
     if (_userStateRewriteFailed) return reject(Object.assign(new Error('user-state.json: the turned folder keys could not be written — not recorded; tried again at the next start'), { code: 'not-landed' }));
     // the read turned them in memory and handed its own rewrite to the ONE writer (no slot changed by an act: no fact moves as «now», F5);
     // the run is recorded only once that version LANDED — a write that fails there REJECTS (nothing recorded; the next start runs it again)
@@ -1259,13 +1262,21 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
    *  each turned key KEEPING its fact, and the rewrite written AT THE CALL like the read's own (the boot's one-time migrations read the
    *  file after it); no slot changed by an act — no new number, nothing told. Held ⇒ nothing (the lift's read, after the list, turns
    *  them). → how many keys it turned */
-  router.turnFolderSetsByNames = () => {
+  router.turnFolderSetsByNames = ({ atStart = true } = {}) => {
     let st; try { st = readUserState(); } catch { return 0; }
     const turned = UO.folderTurnsOf(st && st.archivedFolders, hostNameOf);
     if (!turned.length) return 0;
-    const d = _userStateFacts.draft(); UO.moveFolderFacts(d, turned); _userStateFacts.commit(d);
+    const d = _userStateFacts.draft(); UO.moveFolderFacts(d, turned);
     const next = { ...st, archivedFolders: [...new Set(st.archivedFolders.filter((x) => typeof x === 'string' && x).map((k) => UO.folderSetKey(k, hostNameOf)))] };
-    _userStateCache = next; _userStateLandedSt = next;
+    // its second follow (主开发 r11573 H4): NOTHING SYNCHRONOUS ON THE LOOP AFTER THE START — a turn that runs LATE (a machines list that
+    // was held and reads later) hands its rewrite to the ONE store writer, as every write does (the facts and the state move at its
+    // acceptance; no new number, nothing told — no slot changed by an act); the write at the call stays the start's alone
+    if (!atStart) {
+      try { writeUserStateFile(next, d); } catch (e) { console.warn('[user-state] the archived folders turned by the machines\' names were not handed to the writer:', (e && (e.code || e.message)) || e); return 0; }
+      return turned.length;
+    }
+    _userStateFacts.commit(d);
+    _userStateCache = next; _userStateLandedSt = next;   // (at the start: written AT THE CALL just below — on disk when this returns)
     _userStateTurnedAtRead += turned.length;   // the one-shot move (G9) waits for this rewrite too
     rewriteCacheAtCall();   // the read's own write, at the call
     try { userStateHold.set(next); } catch { /* not held here */ }

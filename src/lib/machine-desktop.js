@@ -216,7 +216,7 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
   let machine = nameOf(m);
   const winInfo = app.wm.createWindow({ title: t('{machine} — its desktop', { machine }), type: 'machine-desktop', ...(syncId ? { syncId } : {}) });
   winInfo._machineDesktop = m.hostId;
-  winInfo._onHostRenamed = (r) => { if (r.hostId !== m.hostId) return; machine = r.to; drawTitle(); };   // the machine rename's follow (主开发 r11541 G5): its title reads the new name
+  winInfo._onHostRenamed = (r) => { if (r.hostId !== m.hostId) return; machine = r.to; drawTitle(); try { setSpec(); } catch { } };   // the machine rename's follow (主开发 r11541 G5): its title reads the new name — and its saved layout keeps it (r11573 H7)
   winInfo._desktopMode = mode;
   winInfo._desktopDisplay = mode === 'windows' && askedDisplay != null ? String(askedDisplay) : null;
   const c = winInfo.content;
@@ -319,7 +319,7 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
   };
   // the window's recipe (layout restore + the other clients): the machine, the mode, its display, ②'s folded panes, who opened it
   const setSpec = () => {
-    winInfo._openSpec = { action: 'openMachineDesktop', hostId: m.hostId, label: m.label || null, setup: m.setup || null, mode, ...(streamDisplay != null && mode !== 'all' ? { display: streamDisplay } : {}), ...(folded.size && mode === 'all' ? { folded: [...folded] } : {}), by: deviceTag() };
+    winInfo._openSpec = { action: 'openMachineDesktop', hostId: m.hostId, label: (machine && machine !== m.hostId ? machine : m.label) || null, setup: m.setup || null, mode, ...(streamDisplay != null && mode !== 'all' ? { display: streamDisplay } : {}), ...(folded.size && mode === 'all' ? { folded: [...folded] } : {}), by: deviceTag() };
     try { app.wm._notify?.(); } catch { /* the layout's */ }
   };
   const drawTitle = () => { const r = mode === 'windows' ? rowOf(streamDisplay) : null; app.wm.setTitle?.(winInfo.id, r ? t('{machine} — {display}', { machine, display: displayName(r) }) : t('{machine} — its desktop', { machine })); };
@@ -1141,7 +1141,11 @@ export function replayMachineDesktop(app, spec, { syncId } = {}) {
   if (!machineDesktopId(hostId)) return null;
   const m = { hostId, label: typeof spec.label === 'string' ? spec.label.slice(0, 120) : null, setup: spec.setup === 'darwin' || spec.setup === 'win32' ? spec.setup : null, code: 'desktop_ready' };
   if (spec.mode === 'all' && Array.isArray(spec.folded)) rememberMode(hostId, { folded: spec.folded });
-  return openMachineDesktop(app, m, { mode: modeOf(spec.mode), streamDisplay: spec.display == null ? null : String(spec.display), syncId: syncId || null, restored: !spec.by || spec.by !== deviceTag() });
+  const win = openMachineDesktop(app, m, { mode: modeOf(spec.mode), streamDisplay: spec.display == null ? null : String(spec.display), syncId: syncId || null, restored: !spec.by || spec.by !== deviceTag() });
+  // the machine rename's second follow (主开发 r11573 H7): a SAVED layout keeps the name the machine had when it was saved — the window
+  // reads the machine's name as it is now (the app's list) and retitles by its own hook; every other window rebuilds from the live list
+  try { Promise.resolve(app._ensureHostNames?.()).then(() => { const n = app.hostName?.(hostId); if (win && typeof win._onHostRenamed === 'function' && n && n !== hostId && n !== m.label) win._onHostRenamed({ hostId, from: m.label, to: n }); }).catch(() => { }); } catch { }
+  return win;
 }
 
 // ── WINDOW-TYPE REGISTRATION ── lane desktop-display-modes: restored by its openSpec (the mode + display are the window's); a

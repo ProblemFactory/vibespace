@@ -1118,6 +1118,7 @@ class HostManager {
       const rec = { id, name: String(name || deviceId).slice(0, 60), transport: 'dial', deviceId: String(deviceId), createdAt: Date.now() };
       if (dialTokenHash) rec.dialTokenHash = String(dialTokenHash);
       this._state.hosts.push(rec); this._noteAdded(id);
+      this._dropFormerName(rec.name, id);   // the rename's second follow H3: a pairing takes a former name from its old holder too (G3 at every door)
       this._save();
       return id;
     }
@@ -1333,10 +1334,11 @@ class HostManager {
       if (rec.sshConfig) delete rec.sshConfig;   // B-2ca0: what ANOTHER hub's ssh config resolved is not this hub's (the SFTP road reads it)
       // its read (follow-up): the record's ID names its key file (<ssh dir>/<id>.key) and caches — only the shape this hub makes
       if (!/^host-[A-Za-z0-9_-]+$/.test(String(rec.id || ''))) { warnings.push(`${rec.name || 'a record'}: skipped — its id is not one this hub makes`); continue; }
-      // the machine rename's follow (主开发 r11541 G7): a name THE rule refuses (a control / hidden / direction character, a slash, a back
-      // slash, a tilde — src/machine-name.js) enters by no door — the record is skipped by name (rename it where it came from, or add it
-      // again here under another name); an empty or a long name is as before (its older forms)
-      { const bad = typeof rec.name === 'string' ? MN.nameRefusal(rec.name) : null; if (bad && bad.code !== 'host-name-empty' && bad.code !== 'host-name-long') { warnings.push(`the machine ${rec.id}: skipped — ${bad.words}`); continue; } }   // (named by its id: the name is what is refused)
+      // the machine rename's second follow (主开发 r11573 H1, the MUST): a bundle's record is an EXISTING record, never a new name — a name
+      // THE rule now refuses (a control / hidden / direction character, a slash, a back slash, a tilde — names the older add took) is
+      // imported WHOLE with its name unchanged (usable and renamable, as such a record already in this hub's store), and SAID once, by
+      // its id and its name; no new machine takes such a name. (Empty and long names: their older forms, as before.)
+      { const bad = typeof rec.name === 'string' ? MN.nameRefusal(rec.name) : null; if (bad && bad.code !== 'host-name-empty' && bad.code !== 'host-name-long') warnings.push(`the machine "${MN.shownName(rec.name)}" (${rec.id}) is imported with its name — ${bad.words}, so no NEW machine takes such a name: rename it with the pencil on its row (Remote)`); }
       // its follow G10: the FORMER names ride the record (exportBundle hands the record whole) — read as this hub keeps them: names
       // that are text, the last RENAMED_KEEP
       if (rec.renamedFrom !== undefined) {
@@ -1393,6 +1395,9 @@ class HostManager {
     const before = Array.isArray(this._state.hosts) ? this._state.hosts : [];
     this._state.hosts = hosts;
     for (const r of hosts) this._dropFormerName(r.name, r.id);   // its follow G3: a name a machine holds is no other's former name
+    // its second follow H5: records a person cannot tell apart by name (case, folding — the older add compared exactly) are both KEPT
+    // and SAID together: an agent naming one is answered «ambiguous» (the resolver), never the first listed
+    for (const g of MN.twinsOf(hosts)) warnings.push(`machines whose names a person cannot tell apart: ${g.map((r) => `"${MN.shownName(r.name)}" (${r.id})`).join(', ')} — all kept; an agent naming one is answered «ambiguous»: rename all but one with the pencil on its row (Remote)`);
     // round wjgchwl6a (2): a machine the import DROPS is a person's removal by another door (the verdict below) — written into the removed
     // list WITH the list, before the exit lists are judged again, so no kept copy keeps its rows; a machine the import brings leaves it
     { const now = new Set(hosts.map((r) => r && String(r.id))); for (const old of before) if (old && !now.has(String(old.id))) this._noteRemoved(old.id); for (const id of now) this._noteAdded(id); }
