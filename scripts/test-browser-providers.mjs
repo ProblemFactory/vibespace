@@ -39,7 +39,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, deadPort, endDaemonsAndWait } from './scratch.mjs';
+import { scratchDir, deadPort, endDaemonsAndWait } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const require = createRequire(import.meta.url);
@@ -57,8 +57,7 @@ const threw = async (fn) => { try { await fn(); return null; } catch (e) { retur
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── scratch world ──
-const ROOT = scratch('browser-providers');
-fs.rmSync(ROOT, { recursive: true, force: true });
+const ROOT = scratchDir('browser-providers');   // B-a2fc slice C (主开发 r11642 (6)): minted AND stamped with this run's record — a root with no record is never read by the gate's reaper
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(path.join(HOME, '.agent-browser'), { recursive: true });
 const REMOTE_HOME = path.join(ROOT, 'remote-home'); fs.mkdirSync(path.join(REMOTE_HOME, '.agent-browser'), { recursive: true });
 const DATA = path.join(ROOT, 'data'); fs.mkdirSync(DATA, { recursive: true });
@@ -106,7 +105,7 @@ function cleanup() {
   fs.rmSync(ROOT, { recursive: true, force: true });
 }
 process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(130); });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });   // B-a2fc slice C (主开发 r11469): all three
 
 // ═══ ① PURE ════════════════════════════════════════════════════════════════
 console.log('— ① the provider rows, their refusals, the egress record, the cdp pair, the cloakserve plan');
