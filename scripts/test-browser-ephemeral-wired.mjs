@@ -69,11 +69,20 @@ const holdWorld = (w) => {
 const HELD_ROWS = heldTable(held);
 // 主开发 r8964 (B): the watch's read holds the keeper's records (a file read) and asks a world's own session ONCE, after its verb —
 // never a command every five seconds through the watch whose law is no command for 130 s; then the held identities re-read
+// lane lg-vault-file (主开发 r11593): THE ASK BELOW IS SYNCHRONOUS (askDriverDaemon: a spawnSync of the driver's «session info», up to
+// 15 s) and blocks this ONE process — which also SERVES THE PAGES every world's verb opens. Asked while a world's own «open» still waits for
+// its page, that daemon answers only after the page, the page only after the ask: a 15 s deadlock that holds every other verb with it
+// (two box rows red at 40f0c685e: the second keeper world's verb and the bare verb at 15.1 s, bare's daemon never held). A world's own
+// session is asked only once ITS verb has answered (w.T0), so its daemon is free to answer at once
+const mayAskSession = (w) => !!(w && w.closeEnv && w.T0 && !w.askedOnce);
 const holdForRows = (w) => {
   try { const ds = storesOf(); if (ds.length) holdBrowserRecords(held, ROOT, ds); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
-  if (w && w.closeEnv && !w.askedOnce) { w.askedOnce = true; try { askDriverDaemon(held, { bin: REAL_AB, env: w.closeEnv, roots: ROOT, what: `${w.tag}'s own session` }); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); } }
+  if (mayAskSession(w)) { w.askedOnce = true; try { askDriverDaemon(held, { bin: REAL_AB, env: w.closeEnv, roots: ROOT, what: `${w.tag}'s own session` }); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); } }
 };
 const ownRows = async (worlds) => { for (const w of [].concat(worlds || [])) holdForRows(w); return HELD_ROWS(); };
+ok(!mayAskSession({ closeEnv: {}, askedOnce: false }) && mayAskSession({ closeEnv: {}, T0: 1, askedOnce: false }) && !mayAskSession({ closeEnv: {}, T0: 1, askedOnce: true }) && !mayAskSession({ T0: 1 })
+  && ((w) => !!(w && w.closeEnv && !w.askedOnce))({ closeEnv: {}, askedOnce: false }),
+  'r11593: the watch asks a world\'s own session (a SYNCHRONOUS ask) only once that world\'s verb has answered — never while its «open» still waits on this process\'s page server; RED CONTROL (the guard as it stood): a world whose verb has not answered is asked');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
 const under = (v, d) => { const s = String(v == null ? '' : v); return s === d || s.startsWith(d + '/'); };
 // 主开发 r10222 (B-1279): WHAT THE JUDGE TAKES ON ITS WORD, THE RUN PROVES — the scrub judge reads a member (w.KT, w.BT) as a named temp
