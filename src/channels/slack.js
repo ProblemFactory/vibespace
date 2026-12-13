@@ -105,7 +105,17 @@ const API_ROW = Object.freeze({
   // https://docs.slack.dev/reference/methods/team.profile.get «Retrieve a team's profile.»,
   // https://docs.slack.dev/reference/methods/reactions.get «Gets reactions for an item.»,
   // https://docs.slack.dev/reference/methods/chat.getPermalink «Retrieve a permalink URL for a specific extant message»
-  readByPost: Object.freeze([/^\/api\/[a-z.]+\.(list|info|history|replies)$/, /^\/api\/search\.(all|files|messages)$/, /^\/api\/(auth\.test|conversations\.members|users\.conversations|users\.getPresence|users\.lookupByEmail|users\.profile\.get|team\.profile\.get|reactions\.get|chat\.getPermalink)$/]),
+  // r11686 S2 — THE PRICE OF THE FENCE PAID BACK BY NAME (reads a working agent made by GET at the release; each its page, walked
+  // 2026-12-13): https://docs.slack.dev/reference/methods/chat.scheduledMessages.list «Returns a list of scheduled messages.»,
+  // https://docs.slack.dev/reference/methods/team.externalTeams.list «Returns a list of all the external teams connected and details
+  // about the connection.», https://docs.slack.dev/reference/methods/dnd.teamInfo «Retrieves the Do Not Disturb status for up to 50
+  // users on a team.», https://docs.slack.dev/reference/methods/users.identity «Get a user's identity.»,
+  // https://docs.slack.dev/reference/methods/api.test «Checks API calling code.»,
+  // https://docs.slack.dev/reference/methods/canvases.sections.lookup «Find sections matching the provided criteria»,
+  // https://docs.slack.dev/reference/methods/assistant.search.context «Searches messages, files, channels and users across your Slack
+  // organization.» — NOT named (an admin's or an export's, not a working agent's read): team.billableInfo, team.accessLogs,
+  // team.integrationLogs, apps.manifest.export, migration.exchange, slackLists.download.get, users.discoverableContacts.lookup
+  readByPost: Object.freeze([/^\/api\/[a-z.]+\.(list|info|history|replies)$/, /^\/api\/search\.(all|files|messages)$/, /^\/api\/(auth\.test|conversations\.members|users\.conversations|users\.getPresence|users\.lookupByEmail|users\.profile\.get|team\.profile\.get|reactions\.get|chat\.getPermalink|chat\.scheduledMessages\.list|team\.externalTeams\.list|dnd\.teamInfo|users\.identity|api\.test|canvases\.sections\.lookup|assistant\.search\.context)$/]),
   methodsInPath: true,
   sensitive: Object.freeze([/^\/api\/admin\./, /\.(delete|remove|kick|invite|archive)$/, /^\/api\/files\.upload/, /^\/api\/users\.admin/]),
 });

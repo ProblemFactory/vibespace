@@ -669,43 +669,67 @@ const API_ROW_KEYS = Object.freeze(['label', 'hosts', 'docs', 'readByPost', 'sen
 const API_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
 const httpsUrl = (u) => { try { const x = new URL(String(u)); return typeof u === 'string' && x.protocol === 'https:' && API_HOST.test(x.hostname); } catch { return false; } };
 const apiPattern = (p) => p instanceof RegExp || (typeof p === 'string' && p.length > 1 && p.startsWith('^'));
-/** B-a2df (主开发 r11624 V2): A READ PATTERN NAMES ITS PATHS — what is wrong with one (`readByPost`'s), or null. Refused: not anchored
- *  at both ends; an alternation outside a group (`^\/a$|\/b` reads «any path holding /b»); a wildcard that can cross a slash (`.`,
- *  `\S`, `\W`, `\D`, a class that holds `/` or a range over it, a negated class that does not leave `/` out) — the release's Lark row
+/** B-a2df (主开发 r11624 V2, r11686 S1): A READ PATTERN NAMES ITS PATHS — what is wrong with one (`readByPost`'s), or null. Refused:
+ *  not anchored at both ends; any FLAG (g / y make a test remember its place, i lets a capital match); an alternation outside a group
+ *  (`^\/a$|\/b` reads «any path holding /b»); a wildcard that can cross a slash — `.`, `\S`, `\W`, `\D`, a property class (`\p{…}`,
+ *  `\P{…}`), a class that holds `/` (written plainly or as an escape: `\/`, `\x2f`, `/`, `\u{2f}`) or a range over it, a negated
+ *  class that does not leave `/` out, the class JavaScript reads as ANY character (`[^]`) or as NONE (`[]`); and a GROUP that holds a
+ *  slash and is REPEATED (`*`, `+`, `{…}`: any depth under a prefix — the release's hole written another way). The release's Lark row
  *  matched a segment anywhere; the next row cannot bring that back */
-const slashIn = (t) => (t === '/' || t === '\\/');
-const codeOf = (t) => (t.length === 1 ? t.charCodeAt(0) : t.length === 2 && t[0] === '\\' && !/[A-Za-z0-9]/.test(t[1]) ? t.charCodeAt(1) : null);
-function classCrossesSlash(body, neg) {
-  const toks = [];
-  for (let k = 0; k < body.length; k++) { if (body[k] === '\\') { toks.push(body.slice(k, k + 2)); k++; } else toks.push(body[k]); }
-  let slash = false, wild = false;
-  for (let k = 0; k < toks.length; k++) {
-    if (/^\\[SWD]$/.test(toks[k])) wild = true;
-    if (slashIn(toks[k])) slash = true;
-    if (toks[k + 1] === '-' && k + 2 < toks.length) { const a = codeOf(toks[k]), b = codeOf(toks[k + 2]); if (a == null || b == null || (a <= 47 && b >= 47)) slash = true; k += 2; }
+const SLASH = 47;
+/** one escape at `src[i]` (a backslash) → { len, code (a code point, or null), wide (crosses a slash) } */
+function escapeAt(src, i) {
+  const n = src[i + 1];
+  if (n === undefined) return { len: 1, code: null, wide: true };
+  if ('SWD'.includes(n)) return { len: 2, code: null, wide: true };
+  if ('sdw'.includes(n)) return { len: 2, code: null, wide: false };
+  if (n === 'p' || n === 'P') { const e = src.indexOf('}', i); return { len: e > i ? e - i + 1 : 2, code: null, wide: true }; }
+  if (n === 'x') { const h = src.slice(i + 2, i + 4); return /^[0-9a-fA-F]{2}$/.test(h) ? { len: 4, code: parseInt(h, 16), wide: false } : { len: 2, code: null, wide: true }; }
+  if (n === 'u') {
+    if (src[i + 2] === '{') { const e = src.indexOf('}', i); const h = e > i ? src.slice(i + 3, e) : ''; return /^[0-9a-fA-F]{1,6}$/.test(h) ? { len: e - i + 1, code: parseInt(h, 16), wide: false } : { len: 2, code: null, wide: true }; }
+    const h = src.slice(i + 2, i + 6); return /^[0-9a-fA-F]{4}$/.test(h) ? { len: 6, code: parseInt(h, 16), wide: false } : { len: 2, code: null, wide: true };
   }
-  return neg ? !slash : (slash || wild);
+  if (/[0-9]/.test(n)) return { len: 2, code: null, wide: true };   // a backreference or an octal: not judged — refused
+  if (/[A-Za-z]/.test(n)) return { len: 2, code: n === 'b' ? 8 : n === 't' ? 9 : n === 'n' ? 10 : n === 'r' ? 13 : n === 'f' ? 12 : n === 'v' ? 11 : null, wide: !'btnrfv'.includes(n) };
+  return { len: 2, code: n.codePointAt(0), wide: false };   // `\/`, `\.`, `\-` …: the character itself
+}
+/** a class `[…]` starting at `src[i]` → { end (the index of its `]`), wide } */
+function classAt(src, i) {
+  let j = i + 1; const neg = src[j] === '^'; if (neg) j++;
+  if (src[j] === ']') return { end: j, wide: true };   // `[]` (none) or `[^]` (any): JavaScript's, never POSIX's
+  const items = [];   // { code } | { wide: true }
+  while (j < src.length && src[j] !== ']') {
+    if (src[j] === '\\') { const e = escapeAt(src, j); items.push(e.wide || e.code == null ? { wide: true } : { code: e.code }); j += e.len; continue; }
+    items.push({ code: src.codePointAt(j) }); j += src.codePointAt(j) > 0xffff ? 2 : 1;
+  }
+  if (j >= src.length) return { end: src.length, wide: true };
+  let slash = false, wide = false;
+  for (let k = 0; k < items.length; k++) {
+    const a = items[k];
+    if (a.wide) { wide = true; continue; }
+    const dash = items[k + 1], b = items[k + 2];
+    if (dash && dash.code === 45 && b && k + 2 < items.length) { if (b.wide || b.code == null) wide = true; else if (a.code <= SLASH && b.code >= SLASH) slash = true; k += 2; continue; }
+    if (a.code === SLASH) slash = true;
+  }
+  return { end: j, wide: neg ? !(slash && !wide) : (slash || wide) };
 }
 function readPatternFlaw(p) {
   const src = p instanceof RegExp ? p.source : typeof p === 'string' ? (() => { try { return new RegExp(p).source; } catch { return null; } })() : null;
   if (src == null) return 'is not a pattern';
+  if (p instanceof RegExp && p.flags) return `carries a flag (${p.flags}) — a read pattern carries none`;
   let esc = 0; for (let k = src.length - 2; k >= 0 && src[k] === '\\'; k--) esc++;
   if (!src.startsWith('^') || !src.endsWith('$') || esc % 2 === 1) return 'is not anchored at both ends';
-  let depth = 0;
+  const groups = [];   // the open groups' «holds a slash»
+  const slashed = () => { for (let k = 0; k < groups.length; k++) groups[k] = true; };
   for (let i = 1; i < src.length - 1; i++) {
     const c = src[i];
-    if (c === '\\') { if ('SWD'.includes(src[i + 1])) return 'holds a wildcard that can cross a slash'; i++; continue; }
-    if (c === '[') {
-      let j = i + 1; const neg = src[j] === '^'; if (neg) j++;
-      let body = ''; if (src[j] === ']') { body += ']'; j++; }
-      while (j < src.length && src[j] !== ']') { if (src[j] === '\\') { body += src.slice(j, j + 2); j += 2; continue; } body += src[j]; j++; }
-      if (classCrossesSlash(body, neg)) return 'holds a wildcard that can cross a slash';
-      i = j; continue;
-    }
+    if (c === '\\') { const e = escapeAt(src, i); if (e.wide) return 'holds a wildcard that can cross a slash'; if (e.code === SLASH) slashed(); i += e.len - 1; continue; }
+    if (c === '[') { const k = classAt(src, i); if (k.wide) return 'holds a wildcard that can cross a slash'; i = k.end; continue; }
     if (c === '.') return 'holds a wildcard that can cross a slash';
-    if (c === '(') depth++;
-    else if (c === ')') depth--;
-    else if (c === '|' && depth === 0) return 'holds an alternation outside a group';
+    if (c === '/') { slashed(); continue; }
+    if (c === '(') { groups.push(false); continue; }
+    if (c === ')') { const held = groups.pop(); if (held && groups.length) groups[groups.length - 1] = true; if (held && '*+{'.includes(src[i + 1])) return 'holds a repeated group that holds a slash (any depth under a prefix)'; continue; }
+    if (c === '|' && groups.length === 0) return 'holds an alternation outside a group';
   }
   return null;
 }
