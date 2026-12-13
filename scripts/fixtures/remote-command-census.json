@@ -1,5 +1,5 @@
 {
- "about": "B-3972 (主开发 r11648, r11657): THE CENSUS of every line in src/ that hands a command toward another machine's login shell or could. ITS REACH (r11657 (1): the argument builder and the program word, not one spelling of the call): a call into one of the seven runners (hosts _ssh and _hostShell; remote-fs _run, _spawn and runScript; machine-mounts _run), a line that calls the hub's ssh argument builder (sshArgs(, its definition aside), and a line that names ssh or rsync as a PROGRAM in any spelling: the first word of a spawn-family call (a fallback «x || 'ssh'» included), a field or variable holding it (any key but a label's: kind, transport, via, id, name, type, label, scheme, road), or the head of an argv array. A row is one LINE's own text, trimmed, 200 characters at most, matched EXACTLY; n = the lines with that text. A LINE IN THE REACH WITH NO ROW IS UNSEEN AND RED, never passed by silence. cls: built (the command comes from src/remote-command.js remoteCommand), argv (machine-mounts' calls: its runner builds every command, ARGV_SCRIPT), none (an ssh that carries no remote command: -G, -O exit, a jump host's ProxyCommand), debt (everything else). THE DEBT ONLY FALLS: a unit that brings a site to the builder lowers its row and scripts/test-remote-command.mjs's DEBT_SITES. Excluded by name: src/jobs.js _spawn (its own LOCAL job spawner, not a remote runner).",
+ "about": "B-3972 (主开发 r11648, r11657): THE CENSUS of every line in src/ that hands a command toward another machine's login shell or could. ITS REACH (r11657 (1): the argument builder and the program word, not one spelling of the call): a call into one of the seven runners (hosts _ssh and _hostShell; remote-fs _run, _spawn and runScript; machine-mounts _run), a line that calls the hub's ssh argument builder (sshArgs(, its definition aside), and a line that names ssh or rsync as a PROGRAM in any spelling: the first word of a spawn-family call (a fallback «x || 'ssh'» included), a field or variable holding it (any key but a label's: kind, transport, via, id, name, type, label, scheme, road), or the head of an argv array. A row is one LINE's own text, trimmed, 200 characters at most, matched EXACTLY; n = the lines with that text. A LINE IN THE REACH WITH NO ROW IS UNSEEN AND RED, never passed by silence. cls: built (the command comes from src/remote-command.js remoteCommand), argv (machine-mounts' calls: its runner builds every command, ARGV_SCRIPT), none (an ssh that carries no remote command: -G, -O exit, a jump host's ProxyCommand), debt (everything else). THE DEBT ONLY FALLS: a unit that brings a site to the builder lowers its row and scripts/test-remote-command.mjs's DEBT_SITES. Excluded by name: src/jobs.js _spawn (its own LOCAL job spawner, not a remote runner). r11683 F3: a runner under another name is in the reach (called bare, taken as a value, destructured; its definition and a comment line aside); the debt falls by a LEDGER (the suite's FOUNDING, a count a file).",
  "rows": [
   {
    "file": "src/agentd/attach-cli.js",
@@ -674,6 +674,12 @@
    "cls": "debt"
   },
   {
+   "file": "src/server/remote-cli.js",
+   "at": "const shell = (script) => Promise.race([hostShell(h, underSh(script), { timeoutMs: askMs, by: 'system:cli-where', consent: true }),",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
    "file": "src/server/stdout/claude-stream-json.js",
    "at": "hosts._hostShell(h, script, { timeoutMs: 8000 }),",
    "n": 1,
@@ -744,6 +750,12 @@
    "at": "spawnArgs = [...hosts.sshArgs(h, { reverse: ra.reverse }), '-T', '--', inner];",
    "n": 1,
    "cls": "debt"
+  },
+  {
+   "file": "src/sysinfo.js",
+   "at": "if (_run) return _run(bin, args, { timeout, maxBuffer });",
+   "n": 1,
+   "cls": "none"
   },
   {
    "file": "src/writer-sweep.js",

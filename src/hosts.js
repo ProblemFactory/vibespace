@@ -3723,7 +3723,7 @@ class HostManager {
       + `if [ -n "$pd" ]; then S="$P/$pd/$sd/workflows/$rid.json"; [ -f "$S" ] || S=""; D="$P/$pd/$sd/subagents/workflows/$rid"; [ -d "$D" ] || D=""; fi; `
       + `[ -n "$S" ] || S=$(find "$P" -maxdepth 4 -name "$rid.json" -path '*/workflows/*' 2>/dev/null | head -1); `
       + `[ -n "$D" ] || D=$(find "$P" -maxdepth 5 -name "$rid" -type d -path '*/subagents/workflows/*' 2>/dev/null | head -1); `
-      + `mt(){ vs_v=$(stat -c %Y -- "$1" 2>/dev/null); [ "$vs_v" -ge 0 ] 2>/dev/null || vs_v=$(stat -f %m -- "$1" 2>/dev/null); [ "$vs_v" -ge 0 ] 2>/dev/null || return 1; printf '%s\\n' "$vs_v"; }; `   // r6759: each form on its own, digits or nothing (B-3972: an integer test, no «!» in a script the builder carries)
+      + `mt(){ vs_v=$(stat -c %Y -- "$1" 2>/dev/null); [ -n "$vs_v" ] && [ "$vs_v" -ge 0 ] 2>/dev/null || vs_v=$(stat -f %m -- "$1" 2>/dev/null); [ -n "$vs_v" ] && [ "$vs_v" -ge 0 ] 2>/dev/null || return 1; printf '%s\\n' "$vs_v"; }; `   // r6759: each form on its own, digits or nothing (B-3972: an integer test, no «!» in a script the builder carries; its follow F1, r11683: NOT EMPTY and an integer — where sh is zsh an empty value reads as nought, and the second form would never be asked)
       + `echo "SNAPMT:$( [ -n "$S" ] && mt "$S" )"; `
       + `echo "JMT:$( [ -n "$D" ] && mt "$D/journal.jsonl" )"; `
       + `echo "AMT:$( [ -n "$D" ] && for f in "$D"/agent-*.jsonl; do [ -f "$f" ] && mt "$f"; done | sort -n | tail -1 )"; `

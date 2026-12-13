@@ -14,11 +14,14 @@
 //      measured on a real shell — every built command reads as ONE command with its intended words under each; the release's
 //      sh-only quoting reads as TWO commands under the fish model
 //   ⑤ the two sites that broke under sh itself (r11648 line 1): src/hosts.js fetchWorkflowState (a conversation's folder) and
-//      src/machine-mounts.js _unmountPush (a mount point), each driven for real
+//      src/machine-mounts.js _unmountPush (a mount point), each driven for real; ⑤c the probe's mt() where sh is zsh (r11683 F1)
 //   ⑥ the length: the longest name and the deepest path through the longest built script stay under the bound; past it, refused by name
 //   ⑦ THE CENSUS of every call into the seven runners and every ssh spawn (scripts/fixtures/remote-command-census.json): built, argv,
-//      none, or listed debt — the debt only falls
-//   ⑧ nothing the SIGNED device agent bundles is touched: src/agentd/agentd.js's require graph reaches none of the three files
+//      none, or listed debt — the debt only falls, BY A LEDGER (FOUNDING, a count a file: r11683 F3 (a)); a runner reached under
+//      another name (called bare, bound, taken as a value, destructured) is in the reach (F3 (b))
+//   ⑧ nothing the SIGNED device agent bundles is touched: src/agentd/agentd.js's require graph reaches none of the four files
+// A SHELL THIS MACHINE LACKS is said NOT FORMED by name in the closing line, never dropped (F3 (c)); every red reads that its scene
+// formed before its harm (F3 (d))
 // Run: node scripts/test-remote-command.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -45,8 +48,9 @@ const freshDir = (tag) => { const d = path.join(ROOT, `${tag}-${++seq}`); fs.mkd
 
 // ── the shells this machine holds ──
 const has = (c) => cp.spawnSync('sh', ['-c', `command -v ${c}`], { encoding: 'utf8' }).stdout.trim();
-const SHELLS = [['sh', ['sh']], ['dash', ['dash']], ['bash', ['bash']], ['zsh', ['zsh']], ['busybox sh', ['busybox', 'sh']], ['busybox ash', ['busybox', 'ash']]]
-  .filter(([, argv]) => !!has(argv[0]));
+const SHELL_LIST = [['sh', ['sh']], ['dash', ['dash']], ['bash', ['bash']], ['zsh', ['zsh']], ['ksh', ['ksh']], ['mksh', ['mksh']], ['busybox sh', ['busybox', 'sh']], ['busybox ash', ['busybox', 'ash']]];
+const SHELLS = SHELL_LIST.filter(([, argv]) => !!has(argv[0]));
+const MISSING = SHELL_LIST.filter(([, argv]) => !has(argv[0])).map(([n]) => n);   // r11683 F3 (c): said NOT FORMED, never dropped
 const ENV = { PATH: process.env.PATH, LANG: process.env.LANG || 'C.UTF-8' };
 /** run `<shell> -c <text> [args…]` in a fresh folder (a marker an injected command makes lands there) */
 const runIn = (argv, text, args = [], { cwd, home } = {}) => cp.spawnSync(argv[0], [...argv.slice(1), '-c', text, ...args], { cwd, env: { ...ENV, HOME: home || cwd }, encoding: 'buffer', timeout: 15000 });
@@ -66,6 +70,7 @@ const CORPUS = ["'", `x\\'; touch ${MARK}; #`, 'a\\', '\\\\', 'a\nb', `$(touch $
 
 try {
   console.log(`① THE BUILDER's LAW (pure) — this machine's shells: ${SHELLS.map(([n]) => n).join(', ') || 'none'}`);
+  for (const n of MISSING) notFormed(`the shell ${n}`, 'not on this machine: no leg here ran under it (NOT MEASURED)');
   {
     const faults = ['a\nb', 'a\rb', 'echo hi!', 'a\\\\b', "a\\'b", 'a\\', '', '   ', 'echo é'].map((s) => !!RC.scriptFault(s));   // r11657 (3): ASCII only, so the bound counts bytes
     const NO_BANG = rcCopy("  if (s.includes('!')) return 'it holds a «!» (csh history)';\n", '', 'the «!» let through');
@@ -95,8 +100,11 @@ try {
     const dumpRed = `${NO_X.decodeArg('d', 1)}; shift; i=0; for a in "$@"; do i=$((i+1)); v=$(printf %b "$a"); printf %s "$v" > "$d/$i"; done`;
     const dr = freshDir('decode-red'), dro = freshDir('decode-red-out');
     const rr = runIn(SHELLS[0][1], dumpRed, ['sh', RC.encodeArg(dro), ...names.map((n) => RC.encodeArg(n))], { cwd: dr });
-    ok(rows.every((x) => x.okay) && !dumped(dro, names),
-      `the octal form decodes to its byte under ${rows.map((x) => x.name).join(', ')} — every byte 1..255, «-», an empty name, «a\\n», «end\\n\\n» — RED (the decode without its sentinel, a copy, under ${SHELLS[0][0]}): the trailing newlines lost`, JSON.stringify(rows));
+    const redFiles = names.map((_, i) => path.join(dro, String(i + 1)));
+    const redFormed = rr.status === 0 && redFiles.every((f) => fs.existsSync(f));   // F3 (d): its scene — it ran, every name handed
+    const redHarm = redFormed && names.some((n, i) => bytesOf(n).at(-1) === 0x0a && !fs.readFileSync(redFiles[i]).equals(bytesOf(n)));
+    ok(rows.every((x) => x.okay) && redFormed && redHarm,
+      `the octal form decodes to its byte under ${rows.map((x) => x.name).join(', ')} — every byte 1..255, «-», an empty name, «a\\n», «end\\n\\n» — RED (the decode without its sentinel, a copy, under ${SHELLS[0][0]}; its scene formed: ${redFormed}): the trailing newlines lost`, JSON.stringify({ rows, red: { rc: rr.status, formed: redFormed } }));
   }
   // ②b r11657 (2): THE SENTINEL UNDER A DOUBLE-BYTE LOCALE — bash as sh in GBK, GB18030, Big5 or Shift-JIS: a name whose last byte is a lead
   // byte must not take the sentinel into one character. The «.» (below 0x30) is no encoding's trail byte — RED (the «x» sentinel, a copy
@@ -128,8 +136,9 @@ try {
       return { name, okay: r.status === 0 && !marked(d) && dumped(out, names), marked: marked(d), wrong: firstWrong(out, names), rc: r.status, err: String(r.stderr || '').slice(0, 200) };
     });
     const dr = freshDir('corpus-red'), dro = freshDir('corpus-red-out');
-    runIn(SHELLS[0][1], KEEP_ALL.remoteCommand(DUMP, [dro, ...names]), [], { cwd: dr });
-    ok(rows.every((x) => x.okay) && (marked(dr) || !dumped(dro, names)),
+    const rr3 = runIn(SHELLS[0][1], KEEP_ALL.remoteCommand(DUMP, [dro, ...names]), [], { cwd: dr });
+    const red3Formed = rr3.status !== null && fs.readdirSync(dro).length > 0;   // F3 (d): its scene — the command ran, names were handed
+    ok(rows.every((x) => x.okay) && red3Formed && (marked(dr) || !dumped(dro, names)),
       `${names.length} names through the builder under ${rows.map((x) => x.name).join(', ')}: no marker, each arriving byte for byte — RED (every printable byte kept, a copy, under ${SHELLS[0][0]}): ${marked(dr) ? 'the marker MADE' : 'a name changed'}`, JSON.stringify(rows));
   }
 
@@ -161,7 +170,7 @@ try {
       const end = () => { if (w !== null) { words.push(w); w = null; } }; const sep = () => { end(); if (words.length) cmds.push(words); words = []; };
       while (i < s.length) {
         const c = s[i];
-        if (c === "'") { w = w ?? ''; i++; while (i < s.length && s[i] !== "'") { if (s[i] === '\n') return { error: 'a newline inside single quotes (Unmatched \')' }; w += s[i++]; } if (i >= s.length) return { error: 'an unclosed single quote' }; i++; continue; }
+        if (c === "'") { w = w ?? ''; i++; while (i < s.length && s[i] !== "'") { if (s[i] === '\n') return { error: 'a newline inside single quotes (Unmatched \')' }; if (s[i] === '!') hist++; w += s[i++]; } if (i >= s.length) return { error: 'an unclosed single quote' }; i++; continue; }   // r11683 F3 (f): «!» is history inside single quotes too
         if (c === '"') { w = w ?? ''; i++; while (i < s.length && s[i] !== '"') { if (s[i] === '\n') return { error: 'a newline inside double quotes' }; if (s[i] === '`') subst++; if (s[i] === '!') hist++; w += s[i++]; } if (i >= s.length) return { error: 'an unclosed double quote' }; i++; continue; }
         if (c === '\\') { w = (w ?? '') + (s[i + 1] ?? ''); i += 2; continue; }
         if (c === ' ' || c === '\t') { end(); i++; continue; }
@@ -177,8 +186,10 @@ try {
     const built = RC.remoteCommand(DUMP, ['/out', ...names]), want = intended(DUMP, ['/out', ...names]);
     const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;   // the release's sh-only quoting (src/remote-fs.js shq)
     const release = fishModel(`cat ${shq(`x\\'; touch ${MARK}; #`)}`), releaseCsh = cshModel(`cat ${shq('a\nb')}`);
-    ok(oneCommand(fishModel, built, want) && oneCommand(cshModel, built, want) && release.cmds && release.cmds.length === 2 && !!releaseCsh.error,
-      `MODELS, not real shells: the built command for ${names.length} names reads as ONE command, its words the intended ones, under the fish model and the csh model — RED (the release's sh-only quoting): «cat» of a name holding \\' reads as ${release.cmds ? release.cmds.length : '?'} commands under the fish model; a name with a newline: «${releaseCsh.error}» under the csh model`);
+    const KEEP_BANG = rcCopy('const KEPT = /^[A-Za-z0-9._/-]$/;', 'const KEPT = /^[A-Za-z0-9._/!-]$/;', 'a «!» kept');   // F3 (f)
+    const bangCsh = cshModel(KEEP_BANG.remoteCommand(DUMP, ['/out', '!x']));
+    ok(oneCommand(fishModel, built, want) && oneCommand(cshModel, built, want) && release.cmds && release.cmds.length === 2 && !!releaseCsh.error && !bangCsh.error && bangCsh.hist > 0,
+      `MODELS, not real shells: the built command for ${names.length} names reads as ONE command, its words the intended ones, under the fish model and the csh model — RED (the release's sh-only quoting): «cat» of a name holding \\' reads as ${release.cmds ? release.cmds.length : '?'} commands under the fish model; a name with a newline: «${releaseCsh.error}» under the csh model; a «!» let into the kept alphabet (a copy): ${bangCsh.hist} history mark(s) under the csh model`);
     // the two sites' own commands under both models
     Object.assign(globalThis, { __vsB3972Models: { fishModel, cshModel, oneCommand } });
   }
@@ -230,6 +241,33 @@ try {
       `a mount point «${MP}»: unmounted with the point as an ARGUMENT — no marker on the device road, nor under ${viaSsh.map((x) => x.name).join(', ') || 'no shell'} on the ssh road's command — RED (the release's line, a copy): the marker MADE`, JSON.stringify({ now: { side: now.side, marked: now.marked, asked: now.asked }, viaSsh, red: { marked: red.marked } }));
   }
 
+  // ⑤c r11683 F1: the workflow probe's mt() WHERE sh IS zsh (a Mac whose sh was pointed at it: zsh reads its argv[0] «sh» and emulates
+  // it) — a stat whose first form answers nothing must be asked its second form. zsh's test reads an EMPTY value as the integer nought
+  // (reasoned from its documented test), so the test alone would pass the empty answer; «not empty AND an integer» asks the second.
+  // RED: the test without its first half (the tip before the follow), under the same zsh
+  console.log('⑤c THE PROBE\'s mt() where sh is zsh (r11683 F1): an empty first answer asks the second form');
+  {
+    const rawMt = /\+ `(mt\(\)\{[^`]*)`/.exec(readRel('src/hosts.js'));
+    const zsh = has('zsh');
+    if (!rawMt || !zsh) notFormed('⑤c mt() under zsh as sh', !zsh ? 'no zsh on this machine: NOT MEASURED' : 'mt() not found in src/hosts.js');
+    else {
+      const MT = rawMt[1].replace(/\\\\/g, '\\');   // the template's own escape (\\n) read as the script's (\n)
+      const RED_MT = MT.split('[ -n "$vs_v" ] && [ "$vs_v" -ge 0 ]').join('[ "$vs_v" -ge 0 ]');
+      const d = freshDir('mt-zsh'), bin = path.join(d, 'bin'), asked = path.join(d, 'asked'), f = path.join(d, 'file');
+      fs.mkdirSync(bin); fs.writeFileSync(f, 'x');
+      fs.writeFileSync(path.join(bin, 'stat'), `#!/bin/sh\nprintf '%s\\n' "$1" >> '${asked}'\ncase "$1" in -f) echo 1234567890 ;; *) exit 1 ;; esac\n`, { mode: 0o755 });   // GNU's form answers nothing; BSD's answers
+      const env = { ...ENV, PATH: `${bin}:${ENV.PATH}`, HOME: d };
+      const runMt = (argv, script, argv0) => { fs.rmSync(asked, { force: true }); const r = cp.spawnSync(argv[0], [...argv.slice(1), '-c', `${script} mt "$1"`, 'sh', f], { cwd: d, env, encoding: 'utf8', timeout: 15000, ...(argv0 ? { argv0 } : {}) }); return { out: String(r.stdout || '').trim(), rc: r.status, asked: fs.existsSync(asked) ? fs.readFileSync(asked, 'utf8').split('\n').filter(Boolean) : [] }; };
+      const now = runMt(['zsh'], MT, 'sh'), red = runMt(['zsh'], RED_MT, 'sh');
+      const others = SHELLS.map(([name, argv]) => ({ name, ...runMt(argv, MT) }));
+      const redFormed = red.rc !== null && red.asked[0] === '-c';   // its scene: the first form was asked, and answered nothing
+      const redHarm = redFormed && red.out !== '1234567890' && !red.asked.includes('-f');
+      ok(now.out === '1234567890' && now.asked.join() === '-c,-f' && others.every((x) => x.out === '1234567890'),
+        `zsh as sh: the first form answered nothing, the second was asked (${now.asked.join(' then ')}): ${now.out}; the same under ${others.map((x) => x.name).join(', ')}${redHarm ? ` — RED (the test without its first half, a copy, zsh as sh): «${red.out}», the second form never asked` : ''}`, JSON.stringify({ now, red, others }));
+      if (!redHarm) notFormed('⑤c the red (zsh as sh, the test without its first half)', `this zsh asked the second form anyway (${JSON.stringify(red)}): the harm was NOT MEASURED here`);
+    }
+  }
+
   console.log('⑥ THE LENGTH: the longest name and the deepest path stay under the bound; past it, refused by name, never cut');
   {
     const longest = Buffer.alloc(255, 0x27), deepest = Buffer.alloc(4096, 0x27);   // every byte encoded: 5 characters a byte
@@ -244,18 +282,33 @@ try {
 
   console.log('⑦ THE CENSUS — every line in the reach (the seven runners, the ssh argument builder, ssh or rsync named as a program): built, argv, none, or listed debt (it only falls); a line with no row is RED');
   {
-    const DEBT_SITES = 113;
+    // r11683 F3 (a): THE DEBT ONLY FALLS BY A LEDGER — FOUNDING, a count a FILE (the form of src/test-hub-start-failures' ratchet): a file's
+    // debt may fall, never rise; a file not named here holds none. Raising one is an edit HERE, beside the fixture. Founded at this
+    // follow of record 3918 (src/server/remote-cli.js 2: its wrapper's caller, a row found, not added)
+    const FOUNDING = {
+      'src/hosts.js': 34, 'src/remote-fs.js': 27, 'src/routes/files.js': 15, 'src/spawn/ssh.js': 9, 'src/server/mounts-plugins-wiring.js': 5,
+      'src/ws-create.js': 3, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 3, 'src/server/boot-restore.js': 3,
+      'src/server/account-usage-routes.js': 2, 'src/ctx-sync.js': 2, 'src/server/remote-cli.js': 2, 'src/ws-handler.js': 1, 'src/writer-sweep.js': 1,
+      'src/server/stdout/claude-stream-json.js': 1, 'src/incident.js': 1, 'src/agentd/client.js': 1, 'src/agentd/attach-cli.js': 1,
+    };
     const FIX = JSON.parse(readRel('scripts/fixtures/remote-command-census.json'));
     const RUNNER = [/\._ssh\(/, /\._hostShell\(/, /\._run\(/, /\.runScript\(/], SPAWN_RUNNER = /\._spawn\(/, BUILDER = /\bsshArgs\(/;
     const PROG_CALL = /\b(?:spawn|execFile|execFileSync|execFileAsync|spawnSync|execSync)\(\s*(?:[\w.]+\s*\|\|\s*)?['"](?:ssh|rsync)['"]/;
     const PROG_FIELD = /\b(\w+)\s*[:=]\s*['"](?:ssh|rsync)['"]/g, PROG_ARGV = /\[\s*['"](?:ssh|rsync)['"]\s*,/;
     const LABELS = new Set(['kind', 'transport', 'via', 'id', 'name', 'type', 'label', 'scheme', 'road']);
+    // r11683 F3 (b): A RUNNER UNDER ANOTHER NAME — called bare (a wrapper handed in: src/server/remote-cli.js `hostShell(`), taken as a
+    // value (bound, called through .call/.apply, handed on), or destructured. Its own definition and a comment line aside.
+    const NAMES = '_ssh|_hostShell|_run|runScript|_spawn|_runBuilt|_spawnBuilt|hostShell';
+    const BARE_CALL = new RegExp(`(?<![.\\w$])(?:${NAMES})\\s*\\(`), DEFINITION = new RegExp(`^(?:async\\s+)?(?:${NAMES})\\s*\\(.*\\)\\s*\\{`);
+    const AS_VALUE = new RegExp(`\\.(?:${NAMES})\\s*(?:\\.\\s*(?:bind|call|apply)\\b|[,;)}\\]]|$)`), DESTRUCTURED = new RegExp(`\\b(?:const|let|var)\\s*\\{[^}]*\\b(?:${NAMES})\\b[^}]*\\}\\s*=`);   // a const/let/var taking a runner out (a function's parameter is its definition: its calls are BARE_CALL's)
+    const COMMENT = /^(?:\/\/|\/\*|\*)/;
     const inReach = (file, line) => {
       const t = line.trim();
       if (RUNNER.some((r) => r.test(line))) return true;
       if (SPAWN_RUNNER.test(line) && file !== 'src/jobs.js') return true;   // jobs.js's _spawn: its own LOCAL job spawner (named in the fixture)
       if (BUILDER.test(line) && !t.startsWith('sshArgs(')) return true;   // the builder's own definition aside
       if (PROG_CALL.test(line) || PROG_ARGV.test(line)) return true;
+      if (!COMMENT.test(t) && ((BARE_CALL.test(line) && !DEFINITION.test(t)) || AS_VALUE.test(line) || DESTRUCTURED.test(line))) return true;   // F3 (b)
       for (const m of line.matchAll(PROG_FIELD)) if (!LABELS.has(m[1])) return true;   // a field or variable holding the program word
       return false;
     };
@@ -281,10 +334,13 @@ try {
     const classOk = FIX.rows.every((r) => {
       if (r.cls === 'built') return r.at.includes('remoteCommand(') || (r.file === 'src/machine-mounts.js' && r.at.includes(['execFile(', "'ssh', sshArgs"].join('')) && argvProof);   // the needle in two pieces: ci.mjs's tier rule reads a spawn-family call naming ssh in one literal as a run of ssh
       if (r.cls === 'argv') return r.file === 'src/machine-mounts.js' && r.at.includes('._run(') && argvProof;
-      if (r.cls === 'none') return /\['-G',|'-O', 'exit'|'ProxyCommand=' \+ \['ssh'/.test(r.at);
+      if (r.cls === 'none') return /\['-G',|'-O', 'exit'|'ProxyCommand=' \+ \['ssh'/.test(r.at) || (r.file === 'src/sysinfo.js' && /\b_run\(bin, args/.test(r.at));   // sysinfo: the hub's own starter of a LOCAL program
       return r.cls === 'debt';
     });
     const debt = FIX.rows.filter((r) => r.cls === 'debt').reduce((a, r) => a + r.n, 0), built = FIX.rows.filter((r) => r.cls === 'built').length;
+    const debtOf = (rows) => rows.filter((r) => r.cls === 'debt').reduce((m, r) => { m[r.file] = (m[r.file] || 0) + r.n; return m; }, {});
+    const overLedger = (rows) => Object.entries(debtOf(rows)).filter(([f, n]) => FOUNDING[f] == null || n > FOUNDING[f]).map(([f, n]) => `${f} ${n}/${FOUNDING[f] ?? 'none'}`);
+    const over = overLedger(FIX.rows);
     // the six start roads r11657 named stand in rows (the terminal start, the chat start, the attach helper, the restore, the agent's transport, rsync)
     const SIX = [['src/spawn/ssh.js', "spawnArgs = [...hosts.sshArgs(h, { tty: true, reverse: ra.reverse }), '--', `dtach -A"], ['src/spawn/ssh.js', "spawnArgs = [...hosts.sshArgs(h, { reverse: ra.reverse }), '-T', '--', inner];"],
       ['src/spawn/ssh.js', 'sshArgs: hosts.sshArgs(h, { reverse: ra.reverse }),'], ['src/server/boot-restore.js', 'const sshArgs = [...hosts.sshArgs(h, rport ?'], ['src/hosts.js', "sshBin: 'ssh', sshArgs: this.sshArgs(h, { multiplex: true }), remoteCmd"], ['src/ctx-sync.js', "execFile('rsync', args,"]];
@@ -292,12 +348,20 @@ try {
     // RED (r11657): one more start whose program is held in a VARIABLE, planted in a copy of src/spawn/ssh.js's text — unseen
     const planted = texts.map(([f, t]) => (f === 'src/spawn/ssh.js' ? [f, `${t}\nconst __prog = 'ssh'; require('child_process').spawn(__prog, ['-T', __host, __cmd]);\n`] : [f, t]));
     const red = census(FIX.rows, scan(planted));
-    ok(c.unseen.length === 0 && c.stale.length === 0 && classOk && debt === DEBT_SITES && built >= 3 && argvProof && sixSeen && red.unseen.length === 1,
-      `${[...sites.values()].reduce((a, s) => a + s.n, 0)} lines in the reach, each in its row: ${built} built rows, the machine-mounts runner building every command (argv), the six start roads among the debt, ${debt} debt sites (DEBT_SITES ${DEBT_SITES}: it only falls) — RED (a start whose program is held in a variable, planted in a copy of src/spawn/ssh.js): ${red.unseen.length} unseen`,
-      JSON.stringify({ unseen: c.unseen.map((s) => `${s.file} ${s.at.slice(0, 90)} ×${s.n}`), stale: c.stale.map((r) => `${r.file} ${r.at.slice(0, 90)} ×${r.n}`), debt, sixSeen }));
+    // RED (F3 (b)): a runner taken as a value — bound — and called under its new name, planted in a copy of src/hosts.js's text: unseen
+    const aliasLine = 'const __run = this._ssh.bind(this); await __run(h, `cat ${__p}`);';
+    const redAlias = census(FIX.rows, scan(texts.map(([f, t]) => (f === 'src/hosts.js' ? [f, `${t}\n${aliasLine}\n`] : [f, t]))));
+    // RED (F3 (a)): one more debt site in src/hosts.js, its row added to a copy of the fixture beside it — the census sees it, the ledger refuses it
+    const raisedLine = 'const __out = await this._ssh(h, `cat ${__p}`);';
+    const raisedRows = [...FIX.rows, { file: 'src/hosts.js', at: raisedLine, n: 1, cls: 'debt' }];
+    const redRaise = census(raisedRows, scan(texts.map(([f, t]) => (f === 'src/hosts.js' ? [f, `${t}\n${raisedLine}\n`] : [f, t]))));
+    const raiseOver = overLedger(raisedRows);
+    ok(c.unseen.length === 0 && c.stale.length === 0 && classOk && !over.length && built >= 3 && argvProof && sixSeen && red.unseen.length === 1 && redAlias.unseen.length === 1 && redRaise.unseen.length === 0 && raiseOver.length === 1,
+      `${[...sites.values()].reduce((a, s) => a + s.n, 0)} lines in the reach, each in its row: ${built} built rows, the machine-mounts runner building every command (argv), the six start roads among the debt, ${debt} debt sites, each file at or under its FOUNDING count (the ledger: it only falls) — RED (a start whose program is held in a variable, planted in a copy of src/spawn/ssh.js): ${red.unseen.length} unseen; RED (a runner bound and called under another name, planted in a copy of src/hosts.js): ${redAlias.unseen.length} unseen; RED (one more debt site in src/hosts.js, its row added to a copy of the fixture): the ledger refuses ${raiseOver.join(', ')}`,
+      JSON.stringify({ unseen: c.unseen.map((s) => `${s.file} ${s.at.slice(0, 90)} ×${s.n}`), stale: c.stale.map((r) => `${r.file} ${r.at.slice(0, 90)} ×${r.n}`), debt, over, sixSeen }));
   }
 
-  console.log('⑧ NOTHING THE SIGNED DEVICE AGENT BUNDLES: its require graph reaches none of the three files this unit changes');
+  console.log('⑧ NOTHING THE SIGNED DEVICE AGENT BUNDLES: its require graph reaches none of the four files this unit changes');
   {
     const reach = (entry, extra = null) => {
       const seen = new Set(), todo = [entry];
@@ -311,7 +375,7 @@ try {
       }
       return seen;
     };
-    const THREE = ['src/remote-command.js', 'src/hosts.js', 'src/machine-mounts.js'];
+    const THREE = ['src/remote-command.js', 'src/hosts.js', 'src/machine-mounts.js', 'src/loop-census.js'];   // r11683 F3 (e): the fourth
     const g = reach('src/agentd/agentd.js'), redG = reach('src/agentd/agentd.js', "\nrequire('../remote-command.js');\n");
     ok(g.size > 10 && THREE.every((f) => !g.has(f)) && redG.has('src/remote-command.js'),
       `the agent's require graph (${g.size} files from src/agentd/agentd.js) holds none of ${THREE.join(', ')}: the hub builds the command, the machine's sh runs it as it runs any — RED (a require planted in a copy of its text): reached`);
