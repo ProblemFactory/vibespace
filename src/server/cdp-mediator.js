@@ -121,7 +121,14 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
   // { listsSites(profileId), listed(profileId, url), placedNow(profileId, targetId), readyFor(profileId, targetId) → Promise<{placed,
   // armed, ms, why}>, navigate(profileId, targetId, url) → Promise<{ok, error}>, close(profileId, targetId) → Promise }. null: no gate.
   let placeGate = null;
-  function setPlaceGate(f) { placeGate = f && typeof f === 'object' && typeof f.listsSites === 'function' && typeof f.readyFor === 'function' ? f : null; }
+  function setPlaceGate(f) { placeGate = f && typeof f === 'object' && typeof f.listsSites === 'function' && typeof f.readyFor === 'function' ? guardedGate(f) : null; }
+  /** r11807: the gate's two other LOOKS the body calls (`listed`, `placedNow`) ride the same catch as `listsSites` — a look that throws, or
+   *  a gate that lacks it, answers null (NOT READ), never an uncaught throw in a socket's handler (the agent's call would get no answer at
+   *  all). The body reads `listed` null as not read (refused by name, said once) and `placedNow` null as not shown placed (the one wait). */
+  function guardedGate(f) {
+    const looked = (name) => (...a) => { try { return typeof f[name] === 'function' ? !!f[name](...a) : null; } catch { return null; } };
+    return { ...f, listed: looked('listed'), placedNow: looked('placedNow') };
+  }
 
   const view = (g) => M.grantView(g);
   function mintToken() { for (;;) { const t = crypto.randomBytes(24).toString('base64url'); if (M.isToken(t) && !grants.has(t)) return t; } }
@@ -613,7 +620,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
             }
           }
         }
-        if (pend.split && placeGate && !msg.error && msg.result && typeof msg.result.targetId === 'string' && msg.result.targetId) { placeSplitReply({ g, ws, sendOwn, sendClient }, pend, msg, out, msg.result.targetId); return; }   // B-f1b5
+        if (pend.split && placeGate && !msg.error && msg.result && typeof msg.result.targetId === 'string' && msg.result.targetId) { placeSplitReply({ g, ws, conn, sendOwn, sendClient }, pend, msg, out, msg.result.targetId); return; }   // B-f1b5
         try { for (const ev of out.emit) sendClient(JSON.stringify(ev)); sendClient(JSON.stringify(out.reply), out.reply); } catch { /* gone */ }
         return;
       }
@@ -651,37 +658,63 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
       let site = null; try { site = url ? new URL(String(url)).origin : null; } catch { site = null; }
       try { sendOwn(JSON.stringify(M.refusal(msg.id, M.PLACE_NOT_SET_CODE, M.placeNotSetWords({ site, ms: r && r.ms, why: r && r.why }), sid))); } catch { /* gone */ }
     };
+    // r11769 M2: A CALL THAT WAITED IS JUDGED AGAIN BEFORE IT IS SENT — when a held or chained AGENT call is finally run, the grant's
+    // pause is read again by the judge's own reading (judgedAgain): a person who took over during the wait is never acted under — a
+    // paused call is refused in the pause's own words and never sent (the interrupt walks only the calls already sent)
+    const sendJudged = () => {
+      const no = judgedAgain(g, conn, msg);
+      if (no === null) return forwardNow();
+      g.refusals = (g.refusals || 0) + 1;
+      if (no && msg.id != null) { try { sendOwn(JSON.stringify(no)); } catch { /* gone */ } }
+    };
     {
+      // r11769 M1: THE PERSON's OWN INPUT (a credit) is no part of the agent's order of calls — it goes AT ONCE, never behind a held call
+      if (credit) return forwardNow();
       const gate = placeGate;
-      let addr = null;
-      try { addr = gate && !credit && gate.listsSites(g.profileId) ? M.addressOf(checkMethod, checkParams) : null; } catch (e) { addr = null; log.warn?.(`[cdp-mediator] ${g.profileId}: the place gate's look threw — ${e && e.message}`); }
       const later = (fn) => (conn.placeChain ? placeChained(fn) : fn());
-      if (!addr) return later(forwardNow);
+      const laterSend = () => (conn.placeChain ? placeChained(sendJudged) : forwardNow());
+      const addr = gate ? M.addressOf(checkMethod, checkParams) : null;
+      if (!addr) return laterSend();
+      // r11769 M4: A PLAN THAT COULD NOT BE READ IS NOT «NO SITES» (the tree's law: not read is never empty) — the gate's look throwing,
+      // or answering anything but true / false (a profile the keeper no longer finds), refuses an agent's address or script BY NAME, as
+      // not placed (said once per grant); a tab shown placed, and a target that is never placed, pass as on a plan that lists sites
+      let lists = null, unreadWhy = null;
+      try { lists = gate.listsSites(g.profileId); } catch (e) { lists = null; unreadWhy = String((e && e.message) || e); }
+      if (lists === false) return laterSend();
+      const unread = lists !== true, unreadR = { placed: false, why: 'the plan of its place could not be read' };
+      const sayUnread = (why) => { if (g.placeUnreadSaid) return; g.placeUnreadSaid = true; log.warn?.(`[cdp-mediator] ${g.browserKey || '?'} on ${g.profileId}: the plan of its place could not be read (${String(why || 'the look answered no plan').slice(0, 120)}) — an agent's address or script is refused by name, as not placed (said once)`); };
+      if (unread) sayUnread(unreadWhy);
       if (addr.kind === 'create') {
         // r11597 S2: a create carried inside another call is never split — refused in words true for it (the plain call is the way)
         if (ct.wrapped) return later(() => { g.refusals = (g.refusals || 0) + 1; try { sendOwn(JSON.stringify(M.refusal(msg.id, M.PLACE_NOT_SET_CODE, M.wrappedCreateWords(), sid))); } catch { /* gone */ } });
+        if (unread) return later(() => refusePlace(unreadR, addr.url));   // r11769 M4: never sent — not even empty
         // r11597 M2: on a profile whose plan lists sites EVERY create with an address is born EMPTY (an unlisted address can land on a
         // listed site by that site's own redirect); at the bound a LISTED one is refused, an unlisted one sent and said (splitReply)
         v.rewrite = { ...(v.rewrite || (msg.params && typeof msg.params === 'object' ? msg.params : {})), url: 'about:blank' };   // born EMPTY (the window rewrite kept)
-        v.pending.split = { url: addr.url, listed: !!gate.listed(g.profileId, addr.url) };
-        return later(forwardNow);
+        const listedNow = gate.listed(g.profileId, addr.url);   // r11807: null = the look NOT READ (guardedGate)
+        if (listedNow === null) { sayUnread('its look «listed» could not be read'); return later(() => refusePlace(unreadR, addr.url)); }
+        v.pending.split = { url: addr.url, listed: listedNow, call: msg };   // `call`: judged again before the hub sends its address (r11769 M2)
+        return laterSend();
       }
       const ty = checkTid && g.placeTypes ? g.placeTypes.get(String(checkTid)) : undefined;
       const docTypes = Array.isArray(gate.documentTypes) ? gate.documentTypes : ['page'];
       const doc = conn.kind === 'page' || (ty !== undefined && docTypes.includes(ty));   // an iframe or a worker is never placed: never held (its type is announced before its session exists)
-      if (!checkTid || !doc || gate.placedNow(g.profileId, checkTid)) return later(forwardNow);   // the tab is shown placed already (the hold's own record)
+      if (!checkTid || !doc || gate.placedNow(g.profileId, checkTid)) return laterSend();   // the tab is shown placed already (the hold's own record)
+      if (unread) return later(() => refusePlace(unreadR, addr.url || null));   // r11769 M4
       placeChained(() => Promise.resolve(gate.readyFor(g.profileId, checkTid))
         .catch((e) => ({ placed: false, why: `the wait did not answer (${String(e && e.message).slice(0, 60)})` }))
         .then((r) => {
           if (ws.readyState !== WebSocket.OPEN) return;
-          if (r && r.placed === true) return forwardNow();
+          if (r && r.placed === true) return sendJudged();
           // r11597 M2: not placed — a LISTED address, or a script (the address it may set is unknown), is refused; an UNLISTED address is
           // sent and SAID (the journal, by its ids), never refused
-          if (addr.kind === 'navigate' && !gate.listed(g.profileId, addr.url)) {
+          const li = addr.kind === 'navigate' ? gate.listed(g.profileId, addr.url) : true;   // r11807: null = the look NOT READ — refused below, said once
+          if (li === null) sayUnread('its look «listed» could not be read');
+          if (li === false) {
             log.log?.(`[cdp-mediator] ${g.browserKey || '?'} on ${g.profileId}: tab ${String(checkTid).slice(0, 8)} was sent to an UNLISTED address before its planned place was set (${(r && (r.placeWhy || r.why)) || 'not placed'}, after ${r && r.ms} ms) — sent and said`);
-            return forwardNow();
+            return sendJudged();
           }
-          refusePlace(r, addr.url || null);
+          refusePlace(li === null ? unreadR : r, addr.url || null);
         }));
     };
   }
@@ -691,27 +724,51 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
    *  (readyFor on THAT tab: the place set, the passkey watch armed, the hold's own bound), then the address on the tab's own page
    *  socket, then the answer (it stays inside the driver's own wait for that call). The place not set ⇒ the empty tab is CLOSED and
    *  the create answered «place_not_set» by name: the listed site is never opened without its place. */
-  function placeSplitReply({ g, ws, sendOwn, sendClient }, pend, msg, out, newTid) {
+  function placeSplitReply({ g, ws, conn, sendOwn, sendClient }, pend, msg, out, newTid) {
     const gate = placeGate, url = pend.split.url;
     let site = null; try { site = new URL(String(url)).origin; } catch { site = null; }
+    // r11769: the empty tab's close is SAID as it answered (a close that failed is never told as done)
+    const closeEmpty = async () => {
+      let cr = null; try { cr = await gate.close(g.profileId, newTid); } catch (e) { cr = { ok: false, error: String((e && e.message) || e) }; }
+      const closed = cr === true || !!(cr && typeof cr === 'object' && cr.ok !== false);
+      if (!closed) log.warn?.(`[cdp-mediator] ${g.profileId}: the empty tab ${String(newTid).slice(0, 8)} could NOT be closed — ${String((cr && cr.error) || 'no answer').slice(0, 120)}; it stays open, blank`);
+      return closed;
+    };
     Promise.resolve().then(() => gate.readyFor(g.profileId, newTid))
       .catch((e) => ({ placed: false, why: `the wait did not answer (${String(e && e.message).slice(0, 60)})` }))
       .then(async (r) => {
         if (!(r && r.placed === true) && !pend.split.listed) log.log?.(`[cdp-mediator] ${g.browserKey || '?'} on ${g.profileId}: the new tab ${String(newTid).slice(0, 8)} was sent to an UNLISTED address before its planned place was set (${(r && (r.placeWhy || r.why)) || 'not placed'}, after ${r && r.ms} ms) — sent and said (r11597 M2)`);
         if (!(r && r.placed === true) && pend.split.listed) {
-          try { await gate.close(g.profileId, newTid); } catch (e) { log.warn?.(`[cdp-mediator] ${g.profileId}: the empty tab ${String(newTid).slice(0, 8)} could not be closed — ${e && e.message} (the hold closes a tab without its place itself)`); }
+          const closed = await closeEmpty();
           g.refusals = (g.refusals || 0) + 1;
-          log.log?.(`[cdp-mediator] ${g.browserKey || '?'} on ${g.profileId}: a new tab for ${site || 'a listed site'} was not sent there — its planned place was not set (${r.why || 'not placed'}, after ${r.ms} ms); the empty tab closed, the agent told place_not_set`);
-          if (ws.readyState === WebSocket.OPEN) { try { sendOwn(JSON.stringify(M.refusal(msg.id, M.PLACE_NOT_SET_CODE, M.placeNotSetWords({ site, ms: r.ms, why: r.why }), pend.sessionId))); } catch { /* gone */ } }
+          log.log?.(`[cdp-mediator] ${g.browserKey || '?'} on ${g.profileId}: a new tab for ${site || 'a listed site'} was not sent there — its planned place was not set (${r.why || 'not placed'}, after ${r.ms} ms); ${closed ? 'the empty tab closed' : 'the empty tab could NOT be closed'}, the agent told place_not_set`);
+          if (ws.readyState === WebSocket.OPEN) { try { sendOwn(JSON.stringify(M.refusal(msg.id, M.PLACE_NOT_SET_CODE, M.placeNotSetWords({ site, ms: r.ms, why: r.why, closed }), pend.sessionId))); } catch { /* gone */ } }
+          return;
+        }
+        // r11769: BEFORE THE HUB SENDS THE ADDRESS the driver's connection and the grant are read — where either is gone, the empty tab is
+        // closed and nothing is navigated (never a tab left at the site in a scope that no longer exists)
+        if (ws.readyState !== WebSocket.OPEN || grants.get(g.token) !== g) {
+          const closed = await closeEmpty();
+          log.log?.(`[cdp-mediator] ${g.browserKey || '?'} on ${g.profileId}: the new tab ${String(newTid).slice(0, 8)} was not sent to ${site || 'its address'} — ${ws.readyState !== WebSocket.OPEN ? 'the driver\'s connection' : 'its lease'} is gone; ${closed ? 'the empty tab closed' : 'the empty tab could NOT be closed'}`);
+          return;
+        }
+        // r11769 M2: the create is JUDGED AGAIN (the person may have taken over during the wait) — refused ⇒ the empty tab closed, the
+        // create answered in the judge's own words, the address never sent
+        const no = pend.split.call ? judgedAgain(g, conn, pend.split.call) : null;
+        if (no !== null) {
+          const closed = await closeEmpty();
+          g.refusals = (g.refusals || 0) + 1;
+          log.log?.(`[cdp-mediator] ${g.browserKey || '?'} on ${g.profileId}: the new tab ${String(newTid).slice(0, 8)} was not sent to ${site || 'its address'} — judged again before it, the call is refused now (${String((no && no.error && no.error.message) || 'dropped').slice(0, 80)}); ${closed ? 'the empty tab closed' : 'the empty tab could NOT be closed'}`);
+          if (no && ws.readyState === WebSocket.OPEN) { try { sendOwn(JSON.stringify({ ...no, id: msg.id })); } catch { /* gone */ } }
           return;
         }
         let nav = null;
         try { nav = await gate.navigate(g.profileId, newTid, url); } catch (e) { nav = { ok: false, error: String(e && e.message) }; }
         if (!(nav && nav.ok)) {   // r11597 S1: the answer never claims an open that did not happen — answered by name, the empty tab closed
-          try { await gate.close(g.profileId, newTid); } catch { /* the next start ends it */ }
+          const closed = await closeEmpty();
           g.refusals = (g.refusals || 0) + 1;
-          log.warn?.(`[cdp-mediator] ${g.profileId}: the new tab ${String(newTid).slice(0, 8)} was not sent to ${site || 'its address'} (${String((nav && nav.error) || 'no answer').slice(0, 120)}) — closed, the agent told ${M.ADDRESS_NOT_SENT_CODE}`);
-          if (ws.readyState === WebSocket.OPEN) { try { sendOwn(JSON.stringify(M.refusal(msg.id, M.ADDRESS_NOT_SENT_CODE, M.addressNotSentWords({ site, error: nav && nav.error }), pend.sessionId))); } catch { /* gone */ } }
+          log.warn?.(`[cdp-mediator] ${g.profileId}: the new tab ${String(newTid).slice(0, 8)} was not sent to ${site || 'its address'} (${String((nav && nav.error) || 'no answer').slice(0, 120)}) — ${closed ? 'closed' : 'it could NOT be closed'}, the agent told ${M.ADDRESS_NOT_SENT_CODE}`);
+          if (ws.readyState === WebSocket.OPEN) { try { sendOwn(JSON.stringify(M.refusal(msg.id, M.ADDRESS_NOT_SENT_CODE, M.addressNotSentWords({ site, error: nav && nav.error, closed }), pend.sessionId))); } catch { /* gone */ } }
           return;
         }
         if (ws.readyState !== WebSocket.OPEN) return;
@@ -721,6 +778,17 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
   /** row B-a64a (r9197 (7)): the unread part of a grant's pause — ONE cheap fact of its own a call or an event reads (the keeper's
    *  `unread` predicate: 0 none · 1 paused past the bound · 2 paused with a viewer of the person attached), never the whole paused() */
   function unreadStateOf(g) { try { return typeof g.unread === 'function' ? (Number(g.unread()) || 0) : 0; } catch { return 0; } }
+  /** r11769 M2: THE JUDGE's OWN READING of a call at the moment it is finally sent (a held or chained AGENT call, or a split create before
+   *  the hub sends its address): the unread part of the grant's pause (onClient's own rule, both modes), then judge / judgeScope with the
+   *  pause read NOW. → null (it goes) · the refusal reply to answer · false (dropped, as onClient drops a call that is neither). */
+  function judgedAgain(g, conn, msg) {
+    let pauseFact = null; try { pauseFact = typeof g.paused === 'function' ? g.paused() : null; } catch { pauseFact = null; }
+    const sid = msg.sessionId == null || msg.sessionId === '' ? null : String(msg.sessionId);
+    const us = unreadStateOf(g), passes = us > 0 && (M.UNREAD_ALWAYS_METHODS.has(msg.method) || (us === 2 && M.UNREAD_VIEW_METHODS.has(msg.method)));   // onClient's own pass, spelled apart (its line is anchored once)
+    if (us && !passes) { const uf = pauseFact && typeof pauseFact === 'object' && pauseFact.code ? pauseFact : unreadFactOf(g); g.unreadRefused = (g.unreadRefused || 0) + 1; return M.refusal(msg.id, String(uf.code), String(uf.error || uf.code), sid); }
+    const v = g.mode === M.SCOPE_MODE ? M.judgeScope(msg, g.scope, { place: g.place || null }) : M.judge(msg, g.scope, { paused: !!pauseFact, browser: conn ? conn.browser : null, place: g.place || null });
+    return v.kind === 'forward' ? null : v.kind === 'refuse' ? v.reply : false;
+  }
   const UNREAD_FALLBACK = Object.freeze({ code: 'groups_unread_bound', error: 'whether this lease is still yours through a Task Group could not be read for 60 s — nothing was done; your lease is kept and works again by itself once it reads' });
   /** the refusal the pause says (the keeper's own words in its pause fact, else the code's own) */
   function unreadFactOf(g) { let f = null; try { f = typeof g.paused === 'function' ? g.paused() : null; } catch { f = null; } return f && typeof f === 'object' && f.code ? f : UNREAD_FALLBACK; }

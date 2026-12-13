@@ -955,21 +955,22 @@ async function doorWaitLeg(Kmod, tag, { armMs = 40, placeMs = 70 } = {}) {
 // The hub's proxy, a STAND-IN: an agent's lease on a shared profile takes the scope road through it (as on every hub with its proxy);
 // every call the keeper makes of it answers at once, nothing is mediated (the stand-in driver connects nowhere)
 const standInMediator = () => ({ available: () => true, grantFor: async ({ browserKey }) => ({ url: `ws://127.0.0.1:9/devtools/browser/scope-${browserKey}`, token: 'stand-in' }), repoint() { }, admitTarget() { }, urlFor: () => null, takeUnreadDropped: () => null, revoke() { }, interruptionOf: () => null, interrupt: () => ({ ok: true }), setPlaceGate(gt) { this.gate = gt; }, port: () => 9, onTold: () => () => { }, onFolder: () => () => { }, list: () => [], creditInput: () => null, adopt: async () => true });
-async function doorPlaceLeg(Kmod, tag, sites, { med = standInMediator(), placeAnswer = { placed: false, why: 'the bound' }, fact = { state: 'held' } } = {}) {
+async function doorPlaceLeg(Kmod, tag, sites, { med = standInMediator(), placeAnswer = { placed: false, why: 'the bound' }, fact = { state: 'held' }, url = 'https://b.example/door-place', closeOk = true } = {}) {
   const fakeGeo = { whenPlaced: () => Promise.resolve({ ...placeAnswer }), arm: async () => ({ ok: false }), disarm() { }, heldOf: () => null, factOf: () => fact, rearmNow() { }, regrant() { }, dispose() { } };
   const X = await world(Kmod, tag, { browse: false, opts: { geoHold: () => fakeGeo, ...(med ? { mediator: med } : {}) } });
   X.k.setPaintWatch({ paintFacts: () => null, thawPaint: () => null, stillTabs: () => null, frameFillsOf: () => null, whenArmed: () => Promise.resolve({ armed: true }) });
   X.winOf.set(X.aTab, 1); X.winOf.set(X.bTab, 2);
   const env = await X.k.setEnvironment(X.p.id, { environment: { location: { mode: 'value', value: { latitude: 12.5, longitude: 45.25 }, ...(sites.length ? { sites } : {}) } } });
-  const T = F2(0xDB01), url = 'https://b.example/door-place';
+  const T = F2(0xDB01);
+  X.hooks.closeTarget = async () => (closeOk ? { ok: true } : { ok: false, error: 'the stand-in close failed' });   // r11769: the close answers as asked
   X.hooks.openTabInWindow = async () => { X.edit(X.NS, (st) => { st.tabs.push({ tabId: 'tdp1', targetId: T, url: 'about:blank', title: 'Page blank', label: null, opener: null }); }); X.winOf.set(T, 2); return { ok: true, targetId: T, windowId: 2, inWindow: true }; };
   const j0 = X.journal.length, a0 = X.acted.length;
   let res = null, code = null; try { res = await X.k.agentTabAct({ browserKey: KB, argv: ['tab', 'new', url] }); } catch (e) { res = { threw: String(e && e.message) }; code = e && e.code; }
-  X.hooks.openTabInWindow = null;
+  X.hooks.openTabInWindow = null; X.hooks.closeTarget = null;
   const lines = fs.readFileSync(path.join(X.DATA, '..', 'ab', 'cmds.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const opened = lines.some((l) => (Array.isArray(l.argv) ? l.argv.join(' ') : String(l.argv || '')).includes('open ' + url));
-  const gateProbe = med && med.gate ? { lists: med.gate.listsSites(X.p.id), listed: med.gate.listed(X.p.id, 'https://b.example/x'), ready: await med.gate.readyFor(X.p.id, F2(0xDB02)) } : null;   // the gate the keeper hands its proxy
-  const out = { gateProbe, envOk: !!(env && env.ok !== false), code, threw: res && res.threw, opened, closed: X.acted.slice(a0).includes('closeTarget'), saidRefused: X.journal.slice(j0).some((l) => /its new tab was not sent to https:\/\/b\.example — its planned place was not set/.test(l)), saidSent: X.journal.slice(j0).some((l) => /was sent to its address before its planned place was set/.test(l)) };
+  const gateProbe = med && med.gate ? { lists: med.gate.listsSites(X.p.id), listed: med.gate.listed(X.p.id, 'https://b.example/x'), ready: await med.gate.readyFor(X.p.id, F2(0xDB02)), unread: med.gate.listsSites('bp-0000f1b5gone') } : null;   // the gate the keeper hands its proxy (r11769 M4: `unread` = its look of a profile it does not find)
+  const out = { gateProbe, envOk: !!(env && env.ok !== false), code, threw: res && res.threw, opened, closed: X.acted.slice(a0).includes('closeTarget'), saidRefused: X.journal.slice(j0).some((l) => /its new tab was not sent to https:\/\/b\.example — its planned place was not set/.test(l)), saidSent: X.journal.slice(j0).some((l) => /was sent to its address before its planned place was set/.test(l)), saidNotClosed: X.journal.slice(j0).some((l) => /the empty tab could NOT be closed, the agent told place_not_set/.test(l)) };
   X.k.shutdown();
   return out;
 }
@@ -978,10 +979,36 @@ async function doorPlaceLeg(Kmod, tag, sites, { med = standInMediator(), placeAn
   ok(P1.envOk && P1.code === 'place_not_set' && /the planned place of this browser profile could not be set on the tab/.test(P1.threw || '') && /it was not sent to https:\/\/b\.example/.test(P1.threw || '') && !P1.opened && P1.closed && P1.saidRefused && !P1.saidSent,
     'B-f1b5 (r11594 line 8): the keeper\'s own new tab whose planned place (listing sites) was NOT set is NEVER sent to its address — the empty tab closed, the agent refused place_not_set with its words, the journal says it', P1);
   const P0 = await doorPlaceLeg(K, 'door-place-nolist', []);
+  // r11769 M3: ONE LAW ON EVERY ROAD — the keeper's door refuses only a LISTED address not placed; an UNLISTED one (the plan lists
+  // b.example, the tab goes to c.example) is SENT and said, as the proxy does. RED: the door's condition as 332d1ba0c had it (the plan
+  // lists ANY site)
+  const P3 = await doorPlaceLeg(K, 'door-place-unlisted', ['https://b.example'], { url: 'https://c.example/door-place' });
+  ok(P3.envOk && P3.code == null && !P3.threw && P3.opened && !P3.closed && P3.saidSent, 'B-f1b5 r11769 M3: an UNLISTED address at the keeper\'s door, its place not set — SENT and said (the journal), never refused, as at the proxy', P3);
+  {
+    let ks3 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+    ks3 = anchored(ks3, '          if (ready.placed !== true && planListsUrl(p, url)) {', '          if (ready.placed !== true && placeListsSites(p)) {', 'r11769 M3 RED: the door refuses for any site the plan lists');
+    const kf3 = path.join(ROOT, 'keeper-bf1b5-m3-red.js'); fs.writeFileSync(kf3, absReq(ks3, path.join(REPO, 'src/server')));
+    const R3 = await doorPlaceLeg(require(kf3), 'door-place-unlisted-red', ['https://b.example'], { url: 'https://c.example/door-place' });
+    ok(R3.code === 'place_not_set' && !R3.opened, 'B-f1b5 r11769 M3 RED (the plan lists ANY site, as 332d1ba0c had it): the unlisted address is refused place_not_set and never opened', R3);
+  }
+  // r11769: the door's close SAID as it answered — a close that failed is never told «closed», in the words or in the journal
+  const P4 = await doorPlaceLeg(K, 'door-place-closefail', ['https://b.example'], { closeOk: false });
+  ok(P4.code === 'place_not_set' && /the empty tab it was born as could NOT be closed and is still open, blank/.test(P4.threw || '') && P4.saidNotClosed && !P4.opened, 'B-f1b5 r11769: the door\'s close FAILED — the refusal\'s words and the journal say the empty tab could NOT be closed; never «closed»', P4);
+  ok(P1.saidRefused && !/could NOT be closed/.test(P1.threw || ''), 'B-f1b5 r11769: the door\'s close answered ok — the words promise nothing more (CONTROL of the leg above)', P1);
+  // r11769 M4: the gate the keeper hands its proxy answers NOT READ (null) for a profile it no longer finds — never «no sites» (false).
+  // RED: the look as 332d1ba0c had it
+  ok(!!P1.gateProbe && P1.gateProbe.unread === null && P1.gateProbe.lists === true, 'B-f1b5 r11769 M4: the keeper\'s gate looks at a profile it does not find — NOT READ (null), never «no sites»', P1.gateProbe);
+  {
+    let ks4 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+    ks4 = anchored(ks4, "    listsSites: (pid) => { const p = profile(String(pid || '')); return p ? placeListsSites(p) : null; },", "    listsSites: (pid) => placeListsSites(profile(String(pid || ''))),", 'r11769 M4 RED: a profile not found read as no sites');
+    const kf4 = path.join(ROOT, 'keeper-bf1b5-m4-red.js'); fs.writeFileSync(kf4, absReq(ks4, path.join(REPO, 'src/server')));
+    const R4 = await doorPlaceLeg(require(kf4), 'door-place-unread-red', ['https://b.example']);
+    ok(!!R4.gateProbe && R4.gateProbe.unread === false, 'B-f1b5 r11769 M4 RED (as 332d1ba0c had it): a profile the keeper does not find reads as «no sites» — the proxy\'s gate would be OFF', R4.gateProbe);
+  }
   ok(P0.envOk && P0.code == null && P0.opened && !P0.closed && P0.saidSent, 'B-f1b5: a place with NO listed site (every site reads «denied») — the tab is sent and SAID, as unit (a) lined it', P0);
   // RED: the door as unit (a) lined it (the place's refusal cut) — the listed site is opened with no place set
   let ksP = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-  const j0 = ksP.indexOf('          if (ready.placed !== true && placeListsSites(p)) {'), j1 = j0 < 0 ? -1 : ksP.indexOf('          if (ready.placed === false) log.warn?.', j0);
+  const j0 = ksP.indexOf('          if (ready.placed !== true && planListsUrl(p, url)) {'), j1 = j0 < 0 ? -1 : ksP.indexOf('          if (ready.placed === false) log.warn?.', j0);
   if (j0 < 0 || j1 < 0) ok(false, 'CONTROL setup: the door\'s place refusal is in the keeper (B-f1b5)', { j0, j1 });
   else {
     ksP = anchored(ksP, ksP.slice(j0, j1), '', 'B-f1b5 RED: the door as unit (a) lined it');
@@ -999,8 +1026,8 @@ async function doorPlaceLeg(Kmod, tag, sites, { med = standInMediator(), placeAn
     'r11597 M1 (NO HOLD AT ALL): the plan lists the site — the keeper\'s door refuses place_not_set at once, the empty tab closed; the gate handed to the proxy is ARMED by the plan and answers «not placed»', M1a);
   ok(M1b.code === 'place_not_set' && !M1b.opened && gateOk(M1b, /the location hold is gone/), 'r11597 M1 (THE HOLD GONE): refused at once by the door; the proxy\'s gate armed by the plan, «not placed»', M1b);
   let ks1 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-  for (const [a, b] of [["listsPlan && (!fact || fact.state === 'gone' || fact.state === 'down') ?", 'false ?'], ['    if (listsPlan && place && place.placed !== true) {', '    if (false) {'], ['          if (ready.placed !== true && placeListsSites(p)) {', '          if (ready.placed === false && placeListsSites(p)) {'],
-    ["    listsSites: (pid) => placeListsSites(profile(String(pid || ''))),", "    listsSites: (pid) => { const g = geoHoldOwn; return !!(g && typeof g.listsSites === 'function' && g.listsSites(pid)); },"],
+  for (const [a, b] of [["listsPlan && (!fact || fact.state === 'gone' || fact.state === 'down') ?", 'false ?'], ['    if (listsPlan && place && place.placed !== true) {', '    if (false) {'], ['          if (ready.placed !== true && planListsUrl(p, url)) {', '          if (ready.placed === false && placeListsSites(p)) {'],
+    ["    listsSites: (pid) => { const p = profile(String(pid || '')); return p ? placeListsSites(p) : null; },", "    listsSites: (pid) => { const g = geoHoldOwn; return !!(g && typeof g.listsSites === 'function' && g.listsSites(pid)); },"],
     ['    listed: (pid, url) => planListsUrl(profile(String(pid || \'\')), url),', "    listed: (pid, url) => { const g = geoHoldOwn; return !!(g && typeof g.listed === 'function' && g.listed(pid, url)); },"]]) ks1 = anchored(ks1, a, b, 'r11597 M1 RED: the keeper as 4acc4ba25 built it');
   const kf1 = path.join(ROOT, 'keeper-bf1b5-m1-red.js'); fs.writeFileSync(kf1, absReq(ks1, path.join(REPO, 'src/server')));
   const M1r = await doorPlaceLeg(require(kf1), 'door-nohold-red', ['https://b.example'], NOHOLD);

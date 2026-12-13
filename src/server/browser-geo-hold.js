@@ -330,7 +330,9 @@ function create({ WebSocketImpl = WS, now = Date.now, log = console, boundMs = B
     try { origin = new URL(String(url || '')).origin; } catch { return false; }
     return h.plan.sites.includes(origin);
   }
-  /** B-f1b5: does the profile's hold list ANY site (the place given to listed sites)? — the proxy's gate is armed only there. */
+  /** B-f1b5: does the profile's hold list ANY site (the place given to listed sites)? r11769: NO PRODUCT READS `listed` / `listsSites` —
+   *  the proxy's gate reads the PLAN (r11597 M1) and only `placedNow` from here; the two stay as test-browser-front-tab's red copy of the
+   *  gate as 4acc4ba25 built it (the hold's live state deciding). */
   function listsSites(profileId) { const h = holds.get(String(profileId || '')); return !!(h && h.state !== 'gone' && h.plan && Array.isArray(h.plan.sites) && h.plan.sites.length); }
   function placedNow(profileId, targetId) {
     const h = holds.get(String(profileId || '')), tid = String(targetId || '').toUpperCase();

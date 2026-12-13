@@ -6226,11 +6226,13 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
           // tab inside the bound, the tab is NOT sent to its address: the empty tab is closed and the agent refused by name
           // (place_not_set). The arm's rule stands (not armed ⇒ sent and said, above). A place with no listed site reads «denied» for
           // every site: sent and said, as before.
-          if (ready.placed !== true && placeListsSites(p)) {   // r11597 M1: only a place KNOWN set is sent
+          if (ready.placed !== true && planListsUrl(p, url)) {   // r11597 M1: only a place KNOWN set is sent; r11769 M3: refused only for a LISTED address — an unlisted one is sent and said below, as at the proxy
             let site = null; try { site = new URL(String(url)).origin; } catch { site = null; }
-            try { await (typeof closeTargetFn === 'function' ? closeTargetFn(rec.cdpUrl, id) : VP().closeTarget(rec.cdpUrl, id)); } catch (e) { log.warn?.(`[browser] ${holderKey} on ${p.id}: the empty tab ${id.slice(0, 8)} could not be closed — ${e && e.message} (the hold closes a tab without its place itself)`); }
-            log.log?.(`[browser] ${holderKey} on ${p.id}: its new tab was not sent to ${site || 'its address'} — its planned place was not set (${ready.placeWhy || 'not placed'}, after ${ready.ms} ms); the empty tab closed, the agent told place_not_set`);
-            return { ok: false, code: M.PLACE_NOT_SET_CODE, targetId: null, window: 'own', windowId: made.windowId, error: M.placeNotSetWords({ site, ms: ready.ms, why: ready.placeWhy }), ready };
+            let cr = null; try { cr = await (typeof closeTargetFn === 'function' ? closeTargetFn(rec.cdpUrl, id) : VP().closeTarget(rec.cdpUrl, id)); } catch (e) { cr = { ok: false, error: String((e && e.message) || e) }; }
+            const closed = cr === true || !!(cr && typeof cr === 'object' && cr.ok !== false);   // r11769: the close SAID as it answered
+            if (!closed) log.warn?.(`[browser] ${holderKey} on ${p.id}: the empty tab ${id.slice(0, 8)} could NOT be closed — ${String((cr && cr.error) || 'no answer').slice(0, 120)}; it stays open, blank`);
+            log.log?.(`[browser] ${holderKey} on ${p.id}: its new tab was not sent to ${site || 'its address'} — its planned place was not set (${ready.placeWhy || 'not placed'}, after ${ready.ms} ms); ${closed ? 'the empty tab closed' : 'the empty tab could NOT be closed'}, the agent told place_not_set`);
+            return { ok: false, code: M.PLACE_NOT_SET_CODE, targetId: null, window: 'own', windowId: made.windowId, error: M.placeNotSetWords({ site, ms: ready.ms, why: ready.placeWhy, closed }), ready };
           }
           if (ready.placed === false) log.warn?.(`[browser] ${holderKey} on ${p.id}: its new tab ${id.slice(0, 8)} was sent to its address before its planned place was set (${ready.placeWhy}, after ${ready.ms} ms) — its first page may read no place yet`);
           // lane site-reset-windows: the url is NAVIGATED, never waited for — as the binary's own `tab new <url>` did before this
@@ -7347,7 +7349,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // the address is sent on the tab's own page socket (as the keeper's door sends it); a tab not placed is closed by its handle.
   if (mediator && typeof mediator.setPlaceGate === 'function') mediator.setPlaceGate({
     documentTypes: GH.DOCUMENT_TYPES,
-    listsSites: (pid) => placeListsSites(profile(String(pid || ''))),   // r11597 M1: armed by WHAT THE PERSON SET (the plan), never the hold's live state
+    listsSites: (pid) => { const p = profile(String(pid || '')); return p ? placeListsSites(p) : null; },   // r11597 M1: armed by WHAT THE PERSON SET (the plan), never the hold's live state; r11769 M4: a profile not found is NOT READ (null), never «no sites»
     listed: (pid, url) => planListsUrl(profile(String(pid || '')), url),
     placedNow: (pid, tid) => { const g = geoHoldOwn; return !!(g && typeof g.placedNow === 'function' && g.placedNow(pid, tid)); },
     readyFor: (pid, tid) => readyFor(pid, tid),
