@@ -588,14 +588,14 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
     const locked = !d || d.state === 'locked';
     drawRail(locked ? null : d, { locked: !!d && d.state === 'locked' });
     if (locked) return;
-    const v = viewOf(d.rows || [], { q: st.q, prov: [...st.prov], revealOnly: st.revealOnly, purpose: st.purpose, sort: st.sort, wordsOf });
+    const v = viewOf(d.rows || [], { q: st.q, prov: [...st.prov], revealOnly: st.revealOnly, purpose: st.purpose, sort: st.sort, wordsOf, reading: (d.stores || []).filter((s) => s && s.reading).map((s) => s.store) });   // r11719 M1
     const want = [];
     const filtered = !!(st.q || st.prov.size || st.revealOnly);
     for (const g of v.groups) {
       const heldAuto = g.id === 'automation' && !!(st.auto && st.auto.held);   // r3074 (2): the keys could not be read — said, never «nothing stored»
       if (!g.rows.length && !heldAuto && (st.purpose === 'all' || filtered)) continue;
       const h = headFor(g.id);
-      h.n.textContent = String(g.rows.length);
+      h.n.textContent = g.reading ? '…' : String(g.rows.length);   // r11719 M1: a group whose store is being read counts no number
       // design q-046: 铸造… on the «Automation keys» head — the vault unlocked only (a key's value is sealed at once)
       if (g.id === 'automation' && d.state === 'unlocked' && !h.mint) { h.mint = btnEl(t('Mint…'), 'vw-ak-mint'); h.mint.onclick = () => showMintDialog({ refresh, data: st.auto }); h.el.append(h.mint); }
       if (h.mint) h.mint.hidden = d.state !== 'unlocked';
@@ -612,7 +612,7 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
         const more = /grants\.json$/.test(f) ? t('The key grants are read once, when VibeSpace starts: mend that list by hand, then restart VibeSpace — the restart is what reads them again.') : /did not parse/.test(why) ? t('The saved list is damaged; it needs mending by hand, then a restart.') : '';
         want.push(emptyEl([familyHeldWords('automation_unread'), more].filter(Boolean).join(' '), `held-${g.id}`));
       }
-      if (!g.rows.length) { if (!heldAuto) want.push(emptyEl(t('Nothing stored here'), `empty-${g.id}`)); continue; }
+      if (!g.rows.length) { if (!heldAuto && !g.reading) want.push(emptyEl(t('Nothing stored here'), `empty-${g.id}`)); continue; }   // r11719 M1: never «nothing stored» while it is read
       for (const r of g.rows) { const x = rowEls.get(r.id); if (x) want.push(x.el); }
     }
     // r3223 (3): a part of a store a HOLD kept out of this listing (an account's own sealed file that could not be read) — said, never a
@@ -696,7 +696,7 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
       if (locked) it.n.textContent = '—'; else if (!d) it.n.textContent = '';
     }
   }
-  function railCounts(counts) { for (const [id, it] of railEls) it.n.textContent = String(counts[id] || 0); }
+  function railCounts(counts) { for (const [id, it] of railEls) it.n.textContent = counts[id] === null ? '…' : String(counts[id] || 0); }   // r11719 M1: a count of a store being read is no number
   /** Bring a row (an id, or an entry's rows) into view, flashed — a 「需要你」 item's 打开 / For you's door. */
   function focusRow(ref) {
     const s = String(ref || '');

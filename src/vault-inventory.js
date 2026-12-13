@@ -178,13 +178,7 @@ function kindOfField(name) {
   return 'secret';
 }
 
-const SIZE_CLASSES = Object.freeze(['short', 'medium', 'long', 'very long', 'unknown']);
-/** Bytes → the length class (the only fact of a value a row carries). */
-function sizeClassOf(n) {
-  const b = Number(n);
-  if (!Number.isFinite(b) || b < 0) return 'unknown';
-  return b <= 16 ? 'short' : b <= 64 ? 'medium' : b <= 512 ? 'long' : 'very long';
-}
+const { SIZE_CLASSES, sizeClassOf } = require('./vault-size.js');   // PURE: the length class (r11719 M4: apart, so a device's bundle carries no inventory)
 const b64Bytes = (s) => { const t = String(s).replace(/=+$/, ''); return Math.floor((t.length * 3) / 4); };
 /** A ciphertext as the stores keep it → the plaintext's byte length (AES-GCM adds none), or null for a shape we do not know.
  *  secret-box `iv.tag.data` (base64) · accounts `iv:tag:data` (hex) · passkeys `v1.iv.tag.ct` (base64url). */
@@ -251,7 +245,7 @@ const BY = Object.freeze(['human', 'agent', 'job', 'system']);
 const ORIGINS = Object.freeze(['mint', 'put', 'qr', 'paste', 'manual', 'request']);   // lane vault-use-grants: 'request' = the owner filled it at an agent's request
 const useOf = (u) => (u && when(u.at) ? { at: when(u.at), by: BY.includes(u.by) ? u.by : 'system' } : null);
 
-/** ONE row from what a store listed — NAMED fields only. `raw` = { entry, field, kind?, label, detail?, createdAt?,
+/** ONE row from what a store listed — NAMED fields only (r11719 M4: a store that keeps the length CLASS — the app logins — hands `size` as is). `raw` = { entry, field, kind?, label, detail?, createdAt?,
  *  rotatedAt?, cipher? (the ciphertext: its length class only), bytes? (a length the store knows) }. → the row | null. */
 function rowOf(store, raw, { lastUsed = null } = {}) {
   if (!raw || typeof raw !== 'object') return null;
@@ -263,7 +257,7 @@ function rowOf(store, raw, { lastUsed = null } = {}) {
     id, store, entry: String(raw.entry), field: String(raw.field), kind,
     label: clip(raw.label, 120) || String(raw.entry).slice(0, 120), detail: clip(raw.detail, 120),
     createdAt: when(raw.createdAt), rotatedAt: when(raw.rotatedAt), lastUsed: useOf(lastUsed),
-    size: bytes == null ? 'unknown' : sizeClassOf(bytes), doors: doorsOf({ store, entry: raw.entry, field: raw.field }),
+    size: SIZE_CLASSES.includes(raw.size) ? raw.size : bytes == null ? 'unknown' : sizeClassOf(bytes), doors: doorsOf({ store, entry: raw.entry, field: raw.field }),
     revealable: revealableOf(store, raw.entry) && !raw.file,   // lane lg-vault-file: a FILE is never SHOWN (its download is its own door)
     ...(raw.file && typeof raw.file === 'object' ? { file: VF.publicFactsOf(raw.file) } : {}),   // lane lg-vault-file: its name, size, kind, passphrase fact
     origin: ORIGINS.includes(raw.origin) ? raw.origin : null, expiresAt: when(raw.expiresAt),   // lane vault-window-v2
@@ -401,15 +395,19 @@ function stateChipsOf(row, now = 0) {
 /** THE WINDOW'S VIEW over the rows: the search, the provenance filter (none = all), 只看可显示, then the purpose picked in
  *  the rail ('all' = every one). → { rows (sorted inside each purpose), groups (as groupByPurpose, over the filtered rows),
  *  counts: { all, <purpose>: n } (the rail's — after every filter but the purpose) }. */
-function viewOf(rows, { q = '', prov = [], revealOnly = false, purpose = 'all', sort = 'used', wordsOf = null } = {}) {
+/** r11719 M1: the purposes a store's rows fall in (its kind families' categories). */
+function purposesOfStore(store) { return [...new Set(VK.FAMILIES.filter((f) => Array.isArray(f.stores) && f.stores.includes(store)).map((f) => f.category))]; }
+function viewOf(rows, { q = '', prov = [], revealOnly = false, purpose = 'all', sort = 'used', wordsOf = null, reading = [] } = {}) {
   const pick = new Set((prov || []).filter((x) => PROVENANCE_FILTERS.some((f) => f.id === x)));
   let shown = searchRows(rows || [], q, { wordsOf });
   if (pick.size) shown = shown.filter((r) => pick.has(provenanceFilterOf(r)));
   if (revealOnly) shown = shown.filter((r) => r.revealable !== false);
   const groups = groupByPurpose(shown);
-  const counts = { all: shown.length };
-  for (const g of groups) counts[g.id] = g.rows.length;
-  const inView = groups.filter((g) => purpose === 'all' || g.id === purpose).map((g) => ({ ...g, rows: sortRows(g.rows, sort, { byStore: false }) }));
+  // r11719 M1: WHILE A STORE IS BEING READ no count of it is a number (its purposes' and All's: null) and its groups say «reading»
+  const readingP = new Set((reading || []).flatMap((s) => purposesOfStore(s)));
+  const counts = { all: readingP.size ? null : shown.length };
+  for (const g of groups) counts[g.id] = readingP.has(g.id) ? null : g.rows.length;
+  const inView = groups.filter((g) => purpose === 'all' || g.id === purpose).map((g) => ({ ...g, rows: sortRows(g.rows, sort, { byStore: false }), ...(readingP.has(g.id) ? { reading: true } : {}) }));
   return { groups: inView, counts, rows: inView.flatMap((g) => g.rows) };
 }
 
