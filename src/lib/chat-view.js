@@ -3251,6 +3251,8 @@ class ChatView {
       jumpToFileMatch: (m) => this.jumpToFileMatch(m),
       historyAtOpen: () => this._historyAtOn(),            // E7 step four unit C: a held hit by its own line, its road open
       askCardLines: (ids) => this._askCardLines(ids),      // …and the hub's at-need placing, on a press
+      actedSince: (t) => this._navigatedSince(t),          // 主开发 r11739 M1 / r11745: only a newer act of the person ends a landing
+      beginJumpLoad: () => this._beginHistoryLoad(t('Jumping to that point in the conversation…')),   // M2: the jump's own load row from the press
       jumpMissOf: () => this._jumpMiss || null,   // 主开发 r9484 MUST 2: why that jump drew no card (chat-view-seek _seekTeleport), said in the bar
       // 主开发 r10702 (c): the road's mark of the file its lines belong to (the start's, else the map's — E7 step two's law 1): the bar's
       // page asks carry it, so a search paged across a moved file is refused by name and started again in the present file

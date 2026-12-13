@@ -621,17 +621,24 @@ function turnEnded(session) {
 /** E7 STEP FOUR UNIT C (主开发 r11659 (a), the list's line 9 as ruled): THE AT-NEED PLACING's BOUND — a walk only on a page's PRESS (the
  *  door: src/routes/sessions.js POST /api/session-card-lines), ONE in flight a conversation (a second ask waits for that walk's answer:
  *  the ids it covered answer from it, the rest are «busy»), and NOT SOONER than AT_NEED_FLOOR_MS after that conversation's last walk
- *  ENDED (inside it: «busy», and the page takes the index road). The floor is read at the ask: no clock fires. With the switch off:
- *  «switch-off», nothing walked. Per session object (a WeakMap: a replaced object starts again). → placeNamed's answer, or {lines, said} */
+ *  ENDED (inside it: «busy», and the page takes the index road). The floor is read at the ask on a STEADY clock (主开发 r11739 S1: the
+ *  process's monotonic clock, never the wall clock — a stepped wall clock neither stretches nor skips it): no clock fires. An ask whose
+ *  every id already has its line is answered from what the conversation holds: no walk, the floor not moved (r11739 S2). With the switch
+ *  off: «switch-off», nothing walked. Per session object (a WeakMap: a replaced object starts again). → placeNamed's answer, or {lines, said} */
 const AT_NEED_FLOOR_MS = 2000;
 const atNeedOf = new WeakMap();
-async function askAtNeed(session, ids, { now = Date.now, floorMs = AT_NEED_FLOOR_MS } = {}) {
+const steadyNow = () => globalThis.performance.now();   // r11739 S1: monotonic (the floor's own clock)
+async function askAtNeed(session, ids, { now = steadyNow, floorMs = AT_NEED_FLOOR_MS } = {}) {
   if (!session) return { lines: {}, said: 'no-session' };
   let on = false;
   try { on = require('../transcript-service.js').rangeCardsOn(deps.serverSetting); } catch { on = false; }
   if (!on) return { lines: {}, said: 'switch-off' };
   const want = [...new Set((Array.isArray(ids) ? ids : []).filter((x) => typeof x === 'string' && x))].slice(0, 16);
   if (!want.length) return { lines: {}, said: 'no-ids' };
+  // r11739 S2: NO WALK WHERE NOTHING IS ASKED OF IT — every asked id already has its line: answered from what is kept, the floor not moved
+  const mm = session._normalizer, kept = {};
+  for (const id of want) { const c = mm && mm.messageIndex && typeof mm.messageIndex.get === 'function' ? mm.messageIndex.get(id) : null; if (c && Number.isInteger(c.srcLine)) kept[id] = { id, line: c.srcLine }; }
+  if (Object.keys(kept).length === want.length) return { lines: kept, said: null };
   let st = atNeedOf.get(session);
   if (!st) { st = { p: null, endedAt: -Infinity }; atNeedOf.set(session, st); }
   if (st.p) {   // one in flight: this ask waits for that walk's answer

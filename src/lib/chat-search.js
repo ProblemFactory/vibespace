@@ -118,7 +118,9 @@ class ChatSearch {
    * @param {(hit: {line: number, id?: string, ts?: number}) => Promise<Element|null>} callbacks.jumpToFileMatch - E5: a hit past what the hub holds, by line
    * @param {() => string|null} callbacks.jumpMissOf - r9484 MUST 2: why the last jump drew no card ('read' | 'empty'), when the view knows
    */
-  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onReveal, fileMark, historyAtOpen, askCardLines }) {
+  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onReveal, fileMark, historyAtOpen, askCardLines, actedSince, beginJumpLoad }) {
+    this._actedSince = actedSince || null;       // 主开发 r11739 M1 / r11745: did the PERSON act on the view after a moment (chat-view _navigatedSince)
+    this._beginJumpLoad = beginJumpLoad || null; // M2: the jump's own load row, its existing words → its end
     this._historyAtOpen = historyAtOpen || null;   // E7 step four unit C: is this view's road by line open (its attach's historyAt)
     this._askCardLines = askCardLines || null;     // …and the hub's at-need placing, asked on a press (chat-view _askCardLines)
     this._messageList = messageList;
@@ -603,29 +605,42 @@ class ChatSearch {
     // the release's two roads, the chooser (history-causes heldRoad, PURE) not asked
     const atOpen = !!(this._historyAtOpen && this._historyAtOpen());
     let road = !Number.isFinite(hit.index) ? 'line' : !atOpen ? 'index' : heldRoad({ held: true, lineOwn: hit.lineOwn === true, line: hit.line, open: atOpen });
-    if (road === 'ask') {
-      const others = results.filter((h, j) => j !== idx && h && Number.isFinite(h.index) && h.lineOwn !== true).map((h) => h.id);
-      let got = null;
-      out.add(press);   // r9914 (ii): this press's ask is out until it comes back
-      try { got = this._askCardLines ? await this._askCardLines(askIdsOf(hit.id, others)) : null; } finally { out.delete(press); }
-      if (press !== this._landPress) return;   // r9687 (a): a newer press has landed while the ask was out
-      for (const h of results) { const l = got && h && h.id ? got[h.id] : null; if (l && Number.isInteger(l.line)) { h.line = l.line; h.lineOwn = true; if (typeof l.id === 'string' && l.id) h.id = l.id; } }
-      road = heldRoad({ held: true, lineOwn: hit.lineOwn === true, line: hit.line, open: true, asked: true });
-    }
+    // 主开发 r11739 M1 as restated in r11745: AFTER ANY WAIT OF A LANDING (the door's, the at read's) ONLY A NEWER ACT OF THE PERSON ENDS
+    // IT — the way back to the newest, a minimap press, a wheel since this press: the landing moves nothing and takes no fallback. A held
+    // read the view refused as stale with NO act of the person (the view redrew or forgot under it) is a read that did not land: the index
+    // road follows, as for a read that failed, was refused for the file, came back empty or drew no card by its id (a press never ends in
+    // silence). M2: from the press to the landing the page shows THE JUMP's OWN LOAD ROW (its
+    // existing words, chat-view _beginHistoryLoad), gone at every end of the wait — landed, the index road, a newer act
+    const pressAt = Date.now();   // this press's moment: its own stamp (_onNav('search') above) is not newer than it
+    const actedSince = () => !!(this._actedSince && this._actedSince(pressAt));
+    const endLoad = (road === 'ask' || road === 'at') && this._beginJumpLoad ? this._beginJumpLoad() : null;
+    try {
+      if (road === 'ask') {
+        const others = results.filter((h, j) => j !== idx && h && Number.isFinite(h.index) && h.lineOwn !== true).map((h) => h.id);
+        let got = null;
+        out.add(press);   // r9914 (ii): this press's ask is out until it comes back
+        try { got = this._askCardLines ? await this._askCardLines(askIdsOf(hit.id, others)) : null; } finally { out.delete(press); }
+        if (press !== this._landPress) return;   // r9687 (a): a newer press has landed while the ask was out
+        if (actedSince()) return;   // r11739 M1: the person went elsewhere while the door was asked — that act stands
+        for (const h of results) { const l = got && h && h.id ? got[h.id] : null; if (l && Number.isInteger(l.line)) { h.line = l.line; h.lineOwn = true; if (typeof l.id === 'string' && l.id) h.id = l.id; } }
+        road = heldRoad({ held: true, lineOwn: hit.lineOwn === true, line: hit.line, open: true, asked: true });
+      }
 
-    // 主开发 r11663: A HELD HIT BY ITS OWN LINE — the at road's older page ending past that line (it reaches into the resident, its cards
-    // named by the ids the conversation holds), then the card BY ID; the read failed, or the card not found by id in what it drew (the
-    // file moved, a re-key between the ask and the draw): THE INDEX ROAD below, exact for a held card — never a neighbour said as the hit
-    if (road === 'at') {
-      out.add(press);   // r9914 (ii): this press's jump is out until it comes back
-      let atEl = null;
-      try { atEl = this._jumpToFileMatch ? await this._jumpToFileMatch({ ...hit, held: true }) : null; } finally { out.delete(press); }
-      await again();
-      if (press !== this._landPress) return;   // r9687 (a): a newer press has landed while this jump was out
-      const own = atEl && hit.id ? cardElOf(this._messageList, hit.id) : null;
-      if (own) { this._expandEl(own); this._revealInEl(own); return; }
-      road = 'index';
-    }
+      // 主开发 r11663: A HELD HIT BY ITS OWN LINE — the at road's older page ending past that line (it reaches into the resident, its cards
+      // named by the ids the conversation holds), then the card BY ID; the read failed, or the card not found by id in what it drew (the
+      // file moved, a re-key between the ask and the draw): THE INDEX ROAD below, exact for a held card — never a neighbour said as the hit
+      if (road === 'at') {
+        out.add(press);   // r9914 (ii): this press's jump is out until it comes back
+        let atEl = null;
+        try { atEl = this._jumpToFileMatch ? await this._jumpToFileMatch({ ...hit, held: true, since: pressAt }) : null; } finally { out.delete(press); }
+        await again();
+        if (press !== this._landPress) return;   // r9687 (a): a newer press has landed while this jump was out
+        const own = atEl && hit.id ? cardElOf(this._messageList, hit.id) : null;
+        if (own) { this._expandEl(own); this._revealInEl(own); return; }
+        if (actedSince()) return;   // r11745: the person acted since the press — that act stands, no fallback (a stale refusal alone takes the index road)
+        road = 'index';
+      }
+    } finally { if (endLoad) endLoad(); }
 
     // Past the window the hub holds: hits carry {line, ts, id} instead of a
     // window index — delegate the seek/scroll to ChatView, then reveal inside

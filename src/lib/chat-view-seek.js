@@ -1029,8 +1029,9 @@ export function installChatSeek(ChatView) {
     // 主开发 r10970 B4: the mark a search hit handed (jumpToFileMatch) is taken — and cleared — BEFORE the early return below, so a jump
     // that asks nothing never leaves it for the next, unrelated jump (which would carry it and be refused as moved)
     // E7 step four unit C (主开发 r11663): a HELD card's mark, handed by jumpToFileMatch the same way and taken, and cleared, here
-    const held = this._teleHeldNext === true;
-    this._teleHeldNext = false;
+    const heldMark = this._teleHeldNext || null;
+    this._teleHeldNext = null;
+    const held = !!heldMark, heldSince = heldMark && Number.isFinite(heldMark.since) ? heldMark.since : null;
     const handed = this._teleFileNext;
     this._teleFileNext = null;
     const base = this._gapQueryBase();
@@ -1068,6 +1069,9 @@ export function installChatSeek(ChatView) {
     if (this._disposed) return null;
     // r10016 (a): a redraw, another jump or a forget crossed this jump's wait — the newer act stands: this one lands nowhere, writes nothing
     if (!still()) { this._trace?.('teleport:stale', { line, newer: rec.seq != null && rec.seq !== ((this._askSent && this._askSent.tele) || 0) ? 1 : 0 }); this._lastTeleportRefused = true; return null; }
+    // 主开发 r11739 M1: a HELD read crossed by a newer act of the person since the search's press (the way back pressed in a live window,
+    // a wheel, a minimap press that moved no slab) is stale too: that act stands — nothing drawn, and the search takes no fallback
+    if (heldSince != null && this._navigatedSince?.(heldSince)) { this._trace?.('teleport:stale', { line, acted: 1 }); this._lastTeleportRefused = true; return null; }
     if (!r.ok) {
       this._jumpMiss = 'read';
       this._trace?.('teleport:fail', { line, why: 'fetch' });
@@ -1202,7 +1206,7 @@ export function installChatSeek(ChatView) {
     }
     let el = byId() || (match.held === true ? null : this._gapElForLine(line));          // fast path: already in the loaded slab (a HELD card: by id only — unit C, r11663 (a))
     this._trace?.('jumpMatch', { line, path: el ? 'loaded' : 'teleport' });
-    if (!el) { this._teleFileNext = match.file || null; this._teleHeldNext = match.held === true; await this._seekTeleport(line); if (this._lastTeleportRefused) return null; await settle(); }   // 主开发 r10742 (1): a hit's line belongs to the file the bar searched — its jump carries that mark (a moved file: the road's own «moved» row)   // E4's jump read: `startLine` 300 above the hit's line, whole=1; 主开发 r10016 R1: a search jump refused (a moved file) or crossed lands nowhere — never on a neighbour by time
+    if (!el) { this._teleFileNext = match.file || null; this._teleHeldNext = match.held === true ? { since: match.since } : null; await this._seekTeleport(line); if (this._lastTeleportRefused) return null; await settle(); }   // 主开发 r10742 (1): a hit's line belongs to the file the bar searched — its jump carries that mark (a moved file: the road's own «moved» row)   // E4's jump read: `startLine` 300 above the hit's line, whole=1; 主开发 r10016 R1: a search jump refused (a moved file) or crossed lands nowhere — never on a neighbour by time
     // unit C (r11663 (b)): a held card is found BY ID or not at all — its caller takes the index road (never a neighbour by time or line)
     if (match.held === true) { const own = byId(); if (own) { this._scrollElStable(own); this._reportVisibleTsRange(); } return own; }
     const target = byId() || (match.id ? null : this._nearestElByTs(match.ts)) || this._gapElForLine(line);
