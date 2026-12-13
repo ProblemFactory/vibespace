@@ -24,6 +24,7 @@ const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const SR = require('./store-read.js'); // remainder of B-f276 (bl-jobs): a read that FAILED is no answer — held, never written over
+const RC = require('./remote-command.js');   // B-3972: the one road a command takes to another machine's login shell
 const HOLD = require('./store-read-hold.js');   // B-f276 family unit 2 commit 3: the kept copies' question (copiesOf)
 let noSyncSaid = false;   // B-574d «mounts-and-forwards» (主开发 r4751, lane nl-mounts): machine-mounts.json's file system with no sync at all is said once a run
 const { execFile } = require('child_process');   // (B-323e: its two probe children — ls, realpath — ride THE STARTER)
@@ -523,7 +524,10 @@ class MachineMounts {
     // B-1754: an ENV the run hands its machine (a secret's road to a program that reads it nowhere but its words) rides the
     // device road alone — ssh would drop it (a remote command's env needs the server's AcceptEnv): refused, never run without it
     if (env) throw Object.assign(new Error(`a run of ${cmd} hands its machine an env, which only the device road carries — not run over ssh (ssh would drop it)`), { code: 'env_needs_device' });
-    const sshArgs = [...this.hosts.sshArgs(h, { multiplex: true }), '--', [cmd, ...args.map((a) => `'${String(a).replace(/'/g, `'\\''`)}'`)].join(' ')];
+    // B-3972 (主开发 r11648): the program and EVERY argument ride ENCODED as the arguments of one fixed script (src/remote-command.js
+    // ARGV_SCRIPT: each decoded, then `exec "$@"`) — the release quoted them for sh alone, so under a fish login a name holding a
+    // backslash before a quote closed its quote early and the rest ran. A command past the builder's bound is refused by name
+    const sshArgs = [...this.hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(RC.ARGV_SCRIPT, [cmd, ...args])];
     const { feedStdin, sshRefusal } = require('./hosts.js'); // THE ONE STDIN FEED (lane hub-dies-dead-ssh-host): a dead machine's EPIPE is an answer, never the hub's death
     return await new Promise((resolve) => {
       const child = execFile('ssh', sshArgs, { env: this.hosts.sshEnv(), timeout: 60000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
@@ -922,7 +926,9 @@ class MachineMounts {
     let side = listed ? null : 'not-listed';
     if (listed) try {
       if (rec.method === 'rclone-webdav' || rec.method === 'rclone-nfs' || rec.method === 'mount_webdav') {
-        const r = await this._run(rec.hostId, 'sh', ['-c', `fusermount -u '${rec.mountpoint}' 2>/dev/null || umount '${rec.mountpoint}' 2>/dev/null || true`]);
+        // B-3972 (r11648): the mount point rides as an ARGUMENT of a fixed script — the release put it inside raw single quotes of the
+        // script, so a quote in a pushed folder's name (the mount point is «vibespace-remote/<its name>») ran the rest there, under sh itself
+        const r = await this._run(rec.hostId, 'sh', ['-c', 'fusermount -u "$1" 2>/dev/null || umount "$1" 2>/dev/null || true', 'sh', String(rec.mountpoint)]);
         if (this._notReached(r, { cannotFail: true })) side = 'not-reached';   // r3982 (1): the run RESOLVES on a machine that does not reply — its own result says so
       } else if (rec.method === 'net-use') {
         // B-dfaf: only a drive letter this hub was told can be removed (a release-made record holds a posix path that names

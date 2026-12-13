@@ -1,0 +1,779 @@
+{
+ "about": "B-3972 (主开发 r11648, r11657): THE CENSUS of every line in src/ that hands a command toward another machine's login shell or could. ITS REACH (r11657 (1): the argument builder and the program word, not one spelling of the call): a call into one of the seven runners (hosts _ssh and _hostShell; remote-fs _run, _spawn and runScript; machine-mounts _run), a line that calls the hub's ssh argument builder (sshArgs(, its definition aside), and a line that names ssh or rsync as a PROGRAM in any spelling: the first word of a spawn-family call (a fallback «x || 'ssh'» included), a field or variable holding it (any key but a label's: kind, transport, via, id, name, type, label, scheme, road), or the head of an argv array. A row is one LINE's own text, trimmed, 200 characters at most, matched EXACTLY; n = the lines with that text. A LINE IN THE REACH WITH NO ROW IS UNSEEN AND RED, never passed by silence. cls: built (the command comes from src/remote-command.js remoteCommand), argv (machine-mounts' calls: its runner builds every command, ARGV_SCRIPT), none (an ssh that carries no remote command: -G, -O exit, a jump host's ProxyCommand), debt (everything else). THE DEBT ONLY FALLS: a unit that brings a site to the builder lowers its row and scripts/test-remote-command.mjs's DEBT_SITES. Excluded by name: src/jobs.js _spawn (its own LOCAL job spawner, not a remote runner).",
+ "rows": [
+  {
+   "file": "src/agentd/attach-cli.js",
+   "at": "const child = spawn(cfg.sshBin || 'ssh', [...(cfg.sshArgs || []), '--', cfg.remoteCmd], {",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/agentd/client.js",
+   "at": "const child = spawn(t.sshBin || 'ssh', [...t.sshArgs, '--', remoteCmd], {",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/ctx-sync.js",
+   "at": "await hosts._ssh(host, `mkdir -p \"${remoteDir}\"`);",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/ctx-sync.js",
+   "at": "execFile('rsync', args, { env: hosts.sshEnv(), timeout: 60000 }, (err, so, se) => err ? reject(new Error(String(se || err.message).slice(0, 200))) : resolve());",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "return ['-o', 'ProxyCommand=' + ['ssh', ...SSH_BASE_OPTS, ...HK.hopKeyOpts(sshDir, h), ...(p.user ? ['-l', p.user] : []), ...(p.port ? ['-p', p.port] : []), '-W', \"'[%h]:%p'\", p.host].join(' ')];",
+   "n": 1,
+   "cls": "none"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "cp = execFile('ssh', ['-G', name], { env: this.sshEnv(), timeout: ms, killSignal: 'SIGKILL' }, (err, out) => {",
+   "n": 1,
+   "cls": "none"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "return String(await this._ssh(h, script, { timeoutMs }));",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "const out = await this._hostShell(h,",
+   "n": 3,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "out = String(await this._ssh(h, 'echo \"$HOME\"')).trim().split('\\n').pop().trim();",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "execFile('ssh', [...(connectTimeoutS ? ['-o', `ConnectTimeout=${connectTimeoutS}`] : []), ...this.sshArgs(h, { multiplex: !fresh }), '--', remoteCmd], { env: this.sshEnv(), timeout: timeoutMs, maxBuff",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "out = await this._ssh(h, probe, { timeoutMs: 10000, fresh: true });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "if (cmUsable(this)) { try { muxAlive = String(await this._ssh(h, 'echo VS-MUX', { timeoutMs: 6000 })).includes('VS-MUX'); } catch {} }",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "if (!out) out = String(await this._ssh(h, cmd));",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "const p = this._ssh(h, 'true', { timeoutMs: 5000, connectTimeoutS: 3 })",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "const out = await this._ssh(h, `cd ${base} 2>/dev/null && ls -1ap 2>/dev/null | grep '/$' | head -60`, { timeoutMs: 6000 }).catch(() => '');",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "return String(await this._ssh(h, `exec sh -c '${script.replace(/'/g, `'\\\\''`)}'`, { timeoutMs: RUN_MS, connectTimeoutS: 3 }));",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "const out = await this._hostShell(h, probe, { timeoutMs: 10000 });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "const out = await this._hostShell(h, probe, { timeoutMs: 12000, ...(agentNode ? { env: { VS_AGENT_NODE: agentNode } } : {}) });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "const child = execFile('ssh', [...this.sshArgs(h, { multiplex: true }), '--',",
+   "n": 3,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "transport: { kind: 'ssh', hostToken: () => this.agentdDeps.agentdHostToken(id), sshBin: 'ssh', sshArgs: this.sshArgs(h, { multiplex: true }), remoteCmd },   // asked at every connect (lane vault-e2e-p",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "const child = execFile('ssh', [...this.sshArgs(h, { multiplex: true }), '--', remote],",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "try { out = String(await this._ssh(h, REMOTE_PRELUDE + HostManager.hookLeftProbe(clis), { timeoutMs: 15000 })); }",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "const sOut = String(await this._ssh(h, REMOTE_PRELUDE + nodeFinder() + 'if [ -n \"$VS_NODE\" ] && [ -f \"$HOME/.vibespace/bin/vibespace-hook-register.mjs\" ]; then echo VS-HELPER-RAN; \"$VS_NODE\" \"$HOME/.v",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "const out = String(await this._ssh(h, cmd, { timeoutMs: 15000 }));",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "const said = await new Promise((resolve) => { execFile('ssh', args, { env: this.sshEnv(), timeout: timeoutMs }, (err, _out, stderr) => resolve(String(stderr || (err && err.message) || ''))); });",
+   "n": 2,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "try { const a = this.sshArgs(h, { multiplex: true }); execFile('ssh', [...a.slice(0, -1), '-O', 'exit', a[a.length - 1]], { env: this.sshEnv(), timeout: 5000 }, () => { }); } catch { }",
+   "n": 1,
+   "cls": "none"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "const out = String(await this._hostShell(h, script, { timeoutMs: 15000 }) || '');",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "out = (await this._ssh(h, probe, { timeoutMs: 15000 })).toString().trim();",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "readRemote: async (off, len) => this._ssh(h, `tail -c +${off + 1} ${JSON.stringify(remotePath)} | head -c ${len}`, { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' }),",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "const delta = await this._ssh(h, `tail -c +${localSizeSsh + 1} ${JSON.stringify(remotePath)}`, { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "const buf = await this._ssh(h, `cat ${JSON.stringify(remotePath)}`, { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "const out = await this._hostShell(h, RC.remoteCommand(script, [projDir, sidOk ? claudeSessionId : '', runId, nonce]), { timeoutMs: 20000 });   // B-3972: the one builder",
+   "n": 1,
+   "cls": "built"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "try { raw = await this._hostShell(h, 'cat \"$HOME/.claude/.credentials.json\" 2>/dev/null || true', { timeoutMs: 10000 }); }",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "try { raw = await this._hostShell(h, `cat \"$HOME/.vibespace/subs/${subId}/.credentials.json\" 2>/dev/null || true`, { timeoutMs: 10000 }); }",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "const raw = await this._hostShell(h, PASSIVE_PEEK_SH, { timeoutMs: 10000 }), left = passiveLeftOfPeek(raw);",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "if (out == null) out = await this._ssh(h, script, { timeoutMs: 20000 });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/hosts.js",
+   "at": "const child = spawn('ssh', [...this.sshArgs(h), 'bash -s'], { env: this.sshEnv(), stdio: ['pipe', 'pipe', 'pipe'] });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/incident.js",
+   "at": "const text = await hosts._hostShell(h, REMOTE_SCRIPT(safeCids), { timeoutMs: 25000 });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const sshArgs = [...this.hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(RC.ARGV_SCRIPT, [cmd, ...args])];",
+   "n": 1,
+   "cls": "built"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const child = execFile('ssh', sshArgs, { env: this.hosts.sshEnv(), timeout: 60000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {",
+   "n": 1,
+   "cls": "built"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const r = await this._run(hostId, 'uname', ['-s']);",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const r = await this._run(hostId, 'sh', ['-c', 'echo \"$HOME\"']);",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const r = await this._run(hostId, 'sh', ['-c', `command -v ${name} >/dev/null 2>&1 && echo yes || echo no`]);",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const has = await this._run(hostId, 'sh', ['-c', `[ -x \"${remoteBin}\" ] && \"${remoteBin}\" version >/dev/null 2>&1 && echo yes || echo no`]);",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const arch = (await this._run(hostId, 'uname', ['-m'])).stdout.trim();",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const fetch = await this._run(hostId, 'sh', ['-c', script]);",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "try { r = await this._run(hostId, 'cmd', ['/c', `net use * ${davUrl.replace(/^https?:/, m => m)} /user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken }); }",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "await this._run(hostId, 'mkdir', ['-p', mp]);",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const r = await this._run(hostId, 'sh', ['-c', line], passIn);",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const tail = await this._run(hostId, 'sh', ['-c', `tail -c 500 '${logf}' 2>/dev/null`]).catch(() => ({ stdout: '' }));",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "let nfsOk = (await this._run(hostId, 'sh', ['-c', `\"${rclone}\" nfsmount --help >/dev/null 2>&1 && echo yes || echo no`])).stdout.includes('yes');",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "try { await this._ensureRclone(hostId, osKind, { force: true }); nfsOk = (await this._run(hostId, 'sh', ['-c', `\"${rclone}\" nfsmount --help >/dev/null 2>&1 && echo yes || echo no`])).stdout.includes('",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const fuse = await this._run(hostId, 'sh', ['-c', 'if [ -d /Library/Filesystems/macfuse.fs ] || [ -d /Library/Filesystems/osxfuse.fs ]; then echo yes; else echo no; fi']);",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const r = await this._run(hostId, 'sh', ['-c', `${READ_PASS} exec mount_webdav -S \"$1$VS_PASS$2\" \"$3\"`, 'sh', davUrl.slice(0, at) + 'vibespace:', '@' + davUrl.slice(at), mp], passIn);",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const r = await this._run(rec.hostId, 'sh', ['-c', 'fusermount -u \"$1\" 2>/dev/null || umount \"$1\" 2>/dev/null || true', 'sh', String(rec.mountpoint)]);",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "const q = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive}`]);",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/machine-mounts.js",
+   "at": "else { const r = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive} /delete /y`]); side = this._notReached(r) ? 'not-reached' : r.code !== 0 ? 'drive-left' : null; }   // (b): a delete reache",
+   "n": 1,
+   "cls": "argv"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "if (!this._homes.has(id)) { const h = homeFromOutput(await this._run(id, 'echo \"$HOME\"', { timeoutMs: 15000 })); if (h) this._homes.set(id, h); }",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "execFile('ssh', [...this.hosts.sshArgs(h, { multiplex: true }), '--', cmd], { env: this.hosts.sshEnv(), timeout: timeoutMs, maxBuffer, encoding: 'buffer' },",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "async runScript(id, script, { timeoutMs = 30000, maxBuffer = 40 * 1024 * 1024 } = {}) { return this._run(id, String(script), { timeoutMs, maxBuffer }); }",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "const c = spawn('ssh', [...this.hosts.sshArgs(h, { multiplex: true }), '--', cmd], { env: this.hosts.sshEnv() });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "const out = await this._run(id, 'printf %s \"$HOME\"');",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "const out = (await this._run(id, cmd)).toString();",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "const dirLinks = new Set((await this._run(id, test).catch(() => Buffer.from(''))).toString().split('\\n').filter(Boolean));",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "const out = (await this._run(id, cmd)).toString().trim().split('\\n');",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "const out = (await this._run(id, `if [ -e ${shq(filePath)} ] || [ -L ${shq(filePath)} ]; then echo there; else echo not-there; fi`)).toString().trim();",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "const buf = await this._run(id, `cat ${shq(filePath)}`, { maxBuffer: maxBytes + 1024 });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "return this._run(id, cmd, { maxBuffer: len + 4096 });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "const child = spawn('ssh', [...this.hosts.sshArgs(h, { multiplex: true }), '--', buildRemoteSave({ file: filePath, bytes: bytes.length, rnd: require('crypto').randomBytes(6).toString('hex'), syncFile:",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "await this._run(id, `mkdir -p ${shqp(dirPath)}`); return { success: true };",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "async rename(id, from, to) { const w = await this._win(id); if (w) { await w.fsMove(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, `mv -n ${shqp(from)} ${shqp(to)}`); ",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "await this._run(id, `rm -rf ${shq(target)}`); return { success: true };",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "const out = (await this._run(id, cmd, { timeoutMs: 30000 })).toString().trim().split('\\n');",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "async copy(id, from, to) { const w = await this._win(id); if (w) { await w.fsCopy(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, `cp -rn ${shqp(from)} ${shqp(to)}`, { ",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "async move(id, from, to) { const w = await this._win(id); if (w) { await w.fsMove(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, `mv -n ${shqp(from)} ${shqp(to)}`, { t",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "const out = String(await this._run(id, `sh -c '${probe}' sh ${shqp(p)}${besides == null ? '' : ` ${shqp(besides)}`}`)).trim().split('\\n').pop().trim();",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "const lines = String(await this._run(id, `sh -c '${probe}' sh ${part.join(' ')}`)).split('\\n').map((l) => l.trim());",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "this._streamChild(this._spawn(id, `cat ${shq(filePath)}`), res, { beforeBody: nameIt });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "this._streamChild(this._spawn(id, `cd ${shq(parent)} && zip -r - ${shq(base)}`), res, { zip: true });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "const out = (await this._run(id, cmd, { timeoutMs: 30000, maxBuffer: 32 * 1024 * 1024 })).toString();",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "const names = (await this._run(id, `tar -tf ${ap} 2>/dev/null | head -20000`, { timeoutMs: 30000, maxBuffer: 32 * 1024 * 1024 })).toString();",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "const child = this._spawn(id, `${cmd} | head -c ${cap + 1}`);",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "await this._run(id, cmd, { timeoutMs: 300000 });",
+   "n": 2,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "rfsInst._run(host, `find ~/.vibespace/paste -type f -mmin +1440 -delete 2>/dev/null || true`).catch(() => {});",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "return inst._run(host, DU_SH(p)).then((r) => parseInt(r.stdout ?? r, 10) || 0).catch(() => 0);",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "try { await R.fs._run(R.host, `sh -c ${sqm(cmd)}`, { timeoutMs: 120000 }); return { status: 200, body: { success: true, dest: to } }; }",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "const child = R.fs._spawn(R.host, `sh -c ${sqm(`${reader} | sh -c ${sqm(script)}`)}`);   // one sh whatever the login shell (M-2)",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "if (op) { op.holdsCancel = true; op.cancel = () => { R.fs._run(R.host, `[ -d ${sqpm(book)} ] && : > ${sqpm(book + '/stop')}`).catch(endChild); const t = setTimeout(endChild, CANCEL_END_MS); if (t.unre",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "if (host) { const out = String(await inst._run(host, `sh -c ${shq(PROBE)} sh ${shqp(p)} ${shq(salt)} ${chain ? 'chain' : 'one'}`)); return { id: ((/^ID (\\S*)$/m.exec(out) || [])[1]) || '', di: [...out",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "const make = () => (destHost ? inst._run(destHost, `mkdir -- ${shqp(mark)}`) : fs.promises.mkdir(safePath(mark)));",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "const drop = () => (destHost ? inst._run(destHost, `rmdir -- ${shqp(mark)}`) : fs.promises.rmdir(safePath(mark))).catch(() => { });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "const there = srcHost ? /^seen$/m.test(String(await inst._run(srcHost, `if [ -d ${shqp(seen)} ]; then echo seen; else echo not-seen; fi`))) : await fs.promises.lstat(safePath(seen)).then((st) => st.is",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--', `sh -c ${shq(`${SYNC_TREE}\\n${folderMergeScript({ rnd: require('crypto').randomBytes(6).toString('hex'), parent: destParent, dest: destPath, b",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--',",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "if (srcHost) srcChild = inst._spawn(srcHost, `cd ${shqp(srcParent)} && tar -cf - ${shq('./' + base)}`);",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "srcSaid = String(await inst._run(srcHost, `sh -c ${shq('f=$1; num() { case $1 in \"\"|*[!0-9]*) return 1 ;; esac; }; if [ -e \"$f\" ]; then if [ -r \"$f\" ]; then n=$(stat -L -c %s -- \"$f\" 2>/dev/null); num",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "const rc = inst._spawn(srcHost, `cat ${shqp(src)}`);",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "const w = spawn('ssh', [...inst.hosts.sshArgs(h), '--',",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/account-usage-routes.js",
+   "at": "const sweep = () => { for (const h of hosts.list() || []) { try { execFile('ssh', [...hosts.sshArgs(hosts.get(h.id)), '--', rm], { env: hosts.sshEnv(), timeout: 15000 }, () => {}); } catch { } } };",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/account-usage-routes.js",
+   "at": "const sweep = () => { for (const h of hosts.list() || []) { try { execFile('ssh', [...hosts.sshArgs(hosts.get(h.id)), '--', `rm -f \"$HOME/.vibespace/${rid}.key\"`], { env: hosts.sshEnv(), timeout: 1500",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/boot-restore.js",
+   "at": "execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script],",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/boot-restore.js",
+   "at": "const sshArgs = [...hosts.sshArgs(h, rport ? { reverse: `${rport}:127.0.0.1:${require('./agent-listener.js').tunnelPort(PORT, id)}` } : {}), '-T', '--', inner]; // lane lg-remote-hardening (D8b): the ",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/boot-restore.js",
+   "at": "const { argv } = sessionSpawnLine({ node: NODE_CMD, wrapper: CHAT_WRAPPER, bufFile, metaFile: metaFileW, exe: 'ssh', args: sshArgs });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/design-engine.js",
+   "at": "try { out = await rfs.runScript(host, remoteReadScript(dir), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: REMOTE_MAX_BUFFER }); }",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/design-engine.js",
+   "at": "try { out = await rfs.runScript(h, remoteMetaScript(d), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 8 * MiB }); }",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/design-engine.js",
+   "at": "try { out = await rfs.runScript(h, remoteUserWriteScript(d, text), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 64 * 1024 }); }",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/mounts-plugins-wiring.js",
+   "at": "try { await hosts._ssh(h, hubPinRm(h), { timeoutMs: 15000, fresh: true }); }",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/mounts-plugins-wiring.js",
+   "at": "if (h.transport !== 'dial') { const again = () => { try { hosts.invalidateDevice(h.id); } catch { } }; try { hosts._ssh(h, hubPinRm(h), { timeoutMs: 15000, fresh: true }).then(again, again); sshCleare",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/mounts-plugins-wiring.js",
+   "at": "execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script],",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/mounts-plugins-wiring.js",
+   "at": "const child = execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', inv.remote],",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/mounts-plugins-wiring.js",
+   "at": "const child = execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script],",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/remote-cli.js",
+   "at": "if (!rc) { rc = createRemoteCli({ hostShell: (h, script, o) => hosts._hostShell(h, script, o) }); INSTANCES.set(hosts, rc); }",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/stdout/claude-stream-json.js",
+   "at": "hosts._hostShell(h, script, { timeoutMs: 8000 }),",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/sysinfo-wiring.js",
+   "at": "const out = await hosts._hostShell(h, REMOTE_SYSINFO_SCRIPT, { timeoutMs: 8000 });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/sysinfo-wiring.js",
+   "at": "const out = await hosts._hostShell(h, 'ps axo ' + sysinfo.PS_COLUMNS, { timeoutMs: 10000 });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/server/sysinfo-wiring.js",
+   "at": "} else out = String(await hosts._hostShell(h, script, { timeoutMs: 10000, by }));",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/spawn/ssh.js",
+   "at": "await execFileAsync('ssh', [...hosts.sshArgs(h2, { multiplex: true }), '--', 'umask 077; mkdir -p \"$HOME/.vibespace/bin\" \"$HOME/.vibespace/editor\"; tar -x -C \"$HOME/.vibespace/bin\"; chmod +x \"$HOME/.v",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/spawn/ssh.js",
+   "at": "await execFileAsync('ssh', [...hosts.sshArgs(h), '--', `umask 077; mkdir -p \"$HOME/.vibespace\"; cat > \"${kf}\"`],",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/spawn/ssh.js",
+   "at": "await execFileAsync('ssh', [...hosts.sshArgs(h), '--', script], { env: hosts.sshEnv(), input: tar, timeout: 20000 });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/spawn/ssh.js",
+   "at": "spawnCmd = 'ssh';",
+   "n": 2,
+   "cls": "debt"
+  },
+  {
+   "file": "src/spawn/ssh.js",
+   "at": "spawnArgs = [...hosts.sshArgs(h, { tty: true, reverse: ra.reverse }), '--', `dtach -A /tmp/vs-${id} -r winch ${priorityArgv(tPri.priority).map((x) => x + ' ').join('')}sh -lc ${shq(inner)}`];",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/spawn/ssh.js",
+   "at": "sshBin: 'ssh',",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/spawn/ssh.js",
+   "at": "sshArgs: hosts.sshArgs(h, { reverse: ra.reverse }),",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/spawn/ssh.js",
+   "at": "spawnArgs = [...hosts.sshArgs(h, { reverse: ra.reverse }), '-T', '--', inner];",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/writer-sweep.js",
+   "at": "const out = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8' });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/ws-create.js",
+   "at": "hosts._hostShell(hh, `[ -d '${q}' ] && echo __VS_DIR_OK__ || echo __VS_DIR_MISSING__`, { timeoutMs: 5000 }),",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/ws-create.js",
+   "at": "const out = hh ? await hosts._hostShell(hh, `mkdir -p '${q}' && echo __VS_MKDIR_OK__`, { timeoutMs: 8000 }) : '';",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/ws-create.js",
+   "at": "hosts._hostShell(hh, `cd '${q}' 2>/dev/null && git rev-parse --is-inside-work-tree 2>/dev/null && echo __VS_GIT_OK__ || echo __VS_GIT_NO__; `",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/ws-handler.js",
+   "at": "execFile('ssh', [...hosts.sshArgs(h), '--',",
+   "n": 1,
+   "cls": "debt"
+  }
+ ]
+}

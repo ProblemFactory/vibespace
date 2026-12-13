@@ -25,6 +25,7 @@ const READ_WAITS_MAX = 256;   // 主开发 01:20Z (4): the waits for a held host
 const crypto = require('crypto');
 const SOCK = require('./sock-path.js');   // B-3767 unit 2: THE folder verdict (ensureSocketDir) for the ssh control folder
 const { REMOTE_PRELUDE, nodeFinder, agentNodeOf } = require('./remote-shell.js');
+const RC = require('./remote-command.js');   // B-3972: the one road a command takes to another machine's login shell
 const { SYNC_FILE } = require('./install-slot.js');   // B-bcb8 slice 2 (主开发 r5972): THAT FILE's data synced, never the machine — the tree's one helper
 // the hello a device's link holds, read from MEMORY (B-24e2's follow-up door helloInfo: status() also reads the socket's witness on
 // the loop); an older DeviceManager without it ⇒ status().info. B-b83c reads the agent's own node through it
@@ -3715,13 +3716,14 @@ class HostManager {
     const M = (s) => `__VSWF_${nonce}_${s}__`;
     const sidOk = claudeSessionId && /^[\w-]+$/.test(claudeSessionId);
     const projDir = sidOk && cwd ? cwdToProjectDir(String(cwd)) : '';
-    const targeted = projDir
-      ? `S="$P"/${JSON.stringify(projDir)}/${JSON.stringify(claudeSessionId)}/workflows/${JSON.stringify(runId + '.json')}; [ -f "$S" ] || S=""; D="$P"/${JSON.stringify(projDir)}/${JSON.stringify(claudeSessionId)}/subagents/workflows/${JSON.stringify(runId)}; [ -d "$D" ] || D=""; `
-      : '';
-    const script = `P="$HOME/.claude/projects"; S=""; D=""; ${targeted}`
-      + `[ -n "$S" ] || S=$(find "$P" -maxdepth 4 -name ${JSON.stringify(runId + '.json')} -path '*/workflows/*' 2>/dev/null | head -1); `
-      + `[ -n "$D" ] || D=$(find "$P" -maxdepth 5 -name ${JSON.stringify(runId)} -type d -path '*/subagents/workflows/*' 2>/dev/null | head -1); `
-      + `mt(){ vs_v=$(stat -c %Y -- "$1" 2>/dev/null); case $vs_v in ""|*[!0-9]*) vs_v=$(stat -f %m -- "$1" 2>/dev/null) ;; esac; case $vs_v in ""|*[!0-9]*) return 1 ;; esac; printf '%s\\n' "$vs_v"; }; `   // r6759: each form on its own, digits only
+    // B-3972 (主开发 r11648): the conversation's folder is ANOTHER PARTY's text (a cloned repository's name) — the release put it inside
+    // DOUBLE quotes of this script, so a «$(…)» in it ran there under every shell. Now the script is FIXED text and the four values ride
+    // as its ARGUMENTS, encoded (src/remote-command.js): $1 the folder («» where none), $2 the session, $3 the run, $4 the nonce
+    const script = `P="$HOME/.claude/projects"; S=""; D=""; ${RC.decodeArg('pd', 1)}; ${RC.decodeArg('sd', 2)}; ${RC.decodeArg('rid', 3)}; ${RC.decodeArg('nc', 4)}; `
+      + `if [ -n "$pd" ]; then S="$P/$pd/$sd/workflows/$rid.json"; [ -f "$S" ] || S=""; D="$P/$pd/$sd/subagents/workflows/$rid"; [ -d "$D" ] || D=""; fi; `
+      + `[ -n "$S" ] || S=$(find "$P" -maxdepth 4 -name "$rid.json" -path '*/workflows/*' 2>/dev/null | head -1); `
+      + `[ -n "$D" ] || D=$(find "$P" -maxdepth 5 -name "$rid" -type d -path '*/subagents/workflows/*' 2>/dev/null | head -1); `
+      + `mt(){ vs_v=$(stat -c %Y -- "$1" 2>/dev/null); [ "$vs_v" -ge 0 ] 2>/dev/null || vs_v=$(stat -f %m -- "$1" 2>/dev/null); [ "$vs_v" -ge 0 ] 2>/dev/null || return 1; printf '%s\\n' "$vs_v"; }; `   // r6759: each form on its own, digits or nothing (B-3972: an integer test, no «!» in a script the builder carries)
       + `echo "SNAPMT:$( [ -n "$S" ] && mt "$S" )"; `
       + `echo "JMT:$( [ -n "$D" ] && mt "$D/journal.jsonl" )"; `
       + `echo "AMT:$( [ -n "$D" ] && for f in "$D"/agent-*.jsonl; do [ -f "$f" ] && mt "$f"; done | sort -n | tail -1 )"; `
@@ -3734,17 +3736,17 @@ class HostManager {
       // turns a live run stalled or a dead one running (2026-09-26)
       + `echo "NOW:$(date +%s)"; `
       + `[ -n "$D" ] && ls -1 "$D" 2>/dev/null | sed 's/^/AG:/'; `
-      + `echo "NM:$( [ -n "$D" ] && ls -1 "$(dirname "$(dirname "$(dirname "$D")")")/workflows/scripts" 2>/dev/null | grep -F -- ${JSON.stringify('-' + runId + '.js')} | head -1 )"; `
+      + `echo "NM:$( [ -n "$D" ] && ls -1 "$(dirname "$(dirname "$(dirname "$D")")")/workflows/scripts" 2>/dev/null | grep -F -- "-$rid.js" | head -1 )"; `
       // dial run-cmd slices stdout at 1MB — keep the whole payload under it
       // (snapshot 700K + journal 250K + metas 40K + headers; a truncated journal
       // only degrades attempt labels — the metas carry them too — a truncated
       // snapshot 500s with a clear error)
-      + `echo ${JSON.stringify(M('SNAP'))}; [ -n "$S" ] && head -c 700000 "$S"; `
-      + `echo; echo ${JSON.stringify(M('JOURNAL'))}; [ -n "$D" ] && head -c 250000 "$D/journal.jsonl"; echo`
+      + `echo "__VSWF_\${nc}_SNAP__"; [ -n "$S" ] && head -c 700000 "$S"; `
+      + `echo; echo "__VSWF_\${nc}_JOURNAL__"; [ -n "$D" ] && head -c 250000 "$D/journal.jsonl"; echo`
       // each agent's meta.json (description = label, workflowPhase, model) as ONE
       // line `<file>\t<json>` — JSON's own newlines are whitespace, folded to spaces
-      + `; echo ${JSON.stringify(M('META'))}; [ -n "$D" ] && for f in "$D"/agent-*.meta.json; do [ -f "$f" ] && printf '%s\\t' "$(basename "$f")" && head -c 4000 "$f" | tr '\\n\\r' '  ' && echo; done | head -c 40000; echo`;
-    const out = await this._hostShell(h, script, { timeoutMs: 20000 });
+      + `; echo "__VSWF_\${nc}_META__"; [ -n "$D" ] && for f in "$D"/agent-*.meta.json; do [ -f "$f" ] && printf '%s\\t' "$(basename "$f")" && head -c 4000 "$f" | tr '\\n\\r' '  ' && echo; done | head -c 40000; echo`;
+    const out = await this._hostShell(h, RC.remoteCommand(script, [projDir, sidOk ? claudeSessionId : '', runId, nonce]), { timeoutMs: 20000 });   // B-3972: the one builder
     const [head, rest] = out.split(M('SNAP') + '\n');
     if (rest === undefined) throw new Error('workflow probe returned no payload');
     const [snapRaw, journalAndMeta] = rest.split('\n' + M('JOURNAL') + '\n');
