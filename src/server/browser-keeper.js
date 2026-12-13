@@ -6097,14 +6097,21 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  site (setPlaceGate below). → {armed, paired?, placed (true | false | null: no place held), ms, why?, placeWhy?} */
   async function readyFor(profileId, targetId, { ms = GH.BOUND_MS } = {}) {
     const t0 = now(), bound = ms, g = geo(), pid = String(profileId || ''), id = String(targetId || '');
+    // r11597 M1: THE PLAN (what the person set) decides, never the hold's live state — where the profile's place lists sites, a tab
+    // is placed only when the hold KNOWS it set: a hold absent, arming, lost, down or gone is NOT PLACED, answered at once
+    const listsPlan = placeListsSites(profile(pid)), fact = listsPlan && g && typeof g.factOf === 'function' ? g.factOf(pid) : null;
+    const notHolding = listsPlan && !(fact && fact.state === 'held') ? { placed: false, why: fact ? `the location hold is ${fact.state}` : 'no location hold stands for this profile' } : null;
     const [arm, place] = await Promise.all([
       paintWatch && typeof paintWatch.whenArmed === 'function' ? Promise.resolve(paintWatch.whenArmed(pid, id, { ms: bound })).catch((e) => ({ armed: false, why: `the watch did not answer (${String(e && e.message).slice(0, 80)})` })) : Promise.resolve({ armed: false, why: 'not watched' }),
-      g && typeof g.whenPlaced === 'function' ? Promise.resolve(g.whenPlaced(pid, id, { ms: bound })).catch((e) => ({ placed: false, why: `the hold did not answer (${String(e && e.message).slice(0, 80)})` })) : Promise.resolve({ placed: null, why: 'no place held' }),
+      notHolding ? Promise.resolve(notHolding) : g && typeof g.whenPlaced === 'function' ? Promise.resolve(g.whenPlaced(pid, id, { ms: bound })).catch((e) => ({ placed: false, why: `the hold did not answer (${String(e && e.message).slice(0, 80)})` })) : Promise.resolve({ placed: null, why: 'no place held' }),
     ]);
+    if (listsPlan && place && place.placed !== true) { place.placed = false; place.why = place.why || 'not placed'; }   // r11597 M1: never «null» where the plan lists sites
     return { armed: !!(arm && arm.armed), ...(arm && arm.armed && arm.paired != null ? { paired: !!arm.paired } : {}), placed: place ? place.placed : null, ms: now() - t0, ...(arm && !arm.armed ? { why: arm.why } : {}), ...(place && place.placed === false ? { placeWhy: place.why } : {}) };
   }
   /** B-f1b5: does this profile's planned place list ANY site (the place given to listed sites — a tab without it is refused there)? */
   const placeListsSites = (p) => { const plan = p ? geoPlanFor(p) : null; return !!(plan && plan.kind === 'place' && Array.isArray(plan.sites) && plan.sites.length); };
+  /** r11597 M1: is `url`'s exact origin one of the sites the profile's PLAN gives the place to (what the person set — never the hold's state)? */
+  const planListsUrl = (p, url) => { if (!placeListsSites(p)) return false; let o = ''; try { o = new URL(String(url || '')).origin; } catch { return false; } return geoPlanFor(p).sites.includes(o); };
   function openOwnTabMarked(p, holderKey, o = {}) { return keeperMakes(p && p.id, () => openOwnTab(p, holderKey, o)); } // every caller outside the body goes through the mark
   async function openOwnTab(p, holderKey, { url = '', ns = null, opts = {}, pin = [], fallback = true, json = false, timeout = 30000, _again = false, birth = '' } = {}) {
     const rec = p ? reg.browsers[p.id] : null;
@@ -6217,7 +6224,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
           // tab inside the bound, the tab is NOT sent to its address: the empty tab is closed and the agent refused by name
           // (place_not_set). The arm's rule stands (not armed ⇒ sent and said, above). A place with no listed site reads «denied» for
           // every site: sent and said, as before.
-          if (ready.placed === false && placeListsSites(p)) {
+          if (ready.placed !== true && placeListsSites(p)) {   // r11597 M1: only a place KNOWN set is sent
             let site = null; try { site = new URL(String(url)).origin; } catch { site = null; }
             try { await VP().closeTarget(rec.cdpUrl, id); } catch (e) { log.warn?.(`[browser] ${holderKey} on ${p.id}: the empty tab ${id.slice(0, 8)} could not be closed — ${e && e.message} (the hold closes a tab without its place itself)`); }
             log.log?.(`[browser] ${holderKey} on ${p.id}: its new tab was not sent to ${site || 'its address'} — its planned place was not set (${ready.placeWhy || 'not placed'}, after ${ready.ms} ms); the empty tab closed, the agent told place_not_set`);
@@ -7338,8 +7345,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // the address is sent on the tab's own page socket (as the keeper's door sends it); a tab not placed is closed by its handle.
   if (mediator && typeof mediator.setPlaceGate === 'function') mediator.setPlaceGate({
     documentTypes: GH.DOCUMENT_TYPES,
-    listsSites: (pid) => { const g = geoHoldOwn; return !!(g && typeof g.listsSites === 'function' && g.listsSites(pid)); },
-    listed: (pid, url) => { const g = geoHoldOwn; return !!(g && typeof g.listed === 'function' && g.listed(pid, url)); },
+    listsSites: (pid) => placeListsSites(profile(String(pid || ''))),   // r11597 M1: armed by WHAT THE PERSON SET (the plan), never the hold's live state
+    listed: (pid, url) => planListsUrl(profile(String(pid || '')), url),
     placedNow: (pid, tid) => { const g = geoHoldOwn; return !!(g && typeof g.placedNow === 'function' && g.placedNow(pid, tid)); },
     readyFor: (pid, tid) => readyFor(pid, tid),
     navigate: async (pid, tid, url) => { const rec = reg.browsers[String(pid || '')]; if (!rec || !rec.cdpUrl) return { ok: false, error: 'the browser answered no CDP url' }; return VP().navigateTarget(rec.cdpUrl, tid, url); },
