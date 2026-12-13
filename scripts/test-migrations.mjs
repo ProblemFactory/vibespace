@@ -5011,6 +5011,14 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
 {
   const ID = '2026-12-folder-set-keys';
   const runOnly = (mm, r) => runMigrations({ ledgerPath: path.join(r, 'data', 'migrations.json'), migrations: mm.MIGRATIONS.filter((x) => x.id === ID), log: () => { }, warn: () => { } });
+  // (the rename U2's rows commit, r11586: the fast tier's 10 s — a STEPPED run is awaited at its own end (the runner's onLate), never a
+  // fixed sleep; its row, `started`, is returned as runOnly returns it)
+  const stepEnd = async (mm, r, what) => {
+    let ended = null; const rows = runMigrations({ ledgerPath: path.join(r, 'data', 'migrations.json'), migrations: mm.MIGRATIONS.filter((x) => x.id === ID), log: () => { }, warn: () => { }, onLate: (rec) => { ended = rec || {}; } });
+    const row = rows.find((x) => x.id === ID);
+    if (row && row.status === 'started') await untilFact(() => ended !== null, what);
+    return row;
+  };
   const mkRoot = (tag) => { const r = path.join(tmp, 'fsk-' + tag); fs.mkdirSync(path.join(r, 'data'), { recursive: true }); return r; };
   const OLD = ['host-ab12::Mac: /work/x', 'host-ab12::/already', '/local/p', 'host-dial-pi::Pi box: ~/code', '/a::b: /c'];
   const NEW = ['host-ab12::/work/x', 'host-ab12::/already', '/local/p', 'host-dial-pi::~/code', '/a::b: /c'];
@@ -5107,8 +5115,7 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
     const rH = mkRoot('hub-held'); fs.writeFileSync(usOf(rH), '{"archivedFolders": ["host-ab12::Mac: /w"');
     const PH = MUP.load('src/routes/persistence.js', PSRC, 'f6-held', { same: true });
     PH.setup({ dataDir: path.join(rH, 'data'), wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null });
-    const rhRes = runOnly(create({ rootDir: rH, homeDir: scratchHomeDir, serverNotice: () => { }, userState: { rekeyFolderSets: () => PH.router.rekeyFolderSets() } }), rH).find((x) => x.id === ID);
-    await new Promise((res2) => setTimeout(res2, 300));
+    const rhRes = await stepEnd(create({ rootDir: rH, homeDir: scratchHomeDir, serverNotice: () => { }, userState: { rekeyFolderSets: () => PH.router.rekeyFolderSets() } }), rH, 'the move\'s stepped run over a held store');
     ok(!(ledgerOf(rH).applied || {})[ID] && rhRes && rhRes.status !== 'ran', 'F6: the hub\'s road over a HELD user state is rejected by name — nothing recorded (the next start runs it again)', { rhRes, led: ledgerOf(rH) });
     // F6: a LANDING REFUSED — the run rejects, nothing recorded; a copy that resolves before the landing is RED
     const AFTER = "    userStateHold.after((ok) => (ok ? resolve({ keys: keys.length, moved }) : reject(";
@@ -5116,8 +5123,7 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
     const landing = async (P, tag) => {
       const r = mkRoot('land-' + tag); writeUs(r, ['host-ab12::Mac: /w']);   // an old key on disk: the start's READ turns it and hands its own rewrite to the writer
       P.setup({ dataDir: path.join(r, 'data'), wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null });
-      runOnly(create({ rootDir: r, homeDir: scratchHomeDir, serverNotice: () => { }, userState: { rekeyFolderSets: () => P.router.rekeyFolderSets() } }), r);
-      await new Promise((res2) => setTimeout(res2, 300));
+      await stepEnd(create({ rootDir: r, homeDir: scratchHomeDir, serverNotice: () => { }, userState: { rekeyFolderSets: () => P.router.rekeyFolderSets() } }), r, 'the move\'s stepped run (landing ' + tag + ')');
       return !!(ledgerOf(r).applied || {})[ID];
     };
     const refused = await landing(MUP.load('src/routes/persistence.js', anchored(PSRC, AFTER, "    ((cb) => cb(false))((ok) => (ok ? resolve({ keys: keys.length, moved }) : reject(", 'the landing refused'), 'f6-refused'), 'refused');
@@ -5152,8 +5158,7 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
       known = true;   // the machines list is built
       let turned = 0;
       if (mode === 'turn') turned = typeof P.router.turnFolderSetsByNames === 'function' ? P.router.turnFolderSetsByNames() : 0;
-      else await fetch(base, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ starredSessions: ['claude:s9'] }) });   // a later write
-      await new Promise((res2) => setTimeout(res2, 100));
+      else await fetch(base, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ starredSessions: ['claude:s9'] }) });   // a later write (answered after its landing)
       const shown = ((await (await fetch(base)).json()).archivedFolders || []).slice(), file = readUs(r);
       await fetch(base + '/batches', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batches: [{ batch: 'oldpage:1', age: 0, ops: [{ key: 'archivedFolders', item: 'host-s::dev/box: /y', value: false }] }] }) });
       const afterOp = readUs(r).archivedFolders.slice();
@@ -5190,7 +5195,7 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
       known = true;   // the held machines list reads, long after the start
       const n = P.router.turnFolderSetsByNames({ atStart: false });
       const atCall = readUs(r).archivedFolders.slice();
-      await new Promise((res2) => setTimeout(res2, 300));
+      await untilFact(() => readUs(r).archivedFolders[0] === 'host-s::/x', 'the late turn\'s landing by the store writer');
       const after = readUs(r);
       return { n, atCall, landed: after.archivedFolders, fact: (after.stateFacts || {})[slotS('host-s::/x')] === tF };
     };
