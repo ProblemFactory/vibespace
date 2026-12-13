@@ -849,7 +849,9 @@ class UsageEstimator {
   learnNow(identityKey) {
     const f = this._folds && this._folds.get(identityKey); if (f) this._foldEnd(f, false);
     const at = Date.now(), lines = this.lines(identityKey), rates = learnRates(lines, { priors: this.priorsFor(identityKey), costFn: this._costFn(this.accountIdsFor(identityKey, [], lines)) });
-    this._rateCache.set(identityKey, { rates, at }); this._ratesLanded(identityKey); this._persistRates(identityKey, rates, lines.length);
+    this._rateCache.set(identityKey, { rates, at }); this._ratesLanded(identityKey);
+    const unread = this._persistRates(identityKey, rates, lines.length);
+    if (unread && unread.notRead) throw unread;   // B-6604 follow (主开发 r11852 F1): the boot's relearn never records itself done with nothing written — a persist whose read of the rates file did not land is a throw here (not read, its code): the pass is not recorded and runs again at the next start
     return rates;
   }
   /** ONE FOLD AN IDENTITY, ONE BUDGET A TURN: a fold costs its pairs RELEARN_CHUNK_LINES at a time, drawn from the loop turn's
@@ -997,12 +999,12 @@ class UsageEstimator {
   // ── NOT READ IS NEVER EMPTY (row B-6604, 主开发 r11680 / r11681, lane hub-loop-stalls) ──
   // A read of an anchors file or of the rates file that failed for a cause other than «no such file» THROWS a not-read error and
   // keeps a mark (its code, the file's signature at the failure, the next try's time — 5 s doubling to 5 min, the fold backoff's
-  // own numbers): inside that window every ask of the file costs its one stat and no read, whoever asks; a signature that moved
-  // reads again at once. Nothing enters the cache, nothing lands, nothing is written; the last rates stay, marked stale. Said
+  // own numbers): inside that window every ask of the file costs its one stat and no read, whoever asks (no stat either where the
+  // STAT failed — no signature to move: _stat, r11852 F3); a signature that moved reads again at once. Nothing enters the cache, nothing lands, nothing is written; the last rates stay, marked stale. Said
   // ONCE a process a file: the identity's key (the rates file by that name), the code beside it — never a label, never a path.
   _notRead(identityKey, fp, e, sig) {
     if (!this._notReadMarks) this._notReadMarks = new Map();
-    const was = this._notReadMarks.get(fp), n = (was ? was.n : 0) + 1, wait = Math.min(FOLD_RETRY_MAX_MS, FOLD_RETRY_MS * 2 ** (n - 1)), code = String((e && e.code) || 'error').slice(0, 40);
+    const was = this._notReadMarks.get(fp), n = was && was.fresh ? was.n : (was ? was.n : 0) + 1, wait = Math.min(FOLD_RETRY_MAX_MS, FOLD_RETRY_MS * 2 ** (n - 1)), code = String((e && e.code) || 'error').slice(0, 40);
     this._notReadMarks.set(fp, { code, sig, retryAt: Date.now() + wait, n });
     this.notReadN = (this.notReadN || 0) + 1;
     if (identityKey) { const c = this._rateCache.get(identityKey); if (c) c.stale = true; }   // the last rates stay, marked stale
@@ -1011,7 +1013,7 @@ class UsageEstimator {
     throw notReadError(code);
   }
   /** The not-read mark of `fp` while its window stands and its signature is `sig` → the mark | null (read it). */
-  _notReadHeld(fp, sig) { const m = this._notReadMarks && this._notReadMarks.get(fp); return m && m.sig === sig && Date.now() < m.retryAt ? m : null; }
+  _notReadHeld(fp, sig) { const m = this._notReadMarks && this._notReadMarks.get(fp); return m && !m.fresh && m.sig === sig && Date.now() < m.retryAt ? m : null; }   // a `fresh` mark (a failed stat's, opened by _stat) is not held yet: its reader says it (_notRead)
   /** B-6604: the rates file for the seed or a persist → its bytes | null («no such file»); any other failure throws not read. */
   _readRates(fp) {
     if (this._view && this._view.failed && this._view.failed.has(fp)) {   // its view's read failed: not read — no stat, no read on the loop for it
@@ -1033,7 +1035,23 @@ class UsageEstimator {
   // either has no entry or cannot prove an append) — and rates.json while it is unread; withView(view, fn) serves those reads
   // from it while fn runs. Without a view, and for any other file, every read is the file's, as before. A byte a view does
   // not hold is read from the file and COUNTED (viewMisses): the sweep's legs hold it at 0.
-  _stat(fp) { const v = this._view && this._view.files.get(fp); if (v) { if (!v.st) throw Object.assign(new Error(`ENOENT: no such file (the view): ${fp}`), { code: 'ENOENT' }); return v.st; } return RR.stat(fp); }
+  _stat(fp) {
+    const v = this._view && this._view.files.get(fp); if (v) { if (!v.st) throw Object.assign(new Error(`ENOENT: no such file (the view): ${fp}`), { code: 'ENOENT' }); return v.st; }
+    // B-6604 follow (主开发 r11852 F3): WHERE THE STAT ITSELF FAILED THERE IS NO SIGNATURE TO MOVE — a failed stat (not «no such
+    // file») opens its window HERE, whoever asked; inside it the synchronous road does not stat either (one touch a window, whoever
+    // asks: the seed, a persist, the lines, the meta, the fold's open and backoff) — it answers as that stat did. The reader that
+    // meets it says it and marks the rates stale (_notRead takes the mark over, its window unchanged: `fresh`). A mark of a failed
+    // READ (its stat answered) keeps its one stat: a moved signature still reads at once
+    const m = this._notReadMarks && this._notReadMarks.get(fp); if (m && m.sig.startsWith('error:') && Date.now() < m.retryAt) throw notReadError(m.code);
+    try { return RR.stat(fp); } catch (e) {
+      if (!(e && e.code === 'ENOENT')) {
+        if (!this._notReadMarks) this._notReadMarks = new Map();
+        const n = (m ? m.n : 0) + 1, code = String((e && e.code) || 'error').slice(0, 40);
+        this._notReadMarks.set(fp, { code, sig: `error:${code}`, retryAt: Date.now() + Math.min(FOLD_RETRY_MAX_MS, FOLD_RETRY_MS * 2 ** (n - 1)), n, fresh: true });
+      }
+      throw e;
+    }
+  }
   _readAll(fp) {
     const v = this._view && this._view.files.get(fp);
     if (v) { if (!v.st) throw Object.assign(new Error(`ENOENT: no such file (the view): ${fp}`), { code: 'ENOENT' }); if (v.whole) return v.whole; this.viewMisses = (this.viewMisses || 0) + 1; }
@@ -1290,7 +1308,20 @@ class UsageEstimator {
       if (p && typeof p.then === 'function') p.then((r) => { land(r); release(); }, () => { land(null); release(); }); else { land(p); release(); } // r4: land first, release after (no gap between the hold and the verdict)
     };
     let small = true; try { small = !(uh && typeof uh._evCountUpTo === 'function') || uh._evCountUpTo(Infinity) <= (opts.syncMaxRows ?? 50000); } catch { small = true; }
-    if (small) { const groups = []; for (const f of files) { const g = groupOf(f); if (g) groups.push(g); } finish(groups, () => { }); return; }
+    // a throw in a file step (an anchor file not read — B-6604 — or the epoch's own read) ENDS this priming: master's road for this
+    // epoch, said once an epoch, naming the step (A5 / B r3) — the small path's and the stepped path's one answer (r11852 F2: the small
+    // path left its prime pending for good, every later ask of the epoch returning early, nothing said)
+    const stopped = (e, where) => {
+      const why = String((e && e.message) || e || 'unknown').slice(0, 160);
+      try { opts.say(`[usage] the first cost sweep stopped (${where} threw: ${why}) — the costs of this price table / ledger are walked interval by interval, as before the sweep existed`); } catch { }
+      try { global.__vsEvent?.('usage-prime-failed', where); } catch { }
+      land({ abandoned: true, failed: why });
+    };
+    if (small) {
+      const groups = []; let k = 0;
+      try { while (k < files.length) { const g = groupOf(files[k++]); if (g) groups.push(g); } } catch (e) { stopped(e, `reading anchor file ${k} of ${files.length}`); return; }
+      finish(groups, () => { }); return;
+    }
     // THE FIRST ASK HOLDS ONLY (B3): ITS OWN hold (every reader answers «still learning» — A2; r4: a prime's hold is its own), then one
     // identity's file a step, then the stepped prime (holding its own too); a watchdog per window: slow ⇒ said, it goes on; no step
     // in a whole window ⇒ dropped, the epoch unlearned (the next ask primes again, stepped)
@@ -1322,10 +1353,7 @@ class UsageEstimator {
         finish(groups, release);
       } catch (e) { // A5 / B r3: a throw in a file step (an anchor file, the epoch's own read) ends this priming — master's road, said once an epoch, naming the step
         clearTimeout(bound);
-        const why = String((e && e.message) || e || 'unknown').slice(0, 160), where = k > 0 ? `reading anchor file ${k} of ${files.length}` : "the memo epoch's read";
-        try { sayP(`[usage] the first cost sweep stopped (${where} threw: ${why}) — the costs of this price table / ledger are walked interval by interval, as before the sweep existed`); } catch { }
-        try { global.__vsEvent?.('usage-prime-failed', where); } catch { }
-        land({ abandoned: true, failed: why }); release();
+        stopped(e, k > 0 ? `reading anchor file ${k} of ${files.length}` : "the memo epoch's read"); release();
       }
     };
     try { next(step); } catch { clearTimeout(bound); land(null); release(); }
@@ -1372,7 +1400,7 @@ class UsageEstimator {
     try {
       const fp = path.join(this.dir, 'rates.json');
       if (!this._ratesAll) {
-        let buf = null; try { buf = this._readRates(fp); } catch (e) { if (e && e.notRead) return; throw e; }   // B-6604 (主开发 r11681): A FILE IS NEVER WRITTEN BEFORE ITS OWN READ HAS LANDED — the landed rates stay in memory, the next landing reads again
+        let buf = null; try { buf = this._readRates(fp); } catch (e) { if (e && e.notRead) return e; throw e; }   // B-6604 (主开发 r11681): A FILE IS NEVER WRITTEN BEFORE ITS OWN READ HAS LANDED — the landed rates stay in memory, the next landing reads again; the not-read is handed back (learnNow throws it: r11852 F1)
         let all = {}; if (buf) { try { all = JSON.parse(buf.toString('utf-8')) || {}; } catch { all = {}; } }   // read and does not parse: read as empty, as today (a damaged file, not a failed read)
         this._ratesAll = all; fs.mkdirSync(this.dir, { recursive: true });
       }

@@ -1144,6 +1144,13 @@ try {
 const fs = require('fs'); const path = require('path');
 const point = process.env.KILL_POINT, BF = process.env.BACKFILL_MOD;
 if (BF) { const Module = require('module'); const orig = Module._resolveFilename; Module._resolveFilename = function (req, parent, ...r) { if (/ledger-slot-backfill\\.js$/.test(req)) return BF; return orig.call(this, req, parent, ...r); }; }
+// B-6604 follow (主开发 r11852 F1, lane hub-loop-stalls, leg (F) below): an estimator copy by its path (the red), and a stand-in
+// failure of the ESTIMATOR's own stat of rates.json (RATES_STAT_FAIL = its code) — the backfill's archive read of that file
+// (a whole read, no stat) lands as ever
+const EM = process.env.ESTIMATOR_MOD;
+if (EM) { const Module = require('module'); const orig = Module._resolveFilename; Module._resolveFilename = function (req, parent, ...r) { if (/usage-estimator\\.js$/.test(req)) return EM; return orig.call(this, req, parent, ...r); }; }
+let ratesStatMet = 0;
+if (process.env.RATES_STAT_FAIL) { const RRm = require(${JSON.stringify(path.join(REPO_ROOT, 'src/run-reads.js'))}); const st0 = RRm.stat; RRm.stat = function (p, ...a) { if (path.basename(String(p)) === 'rates.json' && path.basename(path.dirname(String(p))) === 'usage-anchors') { ratesStatMet++; throw Object.assign(new Error(process.env.RATES_STAT_FAIL + ': a stand-in failure'), { code: process.env.RATES_STAT_FAIL }); } return st0.call(this, p, ...a); }; }
 const origRename = fs.renameSync;
 fs.renameSync = function (a, b) {
   const base = path.basename(String(b));
@@ -1175,7 +1182,7 @@ led.applied = led.applied || {}; for (const m of mm.MIGRATIONS) if (m.id !== ID)
 fs.writeFileSync(path.join(d, 'migrations.json'), JSON.stringify(led));
 if (!fs.existsSync(path.join(d, 'grants.json'))) fs.writeFileSync(path.join(d, 'grants.json'), JSON.stringify({ v: 1, rows: [] }), { mode: 0o600 });   // lane grants-unify: the store an instance whose ledger names 2026-10-grants-unify holds
 const res = mm.runLocalMigrations(); const me = res.find((r) => r.id === ID);
-console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && me.report, notices }));
+console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && me.report, error: me && me.error, ratesStatMet, notices }));
 `);
     fs.mkdirSync(path.join(tmp, 'home-empty', '.claude'), { recursive: true });
     const inst = (name) => { const r = path.join(tmp, name); fs.rmSync(r, { recursive: true, force: true }); fs.cpSync(PRISTINE, r, { recursive: true }); fs.mkdirSync(path.join(r, 'home', '.claude', 'projects'), { recursive: true }); return r; };
@@ -1235,6 +1242,28 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
       const pc = path.join(tmp, 'ledger-slot-backfill-norecover.js'); fs.writeFileSync(pc, txt.replace(a, 'if (false && nothingNow && lc && lc.total'));
       const rc = inst('inst-ls-ctl-ledger'); runChild(rc, 'ledger', { BACKFILL_MOD: pc }); const rec = runChild(rc, 'none', { BACKFILL_MOD: pc });
       ok(gateOf(rec.res) && rec.res.report.rekeyed === 0 && rec.res.notices.length === 0, 'NEGATIVE CONTROL (no recovery from the marker): the same kill leaves the repair recorded as 0 re-keyed and nobody told', rec.res?.report);
+    }
+    // (F) B-6604 follow (主开发 r11852 F1, lane hub-loop-stalls): THE BOOT'S RELEARN NEVER RECORDS ITSELF DONE WITH NOTHING WRITTEN.
+    //     The estimator's own read of rates.json fails (a stand-in EIO at its stat; the backfill's archive read of the file lands):
+    //     learnNow throws «not read», the pass is not recorded and nothing is written; a second start with the file readable
+    //     re-learns, writes and records. RED: the estimator whose persist returns in silence — the pass recorded done over the
+    //     old entries (its scene read first: the stand-in met)
+    {
+      const ratesOf = (root) => fs.readFileSync(path.join(root, 'data', 'usage-anchors', 'rates.json'), 'utf-8');
+      const appliedOf = (root) => { try { return !!JSON.parse(fs.readFileSync(path.join(root, 'data', 'migrations.json'), 'utf-8')).applied[ID]; } catch { return false; } };
+      const r = inst('inst-ls-rates-unread'), before = ratesOf(r);
+      const f1 = runChild(r, 'none', { RATES_STAT_FAIL: 'EIO' });
+      ok(gateOf(f1.res) && f1.res.ratesStatMet >= 1 && f1.res.status === 'failed' && verdictOf(/not read \(EIO\)/.test(String(f1.res.error))) && !appliedOf(r) && ratesOf(r) === before,
+        `(F) the estimator's read of rates.json failed (EIO, met ${f1.res && f1.res.ratesStatMet}): the pass FAILED by «not read» and is not recorded; the file is as it was`, { res: f1.res, err: f1.err });
+      const f2 = runChild(r, 'none'); let rates = {}; try { rates = JSON.parse(ratesOf(r)); } catch { rates = {}; }
+      ok(gateOf(f2.res) && f2.res.status === 'ran' && gateOf(f2.res.report) && f2.res.report.relearned === 2 && appliedOf(r) && gateOf(rates['acct:sub-a']) && !rates['acct:sub-a'].stale && JSON.stringify(rates['acct:sub-a'].buckets) === JSON.stringify(refRates['acct:sub-a'].buckets) && rates['acct:untouched']?.keep === true,
+        '(F) …a second start with the file readable: re-learned (2), written (the uninterrupted run\'s rates, the untouched entry kept), recorded', { res: f2.res, err: f2.err });
+      const EST_SRC = fs.readFileSync(path.join(REPO_ROOT, 'src/usage-estimator.js'), 'utf-8');
+      const silent = mutantCopies('migrations-relearn-unread', REPO_ROOT).write('src/usage-estimator.js', anchored(EST_SRC, '    if (unread && unread.notRead) throw unread;', '    if (false) throw unread;', 'r11852 F1 a persist that did not land'), 'persist-silent');
+      const rc = inst('inst-ls-rates-unread-red'), beforeRed = ratesOf(rc);
+      const red = runChild(rc, 'none', { RATES_STAT_FAIL: 'EIO', ESTIMATOR_MOD: silent });
+      ok(gateOf(red.res) && red.res.ratesStatMet >= 1 && red.res.status === 'ran' && appliedOf(rc) && ratesOf(rc) === beforeRed,
+        `RED (F1 undone: the persist returns in silence) — its scene read first (the estimator's read of rates.json failed, met ${red.res && red.res.ratesStatMet}): the pass RECORDED DONE over the old entries, nothing written`, { res: red.res, err: red.err });
     }
     // (E) quota r3: a TORN archive tail (ENOSPC / a short write: a fragment with no newline) swallowed the first line of
     //     the next append — one archived original left the ledger with no readable archive record
