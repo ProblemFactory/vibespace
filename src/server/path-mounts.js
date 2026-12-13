@@ -49,6 +49,7 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
     if (!t.rec?.pathPublic && !requestAuthed(req)) return res.status(401).json({ error: 'this service requires a VibeSpace login (the mount is not public)' });
     if (!t.localPort) return res.status(502).json({ error: `/svc/${p.name} is mounted but its forward is not active (machine offline?)` });
     const headers = { ...req.headers };
+    require('../signin-table.js').dropSignIn(headers);   // B-9d93 U1 (主开发 r11743): the hub's own sign-in never rides to the service (read above)
     delete headers['content-length']; // stream re-chunks
     headers.host = `127.0.0.1:${t.localPort}`;
     headers['x-forwarded-prefix'] = `/svc/${p.name}`;
@@ -77,7 +78,7 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
     if (!t.localPort) { socket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n'); socket.destroy(); return; }
     const up = net.connect(t.localPort, '127.0.0.1', () => {
       const lines = [`GET ${p.rest} HTTP/1.1`];
-      for (const [k, v] of Object.entries(req.headers)) {
+      for (const [k, v] of Object.entries(require('../signin-table.js').dropSignIn({ ...req.headers }))) {   // B-9d93 U1: its socket too
         if (k === 'host') { lines.push(`host: 127.0.0.1:${t.localPort}`); continue; }
         for (const vv of Array.isArray(v) ? v : [v]) lines.push(`${k}: ${vv}`);
       }

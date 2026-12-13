@@ -326,6 +326,10 @@ function create({ dataDir = null, reach = () => null, fresh = null, settleMs = S
     return function tailnetEmbedded(req, res, next) {
       const u = String(req.url || '');
       if (!u.startsWith(prefix)) return unblocker(req, res, next);
+      // B-9d93 U1 (主开发 r11743): THE HUB's OWN SIGN-IN NEVER RIDES OUT — the auth layer has read it (it runs before this mount); the
+      // package copies every request header to the other site (and its cookie-copy parameter copies every cookie it is sent), so the
+      // hub's own cookie leaves the request HERE, before the package is handed it
+      require('../signin-table.js').dropSignIn(req.headers);
       const target = u.slice(prefix.length);
       const go = () => unblocker(req, res, (err) => {
         if (!err) return next();
@@ -338,7 +342,11 @@ function create({ dataDir = null, reach = () => null, fresh = null, settleMs = S
       return undefined;
     };
   }
-  return { ensure, boot, sync, synced: () => syncing, close, launch, missFor, connect, agents: () => ({ httpAgent: mkAgent(false, connect), httpsAgent: mkAgent(true, connect) }), embedded: embeddedOf, pacText: () => pacText(reachNow()), settled: reachSettled, port, reach: reachNow, url: () => (px && TR.pacPath(token) ? `http://127.0.0.1:${px.port()}${TR.pacPath(token)}` : null) };
+  /** B-9d93 U1: the proxy's SOCKET upgrade — the same cut before the package's onUpgrade (the dispatcher has judged the sign-in) */
+  function upgradeOf(unblocker) {
+    return function tailnetUpgrade(req, socket, head) { require('../signin-table.js').dropSignIn(req.headers); return unblocker.onUpgrade(req, socket, head); };
+  }
+  return { ensure, boot, sync, synced: () => syncing, close, launch, missFor, connect, agents: () => ({ httpAgent: mkAgent(false, connect), httpsAgent: mkAgent(true, connect) }), embedded: embeddedOf, upgrade: upgradeOf, pacText: () => pacText(reachNow()), settled: reachSettled, port, reach: reachNow, url: () => (px && TR.pacPath(token) ? `http://127.0.0.1:${px.port()}${TR.pacPath(token)}` : null) };
 }
 
 // ── THE SHARED DOOR (one per hub) ──
@@ -367,7 +375,8 @@ function agents() {
   return { httpAgent: mk(false), httpsAgent: mk(true) };
 }
 const embedded = (unblocker, opts) => { const mw = (req, res, next) => instance().embedded(unblocker, opts)(req, res, next); return mw; };
+const upgrade = (unblocker) => (req, socket, head) => instance().upgrade(unblocker)(req, socket, head);   // B-9d93 U1: the proxy's socket, its sign-in cut
 const launch = (o) => instance().launch(o);
 const missFor = (url, o) => instance().missFor(url, o);
 
-module.exports = { create, configure, follow, instance, roadChanged, agents, embedded, launch, missFor, STATE_FILE, LAUNCH_WHY, SAY_WINDOW_MS, SETTLE_MS, HUNG_KEEP_MS, agentOptions, plainDetail };
+module.exports = { create, configure, follow, instance, roadChanged, agents, embedded, upgrade, launch, missFor, STATE_FILE, LAUNCH_WHY, SAY_WINDOW_MS, SETTLE_MS, HUNG_KEEP_MS, agentOptions, plainDetail };

@@ -2,7 +2,9 @@
 // Path mounts (2.358.0): /svc/<name>/ reverse proxy — REAL http round trips
 // against a live target: prefix strip, X-Forwarded-Prefix, Location rewrite,
 // honest 404/502, no-trailing-slash canonical redirect, ws upgrade splice.
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
@@ -111,5 +113,37 @@ ok(gateOf(/101 Switching Protocols/.test(wsResp)) && verdictOf(wsResp.includes('
 }
 
 target.close(); srv.close();
+// ── B-9d93 U1 (主开发 r11743): THE HUB's OWN SIGN-IN NEVER RIDES TO THE SERVICE — what /svc forwards (HTTP and its socket) carries
+// the service's own cookies and never the hub's sign-in; the mount's own auth still reads it (the cut is AFTER the read) ──
+{
+  const TOK = 'vs_token=' + 'a'.repeat(64);
+  const seen = [];
+  const rec = http.createServer((req, res) => { seen.push({ path: req.url, cookie: req.headers.cookie || null }); res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok'); });
+  rec.on('upgrade', (req, socket) => { seen.push({ path: req.url, cookie: req.headers.cookie || null, ws: true }); socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n'); socket.end(); });
+  await new Promise((r) => rec.listen(0, '127.0.0.1', r));
+  const world = async (PM) => {
+    let authSaw = '';
+    const reg = { home: { pathMount: 'home', localPort: rec.address().port } };
+    const pmx = PM.create({ getPortForwards: () => ({ pathMountTarget: (n) => (reg[n] ? { localPort: reg[n].localPort, rec: reg[n] } : null) }), requestAuthed: (req) => { authSaw = String(req.headers.cookie || ''); return authSaw.includes(TOK); } });
+    const a = express(); a.use('/svc', pmx.handler);
+    const s = http.createServer(a); s.on('upgrade', (req, socket, head) => pmx.handleUpgrade(req, socket, head));
+    await new Promise((r) => s.listen(0, '127.0.0.1', r));
+    const pt = s.address().port;
+    seen.length = 0;
+    const h = await fetch(`http://127.0.0.1:${pt}/svc/home/x`, { headers: { cookie: `${TOK}; site=1; other=2` } });
+    await new Promise((resolve) => { const c = net.connect(pt, '127.0.0.1', () => c.write(`GET /svc/home/ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nCookie: ${TOK}; site=1\r\n\r\n`)); const t = setTimeout(() => { c.destroy(); resolve(); }, 2000); c.on('close', () => { clearTimeout(t); resolve(); }); c.on('error', () => { clearTimeout(t); resolve(); }); c.resume(); });
+    await new Promise((r) => s.close(r));
+    return { status: h.status, authSaw, http: seen.find((x) => !x.ws) || null, ws: seen.find((x) => x.ws) || null };
+  };
+  const g = await world(require(REPO + '/src/server/path-mounts.js'));
+  ok(g.status === 200 && g.authSaw.includes(TOK) && !!g.http && g.http.cookie === 'site=1; other=2', 'B-9d93 U1: /svc forwards the service\'s own cookies and NOT the hub\'s sign-in — and the private mount\'s own auth read it first', { status: g.status, sent: g.http && g.http.cookie });
+  ok(!!g.ws && g.ws.cookie === 'site=1', 'B-9d93 U1: /svc\'s SOCKET forwards the service\'s own cookie and NOT the hub\'s sign-in', { sent: g.ws && g.ws.cookie });
+  const MUTU = mutantCopies('path-mounts-u1', REPO);
+  const SRCP = fs.readFileSync(REPO + '/src/server/path-mounts.js', 'utf8');
+  const red = await world(MUTU.load('src/server/path-mounts.js', anchored(anchored(SRCP, "    require('../signin-table.js').dropSignIn(headers);   // B-9d93 U1 (主开发 r11743): the hub's own sign-in never rides to the service (read above)\n", '', 'the HTTP cut'), "Object.entries(require('../signin-table.js').dropSignIn({ ...req.headers }))", 'Object.entries(req.headers)', 'the socket cut'), 'no-cut'));
+  ok(!!red.http && !!red.ws && red.http.cookie.includes(TOK) && red.ws.cookie.includes(TOK), 'RED CONTROL (the release\'s /svc, in a copy): the hub\'s sign-in rides to the service on both roads', { http: red.http && red.http.cookie, ws: red.ws && red.ws.cookie });
+  await new Promise((r) => rec.close(r));
+}
+
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

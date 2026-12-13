@@ -140,6 +140,20 @@ const heldJson = (held, lang, w) => ({ error: 'signin-held', reason: held.kind |
 const loginCookie = (token, maxAgeS, headers = {}) => `${TOKEN_COOKIE}=${token}; HttpOnly; Path=/; Max-Age=${maxAgeS}; SameSite=Lax;${headers['x-forwarded-proto'] === 'https' ? ' Secure;' : ''}`;
 const CLEAR_COOKIE = `${TOKEN_COOKIE}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax`;
 /** the login token a Cookie header carries, or null */
+/** B-9d93 U1 (主开发 r11743): THE HUB's OWN SIGN-IN NEVER LEAVES THE HUB. A request the hub FORWARDS for a page (the embedded browser's
+ *  proxy and its socket, a /svc mount and its socket) goes out WITHOUT this hub's sign-in cookie — cut after the auth layer has read
+ *  it, before the forwarder is handed the request. Only the hub's own cookie goes (by its exact name, TOKEN_COOKIE): a site's or a
+ *  service's own cookies travel as the browser sent them, in their order. → the Cookie header without it ('' when nothing is left) */
+function withoutSignIn(cookieHeader) {
+  return String(cookieHeader || '').split(';').map((p) => p.trim()).filter((p) => p && p.split('=')[0].trim() !== TOKEN_COOKIE).join('; ');
+}
+/** cut the sign-in from a request's own headers, in place (a header left empty is removed) → the headers */
+function dropSignIn(headers) {
+  if (!headers || headers.cookie == null) return headers;
+  const rest = withoutSignIn(Array.isArray(headers.cookie) ? headers.cookie.join('; ') : headers.cookie);
+  if (rest) headers.cookie = rest; else delete headers.cookie;
+  return headers;
+}
 function cookieTokenOf(cookieHeader) {
   const m = String(cookieHeader || '').match(new RegExp('(?:^|;\\s*)' + TOKEN_COOKIE + '=([a-f0-9]+)'));
   return m ? m[1] : null;
@@ -158,5 +172,5 @@ function rateFail(map, ip, now) {
 module.exports = {
   heldOf,
   TOKEN_COOKIE, TOKEN_TTL_MS, TOKEN_IDLE_MS, TOKEN_SLIDE_SAVE_MS, MAX_TOKENS, OWN_RULE_UPGRADES, LOCAL_ROAD, routeKey, DECLARE_ENV, heldWords, heldCause, escHtml, tokenDigest, DIGEST_RE, loginAlive, cookieMaxAge, judgeRead,
-  heldJournal, HELD_UPGRADE, SCRYPT_KEYLEN, hashSync, hash, hashMatches, migrateTokens, addLogin, heldPage, heldJson, loginCookie, CLEAR_COOKIE, cookieTokenOf, RATE_FAILS, RATE_LOCK_MS, rateCheck, rateFail,
+  heldJournal, HELD_UPGRADE, SCRYPT_KEYLEN, hashSync, hash, hashMatches, migrateTokens, addLogin, heldPage, heldJson, loginCookie, CLEAR_COOKIE, cookieTokenOf, withoutSignIn, dropSignIn, RATE_FAILS, RATE_LOCK_MS, rateCheck, rateFail,
 };

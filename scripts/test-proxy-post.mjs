@@ -11,7 +11,7 @@
 // proxy — never an open proxy). This suite runs the REAL unblocker module in
 // the same [auth-position → skip-json → unblocker] chain shape and asserts
 // the round trip; a wiring pin holds server.js to the pattern.
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';
 import http from 'http';
 import fs from 'fs';
 import net from 'net';
@@ -19,6 +19,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const express = require(path.join(REPO, 'node_modules/express'));
@@ -85,6 +86,49 @@ ok('server.js json parser skips /proxy/', gateOf(/OWN_BODY_RE = \/\^\\\/\(\?:pro
 // the mount is found either way — a vanished mount still reads -1 and fails
 const unblockerAt = sv.search(/app\.use\((?:require\('\.\/src\/server\/tailnet-door\.js'\)\.embedded\()?unblocker\)/);
 ok('unblocker still mounted AFTER auth (no open proxy)', unblockerAt >= 0 && sv.indexOf('auth.middleware()') < unblockerAt);
+
+// 6. B-9d93 U1 (主开发 r11743): THE HUB's OWN SIGN-IN NEVER RIDES OUT through the proxy — the hub's wrapper (tailnet-door: the
+// embedded middleware and its socket upgrade) cuts it AFTER the auth layer's read and BEFORE the package (unblocker 2.3.1 clones every
+// request header to the other site, and its cookie-copy parameter copies every cookie it is sent); a site's own cookie travels
+{
+  const TD = require(path.join(REPO, 'src/server/tailnet-door.js'));
+  const TOK = 'vs_token=' + 'b'.repeat(64);
+  const seen = [];
+  const site = http.createServer((req, res) => { seen.push({ url: req.url, cookie: req.headers.cookie || null }); res.writeHead(200, { 'content-type': 'text/plain' }); res.end('site'); });
+  site.on('upgrade', (req, socket) => { seen.push({ url: req.url, cookie: req.headers.cookie || null, ws: true }); socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n'); socket.end(); });
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+  const siteAt = `http://127.0.0.1:${site.address().port}`;
+  const quiet = { log() {}, info() {}, warn() {}, error() {} };
+  const world = async (TDM) => {
+    const door = TDM.create({ log: quiet });
+    const ub = new Unblocker({ prefix: '/proxy/' });
+    let authSaw = '';
+    const a = express();
+    a.use((req, res, next) => { authSaw = String(req.headers.cookie || ''); next(); });   // the auth layer's place: it reads the cookie FIRST
+    a.use(door.embedded(ub));
+    const s = http.createServer(a); s.on('upgrade', (req, socket, head) => door.upgrade(ub)(req, socket, head));
+    await new Promise((r) => s.listen(0, '127.0.0.1', r));
+    const pt = s.address().port;
+    seen.length = 0;
+    const h = await timed(fetch(`http://127.0.0.1:${pt}/proxy/${siteAt}/page`, { headers: { cookie: `${TOK}; site=1` } }), 4000).catch(() => ({ status: 0 }));
+    const cp = await timed(fetch(`http://127.0.0.1:${pt}/proxy/${siteAt}/x?__proxy_cookies_to=${encodeURIComponent('https://127.0.0.1:1/y')}`, { headers: { cookie: `${TOK}; site=1` }, redirect: 'manual' }), 4000).catch(() => null);
+    const copied = cp ? cp.headers.getSetCookie() : null;
+    await new Promise((resolve) => { const c = net.connect(pt, '127.0.0.1', () => c.write(`GET /proxy/${siteAt}/ws HTTP/1.1\r\nHost: 127.0.0.1:${pt}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nCookie: ${TOK}; site=1\r\n\r\n`)); const t = setTimeout(() => { c.destroy(); resolve(); }, 3000); c.on('close', () => { clearTimeout(t); resolve(); }); c.on('error', () => { clearTimeout(t); resolve(); }); c.resume(); });
+    await new Promise((r) => s.close(r));
+    return { status: h.status, authSaw, http: seen.find((x) => !x.ws && x.url === '/page') || null, ws: seen.find((x) => x.ws) || null, copied };
+  };
+  const g = await world(TD);
+  ok('B-9d93 U1: a proxied request reaches the site with the site\'s own cookie and NOT the hub\'s sign-in — the auth layer read it first', g.status === 200 && g.authSaw.includes(TOK) && !!g.http && g.http.cookie === 'site=1', JSON.stringify({ status: g.status, sent: g.http && g.http.cookie }));
+  ok('B-9d93 U1: the proxy\'s SOCKET reaches the site with its own cookie and NOT the hub\'s sign-in', !!g.ws && g.ws.cookie === 'site=1', JSON.stringify({ sent: g.ws && g.ws.cookie }));
+  ok('B-9d93 U1: the package\'s cookie-copy parameter finds no sign-in to copy — its answer sets the site\'s own cookie only', Array.isArray(g.copied) && g.copied.some((c) => /^site=1;/.test(c)) && !g.copied.some((c) => /^vs_token=/.test(c)), JSON.stringify(g.copied));
+  const MUTU = mutantCopies('proxy-post-u1', REPO);
+  const SRCT = fs.readFileSync(path.join(REPO, 'src/server/tailnet-door.js'), 'utf8');
+  const red = await world(MUTU.load('src/server/tailnet-door.js', anchored(anchored(SRCT, "      require('../signin-table.js').dropSignIn(req.headers);\n", '', 'the HTTP cut'), "{ require('../signin-table.js').dropSignIn(req.headers); return unblocker.onUpgrade(req, socket, head); }", '{ return unblocker.onUpgrade(req, socket, head); }', 'the socket cut'), 'no-cut'));
+  ok('RED CONTROL (the release\'s wrapper, in a copy): the hub\'s sign-in rides to the site on the request, its socket and the copy parameter\'s answer', !!red.http && !!red.ws && red.http.cookie.includes(TOK) && red.ws.cookie.includes(TOK) && Array.isArray(red.copied) && red.copied.some((c) => /^vs_token=/.test(c)), JSON.stringify({ http: red.http && red.http.cookie, ws: red.ws && red.ws.cookie, copied: red.copied }));
+  const svU = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
+  ok('B-9d93 U1 wiring: the upgrade dispatcher hands a /proxy/ socket to the wrapper\'s cut (after the sign-in is judged), never to the package directly', /pathname\.startsWith\('\/proxy\/'\)\) \{\s*if \(!auth\.requestAuthed\(req\)\) return deny\(\);\s*require\('\.\/src\/server\/live-socket\.js'\)\.holdRawSocket\(socket, 'the embedded browser\\'s proxy'\); require\('\.\/src\/server\/tailnet-door\.js'\)\.upgrade\(unblocker\)\(req, socket, head\);/.test(svU) && !/unblocker\.onUpgrade\(req, socket, head\)/.test(svU));
+  await new Promise((r) => site.close(r));
+}
 
 target.close(); proxySrv.close();
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
