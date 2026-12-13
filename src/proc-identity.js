@@ -831,15 +831,20 @@ function birthReading(pid, { start = '', boot = '' } = {}, opts) {
  *  argv, or `server.js` / `./server.js` run with the checkout as its cwd; its executable node (an unreadable link: judged by its argv).
  *  The wrapper's hubShaped, for the engine: a hub started inside a job (one booting, or one with another data folder) is no stop's,
  *  nor what it runs */
+// B-6eab's follow (主开发 r11626 K1): `popts.tri` — the walk's child asks 1 / 0 / -1 instead of true / false: -1 (NOT READ, never «not a
+// hub») where the command line's read failed or read EMPTY (a live process inside its exec: a hub being started is exactly there), or
+// a `server.js` argv's working folder could not be read. Without it the answer is as before (the wrapper's road)
 function hubShapedIn(pid, checkout, popts) {
-  const root = rootOf(popts), p = Number(pid), co = String(checkout || '').replace(/\/+$/, '');
-  if (!pidOk(p) || !co) return false;
-  try { if (!/node/i.test(String(fs.readlinkSync(`${root}/${p}/exe`)).split('/').pop())) return false; } catch { }
+  const root = rootOf(popts), p = Number(pid), co = String(checkout || '').replace(/\/+$/, ''), tri = !!(popts && popts.tri);
+  const no = tri ? 0 : false, unread = tri ? -1 : false;
+  if (!pidOk(p) || !co) return no;
+  try { if (!/node/i.test(String(fs.readlinkSync(`${root}/${p}/exe`)).split('/').pop())) return no; } catch { }
   let args = [];
-  try { args = fs.readFileSync(`${root}/${p}/cmdline`, 'latin1').split('\0'); } catch { return false; }
-  if (args.includes(`${co}/server.js`)) return true;
-  if (!args.some((a) => a === 'server.js' || a === './server.js')) return false;
-  try { return fs.readlinkSync(`${root}/${p}/cwd`) === co; } catch { return false; }
+  try { args = fs.readFileSync(`${root}/${p}/cmdline`, 'latin1').split('\0'); } catch { return unread; }
+  if (tri && !args.join('')) return -1;
+  if (args.includes(`${co}/server.js`)) return tri ? 1 : true;
+  if (!args.some((a) => a === 'server.js' || a === './server.js')) return no;
+  try { const at = fs.readlinkSync(`${root}/${p}/cwd`) === co; return tri ? (at ? 1 : 0) : at; } catch { return unread; }
 }
 module.exports = { hubShapedIn,
   childTreeOf, keptByChain, hubChain, treeOf, endTree, treeLine, treeNotice, TREE_NOTICE, keepOut, keptOut,

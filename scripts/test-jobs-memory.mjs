@@ -580,7 +580,7 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
         ""],
       ["      unshapedN = unshapedOf([...recorded, ...rows].filter(alive).map((id) => id.pid)).length;   // B-6eab: kept, alive, not judged\n",
         ""],
-      ["    // B-6eab (主开发 r11363 (b)): a process it kept that it could not judge (its shape unread: never signalled blind) may still run — the\n    // record is never «cleared» over it: stamped as a cut (the doubt's door says it at the next start; a later decision asks again)\n    if (unshapedN) { l.cut = { at: now(), why: `${unshapedN} process${unshapedN === 1 ? '' : 'es'} it left could not be judged (${unshapedN === 1 ? 'its' : 'their'} shape could not be read: never signalled blind)${stoppedN ? `; ${stoppedN} found and stopped` : ''}${held ? `; not stopped: ${heldParts}` : ''}` }; this._dirty = true; return; }\n",
+      ["    // B-6eab (主开发 r11363 (b)): a process it kept that it could not judge (its shape unread: never signalled blind) may still run — the\n    // record is never «cleared» over it: stamped as a cut (the doubt's door says it at the next start; a later decision asks again)\n    if (unshapedN) { l.cut = { at: now(), why: `${unshapedN} process${unshapedN === 1 ? '' : 'es'} it left could not be judged (${unshapedN === 1 ? 'its' : 'their'} shape could not be read: never signalled blind)${stoppedN ? `; ${stoppedN} found and stopped` : ''}${held ? `; not stopped: ${heldParts}` : ''}` }; this._dirty = true; if (owed) { l.cut.why += `; ${owed}`; this._handOver(job, run, 'clear'); } return; }   // the follow's K6 (\u4e3b\u5f00\u53d1 r11626): a kill the force could not write is HANDED to the reap first (the owed branch below is never reached)\n",
         ""],
     ];
     const UNDO_EW = [

@@ -95,7 +95,8 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
     if (!m || typeof m !== 'object') return;   // only an object is an answer (a stray `null` / number never throws in the pipe's handler)
     const q = pending.get(m.id); if (!q) return;
     if (m.ev === 'started') { q.started = true; q.pid = Number(m.pid) || 0; if (q.detach && m.logClose) log.warn(`[child-starter] a detached start's log descriptor did not close in the starter: ${m.logClose}`); if (q.detach) settle(m.id, { started: true, detached: true, starttime: m.starttime == null ? null : m.starttime, code: null, signal: null, stdout: '', stderr: '', error: null }); return; }   // B-323e: a detached start answers at its spawn
-    if (m.ev === 'timeout') { settle(m.id, { started: true, timedOut: true, overflow: !!m.overflow, code: null, signal: m.signal === 'SIGTERM' ? 'SIGTERM' : 'SIGKILL', stdout: '', stderr: '' }); return; }
+    if (m.ev === 'cut') { q.cutOut = typeof m.stdout === 'string' ? m.stdout : ''; return; }   // B-6eab's follow (主开发 r11626 K5): the output written before the bound
+    if (m.ev === 'timeout') { settle(m.id, { started: true, timedOut: true, overflow: !!m.overflow, code: null, signal: m.signal === 'SIGTERM' ? 'SIGTERM' : 'SIGKILL', stdout: q.cutOut || '', stderr: '' }); return; }
     if (m.ev === 'exit') {
       if (q.settled) { pending.delete(m.id); refs(); try { q.onLateExit?.(); } catch { } return; }   // a timed-out child that ended at last
       settle(m.id, { started: q.started || m.code != null, timedOut: !!m.timedOut, overflow: !!m.overflow, code: m.code, signal: m.signal || null, stdout: m.stdout || '', stderr: m.stderr || '', error: m.error || null });

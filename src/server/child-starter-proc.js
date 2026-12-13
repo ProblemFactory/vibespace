@@ -3,8 +3,8 @@
  * THE STARTER PROCESS (B-91aa; the hub's half is src/server/child-starter.js). A small node process the hub makes once:
  * it starts the programs of the hub's timer sites so the 5 GB hub never forks for them. One JSON line a request on
  * stdin — {op:'run', id, cmd, args, env (the names the site sets), timeoutMs, maxBuffer, capture} —
- * and one JSON line an event on stdout: started (its pid) · timeout (killed at its bound; the child may stay in D state
- * on a dead FUSE mount) · exit (code, signal, the captured output, capped). A child whose output passes maxBuffer is ENDED
+ * and one JSON line an event on stdout: started (its pid) · cut (at its bound, a captured child's output so far — B-6eab's follow) ·
+ * timeout (killed at its bound; the child may stay in D state on a dead FUSE mount) · exit (code, signal, the captured output, capped). A child whose output passes maxBuffer is ENDED
  * (its pipes closed, SIGTERM — as execFile did) and both events say `overflow`. Its OWN env was built by the hub's
  * serviceEnv: a child gets it + the request's names, nothing else — or, for a request marked `whole` (B-323e), exactly the
  * request's env (its site built it through serviceEnv), and this process keeps none of it.
@@ -73,7 +73,7 @@ function handle(line) {
   }
   c.on('spawn', () => send({ id, ev: 'started', pid: c.pid }));
   c.on('close', (code, signal) => end({ code, signal }));
-  if (Number(m.timeoutMs) > 0) timer = setTimeout(() => { timedOut = true; if (termFirst) { try { c.kill('SIGTERM'); } catch { } graceT = setTimeout(() => { graceT = null; if (done) return; try { c.kill('SIGKILL'); } catch { } endOwnGroup(c); }, termFirst); } else { try { c.kill('SIGKILL'); } catch { } endOwnGroup(c); } send({ id, ev: 'timeout', overflow, signal: termFirst ? 'SIGTERM' : 'SIGKILL' }); }, Number(m.timeoutMs));   // an overflow kept: the bound past the cut is not «hung»
+  if (Number(m.timeoutMs) > 0) timer = setTimeout(() => { timedOut = true; if (capture) send({ id, ev: 'cut', stdout: out.slice(0, max) }); /* B-6eab's follow (r11626 K5): what it wrote before its bound, handed with its end */ if (termFirst) { try { c.kill('SIGTERM'); } catch { } graceT = setTimeout(() => { graceT = null; if (done) return; try { c.kill('SIGKILL'); } catch { } endOwnGroup(c); }, termFirst); } else { try { c.kill('SIGKILL'); } catch { } endOwnGroup(c); } send({ id, ev: 'timeout', overflow, signal: termFirst ? 'SIGTERM' : 'SIGKILL' }); }, Number(m.timeoutMs));   // an overflow kept: the bound past the cut is not «hung»
 }
 
 /** B-323e (主开发 r1299): THE DETACHED START — never in `held`, never signalled, never counted; the env dropped once started */

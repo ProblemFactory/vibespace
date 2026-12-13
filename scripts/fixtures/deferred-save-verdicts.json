@@ -21,6 +21,11 @@
   "readers": "none: the hub is ending"
  },
  {
+  "key": "jobs · src/jobs.js · JobManager._actEndedRun · _save()",
+  "verdict": "none",
+  "why": "an ended run's row amended"
+ },
+ {
   "key": "jobs · src/jobs.js · JobManager._unreadRetry · _dirty = true",
   "verdict": "none",
   "why": "records read already on disk"

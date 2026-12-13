@@ -11,6 +11,10 @@
 //      times and parents only (主开发 r8131 (l)) — a planted environment value never in it. 主开发 r8607 (4): `firstOnly` reads the record's own candidates ALONE (RED: past them).
 //   §6 (r8607 (4)) a service clear whose walk ENDED asks once more for the record's own: a child of a recorded process found and signalled,
 //      stamped as a cut — RED: the ended walk left as today, the child never signalled.
+//   §11 / §12 (B-6eab's follow, 主开发 r11626): the clear's cut and the doubt's stop's words over a shape not read; the kill road's laws — every shape
+//      asked in parts (M1), «not read» never «not a hub» (K1), a kept «not a hub» by number, start and one act's life (K2), the group read again
+//      before its signal (K3), what the mark walk could not judge told (K4), the child's answer kept up to a read that blocks (K5), the act's own run
+//      and a joined press (K6), «still being judged», the scope rung's refusal — each with its RED.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -490,6 +494,321 @@ try {
     // the builder's own words (the wrapper's twin text = proc-identity's, byte for byte — test-stop-tree pins it)
     const w1 = PI.walkWords({ unreadable: 3, others: 1, ending: 1 }), w2 = PI.walkWords({ unreadable: 2, ending: 0 });
     okP(w1.unread === '2 processes of ours (in uninterruptible sleep, inside an exec, or not dumpable)' && w1.othersUnread === '1 of other users' && w1.stillEnding === '1 process of ours still ending at its last look (the kernel is ending it)' && w2.unread === '2 processes (in uninterruptible sleep, inside an exec, or not dumpable)' && !w2.stillEnding, 'r4324: the ONE builder — the unread of ours, the others\', the ending, each with its count; where no owner was read (the wrapper\'s scan) the unread is never called «of ours»', { w1, w2 });
+  }
+  console.log('§11 B-6eab\'s follow (主开发 r11626): what the clear and the doubt\'s stop could not judge (its shape not read) is never signalled blind and is SAID — the clear stamps a cut, the doubt\'s stop says it');
+  {
+    const noShapes = (args) => Promise.resolve(args.includes('--shapes-only') ? { started: true, code: 0, signal: null, stdout: JSON.stringify({ rows: [], scan: null, shapes: [] }) + '\n', stderr: '' } : rowsLine([[STR, 5, 0]]));
+    const shapeless = (jm) => { delete jm._hubTest; jm._hubAncestors = () => new Set(); };   // the engine's own hub test: the shapes it judges by
+    const realStarts = (pids) => { const st0 = PI.starttimeOf, kb0 = PI.keptByChain; PI.starttimeOf = (p) => (pids[Number(p)] != null ? pids[Number(p)] : st0(p)); PI.keptByChain = (p, k, o = {}) => !!(o.isRoot && o.isRoot(Number(p))); return () => { PI.starttimeOf = st0; PI.keptByChain = kb0; }; };   // a hub by its shape is a root (the engine asks its shape root)
+    // THE CLEAR: its kept process KEPT alive, its shape never read (the asks answer none) — not signalled, and the record is NOT cleared: a cut
+    // stamped with its words. RED: a copy that counts none it could not judge (the record cleared over it)
+    const clearUnshaped = async (Mod, tag) => {
+      const s = keptSvc(Mod, tag, { alive: () => true, deps: { killActMs: 300 } }); shapeless(s.jm);
+      answer = noShapes; runs.length = 0; sent.length = 0; s.stub(); const undo = realStarts({ [KEPT]: 9 });
+      try { await s.jm._clearBefore(s.job, s.run, 'manual'); } finally { s.unstub(); undo(); }
+      const out = { cut: (s.run.left && s.run.left.cut && s.run.left.cut.why) || '', signalled: sent.some((x) => String(x).startsWith(`${KEPT}:`)) };
+      try { s.jm.shutdown(); } catch { }
+      return out;
+    };
+    const NOUNSHAPED = MC.load('src/jobs.js', anchored(JSRC, "return (pids || []).map(Number).filter((p) => h(p) && !su(p)); };", "return []; };   /* RED: none counted it could not judge */", 'red-clear-unshaped'), 'red-clear-unshaped');
+    const cu = await clearUnshaped(realJM, 'clear-unshaped'), cux = await clearUnshaped(NOUNSHAPED, 'clear-unshaped-red');
+    okP(!cu.signalled && /^1 process it left could not be judged \(its shape could not be read: never signalled blind\)/.test(cu.cut), `THE CLEAR's CUT: a kept process whose shape could not be read is never signalled, and the record is not cleared over it — stamped «${cu.cut}»`, cu);
+    okP(!/could not be judged/.test(cux.cut), 'RED (none counted it could not judge, in a copy): the record cleared over a process that may still run (the law above bites)', cux);
+    // THE DOUBT's STOP: what carries the job's mark, its shape never read — not signalled, said «not stopped … shape could not be read». RED:
+    // a copy without those words
+    const doubtUnshaped = async (Mod, tag) => {
+      const { jm, job, logs } = engine(Mod, tag, { killActMs: 300 }); shapeless(jm);
+      answer = noShapes; runs.length = 0; sent.length = 0; stubPI(); const undo = realStarts({ [STR]: 5 });
+      try { jm._runScope = () => null; jm._graceMs = () => 0; await jm._stopDoubt(job, job.runs[0]); } finally { restorePI(); undo(); }
+      try { jm.shutdown(); } catch { }
+      return { said: logs.join(' | '), signalled: sent.includes(STR) };
+    };
+    const DOUBTCUT = MC.load('src/jobs.js', anchored(JSRC, "${unshaped ? `; ${unshaped} not stopped: ${unshaped === 1 ? 'its' : 'their'} shape could not be read (never signalled blind) — left running` : ''}", '', 'red-doubt-unshaped'), 'red-doubt-unshaped');
+    const du = await doubtUnshaped(realJM, 'doubt-unshaped'), dux = await doubtUnshaped(DOUBTCUT, 'doubt-unshaped-red');
+    okP(!du.signalled && /; 1 not stopped: its shape could not be read \(never signalled blind\) — left running/.test(du.said), 'THE DOUBT\'s STOP: a process carrying the job\'s mark whose shape could not be read is never signalled — said «1 not stopped: its shape could not be read … left running»', du);
+    okP(!dux.signalled && !/shape could not be read/.test(dux.said), 'RED (the words cut, in a copy): the doubt\'s stop silent about what it left running (the law above bites)', dux);
+  }
+  console.log('§12 B-6eab\'s follow (主开发 r11626), the kill road\'s laws over a STUBBED machine and a STAND-IN /proc — M1 every shape asked in parts within the bound; K1 «not read» is never «not a hub»; K2 a kept «not a hub» lives one act\'s bound; K3 the group read again before its signal, the scope before its kill; K4 what the mark walk could not judge reaches the row and the reply, a reused number is gone; K5 the child\'s answer is not all or nothing; K6 the act\'s own run, a press joins the act');
+  {
+    const fakeStat = (state, ppid, start) => { const r = new Array(20).fill('0'); r[0] = state; r[1] = String(ppid); r[19] = String(start); return r; };
+    const until = async (fn, ms = 5000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(20); } return !!(await fn()); };
+    const { inProcessWalker } = await import('./lib/mark-walk-in-process.mjs');
+    const { spawnSync } = require('node:child_process');
+    const MW = require(path.join(ROOT, 'src/server/marked-walk.js')), JS7 = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8'), REAL7 = realJM;
+    const WR7 = 4194304 + 9700, T7 = 1700000000000;
+    const firstsOf = (a) => { const i = a.findIndex((x) => /marked-walk-child\.js$/.test(String(x))); return String(a[i + 4] || '').split(',').filter(Boolean).map(Number); };
+    const markOf = (a) => { const i = a.findIndex((x) => /marked-walk-child\.js$/.test(String(x))); return String(a[i + 1] || ''); };
+    // THE ACT over a STUBBED machine (as §13's hard step): `members` [pid, ppid, pgid] under the wrapper WR7 (mutable — a member born
+    // during the ask), `marked` [pid, ppid, start] the run's mark walk finds; each shape through the walk's in-process stand-in (its stat
+    // lines fake: state, parent, start). Every signal a note: the wrapper's as `group:<bool>`, a member's by its offset from WR7
+    const actScene = async (Mod, tag, { members, shapes = {}, marked = [], deps = {}, starts = {}, states = {}, onAsk = null, onMark = null, then = null, pre = null } = {}) => {
+      const dd = path.join(T, `b6eab-f-${tag}`); fs.mkdirSync(dd, { recursive: true });
+      const logs = [], sent = [], asks = [], marks = [], dones = [];
+      const jm = new Mod.JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: (...a) => logs.push(a.join(' ')), apiBase: 'http://127.0.0.1:9', memoryRungs: [], ...deps });
+      jm._hubAncestors = () => new Set(); jm._runLogLine = (f, l) => logs.push(l); jm._runLogFile = () => null; jm._runScope = () => null; jm._verifyAlive = () => true; jm._runWrapper = () => WR7;
+      const run = { startedAt: T7 }, job = { id: `jb-b6eabf-${tag}`, kind: 'task', runs: [run] };
+      const keep = {}; for (const k of ['treeOf', 'membersOf', 'signalIdentity', 'keptOut', 'pgidOf', 'hubShapedIn', 'keptByChain', 'statRest', 'starttimeOf']) keep[k] = PI[k];
+      const ctx = { rows: members.slice(), job, run, jm, starts, dones };
+      const up = () => new Map([...ctx.rows.map(([p, pp]) => [p, pp]), ...marked.map(([p, pp]) => [p, pp || 1])]);
+      PI.treeOf = () => Object.assign(ctx.rows.map(([pid, ppid, pgid, comm]) => ({ pid, starttime: 5, bootId: 'b', comm: comm || 'sleep', pgid, ppid })), { cut: false, pruned: 0 });
+      PI.membersOf = () => Object.assign(marked.map(([pid, , start]) => ({ pid, starttime: start || 5, bootId: 'b' })), { scan: { scanned: marked.length, total: marked.length, cut: false } });
+      PI.statRest = (p) => { const u = up(); return u.has(Number(p)) ? fakeStat(states[p] || 'S', u.get(Number(p)), starts[p] || 5) : null; };
+      PI.starttimeOf = (p) => (up().has(Number(p)) ? (starts[p] || 5) : null);
+      PI.signalIdentity = (id, sig, o = {}) => { sent.push(Number(id.pid) === WR7 ? `group:${!!o.group}` : Number(id.pid) - WR7); return { ok: true }; };
+      PI.keptOut = () => []; PI.pgidOf = (p) => { const m = ctx.rows.find(([q]) => q === Number(p)); return m ? m[2] : 0; };
+      PI.hubShapedIn = (p) => !!shapes[p];
+      PI.keptByChain = (p, k, o = {}) => { const u = up(); for (let q = Number(p), hop = 0; q > 1 && hop < 8; q = u.get(q) || 0, hop++) { if (o.stop && o.stop.has(q)) return false; if (o.isRoot && o.isRoot(q)) return true; } return false; };   // the chain by the fake parents, a hub by its shape a root
+      MW.setRunImpl(inProcessWalker(PI));
+      jm.d.shapeWalk = { runImpl: (c, a, o) => { asks.push(firstsOf(a).length); const go = () => inProcessWalker(PI)(c, a, o); const after = (r) => { if (ctx.afterAsk) { const f = ctx.afterAsk; ctx.afterAsk = null; f(); } return r; }; return (onAsk ? Promise.resolve(onAsk(ctx, asks.length)).then(go) : go()).then(after); } };
+      jm.d.markWalk = { runImpl: (c, a, o) => { marks.push(markOf(a)); const go = () => inProcessWalker(PI)(c, a, o); return onMark ? Promise.resolve(onMark(ctx)).then(go).then((r) => { if (ctx.afterMark) ctx.afterMark(); return r; }) : go(); } };
+      let reply = null;
+      if (pre) pre(jm);
+      try {
+        jm._killAct(job, run, { pid: WR7, starttime: 1 }, false, (x, o = {}) => dones.push({ unjudged: (x && x.unjudged) || 0, leaderAlone: !!(x && x.leaderAlone), late: !!o.late, joined: !!o.joined }));
+        ctx.act = job._killAct;
+        if (then) await then(ctx);
+        reply = {}; await new Promise((res) => jm.stopIntentAnswer(job, reply, res));
+        await job._killAct.p; await jm.markWalksSettled();
+      } finally { Object.assign(PI, keep); MW.setRunImpl(null); }
+      try { jm.shutdown(); } catch { }
+      return { sent, asks, marks, dones, reply, said: logs.join(' | '), forced: run.forced || '', act: job._killAct };
+    };
+    const copy7 = (from, to, why, tag) => MC.load('src/jobs.js', anchored(JS7, from, to, why), tag);
+
+    // M1 (THE MUST): A JOB OF MORE THAN 256 PROCESSES — 300 plain members in its group, nothing kept: every one is asked (in parts of the
+    // walk's FIRST_MAX: 256, then 44), all judged, the group's SIGKILL sent — none held, none said «could not be read». RED: the one ask cut
+    // at 256 (this tip's) — the 44 past it never asked, held, the group's signal to the wrapper alone, a false reason said
+    const wide = Array.from({ length: 300 }, (_, i) => [WR7 + 1 + i, WR7, WR7]);
+    const CUT256 = copy7("    const want = [...new Set((pids || []).map(Number))].filter((p) => Number.isInteger(p) && p > 1 && p !== process.pid);\n", "    const want = [...new Set((pids || []).map(Number))].filter((p) => Number.isInteger(p) && p > 1 && p !== process.pid).slice(0, 256);   /* RED: one ask cut at 256 */\n", 'M1: the ask cut at 256', 'b6eabf-cut256');
+    const m1 = await actScene(REAL7, 'wide', { members: wide }), m1r = await actScene(CUT256, 'wide-red', { members: wide });
+    ok(m1.asks.join() === '256,44' && m1.sent.join() === 'group:true' && m1.dones.length >= 1 && m1.dones[0].unjudged === 0 && !/could not be read/.test(m1.said), `M1 A JOB OF MORE THAN 256 PROCESSES: every member asked (in parts: ${m1.asks.join(' + ')}), all judged — the group's SIGKILL sent, none held`, { asks: m1.asks, sent: m1.sent, dones: m1.dones });
+    ok(m1r.asks.join() === '256' && m1r.sent.includes('group:false') && m1r.dones[0] && m1r.dones[0].unjudged === 44, 'RED (one ask cut at 256, in a copy): the 44 past it never asked, held — the group\'s signal to the wrapper alone (the law above bites)', { asks: m1r.asks, sent: m1r.sent.filter((x) => typeof x === 'string'), unjudged: m1r.dones[0] && m1r.dones[0].unjudged });
+
+    // K3: A HUB STARTED INSIDE THE GROUP DURING THE ASK — the act's ask, at its seam, adds N (born in the group, a hub of this checkout by its
+    // shape) before it answers. The stat lines read again before the group's signal find N not judged: the signal goes to the wrapper ALONE,
+    // M (judged) killed by identity; N met by the run's mark walk (it carries the mark), judged a hub there and never signalled. RED: a copy
+    // with no second read — the group's signal reaches N
+    const M7 = WR7 + 1, N7 = WR7 + 2;
+    const born = (ctx, k) => { if (k === 1) ctx.rows = [...ctx.rows, [N7, WR7, WR7]]; };
+    const NOREREAD = copy7('    const bornInGroup = born.filter((m) => m.pgid === Number(stamp.pid)).length;\n', '    const bornInGroup = 0;   /* RED: no read before the group\'s signal */\n', 'K3: no second read', 'b6eabf-noreread');
+    const k3 = await actScene(REAL7, 'born', { members: [[M7, WR7, WR7]], shapes: { [N7]: true }, marked: [[N7, WR7]], onAsk: born });
+    const k3r = await actScene(NOREREAD, 'born-red', { members: [[M7, WR7, WR7]], shapes: { [N7]: true }, marked: [[N7, WR7]], onAsk: born });
+    ok(k3.sent.includes('group:false') && k3.sent.includes(1) && !k3.sent.includes(2) && !k3.sent.includes('group:true'), 'K3 A HUB STARTED INSIDE THE GROUP DURING THE ASK is not killed: the stat lines read again before the group\'s signal find it not judged — the wrapper alone, the judged member by identity, the newcomer judged by the mark walk (a hub) and never signalled', { sent: k3.sent });
+    ok(k3r.sent.includes('group:true'), 'RED (no read before the group\'s signal, in a copy): the group\'s SIGKILL goes over the hub born during the ask (the law above bites)', { sent: k3r.sent });
+
+    // r11636: A MEMBER JUDGED «NOT A HUB» THAT EXECs INTO ONE BEFORE ITS SIGNAL (its number and start kept): its shape read 0, then its program
+    // changes (sh → node) — the same read before the signals shows the new name: not judged, held, the group's signal to the wrapper alone,
+    // said. RED: a copy that never compares the name (the group's SIGKILL reaches the new hub)
+    const execs = (ctx, k) => { if (k === 1) ctx.afterAsk = () => { ctx.rows = ctx.rows.map((r) => (r[0] === M7 ? [M7, WR7, WR7, 'node'] : r)); }; };
+    const NOEXEC = copy7("    const execd = fresh.filter((m) => { const k = `${m.pid}:${m.starttime}`; return judgedK.has(k) && !held.has(m.pid) && commAt.get(k) !== m.comm; });\n", "    const execd = [];   /* RED: the program's name never compared */\n", 'r11636: no name compared', 'b6eabf-noexec');
+    const ex = await actScene(REAL7, 'exec', { members: [[M7, WR7, WR7, 'sh']], onAsk: execs }), exr = await actScene(NOEXEC, 'exec-red', { members: [[M7, WR7, WR7, 'sh']], onAsk: execs });
+    ok(ex.sent.includes('group:false') && !ex.sent.includes(1) && !ex.sent.includes('group:true') && ex.dones[0] && ex.dones[0].unjudged === 1 && /1 process not stopped: its program changed after it was judged \(never killed unjudged\)/.test(ex.said), 'r11636 A MEMBER JUDGED «NOT A HUB» THAT EXECs BEFORE ITS SIGNAL (its number and start kept): the new program\'s name in the read before the signals — not judged, held (never signalled), the group\'s signal to the wrapper alone, said', { sent: ex.sent, dones: ex.dones });
+    ok(exr.sent.includes('group:true'), 'RED (the name never compared, in a copy): the group\'s SIGKILL reaches what became a hub after its shape was read (the law above bites)', { sent: exr.sent });
+
+    // K4: WHAT THE MARK WALK COULD NOT JUDGE IS TOLD — X carries the run's mark outside the group, in D state (its shape «not read»): the run's
+    // row and the forced stop's reply say it (kill.held), not the log alone; the act's words handed again once the walk answered. RED: a copy
+    // whose walk keeps it in the log alone
+    const X7 = WR7 + 5;
+    const NOTOLD = copy7('    if (act) act.marked(unjudgedE);   // the follow\'s K4: what it could not judge reaches the run\'s row and the reply, not the log alone\n', '', 'K4: the log alone', 'b6eabf-notold');
+    const k4 = await actScene(REAL7, 'mark-held', { members: [[M7, WR7, WR7]], marked: [[X7, 1]], states: { [X7]: 'D' } });
+    const k4r = await actScene(NOTOLD, 'mark-held-red', { members: [[M7, WR7, WR7]], marked: [[X7, 1]], states: { [X7]: 'D' } });
+    ok(!!(k4.reply && k4.reply.kill && k4.reply.kill.held === 1) && k4.dones.length >= 1 && k4.dones[k4.dones.length - 1].unjudged === 1 && !k4.sent.includes(5), 'K4 A MARKED PROCESS IT COULD NOT JUDGE (its shape not read) is never killed blind and is TOLD: the forced stop\'s reply (kill.held 1) and the run\'s words (the act\'s words handed again, «not stopped whole»), not the job\'s log alone', { reply: k4.reply, dones: k4.dones });
+    ok(!(k4r.reply && k4r.reply.kill) && k4r.dones.length === 1, 'RED (the walk\'s unjudged kept in the log alone, in a copy): the reply holds nothing back and the run is told nothing (the law above bites)', { reply: k4r.reply, dones: k4r.dones });
+    // …and once the run already ENDED (its wrapper gone before the walk answered): its own row is amended — never left «stopped by force»
+    const k4e = await actScene(REAL7, 'mark-held-ended', { members: [[M7, WR7, WR7]], marked: [[X7, 1]], states: { [X7]: 'D' },
+      onMark: (ctx) => new Promise((res) => { ctx.openMark = res; }), then: async (ctx) => { ctx.run.endedAt = Date.now(); ctx.run.forced = 'stopped by force: its owner forced its stop — its process group was killed'; await until(() => !!ctx.openMark, 3000); ctx.openMark(); } });
+    ok(/^not stopped whole: its owner forced its stop — its process group was killed; 1 process it could not judge is left running/.test(k4e.forced), `K4 THE RUN ALREADY ENDED when the walk answered: its own row amended — «${k4e.forced}»`, { forced: k4e.forced });
+    // a marked row whose number is now ANOTHER process (its start moved between the walk's read and the act's) is GONE — never «left running».
+    // RED: a copy that judges it by the new start (unknown: held, «left running»)
+    const Y7 = WR7 + 6, k4g = { [Y7]: 4 };
+    const reused = { members: [[M7, WR7, WR7]], marked: [[Y7, 1, 4]], starts: k4g, onMark: () => { }, then: null };
+    const REUSED = copy7(" && PI.starttimeOf(id.pid) === Number(id.starttime)) unjudgedE++; continue; }", ") unjudgedE++; continue; }   /* RED: a held row counted whatever its start */", 'K4: a reused number judged', 'b6eabf-reused');
+    const reuseScene = (Mod, tag) => { const st = { [Y7]: 4 }; return actScene(Mod, tag, { ...reused, starts: st, onMark: (ctx) => { ctx.afterMark = () => { st[Y7] = 5; }; } }); };
+    const k4u = await reuseScene(REAL7, 'reused'), k4ur = await reuseScene(REUSED, 'reused-red');
+    ok(!k4u.sent.includes(6) && !(k4u.reply && k4u.reply.kill) && !/left running/.test(k4u.said), 'K4 A MARKED ROW WHOSE NUMBER IS NOW ANOTHER PROCESS is gone: not signalled, not counted «left running»', { sent: k4u.sent, reply: k4u.reply });
+    ok(!!(k4ur.reply && k4ur.reply.kill && k4ur.reply.kill.held === 1) || /left running/.test(k4ur.said), 'RED (judged by its new start, in a copy): the stranger\'s unknown shape counted «left running» (the law above bites)', { reply: k4ur.reply });
+
+    // K6 (a) THE ACT's OWN RUN: a remembered start makes a new run while the act's ask is out — the mark walk after the act still walks THE
+    // ACT's run's mark. RED: a copy reading the job's last run after the await
+    const newRun = (ctx, k) => { if (k === 1) ctx.job.runs.push({ startedAt: T7 + 999 }); };
+    const LASTRUN = copy7('    const run0 = run || (job.runs && job.runs[job.runs.length - 1]);   // the follow\'s K6 (主开发 r11626): the act\'s OWN run, read before any await\n', '    const run0 = { get startedAt() { return job.runs[job.runs.length - 1].startedAt; } };   /* RED: the job\'s last run, read after the await */\n', 'K6: the last run re-read', 'b6eabf-lastrun');
+    const k6a = await actScene(REAL7, 'own-run', { members: [[M7, WR7, WR7]], onAsk: newRun }), k6ar = await actScene(LASTRUN, 'own-run-red', { members: [[M7, WR7, WR7]], onAsk: newRun });
+    ok(k6a.marks.join() === `VIBESPACE_JOB_RUN=jb-b6eabf-own-run:${T7}`, 'K6 THE ACT\'s OWN RUN: a new run made while the act\'s ask was out — the mark walk walks the act\'s run\'s mark', { marks: k6a.marks });
+    ok(k6ar.marks.join() === `VIBESPACE_JOB_RUN=jb-b6eabf-own-run-red:${T7 + 999}`, 'RED (the job\'s last run read after the await, in a copy): the walk looks for the new run\'s mark (the law above bites)', { marks: k6ar.marks });
+    // K6 (b) A PRESS WHILE AN ACT RUNS JOINS IT — answered when it is done, with its own words (`joined`). RED: this tip's line (the press dropped)
+    const joinThen = async (ctx) => { ctx.jm._killAct(ctx.job, ctx.run, { pid: WR7, starttime: 1 }, false, (x, o = {}) => ctx.dones.push({ unjudged: (x && x.unjudged) || 0, late: !!o.late, joined: !!o.joined })); };
+    const DROPS = copy7('    if (cur && cur.run === run && !cur.done) { if (onDone) cur.joined.push(onDone); return true; }\n', '    if (cur && cur.run === run && !cur.done) return true;   /* RED: a press while an act runs is dropped */\n', 'K6: the joined press dropped', 'b6eabf-drops');
+    const k6b = await actScene(REAL7, 'join', { members: [[M7, WR7, WR7]], then: joinThen }), k6br = await actScene(DROPS, 'join-red', { members: [[M7, WR7, WR7]], then: joinThen });
+    ok(k6b.dones.some((d) => d.joined) && k6b.dones.some((d) => !d.joined), 'K6 A PRESS WHILE AN ACT RUNS joins it: answered when the act is done, with its own words (its onDone, marked joined)', { dones: k6b.dones });
+    ok(!k6br.dones.some((d) => d.joined), 'RED (this tip\'s line, in a copy): the second press\'s words never come (the law above bites)', { dones: k6br.dones });
+
+    // «STILL BEING JUDGED»: the press's reply at the act's bound while the act is not done (its ask later than its bound, a stand-in) — the
+    // words said, never a bare reply. RED: a copy without them
+    const lateAsk = { killActMs: 300 };
+    const slowScene = (Mod, tag) => actScene(Mod, tag, { members: [[M7, WR7, WR7]], deps: lateAsk, pre: (jm) => { jm._askShapes = () => new Promise((res) => setTimeout(() => res(true), 900)); } });   // an ask that overran the act's bound (a hub held past it): a stand-in
+    const NOPEND = copy7("if (!act.done) r.kill = { pending: true, words: 'its kill is still being judged (the shapes of its processes are read off the hub\\'s loop) — it goes on' }; else if", 'if (false) r.kill = null; else if', 'the pending words', 'b6eabf-nopend');
+    const sj = await slowScene(REAL7, 'pending'), sjr = await slowScene(NOPEND, 'pending-red');
+    ok(!!(sj.reply && sj.reply.kill && sj.reply.kill.pending && /its kill is still being judged/.test(sj.reply.kill.words)), 'THE PRESS AT THE ACT\'s BOUND, the act not done: «its kill is still being judged … it goes on» (kill.pending)', { reply: sj.reply });
+    ok(!(sjr.reply && sjr.reply.kill && sjr.reply.kill.pending && /its kill is still being judged/.test(sjr.reply.kill.words || '')), 'RED (the words cut, in a copy): the reply says nothing of a kill still being judged (the law above bites)', { reply: sjr.reply });
+
+    // K2: A KEPT «NOT A HUB» LIVES ONE ACT's BOUND, kept BY NUMBER AND START — the same number with another start is unknown; past its life
+    // it is asked again; the oldest go past SHAPES_KEPT. REDS: a copy keyed by number alone; a copy whose «not a hub» never ages
+    const P7 = WR7 + 7;
+    const keptScene = (Mod) => {
+      const jm = new Mod.JobManager({ dataDir: path.join(T, 'b6eabf-k2'), broadcast() { }, notifyUser() { return { ok: true }; }, log: () => { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [], killActMs: 3000 });
+      const keep = PI.starttimeOf; let st = 5;
+      PI.starttimeOf = (p) => (Number(p) === P7 ? st : null);
+      try {
+        jm._keepShapes([{ pid: P7, start: 5, v: 0 }]);
+        const ask = () => { const f = jm._hubShapeRoot({ unknownAs: true }); return { v: f(P7), unknown: f.unknown.has(P7) }; };
+        const kept = ask(); st = 6; const other = ask(); st = 5;
+        for (const e of jm._shapes.values()) if (e && typeof e === 'object') e.at -= 3001;   // every kept answer one act's bound older (a copy keyed by number alone too)
+        const aged = ask();
+        jm._keepShapes([{ pid: P7, start: 5, v: 0 }]); for (let i = 0; i < 4096; i++) jm._keepShapes([{ pid: WR7 + 100000 + i, start: 1, v: 1 }]); const evicted = ask();
+        return { kept, other, aged, evicted };
+      } finally { PI.starttimeOf = keep; try { jm.shutdown(); } catch { } }
+    };
+    const BYPID = MC.load('src/jobs.js', anchored(anchored(JS7, 'const k = `${x.pid}:${x.start}`; m.delete(k);', 'const k = `${x.pid}`; m.delete(k);', 'K2: kept by number alone'), "this._shapes.get(`${k}:${st}`)", 'this._shapes.get(`${k}`)', 'K2: read by number alone'), 'b6eabf-bypid');
+    const AGELESS = copy7('const zero = !!s && s.v === 0 && (st == null || now() - s.at <= this._shapeZeroLife());', 'const zero = !!s && s.v === 0;   /* RED: «not a hub» never ages */', 'K2: ageless', 'b6eabf-ageless');
+    const k2 = keptScene(REAL7), k2p = keptScene(BYPID), k2a = keptScene(AGELESS);
+    ok(k2.kept.v === false && !k2.kept.unknown && k2.other.v === true && k2.other.unknown && k2.aged.v === true && k2.aged.unknown && k2.evicted.unknown, 'K2 A KEPT «NOT A HUB»: by number AND start (another start: unknown, held), for one act\'s bound (past it: asked again), the oldest gone past SHAPES_KEPT', k2);
+    ok(!k2p.other.unknown, 'RED (kept by number alone, in a copy): a reused number judged by the older holder\'s shape (the law above bites)', k2p.other);
+    ok(!k2a.aged.unknown, 'RED (a «not a hub» that never ages, in a copy): trusted past its act — an exec into a hub judged by the old answer (the law above bites)', k2a.aged);
+
+    // K1 and the child's reads: over a STAND-IN /proc (the product's own reads of its files): a process in D state, one whose command line
+    // reads EMPTY (inside its exec), one whose command line cannot be read — each answered -1 «not read», never 0; a zombie 0; a hub of this
+    // checkout 1; a plain program 0. RED: a copy of proc-identity that answers «not a hub» there
+    const PR = path.join(T, 'b6eabf-proc'), CO = path.resolve(ROOT);
+    const fakeProc = (pid, { state = 'S', ppid = 1, exe = '/usr/bin/node', cmd = null, fifo = false } = {}) => {
+      const d = path.join(PR, String(pid)); fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(path.join(d, 'stat'), `${pid} (x) ${fakeStat(state, ppid, 5).join(' ')}`);
+      try { fs.symlinkSync(exe, path.join(d, 'exe')); } catch { }
+      if (fifo) spawnSync('mkfifo', [path.join(d, 'cmdline')]); else if (cmd !== null) fs.writeFileSync(path.join(d, 'cmdline'), cmd);
+    };
+    fakeProc(102, { cmd: '' }); fakeProc(103, {}); fakeProc(104, { state: 'Z', cmd: '' }); fakeProc(105, { cmd: `node\0${CO}/server.js\0` }); fakeProc(106, { exe: '/bin/sleep', cmd: 'sleep\0' });
+    const k1Of = (PImod) => MW.walkAnswer(['', '0', '0', '102,103,104,105,106', PR, '--shapes-only'], PImod).shapes.map((x) => x[2]).join();
+    const PIRED = MC.load('src/proc-identity.js', anchored(anchored(fs.readFileSync(path.join(ROOT, 'src/proc-identity.js'), 'utf8'), "  if (tri && !args.join('')) return -1;\n", '', 'K1: empty read as no hub'), "try { args = fs.readFileSync(`${root}/${p}/cmdline`, 'latin1').split('\\0'); } catch { return unread; }", "try { args = fs.readFileSync(`${root}/${p}/cmdline`, 'latin1').split('\\0'); } catch { return no; }", 'K1: a failed read as no hub'), 'b6eabf-k1-red');
+    const k1 = k1Of(PI), k1r = k1Of(PIRED);
+    ok(k1 === '-1,-1,0,1,0', `K1 NOT READ IS NEVER «NOT A HUB»: a command line read EMPTY (inside an exec) or not read at all answers -1; a zombie 0, a hub of this checkout 1, a plain program 0 (${k1})`, k1);
+    ok(k1r === '0,0,0,1,0', `RED (a copy answering «not a hub» there): the exec window judged not a hub (${k1r}) (the law above bites)`, k1r);
+    // a process in D STATE is answered -1 and NEVER read; past the walk's cap (SHAPES_MAX) -1. RED: a copy of the walk without the D check
+    const dRead = (Mod) => { const reads = []; const stub = { statRest: (p) => fakeStat(Number(p) === 201 ? 'D' : 'S', 1, 5), hubShapedIn: (p) => { reads.push(Number(p)); return false; } }; const out = Mod.shapesOf(Array.from({ length: 514 }, (_, i) => 201 + i), stub); return { d: out[0][2], dRead: reads.includes(201), reads: reads.length, last: out[out.length - 1][2] }; };
+    const NOD = MC.load('src/server/marked-walk.js', anchored(fs.readFileSync(path.join(ROOT, 'src/server/marked-walk.js'), 'utf8'), "else if (r[0] !== 'D' && reads < SHAPES_MAX)", 'else if (reads < SHAPES_MAX)', 'the D check'), 'b6eabf-nod');
+    const dr = dRead(MW), drr = dRead(NOD);
+    ok(dr.d === -1 && !dr.dRead && dr.reads === 512 && dr.last === -1, 'THE CHILD\'s READS: a process in D state answered -1 and never read; past SHAPES_MAX (512 reads) -1 «not read»', dr);
+    ok(drr.dRead, 'RED (the D check gone, in a copy of the walk): the stuck process\'s command line read (the law above bites)', drr);
+
+    // K5 THE CHILD's ANSWER IS NOT ALL OR NOTHING — the product's road (the starter and the walk's own child) over the stand-in /proc: P read,
+    // then F, whose command line is a FIFO (its read blocks, as a hung mount's), then Q. Cut at its deadline, the answer keeps P's shape; Q's
+    // is unknown. RED: a copy of the child that writes its one answer at the end (all lost at the cut)
+    fakeProc(111, { cmd: 'sh\0' }); fakeProc(112, { fifo: true }); fakeProc(113, { cmd: 'sh\0' });
+    const CHILD = path.join(ROOT, 'src/server/marked-walk-child.js');
+    const REDCHILD = MC.write('src/server/marked-walk-child.js', anchored(fs.readFileSync(CHILD, 'utf8'), ", { onShape: (x) => process.stdout.write(JSON.stringify({ shape: x }) + '\\n') })", ')', 'K5: one answer at the end'), 'b6eabf-k5-red');
+    const viaChild = (child) => (c, a, o) => require(path.join(ROOT, 'src/server/child-starter.js')).childStarter().run(c, a.map((x) => (x === MW.WALKER ? child : x)), o);
+    const k5 = await MW.walkMarked({ shapesOnly: true, first: [111, 112, 113], procRoot: PR, deadlineMs: 1500, runImpl: viaChild(CHILD) });
+    const k5r = await MW.walkMarked({ shapesOnly: true, first: [111, 112, 113], procRoot: PR, deadlineMs: 1500, runImpl: viaChild(REDCHILD) });
+    ok(k5.ended === 'deadline' && JSON.stringify(k5.shapes) === JSON.stringify([{ pid: 111, start: 5, v: 0 }]), 'K5 THE CHILD\'s ANSWER IS NOT ALL OR NOTHING: a read that blocks (its command line a FIFO) cut at the deadline — the shape read before it kept, the one after unknown', { ended: k5.ended, shapes: k5.shapes });
+    ok(k5r.ended === 'deadline' && !k5r.shapes, 'RED (one answer at the end, in a copy of the child): every shape lost at the cut (the law above bites)', { ended: k5r.ended, shapes: k5r.shapes });
+    // THE SCOPE RUNG, MEMBERS IT COULD NOT JUDGE (their shapes never read): the scope's kill is NOT written, nothing signalled blind; the reap's
+    // pass REFUSED (asked again at its next), and dropped after its tries in words that say «stop what is left of the job one by one» — never
+    // the systemctl kill. RED: a copy whose kill around the hub takes «not judged» as done
+    const KF7 = path.join(T, 'b6eabf-scope'); fs.mkdirSync(KF7, { recursive: true });
+    const P71 = WR7 + 11, P72 = WR7 + 12, upS = { [P71]: WR7, [P72]: WR7 };
+    const scopeScene = async (Mod, tag) => {
+      fs.writeFileSync(path.join(KF7, 'cgroup.kill'), '');
+      const jm = new Mod.JobManager({ dataDir: path.join(T, `b6eabf-${tag}`), broadcast() { }, notifyUser() { return { ok: true }; }, log: () => { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [], hubCgroup: '/not/this/hub', reapReadMs: 2000, reapConfirmMs: 5, killActMs: 300, shapeWalk: { runImpl: () => new Promise(() => { }) } });
+      const scope = { unit: `jobs-b6eabf-${tag}.scope`, dir: KF7, cg: '/fake/b6eabf' };
+      const keep = {}; for (const k of ['statRest', 'keptByChain', 'identityOf', 'signalIdentity', 'starttimeOf']) keep[k] = PI[k];
+      const sent = [];
+      PI.statRest = (p) => (upS[p] ? fakeStat('S', upS[p], 5) : null); PI.starttimeOf = (p) => (upS[p] ? 5 : null);
+      PI.keptByChain = (p, k, o = {}) => { for (let q = Number(p), hop = 0; q > 1 && hop < 8; q = upS[q] || 0, hop++) { if (o.stop && o.stop.has(q)) return false; if (o.isRoot && o.isRoot(q)) return true; } return false; };
+      PI.identityOf = (p) => ({ pid: Number(p), starttime: 5, bootId: 'b' }); PI.signalIdentity = (id) => { sent.push(Number(id.pid) - WR7); return { ok: true }; };
+      jm._scopeProcs = async () => [String(P71), String(P72)];
+      jm._hubAncestors = () => new Set(); jm._runScope = () => scope; jm._runWrapper = () => WR7; jm._hubIsMain = () => false;
+      jm._readExit = () => null; jm._hubMainOf = () => false; jm._wrapperUnproven = () => ''; jm._ctlJson = () => null; jm._reapSaid = () => true;
+      const job = { id: `jb-b6eabf-${tag}`, kind: 'task', runs: [{ startedAt: T7 }] };
+      let r = null, words = '';
+      try { r = await jm._reapOnce(job, job.runs[0]); words = jm._reapDropWords(job.runs[0], scope, 12); } finally { Object.assign(PI, keep); }
+      const written = fs.readFileSync(path.join(KF7, 'cgroup.kill'), 'utf8') === '1';
+      try { jm.shutdown(); } catch { }
+      return { r, written, sent, words, last: (job.runs[0]._reap && job.runs[0]._reap.last) || null };
+    };
+    const UNSH = JS7.split('\n').find((l) => l.startsWith('    if (unshaped) { out.unshapedLeft = unshaped;'));
+    const NOREFUSE = copy7(`${UNSH}\n`, '', 'the scope rung: not judged taken as done', 'b6eabf-norefuse');
+    const sc7 = await scopeScene(REAL7, 'scope-unshaped'), sc7r = await scopeScene(NOREFUSE, 'scope-unshaped-red');
+    ok(sc7.r === false && !sc7.written && !sc7.sent.length && !!(sc7.last && sc7.last.unshaped === 2) && /not reaped: stop what is left of the job one by one/.test(sc7.words) && !/systemctl --user kill/.test(sc7.words), `THE SCOPE RUNG, MEMBERS IT COULD NOT JUDGE: no kill written, nothing signalled; the pass refused (asked again), dropped in words that never give the systemctl kill: «${sc7.words}»`, sc7);
+    ok(sc7r.r !== false || !(sc7r.last && sc7r.last.unshaped), 'RED («not judged» taken as done, in a copy): the reap settles over processes it never judged (the law above bites)', { r: sc7r.r, last: sc7r.last });
+    // 主开发 r11673 (B-2c5c R5 and law 4): THE DROP WORDS READ THE LAST TRY's OWN COUNTS — never the scope's kill while its pass KEPT a member
+    // (a hub for sure, or one not judged); «holds a hub» only where one was judged a hub for sure (or this hub stands there); «could not judge»
+    // where the kept were not judged alone; the systemctl advice only where it kept nothing. A scope scene: `reads` the listings in turn (the
+    // reap's own, then each read after it; the last one stays), `shapes` 1 a hub of this checkout / 0 not, `dstate` read «not read» (D),
+    // every signal a note (a member listed again after it survived). Each RED first reads its own scene formed (the pass's counts, the cause)
+    const KF8 = path.join(T, 'b6eabf-drop'); fs.mkdirSync(KF8, { recursive: true });
+    const dropScene = async (Mod, tag, { reads, shapes = {}, dstate = [], thisHub = false, realSaid = false }) => {
+      fs.writeFileSync(path.join(KF8, 'cgroup.kill'), '');
+      const scope = { unit: `jobs-b6eabf-${tag}.scope`, dir: KF8, cg: '/fake/b6eabf-drop' };
+      const jm = new Mod.JobManager({ dataDir: path.join(T, `b6eabf-${tag}`), broadcast() { }, notifyUser() { return { ok: true }; }, log: () => { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [], hubCgroup: thisHub ? scope.cg : '/not/this/hub', reapReadMs: 3000, reapConfirmMs: 5, killActMs: 600 });
+      const all = new Set(reads.flat()), up = (p) => (all.has(Number(p)) ? WR7 : 0);
+      const keep = {}; for (const k of ['statRest', 'keptByChain', 'identityOf', 'signalIdentity', 'starttimeOf', 'hubShapedIn']) keep[k] = PI[k];
+      const sent = [];
+      PI.statRest = (p) => (up(p) ? fakeStat(dstate.includes(Number(p)) ? 'D' : 'S', up(p), 5) : null); PI.starttimeOf = (p) => (up(p) ? 5 : null);
+      PI.hubShapedIn = (p) => !!shapes[Number(p)];
+      PI.keptByChain = (p, k, o = {}) => { for (let q = Number(p), hop = 0; q > 1 && hop < 8; q = up(q), hop++) { if (o.stop && o.stop.has(q)) return false; if (o.isRoot && o.isRoot(q)) return true; } return false; };
+      PI.identityOf = (p) => ({ pid: Number(p), starttime: 5, bootId: 'b' }); PI.signalIdentity = (id) => { sent.push(Number(id.pid) - WR7); return { ok: true }; };
+      MW.setRunImpl(inProcessWalker(PI));
+      const q = reads.slice(); jm._scopeProcs = async () => { const x = q.length > 1 ? q.shift() : q[0]; return x === null ? null : x.map(String); };   // null: a read that does not answer
+      jm._hubAncestors = () => new Set(); jm._runScope = () => scope; jm._runWrapper = () => WR7; jm._hubIsMain = () => false;
+      jm._readExit = () => null; jm._hubMainOf = () => false; jm._wrapperUnproven = () => ''; jm._ctlJson = () => null; if (!realSaid) jm._reapSaid = () => true;
+      const outs = []; const ks = jm._killScope.bind(jm); jm._killScope = (sc, out, ...rest) => { outs.push(out); return ks(sc, out, ...rest); };
+      const job = { id: `jb-b6eabf-${tag}`, kind: 'task', runs: [{ startedAt: T7 }] };
+      let r = null, words = '';
+      try { r = await jm._reapOnce(job, job.runs[0]); words = r === false ? jm._reapDropWords(job.runs[0], scope, 12) : ''; } finally { Object.assign(PI, keep); MW.setRunImpl(null); }
+      const o = outs[0] || {}, h = o.hub || {};
+      try { jm.shutdown(); } catch { }
+      return { r, words, forced: job.runs[0].forced || '', sent: [...new Set(sent)], scene: { kept: h.kept || 0, unjudged: h.unshaped || 0, left: h.left || 0, born: o.born || 0, thisHub: !!thisHub, readNone: !!(h.unread && !o.hubReads), shaped: !!o.shaped }, written: fs.readFileSync(path.join(KF8, 'cgroup.kill'), 'utf8') === '1' };
+    };
+    const ADVISE = /systemctl --user kill/;
+    // its red: the road at 36daf7fcb — the mark taken off for a member not judged or a newcomer, the words then on the last try's «unshaped» alone
+    const PASS2 = (() => { const ls = JS7.split('\n'), i = ls.findIndex((l) => l.startsWith('    const pass = k.out && (hp || k.out.thisHub) ? {')); return ls.slice(i, i + 2).join('\n') + '\n'; })();   // the try's counts (two lines)
+    const AT36 = MC.load('src/jobs.js', anchored(anchored(JS7, PASS2, '    const pass = null; if (k.out && k.out.hub && !k.out.unshaped && !k.out.born) run._reap.hub = true;   /* RED: the road at 36daf7fcb */\n', 'the try\'s counts'),
+      JS7.split('\n').find((l) => l.startsWith('    const keptN = Number(last.kept) || 0,')) + '\n', '    const keptN = 0, unjudgedN = Number(last.unshaped) || 0, sureHub = !!(run._reap && run._reap.hub);   /* RED: the road at 36daf7fcb */\n', 'the drop words\' counts'), 'b6eabf-at36');
+    const P81 = WR7 + 21, N81 = WR7 + 22, U81 = WR7 + 23, N82 = WR7 + 24;
+    // (1) K3's OWN SCENE WITH A SURVIVOR: the first listing holds no hub; a hub of this checkout is born during the ask; the pass goes around
+    // one by one, KEEPS the newcomer (judged a hub), and P survives every round — refused on its survivors
+    const s1 = { reads: [[P81], [P81, N81]], shapes: { [N81]: true } };
+    const d1 = await dropScene(REAL7, 'drop-born-hub', s1), d1r = await dropScene(AT36, 'drop-born-hub-red', s1);
+    ok(d1.r === false && d1.scene.kept === 1 && d1.scene.unjudged === 0 && d1.scene.left === 1 && /its scope holds a VibeSpace hub of this checkout — stop what is left of the job one by one/.test(d1.words) && !ADVISE.test(d1.words) && !d1.sent.includes(22), `r11673 (1) A HUB BORN DURING THE ASK, KEPT, AND A SURVIVOR: the drop words say the scope holds a hub, never its kill — «${d1.words}»`, d1);
+    ok(d1r.scene.kept === 1 && d1r.scene.born === 1 && d1r.scene.left === 1 && ADVISE.test(d1r.words), 'RED (36daf7fcb\'s road; its scene formed: the hub kept, a survivor): the scope\'s kill ADVISED over a kept hub (the law above bites)', { scene: d1r.scene, words: d1r.words });
+    // (2) A MEMBER NOT JUDGED AND A SURVIVOR in the same last round (the code returns at its survivors first: no «unshaped» on the try)
+    const s2 = { reads: [[P81, U81]], dstate: [U81] };
+    const d2 = await dropScene(REAL7, 'drop-unjudged-surv', s2), d2r = await dropScene(AT36, 'drop-unjudged-surv-red', s2);
+    ok(d2.r === false && d2.scene.kept === 1 && d2.scene.unjudged === 1 && d2.scene.left === 1 && /not reaped: stop what is left of the job one by one \(never systemctl kill its scope: a process it could not judge may be a VibeSpace hub\)/.test(d2.words) && !/holds/.test(d2.words) && !d2.sent.includes(23), `r11673 (2) A MEMBER NOT JUDGED AND A SURVIVOR in its last round: «it could not judge», never the scope's kill, never «holds a hub» — «${d2.words}»`, d2);
+    ok(d2r.scene.kept === 1 && d2r.scene.unjudged === 1 && d2r.scene.left === 1 && ADVISE.test(d2r.words), 'RED (36daf7fcb\'s road; its scene formed: one kept not judged, a survivor): the scope\'s kill ADVISED over a member it could not judge (the law above bites)', { scene: d2r.scene, words: d2r.words });
+    // (3) A NEWCOMER THAT IS NO HUB, all killed: its own words on the run (never «holds a hub»). RED: a copy without them
+    const s3 = { reads: [[P81], [P81, N82], [P81, N82], []], realSaid: true };
+    const BORNWORDS = copy7("    if (b) return `its scope gained ${b} process${b === 1 ? '' : 'es'} while its processes were judged — never killed whole: ${k} of its process${k === 1 ? '' : 'es'} killed one by one, each judged first`;   // the follow's K3\n", '', 'the newcomer\'s words', 'b6eabf-bornwords');
+    const d3 = await dropScene(REAL7, 'drop-born-plain', s3), d3r = await dropScene(BORNWORDS, 'drop-born-plain-red', s3);
+    ok(d3.r === true && d3.scene.born === 1 && d3.scene.kept === 0 && /its scope gained 1 process while its processes were judged — never killed whole: 2 of its processes killed one by one, each judged first/.test(d3.forced) && !/holds/.test(d3.forced), `r11673 (3) A NEWCOMER THAT IS NO HUB, all killed: its own words — «${d3.forced}»`, d3);
+    ok(d3r.scene.born === 1 && d3r.scene.kept === 0 && /holds this VibeSpace hub/.test(d3r.forced), 'RED (the newcomer\'s words cut, in a copy; its scene formed: a newcomer, nothing kept): the run told its scope holds this hub (the law above bites)', { scene: d3r.scene, forced: d3r.forced });
+    // (4) THIS HUB ITSELF IN THE SCOPE, a survivor: the mark, as before — «holds this VibeSpace hub», never its kill. RED: a copy that drops the fact
+    const s4 = { reads: [[P81]], thisHub: true };
+    const NOTHIS = copy7("    if (await this._hubInScope(scope)) { out.thisHub = true; return this._killAroundHub(scope, out, wrapper); }", '    if (await this._hubInScope(scope)) { return this._killAroundHub(scope, out, wrapper); }   /* RED: this hub not told */', 'this hub in the scope', 'b6eabf-nothis');
+    const d4 = await dropScene(REAL7, 'drop-this-hub', s4), d4r = await dropScene(NOTHIS, 'drop-this-hub-red', s4);
+    ok(d4.r === false && d4.scene.left === 1 && /its scope holds this VibeSpace hub — stop what is left of the job one by one \(never systemctl kill its scope: that ends the hub\)/.test(d4.words) && !ADVISE.test(d4.words), `r11673 (4) THIS HUB IN THE SCOPE and a survivor: the mark, as before — «${d4.words}»`, d4);
+    ok(d4r.scene.thisHub && d4r.scene.left === 1 && ADVISE.test(d4r.words), 'RED (this hub not told, in a copy; its scene formed: this hub\'s scope, a survivor): the scope\'s kill ADVISED with this hub in it (the law above bites)', { scene: d4r.scene, words: d4r.words });
+    // 主开发 r11674: A PASS THAT READ NOTHING knows nothing of what it kept — nought is not known: the try says what its RUNG read. (5) the rung
+    // reads a hub by its shape, the pass's first read does not answer: the hub, never the kill; (6) a newcomer alone, the same: could not
+    // judge, never the kill. RED: fe8187191's counts (a pass that read nothing counted as one that kept nothing)
+    const ATFE = copy7(PASS2, '    const pass = k.out && (k.out.hub || k.out.thisHub) ? { kept: Number((k.out.hub || {}).kept) || 0, unjudged: Number((k.out.hub || {}).unshaped) || 0, ...(k.out.thisHub ? { thisHub: true } : {}) } : null;' + '\n', 'the try\'s counts as at fe8187191', 'b6eabf-atfe');
+    const H81 = WR7 + 25;
+    const s5 = { reads: [[P81, H81], null], shapes: { [H81]: true } }, s6 = { reads: [[P81], [P81, N82], null] };
+    const d5 = await dropScene(REAL7, 'drop-read-none-hub', s5), d5r = await dropScene(ATFE, 'drop-read-none-hub-red', s5);
+    ok(d5.r === false && d5.scene.readNone && d5.scene.shaped && /its scope holds a VibeSpace hub of this checkout — stop what is left of the job one by one/.test(d5.words) && !ADVISE.test(d5.words), `r11674 (5) THE RUNG READ A HUB BY ITS SHAPE, THE PASS READ NOTHING: the words say the hub, never the scope's kill — «${d5.words}»`, d5);
+    ok(d5r.scene.readNone && d5r.scene.shaped && ADVISE.test(d5r.words), 'RED (fe8187191\'s counts; its scene formed: a hub by its shape, a pass that read nothing): the scope\'s kill ADVISED moments after a hub was read there (the law above bites)', { scene: d5r.scene, words: d5r.words });
+    const d6 = await dropScene(REAL7, 'drop-read-none-born', s6), d6r = await dropScene(ATFE, 'drop-read-none-born-red', s6);
+    ok(d6.r === false && d6.scene.readNone && d6.scene.born === 1 && /not reaped: stop what is left of the job one by one \(never systemctl kill its scope: a process it could not judge may be a VibeSpace hub\)/.test(d6.words) && !ADVISE.test(d6.words), `r11674 (6) A NEWCOMER ALONE, THE PASS READ NOTHING: «could not judge», never the scope's kill — «${d6.words}»`, d6);
+    ok(d6r.scene.readNone && d6r.scene.born === 1 && ADVISE.test(d6r.words), 'RED (fe8187191\'s counts; its scene formed: a newcomer, a pass that read nothing): the scope\'s kill ADVISED over a member never judged (the law above bites)', { scene: d6r.scene, words: d6r.words });
+    MW.setRunImpl((cmd, args, o) => { runs.push({ cmd, args: [...args], o }); return typeof answer === 'function' ? answer(args) : Promise.resolve(answer); });   // the suite's own stand-in again
   }
 } catch (e) {
   fail++; console.error('  ✗ the suite threw: ' + ((e && e.stack) || e));

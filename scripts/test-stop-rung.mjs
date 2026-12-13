@@ -540,7 +540,7 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8').trim()) || 0; } catch { return 0; } };
   const logOf = (r) => r.log || '';
   // the press, captured: the forced stop's reply as the routes send it (stopIntentAnswer) — when it came, what it said, whether the act was done
-  const pressOf = (jm, cap, onAnswer = null) => { const s0 = jm.stop.bind(jm); jm.stop = (j, o) => { const r = s0(j, o); cap.at = Date.now(); jm.stopIntentAnswer(j, r, () => { cap.answeredAt = Date.now(); cap.reply = JSON.parse(JSON.stringify(r)); cap.actDone = !!(j._killAct && j._killAct.done); if (onAnswer) onAnswer(); }); return r; }; };
+  const pressOf = (jm, cap, onAnswer = null) => { const s0 = jm.stop.bind(jm); jm.stop = (j, o) => { const r = s0(j, o); cap.at = Date.now(); jm.stopIntentAnswer(j, r, () => { cap.answeredAt = Date.now(); cap.reply = JSON.parse(JSON.stringify(r)); cap.actDone = !!(j._killAct && j._killAct.done); cap.askIn = j._killAct && j._killAct.askEnd != null ? j._killAct.askEnd - j._killAct.at : null; if (onAnswer) onAnswer(); }); return r; }; };
   // `expect`: the processes the scene expects GONE (waited for on their fact); none expected alive is ever waited for (the suite's time)
   const scene6 = timed(async (Mod, tag, { deps = {}, late = false, hook = null, keepAll = false, expect = keepAll ? [] : ['out'], pids = null } = {}) => {
     const dd = path.join(D, tag); fs.mkdirSync(dd, { recursive: true });
@@ -561,7 +561,7 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
     return { ...r, cap };
   });
 
-  // THE LAW (placed): a read of a command line that HOLDS (a hung mount's memory lock), stubbed on this process's PI — 300 ms a call on
+  // THE LAW (placed): a read of a command line that HOLDS (a hung mount's memory lock), stubbed on this process's PI — 100 ms a call on
   // whatever thread calls it. The forced stop's act judges its tree by shapes the walk's OWN child read (its own process: the stub never
   // reaches it): no call on the hub's thread, the member outside the group judged and killed. RED: this tip's sync read, in a copy
   const OLD_ROOT = '  _hubShapeRoot() { const shaped = new Map(); return (q) => { const k = Number(q); if (!shaped.has(k)) shaped.set(k, k !== process.pid && PI.hubShapedIn(k, require(\'path\').resolve(__dirname, \'..\'))); return shaped.get(k); }; }\n';
@@ -578,8 +578,8 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   // its mark walk answers marks but NO shapes (the walk's child reads none here either): a member outside the group that the act's tree
   // read missed (a listing cut under load) meets that walk unjudged too — held, never killed blind
   const NEVER = { shapeWalk: { runImpl: () => new Promise(() => { }) }, markWalk: { runImpl: (c, a, o) => inProcessWalker(PI)(c, a.filter((x) => !/^--shapes|^--stop=/.test(String(x))), o) }, killActMs: 400 };
-  const R_BLIND6 = MJ.load('src/jobs.js', anchored(anchored(JS6, '    let safe = judge(true);\n    if (safe.unknown.size) { await this._askShapes([...safe.unknown], by); safe = judge(true); }\n',
-    '    let safe = judge(false);\n    if (safe.unknown.size) { await this._askShapes([...safe.unknown], by); safe = judge(false); }   /* RED: an unread shape read as «no hub» */\n', 'B-6eab: killed blind'),
+  const R_BLIND6 = MJ.load('src/jobs.js', anchored(anchored(JS6, '    let safe = judge(true);\n    if (safe.unknown.size) { await this._askShapes([...safe.unknown], by); startNow.clear(); safe = judge(true); }\n',
+    '    let safe = judge(false);\n    if (safe.unknown.size) { await this._askShapes([...safe.unknown], by); startNow.clear(); safe = judge(false); }   /* RED: an unread shape read as «no hub» */\n', 'B-6eab: killed blind'),
     'hubs = this._hubTest(w0, { unknownAs: true }), hubsU', 'hubs = this._hubTest(w0, { unknownAs: false }), hubsU', 'B-6eab: killed blind (its mark walk too)'), 'b6eab-blind');
   // (c) THE BOUND FROM THE ACT's START: an earlier shape ask HELD (the seam's first call never answers until the leg releases it, when the
   // press is answered); the act's bound 600 ms. The act ends inside its bound — its wait for the earlier ask counted in it — and the
@@ -623,8 +623,9 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   ok(bw.outAlive === true && /^not stopped whole: its owner forced its stop — its wrapper was killed/.test(bw.forced || '') && / it could not judge are left running/.test(bw.forced || '') && bw.said && !!(bw.reply && bw.reply.kill && bw.reply.kill.held >= 1),
     '(b) A SHAPE NEVER READ: nothing it could not judge is killed — the wrapper alone, the job\'s processes left running; said in the job\'s log, on the run\'s end («not stopped whole», never «stopped») and in the press\'s reply (kill.held); one ask in the act, inside its bound (nothing asks after the run ended: said)', bw);
   ok(bR.after && bR.after.outAlive === false, 'RED (an unread shape read as «no hub», in a copy): the member outside the group is killed blind (the law above bites)', { outAlive: bR.after && bR.after.outAlive });
-  const cw = { actDone: c.cap.actDone, priorHeld: c.cap.priorHeldAtAnswer, answeredIn: c.cap.answeredAt - c.cap.at, kill: c.cap.reply && c.cap.reply.kill };
-  ok(cw.actDone === true && cw.priorHeld === true && !!cw.kill, `(c) THE BOUND FROM THE ACT's START: with an earlier shape ask held, the act ended inside its bound (its wait for that ask counted in it) and the press was answered (${cw.answeredIn} ms after it, the act done) while the earlier ask was still held`, cw);
+  const cw = { actDone: c.cap.actDone, priorHeld: c.cap.priorHeldAtAnswer, answeredIn: c.cap.answeredAt - c.cap.at, askIn: c.cap.askIn, kill: c.cap.reply && c.cap.reply.kill };
+  // judged on THE ACT's OWN RECORD of where its asks ended (the follow, 主开发 r11626 — never the wall clock between two processes' timers)
+  ok(cw.actDone === true && cw.priorHeld === true && !!cw.kill && cw.askIn != null && cw.askIn < 600, `(c) THE BOUND FROM THE ACT's START: with an earlier shape ask held, the act's asks ended ${cw.askIn} ms into its 600 ms bound (its own record; its wait for that ask counted in it), the act done, the press answered while the earlier ask was still held`, cw);
   ok(cR.cap.priorHeldAtAnswer === true && cR.cap.actDone === false, 'RED (the wait for an earlier ask not bounded, in a copy): at the press\'s answer — at its bound — the act was still waiting on the earlier ask (the law above bites)', { actDone: cR.cap.actDone });
   const aw = { lateAlive: a.after && a.after.lateAlive, outAlive: a.after && a.after.outAlive, said: /carrying its run's mark outside its group \(re-parented\)/.test(logOf(a)) };
   ok(aw.lateAlive === false && aw.outAlive === false && aw.said, '(a) A CHILD BORN BETWEEN THE LISTING AND THE WALK\'s ANSWER (outside its group, in no listing of the act) is caught by the run\'s mark walk the act starts after its kills — judged by the shapes that walk read, and killed', aw);
@@ -849,8 +850,9 @@ console.log('§14 主开发 r9097 THE CENSUS — every place in the tree that wr
     ['src/jobs.js', "return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}` }).ok;", 'job', 1, [/let inGroup = PI\.pgidOf\(process\.pid\) === Number\(stamp\.pid\);/, /if \(sig === 'SIGKILL'\) return this\._killAct\(job, run0, stamp, inGroup, onDone\);/]],
     // B-6eab (主开发 r11363): the SIGKILL's group signal is the ACT's — after its tree is judged by shapes read off the loop: the leader alone
     // where a hub, or a process not judged, is in the group
-    ['src/jobs.js', "PI.signalIdentity(stamp, 'SIGKILL', { group: !leaderAlone, what: `job ${job.id}` }).ok", 'job', 1, [/const leaderAlone = !!\(inGroup \|\| t\.hubInGroup\);/, /const hubInGroup = t\.some\(\(m\) => held\.has\(m\.pid\) && m\.pgid === Number\(stamp\.pid\)\);/, /let safe = judge\(true\);\n\s+if \(safe\.unknown\.size\) \{ await this\._askShapes\(\[\.\.\.safe\.unknown\], by\); safe = judge\(true\); \}/]],
-    ['src/jobs.js', "path.join(scope.dir, 'cgroup.kill')", 'job', 1, [/async _killScope\(scope, out = \{\}, wrapper = 0, listed = undefined, \{ ended = false \} = \{\}\) \{/, /const held = await this\._shapeHeldIn\(listing, this\._askBy\(at\)\);\n\s+if \(held\) \{ if \(held === 'hub'\) out\.shaped = true; else out\.unshaped = true; return this\._killAroundHub\(scope, out, wrapper, at\); \}/]],
+    // B-6eab's follow (主开发 r11626): K3 — the stat lines read again right before the group's signal (a member born during the ask: the leader alone)
+    ['src/jobs.js', "PI.signalIdentity(stamp, 'SIGKILL', { group: !leaderAlone, what: `job ${job.id}` }).ok", 'job', 1, [/const leaderAlone = !!\(inGroup \|\| t\.hubInGroup\);/, /const hubInGroup = t\.some\(\(m\) => held\.has\(m\.pid\) && m\.pgid === Number\(stamp\.pid\)\) \|\| bornInGroup > 0;/, /let safe = judge\(true\);\n\s+if \(safe\.unknown\.size\) \{ await this\._askShapes\(\[\.\.\.safe\.unknown\], by\); startNow\.clear\(\); safe = judge\(true\); \}/, /const fresh = PI\.treeOf\(\[Number\(stamp\.pid\)\], \{ since: Number\(stamp\.starttime\) \|\| 0 \}\);\n\s+const born = fresh\.filter\(/, /const execd = fresh\.filter\(/]],
+    ['src/jobs.js', "path.join(scope.dir, 'cgroup.kill')", 'job', 1, [/async _killScope\(scope, out = \{\}, wrapper = 0, listed = undefined, \{ ended = false \} = \{\}\) \{/, /const held = await this\._shapeHeldIn\(listing, this\._askBy\(at\)\);\n\s+if \(held\) \{ if \(held === 'hub'\) out\.shaped = true; else out\.unshaped = true; return this\._killAroundHub\(scope, out, wrapper, at\); \}/, /const again = await this\._scopeProcs\(scope\);[\s\S]{0,400}if \(born\) \{ out\.born = born; return this\._killAroundHub\(scope, out, wrapper, at\); \}/]],
     ['src/jobs.js', "{ group: !hubInGroup, what: `job ${l.job.id}'s late wrapper` }", 'job', 1, [/const hubInGroup = PI\.pgidOf\(process\.pid\) === Number\(st\.pid\);/]],
     // 主开发 r12417 R4 / R6 (the stop at its intent's bound): the group's SIGTERM WITH its word, and the group as today where the word cannot
     // be had — both only on _killGroup's group branch, after its own judgements (the main door, the act's identity, the act's inGroup read)
