@@ -619,10 +619,14 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
     // silently shorter list
     { const heldParts = (d.stores || []).flatMap((s) => (Array.isArray(s.held) ? s.held : [])).map((h) => h.label).filter(Boolean);
       if (heldParts.length) want.unshift(emptyEl(t("Some stored values cannot be listed right now: {what}. Nothing is lost — their file could not be read, and VibeSpace reads it again by itself.", { what: [...new Set(heldParts)].join(', ') }), 'held-parts')); }
+    // 主开发 r11547 V8 (family six): a store whose FIRST read still runs (the app logins, read one store a turn) is said at the top —
+    // never an empty list as if read
+    const readingNames = (d.stores || []).filter((s) => s && s.reading).map((s) => s.label).filter(Boolean);
+    if (readingNames.length) want.unshift(emptyEl(t('Reading {what}… they appear here in a moment.', { what: readingNames.join(', ') }), 'reading-stores'));
     // U1c (主开发 r4774 B): the sealed files the record does not name — ONE line with its door on the line, at the top
     if (d.kept && d.kept.count > 0) want.unshift(keptEl(d.kept));
     if (!v.rows.length && filtered) want.push(st.q ? noMatchEl(v) : emptyEl(t('No stored value matches these filters'), 'empty-match'));
-    else if (!v.rows.length && st.purpose === 'all') want.push(emptyEl(t('Nothing stored here'), 'empty-all'));
+    else if (!v.rows.length && st.purpose === 'all' && !readingNames.length) want.push(emptyEl(t('Nothing stored here'), 'empty-all'));
     reconcile(list, want);
     railCounts(v.counts);
     if (st.focus) { const f = st.focus; st.focus = null; focusRow(f); }

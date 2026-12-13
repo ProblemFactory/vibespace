@@ -157,6 +157,7 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
   const keyNameOf = (store) => { const k = STORE_KEYS.find((x) => x.store === store); return k ? k.name : null; };   // a store id (src/vault-inventory.js STORES) → its key's entry name
   const openHooks = [];     // r2: after a setup AND every unlock — seal what the vault does not hold yet (host token files, the frp field)
   const lockHooks = [];     // r2: after a lock act (door / agent / idle) — the wiring signs every login out
+  const dropFns = [];       // 主开发 r11608: run INSIDE every lock (quiet too), right after the keys are zeroed — memory-only drops
   const blockedList = VB.createBlocked();   // lane vault-locked-refusal-notice: who a refusal stopped this lock epoch (memory only)
   const blockedHooks = [];  // … and who is told: the wiring's one For-you item
 
@@ -466,7 +467,11 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
    *  written by THE ONE WRITER below. */
   function keyFor(name, opts = {}) {
     const r = keyRead(name, opts);
-    if (r && r.ok) noteUse(name, { by: opts.by, door: opts.door || 'store', conv: opts.conv });
+    // 主开发 r11608 (family six, lane hub-loop-stalls) — A NAMED EXCEPTION IN THIS DOOR: a LISTING reads labels, never a value, and is
+    // no use. `opts.use === false` reads without a note; its ONE caller is the app logins' listing (src/app-secrets.js
+    // appSecretListing), held so by a census (scripts/test-app-logins-kept.mjs: a second caller is red); a reveal, a run, a fill and
+    // every agent road note as before
+    if (r && r.ok && opts.use !== false) noteUse(name, { by: opts.by, door: opts.door || 'store', conv: opts.conv });
     else if (r && r.code === KF.VAULT_LOCKED) blocked(VB.HUB, storeVerb(name));   // lane vault-locked-refusal-notice: the store-key road notes itself
     return r;
   }
@@ -1107,6 +1112,11 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     V.zero(dek); dek = null; masks = null;   // lane vault-masker-once: the compiled forms die with the key — every lock, the quiet ones too
     for (const k of keys.values()) V.zero(k);
     keys.clear();
+    // 主开发 r11608 (family six) — THE DROPS, in the lock's OWN act: what a store keeps of its rows (labels, never a value) goes right
+    // after the keys are zeroed and before the lock answers, for every kind of lock (a quiet one too). A drop that throws stops neither
+    // the lock nor the other drops; a drop is memory only and synchronous (it reads no file, starts nothing); who registers one is a
+    // short census (one today: src/app-secrets.js, the app logins' kept rows)
+    for (const fn of dropFns) { try { fn(); } catch { } }
     epoch++; lockedSince = now(); blockedList.clear();   // a new lock epoch: nobody stopped yet
     if (!quiet) { audit('vault-locked', { ip, why }); announce(); runHooks(lockHooks, 'a lock', why); }
     return { ok: true };
@@ -1184,7 +1194,8 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     return forms;
   }
   const masksHeld = () => !!masks;
-  const provider = { keyFor, peek, hasEntry, state, epoch: () => epoch, secretGet, secretPut, secretDrop, secretAdopt, secretNames, blocked, maskForms, masksHeld };   // secretNames: the agent-output belt (src/agent-output-belt.js) enumerates the maskable entries from a data dir   // `blocked`: a door that holds only the data dir reaches the ONE helper (SB.vaultForDir)
+  const onDrop = (fn) => { if (typeof fn === 'function' && !dropFns.includes(fn)) dropFns.push(fn); };   // r11608: a store's kept rows
+  const provider = { keyFor, peek, hasEntry, state, epoch: () => epoch, onDrop, contentsChanged, secretGet, secretPut, secretDrop, secretAdopt, secretNames, blocked, maskForms, masksHeld };   // secretNames: the agent-output belt (src/agent-output-belt.js) enumerates the maskable entries from a data dir   // `blocked`: a door that holds only the data dir reaches the ONE helper (SB.vaultForDir)
   const unregister = register ? SB.registerVault(dataDir, provider) : () => {};
   const engine = {
     dataDir, file: FILE, state, facts, setup, unlock, lock, change, setIdleLock, touch, idleTick, keyFor, peek, hasEntry,
@@ -1199,6 +1210,9 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     onOpen(fn) { if (typeof fn === 'function') openHooks.push(fn); },
     /** r2: `fn(why)` after a lock act — the door, an agent, the idle lock; never the shutdown's quiet lock. */
     onLock(fn) { if (typeof fn === 'function') lockHooks.push(fn); },
+    /** 主开发 r11608: `fn()` INSIDE every lock, quiet too, right after the keys are zeroed and before it answers — a store's kept rows
+     *  (labels, never a value) dropped in the lock's own act; memory only and synchronous; a throw stops nothing. */
+    onDrop,
     /** lane vault-locked-refusal-notice: THE ONE HELPER (above) + the epoch's list + `fn(summary)` after a note that changed it. */
     blocked, blockedSummary: () => blockedList.summary(),
     onBlocked(fn) { if (typeof fn === 'function') blockedHooks.push(fn); },
