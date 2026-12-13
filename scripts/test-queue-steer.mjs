@@ -2957,21 +2957,24 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
         // socket hands the user's own message back and says so.
         await evaljs(setup(''));
         const olderSlotDead = await evaljs(`(() => {
+          window.__ci._sentAwaiting.clear(); window.__ci._inDoubt = null;   // 主开发 r11715: the page made clean first — no earlier scene's send ever lands in this harness (no hub echoes its create), a person's page holds them landed: this scene judges its own send alone
           const ta = document.querySelector('textarea');
           ta.value = 'a message the user just sent';
           window.__ci._send();
           ta.value = 'a half-typed prompt';
           window.__ci.sendText('/compact');
           ta.value = '';                                // the user sends/clears the box
-          window.__ci.setDisconnected(true); window.__ci.dropDoubt();            // …then the socket dies
-          const out = { box: ta.value, toast: document.getElementById('global-toasts')?.textContent || '' };
+          window.__ci.setDisconnected(true);            // …then the socket dies: the words WAIT for the hub's word (主开发 r11684 S3: this scene lets the resume judge)
+          const atDrop = { box: ta.value, line: /waiting to learn whether your last message was sent/.test(window.__ci._streamStatus?.textContent || '') };
+          const puts = window.__ci.judgeLostSends({ named: new Set(window.__ci.doubtIds()), taken: [], reachMs: 600000 }).map((id) => window.__ci.refusedSend(id));   // the resume's answer: none taken — the view gives each back by the refusal's road
+          const out = { atDrop, puts, box: ta.value, toast: document.getElementById('global-toasts')?.textContent || '' };
           window.__ci.setDisconnected(false);
           window.__ci.hideTyping(); window.__ci._pendingSend = null;
           clearTimeout(window.__ci._draftTimer); window.__ci._draftTimer = null;
           return out;
         })()`);
-        ok(`…a dead socket restores the USER's unconfirmed message, not the action's (${JSON.stringify(olderSlotDead)})`,
-          olderSlotDead.box === 'a message the user just sent' && verdictOf(/restored to the input/.test(olderSlotDead.toast)));
+        ok(`…a dead socket WAITS for the hub's word (the box empty, the composer's own line says so); the resume answering «not taken» gives back the USER's unconfirmed message, not the action's — once, by the refusal's road (主开发 r11684 S3: the scene that lets the resume judge) (${JSON.stringify(olderSlotDead)})`,
+          olderSlotDead.atDrop.box === '' && gateOf(olderSlotDead.atDrop.line) && JSON.stringify(olderSlotDead.puts) === '["restored"]' && verdictOf(olderSlotDead.box === 'a message the user just sent'));
 
         // …and when the box is NOT free the notice has to change with it: a
         // sentence that says "the text was restored to the input" over an
@@ -2990,9 +2993,10 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
           clearTimeout(window.__ci._draftTimer); window.__ci._draftTimer = null;
           return out;
         })()`);
-        ok(`round-6: an occupied box is left alone AND the notice says so, instead of claiming a restore (${JSON.stringify(deadBoxBusy)})`,
-          deadBoxBusy.box === 'the next thing I am typing' && gateOf(/may not have been sent/.test(deadBoxBusy.toast))
-          && gateOf(/the input already had text/.test(deadBoxBusy.toast)) && !/was restored to the input/.test(deadBoxBusy.toast));
+        // 主开发 r11684 M2: a WAIT's end never puts the words nowhere — over the next thing typed they land IN FRONT of it, said
+        ok(`round-6 + r11684 M2: an occupied box keeps what was typed, takes the words IN FRONT of it, and the notice says so instead of claiming a restore (${JSON.stringify(deadBoxBusy)})`,
+          deadBoxBusy.box === 'a message the user just sent\n\nthe next thing I am typing' && gateOf(/may not have been sent/.test(deadBoxBusy.toast))
+          && gateOf(/in front of what you typed since/.test(deadBoxBusy.toast)) && !/was restored to the input/.test(deadBoxBusy.toast));
 
         // NEGATIVE CONTROL: the pre-fix release (null) — the same dead socket
         // now has nothing to hand back, and says nothing at all.

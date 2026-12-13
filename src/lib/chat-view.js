@@ -7808,7 +7808,8 @@ class ChatView {
       return;
     }
     if (q && this._suspended && !this._readOnly && !this._disposed) {
-      if (this._chatInput) this._chatInput.setDisconnected(true, this._attachHold ? 'attaching' : null); // as _reattach(true) would — nothing is sent from a window not yet re-registered (B-a26e: a held window keeps the hold's reason)
+      // 主开发 r11684 M3: 'reattach' — the socket is UP (its attach comes later): a send waiting for the hub's word does not count its bound
+      if (this._chatInput) this._chatInput.setDisconnected(true, this._attachHold ? 'attaching' : 'reattach'); // as _reattach(true) would — nothing is sent from a window not yet re-registered (B-a26e: a held window keeps the hold's reason)
       q.enqueue(this);
       return;
     }
@@ -7833,7 +7834,9 @@ class ChatView {
     if (this._attachHold) { try { this.app?._reconnectQueue?.cancel(this); } catch { } this._attachHold.cycleAt = Date.now(); this._attachHoldWords(); }   // r5118: the NEW ask — an acknowledgement before it is the dropped socket's, never this ask's · B-a26e: a new cycle (a reconnect) asks now; the hold's line — and its 15-minute clock, which runs from the hold's start (r4708: a flapping hub never re-arms it) — stays until an attach lands
     // Keep input disabled until server confirms re-attach — prevents
     // sending messages before the WS is registered in session.clients
-    if (keepDisabled && this._chatInput) this._chatInput.setDisconnected(true, this._attachHold ? 'attaching' : null);   // B-a26e: a new cycle while held keeps the hold's reason
+    // 主开发 r11684 M3: 'reattach' = the socket UP, this attach in flight: a send waiting for the hub's word does not count its bound now —
+    // this attach's own end ends that wait (its reply's judgement or dropDoubt, its refusal in _onSessionError, its 30 s safety below)
+    if (keepDisabled && this._chatInput) this._chatInput.setDisconnected(true, this._attachHold ? 'attaching' : 'reattach');   // B-a26e: a new cycle while held keeps the hold's reason
 
     // Snapshot the epoch BEFORE re-attaching: the permanent handler stores the
     // fresh epoch as soon as 'attached' arrives, so comparing against
@@ -8036,6 +8039,9 @@ class ChatView {
     // catch-up / epoch full-reset never ran → silently stale view; B-b87b).
     // The ladder's terminal paths remove the handler instead.
     setTimeout(() => {
+      // 主开发 r11684 M3: THE RE-ATTACH's OWN BOUND — this cycle unanswered at its safety with the socket up: a send that waited for the
+      // hub's word takes today's road now (before Send is given back below), so no wait outlives its attach
+      if (gen === this._reattachGen && !this._disconnected && !this._disposed && (this._lastAttachedAt || 0) < reattachAt) this._chatInput?.endWordWait?.();
       if (this._chatInput && !this._attachHold) this._chatInput.setDisconnected(false);   // B-a26e: never under the hold's bar (a new cycle while held)
     }, 30000);
   }
@@ -8088,7 +8094,7 @@ class ChatView {
     this._awaitingNamed = null;
     if (!ci || typeof ci.judgeLostSends !== 'function') return;
     const queued = new Set((Array.isArray(msg.queue) ? msg.queue : []).map((r) => (r && r.msgId ? String(r.msgId) : null)).filter(Boolean));
-    for (const id of ci.judgeLostSends({ queued, reopened: this.ws?.reopenedIds?.() || new Set(), named, taken: msg.taken, reachMs: msg.takenReachMs })) this._giveRefusedBack({ msgId: id, code: 'not-taken' });
+    for (const id of ci.judgeLostSends({ queued, reopened: this.ws?.reopenedIds?.() || new Set(), named, taken: msg.taken, reachMs: msg.takenReachMs }).reverse()) this._giveRefusedBack({ msgId: id, code: 'not-taken' });   // 主开发 r11715: NEWEST FIRST — each lands in front of the box, so several stand in the order they were sent and what was typed since stands last
   }
 
   /** The server cut this socket for this session (`lagged`, perf lane chunk D):
@@ -8553,6 +8559,7 @@ class ChatView {
     // kill / pod recreation every window replays a dead serverId, and
     // read-only-ing the empty pane opened 12 BLANK windows at once (real
     // fleet report). Only when even that can't work, show the bare error.
+    this._chatInput?.endWordWait?.();   // 主开发 r11684 M3: the re-attach's REFUSAL ends a wait no answer reached — today's road, before the window turns read-only or is rescued
     this._hideTyping();
     if (!this._tryViewOnlyRescue()) {
       this._renderers.appendSystem(msg.message || msg.error || t('Session not found.'));
