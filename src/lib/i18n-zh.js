@@ -18499,6 +18499,8 @@ export default {
   "Not ended — its folder is now held by another process; start it again to see which": "未结束——它的文件夹现在被另一个进程占用；再启动一次即可看到是哪个",   // row B-456e U1, 主开发 r10002 (lane bl-vault)
   "Not ended — that process number now belongs to another process": "未结束——这个进程号现在属于另一个进程",   // row B-456e U1, 主开发 r10002 (lane bl-vault)
   "Not ended — the browser did not exit": "未结束——浏览器没有退出",   // row B-456e U1, 主开发 r10002 (lane bl-vault)
+  "Not ended — the browser did not exit; press End again, or close it where it runs": "未结束——浏览器没有退出；请再按一次“结束”，或在它运行的地方关闭它",   // 主开发 r11604 F4 / F5 (lane lg-vault-file)
+  "VibeSpace never recorded when this browser started, so this press ends nothing: it clears the row. A browser of this profile that still runs is closed where it was started.": "VibeSpace 从未记录这个浏览器的启动时间，所以这次操作不会结束任何进程：它只清除这一行。如果这个配置的浏览器仍在运行，请在启动它的地方关闭它。",   // 主开发 r11604 F4 / F5 (lane lg-vault-file)
   "That browser had already exited — nothing to end": "那个浏览器已经退出了——无需结束",   // row B-456e U1, 主开发 r10002 (lane bl-vault)
   "“{label}” is open in a browser VibeSpace did not start (pid {pid}) — it may be your own Chrome. Close it first, or End it from its row («End it…»).": "“{label}” 被一个不是 VibeSpace 启动的浏览器打开着（pid {pid}）——它可能是你自己的 Chrome。请先关闭它，或在它的那一行结束它（「结束它…」）。",   // row B-456e U1 follow, 主开发 r10002 (3) / r10133 (c) (lane bl-vault): the way on at a locked profile
   "“{label}” is open in a browser VibeSpace did not start — it may be your own Chrome. Close it first, or End it from its row («End it…»).": "“{label}” 被一个不是 VibeSpace 启动的浏览器打开着——它可能是你自己的 Chrome。请先关闭它，或在它的那一行结束它（「结束它…」）。",   // row B-456e U1 follow, 主开发 r10002 (3) / r10133 (c) (lane bl-vault): the way on at a locked profile

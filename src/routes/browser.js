@@ -726,7 +726,7 @@ router.delete('/api/browser/profiles/:id', async (req, res) => {
   try {
     if (typeof k.ready === 'function') await k.ready();   // 主开发 r11540 A1: a press waits for this start's proof reads before its verdict (a record not judged yet is acted on by nobody)
     const rv = typeof k.removeVerdict === 'function' ? k.removeVerdict(req.params.id) : { ok: true };
-    if (!rv.ok) return res.status(STATUS[rv.code] || 409).json({ error: rv.error, code: rv.code }); // leased / running first: never an unpin for a removal that cannot happen
+    if (!rv.ok) return res.status(STATUS[rv.code] || 409).json({ error: rv.error, code: rv.code, ...(rv.endable ? { endable: true } : {}) }); // leased / running first: never an unpin for a removal that cannot happen; r11604 F2: a folder's kept holder offers its End
     const g = pinGuardFor(req.params.id, unpin); if (g) return res.status(409).json(g);
     const u = unpin ? unpinProfile(req.params.id) : { cleared: 0, sessions: [] };
     // lane remote-profile-start: a paired machine's profile goes with its folder THERE (or the answer says what was left).
