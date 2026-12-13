@@ -206,7 +206,7 @@ try {
     const STARTS = [
       { what: 'the clipboard helper', start: "const cp = spawn('bash', ['-c', `cat \"${tmpPath}\" | xclip", none: "stdio: 'ignore'" },
       BUFFERED('a file search', "execFile('find', args, { timeout: 3000, maxBuffer: 256 * 1024 }, (err, stdout) => {"),
-      BUFFERED('an archive made', "execFile(cmd, args, { cwd: parent, timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }, async (err, _o, stderr) => {"),
+      BUFFERED('an archive made', "execFile(cmd, args, { cwd: parent, timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }, async (err, out, stderr) => {"),   // r11815: its output read too (the archiver's words)
       BUFFERED('a zip archive listed', "execFile('unzip', ['-l', '-qq', fp], opts, (err, out) => {"),
       BUFFERED('a tar archive listed', "execFile('tar', ['-tvf', fp], opts, (err, out) => {"),
       { what: 'an archive entry read', start: "const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'ignore'] });", consumers: [{ text: 'child.stdout.pipe(outStream);' }] },

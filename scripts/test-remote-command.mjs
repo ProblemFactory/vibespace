@@ -809,7 +809,9 @@ try {
       const LINKS_RED = cut(`[ -d "$b/$n" ] && printf '%s\\\\n' "$a"; done; exit 0\``, `[ -d "$b/$n" ] && printf '%s\\\\n' "$a"; done\``, 'the links test ending on its test');
       const links = async (Cls) => {
         const d = freshDir('links12'), dir = path.join(d, 'dir'); fs.mkdirSync(path.join(dir, 'real folder'), { recursive: true });
-        fs.symlinkSync(path.join(dir, 'real folder'), path.join(dir, 'a folder link')); fs.symlinkSync(path.join(dir, 'gone and never there, a target longer than the folder link\'s'), path.join(dir, 'z broken link'));   // sorted LAST: the listing sorts a link by its target's length
+        // sorted LAST: the listing's «LC_ALL=C sort» orders a link by its size AS TEXT (its target's length) — both targets of two digits
+        // (11 and 17 characters, relative to the folder), the broken one longer (an absolute target of three digits sorted FIRST: red never formed)
+        fs.symlinkSync('real folder', path.join(dir, 'a folder link')); fs.symlinkSync('gone, never there', path.join(dir, 'z broken link'));
         const l = await machine(Cls, d).list('h12', dir); const it = (n) => l.items.find((i) => i.name === n) || {};
         return { folderLink: it('a folder link').isDirectory === true, broken: it('z broken link').isDirectory === true };
       };
@@ -825,9 +827,18 @@ try {
       const OPEN_FIRST = cut(`    const cmd = h?.transport === 'dial' ? RC.remoteCommand(script, args) : RC.remoteCommand(\`n=$1; shift; { \${script}; } | head -c "$n"\`, [String(cap + 1), ...args]);\n    const ws = fs.createWriteStream(outPath);`,
         `    const ws = fs.createWriteStream(outPath);\n    const cmd = h?.transport === 'dial' ? RC.remoteCommand(script, args) : RC.remoteCommand(\`n=$1; shift; { \${script}; } | head -c "$n"\`, [String(cap + 1), ...args]);`, 'the out file opened before the build');
       const longPath = '/' + 'é'.repeat(8000);   // 16000 bytes outside the plain set: 80000 characters encoded
-      const f4 = async (Cls) => { const d = freshDir('f4'), out = path.join(d, 'out.bin'); let code = null; try { await machine(Cls, d).fetchToLocal('h12', longPath, out); } catch (e) { code = e && e.code; } return { code, left: fs.existsSync(out) }; };
+      // the out file is read after the stream's OWN open event (a write stream opens its file after the call returned: read at once, the
+      // red's empty file was not there yet and the red never formed) — the streams opened on the out path counted, each one awaited, closed
+      const f4 = async (Cls) => {
+        const d = freshDir('f4'), out = path.join(d, 'out.bin'), opened = [], real = fs.createWriteStream; let code = null;
+        fs.createWriteStream = function (p, ...a) { const s = real.call(this, p, ...a); if (String(p) === out) opened.push(s); return s; };
+        try { await machine(Cls, d).fetchToLocal('h12', longPath, out); } catch (e) { code = e && e.code; } finally { fs.createWriteStream = real; }
+        for (const s of opened) { if (s.pending !== false) await new Promise((r) => { s.once('open', r); s.once('error', r); s.once('close', r); }); }
+        const left = fs.existsSync(out); for (const s of opened) s.destroy();
+        return { code, opened: opened.length, left };
+      };
       const g0 = await f4(RemoteFs), g1 = await f4(OPEN_FIRST);
-      ok(g0.code === 'remote_command_too_long' && !g0.left && g1.code === 'remote_command_too_long' && g1.left,
+      ok(g0.code === 'remote_command_too_long' && !g0.opened && !g0.left && g1.code === 'remote_command_too_long' && g1.opened === 1 && g1.left,
         `F4: a path past the bound refused by name (${g0.code}) and no out file left — RED (the out file opened before the build, a copy): an empty file left behind`, JSON.stringify({ g0, g1 }));
       // F5: a member whose name begins with «-», previewed through a REAL unzip («\\-»: its pattern reads it as a plain dash); RED: the
       // escape cut — unzip reads the member's name as its own option
