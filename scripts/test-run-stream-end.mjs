@@ -139,7 +139,7 @@ try {
     // too; another sh keeps the shell as the handle and the archiver its child: the `exec` makes it hold on every sh
     {
       const RFS_REL = 'src/remote-fs.js', RFS_SRC = readRel(RFS_REL), { RemoteFs } = require(path.join(REPO, RFS_REL));
-      const NoExec = MC.load(RFS_REL, anchored(RFS_SRC, "['-c', `cd ${shq(parent)} && exec zip -r - ${shq('./' + base)}`]", "['-c', `cd ${shq(parent)} && zip -r - ${shq('./' + base)}`]", 'the zip not exec\'d'), 'zip-no-exec').RemoteFs;
+      const NoExec = MC.load(RFS_REL, anchored(RFS_SRC, "['-c', `cd ${shq(parent)} && exec zip -r -nw - ${shq('./' + base)}`]", "['-c', `cd ${shq(parent)} && zip -r -nw - ${shq('./' + base)}`]", 'the zip not exec\'d'), 'zip-no-exec').RemoteFs;
       const ZD = path.join(home, 'zip src'); fs.mkdirSync(path.join(ZD, 'x'), { recursive: true }); fs.writeFileSync(path.join(ZD, 'x', 'noise.bin'), require('node:crypto').randomBytes(4 * 1048576));
       const commandOf = async (Cls) => {   // the road's own command, caught at its runStream
         let args = null;
@@ -287,7 +287,7 @@ try {
     const CL_LINK = MC.load(CL_REL, anchored(anchored(CL_SRC, "    if (on && this._conn !== on) return Promise.reject(Object.assign(new Error(`${payload.op}: the link it belongs to is gone — not sent`), { code: 'link-gone', op: payload.op }));\n", '', 'the link check'),
       "    if (on && conn !== on) return Promise.reject(Object.assign(new Error(`${payload.op}: its link changed while it waited — not sent`), { code: 'link-gone', op: payload.op }));", '', 'the link check after the connect (r10878 (3) P4)'), 'client-link');   // the release: neither check
     let seq = 0;
-    const standIn = (DM, caps, { holdStart = false, holdHello = false, actGate = null, startError = false, exitFirst = false, script = null } = {}) => {
+    const standIn = (DM, caps, { holdStart = false, holdHello = false, actGate = null, startError = false, exitFirst = false, script = null, dropOnEnd = false } = {}) => {
       const hub = new EventEmitter(), dev = new EventEmitter();
       hub.write = (d) => { const b = Buffer.from(d); setImmediate(() => dev.emit('data', b)); return true; }; hub.destroy = () => { };
       dev.write = (d) => { const b = Buffer.from(d); setImmediate(() => hub.emit('data', b)); return true; }; dev.destroy = () => { };
@@ -303,6 +303,7 @@ try {
           if (holdStart) released.then(ack); else ack();
           return;
         }
+        if (m.op === 'run-stream-end' && dropOnEnd) { endR(m); setImmediate(() => hub.emit('close')); return; }   // r11638 Z1: the link drops before the end is answered
         if (m.op === 'run-stream-end') { endR(m); devMux.control({ op: 'run-stream-end-result', id: m.id, ended: true }); devMux.control({ op: 'stream-exit', chan: m.chan, code: 143, error: 'the program was ended by SIGTERM', signal: 'SIGTERM', sent: 0 }); }
       } });
       const dataDir = path.join(home, `stand-in-${++seq}`); fs.mkdirSync(dataDir, { recursive: true });
@@ -396,11 +397,13 @@ try {
     const drained = async (S) => { await turns(); const tag = `mark-${++marks}`; S.dm._conn.mux.control({ op: tag }); return until(() => S.seen.includes(tag)); };
     const cl = (anchor, to, tag) => MC.load(CL_REL, anchored(CL_SRC, anchor, to, tag), tag.replace(/\W+/g, '-')).DeviceManager;
     const ACK_LINE = '    acked = true; if (signal && wantedNow() && !endAsked) { endAsked = true; askEnd(); }';
-    const OPEN_FAIL = "if (e && e.code === 'request-timeout') askEnd(); else told({ ended: false, why: 'not-opened' });";
+    const OPEN_TIMEOUT = "if (signal && !endAsked && e && e.code === 'request-timeout') { endAsked = true; askEnd(); } else ", OPEN_REFUSED = "if (signal && wantedNow() && !endAsked) { endAsked = true; told({ ended: false, why: 'not-opened' }); }";
     const P3_RED = cl("      this._request({ op: 'run-stream-end', chan }, { audit: false, on: conn, bound: END_ANSWER_MS })\n", "      this._request({ op: 'run-stream-end', chan, timeoutMs: END_ANSWER_MS }, { audit: false, on: conn })\n", 'P3 the bound on the wire');
     const P4_RED = cl("    if (on && conn !== on) return Promise.reject(Object.assign(new Error(`${payload.op}: its link changed while it waited — not sent`), { code: 'link-gone', op: payload.op }));", '', 'P4 the test after the connect');
-    const REFUSED_RED = cl(OPEN_FAIL, "if (e && e.code === 'request-timeout') askEnd();", 'P5 a refused open tells nothing');
-    const LATE_RED = cl(OPEN_FAIL, "told({ ended: false, why: 'not-opened' });", 'P5 a timed-out open is told not-opened');
+    const REFUSED_RED = cl(OPEN_TIMEOUT + OPEN_REFUSED, OPEN_TIMEOUT.replace(/ else $/, ''), 'P5 a refused open tells nothing');
+    const LATE_RED = cl(OPEN_TIMEOUT + OPEN_REFUSED, OPEN_REFUSED, 'P5 a timed-out open is told not-opened');
+    const UNWANTED_RED = cl(OPEN_TIMEOUT, "if (signal && wantedNow() && !endAsked && e && e.code === 'request-timeout') { endAsked = true; askEnd(); } else ", 'Z4 a timed-out open asks only a wanted end');
+    const LINKLOST_RED = cl("m.linkLost ? { code: 'link_lost' } : {}, ", '', 'Z1 the lost link without its code');   // replyError: the reply shape's linkLost read as its code
     const RULE_RED = cl(ACK_LINE, '    acked = true; if (endWanted && !endAsked) { endAsked = true; askEnd(); }', 'r11443 the ack exit reads endWanted alone');
     const DEFER_RED = cl(ACK_LINE, '    acked = true;', 'P6 the deferred end never asked');
     const BOUND_RED = cl('    const atBound = (extra) => { if (signal && !endAsked) { endWanted = true; if (acked) endIt(); } settle(extra); };', '    const atBound = (extra) => settle(extra);', 'the bound asks no end');
@@ -442,6 +445,19 @@ try {
       ok(!!L4.e && L4.e.code === 'link-gone' && L4.sentA.length === 0 && L4.sentB.length === 0 && L4R.sentB.includes('run-stream-end'),
         `P4: a link that changed while the request waited is caught AFTER the connect too (${L4.e && L4.e.code}; nothing sent on either) — RED (that test cut, a copy): sent on the newer link`);
     }
+    // r11638 Z1: THE LINK LOST WHILE THE END's ANSWER WAS AWAITED is said as itself («link_lost»: whether it was ended is not known) — the
+    // word is the CODE the client's replyError gives a reply whose shape says linkLost (src/agentd/client.js: every request pending when
+    // the link drops is answered {error: 'device link lost', linkLost: true}). RED (that code cut from replyError, a copy): said «error»
+    {
+      const S = standIn(DeviceManager, ['run-stream-end'], { dropOnEnd: true }), x = await runOf(S);
+      const R = standIn(LINKLOST_RED, ['run-stream-end'], { dropOnEnd: true }), xr = await runOf(R);
+      if (!x.formed || !xr.formed) notFormed('③ Z1 the link lost before the end was answered', 'the stand-in never saw the stream start');
+      else {
+        const out = await x.p, outR = await xr.p, a = (await factOr(x.endP)) ? await x.endP : null, ar = (await factOr(xr.endP)) ? await xr.endP : null;
+        ok(!!a && a.ended === false && a.why === 'link_lost' && !!out.r && out.r.error === 'device link lost' && !!ar && ar.why === 'error' && !!outR.r,
+          `r11638 Z1: the end asked, then the link lost before its answer: the caller hears «${a && a.why}» (the stream settled «${out.r && out.r.error}») — RED (replyError without the lost link's code, a copy): «${ar && ar.why}»`);
+      }
+    }
     // P5: a refused open tells a wanted end «not-opened» — RED (a copy that tells nothing there): the caller never hears
     {
       const S = standIn(DeviceManager, ['run-stream-end'], { holdStart: true, startError: true }), x = await runOf(S);
@@ -458,6 +474,16 @@ try {
     {
       const S = standIn(DeviceManager, ['run-stream-end'], { holdStart: true }), x = await runOf(S, { viaOp: true, waitMs: 300 });
       const R = standIn(LATE_RED, ['run-stream-end'], { holdStart: true }), xr = await runOf(R, { viaOp: true, waitMs: 300 });
+      // r11638 Z4: the same timed-out open where the caller handed an end it has NOT used — the end is asked all the same (the machine may
+      // open it late: unasked it would run with no reader) — RED (the earlier form, a copy: a timed-out open asks only a wanted end)
+      const Z = standIn(DeviceManager, ['run-stream-end'], { holdStart: true }), z = await runOf(Z, { viaOp: true, waitMs: 300, abortAt: 'never' });
+      const ZR = standIn(UNWANTED_RED, ['run-stream-end'], { holdStart: true }), zr = await runOf(ZR, { viaOp: true, waitMs: 300, abortAt: 'never' });
+      if (!z.formed || !zr.formed) notFormed('③ Z4 an unused end after a timed-out open', 'the stand-in never saw the stream start');
+      else {
+        const asked = await factOr(Z.sawEnd), endChan = asked ? (await Z.sawEnd).chan : null, outZ = await z.p, outZR = await zr.p, quiet = await drained(ZR);
+        ok(asked && endChan === z.chan && !!outZ.e && outZ.e.code === 'request-timeout' && quiet && !ZR.seen.includes('run-stream-end') && !!outZR.e,
+          `r11638 Z4: an open that timed out where the caller handed an end it had not used: the end asked all the same, of THAT channel (${endChan}) — RED (a timed-out open asks only a wanted end, a copy): nothing asked`);
+      }
       if (!x.formed || !xr.formed) notFormed('③ P5 a late open', 'the stand-in never saw the stream start');
       else {
         const asked = await factOr(S.sawEnd), endChan = asked ? (await S.sawEnd).chan : null;

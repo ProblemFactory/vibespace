@@ -26,7 +26,11 @@ import { mutantCopies } from './mutant-copy.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
-const { ok, report } = checker();
+const unformed = [];   // r11638 Z6: a leg whose scene cannot form here (no zip on the runner) is said BY NAME and counted, never a pass
+const { ok, report } = checker({ log: (l) => console.log(unformed.length && /^\n(?:ALL PASS \(\d+|\d+ FAILED \(\d+ passed)\)$/.test(l) ? `${l.slice(0, -1)}, ${unformed.length} NOT FORMED: ${unformed.join('; ')})` : l) });
+const notFormed = (tag, why) => { unformed.push(tag); console.log(`  - SKIP — NOT FORMED: ${tag}: ${why}`); };
+const has = (c) => require('node:child_process').spawnSync('sh', ['-c', `command -v ${c}`], { encoding: 'utf8' }).stdout.trim();
+const ZIP = has('zip');
 const MUT = mutantCopies('dial-download', REPO);
 const root = scratch('dial-download');
 fs.mkdirSync(root, { recursive: true });
@@ -67,8 +71,14 @@ const RED_N4 = rfsCopy("const end = (why) => { res.off('drain', onDrain); res.of
 // r10878 (3) N3: the Windows road's drain with no bound (the release: a reply that takes nothing holds the download for good)
 const RED_N3 = rfsCopy("if ((await drainOf(res, takerMs)) === 'bound')", "if ((await drainOf(res)) === 'bound')", 'N3-no-taker-bound');
 // r10878 (3) (a): the folder's name handed to zip without «./» (read as an option when it leads with a dash) — each road
-const RED_ZLAW_DIAL = rfsCopy("['-c', `cd ${shq(parent)} && exec zip -r - ${shq('./' + base)}`]", "['-c', `cd ${shq(parent)} && exec zip -r - ${shq(base)}`]", 'zip-law-dial');
-const RED_ZLAW_SSH = rfsCopy("this._spawn(id, `cd ${shq(parent)} && exec zip -r - ${shq('./' + base)}`)", "this._spawn(id, `cd ${shq(parent)} && exec zip -r - ${shq(base)}`)", 'zip-law-ssh');
+const RED_ZLAW_DIAL = rfsCopy("['-c', `cd ${shq(parent)} && exec zip -r -nw - ${shq('./' + base)}`]", "['-c', `cd ${shq(parent)} && exec zip -r -nw - ${shq(base)}`]", 'zip-law-dial');
+const RED_ZLAW_SSH = rfsCopy("this._spawn(id, `cd ${shq(parent)} && exec zip -r -nw - ${shq('./' + base)}`)", "this._spawn(id, `cd ${shq(parent)} && exec zip -r -nw - ${shq(base)}`)", 'zip-law-ssh');
+// r11638 Z7: the folder's name expanded as a wildcard by zip itself (no -nw) — a folder named «*» would take its siblings
+const RED_NW_DIAL = rfsCopy("['-c', `cd ${shq(parent)} && exec zip -r -nw - ${shq('./' + base)}`]", "['-c', `cd ${shq(parent)} && exec zip -r - ${shq('./' + base)}`]", 'zip-no-nw-dial');
+// r11638 Z2: a file system's root taken as one archive (the refusal cut)
+const RED_ROOT_RFS = rfsCopy("if (!base || base === '.' || base === '..') {", 'if (false) {', 'zip-root-taken');
+// r11638 Z7: the taker's bound asks no end (the client's bound settles only)
+const RED_TAKER_END = cliCopy([['    const atBound = (extra) => { if (signal && !endAsked) { endWanted = true; if (acked) endIt(); } settle(extra); };', '    const atBound = (extra) => settle(extra);']], 'Z7-taker-bound-asks-nothing');
 
 // ── the stand-in link and machine ──
 // steps: each an async ({ send, exit, lose, st }) → … ; the machine sends only while its window is open
@@ -218,6 +228,11 @@ function zipNames(b) {
 }
 // (a): a folder whose name leads with a dash and holds a space and a quote
 const ZROOT = path.join(root, 'zip-law'), ZNAME = "-x a'b";
+// r11638 Z7: THE NAMES THE ROUND LISTED — a newline, a dollar, a backquote, a name ending in a backslash, a name of dots, and a
+// folder whose name is a wildcard with a sibling beside it — each folder under its own parent (its archive must hold it alone)
+const ODD = ['a\nb', '$x', 'a`b', 'a\\', '...', '*'];
+const ODD_ROOT = path.join(root, 'zip-odd');
+ODD.forEach((n, i) => { const d = path.join(ODD_ROOT, String(i), n); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'inner.txt'), 'the law\n'); fs.mkdirSync(path.join(ODD_ROOT, String(i), 'sib'), { recursive: true }); fs.writeFileSync(path.join(ODD_ROOT, String(i), 'sib', 'inner.txt'), 'a sibling\n'); });
 fs.mkdirSync(path.join(ZROOT, ZNAME), { recursive: true }); fs.writeFileSync(path.join(ZROOT, ZNAME, 'inner.txt'), 'the law\n');
 
 const DOORS = ['download', 'raw', 'zip'];
@@ -271,6 +286,16 @@ const RUN = {
   n3: n3Run(REAL.RemoteFs), n3Red: n3Run(RED_N3),
   // r10878 (3) (a): the paired machine's zip command for that folder (run below with a real zip)
   zipLaw: transfer({ door: 'zip', zipPath: path.join(ZROOT, ZNAME), steps: [EXIT({ code: 0 })] }),
+  // r11638 Z7: the taker's bound asks the end (a reader paused 2.5 s against a 0.5 s taker bound) — RED: a client whose bound settles only
+  zipPast: transfer({ door: 'zip', caps: ['run-stream-end'], steps: STEPS16, pauseMs: 2500, waitMs: 20000, bounds: B_PAST, machine: 'm-zippast' }),
+  zipPastRed: transfer({ DM: RED_TAKER_END, door: 'zip', caps: ['run-stream-end'], steps: STEPS16, pauseMs: 2500, waitMs: 20000, bounds: B_PAST, machine: 'm-zippast-red' }),
+  // r11638 Z2: a file system's root and a path ending in «..» — refused, nothing asked of the machine; RED: the refusal cut
+  rootDial: transfer({ door: 'zip', zipPath: '/', steps: [EXIT({ code: 0 })] }),
+  rootDotDot: transfer({ door: 'zip', zipPath: '/home/u/..', steps: [EXIT({ code: 0 })] }),
+  rootDialRed: transfer({ RemoteFs: RED_ROOT_RFS, door: 'zip', zipPath: '/', steps: [EXIT({ code: 0 })] }),
+  // r11638 Z7: the device road's command for each odd name (run below with a real zip); RED: zip expands the name as a wildcard
+  oddDial: Promise.all(ODD.map((n, i) => transfer({ door: 'zip', zipPath: path.join(ODD_ROOT, String(i), n), steps: [EXIT({ code: 0 })] }))),
+  oddDialRed: Promise.all(ODD.map((n, i) => transfer({ RemoteFs: RED_NW_DIAL, door: 'zip', zipPath: path.join(ODD_ROOT, String(i), n), steps: [EXIT({ code: 0 })] }))),
   zipLawRed: transfer({ RemoteFs: RED_ZLAW_DIAL, door: 'zip', zipPath: path.join(ZROOT, ZNAME), steps: [EXIT({ code: 0 })] }),
 };
 let R;
@@ -382,7 +407,7 @@ console.log('⑤d r10878 (3) P1 P2 — ONLY THE ZIP HANDS AN END: asked at the r
   // the journal's words for every answer, read from the one place that says them (r11443 (2): «settled» is reached no more — such a word is said raw)
   const heard = [], was = console.warn; console.warn = (...a) => heard.push(a.join(' '));
   const rfs = new REAL.RemoteFs({ get: (id) => ({ id, name: 'm-w', transport: 'dial' }), dataPlaneOn: () => false });
-  try { for (const a of [{ ended: true }, { ended: false, why: 'not-asked' }, { ended: false, why: 'link-gone' }, { ended: false, why: 'request-timeout' }, { ended: false, why: 'not-opened' }, { ended: false, why: 'settled' }, null]) rfs._saidEnd('m1', a); }
+  try { for (const a of [{ ended: true }, { ended: false, why: 'not-asked' }, { ended: false, why: 'link-gone' }, { ended: false, why: 'request-timeout' }, { ended: false, why: 'not-opened' }, { ended: false, why: 'no-stream' }, { ended: false, why: 'already-ending' }, { ended: false, why: 'link_lost' }, { ended: false, why: 'settled' }, null]) rfs._saidEnd('m1', a); }
   finally { console.warn = was; }
   const WORDS = [
     '[remote-fs] the archive program on m-w was ended',
@@ -390,6 +415,10 @@ console.log('⑤d r10878 (3) P1 P2 — ONLY THE ZIP HANDS AN END: asked at the r
     '[remote-fs] the archive program on m-w was not ended (its link is gone (the agent keeps the program running into its own bounded log)): it runs on to its own end',
     '[remote-fs] the archive program on m-w was not ended (no answer in time): it runs on to its own end',
     '[remote-fs] the archive program on m-w was not ended: its open failed, so the hub holds no stream of it to end',
+    // r11638 Z1: three answers that are NOT «it runs on» — each its own true sentence
+    '[remote-fs] the archive program on m-w was not ended: it was no longer running there, or was never opened there — nothing was left to end',
+    '[remote-fs] the archive program on m-w was already being ended',
+    '[remote-fs] the archive program on m-w: its link was lost before the agent answered the end — whether it was ended is not known (if it was not, the agent keeps it running into its own bounded log)',
     '[remote-fs] the archive program on m-w was not ended (settled): it runs on to its own end',
     '[remote-fs] the archive program on m-w was not ended (no answer): it runs on to its own end',
   ];
@@ -408,7 +437,8 @@ console.log('⑤e r10878 (3) N3 N4 — ONE DRAIN WAIT AT A TIME, its listeners o
 }
 
 console.log('⑤f r10878 (3) (a) — THE ZIP COMMAND LAW: a folder that leads with a dash, with a space and a quote, reaches zip as a PATH on both roads (a REAL zip; RED: the name without «./», a copy)');
-{
+if (!ZIP) notFormed('⑤f the zip command law', 'no zip on this runner');
+else {
   const { spawnSync, spawn } = require('node:child_process');
   const WANT = `${ZNAME}/ | ${ZNAME}/inner.txt`;
   const listOf = (names) => (names ? names.slice().sort().join(' | ') : '(no archive)');
@@ -439,6 +469,87 @@ console.log('⑤f r10878 (3) (a) — THE ZIP COMMAND LAW: a folder that leads wi
   const sh = await sshZip(REAL.RemoteFs), shr = await sshZip(RED_ZLAW_SSH);
   ok(sh.status === 200 && sh.complete === true && sh.list === WANT, `an ssh host: its command through the real reply, a whole archive of the folder by its own name (${sh.list})`, sh);
   ok(shr.list !== WANT, `RED (the name without «./», a copy): ${shr.status}, ${shr.list}`, shr);
+}
+
+console.log('⑤g r11638 Z2 — A ROOT IS NOT ONE ARCHIVE: refused by name on the paired machine\'s road, the ssh road and this machine\'s road');
+{
+  const errOf = (x) => { try { return JSON.parse(x.body.toString()); } catch { return {}; } };
+  const d = R.rootDial, dd = R.rootDotDot, dr = R.rootDialRed, askedRed = (dr.m.st.asked[0] && dr.m.st.asked[0].args && dr.m.st.asked[0].args[1]) || '';
+  ok(d.status === 400 && errOf(d).code === 'zip_root_refused' && d.m.st.asked.length === 0 && dd.status === 400 && errOf(dd).code === 'zip_root_refused' && dd.m.st.asked.length === 0 && /zip -r -nw - '\.\/'$/.test(askedRed),
+    `a paired machine: «/» and «/home/u/..» refused (${d.status} ${errOf(d).code}), nothing asked of the machine — RED (the refusal cut, a copy): it asked «${askedRed}»`, { d: d.status, dd: dd.status, askedRed });
+  // the ssh road: its spawn recorded and never run (a root is never archived here, not even in a red)
+  const sshRoot = async (RemoteFs) => {
+    const asked = [], rfs = new RemoteFs({ get: (id) => ({ id, name: 'ssh1', transport: 'ssh' }), dataPlaneOn: () => false });
+    rfs._spawn = (id, script) => { asked.push(script); return require('node:child_process').spawn('true', [], { stdio: ['ignore', 'pipe', 'pipe'] }); };
+    const res = fakeReply(); res.json = (o) => { res.body = o; res.ended = true; return res; };
+    rfs.downloadZipTo('ssh1', '/', res); await new Promise((r) => setTimeout(r, 50));
+    return { status: res.statusCode, body: res.body, asked };
+  };
+  const s0 = await sshRoot(REAL.RemoteFs), s1 = await sshRoot(RED_ROOT_RFS);
+  ok(s0.status === 400 && s0.body && s0.body.code === 'zip_root_refused' && s0.asked.length === 0 && s1.asked.length === 1 && /zip -r -nw - '\.\/'$/.test(s1.asked[0]),
+    `an ssh host: «/» refused (${s0.status}), nothing spawned — RED (the refusal cut, a copy): it would have run «${s1.asked[0] || '(nothing)'}»`, { s0, s1 });
+}
+
+console.log('⑤h r11638 Z7 — THE TAKER\'s BOUND ASKS THE END; THE NAMES THE ROUND LISTED, read with a REAL zip on the paired machine\'s road and on this machine\'s own');
+{
+  const p0 = R.zipPast.m.st, pr = R.zipPastRed.m.st, lineOf = (who) => said.filter((l) => l === `[remote-fs] the archive program on ${who} was ended`).length;
+  ok(p0.endAsked.length === 1 && R.zipPast.complete === false && lineOf('m-zippast') === 1 && pr.endAsked.length === 0,
+    `a zip whose reader takes nothing past the taker's bound (0.5 s; paused 2.5 s): the end asked there, said once, the reply destroyed — RED (a client whose bound settles only, a copy): ${pr.endAsked.length} asked`, { endAsked: p0.endAsked, red: pr.endAsked });
+  if (!ZIP) notFormed('⑤h the odd names with a real zip', 'no zip on this runner');
+  else {
+    const { spawnSync } = require('node:child_process');
+    const listOf = (names) => (names ? names.slice().sort().join(' | ') : '(no archive)');
+    const want = (n) => listOf([`${n}/`, `${n}/inner.txt`]);
+    const scriptOf = (x) => (x.m.st.asked[0] && x.m.st.asked[0].args && x.m.st.asked[0].args[1]) || '';
+    const runDial = (x) => { const out = spawnSync('sh', ['-c', scriptOf(x)], { maxBuffer: 1 << 24 }); return { code: out.status, list: listOf(zipNames(out.stdout || Buffer.alloc(0))) }; };
+    const dial = R.oddDial.map(runDial), dialRed = R.oddDialRed.map(runDial);
+    ok(dial.every((x, i) => x.code === 0 && x.list === want(ODD[i])),
+      `a paired machine: ${ODD.map(JSON.stringify).join(', ')} — each archive holds that folder alone, by its own name (a «*» with a sibling beside it included); without -nw (a copy) the same while each folder stands: ${dialRed.map((x, i) => (x.list === want(ODD[i]) ? 'same' : x.list)).join(' ; ')} — zip matches a name as a wildcard only when no file of that name stands (its red below)`, { dial, dialRed });
+    // this machine's own road: the files router, its real zip (argv, no shell)
+    const express = require('express'), { SafeFs } = require(path.join(REPO, 'src/safe-fs.js'));
+    const POOL = new SafeFs({ poolSize: 1, name: 'test-dial-download' });
+    const FILES_REL = 'src/routes/files.js', FILES_SRC = fs.readFileSync(path.join(REPO, FILES_REL), 'utf8');
+    const filesNoNw = MUT.load(FILES_REL, anchored(FILES_SRC, "const child = spawn('zip', ['-r', '-y', '-nw', '-', `./${base}`],", "const child = spawn('zip', ['-r', '-y', '-', `./${base}`],", 'local-zip-no-nw'), 'local-zip-no-nw');
+    const filesRootTaken = MUT.load(FILES_REL, anchored(FILES_SRC, '  if (!path.basename(fp)) return res.status(400).json(', '  if (false) return res.status(400).json(', 'local-zip-root-taken'), 'local-zip-root-taken');
+    const serve = async (router, fn) => {
+      const app = express(); app.set('env', 'test'); app.locals.safeFs = POOL; app.use(router);
+      const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+      try { return await fn(`http://127.0.0.1:${srv.address().port}`); } finally { srv.closeAllConnections?.(); await new Promise((r) => srv.close(() => r())); }
+    };
+    const getZip = (base, p) => new Promise((resolve) => {
+      const req = http.get(`${base}/api/download-zip?path=${encodeURIComponent(p)}`, (res) => { const chunks = []; res.on('data', (b) => chunks.push(b)); res.on('error', () => { }); res.on('close', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks) })); });
+      req.on('error', () => resolve({ status: 0, body: Buffer.alloc(0) }));
+    });
+    try {
+      const local = await serve(require(path.join(REPO, FILES_REL)), async (b) => { const out = []; for (let i = 0; i < ODD.length; i++) { const r = await getZip(b, path.join(ODD_ROOT, String(i), ODD[i])); out.push({ status: r.status, list: listOf(zipNames(r.body)) }); } return out; });
+      const localRed = await serve(filesNoNw, async (b) => { const out = []; for (let i = 0; i < ODD.length; i++) { const r = await getZip(b, path.join(ODD_ROOT, String(i), ODD[i])); out.push({ status: r.status, list: listOf(zipNames(r.body)) }); } return out; });
+      ok(local.every((x, i) => x.status === 200 && x.list === want(ODD[i])),
+        `this machine: the same names — each archive holds that folder alone; without -nw (a copy of the route) the same while each folder stands: ${localRed.map((x, i) => (x.list === want(ODD[i]) ? 'same' : x.list)).join(' ; ')}`, { local, localRed });
+      notFormed('⑤h this machine\'s wildcard red', 'its route reads the folder before zip (404 when it is gone), so only a race between that read and zip could hand zip a name that matches nothing: the paired machine\'s road forms the red (below)');
+      // r11638 Z2 on this machine's road: «/» refused; RED (the refusal cut, a copy) — with a STAND-IN zip first on the PATH that only
+      // records what it was asked (a root is never archived here, not even in a red)
+      const bin = path.join(root, 'zip-stand-in'); fs.mkdirSync(bin, { recursive: true }); const askedFile = path.join(root, 'zip-asked.txt');
+      fs.writeFileSync(path.join(bin, 'zip'), `#!/bin/sh\nprintf '%s\\n' "$PWD" "$@" > ${JSON.stringify(askedFile)}\nexit 0\n`); fs.chmodSync(path.join(bin, 'zip'), 0o755);
+      const pathWas = process.env.PATH; process.env.PATH = `${bin}:${pathWas}`;
+      let lr = null, lrr = null;
+      try { lr = await serve(require(path.join(REPO, FILES_REL)), (b) => getZip(b, '/')); lrr = await serve(filesRootTaken, (b) => getZip(b, '/')); await new Promise((r) => setTimeout(r, 200)); }
+      finally { process.env.PATH = pathWas; }
+      const askedLines = fs.existsSync(askedFile) ? fs.readFileSync(askedFile, 'utf8').split('\n') : [];
+      let code = null; try { code = JSON.parse(lr.body.toString()).code; } catch { }
+      ok(lr.status === 400 && code === 'zip_root_refused' && askedLines[0] === '/' && askedLines.slice(1, 6).join(' ') === '-r -y -nw - ./archive',
+        `this machine: «/» refused (${lr.status} ${code}) before any zip — RED (the refusal cut, a copy; a stand-in zip that only records): asked «${askedLines.slice(1, 6).join(' ')}» in «${askedLines[0]}» — the release's fallback name, a folder nobody chose`, { lr: lr && lr.status, lrr: lrr && lrr.status, askedLines });
+      // r11638 Z7, THE WILDCARD's HARM in its own scene (the paired machine's road, the device's command run by sh with a REAL zip): the
+      // folder named «*» GONE before zip reads it (the race between the press and zip), its sibling standing — with -nw zip archives
+      // nothing; RED (without -nw, a copy): zip matches «./*» against the parent and archives the sibling
+      fs.rmSync(path.join(ODD_ROOT, '5', '*'), { recursive: true, force: true });
+      const goneNow = runDial(R.oddDial[5]), goneRed = runDial(R.oddDialRed[5]);
+      ok(goneNow.list === listOf(null) && goneNow.code !== 0,
+        `a paired machine, the folder «*» gone and its sibling standing: zip -nw archives nothing (exit ${goneNow.code})${/\bsib\//.test(goneRed.list) ? ` — RED (without -nw, a copy): the archive holds «${goneRed.list}»` : ''}`, { goneNow, goneRed });
+      // MEASURED at 9739f44cd (run 9739f44cd-20261213164455-both): the test machine's zip archived nothing WITHOUT -nw too (exit 12): it
+      // expands no wildcard in a name it is handed, standing or gone — -nw is a belt against a zip that does; its red is said, not passed
+      if (!/\bsib\//.test(goneRed.list)) notFormed('⑤h the wildcard\'s red (the folder «*» gone)', `this zip expands no wildcard in a name it is handed, with or without -nw (without: exit ${goneRed.code}, ${goneRed.list}): -nw is a belt here, its harm NOT MEASURED`);
+    } finally { POOL.close(); }
+  }
 }
 
 console.log('⑥ L6 — A CALLER THAT DID NOT OPT IN: its bytes, its end words, its timing as today');
