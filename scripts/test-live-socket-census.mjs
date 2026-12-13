@@ -301,8 +301,13 @@ for (const s of J.sites) console.log(`    ${s.held ? `held (${s.held})` : 'row'}
 ok(n('accept') >= 5 && n('dial') >= 16 && n('handoff') >= 4 && J.faults.length === 0, `every accept, dial and raw hand-off is held in its own run, or its row's holder stands (${J.sites.length} sites)`, J.faults.join(' | '));
 ok(J.dead.length === 0, '② no dead row (each names an unheld site; each file not the hub\'s still shows its sockets)', J.dead.join(' | '));
 {
-  const proxy = J.sites.find((s) => s.kind === 'handoff' && /unblocker\.onUpgrade\(req, socket, head\)/.test(s.line));
+  // B-9d93 U1 (主开发 r11743): the hand-off is the wrapper's (the hub's sign-in cut, then the package's onUpgrade): read by its own text
+  const proxy = J.sites.find((s) => s.kind === 'handoff' && /\.upgrade\(unblocker\)\(req, socket, head\)/.test(s.line));
   ok(!!proxy && proxy.held === 'held before it', `r10190 MUST one: the embedded browser's proxy road is a raw hand-off the census reads — held BEFORE it by the hub (${proxy ? proxy.at : 'NOT SEEN'})`);
+  // ...and the fact it now guards (主开发 r11761): the socket handed to the package WITHOUT the wrapper's cut is not that road
+  const direct = readTree('server.js').replace("require('./src/server/tailnet-door.js').upgrade(unblocker)(req, socket, head)", 'unblocker.onUpgrade(req, socket, head)');
+  const rd = judge(FILES, (f) => (f === 'server.js' ? direct : readTree(f)));
+  ok(direct !== readTree('server.js') && !rd.sites.some((s) => s.kind === 'handoff' && /\.upgrade\(unblocker\)\(req, socket, head\)/.test(s.line)), 'RED CONTROL (B-9d93 U1): a dispatcher that hands the socket to the package WITHOUT the wrapper\'s cut of the sign-in is NOT SEEN by the leg above — it goes red');
 }
 
 console.log('② red controls over scratch texts (each judged on its syntax tree)');
@@ -355,7 +360,7 @@ ok(red("wss.handleUpgrade(q, sock, hd, (c) => route(c));\n") && green("wss.handl
   ok(t !== cut && r1.faults.some((x) => x.includes("holder's text is not once")) && r2.faults.some((x) => x.includes('not code there')), 'c16 a row\'s holder that went away — or was commented out — reds its row (the page socket\'s hold, in src/ws-handler.js)');
   const SJ = readTree('server.js'), noHold = SJ.replace("require('./src/server/live-socket.js').holdRawSocket(socket, 'the embedded browser\\'s proxy'); ", '');
   const r3 = judge(FILES, (f) => (f === 'server.js' ? noHold : readTree(f)));
-  ok(SJ !== noHold && r3.faults.some((x) => /unblocker\.onUpgrade/.test(x)), 'c17 the proxy road without the hub\'s holder is RED in the census (a raw hand-off, no row)');
+  ok(SJ !== noHold && r3.faults.some((x) => /\.upgrade\(unblocker\)/.test(x)), 'c17 the proxy road without the hub\'s holder is RED in the census (a raw hand-off, no row)');
 }
 
 console.log('③ the page socket\'s leg — a server wired by the hub\'s own handler, in a child');

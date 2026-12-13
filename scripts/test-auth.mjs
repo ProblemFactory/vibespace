@@ -439,7 +439,10 @@ for (const mode of ['password', 'open']) {
   // B-78db (主开发 r4467): the index route reads the LAUNCH GROUND's own cookie ONCE (src/launch-ground.js groundOf: the name vs_ground
   // alone, a colour or nothing — never the session's, never a decision of who may in); declared by its exact line, in server.js only
   const GROUND_READ = /^\s*const ground = launchGround\.groundOf\(req\.headers\.cookie\);(\s*\/\/[^\n]*)?$/;
-  const declared = (f, l) => (f === 'src/agent-routes.js' && WITHDRAW.test(l)) || (f === 'server.js' && GROUND_READ.test(l));
+  // B-9d93 U1 (主开发 r11743): THE TABLE's CUT of the hub's own sign-in from a request the hub FORWARDS for a page (src/signin-table.js
+  // dropSignIn — a cut after the auth's read, never a decision of who may in), declared by its three exact lines, in that file only
+  const SIGNIN_CUT = new Set(["if (!headers || headers.cookie == null) return headers;", "const rest = withoutSignIn(Array.isArray(headers.cookie) ? headers.cookie.join('; ') : headers.cookie);", "if (rest) headers.cookie = rest; else delete headers.cookie;"]);
+  const declared = (f, l) => (f === 'src/agent-routes.js' && WITHDRAW.test(l)) || (f === 'server.js' && GROUND_READ.test(l)) || (f === 'src/signin-table.js' && SIGNIN_CUT.has(String(l).trim()));
   const READERS = new Set(['src/auth.js', 'src/interface/signin.js']);   // the plain form's table, and the piped form's: the interface holds the table (the separation's B3b-1, 主开发 r1060 + r1517)
   for (const f of hubFiles()) { if (READERS.has(f)) continue; codeLines(readRepo(f)).forEach((l, i) => { if (/\bcookieToken\(|\.checkToken\(|headers\.cookie\b|headers\[['"]cookie['"]\]/.test(l) && !declared(f, l)) raw.push(`${f}:${i + 1}`); }); }
   ok(raw.length === 0, 'no file but src/auth.js (and, in the piped form, src/interface/signin.js: the interface holds the table) reads the session cookie (cookieToken / checkToken / the Cookie header) — every cookie decision passes the verdict; the withdraw route\'s presence check is the declared role refusal (⑥)', raw);
@@ -450,6 +453,8 @@ for (const mode of ['password', 'open']) {
       'the launch ground\'s ONE read (server.js, the index route — B-78db): its own cookie vs_ground alone, a colour or nothing; the session\'s never answers it');
     ok(!declared('src/routes/x.js', line) && !declared('server.js', '    const tok = req.headers.cookie;') && !declared('server.js', '    const ground = launchGround.groundOf(req.headers.cookie); if (ok) next();'),
       'CONTROL: the same read in another file, another read of the header, or more on that line stays red');
+    ok(verdictOf(declared('src/signin-table.js', '  if (rest) headers.cookie = rest; else delete headers.cookie;')) && !declared('src/server/tailnet-door.js', '  if (rest) headers.cookie = rest; else delete headers.cookie;') && !declared('src/signin-table.js', '  const t = headers.cookie;'),
+      'B-9d93 U1: the table\'s sign-in CUT is declared by its exact lines in src/signin-table.js only — the same line in another file, or another read of the header there, stays red');
   }
 }
 

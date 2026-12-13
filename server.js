@@ -1507,7 +1507,7 @@ hub.attachToServers('upgrade', (req, socket, head) => { // BOTH servers (http + 
   } else if (pathname.startsWith('/proxy/')) {
     if (!auth.requestAuthed(req)) return deny();
     auth.holdSocket(req, socket);
-    require('./src/server/live-socket.js').holdRawSocket(socket, 'the embedded browser\'s proxy'); unblocker.onUpgrade(req, socket, head);   // row B-e351 (r10190): held before the hand-off — unblocker 2.3.1 holds it only once the upstream answered
+    require('./src/server/live-socket.js').holdRawSocket(socket, 'the embedded browser\'s proxy'); require('./src/server/tailnet-door.js').upgrade(unblocker)(req, socket, head);   // B-9d93 U1: the hub's sign-in cut before the package's onUpgrade   // row B-e351 (r10190): held before the hand-off — unblocker 2.3.1 holds it only once the upstream answered
   } else if (desktopStream.upgradeId(pathname)) {
     // /api/vnc (the singleton desktop) + /api/desktop/<id>/stream: ONE bridge, cookie auth checked inside
     // B-2c22 U1: kept BEFORE its judge, in the same turn (a refusal destroys it); a viewer parked on a forward joins only a socket not destroyed
