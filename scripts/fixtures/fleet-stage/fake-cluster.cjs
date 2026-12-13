@@ -187,11 +187,15 @@ module.exports = function fake(prog, argv) {
       if (it.kind !== 'Secret' || !x) fail('Error from server (NotFound): secrets not found');
       if (state.bumpPresets) { x.rv += 1; delete state.bumpPresets; save(); }   // another writer changed it since the read (ONCE: kept before the conflict exits)
       if (String(it.metadata.resourceVersion) !== String(x.rv)) fail(`Error from server (Conflict): Operation cannot be fulfilled on secrets "${it.metadata.name}": the object has been modified; please apply your changes to the latest version and try again`);
-      x.prev = x.data; x.at = Date.now(); x.data = it.data; x.rv += 1; save(); return say(`secret/${it.metadata.name}\n`);
+      x.prev = x.data; x.at = Date.now(); x.lateReads = Number(state.propagateReads) || 0; x.data = it.data; x.rv += 1; save(); return say(`secret/${it.metadata.name}\n`);   // lateReads: the pod's reads that still show the old (2.369.443 cut's hosted red)
     }
     if (argv[0] === 'exec' && argv[argv.length - 1] === `${N.presetsMount}/fleet.json`) {   // K7: the POD's view of the cluster presets — the chart's projected key, a moment late
       if (state.podReadRefused) fail(`Error from server (Forbidden): pods "${argv[1]}" is forbidden: User cannot create resource "pods/exec" in the namespace`);   // 主开发 r8642 (3): a pod read that never succeeds
-      const x = sd.secrets[`${USERS}/${N.presetsSecret}`], late = !!(x && x.at && Date.now() - x.at < (state.propagateMs || 0)), data = x ? (late ? x.prev : x.data) || {} : {};
+      // «a moment late» BY READS, never by the clock (the 2.369.443 cut's hosted red, run 49152991615): the pod's first read after the
+      // write shows the OLD target, whatever the runner's speed — a 1500 ms lateness was crossed by a slow two-core runner's first read
+      // (its standing reads came first), which then showed the target within 3 s: «0 min» where the leg reads «0.N min»
+      const x = sd.secrets[`${USERS}/${N.presetsSecret}`], late = !!(x && ((x.lateReads || 0) > 0 || (x.at && Date.now() - x.at < (state.propagateMs || 0)))), data = x ? (late ? x.prev : x.data) || {} : {};
+      if (x && (x.lateReads || 0) > 0) { x.lateReads -= 1; save(); }
       if (data[N.fleetKey] === undefined) fail(`head: cannot open '${argv[argv.length - 1]}' for reading: No such file or directory`);
       return say(Buffer.from(String(data[N.fleetKey]), 'base64').toString('utf8').slice(0, Number(argv[argv.indexOf('head') + 2])));
     }
