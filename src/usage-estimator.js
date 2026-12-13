@@ -906,6 +906,7 @@ class UsageEstimator {
     try {
       for (;;) {
         if (f.done) return true;
+        if (this._view && this._view.failed && this._view.failed.has(this._file(f.key))) return false;   // r11678 E1: its file could not be read this turn (not absent): it waits, nothing lands
         if (!f.steps) { const own = this._ownFold && !this._ownFold.done && this._ownFold !== f; if (own || this._viewLacks(f.key) || (!this._readsNoFile(f.key) && (this._coldBytes || 0) >= COLD_READ_TURN_BYTES) || (!f.first && this._firstsQueued(f))) return false; f.open(); } // queued unread: opens when the fold that holds uncached lines ended, inside the turn's cold-read budget, a re-fold after the first learns
         if (f.chunks && this._ownJudge(f)) return true; // the cache let its lines go mid-fold: yielded (another holds the slot)
         if (f.chunks && f.moved()) { if (this._sigNow(f.key) !== f.file) { if (!this._movedN) this._movedN = new Map(); this._movedN.set(f.key, (this._movedN.get(f.key) || 0) + 1); } this._foldEnd(f, false); this.foldsAbandoned = (this.foldsAbandoned || 0) + 1; return true; } // abandoned: the next ask folds again (a moved file counted: the basis line's reason — round 6)
@@ -947,6 +948,7 @@ class UsageEstimator {
     const own = this._ownFold && !this._ownFold.done && this._ownFold !== f ? this._ownFold : null;
     if (own) return `it waits behind ${own.key}'s fold (the one fold that holds lines outside the cache)`;
     if (!f.first && this._firstsQueued(f)) return 'it waits for the first learns queued before it';
+    if (this._view && this._view.failed && this._view.failed.has(this._file(f.key))) return 'its file could not be read this turn (not absent): it waits';   // r11678 E1
     if (this._viewLacks(f.key)) return "it waits for the next turn's read of its file (off the loop)";   // r11467 (3)
     if ((this._coldBytes || 0) >= COLD_READ_TURN_BYTES && !this._readsNoFile(f.key)) return "it waits for a turn's cold-read budget";
     return ahead ? `it is queued behind ${ahead} fold${ahead === 1 ? '' : 's'} that spend each turn's budget first` : 'it is queued: it opens at the next turn';
@@ -1008,7 +1010,9 @@ class UsageEstimator {
     // r11615 M2: A VIEW's BYTES AND ITS STAT ARE OF ONE MOMENT — one handle and its own stat (a rename between cannot pair one file's
     // stat with another's bytes), then never a byte past that size and never fewer: a read that comes back short (a rewrite between)
     // is no view of that file — no entry (a turn's fold waits for the next turn's view; a sweep's step reads it as with no view)
-    let fh = null; try { fh = await fsp.open(fp, 'r'); } catch { fh = null; }
+    // r11678 E1: ABSENT IS THE ONE ANSWER «NO SUCH FILE» — any other failure of the open, of the handle's stat or of a read is NO
+    // VIEW of that file (no entry, counted): a turn's fold waits, a sweep's step reads it as with no view; nothing lands from it
+    let fh = null, failed = false; try { fh = await fsp.open(fp, 'r'); } catch (err) { fh = null; failed = !(err && err.code === 'ENOENT'); }
     let e = { st: null, whole: null, parts: [], inv }, torn = false;
     if (fh) {
       try {
@@ -1023,9 +1027,9 @@ class UsageEstimator {
           const from = Math.min(...need.map((x) => x.size));
           if (!torn) e.parts.push(await at(from, st.size - from));
         }
-      } finally { await fh.close(); }
+      } catch { failed = true; } finally { await fh.close(); }
     }
-    if (torn) { e = null; this.viewTorn = (this.viewTorn || 0) + 1; }
+    if (failed) { e = null; this.viewFailed = (this.viewFailed || 0) + 1; } else if (torn) { e = null; this.viewTorn = (this.viewTorn || 0) + 1; }
     if (e) files.set(fp, e);
     if (!this._seeded || !this._ratesAll) {
       const rf = path.join(this.dir, 'rates.json');
@@ -1110,7 +1114,9 @@ class UsageEstimator {
     const next = this.relearnNext || ((fn) => setImmediate(fn));
     next(() => {
       // 主开发 r11467 (3) / r11549: THE RELEARN TURN READS NO ANCHORS FILE ON THE LOOP — its view (the sweep's step's form, viewFor) is
-      // read OFF the loop first, and the turn's body reads through it; `relearnTurnView` (a suite's stepper) hands a view at once
+      // read OFF the loop first, and the turn's body reads through it; `relearnTurnView` (a suite's stepper) hands a view at once.
+      // r11678 E4, the words made true: one STAT of an anchors file can still happen in the turn, for a fold opened at an ask while
+      // its view was being read (older than the view; a stat, no byte)
       const body = (view) => this.withView(view, () => this._turnBody());
       if (typeof this.relearnTurnView === 'function') return body(this.relearnTurnView(this._turnKeys()));
       this._turnView().then(body, () => { this._turnArmed = false; this._turnLeft = this.relearnStepLines || RELEARN_STEP_LINES; this.turnViewsFailed = (this.turnViewsFailed || 0) + 1; });   // r11615 S2: a view that failed reads nothing on the loop — the turn ends (disarmed, the next turn's budget set) and the next ask arms one again
@@ -1124,7 +1130,7 @@ class UsageEstimator {
    *  their stat only (they wait for a later turn's view: _viewLacks — a waiting fold's file is not read again each turn) — and
    *  rates.json while it is unread. A view is a snapshot, as the sweep's: a change after it is read is seen by the next turn. */
   async _turnView() {
-    const fsp = fs.promises, files = new Map(), holder = this._ownFold && !this._ownFold.done ? this._ownFold : null;
+    const fsp = fs.promises, files = new Map(), failed = new Set(), holder = this._ownFold && !this._ownFold.done ? this._ownFold : null;
     const Q = (this._relearnQueue || []).filter((f) => !f.done).sort(foldOrder(holder));
     let bytes = 0, left = this._turnLeft ?? (this.relearnStepLines || RELEARN_STEP_LINES);   // the next turn's line budget
     for (const f of Q) {
@@ -1136,14 +1142,15 @@ class UsageEstimator {
         const e = v && v.files.get(fp);
         if (e) { for (const [k, x] of v.files) if (!files.has(k)) files.set(k, x); if (e.whole) bytes += e.whole.length; continue; }
       }
-      const inv = this._invOf(f.key); let st = null; try { st = await fsp.stat(fp); } catch { st = null; }
+      const inv = this._invOf(f.key); let st = null;
+      try { st = await fsp.stat(fp); } catch (err) { if (!(err && err.code === 'ENOENT')) { failed.add(fp); this.viewFailed = (this.viewFailed || 0) + 1; continue; } st = null; }   // r11678 E1: absent only on «no such file»; another failure: no view of that file, its fold waits (opened or not)
       files.set(fp, { st, whole: null, parts: [], inv });
     }
     if (!this._seeded || !this._ratesAll) {
       const rf = path.join(this.dir, 'rates.json');
       if (!files.has(rf)) { let rst = null, whole = null; try { rst = await fsp.stat(rf); whole = await fsp.readFile(rf); } catch { rst = null; whole = null; } files.set(rf, { st: rst, whole, parts: [] }); }
     }
-    return { key: 'relearn-turn', turn: true, files };
+    return { key: 'relearn-turn', turn: true, files, failed };
   }
   /** A fold the turn's view holds only the stat of, whose open would read ANY byte of its file: it waits for the next turn, whose
    *  view reads it (r11549 (b)) — never a synchronous read in a relearn turn. A stat only serves an UNCHANGED cached file; one that
