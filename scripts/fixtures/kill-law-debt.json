@@ -2,7 +2,6 @@
 "scripts/test-agent-env.mjs": 2,
 "scripts/test-agent-lock.mjs": 3,
 "scripts/test-agentd-adopt.mjs": 2,
-"scripts/test-agentd-debts.mjs": 1,
 "scripts/test-agentd-dial.mjs": 3,
 "scripts/test-agentd-session.mjs": 1,
 "scripts/test-agentd-transfer.mjs": 1,

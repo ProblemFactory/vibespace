@@ -30,7 +30,7 @@ import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { scratch } from './scratch.mjs';
+import { scratchDir, endDaemonsAndWait } from './scratch.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,15 +40,18 @@ let pass = 0, fail = 0;
 const ok = (c, name, extra) => { if (typeof name !== 'string') throw new TypeError('ok(cond, name): the name is not a string'); if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.error(`  ✗ ${name}${extra !== undefined ? '\n    ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 1600) : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms, step = 50) => { const end = Date.now() + ms; for (;;) { const v = fn(); if (v) return v; if (Date.now() > end) return v; await sleep(step); } };
-const T = scratch('agentd-stay');   // short (the long-root sockets below take a runtime folder under it) and swept by the scratch reaper
-fs.mkdirSync(T, { recursive: true });
+const T = scratchDir('agentd-stay');   // short (the long-root sockets below take a runtime folder under it) and swept by the scratch reaper
 
 const kids = [];
 const endKids = (sig) => { for (const c of kids) if (c.exitCode === null && c.signalCode === null) { try { c.kill(sig); } catch { } } };
 // the daemons are DETACHED (as the release starts them): a gate that ends this suite reaches only its group — they are ended on
 // EVERY road out of it, by their handles
-process.on('exit', () => endKids('SIGKILL'));
-for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => { endKids('SIGKILL'); process.exit(128 + os.constants.signals[sig]); });
+// B-a2fc slice C (主开发 r11469 / r11642): …then by their OWN BIRTH RECORDS under the stamped root (scratch.mjs endDaemonsAndWait:
+// the identities those records name, signalled and waited for — a self-upgrade's re-exec child no handle holds too), on exit and on
+// SIGTERM, SIGINT and SIGHUP; the root is minted and stamped by scratchDir (a root with no record is never read by the gate's reaper)
+const endAll = () => { endKids('SIGKILL'); try { endDaemonsAndWait(T); } catch { } };
+process.on('exit', endAll);
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(sig, () => { endAll(); process.exit(128 + os.constants.signals[sig]); });
 
 const C = { crypto }, K = SIG.generateKeyPair(C), KROW = { keyId: K.keyId, publicKey: K.publicKey };
 const bundle = path.join(T, 'agentd-stay.js');
@@ -249,6 +252,7 @@ try {
   await until(() => kids.every((c) => c.exitCode !== null || c.signalCode !== null), 5000);
   endKids('SIGKILL');
   try { fs.unlinkSync(NODE); } catch { }
+  try { endDaemonsAndWait(T); } catch { }   // by their birth records, while the root still holds them
   try { fs.rmSync(T, { recursive: true, force: true }); } catch { }
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
