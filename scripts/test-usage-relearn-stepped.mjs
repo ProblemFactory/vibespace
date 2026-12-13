@@ -35,7 +35,8 @@
 //   a member whose fold throws, whose file keeps changing or whose meta is starved holds its pool raw ≤ 60 s, said by name)
 //   THE VIEW (主开发 r11467 (3)): §13 the relearn turn reads through its view · §14 its follow (r11615): an invalidation after the
 //   view's read leaves the landing stale (M1); a view's bytes and stat of one moment (M2); a grown file's stat only waits (S1); a
-//   view that failed reads nothing (S2); a lone file past the cold budget read whole (S4) — each with its red
+//   view that failed reads nothing (S2); a lone file past the cold budget read whole (S4) — each with its red; the second follow
+//   (r11678): absent is «no such file» only, any other failure of a view's read is no view (E1); a torn read waits (E2)
 // Run: node scripts/test-usage-relearn-stepped.mjs (~4 s, no network; RLS_SIZES=full adds §9's 200 000 / 700 000-line rows)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -618,12 +619,12 @@ console.log('§14 THE VIEW\'s FOLLOW (主开发 r11615) — a learn from older b
       const queuedB = !!(est._folds.get(B) && !est._folds.get(B).steps && est._folds.get(A) && est._folds.get(A).steps);
       rewrite(fpA); const landedB = landings(est, B);
       const lacked = new Map(), vl = est._viewLacks.bind(est); est._viewLacks = (k) => { const r = vl(k); if (r) lacked.set(k, (lacked.get(k) || 0) + 1); return r; };
-      let rec2 = null; const tv = est._turnView.bind(est);
-      est._turnView = async () => { const v = await tv(); const e = v.files.get(fpB); if (!rec2 && e && (e.whole || (e.parts && e.parts.length))) { rec2 = appendRec(fpB); est.invalidate(B); } return v; };   // M1: between the view's read and its body
+      let rec2 = null, statOnlyB = false; const tv = est._turnView.bind(est);
+      est._turnView = async () => { const v = await tv(); const e = v.files.get(fpB); if (e && e.st && !e.whole && !(e.parts && e.parts.length) && est._folds.get(B) && !est._folds.get(B).steps) statOnlyB = true; if (!rec2 && e && (e.whole || (e.parts && e.parts.length))) { rec2 = appendRec(fpB); est.invalidate(B); } return v; };   // M1: between the view's read and its body; E3: the scene (B unopened, held as a stat only)
       COUNT.on = true; COUNT.n = 0; COUNT.what = [];
       const settled = await until(() => ended(est, B) && landedB() >= 1, 30000);
       COUNT.on = false;
-      const got = { ok0, firstB, queuedB, settled, n: COUNT.n, what: [...new Set(COUNT.what)], lackedB: lacked.get(B) || 0, rec2: !!rec2, stale: !!(est._rateCache.get(B) || {}).stale, landedStale: est.landedStale || 0 };
+      const got = { ok0, firstB, queuedB, statOnlyB, settled, n: COUNT.n, what: [...new Set(COUNT.what)], lackedB: lacked.get(B) || 0, rec2: !!rec2, stale: !!(est._rateCache.get(B) || {}).stale, landedStale: est.landedStale || 0 };
       est._turnView = tv;
       est.ratesFor(B); got.again = await until(() => ended(est, B) && !(est._rateCache.get(B) || {}).stale, 30000);   // the next ask: the re-fold reads what the view did not hold
       const lines = est.lines(B), seen = (r) => r ? lines.filter((l) => l.fetchedAt === r.fetchedAt).length : -1;
@@ -701,7 +702,7 @@ console.log('§14 THE VIEW\'s FOLLOW (主开发 r11615) — a learn from older b
     const M = mutantCopies('usage-relearn-stepped-follow', REPO), src = read('src/usage-estimator.js'), F = 'src/usage-estimator.js';
     const own = EST;
     const ab = await sceneAB(own, 141);
-    ok(ab.ok0 === true && ab.firstB === true && ab.queuedB && ab.settled === true && ab.n === 0 && ab.lackedB >= 1,
+    ok(ab.ok0 === true && ab.firstB === true && ab.queuedB && ab.statOnlyB && ab.settled === true && ab.n === 0 && ab.lackedB >= 1,
       `S1 (r11615): a queued fold whose cached file only GREW, held by its turn's view as a stat only, waits (${ab.lackedB} turn(s)) — NO synchronous read of an anchors file in the turns (${ab.n}: ${ab.what.join(' ') || 'none'}); the next turn's view read its tail`, ab);
     ok(ab.rec2 && ab.stale && ab.landedStale >= 1 && ab.again === true && ab.once && ab.sync,
       `M1 (r11615): an invalidation that landed AFTER the view's read and before its body stays on the fold — its landing in that turn is STALE (${ab.landedStale} stale landing(s)); the next ask's re-fold lands fresh, every record once, its rates the synchronous learn's`, ab);
@@ -719,7 +720,7 @@ console.log('§14 THE VIEW\'s FOLLOW (主开发 r11615) — a learn from older b
     const S1R = red("    if (!v.st || v.whole || (v.parts && v.parts.length)) return false;   // no file, or its bytes in hand\n    const c = this._lineCache.get(key);\n    return !(c && c.sig === sigOf(v.st));\n",
       "    return !!(v.st && !v.whole && !(v.parts && v.parts.length) && !this._readsNoFile(key));\n", 's1-tail-on-loop');
     const s1r = S1R ? await sceneAB(S1R, 151) : null;
-    ok(!!s1r && s1r.settled === true && s1r.n > 0, `RED S1 (the tip's lacking check: a grown file's stat only passes): the same turns read the anchors file on the loop (${s1r ? s1r.n : '—'}: ${s1r ? s1r.what.join(' ') : ''})`, s1r);
+    ok(!!s1r && s1r.queuedB && s1r.statOnlyB && s1r.settled === true && s1r.n > 0, `RED S1 (the tip's lacking check: a grown file's stat only passes — its scene read first: B queued, held as a stat only): the same turns read the anchors file on the loop (${s1r ? s1r.n : '—'}: ${s1r ? s1r.what.join(' ') : ''})`, s1r);
     const M1R = red('f.dirty = this._invAfterView(identityKey);', 'f.dirty = false;', 'm1-open-clears');
     const m1r = M1R ? await sceneAB(M1R, 153) : null;
     ok(!!m1r && m1r.rec2 && m1r.settled === true && !m1r.stale, `RED M1 (the open clears every mark): the landing after the invalidation is served FRESH (stale ${m1r ? m1r.stale : '—'})`, m1r);
@@ -735,6 +736,63 @@ console.log('§14 THE VIEW\'s FOLLOW (主开发 r11615) — a learn from older b
     const S4R = red('if (!f.steps && left > 0 && bytes < COLD_READ_TURN_BYTES) {', 'if (!f.steps && left > 0 && bytes + (((await fsp.stat(fp).catch(() => null)) || { size: 0 }).size) <= COLD_READ_TURN_BYTES) {', 's4-no-lone');
     const s4r = S4R ? await sceneS4(S4R, 161) : null;
     ok(!!s4r && s4r.queuedH && s4r.landed === false, `RED S4 (a file read only while it fits the budget): the lone file past it is never read — starved after ${s4r ? s4r.turns : '—'} turns`, s4r && { landed: s4r.landed, turns: s4r.turns });
+    // ── 主开发 r11678 (the second follow): E1 ABSENT IS THE ONE ANSWER «NO SUCH FILE»; E2 THE TORN ROAD ──
+    // A SCENE: B learned, its file repaired (cold: its re-fold needs the view's bytes), queued unopened behind a first learn A. A
+    // STAND-IN at B's view read (no real exhaustion is made): 'emfile' — its open fails with EMFILE until the leg lifts it; 'cut' —
+    // the file is cut to a line boundary between the handle's stat and its read, once. Each turn's body is counted.
+    const sceneSeam = async (EM, seed, how) => {
+      const w = world(REPO, { seed, ...SHAPE }), [A, B] = [w.IDS[0][0], w.IDS[1][0]];
+      let est = null;
+      try {
+        est = make(EM, w); est.relearnStepLines = 300;
+        const ok0 = await primed(est);
+        est.ratesFor(B); const firstB = await until(() => ended(est, B) && !est._turnArmed && !!(est._rateCache.get(B) || {}).rates, 30000);
+        const fpB = est._file(B); rewrite(fpB); est.invalidate(B);
+        est.ratesFor(A); est.ratesFor(B);   // A opens at the ask (a first learn); B, a cold re-fold, waits behind it unopened
+        const queuedB = !!(est._folds.get(B) && !est._folds.get(B).steps && est._folds.get(A) && est._folds.get(A).steps);
+        const landedB = landings(est, B); let persisted = 0; const pr = est._persistRates.bind(est); est._persistRates = (k, ...a) => { if (k === B) persisted++; return pr(k, ...a); };
+        let turns = 0, hits = 0, hitTurn = 0, live = true, atHit = null, afterHit = null;
+        const scene = () => ({ unopened: !!(est._folds.get(B) && !est._folds.get(B).steps), landed: landedB() });
+        const tb = est._turnBody.bind(est); est._turnBody = () => { turns++; const r = tb(); if (hitTurn === turns) afterHit = { opened: !!(est._folds.get(B) && est._folds.get(B).steps), landed: landedB(), persisted }; return r; };
+        fsx.promises.open = async function (p, ...a) {
+          if (!(live && p === fpB)) return real.pOpen.call(this, p, ...a);
+          if (how === 'emfile') { hits++; if (!atHit) { atHit = scene(); hitTurn = turns + 1; } throw Object.assign(new Error('EMFILE: too many open files (a stand-in)'), { code: 'EMFILE' }); }
+          const fh = await real.pOpen.call(this, p, ...a), st0 = fh.stat.bind(fh);
+          fh.stat = async (...x) => { const s = await st0(...x); if (live) { live = false; hits++; atHit = scene(); hitTurn = turns + 1; quiet(() => { const b = real.readFileSync.call(fsx, fpB); fsx.truncateSync(fpB, b.lastIndexOf(10, Math.floor(b.length / 2)) + 1); }); } return s; };
+          return fh;
+        };
+        const torn0 = est.viewTorn || 0, failed0 = est.viewFailed || 0;
+        COUNT.on = true; COUNT.n = 0; COUNT.what = [];
+        await until(() => (how === 'emfile' ? hits >= 3 : hits >= 1 && afterHit !== null) || landedB() >= 1, 30000);
+        const during = { hits, atHit, afterHit, landed: landedB(), persisted, n: COUNT.n, torn: (est.viewTorn || 0) - torn0, failed: (est.viewFailed || 0) - failed0, stale: !!(est._rateCache.get(B) || {}).stale };
+        const landedRates = landedB() >= 1 ? (est._rateCache.get(B) || {}).rates : null;
+        live = false;   // the stand-in lifted: the next turn's view reads the file
+        const settled = await until(() => ended(est, B) && landedB() >= 1, 30000);
+        COUNT.on = false;
+        fsx.promises.open = real.pOpen;
+        const lines = est.lines(B);
+        return { ok0, firstB, queuedB, during, settled, n: COUNT.n,
+          priorsOnly: !!landedRates && near(landedRates, EST.learnRates([], { priors: est.priorsFor(B) })),
+          sync: settled === true && near(est._rateCache.get(B).rates, EST.learnRates(lines, { priors: est.priorsFor(B), costFn: est._costFn(est.accountIdsFor(B, [], lines)) })) };
+      } finally { fsx.promises.open = real.pOpen; COUNT.on = false; if (est) est.close(); rmWorld(w); }
+    };
+    const e1 = await sceneSeam(own, 171, 'emfile');
+    ok(e1.ok0 === true && e1.firstB === true && e1.queuedB && !!e1.during.atHit && e1.during.atHit.unopened && e1.during.hits >= 3 && e1.during.landed === 0 && e1.during.persisted === 0 && e1.during.failed >= 1 && e1.settled === true && e1.n === 0 && e1.sync,
+      `E1 (r11678): B's view read meets EMFILE at its open (a stand-in, ${e1.during.hits} times): NO VIEW of that file (${e1.during.failed} counted) — the fold waits, nothing landed (${e1.during.landed}), the rates file not written for it (${e1.during.persisted}); the stand-in lifted, the next turn's view reads it and it lands with the synchronous learn's rates; no synchronous read (${e1.n})`, e1);
+    const e2 = await sceneSeam(own, 173, 'cut');
+    ok(e2.ok0 === true && e2.queuedB && !!e2.during.atHit && e2.during.atHit.unopened && e2.during.torn === 1 && !!e2.during.afterHit && !e2.during.afterHit.opened && e2.during.afterHit.landed === 0 && e2.settled === true && e2.n === 0 && e2.sync,
+      `E2 (r11678): B's file cut between the handle's stat and its read — the read came back short: no entry, counted (${e2.during.torn}); B's fold waited that turn (opened ${e2.during.afterHit && e2.during.afterHit.opened}) and the next turn's view read the cut file; no synchronous read (${e2.n})`, e2);
+    // THE REDS, each reading its scene first (B queued unopened when the stand-in met it), then the harm
+    const E1R = red("    let fh = null, failed = false; try { fh = await fsp.open(fp, 'r'); } catch (err) { fh = null; failed = !(err && err.code === 'ENOENT'); }\n",
+      "    let fh = null, failed = false; try { fh = await fsp.open(fp, 'r'); } catch { fh = null; }\n", 'e1-open-absent');
+    const e1r = E1R ? await sceneSeam(E1R, 179, 'emfile') : null;
+    ok(!!e1r && e1r.queuedB && !!e1r.during.atHit && e1r.during.atHit.unopened && e1r.during.landed >= 1 && e1r.during.persisted >= 1 && !e1r.during.stale && e1r.priorsOnly,
+      `RED E1 (22ad61e11's open: every failure read as absent) — its scene read first (B queued unopened when its open failed): the fold landed from the PRIORS ALONE as fresh (${e1r ? e1r.during.landed : '—'} landing, stale ${e1r ? e1r.during.stale : '—'}) and the rates file was written for it (${e1r ? e1r.during.persisted : '—'})`, e1r && e1r.during);
+    const E2R = red("    if (failed) { e = null; this.viewFailed = (this.viewFailed || 0) + 1; } else if (torn) { e = null; this.viewTorn = (this.viewTorn || 0) + 1; }\n",
+      "    if (failed) { e = null; this.viewFailed = (this.viewFailed || 0) + 1; }\n", 'e2-torn-kept');
+    const e2r = E2R ? await sceneSeam(E2R, 181, 'cut') : null;
+    ok(!!e2r && e2r.queuedB && !!e2r.during.atHit && e2r.during.atHit.unopened && !!e2r.during.afterHit && (e2r.during.afterHit.opened || e2r.during.afterHit.landed >= 1),
+      `RED E2 (a short read kept as the view) — its scene read first (B queued unopened at the cut): the fold OPENED that turn from bytes short of its stat (opened ${e2r && e2r.during.afterHit ? e2r.during.afterHit.opened : '—'}, landed ${e2r && e2r.during.afterHit ? e2r.during.afterHit.landed : '—'})`, e2r && e2r.during);
   } finally { fsx.readFileSync = real.readFileSync; fsx.openSync = real.openSync; fsx.statSync = real.statSync; RRm.stat = real.stat; fsx.promises.stat = real.pStat; fsx.promises.open = real.pOpen; COUNT.on = false; }
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
