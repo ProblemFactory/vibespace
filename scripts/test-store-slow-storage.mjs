@@ -385,10 +385,16 @@ if (!OTHER && leg('d')) {
     ok(!!fam && Object.keys(rows).length === CONVS, `(d) after SIGKILL the index family (index.json + its journal, the store's one reader) parses whole — ${Object.keys(rows).length} conversations; the mark in flight ${flying ? 'ON disk (its line whole)' : 'not on disk (the old version)'}; index.json itself ${old ? 'untouched (the journal carried every mark)' : 'rewritten'}`, err);
     ok(marks.length >= 4 && verdictOf(marks.slice(0, 3).every((m) => m.code === 200)), `(d) the three marks before the kill answered 200, one at a time (${marks.slice(0, 3).map((m) => m.code).join(' ') || 'none'})`);
     ok(answered.length >= 3 && !lost.length, `(d) nothing lost at the kill: every mark answered before it is on disk (${answered.length - lost.length} of ${answered.length} answered${lost.length ? '; lost: ' + lost.join(' ') : ''})`, marks.map((m) => ({ id: m.id.slice(0, 8), at: m.at, code: m.code })));
-    const words = fs.readFileSync(h.logf, 'utf8').split('\n').filter((l) => /\[(canary|sync-fs)\]/.test(l) && l.includes(h.wt));
+    // (e)'s reader (主开发 r11784): the journal names a mount by its KIND and never by a path since record 3871 (2b1b7df65), so the
+    // reader asks no path: the canary's and the witness's lines of THIS hub's own log (the file is this hub's alone); it ticks when at
+    // least one names the kind fuse.bindfs and none says «not under a mount»
+    const mountWords = (text) => String(text).split('\n').filter((l) => /\[(canary|sync-fs)\]/.test(l));
+    const heardMount = (lines) => lines.some((l) => /fuse\.bindfs/.test(l)) && !lines.some((l) => /not under a mount/.test(l));
+    const words = mountWords(fs.readFileSync(h.logf, 'utf8'));
     table.runs.tree1100 = { inFlight, seen: seen && seen.grew, marks: marks.length, answered: answered.length, lost: lost.length, flying, indexUntouched: old, words: words.slice(0, 6) }; save();
-    info(`(e) ${words.length} witness line(s) named a path of the bindfs data dir${words[0] ? ': ' + words[0].slice(0, 260) : ''}`);
-    ok(words.length > 0 && !words.some((l) => /not under a mount/.test(l)), `(e) the canary / witness never says «not under a mount» for the bindfs data dir (${words.length} line(s); ${words.filter((l) => /fuse\.bindfs/.test(l)).length} name fuse.bindfs)`);
+    info(`(e) ${words.length} canary / witness line(s) in this hub's own log${words[0] ? ': ' + words[0].slice(0, 260) : ''}`);
+    ok(heardMount(words), `(e) the canary / witness name the bindfs data dir's mount kind and never say «not under a mount» (${words.length} line(s); ${words.filter((l) => /fuse\.bindfs/.test(l)).length} name fuse.bindfs)`);
+    ok(!heardMount([...words, '[sync-fs] a planted line: under no fuse.bindfs mount — not under a mount']), '(e) CONTROL: the same reader over this log with one planted line saying «not under a mount» answers no');
     // (d2) THE STOP WITHOUT ONE TURN (row B-f37d A1, 主开发 r6728 — THE LAW MOVED; was r2287 (3)'s scene, which leaned on the exit's
     // whole index write, close()'s flush({ full: true })): the hub restarted over this very family (its journal replayed at the load),
     // one more mark answered (its journal line landed), a stop asked (SIGTERM) — the exit lands the journal and writes NO index.json
