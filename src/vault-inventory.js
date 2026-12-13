@@ -278,7 +278,7 @@ function rowOf(store, raw, { lastUsed = null } = {}) {
 }
 
 /** Every store's listing → { stores: [{ store, label, count, error }], rows } — sorted by store, then label, then field.
- *  `listed` = [{ store, rows, error?, missing? }]; `uses` = { <store>: { at, by } } (the engine's last use of its key). */
+ *  `listed` = [{ store, rows, error?, missing?, reading? }] (reading: a store's first read runs — r11547 V8); `uses` = { <store>: { at, by } } (the engine's last use of its key). */
 function inventoryOf(listed, { uses = {} } = {}) {
   const stores = [], rows = [];
   for (const s of GROUPS) {
@@ -288,7 +288,7 @@ function inventoryOf(listed, { uses = {} } = {}) {
     mine.sort((a, b) => a.label.localeCompare(b.label) || a.field.localeCompare(b.field));
     // r3223 (3): the parts of a store a HOLD kept out of this listing (an account's own sealed file that could not be read) — by label and code
     const held = Array.isArray(got.held) ? got.held.filter((h) => h && h.code).map((h) => ({ label: clip(h.label || h.entry || '', 80), code: clip(h.code, 60) })) : [];
-    stores.push({ store: s.store, label: s.label, count: mine.length, error: got.error ? clip(got.error, 80) : null, missing: !!got.missing, ...(held.length ? { held } : {}) });
+    stores.push({ store: s.store, label: s.label, count: mine.length, error: got.error ? clip(got.error, 80) : null, missing: !!got.missing, ...(held.length ? { held } : {}), ...(got.reading ? { reading: true } : {}) });   // 主开发 r11547 V8: the first read runs
     rows.push(...mine);
   }
   return { stores, rows };

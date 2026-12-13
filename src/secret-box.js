@@ -150,7 +150,7 @@ function mintKeyFile(keyFile, { raw = false } = {}) {
  * `hasCiphertext` is REQUIRED — every store answers "do I hold anything this key decrypts?" before a key is minted
  * (scripts/test-key-file-law.mjs: a reader of a data/ key file that does not come through here is RED).
  */
-function lawfulKey(keyFile, { hasCiphertext, raw = false } = {}) {
+function lawfulKey(keyFile, { hasCiphertext, raw = false, use } = {}) {   // `use: false` — the app logins' listing only (主开发 r11608): no use noted
   const legacy = () => KF.loadOrMintKey({
     readKey: () => (raw ? fs.readFileSync(keyFile) : fs.readFileSync(keyFile, 'utf-8')),
     mintKey: () => mintKeyFile(keyFile, { raw }),
@@ -160,7 +160,7 @@ function lawfulKey(keyFile, { hasCiphertext, raw = false } = {}) {
   // THE VAULT LAW: the dir's vault answers (its `not_set_up` branch runs `legacy` — the migration window); no vault in this
   // process over a dir whose vault is set up ⇒ locked here, never the file
   const v = vaultOf(keyFile);
-  if (v) return v.keyFor(path.basename(keyFile), { keyFile, raw, hasCiphertext, legacy });
+  if (v) return v.keyFor(path.basename(keyFile), { keyFile, raw, hasCiphertext, legacy, ...(use === false ? { use: false } : {}) });
   return sealedHere(keyFile) ? { ok: false, code: KF.VAULT_LOCKED } : legacy();
 }
 

@@ -66,6 +66,9 @@ function create({ vault, sources = {}, now = () => Date.now(), mono = () => perf
     for (const s of VI.GROUPS) {
       const src = sourceOf(s.store);
       if (!src) { listed.push({ store: s.store, rows: [], missing: true }); continue; }
+      // 主开发 r11547 (family six): a store with its own LISTING road (the app logins: kept rows, read without a note; {reading: true}
+      // while its first read runs) is listed by it — the window draws the reading state, never an empty list as if read (V8)
+      if (typeof src.vaultList === 'function') { try { const r = src.vaultList() || {}; listed.push({ store: s.store, rows: Array.isArray(r.rows) ? r.rows : [], ...(r.reading ? { reading: true } : {}) }); } catch (e) { listed.push({ store: s.store, rows: [], error: codeOf(e) }); } uses[s.store] = typeof vault.lastUse === 'function' ? vault.lastUse(s.store) : null; continue; }
       try { listed.push({ store: s.store, rows: src.vaultRows() || [], held: typeof src.vaultHeld === 'function' ? (src.vaultHeld() || []) : [] }); }   // r3223 (3): what a hold kept out, said
       catch (e) { listed.push({ store: s.store, rows: [], error: codeOf(e) }); }
       uses[s.store] = typeof vault.lastUse === 'function' ? vault.lastUse(s.store) : null;

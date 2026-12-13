@@ -160,7 +160,7 @@ vault.onUnlock(() => { try { const jm = getJobs && getJobs(); if (jm && typeof j
 vault.onUnlock(() => { try { const acc = getAccounts(); if (acc && typeof acc.forgetVaultLockedFacts === 'function') { acc.forgetVaultLockedFacts(); acc.syncOatFiles?.().catch?.(() => { }); } } catch (e) { console.error('[oat-file] re-sweep after the vault unlocked:', e.message); } });
 // THE VAULT'S CONTENTS (lane vault-contents-window): the Vault window's masked inventory and its 5-minute reveal — each store
 // lists and opens its own rows (`vaultRows` / `vaultReveal`); the getters are read at request time (the stores below exist by then)
-const appSecretsDoor = { vaultRows: () => require('../app-secrets.js').appSecretRows({ dataDir: path.join(rootDir, 'data') }), vaultReveal: (e, f) => require('../app-secrets.js').appSecretReveal({ dataDir: path.join(rootDir, 'data') }, e, f) };
+const appSecretsDoor = { vaultRows: () => require('../app-secrets.js').appSecretRows({ dataDir: path.join(rootDir, 'data') }), vaultList: () => require('../app-secrets.js').appSecretListing({ dataDir: path.join(rootDir, 'data') }) /* 主开发 r11547: the Vault window's listing — kept rows, read without a note */, vaultReveal: (e, f) => require('../app-secrets.js').appSecretReveal({ dataDir: path.join(rootDir, 'data') }, e, f) };
 // int317: a machine's NAME on its rows (a link token's `dial-<deviceId>` or host id; a per-machine record's host id) — the id when
 // hosts know none; «Hub secrets» = the engine's own entries (r2), names and dates only
 const vaultHostOf = (k) => { try { const s = String(k || ''); return s ? (s.startsWith('dial-') ? hosts.findByDeviceId(s.slice(5)) : hosts.get(s)) || null : null; } catch { return null; } };
