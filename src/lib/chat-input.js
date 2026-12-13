@@ -86,7 +86,9 @@ const onPageWake = (fn) => { if (typeof document === 'undefined' || !document ||
 // 主开发 r11684 M2: THE WORDS A WAIT HOLDS, by conversation — while it stands every write of that conversation's draft keeps them IN
 // FRONT of what is written (the person's typing, an edit's draft, a window's close): the store a reload reads holds both
 const WAITING_WORDS = new Map();
-const keepWaiting = (id, value) => { const w = WAITING_WORDS.get(id); if (!w) return value; const v = typeof value === 'string' ? value : ''; return v.trim() ? w + PUTBACK_SEP + v : w; };
+// r11782 THE MUST: WRITING BACK WHAT THE STORE HOLDS CHANGES NOTHING — a value that already carries the waiting words in front (or is them)
+// is written as it is (a caller that writes back what it loaded, sendText's refused branch, never puts them there twice)
+const keepWaiting = (id, value) => { const w = WAITING_WORDS.get(id); if (!w) return value; const v = typeof value === 'string' ? value : ''; if (v === w || v.startsWith(w + PUTBACK_SEP)) return v; return v.trim() ? w + PUTBACK_SEP + v : w; };
 
 function afterPress(fn) {
   if (!pressDown) { setTimeout(fn, 0); return; }
@@ -1456,7 +1458,8 @@ export class ChatInput {
     if (text) {   // 主开发 r11684 M2: from now on every write of this conversation's draft keeps the words IN FRONT (of what was typed since the send too)
       WAITING_WORDS.set(this._sessionId, text);
       const typed = this._pendingEdit ? this._pendingEdit.draftBefore : this._editingQueueId ? this._editDraftBefore : (this._textarea ? this._textarea.value : '');
-      if (typeof typed === 'string' && typed.trim()) saveDraft('chat', this._sessionId, typed);
+      const now = typeof typed === 'string' ? typed : '';
+      if (loadDraft('chat', this._sessionId) !== keepWaiting(this._sessionId, now)) saveDraft('chat', this._sessionId, now);   // r11782 (1): written WHATEVER the box holds (an autosave of a blank box may have wiped the pin); nothing written when the store holds it already
     }
     this._wordWait.off = onPageWake(() => this._wordWaitWake());   // M4: the page hidden or frozen stops the count; a wake gives the socket its chance
     this._drawWordWait();
@@ -1669,7 +1672,7 @@ export class ChatInput {
     this._goalTimer = null;
     this._pendingGoal = null;
     this._clearPending();
-    clearDraft('chat', this._sessionId);
+    saveDraft('chat', this._sessionId, '');   // r11782 (2): the clear goes through the wrapped writer — a standing wait's words stay
   }
 
   // Transient "still working on it" line in the stream-status slot. Deliberately
