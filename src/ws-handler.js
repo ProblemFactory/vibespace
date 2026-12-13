@@ -533,11 +533,21 @@ function registerWsHandler(wss, ctx) {
   const sayUnreadStop = (s) => { const nm = s._metaUnread.sock, files = s._metaUnread.why === 'files', w = files ? filesWords(s._metaUnread.remote ? FILES_PENDING_STOP_REMOTE : FILES_PENDING_STOP, s._metaUnread) : { key: META_UNREAD_STOP, params: { name: nm }, text: META_UNREAD_STOP.replace('{name}', nm) }; try { ctx.serverNotice?.(`meta-unread-stop:${nm}`, w.text, { level: 2, i18n: { key: w.key, params: w.params }, journal: `${s._metaUnread.why || 'record'}${s._metaUnread.remote ? ' remote' : ''}` }); } catch { } };   // B-ae8c step two (E12): which of the three, by its codes   // r3245 (1) / r3749: a LISTED conversation whose record could not be read — its Stop alone names its socket (its process ended) and its record (the removal remembered for its read), and tells the person what may still run elsewhere
   const META_UNREAD_ACT = i18nKey('“{name}”: its record could not be read — this change is refused, because it would be lost at the next start. Stop ends the conversation.');   // r3920: the words the asking page shows for a refused act (zh / ja rows)
   const META_UNREAD_PASSES = new Set(['attach', 'kill', 'view-close', 'resize', 'size-override']);   // r3749: what a listed unread conversation takes (the attach refuses by name itself) — ws message types, not a signal's argv (listed so the pid census never reads one as an argv)
+  // r11718 U2 (L1): A CONVERSATION BEING MOVED (the move's judge wrote its row and set session._moveHold, src/server/conversation-move.js)
+  // TAKES NOTHING THAT REACHES ITS CLI — each act of this ONE LIST (a send, a steer, a queue verb, a setting that restarts the CLI, an
+  // interrupt, a rewind, a goal, a review, raw keys, a permission answer, a continue) is refused BY NAME to the page that pressed
+  // (refusedMoving below); a view, an attach, a resize, a rename and Stop pass. ws message types, not a signal's argv
+  const MOVE_HELD = new Set(['chat-input', 'input', 'queue-op', 'set-model', 'set-effort', 'set-permission-mode', 'set-response-style', 'interrupt', 'rewind', 'rewind-files', 'rewind-files-put-back', 'set-goal', 'review-start', 'permission-response', 'auto-resume']);
+  const MOVING_WORDS = i18nKey('It is being moved to another account — this was not sent to it. Send it again once it runs there.');   // zh / ja rows
   // B-318f (主开发 r8995, B-318f's full round (b)): a local dtach conversation's later look that ENDS with something still standing — told
   // once where notices are read (the end's own notice road), by name and pids (zh / ja rows)
   const END_CLEAN_BROKE = i18nKey('“{name}” was ended and its processes are gone, but clearing what it left broke ({error}).');   // 主开发 r9058 (4): the later look's own failure after all was gone
   const END_NOT_GONE = i18nKey('“{name}” was ended, but after two minutes {n} of its processes are still not proven gone (pid {pids}) — its row stays; end them on this machine, or press Terminate again.');
-  const endSessionBody = async (data, { reply, actBy, endTree = false } = {}) => {
+  // r11718 U2 (a): THE MOVE's END IS THE PERSON's OWN END with what the move needs HANDED IN — keepFiles: the wrapper's files (its side
+  // file: the identities and the CLI's own end the move's proof reads) are NOT removed at the end itself; the move's judge removes them
+  // through the one remover on every exit of its press (src/server/conversation-move.js). An end not proven gone keeps them as before
+  // for its later look, which removes them once all is gone
+  const endSessionBody = async (data, { reply, actBy, endTree = false, keepFiles = false } = {}) => {
     // Stale-serverId robustness (2.179.0): after a server restart the
     // client can hold an OLD webui id — a kill that silently no-ops
     // leaves the session alive, and the follow-up resume (billing
@@ -695,7 +705,8 @@ function registerWsHandler(wss, ctx) {
           for (const m of masters) PI.signalIdentity(m, 'SIGTERM', { what: `a dtach master of ${what}` });
           // r11718 U1: a wrapper that ends only after its CLI (its harness STATES that bound: wrapperEndBoundMs) is never signalled harder
           // before it has passed — else the hard signal ends the wrapper and leaves its CLI alive; every other harness waits as before
-          const ownBound = (() => { try { const b = Number((harnessOf(session.backend || 'claude') || {}).wrapperEndBoundMs); return b > 0 ? b : 0; } catch { return 0; } })();
+          // r11870 C6: a survivor LISTED while its files were read hands its harness here too (its record read); one whose record was not read ends as at the base
+          const ownBound = (() => { try { const b = Number((harnessOf(session.backend || (session._metaUnread && session._metaUnread.backend) || 'claude') || {}).wrapperEndBoundMs); return b > 0 ? b : 0; } catch { return 0; } })();
           let left = await endWait(named, Math.max(END_BOUNDS.namedMs, ownBound));
           if (left.length) { for (const m of left) PI.signalIdentity(m, 'SIGKILL', { what: `a process of ${what}` }); left = await endWait(left, END_BOUNDS.namedHardMs); }
           standing.push(...left);
@@ -754,7 +765,7 @@ function registerWsHandler(wss, ctx) {
         removeWrapperFiles(BUFFERS_DIR, data.sessionId);
         if (session._metaUnread && session._metaUnread.id) removeWrapperFiles(BUFFERS_DIR, session._metaUnread.id);   // r6695 (6): a survivor listed while its files were read is named by its SOCKET; its own wrapper files carry the id its record names
       };
-      if (!standing.length) dropFiles();
+      if (!standing.length && !keepFiles) dropFiles();   // r11718 U2: a move's end hands them to its judge (keepFiles)
       // Per-session agentd attach cfg (0600 — vsht_ host token + full
       // spawn command) accumulated forever (audit #16/#53). The path is
       // derivable, so a restart-restored session (in-memory field lost)
@@ -1265,6 +1276,7 @@ function registerWsHandler(wss, ctx) {
       try { data = JSON.parse(raw); } catch { return; }
       try {
         if (refusedUnread(data)) return;   // r3749: a listed conversation whose record could not be read takes only Stop (and its attach's own refusal)
+        if (refusedMoving(data)) return;   // r11718 U2 (L1): a conversation being moved takes nothing that reaches its CLI
         await handleMessage(data);
       } catch (err) {
         // A malformed/unexpected client message must never crash the server
@@ -1282,6 +1294,15 @@ function registerWsHandler(wss, ctx) {
       const nm = s._metaUnread.sock, files = s._metaUnread.why === 'files', w = files ? filesWords(FILES_PENDING_ACT, s._metaUnread) : { key: META_UNREAD_ACT, params: { name: nm }, text: META_UNREAD_ACT.replace('{name}', nm) };
       try { ws.send(JSON.stringify({ type: 'error', sessionId: id, reqId: data.reqId, code: 'session-meta-unread', why: s._metaUnread.why || null, message: `${nm}: ${files ? 'its files are still being read' : 'its record could not be read'} — ${String(data.type).slice(0, 40)} is refused (it would change memory only); Stop ends it` })); } catch { }
       try { ws.send(JSON.stringify({ type: 'server-notice', key: `meta-unread-act:${nm}:${Date.now()}`, text: w.text, level: 2, i18n: { key: w.key, params: w.params } })); } catch { }   // r3920: the asking page SHOWS it (a bare error has no page handler)
+      return true;
+    }
+    // r11718 U2 (L1): refused BY NAME with the press's own handles echoed — its msgId (the page puts the words back in the box), its reqId
+    // (a model press is answered), its id (a queue row ends) — never handed to a wrapper that is ending, never lost in silence
+    function refusedMoving(data) {
+      const id = data && typeof data.sessionId === 'string' ? data.sessionId : null;
+      const s = id && activeSessions ? activeSessions.get(id) : null;
+      if (!s || !s._moveHold || !MOVE_HELD.has(data.type)) return false;
+      try { ws.send(JSON.stringify({ type: 'error', code: 'conversation-moving', scope: 'action', sessionId: id, msgId: data.msgId ?? null, reqId: data.reqId ?? null, id: typeof data.id === 'string' ? data.id : null, of: String(data.type).slice(0, 40), error: MOVING_WORDS, message: MOVING_WORDS })); } catch { }
       return true;
     }
     async function handleMessage(data) {

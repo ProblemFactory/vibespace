@@ -576,6 +576,11 @@ class AcpMessageManager extends MessageWindow {
     if (Array.isArray(rec.models)) this._status.models = rec.models.map((m) => ({ id: String(m.id), label: m.label || String(m.id) }));
   }
   _processSession(rec, emit) {
+    // r11870 C5: the «confirmed» record (data/bin/agy-wrapper.js: a CLI's own init named its asked id) is a fact for the HUB (acp-events
+    // keeps it on the session); it carries no agent info and changes nothing the page shows — this reader stays off it. FIRST, before
+    // the dead-turn road below (the idle-move chain's train form): the wrapper writes «confirmed» at EVERY start of its CLI, a restart
+    // inside a live turn too (a steer, Stop, a switch), naming the conversation's own id — read there, it would end a live turn as dead
+    if (rec && rec.how === 'confirmed') return;
     // B-f3d9 U1: a new agent process runs no turn yet. r10099 (2): a `session` while a turn is LIVE says the process that ran it
     // DIED — a wrapper writes `session` once a process (data/bin/agy-wrapper.js adoptConversation's guard; acp-wrapper at its
     // start), its own child restarts (a steer, Stop, a switch) write none, and a SIGTERM / SIGHUP / SIGKILL writes no prompt_end.

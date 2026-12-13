@@ -189,6 +189,8 @@ async function turn(text) {
     return;
   }
   turns++;
+  // r11870 C4: «reinit» — the SAME process writes a second init naming ANOTHER id (whether agy ever does is not measured)
+  if (/\breinit\b/.test(text)) out({ event: 'init', conversation_id: crypto.randomUUID(), init: { cwd: process.cwd(), tools: ['ask_permission', 'run_command', 'write_to_file'], permission_mode: mode === 'always-proceed' ? 'always-proceed' : 'request-review' } });
   tx({ step_index: step, source: 'USER_EXPLICIT', type: 'USER_INPUT' });
   out({ event: 'step_update', step_update: { conversation_id: cid, step_index: step++, state: 'DONE', step_type: 'user_input' } });
   const wm = /\b(write|edit) the summary\b/.exec(text); // a phrase, never a bare word: the task-context prefix the wrapper adds says «write» too

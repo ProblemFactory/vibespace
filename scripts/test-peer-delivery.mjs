@@ -110,6 +110,20 @@ ok('peerReachable() sees the live rpc peer', deliver.peerReachable(CID) === true
 frames.length = 0;
 const rn = await deliver.deliverToConversation(CID, '[VibeSpace Background Work] task "nightly" (job-1): done.', { fromName: 'Background Work · nightly', kind: 'notification' });
 ok("a notification is TAGGED kind:'notification' on the frame AND in the result", frames.length === 1 && JSON.parse(frames[0]).kind === 'notification' && rn.kind === 'notification', frames[0]);
+// r11718 U2 (L1): A CONVERSATION BEING MOVED to another account (the move's judge holds its doors: session._moveHold) takes NO frame — the
+// message is HELD as a RUNNING conversation's (never «not running»): the ladder's own cause 'moving' and its words; the hold off, it delivers
+{
+  const live = activeSessions.get(WID);
+  live._moveHold = { to: 'agy-bbbbbbbbbbbb', at: Date.now() };
+  frames.length = 0;
+  const rh = await deliver.deliverToConversation(CID, 'Message from session "A": while it moves', { fromName: 'A', cardText: 'while it moves' });
+  ok('r11718 U2: a conversation being MOVED takes no frame — held by name as a running one (cause «moving»: kept, it reaches it once it runs there), never «not running» (RED at 19e75d0bd: the frame written into a wrapper that is ending)',
+    rh.ok === false && frames.length === 0 && !rh.notRunning && /being moved to another account/.test(String(rh.reason || '')) && deliver.peerReachable(CID) === false, JSON.stringify(rh));
+  delete live._moveHold;
+  const ra = await deliver.deliverToConversation(CID, 'after the hold');
+  ok('…and once the hold is off it delivers again (the hold, not the session, refused it)', ra.ok === true && frames.length === 1, JSON.stringify(ra));
+  frames.length = 0;
+}
 frames.length = 0;
 await deliver.deliverToConversation(CID, 'hello', { fromName: 'A', kind: 'shout' });
 ok('an UNKNOWN origin is normalised to peer — the conservative lane, never a silent steer', JSON.parse(frames[0]).kind === 'peer', frames[0]);

@@ -2373,6 +2373,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       for (const [wid, s] of activeSessions) {
         if (addressableId(s) !== cid) continue;   // verify r6: a pending fork (its parent's id) is never the wrapper this frame is written into
         if (s.mode !== 'chat' || !s.pty || s.host) continue;
+        if (s._moveHold) continue;   // r11718 U2 (L1): a conversation being MOVED takes no frame — held (liveStateOf: cause 'moving')
         if (capsOf(s.backend).peerDelivery !== 'rpc-queue') continue;
         const wc = wrapperCaps(path.join(dataDir, 'session-buffers'), wid, s.socketPath);
         if (!wc.peerMessage) continue;
@@ -2393,6 +2394,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function liveStateOf(cid) {
     const s = localSessionFor(cid);   // THE addressing predicate (verify r6) — this only asks how that session is reachable
     if (!s || s.host) return null;
+    // r11718 U2 (L1): A CONVERSATION BEING MOVED to another account (its row written, its end under way) is RUNNING for this ladder and no
+    // lane reaches it now: the message is HELD (the stash keeps it; the wake waits for the block to lift) and reaches it once it runs there
+    if (s._moveHold) return { cause: 'moving', why: 'this conversation is being moved to another account — the message is kept and reaches it once it runs there' };
     try {
       const lane = capsOf(s.backend).peerDelivery;
       if (lane === 'stash-only') return { cause: 'no-mid-session', why: "this conversation is running, but its agent takes no message mid-session" };

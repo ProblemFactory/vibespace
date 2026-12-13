@@ -381,7 +381,7 @@ function opsOver(getDeps) {
   };
   // B-c134 cure: `endTree` — the end also ends what the conversation left running in the background (a person's Terminate, an
   // archive); an automation key's own kill frame never asks it (the verb decides: the archive verb does, the end verb does not)
-  async function endConversation(target, by, { reply = null, endTree = false } = {}) {
+  async function endConversation(target, by, { reply = null, endTree = false, keepFiles = false } = {}) {   // keepFiles: r11718 U2 — a move's end (its judge removes them)
     if (typeof D().endSession !== 'function') return refusal('not_ready', 'the end path is not wired yet');
     if (by && by.kind === 'automation') {
       const t = SPEC.targetVerdict(target); if (!t.ok) return t;
@@ -405,7 +405,7 @@ function opsOver(getDeps) {
     if (!eid && target && target.backendSessionId && live && typeof live.entries === 'function') for (const [k, es] of live.entries()) if (require('../claude-lock-capture.js').addressableId(es) === target.backendSessionId) { eid = k; break; }
     const before = eid ? await beforeOf(eid) : null;
     const said = [];   // 主开发 r9058 (3): the end's own answers, read below (the caller's reply still hears each)
-    const r = await D().endSession(target, { reply: (m) => { said.push(m); if (typeof reply === 'function') reply(m); }, actBy: SPEC.actByOf(by), endTree: endTree === true });
+    const r = await D().endSession(target, { reply: (m) => { said.push(m); if (typeof reply === 'function') reply(m); }, actBy: SPEC.actByOf(by), endTree: endTree === true, keepFiles: keepFiles === true });
     await keepEndedAfter(before, by);
     // (r6039 (1), 主开发 r6083 THE MUST) a PERSON's end, live or not, is noted with its time under EVERY name it came by — the frame's own
     // SERVER id (the page's Terminate sends that alone: the card, the taskbar, a window's close) and the conversation's backend id where it

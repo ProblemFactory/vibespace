@@ -1146,6 +1146,7 @@ console.log('— ⑪ the model chip MATRIX: every harness row × every door — 
     [CV, "this._statusBar.setModel(String(m).replace(/\\[.*$/, ''));", 1, 'live-init'],
     [CV, 'this._statusBar.setServedModel(op.data?.model || null);', 1, 'pick-reply (served-model — master\'s op, master\'s line: a LOCKED chip\'s F1 reads it, round 14)'],
     [CV, "if (msg.code === 'model-refused') this._statusBar?.answerModel?.({ ok: false, answer: msg.reqId ?? null });", 1, 'locked-refused-pick (the model-refused error frame — an OPTIONAL call)'],
+    [CV, "if (msg.of === 'set-model') this._statusBar?.answerModel?.({ ok: false, answer: msg.reqId ?? null });", 1, 'locked-refused-pick (r11718 U2: a set-model press refused while the conversation is moved — conversation-moving — an OPTIONAL call)'],
     [SL, 'else if (data.chatStatus) chatView.applyStatus(data.chatStatus);', 1, 'withstatus-fetch / resume first-paint'],   // row B-422c unit 1: `else` — never the status of a history the reader refused
     [SL, 'if (spawnedEffort) chatView.applyStatus({ effort: spawnedEffort });', 1, 'names no model (the spawn\'s effort)'],
     [SL, "if (msg.effortSent === '') chatView.applyStatus({ effort: '' });", 1, 'names no model (r5749: the hub sent no effort — the model carries its own, or takes none)'],

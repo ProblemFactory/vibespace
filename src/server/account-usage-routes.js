@@ -738,7 +738,8 @@ app.post('/api/accounts/pool-mark', (req, res) => {
 // B-4373 slice 1a (主开发 r10992 Q2): THE MOVE A PERSON PRESSES — ONE STOPPED Antigravity conversation moved to another account of the same
 // harness on this instance (src/server/conversation-move.js judges it; data/bin/agy-handover.js renames its two items). A person's press only
 // (personVerdict: any bearer — an agent's, a job's, an automation key — and another site refused): a conversation moving itself off an account
-// is a spending decision. It moves and STARTS NOTHING; its result goes to EVERY open page. {backend, id, to}
+// is a spending decision. It moves and STARTS NOTHING; its result goes to EVERY open page. {backend, id, to}. r11718 U2: a LIVE idle one is
+// ENDED first by the person's own end; the answer's `restartOn` names where the PAGE's own switch-and-restart tail starts it (null: not started)
 app.post('/api/accounts/conversation-move', async (req, res) => {
   try {
     const who = require('../routes/vault.js').personVerdict(req);
@@ -747,7 +748,8 @@ app.post('/api/accounts/conversation-move', async (req, res) => {
     if (!J) return res.status(503).json({ ok: false, code: 'unavailable', error: 'the move is not wired on this hub' });
     const b = req.body || {};
     if (typeof b.backend !== 'string' || typeof b.id !== 'string' || typeof b.to !== 'string' || !b.backend || !b.id || !b.to) return res.status(400).json({ ok: false, code: 'bad_args', error: 'name the harness, the conversation id and the account to move it to' });
-    const r = await J.move({ backend: b.backend, id: b.id, to: b.to });
+    // r11718 U2: a LIVE idle conversation is ended by the person's own end — the press's person is its actor (a person's page: the route's own verdict above)
+    const r = await J.move({ backend: b.backend, id: b.id, to: b.to, by: { kind: 'human', personPage: true, actBy: require('../device-audit.js').byOfReq(req) } });
     if (r && r.ok) { try { broadcastAll({ type: 'conversation-moved', backend: b.backend, id: String(b.id).toLowerCase(), from: r.from, to: r.to }); } catch { } }
     res.status(r && r.ok ? 200 : 409).json(r || { ok: false, code: 'failed', said: 'The move did not happen.' });
   } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }

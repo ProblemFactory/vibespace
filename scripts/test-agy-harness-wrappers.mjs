@@ -1264,6 +1264,10 @@ console.log('— ⑫ THE SUBAGENT CARD (lane agy-subagent-cards): the invoke_sub
       ok('the row itself: a tool_call, then its OWN end on the subagent_info update (the owner\'s two rows never got one) — and no «started 1 subagent» line beside the card',
         w.find('update', (r) => r.update?.sessionUpdate === 'tool_call' && r.update.toolCallId === `${P}:6` && r.update.title === 'invoke_subagent') && w.find('update', (r) => r.update?.sessionUpdate === 'tool_call_update' && r.update.toolCallId === `${P}:6` && r.update.status === 'completed') && !w.find('notice', (r) => r.noticeKind === 'subagents'));
       ok('THE TAIL is on while the sub works', /subagent tail on \(every 200 ms\)/.test(wlog(w)) && !/subagent tail off/.test(wlog(w)), wlog(w).slice(-400));
+      // r11718 U2 (L1): the side file SAYS a sub works — the move's «no turn» reading refuses while it does (subsOpen, written at its change)
+      const sideNow = () => { try { return JSON.parse(fs.readFileSync(path.join(w.dir, 's.json'), 'utf8')); } catch { return null; } };
+      const openNow = await w.until(() => { const m = sideNow(); return m && m.subsOpen >= 1 ? m.subsOpen : 0; }, 4000, 'the side file names the sub working').catch(() => 0);
+      ok('r11718 U2: …and the side file SAYS it (subsOpen ≥ 1 — the move\'s «no turn» reading refuses while a sub works)', openNow >= 1, { subsOpen: (sideNow() || {}).subsOpen });
       // …the card's BASELINE at the watcher's SETTLED state (the timing pair): a tail tick writes its `sub` records and THEN its card, so a
       // count right after the records could be taken MID-TICK (hosted: before 1, after 3) — it waits for the card that carries the first
       // steps' last (its lastText, the store's own cardOf over that step); a card that never comes throws (the leg is red)
@@ -1281,6 +1285,8 @@ console.log('— ⑫ THE SUBAGENT CARD (lane agy-subagent-cards): the invoke_sub
       const n = w.records.length;
       await sleep(500);
       ok('…and the tail STOPS — nothing more is read or written (≥ 4 tail periods, no record)', w.records.length === n && w.all('sub').length === 13, { after: w.records.length - n, subs: w.all('sub').length });
+      const closedNow = await w.until(() => { const m = sideNow(); return !!m && m.subsOpen === 0; }, 4000, 'the side file names none working').catch(() => false);
+      ok('r11718 U2: …and the side file says none works any more (subsOpen 0)', closedNow === true, { subsOpen: (sideNow() || {}).subsOpen });
       const mm = new AcpMessageManager('p');
       mm.convertHistory(w.records.filter((r) => r.type === 'acp'));
       const cm = mm.messages.filter((m) => m.taskInfo?.subId === S);
@@ -2191,7 +2197,8 @@ console.log('— ㉘ r11718 U1 (the memo\'s unit 6): the wrapper ends ONLY AFTER
     const w = startWrapper({ wrapper, env: { AGY_WEBUI_RESUME_ID: ASKED, ...env } });
     try {
       await w.until(() => w.find('session'), 8000, 'session');
-      await sleep(400);   // the init's records written (the meta 200 ms after)
+      // r11870: waits on the FACT — the init's own write landed (its model key in the side file: confirmed rides that write), never a fixed time
+      await w.until(() => { const m = metaOf(w); return !!m && !!m.agy && Object.prototype.hasOwnProperty.call(m.agy, 'model'); }, 8000, 'the init\'s own write').catch(() => null);
       const m = metaOf(w);
       return { meta: m && m.confirmed, rec: w.all('session', (r) => r.how === 'confirmed').map((r) => r.sessionId) };
     } finally { await w.stop(); }
@@ -2224,9 +2231,90 @@ console.log('— ㉘ r11718 U1 (the memo\'s unit 6): the wrapper ends ONLY AFTER
   const ro = await restartOther(WRAPPER);
   ok('㉘ r11724: a restart whose new CLI names ANOTHER id is not confirmed — the first CLI\'s word is dropped at the new start', ro.before && ro.after === null, ro);
   const KEEPS = path.join(MUTBIN, 'agy-wrapper-u1-keeps-confirmed.js');
-  fs.writeFileSync(KEEPS, editAnchor(fs.readFileSync(WRAPPER, 'utf8'), "  delete meta.confirmed;   // r11724 (a)", "  void 0;   // r11724 (a)", 'data/bin/agy-wrapper.js'));
+  // (r11870 C4 drops the word too where the new CLI's init names another id: the copy keeps it on both roads, so r11724 (a)'s own red shows)
+  fs.writeFileSync(KEEPS, editAnchor(editAnchor(fs.readFileSync(WRAPPER, 'utf8'), "  delete meta.confirmed;   // r11724 (a)", "  void 0;   // r11724 (a)", 'data/bin/agy-wrapper.js'), "      delete meta.confirmed;   // r11870 C4", "      void 0;   // r11870 C4", 'data/bin/agy-wrapper.js'));
   const rk = await restartOther(KEEPS);
   ok('㉘ NEGATIVE CONTROL (r11724): a copy that keeps the old word across its restart stands «confirmed» for a CLI that never said it — red by name', !!rk.after && rk.after.pid !== rk.childPid, rk);
+}
+
+console.log('— ㉙ r11718 U2 (L1): once the wrapper ends, NOTHING is written to its CLI — a line taken after its signal comes back; and U1\'s round\'s cures (r11870 C1, C4)');
+{
+  // the wrapper's own signal closed its CLI's input and the CLI is still ending (the stand-in ignores SIGTERM; KILL at the seam's 2 s): a
+  // person's line typed THEN is never written into that closed input — the end puts it back (queue_dropped by «exit», its words), no turn
+  const late = async (wrapper) => {
+    const mark = path.join(ROOT, `u2-eof-${path.basename(wrapper)}`);
+    const w = startWrapper({ wrapper, env: { AGY_STUB_EXIT_DELAY_MS: '2500', AGY_WEBUI_END_KILL_MS: '2000', AGY_STUB_EOF_MARK: mark } });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      try { w.child.kill('SIGTERM'); } catch { }
+      await w.until(() => fs.existsSync(mark), 4000, 'its CLI\'s input closed (the stand-in saw its end)');   // the effect, never a sleep
+      w.send({ type: 'chat-input', text: 'typed while it ends', msgId: 'late-1' });
+      await w.until(() => w.exited, 9000, 'the wrapper ends after its CLI').catch(() => null);
+      await w.until(() => w.closed, 2000, 'its records whole').catch(() => null);
+      const dropped = w.find('queue_dropped', (r) => r.by === 'exit' && Array.isArray(r.items) && r.items.some((i) => i.msgId === 'late-1' && i.text === 'typed while it ends'));
+      return { dropped: !!dropped, exited: !!w.exited, starts: w.all('prompt_start').length };
+    } finally { await w.stop(); }
+  };
+  const NOGUARD = path.join(MUTBIN, 'agy-wrapper-u2-no-end-guard.js');
+  fs.writeFileSync(NOGUARD, editAnchor(fs.readFileSync(WRAPPER, 'utf8'), '  if (activePrompt || restarting || !child || shuttingDown) {', '  if (activePrompt || restarting || !child) {', 'data/bin/agy-wrapper.js'));
+  // r11870 C1 (U1's round): a CLI that EXITED BY ITSELF mid-turn whose last words still drain (a grandchild holds its stderr; the tail's
+  // wait stretched to 2 s), and a SIGNAL INSIDE that tail: the tail still ends the wrapper — the turn ended, the last line said
+  const wlogOf = (w) => { try { return fs.readFileSync(path.join(w.dir, 'agy-wrapper.log'), 'utf8'); } catch { return ''; } };
+  const drained = async (wrapper) => {
+    const release = path.join(ROOT, `u2-c1-release-${path.basename(wrapper)}`);
+    const w = startWrapper({ wrapper, env: { AGY_STUB_NOEOL_ORDER: 'held', AGY_STUB_HOLDER_RELEASE: release, AGY_WEBUI_ERR_TAIL_MS: '2000' } });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      w.send({ type: 'chat-input', text: 'this will noeol', msgId: 'c1-1' });
+      await w.until(() => /agy exited/.test(wlogOf(w)), 8000, 'its CLI exited by itself, its tail drains');
+      try { w.child.kill('SIGTERM'); } catch { }
+      await w.until(() => w.exited, 8000, 'the wrapper ends').catch(() => null);
+      await w.until(() => w.closed, 2000, 'its records whole').catch(() => null);
+      return { last: !!w.find('notice', (r) => r.noticeKind === 'agy-error' && /quota exhausted, said last/.test(r.text)), end: (w.find('prompt_end') || {}).stopReason || null, exited: !!w.exited };
+    } finally { try { fs.writeFileSync(release, ''); } catch { } await w.stop(); }
+  };
+  const NOTAIL = path.join(MUTBIN, 'agy-wrapper-u2-c1-no-tail-guard.js');
+  fs.writeFileSync(NOTAIL, editAnchor(fs.readFileSync(WRAPPER, 'utf8'), '  if (!alive(cli) && childEnding) { setTimeout(finalizeExit, ERR_TAIL_MS + 100, 0); return; }\n', '', 'data/bin/agy-wrapper.js'));
+  // r11870 C4 (U1's round): ONE CLI, TWO INITS — the same process's later init naming another id drops the confirmed record
+  const ASKED2 = 'c4c4c4c4-0000-4000-8000-00000000c4c4';
+  const sideOf = (w) => { try { return JSON.parse(fs.readFileSync(path.join(w.dir, 's.json'), 'utf8')); } catch { return null; } };
+  const reinit = async () => {
+    const w = startWrapper({ env: { AGY_WEBUI_RESUME_ID: ASKED2 } });
+    try {
+      const before = await w.until(() => (sideOf(w) || {}).confirmed || null, 8000, 'confirmed by its first init').catch(() => null);
+      w.send({ type: 'chat-input', text: 'please reinit now', msgId: 'c4-1' });
+      await w.until(() => w.find('prompt_end'), 8000, 'the turn whose CLI inits again');
+      const gone = await w.until(() => { const m = sideOf(w); return !!m && !m.confirmed && !!m.agy; }, 4000, 'the record dropped').then(() => true, () => false);
+      return { before: before && before.id, gone, after: (sideOf(w) || {}).confirmed || null };
+    } finally { await w.stop(); }
+  };
+  // 主开发 r11875: the wrapper writes its side file AT ONCE where a turn opens and where a line is queued — its 200 ms meta timer is
+  // stretched to a minute in both copies, so only the at-once write can show them; the red copy schedules them as before
+  const slowSrc = editAnchor(fs.readFileSync(WRAPPER, 'utf8'), 'function scheduleMeta() { if (!metaTimer) metaTimer = setTimeout(persistMeta, 200); }', 'function scheduleMeta() { if (!metaTimer) metaTimer = setTimeout(persistMeta, 60000); }', 'data/bin/agy-wrapper.js');
+  const SLOWMETA = path.join(MUTBIN, 'agy-wrapper-u2-slow-meta.js'), SLOWMETA_RED = path.join(MUTBIN, 'agy-wrapper-u2-slow-meta-red.js');
+  fs.writeFileSync(SLOWMETA, slowSrc);
+  fs.writeFileSync(SLOWMETA_RED, editAnchor(slowSrc, 'function writeMetaNow() { if (metaTimer) clearTimeout(metaTimer); persistMeta(); }', 'function writeMetaNow() { scheduleMeta(); }', 'data/bin/agy-wrapper.js'));
+  const atOnce = async (wrapper) => {
+    const w = startWrapper({ wrapper });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      w.send({ type: 'chat-input', text: 'stuck here', msgId: 'ao-1' });   // a turn the stand-in never ends
+      const turn = await w.until(() => { const m = sideOf(w); return !!m && m.streaming === true; }, 3000, 'the open turn in the side file').then(() => true, () => false);
+      w.send({ type: 'chat-input', text: 'and then this', msgId: 'ao-2' });
+      const queued = await w.until(() => { const m = sideOf(w); return !!m && Array.isArray(m.queue) && m.queue.length === 1; }, 3000, 'the queued line in the side file').then(() => true, () => false);
+      return { turn, queued };
+    } finally { await w.stop(); }
+  };
+  const [on, off, c1, c1off, c4, ao, aoRed] = await Promise.all([late(WRAPPER), late(NOGUARD), drained(WRAPPER), drained(NOTAIL), reinit(), atOnce(SLOWMETA), atOnce(SLOWMETA_RED)]);   // the wrappers side by side: the suite's time stays one end's
+  ok('㉙ a person\'s line typed AFTER the wrapper\'s own signal (its CLI\'s input closed, the CLI still ending) is never written there: it comes back — one queue_dropped by «exit» carrying its words, no turn opened (RED at 19e75d0bd: written into the closed input and lost)',
+    on.dropped && on.exited && on.starts === 0, on);
+  ok('㉙ RED CONTROL (the end guard removed): the same line is taken into a turn on a CLI whose input is closed — it never comes back (lost)', !off.dropped && off.exited, off);
+  ok('㉙ r11870 C1: a signal INSIDE the last words\' tail of a CLI that exited by itself changes nothing — the tail ends the wrapper: the turn ended (error), the last line said (RED at 8d56c9b38: the wrapper ended at the signal, the turn never ended, the line dropped)',
+    c1.exited && c1.last && c1.end === 'error', c1);
+  ok('㉙ r11870 C1 RED CONTROL (the tail guard removed): the same signal ends the wrapper at once — no end of the turn, the last line dropped', c1off.exited && !c1off.last && !c1off.end, c1off);
+  ok('㉙ r11870 C4: the same CLI\'s later init naming ANOTHER id drops its confirmed record (RED at 8d56c9b38: it stays, for an id the CLI has left)', c4.before === ASKED2 && c4.gone === true && !c4.after, c4);
+  ok('㉙ r11875: a turn that opens and a line that is queued are in the side file AT ONCE — its meta timer stretched to a minute, only the at-once write shows them (RED at a8e8e8f03: on the timer)', ao.turn === true && ao.queued === true, ao);
+  ok('㉙ r11875 RED CONTROL (the at-once write scheduled as before): with the timer stretched neither shows', aoRed.turn === false && aoRed.queued === false, aoRed);
 }
 
 console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');

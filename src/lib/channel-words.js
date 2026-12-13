@@ -491,6 +491,7 @@ export function awaitLineText(st, { t = tDevice, time = hhmmLocal } = {}) {
       if (st.fell === 'no-mid-session') return t('Reply waiting — the sender is running, but takes no message mid-session');
       if (st.fell === 'terminal') return t('Reply waiting — the sender is running in a terminal, where it takes no message mid-session');
       if (st.fell === 'predates') return t('Reply waiting — the sender\'s process predates live messages; a restart of the session reaches it at once');
+      if (st.fell === 'moving') return t('Reply waiting — the sender is being moved to another account; it receives it once it runs there');   // r11718 U2 (L1)
       if (st.fell === 'spend-cap') return t('Reply waiting — the spend ceiling refused the wake');
       return t('Reply waiting — the sender\'s wake cap reached');
     case 'expired': return t('Await expired');

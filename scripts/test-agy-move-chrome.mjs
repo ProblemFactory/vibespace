@@ -28,6 +28,8 @@
 //   ⑦ M's card repaints when its row's `moving` flips;   ⑨ r11177 K1: the refusal bar of a dead window whose holder cannot
 //   serve names the holder and the way on, no other-account door;   ⑧ through the sidebar's own merge: another harness's stopped row reads as
 //   before (its account null on the page), a stopped Antigravity row keeps its own.
+//   ⑬ r11718 U2: the press on an IDLE LIVE conversation — offered (its own confirm words), one request, the page's own tail resumes it where
+//      the answer names (its window's id excluded) and says L3's words; one answering refused before any request; not proven: not started.
 // PICTURE: VS_UI_SHOTS_DIR/test-agy-move-chrome (the kit's --shots) else the scratch root: agy-move-confirm-and-unfinished-row.png
 // Heavy: a server + Chrome. Run: node scripts/test-agy-move-chrome.mjs   (SKIPs without chrome)
 import fs from 'node:fs';
@@ -413,6 +415,50 @@ console.log('⑪c r11565 (2): the MENU half of M1 — a paired machine\'s stoppe
   const t2 = rowOf(m2, /Move T/);
   ok(!!t2 && t2.off, '⑪c CONTROL: the same menu with the machine\'s verdict for T taken away refuses T — the verdict above was what offered it', { t2 });
 }
+console.log('⑬ r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION — the switcher offers it, refuses one answering, and THE PAGE\'s own tail starts it where the answer names');
+{
+  // a LIVE local Antigravity row (the card path: the row object), the move's answer PLANTED (the judge itself: test-conversation-move §7),
+  // the restart RECORDED and never run — no program starts (L6). Each press closes what it opened
+  const LIVE = 'feedface-0000-4000-8000-0000000000d1';
+  const liveRow = (turn) => ({ backend: 'antigravity', backendSessionId: LIVE, sessionId: LIVE, webuiId: 'w-live-13', accountId: S.id, turn, cwd: '/', name: 'Live A13', webuiMode: 'chat' });
+  const pressOn = async (row, answer, { confirm = true, started = null } = {}) => {
+    await evalJs(`(() => { window.__movePosts = []; window.__resumes = []; const f = window.fetch; window.__fetchWas13 = f;
+      window.fetch = (u, o) => { if (String(u).includes('/api/accounts/conversation-move')) { try { window.__movePosts.push(JSON.parse((o && o.body) || '{}')); } catch { window.__movePosts.push({}); } return Promise.resolve(new Response(JSON.stringify(${JSON.stringify(answer)}), { status: 200, headers: { 'Content-Type': 'application/json' } })); } return f(u, o); };
+      window.__resumeWas13 = window.app.resumeSession; window.app.resumeSession = (...args) => { window.__resumes.push({ id: args[0], opts: args[3] || {}, tail: typeof (args[3] || {}).onCreateResult === 'function' }); return undefined; };   /* the tail's own answer read IN the page (a function never crosses the wire) */
+      window.app.showBillingSwitcher(${JSON.stringify(row)}, { x: 420, y: 260 }); return true; })()`);
+    const item = await until(() => evalJs(`(() => { const els = [...document.querySelectorAll('.context-menu *')].filter((e) => e.children.length === 0 && /Move T \\(new\\)/.test(e.textContent || '') && e.offsetParent !== null); const el = els[els.length - 1]; if (!el) return false; (el.closest('.context-menu-item') || el).click(); return true; })()`).catch(() => false), 5000, 100);
+    const words = confirm ? await until(() => evalJs(`document.body.innerText.includes('It is stopped, its files move to that account, and it starts again there. Nothing is sent to it.')`).catch(() => false), 5000, 100) : false;
+    const pressed = confirm && words ? await evalJs(`(() => { const b = [...document.querySelectorAll('button')].filter((x) => x.offsetParent !== null && x.textContent.trim() === 'Move'); const el = b[b.length - 1]; if (!el) return false; el.click(); return true; })()`) : false;
+    if (pressed) await until(() => evalJs('window.__movePosts.length > 0').catch(() => false), 5000, 100);
+    const resumed = pressed && answer.restartOn ? await until(() => evalJs('window.__resumes.length ? window.__resumes[0] : null').catch(() => null), 5000, 100) : null;
+    // the tail's own answer: the create landed (true) or was refused (false) — its words follow
+    if (resumed && started !== null) await evalJs(`(() => { const r = window.__resumes[0]; if (r && r.opts && typeof r.opts.onCreateResult === 'function') r.opts.onCreateResult(${started ? 'true' : 'false'}, {}); return true; })()`);
+    const posts = await evalJs('window.__movePosts.slice()');
+    await evalJs(`(() => { if (window.__fetchWas13) window.fetch = window.__fetchWas13; if (window.__resumeWas13) window.app.resumeSession = window.__resumeWas13; document.querySelectorAll('.context-menu').forEach((m) => m.remove()); return true; })()`);
+    return { item, words, pressed, posts, resumed: resumed && { id: resumed.id, accountId: resumed.opts.accountId || null, excludeWebuiId: resumed.opts.excludeWebuiId || null, backend: resumed.opts.backend || null, tail: resumed.tail === true } };
+  };
+  const toastSays = (text) => until(() => evalJs(`document.body.innerText.includes(${JSON.stringify(text)})`).catch(() => false), 8000, 100);
+  // (a) an IDLE live conversation: its own confirm words; the press posts ONCE; the answer names T, so the page's own tail resumes it there
+  // (this window's live id excluded, nothing sent), and the create landing says «Now on …»
+  const a = await pressOn(liveRow('idle'), { ok: true, code: 'moved', live: true, restartOn: T.id, from: S.id, to: T.id, row: 'held', parts: [{ key: 'Now on {to}.', params: { to: 'Live T13' } }], said: 'Now on Live T13.' }, { started: true });
+  ok(!!a.item && a.words === true && a.pressed === true && a.posts.length === 1 && a.posts[0].id === LIVE && a.posts[0].to === T.id,
+    '⑬ (a) an idle LIVE Antigravity conversation is OFFERED the move: its confirm says it is stopped, moved and started again, nothing sent; one press, one request (RED at 19e75d0bd: «It is running — stop it, then move it…», nothing offered)', a);
+  ok(!!a.resumed && a.resumed.id === LIVE && a.resumed.accountId === T.id && a.resumed.excludeWebuiId === 'w-live-13' && a.resumed.backend === 'antigravity' && a.resumed.tail === true && (await toastSays('Now on Live T13.')) === true,
+    '⑬ (a) the answer names T: THE PAGE\'s own switch-and-restart tail resumes it ON T (its ended window\'s id excluded), and the start landing says «Now on …»', a.resumed);
+  // (b) one ANSWERING now: refused by name before any request — no confirm, no post
+  const b = await pressOn(liveRow('running'), { ok: true }, { confirm: false });
+  ok(!!b.item && b.posts.length === 0 && (await toastSays('It is answering now — move it when its turn has ended.')) === true,
+    '⑬ (b) a live conversation ANSWERING now: «It is answering now — move it when its turn has ended.», no request sent (RED at 19e75d0bd: the old words)', b);
+  // (c) not moved, both proven gone: the answer names S — started again where it stands; a start REFUSED says so, and where to resume it
+  const c = await pressOn(liveRow('idle'), { ok: false, code: 'target-holds', live: true, restartOn: S.id, from: S.id, to: S.id, row: 'back', parts: [{ key: '{to} already holds files of this conversation.', params: { to: 'Live T13c' } }, { key: 'It stays on {from}.', params: { from: 'Live S13c' } }] }, { started: false });
+  ok(!!c.resumed && c.resumed.accountId === S.id && (await toastSays('Live T13c already holds files of this conversation. It stays on Live S13c. It did not start again — resume it there.')) === true,
+    '⑬ (c) not moved: its tail starts it again where it stands (S); the start refused, the words say which account holds it and that it does not run', c.resumed);
+  // (d) NOT proven gone: no account named — NOT started; the judge's words alone
+  const d = await pressOn(liveRow('idle'), { ok: false, code: 'live-not-proven', live: true, restartOn: null, from: S.id, to: S.id, row: 'back', parts: [{ key: 'Its program could not be proven ended, so it was neither moved nor started again. It stays on {from}; resume it there once it has ended.', params: { from: 'Live S13d' } }] });
+  ok(d.pressed === true && d.resumed === null && (await evalJs('window.__resumes.length')) === 0 && (await toastSays('Its program could not be proven ended, so it was neither moved nor started again. It stays on Live S13d; resume it there once it has ended.')) === true,
+    '⑬ (d) not proven gone: nothing started (no resume), the words say where it stays and what to do', d);
+}
+
 sock.close();
 hub.stop();
 report();

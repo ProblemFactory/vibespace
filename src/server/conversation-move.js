@@ -43,6 +43,9 @@ const WORDS = Object.freeze({
   'target-pooled': '{to} is a pool, not an account that holds conversations.',
   'target-other-kind': '{to} is not an Antigravity account.',
   running: 'It is running — stop it, then move it.',
+  answering: 'It is answering now — move it when its turn has ended.',   // r11718 U2 (L1): a turn, a queued prompt or a sub-agent still working — nothing signalled
+  'live-not-proven': 'Its program could not be proven ended, so it was neither moved nor started again. It stays on {from}; resume it there once it has ended.',   // r11718 L3: NOT started (a second program is what this refuses)
+  'stopped-now': 'It is stopped.',   // r11718 L3: a cut move of a conversation the press stopped says whether it runs
   'side-file-unproven': 'Its last start left no record of its program, so it cannot be proven stopped.',
   'usage-read-running': 'A usage reading of {from} is running and did not end in time — try again in a minute.',
   'move-in-progress': 'A move of it is already in progress.',
@@ -149,6 +152,13 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   stat = null,   // slice 1b follow (r11633 M1): a stat through the FILE DOOR with its deadline (SafeFs, the storage fact's own road) unless a suite names one
   safeFs = null, statBoundMs = 5000,
   homeDir = null,   // slice 1b: the machine's own login's root (the hub's home — the harness's sharedHome) unless a suite names a stand-in
+  // r11718 U2: THE PERSON's OWN END of a live conversation (the seam every Terminate takes), with the wrapper's files KEPT for this judge —
+  // and THE ONE REMOVER of a wrapper's files (src/server/wrapper-files.js), which this judge calls on every exit of a press that ended one
+  endLive = (target, by, opts) => require('./conversation-ops.js').endConversation(target, by, opts),
+  // r11869 P2: how old the last write into a live wrapper's input must be before the reading again (its turn or queue is marked at once and
+  // written in its side file AT ONCE — data/bin/agy-wrapper.js writeMetaNow, r11875; the bound is the pipe's and the loop's margin, not measured)
+  inputSettleMs = 1000,
+  removeFiles = (wid) => require('./wrapper-files.js').removeWrapperFiles(path.join(dataDir, 'session-buffers'), wid),
   log = console } = {}) {
   if (!dataDir) throw new Error('conversation-move: dataDir is required');
   // r11633 M1: the sign-in file of a target (named or the machine's own login) is STAT'ed through the file door with its deadline,
@@ -204,6 +214,8 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   /** a refusal before the child is asked (no row written): its words and «It stays on …» */
   const refuse = (code, p = {}, extra = {}) => answerOf(false, code, partsOf('code', p, code), extra);
   const liveOf = (backend, id) => { for (const [, s] of activeSessions || []) if (s && (s.backend || 'claude') === backend && !s.host && s.backendSessionId === id) return true; return false; };
+  /** r11718 U2: the live session of this machine that runs the conversation → [its server id, the session] | null */
+  const liveSessionOf = (backend, id) => { for (const [wid, s] of activeSessions || []) if (s && (s.backend || 'claude') === backend && !s.host && s.backendSessionId === id) return [String(wid), s]; return null; };
   /** a named account's root under this hub (the harness's own folder of account homes) + its mark → { root, mark } | null */
   /** the machine's own login's home: absolute, and not the file system's root (r11633 A6) — else none (its own word, home-unknown) */
   const homeOf = (h) => { const home = homeDir || (h && h.creds && typeof h.creds.sharedHome === 'function' ? h.creds.sharedHome() : null);
@@ -250,14 +262,32 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     const m = rec && (rec.meta || rec);
     const wid = m && typeof m.webuiSessionId === 'string' && /^[A-Za-z0-9._-]+$/.test(m.webuiSessionId) && !m.webuiSessionId.includes('..') ? m.webuiSessionId : null;
     if (!wid) return { none: true };
-    const side = await readJson(path.join(dataDir, 'session-buffers', wid + '.json'));
+    const side = await sideOf(wid);
     if (side === undefined) return { none: true };   // no side file: no wrapper of it is known to this hub
+    return idsOfSide(side);
+  }
+  const sideOf = (wid) => readJson(path.join(dataDir, 'session-buffers', wid + '.json'));
+  /** a side file's identities → { wrapper, cli } | { unproven } */
+  function idsOfSide(side) {
     if (!side || !Number.isInteger(side.pid) || (side.childPid != null && !Number.isInteger(side.childPid))) return { unproven: true };
     const wrapper = { pid: side.pid, start: String(side.pidStart || ''), boot: String(side.pidBoot || '') };
     const cli = Number.isInteger(side.childPid) ? { pid: side.childPid, start: String(side.childStart || ''), boot: String(side.childBoot || '') } : null;
     if (!wrapper.start || (cli && !cli.start)) return { unproven: true };
     return { wrapper, cli };
   }
+  /** r11718 U2 (b): a LIVE wrapper's side file that PROVES what the press stands on — it ends only after its CLI (endsAfterChild, U1), it
+   *  states its sub-agents (subsOpen, U2), and it names itself and its CLI by number and start → { wrapper, cli } | null. A field missing
+   *  (a wrapper started before these units) is «not proven», never proven: refused by name with today's words */
+  function liveIdsOf(side) {
+    if (!side || side.endsAfterChild !== true || !Number.isInteger(side.subsOpen)) return null;
+    const ids = idsOfSide(side);
+    return ids.unproven || !ids.cli ? null : ids;
+  }
+  const sameIds = (a, b) => !!a && !!b && ['wrapper', 'cli'].every((k) => a[k] && b[k] && a[k].pid === b[k].pid && a[k].start === b[k].start && a[k].boot === b[k].boot);
+  /** r11718 L1: THE «NO TURN» READING — the hub's (its turn mark, a continue of its own in flight) and the side file's (a turn open, a
+   *  prompt queued, a sub-agent not done) → the refusal's code | null */
+  const turnOf = (S, side) => (S._isStreaming === true || S._arFiring === true || side.streaming === true || !!side.activePromptId
+    || (Array.isArray(side.queue) && side.queue.length > 0) || side.subsOpen !== 0) ? 'answering' : null;
   async function child(mode, a) {
     let r = null;
     try { r = await run(process.execPath, [CHILD, mode, JSON.stringify(a)], { timeoutMs: CHILD_MS, capture: true, maxBuffer: 64 * 1024, wholeEnv: true, env: { PATH: process.env.PATH || '/usr/bin:/bin', LANG: 'C.UTF-8' } }); } catch { r = null; }
@@ -292,13 +322,23 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   }
 
   /** ONE PRESS. → { ok: true, from, to, said, parts } | { ok: false, code, said, parts }. One move of a conversation at a time in this hub. */
-  async function move({ backend, id, to } = {}) {
+  async function move({ backend, id, to, by = null } = {}) {
     const k = `${String(backend || '')}:${String(id || '').toLowerCase()}`;
     if (running.has(k)) return refuse('move-in-progress');
     running.set(k, { from: null, to: null });
-    try { return await press(k, { backend, id, to }); } finally { running.delete(k); }
+    try { return await press(k, { backend, id, to, by }); } finally { running.delete(k); }
   }
-  async function press(k, { backend, id, to } = {}) {
+  /** r10992 Q3 / r11177 K9: a usage read of the SOURCE running — waited for inside the read door's own bound → true (none now) | false */
+  async function usageQuiet(from) {
+    const reading = usageDoor && typeof usageDoor.readingNow === 'function' ? usageDoor.readingNow(from) : null;
+    if (!reading) return true;
+    const bound = Number.isFinite(usageBoundMs) ? usageBoundMs : (require('./cli-usage-door.js').TIMEOUT_MS || 30000);
+    let t = null;
+    await Promise.race([Promise.resolve(reading).catch(() => null), new Promise((r) => { t = setTimeout(r, bound); })]);
+    clearTimeout(t);
+    return !usageDoor.readingNow(from);
+  }
+  async function press(k, { backend, id, to, by = null } = {}) {
     const h = harnessOf(backend);
     // movable: an account-bound harness whose accounts are HOME roots under the hub (its creds name their folder and sign-in file)
     if (!h || !h.store || h.store.accountBound !== true || !(h.creds && h.creds.subsDirName && h.creds.authFile)) return refuse('not-movable');
@@ -306,15 +346,20 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     if (!ID_RE.test(conv)) return refuse('not-an-id');
     const CH = holders();
     if (!CH) return refuse('failed');
-    // r10992 Q4: a RUNNING conversation is refused by name FIRST — before the seam is asked (a live conversation has no stopped row there)
-    if (liveOf(backend, conv) || inFlight(backend, conv)) return refuse('running');
+    // r10992 Q4: a conversation whose start is on its way is refused by name FIRST (r11718 U2: a LIVE one takes the live branch below)
+    if (inFlight(backend, conv)) return refuse('running');
     // r11084: a 'moving' row NO running move holds (a cut move) is SETTLED by this press, by the row's OWN direction, in this life
-    let cut = null; try { cut = CH.rowOf(backend, conv); } catch { cut = null; }
+    let cut = null, cutUnread = false; try { cut = CH.rowOf(backend, conv); } catch { cut = null; cutUnread = true; }
     // r11246 D7: a MEMBER's id answers its parent's row — a sub-agent is never moved alone (its folder's index may not call it one)
     if (cut && cut.memberOf) {   // r11328 4: names its parent by the list's title (never an id; none ⇒ the untitled words)
       let title = ''; try { title = String(titleOf(backend, cut.memberOf) || '').replace(/\s+/g, ' ').trim().slice(0, 80); } catch { title = ''; }
       return answerOf(false, 'is-sub-agent', partsOf('code', { parent: title }, title ? 'is-sub-agent' : 'is-sub-agent-untitled'), { row: 'none' });
     }
+    // r11718 U2: A LIVE conversation of this machine — THE PRESS ON AN IDLE LIVE CONVERSATION (pressLive). A cut row under a live one is
+    // not settled by a press (its FINISH's gate would wait on a program that runs): the start's recovery takes it back
+    { const L = liveSessionOf(backend, conv);
+      if (L) { if (cutUnread) return refuse('source-unknown'); if (cut && cut.state === 'moving') return refuse('move-in-progress'); return pressLive(k, CH, h, backend, conv, String(to || ''), L[0], L[1], cut, by); } }
+    if (liveOf(backend, conv)) return refuse('running');
     if (cut && cut.state === 'moving') { running.set(k, { from: cut.from, to: cut.to }); return settle(CH, backend, conv, cut, String(to || '')); }
     let held = null; try { held = await heldNow(backend, conv); } catch { held = null; }
     if (held && held.code === 'conversation-moving') return refuse('move-in-progress');
@@ -337,14 +382,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     running.set(k, { from, to: target });   // from here no new usage read of either account starts (runningWith)
     // r10992 Q3 / r11177 K9: a usage read of the SOURCE running — wait for it inside the read door's own bound FIRST, then the check: the
     // check reads the folder's index, and a read writing it at that instant would make the check refuse where the person used to wait
-    const reading = usageDoor && typeof usageDoor.readingNow === 'function' ? usageDoor.readingNow(from) : null;
-    if (reading) {
-      const bound = Number.isFinite(usageBoundMs) ? usageBoundMs : (require('./cli-usage-door.js').TIMEOUT_MS || 30000);
-      let t = null;
-      await Promise.race([Promise.resolve(reading).catch(() => null), new Promise((r) => { t = setTimeout(r, bound); })]);
-      clearTimeout(t);
-      if (usageDoor.readingNow(from)) return refuse('usage-read-running', P);
-    }
+    if (!(await usageQuiet(from))) return refuse('usage-read-running', P);
     // r11128 M1: THE CHECK BEFORE THE ROW — a refusal here writes nothing and says where it stands
     let checked = [];
     { const r = await child('CHECK', a); const o = outcomeOf('CHECK', r);
@@ -371,6 +409,123 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     else if (done.row === 'moving') log.warn(`[conversation-move] ${backend}:${conv}: the move ${from} → ${target} is not finished (${r ? `${r.code}: ${r.said}` : 'no answer'}) — it stays «moving»; the next press settles it`);
     // r11246 D8: the child's gate on a stopped row («running») names what runs — its last program, still alive
     return answerOf(landed, landed ? 'moved' : done.words === 'settled-meanwhile' ? 'settled-meanwhile' : done.row === 'moving' ? 'unfinished' : (r && r.code) || 'failed', partsOf(done.words, { ...P, on: done.on ? nameOf(done.on) : '' }, wordsOf(r, from, target)), { from, to: landed ? target : from, row: done.row });   // r11633 A3: the second check says the one sentence too
+  }
+
+  /** r11718 U2 — THE PRESS ON AN IDLE LIVE CONVERSATION (主开发 r11718, its laws L1–L6). In L1's order: the «no turn» reading → the row
+   *  «moving» → the reading AGAIN → the person's own end with the wrapper's files KEPT (handed in) → BOTH programs proven gone by identity
+   *  → CHECK and MOVE as for a stopped one. The answer names where it stands and where the PAGE's own switch-and-restart tail starts it
+   *  (`restartOn`: an account, or null = not started — a second program is what this refuses); the hub starts nothing itself. */
+  async function pressLive(k, CH, h, backend, conv, target, wid, S, cut, by) {
+    // (1) THE BOUND IS A FACT THE HARNESS STATES (U1: its wrapper ends only after its CLI), and the conversation runs HERE: a chat window
+    //     on this machine's own dtach, not ending, not held by another press — else today's refusal
+    const bound = Number(h.wrapperEndBoundMs);
+    if (!(bound > 0) || S.mode !== 'chat' || !S.socketPath || S._ending || S._endState || S._metaUnread || S._moveHold) return refuse('running');
+    // (2) r11718 (b): its wrapper PROVES what this press stands on — a field missing (a wrapper started before these units) is «not
+    //     proven»: today's words, and the stopped road works for it
+    const side0 = await sideOf(wid);
+    const ids0 = liveIdsOf(side0);
+    if (!ids0) return refuse('running');
+    // (3) L1: NO TURN — refused by name before anything is signalled
+    if (turnOf(S, side0)) return refuse('answering');
+    // (4) where it stands: the holder row where there is one (it must name the account this program runs under), else that account
+    const own = S._accountId ? String(S._accountId) : MACHINE_LOGIN;   // the account the hub keeps on a live session (its list says it as accountId); none = this machine's own login
+    const from = cut && cut.state === 'held' && cut.holder ? String(cut.holder) : own;
+    if (from !== own) return refuse('source-unknown');
+    const P = { from: nameOf(from), to: nameOf(target) };
+    if (target === from) return refuse('same-account', P);
+    if (from === MACHINE_LOGIN || target === MACHINE_LOGIN) await resolveHome(backend);   // r11633 A1
+    { const cause = await targetCauseOf(backend, target, h); if (cause) return refuse(cause, P); }
+    const carried = cut && cut.state === 'held' && cut.holder === from && Array.isArray(cut.set) ? cut.set : null;   // r11246 D2
+    if (liveAny(backend, carried)) return refuse('member-running', P);   // D8
+    if (!argsOf(backend, conv, from, target, ids0, carried)) return refuse(from === MACHINE_LOGIN || target === MACHINE_LOGIN ? 'home-unknown' : 'target-unknown', P);
+    running.set(k, { from, to: target });   // from here no new usage read of either account starts (runningWith)
+    if (!(await usageQuiet(from))) return refuse('usage-read-running', P);
+    // (5) THE ROW FIRST (law 2: every create seam then refuses conversation-moving), its identities the side file's; NO checked members —
+    //     a press cut before its check leaves FINISH to run its own check first (r11423 R1)
+    const begun = await CH.beginMove(backend, conv, { from, to: target, wrapper: ids0.wrapper, cli: ids0.cli });
+    if (!begun.ok) return refuse(begun.code === 'move_in_progress' ? 'move-in-progress' : begun.code === 'not_durable' ? 'not-durable' : 'failed', P);
+    const notBack = () => { const b = backNot(CH, backend, conv); return answerOf(false, b.words === 'settled-meanwhile' ? 'settled-meanwhile' : 'unfinished', partsOf(b.words, { ...P, on: b.on ? nameOf(b.on) : '' }), { row: b.row, restartOn: null, live: true }); };
+    // before the end: the row back, nothing signalled — it still runs on {from}
+    const backBefore = async (code, why) => { delete S._moveHold; if (!(await CH.back(backend, conv, { said: `${code}: ${why}` }))) return notBack(); return refuse(code, P, { row: 'back', live: true }); };
+    // after the end, both proven gone and nothing moved: the row back, and the page's tail starts it again where it stands
+    const backAfter = async (code, parts, why) => { if (!(await CH.back(backend, conv, { said: `${code}: ${why}` }))) return notBack(); return answerOf(false, code, parts, { from, to: from, row: 'back', restartOn: from, live: true }); };
+    // (6) L1: THE DOORS HELD from the row on — a send, a steer, a control (src/ws-handler.js refusedMoving, src/server/user-input.js) refused
+    //     by name; a peer message and a wake held (src/server/conversation-deliver.js, cause 'moving'); taken off on every exit
+    const holdAt = Date.now();
+    S._moveHold = { to: target, at: holdAt };
+    let ended = false, wrapperGone = false;
+    try {
+      // (6b) 主开发 r11869 P2: A HAND-OVER JUST BEFORE THE HOLD — a line written into the wrapper's input that it has not published yet (it
+      //      marks its turn or its queue and writes its side file at once, r11875; the hub's own turn mark waits for the turn's start
+      //      record, later still): the reading again waits until the last write (session._inputAt, stamped where every pty is wired) is
+      //      inputSettleMs old — bounded, the doors are held so none comes after; a write AFTER the hold (a door not held) refuses by name
+      const settle = Math.min(inputSettleMs, inputSettleMs - (Date.now() - (Number(S._inputAt) || 0)));
+      if (settle > 0) await new Promise((r) => setTimeout(r, settle));
+      if (Number(S._inputAt) > holdAt) return await backBefore('answering', 'a line reached it after its doors were held');
+      // (7) L1: THE READING AGAIN before anything is signalled — a turn that began between the two, a CLI restarted, a side file gone or
+      //     unproven, the session ended or replaced, the target changed (R4): the row back, refused by name, nothing signalled
+      const side1 = await sideOf(wid);
+      const ids1 = liveIdsOf(side1);
+      const still = liveSessionOf(backend, conv);
+      if (!still || still[1] !== S || S._ending || S._endState) return await backBefore('running', 'it ended or changed before the move began');
+      if (!ids1 || !sameIds(ids0, ids1)) return await backBefore('running', 'its program changed before the move began');
+      if (turnOf(S, side1)) return await backBefore('answering', 'a turn began before the move began');
+      { const cause = await targetCauseOf(backend, target, h); if (cause) return await backBefore(cause, 'the target changed before the move began'); }
+      // (8) r11718 (a): THE PERSON's OWN END — the seam every Terminate takes, the wrapper's files KEPT for this judge (keepFiles). Its
+      //     wrapper's own bound holds there (the harness's wrapperEndBoundMs, U1): no harder signal before it has passed
+      ended = true;
+      const endBegan = Date.now();   // r11869 P1: this press's end begins NOW — a CLI's end the kept file records before it is another CLI's
+      const heard = [];
+      try { await endLive({ sessionId: wid, backendSessionId: conv }, by || { kind: 'human', personPage: true, actBy: 'conversation-move' }, { reply: (m) => heard.push(m), keepFiles: true }); }
+      catch (e) { log.warn(`[conversation-move] ${backend}:${conv}: its end threw (${(e && e.message) || e}) — not proven gone`); }
+      const e = [...heard].reverse().find((m) => m && m.type === 'killed') || null;
+      wrapperGone = !!(e && e.ok === true);
+      // (9) BOTH PROVEN GONE BY IDENTITY: the end proved every process it named gone (the holder, the dtach master, the wrapper), AND the
+      //     KEPT side file says the wrapper saw ITS CLI end — cliEnd names the child the file names, AND (主开发 r11869 P1: an identity is a
+      //     number AND a start; cliEnd carries no start, and an OLDER CLI of the same wrapper leaves one too) its own moment is not before
+      //     THIS press's end began: a wrapper ended hard before it wrote this CLI's end leaves the older record, which proves nothing.
+      //     Else NOT started: the row back, it stays on {from}, and the words say what to do (L3)
+      const kept = wrapperGone ? await sideOf(wid) : null;
+      const keptIds = kept ? idsOfSide(kept) : { unproven: true };
+      const cliGone = !!kept && !keptIds.unproven && !!keptIds.cli && !!kept.cliEnd && kept.cliEnd.pid === keptIds.cli.pid && Number.isFinite(kept.cliEnd.at) && kept.cliEnd.at >= endBegan;
+      if (!wrapperGone || !cliGone) {
+        log.warn(`[conversation-move] ${backend}:${conv}: its program could not be proven ended (${!wrapperGone ? (e ? 'its end did not prove its processes gone' : 'its end gave no answer') : 'its side file names no end of THIS CLI since the end began'}) — not moved, not started again`);
+        if (!(await CH.back(backend, conv, { said: 'its program could not be proven ended' }))) return notBack();
+        return answerOf(false, 'live-not-proven', [{ key: WORDS['live-not-proven'], params: P }], { from, to: from, row: 'back', restartOn: null, live: true });
+      }
+      // (10) THE CHECK, then (11) THE MOVE, as for a stopped one — on the identities the KEPT side file names (the child's gate waits on them)
+      const a = argsOf(backend, conv, from, target, keptIds, carried);
+      if (!a) { const c = from === MACHINE_LOGIN || target === MACHINE_LOGIN ? 'home-unknown' : 'target-unknown'; return await backAfter(c, partsOf('code', P, c), 'an account of the move is gone'); }
+      const r0 = await child('CHECK', a); const o0 = outcomeOf('CHECK', r0);
+      if (o0.row !== 'go') {
+        const parentTitle = r0 && r0.parent && typeof r0.parent.title === 'string' && r0.parent.title.trim() ? r0.parent.title.trim() : '';
+        const wordsCode = r0 && r0.code === 'is-sub-agent' && !parentTitle ? 'is-sub-agent-untitled' : (r0 ? wordsOf(r0, from, target) : 'failed');
+        return await backAfter((r0 && r0.code) || 'silent', partsOf(o0.words, { ...P, parent: parentTitle }, wordsCode), 'the check after its end');
+      }
+      const checked = r0 && Array.isArray(r0.ids) ? r0.ids : [];
+      if (liveAny(backend, checked)) return await backAfter('member-running', partsOf('code', P, 'member-running'), 'a sub-agent of it runs as a conversation of its own');   // D8
+      const r = await child('MOVE', a);
+      const { o: done, landed } = await apply(CH, backend, conv, outcomeOf('MOVE', r), r, target);
+      if (landed) log.log(`[conversation-move] ${backend}:${conv}: moved ${from} → ${target} (it ran here; the page starts it there)`);
+      else if (done.row === 'moving') log.warn(`[conversation-move] ${backend}:${conv}: the move ${from} → ${target} of a conversation it stopped is not finished (${r ? `${r.code}: ${r.said}` : 'no answer'}) — it stays «moving», stopped; the next press settles it`);
+      // L3: WHICH ACCOUNT, AND WHETHER IT RUNS — landed: started on {to} by the page's tail; back: started again on {from}; a row another
+      // writer settled meanwhile: started where it now stands; a cut row: NOT started (no create starts it while the row moves), said
+      const restartOn = landed ? target : done.row === 'back' ? from : done.words === 'settled-meanwhile' && done.row === 'held' && done.on ? String(done.on) : null;
+      const parts = partsOf(done.words, { ...P, on: done.on ? nameOf(done.on) : '' }, wordsOf(r, from, target));
+      if (!restartOn) parts.push({ key: WORDS['stopped-now'], params: P });
+      return answerOf(landed, landed ? 'moved' : done.words === 'settled-meanwhile' ? 'settled-meanwhile' : done.row === 'moving' ? 'unfinished' : (r && r.code) || 'failed', parts, { from, to: landed ? target : from, row: done.row, restartOn, live: true });
+    } catch (err) {
+      // a throw before the end leaves the conversation RUNNING: its row goes back (best effort) so no create is refused for a row no move holds
+      if (!ended) { try { await CH.back(backend, conv, { said: `the press broke before its end (${(err && err.message) || err})` }); } catch { } }
+      throw err;
+    } finally {
+      delete S._moveHold;
+      // (12) r11718 (a): THE KEPT FILES go through THE ONE REMOVER (src/server/wrapper-files.js) on EVERY exit after the end — moved, refused,
+      //      thrown — once the end proved their one writer (the wrapper) gone. An end NOT proven gone keeps them for its own later look
+      //      (B-318f: no file removed under a writer that may live), which removes them through the same remover; after a hub stop in the
+      //      middle, the boot's age sweep (sweepAgedWrapperFiles)
+      if (ended && wrapperGone) { try { removeFiles(wid); } catch (e) { log.warn(`[conversation-move] ${backend}:${conv}: its kept files could not be removed (${(e && e.message) || e}) — the age sweep takes them`); } }
+    }
   }
 
   /** r11084 / r11128 — A CUT MOVE SETTLED BY THE PERSON's NEXT PRESS (or the start's recovery): the child's FINISH by the ROW's OWN direction (a

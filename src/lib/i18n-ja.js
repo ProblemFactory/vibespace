@@ -18397,7 +18397,6 @@ export default {
   "The record of the move could not be written, so nothing was moved.": "移動の記録を書き込めなかったため、何も移動しませんでした。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "The move was cut partway. Press Switch billing again to finish it; until then it cannot be resumed.": "移動が途中で中断されました。もう一度「課金の切り替え」を押して完了してください。それまでは再開できません。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "The move did not happen.": "移動は行われませんでした。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
-  "It is running — stop it, then move it to another account.": "実行中です — 停止してから別のアカウントに移動してください。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Move this conversation to “{name}”?": "この会話を「{name}」に移動しますか？",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Its files move to that account. Nothing is started: resume it afterwards.": "ファイルがそのアカウントに移動します。何も起動しません。後で再開してください。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "This conversation's move to another account is not finished. Press Switch billing again to finish it, then resume it.": "この会話の別アカウントへの移動はまだ完了していません。もう一度「課金の切り替え」を押して完了してから再開してください。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
@@ -18673,4 +18672,14 @@ export default {
   "Fetching the full text of older mails — about 1 minute (at most {k} conversations a minute).": "古いメールの全文を取得しています —— 約 1 分（1 分あたり最大 {k} 件の会話）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
   "Fetching the full text of older mails — about {n} minutes (at most {k} conversations a minute).": "古いメールの全文を取得しています —— 約 {n} 分（1 分あたり最大 {k} 件の会話）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
   "Fetching the full text of older mails — how long it takes could not be counted (at most {k} conversations a minute).": "古いメールの全文を取得しています —— かかる時間は数えられませんでした（1 分あたり最大 {k} 件の会話）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "It is answering now — move it when its turn has ended.": "応答中です — このターンが終わってから移動してください。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "Its program could not be proven ended, so it was neither moved nor started again. It stays on {from}; resume it there once it has ended.": "プログラムの終了を証明できなかったため、移動も再起動もしていません。{from} のままです。プログラムが終了したら、そこで再開してください。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "It is stopped.": "停止しています。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "It is being moved to another account — this was not sent to it. Send it again once it runs there.": "別のアカウントへ移動中です — これは送られていません。移動先で動き始めたら、もう一度送ってください。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "it is being moved to another account — it receives the message once it runs there": "別のアカウントへ移動中です — 移動先で動き始めるとメッセージを受け取ります",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "Reply waiting — the sender is being moved to another account; it receives it once it runs there": "返信待ち — 送信者は別のアカウントへ移動中です。移動先で動き始めると受け取ります",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "It is stopped, its files move to that account, and it starts again there. Nothing is sent to it.": "いったん停止し、ファイルをそのアカウントへ移動して、そこで再起動します。何も送信しません。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "It runs again there.": "そこで再び動いています。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "It is on {name} now, but it did not start again — resume it there.": "現在は {name} にありますが、再起動しませんでした — そこで再開してください。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "It did not start again — resume it there.": "再起動しませんでした — そこで再開してください。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
 };

@@ -984,7 +984,7 @@ function awaitVerdict(group, rec, reply, { entry = null, liveness = null } = {})
 /** the causes a paced wake's fall leaves on an awaited record (lane paced-wake-retry, D8): each has its own words — no wake
  *  cap was reached. THE ONE LIST: `owedOutcome` is the only way the engine names a fall (acceptance r3, P9: a hand-kept
  *  list beside the engine's own strings let two new causes read «wake cap reached»), so a cause without a row cannot be written. */
-const LIVE_FALLS = Object.freeze(['no-mid-session', 'terminal', 'predates']);   // RUNNING, and the lane cannot reach it mid-session: never «not running» (the agy-peer-wake invariant; acceptance r6, P23)
+const LIVE_FALLS = Object.freeze(['no-mid-session', 'terminal', 'predates', 'moving']);   // r11718 U2: 'moving' — being moved to another account (held)   // RUNNING, and the lane cannot reach it mid-session: never «not running» (the agy-peer-wake invariant; acceptance r6, P23)
 const AWAIT_FELL = Object.freeze(['paced-out', 'mode-changed', 'left', 'may-have-landed', 'not-running', ...LIVE_FALLS, 'not-reachable', 'spend-cap']);
 const i18nKey = (s) => s;   // marks a sentence the client says in its own language
 /** WHAT A CAUSE MEANS, as the owner reads it: the ONE table (acceptance r6, P23: the words follow the cause, on every road). */
@@ -997,6 +997,7 @@ const FALL_WHY = Object.freeze({
   'no-mid-session': i18nKey('it is running, but takes no message mid-session'),
   terminal: i18nKey('it is running in a terminal, where it takes no message mid-session'),
   predates: i18nKey('it is running, but its process predates live messages — a restart of the session reaches it at once'),
+  moving: i18nKey('it is being moved to another account — it receives the message once it runs there'),   // r11718 U2 (L1): held while the move holds its doors
   'not-reachable': i18nKey('it did not reach the agent'),
   'spend-cap': i18nKey('the spend ceiling refused the wake'),
 });

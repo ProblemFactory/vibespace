@@ -332,6 +332,8 @@ function confirmedNow(confirmed, side, id = null) {
   if (!confirmed || typeof confirmed !== 'object' || !side || typeof side !== 'object') return false;
   if (id != null && confirmed.id !== id) return false;
   const pid = Number(confirmed.pid), start = typeof confirmed.start === 'string' ? confirmed.start : '';
+  // r11870 C2: NEVER TRUE OF A CLI THAT IS GONE — the side file keeps naming its child after that child's exit (cliEnd beside it)
+  if (side.cliEnd && typeof side.cliEnd === 'object' && Number(side.cliEnd.pid) === pid) return false;
   return Number.isInteger(pid) && pid > 0 && !!start && Number(side.childPid) === pid && side.childStart === start;
 }
 

@@ -103,6 +103,7 @@ const state = {
 const meta = {
   // r11718 U1 (the memo's unit 6): THIS wrapper ends only after its CLI — said in its first record; a side file without it is «not proven»
   endsAfterChild: true,
+  subsOpen: 0,   // r11718 U2 (L1): the sub-agents its tail still follows (noteSubsOpen) — the move's «no turn» reading; missing = «not proven»
   pid: process.pid, startedAt: Date.now(), mode: 'chat', backend: HARNESS, cwd: baseCwd,
   sessionId: resumeId || null, sessionName: sessionName || null, streaming: false, activePromptId: null,
   model: state.model, agentMode: state.mode, effort: state.effort, configOptions: [], modes: null, availableCommands: [], todos: [], usage: null, pendingRequests: {},
@@ -153,6 +154,8 @@ function rejectStdinLine(line) {
   notice('error', `Your message did not reach Antigravity: the input line was corrupted in transit (${line.length} bytes, unparseable) — please send it again.`, 'lost-input');
 }
 function scheduleMeta() { if (!metaTimer) metaTimer = setTimeout(persistMeta, 200); }
+/** 主开发 r11875: the side file written AT ONCE (its own atomic write) — only where a turn opens and where a line is queued (a move's reading reads them) */
+function writeMetaNow() { if (metaTimer) clearTimeout(metaTimer); persistMeta(); }
 function writeRecord(rec) {
   const line = JSON.stringify(rec);
   buffer += line + '\n';
@@ -286,7 +289,7 @@ const ERR_TAIL_MS = Number(process.env.AGY_WEBUI_ERR_TAIL_MS) > 0 ? Number(proce
 // follows at END_TERM_MS, SIGKILL at END_KILL_MS, and this wrapper exits ONLY at the CLI's exit (as restartChild already waits): it is
 // never gone while its CLI lives. The hub's end gives it its bound (the descriptor's wrapperEndBoundMs) before any harder signal
 const END_TERM_MS = 500;
-const END_KILL_MS = Number(process.env.AGY_WEBUI_END_KILL_MS) > 0 ? Number(process.env.AGY_WEBUI_END_KILL_MS) : 5000;   // (the env: a suite's seam)
+const END_KILL_MS = Number(process.env.AGY_WEBUI_END_KILL_MS) > 0 ? Math.min(Number(process.env.AGY_WEBUI_END_KILL_MS), 5000) : 5000;   // (the env: a suite's seam) — never past the built 5 s (r11870 C3: a larger inherited value would let the hub's hard signal reach this wrapper before its own reaches the CLI)
 const askedOf = new WeakMap();   // a CLI process → the conversation id it was STARTED with (--conversation): its init must name it to be «confirmed»
 /** Resolves when a user line may be written to agy (see AUTH_GATE): agy spoke, or the grace passed with no sign-in request. */
 function authGate() {
@@ -567,6 +570,14 @@ function subTick() {
   for (const sp of spawns.values()) if (sp.said && !sp.subId && !sp.lineSaid && Date.now() - sp.at >= SPAWN_LOOK_MS) { sp.lineSaid = true; notice('info', sp.said, 'subagents', { once: true }); }
   const looking = [...spawns.values()].some((s) => (!s.subId && Date.now() - s.at < SPAWN_LOOK_MS) || (s.said && !s.subId && !s.lineSaid));   // B-2063: a line still owed keeps the tick
   if (!looking && ![...subs.values()].some((s) => !s.done)) stopSubTail();
+  noteSubsOpen();
+}
+/** r11718 U2 (L1): THE SUB-AGENTS' FACT the move's «no turn» reading reads off the side file — how many of this conversation's
+ *  sub-agents the tail still follows (a spawn still looked for, a sub not done); 0 when none. Written at boot (a reader then knows
+ *  this wrapper states it: a side file without it is «not proven») and whenever the count changes. */
+function noteSubsOpen() {
+  const n = [...spawns.values()].filter((s) => !s.subId && Date.now() - s.at < SPAWN_LOOK_MS).length + [...subs.values()].filter((s) => !s.done).length;
+  if (meta.subsOpen !== n) { meta.subsOpen = n; scheduleMeta(); }
 }
 function armSubTail() {
   if (subTimer || !child) return;
@@ -595,6 +606,7 @@ function noteSpawn(key, step, ti) {
   const named = AS.createdSubagentOf(typeof ti?.output === 'string' ? ti.output : '');
   if (named) adoptSub(key, named);
   armSubTail();
+  noteSubsOpen();
 }
 /** A parent send_message to a sub it started wakes that sub's card and tail again. */
 function noteSendTo(recipient) {
@@ -604,6 +616,7 @@ function noteSendTo(recipient) {
   sub.overAt = 0; sub.wokeAt = Date.now();   // B-0f7b: a new round waits for a NEW answer (its own end, its own bound)
   emitCard(sub);
   armSubTail();
+  noteSubsOpen();
 }
 
 // ── agy → journal ──
@@ -687,6 +700,10 @@ function handleEvent(line, from = null) {
       const at = Date.now();
       meta.confirmed = { id: asked, pid: from.pid, start: meta.childStart || '', at };   // written by the init's OWN write above (the same tick) — no write of its own (⑦c's control)
       record('session', { sessionId: asked, cwd: baseCwd, how: 'confirmed', pid: from.pid, start: meta.childStart || '', at });
+    } else if (from && from === child && meta.confirmed) {
+      // r11870 C4: ONE CLI, TWO INITS — a later init of the SAME process naming another id drops the record (whether agy ever inits twice
+      // in one process is not measured); written by the init's own write above
+      delete meta.confirmed;   // r11870 C4
     }
     return;
   }
@@ -1198,9 +1215,12 @@ function endPrompt(mine, stopReason, error, opts) {
  *  (written to agy — the turn is open), or {mode:null, reason} (it never reached agy: Stop before it was written, not
  *  signed in, not running). The peer frame answers from this (lane agy-peer-wake); a person's line ignores it. */
 async function runPrompt(text, opts = {}) {
-  if (activePrompt || restarting || !child) {
+  // r11718 U2 (L1): ONCE THIS WRAPPER ENDS (its signal: the CLI's input closed, endAfterChild) NO PROMPT IS WRITTEN TO ITS CLI — it is
+  // queued, and the end puts it back (finalizeExit: a person's line into the box by «exit», a peer's words back to its sender); before
+  // this unit a prompt taken in that window was written to the closed input and lost
+  if (activePrompt || restarting || !child || shuttingDown) {
     promptQueue.push({ id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), text, opts });
-    publishQueue();
+    publishQueue(); writeMetaNow();   // r11875: a line queued is in the side file at once
     if (!opts.silentQueue) record('queued_input', { msg_id: opts.msgId || '', turn_id: meta.activePromptId || null });
     if (!child && !restarting && !shuttingDown && !childEnding) startChild();
     return { mode: 'queued' };
@@ -1220,7 +1240,7 @@ async function runPrompt(text, opts = {}) {
   waitingPrompts.add(mine);
   activePrompt = mine;
   lastAgyError = null;   // B-882d: this turn's own error words only
-  meta.streaming = true; meta.activePromptId = promptId; scheduleMeta();
+  meta.streaming = true; meta.activePromptId = promptId; writeMetaNow();   // r11875: a turn opened is in the side file at once
   let body = text;
   let carriedId = null;
   // B-ea39 (主开发 r10055 / r10064): a turn of ANY origin carries what waits for the next turn, under the same confirm — a
@@ -1522,6 +1542,9 @@ function endAfterChild() {
   endArmed = true;
   const cli = child || childEnding;
   const alive = (p) => !!p && p.exitCode === null && p.signalCode === null;
+  // r11870 C1: a CLI that already EXITED BY ITSELF and whose last words still drain (childEnding: the tail's wait) — the signal changes
+  // nothing: the tail ends the wrapper (childExited: the open turn ended, the last lines said, a peer's words handed back), its own fallback after it
+  if (!alive(cli) && childEnding) { setTimeout(finalizeExit, ERR_TAIL_MS + 100, 0); return; }
   if (!alive(cli)) { finalizeExit(0); return; }
   try { cli.stdin.end(); } catch { }
   const term = setTimeout(() => { try { if (alive(cli)) cli.kill('SIGTERM'); } catch { } }, END_TERM_MS);

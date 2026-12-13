@@ -8,8 +8,8 @@
 //   SCENE: A (a row in S's index, with ONE SUB-AGENT A1 — its own two items, its index row naming A), B (in NO index), C (a control);
 //          each resumed once on S and ended by a person's Terminate (the hub's own kept records name S).
 //   ① THE PRESS: A and B moved to T by the route (a person's cookie door) — «Now on …»; A1 carried with A; S's index still lists A;
-//      the kept records of A and B name T (they FOLLOWED, their own writer); a RUNNING conversation (C live) is refused «running»
-//      before anything is ended, and stays live.
+//      the kept records of A and B name T (they FOLLOWED, their own writer); a conversation ANSWERING (C live, a turn open) is refused
+//      «answering» before anything is ended, and stays live (r11718 U2: an IDLE live one is moved — ⑦).
 //   ② THE RESUME: A and B stating NO account start on T (the stand-in finds them there); stating S is refused NAMING T; stating T
 //      starts on T. The list shows A and B ONCE each, on T, though S's index still lists A; C stays on S.
 //   ③ A RESTART (the kept records loaded again): the list and the no-account Resume of A and B, again on T.
@@ -17,6 +17,8 @@
 //      within the bound (the wrapper waits for its CLI and kills it at its own bound; the hub's end waits the harness's stated bound).
 //   ⑤ THE SECOND MOVE (r11246): A pressed back to S moves whole with A1 though T holds no index (the stand-in writes none — it does
 //      not model the vendor's indexing): the set A's landing recorded carries A1; A resumes on S. ④ THE START's RECOVERY follows.
+//   ⑦ r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION end to end (E live on S, idle): «Now on …» with T named for the page's tail; its CLI
+//      and wrapper gone, the kept side file removed by the judge, E whole under T; the resume on T finds it. (① C, ANSWERING: «answering».)
 // RED CONTROL (the record not asked — tonight's road): a second copy whose seam never asks the holder record (routes/sessions holderOf
 // answers nothing): after the same press, A's Resume stating no account starts on S and the stand-in says «not found», and the list shows
 // A on S (the old folder's index row wins).
@@ -89,7 +91,7 @@ setInterval(() => {}, 60000);
   for (const x of [S, T]) for (const d of ['conversations', 'brain']) fs.mkdirSync(path.join(storeOf(x.dir), d), { recursive: true });
   const homeOf = (h) => { const r = (p) => { try { return fs.realpathSync(p); } catch { return p; } }; return r(h) === r(S.dir) ? 'S' : r(h) === r(T.dir) ? 'T' : 'other'; };
   // the conversations: A (indexed, one sub-agent A1), B (no index), C (control)
-  const C = { A: 'a0e1a000-0000-4000-8000-00000000000a', A1: 'a1e1a100-0000-4000-8000-0000000000a1', B: 'b0e1b000-0000-4000-8000-00000000000b', C: 'c0e1c000-0000-4000-8000-00000000000c', D: 'd0e1d000-0000-4000-8000-00000000000d' };
+  const C = { A: 'a0e1a000-0000-4000-8000-00000000000a', A1: 'a1e1a100-0000-4000-8000-0000000000a1', B: 'b0e1b000-0000-4000-8000-00000000000b', C: 'c0e1c000-0000-4000-8000-00000000000c', D: 'd0e1d000-0000-4000-8000-00000000000d', E: 'e0e1e000-0000-4000-8000-00000000000e' };   // E: r11718 U2's live press (⑦)
   const cwdOf = (k) => { const d = path.join(WORK, k); fs.mkdirSync(d, { recursive: true }); return d; };
   for (const [k, id] of Object.entries(C)) {
     const it = itemsOf(S.dir, id);
@@ -176,8 +178,12 @@ console.log('THE FIXED TREE');
   ok([C.A, C.B].every((id) => W.keptOf(id).length === 1 && W.keptOf(id)[0].accountId === T.id), 'the kept records of A and B name T: they FOLLOWED the move', [C.A, C.B].map((id) => W.keptOf(id).map((m) => m.accountId)));
   const live = await W.resume(h, C.C, null, { keep: true });
   ok(live.home === 'S' && live.found === true, 'C resumed and left live (on S)', live);
+  // r11718 U2: an IDLE live conversation is moved now (⑦); one ANSWERING is refused before anything is ended — C is given a turn the
+  // stand-in never ends (its wrapper's side file says the turn runs: the effect waited on, never a sleep)
+  h.ws.send(JSON.stringify({ type: 'chat-input', sessionId: live.sid, text: 'a turn the stand-in never ends', msgId: 'm-c-turn' }));
+  const turning = await until(() => { try { return JSON.parse(fs.readFileSync(path.join(W.DATA, 'session-buffers', live.sid + '.json'), 'utf8')).streaming === true; } catch { return false; } }, 15000);
   const pc = await W.press(h, C.C, T);
-  ok(pc.status === 409 && pc.ok === false && pc.code === 'running', 'a RUNNING conversation: refused «running» before anything is ended', pc);
+  ok(!!turning && pc.status === 409 && pc.ok === false && pc.code === 'answering', 'a conversation ANSWERING now: refused «answering» before anything is ended (r11718 U2; RED at 19e75d0bd: «running» for any live one)', { turning, pc });
   ok(alive(live.pid) && whole(S.dir, C.C) && none(T.dir, C.C), 'C stays live and stays on S', { alive: alive(live.pid) });
   h.ws.send(JSON.stringify({ type: 'kill', sessionId: live.sid })); await until(() => !alive(live.pid), 20000);
   console.log('② THE RESUME');
@@ -228,6 +234,17 @@ console.log('THE FIXED TREE');
   ok(stubborn.found === true && stubborn.pid > 0 && wpid > 0 && !!bothGone && ms <= 11000,
     '⑥ the CLI that ignores SIGTERM and its input\'s end, and its wrapper, are BOTH gone within the bound after a person\'s Terminate — no program left (RED at 966ab8050: the hub ends the wrapper at 2 s, the wrapper had already left its CLI, and the CLI outlives the end)',
     { cli: stubborn.pid, wrapper: wpid, ms, cliAlive: stubborn.pid > 0 && alive(stubborn.pid), wrapperAlive: wpid > 0 && alive(wpid) });
+  console.log('⑦ r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION, end to end — the person\'s own end with its files kept, both programs proven gone, moved, and the resume a page\'s tail sends lands on T');
+  const le = await W.resume(h, C.E, S, { keep: true });
+  const sideE = path.join(W.DATA, 'session-buffers', le.sid + '.json');
+  let ewpid = null; try { ewpid = JSON.parse(fs.readFileSync(sideE, 'utf8')).pid; } catch { ewpid = null; }
+  const pe = await W.press(h, C.E, T);
+  ok(le.found === true && le.home === 'S' && pe.status === 200 && pe.ok === true && pe.live === true && pe.restartOn === T.id && pe.said === `Now on ${T.name}.`,
+    '⑦ an IDLE live conversation on S: the press answers «Now on Move T (new).» and names T for the page\'s own tail (RED at 19e75d0bd: «running», nothing moved)', pe);
+  ok(le.pid > 0 && !alive(le.pid) && ewpid > 0 && !alive(ewpid) && !fs.existsSync(sideE) && whole(T.dir, C.E) && none(S.dir, C.E),
+    '⑦ its CLI and its wrapper both gone, the kept side file removed by the judge, E whole under T and nothing of it under S', { cli: le.pid > 0 && alive(le.pid), wrapper: ewpid > 0 && alive(ewpid), side: fs.existsSync(sideE), T: whole(T.dir, C.E), S: none(S.dir, C.E) });
+  const ne = await W.resume(h, C.E, T);
+  ok(ne.home === 'T' && ne.found === true, '⑦ the page\'s tail (a resume on the answer\'s account, nothing sent) starts it on T and finds it there', ne);
   await W.halt(h);
 }
 

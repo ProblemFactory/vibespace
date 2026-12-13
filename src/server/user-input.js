@@ -86,6 +86,9 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     // B-318f (主开发 r9058 (1)): AN ENDED ROW TAKES NO WORDS — while its end runs, and once it was ended and is not proven gone (a person ended
     // it), nothing is written into it and nothing attaches to it: refused by name (not_chat: no live conversation takes it), never queued
     if (session._ending || session._endState) return { ok: false, code: 'not_chat', error: session._endState === 'not-proven-gone' ? 'this conversation was ended (some of its processes are not proven gone) — nothing is sent to it; press Terminate again to end them' : 'this conversation is being ended — nothing was sent to it' };   // 主开发 r11325 G3: words true through every door (a press is no «message»)
+    // r11718 U2 (L1): a conversation being MOVED (its row written, its end under way) takes no words — refused by name at this door (the
+    // For-you reply, Send again, a design or doc comment, a dispatch, a group hand-over), nothing written; the words stay with the asker
+    if (session._moveHold) return { ok: false, code: 'conversation_moving', i18n: { key: 'It is being moved to another account — this was not sent to it. Send it again once it runs there.', params: {} }, error: 'this conversation is being moved to another account — nothing was sent to it; send it again once it runs there' };
     if (!session.pty && typeof session._attachPending === 'function') session._attachPending();   // B-cd4b: a restored survivor whose batched attach still waits is attached at its first use
     // r5965 (5): TRUE WORDS by road — a dtach survivor's attach is tried again at this very use (its _attachPending above); a daemon pipe's
     // refused attach is not tried again before the hub's next start

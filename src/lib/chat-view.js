@@ -8632,6 +8632,13 @@ class ChatView {
       if (msg.code === 'rewind-out' && msg.scope === 'goal') { this._sayRefusedGoal(this._chatInput?.refusedGoal?.() || null, msg.left); return; }   // B-437e (r2682): a goal press waits on a rewind out
       if (msg.code === 'rewind-out') { this._giveRefusedBack(msg); return; }
       if (msg.code === 'input-rejected' && msg.msgId) this._giveRefusedBack(msg);   // row B-437e (r6527): refused by name ⇒ its words back; the hub's own line below says why
+      // r11718 U2 (L1): refused while the conversation is MOVED to another account — the press's own handles come back: its words into the
+      // box, a model press answered, a queue row ended; the line below says why (in the person's language)
+      if (msg.code === 'conversation-moving') {
+        if (msg.msgId) this._giveRefusedBack(msg);
+        if (msg.of === 'set-model') this._statusBar?.answerModel?.({ ok: false, answer: msg.reqId ?? null });
+        if (msg.of === 'queue-op' && msg.id) { try { this._chatInput?.setQueueOpResult(msg.id, false, t('It is being moved to another account — this was not sent to it. Send it again once it runs there.')); } catch { } }
+      }
       // A refused LIVE style switch can be a FACT about this session: only
       // 'style-wrapper-old' means THIS wrapper will never serve the verb, so
       // only it flips the flag — the chip's menu then offers the restart row
@@ -8650,7 +8657,7 @@ class ChatView {
       if (msg.code === 'queue-op-unsupported') { try { this._chatInput?.setQueueOpResult(msg.id || '', false, msg.message || msg.error || ''); } catch { } }
       // the model door's refusals are words a person reads — in their language (r7: by the hub's reason code)
       const modelWords = msg.code === 'model-refused' && msg.reason === 'not-a-model-id' ? t('Model not changed: that is not a model id.') : null;
-      this._renderers.appendSystem('✗ ' + (msg.code === 'not-durable' ? t('Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.') : (modelWords || msg.message || msg.error || t('Message rejected.'))));   // round 3 (law F): the person's language
+      this._renderers.appendSystem('✗ ' + (msg.code === 'not-durable' ? t('Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.') : (modelWords || (msg.code === 'conversation-moving' ? t('It is being moved to another account — this was not sent to it. Send it again once it runs there.') : null) || msg.message || msg.error || t('Message rejected.'))));   // round 3 (law F): the person's language; r11718 U2: the move's words
       try { track('event', msg.code === 'input-rejected' ? 'chat-input-rejected' : 'chat-action-refused', this._telemDetail(`${msg.code || 'action'}: ${msg.message || msg.error || ''}`)); } catch {}
       return;
     }

@@ -1608,6 +1608,7 @@ function liveFallText(cause, t) {
   if (cause === 'no-mid-session') return t('it is running, but takes no message mid-session');
   if (cause === 'terminal') return t('it is running in a terminal, where it takes no message mid-session');
   if (cause === 'predates') return t('it is running, but its process predates live messages — a restart of the session reaches it at once');
+  if (cause === 'moving') return t('it is being moved to another account — it receives the message once it runs there');   // r11718 U2 (L1)
   return '';
 }
 function receiptFateOf(p) {

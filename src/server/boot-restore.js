@@ -1968,7 +1968,7 @@ function restoreSessionsBody() {
   let backfilled = false;
   function filesPending(sockFile, socketPath, meta, asked) {
     const listed = sessionFromMeta({ name: meta.name || sockFile, cwd: meta.cwd }, { mode: 'terminal', pty: null, name: meta.name || sockFile, buffer: '', _remoteState: { state: 'files-reading', at: Date.now() } });
-    listed._metaUnread = { sock: sockFile, socketPath, why: 'files', id: meta.webuiSessionId || null, name: meta.name || null, remote: !!meta.host }; listed._webuiId = sockFile;   // r6695 (3) (6): its record WAS read — its name, where it ran and the id its own wrapper files carry
+    listed._metaUnread = { sock: sockFile, socketPath, why: 'files', id: meta.webuiSessionId || null, name: meta.name || null, remote: !!meta.host, backend: typeof meta.backend === 'string' && meta.backend ? meta.backend : null }; listed._webuiId = sockFile;   // r11870 C6: its harness, handed to its end (the wrapper's stated bound)   // r6695 (3) (6): its record WAS read — its name, where it ran and the id its own wrapper files carry
     activeSessions.set(sockFile, listed);
     roads.late.set(meta.webuiSessionId || sockFile, (typeof meta.browserKey === 'string' && meta.browserKey) || null);   // r10918: its road open until its own registration
     broadcastActiveSessions();   // the list's ONE notify point (test-architecture §104a): the listing enters the list

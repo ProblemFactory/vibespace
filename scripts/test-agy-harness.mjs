@@ -108,8 +108,13 @@ console.log('— ① the descriptor, re-derived from what agy 1.4.3 measured');
     const wsrc = fs.readFileSync(path.join(REPO, 'data/bin/agy-wrapper.js'), 'utf8'), hsrc = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
     const killMs = Number((/: 5000;   \/\/ \(the env: a suite's seam\)/.test(wsrc) && 5000) || 0), tailMs = 500 + 100;
     const others = H.list().filter((x) => x && x.id !== 'antigravity' && x.wrapperEndBoundMs != null).map((x) => x.id);
-    ok('r11718 U1: agy\'s descriptor STATES its wrapper\'s end bound, at least the wrapper\'s SIGKILL and its tail; no other harness states one; the hub\'s end waits max(its own, that) — read through the registry',
-      Number(g.wrapperEndBoundMs) >= killMs + tailMs && killMs === 5000 && others.length === 0 && hsrc.includes('Math.max(END_BOUNDS.namedMs, ownBound)') && hsrc.includes('harnessOf(session.backend || \'claude\') || {}).wrapperEndBoundMs'),
+    const bsrc = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
+    // r11870 C3: the suites' seam never moves the wrapper's own hard signal past the built 5 s; C6: a survivor listed while its files were
+    // read hands its harness to the end (its record read: the bound read there too)
+    ok('r11718 U1: agy\'s descriptor STATES its wrapper\'s end bound, at least the wrapper\'s SIGKILL and its tail; no other harness states one; the hub\'s end waits max(its own, that) — read through the registry (r11870: the seam capped at the built 5 s; a listed survivor whose record was read hands its harness to the end)',
+      Number(g.wrapperEndBoundMs) >= killMs + tailMs && killMs === 5000 && others.length === 0 && hsrc.includes('Math.max(END_BOUNDS.namedMs, ownBound)')
+        && hsrc.includes('harnessOf(session.backend || (session._metaUnread && session._metaUnread.backend) || \'claude\') || {}).wrapperEndBoundMs')
+        && wsrc.includes('Math.min(Number(process.env.AGY_WEBUI_END_KILL_MS), 5000) : 5000;') && /why: 'files', [^\n]*backend: typeof meta\.backend === 'string'/.test(bsrc),
       { bound: g.wrapperEndBoundMs, killMs, others });
   }
   {
@@ -122,7 +127,16 @@ console.log('— ① the descriptor, re-derived from what agy 1.4.3 measured');
     ok('r11724: a confirmed record is believed only where it names the wrapper\'s child NOW (number AND start); an older CLI\'s (a restart, a replay) or one with no start proves nothing; the hub keeps its stated moment, never the read\'s clock',
       cn(rec, { childPid: 4242, childStart: 's9' }, 'c1') === true && cn(rec, { childPid: 4243, childStart: 's9' }) === false && cn(rec, { childPid: 4242, childStart: 's8' }) === false
         && cn({ ...rec, start: '' }, { childPid: 4242, childStart: '' }) === false && cn(rec, { childPid: 4242, childStart: 's9' }, 'c2') === false
+        && cn(rec, { childPid: 4242, childStart: 's9', cliEnd: { pid: 4242, code: 0, signal: null, at: 2000 } }, 'c1') === false   // r11870 C2: never true of a CLI that is gone
         && /at: Number\.isFinite\(msg\.at\) \? msg\.at : null/.test(line) && !line.includes('Date.now()'), { line: line.trim().slice(0, 200) });
+  }
+  {
+    // r11870 C5: the «confirmed» record is a fact for the hub — the page's reader stays off it, so what the page shows of the agent stands
+    const mm = new AcpMessageManager('p');
+    mm.convertHistory([{ type: 'acp', kind: 'session', sessionId: 'c1', how: 'load', agentInfo: { name: 'agy', title: 'Antigravity CLI', version: '1.5.20' } },
+      { type: 'acp', kind: 'session', sessionId: 'c1', how: 'confirmed', pid: 4242, start: 's9', at: 1000 }]);
+    const ai = mm._status && mm._status.agentInfo;
+    ok('r11870 C5: a «confirmed» record leaves what the page shows of the agent as it was (its reader stays off that record)', !!ai && ai.name === 'agy' && ai.version === '1.5.20', ai);
   }
   ok('the executable is `agy` (cli-env resolves exe.command; ANTIGRAVITY_CMD overrides), the chat wrapper is agy\'s own', g.exe.command === 'agy' && g.wrapper === 'data/bin/agy-wrapper.js' && g.Adapter === AgyAdapter && verdictOf(fs.existsSync(path.join(REPO, g.wrapper))));
   ok('the journal is the ACP one: caps.streamProtocol acp-events + the ACP normalizer (agy itself is not ACP)', capsOf('antigravity').streamProtocol === 'acp-events' && g.Normalizer === AcpMessageManager && g.caps === capsOf('antigravity'));

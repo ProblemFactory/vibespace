@@ -1804,19 +1804,38 @@ export function installSessionLifecycle(App, ctx = {}) {
       // by name BEFORE anything is ended; a stopped one is moved and stays a stopped history the person resumes. The route proves everything
       // again by itself (this refusal is a courtesy)
       if (accountBound(backend) && !hostOfSwitch) {
-        if (live?.webuiId) { showToast(t('It is running — stop it, then move it to another account.'), { type: 'error' }); return; }
+        // r11718 U2: A LIVE one is offered the move too (the press on an idle live conversation): one ANSWERING now is refused by name before
+        // any request (the judge reads it again, twice); an idle one is stopped by the judge, moved, and started again by THIS page's own tail
+        if (live?.webuiId && live.turn && live.turn !== 'idle') { showToast(t('It is answering now — move it when its turn has ended.'), { type: 'error' }); return; }
         const go = await showConfirmDialog({
           title: t('Move this conversation to “{name}”?', { name: label }),
-          message: t('Its files move to that account. Nothing is started: resume it afterwards.'),
+          message: live?.webuiId ? t('It is stopped, its files move to that account, and it starts again there. Nothing is sent to it.') : t('Its files move to that account. Nothing is started: resume it afterwards.'),
           confirmText: t('Move'),
         });
         if (!go) return;
+        const at = this._openStartNow();   // the switch's start is its press (as the restart road below reads it)
         const r = await fetchJson('/api/accounts/conversation-move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backend, id: backendSessionId, to: acctVal }) });
         // r11128 R3: no answer (the hub went away mid-press) is «not known», never «did not happen» — the list's row says where it stands
         if (!r) { showToast(t('The hub did not answer, so whether it moved is not known — look at the conversation\'s account in the list.'), { type: 'error' }); this.sidebar?.refresh?.(); return; }
         // r11633 A4: the machine login's NAME rides the judge's sentence as a parameter — said in the person's language here
         const nameIn = (v) => (v === "this machine's login" ? t("this machine's login") : v);
         const said = Array.isArray(r.parts) && r.parts.length ? r.parts.map((x) => t(x.key, Object.fromEntries(Object.entries(x.params || {}).map(([k, v]) => [k, nameIn(v)])))).join(' ') : (r.said || r.error || t('The move did not happen.'));
+        // r11718 U2 (L3): THE JUDGE STOPPED A RUNNING CONVERSATION — every answer says WHICH ACCOUNT holds it and WHETHER IT RUNS. Where the
+        // answer names an account (restartOn), THIS page's own switch-and-restart tail starts it there (a resume, nothing sent): moved and
+        // started «Now on {to}»; started again where it stands, said beside the cause; a start refused: stopped there, resume it there.
+        // No account named: NOT started (the answer's own words say where it stays and what to do). The hub starts nothing itself
+        if (live?.webuiId && r.live === true && r.restartOn) {
+          const on = String(r.restartOn);   // moved: the account pressed (its label); not moved: where it stands (the answer's own words name it)
+          const name = this.sidebar?.getCustomName?.({ backend, backendSessionId }) || live?.name || spec.name || win?.title || t('Session');
+          const winBounds = win && this.wm.windows.get(win.id) === win ? this._snapshotWinBounds(win) : undefined;
+          this.resumeSession(backendSessionId, live?.cwd || spec.cwd || '', name, { mode: live?.webuiMode || 'chat', backend, backendSessionId, accountId: on, winBounds, excludeWebuiId: live.webuiId, openAt: at,
+            onCreateResult: (started) => {
+              if (started) showToast(r.ok ? said : `${said} ${t('It runs again there.')}`, r.ok ? {} : { type: 'error' });
+              else showToast(r.ok ? t('It is on {name} now, but it did not start again — resume it there.', { name: label }) : `${said} ${t('It did not start again — resume it there.')}`, { type: 'error' });
+            } });
+          this.sidebar?.refresh?.();
+          return;
+        }
         showToast(said, r.ok ? {} : { type: 'error' });
         this.sidebar?.refresh?.();
         return;

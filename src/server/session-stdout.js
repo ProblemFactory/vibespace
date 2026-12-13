@@ -131,8 +131,17 @@ const ladderJudges = (session) => !!session && !!session.socketPath && !session.
  *  / false (nobody — both rungs' own clean «none») / null (NO answer — never «gone»), and `keepGoneStopped({id, session})`. */
 const ladderParts = () => { try { return require('./conversation-ops.js').provide({}) || {}; } catch { return {}; } };
 
+/** r11718 U2 (主开发 r11869 P2): the ptys whose writes are stamped (each wrapped once) */
+const INPUT_STAMPED = new WeakSet();
 function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchUp = null, fence = null, newWrapper = false } = {}) {
   session.pty = ptyProcess;
+  // r11718 U2 (主开发 r11869 P2): EVERY WRITE INTO THIS CONVERSATION's INPUT IS STAMPED (session._inputAt) — here, the ONE place every pty is
+  // wired, whatever door wrote it (a send, a steer, a peer frame, a continue, a control). The move's reading again waits until the last
+  // hand-over is old enough for the wrapper to have published it (src/server/conversation-move.js pressLive)
+  if (ptyProcess && typeof ptyProcess.write === 'function' && !INPUT_STAMPED.has(ptyProcess)) {
+    const write = ptyProcess.write;
+    try { ptyProcess.write = function stampedWrite(...a) { session._inputAt = Date.now(); return write.apply(this, a); }; INPUT_STAMPED.add(ptyProcess); } catch { }   // a frozen stand-in keeps its own write
+  }
 
   // LIVENESS STAMP — the ONE place every pty (local node-pty, daemonPtyShim,
   // the R6 pipePtyShim, the OpenCode serve terminal) is wired, so "did ANY

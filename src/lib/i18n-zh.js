@@ -18398,7 +18398,6 @@ export default {
   "The record of the move could not be written, so nothing was moved.": "移动记录无法写入，所以没有移动任何东西。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "The move was cut partway. Press Switch billing again to finish it; until then it cannot be resumed.": "移动中途被打断。请再按一次「切换计费」来完成它；在此之前无法恢复。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "The move did not happen.": "没有进行移动。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
-  "It is running — stop it, then move it to another account.": "它正在运行 — 请先停止，再把它移到另一个账号。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Move this conversation to “{name}”?": "把这个对话移到「{name}」？",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "Its files move to that account. Nothing is started: resume it afterwards.": "它的文件会移到那个账号。不会启动任何东西：之后再恢复它。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
   "This conversation's move to another account is not finished. Press Switch billing again to finish it, then resume it.": "这个对话移到另一个账号的操作尚未完成。请再按一次「切换计费」来完成它，然后再恢复。",   // B-4373 slice 1a (lane bl-accounts): the move a person presses
@@ -18674,4 +18673,14 @@ export default {
   "Fetching the full text of older mails — about 1 minute (at most {k} conversations a minute).": "正在获取旧邮件的全文 —— 大约 1 分钟（每分钟最多 {k} 个会话）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
   "Fetching the full text of older mails — about {n} minutes (at most {k} conversations a minute).": "正在获取旧邮件的全文 —— 大约 {n} 分钟（每分钟最多 {k} 个会话）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
   "Fetching the full text of older mails — how long it takes could not be counted (at most {k} conversations a minute).": "正在获取旧邮件的全文 —— 所需时间无法估算（每分钟最多 {k} 个会话）。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
+  "It is answering now — move it when its turn has ended.": "它正在回答 — 等这一轮结束后再移动。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "Its program could not be proven ended, so it was neither moved nor started again. It stays on {from}; resume it there once it has ended.": "无法证明它的程序已经结束，所以它既没有被移动，也没有重新启动。它留在 {from}；等程序结束后在那里恢复它。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "It is stopped.": "它已停止。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "It is being moved to another account — this was not sent to it. Send it again once it runs there.": "它正在被移到另一个账号 — 这条没有发给它。等它在那里运行后再发一次。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "it is being moved to another account — it receives the message once it runs there": "它正在被移到另一个账号 — 等它在那里运行后会收到这条消息",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "Reply waiting — the sender is being moved to another account; it receives it once it runs there": "回复等待中 — 发送者正在被移到另一个账号；等它在那里运行后会收到",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "It is stopped, its files move to that account, and it starts again there. Nothing is sent to it.": "它会被停止，文件移到那个账号，然后在那里重新启动。不会给它发送任何内容。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "It runs again there.": "它已在那里重新运行。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "It is on {name} now, but it did not start again — resume it there.": "它现在在 {name}，但没有重新启动 — 请在那里恢复它。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "It did not start again — resume it there.": "它没有重新启动 — 请在那里恢复它。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
 };
