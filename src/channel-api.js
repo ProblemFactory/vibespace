@@ -157,14 +157,15 @@ function shapeOf(req) {
 /**
  * THE VERDICT: tier × class ⇒ `run` | `propose` | a refusal (by name, with the next step).
  * `shapes` = the always-allowed shapes of THIS (credential, conversation) — honoured for a non-sensitive write only.
+ * `method` = the agent's own call's (主开发 r11562): a POST refused as a write says where the reads by POST are listed.
  */
-function verdict({ tier, cls, sensitive, shape = null, shapes = [] }) {
+function verdict({ tier, cls, sensitive, shape = null, shapes = [], method = null }) {
   const t = TIERS.includes(tier) ? tier : 'none';
   if (t === 'none') return refuse('api_not_granted', 'this conversation has no API access to that credential — ask the user to grant it in Channels → the account → API access…');
   // 完全信任: a sensitive call RUNS for the principal the owner named (journaled as `write-all`, still under the budget)
   if (sensitive) return t === 'write-all' ? { ok: true, action: 'run', why: 'write-all' } : { ok: true, action: 'propose', why: `sensitive:${sensitive}` };
   if (cls === 'read') return { ok: true, action: 'run', why: 'read' };
-  if (t === 'read') return refuse('api_tier_read', `your tier on this credential is ${TIER_SAYS.read} — a write needs the user to widen it to "Read + write" in API access…`);
+  if (t === 'read') return refuse('api_tier_read', `your tier on this credential is ${TIER_SAYS.read} — a write needs the user to widen it to "Read + write" in API access…${method === 'POST' ? ` (${POST_READS_SAY})` : ''}`);
   if (t === 'write-auto' || t === 'write-all') return { ok: true, action: 'run', why: t };
   if (shape && Array.isArray(shapes) && shapes.includes(shape)) return { ok: true, action: 'run', why: 'always-allowed' };
   return { ok: true, action: 'propose', why: 'write-ask' };
@@ -176,6 +177,9 @@ const TIER_SAYS = Object.freeze({
   'write-auto': 'Read + write, auto (write-auto) — writes run; a sensitive call (DELETE, a recall, …) still waits for the user',
   'write-all': 'Full trust / 完全信任 (write-all) — writes AND sensitive calls (DELETE, a recall, …) run without asking; still logged, still under the daily cap',
 });
+/** 主开发 r11562: WHERE A POST READS — said to the agent whose POST was judged a write (refused under Read, or waiting under «ask each»):
+ *  the vendor row names each read-by-POST path from the vendor's own page; any other POST is a write (not known is a write) */
+const POST_READS_SAY = 'a POST reads only at the paths this credential\'s API notes list as reads (`vibespace-channels api docs <cred>` prints them under fence.readByPost); any other POST is a write';
 /** May a card offer "Run and always allow this call shape"? Never for a sensitive call, never for a read. */
 const offersAlways = ({ cls, sensitive }) => cls === 'write' && !sensitive;
 
@@ -416,7 +420,7 @@ function apiGrant({ principal, cred, tier, perDay = null, at = null, by = 'user'
 
 module.exports = {
   METHODS, READ_METHODS, BODY_MAX, RESPONSE_MAX, SENSITIVE_BODY, PATH_MAX, TIMEOUT_MS, REDIRECTS_MAX, REDIRECT_STATUSES, BUDGET_DEFAULT, SHOWN_BODY_MAX, PENDING_MAX,
-  HEADER_ALLOW, HEADER_REFUSED, RESPONSE_HEADER_ALLOW, TIERS, EVERYONE_TIER, TIER_SAYS, REDIRECT_WHY,
+  HEADER_ALLOW, HEADER_REFUSED, RESPONSE_HEADER_ALLOW, TIERS, EVERYONE_TIER, TIER_SAYS, POST_READS_SAY, REDIRECT_WHY,
   vendorRowOf, reachOf, insufficientScopeOf, validateRequest, classOf, sensitiveOf, shapeOf, verdict, offersAlways, freeze, thaw, digestOf, urlOf,
   bodyKindOf, base64Bytes, SHOWN_PREFIX_BYTES, shownPrefixOf, bodyPartsOf, pictureKindOf, PARTS_MAX, PART_TEXT_MAX, PICTURE_MAX,
   callText, addressOf, redirectRequest, judgeRedirect, retarget, boundResponse, responseHeaders, budgetCheck, auditLine, logTail, LOG_TAIL_MAX, apiGrant,

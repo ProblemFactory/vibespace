@@ -65,7 +65,7 @@ The owner: "我需要当前系统低耦合" — "sensitive path 定义在每个 
 | `label` | string, 1–60 chars | the vendor's name as `api docs` and the API access dialog say it |
 | `hosts` | non-empty list of bare lowercase hostnames (no scheme / port / path) | the API hosts; `hosts[0]` is the default, `--host` may name another, never one outside the list |
 | `docs` | non-empty list of https URLs | the vendor's own API reference — VibeSpace keeps no API map of its own |
-| `readByPost` | list of RegExp, or strings anchored with `^` | the vendor's paths where a POST reads (no proposal under "ask each") |
+| `readByPost` | list of RegExp, or strings anchored with `^` — each a NAMED path anchored at both ends (`^…$`, an id segment `[^/]+`), the vendor's page and its own words beside it (主开发 r11562; test-channel-api ⑥'s census) | the vendor's paths where a POST reads (no proposal under "ask each") — only where the vendor's own page says that path reads; any other POST is a write (not known is a write) |
 | `sensitive` | list of RegExp, or strings anchored with `^` | the paths that ALWAYS ask — never auto, never "always allow" (DELETE, a body over 256 KiB and an upload are sensitive for every vendor, in the core) |
 | `refresh` | optional https URL | the token endpoint VibeSpace itself refreshes the credential at — only a storage mount's lent token (src/mounts.js `OAUTH_API`); a channel adapter refreshes inside its own `apiBearer` |
 

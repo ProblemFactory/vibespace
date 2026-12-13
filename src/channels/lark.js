@@ -94,7 +94,26 @@ const API_ROW = Object.freeze({
   label: 'Lark / Feishu',
   hosts: Object.freeze(['open.feishu.cn', 'open.larksuite.com']),
   docs: Object.freeze(['https://open.feishu.cn/document/server-docs/api-call-guide/calling-process/overview', 'https://open.larksuite.com/document/server-docs/api-call-guide/calling-process/overview']),
-  readByPost: Object.freeze([/\/search(\/|$)/, /\/batch_get(\/|$)/, /\/query(\/|$)/, /\/list(\/|$)/]),
+  // 主开发 r11562 (lane card-door-in-chat): A POST READS ONLY WHERE THE VENDOR's OWN PAGE SAYS THAT PATH READS — each path NAMED,
+  // anchored at both ends (an id segment as `[^/]+`), the page and its own words beside it; ANY OTHER POST IS A WRITE (not known
+  // is a write). The release matched a segment anywhere (/search, /batch_get, /query, /list): the search connector's writes —
+  // a schema, a data source, an item indexed (/open-apis/search/v2/…) — ran as reads under the Read tier. The pages are read at
+  // open.feishu.cn, the row's first host
+  readByPost: Object.freeze([
+    /^\/open-apis\/search\/v2\/message$/,   // https://open.feishu.cn/document/server-docs/search-v2/suite-search/create «搜索消息» — «用户可以通过关键字搜索可见消息，可见性和套件内搜索一致。»
+    /^\/open-apis\/search\/v2\/app$/,   // https://open.feishu.cn/document/server-docs/search-v2/suite-search/create-2 «搜索应用» — «用户可以通过关键字搜索到可见应用，应用可见性与套件内搜索一致。»
+    /^\/open-apis\/im\/v1\/messages\/search$/,   // https://open.feishu.cn/.well-known/skills/lark-im/references/lark-im-messages-search.md «Search Feishu messages across conversations.» — «internally calls `POST /open-apis/im/v1/messages/search`» (the vendor's skill reference; this adapter's own search)
+    /^\/open-apis\/suite\/docs-api\/search\/object$/,   // https://open.feishu.cn/document/server-docs/docs/drive-v1/search/document-search «搜索云文档» — «该接口用于根据搜索关键词（search_key）对当前用户可见的云文档进行搜索。»
+    /^\/open-apis\/bitable\/v1\/apps\/[^/]+\/tables\/[^/]+\/records\/search$/,   // https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/bitable-v1/app-table-record/search «查询记录» — «该接口用于查询数据表中的现有记录，单次最多查询 500 行记录，支持分页获取。»
+    /^\/open-apis\/bitable\/v1\/apps\/[^/]+\/tables\/[^/]+\/records\/batch_get$/,   // https://open.feishu.cn/document/docs/bitable-v1/app-table-record/batch_get «批量获取记录» — «通过多个记录 ID 查询记录信息。»
+    /^\/open-apis\/calendar\/v4\/freebusy\/list$/,   // https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/calendar-v4/freebusy/list «查询主日历日程忙闲信息» — «调用该接口查询指定用户的主日历忙闲信息，或者查询指定会议室的忙闲信息。»
+    /^\/open-apis\/calendar\/v4\/calendars\/search$/,   // https://open.feishu.cn/document/server-docs/calendar-v4/calendar/search «搜索日历» — «调用该接口通过关键字搜索日历，搜索结果为标题或描述包含关键字的公共日历或用户主日历。»
+    /^\/open-apis\/calendar\/v4\/calendars\/[^/]+\/events\/search$/,   // https://open.feishu.cn/document/server-docs/calendar-v4/calendar-event/search «搜索日程» — «调用该接口搜索指定日历下的相关日程，支持关键词搜索、过滤条件搜索。»
+    /^\/open-apis\/contact\/v3\/users\/batch_get_id$/,   // https://open.feishu.cn/document/server-docs/contact-v3/user/batch_get_id «通过手机号或邮箱获取用户 ID» — «调用该接口通过手机号或邮箱获取一个或多个用户的 ID （包括 user_id、open_id、union_id）与状态信息。»
+    /^\/open-apis\/contact\/v3\/departments\/search$/,   // https://open.feishu.cn/document/server-docs/contact-v3/department/search «搜索部门» — «调用该接口以用户身份通过部门名称关键词查询可见部门的信息，包括部门的 ID、父部门、负责人以及状态等。»
+    /^\/open-apis\/drive\/v1\/metas\/batch_query$/,   // https://open.feishu.cn/document/server-docs/docs/drive-v1/file/batch_query «获取文件元数据» — «该接口用于根据文件 token （文件的唯一标识）获取其元数据，包括标题、所有者、创建时间、密级、访问链接等数据。»
+    /^\/open-apis\/wiki\/v2\/nodes\/search$/,   // https://open.feishu.cn/document/server-docs/docs/wiki-v2/search_wiki «搜索 Wiki» — «搜索 Wiki，用户通过关键词查询 Wiki，只能查找自己可见的 wiki»
+  ]),
   sensitive: Object.freeze([/\/permission/, /\/member/, /\/transfer/, /delete/i, /remove/i, /\/admin/, /\/approval/, /\/pay/]),   // `batch_delete` too
 });
 

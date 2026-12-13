@@ -86,7 +86,14 @@ const API_ROW = Object.freeze({
   label: 'Slack',
   hosts: Object.freeze(['slack.com']),
   docs: Object.freeze(['https://api.slack.com/methods']),
-  readByPost: Object.freeze([/^\/api\/[a-z.]+\.(list|info|history|replies)$/, /^\/api\/search\./]),
+  // 主开发 r11562: a POST reads only where Slack's own page says so, anchored at both ends. The family's page: https://docs.slack.dev/reference/methods
+  // (walked 2026-12-13: no method there whose name ends in one of the four verbs changes data — e.g. «Lists all channels in a Slack team.»,
+  // «Gets information about a user.», «Fetches a conversation's history of messages and events.», «Retrieve a thread of messages posted to a
+  // conversation»). The search reads' pages: https://docs.slack.dev/reference/methods/search.all «Searches for messages and files matching a
+  // query.», https://docs.slack.dev/reference/methods/search.files «Searches for files matching a query.»,
+  // https://docs.slack.dev/reference/methods/search.messages «Searches for messages matching a query.»; a method takes a POST too:
+  // https://docs.slack.dev/apis/web-api/ «POST parameters presented as `application/x-www-form-urlencoded`»
+  readByPost: Object.freeze([/^\/api\/[a-z.]+\.(list|info|history|replies)$/, /^\/api\/search\.(all|files|messages)$/]),
   sensitive: Object.freeze([/^\/api\/admin\./, /\.(delete|remove|kick|invite|archive)$/, /^\/api\/files\.upload/, /^\/api\/users\.admin/]),
 });
 const i18nKey = (s) => s;

@@ -980,7 +980,11 @@ class MountManager {
       label: 'Google APIs',
       hosts: Object.freeze(['www.googleapis.com', 'gmail.googleapis.com', 'docs.googleapis.com', 'sheets.googleapis.com', 'slides.googleapis.com', 'drive.googleapis.com', 'people.googleapis.com', 'tasks.googleapis.com']),
       docs: Object.freeze(['https://developers.google.com/workspace/explore', 'https://developers.google.com/gmail/api/reference/rest']),
-      readByPost: Object.freeze([/:batchGet$/]),
+      // 主开发 r11562: as src/channels/gmail.js's Google row (the same hosts) — the release's suffix (/:batchGet$/) matched any path's end, and the batch gets
+      // these hosts' pages name are GETs (https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.values/batchGet,
+      // https://developers.google.com/people/api/rest/v1/people/getBatchGet, https://developers.google.com/people/api/rest/v1/contactGroups/batchGet) — no
+      // page read names a POST that reads here, so none is listed (not known is a write)
+      readByPost: Object.freeze([]),
       sensitive: Object.freeze([/\/permissions/, /trash/i, /delete/i, /\/acl/]),   // `batchDelete` too
       refresh: 'https://oauth2.googleapis.com/token',
     }),

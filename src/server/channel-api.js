@@ -473,7 +473,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     const req = v.req;
     const cls = F.classOf(c, req), sensitive = F.sensitiveOf(c, req), shape = F.shapeOf(req);
     const shapes = shapesOf(ctx, cred);
-    const vd = F.verdict({ tier: tr.tier, cls, sensitive, shape, shapes });
+    const vd = F.verdict({ tier: tr.tier, cls, sensitive, shape, shapes, method: req.method });   // 主开发 r11562: a POST refused as a write says where the reads by POST are listed
     const touch = { op: 'api', adapterId: cred, title: `${req.method} ${req.path}`, kind: c.kind };
     if (!vd.ok) { line(req, { verdict: 'refused', code: vd.code }); return { ...vd, touch }; }
     const bs = F.budgetCheck(stamps.get(`${cred}|${ctx.id}`) || [], now(), { perDay: tr.perDay });
@@ -512,7 +512,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
       const id = fileProposal(ctx, cred, c, req, { cls, sensitive, note: typeof input.why === 'string' && input.why.trim() ? input.why.trim().slice(0, 200) : null, why: vd.why, id: nid, bodyFile }).id;
       save(); notifyOwner([id]);
       line(req, { verdict: 'proposed', proposal: id, bodySha: req.body ? crypto.createHash('sha256').update(req.body).digest('hex') : null });
-      return { ok: false, code: 'api_pending', error: `this call waits for the user's approval (${sensitive ? `sensitive: ${sensitive}; your tier is ${F.TIER_SAYS[tr.tier] || tr.tier} — only Full trust (write-all) runs a sensitive call without asking` : 'a write under "ask each"'}) — proposal ${id}; \`vibespace-channels api wait ${id}\` prints the outcome`, proposal: proposalView(state.proposals[id], { agent: true }), touch: { ...touch, proposalId: id } };
+      return { ok: false, code: 'api_pending', error: `this call waits for the user's approval (${sensitive ? `sensitive: ${sensitive}; your tier is ${F.TIER_SAYS[tr.tier] || tr.tier} — only Full trust (write-all) runs a sensitive call without asking` : `a write under "ask each"${req.method === 'POST' ? `; ${F.POST_READS_SAY}` : ''}`}) — proposal ${id}; \`vibespace-channels api wait ${id}\` prints the outcome`, proposal: proposalView(state.proposals[id], { agent: true }), touch: { ...touch, proposalId: id } };
     }
     const g = c.gate();
     if (g) { line(req, { verdict: 'refused', code: 'api_budget' }); return { ...g, code: 'api_budget', touch }; }

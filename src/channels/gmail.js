@@ -162,7 +162,12 @@ const API_ROW = Object.freeze({
   label: 'Google APIs',
   hosts: Object.freeze(['www.googleapis.com', 'gmail.googleapis.com', 'docs.googleapis.com', 'sheets.googleapis.com', 'slides.googleapis.com', 'drive.googleapis.com', 'people.googleapis.com', 'tasks.googleapis.com']),
   docs: Object.freeze(['https://developers.google.com/workspace/explore', 'https://developers.google.com/gmail/api/reference/rest']),
-  readByPost: Object.freeze([/:batchGet$/]),
+  // 主开发 r11562: a POST reads only where Google's own page says so — the release's suffix (/:batchGet$/) matched any path's end, and the batch gets these
+  // hosts' pages name are GETs: https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.values/batchGet «GET
+  // https://sheets.googleapis.com/v4/spreadsheets/{spreadsheetId}/values:batchGet», https://developers.google.com/people/api/rest/v1/people/getBatchGet
+  // «GET https://people.googleapis.com/v1/people:batchGet», https://developers.google.com/people/api/rest/v1/contactGroups/batchGet «GET
+  // https://people.googleapis.com/v1/contactGroups:batchGet» — no page read names a POST that reads here, so none is listed (not known is a write)
+  readByPost: Object.freeze([]),
   sensitive: Object.freeze([/\/permissions/, /trash/i, /delete/i, /\/acl/]),   // `batchDelete` too
   // B-4e97: the scopes (any one) each Google API host needs — this account's consent asks the Gmail ones only, so the raw
   // API's docs list the hosts its token reaches and name the rest with what they need (whether the consent asks for more is
