@@ -595,7 +595,7 @@ const I_RECV = {
   // could-not-compare names now gathered into a local before the toast, B-360d; browser-switcher.js st.view?.profile — the switch's words now a
   // local `said` before the toast, B-7aef's follow line 607): their words still reach those toasts through the locals, account names and a label
   'src/accounts.js|into': ['account', 'the same-account merge\'s TARGET row (B-360d accounts list): its own name in the merge\'s [accounts] journal lines — the credential file kept or not written over, the folded sign-in kept beside it; an account, never a cleared record'],
-  'src/store-writer.js|f': ['path', 'the store writer\'s write in flight (l.inflight: its `name` is the store\'s own data file, s.file) — its base name in the [store-write] journal line of a dropped temp (B-574d); a data file, never a record\'s words'],
+  'src/store-writer.js|f': ['path', 'the store writer\'s write in flight (l.inflight: its `name` is the store\'s own data file, s.file) — in the [store-write] journal line of a dropped temp through storeWordOf (B-574d; B-ae8c: its row\'s code name, a store no longer kept by its whole path); a data file, never a record\'s words'],
   'src/server/handed-sweep.js|a': ['path', 'r4124 (lane bl-scratch): a file of the handed records\' own folder (<buffers>/handed, written by data/bin/chat-wrapper.js; FILE_RE): its `name` is a conversation id or a hub id with .json / -torn / .<pid>.tmp, in the age sweep\'s journal line of a removal that failed — an id, never a person\'s words'],
   'data/bin/chat-wrapper.js|keptCopyOf(copyLineOf(o,msgId,newDate().toISOString(),st.uuid))': ['words', 'B-5a4d root unit 3 (lane bl-keys-misc, 主开发 r5549, judged at its code): a Send again\'s record copy (resendGate) — its `note` is keptCopyOf\'s: null on three roads (the line does not parse; it holds no kept block; the copy is within RECORD_COPY_MAX) and else ONE fixed sentence («its pictures pass the record\'s bound — the words are kept, the pictures not»), never the message\'s words, a file name or a peer\'s text; the log line\'s other part is the message\'s id (webui_msg_id)'],
   // 主开发 r3411 (the hotfix's mirror): two receivers its lines added
@@ -804,7 +804,8 @@ const I_RECV = {
   // design 012 (Slack S1): a typed ChannelError of the Slack adapter — its `detail` carries the vendor's error CODE and the closed `why` (src/channels/slack-words.js), never a record's text
   'src/channels/slack.js|e': ['error', 'a typed ChannelError: detail.error is Slack\'s error code, detail.why a closed word'],
   // design 011 lane 3: the usage index owner's own words — its two rows RETIRED with it (row B-360d unit 1: the Usage window answers from the ledger's cells)
-  'src/store-writer.js|s': ['store writer', 'a store\'s queue row — its NAME is store-timing\'s constant («channels-index.write», src/timed-sync.js STORES) or the file\'s base name; never a record\'s text (lane hub-loop-stalls commit 2)'],
+  // B-ae8c (lane card-door-in-chat, 主开发 r11999 / r12012): one row gone dead (store-writer.js s — the store's word now reaches its [store-write]
+  // lines through storeWordOf: its row's code name in src/timed-sync.js STORES, a store no longer kept by its whole path; never a record's text)
   'src/server/search-index.js|m': ['index worker', 'the search index worker\'s own state message (a reason NAME, a SQLite error text)'],
   // lane stream-p1b-screen: the screen source's journal line names its encoder — a fixed ladder label, never a record's words
   'src/agentd/stream-screen.js|plan.encoder': ['harness', 'the encoder ladder rung\'s fixed label (NVENC / AMF / Quick Sync / x264 — src/stream-plan.js ENCODER_LADDER)'],
