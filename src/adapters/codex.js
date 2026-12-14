@@ -573,7 +573,7 @@ function readJsonlBounded(fp, opts = {}) {
     // seam marker anymore — the client seek-loads the whole file backward from
     // this tail as a continuous virtual scroll (no visible truncation notice).
     if (opts.tailOnly) {
-      console.warn(`[jsonl] large session file ${path.basename(fp)} (${Math.round(stat.size / 1048576)}MB): tail-only display (last ${JSONL_TAIL_BYTES / 1048576}MB), earlier history seek-loaded on scroll`);
+      console.warn(`[jsonl] large session file ${fp} (${Math.round(stat.size / 1048576)}MB): tail-only display (last ${JSONL_TAIL_BYTES / 1048576}MB), earlier history seek-loaded on scroll`);
       return tail;
     }
     // Legacy head+tail path (no callers pass tailOnly=false today, but keep the
@@ -721,7 +721,7 @@ function readJsonlTail(fp, prev, opts = {}) {
       const nl = raw.indexOf(10);
       if (nl === -1) incr = false;              // one line longer than the tail: the string path keeps the fragment — never extended
       else { buf = raw.subarray(nl + 1); start = from + nl + 1; }
-      if (opts.warnLarge !== false) console.warn(`[jsonl] large session file ${path.basename(fp)} (${Math.round(size / 1048576)}MB): tail-only display (last ${JSONL_TAIL_BYTES / 1048576}MB), earlier history seek-loaded on scroll`);
+      if (opts.warnLarge !== false) console.warn(`[jsonl] large session file ${fp} (${Math.round(size / 1048576)}MB): tail-only display (last ${JSONL_TAIL_BYTES / 1048576}MB), earlier history seek-loaded on scroll`);
     }
     const got = _parseJsonlLines(buf, start, dropSubagent);
     const messages = got.records;
@@ -854,7 +854,7 @@ function _transcriptPoolGet() {
       if (_poolFails) console.log(`[transcript-worker] the pool is up (try ${_poolFails + 1})`);
     } catch (e) {
       _transcriptPool = false; _poolFails++; _poolRetryAt = Date.now() + POOL_RETRY_MS;
-      console.error(`[transcript-worker] pool unavailable (try ${_poolFails} of ${POOL_RETRY_MAX}${_poolFails < POOL_RETRY_MAX ? `, tried again in ${POOL_RETRY_MS / 1000} s` : ' — not tried again: until a restart every transcript read is refused by name, nothing read on the main loop (row B-422c)'}):`, e.message);
+      console.error(`[transcript-worker] pool unavailable (try ${_poolFails} of ${POOL_RETRY_MAX}${_poolFails < POOL_RETRY_MAX ? `, tried again in ${POOL_RETRY_MS / 1000} s` : ' — not tried again: until a restart every transcript read is refused, saying why, nothing read on the main loop (row B-422c)'}):`, e.message);
     }
   }
   return _transcriptPool || null;
@@ -1748,7 +1748,7 @@ function _readTailBytesAsync(fp, { storageRetry = false } = {}) {
       const raw = Buffer.allocUnsafe(Math.max(0, size - from));
       const off = await readExact(fh, raw, 0, raw.length, from, 4 << 20);   // r7700: the hub's one counted reader, its 4 MB pieces kept
       return { stat, size, lower, from, raw: off === raw.length ? raw : raw.subarray(0, off) };
-    } finally { await fh.close().catch((e) => console.warn(`[transcript] the main-process read of ${path.basename(fp)}: its file handle did not close (${e.message})`)); }
+    } finally { await fh.close().catch((e) => console.warn(`[transcript] the main-process read of ${fp}: its file handle did not close (${e.message})`)); }
   })();
   // a late reply that is the FILE's answer — its bytes, or the file's own error (a FIFO's ESPIPE, a gone file, a folder) — is the storage
   // answering; an I/O failure after the hang (EIO, ETIMEDOUT, ESTALE … a soft mount giving up) is the storage FAILING: the mark stays
@@ -1775,7 +1775,7 @@ function _slicedTurn(kind, fp, read, { storageRetry = false } = {}) {
     const road = slicedRoadFor(fp, { storageRetry });
     if (!road.ok) throw Object.assign(new Error(road.why), { code: 'sliced_refused' });
     const sayOnce = (key, line) => { if (_slicedSaid.has(key)) return; if (_slicedSaid.size > 512) _slicedSaid.clear(); _slicedSaid.add(key); console.warn(line); };
-    sayOnce(fp, `[transcript] ${path.basename(fp)}: ${road.why} — its history is read on the main process in bounded slices (row B-422c)`);
+    sayOnce(fp, `[transcript] ${fp}: ${road.why} — its history is read on the main process in bounded slices (row B-422c)`);
     try {
       const out = await read();
       const rec = _fileRefusals.get(fp);
@@ -1788,7 +1788,7 @@ function _slicedTurn(kind, fp, read, { storageRetry = false } = {}) {
         rec.ownDeadline = true;
         if (!(rec.retryAt > Date.now())) { rec.retryGap = rec.retryGap || STORAGE_RETRY_MS; rec.retryAt = Date.now() + rec.retryGap; }
       }   // a record evicted meanwhile is made again (a history read's)
-      sayOnce('failed:' + fp, `[transcript] ${path.basename(fp)}: the main process's read of its history failed (${(e && e.message) || e}) — «not loaded» (row B-422c)`);
+      sayOnce('failed:' + fp, `[transcript] ${fp}: the main process's read of its history failed (${(e && e.message) || e}) — «not loaded» (row B-422c)`);
       throw e;
     }
   };
@@ -2202,7 +2202,7 @@ function _noteExtractFailure(filePath, e) {
   if (now - (_extractFailLogged.get(filePath) || 0) < 600000) return;
   _extractFailLogged.set(filePath, now);
   if (_extractFailLogged.size > 500) _extractFailLogged.delete(_extractFailLogged.keys().next().value);
-  console.warn(`[codex] thread meta unreadable, thread hidden until it reads: ${path.basename(filePath)}: ${e?.code || ''} ${e?.message || e}`.trim());
+  console.warn(`[codex] thread meta unreadable, thread hidden until it reads: ${filePath}: ${e?.code || ''} ${e?.message || e}`.trim());
 }
 
 function extractCodexThreadMeta(filePath) {

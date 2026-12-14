@@ -276,7 +276,8 @@ async function sweep() {
     const last = Number(h.stoppedAt) || Number(h.seenAt) || Number(doc.writtenAt) || 0;
     if (!last || cfg.now() - last < LI.SWEEP_MS) continue;
     if (doc.sessions.some((r) => r.child && LI.procVerdict(r.child, { stat: procOf(r.child.pid), bootId }) === 'same')) continue;
-    try { await fsp.unlink(path.join(place.dir, name)); say('log', `[local-index] swept ${name}: the hub at ${h.root || '?'} has been down since ${new Date(last).toISOString()} and none of its sessions runs`); } catch { }
+    const gone = path.join(place.dir, name);   // B-ae8c: the swept index file's whole path (its name is «sessions.<12 hex>.json», INDEX_FILE_RE — a code name)
+    try { await fsp.unlink(gone); say('log', `[local-index] swept ${gone}: the hub at ${h.root || '?'} has been down since ${new Date(last).toISOString()} and none of its sessions runs`); } catch { }
   }
 }
 

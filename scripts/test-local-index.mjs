@@ -327,7 +327,7 @@ if (W) try {
   await ready();
   const names = fs.readdirSync(path.join(home, '.vibespace/local')).filter((n) => /^sessions\./.test(n)).sort();
   ok('THE SWEEP: a down hub\'s file a day after its last word, none of its sessions running, is swept at a boot (said); a fresher one, one with a session still running, a LIVE hub\'s and this hub\'s own stay',
-    !names.includes('sessions.aaaaaaaaaaaa.json') && gateOf(names.includes('sessions.bbbbbbbbbbbb.json')) && gateOf(names.includes('sessions.cccccccccccc.json')) && gateOf(names.includes('sessions.0123456789ab.json')) && gateOf(names.includes(OWN)) && verdictOf(logs.some((l) => /swept sessions\.aaaaaaaaaaaa\.json/.test(l))), names);
+    !names.includes('sessions.aaaaaaaaaaaa.json') && gateOf(names.includes('sessions.bbbbbbbbbbbb.json')) && gateOf(names.includes('sessions.cccccccccccc.json')) && gateOf(names.includes('sessions.0123456789ab.json')) && gateOf(names.includes(OWN)) && verdictOf(logs.some((l) => /swept \/\S*\/sessions\.aaaaaaaaaaaa\.json: /.test(l))), names);
   W.stop(); W._reset();
   // a THROWAWAY hub — the root verdict refused it (a worktree / a temp root / VIBESPACE_SKIP_AGENT_HOOKS): its OWN root, never the HOME
   fs.rmSync(path.join(home, '.vibespace/local/bin'), { recursive: true, force: true });

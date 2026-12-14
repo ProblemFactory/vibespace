@@ -168,7 +168,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     // small 3: another press (or the person's hand) moved or removed it first — THIS press moved nothing and says «nothing to set aside»
     if (!moved) { if (unread) joinHeld(null); return { ok: true, state: 'none' }; }
     if (unread) { unread = false; fileSettled('aside'); }   // the press whose rename DID move the file says so, whatever settled first
-    log(`[queued] msg-queued.json set aside by the person as ${path.basename(dest)} — written again from this process's entries`);
+    log(`[queued] msg-queued.json set aside by the person as ${dest} — written again from this process's entries`);
     persist();
     return { ok: true, state: 'pass', dest: path.basename(dest) };
   }

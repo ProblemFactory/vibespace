@@ -304,7 +304,7 @@ async function _readNdjsonOff(file, { rowsATurn = ANCHOR_ROWS_A_TURN, chunkBytes
     }
     if (carry && carry.length) step('identity-repair', () => { try { rows.push(JSON.parse(carry.toString('utf8'))); } catch { } });
     return { rows, size: st.size, mtimeMs: st.mtimeMs };
-  } finally { try { await fh.close(); } catch (e) { console.warn(`[usage-repair] ${path.basename(file)}: its read handle did not close (${(e && e.code) || e})`); } }
+  } finally { try { await fh.close(); } catch (e) { console.warn(`[usage-repair] ${file}: its read handle did not close (${(e && e.code) || e})`); } }
 }
 async function prefetchAnchorRows(anchorsDir, { next = nextTurn, rowsATurn = ANCHOR_ROWS_A_TURN, chunkBytes = ANCHOR_CHUNK_BYTES, step } = {}) {
   const files = [];

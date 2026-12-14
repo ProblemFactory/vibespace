@@ -281,7 +281,7 @@ function opsOver(getDeps) {
       if (r.ok) spendGuard.note({ reason: OPEN_REASON, identity, hold: g.hold });
       else spendGuard.release({ hold: g.hold });
     } catch { }
-    if (r.ok) console.log(`[automation] opened ${r.sessionId} "${v.spec.name || ''}" ${v.spec.mode}/${v.spec.backend} for ${b.by.subject} (key ${b.by.key})`);
+    if (r.ok) console.log(`[automation] opened ${r.sessionId} ${v.spec.mode}/${v.spec.backend} for ${b.by.subject} (key ${b.by.key})`);   // B-ae8c (主开发 r11943): the conversation by its id alone — the name the spec gave it is not journaled
     return r;
   }
 

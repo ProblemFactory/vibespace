@@ -623,7 +623,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
   const R = rig('torn', { dataDir: dir });
   const aside = fs.readdirSync(dir).filter((f) => /^msg-retry\.json\.corrupt-/.test(f));
   ok(aside.length === 1 && fs.readFileSync(path.join(dir, aside[0]), 'utf-8') === torn && !fs.existsSync(path.join(dir, 'msg-retry.json')), '(o) the torn file is set aside with its bytes, the live name freed', JSON.stringify(aside));
-  ok(verdictOf(R.logs.some((l) => /msg-retry\.json could not be read \(.*\) — set aside as msg-retry\.json\.corrupt-.* \(\d+ bytes kept\); the retry park starts empty/.test(l))), '(o) …said once, by name', R.logs.join(' | '));
+  ok(verdictOf(R.logs.some((l) => /msg-retry\.json could not be read \(.*\) — set aside as \/\S*\/msg-retry\.json\.corrupt-.* \(\d+ bytes kept\); the retry park starts empty/.test(l))), '(o) …said once, by name', R.logs.join(' | '));
   await NOTIFY(R);
   ok(gateOf(fs.existsSync(path.join(dir, 'msg-retry.json'))) && fs.readFileSync(path.join(dir, aside[0]), 'utf-8') === torn && R.deliver.retryCount(R.cid) === 1, '(o) …the next park writes a fresh file; the set-aside bytes are untouched');
   const dir2 = path.join(scratchDir('ntr'), 'torn2'); fs.mkdirSync(dir2, { recursive: true });

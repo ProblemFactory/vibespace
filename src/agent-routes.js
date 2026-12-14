@@ -500,7 +500,7 @@ const carryOutstanding = TC.createOutstanding(carryDir);
     const k = JSON.stringify(marks);
     if (s._seenMarksKey === k) return;
     try { ms.writeSessionMeta(s.sockName, { ...(ms.readSessionMeta(s.sockName) || {}), seenMarks: marks }); s._seenMarksKey = k; }
-    catch (e) { console.warn(`[inject] ${s.sockName}: the seen marks were not persisted — a restart repeats this delivery: ${(e && e.message) || e}`); }
+    catch (e) { console.warn(`[inject] ${key}: the seen marks were not persisted — a restart repeats this delivery: ${(e && e.message) || e}`); }
   };
 // ── vibespace-ask / vibespace-status — src/agent-routes/status.js (the status / todos family, decoupling wave 2b)
 const cardBase = () => { const pp = getPublishedPages(); return pp && typeof pp.publicBase === 'function' ? pp.publicBase() : ''; };   // the instance's address record (never a request's Host) — B-3dc8 r6520 (7): ONE function, handed to both doors

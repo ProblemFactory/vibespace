@@ -297,7 +297,7 @@ const META_BOUND_MS = 2000;
 // r2991 (c): the meta file is read by the path that was judged — through a handle opened with no link followed at its last part
 async function readJudged(p) {
   const fh = await fsp.open(p, FSC.O_RDONLY | (FSC.O_NOFOLLOW || 0));
-  try { return await fh.readFile('utf-8'); } finally { await fh.close().catch((e) => console.warn(`[subagent] a meta file's close failed (${path.basename(p)}): ${(e && e.message) || e}`)); }
+  try { return await fh.readFile('utf-8'); } finally { await fh.close().catch((e) => console.warn(`[subagent] a meta file's close failed (${p}): ${(e && e.message) || e}`)); }
 }
 // B-12e0: THE PART's FACTS as the page words them (src/lib/chat-view.js subagentPartWords, zh / ja): how much of the file is shown, of how
 // much, why the read ended early ('too-large': the hub's bound on what one viewer's read hands its loop; 'bound': the reading worker's

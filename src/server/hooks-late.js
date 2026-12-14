@@ -48,7 +48,7 @@ function create({ activeSessions, getSessionStatus, getUserTodos, sessionStatusK
       try { todos.add(HL.INBOX_KEY, { origin: 'agent', kind: 'action', urgency: 'normal', by: 'agent', sessionName: 'VibeSpace integration', text: item.text, detail: item.detail, i18n: item.i18n }); }
       catch (e) { warn(`[hooks] the For-you line was not filed — ${e && e.message}`); }
     }
-    log(`[hooks] created ~/${rel}: ${n} running ${h.label || harness} session(s) predate it — each gets one free next-turn note${n ? ', the owner one For-you line' : ''}`);
+    log(`[hooks] created ~/${rel}: ${n} running ${harness} session(s) predate it — each gets one free next-turn note${n ? ', the owner one For-you line' : ''}`);
     return { told: n };
   }
   function flush() { const out = []; while (pending.length) out.push(announce(pending.shift())); return out; }

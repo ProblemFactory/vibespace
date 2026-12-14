@@ -497,7 +497,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // B-f276 1a: the held-entries cap's drops (capUnclaimed puts them first) are said in that cap's own words, never as the 30-entry cap's
     const keptOff = evicted.heldCap ? evicted.splice(0, evicted.heldCap) : [];
     if (keptOff.length) log(`[deliver] ${cid}: ${keptOff.length} oldest kept entr${keptOff.length === 1 ? 'y' : 'ies'} (it could not be judged now) fell off the held-entries cap of ${HELD_CAP} a conversation — never delivered`);
-    if (evicted.length) log(`[deliver] ${cid}: ${evicted.length} oldest waiting entr${evicted.length === 1 ? 'y' : 'ies'} fell off the ${STASH_CAP}-entry cap (${evicted.map((e) => `${e.source}:${stashKindOf(e)}${stashKindOf(e) === 'peer' && e.fromName ? ` "${String(e.fromName).replace(/\s+/g, ' ').slice(0, 40)}"` : ''} ${new Date(Number(e.ts) || 0).toISOString()}${e.held && e.held.maybeDelivered ? ' — a may-have-landed copy, gave way first' : ''}`).join('; ')}) — never delivered`);
+    if (evicted.length) log(`[deliver] ${cid}: ${evicted.length} oldest waiting entr${evicted.length === 1 ? 'y' : 'ies'} fell off the ${STASH_CAP}-entry cap (${evicted.map((e) => `${e.source}:${stashKindOf(e)} ${new Date(Number(e.ts) || 0).toISOString()}${e.held && e.held.maybeDelivered ? ' — a may-have-landed copy, gave way first' : ''}`).join('; ')}) — never delivered`);
     emitStash('stashed', cid, [entry]);
     if (keptOff.length) emitStash('evicted', cid, keptOff, { held: q.length, heldCap: HELD_CAP });
     if (evicted.length) emitStash('evicted', cid, evicted, { held: q.length });
@@ -562,7 +562,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (kept.size) keptNow.set(cid, kept); else keptNow.delete(cid);
     if (!changed) return;
     if (!q.length) delete stash[cid];
-    if (dropped.length) log(`[deliver] ${cid}: ${dropped.length} waiting entr${dropped.length === 1 ? 'y was' : 'ies were'} withheld (${dropped.map((e) => `${e.source}${e.fromName ? ` "${String(e.fromName).replace(/\s+/g, ' ').slice(0, 40)}"` : ''}`).join('; ')}) — the producer says where the words came from no longer reaches that conversation`);
+    if (dropped.length) log(`[deliver] ${cid}: ${dropped.length} waiting entr${dropped.length === 1 ? 'y was' : 'ies were'} withheld (${dropped.map((e) => `${e.source}`).join('; ')}) — the producer says where the words came from no longer reaches that conversation`);
     if (!write) return;   // stashFor's own ONE flush and change signal carry it (B-f276 1a: a take-back after a failed flush leaves nothing of it on disk)
     handStash();   // U3b: handed — the loop never waits
     stashChanged(cid);
@@ -834,7 +834,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  armed, the lift's listeners (the receipt reconcile) — each step its own try: a throw in one never stops the next */
   function afterLift() {
     memOnly = 0; memOnlySaid = 0;
-    const step = (name, fn) => { try { fn(); } catch (err) { log(`[deliver] the stash's lift — ${name} failed:`, err && err.message); } };
+    const step = (which, fn) => { try { fn(); } catch (err) { log(`[deliver] the stash's lift — ${which} failed:`, err && err.message); } };   // which: the step's own words (B-ae8c)
     step('the strips', () => { for (const cid of Object.keys(stash)) if (isConvName(cid)) stashChanged(cid); stashChanged(null); });
     step('the owed wakes', () => { const dueAt = clock.now(); for (const q of Object.values(retry)) for (const e of q) if (e && e.waitsHeld && (e.waitsHeld.stash || e.waitsHeld.by === 'stash-wake') && !e.inflight) e.nextAt = dueAt; scheduleRetry(); });
     for (const fn of liftListeners) step('a lift listener', fn);
@@ -898,7 +898,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (a.state === 'corrupt') {
       const aside = retryAsideName();
       let moved = false;
-      try { fs.renameSync(retryFile, aside); moved = true; log(`[deliver] data/msg-retry.json could not be read (${retryWhy(a)}) — set aside as ${path.basename(aside)} (${String(read.text).length} bytes kept); the retry park starts empty`); }
+      try { fs.renameSync(retryFile, aside); moved = true; log(`[deliver] data/msg-retry.json could not be read (${retryWhy(a)}) — set aside as ${aside} (${String(read.text).length} bytes kept); the retry park starts empty`); }
       catch (e) { log(`[deliver] data/msg-retry.json could not be read (${retryWhy(a)}) and could not be set aside (${e && e.message}) — its bytes are its only copy: HELD, never written over`); }
       a = SR.afterSetAside(a, moved ? path.basename(aside) : null);
       if (a.state === 'unreadable') a = { ...a, asideFailed: true };

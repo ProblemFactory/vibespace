@@ -34,7 +34,7 @@ const ATTACH_ACK_MS = 10000;   // the rebuild's re-ack cadence (ws-handler.js, 2
 const SIDE_FILE_MS = 5000;     // r6050: the side file's off-loop read — past this the attach answers as with a missing side file
 
 /** r6050: the reader's side file read off the loop, bounded → 'read' | 'late' (said, and marked missing) | null (no twin) */
-async function readSideFile(sm, { boundMs = SIDE_FILE_MS, label = '' } = {}) {
+async function readSideFile(sm, { boundMs = SIDE_FILE_MS, label: readKey = '' } = {}) {   // readKey (B-ae8c): the caller's tag of the read — an id, or «history-ask <id>» / «view <id>»
   if (!sm || typeof sm.loadWrapperMeta !== 'function') return null;
   let t = null;
   const got = await Promise.race([
@@ -47,20 +47,20 @@ async function readSideFile(sm, { boundMs = SIDE_FILE_MS, label = '' } = {}) {
     // never a synchronous read on the loop in its place; the late read, when it lands, replaces it. Marked HERE: the readers are
     // device-bundle inputs, this door is not
     try { if (sm._wrapperMeta === undefined) sm._wrapperMeta = null; } catch { }
-    console.warn(`[attach] ${label}: its side file did not come within ${boundMs} ms — answered as a missing one (the read lands later)`);
+    console.warn(`[attach] ${readKey}: its side file did not come within ${boundMs} ms — answered as a missing one (the read lands later)`);
   }
   return got;
 }
 
-async function readOffLoop(sm, { ack = null, ackMs = ATTACH_ACK_MS, bulk = false, label = '', wanted = null, sideFileMs = SIDE_FILE_MS } = {}) {
+async function readOffLoop(sm, { ack = null, ackMs = ATTACH_ACK_MS, bulk = false, label: readKey = '', wanted = null, sideFileMs = SIDE_FILE_MS } = {}) {
   const hasRecords = !!sm && typeof sm.rawAsync === 'function', hasSide = !!sm && typeof sm.loadWrapperMeta === 'function';
   if (!hasRecords && !hasSide) return false;
   const timer = ack ? setInterval(() => { try { ack(); } catch { } }, ackMs) : null;
   try {
-    if (hasSide) await readSideFile(sm, { boundMs: sideFileMs, label });
+    if (hasSide) await readSideFile(sm, { boundMs: sideFileMs, label: readKey });
     if (hasRecords) {
       try { await sm.rawAsync({ bulk, wanted }); }
-      catch (e) { console.warn(`[attach] ${label}: off-loop history read failed — ${(e && e.message) || e}`); }
+      catch (e) { console.warn(`[attach] ${readKey}: off-loop history read failed — ${(e && e.message) || e}`); }
     }
   } finally { if (timer) clearInterval(timer); }
   return hasRecords;
