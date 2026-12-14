@@ -176,16 +176,20 @@ function dropSignIn(headers) {
   return headers;
 }
 /** B-9d93 U2 (主开发 r11743): NOTHING FROM ELSEWHERE LANDS AS THE HUB's — the Set-Cookie lines of an answer the hub forwards (a proxied
- *  site's, a mounted service's) without any line bearing a sign-in name → the kept lines (an array) */
+ *  site's, a mounted service's) without any line bearing a sign-in name → the kept lines (an array). r12041: nor a line with an EMPTY
+ *  name — nothing before its «=», or no «=» at all (a browser keeps its text as a nameless cookie, which can read as another name) */
 function setCookiesWithoutSignIn(lines) {
-  return [].concat(lines == null ? [] : lines).filter((l) => !isSignInName(String(l).split(';')[0].split('=')[0]));
+  return [].concat(lines == null ? [] : lines).filter((l) => { const nv = String(l).split(';')[0], i = nv.indexOf('='); return i > 0 && nv.slice(0, i).trim() !== '' && !isSignInName(nv.slice(0, i)); });
 }
 /** B-9d93 U2: a socket's answer HEAD (its text up to the blank line) with its Set-Cookie lines put through `fix` (their values in, the
  *  kept values out: an array) — every other line as it came → the head */
 function headCookies(head, fix) {
   // r11905 F4: a FOLDED line (a continuation beginning with a space or a tab, HTTP's old line folding) is read WITH its line, as a
   // reader of the head reads it — never as a line of its own that would carry a cookie's attributes or value past the filter
-  const lines = String(head).split('\r\n').reduce((acc, l) => { if (acc.length > 1 && /^[ \t]/.test(l) && acc[acc.length - 1] !== '') acc[acc.length - 1] += ' ' + l.trim(); else acc.push(l); return acc; }, []);
+  // r12041: a LONE line feed ends a line as a browser reads it — every line a browser may read is a line this rule reads (rejoined with
+  // CRLF). r12043: a lone carriage return too — whether a browser reads one as a line's end is NOT ESTABLISHED by us; the superset is
+  // taken: a piece the hub reads as a line goes through the rule, never around it
+  const lines = String(head).split(/\r\n|\r|\n/).reduce((acc, l) => { if (acc.length > 1 && /^[ \t]/.test(l) && acc[acc.length - 1] !== '') acc[acc.length - 1] += ' ' + l.trim(); else acc.push(l); return acc; }, []);
   const isSet = (l) => /^set-cookie[ \t]*:/i.test(l);
   if (!lines.some(isSet)) return String(head);
   const kept = fix(lines.filter(isSet).map((l) => l.slice(l.indexOf(':') + 1).trim()));

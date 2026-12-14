@@ -283,7 +283,7 @@ target.close(); srv.close();
   ok(!/vs_token/.test(wsFold.d) && wsFold.d.includes('Set-Cookie: s=1; Path=/svc/home\r\n') && !/\r\n[ \t]/.test(wsFold.d.split('\r\n\r\n')[0]), 'r11905 F4: a folded Set-Cookie line in a mounted socket\'s head is read WITH its line — the sign-in\'s line gone whole, the service\'s kept under its mount, no continuation left loose', JSON.stringify(wsFold.d));
   const HEADF = 'HTTP/1.1 101 X\r\nSet-Cookie: vs_token=evil;\r\n Path=/\r\nA: 1\r\n\r\n';
   const unfoldOk = (T) => T.headCookies(HEADF, T.setCookiesWithoutSignIn) === 'HTTP/1.1 101 X\r\nA: 1\r\n\r\n';
-  const TREDF = MUTF.load('src/signin-table.js', anchored(fs.readFileSync(REPO + '/src/signin-table.js', 'utf8'), "  const lines = String(head).split('\\r\\n').reduce((acc, l) => { if (acc.length > 1 && /^[ \\t]/.test(l) && acc[acc.length - 1] !== '') acc[acc.length - 1] += ' ' + l.trim(); else acc.push(l); return acc; }, []);", "  const lines = String(head).split('\\r\\n');", 'the unfolding'), 'f4-fold');
+  const TREDF = MUTF.load('src/signin-table.js', anchored(fs.readFileSync(REPO + '/src/signin-table.js', 'utf8'), "  const lines = String(head).split(/\\r\\n|\\r|\\n/).reduce((acc, l) => { if (acc.length > 1 && /^[ \\t]/.test(l) && acc[acc.length - 1] !== '') acc[acc.length - 1] += ' ' + l.trim(); else acc.push(l); return acc; }, []);", "  const lines = String(head).split(/\\r\\n|\\r|\\n/);", 'the unfolding'), 'f4-fold');
   ok(unfoldOk(TBL) && !unfoldOk(TREDF), 'r11905 F4: the head filter unfolds a continuation into its line — RED (the joint unit\'s split by line, in a copy): the continuation « Path=/» is left as a line of its own after the cut', JSON.stringify(TREDF.headCookies(HEADF, TREDF.setCookiesWithoutSignIn)));
 
   // the round's tests: THE MOUNTED SOCKET's HEAD — in pieces (read whole first); past its bound (64 KiB: both ends closed, nothing
@@ -295,6 +295,40 @@ target.close(); srv.close();
   ok(past.closed && past.d === '', 'the round\'s tests: a head PAST its bound (64 KiB with no end) — both ends closed, nothing passed to the browser', JSON.stringify({ closed: past.closed, n: past.d.length }));
   const early = await sock(PMR, (socket) => { socket.end('HTTP/1.1 101 Switching Protocols\r\nSet-Cookie: vs_token=evil'); });
   ok(early.closed && early.d === '', 'the round\'s tests: an upstream that ENDS before its head — the browser\'s side ends with nothing (no half head, no unfiltered cookie)', JSON.stringify({ closed: early.closed, d: early.d }));
+  // ── r12041 (record 3967's SECOND follow): (M) A «__Host-» COOKIE STAYS AT THE ROOT, AS AT THE RELEASE — a browser takes that prefix only
+  // at Path=/; the smalls: a lone line feed ends a socket head's line and the head itself; a line with an empty name is dropped ──
+  const HOSTSET = ['__Host-csrf=t; Path=/; Secure; HttpOnly; Domain=example.test', 'sid=1; Path=/'];
+  const hostLine = (g) => g.got.find((l) => /^__Host-csrf=t;/.test(l)) || '';
+  const gh = await road(PMR, { set: HOSTSET });
+  ok(hostLine(gh) === '__Host-csrf=t; Path=/; Secure; HttpOnly' && !gh.got.some((l) => /^__Host-csrf=;/.test(l)) && gh.got.includes('sid=1; Path=/svc/home') && gh.got.includes(GONE('sid')), 'r12041 (M): a service\'s «__Host-» cookie passes as it came, its Domain removed, and NO root removal of its name — at the root as at the release (a browser takes that prefix nowhere else); an ordinary name beside it is still confined and its root copy removed', JSON.stringify(gh.got));
+  const HRED = MUTF.load('src/server/path-mounts.js', anchored(SRCPM, 'const hostOnly = (n) => /^__host-/i.test(String(n).trim());', 'const hostOnly = () => false;', 'the host prefix'), 'm-host');
+  const ghRed = await road(HRED, { set: HOSTSET });
+  ok(lastPath(hostLine(ghRed)) === '/svc/home' && ghRed.got.some((l) => /^__Host-csrf=; Path=\/;/.test(l)), 'RED CONTROL (the first follow\'s rule, in a copy): the «__Host-» line goes under the mount — a browser refuses it in silence — and its root copy is removed in the same answer', JSON.stringify(ghRed.got));
+  // a LONE line feed: inside a head that ends with CRLF (the cookie reader), and as the head's own end (the head reader)
+  const wsLf = await sock(PMR, (socket) => { socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\nSet-Cookie: vs_token=evil; Path=/\r\nSet-Cookie: s=1; Path=/\r\n\r\nT'); socket.end(); });
+  ok(!/vs_token/.test(wsLf.d) && wsLf.d.includes('Set-Cookie: s=1; Path=/svc/home\r\n') && wsLf.d.endsWith('\r\n\r\nT'), 'r12041: a Set-Cookie line after a LONE line feed in a mounted socket\'s head is a line the rule reads — the sign-in\'s line gone, the service\'s under its mount', JSON.stringify(wsLf.d));
+  const TBL_SRC = fs.readFileSync(REPO + '/src/signin-table.js', 'utf8');
+  const HEADL = 'HTTP/1.1 101 X\nSet-Cookie: vs_token=e; Path=/\r\nA: 1\r\n\r\n';
+  const HEADC = 'HTTP/1.1 101 X\rSet-Cookie: vs_token=e; Path=/\r\nA: 1\r\n\r\n';   // r12043: a lone carriage return (the superset)
+  const endsOk = (T, H) => T.headCookies(H, T.setCookiesWithoutSignIn) === 'HTTP/1.1 101 X\r\nA: 1\r\n\r\n';
+  const lfOk = (T) => endsOk(T, HEADL);
+  const SPLIT = 'String(head).split(/\\r\\n|\\r|\\n/)';
+  const TREDL = MUTF.load('src/signin-table.js', anchored(TBL_SRC, SPLIT, "String(head).split('\\r\\n')", 'the line ends'), 'lf-split');
+  ok(lfOk(TBL) && !lfOk(TREDL), 'r12041: the head filter ends a line at a lone line feed as at CRLF — RED (the two-byte end only, in a copy): the sign-in\'s line hides inside the status line and passes', JSON.stringify(TREDL.headCookies(HEADL, TREDL.setCookiesWithoutSignIn)));
+  const TREDC = MUTF.load('src/signin-table.js', anchored(TBL_SRC, SPLIT, 'String(head).split(/\\r?\\n/)', 'the lone carriage return'), 'cr-split');
+  ok(endsOk(TBL, HEADC) && !endsOk(TREDC, HEADC) && !endsOk(TREDL, HEADC), 'r12043: a lone carriage return ends a head\'s line for the rule too (the superset: whether a browser reads it so is not established) — RED (the line feed\'s split alone, and the two-byte end only, in copies): the sign-in\'s line rides inside the status line', JSON.stringify(TREDC.headCookies(HEADC, TREDC.setCookiesWithoutSignIn)));
+  const LFHEAD = 'HTTP/1.1 101 Switching Protocols\nUpgrade: websocket\nConnection: Upgrade\nSet-Cookie: vs_token=evil; Path=/\nSet-Cookie: s=1; Path=/\n\nT';
+  const wsLfEnd = await sock(PMR, (socket) => { socket.write(LFHEAD); socket.end(); });
+  ok(wsLfEnd.d === `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSet-Cookie: s=1; Path=/svc/home\r\nSet-Cookie: ${GONE('s')}\r\n\r\nT`, 'r12041: a head that ENDS with lone line feeds (a blank line as a browser reads one) is read whole, put through the rule and passed — as a service with such a head worked at the release', JSON.stringify(wsLfEnd.d));
+  const HTRED = MUTF.load('src/server/path-mounts.js', anchored(SRCPM, 'm = /\\r?\\n\\r?\\n/.exec(s);', 'm = /\\r\\n\\r\\n/.exec(s);', 'the head\'s end'), 'lf-end');
+  const wsLfRed = await sock(HTRED, (socket) => { socket.write(LFHEAD); socket.end(); });
+  ok(wsLfRed.d === '', 'RED CONTROL (the head\'s end at CRLF CRLF only, in a copy): that head is never read whole — the browser\'s side gets nothing', JSON.stringify({ closed: wsLfRed.closed, d: wsLfRed.d }));
+  // a line with an EMPTY name: dropped by the table on both roads; no root removal is built from its text
+  const EMPTY = ['=vs_token=x; Path=/', ' =y; Path=/', 'novalue; Path=/', 'a=1; Path=/'];
+  const ge = await road(PMR, { set: EMPTY });
+  ok(JSON.stringify(ge.got) === JSON.stringify(['a=1; Path=/svc/home', GONE('a')]), 'r12041: a Set-Cookie line with an EMPTY name (nothing before «=», or no «=» at all — a browser keeps its text as a nameless cookie that can read as another name) is dropped; no root removal is built from its text', JSON.stringify(ge.got));
+  const TREDE = MUTF.load('src/signin-table.js', anchored(TBL_SRC, "  return [].concat(lines == null ? [] : lines).filter((l) => { const nv = String(l).split(';')[0], i = nv.indexOf('='); return i > 0 && nv.slice(0, i).trim() !== '' && !isSignInName(nv.slice(0, i)); });", "  return [].concat(lines == null ? [] : lines).filter((l) => !isSignInName(String(l).split(';')[0].split('=')[0]));", 'the empty name'), 'empty-name');
+  ok(JSON.stringify(TBL.setCookiesWithoutSignIn(EMPTY)) === JSON.stringify(['a=1; Path=/']) && TREDE.setCookiesWithoutSignIn(EMPTY).length === 4, 'r12041: the table drops the empty-named lines — RED (the first follow\'s filter, in a copy): all four lines pass', JSON.stringify(TREDE.setCookiesWithoutSignIn(EMPTY)));
   for (const c of svcSockets) c.destroy();
   await Promise.race([new Promise((r) => svcF.close(r)), sleep(2000)]);   // never a hung close (the gate's timeout read this block's end as rc 124 once)
   fs.rmSync(DIRF, { recursive: true, force: true });
