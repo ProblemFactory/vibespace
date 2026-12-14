@@ -35,6 +35,7 @@ if (!configPath) { process.stderr.write('agentd-attach: --config <file> required
 let cfg;
 try { cfg = JSON.parse(fs.readFileSync(configPath, 'utf-8')); } catch (e) { process.stderr.write('agentd-attach: bad config: ' + e.message + '\n'); process.exit(2); }
 const log = (m) => { try { process.stderr.write('[agentd-attach] ' + m + '\n'); } catch { } };
+const STDIN = require('./stdin-held.js').createStdinHold({ log });   // 主开发 r10041 line 8, r12140: the transport's stdin holds its error
 
 // ── THE LINK TOKEN (lane vault-e2e-password-fix-r2, design q-042 D1) — THE ONE ROAD: the config carries NO token (not in the
 // file, the argv or the env). The hub hands it over loopback to THIS session's attach — its own session token
@@ -124,6 +125,7 @@ if (cfg.tcp && cfg.tcp.port) {
     stdio: ['pipe', 'pipe', 'inherit'], // ssh stderr → our stderr (diagnostics only)
   });
   child.on('error', (e) => { log('transport spawn failed: ' + e.message); process.exit(5); });
+  STDIN.hold(child, 'attach-transport');   // r10041 line 8: ssh gone, a frame written breaks the pipe — its close ends this command as said, never an uncaught stack
   stream = {
     write: (d) => { try { return child.stdin.write(d); } catch { return false; } },
     on: (ev, fn) => {

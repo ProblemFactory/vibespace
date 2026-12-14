@@ -253,6 +253,7 @@ const DFILE = require('./durable-file.js');   // B-93e7: THE device's one door f
 const { extractTailIds, pidLooksClaude, interpretDiscoveryLines, synthesizeDiscoveryLines, titleLinesOf, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, pickLockFiles, DISCOVERY_LOCK_FILE_MAX, DISCOVERY_CODEX_OPEN_MAX, DISCOVERY_CHILD_MAX_BYTES } = require('./../discovery-facts.js');
 const machineProbes = require('./../machine-probes.js');
 const PI = require('./../proc-identity.js'); // B-1cc6: a pid is never an identity
+const STDIN = require('./stdin-held.js').createStdinHold({ log });   // 主开发 r10041 line 8, r12140: a child's stdin holds its error — a broken pipe the child's exit, any other said once by code and road
 const SE = require('./stream-end.js'); // r10878 (2): the hub's end of one run-stream, and the exit a stream says at its close
 const { ClaudeCodeAdapter: { parseLimitBanner } } = require('./../adapters/claude-code.js');
 const { repointPoolSymlink } = require('./../account-material.js');
@@ -570,7 +571,7 @@ function posixShells() {
     const tm = setTimeout(() => { end(null); try { child.kill('SIGKILL'); } catch { } }, POSIX_PROBE_MS);
     try {
       child = execFile(c, ['-c', 'echo vs-$((40+2))'], { env: spawnEnv(), windowsHide: true, maxBuffer: 4096 }, (err, out) => end(!err && String(out).trim() === 'vs-42' ? c : null));
-      child.on('error', () => end(null)); if (child.stdin) child.stdin.end(); // a prompt (WSL's first run) reads EOF, never a hub byte; B-147f: no stdin after a start that failed at once
+      child.on('error', () => end(null)); if (child.stdin) { STDIN.hold(child, 'shell-probe'); child.stdin.end(); } // a prompt (WSL's first run) reads EOF, never a hub byte; B-147f: no stdin after a start that failed at once
     } catch { end(null); }
   });
   posixShellsRun = Promise.all(['sh', 'bash', 'dash', 'zsh', 'ksh'].map(one)).then((l) => l.filter(Boolean)).finally(() => { posixShellsRun = null; });
@@ -3349,6 +3350,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
             };
             if (win) cpAsked.then((cp) => send(cp || consoleCodePage().known()), () => send(consoleCodePage().known())); else send();
           });
+          STDIN.hold(child, 'run-cmd');   // r10041 line 8: held BEFORE the bytes are handed — its callback above stays the call's answer
           if (msg.stdin64) { try { child.stdin.end(Buffer.from(msg.stdin64, 'base64')); } catch { } } else { try { child.stdin.end(); } catch { } }
         } catch (e) { mux.control({ op: 'cmd-result', id: msg.id, code: 127, error: e.message }); }
         return;
@@ -3394,6 +3396,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           // r10878 (2): a program ENDED BY A SIGNAL is never a clean exit 0 — its exit names the signal (SE.exitOf)
           child.on('close', (code, signal) => { const x = SE.exitOf(code, signal); sendExit(x.code, x.error, x.signal); });
           child.on('error', (e) => sendExit(127, e.message));
+          STDIN.hold(child, 'run-stream');   // r10041 line 8: its 'close' above stays the stream's answer
           if (msg.stdin64) { try { child.stdin.end(Buffer.from(msg.stdin64, 'base64')); } catch { } } else { try { child.stdin.end(); } catch { } }
           mux.control({ op: 'stream-start', id: msg.id, chan: chanS, pid: child.pid });
         } catch (e) { mux.control({ op: 'stream-start', id: msg.id, chan: msg.chan, error: e.message }); }
