@@ -124,7 +124,7 @@ const downOnly = (() => { let s = landingVerdict.toString(); const a = 'if (seen
 const redL = downOnly ? lands(downOnly).filter(([, good]) => !good).map(([name]) => name) : ['(the anchor is gone)'];
 ok(redL.length === 4 && verdictOf(/^the \.373 row/.test(redL[0])), `MUTANT the landing reads the pointerdown only ⇒ RED by name: «${redL[0]}»`, redL);
 
-console.log('⑤ THE CENSUS — heavy suites that press by coordinates outside THE still door (a ratchet: the ledger may only shrink)');
+console.log('⑤ THE CENSUS — heavy suites, and the local helper modules they import, that press by coordinates outside THE still door (a ratchet: the ledger may only shrink)');
 {
   const DIR = path.dirname(fileURLToPath(import.meta.url));
   const sitesIn = (src) => (src.match(/['"]mousePressed['"]/g) || []).length + (src.match(/type:\s*['"]touchStart['"]/g) || []).length;
@@ -165,13 +165,30 @@ console.log('⑤ THE CENSUS — heavy suites that press by coordinates outside T
   'test-ui-scale': 2, 'test-update-dialog': 2, 'test-vault-paste-chrome': 3,
   'test-voice-chrome': 3, 'test-voice-follow-chrome': 2, 'test-voice-teach-chrome': 2,
   'test-webhook-section-place': 1, 'test-window-binding': 4, 'test-window-drag-ui': 3,
+  // 主开发 r11913: A PRESS IS COUNTED WHERE IT STANDS — a local helper module a heavy suite imports is a row under its own name (its
+  // path under scripts/), counted once. These two presses ALWAYS STOOD UNSEEN: the ratchet read only the suites' own files (measured
+  // at 213e46a56 with the census's own two patterns: gutter-drag.mjs imported by two heavy suites, xpra-window-boot.mjs by seven)
+  'gutter-drag.mjs': 1, 'xpra-window-boot.mjs': 1,
   };
-  const census = (read) => { const now = {}; for (const n of SUITES.filter((s) => s.tier === 'heavy').map((s) => s.name)) { const src = read(n); if (src == null) continue; const k = sitesIn(src); if (k) now[n] = k; } return now; };
+  // 主开发 r11913: A PRESS BY COORDINATES OUTSIDE THE STILL DOOR IS COUNTED WHERE IT STANDS — in a heavy suite's own file, or in a
+  // LOCAL HELPER MODULE a heavy suite imports (a static import from './…', under scripts/; the door's own scripts/scratch.mjs
+  // excepted), each helper a row under its own name (its path under scripts/), counted ONCE however many suites import it. ITS NAMED
+  // LIMIT: one level of import — a helper imported by a helper is not read.
+  const DOOR = 'scratch.mjs';
+  const helpersOf = (src) => [...String(src).matchAll(/^\s*import\s[^;]*?from\s+['"](\.\/[^'"]+\.m?js)['"]/gm)].map((m) => path.posix.normalize(m[1])).filter((h) => h !== DOOR);
+  const readHelperReal = (h) => { try { return fs.readFileSync(path.join(DIR, h), 'utf8'); } catch { return null; } };
+  const helpersSeen = (read) => { const hs = new Set(); for (const n of SUITES.filter((s) => s.tier === 'heavy').map((s) => s.name)) { const src = read(n); if (src != null) for (const h of helpersOf(src)) hs.add(h); } return hs; };
+  const census = (read, readHelper = readHelperReal) => {
+    const now = {};
+    for (const n of SUITES.filter((s) => s.tier === 'heavy').map((s) => s.name)) { const src = read(n); if (src == null) continue; const k = sitesIn(src); if (k) now[n] = k; }
+    for (const h of helpersSeen(read)) { const src = readHelper(h); if (src == null) continue; const k = sitesIn(src); if (k) now[h] = k; }
+    return now;
+  };
   const judge = (now, ledger) => ({ grew: Object.keys(now).filter((n) => now[n] > (ledger[n] || 0)).map((n) => `${n}: ${now[n]} direct site(s), its row ${ledger[n] || 'none'}`), shrank: Object.keys(ledger).filter((n) => (now[n] || 0) < ledger[n]).map((n) => `${n}: ${now[n] || 0} now, its row ${ledger[n]}`) });
   const readReal = (n) => { try { return fs.readFileSync(path.join(DIR, n + '.mjs'), 'utf8'); } catch { return null; } };
   const now = census(readReal), j = judge(now, LEDGER);
   const total = Object.values(now).reduce((a, b) => a + b, 0), owed = Object.values(LEDGER).reduce((a, b) => a + b, 0);
-  console.log(`    (${Object.keys(now).length} heavy suites press by coordinates outside the door — ${total} direct sites; the ledger: ${Object.keys(LEDGER).length} rows, ${owed})`);
+  console.log(`    (${Object.keys(now).length} heavy suites and helper modules press by coordinates outside the door — ${total} direct sites; the ledger: ${Object.keys(LEDGER).length} rows, ${owed}; a helper is read one level deep, its own imports never)`);
   ok(j.grew.length === 0, 'no heavy suite presses by coordinates outside THE still door beyond its ledger row (a new or a grown press goes through stillPresser / realClicker)', j.grew);
   ok(j.shrank.length === 0, 'the ledger is honest — a suite that moved its presses onto the door has its row lowered', j.shrank);
   const rn = readReal('test-refresh-note-chrome') || '';
@@ -181,6 +198,13 @@ console.log('⑤ THE CENSUS — heavy suites that press by coordinates outside T
   const first = Object.keys(LEDGER)[0];
   const converted = judge(census((n) => (n === first ? (readReal(n) || '').replace(/['"]mousePressed['"]/g, "'pressed-by-the-door'").replace(/type:\s*['"]touchStart['"]/g, "type: 'door'") : readReal(n))), LEDGER);
   ok(converted.shrank.length === 1 && verdictOf(converted.shrank[0].startsWith(first + ': 0 now')), `RED CONTROL: a suite converted onto the door with its row unlowered ⇒ named (${first})`, converted.shrank);
+  // 主开发 r11913, the controls both ways: a press planted in a helper a heavy suite imports ⇒ named by the helper's own name; a
+  // module no heavy suite imports (a hand tool under scripts/) is never read, a press in it or not
+  const someHelper = 'gutter-drag.mjs', handTool = 'measure-browser-windows.mjs';
+  const plantedH = judge(census(readReal, (h) => (h === someHelper ? (readHelperReal(h) || '') + "\nawait S('Input.dispatchMouseEvent', { type: 'mousePressed', x: 1, y: 1 });" : readHelperReal(h))), LEDGER);
+  ok(plantedH.grew.length === 1 && verdictOf(plantedH.grew[0].startsWith(`${someHelper}: ${(LEDGER[someHelper] || 0) + 1} direct site`)), `RED CONTROL: a press planted in a helper a heavy suite imports (${someHelper}) ⇒ named by its own name`, plantedH.grew);
+  const notImported = census(readReal, (h) => (h === handTool ? "await S('Input.dispatchMouseEvent', { type: 'mousePressed', x: 1, y: 1 });" : readHelperReal(h)));
+  ok(fs.existsSync(path.join(DIR, handTool)) && !helpersSeen(readReal).has(handTool) && !(handTool in notImported), `CONTROL: a module no heavy suite imports (${handTool}, a hand tool) is not read — a press planted in it is not counted`, Object.keys(notImported).filter((k) => !k.startsWith('test-')));
 }
 
 // ⑥ B-4f03 (lane bl-tests-e): realClicker's MEASURE — the three last copies' needs as options of the one door. The page half is a
