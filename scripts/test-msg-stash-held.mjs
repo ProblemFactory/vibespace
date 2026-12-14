@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
-import { sweepLanding, spellWatch, closingLog } from './lib/park-landing.mjs';   // 主开发 r11068 T5: found by the class census — its two clocks through the one helper
+import { sweepLanding, spellWatch, closingLog, parkSettled } from './lib/park-landing.mjs';   // 主开发 r11068 T5: found by the class census — its two clocks through the one helper
 import { mutantCopies } from './mutant-copy.mjs';
 
 const require = createRequire(import.meta.url);
@@ -302,9 +302,16 @@ console.log('§6 the round wozyl97qk: the stop while held (the truth), the reser
   const pr = placeReads(F); let D = null; try { D = mkD(); } finally { pr.restore(); }
   const r0 = await D.deliverToConversation(CC, 'a notice parked for retry', { fromName: 'Background Work · job', kind: 'notification', spendReason: 'job-notification', retry: { producer: 'test' } });
   session._isStreaming = false;
-  for (let i = 0; i < 45 && D.retryCount(CC) > 0; i++) { now += 60 * 1000; await D.noteTurnEnd(session); }
+  // 主开发 r12049: THE SCENE WAITS ON THE FACT, never on a count of turns. A turn end's attempt counts toward the fall only once its post
+  // and the park's landing settled; under a loaded box one could still be in flight at the next turn end, and the release's 45 turns
+  // (45 minutes, under the park's 60-minute bound) then ended with the entry still parked (the kit's load 54: an empty memory). Now each
+  // turn end is followed by its own settle (the park's landing and its posts, scripts/lib/park-landing.mjs parkSettled), and the clock may run PAST the park's bound (RETRY_MAX_MS): the entry falls by its attempts
+  // or by that bound, whichever the box allows — the scene forms either way, and says which
+  const turnsMax = Math.ceil((D.RETRY_MAX_MS + 30 * 60 * 1000) / (60 * 1000));
+  let turns = 0;
+  for (; turns < turnsMax && D.retryCount(CC) > 0; turns++) { now += 60 * 1000; await D.noteTurnEnd(session); await parkSettled(D, path.join(dir, 'msg-retry.json')); }   // r10825: the park's landing, then its posts settled — through the ONE helper
   const mem = D.stashEntries(CC);
-  ok(r0 && r0.parked === true && D.retryCount(CC) === 0 && mem.some((e) => String(e.text || '').endsWith('a notice parked for retry')) && fs.readFileSync(F, 'utf8') === BYTES, '(a) the bound reached while held: the entry FALLS as at the release — out of the park, into the stash\'s memory (the list untouched)', mem.map((e) => e.text));
+  ok(r0 && r0.parked === true && D.retryCount(CC) === 0 && mem.some((e) => String(e.text || '').endsWith('a notice parked for retry')) && fs.readFileSync(F, 'utf8') === BYTES, `(a) the bound reached while held: the entry FALLS as at the release — out of the park, into the stash's memory (the list untouched) — after ${turns} turn ends of a minute each (the park's bound ${D.RETRY_MAX_MS / 60000} min)`, { mem: mem.map((e) => e.text), parked: D.retryCount(CC), turns });
   // a may-have-landed entry (in flight when the last process stopped) falls to the stash at the first sweep — NEVER posted again
   const dir2 = mk(), F2 = path.join(dir2, 'msg-stash.json'); fs.writeFileSync(F2, BYTES);
   fs.writeFileSync(path.join(dir2, 'msg-retry.json'), JSON.stringify({ [CC]: [{ id: 'rt-landed-1', cid: CC, text: 'a frame that may have landed', fromName: 'Background Work · job', kind: 'notification', spendReason: 'job-notification', producer: 'test', inflight: true, firstAt: now, attempts: [{ at: now, reason: 'posted' }], nextAt: now, retries: 0 }] }));
