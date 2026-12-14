@@ -2760,10 +2760,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function jumpVerdict(cid, level) {
     if (!JUMP_LEVELS.includes(level)) return { ok: false, code: 'bad-jump', why: `a jump's level is one of ${JUMP_LEVELS.join(', ')}` };
     const s = localSessionFor(cid);
-    if (!s) return ownerHostOf(cid) ? { ok: false, code: 'jump-unserved', why: 'it runs on a machine paired to this hub, and a jump does not reach that machine yet — nothing was sent; send it without --jump' } : { ok: true, outcome: 'idle' };
+    // r12158 S2: ONE RULE for a conversation another machine runs, whichever record the hub holds of it — a local record of a far
+    // session (its `host`) or only a machine's claim (ownerHostOf): not served yet (U5 carries a level over that road)
+    if (s ? !!s.host : !!ownerHostOf(cid)) return { ok: false, code: 'jump-unserved', why: 'it runs on a machine paired to this hub, and a jump does not reach that machine yet — nothing was sent; send it without --jump' };
+    if (!s) return { ok: true, outcome: 'idle', stopped: true };   // r12158 S1: not running here nor there — its resume owed: the level never acts
     if (busyOf(cid) !== true) return { ok: true, outcome: 'idle' };
     if (level === 'gap' && capsOf(s.backend).peerDelivery === 'cli-inbox') return { ok: true, outcome: 'into-turn' };
-    return { ok: false, code: 'jump-unserved', why: `its turn is running and its harness cannot take a «${level}» jump yet — nothing was sent; send it without --jump and it waits for that turn's end` };
+    return { ok: false, code: 'jump-unserved', why: `its turn is running and its harness cannot take a «${level}» jump yet — nothing was sent; send it without --jump and it goes the way this conversation takes any message` };
   }
 
   /** One delivery attempt down the ladder. Returns {ok, lane, kind, peerName?,
@@ -2812,7 +2815,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // B-60a0 (主开发 r12131): A JUMP is judged again HERE, at the one door every delivery passes, before the spend gate holds
     // anything (the route judged it before its post; the target's turn may have begun since). Refused: nothing held, nothing
     // charged — the posted message rides the target's next turn, and the sender is told so
-    if (opts.jump != null) { const jv = jumpVerdict(cid, String(opts.jump)); if (!jv.ok) return { ok: false, lane: 'message', kind, refused: 'jump', code: jv.code, reason: jv.why }; }
+    // r12158 M1: HERE the message is already POSTED (it rides the target's next turn) — the door's refusal has its OWN words, never the
+    // route's «nothing was sent; send it without --jump» (an agent that obeyed would send it twice)
+    if (opts.jump != null) { const jv = jumpVerdict(cid, String(opts.jump)); if (!jv.ok) return { ok: false, lane: 'message', kind, refused: 'jump', code: 'jump-door', reason: 'by the time the jump reached it, it could not take that level (its turn had begun, or it runs elsewhere now) — the message is posted and reaches it on its next turn; nothing was billed and the level was not used' }; }
     // THE CEILING (see the header). `spendReason` types the producer for the
     // budget's journal/inbox; jobs pass 'job-notification', agent messaging
     // 'peer-message'. An unknown/absent reason is 'peer-message', the same

@@ -47,9 +47,11 @@ const B = 'bbbbbbbb-2222-4000-8000-000000000002';   // beta — a claude target 
 const C = 'cccccccc-3333-4000-8000-000000000003';   // gamma — an Antigravity target (no input into a running turn)
 const D = 'dddddddd-4444-4000-8000-000000000004';   // delta — reachable, but in no Task Group of alpha's
 const E = 'eeeeeeee-5555-4000-8000-000000000005';   // epsilon — runs on a machine paired to this hub (no local session)
+const F = 'f0f0f0f0-7777-4000-8000-000000000007';   // phi — a far session the hub holds a LOCAL record of (`host`)
+const Z = 'abababab-8888-4000-8000-000000000008';   // zeta — in the roster, its Task Groups unread, running nowhere
 let worlds = 0;
 /** ONE WORLD: the routes, the engine and the ladder — the real modules, or a red copy of one of them */
-function world({ AR = AR0, DELIVER = D0, GE = GE0 } = {}) {
+function world({ AR = AR0, DELIVER = D0, GE = GE0, routeDeliver = (d) => d, engineAs = (e) => e } = {}) {
   const dataDir = path.join(ROOT, 'w' + (++worlds));
   fs.mkdirSync(dataDir, { recursive: true });
   const store = createChannelStore({ dir: path.join(dataDir, 'channels') });
@@ -59,10 +61,13 @@ function world({ AR = AR0, DELIVER = D0, GE = GE0 } = {}) {
     { cid: C, name: 'gamma', groups: ['tg1'], reachability: null },
     { cid: D, name: 'delta', groups: ['tg2'], reachability: 'messageable' },
     { cid: E, name: 'epsilon', groups: ['tg1'], reachability: null },
+    { cid: F, name: 'phi', groups: ['tg1'], reachability: null },      // a FAR session the hub holds a local record of (its `host`)
+    { cid: Z, name: 'zeta', groups: [], reachability: 'messageable' }, // in the roster, its Task Groups not read; runs nowhere: STOPPED
   ];
   const backend = { [A]: 'claude', [B]: 'claude', [C]: 'antigravity', [D]: 'claude' };
   const sessions = new Map();
   for (const r of roster) if (backend[r.cid]) sessions.set('w-' + r.cid.slice(-4), { claudeSessionId: r.cid, name: r.name, mode: 'chat', backend: backend[r.cid], cwd: '/tmp', agentToken: 'vsst_' + r.cid.slice(-4), _isStreaming: false, _turnStateSeen: true });
+  sessions.set('w-far', { claudeSessionId: F, name: 'phi', mode: 'chat', backend: 'claude', cwd: '/tmp', host: 'h-far', _isStreaming: false, _turnStateSeen: true });
   const auths = [], posts = [], parked = [];
   const deliver = DELIVER.create({
     dataDir, activeSessions: sessions, serverSetting: () => undefined,
@@ -75,6 +80,7 @@ function world({ AR = AR0, DELIVER = D0, GE = GE0 } = {}) {
   const spy = Object.assign(Object.create(deliver), { parkOwedWake: (...a) => { parked.push(a[0]); return deliver.parkOwedWake(...a); } });
   let t = Date.UTC(2026, 11, 14, 10, 0, 0);
   const eng = GE.create({ store, deliver: spy, broadcast: () => { }, now: () => (t += 1000), roster: () => roster, groupSetting: () => 'none', log: { info() { }, warn() { }, log() { } } });
+  const engRoute = engineAs(eng);
   const jm = { ready: true, jobByToken: (tok) => (tok === 'jbt_owned' ? { id: 'j1', owner: { conversation: { id: A } } } : null), jobs: new Map() };
   const routes = {};
   const app = { get: (p, h) => { routes['GET ' + p] = h; }, post: (p, h) => { routes['POST ' + p] = h; }, put() { }, delete() { }, use() { } };
@@ -83,8 +89,8 @@ function world({ AR = AR0, DELIVER = D0, GE = GE0 } = {}) {
     tasks: { groupsForSession: () => [], _persistRescueLine: () => '', backlogNudgeFor: () => '', get: () => null },
     sessionStatus: { consumeNotices: () => [], pendingNotices: () => [], get: () => null, rekey() { } }, SessionStatusManager: { renderNotices: () => '' },
     userTodos: {}, sessionStatusKey: (s) => 'claude:' + s.claudeSessionId, serverSetting: () => undefined,
-    integrationEnabled: () => true, scheduleCtxSync() { }, remoteCtxBaseFor: () => null, readUserState: () => ({}), getJobs: () => jm, deliver,
-    getGroups: () => eng,
+    integrationEnabled: () => true, scheduleCtxSync() { }, remoteCtxBaseFor: () => null, readUserState: () => ({}), getJobs: () => jm, deliver: routeDeliver(deliver),
+    getGroups: () => engRoute,
   });
   const call = (p, body, token = 'vsst_' + A.slice(-4)) => new Promise((resolve) => {
     let status = 200;
@@ -128,7 +134,7 @@ const leg2 = async (w) => {
   ok(x.r.status === 200, '(2) RED: without the fence the group post goes out (its level silently dropped)', x);
 }
 // (3) who may: now / kill ask a shared Task Group; gap the wake's reach
-const REACH_FROM = "if (jump !== 'gap' && !ge.sharesGroup(myCid, tgt.cid)) return res.status(403)";
+const REACH_FROM = "if (jump !== 'gap' && !jv.stopped && !ge.sharesGroup(myCid, tgt.cid)) return res.status(403)";
 const leg3 = async (w) => ({ now: await w.send('delta', 'now'), gap: await w.send('delta', 'gap'), job: await w.send('delta', 'kill', 'jbt_owned') });
 {
   const g = await leg3(world());
@@ -159,7 +165,7 @@ const UNSERVED_FROM = "    return { ok: false, code: 'jump-unserved', why:";
 const leg6 = async (w) => { w.busy(B, true); const r = await w.send('beta', 'now'); return { r, posts: w.posts.length, auths: w.auths.length }; };
 {
   const g = await leg6(world());
-  ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && g.posts === 0 && g.auths === 0, '(6) a BUSY claude target at «now» ⇒ 409 jump-unserved — no wrapper serves it yet; nothing posted, nothing authorized', g);
+  ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && g.posts === 0 && g.auths === 0 && /send it without --jump and it goes the way this conversation takes any message/.test(g.r.body.error) && !/waits for that turn's end/.test(g.r.body.error), '(6) a BUSY claude target at «now» ⇒ 409 jump-unserved — no wrapper serves it yet; nothing posted, nothing authorized; its words true for every harness (r12158 S3)', g);
   const x = await leg6(world({ DELIVER: red(LADDER, UNSERVED_FROM, "    return { ok: true, outcome: 'idle' }; return { ok: false, code: 'jump-unserved', why:", 'serves-all') }));
   ok(x.r.status === 200 && x.posts === 1, '(6) RED: a ladder that serves every level sends a «now» as a plain wake into the running turn', x);
 }
@@ -169,13 +175,21 @@ const leg6 = async (w) => { w.busy(B, true); const r = await w.send('beta', 'now
   const r = await w.send('gamma', 'gap');
   ok(r.status === 409 && r.body.code === 'jump-unserved', '(7) a BUSY Antigravity target at «gap» ⇒ jump-unserved (its harness takes no message into a running turn; U3 serves it)', r);
 }
-const PAIRED_FROM = "    if (!s) return ownerHostOf(cid) ? {";
+const PAIRED_FROM = "    if (s ? !!s.host : !!ownerHostOf(cid)) return";
 const leg8 = async (w) => { const r = await w.send('epsilon', 'gap'); return { r, posts: w.posts.length }; };
 {
   const g = await leg8(world());
   ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /a machine paired to this hub, and a jump does not reach that machine yet/.test(g.r.body.error) && g.posts === 0, '(8) a conversation on a machine PAIRED to this hub ⇒ 409 jump-unserved, NOT SERVED YET (r12134: this hub\'s own conversation; U5 carries a level there)', g);
-  const x = await leg8(world({ DELIVER: red(LADDER, PAIRED_FROM, "    if (!s) return false ? {", 'crosses') }));
+  const x = await leg8(world({ DELIVER: red(LADDER, PAIRED_FROM, "    if (false) return", 'crosses') }));
   ok(!(x.r.status === 409 && /paired to this hub/.test(String(x.r.body.error))), '(8) RED: a ladder that never asks where it runs posts the jump toward that machine as a plain wake', x);
+}
+const FAR_FROM = "    if (s ? !!s.host : !!ownerHostOf(cid)) return";
+const leg8b = async (w) => { const r = await w.send('phi', 'gap'); return { r, posts: w.posts.length }; };
+{
+  const g = await leg8b(world());
+  ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /paired to this hub/.test(g.r.body.error) && g.posts === 0, '(8b) ONE RULE for another machine (r12158 S2): a LOCAL record of a far session (its host) is refused the same — not served yet', g);
+  const x = await leg8b(world({ DELIVER: red(LADDER, FAR_FROM, "    if (!s && !!ownerHostOf(cid)) return", 'far-local-passes') }));
+  ok(x.r.status === 200, '(8b) RED: the claim-only rule lets a local record of a far session pass as if local', x);
 }
 // (9) the pace — reserved before the post, handed to its one wake; (10) handed back when no wake was tried
 const PACE_FROM = "      if (typeof mayWake === 'function') {\n        const paceAnswer = mayWake(tgt.cid);";
@@ -209,7 +223,7 @@ const DOOR_FROM = "    if (opts.jump != null) { const jv = jumpVerdict(cid, Stri
 const leg11 = async (w) => { w.busy(B, true); const r = await w.deliver.deliverToConversation(B, 'the report', { kind: 'peer', spendReason: 'peer-message', jump: 'now' }); return { r, auths: w.auths.length, posts: w.posts.length }; };
 {
   const g = await leg11(world());
-  ok(g.r.ok === false && g.r.refused === 'jump' && g.r.code === 'jump-unserved' && g.auths === 0 && g.posts === 0, '(11) a turn that began between the route and the ladder: refused AT THE DOOR, nothing authorized, nothing posted', g);
+  ok(g.r.ok === false && g.r.refused === 'jump' && g.r.code === 'jump-door' && !/nothing was sent/.test(g.r.reason) && g.auths === 0 && g.posts === 0, '(11) a turn that began between the route and the ladder: refused AT THE DOOR with its own code and words (r12158 M1), nothing authorized, nothing delivered', g);
   const x = await leg11(world({ DELIVER: red(LADDER, DOOR_FROM, "    if (false) { const jv = jumpVerdict(cid, String(opts.jump));", 'no-door') }));
   ok(x.r.ok === true && x.posts === 1, '(11) RED: a ladder without its door delivers the «now» as a plain message into the running turn', x);
 }
@@ -252,6 +266,136 @@ const leg17 = async (w) => { await w.send('beta', 'gap'); return w.store.auditTa
   ok(x.length === 1 && x[0].jump === undefined, '(17) RED: an engine without the field writes the wake with no level', x);
 }
 
+console.log('§1b THE FOLLOW (r12158)');
+// (18) M1 — the door's refusal AFTER the post speaks its own words (the target's turn begins between the route's look and the door)
+const DOOR_WORDS_FROM = "code: 'jump-door', reason: 'by the time the jump reached it, it could not take that level (its turn had begun, or it runs elsewhere now) — the message is posted and reaches it on its next turn; nothing was billed and the level was not used' }; }";
+const between = (w) => (d) => Object.assign(Object.create(d), { jumpVerdict: (cid, lv) => { const v = d.jumpVerdict(cid, lv); w.busy(cid, true); return v; } });
+const leg18 = async (mods = {}) => { let w = null; w = world({ ...mods, routeDeliver: (d) => between({ busy: (cid, on) => w.busy(cid, on) })(d) }); const r = await w.send('beta', 'now'); return { r, text: JSON.stringify(r.body), again: await (async () => { w.busy(B, true); return w.send('beta', 'gap'); })() }; };
+let msgOfDoor = null;
+{
+  const g = await leg18();
+  msgOfDoor = g.r.body;
+  ok(g.r.status === 200 && g.r.body.jump && g.r.body.jump.outcome === 'refused' && g.r.body.jump.code === 'jump-door' && !/nothing was sent/.test(g.text) && !/send it (again|without)/.test(g.text) && /is posted and reaches it on its next turn/.test(g.text),
+    '(18) M1: the target\'s turn began between the route and the door — the reply says the message IS posted (its next turn, nothing billed), never «nothing was sent», never «send it again»', g.r.body);
+  ok(g.again.status === 200, '(25d) THE SLOT: the door\'s refusal gave the slot back ONCE — the next jump to it is not paced', g.again);
+  const x = await leg18({ DELIVER: red(LADDER, DOOR_WORDS_FROM, "code: jv.code, reason: jv.why }; }", 'door-route-words') });
+  ok(/nothing was sent/.test(x.text), '(18) RED: this tip\'s door spoke the route\'s «nothing was sent; send it without --jump» for a posted message', x.r.body);
+}
+// (19) M2 — a muted target: its outcome said by its code (the leg reads the PRINTED line below, §4)
+let mutedAnswer = null;
+{
+  const w = world();
+  const first = await w.send('beta', undefined);
+  await w.call('/api/agent/msg/group', { op: 'notify', group: first.body.group.id, notify: 'mute' }, 'vsst_' + B.slice(-4));
+  const r = await w.send('beta', 'gap');
+  mutedAnswer = r.body;
+  ok(r.status === 200 && r.body.jump && r.body.jump.outcome === 'not-woken' && r.body.jump.code === 'mute' && r.body.jump.handed === false, '(19) M2: a MUTED target — not-woken, its code «mute», NOT handed the message', r.body.jump);
+}
+// (20) S1 — a STOPPED target is judged before the Task-Group fence: served as the wake it is (its resume owed), never refused with untrue words
+const ORDER_FROM = "      if (jump !== 'gap' && !jv.stopped && !ge.sharesGroup(myCid, tgt.cid))";
+const leg20 = async (w) => { const a = await w.send('zeta', 'now'); const b = await w.send('zeta', 'gap'); return { a, b }; };
+{
+  const g = await leg20(world());
+  ok(g.a.status === 200 && g.a.body.jump && ['owed', 'refused'].includes(g.a.body.jump.outcome) && g.a.body.jump.outcome !== undefined && !/only a conversation in one of its Task Groups/.test(JSON.stringify(g.a.body)), '(20) S1: «now» to a STOPPED target whose Task Groups the roster has not read — served as the wake it is, never «only a conversation in one of its Task Groups»', g.a.body);
+  ok(g.b.status === 429, '(25c) THE SLOT: a stopped target\'s owed resume KEEPS its slot — the next jump to it is paced', g.b);
+  const x = await leg20(world({ AR: red(ROUTES, ORDER_FROM, "      if (jump !== 'gap' && !ge.sharesGroup(myCid, tgt.cid))", 'fence-first') }));
+  ok(x.a.status === 403, '(20) RED: the fence asked before the stopped case refuses it with untrue words', x.a);
+}
+// (21) S4 as ruled cannot arise: the await's road never wakes a MUTED asker (channel-groups awaitVerdict answers «muted»), so a muted
+// target holding an open await on the sender is woken by nobody — the reply's «not woken» is the truth; read here, no product line
+{
+  const w = world();
+  const ask = await w.call('/api/agent/msg/send', { to: 'alpha', text: 'tell me when it is done', await: true }, 'vsst_' + B.slice(-4));
+  await w.call('/api/agent/msg/group', { op: 'notify', group: ask.body.group && ask.body.group.id, notify: 'mute' }, 'vsst_' + B.slice(-4));
+  const before = w.posts.filter((x) => x.cid === B).length;
+  const r = await w.send('beta', 'gap');
+  ok(r.status === 200 && r.body.jump && r.body.jump.outcome === 'not-woken' && r.body.jump.code === 'mute' && w.posts.filter((x) => x.cid === B).length === before, '(21) a MUTED target holding an open await on this sender: its await does not wake it either — «not woken», and nothing reached it', { jump: r.body.jump, woke: w.posts.filter((x) => x.cid === B).length - before });
+}
+// (22) S6 — the wrapped pacer carries EVERY field of the pacer it wraps
+const PACER_FROM = "pacer(m)), pacer);   // r12158 S6: every field of the pacer it wraps";
+const leg22 = async (mods = {}) => {
+  let seen = null;
+  const w = world({ ...mods, engineAs: (e) => Object.assign(Object.create(e), { pacerFor: (c) => Object.assign(e.pacerFor(c), { probe: 'carried' }), sendToAgent: (o) => { seen = o.mayWake; return e.sendToAgent(o); } }) });
+  await w.send('beta', 'gap');
+  return { probe: seen && seen.probe, refund: !!(seen && typeof seen.refund === 'function') };
+};
+{
+  const g = await leg22();
+  ok(g.probe === 'carried' && g.refund === true, '(22) S6: the pacer handed to the post carries every field of the pacer (a field it may grow, and refund)', g);
+  const x = await leg22({ AR: red(ROUTES, PACER_FROM, "pacer(m)), { refund: pacer.refund });", 'one-field') });
+  ok(x.probe === undefined, '(22) RED: this tip\'s wrapper carried refund alone', x);
+}
+// (23) S7 — a wake that ends before the ladder still answers the jump's outcome with its code
+const GONE_FROM = "    if (!g) return { ok: false, reason: 'group gone', ...(jump ? { jump: { level: jump, outcome: 'refused', code: 'group-gone' } } : {}) };   // r12158 S7";
+{
+  const r = await world().eng.wake('g-0000dead', B, { at: 1, author: { id: A } }, 'mention', null, { jump: 'gap' });
+  ok(!!r.jump && r.jump.outcome === 'refused' && r.jump.code === 'group-gone', '(23) S7: a wake that ends before the ladder (its group gone) answers the jump with its code', r);
+  const W = world({ GE: red(ENGINE, GONE_FROM, "    if (!g) return { ok: false, reason: 'group gone' };", 'no-early-jump') });
+  const x = await W.eng.wake('g-0000dead', B, { at: 1, author: { id: A } }, 'mention', null, { jump: 'gap' });
+  ok(!x.jump, '(23) RED: without it the early end answers no jump at all', x);
+}
+// (25) THE SLOT on every return: an ended target and a throw give nothing away and take nothing
+{
+  const w = world();
+  const ledger = () => JSON.stringify(w.store.pace.live());
+  await w.send('delta', undefined);   // the pair exists: an ended member of it is refused BY NAME before any slot
+  await w.eng.onConversationEnded(D, { why: 'archived' });
+  const l0 = ledger();
+  const ended = await w.send('delta', 'gap');
+  ok(ended.status >= 400 && ledger() === l0, '(25a) THE SLOT: an ENDED target is refused before any slot is reserved — the pace ledger unchanged', { status: ended.status, code: ended.body.code });
+  let threw = false;
+  const t = world({ engineAs: (e) => Object.assign(Object.create(e), { sendToAgent: (o) => { if (!threw) { threw = true; throw new Error('the engine threw'); } return e.sendToAgent(o); } }) });
+  const thrown = await t.send('beta', 'gap');
+  const next = await t.send('beta', 'gap');
+  ok(thrown.status === 500 && next.status === 200, '(25b) THE SLOT: a send that THREW gives its reserved slot back — the next jump to it is not paced', { thrown: thrown.status, next: next.status });
+}
+// (26) a JOB token whose owner shares the target's Task Group may send «now» (the positive control beside (3)'s refusal)
+{
+  const w = world();
+  await w.send('beta', undefined);   // the owner's pair exists (a job never creates one)
+  const r = await w.send('beta', 'now', 'jbt_owned');
+  ok(r.status === 200 && r.body.jump && r.body.jump.level === 'now', '(26) a JOB token whose owner shares the group sends «now» — served as the wake it is (idle)', r.body);
+}
+// (27) «A LEVEL NEVER ARRIVES FROM ELSEWHERE» (r12131 (a)): no caller of the post, the send to an agent or the ladder hands a level but
+// the send route (the engine's own threading and the ladder's door are the road itself)
+const levelCallers = (files) => {
+  const out = [];
+  for (const [rel, text] of Object.entries(files)) {
+    if (rel === 'src/server/groups-engine.js' || rel === 'src/server/conversation-deliver.js') continue;
+    text.split('\n').forEach((l, i) => { if (/(sendToAgent|\.post|deliverToConversation|\bwake)\(/.test(l) && /\bjump\b/.test(l) && !/^\s*(\/\/|\*)/.test(l)) out.push(`${rel}:${i + 1}`); });
+  }
+  return out;
+};
+{
+  const walk = (d) => fs.readdirSync(path.join(REPO, d), { withFileTypes: true }).flatMap((x) => (x.isDirectory() ? walk(path.join(d, x.name)) : x.name.endsWith('.js') ? [path.join(d, x.name)] : []));
+  const files = Object.fromEntries([...walk('src'), 'server.js'].map((f) => [f, SRC(f)]));
+  const got = levelCallers(files);
+  ok(got.length === 1 && got[0].startsWith('src/agent-routes.js:'), '(27) THE CENSUS: one caller hands a level — the send route — and no channel, automation key, linked instance or person\'s post', got);
+  const planted = levelCallers({ ...files, 'src/routes/channels.js': files['src/routes/channels.js'] + "\nawait ge.post({ group: gid, text, jump: 'kill' });\n" });
+  ok(planted.length === 2 && planted.some((x) => x.startsWith('src/routes/channels.js:')), '(27) RED: a person\'s post planted with a level is caught by name', planted);
+}
+// (24) THE DIFFERENTIAL: a send with NO level is the base's, byte for byte (the reply, the audit record, the pace ledger)
+{
+  const BASE = 'ec626eb4582e73f25ce9ee6dcb434bda45555207';
+  const show = (f) => { try { return require('node:child_process').execFileSync('git', ['show', `${BASE}:${f}`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
+  const b = { AR: show(ROUTES), D: show(LADDER), G: show(ENGINE) };
+  if (!b.AR || !b.D || !b.G) console.log(`  - SKIP (24) the differential: the base ${BASE.slice(0, 9)} is not in this clone (a shallow checkout) — its bytes cannot be read here`);
+  else {
+    const scene = async (w) => {
+      const plain = await w.call('/api/agent/msg/send', { to: 'beta', text: 'a plain wake', wake: true });
+      const c = await w.call('/api/agent/msg/group', { op: 'create', name: 'crew', members: ['beta', 'gamma'], quiet: true });
+      const post = await w.call('/api/agent/msg/send', { to: c.body.group && c.body.group.id, text: 'to the crew', wake: true });
+      const norm = (x) => JSON.stringify(x).replace(/g-[0-9a-f]{8}/g, 'G').replace(/"at":\d+/g, '"at":0').replace(/"(retryAt|retryInMs|since|ts)":\d+/g, '"$1":0');   // clock readings: a window's remaining ms differs by the call's own instant
+      const strip = (r) => { const { waiting, ...rest } = r.body || {}; return { status: r.status, body: rest }; };
+      return { reply: norm([strip(plain), strip(post)]), audit: norm(w.store.auditTail({ limit: 200 }).map((a) => { const { groupId, ...rest } = a; return rest; })), pace: norm(w.store.pace.live()).replace(/\d{10,}/g, 'T') };
+    };
+    const tip = await scene(world());
+    const base = await scene(world({ AR: M.load(ROUTES, b.AR, 'base-routes'), DELIVER: M.load(LADDER, b.D, 'base-ladder'), GE: M.load(ENGINE, b.G, 'base-engine') }));
+    const at = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return i >= a.length && a.length === b.length ? null : { tip: a.slice(Math.max(0, i - 80), i + 120), base: b.slice(Math.max(0, i - 80), i + 120) }; };
+    ok(tip.reply === base.reply && tip.audit === base.audit && tip.pace === base.pace, '(24) THE DIFFERENTIAL: a plain wake to an agent and a group post, with no level, are the base\'s — the send\'s answer (its wall-clock waiting words aside), the audit records and the pace ledger equal', { reply: at(tip.reply, base.reply), audit: at(tip.audit, base.audit), pace: at(tip.pace, base.pace) });
+  }
+}
+
 console.log('§4 THE CLI against a stub server');
 const CLI = path.join(REPO, 'data/bin/vibespace-msg');
 let reply = null;
@@ -291,6 +435,17 @@ const CLI_LIST_FROM = "      if (!JUMP_LEVELS.includes(flags.jump)) {";
   reply = { ...reply, woke: [], intoTurn: [], queued: [{ name: 'beta', since: null }], jump: { level: 'now', outcome: 'waits' } };
   const waits = await run(['send', 'beta', 'hello again', '--jump', 'now']);
   ok(/jump \(now\): beta's turn began first — it waits behind that turn/.test(waits.out) && !/delivered/.test(waits.out), '(16) a jump whose target\'s turn began first is said WAITING, its level not used', waits.out);
+  reply = mutedAnswer;
+  const muted = await run(['send', 'beta', 'are you there', '--jump', 'gap']);
+  const mutedLine = (muted.out.split('\n').find((l) => l.includes('jump (')) || '');
+  ok(/beta has muted this conversation and does not read it — no wake was sent/.test(mutedLine) && !/next turn/.test(mutedLine), '(19) M2: the PRINTED line of the muted scene (the route\'s own answer) — «has muted … does not read it», never «on its next turn»', muted.out);
+  const NOTWOKEN_FROM = "  'not-woken': (n, j) => (j.code === 'mute' ? `${n} has muted this conversation and does not read it — no wake was sent` : j.handed ? `${n} was not woken (${j.code}) — it reaches ${n} on its next turn` : `${n} was not woken (${j.code}) — no wake was sent, and it is not handed this message`),";
+  const oldCli = M.write('data/bin/vibespace-msg', editAnchor(SRC('data/bin/vibespace-msg'), NOTWOKEN_FROM, "  'not-woken': (n) => `${n}'s notify mode takes no wake — it reaches ${n} on its next turn`,", 'data/bin/vibespace-msg'), 'cli-old-not-woken');
+  const xm = await run(['send', 'beta', 'are you there?', '--jump', 'gap'], oldCli);
+  ok(/on its next turn/.test(xm.out), '(19) RED: this tip\'s words promised a muted member «its next turn»', xm.out);
+  reply = msgOfDoor;
+  const door = await run(['send', 'beta', 'the door', '--jump', 'now']);
+  ok(/the message IS posted and reaches beta on its next turn; nothing was billed/.test(door.out) && !/nothing was sent/.test(door.out), '(18) M1: the PRINTED line of the door\'s refusal says the message IS posted — never «nothing was sent»', door.out);
 }
 srv.close();
 for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'red copies: ' })) ok(c.pass === true, c.name, c.detail);

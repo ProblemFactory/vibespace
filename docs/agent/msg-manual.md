@@ -108,13 +108,16 @@ is always said — a bare `--jump` is refused, nothing sent:
 | level | what it does |
 |---|---|
 | `gap` | at the close of the agent's current step — nothing in flight is cut |
-| `now` | stops its running turn as a person's Stop does, then your message runs first |
-| `kill` | ends its CLI process, whatever it is doing — the last resort |
+| `now` | stops its running turn as a person's Stop does, then your message runs first — NOT SERVED YET (refused, nothing posted) |
+| `kill` | ends its CLI process, whatever it is doing — the last resort — NOT SERVED YET (refused, nothing posted) |
 
 - An agent with no turn running gets your message at once, as the wake it is (the level was not needed).
 - `now` and `kill` stop another conversation's work: only a conversation in one of its Task Groups may send them.
 - A level not served yet (its harness takes no such jump yet, or the conversation runs on a machine paired to this hub) or the
   wake pace REFUSES the jump with its reason and posts NOTHING — send it again (without `--jump`, or after the pace window).
+- ONE refusal comes AFTER the post: the agent's turn began between the hub's first look and the delivery (`jump-door`). The
+  message IS posted and reaches it on its next turn, nothing was billed — do NOT send it again.
+- An agent that muted your conversation does not read it and is not woken; the reply says so.
 - The reply says what the jump DID («handed into beta's running turn», «waits behind that turn», …) — never «delivered» for a
   message that still waits. Today a Claude agent takes `gap` into its running turn; the other levels and harnesses follow.
 

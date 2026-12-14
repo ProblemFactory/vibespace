@@ -1982,7 +1982,7 @@ console.log('§verify r1 — `later` names only who is handed it; the @ scan kee
   const now = await laterOf(GE, 'v1-later');
   ok(gateOf(now.ok) && gateOf(now.later.includes(C)) && !now.later.includes(B) && !now.handed, 'D3: a plain post\'s answer promises the next turn to the `next-turn` member and NOT to the `mention` member it is never handed', JSON.stringify(now));
   const eSrc = read('src/server/groups-engine.js');
-  const oldE = editAnchor(eSrc, " && reachFor(g, m)(rec)) later.push(", ') later.push(', "src/server/groups-engine.js");   // lane paced-wake-retry r8: the engine reads «reaches» through ONE function
+  const oldE = editAnchor(eSrc, " && reachFor(g, m)(rec);\n        if (jump && m === jumpFor)", ";\n        if (jump && m === jumpFor)", "src/server/groups-engine.js");   // B-60a0 follow (r12158 M2): «reaches» now names `handed`, the line the next-turn list and a jump's outcome both read   // lane paced-wake-retry r8: the engine reads «reaches» through ONE function
   const oldEFile = path.join(ROOT, 'groups-engine-v1-old.js');
   fs.writeFileSync(oldEFile, absReq(oldE, path.join(REPO, 'src/server')));
   const was = await laterOf(require(oldEFile), 'v1-later-old');

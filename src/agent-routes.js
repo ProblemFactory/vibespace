@@ -138,7 +138,7 @@ const taskGroupBrief = (t) => ({ id: t.id, title: taskLine(t.title), archived: !
 const msgSendAnswer = (r) => ({ posted: true, group: { id: r.group.id, name: msgName(r.group.name), pair: !!r.group.pair }, pairCreated: !!r.pairCreated, woke: msgNames(r.woke), refused: msgRefusals(r.refused), nextTurn: msgNames(r.later), ...(r.message && typeof r.message.text === 'string' ? { chars: cliText.chars(r.message.text) } : {}), ...(Number.isInteger(r.scrubbed) && r.scrubbed > 0 ? { scrubbed: r.scrubbed } : {}), ...(Array.isArray(r.masked) && r.masked.length ? { masked: r.masked.slice(0, 8).map((x) => msgName(String(x).slice(0, 60))), ...(r.masked.length > 8 ? { maskedMore: true } : {}) } : {}), queued: (r.queued || []).map((w) => ({ name: msgName(w && w.name), since: w && Number.isFinite(w.since) ? w.since : null })), intoTurn: msgNames((r.woke || []).filter((w) => w && w.intoTurn)), ...(r.jump ? { jump: jumpAnswer(r.jump) } : {}) });   // queued / intoTurn: lane queued-is-not-woke (law 1)
 // B-60a0 (主开发 r12131): the jump's outcome as the ladder answered it — its level, what became of it, and a refusal's code (no name in it)
 const JUMP_OUTCOMES = Object.freeze(['ran', 'into-turn', 'waits', 'owed', 'not-woken', 'refused']);
-const jumpAnswer = (j) => ({ level: String(j.level), outcome: JUMP_OUTCOMES.includes(j.outcome) ? j.outcome : 'refused', ...(j.code ? { code: String(j.code).slice(0, 40) } : {}) });
+const jumpAnswer = (j) => ({ level: String(j.level), outcome: JUMP_OUTCOMES.includes(j.outcome) ? j.outcome : 'refused', ...(j.code ? { code: String(j.code).slice(0, 40) } : {}), ...(typeof j.handed === 'boolean' ? { handed: j.handed } : {}) });
 // lane cli-one-text-arg: chars = the STORED message, counted (code points) — vibespace-msg send / dispatch echo it as sent: N characters
 // lane bl-msg B-3e61: masked = what the secret belt masked in it (the heads as the SENDER wrote them, their own words) — said, never read as a cut
 // B-4f7f: scrubbed = HOW MANY spans the scrub changed (a count, never the words) — on every road a member's message is sent by (send, dispatch)
@@ -2101,10 +2101,11 @@ app.post('/api/agent/msg/send', async (req, res) => {
     let jumpSlot = null;   // B-60a0: the pace slot the route reserved for the jump's one wake (handed back if no wake was tried)
     if (jump !== null) {
       if (tgt.kind === 'group') return res.status(400).json({ error: 'a jump names ONE agent — a group post takes no level; nothing was sent', code: 'jump-group' });
-      // «now» and «kill» stop the work of another conversation: a Task-Group act (the compaction's precedent: sharesGroup), never an opened reach's
-      if (jump !== 'gap' && !ge.sharesGroup(myCid, tgt.cid)) return res.status(403).json({ error: `a «${jump}» jump stops another conversation's work — only a conversation in one of its Task Groups may send it; nothing was sent (a «gap» jump or a plain wake may)`, code: 'jump-reach' });
       const jv = deliver && typeof deliver.jumpVerdict === 'function' ? deliver.jumpVerdict(tgt.cid, jump) : { ok: false, code: 'jump-no-ladder', why: 'this hub has no delivery ladder — nothing was sent' };
       if (!jv.ok) return res.status(409).json({ error: jv.why, code: jv.code });
+      // «now» and «kill» stop the work of another conversation: a Task-Group act (the compaction's precedent: sharesGroup), never an
+      // opened reach's — asked where the level can act; a STOPPED target (r12158 S1: judged first) is served as the wake it is
+      if (jump !== 'gap' && !jv.stopped && !ge.sharesGroup(myCid, tgt.cid)) return res.status(403).json({ error: `a «${jump}» jump stops another conversation's work — only a conversation in one of its Task Groups may send it; nothing was sent (a «gap» jump or a plain wake may)`, code: 'jump-reach' });
       // the pace BEFORE the post (a jump is a wake in every count): the slot reserved here is the one its wake spends — a paced
       // jump is never parked as a plain wake; the sender sends it again when the window ends
       if (typeof mayWake === 'function') {
@@ -2112,7 +2113,7 @@ app.post('/api/agent/msg/send', async (req, res) => {
         if (paceAnswer !== true) return res.status(429).json({ error: `the wake pace (${(paceAnswer && paceAnswer.rule) || 'rate floor'}) — nothing was sent; send the jump again in ${Math.max(1, Math.ceil(((paceAnswer && paceAnswer.retryInMs) || 1000) / 1000))} s`, code: 'jump-paced', retryInMs: (paceAnswer && paceAnswer.retryInMs) || null });
         const pacer = mayWake;
         jumpSlot = { taken: false, refund: () => { try { pacer.refund(tgt.cid, { attempted: false }); } catch { } } };
-        mayWake = Object.assign((m) => (m === tgt.cid && !jumpSlot.taken ? (jumpSlot.taken = true, true) : pacer(m)), { refund: pacer.refund });
+        mayWake = Object.assign((m) => (m === tgt.cid && !jumpSlot.taken ? (jumpSlot.taken = true, true) : pacer(m)), pacer);   // r12158 S6: every field of the pacer it wraps
       }
     }
     let r;

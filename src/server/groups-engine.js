@@ -630,7 +630,7 @@ function create({
    *  stays for the next report (never stashed — it would arrive twice). */
   async function wake(gid, member, rec, why, awaitAt = null, { pressed = null, jump = null } = {}) {
     const g = getGroup(gid);
-    if (!g) return { ok: false, reason: 'group gone' };
+    if (!g) return { ok: false, reason: 'group gone', ...(jump ? { jump: { level: jump, outcome: 'refused', code: 'group-gone' } } : {}) };   // r12158 S7
     const flight = gid + '|' + member;
     wakesInFlight.set(flight, (wakesInFlight.get(flight) || 0) + 1);
     try { return await wakeOnce(g, gid, member, rec, why, awaitAt, { pressed, jump }); } finally {
@@ -720,9 +720,10 @@ function create({
   const reachSig = (g, who) => Object.values(g.awaits || {}).filter((e) => e && e.by === who && Number.isFinite(e.answeredAt) && !Number.isFinite(e.wokeAt)).map((e) => `${e.at}:${e.answeredAt}`).join(',');
   async function wakeOnce(g, gid, member, rec, why, awaitAt = null, { pressed = null, jump = null } = {}) {
     const lead = `${why === 'await' || why === 'both' ? G.awaitLead(awaitAt, why) : WAKE_LEAD[why] || 'You were woken'} — group messages (vibespace-msg):`;
-    let logW; try { logW = readLog(gid); } catch (e) { sayUnreadable(gid, e); return { ok: false, reason: 'the group\'s messages could not be read' }; }   // r7157: no wake from a log not read
+    const early = (code) => (jump ? { jump: { level: jump, outcome: 'refused', code } } : {});   // r12158 S7: a wake that ends before the ladder still answers the jump
+    let logW; try { logW = readLog(gid); } catch (e) { sayUnreadable(gid, e); return { ok: false, reason: 'the group\'s messages could not be read', ...early('log-unread') }; }   // r7157: no wake from a log not read
     const rep = G.reportFor(g, logW, member, { budget: WAKE_BUDGET, lead, also: reachFor(g, member, awaitAt != null ? { from: awaitAt, to: rec.at } : null) });   // an awaited reply reaches the asker whatever its mode, on every road and whatever this wake is about (acceptance r4, P14; r7, P25)
-    if (!rep || rep.fits === false) return { ok: false, reason: rep ? 'the report does not fit a wake' : 'nothing to deliver' };
+    if (!rep || rep.fits === false) return { ok: false, reason: rep ? 'the report does not fit a wake' : 'nothing to deliver', ...early(rep ? 'report-unfit' : 'nothing') };
     let r, wcText = null;   // wcText: the wake card's text — a stopped member's owed wake carries the SAME card (piece 7)
     if (!deliver || typeof deliver.deliverToConversation !== 'function') r = { ok: false, reason: 'no delivery ladder wired' };
     else {
@@ -1073,7 +1074,12 @@ function create({
       const g = getGroup(gid) || g0;
       const v = G.wakeVerdict(g, m, rec);
       const name = displayName(g, m);
-      if (!v.wake) { if (jump && m === jumpFor) jumped = { level: jump, outcome: 'not-woken', code: v.why || null }; if (v.why !== 'mute' && v.why !== 'own-message' && v.why !== 'not-member' && reachFor(g, m)(rec)) later.push({ member: m, name }); continue; }   // verify r1 D3: never promise a `mention` member a next turn it is not handed (B-a354)
+      if (!v.wake) {
+        const handed = v.why !== 'mute' && v.why !== 'own-message' && v.why !== 'not-member' && reachFor(g, m)(rec);
+        if (jump && m === jumpFor) jumped = { level: jump, outcome: 'not-woken', code: v.why || null, handed };   // r12158 M2: said by its code — «next turn» only where it is handed
+        if (handed) later.push({ member: m, name });
+        continue;
+      }   // verify r1 D3: never promise a `mention` member a next turn it is not handed (B-a354)
       const pace = typeof mayWake === 'function' ? mayWake(m) : true;   // reserves the pace slot when it grants
       if (pace !== true && jump && m === jumpFor) {   // B-60a0: the route reserved this slot before its post — a jump is never parked as a plain wake
         jumped = { level: jump, outcome: 'refused', code: 'paced' };
