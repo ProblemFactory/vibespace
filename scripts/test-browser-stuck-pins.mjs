@@ -83,7 +83,8 @@ console.log('⑤ the keeper stamps holdDialogs at both launches (source pin)');
   const ksrc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   // lane one-browser-b1-mirror-fix: B1's attach road (attachStart — the keeper spawns Chrome itself) is a named profile's
   // second launch; it stamps beside its mark on one line — two `= true` stamps, each pinned at its own launch
-  ok((ksrc.match(/rec\.holdDialogs = true;/g) || []).length === 2 && /rec\.mark = p\.id;[^\n]*\n\s*rec\.holdDialogs = true;/.test(ksrc) && /async function attachStart\(p, rec[\s\S]{0,3000}?\n\s*rec\.mark = p\.id; rec\.holdDialogs = true;/.test(ksrc) && /rec\.mark = p\.owner\.id;[\s\S]{0,500}?rec\.holdDialogs = pairsHoldDialogs\(pairs\);/.test(ksrc), 'the stamp sits at EVERY launch beside the mark: a named profile\'s always (the driver road\'s and the attach road\'s); an ephemeral\'s only when its pairs name a config that holds (rung N keeps its launch view — a bare escape command must not restart its daemon, test-browser-live lane P F2)');
+  // (B-ae8c r12135: the bound 3000 → 4000 — the attach road's head grew by its geo line's journal words; the stamp stays its first such line)
+  ok((ksrc.match(/rec\.holdDialogs = true;/g) || []).length === 2 && /rec\.mark = p\.id;[^\n]*\n\s*rec\.holdDialogs = true;/.test(ksrc) && /async function attachStart\(p, rec[\s\S]{0,4000}?\n\s*rec\.mark = p\.id; rec\.holdDialogs = true;/.test(ksrc) && /rec\.mark = p\.owner\.id;[\s\S]{0,500}?rec\.holdDialogs = pairsHoldDialogs\(pairs\);/.test(ksrc), 'the stamp sits at EVERY launch beside the mark: a named profile\'s always (the driver road\'s and the attach road\'s); an ephemeral\'s only when its pairs name a config that holds (rung N keeps its launch view — a bare escape command must not restart its daemon, test-browser-live lane P F2)');
 }
 
 // ═══ ⑥ teaching ═══

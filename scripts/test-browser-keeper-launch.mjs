@@ -424,7 +424,7 @@ ok(recB2.state === 'stopped' && gateOf(/the browser exited/.test(recB2.lastError
       { label: 'socket-dir', code: 'socket_dir_unavailable', words: /planted: the socket directory cannot be used/, plant: () => { ATL.ensureSocketDir = () => ({ ok: false, code: 'socket_dir_unavailable', error: 'planted: the socket directory cannot be used' }); },
         drop: ['if (!so.ok) throw failed(so.code, so.error);', 'if (!so.ok) throw failed(so.code, so.error, {}, { said: true });'] },
       { label: 'spawn', code: 'launch_failed', words: /planted: Chrome could not be started/, plant: () => { ATL.spawnChrome = async () => ({ ok: false, code: 'launch_failed', error: 'planted: Chrome could not be started' }); },
-        drop: ['      sayNotStarted(lr ? lr.code : r.code, lr ? lr.error : r.error);\n', '\n'] },
+        drop: ['      sayNotStarted(lr ? lr.code : r.code, lr ? (lr.tookOver ? \'a lock of a previous name of this machine reached the launch (taken over now)\' : \'the directory was taken while launching\') : r.error);   // B-ae8c (r12135): a refusal by its code, never its sentence\n', '\n'] },   // B-ae8c (r12135): the anchor follows the line (its refusal by its code)
       { label: 'unidentified', code: 'launch_failed', words: /was gone right after its launch/, plant: () => { ATL.spawnChrome = async () => ({ ok: true, pid: deadPid, port: 9, wsPath: '/devtools/browser/planted', child: { kill() { } } }); },
         drop: ["sayNotStarted('launch_failed', unrecordedLaunch(r.pid)); await endDisplay(rec, 'its browser could not be identified');", "await endDisplay(rec, 'its browser could not be identified');"] },
     ];

@@ -130,24 +130,24 @@ console.log('— ④g THE CENSUS OF SAID THINGS (one wording per event, its site
   const srcOf = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
   const count = (f, needle) => srcOf(f).split(needle).length - 1;
   const SAID = [
-    ['the takeover', 'src/server/browser-keeper.js', 'previous name ${v.host} — taken over (', 1],
-    ['the takeover that could not remove', 'src/server/browser-keeper.js', 'previous name ${v.host} but could NOT be removed', 1],
-    ['the ended orphan\'s lock removed', 'src/server/browser-keeper.js', '${v.why} — ${removed.length ? removed.join', 1],
-    ['the ended orphan\'s lock that could not be removed (r3 F1)', 'src/server/browser-keeper.js', '${v.why} but could NOT be removed', 1],
-    ['a lock that is no longer the orphan\'s (r3 F2)', 'src/server/browser-keeper.js', 'after ending its own orphaned browser pid ${endedPid}, ${v.why}', 1],
+    ['the takeover', 'src/server/browser-keeper.js', 'the lock named a previous name of this machine — taken over (', 1],   // B-ae8c (r12110 (6)): the name by its kind
+    ['the takeover that could not remove', 'src/server/browser-keeper.js', 'the lock named a previous name of this machine but could NOT be removed', 1],
+    ['the ended orphan\'s lock removed', 'src/server/browser-keeper.js', '${v.whyJournal || v.why} — ${removed.length ? removed.join', 1],   // B-ae8c: the verdict's journal twin (each host by its kind)
+    ['the ended orphan\'s lock that could not be removed (r3 F1)', 'src/server/browser-keeper.js', '${v.whyJournal || v.why} but could NOT be removed', 1],
+    ['a lock that is no longer the orphan\'s (r3 F2)', 'src/server/browser-keeper.js', 'after ending its own orphaned browser pid ${endedPid}, ${v.whyJournal || v.why}', 1],
     ['the orphan ended before a launch', 'src/server/browser-keeper.js', 'ended its own orphaned browser pid ${v.pid} before launching', 1],
     ['the orphan ended before a heal', 'src/server/browser-keeper.js', 'ended its own orphaned browser pid ${v.pid} before healing', 1],
-    ['the directory taken while launching (r2 F1; the named + the ephemeral start)', 'src/server/browser-keeper.js', 'the directory was taken while launching', 2],
-    ['a previous name\'s lock reached the launch (r3 F3; the named start, its birth death, the ephemeral start)', 'src/server/browser-keeper.js', 'reached the launch (taken over now)', 3],
+    ['the directory taken while launching (r2 F1; the named + the ephemeral start + the attach road\'s post-launch line, B-ae8c r12135)', 'src/server/browser-keeper.js', 'the directory was taken while launching', 3],
+    ['a previous name\'s lock reached the launch (r3 F3; the named start, its birth death, the ephemeral start, the attach road\'s post-launch line — B-ae8c r12135)', 'src/server/browser-keeper.js', 'reached the launch (taken over now)', 4],
     ['the directory held at a birth death', 'src/server/browser-keeper.js', 'the directory is held by somebody else', 1],
     ['the queued wait (r2 F3)', 'src/server/browser-keeper.js', 'a tab bind waits for the one in flight', 1],
     ['detached while queued (r2 F2)', 'src/server/browser-keeper.js', 'detached while waiting to bind a tab', 1],
     ['the rebind: the only tab', 'src/server/browser-keeper.js', "bound to the browser's only tab", 1],
     ['the rebind: a new tab (plain + mediated)', 'src/server/browser-keeper.js', 'a new tab bound', 2],
     ['PURE: the ended orphan\'s lock (the clear\'s why)', 'src/browser-profiles.js', "the ended orphan's lock named this machine's previous name ${host}", 1],
-    ['PURE: not the orphan ended', 'src/browser-profiles.js', 'not the orphan ended (pid ${endedPid})', 1],
-    ['PURE: a lock at a pid alive here is not the ended orphan\'s (r4 census: printed through the leave line, uncounted)', 'src/browser-profiles.js', "that pid is alive here — not the ended orphan's lock", 1],
-    ['PURE: a previous-name lock at an unreadable live pid (r4 census: printed through the refusal, uncounted — pre-r3)', 'src/browser-profiles.js', 'whose command line cannot be read (another user\'s process?) — not provably free', 1],
+    ['PURE: not the orphan ended', 'src/browser-profiles.js', 'not the orphan ended (pid ${endedPid})', 2],   // B-ae8c: the why and its journal twin
+    ['PURE: a lock at a pid alive here is not the ended orphan\'s (r4 census: printed through the leave line, uncounted)', 'src/browser-profiles.js', "that pid is alive here — not the ended orphan's lock", 2],
+    ['PURE: a previous-name lock at an unreadable live pid (r4 census: printed through the refusal, uncounted — pre-r3)', 'src/browser-profiles.js', 'whose command line cannot be read (another user\'s process?) — not provably free', 2],
     ['r5 (S37): a directory\'s lineage forgotten — the directory is gone', 'src/server/browser-keeper.js', 'forgotten — the directory is gone', 1],
     ['r5 (S36): a directory\'s lineage KEPT through a read error (a flapping PVC)', 'src/server/browser-keeper.js', 'kept — the directory cannot be read right now', 1],
     ['r5 (S34): the bound\'s evictions said', 'src/server/browser-keeper.js', 'forgotten at the ${B.DIR_HOSTS_MAX} bound (the oldest remembered)', 1],
@@ -174,6 +174,48 @@ console.log('— ④k verify r9 (⑤): the lineage ledger has no product reader'
     { let names = []; try { names = execFileSync('git', ['-C', REPO, 'grep', '-l', 'browser-lineage-journal', '--', 'src', 'data/bin', 'server.js'], { encoding: 'utf8' }).trim().split('\n').filter(Boolean); } catch (e) { names = ['(git grep failed: ' + (e && e.message) + ')']; }
       const ledgerParse = /JSON\.parse\([^;\n]*(LINEAGE_LEDGER|lineage-journal)/.test(ksrc8);
       ok(names.length === 1 && names[0] === 'src/server/browser-keeper.js' && !ledgerParse, `④k verify r9 (⑤): the lineage ledger is named by exactly ONE product file (the keeper: append + whole-line rotation) and parsed by none — ${names.join(', ')}`); }
+}
+
+console.log('B-ae8c (主开发 r12136 (1)): a keeper throw whose message carries the profile\'s label carries a CODE (source pin, acorn)');
+{
+  // the keeper's journal prints a caught error BY ITS CODE where it has one, else its message as the error gives it (an error with no
+  // code is the tree's own fault, its message the only trace): safe only while every throw whose message can open with the profile's
+  // label (a name a person gave) carries a code — this pin keeps it true, over every ThrowStatement of the file
+  const acorn = require('acorn');
+  const KSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+  const CODED = new Set(['namedError', 'failed', 'refused', 'refuse', 'tqUnread', 'unread']);   // the keeper's code-carrying constructors (their definitions: the next leg)
+  const emptyArg = (a) => !a || (a.type === 'Literal' && (a.value === '' || a.value == null)) || (a.type === 'Identifier' && a.name === 'undefined') || (a.type === 'TemplateLiteral' && a.expressions.length === 0 && a.quasis.every((q) => q.value.cooked === ''));
+  const coded = (n) => {
+    if (!n) return false;
+    if (n.type === 'AwaitExpression') return coded(n.argument);
+    if (n.type === 'ConditionalExpression') return coded(n.consequent) && coded(n.alternate);
+    if (n.type !== 'CallExpression') return false;
+    if (n.callee.type === 'Identifier' && CODED.has(n.callee.name)) return !emptyArg(n.arguments[0]);
+    if (n.callee.type === 'MemberExpression' && n.callee.object.name === 'Object' && n.callee.property.name === 'assign') return n.arguments.slice(1).some((o) => o.type === 'ObjectExpression' && o.properties.some((pp) => pp.key && (pp.key.name === 'code' || pp.key.value === 'code') && !emptyArg(pp.value)));
+    return false;
+  };
+  const uncodedLabelThrows = (src) => {
+    const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'script', allowHashBang: true, allowReturnOutsideFunction: true });
+    const out = [];
+    const walk = (n) => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach(walk); return; }
+      if (n.type === 'ThrowStatement' && n.argument) { const t = src.slice(n.argument.start, n.argument.end); if (/\blabel\b/.test(t) && !coded(n.argument)) out.push(t.slice(0, 140)); }
+      for (const k of Object.keys(n)) if (k !== 'type' && n[k] && typeof n[k] === 'object') walk(n[k]);
+    };
+    walk(ast); return out;
+  };
+  const got = uncodedLabelThrows(KSRC);
+  ok(got.length === 0, `B-ae8c (r12136 (1)): every throw of src/server/browser-keeper.js whose message carries the profile's label carries a CODE (${got.length} without one)`, got);
+  const defs = ['refuse', 'tqUnread', 'unread', 'failed', 'refused'].map((nm) => [nm, [...KSRC.matchAll(new RegExp(`const ${nm} = (?:async )?\\([^)]*\\) => (?:\\{[^\\n]*?)?(?:namedError|failed)\\(`, 'g'))].length]);
+  ok(defs.every(([, c]) => c >= 1), `…and each code-carrying helper the pin trusts is built over namedError / failed (${defs.map(([nm, c]) => nm + ' ×' + c).join(', ')})`, defs);
+  // RED (a copy, never src/): a throw carrying the label with NO code, and a coded constructor handed an EMPTY code — each named
+  const ANCHOR = '    const rv = removeVerdict(id);';
+  ok(KSRC.split(ANCHOR).length === 2, 'RED setup: the anchor the plants go after is in the keeper once');
+  const noCode = KSRC.replace(ANCHOR, ANCHOR + "\n    if (p.label === '\\u0000planted') throw new Error(`\"${p.label}\" planted, with no code`);");
+  ok(noCode !== KSRC && uncodedLabelThrows(noCode).length === 1, 'RED: a planted throw that carries the label and NO code is named by the pin');
+  const emptyCode = KSRC.replace(ANCHOR, ANCHOR + "\n    if (p.label === '\\u0000planted') throw namedError('', `\"${p.label}\" planted, an empty code`);");
+  ok(emptyCode !== KSRC && uncodedLabelThrows(emptyCode).length === 1, 'RED: a planted coded constructor handed an EMPTY code is named by the pin');
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

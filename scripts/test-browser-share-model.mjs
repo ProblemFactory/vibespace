@@ -1342,7 +1342,7 @@ console.log('— ④ lane profile-lock-roll: a lock under this machine\'s PREVIO
     rec = kL._reg().browsers[roll.id];
     const said = lines.slice(n0).find((l) => /taken over/.test(l)) || '';
     ok(gateOf(a2) && gateOf(a2.browser) && a2.browser.state === 'ready' && logOf('launches.log').length === L1 + 1 && singletons(roll.dir).length === 0, '④b THE ROLL: a lock naming a hostname this keeper launched on is taken over — the three Singleton symlinks removed, the browser launched, never profile_locked', { state: a2 && a2.browser && a2.browser.state, left: singletons(roll.dir) });
-    ok(gateOf(/previous name pod-old/.test(said)) && gateOf(/SingletonLock, SingletonSocket, SingletonCookie removed/.test(said)) && !/; this machine is /.test(said), '④b …said in the journal: the old name and what was removed — this machine by its kind, never its own name (row B-ae8c, 主开发 r12107 (b): the record\'s lineage below carries the name)', said);
+    ok(gateOf(/the lock named a previous name of this machine — taken over/.test(said)) && gateOf(/SingletonLock, SingletonSocket, SingletonCookie removed/.test(said)) && !said.includes('pod-old') && !/; this machine is /.test(said), '④b …said in the journal: the old name BY ITS KIND (the record\'s lineage below carries pod-old) and what was removed — this machine by its kind, never its own name (row B-ae8c, 主开发 r12107 (b): the record\'s lineage below carries the name)', said);
     ok(rec.host === HOST && rec.hosts.join() === 'pod-old,' + HOST, '④b …the record carries the lineage (pod-old, then this machine)', rec.hosts);
     const pr = kL.profile(roll.id);
     ok(gateOf(pr.renamedFrom) && pr.renamedFrom.host === 'pod-old' && gateOf(B.renamedFromFact(pr, clock)) && B.renamedFromFact(pr, clock).host === 'pod-old' && kL.list().profiles.find((x) => x.id === roll.id).renamedFrom.host === 'pod-old' && gateOf(kL.list().machine) && kL.list().machine.host === HOST, '④b …the profile says "renamed from pod-old" (the digest carries it, the machine\'s own name beside it)', pr.renamedFrom);
@@ -1360,7 +1360,11 @@ console.log('— ④ lane profile-lock-roll: a lock under this machine\'s PREVIO
     // above it): ENDED, nothing taken over, the launch goes on; a user's Chrome would be refused by name (the PURE row).
     {
       rec = kL._reg().browsers[roll.id]; rec.host = 'pod-old'; rec.hosts = ['pod-old'];
-      const hp = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)', '--', `--user-data-dir=${roll.dir}`, `--vibespace-keeper=${roll.id}`], { stdio: 'ignore' });
+      // the hub-mark law (row B-456e, the holder's door): «ours» is THIS hub's own id on the holder's command line beside the mark —
+      // the mark alone proves nothing (its twin below): the plant carries this keeper's own id, as every browser it launches does
+      const hubL = kL.hubMark();
+      ok(gateOf(hubL) && gateOf(['mine', 'new', 'copy'].includes(hubL.kind)) && verdictOf(B.hubMarkArg(hubL.id) !== null), '④b the keeper believes its own hub id (the switch an «ours» plant carries)', hubL);
+      const hp = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)', '--', `--user-data-dir=${roll.dir}`, `--vibespace-keeper=${roll.id}`, `--vibespace-hub=${hubL.id}`], { stdio: 'ignore' });
       spawned.add(hp);
       await sleep(200);
       plant(roll.dir, 'pod-old', hp.pid);
@@ -1371,6 +1375,23 @@ console.log('— ④ lane profile-lock-roll: a lock under this machine\'s PREVIO
       ok(!e3 && !holderAlive && !said3.some((l) => /taken over/.test(l)) && gateOf(said3.some((l) => /ended its own orphaned browser pid \d+ before launching/.test(l))) && logOf('launches.log').length === L3 + 1, '④b THE LIVE HOLDER UNDER A PREVIOUS NAME: a process alive here naming the directory is judged by its own facts — our orphan is ENDED (never "taken over" under it), then the launch goes on', { e: e3 && e3.message, holderAlive, said: said3.filter((l) => /taken over|ended|NOT launched/.test(l)) });
       try { process.kill(hp.pid, 'SIGKILL'); } catch { }
       await kL.stop(roll.id, { why: 'user' });
+      for (const n of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) { try { fs.unlinkSync(path.join(roll.dir, n)); } catch { } }
+    }
+    // ITS TWIN (主开发 r12107 (d)): the SAME holder with the launch mark ALONE (no hub id) — not proven this hub's: KEPT, refused by
+    // name (the person's End offered on its row), nothing removed, nothing launched; the journal names the refusal by its code
+    {
+      rec = kL._reg().browsers[roll.id]; rec.host = 'pod-old'; rec.hosts = ['pod-old'];
+      const hq = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)', '--', `--user-data-dir=${roll.dir}`, `--vibespace-keeper=${roll.id}`], { stdio: 'ignore' });
+      spawned.add(hq);
+      await sleep(200);
+      plant(roll.dir, 'pod-old', hq.pid);
+      const L4 = logOf('launches.log').length, n4 = lines.length;
+      const e4 = await threw(() => kL.attach({ profileId: roll.id, browserKey: KA, sessionId: 'sess-1' }));
+      const aliveQ = (() => { try { process.kill(hq.pid, 0); return true; } catch { return false; } })();
+      const said4 = lines.slice(n4);
+      ok(gateOf(e4) && e4.code === 'profile_locked' && gateOf(/cannot prove it started/.test(e4.message)) && aliveQ && singletons(roll.dir).length === 3 && logOf('launches.log').length === L4 && gateOf(said4.some((l) => /NOT launched — profile_locked/.test(l))) && !said4.some((l) => /ended its own orphaned|taken over/.test(l)), '④b TWIN: the same live holder with the launch mark ALONE (no hub id) is not proven this hub\'s — kept, refused by name, nothing removed, nothing launched; the journal names the refusal by its code', { e: e4 && e4.code, alive: aliveQ, left: singletons(roll.dir).length, said: said4.slice(-2) });
+      try { hq.kill('SIGKILL'); } catch { }   // by the handle this suite holds (r11859), never by its number
+      try { await kL.stop(roll.id, { why: 'user' }); } catch { }
       for (const n of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) { try { fs.unlinkSync(path.join(roll.dir, n)); } catch { } }
     }
     // verify r1 (F5) THE LOCK THAT CANNOT BE REMOVED: the directory is not writable (a volume re-attached read-only after a
@@ -1735,7 +1756,7 @@ console.log('— ④e verify r2 T1: the lock verdict as ONE closed table (pid ×
   const kE = mkKeeper(K, { dataDir: DATA_E, log: klogE });
   const mkProf = async (label) => { const p = kE.createProfile({ label }); await kE.attach({ profileId: p.id, browserKey: KA, sessionId: 'sess-1' }); await kE.stop(p.id, { why: 'user' }); const r = kE._reg().browsers[p.id]; r.host = PREV; r.hosts = [PREV]; return p; };
   const leg = async (label, host, args, { err = null, launched = 1, left = 0, mark = null, ended = false } = {}) => {
-    const p = await mkProf(label); const pr = liveP(args.map((a) => a.replace('<dir>', p.dir).replace('<mark>', p.id))); await sleep(120); plantE(p.dir, host, pr.pid);
+    const p = await mkProf(label); const pr = liveP(args.map((a) => a.replace('<dir>', p.dir).replace('<mark>', p.id).replace('<hub>', kE.hubMark().id))); await sleep(120); plantE(p.dir, host, pr.pid);   // <hub>: this keeper's own id (the hub-mark law: «ours» is the mark WITH it)
     const L0 = logOf('launches.log').length, l0 = linesE.length;
     const e = await threw(() => kE.attach({ profileId: p.id, browserKey: KB, sessionId: 'sess-2' })); await sleep(150);
     const got = { err: e ? e.code : null, launched: logOf('launches.log').length - L0, left: singletonsE(p.dir).length, holderAlive: isAlive(pr.pid), said: linesE.slice(l0).filter((x) => /taken over|NOT launched|ended its own/.test(x)).map((x) => x.slice(0, 120)) };
@@ -1747,8 +1768,10 @@ console.log('— ④e verify r2 T1: the lock verdict as ONE closed table (pid ×
   await leg('a Chrome on ANOTHER directory under the previous name — the roll', PREV, ['--user-data-dir=/h/elsewhere']);
   await leg('a HUMAN\'s Chrome on this directory under the previous name — refused by name, left running', PREV, ['--user-data-dir=<dir>'], { err: 'profile_locked', launched: 0, left: 3 });
   // verify r2 (F4): reproduced here — the ended orphan's lock stayed under the previous name (3 left) and the launch went into it
-  await leg('OUR mark on this directory under the previous name — ours, ended, its stale lock removed, launched (never a takeover)', PREV, ['--user-data-dir=<dir>', '--vibespace-keeper=<mark>'], { ended: true });
-  ok(verdictOf(linesE.some((l) => /the ended orphan's lock named this machine's previous name pod-old/.test(l) && /SingletonLock, SingletonSocket, SingletonCookie removed/.test(l))), '④e …said in the journal: the ended orphan\'s previous-name lock removed (the three names)');
+  await leg('OUR mark on this directory under the previous name — ours, ended, its stale lock removed, launched (never a takeover)', PREV, ['--user-data-dir=<dir>', '--vibespace-keeper=<mark>', '--vibespace-hub=<hub>'], { ended: true });
+  // ITS TWIN (主开发 r12107 (d)): the mark ALONE (no hub id) proves nothing — kept, refused by name, nothing removed, nothing launched
+  await leg('TWIN: OUR mark ALONE (no hub id) on this directory under the previous name — not proven this hub\'s: kept, refused by name', PREV, ['--user-data-dir=<dir>', '--vibespace-keeper=<mark>'], { err: 'profile_locked', launched: 0, left: 3 });
+  ok(verdictOf(linesE.some((l) => /the ended orphan's lock named a previous name of this machine/.test(l) && /SingletonLock, SingletonSocket, SingletonCookie removed/.test(l))), '④e …said in the journal: the ended orphan\'s previous-name lock removed (the three names)');
   { // the recorded pid at ANOTHER starttime (a reused pid of the recorded browser), no mark ⇒ refused, left running
     const p = await mkProf('recorded pid reused'); const pr = liveP([`--user-data-dir=${p.dir}`]); await sleep(120); plantE(p.dir, HOST, pr.pid);
     kE._reg().browsers[p.id].browser = { pid: pr.pid, starttime: 1, dir: p.dir }; const L0 = logOf('launches.log').length;
@@ -1773,7 +1796,7 @@ console.log('— ④e verify r2 T1: the lock verdict as ONE closed table (pid ×
     const kC = mkKeeper(M.load('src/server/browser-keeper.js', noClear, 'no-ended-orphan-lock-clear'), { dataDir: DATA_C, log: klogE });
     const pC = kC.createProfile({ label: 'Ctl' }); await kC.attach({ profileId: pC.id, browserKey: KA, sessionId: 'sess-1' }); await kC.stop(pC.id, { why: 'user' });
     const rC = kC._reg().browsers[pC.id]; rC.host = PREV; rC.hosts = [PREV];
-    const prC = liveP([`--user-data-dir=${pC.dir}`, `--vibespace-keeper=${pC.id}`]); await sleep(120); plantE(pC.dir, PREV, prC.pid);
+    const prC = liveP([`--user-data-dir=${pC.dir}`, `--vibespace-keeper=${pC.id}`, `--vibespace-hub=${kC.hubMark().id}`]); await sleep(120); plantE(pC.dir, PREV, prC.pid);   // ours: the mark with this keeper's own id
     const eC = await threw(() => kC.attach({ profileId: pC.id, browserKey: KB, sessionId: 'sess-2' })); await sleep(150);
     ok(!eC && !isAlive(prC.pid) && singletonsE(pC.dir).length === 3, '④e CONTROL: a keeper that leaves the ended orphan\'s previous-name lock launches into a directory Chromium will refuse (the three names still there) — the ④e "ours, ended" leg catches it', { err: eC && eC.code, left: singletonsE(pC.dir).length });
     try { await kC.stop(pC.id, { why: 'user' }); } catch { /* none */ } kC.shutdown();
@@ -1868,15 +1891,15 @@ console.log('— ④g verify r3: the ONE ordered lock verdict (+ the swap contro
   const unplant = (dir) => { for (const n of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) { try { fs.unlinkSync(path.join(dir, n)); } catch { } } };
   /** our marked orphan (a live process naming the directory with our mark); on SIGTERM it runs `onTerm` (a writer between the end and the clear) then exits */
   const relink = (dir, target) => `const fs=require('fs');const p=${JSON.stringify(dir)}+'/SingletonLock';try{fs.unlinkSync(p)}catch(e){};fs.symlinkSync(${JSON.stringify(target)},p);`;
-  const holderG = (dir, mark, onTerm = '') => { const c = spawn(process.execPath, ['-e', `process.on('SIGTERM', () => { try { ${onTerm} } catch (e) { } process.exit(0); }); setTimeout(() => {}, 600000);`, '--', `--user-data-dir=${dir}`, `--vibespace-keeper=${mark}`], { stdio: 'ignore' }); procsG.push(c); return c; };
+  const holderG = (dir, mark, onTerm = '', hub = null) => { const c = spawn(process.execPath, ['-e', `process.on('SIGTERM', () => { try { ${onTerm} } catch (e) { } process.exit(0); }); setTimeout(() => {}, 600000);`, '--', `--user-data-dir=${dir}`, `--vibespace-keeper=${mark}`, ...(hub ? [`--vibespace-hub=${hub}`] : [])], { stdio: 'ignore' }); procsG.push(c); return c; };   // hub: this keeper's own id — «ours» (row B-456e's holder door); null = the mark ALONE (the twin)
   const mkProfG = async (kk, label) => { const p = kk.createProfile({ label }); await kk.attach({ profileId: p.id, browserKey: KA, sessionId: 'sess-1' }); await kk.stop(p.id, { why: 'user' }); const r = kk._reg().browsers[p.id]; r.host = PREV; r.hosts = [PREV]; return p; };
   const saidG = (from, re) => linesG.slice(from).filter((l) => re.test(l));
   const isRoot = !!(process.getuid && process.getuid() === 0);
   // ── F1: a clear that FAILS (EACCES) is refused by name — the start site (the heal site: the wiring pin above) ──
-  const runF1 = async (Kmod, tag) => {
+  const runF1 = async (Kmod, tag, { alone = false } = {}) => {
     const dd = path.join(ROOT, 'data-g-f1-' + tag); fs.mkdirSync(dd, { recursive: true });
     const kk = mkKeeper(Kmod, { dataDir: dd, log: klogG });
-    const p = await mkProfG(kk, 'F1 ' + tag); const h = holderG(p.dir, p.id); await sleep(120); plantG(p.dir, PREV, h.pid); fs.chmodSync(p.dir, 0o500);
+    const p = await mkProfG(kk, 'F1 ' + tag); const h = holderG(p.dir, p.id, '', alone ? null : kk.hubMark().id); await sleep(120); plantG(p.dir, PREV, h.pid); fs.chmodSync(p.dir, 0o500);
     const L0 = logOf('launches.log').length, l0 = linesG.length;
     const e = await threw(() => kk.attach({ profileId: p.id, browserKey: KB, sessionId: 'sess-2' }));
     const r = { err: e ? e.code : null, msg: e ? e.message : '', launched: logOf('launches.log').length - L0, left: singletonsG(p.dir).length, ended: !isAliveG(h.pid), said: saidG(l0, /could NOT be removed|nothing removed/).map((x) => x.slice(0, 160)) };
@@ -1890,23 +1913,28 @@ console.log('— ④g verify r3: the ONE ordered lock verdict (+ the swap contro
     const noPost = editAnchor(ksrcG, "    if (left.includes('SingletonLock')) {\n      const f = (removed.failed || []).find((x) => x.name === 'SingletonLock');\n      const refusal = B.profileLockedRefusal({ label: p.label, dir, verdict: { kind: 'ended-unremovable'", "    if (false && left.includes('SingletonLock')) { /* CONTROL: no post-check after the ended orphan's clear */\n      const f = (removed.failed || []).find((x) => x.name === 'SingletonLock');\n      const refusal = B.profileLockedRefusal({ label: p.label, dir, verdict: { kind: 'ended-unremovable'", "src/server/browser-keeper.js");
     ok(noPost !== ksrcG, '④g F1 control setup: the post-check is where the control cuts');
     const c = await runF1(M.load('src/server/browser-keeper.js', noPost, 'no-postcheck-ended-clear'), 'control');
+    // ITS TWIN (主开发 r12107 (d)): the mark ALONE — not proven this hub's: refused by name BEFORE any end or clear (never the errno), the holder left
+    const rt1 = await runF1(K, 'twin', { alone: true });
+    ok(rt1.err === 'profile_locked' && gateOf(/cannot prove it started/.test(rt1.msg)) && !/EACCES/.test(rt1.msg) && rt1.launched === 0 && rt1.left === 3 && !rt1.ended, '④g F1 TWIN: the same scene with the launch mark ALONE (no hub id) — not proven this hub\'s: refused by name, never ended, nothing cleared, nothing launched', rt1);
     // (the fake binary dies on the read-only directory — its own SingletonLock.fake — and the post-launch judgement (F3) then names
     // the lock; the copy's own tell: the clear said "nothing removed", never refused by its own name before the launch)
     ok(gateOf(c.said.some((x) => /the ended orphan's lock .*nothing removed/.test(x))) && !c.said.some((x) => /the ended orphan's lock .*could NOT be removed/.test(x)) && !/its own browser, ended now/.test(c.msg) && c.left === 3, '④g F1 CONTROL: a keeper that does not post-check the ended orphan\'s clear says "nothing removed" and goes on to the launch (the reproduced shape) — the F1 leg catches it', c);
   }
   // ── F2: the clear is keyed on the ORPHAN'S pid — a lock rewritten between the end and the clear is left, never called ours ──
-  const runF2 = async (Bmod, tag) => {
-    const dd = path.join(ROOT, 'data-g-f2-' + tag); fs.mkdirSync(dd, { recursive: true });
+  const runF2 = async (Bmod, tag, { alone = false } = {}) => {
+    const dd = path.join(ROOT, 'data-g-f2-' + tag + (alone ? '-alone' : '')); fs.mkdirSync(dd, { recursive: true });
     const Kx = tag === 'product' ? K : M.load('src/server/browser-keeper.js', editAnchor(ksrcG, "require('../browser-profiles.js')", `require(${JSON.stringify(Bmod.__file)})`, "src/server/browser-keeper.js"), 'keeper-over-' + tag);
     const kk = mkKeeper(Kx, { dataDir: dd, log: klogG });
-    const p = await mkProfG(kk, 'F2 ' + tag); const dead = await deadPidG(); const h = holderG(p.dir, p.id, relink(p.dir, `${STRANGER}-${dead}`)); await sleep(120); plantG(p.dir, PREV, h.pid);
+    const p = await mkProfG(kk, 'F2 ' + tag); const dead = await deadPidG(); const h = holderG(p.dir, p.id, relink(p.dir, `${STRANGER}-${dead}`), alone ? null : kk.hubMark().id); await sleep(120); plantG(p.dir, PREV, h.pid);
     const l0 = linesG.length;
     const e = await threw(() => kk.attach({ profileId: p.id, browserKey: KB, sessionId: 'sess-2' }));
-    const r = { err: e ? e.code : null, left: singletonsG(p.dir).length, lock: (() => { try { return fs.readlinkSync(path.join(p.dir, 'SingletonLock')); } catch { return null; } })(), leftSaid: saidG(l0, /not the orphan ended/).length, lied: saidG(l0, /previous name stranger/).length };
+    const r = { err: e ? e.code : null, msg: e ? e.message : '', alive: isAliveG(h.pid), left: singletonsG(p.dir).length, lock: (() => { try { return fs.readlinkSync(path.join(p.dir, 'SingletonLock')); } catch { return null; } })(), leftSaid: saidG(l0, /not the orphan ended/).length, lied: saidG(l0, /the ended orphan's lock named a previous name of this machine/).length };
     unplant(p.dir); try { await kk.stop(p.id, { why: 'user' }); } catch { } kk.shutdown();
     return r;
   };
   const r2 = await runF2(B, 'product');
+  { const t2 = await runF2(B, 'product', { alone: true });   // ITS TWIN: the mark ALONE — never signalled (so nothing rewrites the lock), refused by name
+    ok(t2.err === 'profile_locked' && gateOf(/cannot prove it started/.test(t2.msg)) && t2.alive && t2.left === 3 && gateOf(/^pod-old-/.test(String(t2.lock))) && t2.leftSaid === 0 && t2.lied === 0, '④g F2 TWIN: the same scene with the launch mark ALONE — not proven this hub\'s: never signalled, the lock untouched, refused by name', t2); }
   ok(r2.left === 3 && r2.lock === `${STRANGER}-${r2.lock ? r2.lock.split('-').pop() : ''}` && r2.leftSaid === 1 && r2.lied === 0, '④g F2 a lock rewritten to a STRANGER\'s between the end and the clear is LEFT (not the orphan\'s pid), said so, never called "this machine\'s previous name"', r2);
   {
     const bsrcG = fs.readFileSync(path.join(REPO, 'src/browser-profiles.js'), 'utf8');
@@ -1949,7 +1977,7 @@ console.log('— ④g verify r3: the ONE ordered lock verdict (+ the swap contro
     ok(swapped !== ksrcG && verdictOf(swapped.includes('const c = c0;')), '④g T1 swap-control setup: the clear and the end are where the control swaps');
     const dd = path.join(ROOT, 'data-g-swap'); fs.mkdirSync(dd, { recursive: true });
     const kk = mkKeeper(M.load('src/server/browser-keeper.js', swapped, 'clear-before-end'), { dataDir: dd, log: klogG });
-    const p = await mkProfG(kk, 'Swap'); const h = holderG(p.dir, p.id); await sleep(120); plantG(p.dir, PREV, h.pid);
+    const p = await mkProfG(kk, 'Swap'); const h = holderG(p.dir, p.id, '', kk.hubMark().id); await sleep(120); plantG(p.dir, PREV, h.pid);
     const e = await threw(() => kk.attach({ profileId: p.id, browserKey: KB, sessionId: 'sess-2' }));
     ok(!e && !isAliveG(h.pid) && singletonsG(p.dir).length === 3, '④g T1 SWAP CONTROL: a keeper that clears BEFORE it ends sees the orphan alive, clears nothing, and launches into the previous-name lock (3 symlinks left: the ④e shape) — the order is load-bearing', { e: e && e.message, left: singletonsG(p.dir).length });
     unplant(p.dir); try { await kk.stop(p.id, { why: 'user' }); } catch { } kk.shutdown();
@@ -1970,14 +1998,22 @@ console.log('— ④g verify r3: the ONE ordered lock verdict (+ the swap contro
     const stopE = async () => { try { await kE.stop(eph.profileId, { why: 'user' }); } catch { } };
     const lineage = () => { const r = kE._reg().browsers[eph.profileId]; r.host = PREV; r.hosts = [PREV]; };
     await stopE(); lineage(); plantG(dir, PREV, await deadPidG()); { const l0 = linesG.length; const e = await threw(() => ensure());
-      ok(!e && singletonsG(dir).length === 0 && saidG(l0, /previous name pod-old — taken over/).length === 1, '④g ephemeral (a): the roll\'s lock is taken over, said once', { e: e && e.message, left: singletonsG(dir).length }); }
+      ok(!e && singletonsG(dir).length === 0 && saidG(l0, /a previous name of this machine — taken over/).length === 1, '④g ephemeral (a): the roll\'s lock is taken over, said once', { e: e && e.message, left: singletonsG(dir).length }); }
     await stopE(); plantG(dir, STRANGER, await deadPidG()); { const e = await threw(() => ensure());
       ok(gateOf(e) && e.code === 'profile_locked' && gateOf(/stranger/.test(e.message)) && singletonsG(dir).length === 3, '④g ephemeral (b): a foreign name stays refused by name', e && `${e.code}: ${e.message.slice(0, 160)}`); unplant(dir); }
-    { const h = holderG(dir, KG); await sleep(120); plantG(dir, PREV, h.pid); const l0 = linesG.length; const e = await threw(() => ensure());
-      ok(!e && !isAliveG(h.pid) && singletonsG(dir).length === 0 && saidG(l0, /the ended orphan's lock named this machine's previous name pod-old/).length === 1, '④g ephemeral (c): our orphan (the conversation\'s mark) ended, its previous-name lock removed, said once, launched', { e: e && e.message, left: singletonsG(dir).length }); }
-    { await stopE(); const h = holderG(dir, KG); await sleep(120); plantG(dir, PREV, h.pid); fs.chmodSync(dir, 0o500); const L0 = logOf('launches.log').length;
+    { const h = holderG(dir, KG, '', kE.hubMark().id); await sleep(120); plantG(dir, PREV, h.pid); const l0 = linesG.length; const e = await threw(() => ensure());
+      ok(!e && !isAliveG(h.pid) && singletonsG(dir).length === 0 && saidG(l0, /the ended orphan's lock named a previous name of this machine/).length === 1, '④g ephemeral (c): our orphan (the conversation\'s mark) ended, its previous-name lock removed, said once, launched', { e: e && e.message, left: singletonsG(dir).length }); }
+    { await stopE(); const h = holderG(dir, KG, '', kE.hubMark().id); await sleep(120); plantG(dir, PREV, h.pid); fs.chmodSync(dir, 0o500); const L0 = logOf('launches.log').length;
       const e = await threw(() => ensure()); fs.chmodSync(dir, 0o700);
       ok(gateOf(e) && e.code === 'profile_locked' && gateOf(/EACCES/.test(e.message)) && logOf('launches.log').length === L0 && singletonsG(dir).length === 3, '④g ephemeral (d): a clear that fails (EACCES) is refused by name with the errno (r3 F1 on this row)', e ? `${e.code}: ${e.message.slice(0, 160)}` : 'launched'); unplant(dir); }
+    // THE TWINS of (c) and (d) (主开发 r12107 (d)): the conversation's mark ALONE (no hub id) — not proven this hub's: kept, refused by
+    // name (never ended, never cleared, never the errno), nothing launched; the holder left for the person's End
+    for (const [tw, ro] of [['(c)', false], ['(d)', true]]) {
+      await stopE(); const h = holderG(dir, KG); await sleep(120); plantG(dir, PREV, h.pid); if (ro) fs.chmodSync(dir, 0o500); const L0 = logOf('launches.log').length;
+      const e = await threw(() => ensure()); if (ro) fs.chmodSync(dir, 0o700);
+      ok(gateOf(e) && e.code === 'profile_locked' && gateOf(/cannot prove it started/.test(e.message)) && !/EACCES/.test(e.message) && isAliveG(h.pid) && logOf('launches.log').length === L0 && singletonsG(dir).length === 3, `④g ephemeral ${tw} TWIN: the conversation's mark ALONE (no hub id) — not proven this hub's: refused by name, never ended, nothing cleared, nothing launched`, e ? `${e.code}: ${e.message.slice(0, 160)}` : 'launched');
+      try { h.kill('SIGKILL'); } catch { } unplant(dir);
+    }
     // F5 (verify r3): a REFUSED start on this row kept neither the lineage nor the mark on its new record — after a restart the
     // previous name was gone (its lock refused as FOREIGN) and the pre-mark adoption re-opened (a hand-launched CLI Chrome on the
     // kept directory would be ended as "our orphan"). (d) above was a refusal: the record must still carry both.
@@ -2037,7 +2073,7 @@ console.log('— ④h verify r4: the third judgement — userW\'s scenarios thro
   const singletonsH = (dir) => ['SingletonLock', 'SingletonSocket', 'SingletonCookie'].filter((n) => { try { fs.lstatSync(path.join(dir, n)); return true; } catch { return false; } });
   const unplantH = (dir) => { for (const n of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) { try { fs.unlinkSync(path.join(dir, n)); } catch { } } };
   const relinkH = (dir, target) => `const fs=require('fs');const p=${JSON.stringify(dir)}+'/SingletonLock';try{fs.unlinkSync(p)}catch(e){};fs.symlinkSync(${JSON.stringify(target)},p);`;
-  const holderH = (dir, mark, onTerm = '') => { const c = spawn(process.execPath, ['-e', `process.on('SIGTERM', () => { try { ${onTerm} } catch (e) { } process.exit(0); }); setTimeout(() => {}, 600000);`, '--', `--user-data-dir=${dir}`, ...(mark ? [`--vibespace-keeper=${mark}`] : [])], { stdio: 'ignore' }); procsH.push(c); return c; };
+  const holderH = (dir, mark, onTerm = '', hub = null) => { const c = spawn(process.execPath, ['-e', `process.on('SIGTERM', () => { try { ${onTerm} } catch (e) { } process.exit(0); }); setTimeout(() => {}, 600000);`, '--', `--user-data-dir=${dir}`, ...(mark ? [`--vibespace-keeper=${mark}`] : []), ...(hub ? [`--vibespace-hub=${hub}`] : [])], { stdio: 'ignore' }); procsH.push(c); return c; };   // hub: this keeper's own id — «ours» by the holder's door (row B-456e)
   const sleeperH = () => { const c = spawn('sleep', ['600'], { stdio: 'ignore' }); procsH.push(c); return c; };
   const linesH = []; const klogH = { log: (...a) => linesH.push(a.join(' ')), warn: (...a) => linesH.push('WARN ' + a.join(' ')), error() { } };
   const sleepH = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -2065,7 +2101,7 @@ console.log('— ④h verify r4: the third judgement — userW\'s scenarios thro
   // ── the named row (jarvis-work) ──
   const k = mkKeeper(K, { dataDir: DH, log: klogH });
   { const p = await mkProfH(k, 'S1'); plantH(p.dir, PREV, await deadPidH());
-    judge('S1', 'W1 the roll: a previous-name lock at a dead pid, the lineage knows the name ⇒ taken over', { err: null, launched: 1, left: 0, state: 'ready', renamedFrom: PREV, journal: /previous name pod-old — taken over \(SingletonLock, SingletonSocket, SingletonCookie removed/ }, await actH(k, p, attachH(k, p))); await stopH(k, p); }
+    judge('S1', 'W1 the roll: a previous-name lock at a dead pid, the lineage knows the name ⇒ taken over', { err: null, launched: 1, left: 0, state: 'ready', renamedFrom: PREV, journal: /a previous name of this machine — taken over \(SingletonLock, SingletonSocket, SingletonCookie removed/ }, await actH(k, p, attachH(k, p))); await stopH(k, p); }
   { const p = await mkProfH(k, 'S2'); noLineageH(k, p); const d = await deadPidH(); plantH(p.dir, PREV, d);
     judge('S2', 'W1 pre-lane shape (no lineage anywhere) ⇒ refused by name: the two hostnames and the one command', { err: 'profile_locked', msg: new RegExp(`locked under another machine's name \\(pod-old, pid ${d} there\\).*this machine is ${HOSTh}.*rm -f '${p.dir}/SingletonLock'`), launched: 0, left: 3, state: 'failed', renamedFrom: null, journal: /NOT launched — .*another machine's name \(pod-old/ }, await actH(k, p, attachH(k, p)));
     judge('S3', 'W1 the second command 12 s later: the same refusal, the lock untouched', { err: 'profile_locked', msg: /another machine's name \(pod-old/, launched: 0, left: 3 }, await actH(k, p, attachH(k, p)));
@@ -2074,11 +2110,13 @@ console.log('— ④h verify r4: the third judgement — userW\'s scenarios thro
     plantH(p.dir, PREV, await deadPidH()); fs.unlinkSync(path.join(p.dir, 'SingletonLock'));
     judge('S5', 'W1 a partial hand-fix (SingletonLock alone) ⇒ launched (no lock = free), the two others left to Chromium', { err: null, launched: 1, left: 2, state: 'ready' }, await actH(k, p, attachH(k, p))); unplantH(p.dir); await stopH(k, p); }
   { const p = await mkProfH(k, 'S6'); const sp = sleeperH(); await sleepH(60); plantH(p.dir, PREV, sp.pid);
-    judge('S6', '17:22Z: a previous-name lock at a REUSED pid (alive, not a Chrome on the dir), the lineage knows the name ⇒ taken over, the process left alone', { err: null, launched: 1, left: 0, state: 'ready', renamedFrom: PREV, holderAlive: true, journal: /previous name pod-old — taken over/ }, await actH(k, p, attachH(k, p), () => ({ holderAlive: aliveH(sp.pid) }))); await stopH(k, p);
+    judge('S6', '17:22Z: a previous-name lock at a REUSED pid (alive, not a Chrome on the dir), the lineage knows the name ⇒ taken over, the process left alone', { err: null, launched: 1, left: 0, state: 'ready', renamedFrom: PREV, holderAlive: true, journal: /a previous name of this machine — taken over/ }, await actH(k, p, attachH(k, p), () => ({ holderAlive: aliveH(sp.pid) }))); await stopH(k, p);
     const p7 = await mkProfH(k, 'S7'); noLineageH(k, p7); const sp2 = sleeperH(); await sleepH(60); plantH(p7.dir, PREV, sp2.pid);
     judge('S7', '17:22Z shape without a lineage ⇒ refused by name, the reused process left alone', { err: 'profile_locked', msg: /another machine's name \(pod-old.*rm -f '/, launched: 0, left: 3, state: 'failed', holderAlive: true }, await actH(k, p7, attachH(k, p7), () => ({ holderAlive: aliveH(sp2.pid) }))); unplantH(p7.dir); }
-  { const p = await mkProfH(k, 'S9'); const h = holderH(p.dir, p.id); await sleepH(120); plantH(p.dir, PREV, h.pid);
-    judge('S9', 'r1 F1: our own live orphan under the previous name ⇒ ended by its own facts, its lock cleared, launched', { err: null, launched: 1, left: 0, state: 'ready', holderAlive: false, renamedFrom: null, journal: /ended its own orphaned browser pid \d+ before launching[\s\S]*the ended orphan's lock named this machine's previous name pod-old — SingletonLock, SingletonSocket, SingletonCookie removed/ }, await actH(k, p, attachH(k, p), () => ({ holderAlive: aliveH(h.pid) }))); await stopH(k, p); }
+  { const p = await mkProfH(k, 'S9'); const h = holderH(p.dir, p.id, '', k.hubMark().id); await sleepH(120); plantH(p.dir, PREV, h.pid);
+    judge('S9', 'r1 F1: our own live orphan under the previous name ⇒ ended by its own facts, its lock cleared, launched', { err: null, launched: 1, left: 0, state: 'ready', holderAlive: false, renamedFrom: null, journal: /ended its own orphaned browser pid \d+ before launching[\s\S]*the ended orphan's lock named a previous name of this machine — SingletonLock, SingletonSocket, SingletonCookie removed/ }, await actH(k, p, attachH(k, p), () => ({ holderAlive: aliveH(h.pid) }))); await stopH(k, p); }
+  { const p = await mkProfH(k, 'S9t'); const h = holderH(p.dir, p.id); await sleepH(120); plantH(p.dir, PREV, h.pid);   // ITS TWIN (主开发 r12107 (d)): the mark ALONE
+    judge('S9t', 'the hub-mark law: the same live orphan with its launch mark ALONE (no hub id) ⇒ not proven this hub\'s: kept, refused by name, nothing cleared, nothing launched', { err: 'profile_locked', msg: /cannot prove it started/, launched: 0, left: 3, holderAlive: true, journal: /NOT launched — profile_locked/ }, await actH(k, p, attachH(k, p), () => ({ holderAlive: aliveH(h.pid) }))); try { h.kill('SIGKILL'); } catch { } unplantH(p.dir); await stopH(k, p); }
   { const p = await mkProfH(k, 'S10'); const h = holderH(p.dir, null); await sleepH(120); plantH(p.dir, PREV, h.pid);
     judge('S10', 'r1 F1: a user\'s live Chrome under the previous name ⇒ "it may be your own browser", left running', { err: 'profile_locked', msg: /open in a browser VibeSpace did not start \(pid \d+\) — it may be your own browser/, launched: 0, left: 3, state: 'failed', holderAlive: true }, await actH(k, p, attachH(k, p), () => ({ holderAlive: aliveH(h.pid) }))); try { h.kill('SIGKILL'); } catch { } unplantH(p.dir); }
   { const p = await mkProfH(k, 'S11'); const h = holderH(p.dir, 'bp-deadbeef'); await sleepH(120); plantH(p.dir, PREV, h.pid);
@@ -2086,16 +2124,18 @@ console.log('— ④h verify r4: the third judgement — userW\'s scenarios thro
   if (!isRoot) {
     { const p = await mkProfH(k, 'S12'); plantH(p.dir, PREV, await deadPidH()); fs.chmodSync(p.dir, 0o500);
       judge('S12', 'r1 F5: the takeover cannot remove the lock (EACCES) ⇒ refused with the errno + the one command, no launch', { err: 'profile_locked', msg: /locked under this machine's previous name \(pod-old, pid \d+ there\) and VibeSpace could not remove the lock \(EACCES\) — remove it yourself: rm -f '/, launched: 0, left: 3, state: 'failed', journal: /could NOT be removed \(EACCES\) — NOT launched/ }, await actH(k, p, attachH(k, p))); fs.chmodSync(p.dir, 0o700); unplantH(p.dir); }
-    { const p = await mkProfH(k, 'S13'); const h = holderH(p.dir, p.id); await sleepH(120); plantH(p.dir, PREV, h.pid); fs.chmodSync(p.dir, 0o500);
+    { const p = await mkProfH(k, 'S13'); const h = holderH(p.dir, p.id, '', k.hubMark().id); await sleepH(120); plantH(p.dir, PREV, h.pid); fs.chmodSync(p.dir, 0o500);
       judge('S13', 'r3 F1: our orphan ended, its previous-name lock cannot be removed (EACCES) ⇒ refused by name, no launch', { err: 'profile_locked', msg: /still locked under this machine's previous name \(pod-old, pid \d+ there — its own browser, ended now\) and VibeSpace could not remove the lock \(EACCES\)/, launched: 0, left: 3, holderAlive: false, journal: /but could NOT be removed \(EACCES\) — NOT launched/ }, await actH(k, p, attachH(k, p), () => ({ holderAlive: aliveH(h.pid) }))); fs.chmodSync(p.dir, 0o700); unplantH(p.dir); }
+    { const p = await mkProfH(k, 'S13t'); const h = holderH(p.dir, p.id); await sleepH(120); plantH(p.dir, PREV, h.pid); fs.chmodSync(p.dir, 0o500);   // ITS TWIN: the mark ALONE
+      judge('S13t', 'the hub-mark law: the same orphan, its folder read-only, with its launch mark ALONE ⇒ not proven this hub\'s: refused by name BEFORE any end or clear (never the errno), nothing launched', { err: 'profile_locked', msg: /cannot prove it started/, launched: 0, left: 3, holderAlive: true, journal: /NOT launched — profile_locked/ }, await actH(k, p, attachH(k, p), () => ({ holderAlive: aliveH(h.pid) }))); fs.chmodSync(p.dir, 0o700); try { h.kill('SIGKILL'); } catch { } unplantH(p.dir); }
   }
   { const p = await mkProfH(k, 'S14'); const d = await deadPidH(); const h = holderH(p.dir, p.id, relinkH(p.dir, `${STRANGER}-${d}`)); await sleepH(120); plantH(p.dir, PREV, h.pid);
-    judge('S14', 'r3 F2: a lock rewritten to a stranger\'s between the end and the clear ⇒ left, said, never called "previous name stranger"', { holderAlive: false, left: 3, lock: `${STRANGER}-${d}`, journal: /not the orphan ended \(pid \d+\) — left alone/, lied: ['not', /previous name stranger/] }, await actH(k, p, attachH(k, p), () => ({ holderAlive: aliveH(h.pid), lock: (() => { try { return fs.readlinkSync(path.join(p.dir, 'SingletonLock')); } catch { return null; } })(), lied: linesH.slice(-12).join('\n') }))); unplantH(p.dir); await stopH(k, p); }
+    judge('S14', 'r3 F2: a lock rewritten to a stranger\'s between the end and the clear ⇒ left, said, never called "previous name stranger"', { holderAlive: false, left: 3, lock: `${STRANGER}-${d}`, journal: /not the orphan ended \(pid \d+\) — left alone/, lied: ['not', /the ended orphan's lock named a previous name of this machine/] }, await actH(k, p, attachH(k, p), () => ({ holderAlive: aliveH(h.pid), lock: (() => { try { return fs.readlinkSync(path.join(p.dir, 'SingletonLock')); } catch { return null; } })(), lied: linesH.slice(-12).join('\n') }))); unplantH(p.dir); await stopH(k, p); }
   { const p = await mkProfH(k, 'S28'); const lv = sleeperH(); await sleepH(60); const h = holderH(p.dir, p.id, relinkH(p.dir, `${PREV}-${lv.pid}`)); await sleepH(120); plantH(p.dir, PREV, h.pid);
     judge('S28', 'T2 ②: the lock rewritten to pod-old at a LIVE pid between the end and the clear ⇒ left ("that pid is alive here"), never cleared on the orphan\'s word', { holderAlive: false, left: 3, lock: `${PREV}-${lv.pid}`, journal: /that pid is alive here — not the ended orphan's lock/ }, await actH(k, p, attachH(k, p), () => ({ holderAlive: aliveH(h.pid), lock: (() => { try { return fs.readlinkSync(path.join(p.dir, 'SingletonLock')); } catch { return null; } })() }))); unplantH(p.dir); await stopH(k, p); }
   // ── what reaches the launch (a stub launch that fails) — each on its own keeper ──
   const runS15 = async (Kmod, tag) => { const { rt, cfg } = armedRuntime(); const kk = mkKeeper(Kmod, { dataDir: path.join(DH, 's15-' + tag), runtime: rt, log: klogH }); const p = await mkProfH(kk, 'S15 ' + tag); cfg.armed = 1; cfg.during = async (o) => { plantH(o.dir, PREV, await deadPidH()); }; const got = await actH(kk, p, attachH(kk, p)); const next = await actH(kk, p, attachH(kk, p)); await stopH(kk, p); kk.shutdown(); return { ...got, nextErr: next.err, nextLaunched: next.launched }; };
-  judge('S15', 'r3 F3: a previous-name lock reached the launch ⇒ the FIRST answer names it + takes it over; the next command launches', { err: 'profile_locked', msg: /was locked under this machine's previous name \(pod-old, pid \d+ there\) when the browser was launched and the launch failed on it — VibeSpace took the lock over now; run the command again/, launched: 0, left: 0, renamedFrom: PREV, journal: /NOT started — a lock of this machine's previous name pod-old reached the launch \(taken over now\)/, nextErr: null, nextLaunched: 1 }, await runS15(K, 'product'));
+  judge('S15', 'r3 F3: a previous-name lock reached the launch ⇒ the FIRST answer names it + takes it over; the next command launches', { err: 'profile_locked', msg: /was locked under this machine's previous name \(pod-old, pid \d+ there\) when the browser was launched and the launch failed on it — VibeSpace took the lock over now; run the command again/, launched: 0, left: 0, renamedFrom: PREV, journal: /NOT started — a lock of a previous name of this machine reached the launch \(taken over now\)/, nextErr: null, nextLaunched: 1 }, await runS15(K, 'product'));
   { const { rt, cfg } = armedRuntime(); const kk = mkKeeper(K, { dataDir: path.join(DH, 's16'), runtime: rt, log: klogH }); const p = await mkProfH(kk, 'S16'); let hp = null; cfg.armed = 1; cfg.stderr = 'Chrome exited early (exit code: 21)'; cfg.during = async (o) => { hp = holderH(o.dir, null); await sleepH(120); plantH(o.dir, HOSTh, hp.pid); };
     judge('S16', 'r2 F1: a user\'s Chrome took the directory while launching ⇒ "your own browser" at the FIRST answer, left running', { err: 'profile_locked', msg: /it may be your own browser/, launched: 0, left: 3, holderAlive: true, journal: /NOT started — the directory was taken while launching/ }, await actH(kk, p, attachH(kk, p), () => ({ holderAlive: !!(hp && aliveH(hp.pid)) }))); try { hp.kill('SIGKILL'); } catch { } unplantH(p.dir); kk.shutdown(); }
   { const { rt, cfg } = armedRuntime(); const kk = mkKeeper(K, { dataDir: path.join(DH, 's17'), runtime: rt, log: klogH }); const p = await mkProfH(kk, 'S17'); cfg.armed = 1; cfg.stderr = 'Xvfb: cannot open display :99'; cfg.during = async (o) => { plantH(o.dir, HOSTh, await deadPidH()); };
@@ -2104,7 +2144,7 @@ console.log('— ④h verify r4: the third judgement — userW\'s scenarios thro
     judge('S18', 'a foreign lock reached the launch ⇒ refused by name at the first answer, the lock kept', { err: 'profile_locked', msg: /locked under another machine's name \(stranger, pid \d+ there\)/, launched: 0, left: 3, renamedFrom: null, journal: /NOT started — the directory was taken while launching/ }, await actH(kk, p, attachH(kk, p))); unplantH(p.dir); kk.shutdown(); }
   // S8 (T2 ①): a LIVE marked browser of ours under the previous name is there when the launch fails ⇒ its own facts first (step ① before ⑤): never a takeover
   const runS8 = async (Kmod, tag) => { const { rt, cfg } = armedRuntime(); const kk = mkKeeper(Kmod, { dataDir: path.join(DH, 's8-' + tag), runtime: rt, log: klogH }); const p = await mkProfH(kk, 'S8 ' + tag); let hp = null; cfg.armed = 1; cfg.during = async (o) => { hp = holderH(o.dir, p.id); await sleepH(120); plantH(o.dir, PREV, hp.pid); }; const got = await actH(kk, p, attachH(kk, p), () => ({ holderAlive: !!(hp && aliveH(hp.pid)) })); const next = await actH(kk, p, attachH(kk, p), () => ({ holderAlive: !!(hp && aliveH(hp.pid)) })); try { hp.kill('SIGKILL'); } catch { } unplantH(p.dir); await stopH(kk, p); kk.shutdown(); return { ...got, nextErr: next.err, nextLaunched: next.launched, nextHolderAlive: next.holderAlive, nextJournal: next.journal }; };
-  judge('S8', 'T2 ①: our LIVE marked browser under the previous name at a failed launch ⇒ no takeover (judged by its own facts first), the holder left, the lock kept; the next command ends it and launches', { err: 'launch_failed', msg: /the browser did not start/, launched: 0, left: 3, holderAlive: true, renamedFrom: null, journal: ['not', /taken over/], nextErr: null, nextLaunched: 1, nextHolderAlive: false, nextJournal: /ended its own orphaned browser pid \d+ before launching[\s\S]*ended orphan's lock named this machine's previous name pod-old/ }, await runS8(K, 'product'));
+  judge('S8', 'T2 ①: our LIVE marked browser under the previous name at a failed launch ⇒ no takeover (judged by its own facts first), the holder left, the lock kept; the next command ends it and launches', { err: 'launch_failed', msg: /the browser did not start/, launched: 0, left: 3, holderAlive: true, renamedFrom: null, journal: ['not', /taken over/], nextErr: null, nextLaunched: 1, nextHolderAlive: false, nextJournal: /ended its own orphaned browser pid \d+ before launching[\s\S]*ended orphan's lock named a previous name of this machine/ }, await runS8(K, 'product'));
   // ── the EPHEMERAL row (D-Payments on its kept directory) + THE r4 FINDING (S26b) ──
   const runEph = async (Kmod, tag) => {
     const DATA_H = path.join(ROOT, 'data-h-eph-' + tag); fs.mkdirSync(DATA_H, { recursive: true });
@@ -2139,10 +2179,10 @@ console.log('— ④h verify r4: the third judgement — userW\'s scenarios thro
   };
   if (!isRoot) {
     const e = await runEph(K, 'product');
-    judge('S24', 'D-Payments after the roll (its record kept its lineage) ⇒ taken over, launched on the kept directory', { err: null, launched: 1, recDir: true, left: 0, journal: /previous name pod-old — taken over/ }, e.S24);
+    judge('S24', 'D-Payments after the roll (its record kept its lineage) ⇒ taken over, launched on the kept directory', { err: null, launched: 1, recDir: true, left: 0, journal: /a previous name of this machine — taken over/ }, e.S24);
     judge('S25', 'D-Payments: a foreign name on its kept directory ⇒ refused by name, nothing launched', { err: 'profile_locked', msg: /another machine's name \(stranger/, launched: 0, left: 3 }, e.S25);
-    judge('S26a', 'r4 ④ the RETIRED record, first life after the roll: boot retires the ephemeral record (nothing live); a resume is still taken over (the file\'s writer = the old pod)', { recGone: true, bootSaid: /no live session carries bk-0000c007 — stopping it and removing the record/, err: null, launched: 1, left: 0, journal: /previous name pod-old — taken over/ }, e.S26a);
-    judge('S26b', 'r4 ④ THE FINDING: one restart later (an Update while the conversation was not running) the kept directory\'s previous-name lock is STILL taken over — the lineage outlives the record (the directory remembers)', { err: null, launched: 1, left: 0, journal: /previous name pod-old — taken over/ }, e.S26b);
+    judge('S26a', 'r4 ④ the RETIRED record, first life after the roll: boot retires the ephemeral record (nothing live); a resume is still taken over (the file\'s writer = the old pod)', { recGone: true, bootSaid: /no live session carries bk-0000c007 — stopping it and removing the record/, err: null, launched: 1, left: 0, journal: /a previous name of this machine — taken over/ }, e.S26a);
+    judge('S26b', 'r4 ④ THE FINDING: one restart later (an Update while the conversation was not running) the kept directory\'s previous-name lock is STILL taken over — the lineage outlives the record (the directory remembers)', { err: null, launched: 1, left: 0, journal: /a previous name of this machine — taken over/ }, e.S26b);
     judge('S27', 'Forget after the roll: the kept directory moved aside with its lock ⇒ the next start is on a fresh directory, nothing about a lock', { forgot: 'ok', movedAside: true, err: null, launched: 1, left: 0, journal: ['not', /previous name|another machine|NOT launched/] }, e.S27);
   }
   const dis = TABLE.filter((r) => !r.agree);
@@ -2306,13 +2346,13 @@ console.log('— ④i verify r5: the fourth judgement — the directory lineage:
   judge('S37', 'the directory gone at load (ENOENT) ⇒ pruned AND said', { pruned: true, said: /forgotten — the directory is gone/ }, e.S37);
   judge('S34', `the bound reached (${B.DIR_HOSTS_MAX + 1} directories): the OLDEST remembered is evicted (the live one's — its own record still knows), the eviction SAID with its path; the first retired one still remembered`, { firstHadIt: true, size: B.DIR_HOSTS_MAX, liveEvicted: true, dir0Kept: true, liveStillLaunches: null, said: new RegExp(`forgotten at the ${B.DIR_HOSTS_MAX} bound \\(the oldest remembered\\): `) }, bnd.S34);
   judge('S35', `a ${B.DIR_HOSTS_MAX + 2}-entry file at load: the bound keeps the ${B.DIR_HOSTS_MAX} NEWEST by at, never the last by insertion order`, { size: B.DIR_HOSTS_MAX, newestKept: true, oldestDropped: true }, bnd.S35);
-  judge('S42', 'ONE directory, two spellings (launched through the symlinked home, read under the real one after the personalization): remembered under its IDENTITY ⇒ taken over', { sameInode: true, rememberedUnder: 'REAL', err: null, launched: 1, left: 0, journal: /previous name pod-old — taken over/ }, sp.S42);
+  judge('S42', 'ONE directory, two spellings (launched through the symlinked home, read under the real one after the personalization): remembered under its IDENTITY ⇒ taken over', { sameInode: true, rememberedUnder: 'REAL', err: null, launched: 1, left: 0, journal: /a previous name of this machine — taken over/ }, sp.S42);
   judge('S42b', 'an r4-era file keyed by the symlink spelling: re-keyed at load to the real path (said), persisted ⇒ the resume one Update later taken over', { rekeyed: true, said: /is remembered under its real path/, err: null, launched: 1, left: 0 }, sp.S42b);
 
   const r6 = await runR6(K, 'product'); const pr = pureRows(B);
   judge('S43p', 'PURE: the witness is the directory\'s MARKER — an entry with a token: the directory with none and the SAME inode (ext4 reuse) ⇒ none; the same token with ANOTHER inode (a restore) ⇒ answered; a stranger\'s token ⇒ none; the token under another path (moved / a mount) ⇒ answered; an r5-era entry keeps the inode rule; a remember under a new spelling leaves ONE entry', { reuse: [], restore: [PREV], stranger: [], moved: [PREV], r5era: [PREV], r5eraOther: [], oneEntry: [path.join(IROOT, 'pure-d') + '.aside'] }, pr);
   if (r6.S43) { judge('S43', 'KEEPER on a filesystem whose probe reused an inode: a forgotten directory removed, a stranger\'s (same old pod) put at its path ⇒ refused by name (the marker is absent; whether THIS mkdir reused the inode is printed, never pinned — the PURE row pins the rule)', { err: 'profile_locked', launched: 0, left: 3 }, r6.S43); console.log(`  (④i S43 keeper leg ran: the stranger's directory got ${r6.S43.sameIno ? 'the SAME' : 'another'} inode)`); }
-  judge('S44', 'a file-level RESTORE (every inode new, the same paths; the new pod has saved under its own name): the conversation\'s own kept directory with the pre-restore pod\'s lock ⇒ taken over — the marker survives the copy, the inode is not asked', { tok: true, markerKept: true, inoChanged: true, fileHostIsThis: true, err: null, launched: 1, left: 0, journal: /previous name pod-old — taken over/ }, r6.S44);
+  judge('S44', 'a file-level RESTORE (every inode new, the same paths; the new pod has saved under its own name): the conversation\'s own kept directory with the pre-restore pod\'s lock ⇒ taken over — the marker survives the copy, the inode is not asked', { tok: true, markerKept: true, inoChanged: true, fileHostIsThis: true, err: null, launched: 1, left: 0, journal: /a previous name of this machine — taken over/ }, r6.S44);
   if (r6.S48) judge('S48', 'one tree under two MOUNTS (bindfs: one inode, two real paths): remembered under one spelling, read under the other ⇒ found by the token ⇒ taken over', { sameIno: true, err: null, launched: 1, left: 0 }, r6.S48);
   judge('S54', 'a directory moved aside (Forget) and adopted again at its NEW path: found by its token ⇒ its lineage ⇒ taken over; ONE entry, re-keyed to the new spelling', { err: null, launched: 1, left: 0, oneEntry: true }, r6.S54);
   judge('S49a', '40 directories gone at one load: every lineage pruned, said ONCE (the count and the first paths), never a line each', { left: 0, lines: 1, counted: true }, r6.S49a);
@@ -2588,8 +2628,11 @@ console.log('— ④i verify r5: the fourth judgement — the directory lineage:
         out.S71 = { witnessed: /taken from the lock its own recorded browser left/.test(said), ...(await actI(kk, pJ2, attachI(kk, pJ2))) }; unplantI(J); await stopI(kk, pJ2); kk.shutdown(); await sleepI(150); killLaunches(); }
       // S72 / S72b — an adopted backup refused as a copy, its record removed; then the restore from it
       if (want('S72')) { let kk = mkKeeper(Kmod, { dataDir: path.join(DI, 'd72'), log: klogI }); const O = await retiredDirI(kk, parent, 's72-orig'); const T = (entry8(kk, O) || {}).tok; const C = path.join(parent, 's72-backup'); fs.cpSync(O, C, { recursive: true }); plantI(C, PREV, await deadPidI());
-        const pC = kk.adoptDirectory({ label: 's72-backup', dir: C }).profile; const r1 = await actI(kk, pC, attachI(kk, pC)); const tokAtRefusal = tokOf8(C); try { kk.removeProfile(pC.id); } catch { }
-        out.S72 = { ...r1, tokKeptAtRefusal: tokAtRefusal === T, tokKeptAtRemove: tokOf8(C) === T, noEntryForBackup: !entry8(kk, C) }; kk.shutdown(); await sleepI(150);
+        const pC = kk.adoptDirectory({ label: 's72-backup', dir: C }).profile; const r1 = await actI(kk, pC, attachI(kk, pC)); const tokAtRefusal = tokOf8(C);
+        // the removal must REACH the retire road (the truth below is vacuous otherwise): since r11604 F2 the removal reads the folder's door, and
+        // the planted previous-name lock of a copy stops it there — lifted first (the refusal above was judged with it), the removal said
+        unplantI(C); let removed = false; try { kk.removeProfile(pC.id); removed = true; } catch (e) { removed = (e && e.code) || 'threw'; }
+        out.S72 = { ...r1, removed, tokKeptAtRefusal: tokAtRefusal === T, tokKeptAtRemove: tokOf8(C) === T, noEntryForBackup: !entry8(kk, C) }; kk.shutdown(); await sleepI(150);
         fs.rmSync(O, { recursive: true, force: true }); fs.renameSync(C, O); unplantI(O); plantI(O, PREV, await deadPidI()); kk = mkKeeper(Kmod, { dataDir: path.join(DI, 'd72'), log: klogI }); await kk.boot(); const pO = kk.adoptDirectory({ label: 's72-restored', dir: O }).profile;
         out.S72b = await actI(kk, pO, attachI(kk, pO)); unplantI(O); await stopI(kk, pO); kk.shutdown(); await sleepI(150); killLaunches(); }
       // S74a — the ledger's tail torn by a crash mid-append
@@ -2660,7 +2703,7 @@ console.log('— ④i verify r5: the fourth judgement — the directory lineage:
     judge8('S70', 'the fleet\'s other order — the new pod booted .199 FIRST (its reapOrphan nulled `browser`, its boot kept `cdpUrl`; Chrome left DevToolsActivePort = that endpoint) — then .200: the named profile\'s kept directory is taken over by the second witness form (said: its CDP endpoint in DevToolsActivePort)', { cdpKept: true, witnessedByDevtools: true, err: null, launched: 1, left: 0, renamedFrom: PREV }, r8.S70);
     judge8('S70x', 'the same shape, the port file naming ANOTHER launch\'s endpoint (not this record\'s): no witness ⇒ refused by name with the one command (never a takeover without a witness)', { err: 'profile_locked', launched: 0, left: 3, msg: /rm -f '.*SingletonLock'/ }, r8.S70x);
     judge8('S71', 'a legacy record whose recorded browser pid equals the lock\'s, the lock written 10 s BEFORE the record\'s own start (a reused pid): not that browser\'s lock ⇒ no witness ⇒ refused by name (r7: pid equality alone took it over)', { witnessed: false, err: 'profile_locked', launched: 0, left: 3 }, r8.S71);
-    judge8('S72', 'a backup copy adopted (refused as a copy, never launched) and its record removed: a judgement and a retire of a refused record write NOTHING into the copy — the marker stays the original\'s, no entry for the backup (r7: the retire minted a fresh marker into it)', { err: 'profile_locked', launched: 0, tokKeptAtRefusal: true, tokKeptAtRemove: true, noEntryForBackup: true }, r8.S72);
+    judge8('S72', 'a backup copy adopted (refused as a copy, never launched) and its record removed: a judgement and a retire of a refused record write NOTHING into the copy — the marker stays the original\'s, no entry for the backup (r7: the retire minted a fresh marker into it)', { err: 'profile_locked', launched: 0, removed: true, tokKeptAtRefusal: true, tokKeptAtRemove: true, noEntryForBackup: true }, r8.S72);   // removed: the retire road REACHED (主开发 r12107 (d): control 16 re-aimed)
     judge8('S72b', 'the restore: the original deleted, the backup moved into its place — its marker is still the original\'s ⇒ the lineage answers at its own path ⇒ taken over', { err: null, launched: 1, left: 0, renamedFrom: PREV }, r8.S72b);
     judge8('S74a', 'a ledger whose last line was torn by a crash: the next boot terminates the tail before its first line — exactly the torn line fails to parse, alone (r7: appendFileSync glued the next record onto it)', { unparsable: 1, glued: false, terminated: true }, r8.S74a);
     judge8('S75b', 'a Forget moved the directory aside (<dir>.forgotten-<ts>), a restart, the forgotten directory adopted back, the roll\'s lock inside it: the product\'s own move carries the lineage (the entry follows the rename with the record\'s hosts, nothing pruned at the boot) ⇒ taken over (r7: pruned at the next boot — gone = ENOENT — and refused as foreign)', { entryFollowed: true, bootPruned: false, err: null, launched: 1, left: 0, renamedFrom: PREV }, r8.S75b);
@@ -2745,7 +2788,7 @@ console.log('— ④i verify r5: the fourth judgement — the directory lineage:
     { const cut = "if (rr.state !== 'failed') rememberDir(p.dir, launchHostsFor(rr, p.dir), { retire: true });"; const always = editAnchor(ksrc8, cut, "if (true) rememberDir(p.dir, launchHostsFor(rr, p.dir)); /* CONTROL: a retire remembers a refused record and may mint */", "src/server/browser-keeper.js");
       ok(always !== ksrc8, '④k control setup: the retire rule is where the control cuts');
       const c16 = await runR8(M.load('src/server/browser-keeper.js', always, 'retire-mints'), 'ctl16', ['S72']);
-      ok(c16.S72.tokKeptAtRemove === false && c16.S72b.err === 'profile_locked', '④k CONTROL 16: a keeper whose retire remembers a refused record mints a fresh marker INTO the adopted backup, and the restore from it is refused as foreign (r7) — S72 / S72b catch it', { kept: c16.S72.tokKeptAtRemove, r: c16.S72b.err }); }
+      ok(c16.S72.removed === true && c16.S72.tokKeptAtRemove === false && c16.S72b.err === 'profile_locked', '④k CONTROL 16 (re-aimed, r12107 (d): the removal reaches the retire road): a keeper whose retire remembers a refused record mints a fresh marker INTO the adopted backup, and the restore from it is refused as foreign (r7) — S72 / S72b catch it', { removed: c16.S72.removed, kept: c16.S72.tokKeptAtRemove, r: c16.S72b.err }); }
     { const cut = 'if (!L.tailChecked) {'; const noTail = editAnchor(ksrc8, cut, 'if (false) { /* CONTROL: a torn tail never terminated */', "src/server/browser-keeper.js");
       ok(noTail !== ksrc8, '④k control setup: the tail check is where the control cuts');
       const c17 = await runR8(M.load('src/server/browser-keeper.js', noTail, 'no-tail-termination'), 'ctl17', ['S74']);

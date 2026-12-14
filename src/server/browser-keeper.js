@@ -1043,7 +1043,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         rec.hosts = [...(fileHost ? [fileHost] : []), w.host].filter((x, i, a) => a.indexOf(x) === i); dirty = true; witnessed.push({ id: rec.profileId, dir: own, host: w.host, pid: rec.browser && rec.browser.pid ? rec.browser.pid : null, form: w.form });
       }
       for (const w of witnessed) lineageLedger('legacy-lock-witness', w);
-      if (witnessed.length) log.log?.(`[browser] the launch-host lineage of ${witnessed.length === 1 ? witnessed[0].dir : witnessed.length + ' directories'} taken from the lock its own recorded browser left (${witnessed.length === 1 ? (witnessed[0].form === 'pid' ? `pid ${witnessed[0].pid} on ${witnessed[0].host}` : `its CDP endpoint in DevToolsActivePort, on ${witnessed[0].host}`) : 'a record from before the per-launch stamp'}) — this machine's previous name${witnessed.length === 1 ? '' : ' — each of: ' + witnessed.slice(0, 3).map((x) => `${x.dir} (${x.host})`).join(', ') + (witnessed.length > 3 ? `, … +${witnessed.length - 3} more` : '')}`); }
+      if (witnessed.length) log.log?.(`[browser] the launch-host lineage of ${witnessed.length === 1 ? witnessed[0].dir : witnessed.length + ' directories'} taken from the lock its own recorded browser left (${witnessed.length === 1 ? (witnessed[0].form === 'pid' ? `pid ${witnessed[0].pid}` : 'its CDP endpoint in DevToolsActivePort') : 'a record from before the per-launch stamp'}) — a previous name of this machine, kept in the record's lineage${witnessed.length === 1 ? '' : ' — each of: ' + witnessed.slice(0, 3).map((x) => x.dir).join(', ') + (witnessed.length > 3 ? `, … +${witnessed.length - 3} more` : '')}`); }   // B-ae8c (主开发 r12110 (6)): a host name read from a lock is said by its kind — it can hold a login; the record's lineage keeps it
     if (fileHost) for (const rec of Object.values(reg.browsers)) if (rec && typeof rec === 'object' && isLocalRec(rec) && !B.launchHostsOf(rec).length) { rec.hosts = [fileHost]; dirty = true; }
     // verify r4 (S26b): a directory's remembered lineage goes when the directory is GONE (a Forget moved it aside; a sweep removed it).
     // verify r5 (S36): gone = ENOENT / ENOTDIR ONLY — any other error (EACCES, EIO, ESTALE: a flapping PVC at ONE load) KEEPS it and
@@ -2778,7 +2778,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const what = plan.kind === 'blocked' ? 'its blocked location' : 'its place';
     if (after === 'restart') { log.warn?.(`[browser] ${p.id}: ${what} could not be given to its tabs after the restart (${r.error}) — its browser goes on denied the location`); onGeoEvent({ kind: 'down', profileId: p.id, at: now(), after: 'restart' }); return r; }
     const msg = `"${p.label}" was not started: ${what} could not be held on its browser (${r.error}) — it never runs with this machine's location; start it again`;
-    log.warn?.(`[browser] ${p.id} ${msg}`);
+    log.warn?.(`[browser] ${p.id}: not started — ${what} could not be held on its browser (${r.code || r.error}); it never runs with this machine's location`);   // B-ae8c (r12135): the journal's own words — the person's sentence opens with the label
     rec.lastError = msg; commit();
     const pid = p.id;
     setImmediate(() => { stop(pid, { why: 'place-not-held' }).catch((e) => log.warn?.(`[browser] ${pid}: the stop after its place could not be held failed — ${e && e.message}`)); });
@@ -4176,11 +4176,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (left.includes('SingletonLock')) {
       const f = (removed.failed || []).find((x) => x.name === 'SingletonLock');
       const refusal = B.profileLockedRefusal({ label: p ? p.label : '', dir, verdict: { ...v, kind: 'stale-unremovable', removeError: f ? f.code : 'still present after the unlink' } });
-      log.warn?.(`[browser] ${p ? p.id : '?'}: the lock named this machine's previous name ${v.host} but could NOT be removed (${f ? f.code : 'still present after the unlink'}) — NOT launched: ${refusal.error}`);
+      log.warn?.(`[browser] ${p ? p.id : '?'}: the lock named a previous name of this machine but could NOT be removed (${f ? f.code : 'still present after the unlink'}) — NOT launched: ${refusal.code}`);   // B-ae8c: the name by its kind, the refusal by its code (the person's sentence keeps both)
       return { ok: false, removed, refusal };
     }
     if (p) p.renamedFrom = { host: v.host, at: now() };
-    log.warn?.(`[browser] ${p ? p.id : '?'}: the lock named this machine's previous name ${v.host} — taken over (${removed.length ? removed.join(', ') + ' removed' : 'nothing left to remove'} from ${dir})`);
+    log.warn?.(`[browser] ${p ? p.id : '?'}: the lock named a previous name of this machine — taken over (${removed.length ? removed.join(', ') + ' removed' : 'nothing left to remove'} from ${dir})`);
     return { ok: true, removed };
   }
   // L2: A BOUND TAB OF A PREVIOUS LIFE REBINDS. The binary keeps each session's bound tab (by CDP target id) across a daemon
@@ -4675,7 +4675,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // `get cdp-url` (a launch view without them would relaunch it as plain chromium on that directory): said, not guessed
       // (lane dc-browser-providers: the pre-r4 record rung — no flag, the provider said — is gone with the row's `launchFlags`)
       if (rec.launchFlags === true) {
-        if (setClosed(rec, { code: 'browser_closed', error: closedText(p, `a ${p.provider} browser is started again only by a start (its own launch flags)`) })) { log.warn?.(`[browser] ${p.id}: its browser closed (daemon ${rec.pid} alive, seen by ${seenBy}) — ${rec.closed.error}`); commit(); }
+        if (setClosed(rec, { code: 'browser_closed', error: closedText(p, `a ${p.provider} browser is started again only by a start (its own launch flags)`) })) { log.warn?.(`[browser] ${p.id}: its browser closed (daemon ${rec.pid} alive, seen by ${seenBy}) — ${rec.closed.code}: a ${p.provider} browser is started again only by a start (its own launch flags)`); commit(); }   // B-ae8c (r12135): by its code — the record's sentence opens with the label
         return null;
       }
       const f = F.lockHolderFacts(p.dir);
@@ -4685,7 +4685,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         if (!t.ok) { setClosed(rec, t.refusal); commit(); return null; } // verify r1 (F5): still locked ⇒ closed by name, no heal into it
       } else if (v.kind === 'own-orphan') {
         const e = await endProcess(v.pid, f.holder.starttime);
-        log.warn?.(`[browser] ${p.id}: ended its own orphaned browser pid ${v.pid} before healing (${v.why}): ${e}`);
+        log.warn?.(`[browser] ${p.id}: ended its own orphaned browser pid ${v.pid} before healing (${v.whyJournal || v.why}): ${e}`);
         if (e === 'survived' || e === 'unproven') { setClosed(rec, B.profileLockedRefusal({ label: p.label, dir: p.dir, verdict: { ...v, kind: e === 'survived' ? 'survived' : 'foreign' } })); commit(); return null; }
         const c = clearEndedOrphanLock(p, p.dir, v.pid); // verify r2 (F4): its lock under a previous name would make the heal's launch hang
         if (!c.ok) { setClosed(rec, c.refusal); commit(); return null; } // verify r3 (F1): a clear that fails ⇒ closed by name, no heal into it
@@ -4694,7 +4694,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         // End on its row (case (d) of the ten lines: the heal never ends a holder it cannot prove — the row offers the End at once)
         const endable = keepHolder(p.id, v, f.holder, p.dir);
         const rf = B.profileLockedRefusal({ label: p.label, dir: p.dir, verdict: { ...v, endable } });
-        if (setClosed(rec, rf)) { log.warn?.(`[browser] ${p.id}: its browser closed (daemon ${rec.pid} alive, seen by ${seenBy}) and is NOT started again — ${rf.error}`); commit(); }
+        if (setClosed(rec, rf)) { log.warn?.(`[browser] ${p.id}: its browser closed (daemon ${rec.pid} alive, seen by ${seenBy}) and is NOT started again — ${rf.code} (${v.kind}${Number.isInteger(v.pid) ? `, pid ${v.pid}` : ''})`); commit(); }   // B-ae8c (r12135): the refusal by its code
         return null;
       }
       // r5 MAJOR 1 (a): THE BUDGET — HEAL_BUDGET relaunches inside HEAL_WINDOW_MS ⇒ unstable, judged BEFORE the next ask.
@@ -4730,7 +4730,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
           markUnstable(rec, p, fv.count, seenBy, { kind: 'failing', spanMs: fv.spanMs, display: dk }); commit(); return null;
         }
         setClosed(rec, { code: 'browser_closed', error: closedText(p, 'its daemon answered no CDP url (the relaunch failed)') }, { retry: true });
-        log.warn?.(`[browser] ${p.id}: its browser closed (daemon ${rec.pid} alive, seen by ${seenBy}) and the relaunch failed — ${rec.closed.error} (failed ask ${failed.count}; the tick tries again in ${HEAL_RETRY_MS / 1000} s, a command at once; ${B.HEAL_FAIL_BUDGET} failed asks over ${B.HEAL_FAIL_SPAN_MS / 60000} min ⇒ browser_unstable)`);
+        log.warn?.(`[browser] ${p.id}: its browser closed (daemon ${rec.pid} alive, seen by ${seenBy}) and the relaunch failed — ${rec.closed.code}: its daemon answered no CDP url (failed ask ${failed.count}; the tick tries again in ${HEAL_RETRY_MS / 1000} s, a command at once; ${B.HEAL_FAIL_BUDGET} failed asks over ${B.HEAL_FAIL_SPAN_MS / 60000} min ⇒ browser_unstable)`);
         commit();
         return null;
       }
@@ -4787,7 +4787,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     try { await stop(p.id, { why: 'relaunch' }); /* §54b: a sanctioned stop reason — the daemon is replaced, not ended */ } catch (e) { log.warn?.(`[browser] ${p.id}: its daemon ${old} could not be stopped for a fresh one (${e && e.message})`); return null; }
     let v = null;
     try { v = await start(p.id, { why: 'heal' }); }
-    catch (e) { log.warn?.(`[browser] ${p.id}: the fresh daemon did not start either — ${(e && e.code) || 'launch_failed'}: ${e && e.message} (failed by name; the next command starts it again with the display probed then — never a loop)`); return null; }
+    catch (e) { log.warn?.(`[browser] ${p.id}: the fresh daemon did not start either — ${e && e.code ? e.code : String((e && e.message) || e)} (failed by name; the next command starts it again with the display probed then — never a loop)`); return null; }
     const nrec = reg.browsers[p.id];
     if (!nrec || nrec === rec) return null;
     nrec.heals = { ...B.healLedger(null), attempts: [...B.healBudgetVerdict({ attempts: L.attempts, now: now() }).kept, now()], lastOutcome: 'fresh-daemon' }; dirty = true;
@@ -4946,14 +4946,14 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
           // kept for the person's End on its row (case (a) of the ten lines: the row offers the End without waiting for a start)
           keepHolder(rec.profileId, v, f.holder, d);
           const k = `${rec.profileId}|${v.pid}`;
-          if (!saidForeign.has(k)) { saidForeign.set(k, now()); log.warn?.(`[browser] ${rec.profileId}: its daemon ${rec.pid} is gone (seen by ${seenBy}); ${d} is held by pid ${v.pid}, which is left running — ${v.why}`); }
+          if (!saidForeign.has(k)) { saidForeign.set(k, now()); log.warn?.(`[browser] ${rec.profileId}: its daemon ${rec.pid} is gone (seen by ${seenBy}); ${d} is held by pid ${v.pid}, which is left running — ${v.whyJournal || v.why}`); }
           continue;
         }
         if (v.kind !== 'own-orphan') continue; // free: nothing to end (the next start judges it again, by name)
         if (heldNowR()) return 'held';   // r11604 F1
         const e = await endProcess(v.pid, f.holder.starttime, { heldNow: heldNowR });
         if (e === 'held') return e;
-        log.warn?.(`[browser] ${rec.profileId}: ended its own orphaned browser pid ${v.pid} (${d}) — found by the directory's lock: ${v.why}; its daemon ${rec.pid} is gone (seen by ${seenBy}): ${e}`);
+        log.warn?.(`[browser] ${rec.profileId}: ended its own orphaned browser pid ${v.pid} (${d}) — found by the directory's lock: ${v.whyJournal || v.why}; its daemon ${rec.pid} is gone (seen by ${seenBy}): ${e}`);
         if (e === 'survived') { keepBrowser(rec, { pid: v.pid, starttime: f.holder.starttime, dir: d }); dirty = true; }
         r = e;
       }
@@ -5022,7 +5022,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (v.kind === 'stale-previous-host') { const t = takeOverStaleLock(p, p.dir, v); if (!t.ok) return { ok: false, ...t.refusal }; return { ok: true, verdict: v, tookOver: v.host, removed: t.removed }; } // verify r1 (F5): a lock still there is a refusal, never a launch
     if (v.kind === 'own-orphan') {
       const r = await endProcess(v.pid, facts.holder.starttime);
-      log.warn?.(`[browser] ${p.id}: ended its own orphaned browser pid ${v.pid} before launching on ${p.dir} (${v.why}${facts.devtoolsPort ? ', DevToolsActivePort ' + facts.devtoolsPort : ''}): ${r}`);
+      log.warn?.(`[browser] ${p.id}: ended its own orphaned browser pid ${v.pid} before launching on ${p.dir} (${v.whyJournal || v.why}${facts.devtoolsPort ? ', DevToolsActivePort ' + facts.devtoolsPort : ''}): ${r}`);
       if (r === 'ended' || r === 'gone') { const c = clearEndedOrphanLock(p, p.dir, v.pid); if (!c.ok) return { ok: false, ...c.refusal }; return { ok: true, ended: v.pid, ...(c.removed ? { removed: c.removed } : {}) }; } // verify r2 (F4); r3 (F1): a clear that fails is a refusal, never a launch
       return { ok: false, ...B.profileLockedRefusal({ label: p.label, dir: p.dir, verdict: { ...v, kind: r === 'survived' ? 'survived' : 'foreign', why: r === 'unproven' ? 'it changed while being judged' : v.why } }) };
     }
@@ -5043,7 +5043,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // VibeSpace ⇒ another program (it may be the person's own); else unproven — read once, from this process's own fact (keepHolder)
     const endable = keepHolder(p.id, v, facts.holder, p.dir);
     const rf = B.profileLockedRefusal({ label: p.label, dir: p.dir, verdict: { ...v, endable } });
-    log.warn?.(`[browser] ${p.id}: NOT launched — ${rf.error}`);
+    log.warn?.(`[browser] ${p.id}: NOT launched — ${rf.code} (${v.kind}${Number.isInteger(v.pid) ? `, pid ${v.pid}` : ''})`);   // B-ae8c (r11789): a refusal by its code and an id — its sentence (the person's) names the profile as given
     return { ok: false, ...rf };
   }
   /** VERIFY r2 (F4): OUR orphan ended under a PREVIOUS name of this machine (renamed under a running browser — hostnamectl, a
@@ -5059,17 +5059,17 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function clearEndedOrphanLock(p, dir, endedPid = null) {
     const lk = F.readSingletonLock(dir);
     const v = holderDoor({ lock: lk, hostname: os.hostname(), alive: lk ? F.pidAlive(lk.pid) : false, endedPid }, 'ended');
-    if (v.kind === 'leave') { log.warn?.(`[browser] ${p.id}: after ending its own orphaned browser pid ${endedPid}, ${v.why}`); return { ok: true, removed: null }; }
+    if (v.kind === 'leave') { log.warn?.(`[browser] ${p.id}: after ending its own orphaned browser pid ${endedPid}, ${v.whyJournal || v.why}`); return { ok: true, removed: null }; }
     if (v.kind !== 'clear') return { ok: true, removed: null };
     const removed = F.removeSingletonFiles(dir);
     const left = F.singletonLeft(dir);
     if (left.includes('SingletonLock')) {
       const f = (removed.failed || []).find((x) => x.name === 'SingletonLock');
       const refusal = B.profileLockedRefusal({ label: p.label, dir, verdict: { kind: 'ended-unremovable', pid: v.pid, host: v.host, removeError: f ? f.code : 'still present after the unlink' } });
-      log.warn?.(`[browser] ${p.id}: ${v.why} but could NOT be removed (${f ? f.code : 'still present after the unlink'}) — NOT launched: ${refusal.error}`);
+      log.warn?.(`[browser] ${p.id}: ${v.whyJournal || v.why} but could NOT be removed (${f ? f.code : 'still present after the unlink'}) — NOT launched: ${refusal.code}`);
       return { ok: false, removed, refusal };
     }
-    log.warn?.(`[browser] ${p.id}: ${v.why} — ${removed.length ? removed.join(', ') + ' removed' : 'nothing removed'} from ${dir}`);
+    log.warn?.(`[browser] ${p.id}: ${v.whyJournal || v.why} — ${removed.length ? removed.join(', ') + ' removed' : 'nothing removed'} from ${dir}`);
     return { ok: true, removed };
   }
   /** VERIFY r2 (F1): a launch that FAILED — or whose browser died at birth — on a directory a holder took BETWEEN the verdict
@@ -5632,7 +5632,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
           await failedOpen(rec, { eph: true, ns: null, extraEnv: env0, runDir: runDirE, openAt: openAtE, prev, subject: `ephemeral ${profileId}` });   // 主开发 r9685 (row B-d62d): inside this start's lock
           commit();
           // verify r3 (F3): said in the journal on this row too (the named start's sentence; the ephemeral start said nothing)
-          if (lr) { log.warn?.(`[browser] ephemeral ${profileId}: NOT started — ${lr.tookOver ? `a lock of this machine's previous name ${lr.tookOver} reached the launch (taken over now)` : 'the directory was taken while launching'}: ${lr.error}`); throw namedError(lr.code, lr.error, lr.holderPid ? { holderPid: lr.holderPid } : {}); }
+          if (lr) { log.warn?.(`[browser] ephemeral ${profileId}: NOT started — ${lr.tookOver ? 'a lock of a previous name of this machine reached the launch (taken over now)' : 'the directory was taken while launching'}: ${lr.code}`); throw namedError(lr.code, lr.error, lr.holderPid ? { holderPid: lr.holderPid } : {}); }
           throw namedError(r.code === 'browser_cli_unconfirmed' ? r.code : /binary_absent/.test(text) ? 'binary_absent' : 'launch_failed', told); // B-7a30: the door's refusal keeps its name
         }
         try { info = await rt.info(null, { extraEnv: env0 }); } catch { info = null; }
@@ -7242,7 +7242,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         // verify r2 (F1): the directory may have been taken between the verdict and this launch — the holder said by name
         const lr = lockRefusalAfterLaunch(p, prevRec);
         await failedOpen(rec, { ns, dir: p.dir, runDir: runDirN, openAt: openAtN, prev: prevRec, subject: `${profileId}` });   // 主开发 r9685 (row B-d62d): inside this start's lock
-        if (lr) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = lr.error; commit(); log.warn?.(`[browser] ${profileId}: NOT started — ${lr.tookOver ? `a lock of this machine's previous name ${lr.tookOver} reached the launch (taken over now)` : 'the directory was taken while launching'}: ${lr.error}`); throw namedError(lr.code, lr.error, lr.holderPid ? { holderPid: lr.holderPid } : {}); }
+        if (lr) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = lr.error; commit(); log.warn?.(`[browser] ${profileId}: NOT started — ${lr.tookOver ? 'a lock of a previous name of this machine reached the launch (taken over now)' : 'the directory was taken while launching'}: ${lr.code}`); throw namedError(lr.code, lr.error, lr.holderPid ? { holderPid: lr.holderPid } : {}); }
         // a key-bearing launch that fails on licence/concurrency is the THIRD
         // named refusal (§7.4, round 8 #3) — under a cluster default it says
         // the seats are shared fleet-wide and offers the one click out
@@ -7275,7 +7275,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         rec.browserLost = { pid: null, at: now() };
         setClosed(rec, lr || { code: 'browser_closed', error: closedText(p, 'it died right after it started (a crash at startup?)') }, { retry: !lr || !!lr.tookOver }); // verify r3 (F3): a lock taken over now ⇒ the next ask relaunches
         noteHeal(rec, { lastOutcome: 'unidentified' });
-        log.warn?.(lr ? `[browser] ${profileId}: started (daemon pid ${rec.pid}) but ${lr.tookOver ? `a lock of this machine's previous name ${lr.tookOver} reached the launch (taken over now)` : 'the directory is held by somebody else'}: ${lr.error}` : `[browser] ${profileId}: started (daemon pid ${rec.pid}) but no browser process holds ${p.dir} — it died at birth: browser_closed (a command retries at once, the tick in ${HEAL_RETRY_MS / 1000} s)`);
+        log.warn?.(lr ? `[browser] ${profileId}: started (daemon pid ${rec.pid}) but ${lr.tookOver ? 'a lock of a previous name of this machine reached the launch (taken over now)' : 'the directory is held by somebody else'}: ${lr.code}` : `[browser] ${profileId}: started (daemon pid ${rec.pid}) but no browser process holds ${p.dir} — it died at birth: browser_closed (a command retries at once, the tick in ${HEAL_RETRY_MS / 1000} s)`);
       }
       if (stockEnv && stockEnv.geolocation && stockEnv.geolocation.kind === 'place') await armGeo(p, rec, stockEnv.geolocation);   // B-9584 U2c: the place ADDED on top of the stored denial BEFORE the browser is anyone's (r1264: ahead of ready and the repoint; «blocked» is the stored denial alone)
       rec.state = 'ready';
@@ -7586,12 +7586,12 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (!bud.ok) {
       rec.lastError = `${rec.lastError || 'the browser exited'} — it closed ${bud.count} times in ${Math.round(bud.windowMs / 60000)} min, so it is not started again by itself; the next command starts it`;
       dirty = true;
-      log.warn?.(`[browser] ${rec.profileId}: ${rec.lastError} (seen by ${seenBy})`);
+      log.warn?.(`[browser] ${rec.profileId}: its browser exited ${bud.count} times in ${Math.round(bud.windowMs / 60000)} min — it is not started again by itself; the next command starts it (seen by ${seenBy})`);   // B-ae8c (r12135): its own facts — the record's last error (kept on it) can be a refusal's sentence
       return null;
     }
     attachHeals.set(rec.profileId, [...bud.kept, t]);
     log.log?.(`[browser] ${rec.profileId}: its Chrome exited under a holder (seen by ${seenBy}) — started again on the attach road (${bud.kept.length + 1} in the window)`);
-    return start(rec.profileId, { why: 'heal' }).catch((e) => log.warn?.(`[browser] ${rec.profileId}: the attach road's heal did not start it — ${e && e.message}`));
+    return start(rec.profileId, { why: 'heal' }).catch((e) => log.warn?.(`[browser] ${rec.profileId}: the attach road's heal did not start it — ${e && e.code ? e.code : String((e && e.message) || e)}`));   // B-ae8c (r12135, r12136 (1)): by its code where it has one, else its message as the error gives it
   }
   /**
    * THE ATTACH LAUNCH — the keeper's own `launch` + `cdpUrl` (design §2.4: the boundary moves one step; `exec` is
@@ -7615,7 +7615,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const lk = await clearProfileLock(p, ns, prevRec);
     holdsLooked();   // r11550 P2: a start's lock read judges its holder anew — a kept holder gone is a hold lifted
     if (!lk.ok) { const e = failed(lk.code, lk.error); e.holderPid = lk.holderPid; throw e; }
-    { const gs = await geoStoreAt(p, stockEnv && stockEnv.geolocation); if (!gs.ok) throw failed('browser_place_not_held', `"${p.label}" was not started: its location setting could not be written into its browser profile — ${gs.why}; it never runs where a site could read this machine's location`); }   // B-9584 U2c: FAIL CLOSED AT THE BROWSER (the profile's own stored denial), before its Chrome starts
+    { const gs = await geoStoreAt(p, stockEnv && stockEnv.geolocation); if (!gs.ok) { sayNotStarted('browser_place_not_held', `its location setting could not be written into its browser profile — ${gs.why}`); throw failed('browser_place_not_held', `"${p.label}" was not started: its location setting could not be written into its browser profile — ${gs.why}; it never runs where a site could read this machine's location`, {}, { said: true }); } }   // B-ae8c (r12135): the journal's words, the person's sentence thrown   // B-9584 U2c: FAIL CLOSED AT THE BROWSER (the profile's own stored denial), before its Chrome starts
     const so = ATL.ensureSocketDir(AT.attachSocketDir({ base: attachSocketBase || B.SOCKET_DIR_BASE, uid: typeof process.getuid === 'function' ? process.getuid() : null, profileId }));
     if (!so.ok) throw failed(so.code, so.error);
     let ds = null;
@@ -7676,7 +7676,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const r = await ATL.spawnChrome({ exe, argv: av.argv, env, profileDir: p.dir, logFile: path.join(dataDir, 'browser-env', 'attach', profileId + '.log') });
     if (!r.ok) {
       const lr = lockRefusalAfterLaunch(p, prevRec); // the directory taken meanwhile ⇒ its holder named
-      sayNotStarted(lr ? lr.code : r.code, lr ? lr.error : r.error);
+      sayNotStarted(lr ? lr.code : r.code, lr ? (lr.tookOver ? 'a lock of a previous name of this machine reached the launch (taken over now)' : 'the directory was taken while launching') : r.error);   // B-ae8c (r12135): a refusal by its code, never its sentence
       await endDisplay(rec, 'its browser did not start');
       if (lr) throw failed(lr.code, lr.error, lr.holderPid ? { holderPid: lr.holderPid } : {}, { said: true });
       throw failed(r.code, r.error, {}, { said: true });
@@ -10722,9 +10722,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         let restored = !wasLive;
         if (wasLive) {
           try { await start(p.id, { why: 'switch rolled back' }); restored = true; }
-          catch (e2) { log.warn?.(`[browser] ${p.id}: the switch ${from} → ${to} did not start (${e && e.code}) and the roll back to ${from} did not start either — ${e2 && e2.message}`); }
+          catch (e2) { log.warn?.(`[browser] ${p.id}: the switch ${from} → ${to} did not start (${e && e.code ? e.code : String((e && e.message) || e)}) and the roll back to ${from} did not start either — ${e2 && e2.code ? e2.code : String((e2 && e2.message) || e2)}`); }
         }
-        log.log?.(`[browser] ${p.id}: the switch ${from} → ${to} did not start (${e && e.code}: ${String(e && e.message).slice(0, 160)}) — rolled back to ${from}${restored ? '' : ' (not restarted)'}`);
+        log.log?.(`[browser] ${p.id}: the switch ${from} → ${to} did not start (${e && e.code ? e.code : String((e && e.message) || e)}) — rolled back to ${from}${restored ? '' : ' (not restarted)'}`);
         if (e && typeof e === 'object') { e.restored = restored; e.from = from; e.to = to; throw e; }
         throw namedError('launch_failed', String(e), { restored, from, to });
       }
@@ -10791,7 +10791,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const cv = SW.claimVerdict({ existing: prior, tier: v.value.tier });
     if (cv === 'same' || cv === 'rejected') {
       if (cv === 'rejected') { const st = SW.proposalStep(prior.proposal, { event: 'told' }); if (st.ok) { prior.proposal = st.next; cardOnLanding(prior, 'a rejected claim told'); } }
-      log.log?.(`[browser] ${browserKey || '?'} claims blocked on ${v.value.host} again — ${cv === 'same' ? 'the proposal ' + prior.id + ' stands (' + prior.proposal.state + ')' : 'the user rejected ' + prior.id + ' (told now)'}`);
+      log.log?.(`[browser] ${browserKey || '?'} claims blocked on a site again — ${cv === 'same' ? 'the proposal ' + prior.id + ' stands (' + prior.proposal.state + ')' : 'the user rejected ' + prior.id + ' (told now)'}`);
       return { claim: { ...prior }, text: SW.blockedText(prior), hint: SW.siteHintFor(reg.siteHints, prior.host), proposal: { ...prior.proposal }, duplicate: cv === 'same', rejected: cv === 'rejected' };
     }
     let proposal = null;
@@ -10809,8 +10809,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const kept = SW.blockedKeep([...reg.blocked.filter((b) => !(mineOn(b) && !b.proposal)), entry]);
     reg.blocked = kept.keep;
     const claimLanded = commitSync();
-    for (const d of kept.dropped) if (d.proposal && SW.blockedRank(d) >= 2) { log.warn?.(`[browser] the claim store is full — proposal ${d.id} (${d.proposal.state}, ${d.host}) was dropped to make room`); emitProposal({ ...d, dropped: true }); }
-    log.log?.(`[browser] ${browserKey || '?'} claims blocked on ${v.value.host}${why ? ' (' + why + ')' : ''}, suggests tier ${v.value.tier}${proposal ? ` — proposal ${entry.id}: ${proposal.plan.kind}${proposal.plan.why ? ' (' + proposal.plan.why + ')' : ''}` : ''}`);
+    for (const d of kept.dropped) if (d.proposal && SW.blockedRank(d) >= 2) { log.warn?.(`[browser] the claim store is full — proposal ${d.id} (${d.proposal.state}) was dropped to make room`); emitProposal({ ...d, dropped: true }); }   // B-ae8c (r12136 (2)): never the site (a person's browsing): the proposal's record holds it
+    log.log?.(`[browser] ${browserKey || '?'} claims blocked on a site, suggests tier ${v.value.tier}${proposal ? ` — proposal ${entry.id}: ${proposal.plan.kind}${proposal.plan.why ? ' (' + proposal.plan.why + ')' : ''}` : ''}`);
     if (proposal) cardOnLanding(entry, 'a blocked claim\'s card', claimLanded);   // the census cure ((b)): the card over a claim on disk
     return { claim: v.value, text: SW.blockedText(v.value), hint: SW.siteHintFor(reg.siteHints, v.value.host), ...(proposal ? { proposal: { ...proposal } } : {}) };
   }
@@ -11123,7 +11123,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const kept = SW.blockedKeep([...reg.siteResets, entry]);
     reg.siteResets = kept.keep;
     const resetLanded = commitSync();
-    for (const d of kept.dropped) if (d.proposal && SW.blockedRank(d) >= 2) { log.warn?.(`[browser] the site-reset store is full — proposal ${d.id} (${d.proposal.state}, ${d.host}) was dropped to make room`); emitProposal({ ...d, dropped: true }); }
+    for (const d of kept.dropped) if (d.proposal && SW.blockedRank(d) >= 2) { log.warn?.(`[browser] the site-reset store is full — proposal ${d.id} (${d.proposal.state}) was dropped to make room`); emitProposal({ ...d, dropped: true }); }   // B-ae8c (r12136 (2)): never the site
     log.log?.(`[browser] ${browserKey || '?'} proposes clearing ${h}'s stored login in the shared profile ${p.id} — proposal ${id}, ${held.holders} conversation(s)${held.human ? ' + the user\'s own tab' : ''}`);
     cardOnLanding(entry, 'a site reset\'s card', resetLanded);   // the census cure ((b)): the card over a proposal on disk
     return { ok: true, entry: { ...entry, proposal: { ...proposal } }, duplicate: false, rejected: false };
