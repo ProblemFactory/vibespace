@@ -31,7 +31,7 @@ import { askTails, withTails, credentialDoorWords } from './account-tails.js'; /
 import { t, tc, resolveLang } from './i18n.js';
 import { noticeWords, takeOwnNotice } from './notice-words.js'; // a notice in this device's words; this page's own press said by its reply alone (B-2083 unit B, r5539)
 import { stampAt as when, clockOf, durationMark } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
-import { themeWord, modelOptions } from './value-words.js'; // lane ui-language: a theme key in the reader's words (the walk's window-manager-9)
+import { themeWord, modelOptions, modelLabelWords } from './value-words.js'; // lane ui-language: a theme key in the reader's words (the walk's window-manager-9)
 import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, notInReport } from './cli-models-words.js'; // PURE (lane agy-models-report): a CLI that reports its own models — the menu's line, its door, the explicit row
 import { agoText as agoWords, registerSettingFacts } from './user-todos-row.js'; // the client's relative-time helper («5min ago»), in the device's words
 import { installManageAgents } from './manage-agents.js';
@@ -2046,7 +2046,7 @@ class App {
     for (const m of ans.models) {
       const o = document.createElement('option');
       o.value = m.id;
-      o.textContent = m.id === '' ? t('Default') : (m.label || m.id);
+      o.textContent = modelLabelWords(m, t) || m.id;   // B-e670 (主开发 r11927): the dialog's list through the one wording function, as the chat's menu and the settings select
       sel.appendChild(o);
       ids.push(m.id);
     }

@@ -16317,6 +16317,7 @@ export default {
   "it refused to sign in in this browser": "このブラウザでのサインインを拒否しました",
   "latest, 200k context": "最新、200k コンテキスト",
   "latest, 1M context": "最新、1M コンテキスト",
+  "{size} default, max {max}": "デフォルト {size}、最大 {max}",
   "it answered HTTP {code}": "HTTP {code} を返しました",
   "Friendly": "フレンドリー",
   "Search with plain words (letters, digits, + . -) or an app’s name.": "英字・数字・+ . - からなる語、またはアプリ名で検索してください。",

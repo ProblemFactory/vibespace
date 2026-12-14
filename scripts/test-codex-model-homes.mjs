@@ -29,6 +29,10 @@ import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any o
 //      RED: the read awaited with no bound (the reply never comes)
 //   ⑭ S5 — a cache that does not parse is read again only when the file moved; S3 — each case its own words (the last good list
 //      stands, or the join)
+// B-e670 (主开发 r11927 — BOTH FIGURES, NO CONTROL):
+//   ⑲ a list that states a max LARGER than the default: the row carries both sizes (its label as it was), and the pickers' one wording
+//      function says «272k default, max 872k» in en, zh and ja — never «up to»; one figure, or a max no larger: nothing changes —
+//      RED: the release's row (the default alone)
 // Run: node scripts/test-codex-model-homes.mjs
 import fs from 'node:fs';
 import http from 'node:http';
@@ -76,6 +80,8 @@ const S3BOUND = MK.load(RREL, anchored(RSRC, "(the lists start from the homes)')
 const S3EARLY = MK.load(RREL, anchored(RSRC, '  if (!seenFile) { seenWanted = true; return; }', '  if (!seenFile) return;', 'a write before any data folder dropped'), 'seen-early-write-dropped');
 // RED (r11618 F3, 5372cecc3): the seen bound paid again by every ask, and twice by the fall to the join
 const F3RED = MK.load(RREL, anchored(RSRC, '  if (seenGate && !seenLate && !inner) await seenGate;', '  if (seenGate) await bounded(sr.then(() => true));', 'the seen bound paid by every ask (5372cecc3)'), 'seen-bound-every-ask');
+// RED (B-e670, the release): the row carries the default alone — the list's larger figure never reaches a picker
+const E670RED = MK.load(RREL, anchored(RSRC, '  if (ctx && max && max !== ctx) row.window = { size: ctx, max };\n', '', 'the release: the default alone'), 'release-one-figure');
 // RED (r11618 F4, 5372cecc3): a conversation whose account was removed answered the default home's list
 const PMR_REL = 'src/routes/provider-models.js', PMR_SRC = fs.readFileSync(path.join(REPO, PMR_REL), 'utf8');
 const F4RED = MK.load(PMR_REL, anchored(PMR_SRC, "    if (!a) return null;   // r11618 F4:", "    if (!a) return 'machine';   // r11618 F4 undone:", 'a removed account answered the default home (5372cecc3)'), 'removed-account-default-home');
@@ -482,6 +488,29 @@ console.log('⑱ r11671 S3 — a seen file past its bound is never written over;
   ok(e.early === 0 && e.writes === 1 && has(L.legacy, 'zz-early-release-row') && has(L.homes && L.homes['acc-a'], NEW),
     `a write asked before any data folder is known WAITS for the read: nothing written then, ONE write at the landing — the file's rows and the home's (${e.writes})`, L);
   ok(eRed.writes === 0, `RED (the early write dropped): the home's rows never written at the landing (${eRed.writes} writes)`, eRed);
+}
+console.log('⑲ B-e670 (主开发 r11927) — a list that states a max larger than the default: both sizes on the row, worded «… default, max …»');
+{
+  const WIDE = 'zz-wide-model', ONE = 'zz-one-figure', SAME = 'zz-same-max';
+  write('acc-a', cache('0.177.3', '2026-12-13T00:00:00Z', [model(WIDE, [level('low', 'a low level')], { max_context_window: 872000 }),
+    model(ONE, [level('low', 'a low level')]), model(SAME, [level('low', 'a low level')], { max_context_window: 272000 })]));
+  const h = await hub(CM, 'e670'); const a = await h.get('session=s-a'); await h.close();
+  const red = await hub(E670RED, 'e670-red'); const ra = await red.get('session=s-a'); await red.close();
+  resetHomes();
+  const VW = await import(pathToFileURL(path.join(REPO, 'src/lib/value-words.js')).href);
+  const dictOf = async (lang) => (lang === 'en' ? {} : (await import(pathToFileURL(path.join(REPO, `src/lib/i18n-${lang}.js`)).href)).default);
+  const tOf = (d) => (k, prm) => String(Object.prototype.hasOwnProperty.call(d, k) ? d[k] : k).replace(/\{(\w+)\}/g, (all, n) => (prm && n in prm ? String(prm[n]) : all));
+  const words = {};
+  for (const lang of ['en', 'zh', 'ja']) { const t = tOf(await dictOf(lang)); words[lang] = [WIDE, ONE, SAME].map((id) => VW.modelLabelWords(rowOf(a, id), t)); }
+  const w = rowOf(a, WIDE), one = rowOf(a, ONE), same = rowOf(a, SAME);
+  ok(J(w && w.window) === J({ size: '272k', max: '872k' }) && w.label === 'ZZ-WIDE-MODEL (272k)' && one && !('window' in one) && same && !('window' in same),
+    `the row carries both sizes where the list states a max LARGER than the default, its label as it was; one figure, or a max no larger: nothing changes (${J({ w, one, same })})`);
+  ok(J(words) === J({ en: ['ZZ-WIDE-MODEL (272k default, max 872k)', 'ZZ-ONE-FIGURE (272k)', 'ZZ-SAME-MAX (272k)'],
+    zh: ['ZZ-WIDE-MODEL (默认 272k，最大 872k)', 'ZZ-ONE-FIGURE (272k)', 'ZZ-SAME-MAX (272k)'],
+    ja: ['ZZ-WIDE-MODEL (デフォルト 272k、最大 872k)', 'ZZ-ONE-FIGURE (272k)', 'ZZ-SAME-MAX (272k)'] }) && !/up to/i.test(words.en[0]),
+    `the pickers' one wording function says the list's two facts in the three languages and promises nothing (never «up to») (${J(words)})`);
+  const rw = rowOf(ra, WIDE);
+  ok(rw && !('window' in rw) && VW.modelLabelWords(rw, tOf({})) === 'ZZ-WIDE-MODEL (272k)', `RED (the release's row, the default alone): the larger figure never reaches a picker (${J(rw)})`);
 }
 for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 3, label: '' })) ok(x.pass, x.name, x.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }

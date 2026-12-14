@@ -16318,6 +16318,7 @@ export default {
   "it refused to sign in in this browser": "拒绝在这个浏览器里登录",
   "latest, 200k context": "最新，200k 上下文",
   "latest, 1M context": "最新，1M 上下文",
+  "{size} default, max {max}": "默认 {size}，最大 {max}",
   "it answered HTTP {code}": "返回了 HTTP {code}",
   "Friendly": "友好",
   "Search with plain words (letters, digits, + . -) or an app’s name.": "只能用字母、数字和 + . - 组成的词，或应用名称来搜索。",

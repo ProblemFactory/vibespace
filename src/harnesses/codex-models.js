@@ -46,12 +46,13 @@ function cmpVersion(a, b) {
   return 0;
 }
 
-/** ONE model row of the cache, built from its named fields only (slug, display_name, context_window, supported_reasoning_levels — each
- *  entry's effort and description —, multi_agent_reasoning_effort). A row's `visibility` is not read in this unit: nothing leaves a
- *  menu (H4 — whether our menu follows the CLI's own picker is the owner's question). */
+/** ONE model row of the cache, built from its named fields only (slug, display_name, context_window, max_context_window,
+ *  supported_reasoning_levels — each entry's effort and description —, multi_agent_reasoning_effort). A row's `visibility` is not read
+ *  in this unit: nothing leaves a menu (H4 — whether our menu follows the CLI's own picker is the owner's question). */
+const shortSize = (n) => (n >= 1000000 ? Math.round(n / 1000000) + 'M' : Math.round(n / 1000) + 'k');   // a window in the menu's short form («272k», «1M»)
 function rowOf(m) {
   if (!m || typeof m !== 'object') return null;
-  const ctx = m.context_window ? (m.context_window >= 1000000 ? Math.round(m.context_window / 1000000) + 'M' : Math.round(m.context_window / 1000) + 'k') : '';
+  const ctx = m.context_window ? shortSize(m.context_window) : '';
   // Per-model reasoning levels ride along: GPT-5.6 made efforts model-specific — clients derive dropdowns from this instead of a stale
   // hardcoded list. Plus multiAgentEffort (2.369.62) = the level a DELEGATING effort really reasons at ('ultra' is a mode, not a level);
   // '' = the catalog names none ⇒ the label stays a bare "ultra", never a hardcoded one (kb agent-meta.js). B-0444 H7: each level's own
@@ -60,6 +61,10 @@ function rowOf(m) {
   for (const l of Array.isArray(m.supported_reasoning_levels) ? m.supported_reasoning_levels : []) if (l && typeof l.effort === 'string' && l.effort && typeof l.description === 'string' && l.description.trim()) hints[l.effort] = l.description.trim().slice(0, 200);
   const row = { id: typeof m.slug === 'string' ? m.slug : '', label: (m.display_name || m.slug) + (ctx ? ` (${ctx})` : ''), efforts: (m.supported_reasoning_levels || []).map(l => l && l.effort).filter(Boolean), multiAgentEffort: m.multi_agent_reasoning_effort || '' };
   if (Object.keys(hints).length) row.effortHints = hints;
+  // B-e670 (主开发 r11927): where the list states a max LARGER than the default, the row carries both sizes — the default (context_window,
+  // the window the CLI starts with) and the max (the vendor list's cap for the CLI's own model_context_window setting); the label stays
+  const max = Number(m.max_context_window) > Number(m.context_window) ? shortSize(Number(m.max_context_window)) : '';
+  if (ctx && max && max !== ctx) row.window = { size: ctx, max };
   return row.id ? row : null;
 }
 

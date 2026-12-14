@@ -84,12 +84,16 @@ export function hasWord(set, value) {
 }
 
 /** A model row's words: the default row (id '') is the page's own «Default» — never the server's English label; a
- *  «name (note)» label keeps its name (a model id / brand) and words its note. */
+ *  «name (note)» label keeps its name (a model id / brand) and words its note. B-e670 (主开发 r11927): a row whose list states a
+ *  max larger than the default (`window`, the codex rows) says the list's two facts and promises nothing — «272k default, max 872k»,
+ *  never «up to» (whether the vendor's service serves past the default is not established). */
 export function modelLabelWords(m, t) {
   if (!m) return '';
   if (m.id === '' || m.id == null) return t('Default');
   const label = String(m.label || m.id);
   const x = /^(.*\S) \(([^()]+)\)$/.exec(label);
+  const w = m.window && typeof m.window.size === 'string' && typeof m.window.max === 'string' && m.window.max ? m.window : null;
+  if (x && w && x[2] === w.size) return `${x[1]} (${t('{size} default, max {max}', { size: w.size, max: w.max })})`;
   return x && hasWord('model-note', x[2]) ? `${x[1]} (${valueWord('model-note', x[2], t)})` : label;
 }
 
