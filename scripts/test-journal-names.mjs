@@ -35,10 +35,15 @@ import { checker } from './lib/check.mjs';
 
 const { ok, report } = checker({ whole: true });
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const LANES = Object.freeze(['bl-ci']);
+const LANES = Object.freeze(['bl-ci', 'bl-jobs']);
 const JOURNAL_NAMES_RATCHET = Object.freeze({
   'bl-ci': Object.freeze([
     [176, 514],   // 2026-12-13, lane bl-ci, 主开发 r11494 / r11577: B-ae8c — the census's first table at the train's tip after pick 2 (213e46a56), REPLACED by the follow (r11577 (2e): the census's reach grew — the blind shape takes every name-shaped value whatever its receiver, the keeper's optional-call seam, the writers handed on, whole calls; nothing of it has shipped): every row in lane bl-ci's block until 主开发 moves it to its owning lane
+    [176, 510],   // 2026-12-14, lane bl-jobs, 主开发 r11999: B-ae8c — src/jobs.js (1 unseen) and src/proc-identity.js (3 unseen) moved to lane bl-jobs's block
+  ]),
+  'bl-jobs': Object.freeze([
+    [0, 4],   // 2026-12-14, lane bl-jobs, 主开发 r11999: B-ae8c — its two files' rows as moved from lane bl-ci's block (src/jobs.js 1, src/proc-identity.js 3, all unseen)
+    [0, 0],   // 2026-12-14, the same commit: each journal line read whole — proc-identity's refusal line by a local of its own, keptOut's line by the holding road's code name (road), and jobs.js's start-asked words renamed to what they are (tellUndone: the job's record and its owner's message, never the journal)
   ]),
 });
 const ID_TABLE = Object.freeze({

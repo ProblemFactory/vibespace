@@ -202,12 +202,12 @@ function reportOnce(why, identity, opts, cur) {
   if (_reported.has(key)) return null;
   _reported.add(key);
   const what = (opts && opts.what) || 'a recorded process';
-  const line = why === 'pid-recycled'
+  const refusal = why === 'pid-recycled'
     ? `[proc-identity] pid ${rec.pid} (${what}) now names ANOTHER process (start ${cur} ≠ recorded ${born}) — pid-recycled, not signalled`
     : `[proc-identity] pid ${rec.pid} (${what}): ${UNPROVABLE} — not signalled`;
   const say = (opts && opts.say) || ((l) => console.warn(l));
-  try { say(line); } catch { }
-  return line;
+  try { say(refusal); } catch { }
+  return refusal;
 }
 
 /**
@@ -478,9 +478,9 @@ const KEEP_OUT = new Map();
 function keepOut(name, fn) { const k = String(name); KEEP_OUT.set(k, fn); return () => { if (KEEP_OUT.get(k) === fn) KEEP_OUT.delete(k); }; }   // → its off (only while it is still the one named)
 function keptOut(roots, popts) {
   const own = new Set(roots.map(Number)), out = [[process.pid, Number(starttimeOf(process.pid, popts)) || 0]];
-  for (const [name, fn] of KEEP_OUT) {
+  for (const [road, fn] of KEEP_OUT) {   // B-ae8c: the holding road's code name (keepOut's first argument), never a person's
     let l = [];
-    try { l = fn() || []; } catch (e) { console.warn(`[proc] what ${name} holds could not be read — its processes are not kept out of this stop's walk: ${(e && e.message) || e}`); }
+    try { l = fn() || []; } catch (e) { console.warn(`[proc] what ${road} holds could not be read — its processes are not kept out of this stop's walk: ${(e && e.message) || e}`); }
     for (const x of l) { const p = Number(Array.isArray(x) ? x[0] : x); if (pidOk(p) && !own.has(p)) out.push([p, Number(Array.isArray(x) ? x[1] : 0) || 0]); }
   }
   return out;

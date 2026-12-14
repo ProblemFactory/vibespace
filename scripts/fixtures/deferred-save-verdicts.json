@@ -301,7 +301,7 @@
   "readers": "none: the For-you item and message come last"
  },
  {
-  "key": "jobs · src/jobs.js · JobManager._startAskedAtStop > say · _save()",
+  "key": "jobs · src/jobs.js · JobManager._startAskedAtStop > tellUndone · _save()",
   "verdict": "none",
   "why": "told fact stays true after kill"
  },
