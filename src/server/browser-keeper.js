@@ -4363,7 +4363,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const p = profile(rec.profileId);
     if (!p || isEph(p) || !humans.has(p.id)) return;
     endHuman(p.id, 'stopped', { closeTab: false }).catch((e) => log.warn?.(`[browser] ${p.id}: the user's browsing could not be ended after the relaunch — ${e && e.message}`));
-    log.log?.(`[browser] ${p.id}: its browser was replaced (seen by ${seenBy}) — the user's own tab went with the old one: his browsing ended (Browse again opens a new tab)`);
+    log.log?.(`[browser] ${p.id}: its browser was replaced (seen by ${seenBy}) — the user's own tab went with the old one: that browsing ended (Browse again opens a new tab)`);
   }
   /** (a) + a NAMED profile's CDP url: a re-captured browser serves a new DevTools endpoint, so the cached url is re-asked
    *  under the keeper's own session and launch view (never a restart; the mediated leases follow — leaseCdpUrl). */
@@ -8520,7 +8520,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         }
         h = { key: v.key, profileId: p.id, since: now(), state: 'away', awaySince: now(), launched, input: T.newInputState(), ownTab: tabIdOf(r.json), fresh: null, freshUsed: false };
         humans.set(p.id, h);
-        log.log?.(`[browser] ${p.id}: the user browses it himself (${v.key}, ${launched ? 'he launched the browser — kept ' + keepWords(humanKeepOf(h), 3600000, 'h') + ' while away' : 'joined the running browser — kept ' + keepWords(humanKeepOf(h), 60000, 'min') + ' while away'}; his own tab ${h.ownTab || '(unnamed)'}; ${reg.leases.filter((l) => l.profileId === p.id).length} conversation(s) on it keep working)`);
+        log.log?.(`[browser] ${p.id}: the user browses it (${v.key}, ${launched ? 'the user launched the browser — kept ' + keepWords(humanKeepOf(h), 3600000, 'h') + ' while away' : 'joined the running browser — kept ' + keepWords(humanKeepOf(h), 60000, 'min') + ' while away'}; the user's own tab ${h.ownTab || '(unnamed)'}; ${reg.leases.filter((l) => l.profileId === p.id).length} conversation(s) on it keep working)`);
         await settleArming(emitLease({ kind: 'human-start', profileId: p.id, key: v.key, launched, recordMine: HM.recordsMine(p) }));
       } else log.log?.(`[browser] ${p.id}: the user continues browsing it (${v.key}, ${h.state})`);
       h.fresh = crypto.randomBytes(8).toString('hex'); h.freshUsed = false;

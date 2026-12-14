@@ -901,13 +901,13 @@ console.log('\n⑬ the project-level agent-browser.json is layered the way the C
   // its `args` and `extensions` (launch keys) are NOT: the user file's stand, and the drop is journalled by name
   ok(cfg.args === '--no-sandbox,--user' && cfg.confirmActions === 'navigate' && JSON.stringify(cfg.extensions) === '["/e/a"]',
     'takeover r3: the project `confirmActions` is carried (it narrows); its `args` / `extensions` are NOT — the user file\'s launch keys stand', JSON.stringify(cfg));
-  ok(JSON.stringify(r.projectDropped) === '["args","extensions"]' && verdictOf(lines.some((l) => /NOT carried: a project file lives where the agent works/.test(l) && /args, extensions/.test(l) && l.includes(path.join(PROJ, 'agent-browser.json')))),
-    'takeover r3: …and the dropped project keys are SAID (the result + one journal line naming the file and the keys)', JSON.stringify({ pd: r.projectDropped, lines }));
+  ok(JSON.stringify(r.projectDropped) === '["args","extensions"]' && verdictOf(lines.some((l) => /NOT carried: a project file lives where the agent works/.test(l) && /args, extensions/.test(l) && l.includes('the project\'s agent-browser.json') && !l.includes(PROJ))),
+    'takeover r3: …and the dropped project keys are SAID (the result + one journal line naming the file by its name and the keys — never the folder a person chose, row B-ae8c)', JSON.stringify({ pd: r.projectDropped, lines }));
   ok(gateOf(r.projectConfig) && r.projectConfig.path === path.join(PROJ, 'agent-browser.json') && verdictOf(r.projectConfig.keys.includes('allowedDomains')),
     'the resolver REPORTS the file it layered and the keys it took');
   const pl = lines.filter((l) => /config also carries the project-level/.test(l));
-  ok(pl.length === 1 && gateOf(pl[0].includes(path.join(PROJ, 'agent-browser.json'))) && gateOf(/allowedDomains/.test(pl[0])) && !/keys: [^)]*\bargs\b/.test(pl[0]),
-    'ONE journal line names the file and its keys (round 2 wrote nothing — the drop was by omission)');
+  ok(pl.length === 1 && gateOf(pl[0].includes('project-level agent-browser.json of this conversation\'s working folder')) && gateOf(!pl[0].includes(PROJ)) && gateOf(/allowedDomains/.test(pl[0])) && !/keys: [^)]*\bargs\b/.test(pl[0]),
+    'ONE journal line names the file by its name and its keys, never the folder a person chose (row B-ae8c; round 2 wrote nothing — the drop was by omission)');
   ok(gateOf(/cd's into/.test(pl[0])) && verdictOf(/per invocation directory/.test(pl[0])),
     '…and states the one boundary honestly: the CLI reads it per invocation directory, the generated config applies it to the whole session');
   ok(undeclared(lines).length === 0, 'and the line is of a declared journal kind');
@@ -945,8 +945,8 @@ console.log('\n⑬ the project-level agent-browser.json is layered the way the C
   fs.writeFileSync(path.join(BAD, 'agent-browser.json'), '{ torn');
   const lc = [];
   const rc = mk({ homeDir: H13, log: { warn: (s) => lc.push(String(s)), log() { } } }).envFor({ browserKey: 'bk-13131305', integrationOn: true, cwd: BAD });
-  ok(gateOf(rc.projectConfig.error) && verdictOf(lc.some((l) => /could not be layered/.test(l) && l.includes(path.join(BAD, 'agent-browser.json')))),
-    'a project file that does not parse is NAMED in the journal with the error (the CLI would refuse it too; "we ignored your file" is the sentence this round exists to stop leaving out)');
+  ok(gateOf(rc.projectConfig.error) && verdictOf(lc.some((l) => /could not be layered/.test(l) && l.includes('the project\'s agent-browser.json (in this conversation\'s working folder)') && !l.includes(BAD))),
+    'a project file that does not parse is NAMED in the journal (by its name, never the folder a person chose — row B-ae8c) with the error (the CLI would refuse it too; "we ignored your file" is the sentence this round exists to stop leaving out)');
   ok(!('allowedDomains' in JSON.parse(fs.readFileSync(rc.configPath, 'utf8'))), '…and the generated config falls back to the user file');
   // (d) PRE-FIX CONTROL #1: round 2's spawn — the layering call put back to the
   //     user-only read. Same cwd, same files ⇒ the fence is GONE and nothing is
