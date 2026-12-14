@@ -1123,44 +1123,48 @@ SECT.push(['⑱', Date.now()]);
      && J(ua2.asks) === J([[HELD().id]]) && J(ua2.jumps) === '[]' && J(ua2.indexJumps) === '[7]' && J(ua2.seen) === OWN && saysNone(ua2),
     `unit C: a held hit with no own line asks the door ONCE (${J(ua1.asks.map((x) => x.map((i) => i.slice(-3))))}: the pressed first, the list's other held hit with none — never one with its own line, never one the hub does not hold); answered, the at road by the answered line; not answered, the index road`, { ua1, ua2 });
   // 主开发 r11739, THE FOLLOW's LEGS ON THE REAL LANDING. M1 as restated (r11745): ONLY A NEWER ACT OF THE PERSON ENDS A LANDING — the
-  // person acts (the way back, a minimap press) during the at read or during the door's wait: nothing moves, no fallback; a read the view
-  // refused as stale with NO act of the person (a redraw under it) takes the index road and lands (RED: the silent end of 41218b5ec); with
-  // nothing crossed, a read that drew no card takes the index road (the control). M2: the
+  // person acts (the way back, a minimap press) during the at read or during the door's wait: nothing moves, no fallback; r11889 F2: so
+  // does the bar's close (or a new query: the results the press came from are no longer the bar's); with nothing crossed, a read that drew
+  // no card takes the index road (the control — the stale refusal with no act of the person is the same landing here: its own leg is the
+  // real teleport's, test-history-at-chrome scene L, r11889 F5). M2: the
   // jump's own load row from the press, gone at every end (landed, the index road, a newer act) — never for a drawn hit or a closed road.
   // T1: a late answer of the door after a second search press moves nothing. Each with its red (the guard taken out of the real landing)
-  const actScene = async (CSm, { during = 'none', stale = false, hit = HELD(), answer = null, open = true, jump = 'none', drawn = false } = {}) => {
-    const seen = [], jumps = [], indexJumps = [], asks = [], loads = []; let drawnNow = drawn ? [heldEl] : [], acted = false;
-    const cs = pageOf(CSm, { real: true, _messageList: { querySelectorAll: () => drawnNow }, _serverSearchResults: [hit], _searchResultIdx: 0, _expandEl() { }, _onNav: () => { },
+  const actScene = async (CSm, { during = 'none', close = 'none', hit = HELD(), answer = null, open = true, jump = 'none', drawn = false } = {}) => {
+    const seen = [], jumps = [], indexJumps = [], asks = [], loads = []; let drawnNow = drawn ? [heldEl] : [], acted = false, cs = null;
+    const closeBar = () => { cs._serverSearchResults = []; };   // the bar's close (chat-search: a new empty list), or a new query's first page
+    cs = pageOf(CSm, { real: true, _messageList: { querySelectorAll: () => drawnNow }, _serverSearchResults: [hit], _searchResultIdx: 0, _expandEl() { }, _onNav: () => { },
       _revealInEl: (e) => seen.push(['in', e && e.dataset ? e.dataset.msgId || e.dataset.cardId : e]), _revealNearest: (e) => seen.push(['near', e && e.dataset ? e.dataset.cardId : e]),
       _historyAtOpen: () => open, _getWindowBounds: () => ({ windowStart: 100, windowEnd: 150 }),
-      _actedSince: (t) => acted && Number.isFinite(t), _view: { _lastTeleportRefused: stale }, _beginJumpLoad: () => { loads.push('begin'); return () => loads.push('end'); },
-      _askCardLines: async (ids) => { asks.push(ids); if (during === 'ask') acted = true; return answer; },
+      _actedSince: (t) => acted && Number.isFinite(t), _beginJumpLoad: () => { loads.push('begin'); return () => loads.push('end'); },
+      _askCardLines: async (ids) => { asks.push(ids); if (during === 'ask') acted = true; if (close === 'ask') closeBar(); return answer; },
       _jumpToIndex: async (i) => { indexJumps.push(i); drawnNow = [heldEl]; },
-      _jumpToFileMatch: async (m) => { jumps.push([m.line, m.held === true, Number.isFinite(m.since)]); if (during === 'at') acted = true; if (jump === 'own') { drawnNow = [heldEl]; return heldEl; } return null; } });
+      _jumpToFileMatch: async (m) => { jumps.push([m.line, m.held === true, Number.isFinite(m.since)]); if (during === 'at') acted = true; if (close === 'at') closeBar(); if (jump === 'own') { drawnNow = [heldEl]; return heldEl; } return null; } });
     await cs._jumpToSearchResult(0);
     return { seen, jumps, indexJumps, asks, loads, status: cs._searchStatus.textContent };
   };
   const ASKED = { hit: HELD({ lineOwn: undefined, line: 3 }), answer: { [HELD().id]: { id: HELD().id, line: 140 } } };
-  const m1at = await actScene(CS, { during: 'at' }), m1stale = await actScene(CS, { stale: true }), m1ask = await actScene(CS, { during: 'ask', ...ASKED }), m1none = await actScene(CS, {});
+  const m1at = await actScene(CS, { during: 'at' }), m1ask = await actScene(CS, { during: 'ask', ...ASKED }), m1none = await actScene(CS, {});
+  const f2at = await actScene(CS, { close: 'at' }), f2ask = await actScene(CS, { close: 'ask', ...ASKED });
   const AT_GUARD = "        if (actedSince()) return;   // r11745: the person acted since the press — that act stands, no fallback (a stale refusal alone takes the index road)\n";
   const NOACT_AT = await bundleSearch(anchored(CS_SRC, AT_GUARD, '', 'the at road\'s fallback after a newer act'));
-  // the red of r11745: 41218b5ec's line — a stale refusal ended the landing in silence (read through the view's refused word)
-  const STALE_SILENT = await bundleSearch(anchored(CS_SRC, AT_GUARD, "        if (actedSince() || (this._view && this._view._lastTeleportRefused)) return;\n", 'a stale refusal ends the landing in silence'));
+  // r11889 F2's red: the press's question without the bar's own (the results still the bar's) — the landing moves the view after the bar closed
+  const NOCLOSE = await bundleSearch(anchored(CS_SRC, "    const actedSince = () => results !== this._serverSearchResults || !!(this._actedSince && this._actedSince(pressAt));", '    const actedSince = () => !!(this._actedSince && this._actedSince(pressAt));', 'the bar\'s close unheard'));
   const NOACT_ASK = await bundleSearch(anchored(CS_SRC, "        if (actedSince()) return;   // r11739 M1: the person went elsewhere while the door was asked — that act stands\n", '', 'the landing after the door\'s wait, a newer act unheard'));
-  const m1atR = await actScene(NOACT_AT, { during: 'at' }), m1staleR = await actScene(STALE_SILENT, { stale: true }), m1askR = await actScene(NOACT_ASK, { during: 'ask', ...ASKED });
+  const m1atR = await actScene(NOACT_AT, { during: 'at' }), m1askR = await actScene(NOACT_ASK, { during: 'ask', ...ASKED });
+  const f2atR = await actScene(NOCLOSE, { close: 'at' }), f2askR = await actScene(NOCLOSE, { close: 'ask', ...ASKED });
   ok(J(m1at.jumps) === J([[140, true, true]]) && J(m1at.indexJumps) === '[]' && J(m1at.seen) === '[]' && saysNone(m1at)
-     && J(m1stale.indexJumps) === '[7]' && J(m1stale.seen) === OWN && saysNone(m1stale)
+     && J(f2at.indexJumps) === '[]' && J(f2at.seen) === '[]' && J(f2ask.jumps) === '[]' && J(f2ask.indexJumps) === '[]' && J(f2ask.seen) === '[]'
      && m1ask.asks.length === 1 && J(m1ask.jumps) === '[]' && J(m1ask.indexJumps) === '[]' && J(m1ask.seen) === '[]' && saysNone(m1ask)
      && J(m1none.indexJumps) === '[7]' && J(m1none.seen) === OWN,
-    `r11739 M1 / r11745: the person acts during the at read (the read carries the press's moment: ${J(m1at.jumps)}) — no index road, nothing revealed; the person acts during the door's wait — no at read, no index road; a read refused as stale with no act of the person — the index road lands it (${J(m1stale.indexJumps)}); nothing crossed: the read that drew no card takes the index road (${J(m1none.indexJumps)})`, { m1at, m1stale, m1ask, m1none });
-  ok(J(m1atR.indexJumps) === '[7]' && J(m1atR.seen) === OWN && J(m1staleR.indexJumps) === '[]' && J(m1staleR.seen) === '[]' && J(m1askR.jumps) === J([[140, true, true]]),
-    `REDS: M1's guard taken out — after a newer act the index road moves the view to the hit (${J(m1atR.indexJumps)}), and after the door the at road goes on (${J(m1askR.jumps)}); r11745's — a stale refusal ending the landing (41218b5ec's line): the press does nothing (${J(m1staleR.indexJumps)} index, ${m1staleR.seen.length} revealed)`, { m1atR, m1staleR, m1askR });
+    `r11739 M1 / r11745: the person acts during the at read (the read carries the press's moment: ${J(m1at.jumps)}) — no index road, nothing revealed; the person acts during the door's wait — no at read, no index road; r11889 F2: the bar closed during the at read or the door's wait — nothing moves; nothing crossed: the read that drew no card takes the index road (${J(m1none.indexJumps)})`, { m1at, m1ask, m1none, f2at, f2ask });
+  ok(J(m1atR.indexJumps) === '[7]' && J(m1atR.seen) === OWN && J(m1askR.jumps) === J([[140, true, true]]) && J(f2atR.indexJumps) === '[7]' && f2askR.jumps.length === 1,
+    `REDS: M1's guard taken out — after a newer act the index road moves the view to the hit (${J(m1atR.indexJumps)}), and after the door the at road goes on (${J(m1askR.jumps)}); F2's — the bar's close unheard: after the at read the index road (${J(f2atR.indexJumps)}), after the door the at road (${J(f2askR.jumps)})`, { m1atR, m1askR, f2atR, f2askR });
   const m2land = await actScene(CS, { jump: 'own' }), m2drawn = await actScene(CS, { drawn: true }), m2closed = await actScene(CS, { open: false });
   const NOLOAD = await bundleSearch(anchored(CS_SRC, "    const endLoad = (road === 'ask' || road === 'at') && this._beginJumpLoad ? this._beginJumpLoad() : null;", '    const endLoad = null;', 'no load row from the press'));
   const m2R = await actScene(NOLOAD, { ...ASKED });
   const BE = J(['begin', 'end']);
-  ok(J(m2land.loads) === BE && J(m1none.loads) === BE && J(m1at.loads) === BE && J(m1ask.loads) === BE && J(m1stale.loads) === BE && J(m2drawn.loads) === '[]' && J(m2closed.loads) === '[]' && J(m2R.loads) === '[]',
-    `r11739 M2: the jump's own load row from the press, ended once at every end — landed (${J(m2land.loads)}), the index road, a newer act during the read or the door's wait, a stale jump; none for a drawn hit or a closed road; RED (no row from the press): ${J(m2R.loads)}`, { m2land, m2drawn, m2closed, m2R });
+  ok(J(m2land.loads) === BE && J(m1none.loads) === BE && J(m1at.loads) === BE && J(m1ask.loads) === BE && J(f2at.loads) === BE && J(m2drawn.loads) === '[]' && J(m2closed.loads) === '[]' && J(m2R.loads) === '[]',
+    `r11739 M2: the jump's own load row from the press, ended once at every end — landed (${J(m2land.loads)}), the index road, a newer act during the read or the door's wait, the bar's close; none for a drawn hit or a closed road; RED (no row from the press): ${J(m2R.loads)}`, { m2land, m2drawn, m2closed, m2R });
   const DR = { id: `${SIDKEY}:m:msg_e5h00000d1`, index: 3, line: 120, ts: T0 + 120, role: 'assistant', preview: 'lantern' }, drEl = { dataset: { msgId: DR.id }, isConnected: true };
   const lateDoor = async (CSm) => {
     let release = null; const gate = new Promise((r) => { release = r; });

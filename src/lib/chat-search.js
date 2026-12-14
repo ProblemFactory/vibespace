@@ -609,10 +609,13 @@ class ChatSearch {
     // IT — the way back to the newest, a minimap press, a wheel since this press: the landing moves nothing and takes no fallback. A held
     // read the view refused as stale with NO act of the person (the view redrew or forgot under it) is a read that did not land: the index
     // road follows, as for a read that failed, was refused for the file, came back empty or drew no card by its id (a press never ends in
-    // silence). M2: from the press to the landing the page shows THE JUMP's OWN LOAD ROW (its
+    // silence). r11889: the person's act is the view's holds' own question (a drag of the scroll bar counts, F3), and the bar's close or a
+    // new query is one too (F2); the index road's OWN wait below reads no act, as at the release (F4: named, not built).
+    // M2: from the press to the landing the page shows THE JUMP's OWN LOAD ROW (its
     // existing words, chat-view _beginHistoryLoad), gone at every end of the wait — landed, the index road, a newer act
     const pressAt = Date.now();   // this press's moment: its own stamp (_onNav('search') above) is not newer than it
-    const actedSince = () => !!(this._actedSince && this._actedSince(pressAt));
+    // r11889 F2: closing the bar, or a new query, is an act of the person too — the results this press came from are no longer the bar's
+    const actedSince = () => results !== this._serverSearchResults || !!(this._actedSince && this._actedSince(pressAt));
     const endLoad = (road === 'ask' || road === 'at') && this._beginJumpLoad ? this._beginJumpLoad() : null;
     try {
       if (road === 'ask') {
