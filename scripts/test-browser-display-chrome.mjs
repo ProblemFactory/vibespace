@@ -412,7 +412,7 @@ console.log('— ④ CONTROL: a keeper whose launch records no display fact (the
     else ok(left === 'ended' && saidEnded && own.length === 0, '④ row B-d62d line 8 (主开发 r9685), ON THE REAL BINARY: a start whose open fails AFTER the driver\'s daemon started ends that daemon itself — proven its own open\'s (its run folder, born after the open), ended by identity inside the start, said once in the journal (the record\'s clause «ended»); nothing of its socket stands', { left, saidEnded, own: own.map((x) => x.pid) });
   }
   if (left) {
-    const FAILED_E = "          await failedOpen(rec, { eph: true, ns: null, extraEnv: env0, runDir: runDirE, openAt: openAtE, prev, label: `ephemeral ${profileId} \"${p.label}\"` });   // 主开发 r9685 (row B-d62d): inside this start's lock";
+    const FAILED_E = "          await failedOpen(rec, { eph: true, ns: null, extraEnv: env0, runDir: runDirE, openAt: openAtE, prev, subject: `ephemeral ${profileId}` });   // 主开发 r9685 (row B-d62d): inside this start's lock";
     const noBranch = MK.load('src/server/browser-keeper.js', editAnchor(editAnchor(editAnchor(src, factLine, '        rec.display = null;', "src/server/browser-keeper.js"), envLine, '        const r = await rt.launch(null, { idleMs: launchIdle, headed: null, extraEnv: env0 });', "src/server/browser-keeper.js"), FAILED_E, '          /* RED: the failure branch asks nothing (the release) */', "src/server/browser-keeper.js"), 'no-fact-no-branch');
     const kNb = mkKeeper(noBranch, path.join(ROOT, 'd3r'));
     setupRoutes(kNb);

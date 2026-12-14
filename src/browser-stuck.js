@@ -897,10 +897,10 @@ function restartedCardText({ label = '', by = 'the user', since = 0, now = 0 } =
 }
 /** The journal line at the verdict and at the clear. */
 function unresponsiveLine({ id = '', label = '', since = 0, asks = 0, pid = null, gpu = null } = {}) {
-  return `${id} "${label}": not answering since ${utcClock(since)} (asks ${asks}${Number.isInteger(pid) ? `, pid ${pid} alive` : ''}${gpu ? `, GPU process ${gpu} %` : ''}) — browser_unresponsive; Restart offered`;
+  return `${id}${label ? ` "${label}"` : ''}: not answering since ${utcClock(since)} (asks ${asks}${Number.isInteger(pid) ? `, pid ${pid} alive` : ''}${gpu ? `, GPU process ${gpu} %` : ''}) — browser_unresponsive; Restart offered`;
 }
 function answeredAgainLine({ id = '', label = '', since = 0, at = 0, by = 'an ask' } = {}) {
-  return `${id} "${label}": answering again (${by}) after ${minutesSince(since, at)} min — browser_unresponsive cleared`;
+  return `${id}${label ? ` "${label}"` : ''}: answering again (${by}) after ${minutesSince(since, at)} min — browser_unresponsive cleared`;
 }
 /** The For-you item (ONE per profile and `since`; origin browser; its Restart act). */
 function unresponsiveNotice({ label = '', since = 0, now = 0 } = {}) {

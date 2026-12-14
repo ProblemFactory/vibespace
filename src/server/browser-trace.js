@@ -1137,7 +1137,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
         catch (e) { if (mv && mv.moved) { try { keeper.moveDirLineage(mv.key, p.dir); } catch { /* said by the keeper */ } } left = `its folder could not be moved aside (${(e && e.message) || e}) — it stays at ${p.dir}; Housekeeping lists it`; }
       }
       row = fileForgotten({ profileId: id, label: p.label, dir: p.dir, to, bytes, why: left ? `forgotten by the user — ${left}` : why });
-      log.log?.(`[browser-trace] profile ${id} "${p.label}" forgotten: ${p.dir} → ${to || '(no directory)'} (ledger ${row.id})`);
+      log.log?.(`[browser-trace] profile ${id} forgotten: ${p.dir} → ${to || '(no directory)'} (ledger ${row.id})`);
       bc({ type: 'browser-housekeeping-updated', forgotten: row });
     };
     if (!L || L.landed) moveAside();

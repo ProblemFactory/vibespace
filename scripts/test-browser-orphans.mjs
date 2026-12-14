@@ -358,7 +358,7 @@ async function endLeg(Kmod, tag, waitMs = 6000) {
   ok(!e.port, '⑧ its proxy is NOT re-bound (nothing listens on the port its record named)', e.port);
   ok(e.b.state === 'stopped' && gateOf(e.recycled) && e.b.lastError === `${WHY8} — ended at the update (unproven)`, '⑧ a marked record whose pid is ANOTHER process now (another starttime): closed, the process NEVER signalled', e.b);
   ok(e.c.state === 'stopped' && !e.c.mark, '⑧ a mark on a stopped record is dropped (nothing to end)', e.c);
-  ok(e.lines.length === 2 && gateOf(e.lines.some((l) => /"Marked" ended at the update: .* \(daemon pid \d+: ended; marked by 2026-11-cloak-to-plugin\)/.test(l))) && verdictOf(e.lines.some((l) => /"Recycled" ended at the update: .*unproven/.test(l))), '⑧ ONE journal line per marked browser: why, the result, who marked it', e.lines);
+  ok(e.lines.length === 2 && gateOf(e.lines.some((l) => /\] bp-000000a8 ended at the update: .* \(daemon pid \d+: ended; marked by 2026-11-cloak-to-plugin\)/.test(l))) && verdictOf(e.lines.some((l) => /\] bp-000000b8 ended at the update: .*unproven/.test(l))), '⑧ ONE journal line per marked browser: why, the result, who marked it', e.lines);
   const MARK_LINE = "      if (rec.endAtBoot) { if (isLocalRec(rec)) { await endMarked(rec, p); continue; }";
   const REBIND = "      if (v.state === 'ready' && rec.egress) { const eg = await egressAdopt(rec);";
   const pre = keeperCopy('pre-end-at-boot', [[MARK_LINE, '      if (false) { if (isLocalRec(rec)) { await endMarked(rec, p); continue; }']]);
@@ -412,7 +412,7 @@ async function unreadLeg(Kmod, tag, waitMs = 6000) {
     '⑧b a live record a FAILED migration left (provider cloak, the old proxy shape, no mark) is ENDED by identity — its daemon and its Chrome gone — never adopted', u);
   ok(u.b.state === 'stopped' && !u.daemonB && verdictOf(/its site-list proxy is a shape this version does not read/.test(u.b.lastError || '')), '⑧b …a record whose egress is the old {port, cloak: true} on a profile this version reads is ended the same way (no engine names its proxy)', u.b);
   ok(!u.port && !u.portB, '⑧b neither proxy is re-bound (nothing listens on the ports the records named — never an engine row that refuses every site)', { port: u.port, portB: u.portB });
-  ok(u.lines.length === 2 && verdictOf(u.lines.some((l) => /"Cloaked" ended at the update: its profile names a browser backend this version does not have .*marked by this version\)/.test(l))), '⑧b ONE journal line per record: why, the result, by whom', u.lines);
+  ok(u.lines.length === 2 && verdictOf(u.lines.some((l) => /\] bp-000000d8 ended at the update: its profile names a browser backend this version does not have .*marked by this version\)/.test(l))), '⑧b ONE journal line per record: why, the result, by whom', u.lines);
   const UNREAD = '      const unread = unreadableRecordWhy(rec, p);';
   const blind = keeperCopy('unread-adopted', [[UNREAD, '      const unread = null;']]);
   const c9 = blind ? await unreadLeg(blind, 'blind', 300) : null;

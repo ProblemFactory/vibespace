@@ -893,6 +893,7 @@ export default {
   "Find (flash in place)": "Find（その場で点滅）",
   "GoTo (switch desktop + flash)": "GoTo（デスクトップ切替 + 点滅）",
   "Session ID": "セッション ID",
+  "Browser key": "ブラウザ識別子", // B-ae8c: Session Properties' line
   "Agent Backend / Role": "エージェントのバックエンド / ロール",
   "Started Time": "開始時刻",
   "Status": "ステータス",

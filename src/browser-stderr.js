@@ -50,7 +50,7 @@ async function probeStderrPipe(pid, { fsImpl = fs, gapMs = 300, sleep = (ms) => 
 }
 /** The journal line of the verdict (the incident bundle reads the journal). */
 function stderrPipeLine({ id = '', label = '', pid = null, fd2 = '' } = {}) {
-  return `${id} "${label}": ${STDERR_PIPE_FULL} — Chrome${Number.isInteger(pid) ? ` pid ${pid}` : ''} is blocked writing its log into ${fd2 || 'a pipe'} that nothing reads (its daemon runs the browser driver 0.38.1; ${FIXED_IN} drains it) — Restart runs it on ${FIXED_IN}`;
+  return `${id}${label ? ` "${label}"` : ''}: ${STDERR_PIPE_FULL} — Chrome${Number.isInteger(pid) ? ` pid ${pid}` : ''} is blocked writing its log into ${fd2 || 'a pipe'} that nothing reads (its daemon runs the browser driver 0.38.1; ${FIXED_IN} drains it) — Restart runs it on ${FIXED_IN}`;
 }
 
 module.exports = {

@@ -283,7 +283,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
    *  store is readable; never a row, never an audit line. → whether it wrote. */
   api.ensureFile = () => {
     if (!file || unreadable || api.onDisk()) return false;
-    try { writeJsonAtomic(file, docOf(sync.version)); return true; } catch (e) { log(`[grants] ${path.basename(file)} not created: ${e && e.message}`); return false; }
+    try { writeJsonAtomic(file, docOf(sync.version)); return true; } catch (e) { log(`[grants] grants.json not created: ${e && e.message}`); return false; }
   };
   /** row B-9bf6 (主开发 r11333 J1, J6): a conversation's grants go with it when THIS hub changed its id — every entry of every row
    *  that names `from` names `to`, at every door, in ONE landed write (all or nothing). → {ok:true, moved:[{door, resource}]} | a

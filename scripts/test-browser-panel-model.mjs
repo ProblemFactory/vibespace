@@ -344,5 +344,20 @@ console.log('— ⑧ row B-d62d (主开发 r9685 (3) / r10204 (14)): a FAILED ST
     'the one reader: a failed row\'s clause, nothing for a row no longer failed (Stop cleared it) or none');
 }
 
+// B-ae8c (主开发 r11922 (a) + (b)): AN ID THE JOURNAL PRINTS IS AN ID A PERSON CAN SEE AND COPY AT THE THING IT NAMES — the profile's
+// Rename… dialog holds ONE read-only ID line with the copy control Session Properties uses; Session Properties' ID section holds the
+// conversation's browser key, only for a conversation that has one; the new word in the three languages
+{
+  const tv = read('src/lib/browser-trace-view.js'), u = read('src/lib/utils.js'), sp = read('src/lib/session-props.js'), zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
+  const ren = (tv.match(/ {4}rename: async \(r\) => \{[\s\S]{0,1200}?\n {4}\},/) || [''])[0];
+  ok(/showInputDialog\(\{[^\n]*rows: \[\{ label: t\('ID'\), value: String\(r\.id\) \}\] \}\)/.test(ren), "B-ae8c (a): the profile's Rename… dialog shows its ID in one read-only line", ren.slice(0, 240));
+  const inp = (u.match(/export function showInputDialog\([\s\S]{0,6000}?\n {4}okBtn\.onclick = submit;/) || [''])[0];
+  ok(/for \(const rw of Array\.isArray\(rows\) \? rows : \[\]\)/.test(inp) && /session-detail-value session-detail-copyable/.test(inp) && /copyText\(String\(rw\.value\)\)/.test(inp) && /t\('Click to copy'\)/.test(inp) && /t\('Copied!'\)/.test(inp),
+    "B-ae8c (a): the input dialog's read-only lines take the copy control Session Properties uses (its class, its words, its copy)");
+  ok(/if \(\/\^bk-\[0-9a-f\]\{8\}\$\/\.test\(String\(s\.browserKey \|\| ''\)\)\) row\(idSec, t\('Browser key'\), escHtml\(s\.browserKey\), \{ copy: s\.browserKey \}\);/.test(sp),
+    "B-ae8c (b): Session Properties' ID section shows the conversation's browser key with its copy control — only for one that has one");
+  ok(zh.includes('"Browser key": "浏览器标识"') && ja.includes('"Browser key": "ブラウザ識別子"'), 'B-ae8c (b): «Browser key» in zh and ja');
+}
+
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);

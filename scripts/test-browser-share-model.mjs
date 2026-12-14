@@ -1222,7 +1222,7 @@ console.log('— the list\'s controls: each rule removed in a patched copy turns
   await kImut.stop(pIm.id).catch(() => { }); kImut.shutdown();
   // (j) the ONE add ignoring a remote conversation: a keeper copy whose addConversation skips the remote check writes the
   // remote key into the list on a user's pick (ws-create's form)
-  const jNeedle = "    if (isRemoteKey(browserKey, remote)) { log.log?.(`[browser] ${B.parentKeyOf(browserKey)} NOT added to who can use ${p.id} \"${p.label}\" — it runs on another machine`); return null; }\n";
+  const jNeedle = "    if (isRemoteKey(browserKey, remote)) { log.log?.(`[browser] ${B.parentKeyOf(browserKey)} NOT added to who can use ${p.id} — it runs on another machine`); return null; }\n";
   ok(ksrc.split(jNeedle).length === 2, 'control (j) setup: the add\'s remote check is found exactly once');
   kIreal.updateProfile(pI.id, { use: { mode: 'only', who: [{ kind: 'session', key: KA }] } });
   const pj = kIreal.setPin('bk-0000dead', pI.id, { origin: 'chosen', by: 'user', remote: true });

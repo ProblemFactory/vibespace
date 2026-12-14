@@ -2187,7 +2187,7 @@ console.log('— ⑦g B-9584 U2c: the stored denial at the start; a place held o
   const Knoheal = MUTg.load('src/server/browser-keeper.js', anchored(ksG, '    if (geoHoldOwn && geoHoldOwn.heldOf(profileId)) geoHoldOwn.rearmNow(profileId);', '    void 0;', '⑦g RED no heal re-arm'), 'geo-no-heal');
   const gh = await geoRoad(Knoheal, 'red-noheal', { quick: true });
   ok(J(gh.rearms) === '[]', '⑦g RED — the heal without its re-arm: a Chrome relaunched on a new address is never held again (the heal leg goes red)', gh.rearms);
-  const Kgap = MUTg.load('src/server/browser-keeper.js', anchored(ksG, "      log.log?.(`[browser] ${pid} \"${label}\": ${what} given to its tabs again", "      file('gap:' + (ev.lostAt || ev.at), 'gap', 'gap'), log.log?.(`[browser] ${pid} \"${label}\": ${what} given to its tabs again", '⑦g RED gap notice'), 'geo-gap-notice');
+  const Kgap = MUTg.load('src/server/browser-keeper.js', anchored(ksG, "      log.log?.(`[browser] ${pid}: ${what} given to its tabs again", "      file('gap:' + (ev.lostAt || ev.at), 'gap', 'gap'), log.log?.(`[browser] ${pid}: ${what} given to its tabs again", '⑦g RED gap notice'), 'geo-gap-notice');
   const gq = await geoRoad(Kgap, 'red-gap', { quick: true });
   ok(gq.todoGap.length === 1, '⑦g RED — the gap notice back: every hub restart files a For-you line per place profile that tells nothing to act on (the quiet leg goes red)', gq.todoGap);
   // r1707 (3) THE PERSON'S OWN SETTINGS: a site they allow in Chrome's own settings WHILE held is kept at the next held launch, given back after
