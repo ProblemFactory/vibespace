@@ -117,6 +117,27 @@ const fact = async (fn, what, ms = 20000) => { if (await until(fn, ms, 10)) retu
 // a FAKE tool in a leg's <dataDir>/bin — first on the job's PATH (the engine puts it there), so the wrapper meets it
 const fake = (dir, name, body) => fs.writeFileSync(path.join(dir, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
 const realOf = (cmd) => String(spawnSync('sh', ['-c', `command -v ${cmd}`], { encoding: 'utf8' }).stdout || '').trim();
+// 主开发 r11874 (1) (the 2.369.443 hosted proof, run 49182826779: ㊿L (G-b) red on a first try — the clear's walk cut at the members
+// scan's 250 ms bound among the runner's ~392 processes, 35 unread; a cut walk proves nothing, so the record stayed and no end was said):
+// A STAND-IN PROCESS ROOT HOLDING THE SCENE's OWN PROCESSES AMONG OTHERS THAT ARE NOT ITS OWN, rebuilt before each walk — each a link to
+// its real /proc entry. The scene's own: the numbers its own files name (K, C, D: re-parented away from this suite once the job's main
+// ends, so named, never searched for); the others: every other process this suite started (its descendants by the parent chain — the
+// starters, the other scenes' wrappers, the walks' children). Only stat lines are read to build it (world-readable): never another
+// process's environ. The walk judges by its mark and its group among them, as on /proc — and is never cut by the machine's others
+const procParent = (p) => { try { const s = fs.readFileSync(`/proc/${p}/stat`, 'utf8'); return Number(s.slice(s.lastIndexOf(')') + 2).split(' ')[1]) || 0; } catch { return 0; } };
+const suiteTree = () => {
+  const parent = new Map();
+  for (const e of fs.readdirSync('/proc')) if (/^\d+$/.test(e)) { const pp = procParent(e); if (pp) parent.set(Number(e), pp); }
+  const out = new Set();
+  for (const p of parent.keys()) { let q = parent.get(p), hop = 0; while (q > 1 && hop++ < 64) { if (q === process.pid) { out.add(p); break; } q = parent.get(q) || 0; } }
+  return out;
+};
+const worldRoot = (dir, own) => {
+  fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+  const all = new Set([...suiteTree(), ...own.filter((p) => Number(p) > 1).map(Number)]);
+  for (const p of all) { try { fs.symlinkSync(`/proc/${p}`, path.join(dir, String(p))); } catch { } }
+  return all.size;
+};
 // THE INSTANCE every leg runs on unless it names its own: no memory.max (a host that caps nothing) — the suite's own cgroup
 // may carry one (env.sh's scope: 24 GiB), and the cap would then lower an owner's 0; leg ⑥ names an 8 GiB instance
 const NO_LIMIT = (() => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-jobs-mem-nolimit-')); fs.writeFileSync(path.join(d, 'memory.max'), 'max\n'); dirs.push(d); return d; })();
@@ -219,6 +240,9 @@ const leg = (title, body) => legs.push({ title, body, rows: [] });
 // one would rejoin the crowd unseen)
 const APART = ['§3 REAL ⑫ ', '§3 REAL ㉓ ', '§3 REAL ㉔ ', '§3 REAL ㉟ ', '§3 REAL ㊱ '];
 const apart = (g) => APART.some((h) => g.title.startsWith(h));
+// r11874 (2)(b): a MEASURE reads QUIET — ALONE, after the crowd and the bounded legs, nothing beside it
+const ALONE = ['§3m '];
+const alone = (g) => ALONE.some((h) => g.title.startsWith(h));
 
 leg('§3 REAL ① the cgroup rung — proven before the job runs, the bound enforced, the end named', async (ok) => {
   if (!userSystemd) { skip++; ok.say('  - SKIP the cgroup rung: no user systemd with a memory controller answers here (a fleet pod, a CI runner) — the rlimit rung (②) is this host\'s'); return; }
@@ -1516,11 +1540,12 @@ leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): 
     if (withhold) withholdC.add(f('c.pid'));
     fs.writeFileSync(C, finishes ? `trap 'echo T >> ${f('c.term')}' TERM\nwhile [ ! -e ${go} ]; do sleep 0.05; done\ndate +%s%N > ${f('mark')}\n` : `trap 'echo T >> ${f('c.term')}' TERM\nsleep 300 & echo $! > ${f('d.pid')}\nwhile :; do sleep 0.05; done\n`);
     fs.writeFileSync(K, `echo $$ > ${f('k.pid')}\ntrap 'sh ${C} & c=$!; echo $c > ${f('c.pid')}; wait $c; exit 0' TERM\nwhile :; do sleep 0.1 & wait $!; done\n`);
-    const E = engineIn(dir, JM)({ ...(road === 'group' ? { memoryRungs: ['rlimit-data'] } : {}), memorySample: { stopMs: 3000 } });
+    const ROOT = f('proc-root');   // r11874 (1): the walk's stand-in root — the scene's own processes among the suite's others
+    const E = engineIn(dir, JM)({ ...(road === 'group' ? { memoryRungs: ['rlimit-data'] } : {}), memorySample: { stopMs: 3000 }, markWalk: { procRoot: ROOT } });
     // r8477 (6), FORMED BY A FACT: a walk that comes after K heard (a clear that signals first) waits until C stands — never a race of
     // C's start against the walk; the cure's first walk comes before any signal and waits for nothing
     let walks = 0; const wm = E._walkMarked.bind(E);
-    E._walkMarked = async (o) => { if (!walks && heardBy.has(pidIn(f('k.pid')))) await fact(() => pidIn(f('c.pid')) > 1, `㊿L ${tag}: C stands before the walk that follows K's soft signal`); const r = await wm(o); walks++; return r; };
+    E._walkMarked = async (o) => { if (!walks && heardBy.has(pidIn(f('k.pid')))) await fact(() => pidIn(f('c.pid')) > 1, `㊿L ${tag}: C stands before the walk that follows K's soft signal`); worldRoot(ROOT, [pidIn(f('k.pid')), pidIn(f('c.pid')), pidIn(f('d.pid'))]); const r = await wm(o); walks++; return r; };
     const j = E.jobs.get(E.create({ kind: 'service', name: `clear-${tag}`, cmd: { argv: ['sh', '-c', `sh ${K} >/dev/null 2>&1 </dev/null & echo "left $!"`] }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await settle(E, j);
     const kept = !!(readJson(exitOf(j)) || {}).left, ids = { k: PI.identityOf(pidIn(f('k.pid'))) };   // each identity read when first seen (the kill law: never a pid read late)
@@ -1552,6 +1577,29 @@ leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): 
     if (!userSystemd) ok.say('  - OWED TO THE BOX: the scope road (the cgroup rung) needs a user systemd with a memory controller — none answers here; its fast legs are test-jobs-memory §1c (the engine driven through its seams, both roads, with their reds)');
     else { const S = await scene('scope', 'scope', JobManager, true); ok(S.kept && S.formed && S.mark && !S.cHeard && S.said, 'the scope road (the cgroup rung): the poll listed C under K whose SIGTERM landed — C spared, its work done, said', S); }
   } finally { PI.clearPoll = orig; PI.signalIdentity = origSig; }
+});
+
+leg('§3m THE MEMBERS SCAN\'s COST (主开发 r11874 (2)(b)), read ALONE after every other leg: src/proc-identity.js membersOf — the walk\'s own scan — over a STAND-IN process root of 400, 2000 and 5000 entries (a file tree: no process started for it, no load made), each entry a stat line, a 3 KB environ without the mark, a status and an empty children list; its time read WHOLE (no bound) beside the product\'s own bound, 250 ms (MEMBERS_MS)', async (ok) => {
+  const T = scratch(), N = [400, 2000, 5000], MAX = N[N.length - 1];
+  const env = Array.from({ length: 48 }, (_, i) => `NAME_${String(i).padStart(2, '0')}=${'v'.repeat(56)}`).join('\0') + '\0';   // ~3 KB, no mark
+  for (let i = 0; i < MAX; i++) {
+    const pid = 100000 + i, d = path.join(T, String(pid));
+    fs.mkdirSync(path.join(d, 'task', String(pid)), { recursive: true });
+    fs.writeFileSync(path.join(d, 'stat'), `${pid} (p${i}) S 1 ${pid} ${pid} 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 ${200000 + i} 1000000 100 18446744073709551615 0 0 0 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0\n`);
+    fs.writeFileSync(path.join(d, 'environ'), env);
+    fs.writeFileSync(path.join(d, 'status'), `Name:\tp${i}\nUid:\t${process.getuid ? process.getuid() : 0}\t0\t0\t0\n`);
+    fs.writeFileSync(path.join(d, 'task', String(pid), 'children'), '');
+  }
+  const read = [];
+  for (const n of N) {
+    const t0 = process.hrtime.bigint();
+    const rows = PI.membersOf({ mark: 'VIBESPACE_JOB_ID=jb-none', since: 0, pgid: 0, first: [], maxRows: n, maxMs: 1e9 }, { procRoot: T });
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6, sc = rows.scan || {};
+    read.push({ n, ms: Math.round(ms * 10) / 10, scanned: sc.scanned, cut: sc.cut, members: rows.length });
+    ok.say(`    membersOf over ${n} entries (of a ${MAX}-entry root): ${Math.round(ms * 10) / 10} ms whole — ${ms <= 250 ? 'within' : 'PAST'} the product's 250 ms bound (${Math.round(ms / 250 * 100)} % of it)`);
+  }
+  ok(read.every((r) => r.scanned === r.n && r.members === 0), `r11874 (2)(b) THE SCAN READ WHOLE at each size (no bound handed, no member — the mark is no entry's): ${read.map((r) => `${r.n}: ${r.ms} ms`).join(' · ')}`, read);
+  fs.rmSync(T, { recursive: true, force: true });
 });
 
 leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly on SIGTERM: its WRAPPER signalled alone (an agent\'s `kill <wrapper pid>`) sends the SIGTERM on to its group; the engine\'s intent with no signal after it (a stop nobody delivered) is delivered by the wrapper; exit.json and the job\'s log say who (e7147b71: the members marked «sent SIGTERM», nothing sent — killed at the grace under words claiming a SIGTERM)', async (ok) => {
@@ -1852,9 +1900,10 @@ try {
     try { await g.body(rec); } catch (e) { g.rows.push(['row', false, `${g.title.slice(0, 14)}: the leg threw`, String(e && e.stack || e).slice(0, 400)]); }
   };
   const t0 = Date.now();
-  await Promise.all(legs.filter((g) => !apart(g)).map(runLeg));   // THE CROWD — every leg judged by an order or a fact
+  await Promise.all(legs.filter((g) => !apart(g) && !alone(g)).map(runLeg));   // THE CROWD — every leg judged by an order or a fact
   const t1 = Date.now();
   await Promise.all(legs.filter(apart).map(runLeg));   // r8951: THE BOUNDED, second — never beside the crowd
+  for (const g of legs.filter(alone)) await runLeg(g);   // r11874 (2)(b): THE MEASURE, last and alone
   const t2 = Date.now();
   for (const g of legs) { console.log(g.title); for (const [k, a, b, c] of g.rows) if (k === 'say') console.log(a); else ok(a, b, c); }
   { const heads = APART.map((h) => [h.trim(), legs.filter((g) => g.title.startsWith(h)).length]); ok(heads.every(([, n]) => n === 1), `r8951 THE BOUNDED LEGS RUN APART: ${heads.map(([h]) => h.replace('§3 REAL ', '')).join(' ')} ran second, at once among themselves (${t2 - t1} ms), after the other ${legs.length - APART.length} legs at once (${t1 - t0} ms) — each head names exactly one leg`, heads); }
