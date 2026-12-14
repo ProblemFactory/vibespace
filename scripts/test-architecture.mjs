@@ -3508,6 +3508,26 @@ await section(async () => {
     };
     ok(P.scratch.inherits === false && !P.scratch.host && P.rest.inherits === true && P.loop.inherits === true && P.builder.inherits === true && P.named.inherits === false && P.named.host === true && P.empty.host === false && P.nobus.inherits === true && P.retname.inherits === true,
       '§57c PLANTED: an env built from scratch (a field read of process.env is no inheritance) is OPEN; a rest of process.env, a copy loop over it and a local builder that returns it (or a name of its own that holds it) carry it whole, and so does a rest of process.env whose name the «no HOME» shapes know (envNoBus); an env that names HOST is not open, and an EMPTY HOST is no host (the server reads it as every interface)', P);
+    // r11453 (a), lane bl-ci: A PASS-THROUGH BUILDER (driverEnv and its kind, ENV_PASS) IS READ BY ITS FIRST ARGUMENT — as §113's envClass reads
+    // it and its comment says. Both sides: one argument (the four builders of hub slice C) and two (a second, its options: test-feedback-ui's)
+    // carry process.env whole; a builder whose first argument is built from scratch is still OPEN. Its red: the census as it read before (the
+    // WHOLE argument list), a mutant copy, reads the two-argument builders «not followed».
+    const S57 = {
+      one: "const c = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: t, env: { ...driverEnv(process.env), TMPDIR: T } });\n",
+      two: "const c = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: t, env: { ...driverEnv(process.env, { runnerNames: false, tmp: T }), TMPDIR: T } });\n",
+      base: "const DROPPED = ['K'];\nconst baseOf = (plant = {}) => { const e = { ...driverEnv({ ...process.env, ...plant }, { runnerNames: false }), TMPDIR: T }; for (const k of DROPPED) delete e[k]; return e; };\nconst base = { ...baseOf() };\nconst c = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: t, env: { ...base, PORT: '1' } });\n",
+      scratch: "const c = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: t, env: { ...driverEnv({ PATH: p }, { runnerNames: false }), PORT: '1' } });\n",
+    };
+    const Q = Object.fromEntries(Object.entries(S57).map(([k, v]) => [k, one(v)]));
+    ok(Q.one.inherits === true && Q.two.inherits === true && Q.base.inherits === true && Q.scratch.inherits === false && Q.scratch.host === false,
+      '§57c PLANTED (r11453 (a)): a pass-through builder is read by its FIRST argument — one argument or two (its options second), and a local builder over one ({ ...driverEnv({ ...process.env, ...plant }, { runnerNames: false }) }), carry process.env whole; a builder whose first argument is built from scratch is still OPEN', Q);
+    const { mutantCopies: mc57 } = await import(path.resolve('scripts/mutant-copy.mjs'));
+    const src57 = fs.readFileSync(path.join(REPO, 'scripts', 'hub-home-census.mjs'), 'utf8');
+    const FIRST57 = "const inner = (splitTop(e.slice(i + 1, close(e, i) - 1))[0] || '').trim(); return inner ? envHost(", WHOLE57 = "const inner = e.slice(i + 1, close(e, i) - 1).trim(); return inner ? envHost(";   // stale-pins: kept — the red control's mutant text, the census as it read before r11453 (a)
+    const old57 = await import(mc57('arch57c', REPO).write('scripts/hub-home-census.mjs', src57.replace(FIRST57, WHOLE57), 'whole-argument-list', { esm: true }));
+    const R = Object.fromEntries(Object.entries(S57).map(([k, v]) => [k, old57.hostSites(v)[0] || {}]));
+    ok(src57.split(FIRST57).length === 2 && R.two.inherits === null && R.base.inherits === null && R.one.inherits === true && R.scratch.inherits === null && R.scratch.host === false,
+      '§57c RED CONTROL (r11453 (a)): the census as it read before — the WHOLE argument list, a mutant copy — reads the two-argument builder and the local builder over one «not followed» (the leg above goes red on it); the one-argument builder reads the same either way, and the one built from scratch is OPEN either way (not followed before, built from scratch now)', R);
   }
   // §57d B-5139 (主开发 r8706, lane bl-ci): THE INTERFACE READERS. A script whose CODE reads the machine's own interfaces
   // (networkInterfaces — a read in a string, a regex or a comment is a pin's, not a read) may reach a hub by them, where a hub that

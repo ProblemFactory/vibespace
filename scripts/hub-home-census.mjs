@@ -257,7 +257,9 @@ function envHost(s, e, at, depth = 0) {
   if (depth > 16) return { inherits: null, host: false };
   if (e === 'process.env') return { inherits: true, host: false };
   if (!IDENT.test(e) && NO_HOME_ENV.test(e)) return { inherits: false, host: false };   // vncEnv() and its kind: display names only (a NAME is followed first)
-  if (ENV_PASS.test(e)) { const i = e.indexOf('('); const inner = e.slice(i + 1, close(e, i) - 1).trim(); return inner ? envHost(s, inner, at, depth + 1) : { inherits: true, host: false }; }
+  // r11453 (a), lane bl-ci: a pass-through builder is read by its FIRST argument, as envClass reads it and ENV_PASS's comment says
+  // («classed by its FIRST argument»); read as its whole argument list, driverEnv(process.env, { runnerNames: false }) was «not followed»
+  if (ENV_PASS.test(e)) { const i = e.indexOf('('); const inner = (splitTop(e.slice(i + 1, close(e, i) - 1))[0] || '').trim(); return inner ? envHost(s, inner, at, depth + 1) : { inherits: true, host: false }; }
   if (/^Object\.fromEntries\(\s*Object\.entries\(\s*process\.env\s*\)/.test(e) || /^Object\.assign\(\s*\{\s*\}\s*,\s*process\.env\b/.test(e)) return { inherits: true, host: /\bHOST\s*:/.test(e) };
   if (IDENT.test(e)) {
     const d = defOf(s, e, at);
