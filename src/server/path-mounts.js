@@ -25,15 +25,26 @@ const NAME_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
  *  Path under /svc/<name>: one already under the mount stays (a prefix-aware app's own); «/», NONE, or one a browser ignores (not
  *  starting with «/») becomes the mount's own address WITHOUT the closing slash — by the path-match rule (RFC 6265 5.1.4) that covers
  *  /svc/<name> and all under it and no sibling mount (/svc/<name>2); any other path goes under the mount. A line with no Path is given
- *  one because the browser's own default, for an answer to /svc/<name> (no slash), would be /svc: every mount's */
+ *  one because the browser's own default, for an answer to /svc/<name> (no slash), would be /svc: every mount's.
+ *  r11905 F4: an attribute is named as a browser names it — the text before its «=», TRIMMED («Path =/», «Domain =x» are Path and
+ *  Domain). r11905 F2: WHAT AN OLDER VERSION LET A SERVICE PLANT AT THE ROOT DOES NOT OUTLIVE THE SERVICE's OWN WORD — for every name
+ *  the answer sets or deletes (a sign-in's name never: dropped before; nor the hub's own root cookie, vs_ground of src/launch-ground.js,
+ *  the launch page's ground), ONE more line removes the root-path copy of that name (empty,
+ *  expired, Path=/, no Domain; Secure for a __Secure- / __Host- name, which a browser takes only so): a sign-out pressed after the
+ *  update reaches the copy an older version let the service set at «/», and a new sign-in leaves ONE copy, under the mount */
+const attrName = (x) => String(x).split('=')[0].trim().toLowerCase();
+const rootGone = (n) => `${n}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${/^__(?:Secure|Host)-/.test(n) ? '; Secure' : ''}`;
 function mountCookies(lines, name) {
   const base = `/svc/${name}`;
-  return require('../signin-table.js').setCookiesWithoutSignIn(lines).map((l) => String(l).split(';').map((x) => x.trim()).filter((x, i) => i === 0 || !/^domain=/i.test(x)).map((x, i) => {
-    if (i === 0 || !/^path=/i.test(x)) return x;
+  const kept = require('../signin-table.js').setCookiesWithoutSignIn(lines).map((l) => String(l).split(';').map((x) => x.trim()).filter((x, i) => i === 0 || attrName(x) !== 'domain').map((x, i) => {
+    if (i === 0 || attrName(x) !== 'path') return x;
     const v = x.slice(x.indexOf('=') + 1).trim();
     if (v === base || v.startsWith(`${base}/`)) return `Path=${v}`;
     return v === '/' || !v.startsWith('/') ? `Path=${base}` : `Path=${base}${v}`;
-  }).join('; ')).map((l) => (/;\s*path=/i.test(l) ? l : `${l}; Path=${base}`));
+  }).join('; ')).map((l) => (l.split(';').slice(1).some((x) => attrName(x) === 'path') ? l : `${l}; Path=${base}`));
+  const own = require('../launch-ground.js').COOKIE;
+  const names = [...new Set(kept.map((l) => l.split(';')[0].split('=')[0].trim()).filter((n) => n && n !== own))];
+  return [...kept, ...names.map(rootGone)];
 }
 /** B-9d93 U2: a service's SOCKET answer reaches the browser with its head put through `fix` (the head read whole first, up to 64 KiB —
  *  a longer one is no answer: both ends close); every byte after the head passes as it came */

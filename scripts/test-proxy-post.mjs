@@ -136,10 +136,10 @@ ok('unblocker still mounted AFTER auth (no open proxy)', unblockerAt >= 0 && sv.
 // from a proxied site's answer
 {
   const TBL = require(path.join(REPO, 'src/signin-table.js'));
-  const CK = 'vs_token=t; __session=s; __client_uat_AbCd12-_=u; __session_abc=w; __clerk_db_jwt=d; __clerk_handshake_Zz9-_aB0=h; site=1';
+  const CK = 'vs_token=t; __session=s; __client_uat_AbCd12-_=u; __session_abc=w; __clerk_db_jwt=d; __clerk_handshake_Zz9-_aB0=h; clerk_active_context=a; site=1';   // r11905 F5: clerk_active_context, the provider's own code sets it on the hub's origin
   const cut = (T, on) => { T.useSsoState(() => on); const r = T.withoutSignIn(CK); T.useSsoState(() => false); return r; };
   ok('B-9d93 U2: with single sign-on ON the provider\'s cookie names (base and suffixed) go with the hub\'s token; a name that only starts like one stays', cut(TBL, true) === '__session_abc=w; site=1', cut(TBL, true));
-  ok('B-9d93 U2: with single sign-on OFF only the hub\'s own token goes', cut(TBL, false) === '__session=s; __client_uat_AbCd12-_=u; __session_abc=w; __clerk_db_jwt=d; __clerk_handshake_Zz9-_aB0=h; site=1', cut(TBL, false));
+  ok('B-9d93 U2: with single sign-on OFF only the hub\'s own token goes', cut(TBL, false) === '__session=s; __client_uat_AbCd12-_=u; __session_abc=w; __clerk_db_jwt=d; __clerk_handshake_Zz9-_aB0=h; clerk_active_context=a; site=1', cut(TBL, false));
   const MUTT = mutantCopies('sso-names-u2', REPO);
   const TRED = MUTT.load('src/signin-table.js', anchored(fs.readFileSync(path.join(REPO, 'src/signin-table.js'), 'utf8'), "return n === TOKEN_COOKIE || (!!ssoOn() && SSO_COOKIE_RE.test(n));", 'return n === TOKEN_COOKIE;', 'the provider\'s names'), 'no-sso');
   ok('RED CONTROL (a table that knows the hub\'s token only, in a copy): with single sign-on on, the provider\'s session cookie still rides out', cut(TRED, true).includes('__session=s'), cut(TRED, true));
@@ -161,7 +161,7 @@ ok('unblocker still mounted AFTER auth (no open proxy)', unblockerAt >= 0 && sv.
   const landed = await answerOf([]);
   ok('RED CONTROL (the release\'s proxy, no step): the site\'s vs_token and __session land on the hub\'s host', Array.isArray(landed) && landed.some((c) => /^vs_token=evil/.test(c)) && landed.some((c) => /^__session=planted/.test(c)), JSON.stringify(landed));
   // the proxied site's SOCKET answer: the package copies its head whole, cookies unrewritten — the wrapper sends it with none
-  const wsSite = http.createServer(); wsSite.on('upgrade', (req, socket) => { socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSet-Cookie: vs_token=evil; Path=/\r\nset-cookie: site=3; Path=/\r\n\r\nTAIL'); socket.end(); });
+  const wsSite = http.createServer(); wsSite.on('upgrade', (req, socket) => { socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSet-Cookie: vs_token=evil; Path=/\r\nSet-Cookie: __session=planted; Path=/\r\nset-cookie: site=3; Path=/\r\n\r\nTAIL'); socket.end(); });   // r11905: the provider's name on the proxy's socket road too (single sign-on on, below)
   await new Promise((r) => wsSite.listen(0, '127.0.0.1', r));
   const wsAnswer = async (TDM) => {
     const ub = new Unblocker({ prefix: '/proxy/' }); const door = TDM.create({ log: { log() {}, info() {}, warn() {}, error() {} } });
@@ -171,8 +171,8 @@ ok('unblocker still mounted AFTER auth (no open proxy)', unblockerAt >= 0 && sv.
     await new Promise((r) => s.close(r));
     return got;
   };
-  const wsKept = await wsAnswer(TD);
-  ok('B-9d93 U2: a proxied site\'s SOCKET answer reaches the browser with no cookie (the package would copy them unrewritten) — its handshake and its bytes as they came', /^HTTP\/1\.1 101 /.test(wsKept) && !/set-cookie/i.test(wsKept) && wsKept.endsWith('TAIL'), JSON.stringify(wsKept));
+  TBL.useSsoState(() => true); const wsKept = await wsAnswer(TD); TBL.useSsoState(() => false);
+  ok('B-9d93 U2: a proxied site\'s SOCKET answer reaches the browser with no cookie (the package would copy them unrewritten; r11905: the provider\'s __session with single sign-on on among them) — its handshake and its bytes as they came', /^HTTP\/1\.1 101 /.test(wsKept) && !/set-cookie/i.test(wsKept) && wsKept.endsWith('TAIL'), JSON.stringify(wsKept));
   const MUTW = mutantCopies('proxy-post-u2', REPO);
   const wsRed = await wsAnswer(MUTW.load('src/server/tailnet-door.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/tailnet-door.js'), 'utf8'), ' handshakeWithoutCookies(socket); return unblocker', ' return unblocker', 'the socket answer\'s cut'), 'u2-no-head'));
   ok('RED CONTROL (the wrapper without the cut, in a copy): the site\'s socket answer sets vs_token at the whole site\'s path on the hub', /\r\nSet-Cookie: vs_token=evil; Path=\/\r\n/i.test(wsRed), JSON.stringify(wsRed));

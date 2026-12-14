@@ -160,7 +160,7 @@ async function legs(label, fixed) {
   await evalJs(`for (const w of [...app.wm.windows.values()]) app.wm.closeWindow(w.id); window.__wv = app.openBrowser('data:text/html,' + encodeURIComponent(${JSON.stringify(FRAME_PAGE)})); true`);
   await sleep(600);
   const xo = await evalJs(`(() => { const f = window.__wv && window.__wv.content.querySelector('iframe'); if (!f) return { frame: 'none' }; let doc; try { doc = f.contentDocument ? 'readable' : 'opaque'; } catch (e) { doc = 'threw ' + e.name; } return { doc, hidden: f.style.display === 'none', note: /blocked/.test(window.__wv.content.textContent), sandbox: f.getAttribute('sandbox') }; })()`);
-  check(`${label} (fact) a Web view on a data: page SHOWS it sandboxed on an opaque origin, never judged «blocked» (B-9d93 U2) (${JSON.stringify(xo)})`, xo.doc === 'opaque' && xo.hidden === false && xo.note === false && xo.sandbox === 'allow-scripts allow-forms allow-popups allow-modals', xo);
+  check(`${label} (fact) a Web view on a data: page SHOWS it sandboxed on an opaque origin, never judged «blocked» (B-9d93 U2) (${JSON.stringify(xo)})`, xo.doc === 'opaque' && xo.hidden === false && xo.note === false && xo.sandbox === 'allow-scripts allow-forms allow-popups allow-modals allow-downloads', xo);   // r11905 F3: its downloads allowed
   // int332 (lane app-page-csp's teardown, .331): the data: Web view above is this suite's OWN cross-origin plant — the app page's
   // report-only policy notes ONE frame-src line for it (deduped by key across the passes); the suite TAKES it, the teardown judges the rest
   await takeCspReports((r) => r.directive === 'frame-src' && String(r.blocked) === 'other', { want: 1, ms: 3000 });
