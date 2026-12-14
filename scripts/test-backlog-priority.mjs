@@ -27,7 +27,7 @@
 // numbering; (4b) the unclaimed-HIGH line's byte budget, shared across
 // groups, and claimants no longer running — each with a control.
 // Run: node scripts/test-backlog-priority.mjs
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -35,7 +35,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -677,6 +677,177 @@ console.log('(8) the page\'s backlog by row (B-0248 step 3, r1436 / r1443)');
   K8s.push(...['"{text}" was removed from this group\'s backlog meanwhile — what you typed: {words}', 'Drop this edit', '"{text}" is hidden by this view\'s search or filter — your edit is kept until it shows again', 'The clipboard refused the copy — the words are still in the notice, to select'].map((k) => '  ' + JSON.stringify(k) + ': '));
   check('zh + ja carry the Backlog tab\'s ten new sentences', verdictOf(K8s.every((k) => zh8.includes(k) && ja8.includes(k))), K8s.filter((k) => !zh8.includes(k) || !ja8.includes(k)).join(' | '));
 }
+// ── (10) r12128 (lane lg-rewind): THE CLAIM CHIP'S × IS PRESSED — the real src/lib/task-log.js mounted on its Backlog tab over a stand-in
+// page (elements, a reader of the module's own markup, the selectors it asks), its imports that touch a page stood in, the pure ones
+// real. The chip's press calls the row write's two answers (rowGone, tookRow); declared inside renderBacklog, a sibling of wireChips,
+// the press threw a ReferenceError (the release since 2026-11-21: scripts/test-undeclared-names.mjs found it). RED: a copy with the two
+// helpers back inside renderBacklog (the release's placement) — the same press throws and writes nothing.
+console.log('(10) the claim chip\'s × pressed on a stand-in page (r12128)');
+{
+  const J0 = (v) => JSON.stringify(v).slice(0, 600);
+  const camel = (k) => k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+  const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': '\'' };
+  const dec = (s) => s.replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ENT[e]);
+  const COMPOUND = /^([a-z]+)?((?:\.[\w-]+)*)((?:\[[\w-]+(?:="[^"]*")?\])*)$/i;
+  const fits = (el, c) => {
+    if (el.tagName === '#text' || c === ':hover') return false;
+    const m = c && COMPOUND.exec(c);
+    if (!m) throw new Error(`the stand-in page reads no selector «${c}» — teach it, or the leg reads nothing`);
+    if (m[1] && el.tagName !== m[1].toUpperCase()) return false;
+    const cls = el.className.split(/\s+/);
+    if (m[2].split('.').filter(Boolean).some((k) => !cls.includes(k))) return false;
+    for (const [, a, v] of m[3].matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g)) { const g = el.getAttribute(a); if (g == null || (v !== undefined && g !== v)) return false; }
+    return true;
+  };
+  const above = (el, parts) => { let n = el.parentNode; for (let i = parts.length - 1; i >= 0; i--) { while (n && !fits(n, parts[i])) n = n.parentNode; if (!n) return false; n = n.parentNode; } return true; };
+  let DOC = null;
+  class N {
+    constructor(tag, text = '') { this.tagName = tag === '#text' ? '#text' : String(tag).toUpperCase(); this._t = text; this.kids = []; this.parentNode = null; this.className = ''; this.dataset = {}; this.style = {}; this.attrs = {}; this.value = ''; this.on = {}; }
+    get classList() { const el = this, has = () => el.className.split(/\s+/).filter(Boolean); return { add: (...c) => { el.className = [...new Set([...has(), ...c])].join(' '); }, remove: (...c) => { el.className = has().filter((x) => !c.includes(x)).join(' '); }, contains: (c) => has().includes(c), toggle: (c, f) => { const on = f === undefined ? !has().includes(c) : !!f; if (on) el.classList.add(c); else el.classList.remove(c); return on; } }; }
+    get children() { return this.kids.filter((k) => k.tagName !== '#text'); }
+    get firstChild() { return this.kids[0] || null; }
+    get firstElementChild() { return this.children[0] || null; }
+    get lastElementChild() { const c = this.children; return c[c.length - 1] || null; }
+    get nextSibling() { const p = this.parentNode; return p ? p.kids[p.kids.indexOf(this) + 1] || null : null; }
+    get isConnected() { let n = this; while (n.parentNode) n = n.parentNode; return n === DOC.body; }
+    get textContent() { return this.tagName === '#text' ? this._t : this.kids.map((k) => k.textContent).join(''); }
+    set textContent(v) { this.replaceChildren(); if (v != null && v !== '') this.appendChild(new N('#text', String(v))); }
+    get innerHTML() { return ''; }
+    set innerHTML(h) {   // the module's own markup: tags with double-quoted attributes, escaped text
+      this.replaceChildren();
+      const stack = [this];
+      for (const m of String(h).matchAll(/<\/([a-z0-9]+)\s*>|<([a-z0-9]+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*\/?>|([^<]+)/gi)) {
+        if (m[1]) { if (stack.length > 1) stack.pop(); continue; }
+        if (m[4]) { stack[stack.length - 1].appendChild(new N('#text', dec(m[4]))); continue; }
+        const el = new N(m[2]);
+        for (const [, k, v] of m[3].matchAll(/([\w-]+)(?:="([^"]*)")?/g)) el.setAttribute(k, v === undefined ? '' : dec(v));
+        stack[stack.length - 1].appendChild(el);
+        if (!/^(input|br|img|hr)$/i.test(m[2])) stack.push(el);
+      }
+    }
+    appendChild(c) { if (c.parentNode) c.remove(); c.parentNode = this; this.kids.push(c); return c; }
+    append(...cs) { for (const c of cs) this.appendChild(typeof c === 'string' ? new N('#text', c) : c); }
+    insertBefore(c, at) { if (!at) return this.appendChild(c); if (c.parentNode) c.remove(); c.parentNode = this; this.kids.splice(this.kids.indexOf(at), 0, c); return c; }
+    remove() { const p = this.parentNode; if (p) { p.kids.splice(p.kids.indexOf(this), 1); this.parentNode = null; } }
+    replaceWith(n) { const p = this.parentNode; if (!p) return; if (n.parentNode) n.remove(); p.kids.splice(p.kids.indexOf(this), 1, n); n.parentNode = p; this.parentNode = null; }
+    replaceChildren(...cs) { for (const k of this.kids) k.parentNode = null; this.kids = []; this.append(...cs); }
+    setAttribute(k, v) { v = String(v); this.attrs[k] = v; if (k === 'class') this.className = v; else if (k.startsWith('data-')) this.dataset[camel(k.slice(5))] = v; else if (k === 'value') this.value = v; }
+    getAttribute(k) { return k === 'class' ? this.className : k.startsWith('data-') ? (this.dataset[camel(k.slice(5))] ?? null) : (this.attrs[k] ?? null); }
+    removeAttribute(k) { delete this.attrs[k]; }
+    addEventListener(type, fn) { (this.on[type] ||= []).push(fn); }
+    removeEventListener() { }
+    contains(n) { for (; n; n = n.parentNode) if (n === this) return true; return false; }
+    focus() { DOC.activeElement = this; }
+    blur() { }
+    setSelectionRange() { }
+    matches(sel) { return sel.split(',').some((s) => fits(this, s.trim())); }
+    querySelectorAll(sel) {
+      const out = [];
+      for (const s of sel.split(',').map((x) => x.trim())) {
+        const scoped = /^:scope\s*>\s*/.exec(s);
+        if (scoped) { for (const k of this.children) if (fits(k, s.slice(scoped[0].length)) && !out.includes(k)) out.push(k); continue; }
+        const parts = s.split(/\s+/), last = parts.pop();
+        const walk = (n) => { for (const k of n.kids) { if (k.tagName === '#text') continue; if (fits(k, last) && above(k, parts) && !out.includes(k)) out.push(k); walk(k); } };
+        walk(this);
+      }
+      return out;
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  }
+  DOC = { activeElement: null, createElement: (tag) => new N(tag), createTextNode: (s) => new N('#text', s), addEventListener() { }, removeEventListener() { } };
+  DOC.body = new N('body');
+  // the module's imports: the ones that touch a page stood in (each name it imports must be here), the PURE ones (CJS) real
+  const TOASTS = [];
+  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const STAND = {
+    './utils.js': { escHtml: esc, showToast: (m, o) => { TOASTS.push(String(m)); return { remove() { } }; }, showContextMenu: () => null, copyText: async () => true },
+    './i18n.js': { t: (s, v) => String(s).replace(/\{(\w+)\}/g, (w, k) => (v && v[k] != null ? String(v[k]) : w)), tc: (c, s) => s, deviceLocale: () => 'en' },
+    './page-time.js': { dateOf: () => '2026-12-14' },
+    './foryou-links.js': { maskedNoteOf: () => null },
+    './window-types.js': { registerOpenAction: () => { } },
+    './record-clear-ui.js': { clearRecords: async () => null, isCleared: () => false, clearedText: () => '' },
+    './chat-enter-keys.js': { enterSubmits: () => false },
+    './blur-commit.js': { afterPointerUp: (fn) => fn(), blurCommits: () => { } },
+    './person-input.js': { personInput: () => { }, personPut: () => true, fillHeld: () => false, holdFill: () => { }, PROSE: 'prose' },
+    './owner-facts.js': { whenOn: () => '12:00 PT', timeOn: () => '12:00 PT', pageZone: () => 'America/Los_Angeles' },
+  };
+  for (const rel of ['../backlog-select.js', '../task-delta.js', '../record-clear.js']) STAND[rel] = require(path.join(REPO, 'src', rel.slice(3)));
+  globalThis.__vsTaskLogStand = STAND;
+  const TL_REL = 'src/lib/task-log.js';
+  const TL_SRC = fs.readFileSync(path.join(REPO, TL_REL), 'utf8');
+  let copies = 0;
+  const loadCopy = async (src) => {   // the module's text, its relative imports pointed at the stand-ins (a name it imports and they lack is red)
+    const names = new Map();
+    for (const m of src.matchAll(/^import \{([^}]*)\} from '(\.\.?\/[^']+)';/gm)) names.set(m[2], m[1].split(',').map((x) => x.trim()).filter(Boolean));
+    const lacking = [...names].flatMap(([rel, ns]) => (STAND[rel] ? ns.filter((n) => STAND[rel][n] === undefined).map((n) => `${n} of ${rel}`) : []));
+    if (lacking.length) throw new Error(`the stand-in page lacks ${lacking.join(', ')} — add it to (10)'s STAND`);
+    const url = (rel) => (STAND[rel] ? 'data:text/javascript,' + encodeURIComponent(`const m = globalThis.__vsTaskLogStand[${JSON.stringify(rel)}]; export const { ${(rel.startsWith('../') ? names.get(rel) : Object.keys(STAND[rel])).join(', ')} } = m;`)
+      : pathToFileURL(path.join(REPO, path.dirname(TL_REL), rel)).href);
+    const out = anchored(src, /(\bfrom\s*|\bimport\s*\(\s*)'(\.\.?\/[^']+)'/, (_, a, rel) => a + JSON.stringify(url(rel)), '(10) the module\'s imports pointed at the stand-ins', { count: 'any' });
+    const f = path.join(tmp, `task-log-stand-${copies++}.mjs`);
+    fs.writeFileSync(f, out);
+    return import(pathToFileURL(f).href);
+  };
+  const KEY = 'backend:5f0c2a9e-7d1b-4c33-9a0e-claimchip001';   // a session's key, as the store keeps a claim
+  const ROW = { id: 'B-c1a1', text: 'a parked row a session claimed', status: 'open', addedBy: 'user', addedAt: Date.UTC(2026, 11, 14, 12), claimedBy: [KEY] };
+  const mount = (mod) => {
+    const calls = [], fetches = [];
+    let answer = null, refused = null;
+    const task = { id: 'T-261214-claimx', title: 'the claim chip', backlog: [{ ...ROW, claimedBy: [...ROW.claimedBy] }], progress: [] };
+    const sidebar = {
+      _taskById: (id) => (id === task.id ? task : null), _allSessions: [], _getSessionStateKey: () => null, getCustomName: () => null,
+      _tasksLoaded: true, _tasksUnread: false, _tasksFetching: false, _fetchTasks: () => { fetches.push(1); },
+      // the real road (sidebar-tasks.js _taskUpdate): a refused answer reaches the caller's onRefused, the answer comes back
+      _taskUpdate: (id, patch, opts) => { calls.push({ id, patch, opts }); if (refused && opts && typeof opts.onRefused === 'function') opts.onRefused(refused); return Promise.resolve(answer); },
+    };
+    const root = DOC.createElement('div');
+    DOC.body.appendChild(root);
+    const view = mod.mountTaskLog({ sidebar, ws: { onGlobal() { }, offGlobal() { } } }, task.id, root, { tab: 'backlog' });
+    const press = async (ans, refusal = null) => {
+      answer = ans; refused = refusal; calls.length = 0; fetches.length = 0; TOASTS.length = 0;
+      const x = root.querySelector('.task-log-claim-x');
+      const out = { drawn: !!x && x.dataset.unclaim === KEY && x.dataset.bid === ROW.id, threw: null, calls, fetches, toasts: TOASTS };
+      if (!x || typeof x.onclick !== 'function') return out;
+      try { x.onclick({ stopPropagation() { }, preventDefault() { } }); } catch (e) { out.threw = e; }
+      await new Promise((r) => setTimeout(r, 0));
+      return { ...out, calls: calls.slice(), fetches: fetches.length, toasts: TOASTS.slice() };
+    };
+    return { press, done: () => { view.destroy(); root.remove(); } };
+  };
+  const hadDoc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  globalThis.document = DOC;
+  try {
+    const cured = mount(await loadCopy(TL_SRC));
+    const took = await cured.press({ backlogRows: [{ ...ROW, claimedBy: [] }] });
+    const sent = took.calls[0] || {};
+    check('the Backlog tab draws the claim\'s × on the row, by its key and the row\'s id', took.drawn === true, J0({ drawn: took.drawn }));
+    check('PRESSED: nothing throws; ONE row write leaves the LIVE row — { backlogRow: { id, unclaim: [the key] } } — with the row\'s own refusal words; a hub that took it says nothing',
+      took.threw === null && took.calls.length === 1 && JSON.stringify(sent.patch) === JSON.stringify({ backlogRow: { id: ROW.id, unclaim: [KEY] } }) && !!sent.opts && typeof sent.opts.onRefused === 'function' && took.toasts.length === 0,
+      J0({ threw: took.threw && String(took.threw), calls: took.calls.map((c) => ({ patch: c.patch, onRefused: typeof (c.opts || {}).onRefused })), toasts: took.toasts }));
+    const gone = await cured.press(null, { code: 'backlog_row_gone' });
+    check('PRESSED on a row removed meanwhile: the refusal is SAID by the row\'s text and the list read again (rowGone)',
+      gone.threw === null && gone.calls.length === 1 && gone.fetches === 1 && gone.toasts.length === 1 && gone.toasts[0].includes(ROW.text) && /no longer in this group's backlog/.test(gone.toasts[0]),
+      J0({ threw: gone.threw && String(gone.threw), fetches: gone.fetches, toasts: gone.toasts }));
+    const older = await cured.press({ success: true });
+    check('PRESSED against a hub older than the page (200, no row taken): said, never «done» (tookRow)',
+      older.threw === null && older.calls.length === 1 && older.toasts.length === 1 && /This page is newer than VibeSpace/.test(older.toasts[0]), J0({ threw: older.threw && String(older.threw), toasts: older.toasts }));
+    cured.done();
+    // RED: the release's placement — the two helpers back inside renderBacklog
+    const A = '  // r12128: a row write\'s two answers are read HERE', S = '  const STATUS_META = () => ({\n', B = '  const renderBacklog = (body) => {\n';
+    const a = TL_SRC.indexOf(A), s = TL_SRC.indexOf(S), b = TL_SRC.indexOf(B);
+    if (a < 0 || s < a || b < s || [A, S, B].some((x) => TL_SRC.split(x).length !== 2)) throw new Error('(10) RED: its anchors are gone — the two helpers no longer stand right above STATUS_META, before renderBacklog (move the control with them)');
+    const helpers = TL_SRC.slice(a, s), rest = TL_SRC.slice(0, a) + TL_SRC.slice(s), at = rest.indexOf(B) + B.length;
+    const release = mount(await loadCopy(rest.slice(0, at) + helpers.split('\n').map((l) => (l ? '  ' + l : l)).join('\n') + rest.slice(at)));
+    const red = await release.press({ backlogRows: [] });
+    check('RED: a copy with rowGone and tookRow back inside renderBacklog (the release\'s placement) draws the same × — and its press throws a ReferenceError and writes nothing',
+      red.drawn === true && red.threw instanceof ReferenceError && /\browGone\b/.test(red.threw.message) && red.calls.length === 0, J0({ drawn: red.drawn, threw: red.threw && String(red.threw), calls: red.calls.length }));
+    release.done();
+  } finally {
+    if (hadDoc) Object.defineProperty(globalThis, 'document', hadDoc); else delete globalThis.document;
+    delete globalThis.__vsTaskLogStand;
+  }
+}
+
 
 fs.rmSync(tmp, { recursive: true, force: true });
 if (failed) { console.error(`\n${failed} FAILED (${passed} passed)`); process.exit(1); }
