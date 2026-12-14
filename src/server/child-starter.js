@@ -142,7 +142,7 @@ function createChildStarter({ script = STARTER_SCRIPT, log = console, guardMs = 
       if (!p.stdin.listenerCount('error')) p.stdin.on('error', () => { });   // a pipe the starter closed is never an uncaught 'error' (§101)
       try { p.stdin.write(JSON.stringify(o.detach
         ? { op: 'detach', id, cmd: String(cmd), args: (args || []).map(String), env: add, ...(o.wholeEnv ? { whole: true } : {}), log: String(o.detach.log || ''), ...(o.detach.quiet ? { quiet: true } : {}) }   // B-323e: never held there; a job's start: no log
-        : { op: 'run', id, cmd: String(cmd), args: (args || []).map(String), env: add, ...(o.wholeEnv ? { whole: true } : {}), ...(o.session ? { session: { cwd: typeof o.session.cwd === 'string' ? o.session.cwd : '' } } : {}), timeoutMs: o.timeoutMs > 0 ? o.timeoutMs : 0, maxBuffer: o.maxBuffer || 1048576, capture: !!o.capture, ...(o.termFirst > 0 ? { termFirst: Number(o.termFirst) } : {}) }) + '\n'); }
+        : { op: 'run', id, cmd: String(cmd), args: (args || []).map(String), env: add, ...(o.wholeEnv ? { whole: true } : {}), ...(o.session ? { session: { cwd: typeof o.session.cwd === 'string' ? o.session.cwd : '' } } : {}), timeoutMs: o.timeoutMs > 0 ? o.timeoutMs : 0, maxBuffer: o.maxBuffer || 1048576, capture: !!o.capture, ...(o.handCut ? { handCut: true } : {}), ...(o.termFirst > 0 ? { termFirst: Number(o.termFirst) } : {}) }) + '\n'); }   // r11921 (R1): `handCut` — a cut child's output handed to the caller that ASKS for it (the walk alone)
       catch { fault('the pipe to the starter broke'); }
     });
   }

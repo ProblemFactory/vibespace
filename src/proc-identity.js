@@ -70,6 +70,8 @@ function starttimeOf(pid, opts) {
 }
 /** /proc/<pid>/stat field 3 ('R', 'S', 'Z' …) or null. */
 function stateOf(pid, opts) { const r = statRest(pid, opts); return r ? r[0] : null; }
+/** r11921 (S1): a process's PROGRAM NAME (its stat line's comm, between the first «(» and the last «)») — null when unread */
+function commOf(pid, opts) { if (!pidOk(pid)) return null; try { const s = fs.readFileSync(`${rootOf(opts)}/${Number(pid)}/stat`, 'utf8'); const a = s.indexOf('('), b = s.lastIndexOf(')'); return a >= 0 && b > a ? s.slice(a + 1, b) : null; } catch { return null; } }
 /** B-2c5c: /proc/<pid>/stat field 5 (its process group) or null — the same one read */
 function pgidOf(pid, opts) { const r = statRest(pid, opts); return r && Number(r[2]) > 0 ? Number(r[2]) : null; }
 /** B-2c5c (主开发 02:46Z): /proc/<pid>/stat field 4 (its parent) or null — the same one read */
@@ -879,7 +881,7 @@ function hubShapedIn(pid, checkout, popts) {
 module.exports = { hubShapedIn,
   childTreeOf, keptByChain, hubChain, treeOf, endTree, treeLine, treeNotice, TREE_NOTICE, keepOut, keptOut,
   PROC_ROOT, UNPROVABLE, WITHHELD_KEY, LEGACY_LINE,
-  hasProc, startReadableNow, startReadable, START_PROBE_MS, setProcRoot, bootIdOf, starttimeOf, stateOf, pgidOf, ppidOf, statOf, statRest, envOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, sparedOf, clearPoll, reportOnce, startToken,
+  hasProc, startReadableNow, startReadable, START_PROBE_MS, setProcRoot, bootIdOf, starttimeOf, stateOf, commOf, pgidOf, ppidOf, statOf, statRest, envOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, sparedOf, clearPoll, reportOnce, startToken,
   bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, sshTerminateScript, withheldWords, noBirthWords, notReadWords, differsWords, secondStepWords, killAnswerOutcome, legacyOnce,
   wallStartOf, birthReading, winBirthOf, birthToken, WIN_BIRTH_MS, powershellPath, startTokenOf, birthOf, psBirthEnv,
   _resetReported: () => { _reported.clear(); _legacySaid.clear(); },

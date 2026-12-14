@@ -40,11 +40,15 @@ function shapesOf(pids, PI, popts, stop = 0, onShape = null) {
       seen.add(q);
       const r = PI.statRest(q, popts), start = r ? Number(r[19]) : NaN;
       if (!r || !Number.isFinite(start)) break;   // gone, or unreadable: nothing to answer (the engine reads a gone process as no hub)
+      // r11925 (W1): the program's name read BEFORE its shape — an exec between the two reads can only leave the kept name the older one, so
+      // the later compare fails to the safe side (asked again), never trusts the old answer under the new program's name
+      const name = PI.commOf ? PI.commOf(q, popts) : null;
       let v = -1;
       if (r[0] === 'Z') v = 0;   // a zombie: ended, no hub (its command line reads empty)
       else if (r[0] !== 'D' && reads < SHAPES_MAX) { reads++; const h = PI.hubShapedIn(q, CHECKOUT, tri); v = h === -1 ? -1 : h ? 1 : 0; }
-      out.push([q, start, v]);
-      if (onShape) { try { onShape([q, start, v]); } catch { } }
+      const row = typeof name === 'string' ? [q, start, v, name] : [q, start, v];   // r11921 (S1): its program's name with its shape
+      out.push(row);
+      if (onShape) { try { onShape(row); } catch { } }
       q = Number(r[1]);
     }
   }
@@ -70,11 +74,12 @@ function walkMarked({ mark = '', since = 0, pgid = 0, first = [], firstOnly = fa
   const firsts = (Array.isArray(first) ? first : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, FIRST_MAX).join(',');
   const args = ['--max-old-space-size=64', WALKER, String(mark), String(Number(since) || 0), String(Number(pgid) || 0), firsts, ...(typeof procRoot === 'string' && procRoot ? [procRoot] : []), ...(shapesOnly ? ['--shapes-only'] : shapes ? ['--shapes'] : []), ...((shapes || shapesOnly) && Number(stop) > 1 ? [`--stop=${Number(stop)}`] : []), ...(firstOnly ? ['--first-only'] : [])];   // B-6eab: its shape flags before it   // 主开发 r8607 (4): the candidates alone, the flag LAST (a stand-in reading the fixed places reads them unchanged)
   let p;
-  try { p = Promise.resolve(run(process.execPath, args, { timeoutMs: deadlineMs, capture: true, maxBuffer: 1 << 20, wholeEnv: true, env: { PATH: process.env.PATH || '/usr/bin:/bin' } })); }
+  try { p = Promise.resolve(run(process.execPath, args, { timeoutMs: deadlineMs, capture: true, handCut: true, maxBuffer: 1 << 20, wholeEnv: true, env: { PATH: process.env.PATH || '/usr/bin:/bin' } })); }
   catch { return Promise.resolve({ rows: [], scan: null, ended: 'unknown' }); }
   // the follow's K5 (主开发 r11626): the shapes the child handed one by one before it was cut — kept (numbers only), the rest unknown
-  const shapeOk = (x) => Array.isArray(x) && Number.isInteger(x[0]) && x[0] > 1 && Number.isFinite(x[1]) && [1, 0, -1].includes(x[2]);
-  const handed = (lines) => { const out = []; for (const l of lines) { let o = null; try { o = JSON.parse(l); } catch { } if (o && typeof o === 'object' && !Array.isArray(o) && shapeOk(o.shape)) out.push(o.shape); } return out.slice(0, ROWS_MAX).map(([pid, start, v]) => ({ pid, start, v })); };
+  const shapeOk = (x) => Array.isArray(x) && Number.isInteger(x[0]) && x[0] > 1 && Number.isFinite(x[1]) && [1, 0, -1].includes(x[2]) && (x[3] === undefined || typeof x[3] === 'string');
+  const shapeRow = ([pid, start, v, comm]) => ({ pid, start, v, ...(typeof comm === 'string' ? { comm: comm.slice(0, 64) } : {}) });
+  const handed = (lines) => { const out = []; for (const l of lines) { let o = null; try { o = JSON.parse(l); } catch { } if (o && typeof o === 'object' && !Array.isArray(o) && shapeOk(o.shape)) out.push(o.shape); } return out.slice(0, ROWS_MAX).map(shapeRow); };
   const cut = (ended, lines) => { const sh = (shapes || shapesOnly) ? handed(lines) : []; return { rows: [], scan: null, ended, ...(sh.length ? { shapes: sh } : {}) }; };
   return p.then((r) => {
     if (!r || r.unknown) return { rows: [], scan: null, ended: 'unknown' };
@@ -86,7 +91,7 @@ function walkMarked({ mark = '', since = 0, pgid = 0, first = [], firstOnly = fa
     const s = a.scan && typeof a.scan === 'object' ? a.scan : null, num = (v) => (Number.isFinite(v) ? v : 0);
     const scan = s ? { scanned: num(s.scanned), total: num(s.total), unreadable: num(s.unreadable), others: num(s.others), ending: num(s.ending), cut: !!s.cut, ...(typeof s.unread === 'string' ? { unread: s.unread.slice(0, 20) } : {}) } : null;   // numbers and an errno only
     // B-6eab: the shapes it read (numbers only) — none when it was not asked, or an answer without them (each one then stays unknown)
-    const shp = (shapes || shapesOnly) && Array.isArray(a.shapes) ? a.shapes.filter(shapeOk).slice(0, ROWS_MAX).map(([pid, start, v]) => ({ pid, start, v })) : null;
+    const shp = (shapes || shapesOnly) && Array.isArray(a.shapes) ? a.shapes.filter(shapeOk).slice(0, ROWS_MAX).map(shapeRow) : null;
     return { rows, scan, ended: null, ...(shp ? { shapes: shp } : {}) };
   }, () => ({ rows: [], scan: null, ended: 'unknown' }));
 }

@@ -43,7 +43,7 @@ function handle(line) {
   if (!m || typeof m !== 'object') return;
   if (m.op === 'detach') { detach(m); return; }   // B-323e: never held (below)
   if (m.op !== 'run') return;
-  const id = m.id, max = Number(m.maxBuffer) > 0 ? Number(m.maxBuffer) : 1048576, capture = !!m.capture;
+  const id = m.id, max = Number(m.maxBuffer) > 0 ? Number(m.maxBuffer) : 1048576, capture = !!m.capture, handCut = capture && !!m.handCut;   // r11921 (R1): a cut child's output only to a caller that asks
   const cmd = String(m.cmd || ''), args = Array.isArray(m.args) ? m.args.map(String) : [];
   const env = m.whole === true ? {} : { ...process.env };   // B-323e: a whole env is the child's env as its site built it
   for (const [k, v] of Object.entries(m.env || {})) { if (typeof v === 'string') env[k] = v; else if (v === null) delete env[k]; }   // null: the site's env lacks it
@@ -73,7 +73,7 @@ function handle(line) {
   }
   c.on('spawn', () => send({ id, ev: 'started', pid: c.pid }));
   c.on('close', (code, signal) => end({ code, signal }));
-  if (Number(m.timeoutMs) > 0) timer = setTimeout(() => { timedOut = true; if (capture) send({ id, ev: 'cut', stdout: out.slice(0, max) }); /* B-6eab's follow (r11626 K5): what it wrote before its bound, handed with its end */ if (termFirst) { try { c.kill('SIGTERM'); } catch { } graceT = setTimeout(() => { graceT = null; if (done) return; try { c.kill('SIGKILL'); } catch { } endOwnGroup(c); }, termFirst); } else { try { c.kill('SIGKILL'); } catch { } endOwnGroup(c); } send({ id, ev: 'timeout', overflow, signal: termFirst ? 'SIGTERM' : 'SIGKILL' }); }, Number(m.timeoutMs));   // an overflow kept: the bound past the cut is not «hung»
+  if (Number(m.timeoutMs) > 0) timer = setTimeout(() => { timedOut = true; if (handCut) send({ id, ev: 'cut', stdout: out.slice(0, max) }); /* B-6eab's follow (r11626 K5): what it wrote before its bound, handed with its end */ if (termFirst) { try { c.kill('SIGTERM'); } catch { } graceT = setTimeout(() => { graceT = null; if (done) return; try { c.kill('SIGKILL'); } catch { } endOwnGroup(c); }, termFirst); } else { try { c.kill('SIGKILL'); } catch { } endOwnGroup(c); } send({ id, ev: 'timeout', overflow, signal: termFirst ? 'SIGTERM' : 'SIGKILL' }); }, Number(m.timeoutMs));   // an overflow kept: the bound past the cut is not «hung»
 }
 
 /** B-323e (主开发 r1299): THE DETACHED START — never in `held`, never signalled, never counted; the env dropped once started */

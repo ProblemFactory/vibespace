@@ -2935,7 +2935,7 @@ class JobManager {
       const leaderAlone = !!(inGroup || t.hubInGroup);   // never the group's signal over a hub, or over a process not judged (K3: nor one born during the judge)
       const ok = this._verifyAlive(stamp) && PI.signalIdentity(stamp, 'SIGKILL', { group: !leaderAlone, what: `job ${job.id}` }).ok;
       return { ...t, ok: !!ok, leaderAlone };
-    }).catch((e) => ({ ok: false, error: (e && e.message) || String(e) })).then((r) => {
+    }).catch((e) => { if (!act.walkSent) act.walkDone = true; return { ok: false, error: (e && e.message) || String(e) }; }).then((r) => {   // r11921 (S5): no walk was started — none is waited for
       if (r && r.ok && act.markHeld) r = { ...r, unjudged: (r.unjudged || 0) + act.markHeld };   // the walk answered first (a suite's instant stand-in)
       act.r = r; act.done = true;
       this._actSay(act, false);
@@ -3018,7 +3018,8 @@ class JobManager {
     const execd = fresh.filter((m) => { const k = `${m.pid}:${m.starttime}`; return judgedK.has(k) && !held.has(m.pid) && commAt.get(k) !== m.comm; });
     for (const m of execd) { held.add(m.pid); if (this._shapes) this._shapes.delete(`${m.pid}:${m.starttime}`); }
     const bornInGroup = born.filter((m) => m.pgid === Number(stamp.pid)).length;
-    const hubInGroup = t.some((m) => held.has(m.pid) && m.pgid === Number(stamp.pid)) || bornInGroup > 0;   // the caller's group SIGKILL goes to the leader alone
+    const secondCut = !!fresh.cut && !t.cut;   // r11921 (R3): a second listing cut by its bound where the first was whole — a member not judged
+    const hubInGroup = t.some((m) => held.has(m.pid) && m.pgid === Number(stamp.pid)) || bornInGroup > 0 || secondCut;   // the caller's group SIGKILL goes to the leader alone
     const tree = (group || hubInGroup ? t : t.filter((m) => m.pgid !== Number(stamp.pid))).filter((m) => !held.has(m.pid));   // the group dies with the group's SIGKILL — B-2c5c: unless a held one is in it (then the group's members too, the held pruned)
     const killed = [], refused = [];
     let unjudged = 0;
@@ -3058,6 +3059,7 @@ class JobManager {
     if (act) act.marked(unjudgedE);   // the follow's K4: what it could not judge reaches the run's row and the reply, not the log alone
     return n + escaped;
     };
+    if (act && marks) act.walkSent = true;   // r11921 (S5): its mark walk exists from here
     const done = marks ? this._walkMarked({ mark: `VIBESPACE_JOB_RUN=${job.id}:${run0.startedAt}`, since: Number(stamp.starttime) || 0, shapes: true, stop: process.pid }).then(finish) : Promise.resolve(finish([]));   // B-6eab: its rows' shapes read by the same walk
     if (act) done.then(() => { }, () => { }).then(() => act.marked(0));   // a walk that could not be acted on still ends the act's wait (said in the log)
     (this._markWalks || (this._markWalks = new Set())).add(done); done.finally(() => this._markWalks.delete(done)).catch((e) => { try { this.d.log(`[jobs] ${job.id}: its forced end's walk answered but could not be acted on (${(e && e.message) || e}) — what carries its run's mark may be left`); } catch { } });   // a suite's wait (markWalksSettled)
@@ -3068,8 +3070,8 @@ class JobManager {
    *  newest first, a D-state process never read; ended at a deadline). Its rows (pids, start times and parents only — 主开发 r8131 (l)) are identities again here,
    *  this machine's boot id added; `.scan` and `.ended` ride the array as membersOf's `.scan` did. `this.d.markWalk` is a suite's seam */
   _walkMarked(opts, { seam: seamName = 'markWalk' } = {}) {   // B-6eab: a shape ask has its own seam (`d.shapeWalk`) — a suite holding the mark walk holds no shape read
-    const seam = (this.d && this.d[seamName]) || {}, boot = PI.bootIdOf();
-    return require('./server/marked-walk.js').walkMarked({ ...opts, ...seam }).then((w) => { if (w.shapes) this._keepShapes(w.shapes); const rows = w.rows.map((r) => ({ pid: r.pid, starttime: r.starttime, bootId: boot, ...(r.ppid ? { ppid: r.ppid } : {}) })); rows.scan = w.scan; rows.ended = w.ended; rows.shapes = w.shapes || null; return rows; });   // B-6eab: the shapes it read, kept
+    const seam = (this.d && this.d[seamName]) || {}, boot = PI.bootIdOf(), askedAt = now();   // r11921 (S2): a shape's time is its ask's start
+    return require('./server/marked-walk.js').walkMarked({ ...opts, ...seam }).then((w) => { if (w.shapes) this._keepShapes(w.shapes, askedAt); const rows = w.rows.map((r) => ({ pid: r.pid, starttime: r.starttime, bootId: boot, ...(r.ppid ? { ppid: r.ppid } : {}) })); rows.scan = w.scan; rows.ended = w.ended; rows.shapes = w.shapes || null; return rows; });   // B-6eab: the shapes it read, kept
   }
   /** a suite's wait: every forced end's mark walk answered and acted on */
   markWalksSettled() { const round = (k) => (k < 8 && this._markWalks && this._markWalks.size ? Promise.all([...this._markWalks]).then(() => round(k + 1)) : Promise.resolve()); return round(0); }   // B-6eab: an act's walk starts after the act's own ask — waited for too
@@ -3143,7 +3145,7 @@ class JobManager {
       if (held) { if (held === 'hub') out.shaped = true; else out.unshaped = true; return this._killAroundHub(scope, out, wrapper, at); }
       // the follow's K3 (主开发 r11626, law 1): the scope read AGAIN right before its kill — a member born during the ask was not judged:
       // never the kill whole, around it one by one (each pass judges what it reads; the reap's next pass after it)
-      const again = await this._scopeProcs(scope);
+      const again = await this._scopeProcs(scope, Math.max(1, this._askBy(at) - now()));   // r11921 (S4): what is left of the act's bound
       if (again === null) { out.code = `its list ${this._listWords(scope)}`; return 'unread'; }
       const was = new Set(listing.map(Number)), born = again.filter((p) => !was.has(Number(p))).length;
       if (born) { out.born = born; return this._killAroundHub(scope, out, wrapper, at); }
@@ -3243,7 +3245,7 @@ class JobManager {
       let v = false;
       if (k > 1 && k !== process.pid) {
         const st = PI.starttimeOf(k), s = st == null ? { v: 0 } : this._shapes ? this._shapes.get(`${k}:${st}`) : undefined;
-        const zero = !!s && s.v === 0 && (st == null || now() - s.at <= this._shapeZeroLife());   // K2: a «not a hub» past its life is asked again
+        const zero = !!s && s.v === 0 && (st == null || (now() - s.at <= this._shapeZeroLife() && (s.comm === undefined || PI.commOf(k) === s.comm)));   // K2: a «not a hub» past its life is asked again; r11921 (S1): under another program name, «not read»
         if (s && s.v === 1) v = true; else if (!zero) { unknown.add(k); f.misses++; return !!unknownAs; }
       }
       shaped.set(k, v);
@@ -3257,9 +3259,9 @@ class JobManager {
   /** B-6eab: what a walk's child answered — 1 (a hub of this checkout by its shape) or 0, by number and start; -1 (not read) is not kept.
    *  The follow's K2 (主开发 r11626): an exec keeps a process's number and start, so «not a hub» is kept with its READ TIME and trusted for
    *  one act's bound from it (_shapeZeroLife) — then asked again; «a hub» is kept */
-  _keepShapes(list) {
-    const m = this._shapes || (this._shapes = new Map()), at = now();
-    for (const x of list || []) { if (!x || (x.v !== 1 && x.v !== 0)) continue; const k = `${x.pid}:${x.start}`; m.delete(k); m.set(k, { v: x.v, at }); }
+  _keepShapes(list, at = now()) {
+    const m = this._shapes || (this._shapes = new Map());
+    for (const x of list || []) { if (!x || (x.v !== 1 && x.v !== 0)) continue; const k = `${x.pid}:${x.start}`; m.delete(k); m.set(k, { v: x.v, at, ...(typeof x.comm === 'string' ? { comm: x.comm } : {}) }); }   // r11921 (S1): with its program's name
     while (m.size > SHAPES_KEPT) m.delete(m.keys().next().value);
   }
   /** the follow's K2: how long a kept «not a hub» is trusted — one act's bound from its read */
@@ -3274,8 +3276,8 @@ class JobManager {
     const want = [...new Set((pids || []).map(Number))].filter((p) => Number.isInteger(p) && p > 1 && p !== process.pid);
     if (!want.length) return Promise.resolve(true);
     const part = require('./server/marked-walk.js').FIRST_MAX;
-    const one = (first) => { const ms = by - now(); if (ms <= 0) return Promise.resolve(false); return this._within(this._walkMarked({ shapesOnly: true, first, stop: process.pid, deadlineMs: Math.max(1, ms - SHAPE_CUT_MS) }, { seam: 'shapeWalk' }), ms).then((w) => !!w && !w.ended && !!w.shapes, () => false); };   // bounded here too: never past `by`
-    const go = async () => { let all = true; for (let i = 0; i < want.length; i += part) { if (now() >= by) return false; if (!(await one(want.slice(i, i + part)))) all = false; } return all; };
+    const one = (first) => { const ms = by - now(); if (ms <= SHAPE_CUT_MS) return Promise.resolve(false);   /* r11921 (S3): no child whose bound is spent */ return this._within(this._walkMarked({ shapesOnly: true, first, stop: process.pid, deadlineMs: Math.max(1, ms - SHAPE_CUT_MS) }, { seam: 'shapeWalk' }), ms).then((w) => !!w && !w.ended && !!w.shapes, () => false); };   // bounded here too: never past `by`
+    const go = async () => { let all = true; for (let i = 0; i < want.length; i += part) { if (by - now() <= SHAPE_CUT_MS) return false; if (!(await one(want.slice(i, i + part)))) all = false; } return all; };
     const prior = this._shapeAsk || Promise.resolve();   // (c): the wait for an ask before it counts inside THIS act's bound too — never past it
     const p = this._within(prior, Math.max(0, by - now())).then(go, go);
     this._shapeAsk = Promise.all([prior, p]).then(() => { }, () => { });
@@ -3305,7 +3307,7 @@ class JobManager {
     out.hubReads = 0;   // 主开发 r11674: how many of this pass's reads answered — a pass that read nothing knows nothing of what it kept
     for (let pass = 0; pass < 3; pass++) {
       const pids = await this._scopeProcs(scope);
-      if (pids === null) { out.hub = { killed, kept, unread: true }; out.code = `its list ${this._listWords(scope)}`; return pass ? 'refused' : 'unread'; }
+      if (pids === null) { out.hub = { killed, kept, unread: true, ...(unshaped ? { unshaped } : {}) }; out.code = `its list ${this._listWords(scope)}`; return pass ? 'refused' : 'unread'; }   // r11921 (R2): a pass that stopped reading keeps its count of members it could not judge
       out.hubReads++;
       { const h0 = this._hubTest(wrapper), u0 = () => h0.unknown || new Set(); for (const p of pids) h0(p); if (u0().size) await this._askShapes([...u0()], by); }   // B-6eab
       const hubs = this._hubTest(wrapper), sure = this._hubTest(wrapper, { unknownAs: false }), own = pids.filter((p) => !hubs(p));   // small 4: one memo a pass
@@ -3704,6 +3706,10 @@ class JobManager {
     const hp = k.out && k.out.hub, readNone = !!(hp && hp.unread && !k.out.hubReads);
     const pass = k.out && (hp || k.out.thisHub) ? { kept: readNone ? 0 : Number((hp || {}).kept) || 0, unjudged: readNone ? 0 : Number((hp || {}).unshaped) || 0, ...(k.out.thisHub ? { thisHub: true } : {}),
       ...(readNone ? (k.out.shaped ? { rungHub: true } : k.out.unshaped || k.out.born ? { rungUnjudged: true } : {}) : {}) } : null;
+    // 主开发 r11921 (M2, the law of r11673 / r11674 complete): the try's bound ran out with its KILL STILL JUDGING (the list answered; the
+    // kill's shapes still asked off the loop) — said so, with what its rung had read by then: a hub by its shape, or this hub in the
+    // scope, gives the hub's words; anything else «could not judge»; never the scope's kill, never «did not answer a read»
+    if (r === null && k.r === undefined && pids !== null) { st.last = { why: 'judging', ...(pass || {}), ...(k.out.thisHub ? { thisHub: true } : {}), ...(k.out.shaped ? { rungHub: true } : {}) }; return false; }
     if (r === null || r === 'unread') { st.last = { why: 'unread', ...(pass || {}) }; return false; }
     if (r === 'refused') { st.last = { why: 'refused', code: k.out.code || 'an error', ...(k.out.unshapedLeft ? { unshaped: k.out.unshapedLeft } : {}), ...(pass || {}) }; return false; }   // B-6eab: one it could not judge
     if (r === 'gone') { if (run._scopeOwed) run._owedHow = 'empty'; return true; } // nothing there (it ended on its own meanwhile) — nothing killed, nothing said
@@ -3757,10 +3763,13 @@ class JobManager {
     // or one not judged); «holds a hub» only where one was judged a hub for sure (or this hub stands there); «could not judge» where the kept
     // were not judged alone; the systemctl advice only where the last pass kept nothing
     const keptN = Number(last.kept) || 0, unjudgedN = Math.min(keptN, Number(last.unjudged) || 0), sureHub = !!last.thisHub || !!last.rungHub || keptN - unjudgedN > 0;   // r11674: a pass that read nothing — what its rung read
-    const cmd = sureHub ? `not reaped: its scope holds ${last.thisHub ? 'this VibeSpace hub' : 'a VibeSpace hub of this checkout'} — stop what is left of the job one by one (never systemctl kill its scope: that ends the hub)`
-      : unjudgedN > 0 || last.rungUnjudged ? 'not reaped: stop what is left of the job one by one (never systemctl kill its scope: a process it could not judge may be a VibeSpace hub)'
-        : `not reaped: systemctl --user kill --signal=KILL ${scope ? scope.unit : '(its scope)'}`;
+    const hubCmd = `not reaped: its scope holds ${last.thisHub ? 'this VibeSpace hub' : 'a VibeSpace hub of this checkout'} — stop what is left of the job one by one (never systemctl kill its scope: that ends the hub)`;
+    const judgeCmd = 'not reaped: stop what is left of the job one by one (never systemctl kill its scope: a process it could not judge may be a VibeSpace hub)';
+    const cmd = sureHub ? hubCmd : unjudgedN > 0 || last.rungUnjudged ? judgeCmd : `not reaped: systemctl --user kill --signal=KILL ${scope ? scope.unit : '(its scope)'}`;
     if (last.why === 'unproven') return '';
+    // r11921 (M2): its last try's kill was STILL JUDGING — the systemctl advice stands only where the last try's kill ENDED, its pass read the
+    // scope and kept nothing; the read answered, so never «did not answer a read»
+    if (last.why === 'judging') return `its wrapper was gone and its processes were still being judged when its last try ended (${tries} tries) — ${sureHub ? hubCmd : judgeCmd}`;
     if (last.why === 'bound') return `its wrapper was gone and its bound record could not be read (${last.code}) in ${tries} tries — not reaped: its scope is not known`;   // r9287 (3)
     if (last.why === 'refused') return `its wrapper was gone and its scope ${n ? `still held ${n} process${es(n)}` : 'held processes'} — its kill was refused (${last.code}) in ${tries} tries — ${cmd}`;
     if (last.why === 'survived') return `its wrapper was gone and ${last.n} process${es(last.n)} survived its kill in ${tries} tries — ${cmd}`;
@@ -4135,7 +4144,8 @@ class JobManager {
         if (this._doubtBlocks(job, run, trigger)) return false; // round 8: never «did not answer» for a scope that answered
         if (kept) return false;
         const last = (run._reap && run._reap.last) || { why: 'unread' }; // round 8: the cause the last attempt met, worded
-        const why = last.why === 'refused' ? `its scope's kill was refused (${last.code})` : last.why === 'survived' ? `${last.n} process${last.n === 1 ? '' : 'es'} survived its scope's kill` : last.why === 'bound' ? `its last run's bound record could not be read (${last.code})` : `its last run's scope did not answer a read`;
+        // r11925 (W2): every word a try can write has its own words here (test-marked-walk's census) — a try whose kill was still judging is never «did not answer a read»
+        const why = last.why === 'refused' ? `its scope's kill was refused (${last.code})` : last.why === 'survived' ? `${last.n} process${last.n === 1 ? '' : 'es'} survived its scope's kill` : last.why === 'bound' ? `its last run's bound record could not be read (${last.code})` : last.why === 'judging' ? `its last run's processes were still being judged when its reap's try ended` : last.why === 'unproven' ? `its last run's wrapper is not proven gone` : last.why === 'unread' ? `its last run's scope did not answer a read` : `its last run's scope was not reaped (${last.why})`;
         const what = `${why} in ${this._graceMs() / 1000} s — its next run starts anyway (the reap is retried)`;
         this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what });
         return true;
