@@ -26,6 +26,12 @@
 //   read again after its floor, the same error telling nobody, the lookup straight to the release's road · ⑲ T1 the check at the
 //   write · ⑳ T4 the identity before the bytes, the real writer's rename, this hub's own forget; ⑤ reads its scene and gets its
 //   red (T1); ⑧ counts every spelling of the option (T2) and plants a second drop registrant (T3) — each with its red
+//   THE SECOND FOLLOW (主开发 r11907): ⑭ M1b the window's head sentence carries no number while a store reads · ㉑ E1 a store in
+//   error drawn as its error (the view, the contents list's answer, the window's draw, the three languages) · ㉒ M3b the
+//   same-error silence decided at the write (an identity moved and an ask answered «reading» during the retry: told) — each with
+//   its red; ⑯ and ⑱'s reds decided by the read's own end (T1); ⑧ sees a quoted key and names its limit (T2). THE PAGE'S LAW
+//   IS PINNED AS TEXT (vault-window.js runs in a browser): its executed draw is read by the heavy row that opens the Vault
+//   window, test-vault-window-chrome (T3)
 // Run: node scripts/test-app-logins-kept.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -211,8 +217,8 @@ try {
     const inv2 = w.vc.list(), st2 = (inv2.stores || []).find((s) => s.store === 'app-secrets');
     ok(!!st2 && !st2.reading && st2.count === 6, `once landed: ${st2 && st2.count} rows, no reading state`);
     const vw = read('src/lib/vault-window.js');
-    ok(/filter\(\(s\) => s && s\.reading\)/.test(vw) && /Reading \{what\}… they appear here in a moment\./.test(vw) && /&& !readingNames\.length\) want\.push\(emptyEl\(t\('Nothing stored here'\)/.test(vw),
-      'the window draws the reading line and never «Nothing stored here» while a store reads');
+    ok(/filter\(\(s\) => s && s\.reading\)/.test(vw) && /Reading \{what\}… they appear here in a moment\./.test(vw) && /&& !readingNames\.length && !failedStores\.length\) want\.push\(emptyEl\(t\('Nothing stored here'\)/.test(vw),
+      'the window draws the reading line and never «Nothing stored here» while a store reads (nor while one errs: r11907 E1)');
   }
   console.log('⑧ THE CENSUSES');
   {
@@ -222,7 +228,9 @@ try {
     // r11719 T2: EVERY SPELLING of the option across the product — the key «use: false» in any object, spaced or not, on a code line:
     // each such line is the ONE caller (the listing's read), a named pass-through, or a named field of another object that never
     // reaches the vault's door; any other line is a second caller, by name
-    const COMMENT = /^\s*(\/\/|\*|\/\*)/, USE = /\buse\s*:\s*false\b/;
+    // r11907 T2: a QUOTED key ('use': false, "use": false) is seen too. ITS LIMIT, named: a shorthand from a variable (const use =
+    // false; f({ use })) is not — the census reads spellings of the key, never the value a variable holds
+    const COMMENT = /^\s*(\/\/|\*|\/\*)/, USE = /(?:\buse|['"]use['"])\s*:\s*false\b/;
     const useLines = (src) => String(src).split('\n').map((l) => l.replace(/\s\/\/.*$/, '')).filter((l) => !COMMENT.test(l) && USE.test(l));
     const NAMED = [
       ['src/app-secrets.js', /withMaster\(dataDir, \(master\) => itemsFrom\(raw, id, master\), \{ use: false \}\)/, "THE caller: the listing's read (readKept)"],
@@ -243,6 +251,8 @@ try {
     ok(c.unnamed.length === 0 && [...c.hits.values()].every((n) => n === 1), `THE READ WITHOUT A NOTE HAS ONE CALLER — every spelling of the option read: ${[...c.hits].map(([w, n]) => `${w} ×${n}`).join('; ')}${c.unnamed.length ? ' — UNNAMED: ' + c.unnamed.join(' | ') : ''}`);
     const planted = census([...files.map((f) => [f, read(f)]), ['src/server/vault-run-door.js', read('src/server/vault-run-door.js') + "\nconst x = SB.lawfulKey(f, {use:false});\n"]]);
     ok(planted.unnamed.length === 1 && /vault-run-door/.test(planted.unnamed[0]), `RED (a second caller planted in another spelling, «{use:false}»): the census names it (${planted.unnamed.join(' | ')})`);
+    const quoted = census([...files.map((f) => [f, read(f)]), ['src/server/vault-run-door.js', read('src/server/vault-run-door.js') + "\nconst y = SB.lawfulKey(f, { 'use': false });\n"]]);
+    ok(quoted.unnamed.length === 1 && /'use': false/.test(quoted.unnamed[0]), `RED (r11907 T2: a second caller planted with a QUOTED key): the census names it (${quoted.unnamed.join(' | ')}); its limit, named: a shorthand from a variable is not seen`);
     const drops = files.filter((f) => /\.onDrop\(/.test(read(f)));
     ok(drops.length === 1 && drops[0] === 'src/app-secrets.js', `who registers a drop: ${drops.join(', ')} (one)`);
     const plantedDrops = [...files.map((f) => [f, read(f)]), ['src/zz-planted.js', 'vault.onDrop(() => {});\n']].filter(([, s]) => /\.onDrop\(/.test(s)).length;
@@ -325,8 +335,13 @@ try {
     const red = VIR.viewOf(rows, { purpose: 'app-logins', reading: ['app-secrets'] });
     ok(red.counts['app-logins'] === 0 && !red.groups.find((x) => x.id === 'app-logins').reading, `RED (e69cf0d56's draw): the group counts 0 and says nothing of its read (${red.counts['app-logins']})`);
     const vw = read('src/lib/vault-window.js');
-    ok(/h\.n\.textContent = g\.reading \? '…' : String\(g\.rows\.length\);/.test(vw) && /if \(!heldAuto && !g\.reading\) want\.push\(emptyEl\(t\('Nothing stored here'\)/.test(vw) && /counts\[id\] === null \? '…' : String\(counts\[id\] \|\| 0\)/.test(vw) && /reading: \(d\.stores \|\| \[\]\)\.filter\(\(s\) => s && s\.reading\)\.map\(\(s\) => s\.store\)/.test(vw),
+    ok(/h\.n\.textContent = g\.error \? '!' : g\.reading \? '…' : String\(g\.rows\.length\);/.test(vw) && /if \(!heldAuto && !g\.reading\) want\.push\(emptyEl\(t\('Nothing stored here'\)/.test(vw) && /errors && errors\[id\] \? '!' : counts\[id\] === null \? '…' : String\(counts\[id\] \|\| 0\)/.test(vw) && /reading: \(d\.stores \|\| \[\]\)\.filter\(\(s\) => s && s\.reading\)\.map\(\(s\) => s\.store\)/.test(vw),
       'the window draws it: the head\'s count and the rail\'s say «…», no «Nothing stored here» under a group that reads, the stores that read handed to the view');
+    // r11907 M1b: THE HEAD'S SENTENCE — while any store reads (or errs) it carries no number (its count would leave that store out)
+    const HEAD = /else if \(d && !locked && \(d\.stores \|\| \[\]\)\.some\(\(s\) => s && \(s\.reading \|\| s\.error\)\)\) noteText\.textContent = t\('Stored values, sealed in the vault — their number follows once every store is read\. /;
+    const M1B = "    else if (d && !locked && (d.stores || []).some((s) => s && (s.reading || s.error))) noteText.textContent = t('Stored values, sealed in the vault — their number follows once every store is read. Showing one asks for the second password again; they stay visible for 5 minutes. Every reveal is recorded.');\n";
+    ok(HEAD.test(vw) && !/'\{n\} stored values/.test(M1B), 'M1b: while a store reads (or errs) the head\'s sentence is drawn WITHOUT a number (its own sentence, before the counted one)');
+    ok(!HEAD.test(editAnchor(vw, M1B, '', 'src/lib/vault-window.js')), 'RED (ae05b2157\'s head): the counted sentence alone — «{n} stored values» from the rows landed, the store that reads left out');
   }
   console.log('⑮ r11719 M2 — AN APPS FOLDER THAT STANDS AND CANNOT BE LISTED is its error by its code, never «no apps», and is not read again at every ask');
   {
@@ -350,7 +365,7 @@ try {
   }
   console.log('⑯ r11719 M3 — A LOCK AND AN UNLOCK WHILE THE FIRST READ WAITS ON ITS FILE: the ask after the unlock gets its read, the rows land');
   {
-    const scene = async (tag, src, bound) => {
+    const scene = async (tag, src) => {
       const AS = freshAS(tag, src);
       const w = await world(tag, { apps: 2, items: 2, AS });
       const f0 = path.join(w.d, 'desktop-apps', 'app0', 'portal', DA.SECRETS_STORE_FILE), rf0 = fs.promises.readFile;
@@ -362,15 +377,15 @@ try {
         w.eng.lock('door'); await w.eng.unlock(PW);
         const asked = AS.appSecretListing({ dataDir: w.d });
         release();
-        const landed = await until(() => !!AS._kept.stores, bound);
-        return { formed: formed === true, askedReading: asked.reading === true, landed: landed === true, rows: (AS._kept.stores || []).flatMap((x) => x.rows).length };
+        const settled = await until(() => !!AS._kept.stores || !AS._kept.reading, 30000);   // r11907 T1: the read's own end — rows landed, or no read running
+        return { formed: formed === true, askedReading: asked.reading === true, settled: settled === true, landed: !!AS._kept.stores, running: !!AS._kept.reading, rows: (AS._kept.stores || []).flatMap((x) => x.rows).length };
       } finally { release(); fs.promises.readFile = rf0; }
     };
-    const s = await scene('owed', AS_SRC, 30000);
+    const s = await scene('owed', AS_SRC);
     ok(s.formed && s.askedReading && s.landed && s.rows === 4, `the read that waited ended under a moved epoch; the ask after the unlock (answered «reading») got its own read: ${s.rows} rows landed`, s);
     const RED = editAnchor(AS_SRC, "    if (r === 'moved' && KEPT.owed !== null && KEPT.owed !== ep && KEPT.owed === epochOf(providerOf(dataDir))) startRead(dataDir);\n", '', 'src/app-secrets.js');
-    const r = await scene('owed-red', RED, 1500);
-    ok(r.formed && r.askedReading && !r.landed, 'RED (no read owed to the newer ask): its scene formed, and the window is left on «reading» with no read running', r);
+    const r = await scene('owed-red', RED);
+    ok(r.formed && r.askedReading && r.settled && !r.landed && !r.running, 'RED (no read owed to the newer ask): its scene formed, and when the read ended nothing was kept and no read ran — the window left on «reading»', r);
   }
   console.log('⑰ r11719 M4 — THE KEPT ROW HOLDS THE LENGTH CLASS, never the length');
   {
@@ -389,7 +404,7 @@ try {
   }
   console.log('⑱ r11719 M5 — A KEPT ERROR IS READ AGAIN ONCE ITS FLOOR HAS PASSED; THE SAME ERROR AGAIN TELLS NOBODY; THE LOOKUP GOES STRAIGHT TO THE RELEASE\'S ROAD');
   {
-    const scene = async (tag, src, bound = 30000) => {
+    const scene = async (tag, src) => {
       const AS = freshAS(tag, src);
       const w = await world(tag, { apps: 2, items: 2, AS });
       const pv = SB.vaultForDir(w.d), cc0 = pv.contentsChanged, base = path.join(w.d, 'desktop-apps'), st0 = fs.promises.stat, ss0 = fs.statSync, lk0 = SB.lawfulKey;
@@ -410,22 +425,101 @@ try {
         ask(); await until(() => !AS._kept.reading, 30000);
         const same = { reads: reads - r0 - inFloor, notices: notices - n0 };
         SB.lawfulKey = lk0; AS._kept.failed.at = 0;   // the cause cured, the floor passed
-        ask(); const landedRows = await until(() => !!AS._kept.stores, bound);
-        return { kept, inFloor, lookupStats: stats, same, landed: landedRows === true };
+        ask(); await until(() => !!AS._kept.stores || !AS._kept.reading, 30000);   // r11907 T1: the read's own end (none started: at once)
+        return { kept, inFloor, lookupStats: stats, same, landed: !!AS._kept.stores, running: !!AS._kept.reading };
       } finally { SB.lawfulKey = lk0; pv.contentsChanged = cc0; fs.promises.stat = st0; fs.statSync = ss0; }
     };
     const s = await scene('floor', AS_SRC);
     ok(s.kept === 'key-malformed' && s.inFloor === 0 && s.same.reads === 1 && s.same.notices === 0 && s.landed && s.lookupStats === 0,
       `the error kept (${s.kept}): no read inside its floor (${s.inFloor}); the floor passed, the same error: ONE read, NO notice (${s.same.reads}, ${s.same.notices}); the cause cured: the next ask's read landed the rows; the lookup meanwhile stats nothing kept (${s.lookupStats})`, s);
     const RA = editAnchor(AS_SRC, "    if (!KEPT.reading && Date.now() - (k.failed.at || 0) >= RETRY_FLOOR_MS) startRead(dataDir);", '', 'src/app-secrets.js');
-    const ra = await scene('floor-red-a', RA, 1500);
-    ok(!ra.landed, 'RED (an error kept for the vault\'s whole unlocked life): the cause cured, the floor passed — the rows never land', ra);
-    const RB = editAnchor(AS_SRC, "  if (!(failed && was === failed.code) && v && typeof v.contentsChanged === 'function') v.contentsChanged();", "  if (v && typeof v.contentsChanged === 'function') v.contentsChanged();", 'src/app-secrets.js');
+    const ra = await scene('floor-red-a', RA);
+    ok(!ra.landed && !ra.running, 'RED (an error kept for the vault\'s whole unlocked life): the cause cured, the floor passed — no read runs, the rows never land', ra);
+    const RB = editAnchor(AS_SRC, "  if (!(failed && still === failed.code && !owed) && v && typeof v.contentsChanged === 'function') v.contentsChanged();", "  if (v && typeof v.contentsChanged === 'function') v.contentsChanged();", 'src/app-secrets.js');
     const rb = await scene('floor-red-b', RB);
     ok(rb.same.notices >= 1, `RED (a read that lands the same error tells the window): ${rb.same.notices} notice(s), a window open asks again — the loop`, rb.same);
     const RC = editAnchor(AS_SRC, "  if (KEPT.failed && KEPT.dir === path.resolve(String(dataDir || ''))) return releaseRows({ dataDir });", '', 'src/app-secrets.js');
     const rc = await scene('floor-red-c', RC);
     ok(rc.lookupStats > 0, `RED (the lookup through the kept identities while an error is kept): ${rc.lookupStats} stats before the release's road`, rc);
+  }
+  console.log('㉑ r11907 E1 — A STORE IN ERROR IS DRAWN AS ITS ERROR: never «nothing stored», never a number');
+  {
+    const VI = require(path.join(REPO, 'src/vault-inventory.js'));
+    const vr = VI.viewOf([], { purpose: 'app-logins', failed: [{ store: 'app-secrets', code: 'EACCES' }] }), g = vr.groups.find((x) => x.id === 'app-logins');
+    ok(!!g && !!g.error && g.error.store === 'app-secrets' && g.error.code === 'EACCES' && vr.counts['app-logins'] === null && vr.counts.all === null && !!vr.errors['app-logins'] && !!vr.errors.all,
+      `the purpose view «App logins» with its store in error: the group carries the error (${g && g.error && g.error.code}), its count and All's are no number (${vr.counts['app-logins']}, ${vr.counts.all}), the rail is told (errors)`, vr);
+    const VIR = M.load('src/vault-inventory.js', editAnchor(read('src/vault-inventory.js'), "  for (const f of failed || []) { if (!f || !f.store) continue; for (const p of purposesOfStore(f.store)) if (!failedP.has(p)) failedP.set(p, { store: String(f.store), code: String(f.code || 'error') }); }\n", '', 'src/vault-inventory.js'), 'failed-blind');
+    const red = VIR.viewOf([], { purpose: 'app-logins', failed: [{ store: 'app-secrets', code: 'EACCES' }] });
+    ok(red.counts['app-logins'] === 0 && !red.groups.find((x) => x.id === 'app-logins').error, `RED (the window as it always was): the store in error counts 0 and the group says nothing of its error (${red.counts['app-logins']})`);
+    // the contents list's own answer (a real vault, the app logins' store failing at its key — a stand-in) drawn by the view
+    const AS = freshAS('error-drawn');
+    const w = await world('error-drawn', { apps: 1, items: 2, AS }), lk0 = SB.lawfulKey;
+    SB.lawfulKey = () => ({ ok: false, code: 'key-malformed' });
+    try {
+      w.vc.list(); await until(() => !AS._kept.reading, 30000);
+      const d = w.vc.list(), so = (d.stores || []).find((x) => x.store === 'app-secrets') || {};
+      const v = VI.viewOf(d.rows || [], { purpose: 'app-logins', failed: (d.stores || []).filter((x) => x && x.error).map((x) => ({ store: x.store, code: x.error })) });
+      const gv = v.groups.find((x) => x.id === 'app-logins');
+      ok(so.error === 'key-malformed' && !so.reading && !!gv && !!gv.error && gv.error.code === 'key-malformed' && v.counts['app-logins'] === null,
+        `the contents list answers the store's error (${so.error}); the view draws it as its error, its count no number`, { store: so, counts: v.counts });
+    } finally { SB.lawfulKey = lk0; }
+    const vw = read('src/lib/vault-window.js');
+    ok(/if \(g\.error && st\.purpose !== 'all' && !filtered\) \{ want\.push\(emptyEl\(storeErrorWords\(g\.error\.store, g\.error\.code\), `error-\$\{g\.id\}`\)\); errorSaid\.add\(g\.error\.store\); if \(!g\.rows\.length\) continue; \}/.test(vw)
+      && /const notSaid = failedStores\.filter\(\(s\) => !errorSaid\.has\(s\.store\)\);\n    if \(notSaid\.length\) want\.unshift\(emptyEl\(notSaid\.map\(\(s\) => storeErrorWords\(s\.store, s\.error\)\)\.join\(' '\), 'error-stores'\)\);/.test(vw)
+      && /else if \(!v\.rows\.length && st\.purpose === 'all' && !readingNames\.length && !failedStores\.length\) want\.push\(emptyEl\(t\('Nothing stored here'\), 'empty-all'\)\);/.test(vw)
+      && /railCounts\(v\.counts, v\.errors\);/.test(vw),
+      'the window draws it: the group\'s line is the store\'s error (never «Nothing stored here»), the «all» view and a filter say it at the top, the head\'s count and the rail draw «!»');
+    // r11910 W2: WHEREVER A COUNT IS DRAWN AS THE ERROR MARK, THE SENTENCE THAT SAYS WHY IS ON THAT VIEW, ONCE: the picked group's line says it
+    // whether the group is empty or not (a purpose two stores feed — one's rows drawn, the other in error); the top line says what no
+    // group's line said (the rail marks a store in error in every view). RED: the two lines as they were (the group's line only when
+    // empty, the top line only in All or under a filter) — a purpose view drawing one store's rows shows the mark and no sentence
+    const W2_GROUP = "      if (g.error && st.purpose !== 'all' && !filtered) { want.push(emptyEl(storeErrorWords(g.error.store, g.error.code), `error-${g.id}`)); errorSaid.add(g.error.store); if (!g.rows.length) continue; }\n";
+    const w2Said = (text) => /if \(g\.error && st\.purpose !== 'all' && !filtered\) \{ want\.push\(/.test(text) && /if \(notSaid\.length\) want\.unshift/.test(text);
+    ok(w2Said(vw), 'W2: a group in error that draws rows says its error too (a purpose view, no filter); the top line says what no group said — once on every view');
+    ok(!w2Said(editAnchor(vw, W2_GROUP, "      if (!g.rows.length && g.error) { want.push(emptyEl(storeErrorWords(g.error.store, g.error.code), `error-${g.id}`)); continue; }\n", 'src/lib/vault-window.js')), 'RED (f975e86de\'s line): the error said only under an EMPTY group — a purpose view drawing the other store\'s rows shows «!» and no sentence');
+    ok(/t\('\{what\} could not be read — \{why\}\. VibeSpace changed nothing; it is read again by itself\.', \{ what: t\(s\.label \|\| store\), why \}\)/.test(vw) && /EACCES: \(\) => t\('VibeSpace has no permission to read it'\)/.test(vw) && !/could not be read — \{why\}\. Nothing is lost/.test(vw),
+      'ONE sentence: the store named, its cause in plain words by its code (the code beside) — r11910 W1: what the hub did («VibeSpace changed nothing»), never «nothing is lost» (it cannot know)');
+    ok(/noMatchEl\(v, unread\)/.test(vw) && /t\('No stored value matches “\{q\}” among the values read so far — not searched: \{what\}'/.test(vw) && /t\('No stored value matches “\{q\}” in «\{purpose\}» among the values read so far — not searched: \{what\}', \{ q: st\.q, purpose: purposeWord\(st\.purpose\)/.test(vw) && /t\('No stored value matches these filters among the values read so far — not searched: \{what\}'/.test(vw),
+      'a filter over stores still read or in error never answers as if they were empty: it names what it could not search, and in a purpose view the purpose it searched (r11910 W3)');
+    ok(/t\('Reading \{what\}… they appear here in a moment\.', \{ what: readingNames\.map\(\(x\) => t\(x\)\)\.join\(', '\) \}\)/.test(vw), 'r11910 W4: the reading line names the stores in the person\'s language');
+    const WORDS = ['Stored values, sealed in the vault — their number follows once every store is read. Showing one asks for the second password again; they stay visible for 5 minutes. Every reveal is recorded.', '{what} could not be read — {why}. VibeSpace changed nothing; it is read again by itself.', 'VibeSpace has no permission to read it', 'the disk answered with an error', 'too many files were open at once', 'a file stands where its folder should be', 'its network folder went away', 'its key could not be opened', 'it could not be read', 'No stored value matches these filters among the values read so far — not searched: {what}', 'No stored value matches “{q}” among the values read so far — not searched: {what}', 'No stored value matches “{q}” in «{purpose}» among the values read so far — not searched: {what}'];
+    const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js'), has = (txt, k) => txt.includes('\n  ' + JSON.stringify(k) + ':');
+    const missing = WORDS.filter((k) => !has(zh, k) || !has(ja, k));
+    ok(missing.length === 0, `the three languages: every new sentence has its zh and ja entry (${WORDS.length - missing.length} of ${WORDS.length})`, missing);
+  }
+  console.log('㉒ r11907 M3b — THE SAME-ERROR SILENCE IS DECIDED AT THE WRITE: an identity moved and an ask answered «reading» during the retry are told');
+  {
+    const scene = async (tag, src) => {
+      const AS = freshAS(tag, src);
+      const w = await world(tag, { apps: 2, items: 2, AS });
+      const pv = SB.vaultForDir(w.d), cc0 = pv.contentsChanged, lk0 = SB.lawfulKey, rf0 = fs.promises.readFile;
+      const f0 = path.join(w.d, 'desktop-apps', 'app0', 'portal', DA.SECRETS_STORE_FILE), f1 = path.join(w.d, 'desktop-apps', 'app1', 'portal', DA.SECRETS_STORE_FILE);
+      let notices = 0, hold = false, waited = false, release = () => {}; const gate = new Promise((r) => { release = r; });
+      pv.contentsChanged = (...a) => { notices++; return cc0.apply(pv, a); };
+      SB.lawfulKey = () => ({ ok: false, code: 'key-malformed' });   // a cause that moves no identity
+      fs.promises.readFile = async function (p, ...a) { if (hold && p === f0 && !waited) { waited = true; await gate; } return rf0.call(this, p, ...a); };
+      const ask = () => { try { return AS.appSecretListing({ dataDir: w.d }); } catch (e) { return { code: e.code }; } };
+      try {
+        ask(); await until(() => !AS._kept.reading, 30000);
+        const kept = (AS._kept.failed || {}).code;
+        AS._kept.failed.at = 0; hold = true;   // the floor passed (its time moved back); the retry will wait on app0's file
+        const a = ask();   // ask A: the retry starts; A is answered by the kept error
+        const formed = await until(() => waited, 30000) === true;
+        const b0 = rf0.call(fs.promises, f1); const bytes = await b0; fs.writeFileSync(f1 + '.mv', bytes); fs.renameSync(f1 + '.mv', f1);   // an identity moves: app1's store re-sealed by a rename
+        const n0 = notices;
+        const b = ask();   // ask B: the kept error dropped (the identity moved), a read in flight — answered «reading», owed
+        release();
+        await until(() => !AS._kept.reading, 30000);   // the retry's own end
+        return { kept, askA: a && a.code, formed, askB: b && b.reading === true ? 'reading' : (b && b.code) || 'rows', landed: (AS._kept.failed || {}).code || null, notices: notices - n0, running: !!AS._kept.reading };
+      } finally { release(); fs.promises.readFile = rf0; SB.lawfulKey = lk0; pv.contentsChanged = cc0; }
+    };
+    const s = await scene('silence-at-write', AS_SRC);
+    ok(s.kept === 'key-malformed' && s.askA === 'key-malformed' && s.formed && s.askB === 'reading' && s.landed === 'key-malformed' && s.notices === 1 && !s.running,
+      `its scene: the retry waited on its file, an identity moved, ask B answered «reading»; the retry landed the SAME error — and TOLD the window once (${s.notices}): B asks again, never left on «reading»`, s);
+    const RED = editAnchor(editAnchor(AS_SRC, '  const v = providerOf(dataDir), ep0 = epochOf(v);\n', "  const v = providerOf(dataDir), ep0 = epochOf(v), was = KEPT.failed && KEPT.dir === path.resolve(String(dataDir || '')) ? KEPT.failed.code : null;\n", 'src/app-secrets.js'),
+      "  if (!(failed && still === failed.code && !owed) && v && typeof v.contentsChanged === 'function') v.contentsChanged();", "  if (!(failed && was === failed.code) && v && typeof v.contentsChanged === 'function') v.contentsChanged();", 'src/app-secrets.js');
+    const r = await scene('silence-at-write-red', RED);
+    ok(r.formed && r.askB === 'reading' && r.landed === 'key-malformed' && r.notices === 0 && !r.running, `RED (ae05b2157's silence, decided by the error the read began under): its scene formed — nobody told (${r.notices}), no read running: B's window left on «reading»`, r);
   }
   console.log('⑲ r11719 T1 — THE CHECK AT THE WRITE: a lock and an unlock after the last store\'s turn — nothing read before the lock is kept after it');
   {

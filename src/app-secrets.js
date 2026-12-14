@@ -129,7 +129,7 @@ function keptOf(dataDir) {
 /** THE FIRST READ, off the loop and one store a turn → landed (true) | ended (false): by a lock or an epoch that moved — nothing
  *  kept; for another cause — that store's error kept by its code, the rest of the apps watched, not read (r11615 A). */
 async function readKept(dataDir, { next = () => new Promise((r) => setImmediate(r)) } = {}) {
-  const v = providerOf(dataDir), ep0 = epochOf(v), was = KEPT.failed && KEPT.dir === path.resolve(String(dataDir || '')) ? KEPT.failed.code : null;   // r11719 M5: the error a retry read began under
+  const v = providerOf(dataDir), ep0 = epochOf(v);
   if (v && typeof v.onDrop === 'function') v.onDrop(keptDrop);
   const fsp = fs.promises, base = path.join(dataDir, 'desktop-apps');
   let dirSt = null, ids = [], failed = null;
@@ -152,8 +152,12 @@ async function readKept(dataDir, { next = () => new Promise((r) => setImmediate(
     stores.push({ id, rows: rowsOf(id, items) });
   }
   if (epochOf(v) !== ep0) return 'moved';   // the check AT THE WRITE: nothing read before a lock is kept after it
+  // r11907 M3b: «the same error, tell nobody» (r11719 M5: no loop) is decided HERE, against the kept state AS IT STANDS AT THE WRITE —
+  // never by the error the read began under: an error dropped during the read (an identity moved) or an ask answered «reading»
+  // meanwhile (an ask is owed) is told
+  const still = KEPT.failed && KEPT.dir === path.resolve(String(dataDir || '')) ? KEPT.failed.code : null, owed = KEPT.owed !== null;
   KEPT.dir = path.resolve(dataDir); KEPT.epoch = ep0; KEPT.dirIdent = identOf(dirSt); KEPT.apps = apps; KEPT.stores = failed ? null : stores; KEPT.failed = failed ? { ...failed, at: Date.now() } : null;
-  if (!(failed && was === failed.code) && v && typeof v.contentsChanged === 'function') v.contentsChanged();   // the window reads again; r11719 M5: a read that lands the SAME error tells nobody (no loop)
+  if (!(failed && still === failed.code && !owed) && v && typeof v.contentsChanged === 'function') v.contentsChanged();   // the window reads again
   return failed ? 'failed' : 'landed';
 }
 /** ONE read in flight (V5). r11719 M3: a read that ended with nothing kept under a moved epoch is followed by the read a newer ask
