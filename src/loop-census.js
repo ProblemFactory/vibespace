@@ -116,6 +116,7 @@ const OWNERS = Object.freeze([
   { id: 'machines', words: 'the machines registry: hosts and pairing, browser records and leases, jobs records, mounts, desktop apps and windows, plugins, exits',
     rules: [dir('app-kinds|mount-providers|plugins|browser-backends'),
       name('x-display-leftovers'),   // r7311 (lane bl-windows): an ended display's own socket + lock (desktop apps and the Desktop)
+      name('machine-name'),   // record 3948 (lane nl-mounts, 主开发 r12020 (C)): the one rule of a machine's name — PURE, nothing kept (the hosts registry, the rename door and the page read it)
       /^src\/agentd\/reexec\.js$/,   // B-43ba road (i): the device agent's re-exec helpers — the hub reads their one word for «cured» (src/device-unit-cure.js)
       name('socket-dir'),   // row B-ae3c (lane bl-vault, 主开发 r9426): the browsers' short socket folder — the keeper, browser-env, the attach launch, browser-serve
       lead('hub-mark'),   // row B-456e U1 (+ 主开发 r11213 F2: hub-mark-env and its child, the driver road's environment read) (lane bl-vault, 主开发 r9826): the hub's own mark and the proof of a browser record — the keeper's load
