@@ -21,6 +21,14 @@ const { mk } = require('./lazy.js');
 // (hostId), carrying B-55dc's «still being read» flag (memberIds — a reply marked unread is unknown too). Never an empty fallback.
 // `reader`: the follow's one log line a hold, per reader (groupIdsForGrant marks the first throw of a hold for each)
 const grantMemberIds = (tasks, a, reader) => (typeof tasks.isHeldUnread === 'function' && tasks.isHeldUnread() ? tasks.groupIdsForGrant(a, reader) : tasks.memberIds(a));
+// G9 (主开发 r12253 item 3 / r12254, lane nl-mounts): A JOB WHOSE OWNER CONVERSATION IS STOPPED is judged by the SAME key form as while it
+// lived. The job keeps its owner's BARE id (agent-routes: owner.conversation.id), never its backend; the live road keys the conversation
+// `<backend>:<id>` (server.js sessionStatusKey) and the Task Groups list it so — the bare id matched no group: a group's grant REFUSED the
+// job and a group's leave-out FAILED OPEN. The bare id under each harness's key prefix (the ids are unique across harnesses), and the
+// bare id itself (what this road asked before: nothing it found is lost). The job records no cwd: a group that holds the conversation by
+// its FOLDER alone is not found for a stopped owner (named, as before). A HELD store throws: the job's caller says groupsUnreadable
+const ownerKeysOf = (cid) => { const s = typeof cid === 'string' ? cid : ''; if (!s) return []; let hs = []; try { hs = require('../harnesses').ids(); } catch { hs = []; } return [...new Set([s, ...['claude', ...hs].map((b) => `${b}:${s}`)])]; };
+const stoppedOwnerGroupIds = (tasks, cid) => { const out = []; for (const k of ownerKeysOf(cid)) for (const g of tasks.groupIdsForGrant({ sessionKey: k })) if (!out.includes(g)) out.push(g); return out; };
 const { personOnlyDoor } = require('../routes/account-tails.js');   // B-ee0a: the no-vault credential doors' ONE person check (the mount config door too)
 
 /** 主开发 r9806 / r9809 (B-1279): THE HUB's ONE BROWSER SOCKET BASE. Where a driver socket root would pass the driver's 103 bytes the
@@ -1697,7 +1705,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       logins: browserLogins, // lane browser-login: the owner's save-login card's door
       getJobs: () => (getJobs ? getJobs() : null),
       bindingsLookup: (cid) => (jobBindings ? jobBindings.lookup(cid) : ''),
-      tasksForConversation: (cid) => { const tasks = getTasks ? getTasks() : null; return tasks ? tasks.groupIdsForGrant({ sessionKey: cid }) : []; },   // a HELD store throws: the job's caller says groupsUnreadable (lane bl-windows)
+      tasksForConversation: (cid) => { const tasks = getTasks ? getTasks() : null; return tasks ? stoppedOwnerGroupIds(tasks, cid) : []; },   // a HELD store throws: the job's caller says groupsUnreadable (lane bl-windows)
       dialogs: browserDialogs,
       // lane browser-propose step 3: the proposal runner (created below, after the handback announcer it tells through) —
       // the routes reach it through this delegate: a claim's card + item, the user's Approve / Reject, a rejection told once
@@ -2022,4 +2030,4 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // lane engine-distribution (P4, §5.4): THE FLEET'S ENGINE PLUGIN at boot — ONE job after the listen, never on the boot path
     bootEngineDistribution: () => { if (!engineDistribution) return; engineDistribution.bootFleet().then((r) => { const line = engineDistribution.bootLine(r); if (line) console.log(line); }, (e) => console.warn(`[plugins] the fleet's engine plugin boot job failed — ${e && e.message}`)); } };
 }
-module.exports = { create, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV };
+module.exports = { create, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, stoppedOwnerGroupIds };

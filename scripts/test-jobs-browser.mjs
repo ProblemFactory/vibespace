@@ -675,6 +675,33 @@ for (const c of CONTROLS) {
   const r = red(mod);
   ok(verdictOf(c.reds.every((n) => r.includes(n))), `control "${c.what}": the named rows go RED on the weakened copy (${r.length} red)`, r);
 }
+// G9 (主开发 r12253 item 3 / r12254, lane nl-mounts) — A JOB WHOSE OWNER CONVERSATION IS STOPPED IS JUDGED IN ITS OWNER'S TASK GROUPS.
+// The REAL wiring's stopped road (src/server/mounts-plugins-wiring.js stoppedOwnerGroupIds, the one tasksForConversation asks) over the REAL
+// Task Group store (a group that lists the owner by the key the live road builds — `<backend>:<id>`, here a Codex conversation), judged by
+// the REAL grant verdict (src/grant-model.js admits, the browser-profile door) with the job's facts (its owner's bare id, as the job keeps
+// it): a grant to that group ADMITS the job; «everyone except that group» keeps it OUT. RED: today's lines (the bare id asked) in a copy —
+// the grant refuses the job and the leave-out admits it (fails open).
+{
+  const TG = require(path.join(REPO, 'src/task-groups.js')), GM = require(path.join(REPO, 'src/grant-model.js'));
+  const { scratchDir } = await import('./scratch.mjs');
+  const DD = scratchDir('jbrw-g9'); fs.mkdirSync(DD, { recursive: true });
+  const CID = '0c9a1e7e-0000-4000-8000-0000000009a1';   // a stopped owner's bare id, as the job keeps it (owner.conversation.id)
+  fs.writeFileSync(path.join(DD, 'task-groups.json'), JSON.stringify({ version: 1, tasks: { 'T-g9a': { id: 'T-g9a', title: 'made-up group', sessions: [`codex:${CID}`], backlog: [], progress: [], createdAt: 1, updatedAt: 1, colorSeq: 0 } } }));
+  const tasks = new TG.TaskGroupManager({ dataDir: DD, readUserState: () => ({}), unreadNotice: { say: () => 'n', lift() { }, closeOpen() { } }, unreadRetry: { firstMs: 3600000, maxMs: 3600000 } });
+  const rows = (to, except = []) => [{ door: 'browser-profile', resource: 'bp-0000000a', to, except }];
+  const GRANT = rows([{ kind: 'group', id: 'T-g9a' }]), LEAVE_OUT = rows([{ kind: 'everyone' }], [{ kind: 'group', id: 'T-g9a' }]);
+  const judge = (W) => { const ids = W.stoppedOwnerGroupIds(tasks, CID); const f = { conversationKeys: [CID], groupIds: ids }; const g = GM.admits(GRANT, f), l = GM.admits(LEAVE_OUT, f); return { ids, grant: g.ok === true ? 'admitted' : g.code, leaveOut: l.ok === true ? 'admitted' : l.code }; };
+  const live = tasks.groupIdsForGrant({ sessionKey: `codex:${CID}` });   // the live road's key: the group lists it so
+  const t = judge(require(path.join(REPO, 'src/server/mounts-plugins-wiring.js')));
+  ok(live.length === 1 && live[0] === 'T-g9a' && t.ids.length === 1 && t.ids[0] === 'T-g9a' && t.grant === 'admitted' && t.leaveOut === 'excepted',
+    'G9: a job whose owner is STOPPED is judged in its owner\'s Task Group (found by the key the live road builds, under its harness\'s prefix) — a grant to that group ADMITS it; «everyone except that group» keeps it out', { live, ...t });
+  const MG = mutantCopies('jobs-browser-g9', REPO), WSRC = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
+  const NOW_LINE = "const stoppedOwnerGroupIds = (tasks, cid) => { const out = []; for (const k of ownerKeysOf(cid)) for (const g of tasks.groupIdsForGrant({ sessionKey: k })) if (!out.includes(g)) out.push(g); return out; };";
+  const r = judge(MG.load('src/server/mounts-plugins-wiring.js', anchored(WSRC, NOW_LINE, 'const stoppedOwnerGroupIds = (tasks, cid) => tasks.groupIdsForGrant({ sessionKey: cid });', 'G9: today\'s lines (the bare id asked)'), 'g9-bare'));   // stale-pins: kept — today's lookup, compiled back in as the red control
+  ok(r.ids.length === 0 && r.grant === 'not_granted' && r.leaveOut === 'admitted',
+    'G9 RED CONTROL (today\'s lines: the stopped road asks the bare id): the job is in no group — the group\'s grant REFUSES it and the leave-out ADMITS it (fails open)', r);
+}
+
 for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 3 })) ok(verdictOf(row.pass), row.name, row.detail);
 
 console.log(`\n${pass} passed, ${fail} failed`);
