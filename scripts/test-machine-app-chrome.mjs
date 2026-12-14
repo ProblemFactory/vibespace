@@ -23,7 +23,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePort, scratchDir, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -45,8 +45,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 for (const f of [BUNDLE, NOVNC]) if (!fs.existsSync(f)) { ok(false, `${path.relative(REPO, f)} exists (npm run build first)`); process.exit(1); }
 
 // ── the scratch devices ──────────────────────────────────────────────────────────────────────────────────────────
-const root = scratch('mapp');
-fs.mkdirSync(root, { recursive: true });
+const root = scratchDir('mapp');   // B-a2fc slice C (主开发 r11858 (2)): minted AND stamped with this run's record (a root with no record is never read by the gate's reaper)
 const realHome = process.env.HOME;
 const homes = {}, started = [];
 const rootOf = (h) => path.join(h, 'agentd-root');

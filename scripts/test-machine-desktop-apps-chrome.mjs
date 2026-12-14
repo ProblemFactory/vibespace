@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePort, scratchDir, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-vault's slice (主开发 r11295): THE ONE SCRUB of this suite's browser starts
@@ -38,8 +38,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!fs.existsSync(BUNDLE)) { ok(false, 'the agentd bundle exists (npm run build first)'); process.exit(1); }
 
 // ── the scratch devices ──────────────────────────────────────────────────────────────────────────────────────────
-const root = scratch('mdapps');
-fs.mkdirSync(root, { recursive: true });
+const root = scratchDir('mdapps');   // B-a2fc slice C (主开发 r11858 (2)): minted AND stamped with this run's record (a root with no record is never read by the gate's reaper)
 const realHome = process.env.HOME;
 const homes = {};
 const started = [];
