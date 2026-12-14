@@ -152,7 +152,7 @@ const markFacts = (R, name, place) => {
   const rcf = clearFacts(RC, 'red-clear');
   ok(rcf.had === true, 'RED ④ the failed clear left to the memory as the disk holds it: THIS run turns the next extraction into that folder into an overwrite', rcf);
   // RED: the release's write (unsynced, its failure swallowed, the memory set first) and its mark that answers nothing
-  let mut = anchored(SRC, "  try { FCJ.renameSynced(f + '.tmp', f, JSON.stringify(j), { where: '[extract] the extraction journal', say: (w) => { if (!journalNoSyncSaid) { journalNoSyncSaid = true; console.warn(w); } } }); }\n  catch (e) { console.warn(`[extract] the extraction journal could not be written (${(e && e.code) || (e && e.message) || e})`); return false; }\n  extractJournal = j;\n  return true;\n",
+  let mut = anchored(SRC, "  try { FCJ.renameSynced(f + '.tmp', f, JSON.stringify(j), { where: '[extract] the extraction journal', say: sayOnce((w) => console.warn(w)) }); }\n  catch (e) { console.warn(`[extract] the extraction journal could not be written (${(e && e.code) || (e && e.message) || e})`); return false; }\n  extractJournal = j;\n  return true;\n",
     "  extractJournal = j;\n  try { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(j)); fs.renameSync(tmp, f); } catch {}\n", 'the release: an unsynced write, its failure swallowed');
   mut = anchored(mut, '  return writeExtractJournal(j) === true;', '  writeExtractJournal(j);', 'the release: a mark that answers nothing');   // stale-pins: kept (the release's mark line — this red control's own text)
   const Rel = mutantCopies('extract-journal-held', REPO).load('src/routes/files.js', mut, 'release-unsynced');

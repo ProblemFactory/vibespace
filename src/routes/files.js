@@ -1381,6 +1381,9 @@ const EXTRACT_TORN_WORDS = 'the extraction journal\'s earlier record did not par
 const EXTRACT_UNWRITTEN_WORDS = 'the extraction journal could not be written, so an extraction cut short here could not be repaired by a later one — nothing was extracted; try again when VibeSpace can write its data folder again';
 const FCJ = require('../fd-close.js');   // B-574d: the tree's one synced replace (renameSynced) — the journal's mark is on disk before the spawn
 let journalNoSyncSaid = false;   // a file system that does no sync at all: said once (the mark still lands)
+// B-ae8c (r12020 (E)): the once-guard stands APART from the journal's writer, so the writer is handed on whole — the words it says are
+// src/fd-close.js's own (the place named by the caller, a code), read in that file by the journal-names census
+const sayOnce = (f) => (w) => { if (journalNoSyncSaid) return; journalNoSyncSaid = true; f(w); };
 const journalValid = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 let extractJournal = null, journalHold = null, journalTorn = false;
 function journalLoad() {
@@ -1412,7 +1415,7 @@ function writeExtractJournal(j) {
   if (!journalHold || !journalHold.writable('a mark of the extraction journal')) return;
   const f = EXTRACT_JOURNAL_AT.file;
   // NO TEMP LEFT on any road: the door removes its temp on a failed write, sync, close or rename (r4938)
-  try { FCJ.renameSynced(f + '.tmp', f, JSON.stringify(j), { where: '[extract] the extraction journal', say: (w) => { if (!journalNoSyncSaid) { journalNoSyncSaid = true; console.warn(w); } } }); }
+  try { FCJ.renameSynced(f + '.tmp', f, JSON.stringify(j), { where: '[extract] the extraction journal', say: sayOnce((w) => console.warn(w)) }); }
   catch (e) { console.warn(`[extract] the extraction journal could not be written (${(e && e.code) || (e && e.message) || e})`); return false; }
   extractJournal = j;
   return true;

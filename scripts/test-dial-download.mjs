@@ -140,7 +140,7 @@ const OWED = (n) => async (c) => { const p = c.send(n); while (!c.blocked()) { i
 // ── one door, one transfer: a real http server, the REAL RemoteFs over the stand-in, a real client ──
 async function transfer({ RemoteFs = REAL.RemoteFs, DM = REAL.DeviceManager, door = 'download', steps, pauseMs = 0, abortAfter = 0, waitMs = 6000, machine = 'm1', bounds = BOUNDS, caps = [], zipPath = '/home/u/folder' }) {
   const m = standIn(DM, steps, { caps });
-  const hosts = { get: (id) => ({ id, name: machine, transport: 'dial' }), deviceBounded: async () => m.dm, dataPlaneOn: () => false };
+  const hosts = { get: (id) => ({ id, name: `the name of ${id}`, transport: 'dial' }), deviceBounded: async () => m.dm, dataPlaneOn: () => false };   // B-ae8c: the journal names a machine by its id (machine), never its name
   const rfs = new RemoteFs(hosts);
   rfs._dialBounds = bounds;
   const seen = { maxOut: 0, writesAfterClose: 0, closed: false, reply: null };
@@ -152,8 +152,8 @@ async function transfer({ RemoteFs = REAL.RemoteFs, DM = REAL.DeviceManager, doo
     res.on('error', () => { });   // a red copy's write into a closed reply is counted, never an uncaught error
     const w = res.write.bind(res);
     res.write = (...a) => { if (seen.closed) seen.writesAfterClose++; const r = w(...a); seen.maxOut = Math.max(seen.maxOut, res.writableLength); return r; };
-    if (door === 'zip') rfs.downloadZipTo('m1', zipPath, res);
-    else rfs.downloadTo('m1', '/home/u/f.bin', res, door === 'download' ? { attachment: true } : {});
+    if (door === 'zip') rfs.downloadZipTo(machine, zipPath, res);
+    else rfs.downloadTo(machine, '/home/u/f.bin', res, door === 'download' ? { attachment: true } : {});
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const got = await new Promise((resolve) => {
@@ -192,7 +192,7 @@ async function n4Run(RemoteFs, road = 'dial') {
     const rfs = new RemoteFs({ get: (id) => ({ id, name: 'w-n4', transport: 'dial' }), dataPlaneOn: () => false });
     rfs._dialBounds = BOUNDS;
     const dm = { fsStat: async () => ({ stat: { size: 4 * 1048576, isDir: false } }), fsReadRange: async (p, pos, len) => ({ data: Buffer.alloc(Math.min(len, PIECE)), counted: true }) };
-    await rfs._winStreamTo(dm, '/f.bin', res, { who: 'w-n4' });
+    await rfs._winStreamTo(dm, '/f.bin', res, { hostId: 'w-n4' });
     return { res };
   }
   const m = standIn(REAL.DeviceManager, [SEND(4 * 1048576), EXIT({ code: 0 })]);
@@ -207,7 +207,7 @@ async function n3Run(RemoteFs) {
   rfs._dialBounds = { silenceMs: 400, takerMs: 500 };
   const dm = { fsStat: async () => ({ stat: { size: 12 * 1048576, isDir: false } }), fsReadRange: async (p, pos, len) => ({ data: Buffer.alloc(len), counted: true }) };
   const res = fakeReply({ drains: false });
-  const out = await Promise.race([rfs._winStreamTo(dm, '/f.bin', res, { who: 'w-past' }).then(() => 'returned'), sleep(2500).then(() => 'still held')]);
+  const out = await Promise.race([rfs._winStreamTo(dm, '/f.bin', res, { hostId: 'w-past' }).then(() => 'returned'), sleep(2500).then(() => 'still held')]);
   return { out, res };
 }
 /** a zip's entry names, read from its central directory (no unzip needed) → [names] | null (no archive). The end record's count and
@@ -339,7 +339,7 @@ console.log('⑤ L5 — THE BROWSER\'S PAUSE IS NOT THE MACHINE\'S SILENCE; a re
 {
   ok(R.paused.whole && R.paused.complete === true && R.paused.m.st.maxHeld > 0, `a reader paused 1.25 s (5× the 0.25 s silence bound, a quarter of the 5 s taker bound), the hub REALLY holding (${R.paused.m.st.maxHeld} owed to the machine): whole, ended clean — the silence clock did not run`, { whole: R.paused.whole, complete: R.paused.complete, held: R.paused.m.st.maxHeld });
   ok(R.pausedRed.complete === false, 'RED: a copy whose silence clock runs while the hub holds: cut at 0.25 s', { complete: R.pausedRed.complete });
-  const lines = said.filter((l) => /^\[remote-fs\] a download from m-past was ended: the reply took nothing for 1 s/.test(l));   // its own machine's name: the L3 red copy's held reply is ended at its own bound
+  const lines = said.filter((l) => /^\[remote-fs\] a download from m-past was ended: the reply took nothing for 1 s/.test(l));   // its own machine's id (B-ae8c): the L3 red copy's held reply is ended at its own bound
   ok(R.past.complete === false && R.past.m.st.maxHeld > 0, `a reader that takes nothing for 2.5 s (5× the 0.5 s taker bound), the hub REALLY holding (${R.past.m.st.maxHeld}): the reply destroyed`, { complete: R.past.complete, held: R.past.m.st.maxHeld });
   ok(lines.length === 1, `said ONCE in the journal (the whole run heard): ${lines.length} line(s)`, said);
   ok(R.pastRed.complete === true, 'RED: a copy with no taker bound holds it for good (here: until the reader came back)', { complete: R.pastRed.complete });
@@ -406,8 +406,8 @@ console.log('⑤d r10878 (3) P1 P2 — ONLY THE ZIP HANDS AN END: asked at the r
   ok(c.endAsked.length === 0 && R.zipClean.complete === true && R.zipClean.whole && !said.some((l) => /m-zipclean/.test(l)), 'a zip that ended on its own: whole, clean, no end asked at the reply\'s close and nothing said', { endAsked: c.endAsked, complete: R.zipClean.complete });
   // the journal's words for every answer, read from the one place that says them (r11443 (2): «settled» is reached no more — such a word is said raw)
   const heard = [], was = console.warn; console.warn = (...a) => heard.push(a.join(' '));
-  const rfs = new REAL.RemoteFs({ get: (id) => ({ id, name: 'm-w', transport: 'dial' }), dataPlaneOn: () => false });
-  try { for (const a of [{ ended: true }, { ended: false, why: 'not-asked' }, { ended: false, why: 'link-gone' }, { ended: false, why: 'request-timeout' }, { ended: false, why: 'not-opened' }, { ended: false, why: 'no-stream' }, { ended: false, why: 'already-ending' }, { ended: false, why: 'link_lost' }, { ended: false, why: 'settled' }, null]) rfs._saidEnd('m1', a); }
+  const rfs = new REAL.RemoteFs({ get: (id) => ({ id, name: 'the name of m-w', transport: 'dial' }), dataPlaneOn: () => false });   // B-ae8c: said by its id, never its name
+  try { for (const a of [{ ended: true }, { ended: false, why: 'not-asked' }, { ended: false, why: 'link-gone' }, { ended: false, why: 'request-timeout' }, { ended: false, why: 'not-opened' }, { ended: false, why: 'no-stream' }, { ended: false, why: 'already-ending' }, { ended: false, why: 'link_lost' }, { ended: false, why: 'settled' }, null]) rfs._saidEnd('m-w', a); }
   finally { console.warn = was; }
   const WORDS = [
     '[remote-fs] the archive program on m-w was ended',
@@ -422,7 +422,7 @@ console.log('⑤d r10878 (3) P1 P2 — ONLY THE ZIP HANDS AN END: asked at the r
     '[remote-fs] the archive program on m-w was not ended (settled): it runs on to its own end',
     '[remote-fs] the archive program on m-w was not ended (no answer): it runs on to its own end',
   ];
-  ok(JSON.stringify(heard) === JSON.stringify(WORDS), `the end's answer in the journal, one line each, its words by case (${heard.length} lines)`, heard);
+  ok(JSON.stringify(heard) === JSON.stringify(WORDS) && !heard.some((l) => l.includes('the name of')), `the end's answer in the journal, one line each, its words by case (${heard.length} lines), the machine named by its registry id, never the name it was given (B-ae8c)`, heard);
 }
 
 console.log('⑤e r10878 (3) N3 N4 — ONE DRAIN WAIT AT A TIME, its listeners off together; THE WINDOWS ROAD\'s WAIT BOUNDED by the taker\'s clock');
