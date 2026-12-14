@@ -172,10 +172,6 @@
     "unseen: a name-shaped call": 1,
     "unseen: a name-shaped value": 1
    },
-   "src/server/channels-engine.js": {
-    "conversation name/title": 2,
-    "unseen: a name-shaped call": 1
-   },
    "src/server/channels-wiring.js": {
     "unseen: a name-shaped call": 1
    },

@@ -121,6 +121,31 @@ const { createOAuthLoopback, OPTIONAL_SCOPES_MAX } = require('../oauth-loopback.
 // P2: the PURE filter / assignment / renderer (design §7). Everything after
 // `store.append` is PURE except the two ORCH calls at the end of `wake()`.
 const F = require('../channel-filter.js');
+/** B-ae8c (主开发 r11967): THE JOURNAL SAYS A WAKE's MATCHED RULES BY THEIR KIND, AND HOW MANY — NEVER THEIR WORDS. A rule's why is its value
+ *  in its own words (src/channel-filter.js ruleWhy and the place, sent, judged and decision shapes: a mention's name, a keyword, a sender's
+ *  address, a subject, a group's label, a decision's condition and the conversation it routes to); the card keeps them (cardText). Each
+ *  why read by its fixed opening — the filter's own contract; a why of no known opening is «a rule». No rule id rides a hit: none beside it. */
+const WHY_OPENINGS = Object.freeze([['mention @', 'mention'], ['keyword "', 'keyword'], ['regex /', 'regex'], ['sender in ', 'sender-in-group'], ['from ', 'from-address'],
+  ['subject "', 'subject'], ['fact ', 'fact'], ['has attachment', 'has-attachment'], ['does not contain "', 'not-contains'], ['within ', 'time-window'], ['decision "', 'decision'], ['decision: ', 'decision']]);
+const WHY_PLACE_KINDS = Object.freeze(['reply-to-mine', 'in-thread-with-me', 'quoted']);   // F.PLACE_WHYS's order: a reply to yours, in your thread, quoted yours
+const whyHead = (x) => String(x || '').split('{')[0];
+function whyKindOf(w) {
+  const s = String(w || '');
+  const pi = F.PLACE_WHYS.indexOf(s);
+  if (pi >= 0) return WHY_PLACE_KINDS[pi] || 'place';
+  if (s.startsWith(F.WHY_SENT) || Object.values(F.SENT_WHYS).some((x) => s.startsWith(whyHead(x)))) return 'reply-to-sent';
+  if (s.startsWith(whyHead(F.INFER_WHY))) return 'reply-to-sent (judged)';
+  for (const [o, k] of WHY_OPENINGS) if (s.startsWith(o)) return k;
+  return 'a rule';
+}
+function whyKindsText(whys) {
+  const n = new Map();
+  for (const w of (Array.isArray(whys) ? whys : []).filter(Boolean)) { const k = whyKindOf(w); n.set(k, (n.get(k) || 0) + 1); }
+  return n.size ? `matched: ${[...n].map(([k, c]) => (c > 1 ? `${k} ×${c}` : k)).join(', ')}` : 'matched: all messages';
+}
+/** B-ae8c (r11967): a delivery's refusal in the journal BY ITS CODE — the ladder's closed `refused` code, else its own flag (parked, fell),
+ *  else «refused»; its reason SENTENCE (it can carry a spend identity's or an error's words) stays on the row (refusalWords) */
+const refusalCodeOf = (r) => (r && typeof r.refused === 'string' && r.refused) || (r && r.parked ? 'parked' : r && r.fell ? 'fell' : 'refused');
 const CR = require('../channel-ref.js');   // B-c127 PURE: THE NAME LADDER every human-visible conversation name takes (① name → ② description → ③ the id) + the card's ref
 // P3: the outbox POLICY (state machine + direct/review + the receipt), the
 // AgentReach ACL and the built-in Agents adapter (design §8, §9, §12.3).
@@ -8223,7 +8248,7 @@ function create(deps = {}) {
         const r = await spendAs('oldmail', () => vendor(rec, e, () => ad.labelIdsOf(sc.names)));
         L = { key, at: oldMailNow(), ids: Array.isArray(r && r.ids) ? r.ids : [], missing: Array.isArray(r && r.missing) ? r.missing : [] };
         made = { made: true, ...(r && Number.isSafeInteger(r.calls) ? { calls: r.calls } : {}) };
-        log.log(`[channels] ${rec.id}: the older mails' run listed this account's labels for the names its scope reads${L.missing.length ? ` (${L.missing.length} name(s) not found: its run holds)` : ''}`);
+        log.log(`[channels] ${rec.id}: the older mails' run listed this account's labels for the names its scope reads${L.missing.length ? ` (${L.missing.length} of its names not found: its run holds)` : ''}`);
       } catch (err) {
         L = { key, at: oldMailNow(), failed: true };
         made = { made: true };   // the calls it made unknown: the driver counts its worst case
@@ -12380,7 +12405,7 @@ function create(deps = {}) {
       if (!target.cid || !pace.ok) {
         const wy = why || pace.why;
         await store.index.update((ix) => { const own = watcherRef(ix, rec, null, item0); if (own) own.stats.lastRefusal = { at: t, why: String(wy || '').slice(0, 200) }; });
-        log.log(`[channels] scope digest ${sKey}: ${groups.length} conversation(s) held — ${wy}`);
+        log.log(`[channels] scope digest ${sKey}: ${groups.length} conversation(s) held — ${(why && target.logWhy) || wy}`);   // B-ae8c: the group by its key, never its name
         return { ok: false, why: wy, held: true };
       }
       const label = rec.label || rec.id;
@@ -12433,7 +12458,7 @@ function create(deps = {}) {
           if (ok || stashKept) clearForReceiver(e2, target.cid, h.carried.hits, pk);   // B-1ca5 round w8ghfur9h: the same receiver's rows on other roads, in the same write (must 3: durable only)
         }
       }, { durable: true }); } catch (err) { log.warn(`[channels] scope digest ${sKey}: the ledger could not take the outcome — the reservation stays counted: ${(err && err.message) || err}`); }
-      log.log(`[channels] scope digest ${sKey} → ${target.name || target.cid}: ${groups.length} conversation(s), ${n} hit(s) — ${ok ? `delivered via ${r.lane || 'message'}` : `${stashed ? 'stashed for the next turn' : 'held'}: ${(r && r.reason) || 'refused'}`}`);
+      log.log(`[channels] scope digest ${sKey} → ${target.cid || target.via}: ${groups.length} conversation(s), ${n} hit(s) — ${ok ? `delivered via ${r.lane || 'message'}` : `${stashed ? 'stashed for the next turn' : 'held'}: ${refusalCodeOf(r)}`}`);   // B-ae8c (r11967): the refusal by its code
       notify(held.map((h) => h.key));
       return { ok, stashed, cid: target.cid, n, conversations: groups.length };
       } finally { giveBack(take); }   // B-1ca5: a digest that did not take gives its takes back, by name
@@ -12513,7 +12538,7 @@ function create(deps = {}) {
     const members = fresh.length ? fresh : all;
     const rot = store.index.table('rotations') || {};   // B-f32b: a read of one cursor
     const pick = F.pickRoundRobin(members, Number(rot[w.principal.id]) || 0);
-    if (!pick.id) return { cid: null, name: null, via: 'group', live: false, cursor: null, why: `no live session in group ${w.principal.name || w.principal.id} — kept for its next turn` };
+    if (!pick.id) return { cid: null, name: null, via: 'group', live: false, cursor: null, why: `no live session in group ${w.principal.name || w.principal.id} — kept for its next turn`, logWhy: `no live session in group ${pkOf(w.principal)} — kept for its next turn` };   // B-ae8c (主开发 r11962): the watcher row's words keep the group's name; the JOURNAL names it by its key
     const s = live.find((x) => x.cid === pick.id);
     return { cid: pick.id, name: (s && s.name) || pick.id, via: 'group', live: true, cursor: pick.cursor };
   }
@@ -12769,7 +12794,7 @@ function create(deps = {}) {
     if (!target.cid) {
       if (!fromPending) await keepPending(rec, convId, freshHits, newElided, pk);
       await noteRefusal(rec, convId, target.why, t, item);
-      log.log(`[channels] ${rec.id}/${convId}: ${hits.length + allElided} hit(s) held for ${pk} — ${target.why}`);
+      log.log(`[channels] ${rec.id}/${convId}: ${hits.length + allElided} hit(s) held for ${pk} — ${target.logWhy || target.why}`);   // B-ae8c: the group by its key, never its name
       return { ok: false, why: target.why, held: true };
     }
     // B-1ca5: THE TAKE was made in the verdict's call above (the same step as the read; part B)
@@ -12883,7 +12908,7 @@ function create(deps = {}) {
       }
       if (target.via === 'group' && target.cursor !== null) rotationsOf(ix)[w.principal.id] = target.cursor;
     }, { durable: true }); } catch (err) { log.warn(`[channels] ${rec.id}/${convId}: the ledger could not take the wake's outcome — the reservation stays counted: ${(err && err.message) || err}`); }
-    log.log(`[channels] wake ${rec.id}/${convId} → ${target.name || target.cid}: ${n} hit(s) (${F.whyText(whys)})${coalesced && coalesced.n > 1 ? `, ${coalesced.n} coalesced in ${Math.round(coalesced.seconds)} s` : ''}${digest ? ', digest' : ''} — ${ok ? `delivered via ${r.lane || 'message'}` : `${stashed ? 'stashed for the next turn' : 'held'}: ${(r && r.reason) || 'refused'}`}`);
+    log.log(`[channels] wake ${rec.id}/${convId} → ${target.cid || target.via}: ${n} hit(s) (${whyKindsText(whys)})${coalesced && coalesced.n > 1 ? `, ${coalesced.n} coalesced in ${Math.round(coalesced.seconds)} s` : ''}${digest ? ', digest' : ''} — ${ok ? `delivered via ${r.lane || 'message'}` : `${stashed ? 'stashed for the next turn' : 'held'}: ${refusalCodeOf(r)}`}`);   // B-ae8c (r11967): the matched rules by their kind, the refusal by its code
     notify([convId]);
     return { ok, stashed, cid: target.cid, n, why: ok ? null : ((r && r.reason) || 'refused'), refused: ok ? null : refusalWords(still, r, 'wake').refused, held: targetGone || undefined };
     } finally { giveBack(take); }   // B-1ca5: a start that did not take gives its takes back, by name (one that took is done already)
