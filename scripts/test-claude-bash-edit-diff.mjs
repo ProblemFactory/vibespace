@@ -235,8 +235,9 @@ console.log('— ⑤ RED CONTROLS');
   const M = mutantCopies('bash-edit-diff', REPO);
   // ONE remote road without the pairs: the ssh keeper road's line — that road's leg goes RED, and only it
   const SSH = read('src/spawn/ssh.js');
-  const KEEPER = '                parts: [...ra.envPairs.map(shq), ...spawnEnvPairs.map(shq)],\n';
-  const sshCut = M.load('src/spawn/ssh.js', anchored(SSH, KEEPER, '                parts: [...ra.envPairs.map(shq)],\n', 'the keeper road without the pairs'), 'keeper-cut');
+  // B-3972 (ii-c): the keeper road's inner is ONE closure (kInner) for the bound read first and the real line
+  const KEEPER = '              parts: [...ra0.envPairs.map(shq), ...spawnEnvPairs.map(shq)],\n';
+  const sshCut = M.load('src/spawn/ssh.js', anchored(SSH, KEEPER, '              parts: [...ra0.envPairs.map(shq)],\n', 'the keeper road without the pairs'), 'keeper-cut');
   const rows = await Promise.all(REMOTE.slice(0, 3).map(async ([what, , text], i) => {
     const x = i === 0 ? await ladder('ssh', 'terminal', { mod: sshCut }) : i === 1 ? await ladder('ssh', 'chat', { mod: sshCut }) : await ladder('ssh', 'chat', { mod: sshCut, agentd: false });
     return [what, lineValue(text(x))];
