@@ -554,7 +554,7 @@ class ExitProxyManager {
     try { this.hosts.hubActs?.onPolicyChanged?.(hostId); } catch { } // lane hub-act-ask: the cards of this machine re-judged by its list
     const now = this.access(hostId);
     this.audit({ hostId, machine: h.name || h.id, verb: 'access-changed', by, ok: true, changed: v.changed, summary: E.summaryOf(now) });
-    this.log(`${h.name || h.id}: who can use it changed by ${by} — network ${now.use.mode}${now.use.mode === 'only' ? ` (${now.use.who.length})` : ''}, commands ${now.run.mode}${now.run.mode === 'only' ? ` (${now.run.who.length})` : ''}${now.run.ask ? ' (ask)' : ''}`);
+    this.log(`machine ${h.id}: who can use it changed by ${by} — network ${now.use.mode}${now.use.mode === 'only' ? ` (${now.use.who.length})` : ''}, commands ${now.run.mode}${now.run.mode === 'only' ? ` (${now.run.who.length})` : ''}${now.run.ask ? ' (ask)' : ''}`);
     // THE ONE RE-JUDGE (verify-r3 census) — never a second loop of its own
     await this.rejudgeAll('access-changed').done;
     const liveAfter = this._live.get(hostId);
@@ -755,7 +755,7 @@ class ExitProxyManager {
     const cred = this._credFor(live, this._holderOf(sessionId, as), sessionId, as);
     const url = `socks5h://${cred.user}:${cred.pass}@127.0.0.1:${r.localPort}`;
     this.audit({ hostId: h.id, machine: h.name || h.id, sessionId, ...this._jobMark(as), sessionKey: this.keyOf(session, sessionId), name: session && session.name || null, grant: 'use', verb: 'use', ok: true, via: j.verdict.via, localPort: r.localPort });
-    this.log(`${h.name || h.id}: network lent to ${(session && session.name) || sessionId} (socks5h://127.0.0.1:${r.localPort}, its own credentials)`);
+    this.log(`machine ${h.id}: network lent to conversation ${sessionId} (socks5h://127.0.0.1:${r.localPort}, its own credentials)`);
     return { ...r, url };
   }
   /** The conversation's credentials on a machine's forward — minted once per (machine, conversation), dropped with the grant. */
@@ -846,7 +846,7 @@ class ExitProxyManager {
       server.listen(0, '127.0.0.1', () => resolve(server.address().port));
     });
     this._live.set(h.id, { server, sockets, localPort, deviceSocksPort: socksPort, users: new Set(), creds: new Map(), bySession: new Map() });
-    this.log(`exit ${h.name || h.id}: socks5h://127.0.0.1:${localPort} → device SOCKS ${socksPort} (per-conversation credentials)`);
+    this.log(`exit ${h.id}: socks5h://127.0.0.1:${localPort} → device SOCKS ${socksPort} (per-conversation credentials)`);
     return { machine: h.name || h.id, hostId: h.id, localPort, url: `socks5h://127.0.0.1:${localPort}` };
   }
 
@@ -961,7 +961,7 @@ class ExitProxyManager {
       const { agentVersion } = outdated, by0 = { key: this.keyOf(session, sessionId), name: (session && session.name) || '', ...this._jobMark(as) };
       try { this.hosts.setLastRun?.(h.id, E.runRecord({ cmd, code: null, ms, by: by0, at: t0, outcome: 'agent_outdated', agentVersion })); } catch (e) { this.log(`last run not recorded: ${e.message}`); }
       this.audit({ hostId: h.id, machine, sessionId, ...this._jobMark(as), sessionKey: by0.key, name: session && session.name || null, grant: 'run', verb: 'run', cmd, code: null, ms, ok: false, refusal: 'device_agent_outdated', ...(platform ? { platform } : {}), ...(agentVersion ? { agentVersion } : {}), via: again.via, asked });
-      this.log(`${machine}: did not run "${cmd.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 80)}" for ${(session && session.name) || sessionId} — agent ${agentVersion || '?'} on ${platform} has no run-shell (needs ${XS.RUN_SHELL_SINCE}+)`);
+      this.log(`machine ${h.id}: did not run "${cmd.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 80)}" for conversation ${sessionId} — agent ${agentVersion || '?'} on ${platform} has no run-shell (needs ${XS.RUN_SHELL_SINCE}+)`);
       card({ outcome: 'agent_outdated', cmd, agentVersion });
       this._rowRecorded(h.id); // B-a31a: the row's new fact, never a whole-list refetch
       throw namedError('device_agent_outdated', E.refusalText('device_agent_outdated', { machine, cmd, agentVersion }), { grant: 'run', platform, agentVersion, needVersion: XS.RUN_SHELL_SINCE });
@@ -980,7 +980,7 @@ class ExitProxyManager {
       const rec = E.runRecord({ cmd, code: null, ms, by, at: t0, outcome: 'spawn_failed', spawnError: sf, interpreter });
       try { this.hosts.setLastRun?.(h.id, rec); } catch (e) { this.log(`last run not recorded: ${e.message}`); }
       this.audit({ hostId: h.id, machine, sessionId, ...this._jobMark(as), sessionKey: by.key, name: session && session.name || null, grant: 'run', verb: 'run', cmd, code: null, ms, ok: false, refusal: 'spawn_failed', spawnError: sf, interpreter, ...(platform ? { platform } : {}), via: again.via, asked });
-      this.log(`${machine}: could not start "${cmd.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 80)}" for ${(session && session.name) || sessionId} — ${XS.spawnFailureText(sf, { interpreter })} (${sf.code}, ${ms} ms)`);
+      this.log(`machine ${h.id}: could not start "${cmd.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 80)}" for conversation ${sessionId} — ${XS.spawnFailureText(sf, { interpreter })} (${sf.code}, ${ms} ms)`);
       card({ outcome: 'spawn_failed', cmd, spawnError: sf, interpreter, ms, exitRun: E.cardOutput({ cmd, code: null, ms, spawnError: sf, interpreter }) });
       this._rowRecorded(h.id); // B-a31a: the row's new fact, never a whole-list refetch
       throw namedError('spawn_failed', E.refusalText('spawn_failed', { machine, cmd, spawnError: sf, interpreter, platform }), { grant: 'run', spawnError: sf, interpreter, platform, exitCode: XS.spawnExitCode(sf) });
@@ -1002,7 +1002,7 @@ class ExitProxyManager {
     const rec = E.runRecord({ cmd, code, ms, by, at: t0, outcome: 'ran', timedOut: !!timedOut, revokedDuringRun, interpreter });
     try { this.hosts.setLastRun?.(h.id, rec); } catch (e) { this.log(`last run not recorded: ${e.message}`); }
     this.audit({ hostId: h.id, machine, sessionId, ...this._jobMark(as), sessionKey: by.key, name: session && session.name || null, grant: 'run', verb: 'run', cmd, code, ms, ok: true, via: again.via, asked, interpreter, ...(platform ? { platform } : {}), ...(timedOut ? { timedOut: true } : {}), ...(truncated ? { truncated: true } : {}), ...(revokedDuringRun ? { 'revoked-during-run': true } : {}), ...(encoding ? { encoding } : {}), ...(spawnMs != null ? { spawnMs } : {}), stdout: heads.stdout, stderr: heads.stderr, ...(anyCut ? { cut: heads.cut } : {}) });
-    this.log(`${machine}: ran "${cmd.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 80)}" for ${(session && session.name) || sessionId} — ${timedOut ? 'timed out' : 'exit ' + code}, ${ms} ms (${interpreter})`);
+    this.log(`machine ${h.id}: ran "${cmd.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 80)}" for conversation ${sessionId} — ${timedOut ? 'timed out' : 'exit ' + code}, ${ms} ms (${interpreter})`);
     card({ outcome: 'ran', cmd, code, ms, timedOut: !!timedOut, revokedDuringRun, exitRun: E.cardOutput({ cmd, code, ms, timedOut: !!timedOut, truncated: !!truncated, interpreter, heads, encoding }) });
     this._rowRecorded(h.id); // B-a31a: the row's new fact, never a whole-list refetch
     return { machine, code, stdout: String(r.stdout || ''), stderr: String(r.stderr || ''), ms, timedOut, truncated, asked, revokedDuringRun, interpreter, platform, ...(encoding ? { encoding } : {}), ...(spawnMs != null ? { spawnMs } : {}), line: E.cliLine({ outcome: 'ran', code, ms, timedOut: !!timedOut, truncated: !!truncated }, { machine }) };
@@ -1229,7 +1229,7 @@ class ExitProxyManager {
     }
     const ms = this.now() - t0;
     this.audit({ hostId: h.id, machine, sessionId, ...this._jobMark(as), sessionKey: by.key, name: by.name || null, grant: 'run', verb, cmd: line0(), path: remote, localPath: local, bytes, sha256, verified, ms, ok: true, via: again.via, asked, ...(platform ? { platform } : {}) });
-    this.log(`${machine}: ${verb === 'pull' ? 'pulled' : 'pushed'} ${remote.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120)} (${bytes} bytes, ${verified}) for ${(session && session.name) || sessionId} — ${ms} ms`);
+    this.log(`machine ${h.id}: ${verb === 'pull' ? 'pulled' : 'pushed'} ${remote.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120)} (${bytes} bytes, ${verified}) for conversation ${sessionId} — ${ms} ms`);
     card({ outcome: 'done', bytes, sha256, verified, ms }); // B-a31a: no row frame — a transfer writes no last run (its line rides exit-audit)
     return { machine, verb, remote, local, bytes, sha256, verified, ms, asked, line: E.transferCliLine({ verb, remote, local, bytes, sha256, verified, ms }, { machine }) };
   }
@@ -1273,7 +1273,7 @@ class ExitProxyManager {
         }
       }
       this.audit({ hostId: h.id, machine, sessionId, sessionKey, name, grant: 'run', verb: 'ask-opened', cmd, ok: true, askId });
-      this.log(`${machine}: ${name} asks to run "${cmd.slice(0, 80)}" — waiting for the user (≤ 60 s)`);
+      this.log(`machine ${h.id}: conversation ${sessionId} asks to run "${cmd.slice(0, 80)}" — waiting for the user (≤ 60 s)`);   // B-ae8c (r11934 / r11953): the journal names the machine and the conversation by their ids; the ask's card keeps the names
       k.timer = this.timers.set(() => this._settleAsk(k, 'expired', 'timeout'), E.ASK_TTL_MS);
       k.timer?.unref?.();
       // verify-r2 ask-a: the CLI's call gave up (the process ended, its own timeout, the conversation killed) — the

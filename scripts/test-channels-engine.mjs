@@ -2500,7 +2500,9 @@ console.log('\n⑮ a storage mount\'s own OAuth client, borrowed by a Gmail acco
   ok(gateOf(rowL) && rowL.name.length <= 60 && gateOf(rowH) && !rowH.name.includes('\n'), `verify r2: a stored 2 000-char name is bounded on the list (${rowL && rowL.name.length}) and a newline in a name is a space`);
   const st7 = await eng.startOAuth({ kind: 'gmail', fromMount: HN });
   const forged = logs.filter((l) => l.includes('storage mount') && l.includes('\n'));
-  ok(forged.length === 0 && verdictOf(logs.some((l) => l.includes('(FORGED)') && !l.includes('\n'))), 'verify r2: the copy\'s log line carries the name on ONE line (a newline in a name forged a second journal line)');
+  // B-ae8c (lane nl-mounts, 主开发 r11934 / r11958): the copy's journal line names the storage by its ID — no part of the name a person
+  // gave reaches the journal, so a newline in a name can forge nothing there (verify r2's law, now by construction)
+  ok(forged.length === 0 && verdictOf(logs.some((l) => l.includes(`storage mount ${HN} copied`) && !l.includes('\n'))) && !logs.some((l) => l.includes('FORGED')), 'verify r2 / B-ae8c: the copy\'s journal line names the storage by its id on ONE line, and no part of its name (a newline in a name forged a second journal line)');
   await eng.cancelAuth(c1.adapter.id).catch(() => {}); void st7;
   const nsl = await R4.call('POST', '/api/channels/oauth/start', { kind: 'gmail', fromMount: (() => { const id = mm.add({ type: 'gmail', name: 'n', token: tok, clientId: 'nsl.apps.googleusercontent.com' }); mm._state.mounts.find((m) => m.id === id).name = 'N'.repeat(2000); return id; })() });
   ok(nsl.status === 409 && nsl.body.code === 'mount-no-client' && nsl.raw.length < 400, `verify r2: a refusal naming a 2 000-char mount is bounded on the wire (${nsl.raw.length} bytes)`);

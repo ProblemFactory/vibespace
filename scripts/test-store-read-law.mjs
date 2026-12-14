@@ -664,7 +664,7 @@ console.log('§2c the legacy mount stores (host-mounts.json, device-mounts.json 
   // file is read at the next start — no word advises deleting the list)
   const tn = lay('legacy-e', { hm: '{"mounts": [' }); const logsE = [];
   const Et = boot(MM, tn, logsE); const savedE = savedOf(tn);
-  ok(holdsOf(Et).every((h) => !h.held()) && stands(tn, 'host-mounts.json') && !!(savedE && savedE.legacyOwed) && logsE.some((l) => l.includes('legacy store host-mounts.json did not parse') && l.includes(path.join(tn, 'host-mounts.json'))) && !logsE.some((l) => /delete machine-mounts\.json/.test(l)) && ids(Et) === 'mm-0201',   // stale-pins: kept (an absence check: no word advises deleting the list)
+  ok(holdsOf(Et).every((h) => !h.held()) && stands(tn, 'host-mounts.json') && !!(savedE && savedE.legacyOwed) && logsE.some((l) => l.includes(`legacy store ${path.join(tn, 'host-mounts.json')} did not parse`)) && !logsE.some((l) => /delete machine-mounts\.json/.test(l)) && ids(Et) === 'mm-0201',   // stale-pins: kept (an absence check: no word advises deleting the list)
     '(e) TORN BYTES are told apart: host-mounts.json kept in place under its own name, said with words that name the kept file; no hold; OWED, so a repaired file is read at the next start (r5127) — no word advises deleting the list', { listed: ids(Et), owed: savedE && savedE.legacyOwed });
   stopAll(Et);
   // (f) A MISSING store is nothing to do: no hold, no mark, nothing said of it

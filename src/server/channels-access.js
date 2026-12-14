@@ -1638,6 +1638,8 @@ function create(engineCtx) {
    *  parts of conversations a later boot filled again (`dropEarlier`): the ended record's count is the SUM of its parts. */
   const heldDroppedSumOf = (r2) => heldConvsOf(r2).reduce((x, c) => x + (c.dropped && typeof c.dropped === 'object' ? Number(c.dropped.n) || 0 : 0) + (Number(c.dropEarlier) || 0), 0);
   const heldWho = (w) => (w.principal.kind === 'everyone' ? 'all agents' : String(w.principal.name || w.principal.id));
+  /** B-ae8c: a principal as the JOURNAL names it — `all agents`, or its kind and id (never the name a person gave). */
+  const principalRef = (p) => (p && p.kind === 'everyone' ? 'all agents' : `${(p && p.kind) || 'principal'} ${(p && p.id) || '?'}`);
   /** r12: the PART of a held decision dropped because its watcher is no longer woken there (dropHeld — each dropped
    *  conversation keeps `dropped {n, why, at}`) → `{n, k, of, why, agent}` | null; the card, the press's answer and the record say it. */
   const heldDroppedOf = (r2) => {
@@ -3770,7 +3772,8 @@ function create(engineCtx) {
       const day = req.held.since ? OF.when(req.held.since) : 'an unknown date', line = heldLine(req.held.n, who, day, drop, heldDoubtOf(req)), key = heldKey(req.held.n, who, day, drop, heldDoubtOf(req));   // bl-msg B-84b4 r2
       try { userTodos.reshapeItems((it) => { if (it.id !== req.todoId || it.status !== 'open' || it.text === line) return false; it.text = line; if (it.i18n) it.i18n = { ...it.i18n, text: key }; return true; }); } catch {}
     }
-    log.log(`[channels] ${r0.id}: ${who} is no longer woken by ${reach.out.length} of its ${reach.of} held conversation(s) (${reach.out.map((o) => `${o.c.key} ${o.rule}`).join(', ')}) — their ${n} held hit(s) dropped, the other ${req.held.n} stay held; the card says so`);
+    // B-ae8c (r11934): the journal names the watcher by its kind and id (its name is a person's word: the card keeps it)
+    log.log(`[channels] ${r0.id}: ${principalRef(req.principal)} is no longer woken by ${reach.out.length} of its ${reach.of} held conversation(s) (${reach.out.map((o) => `${o.c.key} ${o.rule}`).join(', ')}) — their ${n} held hit(s) dropped, the other ${req.held.n} stay held; the card says so`);
     return n;
   }
   async function pruneHeld(adapterId) {

@@ -3577,6 +3577,14 @@ export function installSidebarMounts(Sidebar) {
         + (isRclone ? `<div class="mounts-note">${tr("Clear a parameter's value to remove it.")}</div>` : '')
         + `<div class="cfg-err"></div>
            <div class="dialog-actions"><button type="submit" class="btn-create">${tr('Save')}</button></div>`;
+      // 主开发 r11934 / r11953 (row B-ae8c, lane nl-mounts): THE STORAGE'S ID — the word the journal names this storage by (src/task-groups.js
+      // «storage <id>», lane lg-vault-file) — the dialog's FIRST line, read only, copied with the conversation properties' own control
+      // (src/lib/session-props.js row(): click to copy), as the Host key dialog shows a machine's (lane bl-windows)
+      { const idRow = document.createElement('div'); idRow.className = 'session-detail-row mount-edit-id';
+        const idLabel = document.createElement('span'); idLabel.className = 'session-detail-label'; idLabel.textContent = tr('ID');
+        const idv = document.createElement('span'); idv.className = 'session-detail-value session-detail-copyable'; idv.textContent = String(m.id || ''); idv.dataset.tip = tr('Click to copy');
+        idv.onclick = () => { copyText(String(m.id || '')); idv.dataset.tip = tr('Copied!'); setTimeout(() => { idv.dataset.tip = tr('Click to copy'); }, 900); };
+        idRow.append(idLabel, idv); body.appendChild(idRow); }
       body.appendChild(form); wireHeld(form);
       vaultMaskedNote(form, maskedKeys, () => { close(); this._showEditMountDialog(m); });
       // Drive: teamDriveId gets the add dialog's «List shared drives» picker (resolved server-side by the record's id)

@@ -420,7 +420,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
         if (!path.isAbsolute(dir)) dir = path.join(homeDir, '.agent-browser', dir);
         let dst = null; try { dst = fs.statSync(dir); } catch (e) { if (!(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'))) throw MR.unread(`the legacy browser profile folder (${path.basename(dir)})`, e); }   // MG1: not there = nothing to adopt; any other failed stat = not run (r3246 (1): never the whole path)
         const isDir = !!(dst && dst.isDirectory());
-        if (!isDir) { console.log(`[migrate] legacy browser profile: nothing to adopt (${path.basename(dir)} is not a directory)`); return; }   // r3288 (5): never the whole path
+        if (!isDir) { console.log('[migrate] legacy browser profile: nothing to adopt (its place is not a directory)'); return; }   // r3288 (5): never the whole path; B-ae8c (r11934): nor its folder's name (a profile's folder may carry the name a person gave)
         // A keeper built HERE only touches the registry file (no broadcast, no
         // timer, not installed as the process's keeper — that one is wired
         // later with real deps and reads what this wrote).
@@ -1225,9 +1225,9 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
         console.warn(line); say(line);
         return { status: 'rearmed', report: rep };
       }
-      const line = 'grants_store_missing: data/grants.json is missing and no list from before the upgrade is left to carry — every door is closed (nobody may use anything) until access is given again';
-      console.warn(`[grants] ${line}`); say(line);
-      try { serverNotice?.('grants_store_missing', `Access lists: ${line}.`, { level: 'warn' }); } catch { }
+      const missingLine = 'grants_store_missing: data/grants.json is missing and no list from before the upgrade is left to carry — every door is closed (nobody may use anything) until access is given again';   // B-ae8c: one declaration a name (the census follows it)
+      console.warn(`[grants] ${missingLine}`); say(missingLine);
+      try { serverNotice?.('grants_store_missing', `Access lists: ${missingLine}.`, { level: 'warn' }); } catch { }
       return { missing: 'grants_store_missing' };
     } catch (e) {
       // the journal keeps the error whole; ⚙ Diagnostics and the toast are screens — its first line through the runner's belt (r4)

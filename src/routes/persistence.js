@@ -2170,7 +2170,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     // bearer AND the strict page verdict, so a header-less script is no person either (it would set the person's bytes aside)
     const why = require('../write-origin.js').ownerPageWhy(req);
     if (why) { res.status(403).json({ error: `only the person, on this VibeSpace page, replaces ${h.file} — it could not be read (damaged)`, code: 'store_person_only', why, held: h }); return false; }
-    try { const aside = STORE_SECTIONS[section].hold.setAside(); console.warn(`[persistence] ${h.file} was damaged — set aside as ${path.basename(aside)} for a person's whole replace`); }
+    try { const aside = STORE_SECTIONS[section].hold.setAside(); console.warn(`[persistence] ${h.file} was damaged — set aside as ${aside} for a person's whole replace`); }   // B-ae8c (r11934): a file by its whole path, never a name-shaped call
     catch (e) { res.status(500).json({ error: `${h.file} could not be set aside (${(e && (e.code || e.message)) || e}) — nothing was replaced`, code: 'store_set_aside_failed' }); return false; }
     return true;
   };
