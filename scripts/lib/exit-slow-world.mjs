@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from '../scratch.mjs';
 import { loadPage, afterNavigation } from '../cdp-page-load.mjs';
+import { jointStep } from '../joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
 import { buildClientBundleApi } from '../client-bundle.mjs';   // 主开发 r11913 (2a): the rounds through THE product's client step
 import { mintRoot, startHub, strippedEnv } from '../hub-boot.mjs';
 import { armWatchdog } from '../suite-watchdog.mjs';
@@ -205,12 +206,14 @@ const buildRound = async (swaps, tag) => {
 let nth = 0;
 /** G7's road: the page before VibeSpace (`prev`), the older document with ONE iframe link followed inside it (a joint
  *  step the Navigation API never shows), a `?` load over it; at home the exit's first back (the toast). */
+/** The joint step the last iframeRoad took (scripts/joint-step.mjs) — each road built on it hands it on in its result (joint), so a
+ *  road whose step did not form is the suite's red BY ITS OWN NAME (主开发 r12016), never the product's. */
+let lastJoint = null;
 const iframeRoad = async (prev, tag) => {
   await phone();
   await cdp('Page.navigate', { url: prev }); await sleep(600);
   await loadPage(cdp, ORIGIN + '/', { bootMs: 25000 }); await afterBoot(); await tapAt(191, 300);
-  await evalJs(`(() => { const f = document.createElement('iframe'); f.src = ${JSON.stringify(AUX + '/link')}; f.style.cssText = 'position:fixed;left:0;top:0;width:380px;height:220px;z-index:2147483647;border:0'; document.body.appendChild(f); return true; })()`);
-  await sleep(1500); await tapAt(150, 100); await sleep(1200); // a tap on its link: a joint step
+  lastJoint = await jointStep({ cdp, evalJs, tapAt, sleep, cdpPort: CDP_PORT, linkUrl: AUX + '/link' }); // the joint step, from the frame's own numbers (scripts/joint-step.mjs)
   await afterNavigation(cdp, () => evalJs(`location.href = '/?session=exit-slow-${tag}'; true`), { bootMs: 25000, what: 'after location.href = /?session=exit-slow-…' }); await afterBoot(); await tapAt(191, 300);
   await atHome(); await browserBack(300);
   return (await toasts()).includes(TOAST);
@@ -231,7 +234,7 @@ const slowRoad = async (ms) => {
   const all = await incidents(), inc = all.slice(0, all.length - i0); // newest first
   const loads = appLoads - l0, restored = restores - r0; // before the diary's own read
   const rows = await diaryFrom(t0);
-  return { armed, held: held.length - h0, outside: n.url.startsWith(AUX), onApp: onApp(n), booted, loads, restored, rows: told(rows),
+  return { armed, joint: lastJoint, held: held.length - h0, outside: n.url.startsWith(AUX), onApp: onApp(n), booted, loads, restored, rows: told(rows),
     slow: rows.find((r) => r.k === 'leave' && r.slow)?.slow || null, incidents: inc.map((x) => String(x.note || '').slice(0, 40)) };
 };
 /** ⑦ — G3's road onto a page that answers 204 the second time: the exit's go() cancelled; after the stay, the next back. */
@@ -275,7 +278,7 @@ const tapRoad = async () => {
   const st = same ? await evalJs('history.state').catch(() => null) : null;
   const loads = appLoads - l0, restored = restores - r0;
   const rows = await diaryFrom(t0);
-  return { armed, loads, restored, onApp: onApp(n), same, st, rows: told(rows) };
+  return { armed, joint: lastJoint, loads, restored, onApp: onApp(n), same, st, rows: told(rows) };
 };
 /** The page's own record of the pointer events it got from now on (the tab's sessionStorage — read after the diary). */
 const PTR = 'exit-slow.ptr';
@@ -305,7 +308,7 @@ const pendingRoad = async (kind) => {
   const all = await incidents(), inc = all.slice(0, all.length - i0); // newest first
   const loads = appLoads - l0, restored = restores - r0; // before the diary's own read
   const rows = await diaryFrom(t0);
-  return { armed, sent, answered, held: held.length - h0, outside: n.url.startsWith(AUX), onApp: onApp(n), same, st, booted, loads, restored, rows: told(rows), ptr: await ptrRead(), incidents: inc.map((x) => String(x.note || '').slice(0, 40)) };
+  return { armed, joint: lastJoint, sent, answered, held: held.length - h0, outside: n.url.startsWith(AUX), onApp: onApp(n), same, st, booted, loads, restored, rows: told(rows), ptr: await ptrRead(), incidents: inc.map((x) => String(x.note || '').slice(0, 40)) };
 };
 
 export { ROUND3, ROUND6, buildRound, useBundle, realBundle, launch, quit, pageErrors, sleep, slowRoad, cancelBackRoad, tapRoad, pendingRoad, TOLD, told, row, fwdTold, wt, repo, cdp, evalJs, phone, afterBoot, tapAt, ORIGIN, AUX };
