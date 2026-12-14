@@ -46,13 +46,15 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
   const file = path.join(dataDir, 'feedback-outbox.json');
   // B-574d (主开发 r4725 / r4730, lane lg-group-parents): data/feedback-outbox.json through THE STORE WRITER (src/store-writer.js: queued,
   // off the loop, atomic, synced) — it is written at every send attempt that backs off, a cadence on the hub's loop; its own unsynced
-  // temp + rename is gone and the bytes are made AT THE WRITE from memory. TWO WRITES LAND BEFORE THEIR CALL RETURNS (the writer's
-  // synchronous flush of this one file, bounded): a report QUEUED (enqueue, the backfill, the lift's owed ones — a crash after it never
-  // loses it from the outbox) and a NEW ORIGIN KEY (no request names a key that is not on disk: a restart would mint another, and the
-  // maintainers' hub would take the open reports again as another origin's). A send's removal lands PACED: a crash before it sends
+  // temp + rename is gone and the bytes are made AT THE WRITE from memory. TWO WRITES ARE LANDED BEFORE WHAT FOLLOWS THEM: a report
+  // QUEUED (enqueue — its filer's answer —, the backfill, the lift's owed ones — a crash after the answer never loses it from the
+  // outbox) and a NEW ORIGIN KEY (no request names a key that is not on disk: a restart would mint another, and the maintainers' hub
+  // would take the open reports again as another origin's). B-574d family (4), S-small (主开发 r12116): each landing is AWAITED
+  // (land(): the writer's durable, today's bound — the synchronous flush's), never the loop's: the filer's answer rides it
+  // (enqueue → onLanded), a request waits for the key's (keyLanded). A send's removal lands PACED: a crash before it sends
   // that report again at the next start, and the hub answers it as the record it already made (the same key, the same id: duplicate)
   const W = () => writer || require('../store-writer.js').storeWriter();
-  let keyOwed = false;   // a minted origin key not yet on disk: nothing is sent until it lands
+  let keyOwed = false;   // a minted origin key not yet on disk: nothing is sent or pulled until it lands
   let state = { v: 1, key: null, queue: [], sent: 0, dropped: 0, refused: 0, fails: 0, holdUntil: 0, marksSince: 0, marksAt: 0, backfilled: false, pause: null, targetVersion: null, lost: [] };
   const str = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null);
   const pauseOf = (p) => (p && typeof p === 'object' && typeof p.door === 'string' && p.door
@@ -89,7 +91,7 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
       const derived = open1.filter((r) => r && r.id && r.status !== 'handled' && !r.origin && Number(r.at) > since && !queued.has(r.id) && !lost.has(r.id));
       const rows = [...new Map([...owed.splice(0), ...derived].map((r) => [r.id, r])).values()];
       if (doors()) for (const row of rows) if (!state.queue.some((x) => x.id === row.id)) push(row);
-      if (state.queue.length) { key(); save({ land: true }); }   // B-574d: the owed reports queued are on disk before the lift goes on
+      if (state.queue.length) { key(); land(); }   // B-574d: the owed reports queued — their landing asked now (rank 0), off the loop
       schedule();
     },
   });
@@ -97,17 +99,33 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
     const a0 = SR.storeAnswer(read, { valid: OUTBOX_SHAPE });
     if (hold.start(a0) === 'data') state = fromRaw(a0.value); }
   let timer = null, marksTimer = null, pumping = null, pulling = null, stopped = false;
-  function save({ land = false } = {}) {
+  function save() {
     if (!hold.writable('the feedback outbox')) return false;
     try { W().dirty(file, { name: 'feedback-outbox.write', mode: 0o600, produce: () => JSON.stringify(state) }); }   // store-timing's row (src/timed-sync.js)
     catch (e) { log('[feedback] data/feedback-outbox.json not written:', e.message); return false; }
-    if (!land) return true;
-    try {
-      const w = W(), r = typeof w.flushSync === 'function' ? w.flushSync([file]) : null;
-      if (r && r.left && r.left.length) { log('[feedback] data/feedback-outbox.json not on disk yet:', r.left.map((x) => x.why).join('; '), '— the writer writes it again'); return false; }
-      return true;
-    } catch (e) { log('[feedback] data/feedback-outbox.json not written:', e.message); return false; }
+    return true;
   }
+  /** B-574d family (4), S-small (主开发 r12116): THE OUTBOX's STATE OWED NOW, LANDED — never on the loop: the writer's durable (its
+   *  next write, rank 0), bounded as the synchronous flush it replaces was (the writer's synchronous bound, a third of the stop
+   *  grace). `answer(ok)` ONCE, on the writer's synchronous road (inside the exit's flush at a stop): true at the landing; false
+   *  at the bound, a failed write (kept owed: the writer writes it again — said) or the exit's last pass. A save not handed
+   *  (held, the writer refused it) is no landing: false at once */
+  function land(answer = null) {
+    const told = (ok) => { if (answer) { try { answer(ok); } catch (e) { log('[feedback] an answer on the outbox\'s landing threw:', e.message); } } };
+    if (!save()) { told(false); return; }
+    const w = W();
+    let heard = false;
+    const said = (ok) => {
+      if (heard) return; heard = true;   // once: the writer's answer road, else (a stand-in without it) its promise
+      if (!ok) { let n = null; try { n = typeof w.whyNotDurable === 'function' ? w.whyNotDurable(file) : null; } catch { } log('[feedback] data/feedback-outbox.json not on disk yet:', (n && (n.code || n.why)) || 'not landed', '— the writer writes it again'); }
+      told(!!ok);
+    };
+    const bound = typeof w.flushDeadline === 'function' ? w.flushDeadline() - w.flushDeadline(0) : undefined;
+    try { const p = w.durable(file, { timeoutMs: bound, answer: said }); if (p && typeof p.then === 'function') p.then(said, () => said(false)); }
+    catch (e) { log('[feedback] data/feedback-outbox.json not written:', e.message); if (!heard) { heard = true; told(false); } }
+  }
+  /** a NEW origin key ON DISK before a request names it — awaited (land), never the loop's → whether it is */
+  const keyLanded = () => new Promise((resolve) => { if (!keyOwed) { resolve(true); return; } land((ok) => { if (ok) keyOwed = false; resolve(!keyOwed); }); });
   const doors = () => {
     const t = target() || {};
     const token = String(t.token || '').trim();
@@ -116,7 +134,7 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
   };
   const key = () => {
     if (!state.key && hold.held()) return null;   // held: never a new origin key over an unread one
-    if (!state.key) { state.key = 'fk_' + crypto.randomBytes(32).toString('base64url'); keyOwed = !save({ land: true }); }   // B-574d: on disk before any request names it
+    if (!state.key) { state.key = 'fk_' + crypto.randomBytes(32).toString('base64url'); keyOwed = true; land((ok) => { if (ok) keyOwed = false; }); }   // B-574d: on disk before any request names it (keyLanded)
     return state.key;
   };
   const headers = (d) => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${d.token}`, [HEADER]: key() });
@@ -202,11 +220,13 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
     for (const r of rows) push(r);
     state.backfilled = true;
     key();
-    save({ land: true });   // B-574d: the reports queued are on disk before the call returns
+    land();   // B-574d: the reports queued — their landing asked now (rank 0), off the loop; a filer's answer waits for it (enqueue)
     if (rows.length) log(`[feedback] ${rows.length} open report(s) filed before a forward target queued for the maintainer hub`);
     return rows.length;
   };
-  /** a NEW report filed here → queued (never blocks the filer). → { queued, why? } */
+  /** a NEW report filed here → queued (never blocks the filer). → { queued, why?, onLanded? } — `onLanded(fn)`: fn() ONCE when the
+   *  report queued is on disk (or the landing's bound / a failed write / the exit's last pass: the writer keeps it owed) — the
+   *  filer's answer rides it (src/server/feedback-store.js report) */
   api.enqueue = (row) => {
     if (!row || !row.id) return { queued: false, why: 'no_report' };
     if (hold.held()) { if (!owed.some((x) => x.id === row.id)) owed.push(row); if (owed.length > FF.LIMITS.outboxMax) owed.splice(0, owed.length - FF.LIMITS.outboxMax); return { queued: false, why: 'outbox_unread', later: true }; }   // r3005: queued at the lift (bounded as the outbox is)
@@ -214,9 +234,12 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
     backfillOnce();
     push(row);
     key();
-    save({ land: true });   // B-574d: a report queued is on disk before the call returns (a crash after it never loses it)
+    // B-574d: a report queued is on disk before its filer is answered (a crash after the answer never loses it) — family (4),
+    // S-small: the landing AWAITED, the filer's answer riding it (heard once, maybe before onLanded is asked: kept for it)
+    let landed = false; const ears = [];
+    land(() => { landed = true; for (const ear of ears.splice(0)) { try { ear(); } catch { } } });
     schedule();
-    return { queued: true };
+    return { queued: true, onLanded: (ear) => { if (landed) ear(); else ears.push(ear); } };
   };
   /** send the queued reports, oldest first, one at a time; the first failure ends the pass and holds the outbox (the hub is
    *  likely down): 1 min, 2, 4 … 1 h after consecutive failed passes */
@@ -231,8 +254,8 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
           if (paused(d) || !d || stopped || now() < state.holdUntil) break;   // paused: no request till the re-probe
           const item = state.queue.slice().sort((a, b) => (Number(a.firstAt) || 0) - (Number(b.firstAt) || 0))[0];
           if (!item) break;
-          key();   // B-574d: a NEW origin key is on disk before any request names it
-          if (keyOwed && (keyOwed = !save({ land: true }))) { log('[feedback] the origin key is not on disk yet — no report is sent until it is'); state.holdUntil = now() + FF.backoffMs(1); break; }
+          key();   // B-574d: a NEW origin key is on disk before any request names it — S-small: its landing AWAITED, then every check again
+          if (keyOwed) { if (!(await keyLanded())) { log('[feedback] the origin key is not on disk yet — no report is sent until it is'); state.holdUntil = now() + FF.backoffMs(1); break; } continue; }
           const probe = claimProbe();
           let status = 0, why = '';
           try {
@@ -274,9 +297,18 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
     if (hold.held()) return Promise.resolve({ held: true });   // r3005: no pull under an unread key
     if (pulling) return pulling;
     pulling = (async () => {
-      const d = doors();
+      let d = doors();
       if (paused(d)) return { ok: false, why: 'paused', applied: 0 };   // lane feedback-forward-404: the same door family
       if (!d) return { ok: false, why: 'no_target', applied: 0 };
+      // B-574d: a NEW origin key is on disk before any request names it — S-small (主开发 r12116): its landing AWAITED here too (the
+      // pull named a key whose landing had failed), then the stop, the hold and the door read again
+      key();
+      if (keyOwed) {
+        if (!(await keyLanded())) { log('[feedback] the origin key is not on disk yet — no mark is asked until it is'); return { ok: false, why: 'key_not_on_disk', applied: 0 }; }
+        d = doors();
+        if (hold.held()) return { held: true };   // r3005: held — as the pull's own first line answers it
+        if (stopped || paused(d) || !d) return { ok: false, why: !d ? 'no_target' : paused(d) ? 'paused' : 'stopped', applied: 0 };
+      }
       claimProbe();
       let applied = 0, pages = 0;
       try {

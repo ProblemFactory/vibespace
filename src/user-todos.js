@@ -1542,8 +1542,10 @@ class UserTodoManager {
    * detail a client kept (restoreDetails restores only into an item still
    * `detailTruncated`, which a cleared item never is). Returns
    * {cleared: [ids], already: [ids], unknown: [ids], refused: [{id, code, why, status}]}.
+   * `landed(ok)` (the clear's answer, B-574d S-small): called ONCE — after the broadcast at the list's landing (or false at
+   * the bound / the exit) when anything was cleared or found cleared, else at once (true); never when the call throws.
    */
-  clearItems(ids, { by = 'owner', at = this._now(), allow = null } = {}) {
+  clearItems(ids, { by = 'owner', at = this._now(), allow = null, landed = null } = {}) {
     this._refuseUnread('clearing content');   // B-44f3
     const out = { cleared: [], already: [], unknown: [], refused: [] };
     for (const id of new Set(Array.isArray(ids) ? ids : [ids])) {
@@ -1556,10 +1558,24 @@ class UserTodoManager {
     }
     // ON DISK BEFORE THE OWNER IS TOLD (lane-redact verify r4, reproduced): this store's `_save` is a 500 ms debounce
     // and the exit flush runs on SIGTERM only — a SIGKILL / OOM inside that window brought the words back at the next
-    // boot after the route had answered "cleared" and the dialog had said "cannot be undone". A clear is one owner
-    // decision, rare, and small: ONE synchronous write (the stash's own rule, 2026-09-27 verify r3/r5).
-    if (out.cleared.length) { this._save(); this.flush(); this._notify(); }
+    // boot after the route had answered "cleared" and the dialog had said "cannot be undone". B-574d family (4), S-small
+    // (主开发 r12116): the write is the store writer's (rank 0, off the loop) and the clear's broadcast and its answer RIDE ITS
+    // LANDING (_rideClear) — the hub's loop never waits for the disk; a press that finds its items already cleared waits for
+    // the same landing (a second press, a second page, never answered «already» before the first one's words left the disk)
+    if (out.cleared.length) { this._save(); this._rideClear(() => this._notify(), landed); }
+    else if (landed && out.already.length) this._rideClear(null, landed);
+    else if (landed) landed(true);
     return out;
+  }
+  /** B-574d family (4), S-small (主开发 r12116): a record clear's broadcast (`step`) runs ONCE, on the writer's settle, when the
+   *  list owed at the clear is on disk (the writer's afterLanding: never before it, never twice); `landed(ok)` — the clear's
+   *  answer — is called ONCE after it: true at the landing; false at today's bound (the writer's synchronous bound, a third of
+   *  the stop grace — the wait the clear's synchronous flush had; the broadcast still rides the later landing) or at the
+   *  exit's last pass (the list not on disk: its broadcast never runs) — store-writer.js ride, the writer's afterLanding */
+  _rideClear(step, landed) {
+    const W = this._W();
+    const bound = typeof W.flushDeadline === 'function' ? W.flushDeadline() - W.flushDeadline(0) : undefined;
+    require('./store-writer.js').ride(W, this._file, step || (() => { }), { what: 'a record clear\'s broadcast', timeoutMs: bound, answer: landed ? (ok) => landed(!!ok) : null });   // the law for a store handed its writer (a stand-in without afterLanding: the step now)
   }
 
   /** r6: a keyed item's id — derived from (sessionKey, itemKey), the same shape as a minted one; the next derivation when an

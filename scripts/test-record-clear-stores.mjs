@@ -35,7 +35,7 @@ import http from 'node:http';
 import { spawnSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { scratch, freePort, landingWriter } from './scratch.mjs';
+import { scratch, freePort, landingWriter, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs'; // the verify-r1 controls: a store's door with its pre-fix rule, outside the checkout
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -432,7 +432,7 @@ console.log('§3 session-status history');
   const NEW_RULE = "if (rec && ((oldReason && rec.reason === oldReason) || (oldDetail && rec.detail === oldDetail))) applyClear(rec, { kind: 'status', by, at });";
   const OLD_RULE = "if (rec && oldReason && rec.reason === oldReason && (!oldDetail || !rec.detail || rec.detail === oldDetail)) applyClear(rec, { kind: 'status', by, at });";
   ok(SS_SRC.split(NEW_RULE).length === 2, 'the current-record match is present once (the control swaps exactly it)');
-  const PRE = MUT.load(SS_REL, SS_SRC.replace(NEW_RULE, OLD_RULE), 'reason-only-match');
+  const PRE = MUT.load(SS_REL, anchored(SS_SRC, NEW_RULE, OLD_RULE, 'reason-only-match'), 'reason-only-match');
   const preDir = path.join(DIR, 'status-pre'); fs.mkdirSync(preDir, { recursive: true });
   const pre = new PRE.SessionStatusManager({ dataDir: preDir, onChange: () => {} });
   pre.setByAgent(ME, { state: 'blocked', detail: `only a detail: ${MARK}` });
@@ -444,60 +444,219 @@ console.log('§3 session-status history');
 // ── §3b verify r4 (time and order): a clear is ON DISK before the owner is told ──
 // The For-you and status stores persist through a 500 ms debounce flushed on SIGTERM only; the door answered from memory
 // and a SIGKILL / OOM inside the window brought the words back at the next boot (the route had said "cleared", the
-// dialog "cannot be undone"). The door now writes synchronously BEFORE its broadcast: the leg reads the file at the
-// broadcast instant and again from a fresh manager (= the next boot) with no flush in between.
-console.log('§3b a clear is on disk before the broadcast (For-you + status, verify r4)');
+// dialog "cannot be undone"). B-574d family (4), S-small (主开发 r12116): the clear's write is the store writer's, off the hub's
+// loop, and its broadcast and its answer RIDE ITS LANDING — the leg reads the file at the broadcast instant and at the answer,
+// and boots fresh managers over the bytes the answer saw (= the next boot after a SIGKILL right then).
+console.log('§3b a clear is on disk before its broadcast and its answer (For-you + status, verify r4; B-574d S-small: both ride the landing)');
 {
   const UT_REL = 'src/user-todos.js', UT_SRC = fs.readFileSync(path.join(ROOT, UT_REL), 'utf8');
   const SS_REL = 'src/session-status.js', SS_SRC = fs.readFileSync(path.join(ROOT, SS_REL), 'utf8');
-  // the status door's broadcast names what it cleared since verify r5 (`_notify({ cleared })`) — the write rule is the same
-  const NEW_WRITE = 'if (out.cleared.length) { this._save(); this.flush(); this._notify(); }';
-  const OLD_WRITE = 'if (out.cleared.length) { this._save(); this._notify(); }';
-  const NEW_WRITE_SS = 'if (out.cleared.length) { this._save(); this.flush(); this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }); }';   // lane task-group-fanout: + the key it touched
-  const OLD_WRITE_SS = 'if (out.cleared.length) { this._save(); this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }); }';
-  const drive = (UTM, SSM, tag) => {
-    const dir = path.join(DATA, 'durable-' + tag); fs.mkdirSync(dir, { recursive: true });
+  // the status door's broadcast names what it cleared since verify r5 (`_notify({ cleared })`) — the landing rule is the same
+  const NEW_WRITE = 'if (out.cleared.length) { this._save(); this._rideClear(() => this._notify(), landed); }';
+  const OLD_WRITE = 'if (out.cleared.length) { this._save(); this._notify(); if (landed) landed(true); }';
+  const NEW_WRITE_SS = 'if (out.cleared.length) { this._save(); this._rideClear(() => this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }), landed); }';   // lane task-group-fanout: + the key it touched
+  const OLD_WRITE_SS = 'if (out.cleared.length) { this._save(); this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }); if (landed) landed(true); }';
+  const drive = async (UTM, SSM, tag) => {
+    const dir = path.join(DATA, 'durable-' + tag), killed = path.join(DATA, 'durable-' + tag + '-killed');
+    for (const d of [dir, killed]) fs.mkdirSync(d, { recursive: true });
+    const read = (base) => fs.readFileSync(path.join(dir, base), 'utf8');
+    const kill = (base) => fs.copyFileSync(path.join(dir, base), path.join(killed, base));   // the bytes the next boot reads after a SIGKILL at this instant
     const r = {};
     let armed = false;
-    const ut = new UTM.UserTodoManager({ dataDir: dir, expirySweepMs: 0, onChange: () => { if (armed) r.todoDiskAtBroadcast = fs.readFileSync(path.join(dir, 'user-todos.json'), 'utf8'); } });
+    const ut = new UTM.UserTodoManager({ dataDir: dir, expirySweepMs: 0, onChange: () => { if (armed) r.todoDiskAtBroadcast = read('user-todos.json'); } });
     const it = ut.add(ME, { text: `the ${MARK} thread`, detail: `${MARK} detail`, origin: 'agent' });
     ut.flush();   // the item is on disk, as the add's own debounce would have left it
     armed = true;
-    r.todo = ut.clearItems([it.id], { by: 'owner' });
-    r.todoDisk = fs.readFileSync(path.join(dir, 'user-todos.json'), 'utf8');
-    const ss = new SSM.SessionStatusManager({ dataDir: dir, onChange: () => { if (armed) r.statusDiskAtBroadcast = fs.readFileSync(path.join(dir, 'session-status.json'), 'utf8'); } });
+    r.todoOk = await landed(new Promise((z) => { r.todo = ut.clearItems([it.id], { by: 'owner', landed: (ok) => { r.todoDisk = read('user-todos.json'); kill('user-todos.json'); z(ok); } }); }));
+    const ss = new SSM.SessionStatusManager({ dataDir: dir, onChange: () => { if (armed) r.statusDiskAtBroadcast = read('session-status.json'); } });
     armed = false;
     ss.setByAgent(ME, { state: 'blocked', reason: `waiting on ${MARK}` });
     ss.flush();
     armed = true;
     const at = ss.history(ME)[0].at;
-    r.status = ss.clearHistory(ME, [at], { by: 'owner' });
-    r.statusDisk = fs.readFileSync(path.join(dir, 'session-status.json'), 'utf8');
-    // the next boot after a SIGKILL right now: fresh managers over the same files, no flush in between
-    const ut2 = new UTM.UserTodoManager({ dataDir: dir, onChange: () => {}, expirySweepMs: 0 });
-    const ss2 = new SSM.SessionStatusManager({ dataDir: dir, onChange: () => {} });
+    r.statusOk = await landed(new Promise((z) => { r.status = ss.clearHistory(ME, [at], { by: 'owner', landed: (ok) => { r.statusDisk = read('session-status.json'); kill('session-status.json'); z(ok); } }); }));
+    // the next boot after a SIGKILL right at each answer: fresh managers over the bytes the answers saw, no flush in between
+    const ut2 = new UTM.UserTodoManager({ dataDir: killed, onChange: () => {}, expirySweepMs: 0 });
+    const ss2 = new SSM.SessionStatusManager({ dataDir: killed, onChange: () => {} });
     r.todoAfterKill = ut2.get(it.id);
     r.statusAfterKill = ss2.history(ME)[0];
-    // the in-memory managers' pending debounce timers must not fire into a removed dir: cancel them, never flush
-    for (const m of [ut, ss]) { if (m._writeTimer) { clearTimeout(m._writeTimer); m._writeTimer = null; } }
     if (typeof ut._letGo === 'function') { ut._dirty = false; ut._letGo(); }   // B-0248: the list's write is the store writer's: its producer now gives nothing
     try { ut2.stop(); } catch { }
     return r;
   };
-  const real = drive({ UserTodoManager }, { SessionStatusManager }, 'real');
-  ok(real.todo.cleared.length === 1 && !has(real.todoDisk) && real.todoDiskAtBroadcast !== undefined && !has(real.todoDiskAtBroadcast),
-    'For-you: when clearItems answers, data/user-todos.json already holds no marker — and it held none at the broadcast instant', real.todoDisk.slice(0, 200));
-  ok(gateOf(real.todoAfterKill) && real.todoAfterKill.text === CT && real.todoAfterKill.detail === null && verdictOf(real.todoAfterKill.clearedAt), 'For-you: a SIGKILL right after the answer — the next boot reads the sentence, never the words', real.todoAfterKill);
-  ok(real.status.cleared.length === 1 && !has(real.statusDisk) && real.statusDiskAtBroadcast !== undefined && !has(real.statusDiskAtBroadcast),
-    'status: when clearHistory answers, data/session-status.json already holds no marker — and it held none at the broadcast instant', real.statusDisk.slice(0, 200));
-  ok(gateOf(real.statusAfterKill) && real.statusAfterKill.reason === CT && verdictOf(real.statusAfterKill.clearedAt), 'status: a SIGKILL right after the answer — the next boot reads the sentence', real.statusAfterKill);
-  ok(UT_SRC.split(NEW_WRITE).length === 2 && SS_SRC.split(NEW_WRITE_SS).length === 2, 'each door writes synchronously once (the control swaps exactly it)');
-  // NEGATIVE CONTROL: the door with the debounced write only (the pre-r4 rule) — the words are on disk at the answer and come back
-  const PRE_UT = MUT.load(UT_REL, UT_SRC.replace(NEW_WRITE, OLD_WRITE), 'todo-clear-debounced');
-  const PRE_SS = MUT.load(SS_REL, SS_SRC.replace(NEW_WRITE_SS, OLD_WRITE_SS), 'status-clear-debounced');
-  const pre = drive(PRE_UT, PRE_SS, 'pre');
-  ok(gateOf(has(pre.todoDisk)) && gateOf(has(pre.todoAfterKill)) && gateOf(has(pre.statusDisk)) && verdictOf(has(pre.statusAfterKill)),
-    'NEGATIVE CONTROL: with the debounced write only, both files still hold the marker when the door answers and a kill brings the words back — the legs above would go red', { todo: pre.todoAfterKill && pre.todoAfterKill.text, status: pre.statusAfterKill && pre.statusAfterKill.reason });
+  const real = await drive({ UserTodoManager }, { SessionStatusManager }, 'real');
+  ok(real.todoOk === true && real.todo.cleared.length === 1 && real.todoDiskAtBroadcast !== undefined && !has(real.todoDiskAtBroadcast) && !has(real.todoDisk),
+    'For-you: the clear\'s broadcast and its answer come once data/user-todos.json holds no marker (each read at its instant)', real.todoDisk.slice(0, 200));
+  ok(gateOf(real.todoAfterKill) && real.todoAfterKill.text === CT && real.todoAfterKill.detail === null && verdictOf(real.todoAfterKill.clearedAt), 'For-you: a SIGKILL right at the answer — the next boot reads the sentence, never the words', real.todoAfterKill);
+  ok(real.statusOk === true && real.status.cleared.length === 1 && real.statusDiskAtBroadcast !== undefined && !has(real.statusDiskAtBroadcast) && !has(real.statusDisk),
+    'status: the clear\'s broadcast and its answer come once data/session-status.json holds no marker (each read at its instant)', real.statusDisk.slice(0, 200));
+  ok(gateOf(real.statusAfterKill) && real.statusAfterKill.reason === CT && verdictOf(real.statusAfterKill.clearedAt), 'status: a SIGKILL right at the answer — the next boot reads the sentence', real.statusAfterKill);
+  ok(UT_SRC.split(NEW_WRITE).length === 2 && SS_SRC.split(NEW_WRITE_SS).length === 2, 'each door rides its landing once (the control swaps exactly it)');
+  // NEGATIVE CONTROL: the door with the debounced write only (the pre-r4 rule: broadcast and answer at once) — the words are on disk at both and come back
+  const PRE_UT = MUT.load(UT_REL, anchored(UT_SRC, NEW_WRITE, OLD_WRITE, 'todo-clear-debounced'), 'todo-clear-debounced');
+  const PRE_SS = MUT.load(SS_REL, anchored(SS_SRC, NEW_WRITE_SS, OLD_WRITE_SS, 'status-clear-debounced'), 'status-clear-debounced');
+  const pre = await drive(PRE_UT, PRE_SS, 'pre');
+  ok(gateOf(has(pre.todoDiskAtBroadcast)) && gateOf(has(pre.todoDisk)) && gateOf(has(pre.todoAfterKill)) && gateOf(has(pre.statusDisk)) && verdictOf(has(pre.statusAfterKill)),
+    'NEGATIVE CONTROL: with the debounced write only, both files still hold the marker when the door broadcasts and answers, and a kill brings the words back — the legs above would go red', { todo: pre.todoAfterKill && pre.todoAfterKill.text, status: pre.statusAfterKill && pre.statusAfterKill.reason });
+}
+
+// ── §3c B-574d family (4), S-small (主开发 r12116): THE CLEAR NEVER HOLDS THE HUB's LOOP FOR THE DISK ──
+// Through the clear's ONE door (src/server/record-clear.js clear, the owner's route's call) over the REAL store writer on a stand-in
+// thread whose write of the store's file is HELD (a fact the leg places, never a clock): (A) while held the loop turns (an
+// immediate started before the press fires), nothing is told — no broadcast, no answer — and memory is already cleared; released,
+// the broadcast runs ONCE and then the answer comes, the file without the words at both. (B) Held past the bound — the writer's
+// synchronous bound, a third of the 600 ms grace: 200 ms, the wait the old synchronous flush had —: the answer says «not on disk
+// yet» (notOnDisk, the clear's words for its other stores since U4/U5), the broadcast waits for the landing and runs once there.
+// (C) The same clear pressed twice while held (a second page): both answered once after the landing, the second «already», ONE
+// broadcast. (D) The hub's stop while held: both answers inside the exit's flush. (R) RED: the old synchronous flush planted back
+// answers BEFORE the loop turns — it held the loop's turn for the writer's bound.
+console.log('§3c the clear off the loop: the writer held — the loop turns, nothing told; released — one broadcast, then the answer (For-you + status)');
+{
+  const SWm = require(path.join(ROOT, 'src/store-writer.js'));
+  const SAND = require(path.join(ROOT, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(DIR, 'stand-3c'));
+  const QUIET = { log() { }, warn() { }, error() { }, info() { } };
+  // the REAL writer, its thread writing through the stand-in: (A), (C), (D) over a bound no leg reaches (a third of a 30 s grace: 10 s),
+  // judged on the landing alone; (B) and (R) over writers of a 600 ms grace (200 ms: the bound itself is their fact)
+  const W = SWm.create({ log: QUIET, workerPath: SAND.path, durableMs: 60000, graceMs: 30000 });
+  const SANDB = require(path.join(ROOT, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(DIR, 'stand-3c-b'));
+  const WB = SWm.create({ log: QUIET, workerPath: SANDB.path, durableMs: 60000, graceMs: 600 });
+  const realSW = SWm.storeWriter;
+  SWm.storeWriter = () => W;   // the status store asks the process's writer at each write: this one while the section runs (put back below)
+  const sleep = (ms) => new Promise((z) => setTimeout(z, ms));
+  const waitFor = async (pred, ms, what) => { const t0 = Date.now(); while (!pred()) { if (Date.now() - t0 > ms) throw new Error(`the harness waited ${ms} ms for ${what} — it never came`); await sleep(5); } };
+  const inflight = (f) => W.stats().some((x) => x.file === f && x.inflight);
+  const PLANTS = new Map();
+  globalThis.__rcsPlantRead = (n) => { PLANTS.set(n, (PLANTS.get(n) || 0) + 1); };
+  const PLANT = (n) => ` globalThis.__rcsPlantRead && globalThis.__rcsPlantRead(${J(n)});`;
+  const redIf = (inForce, witness, cond, words, detail) => { if (inForce) return ok(cond, words, detail); console.log(`  ⊘ SKIP: ${words} — NOT JUDGED: its plant was not read in the window (${witness}; 主开发 r5135 law 1)`); return true; };
+  const OWNER_C = { role: 'owner' };
+  const made = [];   // every For-you store made here: its keep-alive let go at the end
+  let n3c = 0;
+  /** a world over the writer `Wx`: three For-you items and three status entries, each with its own words, all landed */
+  const world = async (UTM, SSM, Wx) => {
+    const settledX = (f) => waitFor(() => !Wx.laneHeld(f) && !Wx.stats().some((x) => x.file === f && x.inflight) && !Wx.pending(f), 10000, `the setup write of ${path.basename(f)} to land`);
+    const d = path.join(DATA, '3c-' + (++n3c)); fs.mkdirSync(d, { recursive: true });
+    const w = { d, told: { todo: 0, status: 0 }, F: { todo: path.join(d, 'user-todos.json'), status: path.join(d, 'session-status.json') } };
+    w.ut = new UTM.UserTodoManager({ dataDir: d, expirySweepMs: 0, writer: Wx, onChange: () => { w.told.todo++; } }); made.push(w.ut);
+    w.ss = new SSM.SessionStatusManager({ dataDir: d, onChange: () => { w.told.status++; } });
+    w.rc = ORCH.create({ userTodos: w.ut, sessionStatus: w.ss, log: () => { } });
+    w.items = [1, 2, 3].map((k) => w.ut.add(ME, { text: `item ${k} on ${MARK}`, origin: 'agent' }).id);
+    for (const k of [1, 2, 3]) { w.ss.setByAgent(ME, { state: 'blocked', reason: `wait ${k} on ${MARK}` }); await sleep(3); }
+    const hist = w.ss.history(ME).filter((h) => has(h.reason));
+    w.ats = hist.map((h) => h.at);
+    w.words = { todo: [1, 2, 3].map((k) => `item ${k} on ${MARK}`), status: hist.map((h) => h.reason) };
+    await Wx.durable(w.F.todo); await Wx.durable(w.F.status);
+    await settledX(w.F.todo); await settledX(w.F.status);
+    return w;
+  };
+  const itemOf = (w, kind, k) => (kind === 'todo' ? { kind: 'todo', id: w.items[k] } : { kind: 'status', sessionKey: ME, id: String(w.ats[k]) });
+  const gone = (w, kind, k) => (kind === 'todo' ? w.ut.get(w.items[k]).text === CT : w.ss.history(ME).find((h) => h.at === w.ats[k]).reason === CT);
+  const onDiskStill = (w, kind, k) => fs.readFileSync(w.F[kind], 'utf8').includes(w.words[kind][k]);
+  /** ONE press through the clear's door; what it was told and when: the answer, the broadcasts and the file at the answer, and whether the loop had turned */
+  const press = (w, kind, k) => {
+    const p = { answers: [], told0: w.told[kind], turned: false };
+    setImmediate(() => { p.turned = true; });   // started BEFORE the press: it fires at the loop's next turn
+    w.rc.clear(itemOf(w, kind, k), { caller: OWNER_C, answer: (r) => { p.answers.push(r); if (p.answers.length === 1) { p.turnedAtAnswer = p.turned; p.toldAtAnswer = w.told[kind] - p.told0; p.stillOnDiskAtAnswer = onDiskStill(w, kind, k); } } }).catch(() => { });
+    return p;
+  };
+  const base = (kind) => (kind === 'todo' ? 'user-todos.json' : 'session-status.json');
+  try {
+    const w = await world({ UserTodoManager }, { SessionStatusManager }, W);
+    for (const kind of ['todo', 'status']) {
+      const B = base(kind), F = w.F[kind];
+      // (A) held → the loop turns, nothing told → released → one broadcast, then the answer
+      SAND.holdUntil(B);
+      const a = press(w, kind, 0);
+      await waitFor(() => inflight(F), 5000, `${B}: the clear's write held on the stand-in thread`);
+      await sleep(10);
+      const whileHeld = { answers: a.answers.length, turned: a.turned, told: w.told[kind] - a.told0, cleared: gone(w, kind, 0), stillOnDisk: onDiskStill(w, kind, 0) };
+      SAND.unhold(B);
+      await waitFor(() => a.answers.length === 1, 5000, `${B}: the answer after the landing`);
+      await sleep(20);
+      const r0 = a.answers[0] || {};
+      console.log(`    (A) ${kind}: ${J({ whileHeld, answer: r0, toldAtAnswer: a.toldAtAnswer, stillOnDiskAtAnswer: a.stillOnDiskAtAnswer, told: w.told[kind] - a.told0, answers: a.answers.length })}`);
+      ok(whileHeld.answers === 0 && whileHeld.turned === true && whileHeld.told === 0 && whileHeld.cleared === true && whileHeld.stillOnDisk === true,
+        `(A) ${kind}: while the writer holds the clear's write the hub's LOOP TURNS, the clear is made in memory, and nothing is told yet — no broadcast, no answer`, whileHeld);
+      ok(r0.ok === true && r0.cleared === 1 && r0.notOnDisk === undefined && a.toldAtAnswer === 1 && a.stillOnDiskAtAnswer === false && a.answers.length === 1 && w.told[kind] - a.told0 === 1,
+        `(A) ${kind}: released — it lands; the broadcast runs ONCE and then the answer «cleared» comes ONCE, the file without the words at both`, { r0, toldAtAnswer: a.toldAtAnswer });
+      // (C) the same clear twice while held (a second page): both answered once after the landing — the second «already» — and ONE broadcast
+      SAND.holdUntil(B);
+      const c1 = press(w, kind, 2);
+      await waitFor(() => inflight(F), 5000, `${B}: the third clear's write held`);
+      const c2 = press(w, kind, 2);
+      await sleep(10);
+      const heldTwice = { first: c1.answers.length, second: c2.answers.length, told: w.told[kind] - c1.told0 };
+      SAND.unhold(B);
+      await waitFor(() => c1.answers.length === 1 && c2.answers.length === 1, 5000, `${B}: both answers after the landing`);
+      await sleep(20);
+      console.log(`    (C) ${kind}: ${J({ heldTwice, first: c1.answers[0], second: c2.answers[0], told: w.told[kind] - c1.told0 })}`);
+      ok(heldTwice.first === 0 && heldTwice.second === 0 && heldTwice.told === 0 && c1.answers.length === 1 && c2.answers.length === 1 && c1.answers[0].cleared === 1 && c2.answers[0].ok === true && c2.answers[0].cleared === 0 && c2.answers[0].already === 1 && c2.stillOnDiskAtAnswer === false && w.told[kind] - c1.told0 === 1,
+        `(C) ${kind}: the same clear pressed twice while held — neither is answered before the landing (the second never says «already» over words still on disk); after it each is answered ONCE, ONE broadcast`, heldTwice);
+    }
+    // (B) over the 600 ms writer: its bound (200 ms) is the leg's fact
+    SWm.storeWriter = () => WB;
+    const wb = await world({ UserTodoManager }, { SessionStatusManager }, WB);
+    const inflightB = (f) => WB.stats().some((x) => x.file === f && x.inflight);
+    for (const kind of ['todo', 'status']) {
+      const B = base(kind), F = wb.F[kind];
+      // (B) held past the bound → «not on disk yet», the broadcast rides the later landing
+      SANDB.holdUntil(B);
+      const b = press(wb, kind, 1);
+      await waitFor(() => inflightB(F), 5000, `${B}: the second clear's write held`);
+      await waitFor(() => b.answers.length === 1, 5000, `${B}: the answer at the bound`);
+      const atBound = { answer: b.answers[0], told: wb.told[kind] - b.told0, turned: b.turnedAtAnswer, stillOnDisk: onDiskStill(wb, kind, 1) };
+      SANDB.unhold(B);
+      await waitFor(() => wb.told[kind] - b.told0 === 1, 5000, `${B}: the broadcast at the later landing`);
+      await sleep(20);
+      console.log(`    (B) ${kind}: ${J({ atBound, told: wb.told[kind] - b.told0, answers: b.answers.length })}`);
+      ok(gateOf(atBound.answer) && atBound.answer.ok === true && atBound.answer.notOnDisk === true && atBound.told === 0 && atBound.turned === true && atBound.stillOnDisk === true,
+        `(B) ${kind}: held past the bound (the old synchronous flush's, 200 ms here) — the answer says the clear is NOT ON DISK YET (notOnDisk), no broadcast before the landing`, atBound);
+      ok(wb.told[kind] - b.told0 === 1 && b.answers.length === 1 && onDiskStill(wb, kind, 1) === false, `(B) ${kind}: when it lands the broadcast runs ONCE (riding the landing), and no second answer`, { told: wb.told[kind] - b.told0, answers: b.answers.length });
+    }
+    SWm.storeWriter = () => W;
+    // (D) the hub's stop while both writes are owed: the answers go out INSIDE the exit's flush (server.js exits in that run)
+    {
+      const w2 = await world({ UserTodoManager }, { SessionStatusManager }, W);
+      SAND.holdUntil('user-todos.json');
+      const dT = press(w2, 'todo', 0), dS = press(w2, 'status', 0);
+      await waitFor(() => inflight(w2.F.todo), 5000, 'user-todos.json: the clear\'s write held at the stop');
+      await sleep(10);
+      const before = { todo: dT.answers.length, status: dS.answers.length };
+      W.beginExit();
+      SAND.unhold('user-todos.json');
+      W.exitFlush();
+      const inside = { todo: dT.answers.length, status: dS.answers.length, todoOk: (dT.answers[0] || {}).ok, statusOk: (dS.answers[0] || {}).ok, notOnDisk: [(dT.answers[0] || {}).notOnDisk, (dS.answers[0] || {}).notOnDisk], told: [w2.told.todo - dT.told0, w2.told.status - dS.told0], stillOnDisk: [dT.stillOnDiskAtAnswer, dS.stillOnDiskAtAnswer] };
+      console.log(`    (D) ${J({ before, inside })}`);
+      ok(before.todo === 0 && before.status === 0 && inside.todo === 1 && inside.status === 1 && inside.todoOk === true && inside.statusOk === true && inside.notOnDisk[0] === undefined && inside.notOnDisk[1] === undefined && inside.told[0] === 1 && inside.told[1] === 1 && inside.stillOnDisk[0] === false && inside.stillOnDisk[1] === false,
+        '(D) the hub stops while the clears\' writes are owed: the exit\'s flush lands them and BOTH answers «cleared» go out INSIDE it (a .then would never run there), each after its one broadcast', inside);
+    }
+  } finally { SWm.storeWriter = realSW; try { W.stop(); } catch { } try { WB.stop(); } catch { } }
+  // (R) RED: the old synchronous flush planted back — over a fresh writer (the one above has exited)
+  {
+    const SAND2 = require(path.join(ROOT, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(DIR, 'stand-3c-red'));
+    const W2 = SWm.create({ log: QUIET, workerPath: SAND2.path, durableMs: 60000, graceMs: 600 });
+    SWm.storeWriter = () => W2;
+    try {
+      const UT_SRC = fs.readFileSync(path.join(ROOT, 'src/user-todos.js'), 'utf8'), SS_SRC = fs.readFileSync(path.join(ROOT, 'src/session-status.js'), 'utf8');
+      const RUT = MUT.load('src/user-todos.js', anchored(UT_SRC, 'if (out.cleared.length) { this._save(); this._rideClear(() => this._notify(), landed); }', 'if (out.cleared.length) {' + PLANT('T') + ' this._save(); this.flush(); this._notify(); if (landed) landed(true); }', 'rcs-3c-todo-old-wait'), 'rcs-3c-todo-old-wait');
+      const RSS = MUT.load('src/session-status.js', anchored(SS_SRC, 'if (out.cleared.length) { this._save(); this._rideClear(() => this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }), landed); }', 'if (out.cleared.length) {' + PLANT('S') + ' this._save(); this.flush(); this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }); if (landed) landed(true); }', 'rcs-3c-status-old-wait'), 'rcs-3c-status-old-wait');
+      const wr = await world(RUT, RSS, W2);
+      for (const [kind, tag] of [['todo', 'T'], ['status', 'S']]) {
+        const B = base(kind);
+        PLANTS.clear(); SAND2.clearApplied(B);
+        SAND2.holdUntil(B);
+        const p = press(wr, kind, 0);
+        await waitFor(() => p.answers.length === 1, 5000, `the red ${kind} clear's answer`);
+        const facts = { answer: p.answers[0], turnedAtAnswer: p.turnedAtAnswer, stillOnDiskAtAnswer: p.stillOnDiskAtAnswer, plantRead: PLANTS.get(tag) || 0, applied: SAND2.applied(B) };
+        SAND2.unhold(B);
+        await waitFor(() => !W2.stats().some((y) => y.inflight) && !W2.laneHeld(wr.F[kind]), 5000, `the red ${kind} write to finish before the next scene`);
+        console.log(`    (R) ${kind}: ${J(facts)}`);
+        redIf(facts.plantRead > 0 && facts.applied.includes('hold'), `the planted wait read ${facts.plantRead}×, the stand-in's hold applied ${facts.applied.filter((x) => x === 'hold').length}×`,
+          facts.turnedAtAnswer === false,
+          `RED CONTROL (R) ${kind}: the old synchronous flush planted back answers BEFORE the hub's loop turns while the writer holds the write — it held the loop's turn for the writer's bound (the legs above would go red)`, facts);
+      }
+    } finally { SWm.storeWriter = realSW; try { W2.stop(); } catch { } for (const m of made) { try { m._letGo(); } catch { } } }
+  }
 }
 
 // ── §4 JOBS ──
@@ -1296,7 +1455,7 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
     const NEW_ASK = "if (onlyAsk && !it.clearedAt && it.jobFact !== 'ask') continue;";   // lane job-notify-user r3: the ask is told apart by its FACT
     ok(UT_SRC.split(NEW_ASK).length === 2, 'the ask rule is present once (the control swaps exactly it)');
     // the control is the WORDS rule with no cleared exemption (pre verify-r3): a cleared item says the sentence, never «needs your input»
-    const PRE = MUT.load(UT_REL, UT_SRC.replace(NEW_ASK, "if (onlyAsk && !/needs your input/.test(it.text)) continue;"), 'ask-by-words-only');
+    const PRE = MUT.load(UT_REL, anchored(UT_SRC, NEW_ASK, "if (onlyAsk && !/needs your input/.test(it.text)) continue;", 'ask-by-words-only'), 'ask-by-words-only');
     const dir = path.join(DATA, 'ut-pre'); fs.mkdirSync(dir, { recursive: true });
     const ut = new PRE.UserTodoManager({ dataDir: dir, onChange: () => {}, expirySweepMs: 0 });
     const it2 = ut.add(ME, { i18n: { text: { key: '{name} needs your input', params: { name: 'asker4' } } }, jobId: 'jb-0000ee09', jobFact: 'ask', origin: 'jobs', by: 'agent' });

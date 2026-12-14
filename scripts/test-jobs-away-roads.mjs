@@ -100,7 +100,7 @@ try {
   const RCreal = require(path.join(ROOT, 'src/server/record-clear.js'));
   const fb = await clearScene(RCreal, 'real');
   okP(fb.cleared && fb.nameBefore && fb.itemCleared && !fb.nameAfter, 'a job\'s clear reaches its AWAY-FAILED item by its jobId: the item is cleared and the job\'s name leaves it with the job\'s', fb);
-  const RCred = MC.load('src/server/record-clear.js', anchored(RCSRC, "        if (tIds.length) r.cascade = userTodos.clearItems(tIds, { by, at, allow: caller && caller.role === 'owner' ? null : verdictFor('todo', caller) });", '        // (no cascade)', 'red-no-cascade'), 'red-no-cascade');
+  const RCred = MC.load('src/server/record-clear.js', anchored(RCSRC, "        if (tIds.length) { r.ride = rideOf('the For-you list'); r.cascade = userTodos.clearItems(tIds, { by, at, allow: caller && caller.role === 'owner' ? null : verdictFor('todo', caller), landed: r.ride.landed }); }", '        // (no cascade)', 'red-no-cascade'), 'red-no-cascade');
   const fbr = await clearScene(RCred, 'red');
   okP(fbr.cleared && !fbr.itemCleared && fbr.nameAfter, 'RED: no cascade (a copy of the door) — the job is cleared and its away-failed item still carries its name', fbr);
 

@@ -88,7 +88,10 @@ function registerFeedbackRoutes(app, { store, activeSessions, getJobs = () => nu
     if (!c) return;
     if (c.read && !reportRead.has(req)) { reportRead.add(req); c.read.then(() => feedbackRoute(req, res), () => feedbackRoute(req, res)); return; }   // B-55dc: the label from a READ answer
     const b = body(req);
-    answer(res, store.report({ text: b.text, about: b.about, kind: b.kind }, c.facts));
+    // B-574d family (4), S-small (主开发 r12116): a NEW report is answered once the forward outbox has it on disk — the answer
+    // rides that landing (the store writer's synchronous road: at the hub's stop it goes out inside the exit's flush), the loop
+    // never waits for it; a refusal, a repeat or no forward target is answered at once, as before
+    store.report({ text: b.text, about: b.about, kind: b.kind }, c.facts, { answer: (r) => { try { require('../store-writer.js').identityAtExit(res); answer(res, r); } catch { } } });
   });
   app.get('/api/agent/feedback/mine', (req, res) => {
     const c = agentCaller(req, res);

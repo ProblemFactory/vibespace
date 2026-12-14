@@ -729,8 +729,6 @@ const I_RECV = {
   'src/app-serve.js|r.refused': ['app install', 'the root script\'s refusal (a code + the machine\'s own detail line) — never a record of the five kinds'],
   'src/server/apps-engine.js|by': ['session', 'the proposer\'s session name on the For-you item it files'],
   'src/design-model.js|ref': ['design file', 'an image name an artboard references (a file of the design folder) in a verdict sentence — lane design-core, no record of the five kinds'],
-  'src/routes/feedback.js|b': ['feedback', 'the agent\'s OWN report (text / about / kind) handed to the feedback store, validated there — lane agent-feedback, no record of the five kinds'],
-  'src/routes/feedback.js|c': ['caller', 'the caller\'s facts the token resolved (session id + name, Task Group, harness, instance) handed to the feedback store — lane agent-feedback'],
   'src/routes/design.js|b': ['design comment', 'the USER\'s own comment text handed to the engine (it becomes the user\'s message) — lane design-core, no record of the five kinds'],
   // ── lane device-upgrade-stuck ──
   'src/server/device-upgrade-watch.js|w': ['host', 'the stuck-upgrade item\'s words — a machine name and two agent versions (itemOf), the machine\'s own record'],

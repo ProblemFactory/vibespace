@@ -662,9 +662,13 @@ console.log('FO [feedback-outbox.json] the origin key (the hub\'s marks come bac
   const mk = (d) => FFW.create({ dataDir: d, target: () => ({ url: 'https://hub.example.test', token: 'made-up-token' }), instance: () => ({ name: 'made-up', version: '0' }), backlog: () => [], fetch: noFetch, setTimeout: () => ({ unref() { } }), clearTimeout: () => { }, log: () => { } });
   const row = (n) => ({ id: `fb-madeup${n}`, text: `a made-up report ${n}`, about: 'vibespace-task', kind: 'other', at: Date.now(), session: { id: `sess-${n}`, name: `Made-up ${n}` } });
   const keys = new Map();
+  // B-574d family (4), S-small (主开发 r12116): a report queued lands OFF the loop (its filer's answer rides the landing) — a leg that
+  // reads the file after an enqueue or a lift reads it once the outbox's state owed then is on disk (the writer's durable)
+  const outLanded = (F) => require(path.join(REPO, 'src/store-writer.js')).storeWriter().durable(F);
   await storeLegs({
     tag: 'FO', mk, code: 'outbox_unread', torn: '{"v": 1, "key": "fk_madeup", "queue": [{"id": "fb-',
-    seed: async (d) => { const o = mk(d); o.enqueue(row(1)); o.enqueue(row(2)); keys.set(d, o.keyId()); return { F: path.join(d, 'feedback-outbox.json'), ids: ['fb-madeup1', 'fb-madeup2'] }; },
+    seed: async (d) => { const o = mk(d); o.enqueue(row(1)); o.enqueue(row(2)); keys.set(d, o.keyId()); await outLanded(path.join(d, 'feedback-outbox.json')); return { F: path.join(d, 'feedback-outbox.json'), ids: ['fb-madeup1', 'fb-madeup2'] }; },
+    settle: (o) => outLanded(o.file),
     next: (o, n) => o.enqueue(row(n)),
     passed: (r) => !!r && r.queued === true,
     onDisk: (doc) => ((doc && doc.queue) || []).map((x) => x.id),
@@ -677,6 +681,7 @@ console.log('FO [feedback-outbox.json] the origin key (the hub\'s marks come bac
     afterHeld: async (o, { d, F }) => {
       o.enqueue(row(9));
       await quietly(() => o._hold.again());
+      await outLanded(F);
       const doc = json(F) || {};
       ok(o.keyId() === keys.get(d) && ((doc.queue || []).map((x) => x.id)).includes('fb-madeup9') && ((doc.queue || []).map((x) => x.id)).includes('fb-madeup1'), 'FO4 the lift keeps the SAME origin key, and a report filed while held is queued then (the earlier ones stay)', { keyKept: o.keyId() === keys.get(d), queue: (doc.queue || []).map((x) => x.id) });
     },
@@ -716,6 +721,7 @@ console.log('FB7–FB9 / DS7 / DX7 [the second half] the readers of a held list'
 {
   const FFW = require(path.join(REPO, 'src/server/feedback-forward.js'));
   const target = () => ({ url: 'https://hub.example.test', token: 'made-up-token' });
+  const outLanded = (F) => require(path.join(REPO, 'src/store-writer.js')).storeWriter().durable(F);   // B-574d S-small: the outbox lands off the loop
   const stubT = { setTimeout: () => ({ unref() { } }), clearTimeout: () => { } };
   const page = { marks: [{ id: 'fb-madeup1', status: 'handled', version: '0' }], next: 5, more: false };
   const fetchMarks = async () => ({ status: 200, headers: { get: () => null }, json: async () => page });
@@ -736,9 +742,11 @@ console.log('FB7–FB9 / DS7 / DX7 [the second half] the readers of a held list'
     const rep = { id: 'fb-madeup8', text: 'a made-up report', about: 'vibespace-task', kind: 'other', at: Date.now(), session: { id: 's8', name: 'Made-up 8' } };
     const o = FFW.create({ dataDir: d, target, instance: () => ({ name: 'made-up', version: '0' }), backlog: () => (heldList ? null : [rep]), fetch: async () => { throw new Error('no network'); }, ...stubT, log: () => { } });
     await quietly(() => o.enqueue({ ...rep, id: 'fb-madeup8b' }));
+    await outLanded(F);   // B-574d S-small: the outbox lands off the loop — read once it has
     const a1 = json(F) || {};
     heldList = false;
     await quietly(() => o.enqueue({ ...rep, id: 'fb-madeup8c' }));
+    await outLanded(F);
     const a2 = json(F) || {};
     ok(a1.backfilled !== true && a2.backfilled === true && (a2.queue || []).some((x) => x.id === 'fb-madeup8'), 'FB8 the backfill waits while the feedback list is held (not marked done), and at the next report after it reads the open report is backfilled', { first: a1.backfilled, then: a2.backfilled, queue: (a2.queue || []).map((x) => x.id) });
   }
@@ -752,6 +760,7 @@ console.log('FB7–FB9 / DS7 / DX7 [the second half] the readers of a held list'
     let o = null;
     try { await quietly(() => { o = FFW.create({ dataDir: d, target, instance: () => ({ name: 'made-up', version: '0' }), backlog: () => [rep], fetch: async () => { throw new Error('no network'); }, ...stubT, log: () => { } }); }); } finally { pr.restore(); }
     await quietly(() => o._hold.again());
+    await outLanded(F);   // B-574d S-small: the lift's owed reports land off the loop — read once they have
     ok(((json(F) || {}).queue || []).some((x) => x.id === 'fb-madeup9'), 'FB9 at the lift the reports owed are derived again from the reports themselves (open, filed after the file\'s last write) — a report filed while held survives a restart before the lift', ((json(F) || {}).queue || []).map((x) => x.id));
     o._hold.stop();
   }

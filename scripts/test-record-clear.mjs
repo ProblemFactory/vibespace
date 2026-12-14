@@ -413,7 +413,7 @@ const statusGuardFailures = (tasksSrc, statusSrc, serverSrc) => {
   const bad = [];
   // lane task-group-fanout: the frame is a DELTA (the touched keys) — the guard starts from the clear and adds the moved records
   if (!/let changed = Array\.isArray\(msg && msg\.cleared\) && msg\.cleared\.length > 0;/.test(tasksSrc)) bad.push('the sidebar\'s change guard drops a broadcast whose statuses did not change, even when it names a clear');
-  if (!/this\._notify\(\[key\], \{ cleared: \[\{ key, ats: out\.cleared\.slice\(\) \}\] \}\);/.test(statusSrc) || !/_notify\(keys = \[\], extra = null\) \{[\s\S]{0,400}?this\._onChange\(d\.statuses, \{ \.\.\.\(extra \|\| \{\}\), sync: /.test(statusSrc)) bad.push('the history clear does not name what it touched');
+  if (!/this\._notify\(\[key\], \{ cleared: \[\{ key, ats: out\.cleared\.slice\(\) \}\] \}\)/.test(statusSrc) || !/_notify\(keys = \[\], extra = null\) \{[\s\S]{0,400}?this\._onChange\(d\.statuses, \{ \.\.\.\(extra \|\| \{\}\), sync: /.test(statusSrc)) bad.push('the history clear does not name what it touched');
   if (!/\.\.\.\(extra && Array\.isArray\(extra\.cleared\) \? \{ cleared: extra\.cleared \} : \{\}\)/.test(serverSrc)) bad.push('server.js does not carry `cleared` in session-status-updated');
   return bad;
 };

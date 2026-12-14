@@ -39,6 +39,14 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
     try { log(`[clear] ${kind}${container ? ' ' + container : ''} — ${ids.length} cleared by ${by}: ${shown}`); } catch { }
   };
   const verdictFor = (kind, caller, key = null) => (record) => RC.clearVerdict({ kind, caller, record, key });
+  /** B-574d family (4), S-small (主开发 r12116): A STORE's OWN LANDING, HEARD ONCE — the For-you list and the status history clear
+   *  in memory, hand their write to the store writer and run their broadcast when it lands (the writer's afterLanding); their
+   *  `landed(ok)` arrives on the writer's synchronous road (inside the exit's flush at a stop), maybe before whenStored asks:
+   *  it is kept and given to the one listener then */
+  const rideOf = (words) => {
+    let said = null; const ears = [];
+    return { words, landed: (ok) => { if (said !== null) return; said = !!ok; for (const ear of ears.splice(0)) ear(said); }, on: (ear) => { if (said !== null) ear(said); else ears.push(ear); } };
+  };
 
   /** Validate the request shape: [{kind, id, …}] (1..200). → null | a refusal. */
   function badShape(items) {
@@ -54,14 +62,19 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
    *  run). A store not on disk inside its bound is SAID (logged, `notOnDisk` in the answer); the clear stays applied in memory. */
   function whenStored(touched, done) {
     const stores = [...touched].map((name) => [name, name === 'tasks' ? tasks : name === 'jobs' ? (getJobs && getJobs()) : null]).filter(([, st]) => st && typeof st.persisted === 'function');
-    if (!stores.length) { done(true); return; }
-    let n = stores.length; const left = [];
+    const rides = touched.rides || [];   // B-574d S-small: the For-you list's and the status history's own clears — each heard ONCE
+    if (!stores.length && !rides.length) { done(true); return; }
+    let n = stores.length + rides.length; const left = [];
+    const one = (ok, words) => {
+      if (!ok && !left.includes(words)) left.push(words);
+      if (--n) return;
+      if (left.length) log(`[clear] cleared in memory, ${left.join(' and ')} not on disk yet — written when the storage answers (the store writer retries its writes; the jobs' drained history refused to a read is read again), or clear it again`);   // 主开发 r9667 (2): what is said is what runs
+      done(!left.length);
+    };
+    for (const ride of rides) ride.on((ok) => one(ok, ride.words));
     for (const [name, st] of stores) {
       st.persisted((ok) => {
-        if (!ok) left.push(name === 'tasks' ? 'the Task Groups\' store' : 'the jobs store');
-        if (--n) return;
-        if (left.length) log(`[clear] cleared in memory, ${left.join(' and ')} not on disk yet — written when the storage answers (the store writer retries its writes; the jobs' drained history refused to a read is read again), or clear it again`);   // 主开发 r9667 (2): what is said is what runs
-        done(!left.length);
+        one(ok, name === 'tasks' ? 'the Task Groups\' store' : 'the jobs store');
       }, name === 'jobs' && (touched.archiveSeq || touched.spillSeq) ? { archiveSeq: touched.archiveSeq || 0, spillSeq: touched.spillSeq || 0 } : undefined);   // B-0248 step 3: and the archive this clear wrote — 主开发 r9404: and its rewrite of the drained history
     }
   }
@@ -78,6 +91,7 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
   }
   async function clearAll(items, { caller } = {}) {
     const touched = new Set();
+    touched.rides = [];   // B-574d S-small: the stores that answer on their own landing (rideOf)
     const bad = badShape(items);
     if (bad) return { res: bad, touched };
     // the caller is judged BEFORE any lookup (a job token never learns whether an id exists)
@@ -103,6 +117,7 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
       res.cleared += r.cleared.length;
       res.already += r.already.length;
       if (r.store) touched.add(r.store);   // the U4/U5 cure: a store whose file the answer waits for — once, at the end (whenStored)
+      if (r.ride) touched.rides.push(r.ride);   // B-574d S-small: a store's clear whose broadcast and answer ride its own landing
       if (r.archiveSeq) { touched.archiveSeq = Math.max(touched.archiveSeq || 0, r.archiveSeq); delete r.archiveSeq; }   // B-0248 step 3: the jobs' archive write this clear made
       if (r.spillSeq) { touched.spillSeq = Math.max(touched.spillSeq || 0, r.spillSeq); delete r.spillSeq; }   // 主开发 r9404: the jobs' rewrite of the drained history this clear started — its answer waits for it too
       res.ids.push(...r.cleared.map((id) => ({ kind, id: String(id) })));
@@ -135,12 +150,14 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
     if (kind === 'todo') {
       if (!userTodos) return { error: RC.refuse('unavailable') };
       if (userTodos.isHeldUnread?.()) return { error: RC.refuse('todos_unread') };   // B-44f3: held — refused by name (nothing was cleared)
-      return userTodos.clearItems(ids, { by, at, allow: verdictFor('todo', caller) });
+      const ride = rideOf('the For-you list');   // B-574d S-small: its broadcast rides the list's landing; the answer waits for it (whenStored)
+      return { ...userTodos.clearItems(ids, { by, at, allow: verdictFor('todo', caller), landed: ride.landed }), ride };
     }
     if (kind === 'status') {
       if (!sessionStatus) return { error: RC.refuse('unavailable') };
       if (!container) return { error: RC.refuse('bad_items') };
-      return sessionStatus.clearHistory(container, ids.map(Number), { by, at, allow: verdictFor('status', caller, container) });
+      const ride = rideOf('the status history');   // B-574d S-small: its broadcast rides the map's landing; the answer waits for it (whenStored)
+      return { ...sessionStatus.clearHistory(container, ids.map(Number), { by, at, allow: verdictFor('status', caller, container), landed: ride.landed }), ride };
     }
     if (kind === 'job') {
       const jm = getJobs && getJobs();
@@ -156,7 +173,7 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
       if (r.cleared.length && userTodos) {
         const gone = new Set(r.cleared);
         const tIds = userTodos.idsWhere((i) => i.jobId && gone.has(i.jobId));
-        if (tIds.length) r.cascade = userTodos.clearItems(tIds, { by, at, allow: caller && caller.role === 'owner' ? null : verdictFor('todo', caller) });
+        if (tIds.length) { r.ride = rideOf('the For-you list'); r.cascade = userTodos.clearItems(tIds, { by, at, allow: caller && caller.role === 'owner' ? null : verdictFor('todo', caller), landed: r.ride.landed }); }
       }
       return r;
     }

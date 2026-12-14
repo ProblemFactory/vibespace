@@ -128,9 +128,9 @@ class SessionStatusManager {
     return W.durable(this._file);
   }
 
-  // Synchronous flush for process exit (SIGINT/SIGTERM), like SyncStore/layouts.
-  // A person's clear is written HERE before the answer (the writer settles its own write of this file first); during the
-  // hub's exit the writer only keeps it dirty and its bounded exit flush writes it.
+  // Synchronous flush for process exit (SIGINT/SIGTERM), like SyncStore/layouts — the stop's hand-over only (B-574d S-small: a
+  // person's clear rides its landing, clearHistory); during the hub's exit the writer only keeps it dirty and its bounded exit
+  // flush writes it.
   flush() { if (this._dirty) this._save(); require('./store-writer.js').storeWriter().flushSync([this._file]); }
 
   // `extra` rides the broadcast beside the statuses: a history clear names what it touched (`cleared: [{key, ats}]` —
@@ -267,10 +267,12 @@ class SessionStatusManager {
    * would be injected into the agent's next turn). ONE save and ONE broadcast —
    * history itself is not in the broadcast; Session Properties refetches it on
    * every `session-status-updated`. Returns {cleared: [ats], already: [ats],
-   * unknown: [ats], refused: [{at, code, why, status}]}.
+   * unknown: [ats], refused: [{at, code, why, status}]}. `landed(ok)` (the clear's answer, B-574d S-small): called ONCE —
+   * after the broadcast at the map's landing (or false at the bound / the exit) when anything was cleared or found cleared,
+   * else at once (true); never when the call throws.
    */
-  clearHistory(key, ats, { by = 'owner', at = Date.now(), allow = null } = {}) {
-    if (this._hold.held()) return { cleared: [], already: [], unknown: [], refused: [].concat(ats || []).map((a) => ({ at: a, code: 'status_unread', why: this._hold.words(), status: 503 })) };   // held: nothing cleared, said
+  clearHistory(key, ats, { by = 'owner', at = Date.now(), allow = null, landed = null } = {}) {
+    if (this._hold.held()) { if (landed) landed(true); return { cleared: [], already: [], unknown: [], refused: [].concat(ats || []).map((a) => ({ at: a, code: 'status_unread', why: this._hold.words(), status: 503 })) }; }   // held: nothing cleared, said
     const out = { cleared: [], already: [], unknown: [], refused: [] };
     const arr = (this._state.history && this._state.history[key]) || [];
     const rec = this._state.statuses[key] || null;
@@ -300,9 +302,23 @@ class SessionStatusManager {
     }
     // ON DISK BEFORE THE OWNER IS TOLD (lane-redact verify r4, reproduced): `_save` here is a 500 ms debounce flushed on
     // SIGTERM only — a SIGKILL / OOM inside that window brought the reason back at the next boot after the route had
-    // answered "cleared". A clear is one owner decision: ONE synchronous write (user-todos.js clearItems says the same).
-    if (out.cleared.length) { this._save(); this.flush(); this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }); }
+    // answered "cleared". B-574d family (4), S-small (主开发 r12116): the write is the store writer's (rank 0, off the loop) and
+    // the clear's broadcast and its answer RIDE ITS LANDING (_rideClear; user-todos.js clearItems says the same) — the hub's
+    // loop never waits for the disk; a press that finds its entries already cleared waits for the same landing
+    if (out.cleared.length) { this._save(); this._rideClear(() => this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }), landed); }
+    else if (landed && out.already.length) this._rideClear(null, landed);
+    else if (landed) landed(true);
     return out;
+  }
+  /** B-574d family (4), S-small (主开发 r12116): a history clear's broadcast (`step`) runs ONCE, on the writer's settle, when the
+   *  map owed at the clear is on disk (the writer's afterLanding: never before it, never twice); `landed(ok)` — the clear's
+   *  answer — is called ONCE after it: true at the landing; false at today's bound (the writer's synchronous bound, a third of
+   *  the stop grace — the wait the clear's synchronous flush had; the broadcast still rides the later landing) or at the
+   *  exit's last pass (the map not on disk: its broadcast never runs) */
+  _rideClear(step, landed) {
+    const W = require('./store-writer.js').storeWriter();
+    const bound = typeof W.flushDeadline === 'function' ? W.flushDeadline() - W.flushDeadline(0) : undefined;
+    require('./store-writer.js').ride(W, this._file, step || (() => { }), { what: 'a status history clear\'s broadcast', timeoutMs: bound, answer: landed ? (ok) => landed(!!ok) : null });
   }
 
   // Move a webui:<id> placeholder record onto the real sessionKey once known — and (row B-9bf6, the group half, 主开发 r11403 G4) a

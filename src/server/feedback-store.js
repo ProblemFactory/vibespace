@@ -86,8 +86,17 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     for (;;) { const id = 'fb-' + crypto.randomBytes(5).toString('hex'); if (!state.records.some((r) => r.id === id)) return id; }
   };
 
-  /** an agent's report. caller = the ROUTE's facts: { session: {id, name}, group, harness, instance } */
-  api.report = (body, caller) => {
+  /** an agent's report. caller = the ROUTE's facts: { session: {id, name}, group, harness, instance }. `answer(result)` (the
+   *  route's, B-574d family (4) S-small — 主开发 r12116): called ONCE with the same result — for a NEW report once the forward
+   *  outbox has it on disk (onNew's `onLanded`: a crash after the answer never loses it from the outbox; the loop never waits
+   *  for that disk), else at once */
+  api.report = (body, caller, { answer = null } = {}) => {
+    let q = null;
+    const out = fileReport(body, caller, (x) => { q = x; });
+    if (answer) { const say = () => { try { answer(out); } catch (e) { log('[feedback] the answer to report', out && out.report && out.report.id, 'threw:', e.message); } }; if (q && typeof q.onLanded === 'function') q.onLanded(say); else say(); }
+    return out;
+  };
+  const fileReport = (body, caller, heard) => {
     if (hold.held()) return heldRefusal();
     const v = M.validate(body);
     if (!v.ok) return v;
@@ -103,7 +112,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     sync.set(f.record.id, M.publicRow(f.record));
     if (!save()) return { ok: false, code: 'write_failed', error: 'the report could not be written on the server — try again in a minute' };
     if (sid) lastPost.set(sid, at);
-    if (!f.duplicate && onNew) { try { onNew(M.publicRow(f.record)); } catch (e) { log('[feedback] the forward did not take report', f.record.id, e.message); } }
+    if (!f.duplicate && onNew) { try { heard(onNew(M.publicRow(f.record))); } catch (e) { log('[feedback] the forward did not take report', f.record.id, e.message); } }
     return { ok: true, report: M.publicRow(f.record), duplicate: f.duplicate, chars: M.chars(v.value.text) };
   };
   /** the owner's open / handled — THE one call (the owner's PATCH and the maintainer's feedback.handled); `version` /
