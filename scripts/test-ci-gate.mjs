@@ -2109,7 +2109,6 @@ console.log('\n§2q one suite-built client bundle: a suite builds src/client.js 
     "scripts/test-dialog-yield-chrome.mjs",
     "scripts/test-exit-hop-chrome.mjs",
     "scripts/test-exit-late-chrome.mjs",
-    "scripts/test-exit-slow-chrome.mjs",
     "scripts/test-feed-miss-ui.mjs",
     "scripts/test-global-search-ui.mjs",
     "scripts/test-integrations-ui.mjs",

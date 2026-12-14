@@ -150,7 +150,7 @@ console.log('⑤ THE CENSUS — heavy suites, and the local helper modules they 
   'test-desktop-v2-latency-chrome': 1, 'test-desktop-webrtc-chrome': 3, 'test-desktop-xpra-window-hidpi': 1,
   'test-desktop-xpra-window-open': 1, 'test-desktop-xpra-window-scale': 1, 'test-desktop-xpra-window-seamless': 6,
   'test-dialog-yield-chrome': 1, 'test-doc-window': 5, 'test-docx-viewer': 2, 'test-draft-focus-chrome': 1,
-  'test-duo-layout': 2, 'test-exit-hop-chrome': 1, 'test-exit-late-chrome': 3, 'test-exit-slow-chrome': 3,
+  'test-duo-layout': 2, 'test-exit-hop-chrome': 1, 'test-exit-late-chrome': 3,
   'test-feedback-ui': 1, 'test-fold-ux': 2, 'test-foryou-honest-chrome': 2, 'test-gear-menu': 3, 'test-helper-ask-ui': 1,
   'test-inbox-reply-ui': 4, 'test-inbox-window-ui': 2, 'test-layout-placeholder-ui': 2, 'test-login-expiry': 1,
   'test-machine-app-chrome': 2, 'test-mobile-back-chrome': 2, 'test-mobile-gaps': 4, 'test-mobile-select': 4,
@@ -169,6 +169,9 @@ console.log('⑤ THE CENSUS — heavy suites, and the local helper modules they 
   // path under scripts/), counted once. These two presses ALWAYS STOOD UNSEEN: the ratchet read only the suites' own files (measured
   // at 213e46a56 with the census's own two patterns: gutter-drag.mjs imported by two heavy suites, xpra-window-boot.mjs by seven)
   'gutter-drag.mjs': 1, 'xpra-window-boot.mjs': 1,
+  // test-exit-slow-chrome's three presses (its tap, the mouse's back button, the pan) moved verbatim with its world (主开发 r11904):
+  // counted where they stand now, its row 3 → 0 and gone (主开发 r11913)
+  'lib/exit-slow-world.mjs': 3,
   };
   // 主开发 r11913: A PRESS BY COORDINATES OUTSIDE THE STILL DOOR IS COUNTED WHERE IT STANDS — in a heavy suite's own file, or in a
   // LOCAL HELPER MODULE a heavy suite imports (a static import from './…', under scripts/; the door's own scripts/scratch.mjs
