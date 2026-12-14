@@ -1174,6 +1174,10 @@ fs.renameSync = function (a, b) {
     "  parentPort.postMessage({ ev: m.ev === 'unlink' ? 'unlinked' : 'written', id: m.id, ms, err }); });\\n");
   const wr = SWm.create({ workerPath: KW }); SWm.storeWriter = () => wr;
 }
+// 主开发 r11886 (1): what a failed re-learn lets go — the estimator's close and the pricing file's hold's stop, counted
+let estClosed = 0, pricingStops = 0;
+{ const UEm = require(EM || ${JSON.stringify(path.join(REPO_ROOT, 'src/usage-estimator.js'))}); const c0 = UEm.UsageEstimator.prototype.close; UEm.UsageEstimator.prototype.close = function (...a) { estClosed++; return c0.apply(this, a); }; }
+{ const SRHm = require(${JSON.stringify(path.join(REPO_ROOT, 'src/store-read-hold.js'))}); const cr0 = SRHm.create; SRHm.create = function (o, ...a) { const h = cr0.call(this, o, ...a); if (h && o && /pricing\.json$/.test(String(o.file)) && typeof h.stop === 'function') { const s0 = h.stop; try { h.stop = function (...b) { pricingStops++; return s0.apply(this, b); }; } catch { } } return h; }; }
 const { create } = require(${JSON.stringify(MIG)});
 const root = process.argv[2], d = path.join(root, 'data'), ID = ${JSON.stringify(ID)}, notices = [];
 const mm = create({ rootDir: root, homeDir: path.join(root, 'home'), serverNotice: (k, t) => notices.push([k, t]) });
@@ -1182,7 +1186,7 @@ led.applied = led.applied || {}; for (const m of mm.MIGRATIONS) if (m.id !== ID)
 fs.writeFileSync(path.join(d, 'migrations.json'), JSON.stringify(led));
 if (!fs.existsSync(path.join(d, 'grants.json'))) fs.writeFileSync(path.join(d, 'grants.json'), JSON.stringify({ v: 1, rows: [] }), { mode: 0o600 });   // lane grants-unify: the store an instance whose ledger names 2026-10-grants-unify holds
 const res = mm.runLocalMigrations(); const me = res.find((r) => r.id === ID);
-console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && me.report, error: me && me.error, ratesStatMet, notices }));
+console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && me.report, error: me && me.error, ratesStatMet, estClosed, pricingStops, notices }));
 `);
     fs.mkdirSync(path.join(tmp, 'home-empty', '.claude'), { recursive: true });
     const inst = (name) => { const r = path.join(tmp, name); fs.rmSync(r, { recursive: true, force: true }); fs.cpSync(PRISTINE, r, { recursive: true }); fs.mkdirSync(path.join(r, 'home', '.claude', 'projects'), { recursive: true }); return r; };
@@ -1255,6 +1259,15 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
       const f1 = runChild(r, 'none', { RATES_STAT_FAIL: 'EIO' });
       ok(gateOf(f1.res) && f1.res.ratesStatMet >= 1 && f1.res.status === 'failed' && verdictOf(/not read \(EIO\)/.test(String(f1.res.error))) && !appliedOf(r) && ratesOf(r) === before,
         `(F) the estimator's read of rates.json failed (EIO, met ${f1.res && f1.res.ratesStatMet}): the pass FAILED by «not read» and is not recorded; the file is as it was`, { res: f1.res, err: f1.err });
+      // 主开发 r11886 (1): THE FAILED RE-LEARN LETS GO — its estimator closed, its prices' hold stopped (out of the live list) —
+      // never one open estimator and one live hold behind a failed boot pass. RED: the release's relearnNow (nothing let go on a throw)
+      ok(gateOf(f1.res) && f1.res.status === 'failed' && f1.res.estClosed >= 1 && f1.res.pricingStops >= 1,
+        `(F) r11886 (1): the failed re-learn let its estimator go (closed ${f1.res && f1.res.estClosed}) and its prices' hold leave the live list (stopped ${f1.res && f1.res.pricingStops})`, { res: f1.res, err: f1.err });
+      const BF_SRC = fs.readFileSync(BACKFILL, 'utf-8');
+      const noFinally = mutantCopies('migrations-relearn-no-finally', REPO_ROOT).write('src/ledger-slot-backfill.js', anchored(BF_SRC, '          try { est.close(); } catch { }\n          try { uh._pricingHold && uh._pricingHold.stop(); } catch { }\n          throw e;\n', '          throw e;\n', "r11886 (1) the release's let-go after a success only"), 'relearn-no-finally');
+      const nf = runChild(inst('inst-ls-rates-unread-nofinally'), 'none', { RATES_STAT_FAIL: 'EIO', BACKFILL_MOD: noFinally });
+      ok(gateOf(nf.res) && nf.res.ratesStatMet >= 1 && nf.res.status === 'failed' && nf.res.estClosed === 0 && nf.res.pricingStops === 0,
+        `RED (r11886 (1) undone: the release's let-go after a success only) — its scene read first (the rates stat failed, met ${nf.res && nf.res.ratesStatMet}; the pass failed): its estimator NOT closed (${nf.res && nf.res.estClosed}), its prices' hold NOT stopped (${nf.res && nf.res.pricingStops})`, { res: nf.res, err: nf.err });
       const f2 = runChild(r, 'none'); let rates = {}; try { rates = JSON.parse(ratesOf(r)); } catch { rates = {}; }
       ok(gateOf(f2.res) && f2.res.status === 'ran' && gateOf(f2.res.report) && f2.res.report.relearned === 2 && appliedOf(r) && gateOf(rates['acct:sub-a']) && !rates['acct:sub-a'].stale && JSON.stringify(rates['acct:sub-a'].buckets) === JSON.stringify(refRates['acct:sub-a'].buckets) && rates['acct:untouched']?.keep === true,
         '(F) …a second start with the file readable: re-learned (2), written (the uninterrupted run\'s rates, the untouched entry kept), recorded', { res: f2.res, err: f2.err });
