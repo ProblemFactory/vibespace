@@ -2657,7 +2657,7 @@ console.log('\n㉑ a plan WITHOUT a 5-hour window (lane no-5h-window)');
     const KEY = '"{m}: its limit window is unknown (it has no 5-hour limit).": ';
     ok(gateOf(/限额窗口未知/.test(s)) && !/window unknown/.test(s) && !/的 7d /.test(s),
       `㉑7k a guessed wall on a «no 5h» member says in the card's words that its limit window is UNKNOWN — never the raw token, never a window it cannot know — ${JSON.stringify(s)}`);
-    ok(!/\? 'window unknown' :/.test(ENGk) && /done\.push\(\{ label, until, \.\.\.\(unknownWindow \? \{ unknownWindow: true \} : \{\}\)(?:, \.\.\.\(b\.capGuess \? \{ guess: b\.capGuess \} : \{\}\))? \}\);/.test(ENGk) && /unknownWindow \? null : BUCKET_LABEL\[b\.kind\]/.test(ENGk) && /own && own\.unknownWindow \? \{ label: null, unknownWindow: true,/.test(ENGk)
+    ok(!/\? 'window unknown' :/.test(ENGk) && /done\.push\(\{ label: bucketWord, until, \.\.\.\(unknownWindow \? \{ unknownWindow: true \} : \{\}\)(?:, \.\.\.\(b\.capGuess \? \{ guess: b\.capGuess \} : \{\}\))? \}\);/.test(ENGk) && /unknownWindow \? null : BUCKET_LABEL\[b\.kind\]/.test(ENGk) && /own && own\.unknownWindow \? \{ label: null, unknownWindow: true,/.test(ENGk)
       && CSB.includes("t('{m}: its limit window is unknown (it has no 5-hour limit).', { m: r.name })") && zhK.includes(KEY) && jaK.includes(KEY),
       '㉑7k …the wall names no label (`unknownWindow`), the cause carries it, and the status bar says it through t() — zh + ja');
   }

@@ -2008,13 +2008,14 @@ function poolBlockedNotice(d, { poolName = '', currentName = 'the current member
 /** THE FULL ROSTER behind a blocked notice (acceptance r2): ONE LINE PER MEMBER — the current one first, then every other
  *  member in its bucket with its own reason — never bounded (the notice's text is; this is what «and N more» stands for).
  *  The engine journals it beside the notice; the census (test-account-verdicts) reads every member here. → [line] */
-function poolBlockedDetail(d, { currentName = 'the current member', when = null } = {}) {
+// B-ae8c (主开发 r11972): `wordOf` words each member — the person's view its name (the default), the journal's its row id
+function poolBlockedDetail(d, { currentName = 'the current member', when = null, wordOf = (m) => m.name || m.id } = {}) {
   const at = (sec) => { try { return typeof when === 'function' ? when(sec * 1000) : resetAtText(sec); } catch { return resetAtText(sec); } };
   const dead = (d?.deadBuckets || []).join(', '), low = (d?.lowBuckets || []).join(', ');
   const cur = d?.notMember ? 'no longer a member of the pool' : d?.fromLogin ? String(d.fromLogin) : d?.fromLapsed ? 'subscription inactive'
     : dead ? `spent: ${dead}${low ? `; nearly spent: ${low}` : ''}` : low ? `nearly spent: ${low}` : d?.fromRemaining != null ? `${Math.round(d.fromRemaining)}% left` : 'out of quota';
   const lines = [`${currentName} (current): ${cur}`];
-  const each = (list, f) => { for (const m of Array.isArray(list) ? list : []) if (m) lines.push(`${m.name || m.id}: ${f(m)}`); };
+  const each = (list, f) => { for (const m of Array.isArray(list) ? list : []) if (m) lines.push(`${wordOf(m)}: ${f(m)}`); };
   each(d?.quotaBlocked, (m) => `out of quota — ${(m.buckets || []).map((b) => `${b.label} ${Math.round(b.remaining)}%${b.resetsAt ? ` until ${at(b.resetsAt)}` : ''}`).join(', ') || 'spent'}`);
   each(d?.unplaceable, (m) => `the pool cannot place it — ${unplaceableText(m.why)}`);
   each(d?.authFailed, (m) => unplaceableText({ code: 'auth-failed', agoMin: m.agoMin }));
