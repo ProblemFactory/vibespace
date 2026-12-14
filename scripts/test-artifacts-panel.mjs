@@ -327,6 +327,7 @@ ok(labels(mSvc) === 'Show in Ports | Copy the machine-local address | Show the j
     'r12073 (1): an address TYPED into the bar (Go, Enter) is read as it will be loaded — the hub\'s own proxy address typed without its scheme opens its target in proxy mode; a typed word for a machine named proxy («proxy/admin») opens what was typed', JSON.stringify({ t1, t2 }));
   // the door as committed at c933398b5, in a copy: the raw address read before its prefix, every form judged
   const K1 = SRC.bw.split('\n').find((l) => l.startsWith('  if (!/^[a-z][a-z')) || '';
+  const READ = SRC.bw.split('\n').find((l) => l.startsWith('    for (let k = 0, x = u; k < 4; k++) { const t = hubProxyTarget(')) || '';
   const AT_C9 = SRC.bw.replace(K1 + '\n', '').replace('    let own = null;\n' + READ + '\n', '    const own = hubProxyTarget(u, { origin: location.origin, instance: getInstanceUrl() });\n');
   const modC9 = await load({ 'browser-window.js': AT_C9 });
   const t1Red = view(modC9, '', null, { ...H3, typed: 'hub.example:3456/proxy/' + T, via: 'go' }), t2Red = view(modC9, '', null, { ...H3, typed: 'proxy/admin', via: 'enter' });
@@ -335,7 +336,6 @@ ok(labels(mSvc) === 'Show in Ports | Copy the machine-local address | Show the j
   // r12073 (4) / (5): unwrapped until nothing changes; the proxy word in either case
   const v6 = view(mod, 'https://hub.example/proxy/https://hub.example/proxy/' + T), v7 = view(mod, 'https://hub.example/PROXY/' + T);
   ok(v6.bar === T && v6.mode === 'Proxy: On' && v7.bar === T && v7.mode === 'Proxy: On', 'r12073 (4) / (5): a hub-own proxy address whose target is again one is unwrapped to the target; the proxy word is read in either case', JSON.stringify({ v6, v7 }));
-  const READ = SRC.bw.split('\n').find((l) => l.startsWith('    for (let k = 0, x = u; k < 4; k++) { const t = hubProxyTarget(')) || '';
   const v1Red = view(await load({ 'browser-window.js': SRC.bw.replace(READ + '\n', '') }), 'https://hub.example/proxy/' + T);
   ok(!!READ && v1Red.bar.includes('/proxy/') && String(v1Red.tab).includes('/proxy/') && v1Red.mode === 'Proxy: Off', 'RED CONTROL (the doors follow\'s Web view, in a copy): the bar holds the hub\'s /proxy/ address and its ↗ opens it at the top level', JSON.stringify(v1Red));
 }

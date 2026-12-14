@@ -44,7 +44,7 @@ const WO_SRC = fs.readFileSync(path.join(REPO, 'src/write-origin.js'), 'utf8');
 const PM_SRC = fs.readFileSync(path.join(REPO, 'src/server/path-mounts.js'), 'utf8');
 // the doors follow's press: the page's own address, no hop (the same two lines test-path-mounts' red takes)
 const woTip = MUT.write('src/write-origin.js', anchored(anchored(WO_SRC, 'href: withPressMark(here) }));', 'href: here }));', 'the marked press'), "    res.status(302).set({ Location: back, 'Cache-Control': 'no-store' }).end();", '    return false;', 'the hop'), 'tip');
-const PM_TIP = MUT.load('src/server/path-mounts.js', PM_SRC.split("require('../write-origin.js')").join(`require(${JSON.stringify(woTip)})`), 'tip');
+const PM_TIP = MUT.load('src/server/path-mounts.js', anchored(PM_SRC, "require('../write-origin.js')", `require(${JSON.stringify(woTip)})`, 'the copy reads the tip\'s write-origin'), 'tip');
 const PM = require(path.join(REPO, 'src/server/path-mounts.js'));
 const hubOf = (PMod) => {
   const reg = { app: { pathMount: 'app', localPort: 0 } };
