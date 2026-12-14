@@ -48,14 +48,18 @@
 //      files kept, CHECK and MOVE after it on the kept identities, the one remover); ② each «no turn» fact refused, nothing begun; ③ the
 //      reading AGAIN after the row (a turn begun, a CLI restarted, a throw); ④ a wrapper from before the units (today's words); ⑤–⑨ L3's
 //      answers (not proven ⇒ not started; not moved ⇒ started where it stands; cut ⇒ stopped, said; a throw after the end); ⑩ what stands
-//      as today; ⑪ the wirings the stand-ins replace.
+//      as today; ⑪ the wirings the stand-ins replace. r12010 (the full round's follow): ⑭ F1 the side file of a CLI not proven gone kept,
+//      the next press's gate waits on it; ⑮ F2 the target checked before the last reading; ⑯ F4 a person's Stop during a press wins (four
+//      places); ⑰ F5 where it stands when the row cannot be written back; ⑱–⑳ F6 the reading again's branches, the own login and a pool
+//      member, a hub restart mid-press (the real child); ㉑ F7 the census pin (no harness states both a wrapper end bound and a resume verb).
 // Run: node scripts/test-conversation-move.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, spawn } from 'node:child_process';
+import { mutantCopies, copiesCensus } from './mutant-copy.mjs';   // r12010 F6: the red controls of the reading again's branches, the own login, the start's recovery
 import { DatabaseSync } from 'node:sqlite';
-import { scratchDir, deadPort } from './scratch.mjs';
+import { scratchDir, deadPort, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 
 const require = createRequire(import.meta.url);
@@ -281,7 +285,7 @@ console.log('§2c THE TABLE THROUGH THE JUDGE WITH THE REAL CHILD on scratch fol
 const H8 = require(path.join(REPO, 'src/harnesses/antigravity.js'));
 const realRun = async (bin, args) => { const r = spawnSync(bin, args, { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH || '/usr/bin:/bin', LANG: 'C.UTF-8' } }); return { started: true, code: r.status, stdout: String(r.stdout || '') }; };
 const INDEX_SQL = "CREATE TABLE IF NOT EXISTS `conversation_summaries` (`conversation_id` text,`title` text NOT NULL DEFAULT \"\",`preview` text NOT NULL DEFAULT \"\",`step_count` integer NOT NULL DEFAULT 0,`last_modified_time` datetime NOT NULL,`workspace_uris` text NOT NULL,`status` text NOT NULL DEFAULT \"\",`parent_conversation_id` text NOT NULL DEFAULT \"\",`nesting_depth` integer NOT NULL DEFAULT 0,`last_user_input_time` datetime NOT NULL,PRIMARY KEY (`conversation_id`))";
-function realWorld(tag, { durable = null, accts = accounts, door = null, run = null, inFlight = () => false, home = null, holder = S } = {}) {
+function realWorld(tag, { durable = null, accts = accounts, door = null, run = null, inFlight = () => false, home = null, holder = S, judgeMod = null } = {}) {   // judgeMod: a patched copy of the judge (a red control)
   const d = dataOf('real-' + tag);
   const root = (acct) => path.join(d, 'agy-subs', acct);
   // slice 1b: `home` = a stand-in of the hub's home — the machine's own login's store ('subscription'), no mark (the own-root road)
@@ -304,7 +308,7 @@ function realWorld(tag, { durable = null, accts = accounts, door = null, run = n
   };
   CH.configure({ dataDir: d, writer: null, log: quiet, ...(durable ? { durable } : {}) });
   const calls = [];
-  const J = CM.create({ dataDir: d, accounts: accts, activeSessions: new Map(), log: quiet, heldNow: async (b, id) => RS.heldAccountOf(b, id, [stoppedRow(id, holder)]), inFlight,
+  const J = (judgeMod || CM).create({ dataDir: d, accounts: accts, activeSessions: new Map(), log: quiet, heldNow: async (b, id) => RS.heldAccountOf(b, id, [stoppedRow(id, holder)]), inFlight,
     keptOf: async () => null, follow: async () => true, run: async (bin, args) => { calls.push(args[1]); return run ? run(bin, args) : realRun(bin, args); }, usageDoor: door, usageBoundMs: 2000, safeFs: door0, ...(home ? { homeDir: home } : {}) });
   const has = (acct, id) => ({ db: fs.existsSync(path.join(store(acct), 'conversations', id + '.db')), brain: fs.existsSync(path.join(store(acct), 'brain', id)) });
   const mv = (id, what) => fs.renameSync(path.join(store(S), what === 'db' ? 'conversations' : 'brain', what === 'db' ? id + '.db' : id), path.join(store(T), what === 'db' ? 'conversations' : 'brain', what === 'db' ? id + '.db' : id));
@@ -1217,7 +1221,7 @@ console.log('§7 r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION — L1\'s ord
     const active = new Map([[WID, sess]]);
     const calls = { child: [], end: [], removed: [], order: [], holdAt2: undefined };
     let reads = 0;
-    const J = CM.create({ dataDir: d, accounts, activeSessions: active, log: quiet, inFlight: () => false, keptOf: async () => null, follow: async () => true,
+    const J = (over.CM || CM).create({ dataDir: d, accounts, activeSessions: active, log: quiet, inFlight: () => false, keptOf: async () => null, follow: async () => true,
       heldNow: async () => { throw new Error('the live branch never asks the stopped seam'); },
       readJson: async (f) => {
         if (f === sideFile) { reads++; if (reads === 2) calls.holdAt2 = sess._moveHold ? { ...sess._moveHold } : null; if (over.readSide) { const v = over.readSide(reads); if (v !== undefined) return v; } }
@@ -1228,9 +1232,13 @@ console.log('§7 r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION — L1\'s ord
         const row = H.rowOf(B, target.backendSessionId);
         calls.end.push({ target, by, keepFiles: !!(opts && opts.keepFiles), rowAtEnd: row && row.state, holdAtEnd: sess._moveHold ? { ...sess._moveHold } : null });
         calls.order.push('end');
+        // r12010 F4: the end road's mark (src/ws-handler.js: an end that meets a press's hold) — `stopJoins`: a person's Stop joined THIS
+        // end; `joinedStop`: this end joined a person's Stop under way (that end, with no keepFiles, removed the files once all was gone)
+        if ((over.stopJoins || over.joinedStop) && sess._moveHold) sess._moveHold.stopMet = true;
         active.delete(target.sessionId);
         const ans = over.endAnswer || { type: 'killed', sessionId: target.sessionId, resolvedId: target.sessionId, ok: true };
-        if (ans.ok) {
+        if (ans.ok && over.joinedStop) fs.rmSync(sideFile, { force: true });
+        else if (ans.ok) {
           const cur = JSON.parse(fs.readFileSync(sideFile, 'utf8'));
           fs.writeFileSync(sideFile, JSON.stringify({ ...cur, streaming: false, ...(over.keptSide || { cliEnd: { pid: 4343, code: null, signal: 'SIGTERM', at: Date.now() } }) }));
           if (!(opts && opts.keepFiles)) fs.rmSync(sideFile, { force: true });
@@ -1299,7 +1307,8 @@ console.log('§7 r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION — L1\'s ord
   {
     // ⑤ L3: NOT PROVEN GONE ⇒ NOT STARTED — the row back, it stays on {from}, the words say what to do. The end answered «not proven gone»:
     // its files stay with that end's own later look (never removed under a writer that may live); the end proved the wrapper gone but
-    // the kept side file names no end of ITS CLI (or another one's): not proven either — the files go (their writer is gone)
+    // the kept side file names no end of ITS CLI (or another one's): not proven either — r12010 F1: the side file is KEPT (the only record
+    // that names that CLI: a later press reads it and its gate waits on it — ⑭); RED at 697dea69c: removed (its writer gone)
     const j = liveJudge('not-gone', { endAnswer: { type: 'killed', ok: false, reason: 'not-proven-gone', pids: [4242] } });
     const r = await press(j);
     const want = 'Its program could not be proven ended, so it was neither moved nor started again. It stays on Work S; resume it there once it has ended.';
@@ -1309,8 +1318,8 @@ console.log('§7 r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION — L1\'s ord
     for (const [what, kept] of [['no CLI end', {}], ['another CLI\'s end', { cliEnd: { pid: 9999, code: 0, signal: null, at: 1 } }], ['an OLDER CLI\'s end with the SAME number (written before this end began — r11869 P1; RED at 8d56c9b38: read as proven, moved and started)', { cliEnd: { pid: 4343, code: 0, signal: null, at: Date.now() - 60000 } }]]) {
       const j2 = liveJudge('not-gone-' + what.replace(/\W+/g, '-'), { keptSide: kept });
       const r2 = await press(j2);
-      ok(r2.ok === false && r2.code === 'live-not-proven' && r2.restartOn === null && (j2.H.rowOf(B, j2.A) || {}).state === 'held' && j2.calls.child.length === 0 && j2.calls.removed.join() === WID,
-        `⑤ the wrapper proven gone but its kept side file names ${what}: not proven — not moved, NOT started; the kept files removed (their writer is gone)`, { r2, removed: j2.calls.removed });
+      ok(r2.ok === false && r2.code === 'live-not-proven' && r2.restartOn === null && (j2.H.rowOf(B, j2.A) || {}).state === 'held' && j2.calls.child.length === 0 && j2.calls.removed.length === 0 && fs.existsSync(j2.sideFile),
+        `⑤ the wrapper proven gone but its kept side file names ${what}: not proven — not moved, NOT started; r12010 F1: the side file KEPT (the only record of a CLI not proven ended — RED at 697dea69c: removed)`, { r2, removed: j2.calls.removed });
     }
   }
   {
@@ -1330,16 +1339,20 @@ console.log('§7 r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION — L1\'s ord
     const r3 = await press(j3);
     ok(r3.ok === false && r3.code === 'no-database' && r3.restartOn === S && (j3.H.rowOf(B, j3.A) || {}).state === 'held' && (j3.H.rowOf(B, j3.A) || {}).holder === S,
       '⑧ the move refused with nothing under the target: the row back, started again where it stands (restartOn = Work S)', r3);
-    // ⑨ a THROW after the end: the kept files still go through the one remover, the hold is off (the row as it stands: the next press settles it)
+    // ⑨ r12010 F5: a THROW after the end is ANSWERED — the cut row's own sentence with its code (the page says it in its language) and «It
+    // is stopped.», nothing started, never the raw message; the hold off. The kept read itself broke, so its CLI was never proven gone:
+    // F1 — the side file is KEPT (RED at 697dea69c: the throw reached the route, which answered its raw English message; the file removed)
     const j4 = liveJudge('throws-after', { readSide: (n) => { if (n === 3) throw new Error('kept read broke'); return undefined; } });
-    const t4 = await press(j4).then(() => 'no throw', (e4) => String(e4 && e4.message));
-    ok(t4 === 'kept read broke' && j4.calls.removed.join() === WID && j4.sess._moveHold === undefined,
-      '⑨ a throw after the end: the kept files removed through the one remover all the same, the hold off', { t4, removed: j4.calls.removed });
+    const r4 = await press(j4).then((x) => x, (e4) => ({ threw: String(e4 && e4.message) }));
+    ok(r4.ok === false && r4.code === 'unfinished' && r4.said === 'The move was cut partway. Press Switch billing again to finish it; until then it cannot be resumed. It is stopped.' && r4.restartOn === null && r4.live === true
+      && !/kept read broke/.test(JSON.stringify(r4)) && (j4.H.rowOf(B, j4.A) || {}).state === 'moving' && j4.calls.removed.length === 0 && fs.existsSync(j4.sideFile) && j4.sess._moveHold === undefined,
+      '⑨ r12010 F5: a throw after the end — answered by the cut row\'s sentence and «It is stopped.», NOT started, no raw message; the side file kept (its CLI never proven gone), the hold off', { r4, removed: j4.calls.removed });
   }
   {
     // ⑩ the rest of L1's order: a live conversation on ANOTHER machine, a terminal, a session ending, a harness that states no wrapper bound —
     // today's refusal, nothing begun; a cut row under a live conversation is not settled by a press
-    for (const [what, o] of [['a terminal window', { sess: { mode: 'terminal' } }], ['an end under way', { sess: { _ending: Promise.resolve() } }], ['no dtach socket', { sess: { socketPath: null } }],
+    // (an end under way at the first look is a person's Stop: its own words — ⑯, r12010 F4)
+    for (const [what, o] of [['a terminal window', { sess: { mode: 'terminal' } }], ['no dtach socket', { sess: { socketPath: null } }],
       ['a harness that states no wrapper bound', { opts: { harnessOf: (id) => { const h = require(path.join(REPO, 'src/harnesses')).get(id); return h ? { ...h, wrapperEndBoundMs: 0 } : h; } } }]]) {
       const j = liveJudge('stands-' + what.replace(/\W+/g, '-'), o);
       const r = await press(j);
@@ -1403,15 +1416,14 @@ console.log('§7 r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION — L1\'s ord
     const row = j.H.rowOf(B, j.A);
     ok(r.ok === false && r.code === 'answering' && !!row && row.state === 'held' && row.holder === S && j.calls.end.length === 0 && j.calls.child.length === 0 && Date.now() - t0 >= 700,
       '⑬ a line handed over one tick before the press, published by the wrapper 300 ms later: the reading again waits for it (the last write settled), sees the turn — the row back, «answering», nothing signalled (RED at 8d56c9b38: read at once, ended and moved)', { r, row, end: j.calls.end.length, ms: Date.now() - t0 });
-    // a line written AFTER the doors were held (a door not held): refused by name, the row back, nothing signalled
-    // (a write 100 ms before the press makes the reading again wait — inputSettleMs 600 — and the late write lands inside that wait)
-    const j2 = liveJudge('handed-after', { opts: { inputSettleMs: 600 } });
-    j2.sess._inputAt = Date.now() - 100;
-    const late = setTimeout(() => { j2.sess._inputAt = Date.now(); }, 150);
+    // a line written AFTER the doors were held (a door not held): refused by name, the row back, nothing signalled. r12010 F6 (7): the late
+    // write is handed by a SEAM after the hold — the reading again's own read of the side file — never a timer a loaded box can move; the
+    // stamp is read once more in the tick the end begins (F2). RED at 697dea69c: the stamp read only before that read — ended and moved
+    let j2 = null;
+    j2 = liveJudge('handed-after', { readSide: (n) => { if (n === 2 && j2 && j2.sess._moveHold) j2.sess._inputAt = Date.now() + 5; return undefined; } });
     const r2 = await press(j2);
-    clearTimeout(late);
-    ok(r2.ok === false && r2.code === 'answering' && (j2.H.rowOf(B, j2.A) || {}).state === 'held' && j2.calls.end.length === 0,
-      '⑬ a line written after the doors were held: refused by name, the row back, nothing signalled', r2);
+    ok(r2.ok === false && r2.code === 'answering' && (j2.H.rowOf(B, j2.A) || {}).state === 'held' && j2.calls.end.length === 0 && j2.calls.child.length === 0,
+      '⑬ a line written after the doors were held (handed at the reading again\'s own read, F6 7): refused by name, the row back, nothing signalled', r2);
     // THE STAMP: every write through the pty a conversation is wired with stamps its moment (the one place: setupSessionPty); a frozen
     // stand-in keeps its own write and nothing throws
     const SSm = require(path.join(REPO, 'src/server/session-stdout.js'));
@@ -1437,6 +1449,192 @@ console.log('§7 r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION — L1\'s ord
     ok(!!stamped && stamped.wrote === 1 && Number.isFinite(stamped.at) && stamped.at >= stamped.before && frozenOk === true,
       '⑬ THE STAMP: a write through the pty setupSessionPty wires is stamped (session._inputAt) and still written; a frozen stand-in keeps its own write and nothing throws', { stamped, frozenOk });
   }
+  // ── r12010: U2's FOLLOW (主开发's ruling of the full round: F1–F7) ──
+  const PI = require(path.join(REPO, 'src/proc-identity.js')), HO = require(path.join(REPO, 'data/bin/agy-handover.js'));
+  const bootNow = (() => { try { return String(PI.bootToken() || ''); } catch { return ''; } })();
+  /** a real stand-in program (named by number, start and boot as a side file names one) → { proc, id } */
+  const standIn = async () => {
+    const proc = spawn('sleep', ['120'], { stdio: 'ignore' });
+    let tok = null; for (let i = 0; i < 60 && !tok; i++) { let t = null; try { t = PI.startTokenOf(proc.pid); } catch { t = null; } tok = t && t.token ? String(t.token) : null; if (!tok) await new Promise((r) => setTimeout(r, 50)); }
+    return { proc, id: { pid: proc.pid, start: tok || '', boot: bootNow } };
+  };
+  const endOf = (proc) => new Promise((r) => { if (proc.exitCode !== null || proc.signalCode) return r(); proc.once('exit', () => r()); try { proc.kill('SIGKILL'); } catch { r(); } });
+  {
+    // ⑭ r12010 F1 — THE JUDGE NEVER REMOVES THE ONLY RECORD OF A PROGRAM IT COULD NOT PROVE ENDED. A stand-in CLI (a real process the side file
+    // names by number, start and boot) outlives its wrapper: the end proves the wrapper gone, the kept file names no end of that CLI — not
+    // proven: nothing moved, nothing started, and the side file STANDS. The next press on the now stopped conversation (the stopped road:
+    // idsOf → the kept record's side file) hands THAT CLI to the child's gate — here the child's own test of an identity (agy-handover
+    // `alive`): refused by that identity while it lives, through once it has ended. RED at 697dea69c: the file removed — the next press hands
+    // no identity and moves under a CLI that still lives
+    const C = await standIn();
+    try {
+      const asks = [];
+      const child = (args) => {   // CHECK answers; MOVE asks the child's OWN gate test of the identities it is handed
+        const a = JSON.parse(args[2]);
+        if (args[1] === 'CHECK') return { ok: true, ids: [], mode: 'CHECK' };
+        const live = [a.ids && a.ids.wrapper, a.ids && a.ids.cli].filter((x) => x && HO.alive(x));
+        asks.push({ cli: a.ids && a.ids.cli ? a.ids.cli.pid : null, live: live.map((x) => x.pid) });
+        return live.length ? { ok: false, code: 'running', said: 'the conversation\'s program is still running', live: live.map((x) => x.pid), mode: args[1], under: 'none' } : { ok: true, moved: true, children: 0, mode: args[1], ids: [] };
+      };
+      const j = liveJudge('f1-kept', { side: { childPid: C.id.pid, childStart: C.id.start, childBoot: C.id.boot, pidBoot: 'b-gone' }, keptSide: {}, child,
+        opts: { keptOf: async () => ({ meta: { webuiSessionId: WID } }), heldNow: async (b, id) => RS.heldAccountOf(b, id, [stoppedRow(id, S)]) } });
+      const r1 = await press(j);
+      const keptNow = fs.existsSync(j.sideFile) && j.calls.removed.length === 0 && j.calls.child.length === 0;
+      const r2 = await press(j);
+      const ask2 = asks[0] || null;
+      await endOf(C.proc);
+      const r3 = await press(j);
+      ok(!!C.id.start && r1.ok === false && r1.code === 'live-not-proven' && r1.restartOn === null && keptNow,
+        '⑭ F1: the wrapper proven gone, its CLI (a live stand-in) NOT — not moved, not started, and its side file STANDS (RED at 697dea69c: removed through the one remover)', { r1, removed: j.calls.removed, start: C.id.start });
+      ok(r2.ok === false && r2.code === 'running' && r2.said === 'The program of its last run is still alive, so it was not moved. Move it once that program has ended. It stays on Work S.' && !!ask2 && ask2.cli === C.id.pid && ask2.live.includes(C.id.pid),
+        '⑭ F1: the next press on the stopped conversation hands THAT CLI to the gate — refused by its identity while it lives (RED at 697dea69c: no identity handed, moved under it)', { r2, ask2 });
+      ok(r3.ok === true && r3.said === 'Now on Home T.' && (j.H.rowOf(B, j.A) || {}).holder === T && asks.length === 2 && asks[1].live.length === 0,
+        '⑭ F1: …and once that CLI has ended the same press goes through', { r3, asks });
+    } finally { await endOf(C.proc); }
+  }
+  {
+    // ⑮ r12010 F2 — NOTHING THAT CAN WAIT STANDS BETWEEN THE LAST READING AND THE END's FIRST ACT. The target's second check (a stat bounded at
+    // 5 s on a slow mount) runs BEFORE the reading again; a line written into its input while the target is checked (its stamp), or a turn the
+    // hub marks then, is seen at the last reading: refused by name, the row back, nothing signalled. RED at 697dea69c: the second check ran
+    // after the reading — ended and moved over what landed meanwhile
+    for (const [what, act] of [['a line written into its input', (s) => { s._inputAt = Date.now() + 5; }], ['a turn the hub marks', (s) => { s._isStreaming = true; }]]) {
+      let n = 0, x = null;
+      x = liveJudge('f2-' + what.replace(/\W+/g, '-'), { opts: { stat: async () => { n++; if (n === 2 && x) act(x.sess); return {}; } } });
+      const r = await press(x);
+      ok(r.ok === false && r.code === 'answering' && (x.H.rowOf(B, x.A) || {}).state === 'held' && (x.H.rowOf(B, x.A) || {}).holder === S && x.calls.end.length === 0 && x.calls.child.length === 0 && n === 2 && x.sess._moveHold === undefined,
+        `⑮ F2: ${what} WHILE the target is checked again — seen at the last reading: refused by name, the row back, nothing signalled (RED at 697dea69c: ended and moved)`, { r, n, end: x.calls.end.length });
+    }
+  }
+  {
+    // ⑯ r12010 F4 — THE PERSON's LATEST WORD STANDS: a Stop pressed during a press wins. Never «It is running — stop it», never «could not be
+    // proven ended» after a clean Stop, and NOTHING started by the press: (a) a Stop under way at the press's first look; (b) one that begins
+    // before the reading again (while the target is checked); (c) one under way when the press's end comes — the press's end JOINS it (the end
+    // road marks the hold; that end keeps no files); (d) one that joins the press's end after it began — the move goes on, the page's tail
+    // starts nothing. The end road's mark itself: driven through the REAL ws kill in test-end-holder-window. RED at 697dea69c: (a) (b)
+    // «running»; (c) «could not be proven ended»; (d) restartOn set — the page starts the conversation the person has just stopped
+    const stopNow = (x) => { x.sess._endState = 'ending'; x.sess._ending = new Promise((res) => setTimeout(() => { x.active.delete(WID); x.sess._ending = null; x.sess._endState = null; res({ type: 'killed', ok: true }); }, 30)); };
+    const STOPPED = 'It stays on Work S. It is stopped.';
+    const ja = liveJudge('f4-first'); stopNow(ja);
+    const ra = await press(ja);
+    ok(ra.ok === false && ra.code === 'stopped' && ra.said === STOPPED && ra.restartOn === null && ja.H.rowOf(B, ja.A) === null && ja.calls.end.length === 0 && ja.calls.child.length === 0,
+      '⑯ F4 (a): a person\'s Stop under way at the press\'s first look — its end waited for, then «It stays on Work S. It is stopped.»: nothing begun, nothing started (RED at 697dea69c: «It is running — stop it, then move it.»)', ra);
+    let nb = 0, jb = null;
+    jb = liveJudge('f4-before', { opts: { stat: async () => { nb++; if (nb === 2 && jb) stopNow(jb); return {}; } } });
+    const rb = await press(jb);
+    ok(rb.ok === false && rb.code === 'stopped' && rb.said === STOPPED && rb.restartOn === null && (jb.H.rowOf(B, jb.A) || {}).state === 'held' && (jb.H.rowOf(B, jb.A) || {}).holder === S && jb.calls.end.length === 0 && jb.calls.child.length === 0 && jb.sess._moveHold === undefined,
+      '⑯ F4 (b): a Stop that begins before the reading again (while the target is checked): the row back, «… It is stopped.», nothing signalled by the press, nothing started (RED at 697dea69c: «running»)', rb);
+    const jc = liveJudge('f4-joined', { joinedStop: true });
+    const rc = await press(jc);
+    ok(rc.ok === false && rc.code === 'stopped' && rc.said === STOPPED && rc.restartOn === null && (jc.H.rowOf(B, jc.A) || {}).state === 'held' && jc.calls.child.length === 0,
+      '⑯ F4 (c): the press\'s end joined a person\'s Stop under way (that end kept no files): «It stays on Work S. It is stopped.», never «could not be proven ended»; nothing started (RED at 697dea69c)', rc);
+    const jd = liveJudge('f4-after', { stopJoins: true });
+    const rd = await press(jd);
+    ok(rd.ok === true && rd.restartOn === null && rd.said === 'It is on Home T now, but it did not start again — resume it there.' && (jd.H.rowOf(B, jd.A) || {}).holder === T,
+      '⑯ F4 (d): a Stop that joined the press\'s end after it began: moved, and NOT started — «It is on Home T now, but it did not start again — resume it there.» (RED at 697dea69c: restartOn Home T, the page starts it)', rd);
+    const je = liveJudge('f4-after-back', { stopJoins: true, child: (args) => (args[1] === 'CHECK' ? { ok: false, code: 'target-holds', under: 'other', said: 'the other account already holds files' } : { ok: true, moved: true }) });
+    const re = await press(je);
+    ok(re.ok === false && re.restartOn === null && re.said === 'Home T already holds files of this conversation. It stays on Work S. It is stopped.',
+      '⑯ F4 (d): …not moved after such a Stop: where it stays, and «It is stopped.» — nothing started (RED at 697dea69c: restartOn Work S)', re);
+  }
+  {
+    // ⑰ r12010 F5 — EVERY ANSWER SAYS WHERE IT STANDS: a row that could not be written back says the conversation STILL RUNS before the end,
+    // and that it is STOPPED after it (RED at 697dea69c: neither). (A throw after the end: ⑨.)
+    const j = liveJudge('f5-before', { readSide: (n) => (n === 2 ? { ...LIVE_SIDE, streaming: true, activePromptId: 'p-5' } : undefined) });
+    j.H.back = async () => false;
+    const r = await press(j);
+    ok(r.ok === false && r.code === 'unfinished' && r.said === 'Nothing of it was moved, but the record of the move could not be written, so it cannot be resumed yet. Press Switch billing again to settle it. It still runs on Work S.' && r.restartOn === null && j.calls.end.length === 0,
+      '⑰ F5: before the end, the row not written back: «… It still runs on Work S.», nothing signalled', r);
+    const j2 = liveJudge('f5-after', { child: (args) => (args[1] === 'CHECK' ? { ok: false, code: 'target-holds', under: 'other', said: 'the other account already holds files' } : { ok: true, moved: true }) });
+    j2.H.back = async () => false;
+    const r2 = await press(j2);
+    ok(r2.ok === false && r2.code === 'unfinished' && r2.said === 'Nothing of it was moved, but the record of the move could not be written, so it cannot be resumed yet. Press Switch billing again to settle it. It is stopped.' && r2.restartOn === null && j2.calls.end.length === 1,
+      '⑰ F5: after the end, the row not written back: «… It is stopped.», nothing started', r2);
+  }
+  // the red controls below: copies of the judge, each with ONE edit anchored by name
+  const MSRC = fs.readFileSync(path.join(REPO, 'src/server/conversation-move.js'), 'utf8');
+  const MC = mutantCopies('conv-move-follow', REPO);
+  // each edit through anchored() (scripts/scratch.mjs: gone or twice throws by name); a control whose anchor is gone is ONE red row by name and
+  // the product stands in (its legs then read red), so the suite stays whole on a product before this unit
+  const copyOf = (from, to, tag) => { try { return MC.load('src/server/conversation-move.js', anchored(MSRC, from, to, tag), tag); } catch (e) { ok(false, `ANCHOR (src/server/conversation-move.js, ${tag}): ${String((e && e.message) || e).slice(0, 160)}`); return CM; } };
+  {
+    // ⑱ r12010 F6 (1) — THE READING AGAIN's OTHER BRANCHES, each driven by a seam at the target's second check (just before the reading): the
+    // session GONE from the list (it ended meanwhile: a Stop's words, F4); REPLACED by another session of the conversation («running», the row
+    // back); an END BEGUN between the readings (⑯ (b)); the TARGET CHANGED between its two checks (its own refusal, the row back) — nothing
+    // signalled. REDs: at 697dea69c the gone one says «running»; a copy without the «replaced» check, and one without the target's second
+    // check, end and move
+    const seam = (tag, act, o = {}) => { let n = 0, x = null; x = liveJudge(tag, { ...o, opts: { ...(o.opts || {}), stat: async () => { n++; if (n === 2 && x) { const v = act(x); if (v) throw v; } return {}; } } }); return x; };
+    const g = seam('again-gone', (x) => { x.active.delete(WID); });
+    const rg = await press(g);
+    ok(rg.code === 'stopped' && rg.said === 'It stays on Work S. It is stopped.' && rg.restartOn === null && (g.H.rowOf(B, g.A) || {}).state === 'held' && g.calls.end.length === 0,
+      '⑱ F6 (1): the session GONE from the list between the readings (it ended meanwhile): the row back, «… It is stopped.», nothing signalled (RED at 697dea69c: «running»)', rg);
+    const NO_REPLACED = copyOf("      if (still[1] !== S) return await backBefore('running', 'it was replaced before the move began');\n", '', 'no-replaced-check');
+    const NO_TARGET2 = copyOf("      { const cause = await targetCauseOf(backend, target, h); if (cause) return await backBefore(cause, 'the target changed before the move began'); }\n", '', 'no-second-target-check');
+    const replace = (x) => { const other = { ...x.sess }; delete other._moveHold; x.active.delete(WID); x.active.set('live-2-1797000000001', other); };
+    const gone = () => Object.assign(new Error('no such file'), { code: 'ENOENT' });
+    for (const [what, act, M0, red] of [['REPLACED by another session of it', replace, CM, false], ['REPLACED — RED: a copy without the «replaced» check', replace, NO_REPLACED, true],
+      ['the TARGET signed out between its two checks', gone, CM, false], ['the target signed out — RED: a copy without the target\'s second check', gone, NO_TARGET2, true]]) {
+      const x = seam('again-' + what.replace(/\W+/g, '-').slice(0, 40), act, { CM: M0 });
+      const r = await press(x);
+      const held = r.ok === false && (r.code === 'running' || (r.code === 'target-signed-out' && r.said === 'Home T is not signed in. It stays on Work S.')) && (x.H.rowOf(B, x.A) || {}).state === 'held' && x.calls.end.length === 0;
+      ok(red ? !held && x.calls.end.length === 1 : held, `⑱ F6 (1): ${what}: ${red ? 'ended and moved' : 'refused by name, the row back, nothing signalled'}`, { r, end: x.calls.end.length });
+    }
+  }
+  {
+    // ⑲ r12010 F6 (5) — WHERE IT RUNS FROM, as the hub keeps it: a live conversation on THIS MACHINE's OWN LOGIN (no account on the session)
+    // moves from it; one started through a member-bound pool (its account the MEMBER's id, the pool's mark beside it — src/ws-create.js) moves
+    // from that member. REDs: a copy that names the account `String(S._accountId)` (the own login lost: refused), and one that reads
+    // `S.accountId` (a field the hub never writes on a session: the member taken for the machine's login)
+    const HOME7 = path.join(ROOT, 'own-home-7'); fs.mkdirSync(HOME7, { recursive: true });
+    const OWN = 'const own = S._accountId ? String(S._accountId) : MACHINE_LOGIN;';
+    const NO_OWN = copyOf(OWN, 'const own = String(S._accountId);', 'own-login-lost'), WRONG = copyOf(OWN, 'const own = S.accountId ? String(S.accountId) : MACHINE_LOGIN;', 'wrong-field');
+    const from = async (tag, sess, M0) => { const x = liveJudge(tag, { sess, CM: M0, opts: { homeDir: HOME7 } }); const r = await press(x); const mv = x.calls.child.find((y) => y[1] === 'MOVE'); return { r, from: mv ? JSON.parse(mv[2]).from : null }; };
+    const OWN_SESS = { _accountId: undefined }, MEMBER_SESS = { _accountId: S, _poolMark: { pool: 'pool-0123456789ab' }, _heldPoolMember: S };
+    const o1 = await from('f6-own', OWN_SESS, CM), o1r = await from('f6-own-red', OWN_SESS, NO_OWN);
+    ok(o1.r.ok === true && o1.r.said === 'Now on Home T.' && o1.r.from === 'subscription' && o1.r.restartOn === T && !!o1.from && o1.from.account === 'subscription' && o1.from.own === true,
+      '⑲ F6 (5): a live conversation on THIS MACHINE\'s OWN LOGIN (no account on the session) moves from it — its root the machine\'s home', o1);
+    ok(!(o1r.r.ok === true && !!o1r.from && o1r.from.account === 'subscription'), '⑲ F6 (5) RED: a copy that names the account String(S._accountId) — the own login lost', o1r);
+    const o2 = await from('f6-member', MEMBER_SESS, CM), o2r = await from('f6-member-red', MEMBER_SESS, WRONG);
+    ok(o2.r.ok === true && o2.r.said === 'Now on Home T.' && o2.r.from === S && !!o2.from && o2.from.account === S,
+      '⑲ F6 (5): a conversation a member-bound pool started (its account the MEMBER\'s id, the pool\'s mark beside it) moves from that member', o2);
+    ok(!(o2r.r.ok === true && !!o2r.from && o2r.from.account === S), '⑲ F6 (5) RED: a copy reading S.accountId — the member taken for the machine\'s login', o2r);
+  }
+  {
+    // ⑳ r12010 F6 (6) — A HUB RESTART IN THE MIDDLE OF A PRESS: the start's recovery over a «moving» row the press wrote BEFORE its end —
+    // hand-built, its identities those of a program STILL ALIVE (real stand-in processes, by number, start and boot), nothing moved —
+    // through the REAL child (FINISH's own read-only check, PLAN, for a row naming no checked members: nothing of it under the target ⇒ not-started) and the judge's real table: the row back on its
+    // source, the files where they were, nothing signalled (the stand-ins live on). RED: a copy whose table keeps a «not-started» FINISH «moving»
+    const W1 = await standIn(), C1 = await standIn();
+    try {
+      const NOT_STARTED = "  ['FINISH', 'not-started', 'none', 'back', 'settled-back', 'a new move (nothing of the cut one stood)'],";
+      const KEEPS = copyOf(NOT_STARTED, "  ['FINISH', 'not-started', 'none', 'moving', 'unfinished', 'a new move (nothing of the cut one stood)'],", 'not-started-kept-moving');
+      const run1 = async (tag, judgeMod) => {
+        const W = realWorld(tag, judgeMod ? { judgeMod } : {}); const A = ID(); W.conv(A);
+        await W.H.beginMove(B, A, { from: S, to: T, wrapper: W1.id, cli: C1.id });   // the row a press writes before its end (no checked members: r11423 R1)
+        const out = await W.J.recover();
+        const mine = (out || []).find((x) => x.key === `${B}:${A}`) || null;
+        return { mine, row: W.H.rowOf(B, A), at: W.has(S, A), there: W.has(T, A), calls: W.calls.slice() };
+      };
+      const o = await run1('restart-mid-press', null);
+      const alive = HO.alive(W1.id) && HO.alive(C1.id);
+      ok(!!W1.id.start && !!o.mine && o.mine.state === 'back' && !!o.row && o.row.state === 'held' && o.row.holder === S && o.at.db && o.at.brain && !o.there.db && !o.there.brain && o.calls.join() === 'PLAN' && alive,
+        '⑳ F6 (6): a hub restart in the middle of a press — the start\'s recovery over its «moving» row (cut BEFORE the end, the program alive): a press\'s row names no checked members, so FINISH\'s own read-only check (the REAL child\'s PLAN) answers not-started, placed by FINISH\'s table: the row back on Work S, nothing moved, nothing signalled', { o, alive });
+      const k = await run1('restart-mid-press-red', KEEPS);
+      ok(!!k.row && k.row.state === 'moving', '⑳ F6 (6) RED: a copy whose table keeps a «not-started» FINISH «moving» — the row is not given back', k);
+    } finally { await endOf(W1.proc); await endOf(C1.proc); }
+  }
+  {
+    // ㉑ r12010 F7 — THE ROAD THE HOLD DOES NOT CLOSE, PINNED: the hub's own writers (auto-resume's delivery, the goal and setting syncs, the
+    // pool's model set) do not read the hold; what closes that road for a live move today is that the harness whose wrapper states an end
+    // bound (the press's own precondition) states NO resume verb (auto-resume never fires on it). A harness stating BOTH is red here — its
+    // own leg (the hold in auto-resume's delivery) is owed before it may
+    const H0 = require(path.join(REPO, 'src/harnesses'));
+    const census = (list) => list.filter((h) => h && Number(h.wrapperEndBoundMs) > 0 && !!h.resume).map((h) => h.id);   // the resume verb: the descriptor's `resume` (harnesses resumeVerb)
+    const all = H0.list(), bound = all.filter((h) => h && Number(h.wrapperEndBoundMs) > 0).map((h) => h.id);
+    ok(bound.includes('antigravity') && census(all).length === 0, '㉑ F7: no harness states BOTH a wrapper end bound (a live move\'s precondition) and a resume verb (auto-resume\'s delivery does not read the hold)', { bound, both: census(all) });
+    const planted = { ...all.find((h) => h && h.id === 'antigravity'), id: 'planted-both', resume: { verb: 'continue' } };
+    ok(census([...all, planted]).join() === 'planted-both', '㉑ F7 RED: a planted harness stating both is named by the census', census([...all, planted]));
+  }
+  for (const r of copiesCensus(MC.files, MC.dir, REPO, { minCopies: 5 })) ok(r.pass, r.name, r.detail);
 }
 
 report();

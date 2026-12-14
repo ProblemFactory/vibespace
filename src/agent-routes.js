@@ -1329,6 +1329,9 @@ app.get('/api/agent/stop-check', (req, res) => {
   const hit = agentSession(req, res);
   if (!hit) return;
   try {
+    // r12010 F3: a conversation a MOVE's press holds (src/server/conversation-move.js: its doors held, session._moveHold) is never nudged — the
+    // wrapper's own turn opens no pty write, so neither the hold nor the stamp would see it (an answer already on its way stays: the kb)
+    if (hit[0] && hit[0]._moveHold) return res.json({ block: false, why: 'moving' });
     if (!integrationOnMaster() || !stopNudgeEnabled()) return res.json({ block: false });
     // The arbiter is keyed on STATUS staleness — with vibespace-status
     // disabled (2.211.0) there is nothing to keep fresh, so never nudge.

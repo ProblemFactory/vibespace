@@ -184,6 +184,7 @@ const sameAnswer = (x, y) => { const k = (o) => JSON.stringify(Object.keys(o || 
 
 // ── THE HUB's WS HANDLER (the real one, and its copies), over one map of live sessions ─────────────────────────────────────────────────
 const activeSessions = new Map(), EVENTS = [], SCENES = new Map();
+const SENT = [];   // r12010 F6 (2): every message the hub sent the stand-in page (a refusal's frame among them)
 const NOTICES = [], METAS_GONE = new Set();   // 主开发 r8995: the hub's notices (the give-up's one word) and the records it deleted (MUST 1)
 const THROW_META = new Set();   // 主开发 r9058 (4): a record whose delete throws (the later look's own failure after all is gone)
 const answered = (m) => {
@@ -203,7 +204,7 @@ function handlerOf(WSH, tag) {
     { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
   const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
   const own = WSH.registerWsHandler(wss, ctx);
-  const h = {}, sock = { readyState: 1, bufferedAmount: 0, send: (t) => { let m = null; try { m = JSON.parse(t); } catch { m = null; } answered(m); }, on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } };
+  const h = {}, sock = { readyState: 1, bufferedAmount: 0, send: (t) => { let m = null; try { m = JSON.parse(t); } catch { m = null; } SENT.push({ via: tag, m }); answered(m); }, on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } };
   wss.clients.add(sock); on.connection(sock);
   return { tag, kill: (frame) => h.message(JSON.stringify({ type: 'kill', ...frame })), frame: (frame) => h.message(JSON.stringify(frame)), convOps: own && own.convOps };   // convOps: the automation door (⑨); frame: any other (⑩ a terminal's keys)
 }
@@ -278,6 +279,10 @@ const H_META_CUT = handlerOf(M.load(WS_REL, metaCutSrc, 'meta-cut'), 'meta-cut')
 const H_SCAN = handlerOf(M.load(WS_REL, scanCutSrc, 'scan-cut'), 'scan-cut');
 const H_BROKE = handlerOf(M.load(WS_REL, brokeSrc, 'broke'), 'broke');
 const H_BROKE_CUT = handlerOf(M.load(WS_REL, brokeCutSrc, 'broke-cut'), 'broke-cut');
+// r12021: the copy whose kill road marks a held conversation's hold on EVERY kill (not only one that joins an end under way)
+const H_MARK_ANY = handlerOf(M.load(WS_REL, anchored(WS_SRC, "if (js && js._ending) { if (js._moveHold && typeof js._moveHold === 'object') js._moveHold.stopMet = true;", "if (js && js._moveHold && typeof js._moveHold === 'object') js._moveHold.stopMet = true; if (js && js._ending) {", 'r12021: the mark on every kill'), 'mark-any'), 'mark-any');
+// r12010 F6 (2): the copy whose ws door has no held door (a frame reaches the handler under a move's hold)
+const H_HELD_CUT = handlerOf(M.load(WS_REL, anchored(WS_SRC, 'if (refusedMoving(data)) return;', '/* the held door cut */', '(F6 2): the held door cut'), 'held-cut'), 'held-cut');
 // session-stdout (⑨): the onExit's and the one re-attach's stand-aside, each guard cut in its own copy
 const SS_REL = 'src/server/session-stdout.js', SS_SRC = read(SS_REL);
 const EXIT_GUARD = '    if (session._ending || session._endState) { if (session.pty === ptyProcess) session.pty = null; return; }\n';
@@ -336,8 +341,11 @@ const legOrdinary = (name = '① ordinary', tag = 'ordinary', H = H_REAL, opts =
     stranger: { alive: REAL.alive(markOf(sc.dir, 'stranger')) === true, heard: sigsOf(sc.dir, 'stranger') },
     bystander: { alive: REAL.alive(markOf(sc.dir, 'bystander')) === true, heard: sigsOf(sc.dir, 'bystander') } };
 });
-const legA = (name, tag, H, { second = false, stranger = false } = {}) => timed(name, async () => {
+const legA = (name, tag, H, { second = false, stranger = false, hold = false } = {}) => timed(name, async () => {
   const sc = await scene(tag, H, { gate1: true, stranger });
+  // r12010 F4: `hold` — a move's press holds the conversation (session._moveHold, src/server/conversation-move.js) while its end runs: the
+  // second kill that JOINS that end (a person's Stop meeting the press) marks the hold (`stopMet`), so the press starts nothing again
+  if (hold) sc.session._moveHold = { to: 'agy-bbbbbbbbbbbb', at: Date.now() };
   const at = Date.now(), p1 = sc.end();
   if (second) await sleep(150);
   await Promise.all([p1, second ? sc.end() : null]);
@@ -346,16 +354,21 @@ const legA = (name, tag, H, { second = false, stranger = false } = {}) => timed(
   // bounded: the holder's identity gone (it can fork nothing more) — or, where it lived on, its fork and the wrapper's start
   const settled = await waitFor(() => REAL.alive(holder) !== true && (!fs.existsSync(path.join(sc.dir, 'holder.forked')) || !!markOf(sc.dir, 'wrapper')), 3000);
   return { sc, at, answers: sc.answers.slice(), ms: sc.answers[0] ? sc.answers[0].at - at : null, settled, holderSigs: sigsOf(sc.dir, 'holder'), forked: fs.existsSync(path.join(sc.dir, 'holder.forked')),
-    after: standingIn(sc.dir), files: { json: fs.existsSync(sc.json), buf: fs.existsSync(sc.buf) }, strangerHeard: sigsOf(sc.dir, 'stranger') };
+    after: standingIn(sc.dir), files: { json: fs.existsSync(sc.json), buf: fs.existsSync(sc.buf) }, strangerHeard: sigsOf(sc.dir, 'stranger'),
+    stopMet: !!(sc.session._moveHold && sc.session._moveHold.stopMet === true) };   // r12010 F4
 });
-const legB = (name, tag, H) => timed(name, async () => {
+const legB = (name, tag, H, { hold = false } = {}) => timed(name, async () => {
   const sc = await scene(tag, H, { gate2: true });
+  // r12021 (主开发's check): `hold` — the conversation a move's press holds, ended by ONE kill (the press's own end, no Stop): the kill
+  // road's mark (stopMet) must never be set by it — the press then still names the account to start on
+  if (hold) sc.session._moveHold = { to: 'agy-bbbbbbbbbbbb', at: Date.now() };
   const at = Date.now(); await sc.end();
   const master = markOf(sc.dir, 'master');
   lift(sc.g2);   // THE GATE GOES only after the answer
   const settled = await waitFor(() => REAL.alive(master) !== true && (!fs.existsSync(path.join(sc.dir, 'master.forked')) || !!markOf(sc.dir, 'wrapper')), 3000);
   return { sc, at, a: sc.answers[0], ms: sc.answers[0] ? sc.answers[0].at - at : null, settled, holderSigs: sigsOf(sc.dir, 'holder'), masterSigs: sigsOf(sc.dir, 'master'), forked: fs.existsSync(path.join(sc.dir, 'master.forked')),
-    wrapper: !!markOf(sc.dir, 'wrapper'), after: standingIn(sc.dir), files: { json: fs.existsSync(sc.json), buf: fs.existsSync(sc.buf) } };
+    wrapper: !!markOf(sc.dir, 'wrapper'), after: standingIn(sc.dir), files: { json: fs.existsSync(sc.json), buf: fs.existsSync(sc.buf) },
+    held: !!sc.session._moveHold, stopMet: !!(sc.session._moveHold && sc.session._moveHold.stopMet === true) };
 });
 const legNotGone = (name, tag, H, { then = 'join' } = {}) => timed(name, async () => {
   const sc = await scene(tag, H);
@@ -475,8 +488,9 @@ console.log('§1 the legs, side by side (the long ones first; the short ones onc
 let R = {};
 const threw = [];
 try {
-  const long = [legA('② window A — the holder held at its fork', 'a-cure', H_REAL, { second: true }), legB('③ window B — the master held before its wrapper', 'b-cure', H_REAL),
-    legA('RED the join cut', 'a-join-cut', H_JOIN, { second: true }), legNotGone('④ not proven gone', 'not-gone', H_REAL, { then: 'join' }),
+  const long = [legA('② window A — the holder held at its fork', 'a-cure', H_REAL, { second: true, hold: true }), legB('③ window B — the master held before its wrapper', 'b-cure', H_REAL, { hold: true }),
+    legB('③ RED the mark on every kill', 'b-mark-any', H_MARK_ANY, { hold: true }),
+    legA('RED the join cut', 'a-join-cut', H_JOIN, { second: true, hold: true }), legNotGone('④ not proven gone', 'not-gone', H_REAL, { then: 'join' }),
     legNotGone('④ the later look, gone', 'look-gone', H_LOOK, { then: 'gone' }), legNotGone('④ the later look, still there', 'look-out', H_LOOK, { then: 'out' })];
   await sleep(600);
   const short = [legOrdinary(), legA('RED the release, window A', 'a-release', H_REL, { stranger: true }), legB('RED the release, window B', 'b-release', H_REL)];
@@ -493,8 +507,8 @@ try {
   endAll();
   await waitFor(() => [...SCENES.values()].every((sc) => standingIn(sc.dir, PARTS).length === 0), 3000);
 }
-ok(threw.length === 0 && Object.keys(R).length === 20, `every leg ran to its end (${Object.keys(R).length} of 20)`, threw);
-if (threw.length || Object.keys(R).length !== 20) { endAll(); report(); }
+ok(threw.length === 0 && Object.keys(R).length === 21, `every leg ran to its end (${Object.keys(R).length} of 21)`, threw);
+if (threw.length || Object.keys(R).length !== 21) { endAll(); report(); }
 for (const r of Object.values(R)) console.log(`  · ${r.name}: the leg ${r.legMs} ms${r.ms != null ? `, the answer ${r.ms} ms after its kill` : ''}`);
 const fixtures = Object.values(R).filter((r) => !r.sc.ready).map((r) => `${r.sc.tag} (wanted ${r.sc.want.join(', ')})`);
 ok(fixtures.length === 0, 'fixture: every scene\'s stand-ins recorded themselves before its end was asked', fixtures);
@@ -520,8 +534,10 @@ console.log('§3 ② window A — the holder held at its fork');
   ok(!!a1 && a1.m.ok === true && a1.standing.length === 0 && !a1.files.json && !a1.files.buf, `the answer comes only once the holder is gone (${r.ms} ms: its hangup kept, its end by force) — ok:true, no file`, a1);
   ok(r.settled && !r.forked && r.after.length === 0 && !r.files.json && !r.files.buf, 'released after the answer: nothing forks, nothing it started stands, no <id>.json / <id>.buf', { forked: r.forked, after: r.after, files: r.files });
   ok(!!a1 && !!a2 && sameAnswer(a2.m, a1.m) && r.holderSigs.length === 1 && r.holderSigs[0] === 'SIGHUP', 'a SECOND kill sent while the first waits gets the SAME answer — and the holder heard ONE hangup (no second end)', { a1: a1 && a1.m, a2: a2 && a2.m, heard: r.holderSigs });
+  ok(r.stopMet === true, 'r12010 F4: the conversation held by a move\'s press — the second kill that JOINS its end (a person\'s Stop meeting the press) marks the press\'s hold (stopMet): the press then starts nothing again (RED at 697dea69c: no mark)', { stopMet: r.stopMet });
   const j = R['a-join-cut'];
   ok(j.holderSigs.filter((s) => s === 'SIGHUP').length === 2, 'RED CONTROL (the join cut, a copy): the second kill starts a second end — the holder hears a second hangup', j.holderSigs);
+  ok(j.stopMet === false, 'RED CONTROL (the join cut): no join — no mark on the hold', { stopMet: j.stopMet });
   const x = R['a-release'], xa = x.answers[0];
   ok(!!xa && xa.m.ok === true && !xa.files.json && x.forked && x.after.length > 0 && x.files.json && x.files.buf,
     `RED CONTROL (the release's order, a copy): answered ok:true at once (${x.ms} ms) — then the holder forked, ${x.after.join(' and ')} stood after the answer, and <id>.json / <id>.buf were written after it`, { atAnswer: xa, forked: x.forked, after: x.after, files: x.files });
@@ -534,6 +550,9 @@ console.log('§4 ③ window B — the master held before its wrapper');
   ok(!!r.a && r.a.m.ok === true && r.a.standing.length === 0 && !r.a.files.json && r.masterSigs.join() === 'SIGTERM' && r.holderSigs.join() === 'SIGHUP',
     `the holder first (its hangup), then the master (its stop kept, its end by force): the answer comes only once both are gone (${r.ms} ms)`, { a: r.a, master: r.masterSigs, holder: r.holderSigs });
   ok(r.settled && !r.forked && !r.wrapper && r.after.length === 0 && !r.files.json && !r.files.buf, 'released after the answer: no wrapper starts, nothing stands, no file', { forked: r.forked, after: r.after, files: r.files });
+  ok(r.held === true && r.stopMet === false && !!r.a && r.a.m.ok === true, 'r12021 (主开发\'s check): a held conversation ended by ONE kill — the press\'s own end, no Stop — leaves the kill road\'s mark UNSET (the press still names the account to start on)', { held: r.held, stopMet: r.stopMet });
+  const mk = R['b-mark-any'];
+  ok(mk.held === true && mk.stopMet === true, 'r12021 RED CONTROL (a copy marking the hold on every kill): the press\'s own end marks it — the press would start nothing after a plain move', { held: mk.held, stopMet: mk.stopMet });
   const x = R['b-release'];
   ok(!!x.a && x.a.m.ok === true && !x.a.files.json && x.forked && x.wrapper && x.files.json && x.files.buf,
     `RED CONTROL (the release's order, a copy): answered ok:true at once (${x.ms} ms) — released, the wrapper started and its <id>.json / <id>.buf were left`, { atAnswer: x.a, forked: x.forked, files: x.files });
@@ -681,6 +700,30 @@ console.log('§5d ⑨ (e) the automation end, the stand-asides, the page\'s mark
   ok(srv.includes('createdAt: s.createdAt, ending: s._endState || null,') && side.includes("  ending: { digest: (v) => v || '' },") && [END_NOT_GONE_KEY, END_CLEAN_BROKE_KEY, BROKE_KEY, 'Ended, not proven gone'].every((k) => zh.includes(JSON.stringify(k) + ':') && ja.includes(JSON.stringify(k) + ':')),
     'the row\'s word rides the active list (server.js `ending`, on an existing line; the sidebar carries it and gates its render on it); its words, the notice\'s and the broken end\'s have zh and ja rows');
   console.log(`  · ⑨ the page's mark and the card's pins: ${Date.now() - t0} ms`);
+}
+
+console.log('§5e r12010 F6 (2): ONE frame through the REAL ws door while a move\'s press holds the conversation');
+{
+  // a person's Enter (chat-input, its msgId and a reqId) on a chat conversation a move holds (session._moveHold — src/server/conversation-move.js
+  // pressLive): refused BY NAME before anything reads its pty — scoped to the press, its handles echoed (the page puts the words back in the
+  // box by msgId: src/lib/chat-view.js, its branch pinned in test-conversation-move ⑫; the page's own leg needs a browser page under a press
+  // that stands still — not formed in a fast suite), nothing written. RED: a copy of the door without the held door
+  const drive = async (H, id) => {
+    const wrote = [];
+    activeSessions.set(id, { name: 'held by a move', mode: 'chat', backend: 'antigravity', cwd: ROOT, clients: new Map(), buffer: '', createdAt: Date.now(),
+      pty: { pid: 0, write: (d) => { wrote.push(d); return true; }, onData: () => ({ dispose() { } }), onExit: () => ({ dispose() { } }), resize() { }, kill() { } }, _moveHold: { to: 'agy-bbbbbbbbbbbb', at: Date.now() } });
+    const n0 = SENT.length;
+    try { await H.frame({ type: 'chat-input', sessionId: id, msgId: 'm-held-1', reqId: 'r-held-1', text: 'typed while it moves' }); } catch { }
+    await sleep(80);
+    activeSessions.delete(id);
+    return { got: SENT.slice(n0).filter((x) => x.via === H.tag && x.m && x.m.sessionId === id).map((x) => x.m), wrote: wrote.length };
+  };
+  const p = await drive(H_REAL, 'sess-9401-1800000000000');
+  const g = p.got.find((m) => m.code === 'conversation-moving') || null;
+  ok(p.got.length === 1 && !!g && g.type === 'error' && g.scope === 'action' && g.msgId === 'm-held-1' && g.reqId === 'r-held-1' && g.of === 'chat-input' && g.error === 'It is being moved to another account — this was not sent to it. Send it again once it runs there.' && p.wrote === 0,
+    'F6 (2): a person\'s send while a move holds the conversation — ONE refusal by name, its handles echoed (msgId, reqId, the act), nothing written into its pty', p);
+  const c = await drive(H_HELD_CUT, 'sess-9402-1800000000000');
+  ok(!c.got.some((m) => m.code === 'conversation-moving'), 'F6 (2) RED (the held door cut, a copy): no refusal by name — the send goes on to the handler', c);
 }
 
 console.log('§6 the copies and the processes');

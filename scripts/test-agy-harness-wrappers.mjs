@@ -2257,6 +2257,33 @@ console.log('— ㉙ r11718 U2 (L1): once the wrapper ends, NOTHING is written t
   };
   const NOGUARD = path.join(MUTBIN, 'agy-wrapper-u2-no-end-guard.js');
   fs.writeFileSync(NOGUARD, editAnchor(fs.readFileSync(WRAPPER, 'utf8'), '  if (activePrompt || restarting || !child || shuttingDown) {', '  if (activePrompt || restarting || !child) {', 'data/bin/agy-wrapper.js'));
+  // r12010 F6 (4): THE QUEUE's DRAIN AT THE END, a red of its own — a line QUEUED behind a slow running turn when the wrapper's own signal
+  // comes: the turn's end drains nothing into the closed input; the queued line stays as it was (ONE queued record, its own queue id) and
+  // comes back by «exit». RED: a copy without the drain's guard (runPrompt's guard left) takes it out and queues it again — a second
+  // record, a new id (the page's queue row ends and another appears)
+  const NODRAIN = path.join(MUTBIN, 'agy-wrapper-u2-no-drain-guard.js');
+  // THE TRAIN FORM (the idle-move chain on pick 3's tip): the drain's line holds TWO guards there — B-f3d9 W2's input check (r10177:
+  // `!child.stdin?.writable`, the CLI's input closed by the wrapper's end) and this unit's own `shuttingDown`; either stops the drain,
+  // so the RED copy takes both away (runPrompt's guard left, as before)
+  fs.writeFileSync(NODRAIN, editAnchor(fs.readFileSync(WRAPPER, 'utf8'), '  if (activePrompt || !promptQueue.length || restarting || !child || !child.stdin?.writable || authFailed || shuttingDown) return;', '  if (activePrompt || !promptQueue.length || restarting || !child || authFailed) return;', 'data/bin/agy-wrapper.js'));
+  const queuedAtEnd = async (wrapper) => {
+    const mark = path.join(ROOT, `u2-drain-${path.basename(wrapper)}`);
+    const w = startWrapper({ wrapper, env: { AGY_STUB_SLOW_MS: '1500', AGY_STUB_EXIT_DELAY_MS: '3000', AGY_WEBUI_END_KILL_MS: '6000', AGY_STUB_EOF_MARK: mark } });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      w.send({ type: 'chat-input', text: 'this one is slow', msgId: 'dq-1' });
+      await w.until(() => w.find('prompt_start'), 4000, 'the slow turn open');
+      w.send({ type: 'chat-input', text: 'queued behind it', msgId: 'dq-2' });
+      const q0 = await w.until(() => w.find('queue_changed', (r) => Array.isArray(r.items) && r.items.some((i) => i.msgId === 'dq-2')), 3000, 'the line queued');
+      const id0 = ((q0 && q0.items) || []).find((i) => i.msgId === 'dq-2')?.id || null;
+      try { w.child.kill('SIGTERM'); } catch { }
+      await w.until(() => w.exited, 12000, 'the wrapper ends after its CLI').catch(() => null);
+      await w.until(() => w.closed, 2000, 'its records whole').catch(() => null);
+      const dropped = w.find('queue_dropped', (r) => r.by === 'exit' && Array.isArray(r.items) && r.items.some((i) => i.msgId === 'dq-2'));
+      const item = dropped ? dropped.items.find((i) => i.msgId === 'dq-2') : null;
+      return { id0, dropped: !!dropped, sameId: !!item && !!id0 && item.id === id0, queuedRecs: w.all('queued_input').filter((r) => r.msg_id === 'dq-2').length, starts: w.all('prompt_start').length, exited: !!w.exited };
+    } finally { await w.stop(); }
+  };
   // r11870 C1 (U1's round): a CLI that EXITED BY ITSELF mid-turn whose last words still drain (a grandchild holds its stderr; the tail's
   // wait stretched to 2 s), and a SIGNAL INSIDE that tail: the tail still ends the wrapper — the turn ended, the last line said
   const wlogOf = (w) => { try { return fs.readFileSync(path.join(w.dir, 'agy-wrapper.log'), 'utf8'); } catch { return ''; } };
@@ -2305,7 +2332,10 @@ console.log('— ㉙ r11718 U2 (L1): once the wrapper ends, NOTHING is written t
       return { turn, queued };
     } finally { await w.stop(); }
   };
-  const [on, off, c1, c1off, c4, ao, aoRed] = await Promise.all([late(WRAPPER), late(NOGUARD), drained(WRAPPER), drained(NOTAIL), reinit(), atOnce(SLOWMETA), atOnce(SLOWMETA_RED)]);   // the wrappers side by side: the suite's time stays one end's
+  const [on, off, c1, c1off, c4, ao, aoRed, dq, dqRed] = await Promise.all([late(WRAPPER), late(NOGUARD), drained(WRAPPER), drained(NOTAIL), reinit(), atOnce(SLOWMETA), atOnce(SLOWMETA_RED), queuedAtEnd(WRAPPER), queuedAtEnd(NODRAIN)]);   // the wrappers side by side: the suite's time stays one end's
+  ok('㉙ r12010 F6 (4): a line queued behind a slow turn when the wrapper\'s own signal comes — the turn\'s end drains nothing into the closed input: the line stays as it was (one queued record, its own queue id), no second turn, and it comes back by «exit»',
+    dq.dropped && dq.sameId && dq.queuedRecs === 1 && dq.starts === 1 && dq.exited, dq);
+  ok('㉙ r12010 F6 (4) RED CONTROL (the DRAIN\'s guard removed, runPrompt\'s left): the end\'s drain takes the queued line out and queues it again — a second record, a new id', dqRed.exited && (dqRed.queuedRecs === 2 || !dqRed.sameId), dqRed);
   ok('㉙ a person\'s line typed AFTER the wrapper\'s own signal (its CLI\'s input closed, the CLI still ending) is never written there: it comes back — one queue_dropped by «exit» carrying its words, no turn opened (RED at 19e75d0bd: written into the closed input and lost)',
     on.dropped && on.exited && on.starts === 0, on);
   ok('㉙ RED CONTROL (the end guard removed): the same line is taken into a turn on a CLI whose input is closed — it never comes back (lost)', !off.dropped && off.exited, off);

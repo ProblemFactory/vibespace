@@ -733,6 +733,42 @@ await leg(119, async () => { // the older words
   const words = fs.readFileSync(path.join(REPO, 'src/lib/channel-words.js'), 'utf-8');
   ok(gateOf(/\{n\} wake\(s\) not sent \(not billed — they get it next turn\)/.test(words)) && !/refused by the spend guard/.test(words), 'the owner\'s echo no longer blames the spend guard for a pace\'s or a stopped target\'s refusal');
 });
+// r12010 F6 (3) (lane bl-accounts, B-4373 U2's follow): A PEER MESSAGE HELD WHILE A CONVERSATION IS MOVED IS NEVER LOST. The move's hold
+// (session._moveHold, src/server/conversation-move.js) gives a LIVE Antigravity conversation no frame (src/server/conversation-deliver.js
+// findRpcPeer) and the group's marker stays where it was (groups-engine wakeOnce marks only a landed wake): no retry fires at the lift —
+// the group's record keeps it, and once the hold is off the NEXT wake's report carries the held message ITSELF, once (never only the new
+// one), and the member's next turn does not hand it again. RED: a copy whose wake marks the report on a miss too (the held message lost)
+const movingHeld = async (GE) => {
+  const R = rig('moving-held', { peerOf: (cid) => (cid === B ? null : { name: cid, socketPath: '/dev/null' }), ...(GE ? { GE } : {}) });   // an Antigravity conversation has no CLI inbox (rung 1): its lane is the wrapper's frame
+  const frames = [];
+  fs.mkdirSync(path.join(R.dataDir, 'session-buffers'), { recursive: true });
+  fs.writeFileSync(path.join(R.dataDir, 'session-buffers', 'w-beta.json'), JSON.stringify({ pid: process.pid, startedAt: T0, mode: 'chat', backend: 'antigravity', sessionId: B, caps: { peerMessage: true } }));
+  const sB = { backendSessionId: B, name: 'beta', mode: 'chat', backend: 'antigravity', host: null, socketPath: path.join(R.dataDir, 'sockets', 'cw-w-beta'), pty: { write: (s) => frames.push(s) }, _isStreaming: false, _turnStateSeen: true };
+  R.sessions.set('w-beta', sB);
+  sB._moveHold = { to: 'agy-bbbbbbbbbbbb', at: T0 };
+  const g = await R.group('mv', A, [B]);
+  await R.at(1000); await R.say(g, A, '@beta HELD-WHILE-MOVING');
+  const whileHeld = frames.length;
+  delete sB._moveHold;
+  await R.at(70000); await R.say(g, A, '@beta AFTER-LIFT');
+  const texts = frames.map((f) => { try { return String(JSON.parse(f).text || ''); } catch { return String(f); } });
+  const rep = await R.turn(B);
+  R.close();
+  return { whileHeld, frames: frames.length, held: texts.join('\n').split('HELD-WHILE-MOVING').length - 1, after: texts.some((x) => x.includes('AFTER-LIFT')), again: /HELD-WHILE-MOVING/.test(String(rep.text || '')) };
+};
+await leg(120, async () => {
+  const BC = require(path.join(REPO, 'src/backend-caps.js'));
+  const o = await movingHeld(null);
+  ok(gateOf(BC.capsOf('antigravity').peerDelivery === 'rpc-queue') && o.whileHeld === 0 && o.frames === 1 && o.held === 1 && o.after && !o.again,
+    'r12010 F6 (3): a peer message sent while the conversation is MOVED takes no frame; once the hold is off the NEXT wake\'s frame carries the held message ITSELF, once, beside the new one — and the next turn does not hand it again (never lost, never twice)', o);
+  const Ms3 = mutantCopies('pwr-moving', REPO);
+  const gePath = 'src/server/groups-engine.js', geSrc = fs.readFileSync(path.join(REPO, gePath), 'utf-8');
+  const anchor = '(log.info || log.log || (() => {})).call(log, `[groups] wake of ${member.slice(0, 8)} in ${gid} (${why}) not delivered:';
+  if (!geSrc.includes(anchor)) throw new Error('control anchor moved: the wake\'s miss line');
+  const GEm = Ms3.load(gePath, editAnchor(geSrc, anchor, 'await markReported(gid, member, rep.upTo); ' + anchor, gePath), 'marked-on-miss');
+  const m = await movingHeld(GEm);
+  ok(m.whileHeld === 0 && m.held === 0, '(F6 3) CONTROL: a copy whose wake marks the report on a miss too — the held message never reaches the conversation (lost)', m);
+});
 
 console.log(`\n${pass} passed, ${fail} failed${unformedTail()}`);   // r10947: a landing NOT FORMED is counted here
 process.exit(fail ? 1 : 0);

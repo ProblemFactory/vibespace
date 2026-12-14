@@ -181,6 +181,17 @@ for (const [name, m, p, body] of WRITES) {
     gateOf(/fetch\(api \+ '\/api\/agent\/stop-check'/.test(wrapper)) && gateOf(/if \(!d \|\| !d\.block \|\| !d\.reason\) return;/.test(wrapper))
     && gateOf(/fetch\(api \+ '\/api\/agent\/stop-check'/.test(hook)) && gateOf(/if \(d && d\.block && d\.reason\)/.test(hook)) && verdictOf(/if \(input\.stop_hook_active\) return process\.exit\(0\);/.test(hook)));
 }
+{ // r12010 F3 (lane bl-accounts, B-4373 U2's follow): A CONVERSATION A MOVE's PRESS HOLDS IS NEVER NUDGED. The wrapper's own nudge opens a
+  // turn through no pty write, so neither the press's hold nor its stamp would see it (src/server/conversation-move.js); the route answers
+  // «do not nudge» while session._moveHold stands, before any verdict or charge. The hold off: the old rule again
+  fresh(X); X._machineInputAt = Date.now() - 10 * MIN; statusAge.set('codex:x1', Date.now() - 30 * MIN);
+  X._moveHold = { to: 'agy-bbbbbbbbbbbb', at: Date.now() };
+  const a0 = asked, r = await stop(X);
+  ok('r12010 F3: a stale board on a conversation a move\'s press holds (session._moveHold) ⇒ {block:false, why:\'moving\'}, the spend authorizer not asked (RED at 697dea69c: nudged — a billed turn the press then ends)', r.block === false && r.why === 'moving' && asked === a0, r);
+  delete X._moveHold;
+  const r2 = await stop(X);
+  ok('…the hold off: the same stale board is nudged again (the hold, not the board, answered «no»)', r2.block === true && !!r2.reason, r2);
+}
 server.close();
 
 // ── §3 THE CENSUS ──────────────────────────────────────────────────────────

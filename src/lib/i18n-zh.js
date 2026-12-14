@@ -18676,6 +18676,7 @@ export default {
   "It is answering now — move it when its turn has ended.": "它正在回答 — 等这一轮结束后再移动。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "Its program could not be proven ended, so it was neither moved nor started again. It stays on {from}; resume it there once it has ended.": "无法证明它的程序已经结束，所以它既没有被移动，也没有重新启动。它留在 {from}；等程序结束后在那里恢复它。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "It is stopped.": "它已停止。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "It still runs on {from}.": "它仍在 {from} 上运行。",   // r12010 F5 (lane bl-accounts): a move whose row could not be written back before its end
   "It is being moved to another account — this was not sent to it. Send it again once it runs there.": "它正在被移到另一个账号 — 这条没有发给它。等它在那里运行后再发一次。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "it is being moved to another account — it receives the message once it runs there": "它正在被移到另一个账号 — 等它在那里运行后会收到这条消息",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "Reply waiting — the sender is being moved to another account; it receives it once it runs there": "回复等待中 — 发送者正在被移到另一个账号；等它在那里运行后会收到",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation

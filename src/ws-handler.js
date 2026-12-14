@@ -564,7 +564,9 @@ function registerWsHandler(wss, ctx) {
     // B-318f (主开发 r8919 / r8920): ONE END A CONVERSATION. A kill that finds a local dtach conversation's end under way JOINS it: it waits
     // for that end's answer and is answered the same, under the id it sent. It signals nothing and starts no second end (the page sends a
     // press as two frames, and re-sends one across reconnects)
-    { const js = activeSessions.get(data.sessionId); if (js && js._ending) { let a = null; try { a = await js._ending; } catch { a = null; } try { reply({ type: 'killed', sessionId: requestedKillId, ...(a || { resolvedId: data.sessionId, ok: false, reason: 'not-found' }) }); } catch { } return; } }
+    // r12010 F4: AN END THAT MEETS A MOVE's PRESS (the conversation's doors held, session._moveHold) marks the press's hold — a person's Stop
+    // joining the press's end, or the press's end joining the Stop's: the press then starts nothing again (src/server/conversation-move.js)
+    { const js = activeSessions.get(data.sessionId); if (js && js._ending) { if (js._moveHold && typeof js._moveHold === 'object') js._moveHold.stopMet = true; let a = null; try { a = await js._ending; } catch { a = null; } try { reply({ type: 'killed', sessionId: requestedKillId, ...(a || { resolvedId: data.sessionId, ok: false, reason: 'not-found' }) }); } catch { } return; } }
     // B-0bd4 U1 (主开发 r6796): A DIAL CHAT's TERMINATE ASKS THE AGENT FIRST — the conversation stays LISTED until the agent answers.
     // An ANSWERED refusal (its record holds no birth; its birth not read now) tears nothing down: the conversation stays as it is,
     // said by name at every press, and a later Terminate asks again. No answer, a lost link, an unreachable machine: today's road

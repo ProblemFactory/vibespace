@@ -46,6 +46,8 @@ const WORDS = Object.freeze({
   answering: 'It is answering now — move it when its turn has ended.',   // r11718 U2 (L1): a turn, a queued prompt or a sub-agent still working — nothing signalled
   'live-not-proven': 'Its program could not be proven ended, so it was neither moved nor started again. It stays on {from}; resume it there once it has ended.',   // r11718 L3: NOT started (a second program is what this refuses)
   'stopped-now': 'It is stopped.',   // r11718 L3: a cut move of a conversation the press stopped says whether it runs
+  'still-runs': 'It still runs on {from}.',   // r12010 F5: a row that could not be written back BEFORE the end says the conversation still runs
+  'moved-not-started': 'It is on {name} now, but it did not start again — resume it there.',   // r12010 F4: moved while a person's Stop met the press — the page's own sentence (session-lifecycle), nothing started
   'side-file-unproven': 'Its last start left no record of its program, so it cannot be proven stopped.',
   'usage-read-running': 'A usage reading of {from} is running and did not end in time — try again in a minute.',
   'move-in-progress': 'A move of it is already in progress.',
@@ -418,8 +420,18 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   async function pressLive(k, CH, h, backend, conv, target, wid, S, cut, by) {
     // (1) THE BOUND IS A FACT THE HARNESS STATES (U1: its wrapper ends only after its CLI), and the conversation runs HERE: a chat window
     //     on this machine's own dtach, not ending, not held by another press — else today's refusal
+    // r12010 F4: THE PERSON's LATEST WORD STANDS. A person's Stop that met this press — under way at its first look, standing at the
+    // reading again (an end under way, or ended), or met at the end itself (the end road marks the hold, src/ws-handler.js: a Stop that
+    // joined the press's end, or the end the press joined) — is never told it runs or could not be ended: that end's own answer is
+    // waited for (it is bounded) and the list says where it stands. Nothing is started again by this press
+    const stopWords = async (P0, extra) => {
+      if (S._ending && typeof S._ending.then === 'function') { try { await S._ending; } catch { } }
+      return liveSessionOf(backend, conv) ? answerOf(false, 'live-not-proven', [{ key: WORDS['live-not-proven'], params: P0 }], extra)
+        : answerOf(false, 'stopped', [{ key: WORDS.stays, params: P0 }, { key: WORDS['stopped-now'], params: P0 }], extra);
+    };
+    if (S._ending || S._endState) return stopWords({ from: nameOf(S._accountId ? String(S._accountId) : MACHINE_LOGIN) }, { row: 'none', restartOn: null, live: true });
     const bound = Number(h.wrapperEndBoundMs);
-    if (!(bound > 0) || S.mode !== 'chat' || !S.socketPath || S._ending || S._endState || S._metaUnread || S._moveHold) return refuse('running');
+    if (!(bound > 0) || S.mode !== 'chat' || !S.socketPath || S._metaUnread || S._moveHold) return refuse('running');
     // (2) r11718 (b): its wrapper PROVES what this press stands on — a field missing (a wrapper started before these units) is «not
     //     proven»: today's words, and the stopped road works for it
     const side0 = await sideOf(wid);
@@ -444,16 +456,21 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     //     a press cut before its check leaves FINISH to run its own check first (r11423 R1)
     const begun = await CH.beginMove(backend, conv, { from, to: target, wrapper: ids0.wrapper, cli: ids0.cli });
     if (!begun.ok) return refuse(begun.code === 'move_in_progress' ? 'move-in-progress' : begun.code === 'not_durable' ? 'not-durable' : 'failed', P);
-    const notBack = () => { const b = backNot(CH, backend, conv); return answerOf(false, b.words === 'settled-meanwhile' ? 'settled-meanwhile' : 'unfinished', partsOf(b.words, { ...P, on: b.on ? nameOf(b.on) : '' }), { row: b.row, restartOn: null, live: true }); };
+    // r12010 F5: EVERY ANSWER SAYS WHERE IT STANDS — a row that could not be written back: after the end it is stopped; before it, it still runs
+    const notBack = (after) => { const b = backNot(CH, backend, conv); return answerOf(false, b.words === 'settled-meanwhile' ? 'settled-meanwhile' : 'unfinished', [...partsOf(b.words, { ...P, on: b.on ? nameOf(b.on) : '' }), { key: WORDS[after ? 'stopped-now' : 'still-runs'], params: P }], { row: b.row, restartOn: null, live: true }); };
     // before the end: the row back, nothing signalled — it still runs on {from}
-    const backBefore = async (code, why) => { delete S._moveHold; if (!(await CH.back(backend, conv, { said: `${code}: ${why}` }))) return notBack(); return refuse(code, P, { row: 'back', live: true }); };
-    // after the end, both proven gone and nothing moved: the row back, and the page's tail starts it again where it stands
-    const backAfter = async (code, parts, why) => { if (!(await CH.back(backend, conv, { said: `${code}: ${why}` }))) return notBack(); return answerOf(false, code, parts, { from, to: from, row: 'back', restartOn: from, live: true }); };
+    const backBefore = async (code, why) => { delete S._moveHold; if (!(await CH.back(backend, conv, { said: `${code}: ${why}` }))) return notBack(false); return refuse(code, P, { row: 'back', live: true }); };
     // (6) L1: THE DOORS HELD from the row on — a send, a steer, a control (src/ws-handler.js refusedMoving, src/server/user-input.js) refused
-    //     by name; a peer message and a wake held (src/server/conversation-deliver.js, cause 'moving'); taken off on every exit
+    //     by name; a peer message and a wake held (src/server/conversation-deliver.js, cause 'moving'); the wrapper's own nudge answered «no»
+    //     (src/agent-routes.js stop-check, r12010 F3); taken off on every exit. The hold is THIS press's record: the end road marks on it a
+    //     person's Stop that met the press (r12010 F4: `stopMet`)
     const holdAt = Date.now();
-    S._moveHold = { to: target, at: holdAt };
-    let ended = false, wrapperGone = false;
+    const hold = { to: target, at: holdAt };
+    S._moveHold = hold;
+    // after the end, both proven gone and nothing moved: the row back, and the page's tail starts it again where it stands — unless a person's
+    // Stop met the press (F4): then nothing is started, and it is said stopped
+    const backAfter = async (code, parts, why) => { if (!(await CH.back(backend, conv, { said: `${code}: ${why}` }))) return notBack(true); return answerOf(false, code, hold.stopMet ? [...parts, { key: WORDS['stopped-now'], params: P }] : parts, { from, to: from, row: 'back', restartOn: hold.stopMet ? null : from, live: true }); };
+    let ended = false, wrapperGone = false, cliGone = false;
     try {
       // (6b) 主开发 r11869 P2: A HAND-OVER JUST BEFORE THE HOLD — a line written into the wrapper's input that it has not published yet (it
       //      marks its turn or its queue and writes its side file at once, r11875; the hub's own turn mark waits for the turn's start
@@ -461,17 +478,24 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       //      inputSettleMs old — bounded, the doors are held so none comes after; a write AFTER the hold (a door not held) refuses by name
       const settle = Math.min(inputSettleMs, inputSettleMs - (Date.now() - (Number(S._inputAt) || 0)));
       if (settle > 0) await new Promise((r) => setTimeout(r, settle));
+      // (7) r12010 F2: THE TARGET's SECOND CHECK FIRST (R4: a stat bounded at 5 s on a slow mount) — NOTHING THAT CAN WAIT STANDS BETWEEN THE
+      //     LAST READING AND THE END'S FIRST ACT: after it, the stamp's check and the side file's read are the last awaits
+      { const cause = await targetCauseOf(backend, target, h); if (cause) return await backBefore(cause, 'the target changed before the move began'); }
       if (Number(S._inputAt) > holdAt) return await backBefore('answering', 'a line reached it after its doors were held');
-      // (7) L1: THE READING AGAIN before anything is signalled — a turn that began between the two, a CLI restarted, a side file gone or
-      //     unproven, the session ended or replaced, the target changed (R4): the row back, refused by name, nothing signalled
+      // (8) L1: THE READING AGAIN before anything is signalled — a turn that began between the two, a CLI restarted, a side file gone or
+      //     unproven, the session replaced: the row back, refused by name, nothing signalled. A person's Stop standing here (an end under
+      //     way, or ended — its session gone from the list) is said as the Stop's (F4), never «running»
       const side1 = await sideOf(wid);
-      const ids1 = liveIdsOf(side1);
+      // ── from here to the end's first act NO AWAIT: the marks the hub itself holds (its turn, a continue of its own, the last write's
+      //    stamp, an end begun, the session in the list) are read once more in the tick the end begins ──
       const still = liveSessionOf(backend, conv);
-      if (!still || still[1] !== S || S._ending || S._endState) return await backBefore('running', 'it ended or changed before the move began');
+      if (hold.stopMet || S._ending || S._endState || !still) { delete S._moveHold; const r0 = await stopWords(P, { from, to: from, row: 'back', restartOn: null, live: true }); if (!(await CH.back(backend, conv, { said: 'a person\'s Stop met the press before its end' }))) return notBack(r0.code === 'stopped'); return r0; }
+      if (still[1] !== S) return await backBefore('running', 'it was replaced before the move began');
+      const ids1 = liveIdsOf(side1);
       if (!ids1 || !sameIds(ids0, ids1)) return await backBefore('running', 'its program changed before the move began');
       if (turnOf(S, side1)) return await backBefore('answering', 'a turn began before the move began');
-      { const cause = await targetCauseOf(backend, target, h); if (cause) return await backBefore(cause, 'the target changed before the move began'); }
-      // (8) r11718 (a): THE PERSON's OWN END — the seam every Terminate takes, the wrapper's files KEPT for this judge (keepFiles). Its
+      if (Number(S._inputAt) > holdAt) return await backBefore('answering', 'a line reached it after its doors were held');
+      // (9) r11718 (a): THE PERSON's OWN END — the seam every Terminate takes, the wrapper's files KEPT for this judge (keepFiles). Its
       //     wrapper's own bound holds there (the harness's wrapperEndBoundMs, U1): no harder signal before it has passed
       ended = true;
       const endBegan = Date.now();   // r11869 P1: this press's end begins NOW — a CLI's end the kept file records before it is another CLI's
@@ -480,20 +504,26 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       catch (e) { log.warn(`[conversation-move] ${backend}:${conv}: its end threw (${(e && e.message) || e}) — not proven gone`); }
       const e = [...heard].reverse().find((m) => m && m.type === 'killed') || null;
       wrapperGone = !!(e && e.ok === true);
-      // (9) BOTH PROVEN GONE BY IDENTITY: the end proved every process it named gone (the holder, the dtach master, the wrapper), AND the
+      // (10) BOTH PROVEN GONE BY IDENTITY: the end proved every process it named gone (the holder, the dtach master, the wrapper), AND the
       //     KEPT side file says the wrapper saw ITS CLI end — cliEnd names the child the file names, AND (主开发 r11869 P1: an identity is a
       //     number AND a start; cliEnd carries no start, and an OLDER CLI of the same wrapper leaves one too) its own moment is not before
       //     THIS press's end began: a wrapper ended hard before it wrote this CLI's end leaves the older record, which proves nothing.
       //     Else NOT started: the row back, it stays on {from}, and the words say what to do (L3)
       const kept = wrapperGone ? await sideOf(wid) : null;
       const keptIds = kept ? idsOfSide(kept) : { unproven: true };
-      const cliGone = !!kept && !keptIds.unproven && !!keptIds.cli && !!kept.cliEnd && kept.cliEnd.pid === keptIds.cli.pid && Number.isFinite(kept.cliEnd.at) && kept.cliEnd.at >= endBegan;
+      cliGone = !!kept && !keptIds.unproven && !!keptIds.cli && !!kept.cliEnd && kept.cliEnd.pid === keptIds.cli.pid && Number.isFinite(kept.cliEnd.at) && kept.cliEnd.at >= endBegan;
       if (!wrapperGone || !cliGone) {
-        log.warn(`[conversation-move] ${backend}:${conv}: its program could not be proven ended (${!wrapperGone ? (e ? 'its end did not prove its processes gone' : 'its end gave no answer') : 'its side file names no end of THIS CLI since the end began'}) — not moved, not started again`);
-        if (!(await CH.back(backend, conv, { said: 'its program could not be proven ended' }))) return notBack();
+        // r12010 F4: THE END THIS PRESS JOINED WAS A PERSON's STOP (a press's own end always keeps the files; that end, with no keepFiles,
+        // removed them once it proved its processes gone): stopped by that end — said so, never «could not be proven ended»; nothing started
+        if (wrapperGone && hold.stopMet && kept === undefined) {
+          if (!(await CH.back(backend, conv, { said: 'a person\'s Stop ended it during the press' }))) return notBack(true);
+          return answerOf(false, 'stopped', [{ key: WORDS.stays, params: P }, { key: WORDS['stopped-now'], params: P }], { from, to: from, row: 'back', restartOn: null, live: true });
+        }
+        log.warn(`[conversation-move] ${backend}:${conv}: its program could not be proven ended (${!wrapperGone ? (e ? 'its end did not prove its processes gone' : 'its end gave no answer') : 'its side file names no end of THIS CLI since the end began'}) — not moved, not started again${wrapperGone ? '; its side file is KEPT (the only record that names its CLI)' : ''}`);
+        if (!(await CH.back(backend, conv, { said: 'its program could not be proven ended' }))) return notBack(true);
         return answerOf(false, 'live-not-proven', [{ key: WORDS['live-not-proven'], params: P }], { from, to: from, row: 'back', restartOn: null, live: true });
       }
-      // (10) THE CHECK, then (11) THE MOVE, as for a stopped one — on the identities the KEPT side file names (the child's gate waits on them)
+      // (11) THE CHECK, then (12) THE MOVE, as for a stopped one — on the identities the KEPT side file names (the child's gate waits on them)
       const a = argsOf(backend, conv, from, target, keptIds, carried);
       if (!a) { const c = from === MACHINE_LOGIN || target === MACHINE_LOGIN ? 'home-unknown' : 'target-unknown'; return await backAfter(c, partsOf('code', P, c), 'an account of the move is gone'); }
       const r0 = await child('CHECK', a); const o0 = outcomeOf('CHECK', r0);
@@ -509,22 +539,34 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       if (landed) log.log(`[conversation-move] ${backend}:${conv}: moved ${from} → ${target} (it ran here; the page starts it there)`);
       else if (done.row === 'moving') log.warn(`[conversation-move] ${backend}:${conv}: the move ${from} → ${target} of a conversation it stopped is not finished (${r ? `${r.code}: ${r.said}` : 'no answer'}) — it stays «moving», stopped; the next press settles it`);
       // L3: WHICH ACCOUNT, AND WHETHER IT RUNS — landed: started on {to} by the page's tail; back: started again on {from}; a row another
-      // writer settled meanwhile: started where it now stands; a cut row: NOT started (no create starts it while the row moves), said
-      const restartOn = landed ? target : done.row === 'back' ? from : done.words === 'settled-meanwhile' && done.row === 'held' && done.on ? String(done.on) : null;
-      const parts = partsOf(done.words, { ...P, on: done.on ? nameOf(done.on) : '' }, wordsOf(r, from, target));
-      if (!restartOn) parts.push({ key: WORDS['stopped-now'], params: P });
+      // writer settled meanwhile: started where it now stands; a cut row: NOT started (no create starts it while the row moves), said.
+      // r12010 F4: a person's Stop that met the press (it joined the press's end): NOTHING is started — moved: «It is on {to} now, but it did
+      // not start again — resume it there.»; not moved: where it stays, and «It is stopped.»
+      const restartOn = hold.stopMet ? null : landed ? target : done.row === 'back' ? from : done.words === 'settled-meanwhile' && done.row === 'held' && done.on ? String(done.on) : null;
+      const parts = landed && hold.stopMet ? [{ key: WORDS['moved-not-started'], params: { name: P.to } }] : partsOf(done.words, { ...P, on: done.on ? nameOf(done.on) : '' }, wordsOf(r, from, target));
+      if (!restartOn && !(landed && hold.stopMet)) parts.push({ key: WORDS['stopped-now'], params: P });
       return answerOf(landed, landed ? 'moved' : done.words === 'settled-meanwhile' ? 'settled-meanwhile' : done.row === 'moving' ? 'unfinished' : (r && r.code) || 'failed', parts, { from, to: landed ? target : from, row: done.row, restartOn, live: true });
     } catch (err) {
       // a throw before the end leaves the conversation RUNNING: its row goes back (best effort) so no create is refused for a row no move holds
-      if (!ended) { try { await CH.back(backend, conv, { said: `the press broke before its end (${(err && err.message) || err})` }); } catch { } }
-      throw err;
+      if (!ended) { try { await CH.back(backend, conv, { said: `the press broke before its end (${(err && err.message) || err})` }); } catch { } throw err; }
+      // r12010 F5: A THROW AFTER THE END — the conversation is stopped and nothing starts it. The answer is the row's own sentence as it now
+      // stands with its code (the page says it in its language) and «It is stopped.» — never the raw message (the journal keeps it)
+      log.warn(`[conversation-move] ${backend}:${conv}: the press broke after its end (${(err && err.message) || err}) — not started; answered by its row as it stands`);
+      let now = null; try { now = CH.rowOf(backend, conv); } catch { now = null; }
+      const stopped = { key: WORDS['stopped-now'], params: P };
+      if (now && now.state === 'held' && now.holder === target) return answerOf(true, 'moved', [{ key: WORDS['moved-not-started'], params: { name: P.to } }], { from, to: target, row: 'held', restartOn: null, live: true });
+      if (now && now.state === 'held') return answerOf(false, 'stopped', [{ key: WORDS.stays, params: { ...P, from: nameOf(now.holder || from) } }, stopped], { from, to: from, row: 'back', restartOn: null, live: true });
+      return answerOf(false, 'unfinished', [{ key: WORDS.unfinished, params: P }, stopped], { from, to: from, row: 'moving', restartOn: null, live: true });
     } finally {
       delete S._moveHold;
-      // (12) r11718 (a): THE KEPT FILES go through THE ONE REMOVER (src/server/wrapper-files.js) on EVERY exit after the end — moved, refused,
+      // (13) r11718 (a): THE KEPT FILES go through THE ONE REMOVER (src/server/wrapper-files.js) on every exit after the end — moved, refused,
       //      thrown — once the end proved their one writer (the wrapper) gone. An end NOT proven gone keeps them for its own later look
       //      (B-318f: no file removed under a writer that may live), which removes them through the same remover; after a hub stop in the
-      //      middle, the boot's age sweep (sweepAgedWrapperFiles)
-      if (ended && wrapperGone) { try { removeFiles(wid); } catch (e) { log.warn(`[conversation-move] ${backend}:${conv}: its kept files could not be removed (${(e && e.message) || e}) — the age sweep takes them`); } }
+      //      middle, the boot's age sweep (sweepAgedWrapperFiles). r12010 F1: THE JUDGE NEVER REMOVES THE ONLY RECORD OF A PROGRAM IT COULD
+      //      NOT PROVE ENDED — the wrapper gone but its CLI NOT proven gone (the wrapper ended hard while its CLI ignored the polite signal),
+      //      the side file is that CLI's only record: KEPT, so a later press on the stopped conversation reads it and its gate waits on that
+      //      CLI by number and start (src/server/conversation-move.js idsOf → the child's gate); the age sweep takes it in the end
+      if (ended && wrapperGone && cliGone) { try { removeFiles(wid); } catch (e) { log.warn(`[conversation-move] ${backend}:${conv}: its kept files could not be removed (${(e && e.message) || e}) — the age sweep takes them`); } }
     }
   }
 

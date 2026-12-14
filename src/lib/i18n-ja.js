@@ -18675,6 +18675,7 @@ export default {
   "It is answering now — move it when its turn has ended.": "応答中です — このターンが終わってから移動してください。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "Its program could not be proven ended, so it was neither moved nor started again. It stays on {from}; resume it there once it has ended.": "プログラムの終了を証明できなかったため、移動も再起動もしていません。{from} のままです。プログラムが終了したら、そこで再開してください。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "It is stopped.": "停止しています。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "It still runs on {from}.": "{from} で動作したままです。",   // r12010 F5 (lane bl-accounts): a move whose row could not be written back before its end
   "It is being moved to another account — this was not sent to it. Send it again once it runs there.": "別のアカウントへ移動中です — これは送られていません。移動先で動き始めたら、もう一度送ってください。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "it is being moved to another account — it receives the message once it runs there": "別のアカウントへ移動中です — 移動先で動き始めるとメッセージを受け取ります",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "Reply waiting — the sender is being moved to another account; it receives it once it runs there": "返信待ち — 送信者は別のアカウントへ移動中です。移動先で動き始めると受け取ります",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
