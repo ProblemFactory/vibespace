@@ -30,14 +30,13 @@ async function procFactsDefault() {
 }
 
 function create({
-  dataDir, getUserTodos = () => null, sessions = () => [], weightOf = () => 0, barOf = () => undefined, releaseState = () => null, version = null,   // barOf (r12372 M-A): the release's own bar for one conversation
-  freeOf = null, writer = () => require('../store-writer.js').storeWriter(), log = console, now = () => Date.now(), readText = (f) => fsp.readFile(f, 'utf8'),
+  dataDir, getUserTodos = () => null, sessions = () => [], weightOf = () => 0, releaseState = () => null, version = null,
+  writer = () => require('../store-writer.js').storeWriter(), log = console, now = () => Date.now(), readText = (f) => fsp.readFile(f, 'utf8'),
   procFacts = procFactsDefault, throwaway = !!process.env.VIBESPACE_SKIP_AGENT_HOOKS,
   fileHeapItem = HM.FILE_HEAP_ITEM, fileEndItem = HM.FILE_END_ITEM, schedule = (fn) => setImmediate(fn),
 } = {}) {
   const file = path.join(String(dataDir || '.'), MARK_FILE);
   let ep = null, itemId = null, doc = null, landed = null, booted = false, bootP = null, pending = null, ended = false;
-  let lastItemAt = null, markOwed = false;   // markOwed: a heap item's time rides this reading's ONE mark write   // r12372 S3: the last heap item filed (this run's, or the previous run's mark's) — at most ONE in HEAP_ITEM_SPAN_MS
   const say = (lvl, line) => { try { (log[lvl] || log.log).call(log, line); } catch { } };
   const todos = () => { try { return getUserTodos(); } catch { return null; } };
 
@@ -61,14 +60,10 @@ function create({
   }
   const stillOpen = (id) => { const t = todos(); try { const it = t && id ? t.get(id) : null; return !!(it && it.status === 'open' && !it.clearedAt); } catch { return false; } };
 
-  /** r12372 M-A: the conversations WITH the release's own bar, the act TRUE for the ones it names (the names follow the act), and the time
-   *  it was read (S2) — asked at an episode's open and once at nine tenths, never each minute */
-  function heapWords(main, urgent, at) {
-    let all = []; try { all = HM.weighed(sessions(), weightOf, barOf, freeOf); } catch { all = []; }
+  function heapWords(main, urgent) {
+    let heavy = []; try { heavy = HM.heaviest(sessions(), weightOf); } catch { heavy = []; }
     let rel = null; try { rel = releaseState(); } catch { rel = null; }
-    const act = HM.actOf(rel, all);
-    const heavy = all.slice(0, HM.HEAVY_N).map(({ id, name, chars }) => ({ id, name, chars }));   // the journal's: ids and counts, the heaviest of all
-    return { heavy, act, item: HM.heapItem({ used: main.heapUsed, limit: main.heapLimit, heavy: HM.namedFor(act, all), act, urgent, readAt: at }) };
+    return { heavy, item: HM.heapItem({ used: main.heapUsed, limit: main.heapLimit, heavy, act: HM.actOf(rel), urgent }) };
   }
 
   /** one census reading (the sampler's main isolate figures) */
@@ -78,18 +73,12 @@ function create({
     const r = HM.episodeStep(ep, { used: main.heapUsed, limit: main.heapLimit, at });
     ep = r.state;
     if (r.open) {
-      const { heavy, item } = heapWords(main, !!ep.urgentSaid, at);   // opened already at or past URGENT_FRAC: the close-to-its-bound words at once
-      // r12372 S3: at most ONE heap item in HEAP_ITEM_SPAN_MS (a heap hovering between the marks opens an episode about every half hour) — an
-      // episode inside that span says its journal line only
-      const spanned = lastItemAt != null && at - lastItemAt < HM.HEAP_ITEM_SPAN_MS && !ep.urgentSaid;   // r12379 (2): an episode that opens at nine tenths already files, span or not
-      itemId = fileHeapItem && !spanned ? file_(HM.ITEM_KEY, item, `${HM.ITEM_KEY}:${ep.episode}`) : null;
-      if (itemId) { lastItemAt = at; if (doc) { doc.heapItemAt = at; markOwed = true; } }
-      say('warn', HM.heapLine({ episode: ep.episode, used: main.heapUsed, limit: main.heapLimit, heavy, filed: !fileHeapItem ? 'not filed (switched off)' : spanned ? 'not filed (one item in six hours: the last at ' + HM.timeOf(lastItemAt) + ')' : itemId ? 'filed' : 'NOT filed' }));
+      const { heavy, item } = heapWords(main, !!ep.urgentSaid);   // opened already at or past URGENT_FRAC: the close-to-its-bound words at once
+      itemId = fileHeapItem ? file_(HM.ITEM_KEY, item, `${HM.ITEM_KEY}:${ep.episode}`) : null;
+      say('warn', HM.heapLine({ episode: ep.episode, used: main.heapUsed, limit: main.heapLimit, heavy, filed: fileHeapItem ? (itemId ? 'filed' : 'NOT filed') : 'not filed (switched off)' }));
     } else if (r.urgent) {
       // the ONE edit in place: only while the person has not cleared or resolved it (a re-file would reopen a resolved item)
-      if (fileHeapItem && itemId && stillOpen(itemId)) { const { item } = heapWords(main, true, at); file_(HM.ITEM_KEY, item, `${HM.ITEM_KEY}:${ep.episode}`); }
-      // r12379 (2): THE SPAN NEVER SILENCES NINE TENTHS — an episode whose first mark the span held files its item ONCE here (the urgent words)
-      else if (fileHeapItem && !itemId) { const { heavy, item } = heapWords(main, true, at); itemId = file_(HM.ITEM_KEY, item, `${HM.ITEM_KEY}:${ep.episode}`); if (itemId) { lastItemAt = at; if (doc) { doc.heapItemAt = at; markOwed = true; } } say('warn', HM.heapLine({ episode: ep.episode, used: main.heapUsed, limit: main.heapLimit, heavy, filed: itemId ? 'filed at nine tenths (the six-hour span holds only the first mark)' : 'NOT filed' })); }
+      if (fileHeapItem && itemId && stillOpen(itemId)) { const { item } = heapWords(main, true); file_(HM.ITEM_KEY, item, `${HM.ITEM_KEY}:${ep.episode}`); }
     } else if (r.close) {
       const t = todos();
       if (t && itemId && stillOpen(itemId)) { try { t.setStatus(itemId, 'done', 'agent'); } catch { } }
@@ -99,8 +88,7 @@ function create({
     // THE MARK's reading (r12252 (4))
     const reading = { at, heapUsed: Number(main.heapUsed) || 0, heapLimit: Number(main.heapLimit) || 0, rss: Number(main.rss) || null };
     if (!booted) { pending = reading; return r; }
-    if (!ended && (markOwed || HM.worthWriting(landed, reading, at))) {
-      markOwed = false;
+    if (!ended && HM.worthWriting(landed, reading, at)) {
       let ids = []; try { ids = HM.heaviest(sessions(), weightOf).map((h) => ({ id: h.id, chars: h.chars })); } catch { ids = []; }
       doc.last = { ...reading, heaviest: ids };
       write();
@@ -109,12 +97,10 @@ function create({
   }
 
   async function bootRun() {
-    let prev = null, self = null, v = null;
-    try {   // r12372 S5: whatever this start's own step meets, THIS run's mark is written (finally, below) — a failed step never says the previous end again at every start
+    let prev = null;
     try { prev = JSON.parse(await readText(file)); } catch { prev = null; }   // none, unreadable or not JSON: no mark stands
-    self = await procFacts();
-    if (prev && Number(prev.heapItemAt) > 0) lastItemAt = Number(prev.heapItemAt);   // r12372 S3: the six-hour span crosses a restart
-    v = HM.endVerdict(prev, self);
+    const self = await procFacts();
+    const v = HM.endVerdict(prev, self);
     if (v) {
       const names = (() => {
         if (!v.near || !v.last || !Array.isArray(v.last.heaviest)) return '';
@@ -131,14 +117,10 @@ function create({
     if (t && typeof t.idsWhere === 'function') {
       try { for (const id of t.idsWhere((i) => i.sessionKey === HM.ITEM_KEY && i.status === 'open' && i.id !== itemId)) t.setStatus(id, 'done', 'agent'); } catch { }
     }
-    } finally {
-      if (!self) self = { pid: process.pid, starttime: null, bootId: null };
-      doc = HM.startDoc({ runId: crypto.randomBytes(6).toString('hex'), pid: self.pid, starttime: self.starttime, bootId: self.bootId, startedAt: now(), version });
-      if (lastItemAt != null) doc.heapItemAt = lastItemAt;
-      if (pending) { doc.last = { ...pending, heaviest: [] }; pending = null; }
-      booted = true;
-      write();
-    }
+    doc = HM.startDoc({ runId: crypto.randomBytes(6).toString('hex'), pid: self.pid, starttime: self.starttime, bootId: self.bootId, startedAt: now(), version });
+    if (pending) { doc.last = { ...pending, heaviest: [] }; pending = null; }
+    booted = true;
+    write();
     return v;
   }
   /** at the listen: off its turn, never awaited by a boot step */

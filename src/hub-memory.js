@@ -36,7 +36,6 @@ const CLOSE_SAMPLES = 2;
 const GAP_MS = 30 * 60 * 1000;
 const HEAVY_N = 3;
 const MOVE_FRAC = 0.1;      // r12252 (4): the mark's reading is written again only when it moved by a tenth of the bound…
-const HEAP_ITEM_SPAN_MS = 6 * 60 * 60 * 1000;   // 主开发 r12372 S3: at most ONE heap item in six hours (an episode inside says its journal line only)
 const FLOOR_WRITE_MS = 60 * 60 * 1000;   // …or crossed a band, or an hour passed since the last landed write (the last word's bound)
 const NAMES_MAX = 400;
 
@@ -82,47 +81,20 @@ function heaviest(entries, weightOf, n = HEAVY_N) {
   return out.sort((a, b) => b.chars - a.chars).slice(0, n);
 }
 
-/** 主开发 r12372 M-A: the conversations WITH their release bar — `barOf(s)` is the release's own (src/shown-clock.js letGoBar through
- *  src/server/history-release.js barOf): null = it may be let go now; 'shown' / 'attaching' / 'recent' / 'old-page' = only a page holds it;
- *  anything else ('harness': its agent keeps no ring to reload from, 'running', 'asking', 'unreadable', 'rebuild', …) a window cannot change.
- *  → [{ id, name, chars, bar }] with a weight, heaviest first (asked at an episode's open and once at nine tenths — never each minute) */
-function weighed(entries, weightOf, barOf = () => undefined, freeOf = null) {   // freeOf (r12379 (1)): held by nothing but a page — the same judge with the page set aside
-  const out = [];
-  for (const [id, s] of entries || []) {
-    let chars = 0; try { chars = Number(weightOf(s)) || 0; } catch { chars = 0; }
-    if (chars <= 0) continue;
-    let bar; try { bar = barOf(s); } catch { bar = undefined; }
-    let free = false; try { free = typeof freeOf === 'function' ? !!freeOf(s) : false; } catch { free = false; }
-    out.push({ id: String(id), name: String((s && (s.name || s.webuiName)) || id), chars, bar: bar === undefined ? 'unknown' : bar, free });
-  }
-  return out.sort((a, b) => b.chars - a.chars);
+/** THE ACT that frees the weight, by the release road's state ({on, budget, resident}) → 'close' | 'end' | 'setting' */
+function actOf(release) {
+  if (!release || !release.on) return 'setting';
+  return Number(release.resident) > Number(release.budget) ? 'close' : 'end';
 }
-/** THE ACT that frees the weight — TRUE for the conversations it names (主开发 r12252 (1), r12372 M-A). By the release road's state
- *  ({ on, budget, resident, envHeld }) and the conversations' bars (weighed):
- *   · the release OFF: 'service' when the service's own environment holds it (the Settings switch changes nothing), else 'setting';
- *   · within the budget: 'end' (closing a window frees nothing now);
- *   · over the budget: the release has let go of all it may, so what stands over is HELD — 'close' only when the weight a page alone
- *     holds covers what stands over; else 'held' (ending a conversation is the act true for every harness). */
-function actOf(release, convs = null) {
-  if (!release || !release.on) return release && release.envHeld ? 'service' : 'setting';
-  const over = Number(release.resident) - Number(release.budget);
-  if (!(over > 0)) return 'end';
-  const closable = (Array.isArray(convs) ? convs : []).filter((c) => c.free === true).reduce((a, c) => a + (Number(c.chars) || 0), 0);   // r12379 (1): only what NOTHING BUT A PAGE holds (a shown conversation that runs or asks is no such one)
-  return closable >= over ? 'close' : 'held';
-}
-/** the names FOLLOW the act: «close» names the heaviest a page alone holds; every other act the heaviest of all */
-function namedFor(act, convs, n = HEAVY_N) { return (Array.isArray(convs) ? convs : []).filter((c) => act !== 'close' || c.free === true).slice(0, n); }
 const ACT_WORDS = {
   close: i18nKey('Close the windows of conversations you are not using: ten minutes after no page shows one, VibeSpace lets its history go from memory, and loads it again when you open it.'),
   end: i18nKey('The chat histories in memory are within their budget, so closing a window frees nothing now; ending a conversation you are done with lets its history go.'),
-  held: i18nKey('The histories that weigh most are kept for reasons closing a window does not change (their agent keeps nothing VibeSpace can load them again from, or they are working or waiting for an answer); ending a conversation you are done with lets its history go.'),
   setting: i18nKey('«Let go of chat histories off screen» is off in Settings; turned on, a window off screen for ten minutes lets its history go from memory.'),
-  service: i18nKey('The service\'s own environment keeps the release of chat histories off, so the Settings switch changes nothing and closing a window frees nothing; ending a conversation you are done with lets its history go.'),
 };
 const namesOf = (heavy) => (heavy || []).map((h) => h.name).join(', ').slice(0, NAMES_MAX);
 
 /** (a) the item → { text, detail, i18n } — names only, no count of characters */
-function heapItem({ used, limit, heavy = [], act = 'end', urgent = false, readAt = null } = {}) {   // `readAt` (r12372 S2): when the act was read — said, never refreshed
+function heapItem({ used, limit, heavy = [], act = 'end', urgent = false } = {}) {
   const P = pctOf(used, limit), U = gb(used), L = gb(limit);
   const head = urgent
     ? { text: `VibeSpace's own memory is close to its bound: ${P}% (${U} of ${L} GB)`, key: i18nKey("VibeSpace's own memory is close to its bound: {pct}% ({used} of {limit} GB)") }
@@ -135,7 +107,6 @@ function heapItem({ used, limit, heavy = [], act = 'end', urgent = false, readAt
   if (names) add(i18nKey('The conversations whose loaded histories weigh most: {names}.'), `The conversations whose loaded histories weigh most: ${names}.`, { names });
   const aw = ACT_WORDS[act] || ACT_WORDS.end;
   add(aw, aw);
-  if (readAt != null) add(i18nKey('The memory and the act above were read at {time}; this item is not redrawn as they move.'), `The memory and the act above were read at ${timeOf(readAt)}; this item is not redrawn as they move.`, { time: timeOf(readAt) });   // r12372 S2
   add(i18nKey('The System window shows the figure live. This item resolves itself when the memory falls below 70%.'), 'The System window shows the figure live. This item resolves itself when the memory falls below 70%.');
   return { text: head.text, detail: lines.join('\n'), i18n: { text: { key: head.key, params }, detail: rows } };
 }
@@ -175,7 +146,7 @@ function endItem(v, names = '') {
   const head = v.kind === 'crash'
     ? { text: `VibeSpace stopped on an error of its own (${t})`, key: i18nKey('VibeSpace stopped on an error of its own ({time})') }
     : v.kind === 'machine'
-      ? { text: `VibeSpace started on a machine that has restarted, or on another one (VibeSpace's last kept word: ${t})`, key: i18nKey("VibeSpace started on a machine that has restarted, or on another one (VibeSpace's last kept word: {time})") }   // r12372 S4: another boot id is a restart OR another machine (a data folder moved, a pod on another node)
+      ? { text: `The machine VibeSpace runs on restarted (VibeSpace's last kept word: ${t})`, key: i18nKey("The machine VibeSpace runs on restarted (VibeSpace's last kept word: {time})") }
       : { text: `VibeSpace did not stop cleanly (its last kept word: ${t})`, key: i18nKey('VibeSpace did not stop cleanly (its last kept word: {time})') };
   const lines = [], rows = [];
   const add = (key, text, p) => { lines.push(text); rows.push(p ? { key, params: p } : { key }); };
@@ -196,7 +167,7 @@ const closeLine = ({ episode, used, limit }) => `[memory] the hub's heap is back
 const endLine = (v, filed) => `[memory] the previous run ${v.runId} ended ${v.kind === 'crash' ? 'on an error of its own' : v.kind === 'machine' ? 'with the machine restarted' : 'without a clean stop'} (${v.last ? `last kept reading ${pctOf(v.last.heapUsed, v.last.heapLimit)}% at ${timeOf(v.last.at)}` : 'no reading kept'}) — For-you item ${filed}`;
 
 module.exports = {
-  FILE_HEAP_ITEM, FILE_END_ITEM, ON_FRAC, OFF_FRAC, URGENT_FRAC, OPEN_SAMPLES, CLOSE_SAMPLES, GAP_MS, HEAVY_N, MOVE_FRAC, FLOOR_WRITE_MS, HEAP_ITEM_SPAN_MS,
-  ITEM_KEY, END_KEY, ACT_WORDS, episodeStep, heaviest, weighed, namedFor, actOf, heapItem, startDoc, bandOf, worthWriting, endVerdict, endItem,
+  FILE_HEAP_ITEM, FILE_END_ITEM, ON_FRAC, OFF_FRAC, URGENT_FRAC, OPEN_SAMPLES, CLOSE_SAMPLES, GAP_MS, HEAVY_N, MOVE_FRAC, FLOOR_WRITE_MS,
+  ITEM_KEY, END_KEY, ACT_WORDS, episodeStep, heaviest, actOf, heapItem, startDoc, bandOf, worthWriting, endVerdict, endItem,
   heapLine, closeLine, endLine, timeOf,
 };
