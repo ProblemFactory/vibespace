@@ -99,8 +99,8 @@ const E = build(SLICE);
 const v1 = E.noteMemberServeFailure(U, { message: PROD }, { source: 'a turn of fixture' });
 const r1 = am2.serveStateOf(U);
 ck('a lapse answer opens an EPISODE: the record is persisted (state lapsed, since = lastFail) with the numbers it held at the failure (fp)', v1?.kind === 'lapsed' && v1.episode === true && r1?.state === 'lapsed' && r1.since === r1.lastFail && r1.fp === PA.readingFingerprint(NUM));
-ck('…said ONCE: one journal line + one For-you item (origin pool, notice, the member\'s name), its id kept on the record',
-  E.lines.filter((l) => /\[pool\] serve: Account A .* subscription inactive/.test(l)).length === 1 && E.todos.length === 1 && E.todos[0].origin === 'pool' && E.todos[0].kind === 'notice' && E.todos[0].i18n?.text?.params?.account === 'Account A' && r1.todoId === E.todos[0].id);
+ck('…said ONCE: one journal line (the member by its id, B-ae8c) + one For-you item (origin pool, notice, the member\'s name), its id kept on the record',
+  E.lines.filter((l) => l.includes(`[pool] serve: ${U} — subscription inactive`) && !l.includes('Account A')).length === 1 && E.todos.length === 1 && E.todos[0].origin === 'pool' && E.todos[0].kind === 'notice' && E.todos[0].i18n?.text?.params?.account === 'Account A' && r1.todoId === E.todos[0].id);
 ck('…and SAYS WHAT IS TRUE under the default usage-refresh setting (manual: nothing asks it by itself — "after renewing, press Re-check")',
   gateOf(/^Account A's subscription is no longer active \(since .+\): the pool skips it until it answers again — after renewing, press Re-check on its row in Manage Agents$/.test(E.todos[0].text)) && gateOf(/Nothing asks it by itself/.test(E.todos[0].detail)) && !/by itself once|hourly/.test(E.todos[0].text));
 const lastFail1 = r1.lastFail;

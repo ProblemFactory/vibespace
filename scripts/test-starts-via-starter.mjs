@@ -1080,7 +1080,7 @@ WD.section('⑫');
       [{ started: false, code: null, error: 'ENOENT' }, 'not started (ENOENT)'], [{ started: true, overflow: true, code: null }, `the table passed ${64 * 1024 * 1024} bytes`], [{ started: true, code: 0, stdout: 'not a table' }, 'Unexpected token']]) {
       answer = (cmd, args, o) => (cmd === nodeName ? a : prev11(cmd, args, o));
       const g2 = await hold(MHW);
-      ok(g2.lines.some((l) => l.startsWith(`[mount-health] who presses ${mpWords}: not read — `) && l.includes(word)) && g2.lines.some((l) => l.includes('who presses it not read'))
+      ok(g2.lines.some((l) => l.startsWith(`[mount-health] who presses ${mpWords}: not read — `) && l.includes(word)) && g2.lines.some((l) => l.includes('the process groups pressing it not read'))
         && g2.detail.includes(UNREAD) && !g2.detail.includes(NONE) && g2.rows.includes(JSON.stringify(UNREAD)),
         `a table not read is SAID — the journal «not read — ${word}», the item «${UNREAD}» (its words a key of the dictionaries), never «${NONE}»`, g2);
     }

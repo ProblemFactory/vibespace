@@ -361,7 +361,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const first = v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet' }));
       const second = v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet' }));
       ck(`mark proof at a start: the first new conversation of the pool starts on Home — that mark's one proof, said in the journal — and the next starts on the default as before (${J([first === v.M ? 'M' : first === v.X ? 'X' : first, second === v.M ? 'M' : second === v.X ? 'X' : second])})`,
-        first === v.M && second === v.X && v.lines.some((l) => /placed on Home — a person marked it reset, unconfirmed: this spawn is that mark's one proof/.test(l)));
+        first === v.M && second === v.X && v.lines.some((l) => l.includes(`placed on ${v.M} — a person marked it reset, unconfirmed: this spawn is that mark's one proof`)));
     }
     const dec = require(path.resolve('src/account-pool-auto.js'));
     const R = (u7) => ({ fetchedAt: Date.now() - 60000, source: 'cli-usage', fiveHour: { utilization: 0.1, resetsAt: nowS() + 7200 }, sevenDay: { utilization: u7, resetsAt: nowS() + 2 * 86400 } });
@@ -2107,7 +2107,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
   // near arm states its firing tick; (1) (2) (5) the proof's cards read back in the page's language, a head of their own words, the time ══
   {
     // (3) the walk's scene 6: a create with the model «Default» (no family)
-    const nfScene = (E, { readM = reading({ days: 2 }) } = {}) => { const v = world({ E, readM }); if (!v) return null; const c = v.cap(() => v.eng.poolChooserForModel(v.P, {})); return { on: c === v.M ? 'M' : c === v.X ? 'X' : c, placed: v.lines.some((l) => /placed on Home — a person marked it reset, unconfirmed: this spawn is that mark's one proof/.test(l)), why: v.lines.filter((l) => /a new conversation takes no proof of .*'s reset mark — /.test(l)) }; };
+    const nfScene = (E, { readM = reading({ days: 2 }) } = {}) => { const v = world({ E, readM }); if (!v) return null; const c = v.cap(() => v.eng.poolChooserForModel(v.P, {})); return { on: c === v.M ? 'M' : c === v.X ? 'X' : c, placed: v.lines.some((l) => l.includes(`placed on ${v.M} — a person marked it reset, unconfirmed: this spawn is that mark's one proof`)), why: v.lines.filter((l) => /a new conversation takes no proof of .*'s reset mark — /.test(l)) }; };
     const nf = nfScene(engReal);
     ck(`mark proof (r7418 (3)) a start with NO model family (the model «Default») takes the mark's proof when the default cannot serve — the walk's scene 6 (${J(nf)})`, !!nf && nf.on === 'M' && nf.placed && nf.why.length === 0);
     const redNf = engRed('no-family-start', [["    if (!d && !fam && !staleDefault && !forDefault && !verdictOnly && cur) {\n", "    if (false) {   // PATCHED: the release's no-family road\n"]]);

@@ -9667,10 +9667,11 @@ function noteWindowChange({ key, kind, change, at } = {}) {
     if (kind !== '5h' || (change !== 'removed' && change !== 'restored')) return null;
     const acct = key ? accounts.get(key) : null;
     if (!acct || acct.type !== 'subscription') return null; // a host-* / machine-login file is not a member the owner names
+    // B-ae8c: the journal names the member by `key` — a subscription row's id by construction (accounts.get answered that row)
     const name = String(acct.name || '').trim();
     const label = name && !name.includes('@') ? name : key; // its label, never an email
     const since = OF.when(Number(at) || Date.now());
-    console.log(`[pool] window: ${journalWordOf(key)} — ${change === 'removed' ? '5-hour limit lifted: the pool counts only its weekly limit' : '5-hour limit back: the pool counts it again'} (since ${since})`);
+    console.log(`[pool] window: ${key} — ${change === 'removed' ? '5-hour limit lifted: the pool counts only its weekly limit' : '5-hour limit back: the pool counts it again'} (since ${since})`);
     try { global.__vsEvent?.('pool-member-5h-' + change, key); } catch { }
     const todos = getUserTodos();
     if (!todos || typeof todos.add !== 'function') return null;
@@ -9939,7 +9940,7 @@ function journalPoolDetail(key, poolId, d, currentId, now) {   // B-ae8c (主开
     if (_poolDetailSaid.has(key)) return;
     if (_poolDetailSaid.size > 500) _poolDetailSaid.clear();
     _poolDetailSaid.add(key);
-    for (const line of poolBlockedDetail(d, { currentName: currentId, when: (ms) => OF.when(ms, { now }) })) console.log(`[pool] ${poolId} · ${line}`);
+    for (const line of poolBlockedDetail(d, { currentName: journalWordOf(currentId), wordOf: (m) => journalWordOf(m.id), when: (ms) => OF.when(ms, { now }) })) console.log(`[pool] ${poolId} · ${line}`);
   } catch { }
 }
 // …AND ONE PER POOL TICK (acceptance r3, measured: repro/accept-r2/engine-gate-authfail.mjs removed): the 30 s tick's

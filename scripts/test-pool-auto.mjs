@@ -623,8 +623,8 @@ ck('auth: hostile/empty input is quiet', classifyAuthFailure({}) === false && cl
     verdictOf(/function noteTurnStopped\(session\) \{\n\s*try \{\n\s*if \(!session \|\| !session\._accountId\) return;\n\s*maybePoolAutoSwitch\(session, \{ stop: true \}\);/.test(eng)));
   ck('WIRING PIN: a per-session re-point clears that conversation\'s two hold/defer throttle keys (a new deferral episode speaks — LOW-3)',
     verdictOf(/accounts\.ensureSessionPoolLink\(poolId, sid, ds\.to, \{ why: 'per-session-switch' \}\);\n\s*_warmHoldLogAt\.delete\(poolId \+ ':' \+ sid\); _warmHoldLogAt\.delete\(poolId \+ ':' \+ sid \+ ':soft'\);/.test(eng)));
-  ck('WIRING PIN: all five journal lines (warm hold, soft defer, the paying member\'s soft defer — B-87fd (1), priority hold, pin hold) name the target by its NAME, the id only as the fallback (verifier INFO-a)',
-    (eng.match(/\$\{d\.wouldToName \|\| d\.wouldTo\}/g) || []).length === 5 && !/\$\{d\.wouldTo\}/.test(eng));
+  ck('WIRING PIN: all five journal lines (warm hold, soft defer, the paying member\'s soft defer — B-87fd (1), priority hold, pin hold) name the target by its row\'s id, never its name (B-ae8c, 主开发 r11972: the journal names no person; was by its NAME, verifier INFO-a)',
+    (eng.match(/\$\{d\.wouldTo\}/g) || []).length === 5 && !/wouldToName/.test(eng));
   const parse = strip('src/server/stdout/claude-stream-json.js');
   ck('WIRING PIN: the authoritative idle record is the first stop too (claude-stream-json calls noteTurnStopped on a CHANGE to idle)',
     gateOf(/if \(changed && st === 'idle'\) \{ try \{ noteTurnStopped\?\.\(session\); \} catch \{ \} \}/.test(parse)) && verdictOf(/settleTurnLane, noteTurnStopped,\s*noteStreamRecord, recordIsLate \} = engine;/.test(parse)));
@@ -3000,8 +3000,8 @@ await (async () => {
     ck('proving: judged on the READING (readReading) — under the estimator overlay alone B\'s rolled week reads fresh and nobody would confirm it', viaOverlay.reason !== 'proving' && viaReading.to === 'b', JSON.stringify({ viaOverlay: viaOverlay.reason, viaReading: viaReading.to }));
     // the words
     const when = (ms) => new Date(ms).toISOString().slice(0, 10);
-    ck('proving words: «placed on B to confirm its 7-day window reset on <date>; a reading follows its first turn»', PT(d1, { when }) === `placed on B to confirm its 7-day window reset on ${when((S - 2 * 86400) * 1000)}; a reading follows its first turn`);
-    ck('proving words: …a never-read member says so', PT(d0) === 'placed on C — it has never been read; a reading follows its first turn');
+    ck('proving words: «placed on b to confirm its 7-day window reset on <date>; a reading follows its first turn» (B-ae8c: the member by its row\'s id — the words are the journal\'s)', PT(d1, { when }) === `placed on b to confirm its 7-day window reset on ${when((S - 2 * 86400) * 1000)}; a reading follows its first turn`);
+    ck('proving words: …a never-read member says so', PT(d0) === 'placed on c — it has never been read; a reading follows its first turn');
     // THE OWNER'S MANUAL PRIORITY WINS (主开发's ruling, r2): proving ranks only among the members the order leaves EQUAL
     const pr1 = D({ proving: new Map(), priority: ['e'] }), pr1off = D({ priority: ['e'] });
     ck('proving × priority: a LISTED member that can serve and is proven (E) takes the spawn exactly as the order says — no proving, byte-identical', JSON.stringify(pr1) === JSON.stringify(pr1off) && pr1.reason !== 'proving', JSON.stringify(pr1));
