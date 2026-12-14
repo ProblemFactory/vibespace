@@ -2158,7 +2158,10 @@ console.log('— ④h verify r4: the third judgement — userW\'s scenarios thro
     const ensure = (kk) => () => kk.ensureEphemeral({ browserKey: KG, sessionId: 'sess-7', envPairs: envH.pairs, sessionName: 'D-Payments', variant: envH.variant });
     const regFile = path.join(DATA_H, 'browser-profiles.json'); const out = {};
     let kk = mk(); await ensure(kk)(); const eph = kk.ephemeralFor(KG); const dir = eph.dir; const pid = eph.profileId;
-    const stopE = async (k2) => { const e2 = k2.ephemeralFor(KG); try { if (e2) await k2.stop(e2.profileId, { why: 'user' }); } catch { } };
+    // r12271: the stop's ANSWER is returned (never swallowed): what it did, or the refusal's code — S27 prints it when it crosses
+    const stopE = async (k2) => { const e2 = k2.ephemeralFor(KG); if (!e2) return 'no ephemeral'; try { const v = await k2.stop(e2.profileId, { why: 'user' }); return `ok${v && v.state ? ' ' + v.state : ''}${v && v.held ? ' held' : ''}`; } catch (e) { return `threw ${(e && e.code) || (e && e.message) || ''}`.slice(0, 60); } };
+    // r12271: the facts the kept store's Forget reads (its liveOf): the ephemeral's state and the keeper's one judge of «held» (spare)
+    const factsAt = (k2) => { const e = k2.ephemeralFor(KG); const h = e && e.profileId && typeof k2.heldFor === 'function' ? k2.heldFor({ profileId: e.profileId, spare: true }) : null; return `ephemeral: ${e ? `live ${!!e.live}, state ${e.state || '?'}` : 'none'} | heldFor: ${!h ? 'none' : h.held ? 'held' : h.kept ? 'kept' : h.released ? 'released' : 'other'}${typeof k2.held === 'function' && k2.held() ? ' | registry held' : ''}`; };
     const actE = async (k2, fn, more = () => ({})) => { const l0 = linesH.length, L0 = logOf('launches.log').length; const e = await threw(fn); return { err: e ? e.code : null, msg: e ? e.message : '', journal: linesH.slice(l0).join('\n'), launched: logOf('launches.log').length - L0, left: singletonsH(dir).length, ...more(e) }; };
     await stopE(kk); { const r = kk._reg().browsers[pid]; r.host = PREV; r.hosts = [PREV]; } plantH(dir, PREV, await deadPidH());
     out.S24 = await actE(kk, ensure(kk), () => ({ recDir: kk.ephemeralFor(KG).dir === dir }));
@@ -2177,7 +2180,7 @@ console.log('— ④h verify r4: the third judgement — userW\'s scenarios thro
     const k3b = mk(); await k3b.boot(); k3b.shutdown(); await sleepH(300); // the Update's boot: nothing to retire, the file's writer is THIS pod
     plantH(dir, PREV, await deadPidH()); liveH.add(KG); const k4 = mk(); await k4.boot();
     out.S26b = await actE(k4, ensure(k4)); unplantH(dir); await stopE(k4);
-    { await ensure(k4)(); await stopE(k4); plantH(dir, PREV, await deadPidH()); const f = await threw(() => k4.__kept.forget(KG)); const movedAside = !fs.existsSync(dir); fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); /* (the fake binary writes its lock file into the directory a real Chrome creates) */ out.S27 = await actE(k4, ensure(k4), () => ({ forgot: f ? f.code : 'ok', movedAside })); await stopE(k4); }
+    { await ensure(k4)(); const stop27 = await stopE(k4); plantH(dir, PREV, await deadPidH()); const at27 = factsAt(k4); const f = await threw(() => k4.__kept.forget(KG)); const movedAside = !fs.existsSync(dir); fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); /* (the fake binary writes its lock file into the directory a real Chrome creates) */ out.S27 = await actE(k4, ensure(k4), () => ({ forgot: f ? `${f.code} | stop: ${stop27} | ${at27}` : 'ok', movedAside })); await stopE(k4); }
     k4.shutdown(); return out;
   };
   if (!isRoot) {
