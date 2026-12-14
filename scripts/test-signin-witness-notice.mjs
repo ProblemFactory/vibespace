@@ -259,10 +259,10 @@ console.log('① B-dc3f (3) (lane lg-providers, package s1126-2): the network ho
   const NO_ONCE = MUT.load('src/auth.js', anchored(anchored(AUTH_SRC, "    this._noticed.add(cause);\n", '', 'no-once'), "    if (this._closedByPersonOf(store, cause)) { this._noticed.add(cause); return; }", '', 'no-once-dismissed'), 'auth-no-once').Auth;
   const red9 = await dismissed(NO_ONCE, 'red-dismissed');
   ok(red9.first === 1 && red9.writes >= 2 && red9.open === 1, 'RED CONTROL (no once-a-cause: neither the run\'s memory nor the person\'s dismissal): the second refusal (read by the stand-in) reopens the notice the person dismissed', red9);
-  const ANY_READ = authCut("        if (!a.answered) return say(set ? 'written' : 'removed', a.machine ? Object.assign(new Error(a.why), { code: 'EMACHINEID' }) : a.why);", "        if (!a.answered) return say(set ? 'written' : 'removed', a.why);", 'machine-says-home');
+  const ANY_READ = authCut("        if (!a.answered) return witnessFailed(set ? 'written' : 'removed', a.machine ? Object.assign(new Error(a.why), { code: 'EMACHINEID' }) : a.why);", "        if (!a.answered) return witnessFailed(set ? 'written' : 'removed', a.why);", 'machine-says-home');
   const red10 = await machineUnread(ANY_READ, 'red-machine-unread');
   ok(red10.read >= 1 && red10.open.join() === 'signin-witness-refused', 'RED CONTROL (the first form\'s line: every unanswered read files «refused»): this machine\'s own id unread (the stand-in\'s answer read) — the notice sends the person to the home folder', red10);
-  const JOURNAL_ONLY = authCut("        if (!a.answered) return say(set ? 'written' : 'removed', a.machine ? Object.assign(new Error(a.why), { code: 'EMACHINEID' }) : a.why);", "        if (!a.answered) return (a.machine ? sayJ : say)(set ? 'written' : 'removed', a.why);", 'machine-journal-only');
+  const JOURNAL_ONLY = authCut("        if (!a.answered) return witnessFailed(set ? 'written' : 'removed', a.machine ? Object.assign(new Error(a.why), { code: 'EMACHINEID' }) : a.why);", "        if (!a.answered) return (a.machine ? sayJ : witnessFailed)(set ? 'written' : 'removed', a.why);", 'machine-journal-only');
   const red14 = await machineUnread(JOURNAL_ONLY, 'red-machine-journal');
   ok(red14.read >= 1 && red14.open.length === 0, 'RED CONTROL (the follow 628b397a9\'s line: the journal alone): this machine\'s own id unread at a hub with a password (the stand-in\'s answer read) — no hold page and no notice: the person is told nothing', red14);
   const WRITE_HOME = authCut("this._noticeWitness(e && e.code === 'EMACHINEID' ? 'machine' : 'refused'), ", "this._noticeWitness('refused'), ", 'machine-write-says-home');
@@ -277,7 +277,7 @@ console.log('① B-dc3f (3) (lane lg-providers, package s1126-2): the network ho
   const ALL_CLOSE = authCut("this._closeWitnessNotices(this._netOwed && this._netOwed.size ? ['refused'] : WITNESS_CAUSES)", "this._closeWitnessNotices(WITNESS_CAUSES)", 'landing-closes-all');
   const red12 = await stillParked(ALL_CLOSE, 'red-still-parked');
   ok(red12.landed === 1 && red12.during.length === 0, 'RED CONTROL (the first form: a landing closes every cause): the later write landed (the stand-in took it) while one is still parked — «waiting» closed early', red12);
-  const NO_SN_REFUSED = authCut("(e) => { this._noticeWitness(e && e.code === 'EMACHINEID' ? 'machine' : 'refused'); this._sayOnce('start-new-net',", "(e) => { this._sayOnce('start-new-net',", 'no-start-new-refused');
+  const NO_SN_REFUSED = authCut("(e) => { this._noticeWitness(e && e.code === 'EMACHINEID' ? 'machine' : 'refused'); sayOnce(this._said, 'start-new-net',", "(e) => { sayOnce(this._said, 'start-new-net',", 'no-start-new-refused');
   const red13 = await startNew(NO_SN_REFUSED, 'red-start-new-refused');
   ok(red13.calls === 'netRemove' && red13.marker && red13.open.length === 0, 'RED CONTROL (the start-new removal\'s sayer alone): the removal refused (by the stand-in) and For you says nothing', red13);
   // (r5157) A PERSON's PAGE ONLY: the notice is filed under its own key («signin» — no conversation's, so no agent lists it as its own

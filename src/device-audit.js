@@ -83,7 +83,7 @@ function journal({ file, bound = AUDIT_MAX_BYTES, mode = null, ask, durable, log
     const w = inFlight; inFlight = null;
     if (ok && w) {
       for (const x of q.splice(0, w.n)) queuedBytes -= x.bytes;
-      if (dropped) { log(`[audit] ${path.basename(file)}: written again — ${dropped} line${dropped === 1 ? ' was' : 's were'} dropped while the storage did not answer`); dropped = 0; }
+      if (dropped) { log(`[audit] ${file}: written again — ${dropped} line${dropped === 1 ? ' was' : 's were'} dropped while the storage did not answer`); dropped = 0; }
     }
     if (q.length) ask(opts);          // the rest (a batch past half the bound, or a failed append's lines for the retry)
   }
@@ -100,7 +100,7 @@ function journal({ file, bound = AUDIT_MAX_BYTES, mode = null, ask, durable, log
       while (at < q.length - 1 && q[at].keep) at++;
       if (q.length <= at + 1) break;          // the newest line always stays
       const [x] = q.splice(at, 1); queuedBytes -= x.bytes; lostTotal++; lostAt = Date.now();
-      if (dropped++ === 0) log(`[audit] ${path.basename(file)}: the storage has not answered — the oldest unwritten lines are dropped (bound ${Math.round(QUEUE_MAX / 1048576)} MB; said once until a line lands)`);
+      if (dropped++ === 0) log(`[audit] ${file}: the storage has not answered — the oldest unwritten lines are dropped (bound ${Math.round(QUEUE_MAX / 1048576)} MB; said once until a line lands)`);
     }
     ask(opts);
   }
