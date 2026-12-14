@@ -37,6 +37,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const A = require('../spend-authorizer.js');
+const { journalWordOf } = require('../account-pool-auto.js');   // B-ae8c unit 2b (主开发 r12056): THE journal's word for an account (a row's id as itself; an email kind by its kind) — one spelling, PURE
+/** B-ae8c unit 2b (主开发 r12056 (1)): the lock holder in the JOURNAL by its KIND — this machine or another machine — never the host name its
+ *  lock file carries (a name somebody gave the computer); the lock file and every text a person reads keep it */
+const hostKindOf = (h) => (h ? (String(h).slice(0, 120) === String(os.hostname()).slice(0, 120) ? 'this machine' : 'another machine') : null);
 const UW = require('../usage-cache-write.js');   // r3136: the reading's own unknowns (the door's mark; after torn bytes, the facts not stated again)
 const READING_ITEM = 'spend-reading-unread:';   // r3136: the For-you item a held reading's refusal files — ONE an account, closed when the reading lands
 // B-ef83: a pid is never an identity — the lock's holder is proven by its start tick. Bound under names of their OWN: in this file
@@ -201,11 +205,11 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     if (lk.took) {
       lockOurs = true; releaseAtExit(lockFile, myToken);
       unlockedCloseOwed = true;   // r1801 (4): an earlier run's «kept without the lock» item closes (the store answers later in boot)
-      if (staleTaken) log(`[spend] data/spend-budget.lock named a process that is gone (pid ${staleTaken.pid || '?'}${staleTaken.host ? ' on ' + staleTaken.host : ''}) — this process keeps the ledger now`);
+      if (staleTaken) log(`[spend] data/spend-budget.lock named a process that is gone (pid ${staleTaken.pid || '?'}${staleTaken.host ? ' on ' + hostKindOf(staleTaken.host) : ''}) — this process keeps the ledger now`);   // B-ae8c unit 2b: the holder by its kind
     } else if (lk.holder) {
       heldBy = heldOf(lk.holder, now0);
       log(heldBy.lockUnreadable ? `[spend] data/spend-budget.lock is there and cannot be read (${heldBy.lockUnreadable}), and the folder refuses a new one — it may be a live keeper's: this process never writes the ledger and starts no turn nobody typed until the lock reads or can be made (asked again every ${LOCK_RETRY_MS / 1000} s)`
-        : `[spend] data/spend-budget.json is kept by another VibeSpace process on this data folder (pid ${heldBy.pid || '?'}${heldBy.host ? ' on ' + heldBy.host : ''}) — this one never writes it and starts no turn nobody typed until the lock is its own (asked again every ${LOCK_RETRY_MS / 1000} s)`);
+        : `[spend] data/spend-budget.json is kept by another VibeSpace process on this data folder (pid ${heldBy.pid || '?'}${heldBy.host ? ' on ' + hostKindOf(heldBy.host) : ''}) — this one never writes it and starts no turn nobody typed until the lock is its own (asked again every ${LOCK_RETRY_MS / 1000} s)`);
     } else keepUnmade(lk.error, now0);
   }
   let state = A.emptyBudget();
@@ -494,7 +498,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   // B-0a33 (2) × B-3b0f: while the ledger cannot be read no wait can be judged — '*' = every waiting frame is held
   const overCapNow = (now) => (heldBy ? [] : unreadable || settingsHeld() ? ['*'] : A.waitingOverCap(state, limits(), now));   // (B-225b: the settings HELD — no cap is known either: every waiting frame is held, none judged on the defaults)   // B-ef83: a process that does not keep the ledger judges no waiting frame (the keeper counted them) — none pulled
   const overagePolicy = () => (serverSetting('spend.allowOverageTurns') === true ? 'allow' : 'refuse');
-  const ledgerFact = () => { if (heldBy) return heldBy.lockUnwritable ? { lockUnwritable: true, error: heldBy.lockUnwritable } : heldBy.lockUnreadable ? { lockUnreadable: true, error: heldBy.lockUnreadable } : { held: true, pid: heldBy.pid, host: heldBy.host }; if (unreadable) return { unreadable: true, error: unreadable.error }; const sh = settingsHeld(); return sh ? { settingsUnread: true, kind: sh.kind || null, code: sh.code || null } : null; };   // B-3b0f / B-ef83, handed to every layer (the batch too)
+  const ledgerFact = () => { if (heldBy) return heldBy.lockUnwritable ? { lockUnwritable: true, error: heldBy.lockUnwritable } : heldBy.lockUnreadable ? { lockUnreadable: true, error: heldBy.lockUnreadable } : { held: true, pid: heldBy.pid, host: heldBy.host, hostKind: hostKindOf(heldBy.host) }; if (unreadable) return { unreadable: true, error: unreadable.error }; const sh = settingsHeld(); return sh ? { settingsUnread: true, kind: sh.kind || null, code: sh.code || null } : null; };   // B-3b0f / B-ef83, handed to every layer (the batch too)
 
   /** Retire the holds whose producer never came back. THE COUNT IS A CENSUS,
    *  not garbage collection: a hold that timed out is a site that authorized a
@@ -658,14 +662,22 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   function heldWords(v) {
     if (!v || v.ok || v.why !== 'identity-unknown') return v;
     const f = heldFact();
-    if (f.accountsHeld) { v.accountsHeld = f.accountsHeld; v.detail = 'the accounts list could not be read, so the account this turn would bill cannot be named — no turn nobody typed is spent until it reads'; }
+    if (f.accountsHeld) { v.accountsHeld = f.accountsHeld; v.detail = 'the accounts list could not be read, so the account this turn would bill cannot be named — no turn nobody typed is spent until it reads'; delete v.detailJournal; }   // (its words name nobody: the journal reads them as they are)
     return v;
   }
   /** B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2), r5570 N1): the gate's fact, A FACT OF NOW computed by the engine at each ask
    *  (the pool reads «never», the conversation's member of this moment bills, it is not there by a person's pin) — never a mark: no gate
    *  reads the stop the card shows. A fact that cannot be computed is no fact. → boolean */
   /** B-87fd (3) (A), 主开发 r6434 (c): the engine's fact that this conversation has NO member → { pool } or null (a fact it cannot compute is none) */
-  function noMemberFact(s) { try { return typeof noMemberOf === 'function' && s ? (noMemberOf(s) || null) : null; } catch { return null; } }
+  function noMemberFact(s) {
+    try {
+      const nm = typeof noMemberOf === 'function' && s ? (noMemberOf(s) || null) : null;
+      // B-ae8c unit 2b (主开发 r12056 (2)): the pool BY ITS ID in the journal — the pooled row the conversation is on (the engine's fact reads
+      // the same row, session._accountId); not enumerable: nothing the fact hands on, stores or returns moves
+      if (nm && nm.poolId == null && s && s._accountId) { try { Object.defineProperty(nm, 'poolId', { value: String(s._accountId) }); } catch { } }
+      return nm;
+    } catch { return null; }
+  }
   function poolWaitsOf(s, identity) { try { return typeof poolWaitsNow === 'function' && !!s && poolWaitsNow(s, identity || null) === true; } catch { return false; } }
   /** r5584 P2: the fact is ASKED only where the verdict can read it — a declared turn nobody typed; never at a person's press (answered
    *  before it), never for a reason the verdict refuses unread */
@@ -680,6 +692,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       overage: overageFor(key), overagePolicy: overagePolicy(),
       credential: credentialFor(key), spendControl: spendControlFor(key),
       pending, ledger: ledgerFact(), now,
+      journalWord: journalWordOf,   // B-ae8c unit 2b (r12056): the detail's journal twin says the account by its row's word
       noMember: reason === 'pool-restart' && identityHint && identityHint.key ? null : noMemberFact(session),   // B-87fd (3) (A): refused by name before any identity is asked — EXCEPT the pool's restart, judged under the member it HANDS: the landing member of that moment (r6716 / r6721: the move's target, else the conversation's live link; its resume is carried there). Nothing lands ⇒ the restart is never asked here: it waits by name before the guard (r6742)
       poolWaits: waitsAsked(reason) && poolWaitsOf(session, identity),   // B-87fd (1), the pool's own setting (r5584 P2): of the member named above, after its reading and sign-in were read — no other file
     });
@@ -726,9 +739,9 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       if (spoke.size >= 400) { for (const k of [...spoke.keys()]) flushSpoke(k); spoke.clear(); }
       const who = sessionId || (cid ? `conversation ${cid}` : 'a session');
       const more = last.more > 0 ? ` (+${last.more} more in the 5 min after the previous line)` : '';
-      const line = `[spend] refused ${reason} for ${who} on ${identity ? identity.name : 'an unknown identity'} — ${v.why}`;
+      const line = `[spend] refused ${reason} for ${who} on ${identity ? journalWordOf(identity.key) : 'an unknown identity'} — ${v.why}`;   // B-ae8c unit 2b (r12056): the account by its row's word
       spoke.set(sig, { at: now, more: 0, line, timer: null });
-      log(`${line}: ${v.detail}${more}`);
+      log(`${line}: ${v.detailJournal || v.detail}${more}`);   // the detail's journal twin (the person's notice keeps its words)
     } else {
       last.more++;
       if (!last.timer && spoke.get(sig) === last) last.timer = schedule(() => { const sp = spoke.get(sig); if (sp) sp.timer = null; flushSpoke(sig); }, Math.max(1, last.at + REFUSE_LOG_MS - now));
@@ -804,7 +817,10 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     const named = resolved.filter((it) => it.identity && it.identity.key);
     if (!list.length || (unnamed && (!pressBatch || !named.length))) {
       const nmU = unnamed ? unnamed.nm || null : null;   // B-87fd (3) (A): a conversation with no member is refused by its own name
-      const v = { ok: false, why: list.length ? (nmU ? 'no-member' : 'identity-unknown') : 'empty-batch', detail: list.length ? (nmU ? `this conversation has no account: place it — pick an account for it in pool "${String(nmU.pool || 'the pool').slice(0, 80)}"` : `the credential slot ${(unnamed && unnamed.sessionName) || 'one conversation'} would bill could not be resolved`) : 'the batch names no turn to authorize', ...(nmU ? { pool: String(nmU.pool || '').slice(0, 80) } : {}), retryAfter: 0, identity: null, reason, n: list.length, groups: [], counts: { hour: 0, day: 0, instanceDay: 0 }, limits: limits() };
+      // B-ae8c unit 2b (主开发 r12056): ONE template said twice — the person's words (the pool's name, the conversation's name) and the
+      // journal's twin (the pool's id; the conversation is the line's own `who`, its id)
+      const said = (pool, conv) => (nmU ? `this conversation has no account: place it — pick an account for it in pool "${pool}"` : `the credential slot ${conv} would bill could not be resolved`);
+      const v = { ok: false, why: list.length ? (nmU ? 'no-member' : 'identity-unknown') : 'empty-batch', detail: list.length ? said(nmU ? String(nmU.pool || 'the pool').slice(0, 80) : null, (unnamed && unnamed.sessionName) || 'one conversation') : 'the batch names no turn to authorize', ...(nmU ? { pool: String(nmU.pool || '').slice(0, 80) } : {}), ...(list.length ? { detailJournal: said(nmU ? String(nmU.poolId || 'the pool') : null, 'one conversation') } : {}), retryAfter: 0, identity: null, reason, n: list.length, groups: [], counts: { hour: 0, day: 0, instanceDay: 0 }, limits: limits() };
       heldWords(v);   // 主开发 r3197: an unnamed slot while the accounts list is unread says so, as the single turn's refusal does
       if (list.length) sayRefusal({ reason, sessionId: unnamed && unnamed.sessionId, sessionName: unnamed && unnamed.sessionName, identity: null, key: null, v, now, inbox: false });
       return v;
@@ -818,7 +834,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       g.n++; byKey.set(it.identity.key, g);
     }
     const v = A.authorizeUnattendedBatch({
-      reason, groups: [...byKey.values()], state, limits: limits(), overagePolicy: overagePolicy(), pending, now, ledger: ledgerFact(),
+      reason, groups: [...byKey.values()], state, limits: limits(), overagePolicy: overagePolicy(), pending, now, ledger: ledgerFact(), journalWord: journalWordOf,
       ofKey: (k) => ({ overage: overageFor(k), credential: credentialFor(k), spendControl: spendControlFor(k), poolWaits: waitsOfKey(k) }),
     });
     if (!v.ok) {
@@ -833,7 +849,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     // …and an account it refused (form two — 主开发 16:20Z) hands back its items as SKIPPED rows, by name: the rest go on
     if (v.attended) {
       const off = new Map((v.refusedSlots || []).filter((r) => r && r.identity && r.identity.key).map((r) => [String(r.identity.key), r]));
-      for (const r of off.values()) log(`[spend] bulk-resume: ${r.n} on ${r.identity.name || r.identity.key} left stopped — ${r.why}: ${r.detail || ''}`);
+      for (const r of off.values()) log(`[spend] bulk-resume: ${r.n} on ${journalWordOf(r.identity.key)} left stopped — ${r.why}: ${r.detailJournal || r.detail || ''}`);   // B-ae8c unit 2b (r12056): by the row's word, the detail's journal twin
       return { ...v, holds: named.filter((it) => !off.has(it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, hold: null })),
         skipped: [...named.filter((it) => off.has(it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, why: off.get(it.identity.key).why })),
           ...resolved.filter((it) => !(it.identity && it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: null, why: it.nm ? 'no-member' : 'identity-unknown', ...(it.nm ? { pool: String(it.nm.pool || '').slice(0, 80) } : {}) }))] };
@@ -904,7 +920,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     persist();   // round 4: a reservation and a conversion are as durable as any spent turn — the guard's own debounce, never a write inside the send call or the carry callback
     if (r.warn && !heldBy) {   // B-ef83: never a warning from a count that is not the record
       const text = A.noticeText(r.warn);
-      log(`[spend] ${text}`);
+      log(`[spend] ${A.noticeText(r.warn, { journalWord: journalWordOf })}`);   // B-ae8c unit 2b (r12056): the SAME builder's journal twin — the For-you item keeps `text`
       try { global.__vsEvent?.('spend-budget-notice', `${r.warn.scope}:${r.warn.pct}`); } catch { }
       fileInbox(text, `Reason of the latest turn: ${reason || 'unattended'}\nScope: ${r.warn.scope}\nUsed: ${r.warn.used} of ${r.warn.limit}\n\nThe limit, to raise or lower it: vibespace://settings/${A.warnRowOf(r.warn)}`, 'normal', noticeExpiry(r.warn.scope, now));   // lane setting-doors pick 1: the warning names its row
     }

@@ -46,7 +46,7 @@ const { authoritativeScopesOf } = quotaModel;
 
 const probeLog = require('./server/usage-probe-log.js'); // the raw /usage probe ring (2.369.109)
 const { usageBearerOk, usageBearerRefusal } = require('./login-expiry.js'); // PURE: THE USAGE BEARER LAW — the CLI's own login token (a refresh token beside it), never a long-lived one (acceptance r3/r4)
-const { unplaceableText, wallDoor } = require('./account-pool-auto.js'); // PURE: the roster's words — ⟳ says the SAME sentence for the same fact (acceptance r3)
+const { unplaceableText, wallDoor, journalWordOf } = require('./account-pool-auto.js'); // PURE: the roster's words — ⟳ says the SAME sentence for the same fact (acceptance r3)
 const { probeFailWhy, probeWhyText, probeEligibility, isUnprobeable, notProbedWords, panelAnswerClass, OAT_FOLDER_NO_PANEL, SIGNIN_UNKNOWN } = require('./auto-cli-model.js'); // PURE: may the probe PROVE this row, a failed probe's reason + THE ONE scrub (lane auto-cli-oat-unprobeable)
 // THE PANEL PROBE'S ARGV (B-9b40): `/usage` and no MCP server at all. Measured on
 // the claude 2.1.288 binary: print mode loads the account's claude.ai connectors
@@ -364,6 +364,9 @@ const _accountUsage = {}; // id → { ...usage, name }
 // r3044 (5) / r3019: while the list is UNREAD the answer is «unknown» (null — safeKnown keeps it): prune and viewOf drop NOTHING
 const claimable = (key) => { if (key === '__global__') return true; if ((() => { try { return typeof accounts.held === 'function' ? (accounts.held() || null) : null; } catch { return { code: 'held-unknown' }; } })()) return null; try { const a = accounts.get(key); return !!a && oauthUsageAccount(a); } catch { return true; } };
 const keyName = (key) => (key === '__global__' ? 'the machine login' : (accounts.get(key)?.name || key));
+/** B-ae8c unit 2b (主开发 r12056): an account in the JOURNAL — the machine login by what it is, a row by journalWordOf (its id as itself;
+ *  an email kind by its kind) — never the name a person gave it (keyName stays for the words a person reads) */
+const keyJournal = (key) => (key === '__global__' ? 'the machine login' : journalWordOf(key));
 // (the store hears the write path's statements of ITS data dir itself — usage-reset-claim at(): the lanes a write stated
 // settle a claim, a reset a write showed is said once, named here)
 const resetClaims = require('./usage-reset-claim.js').at(path.dirname(USAGE_CACHE_DIR), { known: claimable, nameOf: keyName });
@@ -758,8 +761,10 @@ const heldWho = (ids) => ids.map((id) => { if (id === '__global__') return "this
 // B-6a92 r8 (主开发 r873 item 4): EVERY REFUSAL OF THE HELD ROW'S DOOR, by the verdict's code — the sentence and its remedy, which
 // is the remedy column of reading-lag HELD_REFUSALS (all four: sign the row in again with its own account → its next read is its
 // own proven read). Rows by LABEL; no identity value ever.
-const heldRefusalWords = (code, key, names) => {
-  const me = rowLabel(key), them = heldWho(names);
+const heldRefusalWords = (code, key, names) => heldRefusalSaid(code, rowLabel(key), heldWho(names));
+/** B-ae8c unit 2b (主开发 r12056): its JOURNAL twin — the same sentence, the rows by their journal word (never a name a person gave) */
+const heldRefusalJournal = (code, key, names) => heldRefusalSaid(code, keyJournal(key), (names || []).map(keyJournal).join(', '));
+const heldRefusalSaid = (code, me, them) => {
   const remedy = `sign ${me} in again with its own account — its next own read then proves its window`;
   if (code === 'signed-in-as') return `${me}'s sign-in folder is signed in as ${them}: this read answered as ${them}, which proves nothing about ${me}'s own window — ${remedy}`;
   if (code === 'other-answered') return `${me}'s sign-in folder is signed in as an account that is not ${me}'s own (by its record): this read proves nothing about ${me}'s window (its readings name ${them}'s) — ${remedy}`;
@@ -817,8 +822,11 @@ function panelIdentityVerdict({ key, cliPanel, expected, before, after, apiWin, 
   const movedLikely = ringAgree > 0;
   // B-6a92 r9 (主开发 r975, ALSO CURED — older than the unit, the tree's own rule): the words name rows by their LABEL only — never
   // an organisation id or an address (a label holding «@» reads «this account» / «another account»)
-  const me = rowLabel(key);
-  const foreign = matched.length ? heldWho(matched) : (panelIdent.orgUuid || panelIdent.email ? 'another login' : `an account with weekly window ${windowFingerprint(panelWindow)}`);
+  // B-ae8c unit 2b (主开发 r12056): the sentence is built ONCE from its words and said twice — the person's (rows by their LABEL) and
+  // the journal's twin (rows by their journal word) — nothing of the verdict moves
+  const sayWhy = (me, whoOf) => {
+  const foreign = matched.length ? whoOf(matched) : (panelIdent.orgUuid || panelIdent.email ? 'another login' : `an account with weekly window ${windowFingerprint(panelWindow)}`);
+  const heldWho = whoOf;
   let why;
   if (org === 'differ') why = `the /usage panel for ${me} answered for ${foreign} — the login it reported names another organisation or address than ${me}'s own login`;
   else if (phase === 'differ') why = `the /usage panel for ${me} answered with ${foreign}'s weekly window (${windowFingerprint(panelWindow)}), not ${me}'s own API-derived window (${windowFingerprint(apiWin)} — rate-limit events on a verified slot)`
@@ -830,7 +838,10 @@ function panelIdentityVerdict({ key, cliPanel, expected, before, after, apiWin, 
   else if (verified) why = org === 'agree' ? `panel org matches ${me}'s own login` : `panel weekly window matches ${me}'s API-derived window (${windowFingerprint(apiWin)})`;
   else if (shared) why = `panel weekly window matches ${me}'s API-derived window (${windowFingerprint(apiWin)}) but that phase is shared with ${heldWho(matched)} — not identifying; the panel names no org`;
   else why = `no identity evidence to compare for ${me} (no API-derived window yet; the panel names no org)`;
-  return { refused, verified, shared, movedLikely, org, phase, why, expected: expected || null, panel: panelIdent, matched, panelWindow, apiWindow: apiWin || null };
+  return why;
+  };
+  const why = sayWhy(rowLabel(key), heldWho), whyJournal = sayWhy(keyJournal(key), (ids) => ids.map(keyJournal).join(', '));
+  return { refused, verified, shared, movedLikely, org, phase, why, whyJournal, expected: expected || null, panel: panelIdent, matched, panelWindow, apiWindow: apiWin || null };
 }
 async function refreshViaCliPanel(key) {
   // THE FENCE, ASKED FIRST (B-5279): the door's own verdict — under Off no account folder is read, no probe dir is seeded, and
@@ -978,7 +989,8 @@ async function refreshViaCliPanel(key) {
   // A RENEWED SUBSCRIPTION (verify r1 ③): a lapsed member's panel refused on its PRE-LAPSE window alone (no other account
   // holds the panel's window, the org does not differ) re-anchors the window on this answer and is written as verified
   if (idv && idv.refused && !isGlobal && typeof app.locals.reanchorLapsedMember === 'function' && app.locals.reanchorLapsedMember(key, idv)) {
-    idv = { ...idv, refused: false, verified: true, why: `${rowLabel(key)} was lapsed and answered with a new weekly window no other account holds — re-anchored (a renewal)` };
+    const renewed = (me) => `${me} was lapsed and answered with a new weekly window no other account holds — re-anchored (a renewal)`;   // B-ae8c unit 2b (主开发 r12277): the sentence said twice — the twin never keeps the words of before
+    idv = { ...idv, refused: false, verified: true, why: renewed(rowLabel(key)), whyJournal: renewed(keyJournal(key)) };
   }
   // B-6a92 r5 (主开发 r677, ruled in 1): A HELD ROW'S OWN READ IS ITS DOOR — this panel is the row's OWN credential (isolated);
   // answering in the window its readings were held on (an honest shared window) it is the row's proven read: the hold ends,
@@ -986,14 +998,15 @@ async function refreshViaCliPanel(key) {
   if (idv && !isGlobal && typeof app.locals.liftHeldWindow === 'function') {
     // r8 (主开发 r873): the engine executes ONE PURE VERDICT (reading-lag heldLiftVerdict) — here only its act becomes the answer
     const lift = app.locals.liftHeldWindow(key, idv, { machineLogin: probeRec.machineOrgBefore });   // r5481 (2): the hub's own login as read above — no second read
-    if (lift && lift.act === 'lift') idv = { ...idv, refused: false, verified: true, verifiedBy: 'own-panel', why: `${rowLabel(key)}'s own /usage read answered in the weekly window its readings were held on — its own read proves it: stamped there, the hold ended` };
-    else if (lift && lift.act === 'refuse') idv = { ...idv, refused: true, verified: false, door: lift.code, why: heldRefusalWords(lift.code, key, lift.names || []) };
+    const lifted = (me) => `${me}'s own /usage read answered in the weekly window its readings were held on — its own read proves it: stamped there, the hold ended`;   // r12277: said twice, as above
+    if (lift && lift.act === 'lift') idv = { ...idv, refused: false, verified: true, verifiedBy: 'own-panel', why: lifted(rowLabel(key)), whyJournal: lifted(keyJournal(key)) };
+    else if (lift && lift.act === 'refuse') idv = { ...idv, refused: true, verified: false, door: lift.code, why: heldRefusalWords(lift.code, key, lift.names || []), whyJournal: heldRefusalJournal(lift.code, key, lift.names || []) };
   }
   probeRec.identity = { org: idv.org || null, phase: idv.phase || null, matched: idv.matched, shared: !!idv.shared, movedLikely: !!idv.movedLikely, apiWindow: idv.apiWindow || null };   // r9: the verdict, never the two identities it compared
   probeRec.identityVerified = idv.verified;
   if (idv.refused) {
     const cls = `refused:${idv.org}/${idv.phase}`;
-    if (_panelVerdictSaid.get(key) !== cls) { _panelVerdictSaid.set(key, cls); console.log(`[usage] panel-identity: refusing to write ${acctNameOf(key)} — ${idv.why} — archived`); }
+    if (_panelVerdictSaid.get(key) !== cls) { _panelVerdictSaid.set(key, cls); console.log(`[usage] panel-identity: refusing to write ${keyJournal(key)} — ${idv.whyJournal || idv.why} — archived`); }   // B-ae8c unit 2b (r12056): the row by its journal word, the reason's journal twin
     global.__vsEvent?.('usage-probe-identity-refused', `${key}:${idv.org}/${idv.phase}`);
     try {
       fs.mkdirSync(path.dirname(READING_ARCHIVE), { recursive: true });
@@ -1094,7 +1107,7 @@ async function refreshViaCliPanel(key) {
         if (v.action === 'stamp' || v.action === 'reanchor' || v.action === 'upgrade') {
           const stamp = { ...w, at: Date.now(), source: 'on-demand', verifiedAt: Date.now(), verifiedBy: 'isolated-panel', provisional: true };
           if (v.action === 'reanchor') {
-            console.log(`[usage] window re-anchored: ${acctNameOf(key)}'s weekly window is ${windowFingerprint(w)} per its isolated /usage panel — the legacy anchor ${windowFingerprint(anchor)} (stamped ${anchor && anchor.at ? new Date(anchor.at).toISOString() : '?'} by the pre-isolation panel, never verified) is archived; readings of the true window were being refused as foreign`);
+            console.log(`[usage] window re-anchored: ${keyJournal(key)}'s weekly window is ${windowFingerprint(w)} per its isolated /usage panel — the legacy anchor ${windowFingerprint(anchor)} (stamped ${anchor && anchor.at ? new Date(anchor.at).toISOString() : '?'} by the pre-isolation panel, never verified) is archived; readings of the true window were being refused as foreign`);
             global.__vsEvent?.('usage-window-reanchored', `${key}:legacy→isolated-panel`);
             try {
               const f = path.join(path.dirname(USAGE_CACHE_DIR), 'archive', 'readings-foreign-usage-cache.ndjson');
@@ -1355,7 +1368,7 @@ app.post('/api/usage/refresh', async (req, res) => {
       if (b && b.throttled) return b.reason === 'backoff' ? `not read — the vendor's backoff until ${b.retryAt ? new Date(b.retryAt).toISOString() : '?'}` : `not read — paced: read ${b.retryAt ? Math.max(0, Math.round((Date.now() - (b.retryAt - 60000)) / 1000)) : '?'} s ago by its ${(b && b.lastBy) || 'unnamed'} road`;
       return `not read — ${String((b && (b.code || b.error)) || 'refused').slice(0, 160)}`;
     };
-    res.json = (body) => { if (!lined) { lined = true; try { console.log(`[usage] ⟳ ${keyName(key)}: ${lineOf(body)}`); } catch { } } return json0(body); };
+    res.json = (body) => { if (!lined) { lined = true; try { console.log(`[usage] ⟳ ${keyJournal(key)}: ${lineOf(body)}`); } catch { } } return json0(body); };
   }
   { const until = backoffFor(key); if (Date.now() < until) return res.json({ throttled: true, reason: 'backoff', retryAt: until }); }   // r6978: THIS account's backoff only
   if (Date.now() - (_onDemandUsageAt[key] || 0) < 60000) return res.json({ throttled: true, reason: 'paced', retryAt: (_onDemandUsageAt[key] || 0) + 60000, lastBy: _onDemandUsageBy[key] || null });   // r6978: said with its reason; r6988: the road that read last
@@ -1858,7 +1871,7 @@ app.post('/api/accounts/:id/reset-claim', (req, res) => {
   }
   const notDurable = () => res.status(503).json({ ...body, code: 'not-durable', error: NOT_DURABLE_WORDS });
   resetClaims.persisted().then((durable) => {
-  console.log(`[reset-claim] ${keyName(key)}: a person says ${r.lanes.join(', ')} ${r.lanes.length === 1 ? 'was' : 'were'} reset on the vendor's site — reset, unconfirmed until ${r.lanes.length === 1 ? 'its' : 'their'} next reading${wall ? ` (and it stays unplaceable: ${unplaceableText(wall)})` : ''}`);
+  console.log(`[reset-claim] ${keyJournal(key)}: a person says ${r.lanes.join(', ')} ${r.lanes.length === 1 ? 'was' : 'were'} reset on the vendor's site — reset, unconfirmed until ${r.lanes.length === 1 ? 'its' : 'their'} next reading${wall ? ` (and it stays unplaceable: ${unplaceableText(wall)})` : ''}`);
   if (durable === false) return notDurable();
   res.json(body);
   }, notDurable);   // the wait itself failed: nothing says it is on disk

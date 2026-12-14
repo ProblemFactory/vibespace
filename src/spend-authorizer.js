@@ -711,10 +711,20 @@ function authorizeUnattendedSpend({
   // B-87fd (3) (A), 主开发 r6417 / r6434: the engine's fact that the conversation has NO member (an unplaced conversation: its
   // account removed, none of its provider left to take it) — { pool } or null. A refusal ADDED: nothing else here moves
   noMember = null,
+  // B-ae8c unit 2b (主开发 r12056): the journal's word for an account (the caller's: src/account-pool-auto.js journalWordOf on the hub) —
+  // only the detail's journal twin reads it; none given: no twin — the verdict is byte for byte as before
+  journalWord = null,
 } = {}) {
   const L = { ...BUDGET_DEFAULTS, ...(limits || {}) };
   const key = identity && identity.key ? String(identity.key) : null;
   const name = (identity && (identity.name || identity.key)) || null;
+  // B-ae8c unit 2b (主开发 r12056): THE JOURNAL'S TWIN of a detail — the ONE template of each detail below is said twice, with the
+  // person's words (the account's name, the lock holder's host name, the pool's name: as ever) and with the journal's (the account by
+  // the caller's journalWord — a row's id as itself —, the holder by its kind, the pool by its id). A detail with no such word is one
+  // text. Nothing decided moves: every check, code and number is the same
+  const words = { name, host: ledger && ledger.host ? String(ledger.host).slice(0, 60) : null, pool: noMember ? String(noMember.pool || 'the pool').slice(0, 80) : null };
+  const twin = typeof journalWord === 'function';   // the twin only where the caller asks for the journal's word (spend-guard): any other caller's verdict is byte for byte as before
+  const jwords = { name: key && twin ? journalWord(key) : name, host: ledger && ledger.host ? (ledger.hostKind || 'another machine') : null, pool: noMember ? String(noMember.poolId || 'the pool') : null };
   const counts = spendCounts(state, key || '__no-identity__', now);
   // COUNTS ARE WHAT WAS SPENT; inFlight IS WHAT WAS AUTHORIZED AND NOT YET
   // SETTLED. Kept apart on purpose: every surface that reports "N of M turns
@@ -722,7 +732,7 @@ function authorizeUnattendedSpend({
   // bind on both or a concurrent pass walks straight through it.
   const inFlight = pendingCounts(pending, key, now);
   const flight = (n) => (n > 0 ? ` (+${n} in flight)` : '');
-  const no = (why, detail, retryAfter = 0, producers = null, extra = null) => ({ ok: false, why, detail, retryAfter, counts, inFlight, limits: L, reason, identity: identity || null, producers, ...(extra || {}) });
+  const no = (why, detail, retryAfter = 0, producers = null, extra = null) => { const d = typeof detail === 'function' ? detail(words) : detail, dj = twin && typeof detail === 'function' ? detail(jwords) : d; return { ok: false, why, detail: d, ...(dj !== d ? { detailJournal: dj } : {}), retryAfter, counts, inFlight, limits: L, reason, identity: identity || null, producers, ...(extra || {}) }; };
   if (!reason || !(reason in SPEND_REASONS)) {
     // An unnamed producer is the one shape the census exists to prevent; if it
     // reaches here at runtime it must not spend.
@@ -734,12 +744,12 @@ function authorizeUnattendedSpend({
   // broken, which is exactly when spending must stop.)
   // B-87fd (3) (A): A CONVERSATION WITH NO MEMBER is refused BY NAME before it is asked under any identity (never the pool's own id,
   // never counted) — the guard fails closed for an identity it cannot name, and this one names why
-  if (noMember) return no('no-member', `this conversation has no account: place it — pick an account for it in pool "${String(noMember.pool || 'the pool').slice(0, 80)}"`, 0, null, { pool: String(noMember.pool || '').slice(0, 80) });
+  if (noMember) return no('no-member', (w) => `this conversation has no account: place it — pick an account for it in pool "${w.pool}"`, 0, null, { pool: String(noMember.pool || '').slice(0, 80) });
   if (!key) return no('identity-unknown', 'the credential slot this turn would bill could not be resolved');
   // A credential that CANNOT serve (expired/wiped login, no long-lived token)
   // spends nothing but a failed turn and a junk card. 'unknown' passes: P6.
   if (credential && credential.serves === 'no') {
-    return no('identity-cannot-serve', `${name} cannot authorize a request right now (${credential.state || 'signed out'})`, 0, null, { credentialState: String(credential.state || 'signed out') });   // r2: the notice names the login
+    return no('identity-cannot-serve', (w) => `${w.name} cannot authorize a request right now (${credential.state || 'signed out'})`, 0, null, { credentialState: String(credential.state || 'signed out') });   // r2: the notice names the login
   }
   // THE SAME CLASS, stated by the harness instead of by the credential file
   // (design §1.4's third named field): codex says this account has reached its
@@ -749,7 +759,7 @@ function authorizeUnattendedSpend({
   // opt-in to being refused by the vendor. Only a FRESH, dated claim blocks
   // (spendControlState); 'unknown'/'no' never do.
   if (spendControl && spendControl.reached === 'yes') {
-    return no('spend-control-reached', `${name} has reached its spend control — its requests are rejected, so an unattended turn on it buys nothing`);
+    return no('spend-control-reached', (w) => `${w.name} has reached its spend control — its requests are rejected, so an unattended turn on it buys nothing`);
   }
   // REAL MONEY (D3b). While overage is in use the account is billing
   // pay-per-use, so an unattended turn is a dollar decision, not a quota one.
@@ -759,7 +769,7 @@ function authorizeUnattendedSpend({
     // used to print an instant in the PAST (a resetsAt that has already come
     // round — now an expiry rung inside overageState, so it cannot reach here).
     const seen = Number(overage.ageMs) > 0 ? ` (last reported ${Math.round(overage.ageMs / 60000)} min ago)` : '';
-    return no('overage-in-use', `${name} is billing paid overage${seen} — unattended turns are refused while real money is being spent`, overage.resetsAt ? overage.resetsAt * 1000 : 0, null, Number(overage.ageMs) > 0 ? { overageSeenAt: Number(overage.asOf) > 0 ? Number(overage.asOf) : now - Number(overage.ageMs) } : null);   // r3: the notice says WHEN it was last reported (an instant, said in the viewer's zone)
+    return no('overage-in-use', (w) => `${w.name} is billing paid overage${seen} — unattended turns are refused while real money is being spent`, overage.resetsAt ? overage.resetsAt * 1000 : 0, null, Number(overage.ageMs) > 0 ? { overageSeenAt: Number(overage.asOf) > 0 ? Number(overage.asOf) : now - Number(overage.ageMs) } : null);   // r3: the notice says WHEN it was last reported (an instant, said in the viewer's zone)
   }
   // ATTENDED (lane owner-press-attended): a person's per-occurrence press — the BUDGET neither refuses nor counts it.
   // Answered BEFORE the caps (a full hour of stamps does not refuse it) and with no hold (spend-guard reads `attended`).
@@ -768,7 +778,7 @@ function authorizeUnattendedSpend({
   // (claude) or its spend control (codex) is not stated again — whether this turn would bill paid overage is unknown, so an
   // UNATTENDED turn waits (a tightening). A person's attended press is answered above; a person's typed turn is no spend reason.
   if ((overage && overage.unread) || (spendControl && spendControl.unread)) {
-    return no('reading-unread', `${name}'s usage reading cannot be told right now — whether this turn would bill paid overage is unknown, so unattended turns wait until it reads again`);
+    return no('reading-unread', (w) => `${w.name}'s usage reading cannot be told right now — whether this turn would bill paid overage is unknown, so unattended turns wait until it reads again`);
   }
   // B-3b0f: THE LEDGER COULD NOT BE READ — a count that restarted from nothing is not a count, so no cap below can be
   // judged; every unattended turn is refused BY NAME until the file reads again or is removed (spend-guard `ledger`)
@@ -779,7 +789,7 @@ function authorizeUnattendedSpend({
   if (ledger && ledger.lockUnwritable) return no('ledger-lock-unwritable', `the lock of the record of unattended turns (data/spend-budget.lock) cannot be written (${String(ledger.error || 'unwritable').slice(0, 60)}) and no other process keeps the record — none run until it can (asked again by itself)`);
   // r1801 (1): the lock is THERE and cannot be read, and the folder refuses a new one — it may be a live keeper's: held, by THAT reason
   if (ledger && ledger.lockUnreadable) return no('ledger-lock-unreadable', `the lock of the record of unattended turns (data/spend-budget.lock) is there and cannot be read (${String(ledger.error || 'unreadable').slice(0, 60)}) — it may be a live keeper's, so none run until it reads or can be made (asked again by itself)`);
-  if (ledger && ledger.held) return no('ledger-held-elsewhere', `another VibeSpace process on this data folder (pid ${String(ledger.pid || '?').slice(0, 12)}${ledger.host ? ' on ' + String(ledger.host).slice(0, 60) : ''}) keeps the record of unattended turns (data/spend-budget.json) — this one counts none, so none run`);
+  if (ledger && ledger.held) return no('ledger-held-elsewhere', (w) => `another VibeSpace process on this data folder (pid ${String(ledger.pid || '?').slice(0, 12)}${w.host ? ' on ' + w.host : ''}) keeps the record of unattended turns (data/spend-budget.json) — this one counts none, so none run`);
   if (ledger && ledger.unreadable) return no('ledger-unreadable', `the record of unattended turns (data/spend-budget.json) could not be read (${String(ledger.error || 'unreadable').slice(0, 120)}) — none can be counted, so none run`);
   // B-225b R11 (the persistence holds): the SETTINGS could not be read at the start (data/settings.json held — every row on its
   // default) — the limits are not known: NOT NOW, a refusal that uses nothing up, judged again against the real limits at the lift
@@ -789,7 +799,7 @@ function authorizeUnattendedSpend({
   // the ask, never a mark. It stands AFTER the instance-wide refusals (the reading, the ledger's, the settings': each keeps its own notice)
   // and BEFORE the caps; paid overage refuses first, a person's press is answered above, a person's typed turn is no spend reason. A
   // tightening only: a pool that reads «allow» never holds the fact
-  if (poolWaits) return no('pool-waits', `this conversation's pool waits by its own setting rather than bill (the account it is on bills, and it is not there by a person's pin), so no turn nobody typed goes out on ${name} — only a person's own message sends it on`);
+  if (poolWaits) return no('pool-waits', (w) => `this conversation's pool waits by its own setting rather than bill (the account it is on bills, and it is not there by a person's pin), so no turn nobody typed goes out on ${w.name} — only a person's own message sends it on`);
   // THE HOLD IS PART OF THE SUM. `retryAfter` still speaks only of STAMPS: a
   // hold settles when its producer answers, not on a window boundary, so
   // promising an instant for it would be a guess (0 = "no promise about when",
@@ -802,9 +812,9 @@ function authorizeUnattendedSpend({
   const nAll = Math.max(n, Math.floor(Number(instanceNeed)) || n);
   const asks = (k) => (k > 1 ? ` — this batch needs ${k} more` : '');
   if (L.perIdentityHour === 0) return no('hour-cap', capUnset(L, 'perIdentityHour') ? unsetSaid('unattended turns per identity per hour', 'perIdentityHour') : `unattended turns per identity per hour are set to 0`, 0, null, capUnset(L, 'perIdentityHour') ? { capUnset: true } : null);
-  if (counts.hour + inFlight.identity + n > L.perIdentityHour) return no('hour-cap', `${name} has ${spentWord(counts.promisedHour)} ${counts.hour}${flight(inFlight.identity)} unattended turns this hour${promisedTail(counts.promisedHour)} (cap ${L.perIdentityHour})${asks(n)}`, counts.hourOldest ? counts.hourOldest + HOUR_MS : 0, counts.producers.hour);
+  if (counts.hour + inFlight.identity + n > L.perIdentityHour) return no('hour-cap', (w) => `${w.name} has ${spentWord(counts.promisedHour)} ${counts.hour}${flight(inFlight.identity)} unattended turns this hour${promisedTail(counts.promisedHour)} (cap ${L.perIdentityHour})${asks(n)}`, counts.hourOldest ? counts.hourOldest + HOUR_MS : 0, counts.producers.hour);
   if (L.perIdentityDay === 0) return no('day-cap', capUnset(L, 'perIdentityDay') ? unsetSaid('unattended turns per identity per day', 'perIdentityDay') : `unattended turns per identity per day are set to 0`, 0, null, capUnset(L, 'perIdentityDay') ? { capUnset: true } : null);
-  if (counts.day + inFlight.identity + n > L.perIdentityDay) return no('day-cap', `${name} has ${spentWord(counts.promisedDay)} ${counts.day}${flight(inFlight.identity)} unattended turns today${promisedTail(counts.promisedDay)} (cap ${L.perIdentityDay})${asks(n)}`, counts.dayOldest ? counts.dayOldest + DAY_MS : 0, counts.producers.day);
+  if (counts.day + inFlight.identity + n > L.perIdentityDay) return no('day-cap', (w) => `${w.name} has ${spentWord(counts.promisedDay)} ${counts.day}${flight(inFlight.identity)} unattended turns today${promisedTail(counts.promisedDay)} (cap ${L.perIdentityDay})${asks(n)}`, counts.dayOldest ? counts.dayOldest + DAY_MS : 0, counts.producers.day);
   if (L.perInstanceDay === 0) return no('instance-cap', capUnset(L, 'perInstanceDay') ? unsetSaid('unattended turns for this instance', 'perInstanceDay') : `unattended turns for this instance are set to 0`, 0, null, capUnset(L, 'perInstanceDay') ? { capUnset: true } : null);
   if (counts.instanceDay + inFlight.instance + nAll > L.perInstanceDay) return no('instance-cap', `this instance has ${spentWord(counts.promisedInstanceDay)} ${counts.instanceDay}${flight(inFlight.instance)} unattended turns today${promisedTail(counts.promisedInstanceDay)} (cap ${L.perInstanceDay})${asks(nAll)}`, counts.instanceOldest ? counts.instanceOldest + DAY_MS : 0, counts.producers.instanceDay);
   return { ok: true, why: null, detail: null, retryAfter: 0, counts, inFlight, limits: L, reason, identity: identity || null };
@@ -819,6 +829,7 @@ function authorizeUnattendedSpend({
  *  @returns {ok, why, detail, retryAfter, identity, reason, n, groups:[verdict…]} */
 function authorizeUnattendedBatch({
   reason, groups = [], state = null, limits = BUDGET_DEFAULTS, ofKey = () => ({}), overagePolicy = 'refuse', pending = null, ledger = null, now = Date.now(),
+  journalWord = null,   // B-ae8c unit 2b (r12056): handed to each slot's verdict — its detail's journal twin
 } = {}) {   // `ledger` (the cure, 主开发 20:16Z): every layer of the money gate fails closed — an unreadable budget refuses a gated batch by name
   const list = Array.isArray(groups) ? groups.filter((g) => g && Number(g.n) > 0) : [];
   const total = list.reduce((a, g) => a + Math.floor(Number(g.n)), 0);
@@ -831,7 +842,7 @@ function authorizeUnattendedBatch({
     let facts = {};
     try { facts = (key && ofKey(key)) || {}; } catch { facts = {}; }
     const v = authorizeUnattendedSpend({
-      reason, identity: g.identity || null, state, limits, overagePolicy, pending, ledger, now,
+      reason, identity: g.identity || null, state, limits, overagePolicy, pending, ledger, now, journalWord,
       overage: facts.overage || null, credential: facts.credential || null, spendControl: facts.spendControl || null,
       poolWaits: facts.poolWaits === true,   // r5570 N3: the fact per conversation, handed by the guard
       need: Math.floor(Number(g.n)), instanceNeed: total,
@@ -839,7 +850,7 @@ function authorizeUnattendedBatch({
     // THE ACCOUNT, NOT THE PRESS (主开发 2026-11-18 16:20Z, the owner's ruling's own words — «an ACCOUNT already in paid
     // overage is still refused»): an ATTENDED batch skips each refusing slot's conversations BY NAME and the rest go on — the
     // per-continue re-ask's rule, at the start too. A gated batch (the twin) is all or nothing, as ever
-    if (!v.ok && attended) { refusedSlots.push({ identity: v.identity || g.identity || null, why: v.why, detail: v.detail, n: Math.floor(Number(g.n)) }); continue; }
+    if (!v.ok && attended) { refusedSlots.push({ identity: v.identity || g.identity || null, why: v.why, detail: v.detail, ...(v.detailJournal ? { detailJournal: v.detailJournal } : {}), n: Math.floor(Number(g.n)) }); continue; }
     if (!v.ok) {
       // the bucket's headroom, for the person's words (U2 cure: the batch's own numbers)
       const c = v.counts || {}, f = v.inFlight || {}, L = v.limits || {};
@@ -852,7 +863,7 @@ function authorizeUnattendedBatch({
   // …and when EVERY slot refuses, the press starts nothing and says each one
   if (attended && refusedSlots.length && !out.length) {
     const r0 = refusedSlots[0];
-    return { ok: false, why: r0.why, detail: r0.detail, retryAfter: 0, identity: r0.identity, reason, n: total, need: null, left: null, groups: [], refusedSlots };
+    return { ok: false, why: r0.why, detail: r0.detail, ...(r0.detailJournal ? { detailJournal: r0.detailJournal } : {}), retryAfter: 0, identity: r0.identity, reason, n: total, need: null, left: null, groups: [], refusedSlots };
   }
   // AN ATTENDED BATCH (the owner's ruling 2026-11-18 — the bulk press): every slot was still asked what binds a press
   // (overage, a credential, the spend control — above), and none of the caps; the guard takes no hold for it
@@ -1180,9 +1191,10 @@ function refusalI18n(v, { sessionName = null, behind = null } = {}) {
 }
 
 /** PURE. The 80% line. */
-function noticeText(warn) {
+function noticeText(warn, { journalWord = null } = {}) {   // B-ae8c unit 2b (主开发 r12056): `journalWord` — the JOURNAL's twin of the same sentence (the account by its row's word); none: the person's words, as ever
   if (!warn) return null;
-  const who = warn.identity && (warn.identity.name || warn.identity.key) ? (warn.identity.name || warn.identity.key) : 'this account';
+  const jk = typeof journalWord === 'function' && warn.identity && warn.identity.key ? journalWord(String(warn.identity.key)) : null;
+  const who = jk || (warn.identity && (warn.identity.name || warn.identity.key) ? (warn.identity.name || warn.identity.key) : 'this account');
   const scope = warn.scope === 'instance' ? 'this instance' : who;
   const window = warn.scope === 'hour' ? 'this hour' : 'today';
   const spentBy = producersText(warn.producers);

@@ -23,6 +23,9 @@
 const fs = require('fs');
 const path = require('path');
 const quotaModel = require('./quota-model.js');
+/** B-ae8c unit 2b (主开发 r12056): an account in the JOURNAL — the machine login by what it is, a row by journalWordOf (src/account-pool-
+ *  auto.js: its id as itself, an email kind by its kind) — never the name a person gave it; the outcome records keep their words */
+const journalWord = (k) => { if (k === '__global__') return 'the machine login'; try { return require('./account-pool-auto.js').journalWordOf(k); } catch { return String(k || '?'); } };
 const SR = require('./store-read.js');   // B-f276 family (r3003 (b)): the store-read law's three answers
 const HOLD = require('./store-read-hold.js');   // …and its hold: usage-reset-claims.json under the law
 
@@ -316,7 +319,7 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
       if (prevOut) list.push({ ...prevOut, before: r.before, usedPct: r.after });
       else list.push({ lane: r.lane, state: 'reset-seen', readAt: Number(r.readAt) || now(), usedPct: r.after, before: r.before, ...(r.name ? { name: String(r.name).slice(0, 60) } : {}), ...(c && c.lanes && c.lanes[r.lane] ? { claimedAt: Number(c.lanes[r.lane].at) || null } : {}) });
       if (c && c.lanes && c.lanes[r.lane]) delete c.lanes[r.lane];
-      log(`[usage] ${name || k}: ${quotaModel.laneText(r.lane)} was reset — ${Math.round(r.before)}% → ${Math.round(r.after)}% used, its reset instant unchanged (a reading shows it)`);
+      log(`[usage] ${journalWord(k)}: ${quotaModel.laneText(r.lane)} was reset — ${Math.round(r.before)}% → ${Math.round(r.after)}% used, its reset instant unchanged (a reading shows it)`);
     }
     if (c && !Object.keys(c.lanes || {}).length && !c.try) delete state.claims[k];   // r8836 C: a try on record keeps it until the try ends
     if (n) { prune(); save(); changed(k); }
@@ -337,7 +340,7 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
       state.outcomes[k] = list.filter((o) => o.lane !== f.lane);
       state.outcomes[k].push({ lane: f.lane, state: 'fall-unconfirmed', readAt: Number(f.readAt) || now(), usedPct: Number(f.after), before: Number(f.before), until: Number(f.resetsAt) * 1000, ...(name ? { name: String(name).slice(0, 60) } : {}) });
       n++;
-      log(`[usage] ${name || k}: ${quotaModel.laneText(f.lane)} fell ${Math.round(f.before)}% → ${Math.round(f.after)}% under an unchanged reset, in a reading from a conversation the pool moved ${movedAgoS != null ? movedAgoS + ' s' : 'just'} ago — not taken: an unconfirmed fall (the account keeps ${Math.round(f.before)}% until a reading confirms it)`);
+      log(`[usage] ${journalWord(k)}: ${quotaModel.laneText(f.lane)} fell ${Math.round(f.before)}% → ${Math.round(f.after)}% under an unchanged reset, in a reading from a conversation the pool moved ${movedAgoS != null ? movedAgoS + ' s' : 'just'} ago — not taken: an unconfirmed fall (the account keeps ${Math.round(f.before)}% until a reading confirms it)`);
     }
     if (n) { save(); changed(k); }
     return n;
@@ -364,7 +367,7 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     if (!state.claims[k] && !state.outcomes[k] && !state.rows[k]) return false;
     delete state.claims[k]; delete state.outcomes[k]; delete state.rows[k];
     save({ act: true }); changed(k);
-    log(`[reset-claim] ${(() => { try { return (nameFn && nameFn(k)) || k; } catch { return k; } })()}: a person withdrew the reset mark — its parts not yet confirmed are off; the account reads its latest reading`);
+    log(`[reset-claim] ${journalWord(k)}: a person withdrew the reset mark — its parts not yet confirmed are off; the account reads its latest reading`);
     return true;
   }
   /** (主开发 r8808 (7) / r8830 B) THE TRY's ONE RECORD: written as an ACT before the try's continue goes (the caller awaits persisted()) —

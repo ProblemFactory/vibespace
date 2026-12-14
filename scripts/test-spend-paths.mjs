@@ -1641,8 +1641,10 @@ console.log('\n§3 the guard: persisted counters, one journal line, one inbox it
   g.note({ reason: 'auto-resume', session: S });
   const r3 = g.authorize({ reason: 'auto-resume', session: S, sessionName: 'my conversation' });
   ok('§3 the third is refused by the hour cap', r3.ok === false && r3.why === 'hour-cap');
-  ok('§3 the refusal reaches the JOURNAL once, naming the reason, the identity and the session',
-    logs.filter((l) => /refused auto-resume/.test(l)).length === 1 && gateOf(/SUB-A/.test(logs.join('\n'))) && verdictOf(/hour-cap/.test(logs.join('\n'))), logs.join(' | '));
+  // B-ae8c unit 2b (主开发 r12056): the journal names the identity by its row's word (journalWordOf: the key), never the name a person gave
+  // it (here «SUB-A»); the For-you item below keeps the name
+  ok('§3 the refusal reaches the JOURNAL once, naming the reason, the identity (by its id) and the session',
+    logs.filter((l) => /refused auto-resume/.test(l)).length === 1 && gateOf(/refused auto-resume for [^\n]* on sub-a — hour-cap: sub-a has spent/.test(logs.join('\n'))) && verdictOf(!/SUB-A/.test(logs.join('\n'))), logs.join(' | '));
   g.authorize({ reason: 'auto-resume', session: S }); g.authorize({ reason: 'auto-resume', session: S });
   ok('§3 …and repeats inside the 5min floor stay out of the journal (the incident wrote ~150 identical cards)',
     logs.filter((l) => /refused auto-resume/.test(l)).length === 1);

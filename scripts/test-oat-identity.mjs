@@ -265,7 +265,7 @@ const markWith = (id, sevenDay) => { let v = null; for (let i = 0; i < K; i++) v
   ok(orch.onReading(R, reading(R, OWN)).verdict === 'idle' && orch.onReading(R, reading(R, FOREIGN)).verdict === 'idle', '…every later reading is idle (judged once per saved token)');
   // F5: the ⟳ panel re-stamps the same weekly window with the next 5-hour block, in its -60 s spelling — no anchor change
   for (let i = 1; i <= 4; i++) { wins[R] = { ...win(OWN - (i % 2) * 60), fiveHour: FIVE + i * 5 * 3600, at: Date.now(), source: 'on-demand', producer: 'login' }; orch.onReading(R, reading(R, OWN)); } // the row's login ⟳ panel (it names its producer — fix r2)
-  ok(js.filter((j) => j.outcome === 'post-check-confirmed' && j.accountId === R).length === 1 && logs.filter((l) => /Work Max: its long-lived token's first reading agrees/.test(l)).length === 1 && !logs.some((l) => /Work Max: the row's identity anchor moved/.test(l)),
+  ok(js.filter((j) => j.outcome === 'post-check-confirmed' && j.accountId === R).length === 1 && logs.filter((l) => /Work Max: its long-lived token's first reading agrees/.test(l)).length === 1 && !logs.some((l) => /the row's identity anchor moved/.test(l) && (l.includes('Work Max') || l.includes(R))),   // B-ae8c (主开发 r12109): the NEGATIVE check reads the row by its id too — by a given name alone it is empty once the journal says the id
     'F5: …journaled ONCE — four panel re-stamps of the same week (new 5-hour blocks, the ±60 s spelling) re-arm nothing');
   ok((am.list().accounts.find((a) => a.id === R) || {}).oatIdentity === 'confirmed' && openItems().length === 0, 'the roster row carries oatIdentity confirmed; nothing is filed for a confirm');
 }

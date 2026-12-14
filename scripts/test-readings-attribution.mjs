@@ -3835,7 +3835,9 @@ esac
     const p2 = w.probeRows().pop();
     ok('§19 ③ …the probe log records `write-refused` with `why` naming both identities and the verdict (phase differ)',
       gateOf(p2) && p2.outcome === 'write-refused' && gateOf(/Account Y/.test(p2.why)) && gateOf(/Account F/.test(p2.why)) && gateOf(p2.identity) && p2.identity.phase === 'differ' && p2.identityVerified === false, JSON.stringify(p2 && { o: p2.outcome, why: p2.why, id: p2.identity }));
-    ok('§19 ③ …telemetry `usage-probe-identity-refused` fired and the journal spoke once, naming both', gateOf(events.some((e) => e.startsWith('usage-probe-identity-refused:' + w.LINK))) && lines2.filter((l) => /panel-identity: refusing to write Account Y/.test(l) && /Account F/.test(l)).length === 1, events.filter((e) => /identity/.test(e)).join(' | ') + ' || ' + lines2.filter((l) => /\[usage\]/.test(l)).join(' | '));
+    // B-ae8c unit 2b (主开发 r12056): the JOURNAL names both rows by their ids (its own words: the reason's journal twin), never the names a
+    // person gave them — the archive's reason and the probe log above keep the names
+    ok('§19 ③ …telemetry `usage-probe-identity-refused` fired and the journal spoke once, naming both by their ids', gateOf(events.some((e) => e.startsWith('usage-probe-identity-refused:' + w.LINK))) && lines2.filter((l) => l.includes('panel-identity: refusing to write ' + w.LINK) && l.includes(w.ACCT_F) && !/Account Y|Account F/.test(l)).length === 1, events.filter((e) => /identity/.test(e)).join(' | ') + ' || ' + lines2.filter((l) => /\[usage\]/.test(l)).join(' | '));
     const cap3 = quiet(); const r3 = await w.withHome(() => u.refreshViaCliPanel(w.LINK)); const lines3 = cap3.done();
     ok('§19 ③ …a repeat of the same verdict is archived and logged again but not re-journaled (one line per (key, verdict) transition)', r3 === false && w.archive().filter((x) => x.what === 'panel-identity').length === 2 && w.probeRows().filter((p) => p.outcome === 'write-refused').length === 2 && !lines3.some((l) => /panel-identity: refusing/.test(l)));
 

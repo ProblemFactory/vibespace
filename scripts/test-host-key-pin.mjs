@@ -381,6 +381,48 @@ console.log('— the page: the door, the dialog, the words in zh + ja —');
     ok(hostNameJ(uh).length === 0 && /from \$\{hostId\} could not be held/.test(uh) && /the usage of \$\{held\.map\(\(h\) => h\.host\)\.join/.test(uh), 'B-ae8c (r12089): usage-hold-road\'s journal says a machine by its id, no line prints its hostName', hostNameJ(uh));
     const plantedU = uh.replace('from ${hostId} could not be held', 'from ${hostName || hostId} could not be held');
     ok(plantedU !== uh && hostNameJ(plantedU).length === 1, 'RED CONTROL (r12089): a hold line that prints the machine\'s hostName again is found by the leg');
+    // r12056 (row B-ae8c unit 2b): the ACCOUNT AND SPEND lines (usage-routes, spend-guard, usage-reset-claim) journal an account by its
+    // journal word (journalWordOf: a row's id as itself, an email kind by its kind), the spend lock's holder by its KIND, the pool by its
+    // id; a text shared with a page, a For-you item or a record gets its JOURNAL TWIN — ONE builder said twice. The person's words and
+    // every record keep the names; nothing decided moves
+    {
+      const req2 = createRequire(import.meta.url);
+      const SA = req2(path.join(REPO, 'src/spend-authorizer.js')), { journalWordOf } = req2(path.join(REPO, 'src/account-pool-auto.js'));
+      const OWNER = { key: 'sub-made-0001', name: 'Made Up Owner' }, NAMES = /Made Up Owner|made-up-host|Made Up Pool|@/;
+      const ask = (M, extra, jw = journalWordOf) => M.authorizeUnattendedSpend({ reason: 'auto-resume', identity: OWNER, now: 1000000, ...(jw ? { journalWord: jw } : {}), ...extra });
+      const pool = Object.defineProperty({ pool: 'Made Up Pool' }, 'poolId', { value: 'sub-made-pool1' });
+      const scenes = (M) => ({
+        login: ask(M, { credential: { serves: 'no', state: 'signed out' } }),
+        holder: ask(M, { ledger: { held: true, pid: 4242, host: 'made-up-host', hostKind: 'another machine' } }),
+        pool: ask(M, { noMember: pool }),
+        email: M.authorizeUnattendedSpend({ reason: 'auto-resume', identity: { key: 'email:someone@example.test', name: 'Made Up Owner' }, credential: { serves: 'no' }, journalWord: journalWordOf, now: 1000000 }),
+      });
+      const t = scenes(SA), bare = ask(SA, { credential: { serves: 'no', state: 'signed out' } }, null);
+      const strip = (v) => { const { detailJournal, ...rest } = v; return JSON.stringify(rest); };
+      const twinsOk = (s0) => /Made Up Owner/.test(s0.login.detail) && s0.login.detailJournal && s0.login.detailJournal.includes('sub-made-0001') && !NAMES.test(s0.login.detailJournal)
+        && /made-up-host/.test(s0.holder.detail) && s0.holder.detailJournal && s0.holder.detailJournal.includes('another machine') && !NAMES.test(s0.holder.detailJournal)
+        && /Made Up Pool/.test(s0.pool.detail) && s0.pool.detailJournal && s0.pool.detailJournal.includes('sub-made-pool1') && !NAMES.test(s0.pool.detailJournal)
+        && !!s0.email.detailJournal && s0.email.detailJournal.includes('email:…') && !NAMES.test(s0.email.detailJournal);
+      ok(twinsOk(t) && strip(t.login) === strip(bare) && t.login.why === 'identity-cannot-serve' && t.holder.why === 'ledger-held-elsewhere' && t.pool.why === 'no-member',
+        'B-ae8c (r12056): each refusal\'s detail has its JOURNAL TWIN from the SAME template — the account by its journal word (an email kind by its kind), the lock holder by its kind, the pool by its id; the person\'s detail and every decided field unchanged', { t, bare });
+      const warn = { identity: OWNER, used: 8, limit: 10, pct: 80, scope: 'day', producers: {} };
+      const nP = SA.noticeText(warn), nJ = SA.noticeText(warn, { journalWord: journalWordOf });
+      ok(/^Made Up Owner has used 8 of its 10/.test(nP) && /^sub-made-0001 has used 8 of its 10/.test(nJ) && nJ.replace('sub-made-0001', 'Made Up Owner') === nP,
+        'B-ae8c (r12056): the 80% notice\'s journal twin is the SAME sentence with the account by its journal word (the For-you item keeps the name)', { nP, nJ });
+      const SRC = read('src/spend-authorizer.js');
+      const JW = "  const jwords = { name: key && twin ? journalWord(key) : name, host: ledger && ledger.host ? (ledger.hostKind || 'another machine') : null, pool: noMember ? String(noMember.poolId || 'the pool') : null };\n";
+      const flat = mutantCopies('host-key-bae8c-2b', REPO).load('src/spend-authorizer.js', anchored(SRC, JW, '  const jwords = words;\n', 'bae8c-2b-one-words'), 'bae8c-2b-one-words');
+      ok(!twinsOk(scenes(flat)), 'RED CONTROL (r12056): a twin said with the PERSON\'s words (a copy) carries the names into the journal — the leg refuses it');
+      // the three files' journal lines, read: no line prints a name a person gave; the shared texts print their twin
+      const SG = read('src/server/spend-guard.js'), UR = read('src/usage-routes.js'), RC = read('src/usage-reset-claim.js');
+      const jl = (src) => src.split('\n').filter((l) => /(?:console\.(?:log|warn|error)|\blog)\(`/.test(l));
+      const sgBad = jl(SG).filter((l) => /identity\.name|identity && identity\.name|\+ staleTaken\.host|\+ heldBy\.host|\$\{v\.detail\}|\$\{r\.detail \|\| ''\}/.test(l));   // stale-pins: kept — the old forms whose ABSENCE the leg checks
+      const urBad = jl(UR).filter((l) => /acctNameOf\(|keyName\(|\$\{idv\.why\}/.test(l)), rcBad = jl(RC).filter((l) => /name \|\| k|nameFn\(/.test(l));
+      ok(sgBad.length === 0 && urBad.length === 0 && rcBad.length === 0 && SG.includes('log(`${line}: ${v.detailJournal || v.detail}${more}`)') && SG.includes("A.noticeText(r.warn, { journalWord: journalWordOf })") && /pid \$\{heldBy\.pid \|\| '\?'\}\$\{heldBy\.host \? ' on ' \+ hostKindOf\(heldBy\.host\)/.test(SG) && UR.includes('refusing to write ${keyJournal(key)} — ${idv.whyJournal || idv.why}'),
+        'B-ae8c (r12056): spend-guard, usage-routes and usage-reset-claim journal an account by its journal word and a shared text by its twin — no journal line prints a name a person gave', { sgBad, urBad, rcBad });
+      const plantedR = UR.replace('refusing to write ${keyJournal(key)}', 'refusing to write ${acctNameOf(key)}');   // stale-pins: kept — the line as it was, planted back as the red control
+      ok(plantedR !== UR && jl(plantedR).filter((l) => /acctNameOf\(|keyName\(|\$\{idv\.why\}/.test(l)).length === 1, 'RED CONTROL (r12056): the panel-identity line given the account\'s name back is found by the leg');
+    }
   }
   const css = read('public/style.css');
   ok(/\.host-key-same \{ color: var\(--green\); \}/.test(css) && /\.host-key-diff \{ color: var\(--red\);/.test(css), 'the dialog\'s marks are theme variables');
