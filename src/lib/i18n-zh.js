@@ -13042,6 +13042,7 @@ export default {
   "Paused today: {names}": "今天暂停的：{names}", // lane judged-watch-state
   "They resume with tomorrow's budget, or now if you raise the daily budget (Settings › Plugins › LLM). The messages they skipped are judged then.": "明天预算恢复后继续；在 设置 › 插件 › LLM 调高每日预算则立即恢复。被跳过的消息届时再判断。", // lane judged-watch-state
   "Agent feedback stays on this instance: {target} has no feedback door": "Agent 反馈留在本实例：{target} 没有接收反馈的入口", // lane feedback-forward-404
+  "Agent feedback stays on this instance: {target} refuses it": "Agent 反馈留在本实例：{target} 拒绝了本实例",   // row B-5786
   "The Mac got no administrator password — the dialog was cancelled there. Nothing was installed.": "Mac 上没有输入管理员密码——对话框在那边被取消了。没有安装任何东西。",
   "Windows granted no administrator rights — nothing was installed. Press again with someone at that machine.": "Windows 没有给管理员权限——没有安装任何东西。请在有人在那台机器前时再按一次。",
   "Nobody answered the administrator password dialog on the Mac in 5 minutes — it was withdrawn and nothing was installed.": "Mac 上的管理员密码对话框 5 分钟没人回答——已撤回，没有安装任何东西。",
@@ -16807,6 +16808,7 @@ export default {
   "The cluster's plugin {plugin}: waiting for your consent — its kernel is not fetched; turn {plugin} on in this list": "集群的插件 {plugin}：等待你的同意——不会下载它的内核；在这个列表里打开 {plugin}",
   "The code points at a plain http address — pairing needs https, or private reply URLs allowed": "这个码指向普通 http 地址——配对需要 https，或允许私有回复地址",
   "The profile did not start: “Name the code that holds the server” is off.": "性能分析没有启动：“指出卡住服务器的代码”已关闭。",
+  "The telemetry forward target («Forward diagnostics to a central collector») answered {status} at its feedback door {count} times in a row: it refuses this instance, and waiting does not change that. The reports stay on this instance — {n} waiting to be forwarded (past {max} the oldest is dropped). VibeSpace asks the target again once a day and sends them when it takes them.": "遥测转发目标（诊断数据转发到中央收集端）在反馈入口连续 {count} 次回答了 {status}：它拒绝本实例，等待也不会改变。这些报告留在本实例上——{n} 条等待转发（超过 {max} 条时丢弃最旧的）。VibeSpace 每天再问一次该目标，它能接收时就发送。",   // row B-5786
   "The telemetry forward target («Forward diagnostics to a central collector») answered {status} at its feedback door: it takes diagnostics, not agent feedback. The reports stay on this instance — {n} waiting to be forwarded (past {max} the oldest is dropped). VibeSpace asks the target again once a day and sends them when it takes them.": "遥测转发目标（诊断数据转发到中央收集端）在反馈入口回答了 {status}：它接收诊断数据，不接收 agent 反馈。这些报告留在本实例上——{n} 条等待转发（超过 {max} 条时丢弃最旧的）。VibeSpace 每天再问一次该目标，它能接收时就发送。",
   "The {name} background service has not answered yet.": "{name} 的后台服务还没有回应。",
   "This conversation is NOT notified when its background jobs finish — agents must poll. Each Task Group can also set its own.": "本对话的后台任务结束时不会收到通知——agent 只能自己 poll。每个任务组也可以单独设置。",

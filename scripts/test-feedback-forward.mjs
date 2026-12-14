@@ -34,6 +34,9 @@
 //      the door appears ⇒ the re-probe (the day's, or at once when the target's answered version moves) catches up; a new
 //      target URL ends the pause; the marks door's 404 pauses too; the bound drops the OLDEST by id, said, and the filer's
 //      list says it stayed here. RED CONTROL = the base verdict (404 retried): ~30 requests in the day vs 1
+//   ⑪b THE REFUSING TARGET (row B-5786, 主开发 r12132): 401 three times in a row, or 403 for a day, ⇒ the SAME pause as no-door,
+//      said once in its own words (the log line; the owner's For-you notice when the owner set the target; the filer's list);
+//      ONE refusal alone still retries. RED CONTROL = today's verdict (401 retried): ≥ 20 requests in the day, nothing said
 //   ⑫ THE ONE WHO FILED IT IS TOLD (lane fleet-feedback-marks — 主开发's plan B): a mark that names a release queues ONE free
 //      next-turn notice (session-status `feedback-handled`) for the conversation that filed the report — THREE ROADS, ONE
 //      SENTENCE: the hub's feedback.handled through a granted key (a real engine + vault), an instance's MAINTAINER key
@@ -111,7 +114,7 @@ async function instance(name, { collector = '', target = null, dir = null, port 
   I.store = FS.create({ dataDir, now: () => clock, onNew: (row) => I.fw.enqueue(row) });
   I.token = 'vsst_' + crypto.createHash('sha256').update(name).digest('hex');
   const sessions = new Map([['w-' + name, { agentToken: I.token, name: 'lane ' + name, _nameExplicit: true, backend: 'claude', claudeSessionId: 'cid-' + name, cwd: '/w', _initialGroupId: 'T-1' }]]);
-  registerFeedbackRoutes(app, { store: I.store, activeSessions: sessions, groupOf: () => ({ id: 'T-1', name: 'VibeSpace 车道' }), instance: () => ({ name, version: I.version }), collectorToken: () => collector, selfKeyId: () => I.fw.keyId(), forwardOf: (id) => I.fw.forwardOf(id) });
+  registerFeedbackRoutes(app, { store: I.store, activeSessions: sessions, groupOf: () => ({ id: 'T-1', name: 'VibeSpace 车道' }), instance: () => ({ name, version: I.version }), collectorToken: () => collector, selfKeyId: () => I.fw.keyId(), forwardOf: (id) => I.fw.forwardOf(id), forwardWhy: (id) => I.fw.forwardWhy(id) });
   I.verbs = FS.automationVerbs({ store: I.store });
   I.srv = app.listen(port, '127.0.0.1');
   await new Promise((r) => I.srv.once('listening', r));
@@ -319,7 +322,7 @@ console.log('⑨ the bounds (PURE) and the hub that forwards to itself');
   const waits = [1, 2, 3, 4, 5, 6, 7, 8, 50].map((n) => FFM.backoffMs(n) / 60e3);
   ok(waits.join() === '1,2,4,8,16,32,60,60,60', 'the hold after consecutive failed passes: 1, 2, 4 … 32 min, then 1 h at most', waits);
   const v = [200, 201, 400, 413, 422, 401, 403, 404, 405, 501, 408, 429, 500, 502, 503, 0].map((s) => `${s}:${FFM.sendVerdict(s)}`).join(' ');
-  ok(v === '200:sent 201:sent 400:drop 413:drop 422:drop 401:retry 403:retry 404:no-door 405:no-door 501:no-door 408:retry 429:retry 500:retry 502:retry 503:retry 0:retry', 'the send verdicts: 2xx sent; 400 / 413 / 422 dropped (the hub judged THIS report); 404 / 405 / 501 NO DOOR (a collector, a hub before this door or with its collector off — the pause, ⑪); a token being fixed, a pace, a crash or no answer retried on the backoff', v);
+  ok(v === '200:sent 201:sent 400:drop 413:drop 422:drop 401:refused 403:refused 404:no-door 405:no-door 501:no-door 408:retry 429:retry 500:retry 502:retry 503:retry 0:retry', 'the send verdicts: 2xx sent; 400 / 413 / 422 dropped (the hub judged THIS report); 404 / 405 / 501 NO DOOR (a collector, a hub before this door or with its collector off — the pause, ⑪); 401 / 403 REFUSED (retried on the backoff until the run pauses, ⑪b — row B-5786); a pace, a crash or no answer retried on the backoff', v);
   const PH = { door: 'https://c.example/api/feedback/forward', version: null, pausedUntil: 5000 };
   const ph = [[PH, { door: PH.door }, 4999], [PH, { door: PH.door }, 5000], [PH, { door: 'https://hub.example/api/feedback/forward' }, 10], [PH, { door: PH.door, version: '2.369.338' }, 10], [{ ...PH, version: '2.369.338' }, { door: PH.door, version: '2.369.338' }, 10], [null, { door: PH.door }, 10]].map(([p, t, n]) => FFM.pauseHolds(p, t, n));
   ok(ph.join() === 'true,false,false,false,true,false', 'the pause holds for the same door and the same answered version until the day ends — the day\'s end, another URL, another version ⇒ ONE request (the re-probe)', ph);
@@ -420,7 +423,7 @@ console.log('⑪ THE NO-DOOR PAUSE (lane feedback-forward-404): the target is a 
     'the collector answers 404 at the feedback door ⇒ ONE request, the outbox PAUSED for that target until the same time tomorrow (no backoff, the two reports kept)', { pp, f0 });
   const disk0 = JSON.parse(fs.readFileSync(P.fw.file, 'utf8')).pause;
   ok(gateOf(disk0) && disk0.reason === 'no-door' && disk0.pausedUntil === at0 + DAY && disk0.status === 404 && disk0.door === colBase + '/api/feedback/forward', 'the pause is persisted in data/feedback-outbox.json: the door, the reason (no-door), the status, pausedUntil', disk0);
-  ok(pausedLines(P).join('\n') === `feedback forward paused: ${colBase} has no feedback door (404) — re-probed daily; 2 records waiting`, 'the instance\'s log says it ONCE: «feedback forward paused: <target> has no feedback door (404) — re-probed daily; 2 records waiting»', P.logs);
+  ok(pausedLines(P).join('\n') === `feedback forward paused: the telemetry forward target (the cluster's) has no feedback door (404) — re-probed daily; 2 records waiting`, 'the instance\'s log says it ONCE, the target by its KIND and whose setting it is (r12139 — never its address): «feedback forward paused: the telemetry forward target (the cluster\'s) has no feedback door (404) — re-probed daily; 2 records waiting»', P.logs);
   ok(allItems(trayP).length === 0, 'a target from the cluster\'s env (the fleet admin\'s, not the user\'s) files NO For-you item — the log line only', allItems(trayP));
   const qi = allItems(trayQ);
   ok(qp.paused === 1 && qi.length === 1 && qi[0].origin === 'server' && qi[0].kind === 'notice' && qi[0].urgency === 'low' && qi[0].status === 'open' && qi[0].text === `Agent feedback stays on this instance: ${colBase} has no feedback door` && qi[0].i18n.text.key === FFM.PAUSE_TEXT && gateOf(/answered 404 at its feedback door/.test(qi[0].detail)) && verdictOf(/1 waiting to be forwarded/.test(qi[0].detail)),
@@ -463,7 +466,7 @@ console.log('⑪ THE NO-DOOR PAUSE (lane feedback-forward-404): the target is a 
   const onB = (await list(B)).filter((r) => r.origin && r.origin.instance === 'pod-fleet');
   ok(pc.sent === 3 && P.fw.facts().queued === 0 && !P.fw.facts().paused && onB.length === 3 && onB.map((r) => r.text).reverse()[0] === 'vibespace-task: the board shows a stale state after a restart',
     'CATCH-UP: the re-probe is taken, the pause ends and every waiting report goes, oldest first — nothing queued was lost', { pc, facts: P.fw.facts(), onB: onB.map((r) => r.text) });
-  ok(P.logs.filter((l) => /^feedback forward resumed: /.test(l)).join() === `feedback forward resumed: ${colBase} took a report — 3 records waiting`, 'the resume is said once in the log', P.logs);
+  ok(P.logs.filter((l) => /^feedback forward resumed: /.test(l)).join() === `feedback forward resumed: the telemetry forward target (the cluster's) took a report — 3 records waiting`, 'the resume is said once in the log', P.logs);
   const cliP2 = await runCli(P, ['list']);
   ok(cliP2.code === 0 && !cliP2.out.includes('forward paused') && verdictOf([p1, p2].every((id) => cliP2.out.includes(id))), '… and the filer\'s list no longer says «forward paused»', cliP2.out);
 
@@ -481,10 +484,10 @@ console.log('⑪ THE NO-DOOR PAUSE (lane feedback-forward-404): the target is a 
   const nR = sentBy('pod-move');
   rt = { url: INGEST(B), token: TOK };
   const rm = await R.fw.pump();
-  ok(rm.sent === 1 && sentBy('pod-move') === nR + 1 && !R.fw.facts().paused && verdictOf(R.logs.some((l) => l === `feedback forward: ${colBase} is no longer the target — its pause ends; 1 record waiting`)), 'the target URL changes (the setting moved to a hub) ⇒ the pause ends at once and the report goes', { rm, logs: R.logs });
+  ok(rm.sent === 1 && sentBy('pod-move') === nR + 1 && !R.fw.facts().paused && verdictOf(R.logs.some((l) => l === `feedback forward: the paused telemetry forward target (the cluster's) is no longer the target — its pause ends; 1 record waiting`)), 'the target URL changes (the setting moved to a hub) ⇒ the pause ends at once and the report goes', { rm, logs: R.logs });
   const S = await instance('pod-empty', { target: () => colTarget });
   const s1 = await S.fw.pullMarks(), s2 = await S.fw.pullMarks();
-  ok(s1.why === 'no-door' && s1.status === 404 && s2.why === 'paused' && sentBy('pod-empty') === 1 && requests.filter(([t]) => t === 'pod-empty')[0].join(' ') === 'pod-empty GET /api/feedback/forward/marks' && pausedLines(S).join() === `feedback forward paused: ${colBase} has no feedback door (404) — re-probed daily; 0 records waiting`,
+  ok(s1.why === 'no-door' && s1.status === 404 && s2.why === 'paused' && sentBy('pod-empty') === 1 && requests.filter(([t]) => t === 'pod-empty')[0].join(' ') === 'pod-empty GET /api/feedback/forward/marks' && pausedLines(S).join() === `feedback forward paused: the telemetry forward target (the cluster's) has no feedback door (404) — re-probed daily; 0 records waiting`,
     'an instance with nothing queued: the marks pull\'s 404 pauses the same way (one GET, then none) — said once', { s1, s2, logs: S.logs });
 
   // the bound while paused: the 201st report drops the OLDEST — by id, said; the filer's list says it stayed here
@@ -540,6 +543,166 @@ console.log('⑪ THE NO-DOOR PAUSE (lane feedback-forward-404): the target is a 
   for (const I of [P, Q, R, S]) await I.close();
   trayP.stop(); trayQ.stop();
   await new Promise((r) => COL.close(r));
+}
+
+console.log('⑪b THE REFUSING TARGET (row B-5786, 主开发 r12132): a target that keeps refusing this instance is SAID and paused as no-door is — never retried hourly for ever, in silence');
+{
+  const http = await import('node:http');
+  // a loopback target (never a real one) whose feedback doors REFUSE with `refuse` — 401 (a layer in front of it refuses this
+  // instance) or 403 (the hub's own «bad credential»); `refuse` null: the forward door takes a report, the marks door answers an
+  // empty page
+  let refuse = 401;
+  const REF = http.createServer((req, res) => {
+    req.resume();
+    const j = (st, o) => { res.writeHead(st, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+    if (req.method === 'POST' && req.url === '/api/telemetry/ingest') return j(200, { success: true });
+    if (req.url.startsWith('/api/feedback/')) {
+      if (refuse) return j(refuse, { error: 'refused', code: refuse === 401 ? 'unauthorized' : 'bad_token' });
+      return req.method === 'POST' ? j(200, { ok: true, duplicate: false }) : j(200, { marks: [], next: 0, more: false });
+    }
+    return j(404, { error: 'not here' });
+  });
+  await new Promise((r) => REF.listen(0, '127.0.0.1', r));
+  const refBase = `http://127.0.0.1:${REF.address().port}`;
+  const refTarget = { url: refBase + '/api/telemetry/ingest', token: TOK };
+  const DAY = FFM.LIMITS.reprobeMs;
+  const tray = (tag) => { const d = scratchDir('feedback-forward-refused-todos-' + tag); dirs.push(d); return new UserTodoManager({ dataDir: d, onChange: () => { }, expirySweepMs: 0 }); };
+  const items = (t) => t._state.items;
+  const sentBy = (tag) => requests.filter(([t]) => t === tag).length;
+  const pausedLines = (I) => I.logs.filter((l) => /^feedback forward paused: /.test(l));
+  const toNext = (I) => { const at = I.fw.facts().nextAt; if (at && at > clock) clock = at; };   // to the outbox's own next pass (its backoff's hold)
+
+  // (1) THE VERDICT (PURE): 401 / 403 are refusals; the run and its pause
+  {
+    const V = [401, 403].map((s) => `${s}:${FFM.sendVerdict(s)}`).join(' ');
+    let run = null; const s401 = [];
+    for (const t of [0, 60e3, 180e3]) { run = FFM.refusalRun(run, 401, t); s401.push(`${run.count}:${FFM.refusalVerdict(run, t)}`); }
+    let r3 = null; const s403 = [];
+    for (const t of [0, 3600e3, DAY - 1, DAY]) { r3 = FFM.refusalRun(r3, 403, t); s403.push(`${r3.count}:${FFM.refusalVerdict(r3, t)}`); }
+    const mixed = FFM.refusalRun(FFM.refusalRun(FFM.refusalRun(null, 401, 0), 401, 1), 403, 5);
+    ok(V === '401:refused 403:refused' && s401.join(' ') === '1:retry 2:retry 3:pause' && s403.join(' ') === '1:retry 2:retry 3:retry 4:pause' && mixed.status === 403 && mixed.count === 1 && mixed.since === 5 && FFM.refusalVerdict(null, 0) === 'retry' && FFM.LIMITS.refusedRun === 3 && FFM.LIMITS.refusedSpanMs === DAY,
+      '(1) PURE: 401 and 403 are REFUSALS; a 401 pauses at the third in a row, a 403 once its run has lasted a day; a refusal of another status starts a new run', { V, s401, s403, mixed });
+  }
+
+  // (2) ONE refusal alone still retries (a credential being changed): the next pass is taken, nothing paused, nothing said
+  {
+    refuse = 401;
+    const t1 = tray('once'), U = await instance('ref-once', { target: () => refTarget, todos: t1, personSet: true });
+    await file(U, 'vibespace-task: one refusal, then the target takes it');
+    const u1 = await U.fw.pump(), f1 = U.fw.facts();
+    // list B1 (r12266): the filer reads WHY its report waits — the tries, since when, the last answer's word (what the outbox keeps)
+    const cliU = await runCli(U, ['list']);
+    const lineU = cliU.out.split('\n').find((l) => /^ {2}fb-/.test(l)) || '';
+    ok(cliU.code === 0 && lineU.includes('· waiting to be forwarded (1 try since ') && lineU.includes(', the last answer: unauthorized)'),
+      '(2) list B1: the filer\'s `vibespace-feedback list` says why its report waits — «waiting to be forwarded (1 try since <when>, the last answer: unauthorized)»', lineU);
+    refuse = null; toNext(U);
+    const u2 = await U.fw.pump(), f2 = U.fw.facts();
+    ok(u1.retry === 1 && u1.paused === 0 && gateOf(f1.refusing) && f1.refusing.status === 401 && f1.refusing.count === 1 && !f1.paused && u2.sent === 1 && f2.refusing === null && !f2.paused && pausedLines(U).length === 0 && items(t1).length === 0,
+      '(2) ONE 401, then the target takes the report: retried on the backoff, sent — no pause, no notice, the run of refusals ended', { u1, f1, u2, f2 });
+    await U.close(); t1.stop();
+  }
+
+  // (3) THREE 401s in a row: the SAME pause as no-door — said once in its own words, the reports kept, asked again daily
+  refuse = 401;
+  const tV = tray('v'), tW = tray('w');
+  const Vi = await instance('ref-own', { target: () => refTarget, todos: tV, personSet: true });   // the owner set the target here
+  const Wi = await instance('ref-fleet', { target: () => refTarget, todos: tW });                    // the cluster's env set it
+  await file(Vi, 'vibespace-job: refused three times'); await file(Wi, 'vibespace-job: refused three times, a fleet pod');
+  const passes = [];
+  for (let k = 0; k < 3; k++) { toNext(Vi); toNext(Wi); passes.push((await Vi.fw.pump()).paused); await Wi.fw.pump(); }
+  const at3 = clock, fV = Vi.fw.facts(), disk = JSON.parse(fs.readFileSync(Vi.fw.file, 'utf8')).pause;
+  ok(passes.join(',') === '0,0,1' && sentBy('ref-own') === 3 && gateOf(fV.paused) && fV.paused.reason === 'refused' && fV.paused.status === 401 && fV.paused.pausedUntil === at3 + DAY && fV.queued === 1 && gateOf(disk) && disk.reason === 'refused',
+    '(3) 401 three times in a row (1, then 2 min apart on the backoff) ⇒ the outbox PAUSES for that target until the same time tomorrow — the report kept, the pause persisted with its reason', { passes, fV, disk });
+  ok(pausedLines(Vi).join('\n') === `feedback forward paused: the telemetry forward target (a person's own setting) refuses this instance (401, 3 in a row) — re-probed daily; 1 record waiting` && pausedLines(Wi).join('\n') === `feedback forward paused: the telemetry forward target (the cluster's) refuses this instance (401, 3 in a row) — re-probed daily; 1 record waiting` && verdictOf([...Vi.logs, ...Wi.logs].every((l) => !l.includes(refBase) && !l.includes('127.0.0.1'))),
+    '(3) the instance\'s log says it ONCE in true words — the target by its KIND and whose setting it is, never its address (r12139): «… refuses this instance (401, 3 in a row) — re-probed daily; 1 record waiting» (never «no feedback door»)', { V: Vi.logs, W: Wi.logs });
+  const iv = items(tV);
+  ok(iv.length === 1 && iv[0].kind === 'notice' && iv[0].urgency === 'low' && iv[0].status === 'open' && iv[0].text === `Agent feedback stays on this instance: ${refBase} refuses it` && iv[0].i18n.text.key === FFM.REFUSED_TEXT && gateOf(/answered 401 at its feedback door 3 times in a row: it refuses this instance/.test(iv[0].detail)) && !/no feedback door|not agent feedback/.test(iv[0].detail) && items(tW).length === 0,
+    '(3) the owner set the target ⇒ ONE low For-you notice in this cause\'s words («… refuses it»; the detail names the answer and the count); a target from the cluster\'s env files none — the log line only, as for no-door', iv);
+  const cliV = await runCli(Vi, ['list']);
+  ok(cliV.code === 0 && Vi.fw.forwardOf((await mine(Vi))[0].id) === 'refused' && verdictOf(cliV.out.split('\n').filter((l) => /^ {2}fb-/.test(l)).every((l) => l.includes('· forward paused: the target refuses this instance'))),
+    '(3) the filer\'s `vibespace-feedback list` says «forward paused: the target refuses this instance» beside its report', cliV.out + cliV.err);
+  const n3 = sentBy('ref-own');
+  for (let h = 1; h <= 23; h++) { clock = at3 + h * 3600e3; await Vi.fw.pump(); await Vi.fw.pullMarks(); }
+  ok(sentBy('ref-own') === n3 && pausedLines(Vi).length === 1 && items(tV).length === 1, '(3) the next 23 hours: NO request — the hourly passes and the marks pull wait for the daily look again', { sent: sentBy('ref-own') - n3 });
+  clock = at3 + DAY;
+  const pr = await Vi.fw.pump();
+  ok(pr.paused === 1 && sentBy('ref-own') === n3 + 1 && Vi.fw.facts().paused.pausedUntil === clock + DAY && Vi.fw.facts().paused.probes === 1 && pausedLines(Vi).length === 1 && items(tV).length === 1,
+    '(3) the day ends ⇒ ONE look again; still 401 ⇒ paused one more day, said nothing again', { pr, facts: Vi.fw.facts() });
+  refuse = null; clock += DAY;
+  const pc = await Vi.fw.pump(), iv2 = tV.get(iv[0].id);
+  ok(pc.sent === 1 && !Vi.fw.facts().paused && Vi.fw.facts().refusing === null && gateOf(iv2) && iv2.status === 'done' && verdictOf(Vi.logs.some((l) => l === `feedback forward resumed: the telemetry forward target (a person's own setting) took a report — 1 record waiting`)),
+    '(3) the target takes the report at the next daily look ⇒ the pause ends, the report goes, THE notice is resolved, the resume said once', { pc, item: iv2 && iv2.status });
+  await Vi.close(); await Wi.close(); tV.stop(); tW.stop();
+
+  // (4) 403 in a row: retried on the backoff for a day (a credential changed for the fleet reaches each pod within it), then paused
+  {
+    refuse = 403;
+    const X = await instance('ref-403', { target: () => refTarget });
+    await file(X, 'vibespace-task: refused 403 for a day');
+    const s0 = clock; let pausedAt = null, beforeDay = 0;
+    for (let k = 0; k < 200 && pausedAt === null; k++) {
+      toNext(X);
+      const p = await X.fw.pump();
+      if (p.paused) pausedAt = clock; else if (clock < s0 + DAY) beforeDay++;
+    }
+    const fX = X.fw.facts();
+    ok(pausedAt !== null && pausedAt >= s0 + DAY && pausedAt <= s0 + DAY + FFM.LIMITS.backoffMaxMs && beforeDay >= 20 && gateOf(fX.paused) && fX.paused.reason === 'refused' && fX.paused.status === 403 && pausedLines(X).length === 1 && verdictOf(/refuses this instance \(403, \d+ in a row\)/.test(pausedLines(X)[0])),
+      `(4) 403 in a row: ${beforeDay} hourly retries within the day (no pause before it), then the first 403 past a day pauses — said once`, { pausedAfterMs: pausedAt && pausedAt - s0, beforeDay, fX });
+    await X.close();
+  }
+
+  // (6) r12139 MUST: THE RUN HAS A NAME OF ITS OWN — `refused` is the COUNT of reports the hub refused for good (a 400 / 413 / 422);
+  // it stands through a run of refusals, a pause and a read from the file. RED: the run planted back under the count's name
+  {
+    const scene = async (Mod, tag) => {
+      const d = path.join(scratchDir('feedback-forward-ref-count-' + tag), 'data');
+      fs.mkdirSync(d, { recursive: true }); dirs.push(path.dirname(d));
+      const mk = () => Mod.create({ dataDir: d, writer: LANDS, target: () => refTarget, instance: () => ({ name: tag, version: '2.369.331' }), fetch: counting(tag), now: () => clock, ...fakeT, log: () => { } });
+      let F = mk();
+      refuse = 400; F.enqueue({ id: 'fb-00000000f3', text: 'the hub refuses this one for good', at: clock });
+      await F.pump();
+      const afterDrop = F.facts().refused;
+      refuse = 401; F.enqueue({ id: 'fb-00000000f4', text: 'refused three times in a row', at: clock });
+      for (let k = 0; k < 3; k++) { const at = F.facts().nextAt; if (at && at > clock) clock = at; await F.pump(); }
+      const atPause = { count: F.facts().refused, paused: F.facts().paused && F.facts().paused.reason };
+      F.stop(); F = mk();
+      const read = { count: F.facts().refused, paused: F.facts().paused && F.facts().paused.reason, run: F.facts().refusing };
+      F.stop();
+      return { afterDrop, atPause, read };
+    };
+    const fwSrc = read('src/server/feedback-forward.js');
+    const real = await scene(FW, 'ref-count-real');
+    const CLASH = MUT.load('src/server/feedback-forward.js', editAnchor(editAnchor(fwSrc, 'state.refusing', 'state.refused', 'src/server/feedback-forward.js', 'all'), 'refusing: ', 'refused: ', 'src/server/feedback-forward.js', 'all'), 'ref-count-clash');
+    const red = await scene(CLASH, 'ref-count-clash');
+    ok(real.afterDrop === 1 && real.atPause.count === 1 && real.atPause.paused === 'refused' && real.read.count === 1 && real.read.paused === 'refused' && gateOf(real.read.run) && real.read.run.status === 401 && real.read.run.count === 3,
+      '(6) the count of reports the hub refused for good (1) stands through a run of refusals, the pause and a read from the file — the run is kept under its OWN name', real);
+    ok(red.atPause.paused === 'refused' && (red.atPause.count !== 1 || red.read.count !== 1),
+      '(6) RED CONTROL — the run under the count\'s name (the first form of this row): the scene forms (the pause comes) and the count is lost to the run', red);
+  }
+
+  // (5) RED CONTROL = today's verdict (401 retried on the backoff for ever): the same day against the same refusing target
+  {
+    refuse = 401;
+    const modelSrc = read('src/feedback-forward-model.js'), fwSrc = read('src/server/feedback-forward.js');
+    const REFUSED = "  if (s === 401 || s === 403) return 'refused';   // row B-5786: retried on the backoff until refusalVerdict says it pauses\n";
+    const mm = MUT.write('src/feedback-forward-model.js', editAnchor(modelSrc, REFUSED, '', 'src/feedback-forward-model.js'), 'refused', { name: 'ffm-refused' });
+    const TODAY = MUT.load('src/server/feedback-forward.js', editAnchor(fwSrc, "require('../feedback-forward-model.js')", `require(${JSON.stringify(mm)})`, 'src/server/feedback-forward.js'), 'refused');
+    const day = async (Mod, tag) => {
+      const d = path.join(scratchDir('feedback-forward-ref-ctl-' + tag), 'data');
+      fs.mkdirSync(d, { recursive: true }); dirs.push(path.dirname(d));
+      const logs = [], t = tray('ctl-' + tag);
+      const F = Mod.create({ dataDir: d, writer: LANDS, target: () => refTarget, instance: () => ({ name: tag, version: '2.369.331' }), personSet: () => true, userTodos: t, fetch: counting(tag), now: () => clock, ...fakeT, log: (...a) => logs.push(a.join(' ')) });
+      F.enqueue({ id: 'fb-00000000f2', text: 'one report', at: clock });
+      const t0c = clock;
+      for (; clock < t0c + DAY - 60e3; clock += 60e3) await F.pump();
+      F.stop(); t.stop();
+      return { n: sentBy(tag), said: logs.filter((l) => /^feedback forward paused: /.test(l)).length, notices: items(t).length };
+    };
+    const base = await day(TODAY, 'ref-ctl-today'), real = await day(FW, 'ref-ctl-real');
+    ok(gateOf(modelSrc.includes(REFUSED)) && base.n >= 20 && base.said === 0 && base.notices === 0 && real.n === 3 && real.said === 1 && real.notices === 1,
+      `(5) RED CONTROL — today's verdict (401 retried on the backoff) sends ${base.n} requests in the day to a target that refuses this instance and says NOTHING; the cure ${real.n}, said once`, { base, real });
+  }
+  await new Promise((r) => REF.close(r));
 }
 
 console.log('⑫ THE ONE WHO FILED IT IS TOLD (lane fleet-feedback-marks): three roads, one sentence');

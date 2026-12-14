@@ -173,6 +173,9 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
       if (r.cleared.length && userTodos) {
         const gone = new Set(r.cleared);
         const tIds = userTodos.idsWhere((i) => i.jobId && gone.has(i.jobId));
+        // r12266 (4): the ride is made BEFORE the clear runs and answered by clearItems' own contract (landed once, unless it throws —
+        // then this clearOne throws and its ride is never waited for); a later change that kept this record past such a throw would wait
+        // on a ride nobody answers: clear r.ride with it
         if (tIds.length) { r.ride = rideOf('the For-you list'); r.cascade = userTodos.clearItems(tIds, { by, at, allow: caller && caller.role === 'owner' ? null : verdictFor('todo', caller), landed: r.ride.landed }); }
       }
       return r;

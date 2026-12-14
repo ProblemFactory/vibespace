@@ -1574,7 +1574,7 @@ class UserTodoManager {
    *  exit's last pass (the list not on disk: its broadcast never runs) — store-writer.js ride, the writer's afterLanding */
   _rideClear(step, landed) {
     const W = this._W();
-    const bound = typeof W.flushDeadline === 'function' ? W.flushDeadline() - W.flushDeadline(0) : undefined;
+    const bound = Number.isFinite(W.graceMs) ? require('./store-pace.js').syncBoundMs(W.graceMs) : undefined;   // r12266 (3): ONE read of the writer's grace — its synchronous bound, as the writer derives it
     require('./store-writer.js').ride(W, this._file, step || (() => { }), { what: 'a record clear\'s broadcast', timeoutMs: bound, answer: landed ? (ok) => landed(!!ok) : null });   // the law for a store handed its writer (a stand-in without afterLanding: the step now)
   }
 

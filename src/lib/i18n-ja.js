@@ -13041,6 +13041,7 @@ export default {
   "Paused today: {names}": "今日止まったもの：{names}", // lane judged-watch-state
   "They resume with tomorrow's budget, or now if you raise the daily budget (Settings › Plugins › LLM). The messages they skipped are judged then.": "明日の予算で再開します。設定 › プラグイン › LLM で1日の予算を上げればすぐ再開。飛ばしたメッセージはその時に判定します。", // lane judged-watch-state
   "Agent feedback stays on this instance: {target} has no feedback door": "エージェントのフィードバックはこのインスタンスに残ります：{target} にはフィードバックの受け口がありません", // lane feedback-forward-404
+  "Agent feedback stays on this instance: {target} refuses it": "エージェントのフィードバックはこのインスタンスに残ります：{target} がこのインスタンスを拒否しています",   // row B-5786
   "The Mac got no administrator password — the dialog was cancelled there. Nothing was installed.": "Mac で管理者パスワードが入力されませんでした——向こうでダイアログが取り消されました。何もインストールしていません。",
   "Windows granted no administrator rights — nothing was installed. Press again with someone at that machine.": "Windows が管理者権限を与えませんでした——何もインストールしていません。そのマシンの前に誰かいるときにもう一度押してください。",
   "Nobody answered the administrator password dialog on the Mac in 5 minutes — it was withdrawn and nothing was installed.": "Mac の管理者パスワードのダイアログに 5 分間応答がありませんでした——取り下げ、何もインストールしていません。",
@@ -16806,6 +16807,7 @@ export default {
   "The cluster's plugin {plugin}: waiting for your consent — its kernel is not fetched; turn {plugin} on in this list": "クラスターのプラグイン {plugin}：あなたの同意待ち — カーネルは取得しません。この一覧で {plugin} をオンにしてください",
   "The code points at a plain http address — pairing needs https, or private reply URLs allowed": "このコードは http のアドレスを指しています — ペアリングには https か、プライベートな返信 URL の許可が必要です",
   "The profile did not start: “Name the code that holds the server” is off.": "プロファイルは開始されませんでした：「サーバーを止めているコードを特定」はオフです。",
+  "The telemetry forward target («Forward diagnostics to a central collector») answered {status} at its feedback door {count} times in a row: it refuses this instance, and waiting does not change that. The reports stay on this instance — {n} waiting to be forwarded (past {max} the oldest is dropped). VibeSpace asks the target again once a day and sends them when it takes them.": "テレメトリ転送先（診断データを中央コレクターへ転送）がフィードバックの受け口で {status} を {count} 回続けて返しました。このインスタンスを拒否しています。待っても変わりません。レポートはこのインスタンスに残ります — 転送待ち {n} 件（{max} 件を超えると古いものから削除）。VibeSpace は1日に1回この転送先を再確認し、受け取れるようになったら送ります。",   // row B-5786
   "The telemetry forward target («Forward diagnostics to a central collector») answered {status} at its feedback door: it takes diagnostics, not agent feedback. The reports stay on this instance — {n} waiting to be forwarded (past {max} the oldest is dropped). VibeSpace asks the target again once a day and sends them when it takes them.": "テレメトリ転送先（診断データを中央コレクターへ転送）がフィードバックの受け口で {status} を返しました。診断データは受け取りますが、エージェントのフィードバックは受け取りません。レポートはこのインスタンスに残ります — 転送待ち {n} 件（{max} 件を超えると古いものから削除）。VibeSpace は1日に1回この転送先を再確認し、受け取れるようになったら送ります。",
   "The {name} background service has not answered yet.": "{name} のバックグラウンドサービスはまだ応答していません。",
   "This conversation is NOT notified when its background jobs finish — agents must poll. Each Task Group can also set its own.": "この会話はバックグラウンドジョブの完了を通知されません — エージェントは自分でポーリングする必要があります。タスクグループごとにも設定できます。",

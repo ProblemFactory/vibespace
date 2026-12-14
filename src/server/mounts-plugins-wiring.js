@@ -134,7 +134,7 @@ const feedbackFilerKeyOf = (sid) => { for (const [id, s] of activeSessions) if (
 const feedbackTell = (notice, row) => { const st = getSessionStatus ? getSessionStatus() : null; const key = st ? require('../feedback-model.js').filerKey(row, feedbackFilerKeyOf) : null; if (!key) return; st.dropNotices(key, (x) => x && x.kind === 'feedback-handled' && x.id === notice.id); st.pushNotice(key, notice); };
 require('./file-checkpoint-chains.js').install({ dataDir: path.join(rootDir, 'data') }); // row B-437e U1b (主开发 r6148): the files switch's chain a conversation — read once off the loop at boot
 require('./writes-lost.js').install({ dataDir: path.join(rootDir, 'data') }); // lane cli-2-1-319-records r2: a lost write's warning, kept past its process
-const feedback = require('./feedback-store.js').create({ dataDir: path.join(rootDir, 'data'), wss, log: (...a) => console.warn(...a), onNew: (row) => feedbackForward.enqueue(row), tell: feedbackTell });
+const feedback = require('./feedback-store.js').create({ dataDir: path.join(rootDir, 'data'), wss, log: (...a) => console.warn(...a), onRepeat: (row) => feedbackForward.whenLanded(row.id), onNew: (row) => feedbackForward.enqueue(row), tell: feedbackTell });
 if (syncStores) syncStores.feedback = feedback.sync;
 // 主开发 r7317 (5): THE STORAGE's BACK → the job runs that WAIT on a storage (src/jobs.js storageBack) — set on the mounts' onBack where
 // the manager stands, below; defined HERE, before the first route (the text between two routes is read as the first one's handler)
@@ -151,6 +151,7 @@ require('../routes/feedback.js').registerFeedbackRoutes(app, {
   instance: () => ({ name: process.env.VIBESPACE_INSTANCE_NAME || os.hostname(), version: require('../../package.json').version }),
   collectorToken: () => process.env.VIBESPACE_TELEMETRY_INGEST_TOKEN || '', selfKeyId: () => feedbackForward.keyId(),
   forwardOf: (id) => feedbackForward.forwardOf(id),   // lane feedback-forward-404: `vibespace-feedback list` says a report stayed here
+  forwardWhy: (id) => feedbackForward.forwardWhy(id),   // list B1 (r12266): …and why a waiting one waits
 });
 feedbackForward.start();
 // THE VAULT (lane vault-e2e-password): the ONE holder of the DEK (memory only) and the provider of every store key under data/

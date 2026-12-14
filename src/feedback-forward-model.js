@@ -14,7 +14,10 @@
 //   · outboxPush(queue, item)    → the bounded outbox (≤ LIMITS.outboxMax unsent; the OLDEST goes, counted)
 //   · backoffMs(fails)           → the outbox's hold after consecutive failed passes: 1 min, 2, 4 … 1 h
 //   · sendVerdict(status)        → sent | drop (the hub refused THIS record for good) | no-door (the target has no feedback
-//                                  door — lane feedback-forward-404: the outbox PAUSES for it) | retry
+//                                  door — lane feedback-forward-404: the outbox PAUSES for it) | refused (401 / 403: the
+//                                  target refuses this instance — row B-5786) | retry
+//   · refusalRun(run, status, now) / refusalVerdict(run, now) → the refusals answered in a row, and whether they PAUSE the
+//                                  outbox now (row B-5786: a target that keeps refusing is said, never retried for ever)
 //   · pauseHolds(pause, target, now) → the no-door pause still holds (the same door, the same answered version, the day)
 //   · pauseWords(facts)          → the pause in words: the log line and the owner's ONE low For-you notice
 //   · admit(list, record)        → the hub's bound per origin (LIMITS.perOrigin) and the ring (the model's)
@@ -37,6 +40,14 @@ const LIMITS = Object.freeze({
   perOrigin: 200,               // forwarded reports the hub keeps per origin (past it THAT origin's least recently reported goes)
   bodyMax: 64 * 1024,           // the forward door's body, read only after the token is judged
   reprobeMs: 24 * 3600e3,       // lane feedback-forward-404: a target with NO feedback door is asked again once a day
+  // row B-5786 (主开发 r12132): A TARGET THAT KEEPS REFUSING IS SAID, never retried in silence for ever — the same pause as no-door
+  refusedRun: 3,                // 401 answered this many times IN A ROW pauses: the hub's own forward door never answers 401 (a
+                                // bad credential is its 403, a collector off its 404) — a 401 is a layer IN FRONT refusing this
+                                // instance, which waiting does not cure; three in a row (the backoff spaces them 1, 2, 4 min) is
+                                // no blip. ONE alone still retries (a credential being changed)
+  refusedSpanMs: 24 * 3600e3,   // 403 (the hub's own «bad credential») answered in a row for LONGER than this pauses: a forward
+                                // credential changed for the fleet reaches each pod at its next deploy, within the day; past a
+                                // day of hourly 403s it is a refusal, and the pause asks again daily (the same cadence)
 });
 /** lane feedback-forward-404: the header a hub answers its release in, after the collector's token (the forward doors and
  *  the telemetry ingest) — a paused origin asks again at once when the version its target answers changes */
@@ -119,13 +130,32 @@ function backoffMs(fails) {
 /** an answer's status → 'sent' | 'drop' (400 / 413 / 422: the hub judged THIS report and refused it — a retry is the same
  *  answer) | 'no-door' (404 / 405 / 501: the target has NO feedback door — the fleet's telemetry collector, a hub before
  *  this door or with its collector off. lane feedback-forward-404: an hourly retry of «not here» is the same answer for
- *  ever, so the outbox PAUSES for that target — re-probed daily, the reports kept) | 'retry' (no answer, 403 a token being
- *  fixed, 408, 429, 5xx: the backoff) */
+ *  ever, so the outbox PAUSES for that target — re-probed daily, the reports kept) | 'refused' (401 / 403 — row B-5786: the
+ *  target refuses this instance; retried on the backoff, ONE alone being a credential changed, until refusalVerdict pauses it)
+ *  | 'retry' (no answer, 408, 429, 5xx: the backoff) */
 function sendVerdict(status) {
   const s = Number(status) || 0;
   if (s >= 200 && s < 300) return 'sent';
   if (s === 400 || s === 413 || s === 422) return 'drop';
   if (s === 404 || s === 405 || s === 501) return 'no-door';
+  if (s === 401 || s === 403) return 'refused';   // row B-5786: retried on the backoff until refusalVerdict says it pauses
+  return 'retry';
+}
+
+/** row B-5786: the refusals answered IN A ROW → { status, count, since } — a refusal of another status starts a new run
+ *  (`run` null: none yet). Any answer that is not a refusal ends the run (the caller drops it). PURE */
+function refusalRun(run, status, now) {
+  const s = Number(status) || 0, t = Number(now) || 0;
+  if (run && Number(run.status) === s) return { status: s, count: (Number(run.count) || 0) + 1, since: Number.isFinite(Number(run.since)) ? Number(run.since) : t };   // its start kept (0 included)
+  return { status: s, count: 1, since: t };
+}
+/** row B-5786: does this run of refusals PAUSE the outbox now? 401: at LIMITS.refusedRun in a row; 403: once the run has lasted
+ *  LIMITS.refusedSpanMs (each above: why). → 'pause' | 'retry'. PURE */
+function refusalVerdict(run, now) {
+  if (!run) return 'retry';
+  const s = Number(run.status) || 0;
+  if (s === 401) return (Number(run.count) || 0) >= LIMITS.refusedRun ? 'pause' : 'retry';
+  if (s === 403) return (Number(now) || 0) - (Number(run.since) || 0) >= LIMITS.refusedSpanMs ? 'pause' : 'retry';
   return 'retry';
 }
 
@@ -140,14 +170,26 @@ function pauseHolds(pause, { door, version } = {}, now) {
 
 const i18nKey = (s) => s;   // the extraction marker (scripts/i18n-extract.mjs) — the client words the notice through t()
 const PAUSE_TEXT = i18nKey('Agent feedback stays on this instance: {target} has no feedback door');
+// row B-5786: the pause of a target that REFUSES this instance — its own true words (never «no door»)
+const REFUSED_TEXT = i18nKey('Agent feedback stays on this instance: {target} refuses it');
+const REFUSED_DETAIL = i18nKey('The telemetry forward target («Forward diagnostics to a central collector») answered {status} at its feedback door {count} times in a row: it refuses this instance, and waiting does not change that. The reports stay on this instance — {n} waiting to be forwarded (past {max} the oldest is dropped). VibeSpace asks the target again once a day and sends them when it takes them.');
 const PAUSE_DETAIL = i18nKey('The telemetry forward target («Forward diagnostics to a central collector») answered {status} at its feedback door: it takes diagnostics, not agent feedback. The reports stay on this instance — {n} waiting to be forwarded (past {max} the oldest is dropped). VibeSpace asks the target again once a day and sends them when it takes them.');
-/** the pause in words → { log (the instance's line, once per pause), text / detail / i18n (the owner's For-you notice —
+/** the pause in words → { log (the instance's line, once per pause — the target by its KIND, `who`, never its address: r12139),
+ *  text / detail / i18n (the owner's For-you notice, the address kept —
  *  `text` stays the same for one target: the store's dedupe key) } */
-function pauseWords({ target, status, waiting } = {}) {
-  const p = { target: String(target || ''), status: String(status || ''), n: Math.max(0, Number(waiting) || 0), max: LIMITS.outboxMax };
+function pauseWords({ target, status, waiting, reason = 'no-door', count = 0, who = 'the telemetry forward target' } = {}) {
+  const p = { target: String(target || ''), who: String(who || 'the telemetry forward target'), status: String(status || ''), n: Math.max(0, Number(waiting) || 0), max: LIMITS.outboxMax, count: Math.max(0, Number(count) || 0) };
   const fill = (t) => t.replace(/\{(\w+)\}/g, (m, k) => (k in p ? String(p[k]) : m));
+  const waits = `${p.n} record${p.n === 1 ? '' : 's'} waiting`;
+  if (reason === 'refused') {   // row B-5786: a target that refuses this instance, in its own words
+    return {
+      log: `feedback forward paused: ${p.who} refuses this instance (${p.status}, ${p.count} in a row) — re-probed daily; ${waits}`,
+      text: fill(REFUSED_TEXT), detail: fill(REFUSED_DETAIL),
+      i18n: { text: { key: REFUSED_TEXT, params: { target: p.target } }, detail: [{ key: REFUSED_DETAIL, params: { status: p.status, count: p.count, n: p.n, max: p.max } }] },
+    };
+  }
   return {
-    log: `feedback forward paused: ${p.target} has no feedback door (${p.status}) — re-probed daily; ${p.n} record${p.n === 1 ? '' : 's'} waiting`,
+    log: `feedback forward paused: ${p.who} has no feedback door (${p.status}) — re-probed daily; ${waits}`,
     text: fill(PAUSE_TEXT), detail: fill(PAUSE_DETAIL),
     i18n: { text: { key: PAUSE_TEXT, params: { target: p.target } }, detail: [{ key: PAUSE_DETAIL, params: { status: p.status, n: p.n, max: p.max } }] },
   };
@@ -198,4 +240,4 @@ function applyMark(record, mark, now) {
   return s.ok ? { ok: true, record: s.record, changed: true } : s;
 }
 
-module.exports = { LIMITS, KEY_RE, KEY_ID_RE, ID_RE, VERSION_HEADER, forwardDoors, wireBody, validateForward, outboxPush, backoffMs, sendVerdict, pauseHolds, pauseWords, PAUSE_TEXT, PAUSE_DETAIL, admit, markOf, marksAnswer, applyMark };
+module.exports = { LIMITS, KEY_RE, KEY_ID_RE, ID_RE, VERSION_HEADER, forwardDoors, wireBody, validateForward, outboxPush, backoffMs, sendVerdict, refusalRun, refusalVerdict, pauseHolds, pauseWords, PAUSE_TEXT, PAUSE_DETAIL, REFUSED_TEXT, REFUSED_DETAIL, admit, markOf, marksAnswer, applyMark };

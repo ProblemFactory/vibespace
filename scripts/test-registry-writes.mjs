@@ -307,6 +307,7 @@ const W_REGS = [
       "  const save = () => {\n    if (!file || (hold && !hold.writable('a document owner noted'))) return;   // held: nothing is written over the unread file\n    try { fs.mkdirSync(nodePath.dirname(file), { recursive: true }); fs.writeFileSync(file + '.tmp', JSON.stringify(m)); fs.renameSync(file + '.tmp', file); }\n    catch (e) { log('[doc] doc-owners.json not written:', e.message); }\n  };\n"]] },   // stale-pins: kept — the release's text: the red control's replacement, never an anchor
   { name: 'feedback-outbox.write', base: 'feedback-outbox.json', rel: 'src/server/feedback-forward.js',
     make: (M, d, writer) => outbox(M, d, writer), acts: async (e) => { e.enqueue(fbRow(1)); e.enqueue(fbRow(2)); }, settle: async () => true,
+    norm: (s) => String(s || '').replace(/"writtenAt":\d+/g, '"writtenAt":0'),   // r12266 (1): each save stamps the state's own time (the line owed reports are derived after); the rest byte for byte
     more: (e) => e.enqueue(fbRow(3)),
     tip: [[/  function save\(\) \{[\s\S]*?\n  \}\n/, "  const save = () => { if (!hold.writable('the feedback outbox')) return false; try { writeJsonAtomic(file, state); return true; } catch (e) { log('[feedback] data/feedback-outbox.json not written:', e.message); return false; } };\n"],   // stale-pins: kept — the release's text: the red control's replacement, never an anchor
       ['/** deps: dataDir;', 'function writeJsonAtomic(file, obj) {\n  const tmp = `${file}.tmp-${process.pid}`;\n  fs.writeFileSync(tmp, JSON.stringify(obj), { mode: 0o600 });\n  fs.renameSync(tmp, file);\n}\n\n/** deps: dataDir;']] },   // stale-pins: kept — the release's text: the red control's replacement, never an anchor
@@ -380,12 +381,20 @@ console.log('O1 a report QUEUED is on disk before its filer is answered — the 
   const PLANT = (n) => ` globalThis.__regwPlantRead && globalThis.__regwPlantRead(${JSON.stringify(n)});`;
   const redIf = (inForce, witness, cond, words, detail) => { if (inForce) return ok(cond, words, detail); console.log(`  ⊘ SKIP: ${words} — NOT JUDGED: its plant was not read in the window (${witness}; 主开发 r5135 law 1)`); return true; };
   const OUTBOX = 'feedback-outbox.json';
-  const world = (M, W, tag) => {
+  const world = (M, W, tag, { repeats = true } = {}) => {
     const d = scratchDir('regw-o1-' + tag), f = path.join(d, OUTBOX), said = [];
     fs.writeFileSync(f, KEYED('fk_' + 'A'.repeat(43)));   // a key already on disk: the report's own write is the only one asked
     const o = outbox(M, d, W, { log: (...a) => said.push(a.map(String).join(' ')) });
-    const store = FSm.create({ dataDir: scratchDir('regw-o1-fb-' + tag), log: () => { }, onNew: (row) => o.enqueue(row) });
+    // r12266 (2): the wiring's onRepeat — a repeat waits on its first filing's landing (`repeats: false` = the store as it was)
+    const store = FSm.create({ dataDir: scratchDir('regw-o1-fb-' + tag), log: () => { }, onNew: (row) => o.enqueue(row), ...(repeats ? { onRepeat: (row) => o.whenLanded(row.id) } : {}) });
     return { d, f, o, store, said };
+  };
+  /** a REPEAT of report n (its words, another filer): through the same door */
+  const repeat = (w, n) => {
+    const p = { answers: [] };
+    p.out = w.store.report({ text: `a made-up report ${n} for the outbox`, about: 'vibespace-task', kind: 'other' }, { session: { id: `sess-o1-rep-${n}`, name: `Made-up repeat ${n}` }, harness: 'claude', instance: { name: 'made-up', version: '0' } },
+      { answer: (r) => { p.answers.push(r); } });
+    return p;
   };
   /** ONE filer's report through the store's door; what it was told and when */
   const file = (w, n) => {
@@ -444,6 +453,18 @@ console.log('O1 a report QUEUED is on disk before its filer is answered — the 
     console.log(`    (c) ${JSON.stringify({ heldTwice, onDisk: [c1.onDiskAtAnswer, c2.onDiskAtAnswer], answers: [c1.answers.length, c2.answers.length] })}`);
     ok(heldTwice.first === 0 && heldTwice.second === 0 && c1.onDiskAtAnswer === true && c2.onDiskAtAnswer === true && c1.answers.length === 1 && c2.answers.length === 1,
       'O1 (c) two filers while the outbox\'s write is held: neither is answered before its report is on disk; each ONCE after it', heldTwice);
+    // (f) r12266 (2): a REPEAT of a report whose filing still waits for its landing waits on THAT landing (answered at once before)
+    STAND.holdUntil(OUTBOX);
+    const f1 = file(w, 6);
+    await waitFor(() => inflight(W, w.f), 5000, 'the sixth report\'s write held');
+    const f2 = repeat(w, 6);
+    await sleep(10);
+    const heldRep = { first: f1.answers.length, repeat: f2.answers.length, dup: !!(f2.out && f2.out.duplicate) };
+    STAND.unhold(OUTBOX);
+    await waitFor(() => f1.answers.length === 1 && f2.answers.length === 1, 5000, 'the report and its repeat answered after the landing');
+    console.log(`    (f) ${JSON.stringify({ heldRep, answers: [f1.answers.length, f2.answers.length] })}`);
+    ok(heldRep.dup === true && heldRep.first === 0 && heldRep.repeat === 0 && f2.answers[0].duplicate === true && f1.answers.length === 1 && f2.answers.length === 1,
+      'O1 (f) a REPEAT of a report whose filing waits for its landing is not answered before that landing; then each is answered ONCE (r12266 (2))', heldRep);
     // (d)
     STAND.holdUntil(OUTBOX);
     const dd = file(w, 5);
@@ -463,8 +484,8 @@ console.log('O1 a report QUEUED is on disk before its filer is answered — the 
   const STAND2 = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(scratchDir('regw-o1-stand-red'));
   const W2 = SW.create({ log: quiet, workerPath: STAND2.path, durableMs: 60000, graceMs: 600 });
   try {
-    const NEW = "    land(() => { landed = true; for (const ear of ears.splice(0)) { try { ear(); } catch { } } });\n";
-    const RED = asModule(FF_REL, anchored(srcOf(FF_REL), NEW, '   ' + PLANT('R') + " save(); try { W().flushSync([file]); } catch { } landed = true;\n", 'o1-old-wait'));
+    const NEW = "    land(() => { entry.landed = true; if (pendingLand.get(row.id) === entry) pendingLand.delete(row.id); for (const ear of entry.ears.splice(0)) { try { ear(); } catch { } } });\n";
+    const RED = asModule(FF_REL, anchored(srcOf(FF_REL), NEW, '   ' + PLANT('R') + " save(); try { W().flushSync([file]); } catch { } entry.landed = true; pendingLand.delete(row.id);\n", 'o1-old-wait'));
     const wr = world(RED, W2, 'red');
     PLANTS.clear(); STAND2.clearApplied(OUTBOX);
     STAND2.holdUntil(OUTBOX);
@@ -479,6 +500,68 @@ console.log('O1 a report QUEUED is on disk before its filer is answered — the 
       'O1 RED CONTROL (R): the old synchronous flush planted back answers the filer BEFORE the hub\'s loop turns while the writer holds the outbox\'s write — it held the loop\'s turn for the writer\'s bound (the legs above would go red)', facts);
     wr.o.stop();
   } finally { try { W2.stop(); } catch { } }
+}
+
+{
+  // O1 (f) RED and (e) — r12266 (1) and (2), over writers of their own
+  const FSm = require(path.join(REPO, 'src/server/feedback-store.js'));
+  const sleep = (ms) => new Promise((z) => setTimeout(z, ms));
+  const waitFor = async (pred, ms, what) => { const t0 = Date.now(); while (!pred()) { if (Date.now() - t0 > ms) throw new Error(`the harness waited ${ms} ms for ${what} — it never came`); await sleep(5); } };
+  const OUTBOX = 'feedback-outbox.json';
+  const make = (tag) => require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(scratchDir('regw-o1x-stand-' + tag));
+  const filer = (store, n, sess) => { const p = { answers: [] }; p.out = store.report({ text: `a made-up report ${n} for the outbox`, about: 'vibespace-task', kind: 'other' }, { session: { id: sess, name: 'Made-up ' + sess }, harness: 'claude', instance: { name: 'made-up', version: '0' } }, { answer: (r) => { p.answers.push(r); } }); p.id = p.out && p.out.report ? p.out.report.id : null; return p; };
+  // (f) RED: the store as it was (no onRepeat) answers the repeat at once while the first filing still waits for its landing
+  {
+    const S = make('rep-red'), Wr = SW.create({ log: quiet, workerPath: S.path, durableMs: 60000, graceMs: 30000 });
+    try {
+      const d = scratchDir('regw-o1x-rep-red'), f = path.join(d, OUTBOX);
+      fs.writeFileSync(f, KEYED('fk_' + 'F'.repeat(43)));
+      const o = outbox(FFW, d, Wr, {});
+      const store = FSm.create({ dataDir: scratchDir('regw-o1x-rep-red-fb'), log: () => { }, onNew: (row) => o.enqueue(row) });   // no onRepeat
+      S.holdUntil(OUTBOX);
+      const a = filer(store, 9, 'sess-red-a');
+      await waitFor(() => Wr.stats().some((x) => x.file === f && x.inflight) && S.applied(OUTBOX).includes('hold'), 5000, 'the red\'s first write held (the stand-in applied its hold: the witness)');
+      const b = filer(store, 9, 'sess-red-b');
+      const facts = { first: a.answers.length, repeat: b.answers.length, dup: !!(b.out && b.out.duplicate), applied: S.applied(OUTBOX) };
+      S.unhold(OUTBOX);
+      await waitFor(() => a.answers.length === 1, 5000, 'the red\'s first answer');
+      console.log(`    (f) RED ${JSON.stringify(facts)}`);
+      ok(facts.dup === true && facts.applied.includes('hold') && facts.first === 0 && facts.repeat === 1,
+        'O1 (f) RED CONTROL: the store without onRepeat answers the repeat AT ONCE while its report\'s filing still waits for the landing', facts);
+      o.stop();
+    } finally { try { Wr.stop(); } catch { } }
+  }
+  // (e) r12266 (1): A REPORT IS NEVER LOST — the filing's landing misses its bound (answered as filed), the hub is killed before the next
+  // landing: the report stands in the feedback file and not in the outbox; at the next start the outbox derives it again. RED: a start
+  // without that derivation (the form before) — the report is never queued again (the one backfill has run)
+  const killScene = async (M, tag) => {
+    const S = make('kill-' + tag), WE = SW.create({ log: quiet, workerPath: S.path, durableMs: 60000, graceMs: 600 });
+    const d = scratchDir('regw-o1x-kill-' + tag), f = path.join(d, OUTBOX), fbDir = scratchDir('regw-o1x-kill-fb-' + tag);
+    fs.writeFileSync(f, KEYED('fk_' + 'E'.repeat(43)));
+    const past = Date.now() - 60e3; fs.utimesSync(f, past / 1000, past / 1000);   // the outbox's last write is before the filing
+    const o = outbox(M, d, WE, {});
+    const store = FSm.create({ dataDir: fbDir, log: () => { }, onNew: (row) => o.enqueue(row) });
+    S.holdUntil(OUTBOX);
+    const p = filer(store, 7, 'sess-kill');
+    await waitFor(() => p.answers.length === 1, 5000, 'the filer answered at the bound');
+    o.stop(); try { WE.stop(); } catch { }   // THE KILL: the writer's thread dies with the held write
+    S.unhold(OUTBOX);
+    const onDiskBefore = (bytes(f) || '').includes(p.id);
+    const WE2 = SW.create({ log: quiet, workerPath: S.path });
+    const store2 = FSm.create({ dataDir: fbDir, log: () => { } });   // the next start: the feedback file read again
+    const o2 = outbox(M, d, WE2, { backlog: () => store2.list().reports });
+    let queued = null, onDiskAfter = false;
+    try { o2.start(); queued = o2.forwardOf(p.id); await WE2.durable(f, { timeoutMs: 20000 }); onDiskAfter = (bytes(f) || '').includes(p.id); } finally { o2.stop(); try { WE2.stop(); } catch { } }
+    return { answered: !!(p.answers[0] && p.answers[0].ok), onDiskBefore, inFeedbackFile: store2.list().reports.some((r) => r.id === p.id), queued, onDiskAfter };
+  };
+  const tipK = await killScene(FFW, 'tip');
+  let redK = null, whyK = null;
+  try { redK = await killScene(asModule(FF_REL, anchored(srcOf(FF_REL), '    if (state.backfilled && !hold.held() && doors()) {', '    if (false) {', 'o1e-no-start-derive')), 'red'); } catch (e) { whyK = e.message; }
+  console.log(`    (e) ${JSON.stringify({ tip: tipK, red: redK || whyK })}`);
+  ok(tipK.answered && tipK.onDiskBefore === false && tipK.inFeedbackFile === true && tipK.queued === 'waiting' && tipK.onDiskAfter === true,
+    'O1 (e) a filing answered at its bound, then a kill before the outbox\'s landing: the next start derives the report from the feedback file and queues it — never lost (r12266 (1))', tipK);
+  ok(!!redK && redK.answered && redK.onDiskBefore === false && redK.inFeedbackFile === true && redK.queued === null,
+    'O1 (e) RED CONTROL: a start without the derivation never queues it again — the report stays in the feedback file, unforwarded for good', redK || whyK);
 }
 
 console.log('O2 a crash between a send and its removal\'s landing: the next start sends it again under the SAME origin key; the hub keeps ONE record');

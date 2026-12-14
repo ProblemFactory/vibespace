@@ -54,11 +54,12 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
   // (enqueue → onLanded), a request waits for the key's (keyLanded). A send's removal lands PACED: a crash before it sends
   // that report again at the next start, and the hub answers it as the record it already made (the same key, the same id: duplicate)
   const W = () => writer || require('../store-writer.js').storeWriter();
+  const pendingLand = new Map();   // r12266 (2): a report whose filing waits for its landing → { landed, ears }
   let keyOwed = false;   // a minted origin key not yet on disk: nothing is sent or pulled until it lands
-  let state = { v: 1, key: null, queue: [], sent: 0, dropped: 0, refused: 0, fails: 0, holdUntil: 0, marksSince: 0, marksAt: 0, backfilled: false, pause: null, targetVersion: null, lost: [] };
+  let state = { v: 1, key: null, queue: [], sent: 0, dropped: 0, refused: 0, fails: 0, holdUntil: 0, marksSince: 0, marksAt: 0, backfilled: false, pause: null, targetVersion: null, lost: [], refusing: null, writtenAt: 0 };   // refusing: row B-5786's run of refusals in a row (`refused` is the count of reports the hub refused for good)
   const str = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null);
   const pauseOf = (p) => (p && typeof p === 'object' && typeof p.door === 'string' && p.door
-    ? { door: p.door, target: String(p.target || ''), version: str(p.version, 40), status: Number(p.status) || 0, reason: 'no-door', since: Number(p.since) || 0, pausedUntil: Number(p.pausedUntil) || 0, probes: Number(p.probes) || 0, todoId: str(p.todoId, 80) }
+    ? { door: p.door, target: String(p.target || ''), by: p.by === 'person' ? 'person' : 'cluster', version: str(p.version, 40), status: Number(p.status) || 0, reason: p.reason === 'refused' ? 'refused' : 'no-door', since: Number(p.since) || 0, pausedUntil: Number(p.pausedUntil) || 0, probes: Number(p.probes) || 0, todoId: str(p.todoId, 80) }
     : null);
   // THE STORE-READ LAW (主开发 r3005, the content stores; src/store-read-hold.js). The release read ANY failure as «no outbox» and the
   // next report queued wrote over the file with a NEW origin key: the maintainers' hub never sent its marks back to the old key and
@@ -74,9 +75,25 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
         sent: Number(raw.sent) || 0, dropped: Number(raw.dropped) || 0, refused: Number(raw.refused) || 0, fails: Number(raw.fails) || 0, holdUntil: Number(raw.holdUntil) || 0,
         marksSince: Number(raw.marksSince) || 0, marksAt: Number(raw.marksAt) || 0, backfilled: raw.backfilled === true,
         pause: pauseOf(raw.pause), targetVersion: str(raw.targetVersion, 40), lost: Array.isArray(raw.lost) ? raw.lost.filter((x) => typeof x === 'string').slice(-FF.LIMITS.outboxMax) : [],
+        writtenAt: Number(raw.writtenAt) > 0 ? Number(raw.writtenAt) : 0,   // r12266 (1): the outbox's own clock at its last saved state (the line reports owed are derived after)
+        refusing: raw.refusing && typeof raw.refusing === 'object' && (Number(raw.refusing.status) === 401 || Number(raw.refusing.status) === 403) ? { status: Number(raw.refusing.status), count: Math.max(1, Number(raw.refusing.count) || 1), since: Number(raw.refusing.since) || 0 } : null,
     };
   };
   const owed = [];   // reports filed while held — queued at the lift
+  /** the outbox file's last write (0: none) — read only where the stored state names no time of its own (a file written before it did) */
+  const outboxWrittenAt = () => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
+  /** THE LINE the reports owed are derived after: the stored state's own `writtenAt` (the outbox's clock — the reports' `at` is the same
+   *  clock: a file's mtime is the file system's, and a clock that differs re-derived reports already sent), else the file's last write */
+  const sinceOf = (raw) => (raw && Number(raw.writtenAt) > 0 ? Number(raw.writtenAt) : outboxWrittenAt());
+  /** THE REPORTS OWED, derived again from the reports THEMSELVES: open, our own, never forwarded, filed after the outbox file's last write,
+   *  neither queued nor dropped by the bound — at the lift (r3193) and at THE START (主开发 r12266 (1), a report is never lost: a filing
+   *  whose landing missed its bound, then a kill before the next landing, leaves the report in the feedback file and not in the outbox,
+   *  and the one backfill has run) */
+  const derivedOwed = (since) => {
+    let open1 = []; try { open1 = backlog() || []; } catch { open1 = []; }
+    const queued = new Set(state.queue.map((x) => x.id)), lost = new Set(state.lost);
+    return open1.filter((r) => r && r.id && r.status !== 'handled' && !r.origin && Number(r.at) > since && !queued.has(r.id) && !lost.has(r.id));
+  };
   const hold = HOLD.create({
     file, valid: OUTBOX_SHAPE, code: 'outbox_unread', aside: (mark) => file + '.corrupt-' + mark,
     words: (h) => `VibeSpace cannot read its feedback outbox right now (${h.code}); it reads it again by itself every few minutes. Nothing is lost: nothing is written over it or sent until it reads`,
@@ -84,11 +101,9 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
     onLift: (v) => {
       // r3193: the reports owed are derived again from the reports THEMSELVES (open, never forwarded, filed after the file's last write) — a
       // restart before the lift lost the in-memory ones; the in-memory ones are a subset. No target ⇒ nothing queued (as enqueue).
-      let since = 0; try { since = fs.statSync(file).mtimeMs; } catch { since = 0; }
+      const since = sinceOf(v);
       if (v) state = fromRaw(v);
-      let open1 = []; try { open1 = backlog() || []; } catch { open1 = []; }
-      const queued = new Set(state.queue.map((x) => x.id)), lost = new Set(state.lost);
-      const derived = open1.filter((r) => r && r.id && r.status !== 'handled' && !r.origin && Number(r.at) > since && !queued.has(r.id) && !lost.has(r.id));
+      const derived = derivedOwed(since);
       const rows = [...new Map([...owed.splice(0), ...derived].map((r) => [r.id, r])).values()];
       if (doors()) for (const row of rows) if (!state.queue.some((x) => x.id === row.id)) push(row);
       if (state.queue.length) { key(); land(); }   // B-574d: the owed reports queued — their landing asked now (rank 0), off the loop
@@ -101,6 +116,7 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
   let timer = null, marksTimer = null, pumping = null, pulling = null, stopped = false;
   function save() {
     if (!hold.writable('the feedback outbox')) return false;
+    state.writtenAt = now();   // r12266 (1): the line the reports owed are derived after — on the outbox's own clock, the reports' clock
     try { W().dirty(file, { name: 'feedback-outbox.write', mode: 0o600, produce: () => JSON.stringify(state) }); }   // store-timing's row (src/timed-sync.js)
     catch (e) { log('[feedback] data/feedback-outbox.json not written:', e.message); return false; }
     return true;
@@ -120,7 +136,7 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
       if (!ok) { let n = null; try { n = typeof w.whyNotDurable === 'function' ? w.whyNotDurable(file) : null; } catch { } log('[feedback] data/feedback-outbox.json not on disk yet:', (n && (n.code || n.why)) || 'not landed', '— the writer writes it again'); }
       told(!!ok);
     };
-    const bound = typeof w.flushDeadline === 'function' ? w.flushDeadline() - w.flushDeadline(0) : undefined;
+    const bound = Number.isFinite(w.graceMs) ? require('../store-pace.js').syncBoundMs(w.graceMs) : undefined;   // r12266 (3): ONE read of the writer's grace — its synchronous bound, as the writer derives it
     try { const p = w.durable(file, { timeoutMs: bound, answer: said }); if (p && typeof p.then === 'function') p.then(said, () => said(false)); }
     catch (e) { log('[feedback] data/feedback-outbox.json not written:', e.message); if (!heard) { heard = true; told(false); } }
   }
@@ -141,6 +157,10 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
   // ── THE NO-DOOR PAUSE (lane feedback-forward-404) ──
   const todosOf = () => (typeof userTodos === 'function' ? userTodos() : userTodos);
   const waitingWord = () => `${state.queue.length} record${state.queue.length === 1 ? '' : 's'} waiting`;
+  /** THE JOURNAL NAMES THE TARGET BY ITS KIND, NEVER ITS ADDRESS (主开发 r12139, the journal row's law): the telemetry forward
+   *  target and whose setting it is — the cluster's (its env) or a person's own (telemetry.forwardUrl here). The For-you words
+   *  keep the address: they are for the person whose setting it is */
+  const whoOf = (p) => `the telemetry forward target (${p && p.by === 'person' ? 'a person\'s own setting' : 'the cluster\'s'})`;
   /** the version a target answered — only a PRESENT header moves it (a door that names none says nothing new) */
   const noteVersion = (res) => {
     const v = res && res.headers && typeof res.headers.get === 'function' ? str(res.headers.get(FF.VERSION_HEADER), 40) : null;
@@ -149,14 +169,17 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
     return true;
   };
   const holds = (d) => FF.pauseHolds(state.pause, { door: d.forward, version: state.targetVersion }, now());
-  /** the door answered «not here»: the pause starts — said ONCE — or, on a re-probe, goes on one more day (said nothing) */
-  const pauseFor = (d, status) => {
+  /** the door answered «not here» (reason no-door) or kept refusing this instance (reason refused, row B-5786): the pause starts —
+   *  said ONCE — or, on a re-probe with the same answer's reason, goes on one more day (said nothing). The same door with ANOTHER
+   *  reason is another pause: the old one's notice is closed and the new one is said in its own words */
+  const pauseFor = (d, status, reason = 'no-door') => {
+    if (state.pause && state.pause.door === d.forward && (state.pause.reason || 'no-door') !== reason) unpause('answered another way', { quiet: true });
     const again = !!state.pause && state.pause.door === d.forward;
     const p0 = again ? state.pause : null;
-    state.pause = { door: d.forward, target: d.forward.slice(0, -DOOR_TAIL.length), version: state.targetVersion, status, reason: 'no-door', since: p0 ? p0.since : now(), pausedUntil: now() + FF.LIMITS.reprobeMs, probes: p0 ? p0.probes + 1 : 0, todoId: p0 ? p0.todoId : null };
+    state.pause = { door: d.forward, target: d.forward.slice(0, -DOOR_TAIL.length), by: personSet() ? 'person' : 'cluster', version: state.targetVersion, status, reason, since: p0 ? p0.since : now(), pausedUntil: now() + FF.LIMITS.reprobeMs, probes: p0 ? p0.probes + 1 : 0, todoId: p0 ? p0.todoId : null };
     state.fails = 0; state.holdUntil = 0;   // the target answered: the backoff is not this
     if (again) return;
-    const w = FF.pauseWords({ target: state.pause.target, status, waiting: state.queue.length });
+    const w = FF.pauseWords({ target: state.pause.target, status, waiting: state.queue.length, reason, count: state.refusing ? state.refusing.count : 0, who: whoOf(state.pause) });
     log(w.log);
     if (!personSet()) return;   // a cluster-env target is the fleet admin's, not the user's: the log line only
     const todos = todosOf();
@@ -167,11 +190,11 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
     } catch (e) { log('[feedback] the For-you notice of the paused forward was not filed:', e.message); }
   };
   /** the pause ends — the target took a report / answered its marks door (`why`), or it is no longer the target (null) */
-  const unpause = (why) => {
+  const unpause = (why, { quiet = false } = {}) => {
     const p = state.pause;
     if (!p) return;
     state.pause = null;
-    log(why ? `feedback forward resumed: ${p.target} ${why} — ${waitingWord()}` : `feedback forward: ${p.target} is no longer the target — its pause ends; ${waitingWord()}`);
+    if (!quiet) log(why ? `feedback forward resumed: ${whoOf(p)} ${why} — ${waitingWord()}` : `feedback forward: the paused ${whoOf(p).replace(/^the /, '')} is no longer the target — its pause ends; ${waitingWord()}`);
     const todos = todosOf();
     if (p.todoId && todos) { try { const it = todos.get(p.todoId); if (it && it.status === 'open') todos.setStatus(p.todoId, 'done', 'feedback'); } catch { /* the store's own log */ } }
   };
@@ -236,10 +259,21 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
     key();
     // B-574d: a report queued is on disk before its filer is answered (a crash after the answer never loses it) — family (4),
     // S-small: the landing AWAITED, the filer's answer riding it (heard once, maybe before onLanded is asked: kept for it)
-    let landed = false; const ears = [];
-    land(() => { landed = true; for (const ear of ears.splice(0)) { try { ear(); } catch { } } });
+    const entry = { landed: false, ears: [] };
+    pendingLand.set(row.id, entry);
+    land(() => { entry.landed = true; if (pendingLand.get(row.id) === entry) pendingLand.delete(row.id); for (const ear of entry.ears.splice(0)) { try { ear(); } catch { } } });
     schedule();
-    return { queued: true, onLanded: (ear) => { if (landed) ear(); else ears.push(ear); } };
+    return { queued: true, onLanded: (ear) => { if (entry.landed) ear(); else entry.ears.push(ear); } };
+  };
+  /** r12266 (2): a REPEAT of a report whose filing still waits for its landing waits on THAT landing → { onLanded } | null (landed, or
+   *  never queued here) — the feedback store asks it for a repeat (onRepeat) */
+  api.whenLanded = (id) => { const e = pendingLand.get(id); return e && !e.landed ? { onLanded: (ear) => { if (e.landed) ear(); else e.ears.push(ear); } } : null; };
+  /** list B1 (主开发 r12266; row B-5786 first step (3)): WHY a report waits, from what its item keeps — the tries, the last answer's word,
+   *  since when — read beside «waiting» in the filer's `vibespace-feedback list`; null before a first try */
+  api.forwardWhy = (id) => {
+    if (hold.held()) return null;
+    const it = state.queue.find((x) => x.id === id);
+    return it && Number(it.tries) > 0 ? { tries: Number(it.tries), lastWhy: String(it.lastWhy || '').slice(0, 80), since: Number(it.firstAt) || null } : null;
   };
   /** send the queued reports, oldest first, one at a time; the first failure ends the pass and holds the outbox (the hub is
    *  likely down): 1 min, 2, 4 … 1 h after consecutive failed passes */
@@ -266,6 +300,10 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
           } catch (e) { why = failWord(e); }
           const v = FF.sendVerdict(status);
           const i = state.queue.indexOf(item);
+          // row B-5786: a run of refusals in a row — any other answer ends it; the run that refusalVerdict judges PAUSES the outbox
+          // as no-door does (said once, re-probed daily, the reports kept); until then a refusal is retried on the backoff
+          state.refusing = v === 'refused' ? FF.refusalRun(state.refusing, status, now()) : null;
+          const refusedPause = v === 'refused' && FF.refusalVerdict(state.refusing, now()) === 'pause';
           if (v === 'sent' || v === 'drop') {
             if (state.pause) unpause('took a report');   // the door is there: the queue catches up now
             if (i >= 0) state.queue.splice(i, 1);
@@ -277,6 +315,7 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
           item.tries = (Number(item.tries) || 0) + 1;
           item.lastWhy = why;
           if (v === 'no-door') { pauseFor(d, status); out.paused++; save(); break; }
+          if (refusedPause) { pauseFor(d, status, 'refused'); out.paused++; save(); break; }
           if (probe) { out.retry++; save(); break; }   // the re-probe got no answer: the pause stands, asked again in a day
           state.fails += 1;
           state.holdUntil = now() + FF.backoffMs(state.fails);
@@ -316,7 +355,15 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
           const res = await fetch(`${d.marks}?since=${encodeURIComponent(String(state.marksSince))}`, { headers: headers(d), signal: AbortSignal.timeout(FF.LIMITS.sendTimeoutMs) });
           noteVersion(res);
           if (res.status !== 200 && FF.sendVerdict(res.status) === 'no-door') { pauseFor(d, res.status); save(); return { ok: false, why: 'no-door', status: res.status, applied }; }
+          // row B-5786: the marks door's refusals count in the same run as the forward door's (one target, one answer to this instance)
+          if (res.status !== 200 && FF.sendVerdict(res.status) === 'refused') {
+            state.refusing = FF.refusalRun(state.refusing, res.status, now());
+            if (FF.refusalVerdict(state.refusing, now()) === 'pause') { pauseFor(d, res.status, 'refused'); save(); return { ok: false, why: 'refused', status: res.status, applied }; }
+            save();
+            return { ok: false, why: String(res.status), applied };
+          }
           if (res.status !== 200) return { ok: false, why: String(res.status), applied };
+          if (state.refusing) { state.refusing = null; save(); }   // the target answered this instance: the run of refusals ends
           if (state.pause) { unpause('answered its feedback door'); save(); schedule(); }
           const a = await res.json();
           const marks = Array.isArray(a && a.marks) ? a.marks.slice(0, FF.LIMITS.marksPage) : [];
@@ -340,6 +387,13 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
   api.start = () => {
     stopped = false;
     backfillOnce();
+    // r12266 (1): A REPORT IS NEVER LOST — what the feedback file holds of our own open reports that the outbox lacks (filed after its last
+    // write) is queued at the start; held, the lift derives the same (a backfill not yet run takes them all)
+    if (state.backfilled && !hold.held() && doors()) {
+      const rows = derivedOwed(sinceOf(state)).filter((r) => !state.queue.some((x) => x.id === r.id));
+      for (const row of rows) push(row);
+      if (rows.length) { log(`[feedback] ${rows.length} open report(s) filed after the outbox's last write were not in it — queued at the start: ${rows.map((r) => r.id).join(', ')}`); key(); land(); }
+    }
     schedule();
     const every = (ms) => { if (stopped) return; marksTimer = setT(() => { api.pullMarks().catch(() => { }).finally(() => every(FF.LIMITS.marksEveryMs)); }, ms); if (marksTimer && typeof marksTimer.unref === 'function') marksTimer.unref(); };
     if (!marksTimer) every(FF.LIMITS.marksBootMs);
@@ -361,7 +415,7 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
    *  door) | 'waiting' (queued) | 'dropped' (the outbox was full — it stays on this instance) | null (sent / never queued) */
   api.forwardOf = (id) => {
     if (hold.held()) return owed.some((x) => x.id === id) ? 'waiting' : doors() ? 'unread' : null;   // r3193: the outbox is HELD — a report owed waits; any other's forward is not known (never silence as «sent»)
-    if (state.queue.some((x) => x.id === id)) { const d = doors(); return state.pause && d && state.pause.door === d.forward ? 'paused' : 'waiting'; }
+    if (state.queue.some((x) => x.id === id)) { const d = doors(); return state.pause && d && state.pause.door === d.forward ? (state.pause.reason === 'refused' ? 'refused' : 'paused') : 'waiting'; }   // row B-5786: refused says why
     return state.lost.includes(id) ? 'dropped' : null;
   };
   /** this instance's own origin id (the hub refuses a forward from itself — a hub whose target is itself) */
@@ -371,7 +425,7 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
     const d = doors();
     const p = state.pause;
     return { target: !!d, queued: state.queue.length, sent: state.sent, dropped: state.dropped, refused: state.refused, fails: state.fails, marksSince: state.marksSince, marksAt: state.marksAt,
-      paused: p ? { target: p.target, status: p.status, since: p.since, pausedUntil: p.pausedUntil, probes: p.probes, version: p.version } : null,
+      paused: p ? { target: p.target, status: p.status, reason: p.reason || 'no-door', since: p.since, pausedUntil: p.pausedUntil, probes: p.probes, version: p.version, by: p.by || 'cluster' } : null, refusing: state.refusing ? { ...state.refusing } : null,
       nextAt: state.queue.length ? Math.max(now(), state.holdUntil, d && holds(d) ? p.pausedUntil : 0) : null };
   };
   api.file = file;

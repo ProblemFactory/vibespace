@@ -9,7 +9,8 @@
  *                                                     24 h bumps its count (`duplicate: true`)
  *   GET  /api/agent/feedback/mine                  → {reports} — this conversation's own reports (`vibespace-feedback list`);
  *                                                     lane feedback-forward-404: a report still on this instance carries
- *                                                     `forward` paused | waiting | dropped (the forwarder's `forwardOf`)
+ *                                                     `forward` paused | refused (row B-5786) | waiting | dropped (the
+ *                                                     forwarder's `forwardOf`)
  * OWNER (the cookie — auth.middleware + the write-origin gate stand before every route; an agent's bearer is refused
  * by name: the sheet is the owner's):
  *   GET   /api/feedback                            → {reports (newest first), open, dropped}
@@ -44,8 +45,9 @@ const answer = (res, r) => {
 /** deps: store (feedback-store), activeSessions (Map), getJobs, groupOf(session, sessionId) → {id, name} | null,
  *  instance() → {name, version}; collectorToken() → the hub's VIBESPACE_TELEMETRY_INGEST_TOKEN ('' ⇒ the doors are off);
  *  selfKeyId() → this instance's own origin id (a forward from itself is answered `self` and kept once);
- *  forwardOf(id) → the report's forward state on this instance (lane feedback-forward-404) */
-function registerFeedbackRoutes(app, { store, activeSessions, getJobs = () => null, groupOf = () => null, groupRead = () => null, instance = () => ({}), collectorToken = () => '', selfKeyId = () => null, forwardOf = () => null }) {
+ *  forwardOf(id) → the report's forward state on this instance (lane feedback-forward-404); forwardWhy(id) → why a WAITING report
+ *  waits ({ tries, lastWhy, since } — list B1, r12266) */
+function registerFeedbackRoutes(app, { store, activeSessions, getJobs = () => null, groupOf = () => null, groupRead = () => null, instance = () => ({}), collectorToken = () => '', selfKeyId = () => null, forwardOf = () => null, forwardWhy = () => null }) {
   // the name the user's sidebar shows for a live session (src/session-name.js's ladder, the user's own rename aside): a
   // name GIVEN at creation / by a rename, else the harness's own title, else the live name ('Session N')
   const nameOf = (s) => (s && ((s._nameExplicit && s.name) || s._cliTitle || s.name || s.webuiName)) || null;
@@ -97,7 +99,7 @@ function registerFeedbackRoutes(app, { store, activeSessions, getJobs = () => nu
     const c = agentCaller(req, res);
     if (!c) return;
     if (typeof store.isHeldUnread === 'function' && store.isHeldUnread()) { const w = store.list().unread; return res.status(503).json({ error: w, code: 'feedback_unread', unread: w, reports: [] }); }   // r3104 (a): held — never «no reports filed»
-    res.json({ reports: store.mine(c.ids).map((r) => { const f = forwardOf(r.id); return f ? { ...r, forward: f } : r; }) });
+    res.json({ reports: store.mine(c.ids).map((r) => { const f = forwardOf(r.id); if (!f) return r; const w = f === 'waiting' ? forwardWhy(r.id) : null; return { ...r, forward: f, ...(w ? { forwardWhy: w } : {}) }; }) });   // list B1: a waiting report says why
   });
   // ── owner ──
   app.get('/api/feedback', (req, res) => {

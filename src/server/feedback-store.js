@@ -41,7 +41,7 @@ class FeedbackSync extends SyncStore {
   flush() { this.owner.flush(); }
 }
 
-function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(), log = () => { }, onNew = null, tell = null }) {
+function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(), log = () => { }, onNew = null, onRepeat = null, tell = null }) {
   const file = path.join(dataDir, 'feedback.json');
   let state = { v: 1, records: [], dropped: 0, syncVersion: 0 };
   // THE STORE-READ LAW (主开发 r3005, the content stores; src/store-read-hold.js). The release read ANY failure as «no report» and the
@@ -89,7 +89,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   /** an agent's report. caller = the ROUTE's facts: { session: {id, name}, group, harness, instance }. `answer(result)` (the
    *  route's, B-574d family (4) S-small — 主开发 r12116): called ONCE with the same result — for a NEW report once the forward
    *  outbox has it on disk (onNew's `onLanded`: a crash after the answer never loses it from the outbox; the loop never waits
-   *  for that disk), else at once */
+   *  for that disk) — and a REPEAT of one whose filing still waits for its landing, on that landing (onRepeat, r12266 (2)) — else at once */
   api.report = (body, caller, { answer = null } = {}) => {
     let q = null;
     const out = fileReport(body, caller, (x) => { q = x; });
@@ -113,6 +113,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     if (!save()) return { ok: false, code: 'write_failed', error: 'the report could not be written on the server — try again in a minute' };
     if (sid) lastPost.set(sid, at);
     if (!f.duplicate && onNew) { try { heard(onNew(M.publicRow(f.record))); } catch (e) { log('[feedback] the forward did not take report', f.record.id, e.message); } }
+    else if (f.duplicate && onRepeat) { try { heard(onRepeat(M.publicRow(f.record))); } catch { } }   // r12266 (2): a repeat waits on its first filing's landing
     return { ok: true, report: M.publicRow(f.record), duplicate: f.duplicate, chars: M.chars(v.value.text) };
   };
   /** the owner's open / handled — THE one call (the owner's PATCH and the maintainer's feedback.handled); `version` /

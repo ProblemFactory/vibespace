@@ -317,7 +317,7 @@ class SessionStatusManager {
    *  exit's last pass (the map not on disk: its broadcast never runs) */
   _rideClear(step, landed) {
     const W = require('./store-writer.js').storeWriter();
-    const bound = typeof W.flushDeadline === 'function' ? W.flushDeadline() - W.flushDeadline(0) : undefined;
+    const bound = Number.isFinite(W.graceMs) ? require('./store-pace.js').syncBoundMs(W.graceMs) : undefined;   // r12266 (3): ONE read of the writer's grace — its synchronous bound, as the writer derives it
     require('./store-writer.js').ride(W, this._file, step || (() => { }), { what: 'a status history clear\'s broadcast', timeoutMs: bound, answer: landed ? (ok) => landed(!!ok) : null });
   }
 
