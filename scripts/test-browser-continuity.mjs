@@ -154,7 +154,9 @@ const connect = async () => {
   await new Promise((res, rej) => { ws.on('open', res); ws.on('error', rej); });
   return { ws, msgs };
 };
-const NOTICE_RE = /\[notice\] Your agent-browser is too old for shared profiles — 0\.30\.0 is installed/g;
+// B-ae8c (主开发 r12012 / r12071): the journal says a notice by its KEY (the code and the id its caller keyed it by), never the
+// person's sentence — the sentence rides the client's frame, read below (the honest sentence leg)
+const NOTICE_RE = /\[notice\] agent-browser-floor\b/g;
 const noticeLines = () => (journal.match(NOTICE_RE) || []).length;
 
 // ═══ ① the floor notice after a HEADLESS boot ═══════════════════════════════
