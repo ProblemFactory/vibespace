@@ -4135,12 +4135,19 @@ organization (`convCaps.audience.kind: 'external'`, decided FIRST: a shared DM i
 delegation line, the agents' status and list, the send cap (a grant made while unknown is KEPT and capped; known shared ⇒
 refused at the write) and the verdict (reason `audience`, the reaction road too) read that one fact; a known-shared
 conversation offers no direct. The default stays review: nothing turned direct at the update. Named limits: a workspace
-guest in an internal conversation, a conversation shared across one organization's own workspaces and a group DM whose flag
-is unset are not seen as another organization. The rule governs the Outbox roads; the raw channel API keeps its own approval.
+guest in an internal conversation and a conversation shared across one organization's own workspaces are not seen as outside
+the workspace; an answer naming another conversation's id fails the whole read (the row waits and is asked again — whether
+the vendor ever answers so is not established). A GROUP DM (r11934 F3) reads `group` unless the shared flag says external —
+its members are not read one by one, so an agent's replies there ALWAYS wait (verdict `detail.audience: 'group'`, a send grant
+refused at the write, the policy PUT's direct refused why `audience-group`); judging its members is not built (only if the
+owner asks). The held words (r11934 F2) say «people outside your workspace» — true for another organization and for a sister
+workspace alike. The rule governs the Outbox roads; the raw channel API keeps its own approval.
 AUDIENCE READ AT THE SEND (主开发 r11837 M1): where the policy would send directly under the rule (a conversation's direct,
 obeyed or held, and a drafter who could send), the propose — and a direct reaction — reads the conversation again BEFORE
 the verdict, whatever the kept copy's age (it is fresh for six hours otherwise): the same polite refreshConvCaps, inside the
-account's vendor back-off; the verdict judges that read. COST: one conversations.info a direct send. A read that fails or
+account's vendor back-off; the verdict judges that read. COST: one conversations.info a direct send, plus one users.info for
+a DM whose person is not kept fresh. r11934 F1: that person lookup's refusal (the pace, an ended consent) is caught where it is
+made — the person not known (review); the rest of the read stands (a review DM keeps its reply box). A read that fails or
 the back-off refuses is NOT KNOWN (the kept caps without their audience): the proposal waits, reason audience, nothing sent.
 An approved send is the person's own act and is not re-read.
 ONE-TO-ONE DMs (r11897 M1): a DM is `dm` only where the other person is KNOWN to be of the account's own workspace (the team

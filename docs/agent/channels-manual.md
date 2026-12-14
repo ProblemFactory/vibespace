@@ -819,14 +819,18 @@ Without a workspace app, the person makes their own app with a one-time setup to
   own kind, never "mentions you".
 - "Reply to Bob in Slack" → `vibespace-channels propose <conv> --text "…"`. A Slack proposal waits for the person's approval
   on the Outbox card unless the person set THAT conversation to "send directly" (it is chosen one conversation at a time; the
-  account always asks first) and you hold send authority there. Even then it waits where who would see it includes people of
-  another organization, or is not known yet: the card's reason is `audience` — "shared" (people of another organization) or
-  "unknown" (who would see it is not known yet; it is read when the conversation is next opened or written to). What the kinds
-  cannot see: a workspace guest inside an internal conversation, a conversation shared across one organization's own
-  workspaces, and a group DM whose shared flag is not set are not read as another organization. The audience rule governs
+  account always asks first) and you hold send authority there. Even then it waits where who would see it includes people
+  outside the person's workspace, or is not known yet: the card's reason is `audience` — "shared" (people outside your
+  workspace), "group" (a group DM: its members are not read one by one, so your replies there ALWAYS wait, whatever its
+  setting) or "unknown" (who would see it is not known yet; it is read when the conversation is next opened or written to).
+  What the kinds cannot see: a workspace guest inside an internal conversation, and a conversation shared across one
+  organization's own workspaces, are not read as outside the workspace; an answer of Slack's naming another conversation
+  fails the whole read (the conversation waits and is asked again — whether Slack ever answers so is not known). The audience rule governs
   the Outbox roads; the raw channel API keeps its own approval for each call. Who would see it is read AT the send: a
-  proposal that would go out directly reads the conversation once more first (one Slack read per direct send, inside the
-  account's rate back-off); a read that fails or is held back leaves it "unknown" and the proposal waits for the person.
+  proposal that would go out directly reads the conversation once more first (one Slack read per direct send — and one more,
+  the person's own record, for a DM whose person was not read in the last six hours — inside the account's rate back-off); a
+  read that fails or is held back leaves it "unknown" and the proposal waits for the person (a refused person lookup only
+  leaves that person not known: the conversation's reply box stays).
   A direct message reads as internal only where the other person is known to be of the person's own workspace; another
   workspace reads as shared — also one of the SAME organization (one company with several workspaces): a DM with such a
   colleague waits for approval — and a person not known yet as "unknown".

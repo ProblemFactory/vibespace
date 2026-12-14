@@ -1086,6 +1086,7 @@ function authorityCapCode({ offersSend = false, sendWhy = null, policyRequiresRe
   // Slack «send directly» (r11355 D3): a review the AUDIENCE rule holds says why, by its case (the policy read's `audienceWhy`)
   if (policyRequiresReview && audienceWhy === 'shared') return { code: 'audience-shared', sendWhy: null };
   if (policyRequiresReview && audienceWhy === 'unknown') return { code: 'audience-unknown', sendWhy: null };
+  if (policyRequiresReview && audienceWhy === 'group') return { code: 'audience-group', sendWhy: null };   // r11934 F3: refused at the write, as shared
   if (policyRequiresReview) return { code: 'policy-review', sendWhy: null };
   if (!offersSend) return { code: 'send-not-offered', sendWhy: sendWhy || 'unknown' };
   return null;
@@ -1093,7 +1094,8 @@ function authorityCapCode({ offersSend = false, sendWhy = null, policyRequiresRe
 function authorityCapText(cap, { t = (s, p) => (p ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in p ? String(p[k]) : m)) : String(s)), sendWhyText = (w) => String(w || 'unknown') } = {}) {
   if (!cap) return '';
   if (cap.code === 'policy-review') return t('this channel requires review before anything is sent');
-  if (cap.code === 'audience-shared') return t('it includes people from another organization: every message waits for your approval');
+  if (cap.code === 'audience-shared') return t('it includes people outside your workspace: every message waits for your approval');
+  if (cap.code === 'audience-group') return t('a group direct message: its members are not read one by one — the replies an agent drafts here always wait for your approval, whatever its setting');
   if (cap.code === 'audience-unknown') return t('send waits: who would see it is not known yet — it is read when the conversation is next opened or written to');
   if (cap.code === 'send-not-offered') return t('sending is not offered on this conversation ({why})', { why: sendWhyText(cap.sendWhy || 'unknown', { t }) });
   return String(cap.code || '');

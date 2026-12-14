@@ -442,7 +442,7 @@ function printReplaced(r) {
 
 // lane account-policy-door: a sending policy as `direct (account)` / `review (this conversation)` — the mode and WHERE it comes from
 // Slack «send directly» (主开发 r11355 D3): a direct the AUDIENCE rule holds reads review, and says why from the source word
-const audienceWords = (why) => (why === 'shared' ? 'it includes people from another organization' : 'who would see it is not known yet');
+const audienceWords = (why) => (why === 'shared' ? 'it includes people outside your workspace' : why === 'group' ? 'a group direct message: its members are not read one by one, so your replies there always wait' : 'who would see it is not known yet');
 const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p && p.source ? ` (${p.source === 'audience' ? audienceWords(p.audienceWhy || p.why) : p.source === 'conversation' ? 'this conversation' : p.source === 'account' ? 'account' : 'the vendor\'s default'})` : ''}`;
 
 (async () => {

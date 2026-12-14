@@ -175,13 +175,37 @@ function policyModesOf(caps, grain = 'conversation') {
  *  'shared' (`external`: people of another organization see it) | 'unknown' (no kind, or one not listed: who would see it is
  *  not known yet).
  *  Read off the ONE policy object the policy read builds (`audience` + `directAudiences` ride on it). */
+/** THE HOLD OF EVERY AUDIENCE KIND (r11937 W1 — every reader of an audience kind knows every kind of the registry's closed set,
+ *  src/channels/index.js AUDIENCE_KINDS): the hold a kind reads where the adapter's row does NOT list it — `external` ⇒ shared,
+ *  `group` ⇒ group (a group DM: its members are not read one by one), `dm` / `private` / `public` ⇒ not known. A kind not here
+ *  (none, or one this reader does not know) is not known too — never a direct. */
+const AUDIENCE_HOLD_OF = Object.freeze({ dm: 'unknown', private: 'unknown', public: 'unknown', external: 'shared', group: 'group' });
 function audienceHold(policy) {
   const p = policy && typeof policy === 'object' ? policy : null;
   if (!p || !Array.isArray(p.directAudiences)) return null;
-  if (p.source === 'audience') return p.audienceWhy === 'shared' ? 'shared' : 'unknown';   // the policy read already held it
+  if (p.source === 'audience') return p.audienceWhy === 'shared' || p.audienceWhy === 'group' ? p.audienceWhy : 'unknown';   // the policy read already held it
   const kind = p.audience && typeof p.audience === 'object' && typeof p.audience.kind === 'string' ? p.audience.kind : '';
   if (kind && p.directAudiences.includes(kind)) return null;
-  return kind === 'external' ? 'shared' : 'unknown';   // a kind it cannot name (none, or one this rule does not know) is not known
+  // r11934 F3: `group` — a group direct message whose members are not read one by one: it always waits (its own case, so what is
+  // said is true: it never becomes known); any other kind it cannot name (none, or one this rule does not know) is not known
+  return Object.prototype.hasOwnProperty.call(AUDIENCE_HOLD_OF, kind) ? AUDIENCE_HOLD_OF[kind] : 'unknown';
+}
+/** WHO WILL SEE IT, in words — the approval card's «Seen by» row (design 012 D20; r11937 W1): EVERY kind of the registry's closed
+ *  set by name; a kind this reader does not know is NO row (null), never the widest words. `a` = a proposal's kept audience
+ *  `{kind, orgs, members, title}`; `t` = the page's translator (fills `{n}` / `{org}` / `{orgs}`). */
+function audienceWords(a, { t = fillT } = {}) {
+  if (!a || typeof a !== 'object') return null;
+  const orgs = Array.isArray(a.orgs) ? a.orgs : [];
+  const title = a.title ? `${a.title} · ` : '';
+  const n = Number.isInteger(a.members) ? a.members : null;
+  switch (a.kind) {
+    case 'dm': return t('only the person in this direct message');
+    case 'private': return title + (n !== null ? t('its {n} members', { n }) : t('its members'));
+    case 'group': return n !== null ? t('the {n} people in this group direct message', { n }) : t('the people in this group direct message');
+    case 'external': return title + (orgs.length > 1 ? t('everyone in it — includes people from {orgs}', { orgs: orgs.slice(1).join(', ') }) : t('everyone in it — includes people outside your workspace'));
+    case 'public': return title + (orgs[0] ? t('everyone in {org}', { org: orgs[0] }) : t('everyone in the workspace')) + (n !== null ? ` (${n})` : '');
+    default: return null;
+  }
 }
 /** The policy read's last step (D3 — ONE fact for what is said and what is done): `pol` as the grain reads it, the adapter
  *  row `caps`, the conversation's kept caps `convCaps` (null at the account grain). An adapter without `directAudiences` is
@@ -233,14 +257,15 @@ function policyRowModel({ grain = 'account', policy = null, guards = null, t = f
   // Slack «send directly» (主开发 r11355 D3 + r11359 (a)): a direct the audience rule holds reads review with ONE clause; a
   // conversation KNOWN shared offers no direct at all (review alone); a not-known audience still offers it (kept, read
   // review until the audience is known)
-  const held = pol.source === 'audience' ? (pol.audienceWhy === 'shared' ? 'shared' : 'unknown') : null;
+  const held = pol.source === 'audience' ? (pol.audienceWhy === 'shared' || pol.audienceWhy === 'group' ? pol.audienceWhy : 'unknown') : null;
   const modes0 = Array.isArray(pol.modes) && pol.modes.length ? order.filter((m) => pol.modes.includes(m)) : order;
-  const modes = held === 'shared' ? modes0.filter((m) => m !== 'direct') : modes0;
+  const modes = held === 'shared' || held === 'group' ? modes0.filter((m) => m !== 'direct') : modes0;   // r11934 F3: a group DM offers no direct either
   const conv = grain === 'conversation';
   const ownSrc = held ? pol.heldFrom : pol.source;
   const own = ownSrc === (conv ? 'conversation' : 'account') && POLICY_MODES.includes(pol.declared) ? pol.declared : null;
   const mode = pol.mode === 'direct' ? 'direct' : 'review';
-  const heldWords = held === 'shared' ? t('it includes people from another organization: every message waits for your approval')
+  const heldWords = held === 'shared' ? t('it includes people outside your workspace: every message waits for your approval')
+    : held === 'group' ? t('a group direct message: its members are not read one by one — the replies an agent drafts here always wait for your approval, whatever its setting')
     : held ? t('who would see it is not known yet: every message waits for your approval until it is — it is read when the conversation is next opened or written to') : null;
   // the `null` choice reads: with an own value, what removing it reads (`inherits`); without one, what it reads now
   const inh = own ? (pol.inherits && typeof pol.inherits === 'object' ? pol.inherits : null) : { mode, source: pol.source };
@@ -275,7 +300,7 @@ function policyRowModel({ grain = 'account', policy = null, guards = null, t = f
       : t('Full delegation: an agent with send authority sends anything — files, links, at any hour — without asking');
   // D4: an account that always asks first on an adapter whose CONVERSATIONS offer direct says so (its own sentence, not «no direct»)
   const perConversation = !conv && !modes.includes('direct') && Array.isArray(pol.convModes) && pol.convModes.includes('direct');
-  return { grain, modes, offersDirect: modes.includes('direct'), perConversation, held, value: held === 'shared' ? 'review' : own && modes.includes(own) ? own : null, own, mode, source: pol.source || 'default', inherits: inh ? { mode: inhMode, source: inh.source || 'default' } : null, choices, words: WORDS[mode], sourceText, guardsText, guardRows, delegationText, fullDelegation: mode === 'direct' && !asking.length };
+  return { grain, modes, offersDirect: modes.includes('direct'), perConversation, held, value: held === 'shared' || held === 'group' ? 'review' : own && modes.includes(own) ? own : null, own, mode, source: pol.source || 'default', inherits: inh ? { mode: inhMode, source: inh.source || 'default' } : null, choices, words: WORDS[mode], sourceText, guardsText, guardRows, delegationText, fullDelegation: mode === 'direct' && !asking.length };
 }
 /** WHERE A POLICY IS CHANGED (the invariant: a refusal that names a value names where to change it) — the account's
  *  ⋯ → Reach & policy… for an account-grain value, the conversation's row menu for its own. */
@@ -1824,7 +1849,7 @@ module.exports = {
   userDecidedSend,   // lane owner-press-attended
   sentIdsOf,   // lane channel-reply-real
   sharedFilesOf, rekeyByFiles,   // lane slack-file-send-key
-  audienceHold, withAudience,   // Slack «send directly» (主开发 r11355 D2 / D3)
+  audienceHold, withAudience, audienceWords, AUDIENCE_HOLD_OF,   // Slack «send directly» (主开发 r11355 D2 / D3; r11937 W1)
   OUTBOX_STATES, TRANSITIONS, TERMINAL_STATES, POLICY_MODES, DECISION_REASONS, RECEIPT_STATUSES, PROPOSAL_TTL_MS, TEXT_MAX_BYTES, HONESTY_LINE_DEFAULT, IDEMPOTENCY_MODES,
   WITHDRAWABLE_STATES, WITHDRAWN_DEFAULT_REASON, withdrawVerdict, withdrawWhy, withdrawReason,
   RECEIPT_DIFF_MAX, RECEIPT_BLOCK_MAX_BYTES, RECEIPT_GUIDANCE, receiptDiff, receiptFeedback, receiptFateOf, receiptFateText, receiptPacedText, RECEIPT_DELIVERIES, receiptDeliveryVerdict, utf8Bytes,

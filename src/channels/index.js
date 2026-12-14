@@ -187,7 +187,7 @@ const BUDGET_UNITS = Object.freeze(['request', 'quota-unit']);
 const RETENTION_MODES = Object.freeze(['keep', 'purge-on-remove']);
 /** design 012 D20: the audience kinds `convCaps` may say (a DM, a private conversation, the whole workspace, a
  *  conversation shared with another organization). CLOSED. */
-const AUDIENCE_KINDS = Object.freeze(['dm', 'private', 'public', 'external']);
+const AUDIENCE_KINDS = Object.freeze(['dm', 'private', 'public', 'external', 'group']);   // `group`: a group direct message whose members are not read one by one (Slack «send directly», r11934 F3)
 /** Lane R5: the drain actions a `caps.pace.cost` may price (drain rule 18). */
 const PACE_COSTS = Object.freeze(['fetch', 'discover', 'scanHost', 'feed']);
 /**

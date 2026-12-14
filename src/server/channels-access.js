@@ -1101,7 +1101,13 @@ function create(engineCtx) {
     if (mode !== null && prec && !P.policyModesOf(registry.capsOf(prec.kind)).includes(mode)) return { ok: false, code: 'bad-policy', why: 'mode-not-offered', error: `${vendorNameOf(prec)} does not allow the "${mode}" policy — every message on it waits for your approval` };
     // Slack «send directly» (主开发 r11359 (a)): a conversation KNOWN shared with another organization offers no direct — refused by
     // name with its clause; one whose audience is not known yet keeps the choice (it reads review until the audience is known)
-    if (mode === 'direct' && prec) { const { en: en0 } = convFor(adapterId, convId); const pf0 = policyFor(prec, en0 || null); if (P.audienceHold({ ...pf0, mode: 'direct', source: 'conversation' }) === 'shared') return { ok: false, code: 'bad-policy', why: 'audience-shared', error: 'this conversation includes people from another organization: every message waits for your approval — "send directly" is not offered here' }; }
+    // r11934 F3: a GROUP direct message (its members not read one by one) is refused the same way — it would never send directly
+    if (mode === 'direct' && prec) {
+      const { en: en0 } = convFor(adapterId, convId); const pf0 = policyFor(prec, en0 || null);
+      const h0 = P.audienceHold({ ...pf0, mode: 'direct', source: 'conversation' });
+      if (h0 === 'shared') return { ok: false, code: 'bad-policy', why: 'audience-shared', error: 'this conversation includes people outside your workspace: every message waits for your approval — "send directly" is not offered here' };
+      if (h0 === 'group') return { ok: false, code: 'bad-policy', why: 'audience-group', error: 'this is a group direct message: its members are not read one by one, so every message an agent drafts here waits for your approval — "send directly" is not offered here' };
+    }
     const t = now();
     await store.index.update(() => { const e2 = store.index.entry(adapterId, convId, { create: false }); if (e2) e2.policy = mode === null ? null : { mode, by, at: t }; }, { durable: true });
     try { store.audit({ kind: 'policy', op: 'set', scope: { kind: 'conversation', id: `${adapterId}/${convId}` }, mode, at: t, by }); } catch {}

@@ -5782,13 +5782,18 @@ export default {
   "Rejected: {reason}": "却下: {reason}",
   "Rejected.": "却下しました。",
   "this channel requires review before anything is sent": "このチャンネルは何かを送る前に承認を必要とします",
-  "it includes people from another organization: every message waits for your approval": "ほかの組織の人が含まれています：すべてのメッセージがあなたの承認を待ちます",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
+  "it includes people outside your workspace: every message waits for your approval": "あなたのワークスペース外の人が含まれています：すべてのメッセージがあなたの承認を待ちます",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
   "who would see it is not known yet: every message waits for your approval until it is — it is read when the conversation is next opened or written to": "誰が見るかがまだわかりません：わかるまですべてのメッセージがあなたの承認を待ちます——次にこの会話を開くか書き込むときに読み取ります",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
   "Not full delegation — {why}": "完全な委任ではありません——{why}",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
-  "This conversation includes people from another organization: “send directly” is not offered here — every message waits for your approval": "この会話には他の組織の人がいます：ここでは「直接送信」は使えません——すべてのメッセージがあなたの承認を待ちます",   // Slack «send directly» (lane nl-mounts, 主开发 r11897 S3)
+  "the {n} people in this group direct message": "このグループDMの {n} 人",   // Slack «send directly» (lane nl-mounts, 主开发 r11937 W1)
+  "the people in this group direct message": "このグループDMの人たち",   // Slack «send directly» (lane nl-mounts, 主开发 r11937 W1)
+  "everyone in it — includes people outside your workspace": "その中の全員——あなたのワークスペース外の人を含みます",   // Slack «send directly» (lane nl-mounts, 主开发 r11937 W1)
+  "a group direct message: its members are not read one by one — the replies an agent drafts here always wait for your approval, whatever its setting": "グループDM：メンバーを一人ずつは読みません——ここでのエージェントの返信は、設定にかかわらず常にあなたの承認を待ちます",   // Slack «send directly» (lane nl-mounts, 主开发 r11934 F3)
+  "a group direct message (its members are not read one by one)": "グループDM（メンバーを一人ずつは読みません）",   // Slack «send directly» (lane nl-mounts, 主开发 r11934 F3)
+  "This conversation includes people outside your workspace: “send directly” is not offered here — every message waits for your approval": "この会話にはあなたのワークスペース外の人がいます：ここでは「直接送信」は使えません——すべてのメッセージがあなたの承認を待ちます",   // Slack «send directly» (lane nl-mounts, 主开发 r11897 S3)
   "your “send directly” is kept and applies again if it stops being shared": "あなたの「直接送信」は保持され、共有でなくなると再び適用されます",   // Slack «send directly» (lane nl-mounts, 主开发 r11897 S3)
   "send waits: who would see it is not known yet — it is read when the conversation is next opened or written to": "送信は待機中：誰が見るかがまだわかりません——次にこの会話を開くか書き込むときに読み取ります",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
-  "it includes people from another organization": "ほかの組織の人が含まれています",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
+  "it includes people outside your workspace": "あなたのワークスペース外の人が含まれています",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
   "who would see it is not known yet": "誰が見るかがまだわかりません",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
   "On this channel, “send directly” is chosen for one conversation at a time (its Reach & policy…); the account always asks first.": "このチャネルでは「直接送信」は会話ごとに選びます（その「閲覧権とポリシー…」で）。アカウントは常に先に確認します。",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
   "sending is not offered on this conversation ({why})": "この会話では送信が提供されません({why})",
