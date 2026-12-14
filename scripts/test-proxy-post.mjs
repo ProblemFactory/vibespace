@@ -61,6 +61,7 @@ await new Promise((r) => proxySrv.on('listening', r));
 const base = `http://127.0.0.1:${PROXY_PORT}`;
 const tgt = `http://127.0.0.1:${TARGET_PORT}`;
 const timed = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('TIMEOUT ' + ms + 'ms')), ms))]);
+const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { } return Promise.race([new Promise((r) => s.close(r)), new Promise((r) => setTimeout(r, ms).unref())]); };   // a server's close under a bound: a leftover socket never holds the suite
 
 // 1. proxied GET works (was never broken — the "page renders" half)
 const g = await timed(fetch(`${base}/proxy/${tgt}/`).then((r) => r.json()), 4000).catch((e) => ({ err: e.message }));
@@ -274,18 +275,21 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   const cookieRoad = (Pinst) => { const a = express(); a.use('/proxy/', Pinst.ownRoad(() => 'en')); a.use(new Unblocker({ prefix: '/proxy/', ...TDJ.agents() })); return a; };
   const listen = async (a) => { const s = http.createServer(a); await new Promise((r) => s.listen(0, '127.0.0.1', r)); return s; };
   const tricks = (pre) => [`${pre}httpx://site.test:${SP}/a`, `${pre}httpx://127.0.0.1:${SP}/a`, `${pre}HTTPX://site.test:${SP}/a`, `${pre}http%09x://site.test:${SP}/a`, `${pre}http+unix://site.test:${SP}/a`];
-  const plainAll = async (base, list) => { const out = []; for (const u of list) { const r = await timed(fetch(base + u, { redirect: 'manual' }), 6000).catch(() => null); out.push(r ? r.status : 0); if (r) await r.arrayBuffer().catch(() => null); } return out; };
+  const plainAll = async (base, list) => { const out = []; for (const u of list) { const r = await timed(fetch(base + u, { redirect: 'manual' }), 6000).catch(() => null); out.push(r ? r.status : 0); if (r) await timed(r.arrayBuffer(), 6000).catch(() => null); } return out; };   // the body under the head's bound: a copy whose dial hangs mid-answer never holds the leg
   const sockAsk = (port, u) => new Promise((resolve) => { let d = ''; const c = net.connect(port, '127.0.0.1', () => c.write(`GET ${u} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`)); c.on('data', (x) => { d += x; }); const t = setTimeout(() => { c.destroy(); resolve(d.split('\r\n')[0]); }, 3000); c.on('close', () => { clearTimeout(t); resolve(d.split('\r\n')[0]); }); c.on('error', () => {}); });
   const roads = async (PPmod, Pinst, tr = tricks) => {   // `tr`: the targets (the red's are loopback only: a copy that dials outside must reach no name past the loopback, B-9dd0)
     outside.length = 0; got.length = 0;
     const SS = http.createServer(); SS.on('request', (q, r) => { const ap = express(); ap.use('/sealed/', Pinst.door); ap(q, r); }); SS.on('upgrade', (q, so, h) => Pinst.upgrade(q, so, h)); await new Promise((r) => SS.listen(0, '127.0.0.1', r));
+    const opened = new Set(); SS.on('connection', (c) => { opened.add(c); c.on('close', () => opened.delete(c)); });   // an UPGRADED socket is no HTTP connection: closeAllConnections leaves it and the close waits on it — ended by hand below
     const pp = Pinst.mint('view-m1');
     const sealedPlain = await plainAll(`http://127.0.0.1:${SS.address().port}`, tr(`/sealed/${pp}/`));
     const sealedSock = await sockAsk(SS.address().port, `/sealed/${pp}/httpx://127.0.0.1:${SP}/ws`);
-    const CR = await listen(cookieRoad(Pinst));
+    const CR = await listen(cookieRoad(Pinst)); CR.on('connection', (c) => { opened.add(c); c.on('close', () => opened.delete(c)); });
     const cookiePlain = await plainAll(`http://127.0.0.1:${CR.address().port}`, tr('/proxy/'));
     SS.closeAllConnections(); CR.closeAllConnections();   // an answer a dial left hanging never holds the close
-    await new Promise((r) => SS.close(r)); await new Promise((r) => CR.close(r));
+    for (const c of opened) c.destroy();   // nor a socket the red copy's dial left upgraded or half-read
+    const closed = (s) => Promise.race([new Promise((r) => s.close(r)), new Promise((r) => setTimeout(r, 3000).unref())]);   // bounded: a copy's leftover never holds the suite
+    await closed(SS); await closed(CR);
     return { sealedPlain, sealedSock, cookiePlain, outside: [...outside], asked: got.map((x) => x.url) };
   };
   const m1 = await roads(PPM, P);
@@ -302,18 +306,18 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   const ORIGIN_ACTING = { 'clear-site-data': '"*"', 'nel': '{"report_to":"x","max_age":1}', 'report-to': '{"group":"x","max_age":1,"endpoints":[{"url":"https://x"}]}', 'reporting-endpoints': 'x="https://x"', 'strict-transport-security': 'max-age=1', 'alt-svc': 'h3=":443"', 'accept-ch': 'Sec-CH-UA', 'service-worker-allowed': '/', 'set-login': 'logged-in', 'origin-agent-cluster': '?1', 'www-authenticate': 'Basic realm="x"', 'link': '</x>; rel=preload', 'x-made-up-header': '1' };
   const hsite = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/plain', ...ORIGIN_ACTING }); r.end('h'); });
   await new Promise((r) => hsite.listen(0, '127.0.0.1', r));
-  const hdrs = async (Pinst) => { const ap = express(); ap.use('/sealed/', Pinst.door); const s = await listen(ap); const pp = Pinst.mint('view-m2'); const r = await fetch(`http://127.0.0.1:${s.address().port}/sealed/${pp}/http://site.test:${hsite.address().port}/h`); await r.text(); await new Promise((x) => s.close(x)); return Object.fromEntries([...r.headers.entries()]); };
+  const hdrs = async (Pinst) => { const ap = express(); ap.use('/sealed/', Pinst.door); const s = await listen(ap); const pp = Pinst.mint('view-m2'); const r = await timed(fetch(`http://127.0.0.1:${s.address().port}/sealed/${pp}/http://site.test:${hsite.address().port}/h`), 6000).catch(() => null); if (r) await timed(r.text(), 6000).catch(() => null); await closedIn(s); return r ? Object.fromEntries([...r.headers.entries()]) : {}; };
   const hh2 = await hdrs(P);
   ok('B-9d93 P1 M2: none of the site\'s headers that act on the origin or the host reaches the browser (nor a made-up one); its type passes; the seal\'s own headers are the hub\'s, M3 no-referrer among them', Object.keys(ORIGIN_ACTING).every((k) => hh2[k] === undefined) && hh2['content-type'] === 'text/plain' && hh2['content-security-policy'] === PPM.SEAL && hh2['referrer-policy'] === 'no-referrer', JSON.stringify(hh2));
   const noList = MUP.load('src/server/proxy-pass.js', anchored(SRCM1, "  for (const k of Object.keys(h)) if (!Object.prototype.hasOwnProperty.call(PASSED_HEADERS, k.toLowerCase())) delete h[k];\n", '', 'the named list'), 'p1-nolist');
   const hhRed = await hdrs(noList.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
-  ok('RED CONTROL (the named list out, in a copy): the site\'s Clear-Site-Data, Strict-Transport-Security and the made-up header reach the browser from the hub\'s origin', hhRed['clear-site-data'] !== undefined && hhRed['strict-transport-security'] !== undefined && hhRed['x-made-up-header'] !== undefined, JSON.stringify(Object.keys(hhRed)));
+  ok('RED CONTROL (the named list out, in a copy): the site\'s Clear-Site-Data, Service-Worker-Allowed and the made-up header reach the browser from the hub\'s origin (its Strict-Transport-Security the package drops by itself: unblocker 2.3.1 lib/hsts.js)', hhRed['clear-site-data'] !== undefined && hhRed['service-worker-allowed'] !== undefined && hhRed['x-made-up-header'] !== undefined, JSON.stringify(Object.keys(hhRed)));
   await new Promise((r) => hsite.close(r));
   // (10) M4 (主开发 r11835): the SEALED SOCKET's handshake head reaches the browser with only what a handshake needs — the site's
   //      cookie and its origin-acting headers on that head are dropped; the bytes after it as they came
   const wsSite = http.createServer(); wsSite.on('upgrade', (q, so) => { so.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSet-Cookie: sid=1; Path=/\r\nStrict-Transport-Security: max-age=1\r\nClear-Site-Data: "*"\r\nX-Made-Up: 1\r\n\r\nTAIL'); so.end(); });
   await new Promise((r) => wsSite.listen(0, '127.0.0.1', r));
-  const wsHead = async (Pinst) => { const s = http.createServer(); s.on('upgrade', (q, so, h) => Pinst.upgrade(q, so, h)); await new Promise((r) => s.listen(0, '127.0.0.1', r)); const pp = Pinst.mint('view-m4'); const got4 = await new Promise((resolve) => { let d = ''; const c = net.connect(s.address().port, '127.0.0.1', () => c.write(`GET /sealed/${pp}/http://site.test:${wsSite.address().port}/ws HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`)); c.on('data', (x) => { d += x; }); const t = setTimeout(() => { c.destroy(); resolve(d); }, 4000); c.on('close', () => { clearTimeout(t); resolve(d); }); c.on('error', () => {}); }); await new Promise((r) => s.close(r)); return got4; };
+  const wsHead = async (Pinst) => { const s = http.createServer(); s.on('upgrade', (q, so, h) => Pinst.upgrade(q, so, h)); await new Promise((r) => s.listen(0, '127.0.0.1', r)); const pp = Pinst.mint('view-m4'); const got4 = await new Promise((resolve) => { let d = ''; const c = net.connect(s.address().port, '127.0.0.1', () => c.write(`GET /sealed/${pp}/http://site.test:${wsSite.address().port}/ws HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`)); c.on('data', (x) => { d += x; }); const t = setTimeout(() => { c.destroy(); resolve(d); }, 4000); c.on('close', () => { clearTimeout(t); resolve(d); }); c.on('error', () => {}); }); await closedIn(s); return got4; };
   const w4 = await wsHead(P);
   ok('B-9d93 P1 M4: under a pass the socket\'s handshake head carries only the status line, Upgrade, Connection and the accept value — the site\'s Set-Cookie, Strict-Transport-Security, Clear-Site-Data and a made-up header are dropped; the bytes after the head as they came', /^HTTP\/1\.1 101 /.test(w4) && /\r\nUpgrade: websocket\r\n/i.test(w4) && /Sec-WebSocket-Accept: /i.test(w4) && !/set-cookie|strict-transport|clear-site-data|x-made-up/i.test(w4) && w4.endsWith('TAIL'), JSON.stringify(w4));
   const noHs = MUP.load('src/server/proxy-pass.js', anchored(SRCM1, "    sealFirstWrite(socket);   // M4: the handshake head under the seal's own list\n", '', 'the handshake seal'), 'p1-nohs');
@@ -378,7 +382,7 @@ ok('unblocker still mounted AFTER auth (no open proxy)', unblockerAt >= 0 && sv.
   ok('RED CONTROL (the release\'s wrapper, in a copy): the hub\'s sign-in rides to the site on the request, its socket and the copy parameter\'s answer', !!red.http && !!red.ws && red.http.cookie.includes(TOK) && red.ws.cookie.includes(TOK) && Array.isArray(red.copied) && red.copied.some((c) => /^vs_token=/.test(c)), JSON.stringify({ http: red.http && red.http.cookie, ws: red.ws && red.ws.cookie, copied: red.copied }));
   const svU = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
   // at the train the train's own socket hold (B-2c22 U1: auth.holdSocket, kept before its judge) stands between the sign-in's judge and this hand-off
-  ok('B-9d93 U1 wiring: the upgrade dispatcher hands a /proxy/ socket to the wrapper\'s cut (after the sign-in is judged and the train\'s socket hold), never to the package directly', /pathname\.startsWith\('\/proxy\/'\)\) \{\s*if \(!auth\.requestAuthed\(req\)\) return deny\(\);\s*auth\.holdSocket\(req, socket\);\s*require\('\.\/src\/server\/live-socket\.js'\)\.holdRawSocket\(socket, 'the embedded browser\\'s proxy'\); require\('\.\/src\/server\/tailnet-door\.js'\)\.upgrade\(unblocker\)\(req, socket, head\);/.test(svU) && !/unblocker\.onUpgrade\(req, socket, head\)/.test(svU));
+  ok('B-9d93 U1 wiring: the upgrade dispatcher hands a /proxy/ socket to the wrapper\'s cut (after the sign-in is judged and the train\'s socket hold, then P1 M1\'s scheme refused: r11830), never to the package directly', /pathname\.startsWith\('\/proxy\/'\)\) \{\s*if \(!auth\.requestAuthed\(req\)\) return deny\(\);\s*auth\.holdSocket\(req, socket\);\s*if \(proxyPass\.schemeRefused\(req\.url, '\/proxy\/'\)\) \{[^\n]*\n\s*require\('\.\/src\/server\/live-socket\.js'\)\.holdRawSocket\(socket, 'the embedded browser\\'s proxy'\); require\('\.\/src\/server\/tailnet-door\.js'\)\.upgrade\(unblocker\)\(req, socket, head\);/.test(svU) && !/unblocker\.onUpgrade\(req, socket, head\)/.test(svU));
   await new Promise((r) => site.close(r));
 }
 
