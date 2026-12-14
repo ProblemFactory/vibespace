@@ -380,6 +380,7 @@ function registerWsHandler(wss, ctx) {
   // hidden-attach road): it needs this hub's sessions, the ring reader, the harness registry and the rebuild — handed once, here
   require('./server/history-release.js').wire({ activeSessions, createSessionMessages, harnessOf, rebuildHistory, serverSetting, hosts });   // r8975: the Settings row read live (serverSetting), a paired machine's link (hosts.linkState)
   require('./server/card-lines.js').wire({ serverSetting });   // 主开发 r10970 B1: the re-key's switch (history.rangeCards) read live while a census row is not moved
+  require('./adapters/codex.js').wireFirstLoad({ serverSetting });   // E8 (b) (主开发 r12261): the first load's bound (history.smallFirstLoad, held), read live — the worker is handed it per op
 
   // Monotonic sequence for layout-sync rebroadcasts (shared across all
   // connections; resets on server restart — clients reset their counter on WS

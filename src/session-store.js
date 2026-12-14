@@ -910,7 +910,7 @@ async function warmOnce(claudeSessionId, cwd, opts = null) {
     const stat = fs.statSync(fp);
     tasks = warmTaskEvents(claudeSessionId, fp, stat); // B-299b A2: the task-tool scan, in the transcript worker, beside the tail's warm
     const cached = _jsonlCache.get(claudeSessionId) || _handoffGet(claudeSessionId);   // B-80cb cure: or the read the cache did not admit
-    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size && cached.ino === stat.ino) { _warmPut(claudeSessionId, cached); return true; } // already warm (touched: the working set)
+    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size && cached.ino === stat.ino && C().spanBoundOk(cached, fp)) { _warmPut(claudeSessionId, cached); return true; } // already warm (touched: the working set); E8 (b): read under the bound this file takes now
     const { readJsonlTail } = C();
     if (cached && cached.incr && stat.size > cached.size && stat.size - cached.spanEnd <= WARM_INLINE_APPEND_MAX) {
       const t0 = performance.now();
@@ -925,7 +925,7 @@ async function warmOnce(claudeSessionId, cwd, opts = null) {
     let w = _warmInFlight.get(fp);   // one warm in flight a file: a second asker joins it (above)
     if (w) { if (!bulk) promoteWarm(w.job); }   // r935: a person's ask for a file a bulk warm waits for moves it into the person's line
     else {
-      const fresh = () => { const c = _jsonlCache.get(claudeSessionId) || _handoffGet(claudeSessionId); return !!c && c.mtimeMs === stat.mtimeMs && c.size === stat.size && c.ino === stat.ino; };
+      const fresh = () => { const c = _jsonlCache.get(claudeSessionId) || _handoffGet(claudeSessionId); return !!c && c.mtimeMs === stat.mtimeMs && c.size === stat.size && c.ino === stat.ino && C().spanBoundOk(c, fp); };
       w = { job: null, p: null };
       w.p = (async () => {
         const q = warmPaged(fp, { fresh, bulk }); w.job = q.job;   // B-cd4b unit 2: the entry in pages (above)

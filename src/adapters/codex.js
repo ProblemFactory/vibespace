@@ -557,23 +557,54 @@ function findCodexSessionJsonlPathWalking(threadId) {
 // MB of JSON synchronously blocks the event loop for the whole server.
 const JSONL_HEAD_BYTES = 2 * 1024 * 1024;
 const JSONL_TAIL_BYTES = 32 * 1024 * 1024;
+// E8 (b) (主开发 r12233 / r12261): THE FIRST LOAD's BOUND, ONE FUNCTION. Every read of a transcript's resident tail — readJsonlBounded
+// tail-only, readJsonlTail's full and append reads, the sliced reads, the gap info's whole rule and its unstamped tail start — reads
+// its bound through `tailOf`, so they never disagree on where the resident starts. THE SETTING (history.smallFirstLoad, HELD: no row
+// is drawn until the owner's word on the window's numbers) makes it SMALL_TAIL_BYTES for a claude transcript on this machine (its file
+// under ~/.claude/projects; a paired machine's copy lives under data/remote-jsonl) and only while history.rangeCards is on (off, every
+// older page is E1's slab). Off — the default — every read is today's bytes. A codex rollout, a paired machine's copy, the sub-agent
+// viewer (whole), the artifact registry's helper reads (the head+tail road: readJsonlBounded with tailOnly false — not a first load)
+// and lastCodexTurnContextAsync (not a first load) keep JSONL_TAIL_BYTES.
+// THE WORKER HAS NO SETTINGS: this thread reads the bound (firstLoadTailOf) and hands it as data in every op that reads the tail
+// (`tailWord`: nothing at today's bound, so the op's words are today's); a worker's op with none reads JSONL_TAIL_BYTES.
+// A SPAN CARRIES ITS BOUND: readJsonlTail's entry records it (`tail`, only where it is not today's), a hit and an append are taken only
+// under the same bound — a flip of the setting is one full read, never a span of two bounds.
+const SMALL_TAIL_BYTES = 4 * 1024 * 1024;
+const tailOf = (t) => (Number.isInteger(t) && t > 0 ? t : JSONL_TAIL_BYTES);
+let _firstLoadSetting = () => undefined;
+/** the hub's settings reader, handed once (src/ws-handler.js, beside card-lines' own) — unwired (a worker, a suite): today's bound */
+function wireFirstLoad({ serverSetting } = {}) { _firstLoadSetting = typeof serverSetting === 'function' ? serverSetting : () => undefined; }
+const _claudeProjectsDir = () => path.join(os.homedir(), '.claude', 'projects') + path.sep;
+/** THE ONE READING: the first load's bound for this transcript's file → SMALL_TAIL_BYTES | JSONL_TAIL_BYTES */
+function firstLoadTailOf(fp) {
+  let on = false;
+  try { on = _firstLoadSetting('history.smallFirstLoad') === true && require('../history-at.js').rangeCardsOn(_firstLoadSetting('history.rangeCards')); } catch { on = false; }
+  return on && typeof fp === 'string' && fp.startsWith(_claudeProjectsDir()) ? SMALL_TAIL_BYTES : JSONL_TAIL_BYTES;
+}
+/** an op's word for the worker: the bound, only where it is not today's */
+const tailWord = (fp) => { const t = firstLoadTailOf(fp); return t === JSONL_TAIL_BYTES ? {} : { tail: t }; };
+/** a kept span read under the bound this file's reads take now (the caller's hit checks) */
+const spanBoundOk = (entry, fp) => !!entry && tailOf(entry.tail) === firstLoadTailOf(fp);
+/** the bound a read takes: the caller's (`opts.tail`, a worker's op hands it), else this thread's reading for the file */
+const boundFor = (fp, opts) => tailOf(opts && opts.tail !== undefined ? opts.tail : firstLoadTailOf(fp));
 function readJsonlBounded(fp, opts = {}) {
+  const T = opts.tailOnly ? boundFor(fp, opts) : JSONL_TAIL_BYTES;   // E8 (b): the tail-only road is the first load's (read before the zstd twin's path: the bound is the transcript's); the head+tail road (the artifact registry's helper reads) keeps today's window
   fp = plainJsonlPath(fp); // zstd rollouts read through their materialized twin (S3)
   const stat = fs.statSync(fp);
   // B-12e0 (主开发 r7937): no `whole` here any more — the sub-agent viewer's whole read was ONE string of the file, and a transcript of
   // about 385 MiB with one character past U+00FF ended the hub there; it is read in byte pages now (transcript-worker.js wholePage)
-  if (stat.size <= JSONL_HEAD_BYTES + JSONL_TAIL_BYTES) return fs.readFileSync(fp, 'utf-8');
+  if (stat.size <= JSONL_HEAD_BYTES + T) return fs.readFileSync(fp, 'utf-8');
   const fd = fs.openSync(fp, 'r');
   try {
-    const tailBuf = Buffer.alloc(JSONL_TAIL_BYTES);
-    const tn = readWholeSync(fd, tailBuf, 0, JSONL_TAIL_BYTES, stat.size - JSONL_TAIL_BYTES);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD up to the caller: the transcript worker's op, or parseCodexSessionJsonl's «not loaded»)
+    const tailBuf = Buffer.alloc(T);
+    const tn = readWholeSync(fd, tailBuf, 0, T, stat.size - T);   // r7700 / r7717: the whole window or «not read» (ESHORTREAD up to the caller: the transcript worker's op, or parseCodexSessionJsonl's «not loaded»)
     let tail = tailBuf.toString('utf-8', 0, tn);
     tail = tail.slice(tail.indexOf('\n') + 1); // drop the cut-off first line
     // Tail-only display window. The elided head+middle is NOT stitched in with a
     // seam marker anymore — the client seek-loads the whole file backward from
     // this tail as a continuous virtual scroll (no visible truncation notice).
     if (opts.tailOnly) {
-      console.warn(`[jsonl] large session file ${fp} (${Math.round(stat.size / 1048576)}MB): tail-only display (last ${JSONL_TAIL_BYTES / 1048576}MB), earlier history seek-loaded on scroll`);
+      console.warn(`[jsonl] large session file ${fp} (${Math.round(stat.size / 1048576)}MB): tail-only display (last ${T / 1048576}MB), earlier history seek-loaded on scroll`);
       return tail;
     }
     // Legacy head+tail path (no callers pass tailOnly=false today, but keep the
@@ -594,7 +625,7 @@ function readJsonlBounded(fp, opts = {}) {
 // the cut-off line up to and including the first '\n' at or after that byte —
 // a line starting exactly there is dropped too). `jsonlTailLower(size)` is that
 // bound (−1 = keep everything).
-function jsonlTailLower(size) { return size <= JSONL_HEAD_BYTES + JSONL_TAIL_BYTES ? -1 : size - JSONL_TAIL_BYTES; }
+function jsonlTailLower(size, tail) { const T = tailOf(tail); return size <= JSONL_HEAD_BYTES + T ? -1 : size - T; }   // E8 (b): `tail` — the bound the read takes (tailOf: today's when none)
 
 /** Read [from, to) of an open fd fully (readSync may return short). */
 function _preadAll(fd, from, to) {
@@ -668,9 +699,11 @@ const _PROBE = 4096;
  *  a caller holding the old `messages` never sees it change. */
 function readJsonlTail(fp, prev, opts = {}) {
   const dropSubagent = !!opts.dropSubagent;
+  const T = boundFor(fp, opts);   // E8 (b): the bound this read takes; a kept span read under another is never a hit nor appended to
+  const sameBound = !!prev && tailOf(prev.tail) === T;
   // the hit is decided on a stat alone — before the zstd magic read, so an
   // unchanged transcript costs one stat and no read at all
-  const isHit = (st) => !!prev && prev.mtimeMs === st.mtimeMs && prev.size === st.size && prev.ino === st.ino;
+  const isHit = (st) => sameBound && prev.mtimeMs === st.mtimeMs && prev.size === st.size && prev.ino === st.ino;
   const stat0 = opts.stat || fs.statSync(fp);
   if (isHit(stat0)) return { entry: prev, mode: 'hit', bytes: 0 };
   const plain = plainJsonlPath(fp);           // a zstd rollout reads through its materialized twin (S3)
@@ -678,10 +711,10 @@ function readJsonlTail(fp, prev, opts = {}) {
   if (plain !== fp && isHit(stat)) return { entry: prev, mode: 'hit', bytes: 0 };
   fp = plain;
   const size = stat.size;
-  const lower = jsonlTailLower(size);
+  const lower = jsonlTailLower(size, T);
   const fd = fs.openSync(fp, 'r');
   try {
-    if (prev && prev.incr && prev.ino === stat.ino && prev.dev === stat.dev && size > prev.size
+    if (sameBound && prev.incr && prev.ino === stat.ino && prev.dev === stat.dev && size > prev.size
       && prev.spanEnd <= prev.size && lower < prev.spanEnd) {
       const hp = prev.headProbe, tp = prev.tailProbe;
       const headOk = _preadAll(fd, prev.spanStart, prev.spanStart + hp.length).toString('latin1') === hp;
@@ -708,7 +741,7 @@ function readJsonlTail(fp, prev, opts = {}) {
           ? buf.toString('latin1', tailFrom - prev.spanEnd, end - prev.spanEnd)
           : _preadAll(fd, tailFrom, end).toString('latin1');
         const readEnd = prev.spanEnd + buf.length;
-        const entry = { mtimeMs: readEnd === size ? stat.mtimeMs : -1, size: readEnd, ino: stat.ino, dev: stat.dev, spanStart, spanEnd: end, messages, starts, partial: got.partial !== undefined ? 1 : 0, headProbe, tailProbe, incr: true };
+        const entry = { mtimeMs: readEnd === size ? stat.mtimeMs : -1, size: readEnd, ino: stat.ino, dev: stat.dev, spanStart, spanEnd: end, messages, starts, partial: got.partial !== undefined ? 1 : 0, headProbe, tailProbe, incr: true, ...(T !== JSONL_TAIL_BYTES ? { tail: T } : {}) };
         return { entry, mode: 'append', bytes: buf.length };
       }
     }
@@ -721,7 +754,7 @@ function readJsonlTail(fp, prev, opts = {}) {
       const nl = raw.indexOf(10);
       if (nl === -1) incr = false;              // one line longer than the tail: the string path keeps the fragment — never extended
       else { buf = raw.subarray(nl + 1); start = from + nl + 1; }
-      if (opts.warnLarge !== false) console.warn(`[jsonl] large session file ${fp} (${Math.round(size / 1048576)}MB): tail-only display (last ${JSONL_TAIL_BYTES / 1048576}MB), earlier history seek-loaded on scroll`);
+      if (opts.warnLarge !== false) console.warn(`[jsonl] large session file ${fp} (${Math.round(size / 1048576)}MB): tail-only display (last ${T / 1048576}MB), earlier history seek-loaded on scroll`);
     }
     const got = _parseJsonlLines(buf, start, dropSubagent);
     const messages = got.records;
@@ -735,6 +768,7 @@ function readJsonlTail(fp, prev, opts = {}) {
       headProbe: buf.toString('latin1', 0, Math.min(end - start, _PROBE)),
       tailProbe: buf.toString('latin1', Math.max(0, end - start - _PROBE), end - start),
       incr,
+      ...(T !== JSONL_TAIL_BYTES ? { tail: T } : {}),   // E8 (b): the bound the span was read under (only where it is not today's)
     };
     return { entry, mode: 'full', bytes: raw.length };
   } finally { fs.closeSync(fd); }
@@ -1393,7 +1427,7 @@ async function poolRead(op, payload, opts) {
   poolAnswered(fp, op);
   return out;
 }
-async function jsonlGapInfoAsync(fp, ceil = null, { always = false } = {}) { return poolRead('gapInfo', { fp, ...(ceil ? { ceil } : {}), ...(always ? { always: true } : {}) }); }   // E1: the stamp rides the op
+async function jsonlGapInfoAsync(fp, ceil = null, { always = false } = {}) { return poolRead('gapInfo', { fp, ...(ceil ? { ceil } : {}), ...(always ? { always: true } : {}), ...tailWord(fp) }); }   // E1: the stamp rides the op; E8 (b): the bound too (the worker has no settings)
 async function readJsonlLineRangeAsync(fp, startLine, endLine) { return poolRead('lineRange', { fp, startLine, endLine }); }
 async function scanJsonlUserTurnsAsync(fp, backend, sent = null) { return poolRead('userTurns', { fp, backend, sent }); }
 /** readJsonlTail's FULL read in the worker (the async warm's cold path, chunk
@@ -1403,7 +1437,7 @@ async function scanJsonlUserTurnsAsync(fp, backend, sent = null) { return poolRe
  *  says «not loaded yet» — never parses inline on the loop); null = an answer
  *  with no entry. */
 async function readJsonlTailAsync(fp, { dropSubagent = false } = {}) {
-  return poolRead('jsonlTail', { fp, dropSubagent });
+  return poolRead('jsonlTail', { fp, dropSubagent, ...tailWord(fp) });   // E8 (b): the bound rides the op
 }
 /** 主开发 r2344 (1) / r2506 / r2715: THE STORAGE RETRY'S PROBE — one small read of the file (its first bytes: the worker's `probe`,
  *  fileIsZst's open + 4 bytes + close) under a SHORT bound on the general pool. THE LAW, from the worker's side: NO CALL OTHER THAN
@@ -1436,7 +1470,7 @@ async function probeTranscriptAsync(fp) {
 }
 async function readJsonlBoundedParsedAsync(fp, { tailOnly = true, dropSubagent = false } = {}) {
   const pool = _transcriptPoolGet();
-  if (pool) { try { return await pool.call('boundedParsed', { fp, tailOnly, dropSubagent }); } catch {} }
+  if (pool) { try { return await pool.call('boundedParsed', { fp, tailOnly, dropSubagent, ...(tailOnly ? tailWord(fp) : {}) }); } catch {} }
   return null; // caller falls back to its own sync parse
 }
 // B-12e0 (主开发 r7937): THE VIEWER's WHOLE READ, BOUNDED TWICE. The worker reads the file in byte pages from its end (transcript-worker.js
@@ -1537,7 +1571,7 @@ async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PA
       const out = [], startsOut = [];
       let total = Infinity, start = 0, gone = false, head = null;
       while (start < total) {
-        const r = await pool.call('boundedParsedPage', { fp, tailOnly, ...(whole ? { whole: true } : {}), start, count: page, maxBytes: PAGE_BYTES, capMb: HISTORY_SOFT_CHECK && !pool.inPlace ? HISTORY_HEAP_MB : 0, ...(token ? { token } : {}), ...(slot ? { slot } : {}), ...(entry ? { entry: true } : {}), ...(dropSubagent ? { dropSubagent: true } : {}) }, lane ? { lane } : undefined);   // B-80cb cure: every page in the lane that read page 0
+        const r = await pool.call('boundedParsedPage', { fp, tailOnly, ...(whole ? { whole: true } : {}), ...(token || whole || !tailOnly ? {} : tailWord(fp)), start, count: page, maxBytes: PAGE_BYTES, capMb: HISTORY_SOFT_CHECK && !pool.inPlace ? HISTORY_HEAP_MB : 0, ...(token ? { token } : {}), ...(slot ? { slot } : {}), ...(entry ? { entry: true } : {}), ...(dropSubagent ? { dropSubagent: true } : {}) }, lane ? { lane } : undefined);   // B-80cb cure: every page in the lane that read page 0
         if (!r || r.gone) { gone = true; _pagedStats.gone++; why = 'its snapshot was gone twice (another read replaced it)'; break; }
         _pagedStats.pages++;
         token = r.token; total = r.total;
@@ -1564,7 +1598,7 @@ async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PA
   // refuses BY NAME, thrown: the warm notes it), the records through the pool's own op (its failure seen: the refusal by name)
   if (entry) { const e1 = await readJsonlTailAsync(fp, { dropSubagent }); return e1 == null ? said(`${why}; then the one-shot read answered nothing`) : e1; }
   let r = null;
-  try { r = await pool.call('boundedParsed', { fp, tailOnly, dropSubagent: !!dropSubagent, ...(whole ? { whole: true } : {}) }); } catch (e) { seen(e, false); why = `${why}; then the one-shot read failed too (${(e && e.message) || e})`; return said(why); }
+  try { r = await pool.call('boundedParsed', { fp, tailOnly, dropSubagent: !!dropSubagent, ...(whole ? { whole: true } : {}), ...(tailOnly && !whole ? tailWord(fp) : {}) }); } catch (e) { seen(e, false); why = `${why}; then the one-shot read failed too (${(e && e.message) || e})`; return said(why); }
   if (r == null) return said(`${why}; then the one-shot read answered nothing`);
   poolAnswered(fp, 'boundedParsed');
   return r;
@@ -1736,6 +1770,7 @@ function slicedRoadFor(fp, { storageRetry = false } = {}) {
 const STORAGE_FAIL_CODES = new Set(['EIO', 'ETIMEDOUT', 'ESTALE', 'EHOSTDOWN', 'EHOSTUNREACH', 'ENOTCONN', 'ECONNRESET', 'ECONNABORTED', 'EREMOTEIO', 'ENXIO']);
 /** the file's bounded tail bytes, every call async, under ONE deadline (a deadline ⇒ the storage's, `storageHung`) */
 function _readTailBytesAsync(fp, { storageRetry = false } = {}) {
+  const T = firstLoadTailOf(fp);   // E8 (b): this thread's reading for the file (a codex rollout: today's bound)
   let parked = false, timer = null;
   const work = (async () => {
     const fh = await fs.promises.open(fp, 'r');
@@ -1744,10 +1779,10 @@ function _readTailBytesAsync(fp, { storageRetry = false } = {}) {
       const head = Buffer.alloc(4);
       const h = await readExact(fh, head, 0, 4, 0);   // r7700: the counted reader — four bytes or the file's end
       if (h === 4 && head.readUInt32LE(0) === ZSTD_MAGIC) throw Object.assign(new Error('a compressed rollout — only the worker decompresses it'), { code: 'sliced_zst' });
-      const size = stat.size, lower = jsonlTailLower(size), from = Math.max(lower, 0);
+      const size = stat.size, lower = jsonlTailLower(size, T), from = Math.max(lower, 0);
       const raw = Buffer.allocUnsafe(Math.max(0, size - from));
       const off = await readExact(fh, raw, 0, raw.length, from, 4 << 20);   // r7700: the hub's one counted reader, its 4 MB pieces kept
-      return { stat, size, lower, from, raw: off === raw.length ? raw : raw.subarray(0, off) };
+      return { stat, size, lower, from, raw: off === raw.length ? raw : raw.subarray(0, off), tail: T };
     } finally { await fh.close().catch((e) => console.warn(`[transcript] the main-process read of ${fp}: its file handle did not close (${e.message})`)); }
   })();
   // a late reply that is the FILE's answer — its bytes, or the file's own error (a FIFO's ESPIPE, a gone file, a folder) — is the storage
@@ -1803,7 +1838,7 @@ function _slicedTurn(kind, fp, read, { storageRetry = false } = {}) {
 function readJsonlTailSliced(fp, { dropSubagent = false, storageRetry = false } = {}) {
   return _slicedTurn('tail' + (dropSubagent ? '-d' : ''), fp, async () => {
     if (isZstPath(fp)) throw Object.assign(new Error('a compressed rollout — only the worker decompresses it'), { code: 'sliced_zst' });
-    const { stat, size, lower, from, raw } = await _readTailBytesAsync(fp, { storageRetry });
+    const { stat, size, lower, from, raw, tail: T } = await _readTailBytesAsync(fp, { storageRetry });
     let start = from, buf = raw, incr = true;
     if (lower >= 0) { const nl = raw.indexOf(10); if (nl === -1) incr = false; else { buf = raw.subarray(nl + 1); start = from + nl + 1; } }
     const got = await _stepSliced(_jsonlLineStepper(buf, start, !!dropSubagent));
@@ -1816,6 +1851,7 @@ function readJsonlTailSliced(fp, { dropSubagent = false, storageRetry = false } 
       headProbe: buf.toString('latin1', 0, Math.min(end - start, _PROBE)),
       tailProbe: buf.toString('latin1', Math.max(0, end - start - _PROBE), end - start),
       incr,
+      ...(T !== JSONL_TAIL_BYTES ? { tail: T } : {}),   // E8 (b): readJsonlTail's own entry, its bound with it
     };
     return { entry, mode: 'full', bytes: raw.length };
   }, { storageRetry });
@@ -1896,19 +1932,20 @@ function _snapUnstamped(fp, stat, offsets, totalLines, line) {
   return at;
 }
 
-function jsonlGapInfo(fp, ceil = null, { always = false } = {}) {   // E7 step one (主开发 r9141): `always` — a history-at ask: an answer for EVERY file
+function jsonlGapInfo(fp, ceil = null, { always = false, tail } = {}) {   // E7 step one (主开发 r9141): `always` — a history-at ask: an answer for EVERY file
+  const T = boundFor(fp, { tail });   // E8 (b): the bound the resident was read under — its whole rule and its unstamped tail start
   fp = plainJsonlPath(fp);
   const stat = fs.statSync(fp);
   // E1 (主开发 r7068 / r7081): THE STAMP — the resident start the load stamped (the file's identity + the byte of its first kept
   // line) is the ceiling of every older read, so a conversation that grew while open is never offered a line the hub holds. A file
   // that is not the stamp's (an adopted fork, a replaced file) gets the release's ceiling at the CURRENT size, and says so.
   const stamped = !!(ceil && Number.isFinite(ceil.byte) && ceil.byte >= 0 && ceil.ino === stat.ino && ceil.byte <= stat.size);
-  const whole = stat.size <= JSONL_HEAD_BYTES + JSONL_TAIL_BYTES && !(stamped && ceil.byte > 0);   // the file is wholly resident: no gap
+  const whole = stat.size <= JSONL_HEAD_BYTES + T && !(stamped && ceil.byte > 0);   // the file is wholly resident: no gap
   if (whole && !always) return null;
   const { offsets, totalLines } = getJsonlLineIndex(fp);
   const fid = { dev: stat.dev, ino: stat.ino };   // E7 step two (主开发 r9479 (1)): the file read — the hub's service makes its MARK of it and never passes these on
   if (whole) return { headEndLine: 0, tailStartLine: 0, totalLines, gapRecords: 0, ceiling: stamped ? 'stamp' : 'current', whole: true, fid };   // E7: the resident is the whole file — its first line is line 0
-  const tailStartByte = stat.size - JSONL_TAIL_BYTES;
+  const tailStartByte = stat.size - T;
   // first line whose start is within the head budget is excluded once offset > head
   let headEndLine = 0;
   while (headEndLine < totalLines && offsets[headEndLine] < JSONL_HEAD_BYTES) headEndLine++;
@@ -2644,6 +2681,7 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   extractCodexThreadMeta,
   readJsonlBounded,
   readJsonlTail, jsonlTailLower, JSONL_TAIL_BYTES,
+  SMALL_TAIL_BYTES, wireFirstLoad, firstLoadTailOf, spanBoundOk,   // E8 (b): the first load's bound, ONE reading
   jsonlGapInfo,
   readJsonlLineRange,
   scanJsonlUserTurns,

@@ -527,6 +527,15 @@ const SETTINGS_SCHEMA = {
     description: t('A long conversation\'s older messages are drawn from one walk of the whole conversation, so each keeps its turn, its tool results and its place. Off draws each older page by itself, as before: a tool result on a later page shows as pending.'),
     category: t('Chat'), tier: 'advanced',
   },
+  'history.smallFirstLoad': {   // E8 (b) (主开发 r12233 / r12261): the first load's bound — read by src/adapters/codex.js firstLoadTailOf alone
+    // 主开发 r12261 (1): HELD — it exists for the server and the suites, off; no row is drawn until the owner's word on the window's numbers
+    held: 'a smaller first load waits for the owner\'s word on the window\'s numbers (how often a long conversation opens unseeded): no row is drawn until then (主开发 r12261 (1))',
+    type: 'boolean', default: false,
+    label: t('Open a long conversation from its newest part'),
+    description: t('A long conversation opens from its newest 4 MiB instead of its newest 32 MiB, and its older messages come as you scroll. Off opens from the newest 32 MiB.'),
+    details: [t('Only with older messages drawn as the whole conversation does, and only for a Claude conversation on this machine.')],   // test-plain-words ②: a description past 240 characters folds its rest
+    category: t('Chat'),   // its tier is chosen when it is lifted (a held row is never drawn)
+  },
   'chat.enterSends': {
     type: 'boolean', default: true,
     label: t('Enter sends the message'),

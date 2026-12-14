@@ -36,6 +36,10 @@
 //      a small append is folded inline; (h) SessionMessages over the incremental
 //      cache = SessionMessages over a cold cache (raw / chatStatus / pending
 //      permissions), incl. the buffer-merge memo.
+//  (i) E8 (b) (主开发 r12233 / r12261): the first load's bound (the held setting history.smallFirstLoad, wired
+//      as the hub wires it): ONE reading for the file; the sync parse, a flip of the setting (one full read, never a
+//      span of two bounds), the worker handed the bound, the unstamped gap meeting the resident, and an ask answered
+//      before the smaller tail never pending again — each with its red.
 // Run: node scripts/test-jsonl-incremental.mjs
 import fs from 'node:fs';
 import os from 'node:os';
@@ -75,7 +79,9 @@ fs.mkdirSync(PROJ, { recursive: true });
 
 // ── THE ORACLE: readJsonlBounded(tailOnly) + session-store's line parse, as of 2.369.160 ──
 const HEAD = 2 * 1024 * 1024, TAIL = 32 * 1024 * 1024;
-function oracle(fp) {
+const oracle = (fp) => oracleAt(fp, TAIL);
+// E8 (b) (section (i)): the same algorithm at another tail bound — the only change to the copy is that TAIL is its argument
+function oracleAt(fp, TAIL) {
   const stat = fs.statSync(fp);
   let content;
   if (stat.size <= HEAD + TAIL) content = fs.readFileSync(fp, 'utf-8');
@@ -330,6 +336,118 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
   const sm2 = new SessionMessages(session);
   const perms = sm2.pendingPermissions; perms.injected = 1;
   ok(!('injected' in new SessionMessages(session).pendingPermissions), '(h) one instance mutating its pendingPermissions object never leaks into the next (per-instance copy)');
+}
+
+// ── (i) E8 (b) (主开发 r12233 / r12261): THE FIRST LOAD's BOUND — ONE READING (src/adapters/codex.js firstLoadTailOf), HANDED to the
+// worker as data, CARRIED by the span. The setting history.smallFirstLoad is HELD (no row drawn): these legs wire it as the hub does
+// (src/ws-handler.js wireFirstLoad), on with history.rangeCards; unwired = off = today's bytes. Each leg with its red. ──
+{
+  const CX = require('../src/adapters/codex.js');
+  const J = JSON.stringify, SMALL = CX.SMALL_TAIL_BYTES;
+  const ON = (k) => (k === 'history.smallFirstLoad' || k === 'history.rangeCards' ? true : undefined);
+  const MINE_ONLY = (k) => (k === 'history.smallFirstLoad' ? true : undefined);   // rangeCards off: every older page would be E1's slab
+  try {
+    const sid = fixtureSid('c0e8');
+    const fp = path.join(PROJ, sid + '.jsonl');
+    writeBig(fp, sid, 10 * 1048576, 1200);
+    const size = fs.statSync(fp).size;
+    // (i1) THE ONE READING
+    const copy = path.join(home, 'remote-jsonl', 'h1', sid + '.jsonl'), rollout = path.join(home, '.codex', 'sessions', 'rollout-x.jsonl');
+    CX.wireFirstLoad({ serverSetting: ON });
+    const onRead = [CX.firstLoadTailOf(fp), CX.firstLoadTailOf(copy), CX.firstLoadTailOf(rollout)];
+    CX.wireFirstLoad({ serverSetting: MINE_ONLY });
+    const noRange = CX.firstLoadTailOf(fp);
+    CX.wireFirstLoad({});
+    const off = CX.firstLoadTailOf(fp);
+    ok(SMALL === 4 * 1048576 && J(onRead) === J([SMALL, TAIL, TAIL]) && noRange === TAIL && off === TAIL,
+      `(i) THE ONE READING: on, a claude transcript under ~/.claude/projects takes ${SMALL / 1048576} MiB; a file outside it (a paired machine's copy, a codex rollout) keeps ${TAIL / 1048576} MiB; with rangeCards off, or the setting off: ${TAIL / 1048576} MiB`, { onRead, noRange, off });
+    // (i2) THE SYNC PARSE (the store's road on this loop) — RED: today's constant
+    CX.wireFirstLoad({ serverSetting: ON });
+    clearCache();
+    let m = metrics.length;
+    const p1 = parse(sid);
+    const o4 = oracleAt(fp, SMALL), o32 = oracleAt(fp, TAIL);
+    const red = CX.readJsonlTail(fp, null, { dropSubagent: true, tail: TAIL }).entry.messages;
+    ok(size > HEAD + SMALL && size < HEAD + TAIL && same(p1, o4) && bytesSince(m) === SMALL && !same(red, o4) && same(red, o32),
+      `(i) on: the sync parse of a ${(size / 1048576).toFixed(1)} MiB transcript reads its last ${SMALL / 1048576} MiB (${bytesSince(m)} bytes), equal to the oracle at that bound (${p1.length} records) — RED (today's constant): the file whole, ${red.length} records`, diffAt(p1, o4));
+    // (i2b) ONLY THE FIRST LOAD RIDES IT: the head+tail road (readJsonlBounded with tailOnly false — the artifact registry's helper
+    // reads) keeps today's window with the setting on — RED: the tail-only road beside it, the last 4 MiB
+    const wholeText = fs.readFileSync(fp, 'utf-8'), headTail = CX.readJsonlBounded(fp, { tailOnly: false }), tailOnly = CX.readJsonlBounded(fp, { tailOnly: true });
+    ok(headTail === wholeText && tailOnly.length < wholeText.length && Buffer.byteLength(tailOnly) <= SMALL,
+      `(i) only the first load rides the bound: the head+tail road keeps today's window (the ${(size / 1048576).toFixed(1)} MiB file whole, ${headTail.length} characters) — RED (the tail-only road beside it): ${(Buffer.byteLength(tailOnly) / 1048576).toFixed(1)} MiB`);
+    // (i3) A FLIP OF THE SETTING IS ONE FULL READ, NEVER A SPAN OF TWO BOUNDS — RED: the span without its bound, taken as an append
+    CX.wireFirstLoad({});
+    m = metrics.length;
+    const p2 = parse(sid);
+    ok(same(p2, o32) && bytesSince(m) === size, `(i) the setting off again: one full read (${bytesSince(m)} of ${size} bytes), equal to today's oracle (${p2.length} records)`, diffAt(p2, o32));
+    let s0 = fs.statSync(fp).size;
+    append(fp, lines(sid, 30, 500));
+    let added = fs.statSync(fp).size - s0;
+    m = metrics.length;
+    const p3 = parse(sid);
+    ok(same(p3, oracleAt(fp, TAIL)) && bytesSince(m) === added, `(i) …an append under the same bound reads only the appended bytes (${bytesSince(m)} = ${added})`);
+    CX.wireFirstLoad({ serverSetting: ON });
+    m = metrics.length;
+    const p4 = parse(sid);
+    ok(same(p4, oracleAt(fp, SMALL)) && bytesSince(m) === SMALL, `(i) on again: one full read of the last ${SMALL / 1048576} MiB (${bytesSince(m)} bytes), equal to the oracle at that bound`, diffAt(p4, oracleAt(fp, SMALL)));
+    const e4 = CX.readJsonlTail(fp, null, { dropSubagent: true, tail: SMALL }).entry;
+    append(fp, lines(sid, 10, 400));
+    const { tail: bound4, ...asToday } = e4;
+    const honest = CX.readJsonlTail(fp, e4, { dropSubagent: true, tail: TAIL }), mixed = CX.readJsonlTail(fp, asToday, { dropSubagent: true, tail: TAIL });
+    const o32b = oracleAt(fp, TAIL);
+    ok(bound4 === SMALL && honest.mode === 'full' && same(honest.entry.messages, o32b) && mixed.mode === 'append' && !same(mixed.entry.messages, o32b),
+      `(i) THE SPAN CARRIES ITS BOUND: a ${SMALL / 1048576} MiB span asked under ${TAIL / 1048576} MiB is a full read, equal to the oracle — RED (the span without its bound): taken as an append, ${mixed.entry.messages.length} records where the oracle has ${o32b.length}`, { bound4, honest: honest.mode, mixed: mixed.mode });
+    // (i4) THE WORKER IS HANDED THE BOUND (it has no settings) — RED: the worker's op with none
+    clearCache();
+    const warmed = await store.warmSessionJsonlAsync(sid, CWD);
+    m = metrics.length;
+    const p5 = parse(sid);
+    const o5 = oracleAt(fp, SMALL);
+    const bare = await CX.transcriptWorkerCall('jsonlTail', { fp, dropSubagent: true }, () => null);
+    const bareMsgs = bare && bare.entry ? bare.entry.messages : null;
+    ok(warmed === true && same(p5, o5) && bytesStamps(m) === 0 && !!bareMsgs && !same(bareMsgs, o5) && same(bareMsgs, oracleAt(fp, TAIL)),
+      `(i) THE WORKER IS HANDED THE BOUND: the warm's entry (read in the transcript worker) is the ${SMALL / 1048576} MiB one — the parse after it is a hit, equal to the oracle — RED (the worker's op with no bound handed): ${bareMsgs ? bareMsgs.length + ' records, the file whole' : 'no answer'}`, { warmed, stamps: bytesStamps(m) });
+    // (i5) THE UNSTAMPED GAP MEETS THE RESIDENT — RED: the worker's gap info with no bound handed
+    const sm = new SessionMessages({ claudeSessionId: sid, cwd: CWD, buffer: '', backend: 'claude', mode: 'chat' });
+    sm.raw();
+    const st = sm._residentStart;
+    const fileText = fs.readFileSync(fp, 'utf-8'), fileLines = fileText.split('\n');
+    let stampLine = -1;
+    if (st && Number.isFinite(st.byte)) { const head = fs.readFileSync(fp).subarray(0, st.byte); stampLine = 0; for (let i = head.indexOf(10); i >= 0; i = head.indexOf(10, i + 1)) stampLine++; }
+    const kept = (l) => { const t = l.trim(); if (!t) return false; try { const r = JSON.parse(t); return !(r.parent_tool_use_id || r.isSidechain); } catch { return false; } };
+    const unst = await CX.jsonlGapInfoAsync(fp, null);
+    const stamped = st ? await CX.jsonlGapInfoAsync(fp, { ino: st.ino, byte: st.byte }) : null;
+    const redGap = await CX.transcriptWorkerCall('gapInfo', { fp }, () => 'refused');
+    const between = unst && stampLine >= 0 ? fileLines.slice(unst.tailStartLine, stampLine) : null;
+    ok(stampLine > 0 && !!unst && unst.tailStartLine <= stampLine && !!between && !between.some(kept) && !!stamped && stamped.tailStartLine === stampLine && redGap === null,
+      `(i) THE UNSTAMPED GAP MEETS THE RESIDENT: its tail start (line ${unst && unst.tailStartLine}) is the resident's first line (${stampLine}), or below it only lines the resident keeps no record of (${between ? between.length : '—'}); stamped, the same line — RED (the worker's gap info with no bound handed): ${redGap === null ? 'no gap at all, the file read as wholly resident: its ' + stampLine + ' lines above the resident never offered' : J(redGap)}`, { unst, stampLine, stamped: stamped && stamped.tailStartLine });
+    // (i6) 主开发 r12261 (2): AN ASK WHOSE ANSWER LIES BEFORE THE SMALLER TAIL NEVER COMES BACK AS PENDING. The stdout ring
+    // (src/chat-ring.js — the claude stream, a permission answer and the bypass mark all write through its one trim) keeps a SUFFIX
+    // of the stream: past RING_MAX characters it keeps the newest RING_KEEP, cut at a line (owed queue records carried in front; a
+    // control record is never owed) — so an ask still in the ring has every later record with it: the hub's own answer
+    // (control_response, src/server/permission-answer.js) and the stdout copy of the tool's result
+    {
+      const RING = require('../src/chat-ring.js');
+      const sid2 = fixtureSid('c0e9');
+      const fp2 = path.join(PROJ, sid2 + '.jsonl');
+      const ask = { type: 'assistant', uuid: 'a-old-ask', timestamp: ts(), sessionId: sid2, requestId: 'req_old_ask', message: { id: 'msg_old_ask', role: 'assistant', model: 'claude-fable-5', content: [{ type: 'tool_use', id: 'toolu_old_ask', name: 'Bash', input: { command: 'ls' } }] } };
+      const res = { type: 'user', uuid: 'r-old-ask', timestamp: ts(), sessionId: sid2, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_old_ask', content: 'a b' }] } };
+      fs.writeFileSync(fp2, lines(sid2, 50, 400) + J(ask) + '\n' + J(res) + '\n');
+      const answerEnd = fs.statSync(fp2).size;
+      while (fs.statSync(fp2).size - answerEnd < 6.5 * 1048576) append(fp2, lines(sid2, 200, 4000));
+      const after = fs.statSync(fp2).size - answerEnd;
+      const rq = { type: 'control_request', request_id: 'rq-old-ask', request: { subtype: 'can_use_tool', tool_name: 'Bash', tool_use_id: 'toolu_old_ask', input: { command: 'ls' } } };
+      const rs = { type: 'control_response', response: { subtype: 'success', request_id: 'rq-old-ask', response: { behavior: 'allow', updatedInput: { command: 'ls' } } } };
+      const ring = [rq, rs, res].map((r) => J(r)).join('\n') + '\n', askAlone = J(rq) + '\n';
+      const pend = (buffer) => { clearCache(); return Object.keys(new SessionMessages({ claudeSessionId: sid2, cwd: CWD, buffer, backend: 'claude', mode: 'chat' }).activePendingPermissions()); };
+      CX.wireFirstLoad({ serverSetting: ON });
+      const onRing = pend(ring), onAlone = pend(askAlone);
+      CX.wireFirstLoad({});
+      const offRing = pend(ring), offAlone = pend(askAlone);
+      ok(after > HEAD + SMALL && J(onRing) === '[]' && J(offRing) === '[]' && J(offAlone) === '[]' && J(onAlone) === J(['toolu_old_ask']),
+        `(i) 主开发 r12261 (2): an ask answered ${(after / 1048576).toFixed(1)} MiB before the end (past the ${SMALL / 1048576} MiB first load) stays answered with the setting on — the ring keeps a suffix (past ${RING.RING_MAX} characters the newest ${RING.RING_KEEP}, at a line), so the ask comes with its answer — RED (the tail as the only source: a ring holding the ask alone): pending again on, answered off`, { onRing, onAlone, offRing, offAlone, after });
+    }
+  } finally { CX.wireFirstLoad({}); }
 }
 
 // ── the REAL home is untouched (this process was re-homed before the code under test loaded) ──

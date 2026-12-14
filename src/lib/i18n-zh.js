@@ -2360,6 +2360,9 @@ export default {
   "Hooks like PostToolUse fire on every tool call with nothing to show — by default those render no card at all. Turn off to see every hook event. Applies to newly loaded history (reopen the window for existing views).": "PostToolUse 这类 hook 每次工具调用都触发但没有可展示内容——默认完全不渲染卡片。关闭此项可看到每个 hook 事件。对新加载的历史生效（已打开的视图需重开窗口）。",
   "Draw older messages as the whole conversation does": "按整段对话绘制较早的消息",
   "A long conversation's older messages are drawn from one walk of the whole conversation, so each keeps its turn, its tool results and its place. Off draws each older page by itself, as before: a tool result on a later page shows as pending.": "长对话中较早的消息由整段对话的一次遍历绘制，每条都保留它的轮次、工具结果和位置。关闭后每一页较早的消息单独绘制，同以前一样：结果在后一页的工具调用会显示为等待中。",
+  "Open a long conversation from its newest part": "从最新部分打开长会话",   // E8 (b): the held smallFirstLoad row
+  "A long conversation opens from its newest 4 MiB instead of its newest 32 MiB, and its older messages come as you scroll. Off opens from the newest 32 MiB.": "长会话从最新的 4 MiB 打开，而不是最新的 32 MiB，较早的消息随滚动加载。关闭时从最新的 32 MiB 打开。",
+  "Only with older messages drawn as the whole conversation does, and only for a Claude conversation on this machine.": "仅在按整段对话绘制较早消息的设置开启时生效，且仅适用于本机上的 Claude 会话。",
   "This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a tool call whose result is on a later page may show as still running.": "这个会话太大，无法把较早的消息作为整体绘制，所以逐页绘制：结果在后一页的工具调用可能显示为仍在运行。",
   "Earlier messages were still being read, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.": "较早的消息仍在读取，所以这一页单独绘制：结果在后一页的工具调用可能显示为仍在运行。",
   "Earlier messages could not be read as a whole just now, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.": "较早的消息此刻无法作为整体读取，所以这一页单独绘制：结果在后一页的工具调用可能显示为仍在运行。",
