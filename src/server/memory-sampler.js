@@ -25,7 +25,7 @@ const readSmaps = () => (process.platform === 'linux' ? fsp.readFile('/proc/self
 function create({ record = () => {}, log = console, intervalMs = 60000, metricEvery = 5, eventEvery = 10, askTimeoutMs = 2000,
   readMainMemory = readMain, readSmapsText = readSmaps, ask = (o) => askMemory(undefined, o), now = () => Date.now(),
   timers = { setInterval, clearInterval }, caches = () => [], enforce = () => null, hourEvery = 60, hr = () => Number(process.hrtime.bigint()) / 1e6, uptimeH = () => process.uptime() / 3600,
-  histories = () => null } = {}) { // 主开发 r7044: the loaded histories' weight (src/history-weight.js historyCensus) — its fold timed in loopMs
+  histories = () => null, onReading = null } = {}) { // 主开发 r7044: the loaded histories' weight (src/history-weight.js historyCensus) — its fold timed in loopMs; onReading (主开发 r12252): the main isolate's figures handed on after each census (src/server/hub-memory.js)
   let latest = null, n = 0, busy = null, timer = null, booted = false, highSaidAt = -Infinity;
 
   /** One census. A sample still running is joined, never doubled. Never rejects. */
@@ -62,6 +62,7 @@ function create({ record = () => {}, log = console, intervalMs = 60000, metricEv
         const high = heapHighLine(main.heapUsed, main.heapLimit);
         if (high && now() - highSaidAt >= 3600000) { highSaidAt = now(); log.warn?.(high); }
       } catch { }
+      if (typeof onReading === 'function') { try { onReading(main); } catch { } }   // 主开发 r12252: the hub's own memory said to a person (src/server/hub-memory.js) — after the census, never inside its timed part
       return c;
     })().finally(() => { busy = null; });
     return busy;
