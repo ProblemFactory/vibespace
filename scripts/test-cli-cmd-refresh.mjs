@@ -307,7 +307,7 @@ else {
     if (r6?.sessionId) ws.send(JSON.stringify({ type: 'chat-input', sessionId: r6.sessionId, text: said }));
     const heard = await until(() => { try { return fs.readFileSync(STDIN_MARK, 'utf8').includes(said); } catch { return false; } }, 15000, 200);
     ok(verdictOf(heard), `…and the chat is NOT deaf: a message sent through the chat wrapper reached the CLI's stdin (${heard ? 'heard' : 'nothing heard'})`);
-    ok(verdictOf(journal.split('\n').some((l) => /\[cli-cmd\] claude: .*found 'claude' at .* it wraps the name in a function, which VibeSpace does not run/.test(l))), 'ONE journal line names the function the program runs without');
+    ok(verdictOf(journal.split('\n').some((l) => /\[cli-cmd\] claude: .*found 'claude' at .* it wraps it in a function, which VibeSpace does not run/.test(l))), 'ONE journal line names the function the program runs without');
   }
   try { ws.close(); } catch { }
   done();
