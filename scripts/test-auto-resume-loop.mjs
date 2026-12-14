@@ -271,7 +271,7 @@ if (!probe) {
     ok('FIX ①: with the rejection attributed to the credential slot, the loop is over after at most one continue', n <= 1, 'fires=' + n);
     const c = w.readCache(w.LINK);
     ok('…because the LINKED member is what got demoted — utilization 1, source wall, on the FIRST rejection', c.fiveHour.utilization === 1 && c.source === 'wall' && c.fiveHour.status === 'limited', JSON.stringify(c));
-    ok("…journaled as a credential-slot demotion, not a guess", verdictOf(lines.some((l) => /\[wall\] demoted userP 5h until \S+ \(1 walls \/ credential slot\)/.test(l))), lines.filter((l) => /demoted/.test(l)).join(' | '));
+    ok("…journaled as a credential-slot demotion, not a guess", verdictOf(lines.some((l) => new RegExp('\\[wall\\] demoted ' + w.LINK + ' 5h until \\S+ \\(1 walls \\/ credential slot\\)').test(l))), lines.filter((l) => /demoted/.test(l)).join(' | '));
     ok('…and the OTel label is neither the target nor in the log (a machine-wide label since the 2026-09-30 measurement — it corroborates nothing)', !lines.some((l) => /OTel observed/.test(l)) && !lines.some((l) => /demoted Fish Max/.test(l)), lines.filter((l) => /walled turn/.test(l)).join(' | '));
   }
 
@@ -771,7 +771,7 @@ if (!probe) {
     const label = steps.join('→');
     const { w, lines } = await oneRejection(steps);
     const spare = w.readCache(w.SPARE);
-    ok(`ONE turn, both producers (${label}): only the member that was the slot when the rejection ARRIVED is demoted`, gateOf(lines.some((l) => /\[wall\] demoted userP (5h|7d) until \S+ \(1 walls \/ credential slot\)/.test(l))) && !lines.some((l) => /demoted B-Stack Max/.test(l)), lines.filter((l) => /demoted/.test(l)).join(' | '));
+    ok(`ONE turn, both producers (${label}): only the member that was the slot when the rejection ARRIVED is demoted`, gateOf(lines.some((l) => new RegExp('\\[wall\\] demoted ' + w.LINK + ' (5h|7d) until \\S+ \\(1 walls \\/ credential slot\\)').test(l))) && !lines.some((l) => l.includes('demoted ' + w.SPARE + ' ')), lines.filter((l) => /demoted/.test(l)).join(' | '));
     ok(`…and the member the pool MOVED TO is untouched — its cache still the reading it had (${label})`, gateOf(spare) && spare.source === 'cli-usage' && spare.fiveHour.utilization === 0.2 && spare.sevenDay.utilization === 0.35, JSON.stringify(spare));
     ok(`…it is not recorded as having rejected this conversation either (${label})`, [...w.eng.sessionWalledMembers(w.SID)].join(',') === w.LINK, JSON.stringify([...w.eng.sessionWalledMembers(w.SID)].map(w.nameOf)));
     const st = w.ar.statusFor(w.SID);
@@ -787,7 +787,7 @@ if (!probe) {
   {
     const { w, lines } = await oneRejection(['event', 'banner'], { unpinned: true });
     const spare = w.readCache(w.SPARE);
-    ok('NEGATIVE CONTROL (slot resolved per RECORD): the healthy member the pool just moved TO is demoted with `credential slot` authority', gateOf(lines.some((l) => /\[wall\] demoted B-Stack Max 5h until \S+ \(1 walls \/ credential slot\)/.test(l))) && spare.source === 'wall' && spare.fiveHour.utilization === 1, JSON.stringify({ spare, j: lines.filter((l) => /demoted/.test(l)) }));
+    ok('NEGATIVE CONTROL (slot resolved per RECORD): the healthy member the pool just moved TO is demoted with `credential slot` authority', gateOf(lines.some((l) => new RegExp('\\[wall\\] demoted ' + w.SPARE + ' 5h until \\S+ \\(1 walls \\/ credential slot\\)').test(l))) && spare.source === 'wall' && spare.fiveHour.utilization === 1, JSON.stringify({ spare, j: lines.filter((l) => /demoted/.test(l)) }));
     ok('…and it is marked as having rejected this conversation, while the account that actually refused us is not', [...w.eng.sessionWalledMembers(w.SID)].join(',') === w.SPARE, JSON.stringify([...w.eng.sessionWalledMembers(w.SID)].map(w.nameOf)));
     healthyNow(w, w.SPARE);
     const v = w.eng.quotaVerdictFor(w.P, { model: 'claude-fable-5', session: w.session });

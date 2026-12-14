@@ -569,7 +569,7 @@ app.delete('/api/hosts/:id/hub-pin', async (req, res) => {
   try { hosts.invalidateDevice(h.id); } catch { }
   try { bcastAll({ type: 'hosts-updated' }); } catch { }
   const skipped = skippedRootOf(h);
-  if (skipped) console.warn(`[hosts] ${h.name || h.id}: its dial-out root is not this hub's shape — its hub pin was NOT cleared there`);
+  if (skipped) console.warn(`[hosts] ${h.id}: its dial-out root is not this hub's shape — its hub pin was NOT cleared there`);
   res.json({ success: true, ...(skipped ? { skipped } : {}) }); // a root of another shape is said, never claimed cleared
 });
 app.post('/api/hosts/hub-identity/renew', (req, res) => {
@@ -708,8 +708,8 @@ app.post('/api/hosts/:id/graduate-dial', async (req, res) => {
         try { made = DT.teardownScript(await fs.promises.readFile(path.join(rootDir, 'scripts', 'vibespace-agentd-install.sh'), 'utf-8'), require('path').basename(root)); } catch { }   // off the loop (the checkout may sit on a network mount)
         const ran = made.script ? await sshRun('bash -s', 30000, made.script) : null;
         teardown = DT.teardownVerdict(ran, { error: made.error });
-        if (teardown.outcome === 'not-run') console.warn(`[graduate-dial] ${h.name}: the removal did not run on the machine (${teardown.why}) — its record is cleared; its agent may still run there`);
-        if (teardown.outcome === 'not-confirmed') console.warn(`[graduate-dial] ${h.name}: the removal is not confirmed (${teardown.why}) — it may still be running on the machine; its record is cleared`);
+        if (teardown.outcome === 'not-run') console.warn(`[graduate-dial] ${h.id}: the removal did not run on the machine (${teardown.why}) — its record is cleared; its agent may still run there`);
+        if (teardown.outcome === 'not-confirmed') console.warn(`[graduate-dial] ${h.id}: the removal is not confirmed (${teardown.why}) — it may still be running on the machine; its record is cleared`);
         // what was LEFT reaches the person: each by the tree's own sentence, through the notice door (the kept and not-run words on the page)
         const PI = require('../proc-identity.js');
         const say = (key, w) => { try { if (typeof serverNotice === 'function') serverNotice(key, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } };
@@ -1452,7 +1452,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       // r3571: while the jobs engine cannot say (absent, not loaded yet, its start failed) or the ask throws, the answer is UNKNOWN and
       // releases nothing — said ONCE a run by its code; the next look once the engine can say judges each handle by facts
       jobRunning: (() => { const said = new Set(), P = require('../browser-job-principal'); const say = (code) => { if (said.has(code)) return; said.add(code); console.warn(`[browser] job handles are kept, none released, while the jobs engine cannot say whether their jobs run (${code}); each is judged once it can`); };
-        return (jobId) => { try { const jm = getJobs ? getJobs() : null; const why = P.jobsUnknownCode(jm); if (why) { say(why); return 'unknown'; } return P.jobRunningIn(jm, jobId); } catch { say('jobs_ask_threw'); return 'unknown'; } }; })(),
+        return (jobId) => { try { const jm = getJobs ? getJobs() : null; const jobsUnknown = P.jobsUnknownCode(jm); if (jobsUnknown) { say(jobsUnknown); return 'unknown'; } return P.jobRunningIn(jm, jobId); } catch { say('jobs_ask_threw'); return 'unknown'; } }; })(),
       settingsHeld: () => (typeof persistenceRouter.settingsHeld === 'function' ? persistenceRouter.settingsHeld() : null),   // B-f276 family unit 2: the CLI pin never computed from an unread setting
       // identity verify r2 (2026-09-28): the keys carried by live sessions on ANOTHER machine (an ssh host / a paired device —
       // rung H): the keeper refuses their `use` / attach (`remote_session`) and never writes them into "Who can use it"

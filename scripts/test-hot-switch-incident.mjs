@@ -538,11 +538,11 @@ const liveRefutedWall = (w) => chunk(said(Date.now() - 5, 'working'), fableWall(
     ok('§B THE FIX: the banner of a refuted wall does not mark the pin (its Fable is untouched)',
       fableOf(S).utilization === 0.03 && fableOf(S).status !== 'limited', JSON.stringify(fableOf(S)));
     ok('§B …the record and the banner are both ARCHIVED with the reason, never silently dropped',
-      gateOf(lines.some((l) => /\[wall\] sess-4: refusing to mark Member S sevenDay|\[wall\] sess-4: refusing to mark Member S 7d/.test(l)))
-      && verdictOf(lines.some((l) => /\[wall\] sess-4: refusing to mark Member S fable — the banner is the same wall this turn's rejection record proved is not Member S's/.test(l))),
+      gateOf(lines.some((l) => new RegExp('\\[wall\\] sess-4: refusing to mark ' + w.id.s + ' sevenDay|\\[wall\\] sess-4: refusing to mark ' + w.id.s + ' 7d').test(l)))
+      && verdictOf(lines.some((l) => new RegExp('\\[wall\\] sess-4: refusing to mark ' + w.id.s + ' fable — the banner is the same wall this turn\'s rejection record proved is not ' + w.id.s + '\'s').test(l))),
       lines.filter((l) => /\[wall\]/.test(l)).join(' | ').slice(0, 400));
     ok('§B …the turn end says the pin did not refuse, and demotes nothing',
-      gateOf(lines.some((l) => /\[wall\] sess-4: Member S did not refuse this turn/.test(l))) && !lines.some((l) => /\[wall\] demoted/.test(l)),
+      gateOf(lines.some((l) => new RegExp('\\[wall\\] sess-4: ' + w.id.s + ' did not refuse this turn').test(l))) && !lines.some((l) => /\[wall\] demoted/.test(l)),
       lines.filter((l) => /\[wall\]/.test(l)).join(' | ').slice(0, 400));
     ok('§B …S is NOT excluded from this conversation (it was the "2 members already rejected" of the incident)',
       !w.eng.sessionWalledMembers('sess-4').has(w.id.s), JSON.stringify([...w.eng.sessionWalledMembers('sess-4')]));

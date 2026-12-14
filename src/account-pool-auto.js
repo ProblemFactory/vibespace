@@ -515,11 +515,13 @@ function provingWindowOf(c, nowMs) {
 function provingText(d, { when = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + 'Z' } = {}) {
   const p = d && d.proving;
   if (!p) return '';
-  const name = p.name || p.id;
-  if (p.state === 'marked') return `placed on ${name} — a person marked it reset, unconfirmed: this spawn is that mark's one proof; a reading follows its first turn`;   // 主开发 r6978
-  if (p.state === 'unread' || !p.window) return `placed on ${name} — it has never been read; a reading follows its first turn`;
+  // B-ae8c (主开发 r11965 / r11972): these words are the pool journal's alone (the engine's spawn line, its one caller) — the journal
+  // names no person, so the member is said by its row's id, never its name
+  const who = p.id || '?';
+  if (p.state === 'marked') return `placed on ${who} — a person marked it reset, unconfirmed: this spawn is that mark's one proof; a reading follows its first turn`;   // 主开发 r6978
+  if (p.state === 'unread' || !p.window) return `placed on ${who} — it has never been read; a reading follows its first turn`;
   const what = PROVING_WINDOW_WORDS[p.window.kind] || `${p.window.label} weekly limit`;
-  return `placed on ${name} to confirm its ${what} reset on ${when(p.window.resetAt)}; a reading follows its first turn`;
+  return `placed on ${who} to confirm its ${what} reset on ${when(p.window.resetAt)}; a reading follows its first turn`;
 }
 
 // ── THE HELD PREDICATES (B-6a92 r2688 / r3136 / r3230; shared since B-d74f, 主开发 r5279 MUST 1): a reading the pool CANNOT read — the

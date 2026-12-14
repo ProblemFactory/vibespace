@@ -2301,7 +2301,7 @@ if (CONTROLS) {
     ['page-unsaid', 'K2: the page says only «Marked … as reset» over a not-durable answer', "return r && r.code === 'not-durable' ? t('", "return r && r.code === 'never' ? t('", 'route', 'src/lib/account-wall-words.js'],
     ['units-raw', 'K3: the age mark\'s units raw', "return min < 120 ? t('{n}m', { n: min }) : min < 48 * 60 ? t('{n}h', { n: Math.round(min / 60) }) : t('{n}d', { n: Math.round(min / 1440) });", "return min < 120 ? `${min}m` : min < 48 * 60 ? `${Math.round(min / 60)}h` : `${Math.round(min / 1440)}d`;", 'page-k3', 'src/lib/account-wall-words.js'],
     ['borrowed-wait-pressed', '主开发 r7182: a borrowed sign-in\'s 429 kept under the PRESSED row alone (eb9f6370d as lined)', 'const sentKeys = (() => { const s = new Set([String(key), String(tokenKey)]); try { for (const id of app.locals.usageIdentityAccountIds?.(tokenKey) || []) s.add(String(id)); } catch { } return [...s]; })();', 'const sentKeys = [String(key)];', 'borrowed-backoff', 'src/usage-routes.js'],
-    ['flip-silent', 'a flip said by nobody', "    console.log(`[pool] ${(p && p.name) || pid}: ${raw ?", "    if (0) console.log(`[pool] ${(p && p.name) || pid}: ${raw ?", 'pool-own'],
+    ['flip-silent', 'a flip said by nobody', "    console.log(`[pool] ${pid}: ${raw ?", "    if (0) console.log(`[pool] ${pid}: ${raw ?", 'pool-own'],   // B-ae8c (r11972): the pool by its id
     // B-9a24 U1 (主开发 r4778 ruling 1): 'local-copy' RETIRED — its plant (the pass's reader with no claim view) IS the law now (the pool never
     // reads a mark), so it can never turn the engine leg red; that the pass reads THE ONE DOOR stays pinned (the wiring leg's switchPassOnTheDoor)
   ];

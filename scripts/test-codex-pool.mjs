@@ -524,7 +524,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     const lines = quietly(() => { w.wall(w.ss[0]); w.wall(w.ss[1]); });
     ok('R8 one account wall seen by TWO warm conversations writes ONE verb (the floor is the IDENTITY\'s, not each session\'s)', w.verbs() === 1, `verbs=${w.verbs()} | ${lines.filter((l) => /reset-credit\]/.test(l)).join(' | ').slice(0, 300)}`);
     ok('R8 …ONE charge on the ceiling, on the account whose credit it is', JSON.stringify(w.charges()) === '{"A":1,"B":0}', JSON.stringify(w.charges()));
-    ok('R8 …the second conversation FOLLOWS the credit in flight and the pool did not move', gateOf(lines.some((l) => /\[reset-credit\] cx2: following cx1's reset credit in flight on Cx Alpha/.test(l))) && w.current() === w.A, lines.join(' | ').slice(0, 300));
+    ok('R8 …the second conversation FOLLOWS the credit in flight and the pool did not move', gateOf(lines.some((l) => new RegExp('\\[reset-credit\\] cx2: following cx1\'s reset credit in flight on ' + w.A + '').test(l))) && w.current() === w.A, lines.join(' | ').slice(0, 300));
     const l2 = quietly(() => {
       w.eng.recordCodexQuotaSignal(w.ss[0], { type: 'reset_credit_result', outcome: 'reset' });
       spin();
@@ -589,7 +589,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     ok('R9 wall 1 consumed on A, then a new event inside the floor moved the pool to B', w.current() === w.B);
     const ci = w.eng.creditIdentityFor(w.s1);
     ok('R9 …the stamped wrapper\'s credit identity is still A (moved = true), not the pool\'s current B', ci.key === w.A && ci.current === w.B && ci.moved === true, JSON.stringify(ci));
-    ok('R9 …the auto rung refuses BY NAME (pool-moved) and writes no second verb', w.verbs() === 1 && verdictOf(l3.some((l) => /kept \(pool-moved — this conversation still holds Cx Alpha's login, the pool moved to Cx Beta/.test(l))), l3.join(' | ').slice(0, 300));
+    ok('R9 …the auto rung refuses BY NAME (pool-moved) and writes no second verb', w.verbs() === 1 && verdictOf(l3.some((l) => new RegExp('kept \\(pool-moved — this conversation still holds ' + w.A + '\'s login, the pool moved to ' + w.B + '').test(l))), l3.join(' | ').slice(0, 300));
     ok('R9 …the ceiling never charged B for A\'s credit', JSON.stringify(w.charges()) === '{"A":1,"B":0}', JSON.stringify(w.charges()));
     ok('R9 …and the fire identity / wall key name A (where a continue into this process would really land)', w.eng.fireIdentityFor(w.s1)?.key === w.A, JSON.stringify(w.eng.fireIdentityFor(w.s1)));
     // NEGATIVE CONTROL: the SAME sequence with the held rule removed (an engine that
@@ -816,7 +816,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     for (const how of ['narrowed', 'wiped']) {
       const r = await run(how);
       ok(`R14c [${how}] setup: the pool is on B, A is not a logged-in member, cx1 holds A`, verdictOf(r.setup));
-      ok(`R14c [${how}] the held process's wall DEMOTES A on its own slot's authority (never held back as "slot-not-a-member")`, r.aSpent === 100 && gateOf(r.lw.some((l) => /\[wall\] demoted Cx Alpha/.test(l))) && !r.lw.some((l) => /slot-not-a-member/.test(l)), `A=${r.aSpent} | ${r.lw.filter((l) => /\[wall\]/.test(l)).join(' | ').slice(0, 300)}`);
+      ok(`R14c [${how}] the held process's wall DEMOTES A on its own slot's authority (never held back as "slot-not-a-member")`, r.aSpent === 100 && gateOf(r.lw.some((l) => new RegExp('\\[wall\\] demoted ' + r.w.A + '').test(l))) && !r.lw.some((l) => /slot-not-a-member/.test(l)), `A=${r.aSpent} | ${r.lw.filter((l) => /\[wall\]/.test(l)).join(' | ').slice(0, 300)}`);
       ok(`R14c [${how}] the verdict is the held member's, known, and not usable (never "pool has no members")`, r.v.usable === false && r.v.held === r.w.A && !/pool has no members/.test(r.v.reason || ''), JSON.stringify({ usable: r.v.usable, known: r.v.known, reason: r.v.reason }));
       ok(`R14c [${how}] the real auto-resume + the real pre-fire gate deliver NO continue and charge nothing (B-87fd r5804: the one count is the restart's own — one per restart the page was asked, on the member it lands on)`, r.w.sent.length === 0 && JSON.stringify(r.w.charges()) === JSON.stringify({ A: 0, B: r.w.sentWs.filter((m) => m.type === 'pool-auto-switched').length }), `sent=${r.w.sent.length} ${JSON.stringify(r.w.charges())} | ${r.lt.filter((l) => /auto-resume/.test(l)).join(' | ').slice(0, 300)}`);
     }
@@ -921,7 +921,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     };
     const { w, between, l1, l2 } = await run();
     ok('R15 `reset` answered before its re-read: the pool STAYS on the re-opened account in the gap (no switch off stale data)', between === w.A && !w.notices.some((n) => /auto-switched/.test(n)), `${between === w.A ? 'A' : 'B'} | ${l1.join(' | ').slice(0, 300)}`);
-    ok('R15 …the journal says the pool waits for the post-reset reading', verdictOf(l1.some((l) => /Cx Alpha's limit was reset — pool decisions about it wait for its post-reset reading/.test(l))), l1.join(' | ').slice(0, 300));
+    ok('R15 …the journal says the pool waits for the post-reset reading', verdictOf(l1.some((l) => new RegExp('' + w.A + '\'s limit was reset — pool decisions about it wait for its post-reset reading').test(l))), l1.join(' | ').slice(0, 300));
     ok('R15 …the re-read lifts the hold and re-decides on it: still A, nothing restarted', w.current() === w.A && gateOf(l2.some((l) => /pool decisions resume \(its post-reset reading landed\)/.test(l))) && !w.notices.some((n) => /auto-switched/.test(n)), `${w.current() === w.A ? 'A' : 'B'} | ${l2.join(' | ').slice(0, 300)}`);
     // the wrapper's NEW order: the re-read first, then the answer ⇒ no hold at all
     const wn = world({ mode: 'auto', held: true });
@@ -1001,7 +1001,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     for (const hold of [true, false]) {
       const tag = hold ? 'with the hold (answer first)' : 'without a hold (re-read first)';
       const r = runRestated(hold);
-      ok(`R15 r5 ${tag}: a restated wall (same stated reset) is journaled as the re-opened event and does not re-mark A`, gateOf(r.l.some((x) => /cx3: restated wall of the re-opened event on Cx Alpha/.test(x))) && (hold ? gateOf(r.held) : Math.round(r.util * 100) === 0) && !r.l.some((x) => /pool decisions resume/.test(x)), `util=${r.util} held=${r.held} | ${r.l.join(' | ').slice(0, 300)}`);
+      ok(`R15 r5 ${tag}: a restated wall (same stated reset) is journaled as the re-opened event and does not re-mark A`, gateOf(r.l.some((x) => new RegExp('cx3: restated wall of the re-opened event on ' + r.w.A + '').test(x))) && (hold ? gateOf(r.held) : Math.round(r.util * 100) === 0) && !r.l.some((x) => /pool decisions resume/.test(x)), `util=${r.util} held=${r.held} | ${r.l.join(' | ').slice(0, 300)}`);
       ok(`R15 r5 ${tag}: …and the NEXT evaluation keeps the pool on A — nobody cold-restarted, one credit charged`, r.w.current() === r.w.A && r.w.sentWs.length === 0 && JSON.stringify(r.w.charges()) === '{"A":1,"B":0}', `${r.w.current() === r.w.A ? 'A' : 'B'} restarts=${r.w.sentWs.length} charges=${JSON.stringify(r.w.charges())} | ${r.ln.join(' | ').slice(0, 300)}`);
     }
     const preRestated = patchedEngine('noRestatedCheck', [['        if (restated) {\n', '        if (false) {\n']]);
@@ -1026,7 +1026,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     const r3Swallow = wr.replace(/\n\s*else emitTaskEvent\('rate_limits_updated', \{ error: 'no rateLimits in the post-reset read'[^\n]*\n(\s*)\} catch \(e2\) \{[^\n]*\n/, '\n$1} catch { }\n');
     ok('R15 r4 NEGATIVE CONTROL: the pin fails on the r3 wrapper (a swallowed failure)', r3Swallow !== wr && !failPin(r3Swallow));
     { const w = world({ mode: 'auto', held: true }); quietly(() => w.wall()); quietly(() => w.eng.recordCodexQuotaSignal(w.s1, { type: 'reset_credit_result', outcome: 'reset' })); const l = quietly(() => w.eng.recordCodexQuotaSignal(w.s1, { type: 'rate_limits_updated', error: 'timeout', onDemand: true, afterReset: true }));
-      ok('R15 r4: the engine hears the failure as a failure (journal), keeps the hold and the pool on A', gateOf(w.eng._resetCreditPending.has(w.A)) && w.current() === w.A && verdictOf(l.some((x) => /the post-reset re-read of Cx Alpha failed \(timeout\) — the pool keeps it on the vendor's word/.test(x))), l.join(' | ').slice(0, 300)); }
+      ok('R15 r4: the engine hears the failure as a failure (journal), keeps the hold and the pool on A', gateOf(w.eng._resetCreditPending.has(w.A)) && w.current() === w.A && verdictOf(l.some((x) => new RegExp('the post-reset re-read of ' + w.A + ' failed \\(timeout\\) — the pool keeps it on the vendor\'s word').test(x))), l.join(' | ').slice(0, 300)); }
   }
   // (16) THE PERMANENT LEDGER bills a held process to the member it HOLDS — the
   //      PRODUCTION recordUsageAttribution text lifted from src/server/usage-attribution.js (moved out of server.js, lane dc-seams-server).
@@ -1072,7 +1072,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     ok('R17 an unstamped process spawned while the ledger ran: its reading after the move lands on A (the ledger\'s answer), B untouched', Math.round(w.cacheOf(w.A)?.sevenDay?.usedPercent) === 73 && Math.round(w.cacheOf(w.B)?.sevenDay?.usedPercent) !== 73 && sLeg._heldPoolOrigin === 'ledger', JSON.stringify({ a: w.cacheOf(w.A)?.sevenDay?.usedPercent, b: w.cacheOf(w.B)?.sevenDay?.usedPercent, o: sLeg._heldPoolOrigin }));
     spin();
     const lw = quietly(() => w.wall(sLeg, w.nowS + 12345));
-    ok('R17 …and its wall demotes A, never healthy B', gateOf(lw.some((l) => /\[wall\] demoted Cx Alpha/.test(l))) && !lw.some((l) => /\[wall\] demoted Cx Beta/.test(l)), lw.filter((l) => /\[wall\]/.test(l)).join(' | ').slice(0, 300));
+    ok('R17 …and its wall demotes A, never healthy B', gateOf(lw.some((l) => new RegExp('\\[wall\\] demoted ' + w.A + '').test(l))) && !lw.some((l) => new RegExp('\\[wall\\] demoted ' + w.B + '').test(l)), lw.filter((l) => /\[wall\]/.test(l)).join(' | ').slice(0, 300));
     const run = (engineModule = engMod) => { const wu = world({ mode: 'auto', held: 'unknown', engineModule }); const l = quietly(() => wu.wall()); return { wu, l }; };
     const { wu, l } = run();
     ok('R17 a process older than every ledger row: the auto rung refuses BY NAME (held-unknown) — no verb, no charge', wu.verbs() === 0 && JSON.stringify(wu.charges()) === '{"A":0,"B":0}' && verdictOf(l.some((x) => /kept \(held-unknown/.test(x))), `verbs=${wu.verbs()} ${JSON.stringify(wu.charges())} | ${l.filter((x) => /reset-credit/.test(x)).join(' | ').slice(0, 300)}`);
@@ -1267,7 +1267,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
       w2.wam.setPoolTarget(w2.P, w2.B, { why: 'pool-switch' });
       const bBefore = w2.cacheOf(w2.B)?.sevenDay?.utilization;
       const lw = quietly(() => w2.wall(sl, w2.nowS + 9000));
-      ok('R17b …the legacy process\'s wall after the move lands on A, never on healthy B (the pool stays on B)', w2.cacheOf(w2.B)?.sevenDay?.utilization === bBefore && w2.current() === w2.B && verdictOf(lw.some((l) => /\[wall\] demoted Cx Alpha/.test(l))), `B ${bBefore}→${w2.cacheOf(w2.B)?.sevenDay?.utilization} | ${lw.filter((l) => /\[wall\]/.test(l)).join(' | ').slice(0, 300)}`);
+      ok('R17b …the legacy process\'s wall after the move lands on A, never on healthy B (the pool stays on B)', w2.cacheOf(w2.B)?.sevenDay?.utilization === bBefore && w2.current() === w2.B && verdictOf(lw.some((l) => new RegExp('\\[wall\\] demoted ' + w2.A + '').test(l))), `B ${bBefore}→${w2.cacheOf(w2.B)?.sevenDay?.utilization} | ${lw.filter((l) => /\[wall\]/.test(l)).join(' | ').slice(0, 300)}`);
     }
     // an UNRECORDED re-point between two rows: unknown (and the row after it is not deduped away)
     {
@@ -1384,7 +1384,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     const { w, it, openWhileCarried, l } = run();
     ok('R19 the ask item carries the wall\'s reset as its expiry (moot after it)', !!it && it.expiresAt === (w.nowS + 7200) * 1000, JSON.stringify(it && it.expiresAt));
     ok('R19 while its carrier lives the item stays open', openWhileCarried === true);
-    ok('R19 once no process holds A\'s login the item is DISMISSED, and the journal says why', it.status === 'dismissed' && verdictOf(l.some((x) => /dismissed the For-you question about Cx Alpha's reset credit — no running conversation holds that login/.test(x))), `${it.status} | ${l.join(' | ').slice(0, 200)}`);
+    ok('R19 once no process holds A\'s login the item is DISMISSED, and the journal says why', it.status === 'dismissed' && verdictOf(l.some((x) => new RegExp('dismissed the For-you question about ' + w.A + '\'s reset credit — no running conversation holds that login').test(x))), `${it.status} | ${l.join(' | ').slice(0, 200)}`);
     ok('R19 …the item\'s own button (its preview answering no_live_session) dismisses it too', run(engMod, 'preview').it.status === 'dismissed');
     const pre = patchedEngine('noAskSweep', [['  if (!_resetCreditAsks.size) return 0;\n  let n = 0;', '  return 0;\n  let n = 0;']]);
     ok('R19 NEGATIVE CONTROL: the patch hit the product source', !!pre);
@@ -1403,8 +1403,8 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
       const l = quietly(() => eng2.sweepResetCreditAsks());
       return { w, it, l };
     };
-    const { it, l } = run();
-    ok('R19b the restarted engine dismisses the pre-restart item once no process holds its login, by name', gateOf(it) && it.status === 'dismissed' && verdictOf(l.some((x) => /dismissed the For-you question about Cx Alpha's reset credit/.test(x))), `${it && it.status} | ${l.join(' | ').slice(0, 200)}`);
+    const { it, l, w: w19b } = run();
+    ok('R19b the restarted engine dismisses the pre-restart item once no process holds its login, by name', gateOf(it) && it.status === 'dismissed' && verdictOf(l.some((x) => new RegExp('dismissed the For-you question about ' + w19b.A + '\'s reset credit').test(x))), `${it && it.status} | ${l.join(' | ').slice(0, 200)}`);
     const pre = patchedEngine('noAskReseed', [['let _resetCreditAsksSeeded = false;\n', 'let _resetCreditAsksSeeded = true;\n']]);
     ok('R19b NEGATIVE CONTROL: the patch hit the product source', !!pre);
     if (pre) { const c = run(pre); ok('R19b NEGATIVE CONTROL: without the re-seed the item stays open with a dead button — the leg sees it', c.it.status === 'open'); }

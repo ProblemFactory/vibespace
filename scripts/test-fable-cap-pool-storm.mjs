@@ -602,7 +602,7 @@ if (FABLE_STORM_UNSCOPED) {
     ok('§2c (a) a record whose own week reads under full (65 %): an Opus turn refused unscoped under «weekly usage limit» books the OPUS cap only, with the record\'s own reset — the plan week keeps its 65 %',
       !planBooked(c) && Math.abs(c.sevenDay.utilization - 0.65) < 1e-9 && capSpent(c, /opus/i) && capIn(c, /opus/i).resetsAt === reset, JSON.stringify({ sevenDay: c.sevenDay, opus: capIn(c, /opus/i) }));
     ok('§2c (a) …the journal says what decided, that it is a guess, and where it cannot hold (a start that names no model reads the plan week only)',
-      lines.some((l) => /unscoped weekly rejection on Member W → the Opus model cap \(the banner says weekly usage limit: the record's own week reads 65% used — not the plan week — the Opus cap only, guessed; a start that names no model reads the plan week only/.test(l)), wallText(lines));
+      lines.some((l) => new RegExp('unscoped weekly rejection on ' + w.id.wmax + ' → the Opus model cap \\(the banner says weekly usage limit: the record\'s own week reads 65% used — not the plan week — the Opus cap only, guessed; a start that names no model reads the plan week only').test(l)), wallText(lines));
     ok('§2c (a) …and the SONNET conversation on the same member stays placed there (M serves every other model)',
       w.linkOf('sess-7') === 'wmax', w.linkOf('sess-7'));
     ok('§2c (3) the stored mark SAYS it is a guess (r8321 (3)): the Opus bucket carries `guess: cap` — the row, the ring, the armed line and the pool notice read it',
@@ -621,7 +621,7 @@ if (FABLE_STORM_UNSCOPED) {
     ok('§2c (b) a SECOND unscoped refusal on the same member inside the week, of another family (Sonnet, its record stating no week), books the PLAN week',
       planBooked(cb), JSON.stringify(cb.sevenDay));
     ok('§2c (b) …and says the second refusal proved it',
-      rb.lines.some((l) => /unscoped weekly rejection on Member W → the plan weekly lane \(the banner says weekly usage limit: a second unscoped refusal on Member W inside its week, of another family \(opus at /.test(l)), wallText(rb.lines));
+      rb.lines.some((l) => new RegExp('unscoped weekly rejection on ' + w.id.wmax + ' → the plan weekly lane \\(the banner says weekly usage limit: a second unscoped refusal on ' + w.id.wmax + ' inside its week, of another family \\(opus at ').test(l)), wallText(rb.lines));
     // REDS: (a) the banner taken as the plan week; (f) the member-wide wall; (b) no second-refusal proof
     const ra = redEngine('a', [
       ["resolveTurnLane(session, { kind: 'unscoped' }, 'the banner says weekly usage limit');", "resolveTurnLane(session, { kind: 'sevenDay' }, 'the banner says weekly usage limit'); // RED (a): the plan week by the banner"],
@@ -705,7 +705,7 @@ if (FABLE_STORM_UNSCOPED) {
   const L = leg1(engMod);
   if (L) {
     ok('§2c (1) setup: the Opus turn\'s record states another member\'s week — refused on Member W, nothing marked there',
-      L.r1.lines.some((l) => /refusing to mark Member W/.test(l)) && !capSpent(L.c1, /opus/i) && !planBooked(L.c1), wallText(L.r1.lines));
+      L.r1.lines.some((l) => new RegExp('refusing to mark ' + L.w.id.wmax + '').test(l)) && !capSpent(L.c1, /opus/i) && !planBooked(L.c1), wallText(L.r1.lines));
     ok('§2c (1) …and no journal line of that turn speaks of a guess (none was written)', !L.r1.lines.some((l) => /guess/i.test(l)), wallText(L.r1.lines));
     ok('§2c (1) a Sonnet refusal on Member W stating no week then books only its guessed Sonnet cap — the refuted banner is no second refusal',
       !planBooked(L.c2) && capSpent(L.c2, /sonnet/i), JSON.stringify({ sevenDay: L.c2.sevenDay, scoped: L.c2.scopedWeekly }));
@@ -778,7 +778,7 @@ if (FABLE_STORM_UNSCOPED) {
     ok('§2c (5) a family with no cap of its own, its record\'s week under full: never the plan week — kept off Member W for haiku, the mark `unnamed`',
       !planBooked(L.c) && capSpent(L.c, /haiku/i) && capIn(L.c, /haiku/i).guess === 'unnamed', JSON.stringify({ sevenDay: L.c.sevenDay, scoped: L.c.scopedWeekly }));
     ok('§2c (5) …and the words say what is known — refused for that model, no limit named — never a «Haiku cap»',
-      L.r.lines.some((l) => /refused for claude-haiku-4-5, no limit named: kept off Member W for haiku until the record's reset/.test(l)) && !L.r.lines.some((l) => /Haiku cap/.test(l)), wallText(L.r.lines));
+      L.r.lines.some((l) => new RegExp('refused for claude-haiku-4-5, no limit named: kept off ' + L.w.id.wmax + ' for haiku until the record\'s reset').test(l)) && !L.r.lines.some((l) => /Haiku cap/.test(l)), wallText(L.r.lines));
   }
   const r5m = redEngine('5', [['  if (week != null) return (cap.name ? guess : unnamed)(', '  if (week != null) return (guess)(']]);
   ok('§2c (5) RED: the patch hit the product source', r5m.hit === true, r5m.why || '');
@@ -875,7 +875,7 @@ if (FABLE_STORM_UNSCOPED) {
     const r = playUnscoped(w, 'sess-6', { week: null });
     ok('§2c (e) a Haiku turn (no Haiku cap on the member, none the vendor names), its record stating no week: the PLAN week, by elimination',
       planBooked(w.readCache(w.id.wmax)), JSON.stringify(w.readCache(w.id.wmax).sevenDay));
-    ok('§2c (e) …and said', r.lines.some((l) => /→ the plan weekly lane \(the banner says weekly usage limit: haiku has no cap of its own on Member W — the plan week, by elimination\)/.test(l)), wallText(r.lines));
+    ok('§2c (e) …and said', r.lines.some((l) => new RegExp('→ the plan weekly lane \\(the banner says weekly usage limit: haiku has no cap of its own on ' + w.id.wmax + ' — the plan week, by elimination\\)').test(l)), wallText(r.lines));
     const re = redEngine('e', [['  if (!cap.name) return plan(', '  if (false && !cap.name) return plan(']]);
     ok('§2c (e) RED: the patch hit the product source', re.hit === true, re.why || '');
     if (re.hit) {
@@ -897,11 +897,11 @@ if (FABLE_STORM_UNSCOPED) {
     ok('§2c (g) a reading of Member W stating the guessed Opus cap at 30 % lowers it (the merge, as for any reading)',
       !!capIn(c1, /opus/i) && capIn(c1, /opus/i).utilization < 1, JSON.stringify(capIn(c1, /opus/i)));
     ok('§2c (g) …and says the guess is answered',
-      l1.some((l) => /\[wall\] Member W: the Opus cap guessed from an unscoped refusal — a reading shows it is not spent \(30% used\)/.test(l)), l1.join(' | ').slice(0, 300));
+      l1.some((l) => new RegExp('\\[wall\\] ' + A.w.id.wmax + ': the Opus cap guessed from an unscoped refusal — a reading shows it is not spent \\(30% used\\)').test(l)), l1.join(' | ').slice(0, 300));
     const B = sceneA();
     const l2 = await readingOf(B.w, 'wmax', { sevenDay: { utilization: 0.97, resetsAt: B.reset } });
     ok('§2c (g) a reading stating the plan week used up books it then, and says the guess gave way',
-      (B.w.readCache(B.w.id.wmax).sevenDay.utilization || 0) >= 0.97 && l2.some((l) => /\[wall\] Member W: the Opus cap guessed from an unscoped refusal — a reading shows the plan week used up \(97%\): the plan week is booked by it/.test(l)),
+      (B.w.readCache(B.w.id.wmax).sevenDay.utilization || 0) >= 0.97 && l2.some((l) => new RegExp('\\[wall\\] ' + B.w.id.wmax + ': the Opus cap guessed from an unscoped refusal — a reading shows the plan week used up \\(97%\\): the plan week is booked by it').test(l)),
       JSON.stringify(B.w.readCache(B.w.id.wmax).sevenDay) + ' | ' + l2.join(' | ').slice(0, 300));
     const rg = redEngine('g', [['usageWrite.onLanesRead(noteGuessedCapRead);\n', 'void noteGuessedCapRead; // RED (g): no reading answers a guess\n']]);
     ok('§2c (g) RED: the patch hit the product source', rg.hit === true, rg.why || '');
@@ -935,7 +935,7 @@ if (FABLE_STORM_UNSCOPED) {
     wo.eng.recordRateLimitEvent(so6, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day_overage_included', resetsAt: wo.resets.wmax, resets_at: wo.resets.wmax } });
     const lo = qo.done();
     ok('§2c (h) the unnamed overage cap names no model: booked on every model, and the journal says so',
-      lo.some((l) => /model-cap rejection on Member W → the un-named model cap \(placeholder\): the unnamed overage cap names no model — booked on every model/.test(l)), wallText(lo));
+      lo.some((l) => new RegExp('model-cap rejection on ' + wo.id.wmax + ' → the un-named model cap \\(placeholder\\): the unnamed overage cap names no model — booked on every model').test(l)), wallText(lo));
   }
 }
 
@@ -1969,7 +1969,7 @@ function playWallThenDeath(w, { engine = w.eng } = {}) {
     ok('§9b THE FIX: the dropped wall is COUNTED, not silent',
       events.filter((e) => e.startsWith('rate-limit-lane-dropped:')).length === 1, JSON.stringify(events).slice(0, 240));
     ok('§9b …and it SAYS which member lost its bucket mark and why',
-      lines.some((l) => /lane deferral dropped for Member P — more than 4 members walled in one turn \(its bucket mark is lost\)/.test(l)),
+      lines.some((l) => new RegExp('lane deferral dropped for ' + w.id.personal + ' — more than 4 members walled in one turn \\(its bucket mark is lost\\)').test(l)),
       lines.filter((l) => /\[wall\]/.test(l)).join(' | ').slice(0, 260));
 
     // CONTROL: under the cap nothing is dropped and nothing is counted
@@ -3173,7 +3173,7 @@ console.log('— §17 a warm conversation is never moved proactively (the owner\
     ok('§17 THE RULE: the WARM conversation (output 60 s ago < 3600 s) stays where its cache is', w.linkOf('sess-warm') === 'far', w.linkOf('sess-warm') + ' | ' + pool.join(' | ').slice(0, 300));
     ok('§17 …and a conversation idle 20 min is still warm (the 1-hour cache — a [1m] spawn answered by the base id too)', w.linkOf('sess-1m') === 'far', w.linkOf('sess-1m'));
     ok('§17 the hold SPEAKS in the journal, naming the conversation, its ago/ttl and where it would have gone — by the member\'s NAME (verifier INFO-a)',
-      pool.some((l) => l === `[pool] hold sess-warm: warm cache (last request 60s ago < ttl 3600s) — proactive move to Member Soon deferred`), pool.join(' | ').slice(0, 400));
+      pool.some((l) => l === `[pool] hold sess-warm: warm cache (last request 60s ago < ttl 3600s) — proactive move to ${w.id.soon} deferred`), pool.join(' | ').slice(0, 400));
     const cap2 = quiet();
     w.eng.maybePoolAutoSwitchForPool(w.P, { force: true });
     const again = cap2.done().filter((l) => /\[pool\] hold sess-warm/.test(l));
@@ -3205,7 +3205,7 @@ console.log('— §17 a warm conversation is never moved proactively (the owner\
     const cd = quiet(); wd.eng.maybePoolAutoSwitchForPool(wd.P); const dl = cd.done().filter((l) => /\[pool\]/.test(l));
     ok('§17 POOL DEFAULT: a warm default-following conversation defers the default\'s proactive move', wd.am.poolCurrent(wd.P) === wd.id.far, wd.am.poolCurrent(wd.P) + ' | ' + dl.join(' | ').slice(0, 300));
     ok('§17 POOL DEFAULT: …and says so, naming the conversation that holds it',
-      dl.some((l) => l === `[pool] hold sess-follow: warm cache (last request 30s ago < ttl 3600s) — proactive move to Member Soon deferred (pool default)`), dl.join(' | ').slice(0, 300));
+      dl.some((l) => l === `[pool] hold sess-follow: warm cache (last request 30s ago < ttl 3600s) — proactive move to ${wd.id.soon} deferred (pool default)`), dl.join(' | ').slice(0, 300));
     follower._lastRequestAt = Date.now() - 61 * 60e3; // the cache went cold on its own (past the hour)
     const cd2 = quiet(); wd.eng.maybePoolAutoSwitchForPool(wd.P, { force: true }); cd2.done();
     ok('§17 POOL DEFAULT: once the cache is cold the next cycle makes the move', wd.am.poolCurrent(wd.P) === wd.id.soon, wd.am.poolCurrent(wd.P));
@@ -3226,7 +3226,7 @@ console.log('— §17 a warm conversation is never moved proactively (the owner\
       const c = quiet(); wl.eng.maybePoolAutoSwitchForPool(wl.P); const lines = c.done().filter((l) => /\[pool\]/.test(l));
       ok('§17 THE TTL IS THE ACCOUNT\'S: every lock spelling and a plain model, idle 20 min, are WARM on the hour ⇒ all held (RED on 3f8429cd5: the bare lock and the plain model moved at 5 min)',
         ['lock-bare', 'lock-answered', 'lock-1m', 'plain'].every((sid) => wl.linkOf(sid) === 'far'), ['lock-bare', 'lock-answered', 'lock-1m', 'plain'].map(wl.linkOf).join(',') + ' | ' + lines.join(' | ').slice(0, 300));
-      ok('§17 …and each hold speaks the hour', lines.some((l) => l === `[pool] hold lock-bare: warm cache (last request 1200s ago < ttl 3600s) — proactive move to Member Soon deferred`), lines.join(' | ').slice(0, 400));
+      ok('§17 …and each hold speaks the hour', lines.some((l) => l === `[pool] hold lock-bare: warm cache (last request 1200s ago < ttl 3600s) — proactive move to ${wl.id.soon} deferred`), lines.join(' | ').slice(0, 400));
     }
 
     // ── LOW-B (the verifier): THE POOL DEFAULT'S HOLD IS ONE DEFERRAL. Keyed on
@@ -3263,7 +3263,7 @@ console.log('— §17 a warm conversation is never moved proactively (the owner\
       const inTen = holds.filter((h) => h.tick <= 20);
       ok('§17 LOW-B: five rotating warm followers ⇒ exactly ONE pool-default hold line in 10 min', inTen.length === 1, JSON.stringify(holds.map((h) => [h.tick, h.sid])));
       ok('§17 LOW-B: …the line still names the conversation holding it, scoped "(pool default)"',
-        inTen.length === 1 && inTen[0].l === `[pool] hold ${inTen[0].sid}: warm cache (last request 1s ago < ttl 3600s) — proactive move to Member Soon deferred (pool default)`, inTen[0]?.l || '');
+        inTen.length === 1 && inTen[0].l === `[pool] hold ${inTen[0].sid}: warm cache (last request 1s ago < ttl 3600s) — proactive move to ${wr.id.soon} deferred (pool default)`, inTen[0]?.l || '');
       ok('§17 LOW-B: …and it speaks again once the 10-min floor has passed (a floor, not a gag)', holds.filter((h) => h.tick === 21).length === 1, JSON.stringify(holds.map((h) => [h.tick, h.sid])));
       ok('§17 LOW-B: the default never moved while a follower was warm', wr.am.poolCurrent(wr.P) === wr.id.far, wr.am.poolCurrent(wr.P));
     }
@@ -3319,7 +3319,7 @@ console.log('— §18 a soft move of a warm mid-turn conversation waits for its 
     ok('§18 (a) THE RULE: the warm conversation mid-turn is NOT moved by the tick', w.linkOf('sess-hot') === 'cur', w.linkOf('sess-hot') + ' | ' + l1.join(' | ').slice(0, 300));
     ok('§18 (a) …the defer SPEAKS once in the journal, naming the bucket, both numbers and where it goes at its first stop — by the member\'s NAME (verifier INFO-a)',
       l1.filter((l) => /\[pool\] defer sess-hot/.test(l)).length === 1
-      && l1.includes(`[pool] defer sess-hot: soft-exhausted (5h 7% < hot 10%) but mid-turn with a warm cache — moves at its first stop (to Member Alt)`), l1.join(' | ').slice(0, 400));
+      && l1.includes(`[pool] defer sess-hot: soft-exhausted (5h 7% < hot 10%) but mid-turn with a warm cache — moves at its first stop (to ${w.id.alt})`), l1.join(' | ').slice(0, 400));
     ok('§18 (a) …and posts NO user notice for the deferred conversation (the cold one\'s move notice is the only one)',
       w.notices.length === 1 && /sess-cold/.test(w.notices[0]) && !w.notices.some((n) => /sess-hot/.test(n)), JSON.stringify(w.notices).slice(0, 300));
     const c2 = quiet(); w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }); const l2 = c2.done().filter((l) => /\[pool\]/.test(l));
@@ -3577,7 +3577,7 @@ console.log('— §18 a soft move of a warm mid-turn conversation waits for its 
     const { we, defers, moved } = twoEpisodes();
     ok('§18 (g) LOW-3: episode 1 deferred, then moved at its stop', moved === 'alt', moved);
     ok('§18 (g) LOW-3: two deferral episodes inside 10 min ⇒ TWO defer lines, the second naming its own target',
-      defers.length === 2 && defers[1] === '[pool] defer sess-hot: soft-exhausted (5h 7% < hot 10%) but mid-turn with a warm cache — moves at its first stop (to Member Cur)',
+      defers.length === 2 && defers[1] === '[pool] defer sess-hot: soft-exhausted (5h 7% < hot 10%) but mid-turn with a warm cache — moves at its first stop (to ' + we.id.cur + ')',
       JSON.stringify(defers).slice(0, 400));
     ok('§18 (g) LOW-3: …and episode 2 is deferred (still on the member it moved to)', we.linkOf('sess-hot') === 'alt', we.linkOf('sess-hot'));
     const mutT = mutate('src/server/usage-pool-engine.js', 'softthrottle', [[

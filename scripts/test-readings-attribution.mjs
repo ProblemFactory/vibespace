@@ -3963,7 +3963,7 @@ esac
     const c9b = quiet(); w9.reading(0.05, { resetsAt: MOVED_WIN }); w9.reading(0.06, { resetsAt: MOVED_WIN }); const l9b = c9b.done();
     ok('§19 ⑨ the first two readings in a NEW phase are archived by the guard (the sidecar still says the old window, the cache keeps the old numbers) and counted as candidates',
       w9.readWindow(w9.LINK)?.sevenDay === OWN_WIN && w9.apiWin().sevenDay === OWN_WIN && w9.apiWin().ring.filter((e) => e.outcome === 'archived').length === 2 && Math.abs(w9.readCache(w9.LINK).sevenDay.utilization - 0.22) < 1e-9
-      && verdictOf(l9b.some((l) => /refusing to write Account Y a reading from another window/.test(l))), JSON.stringify({ win: w9.readWindow(w9.LINK), ring: w9.apiWin().ring.map((e) => e.outcome) }));
+      && verdictOf(l9b.some((l) => new RegExp('refusing to write ' + w9.LINK + ' a reading from another window').test(l))), JSON.stringify({ win: w9.readWindow(w9.LINK), ring: w9.apiWin().ring.map((e) => e.outcome) }));
     // the ⟳ in between: the panel (in the new window) is still refused against the witness, but the refusal names the likely cause with the count
     w9.setPanel(`Current session: 3% used · resets ${when(base + 5 * H)}\nCurrent week (all models): 7% used · resets ${when(MOVED_WIN)}\n`);
     const { u: u9 } = w9.mkUsage({ probe: false });
@@ -3978,7 +3978,7 @@ esac
     const mv = w9.foreignArchive().filter((x) => x.store === 'window-sidecar' && x.action === 'moved' && x.key === w9.LINK);
     ok('§19 ⑨ …the THIRD consecutive reading in the new phase MOVES both sidecars there (journal "window moved", the old sidecar archived with a reason naming both), telemetry usage-window-moved',
       w9.readWindow(w9.LINK)?.sevenDay === MOVED_WIN && w9.readWindow(w9.LINK)?.source === 'api' && w9.readWindow(w9.LINK)?.verifiedBy === 'rate-limit-events' && w9.apiWin().sevenDay === MOVED_WIN
-      && gateOf(l9d.some((l) => /window moved: Account Y's weekly window is now/.test(l) && /3 consecutive slot-verified readings/.test(l))) && mv.length === 1 && gateOf(mv[0].entry) && mv[0].entry.sevenDay === OWN_WIN && gateOf(/archived\/archived\/archived/.test(mv[0].reason))
+      && gateOf(l9d.some((l) => new RegExp('window moved: ' + w9.LINK + '\'s weekly window is now').test(l) && /3 consecutive slot-verified readings/.test(l))) && mv.length === 1 && gateOf(mv[0].entry) && mv[0].entry.sevenDay === OWN_WIN && gateOf(/archived\/archived\/archived/.test(mv[0].reason))
       && verdictOf(events.some((e) => e.startsWith('usage-window-moved:' + w9.LINK))), JSON.stringify({ win: w9.readWindow(w9.LINK), lines: l9d, mv: mv.map((x) => x.reason) }));
     const c9e = quiet(); w9.reading(0.08, { resetsAt: MOVED_WIN }); c9e.done();
     const c9f = quiet(); const r9b = await w9.withHome(() => u9.refreshViaCliPanel(w9.LINK)); c9f.done();

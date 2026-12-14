@@ -404,7 +404,7 @@ async function retireSplitNames(groups) {
       await fs.promises.rename(fp, fp + '.retired-' + new Date().toISOString().replace(/[-:]/g, ''));
       try { require('../usage-anchors.js').noteAnchorsRewritten(usageAnchors.dir); } catch { }
       const k = nameKindOf(s.key), kind = k === 'org' ? "an organisation's" : k === 'email' ? "an address's" : "a row's";
-      console.log(`[usage] ${kind} shared usage history held two accounts — set apart: ${s.rows.map((id) => { const l = labelOf(id); return l === id ? id : `${l} (${id})`; }).join(', ')} each learn again from their own readings`);
+      console.log(`[usage] ${kind} shared usage history held two accounts — set apart: ${s.rows.map(journalWordOf).join(', ')} each learn again from their own readings`);
     } catch { }
   }
 }
@@ -678,7 +678,7 @@ function poolBasisRaw(poolId, { pass = false } = {}) {
 function sayBasisFlip(pid, raw, byPass) {
   try {
     const p = accounts.get(pid);
-    console.log(`[pool] ${(p && p.name) || pid}: ${raw ? 'an id it compares is on its first learn — every member is read raw while it learns (at most 60 s each)' : 'no id it compares holds it raw any more — its members are estimated again'}; ${byPass ? 'this pass decides on that basis' : 'the pool decides again on that basis'}`);
+    console.log(`[pool] ${pid}: ${raw ? 'an id it compares is on its first learn — every member is read raw while it learns (at most 60 s each)' : 'no id it compares holds it raw any more — its members are estimated again'}; ${byPass ? 'this pass decides on that basis' : 'the pool decides again on that basis'}`);
   } catch { }
 }
 // a flip another reader found: the pool's conversations were decided on the other basis — a forced pass decides them on this
@@ -807,7 +807,7 @@ function noteProofLanded({ key, at } = {}) {
   const since = _proving.get(key);
   if (since == null || !(Number(at) >= since)) return;
   _proving.delete(key);
-  console.log(`[pool] proving: ${accounts.get(key)?.name || key} (${key}) read at ${OF.when(Number(at))} — its proof is in`);
+  console.log(`[pool] proving: ${journalWordOf(key)} read at ${OF.when(Number(at))} — its proof is in`);
 }
 usageWrite.onReading(noteProofLanded);
 // A RESET SEEN IN A READING ENDS THE WALLS THAT RESTED ON THE OLD ONE (lane account-reset-door): a member that walled a
@@ -826,7 +826,7 @@ function liftLaneWalls(key, laneList, why) {
     const ml = _sessionWallLanes.get(sid);
     for (const id of ids) { const lane = ml ? ml.get(id) : null; if (lane && lanes.has(lane) && m.delete(id)) { ml.delete(id); lifted++; } }
   }
-  if (lifted) console.log(`[wall] ${nameOf(key)}: ${why(lanes)} — ${lifted} conversation wall(s) from that lane lifted`);
+  if (lifted) console.log(`[wall] ${journalWordOf(key)}: ${why(lanes)} — ${lifted} conversation wall(s) from that lane lifted`);
   return lifted;
 }
 usageWrite.onVendorReset(({ key, resets }) => liftLaneWalls(key, (Array.isArray(resets) ? resets : []).map((r) => r && r.lane), (ls) => `a reading shows ${[...ls].map((l) => quotaModel.laneText(l)).join(', ')} reset`));
@@ -897,7 +897,7 @@ function offerWalk(member) {
     if (q) {   // still queued: it takes the newest reading (a queued wake or move becomes this offer: its words, its lane test)
       // r6466 (e): an entry queued for ANOTHER account (a move's target, a wake's member) whose conversation lands HERE now becomes this
       // reading's offer SAID — the old target is named, never lost in silence (at its turn it could only have been dropped: it lands here)
-      if (q.member !== member) console.log(`[auto-resume] ${id}: its queued ${q.kind === 'move' ? 'move onto' : q.kind === 'wake' ? 'continue on' : 'offer of'} ${nameOf(q.member)} became the offer of ${nameOf(member)}'s reading — it lands on ${nameOf(member)} now`);
+      if (q.member !== member) console.log(`[auto-resume] ${id}: its queued ${q.kind === 'move' ? 'move onto' : q.kind === 'wake' ? 'continue on' : 'offer of'} ${journalWordOf(q.member)} became the offer of ${journalWordOf(member)}'s reading — it lands on ${journalWordOf(member)} now`);
       Object.assign(q, { kind: 'offer', rows, member, why: null, cause: null }); delete q.stamp; continue;   // the round's should: an offer holds no wait stamp
     }
     _offerQueue.push({ id, member, rows });
@@ -1199,8 +1199,8 @@ function memberBoundChoice(a, poolId, { model = null, hinted = false, forDefault
   if (how.fallbackOnly || how.carryRecord || how.verdictOnly || forDefault) return null;
   if (resumeOf) return { refuse: { code: 'pool_resume_member', message: `A conversation of pool "${a.name || poolId}" is resumed on the account that holds it — never on the pool.` } };
   const pick = memberBoundPick(poolId, { model, hinted });
-  if (!pick || !pick.member) { console.log(`[pool] spawn on "${a.name || poolId}": refused — no signed-in member`); return { refuse: { code: 'pool_no_member', message: `Pool "${a.name || poolId}" has no signed-in account to start a conversation on.` } }; }
-  console.log(`[pool] spawn on "${a.name || poolId}": ${nameOf(pick.member)} (${pick.basis}${pick.pct != null ? `, ${Math.round(pick.pct)} % left` : ''}${pick.readAt ? `, read ${Math.max(0, Math.round((Date.now() - pick.readAt) / 60000))} min ago` : ''}${pick.liftsAt ? `, lifts ${new Date(pick.liftsAt * 1000).toISOString()}` : ''})`);
+  if (!pick || !pick.member) { console.log(`[pool] spawn on ${poolId}: refused — no signed-in member`); return { refuse: { code: 'pool_no_member', message: `Pool "${a.name || poolId}" has no signed-in account to start a conversation on.` } }; }
+  console.log(`[pool] spawn on ${poolId}: ${journalWordOf(pick.member)} (${pick.basis}${pick.pct != null ? `, ${Math.round(pick.pct)} % left` : ''}${pick.readAt ? `, read ${Math.max(0, Math.round((Date.now() - pick.readAt) / 60000))} min ago` : ''}${pick.liftsAt ? `, lifts ${new Date(pick.liftsAt * 1000).toISOString()}` : ''})`);
   return { boundPick: pick };
 }
 function poolChooserForModel(poolId, { model, pin = null, hinted = false, forDefault = false, resumeOf = null, startProofId = null } = {}) {
@@ -1296,7 +1296,7 @@ function poolChooserForModel(poolId, { model, pin = null, hinted = false, forDef
     if (d && d.reason === 'pool-waits') return d.holdTo || (verdictOnly ? null : poolWaitsRefusal(a));
     // B-6a92 (r2855): a start with no model family that STAYS on a default held on another account's instant — said once. Asked AFTER
     // the decision (B-87fd (1), r4986): on a PAYING default such a start is placed too, and a start that moved is never told it stays
-    if (!(d && d.to) && !fam && !staleDefault && heldForPool(cur) && !_heldPlacedSaid.has(`nofam|${poolId}|${cur}`)) { _heldPlacedSaid.add(`nofam|${poolId}|${cur}`); if (_heldPlacedSaid.size > 256) _heldPlacedSaid.delete(_heldPlacedSaid.values().next().value); console.log(`[pool] spawn on "${a.name || poolId}": stays on the pool's default ${personNameOf(cur)}, held on another account's weekly instant (its numbers unknown until its own read) — the start names no model family to choose another member by`); }
+    if (!(d && d.to) && !fam && !staleDefault && heldForPool(cur) && !_heldPlacedSaid.has(`nofam|${poolId}|${cur}`)) { _heldPlacedSaid.add(`nofam|${poolId}|${cur}`); if (_heldPlacedSaid.size > 256) _heldPlacedSaid.delete(_heldPlacedSaid.values().next().value); console.log(`[pool] spawn on ${poolId}: stays on the pool's default ${journalWordOf(cur)}, held on another account's weekly instant (its numbers unknown until its own read) — the start names no model family to choose another member by`); }
     if (!d && !fam && !staleDefault) return cur;   // no identity, the default not paying: the pool's default (the release)
     if (verdictOnly) { if (d && d.reason === 'proving') return null; const placed = (d && d.to) || (staleDefault ? null : cur); return placed || null; }   // (B-d578 F3a) a member read as reset but unconfirmed is no place to come back to
     // THE PROVING SPAWN (lane reset-unproven): the member it lands on is marked in flight and the placement is said
@@ -1304,10 +1304,10 @@ function poolChooserForModel(poolId, { model, pin = null, hinted = false, forDef
       provingInFlight().set(d.to, Date.now());
       if (d.proving && d.proving.state === 'marked') { _markProofStartRes.set(d.to, { keys: standingPlanMark(d.to), poolId, at: Date.now(), startProofId: startProofId || null }); console.log(`[pool] ${poolId}: ${d.to}'s reset mark is RESERVED for this new conversation — spent when its first turn runs, given back if none runs within ${MARK_PROOF_HOLD_MS / 60e3} min`); }   // 主开发 r6978 / r7397 (3): the mark's ONE proof, reserved
       const { provingText } = require('../account-pool-auto.js');
-      console.log(`[pool] spawn on "${a.name || poolId}": ${provingText(d, { when: (ms) => OF.when(ms) })}`);
+      console.log(`[pool] spawn on ${poolId}: ${provingText(d, { when: (ms) => OF.when(ms) })}`);   // B-ae8c: provingText names the member by its row's id
     }
     // B-6a92 (r2688 (2)): a start moved off a default held on another account's instant — said once a pool and default
-    if (d && d.reason === 'held-same-instant' && d.to && !_heldPlacedSaid.has(`${poolId}|${cur}`)) { _heldPlacedSaid.add(`${poolId}|${cur}`); if (_heldPlacedSaid.size > 256) _heldPlacedSaid.delete(_heldPlacedSaid.values().next().value); console.log(`[pool] spawn on "${a.name || poolId}": placed on ${personNameOf(d.to)} — the pool's default ${personNameOf(cur)} is held on another account's weekly instant, its numbers unknown until its own read`); }
+    if (d && d.reason === 'held-same-instant' && d.to && !_heldPlacedSaid.has(`${poolId}|${cur}`)) { _heldPlacedSaid.add(`${poolId}|${cur}`); if (_heldPlacedSaid.size > 256) _heldPlacedSaid.delete(_heldPlacedSaid.values().next().value); console.log(`[pool] spawn on ${poolId}: placed on ${journalWordOf(d.to)} — the pool's default ${journalWordOf(cur)} is held on another account's weekly instant, its numbers unknown until its own read`); }
     // (nobody can serve a conversation started here AND the default names a removed member — a boot before the
     // first sweep: the engine's fallback, a member the pool lists, verify r2)
     // …and 全B: the verdict's own parking member when nobody can serve (`holdTo`) — a new conversation meets that
@@ -1989,8 +1989,8 @@ function warmHeldWindows(list) {
 function releaseClockHold(key, w) {
   if (!w || typeof w !== 'object' || !w.foreign) return w;
   const { foreign, ...rest } = w;
-  if (!usageWrite.writeSidecar(USAGE_CACHE_DIR, readingLag.apiWindowSidecarName(key), rest)) { console.warn(`[usage] window hold: ${personNameOf(key)}'s hold could not be released at this start — its next reading releases it`); return w; }
-  console.log(`[usage] window hold released: ${personNameOf(key)}'s weekly window is shown again — a weekly reset shared with ${(Array.isArray(foreign.names) ? foreign.names : []).map(personNameOf).join(', ') || 'another account'} is not another account's window (the vendor states resets on the hour)`);
+  if (!usageWrite.writeSidecar(USAGE_CACHE_DIR, readingLag.apiWindowSidecarName(key), rest)) { console.warn(`[usage] window hold: ${journalWordOf(key)}'s hold could not be released at this start — its next reading releases it`); return w; }
+  console.log(`[usage] window hold released: ${journalWordOf(key)}'s weekly window is shown again — a weekly reset shared with ${(Array.isArray(foreign.names) ? foreign.names : []).map(journalWordOf).join(', ') || 'another account'} is not another account's window (the vendor states resets on the hour)`);
   try { global.__vsEvent?.('usage-window-hold-released', key); } catch { }
   return rest;
 }
@@ -2081,7 +2081,7 @@ function noteApiDerivedWindow(key, ev, session, { outcome = 'write', producer = 
         if (moved) {
           const was = readingLag.windowFingerprint(anchor || { sevenDay: Number(raw.sevenDay) || null, fiveHour: null, scoped: raw.scoped || {} });
           const isNow = readingLag.windowFingerprint(stamp);
-          console.log(`[usage] window moved: ${nameOf(key)}'s weekly window is now ${isNow} (was ${was}) — ${run} consecutive slot-verified readings the guard had ${agreeing.map((e) => e.outcome).join('/')}; sidecars re-anchored, the old one archived`);
+          console.log(`[usage] window moved: ${journalWordOf(key)}'s weekly window is now ${isNow} (was ${was}) — ${run} consecutive slot-verified readings the guard had ${agreeing.map((e) => e.outcome).join('/')}; sidecars re-anchored, the old one archived`);
           global.__vsEvent?.('usage-window-moved', `${key}:${readingLag.weeklyPhase(ref)}→${readingLag.weeklyPhase(entry.resetsAt)}`);
           try {
             const f = path.join(rootDir, 'data', 'archive', 'readings-foreign-usage-cache.ndjson');
@@ -2242,19 +2242,21 @@ function guardReadingTarget(key, readingWindow, { session = null, what = 'readin
   if (d.action === 'refile' && noRefile && session && slot && slot.movedAt && d.key) {
     let linkNow = null; try { linkNow = wallSlotFor(session).key; } catch { }
     if (linkNow && linkNow === d.key) {
-      console.log(`[usage] ${what}: a reading stamped ${rowWordOf(key)} arrived after the link moved to ${nameOf(d.key)}, its window ${nameOf(d.key)}'s exactly — written there (${d.reason})`);
+      console.log(`[usage] ${what}: a reading stamped ${journalWordOf(key)} arrived after the link moved to ${journalWordOf(d.key)}, its window ${journalWordOf(d.key)}'s exactly — written there (${d.reason})`);
       global.__vsEvent?.('usage-reading-moved-written', `${key}→${d.key}:${what}`);
       return d.key;
     }
   }
-  if (d.action === 'refile') d = { ...d, action: 'archive', reason: noRefile ? `the reading and its request disagree — its window names ${personNameOf(d.key)}, its request went out on ${rowWordOf(key)} (${d.reason})` : `its window names ${personNameOf(d.key)}'s account, not ${rowWordOf(key)}'s — never filed under another row (${d.reason})` };
+  if (d.action === 'refile') d = { ...d, action: 'archive', reason: noRefile ? `the reading and its request disagree — its window names ${personNameOf(d.key)}, its request went out on ${rowWordOf(key)} (${d.reason})` : `its window names ${personNameOf(d.key)}'s account, not ${rowWordOf(key)}'s — never filed under another row (${d.reason})`,
+    // B-ae8c (主开发 r11972 (2)): the person's words above stay; the JOURNAL gets their twin — the same words, each account by journalWordOf
+    reasonJournal: noRefile ? `the reading and its request disagree — its window names ${journalWordOf(d.key)}, its request went out on ${journalWordOf(key)} (${d.reason})` : `its window names ${journalWordOf(d.key)}'s account, not ${journalWordOf(key)}'s — never filed under another row (${d.reason})` };
   const sid = session?._webuiId || session?.claudeSessionId || '-';
   // B-6a92: the verdict handed BACK to the caller that asks for it (`verdictTo`) — the account(s) whose window this reading names
   // travel with it to the slot's ring — and written on the guard's OWN copy of the entry in the archive (the standing repair
   // reads it there). The caller's entry is never touched: two producers hand the very object they then file (r5, a small)
   const verdict = { action: d.action, names: othersOf(key, Array.isArray(d.matched) && d.matched.length ? d.matched : (d.key ? [d.key] : [])).slice(0, 4) };   // r8 rule 1
   if (verdictTo && typeof verdictTo === 'object') { try { verdictTo.verdict = verdict; } catch { } }
-  noteWindowVerdict(sid, key, 'archive', () => console.log(`[usage] ${what}: refusing to write ${rowWordOf(key)} a reading from another window — archived (${d.reason})`));
+  noteWindowVerdict(sid, key, 'archive', () => console.log(`[usage] ${what}: refusing to write ${journalWordOf(key)} a reading from another window — archived (${d.reasonJournal || d.reason})`));
   global.__vsEvent?.('usage-reading-window-archived', `${key}:${what}`);
   appendReadingArchive({ key, sid, what, reason: d.reason, matched: d.matched, ownWindow: establishedWindows()[key] || null, entry: entry && typeof entry === 'object' && !Array.isArray(entry) ? { ...entry, verdict } : entry });
   return null;
@@ -2508,7 +2510,7 @@ function poolMemberOfSessionFor(session, poolId = null) {
     if (r && r.origin === 'unknown' && !session._heldPoolOrigin) { session._heldPoolOrigin = 'unknown'; console.log(`[pool] ${session._webuiId}: no spawn stamp and no slot-transition row that names its start — which login this process holds is unknown; no credit is spent through it until it restarts`); }
     if (r && r.origin === 'ledger' && session._heldPoolMember !== r.id) {
       session._heldPoolMember = r.id; session._heldPoolOrigin = 'ledger';
-      console.log(`[pool] ${session._webuiId}: no spawn stamp — the slot-transition ledger says this process started on ${nameOf(r.id)} (${r.row === 'held-pin' ? 'its pin, by its own start\'s row' : r.row ? 'its own start\'s row' : 'the pool default'} at ${new Date(Number(session.createdAt) || 0).toISOString()}); it holds that login until it restarts`);
+      console.log(`[pool] ${session._webuiId}: no spawn stamp — the slot-transition ledger says this process started on ${journalWordOf(r.id)} (${r.row === 'held-pin' ? 'its pin, by its own start\'s row' : r.row ? 'its own start\'s row' : 'the pool default'} at ${new Date(Number(session.createdAt) || 0).toISOString()}); it holds that login until it restarts`);
       persistHeldStamp(session);
       // B-87fd (3) (B), 主开发 r6417 / r6418: the record learns the hold the ledger's default rows named — once, in the next turn, through
       // the accounts' one writer (held-ledger; not again when this process's own row already names it)
@@ -2690,7 +2692,7 @@ function rejectionStampFor(session, at = Date.now()) {
     const sid = session._webuiId || null;
     const own = sessionHasOwnLink(poolId, sid);
     const un = accounts.linkUnconfirmed ? accounts.linkUnconfirmed(poolId, own ? sid : null) : null;
-    if (un && un.member) return { unknown: `its last switch (to ${nameOf(un.member)}, ${OF.when(un.at)}) may not have reached the program — the sign-in file's time could not be bumped` };
+    if (un && un.member) return { unknown: `its last switch (to ${journalWordOf(un.member)}, ${OF.when(un.at)}) may not have reached the program — the sign-in file's time could not be bumped` };
     const t0 = Number(session._turnStartedAt) || Number(session._lastRequestOutAt) || 0;
     if (!(t0 > 0) || t0 > at) return null;
     let rows; try { rows = slotTransitions.all(); } catch (e) { if (!isLedgerHeld(e)) console.warn('[wall] the refusal\'s stamp: the slot ledger could not be read:', e.message); return null; }   // HELD: no stamp of its own — the wall's held road (wallRecordTarget) books the refusal on no account
@@ -2700,7 +2702,7 @@ function rejectionStampFor(session, at = Date.now()) {
       if (r.at <= t0) break;
       if (r.poolId && r.poolId !== poolId) continue;
       if (!r.from || r.from === r.to) continue;
-      if (own ? r.sessionId === sid : !r.sessionId) return { unknown: `the conversation's link moved (${nameOf(r.from)} → ${nameOf(r.to)} at ${OF.when(r.at)}) while its turn's requests were out — the hub cannot tell which sign-in the refused request used` };
+      if (own ? r.sessionId === sid : !r.sessionId) return { unknown: `the conversation's link moved (${journalWordOf(r.from)} → ${journalWordOf(r.to)} at ${OF.when(r.at)}) while its turn's requests were out — the hub cannot tell which sign-in the refused request used` };
     }
   } catch { }
   return null;
@@ -2727,9 +2729,9 @@ function rejectionWindowVerdict(session, key, rwin) {
  *  banner marks nothing, the turn end judges no account, the conversation keeps its own wall), said once; its signal rides with no key */
 function unknownRejection(session, ev, why) {
   try { session._turnLedgerHeld = { at: Date.now(), unknown: String(why || 'the sign-in is not known').slice(0, 300) }; } catch { }
-  const label = ev.kind === 'scoped' ? String(ev.scopedName || 'model cap').toLowerCase() : BUCKET_LABEL[ev.kind] || ev.kind;
-  console.log(`[wall] ${session._webuiId}: a ${label} rejection is marked on no account — ${why}`);
-  global.__vsEvent?.('wall-unknown', `${session._webuiId}:${label}`);
+  const bucketWord = ev.kind === 'scoped' ? String(ev.scopedName || 'model cap').toLowerCase() : BUCKET_LABEL[ev.kind] || ev.kind;
+  console.log(`[wall] ${session._webuiId}: a ${bucketWord} rejection is marked on no account — ${why}`);
+  global.__vsEvent?.('wall-unknown', `${session._webuiId}:${bucketWord}`);
   try { noteWallSignal(session, { resetsAtMs: (Number(ev.resetsAt) || 0) * 1000, bucket: ev.kind, scopedName: ev.scopedName, key: null, lane: arSignal.laneOf(ev) }); } catch { }   // no slot stated (it was booked on no account): its LANE instead, as the record states it (claude states none) — never nothing
 }
 const _unknownWalls = new Map();   // L2 r8297 (2): sid → {n, at} — refusals booked on no account IN A ROW (a placed wall or a normal turn ends the row) — IN MEMORY ONLY: a hub restart forgets the row, so one more try may follow a restart (r8387 (f), said in the line)
@@ -2807,8 +2809,8 @@ function takeBackWall(session, key, names, reqAt) {
   const put = putBackWallWindows(key, wb);   // r8387 (a): ONLY the windows this wall's own writes refused — anything written on it since stands
   for (const s of (session._turnWallSigs || [])) if (s && s.key === key) { s.key = null; s.takenBack = true; }
   const who = (names || []).map((n) => nameOf(n)).join(', ') || 'another member';
-  try { session._turnWallRefuted = { from: key, reason: `taken back: the same request's reading names ${who}'s week`, at: Date.now() }; } catch { }
-  console.log(`[wall] ${sid}: the wall on ${nameOf(key)} taken back — the same request's reading names ${who}'s week and the link has not moved since (the program held that sign-in); ${put.length ? 'its own windows put back: ' + put.join(', ') : 'none of its windows put back (a refusal written on it since stands)'}`);
+  try { session._turnWallRefuted = { from: key, reason: `taken back: the same request's reading names ${who}'s week`, reasonJournal: `taken back: the same request's reading names ${(names || []).map(journalWordOf).join(', ') || 'another member'}'s week`, at: Date.now() }; } catch { }   // B-ae8c r11972 (2): the journal's twin
+  console.log(`[wall] ${sid}: the wall on ${journalWordOf(key)} taken back — the same request's reading names ${(names || []).map(journalWordOf).join(', ') || 'another member'}'s week and the link has not moved since (the program held that sign-in); ${put.length ? 'its own windows put back: ' + put.join(', ') : 'none of its windows put back (a refusal written on it since stands)'}`);
   global.__vsEvent?.('wall-taken-back', `${key}`);
   return true;
 }
@@ -2828,7 +2830,7 @@ function putBackWallWindows(key, wb) {
     const lift = (o) => usageWrite.liftCacheObject(o, { identity: key, familyOf: familyOfScopedBucket });
     const set = quotaModel.putBackLanes(lift(cur), wb.cache ? lift(wb.cache) : null, lanes);
     const w = usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key, obj: { ...cur }, set, replace: true, source: 'wall-take-back', familyOf: familyOfScopedBucket });
-    if (!w || !w.ok) { console.warn(`[wall] take-back write refused for ${nameOf(key)}: ${(w && w.why) || 'unknown'}`); return []; }
+    if (!w || !w.ok) { console.warn(`[wall] take-back write refused for ${journalWordOf(key)}: ${(w && w.why) || 'unknown'}`); return []; }
   } catch (e) { console.warn('[wall] take-back write failed:', e.message); return []; }
   return lanes;
 }
@@ -3048,7 +3050,7 @@ function lagShadowFor(session, freshKey, readingWindow, readingFingerprint, at) 
     // journal had nothing to say about the write that caused it.
     if (d.shadowed) {
       noteWindowVerdict(sid || '-', freshKey, 'shadow:' + row.from, () => console.log(
-        `[usage] reading arrived ${Math.round((at - row.at) / 1000)}s after the link moved to ${nameOf(freshKey)}, carrying ${nameOf(row.from)}'s window — filed on ${nameOf(row.from)} (${d.why})`));
+        `[usage] reading arrived ${Math.round((at - row.at) / 1000)}s after the link moved to ${journalWordOf(freshKey)}, carrying ${journalWordOf(row.from)}'s window — filed on ${journalWordOf(row.from)} (${d.why})`));
       global.__vsEvent?.('usage-reading-lag-shadow', `${freshKey}→${row.from}:${d.why}`);
     }
     return d;
@@ -3251,12 +3253,13 @@ function quotaVerdictFor(scope, { model, session = null, now = Date.now(), only 
     });
     const ctx = cm ? { on: cm.id, linked: cm.linkedId, slotOk: cm.slotOk, ...(heldId ? { held: heldId } : {}) } : {};
     const note = heldId ? ` — this process holds ${nameOf(heldId)}'s login until it restarts` : '';
+    const noteJournal = heldId ? ` — this process holds ${journalWordOf(heldId)}'s login until it restarts` : '';
     // a HELD verdict fails CLOSED: its process can be continued by nothing else
     if (!verdicts.length) return heldId
-      ? { usable: false, known: false, blockedUntil: 0, reason: `${nameOf(heldId)} (the login this process holds) cannot be read${note}`, ...ctx }
+      ? { usable: false, known: false, blockedUntil: 0, reason: `${nameOf(heldId)} (the login this process holds) cannot be read${note}`, reasonJournal: `${journalWordOf(heldId)} (the login this process holds) cannot be read${noteJournal}`, ...ctx }
       : { usable: null, known: false, blockedUntil: 0, reason: 'pool has no members', ...ctx };
     const ok = verdicts.find((x) => x.v.usable === true);
-    if (ok) return { usable: true, known: true, blockedUntil: 0, via: ok.name, viaId: ok.id, reason: `${ok.name} usable (${ok.v.reason})${note}`, ...ctx };
+    if (ok) return { usable: true, known: true, blockedUntil: 0, via: ok.name, viaId: ok.id, reason: `${ok.name} usable (${ok.v.reason})${note}`, reasonJournal: `${journalWordOf(ok.id)} usable (${ok.v.reason})${noteJournal}`, ...ctx };   // B-ae8c r11972 (2): the journal's twin — the same words, each member by its id
     const untils = verdicts.map((x) => x.v.blockedUntil).filter(Boolean);
     const blockedUntil = untils.length ? Math.min(...untils) : 0; // soonest-usable member; 0 = some member unknowable → probe
     // B-73fe (2026-09-17, owner "7am 重置却提示 12pm"): the blocked verdict NAMES
@@ -3274,6 +3277,7 @@ function quotaVerdictFor(scope, { model, session = null, now = Date.now(), only 
       soonest: soon ? { id: soon.id, name: soon.name, bucket: soon.v.until ? { label: soon.v.until.label, resetsAt: soon.v.until.resetsAt * 1000 } : null } : null,
       rejector: rej ? { id: rej.id, name: rej.name, deadBuckets: (rej.v.deadBuckets || []).map((b) => ({ ...b, resetsAt: b.resetsAt ? b.resetsAt * 1000 : 0 })) } : null,
       reason: verdicts.map((x) => `${x.name}: ${x.v.reason}`).join(' | ') + note,
+      reasonJournal: verdicts.map((x) => `${journalWordOf(x.id)}: ${x.v.reason}`).join(' | ') + noteJournal,   // B-ae8c r11972 (2): the journal's twin (each member's own facts kept)
       ...ctx,
     };
   }
@@ -3377,7 +3381,7 @@ function noteWallSignal(session, sig = {}) {
   // model cap — the lane is decided later, by the banner or by the evidence rule
   // (see resolveTurnLane below), and the entry is REWRITTEN in place.
   // r8302, where the unscoped law cannot hold (said once a turn): a 5-hour refusal is every model's
-  if (sig.bucket === 'fiveHour' && !sigs.some((s) => s && s.bucket === 'fiveHour')) console.log(`[wall] ${session._webuiId}: a 5-hour ${sig.guessed ? 'wall guessed from a banner of unknown wording' : 'refusal'}${key && !session._turnLedgerHeld && !ledgerHeldNow() ? ' on ' + nameOf(key) : ''} — ${UNSCOPED_CANNOT.fiveHour}`);   // the held time names no account (B-f276)
+  if (sig.bucket === 'fiveHour' && !sigs.some((s) => s && s.bucket === 'fiveHour')) console.log(`[wall] ${session._webuiId}: a 5-hour ${sig.guessed ? 'wall guessed from a banner of unknown wording' : 'refusal'}${key && !session._turnLedgerHeld && !ledgerHeldNow() ? ' on ' + journalWordOf(key) : ''} — ${UNSCOPED_CANNOT.fiveHour}`);   // the held time names no account (B-f276)
   const reqAt0 = Number(session._lastRequestOutAt) || 0;   // L1 (r8287 line 2): the signal's request — the take-back's tie
   sigs.push({ at: Date.now(), resetsAtMs: Number(sig.resetsAtMs) || 0, ...(reqAt0 > 0 ? { reqAt: reqAt0 } : {}), bucket: sig.bucket || null, scopedName: sig.scopedName || null, key, slot: !!sig.slot, lane: sig.lane || null, provisional: !!sig.provisional, ...(sig.guessed ? { guessed: true } : {}) });
   session._turnWorkAfterSig = 0;
@@ -3653,7 +3657,7 @@ function deferTurnLane(session, { key, resetsAt, rawType, utilization = null, wi
   // nobody can count: the pool then spends on a member the CLI just refused and
   // no telemetry says why.
   if (list.length >= LANE_DEFER_MAX) {
-    console.warn(`[wall] ${session._webuiId}: lane deferral dropped for ${nameOf(key)} — more than ${LANE_DEFER_MAX} members walled in one turn (its bucket mark is lost)`);
+    console.warn(`[wall] ${session._webuiId}: lane deferral dropped for ${journalWordOf(key)} — more than ${LANE_DEFER_MAX} members walled in one turn (its bucket mark is lost)`);
     global.__vsEvent?.('rate-limit-lane-dropped', `${key}:${rawType || 'sevenDay'}`);
     return;
   }
@@ -3682,7 +3686,7 @@ function resolveTurnLane(session, verdict, why) {
     if (d.banner) {
       const rq = session._turnWallRefuted, rf = session._turnWallRefile;
       if (session._turnLedgerHeld) { console.log(`[wall] ${session._webuiId}: a weekly banner is marked on no account — ${heldWordsOf(session)}`); continue; }
-      if (rq && rq.from === d.key) { console.log(`[wall] ${session._webuiId}: a weekly banner is not marked on ${nameOf(d.key)} — this turn's rejection record proved the wall is not its (${rq.reason})`); continue; }
+      if (rq && rq.from === d.key) { console.log(`[wall] ${session._webuiId}: a weekly banner is not marked on ${journalWordOf(d.key)} — this turn's rejection record proved the wall is not its (${rq.reasonJournal || rq.reason})`); continue; }
       if (rf && rf.from === d.key && rf.to) d = { ...d, key: rf.to };
       if (kept.some((x) => x.key === d.key) || list.some((x) => !x.banner && x.key === d.key)) continue;   // its record decides that member already
     }
@@ -3710,10 +3714,10 @@ function resolveTurnLane(session, verdict, why) {
     };
     try {
       const tL = Date.now(), wo = wallWriteOpen(session, d.key), r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: d.key, identityIds: usageIdentityAccountIds(d.key), ownIds: rowOwnAccountIds(d.key), ev, now: tL });   // r5302: the row's own account (identity is never copied from another)
-      if (!r.ok) console.warn(`[wall] lane write failed for ${nameOf(d.key)}: ${r.error || 'unknown'}`); else noteWallWrite(session, d.key, tL, wo);   // r8387 (a): the settled lane's mark is this wall's own
+      if (!r.ok) console.warn(`[wall] lane write failed for ${journalWordOf(d.key)}: ${r.error || 'unknown'}`); else noteWallWrite(session, d.key, tL, wo);   // r8387 (a): the settled lane's mark is this wall's own
     } catch (e) { console.warn('[wall] lane write failed:', e.message); }
     if (!given) noteUnscopedRefusal(session, d.key, fam, v, d.resetsAt);
-    console.log(`[wall] ${session._webuiId}: unscoped weekly rejection on ${nameOf(d.key)} → ${scoped ? 'the ' + v.name + ' model cap' : 'the plan weekly lane'} (${w})`);
+    console.log(`[wall] ${session._webuiId}: unscoped weekly rejection on ${journalWordOf(d.key)} → ${scoped ? 'the ' + v.name + ' model cap' : 'the plan weekly lane'} (${w})`);
     global.__vsEvent?.('rate-limit-lane', `${d.key}:${scoped ? 'scoped:' + scopedName : 'sevenDay'}`);
   }
   maybePoolAutoSwitch(session); // the mark just landed — act on it in this tick
@@ -3783,6 +3787,7 @@ function noteUnscopedRefusal(session, key, fam, v, resetsAt) {
 }
 /** THE ONE DECISION (r8302). `d` = a deferral ({key, windows, …}) or the banner's own ({key}); `from` = what spoke («the
  *  banner says weekly usage limit», «no banner»). → { verdict: {kind:'sevenDay'} | {kind:'scoped', name, guessed?}, why } */
+// B-ae8c (主开发 r11972): its `why` is read by the journal line alone (the loop above) — a member in it is said by journalWordOf
 function unscopedLaneVerdict(session, d, from) {
   const fam = familyOfModel(sessionModelFor(session));   // the REQUEST model's family: the CLI refuses the request (§5b)
   const model = sessionModelFor(session);
@@ -3803,16 +3808,16 @@ function unscopedLaneVerdict(session, d, from) {
   const guess = (s) => ({ verdict: { kind: 'scoped', name: capName, guessed: 'unscoped' }, why: said(`${s} — the ${capName} cap only, guessed${notes}`) });
   // r8321 (5): A FAMILY WITH NO CAP OF ITS OWN is never given an invented cap's name: what is known is said — refused for that model,
   // no limit named; the member is kept off for that family until the record's reset (the mark's lane is the family's, `unnamed`)
-  const unnamed = (s) => ({ verdict: { kind: 'scoped', name: capName, guessed: 'unnamed' }, why: said(`${s} — refused for ${model || fam}, no limit named: kept off ${nameOf(key)} for ${fam} until the record's reset${notes}`) });
+  const unnamed = (s) => ({ verdict: { kind: 'scoped', name: capName, guessed: 'unnamed' }, why: said(`${s} — refused for ${model || fam}, no limit named: kept off ${journalWordOf(key)} for ${fam} until the record's reset${notes}`) });
   // the member's OWN reading names the family's cap spent while its plan week is clearly alive ⇒ that cap, by evidence (no guess)
   const nowSec = Math.floor(Date.now() / 1000);
   const planLeft = bucketRemaining(cap.cache?.sevenDay, nowSec), capLeft = cap.own ? bucketRemaining(cap.own, nowSec) : null;
   const pct = (left) => (left == null ? 'unknown' : Math.round(100 - left) + '%');
   if (cap.own && planLeft != null && planLeft > 10 && capLeft != null && capLeft <= 1) return { verdict: { kind: 'scoped', name: cap.name }, why: said(`the plan week reads ${pct(planLeft)} used while this session's ${cap.name} cap reads ${pct(capLeft)}`) };
   if (week != null) return (cap.name ? guess : unnamed)(`${weekWords} — not the plan week`);   // stated under full: never the plan week, whatever the banner says
-  if (!cap.name) return plan(`${fam} has no cap of its own on ${nameOf(key)} — the plan week, by elimination`);
+  if (!cap.name) return plan(`${fam} has no cap of its own on ${journalWordOf(key)} — the plan week, by elimination`);
   const second = otherFamilyRefusal(key, fam);
-  if (second) return plan(`a second unscoped refusal on ${nameOf(key)} inside its week, of another family (${second.family} at ${OF.when(second.at)}) — the plan week`);
+  if (second) return plan(`a second unscoped refusal on ${journalWordOf(key)} inside its week, of another family (${second.family} at ${OF.when(second.at)}) — the plan week`);
   return (cap.name ? guess : unnamed)('the vendor did not scope it');
 }
 /** THE BANNER's OWN MARK (r8302 / r8321 (1)(2)): «weekly usage limit» names no model, so its mark is what the one decision gave this
@@ -3840,8 +3845,8 @@ function noteGuessedCapRead({ key, lanes } = {}) {
     const read = (lane) => lanes.find((x) => x && x.lane === lane && !x.refused && x.usedPct != null && Number(x.at) > g.at);
     const week = read('plan:7d'), cap = read(g.lane);
     const what = g.guess === 'unnamed' ? `the mark keeping it off for ${g.family} (refused, no limit named)` : `the ${g.cap} cap guessed from an unscoped refusal`;   // r8321 (5): an unnamed mark is never called a cap
-    if (week && dead(week)) console.log(`[wall] ${nameOf(g.key)}: ${what} — a reading shows the plan week used up (${Math.round(week.usedPct)}%): the plan week is booked by it`);
-    else if (cap && !dead(cap)) console.log(`[wall] ${nameOf(g.key)}: ${what} — a reading shows it is not spent (${Math.round(cap.usedPct)}% used)`);
+    if (week && dead(week)) console.log(`[wall] ${journalWordOf(g.key)}: ${what} — a reading shows the plan week used up (${Math.round(week.usedPct)}%): the plan week is booked by it`);
+    else if (cap && !dead(cap)) console.log(`[wall] ${journalWordOf(g.key)}: ${what} — a reading shows it is not spent (${Math.round(cap.usedPct)}% used)`);
     else continue;
     _guessedCaps.delete(gk);
   }
@@ -4251,15 +4256,15 @@ function wallRecordTarget(session, key, ev) {
     // A five-hour disagreement that nothing corroborates is not a verdict, but
     // it IS the shape the incident wore — say it once so a later reader of the
     // journal can find it, and never silently.
-    if (d.disagrees) console.log(`[wall] ${session._webuiId}: ${BUCKET_LABEL[ev.kind] || ev.kind} rejection disagrees with ${nameOf(key)}'s own window — writing it there anyway (${d.reason})`);
+    if (d.disagrees) console.log(`[wall] ${session._webuiId}: ${BUCKET_LABEL[ev.kind] || ev.kind} rejection disagrees with ${journalWordOf(key)}'s own window — writing it there anyway (${d.reason})`);
     return key;
   }
-  const label = ev.kind === 'scoped' ? b.scopedName : BUCKET_LABEL[ev.kind] || ev.kind;
+  const bucketWord = ev.kind === 'scoped' ? b.scopedName : BUCKET_LABEL[ev.kind] || ev.kind;
   if (d.action === 'refile') {
     const to = (accounts.poolMembers(poolId) || []).find((m) => m.id === d.key);
     if (!to) { archiveWall(session, { id: key }, b, d, `${d.reason}; the ledger's member is no longer in this pool`, 'rejection'); return null; }
-    console.log(`[wall] ${session._webuiId}: ${label} rejection states ${nameOf(d.key)}'s window, not ${nameOf(key)}'s — filed there instead (the link moved mid-turn)`);
-    global.__vsEvent?.('wall-record-refiled', `${key}→${d.key}:${label}`);
+    console.log(`[wall] ${session._webuiId}: ${bucketWord} rejection states ${journalWordOf(d.key)}'s window, not ${journalWordOf(key)}'s — filed there instead (the link moved mid-turn)`);
+    global.__vsEvent?.('wall-record-refiled', `${key}→${d.key}:${bucketWord}`);
     // ONE WALL REACHES US THROUGH UP TO THREE PRODUCERS, and only this one
     // carries a window. The assistant banner and the task_notification banner
     // describe the SAME rejection but state no time at all (`parseLimitBanner`
@@ -4287,15 +4292,15 @@ function wallRecordTarget(session, key, ev) {
 function wallTargetFor(session, poolId, b, pinned) {
   const d = wallAttributionFor(session, poolId, b, pinned.id);
   if (d.action === 'write') return { member: pinned, why: null };
-  const label = b.kind === 'scoped' ? b.scopedName : BUCKET_LABEL[b.kind] || b.kind;
+  const bucketWord = b.kind === 'scoped' ? b.scopedName : BUCKET_LABEL[b.kind] || b.kind;
   if (d.action === 'refile') {
     const to = (accounts.poolMembers(poolId) || []).find((m) => m.id === d.key);
     // The ledger may name a member this pool no longer holds (it was removed
     // between the rejection and now). We can prove the pin is wrong but have
     // nowhere sound to put it, so we do the smaller thing.
     if (!to) return archiveWall(session, pinned, b, d, `${d.reason}; the ledger's member is no longer in this pool`);
-    console.log(`[wall] ${session._webuiId}: ${label} wall states ${nameOf(d.key)}'s window, not ${nameOf(pinned.id)}'s — re-filed (the link moved mid-turn)`);
-    global.__vsEvent?.('wall-refiled', `${pinned.id}→${d.key}:${label}`);
+    console.log(`[wall] ${session._webuiId}: ${bucketWord} wall states ${journalWordOf(d.key)}'s window, not ${journalWordOf(pinned.id)}'s — re-filed (the link moved mid-turn)`);
+    global.__vsEvent?.('wall-refiled', `${pinned.id}→${d.key}:${bucketWord}`);
     return { member: to, why: 'ledger+window' };
   }
   if (d.held) return heldLedgerWall(session, b, d);   // B-f276: the turn-end half, the same: no account named
@@ -4311,19 +4316,23 @@ function wallTargetFor(session, poolId, b, pinned) {
 /** B-f276 slot-ledger-gap: a rejection while the slot ledger is HELD — marked on no account, its line names the ledger and no account
  *  (主开发 r4993 (e)); nothing is filed in the reading archive under an account's key */
 function heldLedgerWall(session, b, d) {
-  const label = b.kind === 'scoped' ? b.scopedName : BUCKET_LABEL[b.kind] || b.kind;
-  console.log(`[wall] ${session._webuiId}: a ${label} rejection is marked on no account — ${d.reason}`);
+  const bucketWord = b.kind === 'scoped' ? b.scopedName : BUCKET_LABEL[b.kind] || b.kind;
+  console.log(`[wall] ${session._webuiId}: a ${bucketWord} rejection is marked on no account — ${d.reason}`);
   return { member: null, why: d.reason };
 }
-function archiveWall(session, pinned, b, d, reason, moment = 'wall') {
-  const label = b.kind === 'scoped' ? b.scopedName : BUCKET_LABEL[b.kind] || b.kind;
-  console.log(`[wall] ${session._webuiId}: refusing to mark ${nameOf(pinned.id)} ${label} — ${reason}`);
-  global.__vsEvent?.('wall-archived', `${pinned.id}:${label}`);
+function archiveWall(session, pinned, b, d, said, moment = 'wall') {
+  // B-ae8c (主开发 r11972 (2)): a reason built with a name comes as { words, journal } — the archive keeps the words, the journal
+  // prints its twin (the same words, each member by journalWordOf); a plain reason (no name in it) serves both, as before
+  const reason = said && typeof said === 'object' ? said.words : said;
+  const journalWhy = said && typeof said === 'object' ? said.journal : said;
+  const bucketWord = b.kind === 'scoped' ? b.scopedName : BUCKET_LABEL[b.kind] || b.kind;
+  console.log(`[wall] ${session._webuiId}: refusing to mark ${journalWordOf(pinned.id)} ${bucketWord} — ${journalWhy}`);
+  global.__vsEvent?.('wall-archived', `${pinned.id}:${bucketWord}`);
   try {
     fs.mkdirSync(path.dirname(READING_ARCHIVE), { recursive: true });
     fs.appendFileSync(READING_ARCHIVE, JSON.stringify({
       at: Date.now(), store: 'usage-cache', key: pinned.id, sid: session._webuiId || '-',
-      what: moment + ':' + label, reason, matched: d.key || null,
+      what: moment + ':' + bucketWord, reason, matched: d.key || null,
       ownWindow: (() => { try { return establishedWindows()[pinned.id] || null; } catch { return null; } })(),
       entry: { kind: b.kind, scopedName: b.scopedName, resetsAtMs: b.resetsAtMs, atMs: b.atMs },
     }) + '\n');
@@ -4380,7 +4389,7 @@ function demoteWalledAccount(session, sigs0) {
   }
   if (onPin.length && !onPin.includes('write')) {
     if (onPin.every((a) => a === 'archive')) {
-      console.log(`[wall] ${session._webuiId}: ${member.name} did not refuse this turn — every signal of it was refuted by its own window; no demotion, not excluded`);
+      console.log(`[wall] ${session._webuiId}: ${member.id} did not refuse this turn — every signal of it was refuted by its own window; no demotion, not excluded`);
       global.__vsEvent?.('wall-refuted', member.id);
       return { demoted: false, reason: 'refuted', key: member.id, walls };
     }
@@ -4390,7 +4399,7 @@ function demoteWalledAccount(session, sigs0) {
   }
   if (!slotMatch && walls < 2) {
     const held = (slot.id && ids.has(slot.id)) ? `this session's slot, but unvalidated: ${slot.slotReason || 'unknown'}` : "not this session's credential slot";
-    console.log(`[wall] ${session._webuiId}: single wall on ${member.name} (${held}) — holding the demotion`);
+    console.log(`[wall] ${session._webuiId}: single wall on ${member.id} (${held}) — holding the demotion`);
     global.__vsEvent?.('wall-demote-held', `${member.id}:${walls}`);
     return { demoted: false, reason: 'unverified', key: member.id, walls };
   }
@@ -4434,7 +4443,7 @@ function demoteWalledAccount(session, sigs0) {
     const ev = { kind: b.kind, scopedName: b.scopedName, status: 'rejected', utilization: null, resetsAt: b.resetsAtMs > now ? Math.floor(b.resetsAtMs / 1000) : null, overage: {}, ...(b.guessed ? { guessed: true } : {}), ...(b.capGuess ? { guess: b.capGuess } : {}) };
     const wo = wallWriteOpen(session, dest.id);   // r8421 (i)
     const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: dest.id, identityIds: usageIdentityAccountIds(dest.id), ownIds: rowOwnAccountIds(dest.id), ev, now, source: 'wall' });
-    if (!r.ok) { console.warn(`[wall] demotion write failed for ${dest.name}: ${r.error || 'unknown'}`); continue; }
+    if (!r.ok) { console.warn(`[wall] demotion write failed for ${dest.id}: ${r.error || 'unknown'}`); continue; }
     noteWallWrite(session, dest.id, now, wo);   // r8387 (a): the demotion's mark is this wall's own
     // THE DEMOTION FOLLOWS THE WRITE. The incident's money half was this: the
     // pinned member was held out of the pool for three hours on somebody
@@ -4444,7 +4453,7 @@ function demoteWalledAccount(session, sigs0) {
     // a GUESSED 5h wall on a «no 5h» member names no window it cannot know (lane no-5h-window r3): no label at all —
     // `unknownWindow` says so, and the card's sentence words it (r4: the raw English token reached the zh card)
     const unknownWindow = !!(b.kind !== 'scoped' && b.guessed && b.kind === 'fiveHour' && quotaModel.fiveHourAbsent(readRawUsageCache(dest.id)));
-    const label = b.kind === 'scoped' ? b.scopedName : unknownWindow ? null : BUCKET_LABEL[b.kind] || b.kind;
+    const bucketWord = b.kind === 'scoped' ? b.scopedName : unknownWindow ? null : BUCKET_LABEL[b.kind] || b.kind;
     let until = 0;
     try {
       const c = usageWrite.readCacheJson(path.join(USAGE_CACHE_DIR, String(dest.id).replace(/[^\w.-]/g, '_') + '.json'), { via: RR });
@@ -4452,9 +4461,9 @@ function demoteWalledAccount(session, sigs0) {
       until = (Number(bk?.resetsAt) || 0) * 1000;
     } catch { }
     const why = b.why || (slotMatch ? 'credential slot' : walls + '-walls');
-    console.log(`[wall] demoted ${dest.name} ${label || 'window unknown'} until ${until ? new Date(until).toISOString() : 'unknown'} (${walls} walls / ${why})`);
-    global.__vsEvent?.('wall-demote', `${dest.id}:${label || 'window-unknown'}:${why}`);
-    done.push({ label, until, ...(unknownWindow ? { unknownWindow: true } : {}), ...(b.capGuess ? { guess: b.capGuess } : {}) });   // r8321 (3): the armed line says a guess
+    console.log(`[wall] demoted ${dest.id} ${bucketWord || 'window unknown'} until ${until ? new Date(until).toISOString() : 'unknown'} (${walls} walls / ${why})`);
+    global.__vsEvent?.('wall-demote', `${dest.id}:${bucketWord || 'window-unknown'}:${why}`);
+    done.push({ label: bucketWord, until, ...(unknownWindow ? { unknownWindow: true } : {}), ...(b.capGuess ? { guess: b.capGuess } : {}) });   // r8321 (3): the armed line says a guess
   }
   // (the write's fresh fetchedAt busts the estimator memo by itself — estimateFor re-anchors on a newer rawCache)
   return { demoted: done.length > 0, reason: done.length ? 'demoted' : 'no-bucket', key: member.id, walls, slotMatch, buckets: done };
@@ -4528,7 +4537,7 @@ function onWalledTurn(session, sigs, said = null) {
       return;
     }
     const v = quotaVerdictFor(scope, { model, session });
-    console.log(`[wall] ${id}: walled turn (scope ${scope}${demoted?.demoted ? `, demoted ${demoted.key}` : ''}) → ${v.usable === true ? 'usable via ' + (v.via || '?') : v.usable === false ? 'blocked until ' + (v.blockedUntil ? new Date(v.blockedUntil).toISOString() : 'unknown') : 'no data'}`);
+    console.log(`[wall] ${id}: walled turn (scope ${scope}${demoted?.demoted ? `, demoted ${demoted.key}` : ''}) → ${v.usable === true ? 'usable via ' + journalWordOf(v.viaId) : v.usable === false ? 'blocked until ' + (v.blockedUntil ? new Date(v.blockedUntil).toISOString() : 'unknown') : 'no data'}`);
     // WHICH WALL this arm is about (2026-09-08), for the fresh-window edge: the
     // LANE the signals named (a codex login reports several — the sibling lane
     // read 0 % through the whole 32 h stall) and the BUCKET with the FURTHEST
@@ -4554,7 +4563,7 @@ function onWalledTurn(session, sigs, said = null) {
       // `demoted.key`, which is unreachable for an unrelated reason).
       const veto = nearArmVeto(v.viaId, sessionWalledMembers(id));
       if (veto) {
-        console.warn(`[wall] ${id}: INVARIANT VIOLATED — ${veto} (${nameOf(v.viaId)}) — not re-firing`);
+        console.warn(`[wall] ${id}: INVARIANT VIOLATED — ${veto} (${journalWordOf(v.viaId)}) — not re-firing`);
         global.__vsEvent?.('wall-usable-is-rejector', String(v.viaId));
       } else {
         ar.armIfEnabled(id, session, Date.now() + 45000, `switched to a usable account (${v.via || '?'})`, armWall);
@@ -4856,7 +4865,7 @@ function pressTerminalMove(key, { expectTo = null, expectPays } = {}, now = Date
   let out = null;
   try { out = sendColdRestart(p.poolId, [t], now); } catch (e) { return { ...p, ok: false, code: 'failed', status: 500, error: e.message }; }
   if (out && out.page.length === 1 && typeof msg === 'string') {
-    console.log(`[pool] ${sid}: a person pressed Move now on its terminal notice — its restart onto ${p.toName || p.to} goes to the pressing page (one ${TERMINAL_PRESS_ROW})`);
+    console.log(`[pool] ${sid}: a person pressed Move now on its terminal notice — its restart onto ${p.to} goes to the pressing page (one ${TERMINAL_PRESS_ROW})`);
     return { ...p, ok: true, restart: JSON.parse(msg) };
   }
   const at = Number(s._heldRestartAskedAt) || 0, w = (out && out.waits[0]) || { why: 'in-flight', until: at ? at + HELD_RESTART_GAP_MS : 0 };   // r9776 (6): its time, when known
@@ -5190,7 +5199,7 @@ function ladderOf(target) {
     L.nextAt = Date.now() + wait;
     L.timer = setTimeout(() => { ladderRung(t).catch((e) => console.warn('[wall] probe failed:', e && e.message)); }, wait); if (L.timer.unref) L.timer.unref();
   }
-  console.log(`[wall] ${nameOf(t)}: its ladder resumed after a restart — ${L.gaveUp ? 'given up (no read until a filed reading changes the verdict)' : `rung ${L.rung}, its read in ${Math.round((L.nextAt - Date.now()) / 60000)} min`}`);
+  console.log(`[wall] ${journalWordOf(t)}: its ladder resumed after a restart — ${L.gaveUp ? 'given up (no read until a filed reading changes the verdict)' : `rung ${L.rung}, its read in ${Math.round((L.nextAt - Date.now()) / 60000)} min`}`);
   return L;
 }
 function scheduleWallProbe(session, scope, model, attempt, { once = false } = {}) {   // `once`: kept for its callers — every join is once now
@@ -5304,7 +5313,7 @@ function ladderHearsFiled({ key } = {}) {
       else if (v.blockedUntil > Date.now()) { ar?.armIfEnabled?.(id, x.session, v.blockedUntil, v.reason, { cause: withChecking(armCauseFor(v, null, null, 0), x.session) }); L.ids.delete(id); changed = true; }
     } catch { }
   }
-  if (changed || !L.ids.size) { _ladders.delete(String(key)); ladderSaved(String(key)); if (changed) console.log(`[wall] ${nameOf(String(key))}: a filed reading changed the verdict after the probes gave up — the account's waits are judged again`); }
+  if (changed || !L.ids.size) { _ladders.delete(String(key)); ladderSaved(String(key)); if (changed) console.log(`[wall] ${journalWordOf(String(key))}: a filed reading changed the verdict after the probes gave up — the account's waits are judged again`); }
 }
 usageWrite.onLanesRead(ladderHearsFiled);   // a SET of listeners (onReading holds ONE: the proof's)
 /** r5806 (law A): A HOLD IS A DECISION WITH A TIME — a gate that refuses a due arm and knows no reset joins the account's ladder (never
@@ -5368,7 +5377,7 @@ function preFireProbe(target, session, { personAsked = false, tick = null } = {}
   // continue nobody typed; a refused one states its reset and is armed to it (onWalledTurn), nothing spent
   // r6072 (1): NEVER MORE READS THAN THE BASE — the skip only where the wall's own window alone holds the verdict (the cached one says
   // usable: its stated reset is behind it); a far block of another window, or unusable with no time, keeps the base's one read
-  if (!personAsked && cannotBillSinceWall(target, session) && quotaVerdictFor(target, { model: sessionModelFor(session), session }).usable === true) { console.log(`[auto-resume] ${session && session._webuiId}: no usage read before this continue — ${nameOf(target)} cannot be charged (its own record says so since the wall); the continue is the test`); return Promise.resolve(); }
+  if (!personAsked && cannotBillSinceWall(target, session) && quotaVerdictFor(target, { model: sessionModelFor(session), session }).usable === true) { console.log(`[auto-resume] ${session && session._webuiId}: no usage read before this continue — ${journalWordOf(target)} cannot be charged (its own record says so since the wall); the continue is the test`); return Promise.resolve(); }
   const door = personAsked ? { ok: true } : unpressedReadDoor(target, { road: 'gate', id: session && session._webuiId, session, tick });   // r5806 law C: the on-disk floor of a read nobody pressed — refused ⇒ the gate decides on the filed reading
   if (!door.ok) { if (door.why === 'tick-bound' && session) session._gateDeferred = { why: 'tick-bound', tick }; return Promise.resolve(); }   // r6130: a stamp the tick's bound refused ⇒ no read, and the gate asks again next tick (r6279 (3): with the tick it was handed)
   const rec = { at: Date.now(), pending: true, done: null };
@@ -5878,7 +5887,7 @@ async function claimGate(id, session, { scope, model, member }) {
   if (payAgain) { console.log(`[auto-resume] ${id}: the press's test is not sent — ${payAgain.why}, read again at its gate (a test could be paid for instead of showing a reset)`); return false; }
   const at = Date.now();
   const v = withClaimDoor(member, () => quotaVerdictFor(scope, { model, session, now: at, only: member }));
-  if (!v || v.usable !== true) { console.log(`[auto-resume] ${id}: the press's test is not sent — the marked account cannot serve on its reading with the mark laid on (${String((v && v.reason) || 'unknown').slice(0, 200)})`); return false; }
+  if (!v || v.usable !== true) { console.log(`[auto-resume] ${id}: the press's test is not sent — the marked account cannot serve on its reading with the mark laid on (${String((v && (v.reasonJournal || v.reason)) || 'unknown').slice(0, 200)})`); return false; }
   return true;
 }
 /** B-9a24 U1 (主开发 r4778 §1.2 and §1.4, r5330 (4)): THE PRESS's ONE TEST — the claim route's one call, inside the press's own request.
@@ -5978,7 +5987,7 @@ function markTryRefused(sid, session, mp, demoted, sigs, said) {
     _markProofs.delete(sid);   // r8829 (4): it went — the mark's one proof stays spent (no wall or start sends a second by itself); a person's press tries again
     try { resetClaimsStore().clearTry(mp.member, sid); } catch { }   // r8830: its one record cleared; its parts spent since the sending (A)
     markTryRow(mp.member, { kind: 'refused-other', limit: lane, words, title: mp.title || null });
-    console.log(`[pool] ${sid}: the reset mark's try on ${mp.member} met ${lane ? quotaModel.laneText(lane) : 'a limit the mark did not name'} — the mark was not tried on it and is not spent`);
+    console.log(`[pool] ${sid}: the reset mark's try on ${journalWordOf(on)} met ${lane ? quotaModel.laneText(lane) : 'a limit the mark did not say'} — the mark was not tried on it and is not spent`);
     return;
   }
   _markProofs.delete(sid);
@@ -6076,7 +6085,7 @@ function claimPressTest(key, lanes, { pressed = null } = {}) {
     return { code: 'not-sent', why, title };
   }
   markTryRow(key, { kind: 'trying', title });
-  console.log(`[reset-claim] a person's mark: ${sid} ("${title}"), the longest waiting of its pool, continues on it now as the mark's one try — one turn tells`);
+  console.log(`[reset-claim] a person's mark: ${sid}, the longest waiting of its pool, continues on it now as the mark's one try — one turn tells`);
   return { code: 'moved', title, pool, ...(pay ? { payingUnknown: true } : {}) };
 }
 // the batch's own reasons for not taking the try's one id → the row's «not tried» reason (src/lib/account-wall-words.js MARK_TRY_NOT_RUN)
@@ -6318,7 +6327,7 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
     if (v.usable === false || (v.held && v.usable !== true)) {
       if (personAsked && pooled && markProofPlace(id, session, null, at, { attended: true })) { const mpA = _markProofs.get(id); return !!mpA && markProofGate(id, session, mpA, at) && await markProofSpentFirst(id, mpA); }   // 主开发 r8865 (5): a person's Continue is the wall's proof, placed now
       // HELD AND SAID (acceptance r3): no member can serve on the reading after the probe — the journal names the wall
-      if (pooled) console.log(`[auto-resume] ${id}: continue held at the fire — no member of ${a.name || scope} can serve on the reading after the probe (${String(v.reason || '').slice(0, 400)})`);
+      if (pooled) console.log(`[auto-resume] ${id}: continue held at the fire — no member of ${scope} can serve on the reading after the probe (${String(v.reasonJournal || v.reason || '').slice(0, 400)})`);
       if (v.blockedUntil > Date.now()) getAutoResume()?.armIfEnabled?.(id, session, v.blockedUntil, 're-armed at fire: ' + v.reason, { cause: withChecking(armCauseFor(v, null, null, 0), session) });
       else holdToLadder(id, session, scope, model, v.reason, withChecking(armCauseFor(v, null, null, 0), session));   // r5806 law A: never re-gated at the next tick
       return false;
@@ -6336,7 +6345,7 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
     if (lv) {
       const on = sessionBillingMember(session, scope).id;
       const timed = lv.blockedUntil > Date.now();
-      console.log(`[auto-resume] ${id}: continue held at the fire — ${nameOf(on)}, the member its link names, cannot serve (${String(lv.reason || '').slice(0, 300)}); the pool's verdict names ${v.via || '?'}, and the link did not move there — ${timed ? 're-armed for ' + new Date(lv.blockedUntil).toISOString() : 'the wall probe re-asks'}`);
+      console.log(`[auto-resume] ${id}: continue held at the fire — ${journalWordOf(on)}, the member its link names, cannot serve (${String(lv.reasonJournal || lv.reason || '').slice(0, 300)}); the pool's verdict names ${journalWordOf(v.viaId)}, and the link did not move there — ${timed ? 're-armed for ' + new Date(lv.blockedUntil).toISOString() : 'the wall probe re-asks'}`);
       if (timed) getAutoResume()?.armIfEnabled?.(id, session, lv.blockedUntil, 're-armed at fire: ' + lv.reason, { cause: armCauseFor(lv, null, null, 0) });
       else holdToLadder(id, session, scope, model, lv.reason, withChecking(armCauseFor(lv, null, null, 0), session));   // r5806 law A: the link's hold, a time too
       return false;
@@ -6433,7 +6442,7 @@ function heldFiveHourOf(session, key, ev, now = Date.now(), slot = null) {
     const sayKey = `${key}|${claim.sid}|${claim.resetsAt}`;
     if (!_heldFiveHourSaid.has(sayKey)) {
       _heldFiveHourSaid.add(sayKey); if (_heldFiveHourSaid.size > 512) _heldFiveHourSaid.delete(_heldFiveHourSaid.values().next().value);
-      console.log(`[usage] five-hour: a five-hour window stated on ${nameOf(key)} by conversation ${claim.sid || '-'}, ${off ? 'which had moved to ' + (claim.from ? nameOf(claim.from) : 'another member') + ' before that window began' : v.why === 'carried' ? 'which first stated that window on ' + nameOf(v.from) : v.why === 'near' ? 'which first stated a window within one snap of it on ' + nameOf(v.from) : v.why === 'unread' ? 'whose move the slot ledger cannot show (held)' : 'which came from ' + (mv && mv.from ? nameOf(mv.from) : 'another member') + ' and whose earlier statements this hub did not see'} — not ${nameOf(key)}'s own: kept apart, not counted`);
+      console.log(`[usage] five-hour: a five-hour window stated on ${journalWordOf(key)} by conversation ${claim.sid || '-'}, ${off ? 'which had moved to ' + (claim.from ? journalWordOf(claim.from) : 'another member') + ' before that window began' : v.why === 'carried' ? 'which first stated that window on ' + journalWordOf(v.from) : v.why === 'near' ? 'which first stated a window within one snap of it on ' + journalWordOf(v.from) : v.why === 'unread' ? 'whose move the slot ledger cannot show (held)' : 'which came from ' + (mv && mv.from ? journalWordOf(mv.from) : 'another member') + ' and whose earlier statements this hub did not see'} — not ${journalWordOf(key)}'s own: kept apart, not counted`);
       global.__vsEvent?.('usage-five-hour-held', `${key}`);
     }
     const windows = ev.windows ? { ...ev.windows, fiveHour: null } : ev.windows;
@@ -6567,7 +6576,7 @@ function recordRateLimitEventNow(session, msg) {
       if (writeKey && writeKey === key && pooledConversation(session)) {
         const rv = rejectionWindowVerdict(session, key, readingLag.windowOf(ev.windows ? lanesSnapshot(ev, { named: true }) : ev));
         if (rv.other) {
-          console.log(`[wall] ${session._webuiId}: ${BUCKET_LABEL[ev.kind] || ev.kind} rejection's own window names ${nameOf(rv.other)}'s week, not ${nameOf(key)}'s — booked there (${rv.why})`);
+          console.log(`[wall] ${session._webuiId}: ${BUCKET_LABEL[ev.kind] || ev.kind} rejection's own window names ${journalWordOf(rv.other)}'s week, not ${journalWordOf(key)}'s — booked there (${rv.why})`);
           global.__vsEvent?.('wall-record-window', `${key}→${rv.other}`);
           try { session._turnWallRefile = { from: key, to: rv.other, at: Date.now() }; } catch { }
           writeKey = rv.other; key = rv.other;
@@ -6609,7 +6618,7 @@ function recordRateLimitEventNow(session, msg) {
     // archived whole. The placeholder names no model: unjudged
     if (ev.status !== 'rejected' && (ev.modelCap || (ev.windows && ev.windows.modelCap)) && ev.modelCapName && !turnAskedFamily(session, writeKey, ev.modelCapName)) {
       const fam = ev.modelCapName;
-      console.log(`[usage] rate-limit-event: a ${fam} model cap on a turn in which this hub saw no ${fam} request to ${nameOf(writeKey)} — the lane archived, whatever else the record states written`);
+      console.log(`[usage] rate-limit-event: a ${fam} model cap on a turn in which this hub saw no ${fam} request to ${journalWordOf(writeKey)} — the lane archived, whatever else the record states written`);
       global.__vsEvent?.('usage-reading-cap-unasked', `${writeKey}:${fam}`);
       appendReadingArchive({ key: writeKey, sid: session?._webuiId || '-', what: 'rate-limit-event:model-cap', reason: `a ${fam} model cap on a turn in which this hub saw no ${fam} request to ${nameOf(writeKey)}`, matched: [], ownWindow: null, entry: { cap: ev.modelCap ? { utilization: ev.utilization, resetsAt: ev.resetsAt } : ev.windows.modelCap, asked: (session._turnAsks && session._turnAsks[writeKey]) || [], slot } });
       ev = { ...ev, ...(ev.modelCap ? { repWithheld: true } : {}), windows: { ...ev.windows, modelCap: null }, modelCapLane: null, modelCapName: null, modelCapDisplay: null };
@@ -6646,7 +6655,7 @@ function recordRateLimitEventNow(session, msg) {
     // decided, so the journal can be read back against the pool's next move.
     if (ev.modelCap && ev.status === 'rejected') {
       const lane = ev.modelCapLane || {};
-      console.log(`[wall] ${session._webuiId}: model-cap rejection on ${nameOf(writeKey)} → ${lane.named ? 'the ' + lane.name + ' model cap' : 'the un-named model cap (placeholder): ' + UNSCOPED_CANNOT.overage} (${lane.why || 'no rule spoke'})`);
+      console.log(`[wall] ${session._webuiId}: model-cap rejection on ${journalWordOf(writeKey)} → ${lane.named ? 'the ' + lane.name + ' model cap' : 'the un-named model cap (placeholder): ' + UNSCOPED_CANNOT.overage} (${lane.why || 'no rule spoke'})`);
       global.__vsEvent?.('rate-limit-lane', `${writeKey}:scoped:${ev.modelCapName || 'cap'}`);
     }
     global.__vsEvent?.('rate-limit-event', `${writeKey}:${ev.kind}:${ev.status}${r.wroteReading ? ':reading' : ''}`);
@@ -6957,7 +6966,7 @@ function settleTornTries(a, why, asideAs, asideOk) {
   _resetCreditTriesUnseen = true;   // the bytes moved aside: the next write creates the file
   liftResetCreditTriesHold('did not parse — set aside');
   if (_resetCreditTries.size) persistResetCreditTries();   // r2973 must 2: this life's attempts on disk at once (the write creates the file)
-  console.warn(`[reset-credit] data/reset-credit-tries.json is unreadable (${why}) — set aside as ${path.basename(asideAs)}; every reset-credit request open before this start is UNKNOWN now (a press on a codex account should refresh it first)`);
+  console.warn(`[reset-credit] data/reset-credit-tries.json is unreadable (${why}) — set aside beside it, marked ${asideAs.slice(RESET_CREDIT_TRIES_FILE.length)}; every reset-credit request open before this start is UNKNOWN now (a press on a codex account should refresh it first)`);
   _resetCreditTriesLost = { file: RESET_CREDIT_TRIES_FILE, asideAs, at: Date.now(), why, filed: false };
   fileResetCreditTriesLost();
   return 0;
@@ -7003,7 +7012,7 @@ function applyResetCreditTriesRead(read, { aside = 'sync' } = {}) {
       t.sentGuessed = !(Number(t.sentAt) > 0);
       t.sentAt = Number(t.sentAt) || Number(t.at); t.outcome = 'unknown'; t.outcomeAt = Date.now(); t.settled = null;
       t.revivedAt = Date.now(); // verify r9 ② (reproduced): the boot's GUESS, marked — a reads-first wrapper's own later word for this key (its read pushed, its `skipped`) overturns it (verify r10: only while the SEND is guessed too — `sentGuessed`)
-      console.log(`[reset-credit] ${t.sid || 'helper'}: the reset-credit request on ${nameOf(t.key)} was open when the server last stopped — it may have gone out: unsettled until a reading of the account settles it`);
+      console.log(`[reset-credit] ${t.sid || 'helper'}: the reset-credit request on ${journalWordOf(t.key)} was open when the server last stopped — it may have gone out: unsettled until a reading of the account settles it`);
       // verify r2 (reproduced, D6 never under-count): the live path charges an unknown consume (onResetCreditUnknown);
       // the restart's one was revived unknown and NEVER charged — its spend hold died with the process, so the ledger
       // showed nothing spent. Charged here, by the identity the record carries; the file is re-written below so a
@@ -7160,7 +7169,7 @@ function holdForResetReading(key, sid, now = Date.now()) {
   try { clearTimeout(prev && prev.timer); } catch { }
   const p = { at: now, sid, until: now + RESET_HOLD_MAX_MS, timer: null, probes: 0 };
   _resetCreditPending.set(key, p);
-  console.log(`[reset-credit] ${sid}: ${nameOf(key)}'s limit was reset — pool decisions about it wait for its post-reset reading (asking its app-server now; the pool keeps it meanwhile)`);
+  console.log(`[reset-credit] ${sid}: ${journalWordOf(key)}'s limit was reset — pool decisions about it wait for its post-reset reading (asking its app-server now; the pool keeps it meanwhile)`);
   probeDuringResetHold(key, p);
   armResetHoldTimer(key, p, RESET_PENDING_MS);
 }
@@ -7181,7 +7190,7 @@ function onResetHoldTimer(key, p) {
   if (_resetCreditPending.get(key) !== p) return; // released (or replaced) meanwhile
   const now = Date.now();
   if (now >= p.until) { releaseResetHold(key, `no post-reset reading within ${RESET_HOLD_MAX_MS / 60e3} min — the next evaluation decides on the cache as it stands`, { force: false }); return; }
-  console.log(`[reset-credit] ${nameOf(key)}: no post-reset reading within ${RESET_PENDING_MS / 1000} s — asked its app-server again; the pool keeps it on the vendor's word (≤ ${Math.round((p.until - now) / 60e3)} min more)`);
+  console.log(`[reset-credit] ${journalWordOf(key)}: no post-reset reading within ${RESET_PENDING_MS / 1000} s — asked its app-server again; the pool keeps it on the vendor's word (≤ ${Math.round((p.until - now) / 60e3)} min more)`);
   probeDuringResetHold(key, p);
   armResetHoldTimer(key, p, p.until - now);
 }
@@ -7198,7 +7207,7 @@ function resetReadingEndsHold(identityKey, session, snap) {
   if ((Number(snap && snap.fetchedAt) || Date.now()) < p.at) return null;
   if (session && session._webuiId === p.sid) return e;
   try { if (quotaVerdict(snap, nowSecOf()).usable === true) return e; } catch { }
-  console.log(`[reset-credit] ${nameOf(identityKey)}: a reading from ${session ? session._webuiId : '?'} still shows the wall — not the post-reset reading; the hold stands`);
+  console.log(`[reset-credit] ${journalWordOf(identityKey)}: a reading from ${session ? session._webuiId : '?'} still shows the wall — not the post-reset reading; the hold stands`);
   return null;
 }
 /** Lift the hold. `force` (a post-reset READING landed) re-decides every auto
@@ -7210,7 +7219,7 @@ function releaseResetHold(key, why, { force = true } = {}) {
   if (!p) return false;
   try { clearTimeout(p.timer); } catch { }
   _resetCreditPending.delete(key);
-  console.log(`[reset-credit] ${nameOf(key)}: pool decisions resume (${why})`);
+  console.log(`[reset-credit] ${journalWordOf(key)}: pool decisions resume (${why})`);
   if (!force) return true;
   try {
     for (const a of accounts.list().accounts || []) {
@@ -7259,7 +7268,7 @@ function sweepResetCreditAsks() {
     if (resetCreditCarriers(a.key).length || resetCreditHelperFor(a.key).ok) continue;
     _resetCreditAsks.delete(id);
     try { todos && todos.setStatus && todos.setStatus(id, 'dismissed', 'vibespace'); n++; } catch { }
-    console.log(`[reset-credit] dismissed the For-you question about ${nameOf(a.key)}'s reset credit — no running conversation holds that login any more (${a.sid} restarted onto another member or ended)`);
+    console.log(`[reset-credit] dismissed the For-you question about ${journalWordOf(a.key)}'s reset credit — no running conversation holds that login any more (${a.sid} restarted onto another member or ended)`);
   }
   return n;
 }
@@ -7769,7 +7778,7 @@ function noteResetCreditSent(t, now = Date.now(), { proof = 'record' } = {}) {
   // auto leader): a dead wrapper must not leave them waiting on nothing
   t.timer = setTimeout(() => {
     if (t.outcome) return;
-    console.log(`[reset-credit] ${t.sid || 'helper'}: no answer to the reset credit on ${nameOf(t.key)} within ${RESET_CREDIT_FLOOR_MS / 60e3} min — treating it as not landed`);
+    console.log(`[reset-credit] ${t.sid || 'helper'}: no answer to the reset credit on ${journalWordOf(t.key)} within ${RESET_CREDIT_FLOOR_MS / 60e3} min — treating it as not landed`);
     settleResetCreditTry(t, 'no-answer', { failed: true });
     const leader = t.sid ? activeSessions.get(t.sid) : null;
     if (leader && t.origin === 'auto') walkLadderAfterCredit(leader, { resetsAtSec: t.resetsAtSec, lane: t.lane, key: t.key });
@@ -7781,7 +7790,7 @@ function onResetCreditNotSent(t) {
   if (!t || t.outcome || t.sentAt) return;
   if (!t.reportsSent) return onResetCreditUnknown(t); // silence from a carrier that cannot say is not "not sent" (verify r1)
   try { if (t.hold && !t.charged) spendGuard.release({ hold: t.hold }); } catch { }
-  console.log(`[reset-credit] ${t.sid || 'helper'}: the reset-credit request on ${nameOf(t.key)} was never sent (no word from ${t.via === 'helper' ? 'the helper' : 'the conversation\'s codex wrapper'} within ${RESET_CREDIT_ACK_MS / 1000} s) — nothing spent, the ten-minute wait not started`);
+  console.log(`[reset-credit] ${t.sid || 'helper'}: the reset-credit request on ${journalWordOf(t.key)} was never sent (no word from ${t.via === 'helper' ? 'the helper' : 'the conversation\'s codex wrapper'} within ${RESET_CREDIT_ACK_MS / 1000} s) — nothing spent, the ten-minute wait not started`);
   settleResetCreditTry(t, 'not-sent', { failed: true });
   const leader = t.sid ? activeSessions.get(t.sid) : null;
   if (t.origin === 'user') {
@@ -7804,7 +7813,7 @@ function onResetCreditUnknown(t) {
     t.charged = true;
     try { spendGuard.note({ reason: 'codex-reset-credit', session: t.sid ? activeSessions.get(t.sid) || null : null, identity: t.identity, hold: t.hold }); } catch (e) { console.warn('[codex] spend accounting failed:', e.message); }
   }
-  console.log(`[reset-credit] ${t.sid || 'helper'}: no word about the reset-credit request on ${nameOf(t.key)} within ${RESET_CREDIT_ACK_MS / 1000} s from a wrapper that cannot report a send (it predates resetCreditKey) — the request MAY have gone out: charged, the ten-minute wait armed, and the account's next reading settles it`);
+  console.log(`[reset-credit] ${t.sid || 'helper'}: no word about the reset-credit request on ${journalWordOf(t.key)} within ${RESET_CREDIT_ACK_MS / 1000} s from a wrapper that cannot report a send (it predates resetCreditKey) — the request MAY have gone out: charged, the ten-minute wait armed, and the account's next reading settles it`);
   settleResetCreditTry(t, 'unknown', { failed: true });
   const leader = t.sid ? activeSessions.get(t.sid) : null;
   if (t.origin === 'user') {
@@ -7861,18 +7870,18 @@ function settleResetCreditByReading(key, snap) {
       // verify r3: an attempt unsettled BY THE CLOCK (no outcome yet — its timer has not run) is settled like an answer:
       // its timers cleared, its followers told, the outcome on disk; one stamped by a timer only changes its word
       if (!x.outcome) settleResetCreditTry(x, 'reset'); else { x.outcome = 'reset'; x.outcomeAt = Date.now(); }
-      console.log(`[reset-credit] ${x.sid || 'helper'}: the reset-credit request on ${nameOf(x.key)} sent ${new Date(sentAt).toISOString()} DID land — ${r.why}`);
+      console.log(`[reset-credit] ${x.sid || 'helper'}: the reset-credit request on ${journalWordOf(x.key)} sent ${new Date(sentAt).toISOString()} DID land — ${r.why}`);
       serverNotice(`codex-reset-settled-${x.sid || 'helper'}-${Date.now()}`, `Reset credit on ${nameOf(x.key)} — the request sent at ${OF.when(sentAt)} did land (${r.why}); the limit was reset then.`, { i18n: { key: i18nKey('Reset credit on {account} — the request sent at {time} did land ({why}); the limit was reset then.'), params: { account: nameOf(x.key), time: OF.when(sentAt), why: r.why } } });
       // the cards resolve at the READING's instant (as the answer path does): every card drawn before it offered this credit
       try { resolveResetCreditCards(x.key, { kind: 'used', at: x.settled.at, untilSec: win || null }); } catch { }
     } else if (r.how === 'untold') {
       // verify r2: the attempt knew no count and no window — nothing can ever say whether it landed; the block ends
       // and the person is told what the account holds NOW (the next press shows that count)
-      console.log(`[reset-credit] ${x.sid || 'helper'}: the reset-credit request on ${nameOf(x.key)} sent ${new Date(sentAt).toISOString()} cannot be judged — ${r.why}; the block ends`);
+      console.log(`[reset-credit] ${x.sid || 'helper'}: the reset-credit request on ${journalWordOf(x.key)} sent ${new Date(sentAt).toISOString()} cannot be judged — ${r.why}; the block ends`);
       // verify r6 (reproduced): the AUTO rung's attempt ending untold was journal-only — "a credit may have been spent and
       // nobody can say" is the owner's fact whoever pressed; said for every origin (once per attempt)
       serverNotice(`codex-reset-untold-${x.sid || 'helper'}-${Date.now()}`, `Reset credit on ${nameOf(x.key)} — the request sent at ${OF.when(sentAt)} cannot be judged (${r.why}); it may have been spent. A new press spends a credit on the count shown now.`, { i18n: { key: i18nKey('Reset credit on {account} — the request sent at {time} cannot be judged ({why}); it may have been spent. A new press spends a credit on the count shown now.'), params: { account: nameOf(x.key), time: OF.when(sentAt), why: r.why } } });
-    } else console.log(`[reset-credit] ${x.sid || 'helper'}: the reset-credit request on ${nameOf(x.key)} sent ${new Date(sentAt).toISOString()} is settled ${r.how} — ${r.why}; nothing holds the account any more`);
+    } else console.log(`[reset-credit] ${x.sid || 'helper'}: the reset-credit request on ${journalWordOf(x.key)} sent ${new Date(sentAt).toISOString()} is settled ${r.how} — ${r.why}; nothing holds the account any more`);
     out = r;
   }
   return out;
@@ -8047,7 +8056,7 @@ function consumeResetCreditFor(key, { preferSessionId = null, now = Date.now(), 
   // route just read the account for an unsettled prior (`afterRead`: one read per press, never two)
   const wr = writeResetCredit(session, { resetsAtSec: p.resetsAtSec || 0, lane: null, origin: 'user', now, key: p.key, readFirst: !afterRead });
   if (!wr.ok) return { ok: false, code: wr.code || 'spend_refused', error: wr.why ? `${wr.why}${wr.detail ? ': ' + wr.detail : ''}` : 'the spend authorizer failed', preview: p, ...(wr.appeared ? { appeared: true } : {}) };   // line 429's follow: the writer's own code (attempts_unread) passed through
-  console.log(`[reset-credit] ${session._webuiId}: a person asked for a reset credit on ${nameOf(p.key)} (credits=${p.creditsLeft ?? '?'}${wr.readFirst ? ', the wrapper reads the account first' : ''})`);
+  console.log(`[reset-credit] ${session._webuiId}: a person asked for a reset credit on ${journalWordOf(p.key)} (credits=${p.creditsLeft ?? '?'}${wr.readFirst ? ', the wrapper reads the account first' : ''})`);
   global.__vsEvent?.('codex-reset-credit-user', session._accountId || 'global');
   return { ok: true, sessionId: session._webuiId, via: 'session', preview: p };
 }
@@ -8079,7 +8088,7 @@ function writeResetCreditViaHelper(key, { resetsAtSec = 0, now = Date.now() } = 
   let av = null;
   try { av = spendGuard.authorize({ reason: 'codex-reset-credit', session: null, sessionId: null, sessionName: null, identity: { key, name: nameOf(key) || key } }); }
   catch (e) { console.warn('[codex] spend authorizer threw — not spending a reset credit:', e.message); return { ok: false, why: null }; }
-  if (av && av.ok === false) { console.log(`[codex] reset credit refused for the helper on ${nameOf(key)} (spend budget: ${av.why})`); return { ok: false, why: av.why || 'refused', detail: av.detail || null }; }
+  if (av && av.ok === false) { console.log(`[codex] reset credit refused for the helper on ${journalWordOf(key)} (spend budget: ${av.why})`); return { ok: false, why: av.why || 'refused', detail: av.detail || null }; }
   const idemKey = crypto.randomUUID();
   const t = openResetCreditTry({ key, sid: null, via: 'helper', origin: 'user', resetsAtSec, lane: null, now, idemKey, av, creditsAt: resetCreditsLeft(null, key), reportsSent: true, window: spentWindowOf(readRawUsageCache(key)) });
   // THE HOTFIX's follow (主开发 r2973 must 1): the attempt's save did not land — no helper is spawned, nothing is sent
@@ -8106,7 +8115,7 @@ function writeResetCreditViaHelper(key, { resetsAtSec = 0, now = Date.now() } = 
     // (src/reset-credit.js preConsumeVerdict — the conversation wrapper's read-first is judged by the same rows)
     return judgeReadFirst(t, resetCredit.preConsumeVerdict(t, { readOk: !!fresh, freshWindow: fresh && Number(t.resetsAtSec) > 0 ? readingWindowFor(fresh, t.window) : null, freshCount: fresh && fresh.resetCredits ? fresh.resetCredits.availableCount : null, ...clockOpts() }), {});
   } : null;
-  console.log(`[reset-credit] helper: a person asked for a reset credit on ${nameOf(key)} with no conversation to carry it — one codex app-server child (≤ ${codexResetHelper.HELPER_WALL_MS / 1000} s)`);
+  console.log(`[reset-credit] helper: a person asked for a reset credit on ${journalWordOf(key)} with no conversation to carry it — one codex app-server child (≤ ${codexResetHelper.HELPER_WALL_MS / 1000} s)`);
   Promise.resolve(codexResetHelper.consumeResetCreditViaAppServer({ idempotencyKey: idemKey, env, cwd: h.home, codexCmd: h.cmd, extraArgs: h.extraArgs, wallMs: (resetCreditHelper && Number(resetCreditHelper.wallMs)) || undefined, onSent: () => noteResetCreditSent(t), readFirst, pressedBy: t.origin === 'user' ? 'person' : 'auto' }))
     .then((r) => onResetCreditHelperDone(t, r), (e) => onResetCreditHelperDone(t, { sent: false, answered: false, error: String((e && e.message) || e) }))
     .catch((e) => console.warn('[reset-credit] helper answer failed:', e.message));
@@ -8119,7 +8128,7 @@ function judgeReadFirst(t, v, { readError = null } = {}) {
   if (!v || typeof v !== 'object') return false;
   if (v.go && v.why === 'read-failed') {
     t.readFailed = readError || 'the read before the consume failed';
-    console.log(`[reset-credit] ${t.sid || 'helper'}: the read before the consume on ${nameOf(t.key)} failed (${String(t.readFailed).slice(0, 120)}) — the consume goes out on the count the dialog showed (a failed read never blocks a person's press; ut-cdaa01aff0)`);
+    console.log(`[reset-credit] ${t.sid || 'helper'}: the read before the consume on ${journalWordOf(t.key)} failed (${String(t.readFailed).slice(0, 120)}) — the consume goes out on the count the dialog showed (a failed read never blocks a person's press; ut-cdaa01aff0)`);
     if (t.origin === 'user') serverNotice(`codex-reset-readfail-${t.sid || 'helper'}-${Date.now()}`, `Reset credit on ${nameOf(t.key)} — the account could not be read before the request (${String(t.readFailed).slice(0, 120)}); it was sent on the count the dialog showed.`, { i18n: { key: i18nKey('Reset credit on {account} — the account could not be read before the request ({error}); it was sent on the count the dialog showed.'), params: { account: nameOf(t.key), error: String(t.readFailed).slice(0, 120) } } });
     return true;
   }
@@ -8253,7 +8262,7 @@ function answerReadBeforePress(session, idemKey, snap, readError = null) {
     t.hold = null;
     settleResetCreditTry(t, 'skipped', { failed: true });
     const nt = resetCreditSkipNotice(t);
-    console.log(`[reset-credit] ${sid}: the read before the consume on ${nameOf(t.key)} says no (${t.skipWhy}) — nothing spent, the wrapper told not to consume`);
+    console.log(`[reset-credit] ${sid}: the read before the consume on ${journalWordOf(t.key)} says no (${t.skipWhy}) — nothing spent, the wrapper told not to consume`);
     if (t.origin === 'user') serverNotice(`codex-reset-skip-${sid}-${Date.now()}`, nt.text, { i18n: nt.i18n });
     if (session) session._resetCreditOrigin = null;
   }
@@ -8272,8 +8281,8 @@ function onResetCreditHelperDone(t, r) {
     t.hold = null;
     settleResetCreditTry(t, 'skipped', { failed: true });
     const n = resetCreditSkipNotice(t);
-    if (t.skipWhy === 'window-moved') console.log(`[reset-credit] helper: the read before the consume on ${nameOf(t.key)} shows the window at ${t.skipWindow}, not the ${t.resetsAtSec} this dialog showed — nothing spent (what you approve is what runs)`);
-    else console.log(`[reset-credit] helper: the read before the consume on ${nameOf(t.key)} says no (${t.skipWhy || 'could not tell'}) — nothing spent`);
+    if (t.skipWhy === 'window-moved') console.log(`[reset-credit] helper: the read before the consume on ${journalWordOf(t.key)} shows the window at ${t.skipWindow}, not the ${t.resetsAtSec} this dialog showed — nothing spent (what you approve is what runs)`);
+    else console.log(`[reset-credit] helper: the read before the consume on ${journalWordOf(t.key)} says no (${t.skipWhy || 'could not tell'}) — nothing spent`);
     serverNotice(`codex-reset-skip-helper-${Date.now()}`, n.text, { i18n: n.i18n });
     return;
   }
@@ -8287,7 +8296,7 @@ function onResetCreditHelperDone(t, r) {
       const w = writeCodexReading(sig && sig.snapshot, 'codex-reset-helper', { key: t.key });
       if (w && w.key) { t.postConsume = w.snap; settleResetCreditByReading(w.key, w.snap); const e = resetReadingEndsHold(w.key, null, w.snap); if (e) releaseResetHold(e[0], 'its post-reset reading landed'); } // verify r5: the helper's own post-consume read is the attempt's witness
     } catch (e) { console.warn('[reset-credit] helper reading not written:', e.message); }
-  } else if (res.readError) console.log(`[reset-credit] helper: the post-consume read on ${nameOf(t.key)} failed (${String(res.readError).slice(0, 120)})`);
+  } else if (res.readError) console.log(`[reset-credit] helper: the post-consume read on ${journalWordOf(t.key)} failed (${String(res.readError).slice(0, 120)})`);
   // `answered` rides the payload (verify r2): an app-server that exited after taking the consume said nothing — unanswered
   handleResetCreditResult(null, { type: 'reset_credit_result', outcome: res.outcome || null, result: res.result || null, error: res.outcome ? null : (res.error || null), idempotencyKey: t.idempotencyKey, attempts: res.sent ? 1 : 0, sent: !!res.sent, answered: !!res.answered, via: 'helper' });
 }
@@ -8330,7 +8339,7 @@ function resetCreditRung(session, { resetsAtSec = null, lane = null, key = null,
     // the switch rung already answered this wall. (A PERSON may still spend it
     // on that account through the button: consumeResetCreditFor.)
     if (ci.moved) {
-      if (speak) console.log(`[reset-credit] ${session._webuiId}: kept (pool-moved — this conversation still holds ${nameOf(key)}'s login, the pool moved to ${nameOf(ci.current)}; it restarts there) mode=${mode}`);
+      if (speak) console.log(`[reset-credit] ${session._webuiId}: kept (pool-moved — this conversation still holds ${journalWordOf(key)}'s login, the pool moved to ${journalWordOf(ci.current)}; it restarts there) mode=${mode}`);
       return 'skipped';
     }
     // …or NOBODY CAN SAY which login this process holds (r3: spawned before
@@ -8361,14 +8370,14 @@ function resetCreditRung(session, { resetsAtSec = null, lane = null, key = null,
     const t = resetCreditTryFor(key);
     if (resetCreditInFlight(t, now) && t.sid !== session._webuiId) {
       t.followers.set(session._webuiId, { resetsAtSec: R, lane: lane || null });
-      if (speak) console.log(`[reset-credit] ${session._webuiId}: following ${t.sid}'s reset credit in flight on ${nameOf(key)} (one credit per account wall) mode=${mode}`);
+      if (speak) console.log(`[reset-credit] ${session._webuiId}: following ${t.sid}'s reset credit in flight on ${journalWordOf(key)} (one credit per account wall) mode=${mode}`);
       return 'consumed';
     }
     // …or it LANDED moments ago and this record restates the wall it re-opened
     // (the same stated reset): the window is open — no switch, no wait. ONE
     // predicate with the task_failed branch's pre-write check (r5).
     if (restatedResetWallTry(key, R, now)) {
-      if (speak) console.log(`[reset-credit] ${session._webuiId}: this wall on ${nameOf(key)} was re-opened by a reset credit ${Math.round((now - t.outcomeAt) / 1000)}s ago — not switching`);
+      if (speak) console.log(`[reset-credit] ${session._webuiId}: this wall on ${journalWordOf(key)} was re-opened by a reset credit ${Math.round((now - t.outcomeAt) / 1000)}s ago — not switching`);
       return 'consumed';
     }
     const { periodSec, remainingPct } = trippedWindowFacts(snap, R);
@@ -8384,7 +8393,7 @@ function resetCreditRung(session, { resetsAtSec = null, lane = null, key = null,
       cooldownUntilSec: blockUntil ? Math.floor(blockUntil / 1000) : null,
       inTurn: warmth.inTurn, warm: warmth.warm, poolAlternative, ladderPosition: ladderPosition === 'after-switch' ? 'after-switch' : 'wall',
     });
-    if (speak) console.log(`[reset-credit] ${session._webuiId}: ${v.use ? 'worth it' : 'kept'} (${v.reason} — ${resetCredit.reasonText(v.reason)}) mode=${mode} ${warmth.inTurn ? 'in-turn' : warmth.warm ? 'warm' : 'cold'} poolAlternative=${poolAlternative}${ladderPosition !== 'wall' ? ' ' + ladderPosition : ''} credits=${creditsLeft ?? '?'} on ${nameOf(key)}`);
+    if (speak) console.log(`[reset-credit] ${session._webuiId}: ${v.use ? 'worth it' : 'kept'} (${v.reason} — ${resetCredit.reasonText(v.reason)}) mode=${mode} ${warmth.inTurn ? 'in-turn' : warmth.warm ? 'warm' : 'cold'} poolAlternative=${poolAlternative}${ladderPosition !== 'wall' ? ' ' + ladderPosition : ''} credits=${creditsLeft ?? '?'} on ${journalWordOf(key)}`);
     const desc = resetCredit.describeUse(vendor, v, { nowSec, resetsAtSec: R || null, periodSec, creditsLeft });
     const wallCard = (refusedBy = null, refusedCode = null) => {   // refusedCode (line 429's follow): the writer's own refusal code, on the card
       // OFF / ASK / a refused verdict: the wall card NAMES the credits (§3) and
@@ -8466,7 +8475,7 @@ function resolveResetCreditCards(key, ev) {
   for (const [, s] of activeSessions) {
     try { if (s && s._normalizer) n += resolveOffersOf(s, [...keys], ev) || 0; } catch { }   // C1 r7351 S1: a rebuild in flight's ring copy too
   }
-  if (n) console.log(`[reset-credit] ${nameOf(key)}: ${n} card${n === 1 ? '' : 's'} offering a reset credit resolved (${ev.kind === 'used' ? 'the credit was used' : 'a later reading answered the wall'})`);
+  if (n) console.log(`[reset-credit] ${journalWordOf(key)}: ${n} card${n === 1 ? '' : 's'} offering a reset credit resolved (${ev.kind === 'used' ? 'the credit was used' : 'a later reading answered the wall'})`);
   return n;
 }
 /** `reset_credit_sent` (lane reset-path): the wrapper wrote the consume, with this press's key, to
@@ -8477,7 +8486,7 @@ function onResetCreditSentRecord(session, payload, now = Date.now()) { // `now` 
     const tKey = session._resetCreditKey || liveQuotaKeyFor(session);
     const t = resetCreditTryByAnswer(payload, session, tKey);
     if (!t) return;
-    if (t.outcome === 'not-sent') { console.log(`[reset-credit] ${session._webuiId}: the request on ${nameOf(t.key)} went out after all (${Math.round((Date.now() - t.at) / 1000)} s after it was written) — the ten-minute wait starts now`); t.outcome = null; t.outcomeAt = 0; persistResetCreditTries(); }
+    if (t.outcome === 'not-sent') { console.log(`[reset-credit] ${session._webuiId}: the request on ${journalWordOf(t.key)} went out after all (${Math.round((Date.now() - t.at) / 1000)} s after it was written) — the ten-minute wait starts now`); t.outcome = null; t.outcomeAt = 0; persistResetCreditTries(); }
     noteResetCreditSent(t, now);
   } catch (e) { console.warn('[reset-credit] sent record failed:', e.message); }
 }
@@ -8515,7 +8524,7 @@ function handleResetCreditResult(session, payload) {
   // attempt, not the session's origin, not the ladder
   const keyedLate = !!(payload && typeof payload.idempotencyKey === 'string' && payload.idempotencyKey && !tryRec);
   if (keyedLate) {
-    console.log(`[reset-credit] ${sid}: a late answer (${out || String(payload.error || '').slice(0, 60) || 'no word'}) for an earlier request on ${nameOf(tKey)} that is no longer tracked (key ${String(payload.idempotencyKey).slice(0, 8)}…) — ${out === 'reset' ? 'it LANDED late: the limit was reset (charged at its send)' : 'nothing changes'}`);
+    console.log(`[reset-credit] ${sid}: a late answer (${out || String(payload.error || '').slice(0, 60) || 'no word'}) for an earlier request on ${journalWordOf(tKey)} that is no longer tracked (key ${String(payload.idempotencyKey).slice(0, 8)}…) — ${out === 'reset' ? 'it LANDED late: the limit was reset (charged at its send)' : 'nothing changes'}`);
     if (out === 'reset' && tKey) {
       serverNotice(`codex-reset-late-${sid}-${Date.now()}`, `Reset credit on ${nameOf(tKey)} — an earlier request landed late: the limit was reset. The count shown next reflects it.`, { i18n: { key: i18nKey('Reset credit on {account} — an earlier request landed late: the limit was reset. The count shown next reflects it.'), params: { account: nameOf(tKey) } } });
       try { resolveResetCreditCards(tKey, { kind: 'used', at: Date.now(), untilSec: null }); } catch { }
@@ -8526,7 +8535,7 @@ function handleResetCreditResult(session, payload) {
   // verify r5 (LOW): the same keyed `reset` delivered twice (a replayed stdout line) is ONE landing — nothing is said,
   // resolved or held a second time; the record already says so
   if (tryRec && tryRec.outcome === 'reset' && out === 'reset' && payload && typeof payload.idempotencyKey === 'string' && payload.idempotencyKey === tryRec.idempotencyKey) {
-    console.log(`[reset-credit] ${sid}: a repeated reset answer for ${nameOf(tKey)} (key ${String(payload.idempotencyKey).slice(0, 8)}…) — it had landed already; nothing changes`);
+    console.log(`[reset-credit] ${sid}: a repeated reset answer for ${journalWordOf(tKey)} (key ${String(payload.idempotencyKey).slice(0, 8)}…) — it had landed already; nothing changes`);
     return;
   }
   // (verify r10: a revived press is a PERSON's by its RECORD — the session object is new after a restart, its origin slot
@@ -8541,11 +8550,11 @@ function handleResetCreditResult(session, payload) {
     // the guess armed ends with the outcome, the dialog is free, the person told); the restart's charge stands (never under-counted)
     let revivedPress = false;
     if (tryRec && ans.sent === false && revivedReadFirstWaiting(tryRec)) { revivedPress = true; tryRec.outcome = null; tryRec.outcomeAt = 0; tryRec.sentAt = 0; tryRec.settled = null; console.log(`[reset-credit] ${sid}: the wrapper says the press revived unknown at the restart was never consumed (${ans.why || 'skipped'}) — its word stands over the boot's guess; the restart's charge on the ledger stays (never under-counted)`); }
-    if (!tryRec || tryRec.outcome || tryRec.sentAt) { console.log(`[reset-credit] ${sid}: the wrapper's read before the consume ended with no consume on ${nameOf(tKey)} (${ans.why || 'skipped'})${tryRec ? ' — the attempt is ' + (tryRec.outcome ? tryRec.outcome + ' already' : 'SENT already (a skipped after a send is not the wrapper\'s: ignored)') : ''}`); return; }
+    if (!tryRec || tryRec.outcome || tryRec.sentAt) { console.log(`[reset-credit] ${sid}: the wrapper's read before the consume ended with no consume on ${journalWordOf(tKey)} (${ans.why || 'skipped'})${tryRec ? ' — the attempt is ' + (tryRec.outcome ? tryRec.outcome + ' already' : 'SENT already (a skipped after a send is not the wrapper\'s: ignored)') : ''}`); return; }
     try { if (tryRec.hold && !tryRec.charged) spendGuard.release({ hold: tryRec.hold }); } catch { }
     tryRec.hold = null; tryRec.skipWhy = ans.why || 'no-verdict';
     settleResetCreditTry(tryRec, 'skipped', { failed: true });
-    console.log(`[reset-credit] ${sid}: the wrapper read the account before the consume on ${nameOf(tKey)} and did not consume (${tryRec.skipWhy}) — nothing spent`);
+    console.log(`[reset-credit] ${sid}: the wrapper read the account before the consume on ${journalWordOf(tKey)} and did not consume (${tryRec.skipWhy}) — nothing spent`);
     // a revived press is a PERSON's by its record (the session object is new after a restart: its origin slot is empty)
     if (userAttempt || (revivedPress && tryRec.origin === 'user')) { const nt = resetCreditSkipNotice(tryRec); serverNotice(`codex-reset-skip-${sid}-${Date.now()}`, nt.text, { i18n: nt.i18n }); }
     return;
@@ -8614,7 +8623,7 @@ function handleResetCreditResult(session, payload) {
     } catch { }
   }
   if (superseded) {
-    console.log(`[reset-credit] ${sid}: credit answer ${out || 'unknown'} on ${nameOf(tKey)} — ${superseded}; not a wall (re-reading instead of demoting)`);
+    console.log(`[reset-credit] ${sid}: credit answer ${out || 'unknown'} on ${journalWordOf(tKey)} — ${superseded}; not a wall (re-reading instead of demoting)`);
     settleResetCreditTry(tryRec, String(out || 'superseded'), { failed: true, superseded: true });
     if (userAttempt) serverNotice(`codex-reset-fail-${sid}-${Date.now()}`, `Reset credit not used on ${nameOf(tKey)} — ${superseded}.`, { i18n: { key: out === 'alreadyRedeemed' ? i18nKey('Reset credit not used on {account} — the vendor says this limit was already redeemed.') : i18nKey('Reset credit not used on {account} — a reading newer than the attempt shows the limit open.'), params: { account: nameOf(tKey) } } });
     try { const ask = userAttempt ? { kick: false } : undefined; Promise.resolve(probeQuotaForKey(tKey, { session })).then(() => kickPoolEval(ask), () => kickPoolEval(ask)); } catch { }   // B-37f9 follow-up: a person's press is owed here too
@@ -8645,7 +8654,7 @@ function handleResetCreditResult(session, payload) {
             : out0 === 'noCredit' ? { key: i18nKey('Reset credit not used on {account} — the account has no reset credits available.'), params: { account: acct } }
               : { key: i18nKey('Reset credit not used on {account} — the vendor answered {text}.'), params: { account: acct, text: String(out0 || payload.error || 'unknown').slice(0, 120) } };
   if (out === 'unknown-outcome') {
-    console.log(`[reset-credit] ${sid}: the consume on ${nameOf(tKey)} was answered «${String(ans.word || out0 || 'no outcome word').slice(0, 60)}» — not a word of the measured enum (${resetCredit.VENDOR_OUTCOMES.join('/')}): treated as a consume of unknown effect (charged, the floor, unsettled until a reading)`);
+    console.log(`[reset-credit] ${sid}: the consume on ${journalWordOf(tKey)} was answered «${String(ans.word || out0 || 'no outcome word').slice(0, 60)}» — not a word of the measured enum (${resetCredit.VENDOR_OUTCOMES.join('/')}): treated as a consume of unknown effect (charged, the floor, unsettled until a reading)`);
     // THE ONE For-you ITEM FOR A WORD WE DO NOT KNOW (verify r5, T2 ⑤): a server notice is a toast — gone with the tab; a
     // consume the engine could not read is a fact the owner should see once, with the vendor's word, until the reading
     // settles it (it expires with the wall it was for). This file is the `pool` producer (the For-you census binds the
@@ -8858,7 +8867,7 @@ function recordCodexQuotaSignal(session, payload, rec = null, { asOf = null } = 
       // …and a hold waiting on THIS session's post-reset re-read hears that it
       // FAILED (r4) — not merely that it is late: the pool keeps the account on
       // the vendor's `reset` and the hold's own timer asks again
-      try { const e = resetHoldEntry(liveQuotaKeyFor(session)); if (e && e[1].sid === session._webuiId) console.log(`[reset-credit] ${session._webuiId}: the post-reset re-read of ${nameOf(e[0])} failed (${String(payload.error || 'no rateLimits').slice(0, 120)}) — the pool keeps it on the vendor's word; asking again shortly`); } catch { }
+      try { const e = resetHoldEntry(liveQuotaKeyFor(session)); if (e && e[1].sid === session._webuiId) console.log(`[reset-credit] ${session._webuiId}: the post-reset re-read of ${journalWordOf(e[0])} failed (${String(payload.error || 'no rateLimits').slice(0, 120)}) — the pool keeps it on the vendor's word; asking again shortly`); } catch { }
       return;
     }
     if (payload.type === 'task_failed') {
@@ -8894,7 +8903,7 @@ function recordCodexQuotaSignal(session, payload, rec = null, { asOf = null } = 
         // or a wall with a different stated reset may) nor walks the ladder
         const restated = restatedResetWallTry(creditIdentityFor(session).key, resets, Date.now());
         if (restated) {
-          console.log(`[reset-credit] ${session._webuiId}: restated wall of the re-opened event on ${nameOf(restated.key)} (stated reset ${resets || 'none'}, re-opened by ${restated.sid}'s credit ${Math.round((Date.now() - restated.outcomeAt) / 1000)}s ago) — not re-marking it, not switching`);
+          console.log(`[reset-credit] ${session._webuiId}: restated wall of the re-opened event on ${journalWordOf(restated.key)} (stated reset ${resets || 'none'}, re-opened by ${restated.sid}'s credit ${Math.round((Date.now() - restated.outcomeAt) / 1000)}s ago) — not re-marking it, not switching`);
           return;
         }
         const snap = sig.snapshot || {
@@ -8987,7 +8996,7 @@ function markLimitBannerNow(session, text) {
     }
     const refile = session._turnWallRefile;
     if (refile && refile.from === key && refile.to) {
-      console.log(`[wall] ${session._webuiId}: the banner follows this turn's proven re-file — marking ${nameOf(refile.to)}, not ${nameOf(key)} (the banner states no time of its own)`);
+      console.log(`[wall] ${session._webuiId}: the banner follows this turn's proven re-file — marking ${journalWordOf(refile.to)}, not ${journalWordOf(key)} (the banner states no time of its own)`);
       key = refile.to;
     }
     // A REFUTED PIN IS NEVER MARKED BY THE BANNER OF THE SAME WALL (lane-hot-
@@ -9000,7 +9009,7 @@ function markLimitBannerNow(session, text) {
     if (!(refile && refile.from === pinKey && refile.to) && refuted && refuted.from === pinKey) {
       const label = hit.kind === 'scoped' ? String(hit.name || '').toLowerCase() : BUCKET_LABEL[hit.kind] || hit.kind;
       archiveWall(session, { id: pinKey }, { kind: hit.kind, scopedName: hit.kind === 'scoped' ? label : null, resetsAtMs: 0, atMs: Date.now() },
-        { action: 'archive', key: null }, `the banner is the same wall this turn's rejection record proved is not ${nameOf(pinKey)}'s (${refuted.reason})`, 'banner');
+        { action: 'archive', key: null }, { words: `the banner is the same wall this turn's rejection record proved is not ${nameOf(pinKey)}'s (${refuted.reason})`, journal: `the banner is the same wall this turn's rejection record proved is not ${journalWordOf(pinKey)}'s (${refuted.reasonJournal || refuted.reason})` }, 'banner');
       maybePoolAutoSwitch(session);
       try { noteWallSignal(session, { bucket: hit.kind, scopedName: hit.kind === 'scoped' ? hit.name : null, key: pinKey, slot: !!slot.slotOk, guessed: !!hit.guessed }); } catch { }
       return;
@@ -9415,10 +9424,10 @@ function onMemberReadingFresh(memberId, why = 'reading', { at = Date.now(), plac
     }
     if (out.fired.length) { const r0 = offerNext(); if (r0 && !r0.fired) out.fired = out.fired.filter((x) => x !== r0.id); }   // the first is asked at once: one its gate or the breaker refused at once is not «continued»
     for (const k of out.skipped) {
-      console.log(`[pool] member wake ${nameOf(memberId)}: left ${k.id} alone (${k.why}) — a continue there would have landed on ${nameOf(k.landsOn) || 'nobody'}`);
+      console.log(`[pool] member wake ${journalWordOf(memberId)}: left ${k.id} alone (${k.why}) — a continue there would have landed on ${k.landsOn ? journalWordOf(k.landsOn) : 'nobody'}`);
     }
     if (out.pools.length || out.fired.length) {
-      console.log(`[pool] member wake ${nameOf(memberId)} (${why}): re-decided ${out.pools.length} pool(s), ${out.fired.length} waiting conversation(s) queued to continue, one at a time`);
+      console.log(`[pool] member wake ${journalWordOf(memberId)} (${why}): re-decided ${out.pools.length} pool(s), ${out.fired.length} waiting conversation(s) queued to continue, one at a time`);
     }
     global.__vsEvent?.('member-wake', `${memberId}:${why}:${out.fired.length}`);
     return out;
@@ -9471,7 +9480,7 @@ async function onMemberLoginSuccess(memberId, why = 'login success') {
   if (_loginReadAt.size > 512) _loginReadAt.delete(_loginReadAt.keys().next().value);
   let probe = null;
   try { probe = await probeQuotaForKey(memberId); } catch (e) { probe = { ok: false, reason: e.message }; }
-  if (!probe || !probe.ok) console.log(`[pool] ${nameOf(memberId)}: login succeeded (${why}) but the usage read did not answer (${probe?.reason || 'unknown'}) — re-deciding the pool anyway`);
+  if (!probe || !probe.ok) console.log(`[pool] ${journalWordOf(memberId)}: login succeeded (${why}) but the usage read did not answer (${probe?.reason || 'unknown'}) — re-deciding the pool anyway`);
   const wake = onMemberReadingFresh(memberId, 'login', {});
   if (wake && !wake.acted && (wake.reason === 'no-reading' || wake.reason === 'stale-reading')) {
     for (const p of memberPoolsOf(memberId)) {
@@ -9479,7 +9488,7 @@ async function onMemberLoginSuccess(memberId, why = 'login success') {
       try { maybePoolAutoSwitchForPool(p.id, { force: true }); } catch (e) { console.warn(`[pool] login re-decide ${p.id} failed:`, e.message); }
     }
     wake.redecided = true;
-    console.log(`[pool] member wake ${nameOf(memberId)} (login): re-decided ${wake.pools.length} pool(s) without a reading (${wake.reason}) — no continue is sent on its behalf`);
+    console.log(`[pool] member wake ${journalWordOf(memberId)} (login): re-decided ${wake.pools.length} pool(s) without a reading (${wake.reason}) — no continue is sent on its behalf`);
   }
   return { ok: !!(probe && probe.ok), probe, wake, why };
 }
@@ -9658,7 +9667,7 @@ function noteWindowChange({ key, kind, change, at } = {}) {
     const name = String(acct.name || '').trim();
     const label = name && !name.includes('@') ? name : key; // its label, never an email
     const since = OF.when(Number(at) || Date.now());
-    console.log(`[pool] window: ${label} (${key}) — ${change === 'removed' ? '5-hour limit lifted: the pool counts only its weekly limit' : '5-hour limit back: the pool counts it again'} (since ${since})`);
+    console.log(`[pool] window: ${journalWordOf(key)} — ${change === 'removed' ? '5-hour limit lifted: the pool counts only its weekly limit' : '5-hour limit back: the pool counts it again'} (since ${since})`);
     try { global.__vsEvent?.('pool-member-5h-' + change, key); } catch { }
     const todos = getUserTodos();
     if (!todos || typeof todos.add !== 'function') return null;
@@ -9696,7 +9705,7 @@ function memberServeLapsed(id, { verified = false } = {}) {
   if (!lapseCleared(s, { ...r, verified: verified === true })) return s;
   try { accounts.setServeState(id, null); } catch (e) { console.warn(`[pool] serve: could not clear ${id}'s lapse:`, e.message); return s; }
   const name = accounts.get(id)?.name || id;
-  console.log(`[pool] serve: ${name} (${id}) answered again — a reading of its own window at ${new Date(at).toISOString()}, after the last failure ${new Date(s.lastFail).toISOString()}; it rejoins the pool`);
+  console.log(`[pool] serve: ${id} answered again — a reading of its own window at ${new Date(at).toISOString()}, after the last failure ${new Date(s.lastFail).toISOString()}; it rejoins the pool`);
   try { global.__vsEvent?.('pool-member-serve-restored', id); } catch { }
   try {
     const todos = getUserTodos();
@@ -9710,7 +9719,7 @@ function memberServeLapsed(id, { verified = false } = {}) {
 /** One failure on member `memberId` (a turn's error record, or a probe's answer): the harness's closed
  *  census decides (quota.classifyServeFailure). 'lapsed' ⇒ the persisted record — a NEW episode is said ONCE
  *  (one journal line + one For-you item, origin pool); a repeat only moves `lastFail`. Returns the verdict. */
-function noteMemberServeFailure(memberId, info = {}, { source = 'a turn', backend = null, verdict = undefined } = {}) {
+function noteMemberServeFailure(memberId, info = {}, { source = 'a turn', sourceSid = null, backend = null, verdict = undefined } = {}) {   // B-ae8c: `sourceSid` — the journal's word for the turn (the conversation's id), `source` the person's
   try {
     if (!memberId || !accounts.get(memberId)) return null;
     const v = verdict !== undefined ? verdict : (quotaSourceFor(backend || accounts.get(memberId)?.backend || 'claude').classifyServeFailure?.(info) || null);
@@ -9722,7 +9731,7 @@ function noteMemberServeFailure(memberId, info = {}, { source = 'a turn', backen
     const name = accounts.get(memberId)?.name || memberId;
     const pooled = (() => { try { return (accounts.poolsWithMember(memberId) || []).length > 0; } catch { return true; } })();
     if (episode) {
-      console.log(`[pool] serve: ${name} (${memberId}) — subscription inactive («${v.why}», ${source}); ${pooled ? 'the pool skips it' : 'no pool lists it; its conversations fail'} until a reading of its own window arrives`);
+      console.log(`[pool] serve: ${memberId} — subscription inactive («${v.why}», ${sourceSid ? `a turn of ${sourceSid}` : source}); ${pooled ? 'the pool skips it' : 'no pool lists it; its conversations fail'} until a reading of its own window arrives`);
       try { global.__vsEvent?.('pool-member-serve-lapsed', memberId); } catch { }
       try {
         const todos = getUserTodos();
@@ -9777,7 +9786,7 @@ function reanchorLapsedMember(key, idv) {
     if (usageWrite.writeSidecar(USAGE_CACHE_DIR, readingLag.apiWindowSidecarName(key), { sevenDay, scoped, at: now, sessionId: null, source: 'renewal-panel', n: 1, ring: [], ringAt: now })) noteHeldWindow(key, null);   // r6: memory follows a LANDED write
     _ownWin = null; _ownWinAt = 0;
     try { oatIdentity.onReanchor(key, { window: stamp, source: 'renewal-panel', independent: producer === 'login' }); } catch { } // lane oat-identity-fix (verify r1 F6)
-    console.log(`[usage] window re-anchored: ${nameOf(key)} was lapsed and its /usage panel answered with a NEW weekly window ${readingLag.windowFingerprint(stamp)} (was ${readingLag.windowFingerprint(idv.apiWindow || { sevenDay: null, fiveHour: null, scoped: {} })}) that no other account holds — a renewal; both window sidecars re-anchored on it`);
+    console.log(`[usage] window re-anchored: ${journalWordOf(key)} was lapsed and its /usage panel answered with a NEW weekly window ${readingLag.windowFingerprint(stamp)} (was ${readingLag.windowFingerprint(idv.apiWindow || { sevenDay: null, fiveHour: null, scoped: {} })}) that no other account holds — a renewal; both window sidecars re-anchored on it`);
     try { global.__vsEvent?.('usage-window-reanchored-renewal', key); } catch { }
     return true;
   } catch (e) { console.warn('[usage] renewal re-anchor failed:', e.message); return false; }
@@ -9859,7 +9868,7 @@ function liftHeldWindow(key, idv, ctx = null) {
       if (!usageWrite.writeSidecar(USAGE_CACHE_DIR, readingLag.apiWindowSidecarName(key), { sevenDay, scoped, at: now, sessionId: null, source: 'own-panel', n: 1, ring: [], ringAt: now })) return { act: 'none' };
       if (!windowStamp.writeWindowStamp(USAGE_CACHE_DIR, key, stamp, producer)) {
         const back = raw0 || { sevenDay: null, scoped: {}, at: h.at, sessionId: null, source: null, ring: [], foreign: { names: h.names.slice(), phase: h.phase, at: h.at } };
-        if (!usageWrite.writeSidecar(USAGE_CACHE_DIR, readingLag.apiWindowSidecarName(key), back)) console.warn(`[usage] window hold: ${labelOf(key)}'s stamp could not be written and its witness could not be put back — the hold stands in memory only until the next start`);
+        if (!usageWrite.writeSidecar(USAGE_CACHE_DIR, readingLag.apiWindowSidecarName(key), back)) console.warn(`[usage] window hold: ${journalWordOf(key)}'s stamp could not be written and its witness could not be put back — the hold stands in memory only until the next start`);
         return { act: 'none' };
       }
       try { oatIdentity.onReanchor(key, { window: stamp, source: 'own-panel', independent: producer === 'login' }); } catch { }
@@ -9868,7 +9877,7 @@ function liftHeldWindow(key, idv, ctx = null) {
       if (!usageWrite.writeSidecar(USAGE_CACHE_DIR, readingLag.apiWindowSidecarName(key), { ...rest, ring: [], ringAt: now })) return { act: 'none' };
     } else return v;   // refuse / none: nothing written here
     noteHeldWindow(key, null); _ownWin = null; _ownWinAt = 0;
-    console.log(`[usage] window hold ended (${v.act}): ${labelOf(key)}'s ${v.act === 'unhold' ? 'hold named only its own account' : v.act === 'lift' ? 'own /usage read answered in the weekly window its readings were held on — stamped there by its own read' : 'own /usage read proved its own weekly window'}; its readings write again where they agree`);
+    console.log(`[usage] window hold ended (${v.act}): ${journalWordOf(key)}'s ${v.act === 'unhold' ? 'hold named only its own account' : v.act === 'lift' ? 'own /usage read answered in the weekly window its readings were held on — stamped there by its own read' : 'own /usage read proved its own weekly window'}; its readings write again where they agree`);
     try { global.__vsEvent?.('usage-window-hold-ended', `${key}:${v.act}`); } catch { }
     return v;
   } catch (e) { console.warn('[usage] window hold: the own read could not end it:', e.message); return false; }
@@ -9922,12 +9931,12 @@ function switchCandidates(poolId) {
  *  «and N more» — account-pool-auto NOTICE_NAMES_MAX), so every member's line goes to the journal beside it — once per
  *  notice key (serverNotice's own key: per pool, reason and hour), never per evaluation */
 const _poolDetailSaid = new Set();
-function journalPoolDetail(key, poolName, d, currentName, now) {
+function journalPoolDetail(key, poolId, d, currentId, now) {   // B-ae8c (主开发 r11965): the journal's detail lines name the pool and its member by their ids
   try {
     if (_poolDetailSaid.has(key)) return;
     if (_poolDetailSaid.size > 500) _poolDetailSaid.clear();
     _poolDetailSaid.add(key);
-    for (const line of poolBlockedDetail(d, { currentName, when: (ms) => OF.when(ms, { now }) })) console.log(`[pool] ${poolName} · ${line}`);
+    for (const line of poolBlockedDetail(d, { currentName: currentId, when: (ms) => OF.when(ms, { now }) })) console.log(`[pool] ${poolId} · ${line}`);
   } catch { }
 }
 // …AND ONE PER POOL TICK (acceptance r3, measured: repro/accept-r2/engine-gate-authfail.mjs removed): the 30 s tick's
@@ -10068,7 +10077,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
     // that account's fact — recorded the same way (its pools skip it, the roster and For you say it)
     if (a && a.type === 'subscription' && !session.host) {
       const sv = quotaSourceFor(session.backend).classifyServeFailure?.(info) || null;
-      if (sv && sv.kind === 'lapsed') noteMemberServeFailure(poolId, info, { source: `a turn of ${session.name || sid}`, backend: session.backend, verdict: sv });
+      if (sv && sv.kind === 'lapsed') noteMemberServeFailure(poolId, info, { source: `a turn of ${session.name || sid}`, sourceSid: sid, backend: session.backend, verdict: sv });
       return;
     }
     if (!a || a.type !== 'pooled' || session.host) return;
@@ -10104,7 +10113,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
     // A LAPSE is persisted on the member's record and said ONCE per episode (noteMemberServeFailure) — never
     // the 10-minute mark (a token refresh cleared that within minutes and the pool walked back onto it), and
     // never a toast per attempt; the eviction below runs exactly as for any auth failure
-    const lapsed = !nobody && !!(serveV && serveV.kind === 'lapsed') && !!(noteMemberServeFailure(memberId, info, { source: `a turn of ${session.name || sid}`, backend: session.backend, verdict: serveV }) || {}).kind;
+    const lapsed = !nobody && !!(serveV && serveV.kind === 'lapsed') && !!(noteMemberServeFailure(memberId, info, { source: `a turn of ${session.name || sid}`, sourceSid: sid, backend: session.backend, verdict: serveV }) || {}).kind;
     // WHY it failed, in the words that name the user's actual fix. When the
     // member's refresh token expired we KNOW the cause (the file says so) and
     // the CLI's own message ("OAuth session expired and could not be
@@ -10640,7 +10649,7 @@ async function executeFallbackMove(e, now = Date.now()) {
     const line = fillWith(key, { provider: nameOf(e.to), ...refused.params });
     if (e.by === 'person') { try { feedPeerCard(j.s2, { fromName: 'VibeSpace', kind: 'notification', text: line }); } catch { } }   // (r3148 (3)) a PRESS refused is said each time (its toast promised the line)
     else sayOnce(j.s2, e.sid, 'refused:' + e.to, line);
-    console.log(`[pool] fallback ${e.poolId}/${e.sid}: ${e.to} refuses it before the move — ${refused.why} (the pool asks again in ${Math.round(wait / 60e3)} min)`);
+    console.log(`[pool] fallback ${e.poolId}/${e.sid}: ${e.to} refuses it before the move — ${refused.whyJournal || refused.why} (the pool asks again in ${Math.round(wait / 60e3)} min)`);
     return { moved: false, why: 'refused' };
   }
   const record = { poolId: e.poolId, provider: e.to, fromMember: j.curFor || null, fromModel: x.model || null, toModel: x.toModel || null, at: now, by: e.by };
@@ -10682,7 +10691,7 @@ async function fallbackRefusal(pv, toModel, backend = 'claude') {
     if (h && h.creds && h.creds.keyHelper) {
       const MANAGED = require('../managed-claude-settings.js');
       const mh = await MANAGED.managedHelperFact({ dir: typeof managedClaudeDir === 'string' ? managedClaudeDir : null });
-      if (mh.named !== false) return { key: FALLBACK_REFUSED_MANAGED, params: {}, why: String(MANAGED.refusalOf(mh, nameOf(pv)).message || 'the machine\'s managed Claude settings refuse it') };
+      if (mh.named !== false) return { key: FALLBACK_REFUSED_MANAGED, params: {}, why: String(MANAGED.refusalOf(mh, nameOf(pv)).message || 'the machine\'s managed Claude settings refuse it'), whyJournal: String(MANAGED.refusalOf(mh, journalWordOf(pv)).message || 'the machine\'s managed Claude settings refuse it') };   // B-ae8c r11972 (2): the journal's twin
     }
   } catch (err) { return { key: FALLBACK_REFUSED_UNCHECKED, params: {}, why: `its refusals could not be checked (${(err && err.message) || err})` }; }
   return null;
@@ -11344,7 +11353,7 @@ function setConversationPoolMark(sid, poolId) {
   if (!pool || !s._poolMark || s._poolMark.pool !== pool.id) s._poolPick = null;
   s._poolMark = pool ? { pool: pool.id } : null;
   try { const prev = sessionMetaStore.readSessionMeta?.(s.sockName); if (prev && typeof prev === 'object') sessionMetaStore.writeSessionMeta?.(s.sockName, { ...prev, poolMark: s._poolMark }); } catch (e) { console.warn('[pool] the mark\'s mirror was not persisted:', e.message); }
-  console.log(`[pool] mark ${sid}: ${pool ? `in pool "${pool.name || pool.id}"` : 'stays on its account (no pool)'} — a person's press`);
+  console.log(`[pool] mark ${sid}: ${pool ? `in pool ${pool.id}` : 'stays on its account (no pool)'} — a person's press`);
   return { ok: true, mark: s._poolMark };
 }
 /** THE ONE WRITER of a conversation's pin. `memberId` = a member of the conversation's pool, or
@@ -11959,20 +11968,20 @@ function noteWarmHold(poolId, sid, d, now, scope = '', key = poolId + ':' + sid)
   if (now - (_warmHoldLogAt.get(key) || 0) < 10 * 60e3) return;
   _warmHoldLogAt.set(key, now);
   if (d.reason === 'pin-hold') {
-    console.log(`[pool] pin ${sid}: ${d.wouldToName || d.wouldTo} (pinned) can serve again — returns at its next stop (mid-turn now)${scope}`);
+    console.log(`[pool] pin ${sid}: ${d.wouldTo} (pinned) can serve again — returns at its next stop (mid-turn now)${scope}`);
     return;
   }
   if (d.reason === 'priority-hold') {
-    console.log(`[pool] priority ${sid}: ${d.wouldToName || d.wouldTo} (priority #${d.priorityRank ?? '?'}) can serve again — returns at its next stop (mid-turn now)${scope}`);
+    console.log(`[pool] priority ${sid}: ${d.wouldTo} (priority #${d.priorityRank ?? '?'}) can serve again — returns at its next stop (mid-turn now)${scope}`);
     return;
   }
   if (d.reason === 'warm-soft-defer') {
     const b = d.softBucket || {};
-    if (d.paying) { console.log(`[pool] defer ${sid}: its member is billing paid overage, but it is mid-turn — moves at its stop (to ${d.wouldToName || d.wouldTo})${scope}`); return; }   // B-87fd (1)
-    console.log(`[pool] defer ${sid}: soft-exhausted (${b.label || '?'} ${b.remaining ?? '?'}% < hot ${b.hot ?? '?'}%) but mid-turn with a warm cache — moves at its first stop (to ${d.wouldToName || d.wouldTo})${scope}`);
+    if (d.paying) { console.log(`[pool] defer ${sid}: its member is billing paid overage, but it is mid-turn — moves at its stop (to ${d.wouldTo})${scope}`); return; }   // B-87fd (1)
+    console.log(`[pool] defer ${sid}: soft-exhausted (${BUCKET_LABEL[b.kind] || b.kind || '?'} ${b.remaining ?? '?'}% < hot ${b.hot ?? '?'}%) but mid-turn with a warm cache — moves at its first stop (to ${d.wouldTo})${scope}`);
     return;
   }
-  console.log(`[pool] hold ${sid}: ${warmHoldWhy(d)} — proactive move to ${d.wouldToName || d.wouldTo} deferred${scope}`);
+  console.log(`[pool] hold ${sid}: ${warmHoldWhy(d)} — proactive move to ${d.wouldTo} deferred${scope}`);
 }
 /** WHY A WARM HOLD HOLDS — the ONE formatter of the EDF hold, the spare-lane hold and the pool-default hold (round 3:
  *  a turn-law hold printed «last output 7200s ago < ttl 3600s»). It names the real reason and never states an
@@ -12326,7 +12335,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
         else if (ds.reason === 'priority-return') priorityReturnNotice(poolId, sid, s2, ds, !a.hot); // manual priority: back on the higher-ranked member at its stop
         else if (ds.reason === 'spare-lane' && ds.to !== linkCur) spareLaneNotice(poolId, sid, s2, ds, curFor); // B-8a65 S5: an idle conversation moved off a member rich in a cap it does not use
         else if (ds.to !== linkCur) { const mw = sessionMoveWords({ pool: a.name, title: convName(s2, sid), target: toName, from: ds.reason === 'overage' || ds.escape === 'held-walled' ? memberWord(poolId, curFor) : null, priorityRank: ds.priorityRank, overage: ds.reason === 'overage', heldWhy: ds.escape === 'held-walled' ? heldWallWhy(curFor, readCache) : null, fam, fromRemaining: ds.fromRemaining, early: early ? { label: pc.label, line: pc.line, inMin: Math.max(1, Math.round(pc.inSec / 60)), rate: pc.pctPerMin } : null, leadMin: Math.round(lead / 60), hot: a.hot, last: { toLoginNear: ds.toLoginNear, toCredits: ds.toCredits, toOverage: ds.toOverage } }); serverNotice(`pool-sess-${sid}-${now}`, mw.text, { i18n: mw.i18n }); }   // B-9369: the conversation's move in the page's language
-        console.log(`[pool] per-session switch ${poolId}/${sid}: ${curFor} → ${ds.to}${ds.to === linkCur ? ' (re-point, same target)' : ''} (fam=${fam || '?'}, from ${ds.fromRemaining}%${early ? `; ${early}` : ''})${ds.placedBy === 'priority' ? ` — ${ds.reason === 'priority-return' ? 'priority return' : 'priority'} #${ds.priorityRank ?? '-'}` : ''}${ds.reason === 'pin-return' ? ' — pin return (pinned)' : ds.pinExhausted && ds.to === ds.pinned ? ' — onto its pin (pinned)' : ds.pinExhausted ? ` — pin kept (${nameOf(ds.pinned)}: ${ds.pinWhy})` : ''}`);
+        console.log(`[pool] per-session switch ${poolId}/${sid}: ${curFor} → ${ds.to}${ds.to === linkCur ? ' (re-point, same target)' : ''} (fam=${fam || '?'}, from ${ds.fromRemaining}%${early ? `; ${early}` : ''})${ds.placedBy === 'priority' ? ` — ${ds.reason === 'priority-return' ? 'priority return' : 'priority'} #${ds.priorityRank ?? '-'}` : ''}${ds.reason === 'pin-return' ? ' — pin return (pinned)' : ds.pinExhausted && ds.to === ds.pinned ? ' — onto its pin (pinned)' : ds.pinExhausted ? ` — pin kept (${journalWordOf(ds.pinned)}: ${ds.pinWhy})` : ''}`);
         // a hot re-point does not move an idle limit-blocked session by itself
         // (c1206711: the pool switched back and the session stayed dead) —
         // an ARMED session gets its continue NOW. Hot only: a cold switch
@@ -12423,7 +12432,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
         sayPoolNotice(nk, poolBlockedSaid(d, { poolName: a.name, currentName: nameOf(currentId) }), { level: 'warn', when: (ms) => OF.when(ms, { now }) });
         const ck = poolCheckingNotice(d, { poolName: a.name, servable: memberServable });
         if (ck) serverNotice(`pool-checking-${poolId}-${Math.floor(now / 3600000)}`, ck.text, { level: 'info', i18n: ck.i18n });
-        journalPoolDetail(nk, a.name, d, nameOf(currentId), now);
+        journalPoolDetail(nk, poolId, d, currentId, now);
         // …and every member's line where the owner looks (r3). A running check hides no wall (law G1): the item is filed whenever
         // anything else holds the pool; only when the check is the WHOLE story (ck.promise — a PASS alone unblocks) is it the pool
         // card's line and no For-you item (ruling R2)
@@ -12474,7 +12483,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
     const fromPct = d.fromRemaining != null ? Math.round(d.fromRemaining) : null;
     // an EARLY move (B-f69c ③) says so: its `fromRemaining` is the PROJECTED number
     const dpc = defaultWarm ? null : projectionCrossing(readCache(currentId), burnOf(currentId), nowSecOf(now), { hot });
-    const dEarly = dpc && dpc.inSec <= PROJECTION_LEAD_SEC ? `projected: ${dpc.label} reaches its ${dpc.line}% line in ~${Math.max(1, Math.round(dpc.inSec / 60))} min at ${dpc.pctPerMin}%/min` : null;
+    const dEarly = dpc && dpc.inSec <= PROJECTION_LEAD_SEC ? `projected: ${BUCKET_LABEL[dpc.kind] || dpc.kind} reaches its ${dpc.line}% line in ~${Math.max(1, Math.round(dpc.inSec / 60))} min at ${dpc.pctPerMin}%/min` : null;
     // SCRAPS (round-2 verifier): the only member left was itself minutes from
     // its login deadline. Moving beats staying on a dead member, but the user
     // has to hear that the reprieve is short — otherwise the pool "recovers"
@@ -12700,6 +12709,16 @@ function identityGroupsOf(members, { same = (x, y) => require('../account-identi
 /** a group's name's KIND — 'org' | 'email' | 'acct' | null — past a harness's own prefix (the names' precedence and the retire's
  *  journal words read the one spelling) */
 function nameKindOf(k) { const r = /^(?:[a-z][a-z0-9-]*:)?(org|email|acct):/.exec(String(k || '')); return r ? r[1] : null; }
+/** B-ae8c (主开发 r11965 / r11972 W1): THE JOURNAL'S WORD FOR AN ACCOUNT — the one helper every journal line prints through where a
+ *  name lookup stood. A row's id prints as itself; a name of the EMAIL kind, and any value holding an at-sign, prints as its KIND and
+ *  never its value («email:…»; an org or acct kind keeps its code); nothing → «?» (as the lookup said). The journal is carried off the
+ *  machine (src/opslog.js, the incident ring): no person's address in it, as personNameOf / rowWordOf / labelOf never printed one. */
+function journalWordOf(v) {
+  if (v == null || v === '') return '?';
+  const s = String(v), k = nameKindOf(s);
+  if (k === 'email' || s.includes('@')) return `${k || 'email'}:…`;
+  return s;
+}
 /** WHO ANSWERED a panel: its own printed / rewritten org (idv.panel), else the folder's login it ran through (idv.expected) —
  *  {org, email} in memory, or null when neither names anyone. */
 function answeringLogin(idv) {
@@ -12819,4 +12838,4 @@ function heldLiftFactsOf({ key, idv, h, sameAccountIds = null, rowCache = null, 
   const facts = { rowKey, held, answer: answeringLogin(idv), onHeld: !!p7 && !!h && require('../reading-lag.js').weeklyNear(p7, h.phase) === true, panel: { refused: !!(idv && idv.refused), verified: !!(idv && idv.verified), phase: (idv && idv.phase) || null, org: (idv && idv.org) || null } };
   return facts;   // (never a line «  return {» after create's own: a census finds the engine's exports by its last one)
 }
-module.exports = { create, heldLiftFactsOf, groupKeyOf, identityGroupsOf, switchNoticeWords };
+module.exports = { create, heldLiftFactsOf, groupKeyOf, identityGroupsOf, switchNoticeWords, journalWordOf };
