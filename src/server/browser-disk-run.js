@@ -60,7 +60,7 @@ function createDiskSampler({ profiles = () => [], userTodos = null, limits = LIM
   }
   function fileNotice(p, verdict, top, growth, at) {
     const rep = reports.get(p.id);
-    if (!userTodos || typeof userTodos.add !== 'function') { log.warn?.(`[browser] ${p.id} "${p.label}": ${verdict.over} — no For-you store is wired, so only this journal says so`); return 0; }
+    if (!userTodos || typeof userTodos.add !== 'function') { log.warn?.(`[browser] ${p.id}: ${verdict.over} — no For-you store is wired, so only this journal says so`); return 0; }
     // a restart forgets reportTransition's state: an open notice of this profile is ADOPTED, never filed twice
     try { const open = typeof userTodos.forSession === 'function' ? userTodos.forSession('browser') : []; const had = (open || []).find((i) => i.kind === 'notice' && String(i.text || '').startsWith(D.diskNoticeHead(p.label))); if (had) { rep.noticeId = had.id; return 1; } } catch { /* the plain add below */ }
     const n = D.diskNotice({ label: p.label, verdict, top, growth, at, limits });
@@ -68,7 +68,7 @@ function createDiskSampler({ profiles = () => [], userTodos = null, limits = LIM
       const it = userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'normal', by: 'agent', text: n.text, detail: n.detail, sessionName: 'Agent browser' });
       rep.noticeId = it && typeof it.id === 'string' ? it.id : null;
       return 1;
-    } catch (e) { log.warn?.(`[browser] ${p.id} "${p.label}": the disk notice was not filed (${e && e.message}) — filed again on the next sample still over`); return 0; }
+    } catch (e) { log.warn?.(`[browser] ${p.id}: the disk notice was not filed (${e && e.message}) — filed again on the next sample still over`); return 0; }
   }
   function resolveNotice(p) {
     const rep = reports.get(p.id);
@@ -86,7 +86,7 @@ function createDiskSampler({ profiles = () => [], userTodos = null, limits = LIM
     facts.set(id, { ...m, at });
     if (m.state !== 'ok') {
       const said = unknownSaid.get(id);
-      if (!Number.isFinite(said) || at - said >= D.DISK_UNKNOWN_LOG_MS) { unknownSaid.set(id, at); log.warn?.(`[browser] ${id} "${p.label}": its folder's size is not known — ${m.why} (said once per hour; tried again on schedule)`); }
+      if (!Number.isFinite(said) || at - said >= D.DISK_UNKNOWN_LOG_MS) { unknownSaid.set(id, at); log.warn?.(`[browser] ${id}: its folder's size is not known — ${m.why} (said once per hour; tried again on schedule)`); }
       onChange?.(id);
       return;
     }
@@ -96,7 +96,7 @@ function createDiskSampler({ profiles = () => [], userTodos = null, limits = LIM
     if (!reports.has(id)) reports.set(id, { report: null, noticeId: null });
     const rep = reports.get(id);
     const lvl = RG.reportTransition(rep.report, verdict, { now: at, limits }); rep.report = lvl.state;
-    if (lvl.fire) log.warn?.(`[browser] ${id} "${p.label}": ${verdict.over} — reported, nothing stopped or deleted`);
+    if (lvl.fire) log.warn?.(`[browser] ${id}: ${verdict.over} — reported, nothing stopped or deleted`);
     if (lvl.notify) {
       const top = await topOf(p.dir);
       rep.report = RG.reportDelivery(rep.report, fileNotice(p, verdict, top, D.growthOf(prev, next), at));

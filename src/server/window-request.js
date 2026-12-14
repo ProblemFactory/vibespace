@@ -68,8 +68,8 @@ function create({ engine, deliver = null, activeSessions = null, now = Date.now,
     const text = R.requestText({ label: view.label, handle: view.handle, mode: mi.mode, resolved: mi.resolved, note });
     const out = { ok: true, granted: !!(g.granted && g.granted.changed), endedHold, text, sessionId: String(sessionId), name };
     // verify r5: the stash answers whether the entry is on disk — a memory-only queue is named on the result (and logged), never a silent "next-turn"
-    const stash = () => { const st = deliver.stashFor(cid, { source: 'window-request', kind: 'peer', fromName: FROM_NAME, text }); if (st && st.stored === false) { out.durable = false; out.durableWhy = st.why; log.warn?.(`[window] request: ${view.handle} → ${name} — ${st.why}`); } };
-    if (!wake) { stash(); log.log?.(`[window] request: ${view.handle} → ${name} — rides its next turn`); return { ...out, delivered: 'next-turn' }; }
+    const stash = () => { const st = deliver.stashFor(cid, { source: 'window-request', kind: 'peer', fromName: FROM_NAME, text }); if (st && st.stored === false) { out.durable = false; out.durableWhy = st.why; log.warn?.(`[window] request: ${view.handle} → ${sessionId} — ${st.why}`); } };
+    if (!wake) { stash(); log.log?.(`[window] request: ${view.handle} → ${sessionId} — rides its next turn`); return { ...out, delivered: 'next-turn' }; }
     // r2 (lane owner-press-attended): the wake is ATTENDED — so only the person's PRESS (write-origin pressOf, minted by
     // the door) makes one; a request with no page rides the agent's next turn, said by name
     if (!isPress(pressed)) { stash(); return { ...out, delivered: 'next-turn', whyCode: 'not_pressed', why: 'waking the agent now is a press on this instance’s own page — this request rides its next turn' }; }
@@ -85,13 +85,13 @@ function create({ engine, deliver = null, activeSessions = null, now = Date.now,
     } catch (e) { r = { ok: false, reason: 'delivery threw: ' + (e && e.message) }; }
     if (r && r.ok) {
       lastWake.set(cid, now());
-      log.log?.(`[window] request: ${view.handle} → ${name} — woken (${r.lane || 'delivered'})`);
+      log.log?.(`[window] request: ${view.handle} → ${sessionId} — woken (${r.lane || 'delivered'})`);
       return { ...out, delivered: 'woken', lane: r.lane || null };
     }
     // a refusal loses nothing: the words ride the next turn, and the answer says why it did not wake
     stash();
     const spend = r && r.refused === 'spend';
-    log.log?.(`[window] request: ${view.handle} → ${name} — NOT woken (${(r && r.reason) || 'refused'}); stashed for its next turn`);
+    log.log?.(`[window] request: ${view.handle} → ${sessionId} — NOT woken (${(r && r.reason) || 'refused'}); stashed for its next turn`);
     return { ...out, delivered: 'next-turn', whyCode: spend ? 'spend' : 'no_lane', why: spend ? `the unattended-turn budget refused the wake (${(r && r.why) || 'spend'}) — it will see the request on its next turn` : `${(r && r.reason) || 'no live lane'} — it will see the request on its next turn` };
   }
   return { request, FROM_NAME, WAKE_FLOOR_MS };

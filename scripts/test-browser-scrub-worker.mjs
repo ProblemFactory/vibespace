@@ -141,8 +141,8 @@ console.log('③ FAIL CLOSED — a worker silent past its bound; a frame past th
   const named = !!(got && got.id === 5 && got.sessionId === 'S5' && M.refusalCodeOf(got) === MED.FRAME_WITHHELD_CODE);
   const noRaw = sent.every((t) => !t.includes(VALUE) && !t.includes('more p'));
   const line = logs.find((l) => l.includes('withheld whole')) || '';
-  const journal = line.includes(LABEL) && /\b1 CDP frame/.test(line) && !line.includes(VALUE) && !line.includes('text ');
-  ok(named && noRaw && journal, `③ FAIL CLOSED: a worker silent past its bound (a placed stall, bound 250 ms) — the reply is answered frame_withheld BY NAME once the bound ended the worker (id and session kept: the driver never waits), the raw frame never leaves, and the journal says the profile's label and a count only («${line.slice(0, 160)}»)`, { got, line });
+  const journal = line.includes(PID) && !line.includes(LABEL) && /\b1 CDP frame/.test(line) && !line.includes(VALUE) && !line.includes('text ');
+  ok(named && noRaw && journal, `③ FAIL CLOSED: a worker silent past its bound (a placed stall, bound 250 ms) — the reply is answered frame_withheld BY NAME once the bound ended the worker (id and session kept: the driver never waits), the raw frame never leaves, and the journal says the profile's id and a count only (never its label, B-ae8c) («${line.slice(0, 160)}»)`, { got, line });
   // a frame whose scrub ran a call past the text budget's figure: withheld whole (the scrubber's `overs` moved during the frame)
   let o = 0;
   const overFn = Object.assign((t) => { if (typeof t === 'string' && t.includes('over-me')) o++; return t; }, { spelled: (t) => t });

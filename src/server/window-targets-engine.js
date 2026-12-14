@@ -1234,7 +1234,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     if (l.origin !== 'desktop') noteModeSeen(rec, l);
     leases.set(rec.id, l);
     audit({ sessionId: facts.sessionId, browserKey: facts.browserKey, handle: rec.id, origin: l.origin, verb: 'attach', by: 'lease', ok: true, resumed: !!(cur && !orphanedFrom), ...(orphanedFrom ? { orphanedFrom } : {}), ...(reachV ? { via: reachV.via } : {}) });
-    if (l.origin === 'desktop') log.log?.(`[window] ${facts.sessionId} attached to ${rec.id} (${rec.label}) on the USER'S OWN DESKTOP — tree verbs only, nothing is injected`);
+    if (l.origin === 'desktop') log.log?.(`[window] ${facts.sessionId} attached to ${rec.id} on the USER'S OWN DESKTOP — tree verbs only, nothing is injected`);
     commit();
     const browser = l.origin !== 'desktop' && isHumanBrowser(rec);
     return { handle: rec.id, app: rec, lease: leaseView(l), resumed: !!(cur && !orphanedFrom), orphanedFrom, origin: l.origin, yourDesktop: l.origin === 'desktop', next: `vibespace-window snapshot ${rec.id}`,
@@ -1450,7 +1450,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     ensureTimer();
     if (!d.already) {
       audit({ sessionId: l.sessionId, browserKey: l.browserKey, handle: h, origin: l.origin || ORIGIN, verb: 'takeover', by: 'user', ok: true, viewer: String(viewerId) });
-      log.log?.(`[window] ${h} (${labelOf(h)}): the user took over (viewer ${viewerId}) — the agent's verbs are refused with window_paused, nothing is injected until the handback`);
+      log.log?.(`[window] ${h}: the user took over (viewer ${viewerId}) — the agent's verbs are refused with window_paused, nothing is injected until the handback`);
       emitInput({ kind: 'takeover', target: 'window', handle: h, label: labelOf(h), sessionId: l.sessionId, browserKey: l.browserKey, state: { ...d.state }, cause: null });
       publish();
     }
@@ -1465,7 +1465,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     if (!d.ok) return { ...d, lease: leaseView(l) };
     inputs.set(h, d.state);
     audit({ sessionId: l ? l.sessionId : null, browserKey: l ? l.browserKey : null, handle: h, origin: (l && l.origin) || ORIGIN, verb: 'handback', by: 'user', ok: true, cause: d.cause, heldMs: d.heldMs, byHolder: d.byHolder, ...(viewerId ? { viewer: String(viewerId) } : {}) });
-    log.log?.(`[window] ${h} (${labelOf(h)}): handed back to the agent (${d.cause}${d.byHolder ? '' : ', not by the holder'}) after ${Math.round(d.heldMs / 1000)} s`);
+    log.log?.(`[window] ${h}: handed back to the agent (${d.cause}${d.byHolder ? '' : ', not by the holder'}) after ${Math.round(d.heldMs / 1000)} s`);
     if (l) emitInput({ kind: 'handback', target: 'window', handle: h, label: labelOf(h), sessionId: l.sessionId, browserKey: l.browserKey, state: { ...d.state }, cause: d.cause, heldMs: d.heldMs, byHolder: d.byHolder, pressed });   // r2: + the door's PRESS (attended only with it)
     publish();
     return { ok: true, cause: d.cause, heldMs: d.heldMs, byHolder: d.byHolder, lease: leaseView(l) };

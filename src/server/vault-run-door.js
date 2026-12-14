@@ -1336,7 +1336,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
           action: { type: 'vault-policy-approved', entry: refs[0].entry, id: refs[0].id },   // the door opens the entry's row (its Revoke)
         });
         tid = it && it.id;
-      } catch (e) { log(`${who}: the policy judge's approval could not be filed in For you: ${e.message}`); }
+      } catch (e) { log(`${caller.conversationId || caller.sessionKey || 'a conversation'}: the policy judge's approval could not be filed in For you: ${e.message}`); }
     }
     if (tid) for (const r of refs) if (!policyApproved[r.id].items.includes(tid)) policyApproved[r.id].items.push(tid);
     save({ runnable: d.runnable, always: d.always, policyApproved });
@@ -1481,7 +1481,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
           q.todoId = it && it.id;
         } catch (e) {
           asks.delete(askId); byPair.delete(pair);
-          log(`${who}: the run card could not be filed in For you: ${e.message}`);
+          log(`${caller.conversationId || caller.sessionKey || 'a conversation'}: the run card could not be filed in For you: ${e.message}`);
           resolve({ outcome: 'unfiled', askId: null });
           return;
         }
@@ -1957,7 +1957,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
         });
         q.todoId = it && it.id;
       } catch (e) {
-        log(`${who}: the request could not be filed in For you: ${e.message}`);
+        log(`${caller.conversationId || caller.sessionKey || 'a conversation'}: the request could not be filed in For you: ${e.message}`);
         return named('ask_unfiled');
       }
     }
@@ -2203,7 +2203,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
         });
         q.todoId = it && it.id;
       } catch (e) {
-        log(`${who}: the standing request could not be filed in For you: ${e.message}`);
+        log(`${caller.conversationId || caller.sessionKey || 'a conversation'}: the standing request could not be filed in For you: ${e.message}`);
         return named('ask_unfiled');
       }
     }
@@ -3166,8 +3166,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   // THE LOCK (decision ③): every running child ends BY NAME, every card settles, the seen shapes and the 8-hour «always» go
   function onLocked(why = 'lock') {
     for (const rec of [...runs]) {
-      if (rec.done) { rec.lockedInEnd = true; log(`the vault locked (${why}): ending the scrubber of the run of ${rec.name || rec.conv}, which waited for its end`); rec.closeScrub(); continue; }   // r1919 (1): its child already ended; its worker still held the values
-      log(`the vault locked (${why}): stopping the run of ${rec.name || rec.conv}`); stop(rec, 'lock'); shredDir(rec.dir);   // its files go AT ONCE (the child is being stopped)
+      if (rec.done) { rec.lockedInEnd = true; log(`the vault locked (${why}): ending the scrubber of the run of ${rec.conv || '?'}, which waited for its end`); rec.closeScrub(); continue; }   // r1919 (1): its child already ended; its worker still held the values
+      log(`the vault locked (${why}): stopping the run of ${rec.conv || '?'}`); stop(rec, 'lock'); shredDir(rec.dir);   // its files go AT ONCE (the child is being stopped)
     }
     for (const q of [...asks.values()]) settle(q, 'vault_locked', 'locked');
     asking.batch = true;   // B-4934: one recount after the whole withdrawal, not one per request

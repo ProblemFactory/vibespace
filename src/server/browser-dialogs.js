@@ -3023,7 +3023,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   try { unlistenLetGo = require('./browser-viewport.js').onTargetLetGo(letGoTarget); } catch { /* a copy of this file beside the dialog modules alone: nothing to listen to */ }
 
   const pkWhy = (method, r, a) => `${method.replace(/^WebAuthn\./, '')}: ${a === 'silent' ? 'did not answer' : 'refused (' + String((r && r.error && r.error.message) || '?').slice(0, 120) + ')'}`;
-  const pkTabName = (e) => tabName({ title: e.title, url: e.url }); // ONE name for a tab, in the server log and the tray alike (module-level tabName)
+  const pkTabName = (e) => tabName({ title: e.title, url: e.url }); // ONE name for a tab, in the tray (B-ae8c: the journal names it by its id) (module-level tabName)
   /** THE LOOK (round 2): after a missed step, what the authenticator HOLDS NOW is read on the live session — what is said is what
    *  was seen. `ids` = the LENT keys it may hold (round 3: a key the page made itself is never counted as lent); `anyKey` = every
    *  key in it is a lent one (the agent's authenticator at the handover). Round 3: the user verification is a leftover too — a
@@ -3048,14 +3048,14 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   const PK_LEFT_MAX = Math.max(1, Number(leftMax) || 3);
   const pkLeftKey = (w, e) => 'pk-left:' + w.profileId + ':' + e.targetId;
   function pkLeftSet(w, e, auth, seen, why) {
-    const pid = w.profileId, name = pkTabName(e), was = e.pk.left;
+    const pid = w.profileId, tab8 = String(e.targetId || '').slice(0, 8), was = e.pk.left;   // B-ae8c: the journal names the tab by its id (the For-you item keeps its name)
     e.pk.left = { auth, keys: [...new Set([...(was && was.auth === auth ? was.keys : []), ...seen.keys])], uv: seen.uv, unchecked: seen.unchecked };
     const n = e.pk.left.keys.length, steps = [...new Set([...why, ...(seen.why || [])])].join('; ');
     say(pkLeftKey(w, e), seen.unchecked
-      ? `${pid}: whether the passkey lent to the tab «${name}» was taken back could not be checked — the browser ${seen.unchecked === 'refused' ? 'refused to show what the tab holds' : 'did not answer'} (${steps})`
+      ? `${pid}: whether the passkey lent to its tab ${tab8} was taken back could not be checked — the browser ${seen.unchecked === 'refused' ? 'refused to show what the tab holds' : 'did not answer'} (${steps})`
       : !n && seen.uv === 'unchecked'
-        ? `${pid}: whether user verification on the tab «${name}» was turned off could not be checked — the browser did not answer (${steps})` // round 3: no key left, the UV unknown
-        : `${pid}: the passkey lent to the tab «${name}» could not be taken back (${n} key${n === 1 ? '' : 's'}${seen.uv === true ? ', user verification on' : seen.uv === 'unchecked' ? ', user verification not checked' : ''}) — ${steps}`);
+        ? `${pid}: whether user verification on its tab ${tab8} was turned off could not be checked — the browser did not answer (${steps})` // round 3: no key left, the UV unknown
+        : `${pid}: the passkey lent to its tab ${tab8} could not be taken back (${n} key${n === 1 ? '' : 's'}${seen.uv === true ? ', user verification on' : seen.uv === 'unchecked' ? ', user verification not checked' : ''}) — ${steps}`);
     pkLeftFile(w, e);
   }
   function pkLeftFile(w, e) {
@@ -3076,7 +3076,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       if (L.tabs.has(tid)) { const id = L.tabs.get(tid); L.tabs.delete(tid); if (id && forYou) forYou.resolve?.(id); }
       else if (L.more.delete(tid) && forYou) { if (!L.more.size) { if (L.moreId) forYou.resolve?.(L.moreId); L.moreId = null; } else L.moreId = forYou.add?.(w.profileId, PK.leftMoreItem({ n: L.more.size, itemKey: 'pk-left:' + w.profileId + ':more' })) || L.moreId; }
     } catch { /* the tray's own failure */ }
-    if (how === 'clean') say('pk-left-clean:' + w.profileId + ':' + tid + ':' + now(), `${w.profileId}: the passkey left on the tab «${pkTabName(e)}» is gone now (a later clean-up found the tab clean)`);
+    if (how === 'clean') say('pk-left-clean:' + w.profileId + ':' + tid + ':' + now(), `${w.profileId}: the passkey left on its tab ${String(tid).slice(0, 8)} is gone now (a later clean-up found the tab clean)`);
   }
   /** A later clean-up on the tab LOOKS at the leftover's authenticator: none of its keys there (or the authenticator gone) ⇒
    *  the leftover ended; no answer ⇒ kept (nothing is said it is not known). */
@@ -3116,7 +3116,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         const kept = [...e.pk.holds].filter(([r, x]) => r.outcome === 'pending' && x.auth === own.auth).map(([, x]) => x), keptId = (id) => kept.some((x) => x.ids.includes(id));
         const g = await call(w, 'WebAuthn.getCredentials', { authenticatorId: own.auth }, e.sid), ga = pkAnswer(w, e, g);
         if (ga === 'refused' || ga === 'silent') { left.ids.push(...own.ids.filter((id) => !keptId(id))); left.why.push(pkWhy('WebAuthn.getCredentials', g, ga)); }
-        for (const c of (g && g.result && g.result.credentials) || []) if (!keptId(b64u(c.credentialId))) { const cid = b64u(c.credentialId), x = await call(w, 'WebAuthn.removeCredential', { authenticatorId: own.auth, credentialId: c.credentialId }, e.sid), xa = pkAnswer(w, e, x); if (xa === 'refused' || xa === 'silent') { if (own.ids.includes(cid)) { left.ids.push(cid); left.why.push(pkWhy('WebAuthn.removeCredential', x, xa)); } else say('pk-page-key:' + w.profileId + ':' + e.targetId + ':' + cid, `${w.profileId}: a passkey the page made on the tab «${pkTabName(e)}» could not be removed from it — ${pkWhy('WebAuthn.removeCredential', x, xa)}`); } } // round 3: a key the PAGE made is never «the passkey VibeSpace lent» — said as what it is
+        for (const c of (g && g.result && g.result.credentials) || []) if (!keptId(b64u(c.credentialId))) { const cid = b64u(c.credentialId), x = await call(w, 'WebAuthn.removeCredential', { authenticatorId: own.auth, credentialId: c.credentialId }, e.sid), xa = pkAnswer(w, e, x); if (xa === 'refused' || xa === 'silent') { if (own.ids.includes(cid)) { left.ids.push(cid); left.why.push(pkWhy('WebAuthn.removeCredential', x, xa)); } else say('pk-page-key:' + w.profileId + ':' + e.targetId + ':' + cid, `${w.profileId}: a passkey the page made on its tab ${String(e.targetId).slice(0, 8)} could not be removed from it — ${pkWhy('WebAuthn.removeCredential', x, xa)}`); } } // round 3: a key the PAGE made is never «the passkey VibeSpace lent» — said as what it is
         if (own.uv && !kept.some((x) => x.uv)) { const u = await call(w, 'WebAuthn.setUserVerified', { authenticatorId: own.auth, isUserVerified: false }, e.sid), ua = pkAnswer(w, e, u); if (ua === 'refused' || ua === 'silent') { left.uvMissed = true; left.why.push(pkWhy('WebAuthn.setUserVerified', u, ua)); } }
       }
       if (!rec.refused) pkTrace(w, e, rec, rec.outcome, rec.harvested ? { harvested: true } : {});
@@ -4369,7 +4369,6 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   let WTm = null, WMm = null;
   const WT = () => WTm || (WTm = require('worker_threads'));
   const WM = () => WMm || (WMm = require('../worker-memory.js'));   // the memory census (lazily: the passkey suites' copies)
-  const scrubLabel = (pid) => { try { return String((typeof labelOf === 'function' && labelOf(pid)) || pid).slice(0, 80); } catch { return String(pid); } };
   /** a CDP frame for a profile's agent → the scrubbed frame (a string: scrubbed on the loop) or a promise of { out } | { withheld } */
   function scrubCdpFrameAsync(profileId, frameStr) {
     if (typeof frameStr !== 'string' || !frameStr) return frameStr;
@@ -4419,7 +4418,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   function startScrubWorker(pid) {
     const { Worker } = WT();
     let w;
-    try { w = new Worker(scrubWorkerFile || require('path').join(__dirname, 'browser-scrub-worker.js')); } catch (e) { say('scrub-worker-start:' + pid, `${scrubLabel(pid)}: the frame scrub's worker could not start (${(e && e.code) || 'error'}) — its large frames are withheld by name`); return null; }
+    try { w = new Worker(scrubWorkerFile || require('path').join(__dirname, 'browser-scrub-worker.js')); } catch (e) { say('scrub-worker-start:' + pid, `${pid}: the frame scrub's worker could not start (${(e && e.code) || 'error'}) — its large frames are withheld by name`); return null; }
     try { WM().trackWorker('browser-scrub', w); } catch { /* the census's own */ }
     scrubStartedAt.set(pid, now());
     const s = { w, pend: new Map(), seq: 0, answered: 0, turn: null, fn: undefined, ver: -1, idle: null };
@@ -4463,7 +4462,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!c) { c = { n: 0, total: 0, saidAt: -Infinity }; scrubWithheld.set(pid, c); }
     c.n++; c.total++;
     const t = now();
-    if (t - c.saidAt >= 60000) { try { log.warn?.(`[browser-dialog] ${scrubLabel(pid)}: ${c.n} CDP frame(s) withheld whole — the vault scrub could not answer (${why})`); } catch { /* */ } c.n = 0; c.saidAt = t; }
+    if (t - c.saidAt >= 60000) { try { log.warn?.(`[browser-dialog] ${pid}: ${c.n} CDP frame(s) withheld whole — the vault scrub could not answer (${why})`); } catch { /* */ } c.n = 0; c.saidAt = t; }
     return { withheld: why };
   }
   // ── A BROWSER COMMAND's OUTPUT OFF THE LOOP (row B-360d, lane mask-value-shape, 主开发 r4523) ──
@@ -4480,7 +4479,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!c) { c = { n: 0, total: 0, saidAt: -Infinity }; scrubOutputRefused.set(pid, c); }
     c.n++; c.total++;
     const t = now();
-    if (t - c.saidAt >= 60000) { try { log.warn?.(`[browser-dialog] ${scrubLabel(pid)}: ${c.n} browser command output(s) refused — the vault scrub could not answer (${why})`); } catch { /* */ } c.n = 0; c.saidAt = t; }
+    if (t - c.saidAt >= 60000) { try { log.warn?.(`[browser-dialog] ${pid}: ${c.n} browser command output(s) refused — the vault scrub could not answer (${why})`); } catch { /* */ } c.n = 0; c.saidAt = t; }
     return { refused: why };
   }
   /** ONE half refused (line 1051's follow, r4754's small): no journal line here — the COMMAND is counted once, by scrubOutput; `over`:

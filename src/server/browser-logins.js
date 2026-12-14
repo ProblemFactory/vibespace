@@ -693,7 +693,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
             try {
               const g = store();
               if (g && g.rowsFor(BL.DOOR, `${p.origin}#${p.user}`).length) g.remove(BL.DOOR, `${p.origin}#${p.user}`, 'user');
-            } catch (e) { say(`[browser-login] ${name}: its grant row was not removed — ${e && e.message}`); }
+            } catch (e) { say(`[browser-login] a site login: its grant row was not removed — ${e && e.message}`)   /* B-ae8c: the entry by its kind (its name carries the site and the user) */; }
           }
           try { vault.audit?.('vault-web-login-discarded', { why: name, by: 'human', who: who ? str(who).slice(0, 40) : null }); } catch { /* */ }
         });
