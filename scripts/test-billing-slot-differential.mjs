@@ -1045,7 +1045,7 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
 {
   const POOL_ROWS = [];
   for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'pool') POOL_ROWS.push({ resolver: m[1], file: m[2], fn: m[3], n: Number(m[5]) });
-  ck(`the pool stage's rows are read from test-billing-slot-parity's ROWS (${POOL_ROWS.length})`, POOL_ROWS.length === 83, POOL_ROWS.length);   // the cure (r9268): 80 − the five reads it replace; B-ca30 unit 2: + the press plan's two asks and the warned mark's oned + its three asks of the one answer; + B-ca30 unit 1's two asks
+  ck(`the pool stage's rows are read from test-billing-slot-parity's ROWS (${POOL_ROWS.length})`, POOL_ROWS.length === 84, POOL_ROWS.length);   // the cure (r9268): 80 − the five reads it replace; B-ca30 unit 2: + the press plan's two asks and the warned mark's oned + its three asks of the one answer; + B-ca30 unit 1's two asks; + B-0444's one ask of the pool's default (accounts.cliHomes: the home a NEW conversation of a pool would run under, never a bill — a DEFAULT row; 主开发 r12020 A2)
   const accText = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
   const CHOOSER_P = {   // the row picks a target (a member to move to, a default to set, a way back): it reads no conversation's payer
     fallbackBackVerdict: 'the way back from a fallback: its verdict on the member to return to', fallbackBackTarget: 'the way back\'s target', fallbackDefaultTarget: 'the fallback\'s target for the default',
@@ -1306,7 +1306,7 @@ console.log('THE ROUTES STAGE (r9161 (2)): the rows against the one answer, scen
   };
   const HANDED_T = {   // resolver|fn → [its file's text, the route's own line, the resolver whose own reads are rows]
     'accountOfSession|cliTarget': [PM, 'return { backend, account: accountOfSession(s) || { backend }, host: s.host || null };', 'accountOfSession'],
-    'accountOfSession|registerProviderModelRoutes': [PM, '...menu(backend, accountOfSession(s) || { backend }, s.host || null) });', 'accountOfSession'],
+    'accountOfSession|registerProviderModelRoutes': [PM, '...menu(backend, accountOfSession(s) || { backend }, s.host || null, hk) });', 'accountOfSession'],
     'cliTarget|cliDoor': [PM, 'const t = cliTarget(req.body || {});', 'cliTarget'],
     'refreshCodexForPerson|registerResetCreditRoutes': [RCR, 'const r = await engine.refreshCodexForPerson({ key, sessionId: sid(req.body && req.body.sessionId) });', 'refreshCodexForPerson'],
     'resetCreditPreview|registerResetCreditRoutes': [RCR, 'res.json(engine.resetCreditPreview(String(req.params.id), { preferSessionId: sid(req.query && req.query.sessionId) }));', 'resetCreditPreview'],

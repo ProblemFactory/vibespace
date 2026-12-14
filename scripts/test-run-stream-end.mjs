@@ -58,6 +58,7 @@ process.on('exit', () => {
   try { endDaemonsOf(rootOf(home)); } catch { }
   try { fs.rmSync(home, { recursive: true, force: true }); } catch { }
 });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));   // B-a2fc slice C (主开发 r12020 A1): the end on all three signals — each exits, the exit hook above ends the agent
 const aliveOf = (id) => !!id && PI.aliveIdentity(id) === true;
 const goneOf = (id) => !!id && PI.aliveIdentity(id) === false;
 
