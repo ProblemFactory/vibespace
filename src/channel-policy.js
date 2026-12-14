@@ -149,8 +149,8 @@ const isTerminal = (state) => TERMINAL_STATES.includes(state);
 
 /** The channel's policy as a MODE, fail closed: anything but a known mode
  *  reads `review`, and says so. design 012 (Slack S1): `caps` = the adapter's capability row — a mode its
- *  `caps.policyModes` does not allow (Slack forbids `direct`: every send as the person passes the Outbox card) reads
- *  `review` too, `clamped: true` (the stored choice is kept, never obeyed). */
+ *  `caps.policyModes` does not allow (a mode the adapter's row omits — at the ACCOUNT grain Slack's `accountPolicyModes`
+ *  omits direct, r11355 D4) reads `review` too, `clamped: true` (the stored choice is kept, never obeyed). */
 function policyMode(policy, caps = null, grain = 'conversation') {
   const m = policy && typeof policy === 'object' ? policy.mode : policy;
   if (m === undefined || m === null) return { mode: 'review', unknown: false, declared: null };
@@ -254,7 +254,8 @@ function policyRowModel({ grain = 'account', policy = null, guards = null, t = f
   };
   const choices = modes.map((m) => ({ value: m, label: WORDS[m] }));
   choices.push({ value: null, label: conv && inh && inh.source === 'account' ? t('Use the account\'s ({mode})', { mode: modeText(inhMode) }) : t('The vendor\'s default ({mode})', { mode: modeText(inhMode) }) });
-  const sourceText = heldWords ? heldWords : conv
+  // r11897 S3 (b): a direct KEPT on a conversation now shared says it is kept, and applies again if it stops being shared
+  const sourceText = heldWords ? (held === 'shared' && own === 'direct' ? `${heldWords} — ${t('your “send directly” is kept and applies again if it stops being shared')}` : heldWords) : conv
     ? (own ? t('This conversation\'s own policy: {mode} — without it, it would read {other}', { mode: modeText(mode), other: modeText(inhMode) })
       : pol.source === 'account' ? t('Inherits the account: {mode} — pick one above to change it for this conversation only', { mode: modeText(mode) })
         : t('Inherits the vendor\'s default: {mode} — pick one above to change it for this conversation only', { mode: modeText(mode) }))

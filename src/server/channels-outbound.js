@@ -876,20 +876,21 @@ function create(engineCtx) {
     if (op === 'remove' && !(now0 && now0.mine)) return { ok: false, code: 'reaction-not-mine', error: 'only a reaction the account owner added can be removed' };
     const pending = proposalsFor(en.key).find((q) => q.kind === 'reaction' && q.reaction && (q.state === 'awaiting-approval' || q.state === 'proposed' || q.state === 'sending') && q.reaction.msg === v.proposal.msg && q.reaction.key === v.proposal.key && q.reaction.op === op && (!agent || (q.draftedBy && q.draftedBy.id === ctx.id)));
     if (pending) return { ok: true, already: true, proposal: agentProposalView(ctx, pending), decision: pending.policy || null };
-    const t = now();
-    let authority = 'draft';
-    if (!agent) authority = 'send';
-    else {
-      const effA = effectiveFor(en);
-      const capsA = authorityCapsFor(rec, en, t);
-      if (effA && effA.access.some((x) => F.rowNames(x.row, ctx) && F.effectiveAuthority(x.row, capsA).authority === 'send')) authority = 'send';
-    }
-    // M1 (主开发 r11837): a DIRECT reaction is a direct send — the same audience read before its verdict (not heard ⇒ not known)
+    // M1 (主开发 r11837): a DIRECT reaction is a direct send — the same audience read before its verdict (not heard ⇒ not known);
+    // r11897 S2: the drafter's authority is judged on what was just read, as the propose's is (never the kept entry beside it)
     let enR = en;
     if (agent && row === 'direct' && audienceReadWanted(rec, en, ctx)) {
       let fresh = null;
       try { fresh = await refreshConvCaps(adapterId, convId, { polite: true }); } catch (err) { log.warn(`[channels] convCaps refresh at a reaction failed: ${(err && err.message) || err}`); }
       enR = fresh && fresh.read !== 'unknown' ? { ...en, convCaps: fresh } : { ...en, convCaps: dropAudience(en.convCaps) };
+    }
+    const t = now();
+    let authority = 'draft';
+    if (!agent) authority = 'send';
+    else {
+      const effA = effectiveFor(en);
+      const capsA = authorityCapsFor(rec, enR, t);
+      if (effA && effA.access.some((x) => F.rowNames(x.row, ctx) && F.effectiveAuthority(x.row, capsA).authority === 'send')) authority = 'send';
     }
     const decision = agent ? P.decideReaction({ reactionPolicy: row, channelPolicy: policyFor(rec, enR), authority, now: t }) : { mode: 'direct', reasons: [], detail: { ownMessage: true } };
     if (decision.refused) return { ok: false, code: decision.code, why: decision.why, error: `reactions are not offered here (${decision.why})` };

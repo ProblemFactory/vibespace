@@ -1522,7 +1522,7 @@ and restored at boot.
   unknown words. A propose (or a direct reaction) the policy would send directly under the audience rule reads the
   conversation once before its verdict (one `conversations.info` a direct send, polite); a failed or held-back read ⇒ the
   decision is review with reason `audience`, `detail.audience: 'unknown'`.
-- `PUT …/policy {mode:'direct'}` on a Slack conversation or account = `{ok:false, code:'bad-policy', why:'mode-not-offered'}`.
+- `PUT /api/channels/adapters/:id {policy:'direct'}` on a Slack ACCOUNT = `{ok:false, code:'bad-policy', why:'mode-not-offered'}` (its words say direct is chosen one conversation at a time); a Slack CONVERSATION's `PUT …/policy {mode:'direct'}` is kept, refused only where the conversation is KNOWN shared (why `audience-shared`, r11897).
 - A Slack proposal carries `prepared {mentions:[{name,id}], notifies, plain, at}` and `audience {kind: dm|private|public|external,
   orgs, members, title}`; `propose` refuses `why:'mention-ambiguous'` (`ambiguous:[names]`) and `why:'too-long'` (> 4 000).
 - lane slack-search (2.369.259): the Slack row declares `caps.search = {via:'query', scope:'search:read', pageSize:20,

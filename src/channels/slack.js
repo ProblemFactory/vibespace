@@ -1047,6 +1047,9 @@ function create(record = {}, deps = {}) {
         }
         throw e;
       }
+      // r11897 S1: THE ANSWER IS ABOUT THE CONVERSATION ASKED — one that names another id is not read (a failed read: who would
+      // see it stays not known, and a direct send waits)
+      if (typeof c.id === 'string' && c.id !== String(convId)) throw new ChannelError('vendor-error', `slack conversations.info: the answer names another conversation (${c.id.slice(0, 40)}) — not read`, { retryable: true, detail: { method: 'conversations.info', why: 'other-conversation' } });
       probe('lastRead', Object.prototype.hasOwnProperty.call(c, 'last_read') ? 'yes' : 'no');
       const verdict = capsOfScopes(scopesHeld());
       const member = !!(c.is_member || c.is_im || c.is_mpim);
@@ -1070,11 +1073,25 @@ function create(record = {}, deps = {}) {
           orgs.push(n.name);
         }
       }
-      // Slack «send directly» (主开发 r11355 D1): SHARED WINS OVER «DM» — a conversation that carries the shared flag is `external`
-      // whatever else it is (a direct message shared with a person of another organization is never read as an internal DM).
-      // NAMED LIMITS (the kinds read what the flags say): a workspace guest inside an internal conversation, a conversation shared
-      // across one organization's own workspaces, and a group DM whose flag is not set are not seen as another organization
-      const kind = ext ? 'external' : c.is_im ? 'dm' : (c.is_private || c.is_mpim || c.is_group) ? 'private' : 'public';
+      // Slack «send directly» (主开发 r11355 D1, r11897 M1): SHARED WINS OVER «DM» — a conversation that carries the shared flag is
+      // `external` whatever else it is. And whatever the flag says, a ONE-TO-ONE direct message is `dm` only where the other person
+      // is KNOWN to be of this account's own workspace (the team the people road keeps for each person — one users.info inside
+      // the pace when the person is not kept fresh): another team reads `external`; not known (not read, the read failed, no team
+      // on the record, no own workspace named) reads `unknown` — a kind the rule does not list, so a direct send waits.
+      // r11897 S1: `public` only where the vendor says channel; a shape this adapter does not know reads `unknown` too.
+      // NAMED LIMITS (what is left): a workspace guest inside an internal conversation, a group DM whose shared flag is not set (its
+      // members are not read one by one) and a conversation shared across one organization's own workspaces are not seen as another
+      // organization; a direct message with a person of ANOTHER workspace of the same Enterprise Grid organization reads `external`
+      // (held, never sent through)
+      let imPeer = null;
+      if (c.is_im && !ext) {
+        const peer = typeof c.user === 'string' && ID_RE.test(c.user) ? c.user : null;
+        if (peer) await namePeople([peer]);   // a person kept fresh costs nothing; else ONE users.info (a rate refusal fails the read)
+        const p = peer ? people.get(peer) : null, mine = selfTeam();
+        imPeer = p && p.team && mine ? (p.team === mine ? 'own' : 'other') : null;
+      }
+      const kind = ext ? 'external' : c.is_im ? (imPeer === 'own' ? 'dm' : imPeer === 'other' ? 'external' : 'unknown')
+        : (c.is_private || c.is_mpim || c.is_group) ? 'private' : c.is_channel === true ? 'public' : 'unknown';
       const membersN = Number.isFinite(Number(c.num_members)) ? Number(c.num_members) : null;
       return {
         read: member ? 'yes' : 'no', sendAs, why, at: now(),
