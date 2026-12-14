@@ -955,7 +955,7 @@ async function doorWaitLeg(Kmod, tag, { armMs = 40, placeMs = 70 } = {}) {
 // The hub's proxy, a STAND-IN: an agent's lease on a shared profile takes the scope road through it (as on every hub with its proxy);
 // every call the keeper makes of it answers at once, nothing is mediated (the stand-in driver connects nowhere)
 const standInMediator = () => ({ available: () => true, grantFor: async ({ browserKey }) => ({ url: `ws://127.0.0.1:9/devtools/browser/scope-${browserKey}`, token: 'stand-in' }), repoint() { }, admitTarget() { }, urlFor: () => null, takeUnreadDropped: () => null, revoke() { }, interruptionOf: () => null, interrupt: () => ({ ok: true }), setPlaceGate(gt) { this.gate = gt; }, port: () => 9, onTold: () => () => { }, onFolder: () => () => { }, list: () => [], creditInput: () => null, adopt: async () => true });
-async function doorPlaceLeg(Kmod, tag, sites, { med = standInMediator(), placeAnswer = { placed: false, why: 'the bound' }, fact = { state: 'held' }, url = 'https://b.example/door-place', closeOk = true } = {}) {
+async function doorPlaceLeg(Kmod, tag, sites, { med = standInMediator(), placeAnswer = { placed: false, why: 'the bound' }, fact = { state: 'held' }, url = 'https://b.example/door-place', closeOk = true, via = 'tab' } = {}) {   // r11867 R2: via 'lease' = openInLease (the address as given)
   const fakeGeo = { whenPlaced: () => Promise.resolve({ ...placeAnswer }), arm: async () => ({ ok: false }), disarm() { }, heldOf: () => null, factOf: () => fact, rearmNow() { }, regrant() { }, dispose() { } };
   const X = await world(Kmod, tag, { browse: false, opts: { geoHold: () => fakeGeo, ...(med ? { mediator: med } : {}) } });
   X.k.setPaintWatch({ paintFacts: () => null, thawPaint: () => null, stillTabs: () => null, frameFillsOf: () => null, whenArmed: () => Promise.resolve({ armed: true }) });
@@ -965,12 +965,14 @@ async function doorPlaceLeg(Kmod, tag, sites, { med = standInMediator(), placeAn
   X.hooks.closeTarget = async () => (closeOk ? { ok: true } : { ok: false, error: 'the stand-in close failed' });   // r11769: the close answers as asked
   X.hooks.openTabInWindow = async () => { X.edit(X.NS, (st) => { st.tabs.push({ tabId: 'tdp1', targetId: T, url: 'about:blank', title: 'Page blank', label: null, opener: null }); }); X.winOf.set(T, 2); return { ok: true, targetId: T, windowId: 2, inWindow: true }; };
   const j0 = X.journal.length, a0 = X.acted.length;
-  let res = null, code = null; try { res = await X.k.agentTabAct({ browserKey: KB, argv: ['tab', 'new', url] }); } catch (e) { res = { threw: String(e && e.message) }; code = e && e.code; }
+  let res = null, code = null, leaseAnswer = null;
+  if (via === 'lease') { leaseAnswer = await X.k.openInLease({ profileId: X.p.id, browserKey: KB, url }); res = leaseAnswer.ok ? leaseAnswer : { threw: String(leaseAnswer.error || '') }; }
+  else { try { res = await X.k.agentTabAct({ browserKey: KB, argv: ['tab', 'new', url] }); } catch (e) { res = { threw: String(e && e.message) }; code = e && e.code; } }
   X.hooks.openTabInWindow = null; X.hooks.closeTarget = null;
   const lines = fs.readFileSync(path.join(X.DATA, '..', 'ab', 'cmds.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const opened = lines.some((l) => (Array.isArray(l.argv) ? l.argv.join(' ') : String(l.argv || '')).includes('open ' + url));
   const gateProbe = med && med.gate ? { lists: med.gate.listsSites(X.p.id), listed: med.gate.listed(X.p.id, 'https://b.example/x'), ready: await med.gate.readyFor(X.p.id, F2(0xDB02)), unread: med.gate.listsSites('bp-0000f1b5gone'), listedGone: med.gate.listed('bp-0000f1b5gone', 'https://b.example/x') } : null;   // the gate the keeper hands its proxy (r11769 M4: `unread` = its look of a profile it does not find)
-  const out = { gateProbe, envOk: !!(env && env.ok !== false), code, threw: res && res.threw, opened, closed: X.acted.slice(a0).includes('closeTarget'), saidRefused: X.journal.slice(j0).some((l) => /its new tab was not sent to https:\/\/b\.example — its planned place was not set/.test(l)), saidSent: X.journal.slice(j0).some((l) => /was sent to its address before its planned place was set/.test(l)), saidNotClosed: X.journal.slice(j0).some((l) => /the empty tab could NOT be closed, the agent told place_not_set/.test(l)), saidRefusedAny: X.journal.slice(j0).some((l) => /its new tab was not sent to .* — its planned place was not set/.test(l)) };
+  const out = { gateProbe, envOk: !!(env && env.ok !== false), code, leaseAnswer, threw: res && res.threw, opened, closed: X.acted.slice(a0).includes('closeTarget'), saidRefused: X.journal.slice(j0).some((l) => /its new tab was not sent to https:\/\/b\.example — its planned place was not set/.test(l)), saidSent: X.journal.slice(j0).some((l) => /was sent to its address before its planned place was set/.test(l)), saidNotClosed: X.journal.slice(j0).some((l) => /the empty tab could NOT be closed, the agent told place_not_set/.test(l)), saidRefusedAny: X.journal.slice(j0).some((l) => /its new tab was not sent to .* — its planned place was not set/.test(l)) };
   X.k.shutdown();
   return out;
 }
@@ -1016,16 +1018,20 @@ async function doorPlaceLeg(Kmod, tag, sites, { med = standInMediator(), placeAn
     const R5 = await doorPlaceLeg(require(kf5), 'door-place-listedgone-red', ['https://b.example']);
     ok(!!R5.gateProbe && R5.gateProbe.listedGone === false, 'B-f1b5 r11867 R1 RED (as 47d686a62 had it): the listed look of a profile not found answers «no» — a held navigate would be sent as unlisted', R5.gateProbe);
   }
-  // R2: an address the plan's look cannot read (no scheme: «tab new b.example/door-place») is NOT READ — at the door refused by name as
-  // not placed, the empty tab closed, nothing sent, exactly as a listed one (the base refused it). RED: read as «unlisted» (47d686a62)
-  const P5 = await doorPlaceLeg(K, 'door-place-noscheme', ['https://b.example'], { url: 'b.example/door-place' });
-  ok(P5.code === 'place_not_set' && /it was not sent to b\.example\/door-place/.test(P5.threw || '') && !P5.opened && P5.closed && P5.saidRefusedAny, 'B-f1b5 r11867 R2: an address with NO SCHEME at the keeper\'s door, its place not set — refused by name as not placed, the empty tab closed, nothing sent', P5);
+  // R2: an address the plan's look cannot read (not a full address: «b.example/door-place») is NOT READ — at the door refused by name
+  // as not placed, the empty tab closed, nothing sent, exactly as a listed one (the base refused it). The door is reached with such an
+  // address only through openInLease (the address as given): `tab new` refuses it first as not_web (src/browser-tabs.js
+  // newTabUrlVerdict), at the base and now — read here too. RED: read as «unlisted» (47d686a62)
+  const P5t = await doorPlaceLeg(K, 'door-place-noscheme-tab', ['https://b.example'], { url: 'b.example/door-place' });
+  ok(P5t.code === 'not_web' && !P5t.opened && !P5t.closed, 'B-f1b5 r11867 R2: «tab new» with an address that is not a full one is refused not_web BEFORE the door (no empty tab made, nothing sent) — the round\'s scene does not form on that road', P5t);
+  const P5 = await doorPlaceLeg(K, 'door-place-noscheme', ['https://b.example'], { url: 'b.example/door-place', via: 'lease' });
+  ok(!!P5.leaseAnswer && P5.leaseAnswer.ok === false && /the planned place of this browser profile could not be set on the tab/.test(P5.threw || '') && /it was not sent to b\.example\/door-place/.test(P5.threw || '') && !P5.opened && P5.closed && P5.saidRefusedAny, 'B-f1b5 r11867 R2: an address that is not a full one at the keeper\'s door (through openInLease, the address as given), its place not set — refused by name as not placed, the empty tab closed, nothing sent', P5);
   {
     let ks6 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
     ks6 = anchored(ks6, "catch { return null; } return geoPlanFor(p).sites.includes(o); };", "catch { return false; } return geoPlanFor(p).sites.includes(o); };", 'r11867 R2 RED: an address that does not parse read as unlisted');
     const kf6 = path.join(ROOT, 'keeper-bf1b5-r2-red.js'); fs.writeFileSync(kf6, absReq(ks6, path.join(REPO, 'src/server')));
-    const R6 = await doorPlaceLeg(require(kf6), 'door-place-noscheme-red', ['https://b.example'], { url: 'b.example/door-place' });
-    ok(R6.code == null && R6.opened, 'B-f1b5 r11867 R2 RED (as 47d686a62 had it): the address with no scheme is read as «unlisted» and SENT, its place not set', R6);
+    const R6 = await doorPlaceLeg(require(kf6), 'door-place-noscheme-red', ['https://b.example'], { url: 'b.example/door-place', via: 'lease' });
+    ok(!!R6.leaseAnswer && R6.leaseAnswer.ok === true && R6.opened, 'B-f1b5 r11867 R2 RED (as 47d686a62 had it): the address with no scheme is read as «unlisted» and SENT, its place not set', R6);
   }
   // P4's RED: the door's close said done whatever it answered (as before r11769) — the words and the journal promise a close that failed
   {
