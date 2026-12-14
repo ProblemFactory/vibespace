@@ -17719,7 +17719,6 @@ export default {
   "{name} ended the link.": "{name} がリンクを終了しました。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "{name} ({host}) offers a link — its own name, as the code says.": "{name}（{host}）がリンクを提供しています — コードに書かれた、それ自身の名前です。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "{name} · its own name": "{name} · それ自身の名前",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
-  "No linked VibeSpace yet.": "リンク済みの VibeSpace はまだありません。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "Paste the code its owner gave you. Nothing is asked until you press Add.": "その所有者から受け取ったコードを貼り付けてください。「追加」を押すまで、何も依頼されません。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "Removed here. {name} keeps its row until its owner ends it.": "ここで削除しました。{name} 側の行は、その所有者が終了するまで残ります。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "That is not a link code.": "これはリンクコードではありません。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)

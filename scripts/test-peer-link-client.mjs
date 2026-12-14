@@ -538,8 +538,8 @@ console.log('⑧ THE SMALL FOLLOW (主开发 r7306)');
   const ZH = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), JA = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
   const PAIR_ROWS = [...PAGE.matchAll(/^  '?([\w:]+)'?: \(\) => t\('([^']+)'\),$/gm)].map((m) => [m[1], m[2]]);
   const keys = PAIR_ROWS.map(([k]) => k).sort().join(',');
-  ok(keys === 'name_needed,outcome_unknown:lost,outcome_unknown:unread' && PAIR_ROWS.every(([, w]) => ZH.includes(`\n  "${w}": `) && JA.includes(`\n  "${w}": `)) && PAGE.includes('said.textContent = pairWords(r) ||'),
-    'r7306 (6) / r7348 (3): the missing name and both «outcome unknown» answers are said by their code with the page\'s own words (zh / ja rows), never the hub\'s English handed to the dictionary', PAIR_ROWS);
+  ok(keys === 'name_needed,outcome_unknown:lost,outcome_unknown:unread,peer_links_unread' && PAIR_ROWS.every(([, w]) => ZH.includes(`\n  "${w}": `) && JA.includes(`\n  "${w}": `)) && PAGE.includes('said.textContent = pairWords(r) ||'),
+    'r7306 (6) / r7348 (3) / r12229 F2: the missing name, both «outcome unknown» answers and the store held unread are said by their code with the page\'s own words (zh / ja rows), never the hub\'s English handed to the dictionary', PAIR_ROWS);
   const lostA = rig({ answer: () => ({ ok: false, code: 'lost', sent: true }) }), lostR = await lostA.client.pair(codeOf(++dirs), NAMED);
   const unrA = rig({ answer: () => ({ ok: true, status: 200, body: 'not json' }) }), unrR = await unrA.client.pair(codeOf(++dirs), NAMED);
   ok(lostR.code === 'outcome_unknown' && lostR.reason === 'lost' && unrR.code === 'outcome_unknown' && unrR.reason === 'unread', 'r7348 (3): the two «outcome unknown» answers carry their reason, by which the page words them', { lostR, unrR });
@@ -582,6 +582,73 @@ console.log('row B-98ea unit 3\'s follow — «from» sent only to a side that s
   const third = sentFrom();
   ok(first === undefined && second === undefined && JSON.stringify(third) === JSON.stringify(['conv-old-1', 'conv-older-1']),
     'R1 + R7: a side whose line does not state «from» is never sent it; its answer that states the form is read, and the very next ask carries the conversation\'s earlier ids (newest first)', { first, second, third });
+}
+
+console.log('⑪ 主开发 r12229 F1 / F2: THE PAGE\'s LIST — a read that did not answer keeps the rows last drawn and says so in the page\'s own words (the real module over a stand-in page)');
+{
+  // a stand-in page: elements with classes, text and children — what src/lib/browser-peer-links.js's mount and its rows ask of one
+  class N {
+    constructor(tag) { this.tagName = String(tag).toUpperCase(); this.kids = []; this.parentNode = null; this.className = ''; this.style = {}; this._t = ''; this.onclick = null; }
+    get textContent() { return this.kids.length ? this.kids.map((k) => k.textContent).join(' ') : this._t; }
+    set textContent(v) { for (const k of this.kids) k.parentNode = null; this.kids = []; this._t = String(v == null ? '' : v); }
+    appendChild(c) { if (c.parentNode) c.remove(); c.parentNode = this; this.kids.push(c); return c; }
+    append(...cs) { for (const c of cs) this.appendChild(c); }
+    replaceChildren(...cs) { for (const k of this.kids) k.parentNode = null; this.kids = []; this._t = ''; this.append(...cs); }
+    remove() { const p = this.parentNode; if (p) { p.kids.splice(p.kids.indexOf(this), 1); this.parentNode = null; } }
+    querySelectorAll(sel) { const c = String(sel).replace(/^\./, ''), out = []; const walk = (n) => { for (const k of n.kids) { if (String(k.className).split(/\s+/).includes(c)) out.push(k); walk(k); } }; walk(this); return out; }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  }
+  const shown = (n) => !!n && n.style.display !== 'none';
+  // its imports stood in: the dictionary's word is its key (English), the list's door answers what each step hands it, the page's
+  // one formatter of a time marks its own output, the store's listener is caught (nothing of a real page or hub runs)
+  const answers = [];
+  const PAGE_STAND = {
+    './i18n.js': { t: (k, p) => String(k).replace(/\{(\w+)\}/g, (m, x) => (p && p[x] != null ? String(p[x]) : m)) },
+    './utils.js': { fetchJson: async (url) => (url === '/api/browser/peer-links' ? answers.shift() : null), showToast: () => ({ remove() { } }), createModalShell: () => ({ raised: true }), getStateSync: () => ({ init: async () => { }, on() { }, off() { } }), pressSays: () => ({ refresh() { } }) },
+    './channel-chrome.js': { el: (tag, cls, text) => { const n = new N(tag); n.className = cls || ''; if (text) n.textContent = text; return n; }, btn: (label, onClick, cls = '') => { const n = new N('button'); n.className = cls; n.textContent = label; n.onclick = onClick; return n; } },
+    './page-time.js': { stampAt: (ms) => `STAMP(${ms})` },
+  };
+  globalThis.__vsPeerLinksStand = PAGE_STAND;
+  const MOD_SRC = fs.readFileSync(path.join(REPO, 'src/lib/browser-peer-links.js'), 'utf8');
+  const loadPage = (src) => {
+    const out = anchored(src, /(\bfrom\s*)'(\.\/[\w-]+\.js)'/, (_, a, rel) => {
+      if (!PAGE_STAND[rel]) throw new Error(`⑪: the stand-in page has no ${rel} — add it`);
+      return a + JSON.stringify('data:text/javascript,' + encodeURIComponent(`const m = globalThis.__vsPeerLinksStand[${JSON.stringify(rel)}]; export const { ${Object.keys(PAGE_STAND[rel]).join(', ')} } = m;`));
+    }, '⑪ the module\'s imports pointed at the stand-ins', { count: 'any' });
+    return import('data:text/javascript,' + encodeURIComponent(out + `\n// ${crypto.randomBytes(4).toString('hex')}`));
+  };
+  const LINK = { id: 'pl-0a1b2c3d', name: 'Study VibeSpace', address: 'https://study.example.invalid', host: 'study.example.invalid', asks: [], verbs: [], addedAt: Date.UTC(2026, 11, 14, 12), last: null };
+  const HELD = { links: [], unread: 'VibeSpace cannot read its linked VibeSpaces right now (unreadable); it reads them again by itself every few minutes. Nothing is written over them, and an add or a removal waits until they read' };
+  const KEPT = 'The linked VibeSpaces could not be read just now — the list below is from the last read that answered', NOT_READ = 'The linked VibeSpaces could not be read just now';
+  const drive = async (M) => {
+    const host = new N('div'), seen = [];
+    const look = (step) => { const line = host.querySelector('.peer-links-unread'); seen.push({ step, rows: host.querySelectorAll('.peer-link-row').length, line: shown(line) ? line.textContent : null, hubWords: /cannot read its linked VibeSpaces right now/.test(host.textContent), stamp: /STAMP\(\d+\) · |· added STAMP\(\d+\)/.test(host.textContent) }); };
+    answers.push({ links: [LINK] });
+    const h = M.mountLinkedVibeSpaces(host);
+    await new Promise((r) => setTimeout(r, 5)); look('a link stands');
+    answers.push(null); await h.refresh(); look('the read answered nothing');
+    answers.push(HELD); await h.refresh(); look('the store held unread');
+    answers.push({ links: [LINK] }); await h.refresh(); look('the next read answered');
+    h.destroy();
+    const host2 = new N('div'); answers.push({ error: 'server unreachable' });
+    const h2 = M.mountLinkedVibeSpaces(host2); await new Promise((r) => setTimeout(r, 5));
+    const l2 = host2.querySelector('.peer-links-unread');
+    seen.push({ step: 'a first read that did not answer', rows: host2.querySelectorAll('.peer-link-row').length, line: shown(l2) ? l2.textContent : null });
+    h2.destroy();
+    return seen;
+  };
+  try {
+    const s = await drive(await loadPage(MOD_SRC));
+    ok(s[0].rows === 1 && s[0].line === null && s[0].stamp === true, '⑪ a link stands: its row drawn, no line; its time printed by the page\'s one formatter (page-time stampAt), never toLocaleString', s[0]);
+    ok(s[1].rows === 1 && s[1].line === KEPT, `⑪ F1: the list's door answered NOTHING — the row last drawn STAYS and one line says «${KEPT}»`, s[1]);
+    ok(s[2].rows === 1 && s[2].line === KEPT && s[2].hubWords === false, '⑪ F2: the store HELD unread — the row stays, the page\'s own words (a dictionary key: zh / ja rows), never the hub\'s English sentence', s[2]);
+    ok(s[3].rows === 1 && s[3].line === null, '⑪ the next answer that reads takes the line away', s[3]);
+    ok(s[4].rows === 0 && s[4].line === NOT_READ, `⑪ a first read that did not answer (nothing drawn yet): «${NOT_READ}», never an empty list said as none`, s[4]);
+    // RED: TODAY's refresh — an error body drawn as no links, the hub's held words drawn as they come
+    const today = anchored(MOD_SRC, /    const read = !!\(r && !r\.error[\s\S]*?    draw\(r\.links\);\n/, "    if (r && r.unread) { list.replaceChildren(el('div', 'bwho-refusal', r.unread)); return; }\n    draw((r && Array.isArray(r.links)) ? r.links : []);\n", '⑪ RED: today\'s refresh');
+    const r = await drive(await loadPage(today));
+    ok(r[1].rows === 0 && r[1].line === null && r[2].hubWords === true, '⑪ RED (today\'s refresh): the read that answered nothing drew NO rows and said nothing; the held store drew the hub\'s English — the legs above are red on it', { nothing: r[1], held: r[2] });
+  } finally { delete globalThis.__vsPeerLinksStand; }
 }
 
 report();

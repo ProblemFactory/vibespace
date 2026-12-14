@@ -17720,7 +17720,6 @@ export default {
   "{name} ended the link.": "{name} 已结束这个关联。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "{name} ({host}) offers a link — its own name, as the code says.": "{name}（{host}）提供一个关联 — 这是代码里写的它自己的名字。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "{name} · its own name": "{name} · 它自己的名字",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
-  "No linked VibeSpace yet.": "还没有关联的 VibeSpace。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "Paste the code its owner gave you. Nothing is asked until you press Add.": "粘贴它的所有者给你的代码。在你按下“添加”之前，不会发出任何请求。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "Removed here. {name} keeps its row until its owner ends it.": "已在这里移除。{name} 那边的记录会保留，直到它的所有者结束它。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)
   "That is not a link code.": "这不是关联代码。",   // row B-98ea lane B: the linked VibeSpaces' rows (src/lib/browser-peer-links.js)

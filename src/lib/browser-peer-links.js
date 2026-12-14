@@ -9,6 +9,7 @@
 import { t } from './i18n.js';
 import { fetchJson, showToast, createModalShell, getStateSync, pressSays } from './utils.js';
 import { btn, el } from './channel-chrome.js';
+import { stampAt } from './page-time.js';   // r12229: a time a person reads is the page's one formatter's (the owning rows' form)
 
 const post = (url, body) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 const del = (url) => fetchJson(url, { method: 'DELETE' });
@@ -30,6 +31,7 @@ const PAIR_WORDS = Object.freeze({
   name_needed: () => t('Type the name its owner will see for this VibeSpace.'),
   'outcome_unknown:lost': () => t('The other VibeSpace did not answer after the request left: whether the link was made is unknown. Nothing was kept here; the code works once — ask its owner for a new one.'),
   'outcome_unknown:unread': () => t('The answer of the other VibeSpace could not be read: whether the link was made is unknown. Nothing was kept here; the code works once — ask its owner for a new one.'),
+  peer_links_unread: () => t('The linked VibeSpaces could not be read just now'),
 });
 const pairWords = (r) => { const w = r && (PAIR_WORDS[r.code + ':' + r.reason] || PAIR_WORDS[r.code]); return w ? w() : null; };
 
@@ -80,9 +82,14 @@ function openAddDialog(onAdded) {
 
 export function mountLinkedVibeSpaces(host) {
   const root = el('div', 'peer-links', '');
+  // 主开发 r12229 F1 / F2 (the owning rows' law, r10441 (b)): a list that was NOT READ is never drawn as empty — the rows last drawn stay
+  // and ONE line of the page's own words says it could not be read just now (never the hub's English, never a path); the next
+  // answer that reads takes the line away
+  const unreadLine = el('div', 'bnew-hint peer-links-unread', '');
+  unreadLine.style.display = 'none';
   const list = el('div', 'peer-links-list', '');
   const addBtn = btn(t('Add a linked VibeSpace…'), () => openAddDialog(() => refresh()), 'peer-links-add');
-  root.append(list, addBtn);
+  root.append(unreadLine, list, addBtn);
   host.appendChild(root);
   const ss = getStateSync();
   let live = true;
@@ -91,24 +98,29 @@ export function mountLinkedVibeSpaces(host) {
     for (const r of links) {
       const row = el('div', 'peer-link-row', '');
       const name = el('div', 'peer-link-name', ''); name.textContent = t('{name} · its own name', { name: r.name });
-      const where = el('div', 'bnew-hint', ''); where.textContent = t('{host} · added {when}', { host: r.host || r.address, when: new Date(r.addedAt).toLocaleString() });
+      const where = el('div', 'bnew-hint', ''); where.textContent = t('{host} · added {when}', { host: r.host || r.address, when: stampAt(Number(r.addedAt) || 0, { words: true }) });
       const state = el('div', 'bnew-hint peer-link-state', ''); state.textContent = stateWords(r);
       const pic = el('div', 'bnew-hint', ''); pic.textContent = t('Its picture is shown only on {name}.', { name: r.name });
       const rm = btn(t('Remove'), async () => {
         const a = await del(`/api/browser/peer-links/${encodeURIComponent(r.id)}`);
-        showToast(a && a.ok ? (a.written === false ? t('Removed here; its file is written again by itself. {name} keeps its row until its owner ends it.', { name: r.name }) : t('Removed here. {name} keeps its row until its owner ends it.', { name: r.name })) : (a && a.error ? t(a.error) : t('It could not be removed now.')), a && a.ok ? {} : { type: 'error' });
+        showToast(a && a.ok ? (a.written === false ? t('Removed here; its file is written again by itself. {name} keeps its row until its owner ends it.', { name: r.name }) : t('Removed here. {name} keeps its row until its owner ends it.', { name: r.name })) : (a && a.code === 'peer_links_unread' ? t('The linked VibeSpaces could not be read just now') : a && a.error ? t(a.error) : t('It could not be removed now.')), a && a.ok ? {} : { type: 'error' });
         refresh();
       }, 'peer-link-remove');
       row.append(name, where, state, pic, rm);
       list.appendChild(row);
     }
-    if (!links.length) list.appendChild(el('div', 'bnew-hint', t('No linked VibeSpace yet.')));
   };
   async function refresh() {
     const r = await fetchJson('/api/browser/peer-links');
     if (!live) return;
-    if (r && r.unread) { list.replaceChildren(el('div', 'bwho-refusal', r.unread)); return; }
-    draw((r && Array.isArray(r.links)) ? r.links : []);
+    const read = !!(r && !r.error && !r.unread && Array.isArray(r.links));   // no body, an error body, or the store held unread: not read
+    if (!read) {
+      unreadLine.textContent = list.querySelector('.peer-link-row') ? t('The linked VibeSpaces could not be read just now — the list below is from the last read that answered') : t('The linked VibeSpaces could not be read just now');
+      unreadLine.style.display = '';
+      return;
+    }
+    unreadLine.textContent = ''; unreadLine.style.display = 'none';
+    draw(r.links);
   }
   const onAny = () => { refresh(); };
   try { ss?.init?.('peer-link-copies').then(() => ss?.on?.('peer-link-copies', '*', onAny)).catch(() => {}); } catch { /* the list reads by itself */ }

@@ -49,6 +49,15 @@
 //        from the links list.
 //        The two lift BY THE FACT, read from the tree the hub runs (never a flag or an env word); while it does not
 //        hold, ONE named skip line each says which part is missing.
+//        S7 (主开发 r12194 / r12199 / r12201 / r12229 / r12260, form A) THE ASKING SIDE: S7a ALWAYS RUNS, one hub of the suite's own (the
+//        asking one: no sign-in, the loopback) — «Linked VibeSpaces» on a hub with no link = its heading and «Add a linked VibeSpace…»
+//        only (25-zh-asking-no-link), the lifted setting's row in Settings (27-zh-settings-private-addresses), and the RED: today's
+//        panel in that hub's copy — no button. S7b, the two-hub leg, ONLY where the row names VS_WHO_LINK_ADDRESS (this machine's
+//        own private IPv4, checked against its interfaces): an owning hub, sign-in ON (a pass made at runtime), listening on that ONE
+//        address (the asking side's fence refuses the loopback by law, r7199 (e)); the code pasted, its words the other side's own,
+//        Add, the link standing, Remove — no picture and no output line naming the address (主开发 r12264); every other hub keeps the
+//        loopback host it is handed; where the row
+//        names no such address S7b is SKIPPED BY NAME (a partial row there, never green).
 //     ⑫ (row B-456e, 主开发 r10248 (2): THE LIST, the owner's PICTURES) a THIRD hub through the same server start, from a third
 //        copy of the first tree under the scratch root, no sign-in, and a FOURTH tab. Before any plant an empty list shows NOTHING
 //        AT ALL (no field in the housekeeping answer, no heading, no row). THE PLANT (said in its words and its pictures' names):
@@ -66,7 +75,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, deadPort, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, deadPort, CHROME_STORE, CHROME_QUIET, chromeBelt, anchored } from './scratch.mjs';
 import { verdictOf as linkedVerdict } from './lib/check.mjs';   // the linked legs' conditions read as one verdict each (a value that is no boolean never throws)
 import { frontState, becameFront, frontShot } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1125)
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -347,7 +356,18 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
   ok(STUBS.length === 36 && REAL.length + STUBS.length === 40, `40 sessions in the roster (${REAL.length} live + ${STUBS.length} display-only): 3 under 运维管理, 4 under Studio大开发, 2 on other machines, 1 shell, the rest loose`);
 
   // ── chrome ──
-  const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--force-device-scale-factor=1', '--disable-background-timer-throttling', `--user-data-dir=${path.join(ROOT, 'chrome')}`, '--window-size=1280,800', 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
+  // ⑪ S7b (主开发 r12260 / r12264): the row's own address, read ONCE and checked (a private IPv4 among this machine's own interfaces).
+  // Every suite Chrome resolves the loopback's names alone (scratch.mjs chromeNames, B-9dd0: «MAP * ^NOTFOUND», an address literal
+  // too), so where the row names one the Chrome takes THE BELT for it (scratch.mjs chromeBelt: a dead proxy bypassed for that one
+  // address, the names rule opened for it alone) — the kit's first S7b read (e380a9372-20261215051236-box) found the owning hub's
+  // page unreachable without it. Never printed.
+  const WHO_LINK = (() => {
+    const named = String(process.env.VS_WHO_LINK_ADDRESS || '').trim();
+    const mine = Object.values(os.networkInterfaces()).flat().filter((a) => a && (a.family === 'IPv4' || a.family === 4) && !a.internal).map((a) => String(a.address));
+    const ok4 = /^(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}$/.test(named) && mine.includes(named);
+    return { named: !!named, address: ok4 ? named : null, count: mine.length };
+  })();
+  const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, ...(WHO_LINK.address ? chromeBelt([WHO_LINK.address]) : []), '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--force-device-scale-factor=1', '--disable-background-timer-throttling', `--user-data-dir=${path.join(ROOT, 'chrome')}`, '--window-size=1280,800', 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
   procs.add(chrome);
   let first = null;
   for (let i = 0; i < 120 && !first; i++) { try { first = (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find((x) => x.type === 'page'); } catch { } if (!first) await sleep(250); }
@@ -431,6 +451,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
   const useNow = async () => (await api('GET', `/api/browser/profiles/${WORK}/use`)).json;
   let p3 = null;   // ⑪: the third tab (the linked hub's)
   let p4 = null;   // ⑫: the fourth tab (the list's hub)
+  let p5 = null, p6 = null;   // ⑪ S7: the asking hub's tab and the owning hub's tab
   try {
     // ═══ ① zh at 1280×800: the row reads 所有 agent, NO <select>, 更改… the house text button ═══
     console.log('— ① zh: the panel row');
@@ -1208,6 +1229,169 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     })();
 
 
+    // ═══ ⑪ S7 — THE ASKING SIDE (主开发 r12194 / r12199 / r12201 / r12229 / r12260, form A: the owner was told «the heading and ONE
+    // button»). ONE hub of the suite's own always (the ASKING hub: a copy of the first tree under ROOT, through the suite's ONE server
+    // start, no sign-in, on the LOOPBACK it names), ended by the handle this scene holds:
+    //   S7a (ALWAYS RUNS) — «Linked VibeSpaces» on a hub with no link: its heading and «Add a linked VibeSpace…», nothing more
+    //       (25-zh-asking-no-link); the setting this commit lifts from its hold, in Settings (27-zh-settings-private-addresses)
+    //   S7b (ONLY WHERE THE ROW NAMES VS_WHO_LINK_ADDRESS) — the two-hub leg: a second hub of the suite's own, the OWNING side, sign-in
+    //       ON with a pass made here at runtime, listening on that ONE address alone: the row's own name for this machine's own private
+    //       IPv4, checked to be one (the asking side's fence refuses this machine's loopback BY LAW, r7199 (e); no seam is cut into it
+    //       for a test). The button pressed, its code pasted, what it decodes said as the other side's OWN words, Add, THE LINK STANDING
+    //       in the rows, Remove — NO picture (主开发 r12264: its row shows the owning hub's address). Every other hub keeps the loopback it is handed. Where the row
+    //       names no such address (every box row, every ordinary kit row) S7b SKIPS BY NAME, once: a PARTIAL row there, never green.
+    //   RED (ALWAYS RUNS) — the asking hub's copy rewritten to TODAY's panel (the import, the call, its destroy and the section's
+    //       display rule put back, each edit anchored), its bundle built again, the hub started again: no button. No real instance,
+    //       no address outside this machine, nothing fetched from outside it ═══
+    await (async () => {
+      console.log('— ⑪ S7 the asking side: «Linked VibeSpaces» on a hub with no link; the lifted setting; the two-hub leg where the row names its address');
+      const LANG = 'zh';   // the owner's language: the pictures are for the owner
+      const copyOf = (name) => {
+        const T = path.join(ROOT, name), HOME = path.join(ROOT, name + '-home');
+        for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace']) fs.mkdirSync(path.join(HOME, d), { recursive: true });   // scratchHome's folders
+        for (const f of ['src', 'public']) fs.cpSync(path.join(WT, f), path.join(T, f), { recursive: true });   // the FIRST copy's tree and bundle
+        for (const f of ['server.js', 'package.json']) fs.copyFileSync(path.join(WT, f), path.join(T, f));
+        for (const f of BIN_FILES) { const to = path.join(T, f); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(path.join(repo, f), to); fs.chmodSync(to, fs.statSync(path.join(repo, f)).mode); }
+        fs.symlinkSync(path.join(repo, 'node_modules'), path.join(T, 'node_modules'));
+        return { T, HOME };
+      };
+      const stopOf = async (H) => {   // a stop as the service's (SIGTERM: the stores flush), by the handle this scene holds
+        if (!H.hub) return true;
+        const down = () => H.hub.srv.exitCode !== null || H.hub.srv.signalCode !== null;
+        try { H.hub.srv.kill('SIGTERM'); } catch { }
+        if (await until(down, 15000, 50)) return true;
+        try { H.hub.srv.kill('SIGKILL'); } catch { }
+        return !!(await until(down, 5000, 50));
+      };
+      const CA = copyOf('app-ask');
+      const A = { hub: null, port: 0, origin: '' }, O = { hub: null, port: 0, origin: '' };
+      const VNCA = await vncEnv();
+      const bootA = async () => {
+        A.port = await freePort(); A.origin = `http://127.0.0.1:${A.port}`;
+        A.hub = await bootServer({ cwd: CA.T, port: A.port, home: CA.HOME, extraEnv: { ...VNCA, HOST: '127.0.0.1' } });   // the asking hub: the loopback, named
+        return A.hub.ready;
+      };
+      const HEAD = tr(LANG, 'Linked VibeSpaces'), ADD = tr(LANG, 'Add a linked VibeSpace…');
+      try {
+        if (!ok(linkedVerdict(await bootA()), `⑪ S7 the asking hub booted through the suite's one server start — no sign-in, the loopback named (${A.origin})`, A.hub && A.hub.journalOf().slice(-800))) return;
+        let madeA = null;
+        await until(async () => { madeA = await A.hub.api('POST', '/api/browser/profiles', { label: 'work' }); return !!(madeA && madeA.json && madeA.json.profile && madeA.json.profile.id); }, 20000, 250);
+        if (!ok(linkedVerdict(!!(madeA && madeA.json && madeA.json.profile)), '⑪ S7 a profile "work" made on the asking hub through its own door (the panel draws its rows above «Linked VibeSpaces»)', madeA)) return;
+        const tA = await (await fetch(`http://127.0.0.1:${CDP}/json/new?about:blank`, { method: 'PUT' })).json();
+        p5 = await pageOf(tA, { origin: () => A.origin, stubs: [], settled: '!!(window.app._browserProfiles && (window.app._browserProfiles.profiles || []).length)' });
+        await p5.load(LANG, 1280, 800);
+        const openPanel = () => p5.ev(`(() => { for (const id of [...window.app.wm.windows.keys()]) { try { window.app.wm.closeWindow(id); } catch {} } window.app.openBrowserProfiles(); return true; })()`);
+        const sectionNow = () => p5.ev(`(() => { const s = document.querySelector('.bprof-linked'); if (!s) return null; s.scrollIntoView({ block: 'nearest' }); return { shown: s.offsetParent !== null, text: s.innerText.replace(/\\s+/g, ' ').trim(), add: !!document.querySelector('.bprof-linked .bprof-linked-asking .peer-links-add'), rows: [...document.querySelectorAll('.bprof-linked-asking .peer-link-row')].map((r) => ({ name: ((r.querySelector('.peer-link-name') || {}).textContent || '').trim(), state: ((r.querySelector('.peer-link-state') || {}).textContent || '').trim() })) }; })()`);
+
+        // ── S7a (always): a hub with NO link — the heading and ONE button; the lifted setting's row in Settings ──
+        await openPanel();
+        await until(() => p5.ev(`!!document.querySelector('.bprof-linked-asking .peer-links-add')`), 10000, 80);
+        await sleep(800);   // the panel's own loaders answered (its owning list read, the asking list read); a grace, never a judged wait
+        const s0 = await sectionNow();
+        ok(linkedVerdict(!!s0 && s0.shown && s0.add && s0.rows.length === 0 && s0.text === `${HEAD} ${ADD}`),
+          `⑪ S7a ${LANG}: a hub with NO link — «${HEAD}» stands with its heading and ONE button «${ADD}», nothing more (no row, no sentence, no unread line)`, s0);
+        await p5.shot(`25-${LANG}-asking-no-link`);
+        const ROW = tr(LANG, 'Let a linked VibeSpace be reached on a private address');
+        await p5.ev(`(() => { const k = 'peerLinks.privateAddresses'; if (typeof window.app.openSettingAt === 'function') window.app.openSettingAt(k); else window.app._settingsUI.open({ focusKey: k }); return true; })()`);
+        const rowUp = await until(() => p5.ev(`(() => { const w = document.querySelector('.settings-window'); return !!(w && w.textContent.includes(${J(ROW)})); })()`), 10000, 100);
+        ok(linkedVerdict(!!rowUp), `⑪ S7a ${LANG}: the lifted row stands in Settings — «${ROW}» (no longer held: a person can make a link now)`);
+        await p5.frames();
+        await p5.shot(`27-${LANG}-settings-private-addresses`);
+        await p5.ev(`(() => { for (const id of [...window.app.wm.windows.keys()]) { try { window.app.wm.closeWindow(id); } catch {} } return true; })()`);
+
+        // ── S7b (only where the row names VS_WHO_LINK_ADDRESS): the two-hub leg. 主开发 r12264: NO OUTPUT LINE OF A SUITE PRINTS AN
+        // ADDRESS OF THE MACHINE IT RUNS ON (a run's logs are fetched home): every line and every failing detail says «the row's own
+        // address», never its number (the compares stay compares: equal or not, and the port); S7b takes NO picture (its row shows the
+        // owning hub's address in the product's own words) ──
+        let ownAddr = null;
+        const masked = (v) => { const t = typeof v === 'string' ? v : J(v); return ownAddr ? t.split(ownAddr).join("<the row's own address>") : t; };
+        if (!WHO_LINK.named) skip('⑪ S7b (the asking side pressed, two hubs): this row names no VS_WHO_LINK_ADDRESS — the owning hub would listen on this machine\'s own private address, which only a row that names it allows: a PARTIAL row by name');
+        else if (!WHO_LINK.address) skip(`⑪ S7b (the asking side pressed, two hubs): the row's VS_WHO_LINK_ADDRESS is not a private IPv4 of this machine's own (the machine has ${WHO_LINK.count} non-loopback IPv4 address(es)) — a PARTIAL row by name`);
+        else {
+          const own4 = WHO_LINK.address, CO = copyOf('app-own'), VNCO = await vncEnv();
+          ownAddr = own4;
+          const PASS_O = ['own', crypto.randomBytes(9).toString('base64url'), 'side'].join('-');   // the owning hub's sign-in, made here (never a literal)
+          O.port = await freePort(); O.origin = `http://${own4}:${O.port}`;
+          O.hub = await bootServer({ cwd: CO.T, port: O.port, home: CO.HOME, password: PASS_O, extraEnv: { ...VNCO, HOST: own4, VIBESPACE_PUBLIC_URL: O.origin } });
+          if (!ok(linkedVerdict(O.hub.ready), `⑪ S7b the owning hub booted through the suite's one server start — sign-in on (a pass made at runtime), listening on ONE address, the row's own`, O.hub && masked(O.hub.journalOf().slice(-800)))) return;
+          // the owning side's code: its own signed-in page (the sign-in page, POST /api/login), then its mint door from that page
+          const tO = await (await fetch(`http://127.0.0.1:${CDP}/json/new?about:blank`, { method: 'PUT' })).json();
+          p6 = await pageOf(tO, { origin: () => O.origin, stubs: [] });
+          await p6.send('Page.navigate', { url: `${O.origin}/login?cb=${Date.now()}` });
+          let signLast = null;
+          const signedO = await until(async () => (signLast = await p6.ev(`location.origin === ${J(O.origin)} && document.readyState === 'complete' ? fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: ${J(PASS_O)} }) }).then((r) => r.status) : 0`)) === 200, 20000, 250);
+          if (!ok(linkedVerdict(!!signedO), '⑪ S7b the owning hub\'s own page signed in (POST /api/login with the pass made here)', { lastAnswer: signLast, onItsPage: await p6.ev(`location.origin === ${J(O.origin)}`).catch(() => null) })) return;
+          const minted = await p6.ev(`fetch('/api/peer-link/codes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Study VibeSpace' }) }).then((r) => r.json())`);
+          const code = minted && minted.ok && minted.code ? String(minted.code) : '';
+          const dec = code ? PLINK.decodeCode(code, { now: Date.now() }) : { ok: false };
+          if (!ok(linkedVerdict(!!code && dec.ok === true && dec.m === 'Study VibeSpace' && dec.host === `${own4}:${O.port}`), `⑪ S7b the owning hub made a code at its mint door — its own name and its own address (the row's own address, port ${O.port}) in it`, { ok: !!(minted && minted.ok), decoded: dec.ok === true, name: dec.ok ? dec.m : null, address: dec.ok && dec.host === `${own4}:${O.port}` ? 'equal' : 'not equal', port: O.port })) return;
+          // the asking page: the vault set up and the private-address switch ON, each by a person's own door
+          const papi = (method, p, body) => p5.ev(`fetch(${J(p)}, { method: ${J(method)}, headers: { 'Content-Type': 'application/json' }${body ? `, body: ${J(J(body))}` : ''} }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }))`);
+          const vaultA = await papi('POST', '/api/vault/setup', { password: ['ask', crypto.randomBytes(9).toString('base64url'), 'vault'].join('-') });
+          const privA = await papi('PATCH', '/api/settings', { 'peerLinks.privateAddresses': true });
+          if (!ok(linkedVerdict(vaultA.status === 200 && privA.status === 200), '⑪ S7b the asking hub\'s vault set up (the Add seals the link secret first) and «Let a linked VibeSpace be reached on a private address» ON — each by its own door', { vault: vaultA.status, setting: privA.status })) return;
+          await openPanel();
+          await until(() => p5.ev(`!!document.querySelector('.bprof-linked-asking .peer-links-add')`), 10000, 80);
+          // the kit's second S7b read (82330fc02-20261215062203-box): pressed at once, the press missed — the panel's loaders answer just
+          // after it opens and draw its body again above «Linked VibeSpaces» (the button moves between its measure and the press): it
+          // settles first, as S7a's reading does (a grace, never a judged wait)
+          await sleep(800); await p5.frames();
+          if (!ok(linkedVerdict(await p5.click('.bprof-linked-asking .peer-links-add')), `⑪ S7b ${LANG}: «${ADD}» pressed with the mouse`)) return;
+          const dlgUp = await until(() => p5.ev(`!!document.querySelector('.peer-link-add textarea.peer-link-code')`), 8000, 80);
+          if (!ok(linkedVerdict(!!dlgUp), `⑪ S7b ${LANG}: the paste dialog opened («${tr(LANG, 'Add a linked VibeSpace')}»)`, masked(await p5.ev(`(() => { const b = document.querySelector('.bprof-linked-asking .peer-links-add'); const q = b ? b.getBoundingClientRect() : null; const h = q ? document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) : null; return { button: !!b, hits: !!(b && h && (h === b || b.contains(h))), covering: h && !(b && (h === b || b.contains(h))) ? String(h.className || h.tagName).slice(0, 60) : null, dialogs: [...document.querySelectorAll('.dialog')].map((d) => String(d.className).slice(0, 60)), shell: !!document.getElementById('peer-link-add'), windows: [...window.app.wm.windows.values()].map((w) => w.type) }; })()`).catch((e) => String(e))))) return;
+          await p5.click('.peer-link-add textarea.peer-link-code');
+          await p5.type(code);
+          const WORDS = tr(LANG, '{name} ({host}) offers a link — its own name, as the code says.', { name: 'Study VibeSpace', host: dec.host });
+          const said = await until(async () => { const v = await p5.text('.peer-link-add .peer-link-decoded'); return v && v === WORDS ? v : null; }, 10000, 100);
+          ok(linkedVerdict(!!said), `⑪ S7b ${LANG}: the pasted code decoded and said as the other side's OWN words — its name and its address as the code says (nothing asked of it yet)`, { equal: false, shown: masked(await p5.text('.peer-link-add .peer-link-decoded')) });
+          await p5.click('.peer-link-add .peer-link-name-input');
+          await p5.type('Desk A');
+          if (!ok(linkedVerdict(await p5.click('.peer-link-add .peer-link-add-press')), `⑪ S7b ${LANG}: Add pressed with the mouse`)) return;
+          const stood = await until(async () => { const s = await sectionNow(); return s && s.rows.length === 1 ? s : null; }, 20000, 150);
+          const LINKED = tr(LANG, 'Linked.'), ITS = tr(LANG, '{name} · its own name', { name: 'Study VibeSpace' });
+          const ownSide = await p6.ev(`fetch('/api/peer-link/links').then((r) => r.json()).then((j) => (j.links || []).map((l) => l.name))`);
+          ok(linkedVerdict(!!stood && stood.rows[0].name === ITS && stood.rows[0].state === LINKED && Array.isArray(ownSide) && ownSide.includes('Desk A')),
+            `⑪ S7b ${LANG}: THE LINK STANDS — the asking side's row «${ITS}» «${LINKED}» (the pair through the asking client, its copies' store read back by the panel), and the owning hub lists «Desk A», the name typed here`, masked({ stood, ownSide }));
+          // Remove: this side's copy forgotten (its vault entry with it), nothing sent; the section back to its heading and button
+          await sleep(800); await p5.frames();   // the panel settles before a press (its loaders draw again; see the Add's press)
+          if (!ok(linkedVerdict(await p5.click('.bprof-linked-asking .peer-link-remove')), `⑪ S7b ${LANG}: Remove pressed with the mouse`)) return;
+          const gone = await until(async () => { const s = await sectionNow(); return s && s.rows.length === 0 ? s : null; }, 10000, 100);
+          ok(linkedVerdict(!!gone && gone.add && gone.text === `${HEAD} ${ADD}`), `⑪ S7b ${LANG}: Remove — the row gone (the client's remove), the section back to its heading and its one button`, masked(gone || await sectionNow()));
+          await p6.send('Page.navigate', { url: 'about:blank' });   // the owning hub's tab leaves its address before the hub ends (no later page error names it)
+          for (let i = 0; i < p6.errors.length; i++) p6.errors[i] = masked(p6.errors[i]);
+          await stopOf(O);   // the owning hub ended here, by its handle (before the red: it is S7b's alone)
+        }
+
+        // ── RED (always): TODAY's panel — the asking hub's copy with the cure's lines put back as they were, each edit anchored ──
+        console.log('— ⑪ S7 RED: the asking hub over today\'s panel (no import, no call, the section hidden while this hub owns no link)');
+        const BTVA = path.join(CA.T, 'src', 'lib', 'browser-trace-view.js');
+        let today = null;
+        try {
+          today = fs.readFileSync(BTVA, 'utf8');
+          today = anchored(today, /^import \{ mountLinkedVibeSpaces \} from '\.\/browser-peer-links\.js';[^\n]*\n/m, '', '⑪ S7 RED: the import');
+          today = anchored(today, /^ {2}const linkedAsk = mountLinkedVibeSpaces\(linkedAsking\);[^\n]*\n/m, '', '⑪ S7 RED: the call');
+          today = anchored(today, " try { linkedAsk.destroy(); } catch { /* optional */ }", '', '⑪ S7 RED: the destroy');
+          today = anchored(today, "  linkedUnread.style.display = 'none'; linkedRows.style.display = 'none';\n", "  linked.style.display = 'none';\n", '⑪ S7 RED: the section hidden at its build');
+          today = anchored(today, /^ {4}linkedUnread\.style\.display = lr\.shown \? '' : 'none'; linkedRows\.style\.display = lr\.shown \? '' : 'none';[^\n]*\n/m, "    linked.style.display = lr.shown ? '' : 'none';\n", '⑪ S7 RED: the section hidden while empty');
+        } catch (e) { today = null; ok(false, `⑪ S7 RED: an anchor of today's panel is gone (${String((e && e.message) || e).slice(0, 160)})`); }
+        if (!today) return;
+        const downA = await stopOf(A);
+        fs.writeFileSync(BTVA, today);
+        let rebuilt = false;
+        try { await require('esbuild').build({ entryPoints: [path.join(CA.T, 'src/client.js')], bundle: true, outfile: path.join(CA.T, 'public/bundle.js'), format: 'iife', platform: 'browser', target: 'es2020', loader: { '.css': 'css' }, minify: true, logLevel: 'silent' }); rebuilt = true; } catch { rebuilt = false; }
+        if (!ok(linkedVerdict(downA && rebuilt), `⑪ S7 RED: planted — the asking hub stopped by its handle, today's panel written into its copy, its bundle built again (${rebuilt ? 'built' : 'NOT built'})`)) return;
+        if (!ok(linkedVerdict(await bootA()), `⑪ S7 RED: the asking hub started again over today's panel (${A.origin})`, A.hub && A.hub.journalOf().slice(-800))) return;
+        await p5.load(LANG, 1280, 800);
+        await openPanel();
+        await until(() => p5.ev(`!!document.querySelector('.bprof-section-title')`), 10000, 80);
+        await sleep(1000);   // the panel's own loaders answered; a second's grace, never a judged wait
+        const sR = await p5.ev(`(() => { const s = document.querySelector('.bprof-linked'); return { add: !!document.querySelector('.peer-links-add'), shown: !!(s && s.offsetParent !== null) }; })()`);
+        ok(linkedVerdict(!!sR && !sR.add && !sR.shown), `⑪ S7 RED as it must be: on today's panel a hub with no link has NO «${ADD}» and «${HEAD}» is not shown — no page lets a person add a link`, sR);
+      } finally {
+        await stopOf(A); await stopOf(O);   // ended by the handles this scene holds (the cleanup's walk over ROOT ends anything left)
+      }
+    })();
+
     // ═══ ⑫ THE LIST, SEEN (row B-456e, 主开发 r10248 (2): «PICTURES in the line for the owner: the panel with one row, the confirm,
     // and the panel when the list is empty»). A THIRD hub through the suite's ONE server start (bootServer), from a third copy of the
     // first tree UNDER ROOT (its own data/ and HOME there, ended by the same cleanup), no sign-in, and a FOURTH tab of the same Chrome.
@@ -1343,8 +1527,8 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
       await p4.shot('32-zh-list-empty');
     })();
 
-    const errs = [...p1.errors, ...p2.errors, ...(p3 ? p3.errors : []), ...(p4 ? p4.errors : [])].filter((e) => !/ResizeObserver/.test(e));
-    ok(!errs.length, `no page exception on any page — the two tabs of the first hub${p3 ? ' and the linked hub\'s tab' : ''}${p4 ? ' and the list hub\'s tab' : ''} (${errs.length})`, errs.slice(0, 3));
+    const errs = [...p1.errors, ...p2.errors, ...(p3 ? p3.errors : []), ...(p4 ? p4.errors : []), ...(p5 ? p5.errors : []), ...(p6 ? p6.errors : [])].filter((e) => !/ResizeObserver/.test(e));
+    ok(!errs.length, `no page exception on any page — the two tabs of the first hub${p3 ? ' and the linked hub\'s tab' : ''}${p4 ? ' and the list hub\'s tab' : ''}${p5 ? ' and the asking and owning hubs\' tabs (⑪ S7)' : ''} (${errs.length})`, errs.slice(0, 3));
   } catch (e) { ok(false, 'the legs threw', e && (e.stack || e.message)); }
   finally {
     try { for (const id of Object.values(SID)) if (id) ctl.send(J({ type: 'kill', sessionId: id })); } catch { }

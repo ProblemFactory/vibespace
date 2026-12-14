@@ -238,8 +238,8 @@ console.log('— ⑨ 主开发 r10441 (b): NOT READ IS NEVER EMPTY — a read of
   // the section's own load: through linkedReadOf, and a read that did not answer returns BEFORE the rows are cleared
   const tv = read('src/lib/browser-trace-view.js');
   const ll = tv.slice(tv.indexOf('  async function loadLinked() {'), tv.indexOf('  loadLinked();\n'));
-  ok(gateOf(ll.length > 200) && gateOf(/const lr = linkedReadOf\(r, \{ hadRows: linkedRows\.childElementCount > 0 \}\);/.test(ll)) && gateOf(/linked\.style\.display = lr\.shown \? '' : 'none';\n    if \(!lr\.read\) return;\n    linkedRows\.textContent = '';/.test(ll)) && verdictOf(!/linked\.style\.display = links\.length/.test(ll)),
-    '⑨ the section\'s load draws through linkedReadOf: a read that did not answer says its line and returns before the rows are cleared');
+  ok(gateOf(ll.length > 200) && gateOf(/const lr = linkedReadOf\(r, \{ hadRows: linkedRows\.childElementCount > 0 \}\);/.test(ll)) && gateOf(/linkedUnread\.style\.display = lr\.shown \? '' : 'none'; linkedRows\.style\.display = lr\.shown \? '' : 'none';[^\n]*\n    if \(!lr\.read\) return;\n    linkedRows\.textContent = '';/.test(ll)) && verdictOf(!/linked\.style\.display = links\.length/.test(ll)),
+    '⑨ the section\'s load draws through linkedReadOf: a read that did not answer says its line and returns before the rows are cleared (r12199: the owning rows and the unread line hide by it; the section itself stands for the asking part)');
   const k1 = 'The linked VibeSpaces could not be read just now', k2 = k1 + ' — the list below is from the last read that answered';
   for (const [lang, d] of [['zh', zh], ['ja', ja]]) ok(!!d[k1] && !!d[k2] && d[k1] !== k1 && d[k2] !== k2 && !/\d/.test(d[k1] + d[k2]), `⑨ the line in ${lang}, worded (none falls back to English), no number`, { k1: d[k1], k2: d[k2] });
   // RED: TODAY's FORM (主开发 r10441) — the failed read drawn as an empty list, the section hidden: a copy of the PURE model (it imports

@@ -3545,6 +3545,7 @@ await section(async () => {
       'test-mac-ard-signin-chrome.mjs': 'reaches no hub by them: its OWN stand-in server listens on the LAN address and the loopback',
       'test-oat-measure-fake.mjs': "reaches no hub by them: the fake CLI's measurement reads its own address",
       'test-pair-dialog-ui.mjs': "names its own host (bootWorld's env HOST '0.0.0.0'): the dial rows exist only for a hub bound to every interface",
+      'test-browser-who-ui.mjs': "names ONE address of its own (HOST: own4 — the row's VS_WHO_LINK_ADDRESS, checked to be one of this machine's own private IPv4s by its interfaces, never every interface; 主开发 r12201 / r12260): ⑪ S7b's owning hub listens there, because the asking side's fence refuses the loopback by law (r7199 (e)); skipped by name where the row names none",
     });
     const readsIfaces = (t) => { const data = dataRanges(t); return [...t.matchAll(/\bnetworkInterfaces\s*\(/g)].some((m) => !data.some(([a, b]) => m.index >= a && m.index < b)); };
     const srcOf = (f) => fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8');
@@ -3552,12 +3553,19 @@ await section(async () => {
     const noRow = readers.filter((f) => !IFACE_ROWS[f]), struck = Object.keys(IFACE_ROWS).filter((f) => !readers.includes(f));
     // r8768: an «own host» row holds only on the EVERY-INTERFACE word itself (HOST: '0.0.0.0' or '::') — the loopback named would make the row untrue
     const ownHostUntrue = Object.entries(IFACE_ROWS).filter(([f, why]) => /^names its own host/.test(why) && readers.includes(f) && !/\bHOST\s*:\s*['"](?:0\.0\.0\.0|::)['"]/.test(srcOf(f))).map(([f]) => f);
-    const kinds = { own: 0, none: 0, owed: 0 };
-    for (const f of readers) { const w = IFACE_ROWS[f] || ''; if (/^names its own host/.test(w)) kinds.own++; else if (/^reaches no hub/.test(w)) kinds.none++; else if (/^OWED/.test(w)) kinds.owed++; }
-    console.log(`  §57d THE INTERFACE READERS: ${readers.length} scripts read the machine's own interfaces in code — ${kinds.own} name their own host, ${kinds.none} reach no hub by them, ${kinds.owed} owed to another lane's cure`);
+    // 主开发 r12201 (lane lg-rewind): «names ONE address of its own» — a hub bound to the ONE address its script read, never every
+    // interface: the row holds only while that script names HOST by an identifier (the address it read) and never the every-interface word
+    const oneHostHolds = (t) => /\bHOST\s*:\s*[A-Za-z_$][\w$]*\s*[,}]/.test(t) && !/\bHOST\s*:\s*['"](?:0\.0\.0\.0|::)['"]/.test(t);
+    const oneHostUntrue = Object.entries(IFACE_ROWS).filter(([f, why]) => /^names ONE address of its own/.test(why) && readers.includes(f) && !oneHostHolds(srcOf(f))).map(([f]) => f);
+    const kinds = { own: 0, one: 0, none: 0, owed: 0 };
+    for (const f of readers) { const w = IFACE_ROWS[f] || ''; if (/^names its own host/.test(w)) kinds.own++; else if (/^names ONE address of its own/.test(w)) kinds.one++; else if (/^reaches no hub/.test(w)) kinds.none++; else if (/^OWED/.test(w)) kinds.owed++; }
+    console.log(`  §57d THE INTERFACE READERS: ${readers.length} scripts read the machine's own interfaces in code — ${kinds.own} name their own host, ${kinds.one} name ONE address of their own, ${kinds.none} reach no hub by them, ${kinds.owed} owed to another lane's cure`);
     ok(noRow.length === 0, `§57d every script that reads the machine's interfaces in its code has a row (how it reaches its hub)${noRow.length ? ' — NO ROW: ' + noRow.join(', ') : ''}`);
     ok(struck.length === 0, `§57d a row whose script reads no interface is struck${struck.length ? ' — STRIKE: ' + struck.join(', ') : ''}`);
     ok(ownHostUntrue.length === 0, `§57d a row that says «names its own host» holds by its script's text (HOST: '0.0.0.0' named — the loopback named would make the row untrue)${ownHostUntrue.length ? ' — UNTRUE: ' + ownHostUntrue.join(', ') : ''}`);
+    ok(oneHostUntrue.length === 0, `§57d a row that says «names ONE address of its own» holds by its script's text (HOST named by the address it read, never '0.0.0.0' or '::')${oneHostUntrue.length ? ' — UNTRUE: ' + oneHostUntrue.join(', ') : ''}`);
+    ok(oneHostHolds("extraEnv: { HOST: own4, PORT: p }") && !oneHostHolds("extraEnv: { HOST: '0.0.0.0', PORT: p }") && !oneHostHolds("extraEnv: { HOST: '127.0.0.1' }") && !oneHostHolds("extraEnv: { HOST: own4 }, b = { HOST: '::' }"),
+      '§57d PLANTED (r12201): «ONE address of its own» holds on HOST named by an identifier; a quoted host alone, or the every-interface word anywhere, makes it untrue');
     ok(readsIfaces("const ip = Object.values(os.networkInterfaces()).flat();\n") && !readsIfaces("// os.networkInterfaces() in a comment\nconst pin = /interfaces: os\\.networkInterfaces\\(\\)/;\nconst s = 'os.networkInterfaces(';\n"),
       '§57d PLANTED: a read in code is a reader; the same words in a comment, a regex or a string (a pin of the product\'s source) are not');
   }

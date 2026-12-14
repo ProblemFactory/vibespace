@@ -44,6 +44,7 @@ import { btn, el as chromeEl, icon as chromeIcon } from './channel-chrome.js';
 import { createBackendIcon } from './agent-meta.js';
 import { whoChips, foldChips, CHIPS_WIDE, allAgentsSentence } from './browser-who-model.js';
 import { openWhoDialog, nameHelpers } from './browser-who-dialog.js';
+import { mountLinkedVibeSpaces } from './browser-peer-links.js';   // row B-98ea lane B: the asking side's part of «Linked VibeSpaces» (r12199)
 import { openNewProfileDialog } from './browser-new-profile.js'; // lane browser-admin: the panel's New profile…
 import { openBuildDialog } from './browser-build-dialog.js'; // lane browser-admin 2a: a row's Change build…
 import { cardBuildLine, restartRefusalWords } from './browser-build-model.js'; // lane browser-admin 2a: the row's Chrome build line (PURE words); B-53df: a restart's refusal by its code
@@ -937,15 +938,19 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   const tqTick = setInterval(() => tqRender(app._browserTakeovers || []), 60000); // «在等你 · 3 分钟前» moves with the clock (a row's signature carries the minute: only its words patch)
   // row B-98ea unit 1, lane A (主开发 r6995; lane hub-loop-stalls): «LINKED VIBESPACES» — the owning side's rows (each name the linked
   // VibeSpace's own words, drawn as text), its holders (a linked conversation using a profile here) with «Close its tab», and «End link»
-  // (its confirm says what stops). The asking side's part mounts in `linkedAsking` (lane bl-tests-chrome's one call, when its file lands).
-  const linked = el('div', 'bprof-linked');
-  const linkedHead = el('div', 'bprof-section-title', t('Linked VibeSpaces'));
+  // (its confirm says what stops). The asking side's part (src/lib/browser-peer-links.js: this hub's copies of its links and «Add a
+  // linked VibeSpace…») mounts in `linkedAsking` (主开发 r12199, form A): the section STANDS on every hub — the owning rows and the
+  // unread line show as before (only while the owning list shows), the heading and the asking part always.
+  const linked = el('div', 'bprof-linked bprof-section');   // the panel's section box, as section() gives every other: its padding, its head's rule
+  const linkedHead = el('div', 'bprof-section-head');
+  linkedHead.appendChild(el('span', 'bprof-section-title', t('Linked VibeSpaces')));
   const linkedRows = el('div', 'bprof-linked-rows');
   const linkedAsking = el('div', 'bprof-linked-asking');
   const linkedUnread = el('div', 'bprof-linked-unread chat-status-dim');   // 主开发 r10441 (b): a read that did not answer, said in one line
   linked.append(linkedHead, linkedUnread, linkedRows, linkedAsking);
-  linked.style.display = 'none';
+  linkedUnread.style.display = 'none'; linkedRows.style.display = 'none';
   body.appendChild(linked);
+  const linkedAsk = mountLinkedVibeSpaces(linkedAsking);   // its handle: destroyed at the window's close (a StateSync listener on peer-link-copies)
   async function loadLinked() {
     const r = await fetchJson('/api/peer-link/links');
     if (st.closed) return;
@@ -953,7 +958,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     // read) and says so in one line; only a read that answered draws its list, hidden only when that list is empty
     const lr = linkedReadOf(r, { hadRows: linkedRows.childElementCount > 0 });
     linkedUnread.textContent = lr.read ? '' : lr.kept ? t('The linked VibeSpaces could not be read just now — the list below is from the last read that answered') : t('The linked VibeSpaces could not be read just now');
-    linked.style.display = lr.shown ? '' : 'none';
+    linkedUnread.style.display = lr.shown ? '' : 'none'; linkedRows.style.display = lr.shown ? '' : 'none';   // r12199: the owning part alone hides
     if (!lr.read) return;
     linkedRows.textContent = '';
     const links = lr.links;
@@ -1583,7 +1588,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   app.ws?.onGlobal?.(onGlobal);
   sweepBtn.onclick = async () => { sweepBtn.disabled = true; const r = await act('/api/browser/housekeeping/sweep', jsonInit('POST'), t('Sweep failed')); sweepBtn.disabled = false; const notDone = sweepNotDoneText(r || {}); /* r4703: what the press did NOT sweep, said */ if (r && (r.running || r.stopped)) { showToast(notDone, { duration: 8000 }); load(); return; } if (r && r.held) { const n = (r.removed || 0) + (r.recordingsRemoved || 0); showToast((n ? t('Sweep: removed the frames of {n} action(s) ({bytes}) and {r} recording(s) ({rbytes})', { n: r.removed || 0, bytes: bytesText(r.bytesRemoved || 0), r: r.recordingsRemoved || 0, rbytes: bytesText(r.recordingBytesRemoved || 0) }) + ' ' : '') + sweepHeldText(r.held) + (notDone ? ' ' + notDone : ''), { duration: 8000 }); } else if (r) showToast(t('Sweep: removed the frames of {n} action(s) ({bytes}) and {r} recording(s) ({rbytes})', { n: r.removed || 0, bytes: bytesText(r.bytesRemoved || 0), r: r.recordingsRemoved || 0, rbytes: bytesText(r.recordingBytesRemoved || 0) }) + (notDone ? ' ' + notDone : ''), { duration: notDone ? 8000 : 6000 }); load(); };
   refreshBtn.onclick = () => load();
-  winInfo.onClose = () => { st.closed = true; clearInterval(tqTick); try { tqOff(); tq.dispose(); } catch { /* optional */ } if (st.timer) clearTimeout(st.timer); try { ro?.disconnect(); } catch { /* optional */ } try { app.ws?.offGlobal?.(onGlobal); } catch { /* optional */ } };
+  winInfo.onClose = () => { st.closed = true; clearInterval(tqTick); try { tqOff(); tq.dispose(); } catch { /* optional */ } try { linkedAsk.destroy(); } catch { /* optional */ } if (st.timer) clearTimeout(st.timer); try { ro?.disconnect(); } catch { /* optional */ } try { app.ws?.offGlobal?.(onGlobal); } catch { /* optional */ } };
   winInfo._browserProfiles = { takeovers: () => tq.rows(), focusRow, load, layout, whoCell: (id) => whoCells.get(id) || null, keptRow: (bk) => (keptRows.get(bk) || {}).row || null, state: () => ({ error: st.error, profiles: (st.view?.profiles || []).length, orphans: (st.view?.orphans || []).length, forgotten: (st.view?.forgotten || []).length, kept: (st.view?.kept || []).map((k) => ({ browserKey: k.browserKey, tabs: (k.tabs || []).length, kind: k.kind, live: !!k.live })) }) };
   load();
   return winInfo;
