@@ -55,6 +55,7 @@ const rootOf = (h) => path.join(h, 'agentd-root');
 const devices = [], peers = [];
 const cleanup = () => { for (const p of peers) { try { p.close(); } catch { } } for (const d of devices) { try { d.stop(); } catch { } } for (const h of homes) endDaemonsOf(rootOf(h)); for (const d of [...homes, work]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } };
 process.on('exit', cleanup);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));   // B-a2fc slice C (主开发 r11858 (2)): the end on all three signals — each exits, the exit hook above ends the agent(s)
 
 // ── THE FAKE MICROPHONE SINK (scripts/fixtures/stream/mic-fakes.mjs): the helper's three commands, recording what the daemon handed it ──
 const FK = writeFakeMic(path.join(work, 'fake'));
