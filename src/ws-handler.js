@@ -89,18 +89,18 @@ const noConvoRef = { map: new Map() };
 // Every occurrence is a telemetry event (Diagnostics).
 const UNKNOWN_WS_TYPE_LOG_MS = 10 * 60 * 1000;
 const unknownWsTypes = new Map(); // type label → { n, lastLogAt }
-const unknownTypeLabel = (t) => (typeof t === 'string' ? t : String(t)).slice(0, 80);
+const clipWsType = (t) => (typeof t === 'string' ? t : String(t)).slice(0, 80);   // B-ae8c: the type a client sent, clipped (a protocol word, no person's)
 function noteUnknownWsType(telemetry, type) {
-  const label = unknownTypeLabel(type);
-  const rec = unknownWsTypes.get(label) || { n: 0, lastLogAt: 0 };
+  const wsType = clipWsType(type);
+  const rec = unknownWsTypes.get(wsType) || { n: 0, lastLogAt: 0 };
   rec.n++;
   const now = Date.now();
   if (now - rec.lastLogAt >= UNKNOWN_WS_TYPE_LOG_MS) {
     rec.lastLogAt = now;
-    console.warn(`[ws] unknown message type "${label}" (${rec.n}× this boot) — replied error/unknown-type`);
+    console.warn(`[ws] unknown message type "${wsType}" (${rec.n}× this boot) — replied error/unknown-type`);
   }
-  unknownWsTypes.set(label, rec);
-  try { telemetry?.record({ kind: 'event', name: 'ws-unknown-type', detail: label }); } catch {}
+  unknownWsTypes.set(wsType, rec);
+  try { telemetry?.record({ kind: 'event', name: 'ws-unknown-type', detail: wsType }); } catch {}
   return rec;
 }
 
@@ -436,9 +436,7 @@ function registerWsHandler(wss, ctx) {
   let layoutStormTimer = null;
   const sayStorm = (s) => {
     if (!s) return;
-    let name = s.desktopId;
-    try { name = (readLayouts().desktopMeta || []).find((d) => d && d.id === s.desktopId)?.name || name; } catch { }
-    console.warn(`[layout-sync] STORM: client #${s.who} re-sent a record of desktop "${name}" (${s.desktopId}) that was refused for the same reason ${s.count} more time(s) in ${((s.lastAt - s.firstAt) / 1000).toFixed(1)} s — not answered (its one refusal stands)`);
+    console.warn(`[layout-sync] STORM: client #${s.who} re-sent a record of desktop ${s.desktopId} that was refused for the same reason ${s.count} more time(s) in ${((s.lastAt - s.firstAt) / 1000).toFixed(1)} s — not answered (its one refusal stands)`);
     try { telemetry?.record?.({ kind: 'event', name: 'layout-sync-storm', detail: String(s.count) }); } catch { }
   };
   const armStormSweep = () => {
@@ -580,10 +578,11 @@ function registerWsHandler(wss, ctx) {
         try { ans = await asking; } finally { if (pre._killAsk === asking) pre._killAsk = null; }
         if (ans && ans.ok === false && (ans.why === 'unprovable' || ans.why === 'unread')) {
           const nm = pre.name || sidSafe;
-          if (asker) console.warn(`[session] terminate ${data.sessionId} on ${where}: REFUSED by the agent (${ans.why}${ans.differs ? ', its start read and differing' : ''}${ans.pid ? ', pid ' + ans.pid : ''}) — nothing signalled, the conversation stays listed`);
+          const ids = { host: pre.host || 'local', conv: data.sessionId };   // B-ae8c (主开发 r12084): the notice's CODE names the machine by its registry id and the conversation by its id (its words keep the names)
+          if (asker) console.warn(`[session] terminate ${data.sessionId} on ${pre.host || 'this machine'}: REFUSED by the agent (${ans.why}${ans.differs ? ', its start read and differing' : ''}${ans.pid ? ', pid ' + ans.pid : ''}) — nothing signalled, the conversation stays listed`);
           if (!asker) { /* the same press's second frame: answered below, said once by its asker */ }
-          else if (ans.why === 'unprovable') notifyKillNoBirth(nm, where);
-          else { const w = ans.differs ? PI.differsWords(nm, where, ans.pid) : PI.notReadWords(nm, where); try { ctx.serverNotice?.(`kill-not-read:${where}:${nm}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } }
+          else if (ans.why === 'unprovable') notifyKillNoBirth(nm, where, ids);
+          else { const w = ans.differs ? PI.differsWords(nm, where, ans.pid) : PI.notReadWords(nm, where); try { ctx.serverNotice?.(`kill-not-read:${ids.host}:${ids.conv}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } }
           try { reply({ type: 'killed', sessionId: requestedKillId, resolvedId: data.sessionId, ok: false, reason: ans.why === 'unprovable' ? 'no-birth' : 'not-read' }); } catch { }
           return;
         }
@@ -599,7 +598,7 @@ function registerWsHandler(wss, ctx) {
     // written to a socket the server later terminated was simply lost).
     if (!session) { try { reply({ type: 'killed', sessionId: requestedKillId, resolvedId: data.sessionId, ok: false, reason: 'not-found' }); } catch {} }
     if (session) {
-      console.log(`[session] killed ${data.sessionId} "${session.name || ''}" mode=${session.mode} backend=${session.backend || 'claude'}`);
+      console.log(`[session] killed ${data.sessionId} mode=${session.mode} backend=${session.backend || 'claude'}`);
       global.__vsEvent?.('session-killed', `${session.mode}/${session.backend || 'claude'}`);
       // (B-c134's tree helpers stand BEFORE the actor mark: they read, they kill nothing — the mark stays within reach of each kill)
       // B-c134 A CONVERSATION'S END LEAVES NOTHING OF ITS OWN RUNNING: the tree under its process is read BEFORE the first signal
@@ -616,7 +615,7 @@ function registerWsHandler(wss, ctx) {
       // cure (MUST B): what could not be ended — or a walk CUT, even when all it read has ended — is told to the PERSON through the
       // end path's notice (every page toasts it, in the person's words), the journal line kept
       const say = (r) => {
-        const line = PI.treeLine(r, { cut: treeCut }); if (line) console.log(`[session] ${data.sessionId} "${treeName}": its end ${line}`);
+        const line = PI.treeLine(r, { cut: treeCut }); if (line) console.log(`[session] ${data.sessionId}: its end ${line}`);   // B-ae8c: the journal names the conversation by its id (the notice below keeps its name)
         const tn = PI.treeNotice(r, { cut: treeCut }, treeName);
         if (tn) { try { ctx.serverNotice?.(`tree-left:${data.sessionId}`, tn.text, { level: 2, i18n: { key: tn.key, params: tn.params } }); } catch { } }   // level 2: the page's warning toast; one key a conversation
       };
@@ -815,9 +814,9 @@ function registerWsHandler(wss, ctx) {
                 try { outcome = PI.killAnswerOutcome(session._killAnswered || await dm.killPipeSession(sidSafe)); } catch (e) { console.warn('[dial] kill-pipe-session failed:', e.message); }
                 try { await dm.runCmd('sh', ['-c', `rm -f "$HOME/.vibespace/bin/.tok-${sidSafe}"`], { timeoutMs: 10000, by: actBy || 'system:session-end' }); } catch {}
                 try { hosts.invalidateDiscovery(session.host); } catch {}
-                if (outcome === 'no-birth') { console.warn(`[dial] kill-pipe-session ${sidSafe} on ${h.name}: refused — its record has no birth, not signalled`); notifyKillNoBirth(session.name || sidSafe, h.name); }
-                else if (outcome !== 'stopped') notifyKillUnconfirmed(h.name);
-              }).catch((e) => { console.warn('[dial] terminate teardown unreachable:', e.message); notifyKillUnconfirmed(h.name); });
+                if (outcome === 'no-birth') { console.warn(`[dial] kill-pipe-session ${sidSafe} on ${session.host}: refused — its record has no birth, not signalled`); notifyKillNoBirth(session.name || sidSafe, h.name, { host: session.host, conv: data.sessionId }); }
+                else if (outcome !== 'stopped') notifyKillUnconfirmed(h.name, { host: session.host });
+              }).catch((e) => { console.warn('[dial] terminate teardown unreachable:', e.message); notifyKillUnconfirmed(h.name, { host: session.host }); });
             } else {
               setTimeout(() => { try { hosts.invalidateDiscovery(session.host); } catch {} }, 2000);
             }
@@ -848,7 +847,7 @@ function registerWsHandler(wss, ctx) {
                 // ssh leg failed (host lag/down) — the remote claude may
                 // still be running; say so instead of silently claiming
                 // the terminate worked (2.271.0 T1-3).
-                if (err) { console.warn('[remote] terminate teardown failed:', err.message); notifyKillUnconfirmed(h.name); }
+                if (err) { console.warn('[remote] terminate teardown failed:', err.message); notifyKillUnconfirmed(h.name, { host: session.host }); }
               });
           } else {
             setTimeout(() => { try { hosts.invalidateDiscovery(session.host); } catch {} }, 2000);
@@ -856,8 +855,8 @@ function registerWsHandler(wss, ctx) {
         } catch {}
       } };
       if (session.host && hosts && typeof hosts.held === 'function' && hosts.held()) {
-        notifyKillHeld(session.hostName || session.host);
-        if (typeof hosts.whenRead === 'function') hosts.whenRead(remoteStop, `the remote stop of conversation ${data.sessionId}`, `stop:${data.sessionId}`, { onLetGo: () => notifyKillLetGo(session.name || data.sessionId, session.hostName || session.host) });   // keyed: a Terminate pressed again waits ONCE; 主开发 04:33Z (3): one LET GO is told, by name
+        notifyKillHeld(session.hostName || session.host, { host: session.host });
+        if (typeof hosts.whenRead === 'function') hosts.whenRead(remoteStop, `the remote stop of conversation ${data.sessionId}`, `stop:${data.sessionId}`, { onLetGo: () => notifyKillLetGo(session.name || data.sessionId, session.hostName || session.host, { host: session.host, conv: data.sessionId }) });   // keyed: a Terminate pressed again waits ONCE; 主开发 04:33Z (3): one LET GO is told, by name
       } else remoteStop();
       // what the session held goes with it, then its row — after the answer (B-318f: a conversation NOT PROVEN GONE runs this at its later look)
       const finish = () => {
@@ -886,7 +885,7 @@ function registerWsHandler(wss, ctx) {
         // pids), the row stays marked «ended, not proven gone» (the list's `ending` fact) and a new Terminate is a new end. A kill
         // meanwhile joins this answer
         const pids = standing.map((m) => Number(m.pid)), answer = { type: 'killed', resolvedId: data.sessionId, ok: false, reason: 'not-proven-gone', pids };
-        console.warn(`[session] ${data.sessionId} "${session.name || ''}": ended, but ${pids.length} of its processes are not proven gone (pid ${pids.join(', ')}) — its row, its socket and its files are kept, looked at again every ${END_BOUNDS.lookEveryMs / 1000} s for ${END_BOUNDS.lookForMs / 1000} s`);
+        console.warn(`[session] ${data.sessionId}: ended, but ${pids.length} of its processes are not proven gone (pid ${pids.join(', ')}) — its row, its socket and its files are kept, looked at again every ${END_BOUNDS.lookEveryMs / 1000} s for ${END_BOUNDS.lookForMs / 1000} s`);
         session._endState = 'not-proven-gone';
         try { reply({ type: 'killed', sessionId: requestedKillId, ...answer }); } catch { }
         if (endSettle) endSettle(answer);
@@ -976,36 +975,37 @@ function registerWsHandler(wss, ctx) {
    *  the session is torn down all the same (nothing of VibeSpace's runs there). The journal line names the door. */
   const pidBound = (x) => { const n = Number(x); return Number.isSafeInteger(n) && n > 0 && String(n) === x; };   // the sweep's pidOk, at the Terminate's door
   const sayKillWithheld = (stdout, hostName, session) => {
+    const hostKey = (session && session.host) || 'remote';   // B-ae8c (主开发 r12084): the notices' CODES name the machine by its registry id (their words keep its name)
     for (const line of String(stdout || '').split('\n')) {
       // B-0bd4 U1: a birth-less record whose pid answers — no stop was sent, said at EVERY refusal (r6796 (1)), only what is known
       // 主开发 r7941 (6): a device's pid is BOUNDED at this door as at the sweep's (writer-sweep pidOk): a positive safe integer, no
       // leading zero — a line with any other number is not a refusal of ours and is passed over
       const u = /^UNPROVEN:(\d+)/.exec(line.trim());
       if (u && !pidBound(u[1])) continue;
-      if (u) { const w = PI.noBirthWords((session && session.name) || hostName, hostName); console.warn(`[remote] ssh kill on ${hostName}: pid ${u[1]} — no recorded birth, not signalled`); try { ctx.serverNotice?.(`kill-no-birth:${hostName}:${u[1]}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } continue; }
+      if (u) { const w = PI.noBirthWords((session && session.name) || hostName, hostName); console.warn(`[remote] ssh kill on ${(session && session.host) || 'a paired machine'}: pid ${u[1]} — no recorded birth, not signalled`); try { ctx.serverNotice?.(`kill-no-birth:${hostKey}:${u[1]}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } continue; }
       const m = /^REFUSED:(\d+):([\w-]+)/.exec(line.trim());
       if (!m || !pidBound(m[1])) continue;
       // B-0bd4 U1 (L-mac): «unknown» is a birth NOT READ now (or another rung's) — that process may be ours: never «another process»
-      if (m[2] === 'unknown') { const w = PI.notReadWords((session && session.name) || hostName, hostName); console.warn(`[remote] ssh kill on ${hostName}: pid ${m[1]} — its birth not read, not signalled`); try { ctx.serverNotice?.(`kill-not-read:${hostName}:${m[1]}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } continue; }
+      if (m[2] === 'unknown') { const w = PI.notReadWords((session && session.name) || hostName, hostName); console.warn(`[remote] ssh kill on ${(session && session.host) || 'a paired machine'}: pid ${m[1]} — its birth not read, not signalled`); try { ctx.serverNotice?.(`kill-not-read:${hostKey}:${m[1]}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } continue; }
       const when = session && session.createdAt ? new Date(session.createdAt).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'earlier';
       const w = PI.withheldWords((session && session.name) || hostName, m[1], when);
-      console.warn(`[remote] ssh kill on ${hostName}: pid ${m[1]} — ${m[2]}, not signalled`);
-      try { ctx.serverNotice?.(`kill-withheld:${hostName}:${m[1]}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { }   // r6796 (1): every refusal said
+      console.warn(`[remote] ssh kill on ${(session && session.host) || 'a paired machine'}: pid ${m[1]} — ${m[2]}, not signalled`);
+      try { ctx.serverNotice?.(`kill-withheld:${hostKey}:${m[1]}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { }   // r6796 (1): every refusal said
     }
   };
   // the B-f276 remainder's cure: a Terminate while the paired machines cannot be read — the stop there is owed, said by name
-  const notifyKillHeld = (hostName) => {
+  const notifyKillHeld = (hostName, ids = {}) => {   // B-ae8c (主开发 r12084): `ids` — the CODE by the machine's registry id (the words keep its name)
     try {
-      ctx.serverNotice?.(`kill-held:${hostName}`,
+      ctx.serverNotice?.(`kill-held:${ids.host || 'remote'}`,
         `The session on ${hostName} is not stopped yet — VibeSpace cannot read its paired machines right now; it stops it there as soon as they read (a VibeSpace restart before then forgets it: stop it again).`,
         { level: 'warn', i18n: { key: i18nKey('The session on {machine} is not stopped yet — VibeSpace cannot read its paired machines right now; it stops it there as soon as they read (a VibeSpace restart before then forgets it: stop it again).'), params: { machine: String(hostName) } } });
     } catch { }
   };
   // 主开发 04:33Z (3): the stop that waited for the machines was LET GO (past the waits' bound) — the person was told it stops «as soon as
   // they read»: told now that it will not, naming the conversation
-  const notifyKillLetGo = (name, hostName) => {
+  const notifyKillLetGo = (name, hostName, ids = {}) => {   // B-ae8c (主开发 r12084): the CODE by the machine's registry id and the conversation's id
     try {
-      ctx.serverNotice?.(`kill-let-go:${hostName}:${name}`,
+      ctx.serverNotice?.(`kill-let-go:${ids.host || 'remote'}:${ids.conv || 'conversation'}`,
         `The session «${name}» on ${hostName} was not stopped — VibeSpace could not read its paired machines, and so many actions waited for them that its stop was let go. It may still be running there: stop it again once the machines read.`,
         { level: 'warn', i18n: { key: i18nKey('The session «{name}» on {machine} was not stopped — VibeSpace could not read its paired machines, and so many actions waited for them that its stop was let go. It may still be running there: stop it again once the machines read.'), params: { name: String(name), machine: String(hostName) } } });
     } catch { }
@@ -1013,14 +1013,14 @@ function registerWsHandler(wss, ctx) {
   // B-0bd4 U0 (主开发 r6722 / r6725): a device REFUSED the kill — the conversation's process has no recorded birth (started by an
   // older VibeSpace, or on a Windows machine before its birth reader), so it is never signalled. One plain sentence: what was not done,
   // why, the one thing to do — never «stopped»
-  const notifyKillNoBirth = (name, hostName) => {
+  const notifyKillNoBirth = (name, hostName, ids = {}) => {   // B-ae8c (主开发 r12084): the CODE by the machine's registry id and the conversation's id
     const w = PI.noBirthWords(name, hostName);
     // r6796 (1): said at EVERY refusal — a kept notice's key would silence a second Terminate (keep: false, r5931 (g))
-    try { ctx.serverNotice?.(`kill-no-birth:${hostName}:${name}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { }
+    try { ctx.serverNotice?.(`kill-no-birth:${ids.host || 'remote'}:${ids.conv || 'conversation'}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { }
   };
-  const notifyKillUnconfirmed = (hostName) => {
+  const notifyKillUnconfirmed = (hostName, ids = {}) => {   // B-ae8c (主开发 r12084): the CODE by the machine's registry id
     try {
-      ctx.serverNotice?.(`kill-unconfirmed:${hostName}`,
+      ctx.serverNotice?.(`kill-unconfirmed:${ids.host || 'remote'}`,
         `Couldn’t confirm the session was stopped on ${hostName} — it may still be running there. Check the machine’s sessions in the sidebar.`,
         { level: 'warn', keep: false });   // r6796 (1): said at every unconfirmed Terminate (B-0bd4 U0 sends more cases here)
     } catch { }
@@ -1083,9 +1083,8 @@ function registerWsHandler(wss, ctx) {
             const sv = staleVerdict({ writes: layoutWrites.get(desktopId), who: layoutClientOf(ws), storedAt: stored.updatedAt, base: data.base });
             if (!sv.ok && layoutStormed(ws, desktopId, refusalKey({ desktopId, reason: sv.reason, base: sv.base }))) return; // a storm is never answered (inc-mw1ogdno-5jny)
             if (!sv.ok) {
-              const name = (layoutData.desktopMeta || []).find((d) => d.id === desktopId)?.name || desktopId;
               const by = data.viewport === 'phone' || data.viewport === 'desktop' ? data.viewport + ' ' : '';
-              console.warn(`[layout-sync] REFUSED a ${by}record of desktop "${name}" (${desktopId}): written from an older base (${new Date(sv.base).toISOString()} < the record kept, ${new Date(sv.held).toISOString()}) — ${(stored.windows || []).length} → ${Array.isArray(data.state.windows) ? data.state.windows.length : '?'} windows; the sender adopts the record kept`);
+              console.warn(`[layout-sync] REFUSED a ${by}record of desktop ${desktopId}: written from an older base (${new Date(sv.base).toISOString()} < the record kept, ${new Date(sv.held).toISOString()}) — ${(stored.windows || []).length} → ${Array.isArray(data.state.windows) ? data.state.windows.length : '?'} windows; the sender adopts the record kept`);
               try { telemetry?.record?.({ kind: 'event', name: 'layout-sync-refused', detail: `stale ${Math.round((sv.held - sv.base) / 1000)}s` }); } catch { }
               noteToRing({ refused: 'stale', desktopId, viewport: data.viewport || null, base: sv.base, held: sv.held, windows: [(stored.windows || []).length, Array.isArray(data.state.windows) ? data.state.windows.length : null] });
               try { ws.send(JSON.stringify({ type: 'layout-sync-refused', desktopId, reason: 'stale', state: stored, sentAt: data.sentAt ?? null })); } catch { }
@@ -1123,9 +1122,8 @@ function registerWsHandler(wss, ctx) {
             const unplacedSaid = v.unplaced?.length ? `; ${v.unplaced.length} would lose their position with no move (${v.unplaced.join(', ')}) — a viewport that cannot see a position never drops it` : '';
             if (!v.ok && layoutStormed(ws, desktopId, refusalKey({ desktopId, reason: v.reason, unexplained: v.unexplained }))) return; // a storm is never answered (inc-mw1ogdno-5jny)
             if (!v.ok) {
-              const name = (layoutData.desktopMeta || []).find((d) => d.id === desktopId)?.name || desktopId;
               const arrived = (v.arrived?.length ? `; ${v.arrived.length} of them (${v.arrived.join(', ')}) arrived from another client lately — this record was written from an older base` : '') + (v.live?.length ? `; ${v.live.length} LIVE (the sender could not build them)` : '');
-              console.warn(`[layout-sync] REFUSED a record of desktop "${name}" (${desktopId}): it drops ${v.unexplained.length} window(s) with no close/move/kill (${v.unexplained.join(', ')}) — ${(stored.windows || []).length} → ${data.state.windows.length}${arrived}${unbuiltSaid}${shownSaid}${unplacedSaid}; the server keeps its record`);
+              console.warn(`[layout-sync] REFUSED a record of desktop ${desktopId}: it drops ${v.unexplained.length} window(s) with no close/move/kill (${v.unexplained.join(', ')}) — ${(stored.windows || []).length} → ${data.state.windows.length}${arrived}${unbuiltSaid}${shownSaid}${unplacedSaid}; the server keeps its record`);
               try { telemetry?.record?.({ kind: 'event', name: 'layout-sync-refused', detail: `${v.reason} ${v.unexplained.length}/${(stored.windows || []).length}${v.arrived?.length ? ' arrived=' + v.arrived.length : ''}` }); } catch { }
               noteToRing({ refused: v.reason, desktopId, viewport: data.viewport || null, n: v.unexplained.length, live: v.live?.length || 0, ...ringUnbuilt });
               try { ws.send(JSON.stringify({ type: 'layout-sync-refused', desktopId, reason: v.reason, unexplained: v.unexplained, arrived: v.arrived || [], ...(v.unplaced?.length ? { unplaced: v.unplaced } : {}), state: stored, sentAt: data.sentAt ?? null })); } catch { }
@@ -1141,8 +1139,7 @@ function registerWsHandler(wss, ctx) {
             const c = chainsAgree(data.state.windows, stored.windows);
             if (!c.ok && layoutStormed(ws, desktopId, refusalKey({ desktopId, reason: c.reason, windows: c.rows }))) return; // a storm is never answered (inc-mw1ogdno-5jny)
             if (!c.ok) {
-              const name = (layoutData.desktopMeta || []).find((d) => d.id === desktopId)?.name || desktopId;
-              console.warn(`[layout-sync] REFUSED a record of desktop "${name}" (${desktopId}): its rows disagree about a tab group (${c.rows.join(', ')}: a member's own row names other members) — the server keeps its record`);
+              console.warn(`[layout-sync] REFUSED a record of desktop ${desktopId}: its rows disagree about a tab group (${c.rows.join(', ')}: a member's own row names other members) — the server keeps its record`);
               try { telemetry?.record?.({ kind: 'event', name: 'layout-sync-refused', detail: `${c.reason} ${c.rows.length}` }); } catch { }
               noteToRing({ refused: c.reason, desktopId, viewport: data.viewport || null, n: c.rows.length });
               try { ws.send(JSON.stringify({ type: 'layout-sync-refused', desktopId, reason: c.reason, windows: c.rows, state: stored, sentAt: data.sentAt ?? null })); } catch { }
@@ -1160,8 +1157,7 @@ function registerWsHandler(wss, ctx) {
             const g = layerGate(data.viewport, stored, data.state);
             if (!g.ok && layoutStormed(ws, desktopId, refusalKey({ desktopId, reason: g.reason, fields: g.fields, windows: g.windows }))) return; // a storm is never answered (inc-mw1ogdno-5jny)
             if (!g.ok) {
-              const name = (layoutData.desktopMeta || []).find((d) => d.id === desktopId)?.name || desktopId;
-              console.warn(`[layout-sync] REFUSED a phone record of desktop "${name}" (${desktopId}): it changes ${g.fields.join(', ')}${g.windows.length ? ` (window${g.windows.length > 1 ? 's' : ''} ${g.windows.join(', ')})` : ''} — a phone writes the workspace only; the server keeps its record`);
+              console.warn(`[layout-sync] REFUSED a phone record of desktop ${desktopId}: it changes ${g.fields.join(', ')}${g.windows.length ? ` (window${g.windows.length > 1 ? 's' : ''} ${g.windows.join(', ')})` : ''} — a phone writes the workspace only; the server keeps its record`);
               try { telemetry?.record?.({ kind: 'event', name: 'layout-sync-refused', detail: `${g.reason} ${g.fields.join(',')}` }); } catch { }
               noteToRing({ refused: g.reason, desktopId, viewport: data.viewport || null, fields: g.fields });
               try { ws.send(JSON.stringify({ type: 'layout-sync-refused', desktopId, reason: g.reason, fields: g.fields, state: stored, sentAt: data.sentAt ?? null })); } catch { }
@@ -1189,7 +1185,7 @@ function registerWsHandler(wss, ctx) {
           // A DUPLICATE IS EXPLAINED WHEREVER IT IS SHOWN (userW inc-mw1ogdno-5jny): the copies this write lets go, said with the window that shows each
           const dupsLeft = desktopId && Array.isArray(data.evidence) && Array.isArray(data.state?.windows) ? data.evidence.filter((e) => e && typeof e === 'object' && e.why === 'dup' && prevWins.some((w) => w && (w.winId || w.id) === e.id) && !data.state.windows.some((w) => w && (w.winId || w.id) === e.id)) : [];
           if (dupsLeft.length) console.log(`[layout-sync] desktop ${desktopId}: ${dupsLeft.length} duplicate window(s) left — each conversation stays in the window that shows it (${dupsLeft.map((e) => `${e.id} → ${e.by}`).join(', ')})`);
-          if (named && (named.carried.length || named.withheld.length)) console.log(`[layout-sync] desktop ${desktopId}: ${named.carried.length} window(s) took the name of the window they replaced${named.withheld.length ? `; ${named.withheld.length} with no name left out of this write (${named.withheld.map((w) => w.title.slice(0, 48)).join(' · ')})` : ''}`);
+          if (named && (named.carried.length || named.withheld.length)) console.log(`[layout-sync] desktop ${desktopId}: ${named.carried.length} window(s) took the name of the window they replaced${named.withheld.length ? `; ${named.withheld.length} with no name left out of this write (${named.withheld.map((w) => w.id).join(' · ')})` : ''}`);
           if (desktopId) {
             // Per-desktop save
             if (!layoutData.desktops) layoutData.desktops = {};
@@ -2766,7 +2762,7 @@ function registerWsHandler(wss, ctx) {
           // session. reqId IS echoed so a ws.request() caller fails fast
           // instead of hanging.
           noteUnknownWsType(telemetry, data?.type);
-          const unknownType = unknownTypeLabel(data?.type);
+          const unknownType = clipWsType(data?.type);
           try { ws.send(JSON.stringify({ type: 'error', code: 'unknown-type', message: `Unknown message type: ${unknownType}`, unknownType, reqId: data?.reqId || undefined })); } catch {}
           break;
         }

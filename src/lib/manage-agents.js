@@ -434,6 +434,15 @@ export function boundPoolLine(backend) {
   const b = billingRow(backend);
   return t('A new conversation starts on whichever of your {login} accounts has the most room; each conversation stays on the account it started on.', { login: t(b.accountLogin || b.globalLogin) });
 }
+/** B-ae8c (主开发 r12025, the form of r11789): THE ACCOUNT's ID IN ITS OWN RENAME DIALOG — the journal names an account (and a pool) by
+ *  its row's own id (src/accounts.js, the pool engine's journal word: a row's id prints as itself), so the dialog a person opens for that
+ *  account shows it read-only with the product's copy control — the shared input dialog's `rows` (utils showInputDialog, lane
+ *  lg-vault-file's B-ae8c: Session Properties' copy control) — never a taller row, a new column or a menu row. A row of no record (the
+ *  logins' `__…__` rows) hands none. PURE → the dialog's rows: [{ label, value }] | [] */
+export function accountIdRows(id) {
+  const s = typeof id === 'string' ? id : '';
+  return s && !s.startsWith('__') ? [{ label: t('ID'), value: s }] : [];
+}
 /** B-4373 unit C (主开发 r7362): a member-bound pool's ROW on an isolated-home roster. It has no current member (each conversation
  *  is bound to the real account its start picked), so the row never says «no target»: it says what the pool DOES, and its usage
  *  cell lists each member's own reading as that member's row draws it — each a cell the 8 s poll repaints by the member's own key.
@@ -2774,7 +2783,7 @@ export function installManageAgents(App, ctx = {}) {
         this.createSession({ backend: 'codex', mode: 'terminal', cwd: '', openAt, accountId: id, ephemeral: true, hostId: selectedHost || undefined, ...(model ? { model } : {}) });
       };
       const doRename = async () => {
-        const name = await showInputDialog({ title: t('Rename account'), label: t('Account name'), value: a?.name || '', confirmText: t('Save') });
+        const name = await showInputDialog({ title: t('Rename account'), label: t('Account name'), value: a?.name || '', confirmText: t('Save'), rows: accountIdRows(id) });   // B-ae8c: its ID, read-only, copyable
         if (name && name.trim() && name.trim() !== a?.name) {
           try { await api(`/api/accounts/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim() }) }); }
           catch (err) { showToast(t('Rename failed — {reason}', { reason: err?.message || t('server unreachable') }), { type: 'error' }); }
@@ -2912,7 +2921,7 @@ export function installManageAgents(App, ctx = {}) {
         refresh();
       };
       const doRename = async () => {
-        const name = await showInputDialog({ title: t('Rename account'), label: t('Account name'), value: a?.name || '', confirmText: t('Save') });
+        const name = await showInputDialog({ title: t('Rename account'), label: t('Account name'), value: a?.name || '', confirmText: t('Save'), rows: accountIdRows(id) });   // B-ae8c: its ID, read-only, copyable
         if (name && name.trim() && name.trim() !== a?.name) {
           try { await api(`/api/accounts/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim() }) }); }
           catch (err) { showToast(t('Rename failed — {reason}', { reason: err?.message || t('server unreachable') }), { type: 'error' }); }
@@ -4450,7 +4459,7 @@ export function installManageAgents(App, ctx = {}) {
         }
       };
       const doRename = async () => {
-        const name = await showInputDialog({ title: t('Rename account'), label: t('Account name'), value: a?.name || '', confirmText: t('Save') });
+        const name = await showInputDialog({ title: t('Rename account'), label: t('Account name'), value: a?.name || '', confirmText: t('Save'), rows: accountIdRows(id) });   // B-ae8c: its ID, read-only, copyable
         if (name && name.trim() && name.trim() !== a?.name) {
           try { await api(`/api/accounts/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim() }) }); }
           catch (err) { showToast(t('Rename failed — {reason}', { reason: err?.message || t('server unreachable') }), { type: 'error' }); }

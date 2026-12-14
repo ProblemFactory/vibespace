@@ -462,7 +462,7 @@ const P = amP.createPool({ name: 'Pool' }).id;
   // function is the release's byte for byte below that line — the slot, the link and the ledger unchanged)
   // (the turn-wall unit, 主开发 r8287 L2 / r8297 (1): repointPoolSymlink returns the bump's outcome `{ bumped }`, and ensureSessionPoolLink /
   // setPoolTarget keep a failed one by `_linkBumpNote` — the slot, the link and the ledger unchanged; the stamp reads it)
-  const PIN = { ensureSessionPoolLink: '64f24dfd41c3ee85', _memberSignIn: '19070c53aea36534', _noteSlot: 'f7c6d00977b723ab', setPoolTarget: '51beaf756a12122c', repointPoolSymlink: 'aae3b9b6e9c56e93' };   // the turn-wall unit's (r8287 L2) on B-4373 unit A's setPoolTarget: setPoolTarget was '0a8e540709c17fa8' (unit A), 'd5e1be9cf1471633' before it
+  const PIN = { ensureSessionPoolLink: '64f24dfd41c3ee85', _memberSignIn: '19070c53aea36534', _noteSlot: 'f7c6d00977b723ab', setPoolTarget: 'c481489c8521f5f3', repointPoolSymlink: 'aae3b9b6e9c56e93' };   // B-ae8c (lane bl-accounts, 主开发 r11999): setPoolTarget's journal line names the target by its id — journal words only, its acts untouched — so its pin moved from '51beaf756a12122c'; the turn-wall unit's (r8287 L2) on B-4373 unit A's setPoolTarget: setPoolTarget was '0a8e540709c17fa8' (unit A), 'd5e1be9cf1471633' before it
   const now = { ensureSessionPoolLink: h(fnText(src, 'ensureSessionPoolLink')), _memberSignIn: h(fnText(src, '_memberSignIn')), _noteSlot: h(fnText(src, '_noteSlot')), setPoolTarget: h(fnText(src, 'setPoolTarget')), repointPoolSymlink: h(fnTop(mat, 'repointPoolSymlink')) };
   ok(JSON.stringify(now) === JSON.stringify(PIN), 'THE SLOT LAW (invariant 3): ensureSessionPoolLink / _memberSignIn / _noteSlot / setPoolTarget / repointPoolSymlink are byte-identical to their pins (sha pins)', now);
   const mutated = h(fnText(src.replace("const from = this.poolCurrentFor(poolId, sessKey);", "const from = this.poolCurrentFor(poolId, sessKey) ;"), 'ensureSessionPoolLink'));
@@ -664,7 +664,7 @@ console.log('§6b R1 (lane pool-silent-members, inc-mvsjhna7) — a CLI update n
   ver = '2.1.308'; amI.noteCliVersion('2.1.308'); await amI.oatFileSettled();
   const said = []; const log1 = console.log; console.log = (...a) => { said.push(a.join(' ')); };
   try { amI.clearOat(D1); await amI.oatFileSettled(); } finally { console.log = log1; }
-  ok(!fs.existsSync(credsOf(amI, D1)) && verdictOf(said.some((l) => /^\[oat-file\] took acct-1's long-lived-token file back out of its folder — none; the pool cannot place it/.test(l))), 'R1: a take-back for another reason (the token removed) is journaled BY NAME — never a quiet sweep', said);
+  ok(!fs.existsSync(credsOf(amI, D1)) && verdictOf(said.some((l) => new RegExp(`^\\[oat-file\\] took ${D1}'s long-lived-token file back out of its folder — none; the pool cannot place it`).test(l))), 'R1: a take-back for another reason (the token removed) is journaled BY NAME — never a quiet sweep', said);
   ok(!said0.some((l) => /took acct-1/.test(l)), '…and the CLI update itself took nothing back (no take-back line at the 2.1.312 sweep)', said0);
 }
 
@@ -1235,7 +1235,7 @@ console.log('§8 VERIFY R2 (lane oat-census-closure, pool-oat-verify-r2 REFUTED 
   ok(!!mF2r && verdictOf(Object.values(T2m).every((x) => x.landed && x.fresh === 'LOST')), 'RED control (F2): c9fea70ad\'s check-then-rename / check-then-unlink — a login landing after the stat guard is LOST in all three acts (the legs above catch it)', T2m);
   // ── r2697 THE CONTENT GUARD (lane bl-loop-b): a refresh of the SAME SIZE inside ONE FROZEN tick (both writes' times pinned to one whole
   // second) keeps the inode (in place), the time and the size equal; the guard compares the BYTES (a sum kept in memory only): ours is
-  // not written, the fresher file stands, said ONCE in the journal by the member's name; by rename too; the sum never in any text ──
+  // not written, the fresher file stands, said ONCE in the journal by the member's id (B-ae8c: the journal names an account by its row's id); by rename too; the sum never in any text ──
   {
     const PINNED_S = 1800000000;
     const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
@@ -1278,14 +1278,14 @@ console.log('§8 VERIFY R2 (lane oat-census-closure, pool-oat-verify-r2 REFUTED 
       const f = am._oatFileFacts.get(m);
       const texts = [logs.join('\n'), JSON.stringify(reply || null), JSON.stringify(reply2 || null), JSON.stringify(f || null), fs.readFileSync(path.join(am.dataDir, 'accounts.json'), 'utf8')].join('\n');
       return { landed, sameSize: fresh != null && fresh.length === before.length && fresh !== before, freshStands: fresh != null && now === fresh, fact: f && { verdict: f.verdict, code: f.code },
-        said: logs.filter((l) => l.includes(name) && /changed or went since it was read/.test(l)).length, arch: allArch(am, m).length - arch0,
-        saidArch: logs.filter((l) => l.includes(name) && /could not go back to its name/.test(l)).length, heldAlone: logs.filter((l) => l.includes(name) && /it held our token alone, which is not kept/.test(l)).length, mode: (() => { try { return fs.statSync(p).mode & 0o777; } catch { return null; } })(),
+        said: logs.filter((l) => l.includes(m) && /changed or went since it was read/.test(l)).length, arch: allArch(am, m).length - arch0,
+        saidArch: logs.filter((l) => l.includes(m) && /could not go back to its name/.test(l)).length, heldAlone: logs.filter((l) => l.includes(m) && /it held our token alone, which is not kept/.test(l)).length, mode: (() => { try { return fs.statSync(p).mode & 0o777; } catch { return null; } })(),
         sumInText: [before, fresh].filter((t) => t != null).some((t) => texts.includes(sha(t).slice(0, 16))) };
     };
     const TK = {};
     for (const k of ['remint', 'clear', 'strip']) TK[k] = await tick(undefined, k, 'in-place');
     ok(verdictOf(Object.values(TK).every((x) => x.landed === 1 && x.sameSize && x.freshStands && x.fact.code === 'changed' && x.said === 1 && !x.sumInText)),
-      'r2697: a SAME-SIZE refresh written IN PLACE inside one frozen tick (inode, time and size equal) right before the move aside — a re-mint, a clear, a strip: the bytes differ, ours is NOT written, the fresher file stands, said ONCE by the member\'s name; no content sum (nor its first 16 characters) in any console line, the reply, the facts or accounts.json', TK);
+      'r2697: a SAME-SIZE refresh written IN PLACE inside one frozen tick (inode, time and size equal) right before the move aside — a re-mint, a clear, a strip: the bytes differ, ours is NOT written, the fresher file stands, said ONCE by the member\'s id; no content sum (nor its first 16 characters) in any console line, the reply, the facts or accounts.json', TK);
     const CMP = "  if (!(await sameBytes(aside, expect))) throw refused(await putBack(aside, p));\n";
     const mTK = mutantStore({ mat: [[CMP, '']] });
     const TKX = {};

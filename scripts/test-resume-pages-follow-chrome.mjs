@@ -84,7 +84,7 @@ const SECOND = 'pages follow leg second password';
 // `pages` = { B, C } each { sends, refused: [reason, …], sendsLater, refusedLater } (later = after the settle); `A` = A's sends;
 // `rec0` / `rec1` = the hub's Desk 2 record before / after ({ n, e1Session }); `session` = the resumed session; `toasts` = the pages'
 // «disagree» toasts; `journal` = the hub's REFUSED lines of this pass.
-const STALE_LINE = /\[layout-sync\] REFUSED a (?:phone |desktop )?record of desktop "Desk 2" \(desk-2\): written from an older base \([^)]*\) — (\d+) → (\d+) windows; the sender adopts the record kept/;
+const STALE_LINE = /\[layout-sync\] REFUSED a (?:phone |desktop )?record of desktop desk-2: written from an older base \([^)]*\) — (\d+) → (\d+) windows; the sender adopts the record kept/;
 const followLaw = ({ made, pages, A, rec0, rec1, session, toasts, journal, settled }) => {
   const why = [];
   const stale = (pg) => pg.refused.filter((r) => r === 'stale').length;

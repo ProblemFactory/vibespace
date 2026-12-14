@@ -269,7 +269,7 @@ await section('§1 A WINDOW NEVER LOSES ITS NAME — the 09:18:22 write on the R
   const H2 = hub(loadHandler(), twins()); const S2 = H2.connect();
   await S2.send(twinWrite([{ id: 'win-old-0', why: 'replaced' }, { id: 'win-old-1', why: 'replaced' }], 2));
   const p2 = H2.layouts().desktops['desk-p'].autoSave.windows;
-  ok(J(p2.map((w) => w.winId)) === J(['win-old-2']) && verdictOf(H2.logs.some((l) => /2 with no name left out of this write \(Twin · Twin\)/.test(l))), '§1 two windows of ONE name and nothing else to tell them apart: neither is guessed — both left out of THIS write and named in the journal (never stored nameless)', { ids: p2.map((w) => w.winId), log: H2.logs.filter((l) => /layout-sync/.test(l)) });
+  ok(J(p2.map((w) => w.winId)) === J(['win-old-2']) && verdictOf(H2.logs.some((l) => /2 with no name left out of this write \(win-new-0 · win-new-1\)/.test(l))), '§1 two windows of ONE name and nothing else to tell them apart: neither is guessed — both left out of THIS write and named in the journal by their window ids (B-ae8c: never a title; never stored nameless)', { ids: p2.map((w) => w.winId), log: H2.logs.filter((l) => /layout-sync/.test(l)) });
   const H2b = hub(loadHandler(), twins()); const S2b = H2b.connect();
   await S2b.send(twinWrite([{ id: 'win-old-0', why: 'replaced', by: 'win-new-0' }, { id: 'win-old-1', why: 'replaced' }], 3));
   const p2b = H2b.layouts().desktops['desk-p'].autoSave.windows;
@@ -387,7 +387,7 @@ await section('§2 UNBUILT IS NOT DROPPED — the 09:19:35 write on the REAL ws-
   const kept = H.layouts().desktops['desk-p'].autoSave.windows;
   const refused = S.frames.find((f) => f.type === 'layout-sync-refused');
   ok(kept.length === 11 && gateOf(refused) && refused.reason === 'shrink-without-close' && (refused.unexplained || []).length === 7, `§2 个人 11 → 4 with seven 'unbuilt' is REFUSED — the server keeps 11 (2.369.363 wrote 4; here ${kept.length})`, { refused, n: kept.length });
-  const warn = H.logs.find((l) => /REFUSED a record of desktop "个人"/.test(l)) || '';
+  const warn = H.logs.find((l) => /REFUSED a record of desktop desk-p:/.test(l)) || '';
   ok(gateOf(NAMES.slice(4).every((n) => warn.includes(n))) && verdictOf(/7 stopped \/ unknown session window\(s\) dropped as 'unbuilt'/.test(warn)), '§2 the refusal NAMES the seven by title — never a count', warn);
   const { shrinkVerdict } = require(MODEL);
   const ev = (ws, why) => ws.map((w) => ({ id: w.winId, why }));

@@ -415,8 +415,8 @@ console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and a
   // (7) THE HUB'S DOOR reads that outcome: no-birth → the named words; anything not stopped → the unconfirmed words
   const WSH = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
   const dialOf = (w) => w.slice(w.indexOf("hosts.deviceBounded(session.host, 8000).then(async (dm) => {"), w.indexOf("}).catch((e) => { console.warn('[dial] terminate teardown unreachable:'"));
-  const doorPin = (w) => { const dial = dialOf(w); return dial.includes('outcome = PI.killAnswerOutcome(session._killAnswered || await dm.killPipeSession(sidSafe));') && /if \(outcome === 'no-birth'\) \{[^\n]*notifyKillNoBirth\(session\.name \|\| sidSafe, h\.name\); \}\n\s*else if \(outcome !== 'stopped'\) notifyKillUnconfirmed\(h\.name\);/.test(dial)
-    && /const notifyKillNoBirth = \(name, hostName\) => \{\n\s*const w = PI\.noBirthWords\(name, hostName\);/.test(w); };
+  const doorPin = (w) => { const dial = dialOf(w); return dial.includes('outcome = PI.killAnswerOutcome(session._killAnswered || await dm.killPipeSession(sidSafe));') && /if \(outcome === 'no-birth'\) \{[^\n]*notifyKillNoBirth\(session\.name \|\| sidSafe, h\.name, \{ host: session\.host, conv: data\.sessionId \}\); \}\n\s*else if \(outcome !== 'stopped'\) notifyKillUnconfirmed\(h\.name, \{ host: session\.host \}\);/.test(dial)
+    && /const notifyKillNoBirth = \(name, hostName, ids = \{\}\) => \{[^\n]*\n\s*const w = PI\.noBirthWords\(name, hostName\);/.test(w); };
   ok(verdictOf(doorPin(WSH)), 'the dial Terminate reads the answer: no-birth → «no stop was sent … if it still runs there, end it on that machine» by name; not stopped → the unconfirmed words');
   // r6796 (1): EVERY refusal is said — neither notice is kept (a kept key silences the second Terminate of that conversation for the hub's life)
   const noticeBody = (name) => { const i = WSH.indexOf(`const ${name} = (`); return i < 0 ? '' : WSH.slice(i, WSH.indexOf('\n  };', i)); };
@@ -551,7 +551,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   ok(iAsk > 0 && iRef > iAsk && iRet > iRef && iBridge > iRet && iTear > iBridge, 'the Terminate asks the agent first; an answered refusal replies «not stopped» and returns before the bridge closes or anything is torn down');
   // U1 cure (the round's should): a press is TWO frames (2.369.16) — they share ONE ask of the agent, and only its asker says a refusal
   const onePress = (b) => b.includes('const { asker, asking } = killPressAsk(pre, press, () => (async () => {') && b.includes('try { ans = await asking; } finally { if (pre._killAsk === asking) pre._killAsk = null; }')   // r7364: the asks by press (killPressAsk; its own leg in test-agentd-adopt-pins)
-    && /if \(!asker\) \{[^}]*\}\n\s*else if \(ans\.why === 'unprovable'\) notifyKillNoBirth\(nm, where\);/.test(b);
+    && /if \(!asker\) \{[^}]*\}\n\s*else if \(ans\.why === 'unprovable'\) notifyKillNoBirth\(nm, where, ids\);/.test(b);   // B-ae8c (r12084): the notice's code by the ids
   const twoAsks = body.replace('const { asker, asking } = killPressAsk(pre, press, () => (async () => {', 'const asker = true; const { asking } = killPressAsk(pre, press, () => (async () => {').replace(/if \(!asker\) \{[^}]*\}\n\s*else if/, 'if');   // stale-pins: kept — the U1 tip's road: an ask and a notice per frame
   ok(onePress(body) && !onePress(twoAsks), 'the two frames of one press share ONE ask of the agent and say a refusal ONCE (its asker); CONTROL: an ask and a notice per frame fails the pin');
   const intr = CC.slice(CC.indexOf('  postInterrupt(session, sessionId, opts = {})'), CC.indexOf('  formatPermissionResponse('));

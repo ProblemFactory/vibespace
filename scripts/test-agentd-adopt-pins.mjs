@@ -206,7 +206,7 @@ console.log('— B-0bd4 U1 follow: the start that differs is said so; one press,
   check(`the client keeps the agent's differs (${JSON.stringify(got)}), and its words say the start DIFFERS — never «could not be read»`,
     got.ok === false && got.why === 'unread' && got.differs === true && got.pid === 77 && /the start of pid 77 differs from the recorded one/.test(dw.text) && /if it still runs there, end it on that machine\.$/.test(dw.text) && /«night build» on paired-mac/.test(dw.text) && !/could not be read/.test(dw.text) && dw.i18n.key !== nw.i18n.key, JSON.stringify({ got, dw }));
   check('the hub says the differing start in those words, and «not read» only without it (the same notice key: one said a press)',
-    W.includes("const w = ans.differs ? PI.differsWords(nm, where, ans.pid) : PI.notReadWords(nm, where); try { ctx.serverNotice?.(`kill-not-read:${where}:${nm}`, w.text,"));
+    W.includes("const w = ans.differs ? PI.differsWords(nm, where, ans.pid) : PI.notReadWords(nm, where); try { ctx.serverNotice?.(`kill-not-read:${ids.host}:${ids.conv}`, w.text,"));
   // r7511 (5): an OLDER device agent's reply carries no differs — the hub says the NOT-READ words (the hub's own choice, lifted from its text
   // and run over the client's real answer); RED: a choice that takes «unread» for «differs» says the differing words to an older agent
   {
