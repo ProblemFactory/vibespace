@@ -28,7 +28,7 @@ const { vibespaceNoticeText, withoutNoticeHead } = require('../notification-send
 const { addressableId } = require('../claude-lock-capture.js');
 const belt = require('../agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a stashed message a recipient / the disk sees never carries a credential in the clear
 const stashSummary = require('../stash-summary.js'); const { kindOf: stashKindOf } = stashSummary; // PURE: an entry's kind (a peer's by its sender's name, VibeSpace's own by its path)
-const { owedOutcome, LIVE_FALLS, FALL_WHY, RESEND_HELPS } = require('../channel-groups.js');   // lane paced-wake-retry: a fall's cause and its words, from the ONE list
+const { owedOutcome, LIVE_FALLS, FALL_WHY, RESEND_HELPS, JUMP_LEVELS } = require('../channel-groups.js');   // lane paced-wake-retry: a fall's cause and its words, from the ONE list
 const { RESERVE_TTL_MS } = require('../spend-authorizer.js'); // the park re-judges a parked delivery's authorization once its hold's TTL has passed (lane notify-retry)
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to a caller that is not a person
 
@@ -2749,6 +2749,22 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     } catch { }
     return null;
   }
+  /** B-60a0 (主开发 r12130 / r12131): A JUMP's VERDICT — the sender's level against what the target's harness can do NOW, read
+   *  by the send route BEFORE anything is posted and again by the ladder at its door (the target's turn may begin between).
+   *  A conversation a machine PAIRED to this hub runs is this hub's own, but no level rides that road yet (U5 carries one over
+   *  it): NOT SERVED YET, as a level no wrapper serves; a target with no turn
+   *  running (idle, stopped, or not yet known busy) is SERVED as the wake it is, its level unused; a busy target whose harness
+   *  takes a message into its running turn (the descriptor's 'cli-inbox': the CLI reads it at its next step) is served at
+   *  the gap that way; every other level on a busy target waits for a wrapper that serves it — refused with its words, never
+   *  a plain message in its place. → { ok: true, outcome: 'idle'|'into-turn' } | { ok: false, code, why } */
+  function jumpVerdict(cid, level) {
+    if (!JUMP_LEVELS.includes(level)) return { ok: false, code: 'bad-jump', why: `a jump's level is one of ${JUMP_LEVELS.join(', ')}` };
+    const s = localSessionFor(cid);
+    if (!s) return ownerHostOf(cid) ? { ok: false, code: 'jump-unserved', why: 'it runs on a machine paired to this hub, and a jump does not reach that machine yet — nothing was sent; send it without --jump' } : { ok: true, outcome: 'idle' };
+    if (busyOf(cid) !== true) return { ok: true, outcome: 'idle' };
+    if (level === 'gap' && capsOf(s.backend).peerDelivery === 'cli-inbox') return { ok: true, outcome: 'into-turn' };
+    return { ok: false, code: 'jump-unserved', why: `its turn is running and its harness cannot take a «${level}» jump yet — nothing was sent; send it without --jump and it waits for that turn's end` };
+  }
 
   /** One delivery attempt down the ladder. Returns {ok, lane, kind, peerName?,
    *  hostId?, reason?} — the caller decides whether a miss stashes (jobs and
@@ -2793,6 +2809,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // lift (or at the next start) as a turn nobody typed. The retry is dropped HERE, at the one door every caller passes: a held gate
     // answers its refusal (the caller stashes the words for the next turn), and no later caller can hand both again
     if (noWake && opts.retry) opts = { ...opts, retry: null };
+    // B-60a0 (主开发 r12131): A JUMP is judged again HERE, at the one door every delivery passes, before the spend gate holds
+    // anything (the route judged it before its post; the target's turn may have begun since). Refused: nothing held, nothing
+    // charged — the posted message rides the target's next turn, and the sender is told so
+    if (opts.jump != null) { const jv = jumpVerdict(cid, String(opts.jump)); if (!jv.ok) return { ok: false, lane: 'message', kind, refused: 'jump', code: jv.code, reason: jv.why }; }
     // THE CEILING (see the header). `spendReason` types the producer for the
     // budget's journal/inbox; jobs pass 'job-notification', agent messaging
     // 'peer-message'. An unknown/absent reason is 'peer-message', the same
@@ -3118,7 +3138,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
 
   return {
     retryHeldState: () => (retryHeld ? { ...retryHeld } : null), _retryReading: () => retryReading,   // B-f276's remainder: the park held unread (a copy), its read again in flight
-    deliverToConversation, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); }, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
+    deliverToConversation, jumpVerdict, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); }, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
     droppedOf, takeDroppedAgent, seenDropped,   // r10175 (3): the drops at the cap — the agent's line, the person's count
     stashEntries, stashKeptCount, heldWhyOf, claimStash, claimedCount, restoreStash, registerFrameRestorer, restoreFrame, releasedAtBoot, flush: flushAtStop,
     // r3003 (a): the stash's hold — its facts (null: read), the person's words, a torn lift's copy and its instant, one read again

@@ -135,7 +135,10 @@ const taskShowAnswer = (t, openSorted) => ({ id: t.id, title: taskLine(t.title),
 // lane task-group-context: + every Context-table row's files (`rows`) — a stepped-down row's line points here
 const contextIndexAnswer = (ix) => ({ dir: ix.dir == null ? null : taskLine(ix.dir), files: (ix.files || []).map((f) => ({ path: taskLine(f.path), size: Number(f.size) || 0 })), rows: (ix.rows || []).map((r) => ({ path: taskLine(r.path), note: taskLine(r.note || ''), files: (r.files || []).map((f) => ({ path: taskLine(f.path), size: Number(f.size) || 0 })) })) });
 const taskGroupBrief = (t) => ({ id: t.id, title: taskLine(t.title), archived: !!t.archived, contextDir: t.contextDir ? taskLine(t.contextDir) : null, sessions: (t.sessions || []).length });   // verify r5 F2: a manager's context-dir path is its words too (group-list prints it)
-const msgSendAnswer = (r) => ({ posted: true, group: { id: r.group.id, name: msgName(r.group.name), pair: !!r.group.pair }, pairCreated: !!r.pairCreated, woke: msgNames(r.woke), refused: msgRefusals(r.refused), nextTurn: msgNames(r.later), ...(r.message && typeof r.message.text === 'string' ? { chars: cliText.chars(r.message.text) } : {}), ...(Number.isInteger(r.scrubbed) && r.scrubbed > 0 ? { scrubbed: r.scrubbed } : {}), ...(Array.isArray(r.masked) && r.masked.length ? { masked: r.masked.slice(0, 8).map((x) => msgName(String(x).slice(0, 60))), ...(r.masked.length > 8 ? { maskedMore: true } : {}) } : {}), queued: (r.queued || []).map((w) => ({ name: msgName(w && w.name), since: w && Number.isFinite(w.since) ? w.since : null })), intoTurn: msgNames((r.woke || []).filter((w) => w && w.intoTurn)) });   // queued / intoTurn: lane queued-is-not-woke (law 1)
+const msgSendAnswer = (r) => ({ posted: true, group: { id: r.group.id, name: msgName(r.group.name), pair: !!r.group.pair }, pairCreated: !!r.pairCreated, woke: msgNames(r.woke), refused: msgRefusals(r.refused), nextTurn: msgNames(r.later), ...(r.message && typeof r.message.text === 'string' ? { chars: cliText.chars(r.message.text) } : {}), ...(Number.isInteger(r.scrubbed) && r.scrubbed > 0 ? { scrubbed: r.scrubbed } : {}), ...(Array.isArray(r.masked) && r.masked.length ? { masked: r.masked.slice(0, 8).map((x) => msgName(String(x).slice(0, 60))), ...(r.masked.length > 8 ? { maskedMore: true } : {}) } : {}), queued: (r.queued || []).map((w) => ({ name: msgName(w && w.name), since: w && Number.isFinite(w.since) ? w.since : null })), intoTurn: msgNames((r.woke || []).filter((w) => w && w.intoTurn)), ...(r.jump ? { jump: jumpAnswer(r.jump) } : {}) });   // queued / intoTurn: lane queued-is-not-woke (law 1)
+// B-60a0 (主开发 r12131): the jump's outcome as the ladder answered it — its level, what became of it, and a refusal's code (no name in it)
+const JUMP_OUTCOMES = Object.freeze(['ran', 'into-turn', 'waits', 'owed', 'not-woken', 'refused']);
+const jumpAnswer = (j) => ({ level: String(j.level), outcome: JUMP_OUTCOMES.includes(j.outcome) ? j.outcome : 'refused', ...(j.code ? { code: String(j.code).slice(0, 40) } : {}) });
 // lane cli-one-text-arg: chars = the STORED message, counted (code points) — vibespace-msg send / dispatch echo it as sent: N characters
 // lane bl-msg B-3e61: masked = what the secret belt masked in it (the heads as the SENDER wrote them, their own words) — said, never read as a cut
 // B-4f7f: scrubbed = HOW MANY spans the scrub changed (a count, never the words) — on every road a member's message is sent by (send, dispatch)
@@ -2067,6 +2070,10 @@ app.post('/api/agent/msg/send', async (req, res) => {
   const text = String(req.body?.text || '');
   if (!to || !text.trim()) return res.status(400).json({ error: 'need {to, text}' });
   if (Buffer.byteLength(text, 'utf-8') > 16 * 1024) return res.status(400).json({ error: 'message too large (16KB cap) — write a file and send its path instead' });
+  // B-60a0 (主开发 r12130 / r12131): `--jump gap|now|kill` — the sender's level, judged in full BEFORE anything is posted (a refusal
+  // posts nothing: the sender decides again). A jump names ONE agent and is always a wake
+  const jump = req.body?.jump == null ? null : String(req.body.jump);
+  if (jump !== null && !GROUPS_MODEL.JUMP_LEVELS.includes(jump)) return res.status(400).json({ error: `a jump's level is one of ${GROUPS_MODEL.JUMP_LEVELS.join(', ')} — nothing was sent`, code: 'bad-jump' });
   const myCid = who.cid;
   const myGroups = who.myGroups;
   // AGENT GROUPS (design §22, owner D1/D2): `send <group>` posts into a group
@@ -2090,13 +2097,31 @@ app.post('/api/agent/msg/send', async (req, res) => {
     const floorKey = myCid + '|' + (tgt.kind === 'group' ? tgt.group.id : tgt.cid);   // the RESOLVED target, never the `to` spelling
     const rate = _msgRate.get(floorKey) || {};
     if (rate.h === _msgDigest(text) && rate.ts && Date.now() - rate.ts < 600000) return res.status(429).json({ error: 'identical message within 10min — not resent' });
-    const mayWake = wakeFloorFor(myCid);
+    let mayWake = wakeFloorFor(myCid);
+    let jumpSlot = null;   // B-60a0: the pace slot the route reserved for the jump's one wake (handed back if no wake was tried)
+    if (jump !== null) {
+      if (tgt.kind === 'group') return res.status(400).json({ error: 'a jump names ONE agent — a group post takes no level; nothing was sent', code: 'jump-group' });
+      // «now» and «kill» stop the work of another conversation: a Task-Group act (the compaction's precedent: sharesGroup), never an opened reach's
+      if (jump !== 'gap' && !ge.sharesGroup(myCid, tgt.cid)) return res.status(403).json({ error: `a «${jump}» jump stops another conversation's work — only a conversation in one of its Task Groups may send it; nothing was sent (a «gap» jump or a plain wake may)`, code: 'jump-reach' });
+      const jv = deliver && typeof deliver.jumpVerdict === 'function' ? deliver.jumpVerdict(tgt.cid, jump) : { ok: false, code: 'jump-no-ladder', why: 'this hub has no delivery ladder — nothing was sent' };
+      if (!jv.ok) return res.status(409).json({ error: jv.why, code: jv.code });
+      // the pace BEFORE the post (a jump is a wake in every count): the slot reserved here is the one its wake spends — a paced
+      // jump is never parked as a plain wake; the sender sends it again when the window ends
+      if (typeof mayWake === 'function') {
+        const paceAnswer = mayWake(tgt.cid);   // true, or the pacer's refusal {rule, retryInMs, …}
+        if (paceAnswer !== true) return res.status(429).json({ error: `the wake pace (${(paceAnswer && paceAnswer.rule) || 'rate floor'}) — nothing was sent; send the jump again in ${Math.max(1, Math.ceil(((paceAnswer && paceAnswer.retryInMs) || 1000) / 1000))} s`, code: 'jump-paced', retryInMs: (paceAnswer && paceAnswer.retryInMs) || null });
+        const pacer = mayWake;
+        jumpSlot = { taken: false, refund: () => { try { pacer.refund(tgt.cid, { attempted: false }); } catch { } } };
+        mayWake = Object.assign((m) => (m === tgt.cid && !jumpSlot.taken ? (jumpSlot.taken = true, true) : pacer(m)), { refund: pacer.refund });
+      }
+    }
     let r;
     const consent = agentConsent(req.body?.yes);
     const at = Array.isArray(req.body?.at) ? req.body.at.filter((x) => typeof x === 'string').slice(0, 16) : [];   // B-ff04: --at <name|id>, repeatable
     const o = { from: myCid, text, wake: req.body?.wake === true, mayWake, consent, at, awaitReply: req.body?.await === true };   // B-eba8: --await
-    try { r = tgt.kind === 'group' ? await ge.post({ group: tgt.group.id, ...o }) : await ge.sendToAgent({ ...o, to: tgt.cid, create: !who.job }); }
-    catch (e) { return res.status(500).json({ error: 'group send failed: ' + e.message }); }
+    try { r = tgt.kind === 'group' ? await ge.post({ group: tgt.group.id, ...o }) : await ge.sendToAgent({ ...o, to: tgt.cid, create: !who.job, ...(jump !== null ? { jump } : {}) }); }
+    catch (e) { if (jumpSlot && !jumpSlot.taken) jumpSlot.refund(); return res.status(500).json({ error: 'group send failed: ' + e.message }); }
+    if (jumpSlot && !jumpSlot.taken) jumpSlot.refund();   // B-60a0: no wake was tried (a refusal before the post's wake) — the slot goes back
     if (!r || !r.ok) return groupAnswer(res, r);
     _msgRate.set(floorKey, { ts: Date.now(), h: _msgDigest(text) });
     if (_msgRate.size > 500) { const cut = Date.now() - 600000; for (const [k, v] of _msgRate) if (v.ts < cut) _msgRate.delete(k); }
@@ -2104,6 +2129,7 @@ app.post('/api/agent/msg/send', async (req, res) => {
     return res.json(withWaiting(ge, myCid, msgSendAnswer(r)));   // verify r2 (lane peer-census): every name in the echo through the belt (the door)
   }
   // the legacy direct lane — ONLY when this instance has no groups engine; it speaks as a SESSION only
+  if (jump !== null) return res.status(409).json({ error: 'agent groups are not available on this instance, and a jump rides only their road — nothing was sent; send it without --jump', code: 'jump-no-groups' });   // B-60a0
   if (who.job) return res.status(503).json({ error: 'agent groups are not available on this instance, and a job token has no direct lane — send from the conversation', code: 'job-token' });
   // resolve name-or-cid among MESSAGEABLE endpoints only — an unknown or
   // merely-invisible target gets ONE uniform error (no existence oracle)

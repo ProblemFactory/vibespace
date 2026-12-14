@@ -973,6 +973,9 @@ const PRINTS = {
     'r.nextTurn': 'judged:msgSendAnswer — the next-turn names the woke line prints (wokeLine\'s return, reached through `w`)',
     // lane queued-is-not-woke (law 1): the queued wake and the claude hand-in — msgSendAnswer's own rows
     'r.queued': 'judged:msgSendAnswer — the queued rows: each name msgName, `since` an instant', 'r.intoTurn': 'judged:msgSendAnswer — the hand-in names (msgNames)',
+    // B-60a0 U1 (主开发 r12131): a jump's line — the level the caller chose, the outcome the route's jumpAnswer shaped (no name in it)
+    'r.jump': 'judged:msgSendAnswer — jumpAnswer: a jump\'s {level, outcome, code} (the closed lists; no name)', 'j.level': 'judged:msgSendAnswer — jumpAnswer: the level (JUMP_LEVELS)', 'j.outcome': 'judged:msgSendAnswer — jumpAnswer: the outcome (JUMP_OUTCOMES)',
+    'JUMP_LEVELS': `${V}:the closed list of a jump's levels (gap / now / kill)`, 'JUMP_DID.refused': `${V}:the CLI's own words for a jump that woke nobody`, 'body.wake': `${O}:the caller's --wake or --jump — reached through the send's request body (sent, never printed)`,
     'into.size': `${V}:a count of the hand-in names`, 'x.since': `${V}:an instant (a queued row\'s running turn — msgSendAnswer / msgDeliveryRows)`, 'wk.since': `${V}:an instant (dispatchRecord: the worker\'s running turn)`,
     'j.code': `${V}:the refusal code the server answered (refused's \`code\` local)`, 'e.message': `${V}:node's fetch error text (res._neterr's source)`,
     'JSON.stringify(body)': `${O}:the caller's own request body — reached through call()'s fetch (sent, never printed)`, 'flags.wake': `${O}:the caller's --wake — reached through the send's request body (sent, never printed)`,

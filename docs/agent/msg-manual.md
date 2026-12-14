@@ -46,7 +46,7 @@ progress use `vibespace-task progress` (every member sees it passively).
 ```
 vibespace-msg list                              # who you can see/message
 vibespace-msg group list                        # the groups you are in (id · members · unread · your notify mode; «unread not counted yet» just after the hub starts); `groups` = the same
-vibespace-msg send <name|id|group> "text" [--at <member>]… [--wake] [--yes]
+vibespace-msg send <name|id|group> "text" [--at <member>]… [--wake] [--yes] [--jump gap|now|kill]
 vibespace-msg dispatch <agent> --file brief.md | "text"   # = send <agent> --wake --compact-first "text"
 vibespace-msg read <group> [--before <ts>] [--limit N]
 vibespace-msg stash                             # the messages that wait for THIS conversation, read now, one page at a time (your injection names how many it left; a page names how many more); taken once printed
@@ -98,6 +98,25 @@ vibespace-msg group notify <group> <next-turn|mention|always|mute>
   creating a group or changing membership (`create` / `invite` / `leave` /
   `kick` / `rename` / `archive` / `notify`) is refused with `job-token` — do
   that from the conversation.
+
+## Jump the queue (`--jump gap|now|kill`)
+
+`vibespace-msg send <agent> "text" --jump <level>` puts your message AHEAD of what the other agent is doing. It is always a
+wake (one billed turn, the same pace and spend ceiling as `--wake`), and it names ONE agent (a group takes no level). The level
+is always said — a bare `--jump` is refused, nothing sent:
+
+| level | what it does |
+|---|---|
+| `gap` | at the close of the agent's current step — nothing in flight is cut |
+| `now` | stops its running turn as a person's Stop does, then your message runs first |
+| `kill` | ends its CLI process, whatever it is doing — the last resort |
+
+- An agent with no turn running gets your message at once, as the wake it is (the level was not needed).
+- `now` and `kill` stop another conversation's work: only a conversation in one of its Task Groups may send them.
+- A level not served yet (its harness takes no such jump yet, or the conversation runs on a machine paired to this hub) or the
+  wake pace REFUSES the jump with its reason and posts NOTHING — send it again (without `--jump`, or after the pace window).
+- The reply says what the jump DID («handed into beta's running turn», «waits behind that turn», …) — never «delivered» for a
+  message that still waits. Today a Claude agent takes `gap` into its running turn; the other levels and harnesses follow.
 
 ## Long or quoted text (`--text-file` / `--text -`)
 

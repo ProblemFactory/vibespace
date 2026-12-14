@@ -155,6 +155,10 @@ const WAKE_CONFIRM_ABOVE = 5;
 const WAKE_FLOOR_MS = 30000;
 const SENDER_WAKES = 8;
 const SENDER_WINDOW_MS = 60000;
+/** B-60a0 (主开发 r12130 / r12131): A MESSAGE THAT JUMPS THE QUEUE — the sender's level, one a message, lowest first: «gap» (at a
+ *  step's close: nothing in flight is cut), «now» (the running turn stopped as a person's Stop does), «kill» (the CLI's own
+ *  process ended, whatever it is doing). No level = today's send. A jump is a wake in every count and pace. */
+const JUMP_LEVELS = Object.freeze(['gap', 'now', 'kill']);
 /** A pace stamp more than this far AHEAD of the clock is not evidence of a
  *  wake that happened (r3): a backward clock step, or a ledger a clock-ahead
  *  boot wrote, would otherwise floor a pair for the size of the step (a
@@ -1023,7 +1027,7 @@ module.exports = {
   LIVENESS_STATES, ENDED_WHYS, OWNERS, livenessFrom, AWAIT_MS, closePair, endedText, livenessOf, awaitVerdict, awaitState, awaitLead, awaitNote,
   sentInS, pacedWords, pacedReason, unparkedReason, blockedReason, AWAIT_FELL, LIVE_FALLS, FALL_WHY, fallWhy, RESEND_HELPS, owedOutcome,
   NOTIFY_MODES, DEFAULT_NOTIFY, DELIVERY_STATES, QUEUED_MAX, queuedFor, OWNER, GROUP_ADAPTER_ID, ERROR_CODES, NAME_MAX, CONTEXT_MAX, MEMBER_MAX, REPORT_BUDGET, LINE_MAX,
-  WAKE_CONFIRM_ABOVE, WAKE_FLOOR_MS, SENDER_WAKES, SENDER_WINDOW_MS, PACE_SKEW_MS,
+  WAKE_CONFIRM_ABOVE, WAKE_FLOOR_MS, SENDER_WAKES, SENDER_WINDOW_MS, PACE_SKEW_MS, JUMP_LEVELS,
   newGroupId, pairKey, cleanName, cleanText, isCid, isGroupId, memberOf, validateGroup, makeGroup,
   addMember, removeMember, setNotify, rename, archive, mentionsIn, scanAts, atRefusal, codeSpans, foldCase, reachesReport, wakeVerdict, wakesPlanned, consentVerdict, reportFor, deliveryOf, reportWords,
   emptyPace, prunePace, paceFuture, paceVerdict, paceGrant, paceRefund,

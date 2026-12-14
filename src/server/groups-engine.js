@@ -628,12 +628,12 @@ function create({
   /** ONE wake = the member's pending report delivered NOW, down THE ladder.
    *  The authorizer inside decides; a refusal is journaled and the message
    *  stays for the next report (never stashed — it would arrive twice). */
-  async function wake(gid, member, rec, why, awaitAt = null, { pressed = null } = {}) {
+  async function wake(gid, member, rec, why, awaitAt = null, { pressed = null, jump = null } = {}) {
     const g = getGroup(gid);
     if (!g) return { ok: false, reason: 'group gone' };
     const flight = gid + '|' + member;
     wakesInFlight.set(flight, (wakesInFlight.get(flight) || 0) + 1);
-    try { return await wakeOnce(g, gid, member, rec, why, awaitAt, { pressed }); } finally {
+    try { return await wakeOnce(g, gid, member, rec, why, awaitAt, { pressed, jump }); } finally {
       const n = (wakesInFlight.get(flight) || 1) - 1;
       if (n > 0) wakesInFlight.set(flight, n); else wakesInFlight.delete(flight);
     }
@@ -718,7 +718,7 @@ function create({
   }
   /** what the unread memo and the strip's memo must also key on: the awaited replies that reach a `mention` member (they change with no new record) */
   const reachSig = (g, who) => Object.values(g.awaits || {}).filter((e) => e && e.by === who && Number.isFinite(e.answeredAt) && !Number.isFinite(e.wokeAt)).map((e) => `${e.at}:${e.answeredAt}`).join(',');
-  async function wakeOnce(g, gid, member, rec, why, awaitAt = null, { pressed = null } = {}) {
+  async function wakeOnce(g, gid, member, rec, why, awaitAt = null, { pressed = null, jump = null } = {}) {
     const lead = `${why === 'await' || why === 'both' ? G.awaitLead(awaitAt, why) : WAKE_LEAD[why] || 'You were woken'} — group messages (vibespace-msg):`;
     let logW; try { logW = readLog(gid); } catch (e) { sayUnreadable(gid, e); return { ok: false, reason: 'the group\'s messages could not be read' }; }   // r7157: no wake from a log not read
     const rep = G.reportFor(g, logW, member, { budget: WAKE_BUDGET, lead, also: reachFor(g, member, awaitAt != null ? { from: awaitAt, to: rec.at } : null) });   // an awaited reply reaches the asker whatever its mode, on every road and whatever this wake is about (acceptance r4, P14; r7, P25)
@@ -737,14 +737,18 @@ function create({
         // literals spelled (the spend census reads them); ONE ladder site. r2: and only with its door's PRESS (`pressed`,
         // write-origin isPress) — an owner record woken later by nobody's press (a timer) is peer-message
         const paid = self && isPress(pressed) ? { spendReason: 'owner-group-wake' } : { spendReason: 'peer-message' };
-        r = await deliver.deliverToConversation(member, rep.text, { kind: 'peer', ...paid, wakeMark: { gid, upTo: rep.upTo }, fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: wc.text, group: { id: g.id, name: g.name, at: rec.at, from: self ? null : displayName(g, rec.author.id), self, via: 'wake', ...wc.authors } });
+        r = await deliver.deliverToConversation(member, rep.text, { kind: 'peer', ...paid, ...(jump ? { jump } : {}), wakeMark: { gid, upTo: rep.upTo }, fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: wc.text, group: { id: g.id, name: g.name, at: rec.at, from: self ? null : displayName(g, rec.author.id), self, via: 'wake', ...wc.authors } });
       } catch (e) { r = { ok: false, reason: 'delivery threw: ' + (e && e.message) }; }
     }
-    try { store.audit({ kind: 'group-wake', groupId: gid, member, why, ok: !!(r && r.ok), lane: (r && r.lane) || null, reason: r && !r.ok ? r.reason || null : null, refused: (r && r.refused) || null, spendWhy: (r && r.why) || null }); } catch { }
-    if (r && r.ok && r.queued) { await markQueued(gid, member, rep.upTo, { since: r.since }); return { ok: true, queued: true, since: Number.isFinite(r.since) ? r.since : null, lane: r.lane || null }; }   // law 1: waiting, not woke
-    if (r && r.ok) { await markReported(gid, member, rep.upTo); return { ok: true, lane: r.lane || null, ...(r.intoTurn ? { intoTurn: true } : {}) }; }
+    try { store.audit({ kind: 'group-wake', groupId: gid, member, why, ok: !!(r && r.ok), lane: (r && r.lane) || null, reason: r && !r.ok ? r.reason || null : null, refused: (r && r.refused) || null, spendWhy: (r && r.why) || null, ...(jump ? { jump } : {}) }); } catch { }   // B-60a0 (r12134): who jumped whom at which level is read here
+    // B-60a0 (主开发 r12131): a jump's outcome is the ladder's OWN answer — ran (a new turn), into-turn (the harness took it into
+    // its running turn), waits (queued behind a turn that began first: its level unused), refused (the ladder's verdict, its code)
+    const jumped = jump ? { level: jump, outcome: r && r.ok ? (r.queued ? 'waits' : r.intoTurn ? 'into-turn' : 'ran') : 'refused', ...(r && !r.ok ? { code: r.code || r.refused || null } : {}) } : null;
+    const withJump = jumped ? { jump: jumped } : {};
+    if (r && r.ok && r.queued) { await markQueued(gid, member, rep.upTo, { since: r.since }); return { ok: true, queued: true, since: Number.isFinite(r.since) ? r.since : null, lane: r.lane || null, ...withJump }; }   // law 1: waiting, not woke
+    if (r && r.ok) { await markReported(gid, member, rep.upTo); return { ok: true, lane: r.lane || null, ...(r.intoTurn ? { intoTurn: true } : {}), ...withJump }; }
     (log.info || log.log || (() => {})).call(log, `[groups] wake of ${member.slice(0, 8)} in ${gid} (${why}) not delivered: ${(r && r.reason) || 'refused'} — it rides that member's next report`);
-    return { ok: false, reason: (r && r.reason) || 'undelivered', refused: (r && r.refused) || null, ...(r && r.unreachable ? { unreachable: true } : {}), ...(r && r.notRunning ? { notRunning: true, cardText: wcText } : {}) };
+    return { ok: false, reason: (r && r.reason) || 'undelivered', refused: (r && r.refused) || null, ...(r && r.unreachable ? { unreachable: true } : {}), ...(r && r.notRunning ? { notRunning: true, cardText: wcText } : {}), ...withJump };
   }
   /** A WAKE OF A STOPPED MEMBER (the manager design's piece 7): the ladder answered «not running». A wake that names this
    *  member ALONE (an agent's `send --wake` into a pair, an @name of one member, a dispatch) is OWED: the conversation goes
@@ -1060,16 +1064,23 @@ function create({
    *  A floored wake is not billed, is journaled, and is PARKED for the window's
    *  end (lane paced-wake-retry, `parkPaced`); only a refusal that names no wait
    *  leaves the message to that member's next report. */
-  async function wakeAll(gid, rec, candidates, mayWake = null, { pressed = null } = {}) {
+  async function wakeAll(gid, rec, candidates, mayWake = null, { pressed = null, jump = null, jumpFor = null } = {}) {
     const woke = [], refused = [], later = [], queued = [];
+    let jumped = null;   // B-60a0: the ONE target's jump outcome (a jump names one agent: sendToAgent's own `to`)
     const waitsWhy = new Map();   // a refused stopped member → why its wake only waits (piece 7)
     const g0 = getGroup(gid);
     for (const m of candidates) {
       const g = getGroup(gid) || g0;
       const v = G.wakeVerdict(g, m, rec);
       const name = displayName(g, m);
-      if (!v.wake) { if (v.why !== 'mute' && v.why !== 'own-message' && v.why !== 'not-member' && reachFor(g, m)(rec)) later.push({ member: m, name }); continue; }   // verify r1 D3: never promise a `mention` member a next turn it is not handed (B-a354)
+      if (!v.wake) { if (jump && m === jumpFor) jumped = { level: jump, outcome: 'not-woken', code: v.why || null }; if (v.why !== 'mute' && v.why !== 'own-message' && v.why !== 'not-member' && reachFor(g, m)(rec)) later.push({ member: m, name }); continue; }   // verify r1 D3: never promise a `mention` member a next turn it is not handed (B-a354)
       const pace = typeof mayWake === 'function' ? mayWake(m) : true;   // reserves the pace slot when it grants
+      if (pace !== true && jump && m === jumpFor) {   // B-60a0: the route reserved this slot before its post — a jump is never parked as a plain wake
+        jumped = { level: jump, outcome: 'refused', code: 'paced' };
+        try { store.audit({ kind: 'group-wake', groupId: gid, member: m, why: v.why, ok: false, lane: null, reason: 'paced', refused: 'rate-floor', spendWhy: null, jump }); } catch { }
+        refused.push({ member: m, name, why: v.why, reason: G.unparkedReason((pace && pace.rule) || 'floor'), refused: 'rate-floor' });
+        continue;
+      }
       if (pace !== true) {
         const owed = parkPaced(gid, m, rec, v.why, pace);
         const stopped = !owed && pace && pace.rule ? blockedBy(m) : null;
@@ -1078,13 +1089,15 @@ function create({
         refused.push({ member: m, name, why: v.why, reason, refused: 'rate-floor', ...(owed ? { parked: true, retryInMs: owed.retryInMs, retryAt: owed.retryAt } : {}) });
         continue;
       }
-      const r = await wake(gid, m, rec, v.why, null, { pressed });
+      const r = await wake(gid, m, rec, v.why, null, { pressed, ...(jump && m === jumpFor ? { jump } : {}) });
+      if (r.jump) jumped = r.jump;
       if (r.ok && r.queued) queued.push({ member: m, name, why: v.why, lane: r.lane, since: r.since });   // law 1: behind its running turn
       else if (r.ok) woke.push({ member: m, name, why: v.why, lane: r.lane, ...(r.intoTurn ? { intoTurn: true } : {}) });
       else {
         // piece 7: a stopped member a wake names alone is OWED a resume — its pace slot is KEPT (the owed wake is the billed
         // turn) and the sender holds «being resumed» (`parked`: the CLI's «held (not billed yet)» line)
         const owe = r.notRunning ? endedWakeOf(g, m, rec, v.why, r.cardText) : null;
+        if (owe && owe.parked && jumped && jump && m === jumpFor) jumped = { level: jump, outcome: 'owed' };   // B-60a0: a stopped target is served as the wake it is — its resume owed
         if (owe && owe.parked) { refused.push({ member: m, name, why: v.why, reason: DW.senderWords(r.unreachable ? 'unreachable' : 'owed'), refused: 'ended', parked: true, owed: true }); continue; }   // B-2566's remainder: the sender is told its MACHINE cannot be reached — never «ended» (the code stays the closed list's own)
         // not billed ⇒ the pace slot goes back (r2: a refused wake used to
         // floor the next legitimate one with words that said a turn was billed)
@@ -1098,7 +1111,7 @@ function create({
     // ended; it rides their next turn»)
     const fanned = [...waitsWhy].filter(([, c]) => c === 'fan_out').length;
     for (const [x, c] of waitsWhy) if (c === 'fan_out') x.reason = `${x.reason} — ${DW.senderWords(c, { count: fanned })}`;
-    return { woke, refused, later, queued };
+    return { woke, refused, later, queued, ...(jumped ? { jump: jumped } : {}) };
   }
 
   // ── the verbs ────────────────────────────────────────────────────────────
@@ -1268,7 +1281,7 @@ function create({
    *  words do not already @ is written in front; `mentions` = the places the
    *  owner's @-picker chose by id; `wake:true` (`--wake`) @mentions every OTHER
    *  member — an explicit act, each one a billed turn through the ladder. */
-  async function post({ group: ref, from, text, wake: wakeEveryone = false, mayWake = null, consent = null, at: atRefs = [], mentions: picked = [], awaitReply: awaits = false, pressed = null } = {}) {
+  async function post({ group: ref, from, text, wake: wakeEveryone = false, mayWake = null, consent = null, at: atRefs = [], mentions: picked = [], awaitReply: awaits = false, pressed = null, jump = null, jumpFor = null } = {}) {
     const given = String(text == null ? '' : text);
     if (!given.trim()) return { ok: false, code: 'bad-request', error: 'an empty message' };
     if (Buffer.byteLength(given, 'utf-8') > TEXT_MAX) return { ok: false, code: 'bad-request', error: 'message too large (16KB cap) — write a file and send its path instead' };
@@ -1331,9 +1344,9 @@ function create({
     if (!res.ok) return res;
     announce([res.group.id], [rec]);
     const others = res.group.members.map((m) => m.member).filter((m) => m !== from);
-    const w = await wakeAll(res.group.id, rec, others, mayWake, { pressed });
+    const w = await wakeAll(res.group.id, rec, others, mayWake, { pressed, ...(jump ? { jump, jumpFor } : {}) });
     const aw = await awaitWakes(res.group.id, rec, w, mayWake, !!wakeEveryone, { pressed });
-    return { ok: true, group: view(getGroup(res.group.id)), message: rec, masked, scrubbed, woke: w.woke, refused: w.refused, later: w.later, queued: w.queued, awaited: aw };
+    return { ok: true, group: view(getGroup(res.group.id)), message: rec, masked, scrubbed, woke: w.woke, refused: w.refused, later: w.later, queued: w.queued, awaited: aw, ...(w.jump ? { jump: w.jump } : {}) };
   }
   /** an await entry is kept a day past its `until` (read's clause), then dropped on the next write */
   function pruneAwaits(awaits, at) {
@@ -1519,7 +1532,7 @@ function create({
    *  otherwise or the sender passes `wake` (= an @, a billed turn).
    *  `create:false` (a Background Work job posting as its owner conversation)
    *  posts only into a pair that ALREADY exists — a job never makes a group. */
-  async function sendToAgent({ from, to, text, wake: w = false, create = true, mayWake = null, consent = null, at = [], awaitReply: aw = false } = {}) {
+  async function sendToAgent({ from, to, text, wake: w = false, create = true, mayWake = null, consent = null, at = [], awaitReply: aw = false, jump = null } = {}) {
     const ended = endedOf(to) ? endedRefusal(to, from) : null;
     if (ended) return ended;
     const r = resolveMember(to, from);
@@ -1534,7 +1547,7 @@ function create({
     }
     const pair = await findOrCreatePair(from, r.cid, r.name);
     if (!pair.ok) return pair;
-    const p = await post({ group: pair.group.id, from, text, wake: w, mayWake, consent, at, awaitReply: aw });
+    const p = await post({ group: pair.group.id, from, text, wake: w || !!jump, mayWake, consent, at, awaitReply: aw, ...(jump ? { jump, jumpFor: r.cid } : {}) });   // B-60a0: a jump is always a wake
     return p.ok ? { ...p, pairCreated: pair.created } : p;
   }
   /** `send <agent>` to a conversation that ENDED is refused BY NAME (lane pair-group-fate) — only an agent `by` shared
