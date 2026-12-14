@@ -1322,6 +1322,9 @@ function oldMailLineText(v, { t = defaultT, vendor = '' } = {}) {   // `vendor` 
  *  hub's). → {draw, mark}: `draw` = the line goes on the page (into a folded section too: hidden there, and still owed); `mark` = THIS
  *  draw writes the seen mark — only a draw into an open section (the first after the person unfolds it, or the unfold press itself). A
  *  line that is not an end is never marked (a hold, the working line: drawn while they stand). */
+/** 主开发 r11970 (A): THE LINE IS DRAWN WHERE THE PERSON CAN SEE IT ONLY WHEN EVERY FOLD ABOVE IT IS OPEN — the account's section AND the
+ *  whole «Accounts» part (a folded part hides every section in it): the `open` handed to oldMailSeenStep. */
+function oldMailLineOpen({ sectionFolded = false, partFolded = false } = {}) { return sectionFolded !== true && partFolded !== true; }
 function oldMailSeenStep(v, { open = true, shownHere = false, seen = null, seenRead = false } = {}) {
   if (!v || typeof v !== 'object' || v.line !== 'end') return { draw: true, mark: false };
   if (shownHere) return { draw: true, mark: false };   // drawn visible in this tab already: it stands here (the tab's life)
@@ -2039,6 +2042,7 @@ function narrowRowVerdict(flow, scopes = []) {
 module.exports = {
   oldMailLineText,   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3): the older mails' run on the account's own page
   oldMailSeenStep,   // r11839 M2: the end line marked seen only where it was drawn visible
+  oldMailLineOpen,   // r11970 (A): every fold above the line open — the section's and the Accounts part's
   consentChainText, narrowRowVerdict,   // lane lark-consent-chain
   autoFetchText,   // B-5ab4 part B unit 2 (lane bl-vault): the account card's line on the fetch by itself
   autoKeptText, agentsKeptText, agentsGoText, accountRemoveWords, withApiLeft, overSizeText,   // B-5ab4 part B unit 2 (lane bl-vault): the card's kept line; a tile's «larger than the size»

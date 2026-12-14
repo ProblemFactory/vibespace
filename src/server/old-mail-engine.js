@@ -50,12 +50,15 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   const done = new Set();          // accounts whose run has ended (its end line written)
   const owners = new Map();        // account → the generation of the run's owner this process holds
   const asks = [];                 // the hub's calls of this run in the last minute (its six), each at the instant it is KNOWN SENT BY — r11839 M4 below
-  /** 主开发 r11839 M4 — SIX CALLS IN ANY MINUTE OF THE INSTANTS THEY LEAVE: a call is counted at the instant its door ANSWERED (the ask, the
-   *  live read, the read owed before an ask, a person's open). The adapter may send a call seconds after the door was entered (its own
-   *  pace, a refresh first), never after the door answered (the wrapper awaits the adapter's whole call: no call is left in flight), so a
-   *  minute of these stamps holds every call a minute of SEND instants holds — and the gate keeps the stamps at six. While a door is in
-   *  flight its first call stands at the instant it was entered (nothing else of the run goes meanwhile: one step a hub); at its answer
-   *  it moves there. Stamps are no longer in order: the minute is pruned by a whole walk. */
+  /** 主开发 r11839 M4 — SIX CALLS IN ANY MINUTE OF THE INSTANTS THEY LEAVE, FOR THE RUN's OWN DOORS (the ask, the live read, the read owed
+   *  before an ask): a call is counted at the instant its door ANSWERED. The adapter may send a call seconds after the door was entered (its
+   *  own pace, a refresh first), never after the door answered (the wrapper awaits the adapter's whole call: no call is left in flight), and
+   *  the run's doors go one at a time, awaited — so a minute of these stamps holds every call of the run a minute of SEND instants holds, and
+   *  the gate keeps the stamps at six. While a door is in flight its first call stands at the instant it was entered; at its answer it moves
+   *  there. Stamps are no longer in order: the minute is pruned by a whole walk.
+   *  r11970 (small) — THE ONE ROAD THE CLAIM DOES NOT COVER: a PERSON's own open of a mail (noteCall) runs BESIDE the run, stamped at its
+   *  entry; while it is still in flight its stamps can age out of the minute (the prune does not know a door in flight), and it moves to its
+   *  answer only when it answers. So for a person's open the count is of its entry and its answer, not of its send. */
   const prune = (t) => { for (let i = asks.length - 1; i >= 0; i--) if (asks[i] <= t - 60e3) asks.splice(i, 1); };
   const stamp = (t, k) => { for (let i = 0; i < k; i++) asks.push(t); };
   const restamp = (t0, k, t1) => { let left = k; for (let i = 0; i < asks.length && left > 0; i++) if (asks[i] === t0) { asks[i] = t1; left--; } stamp(t1, left); };   // a stamp the minute already let go is put back at the answer
@@ -63,18 +66,20 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   const hold = (account, why, words) => { held.set(account, why); heldWords.set(account, words ? String(words) : null); return { hold: why, ...(words ? { words } : {}) }; };
   /** C4 (主开发 r11120; r10434 (iv)): A HOLD MET with the state as it stands. A SELF hold (a rate, an odd reply whose live read was refused,
    *  a refresh that failed, a pace that gave up) writes its count and the instant it is lifted INTO THE STATE (landed before anything more
-   *  is asked; a restart reads both back), or — at the sixth meeting of such holds, whichever they were, with no progress between (r11839
-   *  M1) — ENDS the run for that account under the name of the hold met then (the end written once, landed). Any other hold is held as
-   *  before (a person's act, or the hub's own state, lifts it). */
+   *  is asked; a restart reads both back, with the streak's first meeting), or — at a meeting of such holds, whichever they were, with no
+   *  progress between (r11839 M1), that is the sixth or later AND a day or more after the streak's first (r11970 (B)) — ENDS the run for
+   *  that account under the name of the hold met then (the end written once, landed). Any other hold is held as before (a person's act, or
+   *  the hub's own state, lifts it) and leaves the count and its first meeting standing in the state. */
   async function heldBy(account, st, why, words = null, waitMs = null) {
     const prev = st && st.retry ? st.retry.n : 0;   // 主开发 r11839 M1: the meetings of ANY hold that lifts by itself with no progress between (two met in turn are one count: never a run that asks for ever)
-    const rv = OMR.retryVerdict({ why, tries: prev, waitMs, now: now() });
+    const since = st && st.retry && Number.isFinite(st.retry.since) ? st.retry.since : null;   // r11970 (B): the streak's first meeting, kept with the count (none: this meeting begins it)
+    const rv = OMR.retryVerdict({ why, tries: prev, waitMs, now: now(), since });
     if (rv.none) return hold(account, why, words);
     const { retry: _r, ...rest } = st;
     if (rv.end) {
       if (!(await store.oldMailWrite(account, { ...rest, ended: why }, { land: true }))) return hold(account, 'store-error');
       held.delete(account); heldWords.delete(account); retryUntil.delete(account); done.add(account); if (running === account) running = null;
-      return { ended: why, tries: OMR.RETRY_TRIES };
+      return { ended: why, tries: prev + 1 };   // r11975: the streak's real count of meetings (the sixth or later)
     }
     if (!(await store.oldMailWrite(account, { ...rest, retry: rv.retry }, { land: true }))) return hold(account, 'store-error');
     retryUntil.set(account, rv.retry.until);

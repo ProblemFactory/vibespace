@@ -1856,9 +1856,9 @@ export function renderChannelsPanel(app, c) {
     h.querySelector('.chan-part-name').textContent = label;
     let n = h.querySelector('.chan-part-count');
     if (countText) { if (!n) { n = document.createElement('span'); n.className = 'chan-part-count'; h.appendChild(n); } n.textContent = countText; } else if (n) n.remove();
-    h.onclick = () => { const now = !p.classList.contains('chan-part-collapsed'); p.classList.toggle('chan-part-collapsed', now); setFold(key, now); };
+    h.onclick = () => { const now = !p.classList.contains('chan-part-collapsed'); p.classList.toggle('chan-part-collapsed', now); setFold(key, now); if (!now && typeof partUnfolded[key] === 'function') partUnfolded[key](); };   // r11970 (A): the press that unfolds the part marks what it brings into sight
     const items = [];
-    fill({ appendChild: (x) => { items.push(x); return x; } });
+    fill({ appendChild: (x) => { items.push(x); return x; } }, folded);
     reconcile(b, items);
     return p;
   }
@@ -2026,7 +2026,12 @@ export function renderChannelsPanel(app, c) {
     LIVE_ACCOUNTS = new Set(adapters.map((a) => a.id));
     curFolds = new Map(accounts.map((a) => [a.id, foldOf(a, listRows(store, accountList(a.id)), q, now)]));
     const allFolded = accounts.length > 0 && accounts.every((a) => curFolds.get(a.id).folded);
-    into.appendChild(part('accounts', t('Accounts'), accounts.length ? String(accounts.length) : '', (b) => {
+    partUnfolded.accounts = () => {   // r11970 (A): the Accounts part unfolded by the person — each open section's end line now in sight is marked (a line with words only)
+      accountsPartFolded = false;
+      for (const a of accounts) { const fo = curFolds.get(a.id); if (fo && !fo.folded && a.oldMail && chanCaps.oldMailLineText(a.oldMail, { t })) oldMailLineShown(a.id, a.oldMail, true); }
+    };
+    into.appendChild(part('accounts', t('Accounts'), accounts.length ? String(accounts.length) : '', (b, partFolded) => {
+      accountsPartFolded = partFolded === true;   // r11970 (A): the line's open flag reads this fold too
       if (!accounts.length && !kinds.length) b.appendChild(chanLine('empty-hint empty-hint-inline', t('No account connected.')));
       for (const a of accounts) b.appendChild(section(a, listRows(store, accountList(a.id)), siblings, ordinal, badges.get(a.id)));
       // ONE entry at the bottom (r4 §8.1 #6/#11 — the storage footer's
@@ -2360,11 +2365,11 @@ export function renderChannelsPanel(app, c) {
       const nowFolded = !sec.classList.contains('chan-collapsed');
       sec.classList.toggle('chan-collapsed', nowFolded);
       setFold(accountFoldKey(a.id), nowFolded);   // lane channels-fold-default: the person's choice, kept (user state)
-      if (!nowFolded && a.oldMail) oldMailLineShown(a.id, a.oldMail, true);   // r11839 M2: the press that unfolds it shows the end line — seen now
+      if (!nowFolded && a.oldMail && !accountsPartFolded && chanCaps.oldMailLineText(a.oldMail, { t })) oldMailLineShown(a.id, a.oldMail, true);   // r11839 M2: the press that unfolds it shows the end line — seen now (r11970: only a line with words)
     };
     h.oncontextmenu = (ev) => { ev.preventDefault(); openMenu(ev.clientX, ev.clientY); };
     sec.appendChild(h);
-    for (const n of accountLines(app, a, kinds, { open: !folded })) sec.appendChild(n);
+    for (const n of accountLines(app, a, kinds, { open: chanCaps.oldMailLineOpen({ sectionFolded: folded, partFolded: accountsPartFolded }) })) sec.appendChild(n);
     // THE ACCOUNT AND PATTERN GRAINS (§7.3): one line each, the editor on click
     for (const n of grainLines(a)) sec.appendChild(n);
     const rowsEl = keep('rows:' + a.id, () => { const el = document.createElement('div'); el.className = 'chan-rows'; return el; });
@@ -2531,6 +2536,10 @@ export function renderChannelsPanel(app, c) {
   let curBadges = new Map();
   /** lane channels-fold-default: this draw's account folds (`foldOf`), by account id */
   let curFolds = new Map();
+  /** r11970 (A): this draw's «Accounts» part fold — a folded part hides every section in it (the line's open flag reads it) */
+  let accountsPartFolded = false;
+  /** r11970 (A): what a part's unfolding press brings into sight, by the part's key (this draw's) */
+  const partUnfolded = {};
   /** An ACCOUNT section's fold this draw (PURE accountFold) + what its folded head says: the rows that need the person
    *  (its rows and its attention rows the client holds) and, under a filter, the rows that match (its rows and the
    *  server's search answer for it — a search result is never hidden by a fold). */
