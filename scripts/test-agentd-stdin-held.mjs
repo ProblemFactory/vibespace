@@ -19,6 +19,8 @@
 //      row, or a count above its row, is red. REDS (planted): a new unheld end in a copy of agentd.js; a new file with a write.
 //   §4 THE WIRING: the agent holds the shell probe, the run-cmd and the run-stream children BEFORE their bytes; the bridge holds
 //      its transport before its first frame; the holder is made before the boot's first probe.
+// IT READS THE SOURCE (src/agentd/*.js and the module itself), NEVER THE BUILT BUNDLE (主开发 r12205 (2)); the census over every file the
+// device bundle carries rides scripts/test-architecture.mjs §107, which builds that bundle and reads its inputs from the build's metafile.
 // Run: node scripts/test-agentd-stdin-held.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -137,9 +139,12 @@ console.log('§4 the wiring: each road held before its bytes; the holder made be
   const cmd = /STDIN\.hold\(child, 'run-cmd'\);[^\n]*\n\s*if \(msg\.stdin64\) \{ try \{ child\.stdin\.end\(/.test(AG);
   const stream = /STDIN\.hold\(child, 'run-stream'\);[^\n]*\n\s*if \(msg\.stdin64\) \{ try \{ child\.stdin\.end\(/.test(AG);
   const bridge = at(AT, "STDIN.hold(child, 'attach-transport');"), frames = at(AT, 'write: (d) => { try { return child.stdin.write(d); }'), bmade = at(AT, "const STDIN = require('./stdin-held.js').createStdinHold({ log });");
-  ok(made > 0 && boot > made && probe && cmd && stream && bmade > 0 && bridge > bmade && frames > bridge,
-    'the agent holds its shell probe, its run-cmd and its run-stream children BEFORE their bytes (the holder made at the top, before the boot\'s first probe); the bridge holds its transport before its first frame',
-    { made, boot, probe, cmd, stream, bmade, bridge, frames });
+  // 主开发 r12205 (2): what makes the holder's line safe at load — the agent's log is a function DECLARATION at the file's top level (hoisted: a
+  // real function when the holder is made), never a const or let that the line above its own would read before it stands
+  const logDecl = /^function log\(/m.test(AG) && !/^(?:const|let|var) log\b/m.test(AG), blog = at(AT, 'const log = ');
+  ok(made > 0 && boot > made && probe && cmd && stream && bmade > 0 && bridge > bmade && frames > bridge && logDecl && blog >= 0 && blog < bmade,
+    'the agent holds its shell probe, its run-cmd and its run-stream children BEFORE their bytes (the holder made at the top, before the boot\'s first probe; its log a function declaration at the file\'s top level); the bridge holds its transport before its first frame (its log stands above its holder)',
+    { made, boot, probe, cmd, stream, bmade, bridge, frames, logDecl, blog });
 }
 
 report();

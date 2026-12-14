@@ -8735,6 +8735,31 @@ await section(async () => {
   const RIDER107 = /(^|\/)src\/(?:account-pool-auto|accounts|spend-[\w-]+|stash-summary|usage-routes|usage-pool[\w-]*|pool-[\w-]+|plan-names|resume-account|server\/[\w/-]+)\.js$/;
   console.log(`  · §107 r10755: the device bundle's money or pool riders by name: ${in107.filter((k) => RIDER107.test(k)).join(', ') || 'none'}`);
   console.log(`  · §107 r10755: the device bundle's ${in107.length} inputs, its whole list: ${in107.slice().sort().join(' ')}`);
+  // r10041 line 8 (主开发 r12205 (3)): THE CHILD-STDIN CENSUS REACHES EVERY FILE THE DEVICE BUNDLE CARRIES — the src/ inputs of the build
+  // above, read from its own metafile as this section reads them: each file that writes or ends a child's stdin is a counted row (its
+  // lines, by scripts/test-agentd-stdin-held.mjs §3's rule), held by the device's holder (STDIN.hold, src/agentd/stdin-held.js: one hold a
+  // site) or by a listener of its own; a file with no row, a count above its row, a hold or a listener gone, or a row the bundle no longer
+  // carries is red. REDS (planted, in memory): one more write in src/desktop-mic.js; a new input with a write
+  const STDIN107 = { 'src/agentd/agentd.js': [3, 'hold'], 'src/agentd/stream-mac.js': [2, 'own'], 'src/agentd/stream-screen.js': [1, 'own'], 'src/agentd/stream-window-source.js': [2, 'own'], 'src/codex-thread-read.js': [2, 'own'], 'src/desktop-display.js': [3, 'own'], 'src/desktop-mic.js': [4, 'own'], 'src/desktop-sound.js': [2, 'own'], 'src/input-inject.js': [1, 'own'], 'src/machine-probes.js': [2, 'own'] };
+  const stdinCensus107 = (texts) => {
+    const out = [];
+    for (const [f, t] of texts) {
+      const lines = String(t).split('\n').filter((l) => !/^\s*(?:\/\/|\*)/.test(l)), code = lines.join('\n'), n = lines.filter((l) => /\.stdin\??\.(?:write|end)\(/.test(l)).length;
+      if (!n) continue;
+      const row = STDIN107[f];
+      if (!row) { out.push(`${f}: ${n} write(s) into a child's stdin and no row`); continue; }
+      if (n > row[0]) out.push(`${f}: ${n} write(s) above its row's ${row[0]}`);
+      if (row[1] === 'hold' && (code.match(/\bSTDIN\.hold\(/g) || []).length < n) out.push(`${f}: ${n} write(s), fewer held by STDIN.hold`);
+      if (row[1] === 'own' && !/\.stdin\??\.on\('error'/.test(code)) out.push(`${f}: its own listener gone`);
+    }
+    return out;
+  };
+  const stdinSrc107 = in107.filter((k) => /^src\/.*\.(?:c|m)?js$/.test(k)), stdinTexts107 = stdinSrc107.map((f) => [f, read(f) || '']);
+  const stdin107 = stdinCensus107(stdinTexts107), stdinGone107 = Object.keys(STDIN107).filter((f) => !stdinSrc107.includes(f));
+  const stdinPlant107 = stdinCensus107(stdinTexts107.map(([f, t]) => (f === 'src/desktop-mic.js' ? [f, `${t}\nfunction vsPlanted107(c) { c.stdin.write('x'); }\n`] : [f, t])));
+  const stdinNewF107 = stdinCensus107([...stdinTexts107, ['src/vs-planted-107.js', "module.exports = (c) => c.stdin.end('x');\n"]]);
+  ok(stdinSrc107.length > 100 && !stdin107.length && !stdinGone107.length && stdinPlant107.length === 1 && stdinNewF107.length === 1,
+    `§107 r10041 line 8: every child's stdin the device bundle writes is held — ${stdinSrc107.length} src/ inputs of the build read, ${Object.keys(STDIN107).length} rows (the agent's three by its holder, the rest by their own listeners)${stdin107.length || stdinGone107.length ? ' — RED: ' + [...stdin107, ...stdinGone107.map((f) => `${f}: a row the bundle no longer carries`)].join(' | ') : ''}; REDS (planted): ${stdinPlant107.join(' · ')}; ${stdinNewF107.join(' · ')}`);
   // r1636 / r1651 (the paired machine's folder listing — THE MACHINE COLLECTS, THE HUB SHAPES): the device bundle carries the folder
   // field's collector, its three disk ops and the few path facts they read — NOT the hub's shaper (src/server/dir-slice.js), the
   // candidates' ranking and the verdict's words (src/path-candidates.js), nor the SafeFs worker (src/safe-fs-worker.js: xlsx, csv)
