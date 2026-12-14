@@ -820,12 +820,12 @@ console.log('\n§6 every producer of a fresh reading takes the SAME edge');
       try { await fn(); } finally { console.log = orig; }
       return lines;
     };
-    const WAKE_LINE = /\[pool\] member wake UCI Max \(login\)/;
+    const WAKE_LINE = (h, l) => l.includes(`[pool] member wake ${h.w.NEW} (login)`);   // B-ae8c (r11972): the journal names the member by its row's id
     const relogin = async (h) => {
       let out = null, r = null;
       h.app.locals._lastLoginWake = undefined;
       const lines = await journal(async () => { out = await h.call('POST /api/accounts/:id/relogin-finalize', { id: h.w.NEW }); r = await h.app.locals._lastLoginWake; await settle(); });
-      return { out, r, lines, wakes: lines.filter((l) => WAKE_LINE.test(l)) };
+      return { out, r, lines, wakes: lines.filter((l) => WAKE_LINE(h, l)) };
     };
     // A conversation PINNED to a member that cannot sign in: the pin is kept
     // (pin-login-dead) and the conversation runs on the automatic choice.
@@ -845,7 +845,7 @@ console.log('\n§6 every producer of a fresh reading takes the SAME edge');
       const L = await relogin(h);
       ok('a login SUCCESS ⇒ ONE usage read of that member, through the EXISTING rung (the stubbed cli-usage panel)',
         w.probes.length === 1 && w.probes[0] === w.NEW && L.r?.ok === true && L.r?.probe?.rung === 'cli-usage', JSON.stringify({ probes: w.probes, probe: L.r?.probe }));
-      ok('…ONE `member wake UCI Max (login)` journal line, naming the ONE pool it re-decided',
+      ok('…ONE `member wake <its row id> (login)` journal line, naming the ONE pool it re-decided',
         L.wakes.length === 1 && gateOf(/re-decided 1 pool\(s\)/.test(L.wakes[0])) && L.r?.wake?.acted === true && JSON.stringify(L.r.wake.pools) === JSON.stringify([w.P]), JSON.stringify({ wakes: L.wakes, wake: L.r?.wake }));
       ok('…and the pinned conversation RETURNS to its pin (the pin rules: its member settled, the conversation idle ⇒ pin-return at once)',
         w.linkOf(w.A._webuiId) === w.NEW && verdictOf(L.lines.some((l) => l.includes(`per-session switch ${w.P}/${w.A._webuiId}`) && /pin return \(pinned\)/.test(l))),
@@ -881,7 +881,7 @@ console.log('\n§6 every producer of a fresh reading takes the SAME edge');
     };
     {
       const { h: { w }, L } = await noReadingWorld();
-      ok('the read did NOT answer ⇒ the pool is still re-decided ONCE, said as one `member wake UCI Max (login)` line',
+      ok('the read did NOT answer ⇒ the pool is still re-decided ONCE, said as one `member wake <its row id> (login)` line',
         w.probes.length === 1 && L.r?.ok === false && L.r?.wake?.reason === 'no-reading' && L.r.wake.redecided === true && L.wakes.length === 1 && verdictOf(/re-decided 1 pool\(s\) without a reading \(no-reading\)/.test(L.wakes[0])),
         JSON.stringify({ probes: w.probes, wake: L.r?.wake, wakes: L.wakes }));
       ok('…the re-decision is real (the automatic rules moved both conversations off the spent member — an unread member is unknown, never 0 %) and nobody was continued',

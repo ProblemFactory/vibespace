@@ -1824,7 +1824,7 @@ console.log('TURN-WALL L2 — the refused request\'s sign-in: vouched for, or bo
   };
   const d = await legD(realEng);
   ok('TURN-WALL (d) a switch while the request was out: the 5-hour refusal is booked on NO account (neither the member the request left on nor the one the link names now), and said',
-    !d.MA && !d.MB && d.ls.some((l) => /rejection is marked on no account — the conversation's link moved \(Member A → Member B at /.test(l)) && !!(d.W.session._turnLedgerHeld && d.W.session._turnLedgerHeld.unknown), J({ MA: d.MA, MB: d.MB, ls: d.ls.filter((l) => /\[wall\]/.test(l)) }));
+    !d.MA && !d.MB && d.ls.some((l) => new RegExp('rejection is marked on no account — the conversation\'s link moved \\(' + d.W.MA + ' → ' + d.W.MB + ' at ').test(l)) && !!(d.W.session._turnLedgerHeld && d.W.session._turnLedgerHeld.unknown), J({ MA: d.MA, MB: d.MB, ls: d.ls.filter((l) => /\[wall\]/.test(l)) }));
   const mD = mutTW('  const st = rejectionStampFor(session), w = wallSlotFor(session);', '  const st = null, w = wallSlotFor(session);   /* RED (d): the link at arrival names it */', 'tw-no-stamp');
   ok('TURN-WALL (d) RED CONTROL: the patch hit the engine', !!mD);
   if (mD) { const r = await legD(mD); ok('TURN-WALL (d) RED CONTROL: without the stamp the link at arrival books the member the pool moved TO', r.MB && !r.MA, J({ MA: r.MA, MB: r.MB })); }
@@ -1862,7 +1862,7 @@ console.log('TURN-WALL L2 — the refused request\'s sign-in: vouched for, or bo
   ok('TURN-WALL (f) a failed bump is KEPT and said (never swallowed): the switch may not have reached the running program',
     !!f.kept && f.kept.member === f.W.MB && f.warn.some((l) => /may not reach the running program — its sign-in file's time could not be bumped/.test(l)), J({ kept: f.kept, warn: f.warn }));
   ok('TURN-WALL (f) …the next refusal on that link is booked on no account (the program may still hold Member A), said with the why',
-    !f.first.MB && f.first.ls.some((l) => /marked on no account — its last switch \(to Member B, /.test(l)), J({ MB: f.first.MB, ls: f.first.ls.filter((l) => /\[wall\]/.test(l)) }));
+    !f.first.MB && f.first.ls.some((l) => new RegExp('marked on no account — its last switch \\(to ' + f.W.MB + ', ').test(l)), J({ MB: f.first.MB, ls: f.first.ls.filter((l) => /\[wall\]/.test(l)) }));
   ok('TURN-WALL (f) …and a reading written on Member B confirms the switch: the next refusal is Member B\'s own', f.confirmed === null && f.after, J({ confirmed: f.confirmed, after: f.after }));
   const mF = mutTW('    const un = accounts.linkUnconfirmed ? accounts.linkUnconfirmed(poolId, own ? sid : null) : null;\n', '    const un = null;   // RED (f): the swallow\n', 'tw-swallow');
   ok('TURN-WALL (f) RED CONTROL: the patch hit the engine', !!mF);
@@ -1950,7 +1950,7 @@ console.log('TURN-WALL L2 — the refused request\'s sign-in: vouched for, or bo
   };
   const l1 = await legL1(realEng);
   ok('TURN-WALL L1 a 5-hour refusal stamped Member A whose OWN window states Member C\'s week is booked on Member C, said',
-    l1.MC && !l1.MA && l1.ls.some((l) => /rejection's own window names Member C's week, not Member A's — booked there/.test(l)), J({ MA: l1.MA, MC: l1.MC, ls: l1.ls.filter((l) => /\[wall\]/.test(l)) }));
+    l1.MC && !l1.MA && l1.ls.some((l) => new RegExp('rejection\'s own window names ' + l1.W.MC + '\'s week, not ' + l1.W.MA + '\'s — booked there').test(l)), J({ MA: l1.MA, MC: l1.MC, ls: l1.ls.filter((l) => /\[wall\]/.test(l)) }));
   const mL1 = mutTW('        if (rv.other) {\n', '        if (false) {   // RED (L1): the record\'s own window is never asked\n', 'tw-no-window');
   ok('TURN-WALL L1 RED CONTROL: the patch hit the engine', !!mL1);
   if (mL1) { const r = await legL1(mL1); ok('TURN-WALL L1 RED CONTROL: never asking the record\'s window books Member A', r.MA && !r.MC, J({ MA: r.MA, MC: r.MC })); }
@@ -1978,7 +1978,7 @@ console.log('TURN-WALL L1 — the take-back is the SAME request with NO move sin
   };
   const b = await legB(realEng);
   ok('TURN-WALL (b) the same request\'s reading names Member C\'s week, the link not moved: the wall on Member A is TAKEN BACK (its 5-hour reading back), said; the turn end books nothing and keeps no conversation wall on it',
-    b.booked && !b.MA && b.ls.some((l) => /the wall on Member A taken back — the same request's reading names Member C's week and the link has not moved since/.test(l)) && !b.walled.includes(b.W.MA) && !b.end.some((l) => /demoted Member A/.test(l)),
+    b.booked && !b.MA && b.ls.some((l) => new RegExp('the wall on ' + b.W.MA + ' taken back — the same request\'s reading names ' + b.W.MC + '\'s week and the link has not moved since').test(l)) && !b.walled.includes(b.W.MA) && !b.end.some((l) => new RegExp('demoted ' + b.W.MA + '').test(l)),
     J({ booked: b.booked, MA: b.MA, walled: b.walled, ls: b.ls.filter((l) => /\[wall\]|\[usage\]/.test(l)), end: b.end.filter((l) => /\[wall\]/.test(l)) }));
   const b2 = await legB(realEng, { moveBetween: true });
   ok('TURN-WALL (b\') r8298\'s scene — the link moved to Member B between the wall and the reading: the wall on Member A STANDS (the reading is the new link\'s)',
@@ -2002,7 +2002,7 @@ console.log('TURN-WALL L1 — the take-back is the SAME request with NO move sin
   };
   const bb = await legBB(realEng, 'MC');
   ok('TURN-WALL (B) a reading stamped Member A, arriving after the link moved to Member C with Member C\'s window exactly, is WRITTEN to Member C, said',
-    bb.MC === 0.57 && bb.MA === bb.before.MA && bb.ls.some((l) => /a reading stamped .* arrived after the link moved to Member C, its window Member C's exactly — written there/.test(l)), J({ before: bb.before, MA: bb.MA, MC: bb.MC, ls: bb.ls.filter((l) => /\[usage\]/.test(l)) }));
+    bb.MC === 0.57 && bb.MA === bb.before.MA && bb.ls.some((l) => new RegExp('a reading stamped .* arrived after the link moved to ' + bb.W.MC + ', its window ' + bb.W.MC + '\'s exactly — written there').test(l)), J({ before: bb.before, MA: bb.MA, MC: bb.MC, ls: bb.ls.filter((l) => /\[usage\]/.test(l)) }));
   const bb2 = await legBB(realEng, 'MB');
   ok('TURN-WALL (B) …the other way: the link moved to Member B, the window Member C\'s: archived as before (no member is written)', bb2.MC === bb2.before.MC && bb2.MB === bb2.before.MB && bb2.MA === bb2.before.MA, J({ before: bb2.before, MA: bb2.MA, MB: bb2.MB, MC: bb2.MC }));
   const mBB = mutTW('    if (linkNow && linkNow === d.key) {\n', '    if (false) {   // RED (B): archived as before\n', 'tw-moved-archived');
@@ -2023,7 +2023,7 @@ console.log('TURN-WALL L1 — the take-back is the SAME request with NO move sin
   };
   const br = await legBR(realEng);
   ok('TURN-WALL r8387 MUST 3 (B) …a refusal Member C received AFTER the move stands: the moved reading speaks as of the move (its request ran there), never as the newest word — and it is still written there',
-    br.refused === 1 && br.MC === 1 && br.ls.some((l) => /arrived after the link moved to Member C, its window Member C's exactly — written there/.test(l)) && br.ls.some((l) => /a stated refusal stands \(plan:7d\) — a word older than the refusal does not lower it/.test(l)), J({ refused: br.refused, MC: br.MC, ls: br.ls.filter((l) => /\[usage/.test(l)) }));
+    br.refused === 1 && br.MC === 1 && br.ls.some((l) => new RegExp('arrived after the link moved to ' + br.W.MC + ', its window ' + br.W.MC + '\'s exactly — written there').test(l)) && br.ls.some((l) => /a stated refusal stands \(plan:7d\) — a word older than the refusal does not lower it/.test(l)), J({ refused: br.refused, MC: br.MC, ls: br.ls.filter((l) => /\[usage/.test(l)) }));
   const mBR = mutTW('(redirected ? (Number(slot.movedAt) > 0 ? Number(slot.movedAt) : null) : Number(slot.reqAt))', '(redirected ? null : Number(slot.reqAt))   /* RED r8387 MUST 3: the newest word */', 'tw-moved-newest');
   ok('TURN-WALL r8387 MUST 3 RED CONTROL: the patch hit the engine', !!mBR);
   if (mBR) { const r = await legBR(mBR); ok('TURN-WALL r8387 MUST 3 RED CONTROL: written as the newest word, the moved reading lowers Member C\'s TRUE refusal', r.refused === 1 && r.MC === 0.37, J({ MC: r.MC })); }
@@ -2060,8 +2060,8 @@ console.log('TURN-WALL L1 — the take-back is the SAME request with NO move sin
   };
   const ba = await legBA(realEng);
   ok('TURN-WALL r8387 (a) the take-back puts back ONLY its own wall\'s windows: a 5-hour refusal the second conversation on Member A received after the wall stands (Member A still used up), said',
-    ba.booked && ba.MA && ba.ls.some((l) => /the wall on Member A taken back — .*none of its windows put back \(a refusal written on it since stands\)/.test(l)), J({ MA: ba.MA, l2: ba.l2.filter((l) => /\[wall\]/.test(l)), ls: ba.ls.filter((l) => /\[wall\]/.test(l)) }));
-  ok('TURN-WALL r8387 (a) …and with nothing written since, its own window is put back (leg (b) above), said by lane', b.ls.some((l) => /the wall on Member A taken back — .*its own windows put back: plan:5h/.test(l)), J(b.ls.filter((l) => /\[wall\]/.test(l))));
+    ba.booked && ba.MA && ba.ls.some((l) => new RegExp('the wall on ' + ba.W.MA + ' taken back — .*none of its windows put back \\(a refusal written on it since stands\\)').test(l)), J({ MA: ba.MA, l2: ba.l2.filter((l) => /\[wall\]/.test(l)), ls: ba.ls.filter((l) => /\[wall\]/.test(l)) }));
+  ok('TURN-WALL r8387 (a) …and with nothing written since, its own window is put back (leg (b) above), said by lane', b.ls.some((l) => new RegExp('the wall on ' + b.W.MA + ' taken back — .*its own windows put back: plan:5h').test(l)), J(b.ls.filter((l) => /\[wall\]/.test(l))));
   const mBA = mutTW('  const put = putBackWallWindows(key, wb);', "  const put = []; if (wb.cache) { try { usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key, obj: { ...wb.cache }, replace: true, source: 'wall-take-back' }); } catch { } }   /* RED r8387 (a): the whole pre-wall record */", 'tw-whole-put-back');
   ok('TURN-WALL r8387 (a) RED CONTROL: the patch hit the engine', !!mBA);
   if (mBA) { const r = await legBA(mBA); ok('TURN-WALL r8387 (a) RED CONTROL: the whole pre-wall record put back erases the other conversation\'s TRUE refusal', r.booked && !r.MA, J({ MA: r.MA })); }
@@ -2078,7 +2078,7 @@ console.log('TURN-WALL L1 — the take-back is the SAME request with NO move sin
   };
   const bc = await legBC(realEng);
   ok('TURN-WALL r8387 (c) a take-back on a reading AFTER the turn\'s end: its mark is cleared at the next turn\'s start (that turn\'s banner and walls are judged afresh)',
-    bc.ls.some((l) => /the wall on Member A taken back/.test(l)) && !!bc.mark && bc.mark.from === bc.W.MA && bc.after === null, J({ mark: bc.mark, after: bc.after, end: bc.end.filter((l) => /\[wall\]/.test(l)), ls: bc.ls.filter((l) => /\[wall\]/.test(l)) }));
+    bc.ls.some((l) => new RegExp('the wall on ' + bc.W.MA + ' taken back').test(l)) && !!bc.mark && bc.mark.from === bc.W.MA && bc.after === null, J({ mark: bc.mark, after: bc.after, end: bc.end.filter((l) => /\[wall\]/.test(l)), ls: bc.ls.filter((l) => /\[wall\]/.test(l)) }));
   const mBC = mutTW(' if (session && session._turnWallRefuted) session._turnWallRefuted = null; }', ' }   /* RED r8387 (c): the mark kept */', 'tw-mark-kept');
   ok('TURN-WALL r8387 (c) RED CONTROL: the patch hit the engine', !!mBC);
   if (mBC) { const r = await legBC(mBC); ok('TURN-WALL r8387 (c) RED CONTROL: without the rule the take-back\'s mark outlives its turn into the next', !!r.after && r.after.from === r.W.MA, J({ after: r.after })); }
@@ -2098,7 +2098,7 @@ console.log('TURN-WALL L1 — the take-back is the SAME request with NO move sin
   };
   const bi = await legBI(realEng);
   ok('TURN-WALL r8421 (i) a refusal another conversation wrote BETWEEN this wall\'s own two writes is never put back: Member A stays used up after the take-back, said',
-    bi.MA && bi.ls.some((l) => /the wall on Member A taken back — .*none of its windows put back/.test(l)), J({ MA: bi.MA, end: bi.end.filter((l) => /\[wall\]/.test(l)), ls: bi.ls.filter((l) => /\[wall\]/.test(l)) }));
+    bi.MA && bi.ls.some((l) => new RegExp('the wall on ' + bi.W.MA + ' taken back — .*none of its windows put back').test(l)), J({ MA: bi.MA, end: bi.end.filter((l) => /\[wall\]/.test(l)), ls: bi.ls.filter((l) => /\[wall\]/.test(l)) }));
   const mBI = mutTW('    if (wb.left && wb.tainted) wallTaint(wb, open.before);', '    /* RED r8421 (i): no look between */', 'tw-between');
   ok('TURN-WALL r8421 (i) RED CONTROL: the patch hit the engine', !!mBI);
   if (mBI) { const r = await legBI(mBI); ok('TURN-WALL r8421 (i) RED CONTROL: matched by the later instant alone, the put-back erases the other conversation\'s TRUE refusal', !r.MA, J({ MA: r.MA })); }

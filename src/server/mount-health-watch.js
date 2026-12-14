@@ -27,7 +27,8 @@ const placeWords = (p) => LB.placeWords(p);
 // 主开发 r11487: a caught failure's own words (the suspects child is started with the mount point as an argument; a filing's error)
 // reach the journal with every path in them by its place — the known roots first
 const failWords = (x, known = []) => LB.placeText(x && typeof x === 'object' && 'message' in x ? x.message : x, { known });
-const heldName = (m) => (!m ? '?' : m.id ? `«${m.id}»` : (typeof m.place === 'string' ? m.place : placeWords(m.root)));
+// B-ae8c (主开发 r11965): named by what it returns — the held mount's id or its place words, never a person's name
+const heldPlace = (m) => (!m ? '?' : m.id ? `«${m.id}»` : (typeof m.place === 'string' ? m.place : placeWords(m.root)));
 
 const INBOX_KEY = 'mount-health';
 const SCAN_TIMEOUT_MS = 15000;
@@ -99,7 +100,7 @@ function create({ file, mountpoint = null, getUserTodos = () => null, ownerIds =
       try { const r = todos.add(INBOX_KEY, { origin: 'server', kind: 'notice', urgency: 'high', by: 'agent', sessionName: 'Storage', text: it.text, detail: it.detail, i18n: it.i18n }); itemId = (r && (r.id || (r.item && r.item.id))) || null; counts.filed++; }
       catch (e) { log.warn?.(`[mount-health] ${placeWords(mp)}: the For-you item was not filed — ${failWords(e, [mp])}`); }
     }
-    log.warn?.(`[mount-health] ${placeWords(mp)} wedged (episode ${episode}, ${state.count} strikes): For-you item ${itemId ? 'filed' : 'NOT filed'}, ${suspects ? `${suspects.length} process groups press it` : 'who presses it not read'}; the server's own scans pause on it`); // never the item's words (record-clear census)
+    log.warn?.(`[mount-health] ${placeWords(mp)} wedged (episode ${episode}, ${state.count} strikes): For-you item ${itemId ? 'filed' : 'NOT filed'}, ${suspects ? `${suspects.length} process groups press it` : 'the process groups pressing it not read'}; the server's own scans pause on it`); // never the item's words (record-clear census)
   }
   function close(wedgedMs) {
     const todos = getUserTodos && getUserTodos();
@@ -134,17 +135,17 @@ function create({ file, mountpoint = null, getUserTodos = () => null, ownerIds =
     const prev = heldItems.get(root);
     if (prev && todos) {
       let open = false; try { const it = todos.get(prev); open = !!(it && it.status === 'open'); } catch { }
-      if (open) { counts.heldRepeat++; log.warn?.(`[mount-health] ${heldName(e.mount)} held the main loop again (${Math.round(e.ms / 1000)} s, ${e.fn} ← ${e.caller || '?'}) — its For-you item is still open`); return prev; }
+      if (open) { counts.heldRepeat++; log.warn?.(`[mount-health] ${heldPlace(e.mount)} held the main loop again (${Math.round(e.ms / 1000)} s, ${e.fn} ← ${e.caller || '?'}) — its For-you item is still open`); return prev; }
     }
     let suspects = [];
-    try { const procs = await procTable(root); suspects = MH.suspectsOf(procs, root, await ownerIds(procs)); } catch (x) { suspects = null; log.warn?.(`[mount-health] who presses ${heldName(e.mount)}: not read — ${failWords(x, [root, e.path])}`); }   // null: the item says it could not be read
+    try { const procs = await procTable(root); suspects = MH.suspectsOf(procs, root, await ownerIds(procs)); } catch (x) { suspects = null; log.warn?.(`[mount-health] who presses ${heldPlace(e.mount)}: not read — ${failWords(x, [root, e.path])}`); }   // null: the item says it could not be read
     const it = MH.heldItem({ mountpoint: root, kind: e.mount.kind, fn: e.fn, path: e.path, ms: e.ms, caller: e.caller, stack: e.stack, suspects });
     let id = null;
     if (todos) {
       try { const r = todos.add(INBOX_KEY, { origin: 'server', kind: 'notice', urgency: 'high', by: 'agent', sessionName: 'Storage', text: it.text, detail: it.detail, i18n: it.i18n }); id = (r && (r.id || (r.item && r.item.id))) || null; if (id) { heldItems.set(root, id); counts.heldFiled++; } }
-      catch (x) { log.warn?.(`[mount-health] ${heldName(e.mount)}: the hold's For-you item was not filed — ${failWords(x, [root, e.path])}`); }
+      catch (x) { log.warn?.(`[mount-health] ${heldPlace(e.mount)}: the hold's For-you item was not filed — ${failWords(x, [root, e.path])}`); }
     }
-    log.warn?.(`[mount-health] ${heldName(e.mount)} held the main loop ${Math.round(e.ms / 1000)} s (${e.fn} ← ${e.caller || '?'}): For-you item ${id ? 'filed' : 'NOT filed'}, ${suspects ? `${suspects.length} process groups press it` : 'who presses it not read'}`);
+    log.warn?.(`[mount-health] ${heldPlace(e.mount)} held the main loop ${Math.round(e.ms / 1000)} s (${e.fn} ← ${e.caller || '?'}): For-you item ${id ? 'filed' : 'NOT filed'}, ${suspects ? `${suspects.length} process groups press it` : 'the process groups pressing it not read'}`);
     return id;
   }
   return { onProbe, onHeld, paused, counts, mountpoint: mp, settled: () => filing || Promise.resolve(), state: () => ({ ...(state || {}), itemId }) };

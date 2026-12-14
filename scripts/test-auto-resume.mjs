@@ -559,7 +559,7 @@ const T0 = Date.now();   // the module refuses waits >26h out, so the clock must
       eng.noteWallSignal(s1, { resetsAtMs: RESET_5H * 1000, bucket: 'fiveHour', key: C }); // C is not this session's slot (its link is A)
       eng.noteTurnEnd(s1);
       ok('single wall on an account that is NOT this session\'s credential slot: the cache is untouched (the 2.368.34 guard is intact)', readCache(C).fiveHour.utilization === 0.15 && readCache(C).source === 'cli-usage', JSON.stringify(readCache(C)));
-      ok("…the hold is journaled + telemetered ('wall-demote-held'), never silent", gateOf(journal.some((l) => /\[wall\] w1: single wall on Member P \(not this session's credential slot\) — holding the demotion/.test(l))) && verdictOf(events.some(([n]) => n === 'wall-demote-held')), journal.join(' | '));
+      ok("…the hold is journaled + telemetered ('wall-demote-held'), never silent", gateOf(journal.some((l) => new RegExp('\\[wall\\] w1: single wall on ' + C + ' \\(not this session\'s credential slot\\) — holding the demotion').test(l))) && verdictOf(events.some(([n]) => n === 'wall-demote-held')), journal.join(' | '));
       // (a2) …and a SECOND wall on it inside 120s still demotes (that rung stands)
       // "fetchedAt now" = stamped by THIS demotion (lane wall-clock-ratchet-down: `< 5000` of the wall judged the
       // machine): between the instants before and after the second wall
@@ -569,7 +569,7 @@ const T0 = Date.now();   // the module refuses waits >26h out, so the clock must
       const tWalled = Date.now();
       const cC0 = readCache(C);
       ok("two walls in 120s on a non-slot account: demoted with the SIGNAL's resetsAt, source 'wall', fetchedAt now", cC0.fiveHour.utilization === 1 && cC0.fiveHour.status === 'limited' && cC0.fiveHour.resetsAt === RESET_5H && cC0.source === 'wall' && cC0.fetchedAt >= tWall && cC0.fetchedAt <= tWalled, JSON.stringify(cC0));
-      ok("…journaled '(2 walls / 2-walls)' — the rung that authorised it is named", verdictOf(journal.some((l) => /\[wall\] demoted Member P 5h until \d{4}-\d\d-\d\dT\S+ \(2 walls \/ 2-walls\)$/.test(l))), journal.filter((l) => /demoted/.test(l)).join(' | '));
+      ok("…journaled '(2 walls / 2-walls)' — the rung that authorised it is named", verdictOf(journal.some((l) => new RegExp('\\[wall\\] demoted ' + C + ' 5h until \\d{4}-\\d\\d-\\d\\dT\\S+ \\(2 walls \\/ 2-walls\\)$').test(l))), journal.filter((l) => /demoted/.test(l)).join(' | '));
       ok("…telemetry 'wall-demote' carries the same rung", verdictOf(events.some(([n, d]) => n === 'wall-demote' && /:5h:2-walls$/.test(d))), JSON.stringify(events.filter(([n]) => /wall/.test(n))));
       // (b) THE SESSION'S OWN SLOT is authority by itself — one wall, demoted,
       // and the pool moves the link in the SAME noteTurnEnd (the B-2c9b
@@ -581,12 +581,12 @@ const T0 = Date.now();   // the module refuses waits >26h out, so the clock must
       const cA = readCache(A);
       ok('a wall on the session\'s OWN validated credential slot is ground truth by itself (no corroboration needed — we know what the symlink points at)', cA.fiveHour.utilization === 1 && cA.fiveHour.status === 'limited' && cA.source === 'wall', JSON.stringify(cA));
       ok('…only the affected bucket (7d untouched)', cA.sevenDay.utilization === 0.3);
-      ok("…journaled '(1 walls / credential slot)'", verdictOf(journal.some((l) => /\[wall\] demoted Member F 5h until \S+ \(1 walls \/ credential slot\)$/.test(l))), journal.filter((l) => /demoted Fish/.test(l)).join(' | '));
+      ok("…journaled '(1 walls / credential slot)'", verdictOf(journal.some((l) => new RegExp('\\[wall\\] demoted ' + A + ' 5h until \\S+ \\(1 walls \\/ credential slot\\)$').test(l))), journal.filter((l) => /demoted Fish/.test(l)).join(' | '));
       ok("…the pool moved the session's link OFF A in the SAME noteTurnEnd (no 1.5-3 minute reading lag)", am.poolCurrentFor(P, 'w1') !== A && verdictOf([B, C].includes(am.poolCurrentFor(P, 'w1'))), am.poolCurrentFor(P, 'w1'));
       ok("…and the hot switch's fireNow delivered the continue in that tick (armed → continued, not a 45s wait)", sent.length === 1 && sent[0][0] === 'w1' && gateOf(IS_CONTINUE(sent[0][1])) && ar.statusFor('w1').armed === false, JSON.stringify({ sent, st: ar.statusFor('w1') }));
       ok('…and that continue NAMES the member the pool moved it to (lane resume-words: the CLI\'s reset was the old account\'s)', !!sent[0] && sent[0][1] === CPF({ cls: 'switched' }, (/the account "(Member [QP])"/.exec(sent[0][1]) || [])[1]) && verdictOf(/^VibeSpace auto-resume: the account pool now serves this conversation from the account "Member [QP]"\./.test(sent[0][1])), sent[0] && sent[0][1]);
       ok('…the user was told (per-session switch notice)', verdictOf(notices.some((t) => /conversation "w1" moved to (Member Q|Member P)/.test(t))), notices.join(' | '));
-      ok('…the walled-turn log names the demoted key — the pool verdict is no longer trusted alone', verdictOf(journal.some((l) => /\[wall\] w1: walled turn \(scope pool-\w+, demoted sub-\w+\) → usable via (Member Q|Member P)/.test(l))), journal.filter((l) => /walled turn/.test(l)).join(' | '));
+      ok('…the walled-turn log names the demoted key — the pool verdict is no longer trusted alone', verdictOf(journal.some((l) => new RegExp('\\[wall\\] w1: walled turn \\(scope pool-\\w+, demoted sub-\\w+\\) → usable via (' + B + '|' + C + ')').test(l))), journal.filter((l) => /walled turn/.test(l)).join(' | '));
       // (c) OBSERVED-ORG divergence: a session linked to B whose CLI the OTel
       // stream labelled C. Since 2026-09-07 the observation decided nothing
       // for blocking or values; since 2026-09-30 (lane-hot-switch) it is not
@@ -616,7 +616,7 @@ const T0 = Date.now();   // the module refuses waits >26h out, so the clock must
       eng.noteTurnEnd(s3);
       const cC = readCache(C);
       ok('single wall on the LABEL\'s member is HELD — the label is not a rung that demotes (it was the observed-org rung until 2026-09-30)', cC.source !== 'wall' && cC.fiveHour.utilization !== 1, JSON.stringify(cC));
-      ok("…journaled as a held single wall, never '(… / observed-org)'", gateOf(journal.some((l) => /\[wall\] w3: single wall on Member P \(not this session's credential slot\) — holding the demotion/.test(l))) && !journal.some((l) => /observed-org/.test(l)), journal.filter((l) => /\[wall\] w3|observed-org/.test(l)).join(' | '));
+      ok("…journaled as a held single wall, never '(… / observed-org)'", gateOf(journal.some((l) => new RegExp('\\[wall\\] w3: single wall on ' + C + ' \\(not this session\'s credential slot\\) — holding the demotion').test(l))) && !journal.some((l) => /observed-org/.test(l)), journal.filter((l) => /\[wall\] w3|observed-org/.test(l)).join(' | '));
       ok('…B (the link, healthy) is NOT touched', readCache(B).fiveHour.utilization === 0.1 && readCache(B).source === 'cli-usage');
       ok('REFUTED AND REMOVED: the per-session pass no longer "switches" a session to the member it is already linked to (740 such re-points in the incident journal, each followed by another billed continue)', !journal.some((l) => /re-point, same target/.test(l)), journal.filter((l) => /per-session switch/.test(l)).join(' | '));
       ok("…the walled-turn log carries no label ('OTel observed' is gone from it)", gateOf(journal.some((l) => /\[wall\] w3: walled turn /.test(l))) && !journal.some((l) => /OTel observed/.test(l)), journal.filter((l) => /w3: walled turn/.test(l)).join(' | '));

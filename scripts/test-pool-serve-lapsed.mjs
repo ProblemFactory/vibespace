@@ -131,7 +131,7 @@ am2.setServeState(U, { ...r2 });
 writeReading(U, r2.lastFail + 120e3, { numbers: { ...NUM, fiveHour: { utilization: 0.01, resetsAt: 1791900000 } } });
 const E2 = build(SLICE);
 ck('numbers that MOVED after the failure clear it: null, record removed, one "answered again" line, the For-you item done',
-  E2.memberServeLapsed(U) === null && am2.serveStateOf(U) === null && E2.lines.filter((l) => /\[pool\] serve: Account A .* answered again/.test(l)).length === 1 && verdictOf(E2.events.some(([k]) => k === 'pool-member-serve-restored')));
+  E2.memberServeLapsed(U) === null && am2.serveStateOf(U) === null && E2.lines.filter((l) => l.includes(`[pool] serve: ${U} answered again`)).length === 1 && verdictOf(E2.events.some(([k]) => k === 'pool-member-serve-restored')));
 const E3 = build(SLICE, { setting: 'auto-cli' });
 ck('…a NEW lapse after that is a NEW episode; under accounts.onDemandQuotaRefresh = auto-cli its words say the hourly check is asking',
   E3.noteMemberServeFailure(U, { message: PROD })?.episode === true && E3.todos.length === 1 && gateOf(/it rejoins by itself once it answers again \(checked about hourly\) — Re-check it in Manage Agents$/.test(E3.todos[0].text)) && verdictOf(/every 30–60 min/.test(E3.todos[0].detail)));

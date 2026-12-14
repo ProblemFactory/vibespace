@@ -939,7 +939,7 @@ await (async () => {
       ck('G1 (6) EDF: the idle unstamped control still moves (no hold on a guess)', at(wE, 'sess-idle-none') === 'B');
       const hl = (sid) => lE.find((l) => new RegExp('^\\[pool\\] hold ' + sid + ':').test(l)) || '';
       ck('G2 THE PIN: each hold names its REAL reason — «a request in flight since 30s» (by the turn), «last request 600s / 3000s ago < ttl 3600s» (by the stamp)',
-        gateOf(/: warm cache \(a request in flight since (29|30|31)s\) — proactive move to Member B deferred$/.test(hl('g1-run-fresh')))
+        gateOf(new RegExp(': warm cache \\(a request in flight since (29|30|31)s\\) — proactive move to ' + wE.Bm + ' deferred$').test(hl('g1-run-fresh')))
         && gateOf(/: warm cache \(last request (599|600|601)s ago < ttl 3600s\)/.test(hl('g1-paused-warm'))) && verdictOf(/: warm cache \(last request (2999|3000|3001)s ago < ttl 3600s\)/.test(hl('g1-run-stamp50'))),
         ['g1-run-fresh', 'g1-paused-warm', 'g1-run-stamp50'].map(hl).join(' | '));
       ck('G2 THE PIN: no hold line states a false «<», and the cold ones speak no hold (RED on da86012d5: «last output 7200s ago < ttl 3600s»)',
@@ -951,7 +951,7 @@ await (async () => {
         at(wS, 'g1-paused-cold') === 'B' && !lS.some((l) => /defer g1-paused-cold/.test(l)), at(wS, 'g1-paused-cold') + ' | ' + lS.filter((l) => /g1-paused-cold/.test(l)).join(' | '));
       ck('G1 (4) SOFT: the stale running one moves at once too', at(wS, 'g1-run-stale') === 'B');
       ck('G1 (2)(3)(5) SOFT: warm + in a turn ⇒ warm-soft-defer, journalled — they move at their first stop',
-        verdictOf(['g1-paused-warm', 'g1-run-fresh', 'g1-run-stamp50'].every((x) => at(wS, x) === 'A' && lS.some((l) => new RegExp('^\\[pool\\] defer ' + x + ': soft-exhausted \\(5h 7% < hot 10%\\) but mid-turn with a warm cache — moves at its first stop \\(to Member B\\)').test(l)))),
+        verdictOf(['g1-paused-warm', 'g1-run-fresh', 'g1-run-stamp50'].every((x) => at(wS, x) === 'A' && lS.some((l) => new RegExp('^\\[pool\\] defer ' + x + ': soft-exhausted \\(5h 7% < hot 10%\\) but mid-turn with a warm cache — moves at its first stop \\(to ' + wS.Bm + '\\)').test(l)))),
         ['g1-paused-warm', 'g1-run-fresh', 'g1-run-stamp50'].map((x) => at(wS, x)).join(',') + ' | ' + lS.filter((l) => /defer/.test(l)).join(' | ').slice(0, 500));
       ck('G1 (6) SOFT: the idle ones (stamped warm, cold, unstamped) take the soft move at once', verdictOf(['sess-warm', 'sess-cold', 'sess-idle-none'].every((x) => at(wS, x) === 'B')));
       const sF2 = wS.sessions.get('g1-run-fresh'); sF2._isStreaming = false; sF2._turnState = 'idle';
@@ -966,7 +966,7 @@ await (async () => {
       const wD2 = shape('edf', []); follower(wD2, 'fol-paused-warm', (s) => paused(s, 10 * 60e3));
       const lD2 = wD2.run();
       ck('G1 (2) POOL DEFAULT: a paused follower with a 10-min stamp holds the default, and its line is true (by the stamp, «(pool default)»)',
-        dflt(wD2) === 'A' && gateOf(lD2.some((l) => /^\[pool\] hold fol-paused-warm: warm cache \(last request (599|600|601)s ago < ttl 3600s\) — proactive move to Member B deferred \(pool default\)$/.test(l))) && falseLess(lD2).length === 0,
+        dflt(wD2) === 'A' && gateOf(lD2.some((l) => new RegExp('^\\[pool\\] hold fol-paused-warm: warm cache \\(last request (599|600|601)s ago < ttl 3600s\\) — proactive move to ' + wD2.Bm + ' deferred \\(pool default\\)$').test(l))) && falseLess(lD2).length === 0,
         dflt(wD2) + ' | ' + lD2.filter((l) => /\[pool\]/.test(l)).join(' | ').slice(0, 400));
       // ROUND 4 (K2): THE FLIGHT INSTANT IS EVERY REQUEST'S SEND — the follow-up request a tool result sends is a fresh write
       // of the cache, so the request-out writer (turn-state noteRequestSent) re-stamps it; the flag writer (noteTurnFlight)
@@ -990,7 +990,7 @@ await (async () => {
       const lK = wK.run(), hK = lK.find((l) => /^\[pool\] hold k2-tool:/.test(l)) || '';
       ck('K2 THE PIN — the follow-up request a tool result sends after a 70-min tool is in flight: warm, held, its line «a request in flight since 10s» (RED on 16c8b5252: the send instant stayed T0, older than the last stamp, and the 70-min stamp read it cold — moved)',
         fK.inFlight === true && Math.abs(fK.turnStartedAt - (tK - 10e3)) < 2e3 && wcK.warm === true && wcK.inFlight === true && at(wK, 'k2-tool') === 'A'
-        && verdictOf(/: warm cache \(a request in flight since (9|10|11)s\) — proactive move to Member B deferred$/.test(hK)),
+        && verdictOf(new RegExp(': warm cache \\(a request in flight since (9|10|11)s\\) — proactive move to ' + wK.Bm + ' deferred$').test(hK)),
         JSON.stringify({ fK, wcK, link: at(wK, 'k2-tool'), hK }));
       ck('K2 control: the same turn with the tool still running (no follow-up sent) ages by its 70-min stamp — cold, it moves (the bound holds)', at(wK, 'k2-still') === 'B', at(wK, 'k2-still') + ' | ' + lK.filter((l) => /k2-still/.test(l)).join(' | '));
       {
@@ -1057,7 +1057,7 @@ await (async () => {
           gateOf(rD) && rD.ok === true && verdictOf(cold('l1-dispatch')), JSON.stringify({ r: rD, f: seen['l1-dispatch'], link: at(wL, 'l1-dispatch'), l: lineOf('l1-dispatch') }));
         ck('L1 control: an IDLE conversation\'s send IS the request going out — in flight since 60 s, warm, held «a request in flight since 60s»',
           gateOf(rI) && rI.ok === true && fL('l1-idle').inFlight === true && Math.abs(fL('l1-idle').turnStartedAt - (tL - 60e3)) < 2e3 && wcL('l1-idle').warm === true && at(wL, 'l1-idle') === 'A'
-          && verdictOf(lL.some((l) => /^\[pool\] hold l1-idle: warm cache \(a request in flight since (59|60|61)s\) — proactive move to Member B deferred$/.test(l))),
+          && verdictOf(lL.some((l) => new RegExp('^\\[pool\\] hold l1-idle: warm cache \\(a request in flight since (59|60|61)s\\) — proactive move to ' + wL.Bm + ' deferred$').test(l))),
           JSON.stringify({ r: rI, f: seen['l1-idle'], link: at(wL, 'l1-idle'), l: lineOf('l1-idle') }));
         console.log = console.warn = () => { }; try { await new Promise((r) => setImmediate(r)); } finally { console.log = o0; console.warn = o1; } // the usage record's kicked pass
         if (wL && wL.eng && wL.eng._poolKickTrail) { for (const t of wL.eng._poolKickTrail.values()) clearTimeout(t); wL.eng._poolKickTrail.clear(); }   // B-37f9: a held kick's re-run is not this leg's to run
@@ -1280,7 +1280,7 @@ await (async () => {
         ck('CW4 THE PIN (A) — an AUTO compaction inside a turn, the summary\'s user record out 61 s ago: the facts say IN FLIGHT since then (a send at or after the boundary), not «compacted» (RED on a03e496e6: unknown, inFlight false)',
           r4.fAuto.inFlight === true && r4.fAuto.unknownWhy === null && r4.cAt > 0 && r4.fAuto.turnStartedAt >= r4.cAt && warmCache({ ...r4.fAuto, nowMs: Date.now() }).warm === true, JSON.stringify(r4.fAuto));
         ck('CW4 THE PIN (A) — the pool HOLDS it on A while that request writes its cache there, and the hold says why: «warm cache (a request in flight since Ns)» (RED on a03e496e6: moved A → B mid-write)',
-          r4.linkAfterPass.auto === 'A' && gateOf(r4.lines.some((l) => /^\[pool\] hold cw4-auto: warm cache \(a request in flight since \d+s\) — proactive move to Member B deferred$/.test(l))) && !r4.lines.some((l) => /per-session switch[^\n]*cw4-auto/.test(l)),
+          r4.linkAfterPass.auto === 'A' && gateOf(r4.lines.some((l) => new RegExp('^\\[pool\\] hold cw4-auto: warm cache \\(a request in flight since \\d+s\\) — proactive move to ' + r4.x.Bm + ' deferred$').test(l))) && !r4.lines.some((l) => /per-session switch[^\n]*cw4-auto/.test(l)),
           JSON.stringify({ link: r4.linkAfterPass.auto, l: r4.lines.filter((l) => /cw4-auto/.test(l)).slice(0, 4) }));
         ck('CW4 THE PIN (A) — its reply stamps the member that served it (A): warm on A from the record, not lost, the reset over',
           r4.member === x.A && r4.fReply.lost === false && r4.fReply.ttlSource === 'record' && warmCache({ ...r4.fReply, nowMs: Date.now() }).warm === true && !r4.compactedAfter, JSON.stringify({ memberIsA: r4.member === x.A, f: r4.fReply }));
@@ -2049,7 +2049,7 @@ await (async () => {
   ck('return: the stopped conversation goes back to #1 AT ONCE although its cache is WARM (never held by the warm cache under a manual priority)', w.on('s-idle') === 'uci', lines.filter((l) => /\[pool\]/.test(l)).join(' | '));
   ck('return: …the cold one too', w.on('s-cold') === 'uci');
   ck('hold: the conversation in the MIDDLE of a turn stays — owed at its next stop', w.on('s-busy') === 'martin');
-  ck('journal: the hold says so — "[pool] priority s-busy: UCI Max (priority #1) can serve again — returns at its next stop (mid-turn now)"', verdictOf(lines.some((l) => l === '[pool] priority s-busy: UCI Max (priority #1) can serve again — returns at its next stop (mid-turn now)')), lines.join(' | '));
+  ck('journal: the hold says so — "[pool] priority s-busy: <UCI\'s row id> (priority #1) can serve again — returns at its next stop (mid-turn now)" (B-ae8c: by its id)', verdictOf(lines.some((l) => l === '[pool] priority s-busy: ' + w.id.uci + ' (priority #1) can serve again — returns at its next stop (mid-turn now)')), lines.join(' | '));
   ck('journal: the returns name the rule ("… — priority return #1")', verdictOf(lines.some((l) => /per-session switch .*s-idle: .* — priority return #1$/.test(l))));
   const nr = w.notices.filter((n) => /is back on UCI Max \(priority #1\)/.test(n.t));
   ck('notice: `Pool "全部": conversation "conv s-idle" is back on UCI Max (priority #1).` with its i18n key', verdictOf(nr.some((n) => n.t === 'Pool "全部": conversation "conv s-idle" is back on UCI Max (priority #1).' && n.o.i18n && n.o.i18n.key === 'Pool "{pool}": conversation "{title}" is back on {target} (priority #{rank}).')), JSON.stringify(w.notices.map((n) => n.t)));
@@ -2257,11 +2257,11 @@ await (async () => {
   const xl = quietly(() => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }));
   ck('exhausted: the pin cannot serve ⇒ the conversation moves by the pool\'s own rules (mid-turn: it is a wall) — to UCI', w.on('s-a') === 'uci' && w.sessions.get('s-a')._poolPin.memberId === w.id.fish, w.on('s-a'));
   ck('exhausted: …the words: `… — Fish Max is out of quota — running on UCI Max until it resets (pin kept).`', verdictOf(w.notices.some((n) => n.t === 'Pool "全部": conversation "conv s-a" — Fish Max is out of quota — running on UCI Max until it resets (pin kept).')), JSON.stringify(w.notices.map((n) => n.t)));
-  ck('exhausted: …the journal line says the pin is kept', verdictOf(xl.some((l) => /per-session switch .*s-a: .* — pin kept \(Fish Max: pin-exhausted\)$/.test(l))), xl.join(' | '));
+  ck('exhausted: …the journal line says the pin is kept', verdictOf(xl.some((l) => /per-session switch .*s-a: .* — pin kept \(/.test(l) && l.endsWith('pin kept (' + w.id.fish + ': pin-exhausted)'))), xl.join(' | '));
   // (5) Fish comes back (member wake) while s-a is mid-turn ⇒ owed; at its stop ⇒ back
   w.wr('fish', 0.05, 0.4, 4 * 86400); w.eng._poolSwitchAt.clear(); w.eng._memberWakeAt.clear();
   const hl = quietly(() => w.eng.onMemberReadingFresh(w.id.fish, 'test reading'));
-  ck('return: the member wake re-decides — mid-turn, the return is OWED (`[pool] pin s-a: Fish Max (pinned) can serve again — returns at its next stop`)', w.on('s-a') === 'uci' && verdictOf(hl.some((l) => l === '[pool] pin s-a: Fish Max (pinned) can serve again — returns at its next stop (mid-turn now)')), hl.filter((l) => /\[pool\]/.test(l)).join(' | '));
+  ck('return: the member wake re-decides — mid-turn, the return is OWED (`[pool] pin s-a: <Fish\'s row id> (pinned) can serve again — returns at its next stop`, B-ae8c: by its id)', w.on('s-a') === 'uci' && verdictOf(hl.some((l) => l === '[pool] pin s-a: ' + w.id.fish + ' (pinned) can serve again — returns at its next stop (mid-turn now)')), hl.filter((l) => /\[pool\]/.test(l)).join(' | '));
   const sa = w.sessions.get('s-a'); sa._isStreaming = false; sa._turnState = 'idle';
   quietly(() => w.eng.noteTurnStopped(sa));
   ck('return: at its first stop it is back on Fish (the existing first-stop re-decide), the warm cache does not hold it', w.on('s-a') === 'fish');
@@ -3052,7 +3052,7 @@ await (async () => {
       await pw.eng.usageFolder.refresh();   // B-360d U3: a write straight into the folder reaches the kept reply at its next refresh
       const ask = (o = {}) => { let r; const lines = quietly(() => { r = pw.eng.poolChooserForModel(pw.P, { model: 'claude-fable-5-1', ...o }); }); return { at: Object.keys(pw.id).find((k) => pw.id[k] === r) || r, lines }; };
       const s1 = ask();
-      ck('engine: a spawn is placed on the member whose week reset unconfirmed (UCI, 95 % read 5 days ago) — and SAID in the journal', s1.at === 'uci' && verdictOf(s1.lines.some((l) => /^\[pool\] spawn on "全部": placed on UCI Max to confirm its 7-day window reset on .+; a reading follows its first turn$/.test(l))), JSON.stringify(s1));
+      ck('engine: a spawn is placed on the member whose week reset unconfirmed (UCI, 95 % read 5 days ago) — and SAID in the journal by the pool\'s and the member\'s ids (B-ae8c, r11972: never their names)', s1.at === 'uci' && verdictOf(s1.lines.some((l) => l.startsWith(`[pool] spawn on ${pw.P}: placed on ${pw.id.uci} to confirm its 7-day window reset on `) && l.endsWith('; a reading follows its first turn') && !/UCI Max|全部/.test(l))), JSON.stringify(s1));
       const s2 = ask(), s3 = ask();
       ck('engine: …the proof is IN FLIGHT: the next two spawns are placed as today (the default, Martin) — never piled onto the guess', s2.at === 'martin' && s3.at === 'martin', JSON.stringify([s2.at, s3.at]));
       const hinted = ask({ hinted: true }), pinned = ask({ pin: pw.id.fish });
@@ -3068,7 +3068,7 @@ await (async () => {
       // (on the clock the mark was set on — the leg above moved it PROVING_HOLD_MS ahead)
       let landed;
       try { Date.now = () => realNow() + HOLD + 5000; landed = quietly(() => wpath.writeCacheObject({ cacheDir: cdir, key: pw.id.uci, obj: { fetchedAt: Date.now(), source: 'passive', fiveHour: { utilization: 0.05, resetsAt: nowS + 4 * 3600 }, sevenDay: { utilization: 0.02, resetsAt: nowS + 5 * 86400 } }, source: 'passive', backend: 'claude' })); } finally { Date.now = realNow; }
-      ck('engine: a reading of UCI written through usage-cache-write ends its proof in flight — «its proof is in»', verdictOf(landed.some((l) => l.startsWith('[pool] proving: UCI Max (' + pw.id.uci + ') read at ') && l.includes('its proof is in'))), landed.join(' | '));
+      ck('engine: a reading of UCI written through usage-cache-write ends its proof in flight — «its proof is in»', verdictOf(landed.some((l) => l.startsWith('[pool] proving: ' + pw.id.uci + ' read at ') && !l.includes('UCI Max') && l.includes('its proof is in'))), landed.join(' | '));
       const s5 = ask();
       ck('engine: …UCI is PROVEN now and falls into today\'s placement (no proving verdict)', s5.at !== undefined && !s5.lines.some((l) => /placed on .* to confirm/.test(l)), JSON.stringify(s5));
       // a member the pool lists that has NEVER been read (added just now, no file, no identity group)
@@ -3076,7 +3076,7 @@ await (async () => {
       fs.writeFileSync(path.join(pw.am.subDir(nid), '.credentials.json'), CREDS(nid), { mode: 0o600 });
       quietly(() => pw.am.updatePool(pw.P, { members: [pw.id.martin, pw.id.uci, pw.id.fish, nid] }));
       const s6 = ask();
-      ck('engine: a member with NO reading at all (just added) is proven next — «it has never been read»', s6.at === nid && verdictOf(s6.lines.some((l) => l.endsWith('placed on New Max — it has never been read; a reading follows its first turn'))));
+      ck('engine: a member with NO reading at all (just added) is proven next — «it has never been read»', s6.at === nid && verdictOf(s6.lines.some((l) => l.endsWith('placed on ' + nid + ' — it has never been read; a reading follows its first turn'))));
 
       // ── r3 (主开发's acceptance of r2) — the proof is ONE conversation's placement, ONE per member hub-wide ─────────────
       // The REAL chooser arrow off ws-create, evaluated verbatim under the REAL resolveForSpawn (as the r2 chooser legs do).
@@ -3136,7 +3136,7 @@ await (async () => {
         fs.writeFileSync(path.join(cd, '__global__.json'), JSON.stringify({ fetchedAt: Date.now() - 3600e3, orgUuid: 'org-r3', source: 'passive', fiveHour: { utilization: 0.1, resetsAt: nS + 3 * 3600 }, sevenDay: { utilization: 0.05, resetsAt: nS + 5 * 86400 } }));
         await w.eng.usageFolder.refresh();   // the two readings written straight into the folder, taken by a refresh (as twoPools does) — the groups see the machine login's reading; without it the leg read the memo's copy of UCI's OWN earlier file (B-87fd unit 4, 主开发 r3840: that copy never stands in)
         let r; const lines = quietly(() => { r = w.eng.poolChooserForModel(w.P, { model: 'claude-fable-5-1' }); });
-        return { at: nameOf(w, r), proving: lines.some((l) => /placed on UCI Max to confirm/.test(l)) };
+        return { at: nameOf(w, r), proving: lines.some((l) => l.includes('placed on ' + w.id.uci + ' to confirm')) };
       };
       const gw = await groupWorld(engMod);
       ck('r3 4a: the proving spawn judges a member on THE POOL\'s reading — UCI\'s own file is 5 days old, its identity\'s machine login read it an hour ago ⇒ proven, never «placed on UCI to confirm»', !!gw && !gw.proving, JSON.stringify(gw));

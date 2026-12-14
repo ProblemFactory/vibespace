@@ -568,7 +568,7 @@ console.log('§12 THE JOURNAL NAMES NO PERSON (主开发 r11467, lane hub-loop-s
   ok(mw.mlog.length > 0 && mw.mlog.every(clean) && mw.mlog.some((l) => l.includes('«mnt-7» held the main loop 6 s')) && mw.filed.length === 1 && mw.filed[0].text.includes(STROOT),
     `§12 ④ the mount watch's journal names the mount by its id («mnt-7»), never its root; the For-you item keeps the root (the person's own screen): ${mw.mlog.join(' | ')}`);
   const MHWsrc = fs.readFileSync(MHWp, 'utf8');
-  const MHWold = M.load('src/server/mount-health-watch.js', editAnchor(MHWsrc, "    log.warn?.(`[mount-health] ${heldName(e.mount)} held the main loop ${Math.round(e.ms / 1000)} s (",
+  const MHWold = M.load('src/server/mount-health-watch.js', editAnchor(MHWsrc, "    log.warn?.(`[mount-health] ${heldPlace(e.mount)} held the main loop ${Math.round(e.ms / 1000)} s (",
     "    log.warn?.(`[mount-health] ${root} held the main loop ${Math.round(e.ms / 1000)} s (", 'src/server/mount-health-watch.js'), 'watch-release-line');
   const mwR = await watch(MHWold);
   ok(mwR.mlog.some((l) => l.includes(STROOT)), `§12 ④ RED (the release's line): the journal names the root a person named — ${mwR.mlog.filter((l) => l.includes(STROOT)).length} line(s)`);
@@ -591,7 +591,7 @@ console.log('§12 THE JOURNAL NAMES NO PERSON (主开发 r11467, lane hub-loop-s
   // ⑤ THE CENSUS: every ${…} the loop's witnesses interpolate that holds a path or a root goes through the place word; the two builders read
   // the path only through it — RED a raw root planted in a copy's journal line
   const WITNESSES = ['src/server/loop-blame.js', 'src/server/sync-fs-witness.js', 'src/server/sync-fs-witness-worker.js', 'src/server/fs-canary.js', 'src/server/mount-health-watch.js'];
-  const RAW = /(\be\.path\b|\bcurPath\b|\bcPath\b|\bp0\b|\.root\b|\broot\b|\bmp\b|\bmountpoint\b|\bePath\b|\bp\b|\.message\b)/, PLACED = /(placeWords\(|placeOf\(|mountOf\(|heldName\(|mountName\(|placeText\(|failWords\(|textOf\()/;
+  const RAW = /(\be\.path\b|\bcurPath\b|\bcPath\b|\bp0\b|\.root\b|\broot\b|\bmp\b|\bmountpoint\b|\bePath\b|\bp\b|\.message\b)/, PLACED = /(placeWords\(|placeOf\(|mountOf\(|heldPlace\(|mountName\(|placeText\(|failWords\(|textOf\()/;
   // 主开发 r11487: a caught message reaches a line only through the word — every code line naming «.message» names a placing helper too
   const msgRawOf = (src) => String(src).split('\n').filter((l) => /\.message\b/.test(l) && !PLACED.test(l) && !/^\s*(\/\/|\*|\/\*)/.test(l)).map((l) => l.trim().slice(0, 80));
   const rawOf = (src) => { const out = []; for (const m of String(src).matchAll(/\$\{((?:[^{}]|\{[^{}]*\})*)\}/g)) if (RAW.test(m[1]) && !PLACED.test(m[1])) out.push(m[1].slice(0, 60)); return out; };

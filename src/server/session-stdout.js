@@ -403,7 +403,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     releaseLiveHolds();
     const held = session._bridgeHeldInputs, unsent = held && held.pty === null && Array.isArray(held.lines) ? held.lines.length : 0;
     session._bridgeHeldInputs = null; session._ladder = null; session._reattachAttempts = 0;
-    console.log(`[session] process gone ${id} "${session.name || ''}" mode=${session.mode} backend=${session.backend || 'claude'} — ${lad.gone} attaches in a row refused by a master that is gone (no preamble, its own exit, both rungs «none»; ${tries} tries): recorded as STOPPED, nothing started, its socket file left as it is${unsent ? `; ${unsent} typed line(s) never reached it` : ''}`);
+    console.log(`[session] process gone ${id} mode=${session.mode} backend=${session.backend || 'claude'} — ${lad.gone} attaches in a row refused by a master that is gone (no preamble, its own exit, both rungs «none»; ${tries} tries): recorded as STOPPED, nothing started, its socket file left as it is${unsent ? `; ${unsent} typed line(s) never reached it` : ''}`);
     try { global.__vsEvent?.('session-process-gone', String(session.backend || 'claude')); } catch { }
     session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
     broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: 'process_gone', ...(unsent ? { unsent } : {}) });
@@ -530,7 +530,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // Lifecycle line for the ops log (2.206.0) — tonight's black-window
     // forensics found NOTHING in opslog about session deaths; this is the
     // minimum breadcrumb an incident needs.
-    console.log(`[session] exited ${id} "${session.name || ''}" mode=${session.mode} backend=${session.backend || 'claude'}${childCode != null ? ' code=' + childCode : ''}${exitReason ? ' reason=' + exitReason : ''}${facts.suffix}`);
+    console.log(`[session] exited ${id} mode=${session.mode} backend=${session.backend || 'claude'}${childCode != null ? ' code=' + childCode : ''}${exitReason ? ' reason=' + exitReason : ''}${facts.suffix}`);
     global.__vsEvent?.('session-exited', `${session.mode}/${session.backend || 'claude'}${childCode != null ? '/code=' + childCode : ''}${exitReason ? '/' + exitReason : ''}${facts.eventSuffix}`);
     // B-882d's wider gap (主开发 r9145 / r9147): HOW a LOCAL process that ended BY ITSELF ended — ONE record (exit-facts endedByItselfOf: its code,
     // its signal, or «not known»; when the hub saw it) for the 'exited' frame's `ended` (the live window says the row's sentence in place of a bare
