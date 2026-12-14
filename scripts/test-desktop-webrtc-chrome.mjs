@@ -109,7 +109,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { freePort, scratch, endDaemonsOf, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, anchored } from './scratch.mjs';
+import { freePort, scratchDir, endDaemonsOf, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, anchored } from './scratch.mjs';
 import { writeFakeFfmpeg, factsLine, calibrationFrame } from './fixtures/stream/screen-fakes.mjs';
 import { writeFakeWgc, writeFakeCsc } from './fixtures/stream/window-fakes.mjs';
 import { writeFakeMic, winFacts, toneRatio, writeFakeDecoder, pcmPages, realFfmpeg } from './fixtures/stream/mic-fakes.mjs'; // lane stream-mic-road ⑰: the machine's microphone, a fake sink
@@ -117,6 +117,7 @@ import { writeFakeEncoder, hasOpusFfmpeg } from './fixtures/stream/sound-fakes.m
 import { markTimedOut, never } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-vault's slice (主开发 r11295): THE ONE SCRUB of this suite's browser starts
+import { startChrome } from './cdp-page-target.mjs';   // 主开发 r12031: the sound ground's red — a second, short Chrome through the door's launcher
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279, lane bl-vault's slice (主开发 r11295): the starts' own temp folder
 // B-1279, lane bl-vault's slice (主开发 r11295): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every browser start is handed this suite's own folder (0700, removed with it)
@@ -138,16 +139,16 @@ const LOCK_SINCE = Date.UTC(2026, 9, 26, 13, 5);
 for (const f of [BUNDLE, NOVNC, FIXTURE]) if (!fs.existsSync(f)) { ok(false, `${path.relative(REPO, f)} exists (npm run build first)`); process.exit(1); }
 
 // ── the scratch device: Windows-shaped, THE resident script = a fixture powershell.exe ───────────────────────────────
-const root = scratch('webrtc-chrome');
-fs.mkdirSync(root, { recursive: true });
+const root = scratchDir('webrtc-chrome');   // B-a2fc slice C (主开发 r11858 (2)): minted AND stamped with this run's record (a root with no record is never read by the gate's reaper)
 const realHome = process.env.HOME;
 const rootOf = (h) => path.join(h, 'agentd-root');
-let chrome = null, srv = null, vnc = null, dm = null;
+let chrome = null, srv = null, vnc = null, dm = null, chromeG = null;   // chromeG: the sound ground's red (主开发 r12031), its own handle
 const home = path.join(root, 'win');
 const cleanup = () => {
   try { dm && dm.stop(); } catch { /* gone */ }
   try { endDaemonsOf(rootOf(home)); } catch { /* gone */ } // every daemon of this root (the pid file alone missed the device process — it outlived the suite)
   try { chrome && process.kill(-chrome.pid, 'SIGKILL'); } catch { try { chrome && chrome.kill('SIGKILL'); } catch { /* gone */ } }
+  try { if (chromeG && chromeG.exitCode == null && chromeG.signalCode == null) chromeG.kill('SIGKILL'); } catch { /* gone */ }
   try { srv && srv.close(); } catch { /* gone */ }
   try { vnc && vnc.server.close(); } catch { /* gone */ }
   try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* best effort */ }
@@ -345,6 +346,7 @@ app.get('/prepin', (q, s) => s.type('text/html').send(HTML.replace('/page.js', '
 app.get('/page-presilent.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(path.join(root, 'page-presilent.js'))));
 app.get('/presilent', (q, s) => s.type('text/html').send(HTML.replace('/page.js', '/page-presilent.js')));
 app.get('/micleak', (q, s) => s.type('text/html').send(HTML.replace('/page.js', '/page-micleak.js')));
+app.get('/sound-ground', (q, s) => s.type('text/html').send('<!doctype html><meta charset="utf-8"><title>the sound ground</title>'));   // 主开发 r12031: the ground's red reads here, no product code
 app.get('/page-soundrestore.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(path.join(root, 'page-soundrestore.js')))); // ⑳'s RED control
 app.get('/soundrestore', (q, s) => s.type('text/html').send(HTML.replace('/page.js', '/page-soundrestore.js')));
 app.get('/page-prelock.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(path.join(root, 'page-prelock.js')))); // ㉑'s RED control
@@ -364,6 +366,17 @@ const MIC_WAV = path.join(root, 'mic-tone.wav');
 { const n = 48000 * 3, d = Buffer.alloc(n * 2); for (let i = 0; i < n; i++) d.writeInt16LE(Math.round(3277 * Math.sin(2 * Math.PI * 1000 * i / 48000)), i * 2); const h = Buffer.alloc(44); h.write('RIFF', 0); h.writeUInt32LE(36 + d.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(48000, 24); h.writeUInt32LE(96000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40); fs.writeFileSync(MIC_WAV, Buffer.concat([h, d])); }
 chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars', '--font-render-hinting=none', `--user-data-dir=${path.join(root, 'chrome-profile')}`, '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${MIC_WAV}`, 'about:blank'], { stdio: 'ignore', env: cenv, detached: true }); // ⑰: Chrome's fake microphone = a 1 kHz tone WAV. NEVER --use-fake-ui-for-media-stream: a page holding the microphone permission makes Chrome gather on every adapter, and a new stream to werift's ICE-lite agent then never connects on a multi-homed box (measured on base c1aba74c) — ⑰ grants it only once its stream plays, and resets it
 const WebSocket = require(path.join(REPO, 'node_modules/ws'));
+// 主开发 r12030 / r12031: THE SOUND GROUND — read in the BROWSER, upstream of the product's road (the hub, the agent, the helper): every
+// audio media-source on the page's senders (getStats: its energy and its samples since the press). The tone there: Chrome's fake
+// microphone carried sound into the page — the ground formed, and every sound leg judges the product. Samples with nought energy, or
+// none: the ground did NOT form — ⑰'s legs from the press on and ⑳'s say so with what they read and judge nothing of the product.
+// No source on any sender: the track never reached one — the product's own legs judge that (a product break never hides as a ground)
+const MIC_SOURCES = `(async () => { const out = []; for (const pc of (window.__pcs || [])) { let r = null; try { r = await pc.getStats(); } catch { continue; } r.forEach((x) => { if (x.type === 'media-source' && x.kind === 'audio') out.push({ energy: Number(x.totalAudioEnergy) || 0, secs: Number(x.totalSamplesDuration) || 0, level: Number(x.audioLevel) || 0 }); }); } return out; })()`;
+const groundOf = (srcs) => { const l = Array.isArray(srcs) ? srcs : [], energy = l.reduce((a, x) => a + x.energy, 0), secs = l.reduce((a, x) => a + x.secs, 0);
+  return { sources: l.length, secs, energy, formed: l.length > 0 && secs >= 1 && energy > 1e-4, said: `${l.length} audio source(s) on the page's senders: ${secs.toFixed(1)} s of samples, energy ${energy.toExponential(2)}` }; };
+/** the ground read until it forms, or at the bound (`q.ev` a page's evaluate) */
+const soundGround = async (q, ms = 6000) => { const t0 = Date.now(); let last = []; while (Date.now() - t0 < ms) { last = (await q.ev(MIC_SOURCES).catch(() => [])) || []; if (groundOf(last).formed) break; await sleep(250); } return groundOf(last); };
+let SOUND_GROUND = null;   // ⑰'s reading; ⑳ reads it again
 for (let i = 0; i < 120; i++) { try { await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json(); break; } catch { await sleep(250); } }
 // ⑯ (lane stream-hdr-passthrough): a mocked HDR viewer — headless Chrome has no HDR screen; `screen` = (dynamic-range: high), switchable
 // later (window.__hdrScreen(v) fires the media query's change, as moving the window to another screen does); `decoder` = the
@@ -1449,7 +1462,28 @@ console.log('⑮ a phone: the summary\'s tap, the pill under a finger');
   await p.close();
 }
 console.log('⑰ THE MICROPHONE (lane stream-mic-road): 「麦克风」 — Chrome\'s fake microphone over the m-line to the machine\'s virtual microphone');
-{
+mic: {
+  // THE GROUND's RED (主开发 r12031): a second, short Chrome whose tone file is EMPTY (the tone file's copy, every sample nought); one
+  // press on a sender of its own (a local pair on the ground's page) must read «did not form»
+  {
+    const MIC_EMPTY = path.join(root, 'mic-empty.wav'), tone = fs.readFileSync(MIC_WAV);
+    fs.writeFileSync(MIC_EMPTY, Buffer.concat([tone.subarray(0, 44), Buffer.alloc(tone.length - 44)]));
+    const GP = await freePort();
+    const { child: cg } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${GP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${path.join(root, 'chrome-ground-profile')}`, '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${MIC_EMPTY}`, 'about:blank'], { wait: 'browser', env: cenv });
+    chromeG = cg;
+    const tg = await (await fetch(`http://127.0.0.1:${GP}/json/new?http://127.0.0.1:${PORT}/sound-ground`, { method: 'PUT' })).json();
+    const gws = new WebSocket(tg.webSocketDebuggerUrl); await new Promise((r) => gws.on('open', r));
+    let gseq = 0; const gpend = new Map(); gws.on('message', (d) => { const m = JSON.parse(d); if (m.id && gpend.has(m.id)) { gpend.get(m.id)(m); gpend.delete(m.id); } });
+    const gcdp = (method, params = {}) => new Promise((r) => { const id = ++gseq; gpend.set(id, r); gws.send(JSON.stringify({ id, method, params })); });
+    const gq = { ev: async (expr) => { const r = await gcdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error('page threw: ' + JSON.stringify(r.result.exceptionDetails).slice(0, 400)); return r.result?.result?.value; } };
+    await gcdp('Runtime.enable'); await gcdp('Browser.grantPermissions', { origin: `http://127.0.0.1:${PORT}`, permissions: ['audioCapture'] });
+    const pressed = await gq.ev(`(async () => { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); const a = new RTCPeerConnection(), b = new RTCPeerConnection(); window.__pcs = [a, b]; a.onicecandidate = (e) => { if (e.candidate) b.addIceCandidate(e.candidate); }; b.onicecandidate = (e) => { if (e.candidate) a.addIceCandidate(e.candidate); }; for (const t of s.getAudioTracks()) a.addTrack(t, s); await a.setLocalDescription(); await b.setRemoteDescription(a.localDescription); await b.setLocalDescription(); await a.setRemoteDescription(b.localDescription); return s.getAudioTracks().map((t) => t.readyState); })()`).catch((e) => String(e).slice(0, 200));
+    const rg = await soundGround(gq);
+    ok(Array.isArray(pressed) && pressed.length === 1 && pressed[0] === 'live' && rg.sources >= 1 && rg.secs >= 1 && !rg.formed, `⑰ RED CONTROL of the sound ground: a second Chrome whose tone file is EMPTY, one press on a sender of its own — «the sound ground did not form» (${rg.said})`, { pressed, rg });
+    await gcdp('Browser.close').catch(() => {}); gws.close();
+    if (!(await new Promise((r) => { if (cg.exitCode != null || cg.signalCode != null) return r(true); const t = setTimeout(() => r(false), 5000); cg.once('exit', () => { clearTimeout(t); r(true); }); }))) { try { cg.kill('SIGKILL'); } catch { /* gone */ } }
+    chromeG = null;
+  }
   const MIC_BTN = `${WIN} .desktop-strip-mic`, ROAD = `${WIN} .desktop-strip-mic-road`;
   const nodeUntil = async (f, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await f()) return true; await sleep(60); } return false; };
   const micForce = () => fetch(`http://127.0.0.1:${PORT}/api/desktop/machine-desktop/mic?host=win-a&force=1`).then((r) => r.json());
@@ -1459,7 +1493,7 @@ console.log('⑰ THE MICROPHONE (lane stream-mic-road): 「麦克风」 — Chro
   const grant = (p) => p.cdp('Browser.grantPermissions', { origin: `http://127.0.0.1:${PORT}`, permissions: ['audioCapture'] }); // the person's answer to Chrome's own prompt — once the stream plays (see the launch line)
   const ungrant = (p) => p.cdp('Browser.resetPermissions', {});
   const press = async (p) => { const at = await p.ev(`(() => { const b = document.querySelector('${MIC_BTN}').getBoundingClientRect(); return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)]; })()`); await p.click(at[0], at[1]); };
-  const p = await page(1280, 800, DESK);
+  const p = await page(1280, 800, DESK, { pcs: true });   // pcs: the page's senders kept — the sound ground reads them (主开发 r12031)
   await p.ev(`window.__open(${JSON.stringify(M)})`);
   ok(verdictOf(await playing(p)), '⑰ the stream plays');
   const shown = await p.until(`(() => { const b = document.querySelector('${MIC_BTN}'); return !!b && !b.hidden; })()`, 8000);
@@ -1474,6 +1508,15 @@ console.log('⑰ THE MICROPHONE (lane stream-mic-road): 「麦克风」 — Chro
   const live = await p.until(`(() => { const b = document.querySelector('${MIC_BTN}'); return b.getAttribute('aria-pressed') === 'true' && !b.querySelector('.desktop-strip-mic-dot').hidden; })()`, 8000);
   const s1 = await micState(p);
   ok(gateOf(live) && s1.gum === 1 && s1.tracks.length === 1 && s1.tracks[0] === 'live', '⑰ a press asks the browser ONCE (its own prompt — granted) ⇒ live on the PLAYING stream (no renegotiation): aria-pressed and the RED DOT', s1);
+  SOUND_GROUND = await soundGround(p);   // 主开发 r12031: THE SOUND GROUND, read before any leg judges the product's sound
+  if (SOUND_GROUND.sources === 0) console.log(`  · ⑰ the sound ground: NO audio source on the page's senders (${SOUND_GROUND.said}) — the track never reached a sender: the product's own legs below judge it`);
+  else ok(SOUND_GROUND.formed, `⑰ THE SOUND GROUND: Chrome's fake microphone carried its tone into the page's sender — ${SOUND_GROUND.said}`, SOUND_GROUND);
+  if (SOUND_GROUND.sources > 0 && !SOUND_GROUND.formed) {
+    console.log(`  · ⑰ the sound ground did not form (${SOUND_GROUND.said}): the microphone's legs from the press on, and ⑳'s, judge NOTHING of the product`);
+    try { await press(p); await ungrant(p); await p.close(); } catch { /* the page as it stands */ }
+    MIC.setFacts(winFacts()); await micForce();
+    break mic;
+  }
   ok(verdictOf(await playing(p)), '⑰ …and the picture plays on (the track joined the m-line by replaceTrack)');
   const dot = await p.ev(`(() => { const d = document.querySelector('${MIC_BTN} .desktop-strip-mic-dot'); const s = getComputedStyle(d); return { bg: s.backgroundColor, red: getComputedStyle(document.documentElement).getPropertyValue('--red').trim(), w: d.getBoundingClientRect().width }; })()`);
   ok(gateOf(/^rgb\((\d+), (\d+), (\d+)\)$/.test(dot.bg)) && Number(/^rgb\((\d+)/.exec(dot.bg)[1]) > 150 && Number(/, (\d+),/.exec(dot.bg)[1]) < 120 && dot.w >= 6, `⑰ the dot is red (the theme's --red ${dot.red || '(unset — its fallback)'}: ${dot.bg})`, dot);
@@ -1683,7 +1726,8 @@ console.log('⑲ NEVER SILENT before a picture (lane werift-lite-multihomed): IC
   fs.rmSync(DEAF_ICE, { force: true });
 }
 console.log('⑳ THE SOUND 「声音」 (lane speaker-passthrough-v1): the machine\'s sound beside its picture, in the same <video>');
-{
+snd: {
+  if (SOUND_GROUND && SOUND_GROUND.sources > 0 && !SOUND_GROUND.formed) { console.log(`  · ⑳ judged NOTHING of the product: the sound ground did not form (⑰'s reading: ${SOUND_GROUND.said})`); break snd; }   // 主开发 r12031
   console.log(SOUND_FAKE ? '    (the machine\'s encoder is the FAKE — no ffmpeg with libopus here: it sends the committed −20 dBFS tone)' : '    (the machine\'s encoder is this box\'s ffmpeg)');
   const STM = require(path.join(REPO, 'src/stream-model.js'));
   const SND_BTN = `${WIN} .desktop-strip-sound`, TAP = `${WIN} .desktop-strip-sound-tap`;

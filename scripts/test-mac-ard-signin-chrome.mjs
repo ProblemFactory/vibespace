@@ -32,7 +32,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { freePort, scratch, endRootedProcesses, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, chromeNames } from './scratch.mjs';
+import { freePort, scratchDir, endRootedProcesses, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, chromeNames } from './scratch.mjs';
 import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
 import { gitEnvFrom } from './git-env.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -61,8 +61,7 @@ const ZH = (await import(path.join(REPO, 'src/lib/i18n-zh.js'))).default;
 const Z = (k, vars = {}) => { const v = ZH[k]; if (!v) throw new Error(`no zh entry for ${JSON.stringify(k)}`); return v.replace(/\{(\w+)\}/g, (all, n) => (n in vars ? String(vars[n]) : all)); };
 
 // ── the scratch device ──────────────────────────────────────────────────────────────────────────────────────────
-const root = scratch('ardsi');
-fs.mkdirSync(root, { recursive: true });
+const root = scratchDir('ardsi');   // B-a2fc slice C (主开发 r11858 (2)): minted AND stamped with this run's record (a root with no record is never read by the gate's reaper)
 const realHome = process.env.HOME;
 const started = [];
 const rootOf = (h) => path.join(h, 'agentd-root');

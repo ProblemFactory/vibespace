@@ -48,7 +48,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { freePort, scratch, endDaemonsOf, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePort, scratchDir, endDaemonsOf, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { writeFakeFfmpeg, factsLine } from './fixtures/stream/screen-fakes.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-vault's slice (主开发 r11295): THE ONE SCRUB of this suite's browser starts
@@ -74,8 +74,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 for (const f of [BUNDLE, NOVNC, FIXTURE]) if (!fs.existsSync(f)) { ok(false, `${path.relative(REPO, f)} exists (npm run build first)`); process.exit(1); }
 
 // ── the scratch device: Windows-shaped, two displays (the facts), THE resident script = a fixture powershell.exe ─────────
-const root = scratch('display-modes');
-fs.mkdirSync(root, { recursive: true });
+const root = scratchDir('display-modes');   // B-a2fc slice C (主开发 r11858 (2)): minted AND stamped with this run's record (a root with no record is never read by the gate's reaper)
 const realHome = process.env.HOME;
 const rootOf = (h) => path.join(h, 'agentd-root');
 let chrome = null, srv = null, vnc = null, dm = null;
