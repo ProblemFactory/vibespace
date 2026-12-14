@@ -1,0 +1,15 @@
+{
+ "why": "主开发 r11990 / r11999 (1), lane bl-ci, 2026-12-14: what stands RED at the picked tip in scripts/test-undeclared-names.mjs — a product file's name read (or written) with no declaration in an enclosing scope and on no named globals list — file → name → its reads, each row with its «said» line. It only falls: a NEW name, or a name read more often, is red; a row above its file is red (lower it in the commit that cures it).",
+ "rows": {
+  "src/lib/browser-peer-links.js": { "document": 2 },
+  "src/lib/new-session-form.js": { "app": 2 },
+  "src/lib/sidebar-workbench.js": { "p0": 2 },
+  "src/lib/task-log.js": { "rowGone": 1, "tookRow": 1 }
+ },
+ "said": {
+  "src/lib/browser-peer-links.js": "a page module NO bundle loads (its mount is never called: src/lib/browser-trace-view.js draws its own «Linked VibeSpaces»), so the walk reads it as the hub's and its document as declared nowhere — dead code, or a mount that was lost",
+  "src/lib/new-session-form.js": "reads the page's global window.app by its bare name (src/client.js installs it): it runs, but only through an install in another file, which the walk does not see — the cure reads window.app as the other page modules do",
+  "src/lib/sidebar-workbench.js": "a REAL miss: the project colour reads p0.host and p0.hostName, and no p0 is declared — the line after the folder sets' follow (recentFolderOf(cwd, list[0])) throws a ReferenceError when it runs",
+  "src/lib/task-log.js": "a REAL miss: the unclaim chip (wireChips) calls rowGone and tookRow, which are declared inside renderBacklog, a sibling function — its click throws a ReferenceError"
+ }
+}
