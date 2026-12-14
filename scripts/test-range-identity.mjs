@@ -2303,6 +2303,72 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
   } finally { CXq.transcriptConvertAsync = realQ; resetQ(CXq); CXq._passesForTest(null, null); KSq._setWriterForTest(null); KSq._setCeilingForTest(null); KSq.reachBy(null); KSq._setDirForTest(KDQ); }
 }
 
+console.log('§29 E8 (b0) (主开发 r12233): THE TWO CLASSES A SMALLER FIRST LOAD NEEDS — E «a compaction» (its boundary and its summary record) and F «a person\'s message the agent took while it worked» (its queued record below the records written while it waited): the whole forms each; E1\'s slab is RED on each (the red control); the range op equals the whole on each witness and on every range at three bounds');
+{
+  // E: turns, then the CLI's compaction as it writes it — the boundary (a system record, parentUuid null, its logical parent the last
+  // record) and the summary (a user record the CLI marks isCompactSummary, its words the summary) — then more turns
+  function convE() {
+    const c = maker();
+    for (let i = 0; i < 5; i++) { c.person(`an ask before the compaction ${i}`, i === 0 ? 'p1' : undefined); c.said(`msg_e4e00000${i}0`, text(`an answer before it ${i} ${'·'.repeat(30)}`)); c.said(`msg_e4e00000${i}0`, call(`toolu_e4e00000${i}0`, `echo ${i}`)); c.result(`toolu_e4e00000${i}0`, `${i}`); }
+    const last = c.recs[c.recs.length - 1].uuid;
+    c.raw({ parentUuid: null, logicalParentUuid: last, isSidechain: false, type: 'system', subtype: 'compact_boundary', content: 'Conversation compacted', isMeta: false, timestamp: iso(900), uuid: U(900), level: 'info', compactMetadata: { trigger: 'manual', preTokens: 120345 }, sessionId: SID }, 'boundary');
+    c.raw({ parentUuid: U(900), isSidechain: false, type: 'user', message: { role: 'user', content: 'This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.' }, isVisibleInTranscriptOnly: true, isCompactSummary: true, uuid: U(901), timestamp: iso(901), sessionId: SID }, 'summary');
+    for (let i = 0; i < 5; i++) { c.person(`an ask after the compaction ${i}`, i === 0 ? 'p2' : undefined); c.said(`msg_e4e00001${i}0`, text(`an answer after it ${i} ${'·'.repeat(30)}`)); }
+    c.said('msg_e4e0000099', text('Done.'), 'end');
+    return c;
+  }
+  // F: a long turn; the person's message sent while it ran waits (no record of it yet); the CLI takes it INTO the running turn and writes
+  // it then — its queued record BELOW the records the turn wrote while it waited (more than 12 cards: past the converter's look) —, the
+  // turn answers it and ends; the next turn
+  function convF() {
+    const c = maker();
+    c.person('start the long job', 'p1');
+    c.said('msg_e4f1000001', text('Starting.'), 'r1'); c.said('msg_e4f1000001', call('toolu_e4f1000001', 'make all'));
+    c.result('toolu_e4f1000001', 'step 0 done');
+    for (let i = 1; i <= 8; i++) { c.said(`msg_e4f10000${String(i).padStart(2, '0')}`, text(`step ${i} of the job`)); c.said(`msg_e4f10000${String(i).padStart(2, '0')}`, call(`toolu_e4f10000${String(i).padStart(2, '0')}`, `make part${i}`)); c.result(`toolu_e4f10000${String(i).padStart(2, '0')}`, `part ${i} done`); }
+    c.queued([text('also check the logs when you are done')], null, 'taken');   // the person's message, written where the CLI took it
+    c.said('msg_e4f1000020', text('Checking the logs too.'), 'answer');
+    c.said('msg_e4f1000021', text('All done, the logs are clean.'));
+    c.person('thank you, next', 'p2'); c.said('msg_e4f1000030', text('Next.'), 'end');
+    return c;
+  }
+  const E = written('e-compaction', convE()), F = written('f-queued-taken', convF());
+  for (const S of [E, F]) S.W = wholeOf(S.L);
+  const sum = bornAt(E.W, E.mark.summary), bnd = bornAt(E.W, E.mark.boundary);
+  ok(sum.length === 1 && sum[0].role === 'user' && bnd.length === 0 && E.W.cards.some((m) => m.role === 'user' && /an ask after the compaction 0/.test(J(m.content))),
+    `E: the whole draws the compaction's summary as one card (${sum.map((m) => m.role).join()}) and the boundary as none (${bnd.length}), the turns after it drawn`, { sum: sum.map(view), bnd: bnd.map(view) });
+  const tk = bornAt(F.W, F.mark.taken), before = F.W.cards.filter((m) => { const k = F.W.born.get(m.id); return Number.isInteger(k) && k > F.mark.p1 && k < F.mark.taken; });
+  ok(tk.length === 1 && tk[0].role === 'user' && /also check the logs/.test(J(tk[0].content)) && before.length > 12 && F.W.cards.indexOf(tk[0]) > F.W.cards.indexOf(before[before.length - 1]),
+    `F: the whole draws the person's taken message once (${tk.length}), BELOW the ${before.length} cards the turn wrote while it waited (past the converter's 12-card look)`, tk.map(view));
+  const W8 = [
+    { cls: 'a compaction (a range from its boundary)', S: E, from: E.mark.boundary, to: E.L.length },
+    { cls: 'a compaction (a range across it)', S: E, from: E.mark.boundary - 4, to: E.mark.summary + 4 },
+    { cls: 'a message taken while the turn ran (a range from it)', S: F, from: F.mark.taken, to: F.L.length },
+    { cls: 'a message taken while the turn ran (a range across its wait)', S: F, from: F.mark.r1, to: F.mark.answer + 1 },
+  ];
+  for (const R of READERS) {
+    for (const w of W8) {
+      const got = R.read(w.S.L, w.from, w.to), diffs = compare(wholeIn(w.S.W, got.from, got.to), got.messages);
+      if (R.equal) ok(diffs.length === 0, `${R.name} — ${w.cls} (${w.S.name} lines ${got.from}–${got.to}): every card equals the whole's`, diffs.slice(0, 6));
+    }
+    if (!R.equal) {   // THE RED CONTROL: E1's slab differs from the whole on at least one witness of each class (its kinds said)
+      const per = (S) => W8.filter((w) => w.S === S).map((w) => { const got = R.read(w.S.L, w.from, w.to); return compare(wholeIn(w.S.W, got.from, got.to), got.messages); });
+      const eD = per(E), fD = per(F);
+      ok(eD.some((d) => d.length > 0) && fD.some((d) => d.length > 0), `${R.name} is RED on each class (E: ${J(eD.map(kindsOf))}; F: ${J(fD.map(kindsOf))})`, { e: eD.map((d) => d.slice(0, 3)), f: fD.map((d) => d.slice(0, 3)) });
+    }
+    const tally = [];
+    for (const St of [E, F]) {
+      const starts = runStarts(St.L), size = fs.statSync(St.fp).size;
+      for (const div of [9, 5, 3]) {
+        const all = [];
+        for (const [a, b] of rangesAt(St.L, starts, Math.ceil(size / div))) { const got = R.read(St.L, a, b); all.push(...compare(wholeIn(St.W, got.from, got.to), got.messages)); }
+        tally.push({ at: `${St.name} /${div}`, diffs: all.length, kinds: kindsOf(all), first: all[0] || null });
+      }
+    }
+    if (R.equal) ok(tally.every((t) => t.diffs === 0), `${R.name}: every range of E and F at every bound equals the whole`, tally.filter((t) => t.diffs));
+  }
+}
+
 const skipTail = skipped.length ? `, ${skipped.length} skipped: ${skipped.join('; ')}` : '';   // R3: the closing line names every leg not formed
 console.log(fail ? `✗ ${fail} failed, ${pass} passed${skipTail}` : `ALL PASS (${pass}${skipTail})`);
 process.exit(fail ? 1 : 0);
