@@ -31,32 +31,40 @@ const NAME_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
  *  the answer sets or deletes (a sign-in's name never: dropped before; nor the hub's own root cookie, vs_ground of src/launch-ground.js,
  *  the launch page's ground), ONE more line removes the root-path copy of that name (empty,
  *  expired, Path=/, no Domain; Secure for a __Secure- / __Host- name, which a browser takes only so): a sign-out pressed after the
- *  update reaches the copy an older version let the service set at «/», and a new sign-in leaves ONE copy, under the mount */
+ *  update reaches the copy an older version let the service set at «/», and a new sign-in leaves ONE copy, under the mount.
+ *  r12041 (M): A MOUNTED SERVICE THAT WORKED AT THE RELEASE STILL WORKS — a name with the «__Host-» prefix (read without case) is one a
+ *  browser takes ONLY at Path=/ (with Secure, no Domain): under a mount it would be refused in silence. Its line passes as it came,
+ *  its Domain removed, and NO root removal is added for its name (one after the set would delete it): it rides at the root as at
+ *  the release, until the second origin */
 const attrName = (x) => String(x).split('=')[0].trim().toLowerCase();
 const rootGone = (n) => `${n}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${/^__(?:Secure|Host)-/.test(n) ? '; Secure' : ''}`;
+const hostOnly = (n) => /^__host-/i.test(String(n).trim());
+const cookieName = (l) => String(l).split(';')[0].split('=')[0].trim();
 function mountCookies(lines, name) {
   const base = `/svc/${name}`;
-  const kept = require('../signin-table.js').setCookiesWithoutSignIn(lines).map((l) => String(l).split(';').map((x) => x.trim()).filter((x, i) => i === 0 || attrName(x) !== 'domain').map((x, i) => {
+  const kept = require('../signin-table.js').setCookiesWithoutSignIn(lines).map((l) => String(l).split(';').map((x) => x.trim()).filter((x, i) => i === 0 || attrName(x) !== 'domain')).map((parts) => (hostOnly(cookieName(parts[0])) ? parts.join('; ') : parts.map((x, i) => {   // r12041 (M): a «__Host-» line keeps the Path it came with
     if (i === 0 || attrName(x) !== 'path') return x;
     const v = x.slice(x.indexOf('=') + 1).trim();
     if (v === base || v.startsWith(`${base}/`)) return `Path=${v}`;
     return v === '/' || !v.startsWith('/') ? `Path=${base}` : `Path=${base}${v}`;
-  }).join('; ')).map((l) => (l.split(';').slice(1).some((x) => attrName(x) === 'path') ? l : `${l}; Path=${base}`));
+  }).join('; '))).map((l) => (hostOnly(cookieName(l)) || l.split(';').slice(1).some((x) => attrName(x) === 'path') ? l : `${l}; Path=${base}`));
   const own = require('../launch-ground.js').COOKIE;
-  const names = [...new Set(kept.map((l) => l.split(';')[0].split('=')[0].trim()).filter((n) => n && n !== own))];
+  const names = [...new Set(kept.map(cookieName).filter((n) => n && n !== own && !hostOnly(n)))];
   return [...kept, ...names.map(rootGone)];
 }
 /** B-9d93 U2: a service's SOCKET answer reaches the browser with its head put through `fix` (the head read whole first, up to 64 KiB —
- *  a longer one is no answer: both ends close); every byte after the head passes as it came */
+ *  a longer one is no answer: both ends close); every byte after the head passes as it came. r12041: the head ends at its first blank
+ *  line as a browser reads one — a lone line feed is a line's end (CRLF CRLF, LF LF, CRLF LF, LF CRLF) */
 function headThrough(from, to, fix) {
   let buf = Buffer.alloc(0);
   const early = () => { try { to.end(); } catch { } };
   const onData = (d) => {
     buf = Buffer.concat([buf, d]);
-    const i = buf.indexOf('\r\n\r\n');
-    if (i < 0) { if (buf.length > 65536) { from.removeListener('data', onData); from.destroy(); to.destroy(); } return; }
+    const s = buf.toString('latin1'), m = /\r?\n\r?\n/.exec(s);
+    if (!m) { if (buf.length > 65536) { from.removeListener('data', onData); from.destroy(); to.destroy(); } return; }
+    const end = m.index + m[0].length;
     from.removeListener('data', onData); from.removeListener('end', early);
-    to.write(Buffer.concat([Buffer.from(fix(buf.subarray(0, i + 4).toString('latin1')), 'latin1'), buf.subarray(i + 4)]));
+    to.write(Buffer.concat([Buffer.from(fix(s.slice(0, end)), 'latin1'), buf.subarray(end)]));
     from.pipe(to);
   };
   from.on('data', onData); from.once('end', early);
