@@ -27,6 +27,11 @@
 // built at run time (globalThis[k]); a property (obj.oldName holds no identifier the walk resolves); a read before its let / const
 // (the temporal dead zone: the name IS declared in that scope); a rename that lands on another binding of the same name in an outer
 // scope; code inside a string (quoted or template text) handed to a page or a shell.
+// AND ONE OBJECT LITERAL HOLDING THE SAME KEY TWICE (主开发 r12144 (4) / r12149): the language keeps the LAST, and the earlier value is
+// lost without a word (a new field that took an existing counter's name lost the counter). The same walk reads every object literal
+// of every product file — page code too — for its plain keys (a getter and its setter, a spread, a computed key and __proto__ apart);
+// its own LEDGER (scripts/fixtures/duplicate-keys-debt.json: file → key → count, each row «said») only falls, founded on the seven
+// the train's tip held; a RED CONTROL plants a real file's first key again.
 import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (test-architecture §113)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -261,15 +266,51 @@ function findUndeclared(ast, lists) {
   visit(ast, null);
   return out;
 }
-/** one text → { misses: [{ name, line }], isModule } (a text acorn cannot read throws) */
+/** ONE LITERAL, ONE KEY TWICE (主开发 r12144 (4) / r12149): every object literal's plain keys — an identifier's name or a literal's
+ *  value; a getter and its setter, a spread, a computed key and __proto__ apart — → [{ key, at }], each key met AGAIN in its own
+ *  literal (the language keeps the last: the earlier value is lost without a word). The whole tree of the file is read (page code too). */
+function duplicateKeys(ast) {
+  const out = [], stack = [ast];
+  while (stack.length) {
+    const n = stack.pop();
+    if (!n || typeof n !== 'object') continue;
+    if (Array.isArray(n)) { for (const x of n) stack.push(x); continue; }
+    if (n.type === 'ObjectExpression') {
+      const seen = new Set();
+      for (const p of n.properties) {
+        if (p.type !== 'Property' || p.computed || p.kind !== 'init') continue;
+        const k = p.key.type === 'Identifier' ? p.key.name : p.key.type === 'Literal' ? String(p.key.value) : null;
+        if (k === null || k === '__proto__') continue;
+        if (seen.has(k)) out.push({ key: k, at: p.start }); else seen.add(k);
+      }
+    }
+    for (const k of Object.keys(n)) if (!SKIP.has(k)) { const v = n[k]; if (v && typeof v === 'object') stack.push(v); }
+  }
+  return out;
+}
+/** one text → { misses: [{ name, line }], dups: [{ key, line }], isModule } (a text acorn cannot read throws) */
 function judgeText(text, lists = null, rel = '', cls = { page: new Set(), hub: new Set() }) {
   const { ast, isModule } = parseOf(text, rel);
   const found = findUndeclared(ast, lists || globalsFor(rel, cls, isModule));
   let starts = null;
   const lineOf = (at) => { if (!starts) { starts = [0]; for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) starts.push(i + 1); } let lo = 0, hi = starts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= at) lo = mid; else hi = mid - 1; } return lo + 1; };
-  return { misses: found.map((m) => ({ name: m.name, line: lineOf(m.at) })), isModule };
+  return { misses: found.map((m) => ({ name: m.name, line: lineOf(m.at) })), dups: duplicateKeys(ast).map((d) => ({ key: d.key, line: lineOf(d.at) })), isModule };
 }
 const countsOf = (misses) => { const c = {}; for (const m of misses) c[m.name] = (c[m.name] || 0) + 1; return c; };
+const dupCountsOf = (dups) => { const c = {}; for (const d of dups) c[d.key] = (c[d.key] || 0) + 1; return c; };
+/** the duplicate keys' ledger → [findings] (empty = green): a file above its row (a NEW key twice, or one more), a row above its file */
+function dupFindings(dc, rows) {
+  const out = [];
+  for (const [f, dups] of Object.entries(dc)) {
+    const row = rows[f] || {}, c = dupCountsOf(dups);
+    for (const [k, v] of Object.entries(c)) if (v > (row[k] || 0)) out.push(`${f}: «${k}» held twice in one literal ${v} time(s), its row ${row[k] || 0} — the language keeps the last (at ${dups.filter((d) => d.key === k).map((d) => d.line).join(', ')})`);
+  }
+  for (const [f, row] of Object.entries(rows)) {
+    const c = dc[f] ? dupCountsOf(dc[f]) : {};
+    for (const [k, v] of Object.entries(row)) if ((c[k] || 0) < v) out.push(`${f}: its row's «${k}» ${v} above the file's ${c[k] || 0} — lower the row in the commit that cures it`);
+  }
+  return out;
+}
 
 /** the ledger's verdict → [findings] (empty = green) */
 function ledgerFindings(census, rows) {
@@ -288,11 +329,11 @@ function ledgerFindings(census, rows) {
 // ── THE CENSUS OF THE TREE ─────────────────────────────────────────────────────────────────────────────────────────────────
 {
   const cls = productFiles(REPO);
-  const census = {}, unread = [];
+  const census = {}, dupCensus = {}, unread = [];
   let total = 0, modules = 0;
   for (const f of cls.files) {
     const text = cls.text.get(f) ?? fs.readFileSync(path.join(REPO, f), 'utf8');
-    try { const j = judgeText(text, null, f, cls); if (j.isModule) modules++; if (j.misses.length) { census[f] = j; total += j.misses.length; } }
+    try { const j = judgeText(text, null, f, cls); if (j.isModule) modules++; if (j.misses.length) { census[f] = j; total += j.misses.length; } if (j.dups.length) dupCensus[f] = j.dups; }
     catch (e) { unread.push(`${f}: ${String(e && e.message).slice(0, 160)}`); }
   }
   const pageSide = cls.files.filter((f) => cls.page.has(f)).length, both = cls.files.filter((f) => cls.page.has(f) && cls.hub.has(f)).length;
@@ -312,6 +353,15 @@ function ledgerFindings(census, rows) {
     console.log(`  THE TREE'S LEDGER NOW: ${JSON.stringify(now)}`);
   }
   ok(Object.values(GLOBALS).every((l) => l.why.length > 20 && l.names.size > 0), `THE NAMED LISTS, each with its reason: ${Object.keys(GLOBALS).join(', ')}`);
+  // ONE LITERAL, ONE KEY TWICE (r12149): its own ledger, file → key → count, only falls; each row with its «said» line
+  const DUP = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts', 'fixtures', 'duplicate-keys-debt.json'), 'utf8'));
+  const nDup = Object.values(dupCensus).reduce((a, d) => a + d.length, 0);
+  console.log(`  ONE LITERAL, ONE KEY TWICE: ${nDup} key(s) met again in their literal, in ${Object.keys(dupCensus).length} files`);
+  const d0 = dupFindings(dupCensus, DUP.rows || {});
+  const dUnsaid = Object.keys(DUP.rows || {}).filter((f) => !(DUP.said || {})[f]), dSaidAlone = Object.keys(DUP.said || {}).filter((f) => !(DUP.rows || {})[f]);
+  ok(!dUnsaid.length && !dSaidAlone.length, `each duplicate-key row says what it is, and no «said» line stands without its row: ${Object.entries(DUP.said || {}).map(([f, w]) => `${f} — ${w}`).join('; ')}`, { dUnsaid, dSaidAlone });
+  ok(d0.length === 0, 'no object literal holds a key twice beyond the ledger (scripts/fixtures/duplicate-keys-debt.json), and no row above its file: the ledger only falls', d0);
+  if (d0.length) { const now = {}; for (const f of Object.keys(dupCensus).sort()) now[f] = Object.fromEntries(Object.entries(dupCountsOf(dupCensus[f])).sort()); console.log(`  THE TREE'S DUPLICATE-KEY LEDGER NOW: ${JSON.stringify(now)}`); }
 }
 
 // ── PLANTED (each built here, judged by the same walk) ─────────────────────────────────────────────────────────────────────
@@ -336,6 +386,26 @@ function ledgerFindings(census, rows) {
   };
   const bad = Object.entries(legs).filter(([, v]) => !v).map(([k]) => k);
   ok(bad.length === 0, `PLANTED: ${Object.keys(legs).join('; ')}`, bad);
+  // ONE LITERAL, ONE KEY TWICE (r12149), planted both ways
+  const dk = (src) => judgeText(src, NODE_FILE, 'x.js').dups.map((d) => `${d.key}:${d.line}`);
+  const dlegs = {
+    'a key twice in one literal is a finding, at its second key\'s line': same(dk('const o = {\n  a: 1,\n  b: 2,\n  a: 3,\n};\n'), ['a:4']),
+    'a quoted key and a bare key of one name are one key': same(dk('const o = { "x": 1, x: 2 };\n'), ['x:1']),
+    'a method and a plain key of one name are one key (the last wins)': same(dk('const o = { f() { return 1; }, f: 2 };\n'), ['f:1']),
+    'a getter and its setter, a spread, a computed key, and one key in two literals: no finding': same(dk('const o = { get v() { return 1; }, set v(x) { }, ...p, [k]: 1, [k]: 2 };\nconst q = { a: 1 }, r = { a: 2 };\n'), []),
+    'a literal inside page code (a function turned into text) is read too': same(dk('const inPage = () => ({ a: 1, a: 2 });\nconst js = `(${inPage})()`;\n'), ['a:1']),
+  };
+  const dbad = Object.entries(dlegs).filter(([, v]) => !v).map(([k]) => k);
+  ok(dbad.length === 0, `PLANTED (r12149): ${Object.keys(dlegs).join('; ')}`, dbad);
+  const td = { 'a.js': { k: 1 } };
+  const dreds = [
+    ['a NEW key twice', dupFindings({ 'a.js': [{ key: 'k', line: 2 }, { key: 'm', line: 3 }] }, td)],
+    ['the same key twice once more', dupFindings({ 'a.js': [{ key: 'k', line: 2 }, { key: 'k', line: 9 }] }, td)],
+    ['a file with no row', dupFindings({ 'a.js': [{ key: 'k', line: 2 }], 'n.js': [{ key: 'q', line: 1 }] }, td)],
+    ['a row above its cured file', dupFindings({}, td)],
+  ];
+  const dquiet = dreds.filter(([, f]) => f.length === 0).map(([w]) => w);
+  ok(dquiet.length === 0 && dupFindings({ 'a.js': [{ key: 'k', line: 2 }] }, td).length === 0, `PLANTED (r12149): the duplicate-key ledger reads red for ${dreds.map(([w]) => w).join(', ')}; green at its files' counts`, dquiet);
   const t0 = { 'a.js': { b: 1 } };
   const reds = [
     ['a NEW name', ledgerFindings({ 'a.js': { misses: [{ name: 'b', line: 2 }, { name: 'c', line: 3 }] } }, t0)],
@@ -370,5 +440,18 @@ function ledgerFindings(census, rows) {
   const before = judgeText(text, ['LANGUAGE', 'BOTH', 'NODE', 'CJS'], REL).misses, after = judgeText(mutant, ['LANGUAGE', 'BOTH', 'NODE', 'CJS'], REL).misses;
   ok(all.length >= 3 && before.length === 0 && after.length === 1 && after[0].name === name && after[0].line === lineOfKept,
     `RED CONTROL: ${REL}'s «${name}» renamed at ${all.length - 1} of its ${all.length} places — the walk reads the one read left behind RED, «${name}» at line ${lineOfKept}, and the file as it stands clean`, { name, places: all.length, before, after });
+}
+// ── THE DUPLICATE KEY'S RED CONTROL: a real file's literal with its first key planted again ──────────────────────────
+{
+  const REL = 'src/argv-words.js', text = fs.readFileSync(path.join(REPO, REL), 'utf8');
+  const { ast } = parseOf(text, REL);
+  let lit = null;
+  (function find(n) { if (lit || !n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(find); return; } if (n.type === 'ObjectExpression' && n.properties.length && n.properties.every((p) => p.type === 'Property' && !p.computed && p.kind === 'init' && p.key.type === 'Identifier')) { lit = n; return; } for (const k of Object.keys(n)) if (!SKIP.has(k)) find(n[k]); })(ast);
+  const key = lit ? lit.properties[0].key.name : null, close = lit ? lit.end - 1 : 0;
+  const mutant = lit ? text.slice(0, close) + `, ${key}: ${key}` + text.slice(close) : text;
+  const lineAt = text.slice(0, close).split('\n').length;
+  const before = judgeText(text, ['LANGUAGE', 'BOTH', 'NODE', 'CJS'], REL).dups, after = judgeText(mutant, ['LANGUAGE', 'BOTH', 'NODE', 'CJS'], REL).dups;
+  ok(!!lit && before.length === 0 && after.length === 1 && after[0].key === key && after[0].line === lineAt,
+    `RED CONTROL (r12149): ${REL}'s object literal with its first key «${key}» planted again — the walk reads exactly that key RED at line ${lineAt}, and the file as it stands clean`, { key, before, after });
 }
 report();
