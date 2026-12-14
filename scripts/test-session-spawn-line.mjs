@@ -37,6 +37,7 @@ import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
+import { readable } from './lib/built-command.mjs';   // B-3972 (ii-c): a remote start's line is the builder's form — read decoded
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const require = createRequire(import.meta.url);
 let pass = 0, fail = 0;
@@ -503,7 +504,7 @@ console.log('\n── B-460d\'s remainder (ssh half): an ssh-only machine starts
   const upAs = (nicePath, platform = 'linux') => ({ connectedDevice: () => ({ helloInfo: () => ({ nicePath, platform }) }) });
   const LOW = '/usr/bin/nice';
   const tLow = await driveS('terminal', { hosts: upAs(LOW) }), cLow = await driveS('chat', { hosts: upAs(LOW) }), kLow = await driveS('chat', { hosts: upAs(LOW), agentd: false });
-  const tLine = (x) => String((x.ans && x.ans.spawnArgs || []).slice(-1)[0] || '');
+  const tLine = (x) => readable((x.ans && x.ans.spawnArgs || []).slice(-1)[0] || '');   // its script + its decoded argument (B-3972 (ii-c))
   ok(gateOf(/dtach -A \/tmp\/vs-\S+ -r winch \/usr\/bin\/nice -n 5 sh -lc /.test(tLine(tLow))) && tLow.session._cpuNice?.by === 5
     && !!cLow.cfg && gateOf(cLow.cfg.spawn) && cLow.cfg.spawn.cmd === LOW && JSON.stringify(cLow.cfg.spawn.args.slice(0, 4)) === '["-n","5","sh","-lc"]' && cLow.session._cpuNice?.by === 5
     && gateOf(/ -- \/usr\/bin\/nice -n 5 claude\b/.test(tLine(kLow))) && kLow.session._cpuNice?.by === 5 && !tLow.sent.length && !cLow.sent.length && !kLow.sent.length,
@@ -524,7 +525,7 @@ console.log('\n── B-460d\'s remainder (ssh half): an ssh-only machine starts
   const C = await import(path.join(REPO, 'scripts/spawn-env-census.mjs'));
   const FILES = C.filesOf(REPO), rdp = (patch) => (f) => (f in patch ? patch[f] : (() => { try { return read(f); } catch { return ''; } })());
   const SSH = read('src/spawn/ssh.js'), OCS = read('src/opencode-serve.js');
-  const cutT = C.priorityJudge(rdp({ 'src/spawn/ssh.js': anchored(SSH, "-r winch ${priorityArgv(tPri.priority).map((x) => x + ' ').join('')}sh -lc", '-r winch sh -lc', 'the ssh terminal without the words') }), FILES);   // stale-pins: kept (the red control puts the release's line back)
+  const cutT = C.priorityJudge(rdp({ 'src/spawn/ssh.js': anchored(SSH, "-r winch ${priorityArgv(pri).map((x) => x + ' ').join('')}sh -lc", '-r winch sh -lc', 'the ssh terminal without the words') }), FILES);   // stale-pins: kept (the red control puts the release's line back)
   const cutK = C.priorityJudge(rdp({ 'src/spawn/ssh.js': anchored(SSH, '[...priorityArgv(cPri && cPri.priority), rcmd, ...rargs.map(shq)]', '[rcmd, ...rargs.map(shq)]', 'the keeper run without the words') }), FILES);   // stale-pins: kept (the red control puts the release's line back)
   const cutO = C.priorityJudge(rdp({ 'src/opencode-serve.js': anchored(OCS, 'child = spawnImpl(preArgv.length ? preArgv[0] : cmd, preArgv.length ? [...preArgv.slice(1), cmd, ...serveArgs] : serveArgs, {', 'child = spawnImpl(cmd, serveArgs, {', 'the serve without its prefix') }), FILES);
   ok(!C.priorityJudge(rdp({}), FILES).length && gateOf(cutT.some((r) => /PRIORITY ROAD src\/spawn\/ssh\.js/.test(r))) && gateOf(cutK.some((r) => /PRIORITY ROAD src\/spawn\/ssh\.js/.test(r))) && verdictOf(cutO.some((r) => /PRIORITY ROAD src\/opencode-serve\.js/.test(r))),
@@ -568,7 +569,7 @@ console.log('\n── B-460d follow: the ssh roads\' facts say what they are bel
     return { ans, cfg, session, sent, said };
   };
   const upAs = (nicePath) => ({ connectedDevice: () => ({ helloInfo: () => ({ nicePath, platform: 'linux' }) }) });
-  const LOW = '/usr/bin/nice', J = (x) => JSON.stringify(x), lineOf = (x) => String((x.ans && x.ans.spawnArgs || []).slice(-1)[0] || '');
+  const LOW = '/usr/bin/nice', J = (x) => JSON.stringify(x), lineOf = (x) => readable((x.ans && x.ans.spawnArgs || []).slice(-1)[0] || '');
   // (1) THE BASE OF THE STEP, per road — the check the RED below re-runs
   const basesOf = async (SLm = SL) => {
     const t = await driveF('terminal', { hosts: upAs(LOW), SLm }), k = await driveF('chat', { hosts: upAs(LOW), agentdFails: true, SLm }), d = await driveF('chat', { hosts: upAs(LOW), SLm });

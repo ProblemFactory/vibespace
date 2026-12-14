@@ -2378,9 +2378,15 @@ async function readoptOrphanKeeperSessions() {
   // the still-running remote agent it would adopt); a pass run while held anyway adopts nothing
   if (hosts.held && hosts.held()) return;
   const { execFile } = require('child_process');
-  const sshOut = (h, script) => new Promise((resolve) => {
-    execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script],
-      { env: hosts.sshEnv(), timeout: 15000, maxBuffer: 256 * 1024 }, (err, out) => resolve(err ? { out: null, code: err.killed ? null : err.code } : { out: String(out || ''), code: 0 }));   // r10918: the probe's own exit (3 / 4: the machine says its keeper is gone)
+  // B-3972 unit (ii-c) (主开发 r11806 (B), r11876 (4)): THE RESTORE RIDES THE ONE BUILDER — its probe and its line are FIXED scripts, the
+  // keeper's id from the record is ENCODED like every other piece (a hand-edited id, or one outside every alphabet of the hub's, is
+  // probed and RESTORED whole — never split by a login shell, never dropped in silence)
+  const RC = require('../remote-command');
+  const sshOut = (h, script, args) => new Promise((resolve) => {
+    try {
+      execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(script, args)],
+          { env: hosts.sshEnv(), timeout: 15000, maxBuffer: 256 * 1024 }, (err, out) => resolve(err ? { out: null, code: err.killed ? null : err.code } : { out: String(out || ''), code: 0 }));   // r10918: the probe's own exit (3 / 4: the machine says its keeper is gone)
+      } catch (e) { console.warn(`[boot] an orphan's probe could not be built (${(e && e.code) || e}) — left for a later boot`); resolve({ out: null, code: null }); }
   });
   let adopted = 0;
   for (const f of files) {
@@ -2399,11 +2405,11 @@ async function readoptOrphanKeeperSessions() {
     }
     if (dup) { closeRoad(orphanIdOf(f, meta)); continue; }   // r10918: it is live already
     // Liveness probe: keeper meta → childPid alive → baked VIBESPACE_API port
-    const probe = `K="$HOME/.vibespace/run/${meta.keeperSid}.json"; [ -e "$K" ] || exit 3; `
+    const probe = `${RC.decodeArg('k', 1)}; K="$HOME/.vibespace/run/$k.json"; [ -e "$K" ] || exit 3; `
       + `P=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$K" | head -1); `
       + `[ -n "$P" ] && kill -0 "$P" 2>/dev/null || exit 4; echo "PID=$P"; `
       + `tr '\\0' '\\n' < /proc/$P/environ 2>/dev/null | grep '^VIBESPACE_API=' | head -1`;
-    const said = await sshOut(h, probe), out = said.out;
+    const said = await sshOut(h, probe, [meta.keeperSid]), out = said.out;
     if (!out || !out.includes('PID=')) { if (said.code === 3 || said.code === 4) closeRoad(orphanIdOf(f, meta)); continue; } // host down or claude gone — leave the orphan for a later boot; r10918: only the machine's own «gone» (3, 4) closes its road
     const rport = Number((/VIBESPACE_API=http:\/\/127\.0\.0\.1:(\d+)/.exec(out) || [])[1]) || null;
 
@@ -2414,9 +2420,13 @@ async function readoptOrphanKeeperSessions() {
     const socketPath = path.join(SOCKETS_DIR, sockName);
     const bufFile = path.join(BUFFERS_DIR, id + '.buf');
     const metaFileW = path.join(BUFFERS_DIR, id + '.json');
-    const inner = `export PATH="$HOME/.vibespace/bin:$HOME/.local/bin:$PATH"; [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; `
-      + `exec node "$HOME/.vibespace/bin/vibespace-remote-keeper" run ${meta.keeperSid} __VS_OFFSET__ --caps mayrun`;   // B-0bd4 U2 (r7574 (1)): the hub's wrappers read the may-live sentinel
-    const sshArgs = [...hosts.sshArgs(h, rport ? { reverse: `${rport}:127.0.0.1:${require('./agent-listener.js').tunnelPort(PORT, id)}` } : {}), '-T', '--', inner]; // lane lg-remote-hardening (D8b): the agent door
+    // the keeper's id and the offset placeholder each ride as one argument — «__VS_OFFSET__» is letters and underscores, which the encoding
+    // keeps as they are, so the wrappers' text replace still finds it in the argv (B-0bd4 U2 (r7574 (1)): the wrappers read the may-live sentinel)
+    const restoreScript = `export PATH="$HOME/.vibespace/bin:$HOME/.local/bin:$PATH"; [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; `
+      + `${RC.decodeArg('k', 1)}; ${RC.decodeArg('o', 2)}; exec node "$HOME/.vibespace/bin/vibespace-remote-keeper" run "$k" "$o" --caps mayrun`;
+    let sshArgs;
+    try { sshArgs = [...hosts.sshArgs(h, rport ? { reverse: `${rport}:127.0.0.1:${require('./agent-listener.js').tunnelPort(PORT, id)}` } : {}), '-T', '--', RC.remoteCommand(restoreScript, [meta.keeperSid, '__VS_OFFSET__'])]; } // lane lg-remote-hardening (D8b): the agent door
+    catch (e) { console.warn(`[boot] orphan ${f}: its line could not be built (${(e && e.code) || e}) — left for a later boot`); continue; }
     let ptyProc;
     try {
       // THE TRANSPORT'S ENV IS BUILT (lane spawn-env-debts, 2026-10-20): agentEnv() as ws-create's r6Env (the server's,

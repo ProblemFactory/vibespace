@@ -18,6 +18,43 @@ const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1:
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder (its ssh half): the ONE start verdict, fed by the machine's own answer
 const { priorityArgv, withPriority } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants
 
+// B-3972 unit (ii-c) (主开发 r11806 (B), r11876): THE THREE STARTS RIDE THE ONE BUILDER (src/remote-command.js). The terminal's line and
+// the chat keeper road's line are each a FIXED script run by sh, holding only the hub's own session id and its own priority prefix (from
+// the hub's list) — NOTHING a person typed; the inner (the folder, the name, the arguments, the first prompt, the stored ids, the
+// prelude) rides as ONE encoded argument, decoded by that machine's sh, so no login shell (fish, csh) reads a byte of it. The bound is
+// read on the BUILT command, as it leaves: a start past it is refused BY NAME — the start's own failure card, naming the ONE largest
+// piece a person typed — and nothing is sent first (the line is composed with the pieces a landed ship makes BEFORE anything ships),
+// so a refused start leaves nothing on either machine.
+const RC = require('../remote-command');
+const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
+const TERMINAL_SCRIPT = (id, pri) => `${RC.decodeArg('i', 1)}; exec dtach -A /tmp/vs-${id} -r winch ${priorityArgv(pri).map((x) => x + ' ').join('')}sh -lc "$i"`;
+const KEEPER_SCRIPT = `${RC.decodeArg('i', 1)}; exec sh -c "$i"`;   // non-login, as sshd's own run of the login shell is today
+const START_TOO_LONG = i18nKey('This conversation was not started on {machine}: {piece} has {chars} characters, and about {fit} fit in one start to that machine. Nothing was started.');
+const START_TOO_LONG_WHOLE = i18nKey('This conversation was not started on {machine}: the start is too long to send to that machine in one go. Nothing was started.');
+const TYPED_PIECES = [['extraArgs', i18nKey('the extra arguments')], ['initialPrompt', i18nKey('the first prompt')], ['cwd', i18nKey('the folder')], ['sessionName', i18nKey('the conversation’s name')]];
+/** THE START's OWN FAILURE CARD for a built command past the bound (C3; r11879 W1): it speaks in what the person TYPED. The ONE piece
+ *  whose removal ALONE would bring the start under the bound (the largest such) is named, with how many characters it HAS as typed and
+ *  ABOUT HOW MANY FIT (rounded down: the room the built command leaves once that piece is out, at the piece's own cost a character —
+ *  every copy of it in the inner, encoded). Where no single piece is the cause (several long ones, or a long piece no person typed) it
+ *  names none. Its words in the person's language (the card reads `i18n`; `words` = the params that are keys themselves). */
+function tooLongCard({ data, cwd, h, inner, bytes }) {
+  const esc = (t) => String(t).split("'").join("'\\''");   // a piece as shq writes it inside the inner
+  const textsOf = (k) => (k === 'cwd' ? [String(cwd || '')] : k === 'extraArgs' ? (Array.isArray(data.extraArgs) ? data.extraArgs.map(String) : String(data.extraArgs || '').trim().split(/\s+/)) : [String(data[k] || '')]).filter(Boolean);
+  const copiesIn = (t) => { const e = esc(t), s = String(inner || ''); let n = 0; for (let i = s.indexOf(e); i >= 0; i = s.indexOf(e, i + e.length)) n++; return n; };
+  const over = Number(bytes) - RC.MAX_COMMAND;
+  const sized = TYPED_PIECES.map(([k, words]) => {
+    const ts = textsOf(k);
+    return { words, chars: ts.reduce((a, t) => a + [...t].length, 0), cost: ts.reduce((a, t) => a + copiesIn(t) * RC.encodeArg(esc(t)).length, 0) };
+  }).filter((x) => x.chars > 0 && x.cost > 0);
+  const fitting = sized.filter((x) => x.cost >= over).sort((a, b) => b.cost - a.cost);
+  const best = fitting[0] || null;
+  const card = (key, params, words) => ({ type: 'error', reqId: data.reqId, code: 'start_too_long', message: key.replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined ? params[k] : m)), i18n: { key, params, ...(words ? { words } : {}) } });
+  const machine = String((h && h.name) || '');
+  if (!best) return card(START_TOO_LONG_WHOLE, { machine });
+  const fit = Math.max(0, Math.floor((RC.MAX_COMMAND - (Number(bytes) - best.cost)) / (best.cost / best.chars)));
+  return card(START_TOO_LONG, { machine, piece: best.words, chars: String(best.chars), fit: String(fit) }, ['piece']);
+}
+
 function sshLadder(c) {
   const { ctx, execFileAsync, ws, data, id, backend, sessionMode, session, cwd, spawnAccount, integrationOn,
     spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, h, shq, rcmd, rargs } = c;
@@ -34,7 +71,7 @@ function sshLadder(c) {
           // write the two tools into ~/.vibespace/bin on the remote + prepend
           // PATH. Returns pieces spliced into the ssh inner command. Node's
           // base64 is unwrapped (no newlines) so the blob is a single safe word.
-          const remoteAgentSetup = async () => {
+          const remoteAgentSetup = async ({ dry = false } = {}) => {   // B-3972 (ii-c) dry: the text a LANDED ship makes, nothing sent, no state touched
             // Base PATH/nvm exports — the terminal branch relies on the prelude
             // alone to find node/claude on the host (chat branches re-export
             // inside their inner command), so this part is UNCONDITIONAL even
@@ -45,7 +82,9 @@ function sshLadder(c) {
             let prelude = integrationOn ? buildRemoteShellPrelude({ toolsOnPath: true, withNodeFinder: true }) : REMOTE_PRELUDE;
             // B-1bdf unit 2a's follow (主开发 r9243 (4)): Integration OFF ⇒ no hook and no sign-in reach this conversation — «Not on there»
             if (!integrationOn) session._noticeThere = { on: false, why: require('../server/sign-in-notice.js').INTEGRATION_OFF_WHY };
-            let tokenAssign = '';
+            let tokenAssign = '', tokShipped = null;
+            // the token assignment: ONE text, for the landed ship and for the dry composition (ii-c) — the register runs in its own bounded call (B-1bdf 2a)
+            const tokenAssignOf = (tokName) => `VIBESPACE_SESSION_TOKEN="$(cat "$HOME/.vibespace/bin/${tokName}")" EDITOR="$HOME/.vibespace/editor/code" `;
             // ONE ship list, parameterized by the Integration master switch:
             // ON  → all agent tools + hook + keeper + the per-session vsst_
             //       token (over ssh STDIN — 2.126.0, argv is world-readable
@@ -83,7 +122,9 @@ function sshLadder(c) {
               throw new Error('Claude subscription login helper is unavailable on the VibeSpace server');
             }
 
-            if (present.length) {
+            if (present.length && dry) {   // (ii-c) the ship's own text, as if it landed (the longest the start can be), nothing sent
+              if (integrationOn) tokenAssign = tokenAssignOf(`.tok-${id}`);   // the train's landed start carries no register (B-1bdf unit 2a: its own bounded call): the dry text neither
+            } else if (present.length) {
               try {
                 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-tok-'));
                 try {
@@ -133,7 +174,7 @@ function sshLadder(c) {
                     // runs in A BOUNDED CALL OF ITS OWN above, after the ship — no longer in this prelude — and its receipt is kept there
                     // EDITOR needs $HOME expansion → shell prefix assignment
                     // (envPairs are shq'd); PORT/SESSION_ID are static values.
-                    tokenAssign = `VIBESPACE_SESSION_TOKEN="$(cat "$HOME/.vibespace/bin/${tokName}")" EDITOR="$HOME/.vibespace/editor/code" `;
+                    tokenAssign = tokenAssignOf(tokName); tokShipped = tokName;   // (ii-c) a start refused after its ship removes this file
                   }
                 } finally { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
               } catch (e) {
@@ -150,9 +191,9 @@ function sshLadder(c) {
             // VIBESPACE_API is not a secret; the token rides tokenAssign only.
             // CLAUDE_WEBUI_PORT = the reverse-tunnel port: the remote `code`
             // helper POSTs /api/editor/open through it (remote Ctrl+G, B-2de8).
-            const rport = session._remotePort = 20000 + Math.floor(Math.random() * 40000);
+            const rport = dry ? 20000 : (session._remotePort = 20000 + Math.floor(Math.random() * 40000));   // (ii-c) dry: five digits like every port here, no state touched
             return {
-              prelude,
+              prelude, tokName: tokShipped,
               envPairs: [`VIBESPACE_API=http://127.0.0.1:${rport}`, `CLAUDE_WEBUI_PORT=${rport}`, `CLAUDE_WEBUI_SESSION_ID=${id}`],
               tokenAssign, reverse: `${rport}:127.0.0.1:${require('../server/agent-listener.js').tunnelPort(PORT, id)}`, // lane lg-remote-hardening (D8b): the tunnel ends at the agent door, never the whole hub
             };
@@ -166,7 +207,7 @@ function sshLadder(c) {
           // assignment to splice into the inner command, or '' when no account.
           // Throws on write failure — silently billing the wrong account is
           // worse than failing the create.
-          const remoteAccountEnv = async (h) => {
+          const remoteAccountEnv = async (h, { dry = false } = {}) => {   // B-3972 (ii-c) dry: the same text, nothing sent
             if (!spawnAccount) return '';
             // Host-side subscription login (2.199.0): the host already holds
             // this account's creds dir — minted ON the host, never shipped.
@@ -180,7 +221,7 @@ function sshLadder(c) {
             // keys are the SANCTIONED programmatic path — always shippable.
             if (spawnAccount.secret) {
               const kf = `$HOME/.vibespace/${spawnAccount.id}.key`; // id shape acct-/sub-<hex>, metachar-free
-              await execFileAsync('ssh', [...hosts.sshArgs(h), '--', `umask 077; mkdir -p "$HOME/.vibespace"; cat > "${kf}"`],
+              if (!dry) await execFileAsync('ssh', [...hosts.sshArgs(h), '--', `umask 077; mkdir -p "$HOME/.vibespace"; cat > "${kf}"`],
                 { env: hosts.sshEnv(), input: spawnAccount.secret.value, timeout: 15000 });
               return `${spawnAccount.secret.var}="$(cat "${kf}")" `;
             }
@@ -214,6 +255,7 @@ function sshLadder(c) {
             if (!rc) throw new Error('this account cannot run on a remote host');
             const files = (rc.files || []).filter(f => { try { return fs.statSync(path.join(rc.srcDir, f)).isFile(); } catch { return false; } });
             if (!files.length) throw new Error('account creds unreadable');
+            if (dry) return acctFolderAssign(rc.envVar, `$HOME/.vibespace/${rc.dirName}`);   // (ii-c) the same text, nothing shipped
             const tar = await execFileAsync('tar', ['-c', '-C', rc.srcDir, ...files], { timeout: 15000 });
             const rdir = `$HOME/.vibespace/${rc.dirName}`; // dirName = subs/<id> | codex-subs/<id>, metachar-free
             const links = Object.entries(rc.symlinks || {}).map(([n, tgt]) => `ln -sfn ${tgt} "${rdir}/${n}"`);
@@ -233,11 +275,31 @@ function sshLadder(c) {
             await execFileAsync('ssh', [...hosts.sshArgs(h), '--', script], { env: hosts.sshEnv(), input: tar, timeout: 20000 });
             return acctFolderAssign(rc.envVar, rdir);
           };
+  // B-3972 (ii-c) THE BOUND FIRST: the start's line composed with the pieces a LANDED ship makes, NOTHING sent; past the bound ⇒ the
+  // start's own failure card and nothing started or left. Any other fault of the dry composition is the real road's own to say.
+  const refusedFirst = async (innerOf, script) => {
+    let ra0, acct0 = '';
+    try { ra0 = await remoteAgentSetup({ dry: true }); acct0 = await remoteAccountEnv(h, { dry: true }); } catch { return false; }
+    const inner0 = innerOf(ra0, acct0);
+    try { RC.remoteCommand(script, [inner0]); return false; } catch (e) { if (!e || e.code !== 'remote_command_too_long') return false; ws.send(JSON.stringify(tooLongCard({ data, cwd, h, inner: inner0, bytes: e.bytes }))); return true; }   // the builder's refusal carries the built length
+  };
+  // a start refused AFTER its ship (the chat whose device road fell back to the keeper): its own token file goes; nothing else is its own
+  const dropShipped = async (ra0) => {
+    if (!ra0 || !ra0.tokName) return;
+    try { await execFileAsync('ssh', [...hosts.sshArgs(h), '--', RC.remoteCommand(`${RC.decodeArg('t', 1)}; rm -f "$HOME/.vibespace/bin/$t"`, [ra0.tokName])], { env: hosts.sshEnv(), timeout: 15000 }); } catch { }
+  };
+  const refuseLate = async (e, ra0, inner0) => { if (!e || e.code !== 'remote_command_too_long') throw e; ws.send(JSON.stringify(tooLongCard({ data, cwd, h, inner: inner0, bytes: e.bytes }))); await dropShipped(ra0); };
   async function terminal() {
             // locally-resolved binary paths mean nothing on the remote
             // the LOCAL shell's answer is LOCAL (lane cli-shell-truth r3): the CLI's configured NAME, never a local path's basename
             const rcmd = ctx.cliCmds?.remoteName ? ctx.cliCmds.remoteName(backend, spawnCmd) : (spawnCmd.includes('/') ? path.basename(spawnCmd) : spawnCmd);
             const rcmdT = c.rcmd || rcmd; // B-69ec: the machine's own login shell's program (ws-create asked it), else the configured name
+            const tPri = sshPri();   // (dtach -A attaches to a live one: the prefix only ever starts a NEW shell)
+            const tInner = (ra0, acct0) => buildRemoteExec({
+              cwd, shq, pre: ra0.prelude, browser: spawnBrowserPre, tokenAssign: ra0.tokenAssign, acctEnv: acct0,
+              parts: ['TERM=xterm-256color', 'COLORTERM=truecolor', ...ra0.envPairs.map(shq), ...spawnEnvPairs.map(shq), rcmdT, ...spawnArgs.map(shq)],
+            });
+            if (await refusedFirst(tInner, TERMINAL_SCRIPT(id, tPri.priority))) return;
             const ra = await remoteAgentSetup();
             let acctEnv = '';
             try { acctEnv = await remoteAccountEnv(h); }
@@ -245,13 +307,10 @@ function sshLadder(c) {
             // acctEnv rides as a SHELL PREFIX ASSIGNMENT before exec — the shell
             // setenvs it internally, so the VALUE never appears in any argv
             // (an `env KEY=$(cat …)` argument would expand into env's argv).
-            const inner = buildRemoteExec({
-              cwd, shq, pre: ra.prelude, browser: spawnBrowserPre, tokenAssign: ra.tokenAssign, acctEnv,
-              parts: ['TERM=xterm-256color', 'COLORTERM=truecolor', ...ra.envPairs.map(shq), ...spawnEnvPairs.map(shq), rcmdT, ...spawnArgs.map(shq)],
-            });
+            const innerT = tInner(ra, acctEnv);
+            try { spawnArgs = [...hosts.sshArgs(h, { tty: true, reverse: ra.reverse }), '--', RC.remoteCommand(TERMINAL_SCRIPT(id, tPri.priority), [innerT])]; }
+            catch (e) { await refuseLate(e, ra, innerT); return; }
             spawnCmd = 'ssh';
-            const tPri = sshPri();   // (dtach -A attaches to a live one: the prefix only ever starts a NEW shell)
-            spawnArgs = [...hosts.sshArgs(h, { tty: true, reverse: ra.reverse }), '--', `dtach -A /tmp/vs-${id} -r winch ${priorityArgv(tPri.priority).map((x) => x + ' ').join('')}sh -lc ${shq(inner)}`];
             session._cpuNice = SPRI.sshFactOf(tPri.fact, { join: true });   // below the ssh login; a joined shell keeps its own (the round's should)
             spawnEnvPairs = [];
             spawnCwd = os.homedir(); // remote cwd rides inside the ssh command
@@ -260,6 +319,19 @@ function sshLadder(c) {
     return answer();
   }
   async function chat() {
+            // the keeper road's inner — ONE composition for the dry pass and the real one (as the terminal's tInner)
+            const kInner = (ra0, acct0, tail) => buildRemoteExec({
+              cwd, shq, pre: ra0.prelude, browser: spawnBrowserPre, tokenAssign: ra0.tokenAssign, acctEnv: acct0,
+              parts: [...ra0.envPairs.map(shq), ...spawnEnvPairs.map(shq)],
+              tail,
+            });
+            // (ii-c) THE BOUND FIRST where the keeper road is certain (no device agent to carry the start): composed with the longest tail
+            // this start can take (an attach's is shorter), nothing sent yet
+            if (!agentdRemote || (data.keeperSid && data.keeperKind !== 'agentd')) {
+              const ks = data.keeperSid && /^[\w-]+$/.test(data.keeperSid) ? data.keeperSid : null;
+              const tail0 = ks ? keeperRunTail({ sid: ks, shq }) : keeperRunTail({ sid: id, shq, cmd: [...priorityArgv(sshPri().priority), rcmd, ...rargs.map(shq)] });
+              if (await refusedFirst((ra0, acct0) => kInner(ra0, acct0, tail0), KEEPER_SCRIPT)) return;
+            }
             const ra = await remoteAgentSetup();
             let acctEnv = '';
             try { acctEnv = await remoteAccountEnv(h); }
@@ -407,13 +479,10 @@ function sshLadder(c) {
               }
             }
             if (!agentdMode || (keeperSid && !agentdAttach)) {
-              const inner = buildRemoteExec({
-                cwd, shq, pre: ra.prelude, browser: spawnBrowserPre, tokenAssign: ra.tokenAssign, acctEnv,
-                parts: [...ra.envPairs.map(shq), ...spawnEnvPairs.map(shq)],
-                tail: runTail,
-              });
+              const inner = kInner(ra, acctEnv, runTail);
+              try { spawnArgs = [...hosts.sshArgs(h, { reverse: ra.reverse }), '-T', '--', RC.remoteCommand(KEEPER_SCRIPT, [inner])]; }
+              catch (e) { await refuseLate(e, ra, inner); return; }
               spawnCmd = 'ssh';
-              spawnArgs = [...hosts.sshArgs(h, { reverse: ra.reverse }), '-T', '--', inner];
               spawnEnvPairs = [];
               spawnCwd = os.homedir();
               session.host = h.id;

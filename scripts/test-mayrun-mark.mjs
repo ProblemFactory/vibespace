@@ -347,7 +347,7 @@ console.log('⑥ the fast twin of the heavy runs: the sentinel\'s shape, the cap
   ok(readsIt(cw) && readsIt(xw) && /remoteExited === null && remoteMayRun && !shuttingDown\) \{ endMayRun\(\); return; \}/.test(cw) && /finalizeExit\(null, null\);/.test(xw),
     '⑥ both wrappers read that shape (the pid a device\'s input: a positive safe integer only) and end on it, never a reconnect');
   const rs = fs.readFileSync(path.join(REPO, 'src/remote-shell.js'), 'utf8');
-  ok(/run \$\{shq\(sid\)\} __VS_OFFSET__ --caps mayrun`/.test(rs) && /run \$\{meta\.keeperSid\} __VS_OFFSET__ --caps mayrun`/.test(fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8')),
+  ok(/run \$\{shq\(sid\)\} __VS_OFFSET__ --caps mayrun`/.test(rs) && /run "\$k" "\$o" --caps mayrun`/.test(fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8')),   // B-3972 (ii-c): the restore's keeper id and offset ride encoded
     '⑥ both of the hub\'s keeper command builders say --caps mayrun (the create\'s and the restore\'s)');
 }
 

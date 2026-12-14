@@ -312,8 +312,8 @@ try {
     //   bounded register), a SECOND ssh process after the tools' ship, a fixed command
     const FOUNDING = {
       'src/hosts.js': 31, 'src/remote-fs.js': 4, 'src/routes/files.js': 15,   // (ii-a): hosts 34 → 31 (the transcript fetch), remote-fs 27 → 4
-      'src/spawn/ssh.js': 9, 'src/server/mounts-plugins-wiring.js': 5,
-      'src/ws-create.js': 3, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 3, 'src/server/boot-restore.js': 3,
+      'src/spawn/ssh.js': 7, 'src/server/mounts-plugins-wiring.js': 5,   // (ii-c): ssh.js 9 → 7 (the terminal, the chat's keeper road)
+      'src/ws-create.js': 3, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 3, 'src/server/boot-restore.js': 1,   // (ii-c): boot-restore 3 → 1 (the restore, its probe)
       'src/server/account-usage-routes.js': 2, 'src/ctx-sync.js': 2, 'src/server/remote-cli.js': 2, 'src/ws-handler.js': 1, 'src/writer-sweep.js': 1,
       'src/server/stdout/claude-stream-json.js': 1, 'src/incident.js': 1, 'src/agentd/client.js': 1, 'src/agentd/attach-cli.js': 1,
     };
@@ -369,10 +369,12 @@ try {
     const debtOf = (rows) => rows.filter((r) => r.cls === 'debt').reduce((m, r) => { m[r.file] = (m[r.file] || 0) + r.n; return m; }, {});
     const overLedger = (rows) => Object.entries(debtOf(rows)).filter(([f, n]) => FOUNDING[f] == null || n > FOUNDING[f]).map(([f, n]) => `${f} ${n}/${FOUNDING[f] ?? 'none'}`);
     const over = overLedger(FIX.rows);
-    // the six start roads r11657 named stand in rows (the terminal start, the chat start, the attach helper, the restore, the agent's transport, rsync)
-    const SIX = [['src/spawn/ssh.js', "spawnArgs = [...hosts.sshArgs(h, { tty: true, reverse: ra.reverse }), '--', `dtach -A"], ['src/spawn/ssh.js', "spawnArgs = [...hosts.sshArgs(h, { reverse: ra.reverse }), '-T', '--', inner];"],
-      ['src/spawn/ssh.js', 'sshArgs: hosts.sshArgs(h, { reverse: ra.reverse }),'], ['src/server/boot-restore.js', 'const sshArgs = [...hosts.sshArgs(h, rport ?'], ['src/hosts.js', "sshBin: 'ssh', sshArgs: this.sshArgs(h, { multiplex: true }), remoteCmd"], ['src/ctx-sync.js', "execFile('rsync', args,"]];
-    const sixSeen = SIX.every(([f, needle]) => FIX.rows.some((r) => r.file === f && r.at.includes(needle) && r.cls === 'debt'));
+    // the six start roads r11657 named stand in rows (the terminal start, the chat start, the attach helper, the restore, the agent's transport, rsync);
+    // B-3972 unit (ii-c) (主开发 r11876) moved THREE onto the builder — the terminal, the chat's keeper road, the restore: BUILT rows now; the
+    // other three stay in the debt
+    const SIX = [['src/spawn/ssh.js', "try { spawnArgs = [...hosts.sshArgs(h, { tty: true, reverse: ra.reverse }), '--', RC.remoteCommand(TERMINAL_SCRIPT(", 'built'], ['src/spawn/ssh.js', "try { spawnArgs = [...hosts.sshArgs(h, { reverse: ra.reverse }), '-T', '--', RC.remoteCommand(KEEPER_SCRIPT, [inner])]; }", 'built'],
+      ['src/spawn/ssh.js', 'sshArgs: hosts.sshArgs(h, { reverse: ra.reverse }),', 'debt'], ['src/server/boot-restore.js', 'try { sshArgs = [...hosts.sshArgs(h, rport ?', 'built'], ['src/hosts.js', "sshBin: 'ssh', sshArgs: this.sshArgs(h, { multiplex: true }), remoteCmd", 'debt'], ['src/ctx-sync.js', "execFile('rsync', args,", 'debt']];
+    const sixSeen = SIX.every(([f, needle, cls]) => FIX.rows.some((r) => r.file === f && r.at.includes(needle) && r.cls === cls));
     // RED (r11657): one more start whose program is held in a VARIABLE, planted in a copy of src/spawn/ssh.js's text — unseen
     const planted = texts.map(([f, t]) => (f === 'src/spawn/ssh.js' ? [f, `${t}\nconst __prog = 'ssh'; require('child_process').spawn(__prog, ['-T', __host, __cmd]);\n`] : [f, t]));
     const red = census(FIX.rows, scan(planted));
@@ -385,7 +387,7 @@ try {
     const redRaise = census(raisedRows, scan(texts.map(([f, t]) => (f === 'src/hosts.js' ? [f, `${t}\n${raisedLine}\n`] : [f, t]))));
     const raiseOver = overLedger(raisedRows);
     ok(c.unseen.length === 0 && c.stale.length === 0 && classOk && !over.length && built >= 3 && argvProof && sixSeen && red.unseen.length === 1 && redAlias.unseen.length === 1 && redRaise.unseen.length === 0 && raiseOver.length === 1,
-      `${[...sites.values()].reduce((a, s) => a + s.n, 0)} lines in the reach, each in its row: ${built} built rows, the machine-mounts runner building every command (argv), the six start roads among the debt, ${debt} debt sites, each file at or under its FOUNDING count (the ledger: it only falls) — RED (a start whose program is held in a variable, planted in a copy of src/spawn/ssh.js): ${red.unseen.length} unseen; RED (a runner bound and called under another name, planted in a copy of src/hosts.js): ${redAlias.unseen.length} unseen; RED (one more debt site in src/hosts.js, its row added to a copy of the fixture): the ledger refuses ${raiseOver.join(', ')}`,
+      `${[...sites.values()].reduce((a, s) => a + s.n, 0)} lines in the reach, each in its row: ${built} built rows, the machine-mounts runner building every command (argv), the six start roads in their rows (three built by (ii-c), three in the debt), ${debt} debt sites, each file at or under its FOUNDING count (the ledger: it only falls) — RED (a start whose program is held in a variable, planted in a copy of src/spawn/ssh.js): ${red.unseen.length} unseen; RED (a runner bound and called under another name, planted in a copy of src/hosts.js): ${redAlias.unseen.length} unseen; RED (one more debt site in src/hosts.js, its row added to a copy of the fixture): the ledger refuses ${raiseOver.join(', ')}`,
       JSON.stringify({ unseen: c.unseen.map((s) => `${s.file} ${s.at.slice(0, 90)} ×${s.n}`), stale: c.stale.map((r) => `${r.file} ${r.at.slice(0, 90)} ×${r.n}`), debt, over, sixSeen }));
   }
 

@@ -27,6 +27,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
+import { readable } from './lib/built-command.mjs';   // B-3972 (ii-c): a remote start's line is the builder's form — read decoded
 import { mutantCopies } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 
@@ -165,7 +166,7 @@ async function ladder(kind, mode, { bag = {}, agentd = true, mod = null } = {}) 
   let cfg = null; try { cfg = fs.readFileSync(path.join(dir, 'session-' + id + '.json'), 'utf8'); } catch { }
   return { ans, cfg, sent };
 }
-const tailOf = (x) => String((x.ans && x.ans.spawnArgs || []).slice(-1)[0] || '');
+const tailOf = (x) => readable((x.ans && x.ans.spawnArgs || []).slice(-1)[0] || '');
 // THE ROADS a remote start runs, each read where its line lands: [what, the drive, where its text is]
 const REMOTE = [
   ['the ssh terminal (its dtach line on the host)', (o) => ladder('ssh', 'terminal', o), (x) => tailOf(x)],

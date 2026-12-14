@@ -645,15 +645,15 @@
   },
   {
    "file": "src/server/boot-restore.js",
-   "at": "execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script],",
+   "at": "execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(script, args)],",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/server/boot-restore.js",
-   "at": "const sshArgs = [...hosts.sshArgs(h, rport ? { reverse: `${rport}:127.0.0.1:${require('./agent-listener.js').tunnelPort(PORT, id)}` } : {}), '-T', '--', inner]; // lane lg-remote-hardening (D8b): the ",
+   "at": "try { sshArgs = [...hosts.sshArgs(h, rport ? { reverse: `${rport}:127.0.0.1:${require('./agent-listener.js').tunnelPort(PORT, id)}` } : {}), '-T', '--', RC.remoteCommand(restoreScript, [meta.keeperSid",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/server/boot-restore.js",
@@ -753,7 +753,7 @@
   },
   {
    "file": "src/spawn/ssh.js",
-   "at": "await execFileAsync('ssh', [...hosts.sshArgs(h), '--', `umask 077; mkdir -p \"$HOME/.vibespace\"; cat > \"${kf}\"`],",
+   "at": "if (!dry) await execFileAsync('ssh', [...hosts.sshArgs(h), '--', `umask 077; mkdir -p \"$HOME/.vibespace\"; cat > \"${kf}\"`],",
    "n": 1,
    "cls": "debt"
   },
@@ -765,14 +765,20 @@
   },
   {
    "file": "src/spawn/ssh.js",
-   "at": "spawnCmd = 'ssh';",
-   "n": 2,
-   "cls": "debt"
+   "at": "try { await execFileAsync('ssh', [...hosts.sshArgs(h), '--', RC.remoteCommand(`${RC.decodeArg('t', 1)}; rm -f \"$HOME/.vibespace/bin/$t\"`, [ra0.tokName])], { env: hosts.sshEnv(), timeout: 15000 }); } c",
+   "n": 1,
+   "cls": "built"
   },
   {
    "file": "src/spawn/ssh.js",
-   "at": "spawnArgs = [...hosts.sshArgs(h, { tty: true, reverse: ra.reverse }), '--', `dtach -A /tmp/vs-${id} -r winch ${priorityArgv(tPri.priority).map((x) => x + ' ').join('')}sh -lc ${shq(inner)}`];",
+   "at": "try { spawnArgs = [...hosts.sshArgs(h, { tty: true, reverse: ra.reverse }), '--', RC.remoteCommand(TERMINAL_SCRIPT(id, tPri.priority), [innerT])]; }",
    "n": 1,
+   "cls": "built"
+  },
+  {
+   "file": "src/spawn/ssh.js",
+   "at": "spawnCmd = 'ssh';",
+   "n": 2,
    "cls": "debt"
   },
   {
@@ -789,9 +795,9 @@
   },
   {
    "file": "src/spawn/ssh.js",
-   "at": "spawnArgs = [...hosts.sshArgs(h, { reverse: ra.reverse }), '-T', '--', inner];",
+   "at": "try { spawnArgs = [...hosts.sshArgs(h, { reverse: ra.reverse }), '-T', '--', RC.remoteCommand(KEEPER_SCRIPT, [inner])]; }",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/spawn/ssh.js",

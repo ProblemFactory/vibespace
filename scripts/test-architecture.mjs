@@ -9026,7 +9026,7 @@ await section(async () => {
     ["src/mic-install.js", "mktemp -d /private/tmp/vibespace-mic.XXXXXX", "unique", "mktemp"],
     ["src/routes/files.js", "const REMOTE_TEMP_RE = /^", "read", "a judgment"],
     ["src/server/browser-keeper.js", "const daemonTmp = () =>", "per-data", "the daemon's TMPDIR is the data folder's browser-env/tmp"],
-    ["src/spawn/ssh.js", "`dtach -A /tmp/vs-${id}", "unique", "a remote session's dtach socket, keyed by the session id (owned by the user who made it)"]
+    ["src/spawn/ssh.js", "exec dtach -A /tmp/vs-${id}", "unique", "a remote session's dtach socket, keyed by the session id (owned by the user who made it; B-3972 (ii-c): in the terminal's fixed script)"]
   ];
   const KINDS110 = new Set(['per-data', 'per-user', 'unique', 'system', 'read', 'words', 'by-hand']);
   // a /tmp, /var/tmp or /private/tmp path wherever it starts (a quote, a shell word, `:-` of a parameter), its regex spelling (\/tmp), os.tmpdir()

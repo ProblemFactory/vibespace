@@ -202,7 +202,7 @@ async function othersThrough(mod, bag) {
   // it (the create's keeper tail adds `-- <the CLI's line>`, src/remote-shell.js keeperRunTail): it re-attaches to the keeper of the
   // FIRST start, whose CLI keeps the env that start gave it — the name exactly when the first start carried it, nothing new
   const runs = [read('src/server/boot-restore.js'), read('src/remote-shell.js')].map((t) => t.split('\n').filter((l) => l.includes('vibespace-remote-keeper" run')));
-  ok(runs[0].length === 1 && /run \$\{meta\.keeperSid\} __VS_OFFSET__ --caps mayrun`;\s*(?:\/\/.*)?$/.test(runs[0][0]) && !runs[0][0].includes(' -- ') && runs[1].length === 1 && /\(cmd \? ' -- ' \+ cmd\.join\(' '\) : ''\)/.test(runs[1][0]),
+  ok(runs[0].length === 1 && /run "\$k" "\$o" --caps mayrun`;\s*(?:\/\/.*)?$/.test(runs[0][0]) && !runs[0][0].includes(' -- ') && runs[1].length === 1 && /\(cmd \? ' -- ' \+ cmd\.join\(' '\) : ''\)/.test(runs[1][0]),
     'the boot restore\'s remote chat re-adopt names NO program after the keeper\'s run (the create\'s tail does) — only the reader\'s capability (--caps mayrun, B-0bd4 U2): it re-attaches to the first start\'s CLI, which carries the name exactly when that start did', runs);
 }
 
