@@ -531,7 +531,16 @@ function backfillLedgerBySlot({ dataDir, id, transitions = null, members = null,
       const relearnNow = () => {
         if (uh.pricesHeld && uh.pricesHeld()) { try { uh._pricingHold.stop(); } catch { } throw new Error('the person\'s prices (usage-history/pricing.json) could not be read — the re-learn waits for them: nothing was written, it runs again at the next start'); }
         const est = new UsageEstimator({ anchorsDir, usageHistory: uh, resolveIdentity: () => null, lagS: 0, priorsFor: require('./usage-predict.js').priorsForIdentity });   // each source's own prior (usage-predict pick 3)
-        for (const k of idents) { try { est.learnNow(k); report.relearned++; } catch (e) { throw new Error(`re-learning ${k} failed: ${e.message}`); } } // the migration's own synchronous road (usage-relearn-stepped: ratesFor folds a slice a turn)
+        // 主开发 r11886 (1): A RE-LEARN THAT THROWS LETS ITS ESTIMATOR GO AND ITS PRICES' HOLD LEAVE THE LIVE LIST TOO (a not-read anchors
+        // or rates file: learnNow throws, the pass is not recorded and runs again at the next start) — never one open estimator and one
+        // live hold left behind a failed boot pass; the learn's error stays the pass's (flushRates below never throws: it catches its own)
+        try {
+          for (const k of idents) { try { est.learnNow(k); report.relearned++; } catch (e) { throw new Error(`re-learning ${k} failed: ${e.message}`); } } // the migration's own synchronous road (usage-relearn-stepped: ratesFor folds a slice a turn)
+        } catch (e) {
+          try { est.close(); } catch { }
+          try { uh._pricingHold && uh._pricingHold.stop(); } catch { }
+          throw e;
+        }
         est.flushRates();   // on disk BEFORE the pass completes (the estimator writes through the store writer)
         est.close(); // usage-relearn-stepped round 2 (small 4): this estimator is let go — it folds and persists nothing more
         try { uh._pricingHold && uh._pricingHold.stop(); } catch { }   // r3145 unit 2: its prices' hold leaves the live list with it

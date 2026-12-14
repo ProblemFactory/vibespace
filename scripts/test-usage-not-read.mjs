@@ -18,6 +18,10 @@
 //   ⑦ F2 — the SMALL cost prime meets a file not read: the prime lands (failed, master's road for the epoch), said once — RED:
 //      the epoch never primed and never said
 //   ⑧ F3 — a STAT that fails: twenty asks inside its window stat nothing, one stat at its end — RED: a stat at every ask
+//   ⑧b (主开发 r11886 (4)) F3 on THE RATES FILE's synchronous road: the seed and a persist asked twenty times inside one window while
+//      the rates file's STAT fails — no stat inside it, one at its end, nothing written, said once — RED: a stat at every ask
+//   ⑧c (主开发 r11886 (2)) a FRESH mark (a failed stat a swallowing reader met) taken over later in its window by the reader that
+//      says it keeps its END (retryAt) — RED (the release's takeover): the window restarted from the takeover
 //   ⑨ T1 — the road production takes: a landing in a relearn TURN whose view could not read the rates file writes nothing,
 //      every identity's rates kept — RED (the views' failure read as absent): the file rewritten with one identity
 //   ⑩ ⑪ ⑫ T3 — as at the base: a truly absent rates and anchors file (a new account) lands and is written; a damaged rates file
@@ -176,6 +180,42 @@ async function sceneStatWindow(EM, seed) {
     return { ok0, ok1, first, each, inWindow: each.reduce((a, b) => a + b, 0), atEnd, said: said.slice(s0).filter((x) => x.includes('the anchors of')) };
   } finally { lift(); if (est) est.close(); rmWorld(w); }
 }
+// ⑧b (主开发 r11886 (4)): the rates file holds A's and B's rates; a fresh estimator; the rates file's STAT fails with EIO (a stand-in);
+// an ask = the seed (ratesFor: not seeded yet) and a persist (its first: the file read before any write) — _readRates both
+async function sceneRatesStatWindow(EM, seed) {
+  const w = world(REPO, { seed, ...SHAPE }), [A, B, C] = [w.IDS[0][0], w.IDS[1][0], w.IDS[2][0]], s0 = said.length;
+  let est = null;
+  try {
+    const rf = path.join(w.adir, 'rates.json'), kept = { computedAt: 1, nAnchors: 3, buckets: { sevenDay: { rate: 0.0123, impliedFullUsd: 81.3, nPairs: 3, obsDu: 0.1, obsCostUsd: 8, priorFullUsd: null } } };
+    fs.writeFileSync(rf, JSON.stringify({ [A]: kept, [B]: kept }, null, 1));
+    const text0 = real.readFileSync.call(fs, rf, 'utf8');
+    est = make(EM, w); const ok0 = await primed(est);
+    const ask = () => { est.ratesFor(A); est._persistRates(C, kept.buckets, 3); };
+    N.stat = 0; FAIL.stat.set(rf, 'EIO');
+    ask(); const first = N.stat, each = [];
+    for (let k = 0; k < 20; k++) { const n0 = N.stat; ask(); each.push(N.stat - n0); }   // twenty asks inside the window: the seed and a persist each
+    windowsPass(est); const n1 = N.stat; ask(); const atEnd = N.stat - n1;   // the window's end
+    est.flushRates();
+    return { ok0, first, each, inWindow: each.reduce((a, b) => a + b, 0), atEnd, seeded: !!est._seeded, unchanged: real.readFileSync.call(fs, rf, 'utf8') === text0, said: said.slice(s0).filter((x) => x.includes('the rates file')) };
+  } finally { lift(); if (est) est.close(); rmWorld(w); }
+}
+// ⑧c (主开发 r11886 (2)): the rates file's stat fails once inside a reader that swallows it (the fresh mark opened at _stat); 30 ms later
+// the rates file's reader meets the mark and takes it over (it says it)
+async function sceneTakeover(EM, seed) {
+  const w = world(REPO, { seed, ...SHAPE });
+  let est = null;
+  try {
+    const rf = path.join(w.adir, 'rates.json'); fs.writeFileSync(rf, '{}');
+    est = make(EM, w);
+    FAIL.stat.set(rf, 'EIO');
+    try { est._stat(rf); } catch { }   // a reader that swallows its error (the meta's, _sigNow's): the fresh mark opened
+    const m0 = est._notReadMarks && est._notReadMarks.get(rf), r0 = m0 ? m0.retryAt : null, fresh0 = !!(m0 && m0.fresh);
+    await new Promise((r) => setTimeout(r, 30));   // later, inside the window
+    let threw = false; try { est._readRates(rf); } catch (e) { threw = !!(e && e.notRead); }   // the reader that says it takes the mark over
+    const m1 = est._notReadMarks && est._notReadMarks.get(rf);
+    return { fresh0, threw, fresh1: !!(m1 && m1.fresh), moved: m1 && r0 !== null ? m1.retryAt - r0 : null };
+  } finally { lift(); if (est) est.close(); rmWorld(w); }
+}
 // ⑨ (r11852 T1): the rates file holds B's and C's rates; a fresh estimator seeds them (on the loop: read); A's first learn (300
 // pairs: past a fold's first chunk, RELEARN_CHUNK_LINES) goes on after its ask under a small turn budget and LANDS IN A TURN —
 // through the turn's view, whose own stat and read of the rates file (fs.promises, off the loop) fail with EIO
@@ -328,6 +368,24 @@ try {
       "    const m = this._notReadMarks && this._notReadMarks.get(fp);\n"]], 'stat-every-ask');
     const r = R ? await sceneStatWindow(R, 251) : null;
     ok(!!r && r.ok1 === true && r.first >= 1 && r.each.every((n) => n >= 1), `RED (the stat before the window) — its scene read first (the stat failed: ${r ? r.first : '—'}): a stat at EVERY ask (${r ? r.inWindow : '—'} over twenty)`, r);
+  }
+  console.log('⑧b F3 ON THE RATES FILE (主开发 r11886 (4)) — the seed and a persist under a failing stat (EIO): no stat inside the window, one at its end');
+  {
+    const s = await sceneRatesStatWindow(EST, 263);
+    ok(s.ok0 === true && s.first === 1 && s.inWindow === 0 && s.each.length === 20 && s.atEnd === 1 && !s.seeded && s.unchanged && s.said.length === 1,
+      `the rates file's stat failed at the first ask (${s.first}): twenty asks inside its window (the seed and a persist each) statted it ${s.inWindow} times; ONE stat at the window's end (${s.atEnd}); never seeded meanwhile (${s.seeded}), nothing written (${s.unchanged}), said once (${s.said.length})`, s);
+    const R = red([["    const m = this._notReadMarks && this._notReadMarks.get(fp); if (m && m.sig.startsWith('error:') && Date.now() < m.retryAt) throw notReadError(m.code);\n",
+      "    const m = this._notReadMarks && this._notReadMarks.get(fp);\n"]], 'rates-stat-every-ask');
+    const r = R ? await sceneRatesStatWindow(R, 269) : null;
+    ok(!!r && r.first >= 1 && r.each.every((n) => n >= 1), `RED (the stat before the window) — its scene read first (the rates file's stat failed: ${r ? r.first : '—'}): a stat at EVERY ask (${r ? r.inWindow : '—'} over twenty)`, r);
+  }
+  console.log('⑧c A FRESH MARK TAKEN OVER KEEPS ITS END (主开发 r11886 (2)) — the window never restarts at the takeover');
+  {
+    const s = await sceneTakeover(EST, 271);
+    ok(s.fresh0 && s.threw && !s.fresh1 && s.moved === 0, `the fresh mark (opened at the failed stat: ${s.fresh0}) taken over 30 ms later by the reader that says it (not read: ${s.threw}; fresh after: ${s.fresh1}) — its end moved ${s.moved} ms`, s);
+    const R = red([['const retryAt = was && was.fresh ? was.retryAt : Date.now() +', 'const retryAt = Date.now() +']], 'takeover-restarts');
+    const r = R ? await sceneTakeover(R, 277) : null;
+    ok(!!r && r.fresh0 && r.threw && r.moved >= 25, `RED (the release's takeover: retryAt from the takeover) — its scene read first (the fresh mark opened: ${r ? r.fresh0 : '—'}): the window's end moved ${r ? r.moved : '—'} ms — it restarted`, r);
   }
   console.log('⑨ T1 — THE ROAD PRODUCTION TAKES: a landing in a relearn turn whose view could not read the rates file');
   {

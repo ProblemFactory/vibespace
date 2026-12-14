@@ -1004,8 +1004,11 @@ class UsageEstimator {
   // ONCE a process a file: the identity's key (the rates file by that name), the code beside it — never a label, never a path.
   _notRead(identityKey, fp, e, sig) {
     if (!this._notReadMarks) this._notReadMarks = new Map();
-    const was = this._notReadMarks.get(fp), n = was && was.fresh ? was.n : (was ? was.n : 0) + 1, wait = Math.min(FOLD_RETRY_MAX_MS, FOLD_RETRY_MS * 2 ** (n - 1)), code = String((e && e.code) || 'error').slice(0, 40);
-    this._notReadMarks.set(fp, { code, sig, retryAt: Date.now() + wait, n });
+    const was = this._notReadMarks.get(fp), n = was && was.fresh ? was.n : (was ? was.n : 0) + 1, code = String((e && e.code) || 'error').slice(0, 40);
+    // 主开发 r11886 (2): a FRESH mark (a failed stat's, opened by _stat) is taken over with its window unchanged — its length AND its end
+    // (retryAt): the takeover never restarts the window from the reader's ask
+    const retryAt = was && was.fresh ? was.retryAt : Date.now() + Math.min(FOLD_RETRY_MAX_MS, FOLD_RETRY_MS * 2 ** (n - 1)), wait = Math.max(0, retryAt - Date.now());
+    this._notReadMarks.set(fp, { code, sig, retryAt, n });
     this.notReadN = (this.notReadN || 0) + 1;
     if (identityKey) { const c = this._rateCache.get(identityKey); if (c) c.stale = true; }   // the last rates stay, marked stale
     if (!this._notReadSaid) this._notReadSaid = new Set();
@@ -1040,7 +1043,7 @@ class UsageEstimator {
     // B-6604 follow (主开发 r11852 F3): WHERE THE STAT ITSELF FAILED THERE IS NO SIGNATURE TO MOVE — a failed stat (not «no such
     // file») opens its window HERE, whoever asked; inside it the synchronous road does not stat either (one touch a window, whoever
     // asks: the seed, a persist, the lines, the meta, the fold's open and backoff) — it answers as that stat did. The reader that
-    // meets it says it and marks the rates stale (_notRead takes the mark over, its window unchanged: `fresh`). A mark of a failed
+    // meets it says it and marks the rates stale (_notRead takes the mark over, its window unchanged — its length and its end: `fresh`, r11886 (2)). A mark of a failed
     // READ (its stat answered) keeps its one stat: a moved signature still reads at once
     const m = this._notReadMarks && this._notReadMarks.get(fp); if (m && m.sig.startsWith('error:') && Date.now() < m.retryAt) throw notReadError(m.code);
     try { return RR.stat(fp); } catch (e) {
