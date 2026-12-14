@@ -63,7 +63,7 @@ if (!STALLS) console.log('(the red-control runs of the stall scenes M, M2, M4, O
 const ownEnd = (o = {}) => ({ ...o, budgetMs: undefined, deadline: Infinity });
 /** a wait ON THE FACT the leg judges, its expiry a NAMED harness line (r4340 law 1) */
 const waitFor = async (pred, ms, what) => { const t0 = Date.now(); while (!pred()) { if (Date.now() - t0 > ms) throw new Error(`the harness waited ${ms} ms for ${what} — it never came`); await sleep(10); } };
-const LAND_CHECK = "    const out = landRecordThen(`the continue of ${id}`, { tick }, (landed) => {";   // r11645: the record's landing, on the writer's reply road
+const LAND_CHECK = "    const out = landRecordThen(`the continue of ${id}`, { tick }, (landed, why) => {";   // r11645: the record's landing, on the writer's reply road
 // 主开发 r5135 law 1: A CONTROL IS JUDGED ON THE FACT THAT ITS PLANT WAS IN FORCE. Each red copy carries its WITNESS — the planted site
 // marks itself when the product reaches it (MARK, counted here; the copy a CHILD runs appends its mark to a file — KMARK); a placed
 // hold or refusal is witnessed by the stand-in thread that applied it (SAND.applied). A plant never read in the window is a NAMED
@@ -103,7 +103,7 @@ console.log('K. a REAL KILL inside the first continue\'s delivery, then a fresh 
   };
   const k = await killRun(path.join(REPO, 'src/server/auto-resume.js'));
   ok(k.armedBefore === true && k.signal === 'SIGKILL' && k.armAfterKill === false && k.again === 0 && k.sentAgain === 0, 'K1 a KILL inside the first continue\'s delivery: the record was on disk before it (the arm off), so the fresh start continues nothing more — at most once', k);
-  const queued = MUT.write('src/server/auto-resume.js', anchored(ARSRC, LAND_CHECK, '    save();' + KMARK + '\n    const out = ((w0, o0, f) => { f(true); return true; })(`the continue of ${id}`, { tick }, (landed) => {', 'record only queued'), 'record-queued');
+  const queued = MUT.write('src/server/auto-resume.js', anchored(ARSRC, LAND_CHECK, '    save();' + KMARK + '\n    const out = ((w0, o0, f) => { f(true); return true; })(`the continue of ${id}`, { tick }, (landed, why) => {', 'record only queued'), 'record-queued');
   try { fs.unlinkSync(KMARK_FILE); } catch { }
   const kx = await killRun(queued);
   const kxRead = (() => { try { return fs.readFileSync(KMARK_FILE, 'utf8').split(' ').filter(Boolean).length; } catch { return 0; } })();
@@ -147,7 +147,7 @@ console.log('L. a record that cannot land: nothing is delivered, the arm stands'
   const l = await landRun(AR);
   ok(l.auth === 2 && l.releasedOnce, 'L2 the refused landing\'s spend hold is given back EXACTLY once (the second, delivered, is charged)', l);
   ok(l.first === 1 && l.sentWhileRefused === 0 && l.armedWhileRefused && l.second === 1 && l.sent === 1 && l.armOnDisk === false, 'L1 a continue whose record cannot land is NOT delivered (the arm stands); with the disk answering the next tick continues it once, its record on disk', l);
-  const AMun = MUT.load('src/server/auto-resume.js', anchored(ARSRC, "      if (!landed) { if (flying.get(id) === token) { flying.delete(id); back(); save(); } then(null); return; }\n", '     ' + MARK('L') + '\n', 'a landing not checked'), 'landing-unchecked');   // r11645: the reply road's no, planted away
+  const AMun = MUT.load('src/server/auto-resume.js', anchored(ARSRC, "      if (!landed) { if (flying.get(id) === token) { const left = offList(); flying.delete(id); if (left) unnote(); else { back(); save(); } } then(null, why); return; }\n", '     ' + MARK('L') + '\n', 'a landing not checked'), 'landing-unchecked');   // r11645: the reply road's no, planted away
   plantWindow();
   const lx = await landRun(AMun), lxW = { read: plantRead('L'), fail: applied('fail') };
   redIf(lxW.read > 0 && lxW.fail > 0, `the copy's unchecked landing read ${lxW.read} time(s), the placed refusal applied ${lxW.fail} time(s)`, lx.sentWhileRefused === 1, 'RED CONTROL (a landing that is not checked): the continue goes out while its record is not on disk — red', lx);
@@ -191,7 +191,7 @@ console.log('D2. F2 (主开发 r4551): the put-back is ON DISK, or said');
   };
   const d2 = await putRun(AR);
   ok(d2.first === 1 && d2.armOnDiskAtSettle === true && d2.said === 0, 'D2 a delivery that fails after a good landing: the arm and the breaker are put back ON DISK before the conversation\'s firing mark comes down (主开发 r11645 law 4 — nothing to say)', d2);
-  const AMq = MUT.load('src/server/auto-resume.js', anchored(ARSRC, "landRecordThen(`the wait of ${id} put back`, { tick }, (ok) => { if (!ok) said(); finish(); });", "landRecordThen(`the wait of ${id} put back`, { tick }, (ok) => { if (!ok) said(); });" + MARK('D2') + " finish();", 'put-back only queued'), 'put-back-queued');   // r11645: the mark comes down before the put-back lands
+  const AMq = MUT.load('src/server/auto-resume.js', anchored(ARSRC, "landRecordThen(`the wait of ${id} put back`, { tick }, (ok, r2) => { if (!ok) said(r2); finish(); });", "landRecordThen(`the wait of ${id} put back`, { tick }, (ok, r2) => { if (!ok) said(r2); });" + MARK('D2') + " finish();", 'put-back only queued'), 'put-back-queued');   // r11645: the mark comes down before the put-back lands
   plantWindow();
   const d2x = await putRun(AMq), d2xW = { read: plantRead('D2'), hold: applied('hold') };
   redIf(d2xW.read > 0 && d2xW.hold > 0, `the copy's site of the removed put-back landing read ${d2xW.read} time(s), the placed hold applied ${d2xW.hold} time(s)`, d2x.armOnDiskAtSettle === false, 'RED CONTROL (the put-back only queued): the call returns while the file still has the arm off — red', d2x);
@@ -384,7 +384,7 @@ console.log('M5. r4812 M2: while the store is held nothing touches the arms — 
   const m5 = await heldPress(AR);
   ok(m5.heldAtPress && m5.refused && m5.lifted && m5.armInMemory && m5.onDisk === true, 'M5 a person\'s press while the store is held is refused up front by its code (the hold\'s words); at the lift the arm the file held stands — in memory and on disk', m5);
   let red = anchored(ARSRC, "    if (hold.held()) return { ok: false, why: 'held', code: 'auto_resume_unread', error: hold.words() };", "    if (hold.held() && !isPress(pressed)) return { ok: false, why: 'held', code: 'auto_resume_unread', error: hold.words() };" + MARK('M5press'), 'a press passes the hold');   // stale-pins: kept (the red copy plants the pre-cure form on purpose)
-  red = anchored(red, "    if (hold.held()) { refusedWhy = 'held'; then(null); return; }\n", '   ' + MARK('M5rec') + '\n', 'the record step touches arms while held');   // r11645: the record step's held refusal on the reply road
+  red = anchored(red, "    if (hold.held()) { refusedWhy = 'held'; then(null, { atOnce: true, why: 'held' }); return; }\n", '   ' + MARK('M5rec') + '\n', 'the record step touches arms while held');   // r11645: the record step's held refusal on the reply road
   plantWindow();
   const m5x = await heldPress(MUT.load('src/server/auto-resume.js', red, 'held-press-touches')), m5xW = { press: plantRead('M5press'), rec: plantRead('M5rec') };
   redIf(m5xW.press > 0 && m5xW.rec > 0 && m5x.heldAtPress, `the copy's press past the hold read ${m5xW.press} time(s), its record step without the held refusal ${m5xW.rec} time(s), the placed unreadable start ${m5x.heldAtPress ? 'in force' : 'NOT in force'}`, m5x.lifted && m5x.armInMemory === false, 'RED CONTROL (this unit\'s tip: a press passes the hold and the record step takes the arm off): at the lift the file\'s arm is deleted — red', m5x);
@@ -488,7 +488,7 @@ console.log('G. 主开发 r11708 (the must): A CONVERSATION THAT IS GONE GETS NO
   };
   const g = await goneRun(AR);
   ok(g.n === 1 && g.sent === 0 && g.back === false && g.memory === false, 'G1 a conversation forgotten while its record is out, the write then failing: NOTHING comes back — no arm and no fire of it in memory or in the store, nothing sent', g);
-  const GSRC = anchored(ARSRC, "      if (!landed) { if (flying.get(id) === token) { flying.delete(id); back(); save(); } then(null); return; }\n", "      if (!landed) { if (flying.get(id) === token) flying.delete(id); back(); save();" + MARK('G') + " then(null); return; }\n", 'the not-landed branch as it stood');
+  const GSRC = anchored(ARSRC, "      if (!landed) { if (flying.get(id) === token) { const left = offList(); flying.delete(id); if (left) unnote(); else { back(); save(); } } then(null, why); return; }\n", "      if (!landed) { if (flying.get(id) === token) flying.delete(id); back(); save();" + MARK('G') + " then(null, why); return; }\n", 'the not-landed branch as it stood');
   const gx = await goneRun(MUT.load('src/server/auto-resume.js', GSRC, 'gone-gets-back'));
   redIf(gx.read > 0 && gx.failed > 0, `the copy's not-landed branch read ${gx.read} time(s), the placed failure applied ${gx.failed} time(s)`, gx.back === true, 'RED CONTROL (the not-landed branch as it stood before r11708): the gone conversation\'s arm and fire come back into the store — red', gx);
 }
@@ -722,6 +722,175 @@ console.log('T. r6130 restated (主开发 r11652): ONE TICK SPENDS AT MOST ONE B
     const TCSRC = anchored(ARSRC, "    const W = writer();\n    const wNow = ", "    const W = writer();\n    if (typeof W.laneHeld === 'function' && W.laneHeld(file)) {" + MARK('TC') + " landingRefused = true; refusedWhy = 'lane-held'; return false; }\n    const wNow = ", 'the tip\'s order: the lane\'s mark asked before the tick\'s bound');   // stale-pins: kept (the red control plants the tip's order on purpose)
     const tcx = await cutRun(MUT.load('src/server/auto-resume.js', TCSRC, 'lane-first'));
     redIf(plantRead('TC') > 0 && tcx.cutHeld === true, `the copy's lane question refused ${plantRead('TC')} landing(s) on the cut write's mark (the mark really set: ${tcx.cutHeld})`, !(tcx.fired === true && tcx.pDelivered && tcx.bulkSent.length === 2), 'RED CONTROL (the tip b1efb2c31: the lane\'s mark asked before the tick\'s bound): the cut landing\'s mark sets the shared flag — the pool\'s fire or the bulk resume is refused after it', tcx);
+  }
+}
+
+console.log('R. 主开发 r11891 / r11894 — THE FOLLOW: gone is the product\'s own kill (F1), the bulk\'s free (F2), each check of the yes alone (T2), the bulk\'s exit road (T3), the hold given back once (T4)');
+{
+  // F1: THE KILL AS THE PRODUCT MAKES IT (ws-handler: the hub's list alone, no forget) while the record's write is held — then that write
+  // FAILS, meets its BOUND (the tick's 200 ms: the answer NO), or LANDS (the yes reads gone); or the conversation ended and started again
+  // under its id (ANOTHER SESSION THERE, r11894 (1): the new one gets no arm from the old one). Nothing comes back for it — no arm in
+  // memory, no fire of this call noted (the breaker's record as it was before the call) — and NOTHING WRITTEN FOR IT (r11894 (2): no save is called; the module hands the writer no write of the file
+  // after the kill); nothing sent. RED (the heavy twin): today's lines — the list never read
+  const killRun = async (Mod, end) => {
+    plantWindow(); const d = dirOf('f1-' + end), W = mkW({ graceMs: 600, durableMs: 60000 }), F = fileOf(d);
+    const sessions = new Map([['f1', sess()]]), sent = [];
+    const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
+      sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W }));
+    const resets = Date.now() + 60000;
+    hush(() => ar.armIfEnabled('f1', sessions.get('f1'), resets, '5h limit'));
+    W.flushSync([F]); await setupLanded(W, F);
+    let saves = 0, counting = false; const dt0 = W.dirty; W.dirty = (f, o) => { if (counting && f === F) saves++; return dt0(f, o); };
+    SAND.holdUntil('auto-resume.json');   // PLACED: the record's write held until the leg lifts it
+    const n = hush(() => ar.tick(resets + AR.GRACE_MS + 1));
+    await waitFor(() => W.stats().some((x) => x.file === F && x.inflight), 5000, 'the record\'s write to be in flight');
+    counting = true;
+    if (end === 'another') sessions.set('f1', sess()); else sessions.delete('f1');   // THE KILL (the list alone) — or a new session under the id
+    if (end === 'fails') SAND.failOn('auto-resume.json', true);
+    if (end !== 'bound') SAND.unhold('auto-resume.json');   // 'bound': still held at the tick's bound — its answer is NO
+    await ar.whenSettled();
+    counting = false;
+    SAND.failOn('auto-resume.json', false); SAND.unhold('auto-resume.json');
+    await waitFor(() => !W.stats().some((x) => x.file === F && x.inflight), 10000, 'the file\'s writes to settle');
+    const fr = ar._fires.get('f1');   // the breaker's record of it stands as it was before the call (the tick's breaker read made it); this call's fire is not noted in it
+    return { end, n, sent: sent.length, arm: ar._armed.has('f1'), noted: !!(fr && fr.last), saves, read: plantRead('F1') };
+  };
+  for (const end of ['fails', 'bound', 'lands', 'another']) {
+    const k = await killRun(AR, end);
+    ok(k.n === 1 && k.sent === 0 && k.arm === false && k.noted === false && k.saves === 0, `F1 (${end}) the conversation killed the product's way while its record is out${end === 'another' ? ' — and started again under its id (another session there)' : ''}, the write then ${end === 'fails' ? 'failing' : end === 'bound' ? 'held past its bound' : 'landing'}: NOTHING comes back — no arm in memory, no fire of this call noted (the breaker's record as it was), no save called for it, nothing sent`, k);
+    if (STALLS) {   // the red-control runs of the follow's stall scenes live in the heavy twin (r8228's tier rule)
+      const kx = await killRun(MUT.load('src/server/auto-resume.js', anchored(ARSRC, '    const offList = () => activeSessions.get(id) !== listed;\n', '    const offList = () => {' + MARK('F1') + ' return false; };\n', 'today: the list never read'), 'list-never-read'), end);
+      redIf(kx.read > 0, `the copy's list question read ${kx.read} time(s)`, kx.arm === true && kx.saves > 0, `RED CONTROL (${end}; today's lines — the hub's list never read): the killed conversation's arm comes back and is written — red`, kx);
+    }
+  }
+
+  // F2: THE BULK's FREE LOWERS THE MARK ONLY WHILE NO RECORD IS OUT. A press whose gate gave no answer in its wait keeps the firing mark up
+  // until that gate settles (its hold); while the hold stands a record of the same conversation is out; the gate then settles: the mark
+  // stays up (the record's own settle lowers it). PLACED: the readers' order needs the mark down inside the hold — no product road lowers
+  // it there (every road reads the mark before raising it), so the leg lowers it once as that order has it. RED: today's free
+  const freeRun = async (Mod) => {
+    plantWindow(); const d = dirOf('f2'), W = mkW({ graceMs: 30000, durableMs: 60000 }), F = fileOf(d), sent = [];
+    const row = { backend: 'claude', mode: 'chat', pty: {}, name: 'B1', _slot: 'A', _stoppedBy: { kind: 'quota', at: Date.now() - 60000, resetsAt: Date.now() - 1000 } };
+    const rows = new Map([['b', row]]);
+    let gates = 0, openGate = null; let hn = 0;
+    const ar = hush(() => Mod.create({ dataDir: d, activeSessions: rows, serverSetting: () => false, sendToSession: (id) => { sent.push(id); return true; }, storeWriter: W,
+      fireIdentity: (id, s2) => ({ key: s2._slot, name: s2._slot }),
+      beforeFire: () => { gates++; if (gates === 1) return new Promise((r) => { openGate = r; }); return true; },   // the first press's gate answers only when the leg opens it
+      authorizeSpendBatch: (items) => ({ ok: true, holds: items.map((x) => ({ sessionId: x.id, identity: x.identity, hold: 'h' + (++hn) })) }),
+      renewSpend: () => { }, releaseSpend: () => { }, noteBatchSpend: () => { }, wallVerdict: () => ({ usable: true, blockedUntil: 0 }),
+      bulkPaceMs: 5, bulkGateWaitMs: 20, bulkGateHoldMs: 60000 }));
+    const press = () => hush(() => ar.resumeBatch({}));
+    const r1 = press(); let st1 = null;
+    await waitFor(() => { st1 = ar.batchStatus(r1.batchId); return !!(st1 && st1.done); }, 10000, 'the first press to end (its gate abandoned)');
+    const heldUp = row._arFiring === true;   // the hold: the mark stays up while the abandoned gate runs
+    row._arFiring = false;   // PLACED (see above): the mark down inside the hold, as the readers' order has it
+    SAND.holdUntil('auto-resume.json');
+    const r2 = press();
+    await waitFor(() => W.stats().some((x) => x.file === F && x.inflight), 5000, 'the second press\'s record to be out');
+    openGate(true); await sleep(20);   // the abandoned gate settles: its hold's free runs
+    const markAfterFree = row._arFiring === true;
+    SAND.unhold('auto-resume.json');
+    let st2 = null; await waitFor(() => { st2 = ar.batchStatus(r2.batchId); return !!(st2 && st2.done); }, 10000, 'the second press to end');
+    return { heldUp, markAfterFree, sent: sent.length, markEnd: row._arFiring === true, read: plantRead('F2') };
+  };
+  const f2 = await freeRun(AR);
+  ok(f2.heldUp && f2.markAfterFree && f2.sent === 1 && f2.markEnd === false, 'F2 the bulk\'s abandoned gate settles while a record of that conversation is out: its free leaves the firing mark UP (nothing else enters for it); the record delivered once, the mark down at its settle', f2);
+  if (STALLS) {
+    const f2x = await freeRun(MUT.load('src/server/auto-resume.js', anchored(ARSRC, 'gateHeld.delete(e.id); if (!flying.has(e.id)) session._arFiring = false; return true;', 'gateHeld.delete(e.id);' + MARK('F2') + ' session._arFiring = false; return true;', 'today\'s free'), 'free-any-time'));
+    redIf(f2x.read > 0, `the copy's free read ${f2x.read} time(s)`, f2x.markAfterFree === false, 'RED CONTROL (today\'s free): the mark comes down while the record is out — a second continue of the same conversation could enter — red', f2x);
+  }
+
+  // T2: EACH CHECK MADE AGAIN ON THE YES, ALONE — the record's write held, ONE change while it is out (armed again, switched off, the account
+  // moved, the person's own turn — the plain streaming half —, the hub's stop), then it lands: NOT delivered. Each red removes that ONE check
+  const recheckRun = async (Mod, check) => {
+    plantWindow(); const d = dirOf('t2-' + check), W = mkW({ graceMs: 600, durableMs: 60000 }), F = fileOf(d);
+    let on = true, key = 'A';
+    const s1 = sess(), sessions = new Map([['r1', s1]]), sent = [];
+    const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? on : undefined),
+      sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W, fireIdentity: () => ({ key, name: key }) }));
+    const resets = Date.now() + 60000;
+    hush(() => ar.armIfEnabled('r1', s1, resets, '5h limit'));
+    W.flushSync([F]); await setupLanded(W, F);
+    SAND.holdUntil('auto-resume.json');
+    const n = hush(() => ar.tick(resets + AR.GRACE_MS + 1));
+    await waitFor(() => W.stats().some((x) => x.file === F && x.inflight), 5000, 'the record\'s write to be in flight');
+    if (check === 're-armed') hush(() => ar.armIfEnabled('r1', s1, Date.now() + 3600e3, '5h limit'));
+    if (check === 'switched-off') on = false;
+    if (check === 'account-moved') key = 'B';
+    if (check === 'streaming') s1._isStreaming = true;
+    if (check === 'stopping') W.beginExit();
+    SAND.unhold('auto-resume.json');
+    if (check === 'stopping') { await waitFor(() => !W.stats().some((x) => x.file === F && x.inflight), 10000, 'the held write to land'); hush(() => W.exitFlush()); }
+    await Promise.race([ar.whenSettled(), sleep(3000)]);
+    return { check, n, sent: sent.length, read: plantRead('T2') };
+  };
+  const CHECKS = {
+    'stopping': ["            try { const W = writer(); if (typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null) return 'stopping'; } catch { }\n", ''],
+    're-armed': ["            if (armed.has(id)) return 're-armed';\n", ''],
+    'streaming': ["            if (session._isStreaming || outlived(session, a2)) return 'its-own-turn';\n", " if (outlived(session, a2)) return 'its-own-turn';"],
+    'switched-off': ["            if (!enabledFor(session)) return 'switched-off';\n", ''],
+    'account-moved': ["            const i3 = identityFor(id, session) || ident2; if ((i3 ? i3.key : null) !== key2) return 'account-moved';\n", ''],
+  };
+  for (const [check, [line, kept]] of Object.entries(CHECKS)) {
+    const t = await recheckRun(AR, check);
+    ok(t.n === 1 && t.sent === 0, `T2 (${check}) changed while the record is out: on its yes NOTHING is delivered — that check alone stops it`, t);
+    if (STALLS) {
+      const tx = await recheckRun(MUT.load('src/server/auto-resume.js', anchored(ARSRC, line, '           ' + MARK('T2') + kept + '\n', `only the ${check} check removed`), 'recheck-' + check), check);
+      redIf(tx.read > 0, `the copy's yes read ${tx.read} time(s)`, tx.sent === 1, `RED CONTROL (only the ${check} check removed from the yes): the continue is delivered — red`, tx);
+    }
+  }
+
+  // T3: THE BULK's OWN EXIT ROAD — its record's write held, the hub's stop begins, the write lands: the yes meets the stop — nothing sent,
+  // its row says «stopping», its hold given back once, the noted fire taken back, the firing mark down
+  const bulkExitRun = async (Mod) => {
+    plantWindow(); const d = dirOf('t3'), W = mkW({ graceMs: 600, durableMs: 60000 }), F = fileOf(d), sent = [], rel = [], taken = [];
+    const row = { backend: 'claude', mode: 'chat', pty: {}, name: 'B3', _slot: 'A', _stoppedBy: { kind: 'quota', at: Date.now() - 60000, resetsAt: Date.now() - 1000 } };
+    const rows = new Map([['b3', row]]);
+    const ar = hush(() => Mod.create({ dataDir: d, activeSessions: rows, serverSetting: () => false, sendToSession: (id) => { sent.push(id); return true; }, storeWriter: W,
+      fireIdentity: (id, s2) => ({ key: s2._slot, name: s2._slot }),
+      authorizeSpendBatch: (items) => { const holds = items.map((x) => ({ sessionId: x.id, identity: x.identity, hold: 'h' + taken.push(0) })); return { ok: true, holds }; },
+      renewSpend: () => { }, releaseSpend: (id, s2, h) => { rel.push(h); }, noteBatchSpend: () => { }, wallVerdict: () => ({ usable: true, blockedUntil: 0 }),
+      bulkPaceMs: 5, bulkGateWaitMs: 20, bulkGateHoldMs: 40 }));
+    SAND.holdUntil('auto-resume.json');
+    const r0 = hush(() => ar.resumeBatch({}));
+    await waitFor(() => W.stats().some((x) => x.file === F && x.inflight), 5000, 'the bulk record\'s write to be in flight');
+    W.beginExit(); SAND.unhold('auto-resume.json');
+    await waitFor(() => !W.stats().some((x) => x.file === F && x.inflight), 10000, 'the held write to land');
+    hush(() => W.exitFlush());
+    let st = null; await waitFor(() => { st = ar.batchStatus(r0.batchId); return !!(st && st.done); }, 10000, 'the bulk resume to end');
+    return { sent: sent.length, failed: ((st && st.failed) || []).map((f) => f.why), held: taken.length, released: rel.length, eachOnce: new Set(rel).size === rel.length && rel.length === taken.length, fire: ar._fires.has('b3'), mark: row._arFiring === true, read: plantRead('T3') };
+  };
+  const t3 = await bulkExitRun(AR);
+  ok(t3.sent === 0 && t3.failed.join() === 'stopping' && t3.eachOnce && t3.fire === false && t3.mark === false, 'T3 the bulk\'s record lands inside the hub\'s stop: nothing sent, its row «stopping», every hold taken given back once, its noted fire taken back, the firing mark down', t3);
+  if (STALLS) {
+    const t3x = await bulkExitRun(MUT.load('src/server/auto-resume.js', anchored(ARSRC, '          if (stopping) { pb(); r({ putBack: null, stopping: true }); return; }\n', '         ' + MARK('T3') + '\n', 'the bulk\'s stop on the yes removed'), 'bulk-no-stop'));
+    redIf(t3x.read > 0, `the copy's yes read ${t3x.read} time(s)`, t3x.sent === 1, 'RED CONTROL (the bulk\'s stop check on its yes removed): the continue is delivered inside the hub\'s stop — red', t3x);
+  }
+
+  // T4: THE HOLD GIVEN BACK ONCE — the delivery fails (the verb refuses): the hold is given back, then the put-back THROWS (PLACED: the
+  // writer's lane question, armed after the tick, throws for the put-back's landing): the reply road's catch gives back again — that second
+  // give-back finds nothing (r11708). RED: the give-back that leaves the hold on the charge — the count moves twice
+  const twiceRun = async (Mod) => {
+    plantWindow(); const d = dirOf('t4'), W = mkW({ graceMs: 30000 }), F = fileOf(d), rel = [], logs = [];
+    const sessions = new Map([['t4', sess()]]);
+    const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
+      sendToSession: () => false, notify: () => { }, broadcast: () => { }, storeWriter: W, log: (l) => logs.push(String(l)),
+      fireIdentity: () => ({ key: 'A', name: 'A' }),
+      authorizeSpend: (id, s2, ident, o) => (o && o.hold ? { ok: true, hold: 'h1' } : { ok: true }), releaseSpend: (id, s2, h) => { rel.push(h); }, noteSpend: () => { } }));
+    const resets = Date.now() + 60000;
+    hush(() => ar.armIfEnabled('t4', sessions.get('t4'), resets, '5h limit'));
+    W.flushSync([F]); await setupLanded(W, F);
+    let armThrow = false; const lh0 = W.laneHeld; W.laneHeld = (f) => { if (armThrow && f === F) throw new Error('PLANT: the put-back\'s lane question throws'); return lh0(f); };
+    const n = hush(() => ar.tick(resets + AR.GRACE_MS + 1)); armThrow = true;   // the record's own question was asked inside the tick
+    await Promise.race([ar.whenSettled(), sleep(3000)]);
+    armThrow = false;
+    return { n, released: rel.length, said: logs.filter((l) => /the continue's delivery threw/.test(l)).length, read: plantRead('T4') };
+  };
+  const t4 = await twiceRun(AR);
+  ok(t4.n === 1 && t4.released === 1 && t4.said === 1, 'T4 a failed delivery whose put-back then throws: the hold given back, and the reply road\'s second give-back finds nothing — ONE release in all, the throw said once', t4);
+  if (STALLS) {
+    const t4x = await twiceRun(MUT.load('src/server/auto-resume.js', anchored(ARSRC, 'const giveBack = () => { const h0 = charge.hold; charge.hold = null; if (h0 && releaseSpend)', 'const giveBack = () => { const h0 = charge.hold;' + MARK('T4') + ' if (h0 && releaseSpend)', 'the hold left on the charge'), 'hold-twice'));
+    redIf(t4x.read > 0, `the copy's give-back read ${t4x.read} time(s)`, t4x.released === 2, 'RED CONTROL (the give-back that leaves the hold on the charge): the second give-back releases it AGAIN — the count moves twice — red', t4x);
   }
 }
 

@@ -661,6 +661,9 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   function tickLeft(id, tick, what) { if (!tick) return; if (!deferredAt.has(id)) deferredAt.set(id, Date.now()); if (tick.left) tick.left[what === 'stamp' ? 'stamp' : 'record']++; }   // r6226: only a fire the TICK made (a press passes none)   // r6130 NO STARVING: id → when the bound first left its continue (the next tick takes these first, oldest first)
   let laneCut = false;   // r6279: the writer's lane is held by a TICK's landing cut short of a whole bound — a fact of that write, never read as a stall
   let landingRefused = false, refusedWhy = null, refusedAtOnce = false;   // refusedAtOnce (r5209): this refusal waited on nothing — the tick's journal says a stall once
+  // r11891 F3: THE JOURNAL's REASON RIDES ITS OWN CALL — the module-wide words above are rewritten by every landing, and a record's answer
+  // comes later (another record may be out meanwhile): the reason is TAKEN where the refusal is made and handed with that call's answer
+  const reasonNow = () => ({ atOnce: refusedAtOnce, why: lastRefusal === 'tick-bound' ? 'tick-bound' : refusedWhy || 'not-durable' });
   function landRecord(why, { tick = null, kind = 'record' } = {}) {
     refusedAtOnce = true;
     lastRefusal = hold.held() ? 'held' : landingRefused ? 'refused-this-tick' : null;
@@ -726,7 +729,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       else if (tick && budget < tick.bound && !stopping && waited + 1 >= budget) { lastRefusal = 'tick-bound'; refusedAtOnce = true; tick.held = Math.max(tick.held, tick.bound); laneCut = true; }   // r6279: cut short by its tick
       else if (landingRefused && !stopping) { refusedAtOnce = true; lastRefusal = 'refused-this-tick'; }   // r11652: another landing of this tick, out with it, already said this stall — the tick's own word, said once
       else { landingRefused = true; refusedWhy = stopping ? 'stopping' : 'not-durable'; lastRefusal = refusedWhy; laneCut = false; }   // F1: a stall (or the stop), said as ever
-      then(!!ok);
+      then(!!ok, ok ? null : reasonNow());   // r11891 F3: its own refusal's reason, with its answer
     };
     if (!handed) { end(false); return true; }   // r4812 REQUIRED 2: LANDED means WRITTEN — a save the writer was never handed has nothing to land
     if (typeof W.durable !== 'function') { end(true); return true; }   // a writer without the reply road writes in place (ride's law)
@@ -742,19 +745,28 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   async function whenSettled() { while (settling.size) await Promise.allSettled([...settling]); }
   // r4812 M2: WHILE THE STORE IS HELD NOTHING TOUCHES THE ARMS OR THE FIRE RECORDS — recordBeforeDelivery refuses before either is
   // touched (an arm taken off there would be remembered as «gone» by the held bookkeeping and deleted from the file at the lift)
-  function recordBeforeDelivery(id, key, kind, origin = null, tick = null, then) {
-    if (hold.held()) { refusedWhy = 'held'; then(null); return; }
+  function recordBeforeDelivery(id, key, kind, origin = null, tick = null, then, forSession = undefined) {
+    if (hold.held()) { refusedWhy = 'held'; then(null, { atOnce: true, why: 'held' }); return; }
     const arm = armed.has(id) ? armed.get(id) : undefined;
     const fire = fires.has(id) ? JSON.parse(JSON.stringify(fires.get(id))) : undefined;
     const token = {};
+    // r11891 F1: GONE IS WHAT THE PRODUCT's OWN KILL MAKES IT — the kill takes the conversation off the hub's list (ws-handler) and calls
+    // no forget: a conversation that is no longer the one listed under this id when its record went out (gone, or another session there)
+    // is GONE for the put-back and for both not-landed branches — nothing comes back and nothing is written for it (forget() is the
+    // same law's other door: it takes the record). Its arm, already off, stays off; the next tick's cleanup is the base's. `forSession`
+    // = the session the caller fires for (a kill inside the gate before it already counts); none handed: the one listed now
+    const listed = forSession !== undefined ? forSession : activeSessions.get(id);
+    const offList = () => activeSessions.get(id) !== listed;
+    const gone = () => flying.get(id) !== token || offList();
     // the arm comes back only where nothing armed this conversation again while its record was out (a new wall's arm stands)
-    const back = () => { if (!armed.has(id)) { if (arm !== undefined) armed.set(id, arm); } if (fire !== undefined) fires.set(id, fire); else fires.delete(id); };
+    const unnote = () => { if (fire !== undefined) fires.set(id, fire); else fires.delete(id); };   // this call's fire noted, taken back (F1: in memory only, for a conversation gone)
+    const back = () => { if (!armed.has(id)) { if (arm !== undefined) armed.set(id, arm); } unnote(); };
     armed.delete(id);
     noteFired(id, key, kind, Date.now(), origin);
     flying.set(id, token);
-    const out = landRecordThen(`the continue of ${id}`, { tick }, (landed) => {   // r6226: the tick's own context, handed
+    const out = landRecordThen(`the continue of ${id}`, { tick }, (landed, why) => {   // r6226: the tick's own context, handed
       // r11708 (the must): A CONVERSATION THAT IS GONE GETS NOTHING BACK — only while the record in flight is still this call's own
-      if (!landed) { if (flying.get(id) === token) { flying.delete(id); back(); save(); } then(null); return; }
+      if (!landed) { if (flying.get(id) === token) { const left = offList(); flying.delete(id); if (left) unnote(); else { back(); save(); } } then(null, why); return; }
       // F2 (主开发 r4551): THE PUT-BACK IS ON DISK, OR SAID — a delivery that did not happen after a good landing lands the arm and the
       // breaker back by the same bounded road (under F1); when it cannot, the put-back stays queued (the writer writes it again) and ONE
       // journal line says it, a count and a code, no account: a restart before it is written leaves that conversation stopped at its
@@ -764,16 +776,17 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         if (own) flying.delete(id);
         const finish = () => { if (done) { try { done(); } catch { } } };
         if (!own) { finish(); return; }   // the conversation is gone (forget took its record): nothing is put back
+        if (offList()) { unnote(); finish(); return; }   // F1: the kill took it off the list — nothing put back, nothing written (its noted fire taken back in memory)
         back();
-        const said = () => { save(); putBacksOwed++; log(`[auto-resume] ${putBacksOwed} continue${putBacksOwed === 1 ? '' : 's'} not delivered had the wait put back in memory only (${lastRefusal === 'tick-bound' ? 'tick-bound' : refusedWhy || 'not-durable'}) — written when the storage answers; a restart before it leaves that conversation stopped at its wall`); };
-        const sent = landRecordThen(`the wait of ${id} put back`, { tick }, (ok) => { if (!ok) said(); finish(); });
-        if (!sent) { said(); finish(); }
+        const said = (r) => { save(); putBacksOwed++; log(`[auto-resume] ${putBacksOwed} continue${putBacksOwed === 1 ? '' : 's'} not delivered had the wait put back in memory only (${(r && r.why) || 'not-durable'}) — written when the storage answers; a restart before it leaves that conversation stopped at its wall`); };
+        const sent = landRecordThen(`the wait of ${id} put back`, { tick }, (ok, r2) => { if (!ok) said(r2); finish(); });
+        if (!sent) { said(reasonNow()); finish(); }
       };
-      putBack.gone = () => flying.get(id) !== token;   // forget() took this conversation's record while it was out
+      putBack.gone = gone;   // forget() took this conversation's record while it was out, or the kill took it off the list (F1)
       putBack.delivered = () => { if (flying.get(id) === token) flying.delete(id); };
       then(putBack);
     });
-    if (!out) { if (flying.get(id) === token) { flying.delete(id); back(); save(); } then(null); }   // refused at once (r11708: nothing back for a conversation gone)
+    if (!out) { if (flying.get(id) === token) { const left = offList(); flying.delete(id); if (left) unnote(); else { back(); save(); } } then(null, reasonNow()); }   // refused at once (r11708 / F1: nothing back for a conversation gone)
   }
   let putBacksOwed = 0;
   function save() {   // (a declaration: test-architecture §72 finds the store's site by its name)
@@ -1152,7 +1165,8 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
           // at its Stop or its skip, before the gate had placed anything): a person's Continue the gate placed as the reset mark's
           // proof AFTER the batch stopped waiting ends then — never «trying» until its ten-minute hold (markProofDelivered: a `why`
           // ends only a person's Continue, unsent)
-          if (gateP && (gate === 'stopped' || gate === 'no-answer')) { let t2 = null; const tok = {}; gateHeld.set(e.id, tok); const free = () => { clearTimeout(t2); if (gateHeld.get(e.id) === tok) { gateHeld.delete(e.id); session._arFiring = false; return true; } return false; }; t2 = setTimeout(free, bulkGateHoldMs); if (t2.unref) t2.unref(); gateP.then(() => { if (free() && noteDelivered) { try { noteDelivered(e.id, false, gate); } catch { } } }, free); }
+          // r11891 F2: the hold's free lowers the mark only while no record of this conversation is out — that record's own settle lowers it
+          if (gateP && (gate === 'stopped' || gate === 'no-answer')) { let t2 = null; const tok = {}; gateHeld.set(e.id, tok); const free = () => { clearTimeout(t2); if (gateHeld.get(e.id) === tok) { gateHeld.delete(e.id); if (!flying.has(e.id)) session._arFiring = false; return true; } return false; }; t2 = setTimeout(free, bulkGateHoldMs); if (t2.unref) t2.unref(); gateP.then(() => { if (free() && noteDelivered) { try { noteDelivered(e.id, false, gate); } catch { } } }, free); }
           else session._arFiring = false;
         }
         if (rec.stopAsked) { stopRest(i); break; }   // …and after EVERY gate (a stop during the gate's wait ends the wait)
@@ -1215,7 +1229,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
           let stopping = false; try { const W = writer(); stopping = !!pb && typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null; } catch { }
           if (stopping) { pb(); r({ putBack: null, stopping: true }); return; }
           r({ putBack: pb, stopping: false });
-        }));
+        }, session));
         const putBack = got.putBack;
         const putBackNow = () => new Promise((r) => { if (putBack) putBack(r); else r(); });   // law (4): on disk (or said) before the entry moves on
         if (got.stopping) { giveBack(); rec.failed.push({ id: e.id, name: e.name, why: 'stopping' }); if (e.id === tryId) tryEnded('not-delivered'); continue; }
@@ -1914,10 +1928,10 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       const pending = new Promise((settled) => {
         let delivered = false, closed = false, putBackOf = null;
         const close = (v) => { if (closed) return; closed = true; if (inRun) atOnce = v; settled(v); };
-        recordBeforeDelivery(id, key2, kind, origin, tick, (putBack) => {
+        recordBeforeDelivery(id, key2, kind, origin, tick, (putBack, refusal) => {   // (its session handed last: F1; `refusal` never shadows the fire's own `why`)
          putBackOf = putBack;
          try {
-          if (!putBack) { tickLeft(id, tick, 'record'); if (!refusedAtOnce) log(`[auto-resume] ${id}: the record of this continue could not be written to auto-resume.json — nothing was sent (tried again later)`); giveBack(); close(false); return; }
+          if (!putBack) { tickLeft(id, tick, 'record'); if (!(refusal && refusal.atOnce)) log(`[auto-resume] ${id}: the record of this continue could not be written to auto-resume.json — nothing was sent (tried again later)`); giveBack(); close(false); return; }
           // r11646: EVERY CHECK deliver() made before the record is made again right before the delivery — the hub's stop (the exit never
           // delivers: its flush writes the put-back), the conversation gone (forget took its record: nothing put back), a new arm for it,
           // a turn of its own (the person's send), the person's switch, and the account the spend was authorized on
@@ -1963,7 +1977,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
           try { giveBack(); } catch { }
           if (putBackOf) { try { putBackOf(() => close(false)); } catch { close(false); } } else close(false);
          }
-        });
+        }, session);
       });
       inRun = false;
       return atOnce !== null ? atOnce : pending;
@@ -2192,8 +2206,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       if (!chk.ok) return { sent: false, why: 'breaker', chkWhy: chk.reason || null };
       const out = {};
       const sent = attemptFire(id, session, a, 'now', why, cause, null, { claim: true, pressed, on, out });
-      if (sent) return session._arFiring ? { sent: true, inFlight: true } : { sent: true };   // r11652 (2): its record (or its gate) still out — not continued yet; its press row ends at the settle (1 delivered, 0 not)
-      return { sent: false, why: out.why || 'refused', spendWhy: out.spendWhy || null, spendPool: out.spendPool || null };
+      return sent ? { sent: true } : { sent: false, why: out.why || 'refused', spendWhy: out.spendWhy || null, spendPool: out.spendPool || null };   // r11891: no «in flight» answer (it had no reader); a record still out ends its press row at the settle
     } catch (e) { log('[auto-resume] fireNowOnClaim failed: ' + e.message); return { sent: false, why: 'refused' }; }
   }
   /** B-9a24 U1: the continues onto `key` recorded and not answered yet (a fire's `last` inside FIRE_PENDING_MS) → [{ id, at }] */

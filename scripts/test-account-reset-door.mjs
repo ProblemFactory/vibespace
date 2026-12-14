@@ -1231,7 +1231,7 @@ const LEGS = {
     if (path.resolve(T) !== REPO) return { ok, detail };
     // r6476: ITS OWN RED, the holder of «nothing late»: a copy of auto-resume whose continue is delivered though its record did not land
     // r11645: the holders now — the reply road's no (a record not landed) AND the re-check of the hub's stop right before the delivery
-    const cr = fileCopyOf(T, 'src/server/auto-resume.js', [["      if (!landed) { if (flying.get(id) === token) { flying.delete(id); back(); save(); } then(null); return; }\n", "      // the plant: a record not landed still delivers\n"], ["            try { const W = writer(); if (typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null) return 'stopping'; } catch { }\n", "            // the plant: the hub's stop is not asked again\n"]], 'stop-unlanded');
+    const cr = fileCopyOf(T, 'src/server/auto-resume.js', [["      if (!landed) { if (flying.get(id) === token) { const left = offList(); flying.delete(id); if (left) unnote(); else { back(); save(); } } then(null, why); return; }\n", "      // the plant: a record not landed still delivers\n"], ["            try { const W = writer(); if (typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null) return 'stopping'; } catch { }\n", "            // the plant: the hub's stop is not asked again\n"]], 'stop-unlanded');
     if (!cr.planted) { skip('wake-stop RED CONTROL (a record not landed still delivers): its plant was not in force — not judged'); return { ok, detail }; }
     const b = await offerScene(cr.M, { road: 'wake', n: 4, paceMs: 20, second: false, waitMs: 600, exitAfter: 1 });
     const redOk = b.all.length > 1;
