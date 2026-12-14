@@ -66,7 +66,7 @@ function engineCopyOf(T, from, to, tag) {
 }
 // the release's burst: the member wake fires every waiting conversation at once (wake-paced's red control, and wake-press-door's)
 function wakeBurstCopy(T) {
-  return engineCopyOf(T, "      try { if (paceContinue(id, memberId, 'wake', `${nameOf(memberId)} 已恢复可用`, 'member-usable')) out.fired.push(id); } catch (e) { console.warn('[auto-resume] wake fire failed:', e.message); }",
+  return engineCopyOf(T, "      try { if (paceContinue(id, memberId, 'wake', `${nameOf(memberId)} 已恢复可用`, 'member-usable', `${journalWordOf(memberId)} 已恢复可用`)) out.fired.push(id); } catch (e) { console.warn('[auto-resume] wake fire failed:', e.message); }",
     "      try { if (ar.fireNow(id, `${nameOf(memberId)} 已恢复可用`, { cause: 'member-usable' })) out.fired.push(id); } catch (e) { console.warn('[auto-resume] wake fire failed:', e.message); }   // the plant: the release's burst", 'wake-burst');
 }
 // r6332 (3): the same for ANY one product file of the tree (auto-resume's reds: around the spend authorizer, around the breaker)
@@ -1063,7 +1063,7 @@ const LEGS = {
     const okA = !a.all.includes('s1') && said(a) >= 1 && told(a) === 1 && a.all.slice().sort().join(',') === 's2,s3' && a.drainedAt === true;
     const detail = `s1 rejected by A, A back ⇒ s1 sent ${a.all.includes('s1') ? 'yes' : 'no'}, the journal named it ${said(a)} time(s), its conversation told ${told(a)} time(s) (${(a.notices.find((x) => x.id === 's1') || {}).text || '-'}), the others ${a.all.join(',')}`;
     if (path.resolve(T) !== REPO) return { ok: okA, detail };
-    const cs = engineCopyOf(T, "if (b && !b.ok) { try { if (typeof ar.sayRefusal === 'function') ar.sayRefusal(id, why, b, { cause }); } catch { } return false; } }", "if (b && !b.ok) return false; }   // the plant: the tip's silence (a69148ec7)", 'refused-silent');
+    const cs = engineCopyOf(T, "if (b && !b.ok) { try { if (typeof ar.sayRefusal === 'function') ar.sayRefusal(id, why, b, { cause, ...(whyJournal ? { whyJournal } : {}) }); } catch { } return false; } }", "if (b && !b.ok) return false; }   // the plant: the tip's silence (a69148ec7)", 'refused-silent');
     if (!cs.planted) { skip('wake-refused-said RED CONTROL (the tip\'s silence): its plant was not in force — not judged'); return { ok: okA, detail }; }
     const b = await offerScene(cs.M, w);
     const redOk = !b.all.includes('s1') && said(b) === 0 && told(b) === 0;
@@ -1081,7 +1081,7 @@ const LEGS = {
     const okA = !a.all.includes('s1') && said(a) === 1 && a.all.slice().sort().join(',') === 's2,s3' && new Set(a.gateTurns).size === a.gates && a.drainedAt === true;
     const detail = `the breaker refuses s1, the fire road's own check would pass ⇒ s1 sent ${a.all.includes('s1') ? 'yes' : 'no'}, the journal named it ${said(a)} time(s), the others ${a.all.join(',') || 'none'} (gates ${a.gates} in ${new Set(a.gateTurns).size} turn(s))`;
     if (path.resolve(T) !== REPO) return { ok: okA, detail };
-    const cs = engineCopyOf(T, "try { if (typeof ar.sayRefusal === 'function') ar.sayRefusal(id, why, b, { cause }); } catch { } return false; } }", "try { ar.fireNow(id, why, { cause }); } catch { } return false; } }   /* the plant: the tip's road (cda9e87d0) — the breaker asked again */", 'refused-split');
+    const cs = engineCopyOf(T, "try { if (typeof ar.sayRefusal === 'function') ar.sayRefusal(id, why, b, { cause, ...(whyJournal ? { whyJournal } : {}) }); } catch { } return false; } }", "try { ar.fireNow(id, why, { cause }); } catch { } return false; } }   /* the plant: the tip's road (cda9e87d0) — the breaker asked again */", 'refused-split');
     if (!cs.planted) { skip('wake-refused-split RED CONTROL (the tip\'s road): its plant was not in force — not judged'); return { ok: okA, detail }; }
     const b = await offerScene(cs.M, w);
     const redOk = b.all.includes('s1');
@@ -1247,7 +1247,7 @@ const LEGS = {
     const okA = a.all.slice().sort().join(',') === 's1,s2,s3,s4' && a.all.length === 4 && a.gates === 4 && turnsA === 4 && minGap >= 39 && a.probes === 0;   // the timer's own 1 ms
     const said = `B came back, four moved off A ⇒ continued ${a.all.join(',') || 'nobody'} (gates ${a.gates} in ${turnsA} turn(s), the smallest gap ${minGap} ms against a pace of 40, usage door starts ${a.probes})`;
     if (path.resolve(T) !== REPO) return { ok: okA, detail: said };
-    const cm = engineCopyOf(T, "        if (a.hot && ds.reason !== 'not-a-member') { try { if (paceContinue(sid, ds.to, 'move', `账号池已切换到 ${toName}`, null)) offerNext(); } catch { } }",
+    const cm = engineCopyOf(T, "        if (a.hot && ds.reason !== 'not-a-member') { try { if (paceContinue(sid, ds.to, 'move', `账号池已切换到 ${toName}`, null, `账号池已切换到 ${journalWordOf(ds.to)}`)) offerNext(); } catch { } }",
       "        if (a.hot && ds.reason !== 'not-a-member') { try { getAutoResume()?.fireNow?.(sid, `账号池已切换到 ${toName}`); } catch { } }   // the plant: the release's fire at once", 'move-burst');
     if (!cm.planted) { skip('move-paced RED CONTROL (the release\'s fire at once): its plant was not in force — not judged'); return { ok: okA, detail: said }; }
     const b = await offerScene(cm.M, w), turnsB = new Set(b.gateTurns).size;
@@ -1319,7 +1319,7 @@ const LEGS = {
     const okA = ['s1', 's2', 's3', 's4'].every((sid) => a.sc.all.filter((x) => x === sid).length === 1) && a.sc.gates === 4 && turnsA === 4 && minGap >= 39 && a.sc.probes === 0 && a.sc.drainedAt === true && !drop4;
     const detail = `the default A→B, four followers (s4 on another device) ⇒ continued ${a.sc.all.join(',') || 'nobody'} (gates ${a.sc.gates} in ${turnsA} turn(s), the smallest gap ${minGap} ms against a pace of 40, usage door starts ${a.sc.probes}); the remote s4 sent ${n4} time(s), its turn dropped it: ${drop4 ? `«${drop4}»` : 'no'}`;
     if (path.resolve(T) !== REPO) return { ok: okA, detail };
-    const cd = engineCopyOf(T, "    if (hot) for (const t of affected) { try { if (paceContinue(t.serverId, d.to, 'move', `账号池已切换到 ${d.toName || d.to}`, null)) offerNext(); } catch { } }",
+    const cd = engineCopyOf(T, "    if (hot) for (const t of affected) { try { if (paceContinue(t.serverId, d.to, 'move', `账号池已切换到 ${d.toName || d.to}`, null, `账号池已切换到 ${journalWordOf(d.to)}`)) offerNext(); } catch { } }",
       "    if (hot) for (const t of affected) { try { getAutoResume()?.fireNow?.(t.serverId, `账号池已切换到 ${d.toName || d.to}`); } catch { } }   // the plant: the release's fire at once", 'default-burst');
     if (!cd.planted) { skip('move-default RED CONTROL (the release\'s fire at once at the default\'s site): its plant was not in force — not judged'); return { ok: okA, detail }; }
     const b = await scene(cd.M), turnsB = new Set(b.sc.gateTurns).size;
@@ -1333,7 +1333,7 @@ const LEGS = {
     if (path.resolve(T) !== REPO) return { ok, detail };
     // r6476: ITS OWN RED, the release's fire at once (move-paced's plant), on the leg's QUEUE half: every gate in ONE turn. The PERSON
     // half is a preservation claim — the release holds it too (the message reaches s3 while its gate still runs), said beside
-    const cm = engineCopyOf(T, "        if (a.hot && ds.reason !== 'not-a-member') { try { if (paceContinue(sid, ds.to, 'move', `账号池已切换到 ${toName}`, null)) offerNext(); } catch { } }",
+    const cm = engineCopyOf(T, "        if (a.hot && ds.reason !== 'not-a-member') { try { if (paceContinue(sid, ds.to, 'move', `账号池已切换到 ${toName}`, null, `账号池已切换到 ${journalWordOf(ds.to)}`)) offerNext(); } catch { } }",
       "        if (a.hot && ds.reason !== 'not-a-member') { try { getAutoResume()?.fireNow?.(sid, `账号池已切换到 ${toName}`); } catch { } }   // the plant: the release's fire at once", 'move-burst');
     if (!cm.planted) { skip('move-person RED CONTROL (the release\'s fire at once): its plant was not in force — not judged'); return { ok, detail }; }
     const b = await offerScene(cm.M, { road: 'move', n: 4, paceMs: 30, second: false, waitMs: 1000, during: ({ real }) => real.noteRecovered('s3', 'user sent a prompt') }), turnsB = new Set(b.gateTurns).size;
