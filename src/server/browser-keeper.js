@@ -4164,7 +4164,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       log.warn?.(`[browser] ${p ? p.id : '?'}: the lock was written before this pod started but could NOT be removed (${f ? f.code : 'still present after the unlink'}) — the launch is refused by name`);
       return { ok: false, removed, refusal };
     }
-    log.warn?.(`[browser] ${p ? p.id : '?'}: the lock on its folder names this machine (${v.host}) but was written before this pod started — the start before it left it (pid ${v.pid} names nothing of this start; nothing signalled): ${removed.length ? removed.join(', ') + ' removed' : 'nothing left to remove'}`);
+    log.warn?.(`[browser] ${p ? p.id : '?'}: the lock on ${path.basename(String(dir))} names this machine but was written before this pod started — the start before it left it (pid ${v.pid} names nothing of this start; nothing signalled): ${removed.length ? removed.join(', ') + ' removed' : 'nothing left to remove'}`);
     return { ok: true, removed };
   }
   function takeOverStaleLock(p, dir, v) {
