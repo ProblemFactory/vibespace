@@ -571,7 +571,11 @@ try {
         // probe a command of its own: scripts/fixtures/b3972-archive-probe-own-start.txt, its makeArchive from git, in a copy): one start more
         const MA = rfsSrc.slice(rfsSrc.indexOf('  async makeArchive('), rfsSrc.indexOf('\n  // Directory autocomplete'));
         const OWNSTART = MC.load('src/remote-fs.js', anchored(rfsSrc, MA, () => readRel('scripts/fixtures/b3972-archive-probe-own-start.txt'), 'the unit\'s first archive (its probe its own start)'), 'archive-probe-own-start').RemoteFs;
-        const SMALL = [0, 2, 3, 10].map((i) => HOSTILE[i]);
+        // r11971: a name beginning with a dash and one beginning with an at-sign ride the one-command road too — the dash's member stands as
+        // typed after «--» (inert, measured), the at-sign's is «./@…» (on every tar: both roads put it behind «./»)
+        const DASH_N = '-n x', AT_N = '@at name', SMALL = [...[0, 2, 3, 10].map((i) => HOSTILE[i]), DASH_N, AT_N];
+        const membersOf = (tarAt) => { const r = cp.spawnSync(has('tar'), ['-tf', tarAt], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.split('\n').filter(Boolean) : null; };
+        const membersRight = (ms) => !!ms && SMALL.every((n) => ms.includes(n === AT_N ? `./${n}` : n)) && !ms.includes(AT_N);
         const MANY = Array.from({ length: 300 }, (_, i) => `${String(i).padStart(4, '0')} ${'名'.repeat(20)} ${'x'.repeat(40)}`);   // ~357 encoded characters each: past one command
         const sceneOf = (argv) => {
           const d = freshDir('rfs9t'), home = path.join(d, 'home'), dir = path.join(home, 'dir'), bin = path.join(d, 'bin');
@@ -594,12 +598,12 @@ try {
           const own = await tried(() => sc.rfsOf(OWNSTART).makeArchive('h9', path.join(sc.home, 'small-own.tar'), sc.dir, SMALL)), s2 = sc.starts();
           const red = busy ? await tried(() => sc.rfsOf(LISTONLY).makeArchive('h9', path.join(sc.home, 'small-red.tar'), sc.dir, SMALL)) : null;
           const before = both(sc), m = await tried(() => sc.rfsOf(RemoteFs).makeArchive('h9', many, sc.dir, MANY)), after = both(sc);
-          arch.push({ shell: sname, busy, tip: { ...tip, there: fs.existsSync(small), starts: s1 - s0 }, own: { ...own, starts: s2 - s1 }, red, many: { ...m, there: fs.existsSync(many), untouched: before === after }, marked: marked(sc.d) || marked(sc.home) || marked(sc.dir) });
+          arch.push({ shell: sname, busy, tip: { ...tip, there: fs.existsSync(small), starts: s1 - s0, members: fs.existsSync(small) ? membersRight(membersOf(small)) : false }, own: { ...own, starts: s2 - s1 }, red, many: { ...m, there: fs.existsSync(many), untouched: before === after }, marked: marked(sc.d) || marked(sc.home) || marked(sc.dir) });
         }
         const bb = arch.filter((x) => x.busy), gnu = arch.find((x) => !x.busy);
-        ok(bb.every((x) => x.tip.made && x.tip.there && x.tip.starts === 2 && x.red && !x.red.made && !x.many.made && x.many.code === 'archive_too_many_names' && !x.many.there && x.many.untouched && !x.marked)
-          && !!gnu && gnu.tip.made && gnu.tip.starts === 3 && gnu.own.made && gnu.own.starts === 4 && gnu.many.made && gnu.many.there,
-          `the archive on a tar that reads no list of names (${bb.map((x) => x.shell).join(', ')}): ${SMALL.length} hostile names archived in ONE command (2 starts, the first saying the road); ${MANY.length} long names past one command refused by name («archive_too_many_names»), the folder and its parent as they were — GNU tar under sh made the same ${MANY.length} in parts, and the ${SMALL.length} in ${gnu ? gnu.tip.starts : '?'} starts (the first step, one part, the last: no start more) — RED (the follow's own road, a copy: the list always): under busybox, not made; RED (the unit's first form, its probe its own start, a copy): ${gnu ? gnu.own.starts : '?'} starts`,
+        ok(bb.every((x) => x.tip.made && x.tip.there && x.tip.starts === 2 && x.tip.members && x.red && !x.red.made && !x.many.made && x.many.code === 'archive_too_many_names' && !x.many.there && x.many.untouched && !x.marked)
+          && !!gnu && gnu.tip.made && gnu.tip.starts === 3 && gnu.tip.members && gnu.own.made && gnu.own.starts === 4 && gnu.many.made && gnu.many.there,
+          `the archive on a tar that reads no list of names (${bb.map((x) => x.shell).join(', ')}): ${SMALL.length} hostile names archived in ONE command (2 starts, the first saying the road), «${DASH_N}» a member as typed after «--» and «${AT_N}» stored as «./${AT_N}» (as on GNU tar's list road); ${MANY.length} long names past one command refused by name («archive_too_many_names»), the folder and its parent as they were — GNU tar under sh made the same ${MANY.length} in parts, and the ${SMALL.length} in ${gnu ? gnu.tip.starts : '?'} starts (the first step, one part, the last: no start more) — RED (the follow's own road, a copy: the list always): under busybox, not made; RED (the unit's first form, its probe its own start, a copy): ${gnu ? gnu.own.starts : '?'} starts`,
           JSON.stringify(arch));
       }
     }

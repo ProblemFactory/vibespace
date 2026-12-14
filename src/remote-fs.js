@@ -739,7 +739,7 @@ class RemoteFs {
     // kept only when it is an absolute path, r6231), then read as before.
     if (!opts.tildeDone && /^~(?:\/|$)/.test(String(filePath || ''))) {
       this._tildeAbs(id, filePath).then((abs) => this.downloadTo(id, abs, res, { ...opts, tildeDone: true }),
-        (e) => { if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.status(e && e.status ? e.status : 502).json({ error: String((e && e.message) || e) }); } });
+        (e) => { if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(e && e.status ? e.status : 502).json({ error: String((e && e.message) || e) }); } });   // r11971: the error's JSON never labelled as the file's type
       return;
     }
     const { attachment = false } = opts;
@@ -1025,10 +1025,11 @@ class RemoteFs {
     // on that machine, in THE FIRST STEP's OWN COMMAND (r11917 W1: no start more where tar reads a list): a probe that writes nothing (an
     // empty list read, the archive /dev/null), under the same shell as the act — where it answers, the list starts empty and the step says
     // «list»; else NOTHING is written and it says «args». There the names ride as tar's OWN arguments in ONE command — each decoded, after
-    // «--», named as the list road names them (an «@» name behind «./») — into the same temporary archive, synced and moved whole; a
-    // selection past one command is refused BY NAME before anything is written. MEASURED on two tars only (GNU tar, busybox's); what the
-    // probe answers on a Mac's tar is NOT MEASURED — whichever it answers, what the release archived is still archived (r11917 W3).
-    // What archived at the release (its one line of names) still archives. THE COST, named (kb B-3972): on such a machine a selection whose
+    // «--», named as the list road names them (an «@» name behind «./», as on every tar) — into the same temporary archive, synced and
+    // moved whole; a selection past one command is refused BY NAME before anything is WRITTEN (only the probe, which writes nothing, has
+    // run). MEASURED on two tars only (GNU tar, busybox's); what the probe answers on a Mac's tar is NOT MEASURED: whichever it answers,
+    // one of the two roads runs, and on the one-command road the named cost applies (r11971). What archived at the release (its one line
+    // of names) still archives on the two measured tars. THE COST, named (kb B-3972): on such a machine a selection whose
     // names do not fit one command of the builder is refused — about 2,300 names of 25 Latin characters (3,700 of 14), about 950 of four
     // Chinese characters and a suffix (500 of eight); the release's one line went up to the machine's own limit
     const oneCommand = async () => {   // the road where tar reads no list: ONE command, or refused by name (nothing was written)
@@ -1050,7 +1051,11 @@ class RemoteFs {
       const first = await this._run(id, RC.remoteCommand(kind === 'zip'
         ? `${CD}; ${dec('d', 2)}; ${rel('d')}; ${dec('t', 3)}; ${rel('t')}; if [ -e "$d" ]; then cp -p "$d" "$t" || exit 1; fi`
         : `${CD}; ${dec('l', 2)}; ${rel('l')}; if tar -cf /dev/null --null -T /dev/null >/dev/null 2>&1; then : > "$l" || exit 1; echo list; else echo args; fi`, kind === 'zip' ? [parentDir, d, tmp] : [parentDir, listF]), { timeoutMs: 300000 });
-      if (kind !== 'zip' && !/(?:^|\n)list\n?$/.test(String(first))) road = 'args';   // r11917 W1: the road, said by the first step itself
+      if (kind !== 'zip') {   // r11917 W1: the road, said by the first step itself; r11971: an answer that is neither word is a FAILED first step (never a road by default)
+        // r11973: the LAST line that IS one of the two words (a shell that prints at its exit keeps its road); no word at all: no road
+        const word = String(first).split('\n').map((x) => x.trim()).filter((x) => x === 'list' || x === 'args').pop();
+        if (word === 'args') road = 'args'; else if (word !== 'list') throw new Error(`it answered neither road (${JSON.stringify(String(word || '').slice(0, 60))})`);
+      }
     } catch (e) { await drop(); throw said('its first step', e); }
     if (road === 'args') return oneCommand();
     for (let k = 0; k < parts.length; k++) {
