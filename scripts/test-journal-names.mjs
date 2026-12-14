@@ -27,6 +27,21 @@
 // lane's JOURNAL_NAMES_RATCHET [hits, unseen] only falls. RED: a file above its row (a NEW person-given or blind line) or with hits and
 // no row; a row above its cured file (lower or remove the row in the commit that cures it); a lane's total that rises; a block of an
 // unknown lane; a file in two blocks. Each owning lane cures its own files in small cuts (r11494 (2)).
+// THE FOUR READS OF r11949 / r11951 / r11960 (what was always there and unseen, read now): (1) a LOCAL HELPER — a local function whose
+// returned value is, or falls back from, a closed-list field IS that field at every call (hub-act-ask's machineOf), and (its extension)
+// an object key filled from such a call carries it (k.machine); (2) EVERY DECLARATION — a name declared more than once, every declarator
+// from a field, is that field (exit-proxy's machine = h.name || h.id in five functions; never a parameter); (3) A NAME WORD — a last part
+// ending in Name, Label or Title is a HIT of its own field, except THE NAMED CODE LIST (NAME_WORD_CODE, each with its reason) and
+// copyName and secondName (the path half's: UNSEEN with that reason). Rule 1 reads a helper's returns as CODE (a word inside a string is
+// no field). AND r12017: (a) A LITERAL IS NO VARIABLE (true, false, null, undefined handed to a journal call: neither followed nor
+// unseen); (b) EACH SEAM OF A LINE IS JUDGED (a line holding two journal calls was judged at its first alone). So the ledger ROSE ONCE,
+// BY MEASUREMENT: a ratchet entry marked { measure } may rise — what it adds was always in the tree, never a new debt of a lane; every
+// other entry only falls.
+// THE BLOCK FORM (主开发 r11789, lane bl-windows — the scrub debt's own move form, scripts/test-start-scrub-debt.mjs ratchetMoves): rows
+// leave one lane's block for another's EVERY COUNT AS IT STOOD, and both lanes' ratchet entries NAME the move as their last element, the
+// giver's { move: '<id>', to: '<lane>' } and the taker's { move: '<id>', from: '<lane>' }; a rise that is no such move is red, and the
+// census's total is the SUM OF THE BLOCKS (printed). HOW ANY LANE TAKES ITS OWN FILES: in ONE commit add the lane to LANES, move its
+// files' rows into its own block, give it a first entry [0, 0] and the two named entries, then lower its rows as its cures land.
 import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (test-architecture §113)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,17 +50,72 @@ import { checker } from './lib/check.mjs';
 
 const { ok, report } = checker({ whole: true });
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const LANES = Object.freeze(['bl-ci', 'bl-jobs']);
+const LANES = Object.freeze(['bl-ci', 'bl-jobs', 'bl-windows', 'card-door-in-chat', 'bl-accounts']);
+// THE PICK-3 END STATE (lane bl-ci, 主开发 r12103 (2)): each lane's entries recomputed at its own record's point of the pick order (the census
+// at every point read by the python twin, work/b-ae8c/pick3/), in that lane's own form; the census gaps' { measure } entry at its record's point.
+// Two waits, said: the train tip's own table parts from its census by its four routed items (176/514 written, 175/519 counted), so
+// lane bl-ci's trail takes its next entry at its first fall below both (record 3999); record 4040's one call is read until record
+// 4044's table learns it (主开发 r12114 (2)): no entry for it, the next fall is the trail's.
 const JOURNAL_NAMES_RATCHET = Object.freeze({
   'bl-ci': Object.freeze([
-    [176, 514],   // 2026-12-13, lane bl-ci, 主开发 r11494 / r11577: B-ae8c — the census's first table at the train's tip after pick 2 (213e46a56), REPLACED by the follow (r11577 (2e): the census's reach grew — the blind shape takes every name-shaped value whatever its receiver, the keeper's optional-call seam, the writers handed on, whole calls; nothing of it has shipped): every row in lane bl-ci's block until 主开发 moves it to its owning lane
-    [176, 510],   // 2026-12-14, lane bl-jobs, 主开发 r11999: B-ae8c — src/jobs.js (1 unseen) and src/proc-identity.js (3 unseen) moved to lane bl-jobs's block
+    [176, 514],   // the train tip edf050acd's own last entry
+    [175, 509],   // record 3999 (bl-chat-a-bae8c-transcript-service): the block after the pick
+    [173, 508],   // record 4000 (lg-providers-bae8c-channels-engine): the block after the pick
+    [156, 506, { move: 'r11789', to: 'bl-windows' }],   // record 4009: its files' rows move to lane bl-windows, every count as it stood
+    [145, 499],   // record 4010 (nl-mounts-bae8c-cut-r11958): the block after the pick
+    [138, 419],   // record 4015 (lg-rewind-B-ae8c-conversation-family): the block after the pick
+    [131, 418],   // record 4016 (bl-scratch-bae8c-journal-names): the block after the pick
+    [120, 401],   // record 4025 (card-door-in-chat-bae8c): the block after the pick
+    [43, 370],   // record 4029 (hub-loop-stalls-bae8c-cut-on-edf050acd): the block after the pick
+    [62, 356, { measure: 'r11960 / r12017' }],   // record 4032, the census gaps' reads, at its point of the pick: the ledger risen ONCE by measurement
+    [54, 345, { move: 'r12089', to: 'bl-windows' }],   // record 4033: its files' rows move to lane bl-windows, every count as it stood
+    [54, 339],   // record 4034 (lg-store-writes-bae8c-auto-resume): the block after the pick
+    [47, 130],   // record 4037 (lg-vault-file-bae8c-three-cuts): the block after the pick
+    [46, 130],   // record 4038 (lg-vault-file-bae8c-follow): the block after the pick
+    [36, 109],   // record 4052 (bl-accounts-bae8c-journal-names): the block after the pick
   ]),
   'bl-jobs': Object.freeze([
-    [0, 4],   // 2026-12-14, lane bl-jobs, 主开发 r11999: B-ae8c — its two files' rows as moved from lane bl-ci's block (src/jobs.js 1, src/proc-identity.js 3, all unseen)
-    [0, 0],   // 2026-12-14, the same commit: each journal line read whole — proc-identity's refusal line by a local of its own, keptOut's line by the holding road's code name (road), and jobs.js's start-asked words renamed to what they are (tellUndone: the job's record and its owner's message, never the journal)
+    [0, 4],   // record 3998: its files' rows as they moved in from lane bl-ci's block
+    [0, 0],   // record 3998 (bl-jobs-ae8c-jobs-procid): the block after the pick
+  ]),
+  'bl-windows': Object.freeze([
+    [0, 0],   // the lane's first entry, its block empty (a move is never a lane's first entry)
+    [17, 2, { move: 'r11789', from: 'bl-ci' }],   // record 4009: its files' rows moved in from lane bl-ci, every count as it stood
+    [1, 1],   // record 4009 (bl-windows-bae8c-u1-machines-by-id): the block after the pick
+    [9, 12, { move: 'r12089', from: 'bl-ci' }],   // record 4033: its files' rows moved in from lane bl-ci, every count as it stood
+    [1, 12],   // record 4033 (bl-windows-bae8c-u2a-usage-hold-road): the block after the pick
+  ]),
+  'card-door-in-chat': Object.freeze([
+    [11, 17],   // record 4025: its files' rows as they moved in from lane bl-ci's block
+    [0, 2],   // record 4025 (card-door-in-chat-bae8c): the block after the pick
+  ]),
+  'bl-accounts': Object.freeze([
+    [10, 21],   // record 4052: its files' rows as they moved in from lane bl-ci's block
+    [0, 1],   // record 4052 (bl-accounts-bae8c-journal-names): the block after the pick
   ]),
 });
+// THE MOVE's CHECK (the scrub debt's ratchetMoves, word for word in its rules): an entry's numbers, and its move when it names one
+const moveOf = (e) => { const x = Array.isArray(e) ? e[e.length - 1] : null; return x && typeof x === 'object' && typeof x.move === 'string' ? x : null; };
+const nums = (e) => (Array.isArray(e) ? e.filter((x) => typeof x === 'number') : []);
+// an entry marked { measure } may rise (r11960 / r12017: the ledger rose ONCE by what was always there) — the pick's merge of the two forms
+const measured = (e) => { const x = Array.isArray(e) ? e[e.length - 1] : null; return !!(x && typeof x === 'object' && typeof x.measure === 'string'); };
+const ratchetMoves = (ratchet) => {
+  const bad = [], byId = new Map();
+  for (const [lane, R] of Object.entries(ratchet)) (R || []).forEach((e, i) => {
+    const t = moveOf(e), dd = i ? nums(e).map((v, j) => v - nums(R[i - 1])[j]) : null;
+    if (t) { if (!byId.has(t.move)) byId.set(t.move, []); byId.get(t.move).push({ lane, i, t, d: dd }); }
+    else if (dd && dd.some((x) => x > 0) && !measured(e)) bad.push(`lane ${lane}'s ratchet rises at entry ${i + 1} (${nums(R[i - 1]).join('/')} → ${nums(e).join('/')}) — a rise that is not a move`);
+  });
+  for (const [id, at] of byId) {
+    const taker = at.filter((x) => x.t.from), giver = at.filter((x) => x.t.to);
+    if (at.length !== 2 || taker.length !== 1 || giver.length !== 1) { bad.push(`move ${id}: named by ${at.map((x) => `lane ${x.lane} entry ${x.i + 1}`).join(', ')} — a move is named once by the lane it leaves (to:) and once by the lane it joins (from:)`); continue; }
+    const [a] = taker, [g] = giver;
+    if (a.t.from !== g.lane || g.t.to !== a.lane) bad.push(`move ${id}: lane ${a.lane} says from ${a.t.from}, lane ${g.lane} says to ${g.t.to} — not each other`);
+    else if (!a.d || !g.d) bad.push(`move ${id}: lane ${!a.d ? a.lane : g.lane}'s first entry — a move needs an entry before it in both lanes`);
+    else if (a.d.length !== g.d.length || a.d.some((x, j) => x < 0 || x !== -g.d[j])) bad.push(`move ${id}: lane ${a.lane} rises ${a.d.join('/')}, lane ${g.lane} falls ${g.d.map((x) => -x).join('/')} — a move carries every count as it stood`);
+  }
+  return bad;
+};
 const ID_TABLE = Object.freeze({
   conversation: 'the conversation\'s id (its session id)',
   machine: 'the machine\'s id (its host id)',
@@ -70,9 +140,49 @@ const NAME_PART = '(?:name|label|title|display|displayName|nick|nickname)';
 const NAME_SHAPED = /^(?:who|name|label|title|display|displayName|nick|nickname)$/;   // a BARE name-shaped value (who too)
 const NAME_MEMBER = new RegExp(`((?:[A-Za-z_$][\\w$]*\\??\\.)*[A-Za-z_$][\\w$]*)\\??\\.${NAME_PART}\\b`, 'g');
 const NAME_CALL = /(?<![\w$])((?:[A-Za-z_$][\w$]*)?(?:[Nn]ame|[Ll]abel|[Tt]itle)(?:Of|For)?)\s*\(/g;
+// r11951 / r11960 RULE 3, A NAME WORD: a last part ending, in camel case, in Name, Label or Title (fromName, toName, poolName …) and not on
+// the closed list by its spelling is a HIT of its own field. THE CODE WORDS of that shape the tree holds are a NAMED LIST here, each with
+// its reason; a NEW word of that shape outside the list reads as a hit — nobody exempts by silence. copyName is the path half's.
+const NAME_WORD_FIELD = 'a field ending in a name word';
+const CAMEL_RE = /(?<![\w$])((?:[A-Za-z_$][\w$]*\??\.)*)([a-z][\w$]*(?:Name|Label|Title))\b(?!\s*\()/g;
+const NAME_WORD_CODE = Object.freeze({
+  sockName: "the dtach socket's file (cw-<id>)",
+  logName: "a row's fixed label («browser CLI»)",
+  hookEventName: 'a hook event («PreToolUse»)',
+  isConvName: 'a predicate over a key',
+  serverName: "a relay's fixed name («VNC server»)",
+  sameName: 'a count',
+  toolName: "a program's name (a root-owned tool)",
+});
+const NAME_WORD_PATH = Object.freeze({
+  copyName: "an aside copy's file path — the path half's, masked at the journal's two doors",
+  secondName: "a temp file's path a first write left behind (store-read-hold) — the path half's",
+});
+/** 主开发 r12027 (1): A CODE NAME READ AS A PERSON'S — ONE table, file · local helper · reason: a helper whose value is a CODE name
+ *  through a field called name. The product is right and is not bent to the census; such a helper is no field (rule 1 does not
+ *  carry it). Counted and pinned: an entry that meets nothing (its file holds no such helper, or the helper returns no field) is RED.
+ *  A row lands WITH the commit that brings its helper: the first is lane card-door-in-chat's cut, src/store-writer.js's storeWordOf
+ *  (a store's own code name through its field called name), which the train's tip does not hold yet. */
+const CODE_NAME_HELPERS = Object.freeze({
+  'src/store-writer.js': Object.freeze({ storeWordOf: "a store's own code name (channels, session-meta …) through its field called name; the file's path when the store has none (lane card-door-in-chat's cut, record 4025)" }),
+});
+const codeNameMet = new Set();   // «file helper» of every table entry the census met (filled by judgeText)
+/** 主开发 r12113: A CODE NAME BY A CALL — the twin table for a CALL the census reads as «a name-shaped call»: file · the call's own text
+ *  (its receiver, its name and its arguments, blanks dropped) · reason. The census learns THAT call in THAT file — never a general
+ *  rule (the last part of a person's own folder, path.basename of it, leaves the machine whole past the doors). Counted and pinned:
+ *  an entry says how many calls it ADMITS (主开发 r12114 (3)): the census meets it exactly that many times, a call more of the same
+ *  text is read UNSEEN as before (a later line printing another folder by the same words is no pass), a call fewer is RED (lower
+ *  the entry). */
+const CODE_NAME_CALLS = Object.freeze({
+  'src/server/browser-keeper.js': Object.freeze({ 'path.basename(String(dir))': Object.freeze({ calls: 1, why: "the lock line's folder: the last part of the profile's OWN folder, a code name the keeper made (主开发 r12113: the product is not bent to please the census)" }) }),
+});
+const codeCallMet = new Map();   // «file call» → how many times the census met it (filled by judgeText)
 const NO_PERSON = Object.freeze(['e', 'err', 'error', 'ex']);   // an error's own .name; and any `.constructor.name` (a class's name)
 const SEAM = /console\.(?:log|info|warn|error|debug)(?:\?\.)?\(|process\.std(?:out|err)\.write\(|(?<![\w$.])(?:say|journal|log)\(|\b(?:this\.|opts\.|cfg\.|deps\.|o\.|L\.)?(?:log|logger)\.(?:log|warn|error|info)(?:\?\.)?\(|\b(?:this\.|opts\.|cfg\.|deps\.|o\.|L\.)log(?:\?\.)?\(/;
 const MAYBE = /(?<![\w$.])(warn|note)\(/;
+const SEAM_G = new RegExp(SEAM.source, 'g'), MAYBE_G = new RegExp(MAYBE.source, 'g');
+/** 主开发 r12017 (a): A LITERAL IS NO VARIABLE — handed to a journal call it is neither followed nor unseen (a number never reads as a name) */
+const LITERAL = new Set(['true', 'false', 'null', 'undefined']);
 const IMPORT = /(?:require\(\s*|from\s+|import\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -96,9 +206,10 @@ function closureOf(start, { read, exists }) {
 
 // ── THE SCANNER: strings, templates (their ${} read as code), comments ──
 function strEnd(s, k) { const q = s[k]; let j = k + 1; while (j < s.length && s[j] !== q && s[j] !== '\n') j += s[j] === '\\' ? 2 : 1; return Math.min(j + 1, s.length); }
-function codeEnd(s, k) {
+function codeEnd(s, k, stop = Infinity) {   // → the offset after the matching `}`; null once past `stop` (a bounded read)
   let d = 0;
   while (k < s.length) {
+    if (k >= stop) return null;
     const c = s[k];
     if (c === '\'' || c === '"') { k = strEnd(s, k); continue; }
     if (c === '`') { k = tplEnd(s, k); continue; }
@@ -184,9 +295,32 @@ function stmtRhs(s, at) {
   return s.slice(at, k);
 }
 const IDENT = /^[A-Za-z_$][\w$]*$/;
+/** rule 1's bound: a helper is a function of at most this many characters — a longer one is a factory or an engine whose return is
+ *  an API, and reading every nested body's returns once per enclosing function cost the census three times its time */
+const HELPER_MAX = 20000;
+/** an expression's CODE (rule 1 reads a helper's returns so): each string's words dropped, a template kept as its ${…} parts, read the
+ *  same way — `${k || 'email'}:…` returns a word, never an address (hub-loop-stalls' journalWordOf) */
+function codeOnly(e) {   // ONE walk: a ${…} part is read by a call on its own text, so each nesting level is read once
+  let out = '', k = 0, from = 0;
+  while (k < e.length) {
+    const c = e[k];
+    if (c === '\'' || c === '"') { out += e.slice(from, k) + '""'; k = from = strEnd(e, k); continue; }
+    if (c !== '`') { k++; continue; }
+    out += e.slice(from, k) + ' ';
+    let j = k + 1;
+    while (j < e.length) {
+      if (e[j] === '\\') { j += 2; continue; }
+      if (e.startsWith('${', j)) { const end = codeEnd(e, j + 2); out += codeOnly(e.slice(j + 2, end - 1)) + ' '; j = end; continue; }
+      if (e[j] === '`') { j++; break; }
+      j++;
+    }
+    k = from = j;
+  }
+  return out + e.slice(from);
+}
 
 /** one file's text → { hits: {field: lines}, unseen: {'unseen: <shape>': lines}, at: ['field:line'], blind: ['line'] } */
-function judgeText(text) {
+function judgeText(text, { literals = LITERAL, each = true, file = null, codeNames = CODE_NAME_HELPERS, codeCalls = CODE_NAME_CALLS } = {}) {   // the two options are the r12017 RED controls' readers alone
   const L = String(text).split('\n'), out = { hits: {}, unseen: {}, at: [], blind: [] }, add = (o, k) => { o[k] = (o[k] || 0) + 1; };
   const starts = [0];
   for (const l of L.slice(0, -1)) starts.push(starts[starts.length - 1] + l.length + 1);
@@ -201,62 +335,133 @@ function judgeText(text) {
     if (params.some((q) => IDENT.test(q) && textargs.includes(q))) { wrappers.add(nm); spans.push([end, end + 300, new Set(params)]); }
   }
   const WRAP = wrappers.size ? new RegExp(`(?<![\\w$.])(?<!function )(${[...wrappers].sort().map(esc).join('|')})\\(`) : null;
+  // every `const|let|var NAME =` of the file, read ONCE → NAME → [[its offset, its rhs's offset]…] (a 1 MB file holds thousands: one
+  // regex a name over the whole text read browser-keeper.js for minutes in the python twin)
+  const declAt = new Map();
+  for (const d of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*/g)) { if (!declAt.has(d[1])) declAt.set(d[1], []); declAt.get(d[1]).push([d.index, d.index + d[0].length]); }
   const memo = new Map();
   const follow = (nm) => {   // one hop: ONE declaration, never reassigned → its rhs; else null (memoized per file)
     if (memo.has(nm)) return memo.get(nm);
-    const ds = [...text.matchAll(new RegExp(`\\b(?:const|let|var)\\s+${esc(nm)}\\s*=\\s*`, 'g'))];
+    const ds = declAt.get(nm) || [];
     let r = null;
     if (ds.length === 1) {
-      const d = ds[0], rest = text.slice(0, d.index) + text.slice(d.index + d[0].length);
-      if (!new RegExp(`(?:^|[;{}\\s])${esc(nm)}\\s*(?:\\+|-)?=(?!=)`).test(rest)) r = stmtRhs(text, d.index + d[0].length);
+      const [a, z] = ds[0], rest = text.slice(0, a) + text.slice(z);
+      if (!new RegExp(`(?:^|[;{}\\s])${esc(nm)}\\s*(?:\\+|-)?=(?!=)`).test(rest)) r = stmtRhs(text, z);
     }
     memo.set(nm, r);
     return r;
   };
+  // r11949 / r11960 RULE 1, A LOCAL HELPER: a local function (an arrow or a declaration) whose returned value is — or falls back from — a
+  // closed-list field IS that field at every call of it; a bare name bound to such a call is followed the one hop above.
+  const returnsOf = (b0, b1) => { const body = text.slice(b0, b1); return [...body.matchAll(/\breturn\b\s*/g)].map((r) => {   // the body is text[b0, b1)
+    let e = stmtRhs(body, r.index + r[0].length).trim();
+    if (IDENT.test(e)) { const d = (declAt.get(e) || []).find(([a, z]) => a >= b0 && z <= b1); if (d) e += ' ' + stmtRhs(body, d[1] - b0); }   // its first binding IN the body
+    return e;
+  }); };
+  const helpers = new Map();
+  for (const m of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\(([^()]*)\)|[A-Za-z_$][\w$]*)\s*=>\s*|\bfunction\s+([A-Za-z_$][\w$]*)\s*\([^()]*\)\s*\{/g)) {
+    const nm = m[1] || m[3], k = m.index + m[0].length;
+    const b1 = m[3] ? codeEnd(text, k, k - 1 + HELPER_MAX) : text[k] === '{' ? codeEnd(text, k + 1, k + HELPER_MAX) : 0;
+    if (b1 === null) continue;   // a body longer than the bound is no helper (read only that far)
+    const rets = m[3] ? returnsOf(k - 1, b1) : text[k] === '{' ? returnsOf(k, b1) : [stmtRhs(text, k)];
+    const fl = FIELDS.filter(([, rx]) => rx.test(codeOnly(rets.join(' ')))).map(([f]) => f);   // its CODE: a word in a string is no field
+    if (fl.length && file && codeNames[file] && Object.hasOwn(codeNames[file], nm)) { codeNameMet.add(`${file} ${nm}`); continue; }   // r12027 (1): a code name
+    if (fl.length) helpers.set(nm, fl);
+  }
+  const helperAlt = [...helpers.keys()].sort().map(esc).join('|');
+  const HELP = helpers.size ? new RegExp(`(?<![\\w$.])(${helperAlt})\\s*\\(`) : null, HELP_G = HELP ? new RegExp(HELP.source, 'g') : null;
+  // RULE 1, ITS EXTENSION: an object key filled from such a call (or from a name bound to one) carries its field — k.machine, st.machine
+  const keys = new Map();
+  if (HELP) {
+    for (const [nm, ds] of declAt) {   // only a name declared once whose rhs holds a helper's call can follow to one (follow reads the rest)
+      if (ds.length !== 1 || !HELP.test(stmtRhs(text, ds[0][1]))) continue;
+      const d = follow(nm), hm = d && HELP.exec(d); if (hm) keys.set(nm, helpers.get(hm[1]));
+    }
+    for (const m of text.matchAll(new RegExp(`([A-Za-z_$][\\w$]*)\\s*:\\s*(${helperAlt})\\s*\\(`, 'g'))) keys.set(m[1], helpers.get(m[2]));
+  }
+  const KEYS = keys.size ? new RegExp(`\\.(${[...keys.keys()].sort().map(esc).join('|')})\\b`, 'g') : null;
+  // r11960 RULE 2, EVERY DECLARATION: a name declared more than once (each declarator of each const / let / var, comma ones too; never a
+  // parameter), EVERY declaration from a field (or a helper's call), is that field — the one hop above follows a name declared ONCE
+  const decls = new Map();
+  for (const dm of text.matchAll(/\b(?:const|let|var)\s+/g)) for (const part of splitTop(stmtRhs(text, dm.index + dm[0].length))) {
+    const pm = /^\s*([A-Za-z_$][\w$]*)\s*=(?![=>])\s*/.exec(part);
+    if (pm) { if (!decls.has(pm[1])) decls.set(pm[1], []); decls.get(pm[1]).push(part.slice(pm[0].length)); }
+  }
+  const followAll = (nm) => { const r = decls.get(nm) || []; return r.length >= 2 && r.every((x) => FIELDS.some(([, rx]) => rx.test(x)) || (HELP && HELP.test(x))) ? r.join(' ') : null; };
+  const WRAP_G = WRAP ? new RegExp(WRAP.source, 'g') : null;
   for (let i = 0; i < L.length; i++) {
     const line = L[i];
     if (line.trimStart().startsWith('//')) continue;
-    let m = SEAM.exec(line) || (WRAP ? WRAP.exec(line) : null), maybe = false;
-    if (!m) { m = MAYBE.exec(line); if (!m) continue; maybe = true; }
-    if (WRAP && !maybe && !SEAM.test(line) && new RegExp(`\\b(?:const|let|var|function)\\s+${esc(m[1])}\\b`).test(line.slice(0, m.index + m[0].length))) continue;   // the wrapper's own definition
-    const op = starts[i] + m.index + m[0].length - 1;
-    const [call, closed] = callFrom(text, op), inner = closed ? call.slice(1, -1) : call.slice(1);
-    if (spans.some(([a0, a1, ps0]) => a0 <= op && op < a1 && splitTop(inner).length && splitTop(inner).every((x) => ps0.has(x.trim())))) continue;   // the wrapper's own body, forwarding its parameters
-    const isWrapCall = !!WRAP && !maybe && !SEAM.test(line);
-    const pa = /(?:\(([^()]*)\)|([A-Za-z_$][\w$]*))\s*=>\s*(?:\{\s*(?:try\s*\{\s*)?)?$/.exec(line.slice(0, m.index).trimEnd());
-    if (pa) {   // A WRITER HANDED ON: an arrow whose body only forwards its own parameters to the seam (its callers are read)
-      const ps = new Set((pa[1] !== undefined ? pa[1] : pa[2]).split(',').filter((x) => x.trim()).map((x) => x.trim().replace(/^\.+/, '').split('=')[0].trim()));
-      const av = splitTop(inner).map((x) => x.trim().replace(/^\.+/, ''));
-      if (av.length && av.every((x) => ps.has(x))) continue;
-    }
-    const parts = tplParts(call).concat([...call.matchAll(/\+\s*([A-Za-z_$][\w$.]*(?:\([^()]{0,60}\))?)/g)].map((x) => x[1]));
-    const bareArgs = splitTop(inner).map((a) => a.trim()).filter((a) => /^[A-Za-z_$][\w$.?]*$/.test(a));
-    let vals = parts.concat(bareArgs).join(' ');
-    const shapes = new Set();
-    for (const p of new Set(parts.map((x) => x.trim()).concat(bareArgs))) {
-      if (!IDENT.test(p)) continue;
-      const d = follow(p);
-      if (d !== null) vals += ' ' + d;
-      else if (bareArgs.includes(p) && !isWrapCall) shapes.add('unseen: a variable not followed');
-      else if (NAME_SHAPED.test(p)) shapes.add('unseen: a name-shaped value');
-    }
-    const hits = FIELDS.filter(([, rx]) => rx.test(vals)).map(([f]) => f);
-    if (!closed) shapes.add('unseen: a call not closed');
-    if (!hits.length) {
-      for (const mm of vals.matchAll(NAME_MEMBER)) {
-        const recv = mm[1].replace(/\?/g, ''), last = recv.split('.').pop(), tail = vals.slice(mm.index, mm.index + mm[0].length);
-        if (/\.name\b/.test(tail) && (NO_PERSON.includes(last) || last === 'constructor')) continue;
-        shapes.add('unseen: a name-shaped value'); break;
+    // 主开发 r12017 (b): EACH SEAM OF A LINE IS JUDGED — a line holding two journal calls was judged at its first alone. The seams, then a
+    // local writer's calls outside them; a maybe-writer only on a line with neither (as before)
+    const seams = [...line.matchAll(SEAM_G)].map((x) => [x, 'seam']);
+    const inSeam = (x) => seams.some(([y]) => x.index >= y.index && x.index < y.index + y[0].length);
+    if (WRAP_G) for (const x of line.matchAll(WRAP_G)) if (!inSeam(x)) seams.push([x, 'wrap']);
+    seams.sort((a, b) => a[0].index - b[0].index);
+    if (!seams.length) for (const x of line.matchAll(MAYBE_G)) seams.push([x, 'maybe']);
+    if (!each) { const s0 = seams.find(([, k]) => k === 'seam') || seams[0]; seams.length = 0; if (s0) seams.push(s0); }   // RED's reader: the first seam alone
+    for (const [m, kind] of seams) {
+      const maybe = kind === 'maybe';
+      if (kind === 'wrap' && new RegExp(`\\b(?:const|let|var|function)\\s+${esc(m[1])}\\b`).test(line.slice(0, m.index + m[0].length))) continue;   // the wrapper's own definition
+      const op = starts[i] + m.index + m[0].length - 1;
+      const [call, closed] = callFrom(text, op), inner = closed ? call.slice(1, -1) : call.slice(1);
+      if (spans.some(([a0, a1, ps0]) => a0 <= op && op < a1 && splitTop(inner).length && splitTop(inner).every((x) => ps0.has(x.trim())))) continue;   // the wrapper's own body, forwarding its parameters
+      const isWrapCall = kind === 'wrap';
+      const pa = /(?:\(([^()]*)\)|([A-Za-z_$][\w$]*))\s*=>\s*(?:\{\s*(?:try\s*\{\s*)?)?$/.exec(line.slice(0, m.index).trimEnd());
+      if (pa) {   // A WRITER HANDED ON: an arrow whose body only forwards its own parameters to the seam (its callers are read)
+        const ps = new Set((pa[1] !== undefined ? pa[1] : pa[2]).split(',').filter((x) => x.trim()).map((x) => x.trim().replace(/^\.+/, '').split('=')[0].trim()));
+        const av = splitTop(inner).map((x) => x.trim().replace(/^\.+/, ''));
+        if (av.length && av.every((x) => ps.has(x))) continue;
       }
-      for (const mm of vals.matchAll(NAME_CALL)) if (mm[1] !== 'nameOf') { shapes.add('unseen: a name-shaped call'); break; }
-      for (const mm of parts.join(' ').matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)(?![\w$.(])/g)) if (NAME_SHAPED.test(mm[1]) && follow(mm[1]) === null) shapes.add('unseen: a name-shaped value');
+      const parts = tplParts(call).concat([...call.matchAll(/\+\s*([A-Za-z_$][\w$.]*(?:\([^()]{0,60}\))?)/g)].map((x) => x[1]));
+      const bareArgs = splitTop(inner).map((a) => a.trim()).filter((a) => /^[A-Za-z_$][\w$.?]*$/.test(a));
+      let vals = parts.concat(bareArgs).join(' ');
+      const shapes = new Set();
+      for (const p of new Set(parts.map((x) => x.trim()).concat(bareArgs))) {
+        if (!IDENT.test(p) || literals.has(p)) continue;   // r12017 (a): a literal is no variable
+        let d = follow(p);
+        if (d === null) d = followAll(p);   // RULE 2
+        if (d !== null) vals += ' ' + d;
+        else if (bareArgs.includes(p) && !isWrapCall) shapes.add('unseen: a variable not followed');
+        else if (NAME_SHAPED.test(p)) shapes.add('unseen: a name-shaped value');
+      }
+      const hits = FIELDS.filter(([, rx]) => rx.test(vals)).map(([f]) => f);
+      if (HELP_G) for (const hm of vals.matchAll(HELP_G)) for (const f of helpers.get(hm[1])) if (!hits.includes(f)) hits.push(f);   // RULE 1
+      if (KEYS) for (const km of vals.matchAll(KEYS)) for (const f of keys.get(km[1])) if (!hits.includes(f)) hits.push(f);           // its extension
+      // RULE 3: a name word — a hit of its own field on a line no other field holds (a line already a hit is counted once, r11577 (2b): its
+      // cut names the id for every value of it); the named code list reads nothing, the path half's words UNSEEN
+      if (!hits.length) for (const cm of vals.matchAll(CAMEL_RE)) {
+        const w = cm[2];
+        if (FIELDS.some(([, rx]) => rx.test(w)) || Object.hasOwn(NAME_WORD_CODE, w)) continue;
+        if (Object.hasOwn(NAME_WORD_PATH, w)) { shapes.add("unseen: a path (the path half's)"); continue; }
+        if (!hits.includes(NAME_WORD_FIELD)) hits.push(NAME_WORD_FIELD);
+      }
+      if (!closed) shapes.add('unseen: a call not closed');
+      if (!hits.length) {
+        for (const mm of vals.matchAll(NAME_MEMBER)) {
+          const recv = mm[1].replace(/\?/g, ''), last = recv.split('.').pop(), tail = vals.slice(mm.index, mm.index + mm[0].length);
+          if (/\.name\b/.test(tail) && (NO_PERSON.includes(last) || last === 'constructor')) continue;
+          shapes.add('unseen: a name-shaped value'); break;
+        }
+        for (const mm of vals.matchAll(NAME_CALL)) {
+          if (mm[1] === 'nameOf') continue;
+          if (file && codeCalls[file]) {   // r12113: a call the table names for this file, by its own text, is a code name
+            const recv = /[\w$.?]*$/.exec(vals.slice(0, mm.index))[0], [args] = callFrom(vals, mm.index + mm[0].length - 1);
+            const said = (recv + mm[1] + args).replace(/\s+/g, ''), key = Object.keys(codeCalls[file]).find((k) => k.replace(/\s+/g, '') === said);
+            const at = `${file} ${key}`, n = codeCallMet.get(at) || 0;
+            if (key && n < (codeCalls[file][key].calls || 0)) { codeCallMet.set(at, n + 1); continue; }   // within what it admits
+          }
+          shapes.add('unseen: a name-shaped call'); break;
+        }
+        for (const mm of parts.join(' ').matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)(?![\w$.(])/g)) if (NAME_SHAPED.test(mm[1]) && follow(mm[1]) === null) shapes.add('unseen: a name-shaped value');
+      }
+      if (maybe) {
+        if (hits.length || [...shapes].some((x) => x !== 'unseen: a variable not followed' && x !== 'unseen: a call not closed')) { add(out.unseen, 'unseen: a writer not placed'); out.blind.push(String(i + 1)); }
+        continue;
+      }
+      for (const h of hits) { add(out.hits, h); out.at.push(`${h}:${i + 1}`); }
+      if (!hits.length) for (const sh of [...shapes].sort()) { add(out.unseen, sh); out.blind.push(String(i + 1)); }
     }
-    if (maybe) {
-      if (hits.length || [...shapes].some((x) => x !== 'unseen: a variable not followed' && x !== 'unseen: a call not closed')) { add(out.unseen, 'unseen: a writer not placed'); out.blind.push(String(i + 1)); }
-      continue;
-    }
-    for (const h of hits) { add(out.hits, h); out.at.push(`${h}:${i + 1}`); }
-    if (!hits.length) for (const sh of [...shapes].sort()) { add(out.unseen, sh); out.blind.push(String(i + 1)); }
   }
   return out;
 }
@@ -272,7 +477,7 @@ function censusOf(repo) {
     const s = read(f);
     if (s == null) continue;
     lines += s.split('\n').filter((l) => !l.trimStart().startsWith('//') && SEAM.test(l)).length;
-    const j = judgeText(s);
+    const j = judgeText(s, { file: f });
     if (Object.keys(j.hits).length || Object.keys(j.unseen).length) files[f] = j;
   }
   return { files, lines, server: server.length };
@@ -296,12 +501,13 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     const c = census.files[f] ? countsOf(census.files[f]) : {};
     for (const [k, v] of Object.entries(row)) if ((c[k] || 0) < v) out.push(`${f}: its row's ${v} ${k} above the file's ${c[k] || 0} — lower the row in the commit that cures it (lane ${lane})`);
   }
+  out.push(...ratchetMoves(ratchet));   // B-ae8c (r11789): a rise is red unless it is a move both lanes name
   for (const lane of lanes) {
+    if (!(table.rows || {})[lane] && !(ratchet[lane] || []).length) continue;   // a lane of the census with no block and no entry yet
     const rows = (table.rows || {})[lane] || {}, entries = ratchet[lane] || [], tot = [0, 0];
     for (const row of Object.values(rows)) for (const [k, v] of Object.entries(row)) tot[k.startsWith('unseen: ') ? 1 : 0] += v;
-    for (let i = 1; i < entries.length; i++) if (entries[i][0] > entries[i - 1][0] || entries[i][1] > entries[i - 1][1]) out.push(`lane ${lane}'s ratchet rises at entry ${i + 1} (${entries[i - 1].join('/')} → ${entries[i].join('/')})`);
-    const last = entries[entries.length - 1];
-    if (!last || last[0] !== tot[0] || last[1] !== tot[1]) out.push(`lane ${lane}'s last ratchet entry ${last ? last.join('/') : 'none'} is not its block's totals ${tot.join('/')}`);
+    const last = nums(entries[entries.length - 1]);
+    if (!last.length || last[0] !== tot[0] || last[1] !== tot[1]) out.push(`lane ${lane}'s last ratchet entry ${last.length ? last.join('/') : 'none'} is not its block's totals ${tot.join('/')}`);
   }
   return out;
 }
@@ -314,9 +520,21 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   const byShape = {};
   for (const j of Object.values(census.files)) for (const [k, v] of Object.entries(j.unseen)) byShape[k] = (byShape[k] || 0) + v;
   console.log(`B-ae8c THE CENSUS: ${census.server} server-side files (the import closure of server.js, src/agentd/ out), ${census.lines} journal call lines; person-given hits ${hits} in ${Object.values(census.files).filter((j) => Object.keys(j.hits).length).length} files; UNSEEN (the blind shape, by shape) ${sum(byShape)}: ${Object.entries(byShape).map(([k, v]) => `${k.slice(8)} ${v}`).join(' · ')}`);
+  { const bt = Object.entries(table.rows || {}).map(([l, rows]) => { const t = [0, 0]; for (const r of Object.values(rows)) for (const [k, v] of Object.entries(r)) t[k.startsWith('unseen: ') ? 1 : 0] += v; return [l, t]; });
+    console.log(`  THE TABLE BY BLOCK (hits / unseen): ${bt.map(([l, t]) => `lane ${l} ${t[0]} / ${t[1]}`).join(' · ')} — THE TOTAL, the sum of the blocks: ${bt.reduce((a, [, t]) => a + t[0], 0)} / ${bt.reduce((a, [, t]) => a + t[1], 0)}`);
+    // B-ae8c (r12053 (3)): THE TOTAL IS ASSERTED, not only printed — the sum of the blocks equals the sum of each lane's LAST ratchet entry
+    const lastSum = [0, 1].map((k) => LANES.reduce((a, l) => { const R = JOURNAL_NAMES_RATCHET[l] || []; const e = R.length ? nums(R[R.length - 1]) : [0, 0]; return a + (e[k] || 0); }, 0));
+    const blockSum = [0, 1].map((k) => bt.reduce((a, [, t]) => a + t[k], 0));
+    ok(lastSum[0] === blockSum[0] && lastSum[1] === blockSum[1], `the census's total is the sum of the blocks: ${blockSum.join(' / ')} = the sum of each lane's last ratchet entry ${lastSum.join(' / ')} (r12053)`, { lastSum, blockSum }); }
   console.log(`  THE ID TABLE: ${Object.entries(ID_TABLE).map(([k, v]) => `${k} → ${v}`).join(' · ')}`);
   const f = tableFindings(census, table);
   ok(f.length === 0, 'no NEW person-given or blind journal line, no row above its file, every lane\'s total only falls (scripts/fixtures/journal-names-debt.json)', f);
+  const codeNameEntries = Object.entries(CODE_NAME_HELPERS).flatMap(([f, hs]) => Object.keys(hs).map((h) => `${f} ${h}`));
+  const codeNameIdle = codeNameEntries.filter((e) => !codeNameMet.has(e));
+  const codeCallEntries = Object.entries(CODE_NAME_CALLS).flatMap(([f, cs]) => Object.keys(cs).map((c) => `${f} ${c}`));
+  const codeCallOff = Object.entries(CODE_NAME_CALLS).flatMap(([f, cs]) => Object.entries(cs).filter(([c, e]) => (codeCallMet.get(`${f} ${c}`) || 0) !== e.calls).map(([c, e]) => `${f} ${c}: admits ${e.calls}, met ${codeCallMet.get(`${f} ${c}`) || 0}`));
+  ok(codeCallEntries.length > 0 && codeCallOff.length === 0, `THE CODE-NAME CALLS (r12113 / r12114), ${codeCallEntries.length} counted, each met by the census exactly as many times as it admits: ${Object.entries(CODE_NAME_CALLS).map(([f, cs]) => Object.entries(cs).map(([c, e]) => `${f} ${c} (${e.calls}) — ${e.why}`).join('; ')).join('; ')}`, codeCallOff);
+  ok(codeNameIdle.length === 0, `THE CODE-NAME HELPERS (r12027 (1)), ${codeNameEntries.length} counted, each met by the census as a helper returning a field: ${Object.entries(CODE_NAME_HELPERS).map(([f, hs]) => Object.entries(hs).map(([h, why]) => `${f} ${h} — ${why}`).join('; ')).join('; ')}`, codeNameIdle);
   ok(census.server > 100 && census.lines > 1000, `the census reads the hub's server side (${census.server} files, ${census.lines} journal call lines): a census that reads nothing finds nothing`, { server: census.server, lines: census.lines });
 
   // ── PLANTED CONTROLS (a census that can find nothing is no census: each built here at run time, judged by the same reader) ──
@@ -367,17 +585,119 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   };
   const missed = Object.entries(shapes).filter(([, v]) => !v).map(([k]) => k);
   ok(missed.length === 0, `PLANTED (r11577 (2d)): every seam shape the reader could not see is read or counted UNSEEN — ${Object.keys(shapes).join('; ')}`, missed);
+  // r11949 / r11951 / r11960: THE FOUR READS, each planted both ways
+  const EMPTY = { hits: {}, unseen: {}, at: [], blind: [] };
+  const four = {
+    'rule 1: a helper returning a name, printed through a local, is a HIT': one(`const machineOf = (id) => { const h = get(id); return (h && (h.name || h.id)) || String(id); };\nfunction f(id) { const machine = machineOf(id);\n  log(${W}[x] \${machine}: asks${W});\n}\n`).hits['machine name'] === 1,
+    'rule 1: a helper whose field word stands only inside a string is clean (it returns a word)': same(one(`const wordOf = (v) => { if (String(v).includes('@')) return ${W}\${kind || 'email'}:…${W}; return String(v); };\nfunction f(v) { const w0 = wordOf(v);\n  log(${W}[x] \${w0}${W});\n}\n`), EMPTY),
+    'rule 1: a function longer than the bound (20 000 characters) is no helper — a factory or an engine, its return an API': same(one(`const machineOf = (id) => { const h = get(id);\n${'  noop();\n'.repeat(2600)}  return (h && h.name) || String(id); };\nfunction f(id) { const m0 = machineOf(id);\n  log(${W}[x] \${m0}: asks${W});\n}\n`), EMPTY),
+    'rule 1: a helper returning an id alone is clean': same(one(`const idOf = (id) => { const h = get(id); return (h && h.id) || String(id); };\nfunction f(id) { const who2 = idOf(id);\n  log(${W}[x] \${who2}: asks${W});\n}\n`), EMPTY),
+    'rule 1, its extension: a key filled from such a call carries its field': one(`const machineOf = (id) => { const h = get(id); return h ? h.name : String(id); };\nfunction f(id) { const k = { id, machine: machineOf(id) };\n  log(${W}[x] \${k.machine}: asks${W});\n}\n`).hits['machine name'] === 1,
+    'rule 1, its extension: a key filled from an id is clean': same(one(`function f(id) { const k = { id, machine: String(id) };\n  log(${W}[x] \${k.machine}: asks${W});\n}\n`), EMPTY),
+    'rule 2: a name declared twice, each from a field (a parameter of that name no declaration), is a HIT': one(`function a(machine = null) { return machine; }\nfunction b(h) { const machine = h.name || h.id;\n  log(${W}[x] \${machine} b${W});\n}\nfunction c(h) { const s0 = 1, machine = h.name;\n  log(${W}[x] \${machine} c${W});\n}\n`).hits['machine name'] === 2,
+    'rule 2: a name declared twice, one from an id, is not followed (clean)': same(one(`function b(h) { const machine = h.name;\n  log(${W}[x] \${machine} b${W});\n}\nfunction c(h) { const machine = h.id;\n  log(${W}[x] \${machine} c${W});\n}\n`), EMPTY),
+    'rule 3, counted once: session.name beside a name word is one field': same(one(`log(${W}[x] \${session.name} \${e.fromName}${W});\n`).hits, { 'conversation name/title': 1 }),
+    'rule 3: a field ending in a name word is a HIT': one(`log(${W}[x] \${e.fromName}${W});\n`).hits[NAME_WORD_FIELD] === 1,
+    'rule 3: a NEW word of that shape outside the code list is a HIT (nobody exempts by silence)': one(`log(${W}[x] \${row.ownerTitle}${W});\n`).hits[NAME_WORD_FIELD] === 1,
+    'rule 3: a word on the named code list is clean': same(one(`log(${W}[x] \${s.sockName}${W});\n`), EMPTY),
+    "rule 3: copyName is the path half's — an UNSEEN row with that reason": U(one(`log(${W}[x] \${copyName}${W});\n`), "a path (the path half's)") === 1,
+    'rule 3, counted once: a line a field already holds takes no second field (treeName = session.name: a conversation name only)': same(one(`const treeName = session.name || sid;\nconsole.log(${W}[x] \${treeName}${W});\n`).hits, { 'conversation name/title': 1 }),
+    "rule 3: secondName is the path half's too — an UNSEEN row": U(one(`log(${W}[x] \${secondName}${W});\n`), "a path (the path half's)") === 1,
+    'rule 3: the closed list keeps its own field (sessionName is a conversation name, not a name word)': same(one(`log(${W}[x] \${sessionName}${W});\n`).hits, { 'conversation name/title': 1 }),
+  };
+  const fourBad = Object.entries(four).filter(([, v]) => !v).map(([k]) => k);
+  // 主开发 r12017: (a) A LITERAL IS NO VARIABLE, (b) EACH SEAM OF A LINE IS JUDGED — each planted, each with its RED (the reader as it stood)
+  const TWO = `console.log('[x] start'); console.warn(${W}[x] \${h.name}${W});\n`;
+  const r12017 = {
+    '(a) a literal handed to a journal call is clean: say(false), log(null), console.log(true, undefined), console.warn(5)': same(one(`say(false);\nlog(null);\nconsole.log(true, undefined);\nconsole.warn(5);\n`), EMPTY),
+    '(a) RED: the reader without it reads the planted say(false) UNSEEN, a variable not followed': U(judgeText(`say(false);\n`, { literals: new Set() }), 'a variable not followed') === 1,
+    '(b) the SECOND journal call of a line is judged: its machine name is a HIT': same(one(TWO).hits, { 'machine name': 1 }),
+    '(b) two calls on one line, each naming a machine, are two hits': one(`log(${W}\${h.name}${W}); log(${W}\${h.name}${W});\n`).hits['machine name'] === 2,
+    '(b) RED: the reader at a line\'s first seam alone misses it': same(judgeText(TWO, { each: false }), EMPTY),
+  };
+  const r12017Bad = Object.entries(r12017).filter(([, v]) => !v).map(([k]) => k);
+  // 主开发 r12027 (1): the code-name table, planted both ways, and an entry that meets nothing
+  const CN = `const wordOf = (s, file) => (s ? s.name : String(file || ''));\nfunction f(s) { say(${W}[x] \${wordOf(s)} held${W}); }\n`, cnT = { 'x.js': { wordOf: 'a code name' } };
+  const CN_ID = `const idOf = (s) => (s ? s.id : '');\nfunction f(s) { say(${W}[x] \${idOf(s)} held${W}); }\n`;
+  judgeText(CN_ID, { file: 'z.js', codeNames: { 'z.js': { idOf: 'an id' } } });
+  const r12027 = {
+    '(1) a helper on the code-name table is no field: its call reads clean': same(judgeText(CN, { file: 'x.js', codeNames: cnT }), EMPTY),
+    '(1) the same helper in a file the table does not name is a HIT (a conversation name)': judgeText(CN, { file: 'y.js', codeNames: cnT }).hits['conversation name/title'] === 1,
+    '(1) RED: an entry whose helper returns no field meets nothing (the pin reads it idle)': codeNameMet.has('x.js wordOf') && !codeNameMet.has('z.js idOf'),
+  };
+  const r12027Bad = Object.entries(r12027).filter(([, v]) => !v).map(([k]) => k);
+  // 主开发 r12113: the code-name CALL table, planted both ways, and an entry that meets nothing
+  const CC = `function f(p, dir) { log.warn?.(${W}[x] \${p.id}: the lock on \${path.basename(String(dir))} is stale${W}); }\n`, ccT = { 'x.js': { 'path.basename(String(dir))': { calls: 1, why: 'a code name' } } };
+  judgeText(`function f(p) { log.warn?.(${W}[x] \${p.id} held${W}); }\n`, { file: 'z.js', codeCalls: { 'z.js': { 'path.basename(String(dir))': { calls: 1, why: 'not here' } } } });
+  const CC2 = `function g(p, dir) { log.warn?.(${W}[x] the lock on \${path.basename(String(dir))} kept${W}); log.warn?.(${W}[x] again \${path.basename(String(dir))}${W}); }\n`;
+  const r12113 = {
+    'a call on the code-name call table reads clean in its file': same(judgeText(CC, { file: 'x.js', codeCalls: ccT }), EMPTY),
+    'the same call in a file the table does not name is UNSEEN, a name-shaped call': U(judgeText(CC, { file: 'y.js', codeCalls: ccT }), 'a name-shaped call') === 1,
+    'another name-shaped call on the same line is still UNSEEN (the table names one call, never a line)': U(judgeText(`function f(p, dir) { log.warn?.(${W}[x] \${path.basename(String(dir))} \${ownerLabel(p)}${W}); }\n`, { file: 'x2.js', codeCalls: { 'x2.js': ccT['x.js'] } }), 'a name-shaped call') === 1,
+    'RED: an entry whose call the file does not hold meets nothing (the pin reads it idle)': codeCallMet.get('x.js path.basename(String(dir))') >= 1 && !codeCallMet.get('z.js path.basename(String(dir))'),
+    'RED (r12114 (3)): a SECOND call of the same text in that file is UNSEEN, the entry admitting one': U(judgeText(CC2, { file: 'w.js', codeCalls: { 'w.js': { 'path.basename(String(dir))': { calls: 1, why: 'one' } } } }), 'a name-shaped call') === 1,
+  };
+  const r12113Bad = Object.entries(r12113).filter(([, v]) => !v).map(([k]) => k);
+  ok(r12113Bad.length === 0, `PLANTED (r12113): ${Object.keys(r12113).join('; ')}`, r12113Bad);
+  ok(r12027Bad.length === 0, `PLANTED (r12027): ${Object.keys(r12027).join('; ')}`, r12027Bad);
+  ok(r12017Bad.length === 0, `PLANTED (r12017): ${Object.keys(r12017).join('; ')}`, r12017Bad);
+  ok(fourBad.length === 0, `PLANTED (r11949 / r11951 / r11960): ${Object.keys(four).join('; ')}`, fourBad);
+  ok(Object.keys(NAME_WORD_CODE).length === 7 && Object.values(NAME_WORD_CODE).every((why) => typeof why === 'string' && why.length > 4), `THE NAMED CODE LIST (rule 3): ${Object.entries(NAME_WORD_CODE).map(([w, why]) => `${w} — ${why}`).join('; ')}`);
+  const BL = ['bl-ci'];   // the planted tables name their ONE lane (never the census's LANES: a lane added there has no ratchet in R)
   const t0 = { rows: { 'bl-ci': { 'a.js': { 'machine name': 1 } } } }, R = { 'bl-ci': [[1, 0]] }, J = (hits, unseen = {}, at = [], blind = []) => ({ hits, unseen, at, blind });
   const reds = [
-    ['a file above its row', tableFindings({ files: { 'a.js': J({ 'machine name': 2 }, {}, ['machine name:1', 'machine name:2']) } }, t0, R)],
-    ['a file with hits and no row', tableFindings({ files: { 'a.js': J({ 'machine name': 1 }), 'b.js': J({ 'mount name': 1 }, {}, ['mount name:3']) } }, t0, R)],
-    ['a row above its cured file', tableFindings({ files: {} }, t0, R)],
-    ['a ratchet that rises', tableFindings({ files: { 'a.js': J({ 'machine name': 1 }) } }, t0, { 'bl-ci': [[1, 0], [2, 0]] })],
-    ['an UNSEEN above its row', tableFindings({ files: { 'a.js': J({ 'machine name': 1 }, { 'unseen: a name-shaped value': 1 }, [], ['4']) } }, t0, R)],
-    ['a block of an unknown lane', tableFindings({ files: {} }, { rows: { 'bl-ci': {}, 'nobody': {} } }, { 'bl-ci': [[0, 0]] })],
+    ['a file above its row', tableFindings({ files: { 'a.js': J({ 'machine name': 2 }, {}, ['machine name:1', 'machine name:2']) } }, t0, R, BL)],
+    ['a file with hits and no row', tableFindings({ files: { 'a.js': J({ 'machine name': 1 }), 'b.js': J({ 'mount name': 1 }, {}, ['mount name:3']) } }, t0, R, BL)],
+    ['a row above its cured file', tableFindings({ files: {} }, t0, R, BL)],
+    ['a ratchet that rises', tableFindings({ files: { 'a.js': J({ 'machine name': 1 }) } }, t0, { 'bl-ci': [[1, 0], [2, 0]] }, BL)],
+    ['an UNSEEN above its row', tableFindings({ files: { 'a.js': J({ 'machine name': 1 }, { 'unseen: a name-shaped value': 1 }, [], ['4']) } }, t0, R, BL)],
+    ['a block of an unknown lane', tableFindings({ files: {} }, { rows: { 'bl-ci': {}, 'nobody': {} } }, { 'bl-ci': [[0, 0]] }, BL)],
   ];
   const quiet = reds.filter(([, f0]) => f0.length === 0).map(([w]) => w);
   ok(quiet.length === 0, 'PLANTED: the table reads red for a file above its row, a file with no row, a row above its cured file, a ratchet that rises, an UNSEEN above its row, a block of an unknown lane', quiet);
-  ok(tableFindings({ files: { 'a.js': J({ 'machine name': 1 }) } }, t0, R).length === 0, 'PLANTED: a table at its files\' counts reads green');
+  ok(tableFindings({ files: { 'a.js': J({ 'machine name': 1 }) } }, t0, R, BL).length === 0, 'PLANTED: a table at its files\' counts reads green');
+  ok(tableFindings({ files: { 'a.js': J({ 'machine name': 2 }, {}, ['machine name:1', 'machine name:2']) } }, { rows: { 'bl-ci': { 'a.js': { 'machine name': 2 } } } }, { 'bl-ci': [[1, 0], [2, 0, { measure: 'r11960' }]] }).length === 0,
+    'PLANTED: an entry marked { measure } may rise — the ledger rising ONCE by what was always there (the same rise unmarked is red, above)');
+  { // B-ae8c (r11789): THE BLOCK FORM — a named move reads green; a rise that is no move, a move that does not carry every count, a move one lane alone names, read red
+    const L2 = ['bl-ci', 'bl-x'], tm = { rows: { 'bl-ci': { 'a.js': { 'machine name': 1 } }, 'bl-x': { 'b.js': { 'machine name': 1 } } } }, fm = { files: { 'a.js': J({ 'machine name': 1 }), 'b.js': J({ 'machine name': 1 }) } };
+    const TO = { move: 'm1', to: 'bl-x' }, FROM = { move: 'm1', from: 'bl-ci' };
+    ok(tableFindings(fm, tm, { 'bl-ci': [[2, 0], [1, 0, TO]], 'bl-x': [[0, 0], [1, 0, FROM]] }, L2).length === 0, 'PLANTED (r11789): rows that move to another lane\'s block, both entries naming the move, read green — and the total is the sum of the blocks');
+    const mreds = [
+      ['a rise that is no move', tableFindings(fm, tm, { 'bl-ci': [[2, 0], [1, 0]], 'bl-x': [[0, 0], [1, 0]] }, L2)],
+      ['a move that does not carry every count', tableFindings(fm, tm, { 'bl-ci': [[3, 0], [1, 0, TO]], 'bl-x': [[0, 0], [1, 0, FROM]] }, L2)],
+      ['a move one lane alone names', tableFindings(fm, tm, { 'bl-ci': [[2, 0], [1, 0]], 'bl-x': [[0, 0], [1, 0, FROM]] }, L2)],
+      ['a move as a lane\'s first entry', tableFindings(fm, tm, { 'bl-ci': [[2, 0], [1, 0, TO]], 'bl-x': [[1, 0, FROM]] }, L2)],
+    ];
+    // r12053 (3): each planted red pins a WORD of the message it names, so a red for another reason is no pass
+    const WORD = { 'a rise that is no move': 'a rise that is not a move', 'a move that does not carry every count': 'carries every count as it stood', 'a move one lane alone names': 'a move is named once by the lane it leaves', 'a move as a lane\'s first entry': 'a move needs an entry before it' };
+    const mq = mreds.filter(([w, f0]) => !f0.some((x) => String(x).includes(WORD[w]))).map(([w]) => w);
+    ok(mq.length === 0, 'PLANTED (r11789 / r12053): the block form reads red for a rise that is no move, a move that does not carry every count, a move one lane alone names, a move as a lane\'s first entry — each by the words of its own message', mq);
+  }
+  // B-ae8c (主开发 r12012 (1), lane card-door-in-chat): A SENTENCE BUILT FOR A PERSON NEVER REACHES THE JOURNAL — server.js serverNotice's
+  // journal line says the notice's KEY and, where its caller hands one, a twin built from ids (`journal`); never its words, which still
+  // reach the person's open pages. Run from server.js's own text: the ONE function, cut at its own close and refused unless it is that
+  // one function alone, run with stand-ins for what it reads (no other line of server.js runs). Its red: the same function with the
+  // release's line (the words to the journal) — a machine's name planted in the words reaches the journal.
+  {
+    const srv = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), at = srv.indexOf('\nfunction serverNotice('), end = at < 0 ? -1 : srv.indexOf('\n}\n', at);
+    const fnText = at < 0 || end < 0 ? '' : srv.slice(at + 1, end + 2);
+    const alone = fnText.startsWith('function serverNotice(') && (fnText.match(/\bfunction\b/g) || []).length === 1 && !/\brequire\(|\bfs\.|\bprocess\./.test(fnText);
+    const LINE = "  console.warn(`[notice] ${key}${journal ? ` — ${journal}` : ''}`);", RELEASE = "  console.warn('[notice]', text);";
+    const NAME = 'Lab 7 tower';
+    const runOf = (text) => {
+      const said = [], sent = [];
+      const client = { readyState: 1, send: (p) => sent.push(String(p)) };
+      const fn = new Function('console', 'wss', 'WS_OPEN', '_sentNotices', 'global', `${text}\nreturn serverNotice;`)({ warn: (...a) => said.push(a.join(' ')) }, { clients: new Set([client]) }, 1, new Map(), {});
+      fn('grad-h1', `"${NAME}" now talks to VibeSpace over its own ws link — ssh stays as the rescue channel.`);
+      fn('grad-fail-h1', `Could not move "${NAME}" to a ws link — staying on ssh.`, { level: 'warn', journal: 'host h1 · ECONNREFUSED' });
+      return { said, sent };
+    };
+    const now = alone ? runOf(fnText) : { said: [], sent: [] };
+    ok(alone && now.said.length === 2 && now.said[0] === '[notice] grad-h1' && now.said[1] === '[notice] grad-fail-h1 — host h1 · ECONNREFUSED' && !now.said.some((l) => l.includes(NAME)),
+      'B-ae8c (r12012 (1)): serverNotice\'s journal line says the notice\'s KEY and its caller\'s id-built twin — never the person\'s words (a machine\'s name planted in them is not in the journal)', { alone, said: now.said });
+    ok(now.sent.length === 2 && now.sent.every((p) => p.includes(NAME)), 'B-ae8c (r12012 (1)): the person\'s open page still gets the words, the name in them (what a person reads keeps the names)', now.sent.length);
+    const red = alone && fnText.includes(LINE) ? runOf(fnText.replace(LINE, RELEASE)) : null;
+    ok(!!red && red.said.some((l) => l.includes(NAME)), 'B-ae8c (r12012 (1)) RED: the same function with the release\'s line puts the planted machine\'s name in the journal (the leg can tell)', red && red.said);
+  }
   report();
 }
