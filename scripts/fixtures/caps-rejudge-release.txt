@@ -1,0 +1,43 @@
+  async function rejudgeConvCaps(rec, why = 'credential changed') {
+    if (!rec) return 0;
+    let n = 0;
+    // B-dfa4 cut 1: this account's keys, its rows read-only (`rows()`: never a touch), and a touch of the map's own key
+    // for each row it changes — `live()` inside an update was a whole-map touch (every account's rows re-written, every
+    // kept index rebuilt)
+    const judge = (rows, k) => {
+      const en = rows[k];
+      if (!en || en.adapterId !== rec.id || !en.convCaps) return;
+      const next = effectiveConvCaps(rec, en);
+      if (next !== en.convCaps) { en.convCaps = next; store.index.touch(k); n++; }
+    };
+    try {
+      // B-dfa4 cut 3: A BIG ACCOUNT IS RE-JUDGED IN SLICES — one update a slice of at most WALK.sliceMs over the account's keys
+      // at its start, a macrotask between (the boot's re-judge of an 89 000-row mailbox sat in start()'s held turn, measured);
+      // an account of at most WALK.syncRows rows in one update, as before. It WAITS for the per-account keys still being
+      // built from the load (keysReady), never finishing them in its caller's turn. Nobody reads half: every reader of a
+      // row's verdict (a send, a card, the digest) re-judges it on its way out (effectiveConvCaps) — what this persists is
+      // that same judgement; a row born since is judged at its birth; a credential change starts its own re-judge; the
+      // caller that awaits it (a re-authorization before its one digest) awaits every slice.
+      // a big index: nothing of it in the caller's turn (the boot's start()) — the per-account keys waited for while built
+      let big = 0; for (const k in store.index.rows()) if (++big > WALK.syncRows) break;
+      if (big > WALK.syncRows) { if (typeof store.index.keysReady === 'function' && store.index.keysStats().warming) await store.index.keysReady(); else await new Promise((r) => setImmediate(r)); }
+      let keys = null, i = 0;
+      do {
+        await store.index.update(() => {
+          const rows = store.index.rows();
+          if (!keys) {   // the account's keys, read INSIDE the update (the kept set + what it touched — B-dfa4 cut 1)
+            const ks = store.index.keysOf(rec.id);
+            if (ks.length <= WALK.syncRows) { for (const k of ks) judge(rows, k); return; }   // the account whole, in this update
+            keys = ks;   // past the bound: this snapshot, one update a slice (a row born since is judged at its birth)
+          }
+          const s0 = Date.now();
+          do judge(rows, keys[i++]); while (i < keys.length && Date.now() - s0 < WALK.sliceMs);
+          const ms = Date.now() - s0; rejudgeStats.slices++; if (ms > rejudgeStats.maxSliceMs) rejudgeStats.maxSliceMs = ms;
+        });
+        if (keys && i < keys.length) { await new Promise((r) => setImmediate(r)); if (WALK.onSlice) await WALK.onSlice(i, 'rejudge'); }
+      } while (keys && i < keys.length && !stopped);
+      if (keys) rejudgeStats.sliced++;
+    } catch (err) { log.warn(`[channels] ${rec.id}: re-judging the conversations after "${why}" failed: ${(err && err.message) || err} — each is re-judged as it is read`); return 0; }
+    if (n) log.log(`[channels] ${rec.id}: ${why} — ${n} conversation(s) re-judged against the new credential`);
+    return n;
+  }

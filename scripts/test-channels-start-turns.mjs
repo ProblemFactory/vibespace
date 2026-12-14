@@ -100,7 +100,7 @@ console.log('② RED: the release\'s start (every account re-judged inside start
 const relEM = M.load('src/server/channels-engine.js', anchored(SRC, NEW, "    for (const rec of adapterRecords().adapters) rejudgeConvCaps(rec, 'boot').catch(() => {});", 'the release start'), 'release-start');   // stale-pins: kept — the release's start, planted back as the RED
 const rel = await bootOf(relEM, 'release');
 ok(rel.re.length === 0 && rel.heads - cure.heads === cure.ids.length,
-  `RED (the release's start, 43d894031): no step of its own, and ${rel.heads - cure.heads} more re-judges begun inside start()'s own turn — one per account, each its head read there (${rel.heads} there, ${cure.heads} after the cure; since the caps re-judge unit, r12087 / r12088, that head is the index's count, no walk) — the legs of ① go red`, { release: rel.walks, cure: cure.walks, steps: rel.re });
+  `RED (the release's start, 43d894031): no step of its own, and ${rel.heads - cure.heads} more re-judges begun inside start()'s own turn — one per account, each its head read there (${rel.heads} there, ${cure.heads} after the cure; since the caps re-judge unit, r12087 / r12088, that head is the index's count, no walk) — the legs of ① go red`, { judged: 'the re-judges\' heads read inside start()\'s own turn (the index\'s count), one per account', heads: { release: rel.heads, cure: cure.heads, accounts: cure.ids.length }, steps: rel.re });   // 主开发 r12123: the detail prints what the leg judges
 ok(rel.landed && rel.caps === cure.caps, 'PARITY: the verdicts persisted after the turns are the release\'s, row for row');
 
 console.log('③ RED: the re-judge moved whole into ONE turn apart');

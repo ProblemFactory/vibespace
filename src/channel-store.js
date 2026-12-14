@@ -1039,7 +1039,17 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // other field of a row is copied. Every writer of a row's lastAt or kind writes it through `entry()` inside an update (the
   // touch): scripts/test-channel-walks.mjs ⑧ is the census of those writers.
   let acctSeq = 0;
-  const acctStats = { builds: 0, moves: 0, sliced: 0, refreshes: 0 };
+  const acctStats = { builds: 0, moves: 0, sliced: 0, refreshes: 0, waitsBound: 0 };   // waitsBound: a search's wait for the keys took its bound (r12123 F2)
+  const KEYS_WAITS_MAX = 3;   // 主开发 r12123 F2: the builds a search waits for (each voided before it lands) before it finishes one in its turn
+  const KEYS_BOUND_SAY_MS = 10 * 60 * 1000;
+  const keysBoundSaidAt = new Map();   // account id → when its bound was last said
+  /** r12123 F2 (the form of F3): the bound taken, said in the journal — the account by its id; said again only after KEYS_BOUND_SAY_MS */
+  function keysBoundSay(adapterId, waits) {
+    const t = now(), last = keysBoundSaidAt.get(adapterId);
+    if (last !== undefined && t - last < KEYS_BOUND_SAY_MS) return;
+    keysBoundSaidAt.set(adapterId, t);
+    warn(`[channels] ${adapterId}: a search's per-account keys were voided ${waits} times before they landed — built whole in this turn (the release's road; said again after 10 min)`);
+  }
   const slotFacts = (slot, row) => { slot.at = row.lastAt || 0; slot.dm = row.kind === 'dm'; return slot; };
   // B-dfa4 cut 3: A BIG INDEX'S PER-ACCOUNT KEYS ARE BUILT IN SLICES FROM THE LOAD (walkSliced) — the first keysOf() of a
   // 96 500-row index built them in the boot's held turn (acctPlace ← keysOf, measured). The stated snapshot: the keys at the
@@ -1098,7 +1108,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const job = acctWarm = { map: new Map(), keys, i: 0, touched: new Set(), resolve: null };
     job.ready = new Promise((r) => { job.resolve = r; });
     walkSliced(keys, (k, i) => { acctPlace(k, job.map); job.i = i + 1; }, { what: 'account-keys', sliceMs: LAYOUT_SLICE_MS, onSlice: layoutSeam, alive: () => acctWarm === job && !closed })
-      .then((r) => { if (r.done && acctWarm === job) acctLand(job); else job.resolve(); }, (e) => { job.resolve(); if (acctWarm === job) acctWarm = null; warn('[channels] the per-account keys build failed:', (e && e.message) || e, '— the next read builds them whole'); });
+      .then((r) => { if (r.done && acctWarm === job) acctLand(job); else { if (acctWarm === job) acctWarm = null; job.resolve(); } }, (e) => { job.resolve(); if (acctWarm === job) acctWarm = null; warn('[channels] the per-account keys build failed:', (e && e.message) || e, '— the next read builds them whole'); });
   }
   /** B-360d item 4 (lane bl-loop-a, 主开发 r4317 / r4325): THE CHANNEL WALKS' READ of ONE account's keys — a road (the agents' reach
    *  count, list and search) NEVER builds the per-account map whole in its own turn. → { keys: the KEPT Map itself, key → its slot { place, at,
@@ -3551,7 +3561,17 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     searchStats.searches++;
     let want = null;
     if (convIds) { want = new Set(); let i = 0; for (const c of convIds) { safeSeg(c); want.add(String(c)); if (++i % WANT_STEP === 0) await turnBack(); } }   // safeSeg(c): the release's refusal of an unsafe id, kept (O(list))
-    while (!byAcct) { acctWarmStart(); if (!acctWarm) { keysOf(adapterId); break; } await keysReady(); }   // the odd rows: a big index's map in its slices (r7087 (2): a build voided by a later whole touch — its next build — is WAITED for again, never finished whole in this turn); a small one at once, as keysOf builds it
+    // the odd rows: a big index's map in its slices (r7087 (2): a build voided by a later whole touch — its next build — is WAITED for
+    // again, never finished whole in this turn); a small one at once, as keysOf builds it. 主开发 r12123 F2: AT MOST KEYS_WAITS_MAX builds
+    // voided while this search waits (a whole-map touch before every landing, or a build that throws each time): then keysOf finishes
+    // the one in flight in this turn — the release's road, ONCE, counted (keysStats().waitsBound) and said (keysBoundSay); a CLOSED
+    // store (its build cleared at the close) reads keysOf at once, the release's road: the same answer, one whole build at the close only
+    for (let waits = 0; !byAcct; waits++) {
+      acctWarmStart();
+      if (!acctWarm) { keysOf(adapterId); break; }
+      if (waits >= KEYS_WAITS_MAX) { acctStats.waitsBound++; keysBoundSay(adapterId, waits); keysOf(adapterId); break; }
+      await keysReady();
+    }
     const conv = ix.conversations, lastAtOf = new Map(), titleOf = new Map(), names = [];
     let fallback = false, wantNames = null;
     const wanted = (n) => { if (!wantNames) wantNames = new Set([...want].map((c) => `${safeSeg(c)}.ndjson`)); return wantNames.has(n); };   // the release's test (only for a fallback name)
@@ -4803,6 +4823,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   function close() {
     askActs();   // row B-f37d A1 (f): the journal's owed lines asked of the writer BEFORE the store closes (askActs answers nothing after) — written first below
     closed = true;
+    // 主开发 r12123 F2: a per-account keys build in flight is CLEARED at the close and its waiters woken at once — never «warming» for
+    // good over a ready already resolved (a waiter looping on keysReady looped in microtasks: the loop held for good). After the
+    // close keysKept answers null and keysStats().warming false: a waiter reads «not kept» at once, whatever order its owner stops in
+    if (acctWarm) { const job = acctWarm; acctWarm = null; job.resolve(); }
     heldStopped = true;
     for (const h of holds.values()) { try { h.fam.H.stop(); } catch { } }
     for (const H of peopleHolds.values()) { try { H.stop(); } catch { } }   // r3188: the people memos' holds

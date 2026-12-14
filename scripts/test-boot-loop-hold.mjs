@@ -497,7 +497,9 @@ function fill(en, j, t0) {
   const WHOLE = "    loopTurn(() => { if (stopped) return; bootStep('caps-rejudge', () => { for (const rec of adapterRecords().adapters.slice()) rejudgeConvCaps(rec, 'boot').catch(() => {}); }); });";
   // since the caps re-judge unit (主开发 r12087 / r12088) each re-judge's head is the index's count (O(1)), so the whole re-judge in ONE
   // turn costs that turn nothing: the copy plants back the release's size probe too (a for-in over the whole index, once an account),
-  // the cost the split was made to keep apart — the red shows what the split and the count each keep under the law
+  // the cost the split was made to keep apart — the red shows what the split and the count each keep under the law. Since the count,
+  // THE COUNT CARRIES THE LAW (each account's step read 0 ms at this scale above); the split — a step and a turn an account — is kept
+  // for its STRUCTURE (each account's re-judge a named step of the boot trace, judged everywhere above), not for the clock (主开发 r12123)
   const PROBE_NOW = "      const cnt = typeof store.index.count === 'function' ? store.index.count() : NaN;\n      const big = !(Number.isFinite(cnt) && cnt <= WALK.syncRows);\n";
   const PROBE_RELEASE = "      let big = 0; for (const k in store.index.rows()) if (++big > WALK.syncRows) break;\n      big = big > WALK.syncRows;\n";
   check('control setup: the copy holds the split\'s line once and the count\'s probe once', engReal.split(SPLIT).length === 2 && engReal.split(PROBE_NOW).length === 2);

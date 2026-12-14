@@ -4626,8 +4626,10 @@ function create(deps = {}) {
    *  reader is answered the sums as they stood), false for a small index (the reader re-sums whole in its turn, as before). */
   function rowResumStart() {
     if (stopped) return false;
-    let n = 0; for (const k in store.index.rows()) if (++n > WALK.syncRows) break;   // a small index: the reader re-sums whole, as before
-    if (n <= WALK.syncRows) return false;
+    // r12123 F5 (the caps re-judge's twin): THE SIZE IS THE INDEX's OWN COUNT — the release's for-in probe gathered every key of the
+    // index in the reader's turn; a count not known takes the sliced road. A small index: the reader re-sums whole, as before
+    const cnt = typeof store.index.count === 'function' ? store.index.count() : NaN;
+    if (Number.isFinite(cnt) && cnt <= WALK.syncRows) return false;
     const job = rowKept.resum = { touched: new Set(), whole: false };
     rowResumStats.started++;
     (async () => {
@@ -4753,8 +4755,10 @@ function create(deps = {}) {
   /** THE WRITE-TIME HALF: every conversation of the account whose verdict predates
    *  the credential change is re-judged and PERSISTED in one index write (the
    *  caller then broadcasts ONE whole digest). Answers how many were touched. */
-  const rejudgeStats = { sliced: 0, slices: 0, maxSliceMs: 0, waitedAgain: 0, tookWhole: 0 };   // B-dfa4 cut 3: the sliced re-judge's slices (its leg prints the longest); waitedAgain: the keys voided between the wait and the update (r10703); tookWhole: the bound of those waits reached (r12088 W1)
-  const REJUDGE_WAITS_MAX = 3;   // 主开发 r12088 W1: a whole-map touch between EVERY wait and its update never holds a re-judge for ever
+  const rejudgeStats = { sliced: 0, slices: 0, maxSliceMs: 0, waitedAgain: 0, tookWhole: 0 };   // B-dfa4 cut 3: the sliced re-judge's slices (its leg prints the longest); waitedAgain: the keys voided while the re-judge waited for them or between the wait and the update (r10703, r12123 F1); tookWhole: the bound of those waits reached (r12088 W1)
+  const REJUDGE_WAITS_MAX = 3;   // 主开发 r12088 W1 / r12123 F1: a whole-map touch before EVERY landing of the keys, or before every update, never holds a re-judge for ever
+  const REJUDGE_WHOLE_SAY_MS = 10 * 60 * 1000;
+  const rejudgeWholeSaidAt = new Map();   // account id → when its whole road was last said (r12123 F3)
   async function rejudgeConvCaps(rec, why = 'credential changed') {
     if (!rec) return 0;
     let n = 0;
@@ -4788,16 +4792,24 @@ function create(deps = {}) {
       // An index whose keys have no sliced build (rows that are not plain) keeps keysOf's own road, as before.
       const kept = typeof store.index.keysStats === 'function' && typeof store.index.keysKept === 'function' && typeof store.index.keysReady === 'function';
       const keptNow = () => { const st = store.index.keysStats(); return !!st.kept && !st.warming; };
-      const keysHeld = async () => {   // → true once the keys are kept; false: no sliced build exists for them
+      let waits = 0;
+      // 主开发 r12123 F1: A BUILD AWAITED THAT DID NOT LAND (voided by a whole-map touch, or thrown) COUNTS into the SAME bound as the
+      // update's own voids (waits): at REJUDGE_WAITS_MAX the wait ends and the update below takes the release's road ONCE, counted
+      // (tookWhole) and said (F3) — so the re-judge (and a re-authorization, a connect, a disconnect awaiting it) always ends
+      const keysHeld = async () => {   // → true once the keys are kept, or the bound reached; false: no sliced build exists for them
         while (!stopped && !keptNow()) {
-          if (store.index.keysStats().warming) { await store.index.keysReady(); continue; }
+          if (store.index.keysStats().warming) {
+            await store.index.keysReady();
+            if (!stopped && !keptNow()) { waits++; rejudgeStats.waitedAgain++; if (waits >= REJUDGE_WAITS_MAX) return true; }
+            continue;
+          }
           if (store.index.keysKept(rec.id)) return true;   // a void map: its sliced build starts here (a small index is built at once)
           if (!store.index.keysStats().warming) return false;
         }
         return true;
       };
       if (big) await new Promise((r) => setImmediate(r));
-      let keys = null, i = 0, sliceable = false, waits = 0;
+      let keys = null, i = 0, sliceable = false, tookWholeNow = false;
       for (;;) {
         if (big && kept && !keys) sliceable = await keysHeld();
         if (stopped) break;
@@ -4807,7 +4819,7 @@ function create(deps = {}) {
           if (!keys) {   // the account's keys, read INSIDE the update (the kept set + what it touched — B-dfa4 cut 1)
             if (sliceable && !keptNow()) {   // voided since the wait (a whole-map touch): waited for again, never built here…
               if (waits < REJUDGE_WAITS_MAX) { again = true; return; }
-              rejudgeStats.tookWhole++;   // …up to the bound (r12088 W1): then the release's road ONCE — keysOf below, counted — so the re-judge always ends
+              rejudgeStats.tookWhole++; tookWholeNow = true;   // …up to the bound (r12088 W1): then the release's road ONCE — keysOf below, counted and said — so the re-judge always ends
             }
             const ks = store.index.keysOf(rec.id);
             if (ks.length <= WALK.syncRows) { for (const k of ks) judge(rows, k); return; }   // the account whole, in this update
@@ -4818,6 +4830,11 @@ function create(deps = {}) {
           const ms = Date.now() - s0; rejudgeStats.slices++; if (ms > rejudgeStats.maxSliceMs) rejudgeStats.maxSliceMs = ms;
         });
         if (again) { waits++; rejudgeStats.waitedAgain++; continue; }
+        if (tookWholeNow) {   // r12123 F3: the whole road taken SAYS itself — the account by its id; said again only after REJUDGE_WHOLE_SAY_MS
+          tookWholeNow = false;
+          const t = now(), last = rejudgeWholeSaidAt.get(rec.id);
+          if (last === undefined || t - last >= REJUDGE_WHOLE_SAY_MS) { rejudgeWholeSaidAt.set(rec.id, t); log.warn(`[channels] ${rec.id}: the per-account keys were voided ${waits} times while the conversations' re-judge waited for them — built whole in one turn (the release's road; said again after 10 min)`); }
+        }
         if (!keys || i >= keys.length || stopped) break;
         await new Promise((r) => setImmediate(r)); if (WALK.onSlice) await WALK.onSlice(i, 'rejudge');
       }
@@ -5780,8 +5797,10 @@ function create(deps = {}) {
   }
   function digestWarmStart({ syncRows = WALK.syncRows, sliceMs = WALK.sliceMs, onSlice = WALK.onSlice } = {}) {
     if (digestWarm) return digestWarm.promise;
-    let n = 0; for (const k in store.index.rows()) if (++n > syncRows) break;
-    if (n <= syncRows) return Promise.resolve(false);   // a small index: its first read builds in its own turn, as before
+    // r12123 F5 (the caps re-judge's twin): THE SIZE IS THE INDEX's OWN COUNT, never a for-in over the rows in start()'s turn; a count
+    // not known takes the warm-up's road
+    const cnt = typeof store.index.count === 'function' ? store.index.count() : NaN;
+    if (Number.isFinite(cnt) && cnt <= syncRows) return Promise.resolve(false);   // a small index: its first read builds in its own turn, as before
     const job = { touched: new Set(), dueOnly: new Set(), whole: false, pending: null, promise: null, boundTimer: null, boundPassed: false, startedAt: Date.now() };
     digestWarm = job;
     const tap = (k) => { if (digestWarm !== job) return; if (k === null) job.whole = true; else job.dueOnly.add(k); };   // r829 (2): the census's alone (a stamp, a watch: nothing the row facts or the first read reads)
