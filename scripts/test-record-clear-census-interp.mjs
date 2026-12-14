@@ -668,7 +668,7 @@ const I_RECV = {
   'src/server/browser-keeper.js|v': ['browser profile', 'a resource verdict\'s reason'], 'src/server/browser-stream.js|next.switched': ['browser profile', 'the browser a view switched from'],
   'src/server/browser-trace.js|p': ['browser profile', 'a profile label'], 'src/server/channels-engine.js|choice.fromMount': ['mount', 'a storage mount\'s name'],
   'src/server/channels-engine.js|p1': ['outbox proposal', 'a proposal\'s decision reason'], 'src/server/channels-engine.js|s': ['channel', 'a channel state\'s reason'],
-  'src/server/channels-engine.js|target': ['session', 'a wake target\'s name'], 'src/server/cli-cmd.js|e': ['harness', 'a CLI binary entry\'s name'],
+  'src/server/cli-cmd.js|e': ['harness', 'a CLI binary entry\'s name'],
   'src/server/conversation-deliver.js|e': ['delivery', 'a ladder stash entry at the eviction line: its sender name is printed only for kind `peer` (a session\'s own name); VibeSpace\'s own labels (a job\'s `Background Work · <name>`) print as their kind (verify r8 ③)'],
   'src/server/conversation-deliver.js|r': ['delivery', 'a rung\'s refusal reason'],
   // lane notify-retry (2026-10-01): the retry park's journal lines — the primitive's reason (timeout / a socket error code) and
