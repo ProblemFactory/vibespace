@@ -273,7 +273,7 @@ class UsageHoldRoad {
     let held = 0, heldDup = 0; const paused = [];
     for (const { shard, v, r, e } of results) {
       let holdError = null;
-      if (e) { const f = this._holdFailedOf(b, shard, e); holdError = f.error; this._sayAgain(`held\n${hostId}\n${f.shard}\n${holdError}`, (n) => `[usage] the rows of ${f.shard} from ${hostName || hostId} could not be held (${holdError}) — this batch is not acked: its device sends it again${n ? ` (${n} more batch(es) since the last such line)` : ''}`); }
+      if (e) { const f = this._holdFailedOf(b, shard, e); holdError = f.error; this._sayAgain(`held\n${hostId}\n${f.shard}\n${holdError}`, (n) => `[usage] the rows of ${f.shard} from ${hostId} could not be held (${holdError}) — this batch is not acked: its device sends it again${n ? ` (${n} more batch(es) since the last such line)` : ''}`); }
       else { held += r.held; heldDup += r.duplicates; }
       if (!v.ok) paused.push(this._pause(hostId, hostName, shard, v, holdError));
     }
@@ -484,8 +484,8 @@ class UsageHoldRoad {
     // r3: said again when what it says changes (the rule, the remedy's state) — e.g. «judging» → the index's verdict; r4:
     // and the counts it says (held, dropped)
     const changed = !first && (prev.why !== rec.why || !prev.remedy || prev.remedy.state !== rec.remedy.state || prev.held !== rec.held || prev.dropped !== rec.dropped || prev.holdError !== rec.holdError || !!prev.drain || prev.hostName !== rec.hostName || !!prev.waiting !== !!rec.waiting);
-    if (first && rec.waiting) console.warn(`[usage] ${rec.shard}: a pause said before the restart stays while the file is read again to judge its shape (${rec.size == null ? 'its size not read' : `${(rec.size / 2 ** 30).toFixed(2)} GiB`}) — the usage of ${rec.hostName} for ${rec.month} stays held until then; nothing is dropped`);   // r9014: not read is never in shape, nor out of it
-    else if (first) console.warn(`[usage] ${rec.shard} is out of shape (${rec.size == null ? 'its size not read' : `${(rec.size / 2 ** 30).toFixed(2)} GiB`}${rec.ratio ? `, ~${rec.ratio}× its distinct rows` : ''}) — the usage of ${rec.hostName} for ${rec.month} is HELD beside it until it is back in shape (≤ ${Math.round(rec.holdMax / 2 ** 20)} MiB, then recorded in order; its other months are recorded as usual)${started ? '; removing the repeated rows now' : v.judging ? '; judged again by its index after the ledger loads' : ''}`);
+    if (first && rec.waiting) console.warn(`[usage] ${rec.shard}: a pause said before the restart stays while the file is read again to judge its shape (${rec.size == null ? 'its size not read' : `${(rec.size / 2 ** 30).toFixed(2)} GiB`}) — the usage of ${rec.host} for ${rec.month} stays held until then; nothing is dropped`);   // r9014: not read is never in shape, nor out of it
+    else if (first) console.warn(`[usage] ${rec.shard} is out of shape (${rec.size == null ? 'its size not read' : `${(rec.size / 2 ** 30).toFixed(2)} GiB`}${rec.ratio ? `, ~${rec.ratio}× its distinct rows` : ''}) — the usage of ${rec.host} for ${rec.month} is HELD beside it until it is back in shape (≤ ${Math.round(rec.holdMax / 2 ** 20)} MiB, then recorded in order; its other months are recorded as usual)${started ? '; removing the repeated rows now' : v.judging ? '; judged again by its index after the ledger loads' : ''}`);
     if (first || started || changed) this._emitShape({ kind: 'paused', ...rec });
     return { ...rec };
   }
@@ -1206,7 +1206,7 @@ class UsageHoldRoad {
     // … and only now the files go (a crash before their unlink: `below` names them)
     for (const old of gone) { h.segs.splice(h.segs.indexOf(old), 1); await this._holdUnlink(h, old.seq); }
     if (h.goneBytes > h.compactAt) await this._dropCompact(h);
-    if (dropRids.length) console.warn(`[usage] the rows of ${h.base} held for ${h.hostName || h.host} passed the hold's ${Math.round(max / 2 ** 20)} MiB: its ${dropRids.length} oldest held row(s) were dropped — ${this._droppedOf(h)} dropped so far, counted in its notice${h.unchecked ? ' (some may be in the ledger already: checked when the month is back in shape)' : ', never recorded'}`);
+    if (dropRids.length) console.warn(`[usage] the rows of ${h.base} held for ${h.host} passed the hold's ${Math.round(max / 2 ** 20)} MiB: its ${dropRids.length} oldest held row(s) were dropped — ${this._droppedOf(h)} dropped so far, counted in its notice${h.unchecked ? ' (some may be in the ledger already: checked when the month is back in shape)' : ', never recorded'}`);
     return { held: keep.length, duplicates: duplicates + again, again };
   }
   /** r7: ONE append to a hold's file (a segment's rows, its generation's set lines) — whole or not at all: one that throws
@@ -1363,8 +1363,8 @@ class UsageHoldRoad {
     if (h.segs.length || h.pending) return;
     const shard = this._shardPath(h.base + '.ndjson'), rec = this._pausedShards.get(this._pauseKey(h.host, shard));
     const dropped = this._droppedFinal(h, shard);
-    if (sum.rows) console.log(`[usage] ${h.base}: the ${sum.rows} row(s) held for ${h.hostName || h.host} are in the ledger, in order — ${sum.appended} appended, ${sum.duplicates} it already held${dropped ? `; ${dropped} older held row(s) had been dropped past the hold's ${Math.round(this._holdMax() / 2 ** 20)} MiB` : ''}`);
-    else if (dropped) console.log(`[usage] ${h.base}: the hold of ${h.hostName || h.host} ends with nothing left to record — ${dropped} held row(s) had been dropped past its ${Math.round(this._holdMax() / 2 ** 20)} MiB (said in its notice)`);
+    if (sum.rows) console.log(`[usage] ${h.base}: the ${sum.rows} row(s) held for ${h.host} are in the ledger, in order — ${sum.appended} appended, ${sum.duplicates} it already held${dropped ? `; ${dropped} older held row(s) had been dropped past the hold's ${Math.round(this._holdMax() / 2 ** 20)} MiB` : ''}`);
+    else if (dropped) console.log(`[usage] ${h.base}: the hold of ${h.host} ends with nothing left to record — ${dropped} held row(s) had been dropped past its ${Math.round(this._holdMax() / 2 ** 20)} MiB (said in its notice)`);
     if (!rec) { this._holdEnd(h, this._sayDropped(h, dropped)); return; }
     let v; try { v = this._shapeVerdict(shard); } catch { v = { ok: true }; }
     if (v.wait) return;   // record 3128's hole: its shape still being read — the month stays as it is, judged at the next pass
@@ -1382,7 +1382,7 @@ class UsageHoldRoad {
     delete rec.holdError;
     this._pausedShards.set(key, rec);
     if (prev && prev.drain && prev.drain.state === 'failed' && prev.drain.code === code && prev.held === rec.held && prev.dropped === rec.dropped) return;
-    console.warn(`[usage] the ${rec.held} row(s) of ${base} held for ${rec.hostName} could not be recorded (${code}) — they stay held and ${rec.month} stays paused; tried again at the machine's next harvest and at a restart`);
+    console.warn(`[usage] the ${rec.held} row(s) of ${base} held for ${rec.host} could not be recorded (${code}) — they stay held and ${rec.month} stays paused; tried again at the machine's next harvest and at a restart`);
     this._emitShape({ kind: 'paused', ...rec });
   }
   /** r9: a hold whose count its end could not put on disk (`unsaid`) — said again: its month in shape ⇒ its end again (the
@@ -1394,7 +1394,7 @@ class UsageHoldRoad {
     // while the machine keeps sending (r10's `_sayAgain` gate never tried again under ingests closer than its window); the
     // line only when a try ran
     this._retryPaced(`unsaid\n${h.key}`, () => { if (!this._unsaidNow(h)) return false; this._drainHold(h); return true; },
-      (n) => `[usage] ${h.base}: the ${this._droppedOf(h)} dropped row(s) of ${h.hostName || h.host}'s hold are not on disk in their notice yet (the store refused the write) — tried again now; at most once a minute while its machine sends${n ? ` (${n} ingest(s) since the last try did not try)` : ''}`);
+      (n) => `[usage] ${h.base}: the ${this._droppedOf(h)} dropped row(s) of ${h.host}'s hold are not on disk in their notice yet (the store refused the write) — tried again now; at most once a minute while its machine sends${n ? ` (${n} ingest(s) since the last try did not try)` : ''}`);
   }
   /** r11: is the unsaid count of hold `h` to be tried now? (its month in shape, nothing of its road running) */
   _unsaidNow(h) {
@@ -1479,7 +1479,7 @@ class UsageHoldRoad {
     const prev = this._remedies.get(shard);
     if (prev && prev.stopped && prev.last.outcome === outcome) return false;
     this._remedies.set(shard, { tries: prev ? prev.tries : 0, nextAt: Infinity, stopped: true, last: { outcome, after: v.size == null ? null : v.size, at: Date.now() } });
-    const held = [...this._pausedShards.values()].filter((x) => x.shard === path.basename(shard)).map((h) => h.hostName);
+    const held = [...this._pausedShards.values()].filter((x) => x.shard === path.basename(shard)).map((h) => h.host);   // B-ae8c (r12089): the journal names the machines by id
     console.warn(`[usage] ${path.basename(shard)}: ${outcome === 'ids' ? `the month holds more distinct rows than the ingest index keeps (${LD.MAX_IDS})` : `${((v.size || 0) / 2 ** 30).toFixed(2)} GiB and already free of repeated rows`} — removing rows cannot bring it back in shape, so VibeSpace stops trying; the usage of ${held.join(', ') || 'its machines'} for this month stays held (the month's file needs splitting or its bound raising, by hand)`);
     return true;
   }
@@ -1530,7 +1530,7 @@ class UsageHoldRoad {
     const backoff = Math.min(this.remedyRetryMaxMs || REMEDY_RETRY_MAX_MS, base0 * 2 ** (tries - 1));
     this._remedies.set(shard, { tries, nextAt: now + backoff, last: { ...last, at: now } });
     const said = last.outcome === 'failed' ? `removing its repeated rows failed (${last.code || last.error})` : last.outcome === 'not-rewritten' ? `it was not rewritten (${last.error})` : `it is still out of shape after the dedup (${((v.size || 0) / 2 ** 30).toFixed(2)} GiB${v.ratio ? `, ~${Math.round(v.ratio * 10) / 10}×` : ''})`;
-    console.warn(`[usage] ${base}: ${said} — the usage of ${held.map((h) => h.hostName).join(', ')} stays paused; tried again at a pause after ${Math.round(backoff / 60e3)} min`);
+    console.warn(`[usage] ${base}: ${said} — the usage of ${held.map((h) => h.host).join(', ')} stays paused; tried again at a pause after ${Math.round(backoff / 60e3)} min`);
     for (const h of held) { if (!v.ok && v.size != null) { h.size = v.size; h.why = v.why; h.ratio = v.ratio == null ? null : Math.round(v.ratio * 10) / 10; } h.remedy = this._remedyOf(shard); this._emitShape({ kind: 'paused', ...h }); }
   }
   /** Boot (r2): a pause said before a restart (its notice still open), judged again now → the paused record (out of shape:
@@ -1583,7 +1583,7 @@ class UsageHoldRoad {
     if (this._pausedShards.get(key) !== rec) return true;
     this._pausedShards.delete(key);
     if (![...this._pausedShards.values()].some((x) => x.shard === rec.shard)) { this._remedies.delete(this._shardPath(rec.shard)); this._judging.delete(this._shardPath(rec.shard)); }
-    console.log(`[usage] ${rec.shard} is back in shape — the usage of ${rec.hostName} for ${rec.month} is recorded again${drained ? `; its ${drained} held event(s) are in the ledger, in order` : ''}${dropped ? ` (${dropped} older held event(s) had been dropped past the hold's bound)` : ''}`);
+    console.log(`[usage] ${rec.shard} is back in shape — the usage of ${rec.host} for ${rec.month} is recorded again${drained ? `; its ${drained} held event(s) are in the ledger, in order` : ''}${dropped ? ` (${dropped} older held event(s) had been dropped past the hold's bound)` : ''}`);
     return this._emitShape({ kind: 'resumed', ...rec, held: 0, drained, dropped, gen, at: Date.now() }) !== false;
   }
   /** One event to `onShape` → what it answered (r8: false = a count it could not put on disk). */

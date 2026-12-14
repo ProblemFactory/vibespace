@@ -373,6 +373,14 @@ console.log('— the page: the door, the dialog, the words in zh + ja —');
     ok(addr.length === 0 && (pf.match(/\$\{forwardWord\(rec\)\}/g) || []).length === 5, 'B-ae8c (r12053): port-forward\'s five forward lines say the forward by forwardWord — no typed target, no public address', addr);
     const badWord = (rec) => String(rec.id);   // RED CONTROL: the id as it is stored — it carries the typed target
     ok(badWord(lan).includes('printer'), 'RED CONTROL (r12053): a word that prints the stored id of a LAN forward carries the target a person typed — the leg above refuses it');
+    // r12089 (row B-ae8c unit 2a): src/usage-hold-road.js journals a machine by its id (hostId, rec.host, h.host) — never its hostName;
+    // the pause and hold RECORDS keep the name (a person's notice reads it), only the journal changes
+    const uh = read('src/usage-hold-road.js');
+    const NAMED = /(?:console\.(?:log|warn|error)\(|_sayAgain\()[^\n]*\$\{[^}]*hostName/;
+    const hostNameJ = (t) => t.split('\n').filter((l) => NAMED.test(l) || /\.map\(\(h\) => h\.hostName\)/.test(l));
+    ok(hostNameJ(uh).length === 0 && /from \$\{hostId\} could not be held/.test(uh) && /the usage of \$\{held\.map\(\(h\) => h\.host\)\.join/.test(uh), 'B-ae8c (r12089): usage-hold-road\'s journal says a machine by its id, no line prints its hostName', hostNameJ(uh));
+    const plantedU = uh.replace('from ${hostId} could not be held', 'from ${hostName || hostId} could not be held');
+    ok(plantedU !== uh && hostNameJ(plantedU).length === 1, 'RED CONTROL (r12089): a hold line that prints the machine\'s hostName again is found by the leg');
   }
   const css = read('public/style.css');
   ok(/\.host-key-same \{ color: var\(--green\); \}/.test(css) && /\.host-key-diff \{ color: var\(--red\);/.test(css), 'the dialog\'s marks are theme variables');
