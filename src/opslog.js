@@ -25,6 +25,8 @@ const path = require('path');
 const os = require('os');
 const { execFile } = require('child_process');
 const { cutMountSecret } = require('./mount-argv.js');   // B-98a7: the one cut of both CephFS sites (PURE)
+const { placesOf, placeText } = require('./journal-place.js');   // B-ae8c the path half (主开发 r11933): what leaves names no person's place
+const { redactSecrets } = require('./secret-shapes.js');          // …and no hidden value (the existing reader, nothing new in it)
 
 const DIR = process.env.VIBESPACE_OPSLOG_DIR || '';
 const KEEP_DAYS = Math.max(1, parseInt(process.env.VIBESPACE_OPSLOG_KEEP_DAYS || '30', 10) || 30);
@@ -33,6 +35,17 @@ let _enabled = false;
 let _queue = [];
 let _writing = false;
 let _dead = false;
+// B-ae8c (主开发 r11929 / r11933, lane bl-ci): THE COPY THAT LEAVES THE MACHINE. Each queued line is masked as its batch is written —
+// the hidden-value shapes (src/secret-shapes.js redactSecrets, line by line: it judges 64 KiB a call) and then the places
+// (src/journal-place.js: home, the data folder, the install, longest first). The console and the machine's journal keep the
+// whole line (the tee calls the original first). The places and their real paths are read at activation (never at load:
+// test-architecture §113 (i) names the modules that read a home when they load), the real paths once, off the loop.
+const _INSTALL = path.resolve(__dirname, '..');
+let _places = null;
+function _outward(line) {
+  try { const t = placeText(redactSecrets(line).text, _places); return t.endsWith('\n') ? t : t + '\n'; }
+  catch { return '[a journal line the door could not read]\n'; }
+}
 
 function _today() { return new Date().toISOString().slice(0, 10); }
 function _file() { return path.join(DIR, `server-${_today()}.log`); }
@@ -40,7 +53,7 @@ function _file() { return path.join(DIR, `server-${_today()}.log`); }
 function _flush() {
   if (_writing || _dead || !_queue.length) return;
   _writing = true;
-  const batch = _queue.splice(0, _queue.length).join('');
+  const batch = _queue.splice(0, _queue.length).map(_outward).join('');   // B-ae8c: what leaves is masked, line by line
   const t = setTimeout(() => { _dead = true; console.warn('[opslog] write stuck >10s — disabling (hung mount?)'); }, 10000);
   fs.appendFile(_file(), batch, (err) => {
     clearTimeout(t);
@@ -75,13 +88,18 @@ function _prune() {
 }
 
 function _activate(version) {
+  _places = placesOf({ home: os.homedir(), install: _INSTALL });   // B-ae8c: before the tee, so every line that leaves is masked
   _enabled = true;
   // Tee console — keep originals; the terminal/journal remains primary.
   for (const lvl of ['log', 'warn', 'error']) {
     const orig = console[lvl].bind(console);
     console[lvl] = (...args) => { orig(...args); _emit(lvl, args); };
   }
-  _emit('boot', [`server start pid=${process.pid} host=${os.hostname()} version=${version} node=${process.version}`]);
+  _emit('boot', [`server start pid=${process.pid} host=[this machine] version=${version} node=${process.version}`]);   // B-ae8c: the machine's own name stays on the machine
+  { const real = { home: [], data: [] }, home = os.homedir(), data = path.join(_INSTALL, 'data'); let left = 2;
+    const land = () => { if (--left === 0) _places = placesOf({ home, install: _INSTALL, real }); };
+    fs.realpath(home, (e, r) => { if (!e && r) real.home.push(r); land(); });
+    fs.realpath(data, (e, r) => { if (!e && r) real.data.push(r); land(); }); }
   process.on('exit', (code) => { try { fs.appendFileSync(_file(), `${new Date().toISOString()} [exit] code=${code}\n`); } catch {} });
   process.on('uncaughtExceptionMonitor', (err) => _emit('crash', [err && (err.stack || err.message) || 'uncaught']));
   _prune();

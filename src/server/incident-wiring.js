@@ -5,6 +5,8 @@
 const fs = require('fs');
 const path = require('path');
 const inc = require('../incident.js'); // the block references `inc.captureLocal` — keep the original binding name
+const { placesOf, placeText } = require('../journal-place.js');   // B-ae8c the path half (主开发 r11933): what leaves names no person's place
+const { redactSecrets } = require('../secret-shapes.js');          // …and no hidden value (the existing reader, nothing new in it)
 
 function create({ app, rootDir, getActiveSessions, getHosts, getNoConvoRef, readLayouts, sysinfo , listLayoutHistory, getDesktop = null }) {
   const activeSessions = new Proxy({}, { get: (_, k) => { const m = getActiveSessions(); const v = m[k]; return typeof v === 'function' ? v.bind(m) : v; } });
@@ -27,6 +29,16 @@ for (const _lvl of ['log', 'warn', 'error']) {
   };
 }
 const INCIDENTS_DIR = path.join(rootDir, 'data', 'incidents');
+// B-ae8c (主开发 r11929 / r11933, lane bl-ci): THE RING THAT LEAVES IN A BUNDLE. Its lines are masked when a bundle is made (a press,
+// rare), never in the console wrapper: the hidden-value shapes (src/secret-shapes.js) and then the places (src/journal-place.js:
+// home, the data folder, the install, longest first). The machine's journal keeps the whole line. The real paths are read once,
+// off the loop, here. The bundle's FROZEN files (process lines, metas, terminal and transcript tails) are not this door's (r11494 (3)).
+let _places = placesOf({ home: require('os').homedir(), install: rootDir });
+{ const real = { home: [], data: [] }, home = require('os').homedir(), data = path.join(rootDir, 'data'); let left = 2;
+  const land = () => { if (--left === 0) _places = placesOf({ home, install: rootDir, real }); };
+  fs.realpath(home, (e, r) => { if (!e && r) real.home.push(r); land(); });
+  fs.realpath(data, (e, r) => { if (!e && r) real.data.push(r); land(); }); }
+const _outward = (m) => { try { return placeText(redactSecrets(m).text, _places); } catch { return '[a journal line the door could not read]'; } };
 function _incidentServerState() {
   const out = { t: Date.now(), version: (() => { try { return require(require('path').join(rootDir, 'package.json')).version; } catch { return ''; } })(), uptimeS: Math.round(process.uptime()), rssMB: Math.round(process.memoryUsage().rss / 1048576) };
   try {
@@ -40,6 +52,7 @@ function _incidentServerState() {
   try { out.sysinfoHistory = sysinfo.history(30 * 60 * 1000); } catch {}
   try { out.hosts = (hosts?.list?.() || []).map((h) => ({ id: h.id, name: h.name, transport: h.dialTokenHash ? 'dial' : 'ssh' })); } catch {}
   out.console = _srvConsoleRing.slice(-400);
+  out.console = out.console.map((e) => ({ ...e, m: _outward(e.m) }));   // B-ae8c: what leaves is masked, line by line
   // lane hub-loop-stalls: what held the main loop — the last holds, the since-start table, the loop's utilization (the formatter's words only)
   try { out.loopHolds = require('./sync-fs-witness.js').create().holds()?.report({ maxBytes: 64 * 1024 }) || null; } catch { }   // ≤ 64 KB of JSON (LH.boundReport)
   // The "conversation disappeared" class (2.238.1): what the RESUME BREAKER
