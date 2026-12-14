@@ -126,7 +126,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
    *  a gate that lacks it, answers null (NOT READ), never an uncaught throw in a socket's handler (the agent's call would get no answer at
    *  all). The body reads `listed` null as not read (refused by name, said once) and `placedNow` null as not shown placed (the one wait). */
   function guardedGate(f) {
-    const looked = (name) => (...a) => { try { return typeof f[name] === 'function' ? !!f[name](...a) : null; } catch { return null; } };
+    const looked = (name) => (...a) => { try { if (typeof f[name] !== 'function') return null; const v = f[name](...a); return v === null || v === undefined ? null : !!v; } catch { return null; } };   // r11867 R1/R2: a look that answers null (a profile no longer found, an address that does not parse) is NOT READ too, never «no»
     return { ...f, listed: looked('listed'), placedNow: looked('placedNow') };
   }
 
@@ -439,7 +439,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
         if (v.rewrite && !conn.saidRewrite) { conn.saidRewrite = true; log.log?.(`[cdp-mediator] ${g.browserKey || '?'} on ${g.profileId || '?'}: its creates open in windows of their own (Target.createTarget rewritten newWindow:true, focus:false — a CDP reply carries Chrome's shape, so this line is where it is said)`); } // verify r2 ③
         try { up.send(v.rewrite ? JSON.stringify({ ...msg, params: v.rewrite }) : String(data)); } catch (e) { conn.pending.delete(msg.id); try { sendOwn(JSON.stringify(M.refusal(msg.id, 'upstream_gone', e && e.message || 'send failed', v.pending.sessionId))); } catch { /* gone */ } }
       };
-      const forwardAfterFence = () => placeForward({ g, conn, ws, msg, sid, v, ct, checkTid, checkMethod, checkParams, credit, forwardNow, sendOwn });   // B-f1b5: the place gate (below wire)
+      const forwardAfterFence = (waited = false) => placeForward({ g, conn, ws, msg, sid, v, ct, checkTid, checkMethod, checkParams, credit, forwardNow, sendOwn, waited });   // B-f1b5: the place gate (below wire); r11867 R4: `waited` — on the login fence's chain
       const checkMethod = ct.wrapped ? (ct.innerMethod || msg.method) : msg.method;
       const checkParams = ct.wrapped ? ct.innerParams : (msg.params || null);
       // lane chrome-157 (主开发's L4): a read about to be refused on a plain live fill waits for ONE look at the filled box — when the box
@@ -459,7 +459,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
               try { sendOwn(JSON.stringify(M.refusal(msg.id, rc.code || 'login_check_failed', rc.error || 'VibeSpace could not check this tab — try again', sid))); } catch { /* gone */ }
               return;
             }
-            forwardAfterFence();
+            forwardAfterFence(true);
           });
         return;
       }
@@ -475,7 +475,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
               try { sendOwn(JSON.stringify(M.refusal(msg.id, rc.code || 'login_check_failed', rc.error || 'VibeSpace could not check this tab — try again', sid))); } catch { /* gone */ }
               return;
             }
-            forwardAfterFence();
+            forwardAfterFence(true);
           });
         return;
       }
@@ -640,7 +640,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
   /** B-f1b5 (主开发 r11590 / r11594 / r11597): ONE CALL's ROAD THROUGH THE PLACE GATE — moved out of wire() (its socket census pins wire's
    *  own lines): `c` = the call's facts from onClient (g, conn, ws, msg, sid, v, ct, checkTid, checkMethod, checkParams, credit,
    *  forwardNow, sendOwn). */
-  function placeForward({ g, conn, ws, msg, sid, v, ct, checkTid, checkMethod, checkParams, credit, forwardNow, sendOwn }) {
+  function placeForward({ g, conn, ws, msg, sid, v, ct, checkTid, checkMethod, checkParams, credit, forwardNow, sendOwn, waited = false }) {
     // B-f1b5 (主开发 r11590 / r11594): THE PLACE BEFORE A LISTED SITE's FIRST SCRIPT — judged where an ADDRESS reaches a tab, on a
     // profile whose PLAN lists sites (r11597 M1: what the person set, read from the profile — never the hold's live state) (M.addressOf).
     // A CREATE with an address (r11597 M2: whatever its address — a site's own redirect lands where it will) is sent as an EMPTY tab and its answer
@@ -652,6 +652,12 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
     const placeChained = (fn) => {
       const p0 = conn.placeChain = Promise.resolve(conn.placeChain).then(() => (ws.readyState === WebSocket.OPEN ? fn() : null)).catch((e) => log.warn?.(`[cdp-mediator] ${g.profileId}: a call held for the place threw — ${e && e.message}`));
       p0.then(() => { if (conn.placeChain === p0) conn.placeChain = null; });
+    };
+    // r11867 R3: a refusal where what decides the place could NOT BE READ says what, and nothing that does not cure it
+    const refuseUnread = (url, kind) => {
+      g.refusals = (g.refusals || 0) + 1;
+      let parses = true; try { if (url) new URL(String(url)); } catch { parses = false; }
+      try { sendOwn(JSON.stringify(M.refusal(msg.id, M.PLACE_NOT_SET_CODE, M.placeNotReadWords({ site: url || null, what: parses ? 'plan' : 'address', kind }), sid))); } catch { /* gone */ }
     };
     const refusePlace = (r, url) => {
       g.refusals = (g.refusals || 0) + 1;
@@ -672,7 +678,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
       if (credit) return forwardNow();
       const gate = placeGate;
       const later = (fn) => (conn.placeChain ? placeChained(fn) : fn());
-      const laterSend = () => (conn.placeChain ? placeChained(sendJudged) : forwardNow());
+      const laterSend = () => (conn.placeChain ? placeChained(sendJudged) : waited ? sendJudged() : forwardNow());   // r11867 R4: a call that waited on the login fence's chain is judged again too
       const addr = gate ? M.addressOf(checkMethod, checkParams) : null;
       if (!addr) return laterSend();
       // r11769 M4: A PLAN THAT COULD NOT BE READ IS NOT «NO SITES» (the tree's law: not read is never empty) — the gate's look throwing,
@@ -681,18 +687,18 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
       let lists = null, unreadWhy = null;
       try { lists = gate.listsSites(g.profileId); } catch (e) { lists = null; unreadWhy = String((e && e.message) || e); }
       if (lists === false) return laterSend();
-      const unread = lists !== true, unreadR = { placed: false, why: 'the plan of its place could not be read' };
+      const unread = lists !== true;
       const sayUnread = (why) => { if (g.placeUnreadSaid) return; g.placeUnreadSaid = true; log.warn?.(`[cdp-mediator] ${g.browserKey || '?'} on ${g.profileId}: the plan of its place could not be read (${String(why || 'the look answered no plan').slice(0, 120)}) — an agent's address or script is refused by name, as not placed (said once)`); };
       if (unread) sayUnread(unreadWhy);
       if (addr.kind === 'create') {
         // r11597 S2: a create carried inside another call is never split — refused in words true for it (the plain call is the way)
         if (ct.wrapped) return later(() => { g.refusals = (g.refusals || 0) + 1; try { sendOwn(JSON.stringify(M.refusal(msg.id, M.PLACE_NOT_SET_CODE, M.wrappedCreateWords(), sid))); } catch { /* gone */ } });
-        if (unread) return later(() => refusePlace(unreadR, addr.url));   // r11769 M4: never sent — not even empty
+        if (unread) return later(() => refuseUnread(addr.url, 'create'));   // r11769 M4: never sent — not even empty
         // r11597 M2: on a profile whose plan lists sites EVERY create with an address is born EMPTY (an unlisted address can land on a
         // listed site by that site's own redirect); at the bound a LISTED one is refused, an unlisted one sent and said (splitReply)
         v.rewrite = { ...(v.rewrite || (msg.params && typeof msg.params === 'object' ? msg.params : {})), url: 'about:blank' };   // born EMPTY (the window rewrite kept)
         const listedNow = gate.listed(g.profileId, addr.url);   // r11807: null = the look NOT READ (guardedGate)
-        if (listedNow === null) { sayUnread('its look «listed» could not be read'); return later(() => refusePlace(unreadR, addr.url)); }
+        if (listedNow === null) { sayUnread('its look «listed» could not be read'); return later(() => refuseUnread(addr.url, 'create')); }
         v.pending.split = { url: addr.url, listed: listedNow, call: msg };   // `call`: judged again before the hub sends its address (r11769 M2)
         return laterSend();
       }
@@ -700,7 +706,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
       const docTypes = Array.isArray(gate.documentTypes) ? gate.documentTypes : ['page'];
       const doc = conn.kind === 'page' || (ty !== undefined && docTypes.includes(ty));   // an iframe or a worker is never placed: never held (its type is announced before its session exists)
       if (!checkTid || !doc || gate.placedNow(g.profileId, checkTid)) return laterSend();   // the tab is shown placed already (the hold's own record)
-      if (unread) return later(() => refusePlace(unreadR, addr.url || null));   // r11769 M4
+      if (unread) return later(() => refuseUnread(addr.url || null, addr.kind));   // r11769 M4
       placeChained(() => Promise.resolve(gate.readyFor(g.profileId, checkTid))
         .catch((e) => ({ placed: false, why: `the wait did not answer (${String(e && e.message).slice(0, 60)})` }))
         .then((r) => {
@@ -714,7 +720,8 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
             log.log?.(`[cdp-mediator] ${g.browserKey || '?'} on ${g.profileId}: tab ${String(checkTid).slice(0, 8)} was sent to an UNLISTED address before its planned place was set (${(r && (r.placeWhy || r.why)) || 'not placed'}, after ${r && r.ms} ms) — sent and said`);
             return sendJudged();
           }
-          refusePlace(li === null ? unreadR : r, addr.url || null);
+          if (li === null) return refuseUnread(addr.url || null, addr.kind);
+          refusePlace(r, addr.url || null);
         }));
     };
   }
@@ -737,6 +744,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
     Promise.resolve().then(() => gate.readyFor(g.profileId, newTid))
       .catch((e) => ({ placed: false, why: `the wait did not answer (${String(e && e.message).slice(0, 60)})` }))
       .then(async (r) => {
+        if (!r || typeof r !== 'object') r = { placed: false, why: 'the wait answered nothing' };   // r11867 R5
         if (!(r && r.placed === true) && !pend.split.listed) log.log?.(`[cdp-mediator] ${g.browserKey || '?'} on ${g.profileId}: the new tab ${String(newTid).slice(0, 8)} was sent to an UNLISTED address before its planned place was set (${(r && (r.placeWhy || r.why)) || 'not placed'}, after ${r && r.ms} ms) — sent and said (r11597 M2)`);
         if (!(r && r.placed === true) && pend.split.listed) {
           const closed = await closeEmpty();
@@ -773,7 +781,8 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
         }
         if (ws.readyState !== WebSocket.OPEN) return;
         try { const held = out.reply; for (const ev of out.emit) sendClient(JSON.stringify(ev)); sendClient(JSON.stringify(held), held); } catch { /* gone */ }
-      });
+      })
+      .catch((e) => log.warn?.(`[cdp-mediator] ${g.profileId}: a split create's held answer threw — ${e && e.message}`));   // r11867 R5: no promise left without a catch
   }
   /** row B-a64a (r9197 (7)): the unread part of a grant's pause — ONE cheap fact of its own a call or an event reads (the keeper's
    *  `unread` predicate: 0 none · 1 paused past the bound · 2 paused with a viewer of the person attached), never the whole paused() */

@@ -6113,7 +6113,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   /** B-f1b5: does this profile's planned place list ANY site (the place given to listed sites — a tab without it is refused there)? */
   const placeListsSites = (p) => { const plan = p ? geoPlanFor(p) : null; return !!(plan && plan.kind === 'place' && Array.isArray(plan.sites) && plan.sites.length); };
   /** r11597 M1: is `url`'s exact origin one of the sites the profile's PLAN gives the place to (what the person set — never the hold's state)? */
-  const planListsUrl = (p, url) => { if (!placeListsSites(p)) return false; let o = ''; try { o = new URL(String(url || '')).origin; } catch { return false; } return geoPlanFor(p).sites.includes(o); };
+  const planListsUrl = (p, url) => { if (!placeListsSites(p)) return false; let o = ''; try { o = new URL(String(url || '')).origin; } catch { return null; } return geoPlanFor(p).sites.includes(o); };   // r11867 R2: an address that does not parse is NOT READ (null), never «unlisted»
   function openOwnTabMarked(p, holderKey, o = {}) { return keeperMakes(p && p.id, () => openOwnTab(p, holderKey, o)); } // every caller outside the body goes through the mark
   async function openOwnTab(p, holderKey, { url = '', ns = null, opts = {}, pin = [], fallback = true, json = false, timeout = 30000, _again = false, birth = '' } = {}) {
     const rec = p ? reg.browsers[p.id] : null;
@@ -6226,8 +6226,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
           // tab inside the bound, the tab is NOT sent to its address: the empty tab is closed and the agent refused by name
           // (place_not_set). The arm's rule stands (not armed ⇒ sent and said, above). A place with no listed site reads «denied» for
           // every site: sent and said, as before.
-          if (ready.placed !== true && planListsUrl(p, url)) {   // r11597 M1: only a place KNOWN set is sent; r11769 M3: refused only for a LISTED address — an unlisted one is sent and said below, as at the proxy
-            let site = null; try { site = new URL(String(url)).origin; } catch { site = null; }
+          if (ready.placed !== true && planListsUrl(p, url) !== false) {   // r11597 M1: only a place KNOWN set is sent; r11769 M3: refused only for a LISTED address — an unlisted one is sent and said below, as at the proxy
+            let site = null; try { site = new URL(String(url)).origin; } catch { site = String(url || '').slice(0, 120) || null; }   // r11867 R2: an address that does not parse is named as asked
             let cr = null; try { cr = await (typeof closeTargetFn === 'function' ? closeTargetFn(rec.cdpUrl, id) : VP().closeTarget(rec.cdpUrl, id)); } catch (e) { cr = { ok: false, error: String((e && e.message) || e) }; }
             const closed = cr === true || !!(cr && typeof cr === 'object' && cr.ok !== false);   // r11769: the close SAID as it answered
             if (!closed) log.warn?.(`[browser] ${holderKey} on ${p.id}: the empty tab ${id.slice(0, 8)} could NOT be closed — ${String((cr && cr.error) || 'no answer').slice(0, 120)}; it stays open, blank`);
@@ -7350,7 +7350,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   if (mediator && typeof mediator.setPlaceGate === 'function') mediator.setPlaceGate({
     documentTypes: GH.DOCUMENT_TYPES,
     listsSites: (pid) => { const p = profile(String(pid || '')); return p ? placeListsSites(p) : null; },   // r11597 M1: armed by WHAT THE PERSON SET (the plan), never the hold's live state; r11769 M4: a profile not found is NOT READ (null), never «no sites»
-    listed: (pid, url) => planListsUrl(profile(String(pid || '')), url),
+    listed: (pid, url) => { const p = profile(String(pid || '')); return p ? planListsUrl(p, url) : null; },   // r11867 R1: a profile not found is NOT READ (null), as listsSites; an address that does not parse too (R2)
     placedNow: (pid, tid) => { const g = geoHoldOwn; return !!(g && typeof g.placedNow === 'function' && g.placedNow(pid, tid)); },
     readyFor: (pid, tid) => readyFor(pid, tid),
     navigate: async (pid, tid, url) => { const rec = reg.browsers[String(pid || '')]; if (!rec || !rec.cdpUrl) return { ok: false, error: 'the browser answered no CDP url' }; return require('./browser-viewport.js').navigateTarget(rec.cdpUrl, tid, url); },

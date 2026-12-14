@@ -895,6 +895,17 @@ function placeNotSetWords({ site = null, ms = null, why = null, closed = null } 
 function addressNotSentWords({ site = null, error = null, closed = null } = {}) {
   return `the new tab's planned place was set, but VibeSpace could not send it to ${site ? String(site).slice(0, 120) : 'its address'}${error ? ` (${String(error).slice(0, 120)})` : ''} — ${closed === false ? 'the empty tab could NOT be closed and is still open, blank' : 'the empty tab was closed'}; ask again`;
 }
+/** r11867 R3: the words of a refusal where what decides the place could NOT BE READ — WHAT could not be read, and nothing that does
+ *  not cure it (for a create no tab was made, and a restart cures nothing). `what`: 'plan' (the profile's planned place, or its look) ·
+ *  'address' (an address that does not parse — no scheme, a scheme with no host, a space in its host: it is not a full address,
+ *  so whether it is listed cannot be told). `kind`: 'create' · 'navigate' · 'script'. */
+function placeNotReadWords({ site = null, what = 'plan', kind = 'create' } = {}) {
+  const s = site ? String(site).slice(0, 120) : null;
+  const did = kind === 'create' ? `no tab was opened${s ? ` for ${s}` : ''}` : kind === 'navigate' ? `the tab was not sent${s ? ` to ${s}` : ''}` : 'nothing ran in the tab';
+  return what === 'address'
+    ? `VibeSpace could not read the address ${s || '(none)'} — it is not a full address — so it cannot tell whether it is one of the sites this browser profile's planned place lists, and ${did}. Give the address in full, with its scheme (https://…)`
+    : `VibeSpace could not read this browser profile's planned place, so ${did}: a site it lists would have read no planned place. Nothing was opened or run`;
+}
 /** r11597 S2: a create CARRIED INSIDE another call (Target.sendMessageToTarget) is never split for the planned place — the plain call is the way. */
 function wrappedCreateWords() {
   return 'a tab created inside Target.sendMessageToTarget is not opened on this browser profile, which has a planned place for listed sites: such a create cannot be held until the place is set — send Target.createTarget as a plain call';
@@ -1179,7 +1190,7 @@ module.exports = {
   interruptPlan, INTERRUPTED_CODE, // the owner's ruling (2026-09-27): a takeover interrupts what is in flight
   LIVE_FILL_CODE, LIVE_FILL_REFUSED_DOMAINS, LIVE_FILL_CLOSED_METHODS, LIVE_FILL_EVENTS_ALLOWED, liveFillEventAllowed, LIVE_FILL_ALLOWED_CLASSES, LIVE_FILL_VERB_METHODS, isAllowedVerbScript, fencedReadResult, liveFillCdpVerdict, // lane vault-login-chrome r3+r4+r5+r28: census-class CDP fence + dropped page read events while a vault secret stands filled in the tab
   CDP_REFUSAL_CODE, refusal, refusalCodeOf, judge, admitReply, filterEvent,
-  SCOPE_MODE, MEDIATED_MODE, judgeScope, leaseRoadVerdict, addressOf, PLACE_NOT_SET_CODE, PLACE_NEEDS_PROXY_CODE, ADDRESS_NOT_SENT_CODE, placeNotSetWords, addressNotSentWords, wrappedCreateWords, /* B-f1b5 */ LOGIN_CHANNEL_CODE, loginFillChannelVerdict, // lane browser-shared-profile-freeze + vault-login r29: the scope road & the ONE login-channel verdict
+  SCOPE_MODE, MEDIATED_MODE, judgeScope, leaseRoadVerdict, addressOf, PLACE_NOT_SET_CODE, PLACE_NEEDS_PROXY_CODE, ADDRESS_NOT_SENT_CODE, placeNotSetWords, placeNotReadWords, addressNotSentWords, wrappedCreateWords, /* B-f1b5 */ LOGIN_CHANNEL_CODE, loginFillChannelVerdict, // lane browser-shared-profile-freeze + vault-login r29: the scope road & the ONE login-channel verdict
   INPUT_CREDIT_MS, isInputMethod, takeCredit, creditReceipt, creditExpectation, creditMatches, creditSessionOk, CREDIT_METHODS, // lane S2: the user's own input passes the paused fence on a credit BOUND to its record's own CDP call AND to the tab the user is looking at (verify r2)
   creditExpiryReceipt, ALWAYS_REFUSED_WHY, // verify r3: honest expiry words (spent / other_tab / not_dispatched); the deaf-page method's words
   mediatedNamespace, mediatedEnvFor, grantKey, grantView, mediationSentence,
