@@ -281,6 +281,9 @@ fs.symlinkSync(process.execPath, path.join(BIN, 'node')); // node by itself (nev
 const NP = chromeNamesProgram(path.join(ROOT, 'chrome-bin'), { PATH: `${BIN}:${path.dirname(REAL_AB)}:/usr/bin:/bin` });
 Object.assign(env, { PATH: NP ? NP.env.PATH : `${BIN}:${path.dirname(REAL_AB)}:/usr/bin:/bin`, CLAUDE_CMD: path.join(BIN, 'claude'), HOME, XDG_RUNTIME_DIR: XDG, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AT_BRIDGE: '1', MESA_SHADER_CACHE_DISABLE: 'true', DBUS_SESSION_BUS_ADDRESS: 'disabled:' });
 let journal = '';
+// 主开发 r12184: the keeper's ATTACH line as it prints today — the profile's id, then the words (record 4037 took the label out of it).
+// ONE needle for (g2)'s positive read and (g1)'s negative one: (g2), on a machine with a display, witnesses in the same run the form (g1) refuses.
+const attachSaid = (pid) => journal.split('\n').some((l) => l.includes(`[browser] ${pid} started on the ATTACH road (`));
 const bootHub = (port) => spawn(process.execPath, ['server.js'], { cwd: INST, env: { ...env, ...VNC, PORT: String(port), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });   // B-1279 (主开发 r8789): the suite's ONE boot site, the second hub after (g1) boots through it
 const srv = bootHub(PORT);
 procs.add(srv); hubSrv = srv;
@@ -649,7 +652,7 @@ else {
   if (ok(!!PIDX && gateOf(AX) && verdictOf(AX.ready), `a second profile no conversation uses ("alone-x", ${PIDX}) and its viewer page`, JSON.stringify(mkX.json))) {
     await AX.ev(`window.app.browseYourself(${JSON.stringify(PIDX)}, { label: 'alone-x' }); true`);
     const liveX = await until(() => AX.h('if (!L) return null; const s = L.state(); return s.mode === "takeover" && s.mine && s.frames >= 1 ? true : null;').catch(() => null), 60000, 200);
-    const onAttach = journal.split('\n').some((l) => l.includes(`${PIDX} "alone-x" started on the ATTACH road`));
+    const onAttach = attachSaid(PIDX);
     const recX = liveX ? await until(() => AX.ev(recOf(PIDX)).then((r) => (r && r.launch ? r : null)).catch(() => null), 10000, 200) : null;
     if (!liveX) ok(false, 'the person browses "alone-x"');
     else if (!onAttach || !recX || recX.launch !== 'attach' || !recX.ds) skip(`(g2) the display road: this machine started «alone-x» on the driver road (launch ${recX ? recX.launch : 'unknown'}${recX && recX.ds ? '' : ', no display session'}${onAttach ? '' : ', no «started on the ATTACH road» line'}) — no display here; the box with xpra judges it`);
@@ -684,7 +687,7 @@ else {
     await A.ev(`window.app.browseYourself(${JSON.stringify(PID2)}, { label: 'alone' }); true`);
     const liveA = await until(() => A.h('if (!L) return null; const s = L.state(); return s.mode === "takeover" && s.mine && s.frames >= 1 ? true : null;').catch(() => null), 60000, 200);
     const recA = liveA ? await until(() => A.ev(recOf(PID2)).then((r) => (r && r.launch ? r : null)).catch(() => null), 10000, 200) : null;
-    ok(!!liveA && !journal.split('\n').some((l) => l.includes(`${PID2} "alone" started on the ATTACH road`)) && !!recA && recA.launch !== 'attach', `(g1) «alone» runs on the DRIVER road (started headless on purpose; its record's launch ${recA ? recA.launch : '?'}) — the form's road on every machine`, JSON.stringify(recA));
+    ok(!!liveA && !attachSaid(PID2) && !!recA && recA.launch !== 'attach', `(g1) «alone» runs on the DRIVER road (started headless on purpose; its record's launch ${recA ? recA.launch : '?'}) — the form's road on every machine`, JSON.stringify(recA));
     if (ok(!!liveA, 'the person browses "alone" — its browser launched by their press, no conversation holds it (the watch is the person\'s)')) {
       // the close's rule (c): A RAW PRESS AT A COORDINATE checks the top element at that point FIRST — a counted step that says what
       // stands there; a press whose point another element covers is not made (and the leg goes red by name)
