@@ -460,5 +460,36 @@ try {
       && r.res.code === 200 && r.moved === 30 && r.srcLeft === 0,
       `a Cancel after the tenth file of a move with Replace: «${a.res.body && a.res.body.error}» — ${a.moved} moved and kept there, ${a.srcLeft} still at the source; RED (no mark handed, in a copy): ${r.moved} moved — the Cancel unattended`, { a: a.res.body, r: r.res.body });
   }
+  console.log('㉘ 主开发 r12142 (F2, F4): ONE ssh machine — a folder whose paths make the merge\'s command longer than the builder carries is answered in the road\'s own shape, nothing started; both doors (the copy\'s, the move\'s) refuse a source not rooted with nothing sent but the read before them');
+  {
+    // (a) F2: the folder branch's command built INSIDE the try, as the file branch's — called directly (a handle on a copy). Paths a machine
+    // holds (under 4096 bytes, each name under 256) of two-byte letters: each probe before the merge carries one path and fits; the
+    // merge carries the source's folder and the destination twice, past the bound — refused by the builder by name, never cut
+    const MERGE = (text, tag) => require(MC.write(FILES_REL, text + '\nmodule.exports.__sameHostMerge = sameHostMerge;   // the suite\'s own handle (this copy only)\n', tag));
+    const deep = ('é'.repeat(100) + '/').repeat(19), started = [];
+    const R = { host: 'm1', fs: { info: async () => ({ isDirectory: true }), _spawn: (h, c) => { started.push(c); throw new Error('a stand-in: nothing starts here'); } } };
+    const args = { from: `/m/${deep}proj`, to: `/d/${deep}site`, move: false };
+    const NOTRY = anchored(FILES, "  let child;\n  try { child = R.fs._spawn(R.host, RC.remoteCommand(script, [path.posix.dirname(from.replace(/\\/+$/, '')), base, parent, to, to])); }   // one sh whatever the login shell (M-2)\n  catch (e) { return { status: 400, body: { ...fsErrorBody(e), error: lastWords(e && e.message) || String(e) } }; }\n",
+      "  const child = R.fs._spawn(R.host, RC.remoteCommand(script, [path.posix.dirname(from.replace(/\\/+$/, '')), base, parent, to, to]));   // one sh whatever the login shell (M-2)\n", 'the build inside the try (the form before r12142 F2)');   // stale-pins: kept — the RED restores the form before r12142 F2
+    const settle = (pr) => pr.then((v) => ({ v }), (e) => ({ threw: (e && e.message) || String(e) }));
+    const live = await settle(MERGE(FILES, 'f2-live').__sameHostMerge(R, args)), red = await settle(MERGE(NOTRY, 'f2-red').__sameHostMerge(R, args));
+    const BOUND = /the command for that machine would be \d+ bytes, over the 65536 it may carry — refused, not cut/;
+    const fits = Buffer.byteLength(args.to) < 4096 && Buffer.byteLength(args.from) < 4096;
+    ok(fits && live.v && live.v.status === 400 && BOUND.test(String(live.v.body && live.v.body.error)) && !started.length && !!red.threw && BOUND.test(red.threw),
+      `the road answers ${live.v && live.v.status} «${live.v && live.v.body && String(live.v.body.error).slice(0, 120)}», nothing started — RED (the build outside the try, a copy): it throws out of the function («${String(red.threw).slice(0, 80)}»)`, { live: live.v || live.threw, red: red.threw || red.v });
+    // (b) F4: a source not rooted, the destination standing — each door refuses it by name; what went before it: the «stands there» read
+    // alone (each road asks it first). RED (both doors cut, a copy): the relative source goes on to the machine (the chain's probe, its mark)
+    const sc = scene(), m = machine(sc);
+    const cp = await call(LIVE.__doCopy, { host: 'm1', src: 'proj', dest: sc.site, overwrite: true }, { rfs: m }), cpSent = sc.calls.length;
+    const mv = await call(LIVE.__doMove, { host: 'm1', src: 'proj', dest: sc.site, overwrite: true }, { rfs: m }), mvSent = sc.calls.length - cpSent;
+    const NODOOR = anchored(anchored(FILES, "        { const no = sameHostDoor(from, to, false); if (no) return res.status(no.status).json(no.body); }   // fresh read 3 (M1, S10): the door before the question\n", '', 'the copy\'s door'),
+      "        { const no = sameHostDoor(remotePath(req.body.src), to, true); if (no) return res.status(no.status).json(no.body); }   // fresh read 3 (M1, S10): the door before the question\n", '', 'the move\'s door');
+    const r = scene(), rm = machine(r), RD = routes(NODOOR, 'r12142-no-door');
+    await call(RD.__doCopy, { host: 'm1', src: 'proj', dest: r.site, overwrite: true }, { rfs: rm }); const rcp = r.calls.length;
+    await call(RD.__doMove, { host: 'm1', src: 'proj', dest: r.site, overwrite: true }, { rfs: rm }); const rmv = r.calls.length - rcp;
+    ok(cp.code === 400 && cp.body.code === 'path_not_rooted' && mv.code === 400 && mv.body.code === 'path_not_rooted' && cpSent === 1 && mvSent === 1 && read(path.join(sc.site, 'x.txt')) === 'old x\n' && read(path.join(sc.from, 'x.txt')) === 'new x\n'
+      && rcp > 1 && rmv > 1,
+      `the copy «${cp.body && cp.body.error}» and the move (${mv.body && mv.body.code}): ${cpSent} and ${mvSent} command(s) sent, each the «stands there» read — RED (both doors cut, a copy): the relative source sent on, ${rcp} and ${rmv} commands`, { cp: cp.body, mv: mv.body, red: [rcp, rmv] });
+  }
 } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
 report();

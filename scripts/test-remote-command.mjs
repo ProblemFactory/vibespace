@@ -630,7 +630,14 @@ try {
     const W = MC.load(SFW_REL, readRel(SFW_REL), 'w-live', { same: true });   // this machine's worker as it is (the routes ask it for local facts only)
     const pool = { call: async (op, x) => W.runOp(op, x).result };
     const answer = () => ({ code: 200, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; } });
-    const H = ["a'b", `x\\'; touch ${MARK}; #`, `$(touch ${MARK})`, `\`touch ${MARK}\``, `;touch ${MARK}`, '-n', '*', '漢字 名前', 'a\\', '!x', 'a b'];
+    const H = ["a'b", `x\\'; touch ${MARK}; #`, `$(touch ${MARK})`, `\`touch ${MARK}\``, `;touch ${MARK}`, '-n', '*', '漢字 名前', 'a\\', '!x', 'a b', 'two\nlines'];
+    // 主开发 r12142 F4: the corpus holds a name with a new line; the folders read (on one machine and between two) and a far file's folder
+    // begin with a dash, under an absolute path (they land); the reader that fails mid-way (a file of the source its owner may not read)
+    // under ONE login shell that is not sh (zsh where it stands, else bash, else the first other; sh's own: test-same-host-merge ⑦) —
+    // said, the move keeps its source; RED (the source tar's failure unsaid, a copy): the source removed, its unread file LOST
+    const ROOTED = typeof process.getuid === 'function' && process.getuid() === 0;   // root reads any file: an unreadable source has no meaning there
+    const NOT_SH = (SHELLS.find(([n]) => n === 'zsh') || SHELLS.find(([n]) => n === 'bash') || SHELLS.find(([n]) => n !== 'sh') || [null])[0];
+    const FRNOSRC = MC.load(FR_REL, anchored(readRel(FR_REL), ' || echo "VS-SRC-FAILED $?" >&2; } | ( ${merge} )`;', '; } | ( ${merge} )`;', 'the source tar\'s failure said') + '\nmodule.exports.__doMove = doMove;\n', 'files-no-src');
     const rows = [];
     if (!SHELLS.length) notFormed('⑨b the files roads', 'no shell found on this machine');
     for (const [sname, argv] of SHELLS) {
@@ -650,7 +657,7 @@ try {
       await step('fileReplace', async () => { const r = await call(FR.__doCopy, { src: path.join(home, 'src', H[1]), dest: `~/rep/${H[2]}`, host: 'h9', overwrite: true }); return r.code === 200 && read(path.join(home, 'rep', H[2])) === 'the new bytes\n'; });
       put(path.join(home, 'mv', H[3]), 'moved bytes\n'); put(path.join(home, 'mv', H[4]), 'old\n');
       await step('fileMove', async () => { const r = await call(FR.__doMove, { src: path.join(home, 'mv', H[3]), dest: path.join(home, 'mv', H[4]), host: 'h9', overwrite: true }); return r.code === 200 && read(path.join(home, 'mv', H[4])) === 'moved bytes\n' && !fs.existsSync(path.join(home, 'mv', H[3])); });
-      const T1 = path.join(home, 'from', `tree ${H[2]}`), T2 = path.join(home, 'into', `site ${H[7]}`);
+      const T1 = path.join(home, '-from', `tree ${H[2]}`), T2 = path.join(home, 'into', `site ${H[7]}`);
       H.forEach((n, i) => put(path.join(T1, n), `new ${i}\n`)); put(path.join(T2, H[0]), 'old 0\n'); put(path.join(T2, 'keep.txt'), 'kept\n');
       await step('folderReplace', async () => { const r = await call(FR.__doCopy, { src: T1, dest: T2, host: 'h9', overwrite: true }); return r.code === 200 && H.every((n, i) => read(path.join(T2, n)) === `new ${i}\n`) && read(path.join(T2, 'keep.txt')) === 'kept\n' && !fs.readdirSync(T2).some((x) => x.startsWith('.vs-partial')); });
       await step('du', async () => (await FR.__du(rfs, 'h9', T1)) > 0);
@@ -662,18 +669,26 @@ try {
       if (argv[0] === 'busybox') { const old = path.join(home, '.vibespace', 'paste', 'old red'); put(old, 'x\n'); fs.utimesSync(old, ago, ago); const ran = []; FRREL.__sweep({ _run: (h, c, o) => { const pr = rfs._run(h, c, o); ran.push(pr); return pr; } }, `h9r-${sname}`); const ends = await Promise.allSettled(ran); got.sweepRed = ran.length === 1 && ends[0].status === 'fulfilled' ? (fs.existsSync(old) ? true : 'the release swept') : `the release's sweep did not run to its end (${ran.length} started)`; }
       // two machines (h9 → h10, both this scene): a file, a folder new there, a folder replaced there
       put(path.join(home, 'x', H[5]), 'far bytes\n');
-      await step('crossFile', async () => { const r = await call(FR.__doCopy, { src: path.join(home, 'x', H[5]), dest: path.join(home, 'y', H[8]), srcHost: 'h9', destHost: 'h10' }); return r.code === 200 && read(path.join(home, 'y', H[8])) === 'far bytes\n'; });
-      const T3 = path.join(home, 'far', `tree ${H[3]}`); H.forEach((n, i) => put(path.join(T3, n), `far ${i}\n`));
+      await step('crossFile', async () => { const r = await call(FR.__doCopy, { src: path.join(home, 'x', H[5]), dest: path.join(home, '-y', H[8]), srcHost: 'h9', destHost: 'h10' }); return r.code === 200 && read(path.join(home, '-y', H[8])) === 'far bytes\n'; });
+      const T3 = path.join(home, '-far', `tree ${H[3]}`); H.forEach((n, i) => put(path.join(T3, n), `far ${i}\n`));
       await step('crossFolder', async () => { const r = await call(FR.__doCopy, { src: T3, dest: path.join(home, 'there', `copy ${H[9]}`), srcHost: 'h9', destHost: 'h10' }); return r.code === 200 && H.every((n, i) => read(path.join(home, 'there', `copy ${H[9]}`, n)) === `far ${i}\n`); });
       const T4 = path.join(home, 'there2', `site ${H[10]}`); put(path.join(T4, H[0]), 'old 0\n'); put(path.join(T4, 'keep.txt'), 'kept\n');
       await step('crossReplace', async () => { const r = await call(FR.__doCopy, { src: T3, dest: T4, srcHost: 'h9', destHost: 'h10', overwrite: true }); return r.code === 200 && H.every((n, i) => read(path.join(T4, n)) === `far ${i}\n`) && read(path.join(T4, 'keep.txt')) === 'kept\n'; });
+      if (sname === NOT_SH && !ROOTED) {
+        const unread = (tag) => { const s = path.join(home, tag, 'proj'), t = path.join(home, tag, 'site'), y = path.join(s, 'sub', 'y.txt'); put(path.join(s, 'x.txt'), 'new x\n'); put(y, 'new y\n'); put(path.join(t, 'keep.txt'), 'kept\n'); fs.chmodSync(y, 0o000); return { s, t, y }; };
+        const u = unread('-unread'), v = unread('-unread-red');
+        await step('unreadMove', async () => { const r = await call(FR.__doMove, { src: u.s, dest: u.t, host: 'h9', overwrite: true }); const kept = fs.existsSync(u.y); if (kept) fs.chmodSync(u.y, 0o644); return r.code === 400 && /the source could not be read whole on that machine .*the move kept its source/.test(String(r.body && r.body.error)) && kept && read(path.join(u.t, 'keep.txt')) === 'kept\n'; });
+        // its RED's scene formed: the merge ran (x.txt landed), y.txt alone lost
+        await step('unreadRed', async () => { const r = await call(FRNOSRC.__doMove, { src: v.s, dest: v.t, host: 'h9', overwrite: true }); const lost = r.code === 200 && read(path.join(v.t, 'x.txt')) === 'new x\n' && !fs.existsSync(v.s) && !fs.existsSync(path.join(v.t, 'sub', 'y.txt')); if (fs.existsSync(v.y)) fs.chmodSync(v.y, 0o644); return lost; });
+      }
       const sent = fs.existsSync(sentLog) ? fs.readFileSync(sentLog, 'utf8').split('\0').filter(Boolean) : [];
       const failed = Object.keys(got).filter((k) => got[k] !== true);
       rows.push({ shell: sname, failed, bad, marked: marked(d) || marked(home), unbuilt: sent.filter((c) => !RC.isBuilt(c)).map((c) => c.slice(0, 120)), sent: sent.length });
     }
     if (!SHELLS.some(([, a]) => a[0] === 'busybox')) notFormed('⑨b the paste sweep\'s red (the release\'s -mmin / -delete under BusyBox\'s own find)', 'no busybox on this machine');
+    if (!NOT_SH || ROOTED) notFormed('⑨b the reader that fails mid-way under a login shell that is not sh', ROOTED ? 'run as root: a file its owner may not read is read all the same' : 'no login shell but sh on this machine');
     if (SHELLS.length) ok(rows.every((x) => !x.failed.length && !x.bad.length && !x.marked && !x.unbuilt.length && x.sent >= 10),
-      `files.js's roads under ${rows.map((x) => `${x.shell} (${x.sent} commands, every one the builder's)`).join(', ')}: on one machine a file replaced at a «~/» name, a file moved with Replace, a folder of ${H.length} hostile names replaced (the three-layer road: reader and merge one script), its size by du, the paste sweep (POSIX's -mtime and -exec rm: RED under BusyBox's own find, the release's -mmin and -delete removed nothing); between two machines a file, a folder new there and a folder replaced there — each landed byte for byte, no marker made`,
+      `files.js's roads under ${rows.map((x) => `${x.shell} (${x.sent} commands, every one the builder's)`).join(', ')}: on one machine a file replaced at a «~/» name, a file moved with Replace, a folder of ${H.length} hostile names (one holding a new line) replaced from a folder whose name begins with a dash (the three-layer road: reader and merge one script), its size by du, the paste sweep (POSIX's -mtime and -exec rm: RED under BusyBox's own find, the release's -mmin and -delete removed nothing); between two machines a file (into a folder whose name begins with a dash), a folder new there and a folder replaced there (read from a folder whose name begins with a dash) — each landed byte for byte, no marker made${NOT_SH && !ROOTED ? `; under ${NOT_SH} a move whose source cannot be read whole: said, the source KEPT — RED (the source tar's failure unsaid, a copy): the source removed, its unread file LOST` : ''}`,
       rows.filter((x) => x.failed.length || x.bad.length || x.marked || x.unbuilt.length).slice(0, 3));
   }
 

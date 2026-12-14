@@ -1775,7 +1775,7 @@ const zeroHasBytes = async (p) => { let h = null; try { h = await fs.promises.op
  *  CANCEL_END_MS after it, ends the hub's own child (SIGTERM to the local ssh client) — the far merge may still be ending, and the
  *  answer says only that (主开发 r7248). → { status, body }. */
 const deviceRoad = async (R) => !!(await R.fs._win(R.host)) || (R.fs._host && R.fs._host(R.host)?.transport === 'dial');   // B-e0df round 3 (r6339)
-const sqm = shqName, sqpm = shqPath;   // r6340 (6): the one quoting pair, from src/remote-fs.js
+const sqm = shqName, sqpm = shqPath;   // r6340 (6): the one quoting pair, from src/remote-fs.js — THE CHAIN's TRAIN FORM: kept, B-420a's staged roads read it (the builder: its own unit next)
 const LAND_MS = 600000;   // the pool's deadline for a landing (src/safe-fs.js DEFAULT_TIMEOUTS.landStage) — and for this machine's move with Replace (主开发 r7147 (3))
 const CANCEL_END_MS = 15000;   // 主开发 r7147 (2): how long a Cancel lets the ssh merge stop by its own mark before its child is ended by its handle
 // 主开发 r7147: the kind conflict's refusal (the merge's own words, src/safe-fs-worker.js refusal) as a CODE the page words in its language
@@ -2065,10 +2065,14 @@ async function sameHostMerge(R, { from, to, move, op }) {
   const rnd = require('crypto').randomBytes(6).toString('hex');
   const asVar = (v) => `"$${v}"`;
   const merge = folderMergeScript({ rnd, parent: 'xP', dest: 'xT', base: 'xB', shq: asVar, shqp: asVar, ownFs, shown: 'xD' });
-  const names = `${dec('xs', 1)}; ${atHome('xs')}; ${dec('xB', 2)}; ${dec('xP', 3)}; ${atHome('xP')}; ${dec('xT', 4)}; ${atHome('xT')}; ${dec('xD', 5)}`;
+  const names = `${dec('xs', 1)}; ${atHome('xs')}; ${rel('xs')}; ${dec('xB', 2)}; ${dec('xP', 3)}; ${atHome('xP')}; ${dec('xT', 4)}; ${atHome('xT')}; ${dec('xD', 5)}`;
   const script = `${names}; ${SYNC_TREE}; { ( cd "$xs" && exec tar -cf - "./$xB" ) || echo "VS-SRC-FAILED $?" >&2; } | ( ${merge} )`;
     { const p = pressedBefore(op, move ? 'moved' : 'copied'); if (p) return p; }
-  const child = R.fs._spawn(R.host, RC.remoteCommand(script, [path.posix.dirname(from.replace(/\/+$/, '')), base, parent, to, to]));   // one sh whatever the login shell (M-2)
+  // 主开发 r12142 F2, A ROAD NEVER THROWS OUT OF ITS REPLY SHAPE: the command built (and started) inside a try, as the file branch's is —
+  // a name past the builder's bound (remote_command_too_long) answers in this road's own shape, the builder's words in it, nothing started
+  let child;
+  try { child = R.fs._spawn(R.host, RC.remoteCommand(script, [path.posix.dirname(from.replace(/\/+$/, '')), base, parent, to, to])); }   // one sh whatever the login shell (M-2)
+  catch (e) { return { status: 400, body: { ...fsErrorBody(e), error: lastWords(e && e.message) || String(e) } }; }
   child.on('error', () => { });   // heard here; its close answers (RemoteFs._spawn says a start that failed)
   if (!child.stdout || !child.stderr) return { status: 400, body: { error: 'the merge could not be started on that machine' } };
   let out = '', err = '';   // its consumers in the same turn as its start (the reader law: nothing between them)
@@ -2112,7 +2116,7 @@ async function sameHostMerge(R, { from, to, move, op }) {
  *  the source. ONE question for every move with Replace: between two machines, on one ssh machine, and on this machine's own move (r7147
  *  (1)). → the refusal's words (what is known), or null. Unreached, said: over shared storage between two identities, a destination INSIDE
  *  the source (not the source itself): the mark is looked for directly inside the source only. */
-async function moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDir, shq, shqp, verb = 'moved', noun = 'folder' }) {
+async function moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDir, verb = 'moved', noun = 'folder' }) {
   const salt = require('crypto').randomBytes(8).toString('hex'), R = require('crypto').randomBytes(6).toString('hex');
   const digest = (raw) => (raw ? require('crypto').createHash('sha256').update(salt + raw).digest('hex') : '');
   const PROBE = `i=$(cat /etc/machine-id 2>/dev/null); [ -n "$i" ] || i=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null); h=; [ -z "$i" ] || h=$( { printf '%s' "$2$i" | sha256sum 2>/dev/null || printf '%s' "$2$i" | shasum -a 256 2>/dev/null; } | cut -c1-64); printf 'ID %s\\n' "$h"; d() { stat -L -c '%d:%i' -- "$1" 2>/dev/null || stat -L -f '%d:%i' -- "$1" 2>/dev/null; }; p=$1; while :; do if [ -e "$p" ]; then printf 'DI %s\\n' "$(d "$p")"; fi; [ "$3" = chain ] || break; case $p in /|.) break ;; esac; p=$(dirname -- "$p"); done`;   // dirname: no comment opening in this string (a census's stripper reads one)
@@ -2148,7 +2152,7 @@ async function moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDi
  *  storage (other device numbers) is one folder the chain cannot see: the destination's own kind is asked, its mark made. 主开发 r7248
  *  («unknown refuses» made whole): a kind that cannot be asked is «not there» only when the machine says nothing stands there
  *  (standsAt); any other failure is that storage's own refusal, never «a file». → body | null */
-const sameHostChain = async (R, from, to, move, dir) => { let destIsDir = false; try { destIsDir = !!(await R.fs.info(R.host, to)).isDirectory; } catch (e) { let there = true; try { there = await R.fs.standsAt(R.host, to); } catch (e2) { return fsErrorBody(e2); } if (there) return fsErrorBody(e); } const no = await moveIntoItself({ inst: R.fs, srcHost: R.host, src: from, destHost: R.host, destPath: to, destIsDir, shq: sqm, shqp: sqpm, verb: move ? 'moved' : 'copied', noun: dir ? 'folder' : 'file' }); return no ? { error: no, code: 'into_itself' } : null; };
+const sameHostChain = async (R, from, to, move, dir) => { let destIsDir = false; try { destIsDir = !!(await R.fs.info(R.host, to)).isDirectory; } catch (e) { let there = true; try { there = await R.fs.standsAt(R.host, to); } catch (e2) { return fsErrorBody(e2); } if (there) return fsErrorBody(e); } const no = await moveIntoItself({ inst: R.fs, srcHost: R.host, src: from, destHost: R.host, destPath: to, destIsDir, verb: move ? 'moved' : 'copied', noun: dir ? 'folder' : 'file' }); return no ? { error: no, code: 'into_itself' } : null; };
 async function crossHostTransfer(req, res, { move }) {
   const { src, dest, srcHost, destHost, overwrite } = req.body || {};
   if (!src || !dest) return res.status(400).json({ error: 'src and dest required' });
@@ -2165,10 +2169,6 @@ async function crossHostTransfer(req, res, { move }) {
   try { dir = await isDir(srcHost, src); } catch (e) { return res.status(400).json({ error: 'source not found: ' + e.message }); }
   const base = path.posix.basename(src.replace(/\/+$/, ''));
   const destPath = dest.endsWith('/') ? dest + base : dest;
-  // B-e0df (主开发 r6159, one word one thing; r6340 (6)): every PATH on the other machine quoted as RemoteFs quotes it — the ONE pair, taken
-  // from src/remote-fs.js (shqp: a leading `~` is that machine's home, "$HOME"), so each command names the file the probe (standsAt)
-  // asked about; the release's shq put `~/x` in a literal ./~ folder (the 2.192.0 audit's class). A NAME (base) and the words: shq.
-  const shq = shqName, shqp = shqPath;
   // B-bcb8 slice 1's follow (主开发 r5816): ONE RULE for the other machine's words on a failed copy — the folder's, the file's and the
   // source's alike: their last 200 characters, lines joined (the failing step speaks last: the sync's own line, or tar's error and its
   // closing line)
@@ -2185,7 +2185,7 @@ async function crossHostTransfer(req, res, { move }) {
   // law (B): a move never removes a source its own destination stands in (a folder's copy never reads the stage it writes) — asked before
   // any byte of EVERY move between machines and every folder's copy (fresh read 3, M3: a fresh name inside the source too, with or without
   // Replace), and of a file's copy with Replace onto a name that stands; the shared-storage mark only onto a standing folder
-  if (move || dir || (overwrite && stands)) { let no = null; try { const dIs = stands && (destHost ? (await inst.info(destHost, destPath)).isDirectory : (await fs.promises.lstat(safePath(destPath))).isDirectory()); no = await moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDir: dIs, shq: shqName, shqp: shqPath, verb: move ? 'moved' : 'copied', noun: dir ? 'folder' : 'file' }); } catch (e) { return res.status(400).json(fsErrorBody(e)); } if (no) return res.status(400).json({ error: no, code: 'into_itself' }); }
+  if (move || dir || (overwrite && stands)) { let no = null; try { const dIs = stands && (destHost ? (await inst.info(destHost, destPath)).isDirectory : (await fs.promises.lstat(safePath(destPath))).isDirectory()); no = await moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDir: dIs, verb: move ? 'moved' : 'copied', noun: dir ? 'folder' : 'file' }); } catch (e) { return res.status(400).json(fsErrorBody(e)); } if (no) return res.status(400).json({ error: no, code: 'into_itself' }); }
   if (dir) {
     // r6470 (1): a Cancel asked during the checks (the source's kind, the name standing there, law (B)'s probes) ends the road here — nothing
     // was started, the source stands, and «Cancelled» is then true
@@ -2265,7 +2265,7 @@ async function crossHostTransfer(req, res, { move }) {
       if (!destHost) destChild = spawn('tar', ['-xf', '-', '-C', stageLocal]);   // this machine's extract, into the stage made above
       destChild.on('error', (e) => console.warn(`[files] a copy's writer could not be started: ${(e && e.code) || e}`));   // ckpt61 cure 2: the hub survives a start that fails (the road's own failure words owed: the next unit)
       // S-12: the folder named as `./<name>` — a name that starts with a dash is never read by tar as an option (its members still land as <name>/…)
-      if (srcHost) srcChild = inst._spawn(srcHost, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${dec('b', 2)}; cd "$d" && tar -cf - "./$b"`, [srcParent, base]));
+      if (srcHost) srcChild = inst._spawn(srcHost, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${rel('d')}; ${dec('b', 2)}; cd "$d" && tar -cf - "./$b"`, [srcParent, base]));
       else { const sp = safePath(src); srcChild = spawn('tar', ['-cf', '-', './' + path.basename(sp)], { cwd: path.dirname(sp) }); }
       srcChild.on('error', (e) => { srcStartFailed = e; console.warn(`[files] a copy's reader could not be started: ${(e && e.code) || e}`); });   // ckpt61 cure 2's owed words, said (r6399): the copy's answer names a reader that never started
       srcEnd = new Promise((resolve) => srcChild.on('close', (code) => { srcClosed = true; resolve(code); }));
@@ -2423,7 +2423,7 @@ async function crossHostTransfer(req, res, { move }) {
       const sizeGuard = srcSize != null ? ` && [ "$(wc -c < "$p")" -eq ${Number(srcSize)} ]` : '';   // B-3972 (ii-b): the partial by its variable; the size the hub's own number
       // B-3972 (ii-b): the builder's form — the destination and the partial encoded arguments (~ at that machine's home), the refusal's
       // words one more; no «!»: a FOLDER at the name refused before any byte, a link to a folder removed first, a link to a file replaced
-      const w = spawn('ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('t', 1)}; ${atHome('t')}; ${dec('p', 2)}; ${atHome('p')}; ${dec('w', 3)}; ${SYNC_FILE}; if [ -d "$t" ]; then if [ -L "$t" ]; then :; else printf '%s\\n' "$w" >&2; exit 3; fi; fi; mkdir -p "$(dirname -- "$t")" && { cat > "$p"${sizeGuard} && sync_file "$p" && { if [ -L "$t" ] && [ -d "$t" ]; then rm -f -- "$t"; fi; } && mv -f -- "$p" "$t"; } || { rm -f -- "$p"; exit 1; }`, [destPath, part, `a folder stands at ${destPath}: a file is not copied over it`])], { env: inst.hosts.sshEnv() });   // B-e0df M8: a FOLDER standing there is refused by name before any byte (mv -f would move the file INTO it); a LINK there is replaced, never written through   // B-bcb8 slice 1: the partial's DATA synced on THAT machine before its name; a failed sync is a failed copy
+      const w = spawn('ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('t', 1)}; ${atHome('t')}; ${dec('p', 2)}; ${atHome('p')}; ${dec('w', 3)}; ${SYNC_FILE}; if [ -d "$t" ]; then if [ -L "$t" ]; then :; else printf '%s\\n' "$w" >&2; exit 3; fi; fi; mkdir -p -- "$(dirname -- "$t")" && { cat > "$p"${sizeGuard} && sync_file "$p" && { if [ -L "$t" ] && [ -d "$t" ]; then rm -f -- "$t"; fi; } && mv -f -- "$p" "$t"; } || { rm -f -- "$p"; exit 1; }`, [destPath, part, `a folder stands at ${destPath}: a file is not copied over it`])], { env: inst.hosts.sshEnv() });   // B-e0df M8: a FOLDER standing there is refused by name before any byte (mv -f would move the file INTO it); a LINK there is replaced, never written through   // B-bcb8 slice 1: the partial's DATA synced on THAT machine before its name; a failed sync is a failed copy
       // ckpt61 cure 3: the writer's error listener FIRST — with none, any failed start (a full file table, no ssh) ended the hub;
       // a start that failed at once has no stdin (the reader then ended, the copy refused in its own words)
       writerChild = w;
@@ -2642,7 +2642,7 @@ async function doMove(req, res) {
     // («unknown refuses» made whole): a destination that cannot be read for another reason than «not there» answers the storage's own
     // refusal — never «nothing stands there». A LINK at
     // the name is replaced and never merged into (r7001): nothing of the source can be lost through it
-    if (overwrite) { let dl = null; try { dl = await fs.promises.lstat(d); } catch (e) { if (!e || e.code !== 'ENOENT') return res.status(400).json(fsErrorBody(e)); dl = null; } if (dl && !dl.isSymbolicLink()) { const no = await moveIntoItself({ inst: null, srcHost: '', src: s, destHost: '', destPath: d, destIsDir: dl.isDirectory(), shq: shqName, shqp: shqPath, verb: 'moved', noun: dl.isDirectory() ? 'folder' : 'file' }); if (no) return res.status(400).json({ error: no, code: 'into_itself' }); } }
+    if (overwrite) { let dl = null; try { dl = await fs.promises.lstat(d); } catch (e) { if (!e || e.code !== 'ENOENT') return res.status(400).json(fsErrorBody(e)); dl = null; } if (dl && !dl.isSymbolicLink()) { const no = await moveIntoItself({ inst: null, srcHost: '', src: s, destHost: '', destPath: d, destIsDir: dl.isDirectory(), verb: 'moved', noun: dl.isDirectory() ? 'folder' : 'file' }); if (no) return res.status(400).json({ error: no, code: 'into_itself' }); } }
     // worker `move`: the destination kept until its replacement landed (B-ddf3), the rename or its EXDEV fallback staged and synced; with
     // Replace the merge across disks syncs each file: the landing's deadline (主开发 r7147 (3)), never the pool's 120 s for a plain move
     // 主开发 r7248: ONE MORE LOOK at a Cancel after law (B)'s question (its mark's mkdir and lstat may wait on a slow mount) and before the

@@ -278,7 +278,7 @@ try {
   {
     // restated in the 427 form (law 9): the transfer's test is lane bl-scratch's B-e0df form there (standsAt probes `[ -e ] || [ -L ]`, quoted;
     // this machine's async lstat follows no link) — the same law as B-1db4's; the red keeps its meaning (the release's test, following the link)
-    const BETWEEN0 = load(anchored(FILES, "  const exists = async (host, p) => (host ? inst.standsAt(host, p) : fs.promises.lstat(safePath(p)).then(() => true, (e) => { if (e && e.code === 'ENOENT') return false; throw e; }));", "  const exists = async (host, p) => host ? await inst._run(host, `[ -e ${shq(p)} ]`).then(() => true, () => false) : fs.existsSync(safePath(p));", 'the release\'s test, following the link on both halves'), 'between0');   // stale-pins: kept — the release's test, the RED
+    const BETWEEN0 = load(anchored(FILES, "  const exists = async (host, p) => (host ? inst.standsAt(host, p) : fs.promises.lstat(safePath(p)).then(() => true, (e) => { if (e && e.code === 'ENOENT') return false; throw e; }));", "  const exists = async (host, p) => host ? await inst._run(host, `[ -e ${require('../remote-fs').shq(p)} ]`, { unbuilt: true }).then(() => true, () => false) : fs.existsSync(safePath(p));", 'the release\'s test, following the link on both halves'), 'between0');   // stale-pins: kept — the release's test, the RED
     const between = async (fns) => {
       const sc = scene(), m = machine(RemoteFs, sc);
       m.info = async () => ({ isDirectory: false });   // the source's kind on m1 (this leg reads no bytes there: the question comes first)

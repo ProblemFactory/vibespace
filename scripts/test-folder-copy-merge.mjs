@@ -249,7 +249,7 @@ try {
     const asked = await transfer(LIVE, s, { src, dest: '~/into/site', overwrite: false });   // no Replace: the probe's answer is the page's question
     const askedOld = await (async () => { const q = scene(), qs = path.join(q.d, 'into', 'site'); tree(path.join(q.d, 'from', 'tree'), { 'x.txt': 'new x\n' }); tree(qs, { 'keep.txt': 'k\n' });
       const OLDP = anchored(FILES, "  const exists = async (host, p) => (host ? inst.standsAt(host, p) : fs.promises.lstat(safePath(p)).then(() => true, (e) => { if (e && e.code === 'ENOENT') return false; throw e; }));",
-        "  const exists = async (host, p) => host ? await inst._run(host, `[ -e ${shq(p)} ]`).then(() => true, () => false) : fs.existsSync(safePath(p));", 'the release\'s probe');   // stale-pins: kept (the RED: the release's line)
+        "  const exists = async (host, p) => host ? await inst._run(host, `[ -e ${require('../remote-fs').shq(p)} ]`, { unbuilt: true }).then(() => true, () => false) : fs.existsSync(safePath(p));", 'the release\'s probe');   // stale-pins: kept (the RED: the release's line)
       return { r: await transfer(load(OLDP, 'old-probe-home'), q, { src: path.join(q.d, 'from', 'tree'), dest: '~/into/site', overwrite: false }), nested: fs.existsSync(path.join(qs, 'tree')) }; })();
     const res = await transfer(LIVE, s, { src, dest: '~/into/site' });
     const SHQ = anchored(FILES, "${dec('xB', 1)}; ${dec('xP', 2)}; ${atHome('xP')}; ${dec('xT', 3)}; ${atHome('xT')};", "${dec('xB', 1)}; ${dec('xP', 2)}; ${dec('xT', 3)};", 'the paths read as written, no home resolved (B-3972 (ii-b): the builder\'s form resolves it inside the script)');
@@ -265,7 +265,7 @@ try {
     const s = scene({ PROBE_FAIL: '1' }), src = path.join(s.d, 'from', 'tree'), site = path.join(s.d, 'into', 'site'); tree(src, { 'x.txt': 'new x\n' }); tree(site, { 'keep.txt': 'k\n' });
     const res = await transfer(LIVE, s, { src, dest: site, overwrite: false });
     const OLD_PROBE = anchored(FILES, "  const exists = async (host, p) => (host ? inst.standsAt(host, p) : fs.promises.lstat(safePath(p)).then(() => true, (e) => { if (e && e.code === 'ENOENT') return false; throw e; }));",
-      "  const exists = async (host, p) => host ? await inst._run(host, `[ -e ${shq(p)} ]`).then(() => true, () => false) : fs.existsSync(safePath(p));", 'the release\'s probe');   // stale-pins: kept (the RED: the release's line)
+      "  const exists = async (host, p) => host ? await inst._run(host, `[ -e ${require('../remote-fs').shq(p)} ]`, { unbuilt: true }).then(() => true, () => false) : fs.existsSync(safePath(p));", 'the release\'s probe');   // stale-pins: kept (the RED: the release's line)
     const r = scene({ PROBE_FAIL: '1' }), rSrc = path.join(r.d, 'from', 'tree'), rSite = path.join(r.d, 'into', 'site'); tree(rSrc, { 'x.txt': 'new x\n' }); tree(rSite, { 'keep.txt': 'k\n' });
     const red = await transfer(load(OLD_PROBE, 'old-probe'), r, { src: rSrc, dest: rSite, overwrite: false });
     ok(res.code === 400 && /Connection refused/.test(String(res.body && res.body.error)) && JSON.stringify(fs.readdirSync(site)) === '["keep.txt"]'
@@ -304,7 +304,7 @@ try {
   else {
     const a = sceneOf({ SSH_LOGIN: ZSH }), site = path.join(a.P, 'site'); tree(site, { 'x.txt': 'old x\n', 'keep.txt': 'k\n' });
     const res = await transfer(LIVE, a.s, { src: a.src, dest: site });
-    const BARE = anchored(FILES, "'--', RC.remoteCommand(`${dec('xB', 1)};", "'--', ((sc, a) => `set -- ${a.map(shq).join(' ')}; ${sc}`)(`${dec('xB', 1)};", 'the merge under sh (B-3972 (ii-b): the builder\'s form; the red hands the login shell the script bare)');
+    const BARE = anchored(FILES, "'--', RC.remoteCommand(`${dec('xB', 1)};", "'--', ((sc, a) => `set -- ${a.map(require('../remote-fs').shq).join(' ')}; ${sc}`)(`${dec('xB', 1)};", 'the merge under sh (B-3972 (ii-b): the builder\'s form; the red hands the login shell the script bare)');
     const b = sceneOf({ SSH_LOGIN: ZSH }), site0 = path.join(b.P, 'site'); tree(site0, { 'x.txt': 'old x\n', 'keep.txt': 'k\n' });
     const red = await transfer(load(BARE, 'bare-login'), b.s, { src: b.src, dest: site0 });
     ok(res.code === 200 && read(path.join(site, 'x.txt')) === 'new x\n' && read(path.join(site, 'keep.txt')) === 'k\n' && !stages(site).length && red.code === 400 && read(path.join(site0, 'x.txt')) === 'old x\n',

@@ -555,7 +555,7 @@
   },
   {
    "file": "src/routes/files.js",
-   "at": "const child = R.fs._spawn(R.host, RC.remoteCommand(script, [path.posix.dirname(from.replace(/\\/+$/, '')), base, parent, to, to]));   // one sh whatever the login shell (M-2)",
+   "at": "try { child = R.fs._spawn(R.host, RC.remoteCommand(script, [path.posix.dirname(from.replace(/\\/+$/, '')), base, parent, to, to])); }   // one sh whatever the login shell (M-2)",
    "n": 1,
    "cls": "built"
   },
@@ -603,7 +603,7 @@
   },
   {
    "file": "src/routes/files.js",
-   "at": "if (srcHost) srcChild = inst._spawn(srcHost, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${dec('b', 2)}; cd \"$d\" && tar -cf - \"./$b\"`, [srcParent, base]));",
+   "at": "if (srcHost) srcChild = inst._spawn(srcHost, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${rel('d')}; ${dec('b', 2)}; cd \"$d\" && tar -cf - \"./$b\"`, [srcParent, base]));",
    "n": 1,
    "cls": "built"
   },
