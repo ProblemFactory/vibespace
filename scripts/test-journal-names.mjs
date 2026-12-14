@@ -42,6 +42,12 @@
 // giver's { move: '<id>', to: '<lane>' } and the taker's { move: '<id>', from: '<lane>' }; a rise that is no such move is red, and the
 // census's total is the SUM OF THE BLOCKS (printed). HOW ANY LANE TAKES ITS OWN FILES: in ONE commit add the lane to LANES, move its
 // files' rows into its own block, give it a first entry [0, 0] and the two named entries, then lower its rows as its cures land.
+// AND r12103 (3), THE FALSE READS LEARNED (READ, each planted with its red): the scanners know a regex literal
+// and a comment; a writer's own declaration is no journal call; a function's own parameter is the caller's value, never followed to a
+// declaration elsewhere in the file; a part of a call's values is read as code (a template's words inside it are text). AND r12314 (3),
+// LANE bl-windows' SURVEY'S SIGHT FIXES: a name-shaped call is read in each piece of a line's values alone (a part ending in a name
+// word beside the next part's bracket was read as `name (…)`); the code-name tables gain claude-home.js's projDirOf (a helper) and
+// usage-history.js's path.basename(file) (a call).
 import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (test-architecture §113)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -56,6 +62,10 @@ const LANES = Object.freeze(['bl-ci', 'bl-jobs', 'bl-windows', 'card-door-in-cha
 // Two waits, said: the train tip's own table parts from its census by its four routed items (176/514 written, 175/519 counted), so
 // lane bl-ci's trail takes its next entry at its first fall below both (record 3999); record 4040's one call is read until record
 // 4044's table learns it (主开发 r12114 (2)): no entry for it, the next fall is the trail's.
+// THE PICK-4 END STATE (lane bl-ci, 主开发 r12469 (4)), the same rule (work/b-ae8c/pick4c/, the closed list): every trail as the train tip wrote it, then each
+// block's entries at each record's point in the list's order (each «after» mark kept) — records 4065's false reads and 4122's sight fixes a fall
+// of the blocks they move; records 4082, 4083 and 4114's moves to lane bl-windows named by both lanes, every count as it stood at their point
+// (the rows a record cures in the same commit included).
 const JOURNAL_NAMES_RATCHET = Object.freeze({
   'bl-ci': Object.freeze([
     [176, 514],   // the train tip edf050acd's own last entry
@@ -73,6 +83,12 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [47, 130],   // record 4037 (lg-vault-file-bae8c-three-cuts): the block after the pick
     [46, 130],   // record 4038 (lg-vault-file-bae8c-follow): the block after the pick
     [36, 109],   // record 4052 (bl-accounts-bae8c-journal-names): the block after the pick
+    [33, 97],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4065 (bl-ci-census-false-reads), the block after it at its point of the pick — the false reads learned (r12103 (3)), each block's fall by them
+    [32, 93],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4122 (bl-ci-census-sight-fixes), the block after it at its point of the pick — the sight fixes learned (r12314 (3)), each block's fall by them
+    [32, 85, { move: 'r12223', to: 'bl-windows' }],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4082's files' rows move to lane bl-windows, every count as it stood at its point of the pick
+    [14, 64, { move: 'r12279', to: 'bl-windows' }],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4083's files' rows move to lane bl-windows, every count as it stood at its point of the pick
+    [14, 62, { move: 'r12447', to: 'bl-windows' }],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4114's files' rows move to lane bl-windows, every count as it stood at its point of the pick
+    [14, 61],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4087 (lg-vault-file-sharemodel-hubmark-prevname), the block after it at its point of the pick
   ]),
   'bl-jobs': Object.freeze([
     [0, 4],   // record 3998: its files' rows as they moved in from lane bl-ci's block
@@ -84,6 +100,11 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [1, 1],   // record 4009 (bl-windows-bae8c-u1-machines-by-id): the block after the pick
     [9, 12, { move: 'r12089', from: 'bl-ci' }],   // record 4033: its files' rows moved in from lane bl-ci, every count as it stood
     [1, 12],   // record 4033 (bl-windows-bae8c-u2a-usage-hold-road): the block after the pick
+    [1, 20, { move: 'r12223', from: 'bl-ci' }],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4082's files' rows moved in from lane bl-ci, every count as it stood
+    [1, 12],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4082 (bl-windows-bae8c-u2b-account-spend), the block after it at its point of the pick
+    [19, 33, { move: 'r12279', from: 'bl-ci' }],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4083's files' rows moved in from lane bl-ci, every count as it stood
+    [2, 23],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4083 (bl-windows-bae8c-u3-identity-files), the block after it at its point of the pick
+    [2, 25, { move: 'r12447', from: 'bl-ci' }],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4114's files' rows moved in from lane bl-ci, every count as it stood
   ]),
   'card-door-in-chat': Object.freeze([
     [11, 17],   // record 4025: its files' rows as they moved in from lane bl-ci's block
@@ -92,6 +113,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
   'bl-accounts': Object.freeze([
     [10, 21],   // record 4052: its files' rows as they moved in from lane bl-ci's block
     [0, 1],   // record 4052 (bl-accounts-bae8c-journal-names): the block after the pick
+    [0, 0],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4065 (bl-ci-census-false-reads), the block after it at its point of the pick — the false reads learned (r12103 (3)), each block's fall by them
   ]),
 });
 // THE MOVE's CHECK (the scrub debt's ratchetMoves, word for word in its rules): an entry's numbers, and its move when it names one
@@ -165,6 +187,7 @@ const NAME_WORD_PATH = Object.freeze({
  *  (a store's own code name through its field called name), which the train's tip does not hold yet. */
 const CODE_NAME_HELPERS = Object.freeze({
   'src/store-writer.js': Object.freeze({ storeWordOf: "a store's own code name (channels, session-meta …) through its field called name; the file's path when the store has none (lane card-door-in-chat's cut, record 4025)" }),
+  'src/harnesses/claude-home.js': Object.freeze({ projDirOf: "the CLI's projects folder name for a working folder — the WHOLE path, every character but a letter or a digit made '-' (a whole path, which B-ae8c keeps); rule 1 read it as the folder field because its parameter is called cwd (lane bl-windows' survey, 主开发 r12314 (3))" }),
 });
 const codeNameMet = new Set();   // «file helper» of every table entry the census met (filled by judgeText)
 /** 主开发 r12113: A CODE NAME BY A CALL — the twin table for a CALL the census reads as «a name-shaped call»: file · the call's own text
@@ -174,6 +197,7 @@ const codeNameMet = new Set();   // «file helper» of every table entry the cen
  *  text is read UNSEEN as before (a later line printing another folder by the same words is no pass), a call fewer is RED (lower
  *  the entry). */
 const CODE_NAME_CALLS = Object.freeze({
+  'src/usage-history.js': Object.freeze({ 'path.basename(file)': Object.freeze({ calls: 1, why: "a ledger shard's own file name, events-YYYY-MM.ndjson — a month the ledger made, a code name (the read handle's close line; lane bl-windows' survey, 主开发 r12314 (3))" }), 'path.basename(shard)': Object.freeze({ calls: 1, why: "a ledger shard's MONTH, its file name events-YYYY-MM.ndjson cut to YYYY-MM (.slice(7, 14)): a month the ledger made, a code name (the append's size line, record 4181 of lane lg-providers; the pick-4 end state, lane bl-ci, 主开发 r12951)" }) }),
   'src/server/browser-keeper.js': Object.freeze({ 'path.basename(String(dir))': Object.freeze({ calls: 1, why: "the lock line's folder: the last part of the profile's OWN folder, a code name the keeper made (主开发 r12113: the product is not bent to please the census)" }) }),
 });
 const codeCallMet = new Map();   // «file call» → how many times the census met it (filled by judgeText)
@@ -206,6 +230,48 @@ function closureOf(start, { read, exists }) {
 
 // ── THE SCANNER: strings, templates (their ${} read as code), comments ──
 function strEnd(s, k) { const q = s[k]; let j = k + 1; while (j < s.length && s[j] !== q && s[j] !== '\n') j += s[j] === '\\' ? 2 : 1; return Math.min(j + 1, s.length); }
+/** 主开发 r12103 (3): the reader's four reads of this unit, each on; a RED control reads with one off (judgeText's `read` option):
+ *  (a1) regex — the scanners know a regex literal and a comment (/\bexecve\(/ left a bracket open; a comment's backticks opened a
+ *  template); (a2) decl — a writer's own declaration (function journal(…) { … }) is no journal call; (b) param — a function's own
+ *  parameter is the caller's value, never followed to a declaration elsewhere in the file; (c) parts — each part of a call's values
+ *  is read as CODE (the words of a template inside it are text); and 主开发 r12314 (3) (e) call — a name-shaped CALL is read in each piece
+ *  of the values alone (a part, a bare argument, a followed value), never across the join of two pieces */
+const READ_ALL = Object.freeze({ regex: true, decl: true, param: true, parts: true, call: true });
+let READ = READ_ALL;
+const KW_BEFORE_RE = new Set(['return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'instanceof', 'yield', 'await']);
+/** (a1) s[k] is '/' and no comment: does a regex literal open here (never a division)? */
+function reStart(s, k) {
+  if (!READ.regex || s[k + 1] === '/' || s[k + 1] === '*') return false;
+  let j = k - 1;
+  while (j >= 0 && ' \t\r\n'.includes(s[j])) j--;
+  if (j < 0) return true;
+  const c = s[j];
+  if ('(,=:[!&|?{};+-*%<>~^'.includes(c)) return true;
+  if (/[\w$]/.test(c)) { const e = j; while (j >= 0 && /[\w$]/.test(s[j])) j--; return KW_BEFORE_RE.has(s.slice(j + 1, e + 1)); }
+  return false;
+}
+/** s[k] opens a regex literal → the offset after it and its flags (a line end ends it too) */
+function reEnd(s, k) {
+  let j = k + 1, cls = false;
+  while (j < s.length) {
+    const c = s[j];
+    if (c === '\\') { j += 2; continue; }
+    if (c === '\n') return j;
+    if (cls) cls = c !== ']';
+    else if (c === '[') cls = true;
+    else if (c === '/') { j++; break; }
+    j++;
+  }
+  while (j < s.length && /[A-Za-z]/.test(s[j])) j++;
+  return j;
+}
+/** (a1) s[k]: a comment's end, or -1 — a comment is no code to a scanner that reads lines */
+function commentEnd(s, k) {
+  if (!READ.regex || s[k] !== '/') return -1;
+  if (s[k + 1] === '/') { const e = s.indexOf('\n', k); return e < 0 ? s.length : e; }
+  if (s[k + 1] === '*') { const e = s.indexOf('*/', k + 2); return e < 0 ? s.length : e + 2; }
+  return -1;
+}
 function codeEnd(s, k, stop = Infinity) {   // → the offset after the matching `}`; null once past `stop` (a bounded read)
   let d = 0;
   while (k < s.length) {
@@ -213,6 +279,8 @@ function codeEnd(s, k, stop = Infinity) {   // → the offset after the matching
     const c = s[k];
     if (c === '\'' || c === '"') { k = strEnd(s, k); continue; }
     if (c === '`') { k = tplEnd(s, k); continue; }
+    { const ce = commentEnd(s, k); if (ce >= 0) { k = ce; continue; } }
+    if (c === '/' && reStart(s, k)) { k = reEnd(s, k); continue; }
     if ('([{'.includes(c)) d++;
     else if (')]}'.includes(c)) { if (d === 0 && c === '}') return k + 1; d--; }
     k++;
@@ -238,6 +306,7 @@ function callFrom(s, op, cap = 6000) {
     if (c === '/' && s[k + 1] === '*') { const e = s.indexOf('*/', k + 2); k = e < 0 ? s.length : e + 2; continue; }
     if (c === '\'' || c === '"') { k = strEnd(s, k); continue; }
     if (c === '`') { k = tplEnd(s, k); continue; }
+    if (c === '/' && reStart(s, k)) { k = reEnd(s, k); continue; }
     if ('([{'.includes(c)) d++;
     else if (')]}'.includes(c)) { d--; if (d === 0) return [s.slice(op, k + 1), true]; }
     k++;
@@ -272,6 +341,7 @@ function splitTop(inner) {
     const c = inner[k];
     if (c === '\'' || c === '"') { const e = strEnd(inner, k); cur += inner.slice(k, e); k = e; continue; }
     if (c === '`') { const e = tplEnd(inner, k); cur += inner.slice(k, e); k = e; continue; }
+    if (c === '/' && reStart(inner, k)) { const e = reEnd(inner, k); cur += inner.slice(k, e); k = e; continue; }
     if ('([{'.includes(c)) d++;
     else if (')]}'.includes(c)) d--;
     if (c === ',' && d === 0) { out.push(cur); cur = ''; k++; continue; }
@@ -287,6 +357,8 @@ function stmtRhs(s, at) {
     const c = s[k];
     if (c === '\'' || c === '"') { k = strEnd(s, k); continue; }
     if (c === '`') { k = tplEnd(s, k); continue; }
+    { const ce = commentEnd(s, k); if (ce >= 0) { k = ce; continue; } }
+    if (c === '/' && reStart(s, k)) { k = reEnd(s, k); continue; }
     if ('([{'.includes(c)) d++;
     else if (')]}'.includes(c)) d--;
     else if (d <= 0 && (c === ';' || c === '\n')) break;
@@ -305,6 +377,10 @@ function codeOnly(e) {   // ONE walk: a ${…} part is read by a call on its own
   while (k < e.length) {
     const c = e[k];
     if (c === '\'' || c === '"') { out += e.slice(from, k) + '""'; k = from = strEnd(e, k); continue; }
+    if (c === '/') {   // (a1): a comment is no code; a regex literal is no text (kept as a mark without words)
+      const ce = commentEnd(e, k); if (ce >= 0) { out += e.slice(from, k); k = from = ce; continue; }
+      if (reStart(e, k)) { out += e.slice(from, k) + '/re/'; k = from = reEnd(e, k); continue; }
+    }
     if (c !== '`') { k++; continue; }
     out += e.slice(from, k) + ' ';
     let j = k + 1;
@@ -320,7 +396,11 @@ function codeOnly(e) {   // ONE walk: a ${…} part is read by a call on its own
 }
 
 /** one file's text → { hits: {field: lines}, unseen: {'unseen: <shape>': lines}, at: ['field:line'], blind: ['line'] } */
-function judgeText(text, { literals = LITERAL, each = true, file = null, codeNames = CODE_NAME_HELPERS, codeCalls = CODE_NAME_CALLS } = {}) {   // the two options are the r12017 RED controls' readers alone
+function judgeText(text, opts = {}) {   // the reader's switch (READ) holds for this one judgement; a RED control hands one read off
+  const before = READ; READ = opts.read || READ_ALL;
+  try { return judgeWith(text, opts); } finally { READ = before; }
+}
+function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNames = CODE_NAME_HELPERS, codeCalls = CODE_NAME_CALLS } = {}) {   // the two options are the r12017 RED controls' readers alone
   const L = String(text).split('\n'), out = { hits: {}, unseen: {}, at: [], blind: [] }, add = (o, k) => { o[k] = (o[k] || 0) + 1; };
   const starts = [0];
   for (const l of L.slice(0, -1)) starts.push(starts[starts.length - 1] + l.length + 1);
@@ -388,13 +468,40 @@ function judgeText(text, { literals = LITERAL, each = true, file = null, codeNam
     if (pm) { if (!decls.has(pm[1])) decls.set(pm[1], []); decls.get(pm[1]).push(part.slice(pm[0].length)); }
   }
   const followAll = (nm) => { const r = decls.get(nm) || []; return r.length >= 2 && r.every((x) => FIELDS.some(([, rx]) => rx.test(x)) || (HELP && HELP.test(x))) ? r.join(' ') : null; };
+  // (b) A FUNCTION'S OWN PARAMETER: every function header's parameters (a declaration, an arrow, a method's shorthand), read ONCE a
+  // file; a header's body span is read only when its parameters hold the name asked about (a parameter takes the caller's value)
+  const FN = [];
+  if (READ.param) {
+    const pnames = (t) => {
+      const out = new Set();
+      for (const part of splitTop(t)) {
+        let q = part.trim(); if (q.startsWith('...')) q = q.slice(3);
+        if (q === '' || q[0] === '{' || q[0] === '[') { for (const m of (q[0] === '[' ? q.split('=')[0] : q).matchAll(/(?<![\w$.:'"])([A-Za-z_$][\w$]*)(?=\s*(?:[,}\]=]|$))/g)) out.add(m[1]); continue; }
+        const m = /^[A-Za-z_$][\w$]*/.exec(q); if (m) out.add(m[0]);
+      }
+      return out;
+    };
+    for (const m of text.matchAll(/\bfunction\b\s*\*?\s*[\w$]*\s*\(/g)) { const [a, closed] = callFrom(text, m.index + m[0].length - 1); if (closed) FN.push(['body', m.index + m[0].length - 1 + a.length, pnames(a.slice(1, -1)), null]); }
+    for (const m of text.matchAll(/(?:\(([^()]*)\)|(?<![\w$.])([A-Za-z_$][\w$]*))\s*=>\s*/g)) FN.push(['arrow', m.index + m[0].length, pnames(m[1] !== undefined ? m[1] : m[2]), m.index]);
+    for (const m of text.matchAll(/(?:^|[\n;{},])[ \t]*(?:(?:async|static|get|set)\s+)*([A-Za-z_$][\w$]*)\s*\(/g)) {   // a method's shorthand
+      if (['if', 'for', 'while', 'switch', 'catch', 'function', 'return', 'with', 'await', 'typeof', 'new'].includes(m[1])) continue;
+      const [a, closed] = callFrom(text, m.index + m[0].length - 1); if (closed) FN.push(['body', m.index + m[0].length - 1 + a.length, pnames(a.slice(1, -1)), null]);
+    }
+  }
+  const bodyAfter = (k) => { while (k < text.length && ' \t\r\n'.includes(text[k])) k++; return text[k] === '{' ? [k, codeEnd(text, k + 1)] : null; };
+  const SPAN = new Map();
+  const paramHere = (nm, at) => FN.some(([kind, k, ps, st], i) => {
+    if (!ps.has(nm) || k > at) return false;
+    if (!SPAN.has(i)) { const b = bodyAfter(k); SPAN.set(i, b || (kind === 'arrow' ? [st, k + stmtRhs(text, k).length] : null)); }
+    const sp = SPAN.get(i); return !!sp && (kind === 'arrow' && st !== null ? st : sp[0]) <= at && at < sp[1];
+  });
   const WRAP_G = WRAP ? new RegExp(WRAP.source, 'g') : null;
   for (let i = 0; i < L.length; i++) {
     const line = L[i];
     if (line.trimStart().startsWith('//')) continue;
     // 主开发 r12017 (b): EACH SEAM OF A LINE IS JUDGED — a line holding two journal calls was judged at its first alone. The seams, then a
     // local writer's calls outside them; a maybe-writer only on a line with neither (as before)
-    const seams = [...line.matchAll(SEAM_G)].map((x) => [x, 'seam']);
+    const seams = [...line.matchAll(SEAM_G)].filter((x) => !(READ.decl && /\bfunction\s*$/.test(line.slice(0, x.index)))).map((x) => [x, 'seam']);   // (a2)
     const inSeam = (x) => seams.some(([y]) => x.index >= y.index && x.index < y.index + y[0].length);
     if (WRAP_G) for (const x of line.matchAll(WRAP_G)) if (!inSeam(x)) seams.push([x, 'wrap']);
     seams.sort((a, b) => a[0].index - b[0].index);
@@ -413,15 +520,18 @@ function judgeText(text, { literals = LITERAL, each = true, file = null, codeNam
         const av = splitTop(inner).map((x) => x.trim().replace(/^\.+/, ''));
         if (av.length && av.every((x) => ps.has(x))) continue;
       }
-      const parts = tplParts(call).concat([...call.matchAll(/\+\s*([A-Za-z_$][\w$.]*(?:\([^()]{0,60}\))?)/g)].map((x) => x[1]));
+      let parts = tplParts(call).concat([...call.matchAll(/\+\s*([A-Za-z_$][\w$.]*(?:\([^()]{0,60}\))?)/g)].map((x) => x[1]));
+      if (READ.parts) parts = parts.map(codeOnly);   // (c): a part is read as CODE — the words of a template inside it are text
       const bareArgs = splitTop(inner).map((a) => a.trim()).filter((a) => /^[A-Za-z_$][\w$.?]*$/.test(a));
       let vals = parts.concat(bareArgs).join(' ');
+      const pieces = parts.concat(bareArgs);   // (e): each piece of the values, for the name-shaped call read alone
       const shapes = new Set();
       for (const p of new Set(parts.map((x) => x.trim()).concat(bareArgs))) {
         if (!IDENT.test(p) || literals.has(p)) continue;   // r12017 (a): a literal is no variable
-        let d = follow(p);
-        if (d === null) d = followAll(p);   // RULE 2
-        if (d !== null) vals += ' ' + d;
+        const isParam = READ.param && paramHere(p, op);   // (b): a parameter is the caller's value — never followed here
+        let d = isParam ? null : follow(p);
+        if (d === null && !isParam) d = followAll(p);   // RULE 2
+        if (d !== null) { const dd = READ.parts ? codeOnly(d) : d; vals += ' ' + dd; pieces.push(dd); }
         else if (bareArgs.includes(p) && !isWrapCall) shapes.add('unseen: a variable not followed');
         else if (NAME_SHAPED.test(p)) shapes.add('unseen: a name-shaped value');
       }
@@ -443,15 +553,17 @@ function judgeText(text, { literals = LITERAL, each = true, file = null, codeNam
           if (/\.name\b/.test(tail) && (NO_PERSON.includes(last) || last === 'constructor')) continue;
           shapes.add('unseen: a name-shaped value'); break;
         }
-        for (const mm of vals.matchAll(NAME_CALL)) {
-          if (mm[1] === 'nameOf') continue;
-          if (file && codeCalls[file]) {   // r12113: a call the table names for this file, by its own text, is a code name
-            const recv = /[\w$.?]*$/.exec(vals.slice(0, mm.index))[0], [args] = callFrom(vals, mm.index + mm[0].length - 1);
-            const said = (recv + mm[1] + args).replace(/\s+/g, ''), key = Object.keys(codeCalls[file]).find((k) => k.replace(/\s+/g, '') === said);
-            const at = `${file} ${key}`, n = codeCallMet.get(at) || 0;
-            if (key && n < (codeCalls[file][key].calls || 0)) { codeCallMet.set(at, n + 1); continue; }   // within what it admits
+        callRead: for (const src of READ.call ? pieces : [vals]) {   // (e): a part's last word and the next part's bracket are no call
+          for (const mm of src.matchAll(NAME_CALL)) {
+            if (mm[1] === 'nameOf') continue;
+            if (file && codeCalls[file]) {   // r12113: a call the table names for this file, by its own text, is a code name
+              const recv = /[\w$.?]*$/.exec(src.slice(0, mm.index))[0], [args] = callFrom(src, mm.index + mm[0].length - 1);
+              const said = (recv + mm[1] + args).replace(/\s+/g, ''), key = Object.keys(codeCalls[file]).find((k) => k.replace(/\s+/g, '') === said);
+              const at = `${file} ${key}`, n = codeCallMet.get(at) || 0;
+              if (key && n < (codeCalls[file][key].calls || 0)) { codeCallMet.set(at, n + 1); continue; }   // within what it admits
+            }
+            shapes.add('unseen: a name-shaped call'); break callRead;
           }
-          shapes.add('unseen: a name-shaped call'); break;
         }
         for (const mm of parts.join(' ').matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)(?![\w$.(])/g)) if (NAME_SHAPED.test(mm[1]) && follow(mm[1]) === null) shapes.add('unseen: a name-shaped value');
       }
@@ -638,6 +750,41 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     'RED (r12114 (3)): a SECOND call of the same text in that file is UNSEEN, the entry admitting one': U(judgeText(CC2, { file: 'w.js', codeCalls: { 'w.js': { 'path.basename(String(dir))': { calls: 1, why: 'one' } } } }), 'a name-shaped call') === 1,
   };
   const r12113Bad = Object.entries(r12113).filter(([, v]) => !v).map(([k]) => k);
+  // 主开发 r12103 (3): THE FALSE READS LEARNED — each planted, each with its RED (the reader with that one read off)
+  const off = (k) => ({ read: { ...READ_ALL, [k]: false } });
+  const FR = {
+    regex: `const probeOf = (s) => { if (/^\\(/.test(s)) return 'x'; return String(s); };\nconst userOf = (u) => { return u.email; };\nfunction f(s) { const w = probeOf(s);\n  log(${W}[x] \${w}${W});\n}\n`,
+    comment: `const probeOf = (s) => { // the word${W} it prints\n  return String(s); };\nconst userOf = (u) => { return u.email; };\nfunction f(s) { const w = probeOf(s);\n  log(${W}[x] \${w}${W});\n}\n`,
+    decl: 'function say(cwd) {\n  return cwd;\n}\n',
+    param: `function a(by) {\n  log(${W}[x] changed by \${by}${W});\n}\nfunction b(s) { const by = s.name; return by; }\nfunction c(s) { const by = s.name; return by; }\n`,
+    parts: `function f(n) { log(${W}[x] \${n ? ${W}\${n} display server(s)${W} : ''}${W}); }\n`,
+  };
+  const r12103 = {
+    '(a1) a helper whose body holds a regex literal with a bracket is read to its own close (its returns: no field)': same(judgeText(FR.regex), EMPTY),
+    '(a1) RED: the scanner without regex literals reads on into the next function and takes its address': judgeText(FR.regex, off('regex')).hits['a person address'] === 1,
+    '(a1) a comment holding a backtick is no template: the helper is read to its own close': same(judgeText(FR.comment), EMPTY),
+    '(a1) RED: the scanner without comments opens a template there and reads on': judgeText(FR.comment, off('regex')).hits['a person address'] === 1,
+    '(a2) a writer\'s own declaration (function say(cwd) {…}) is no journal call': same(judgeText(FR.decl), EMPTY),
+    '(a2) RED: read as a call, its parameter is a folder a person chose': judgeText(FR.decl, off('decl')).hits['a folder a person chose'] === 1,
+    '(b) a function\'s own parameter is never followed to a declaration elsewhere in the file': same(judgeText(FR.param), EMPTY),
+    '(b) RED: rule 2 follows the file\'s two declarations of that name into a conversation name': judgeText(FR.param, off('param')).hits['conversation name/title'] === 1,
+    '(c) a part is read as code: the words of a template inside it are text («display server(s)»)': same(judgeText(FR.parts), EMPTY),
+    '(c) RED: read as text, its word «display» is a name-shaped value': U(judgeText(FR.parts, off('parts')), 'a name-shaped value') === 1,
+  };
+  const r12103Bad = Object.entries(r12103).filter(([, v]) => !v).map(([k]) => k);
+  ok(r12103Bad.length === 0, `PLANTED (r12103 (3)): ${Object.keys(r12103).join('; ')}`, r12103Bad);
+  // 主开发 r12314 (3) (e): A NAME-SHAPED CALL IS READ PIECE BY PIECE (lane bl-windows' survey) — planted, with its RED (the call read off)
+  const SF = {
+    join: `function f(e, s) { log(${W}[x] \${s.sockName}: \${(e && e.message) || e}${W}); }\n`,
+    real: `function f(s) { log(${W}[x] \${labelOf(s)}: gone${W}); }\n`,
+  };
+  const r12314 = {
+    '(e) a part ending in a name word beside the next part\'s bracket is no call (s.sockName, then (e && e.message))': U(judgeText(SF.join), 'a name-shaped call') === 0,
+    '(e) RED: read across the join of the two pieces, «sockName (e && e.message)» is a name-shaped call': U(judgeText(SF.join, off('call')), 'a name-shaped call') === 1,
+    '(e) a name-shaped call inside one piece is still read (labelOf(s))': U(judgeText(SF.real), 'a name-shaped call') === 1,
+  };
+  const r12314Bad = Object.entries(r12314).filter(([, v]) => !v).map(([k]) => k);
+  ok(r12314Bad.length === 0, `PLANTED (r12314 (3)): ${Object.keys(r12314).join('; ')}`, r12314Bad);
   ok(r12113Bad.length === 0, `PLANTED (r12113): ${Object.keys(r12113).join('; ')}`, r12113Bad);
   ok(r12027Bad.length === 0, `PLANTED (r12027): ${Object.keys(r12027).join('; ')}`, r12027Bad);
   ok(r12017Bad.length === 0, `PLANTED (r12017): ${Object.keys(r12017).join('; ')}`, r12017Bad);

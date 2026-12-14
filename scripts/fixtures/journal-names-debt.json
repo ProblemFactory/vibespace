@@ -2,39 +2,21 @@
  "why": "B-ae8c THE JOURNAL NAMES NO PERSON (主开发 r11492 / r11494 / r11577, lane bl-ci): ONE ROW A FILE of the hub's server side — its journal lines whose values carry a person-given name, BY FIELD of the closed list (scripts/test-journal-names.mjs FIELDS), and its UNSEEN lines BY SHAPE ('unseen: <shape>', the blind shape the reader cannot follow to a field) — in ONE BLOCK A LANE; each lane's JOURNAL_NAMES_RATCHET [hits, unseen] only falls. A row is lowered (or removed) in the commit that cures its file; a NEW person-given or blind line is red at once. Every row starts in lane bl-ci's block; 主开发 moves rows to their owning lanes.",
  "rows": {
   "bl-ci": {
-   "src/catalog-pricing.js": {
-    "unseen: a variable not followed": 2
-   },
    "src/channel-groups.js": {
     "unseen: a name-shaped value": 1
    },
    "src/channel-store.js": {
-    "unseen: a variable not followed": 8
-   },
-   "src/claude-oat-probe.js": {
-    "a folder a person chose": 1,
-    "a person address": 1,
-    "unseen: a name-shaped value": 7
+    "unseen: a variable not followed": 7
    },
    "src/desktop-serve.js": {
     "unseen: a name-shaped value": 4,
     "unseen: a variable not followed": 1
    },
-   "src/exit-proxy.js": {
-    "conversation name/title": 1
-   },
-   "src/harnesses/claude-home.js": {
-    "a folder a person chose": 1
-   },
    "src/machine-mounts.js": {
-    "unseen: a name-shaped call": 6,
     "unseen: a variable not followed": 1
    },
    "src/secret-shapes.js": {
     "unseen: a variable not followed": 6
-   },
-   "src/server/agent-tool-generators.js": {
-    "unseen: a variable not followed": 1
    },
    "src/server/apps-ops-door.js": {
     "unseen: a name-shaped call": 3
@@ -55,18 +37,11 @@
     "unseen: a name-shaped call": 1
    },
    "src/server/browser-env.js": {
-    "a folder a person chose": 1,
     "unseen: a name-shaped call": 1,
     "unseen: a variable not followed": 1
    },
    "src/server/browser-keeper.js": {
-    "unseen: a name-shaped value": 10
-   },
-   "src/server/browser-stream.js": {
-    "unseen: a name-shaped value": 1
-   },
-   "src/server/channels-wiring.js": {
-    "unseen: a name-shaped call": 1
+    "unseen: a name-shaped value": 2
    },
    "src/server/cluster-presets.js": {
     "unseen: a variable not followed": 2
@@ -77,47 +52,30 @@
    "src/server/cwd-wait.js": {
     "unseen: a writer not placed": 2
    },
-   "src/server/decision-engine.js": {
-    "unseen: a variable not followed": 2
-   },
    "src/server/desktop-access.js": {
     "unseen: a variable not followed": 2
-   },
-   "src/server/desktop-app-keeper.js": {
-    "unseen: a name-shaped call": 1
    },
    "src/server/desktop-handover-engine.js": {
     "conversation name/title": 1
    },
    "src/server/home-rename.js": {
-    "unseen: a name-shaped call": 1
-   },
-   "src/server/host-tokens.js": {
-    "unseen: a path (the path half's)": 1
+    "unseen: a name-shaped call": 1,
+    "unseen: a variable not followed": 1
    },
    "src/server/live-socket.js": {
     "unseen: a variable not followed": 1
    },
-   "src/server/login-expiry-watch.js": {
-    "unseen: a name-shaped value": 5
-   },
    "src/server/migrations.js": {
     "unseen: a variable not followed": 2
    },
-   "src/server/oat-identity.js": {
-    "a name looked up by id": 17
+   "src/server/mounts-plugins-wiring.js": {
+    "unseen: a variable not followed": 7
    },
    "src/server/runtime-boot.js": {
     "unseen: a variable not followed": 1
    },
    "src/server/session-stdout.js": {
     "unseen: a name-shaped call": 2
-   },
-   "src/server/sign-in-notice.js": {
-    "unseen: a name-shaped value": 3
-   },
-   "src/server/spend-guard.js": {
-    "unseen: a name-shaped value": 2
    },
    "src/server/usage-pool-engine.js": {
     "a name looked up by id": 1,
@@ -126,36 +84,14 @@
    "src/server/vault-job-door.js": {
     "unseen: a name-shaped call": 1
    },
-   "src/server/vault-run-door.js": {
-    "unseen: a name-shaped call": 2
-   },
    "src/server/window-targets-engine.js": {
     "unseen: a name-shaped call": 2
    },
    "src/store-read-hold.js": {
     "unseen: a path (the path half's)": 1
    },
-   "src/usage-anchors.js": {
-    "unseen: a name-shaped call": 1,
-    "unseen: a name-shaped value": 1
-   },
-   "src/usage-cache-write.js": {
-    "unseen: a variable not followed": 1
-   },
-   "src/usage-history.js": {
-    "unseen: a name-shaped call": 3
-   },
-   "src/usage-reset-claim.js": {
-    "unseen: a name-shaped value": 2
-   },
-   "src/usage-routes.js": {
-    "unseen: a name-shaped call": 4
-   },
    "src/user-state-ops.js": {
     "unseen: a variable not followed": 1
-   },
-   "src/weekly-lanes-unfold.js": {
-    "unseen: a name-shaped value": 1
    },
    "src/ws-create.js": {
     "a folder a person chose": 3,
@@ -165,14 +101,33 @@
   },
   "bl-jobs": {},
   "bl-windows": {
+   "src/catalog-pricing.js": {
+    "unseen: a variable not followed": 2
+   },
+   "src/claude-oat-probe.js": {
+    "a folder a person chose": 1,
+    "unseen: a name-shaped value": 7
+   },
    "src/port-forward.js": {
     "a folder a person chose": 1
+   },
+   "src/server/host-tokens.js": {
+    "unseen: a path (the path half's)": 1
    },
    "src/server/ledger-shape-notice.js": {
     "unseen: a variable not followed": 1
    },
+   "src/server/vault-run-door.js": {
+    "unseen: a name-shaped call": 1
+   },
+   "src/usage-history.js": {
+    "unseen: a name-shaped call": 1
+   },
    "src/usage-hold-road.js": {
     "unseen: a name-shaped call": 11
+   },
+   "src/weekly-lanes-unfold.js": {
+    "unseen: a name-shaped value": 1
    }
   },
   "card-door-in-chat": {
@@ -180,10 +135,6 @@
     "unseen: a variable not followed": 2
    }
   },
-  "bl-accounts": {
-   "src/ws-handler.js": {
-    "unseen: a name-shaped value": 1
-   }
-  }
+  "bl-accounts": {}
  }
 }
