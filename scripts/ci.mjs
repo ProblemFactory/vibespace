@@ -5218,6 +5218,7 @@ export function reachContext({ suites, root = repo, memo = new Map() } = {}) {
   const attr = (f) => { if (!attrs.has(f)) attrs.set(f, RM.attribution(f, actx)); return attrs.get(f); };
   /** Does `s` depend on `f` through its OWN closure (it loads, names or declares it — never only by booting)? */
   const own = (s, f) => {
+    if ((s.reads || []).some((r) => (r.endsWith('/') ? f.startsWith(r) : f === r))) return true;   // a file its DECLARED reads cover is its own, never a boot (主开发 r12195, lane bl-ci)
     const { files, prefixes, via } = ownOf(s);
     if (files.has(f) && via.get(f) !== 'boot') return true;
     return [...prefixes].some((p) => f.startsWith(p) && via.get(p) !== 'boot');

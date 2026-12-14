@@ -585,6 +585,24 @@ console.log('\n§8 lanes, the serial table, the impact scope, the full-tier cloc
   const rw = affectedSuites({ suites: S, root, changed: ['src/b.js'], range: 'x..y', why: true }).summary;
   ok(/✓ test-boot ← boots the product \(src\/b\.js changed under src\/\) — reach 'all' \(undeclared, derived empty\) ∩ src\/b\.js/.test(rw) && sel(['src/b.js']) === affectedSuites({ suites: S, root, changed: ['src/b.js'], range: 'x..y', reach: false }).selected.map((s) => s.name).sort().join(','),
     'a booting suite that derives no reach runs on every product change and --why says so; here the reach selects what the old rule does');
+  // A DECLARED READ IS THE SUITE'S OWN (主开发 r12195, lane bl-ci): the boot rule reads a suite's code, so a census whose code names
+  // server.js is marked as booting src/ before its declared reads are added; the reach rule then dropped it for a page module's
+  // change («drives no browser ∌ … (a client module)») though it reads every product file's text — the no-undeclared-name suite,
+  // the guard of the page modules, never ran for the ranges it guards. Its own stub tree; the same suite with no reads declared
+  // is still dropped there (the reach rule is not off), and the reach: false switch selects both (the old rule)
+  {
+    const rr = mktmp('impact-reads');
+    const wr = (rel, body) => { fs.mkdirSync(path.dirname(path.join(rr, rel)), { recursive: true }); fs.writeFileSync(path.join(rr, rel), body); };
+    wr('server.js', '// boot\n');
+    wr('src/lib/p.js', 'export const p = 1;\n');
+    wr('scripts/test-census.mjs', "// reads every product file's text, and names the hub's own file in its report\nconsole.log('server.js');\n");
+    const run = (reads, opts = {}) => affectedSuites({ suites: [{ name: 'test-census', ...(reads ? { reads } : {}) }], root: rr, changed: ['src/lib/p.js'], range: 'x..y', why: true, ...opts });
+    const declared = run(['src/']), bare = run(null), old = run(null, { reach: false });
+    ok(declared.selected.map((s) => s.name).join() === 'test-census' && /^declares reads|^boots the product/.test(declared.why.get('test-census'))
+      && bare.selected.length === 0 && /✗ test-census — drives no browser ∌ src\/lib\/p\.js \(a client module\)/.test(bare.summary)
+      && old.selected.map((s) => s.name).join() === 'test-census',
+      `a suite that DECLARES reads of src/ is selected by a page module's change though its code names server.js (${declared.why.get('test-census') || 'dropped'}); with no reads declared the reach rule still drops it (${bare.selected.length} selected); the old rule (reach: false) selects it`);
+  }
   const sentinelRows = SUITES.filter((s) => s.name === 'test-boot-sentinel');
   ok(sentinelRows.length === 1 && sentinelRows[0].tier === 'heavy' && sentinelRows[0].always === true && !EXCLUDED.some((e) => e.name === 'test-boot-sentinel') && fs.existsSync(path.join(REPO, 'scripts/test-boot-sentinel.mjs')),
     'THE BOOT SENTINEL is in exactly one tier — heavy, always: true — and not excluded');
