@@ -56,6 +56,7 @@ const K0 = AUS.findIndex((a) => a.key);
 const homes = [], cleanups = [];
 const home = (n) => { const h = scratchHome(n, fs, ['.vibespace']); homes.push(h); return h; };
 process.on('exit', () => { for (const f of cleanups) { try { f(); } catch { } } for (const h of homes) { try { fs.rmSync(h, { recursive: true, force: true }); } catch { } } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));   // B-a2fc slice C (主开发 r11858 (2)): the end on all three signals — each exits, the exit hook above ends the agent(s)
 const flvFile = (h) => { const f = path.join(h, 'desk.flv'); fs.writeFileSync(f, flvBytes(AUS.slice(K0), 30)); return f; };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const lockOf = (file) => (on) => { if (on) fs.writeFileSync(file, '1'); else fs.rmSync(file, { force: true }); };

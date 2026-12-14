@@ -51,6 +51,7 @@ const homes = [];
 const home = (n) => { const h = scratchHome(n, fs, ['.vibespace']); homes.push(h); return h; };
 const cleanups = [];
 process.on('exit', () => { for (const f of cleanups) { try { f(); } catch { } } for (const h of homes) { try { fs.rmSync(h, { recursive: true, force: true }); } catch { } } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));   // B-a2fc slice C (主开发 r11858 (2)): the end on all three signals — each exits, the exit hook above ends the agent(s)
 const flvFile = (h) => { const f = path.join(h, 'desk.flv'); fs.writeFileSync(f, flvBytes(AUS.slice(K0), 30)); return f; };
 const facts = (over = {}) => ({ platform: 'darwin', helper: { state: 'ready', bin: '/Users/u/.vibespace/helpers/vibespace-screen', regrant: false }, tcc: { screen: 'granted', accessibility: 'granted' }, ...SP.parseMacFacts(JSON.stringify({ t: 'facts', ...MAC_FACTS, tcc: { screen: 'granted' } })), ...over });
 

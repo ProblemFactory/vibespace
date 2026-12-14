@@ -97,6 +97,7 @@ const rootOf = (h) => path.join(h, 'agentd-root');
 const devices = [], peers = [];
 const cleanup = () => { for (const p of peers) { try { p.close(); } catch { } } for (const d of devices) { try { d.stop(); } catch { } } for (const h of homes) endDaemonsOf(rootOf(h)); for (const d of [...homes, copyDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } };
 process.on('exit', cleanup);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));   // B-a2fc slice C (主开发 r11858 (2)): the end on all three signals — each exits, the exit hook above ends the agent(s)
 function deviceOn(h, bundlePath = BUNDLE, env = {}) {
   process.env.HOME = h; process.env.VIBESPACE_AGENTD_ROOT = rootOf(h);
   for (const [k, v] of Object.entries(env)) process.env[k] = v;
