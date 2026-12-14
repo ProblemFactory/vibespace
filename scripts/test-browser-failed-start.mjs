@@ -108,7 +108,7 @@ const mk = (Kmod, tag, extra = {}) => {
 const start = async (kk, id) => { try { return { st: await kk.start(id), thrown: null }; } catch (e) { return { st: null, thrown: { code: (e && e.code) || null, message: String((e && e.message) || e) } }; } };
 const fresh = () => { for (const n of ['open', 'info', 'slow-ms', 'daemon', 'opened']) setMode(n, null); for (const n of fs.readdirSync(ST)) if (n.endsWith('.json')) { try { fs.unlinkSync(path.join(ST, n)); } catch { } } };
 const recOf = (kk, id) => (kk._reg().browsers || {})[id] || null;
-const journalOf = (label) => lines.filter((l) => l.includes(label) && /a failed start —/.test(l));
+const journalOf = (id) => lines.filter((l) => l.includes(id) && /a failed start —/.test(l));   // B-ae8c: the journal names a profile by its id (never its label); each scene's id is its own (4 random bytes)
 
 // the keeper's source, for its copies (the reds)
 const kSrc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
@@ -128,7 +128,7 @@ const namedFail = async (Kmod, tag, extra = {}) => {
   const gone = l ? await waitGone(l.pid, 3000) : null;
   const rec = recOf(kk, p.id);
   let row = null; try { row = rowLine((kk.list().browsers || {})[p.id]); } catch (e) { row = 'threw ' + String(e && e.message); }   // what the named row draws (list(), the panel's own read)
-  const out = { thrown: r.thrown, daemon: l && l.pid, gone, openLeft: rec && rec.openLeft, lastError: rec && rec.lastError, journal: journalOf(`"Failed ${tag}"`), row };
+  const out = { thrown: r.thrown, daemon: l && l.pid, gone, openLeft: rec && rec.openLeft, lastError: rec && rec.lastError, journal: journalOf(p.id), row };
   kk.shutdown();
   return out;
 };
@@ -209,7 +209,7 @@ const before = async (Kmod, tag) => {
   setMode('open', 'fail-after-daemon');
   const r = await start(kk, p.id);
   const rec = recOf(kk, p.id) || {};
-  const out = { thrown: r.thrown && r.thrown.code, older: c0.pid, aliveAfter: alive(c0.pid), launched: launches().length - n0, openLeft: rec.openLeft, journal: journalOf(`"Before ${tag}"`) };
+  const out = { thrown: r.thrown && r.thrown.code, older: c0.pid, aliveAfter: alive(c0.pid), launched: launches().length - n0, openLeft: rec.openLeft, journal: journalOf(p.id) };
   kk.shutdown();
   return out;
 };
@@ -284,7 +284,7 @@ const law4 = async (Kmod, tag) => {
   const answeredFirst = !fs.existsSync(path.join(ST, 'slow-answered'));   // the failure answered BEFORE the driver's late answer came
   for (const l of launches().slice(n0)) hold(l.pid);
   const rec = recOf(kk, p.id) || {};
-  const out = { thrown: r.thrown && r.thrown.code, answeredFirst, openLeft: rec.openLeft, journal: journalOf(`"Late ${tag}"`) };
+  const out = { thrown: r.thrown && r.thrown.code, answeredFirst, openLeft: rec.openLeft, journal: journalOf(p.id) };
   await until(() => fs.existsSync(path.join(ST, 'slow-answered')), 8000);   // the late ask's own child, done
   kk.shutdown();
   return out;
@@ -365,7 +365,7 @@ const unreadLeg = async (Kmod, tag) => {
   const r = await start(kk, p.id);
   const l = launches().slice(n0)[0] || null; if (l) hold(l.pid);
   const rec = recOf(kk, p.id) || {};
-  const out = { thrown: r.thrown && r.thrown.code, daemon: l && l.pid, aliveAfterStart: l ? alive(l.pid) : null, kept: { socketDir: rec.socketDir || null, unresolved: !!rec.openUnresolved }, openLeft: rec.openLeft, journal: journalOf(`"Unread ${tag}"`) };
+  const out = { thrown: r.thrown && r.thrown.code, daemon: l && l.pid, aliveAfterStart: l ? alive(l.pid) : null, kept: { socketDir: rec.socketDir || null, unresolved: !!rec.openUnresolved }, openLeft: rec.openLeft, journal: journalOf(p.id) };
   setMode('info', null);   // it answers now
   try { await kk.stop(p.id, { why: 'user' }); } catch { }
   out.aliveAfterStop = l ? !(await waitGone(l.pid, 1500)) : null;
