@@ -380,7 +380,7 @@ else await (async () => {
       '④ N2 b-2\'s card pressed TWICE inside 200 ms while the hub is slow: ONE create, the conversation\'s ONE window is b-2 — live, at its box on B; the hub\'s B rows kept (d159c081b: the second press closed the first one\'s window in flight)', { pressed: pc, sent, b2, b2w, b: bRows['desk-b'] });
     const sTie = await settle(P2), phF = await factsOf(PH, 'desk-b', tTie);
     const sTie2 = await settle(P2), phF2 = await factsOf(PH, 'desk-b', tTie);   // a second look after a second quiet stretch: nothing more
-    const bAfter = await rows(), phLines = refusedSince(j4).filter((l) => /\(desk-b\)/.test(l)), phShown = ((await PH.toasts()) || []).slice(phToasts0).map((t) => `${t[0]}: ${t[1]}`);
+    const bAfter = await rows(), phLines = refusedSince(j4).filter((l) => /desktop desk-b:/.test(l)), phShown = ((await PH.toasts()) || []).slice(phToasts0).map((t) => `${t[0]}: ${t[1]}`);
     const TF = { sends: phF.sends, refused: phF.refused, sendsLater: phF2.sends, refusedLater: phF2.refused.length, acks: phF2.acks, tapped: phF2.tapped, lines: phLines, rowKept: J(bAfter['desk-b']) === J(BEFORE['desk-b']), shown: phShown };
     const LT = phoneTieLaw(TF);
     console.log(`    [④ the phone follower's tie] ${J({ ...TF, lines: phLines.map((l) => l.slice(Math.max(0, l.indexOf('[layout-sync]')), 260)) })}`);
