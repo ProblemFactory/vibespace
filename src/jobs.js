@@ -5422,13 +5422,13 @@ class JobManager {
    *  done over a memory park (`refusal`); a start that cannot be done is SAID where the person and the owner look */
   _startAskedAtStop(job, asked, refusal = null) {
     if (!asked) return;
-    const say = (why) => { const what = `the start asked during its stop was not done: ${why}`; this._touch(job, { what, alarm: true }); this._notifyOwner(job, { what }); this._save(); };
-    if (refusal) { say(refusal); return; }
+    const tellUndone = (why) => { const what = `the start asked during its stop was not done: ${why}`; this._touch(job, { what, alarm: true }); this._notifyOwner(job, { what }); this._save(); };   // B-ae8c: the job's own record and its owner's message (what a person reads), never the journal
+    if (refusal) { tellUndone(refusal); return; }
     setImmediate(() => {
       if (this._unreadStopped || this.jobs.get(job.id) !== job) return;   // the engine ended, or the job was removed meanwhile
       let r; try { r = this.start(job); } catch (e) { r = { error: (e && e.message) || String(e) }; }
       this.d.log(`[jobs] ${job.id}: the start asked during its stop — ${r && r.error ? `refused: ${r.error}` : r && r.pending ? `not started yet: ${r.words}` : r && r.state === 'waiting' ? `waiting: ${r.after}` : 'started'}`);   // 主开发 r10129 (s2) / r10206: the hub's own line made from the reply's own words (a disk wait, a stop's, its values' or storage's)
-      if (r && r.error) say(r.error);
+      if (r && r.error) tellUndone(r.error);
     });
   }
   /** round 10: A CUT WALK OF THE PARK'S OR THE STOP'S OWN CLEAR IS SAID AT ONCE — never only when someone presses start (round 9
