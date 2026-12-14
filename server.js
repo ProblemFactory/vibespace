@@ -500,7 +500,7 @@ async function checkAgentHookHealth() {
         Promise.resolve(ensureAgentHooks({ auto: true })).then((healed) => { // self-heal the registration in place, through the shipped helper (B-ddf3 u2 line 1) (B-225b r552: while the settings are held it SKIPS — nothing repaired, nothing said)
         if (!(healed && healed.skipped) && !(healed && healed[key] && healed[key].ok === false) && !hookRootWatch.saidRecoveryInstead(info, scriptMissing)) serverNotice(`hook-health-${key}`, // verify r2 ①: a root never registered because it could not be read is a recovery, not "broken and repaired"
           `VibeSpace's ${key} agent-hook registration was broken (stale or missing path) and has been repaired — CLI sessions already running pick the fix up only after they restart or compact.`,
-          { level: 2 }); }).catch((e) => console.warn(`[hooks] the self-heal of ${key} could not be said: ${(e && e.message) || e}`));
+          { level: 2, journal: `${[info.stale && 'stale', !info.installed && 'missing-entry', scriptMissing && 'script-missing'].filter(Boolean).join(' / ')} — repaired` }); }).catch((e) => console.warn(`[hooks] the self-heal of ${key} could not be said: ${(e && e.message) || e}`));
       }
     }
   } catch (e) { console.warn('[hook-health] probe failed:', e.message); }
@@ -1119,7 +1119,7 @@ hosts.onUsageEvents = (hostId, text) => {
       setTimeout(async () => {
         try {
           const base = instanceUrl.operatorUrl(); if (!base) return; const out = await graduateHostToDial(hosts.get(hostId), { by: 'system:graduate', serverUrl: base }); // the address judged as it dials (never url()'s fallback)
-          serverNotice('grad-' + hostId, `"${h.name}" now talks to VibeSpace over its own ws link${out.dialedIn ? '' : ' (dialing in shortly)'} — ssh stays as the rescue channel.`);
+          serverNotice('grad-' + hostId, `"${h.name}" now talks to VibeSpace over its own ws link${out.dialedIn ? '' : ' (dialing in shortly)'} — ssh stays as the rescue channel.`, { journal: `ws link: ${out.dialedIn ? 'dialed-in' : 'dialing-in'}` });   // B-ae8c step two (S7)
         } catch (e) {
           // Never silent: the operator asked for ws and did not get it.
           console.warn(`[graduate] auto attempt failed for ${hostId} ${e.message}`);

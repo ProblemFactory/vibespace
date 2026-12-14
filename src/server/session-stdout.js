@@ -757,7 +757,7 @@ function tellOwed(sockName, fp, { atStop = false } = {}) {
   let name = sockName;
   try { for (const x of activeSessions.values()) if (x && x.sockName === sockName) { name = x.name || sockName; break; } } catch { }
   const key = owed.autoResume === false ? OWED_WORDS.off : owed.autoResume === true ? OWED_WORDS.on : OWED_WORDS.any;
-  let n = 0; try { n = Number(serverNotice(`meta-owed:${sockName}:${Date.now()}`, key.replace('{name}', name), { level: 2, i18n: { key, params: { name } } })) || 0; } catch { n = 0; }
+  let n = 0; try { n = Number(serverNotice(`meta-owed:${sockName}:${Date.now()}`, key.replace('{name}', name), { level: 2, i18n: { key, params: { name } }, journal: `autoResume ${owed.autoResume === false ? 'off' : owed.autoResume === true ? 'on' : 'any'}` })) || 0; } catch { n = 0; }   // B-ae8c step two (X1)
   if (n > 0) { if (t0.timer) clearTimeout(t0.timer); owedTold.set(fp, { sig, n, timer: null }); return n; }
   if (!atStop && !t0.timer) {   // r3920 (1): SAID MEANS A PAGE GOT IT — none did: said again while the change is still owed
     const tm = setTimeout(() => { const x = owedTold.get(fp); if (x) x.timer = null; if (owedPatch.has(fp)) tellOwed(sockName, fp); }, OWED_TELL_AGAIN_MS);

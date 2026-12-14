@@ -2705,7 +2705,7 @@ let fileNotice = null, zipSeq = 0;
 function zipLeftOutNotice(base, lo) {
   if (typeof fileNotice !== 'function' || !lo) return;
   const { key, params, text } = zipLeftOutWords(base, lo);   // r10638: the words in the helper, filled in one pass (a name shown as it is)
-  try { fileNotice(`zip-left-out-${Date.now()}-${++zipSeq}`, text, { level: 1, i18n: { key, params }, keep: false }); } catch { }
+  try { fileNotice(`zip-left-out-${Date.now()}-${++zipSeq}`, text, { level: 1, i18n: { key, params }, keep: false, journal: `${Number(lo.n) > 0 ? Number(lo.n) : '?'} left out` }); } catch { }   // B-ae8c step two (A1): the count alone
 }
 router.useNotice = (fn) => { fileNotice = typeof fn === 'function' ? fn : null; return router; };
 

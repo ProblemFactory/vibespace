@@ -530,7 +530,7 @@ function registerWsHandler(wss, ctx) {
   const FILES_PENDING_STOP_REMOTE = i18nKey('“{name}” ({sock}) was stopped here while its files were still being read — it ran on another machine, and its side there may still be running.');
   const FILES_PENDING_ACT = i18nKey('“{name}” ({sock}): its files are still being read — this change is refused until it opens. Stop ends the conversation.');
   const filesWords = (k, mu) => ({ key: k, params: { name: mu.name || mu.sock, sock: mu.sock }, text: k.replace('{name}', mu.name || mu.sock).replace('{sock}', mu.sock) });
-  const sayUnreadStop = (s) => { const nm = s._metaUnread.sock, files = s._metaUnread.why === 'files', w = files ? filesWords(s._metaUnread.remote ? FILES_PENDING_STOP_REMOTE : FILES_PENDING_STOP, s._metaUnread) : { key: META_UNREAD_STOP, params: { name: nm }, text: META_UNREAD_STOP.replace('{name}', nm) }; try { ctx.serverNotice?.(`meta-unread-stop:${nm}`, w.text, { level: 2, i18n: { key: w.key, params: w.params } }); } catch { } };   // r3245 (1) / r3749: a LISTED conversation whose record could not be read — its Stop alone names its socket (its process ended) and its record (the removal remembered for its read), and tells the person what may still run elsewhere
+  const sayUnreadStop = (s) => { const nm = s._metaUnread.sock, files = s._metaUnread.why === 'files', w = files ? filesWords(s._metaUnread.remote ? FILES_PENDING_STOP_REMOTE : FILES_PENDING_STOP, s._metaUnread) : { key: META_UNREAD_STOP, params: { name: nm }, text: META_UNREAD_STOP.replace('{name}', nm) }; try { ctx.serverNotice?.(`meta-unread-stop:${nm}`, w.text, { level: 2, i18n: { key: w.key, params: w.params }, journal: `${s._metaUnread.why || 'record'}${s._metaUnread.remote ? ' remote' : ''}` }); } catch { } };   // B-ae8c step two (E12): which of the three, by its codes   // r3245 (1) / r3749: a LISTED conversation whose record could not be read — its Stop alone names its socket (its process ended) and its record (the removal remembered for its read), and tells the person what may still run elsewhere
   const META_UNREAD_ACT = i18nKey('“{name}”: its record could not be read — this change is refused, because it would be lost at the next start. Stop ends the conversation.');   // r3920: the words the asking page shows for a refused act (zh / ja rows)
   const META_UNREAD_PASSES = new Set(['attach', 'kill', 'view-close', 'resize', 'size-override']);   // r3749: what a listed unread conversation takes (the attach refuses by name itself) — ws message types, not a signal's argv (listed so the pid census never reads one as an argv)
   // B-318f (主开发 r8995, B-318f's full round (b)): a local dtach conversation's later look that ENDS with something still standing — told
@@ -815,7 +815,7 @@ function registerWsHandler(wss, ctx) {
                 try { await dm.runCmd('sh', ['-c', `rm -f "$HOME/.vibespace/bin/.tok-${sidSafe}"`], { timeoutMs: 10000, by: actBy || 'system:session-end' }); } catch {}
                 try { hosts.invalidateDiscovery(session.host); } catch {}
                 if (outcome === 'no-birth') { console.warn(`[dial] kill-pipe-session ${sidSafe} on ${session.host}: refused — its record has no birth, not signalled`); notifyKillNoBirth(session.name || sidSafe, h.name, { host: session.host, conv: data.sessionId }); }
-                else if (outcome !== 'stopped') notifyKillUnconfirmed(h.name, { host: session.host });
+                else if (outcome !== 'stopped') notifyKillUnconfirmed(h.name, { host: session.host, outcome });   // B-ae8c step two (E11): the outcome, by its code
               }).catch((e) => { console.warn('[dial] terminate teardown unreachable:', e.message); notifyKillUnconfirmed(h.name, { host: session.host }); });
             } else {
               setTimeout(() => { try { hosts.invalidateDiscovery(session.host); } catch {} }, 2000);
@@ -855,7 +855,7 @@ function registerWsHandler(wss, ctx) {
         } catch {}
       } };
       if (session.host && hosts && typeof hosts.held === 'function' && hosts.held()) {
-        notifyKillHeld(session.hostName || session.host, { host: session.host });
+        notifyKillHeld(session.hostName || session.host, { host: session.host, conv: data.sessionId });   // B-ae8c step two (E8): the conversation by its id, for the journal
         if (typeof hosts.whenRead === 'function') hosts.whenRead(remoteStop, `the remote stop of conversation ${data.sessionId}`, `stop:${data.sessionId}`, { onLetGo: () => notifyKillLetGo(session.name || data.sessionId, session.hostName || session.host, { host: session.host, conv: data.sessionId }) });   // keyed: a Terminate pressed again waits ONCE; 主开发 04:33Z (3): one LET GO is told, by name
       } else remoteStop();
       // what the session held goes with it, then its row — after the answer (B-318f: a conversation NOT PROVEN GONE runs this at its later look)
@@ -1000,7 +1000,7 @@ function registerWsHandler(wss, ctx) {
     try {
       ctx.serverNotice?.(`kill-held:${ids.host || 'remote'}`,
         `The session on ${hostName} is not stopped yet — VibeSpace cannot read its paired machines right now; it stops it there as soon as they read (a VibeSpace restart before then forgets it: stop it again).`,
-        { level: 'warn', i18n: { key: i18nKey('The session on {machine} is not stopped yet — VibeSpace cannot read its paired machines right now; it stops it there as soon as they read (a VibeSpace restart before then forgets it: stop it again).'), params: { machine: String(hostName) } } });
+        { level: 'warn', ...(ids.conv ? { journal: `stop owed: ${ids.conv}` } : {}), i18n: { key: i18nKey('The session on {machine} is not stopped yet — VibeSpace cannot read its paired machines right now; it stops it there as soon as they read (a VibeSpace restart before then forgets it: stop it again).'), params: { machine: String(hostName) } } });
     } catch { }
   };
   // 主开发 04:33Z (3): the stop that waited for the machines was LET GO (past the waits' bound) — the person was told it stops «as soon as
@@ -1024,7 +1024,7 @@ function registerWsHandler(wss, ctx) {
     try {
       ctx.serverNotice?.(`kill-unconfirmed:${ids.host || 'remote'}`,
         `Couldn’t confirm the session was stopped on ${hostName} — it may still be running there. Check the machine’s sessions in the sidebar.`,
-        { level: 'warn', keep: false });   // r6796 (1): said at every unconfirmed Terminate (B-0bd4 U0 sends more cases here)
+        { level: 'warn', keep: false, ...(ids.outcome ? { journal: `outcome ${ids.outcome}` } : {}) });   // r6796 (1): said at every unconfirmed Terminate (B-0bd4 U0 sends more cases here)
     } catch { }
   };
 

@@ -83,7 +83,7 @@ console.log('⑥ ONE SPELLING — nameKindOf\'s kinds, and the engine defines no
   ok(got.every((g, i) => g === kinds[i][1]), `email, org and acct kinds past a harness prefix; a row's id and nothing have none (${JSON.stringify(got)})`, got);
   const eng = fs.readFileSync(path.join(REPO, ENGINE), 'utf8');
   const defs = ['nameKindOf', 'journalWordOf', 'lagReasonJournal'].filter((f) => new RegExp(`\\bfunction ${f}\\(|\\b(?:const|let|var) ${f}\\s*=`).test(eng));
-  ok(defs.length === 0 && eng.includes("const { nameKindOf, journalWordOf, lagReasonJournal } = require('../account-pool-auto.js');"), `the engine defines none of the three and requires them from the pure module (defined there: ${defs.join(', ') || 'none'})`, defs);
+  ok(defs.length === 0 && eng.includes("const { nameKindOf, journalWordOf, journalTextOf, lagReasonJournal } = require('../account-pool-auto.js');"), `the engine defines none of the three and requires them from the pure module (defined there: ${defs.join(', ') || 'none'})`, defs);
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

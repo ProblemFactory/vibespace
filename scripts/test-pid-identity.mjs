@@ -415,14 +415,14 @@ console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and a
   // (7) THE HUB'S DOOR reads that outcome: no-birth → the named words; anything not stopped → the unconfirmed words
   const WSH = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
   const dialOf = (w) => w.slice(w.indexOf("hosts.deviceBounded(session.host, 8000).then(async (dm) => {"), w.indexOf("}).catch((e) => { console.warn('[dial] terminate teardown unreachable:'"));
-  const doorPin = (w) => { const dial = dialOf(w); return dial.includes('outcome = PI.killAnswerOutcome(session._killAnswered || await dm.killPipeSession(sidSafe));') && /if \(outcome === 'no-birth'\) \{[^\n]*notifyKillNoBirth\(session\.name \|\| sidSafe, h\.name, \{ host: session\.host, conv: data\.sessionId \}\); \}\n\s*else if \(outcome !== 'stopped'\) notifyKillUnconfirmed\(h\.name, \{ host: session\.host \}\);/.test(dial)
+  const doorPin = (w) => { const dial = dialOf(w); return dial.includes('outcome = PI.killAnswerOutcome(session._killAnswered || await dm.killPipeSession(sidSafe));') && /if \(outcome === 'no-birth'\) \{[^\n]*notifyKillNoBirth\(session\.name \|\| sidSafe, h\.name, \{ host: session\.host, conv: data\.sessionId \}\); \}\n\s*else if \(outcome !== 'stopped'\) notifyKillUnconfirmed\(h\.name, \{ host: session\.host, outcome \}\);/.test(dial)
     && /const notifyKillNoBirth = \(name, hostName, ids = \{\}\) => \{[^\n]*\n\s*const w = PI\.noBirthWords\(name, hostName\);/.test(w); };
   ok(verdictOf(doorPin(WSH)), 'the dial Terminate reads the answer: no-birth → «no stop was sent … if it still runs there, end it on that machine» by name; not stopped → the unconfirmed words');
   // r6796 (1): EVERY refusal is said — neither notice is kept (a kept key silences the second Terminate of that conversation for the hub's life)
   const noticeBody = (name) => { const i = WSH.indexOf(`const ${name} = (`); return i < 0 ? '' : WSH.slice(i, WSH.indexOf('\n  };', i)); };
-  const noBirthSaid = (b) => /serverNotice\?\.\(`kill-no-birth:[^\n]*, keep: false \}\)/.test(b), unconfSaid = (b) => /\{ level: 'warn', keep: false \}\)/.test(b);
+  const noBirthSaid = (b) => /serverNotice\?\.\(`kill-no-birth:[^\n]*, keep: false \}\)/.test(b), unconfSaid = (b) => /\{ level: 'warn', keep: false[ ,]/.test(b);   // B-ae8c step two: the journal's twin rides after keep: false
   ok(gateOf(noBirthSaid(noticeBody('notifyKillNoBirth'))) && verdictOf(unconfSaid(noticeBody('notifyKillUnconfirmed'))), 'the no-birth and the unconfirmed notices are said at EVERY Terminate (keep: false — never a key kept for the hub\'s life)');
-  ok(!noBirthSaid(noticeBody('notifyKillNoBirth').replace(', keep: false })', ' })')) && !unconfSaid(noticeBody('notifyKillUnconfirmed').replace("{ level: 'warn', keep: false }", "{ level: 'warn' }")), 'CONTROL: either notice without keep: false (the release\'s kept key) fails the pin above');
+  ok(!noBirthSaid(noticeBody('notifyKillNoBirth').replace(', keep: false })', ' })')) && !unconfSaid(noticeBody('notifyKillUnconfirmed').replace("{ level: 'warn', keep: false", "{ level: 'warn'")), 'CONTROL: either notice without keep: false (the release\'s kept key) fails the pin above');
 
   // RED CONTROLS (the release's roads): (a) its reader — no Windows branch: a LIVE Windows process gets no birth (startToken: no
   // /proc entry, no ps there) and every record is birthless; (b) its hub — any answer at all read as «stopped» (killed = true)

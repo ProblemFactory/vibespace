@@ -552,7 +552,7 @@ function create({ dataDir, env, broadcast, serverSetting = () => undefined, getT
    *  the Apps card says it; this reaches a person whose window is elsewhere). */
   function onQuickExit(rec) {
     const run = rec && rec.quickExit && rec.quickExit.running ? machine.get(rec.quickExit.running) : null;
-    try { serverNotice?.(`desktop-app-quick-exit:${rec.id}`, M.quickExitNoticeText(rec, run), { level: 'warn' }); } catch (e) { log.warn?.(`[desktop] ${rec.id}: the quick-exit notice failed: ${e && e.message}`); }
+    try { serverNotice?.(`desktop-app-quick-exit:${rec.id}`, M.quickExitNoticeText(rec, run), { level: 'warn', ...(rec.quickExit && rec.quickExit.running ? { journal: `running ${rec.quickExit.running}` } : {}) }); } catch (e) { log.warn?.(`[desktop] ${rec.id}: the quick-exit notice failed: ${e && e.message}`); }   // B-ae8c step two (P1)
   }
   function onNotify(rec, note) {
     const s = viewerSets.get(rec.id);

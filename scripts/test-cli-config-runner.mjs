@@ -441,7 +441,7 @@ console.log('④⑤⑥ the REAL helper on a scratch HOME — one run, created re
       const sls2 = await slineLegs(GSS);
       ok(sls2.syncReads > 0, 'RED (the release\'s synchronous read): each terminal start reads the person\'s home ON the hub\'s loop', sls2);
       const LOC = src('src/spawn/local.js');
-      ok(LOC.includes("const orig = (userStatuslineCmd && await userStatuslineCmd({ unread: (why, seq) => {") && LOC.includes("try { return ctx.serverNotice?.(`statusline-unread-${seq}`, W.replace('{why}', () => why), { level: 1, i18n: { key: W, params: { why } } }) || 0; } catch { return 0; }") && /STATUSLINE_UNREAD_WORDS/.test(LOC),
+      ok(LOC.includes("const orig = (userStatuslineCmd && await userStatuslineCmd({ unread: (why, seq) => {") && LOC.includes("try { return ctx.serverNotice?.(`statusline-unread-${seq}`, W.replace('{why}', () => why), { level: 1, i18n: { key: W, params: { why } }, journal: require('../account-pool-auto.js').journalTextOf(why, 200) }) || 0; } catch { return 0; }") && /STATUSLINE_UNREAD_WORDS/.test(LOC),
         'WIRING (r2345 (b) + r2513 (2) + r2592 (1)): the local start awaits the statusline read; a start without the person\'s statusLine raises a notice named for its silent spell (statusline-unread-<seq>), with why, and hands back how many pages it reached');
       const SUW = require(path.join(REPO, 'src/settings-file-words.js')).STATUSLINE_UNREAD_WORDS;
       ok(/\{why\}/.test(SUW) && /next start tries to read your statusLine again/.test(SUW) && src('src/lib/i18n-zh.js').includes(JSON.stringify(SUW)) && src('src/lib/i18n-ja.js').includes(JSON.stringify(SUW)),

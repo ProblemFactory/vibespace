@@ -585,6 +585,7 @@ const I_RECV = {
   'src/server/conversation-move.js|row': ['account', 'B-4373 slice 1a (主开发 r11084): a holder record row (src/server/conversation-holders.js) — its `from` / `to` are the product\'s own account ids, never a display name nor a person\'s text, printed in the move\'s [conversation-move] journal lines when a press settles a cut move'],
   'src/server/usage-pool-engine.js|mv': ['account', '…the conversation\'s last move onto the member — its `from` is a member key, named through nameOf'],
   'server.js|extra': ['words', '主开发 r8373: the auto-resume card\'s extra — its keyed words (extra.i18n: the engine\'s own sentence key and its params) and the reset-credit offer, never a record\'s text'],
+  'src/server/usage-pool-engine.js|d.spareLane': ['quota', 'B-ae8c step two (U23, 主开发 r12077): the spare lane a move kept — its `label` is the usage bucket\'s own name from the vendor\'s cache (PURE account-pool-auto spareLaneOf: b.name), a code of the vendor, never a name a person gave; the notice\'s journal twin prints it'],
   'src/server/usage-pool-engine.js|ck': ['words', 'the pool card\'s calm line while a check runs (PURE account-pool-auto poolCheckingNotice) — the source of the notice, never a copy of a record'],
   // 主开发 r3640 (the candidate's hosted run 45405143191): the WHOLE list at the train's tip (a scratch copy printed it in full): three
   // receivers its lines added; one row gone dead (channel-account-dialogs.js k — its label now reaches the dialog through a local)

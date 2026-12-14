@@ -728,7 +728,11 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (typeof notice !== 'function') return;
     const k = `${cred}|${ctx.id}|${h.cls}`, account = (c && c.label) || cred, left = () => Math.max(1, Math.round((h.until - now()) / 60e3));
     // (g) a notice's key is its own and the server's sent-notices table never keeps it (`keep: false` — it would grow by one a call)
-    const say = (key, params) => { try { notice(`api-hour:${k}:${now()}:${++hourSeq}`, W.fillWords(key, params), { level: 1, i18n: { key, params }, keep: false }); } catch (e) { log.warn?.('[channel-api] the hour\'s notice failed:', e && e.message); } };
+    // B-ae8c step two (A2): the journal's twin — the hour's code (owed, a call, calls, or the failure's why) and its figures (the vendor's
+    // status, how many more, the minutes left); never the call's words nor the credential's label (the key holds its id)
+    const hourCode = (key) => (key === HOUR_LOG_OWED || key === HOUR_LOG_OWED_MORE.one || key === HOUR_LOG_OWED_MORE.many ? 'owed' : key === HOUR_ONE ? 'call' : key === HOUR_MANY ? 'calls' : (Object.keys(HOUR_FAILED).find((x) => HOUR_FAILED[x] === key) || 'hour'));
+    const hourTwin = (key, p = {}) => [hourCode(key), p.status ? `status ${p.status}` : '', p.n ? `${p.n} more` : '', p.left != null ? `${p.left} min left` : ''].filter(Boolean).join(', ');
+    const say = (key, params) => { try { notice(`api-hour:${k}:${now()}:${++hourSeq}`, W.fillWords(key, params), { level: 1, i18n: { key, params }, keep: false, journal: hourTwin(key, params) }); } catch (e) { log.warn?.('[channel-api] the hour\'s notice failed:', e && e.message); } };
     const w = W.describeCall(c && c.api, { ...req, credLabel: account });
     const what = W.fillWords(w.text ? w.text.en : w.key, w.params || {});
     const owedSay = () => {

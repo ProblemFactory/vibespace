@@ -2429,6 +2429,14 @@ function journalWordOf(v) {
   if (k === 'email' || s.includes('@')) return `${k || 'email'}:…`;
   return s;
 }
+/** B-ae8c step two (主开发 r12234): THE JOURNAL'S WORDS FOR A FREE TEXT — an error's message, or a why that is a sentence and not a
+ *  code, beside the journal's word for an account: each run of non-blank characters that holds an at-sign prints as that word for an
+ *  address (journalWordOf: «email:…»), THEN the text is bounded (masked first: a cut never leaves part of an address); a whole path
+ *  stays (the two doors that carry the journal off mask it). PURE. */
+function journalTextOf(v, max = 160) {
+  const s = String(v == null ? '' : v).replace(/\S*@\S*/g, (w) => journalWordOf(w));
+  return s.length > max ? `${s.slice(0, Math.max(1, max - 1))}…` : s;
+}
 /** B-ae8c (主开发 r11988 (1)): THE JOURNAL'S TWIN OF A READING-LAG REASON. src/reading-lag.js decideReadingTarget words the account by
  *  the key it is handed, raw (inside its mirror: byte-identical in data/bin/vibespace-usage, whose words stay). The key rides beside
  *  the words and the journal's twin says it as journalWordOf does — a row's id is itself, so most reasons come back unchanged. */
@@ -2445,4 +2453,4 @@ module.exports = {
   quotaVerdict, nowSecOf, resetLanded, resetAtText, unplaceableText, poolCheckingNotice, namedMembersOf, conversationDisplayName, priorityOrder, priorityRankOf, decidePinnedPlacement, memberBills, soonestUsableMember, poolTiers, decideStart,
   CROSS_PROVIDER_MODES, crossProviderMode, providerKey, providerLabel, sameProvider, fallbackOnlyOf, resolveModel, servesModel, hotSwitchFor,
   classifyAuthFailure, memberLapsed, lapseCleared, readingFingerprint, serveAfterFailure, SERVE_LAPSED, decideCliRefresh, cliRefreshWhy, nextScheduledReadMs, projectionBucketBought, projectionReadsAfter, PROJECTION_LEAD_SEC, PROJECTION_MOVE_MS, PROJECTION_WINDOW_MS, PROJECTION_MEMORY_MS, PROJECTION_RECORD_MAX_MS, projectCacheAhead, projectionCrossing, SWITCH_THRESHOLD_PCT, THRESH, RESET_GRACE_SEC, rankPoolMembers, UNKNOWN_REMAINING_PCT, PROACTIVE_MARGIN_SEC, MIN_GAIN_PCT, SPARE_MOVE_MARGIN_PCT, cacheTtlSecFor, recordCacheFact, warmCache, conversationInTurn, bucketRemaining, bucketRems, accountRemaining, weeklyDeadline, spareLaneRemaining, decidePoolSwitch, poolBlockedNotice, poolBlockedDetail, poolNoticeCut, NOTICE_NAMES_MAX, poolCreditsNotice, PROVING_HOLD_MS, provingText, provingWindowOf,
-  nameKindOf, journalWordOf, lagReasonJournal };   // B-ae8c (主开发 r12001): the journal's word for an account — one spelling, PURE
+  nameKindOf, journalWordOf, journalTextOf, lagReasonJournal };   // B-ae8c (主开发 r12001): the journal's word for an account — one spelling, PURE

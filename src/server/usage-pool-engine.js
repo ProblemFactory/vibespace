@@ -1168,11 +1168,14 @@ function creditsMemberIds(members) {
 // reported again).
 /** 主开发 r8329 / r8373 (lane bl-accounts): A POOL NOTICE FROM ITS SAID TREE — its English beside it (the journal, a page of an older
  *  release) and its i18n (the page words the tree in its own language: src/lib/notice-words.js) */
-function sayPoolNotice(key, s, { level = null, when = null } = {}) {
-  return serverNotice(key, enOfSaid(s, { when }), { ...(level != null ? { level } : {}), i18n: i18nOfSaid(s) });
+function sayPoolNotice(key, s, { level = null, when = null, journal = null } = {}) {
+  return serverNotice(key, enOfSaid(s, { when }), { ...(level != null ? { level } : {}), i18n: i18nOfSaid(s), ...(journal ? { journal } : {}) });   // B-ae8c step two: the caller's twin, handed on
 }
-function noteCreditsParking(poolId, memberId, s, now) {
-  sayPoolNotice(`pool-credits-${poolId}-${memberId}-${Math.floor(now / (6 * 3600e3))}`, s, { level: 'warn' });
+/** B-ae8c step two (U1b): the credits notice's journal twin — the figures its sentence holds (the spent and low buckets, the remaining
+ *  share), read from the decision the sentence was said from (poolCreditsSaid reads the same fields) */
+const creditsTwin = (d) => [d && Array.isArray(d.deadBuckets) && d.deadBuckets.length ? `spent ${d.deadBuckets.join(' ')}` : '', d && Array.isArray(d.lowBuckets) && d.lowBuckets.length ? `low ${d.lowBuckets.join(' ')}` : '', d && d.toRemaining != null ? `${Math.round(d.toRemaining)}% left` : ''].filter(Boolean).join(', ') || null;
+function noteCreditsParking(poolId, memberId, s, now, d = null) {
+  sayPoolNotice(`pool-credits-${poolId}-${memberId}-${Math.floor(now / (6 * 3600e3))}`, s, { level: 'warn', journal: creditsTwin(d) });
 }
 /** B-4373 unit A — is this a MEMBER-BOUND pool (backend-caps deriveMemberBound: no link, no default member)? No engine pass decides
  *  anything for one: its only decision is a new conversation's start (memberBoundPick); its conversations are bound to real accounts. */
@@ -5873,7 +5876,7 @@ function markProofLine(session, mp, kind, why = null) {
     const fill = (tpl) => tpl.replace(/\{(\w+)\}/g, (m, x) => (params[x] !== undefined ? String(params[x]) : m));
     const goes = kind === 'tries' && Number.isFinite(mp.goesAt) ? `\nIts continue goes at ${new Date(mp.goesAt).toISOString()}.` : '';   // 主开发 r7418 (5): the phone reads the member and the time in the card (src/lib/account-wall-words.js markProofCardFacts)
     try { feedPeerCard(session, { fromName: 'VibeSpace', kind: 'notification', text: fill(key) + goes }); } catch { }
-    serverNotice(`pool-mark-proof-${sid}-${k}-${mp.at}`, fill(key), { level: kind === 'tries' ? 1 : 2, i18n: { key, params } });
+    serverNotice(`pool-mark-proof-${sid}-${k}-${mp.at}`, fill(key), { level: kind === 'tries' ? 1 : 2, i18n: { key, params }, journal: `pool ${mp.poolId} member ${journalWordOf(mp.member)}` });   // B-ae8c step two (U3)
   } catch { }
 }
 /** B-9a24 U1 (主开发 r4778 §1.3, r5330): THE PRESS's GATE — one test of one person's mark. NO pool switch; the shared probe of THAT member
@@ -8453,7 +8456,7 @@ function resetCreditRung(session, { resetsAtSec = null, lane = null, key = null,
     if (!wr.ok) { if (wr.code === 'attempts_unread' || wr.code === 'attempts_unwritten') { wallCard(wr.why, wr.code); return 'skipped'; } if (wr.why) wallCard(`the unattended-spend ceiling refused it (${wr.why}) for ${nameOf(key)}${wr.detail ? ` — ${String(wr.detail).replace(/\.$/, '')}` : ''}`); return 'skipped'; }
     const saved = v.waitSavedSec ? ` — saves a wait of ${resetCredit.fmtWait(v.waitSavedSec)}` : '';
     const leftTxt = creditsLeft > 0 ? `; ${creditsLeft - 1} left after this one` : '';
-    serverNotice(`codex-reset-${session._webuiId}-${now}`, `Usage limit hit on ${nameOf(key)} — using a stored reset credit${saved}${leftTxt} (${warmth.inTurn || warmth.warm ? 'warm conversation: before switching accounts' : 'no pool member can take it'}).`, { i18n: { key: warmth.inTurn || warmth.warm ? i18nKey('Usage limit hit on {account} — using a stored reset credit (warm conversation: before switching accounts).') : i18nKey('Usage limit hit on {account} — using a stored reset credit (no pool member can take it).'), params: { account: nameOf(key) }, ...(v.waitSavedSec ? { then: { key: i18nKey('Saves a wait of {wait}.'), params: { wait: resetCredit.fmtWait(v.waitSavedSec) } } } : creditsLeft > 0 ? { then: creditsLeft - 1 === 1 ? { key: i18nKey('1 reset credit left after this one.'), params: {} } : { key: i18nKey('{n} reset credits left after this one.'), params: { n: creditsLeft - 1 } } } : {}) } });
+    serverNotice(`codex-reset-${session._webuiId}-${now}`, `Usage limit hit on ${nameOf(key)} — using a stored reset credit${saved}${leftTxt} (${warmth.inTurn || warmth.warm ? 'warm conversation: before switching accounts' : 'no pool member can take it'}).`, { journal: `acct ${journalWordOf(key)}, ${creditsLeft > 0 ? creditsLeft - 1 : 0} left, saves ${v.waitSavedSec || 0} s, ${warmth.inTurn || warmth.warm ? 'warm' : 'no-member'}`, i18n: { key: warmth.inTurn || warmth.warm ? i18nKey('Usage limit hit on {account} — using a stored reset credit (warm conversation: before switching accounts).') : i18nKey('Usage limit hit on {account} — using a stored reset credit (no pool member can take it).'), params: { account: nameOf(key) }, ...(v.waitSavedSec ? { then: { key: i18nKey('Saves a wait of {wait}.'), params: { wait: resetCredit.fmtWait(v.waitSavedSec) } } } : creditsLeft > 0 ? { then: creditsLeft - 1 === 1 ? { key: i18nKey('1 reset credit left after this one.'), params: {} } : { key: i18nKey('{n} reset credits left after this one.'), params: { n: creditsLeft - 1 } } } : {}) } });
     global.__vsEvent?.('codex-reset-credit-try', session._accountId || 'global');
     return 'consumed';
   } catch (e) { console.warn('[reset-credit] rung failed:', e.message); return 'skipped'; }
@@ -8574,7 +8577,7 @@ function handleResetCreditResult(session, payload) {
   // show the limit open because of it, or be the post-reset reading the pool waits for
   const triedAtOf = () => (tryRec && (tryRec.sentAt || tryRec.at)) || Number(session && session._codexResetTriedAt) || 0;
   if (out === 'reset') {
-    serverNotice(`codex-reset-ok-${sid}-${Date.now()}`, session ? `Codex reset credit consumed — the limit was reset, continuing on the same account.` : `Codex reset credit used on ${nameOf(tKey)} — the limit was reset.`, { i18n: session ? { key: i18nKey('Codex reset credit consumed — the limit was reset, continuing on the same account.'), params: {} } : { key: i18nKey('Codex reset credit used on {account} — the limit was reset.'), params: { account: nameOf(tKey) } } });
+    serverNotice(`codex-reset-ok-${sid}-${Date.now()}`, session ? `Codex reset credit consumed — the limit was reset, continuing on the same account.` : `Codex reset credit used on ${nameOf(tKey)} — the limit was reset.`, { journal: `reset, acct ${journalWordOf(tKey)}`, i18n: session ? { key: i18nKey('Codex reset credit consumed — the limit was reset, continuing on the same account.'), params: {} } : { key: i18nKey('Codex reset credit used on {account} — the limit was reset.'), params: { account: nameOf(tKey) } } });
     // worked:false — codex says the LIMIT was reset on this identity; the
     // conversation itself has produced nothing yet. Nothing on this path
     // fires a continue either (this very call disarms first, so the
@@ -8690,7 +8693,7 @@ function handleResetCreditResult(session, payload) {
   }
   if (staleWrapper) console.log(`[reset-credit] ${sid}: the conversation's wrapper predates the consume's idempotencyKey (codex-cli refused it locally, nothing sent) — the ten-minute wait not started; Terminate + Resume updates it, a person's press goes through the helper`);
   if (userAttempt) {
-    serverNotice(`codex-reset-fail-${sid}-${Date.now()}`, `Reset credit not used on ${nameOf(tKey)} — ${said}.`, { i18n: saidI18n });
+    serverNotice(`codex-reset-fail-${sid}-${Date.now()}`, `Reset credit not used on ${nameOf(tKey)} — ${said}.`, { i18n: saidI18n, journal: `${journalTextOf(out0 || out || 'unknown', 60)}${payload.error ? `: ${journalTextOf(payload.error, 120)}` : ''}` });   // B-ae8c step two (U16)
     return;
   }
   if (alreadyWalked || !session) return; // the no-answer / not-sent timer already walked it
@@ -10150,7 +10153,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
     if (!alive.length) {
       if (nobody) { sayNobody(`no other member of its provider can take it: it stays on ${nameOf(linkId)}`); return; }
       if (lapsed) { console.log(`[pool] auth-failure ${poolId}/${sid}: ${memberId} lapsed and no other member can take over`); return; } // the episode's For-you item already said it
-      sayPoolNotice(`pool-authfail-stuck-${memberId}-${Math.floor(now / 3600000)}`, said(PNK.authStuck, { pool: a.name, name: memberName, state: stateNode }), { level: 'warn' });
+      sayPoolNotice(`pool-authfail-stuck-${memberId}-${Math.floor(now / 3600000)}`, said(PNK.authStuck, { pool: a.name, name: memberName, state: stateNode }), { level: 'warn', journal: `${loginDead ? 'login-dead' : 'auth-failing'}: ${info.status ? `HTTP ${info.status}` : journalTextOf(info.message || '?', 120)}` });   // B-ae8c step two (U1c)
       return;
     }
     const sets = walkTierSets(alive), rc = poolReadCache(poolId), rl = poolReadLogin(), nowS = nowSecOf(now);
@@ -11250,7 +11253,7 @@ const SPARE_LANE_KEY = i18nKey('Pool "{pool}": conversation "{title}" moved to {
 function spareLaneNotice(poolId, sid, s, d, fromId) {
   const params = { pool: accounts.get(poolId)?.name || poolId, title: convName(s, sid), target: d.toName || nameOf(d.to), lane: (d.spareLane && d.spareLane.label) || 'model', source: nameOf(fromId) };
   const text = `Pool "${params.pool}": conversation "${params.title}" moved to ${params.target} — it does not use ${params.lane}, so the ${params.lane} quota on ${params.source} is kept for the conversations that do.`;
-  serverNotice(`pool-spare-${poolId}-${sid}-${Date.now()}`, text, { level: 1, i18n: { key: SPARE_LANE_KEY, params } });
+  serverNotice(`pool-spare-${poolId}-${sid}-${Date.now()}`, text, { level: 1, i18n: { key: SPARE_LANE_KEY, params }, journal: `lane ${(d.spareLane && d.spareLane.label) || 'model'}` });   // B-ae8c step two (U23)
 }
 // ── THE CONVERSATION'S PIN (2026-09-28, owner: "你可以加一个手动overwrite这个会话的池对象选择功能，
 // 变成池的子菜单，直接选池本身就是自动切换，如果在子菜单里选"自动"也是自动切换，但如果选择某个具体账号，那在这个
@@ -11312,7 +11315,7 @@ function pinNotice(poolId, sid, s, kind, { member = null, target = null, pays = 
   const money = pays && PIN_PAYS_KEYS[pays] ? PIN_PAYS_KEYS[pays] : null;   // r5608 (2) / r5623: the bill, said in the pin's own notice (the press's own law)
   const then = [...(money ? [{ key: money, params: { member: params.member } }] : []), ...(restart ? [{ key: PIN_RESTART_KEY }] : [])];
   serverNotice(`pool-pin-${poolId}-${sid}-${kind}-${Date.now()}`, fill(key) + (money ? ' ' + fill(money) : '') + (restart ? ' Restarting the conversation to apply it.' : ''),
-    { level: 1, i18n: { key, params, ...(then.length ? { then: then.length === 1 ? then[0] : then } : {}) } });
+    { level: 1, i18n: { key, params, ...(then.length ? { then: then.length === 1 ? then[0] : then } : {}) }, ...(money ? { journal: `pays ${pays}` } : {}) });   // B-ae8c step two (U24)
 }
 /** Persist the pin into the session's meta (a restart restores it at the three boot-restore
  *  sites). Spread what is on disk, re-list only what changed (the persistFallbackStamp idiom).
@@ -11608,7 +11611,7 @@ async function pinAll(poolId, memberId, { by = 'user', now = Date.now(), press =
       const then = pinAllNoticeParts(out);
       const mark = pressMarkOf(press);
       out.noticeKey = mark ? `pool-pin-all-${mark}` : `pool-pin-all-${poolId}-${memberId}-${now}`;
-      serverNotice(out.noticeKey, [fillEn(PIN_ALL_KEYS.pinned, params), ...then.map((x) => fillEn(x.key, x.params))].join(' '), { level: 1, i18n: { key: PIN_ALL_KEYS.pinned, params, then } });
+      serverNotice(out.noticeKey, [fillEn(PIN_ALL_KEYS.pinned, params), ...then.map((x) => fillEn(x.key, x.params))].join(' '), { level: 1, i18n: { key: PIN_ALL_KEYS.pinned, params, then }, journal: `pool ${poolId} member ${journalWordOf(memberId)}: ${pinned} pinned${out.now > 0 ? `, ${out.now} now` : ''}${out.restart > 0 ? `, ${out.restart} restart` : ''}${Object.entries(out.waits || {}).filter(([, n]) => n > 0).map(([w, n]) => `, ${n} wait ${w}`).join('')}` });   // B-ae8c step two (U25)
     }
     return out;
   } finally { _pinAllRunning.delete(poolId); }
@@ -11643,7 +11646,7 @@ async function clearPinsTo(poolId, memberId, { by = 'user', now = Date.now(), pr
       const params = { pool: a.name || poolId, n: cleared, member: nameOf(memberId) };
       const mark = pressMarkOf(press);
       noticeKey = mark ? `pool-pin-clear-${mark}` : `pool-pin-clear-${poolId}-${memberId}-${now}`;
-      serverNotice(noticeKey, `Pool "${params.pool}": ${cleared} conversation(s) pinned to ${params.member} are placed automatically again.`, { level: 1, i18n: { key: PIN_ALL_KEYS.cleared, params } });
+      serverNotice(noticeKey, `Pool "${params.pool}": ${cleared} conversation(s) pinned to ${params.member} are placed automatically again.`, { level: 1, i18n: { key: PIN_ALL_KEYS.cleared, params }, journal: `pool ${poolId} member ${journalWordOf(memberId)}: ${cleared} cleared` });   // B-ae8c step two (U26)
     }
     return { ok: true, member: memberId, cleared, ended, refused, ...(noticeKey ? { noticeKey } : {}) };
   } finally { _pinAllRunning.delete(poolId); }
@@ -12267,7 +12270,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
         // PARKED ON CREDITS (B-ad05): this conversation's member serves past
         // its quota on pay-per-use billing — say so once per 6 h per (pool,
         // member); it is deliberately NOT in `noWay` (the member serves).
-        if (ds && ds.reason === 'on-credits') noteCreditsParking(poolId, curFor, poolCreditsSaid(ds, { poolName: a.name, memberName: nameOf(curFor) }), now);
+        if (ds && ds.reason === 'on-credits') noteCreditsParking(poolId, curFor, poolCreditsSaid(ds, { poolName: a.name, memberName: nameOf(curFor) }), now, ds);
         // "there is nowhere for this conversation to go" is the state only the
         // USER can fix. The FACT is handed to auto-resume every time (it is
         // the ONLY source for the breaker's "no usable member left" clause —
@@ -12331,7 +12334,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
         // right (zero minutes was the alternative) but silence about it would
         // read as "it recovered", and it dies again shortly after. The clause is lastResortClause's (B-9369: both sentences, in the
         // page's language; a landing on the paying tier is NAMED too, B-87fd (1) r4711 (c))
-        if (ds.toCredits) noteCreditsParking(poolId, ds.to, poolCreditsSaid({ toCredits: ds.toCredits, toRemaining: ds.toRemaining }, { poolName: a.name, memberName: toName }), now);
+        if (ds.toCredits) noteCreditsParking(poolId, ds.to, poolCreditsSaid({ toCredits: ds.toCredits, toRemaining: ds.toRemaining }, { poolName: a.name, memberName: toName }), now, { toRemaining: ds.toRemaining });
         if (ds.reason === 'not-a-member' && !ds.pinExhausted) removedMemberNotice(poolId, sid, s2, curFor, ds.to, !a.hot); // the removed-member words, whoever sees the removal first
         else if (ds.reason === 'pin-return') pinNotice(poolId, sid, s2, 'back', { member: ds.to }, !a.hot); // back on the pinned member at its stop
         else if (ds.pinExhausted && ds.to === ds.pinned) pinNotice(poolId, sid, s2, 'back', { member: ds.to }, !a.hot); // the automatic rules landed it ON its pin (the most headroom when nobody settles): it is back on it — never "X is out of quota — running on X" (verify r2)
@@ -12406,7 +12409,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
       }
       // PARKED ON CREDITS (B-ad05): not "stuck" — the current member serves,
       // billed pay-per-use past its quota. ONE notice per (pool, member) per 6 h.
-      if (d.reason === 'on-credits') { noteCreditsParking(poolId, currentId, poolCreditsSaid(d, { poolName: a.name, memberName: nameOf(currentId) }), now); return; }
+      if (d.reason === 'on-credits') { noteCreditsParking(poolId, currentId, poolCreditsSaid(d, { poolName: a.name, memberName: nameOf(currentId) }), now, d); return; }
       // A pool sitting on a DEAD account with nowhere to go used to be
       // completely silent — the user found out by hitting a limit mid-turn
       // (real incident 2026-08-11). Say it, once per hour per pool: this is
@@ -12435,7 +12438,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
         // (G2: a FAIL five minutes later still raises the real warning — the hour's blocked key is never spent on the promise)
         sayPoolNotice(nk, poolBlockedSaid(d, { poolName: a.name, currentName: nameOf(currentId) }), { level: 'warn', when: (ms) => OF.when(ms, { now }) });
         const ck = poolCheckingNotice(d, { poolName: a.name, servable: memberServable });
-        if (ck) serverNotice(`pool-checking-${poolId}-${Math.floor(now / 3600000)}`, ck.text, { level: 'info', i18n: ck.i18n });
+        if (ck) serverNotice(`pool-checking-${poolId}-${Math.floor(now / 3600000)}`, ck.text, { level: 'info', i18n: ck.i18n, journal: `cli ${ck.i18n.params.v}, ~${ck.i18n.params.typ} min, ${ck.i18n.params.n} held` });   // B-ae8c step two (U29)
         journalPoolDetail(nk, poolId, d, currentId, now);
         // …and every member's line where the owner looks (r3). A running check hides no wall (law G1): the item is filed whenever
         // anything else holds the pool; only when the check is the WHOLE story (ck.promise — a PASS alone unblocks) is it the pool
@@ -12492,7 +12495,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
     // its login deadline. Moving beats staying on a dead member, but the user
     // has to hear that the reprieve is short — otherwise the pool "recovers"
     // and dies again with no explanation. The clause is lastResortClause's (B-9369: in the page's language).
-    if (d.toCredits) noteCreditsParking(poolId, d.to, poolCreditsSaid({ toCredits: d.toCredits, toRemaining: d.toRemaining }, { poolName: a.name, memberName: d.toName || d.to }), now);
+    if (d.toCredits) noteCreditsParking(poolId, d.to, poolCreditsSaid({ toCredits: d.toCredits, toRemaining: d.toRemaining }, { poolName: a.name, memberName: d.toName || d.to }), now, { toRemaining: d.toRemaining });
     // B-9369: the pool default's switch in the page's language — one table of keys (switchNoticeWords), the English its fill
     const dw = poolSwitchWords({ pool: a.name, target: d.toName, from: nameOf(currentId), reason: d.reason, priorityRank: d.priorityRank, hot,
       wall: d.reason === 'login-expired' ? (() => { try { const l = accounts.loginStateOf(currentId, Date.now(), { slot: true }); return l ? loginWallPhrase(l) : 'login session expired'; } catch { return 'login session expired'; } })() : undefined,
@@ -12715,7 +12718,7 @@ function identityGroupsOf(members, { same = (x, y) => require('../account-identi
 // they are (its mirror is byte-identical in data/bin/vibespace-usage). Required HERE, at module scope after create (create's body
 // and the helpers below read them at run time, after the load): never the file's FIRST account-pool-auto require, which the
 // suites' copies swap for a patched pure module (test-fable-cap-pool-storm §18)
-const { nameKindOf, journalWordOf, lagReasonJournal } = require('../account-pool-auto.js');
+const { nameKindOf, journalWordOf, journalTextOf, lagReasonJournal } = require('../account-pool-auto.js');
 /** WHO ANSWERED a panel: its own printed / rewritten org (idv.panel), else the folder's login it ran through (idv.expected) —
  *  {org, email} in memory, or null when neither names anyone. */
 function answeringLogin(idv) {

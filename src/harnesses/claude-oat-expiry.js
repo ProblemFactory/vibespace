@@ -15,7 +15,7 @@ function checkOatExpiry({ accounts, serverNotice }) {
       if (oatExpiredBy(a)) {   // B-8703 follow: the last day (0 days left) still serves — not expired
         serverNotice(`oat-expired-${a.id}`, `The long-lived token for "${a.name}" has EXPIRED — sessions using it will fail until you re-mint one (Manage agents: «Long-lived token (expired)…» on its row).`, { level: 2 });
       } else if (a.oatDaysLeft <= 21) {
-        serverNotice(`oat-expiring-${a.id}`, `The long-lived token for "${a.name}" expires ${a.oatDaysLeft < 1 ? 'within a day' : `in ${a.oatDaysLeft} days`} — re-mint it soon (Manage agents: «Long-lived token (active)…» on its row).`, { level: 2 });
+        serverNotice(`oat-expiring-${a.id}`, `The long-lived token for "${a.name}" expires ${a.oatDaysLeft < 1 ? 'within a day' : `in ${a.oatDaysLeft} days`} — re-mint it soon (Manage agents: «Long-lived token (active)…» on its row).`, { level: 2, journal: `${a.oatDaysLeft} days left` });   // B-ae8c step two (C2)
       }
     }
   } catch { }

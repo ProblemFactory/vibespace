@@ -2016,25 +2016,25 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const mergedDropped = deviceMerged ? deviceMerged.dropped : (sessionSpec && sessionSpec.ownFileMerged && !sessionSpec.ownFellBack ? ownDropped : []);   // B-e7c0: a paired machine's merge says its own
           if (!data.keeperSid && mergedDropped.length) {
             const w = SFW.MERGE_DROPPED_WORDS, name = String(session.name || data.name || '').slice(0, 80) || 'This conversation', names = [...new Set(mergedDropped)].join(', ').slice(0, 400);
-            try { serverNotice?.(`settings-file-mergeDropped-${id}`, w.replace('{name}', () => name).replace('{names}', () => names), { level: 1, i18n: { key: w, params: { name, names } } }); } catch { }
+            try { serverNotice?.(`settings-file-mergeDropped-${id}`, w.replace('{name}', () => name).replace('{names}', () => names), { level: 1, i18n: { key: w, params: { name, names } }, journal: `dropped ${[...new Set(mergedDropped)].join(',').slice(0, 400)}` }); } catch { }   // B-ae8c step two (W4)
           }
           if (cliLate) {   // (r1407 (a)) said once, by name: the start ran on the CLI config as it stood before — once per CAUSE and spell (r3064)
             const w = SFW.CLI_CONFIG_LATE_WORDS, name = String(session.name || data.name || '').slice(0, 80) || 'This conversation', why = String(cliLate.why || (cliLate.late ? 'late' : 'failed')).slice(0, 200);
             const causeKey = crypto.createHash('sha1').update(String(cliLate.cause || why)).digest('hex').slice(0, 12);
             // r3784 (said in the note): ONE notice a cause and a spell — the FIRST conversation started on the old config in that spell is named;
             // a later one in the same spell is not (r1407 / r3064: the person is told the config is late once, not once a conversation)
-            try { serverNotice?.(`cli-config-late-${cliLate.spell || 0}-${causeKey}`, w.replace('{name}', () => name).replace('{why}', () => why), { level: 1, i18n: { key: w, params: { name, why } } }); } catch { }
+            try { serverNotice?.(`cli-config-late-${cliLate.spell || 0}-${causeKey}`, w.replace('{name}', () => name).replace('{why}', () => why), { level: 1, i18n: { key: w, params: { name, why } }, journal: require('./account-pool-auto.js').journalTextOf(why, 200) }); } catch { }   // B-ae8c step two (W5)
           }
           // B-6c55 (c): the CLI's own catalog gives the locked model no 1M form — SAID here, after the start's refusals (batch 21's cure);
           // an adopted process keeps the context it started with
           if (data._contextRefused && !data.keeperSid) {
             const said = LOCKCTX.NO_LONG_CONTEXT, model = data._contextRefused, name = String(data.name || data.sessionName || '').slice(0, 80) || 'This conversation';
-            try { serverNotice?.(`lock-context-${id}`, said.replace(/\{(model|name)\}/g, (m, k) => (k === 'model' ? model : name)), { level: 2, i18n: { key: said, params: { model, name } } }); } catch { }
+            try { serverNotice?.(`lock-context-${id}`, said.replace(/\{(model|name)\}/g, (m, k) => (k === 'model' ? model : name)), { level: 2, i18n: { key: said, params: { model, name } }, journal: `model ${model}` }); } catch { }   // B-ae8c step two (W6)
           }
           // THE MODEL / EFFORT VERDICT's word (主开发 r5749 (5)): the pair this start did NOT send, said once a conversation, by name
           if (data._effortSaid && !data.keeperSid) {
             const said = require('./effort-verdict.js').effortSaid(data._effortSaid.v, { model: data._effortSaid.model, name: String(session.name || data.name || '').slice(0, 80) || 'This conversation' });
-            if (said) { try { serverNotice?.(`effort-verdict-${data._effortSaid.key}`, said.words, { level: 1, i18n: { key: said.key, params: said.params } }); } catch { } }   // keyed by the CONVERSATION (its resumed id) and the value: once, never at every start
+            if (said) { try { serverNotice?.(`effort-verdict-${data._effortSaid.key}`, said.words, { level: 1, i18n: { key: said.key, params: said.params }, journal: `model ${data._effortSaid.model}` }); } catch { } }   // B-ae8c step two (W7)   // keyed by the CONVERSATION (its resumed id) and the value: once, never at every start
           }
           // unit «billing pick alive»: the rule SAID where the person looks — once per picked account and machine (src/billing-pick.js
           // noticeKey), only at a start that spawned with it (an adopted process keeps the argv it started with) and only when the

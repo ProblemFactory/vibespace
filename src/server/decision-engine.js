@@ -482,7 +482,7 @@ function create({ dataDir, integrations = null, fetchImpl = (...a) => globalThis
     if (why && !heldSaid) {
       heldSaid = true;
       const text = UNREAD_NOTICE[why];   // r4121 (a): its i18n form, as the stop notices carry theirs (zh / ja in the dictionaries)
-      try { serverNotice?.('decision-unread', text, { level: 'warn', i18n: { key: text } }); } catch { }
+      try { serverNotice?.('decision-unread', text, { level: 'warn', i18n: { key: text }, journal: why }); } catch { }   // B-ae8c step two (D2): which store, by its code
     }
     return why;
   }

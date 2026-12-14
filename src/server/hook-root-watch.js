@@ -22,6 +22,7 @@ const fs = require('fs');
 const path = require('path');
 const serverRoot = require('../server-root.js');
 const FC = require('../fd-close.js');
+const { journalTextOf } = require('../account-pool-auto.js');   // B-ae8c step two (主开发 r12234): an error's message in the journal's words for a free text
 // B-574d (主开发 r5834 — the exported unsynced writer's callers, the derived stores last): the hooks notice's memo (hook-root-notice.json, derived: a notice said again at worst).
 // SYNCHRONOUS BY THE RATE RULE (r4758): written only when the notice is POSTED (its due rule, src/server-root.js
 // unknownNoticeDue) or at the hold's lift — a save the code bounds to a rare event, never a cadence.
@@ -83,7 +84,7 @@ function create({ dataDir, ensureAgentHooks, rootRecovery, ownerWriteRefusal, fa
     let posted = false;
     if (due.post) {
       const error = String(refused.why || '').replace(/^the server root could not be judged: /, '');
-      const seen = serverNotice('hook-root-unknown', `${refused.line} — read again with backoff (30 s to 30 min); hooks register then.`, { level: 2, i18n: { key: UNKNOWN_KEY, params: { error } } });
+      const seen = serverNotice('hook-root-unknown', `${refused.line} — read again with backoff (30 s to 30 min); hooks register then.`, { level: 2, i18n: { key: UNKNOWN_KEY, params: { error } }, journal: journalTextOf(error || '?', 200) });   // B-ae8c step two (H1): why the root could not be judged — the error as it reads (a whole path stays)
       posted = Number(seen) > 0;
       if (posted) { remember(due.memo); if (hold.writable('a write of the hooks notice record')) writeMemo(due.memo); }
     }
@@ -99,7 +100,7 @@ function create({ dataDir, ensureAgentHooks, rootRecovery, ownerWriteRefusal, fa
       st.said = true;
       const d = new Date(rec.registeredAfterError.at); const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
       const error = String(rec.registeredAfterError.error || '').slice(0, 200);
-      serverNotice('hook-root-registered', serverRoot.registeredAfterErrorLine({ time, error }), { level: 1, i18n: { key: REGISTERED_KEY, params: { time, error } } });
+      serverNotice('hook-root-registered', serverRoot.registeredAfterErrorLine({ time, error }), { level: 1, i18n: { key: REGISTERED_KEY, params: { time, error } }, journal: `registered ${new Date(rec.registeredAfterError.at).toISOString()} after ${journalTextOf(error || '?', 200)}` });   // B-ae8c step two (H2)
       return { said: true };
     }
     return { said: false };
