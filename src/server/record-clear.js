@@ -33,7 +33,7 @@ const MAX_ITEMS = RC.MAX_ITEMS; // ONE number: the PURE module's (a client chunk
 
 function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs = () => null, getGroups = () => null, getChannels = () => null, log = (...a) => console.log(...a), now = () => Date.now() } = {}) {
   const byOf = (caller) => (caller && caller.role === 'owner' ? 'owner' : String((caller && caller.by) || 'agent'));
-  const journal = (kind, container, ids, by) => {
+  const sayCleared = (kind, container, ids, by) => {   // the clear's journal line (B-ae8c: named for what it does; every value a code or an id)
     if (!ids.length) return;
     const shown = ids.slice(0, 20).join(', ') + (ids.length > 20 ? ` +${ids.length - 20} more` : '');
     try { log(`[clear] ${kind}${container ? ' ' + container : ''} — ${ids.length} cleared by ${by}: ${shown}`); } catch { }
@@ -110,11 +110,11 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
       if (r.archiveUnread) res.archiveUnread = true;   // B-20b6: the job store could not reach its ARCHIVED records — their words were not cleared; said to the person
       for (const x of r.ambiguous || []) res.ambiguous.push({ kind, id: String(x), ...pick(RC.refuse('ambiguous')) });
       for (const x of r.refused) res.refused.push({ kind, id: String(x.id ?? x.at ?? x.ref), code: x.code, why: x.why || (RC.REFUSALS[x.code] || {}).why || '', status: x.status || (RC.REFUSALS[x.code] || {}).status || 403 });
-      journal(kind, container, r.cleared.map(String), by);
+      sayCleared(kind, container, r.cleared.map(String), by);
       if (r.cascade) {
         res.cleared += r.cascade.cleared.length;
         res.ids.push(...r.cascade.cleared.map((id) => ({ kind: 'todo', id })));
-        journal('todo', `(of ${kind} ${ids.slice(0, 3).join(', ')})`, r.cascade.cleared, by);
+        sayCleared('todo', `(of ${kind} ${ids.slice(0, 3).join(', ')})`, r.cascade.cleared, by);
       }
     }
     return { res, touched };

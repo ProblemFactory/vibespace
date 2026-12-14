@@ -75,7 +75,7 @@ const READER = {
 const status = (sm) => { const g = sm.wrapperMeta?.() || {}; const s = sm.isStreaming; let st = null, err = null; try { st = sm.chatStatus(); } catch (e) { err = String((e && e.message) || e); } return { goal: g.goal || null, streaming: s, chat: st, err }; };
 // THE RELEASE's DOOR: this tree's text less the side file's read (the depth-one clone carries no older blob)
 const relDoor = (() => {
-  const A = '    if (hasSide) await readSideFile(sm, { boundMs: sideFileMs, label });\n', src = read('src/attach-read.js');
+  const A = '    if (hasSide) await readSideFile(sm, { boundMs: sideFileMs, label: readKey });\n', src = read('src/attach-read.js');   // B-ae8c: the read's tag held as readKey
   const m = { exports: {} }; vm.compileFunction(anchored(src, A, '', 'release-door'), ['module', 'exports', 'require'], { filename: 'attach-read-release.js' })(m, m.exports, require); return m.exports;
 })();
 // the loop's own clock: a 5 ms timer — its ticks counted and its worst lateness

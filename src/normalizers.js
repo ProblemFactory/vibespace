@@ -164,9 +164,9 @@ function ringNotice(session, card, msg, at = null) {
   // `at` — a notice queued while a rebuild ran keeps the instant it ARRIVED (r7351 S2), never the drain's
   const { ring, droppedNow, refused, size } = NR.addNotice(session._noticeCards, { card: kept, at: Number(at) || Number(msg.ts) || Date.now(), msg });
   session._noticeCards = ring;
-  if (refused) { console.log(`[normalizer] a VibeSpace notice of ${session.name || session.claudeSessionId || session.backendSessionId || '?'} is larger than its ring's whole bound (${size} bytes stored > ${NR.RING_BYTES}): not kept — it stays in this view until the next rebuild, then the counted line covers it (refused: ${refused})`); return false; }
+  if (refused) { console.log(`[normalizer] a VibeSpace notice of ${session.backendSessionId || session.claudeSessionId || session.id || '?'} is larger than its ring's whole bound (${size} bytes stored > ${NR.RING_BYTES}): not kept — it stays in this view until the next rebuild, then the counted line covers it (refused: ${refused})`); return false; }
   // the journal: at the first drop, then once each hundred (a storm never floods it)
-  if (droppedNow && (ring.dropped === droppedNow || Math.floor(ring.dropped / 100) > Math.floor((ring.dropped - droppedNow) / 100))) console.log(`[normalizer] VibeSpace notices of ${session.name || session.claudeSessionId || session.backendSessionId || '?'}: the bound (${NR.RING_BYTES} bytes) dropped the oldest — ${ring.dropped} not kept so far (an open credit offer is never dropped); the chat says it in one line`);
+  if (droppedNow && (ring.dropped === droppedNow || Math.floor(ring.dropped / 100) > Math.floor((ring.dropped - droppedNow) / 100))) console.log(`[normalizer] VibeSpace notices of ${session.backendSessionId || session.claudeSessionId || session.id || '?'}: the bound (${NR.RING_BYTES} bytes) dropped the oldest — ${ring.dropped} not kept so far (an open credit offer is never dropped); the chat says it in one line`);
   return true;
 }
 /** (b) r7067: A RING CARD NEVER MOVES A TURN NUMBER — an own notice is injected as `ownNotice`: it takes the number of the turn it
@@ -191,7 +191,7 @@ function feedPeerCardNow(session, card) {
       // verify r6: the bound drops the OLDEST and says so (once at the first drop, then every 32nd — a storm never floods the journal)
       const n = held.length - HELD_PEER_CARDS_CAP; held.splice(0, n);
       held.dropped = (held.dropped || 0) + n;
-      if (held.dropped === n || held.dropped % HELD_PEER_CARDS_CAP === 0) console.log(`[normalizer] held peer cards for ${session.name || session.claudeSessionId || session.backendSessionId || '?'}: the bound (${HELD_PEER_CARDS_CAP}) dropped the oldest ${n} (${held.dropped} dropped so far before the first attach)`);
+      if (held.dropped === n || held.dropped % HELD_PEER_CARDS_CAP === 0) console.log(`[normalizer] held peer cards for ${session.backendSessionId || session.claudeSessionId || session.id || '?'}: the bound (${HELD_PEER_CARDS_CAP}) dropped the oldest ${n} (${held.dropped} dropped so far before the first attach)`);
     }
   }
   const msg = session._normalizer.injectPeerCard(own ? asOwn(card) : card);

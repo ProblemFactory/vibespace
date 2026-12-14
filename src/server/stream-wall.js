@@ -185,7 +185,7 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
     try { return !!quota && harnessesOf().hasLimitSignal(quota); } catch { return false; }
   }
 
-  /** One wrapper record of `session` (`modelOf` = the session's model; `say(rec)` = a line into its chat).
+  /** One wrapper record of `session` (`modelOf` = the session's model; `say`, handed a record = a line into its chat).
    *  → { wallRoom, oneShot } when a wall was written, else null. */
   function onRecord(session, rec, { modelOf = null, say = null } = {}) {
     if (!session || !rec || typeof rec !== 'object') return null;

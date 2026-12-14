@@ -57,6 +57,9 @@ function create({ activeSessions, getDeliver = () => null, getGroups = () => nul
     turnKeyOf.set(cid, k);
     return k;
   }
+  // B-ae8c (主开发 r11943): a conversation in the journal by ITS ID — the one Session Properties shows (src/lib/sidebar.js: the CLI's
+  // own id, else the hub's), never by the name a person gave it
+  const convIdOf = (s, id) => (s && (s.backendSessionId || s.claudeSessionId)) || id;
   function end(it, why) { try { getUserTodos().setStatus(it.id, 'done', why); } catch (e) { say(`[wait-watch] ${it.id}: not ended — ${e && e.message}`); } }
   function show(cid, s, id, key, it, words) {
     const ut = getUserTodos();
@@ -74,8 +77,8 @@ function create({ activeSessions, getDeliver = () => null, getGroups = () => nul
         text: words.text, detail: words.detail, i18n: words.i18n, itemKey: key,   // ONE item per conversation and turn (a re-file of an item this producer ended reopens it)
         action: { type: 'messages-waiting', sessionId: String(id), cid: String(cid) },
       });
-      say(`[wait-watch] ${s.name || id}: a group message has not been handed for ${Math.round(WW.OWNER_MS / 3600e3)} h — one For-you item`);
-    } catch (e) { say(`[wait-watch] ${s.name || id}: the For-you item was not filed — ${e && e.message}`); }
+      say(`[wait-watch] ${convIdOf(s, id)}: a group message has not been handed for ${Math.round(WW.OWNER_MS / 3600e3)} h — one For-you item`);
+    } catch (e) { say(`[wait-watch] ${convIdOf(s, id)}: the For-you item was not filed — ${e && e.message}`); }
   }
   /** ONE sweep. → {looked, reads, senders} (for the suites) */
   async function sweep() {
@@ -95,7 +98,7 @@ function create({ activeSessions, getDeliver = () => null, getGroups = () => nul
       let looked = 0, reads = 0, failed = false;
       for (const [cid, [id, s]] of running) {
         let r;
-        try { r = await groups.readWaiting(cid, { now: t, olderThan: WW.SENDER_MS }); } catch (e) { failed = true; say(`[wait-watch] ${s.name || id}: the reading failed — ${e && e.message} (nothing said or ended)`); continue; }
+        try { r = await groups.readWaiting(cid, { now: t, olderThan: WW.SENDER_MS }); } catch (e) { failed = true; say(`[wait-watch] ${convIdOf(s, id)}: the reading failed — ${e && e.message} (nothing said or ended)`); continue; }
         looked++; reads += r.reads;
         const card = chipAsksOf(s).length > 0;
         const key = turnKey(cid, s, t, items);

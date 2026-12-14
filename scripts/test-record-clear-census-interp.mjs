@@ -604,7 +604,7 @@ const I_RECV = {
   'src/server/cli-unmeasured-notice.js|it': ['words', 'the unmeasured-CLI For-you item\'s own words (PURE src/cli-caps.js cliUnmeasuredItem: the CLI version, the member names, the two ways out) — the source of a new For-you record, never a copy of one (lane pool-silent-members)'],
   'src/server/mount-health-watch.js|it': ['words', 'the wedged-mount For-you item\'s own words (PURE src/mount-health.js canaryItem: the mountpoint, the strikes, who presses it, what the server paused) — the source of a new For-you record, never a copy of one (lane fuse-canary-notice)'],
   'src/server/disk-pressure-watch.js|it': ['words', 'the disk item\'s own words (B-0a39 «no silent eviction» (主开发 r10351 (B)); PURE src/disk-pressure.js diskItem: the figure, the limit, the largest folders, their recipes) — the source of a new For-you record, never a copy of a stored one'],
-  'src/server/hooks-late.js|item': ['words', 'the late-hooks For-you line\'s own words (PURE src/hooks-late.js forYouItem: VibeSpace\'s sentence + the names of the running sessions it lists) — the source of a new For-you record, never a copy of one (lane hooks-create)'], 'src/server/hooks-late.js|h': ['words', 'a harness descriptor\'s constant label (Claude Code / Codex) in the journal line — never a record (lane hooks-create)'],
+  'src/server/hooks-late.js|item': ['words', 'the late-hooks For-you line\'s own words (PURE src/hooks-late.js forYouItem: VibeSpace\'s sentence + the names of the running sessions it lists) — the source of a new For-you record, never a copy of one (lane hooks-create)'],
   'src/server/fd-gauge.js|w': ['words', 'the fd gauge\'s own sentence (handle counts by kind, the busiest folders) — never a record (lane-dead-bridge)'], 'src/server/fd-gauge.js|b': ['words', 'the EMFILE blame sentence (who ran out: this server / a mount\'s FUSE daemon / the machine) — never a record (lane-dead-bridge)'],
   'src/server/channels-engine.js|v': ['outbox proposal', 'a verdict reason'], 'src/server/channels-engine.js|w.principal': ['session', 'a watcher\'s name'],
   'src/server/groups-engine.js|g': ['agent group', 'a group\'s name'], 'src/server/groups-engine.js|group': ['agent group', 'a group\'s name'], 'src/server/groups-engine.js|rg.group': ['agent group', 'a group\'s name'],
@@ -643,7 +643,7 @@ const I_RECV = {
   // lane vault-e2e-password: a key file the vault seals — its NAME is a STORE_KEYS constant (.accounts-key …), never a record's words
   'src/server/vault-engine.js|it': ['migration', 'a key file the vault seals (its constant name)'], 'src/server/vault-engine.js|k': ['migration', 'a STORE_KEYS row (a key file\'s constant name)'],
   'src/vault-run.js|x': ['run reference', 'lane vault-run-model: a reference scanRefs found in a run\'s command — `x.name` is the `--file NAME` the agent typed (an env variable\'s name), never a record\'s words'],
-  'src/migration-runner.js|m': ['migration', 'a migration\'s own note'], 'src/normalizers.js|session': ['session', 'a session\'s name'],
+  'src/migration-runner.js|m': ['migration', 'a migration\'s own note'],
   'src/normalizers.js|e': ['chat card', 'a rebuild queue entry — its `card` is a chat card the transcript already holds (peer / browser / group / proposal), never a For-you item\'s card (design 009 named that field `card` too)'],
   // lane stream-mic-road: a machine's AUDIO DEVICE names (the microphone road) — a device's own label, never a record's words
   'src/desktop-mic.js|st.mic': ['audio device', 'the virtual microphone\'s name the machine reports («CABLE Output», «VibeSpace Microphone»)'],
@@ -669,7 +669,6 @@ const I_RECV = {
   'src/server/browser-trace.js|p': ['browser profile', 'a profile label'],   // B-ae8c (lane nl-mounts): channels-auth's copy-client journal line names the storage by its id, so the receiver choice.fromMount went
   'src/server/channels-engine.js|p1': ['outbox proposal', 'a proposal\'s decision reason'], 'src/server/channels-engine.js|s': ['channel', 'a channel state\'s reason'],
   'src/server/cli-cmd.js|e': ['harness', 'a CLI binary entry\'s name'],
-  'src/server/conversation-deliver.js|e': ['delivery', 'a ladder stash entry at the eviction line: its sender name is printed only for kind `peer` (a session\'s own name); VibeSpace\'s own labels (a job\'s `Background Work · <name>`) print as their kind (verify r8 ③)'],
   'src/server/conversation-deliver.js|r': ['delivery', 'a rung\'s refusal reason'],
   // lane notify-retry (2026-10-01): the retry park's journal lines — the primitive's reason (timeout / a socket error code) and
   // the ceiling's own sentence at a re-judge (an account name + numbers); a parked entry's WORDS are in its `text`, which no
@@ -681,7 +680,7 @@ const I_RECV = {
   'src/server/conversation-deliver.js|attempt': ['delivery', 'a parked delivery\'s attempt record: the primitive\'s reason (timeout / a socket error code) + phase, never a record\'s words'],
   'src/jobs.js|r': ['delivery', 'the ladder\'s answer to a notification (a rung\'s refusal reason; the parked reason + phase)'], 'src/server/desktop-access.js|plan': ['desktop app', 'an install plan\'s label'],
   'src/server/desktop-app-keeper.js|rec': ['desktop app', 'an app label'], 'src/server/incident-wiring.js|req.body': ['caller', 'the owner\'s own incident note'],
-  'src/server/conversation-ops.js|g': ['quota', 'a spend verdict\'s words in an automation\'s refusal, through the one door (agentSpendWords, line 1053\'s door; r5229 restated): a held verdict\'s code only, else the authorizer\'s own sentence on the key\'s identity (lane automation-verbs)'], 'src/server/conversation-ops.js|v.spec': ['session', 'the opened conversation\'s name (an automation\'s judged spec) in the open\'s journal line'],
+  'src/server/conversation-ops.js|g': ['quota', 'a spend verdict\'s words in an automation\'s refusal, through the one door (agentSpendWords, line 1053\'s door; r5229 restated): a held verdict\'s code only, else the authorizer\'s own sentence on the key\'s identity (lane automation-verbs)'],
   'src/server/session-stdout.js|session': ['session', 'a session\'s name'], 'src/server/spend-guard.js|v': ['quota', 'a spend verdict\'s detail'], 'src/delivery-wake.js|probe': ['quota', 'the spend guard\'s probe verdict — its own refusal sentence, said to the sender and on the row (the manager design\'s piece 7)'],
   'src/server/stdout/acp-events.js|msg': ['harness', 'an ACP frame\'s reason'], 'src/server/stdout/codex-events.js|msg.payload': ['harness', 'a codex event\'s reason'],
   'src/server/usage-pool-engine.js|b': ['quota', 'a bucket\'s label'], 'src/server/usage-pool-engine.js|dest': ['account', 'a pool member'], 'src/server/usage-pool-engine.js|lane': ['quota', 'a lane\'s name'],

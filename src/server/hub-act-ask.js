@@ -83,7 +83,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
   let writingFor = null; // the machine whose list an "always" answer is writing (its cards settle with who answered)
 
   const rawOf = (hostId) => { try { return hosts.get(hostId); } catch { return null; } };
-  const machineOf = (hostId) => { const h = rawOf(hostId); return (h && (h.name || h.id)) || String(hostId); };
+  const machineOf = (hostId) => { const h = rawOf(hostId); return (h && (h.name || h.id)) || String(hostId); };   // the For-you items' and refusals' words — the JOURNAL names the machine by its registry id, hostId (B-ae8c, 主开发 r11948 W2)
   /** The machine's stored 「Hub 自动化」 list: a mode, null (not set — the default applies) or 'unknown' (unreadable). */
   function machinePolicyOf(hostId) {
     const a = E.exitAccessOf(rawOf(hostId));
@@ -125,13 +125,13 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
     // lane ledger-dedup-law F3: a BACKGROUND subject on an asking machine × kind is its ONE standing item — no card per act
     if (userTodos && P.background(P.byKindOf(payload && payload.by)) && (v.verdict === 'ask' || v.reason === 'quiet')) {
       const st = standing.get(v.dk) || storedSubject(v.dk); // r5: no entry ⇒ the store's decision for this subject, if any
-      if (st && st.state === 'once') { standing.delete(v.dk); log(`${st.machine}: ${payload.by}'s ${st.kind} act goes — the user allowed it once`); return Promise.resolve({ ok: true, ask: 'allowed', ...(st.answeredBy ? { answeredBy: st.answeredBy } : {}) }); }
+      if (st && st.state === 'once') { standing.delete(v.dk); log(`${st.hostId}: ${payload.by}'s ${st.kind} act goes — the user allowed it once`); return Promise.resolve({ ok: true, ask: 'allowed', ...(st.answeredBy ? { answeredBy: st.answeredBy } : {}) }); }
       if (st && !v.join) { bump(st, payload); return Promise.resolve(st.state === 'denied' ? refusal('hub_act_denied', { ...v, reason: '' }, hostId, { ask: 'denied' }) : refusal('ask_standing', v, hostId, { ask: 'standing' })); }
     }
     if (v.verdict === 'deny') return Promise.resolve(refusal(v.code, v, hostId, { ask: AUDIT_OF[v.reason] || 'denied' }));
     return new Promise((resolve) => {
       const waiter = { resolve, payload };
-      if (v.join) { const k = asks.get(byKey.get(v.dk)); if (k) { k.waiters.push(waiter); log(`${k.machine}: another ${k.kind} act by ${payload.by} joins its ask that is up (${k.waiters.length} waiting)`); return; } }
+      if (v.join) { const k = asks.get(byKey.get(v.dk)); if (k) { k.waiters.push(waiter); log(`${k.hostId}: another ${k.kind} act by ${payload.by} joins its ask that is up (${k.waiters.length} waiting)`); return; } }
       open(hostId, v, payload, waiter);
     });
   }
@@ -165,7 +165,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
         return;
       }
       k.todoId = st.todoId;
-      log(`${machine}: ${by} asks to ${P.KIND_WORDS[v.kind]} (${summary}) — held until the user answers (≤ 60 s); its standing item counts every later refusal`);
+      log(`${hostId}: ${by} asks to ${P.KIND_WORDS[v.kind]} (${summary}) — held until the user answers (≤ 60 s); its standing item counts every later refusal`);
       k.timer = timers.set(() => settle(k, 'expired', { why: 'timeout' }), P.ASK_TTL_MS);
       k.timer?.unref?.();
       return;
@@ -183,13 +183,13 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
         k.todoId = it && it.id;
       } catch (e) {
         // the store refused the item: an ask nobody can see must not hold the act 60 s — refused NOW
-        log(`${machine}: the ask to ${P.KIND_WORDS[v.kind]} could not be filed in For you: ${e.message}`);
+        log(`${hostId}: the ask to ${P.KIND_WORDS[v.kind]} could not be filed in For you: ${e.message}`);
         asks.delete(askId); byKey.delete(v.dk);
         waiter.resolve(refusal('ask_unfiled', v, hostId, { ask: 'unfiled', error: e.message }));
         return;
       }
     }
-    log(`${machine}: ${by} asks to ${P.KIND_WORDS[v.kind]} (${summary}) — held until the user answers (≤ 60 s)`);
+    log(`${hostId}: ${by} asks to ${P.KIND_WORDS[v.kind]} (${summary}) — held until the user answers (≤ 60 s)`);
     k.timer = timers.set(() => settle(k, 'expired', { why: 'timeout' }), P.ASK_TTL_MS);
     k.timer?.unref?.();
   }
@@ -217,7 +217,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
       try { const it = userTodos.get?.(k.todoId); const by = outcome === 'expired' ? 'ask-expired' : why === 'gone' ? 'ask-over' : outcome; if (it && it.status === 'open') { if (fact && typeof userTodos.resolveAnswered === 'function') userTodos.resolveAnswered([k.todoId], by, fact); else userTodos.setStatus(k.todoId, 'done', by); } } catch { }
     }
     const allowed = outcome === 'allowed' || outcome === 'always';
-    log(`${k.machine}: the ask to ${P.KIND_WORDS[k.kind]} ${allowed ? 'was allowed' : outcome === 'expired' ? 'got no answer in 60 s' : 'was denied'}${answeredBy ? ` by ${answeredBy}` : ''} — ${k.waiters.length} act(s) ${allowed ? 'go' : 'refused'}`);
+    log(`${k.hostId}: the ask to ${P.KIND_WORDS[k.kind]} ${allowed ? 'was allowed' : outcome === 'expired' ? 'got no answer in 60 s' : 'was denied'}${answeredBy ? ` by ${answeredBy}` : ''} — ${k.waiters.length} act(s) ${allowed ? 'go' : 'refused'}`);
     const v = { kind: k.kind, reason: '' };
     for (const w of k.waiters) {
       try {
@@ -246,7 +246,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
         for (const o of [...standing.values()]) if (o.hostId === st.hostId) { closeStanding(o, 'always'); standing.delete(o.dk); }
         return { ok: true, state: 'always', machine: st.machine };
       }
-      if (a === 'once') { st.state = 'once'; st.answeredBy = answeredBy; recent.delete(st.dk); closeStanding(st, 'allowed'); log(`${st.machine}: ${st.by}'s next ${st.kind} act may go (allowed once${answeredBy ? ` by ${answeredBy}` : ''})`); return { ok: true, state: 'allowed', machine: st.machine }; }
+      if (a === 'once') { st.state = 'once'; st.answeredBy = answeredBy; recent.delete(st.dk); closeStanding(st, 'allowed'); log(`${st.hostId}: ${st.by}'s next ${st.kind} act may go (allowed once${answeredBy ? ` by ${answeredBy}` : ''})`); return { ok: true, state: 'allowed', machine: st.machine }; }
       st.state = 'denied'; closeStanding(st, 'denied', { denied: true, by: answeredBy || 'user', decidedBy: 'person' });
       return { ok: true, state: 'denied', machine: st.machine };
     }
@@ -379,7 +379,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
     st.state = 'ended'; // a hold still in flight never re-files it
     standing.delete(st.dk);
     recent.delete(st.dk);
-    log(`${st.machine}: ${st.by}'s standing ${st.kind} item closed — ${why}`);
+    log(`${st.hostId}: ${st.by}'s standing ${st.kind} item closed — ${why}`);
   }
   function selfClose(id, outcome) { selfClosing = true; try { userTodos.setStatus(id, 'done', outcome); } catch { } finally { selfClosing = false; } }
   /** A machine unpaired: its cards settle (nothing left to act on). */
@@ -426,7 +426,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
       st.todoId = (it && it.id) || st.todoId; st.writtenAt = t; st.fileError = null;
       if (it && it.decided) return 'decided'; // r5: the store never reopens a decided item — the Deny stands
       return true;
-    } catch (e) { st.fileError = e.message; log(`${st.machine}: the standing item could not be filed in For you: ${e.message}`); return false; }
+    } catch (e) { st.fileError = e.message; log(`${st.hostId}: the standing item could not be filed in For you: ${e.message}`); return false; }
   }
   /** Our own resolution of a standing item (an answer, the machine's list, the machine gone). r3: the item's
    *  `resolvedFact.denied` says whether the OWNER denied it (read back at boot — `fact` is given by the Deny alone; every
@@ -455,7 +455,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
  * instance's kind (a fleet pod: VIBESPACE_INSTANCE_NAME or the shared presets folder), the machine list's writer (exit-proxy's
  * PATCH — the dialog's own door, its audit line), an agent's conversation name, and the boot reconcile.
  */
-function wire({ hosts, userTodos, exitProxy, settingOf, activeSessions, env = process.env, log = (m) => console.log('[hub-acts]', m) } = {}) {
+function wire({ hosts, userTodos, exitProxy, settingOf, activeSessions, env = process.env, log = (m) => console.log(`[hub-acts] ${m}`) } = {}) {
   const presetsDir = () => { try { return require('./cluster-presets.js').sharedPresets().dir || null; } catch { return null; } };
   const R = require('../window-reach.js');
   const asker = create({
