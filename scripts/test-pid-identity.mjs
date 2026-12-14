@@ -1432,11 +1432,11 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const sbdFalls = (rat) => rat.every((e, i) => i === 0 || e.every((v, j) => v <= rat[i - 1][j]));
     const colS = hubCol(SSD), ratS = SBD.ratchet || [];
     const standS = sbdStanding(SBD.rows, colS); if (standS.length) console.log(`  · the socket base's debt rows standing above their counts (printed, lowered by their lane): ${standS.join('; ')}`);
-    ok(sbdReds(SBD.rows, colS).length === 0 && JSON.stringify(ratS[ratS.length - 1]) === JSON.stringify(sbdTot(SBD.rows)) && sbdFalls(ratS) && Object.keys(colS).length > 0,
+    ok(sbdReds(SBD.rows, colS).length === 0 && JSON.stringify(ratS[ratS.length - 1]) === JSON.stringify(sbdTot(SBD.rows)) && sbdFalls(ratS) && Object.keys(SSD.rows || {}).length > 0 && JSON.stringify(hubCol({ rows: { 'a-lane': { 'stand-in/hub-file': { hub: 2, chrome: 1 }, 'stand-in/no-hub-file': { hub: 0, chrome: 1 } } } })) === '{"stand-in/hub-file":2}',   // 主开发 r12020 A3: the column may be EMPTY (the hub debt reached nought, record 3966); the reader is shown not blind on a planted hub row and a planted hub-less row
       `主开发 r9983 (f): the socket base's debt rows — ${sbdTot(SBD.rows)[1]} hub start(s) outside the scrub and the starter in ${sbdTot(SBD.rows)[0]} files, each a row of scripts/fixtures/socket-base-debt.json, none above its row; the ratchet only falls`,
       sbdReds(SBD.rows, colS));
-    const fS = Object.keys(colS)[0], noRowS = { ...SBD.rows }; delete noRowS[fS];
-    ok(sbdReds(noRowS, colS).length === 1 && sbdReds({ ...SBD.rows, [fS]: colS[fS] - 1 }, colS).length === 1 && !sbdFalls([...ratS, ratS[ratS.length - 1].map((v) => v + 1)]),
+    const fS = 'stand-in/hub-file', colR = { ...colS, [fS]: 2 }, rowsR = { ...SBD.rows, [fS]: 2 }, noRowS = { ...rowsR }; delete noRowS[fS];   // 主开发 r12020 A3: the reds on a PLANTED file, never the column's first live row (it may have none)
+    ok(sbdReds(rowsR, colR).length === 0 && sbdReds(noRowS, colR).length === 1 && sbdReds({ ...rowsR, [fS]: colR[fS] - 1 }, colR).length === 1 && !sbdFalls([...ratS, ratS[ratS.length - 1].map((v) => v + 1)]),
       "r9983 (f) REDs: a hub start outside the scrub with no row is red; one above its row is red; a ratchet entry that rises is red");
     // r8789: THE CENSUS of the roads — every box suite names its road (words) BEFORE its first start of the driver, and marks it run
     const ROAD_CALL = /\bnameRoad\(\s*\w+\s*,\s*(?:'([^']+)'|"([^"]+)")/;
