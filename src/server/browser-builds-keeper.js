@@ -471,7 +471,7 @@ function create(ctx, slot) {
     try {
       if (!wasLive) {
         setChoice(c); commit();
-        log.log?.(`[browser] ${p.id} "${p.label}": its Chrome build is now ${BB.buildWords(to)} (was ${BB.buildWords(from)}) — not running, the next launch runs it`);
+        log.log?.(`[browser] ${p.id}: its Chrome build is now ${BB.buildWords(to)} (was ${BB.buildWords(from)}) — not running, the next launch runs it`);
         return { ok: true, profile: pview(p), from, to, restarted: false, told: [], reopened: [] };
       }
       const pre = leases.map((l) => interruptForRelaunch(p, l, { from, to })); // what each holder had in flight is cut NOW, before the stop
@@ -483,10 +483,10 @@ function create(ctx, slot) {
         setChoice(was); commit();
         let restored = false;
         try { await start(p.id, { why: 'build change rolled back' }); restored = true; }
-        catch (e2) { log.warn?.(`[browser] ${p.id} "${p.label}": the build change did not start (${e && e.code}) and the roll back to ${BB.buildWords(from)} did not start either — ${e2 && e2.message}`); }
+        catch (e2) { log.warn?.(`[browser] ${p.id}: the build change did not start (${e && e.code}) and the roll back to ${BB.buildWords(from)} did not start either — ${e2 && e2.message}`); }
         if (restored) await reopenLeaseTabs(p, leases);
         told = tellRelaunch(pre, restored ? 'restored' : 'down'); // verify r1 (F9): said as it happened
-        log.log?.(`[browser] ${p.id} "${p.label}": the build change ${BB.buildWords(from)} → ${BB.buildWords(to)} did not start (${e && e.code}: ${String(e && e.message).slice(0, 160)}) — put back${restored ? ' and started again' : ' (not started)'}`);
+        log.log?.(`[browser] ${p.id}: the build change ${BB.buildWords(from)} → ${BB.buildWords(to)} did not start (${e && e.code}: ${String(e && e.message).slice(0, 160)}) — put back${restored ? ' and started again' : ' (not started)'}`);
         if (e && typeof e === 'object') { e.restored = restored; throw e; }
         throw namedError('launch_failed', String(e), { restored });
       }
@@ -496,7 +496,7 @@ function create(ctx, slot) {
       // asks first), and every conversation on it is told that second outcome too
       { const recN = ctx.reg.browsers[p.id]; if (recN) recN.buildChange = { at: now(), was: was ? { ...was } : null, from, to, pid: recN.browser ? recN.browser.pid : null }; }
       commit();
-      log.log?.(`[browser] ${p.id} "${p.label}": Chrome build ${BB.buildWords(from)} → ${BB.buildWords(to)} by the user — restarted, ${told.length} conversation(s) told, ${reopened.filter((r) => r.ok).length}/${reopened.length} tab(s) reopened${browser && browser.runningBuild ? ', running ' + browser.runningBuild : ''}`);
+      log.log?.(`[browser] ${p.id}: Chrome build ${BB.buildWords(from)} → ${BB.buildWords(to)} by the user — restarted, ${told.length} conversation(s) told, ${reopened.filter((r) => r.ok).length}/${reopened.length} tab(s) reopened${browser && browser.runningBuild ? ', running ' + browser.runningBuild : ''}`);
       return { ok: true, profile: pview(p), from, to, restarted: true, told, reopened, browser };
     } finally { switching.delete(p.id); commit(); }
   }
@@ -515,16 +515,16 @@ function create(ctx, slot) {
       try {
         const leases = ctx.reg.leases.filter((l) => l.profileId === p.id);
         const pre = leases.map((l) => interruptForRelaunch(p, l, { from: bc.from, to: bc.to }));
-        log.warn?.(`[browser] ${p.id} "${p.label}": ${BB.buildWords(bc.to)} closed within ${Math.round((now() - Number(bc.at || 0)) / 1000)} s of the change (seen by ${seenBy}) — falling back to ${BB.buildWords(bc.from)}`);
+        log.warn?.(`[browser] ${p.id}: ${BB.buildWords(bc.to)} closed within ${Math.round((now() - Number(bc.at || 0)) / 1000)} s of the change (seen by ${seenBy}) — falling back to ${BB.buildWords(bc.from)}`);
         await stop(p.id, { why: 'switch' });
         if (bc.was && bc.was.kind && bc.was.kind !== 'default') p.browser = { ...bc.was }; else delete p.browser;
         delete p.buildMissing;
         commit();
         try { await start(p.id, { why: `build change rolled back (${BB.buildWords(bc.to)} closed within seconds)` }); restored = true; }
-        catch (e) { log.warn?.(`[browser] ${p.id} "${p.label}": the fall back to ${BB.buildWords(bc.from)} did not start either — ${e && e.message}`); }
+        catch (e) { log.warn?.(`[browser] ${p.id}: the fall back to ${BB.buildWords(bc.from)} did not start either — ${e && e.message}`); }
         const reopened = restored ? await reopenLeaseTabs(p, leases) : [];
         const toldFb = tellRelaunch(pre, restored ? 'fell-back' : 'fell-down');
-        log.log?.(`[browser] ${p.id} "${p.label}": fell back to ${BB.buildWords(bc.from)} — ${restored ? 'started' : 'NOT started'}, ${toldFb.length} conversation(s) told, ${reopened.filter((x) => x.ok).length}/${reopened.length} tab(s) reopened`);
+        log.log?.(`[browser] ${p.id}: fell back to ${BB.buildWords(bc.from)} — ${restored ? 'started' : 'NOT started'}, ${toldFb.length} conversation(s) told, ${reopened.filter((x) => x.ok).length}/${reopened.length} tab(s) reopened`);
         if (userTodos && typeof userTodos.add === 'function') {
           const text = `Agent browser "${p.label}": ${BB.buildWords(bc.to)} closed within seconds of starting — ${restored ? `it is back on ${BB.buildWords(bc.from)}` : `${BB.buildWords(bc.from)} did not start again either; it is not running (the next browser command starts it on ${BB.buildWords(bc.from)})`}`;
           try { userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'normal', by: 'agent', text, detail: `The Chrome build of "${p.label}" was changed from ${BB.buildWords(bc.from)} to ${BB.buildWords(bc.to)}; that build started and then closed, so VibeSpace put the profile back on ${BB.buildWords(bc.from)}${restored ? ' and started it again' : ''}. Change build… in the Agent browser panel tries another one.`, sessionName: 'Agent browser' }); }

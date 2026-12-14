@@ -160,7 +160,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
   const owedReceipts = new Map();   // requestId (or a words proposal's id, r5319 (3)) → { conv, todoId, who }
   let receiptWatch = false, dueArmed = false;
   const receiptsDue = new Map();
-  const markReceipt = (todoId, who, requestId, word) => { if (!userTodos || !todoId || typeof userTodos.noteReceipt !== 'function') return true; try { userTodos.noteReceipt(todoId, word); return true; } catch (e) { log(`${who}: the receipt mark of ${requestId} could not be written: ${e.message} — kept, written again at the stash's next word`); return false; } };
+  const markReceipt = (todoId, who, requestId, word) => { if (!userTodos || !todoId || typeof userTodos.noteReceipt !== 'function') return true; try { userTodos.noteReceipt(todoId, word); return true; } catch (e) { log(`the receipt mark of ${requestId} could not be written: ${e.message} — kept, written again at the stash's next word`); return false; } };
   // the stash's words are read OFF their own turn (a drain is a prompt's road: nothing of ours rides it) and as one batch
   const flushDue = () => { dueArmed = false; for (const [ref, word] of [...receiptsDue]) { receiptsDue.delete(ref); const o = owedReceipts.get(ref); if (o && markReceipt(o.todoId, o.who, ref, word)) owedReceipts.delete(ref); } };
   const due = (ref, word) => { receiptsDue.set(ref, word); if (!dueArmed) { dueArmed = true; setImmediate(flushDue); } };
@@ -259,7 +259,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
         text: card.text, detail: card.detail, i18n: card.i18n,
         action: { type: 'secret-request', requestId, into: P.intoOf(v.target), kind: v.target.kind === 'entry' ? v.target.entryKind : v.target.kind === P.LOGIN_KIND ? P.LOGIN_KIND : v.target.kind === P.TOTP_KIND ? P.TOTP_KIND : v.target.kind === P.DECRYPT_KIND ? P.DECRYPT_KIND : '', conv, scope, ...(v.target.kind === 'entry' && v.target.hosts.length ? { hosts: v.target.hosts.join(' '), grant } : {}), ...(v.target.kind === P.LOGIN_KIND ? { hosts: v.target.origin, grant, ...(v.target.update ? { update: v.target.update } : {}) } : {}), ...(v.target.kind === P.TOTP_KIND ? { grant, ...(v.target.name ? { totpName: v.target.name } : {}) } : {}), ...(v.target.kind === P.DECRYPT_KIND ? { ref: v.target.ref, entry: v.target.entry } : {}) },   // decrypt: B-0830 U3b (the key's reference and entry — re-judged by decryptTargetOf at a read)   // totp: lane totp-request-card (the proposed name, scalar)   // hosts + grant: lane vault-use-grants (scalars: the action's fields are)   // = P.ACTION_TYPE (spelled for the approval census's grep) — ids and the place; the words are the item's own (a clear takes them), never a value
       });
-    } catch (e) { log(`${who}: the paste request could not be filed in For you: ${e.message}`); return named('unfiled'); }
+    } catch (e) { log(`${caller.conversationId || caller.sessionKey || 'a conversation'}: the paste request could not be filed in For you: ${e.message}`); return named('unfiled'); }
     if (!it || !it.id) return named('unfiled');
     open.set(requestId, { requestId, todoId: it.id, conv, scope, sessionKey: caller.sessionKey || null, who, words: v.words, purpose: v.purpose, target: v.target, place, grant });
     audit('vault-secret-request', { by: { kind: 'agent', key: caller.sessionKey || null, name: caller.name || null }, conv: scope, place: v.target.kind === 'field' ? P.intoOf(v.target) : v.target.kind === P.LOGIN_KIND ? `a website login on ${v.target.origin}` : v.target.kind === P.TOTP_KIND ? 'a two-step code' : v.target.kind === P.DECRYPT_KIND ? `the decrypt of ${v.target.entry}` : `a new ${v.target.entryKind} entry`, purpose: v.purpose, requestId });
@@ -773,7 +773,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
         text: card.text, detail: card.detail, i18n: card.i18n,
         action: { type: 'vault-words-ask', askId: proposalId, entry: String(entry), ref: String(ref || ''), conv, scope },   // = P.WORDS_TYPE (spelled for the approval census's grep) — ids only (`askId`: the held-ask grammar every surface draws); the words are the item's own lines (a clear takes them)
       });
-    } catch (e) { log(`${who}: the words proposal could not be filed in For you: ${e.message}`); return named('unfiled'); }
+    } catch (e) { log(`${caller.conversationId || caller.sessionKey || 'a conversation'}: the words proposal could not be filed in For you: ${e.message}`); return named('unfiled'); }
     if (!it || !it.id) return named('unfiled');
     wopen.set(proposalId, { proposalId, todoId: it.id, conv, scope, sessionKey: caller.sessionKey || null, who, entry: String(entry), ref: String(ref || ''), from, to });
     audit('vault-words-proposed', { by: { kind: 'agent', key: caller.sessionKey || null, name: caller.name || null }, conv: scope, entry: String(entry), proposalId });   // ids — the words ride the item and the writer's own line

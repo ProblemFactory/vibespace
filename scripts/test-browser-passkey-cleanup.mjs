@@ -349,7 +349,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const { X, r } = await refuseRun('person-cancel', [['WebAuthn.removeCredential', REFUSED], ['WebAuthn.removeVirtualAuthenticator', REFUSED], ['WebAuthn.disable', REFUSED]]);
     X.f.push({ method: 'Target.targetDestroyed', params: { targetId: 'T1' } }); await sleep2(5);
     const resolved = (X.world.resolved || []).slice(); X.D.shutdown();
-    ok(r.lent.keys.join() && r.rest && r.keys.length === 1 && r.said.length === 1 && /the passkey lent to the tab «Use Your Passkey» could not be taken back \(1 key\) — removeCredential: refused \(Internal error\); removeVirtualAuthenticator: refused \(Internal error\); disable: refused \(Internal error\)$/.test(r.said[0]) && r.items.length === 1 && typeof PK.leftForYouItem === 'function' && r.items[0] === PK.leftForYouItem({ tab: 'Use Your Passkey' }).text && r.fy[0] === (PK.LEFT_WORDS || {}).text && resolved.length === 1,
+    ok(r.lent.keys.join() && r.rest && r.keys.length === 1 && r.said.length === 1 && /the passkey lent to its tab [^ ]{1,8} could not be taken back \(1 key\) — removeCredential: refused \(Internal error\); removeVirtualAuthenticator: refused \(Internal error\); disable: refused \(Internal error\)$/.test(r.said[0]) && r.items.length === 1 && typeof PK.leftForYouItem === 'function' && r.items[0] === PK.leftForYouItem({ tab: 'Use Your Passkey' }).text && r.fy[0] === (PK.LEFT_WORDS || {}).text && resolved.length === 1,
       'B-97ae walk (b) the browser refuses the key\'s removal, the authenticator\'s and the environment\'s on a live session ⇒ said by name ONCE (the server log names the steps), the tab named to the person in the For-you tray, resolved when the tab closes', { ...r, resolved });
   }
   {
@@ -391,7 +391,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     X.world.fail = new Map([['WebAuthn.removeCredential', 'Internal error']]); X.say({ ev: 'end', id: 3, outcome: 'ok' }, 8); await atRest97(X); X.world.fail = null;
     const again = { open: openFy(X).length, lines: X.world.said.slice(opening.length).filter((l) => /could not be taken back/.test(l)).length };
     X.D.shutdown();
-    ok(filed.left && filed.open === 1 && filed.said.length === 1 && !after.left && !after.keys.length && after.open === 0 && after.resolved.length === 1 && after.said.length === 2 && /the passkey left on the tab «Use Your Passkey» is gone now \(a later clean-up found the tab clean\)$/.test(after.said[1]) && again.open === 1 && again.lines === 2,
+    ok(filed.left && filed.open === 1 && filed.said.length === 1 && !after.left && !after.keys.length && after.open === 0 && after.resolved.length === 1 && after.said.length === 2 && /the passkey left on its tab [^ ]{1,8} is gone now \(a later clean-up found the tab clean\)$/.test(after.said[1]) && again.open === 1 && again.lines === 2,
       'B-97ae round 2 MUST 1: a later clean-up that finds the tab clean ENDS the leftover — its item resolved, said once; the once-key let go (a new leftover there is said again); the next sign-in that meets the leftover key says nothing untrue («not loaded»)', { filed, after, again });
   }
   for (const how of ['socket', 'detached', 'restart']) {
@@ -421,7 +421,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     gone97(X, 'destroyed'); await sleep2(400);
     const r = { left: leftOf(X), said: X.world.said.slice(opening.length), items: openFy(X).map((i) => i.text) };
     free7(X); await sleep2(10); X.D.shutdown();
-    ok(!!r.left && r.left.unchecked && r.said.length === 1 && /whether the passkey lent to the tab «Use Your Passkey» was taken back could not be checked — the browser did not answer \(getCredentials: did not answer\)$/.test(r.said[0]) && r.items.length === 1 && typeof PK.leftForYouItem === 'function' && r.items[0] === PK.leftForYouItem({ tab: 'Use Your Passkey', unchecked: true }).text,
+    ok(!!r.left && r.left.unchecked && r.said.length === 1 && /whether the passkey lent to its tab [^ ]{1,8} was taken back could not be checked — the browser did not answer \(getCredentials: did not answer\)$/.test(r.said[0]) && r.items.length === 1 && typeof PK.leftForYouItem === 'function' && r.items[0] === PK.leftForYouItem({ tab: 'Use Your Passkey', unchecked: true }).text,
       'B-97ae round 2 MUST 2 … the look itself got no answer on a live session ⇒ «could not be checked — the browser did not answer», the item «could not check», never «refused»', r);
   }
   // MUST 3(ii): THE HANDOVER agent → person judges its removal as (b) does — refused on a live session ⇒ said, the tab named
@@ -442,10 +442,10 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const { X, opening } = await lend97('agent');
     const e = X.w().targets.get('T1'); e.title = title; e.url = url;
     await leaveKey97(X);
-    const said = X.world.said.slice(opening.length), item = openFy(X)[0] || null, m = /the tab «([^»]*)»/.exec(said[0] || '');
+    const said = X.world.said.slice(opening.length), item = openFy(X)[0] || null, m = /its tab (\S{1,8}) /.exec(said[0] || '');
     X.D.shutdown();
-    ok(!!m && !!item && m[1] === want && item.i18n.text.params.tab === want && !/token|email|\?|‮|\n/.test(said[0] + item.text),
-      `B-97ae round 2 (smaller 1): the tab is named the same in the log and the item — ${title ? 'its title cleaned' : 'no title ⇒ its ORIGIN'} («${want}»), never the raw title or the address's query`, { said, item: item && item.text });
+    ok(!!m && !!item && m[1] === 'T1' && item.i18n.text.params.tab === want && !String(said[0] || '').includes(want) && !/token|email|\?|‮|\n|vercel|evil/.test(said[0] || '') && !/token|email|\?|‮|\n/.test(item.text),
+      `B-97ae round 2 (smaller 1), restated by B-ae8c (主开发 r11945): the item names the tab — ${title ? 'its title cleaned' : 'no title ⇒ its ORIGIN'} («${want}»), never the raw title or the address's query; the log names it by its id alone (neither its title nor its address)`, { said, item: item && item.text });
   }
   // smaller 2: a cap — past `leftMax` tabs of one browser, ONE item counts the rest
   {
@@ -504,7 +504,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     X.say({ ev: 'end', id: 2, outcome: 'ok' }, 8); await atRest97(X);
     const after = { left: leftOf(X), uv: uv7(X, A), open: openFy(X).length, resolved: (X.world.resolved || []).length };
     X.D.shutdown();
-    ok(!!filed.left && !filed.keys.length && filed.uv && filed.said.length === 1 && /the passkey lent to the tab «Use Your Passkey» could not be taken back \(0 keys, user verification on\) — setUserVerified: refused \(Internal error\)$/.test(filed.said[0]) && filed.items.length === 1 && typeof PK.leftForYouItem === 'function' && filed.items[0] === PK.leftForYouItem({ tab: 'Use Your Passkey', uvOnly: true }).text && filed.items[0] !== PK.leftForYouItem({ tab: 'Use Your Passkey' }).text && !after.left && !after.uv && after.open === 0 && after.resolved === 1,
+    ok(!!filed.left && !filed.keys.length && filed.uv && filed.said.length === 1 && /the passkey lent to its tab [^ ]{1,8} could not be taken back \(0 keys, user verification on\) — setUserVerified: refused \(Internal error\)$/.test(filed.said[0]) && filed.items.length === 1 && typeof PK.leftForYouItem === 'function' && filed.items[0] === PK.leftForYouItem({ tab: 'Use Your Passkey', uvOnly: true }).text && filed.items[0] !== PK.leftForYouItem({ tab: 'Use Your Passkey' }).text && !after.left && !after.uv && after.open === 0 && after.resolved === 1,
       'B-97ae round 3 MUST 1: the key removed but the browser refused to turn user verification off ⇒ a leftover — said «0 keys, user verification on», filed with the UV words; a later clean-up that turns it off ends it', { filed, after });
   }
   {
@@ -513,7 +513,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     gone97(X, 'destroyed'); await sleep2(400);
     const r = { left: leftOf(X), said: X.world.said.slice(opening.length), items: openFy(X).map((i) => i.text) };
     free7(X); await sleep2(10); X.D.shutdown();
-    ok(!!r.left && r.said.length === 1 && /whether user verification on the tab «Use Your Passkey» was turned off could not be checked — the browser did not answer \(setUserVerified: did not answer\)$/.test(r.said[0]) && r.items.length === 1 && typeof PK.leftForYouItem === 'function' && r.items[0] === PK.leftForYouItem({ tab: 'Use Your Passkey', unchecked: 'silent' }).text,
+    ok(!!r.left && r.said.length === 1 && /whether user verification on its tab [^ ]{1,8} was turned off could not be checked — the browser did not answer \(setUserVerified: did not answer\)$/.test(r.said[0]) && r.items.length === 1 && typeof PK.leftForYouItem === 'function' && r.items[0] === PK.leftForYouItem({ tab: 'Use Your Passkey', unchecked: 'silent' }).text,
       'B-97ae round 3 MUST 1 … the UV-off got no answer (the key gone) ⇒ «whether user verification … was turned off could not be checked», the item «could not check» — never «it is still on that tab»', r);
   }
   // MUST 2: THE PERSON'S OWN CANCEL — the bridge carries `failed` (never `ended`), the live window says the cancel did not go through
@@ -559,8 +559,8 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     await leaveKey97(X);
     const said = X.world.said.slice(opening.length), item = openFy(X)[0] || null;
     X.D.shutdown();
-    ok(cases.length === 7 && cases.every((c) => c.got === c.want) && /the tab «https:\/\/vercel\.com» could not be taken back/.test(said[0] || '') && !!item && item.i18n.text.params.tab === 'https://vercel.com' && !/token|email/.test((said[0] || '') + item.text),
-      'B-97ae round 3 MUST 3: a title that IS an address (the tab\'s own — an untitled page — or one that parses as one) is named by the tab\'s ORIGIN, in the line and the item; a real title stays', { cases: cases.filter((c) => c.got !== c.want), said, item: item && item.text });
+    ok(cases.length === 7 && cases.every((c) => c.got === c.want) && /its tab T1 could not be taken back/.test(said[0] || '') && !/vercel|token|email/.test(said[0] || '') && !!item && item.i18n.text.params.tab === 'https://vercel.com' && !/token|email/.test(item.text),
+      'B-97ae round 3 MUST 3, restated by B-ae8c (主开发 r11945): a title that IS an address (the tab\'s own — an untitled page — or one that parses as one) is named by the tab\'s ORIGIN in the item; a real title stays; the log names the tab by its id alone', { cases: cases.filter((c) => c.got !== c.want), said, item: item && item.text });
   }
   // smaller 1: a look the browser REFUSED is not one it did not answer — two facts, two words (the line and the item)
   {
@@ -581,7 +581,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     gone97(X, 'destroyed'); await atRest97(X); X.world.fail = null;
     const r = { keys: keys7(X, A), said: X.world.said.slice(opening.length), items: openFy(X).length, left: !!leftOf(X) };
     X.D.shutdown();
-    ok(r.keys.join() === 'UGFnZU1hZGUx' && !r.left && r.items === 0 && r.said.length === 1 && /a passkey the page made on the tab «Use Your Passkey» could not be removed from it — removeCredential: refused \(Internal error\)$/.test(r.said[0]),
+    ok(r.keys.join() === 'UGFnZU1hZGUx' && !r.left && r.items === 0 && r.said.length === 1 && /a passkey the page made on its tab [^ ]{1,8} could not be removed from it — removeCredential: refused \(Internal error\)$/.test(r.said[0]),
       'B-97ae round 3 (smaller 2): the lent key removed, a key the PAGE made refused ⇒ never «the passkey VibeSpace lent» (no item) — said as what it is in the log', r);
   }
   // smaller 3: after a page went (a crash here), its drain sends no call that would look for its dead context

@@ -43,7 +43,7 @@ function create({ vault = null, log = console } = {}) {
     let r;
     try { r = vault.secretPut(name, pw, { kind: 'proxy-login' }); } catch (e) { r = { ok: false, code: str(e && e.message) }; } finally { if (!Buffer.isBuffer(password)) { try { pw.fill(0); } catch { /* */ } } }
     if (!r || !r.ok) return /vault_not_set_up/.test(str(r && r.code)) ? notOpen('save', 'not_set_up') : /vault_locked/.test(str(r && r.code)) ? notOpen('save', 'locked') : named('not_written', str(r && r.code) || 'not written');
-    log.log?.(`[browser-proxy] the vault keeps a proxy login: ${name}`);
+    log.log?.('[browser-proxy] the vault keeps a proxy login');   // B-ae8c: the entry by its kind (its name carries the proxy's address and user)
     return { ok: true, name };
   }
   /** A person's removal of one entry. */
