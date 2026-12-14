@@ -651,7 +651,7 @@
   },
   {
    "file": "src/server/boot-restore.js",
-   "at": "try { sshArgs = [...hosts.sshArgs(h, rport ? { reverse: `${rport}:127.0.0.1:${require('./agent-listener.js').tunnelPort(PORT, id)}` } : {}), '-T', '--', RC.remoteCommand(restoreScript, [meta.keeperSid",
+   "at": "try { sshArgs = [...hosts.sshArgs(h, rport ? { reverse: `${rport}:127.0.0.1:${require('./agent-listener.js').tunnelPort(PORT, id)}` } : {}), '-T', '--', RC.remoteCommand(restoreScript(), [meta.keeperS",
    "n": 1,
    "cls": "built"
   },

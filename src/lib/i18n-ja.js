@@ -18714,7 +18714,7 @@ export default {
   "It runs again there.": "そこで再び動いています。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "It is on {name} now, but it did not start again — resume it there.": "現在は {name} にありますが、再起動しませんでした — そこで再開してください。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "It did not start again — resume it there.": "再起動しませんでした — そこで再開してください。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
-  "This conversation was not started on {machine}: {piece} has {chars} characters, and about {fit} fit in one start to that machine. Nothing was started.": "{machine} でこの会話は開始されませんでした：{piece}は {chars} 文字ありますが、そのマシンへの 1 回の開始に収まるのはおよそ {fit} 文字です。何も開始されていません。",   // B-3972 (ii-c): a start too long to send in one
+  "This conversation was not started on {machine}: {piece} has {chars} characters, and its first {fit} fit in one start to that machine. Nothing was started.": "{machine} でこの会話は開始されませんでした：{piece}は {chars} 文字ありますが、そのマシンへの 1 回の開始に収まるのはその先頭の {fit} 文字です。何も開始されていません。",   // B-3972 (ii-c): a start too long to send in one
   "This conversation was not started on {machine}: the start is too long to send to that machine in one go. Nothing was started.": "{machine} でこの会話は開始されませんでした：この開始は長すぎて、そのマシンへ一度に送れません。何も開始されていません。",   // B-3972 (ii-c): a start too long to send in one
   "the extra arguments": "追加の引数",   // B-3972 (ii-c): a start too long to send in one
   "the first prompt": "最初のプロンプト",   // B-3972 (ii-c): a start too long to send in one

@@ -2422,10 +2422,8 @@ async function readoptOrphanKeeperSessions() {
     const metaFileW = path.join(BUFFERS_DIR, id + '.json');
     // the keeper's id and the offset placeholder each ride as one argument — «__VS_OFFSET__» is letters and underscores, which the encoding
     // keeps as they are, so the wrappers' text replace still finds it in the argv (B-0bd4 U2 (r7574 (1)): the wrappers read the may-live sentinel)
-    const restoreScript = `export PATH="$HOME/.vibespace/bin:$HOME/.local/bin:$PATH"; [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; `
-      + `${RC.decodeArg('k', 1)}; ${RC.decodeArg('o', 2)}; exec node "$HOME/.vibespace/bin/vibespace-remote-keeper" run "$k" "$o" --caps mayrun`;
     let sshArgs;
-    try { sshArgs = [...hosts.sshArgs(h, rport ? { reverse: `${rport}:127.0.0.1:${require('./agent-listener.js').tunnelPort(PORT, id)}` } : {}), '-T', '--', RC.remoteCommand(restoreScript, [meta.keeperSid, '__VS_OFFSET__'])]; } // lane lg-remote-hardening (D8b): the agent door
+    try { sshArgs = [...hosts.sshArgs(h, rport ? { reverse: `${rport}:127.0.0.1:${require('./agent-listener.js').tunnelPort(PORT, id)}` } : {}), '-T', '--', RC.remoteCommand(restoreScript(), [meta.keeperSid, '__VS_OFFSET__'])]; } // lane lg-remote-hardening (D8b): the agent door
     catch (e) { console.warn(`[boot] orphan ${f}: its line could not be built (${(e && e.code) || e}) — left for a later boot`); continue; }
     let ptyProc;
     try {
@@ -2570,7 +2568,16 @@ function restoreCatchUp(rb, { max = RESTORE_CATCHUP_MAX } = {}) {
 // B-cd4b: the LAST billing source a buffer holds (the restore's backfill reads the copy the restore already holds) — PURE
 const API_KEY_SOURCE = 'apiKeySource":"';
 function lastApiKeySource(text) { const k = text.lastIndexOf(API_KEY_SOURCE); if (k < 0) return null; const m = /^apiKeySource":"([^"]*)"/.exec(text.slice(k, k + 200)); return m ? m[1] : null; }
-module.exports = { create, lastApiKeySource, restoreBufOf, restoreCatchUp, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE,
+/** B-3972 (ii-c) THE RESTORE's fixed script (主开发 r11876 (4), r11890 M1): the keeper's id and the offset placeholder each ride as one
+ *  argument (the id ENCODED; «__VS_OFFSET__» letters and underscores, which the wrappers' text replace finds in the argv); before the
+ *  keeper, THE ONE remote prelude WITH ITS NODE FINDER (src/remote-shell.js): the line runs under plain sh, where nvm.sh does nothing */
+function restoreScript() {
+  const RC = require('../remote-command');
+  return `${require('../remote-shell').buildRemoteShellPrelude({ toolsOnPath: true, withNodeFinder: true })}${RC.decodeArg('k', 1)}; ${RC.decodeArg('o', 2)}; `
+    + `exec node "$HOME/.vibespace/bin/vibespace-remote-keeper" run "$k" "$o" --caps mayrun`;   // B-0bd4 U2 (r7574 (1)): the wrappers read the may-live sentinel
+}
+
+module.exports = { create, restoreScript, lastApiKeySource, restoreBufOf, restoreCatchUp, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE,
   STOP_EXITED_AFTER_ERROR, keptMetaOfSession, exitedAfterErrorRecordOf, afterErrorMarked, afterErrorCarried,   // B-882d: an exit after the vendor's error
   STOP_EXITED_BY_ITSELF, exitedByItselfRecordOf,   // B-882d's wider gap: an exit BY ITSELF — its reason and its PURE record
   keepExitedAfterError: (...a) => (liveKeepExitedAfterError ? liveKeepExitedAfterError(...a) : Promise.resolve(null)),

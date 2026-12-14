@@ -681,8 +681,10 @@ function browserEnvFor({ browserKey, enabled = true, variant = VARIANTS.N,
  * only when it exists, is not a symlink and `-O` says this user owns it.
  *
  * POSIX AND QUOTED: this text runs under `sh -lc` on the ssh terminal path and
- * under the remote user's LOGIN SHELL on the keeper path (zsh on this box —
- * the B-3185 lesson, where an unquoted pattern was a zsh glob group). No glob
+ * under `sh -c` on the keeper path (B-3972 (ii-c): both lines are the one
+ * builder's, read by sh; before it the keeper path's line was read by the
+ * remote user's LOGIN SHELL — zsh on this box, the B-3185 lesson, where an
+ * unquoted pattern was a zsh glob group — so the text stays glob-free). No glob
  * is expanded here: the candidate directories come from `find -name`, single-
  * quoted, and the awk program is one single-quoted word with no quote of its
  * own. Every line ends in `; ` like the preludes beside it, and the last

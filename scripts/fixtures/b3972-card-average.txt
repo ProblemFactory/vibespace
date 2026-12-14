@@ -1,0 +1,24 @@
+/** THE START's OWN FAILURE CARD for a built command past the bound (C3; r11879 W1; r11890 M2): it speaks in what the person TYPED and
+ *  counts what the hub BUILT. A piece's characters are what the person typed (the extra arguments read by the hub's ONE split,
+ *  src/spawn/line.js splitExtraArgs); its cost is THE BUILT LENGTH WITH IT AND WITHOUT IT — the line composed once more with that piece
+ *  empty (`lengthWithout`, from the road itself: exact, no search in the inner, nothing growing with the number of words). The ONE piece
+ *  whose removal alone would fit (the largest such) is named, with its characters and ABOUT HOW MANY FIT (rounded down: the room the
+ *  built line leaves without it, at its own cost a character); where none would, or the figure is nought, the sentence names no piece.
+ *  Its words in the person's language (the card reads `i18n`; `words` = the params that are keys themselves). */
+function tooLongCard({ data, h, bytes, base, lengthOf: lengthWithout }) {   // (the road now hands lengthOf: the same function)
+  const blank = (list, v) => list.map((x) => (x === v ? '' : x));
+  const blankPairs = (pairs, v) => pairs.map((p) => { const s = String(p), i = s.indexOf('='); return i > 0 && s.slice(i + 1) === v ? s.slice(0, i + 1) : p; });
+  const dropRun = (list, run) => { for (let i = list.length - run.length; run.length && i >= 0; i--) { let m = true; for (let j = 0; m && j < run.length; j++) m = list[i + j] === run[j]; if (m) return [...list.slice(0, i), ...list.slice(i + run.length)]; } return list; };
+  const typed = { extraArgs: Array.isArray(data.extraArgs) ? data.extraArgs.map(String).join(' ') : String(data.extraArgs || ''), initialPrompt: String(data.initialPrompt || ''), cwd: String(base.cwd || ''), sessionName: String(data.sessionName || '') };
+  const emptied = (k) => (k === 'extraArgs' ? { ...base, args: dropRun(base.args, splitExtraArgs(data.extraArgs)) }
+    : k === 'cwd' ? { cwd: '', args: blank(base.args, typed.cwd), envPairs: blankPairs(base.envPairs, typed.cwd) }
+      : { ...base, args: blank(base.args, typed[k]), envPairs: blankPairs(base.envPairs, typed[k]) });
+  const over = Number(bytes) - RC.MAX_COMMAND;
+  const sized = TYPED_PIECES.filter(([k]) => typed[k]).map(([k, words]) => ({ words, chars: [...typed[k]].length, cost: Number(bytes) - lengthWithout(emptied(k)) }));
+  const best = sized.filter((x) => x.cost > 0 && x.cost >= over).sort((a, b) => b.cost - a.cost)[0] || null;
+  const fit = best ? Math.floor((RC.MAX_COMMAND - (Number(bytes) - best.cost)) / (best.cost / best.chars)) : 0;
+  const card = (key, params, words) => ({ type: 'error', reqId: data.reqId, code: 'start_too_long', message: key.replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined ? params[k] : m)), i18n: { key, params, ...(words ? { words } : {}) } });
+  const machine = String((h && h.name) || '');
+  if (!best || fit < 1) return card(START_TOO_LONG_WHOLE, { machine });
+  return card(START_TOO_LONG, { machine, piece: best.words, chars: String(best.chars), fit: String(fit) }, ['piece']);
+}

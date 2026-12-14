@@ -25,7 +25,7 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { spawnFor } = require('./spawn'); // decoupling wave 2b: the per-transport spawn ladders (local / ssh / dial)
 const { remoteCmdFor, remoteRefusal } = require('./server/remote-cli'); // B-69ec: a paired machine's OWN login shell says where its CLI is
-const { sessionSpawnLine } = require('./spawn/line'); // PURE (lane antigravity-spawn-argv): THE local session line — node <wrapper> <buf> <meta> <ONE executable> …args + the env
+const { sessionSpawnLine, splitExtraArgs } = require('./spawn/line'); // PURE (lane antigravity-spawn-argv): THE local session line — node <wrapper> <buf> <meta> <ONE executable> …args + the env
 const { clientCaps } = require('./server/session-broadcast.js');   // C3 (r8894): the creator's client entry keeps its page's caps words
 const SPRI = require('./server/spawn-priority.js'); // B-460d: the start's CPU priority — a local conversation starts below the hub (nice +5 on the line itself)
 const { pipePtyShim } = require('./pty-duck'); // B-ae4b: the R6 pipe duck holds a listener SET (the liveness stamp + the consumer)
@@ -731,12 +731,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const sockName = 'cw-' + id.slice('sess-'.length);
           const socketPath = path.join(SOCKETS_DIR, sockName);
           const sessionMode = data.mode === 'chat' ? 'chat' : 'terminal';
-          // Shell-style tokenization: quoted segments stay one argument
-          // (plain split broke e.g. --append-system-prompt "two words")
-          const extraArgs = Array.isArray(data.extraArgs) ? data.extraArgs.map(String)
-            : data.extraArgs
-              ? (String(data.extraArgs).trim().match(/"[^"]*"|'[^']*'|\S+/g) || []).map(t => t.replace(/^(["'])(.*)\1$/, '$2'))
-              : [];
+          // Shell-style tokenization: quoted segments stay one argument (plain split broke e.g. --append-system-prompt "two words") —
+          // THE ONE SPLIT (src/spawn/line.js), shared with the start's failure card (B-3972 (ii-c), r11890 M2)
+          const extraArgs = splitExtraArgs(data.extraArgs);
           // S9 (B-03f2): a harness whose STORE forks server-side (opencode:
           // POST /session/:id/fork on the serve API) mints the NEW conversation
           // id BEFORE the spawn — the session then resumes THAT id (the wrapper's

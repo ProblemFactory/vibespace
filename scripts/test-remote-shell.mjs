@@ -164,7 +164,7 @@ const tailLineHas = (l) => l.includes('VIBESPACE_SESSION_CWD=') && l.indexOf('VI
   ok(both.indexOf(TOOLS_ON_PATH) > both.indexOf('VS_NODE=') && both.indexOf('VS_NODE=') > both.indexOf('nvm.sh'), 'composition order: REMOTE_PRELUDE → node finder → tools (the tools prepend runs LAST, so it is FIRST on PATH)');
   const wc = ['src/ws-create.js', 'src/spawn/ssh.js', 'src/spawn/dial.js', 'src/spawn/local.js'].map((f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')).join('\n');
   ok(!wc.includes('export PATH="$HOME/.vibespace/bin'), 'drift guard: ws-create.js + src/spawn/ hand-write NO ~/.vibespace/bin PATH prepend (every builder composes buildRemoteShellPrelude)');
-  ok((wc.match(/buildRemoteShellPrelude\(\{/g) || []).length === 3, `the three agent-tool builders (ssh setup, dial pty, dial pipe) compose it (${(wc.match(/buildRemoteShellPrelude\(\{/g) || []).length})`);
+  ok((wc.match(/buildRemoteShellPrelude\(\{/g) || []).length === 4, `the four compositions (ssh setup; the keeper road's prelude with integration off, its ONE node finder — B-3972 r11890 M1; dial pty; dial pipe) compose it (${(wc.match(/buildRemoteShellPrelude\(\{/g) || []).length})`);
   // the ssh setup composes it ONCE, at its top, and never reassigns or appends to it (checkpoint cure 411: a slip to `prelude =`
   // would hand every integrated ssh spawn the register alone — no PATH, no node finder, no tools). B-1bdf unit 2a (主开发 r9179) and its
   // follow (r9243 (1)): the register left the prelude AND the ship — it runs in A BOUNDED CALL OF ITS OWN after the tools land, behind

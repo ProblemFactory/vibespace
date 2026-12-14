@@ -18715,7 +18715,7 @@ export default {
   "It runs again there.": "它已在那里重新运行。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "It is on {name} now, but it did not start again — resume it there.": "它现在在 {name}，但没有重新启动 — 请在那里恢复它。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "It did not start again — resume it there.": "它没有重新启动 — 请在那里恢复它。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
-  "This conversation was not started on {machine}: {piece} has {chars} characters, and about {fit} fit in one start to that machine. Nothing was started.": "这个对话没有在 {machine} 上启动：{piece}有 {chars} 个字符，而一次启动到那台机器大约只能放下 {fit} 个。没有启动任何东西。",   // B-3972 (ii-c): a start too long to send in one
+  "This conversation was not started on {machine}: {piece} has {chars} characters, and its first {fit} fit in one start to that machine. Nothing was started.": "这个对话没有在 {machine} 上启动：{piece}有 {chars} 个字符，一次启动到那台机器只能放下它的前 {fit} 个字符。没有启动任何东西。",   // B-3972 (ii-c): a start too long to send in one
   "This conversation was not started on {machine}: the start is too long to send to that machine in one go. Nothing was started.": "这个对话没有在 {machine} 上启动：这次启动太长，无法一次发送到那台机器。没有启动任何东西。",   // B-3972 (ii-c): a start too long to send in one
   "the extra arguments": "额外参数",   // B-3972 (ii-c): a start too long to send in one
   "the first prompt": "第一条提示",   // B-3972 (ii-c): a start too long to send in one

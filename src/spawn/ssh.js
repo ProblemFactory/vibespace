@@ -16,7 +16,7 @@
 const { REMOTE_PRELUDE, nodeFinder, buildRemoteExec, buildRemoteShellPrelude, acctFolderAssign, keeperRunTail } = require('../remote-shell');
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder (its ssh half): the ONE start verdict, fed by the machine's own answer
-const { priorityArgv, withPriority } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants
+const { priorityArgv, withPriority, splitExtraArgs } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants
 
 // B-3972 unit (ii-c) (主开发 r11806 (B), r11876): THE THREE STARTS RIDE THE ONE BUILDER (src/remote-command.js). The terminal's line and
 // the chat keeper road's line are each a FIXED script run by sh, holding only the hub's own session id and its own priority prefix (from
@@ -29,32 +29,69 @@ const RC = require('../remote-command');
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const TERMINAL_SCRIPT = (id, pri) => `${RC.decodeArg('i', 1)}; exec dtach -A /tmp/vs-${id} -r winch ${priorityArgv(pri).map((x) => x + ' ').join('')}sh -lc "$i"`;
 const KEEPER_SCRIPT = `${RC.decodeArg('i', 1)}; exec sh -c "$i"`;   // non-login, as sshd's own run of the login shell is today
-const START_TOO_LONG = i18nKey('This conversation was not started on {machine}: {piece} has {chars} characters, and about {fit} fit in one start to that machine. Nothing was started.');
+// r11890 M1: under plain sh (dash) nvm.sh does nothing — the keeper road with integration OFF starts the keeper by «node» after THE ONE node
+// finder (src/remote-shell.js, its one composition), as the integration-on prelude always did
+const KEEPER_PRELUDE = buildRemoteShellPrelude({ withNodeFinder: true });
+const START_TOO_LONG = i18nKey('This conversation was not started on {machine}: {piece} has {chars} characters, and its first {fit} fit in one start to that machine. Nothing was started.');
 const START_TOO_LONG_WHOLE = i18nKey('This conversation was not started on {machine}: the start is too long to send to that machine in one go. Nothing was started.');
 const TYPED_PIECES = [['extraArgs', i18nKey('the extra arguments')], ['initialPrompt', i18nKey('the first prompt')], ['cwd', i18nKey('the folder')], ['sessionName', i18nKey('the conversation’s name')]];
-/** THE START's OWN FAILURE CARD for a built command past the bound (C3; r11879 W1): it speaks in what the person TYPED. The ONE piece
- *  whose removal ALONE would bring the start under the bound (the largest such) is named, with how many characters it HAS as typed and
- *  ABOUT HOW MANY FIT (rounded down: the room the built command leaves once that piece is out, at the piece's own cost a character —
- *  every copy of it in the inner, encoded). Where no single piece is the cause (several long ones, or a long piece no person typed) it
- *  names none. Its words in the person's language (the card reads `i18n`; `words` = the params that are keys themselves). */
-function tooLongCard({ data, cwd, h, inner, bytes }) {
-  const esc = (t) => String(t).split("'").join("'\\''");   // a piece as shq writes it inside the inner
-  const textsOf = (k) => (k === 'cwd' ? [String(cwd || '')] : k === 'extraArgs' ? (Array.isArray(data.extraArgs) ? data.extraArgs.map(String) : String(data.extraArgs || '').trim().split(/\s+/)) : [String(data[k] || '')]).filter(Boolean);
-  const copiesIn = (t) => { const e = esc(t), s = String(inner || ''); let n = 0; for (let i = s.indexOf(e); i >= 0; i = s.indexOf(e, i + e.length)) n++; return n; };
+/** THE START's OWN FAILURE CARD for a built command past the bound (C3; r11879 W1; r11890 M2; r11915 (a)): it speaks in what the person
+ *  TYPED and counts what the hub BUILT. A piece's characters are what the person typed (the extra arguments read by the hub's ONE split,
+ *  src/spawn/line.js splitExtraArgs); its cost is THE BUILT LENGTH WITH IT AND WITHOUT IT — the line composed once more with that piece
+ *  empty (`lengthOf`, from the road itself: the builder's own length of the line composed with the pieces given, no line made). The ONE
+ *  piece whose removal alone would fit (the largest such) is named, with its characters and HOW MANY OF ITS FIRST CHARACTERS FIT — a
+ *  figure that STARTS (r11915): the piece cut to its first N characters as typed (an open quote closed again), measured the same way,
+ *  found by HALVING between a count measured as fitting (none of it: its removal fits) and one that does not, at most CUT_CEILING
+ *  length computations — never a walk a step at a time, never an average (a head of Chinese and a tail of English cost unlike their
+ *  average). r11916 W1: THE HALVING'S WORK IS BOUNDED BY THE BOUND, NOT BY WHAT WAS TYPED — its upper count is the smaller of the
+ *  piece's length and the bound plus one (no more characters than the bound has bytes can fit: a character costs at least one encoded
+ *  byte), and each piece's characters are read ONCE. The figure is always one it measured as fitting; the ONE case where it may not be
+ *  the largest: extra arguments padded with blanks (a blank BETWEEN arguments costs nothing, so past the bound's count some may fit).
+ *  Where no piece would fit alone, or none of it fits, the sentence names no piece. Its words in the person's language (the card reads
+ *  `i18n`; `words` = the params that are keys themselves). */
+const CUT_CEILING = 24;   // r11915: the most length computations the figure may take (each one composition of the line, no line made)
+/** r11915 (a): the extra arguments as typed, cut to their FIRST n characters with AN OPEN QUOTE CLOSED AGAIN (the ONE split's grammar: a
+ *  quoted span is whole or it is open — the first open one is closed); a list keeps its elements, the last one cut. `pts`: the typed
+ *  text's characters (a list: each element's), read once by the caller */
+function cutExtraArgs(v, n, pts) {
+  if (Array.isArray(v)) { const out = []; let left = n; for (const cs of pts) { if (left <= 0) break; out.push(cs.slice(0, left).join('')); left -= cs.length + 1; } return out; }
+  const s = pts.slice(0, n).join('');
+  for (let i = 0; i < s.length;) {
+    if (/\s/.test(s[i])) { i++; continue; }
+    const q = s[i];
+    if (q === '"' || q === "'") { const j = s.indexOf(q, i + 1); if (j < 0) return splitExtraArgs(s + q); i = j + 1; continue; }
+    while (i < s.length && !/\s/.test(s[i])) i++;
+  }
+  return splitExtraArgs(s);
+}
+function tooLongCard({ data, h, bytes, base, lengthOf }) {
+  const swap = (list, v, to) => list.map((x) => (x === v ? to : x));
+  const swapPairs = (pairs, v, to) => pairs.map((p) => { const s = String(p), i = s.indexOf('='); return i > 0 && s.slice(i + 1) === v ? s.slice(0, i + 1) + to : p; });
+  const swapRun = (list, run, to) => { for (let i = list.length - run.length; run.length && i >= 0; i--) { let m = true; for (let j = 0; m && j < run.length; j++) m = list[i + j] === run[j]; if (m) return [...list.slice(0, i), ...to, ...list.slice(i + run.length)]; } return list; };
+  const typed = { extraArgs: Array.isArray(data.extraArgs) ? data.extraArgs.map(String).join(' ') : String(data.extraArgs || ''), initialPrompt: String(data.initialPrompt || ''), cwd: String(base.cwd || ''), sessionName: String(data.sessionName || '') };
+  // the start composed with piece k cut to its first n characters (n = 0: the piece empty — where it stands whole, as an argument, a
+  // pair's value, the extra-argument run)
+  const read = {}, pointsOf = (k) => read[k] || (read[k] = k === 'extraArgs' && Array.isArray(data.extraArgs) ? data.extraArgs.map((e) => [...String(e)]) : [...typed[k]]);   // each piece's characters, ONCE
+  const cutOf = (k, n) => {
+    if (k === 'extraArgs') return { ...base, args: swapRun(base.args, splitExtraArgs(data.extraArgs), n > 0 ? cutExtraArgs(data.extraArgs, n, pointsOf(k)) : []) };
+    const to = pointsOf(k).slice(0, n).join('');
+    return k === 'cwd' ? { cwd: to, args: swap(base.args, typed.cwd, to), envPairs: swapPairs(base.envPairs, typed.cwd, to) }
+      : { ...base, args: swap(base.args, typed[k], to), envPairs: swapPairs(base.envPairs, typed[k], to) };
+  };
   const over = Number(bytes) - RC.MAX_COMMAND;
-  const sized = TYPED_PIECES.map(([k, words]) => {
-    const ts = textsOf(k);
-    return { words, chars: ts.reduce((a, t) => a + [...t].length, 0), cost: ts.reduce((a, t) => a + copiesIn(t) * RC.encodeArg(esc(t)).length, 0) };
-  }).filter((x) => x.chars > 0 && x.cost > 0);
-  const fitting = sized.filter((x) => x.cost >= over).sort((a, b) => b.cost - a.cost);
-  const best = fitting[0] || null;
+  const sized = TYPED_PIECES.filter(([k]) => typed[k]).map(([k, words]) => ({ k, words, chars: [...typed[k]].length, cost: Number(bytes) - lengthOf(cutOf(k, 0)) }));
+  const best = sized.filter((x) => x.cost > 0 && x.cost >= over).sort((a, b) => b.cost - a.cost)[0] || null;
+  let fit = 0;
+  if (best) {   // lo: a count measured as fitting (0: the piece's removal, its cost ≥ the overflow); hi: one that does not (W1: at most the bound plus one)
+    let lo = 0, hi = Math.min(best.chars, RC.MAX_COMMAND + 1);
+    for (let step = 0; hi - lo > 1 && step < CUT_CEILING; step++) { const mid = lo + Math.floor((hi - lo) / 2); if (lengthOf(cutOf(best.k, mid)) <= RC.MAX_COMMAND) lo = mid; else hi = mid; }
+    fit = lo;
+  }
   const card = (key, params, words) => ({ type: 'error', reqId: data.reqId, code: 'start_too_long', message: key.replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined ? params[k] : m)), i18n: { key, params, ...(words ? { words } : {}) } });
   const machine = String((h && h.name) || '');
-  if (!best) return card(START_TOO_LONG_WHOLE, { machine });
-  const fit = Math.max(0, Math.floor((RC.MAX_COMMAND - (Number(bytes) - best.cost)) / (best.cost / best.chars)));
+  if (!best || fit < 1) return card(START_TOO_LONG_WHOLE, { machine });
   return card(START_TOO_LONG, { machine, piece: best.words, chars: String(best.chars), fit: String(fit) }, ['piece']);
 }
-
 function sshLadder(c) {
   const { ctx, execFileAsync, ws, data, id, backend, sessionMode, session, cwd, spawnAccount, integrationOn,
     spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, h, shq, rcmd, rargs } = c;
@@ -71,6 +108,7 @@ function sshLadder(c) {
           // write the two tools into ~/.vibespace/bin on the remote + prepend
           // PATH. Returns pieces spliced into the ssh inner command. Node's
           // base64 is unwrapped (no newlines) so the blob is a single safe word.
+          let presentOnce = null, credFilesOnce = null;   // r11890 S1: the tools and the account's files, statted ONCE a start
           const remoteAgentSetup = async ({ dry = false } = {}) => {   // B-3972 (ii-c) dry: the text a LANDED ship makes, nothing sent, no state touched
             // Base PATH/nvm exports — the terminal branch relies on the prelude
             // alone to find node/claude on the host (chat branches re-export
@@ -117,7 +155,7 @@ function sshLadder(c) {
             // there via a second -C so the remote layout is unchanged
             const toolDir = AGENT_BIN_DIR;
             const dirFor = (n) => (n === 'code' ? path.dirname(EDITOR_CMD) : toolDir);
-            const present = names.filter((n) => { try { return fs.statSync(path.join(dirFor(n), n)).isFile(); } catch { return false; } });
+            const present = presentOnce || (presentOnce = names.filter((n) => { try { return fs.statSync(path.join(dirFor(n), n)).isFile(); } catch { return false; } }));   // r11890 S1: statted ONCE a start (both passes)
             if (needsClaudeLoginHelper && !present.includes('vibespace-claude-subscription-login.mjs')) {
               throw new Error('Claude subscription login helper is unavailable on the VibeSpace server');
             }
@@ -253,7 +291,7 @@ function sshLadder(c) {
             // host must not have its creds dir yanked mid-run.
             const rc = spawnAccount.remoteCreds;
             if (!rc) throw new Error('this account cannot run on a remote host');
-            const files = (rc.files || []).filter(f => { try { return fs.statSync(path.join(rc.srcDir, f)).isFile(); } catch { return false; } });
+            const files = credFilesOnce || (credFilesOnce = (rc.files || []).filter(f => { try { return fs.statSync(path.join(rc.srcDir, f)).isFile(); } catch { return false; } }));   // r11890 S1: once a start
             if (!files.length) throw new Error('account creds unreadable');
             if (dry) return acctFolderAssign(rc.envVar, `$HOME/.vibespace/${rc.dirName}`);   // (ii-c) the same text, nothing shipped
             const tar = await execFileAsync('tar', ['-c', '-C', rc.srcDir, ...files], { timeout: 15000 });
@@ -277,29 +315,33 @@ function sshLadder(c) {
           };
   // B-3972 (ii-c) THE BOUND FIRST: the start's line composed with the pieces a LANDED ship makes, NOTHING sent; past the bound ⇒ the
   // start's own failure card and nothing started or left. Any other fault of the dry composition is the real road's own to say.
-  const refusedFirst = async (innerOf, script) => {
+  // r11890 M2: the built length of a line, exactly as the builder makes it (its script quoted, each argument encoded) — no line made
+  const builtLength = (script, args) => `sh -c ${RC.quoteScript(script)} sh`.length + args.reduce((n, a) => n + 3 + RC.encodeArg(a).length, 0);
+  const sayTooLong = (bytes, script, again, base, inner) => ws.send(JSON.stringify(tooLongCard({ data, cwd, h, inner, bytes, base, lengthOf: (o) => builtLength(script, [again(o)]) })));
+  const refusedFirst = async (innerOf, script, base) => {
     let ra0, acct0 = '';
     try { ra0 = await remoteAgentSetup({ dry: true }); acct0 = await remoteAccountEnv(h, { dry: true }); } catch { return false; }
     const inner0 = innerOf(ra0, acct0);
-    try { RC.remoteCommand(script, [inner0]); return false; } catch (e) { if (!e || e.code !== 'remote_command_too_long') return false; ws.send(JSON.stringify(tooLongCard({ data, cwd, h, inner: inner0, bytes: e.bytes }))); return true; }   // the builder's refusal carries the built length
+    try { RC.remoteCommand(script, [inner0]); return false; } catch (e) { if (!e || e.code !== 'remote_command_too_long') return false; sayTooLong(e.bytes, script, (o) => innerOf(ra0, acct0, o), base, inner0); return true; }   // the builder's refusal carries the built length
   };
   // a start refused AFTER its ship (the chat whose device road fell back to the keeper): its own token file goes; nothing else is its own
   const dropShipped = async (ra0) => {
     if (!ra0 || !ra0.tokName) return;
     try { await execFileAsync('ssh', [...hosts.sshArgs(h), '--', RC.remoteCommand(`${RC.decodeArg('t', 1)}; rm -f "$HOME/.vibespace/bin/$t"`, [ra0.tokName])], { env: hosts.sshEnv(), timeout: 15000 }); } catch { }
   };
-  const refuseLate = async (e, ra0, inner0) => { if (!e || e.code !== 'remote_command_too_long') throw e; ws.send(JSON.stringify(tooLongCard({ data, cwd, h, inner: inner0, bytes: e.bytes }))); await dropShipped(ra0); };
+  const refuseLate = async (e, ra0, script, again, base, inner0) => { if (!e || e.code !== 'remote_command_too_long') throw e; sayTooLong(e.bytes, script, again, base, inner0); await dropShipped(ra0); };
   async function terminal() {
             // locally-resolved binary paths mean nothing on the remote
             // the LOCAL shell's answer is LOCAL (lane cli-shell-truth r3): the CLI's configured NAME, never a local path's basename
             const rcmd = ctx.cliCmds?.remoteName ? ctx.cliCmds.remoteName(backend, spawnCmd) : (spawnCmd.includes('/') ? path.basename(spawnCmd) : spawnCmd);
             const rcmdT = c.rcmd || rcmd; // B-69ec: the machine's own login shell's program (ws-create asked it), else the configured name
             const tPri = sshPri();   // (dtach -A attaches to a live one: the prefix only ever starts a NEW shell)
-            const tInner = (ra0, acct0) => buildRemoteExec({
-              cwd, shq, pre: ra0.prelude, browser: spawnBrowserPre, tokenAssign: ra0.tokenAssign, acctEnv: acct0,
+            const argsT = spawnArgs, pairsT = spawnEnvPairs, tBase = { cwd, args: argsT, envPairs: pairsT };   // r11890 M2: the start's own pieces
+            const tInner = (ra0, acct0, { cwd: cwdO = cwd, envPairs: spawnEnvPairs = pairsT, args: spawnArgs = argsT } = {}) => buildRemoteExec({
+              cwd: cwdO, shq, pre: ra0.prelude, browser: spawnBrowserPre, tokenAssign: ra0.tokenAssign, acctEnv: acct0,
               parts: ['TERM=xterm-256color', 'COLORTERM=truecolor', ...ra0.envPairs.map(shq), ...spawnEnvPairs.map(shq), rcmdT, ...spawnArgs.map(shq)],
             });
-            if (await refusedFirst(tInner, TERMINAL_SCRIPT(id, tPri.priority))) return;
+            if (await refusedFirst(tInner, TERMINAL_SCRIPT(id, tPri.priority), tBase)) return;
             const ra = await remoteAgentSetup();
             let acctEnv = '';
             try { acctEnv = await remoteAccountEnv(h); }
@@ -309,7 +351,7 @@ function sshLadder(c) {
             // (an `env KEY=$(cat …)` argument would expand into env's argv).
             const innerT = tInner(ra, acctEnv);
             try { spawnArgs = [...hosts.sshArgs(h, { tty: true, reverse: ra.reverse }), '--', RC.remoteCommand(TERMINAL_SCRIPT(id, tPri.priority), [innerT])]; }
-            catch (e) { await refuseLate(e, ra, innerT); return; }
+            catch (e) { await refuseLate(e, ra, TERMINAL_SCRIPT(id, tPri.priority), (o) => tInner(ra, acctEnv, o), tBase, innerT); return; }
             spawnCmd = 'ssh';
             session._cpuNice = SPRI.sshFactOf(tPri.fact, { join: true });   // below the ssh login; a joined shell keeps its own (the round's should)
             spawnEnvPairs = [];
@@ -320,17 +362,21 @@ function sshLadder(c) {
   }
   async function chat() {
             // the keeper road's inner — ONE composition for the dry pass and the real one (as the terminal's tInner)
-            const kInner = (ra0, acct0, tail) => buildRemoteExec({
-              cwd, shq, pre: ra0.prelude, browser: spawnBrowserPre, tokenAssign: ra0.tokenAssign, acctEnv: acct0,
+            // r11890 M1: integration OFF, the keeper road's prelude carries THE ONE node finder (the release's login shell found node by nvm)
+            // r11890 M2: the start's own pieces captured; its tail made from the arguments, so a piece can be emptied and the line composed again
+            const argsK = rargs, pairsK = spawnEnvPairs, kBase = { cwd, args: argsK, envPairs: pairsK };
+            const tailOfK = (attachSid, cPri) => (rargs) => (attachSid ? keeperRunTail({ sid: attachSid, shq }) : keeperRunTail({ sid: id, shq, cmd: [...priorityArgv(cPri && cPri.priority), rcmd, ...rargs.map(shq)] }));   // the priority road's ONE keeper place (spawn-env-census)
+            const kInner = (ra0, acct0, tailOf, { cwd: cwdO = cwd, envPairs: spawnEnvPairs = pairsK, args = argsK } = {}) => buildRemoteExec({
+              cwd: cwdO, shq, pre: integrationOn ? ra0.prelude : KEEPER_PRELUDE, browser: spawnBrowserPre, tokenAssign: ra0.tokenAssign, acctEnv: acct0,
               parts: [...ra0.envPairs.map(shq), ...spawnEnvPairs.map(shq)],
-              tail,
+              tail: tailOf(args),
             });
             // (ii-c) THE BOUND FIRST where the keeper road is certain (no device agent to carry the start): composed with the longest tail
             // this start can take (an attach's is shorter), nothing sent yet
-            if (!agentdRemote || (data.keeperSid && data.keeperKind !== 'agentd')) {
-              const ks = data.keeperSid && /^[\w-]+$/.test(data.keeperSid) ? data.keeperSid : null;
-              const tail0 = ks ? keeperRunTail({ sid: ks, shq }) : keeperRunTail({ sid: id, shq, cmd: [...priorityArgv(sshPri().priority), rcmd, ...rargs.map(shq)] });
-              if (await refusedFirst((ra0, acct0) => kInner(ra0, acct0, tail0), KEEPER_SCRIPT)) return;
+            const ks = data.keeperSid && /^[\w-]+$/.test(data.keeperSid) ? data.keeperSid : null;   // r11890 S2: the real road's own shape test
+            if (!agentdRemote || (ks && data.keeperKind !== 'agentd')) {
+              const tail0 = tailOfK(ks, ks ? null : sshPri());
+              if (await refusedFirst((ra0, acct0, o) => kInner(ra0, acct0, tail0, o), KEEPER_SCRIPT, kBase)) return;
             }
             const ra = await remoteAgentSetup();
             let acctEnv = '';
@@ -414,9 +460,7 @@ function sshLadder(c) {
             const keeperSid = data.keeperSid && /^[\w-]+$/.test(data.keeperSid) ? data.keeperSid : null;
             session.keeperSid = keeperSid || id;
             const cPri = keeperSid ? null : sshPri();   // an attach to a surviving process starts nothing: no step, no fact (B-460d (4))
-            const runTail = keeperSid
-              ? keeperRunTail({ sid: keeperSid, shq })
-              : keeperRunTail({ sid: id, shq, cmd: [...priorityArgv(cPri && cPri.priority), rcmd, ...rargs.map(shq)] });
+            const runTailOf = tailOfK(keeperSid, cPri);   // the keeper's run: an attach's, or a fresh start's with the CLI's line
             // ── The session runs as a persistent PIPE SESSION inside the
             // standing remote device daemon; the local chat-wrapper spawns the
             // agentd-attach bridge (SAME contract as `keeper run`: raw bytes +
@@ -479,9 +523,9 @@ function sshLadder(c) {
               }
             }
             if (!agentdMode || (keeperSid && !agentdAttach)) {
-              const inner = kInner(ra, acctEnv, runTail);
+              const inner = kInner(ra, acctEnv, runTailOf);
               try { spawnArgs = [...hosts.sshArgs(h, { reverse: ra.reverse }), '-T', '--', RC.remoteCommand(KEEPER_SCRIPT, [inner])]; }
-              catch (e) { await refuseLate(e, ra, inner); return; }
+              catch (e) { await refuseLate(e, ra, KEEPER_SCRIPT, (o) => kInner(ra, acctEnv, runTailOf, o), kBase, inner); return; }
               spawnCmd = 'ssh';
               spawnEnvPairs = [];
               spawnCwd = os.homedir();
@@ -499,4 +543,5 @@ module.exports = {
   hostDefault: true, // the member for a host record that names no transport
   terminal: (c) => sshLadder(c).terminal(),
   chat: (c) => sshLadder(c).chat(),
+  tooLongCard, CUT_CEILING,   // r11916 W1: the card is PURE given the road's lengthOf — its legs count its work with their own
 };

@@ -87,4 +87,14 @@ function sessionSpawnLine({ node, wrapper, bufFile, metaFile, exe, args = [], en
   };
 }
 
-module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY };
+/** THE ONE SPLIT of a person's extra arguments (B-3972 (ii-c), 主开发 r11890 M2 — moved verbatim from src/ws-create.js, which the
+ *  start's failure card now shares): an array as it is; else the text split shell-style, a quoted segment staying ONE argument (a plain
+ *  split broke e.g. --append-system-prompt "two words"), its quotes taken off */
+function splitExtraArgs(v) {
+  return Array.isArray(v) ? v.map(String)
+    : v
+      ? (String(v).trim().match(/"[^"]*"|'[^']*'|\S+/g) || []).map((t) => t.replace(/^(["'])(.*)\1$/, '$2'))
+      : [];
+}
+
+module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs };
