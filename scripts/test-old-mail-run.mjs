@@ -826,34 +826,65 @@ console.log('⑭ U3c unit C: the hold classes, the retry verdict (C4), the state
     && [...P].every((h) => !S.has(h)) && ['another-hub', 'owner-unreadable', 'store-error', 'vault-locked', 'disk-low'].every((h) => !P.has(h) && !S.has(h)) && [...P, ...S].every((h) => M.HOLDS.includes(h) || h === 'state-unreadable'),
     'the hold classes: a person\'s five (r10434 (iv)), the ones that lift by themselves (a rate, an odd reply whose live read was refused), the hub\'s own in neither', { P: [...P], S: [...S] });
   const MIN = 60e3, t0 = 1e9;
-  const seqOf = (why) => { const seq = []; let tries = 0, v; for (let i = 0; i < 10; i++) { v = M.retryVerdict({ why, tries, now: t0 }); if (v.end) break; seq.push((v.retry.until - t0) / MIN); tries = v.retry.n; } return { seq, v, tries }; };
-  const mn = seqOf('rate-minute'), dy = seqOf('rate-day');
-  ok(J(mn.seq) === J([15, 30, 60, 120, 240]) && mn.v.end === 'rate-minute' && mn.tries === M.RETRY_TRIES - 1, `C4: 15 minutes doubling (${mn.seq.join(', ')}), the sixth meeting ENDS under the hold's name`, mn);
-  ok(J(dy.seq) === J([60, 120, 240, 480, 960]) && dy.v.end === 'rate-day' && dy.seq.reduce((a, b) => a + b, 0) > 24 * 60,
-    `r11656: A DAY's RATE tried across more than a day — 1, 2, 4, 8, 16 hours (${dy.seq.reduce((a, b) => a + b, 0) / 60} h before the sixth meeting)`, dy);
-  // r11656's leg: a day's rate that LIFTS AFTER TWENTY HOURS is met again and the run goes on (the vendor answers by the clock the
-  // meetings reach); RED — the day's rate on the minute's 15 minutes doubling: the sixth meeting comes under eight hours, the run ends
-  const dayWalk = (mod) => { let tries = 0, t = t0, v = null; for (let i = 0; i < 10; i++) { if (t >= t0 + 20 * 3600e3) return { goesOn: true, at: (t - t0) / 3600e3 }; v = mod.retryVerdict({ why: 'rate-day', tries, now: t }); if (v.end) return { ended: v.end, at: (t - t0) / 3600e3 }; tries = v.retry.n; t = v.retry.until; } return { stuck: true }; };
-  const dayReal = dayWalk(M), dayRed = dayWalk(copy("(why === 'rate-day' ? RETRY_DAY_BASE_MS : RETRY_BASE_MS)", 'RETRY_BASE_MS', 'the day\'s rate on the minute\'s doubling (r11120)', 'day-on-minute'));
-  ok(dayReal.goesOn === true && dayRed.ended === 'rate-day' && dayRed.at < 8, `a day's rate that lifts after twenty hours is met again and the run goes on (at ${dayReal.at} h); RED (15 minutes doubling): ended under «rate-day» at ${dayRed.at} h, before the day turned`, { dayReal, dayRed });
-  // 主开发 r11839 M3: A DAY's LIMIT THAT STATES A SHORT WAIT (sixty seconds) and lifts after twenty hours — the wait is the LONGER of the
-  // stated one and the ladder's step, so the six meetings still span more than a day: met again, the run goes on; RED (the stated wait in
-  // place of the day's ladder — unit C as lined, 4a286acee): the sixth meeting within minutes, ended for good before the day turned
-  const statedWalk = (mod) => { let tries = 0, t = t0, v = null; for (let i = 0; i < 10; i++) { if (t >= t0 + 20 * 3600e3) return { goesOn: true, at: (t - t0) / 3600e3 }; v = mod.retryVerdict({ why: 'rate-day', tries, waitMs: 60e3, now: t }); if (v.end) return { ended: v.end, at: (t - t0) / 3600e3 }; tries = v.retry.n; t = v.retry.until; } return { stuck: true }; };
-  const stReal = statedWalk(M), stRed = statedWalk(copy("until: Number(now) + (why === 'rate-day' ? Math.max(stated, ladder) : (stated || ladder))", 'until: Number(now) + (stated || ladder)', 'the stated wait in place of the day\'s ladder (4a286acee)', 'day-stated'));
-  ok(stReal.goesOn === true && stReal.at > 24 && stRed.ended === 'rate-day' && stRed.at < 0.1,
-    `r11839 M3: a day's limit stating 60 s that lifts after twenty hours is met again and the run goes on (the meetings reach ${stReal.at} h); RED (the stated wait in place of the ladder): ended under «rate-day» at ${Math.round(stRed.at * 60)} min`, { stReal, stRed });
+  // r11970 (B): A STREAK WALKED BY ITS OWN CLOCK — each meeting at the instant the one before lifts; `classes` = the hold met at each
+  // meeting (the last repeats), `lifts` = the instant the vendor answers again (the walk goes on there), `waitMs` = a stated wait
+  const walkOf = (mod, classes, { waitMs = null, lifts = Infinity, max = 30 } = {}) => {
+    let tries = 0, since = null, t = t0, v = null; const seq = [], at = [];
+    for (let i = 0; i < max; i++) {
+      if (t >= t0 + lifts) return { goesOn: true, at: (t - t0) / 3600e3, seq, meetings: at.length, times: at, tries };
+      const why = classes[Math.min(i, classes.length - 1)];
+      at.push((t - t0) / 3600e3);
+      v = mod.retryVerdict({ why, tries, waitMs: typeof waitMs === 'function' ? waitMs(i) : waitMs, now: t, since });
+      if (v.end) return { ended: v.end, at: (t - t0) / 3600e3, seq, meetings: at.length, times: at, tries };
+      seq.push((v.retry.until - t) / MIN); tries = v.retry.n; since = v.retry.since; t = v.retry.until;
+    }
+    return { stuck: true, seq, meetings: at.length, tries };
+  };
+  const mn = walkOf(M, ['rate-minute']), dy = walkOf(M, ['rate-day']);
+  ok(J(mn.seq) === J([15, 30, 60, 120, 240, 240, 240, 240, 240, 240]) && mn.ended === 'rate-minute' && mn.meetings === 11 && mn.at === 27.75 && mn.times[9] === 23.75,
+    `C4 + r11970 (B): 15 minutes doubling to the fifth (${mn.seq.slice(0, 5).join(', ')}), then never under its last step (4 h); A STREAK THAT TRULY LASTS A DAY ends at its FIRST meeting past the day — the ${mn.meetings}th, at ${mn.at} h (the one before at ${mn.times[9]} h)`, mn);
+  ok(J(dy.seq) === J([60, 120, 240, 480, 960]) && dy.ended === 'rate-day' && dy.at === 31,
+    `r11656: A DAY's RATE tried across more than a day — 1, 2, 4, 8, 16 hours; its sixth meeting (${dy.at} h) is past the day: ended there`, dy);
+  // r11656's leg: a day's rate that LIFTS AFTER TWENTY HOURS is met again and the run goes on; RED — the day's rate on the minute's ladder:
+  // nine asks of a day's limit before the day turns (the end itself the streak's law now holds off)
+  const dayReal = walkOf(M, ['rate-day'], { lifts: 20 * 3600e3 }), dayRed = walkOf(copy("(why === 'rate-day' ? RETRY_DAY_BASE_MS : RETRY_BASE_MS)", 'RETRY_BASE_MS', 'the day\'s rate on the minute\'s doubling (r11120)', 'day-on-minute'), ['rate-day'], { lifts: 20 * 3600e3 });
+  ok(dayReal.goesOn === true && dayReal.meetings === 5 && dayRed.goesOn === true && dayRed.meetings === 9,
+    `a day's rate that lifts after twenty hours is met again and the run goes on (at ${dayReal.at} h, ${dayReal.meetings} asks of the day's limit); RED (15 minutes doubling): ${dayRed.meetings} asks of a day's limit before it turned`, { dayReal, dayRed });
+  // 主开发 r11839 M3: A DAY's LIMIT THAT STATES A SHORT WAIT (sixty seconds) — the wait is the LONGER of the stated one and the ladder's
+  // step; RED (the stated wait in place of the day's ladder — 4a286acee): six asks of a day's limit within five minutes
+  const stReal = walkOf(M, ['rate-day'], { waitMs: 60e3, lifts: 20 * 3600e3 }), stRed = walkOf(copy("const step = why === 'rate-day' ? Math.max(stated, ladder) : (stated || ladder);", 'const step = stated || ladder;', 'the stated wait in place of the day\'s ladder (4a286acee)', 'day-stated'), ['rate-day'], { waitMs: 60e3, lifts: 20 * 3600e3 });
+  ok(stReal.goesOn === true && stReal.meetings === 5 && stReal.at === 31 && stRed.times.length >= 6 && stRed.times[5] < 0.1,
+    `r11839 M3: a day's limit stating 60 s, lifted after twenty hours: met again, the run goes on (${stReal.meetings} asks, the next at ${stReal.at} h); RED (the stated wait in place of the ladder): six asks of the day's limit within ${Math.round(stRed.times[5] * 60)} min`, { stReal, stRed });
+  // r11970 (B) — THE STREAK's LAW, each with its red (the end at the sixth meeting alone: the lined unit's and its follow's form)
+  const SIXTH_ONLY = "  if (n >= RETRY_TRIES && t - first >= RETRY_STREAK_MS) return { end: why };";
+  const sixthOnly = copy(SIXTH_ONLY, '  if (n >= RETRY_TRIES) return { end: why };', 'the end at the sixth meeting alone (05fa12b66)', 'sixth-only');
+  const mixReal = walkOf(M, ['rate-minute', 'rate-minute', 'rate-minute', 'rate-minute', 'rate-day'], { waitMs: (i) => (i < 4 ? 60e3 : null), lifts: 20 * 3600e3 });
+  const mixRed = walkOf(sixthOnly, ['rate-minute', 'rate-minute', 'rate-minute', 'rate-minute', 'rate-day'], { waitMs: (i) => (i < 4 ? 60e3 : null), lifts: 20 * 3600e3 });
+  ok(mixReal.goesOn === true && mixReal.meetings === 6 && mixRed.ended === 'rate-day' && Math.round(mixRed.at * 60) === 16 * 60 + 4,
+    `r11970 (B): four minute limits stating 60 s, then a day's limit that lifts after twenty hours — the run GOES ON (${mixReal.meetings} meetings, met again at ${mixReal.at.toFixed(2)} h); RED (the sixth meeting alone): ended under «rate-day» at ${mixRed.at.toFixed(2)} h`, { mixReal, mixRed });
+  const six = walkOf(M, ['rate-minute'], { waitMs: 60e3, max: 6 }), sixRed = walkOf(sixthOnly, ['rate-minute'], { waitMs: 60e3, max: 6 });
+  const floorRed = walkOf(copy('  const wait = n >= RETRY_TRIES ? Math.max(step, base * 2 ** (RETRY_TRIES - 2)) : step;', '  const wait = step;', 'no floor from the sixth meeting (the stated minute every minute)', 'no-floor'), ['rate-minute'], { waitMs: 60e3, max: 6 });
+  ok(six.stuck === true && six.meetings === 6 && six.seq[5] === 240 && sixRed.ended === 'rate-minute' && Math.round(sixRed.at * 60) === 5 && floorRed.seq[5] === 1,
+    `r11970 (B): six minute limits each stating 60 s within five minutes — NOT ended, the next wait ${six.seq[5] / 60} h (the ladder's last step); RED (the sixth alone): ended at ${Math.round(sixRed.at * 60)} min; RED (no floor): the next wait ${floorRed.seq[5]} min`, { six, sixRed, floorRed });
+  const tiny = walkOf(M, ['rate-minute'], { waitMs: 1 });
+  ok(tiny.ended === 'rate-minute' && tiny.meetings === 12, `r11970 (B): A DAY OF A STREAK HOLDS AT MOST 12 MEETINGS — even a stated wait of one millisecond: five, then one at least every four hours until a day has passed (${tiny.meetings}, ended at ${tiny.at.toFixed(2)} h)`, tiny);
+  const T1 = t0 + 5 * 3600e3, noFirst = M.retryVerdict({ why: 'rate-minute', tries: 7, now: T1 }), later = M.retryVerdict({ why: 'rate-minute', tries: 8, now: T1 + 24 * 3600e3, since: noFirst.retry.since });
+  ok(noFirst.retry && noFirst.retry.since === T1 && noFirst.retry.n === 8 && later.end === 'rate-minute',
+    'r11970 (B): a count with NO first instant (written by the lined unit or its follow) begins its streak at its next meeting — its day counted from there (an end can only come later than the law), then ended a day on', { noFirst, later });
   ok(M.retryVerdict({ why: 'rate-day', tries: 0, waitMs: 3 * 3600e3, now: t0 }).retry.until === t0 + 3 * 3600e3 && M.retryVerdict({ why: 'rate-day', tries: 0, waitMs: 60e3, now: t0 }).retry.until === t0 + 3600e3,
     'r11839 M3: a day\'s rate waits the LONGER — a stated three hours over the first step\'s hour, the first step\'s hour over a stated minute');
   ok(M.retryVerdict({ why: 'rate-minute', tries: 0, waitMs: 90e3, now: t0 }).retry.until === t0 + 90e3 && M.retryVerdict({ why: 'rate-minute', tries: 0, waitMs: 10 * 86400e3, now: t0 }).retry.until === t0 + M.RETRY_MAX_WAIT_MS,
     'the vendor\'s stated wait is the wait, held to a day');
-  ok(M.retryVerdict({ why: 'signin-dead', tries: 0, now: t0 }).none === true && M.retryVerdict({ why: 'rate-minute', tries: 'x', now: t0 }).end === 'rate-minute',
-    'a person\'s hold is no retry; a count that is not a count reads as spent (fail closed — never a try for ever)');
+  { const nc = M.retryVerdict({ why: 'rate-minute', tries: 'x', now: t0 });
+    ok(M.retryVerdict({ why: 'signin-dead', tries: 0, now: t0 }).none === true && nc.retry && nc.retry.n === M.RETRY_TRIES && nc.retry.until === t0 + 4 * 3600e3,
+      'a person\'s hold is no retry; a count that is not a count reads as the SIXTH (fail closed — never a try for ever: the day decides, the wait the ladder\'s last step)', nc); }
   const c1 = M.classify({ code: 'rate-limited', status: 429, retryAfterSec: 30 }), c2 = M.classify({ code: 'rate-limited', status: 429, retryAfterSec: 'soon' });
   ok(c1.why === 'rate-minute' && c1.waitMs === 30e3 && c2.waitMs === undefined, 'classify: a rate hold carries the vendor\'s stated wait (Retry-After), and none that is not a number', [c1, c2]);
   const base = M.stateNew();
   const rEnd = M.stateRead({ value: { ...base, ended: 'rate-day' } }), rRetry = M.stateRead({ value: { ...base, retry: { why: 'rate-minute', n: 2, until: t0 } } });
-  const bad = [{ ...base, ended: '' }, { ...base, ended: 7 }, { ...base, retry: { why: 'signin-dead', n: 1, until: t0 } }, { ...base, retry: { why: 'rate-minute', n: 6, until: t0 } }, { ...base, retry: { why: 'rate-minute', n: 1, until: 'x' } }];
+  const bad = [{ ...base, ended: '' }, { ...base, ended: 7 }, { ...base, retry: { why: 'signin-dead', n: 1, until: t0 } }, { ...base, retry: { why: 'rate-minute', n: 0, until: t0 } }, { ...base, retry: { why: 'rate-minute', n: M.RETRY_N_MAX + 1, until: t0 } }, { ...base, retry: { why: 'rate-minute', n: 1, until: 'x' } }, { ...base, retry: { why: 'rate-minute', n: 7, until: t0, since: 'x' } }];
+  const rSince = M.stateRead({ value: { ...base, retry: { why: 'rate-day', n: 7, until: t0, since: t0 - 3600e3 } } });
+  ok(rSince.state && rSince.state.retry.n === 7 && rSince.state.retry.since === t0 - 3600e3, 'r11970 (B): the state reads a streak past its sixth meeting back WITH its first instant', rSince.state && rSince.state.retry);
   ok(rEnd.ended === 'rate-day' && rEnd.state && rEnd.state.ended === 'rate-day' && rRetry.state.retry.n === 2 && bad.every((b) => M.stateRead({ value: b }).hold === 'state-unreadable'),
     'the state: an end under a hold\'s name reads as ENDED with its counts kept; a count read back; a field not of its kind holds the state by name');
   ok(M.retryOf({ why: 'rate-minute', n: 1, until: t0 + 40 * 86400e3 }, t0).until === t0 + M.RETRY_MAX_WAIT_MS, 'a count\'s instant set far ahead (a clock stepped back) is held to a day');
@@ -902,8 +933,23 @@ console.log('⑭b r11839 M2: the end line marked seen only where it was drawn vi
   const VQ = await import(pathToFileURL(MUT.write(VREL, anchored(VSRC, "export function oldMailNeedsYou(v) { return !!v && typeof v === 'object' && v.line === 'hold'; }", 'export function oldMailNeedsYou(v) { return false; }', 'a hold drawn only into a hidden place (4a286acee)'), 'omr-hold-quiet')).href);
   ok(needOf(VQ, { line: 'hold', why: 'limit-set' }) === false, 'RED (4a286acee — the hold not counted): a person\'s hold is drawn only into a folded section that nothing opens');
   const PANEL = fs.readFileSync(path.join(REPO, 'src/lib/channels-panel.js'), 'utf8');
-  ok(PANEL.split('if (oldMailNeedsYou(a.oldMail)) needN++;').length === 2 && PANEL.split('accountLines(app, a, kinds, { open: !folded })').length === 2 && PANEL.split('if (!nowFolded && a.oldMail) oldMailLineShown(a.id, a.oldMail, true);').length === 2,
-    'M2 wired in the panel: the hold counted into the section\'s need, the section\'s fold handed to the line, the unfold press marks the line it shows');
+  ok(PANEL.split('if (oldMailNeedsYou(a.oldMail)) needN++;').length === 2 && PANEL.split('if (!nowFolded && a.oldMail && !accountsPartFolded && chanCaps.oldMailLineText(a.oldMail, { t })) oldMailLineShown(a.id, a.oldMail, true);').length === 2,
+    'M2 wired in the panel: the hold counted into the section\'s need; the section\'s unfolding press marks the line it shows — only a line with words (r11970)');
+  // 主开发 r11970 (A): EVERY FOLD ABOVE THE LINE OPEN — the section's AND the whole «Accounts» part's (a folded part hides every section in
+  // it); the part's unfolding press marks what it brings into sight
+  ok(C.oldMailLineOpen({ sectionFolded: false, partFolded: false }) === true && C.oldMailLineOpen({ sectionFolded: true, partFolded: false }) === false
+    && C.oldMailLineOpen({ sectionFolded: false, partFolded: true }) === false && C.oldMailLineOpen({ sectionFolded: true, partFolded: true }) === false
+    && stepOf(C, { open: C.oldMailLineOpen({ sectionFolded: false, partFolded: true }), seenRead: true }) === D(true, false),
+    'r11970 (A): the line\'s open flag is BOTH folds — an open section inside a FOLDED «Accounts» part draws the end line hidden and writes NO seen mark');
+  const partBlind = MUT.load(CREL, anchored(CSRC, 'function oldMailLineOpen({ sectionFolded = false, partFolded = false } = {}) { return sectionFolded !== true && partFolded !== true; }', 'function oldMailLineOpen({ sectionFolded = false } = {}) { return sectionFolded !== true; }', 'the section\'s fold alone (05fa12b66)'), 'omr-part-blind');
+  ok(stepOf(partBlind, { open: partBlind.oldMailLineOpen({ sectionFolded: false, partFolded: true }), seenRead: true }) === D(true, true), 'RED (the section\'s fold alone — 05fa12b66): the end line inside a folded «Accounts» part is marked seen, never on the screen');
+  const PART_FLAG = 'accountLines(app, a, kinds, { open: chanCaps.oldMailLineOpen({ sectionFolded: folded, partFolded: accountsPartFolded }) })';
+  const PART_FILL = "into.appendChild(part('accounts', t('Accounts'), accounts.length ? String(accounts.length) : '', (b, partFolded) => {\n      accountsPartFolded = partFolded === true;";
+  const PART_PRESS = 'if (fo && !fo.folded && a.oldMail && chanCaps.oldMailLineText(a.oldMail, { t })) oldMailLineShown(a.id, a.oldMail, true);';
+  const PART_HOOK = "setFold(key, now); if (!now && typeof partUnfolded[key] === 'function') partUnfolded[key](); };";
+  const wired = (src) => [PART_FLAG, PART_FILL, PART_PRESS, PART_HOOK].every((x) => src.split(x).length === 2);
+  ok(wired(PANEL), 'r11970 (A) wired in the panel: the line\'s flag reads both folds, the Accounts part hands its fold to the sections it draws, its unfolding press marks the open sections\' lines with words');
+  ok(!wired(PANEL.replace(PART_FLAG, 'accountLines(app, a, kinds, { open: !folded })')), 'RED (the wiring at 05fa12b66 — the section\'s fold alone handed to the line): the wiring leg reads it red');
 }
 
 for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 50, label: '' })) ok(c.pass, c.name, c.detail);

@@ -738,11 +738,12 @@ console.log('⑱ C4 a hold that lifts by itself: the stated wait, else 15 minute
   };
   const real = await sixLeg(E), stated = await sixLeg(E, { stated: 120 });
   const MIN = 60e3;
-  ok(J(real.waits) === J([15, 30, 60, 120, 240].map((m) => m * MIN)) && real.early === 0 && real.states.every((r, i) => r && r.why === 'rate-minute' && r.n === i + 1),
-    `no stated wait: 15 minutes doubling — ${real.waits.map((w) => w / MIN).join(', ')} min — each meeting's count and instant in the state on disk, nothing asked before it`, real.states);
-  ok(real.v.ended === 'rate-minute' && real.asks === OMR.RETRY_TRIES && real.disk.ended === 'rate-minute' && real.after.ended === 'rate-minute' && !('retry' in real.disk),
-    `the SIXTH meeting with no change ENDS the run under the hold's name, written once (${real.asks} asks — at most six a hold); a step after it asks nothing`, { v: real.v, disk: { ended: real.disk.ended } });
-  ok(stated.waits.length === 5 && stated.waits.every((w) => w === 120e3), `the vendor's STATED wait (Retry-After 120 s) is the wait (${stated.waits.map((w) => w / 1000).join(', ')} s)`, stated.waits);
+  ok(J(real.waits) === J([15, 30, 60, 120, 240, 240, 240, 240, 240, 240].map((m) => m * MIN)) && real.early === 0 && real.states.every((r, i) => r && r.why === 'rate-minute' && r.n === i + 1 && Number.isFinite(r.since)),
+    `no stated wait: 15 minutes doubling to the fifth, then never under its last step (r11970 (B)) — ${real.waits.map((w) => w / MIN).join(', ')} min — each meeting's count, instant and the streak's first meeting in the state on disk, nothing asked before it`, real.states);
+  ok(real.v.ended === 'rate-minute' && real.asks === 11 && real.disk.ended === 'rate-minute' && real.after.ended === 'rate-minute' && !('retry' in real.disk),
+    `r11970 (B): the streak ENDS the run under the hold's name only at a meeting past its sixth AND a day after its first — the ${real.asks}th ask (27.75 h), written once; a step after it asks nothing`, { v: real.v, disk: { ended: real.disk.ended } });
+  ok(stated.waits.length === 11 && stated.waits.slice(0, 5).every((w) => w === 120e3) && stated.waits.slice(5).every((w) => w === 4 * 3600e3) && stated.v.ended === 'rate-minute',
+    `the vendor's STATED wait (Retry-After 120 s) is the wait to the fifth meeting (${stated.waits.slice(0, 5).map((w) => w / 1000).join(', ')} s), then never under the ladder's last step (${stated.waits.slice(5).map((w) => w / 3600e3).join(', ')} h); ended at its first meeting past the day`, stated.waits);
   const noCount = copy("    else if (c.cls === 'hold') return heldBy(account, st, c.why, null, c.waitMs);", "    else if (c.cls === 'hold') return hold(account, c.why);", 'the self hold met with no count (unit B)', 'no-count');
   const red = await sixLeg(noCount);
   ok(red.v.ended === undefined && red.asks >= 12 && !('retry' in red.disk), `RED (unit B's hold — no count, no instant): the hold met for ever, ${red.asks} asks and no end`, { asks: red.asks });
@@ -827,12 +828,60 @@ console.log('⑱b r11839 M1: two holds that lift by themselves, met in turn, are
     return { v, met, waits, asks: total(b), disk };
   };
   const real = await turnLeg(E);
-  ok(real.v.ended === 'account-unanswered' && real.asks === OMR.RETRY_TRIES && real.disk.ended === 'account-unanswered' && !('retry' in real.disk)
-    && J(real.met) === J(['rate-minute:1', 'account-unanswered:2', 'rate-minute:3', 'account-unanswered:4', 'rate-minute:5']) && J(real.waits) === J([15, 30, 60, 120, 240]),
-    `M1: the minute's limit and no answer, met in turn with no progress between, are ONE count (${real.met.join(' · ')}); the SIXTH meeting ends the run under the class met then («${real.v.ended}», ${real.asks} asks), each wait on its class's ladder`, { met: real.met, v: real.v });
+  ok(real.v.ended === 'rate-minute' && real.asks === 11 && real.disk.ended === 'rate-minute' && !('retry' in real.disk)
+    && J(real.met) === J(['rate-minute:1', 'account-unanswered:2', 'rate-minute:3', 'account-unanswered:4', 'rate-minute:5', 'account-unanswered:6', 'rate-minute:7', 'account-unanswered:8', 'rate-minute:9', 'account-unanswered:10']) && J(real.waits) === J([15, 30, 60, 120, 240, 240, 240, 240, 240, 240]),
+    `M1: the minute's limit and no answer, met in turn with no progress between, are ONE count (${real.met.slice(0, 4).join(' · ')} …); the streak ends the run under the class met then at its first meeting past the day (r11970 (B): «${real.v.ended}», ${real.asks} asks), each wait on its class's ladder`, { met: real.met, v: real.v });
   const sameOnly = copy('    const prev = st && st.retry ? st.retry.n : 0;', '    const prev = st && st.retry && st.retry.why === why ? st.retry.n : 0;', 'the count of the SAME hold only (4a286acee)', 'same-hold-count');
   const red = await turnLeg(sameOnly);
   ok(red.v.ended === undefined && red.asks >= 14 && red.met.every((m) => m.endsWith(':1')), `RED (the count of the same hold only — 4a286acee): each meeting a first again (${red.met.slice(0, 4).join(' · ')} …), ${red.asks} asks and no end`, { asks: red.asks });
+}
+
+console.log('⑱c r11970 (B): the streak\'s first meeting kept WITH its count — across a restart with mixed classes; over a person\'s hold between two self holds');
+{
+  const RDAY = { code: 'rate-limited', status: 429, reason: 'dailyLimitExceeded' };
+  const diskRetry = async (o, dir) => { await o.w.durable(path.join(dir, ACC, OMR.STATE_FILE)); return JSON.parse(fs.readFileSync(path.join(dir, ACC, OMR.STATE_FILE), 'utf8')).retry; };
+  // (1) a restart, mixed classes: two minute limits stating a minute, no answer, then (another process) a day's limit
+  const dir = tmp('streak-restart'), clock = { t: 4e6 }, b = box(['rate']);
+  const replies = [{ ...REPLY.rate, retryAfterSec: 60 }, { ...REPLY.rate, retryAfterSec: 60 }, REPLY.odd, RDAY];
+  let k = 0;
+  const d = doors(b);
+  d.ask = async (id) => { b.asked[id] = (b.asked[id] || 0) + 1; return replies[Math.min(k++, replies.length - 1)]; };
+  d.live = async () => false;
+  let o = openStore(dir);
+  let R = runsOf(E, { files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  await startState(o.st);
+  const t1 = clock.t, met = [];
+  for (let i = 0; i < 3; i++) { const v = await R.step(ACC, d); met.push(v.retry ? `${v.retry.why}:${v.retry.n}` : J(v)); if (!v.retry) break; clock.t = v.retry.until; R.lift(ACC); }
+  const disk1 = await diskRetry(o, dir); shut(o);
+  o = openStore(dir);
+  R = runsOf(E, { files: o.st, self: markB, verdictOf: verdicts(new Set([1002])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const v4 = await R.step(ACC, d);
+  const disk2 = await diskRetry(o, dir); shut(o);
+  ok(J(met) === J(['rate-minute:1', 'rate-minute:2', 'account-unanswered:3']) && disk1 && disk1.n === 3 && disk1.since === t1 && v4.retry && v4.retry.why === 'rate-day' && v4.retry.n === 4 && v4.retry.since === t1 && disk2.since === t1,
+    `the streak's first meeting rides the state WITH its count (${met.join(' · ')}: n ${disk1 && disk1.n}, first = the streak's first); after a RESTART the next meeting — a day's limit — is the 4th of the SAME streak, its first meeting read back`, { met, disk1, v4: v4.retry, disk2 });
+  const loseFirst = copy("    const since = st && st.retry && Number.isFinite(st.retry.since) ? st.retry.since : null;", "    const since = null;", 'the first meeting not read back (05fa12b66)', 'first-lost');
+  const o2dir = tmp('streak-restart-red'), c2 = { t: 4e6 }; k = 0;
+  let o2 = openStore(o2dir);
+  let R2 = runsOf(loseFirst, { files: o2.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => c2.t, mono: () => c2.t, firstAskAfterMs: 0 });
+  await startState(o2.st);
+  const r1 = await R2.step(ACC, d); c2.t = r1.retry.until; R2.lift(ACC);
+  const r2 = await R2.step(ACC, d);
+  shut(o2);
+  ok(r1.retry.since === 4e6 && r2.retry && r2.retry.since === r1.retry.until, `RED (the first meeting not read back — 05fa12b66): each meeting begins the streak again (${r2.retry && r2.retry.since}), its day never reached`, { r1: r1.retry, r2: r2.retry });
+  // (2) a person's hold between two self holds: the count and its first meeting stand over it
+  const dir3 = tmp('streak-person'), o3 = openStore(dir3), c3 = { t: 8e6 }, b3 = box(['rate']);
+  const replies3 = [REPLY.rate, { hold: 'limit-set' }, REPLY.rate]; let k3 = 0;
+  const d3 = doors(b3); d3.ask = async (id) => { b3.asked[id] = (b3.asked[id] || 0) + 1; return replies3[Math.min(k3++, replies3.length - 1)]; };
+  const R3 = runsOf(E, { files: o3.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => c3.t, mono: () => c3.t, firstAskAfterMs: 0 });
+  await startState(o3.st);
+  const p1 = await R3.step(ACC, d3); c3.t = p1.retry.until; R3.lift(ACC);
+  const p2 = await R3.step(ACC, d3);
+  const mid = await diskRetry(o3, dir3);
+  c3.t += 60e3; R3.lift(ACC);   // the person's act (the limit removed)
+  const p3 = await R3.step(ACC, d3);
+  const end3 = await diskRetry(o3, dir3); shut(o3);
+  ok(p1.retry && p1.retry.n === 1 && p2.hold === 'limit-set' && !p2.retry && mid && mid.n === 1 && mid.since === 8e6 && p3.retry && p3.retry.n === 2 && p3.retry.since === 8e6 && end3.since === 8e6,
+    `a PERSON's hold between two self holds (the storage limit): the count (${mid && mid.n}) and the streak's first meeting stand over it — the next self hold is the 2nd of the same streak`, { p1: p1.retry, p2, mid, p3: p3.retry });
 }
 
 console.log('㉑ r11839 M4: six calls in ANY minute of the instants they LEAVE — a call its adapter sends late never makes a seventh');

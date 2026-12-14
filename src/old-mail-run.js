@@ -298,26 +298,37 @@ const PERSON_HOLDS = Object.freeze(['signin-dead', 'scope-narrowed', 'limit-set'
  *  scope's, an unknown name) is neither: no retry here, and never an END written by the retries (an end is a write of the state — one the
  *  store refuses, or one that would end the run for the hub that owns it). */
 const SELF_HOLDS = Object.freeze(['rate-minute', 'rate-day', 'account-unanswered', 'refresh-failed', 'pace-abort']);
-/** C4: SIX TRIES — a try is one meeting of a hold that lifts by itself (the ask that met it, and its live read where it has one), WHICHEVER
- *  such hold it is (主开发 r11839 M1): the sixth with no progress between ENDS the run for that account (at most six live reads). Between
- *  them the vendor's stated wait, else 15 minutes doubling (15, 30, 60, 120, 240) — and for A DAY's RATE 1 hour doubling (1, 2, 4, 8, 16
- *  h: 主开发 r11656 — the six meetings span more than a day, so a day's limit met at its start is tried after the day turns), never less
- *  than that step whatever wait is stated (r11839 M3). A stated wait is held to RETRY_MAX_WAIT_MS (a day). */
-const RETRY_TRIES = 6, RETRY_BASE_MS = 15 * 60e3, RETRY_DAY_BASE_MS = 3600e3, RETRY_MAX_WAIT_MS = 24 * 3600e3;
+/** C4: A STREAK — a try is one meeting of a hold that lifts by itself (the ask that met it, and its live read where it has one), WHICHEVER
+ *  such hold it is (主开发 r11839 M1), with no progress between. 主开发 r11970 (B): A STREAK ENDS THE RUN for that account ONLY AT A MEETING
+ *  THAT IS BOTH THE SIXTH OR LATER AND A DAY OR MORE AFTER THE STREAK's FIRST MEETING (RETRY_STREAK_MS) — a busy first sync, minute limits
+ *  stating a minute, a day's limit met late in a streak: none ends it before the day has passed. Between meetings, up to the fifth: the
+ *  vendor's stated wait, else 15 minutes doubling (15, 30, 60, 120, 240) — and for A DAY's RATE 1 hour doubling (1, 2, 4, 8, 16 h: 主开发
+ *  r11656), never less than that step whatever wait is stated (r11839 M3); FROM THE SIXTH MEETING ON every wait is AT LEAST the ladder's
+ *  LAST step (4 h; a day's rate 16 h). So a day of a streak holds at most 12 meetings (five, then one at least every four hours until a day
+ *  has passed) — at worst each the ask's three calls and the live read's two: 60 calls. A stated wait is held to RETRY_MAX_WAIT_MS (a day). */
+const RETRY_TRIES = 6, RETRY_BASE_MS = 15 * 60e3, RETRY_DAY_BASE_MS = 3600e3, RETRY_MAX_WAIT_MS = 24 * 3600e3, RETRY_STREAK_MS = 24 * 3600e3, RETRY_N_MAX = 1000;
 /** C4 — A SELF HOLD MET (again). `tries` = the meetings of ANY hold that lifts by itself before this one, with no progress between (0:
  *  its first — 主开发 r11839 M1: two such holds met in turn are ONE count, so no run asks for ever); `waitMs` = the vendor's stated wait
- *  (classify's), if any; `now` = the hub's clock. → {retry: {why, n, until}} (the count and the instant the hold is lifted — the state
- *  carries both: a restart neither forgets the count nor asks early; the wait follows the ladder of the hold met NOW) | {end: why} (this
- *  was the sixth meeting with no progress: the run ENDS for that account under the name of the hold met then) | {none: true} (not a self
+ *  (classify's), if any; `now` = the hub's clock; `since` = the streak's first meeting (the state's, or none). → {retry: {why, n, until,
+ *  since}} (the count, the instant the hold is lifted and the streak's first meeting — the state carries all three: a restart neither
+ *  forgets them nor asks early; the wait follows the ladder of the hold met NOW) | {end: why} (the sixth or a later meeting, a day or more
+ *  after the streak's first — r11970 (B): the run ENDS for that account under the name of the hold met then) | {none: true} (not a self
  *  hold: no retry here). A DAY's rate waits the LONGER of the stated wait and its ladder's step (r11839 M3: a day's limit that states a
  *  minute is still tried across more than a day); every other self hold takes the stated wait where there is one. */
-function retryVerdict({ why = '', tries = 0, waitMs = null, now = 0 } = {}) {
+function retryVerdict({ why = '', tries = 0, waitMs = null, now = 0, since = null } = {}) {
   if (!SELF_HOLDS.includes(why)) return { none: true };
-  const n = (Number.isSafeInteger(tries) && tries >= 0 ? tries : RETRY_TRIES) + 1;   // a count that is not a count reads as spent (fail closed: never a try for ever)
-  if (n >= RETRY_TRIES) return { end: why };
+  const n = (Number.isSafeInteger(tries) && tries >= 0 ? tries : RETRY_TRIES - 1) + 1;   // a count that is not a count reads as the sixth (fail closed: never a try for ever — the day still decides, and every wait is the last step's)
+  const t = Number(now);
+  // r11970 (B): the streak's FIRST meeting — kept with the count; none known (a count the lined unit or its follow wrote, or a first
+  // meeting) → THIS meeting: the streak's day is counted from here, so an end can only come later than the law, never earlier
+  const first = Number.isFinite(since) && since <= t ? since : t;
+  if (n >= RETRY_TRIES && t - first >= RETRY_STREAK_MS) return { end: why };
   const stated = Number.isFinite(waitMs) && waitMs > 0 ? Math.min(waitMs, RETRY_MAX_WAIT_MS) : 0;
-  const ladder = (why === 'rate-day' ? RETRY_DAY_BASE_MS : RETRY_BASE_MS) * 2 ** (n - 1);
-  return { retry: { why, n, until: Number(now) + (why === 'rate-day' ? Math.max(stated, ladder) : (stated || ladder)) } };
+  const base = (why === 'rate-day' ? RETRY_DAY_BASE_MS : RETRY_BASE_MS);
+  const ladder = base * 2 ** (Math.min(n, RETRY_TRIES - 1) - 1);   // the ladder's steps; from the fifth on, its last
+  const step = why === 'rate-day' ? Math.max(stated, ladder) : (stated || ladder);
+  const wait = n >= RETRY_TRIES ? Math.max(step, base * 2 ** (RETRY_TRIES - 2)) : step;   // r11970 (B): from the sixth meeting on, never under the ladder's LAST step
+  return { retry: { why, n: Math.min(n, RETRY_N_MAX), until: t + wait, since: first } };
 }
 /** r11656 (3): AN END THAT IS NOT THE RUN's OWN COMPLETION — the class of the hold it ended under, as the page says it in a person's words
  *  (one sentence a class): 'rate' (the minute's or the day's), 'unanswered', 'refresh', 'pace'; anything else (a version this build does
@@ -329,14 +340,14 @@ function stopClassOf(ended) {
   if (ended === 'pace-abort') return 'pace';
   return null;
 }
-/** C4 — THE STATE's RETRY read back: {why, n, until} of its own kind, else null (an end, a count and a time not of their kind fail
- *  closed: stateRead holds the whole state by name). `now` bounds a time set ahead (a clock stepped back): never later than now + the
- *  longest wait. */
+/** C4 — THE STATE's RETRY read back: {why, n, until, since?} of its own kind, else null (an end, a count and a time not of their kind fail
+ *  closed: stateRead holds the whole state by name; `since` absent = a count written before r11970 — its streak begins at its next
+ *  meeting). `now` bounds a time set ahead (a clock stepped back): never later than now + the longest wait. */
 function retryOf(r, now = 0) {
   if (!isPlainRetry(r)) return null;
-  return { why: r.why, n: r.n, until: Math.min(r.until, Number(now) + RETRY_MAX_WAIT_MS) };
+  return { why: r.why, n: r.n, until: Math.min(r.until, Number(now) + RETRY_MAX_WAIT_MS), ...(Number.isFinite(r.since) ? { since: r.since } : {}) };
 }
-function isPlainRetry(r) { return !!r && typeof r === 'object' && !Array.isArray(r) && SELF_HOLDS.includes(r.why) && Number.isSafeInteger(r.n) && r.n >= 1 && r.n < RETRY_TRIES && Number.isFinite(r.until); }
+function isPlainRetry(r) { return !!r && typeof r === 'object' && !Array.isArray(r) && SELF_HOLDS.includes(r.why) && Number.isSafeInteger(r.n) && r.n >= 1 && r.n <= RETRY_N_MAX && Number.isFinite(r.until) && (r.since === undefined || Number.isFinite(r.since)); }
 /** C3 — THE WORKING LINE's FIGURE: owed CONVERSATIONS at the run's own pace — `perMin` = the asks a minute the hub's six let go with the
  *  calls an ask reserves (HUB_ASKS_PER_MIN − the ask's worst: an ask goes only while the minute holds fewer than six with its worst
  *  added). `owed` = the store's count (null: it could not be counted) → {minutes: m} under an hour | {hours: h} (rounded to the nearest
@@ -384,7 +395,7 @@ function stateRead(read) {
     && (v.ended === undefined || v.ended === null || (typeof v.ended === 'string' && v.ended !== ''))   // U3c unit C (C4): the hold's name a run ENDED under
     && (v.retry === undefined || v.retry === null || isPlainRetry(v.retry));   // C4: a self hold's count and its lift's instant
   if (!ok) return { hold: 'state-unreadable' };
-  const state = { v: STATE_V, pass: v.pass, cursor: v.cursor, firstDone: v.firstDone, kept: v.kept, written: v.written, rows: { ...v.rows }, row: v.row === undefined ? null : v.row, ...(typeof v.ended === 'string' ? { ended: v.ended } : {}), ...(isPlainRetry(v.retry) ? { retry: { why: v.retry.why, n: v.retry.n, until: v.retry.until } } : {}) };
+  const state = { v: STATE_V, pass: v.pass, cursor: v.cursor, firstDone: v.firstDone, kept: v.kept, written: v.written, rows: { ...v.rows }, row: v.row === undefined ? null : v.row, ...(typeof v.ended === 'string' ? { ended: v.ended } : {}), ...(isPlainRetry(v.retry) ? { retry: { why: v.retry.why, n: v.retry.n, until: v.retry.until, ...(Number.isFinite(v.retry.since) ? { since: v.retry.since } : {}) } } : {}) };   // r11970 (B): the streak's first meeting read back with its count
   return typeof v.ended === 'string' ? { ended: v.ended, state } : { state };   // an end under a hold's name: never asked again, its counts still read (C2)
 }
 /** THE NEXT ASK, the cursor's form (r10434 (i); r10498: the order is never built from every mail at every step). `page` = the store's
@@ -488,6 +499,6 @@ function ownerVerdict(marks, { self = null, verdictOf = () => 'unknown' } = {}) 
 
 module.exports = { KEPT_BODY_PREFIX, keptBodyName, isKeptBodyName, keptBodyLanding,
   ENDS, HOLDS, RATE_MINUTE_REASONS, RATE_DAY_REASONS, SCOPE_REASONS, UNREACHED_TODAY, REFUSE_AT, STRIKE_GAP_MS, STREAK_AT, COST, HUB_ASKS_PER_MIN,
-  PERSON_HOLDS, SELF_HOLDS, RETRY_TRIES, RETRY_BASE_MS, RETRY_DAY_BASE_MS, RETRY_MAX_WAIT_MS, convsPerMin, retryVerdict, retryOf, stopClassOf, workingFigure,
+  PERSON_HOLDS, SELF_HOLDS, RETRY_TRIES, RETRY_BASE_MS, RETRY_DAY_BASE_MS, RETRY_MAX_WAIT_MS, RETRY_STREAK_MS, RETRY_N_MAX, convsPerMin, retryVerdict, retryOf, stopClassOf, workingFigure,
   hasEnd, strikesOf, rowedOf, owedOf, classify, mayAsk, clampFuture, streakOf, afterOdd, placeOf, nextOf, endOf, orderVerdict, coverageOf, hubVerdict, factOf,
   STATE_V, STATE_FILE, OWNER_PREFIX, stateNew, stateRead, stepNext, stateAfter, stateClamped, stateEnd, ownerVerdict };
