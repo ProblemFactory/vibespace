@@ -459,7 +459,7 @@ class HostManager {
     this._state = a.state === 'data' ? a.value : { hosts: [] };
     if (!Array.isArray(this._state.hosts)) this._state.hosts = [];
     // lane lg-remote-hardening: every pinned record's file, as its record says (a restored hosts.json, a deleted file)
-    for (const h of this._state.hosts) if (HK.pinned(h) || HK.hopPinned(h)) { try { HK.writePinFile(this._sshDir, h); } catch (e) { console.warn(`[hosts] the host-key pin file of ${h.name || h.id} was not written: ${e.message}`); } }
+    for (const h of this._state.hosts) if (HK.pinned(h) || HK.hopPinned(h)) { try { HK.writePinFile(this._sshDir, h); } catch (e) { console.warn(`[hosts] the host-key pin file of ${h.id} was not written: ${e.message}`); } }
     if (a.state === 'data') this._reachChanged('hosts.json read');   // at boot nothing is wired yet (a no-op); a held store read again mid-life brings machines back — re-judged. Its read r3 (Y2): an EMPTY lift (torn bytes set aside, a gone file) re-judges nothing, as a boot does — a prune over the empty list cleared every machine's exit lists
   }
   /** the hold LIFTED (the helper's onLift): `value` the records READ, or null (torn bytes kept aside as `setAside`, or the file gone —
@@ -864,7 +864,7 @@ class HostManager {
       const afterForget = !!(h.deviceKeyForgotAt || h.deviceKeyUnprovenAt) && !(h.deviceKeyForgotFp && facts.fp && h.deviceKeyForgotFp === facts.fp); // the SAME key again is nothing new
       h.deviceKey = { pub: facts.pub, fp: facts.fp || null, at: Date.now() }; delete h.deviceKeyRefused; delete h.deviceKeyForgotAt; delete h.deviceKeyForgotFp; delete h.deviceKeyUnprovenAt;
       try { this._save(); } catch (err) { console.warn('[hosts] save failed:', err.message); }
-      console.log(`[hosts] ${h.name || h.id}: its device key is pinned (${facts.fp || '?'}) — from now on only that key is this machine`);
+      console.log(`[hosts] ${h.id}: its device key is pinned (${facts.fp || '?'}) — from now on only that key is this machine`);
       if (afterForget) { try { this.onDeviceKeyLearned?.(h, { fp: facts.fp || null }); } catch { } } // unit 3's cure: the person is told WHICH key the open pin took
       return true;
     }
@@ -2568,7 +2568,7 @@ class HostManager {
             if (err) return reject(sshRefusal(h, err, stderr, fed) || new Error((stderr?.toString() || err.message || '').trim().slice(0, 300)));
             const r = installAgentdAnswer(stdout);
             if (!r) return reject(new Error('unexpected response: ' + String(stdout).slice(0, 120)));
-            if (r.deferred) { console.warn(`[hosts] ${h.name || id}: its agent's update to ${ver} was deferred (${r.deferred}: ${r.why}) — it keeps running ${r.from || 'its agent'}; the next connect tries again`); return resolve({ agentdPath: '$HOME/.vibespace/agentd/current/agentd.js', ...r }); }   // B-93e7
+            if (r.deferred) { console.warn(`[hosts] ${id}: its agent's update to ${ver} was deferred (${r.deferred}: ${r.why}) — it keeps running ${r.from || 'its agent'}; the next connect tries again`); return resolve({ agentdPath: '$HOME/.vibespace/agentd/current/agentd.js', ...r }); }   // B-93e7
             if (r.failed) return reject(new Error('the host could not land the agent: ' + r.failed));
             const machine = h.name || id;
             if (r.refused) { try { this.onAgentUpgrade?.('refused', { hostKey: id, machine, from: r.from, to: ver, code: r.refused, keyId: r.keyId, floor: r.floor, by: 'system:device-upgrade' }); } catch { } } // int315: lane device-act-audit's `by` for the version-drift push (ensureAgentdOnHost)
@@ -2891,7 +2891,7 @@ class HostManager {
       // an act that landed meanwhile wrote the pin file from the record as it stood (it may have held this act's value): the file
       // follows the record put back, and a connection opened against it meanwhile is dropped (as a decided pin's tail does)
       if (base.landed && 'hostKeys' in base.was) {
-        try { HK.writePinFile(this._sshDir, h); } catch (e) { console.warn(`[hosts] the host-key pin file of ${h.name || h.id} was not put back (${e.message})`); }
+        try { HK.writePinFile(this._sshDir, h); } catch (e) { console.warn(`[hosts] the host-key pin file of ${h.id} was not put back (${e.message})`); }
         try { this._dropConnections(h); } catch { }
       }
     }
@@ -3978,7 +3978,7 @@ class HostManager {
       // and (r557 (6)) only when that walk's rows were made durable (an unacked walk is walked again, unsaid till then)
       const dropped = oversize || AC.oversizeOf(text);
       const passed = AC.notReadNorm(notRead) || AC.notReadOf(text);   // row B-54e3: records past the line bound (absent: nothing said)
-      const said = (x) => { if (dropped && !(x && x.ack === false)) console.warn(AC.droppedSaid((h && h.name) || id, dropped, 'usage walk')); if (passed && !(x && x.ack === false)) console.warn(AC.notReadSaid((h && h.name) || id, passed, 'usage walk')); return x; };
+      const said = (x) => { if (dropped && !(x && x.ack === false)) console.warn(AC.droppedSaid(id, dropped, 'usage walk')); if (passed && !(x && x.ack === false)) console.warn(AC.notReadSaid(id, passed, 'usage walk')); return x; };
       if (!ledger) return said(text);
       // B-5278: a walk with no events still hands its cursors over (one stopped on its bound with none, one whose records were
       // all dropped) — the hub's copy moves, never re-read from the same place at every harvest
@@ -4022,7 +4022,7 @@ class HostManager {
         if (r) {
           if (r.since === 'unsupported') {
             if (!this._sinceSaid) this._sinceSaid = new Set();
-            if (!this._sinceSaid.has(id)) { this._sinceSaid.add(id); console.warn(`[usage] ${(h && h.name) || id}: since-unsupported — its device agent cannot walk from the hub's cursor (an older daemon): each harvest re-reads the window since the device's own cursor and the ledger keeps none of it twice (0 bytes), until the device agent is updated`); }
+            if (!this._sinceSaid.has(id)) { this._sinceSaid.add(id); console.warn(`[usage] ${id}: since-unsupported — its device agent cannot walk from the hub's cursor (an older daemon): each harvest re-reads the window since the device's own cursor and the ledger keeps none of it twice (0 bytes), until the device agent is updated`); }
           }
           got = { text: r.ndjson, cursors: r.cursors || null, since: r.since || 'device', oversize: r.oversize || 0, notRead: r.notRead || null };
         }
@@ -4160,7 +4160,7 @@ class HostManager {
   async readRemotePassiveUsage(id) {
     const h = this.get(id);
     const raw = await this._hostShell(h, PASSIVE_PEEK_SH, { timeoutMs: 10000 }), left = passiveLeftOfPeek(raw);
-    if (left > 0) { if (!this._passiveLeftSaid) this._passiveLeftSaid = new Set(); if (!this._passiveLeftSaid.has(id)) { this._passiveLeftSaid.add(id); console.warn(`[bounds] ${h.name}: ${left} passive usage reading(s) left out (more than ${PASSIVE_PEEK_FILES} files, or one over ${PASSIVE_PEEK_BYTES / 1024} KiB)`); } }
+    if (left > 0) { if (!this._passiveLeftSaid) this._passiveLeftSaid = new Set(); if (!this._passiveLeftSaid.has(id)) { this._passiveLeftSaid.add(id); console.warn(`[bounds] ${id}: ${left} passive usage reading(s) left out (more than ${PASSIVE_PEEK_FILES} files, or one over ${PASSIVE_PEEK_BYTES / 1024} KiB)`); } }
     return passiveOfPeek(raw);
   }
 
@@ -4390,7 +4390,7 @@ ${codexOpenRolloutsShell()}
               // B-5278 unit 2 (r849): a refusal is said ONCE a machine and reason (the rungs below stay as they were)
               if (!this._claimsSaid) this._claimsSaid = new Set();
               const said = `${id}\n${String(e3.message).slice(0, 80)}`;
-              if (!this._claimsSaid.has(said)) { this._claimsSaid.add(said); console.warn(`[discovery] device claims failed for ${h.name} — falling back to server-side interpretation:`, e3.message); }
+              if (!this._claimsSaid.has(said)) { this._claimsSaid.add(said); console.warn(`[discovery] device claims failed for ${id} — falling back to server-side interpretation:`, e3.message); }
             }
           }
           if (claimed) {

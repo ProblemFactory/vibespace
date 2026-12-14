@@ -216,7 +216,7 @@ class RemoteFs {
     return this._shSeen.get(info);
   }
   /** A Windows agent's file → an HTTP response over read-range (no `cat` there). Same contract as _devStreamTo. */
-  async _winStreamTo(dm, filePath, res, { beforeBody = null, who = null } = {}) {
+  async _winStreamTo(dm, filePath, res, { beforeBody = null, hostId = null } = {}) {
     const name = () => { if (beforeBody && !res.headersSent) { try { beforeBody(); } catch { } } };
     let gone = false; res.on('close', () => { gone = true; });
     let st;
@@ -231,7 +231,7 @@ class RemoteFs {
         name();
         if (!res.write(rr.data)) {   // r10878 (3) N3 / N4: ONE wait for its drain (a pair, taken off together), bounded by the taker's clock
           const takerMs = (this._dialBounds || DIAL_BOUNDS).takerMs;
-          if ((await drainOf(res, takerMs)) === 'bound') { console.warn(`[remote-fs] a download from ${who || 'a Windows machine'} was ended: the reply took nothing for ${Math.round(takerMs / 1000)} s — its reply was destroyed`); try { res.destroy(new Error('the reply took nothing')); } catch { } return; }
+          if ((await drainOf(res, takerMs)) === 'bound') { console.warn(`[remote-fs] a download from ${hostId || 'a Windows machine'} was ended: the reply took nothing for ${Math.round(takerMs / 1000)} s — its reply was destroyed`); try { res.destroy(new Error('the reply took nothing')); } catch { } return; }
         }
         pos += rr.data.length;
       }
@@ -714,7 +714,7 @@ class RemoteFs {
     // the request was never answered (viewer/download hung forever, review
     // finding). Stream over the device link instead.
     if (this._host(id)?.transport === 'dial') {
-      this._win(id).then((w) => (w ? this._winStreamTo(w, filePath, res, { beforeBody: nameIt, who: this._host(id)?.name || id }) // lane windows-device-fs: no `cat` there
+      this._win(id).then((w) => (w ? this._winStreamTo(w, filePath, res, { beforeBody: nameIt, hostId: id }) // lane windows-device-fs: no `cat` there
         : this._devStreamTo(id, 'cat', [filePath], res, { notFoundOnFail: true, beforeBody: nameIt })),
       (e) => { if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(e.status || 502).json({ error: e.message }); } });
       return;
@@ -792,17 +792,17 @@ class RemoteFs {
   // name + type (404 when notFoundOnFail, else 502) — never a named empty file.
   /** r10878 (3) P1: the end's answer for a machine's archive, said ONCE in the journal — in every case but «ended» the program runs on */
   _saidEnd(id, a) {
-    const who = this._host(id)?.name || id, why = (a && a.why) || 'no answer';
-    if (a && a.ended) { console.warn(`[remote-fs] the archive program on ${who} was ended`); return; }
-    if (why === 'not-opened') { console.warn(`[remote-fs] the archive program on ${who} was not ended: its open failed, so the hub holds no stream of it to end`); return; }   // P5
+    const why = (a && a.why) || 'no answer';   // B-ae8c (r12020 (E)): the journal names the machine by its registry id
+    if (a && a.ended) { console.warn(`[remote-fs] the archive program on ${id} was ended`); return; }
+    if (why === 'not-opened') { console.warn(`[remote-fs] the archive program on ${id} was not ended: its open failed, so the hub holds no stream of it to end`); return; }   // P5
     // r11638 Z1: three answers that are NOT «it runs on» — each its own true sentence
-    if (why === 'no-stream') { console.warn(`[remote-fs] the archive program on ${who} was not ended: it was no longer running there, or was never opened there — nothing was left to end`); return; }
-    if (why === 'already-ending') { console.warn(`[remote-fs] the archive program on ${who} was already being ended`); return; }
-    if (why === 'link_lost') { console.warn(`[remote-fs] the archive program on ${who}: its link was lost before the agent answered the end — whether it was ended is not known (if it was not, the agent keeps it running into its own bounded log)`); return; }
+    if (why === 'no-stream') { console.warn(`[remote-fs] the archive program on ${id} was not ended: it was no longer running there, or was never opened there — nothing was left to end`); return; }
+    if (why === 'already-ending') { console.warn(`[remote-fs] the archive program on ${id} was already being ended`); return; }
+    if (why === 'link_lost') { console.warn(`[remote-fs] the archive program on ${id}: its link was lost before the agent answered the end — whether it was ended is not known (if it was not, the agent keeps it running into its own bounded log)`); return; }
     const words = why === 'not-asked' ? 'its agent is older and cannot be asked (what it still sends is taken and dropped)'
       : why === 'link-gone' ? 'its link is gone (the agent keeps the program running into its own bounded log)'
       : why === 'request-timeout' ? 'no answer in time' : why;
-    console.warn(`[remote-fs] the archive program on ${who} was not ended (${words}): it runs on to its own end`);
+    console.warn(`[remote-fs] the archive program on ${id} was not ended (${words}): it runs on to its own end`);
   }
   async _devStreamTo(id, cmd, args, res, { notFoundOnFail = false, beforeBody = null, zip = null } = {}) {
     const name = () => { if (beforeBody && !res.headersSent) { try { beforeBody(); } catch { } } };
@@ -837,7 +837,7 @@ class RemoteFs {
       const foundNone = !r.error && !r.truncated && r.code != null && r.code !== 0;
       if (!clean && !wrote && !res.headersSent) { unname(); return notFoundOnFail && foundNone ? res.status(404).end() : res.status(502).json({ error: r.error || (r.truncated ? 'the transfer was cut short before its first byte' : `the program ended with ${r.code}`) }); }
       if (!clean && wrote) {
-        if (r.untaken) console.warn(`[remote-fs] a download from ${this._host(id)?.name || id} was ended: ${r.error} — its reply was destroyed`);   // L5, said once
+        if (r.untaken) console.warn(`[remote-fs] a download from ${id} was ended: ${r.error} — its reply was destroyed`);   // L5, said once
         try { res.destroy(new Error(r.error || `the program ended with ${r.code}`)); } catch { }
         return;
       }
