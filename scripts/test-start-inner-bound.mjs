@@ -87,7 +87,7 @@ const codexSpec = (mode, sandboxSupported, initialPrompt = '', sessionName = TYP
 
 // THE LADDER, driven as test-session-spawn-line's driveS drives it — integration ON: the real tools folder, an editor helper, a session
 // token, the real plan; a machine whose agent names the longest LISTED nice; every execFileAsync call recorded (what was sent there)
-const drive = async (mode, backend, { args, envPairs }, { Lm = SL, cwd = TYPED.cwd, data = {}, agentd = null, integration = true, browser = BROWSER_PRE } = {}) => {
+const drive = async (mode, backend, { args, envPairs }, { Lm = SL, cwd = TYPED.cwd, data = {}, agentd = null, integration = true, browser = BROWSER_PRE, rcmd = RCMD[backend] } = {}) => {
   const sent = [], calls = [], session = { agentToken: 'vsst_' + 'a'.repeat(24) }, id = newId();
   const hosts = new Proxy({ get: () => ({ id: 'ssh-m', name: 'm' }), connectedDevice: () => ({ helloInfo: () => ({ nicePath: '/opt/homebrew/bin/nice', platform: 'darwin' }) }) },
     { get: (t, k) => (k in t ? t[k] : (k === 'sshArgs' ? () => ['-o', 'BatchMode=yes', 'u@ssh-host'] : k === 'sshEnv' ? () => ({}) : (typeof k === 'string' ? async () => null : undefined))) });
@@ -95,7 +95,7 @@ const drive = async (mode, backend, { args, envPairs }, { Lm = SL, cwd = TYPED.c
     cliConfigPlanB64: () => PLAN, serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), NODE_CMD: '/n/node', agentdRemote: agentd };
   const c = { ctx, execFileAsync: async (prog, a) => { calls.push([prog, ...(a || [])]); return { stdout: '', stderr: '' }; }, ws: { send: (m) => sent.push(JSON.parse(m)) }, data: { reqId: 1, hostId: 'ssh-m', ...data }, id, backend, SP: {}, sessionMode: mode, session,
     cwd, spawnAccount: backend === 'claude' ? ACCOUNT : null, integrationOn: integration, spawnBrowserPre: browser, needsClaudeLoginHelper: false, sweepOpts: () => ({}), h: { id: 'ssh-m', name: 'm' },
-    shq, rcmd: RCMD[backend], rargs: args, spawnCmd: RCMD[backend], spawnArgs: args, spawnEnvPairs: envPairs, spawnCwd: cwd };
+    shq, rcmd, rargs: args, spawnCmd: rcmd, spawnArgs: args, spawnEnvPairs: envPairs, spawnCwd: cwd };   // rcmd: the ask's answer (N7's terminal: a stand-in CLI in the scene's home)
   const ans = await Lm[mode](c);
   const last = String((ans && ans.spawnArgs || []).slice(-1)[0] || '');
   return { id, sent, calls, session, ans, last, parts: builtParts(last) };
@@ -406,83 +406,162 @@ else {
   ok(byShellK.length > 0 && byShellK.every((x) => x.same), `the keeper's BUILT line run by every login shell this machine holds (${byShellK.map((x) => x.name).join(', ')}): the keeper handed its run byte for byte, a hostile argument among them`, byShellK);
 }
 
-console.log('— N7 (r11981 (A)): under every sh a start gets the version manager\'s node before a system node, its newest BY NUMBER');
+console.log('— N7 (r11981 (A), r12036 (M)): the version manager\'s node only ever RAISES the node — every sh, the BUILT lines of three roads');
 {
-  // THE LAW (M1): WHAT STARTED AT THE RELEASE STILL STARTS. Each sh this machine holds runs as «sh» itself (the line's inner runs under
-  // it): a home with a distribution's OLD node on PATH (it fails, as on a modern operator) beside the manager's folder holding v9 and
-  // v20 — the BUILT keeper line (integration off) and the BUILT restore line start the keeper on v20; the manager's folder alone — v20,
-  // never v9 by text; no manager's folder — the release's run: the same node, the same PATH, the same programs started. RED (today's
-  // finder: the same line with the rung taken out): the old node; v9.
+  // THE LAW (M1): WHAT STARTED AT THE RELEASE STILL STARTS — under sh a start never gets a node older than the one the release would
+  // have run there (r12036 (M)). THE ROADS, each its BUILT line (built once; a scene is the home it runs in): the chat's KEEPER road with
+  // integration OFF, the RESTORE, and the TERMINAL with integration ON (its dtach a stand-in that hands its inner to «sh -c»: the
+  // machine's own /etc/profile, which a login sh reads first, is not this scene's). THE SHELLS: every line's own «sh» is a link named sh
+  // to the shell under test — sh, dash, bash (its POSIX mode), zsh (emulating sh), busybox sh and ash, each STARTED AS sh — and bash and
+  // zsh STARTED AS THEMSELVES, handed the line's inner (as an ssh login shell is handed the hub's other finder lines, src/hosts.js). A
+  // stand-in node writes who it is and what it ran; a «--version» it answers is the PATH node's version, read.
   const RS = require(path.join(REPO, 'src/remote-shell.js'));
-  const NEW_NF = RS.nodeFinder(), OLD_NF = NEW_NF.replace(/if \[ -d "\$HOME\/\.nvm\/versions\/node" \][\s\S]*?;; esac; fi; /, '');
-  const SH_N7 = [['sh', has('sh')], ['dash', has('dash')], ['bash', has('bash')], ['zsh', has('zsh')], ['busybox sh', has('busybox')], ['busybox ash', has('busybox')]].filter(([, p]) => !!p);
-  const homeN7 = (tag, shPath, { sys, manager }) => {
-    const d = scratchDir(`n7-${tag}`), H = path.join(d, 'home'), bin = path.join(d, 'bin'), sysb = path.join(d, 'sysbin'), got = path.join(d, 'got'), runs = path.join(d, 'runs');
-    for (const x of [path.join(H, '.vibespace', 'bin'), path.join(H, 'p'), bin, sysb]) fs.mkdirSync(x, { recursive: true });
-    const node = (who, fail) => `#!/bin/sh\nprintf '%s\\n%s\\n' '${who}' "$PATH" > '${got}'\n${fail ? 'exit 1\n' : ''}`;
-    if (sys) fs.writeFileSync(path.join(sysb, 'node'), node('old', true), { mode: 0o755 });
-    if (manager) for (const v of ['v9.0.0', 'v20.0.0']) { const b = path.join(H, '.nvm', 'versions', 'node', v, 'bin'); fs.mkdirSync(b, { recursive: true }); fs.writeFileSync(path.join(b, 'node'), node(v), { mode: 0o755 }); }
+  const RUNG_RE = /if \[ -d "\$HOME\/\.nvm\/versions\/node" \][\s\S]*?;; esac; fi; /;
+  const NEW_NF = RS.nodeFinder(), NEW_RUNG = (NEW_NF.match(RUNG_RE) || [''])[0];
+  const fx = (f) => fs.readFileSync(path.join(REPO, 'scripts/fixtures', f), 'utf8').replace(/\n$/, '');
+  const LOAD_GATE = 'command -v nvm >/dev/null 2>&1 || ';
+  const DIGITS = 'vs_n() { case "$1" in ([0-9]|[0-9][0-9]|[0-9][0-9][0-9]|[0-9][0-9][0-9][0-9]) ;; (*) return 1;; esac; }; ';
+  const RUNGS = {
+    tip: NEW_RUNG,
+    lowers: fx('b3972-nvm-rung-lowers.txt'),   // RED: the second follow's rung (2b4635e69, from git) — the manager's newest over ANY node on PATH
+    release: '',                                // RED: the rung taken out — the release's finder
+    noLoad: NEW_RUNG.split(LOAD_GATE).join(''), // RED: the bar without its (a) — the manager's own function standing changes nothing
+    noDigits: NEW_RUNG.split(DIGITS).join('vs_n() { [ "$1" -ge 0 ]; }; '),   // RED: the second follow's numeric test where the digits-only one stands
+  };
+  const nfOf = (v) => NEW_NF.split(NEW_RUNG).join(RUNGS[v]);
+  const SID = 'k-n7-1', CLI = '"$HOME/.local/bin/vs-cli"';   // the terminal's CLI: a `#!/usr/bin/env node` stand-in in the scene's home
+  const k7 = await drive('chat', 'claude', KSPEC, { integration: false, browser: '' });
+  const t7 = await drive('terminal', 'claude', claudeSpec('terminal'), { integration: true, browser: '', rcmd: CLI });
+  const kp = k7.parts, tp = t7.parts, rs7 = BRM.restoreScript();
+  const kIn = (kp && kp.args[0]) || '', tIn = (tp && tp.args[0]) || '';
+  const once = (x) => x.split(NEW_NF).length === 2;
+  const formedN7 = !!NEW_RUNG && once(kIn) && once(tIn) && once(rs7) && NEW_NF.split(NEW_RUNG).length === 2 && NEW_RUNG.split(LOAD_GATE).length === 2
+    && NEW_RUNG.split(DIGITS).length === 2 && RUNGS.lowers !== NEW_RUNG && RUNG_RE.test(RUNGS.lowers) && tIn.includes(CLI) && !!tp && /exec dtach /.test(tp.script);
+  // each road and variant: the BUILT line (its «sh» the link), and the text a shell started as itself is handed
+  const ROADS = {
+    keeper: (v) => { const i = kIn.split(NEW_NF).join(nfOf(v)); return { line: RC.remoteCommand(kp.script, [i]), text: i, args: [] }; },
+    restore: (v) => { const r = rs7.split(NEW_NF).join(nfOf(v)); return { line: RC.remoteCommand(r, [SID, '__VS_OFFSET__']), text: r, args: ['sh', SID, '__VS_OFFSET__'] }; },
+    terminal: (v) => { const i = tIn.split(NEW_NF).join(nfOf(v)); return { line: RC.remoteCommand(tp.script, [i]), text: i, args: [] }; },
+  };
+  // THE SCENES (r12036's four, then r11981's kept): each with the start it must get and its RED
+  const SCENES = [
+    { key: 'new', say: 'a NEW node on PATH (v22.1.0) beside the manager\'s v9 and v16: the PATH node runs', pathNode: { ver: 'v22.1.0' }, folders: ['v9.0.0', 'v16.0.0'], who: 'path', versions: 1, red: 'lowers', redWho: 'v16.0.0' },
+    { key: 'old', say: 'an OLD node on PATH (v12.22.9, failing as on a modern operator) beside the manager\'s v9 and v20: v20 runs', pathNode: { ver: 'v12.22.9', fail: true }, folders: ['v9.0.0', 'v20.0.0'], who: 'v20.0.0', versions: 1, red: 'release', redWho: 'path' },
+    { key: 'loaded', say: 'the manager\'s own function standing (a stand-in nvm.sh the prelude sources), an old manager folder (v9) beside a PATH node (v22.1.0): the PATH node stays and its version read is NOT started', pathNode: { ver: 'v22.1.0' }, folders: ['v9.0.0'], nvmFn: true, who: 'path', versions: 0, red: 'lowers', redWho: 'v9.0.0', red2: 'noLoad' },
+    { key: 'unread', say: 'a PATH node whose version line is not three numbers («v22.1») beside the manager\'s v9 and v20: the PATH node stays', pathNode: { ver: 'v22.1' }, folders: ['v9.0.0', 'v20.0.0'], who: 'path', versions: 1, red: 'lowers', redWho: 'v20.0.0' },
+    { key: 'word', say: 'a manager folder named by a WORD (vVS_NINETY.0.0, a name the shell holds as 99) and one whose part has a BLANK before its digits («v 99.0.0»), beside v9 and a PATH node (v22.1.0): the PATH node stays — every part digits-only before any compare', pathNode: { ver: 'v22.1.0' }, folders: ['vVS_NINETY.0.0', 'v 99.0.0', 'v9.0.0'], who: 'path', versions: 1, red: 'noDigits', redWho: 'v_99.0.0', digits: true },
+    { key: 'only', say: 'the manager\'s folder alone (v9, v20, no node on PATH): v20, never v9 by text, nothing read', pathNode: null, folders: ['v9.0.0', 'v20.0.0'], who: 'v20.0.0', versions: 0, red: 'release', redWho: 'v9.0.0' },
+    { key: 'none', say: 'no manager\'s folder (an old node on PATH): the release\'s run — the same node, PATH and programs started, nothing read', pathNode: { ver: 'v12.22.9', fail: true }, folders: null, who: 'path', versions: 0, red: 'release', same: true },
+  ];
+  const HAS = new Map(), has1 = (c) => { if (!HAS.has(c)) HAS.set(c, has(c)); return HAS.get(c); };   // each program looked up once
+  const homeN7 = (tag, shPath, sc) => {
+    const d = scratchDir(`n7-${tag}`), H = path.join(d, 'home'), bin = path.join(d, 'bin'), sysb = path.join(d, 'sysbin'), log = path.join(d, 'log'), pathf = path.join(d, 'path'), runs = path.join(d, 'runs');
+    for (const x of [path.join(H, '.vibespace', 'bin'), path.join(H, '.local', 'bin'), path.join(H, 'p'), bin, sysb]) fs.mkdirSync(x, { recursive: true });
+    const node = (who, ver, fail) => `#!/bin/sh\nprintf '%s %s\\n' '${who}' "$1" >> '${log}'\n[ "$1" = --version ] && { printf '%s\\n' '${ver}'; exit 0; }\nprintf '%s' "$PATH" > '${pathf}'\n${fail ? 'exit 1\n' : ''}`;
+    if (sc.pathNode) fs.writeFileSync(path.join(sysb, 'node'), node('path', sc.pathNode.ver, !!sc.pathNode.fail), { mode: 0o755 });
+    if (sc.folders) { fs.mkdirSync(path.join(H, '.nvm', 'versions', 'node'), { recursive: true }); for (const v of sc.folders) { const b = path.join(H, '.nvm', 'versions', 'node', v, 'bin'); fs.mkdirSync(b, { recursive: true }); fs.writeFileSync(path.join(b, 'node'), node(v.replace(/\s+/g, '_'), v), { mode: 0o755 }); } }   // its «who» one word
+    if (sc.nvmFn) fs.writeFileSync(path.join(H, '.nvm', 'nvm.sh'), 'nvm() { :; }\n');   // the manager LOADED: its function stands, its «system» default leaves PATH as it is
     fs.writeFileSync(path.join(H, '.vibespace', 'bin', 'vibespace-remote-keeper'), '// the keeper (the stand-in node only names it)\n');
-    for (const c of ['ls', 'sort', 'tail', 'dirname']) { const w = has(c); if (w) fs.writeFileSync(path.join(bin, c), `#!/bin/sh\necho ${c} >> '${runs}'\nexec '${w}' "$@"\n`, { mode: 0o755 }); }   // the programs a finder may start, counted
-    for (const c of ['env', 'cat', 'mkdir', 'rm', 'grep', 'sed', 'awk', 'tr', 'head', 'uname', 'find', 'chmod', 'id', 'stat', 'date', 'touch', 'printf', 'basename']) { const w = has(c); if (w) fs.symlinkSync(w, path.join(bin, c)); }
+    fs.writeFileSync(path.join(H, '.local', 'bin', 'vs-cli'), '#!/usr/bin/env node\n', { mode: 0o755 });   // a CLI run by the first node on PATH
+    for (const c of ['ls', 'sort', 'tail', 'dirname']) { const w = has1(c); if (w) fs.writeFileSync(path.join(bin, c), `#!/bin/sh\necho ${c} >> '${runs}'\nexec '${w}' "$@"\n`, { mode: 0o755 }); }   // the programs a finder may start, counted
+    for (const c of ['env', 'cat', 'mkdir', 'rm', 'grep', 'sed', 'awk', 'tr', 'head', 'uname', 'find', 'chmod', 'id', 'stat', 'date', 'touch', 'printf', 'basename']) { const w = has1(c); if (w) fs.symlinkSync(w, path.join(bin, c)); }
+    fs.writeFileSync(path.join(bin, 'dtach'), '#!/bin/sh\nfor a; do last=$a; done\nexec sh -c "$last"\n', { mode: 0o755 });   // the stand-in dtach: its inner to the scene's sh
     fs.symlinkSync(shPath, path.join(bin, 'sh'));   // THE sh under test (busybox named «sh» runs its sh)
-    return { d, H, bin, sysb, got, runs };
+    return { H, bin, sysb, log, pathf, runs };
   };
-  const runN7 = (name, shPath, line, hm) => {
-    for (const f of [hm.got, hm.runs]) fs.rmSync(f, { force: true });
-    const argv = name.startsWith('busybox') ? [name.split(' ')[1], '-c', line] : ['-c', line];
-    cp.spawnSync(shPath, argv, { cwd: hm.H, env: { PATH: `${hm.sysb}:${hm.bin}`, HOME: hm.H, LANG: 'C.UTF-8' }, encoding: 'utf8', timeout: 20000 });
-    const g = fs.existsSync(hm.got) ? fs.readFileSync(hm.got, 'utf8').split('\n') : [];
-    return { who: g[0] || null, path: g[1] || null, runs: fs.existsSync(hm.runs) ? fs.readFileSync(hm.runs, 'utf8').split('\n').filter(Boolean).sort().join(',') : '' };
+  const runAsync = (file, args, env, cwd) => new Promise((res) => {
+    let err = '', c;
+    try { c = cp.spawn(file, args, { cwd, env, stdio: ['ignore', 'ignore', 'pipe'] }); } catch (e) { res({ status: null, err: String(e && e.message) }); return; }
+    const tm = setTimeout(() => c.kill('SIGKILL'), 20000);
+    c.stderr.on('data', (b) => { if (err.length < 300) err += b; });
+    c.on('error', (e) => { clearTimeout(tm); res({ status: null, err: String(e && e.message) }); });
+    c.on('close', (status) => { clearTimeout(tm); res({ status, err: err.slice(0, 300) }); });
+  });
+  const runIn = async (hm, form, road, v) => {
+    for (const f of [hm.log, hm.pathf, hm.runs]) fs.rmSync(f, { force: true });
+    const r = ROADS[road](v), pre = form.busybox ? [form.busybox] : [];
+    const x = await runAsync(form.file, form.self ? [...pre, '-c', r.text, ...r.args] : [...pre, '-c', r.line], { PATH: `${hm.sysb}:${hm.bin}`, HOME: hm.H, LANG: 'C.UTF-8', VS_NINETY: '99' }, hm.H);
+    const log = fs.existsSync(hm.log) ? fs.readFileSync(hm.log, 'utf8').split('\n').filter(Boolean) : [];
+    const starts = log.filter((l) => !/ --version$/.test(l)).map((l) => l.split(' ')[0]);
+    return { who: [...new Set(starts)].join('+') || null, versions: log.length - starts.length, cli: log.some((l) => / \S*\/vs-cli$/.test(l)), path: fs.existsSync(hm.pathf) ? fs.readFileSync(hm.pathf, 'utf8') : null,
+      runs: fs.existsSync(hm.runs) ? fs.readFileSync(hm.runs, 'utf8').split('\n').filter(Boolean).sort().join(',') : '', ...(x.status === null ? { err: x.err } : {}) };
   };
-  const linesFor = async (hm) => {
-    const k = await drive('chat', 'claude', KSPEC, { integration: false, browser: '', cwd: path.join(hm.H, 'p') });
-    const kp = builtParts(k.last), inner = kp && kp.args[0];
-    const rs = BRM.restoreScript(), SID = 'k-n7-1';
-    return {
-      ok: !!inner && inner.split(NEW_NF).length === 2 && rs.split(NEW_NF).length === 2, inner,
-      keeper: k.last, keeperOld: inner ? RC.remoteCommand(kp.script, [inner.split(NEW_NF).join(OLD_NF)]) : '',
-      restore: RC.remoteCommand(rs, [SID, '__VS_OFFSET__']), restoreOld: RC.remoteCommand(rs.split(NEW_NF).join(OLD_NF), [SID, '__VS_OFFSET__']),
-    };
+  const FORMS = [];
+  for (const [name, argv] of SHELLS) FORMS.push({ name: `${name} as sh`, file: has(argv[0]), busybox: argv[0] === 'busybox' ? argv[1] : null, self: false, bashTest: name === 'bash' });
+  for (const name of ['bash', 'zsh']) if (has(name)) FORMS.push({ name: `${name} as ${name}`, file: has(name), busybox: null, self: true, bashTest: name === 'bash' });
+  for (const name of ['dash', 'zsh', 'busybox sh', 'busybox ash']) if (!SHELLS.some(([n]) => n === name)) notFormed(`N7 under ${name}`, 'not on this machine');
+  for (const name of ['ksh', 'mksh']) if (!SHELLS.some(([n]) => n === name)) notFormed(`N7 under ${name}`, 'on no machine of ours (r12036: named, not formed)');
+  // the runs: each (scene, form) its own home, its runs one after another; four homes at a time
+  const jobs = [];
+  for (const sc of SCENES) for (const form of FORMS) jobs.push({ sc, form });
+  const results = new Map();
+  let next = 0;
+  const worker = async () => {
+    while (next < jobs.length) {
+      const j = jobs[next++], hm = homeN7(`${j.sc.key}-${j.form.name.replace(/\W+/g, '-')}`, j.form.file, j.sc), out = {};
+      for (const road of Object.keys(ROADS)) {
+        out[road] = { tip: await runIn(hm, j.form, road, 'tip'), red: await runIn(hm, j.form, road, j.sc.red) };
+        if (j.sc.red2) out[road].red2 = await runIn(hm, j.form, road, j.sc.red2);
+      }
+      results.set(j, out);
+    }
   };
-  const n7 = [];
-  for (const [name, shPath] of SH_N7) {
-    const tag = name.replace(/\W+/g, '-');
-    const both = homeN7(`${tag}-both`, shPath, { sys: true, manager: true }), only = homeN7(`${tag}-only`, shPath, { sys: false, manager: true }), none = homeN7(`${tag}-none`, shPath, { sys: true, manager: false });
-    const lb = await linesFor(both), lo = await linesFor(only), ln = await linesFor(none);
-    n7.push({ shell: name, formed: lb.ok && lo.ok && ln.ok,
-      both: { keeper: runN7(name, shPath, lb.keeper, both).who, restore: runN7(name, shPath, lb.restore, both).who, keeperOld: runN7(name, shPath, lb.keeperOld, both).who, restoreOld: runN7(name, shPath, lb.restoreOld, both).who },
-      only: { keeper: runN7(name, shPath, lo.keeper, only).who, keeperOld: runN7(name, shPath, lo.keeperOld, only).who },
-      none: { keeper: runN7(name, shPath, ln.keeper, none), keeperOld: runN7(name, shPath, ln.keeperOld, none), restore: runN7(name, shPath, ln.restore, none), restoreOld: runN7(name, shPath, ln.restoreOld, none) } });
+  await Promise.all([0, 1, 2, 3].map(() => worker()));
+  const sameRun = (a, b) => a.who === b.who && a.path === b.path && a.runs === b.runs && a.versions === b.versions;
+  if (!FORMS.length) notFormed('N7 the version manager\'s node', 'no shell found on this machine');
+  else for (const sc of SCENES) {
+    const bad = [], bashForms = FORMS.filter((f) => f.bashTest), redIn = new Set(), wordIn = new Set();
+    for (const j of jobs.filter((x) => x.sc === sc)) for (const [road, o] of Object.entries(results.get(j) || {})) {
+      const tipOk = o.tip.who === sc.who && o.tip.versions === sc.versions && (road !== 'terminal' || o.tip.cli);   // the terminal: the CLI itself started, on that node
+      if (sc.digits && o.red.who === sc.redWho) redIn.add(j.form.name);
+      if (sc.digits && o.red.who === 'vVS_NINETY.0.0') wordIn.add(j.form.name);
+      const redOk = sc.same ? sameRun(o.tip, o.red) : sc.digits ? (!j.form.bashTest || o.red.who === sc.redWho) : o.red.who === sc.redWho;   // the digits red: REQUIRED under bash (its test builtin reads « 99» as 99), measured and named elsewhere
+      const red2Ok = !sc.red2 || (o.red2.who === 'path' && o.red2.versions === 1);
+      if (!tipOk || !redOk || !red2Ok) bad.push({ form: j.form.name, road, tip: o.tip, red: o.red, ...(sc.red2 ? { red2: o.red2 } : {}) });
+    }
+    if (sc.digits && !bashForms.length) notFormed('N7 the digits-only red', 'no bash on this machine (the shell whose test builtin certainly reads a blank-led number as a number)');
+    const redSay = { lowers: 'the second follow\'s rung (from git)', release: 'the release\'s finder (the rung taken out)', noDigits: 'the second follow\'s numeric test in place of the digits-only one' }[sc.red];
+    ok(formedN7 && results.size === jobs.length && bad.length === 0,
+      `${sc.say} — under ${FORMS.map((f) => f.name).join(', ')}, on the built keeper line (integration off), restore line and terminal line (integration on) — RED (${redSay}): ${sc.same ? 'the same run, as the release' : sc.digits ? `the blank-led folder runs where the shell's test builtin reads « 99» as 99 — required under bash, formed here under ${[...redIn].join(', ') || 'none'}; the WORD's folder under ${[...wordIn].join(', ') || 'no shell here (each one\'s [ refuses a word as a number — zsh\'s [ reads base-10 integers only, its arithmetic is [[ ]]\'s: measured at 416091fb0)'}` : sc.redWho}${sc.red2 ? '; RED (the bar without its (a)): the PATH node\'s version read is started' : ''}`,
+      bad.slice(0, 4));
   }
-  const sameRun = (a, b) => a.who === b.who && a.path === b.path && a.runs === b.runs;
-  if (!SH_N7.length) notFormed('N7 the version manager\'s node', 'no shell found on this machine');
-  else ok(n7.every((x) => x.formed && x.both.keeper === 'v20.0.0' && x.both.restore === 'v20.0.0' && x.both.keeperOld === 'old' && x.both.restoreOld === 'old'
-      && x.only.keeper === 'v20.0.0' && x.only.keeperOld === 'v9.0.0'
-      && x.none.keeper.who === 'old' && sameRun(x.none.keeper, x.none.keeperOld) && sameRun(x.none.restore, x.none.restoreOld)),
-    `the version manager's node before a system node, under ${n7.map((x) => x.shell).join(', ')} as sh: an old node on PATH beside the manager's v9 and v20 — the BUILT keeper line (integration off) and the BUILT restore line start on v20; the manager's folder alone — v20, never v9 by text; no manager's folder — the release's run (the same node, PATH and programs started) — RED (today's finder, the rung taken out of the same line): the old node; v9`,
-    n7);
   // r11993: A LOGIN SHELL THAT REFUSES AN UNMATCHED GLOB — NATIVE zsh (not as sh), the manager's folder standing EMPTY: the built keeper
   // line's inner, read by it as a login shell reads it, COMPLETES — the rungs after the loop run and the keeper starts on the PATH's node
-  // — RED (this follow's first text, scripts/fixtures/b3972-nvm-rung-bare-glob.txt: the loop a bare glob): «no matches found», it ends there
+  // — RED (the second follow's first text, scripts/fixtures/b3972-nvm-rung-bare-glob.txt: the loop a bare glob): «no matches found», it ends there
   const ZSH = has('zsh');
   if (!ZSH) notFormed('N7 the rung under native zsh', 'no zsh on this machine');
   else {
-    const hz = homeN7('zsh-native', ZSH, { sys: true, manager: false });
-    fs.mkdirSync(path.join(hz.H, '.nvm', 'versions', 'node'), { recursive: true });   // the manager installed, no node under it
-    const lz = await linesFor(hz);
-    const NEW_RUNG = (NEW_NF.match(/if \[ -d "\$HOME\/\.nvm\/versions\/node" \][\s\S]*?;; esac; fi; /) || [''])[0];
-    const OLD_RUNG = fs.readFileSync(path.join(REPO, 'scripts/fixtures/b3972-nvm-rung-bare-glob.txt'), 'utf8').replace(/\n$/, '');
-    const runZ = (inner) => {
-      fs.rmSync(hz.got, { force: true });
-      const r = cp.spawnSync(ZSH, ['-c', inner], { cwd: hz.H, env: { PATH: `${hz.sysb}:${hz.bin}`, HOME: hz.H, LANG: 'C.UTF-8' }, encoding: 'utf8', timeout: 20000 });
-      return { who: fs.existsSync(hz.got) ? fs.readFileSync(hz.got, 'utf8').split('\n')[0] : null, status: r.status, err: String(r.stderr || '').slice(0, 200) };
-    };
-    const zTip = runZ(lz.inner || ''), zRed = runZ((lz.inner || '').split(NEW_RUNG).join(OLD_RUNG));
-    ok(!!NEW_RUNG && !!lz.inner && lz.inner.split(NEW_RUNG).length === 2 && zTip.who === 'old' && zRed.who === null && /no matches found/.test(zRed.err),
-      `native zsh (a login shell that refuses an unmatched glob), the manager's folder empty: the built keeper line's inner completes — the rungs after the loop run, the keeper starts on the PATH's node (${zTip.who}) — RED (the loop a bare glob, this follow's first text): «no matches found», nothing after it ran (${JSON.stringify(zRed)})`,
+    const hz = homeN7('zsh-native-empty', ZSH, { pathNode: { ver: 'v12.22.9', fail: true }, folders: [] });   // the manager installed, no node under it
+    const OLD_RUNG = fx('b3972-nvm-rung-bare-glob.txt');
+    const runZ = async (inner) => { for (const f of [hz.log, hz.pathf]) fs.rmSync(f, { force: true }); const r = await runAsync(ZSH, ['-c', inner], { PATH: `${hz.sysb}:${hz.bin}`, HOME: hz.H, LANG: 'C.UTF-8' }, hz.H);
+      return { who: fs.existsSync(hz.log) ? fs.readFileSync(hz.log, 'utf8').split('\n').filter((l) => l && !/ --version$/.test(l)).map((l) => l.split(' ')[0])[0] || null : null, err: r.err }; };
+    const zTip = await runZ(kIn), zRed = await runZ(kIn.split(NEW_RUNG).join(OLD_RUNG));
+    ok(formedN7 && zTip.who === 'path' && zRed.who === null && /no matches found/.test(zRed.err),
+      `native zsh (a login shell that refuses an unmatched glob), the manager's folder empty: the built keeper line's inner completes — the rungs after the loop run, the keeper starts on the PATH's node (${zTip.who}) — RED (the loop a bare glob, the second follow's first text): «no matches found», nothing after it ran (${JSON.stringify(zRed)})`,
       { zTip, zRed });
   }
+}
+
+console.log('— N8 (r12036 (S1)): the ssh chat\'s road — the ONE verdict the CLI ask is told is the road the ladder takes, and its prelude');
+{
+  // THE ASK ASKS WITH THE PRELUDE OF THE SPAWN THAT WILL RUN (src/ws-create.js → src/server/remote-cli.js): integration OFF, the REAL ssh
+  // ladder driven with a stand-in device agent that provisions — the start goes the DEVICE road (the agent's pipe session: its spawn
+  // spec written to the session's config file) and its line carries the BASE prelude, no node finder (the child's PATH is the agent's:
+  // its own node's folder ahead only where the line's login sh keeps it, and that node is not the manager's newest — so the two roads CAN
+  // differ); with no device agent it goes the KEEPER road, whose inner carries the finder. src/spawn/line.js sshChatRoad names exactly
+  // those roads, and a surviving keeper (its sid by the real road's shape test) or a device agent's own sid.
+  const LINE = require(path.join(REPO, 'src/spawn/line.js')), RSx = require(path.join(REPO, 'src/remote-shell.js'));
+  const AG = { lockedWhy: () => null, agentdDir: path.join(SCR, 'agentd-s1'), attachBundle: '/a/attach.js', ensureAgentdOnHost: async () => { } };
+  const dev = await drive('chat', 'claude', KSPEC, { integration: false, browser: '', agentd: AG }), kee = await drive('chat', 'claude', KSPEC, { integration: false, browser: '' });
+  const cfgF = path.join(AG.agentdDir, `session-${dev.id}.json`), cfg = fs.existsSync(cfgF) ? JSON.parse(fs.readFileSync(cfgF, 'utf8')) : null;
+  // the device line: the last argument of the spec's «sh -lc» (after the hub's priority prefix)
+  const devLine = String((cfg && cfg.spawn && Array.isArray(cfg.spawn.args) && cfg.spawn.args[cfg.spawn.args.length - 1]) || ''), keeIn = (kee.parts && kee.parts.args[0]) || '';
+  const verdict = { device: LINE.sshChatRoad(AG, {}), keeper: LINE.sshChatRoad(null, {}), keeperKept: LINE.sshChatRoad(AG, { keeperSid: 'k-1', keeperKind: 'keeper' }), agentdKept: LINE.sshChatRoad(AG, { keeperSid: 'k-1', keeperKind: 'agentd' }), oddSid: LINE.sshChatRoad(AG, { keeperSid: 'k 1', keeperKind: 'keeper' }) };
+  ok(verdict.device === 'device' && verdict.keeper === 'keeper' && verdict.keeperKept === 'keeper' && verdict.agentdKept === 'device' && verdict.oddSid === 'device'
+    && !!dev.ans && Array.isArray(dev.ans.spawnArgs) && dev.ans.spawnArgs.includes(cfgF) && !!devLine && devLine.includes(RSx.REMOTE_PRELUDE) && !devLine.includes('VS_NODE=')
+    && RC.isBuilt(kee.last) && keeIn.includes(RSx.nodeFinder()),
+    `the ssh chat with integration off: the verdict «${verdict.device}» with a device agent — the ladder takes the device road (its spec in the session's config file), its line the BASE prelude with no node finder; «${verdict.keeper}» with none — the keeper road, its inner carrying the finder; a surviving keeper «${verdict.keeperKept}», the agent's own sid «${verdict.agentdKept}», a sid of another shape «${verdict.oddSid}»`,
+    { verdict, cfg: !!cfg, finderOnDevice: devLine.includes('VS_NODE=') });
 }
 
 const NUMBERS = rows.map((x) => `${x.what.replace(/^(\w+), the ssh /, '$1 ').replace(/ \(.*\)$/, '')} ${x.built}`).join(' · ');

@@ -97,4 +97,15 @@ function splitExtraArgs(v) {
       : [];
 }
 
-module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs };
+/** THE ssh CHAT's ROAD (B-3972, 主开发 r12036 (S1)) — ONE verdict for the start (src/spawn/ssh.js) and the CLI ask that comes before it
+ *  (src/ws-create.js → src/server/remote-cli.js, so the ask asks with the prelude of the spawn that will run): 'keeper' where no device
+ *  agent carries the start (the hub runs none) or a surviving KEEPER session is adopted; else 'device', the device agent's pipe session,
+ *  whose line carries the base prelude with integration off (no node finder — and the child's PATH is the agent's, its own node's folder
+ *  ahead only where its login sh keeps it). A device road whose provisioning fails falls back to the keeper LATE, after the ask: that
+ *  ask was asked without the finder, which only prepends — a CLI it found the keeper's line finds too. */
+const sshChatRoad = (agentdRemote, data) => {
+  const ks = data && data.keeperSid && /^[\w-]+$/.test(data.keeperSid) ? data.keeperSid : null;   // r11890 S2: the real road's own shape test
+  return !agentdRemote || (ks && data.keeperKind !== 'agentd') ? 'keeper' : 'device';
+};
+
+module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad };

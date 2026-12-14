@@ -16,7 +16,7 @@
 const { REMOTE_PRELUDE, nodeFinder, buildRemoteExec, buildRemoteShellPrelude, acctFolderAssign, keeperRunTail } = require('../remote-shell');
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder (its ssh half): the ONE start verdict, fed by the machine's own answer
-const { priorityArgv, withPriority, splitExtraArgs } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants
+const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
 
 // B-3972 unit (ii-c) (主开发 r11806 (B), r11876): THE THREE STARTS RIDE THE ONE BUILDER (src/remote-command.js). The terminal's line and
 // the chat keeper road's line are each a FIXED script run by sh, holding only the hub's own session id and its own priority prefix (from
@@ -373,7 +373,7 @@ function sshLadder(c) {
             // (ii-c) THE BOUND FIRST where the keeper road is certain (no device agent to carry the start): composed with the longest tail
             // this start can take (an attach's is shorter), nothing sent yet
             const ks = data.keeperSid && /^[\w-]+$/.test(data.keeperSid) ? data.keeperSid : null;   // r11890 S2: the real road's own shape test
-            if (!agentdRemote || (ks && data.keeperKind !== 'agentd')) {
+            if (sshChatRoad(agentdRemote, data) === 'keeper') {   // r12036 (S1): the ONE verdict the CLI ask was told (src/spawn/line.js)
               const tail0 = tailOfK(ks, ks ? null : sshPri());
               if (await refusedFirst((ra0, acct0, o) => kInner(ra0, acct0, tail0, o), KEEPER_SCRIPT, kBase)) return;
             }

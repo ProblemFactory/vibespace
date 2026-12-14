@@ -25,7 +25,7 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { spawnFor } = require('./spawn'); // decoupling wave 2b: the per-transport spawn ladders (local / ssh / dial)
 const { remoteCmdFor, remoteRefusal } = require('./server/remote-cli'); // B-69ec: a paired machine's OWN login shell says where its CLI is
-const { sessionSpawnLine, splitExtraArgs } = require('./spawn/line'); // PURE (lane antigravity-spawn-argv): THE local session line — node <wrapper> <buf> <meta> <ONE executable> …args + the env
+const { sessionSpawnLine, splitExtraArgs, sshChatRoad } = require('./spawn/line'); // PURE (lane antigravity-spawn-argv): THE local session line — node <wrapper> <buf> <meta> <ONE executable> …args + the env; the ssh chat's ONE road verdict (B-3972 r12036 (S1))
 const { clientCaps } = require('./server/session-broadcast.js');   // C3 (r8894): the creator's client entry keeps its page's caps words
 const SPRI = require('./server/spawn-priority.js'); // B-460d: the start's CPU priority — a local conversation starts below the hub (nice +5 on the line itself)
 const { pipePtyShim } = require('./pty-duck'); // B-ae4b: the R6 pipe duck holds a listener SET (the liveness stamp + the consumer)
@@ -1745,7 +1745,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // B-69ec THE REMOTE TWIN: the chat runs the program THAT machine's login shell found for the name (none ⇒ refused)
             let rcmdR = rcmd;
             if (cliCmds?.current?.(backend) != null) {
-              try { rcmdR = (await remoteCmdFor({ hosts, h, backend, name: rcmd, integrationOn, road: 'chat' })) || rcmd; } catch (e) {
+              // r12036 (S1): the ask is told the road its spawn will take — the ssh chat's keeper road (its prelude carries the node finder) or
+              // the device agent's pipe (the base prelude): ONE verdict with the start's own (src/spawn/line.js sshChatRoad)
+              try { rcmdR = (await remoteCmdFor({ hosts, h, backend, name: rcmd, integrationOn, road: sshChatRoad(agentdRemote, data) === 'keeper' ? 'keeper' : 'chat' })) || rcmd; } catch (e) {
                 if (!e || e.code !== 'cli-missing') throw e;
                 global.__vsEvent?.('spawn-cli-missing', `${backend}/remote`);
                 ws.send(JSON.stringify(remoteRefusal(e, data.reqId))); return;

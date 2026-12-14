@@ -10,9 +10,9 @@
  *   path        ⇒ the spawn runs THAT program (an absolute path: the prelude's PATH no longer decides);
  *   none        ⇒ the create is REFUSED by name (code cli-missing, the machine and its shell named) before anything starts;
  *   unanswered  ⇒ the prelude is the FALLBACK rung (the name, as before) and the degradation is named once per answer.
- * Answers are kept per (machine, CLI): a path 10 min, an unanswered ask RECHECK_MS (a hung shell never taxes every create),
- * a `none` never (each create asks again — an install in between is seen). `census(hostId)` is the observed row Manage agents
- * shows on a host. One instance per HostManager (`remoteCliOf(hosts)`). ORCH tier.
+ * Answers are kept per (machine, CLI, the prelude flavour its spawn runs — r11987 (a)): a path 10 min, an unanswered ask
+ * RECHECK_MS (a hung shell never taxes every create), a `none` never (each create asks again — an install in between is seen).
+ * `census(hostId)` is the observed row Manage agents shows on a host. One instance per HostManager (`remoteCliOf(hosts)`). ORCH tier.
  */
 const LS = require('../login-shell');
 const { buildRemoteShellPrelude } = require('../remote-shell');
@@ -24,12 +24,14 @@ const underSh = (script) => `sh -c ${sq(script)}`;
 // THE FALLBACK RUNG (the row: «the prelude becomes a fallback rung»): what the remote prelude's PATH holds for the name, asked
 // in the same round trip — a shell holding none while the prelude has one runs the name as before (said once). ONE PRELUDE FOR
 // THE ASK AND THE SPAWN (batch 63's verdict, its second must): the ask is THE spawn's own composition — src/remote-shell.js
-// buildRemoteShellPrelude with the create's integration flag AND ITS ROAD (B-3972 r11981, r11987 (a)): the tools exactly when the
-// spawn has them; the node finder when integration is on, and with it off ONLY on the ssh chat's keeper road (its KEEPER_PRELUDE,
-// r11890 M1 — src/spawn/ssh.js); the ssh terminal and both dial roads carry the release's prelude there — never a prelude other than
-// the one its spawn runs (a terminal start whose CLI only the finder reaches keeps its refusal by name, as at the release)
+// buildRemoteShellPrelude with the create's integration flag AND ITS ROAD (B-3972 r11981, r11987 (a), r12036 (S1)): the tools exactly
+// when the spawn has them; the node finder when integration is on, and with it off ONLY where the spawn runs the ssh chat's KEEPER
+// road (road 'keeper': its KEEPER_PRELUDE, r11890 M1 — src/spawn/ssh.js). The ssh chat's usual road is the device agent's pipe session
+// (road 'chat'), whose line carries the base prelude with integration off — the caller asks the ONE verdict both share (src/spawn/line.js
+// sshChatRoad); the ssh terminal and both dial roads carry the release's prelude there too — never a prelude other than the one its
+// spawn runs (a start whose CLI only the finder reaches keeps its refusal by name, as at the release)
 const R_PRE = '__VS_RPRE__=';
-const finderFor = (h, integration, road) => !!integration || (road === 'chat' && !(h && h.transport === 'dial'));
+const finderFor = (h, integration, road) => !!integration || (road === 'keeper' && !(h && h.transport === 'dial'));
 const askPrelude = (integration, finder = !!integration) => buildRemoteShellPrelude({ toolsOnPath: !!integration, withNodeFinder: !!finder });
 // …and run as the spawn runs it: a LOGIN sh (`sh -lc` — /etc/profile and ~/.profile read, as every spawn ladder's `sh -lc`),
 // the sentinel printed INSIDE it (a profile may print; the LAST sentinel line is read)
@@ -53,7 +55,7 @@ const ASK_MS = 12000;
 
 function createRemoteCli({ hostShell, log = (l) => console.log(l), now = Date.now, recheckMs = RECHECK_MS, pathKeepMs = PATH_KEEP_MS, askMs = ASK_MS } = {}) {
   if (typeof hostShell !== 'function') throw new Error('remote-cli: hostShell is required');
-  const rows = new Map(); // `${hostId}\0${backend}` → { name, answer, at, pending, said }
+  const rows = new Map(); // `${hostId}\0${backend}\0${flavour}` → { name, integration, finder, answer, at, pending, said } — a row per (machine, CLI, prelude flavour)
   // r11987 (a): a row per (machine, CLI) AND prelude flavor (the integration flag, the finder): the chat's and the terminal's rows stand
   // side by side, each answering for the prelude its own spawn runs — never one row (one ask in flight) for both
   const keyOf = (h, backend, integration = false, finder = !!integration) => `${h && h.id}\u0000${backend}\u0000${integration ? 'i' : '-'}${finder ? 'f' : '-'}`;
@@ -61,7 +63,8 @@ function createRemoteCli({ hostShell, log = (l) => console.log(l), now = Date.no
   // a row is one (machine, CLI) under ONE prelude flavor (the integration flag and the finder: r11987 (a), the road's): an answer the
   // other prelude gave is asked again — the chat's and the terminal's rows never answer for each other
   const rowOf = (h, backend, name, integration = false, finder = !!integration) => { const k = keyOf(h, backend, integration, finder); let r = rows.get(k); if (!r || r.name !== name || r.integration !== !!integration || r.finder !== !!finder) { r = { name, integration: !!integration, finder: !!finder, answer: null, at: -Infinity, pending: null, said: null }; rows.set(k, r); } return r; };
-  /** ONE ask per (machine, CLI) in flight — creates that land together share it. */
+  /** ONE ask per (machine, CLI, prelude flavour) in flight — creates that land together on the same flavour share it; the other
+   *  flavour's create asks its own (r11987 (a)). */
   function ask(h, backend, program, { integration = false, finder = !!integration } = {}) {
     const r = rowOf(h, backend, program, integration, finder);
     if (!r.pending) {
@@ -104,7 +107,8 @@ function createRemoteCli({ hostShell, log = (l) => console.log(l), now = Date.no
   }
   const kept = (r) => !!(r && r.answer) && (r.answer.kind === 'path' ? now() - r.at < pathKeepMs : r.answer.kind === 'unanswered' ? now() - r.at < recheckMs : false);
   /** The program a remote create runs for `name` (the CLI's configured NAME) on machine `h`: the absolute path its login shell
-   *  found, or `name` (could not be asked: the prelude decides) — or a thrown refusal (code cli-missing) when it holds none. */
+   *  found, or `name` (could not be asked: the prelude decides) — or a thrown refusal (code cli-missing) when it holds none.
+   *  `road`: 'terminal', 'chat' (a pipe session: the device agent's or a dial's) or 'keeper' (the ssh chat's keeper road, r12036 (S1)). */
   async function forSpawn(h, backend, name, { integration = false, road = 'terminal' } = {}) {
     if (!h || !LS.NAME_OK.test(String(name || ''))) return name; // a path / an odd name: as configured
     const finder = finderFor(h, integration, road);   // r11987 (a): the prelude ITS spawn runs

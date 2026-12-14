@@ -221,11 +221,12 @@ const tailLineHas = (l) => l.includes('VIBESPACE_SESSION_CWD=') && l.indexOf('VI
     + '[ -z "$VS_NODE" ] && VS_NODE="$(ls -1 "$HOME"/.nvm/versions/node/*/bin/node 2>/dev/null | sort | tail -1)"; '
     + 'if [ -z "$VS_NODE" ]; then for vs_c in /usr/local/bin/node /usr/bin/node /opt/homebrew/bin/node "$HOME/.local/bin/node"; do [ -x "$vs_c" ] && VS_NODE="$vs_c" && break; done; fi; '
     + '[ -n "$VS_NODE" ] && export PATH="$(dirname "$VS_NODE"):$PATH"; ';
-  // B-3972 r11981 (A): the release's text with ONE rung added — the version manager's newest by number, only where its folder stands
-  // (its run, and the release's where no such folder stands, are measured in test-start-inner-bound N7)
+  // B-3972 r11981 (A), r12036 (M): the release's text with ONE rung added — the version manager's newest by number, only where its folder
+  // stands and only ever RAISING the node (its runs, the bar's scenes and the release's where no such folder stands, are measured in
+  // test-start-inner-bound N7)
   const RUNG = /if \[ -d "\$HOME\/\.nvm\/versions\/node" \][\s\S]*?;; esac; fi; /g;
   const rungs = (t) => (t.match(RUNG) || []).length, noRung = (t) => t.replace(RUNG, '');
-  ok(rungs(nodeFinder()) === 1 && noRung(nodeFinder()) === RELEASED_NF && noRung(nodeFinder({})) === RELEASED_NF && noRung(nodeFinder({ agentNode: false })) === RELEASED_NF, 'B-b83c, B-3972 r11981 (A): with no agent node handed, the node finder is the release\'s text with ONE rung added (the version manager\'s newest by number, where its folder stands), nothing else changed');
+  ok(rungs(nodeFinder()) === 1 && noRung(nodeFinder()) === RELEASED_NF && noRung(nodeFinder({})) === RELEASED_NF && noRung(nodeFinder({ agentNode: false })) === RELEASED_NF, 'B-b83c, B-3972 r11981 (A): with no agent node handed, the node finder is the release\'s text with ONE rung added (the version manager\'s newest by number, where its folder stands, only ever raising the node: r12036 (M)), nothing else changed');
   ok(rungs(nodeFinder({ agentNode: true })) === 1 && nodeFinder({ agentNode: true }).includes('in "$HOME"/.nvm/versions/node/*|"${vs_a:-vs-none}") ;;') && !nodeFinder({ agentNode: true }).includes('!'), 'B-3972 r11981 (A): on the dial road the manager\'s rung never takes the place of a node the AGENT handed');
   ok(gateOf(noRung(nodeFinder({ agentNode: true })).endsWith(RELEASED_NF)) && gateOf(nodeFinder({ agentNode: true }).includes('"$VS_AGENT_NODE"')) && !/VS_AGENT_NODE=[^"]/.test(nodeFinder({ agentNode: true })), 'B-b83c: handed, the finder reads the agent\'s node from the run\'s env first (VS_AGENT_NODE, quoted), then the release\'s rungs — the path is never typed into the text');
   ok(agentNodeOf({ nodePath: '/opt/agent/node/bin/node' }) === '/opt/agent/node/bin/node' && agentNodeOf({ nodePath: 'C:\\Program Files\\vibespace\\node.exe', platform: 'win32' }) === 'C:/Program Files/vibespace/node.exe' && agentNodeOf({ nodePath: 'd:/n/node.exe', platform: 'win32' }) === 'd:/n/node.exe'
