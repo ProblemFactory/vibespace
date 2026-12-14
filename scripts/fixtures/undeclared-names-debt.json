@@ -1,11 +1,9 @@
 {
  "why": "主开发 r11990 / r11999 (1), lane bl-ci, 2026-12-14: what stands RED at the picked tip in scripts/test-undeclared-names.mjs — a product file's name read (or written) with no declaration in an enclosing scope and on no named globals list — file → name → its reads, each row with its «said» line. It only falls: a NEW name, or a name read more often, is red; a row above its file is red (lower it in the commit that cures it).",
  "rows": {
-  "src/lib/browser-peer-links.js": { "document": 2 },
-  "src/lib/new-session-form.js": { "app": 2 }
+  "src/lib/browser-peer-links.js": { "document": 2 }
  },
  "said": {
-  "src/lib/browser-peer-links.js": "a page module NO bundle loads (its mount is never called: src/lib/browser-trace-view.js draws its own «Linked VibeSpaces»), so the walk reads it as the hub's and its document as declared nowhere — dead code, or a mount that was lost",
-  "src/lib/new-session-form.js": "reads the page's global window.app by its bare name (src/client.js installs it): it runs, but only through an install in another file, which the walk does not see — the cure reads window.app as the other page modules do"
+  "src/lib/browser-peer-links.js": "a page module NO bundle loads (its mount is never called: src/lib/browser-trace-view.js draws its own «Linked VibeSpaces»), so the walk reads it as the hub's and its document as declared nowhere — dead code, or a mount that was lost"
  }
 }
