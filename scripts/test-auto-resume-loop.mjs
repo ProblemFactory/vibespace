@@ -258,7 +258,7 @@ if (!probe) {
     const n = await drive(w, { oldAttribution: true, oldBreaker: true });
     const lines = cap.done();
     ok('NEGATIVE CONTROL: with the wall attributed away from the credential slot AND no memory of a failed fire, the session re-fires without bound (≥10 billed continues)', n >= 10, 'fires=' + n);
-    ok('…and the reproduction is the journal we have: every cycle re-armed "switched to a usable account" naming the LINK the CLI keeps rejecting', lines.filter((l) => /armed for .*switched to a usable account \(userP\)/.test(l)).length >= 10, lines.slice(0, 3).join(' | '));
+    ok('…and the reproduction is the journal we have: every cycle re-armed "switched to a usable account" naming the LINK the CLI keeps rejecting', lines.filter((l) => new RegExp('armed for .*switched to a usable account \\(' + w.LINK + '\\)').test(l)).length >= 10, lines.slice(0, 3).join(' | '));
     ok("…the linked member's cache never learned it was blocked (the whole mechanism of the incident)", (w.readCache(w.LINK) || {}).source === 'cli-usage' && w.readCache(w.LINK).fiveHour.utilization === 0.1, JSON.stringify(w.readCache(w.LINK)));
     ok('…and every one of those continues was a real send of the CLI\'s continue prompt', w.fired.length === n && verdictOf(w.fired.every((f) => IS_CONTINUE(f.text))));
   }
@@ -272,7 +272,7 @@ if (!probe) {
     const c = w.readCache(w.LINK);
     ok('…because the LINKED member is what got demoted — utilization 1, source wall, on the FIRST rejection', c.fiveHour.utilization === 1 && c.source === 'wall' && c.fiveHour.status === 'limited', JSON.stringify(c));
     ok("…journaled as a credential-slot demotion, not a guess", verdictOf(lines.some((l) => new RegExp('\\[wall\\] demoted ' + w.LINK + ' 5h until \\S+ \\(1 walls \\/ credential slot\\)').test(l))), lines.filter((l) => /demoted/.test(l)).join(' | '));
-    ok('…and the OTel label is neither the target nor in the log (a machine-wide label since the 2026-09-30 measurement — it corroborates nothing)', !lines.some((l) => /OTel observed/.test(l)) && !lines.some((l) => /demoted Fish Max/.test(l)), lines.filter((l) => /walled turn/.test(l)).join(' | '));
+    ok('…and the OTel label is neither the target nor in the log (a machine-wide label since the 2026-09-30 measurement — it corroborates nothing)', !lines.some((l) => /OTel observed/.test(l)) && !lines.some((l) => l.includes('demoted ' + w.FISH + ' ')), lines.filter((l) => /walled turn/.test(l)).join(' | '));
   }
 
   // (c) THE BREAKER alone stops it — attribution still wrong, damage bounded
@@ -281,7 +281,7 @@ if (!probe) {
     const n = await drive(w, { oldAttribution: true, oldBreaker: false });
     const lines = cap.done();
     ok(`FIX ②: with the attribution defect still present, the breaker alone caps the damage at ${FIRE_MAX_IMMEDIATE} continues instead of 130`, n >= 1 && n <= FIRE_MAX_IMMEDIATE, 'fires=' + n);
-    ok('…and every refused fire is journaled ONCE with its reason (never one line per cycle)', lines.filter((l) => /refused a (timed|immediate) continue onto userP \((same-identity|backoff|hourly-cap|fire-pending)/.test(l)).length >= 1 && lines.filter((l) => /refused a /.test(l)).length <= 4, lines.filter((l) => /refused/.test(l)).join(' | '));
+    ok('…and every refused fire is journaled ONCE with its reason (never one line per cycle)', lines.filter((l) => new RegExp('refused a (timed|immediate) continue onto ' + w.LINK + ' \\((same-identity|backoff|hourly-cap|fire-pending)').test(l)).length >= 1 && lines.filter((l) => /refused a /.test(l)).length <= 4, lines.filter((l) => /refused/.test(l)).join(' | '));
     ok('…the rejection of our own continue is recorded by name', verdictOf(lines.some((l) => /the continue onto sub-\w+ was rejected again \(limit rejection\) — not re-firing there/.test(l))), lines.filter((l) => /rejected again/.test(l)).join(' | '));
     ok('…and the conversation was told AT MOST ONCE, not ~150 times', w.notes.filter((t) => /已自动继续这个任务/.test(t)).length <= 1, JSON.stringify(w.notes));
   }
@@ -439,7 +439,7 @@ if (!probe) {
   arm(); ok('…a second one, before we have heard back about the first, is refused (never two continues in flight)', ar.fireNow('s1', '账号池已切换到 Account A') === false && sent.length === 1);
   ar.noteFireOutcome('s1', false, 'limit rejection');
   arm(); ok('…and once the first came back REJECTED, the same identity is refused outright', ar.fireNow('s1', '账号池已切换到 Account A') === false && sent.length === 1);
-  ok("…the refusal is journaled once, with its reason and when it may retry", journal.filter((l) => /refused an? immediate continue onto Account A \(same-identity, not before /.test(l)).length === 1, journal.join(' | '));
+  ok("…the refusal is journaled once, with its reason and when it may retry", journal.filter((l) => /refused an? immediate continue onto sub-a \(same-identity, not before /.test(l)).length === 1, journal.join(' | '));
   ok('…and the conversation gets ONE honest line: it names the identity that refused US and claims nothing about the rest of the pool (nobody has told us)', notes.filter((t) => /^账号 Account A 刚刚拒绝了这个会话的自动续跑，已暂停立即重试。/.test(t)).length === 1 && !notes.some((t) => /没有其它可用成员/.test(t)), JSON.stringify(notes));
   const nBefore = notes.length;
   arm(); ar.fireNow('s1', '账号池已切换到 Account A');
@@ -531,7 +531,7 @@ if (!probe) {
     w.arm(); w.ar.fireNow('s1', '账号池已切换到 Account A');
     w.st.ident = { key: 'sub-b', name: 'Account B' };   // the pool re-points onto a HEALTHY member
     w.arm(); const second = w.ar.fireNow('s1', '账号池已切换到 Account B');
-    ok('a fire-pending refusal is JOURNAL-ONLY: Account B never rejected anything, and the promise is intact', second === false && gateOf(w.journal.some((l) => /refused an immediate continue onto Account B \(fire-pending/.test(l))) && w.notes.length === 0 && w.sentNotes.length === 1 && w.sentNotes[0] === '账号池已切换到 Account A，已自动继续这个任务。', JSON.stringify({ notes: w.notes, j: w.journal.filter((l) => /refused/.test(l)) }));
+    ok('a fire-pending refusal is JOURNAL-ONLY: Account B never rejected anything, and the promise is intact', second === false && gateOf(w.journal.some((l) => /refused an immediate continue onto sub-b \(fire-pending/.test(l))) && w.notes.length === 0 && w.sentNotes.length === 1 && w.sentNotes[0] === '账号池已切换到 Account A，已自动继续这个任务。', JSON.stringify({ notes: w.notes, j: w.journal.filter((l) => /refused/.test(l)) }));
     ok('…and the session it just told nothing to is STILL ARMED (round 1 told it "已停止反复重试" here)', w.ar.statusFor('s1').armed === true, JSON.stringify(w.ar.statusFor('s1')));
     ok('…the once-per-window budget was NOT spent: the genuine exhaustion line still goes out', verdictOf((() => {
       w.ar.noteFireOutcome('s1', false, 'limit rejection');           // the CLI answers OUR fire (Account A) with a limit
@@ -872,7 +872,7 @@ if (!probe) {
   ok('a gate that RE-POINTS the link keys the fire to the account the continue landed on', sent.length === 2 && ar._fires.get('s1').last.key === 'sub-b', JSON.stringify(ar._fires.get('s1').last));
   // r4784: the continue's journal line names no account — it says the continue landed on another one (the billed account is the
   // fire record's key, pinned just above)
-  ok('…and says so in the journal (the continue landed on another account; the line names none)', verdictOf(journal.some((l) => /the gate moved this session onto Account B/.test(l))) || verdictOf(journal.some((l) => /\(landed on another account\) — continued immediately/.test(l) && !/landed on Account/.test(l))), journal.join(' | '));
+  ok('…and says so in the journal (the continue landed on another account; the line names none)', verdictOf(journal.some((l) => /the gate moved this session onto sub-b/.test(l))) || verdictOf(journal.some((l) => /\(landed on another account\) — continued immediately/.test(l) && !/landed on Account/.test(l))), journal.join(' | '));
   ok('…so the rejection quarantines the REAL rejector, not the account we came from', verdictOf((() => {
     ar.noteFireOutcome('s1', false, 'limit rejection');
     return ar.recentFireFailures('s1').join(',') === 'sub-b' && journal.some((l) => /the continue onto sub-b was rejected again/.test(l));
@@ -890,7 +890,7 @@ if (!probe) {
   arm(); ar.fireNow('s1', 'switched');
   await new Promise((r) => setTimeout(r, 20));
   ok('a gate that moves us onto an identity we already BURNED this window aborts the spend', sent.length === burnBefore, JSON.stringify({ sent: sent.length, burnBefore }));
-  ok('…the abort is journaled with the post-gate identity, and the session stays armed', gateOf(journal.some((l) => /refused an immediate continue onto Account B \(same-identity/.test(l))) && ar.statusFor('s1').armed === true, journal.filter((l) => /refused/.test(l)).join(' | '));
+  ok('…the abort is journaled with the post-gate identity, and the session stays armed', gateOf(journal.some((l) => /refused an immediate continue onto sub-b \(same-identity/.test(l))) && ar.statusFor('s1').armed === true, journal.filter((l) => /refused/.test(l)).join(' | '));
 }
 {
   // null → X is the WIRING finding its voice, not the pool switching accounts:
@@ -1437,7 +1437,7 @@ const fireRecorded = async (ar, sid, ms = 5000) => { const t0 = Date.now(); whil
   ok('…rejector = userP with its OWN wall (5h @ R5, from the demotion) and the floor bucket that keeps it dead past it (Fable 2 % < 5 % @ R7)', !!(rj && rj.id === w.LINK && rj.ownWall && rj.ownWall.label === '5h' && rj.ownWall.resetsAt === w.R5 * 1000 && rj.floor && rj.floor.length === 1 && rj.floor[0].label === 'Fable' && rj.floor[0].remaining === 2 && rj.floor[0].line === 5 && rj.floor[0].resetsAt === w.R7 * 1000), JSON.stringify(rj));
   const text = arMod.armNoticeFor(st.reason, st.resetsAt, Date.now(), st.cause);
   ok('…the card names both: the rejector\'s own reset AND why it is not the target, then the member whose reset it waits for', text === `userP 的 5h 将在 ${L(w.R5)} 重置，但它的 Fable 仅剩 2%（低于 5% 门槛，视为用尽，${L(w.R7)} 重置）。最早可用的成员是 Fish Max（Fable ${L(RL)} 重置），已安排在重置约 1 分钟后自动继续；任一成员提前可用会立即继续（状态栏可取消）。`, text);
-  ok('…the journal line says via whom', verdictOf(lines.some((l) => /armed for .* via Fish Max\/Fable\)/.test(l))), lines.filter((l) => /armed for/.test(l)).join(' | '));
+  ok('…the journal line says via whom', verdictOf(lines.some((l) => new RegExp('armed for .* via ' + w.FISH + '\\/Fable\\)').test(l))), lines.filter((l) => /armed for/.test(l)).join(' | '));
   ok('…NEGATIVE CONTROL: a cause-less arm keeps the old sentence byte for byte', arMod.armNoticeFor('5h 0% < 10%', st.resetsAt, Date.now()) === `用量已达上限。已安排在 ${new Date(st.resetsAt).toLocaleString()} 重置后自动继续（状态栏可取消）。`);
   ok('…rejector === soonest reads as one member\'s own reset (no "but" clause, no second member)', verdictOf(/^Fish Max 的 Fable 将在 .+ 重置，重置约 1 分钟后自动继续这个任务（状态栏可取消）。$/.test(arMod.armNoticeFor('x', RL * 1000, Date.now(), { ...st.cause, rejector: { id: w.FISH, name: 'Fish Max', ownWall: { label: 'Fable', resetsAt: RL * 1000 }, floor: [] } }))));
   ok('…an unpooled (single-account) wall names its bucket and keeps the reset sentence', arMod.armNoticeFor('5h 0% < 10%', st.resetsAt, Date.now(), w.eng.armCauseFor({ usable: false, until: { label: '5h', resetsAt: RL } }, null, null, 0)) === `用量已达上限（5h）。已安排在 ${new Date(RL * 1000).toLocaleString()} 重置约 1 分钟后自动继续（状态栏可取消）。`); // the STATED instant (the cause's until), the arm itself is a minute later

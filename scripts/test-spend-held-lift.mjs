@@ -738,7 +738,6 @@ const readsOf = (l) => {
 const DOOR_FILES = new Set(['src/spend-words.js', 'src/spend-authorizer.js', 'src/server/spend-guard.js']);
 const ALLOW = [   // [file, a substring unique to its line, audience, why]
   ['src/server/auto-resume.js', 'detail: (v && v.detail) || null', 'person', 'the bulk resume page a person reads (routes/bulk-resume)'],
-  ['src/server/auto-resume.js', "${rec.refused.detail || ''}", 'journal', 'the bulk resume\'s journal line'],
   ['src/server/usage-pool-engine.js', 'reset credit refused for ${session._webuiId}', 'person', 'a person\'s reset-credit press (its error at the press; a bearer is refused 403)'],
   ['src/server/usage-pool-engine.js', 'reset credit refused for the helper on', 'person', 'the reset credit\'s helper, at a person\'s press'],
   ['src/server/usage-pool-engine.js', 'error: hw.why ? `${hw.why}${hw.detail ?', 'person', 'the helper\'s error answered to the person\'s press'],
