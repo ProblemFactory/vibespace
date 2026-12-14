@@ -323,7 +323,7 @@ parentPort.on('message', (m) => {
     ok(JSON.stringify(callers) === JSON.stringify(BYREF_PRODUCERS.map((r) => r[0]).sort()), `⑫ (i) every producer handing a list by reference is a row with its promise (${callers.length ? callers.join(', ') : 'none yet'})`, { callers, rows: BYREF_PRODUCERS });
     // 主开发 r11404 E4 — A WRITE FED IN PIECES CANNOT BE SIDELINED (a thread mid-pieces is never moved aside: sideline refuses l.feed), so no
     // store that hands its bytes BY REFERENCE may answer at once — each producer's store by name, none in ANSWERING nor declared answers
-    const BYREF_STORES = { 'src/channel-store.js': 'channels-index.write', 'src/hosts.js': 'remote-jsonl.write' };
+    const BYREF_STORES = { 'src/channel-store.js': 'channels-index.write', 'src/hosts.js': 'remote-jsonl.write', 'src/kept-seed.js': 'kept-seed.write' };
     const answeringOf = (wsrc) => { const m = /const ANSWERING = new Set\(\[([\s\S]*?)\]\)/.exec(wsrc); return m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : null; };
     const piecesAnswer = (wsrc, texts) => { const A = answeringOf(wsrc) || []; return Object.entries(BYREF_STORES).filter(([f, n]) => A.includes(n) || new RegExp(`name: '${n.replace(/\./g, '\\.')}'[^\\n]*answers: true`).test(texts[f] || '')).map(([, n]) => n); };
     const byrefTexts = Object.fromEntries(Object.keys(BYREF_STORES).map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')]));
