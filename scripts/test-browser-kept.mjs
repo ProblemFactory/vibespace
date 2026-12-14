@@ -1477,7 +1477,7 @@ console.log('— ⑭ lane profile-lock-roll L2: the first command after a replac
       ok(r.before === 1 && r.after === 1 && !r.dErr && gateOf(r.mark) && !r.lease && r.noTab === 1, '⑭e a session that detaches while queued behind another\'s rebind opens NO tab, keeps its mark, holds no lease', r);
       ok(r.waits === 1, '⑭e …and the queued wait is said in the journal (bounded by the CLI\'s own timeouts)', r);
       const ksrcE = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-      const noReask = anchored(ksrcE, "if (!B.findLease(reg.leases, p.id, browserKey)) { log.log?.(`[browser] ${browserKey}: detached while waiting to bind a tab in ${p.id} \"${p.label}\" — no tab opened`); return; }", '/* CONTROL: the lease is not asked again after the wait */', '⑭e the re-ask');
+      const noReask = anchored(ksrcE, "if (!B.findLease(reg.leases, p.id, browserKey)) { log.log?.(`[browser] ${browserKey}: detached while waiting to bind a tab in ${p.id} — no tab opened`); return; }", '/* CONTROL: the lease is not asked again after the wait */', '⑭e the re-ask');
       // the silent control's mutant still SIGNALS the queue to this leg (a hook, never the journal), so its run is placed too
       const noSay = anchored(ksrcE, "if (rebinding.has(profileId)) log.log?.(`[browser] ${profileId}: a tab bind waits for the one in flight (bounded by the browser CLI's own timeouts, ~30 s at most)`);", "if (rebinding.has(profileId) && globalThis.__vsK14eQueued) globalThis.__vsK14eQueued(); /* CONTROL: the wait is not said */", '⑭e the wait said');
       ok(noReask !== ksrcE && noSay !== ksrcE, '⑭e control setup: the re-ask and the word are where the controls cut');

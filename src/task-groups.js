@@ -814,7 +814,7 @@ class TaskGroupManager {
     if (shadow) {
       if (!(this._shadowWarned ||= new Set()).has(t.id)) {
         this._shadowWarned.add(t.id);
-        console.warn(`[tasks] TASK.md for ${t.id} skipped: ${ctxDir} is on "${shadow.name}" which is not connected`);
+        console.warn(`[tasks] TASK.md for ${t.id} skipped: ${ctxDir} is on storage ${shadow.id || '?'}, which is not connected`);
         global.__vsEvent?.('ctx-md-skipped-shadowed');
       }
       return;

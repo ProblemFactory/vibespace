@@ -415,7 +415,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
     const v = presenceFor(e.browserKey);
     if (v === null) return { ...e, checking: true }; // B-7a30: never «its logins» over a folder not checked since the boot
     if (v) { saidGone.delete(e.browserKey); return e; }
-    if (!saidGone.has(e.browserKey)) { saidGone.add(e.browserKey); log.log?.(`[browser-kept] ${e.browserKey} "${e.label}": its entry says its logins are kept, but ${dirOf(e.browserKey)} is gone — read as tabs only (${e.tabs.length} tab(s)); its next start makes a fresh directory`); }
+    if (!saidGone.has(e.browserKey)) { saidGone.add(e.browserKey); log.log?.(`[browser-kept] ${e.browserKey}: its entry says its logins are kept, but ${dirOf(e.browserKey)} is gone — read as tabs only (${e.tabs.length} tab(s)); its next start makes a fresh directory`); }
     return { ...e, hasDir: false };
   }
   function get(bk) { const e = judged(load().entries[String(bk || '')]); return e ? { ...e, dir: e.hasDir && !e.checking ? dirOf(e.browserKey) : null, kind: K.keptKindOf(e) } : null; }
@@ -513,7 +513,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
     delete s.entries[bk]; there.delete(String(bk)); told.delete(String(bk)); // B-7a30 r2: the bit goes with its entry
     latest.delete(bk); deliberate.delete(bk);
     save(); changed();
-    log.log?.(`[browser-kept] ${bk} "${e.label}": removed (${why})${dirGone ? ` — ${d} deleted` : ''}${dirKept ? ` — its directory: ${dirKept}` : ''}`);
+    log.log?.(`[browser-kept] ${bk}: removed (${why})${dirGone ? ` — ${d} deleted` : ''}${dirKept ? ` — its directory: ${dirKept}` : ''}`);
     return { removed: true, dirGone, dirKept };
   }
   /** The user's Forget (the panel row). Refused by name while the browser runs; a missing entry ⇒ not_kept. */

@@ -458,6 +458,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     const idSec = section(t('Identity'));
     row(idSec, t('Name'), escHtml(displayName) + (customName ? ` <span class="sp-dim-note">${escHtml(t('(custom)'))}</span>` : ''));
     row(idSec, t('ID'), escHtml(s.sessionId || ''), { copy: s.sessionId || '' });
+    if (/^bk-[0-9a-f]{8}$/.test(String(s.browserKey || ''))) row(idSec, t('Browser key'), escHtml(s.browserKey), { copy: s.browserKey });   // B-ae8c (主开发 r11922 (b)): the key the journal names this conversation's browser by — only for one that has one
     const bm = getBackendMeta(s.backend || 'claude');
     const agentBits = [bm.label, (s.agentKind && s.agentKind !== 'primary') ? getAgentKindMeta(s.agentKind).label : null, getAgentRoleLabel(s.agentRole), s.agentNickname || null].filter(Boolean).join(' / ');
     row(idSec, t('Agent'), escHtml(agentBits));

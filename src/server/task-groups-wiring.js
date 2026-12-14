@@ -239,11 +239,12 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
           const msg = why === 'count'
             ? `Context folder for "${g.title || g.id}" has more than ${MAX_CTX_FILES} files — the rest won't sync to ${h.name}.`
             : `Context file ${rel} (${Math.round((size || 0) / 1024 / 1024)}MB) exceeds the ${Math.round(CTX_FILE_CAP / 1024 / 1024)}MB sync cap and won't reach ${h.name}.`;
-          console.warn('[ctx-sync]', msg);
+          // B-ae8c: the journal names the group and the machine by their ids (the notice below keeps its words for the person)
+          console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${why === 'count' ? `more than ${MAX_CTX_FILES} context files — the rest are not synced` : `a context file of ${Math.round((size || 0) / 1024 / 1024)}MB is over the ${Math.round(CTX_FILE_CAP / 1024 / 1024)}MB sync cap — not synced`}`);
           try { serverNotice(`ctx-skip:${k}`, msg, { level: 2 }); } catch { }
         },
       });
-    } catch (e) { console.warn('[ctx-sync]', h.name, g.id, e.message); }
+    } catch (e) { console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${e && e.message}`); }   // B-ae8c: the machine by its id
     finally { _ctxSyncBusy.delete(key); }
   }
   // Groups a session belongs to that have a syncable context folder.

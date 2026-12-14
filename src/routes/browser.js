@@ -1598,7 +1598,7 @@ async function attachPin(k, f, v, verb = null) {
     await k.attach({ profileId: v.profileId, browserKey: f.browserKey, sessionId: f.sessionId, taskIds: f.taskIds, groupsUnreadable: f.groupsUnreadable, by: 'pin' });
   } catch (e) {
     try { k.notePinFailure?.(f.browserKey, { profileId: v.profileId, code: e && e.code, error: e && e.message }); } catch { /* optional */ }
-    console.warn(`[browser] ${f.browserKey}: its pinned profile ${v.profileId} "${label}" did not open — ${e && (e.code || '')} ${e && e.message}`);
+    console.warn(`[browser] ${f.browserKey}: its pinned profile ${v.profileId} did not open — ${e && (e.code || '')} ${e && e.message}`);
     return { ok: false, code: (e && e.code) || 'launch_failed', pinned: true, pinnedProfile: { id: v.profileId, label },
       error: `your pinned profile "${label}" did not open: ${String((e && e.message) || e)} — tell the user; nothing else was opened instead`,
       ...(e && e.remedy ? { remedy: e.remedy } : {}), ...(e && Number.isInteger(e.holderPid) ? { holderPid: e.holderPid } : {}), ...(e && e.endable === true ? { endable: true } : {}), ...(e && e.mine === true ? { mine: true } : {}), handles: v.handles || [] };
@@ -1680,7 +1680,7 @@ function unpinProfile(profileId) {
       cleared++;
     } catch (e) { console.warn(`[browser] ${h.browserKey}: pin not cleared before deleting ${profileId} — ${e && e.message}`); }
   }
-  if (cleared) console.log(`[browser] profile ${profileId}${label ? ' "' + label + '"' : ''}: ${cleared} conversation pin(s) cleared before its removal (${sessions.length} live)`);
+  if (cleared) console.log(`[browser] profile ${profileId}: ${cleared} conversation pin(s) cleared before its removal (${sessions.length} live)`);
   return { cleared, sessions };
 }
 /** A live session whose pin names a profile the registry no longer has (a delete before this fix, a hand-edited

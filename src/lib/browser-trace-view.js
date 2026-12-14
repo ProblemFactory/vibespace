@@ -1174,7 +1174,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     },
     // Rename… — validated like a new profile's name (unique, a human name, never a path)
     rename: async (r) => {
-      const name = await showInputDialog({ title: t('Rename {label}', { label: String(r.label || r.id) }), label: t('Name'), value: String(r.label || ''), confirmText: t('Rename') });
+      const name = await showInputDialog({ title: t('Rename {label}', { label: String(r.label || r.id) }), label: t('Name'), value: String(r.label || ''), confirmText: t('Rename'), rows: [{ label: t('ID'), value: String(r.id) }] });   // B-ae8c (主开发 r11922 (a)): its ID, the one the journal names it by
       if (name === null || name === undefined || !String(name).trim() || String(name).trim() === String(r.label || '')) return;
       const res = await act(`/api/browser/profiles/${encodeURIComponent(r.id)}`, jsonInit('PATCH', { label: String(name).trim() }), t('Could not rename'));
       if (res) showToast(t('Renamed to {label}', { label: String(res.profile?.label || name) }), { duration: 4000 });

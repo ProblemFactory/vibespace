@@ -422,7 +422,7 @@ function _modalShell(title, { kind = 'decision', onClose = null, opener = 'perso
   return { overlay, body, okBtn, cancelBtn, closeBtn, close };
 }
 
-export function showInputDialog({ title = t('Input'), label = '', value = '', placeholder = '', confirmText = t('OK'), multiline = false, decorate = null, validate = null, note = null, kind = 'form', opener = 'person', from = null } = {}) {
+export function showInputDialog({ title = t('Input'), label = '', value = '', placeholder = '', confirmText = t('OK'), multiline = false, decorate = null, validate = null, note = null, kind = 'form', opener = 'person', from = null, rows = null } = {}) {
   return new Promise((resolve) => {
     let deco = null, settled = false;
     const finish = (result) => { if (settled) return; settled = true; try { deco && deco.destroy && deco.destroy(); } catch { } resolve(result); };
@@ -438,6 +438,17 @@ export function showInputDialog({ title = t('Input'), label = '', value = '', pl
     input.placeholder = placeholder;
     wrap.appendChild(input);
     body.appendChild(wrap);
+    // B-ae8c (主开发 r11922 (a)): `rows` — read-only lines under the box ({label, value}: a thing's id a person can copy, as the profile's
+    // Rename… shows its id), each with the copy control Session Properties uses (its class, its words, its copy); nothing else
+    for (const rw of Array.isArray(rows) ? rows : []) {
+      if (!rw || !rw.value) continue;
+      const r = document.createElement('div'); r.className = 'session-detail-row';
+      const l = document.createElement('span'); l.className = 'session-detail-label'; l.textContent = String(rw.label || '');
+      const v = document.createElement('span'); v.className = 'session-detail-value session-detail-copyable'; v.textContent = String(rw.value);
+      v.dataset.tip = t('Click to copy');
+      v.onclick = () => { copyText(String(rw.value)); v.dataset.tip = t('Copied!'); setTimeout(() => { v.dataset.tip = t('Click to copy'); }, 900); };
+      r.append(l, v); body.appendChild(r);
+    }
     // a multi-line box is a message: its caller may attach to it (the microphone — src/lib/voice-input.js; utils imports none of it)
     deco = multiline && typeof decorate === 'function' ? decorate(input) : null;
     const done = (result) => { finish(result); close(); };

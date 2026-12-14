@@ -621,10 +621,10 @@ class UserTodoManager {
    *  no dedupe of its own (a refused job close, a proposal's end, a pool member's recovery, the ledger's recovery) adds one per such
    *  event while held; a caller that asks on every pass keeps ONE (a flag — the cross-provider reconcile, the helper asks, the
    *  queued file, the watch door, the vault lock's withdraw, the owed notices) */
-  whenRead(fn, label = 'a deferred step') {
+  whenRead(fn, step = 'a deferred step') {   // B-ae8c: `step` — the caller's code name for its step (a journal line's own words, never a person's)
     if (typeof fn !== 'function') return false;
-    if (!this._unread) { try { fn(); } catch (e) { console.warn(`[user-todos] ${String(label).slice(0, 80)} threw: ${(e && e.message) || e}`); } return true; }   // contained in BOTH roads (the first read's nit)
-    this._readWaiters.push({ fn, label: String(label).slice(0, 80) });
+    if (!this._unread) { try { fn(); } catch (e) { console.warn(`[user-todos] ${String(step).slice(0, 80)} threw: ${(e && e.message) || e}`); } return true; }   // contained in BOTH roads (the first read's nit)
+    this._readWaiters.push({ fn, step: String(step).slice(0, 80) });
     return false;
   }
   _unreadRetrySoon() {
@@ -698,7 +698,7 @@ class UserTodoManager {
       if (aside) { this._fileSetAside(aside); this.whenWritten().then(() => this._dropIntentOff(), () => { }); }   // r9's ONE notice, now that the store can be written; its intent goes once the list is on disk
       try { this.expireDue(); } catch { }
       const waiters = this._readWaiters; this._readWaiters = [];
-      for (const w of waiters) { try { w.fn(); } catch (e) { console.warn(`[user-todos] ${w.label} (waited for the read) failed: ${(e && e.message) || e}`); } }
+      for (const w of waiters) { try { w.fn(); } catch (e) { console.warn(`[user-todos] ${w.step} (waited for the read) failed: ${(e && e.message) || e}`); } }
       this._notify();
       return true;
     })();
@@ -737,7 +737,7 @@ class UserTodoManager {
     const it = to ? { why: String(o.why || 'torn').slice(0, 120), to } : null;
     if (a0.state === 'unreadable') { this._heldIntent = it; return null; }   // cannot be judged now: kept (judged when the hold lifts on a missing file)
     if (!it || a0.state !== 'missing' || !fs.existsSync(path.join(path.dirname(this._file), to))) { this._dropIntentOff(); return null; }   // stale: the live file was there (data / torn)
-    console.warn(`[user-todos] ${path.basename(this._file)} is missing and its torn bytes were set aside as ${to} by the last run (it ended before the list was written) — For you starts empty and says where they are`);
+    console.warn(`[user-todos] user-todos.json is missing and its torn bytes were set aside as ${to} by the last run (it ended before the list was written) — For you starts empty and says where they are`);
     return it;   // dropped once the list with its notice is on disk (the constructor, after the notice)
   }
   _dropIntentOff() { fs.promises.unlink(this._intentPath()).catch(() => { }); }

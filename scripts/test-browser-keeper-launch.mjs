@@ -382,13 +382,13 @@ ok(recB2.state === 'stopped' && gateOf(/the browser exited/.test(recB2.lastError
       rP = await kP.start(pP.id, { why: 'test' }).then((v) => ({ v }), (e) => ({ e }));
       jl = journal.slice(jP);
     } finally { AT.attachArgv = orig; }
-    const iSaid = jl.findIndex((l) => l === `[browser] ${pP.id} "Engine planted": NOT started on the attach road [bad_argv] (--disable-sync) — the attach argv failed its census (missing -; forbidden --disable-sync)`);
+    const iSaid = jl.findIndex((l) => l === `[browser] ${pP.id}: NOT started on the attach road [bad_argv] (--disable-sync) — the attach argv failed its census (missing -; forbidden --disable-sync)`);
     const iStop = jl.findIndex((l) => l.startsWith(`[browser] ${pP.id}: its display session `) && l.endsWith('stopped — its launch was refused'));
     // int378 seam 4 (B-52dd): the count reads ITS OWN profile's lines — the «Mute» start above (:269) is not awaited until the end and
     // fails by design at its 5 s port wait, so its refusal line can land inside this window (red on ci/int378 ×2 at load ≈ 4)
     const mine = (l) => l.startsWith(`[browser] ${pP.id} `) || l.startsWith(`[browser] ${pP.id}:`);
     const notStarted = (lines, own) => lines.filter((l) => (!own || mine(l)) && l.includes('NOT started on the attach road')).length;
-    const planted = iSaid >= 0 ? [...jl.slice(0, iSaid), '[browser] bp-00000000 "Mute": NOT started on the attach road [cdp_port_missing] — planted', ...jl.slice(iSaid)] : jl;
+    const planted = iSaid >= 0 ? [...jl.slice(0, iSaid), '[browser] bp-00000000: NOT started on the attach road [cdp_port_missing] — planted', ...jl.slice(iSaid)] : jl;
     ok(notStarted(planted, false) === notStarted(jl, false) + 1 && notStarted(planted, true) === notStarted(jl, true), 'the planted control counts ITS OWN profile\'s refusals: another profile\'s line in its window (the unawaited «Mute» start\'s 5 s refusal) — the old every-profile count moves by one, the own-profile count does not', { all: notStarted(jl, false), own: notStarted(jl, true) });
     ok(gateOf(rP.e) && rP.e.code === 'bad_argv' && chromeLog().length === nP && iSaid >= 0 && iStop > iSaid && notStarted(jl, true) === 1, 'PLANTED CONTROL through the keeper: a forbidden switch in the HUB\'s own argv is still refused bad_argv — and the refusal is journaled ONCE, with its code and the item, BEFORE its display session is stopped; nothing spawned', { code: rP.e && rP.e.code, jl });
     await kP.stop(pP.id, { why: 'user' }).catch(() => { });
@@ -407,7 +407,7 @@ ok(recB2.state === 'stopped' && gateOf(/the browser exited/.test(recB2.lastError
       rU = await kU.start(pU2.id, { why: 'test' }).then((v) => ({ v }), (e) => ({ e }));
       jl = journal.slice(jU);
     } finally { ENGK0.engineWrapperText = wrap0; }
-    const iSaid = jl.findIndex((l) => l.startsWith(`[browser] ${pU2.id} "Engine said": NOT started on the attach road [browser_engine_protocol] (--) — `));
+    const iSaid = jl.findIndex((l) => l.startsWith(`[browser] ${pU2.id}: NOT started on the attach road [browser_engine_protocol] (--) — `));
     const iStop = jl.findIndex((l) => l.startsWith(`[browser] ${pU2.id}: its display session `) && l.endsWith('stopped — its launch was refused'));
     ok(gateOf(rU.e) && rU.e.code === 'browser_engine_protocol' && chromeLog().length === nU && iSaid >= 0 && iStop > iSaid, 'a sibling refusal on the road (an engine\'s bare --) is journaled with its code and the item BEFORE its display session is stopped; nothing spawned', { code: rU.e && rU.e.code, jl });
     await kU.stop(pU2.id, { why: 'user' }).catch(() => { });
@@ -443,7 +443,7 @@ ok(recB2.state === 'stopped' && gateOf(/the browser exited/.test(recB2.lastError
         r0 = await k4.start(p4.id, { why: 'test' }).then((v) => ({ v }), (e) => ({ e }));
         jl = journal.slice(j0);
       } finally { K.create = realCreate; ATL.ensureSocketDir = realEnsure; ATL.spawnChrome = realSpawn; }
-      const said = jl.filter((l) => l.startsWith(`[browser] ${p4.id} "B0528 ${b.label}": NOT started on the attach road [${b.code}]`) && b.words.test(l));
+      const said = jl.filter((l) => l.startsWith(`[browser] ${p4.id}: NOT started on the attach road [${b.code}]`) && b.words.test(l));
       try { await k4.stop(p4.id, { why: 'user' }); } catch { /* refused already */ }
       return { refused: !!(r0 && r0.e && r0.e.code === b.code), said: said.length, r: r0 && (r0.e ? { code: r0.e.code, error: String(r0.e.message).slice(0, 200) } : { v: r0.v && r0.v.state }), jl };
     };

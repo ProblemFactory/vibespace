@@ -125,7 +125,7 @@ async function sweep(Km, dataDir, { how = 'reconcile', onRemoved = null, onWrite
   setImmediate(ticker);
   const perTurn = new Map(); const removed = [];
   let kref = null;
-  const line = (m) => { const s = String(m); if (/ephemeral browser record \S+ .* removed with its conversation/.test(s)) { removed.push(s); perTurn.set(turn, (perTurn.get(turn) || 0) + 1); stall(stallMs); if (onRemoved) onRemoved(removed.length, kref); } };
+  const line = (m) => { const s = String(m); if (/ephemeral browser record \S+ removed with its conversation/.test(s))   /* B-ae8c: the record by its id alone (no label) */ { removed.push(s); perTurn.set(turn, (perTurn.get(turn) || 0) + 1); stall(stallMs); if (onRemoved) onRemoved(removed.length, kref); } };
   // F5's counters: every write of THIS registry file (lane lg-store-writes U5b: the keeper's hand-off of it to the store writer,
   // with the records its bytes hand on) and every broadcast of the list
   const storeFile = path.join(dataDir, 'browser-profiles.json'), writes = [], bcasts = [];
@@ -292,7 +292,7 @@ console.log('— ⑦ F4: the whole turn in which a conversation ends — its lea
   const perTurn = new Map(); const bump = (t, kind) => { const m = perTurn.get(t) || { lease: 0, handle: 0, record: 0, write: 0, broadcast: 0, start: 0 }; m[kind]++; perTurn.set(t, m); };
   const span = { first: 0, last: 0 };   // evidence only: the drop loop's span on the clock (never asserted — test-ci-gate §2e)
   const walk = { first: 0, last: 0 };   // the walk's own span (its first and last removal): the pieces it spanned bound its writes (K2)
-  const line = (m) => { const x = String(m); if (/\] dropped the lease of /.test(x) || /\] reaped child handle /.test(x)) { const t = performance.now(); if (!span.first) span.first = t; span.last = t; } if (/\] dropped the lease of /.test(x)) bump(turn, 'lease'); else if (/\] reaped child handle /.test(x)) bump(turn, 'handle'); else if (/ephemeral browser record \S+ .* removed with its conversation/.test(x)) { const t = performance.now(); if (!walk.first) walk.first = t; walk.last = t; bump(turn, 'record'); } };
+  const line = (m) => { const x = String(m); if (/\] dropped the lease of /.test(x) || /\] reaped child handle /.test(x)) { const t = performance.now(); if (!span.first) span.first = t; span.last = t; } if (/\] dropped the lease of /.test(x)) bump(turn, 'lease'); else if (/\] reaped child handle /.test(x)) bump(turn, 'handle'); else if (/ephemeral browser record \S+ removed with its conversation/.test(x))   /* B-ae8c: by its id alone */ { const t = performance.now(); if (!walk.first) walk.first = t; walk.last = t; bump(turn, 'record'); } };
   const unhook = onRegistryHandOff(file, () => bump(turn, 'write'));   // lane lg-store-writes U5b: a registry write = a hand-off to the store writer
   const execFileImpl = (bin, args, opts, cb) => { if (Array.isArray(args) && args[0] === 'close') bump(turn, 'start'); const cbk = typeof opts === 'function' ? opts : cb; setImmediate(() => cbk(null, '{"success":true,"data":{}}', '')); return { on() { }, kill() { } }; };
   const k = K.create({ dataDir, homeDir: ROOT, hubFacts: PLANTED, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv, execFileImpl }), liveKeys: () => live, now: () => clock, install: false, log: { log: line, warn: line, error: line, info: line }, broadcast: (m) => { if (m && m.type === 'browser-profiles-updated') bump(turn, 'broadcast'); }, tickMs: 3600e3 });

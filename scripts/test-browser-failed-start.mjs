@@ -114,7 +114,7 @@ const journalOf = (label) => lines.filter((l) => l.includes(label) && /a failed 
 const kSrc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
 const MC = mutantCopies('failed-start', REPO);
 const copyOf = (tag, edits) => { let t = kSrc; for (const [from, to, what, n] of edits) t = n ? anchored(t, from, to, what, { count: n }) : anchored(t, from, to, what); return MC.load('src/server/browser-keeper.js', t, tag); };
-const NAMED_CALL = "        await failedOpen(rec, { ns, dir: p.dir, runDir: runDirN, openAt: openAtN, prev: prevRec, label: `${profileId} \"${p.label}\"` });   // 主开发 r9685 (row B-d62d): inside this start's lock\n        if (lr)";
+const NAMED_CALL = "        await failedOpen(rec, { ns, dir: p.dir, runDir: runDirN, openAt: openAtN, prev: prevRec, subject: `${profileId}` });   // 主开发 r9685 (row B-d62d): inside this start's lock\n        if (lr)";
 
 // ── (a) a NAMED start: proven and ended ──
 console.log('— (a) a named start whose open fails after its daemon started: that daemon is proven and ended');
@@ -164,7 +164,7 @@ ok(gateOf(Bx.thrown) && gateOf(Bx.daemon) && Bx.gone === true && verdictOf(!!Bx.
 ok(/was ended/.test(String(Bx.row)), 'LAW 3 (主开发 r10204, THE MUST): the CONVERSATION\'s own row carries the clause — read through the keeper\'s ephemerals() row by the panel\'s one reader, «ended»', Bx.row);
 const noField = await ephFail(copyOf('row-no-clause', [["        openLeft: b && b.state === 'failed' && b.openLeft && typeof b.openLeft === 'object' ? { ...b.openLeft } : null,", '        openLeft: null,   /* RED: the row without the clause */', 'the conversation row\'s clause']]), 'rbf');
 ok(noField.gone === true && noField.row == null, 'RED (the conversation\'s row without the field — the unit as lined) — the daemon is ended, but the row says nothing of it; the LAW 3 leg is red on it', noField);
-const relB = await ephFail(copyOf('release-b', [["          await failedOpen(rec, { eph: true, ns: null, extraEnv: env0, runDir: runDirE, openAt: openAtE, prev, label: `ephemeral ${profileId} \"${p.label}\"` });   // 主开发 r9685 (row B-d62d): inside this start's lock\n", '', 'the conversation start\'s cleanup']]), 'rb');
+const relB = await ephFail(copyOf('release-b', [["          await failedOpen(rec, { eph: true, ns: null, extraEnv: env0, runDir: runDirE, openAt: openAtE, prev, subject: `ephemeral ${profileId}` });   // 主开发 r9685 (row B-d62d): inside this start's lock\n", '', 'the conversation start\'s cleanup']]), 'rb');
 ok(relB.gone === false, 'RED (the release) — the conversation\'s daemon STANDS; the (b) leg is red on it', relB);
 
 // ── (c) + (e) the daemon does not answer: nothing ended, the fields kept; the person's next Stop ends it ──
@@ -243,7 +243,7 @@ const law1 = async (Kmod, tag) => {
 };
 const L1 = await law1(K, 'l1');
 ok(gateOf(L1.asking) && L1.second === 'launch_failed' && verdictOf(L1.launches[0] && L1.launches[0].alive === false), 'LAW 1: the cleanup runs INSIDE the start\'s own lock — a second start pressed during it waits for that start and shares its answer (it never opens beside it), and the failed start\'s own daemon is ended', L1);
-const outLock = await law1(copyOf('outside-lock', [[NAMED_CALL, "        failedOpen(rec, { ns, dir: p.dir, runDir: runDirN, openAt: openAtN, prev: prevRec, label: `${profileId} \"${p.label}\"` });   /* RED: the cleanup outside the lock */\n        if (lr)", 'the named start\'s cleanup in the lock']]), 'rl1');
+const outLock = await law1(copyOf('outside-lock', [[NAMED_CALL, "        failedOpen(rec, { ns, dir: p.dir, runDir: runDirN, openAt: openAtN, prev: prevRec, subject: `${profileId}` });   /* RED: the cleanup outside the lock */\n        if (lr)", 'the named start\'s cleanup in the lock']]), 'rl1');
 ok(outLock.asking === true && outLock.second === 'started' && !!outLock.pid2 && outLock.pid2 !== (outLock.launches[0] || {}).pid && outLock.secondAlive === false, 'RED (the cleanup outside the start\'s lock) — the second start runs beside it on a daemon of ITS OWN, and that daemon is ended by the failed start\'s proof; the LAW 1 leg is red on it', outLock);
 
 // ── LAW 2: a kept start never moves forward over a daemon not yet resolved ──
@@ -311,7 +311,7 @@ const namedInactive = async (Kmod, tag) => {
 };
 const NI = await namedInactive(K, 'ni');
 ok(NI.thrown === 'launch_failed' && gateOf(NI.daemon) && NI.gone === true && verdictOf(!!NI.openLeft && NI.openLeft.what === 'ended' && NI.openLeft.kind === 'named'), '(13) a NAMED start whose daemon does not report itself active after its open: the daemon its open started is proven and ended there too', NI);
-const relNI = await namedInactive(copyOf('release-named-inactive', [["        await failedOpen(rec, { ns, dir: p.dir, runDir: runDirN, openAt: openAtN, prev: prevRec, label: `${profileId} \"${p.label}\"` });   // 主开发 r9685 (row B-d62d): inside this start's lock\n        commit();\n        throw namedError('launch_failed', rec.lastError);", "        commit();\n        throw namedError('launch_failed', rec.lastError);", 'the named not-active site\'s cleanup']]), 'rni');
+const relNI = await namedInactive(copyOf('release-named-inactive', [["        await failedOpen(rec, { ns, dir: p.dir, runDir: runDirN, openAt: openAtN, prev: prevRec, subject: `${profileId}` });   // 主开发 r9685 (row B-d62d): inside this start's lock\n        commit();\n        throw namedError('launch_failed', rec.lastError);", "        commit();\n        throw namedError('launch_failed', rec.lastError);", 'the named not-active site\'s cleanup']]), 'rni');
 ok(relNI.gone === false, 'RED (the release at the named not-active site) — the daemon STANDS; the (13) named leg is red on it', relNI);
 const ephInactive = async (Kmod, tag) => {
   fresh(); setMode('open', 'ok'); setMode('info', 'inactive-once');
@@ -328,7 +328,7 @@ const ephInactive = async (Kmod, tag) => {
 };
 const EI = await ephInactive(K, 'ei');
 ok(gateOf(EI.thrown) && gateOf(EI.daemon) && EI.gone === true && verdictOf(/was ended/.test(String(EI.row))), '(13) a CONVERSATION\'s launched road whose daemon does not report itself active: proven and ended; its row says so', EI);
-const relEI = await ephInactive(copyOf('release-eph-inactive', [["        if (!adopted) await failedOpen(rec, { eph: true, ns: null, extraEnv: env0, runDir: runDirE, openAt: openAtE, prev, label: `ephemeral ${profileId} \"${p.label}\"` });   // 主开发 r9685 (row B-d62d): the launched road only\n", '', 'the conversation\'s not-active cleanup']]), 'rei');
+const relEI = await ephInactive(copyOf('release-eph-inactive', [["        if (!adopted) await failedOpen(rec, { eph: true, ns: null, extraEnv: env0, runDir: runDirE, openAt: openAtE, prev, subject: `ephemeral ${profileId}` });   // 主开发 r9685 (row B-d62d): the launched road only\n", '', 'the conversation\'s not-active cleanup']]), 'rei');
 ok(relEI.gone === false, 'RED (the release on the conversation\'s launched road) — the daemon STANDS; the (13) conversation leg is red on it', relEI);
 
 // ── 主开发 r10204 (4): a record never pairs a pid with another moment's start ──

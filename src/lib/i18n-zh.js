@@ -894,6 +894,7 @@ export default {
   "Find (flash in place)": "Find（原地闪烁）",
   "GoTo (switch desktop + flash)": "GoTo（切换桌面并闪烁）",
   "Session ID": "会话 ID",
+  "Browser key": "浏览器标识", // B-ae8c: Session Properties' line
   "Agent Backend / Role": "Agent 后端 / 角色",
   "Started Time": "开始时间",
   "Status": "状态",
