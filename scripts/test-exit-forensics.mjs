@@ -5,7 +5,8 @@
 //
 // The 2026-09-24 incident: three chat sessions died in one 40 ms window and
 // the journal held only `[session] exited <id> "<name>" mode=chat
-// backend=claude` — no code, no signal. Four gaps, one leg each here:
+// backend=claude` — no code, no signal. (Since B-ae8c the line names the conversation by its id
+// alone — `[session] exited <id> mode=… backend=…` — the journal names no person.) Four gaps, one leg each here:
 //   ① chat-wrapper dropped node's SECOND exit argument (the signal): a CLI
 //      killed by SIGTERM was "code null" and nothing else. pty-wrapper read
 //      only node-pty's `exitCode` (a signal death is exitCode 0 + signal N).
@@ -269,7 +270,7 @@ async function childSigterm(kind, wrapperPath) {
   ok(c.ex.code === 0 && c.ex.signal === null, 'chat: wrapper exit status 0 — the PRE-CHANGE status (finalize(null) → process.exit(null ?? 0))', c.ex);
   const line = teardown(realEng, c.id, { socketPath: path.join(ROOT, 'gone.sock') });
   ok(verdictOf(/ signal=SIGTERM wrapper=finalized socket=gone$/.test(line)), 'chat → server line: "… signal=SIGTERM wrapper=finalized socket=gone"', line);
-  ok(verdictOf(/^\[session\] exited sess-xf-chat-\d+ "xf" mode=terminal backend=shell signal=/.test(line)), 'the existing fields keep their spelling and order (no code= for a null code, new fields AFTER)', line);
+  ok(verdictOf(/^\[session\] exited sess-xf-chat-\d+ mode=terminal backend=shell signal=/.test(line)) && !line.includes('"xf"'), 'the existing fields keep their spelling and order (no code= for a null code, new fields AFTER) — the conversation by its id alone, its given name never (B-ae8c)', line);
   ok(verdictOf(events.some((e) => e.name === 'session-exited' && e.detail.endsWith('/signal=SIGTERM/wrapper=finalized/socket=gone'))), 'the session-exited event carries the same facts', events.slice(-2));
   ok(verdictOf(frames.some((f) => f.id === c.id && f.type === 'exited' && f.signal === 'SIGTERM')), 'the exited broadcast carries the signal', frames.filter((f) => f.id === c.id));
 
