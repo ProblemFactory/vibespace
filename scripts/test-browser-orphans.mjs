@@ -570,15 +570,15 @@ console.log('— ⑪ row B-a2fc (design B): a lease\'s or a mediated session\'s 
   // ── THE KEEPER: a planted table, the ending seam, the identity seam, a fake clock (records STOPPED where the boot or the tick would read real ones) ──
   const prof = (n, label) => ({ id: `bp-000000c${n}`, label, dir: path.join(ROOT, 'prof-c' + n), createdAt: NOW - 9 * H });
   const stopped = (n, extra = {}) => ({ profileId: `bp-000000c${n}`, ns: `vs-bp-000000c${n}`, pid: GONE_PID, starttime: 4242, state: 'stopped', stoppedBy: 'idle', endedAt: NOW - H, hostId: null, external: false, ...extra });
-  const scene = async (tag, { Kmod = K, endAs = () => 'ended', judge = null, browsers = {}, rowsOf, pre = null, runtime = null } = {}) => {
+  const scene = async (tag, { Kmod = K, endAs = () => 'ended', judge = null, browsers = {}, rowsOf, pre = null, runtime = null, keys = [], profiles = [], leases = [] } = {}) => {
     const dataDir = path.join(ROOT, 'data-a2fcb-' + tag), cfg = path.join(dataDir, 'browser-env'); fs.mkdirSync(cfg, { recursive: true });
-    (landedU5b(), fs).writeFileSync(path.join(dataDir, 'browser-profiles.json'), Js({ version: 1, leases: [], browsers,
-      profiles: [prof(1, 'Ada work'), prof(2, 'Ben shop'), prof(3, 'Cy desk'), prof(4, 'Di lab'), prof(5, 'Ed home')] }));
+    (landedU5b(), fs).writeFileSync(path.join(dataDir, 'browser-profiles.json'), Js({ version: 1, leases, browsers,   // r11885 T3: + a scene's own leases (an ephemeral's: the boot retires one no lease carries)
+      profiles: [prof(1, 'Ada work'), prof(2, 'Ben shop'), prof(3, 'Cy desk'), prof(4, 'Di lab'), prof(5, 'Ed home'), ...profiles] }));   // r11885 T3: + a scene's own profiles (an ephemeral's)
     const plain = path.join(cfg, 'machine.json');
     let rows = rowsOf(plain), clock = NOW;
     const ended = [], lines = [];
     const log = { log: (l) => lines.push(l), warn: (l) => lines.push(l), error: (l) => lines.push(l) };
-    const keeper = Kmod.create({ dataDir, homeDir: ROOT, env: () => ({ PATH: path.join(ROOT, 'nobin'), HOME: ROOT }), liveKeys: () => new Set(), install: false, log, now: () => clock,
+    const keeper = Kmod.create({ dataDir, homeDir: ROOT, env: () => ({ PATH: path.join(ROOT, 'nobin'), HOME: ROOT }), liveKeys: () => new Set(keys), install: false, log, now: () => clock,
       daemonTable: async () => rows, judgeIdentity: judge, socketDirBase: path.join(ROOT, 's'), ...(runtime ? { runtime } : {}),   // r11816: a start's leg hands its runtime's stand-in; every socket folder the suite's own
       endIdentity: async (pid, st, o) => { ended.push(`${pid}:${st}`); const r = endAs(`${pid}:${st}`, o); if (r !== 'survived' && r !== 'held') rows = rows.filter((x) => !(x.pid === pid && x.starttime === st)); return r; } });   // r11816 S4: the seam takes the end's ask (its first signal «sent», the ask before the second)
     if (pre) await pre(keeper);
@@ -729,6 +729,72 @@ console.log('— ⑪ row B-a2fc (design B): a lease\'s or a mediated session\'s 
   const j1 = await sjScene(K, 's1-session'), j1r = await sjScene(KS1, 's1-session-red');
   ok(j1.ended.includes('9481:3481') && /session \?\)/.test(j1.l1) && !/\/srv|line two/.test(j1.l1) && /session vs-hu-0000000a\)/.test(j1.l2), '⑪ r11816 S1: the journal prints a lease daemon\'s session only in the hub\'s own shapes — a path over two lines reads «?»', j1);
   ok(j1r.ended.includes('9481:3481') && /\/srv\/a-folder/.test(j1r.l1), '⑪ RED CONTROL (r11816 S1: the session printed unchecked, as at the tip): the path reaches the journal', j1r);
+  // ── 主开发 r11885 (the follow's SHORT round): T1 to T3 ──
+  // T2 + T3: a start that fails at its launch (the runtime's stand-in) over a stopped record; its lease daemon kept across the next two
+  // censuses. T2 — carryKept's FIRST branch: the previous record's browser field, and the attach road's own number and start, set after
+  // the boot (its reap never reads them), carried as «carried»; numbers no process can hold (above the kernel's bound), read through the
+  // identity seam («same» for them): nothing real is named, nothing can be signalled. T3 — the EPHEMERAL start driven once: a stopped
+  // ephemeral record whose kept «unproven» identity LIVES (this suite's own process, the REAL identity module, never signalled).
+  // RED for both: today's two lines (the carry at both starts) taken away — ended
+  const startScene = async (Kmod, tag, { profileId, prevRec, rowPid, row, mid = null, judge = null, eph = null }) => {
+    const launches = [];
+    const rt0 = F.createBrowserRuntime({ env: { PATH: path.join(ROOT, 'nobin') } });
+    const runtime = Object.assign(Object.create(rt0), {
+      info: async () => ({ ok: true, active: false, pid: null, raw: { code: 0 } }),
+      launch: async (ns) => { launches.push(ns); return { ok: false, code: 1, stdout: '', stderr: 'a stand-in launch', error: 'a stand-in launch' }; } });
+    const s = await scene(tag, { Kmod, runtime, judge, keys: eph ? [eph.key] : [], profiles: eph ? [eph.profile] : [], leases: eph ? [eph.lease] : [], browsers: { [profileId]: prevRec }, rowsOf: (plain) => [row(plain)] });
+    if (mid) mid(s.keeper._reg().browsers[profileId]);   // after the boot, before the start
+    const r = { startsBefore: (s.keeper._reg().browsers[profileId] || {}).starts || 0 };
+    try {
+      if (eph) await s.keeper.ensureEphemeral({ browserKey: eph.key, sessionId: 'sess-' + tag, envPairs: eph.pairs, sessionName: tag });
+      else await s.keeper.start(profileId, { why: 'a suite start' });
+      r.code = 'started';
+    } catch (e) { r.code = (e && e.code) || 'thrown'; }
+    const rec = s.keeper._reg().browsers[profileId] || {};
+    Object.assign(r, { launches: launches.length, state: rec.state, startedBy: rec.startedBy || null, starts: rec.starts || 0, was: rec.browserWas || null });
+    r.seen1 = s.rows.some((x) => x.pid === rowPid); await s.tick(); r.seen2 = s.rows.some((x) => x.pid === rowPid); await s.tick();
+    r.ended = s.ended.slice(); s.keeper.shutdown(); return r;
+  };
+  const KC = keeperCopy('kept-identity-not-carried-t', [['      carryKept(prev, rec);   // 主开发 r11816 M1: the kept identity rides the new record (C13)\n', ''], ['      carryKept(prevRec, rec);   // 主开发 r11816 M1: the kept identity rides the new record (C13)\n', '']]);
+  const NEVER = (i) => ({ verdict: i && (i.pid === 4194391 || i.pid === 4194392) ? 'same' : 'gone' });   // the seam: «same» only for the two numbers no process can hold
+  const t2Field = { profileId: 'bp-000000c1', prevRec: stopped(1), rowPid: 9551, row: (plain) => lease(9551, 3551, 1, {}, plain), judge: NEVER, mid: (rec) => { rec.browser = { pid: 4194391, starttime: 4391 }; } };
+  const t2Attach = { profileId: 'bp-000000c1', prevRec: stopped(1), rowPid: 9552, row: (plain) => lease(9552, 3552, 1, {}, plain), judge: NEVER, mid: (rec) => { rec.launch = 'attach'; rec.pid = 4194392; rec.starttime = 4392; } };
+  const t2f = await startScene(K, 't2-field', t2Field), t2a = await startScene(K, 't2-attach', t2Attach);
+  const t2fr = KC ? await startScene(KC, 't2-field-red', t2Field) : null, t2ar = KC ? await startScene(KC, 't2-attach-red', t2Attach) : null;
+  const formedN = (x) => !!x && x.code !== 'started' && x.launches === 1 && x.state === 'failed' && x.startedBy === 'a suite start' && x.seen1;
+  ok(formedN(t2f) && t2f.seen2 && t2f.ended.length === 0 && !!t2f.was && t2f.was.pid === 4194391 && t2f.was.verdict === 'carried'
+    && formedN(t2a) && t2a.seen2 && t2a.ended.length === 0 && !!t2a.was && t2a.was.pid === 4194392 && t2a.was.verdict === 'carried',
+    '⑪ r11885 T2 (carryKept\'s first branch): a previous record\'s browser field, and the attach road\'s own number and start, ride the failed start\'s new record as «carried» — its lease daemon kept across the two censuses after it', { t2f, t2a });
+  ok(formedN(t2fr) && !t2fr.was && t2fr.ended.includes('9551:3551') && formedN(t2ar) && !t2ar.was && t2ar.ended.includes('9552:3552'),
+    '⑪ RED CONTROL (r11885 T2: the carry at both starts taken away): the new record knows no browser and the lease daemon is ended', { t2fr, t2ar });
+  if (ME.starttime != null) {
+    const BP = require('../src/browser-profiles.js');
+    const KEY = 'bk-000000e9', pairs = BP.browserEnvFor({ browserKey: KEY, variant: BP.VARIANTS.N, idleMs: 600000 });
+    const t3 = { profileId: 'bp-000000c9', rowPid: 9591, row: (plain) => lease(9591, 3591, 9, {}, plain),
+      prevRec: { ...stopped(9), ephemeral: true, envPairs: pairs, starts: 1, browserWas: { pid: ME.pid, starttime: ME.starttime, verdict: 'unproven', at: NOW - H } },
+      eph: { key: KEY, pairs, profile: { id: 'bp-000000c9', label: 'Its own e9', ephemeral: true, owner: { kind: 'conversation', id: KEY }, dir: null, createdAt: NOW - H },
+        lease: { profileId: 'bp-000000c9', browserKey: KEY, sessionId: 'sess-t3-eph', targetId: null, since: NOW - H, input: 'agent', viewers: 0, carrierLostAt: null, alias: 'ephemeral' } } };   // its conversation's own lease: the boot keeps a carried ephemeral
+    const e3 = await startScene(K, 't3-eph', t3), e3r = KC ? await startScene(KC, 't3-eph-red', t3) : null;
+    const formedE = (x) => !!x && x.startsBefore === 1 && x.code !== 'started' && x.launches === 1 && x.state === 'failed' && x.starts === 2 && x.seen1;   // the PLANTED record stood the boot (its one start) and the start built ITS new record
+    ok(formedE(e3) && e3.seen2 && e3.ended.length === 0 && !!e3.was && e3.was.pid === ME.pid, '⑪ r11885 T3 (the ephemeral start driven): a stopped ephemeral record whose kept «unproven» identity LIVES — its start fails at its launch, the new record carries that identity, and the lease daemon is kept across the two censuses after it', e3);
+    ok(formedE(e3r) && !e3r.was && e3r.ended.includes('9591:3591'), '⑪ RED CONTROL (r11885 T3: the carry at both starts taken away): the ephemeral start\'s new record knows no browser, and the lease daemon of a browser that LIVES is ended at the second census', e3r);
+  } else console.log('  · ⑪ r11885 T3 not formed here: no /proc to read this process\'s start');
+  // T1 — K1 AS BUILT: an EXTERNAL profile's record (it attaches to the person's own Chrome) is never local — its lease daemon is kept at
+  // every census while the record stands, stopped too, its reason «not this hub's to judge», never a candidate. RED: the order r11816
+  // S6(b) described (a record that is not live judged before the remote clause) — ended at the second census
+  const extScene = async (Kmod, tag) => {
+    const s = await scene(tag, { Kmod, browsers: { 'bp-000000c3': stopped(3, { external: true }) }, rowsOf: (plain) => [lease(9531, 3531, 3, {}, plain)] });
+    const r = { formed: s.rows.some((x) => x.pid === 9531) && !!(s.keeper._reg().browsers['bp-000000c3'] || {}).external && (s.keeper._reg().browsers['bp-000000c3'] || {}).state === 'stopped' };
+    const why = (c) => ((c && c.kept) || []).filter((x) => x.pid === 9531).map((x) => x.why).join(' | ');
+    const c2 = await s.keeper.orphanCensus('a suite', NOW + 5 * MIN, { force: true }); r.kept2 = why(c2);
+    const c3 = await s.keeper.orphanCensus('a suite', NOW + 10 * MIN, { force: true }); r.kept3 = why(c3);
+    r.ended = s.ended.slice(); s.keeper.shutdown(); return r;
+  };
+  const KX = keeperCopy('external-not-live-first', [], orphansAt('external-not-live-first', "  if (remote) return { act: 'keep',", "  if (remote && live) return { act: 'keep',"));
+  const x1 = await extScene(K, 't1-external'), x1r = await extScene(KX, 't1-external-red');
+  ok(x1.formed && /not this hub's to judge/.test(x1.kept2) && /not this hub's to judge/.test(x1.kept3) && !/candidate/.test(x1.kept2 + x1.kept3) && x1.ended.length === 0,
+    '⑪ r11885 T1 (K1 as built): a STOPPED external record\'s lease daemon is kept at every census, «not this hub\'s to judge», never a candidate, never ended', x1);
+  ok(x1r.formed && x1r.ended.includes('9531:3531'), '⑪ RED CONTROL (r11885 T1: a record that is not live judged before the remote clause, as r11816 S6(b) read C5): the stopped external record\'s lease daemon is ended at the second census', x1r);
   // S2 — C7 AS RULED: (a) a candidate whose REASON changes between two censuses starts again at one; (b) a census the daemon does not reach
   // the lease judgement at (a Chrome child in the table for that census: C3) resets its count
   const s2a = async (Kmod, tag) => {
