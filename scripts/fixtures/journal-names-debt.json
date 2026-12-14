@@ -60,7 +60,6 @@
     "unseen: a variable not followed": 1
    },
    "src/server/browser-keeper.js": {
-    "unseen: a name-shaped call": 1,
     "unseen: a name-shaped value": 10
    },
    "src/server/browser-stream.js": {
