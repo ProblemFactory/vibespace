@@ -22,7 +22,9 @@
 //      pseudo-encoding, hotspot 24,12) over display 2 at view scale 0.5 ⇒ the canvas's CSS cursor image decodes to 48×48 with
 //      the hotspot 12 6; a smaller window (scale 0.375) redraws it at 36; the stats row names the path   cursor-after.png
 //   ⑬ a 256 px pointer ⇒ the machine paints it: a second SetEncodings without -239 / VMware on the SAME session, a 3 px dot
-//      here, the stats row says so — and the reconnect's first SetEncodings leaves them out too
+//      here, the stats row says so — and the reconnect's first SetEncodings leaves them out too. Both SetEncodings reads wait on
+//      the MACHINE's side (the stand-in's record, ENC_ARRIVE_MS — r11896), never on the page's own fact; a RED CONTROL holds the
+//      reconnect's first one back (the stand-in's one-shot seam) and reads it as before
 //   ⑭ HDR (the fixture's DISPLAY2 hdr 1, DISPLAY1 hdr 0): 「HDR 已开 · 画面会偏白」 with the remedy title on 2 and on 全部,
 //      nothing on 1                                                                                       hdr-chip.png
 //   ⑪ RED CONTROL: noVNC built WITHOUT the patch (scripts/build-novnc.mjs --unpatched) ⇒ ③'s crop predicate fails, and the
@@ -118,7 +120,7 @@ const frame = (() => {
 })();
 function stubVnc() {
   const seen = { pointers: [], sessions: 0, authed: 0, encs: [] };
-  const st = { delayMs: 40, cursor: null }; // cursor: {side, hx, hy} — sent once per change to a session that offered -239
+  const st = { delayMs: 40, cursor: null, holdEncsMs: 0 }; // cursor: {side, hx, hy} — sent once per change to a session that offered -239; holdEncsMs (r11896): the ⑬ RED CONTROL's seam — the NEXT SetEncodings is recorded that many ms late (one-shot), 0 = off
   const u16 = (n) => Buffer.from([(n >> 8) & 255, n & 255]);
   const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32BE(n >>> 0); return b; };
   const s32 = (n) => { const b = Buffer.alloc(4); b.writeInt32BE(n); return b; };
@@ -163,7 +165,7 @@ function stubVnc() {
         const t = b[0];
         const need = t === 0 ? 20 : t === 2 ? (b.length >= 4 ? 4 + 4 * b.readUInt16BE(2) : 1e9) : t === 3 ? 10 : t === 4 ? 8 : t === 5 ? 6 : t === 6 ? (b.length >= 8 ? 8 + Math.abs(b.readInt32BE(4)) : 1e9) : t === 150 ? 10 : t === 251 ? (b.length >= 8 ? 8 + 16 * b[6] : 1e9) : 1;
         if (b.length < need) return;
-        if (t === 2) { c.encs = []; for (let i = 0; i < b.readUInt16BE(2); i++) { c.encs.push(b.readInt32BE(4 + 4 * i)); if (b.readInt32BE(4 + 4 * i) === -308) c.ext = true; } seen.encs.push({ session: seen.sessions, cursor: c.encs.includes(-239), vmware: c.encs.includes(0x574d5664) }); }
+        if (t === 2) { c.encs = []; for (let i = 0; i < b.readUInt16BE(2); i++) { c.encs.push(b.readInt32BE(4 + 4 * i)); if (b.readInt32BE(4 + 4 * i) === -308) c.ext = true; } const rec = { session: seen.sessions, cursor: c.encs.includes(-239), vmware: c.encs.includes(0x574d5664) }; if (st.holdEncsMs > 0) { const ms = st.holdEncsMs; st.holdEncsMs = 0; setTimeout(() => seen.encs.push(rec), ms); } else seen.encs.push(rec); }
         if (t === 5) seen.pointers.push({ mask: b[1], x: b.readUInt16BE(2), y: b.readUInt16BE(4), at: Date.now() });
         if (t === 3) { if (!b[1] || !c.full) { c.full = true; full(c); } else if (!c.timer) c.timer = setTimeout(() => { c.timer = null; if (!sock.destroyed) tick(c); }, st.delayMs); }
         c.buf = b.subarray(need);
@@ -430,22 +432,42 @@ console.log('⑫ – ⑭ the pointer at the picture\'s scale (DPR 2) + the HDR c
   await cursorIs(p, 36);
   const c12b = await p.ev(CURSOR);
   ok(gateOf(c12b) && c12b.w === 36 && c12b.hot === '9 5' && Math.abs(c12b.scale - 0.375) < 0.005, `⑫ a smaller window (scale ${c12b && c12b.scale}) redraws the same pointer at ${c12b && c12b.w} px — no new image from the machine`, c12b && { ...c12b, url: undefined });
-  // ⑬ a 256 px pointer: the machine paints it
+  // ⑬ a 256 px pointer: the machine paints it. r11896: a SetEncodings is a fact of the MACHINE's side — the stand-in records it when
+  // its bytes have crossed the hub's bridge, which can be after the page's own fact (its title, its «已连接») — so each read WAITS for
+  // it under the named bound ENC_ARRIVE_MS (polled at 20 ms), and is red in its own words at the bound
+  const ENC_ARRIVE_MS = 5000;
+  const encsArrived = async (pred, from, ms = ENC_ARRIVE_MS) => { const t0 = Date.now(); for (;;) { const hit = vnc.seen.encs.slice(from).find(pred); if (hit) return hit; if (Date.now() - t0 >= ms) return null; await sleep(20); } };
   const before13 = vnc.seen.encs.length;
   vnc.st.cursor = { side: 256, hx: 8, hy: 8 };
   const again = await p.until(`(() => { const c = document.querySelector('${WIN} .desktop-strip-status'); return /由机器画进画面/.test(c.title); })()`, 8000);
-  await sleep(600);
-  const resent = vnc.seen.encs.slice(before13);
+  const arrived13 = await encsArrived((e) => e.session === sess, before13);   // r11896: the first resend has reached the machine
   const c13 = await p.ev(CURSOR);
   const title13 = await p.ev(`document.querySelector('${WIN} .desktop-strip-status').title`);
-  ok(gateOf(again) && resent.length >= 1 && gateOf(resent.every((e) => e.session === sess && !e.cursor && !e.vmware)) && vnc.seen.sessions === sess && gateOf(c13) && c13.w === 3 && verdictOf(/指针：由机器画进画面 —— 它的 256 px 指针太大，这里画不了/.test(title13)),
-    '⑬ a 256 px pointer ⇒ SetEncodings again on the same session, without the pointer pseudo-encodings (the machine paints it; the ladder\'s later rungs keep them out), a 3 px dot here, the stats row says so', { again, resent, sessions: vnc.seen.sessions, sess, c13: c13 && { w: c13.w, css: c13.css } });
+  // the list is read HERE, at the assert, after the two page reads (主开发 r11896): a later resend that carried the pointer is still
+  // seen — «every resent one leaves the pointer out» covers what had reached the machine by then
+  const resent = vnc.seen.encs.slice(before13);
+  ok(gateOf(again) && gateOf(arrived13) && resent.length >= 1 && gateOf(resent.every((e) => e.session === sess && !e.cursor && !e.vmware)) && vnc.seen.sessions === sess && gateOf(c13) && c13.w === 3 && verdictOf(/指针：由机器画进画面 —— 它的 256 px 指针太大，这里画不了/.test(title13)),
+    '⑬ a 256 px pointer ⇒ SetEncodings again on the same session, without the pointer pseudo-encodings (the machine paints it; the ladder\'s later rungs keep them out), a 3 px dot here, the stats row says so', { again, arrived: arrived13 ? 'yes' : `no SetEncodings of this session reached the machine within ${ENC_ARRIVE_MS / 1000} s of the page's title`, resent, sessions: vnc.seen.sessions, sess, c13: c13 && { w: c13.w, css: c13.css } });
   const enc0 = vnc.seen.encs.length;
   vnc.drop();
   const asked13 = await signIn(p);
   const up13 = await connected(p);
-  const first = vnc.seen.encs.slice(enc0)[0];
-  ok(gateOf(asked13) && gateOf(up13) && vnc.seen.sessions === sess + 1 && gateOf(first) && !first.cursor && !first.vmware, '⑬ the reconnect\'s first SetEncodings leaves the pointer pseudo-encodings out too (the choice lasts the window)', { up13, first, sessions: vnc.seen.sessions });
+  const first = await encsArrived((e) => e.session === sess + 1, enc0);   // r11896: waited on the machine's side, never read at the page's «已连接»
+  ok(gateOf(asked13) && gateOf(up13) && vnc.seen.sessions === sess + 1 && gateOf(first) && !first.cursor && !first.vmware, '⑬ the reconnect\'s first SetEncodings leaves the pointer pseudo-encodings out too (the choice lasts the window)', { up13, first: first || `no SetEncodings of the reconnect reached the machine within ${ENC_ARRIVE_MS / 1000} s of 已连接`, sessions: vnc.seen.sessions });
+  // ⑬ RED CONTROL (r11896): the stand-in holds the reconnect's first SetEncodings back 2.5 s (its one-shot seam). Read at once at the
+  // page's «已连接» (as the leg read it before) it is NOT there, nor after the first half's old 600 ms nap; the wait on the machine's
+  // side sees it arrive, and it still leaves the pointer out
+  const encR = vnc.seen.encs.length, sessR = vnc.seen.sessions;
+  vnc.st.holdEncsMs = 2500;
+  vnc.drop();
+  const askedR = await signIn(p);
+  const upR = await connected(p);
+  const ofR = (e) => e.session === sessR + 1;
+  const atOnce = vnc.seen.encs.slice(encR).find(ofR) || null;
+  await sleep(600);
+  const atNap = vnc.seen.encs.slice(encR).find(ofR) || null;
+  const waitedR = await encsArrived(ofR, encR);
+  ok(gateOf(askedR) && gateOf(upR) && !atOnce && !atNap && gateOf(waitedR) && !waitedR.cursor && !waitedR.vmware, '⑬ RED CONTROL: the stand-in holds the reconnect\'s first SetEncodings back 2.5 s — read at once at «已连接» (as before) it is not there, nor after a 600 ms nap; the wait on the machine\'s side sees it arrive, the pointer still left out', { upR, atOnce, atNap, waitedR });
   // ⑭ the HDR chip
   await sizeWin(p, 1000);
   const hdr = async () => p.ev(`(() => { const h = document.querySelector('${WIN} .desktop-strip-hdr'); return h ? { shown: !h.hidden && h.getBoundingClientRect().width > 0, text: h.textContent, title: h.title } : null; })()`);
