@@ -7,7 +7,7 @@
 //      it name-less, as the CLI recorded it): the card's head says the account, the conversation's name is a link,
 //      the block the assistant was told sits folded — the card's visible words never show the raw id
 //   ② a real mouse click on that name opens THE conversation's window — pressed once nothing covers it (a wait on that fact,
-//      COVER_CLEAR_MS; a wait that waited names the cover; a RED CONTROL plants one — r11899) (the id resolved from the panel's own list —
+//      COVER_CLEAR_MS; a wait that waited names the cover; a RED CONTROL plants one, held by the leg's own hand — r11899 / r11924) (the id resolved from the panel's own list —
 //      a rebuilt card carries no account id)
 //   ③ a LIVE card — the message the normalizer emits for a wake (`peerChannel`, the ladder's ref) fed through the
 //      view's own op path: "<name>: 1 message from Ada — …" with the name as the link; a real click opens it
@@ -127,23 +127,26 @@ console.log('② a real click on the name opens the conversation');
 // own miss (realClick.lastMiss: what was under the pointer) is the leg's detail — a miss is never silent again (the hosted red had none)
 const NAME = '.chat-view .chat-vs-notice .chat-vs-notice-conv', COVER_CLEAR_MS = 5000;
 const coverLook = (sel) => evaljs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return { clear: false, over: 'no such element' }; e.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = e.getBoundingClientRect(); if (!r.width || !r.height) return { clear: false, over: 'nothing yet — the name is not laid out (a zero box)' }; const h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); const d = (n) => (n ? n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (n.classList && n.classList.length ? '.' + [...n.classList].join('.') : '') : 'nothing'); return { clear: !!h && (h === e || e.contains(h)), over: d(h) }; })()`);
-const coverClear = async (sel, ms = COVER_CLEAR_MS) => {
+const coverClear = async (sel, ms = COVER_CLEAR_MS, { afterFirst = null } = {}) => {   // afterFirst (r11924): the leg's own step after the first look
   const t0 = Date.now(), first = await coverLook(sel);
   if (first && first.clear) return { clear: true, waited: 0 };
+  if (afterFirst) await afterFirst(first);
   let last = first;
   while (Date.now() - t0 < ms) { await sleep(50); last = await coverLook(sel); if (last && last.clear) return { clear: true, waited: Date.now() - t0, over: first && first.over }; }
   return { clear: false, waited: Date.now() - t0, over: first && first.over, still: last && last.over };
 };
 const coverWords = (c) => (c.clear && !c.waited ? '' : c.clear ? ` — it WAITED ${c.waited} ms: at its first look ${c.over} stood over the name` : ` — NOT CLEAR in ${COVER_CLEAR_MS / 1000} s: at its first look ${c.over} stood over the name, at the bound ${c.still}`);
-const plantCover = () => evaljs(`(() => { const e = document.querySelector(${JSON.stringify(NAME)}); e.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = e.getBoundingClientRect(); const d = document.createElement('div'); d.id = 'vs-planted-cover'; d.style.cssText = 'position:fixed;z-index:2147483647;background:transparent;left:' + (r.x - 4) + 'px;top:' + (r.y - 4) + 'px;width:' + (r.width + 8) + 'px;height:' + (r.height + 8) + 'px'; document.body.appendChild(d); setTimeout(() => d.remove(), 800); return true; })()`);
-// ② RED CONTROL (r11899): a cover planted over the name for 800 ms (a plain div, removed by its own timer). The press at once, as the leg
-// pressed before, MISSES — the door names the cover. Planted again, the wait sees it at its first look and waits it out
+const plantCover = () => evaljs(`(() => { const e = document.querySelector(${JSON.stringify(NAME)}); e.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = e.getBoundingClientRect(); const d = document.createElement('div'); d.id = 'vs-planted-cover'; d.style.cssText = 'position:fixed;z-index:2147483647;background:transparent;left:' + (r.x - 4) + 'px;top:' + (r.y - 4) + 'px;width:' + (r.width + 8) + 'px;height:' + (r.height + 8) + 'px'; document.body.appendChild(d); return true; })()`);   // r11924: no timer — the leg removes it (removeCover)
+const removeCover = () => evaljs(`(() => { document.querySelectorAll('#vs-planted-cover').forEach((d) => d.remove()); return true; })()`);
+// ② RED CONTROL (r11899 / r11924): a cover planted over the name (a plain div) and HELD BY THE LEG'S OWN HAND — never a timer racing
+// the reads. The press at once, as the leg pressed before, MISSES while it stands — the door names the cover. Then the wait takes its
+// first look (the cover named), and only THEN the leg removes it: the wait has waited by construction, whatever the runner's pace
 await plantCover();
 const atOnce = await realClick(NAME), missAtOnce = realClick.lastMiss;
-await plantCover();
-const planted = await coverClear(NAME);
-ok(atOnce === false && /vs-planted-cover/.test(JSON.stringify(missAtOnce || {})) && planted.clear === true && planted.waited >= 300 && /vs-planted-cover/.test(String(planted.over || '')),
-  `② RED CONTROL: a cover planted over the name for 800 ms — the press at once (as before) misses and the door names it; the wait sees it and waits it out${coverWords(planted)}`, { atOnce, missAtOnce, planted });
+const planted = await coverClear(NAME, COVER_CLEAR_MS, { afterFirst: removeCover });
+await removeCover();   // never left standing over ②'s own press below, whatever the control read
+ok(atOnce === false && /vs-planted-cover/.test(JSON.stringify(missAtOnce || {})) && planted.clear === true && planted.waited > 0 && /vs-planted-cover/.test(String(planted.over || '')),
+  `② RED CONTROL: a cover planted over the name and held by the leg — the press at once (as before) misses and the door names it; the wait sees it at its first look, the leg removes it, the wait waits it out${coverWords(planted)}`, { atOnce, missAtOnce, planted });
 const cover2 = await coverClear(NAME);
 const pressed2 = cover2.clear ? await realClick(NAME) : false;
 ok(cover2.clear === true && verdictOf(pressed2), `the name is the topmost element under the pointer${coverWords(cover2)}`, { cover: cover2, miss: realClick.lastMiss });
