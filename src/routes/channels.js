@@ -257,8 +257,8 @@ router.post('/api/channels/api/proposals/:id/approve', async (req, res) => {
 router.post('/api/channels/api/proposals/:id/resubmit', async (req, res) => {
   try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const r = await rawApi().resubmit(String(req.params.id), { by: 'user', digest: String((req.body || {}).shown || '') }); res.status(r.ok ? 200 : (r.code === 'api_unread' || r.status === 503) ? 503 : r.code === 'not-found' ? 404 : r.code === 'api_budget' ? 429 : 409).json(r); } catch (e) { fail(res, e); }
 });
-router.post('/api/channels/api/proposals/:id/reject', (req, res) => {
-  try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const r = rawApi().reject(String(req.params.id), { reason: (req.body || {}).reason || null, by: 'user' }); res.status(r.ok ? 200 : (r.code === 'api_unread' || r.status === 503) ? 503 : r.code === 'not-found' ? 404 : 409).json(r); } catch (e) { fail(res, e); }
+router.post('/api/channels/api/proposals/:id/reject', async (req, res) => {   // S-channels (主开发 r12121): the Reject's landing awaited
+  try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const r = await rawApi().reject(String(req.params.id), { reason: (req.body || {}).reason || null, by: 'user' }); res.status(r.ok ? 200 : (r.code === 'api_unread' || r.status === 503) ? 503 : r.code === 'not-found' ? 404 : 409).json(r); } catch (e) { fail(res, e); }
 });
 // r5730 / r5731 (the owner's yes r5735 — lane bl-proposals): ONE PRESS FOR MANY — a card of many's bulk press and its deny are a
 // PERSON's (THE person verdict: no bearer anywhere, the instance's own page); what runs is what was shown (the orchestrator's judge)
@@ -273,8 +273,8 @@ router.post('/api/channels/api/cards/window', async (req, res) => {   // «Allow
 router.delete('/api/channels/api/:cred/windows', async (req, res) => {   // the hour's revoke (the API access dialog): a person's
   try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const who = personVerdict(req); if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code }); const b = req.body || {}; coverAnswer(res, await rawApi().closeWindow(String(req.params.cred), String(b.conv || ''), String(b.cls || ''), { by: 'user' })); } catch (e) { fail(res, e); }
 });
-router.post('/api/channels/api/cards/deny', (req, res) => {
-  try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const who = personVerdict(req); if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code }); coverAnswer(res, rawApi().denyMany(coverPressOf(req), { by: 'user', reason: (req.body || {}).reason || null })); } catch (e) { fail(res, e); }
+router.post('/api/channels/api/cards/deny', async (req, res) => {   // S-channels: the denial's one landing awaited
+  try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const who = personVerdict(req); if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code }); coverAnswer(res, await rawApi().denyMany(coverPressOf(req), { by: 'user', reason: (req.body || {}).reason || null })); } catch (e) { fail(res, e); }
 });
 // r5789 must 1 (lane bl-proposals; the design's line 3): A PICTURE PART AS A PICTURE AND NOTHING ELSE — the owner's own page only (no
 // bearer, THE person verdict), its kind sniffed from its bytes (PNG / JPEG / GIF / WebP — never SVG), bounded, nosniff + inline, kept by
@@ -301,8 +301,8 @@ router.get('/api/channels/api/proposals/:id/parts/:n', async (req, res) => {
     res.end(r.buf);
   } catch (e) { fail(res, e); }
 });
-router.delete('/api/channels/api/shapes/:id', (req, res) => {
-  try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const r = rawApi().revokeShape(String(req.params.id)); res.status(r.ok ? 200 : (r.code === 'api_unread' || r.status === 503) ? 503 : 404).json(r); } catch (e) { fail(res, e); }
+router.delete('/api/channels/api/shapes/:id', async (req, res) => {   // S-channels: the revoke's landing awaited
+  try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const r = await rawApi().revokeShape(String(req.params.id)); res.status(r.ok ? 200 : (r.code === 'api_unread' || r.status === 503) ? 503 : 404).json(r); } catch (e) { fail(res, e); }
 });
 router.post('/api/channels/oauth/start', async (req, res) => {
   try {
@@ -776,9 +776,15 @@ router.post('/api/channels/decision/label', (req, res) => {
     forHost(req);
     if (refuseAgentBearer(req, res, DECISION_IS_OWNERS)) return;
     const b = req.body || {};
-    const r = engine().labelJudged(String(b.key || ''), Number(b.lastAt) || 0, b.label);
-    if (!r.ok) return res.status((r.code === 'labels_unread' || r.status === 503) ? 503 : r.code === 'not-found' ? 404 : 400).json({ error: r.error, code: r.code, ...(r.notOnDisk ? { notOnDisk: true } : {}) });   // r3139 (a) for the labels: a held refusal is 503 on the wire
-    res.json(r);
+    // S-channels (B-574d family 4, 主开发 r12121): the label's answer comes once its example is on disk (or said not), never a wait on
+    // the hub's loop — `reply` is called ONCE inside the store writer's own settle, so at the hub's stop it is sent inside the exit's
+    // flush; a held index refuses with a rejected promise (store-blocked)
+    const reply = (r) => {
+      if (!r.ok) return res.status((r.code === 'labels_unread' || r.status === 503) ? 503 : r.code === 'not-found' ? 404 : 400).json({ error: r.error, code: r.code, ...(r.notOnDisk ? { notOnDisk: true } : {}) });   // r3139 (a) for the labels: a held refusal is 503 on the wire
+      res.json(r);
+    };
+    const p = engine().labelJudged(String(b.key || ''), Number(b.lastAt) || 0, b.label, { reply });
+    if (p && typeof p.catch === 'function') p.catch((e) => fail(res, e));
   } catch (e) { fail(res, e); }
 });
 /** lane attention-policy: the judge's readout for the 「需关注 · 怎么判断」 block — `{on, today: {day, judged, hits}, threshold,

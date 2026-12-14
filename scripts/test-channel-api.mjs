@@ -423,12 +423,12 @@ const B = { kind: 'agent', id: 'conv-B', name: 'Agent B', groups: [] };
   r = await api.call(A, { cred: 'lark-1', method: 'DELETE', path: '/open-apis/docx/v1/documents/doxBBBB2222' });
   ok(r.code === 'api_pending' && r.proposal.sensitive === 'delete' && r.proposal.offersAlways === false, 'DELETE is always a proposal, never "always allow"', r.proposal);
   const sh = api.ownerView().creds[0].shapes;
-  ok(sh.length === 1 && gateOf(api.revokeShape(sh[0].id).ok) && api.ownerView().creds[0].shapes.length === 0, 'the always-allowed shape is listed in the owner view and revocable');
+  ok(sh.length === 1 && gateOf((await api.revokeShape(sh[0].id)).ok) && api.ownerView().creds[0].shapes.length === 0, 'the always-allowed shape is listed in the owner view and revocable');
   // B-c507 (主开发 r7611): ONE BOUND ON BOTH ROADS, 400 — the reason box stops there and the agent's receipt reads it WHOLE. A reason
   // of 400 characters with new lines (the person's Shift+Enter) is stored as typed and every character is in the receipt the agent
   // reads (receiptText — what channel-api-cards.js delivers). RED: the old receipt cut (300) on a copy of src/channel-api-card.js
   const R400 = (() => { let s = ''; for (let n = 1; s.length < 400; n++) s += (s ? '\n' : '') + `line ${n}: the numbers are not final yet, wait for the review`; return s.slice(0, 399) + '.'; })();
-  r = api.reject(r.proposal.id, { reason: R400 });
+  r = await api.reject(r.proposal.id, { reason: R400 });
   const rjp = api.proposalFor(A, r.proposal.id).proposal;
   ok(gateOf(r.ok) && R400.length === 400 && R400.includes('\n') && rjp.reason === R400 && CARD.REASON_READ_MAX === 400 && CARD.receiptText(rjp).includes(`"${R400}"`), 'Reject carries a reason the agent reads: 400 characters with their new lines, stored as typed, WHOLE in the agent\'s receipt (B-c507)', { len: R400.length, stored: rjp.reason === R400, max: CARD.REASON_READ_MAX, receipt: CARD.receiptText(rjp).length });
   const CARD300 = MUT.load('src/channel-api-card.js', mutate(textOf('src/channel-api-card.js'), 'const REASON_READ_MAX = 400;', 'const REASON_READ_MAX = 300;'), 'c507-old-cut');
@@ -538,7 +538,7 @@ console.log('⑤ verify r1: shapes vs a downgrade, the pending wall, the card di
 {
   const grantA = (api, cred, tier) => api.setTiers(cred, [{ principal: { kind: 'agent', id: 'conv-A' }, tier }]);
   // B-574d: a recording writer (its landing placed: `landed`) and the writes ON the hub's loop to the proposals' file
-  const recW = ({ landed = true } = {}) => { const calls = []; return { calls, landed, dirty(file, o) { calls.push({ kind: 'dirty', file, name: o.name, bytes: o.produce ? o.produce() : null }); }, flushSync(files) { calls.push({ kind: 'flush', files, at: seen.length }); return this.landed ? { written: files, left: [] } : { written: [], left: files.map((f) => ({ file: f, why: 'the write failed (EIO; 1 attempt)' })) }; }, durable() { return Promise.resolve(this.landed); }, pending: () => false, owed: () => null, forget() { } }; };
+  const recW = ({ landed = true } = {}) => { const calls = []; return { calls, landed, dirty(file, o) { calls.push({ kind: 'dirty', file, name: o.name, bytes: o.produce ? o.produce() : null }); }, flushSync(files) { calls.push({ kind: 'flush', files, at: seen.length }); return this.landed ? { written: files, left: [] } : { written: [], left: files.map((f) => ({ file: f, why: 'the write failed (EIO; 1 attempt)' })) }; }, durable(file, o = {}) { calls.push({ kind: 'durable', file, at: seen.length }); const ok = this.landed; if (o && typeof o.answer === 'function') o.answer(ok); return Promise.resolve(ok); }, pending: () => false, owed: () => null, forget() { } }; };   // S-channels: a press AWAITS its landing (durable), never a synchronous flush
   const loopWA = async (dir, fn) => { const f = path.join(dir, 'channels', 'api-proposals.json'), o = { writeFileSync: fs.writeFileSync, renameSync: fs.renameSync }, w = []; fs.writeFileSync = function (p0, ...a) { if (String(p0).startsWith(f)) w.push('write'); return o.writeFileSync.call(this, p0, ...a); }; fs.renameSync = function (a0, b0, ...a) { if (String(b0) === f) w.push('rename'); return o.renameSync.call(this, a0, b0, ...a); }; try { await fn(); } finally { Object.assign(fs, o); } return w.join(' '); };
   const SEND = { cred: 'lark-1', method: 'POST', path: '/open-apis/im/v1/messages?receive_id_type=chat_id', body: '{"receive_id":"oc_1"}' };
   const mountTok = () => ({ token: { access_token: 'ya29.OLD', expiry: '2020-01-01T00:00:00Z', refresh_token: '1//r' }, clientId: 'cid', clientSecret: 'cs' });
@@ -595,15 +595,15 @@ console.log('⑤ verify r1: shapes vs a downgrade, the pending wall, the card di
     // B-574d (lane nl-journals, 主开发 r4939): THE PROPOSALS THROUGH THE STORE WRITER — a recording writer stands in, its landing PLACED
     async handed(Mod) { const eng = fakeEngine(), dir = fs.mkdtempSync(path.join(tmpRoot, 'w-')), w = recW(); const api = Mod.create({ dataDir: dir, engine: eng, fetchFn, broadcast: () => {}, writer: w }); await grantA(api, 'lark-1', 'write-ask');
       const n0 = w.calls.length; let r; const loop = await loopWA(dir, async () => { r = await api.call(A, SEND); }); const mine = w.calls.slice(n0);
-      return r.code === 'api_pending' && loop === '' && mine.some((c) => c.kind === 'dirty' && c.name === 'api-proposals.write' && !!JSON.parse(c.bytes).proposals[r.proposal.id]) && !mine.some((c) => c.kind === 'flush'); },
+      return r.code === 'api_pending' && loop === '' && mine.some((c) => c.kind === 'dirty' && c.name === 'api-proposals.write' && !!JSON.parse(c.bytes).proposals[r.proposal.id]) && !mine.some((c) => c.kind === 'flush' || c.kind === 'durable'); },
     async rejectLands(Mod) { const eng = fakeEngine(), dir = fs.mkdtempSync(path.join(tmpRoot, 'w-')), w = recW(); const api = Mod.create({ dataDir: dir, engine: eng, fetchFn, broadcast: () => {}, writer: w }); await grantA(api, 'lark-1', 'write-ask');
-      const c1 = (await api.call(A, SEND)).proposal, n0 = w.calls.length, a = api.reject(c1.id), after = w.calls.slice(n0).map((c) => c.kind).join();
-      w.landed = false; const c2 = (await api.call(A, { ...SEND, body: '{"receive_id":"oc_2"}' })).proposal, b = api.reject(c2.id);
-      return a.ok === true && after === 'dirty,dirty,flush' && w.calls.filter((c) => c.kind === 'flush').slice(-1)[0].files.some((f) => /api\.ndjson$/.test(f)) && b.ok === false && b.code === 'not-durable' && b.status === 503 && b.notOnDisk === true && api.ownerView().proposals.find((p) => p.id === c2.id).status === 'rejected'; },
+      const c1 = (await api.call(A, SEND)).proposal, n0 = w.calls.length, a = await api.reject(c1.id), mine = w.calls.slice(n0), after = mine.map((c) => c.kind).join();
+      w.landed = false; const c2 = (await api.call(A, { ...SEND, body: '{"receive_id":"oc_2"}' })).proposal, b = await api.reject(c2.id);
+      return a.ok === true && after === 'dirty,dirty,durable,durable' && mine.some((c) => c.kind === 'durable' && /api\.ndjson$/.test(c.file)) && !w.calls.some((c) => c.kind === 'flush') && b.ok === false && b.code === 'not-durable' && b.status === 503 && b.notOnDisk === true && api.ownerView().proposals.find((p) => p.id === c2.id).status === 'rejected'; },
     async approveGuard(Mod) { const eng = fakeEngine(), dir = fs.mkdtempSync(path.join(tmpRoot, 'w-')), w = recW({ landed: false }); const api = Mod.create({ dataDir: dir, engine: eng, fetchFn, broadcast: () => {}, writer: w }); await grantA(api, 'lark-1', 'write-ask');
       const card = (await api.call(A, SEND)).proposal, n0 = seen.length, r = await api.approve(card.id, { digest: card.digest });
       const stays = r.ok === false && r.code === 'api_not_recorded' && r.status === 503 && seen.length === n0 && api.ownerView().proposals.find((p) => p.id === card.id).status === 'pending';
-      w.landed = true; const f0 = w.calls.length, n1 = seen.length, r2 = await api.approve(card.id, { digest: card.digest }), flushes = w.calls.slice(f0).filter((c) => c.kind === 'flush');
+      w.landed = true; const f0 = w.calls.length, n1 = seen.length, r2 = await api.approve(card.id, { digest: card.digest }), flushes = w.calls.slice(f0).filter((c) => c.kind === 'durable');   // S-channels: the mark's landing AWAITED (asked before the call)
       return stays && r2.ok === true && flushes.length >= 2 && flushes[0].at === n1 && seen.length > n1; },
     // r5041 (主开发, MUST 2): THE CARDS' SWEEP ends a card (expired by the clock; withdrawn when the agent's access is gone) on a timer or an
     // agent's broadcast — HANDED to the writer, NO synchronous flush (counted on the seam), under a writer whose landing never comes; a
@@ -615,7 +615,7 @@ console.log('⑤ verify r1: shapes vs a downgrade, the pending wall, the card di
       const n0 = w.calls.length; await c2.sync(); c2.stop(); const mine = w.calls.slice(n0), stOf = (api) => (api.ownerView().proposals.find((x) => x.id === card.id) || {}).status;
       const ended = stOf(api2), api3 = mkOrch(Mod, eng, dir), again = stOf(api3);
       const c3 = CARDS.create({ dataDir: dir, api: api3, now: late, timer: false, writer: LW(), log: quiet }); await c3.sync(); c3.stop();
-      return ended === 'rejected' && mine.some((c) => c.kind === 'dirty' && c.name === 'api-proposals.write') && !mine.some((c) => c.kind === 'flush') && again === 'pending' && stOf(api3) === 'rejected'; },
+      return ended === 'rejected' && mine.some((c) => c.kind === 'dirty' && c.name === 'api-proposals.write') && !mine.some((c) => c.kind === 'flush' || c.kind === 'durable') && again === 'pending' && stOf(api3) === 'rejected'; },
     // r5041 (a): the owner's tier change whose prune of the always-allowed shapes is NOT on disk says so, as a Reject and a revoke do
     async tiersSay(Mod) { const eng = fakeEngine(), dir = fs.mkdtempSync(path.join(tmpRoot, 'w-')), w = recW(); const api = Mod.create({ dataDir: dir, engine: eng, fetchFn, broadcast: () => {}, writer: w }); await grantA(api, 'lark-1', 'write-ask');
       const r1 = await api.call(A, SEND); await api.approve(r1.proposal.id, { always: true, digest: r1.proposal.digest });
@@ -633,10 +633,10 @@ console.log('⑤ verify r1: shapes vs a downgrade, the pending wall, the card di
     ['mountGrants', 'mounts.json HELD: the owner\'s grants on a mount credential answer store-blocked by name — never «no such credential» (the reader table)', ["const mh = String(cred || '').startsWith('mount:') ? mountsHeldOf() : null; return mh ? { ok: false, code: 'store-blocked', error: mh } : { ok: false, code: 'not-found', error: 'no such credential' };", "return { ok: false, code: 'not-found', error: 'no such credential' };"]],
     ['mountHeld', 'mounts.json HELD: a person\'s Approve of a pending proposal on a mount\'s client is refused by name, the card stays pending, and it runs after the lift (B-f276 family unit 2, MS1\'s second road)', ["if (String(cred || '').startsWith('mount:')) { const w = mountsHeldOf(); return w ? { error: w, code: 'storage_unread' } : null; }", "if (String(cred || '').startsWith('mount:')) return null;"]],
     ['echo', 'the bearer echoed by the vendor in a BINARY body never reaches the agent (M5)', ['...beltBody(scrubToken(b.body, token),', '...beltBody(b.body,']],
-    ['handed', 'B-574d an agent\'s proposal HANDS the proposals\' file to the store writer under its row (the new card in its bytes) — nothing written on the hub\'s loop, no synchronous flush (an agent\'s act)', ["try { SW().dirty(stateFile, { name: 'api-proposals.write', makeDir: true, produce: () => JSON.stringify(state) }); } catch (e) { log.warn('[channel-api] the state write was not handed to the store writer:', e && e.message); if (act) lastLeft = [stateFile, ...rings]; return false; }", "try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state)); fs.renameSync(stateFile + '.tmp', stateFile); } catch (e) { log.warn('[channel-api] state write failed:', e && e.message); return false; }"]],   // stale-pins: kept (the release's save — this red control's own text)
+    ['handed', 'B-574d an agent\'s proposal HANDS the proposals\' file to the store writer under its row (the new card in its bytes) — nothing written on the hub\'s loop, no synchronous flush (an agent\'s act)', ["try { SW().dirty(stateFile, { name: 'api-proposals.write', makeDir: true, produce: () => JSON.stringify(state) }); } catch (e) { log.warn('[channel-api] the state write was not handed to the store writer:', e && e.message); return false; }", "try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state)); fs.renameSync(stateFile + '.tmp', stateFile); } catch (e) { log.warn('[channel-api] state write failed:', e && e.message); return false; }"]],   // stale-pins: kept (the release's save — this red control's own text)
     ['rejectLands', 'B-574d a person\'s Reject is handed and LANDS by the writer\'s own synchronous flush before its answer; a landing that fails is refused BY NAME (not-durable, 503) — the rejection kept in memory, written again', ["    if (!landed) return { ...notOnDisk('The card was rejected'), ...owedLine };\n", '']],
-    ['approveGuard', 'B-574d an Approve\'s «running» mark LANDS before the call runs; when it cannot, NOTHING runs (no vendor call), the card stays pending, said by name (api_not_recorded, 503) — a restart could never offer it for a second call', ['    if (!save({ act: true, deadline })) {\n      p.status = \'pending\';', '    if (!save({ act: true, deadline }) && false) {\n      p.status = \'pending\';']],   // r5931: the press for many's one deadline rides it
-    ['sweepHands', 'B-574d (主开发 r5041) the cards\' SWEEP ending a card (expired, withdrawn — a timer\'s or an agent\'s) HANDS the ending to the writer: no synchronous flush, under a writer whose landing never comes; a restart before it landed reads the card pending and the next sweep ends it again (the release\'s rule)', ["    const landed = save({ act: by === 'user', lines: [p.cred] }); notifyOwner([p.id]);\n", "    const landed = save({ act: true, lines: [p.cred] }); notifyOwner([p.id]);\n"]],   // stale-pins: kept — the red copy's REPLACEMENT (a person's flush on the sweep's road), never an anchor
+    ['approveGuard', 'B-574d an Approve\'s «running» mark LANDS before the call runs; when it cannot, NOTHING runs (no vendor call), the card stays pending, said by name (api_not_recorded, 503) — a restart could never offer it for a second call', ['    if (!marked.landed) {\n      back();', '    if (!marked.landed && false) {\n      back();']],   // r5931: the press for many's one deadline rides it
+    ['sweepHands', 'B-574d (主开发 r5041) the cards\' SWEEP ending a card (expired, withdrawn — a timer\'s or an agent\'s) HANDS the ending to the writer: no synchronous flush, under a writer whose landing never comes; a restart before it landed reads the card pending and the next sweep ends it again (the release\'s rule)', ["    const { landed, left } = by === 'user' ? await land({ lines: [p.cred] }) : { landed: save(), left: [] }; notifyOwner([p.id]);", "    const { landed, left } = await land({ lines: [p.cred] }); notifyOwner([p.id]);"]],   // stale-pins: kept — the red copy's REPLACEMENT (a person's flush on the sweep's road), never an anchor
     ['tiersSay', 'B-574d (r5041 (a)) the owner\'s tier change whose prune of the always-allowed calls is not on disk is refused BY NAME (not-durable, 503), as a Reject and a revoke are — never a 200 over a prune that did not land', ["      if (!landed) return notOnDisk('The access was changed and its always-allowed calls ended');", "      if (false) return notOnDisk('The access was changed and its always-allowed calls ended');"]],
     ['withheld', 'a revoke while the vendor stalls: the answer withheld, the audit says `withheld` with the vendor\'s status (M6)', ["verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused', code: r.ok ? null : r.code, status", "verdict: r.ok ? 'ok' : 'refused', code: r.ok ? null : r.code, status"]],
   ];
@@ -1202,7 +1202,7 @@ console.log('⑧ the API log (lane channel-api-log-blank): one line at each run 
   ok(r.code === 'api_header_refused' && of('refused', 'api_header_refused').length === 1, 'a call the fence refused is ONE refused line (its code)');
   r = await api.call(A, { cred: 'lark-1', method: 'POST', path: '/open-apis/docx/v1/documents', body: '{"t":1}' });
   const pr = r.proposal;
-  api.reject(pr.id, { reason: 'no' });
+  await api.reject(pr.id, { reason: 'no' });
   const rj = of('rejected');
   ok(rj.length === 1 && rj[0].proposal === pr.id && rj[0].method === 'POST' && rj[0].path === '/open-apis/docx/v1/documents' && rj[0].by === 'user' && ring().filter((l) => l.proposal === pr.id).map((l) => l.verdict).join() === 'proposed,rejected', 'a proposal you rejected: ONE proposed line, then ONE rejected line naming it — what was asked, by you', ring().filter((l) => l.proposal === pr.id));
   r = await api.call(A, { cred: 'lark-1', method: 'POST', path: '/open-apis/docx/v1/documents', body: '{"t":2}' });
@@ -1652,7 +1652,20 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
     w.heldOpts = (f) => held.get(f) || null;   // G7: the ring's own ask (its rotateAt, its rotateTo)
     w.release = (f) => { const o = held.get(f); held.delete(f); if (o) put(f, o, true); wake(f); };
     w.landNoAnswer = (f) => { const o = held.get(f); held.delete(f); if (o) put(f, o, false); return o; };
-    w.durable = (f) => (w.fail ? Promise.resolve(false) : held.has(f) ? new Promise((r) => { const a = waiters.get(f) || []; a.push(r); waiters.set(f, a); }) : Promise.resolve(true));
+    // S-channels (主开发 r12121): A PERSON's PRESS asks its files' landing on the writer's REPLY ROAD (`answer`) — answered as the
+    // synchronous flush it replaced was: each file on disk unless the storage does not answer (landed false) or leaves that file
+    // (leave), a held ring landed by it; one press's asks are ONE entry of `flushes` (they are asked in one turn). The call's own road
+    // (no answer: the journal's lineLanded) waits for the ring's release, as before.
+    let batch = null;
+    const pressAsk = (f, o) => {
+      if (!batch) { batch = []; w.flushes.push(batch); Promise.resolve().then(() => { batch = null; }); }
+      batch.push(f);
+      const ok = w.landed && !w.leave.has(f);
+      if (ok && held.has(f)) w.release(f);
+      o.answer(ok);
+      return Promise.resolve(ok);
+    };
+    w.durable = (f, o) => (o && typeof o.answer === 'function' ? pressAsk(f, o) : w.fail ? Promise.resolve(false) : held.has(f) ? new Promise((r) => { const a = waiters.get(f) || []; a.push(r); waiters.set(f, a); }) : Promise.resolve(true));
     w.flushSync = (files) => { w.flushes.push(files); const left = files.filter((f) => !w.landed || w.leave.has(f)); for (const f of files) if (!left.includes(f) && held.has(f)) w.release(f); return { written: files.filter((f) => !left.includes(f)), left: left.map((file) => ({ file, why: 'held' })) }; };
     w.pending = () => false; w.owed = () => null; w.forget = () => { };
     return w;
@@ -1737,9 +1750,9 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
   const decide = async (Mod) => {
     const { api, w, f } = await world10(Mod, 'write-ask');
     const card = (await api.call(A, WRITE10)).proposal;
-    const a = api.reject(card.id);
+    const a = await api.reject(card.id);
     const out = { a, onDisk: ring10(f).some((l) => l.verdict === 'rejected' && l.proposal === card.id), named: (w.flushes[w.flushes.length - 1] || []).includes(f) };
-    w.landed = false; const card2 = (await api.call(A, { ...WRITE10, body: '{"title":"w2"}' })).proposal; out.b = api.reject(card2.id); w.landed = true;
+    w.landed = false; const card2 = (await api.call(A, { ...WRITE10, body: '{"title":"w2"}' })).proposal; out.b = await api.reject(card2.id); w.landed = true;
     return out;
   };
   const dc = await decide(ORCH);
@@ -1845,8 +1858,8 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
     };
     const ol = await openLeft(ORCH);
     ok(ol.r.ok === true && ol.r.logOwed === 'api_log_owed' && /^the hour was opened — /.test(String(ol.r.logOwedWhy)) && ol.named && ol.kept && ol.landed, 'G1 / G9: an hour opened whose line the press\'s flush (it names the ring) left answers the owed word in its own sentence («the hour was opened»), the line kept and landed later', { r: ol.r.logOwedWhy, named: ol.named, kept: ol.kept });
-    const HOUR_SAVE = "    if (by === 'user' && !stalled) save({ act: true, lines: [cred] });";
-    const olRed = await openLeft(MUT.load('src/server/channel-api.js', mutate(OSRC10, HOUR_SAVE, "    if (by === 'user' && !stalled) save({ act: true });   // MUTANT: the hour's line not in the press's flush"), 'follow-hour-noline'));
+    const HOUR_SAVE = "    if (by === 'user' && !stalled) await land({ lines: [cred] });";
+    const olRed = await openLeft(MUT.load('src/server/channel-api.js', mutate(OSRC10, HOUR_SAVE, "    if (by === 'user' && !stalled) await land();   // MUTANT: the hour's line not in the press's flush"), 'follow-hour-noline'));
     ok(!olRed.named, 'RED CONTROL (an hour whose press does not name its ring, in a copy): its line rides no flush of the press', { named: olRed.named });
     // r11877 S1: ONE STALLED STORAGE, ONE BOUND, ON THE HOUR TOO — «Allow uploads for 1 hour» over a waiting upload card, on a storage
     // that does not answer (every flush leaves every file): the press's first flush meets the bound (the card's run mark is not on disk:
@@ -1865,7 +1878,7 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
     const hs = await hourStall(ORCH);
     ok(hs.r !== 'hung' && hs.flushes === 1 && hs.r.notOnDisk === true && hs.r.logOwed === 'api_log_owed' && /^the hour was opened — /.test(String(hs.r.logOwedWhy)) && !!hs.r.notRun,
       `r11877 S1: «Allow … for 1 hour» on a storage that does not answer costs ONE bound (${hs.flushes} synchronous flush): the hour's save is not run after a press that already said not on disk; its line, in no flush, is said owed («the hour was opened»)`, { flushes: hs.flushes, notOnDisk: hs.r.notOnDisk, owed: hs.r.logOwedWhy });
-    const hsRed = await hourStall(MUT.load('src/server/channel-api.js', mutate(OSRC10, HOUR_SAVE, "    if (by === 'user') save({ act: true, lines: [cred] });   // MUTANT: the release's second save"), 'follow2-hour-two-bounds'));
+    const hsRed = await hourStall(MUT.load('src/server/channel-api.js', mutate(OSRC10, HOUR_SAVE, "    if (by === 'user') await land({ lines: [cred] });   // MUTANT: the release's second save"), 'follow2-hour-two-bounds'));
     ok(hsRed.flushes === 2, 'RED CONTROL (the hour\'s save run whatever the press said, in a copy): the same stalled storage costs TWO bounds', { flushes: hsRed.flushes });
     // r11881: AFTER AN AWAIT, THE HOUR's VERDICT IS READ FROM ITS LINE IN THE JOURNAL — two upload cards under the press: the first card's
     // flushes LAND (its outcome's names the ring: the hour's line, handed before, lands with it), the storage then stops answering and the
@@ -1874,18 +1887,19 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
     const hourLanded = async (Mod) => {
       const h = await hourWorld(Mod);
       const c1 = (await h.api.call(A, UPLOAD)).proposal, c2 = (await h.api.call(A, { ...UPLOAD, body: '{"a":2}' })).proposal;
-      const flush0 = h.w.flushSync; let n = 0;
-      h.w.flushSync = (files, o) => { if (++n === 3) h.w.landed = false; return flush0(files, o); };   // the third flush (the second card's run mark) and on: left
+      // S-channels: a press's landing is asked on the reply road — one landing a turn's asks (the stand-in's batching)
+      const durable0 = h.w.durable; let n = 0, open = false;
+      h.w.durable = (f, o) => { if (o && typeof o.answer === 'function' && !open) { open = true; Promise.resolve().then(() => { open = false; }); if (++n === 3) h.w.landed = false; } return durable0(f, o); };   // the third landing (the second card's run mark) and on: left
       const r = await RACE(h.api.openWindow({ cls: 'upload', conv: 'conv-A', cred: 'lark-1', until: Date.now() + 40 * 60e3, items: [{ id: c1.id, shown: c1.digest }, { id: c2.id, shown: c2.digest }] }));
       const onDisk = ring10(h.f).some((l) => l.verdict === 'window');   // read BEFORE the release
-      h.w.flushSync = flush0; h.w.landed = true; h.w.release(h.f);
+      h.w.durable = durable0; h.w.landed = true; h.w.release(h.f);
       return { r, n, onDisk };
     };
     const hl = await hourLanded(ORCH);
     ok(hl.r !== 'hung' && hl.n === 3 && hl.onDisk && hl.r.notOnDisk === true && !hl.r.logOwed && hl.r.ran.length === 2 && hl.r.ran[0].ok === true,
       'r11881: an hour whose line an EARLIER card\'s flush landed, the last flush leaving the record — the answer says not on disk and does NOT say the hour\'s line owed (it is on disk: read from its journal, by its own id)', { n: hl.n, onDisk: hl.onDisk, notOnDisk: hl.r.notOnDisk, owed: hl.r.logOwedWhy });
-    const INFER = mutate(mutate(mutate(OSRC10, '  let lastLeft = [];\n', '  let lastLeft = []; let lastNamedX = [];   // MUTANT: the last flush\'s lists\n'), '    lastLeft = leftOf(r, files);\n', '    lastLeft = leftOf(r, files); lastNamedX = files;\n'),
-      "    const hourLeft = by === 'user' && lineHeld(hourRing, hourLid);", "    const hourLeft = by === 'user' && (linesLeft([cred]) || (stalled && !lastNamedX.includes(credDir(cred))));   // MUTANT: inferred from the last flush");
+    const INFER = mutate(mutate(OSRC10, HOUR_SAVE, "    const lastX = by === 'user' && !stalled ? await land({ lines: [cred] }) : null;   // MUTANT: the last flush's lists"),
+      "    const hourLeft = by === 'user' && lineHeld(hourRing, hourLid);", "    const hourLeft = by === 'user' && ((!!lastX && linesLeft(lastX.left, [cred])) || (stalled && !lastX));   // MUTANT: inferred from the last flush");
     const hlRed = await hourLanded(MUT.load('src/server/channel-api.js', INFER, 'follow2-hour-inferred'));
     ok(hlRed.onDisk && /^the hour was opened — /.test(String(hlRed.r.logOwedWhy)), 'RED CONTROL (the verdict inferred from the last flush\'s lists — the built S1, in a copy): the person is told the hour\'s line is not on disk while it is', { owed: hlRed.r.logOwedWhy, onDisk: hlRed.onDisk });
     // G3: THE HOUR's NOTICE COMES AFTER ITS LINE — a call under a live hour: while its line is held, no notice; landed, the notice
@@ -1937,21 +1951,21 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
     // lands in its one flush, or is said owed
     const HOLDW = "    const writable = hold.writable('an API proposal change');";
     const G4ON = mutate(OSRC10, HOLDW, "    const writable = !fileNotWritable() && hold.writable('an API proposal change');");
-    const G4SRC = mutate(G4ON, '  let lastLeft = [];', '  let lastLeft = []; let notWritable = false; const fileNotWritable = () => notWritable; api0.setNotWritable = (x) => { notWritable = x; };');
+    const G4SRC = mutate(G4ON, '  const stopping = () =>', '  let notWritable = false; const fileNotWritable = () => notWritable; api0.setNotWritable = (x) => { notWritable = x; };\n  const stopping = () =>');
     const g4 = async (src, tag) => {
       const Mod = MUT.load('src/server/channel-api.js', mutate(src, '  if (!dataDir) throw new Error(\'channel-api: dataDir is required\');', '  if (!dataDir) throw new Error(\'channel-api: dataDir is required\'); const api0 = {}; globalThis.__g4 = api0;'), tag);
       const { api, w, f } = await world10(Mod, 'write-ask');
       const set = globalThis.__g4.setNotWritable;
       const card = (await api.call(A, WRITE10)).proposal;
       set(true); w.leave.add(f);
-      const r = api.reject(card.id);
+      const r = await api.reject(card.id);
       const flushed = w.flushes.some((x) => x.includes(f));
       set(false); w.leave.delete(f); w.release(f);
       return { r, flushed };
     };
     const g4g = await g4(G4SRC, 'follow-g4');
     ok(g4g.r.ok === true && g4g.flushed && g4g.r.logOwed === 'api_log_owed' && /^the card was rejected — /.test(String(g4g.r.logOwedWhy)), 'G4: a Reject while the record may not be written (its hold) still flushes its ring, and a ring left is said in its own sentence — never the pace in silence', { owed: g4g.r.logOwed, flushed: g4g.flushed });
-    const g4r = await g4(mutate(G4SRC, '    if (!act || (!writable && !rings.length)) return true;', '    if (!act || !writable) return true;   // MUTANT: the release\'s early answer'), 'follow-g4-red');
+    const g4r = await g4(mutate(G4SRC, '    const files = writable ? [stateFile, ...rings] : rings;', '    const files = writable ? [stateFile, ...rings] : [];   // MUTANT: the release\'s early answer'), 'follow-g4-red');
     ok(!g4r.flushed && !g4r.r.logOwed, 'RED CONTROL (the save that answers at once while the record may not be written, in a copy): the press\'s line rides the pace with no word', { flushed: g4r.flushed, owed: g4r.r.logOwed });
     // G5: A LINE ITS OWNER ANSWERED FOR OUTLIVES THE PACE's LINES under the journal's bound — a storage that never answers, a kept line,
     // then 5 MB of the pace's: the kept one stays (the oldest), the pace's oldest go, counted; the person's log reads the count
@@ -2030,12 +2044,12 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
     const rejectRing = async (Mod) => {
       const { api, w, f } = await world10(Mod, 'write-ask');
       const card = (await api.call(A, WRITE10)).proposal;
-      w.leave.add(f); const r = api.reject(card.id); w.leave.delete(f); w.release(f);
+      w.leave.add(f); const r = await api.reject(card.id); w.leave.delete(f); w.release(f);
       return r;
     };
     const rjr = await rejectRing(ORCH);
     ok(rjr.ok === true && rjr.notOnDisk !== true && rjr.logOwed === 'api_log_owed' && /^the card was rejected — /.test(String(rjr.logOwedWhy)), 'G9: a Reject whose flush leaves only its LOG line says that (its own sentence) — never that the record is not on disk (it landed)', { ok: rjr.ok, owed: rjr.logOwedWhy });
-    const rjRed = await rejectRing(MUT.load('src/server/channel-api.js', mutate(OSRC10, '    return !writable || !lastLeft.includes(stateFile);', '    return !lastLeft.length;   // MUTANT: any file left read as the record'), 'follow-g9-record'));
+    const rjRed = await rejectRing(MUT.load('src/server/channel-api.js', mutate(OSRC10, '      const v = { landed: !writable || !left.includes(stateFile), left };', '      const v = { landed: !left.length, left };   // MUTANT: any file left read as the record'), 'follow-g9-record'));
     ok(rjRed.ok === false && rjRed.notOnDisk === true, 'RED CONTROL (a save that reads a ring left as the record left, in a copy): the Reject says data/channels/api-proposals.json is not on disk — the record that landed', { code: rjRed.code });
     // r11877 S2: THE WORDS NAME WHAT WAS LEFT — a Reject and a Resubmit whose flush left BOTH the record and the log line say both (the
     // record's «not on disk» and the line's own sentence), as an approval does
@@ -2044,7 +2058,7 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
     const rejectBoth = async (Mod) => {
       const { api, w, f } = await world10(Mod, 'write-ask');
       const card = (await api.call(A, WRITE10)).proposal;
-      w.landed = false; const r = api.reject(card.id); w.landed = true; w.release(f);
+      w.landed = false; const r = await api.reject(card.id); w.landed = true; w.release(f);
       return r;
     };
     const resubBoth = async (Mod) => {
@@ -2071,7 +2085,7 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
     };
     const rfl = await refusedLeft(ORCH);
     ok(rfl.ok === false && rfl.code === 'api_not_granted' && rfl.logOwed === 'api_log_owed' && /^nothing ran — /.test(String(rfl.logOwedWhy)), 'G1: an approval that runs nothing (the access gone) — its refused line rides the press\'s flush, and a ring left is SAID («nothing ran»)', { code: rfl.code, owed: rfl.logOwedWhy });
-    const rflRed = await refusedLeft(MUT.load('src/server/channel-api.js', mutate(OSRC10, "...(linesLeft([p.cred]) ? owedOf('nothing ran') : {}) }; };", '}; };   // MUTANT: the landing ignored'), 'follow-refused-silent'));
+    const rflRed = await refusedLeft(MUT.load('src/server/channel-api.js', mutate(OSRC10, "...(linesLeft(left, [p.cred]) ? owedOf('nothing ran') : {}) }; };", '}; };   // MUTANT: the landing ignored'), 'follow-refused-silent'));
     ok(rflRed.ok === false && !rflRed.logOwed, 'RED CONTROL (the release\'s refusal that ignores its landing, in a copy): the line left is said to nobody', { owed: rflRed.logOwed });
     // G2: THE AGENT WAITING on an approved card learns its outcome WITH the owed word while the run's line is not on disk
     const waitOwed = async (Mod) => {
@@ -2105,14 +2119,14 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
     const manyDeny = async (Mod) => {
       const { api, w, f } = await world10(Mod, 'write-ask');
       const c1 = (await api.call(A, WRITE10)).proposal, c2 = (await api.call(A, { ...WRITE10, body: '{"title":"w3"}' })).proposal;
-      const r = api.denyMany({ conv: 'conv-A', cred: 'lark-1', items: [{ id: c1.id, shown: c1.digest }, { id: c2.id, shown: c2.digest }] });
+      const r = await api.denyMany({ conv: 'conv-A', cred: 'lark-1', items: [{ id: c1.id, shown: c1.digest }, { id: c2.id, shown: c2.digest }] });
       const named = (w.flushes[w.flushes.length - 1] || []).includes(f), onDisk = ring10(f).filter((l) => l.verdict === 'rejected').length;   // read BEFORE the release
       w.release(f);
       return { r, named, onDisk };
     };
     const md = await manyDeny(ORCH);
     ok(md.r.ok === true && md.named && md.onDisk === 2, 'G10: «Deny these n» lands its lines in its one flush — the flush names the ring, both lines on disk when the answer comes', md);
-    const mdRed = await manyDeny(MUT.load('src/server/channel-api.js', mutate(OSRC10, 'lines: marked.map((id) => state.proposals[id] && state.proposals[id].cred).filter(Boolean)', 'lines: []'), 'follow-deny-noring'));
+    const mdRed = await manyDeny(MUT.load('src/server/channel-api.js', mutate(OSRC10, 'await land({ lines: creds })', 'await land({ lines: [] })'), 'follow-deny-noring'));
     ok(!mdRed.named && mdRed.onDisk === 0, 'RED CONTROL (a Deny whose flush names no ring, in a copy): answered while its lines are not on disk', mdRed);
     const resub = async (Mod) => {
       const { api, w, f } = await world10(Mod, 'write-ask');
@@ -2125,7 +2139,7 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
     };
     const rs = await resub(ORCH);
     ok(rs.r.ok === true && rs.named && rs.onDisk, 'G10: a Resubmit lands its line in its press\'s flush — the flush names the ring, the line on disk when the answer comes', { ok: rs.r.ok, code: rs.r.code, named: rs.named });
-    const rsRed = await resub(MUT.load('src/server/channel-api.js', mutate(OSRC10, '    const landed = save({ act: true, lines: [p.cred] }); notifyOwner([p.id, np.id]);', '    const landed = save({ act: true }); notifyOwner([p.id, np.id]);   // MUTANT: no ring'), 'follow-resubmit-noring'));
+    const rsRed = await resub(MUT.load('src/server/channel-api.js', mutate(OSRC10, '    const { landed, left } = await land({ lines: [p.cred] }); notifyOwner([p.id, np.id]);', '    const { landed, left } = await land(); notifyOwner([p.id, np.id]);   // MUTANT: no ring'), 'follow-resubmit-noring'));
     ok(!rsRed.named && !rsRed.onDisk, 'RED CONTROL (a Resubmit whose flush names no ring, in a copy): answered while its line is not on disk', { named: rsRed.named });
     // G10: a line that FAILS to land at once (the writer refuses: a folder gone, a disk full) — owed AT ONCE, the line kept, written at the retry
     const failNow = async (Mod) => {

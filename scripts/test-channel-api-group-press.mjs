@@ -75,7 +75,7 @@ console.log('② «Deny these n»');
   const ids = [];
   for (let i = 0; i < 3; i++) { const r = await Wd.api.call(A, { ...UPLOAD, body: bodyOf(i) }); ids.push(r.proposal.id); }
   const items = ids.slice(0, 2).map((id) => ({ id, shown: viewOf(Wd, id).digest }));
-  const r = Wd.api.denyMany({ conv: 'conv-A', cred: 'lark-1', items });
+  const r = await Wd.api.denyMany({ conv: 'conv-A', cred: 'lark-1', items });
   ok(!!(r.ok && r.denied.length === 2 && statusOf(Wd, ids[0]) === 'rejected' && statusOf(Wd, ids[1]) === 'rejected' && statusOf(Wd, ids[2]) === 'pending' && r.after.includes(ids[2]) && Wd.sent.length === 0),
     '② «Deny these n» denies the lines drawn, nothing else; nothing runs', { denied: r.denied, after: r.after });
 }
@@ -120,13 +120,15 @@ const pausedRun = async (Orch) => {
 }
 
 console.log('⑥ r5931 M2: one press, one bound');
-const countingWriter = ({ lands = true } = {}) => { const w = landingWriter(), flushes = []; return { ...w, flushes, flushDeadline: () => 4242, flushSync: (files, opts = {}) => { flushes.push(opts.deadline ?? null); return lands ? { written: files || [], left: [] } : { written: [], left: (files || []).map((file) => ({ file, why: 'the bound was spent' })) }; } }; };
-const denyRun = async (Orch) => { const w = countingWriter(), Wd = await world(Orch, { writer: w }); const ids = await filed(Wd, 25); w.flushes.length = 0; const r = Wd.api.denyMany(coverOf(Wd, ids)); return { Wd, ids, r, w }; };
-const stopRun = async (Orch) => { const w = countingWriter(), Wd = await world(Orch, { writer: w }); const ids = await filed(Wd, 5); w.flushes.length = 0; const ws = countingWriter({ lands: false }); Object.assign(w, { flushSync: ws.flushSync }); w.flushes = ws.flushes; const r = await Wd.api.approveMany(coverOf(Wd, ids)); return { Wd, ids, r, w }; };
+// S-channels (主开发 r12121): a press AWAITS its landing — `flushes` counts the landings of the RECORD a press asked (api-proposals.json's
+// durable(), one a press: its rings ride the same landing), each with the bound it was handed (null: its own fresh bound)
+const countingWriter = ({ lands = true } = {}) => { const w = landingWriter(), flushes = []; return { ...w, flushes, flushDeadline: () => 4242, flushSync: (files, opts = {}) => { flushes.push(opts.deadline ?? null); return lands ? { written: files || [], left: [] } : { written: [], left: (files || []).map((file) => ({ file, why: 'the bound was spent' })) }; }, durable: (file, o = {}) => { if (/api-proposals\.json$/.test(String(file))) flushes.push(o.timeoutMs ?? null); if (o.answer) o.answer(lands); return Promise.resolve(lands); } }; };
+const denyRun = async (Orch) => { const w = countingWriter(), Wd = await world(Orch, { writer: w }); const ids = await filed(Wd, 25); w.flushes.length = 0; const r = await Wd.api.denyMany(coverOf(Wd, ids)); return { Wd, ids, r, w }; };
+const stopRun = async (Orch) => { const w = countingWriter(), Wd = await world(Orch, { writer: w }); const ids = await filed(Wd, 5); w.flushes.length = 0; const ws = countingWriter({ lands: false }); Object.assign(w, { flushSync: ws.flushSync, durable: ws.durable }); w.flushes = ws.flushes; const r = await Wd.api.approveMany(coverOf(Wd, ids)); return { Wd, ids, r, w }; };
 {
   const d = await denyRun(ORCH);
   ok(!!(d.r.ok && d.r.denied.length === 25 && d.ids.every((id) => statusOf(d.Wd, id) === 'rejected') && d.w.flushes.length === 1),
-    '⑥ «Deny these 25» marks every line, then lands ONCE (one synchronous flush, one bound) — the release\'s single Reject held one bound too', { flushes: d.w.flushes.length });
+    '⑥ «Deny these 25» marks every line, then lands ONCE (one landing awaited, one bound) — the release\'s single Reject held one bound too', { flushes: d.w.flushes.length });
   const st = await stopRun(ORCH);
   ok(!!(st.r.ok && st.w.flushes.length === 1 && st.Wd.sent.length === 0 && st.r.notRun && st.r.notRun.n === 5 && st.r.notRun.codes.some((c) => c.code === 'api_not_recorded' && c.n === 1) && st.r.notRun.codes.some((c) => c.code === 'press_stopped' && c.n === 4) && st.ids.every((id) => statusOf(st.Wd, id) === 'pending')),
     '⑥ an approve whose first running mark does not land STOPS there: one flush, nothing sent, the rest still waiting and said (press_stopped)', { flushes: st.w.flushes.length, notRun: st.r.notRun });
@@ -135,7 +137,7 @@ const stopRun = async (Orch) => { const w = countingWriter(), Wd = await world(O
   ok(!!(r.ok && Wd.sent.length === 3 && w.flushes.length === 6 && w.flushes.every((x) => x === null)), '⑥ r5982: every flush has its OWN fresh bound (no deadline handed across the vendor\'s waits): 3 lines, 6 flushes', w.flushes);
   // r5982's MUST, on a MOVING clock: a vendor stand-in slower than the bound, storage healthy — every line runs, nothing stopped, nothing
   // said about storage; its red is the single instant taken at the press (the cure of r5931 as it was)
-  const clockWriter = () => { const w0 = landingWriter(), c = { t: 0, bound: 100, flushes: 0 }; return { ...w0, c, flushDeadline: () => c.t + c.bound, flushSync: (files, opts = {}) => { c.flushes++; const dl = opts.deadline != null ? opts.deadline : c.t + c.bound; return c.t >= dl ? { written: [], left: (files || []).map((file) => ({ file, why: 'the bound was spent' })) } : { written: files || [], left: [] }; } }; };
+  const clockWriter = () => { const w0 = landingWriter(), c = { t: 0, bound: 100, flushes: 0 }; return { ...w0, c, flushDeadline: (b) => c.t + (b === undefined ? c.bound : b), flushSync: (files, opts = {}) => { c.flushes++; const dl = opts.deadline != null ? opts.deadline : c.t + c.bound; return c.t >= dl ? { written: [], left: (files || []).map((file) => ({ file, why: 'the bound was spent' })) } : { written: files || [], left: [] }; }, durable: (file, o = {}) => { c.flushes++; if (o.answer) o.answer(true); return Promise.resolve(true); } }; };   // S-channels: healthy storage answers every landing asked within its bound (a deadline already spent is never asked: the press says it left)
   const slowRun = async (Orch) => { const cw = clockWriter(), Wd = await world(Orch, { writer: cw, onFetch: () => { cw.c.t += 250; } }); const ids = await filed(Wd, 5); const r = await Wd.api.approveMany(coverOf(Wd, ids)); return { Wd, ids, r }; };
   { const s = await slowRun(ORCH);
     ok(!!(s.r.ok && s.Wd.sent.length === 5 && !s.r.notRun && !s.r.notOnDisk && s.ids.every((id) => statusOf(s.Wd, id) === 'ran')), '⑥ r5982: a vendor SLOWER than the bound (250 ms a call on a 100 ms bound, the clock moving), storage healthy: all 5 lines run — nothing stopped, nothing said about storage', { notRun: s.r.notRun || null, notOnDisk: !!s.r.notOnDisk });
@@ -147,7 +149,7 @@ const stopRun = async (Orch) => { const w = countingWriter(), Wd = await world(O
   const PerLine = M6.load('src/server/channel-api.js', anchored(SRC, "    const denied = j.run.map((id) => { const m = markRejected(id, { reason, by }); return { id, ok: !!m.ok, ...(m.ok ? {} : { code: m.code }) }; });",
     "    const denied = j.run.map((id) => { const m = reject(id, { reason, by }); return { id, ok: !!m.ok, ...(m.ok ? {} : { code: m.code }) }; });", 'the deny landing each line'), 'per-line');
   const rd = await denyRun(PerLine);
-  ok(rd.w.flushes.length >= 25, `RED ⑥ a deny that lands each line: ${rd.w.flushes.length} synchronous flushes for one press`, rd.w.flushes.length);
+  ok(rd.w.flushes.length >= 25, `RED ⑥ a deny that lands each line: ${rd.w.flushes.length} landings for one press`, rd.w.flushes.length);
   const NoStop = M6.load('src/server/channel-api.js', anchored(SRC, "      if (r && (r.notOnDisk || r.logOwed || STOPPERS.has(r.code))) {", "      if (false) {", 'the stop cut'), 'no-stop');
   const rs = await stopRun(NoStop);
   ok(rs.w.flushes.length === 5, `RED ⑥ an approve that never stops: ${rs.w.flushes.length} flushes, each its own wait on a stalled storage`, rs.w.flushes.length);

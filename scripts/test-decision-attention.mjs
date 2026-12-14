@@ -183,7 +183,7 @@ ok(got.length === n && (tagOf(dB2, 'c0') || {}).code === 'judged' && (tagOf(dB2,
 console.log('⑤ the labels: a labeled example; "not" drops the tag at once; the next scan carries it');
 const lastAt0 = rowOf(dB2, 'c0').lastAt;
 B.events.length = 0;
-const lb = B.eng.labelJudged('im/c0', lastAt0, 'not');
+const lb = await B.eng.labelJudged('im/c0', lastAt0, 'not');   // S-channels: answered once the example is on disk
 const dL = B.eng.digest();
 const exFile = path.join(B.dataDir, 'decision-examples.json');
 const ex = JSON.parse(fs.readFileSync(exFile, 'utf8')).examples;
@@ -194,17 +194,17 @@ await idle(B.eng);
 const again = got.slice(n);
 ok(again.length === 3 && again.every((g) => String(g.body.input).includes('→ not') && !recordPart(g.body.input).includes('Invoice URGENT')) && factNamed(again).length === 0, 'the examples hash moved the memo keys: the 3 other untagged rows are judged again, each input carrying the example (→ not); the labeled row and the facts are not sent', again.map((g) => recordPart(g.body.input).slice(0, 60)));
 const lastAt2 = rowOf(dL, 'c2').lastAt;
-const ln = B.eng.labelJudged('im/c2', lastAt2, 'needs');
+const ln = await B.eng.labelJudged('im/c2', lastAt2, 'needs');
 const dN = B.eng.digest();
 ok(ln.ok && (tagOf(dN, 'c2') || {}).code === 'judged' && tagOf(dN, 'c2').source === 'you' && JSON.parse(fs.readFileSync(exFile, 'utf8')).examples[0].key === 'im/c2', '"needs" on a row the judge put at 0.22 tags it (source you) and is the NEWEST example');
-ok(B.eng.labelJudged('im/c2', lastAt2, 'maybe').code === 'bad-request' && B.eng.labelJudged('im/nope', 1, 'not').code === 'not-found', 'a label other than needs / not, and an unknown row, are refused by name');
+ok((await B.eng.labelJudged('im/c2', lastAt2, 'maybe')).code === 'bad-request' && (await B.eng.labelJudged('im/nope', 1, 'not')).code === 'not-found', 'a label other than needs / not, and an unknown row, are refused by name');
 await idle(B.eng);
 
 console.log('⑥ never judge this account');
 n = got.length;
 const nj = await B.eng.setJudge('im', 'never');
 const dV = B.eng.digest();
-B.eng.labelJudged('im/c5', rowOf(dV, 'c5').lastAt, 'not');   // the examples move — a judged account would be judged again
+await B.eng.labelJudged('im/c5', rowOf(dV, 'c5').lastAt, 'not');   // the examples move — a judged account would be judged again
 B.eng.digest();
 await idle(B.eng);
 ok(nj.ok && dV.adapters[0].judge === 'never' && (tagOf(dV, 'c4') === null) && tagOf(dV, 'c2') === null && got.length === n, '"never judge": the account\'s tags are gone (its label too) and NO call is made for its rows, even after the examples moved', { judge: dV.adapters[0].judge, c4: tagOf(dV, 'c4'), calls: got.length - n });
@@ -217,7 +217,7 @@ ok(B.eng.digest().adapters[0].judge === null && (tagOf(B.eng.digest(), 'c2') || 
 console.log('⑦ the attention switch off ⇒ nothing is judged');
 plug = { enabled: true, config: { attention: false } };
 n = got.length;
-B.eng.labelJudged('im/c4', rowOf(B.eng.digest(), 'c4').lastAt, 'needs');
+await B.eng.labelJudged('im/c4', rowOf(B.eng.digest(), 'c4').lastAt, 'needs');
 const dOff = B.eng.digest();
 await idle(B.eng);
 ok(dOff.judging === false && got.length === n && B.eng.attention.status().on === false, 'the feature off: judging false, 0 calls', { judging: dOff.judging, calls: got.length - n });
@@ -375,7 +375,7 @@ console.log('⑪ IMPLICIT LABELS (decision.implicitLabels): a reply ⇒ "needs",
     const c2 = Wd.get('c2');
     c2.recs.push({ vendorId: 'c2-me', at: clock - 1000, author: { id: 'me', name: 'Me', isSelf: true, isBot: false }, text: 'yes, noon works' });
     await E.eng.pass('im', { force: true });
-    E.eng.labelJudged('im/c4', rowOf(d, 'c4').lastAt, 'needs');
+    await E.eng.labelJudged('im/c4', rowOf(d, 'c4').lastAt, 'needs');
     clock += 25 * 3600e3;   // a day passes — "Invoice URGENT" (listed) was never opened nor answered
     E.eng.digest();
     await idle(E.eng);
@@ -512,32 +512,33 @@ console.log('⑬ B-dfa4 (verdict): the law through the engine\'s OWN roads — a
 
 
 // ── B-574d slice «channels-small-stores» (lane nl-journals, 主开发 r4939): THE LABELS THROUGH THE STORE WRITER — a person's label is handed
-// under its row and lands by the writer's OWN synchronous flush before its answer; a landing that fails is refused BY NAME (not-durable),
+// under its row and lands before its answer — S-channels (B-574d family 4, 主开发 r12121): AWAITED on the writer's reply road (durable(),
+// never a synchronous flush); a landing that fails is refused BY NAME (not-durable),
 // the label kept in memory and handed again; nothing written on the hub's loop. RED: the release's save (on the loop, no writer)
 console.log('⑩ B-574d the labels through the store writer');
 {
-  const recWriter = ({ landed = true } = {}) => { const calls = []; return { calls, dirty(file, o) { calls.push({ kind: 'dirty', file, name: o.name, mode: o.mode, bytes: o.produce ? o.produce() : null }); }, flushSync(files) { calls.push({ kind: 'flush', files }); return { written: landed ? files : [], left: landed ? [] : files.map((f) => ({ file: f, why: 'the write failed (EIO; 1 attempt)' })) }; }, durable: () => Promise.resolve(landed), pending: () => !landed, forget() { } }; };
-  const loopWrites = (dir, fn) => { const f = path.join(dir, 'decision-examples.json'), o = { writeFileSync: fs.writeFileSync, renameSync: fs.renameSync }, seen = [];
+  const recWriter = ({ landed = true } = {}) => { const calls = []; return { calls, dirty(file, o) { calls.push({ kind: 'dirty', file, name: o.name, mode: o.mode, bytes: o.produce ? o.produce() : null }); }, flushSync(files) { calls.push({ kind: 'flush', files }); return { written: landed ? files : [], left: landed ? [] : files.map((f) => ({ file: f, why: 'the write failed (EIO; 1 attempt)' })) }; }, durable(file, o = {}) { calls.push({ kind: 'durable', file, timeoutMs: o.timeoutMs }); if (o.answer) o.answer(landed); return Promise.resolve(landed); }, pending: () => !landed, forget() { } }; };
+  const loopWrites = async (dir, fn) => { const f = path.join(dir, 'decision-examples.json'), o = { writeFileSync: fs.writeFileSync, renameSync: fs.renameSync }, seen = [];
     fs.writeFileSync = function (p0, ...a) { if (String(p0).startsWith(f)) seen.push('write'); return o.writeFileSync.call(this, p0, ...a); };
     fs.renameSync = function (a0, b0, ...a) { if (String(b0) === f) seen.push('rename'); return o.renameSync.call(this, a0, b0, ...a); };
-    let value; try { value = fn(); } finally { Object.assign(fs, o); } return { value, loop: seen.join(' ') }; };
-  const labelOf = (mod, name, w) => { const d = path.join(ROOT, 'w-' + name); fs.mkdirSync(d, { recursive: true });
+    let value; try { value = await fn(); } finally { Object.assign(fs, o); } return { value, loop: seen.join(' ') }; };
+  const labelOf = async (mod, name, w) => { const d = path.join(ROOT, 'w-' + name); fs.mkdirSync(d, { recursive: true });
     const a = mod.create({ dataDir: d, decision: decisionEngine(d), now, log: quiet, writer: w });
-    const r = loopWrites(d, () => a.label('im/w1', 1000, 'needs', { title: 'a made-up row', lastText: 'a made-up line', lastAt: 1000 }));
+    const r = await loopWrites(d, () => a.label('im/w1', 1000, 'needs', { title: 'a made-up row', lastText: 'a made-up line', lastAt: 1000 }));
     return { ...r, calls: w.calls, d }; };
   const AT = require(path.join(REPO, 'src/server/channels-attention.js'));
-  const okW = recWriter(), g = labelOf(AT, 'landed', okW);
-  const dirty = g.calls.find((c) => c.kind === 'dirty'), flush = g.calls.find((c) => c.kind === 'flush');
-  ok(g.value.ok === true && g.loop === '' && !!dirty && dirty.name === 'decision-examples.write' && dirty.mode === 0o600 && JSON.parse(dirty.bytes).examples.some((x) => x.key === 'im/w1') && !!flush && flush.files.join() === dirty.file && g.calls.indexOf(dirty) < g.calls.indexOf(flush),
-    '⑩ a person\'s label is HANDED to the store writer under its row (0600, the new example in its bytes) and LANDS by the writer\'s own synchronous flush before the answer — nothing written on the hub\'s loop', { value: g.value, calls: g.calls.map((c) => c.kind + ':' + (c.name || (c.files || []).length)) });
-  const badW = recWriter({ landed: false }), b = labelOf(AT, 'refused', badW);
+  const okW = recWriter(), g = await labelOf(AT, 'landed', okW);
+  const dirty = g.calls.find((c) => c.kind === 'dirty'), land = g.calls.find((c) => c.kind === 'durable');
+  ok(g.value.ok === true && g.loop === '' && !!dirty && dirty.name === 'decision-examples.write' && dirty.mode === 0o600 && JSON.parse(dirty.bytes).examples.some((x) => x.key === 'im/w1') && !!land && land.file === dirty.file && g.calls.indexOf(dirty) < g.calls.indexOf(land) && !g.calls.some((c) => c.kind === 'flush'),
+    '⑩ a person\'s label is HANDED to the store writer under its row (0600, the new example in its bytes) and its landing AWAITED before the answer (the writer\'s reply road — never a synchronous flush, S-channels) — nothing written on the hub\'s loop', { value: g.value, calls: g.calls.map((c) => c.kind + ':' + (c.name || c.file || (c.files || []).length)) });
+  const badW = recWriter({ landed: false }), b = await labelOf(AT, 'refused', badW);
   ok(b.value.ok === false && b.value.code === 'not-durable' && b.value.status === 503 && b.value.notOnDisk === true && b.value.examples === 1 && b.loop === '' && badW.calls.some((c) => c.kind === 'dirty'),
     '⑩ a label whose landing FAILS is refused BY NAME (not-durable, 503 — the page words it) — the example kept in memory and handed, so the writer writes it again', b.value);
   const MUTW = mutantCopies('decision-attention-writer', REPO);
   const relSave = "  function save() {\n    if (!hold.writable('a label')) return;   // held: nothing written over it\n    const tmp = `${FILE}.${process.pid}.tmp`;\n    fs.writeFileSync(tmp, JSON.stringify({ v: 1, examples }), { mode: 0o600 });\n    fs.renameSync(tmp, FILE);\n  }\n";   // stale-pins: kept (the release's save — this red control's own text)
-  const curSave = attSrc.slice(attSrc.indexOf('  function save({ act = false } = {}) {'), attSrc.indexOf('\n  }\n', attSrc.indexOf('  function save({ act = false } = {}) {')) + 5);
+  const curSave = attSrc.slice(attSrc.indexOf('  function save() {'), attSrc.indexOf('\n  }\n', attSrc.indexOf('  function save() {')) + 5);
   const rel = MUTW.load('src/server/channels-attention.js', editAnchor(attSrc, curSave, relSave, 'src/server/channels-attention.js'), 'release-save');
-  const rw = recWriter(), r = labelOf(rel, 'release', rw);
+  const rw = recWriter(), r = await labelOf(rel, 'release', rw);
   ok(/write/.test(r.loop) && /rename/.test(r.loop) && !rw.calls.length, 'RED ⑩ the release\'s save: the label written and renamed ON the hub\'s loop, nothing handed to the writer', { loop: r.loop, calls: rw.calls.length });
 }
 

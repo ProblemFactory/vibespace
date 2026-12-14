@@ -156,7 +156,9 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
     let recs = records();
     const view = a.ownerView() || {}, credIds = new Set((view.creds || []).map((c) => c.id));
     const ends = C.sweepVerdicts(recs, { now: now(), live: liveness(a, credIds, !!view.mountsHeld) });
-    for (const v of ends) { try { a.reject(v.id, { by: v.by, reason: v.reason }); } catch (e) { log.warn(`[channel-api-cards] ${v.id} was not ${v.by}: ${(e && e.message) || e}`); } }
+    // S-channels (主开发 r12121): reject is async now — a sweep's ending (expired, withdrawn) awaits nothing, its mark and hand land in THIS
+    // turn as before (records() below reads them); a refusal comes back as a rejected promise, said as the throw was
+    for (const v of ends) { const said = (e) => log.warn(`[channel-api-cards] ${v.id} was not ${v.by}: ${(e && e.message) || e}`); try { const r = a.reject(v.id, { by: v.by, reason: v.reason }); if (r && typeof r.catch === 'function') r.catch(said); } catch (e) { said(e); } }
     if (ends.length) recs = records();
     let dirty = ends.length > 0;
     // 主开发 r5809's should — ONE FOR-YOU ITEM A CARD: the waiting calls of one conversation and account that make a card of MANY (two or

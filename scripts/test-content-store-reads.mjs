@@ -449,7 +449,7 @@ console.log('AP [channels/api-proposals.json] the pending API proposals, the dec
     onDisk: (doc) => Object.keys((doc && doc.proposals) || {}),
     listed: (a) => (a.ownerView().proposals || []).map((p) => p.id),
     held2: async (a, { d, ids, codeOf }) => {
-      const r = [await a.approve(ids[0], { digest: 'x' }), a.reject(ids[1]), await a.resubmit(ids[0], { digest: 'x' }), a.revokeShape('shape-madeup'), a.proposalFor(AGENT, ids[0])];
+      const r = [await a.approve(ids[0], { digest: 'x' }), await a.reject(ids[1]), await a.resubmit(ids[0], { digest: 'x' }), await a.revokeShape('shape-madeup'), a.proposalFor(AGENT, ids[0])];   // S-channels: a Reject and a revoke answer by a promise
       ok(r.every((x) => codeOf(x) === 'api_unread'), 'AP2 an Approve, a Reject, a Resubmit, a shape\'s revoke and the agent\'s `api wait` are refused by name (api_unread) — never «no such API proposal»', r.map(codeOf));
       const v = a.ownerView();
       ok(v.code === 'api_unread' && /cannot read /.test(v.held || ''), 'AP2 the owner\'s view says it (the API access dialog and the Outbox read it)', { code: v.code });
@@ -604,7 +604,7 @@ console.log('DX [decision-examples.json] every Needs / Not label the person taug
   const key = (n) => `lark-1:oc_madeup${n}`;
   await storeLegs({
     tag: 'DX', mk, code: 'labels_unread', torn: '{"v": 1, "examples": [{"key": "lark-1:oc_ma',
-    seed: async (d) => { const a = mk(d); a.label(key(1), 1000, 'needs', view(1)); a.label(key(2), 2000, 'not', view(2)); return { F: path.join(d, 'decision-examples.json'), ids: [key(1), key(2)] }; },
+    seed: async (d) => { const a = mk(d); await a.label(key(1), 1000, 'needs', view(1)); await a.label(key(2), 2000, 'not', view(2)); return { F: path.join(d, 'decision-examples.json'), ids: [key(1), key(2)] }; },
     next: (a, n) => a.label(key(n), 1000 * n, 'needs', view(n)),
     passed: (r) => !!r && r.ok === true,
     onDisk: (doc) => ((doc && doc.examples) || []).map((x) => x.key),
@@ -805,7 +805,7 @@ console.log('FB7–FB9 / DS7 / DX7 [the second half] the readers of a held list'
   {
     const AT = require(path.join(REPO, 'src/server/channels-attention.js'));
     const d = world('dx7');
-    const a1 = AT.create({ dataDir: d, log: { log() { }, warn() { }, error() { } } }); a1.label('lark-1:oc_x1', 1000, 'needs', { title: 'x', lastText: 'y', lastAt: 1000 });
+    const a1 = AT.create({ dataDir: d, log: { log() { }, warn() { }, error() { } } }); await a1.label('lark-1:oc_x1', 1000, 'needs', { title: 'x', lastText: 'y', lastAt: 1000 });   // S-channels: the label answers once on disk
     const F = path.join(d, 'decision-examples.json'), pr = placeReads(F, 1);
     let a2 = null;
     try { await quietly(() => { a2 = AT.create({ dataDir: d, log: { log() { }, warn() { }, error() { } } }); }); } finally { pr.restore(); }

@@ -99,15 +99,31 @@ function create({ dataDir, decision = null, serverSetting = () => undefined, now
   }
   // B-574d slice «channels-small-stores» (lane nl-journals, 主开发 r4939): THE STORE WRITER (src/store-writer.js — its thread does the temp,
   // the write, the SYNC and the rename). The implicit learning is a TICK's save: handed only (off the loop, the bytes made at the write).
-  // A PERSON's label (`act`) lands by the writer's OWN synchronous flush before its answer (one writer for the file, never a second
-  // road beside it): false when it is not on disk — the label is kept in memory and written again by the writer. Held: nothing written.
+  // B-574d family 4, slice S-channels (lane lg-providers, 主开发 r12116 / r12121): A PERSON's label AWAITS its landing, it never holds
+  // the loop for it (one writer for the file, never a second road beside it) — the writer's durable() REPLY ROAD (landLabel): `then`
+  // ONCE, inside the writer's own settle (at the hub's stop, inside the exit's flush), within the bound its synchronous flush had (R1:
+  // the writer's sync bound, a third of the stop grace). false when it is not on disk — the label is kept in memory and written again
+  // by the writer. Held: nothing written.
   const SW = () => writer || require('../store-writer.js').storeWriter();
-  function save({ act = false } = {}) {
-    if (!hold.writable('a label')) return true;   // held: nothing written over it (a label is refused by name before)
+  /** the file handed to the writer → true; false: nothing handed (held, or its first write's second name: nothing written over it) */
+  function save() {
+    if (!hold.writable('a label')) return false;   // held: nothing written over it (a label is refused by name before)
     SW().dirty(FILE, { name: 'decision-examples.write', mode: 0o600, produce: () => JSON.stringify({ v: 1, examples }) });
-    if (!act) return true;
-    const r = SW().flushSync([FILE]);
-    return !!r && !r.deferred && !(r.left || []).some((x) => x && x.file === FILE);   // a flush deferred to the exit's own is no landing
+    return true;
+  }
+  /** a PERSON's label on disk → `then(landed)` ONCE, inside the writer's own settle (a durable() that threw: not on disk). A save not
+   *  handed answers true at once, as the synchronous door did (nothing written over the file); a writer with no reply road: NOT landed
+   *  (r12122 (2): «landed» is never a default). */
+  function landLabel(then) {
+    let said = false;
+    const end = (ok) => { if (said) return; said = true; then(ok === true); };
+    if (!save()) { end(true); return; }
+    const W = SW();
+    if (typeof W.durable !== 'function') { end(false); return; }
+    let bound = null;
+    try { bound = typeof W.flushDeadline === 'function' ? W.flushDeadline() - W.flushDeadline(0) : null; } catch { bound = null; }
+    // the answer road first (inside the writer's settle); its promise too (a writer that answers only by its promise) — whichever first, once
+    try { const pr = W.durable(FILE, { ...(Number.isFinite(bound) && bound > 0 ? { timeoutMs: bound } : {}), answer: end }); if (pr && typeof pr.then === 'function') pr.then(end, () => end(false)); } catch { end(false); }
   }
   const setting = (k) => { try { return serverSetting(k); } catch { return undefined; } };
   // B-dfa4 (the owner's hub, every hold over a second for five hours: the plugin's settings rebuilt once PER INDEXED
@@ -243,22 +259,33 @@ function create({ dataDir, decision = null, serverSetting = () => undefined, now
     if (hit) notify([v.key]);
   }
 
-  /** "Needs" / "Not" on a judged row: a labeled example (the ONE write), the row re-drawn at once. */
-  function label(key, lastAt, verdict, view) {
-    if (hold.held()) return { ok: false, code: 'labels_unread', error: hold.words(), status: 503 };   // r3005: held — refused by name
-    if (!M.VERDICTS.includes(verdict)) return { ok: false, code: 'bad-request', error: 'label must be needs or not' };
-    if (!view) return { ok: false, code: 'not-found', error: 'no such conversation' };
+  /** "Needs" / "Not" on a judged row: a labeled example (the ONE write), the row re-drawn once it is on disk (or said not on disk).
+   *  → a promise of the answer; `reply(answer)` (the route's) is called ONCE with it — a refusal at once, a label inside the writer's
+   *  own settle (S-channels: at the hub's stop inside the exit's flush, where a promise's .then never runs). */
+  function label(key, lastAt, verdict, view, { reply = null } = {}) {
+    let out = null;
+    const p = new Promise((r) => { out = r; });
+    const say = (a) => { out(a); if (reply) { try { reply(a); } catch (e) { try { log.warn(`[attention] a label's answer could not be sent (${(e && e.message) || e})`); } catch { } } } return p; };
+    if (hold.held()) return say({ ok: false, code: 'labels_unread', error: hold.words(), status: 503 });   // r3005: held — refused by name
+    if (!M.VERDICTS.includes(verdict)) return say({ ok: false, code: 'bad-request', error: 'label must be needs or not' });
+    if (!view) return say({ ok: false, code: 'not-found', error: 'no such conversation' });
     const at = Number(lastAt) || Number(view.lastAt) || 0;
     let tail = [];
     try { tail = tailOf(view) || []; } catch { tail = []; }
     const v = verdicts.get(key);
     const ex = M.exampleOf({ ...M.attentionRecord(view, tail), key, lastAt: at }, verdict, v && v.lastAt === at ? v.clauses : [], now());
     examples = M.addExample(examples, ex);
-    const landed = save({ act: true });
-    notify([key]);
-    // B-574d: a label not on disk is said BY NAME (not-durable — the page words it): kept in memory, the writer writes it again
-    if (!landed) return { ok: false, code: 'not-durable', status: 503, notOnDisk: true, label: verdict, examples: examples.length, error: 'the label was made, but data/decision-examples.json is not on disk yet (the storage did not write it) — it is kept and written again' };
-    return { ok: true, label: verdict, examples: examples.length };
+    const n = examples.length;   // what THIS label made (a press meanwhile answers its own)
+    // S-channels: the row re-drawn and the answer AFTER the landing, in today's order (the notice, then the answer); between the hand
+    // and the landing another label, the tick's implicit pass or a second page's press may run — each hands the newest state, each
+    // answers by its own version (an older write landing never stands for it)
+    landLabel((landed) => {
+      try { notify([key]); } catch (e) { try { log.warn(`[attention] the labeled row was not re-drawn (${(e && e.message) || e})`); } catch { } }
+      // B-574d: a label not on disk is said BY NAME (not-durable — the page words it): kept in memory, the writer writes it again
+      if (!landed) say({ ok: false, code: 'not-durable', status: 503, notOnDisk: true, label: verdict, examples: n, error: 'the label was made, but data/decision-examples.json is not on disk yet (the storage did not write it) — it is kept and written again' });
+      else say({ ok: true, label: verdict, examples: n });
+    });
+    return p;
   }
 
   /** IMPLICIT LABELS (the switch, off by default): at most once an hour, every kept verdict asked `M.implicitLabel`

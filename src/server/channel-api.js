@@ -71,30 +71,57 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   // outcome after —, Reject, Resubmit, a shape's revoke) also LANDS by the writer's own synchronous flush before its answer: false when it
   // is not on disk (kept in memory, written again by the writer). The cards' sync reads this file: it takes the writer's owed bytes first.
   const SW = () => writer || require('../store-writer.js').storeWriter();
-  // B-574d family 2: `lines` = the credentials whose audit line this press wrote — their rings land in the SAME flush as the record
-  // (a person's decision and its line on disk together, or the answer says not on disk); `lastLeft` = the files that flush left
-  let lastLeft = [];
-  const leftOf = (r, files) => (!r || r.deferred ? files : (r.left || []).map((x) => x && x.file).filter(Boolean));   // a flush deferred to the exit's own is no landing
-  function save({ act = false, deadline = null, lines = [] } = {}) {
-    if (act) lastLeft = [];
-    const rings = [...new Set(lines.map((c) => credDir(c)))];
-    // the follow, G4 (主开发 r11562): A PRESS NEVER RIDES THE PACE IN SILENCE — where the record may not be written (its hold names a
-    // second file), the rings the press named still land in its ONE flush (the same door), or are said owed (linesLeft)
-    const writable = hold.writable('an API proposal change');
-    if (writable) { try { SW().dirty(stateFile, { name: 'api-proposals.write', makeDir: true, produce: () => JSON.stringify(state) }); } catch (e) { log.warn('[channel-api] the state write was not handed to the store writer:', e && e.message); if (act) lastLeft = [stateFile, ...rings]; return false; } }
-    if (!act || (!writable && !rings.length)) return true;
-    const files = writable ? [stateFile, ...rings] : rings;
-    const r = SW().flushSync(files, deadline != null ? { deadline } : {});   // r5931 M2: a press for many shares ONE deadline (store-writer r5156)
-    lastLeft = leftOf(r, files);
-    // G9: `true` = THE RECORD is on disk (or not this press's to write: its hold); a ring the flush left is said by its own word (linesLeft
-    // ⇒ the owed word), never as the record
-    return !writable || !lastLeft.includes(stateFile);
+  // B-574d family 4, slice S-channels (lane lg-providers, 主开发 r12116 / r12121): A PERSON's PRESS AWAITS ITS LANDING — it never holds the
+  // loop for it. save() HANDS the record (an agent's proposal, the hold's lift, the groups' signal, a sweep's ending: handed only); a
+  // person's press hands it through land(), which then asks the writer's durable() REPLY ROAD of every file the press names — the record
+  // and, B-574d family 2, the rings of `lines` (the credentials whose audit line this press wrote: a person's decision and its line on
+  // disk together, or the answer says which is not). `then({ landed, left })` ONCE, inside the writer's own settle (at the hub's stop,
+  // inside the exit's flush), once each file has answered: `left` = THIS press's files not on disk (never another press's list),
+  // `landed` = the record on disk (or not this press's to write: its hold names a second file — G4, r11562: the rings it named still
+  // land, or are said owed). THE BOUND (R1) is the one its synchronous flush had: the writer's sync bound (a third of the stop grace),
+  // or what is left of `deadline`. → a promise of the same.
+  function save() {
+    if (!hold.writable('an API proposal change')) return true;
+    try { SW().dirty(stateFile, { name: 'api-proposals.write', makeDir: true, produce: () => JSON.stringify(state) }); } catch (e) { log.warn('[channel-api] the state write was not handed to the store writer:', e && e.message); return false; }
+    return true;
   }
+  function land({ deadline = null, lines = [] } = {}, then = null) {
+    const rings = [...new Set(lines.map((c) => credDir(c)))];
+    const writable = hold.writable('an API proposal change');
+    let out = null, said = false;
+    const p = new Promise((r) => { out = r; });
+    const end = (left) => {
+      if (said) return; said = true;
+      const v = { landed: !writable || !left.includes(stateFile), left };
+      out(v);
+      if (then) { try { then(v); } catch (e) { try { log.warn(`[channel-api] a press's answer could not be sent (${(e && e.message) || e})`); } catch { } } }
+    };
+    if (writable) { try { SW().dirty(stateFile, { name: 'api-proposals.write', makeDir: true, produce: () => JSON.stringify(state) }); } catch (e) { log.warn('[channel-api] the state write was not handed to the store writer:', e && e.message); end([stateFile, ...rings]); return p; } }
+    const files = writable ? [stateFile, ...rings] : rings;
+    const W = SW();
+    if (!files.length) { end([]); return p; }   // nothing of this press's to land (its hold names a second file, no ring)
+    if (typeof W.durable !== 'function') { end(files.slice()); return p; }   // r12122 (2): «LANDED» IS NEVER A DEFAULT — a writer with no reply road asked nothing: NOT landed (an Approve runs nothing)
+    let bound = null;
+    try { bound = deadline != null ? deadline - W.flushDeadline(0) : W.flushDeadline() - W.flushDeadline(0); } catch { bound = null; }
+    if (deadline != null && Number.isFinite(bound) && bound <= 0) { end(files.slice()); return p; }   // a deadline already spent: nothing asked, every file left (the synchronous flush's own answer)
+    const left = [];
+    let n = files.length;
+    for (const f of files) {
+      let answered = false;
+      const one = (ok) => { if (answered) return; answered = true; if (ok !== true) left.push(f); if (--n === 0) end(left); };
+      // the answer road first (inside the writer's settle — at the stop, inside the exit's flush); its promise too (a writer that answers
+      // only by its promise: whichever comes first, once); a durable() that threw: not on disk
+      try { const pr = W.durable(f, { ...(Number.isFinite(bound) && bound > 0 ? { timeoutMs: bound } : {}), answer: one }); if (pr && typeof pr.then === 'function') pr.then(one, () => one(false)); } catch { one(false); }
+    }
+    return p;
+  }
+  /** the hub's stop has begun (the writer's exit): a step that must follow a landing is not begun any more */
+  const stopping = () => { try { const W = SW(); return typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null; } catch { return false; } };
   /** the answer's words when a line in the API log is not on disk yet — its journal keeps it for the writer. The follow, G9 (主开发
    *  r11562): EACH CASE ITS OWN TRUE SENTENCE (`what`: it ran, the access was changed, the hour was opened, …) — the code is one */
   const owedOf = (what) => Object.freeze({ logOwed: 'api_log_owed', logOwedWhy: `${what} — its line in the API log is not on disk yet (the storage did not write it in time); it is kept and the store writer writes it` });
   const LOG_OWED = owedOf('it ran');   // a write that reached the vendor (or may have), an approved card's run
-  const linesLeft = (creds) => creds.some((c) => lastLeft.includes(credDir(c)));
+  const linesLeft = (left, creds) => creds.some((c) => left.includes(credDir(c)));   // S-channels: by THIS press's own `left`
   // r5729 (lane hub-loop-stalls, the owner's incident — measured by the coordinator on real data): A PERSON's PRESS WRITES A RECORD WHOSE
   // SIZE DOES NOT GROW WITH THE BODIES WAITING. The release kept every frozen body (an upload: up to 1 MiB, base64) INSIDE this file, so
   // every save rewrote megabytes — a press's by the writer's synchronous flush (r5041), on storage that may be slow. A body is now the
@@ -574,7 +601,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       if (!r || !r.removed) { left++; continue; }
       n++; b += Number(e.bytes) || 0; delete state.kept[id];
     }
-    save({ act: true });
+    await land();   // S-channels: the person's sweep lands its record before it answers — awaited, never a hold of the loop (a miss said as before: nothing)
     return { conversations: o.conversations, files: n, bytes: b, ...(left ? { left } : {}) };
   }
 
@@ -915,7 +942,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       const heldNow = require('./groups-hold.js').held();
       const mark = { stamped: false };
       state.shapes = state.shapes.filter((s) => shapeStays(s, cred, heldNow, mark, KEEP));
-      const landed = state.shapes.length !== n || mark.stamped ? save({ act: by === 'user' }) : true;   // B-574d: the OWNER's tier change prunes the shapes — it lands before the answer (a pruned shape never comes back after a crash)
+      const landed = state.shapes.length !== n || mark.stamped ? (by === 'user' ? (await land()).landed : save()) : true;   // B-574d: the OWNER's tier change prunes the shapes — it lands before the answer (a pruned shape never comes back after a crash); S-channels: awaited
       notifyOwner([]);
       if (!landed) return notOnDisk('The access was changed and its always-allowed calls ended');   // r5041 (a): said as a Reject and a revoke say it (not-durable, 503)
     }
@@ -1019,13 +1046,13 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       if (digest !== (p.frozen && p.frozen.digest)) return { ok: false, code: 'api_frozen_mismatch', error: 'the card you approved is not the request on record — reopen API access… and decide the card again' };
     }
     const req = F.thaw(p.frozen, bodyKept);
-    const ctx = judgedCtx(p.principal);   // the recorded list: its own mark + the hold now (主开发 05:42Z (3))
-    const c = credentialOf(p.cred);
+    let ctx = judgedCtx(p.principal);   // the recorded list: its own mark + the hold now (主开发 05:42Z (3))
+    let c = credentialOf(p.cred);
     // a decided card that runs nothing is a refused call on its log line, like any other (lane channel-api-log-blank)
     const refused = (code) => audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req: req || p.frozen, verdict: 'refused', code, proposal: p.id, by }), { keep: true });
     // the follow, G1's second half (主开发 r11562; the lane's find (2)): a press that ran nothing lands its record AND its refused line
     // in its one flush; whatever was left is SAID — the record not on disk (notOnDisk), the line not on disk (its own owed words)
-    const refusedSaid = (code, error) => { const landed = save({ act: true, deadline, lines: [p.cred] }); notifyOwner([p.id]); return { ok: false, code, error, ...(landed ? {} : { notOnDisk: true }), ...(linesLeft([p.cred]) ? owedOf('nothing ran') : {}) }; };
+    const refusedSaid = async (code, error) => { const { landed, left } = await land({ deadline, lines: [p.cred] }); notifyOwner([p.id]); return { ok: false, code, error, ...(landed ? {} : { notOnDisk: true }), ...(linesLeft(left, [p.cred]) ? owedOf('nothing ran') : {}) }; };   // S-channels: awaited
     if (!req || !c) { p.status = 'failed'; p.reason = !req ? (p.frozen && p.frozen.bodyFile && !bodyKept ? 'the request\'s body is not on disk any more — nothing ran' : 'the frozen request no longer matches its digest — nothing ran') : 'the credential is gone'; refused('api_frozen_mismatch'); return refusedSaid('api_frozen_mismatch', p.reason); }
     // the follow-owed read: Task Groups HELD and the card's access comes through a group — its tier is UNKNOWN: refused BY NAME, the card
     // stays pending (never used up on «no longer holds API access», a false end)
@@ -1034,13 +1061,35 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const was = { decidedAt: p.decidedAt, decidedBy: p.decidedBy }, shapesBefore = state.shapes.length;
     p.status = 'running'; p.decidedAt = now(); p.decidedBy = by;
     if (always && p.offersAlways) state.shapes.push({ id: `shape-${crypto.randomBytes(5).toString('hex')}`, cred: p.cred, principal: `${ctx.kind}:${ctx.id}`, principalName: ctx.name || null, groups: ctx.groups, ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : ctx.inheritedGroups && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...markOf(p.principal), shape: F.shapeOf(req), at: now(), by });   // the shape keeps the list's own mark
-    // B-574d: THE RUN'S MARK IS ON DISK BEFORE THE CALL RUNS (the writer's synchronous flush) — else NOTHING runs: a restart would offer the
-    // same card again and a second Approve would call the vendor twice. The card goes back to pending, said by name (api_not_recorded)
-    if (!save({ act: true, deadline })) {
-      p.status = 'pending'; p.decidedAt = was.decidedAt; p.decidedBy = was.decidedBy; state.shapes.length = shapesBefore;
-      save(); notifyOwner([p.id]);
+    // B-574d: THE RUN'S MARK IS ON DISK BEFORE THE CALL RUNS — else NOTHING runs: a restart would offer the same card again and a second
+    // Approve would call the vendor twice. The card goes back to pending, said by name (api_not_recorded).
+    // S-channels (B-574d family 4, 主开发 r12116 / r12121 — THE APPROVE SENDS A PERSON'S WORDS TO A VENDOR: ONE PRESS, ONE SEND): the mark's
+    // landing is AWAITED, never a hold of the loop (the bound its synchronous flush had, R1). While it waits THE MARK ITSELF keeps the
+    // press once — a second Approve (a double press, a second page), a Reject, a press for many and the cards' sweep (a withdrawal, an
+    // expiry) all find the card running, not pending, and do nothing to it. On the yes every check this door made before its mark is
+    // asked AGAIN (meanwhile an agent's new card may prune it, its account's store may be blocked, its credential removed, Task Groups
+    // changed): a check that fails runs NOTHING and says what it says today, the card as that check leaves it. THE STOP while it waits:
+    // the call is never begun — the exit's flush lands the mark or leaves the old record, and the next boot reads the card as today
+    // after a stop between its mark and its call (running: drawn Running…, never run again, never swept).
+    const shapeAdded = state.shapes.length > shapesBefore ? state.shapes[state.shapes.length - 1] : null, markAt = p.decidedAt;
+    const dropShape = () => { if (shapeAdded) state.shapes = state.shapes.filter((x) => x !== shapeAdded); };   // by identity: other presses may move the list meanwhile
+    const back = () => { if (p.status === 'running' && p.decidedAt === markAt) { p.status = 'pending'; p.decidedAt = was.decidedAt; p.decidedBy = was.decidedBy; } dropShape(); save(); notifyOwner([p.id]); };
+    // r12122 (3): THE STOP while the mark waits — its answer comes INSIDE the exit's flush (the reply road, the writer's own settle): there
+    // the card goes back to PENDING and its added shape is dropped, handed to that same flush (its last pass writes what a write's own
+    // answer dirtied), so the next start reads it pending and one press sends once — no card says Running where nothing ran
+    const marked = await land({ deadline }, () => { if (stopping()) back(); });
+    if (stopping()) return { ok: false, code: 'stopping', error: 'VibeSpace is stopping — the Approve did not run; the card is pending again' };   // never sent (the process ends inside the exit's flush); a suite reads it
+    if (!marked.landed) {
+      back();
       return { ok: false, code: 'api_not_recorded', status: 503, notOnDisk: true, error: 'the Approve could not be recorded — the storage did not write it, so nothing ran; the card is still pending: approve it again once the storage answers' };
     }
+    if (hold.held()) { back(); return heldRefusal(); }   // r12122 (1): the hold asked again — it can rise while the hub serves (src/store-read-hold.js appeared(): the file found there after a «not there» start); held: nothing runs, the card back to pending
+    if (state.proposals[p.id] !== p) { dropShape(); save(); notifyOwner([]); return { ok: false, code: 'not-found', error: 'no such API proposal' }; }   // pruned meanwhile (an agent's new card drops the oldest decided ones)
+    { const pz = pausedOf(p.cred); if (pz) { back(); return { ok: false, code: 'store-blocked', error: pz.error }; } }   // B-f276: the card stays pending
+    ctx = judgedCtx(p.principal); c = credentialOf(p.cred);
+    if (!c) { dropShape(); p.status = 'failed'; p.reason = 'the credential is gone'; refused('api_frozen_mismatch'); return refusedSaid('api_frozen_mismatch', p.reason); }
+    if (tierNow(ctx, p.cred).tier === 'none' && heldTierUnknown(ctx, p.cred)) { back(); return unknownRefusal(p.principal); }   // the card stays pending
+    if (tierNow(ctx, p.cred).tier === 'none') { dropShape(); p.status = 'failed'; p.reason = 'the agent no longer holds API access to this credential — nothing ran'; refused('api_not_granted'); return refusedSaid('api_not_granted', p.reason); }
     const kept = {};
     const r = await run(ctx, p.cred, c, req, kept);
     p.status = r.ok ? 'ran' : 'failed';
@@ -1049,9 +1098,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (!r.ok && r.resubmit === true && kept.target) p.redirect = { status: r.status, ...kept.target };
     const lid = crypto.randomBytes(6).toString('hex');
     audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req, status: r.status || null, bytes: r.bytes || 0, ms: r.ms || 0, verdict: r.ok ? 'approved' : r.withheld ? 'withheld' : 'refused', code: r.ok ? null : r.code, proposal: p.id, by, redirect: r.ok ? null : r.to ? { to: r.to, why: r.why } : null }), { keep: true, id: lid });
-    const landed = save({ act: true, deadline, lines: [p.cred] }); notifyOwner([p.id]);
+    const { landed, left } = await land({ deadline, lines: [p.cred] }); notifyOwner([p.id]);   // S-channels: awaited (a second press meanwhile finds it ran)
     // G2 (主开发 r11562): the agent WAITING on this card learns its outcome with the owed word while its line is not on disk
-    const owedLine = linesLeft([p.cred]);
+    const owedLine = linesLeft(left, [p.cred]);
     if (owedLine) owedRuns.set(p.id, { f: credDir(p.cred), lid });
     // B-574d: the call RAN — its outcome kept in memory and written again when not on disk; G9: `notOnDisk` = THE RECORD left, the owed
     // word = the LOG line left (each said as what it is)
@@ -1099,9 +1148,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const np = fileProposal({ ...ctx, groupsUnreadable: p.principal.groupsUnreadable === true }, p.cred, c, v.req, { cls, sensitive, note: p.note || null, why: 'resubmit', extra: { resubmitOf: p.id }, id: nid, bodyFile: nbf });   // the new record keeps the OLD list's mark (its groups were recorded then)
     p.resubmittedAs = np.id;
     audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req: v.req, verdict: 'resubmitted', proposal: np.id, by }), { keep: true });
-    const landed = save({ act: true, lines: [p.cred] }); notifyOwner([p.id, np.id]);
+    const { landed, left } = await land({ lines: [p.cred] }); notifyOwner([p.id, np.id]);   // S-channels: awaited (a second resubmit meanwhile finds resubmittedAs)
     // G9 / r11877 S2: THE WORDS NAME WHAT WAS LEFT — the record (notOnDisk), the log line (its own word), or both, as an approval says them
-    const owedLine = linesLeft([p.cred]) ? owedOf('the new card was filed') : {};
+    const owedLine = linesLeft(left, [p.cred]) ? owedOf('the new card was filed') : {};
     if (!landed) return { ...notOnDisk('The new card was filed'), ...owedLine };
     return { ok: true, proposal: proposalView(np), ...owedLine };
   }
@@ -1114,7 +1163,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     audit(p.cred, F.auditLine({ at: now(), principal: p.principal, conv: p.conv, cred: p.cred, req: p.frozen, verdict: 'rejected', proposal: p.id, by }), { keep: by === 'user' });   // G5: a person's Reject is kept (a sweep's rides the pace); r5729: the line names method, host, path, query keys — never a thaw (a whole body decoded) for it
     return { ok: true, p };
   }
-  function reject(id, { reason = null, by = 'user' } = {}) {
+  async function reject(id, { reason = null, by = 'user' } = {}) {   // S-channels: async — a sweep's ending (no await) still marks and hands in its caller's turn
     if (hold.held()) return heldRefusal();
     const m = markRejected(id, { reason, by });
     if (!m.ok) return m;
@@ -1122,9 +1171,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // r5041 (主开发, MUST 2): ONLY A PERSON's Reject lands by the synchronous flush — the cards' sweep ends a card (expired by the clock,
     // withdrawn when the agent's conversation or access is gone) on a timer or an agent's broadcast: HANDED, like every machine-made write.
     // A restart before that ending lands reads the card pending again, and the next sweep ends it again (the release's rule)
-    const landed = save({ act: by === 'user', lines: [p.cred] }); notifyOwner([p.id]);
+    const { landed, left } = by === 'user' ? await land({ lines: [p.cred] }) : { landed: save(), left: [] }; notifyOwner([p.id]);   // S-channels: a person's Reject awaits its landing
     // G9 / r11877 S2: THE WORDS NAME WHAT WAS LEFT — the record (notOnDisk), the log line (its own word), or both, as an approval says them
-    const owedLine = by === 'user' && linesLeft([p.cred]) ? owedOf('the card was rejected') : {};
+    const owedLine = by === 'user' && linesLeft(left, [p.cred]) ? owedOf('the card was rejected') : {};
     if (!landed) return { ...notOnDisk('The card was rejected'), ...owedLine };
     return { ok: true, proposal: proposalView(p), ...owedLine };
   }
@@ -1160,16 +1209,17 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     return { ok: true, ran, ...(notRun.length ? { notRun: notRunOf(notRun) } : {}), ...(ran.some((x) => x.notOnDisk) ? { notOnDisk: true } : {}), ...(owedRow ? { logOwed: owedRow.logOwed, logOwedWhy: owedRow.logOwedWhy } : {}), ...coverFacts(j) };
   }
   /** …and «Deny these n»: the lines drawn, under the same judge (a line that came after, or changed, is not denied by it). */
-  function denyMany(press, { by = 'user', reason = null } = {}) {
+  async function denyMany(press, { by = 'user', reason = null } = {}) {   // S-channels: async — its one landing awaited
     if (hold.held()) return heldRefusal();
     const j = G.judgeCover(press, coverList());
     // r5931 M2: every covered line MARKED first, then ONE landing and one notice — not landed is said once, for all of them
     const denied = j.run.map((id) => { const m = markRejected(id, { reason, by }); return { id, ok: !!m.ok, ...(m.ok ? {} : { code: m.code }) }; });
     const marked = denied.filter((d) => d.ok).map((d) => d.id);
-    const landed = marked.length ? save({ act: by === 'user', lines: marked.map((id) => state.proposals[id] && state.proposals[id].cred).filter(Boolean) }) : true;
+    const creds = marked.map((id) => state.proposals[id] && state.proposals[id].cred).filter(Boolean);   // read at the marks (an agent's new card may prune a denied one meanwhile)
+    const { landed, left } = !marked.length ? { landed: true, left: [] } : by === 'user' ? await land({ lines: creds }) : { landed: save(), left: [] };
     if (marked.length) notifyOwner(marked);
     const notRun = denied.filter((d) => !d.ok).map((d) => ({ id: d.id, code: d.code || 'refused' }));
-    const owedDeny = by === 'user' && marked.length && linesLeft(marked.map((id) => state.proposals[id] && state.proposals[id].cred).filter(Boolean));
+    const owedDeny = by === 'user' && marked.length && linesLeft(left, creds);
     return { ok: true, denied, ...(notRun.length ? { notRun: notRunOf(notRun) } : {}), ...(landed ? {} : { notOnDisk: true }), ...(owedDeny ? owedOf('the cards were denied') : {}), ...coverFacts(j) };
   }
   /** r5730 / r5731 / r5809: «ALLOW <CLASS> FOR 1 HOUR» — the window opened through its ONE door (the engine's setApiWindow over the
@@ -1194,7 +1244,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // no list of the LAST flush speaks for the hour's line: it is said owed exactly where that line is still in its journal's pending part
     // (a ring an earlier card's flush landed carried it: not owed, whatever the last flush left)
     const stalled = !!(r && (r.notOnDisk || r.logOwed));
-    if (by === 'user' && !stalled) save({ act: true, lines: [cred] });
+    if (by === 'user' && !stalled) await land({ lines: [cred] });   // S-channels: awaited; its line read from the journal itself below (r11881)
     const hourLeft = by === 'user' && lineHeld(hourRing, hourLid);
     // G1 / G9 (主开发 r11562): a run's own owed word stands (it ran); else the hour's line left is said as what it is — never «it ran»
     return { ...r, window: { cls, until: w.window.until }, ...(!r.logOwed && hourLeft ? owedOf('the hour was opened') : {}) };
@@ -1206,12 +1256,12 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const w = await e.setApiWindow(String(cred), { kind: 'agent', id: String(conv) }, (entry) => ({ ok: true, entry: WIN.close(entry, String(cls)) }), { by });
     return w && w.ok ? { ok: true } : { ok: false, code: (w && w.code) || 'window_refused', error: (w && w.error) || 'the window could not be taken away' };
   }
-  function revokeShape(id) {
+  async function revokeShape(id) {   // S-channels: async — its landing awaited (a second revoke meanwhile finds no such shape)
     if (hold.held()) return heldRefusal();
     const n = state.shapes.length;
     state.shapes = state.shapes.filter((s) => s.id !== id);
     if (state.shapes.length === n) return { ok: false, code: 'not-found', error: 'no such always-allowed shape' };
-    const landed = save({ act: true }); notifyOwner([]);
+    const { landed } = await land(); notifyOwner([]);
     if (!landed) return notOnDisk('The always-allowed call was revoked');
     return { ok: true };
   }

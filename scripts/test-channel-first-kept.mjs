@@ -97,7 +97,7 @@ async function run(E, tag) {
   look('the clock past the delivered wake\'s 24 h window (own_7 leaves by the clock alone)');
   t = T0 + H;
   look('the clock gone back (the window open again)');
-  { const view = e.rows({ keys: [`${A}/own_12`] }).rows[0]; e.attention.label(`${A}/own_12`, view.lastAt, 'needs', view); }
+  { const view = e.rows({ keys: [`${A}/own_12`] }).rows[0]; await e.attention.label(`${A}/own_12`, view.lastAt, 'needs', view); }   // S-channels: the row re-drawn once the label is on disk
   look('a judge label (a row only the judge makes a candidate)');
   await ix.update(() => { const rows = ix.rows(); rows[`${A}/own_14`].key = `${A}/own_14-moved`; ix.touch(`${A}/own_14`); });
   look('a damaged row (its key is not its own)');

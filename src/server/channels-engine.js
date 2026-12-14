@@ -10717,11 +10717,12 @@ function create(deps = {}) {
     const seenOf = (m, k) => { const b = m.byKey.get(k); return b === undefined ? [] : (Array.isArray(b) ? b : [b]).map((e) => ({ adapterId: e.a, lastAt: e.t })); };
     return { ready, drop, whole, seenOf, served: () => served, stats: () => ({ ...stats, kept: !!served && !stale, walking: !!job, keys: served ? served.byKey.size : 0, rows: served ? served.keyOf.size : 0 }) };
   })();
-  /** lane decision-attention: "needs" / "not" on a judged row — a labeled example (src/server/channels-attention.js). */
-  function labelJudged(key, lastAt, label) {
+  /** lane decision-attention: "needs" / "not" on a judged row — a labeled example (src/server/channels-attention.js). S-channels
+   *  (主开发 r12121): → a promise of the answer, once the example is on disk (or said not); `opts.reply` is called once with it. */
+  function labelJudged(key, lastAt, label, opts = {}) {
     const en = store.index.live()[String(key || '')];
     const rec = en && adapterRecords().adapters.find((r) => r.id === en.adapterId);
-    return attention.label(String(key || ''), lastAt, label, rec ? rowView(rec, en) : null);
+    return attention.label(String(key || ''), lastAt, label, rec ? rowView(rec, en) : null, opts);
   }
 
   /** SEARCH one account's local logs (design §6.5) — async, byte-capped. */
@@ -13926,7 +13927,7 @@ function create(deps = {}) {
     attention: ['allow', 'const', 'a constant — answers the same held or not'],
     attentionFacts: ['allow', 'const', 'a constant — the kept duplicate-inbox map (B-0f37): its ready and its stats read memory only, held or not'],
     setJudge: ['refused', 'async', 'refused while paused (no allow row): adapters.json only an accounts write channels-engine.js:6965'],
-    labelJudged: ['refused', 'sync', 'writes an attention example attention.label save, channels-attention.js:217 after reading index.live channels-engine.js:7016; held ⇒ view null ⇒ not-found today'],
+    labelJudged: ['refused', 'async', 'writes an attention example (attention.label: its landing AWAITED, a promise of the answer — S-channels, 主开发 r12121) after reading index.live; held ⇒ a rejected promise (store-blocked)'],
     owedPass: ['paused', 'async', 'owedTimers look → onFresh channels-engine.js:8186; timer 8139; no-op answer a count'],
     judgedRoadFor: ['refused', 'sync', 'refused while paused (no allow row): decision-road state of a filter, no index channels-engine.js:8211'],
     heldPass: ['paused', 'async', 'heldTimers look → onFresh / noteRecall channels-engine.js:5636; timer 5631; no-op answer a count'],
