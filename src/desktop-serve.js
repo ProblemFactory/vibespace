@@ -806,7 +806,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     const cwdAsked = row.cwd ? path.resolve(String(row.cwd)) : null;
     if (cwdAsked && opts && typeof opts.cwdGate === 'function') { const no = await opts.cwdGate(cwdAsked); if (no) throw storageBlocked(no); }   // r8170 (10): its storage rides to the page
     const cwd = resolveCwd(row.cwd);
-    if (row.registered || row.flatpak) log.log?.(`[apps] launch ${row.id}${row.variant ? ` (variant ${row.variant})` : ''}: ${AWD.commandLine({ exec: execPath, args: row.args, env: row.env, cwd })}`); // F4b: every launch of a home app journalled with its exact argv
+    if (row.registered || row.flatpak) log.log?.(`[apps] launch ${row.id}${row.variant ? ` (variant ${row.variant})` : ''}: ${AWD.commandLine({ exec: execPath, args: row.args, env: row.env })}`); // F4b: every launch of a home app journalled with its exact argv. B-ae8c (r12028): never its working folder (a folder a person chose; the record holds it)
     const id = opts.id || newId(); // a relaunch mints the successor's id first (the old record names it before it stops)
     // B-bfe6: a browser row gets its OWN profile dir (the app session's), its argv from the PURE model (profile flags,
     // then the optional URL) — every refusal by name BEFORE anything is recorded or started

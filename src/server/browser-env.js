@@ -568,16 +568,16 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     const pc = res.projectConfig;
     if (pc && pc.path) {
       if (pc.error) {
-        journalOnce(`project-unreadable:${pc.path}`, `${key}: ${pc.path} exists but could not be layered into the generated config — ${pc.error}. The CLI would refuse it too; fix the file and start a new session.`);
+        journalOnce(`project-unreadable:${pc.path}`, `${key}: the project's ${B.PROJECT_CONFIG_NAME} (in this conversation's working folder) exists but could not be layered into the generated config — ${pc.error}. The CLI would refuse it too; fix the file and start a new session.`);
         try { telemetry?.event?.('browser-project-config-unreadable', pc.path); } catch { }
       } else {
         const took = pc.keys.filter((k) => !(res.projectDropped || []).includes(k));
-        journalOnce(`project:${pc.path}`, `${key}: the generated agent-browser config also carries the project-level ${pc.path} (keys: ${took.join(', ') || 'none'}), layered over ~/${B.USER_CONFIG_REL} the way the CLI does — `
+        journalOnce(`project:${pc.path}`, `${key}: the generated agent-browser config also carries the project-level ${B.PROJECT_CONFIG_NAME} of this conversation's working folder (keys: ${took.join(', ') || 'none'}), layered over ~/${B.USER_CONFIG_REL} the way the CLI does — `
           + `it applies to this whole session; a different agent-browser.json in a directory the agent cd's into does not (the CLI reads that file per invocation directory, the generated config replaces both files).`);
         try { telemetry?.event?.('browser-project-config-layered', took.length); } catch { }
         // takeover r3: a project file only NARROWS — its launch keys are not carried, and that is SAID
         if ((res.projectDropped || []).length) {
-          journalOnce(`project-dropped:${pc.path}`, `${key}: ${pc.path} also sets ${res.projectDropped.join(', ')} — NOT carried: a project file lives where the agent works, so it may only add a restriction (${require('../browser-verbs.js').PROJECT_CONFIG_KEYS.join(', ')}) that ~/${B.USER_CONFIG_REL} does not already set; how the browser launches is this machine's own file and VibeSpace's settings.`);
+          journalOnce(`project-dropped:${pc.path}`, `${key}: the project's ${B.PROJECT_CONFIG_NAME} also sets ${res.projectDropped.join(', ')} — NOT carried: a project file lives where the agent works, so it may only add a restriction (${require('../browser-verbs.js').PROJECT_CONFIG_KEYS.join(', ')}) that ~/${B.USER_CONFIG_REL} does not already set; how the browser launches is this machine's own file and VibeSpace's settings.`);
           try { telemetry?.event?.('browser-project-config-dropped', res.projectDropped.join(',')); } catch { }
         }
       }
