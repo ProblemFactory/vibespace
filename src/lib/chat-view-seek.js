@@ -1071,7 +1071,7 @@ export function installChatSeek(ChatView) {
     if (!still()) { this._trace?.('teleport:stale', { line, newer: rec.seq != null && rec.seq !== ((this._askSent && this._askSent.tele) || 0) ? 1 : 0 }); this._lastTeleportRefused = true; return null; }
     // 主开发 r11739 M1: a HELD read crossed by a newer act of the person since the search's press (the way back pressed in a live window,
     // a wheel, a minimap press that moved no slab) is stale too: that act stands — nothing drawn, and the search takes no fallback
-    if (heldSince != null && this._navigatedSince?.(heldSince)) { this._trace?.('teleport:stale', { line, acted: 1 }); this._lastTeleportRefused = true; return null; }
+    if (heldSince != null && this._readerActedSince?.(heldSince)) { this._trace?.('teleport:stale', { line, acted: 1 }); this._lastTeleportRefused = true; return null; }
     if (!r.ok) {
       this._jumpMiss = 'read';
       this._trace?.('teleport:fail', { line, why: 'fetch' });

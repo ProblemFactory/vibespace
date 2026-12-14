@@ -3251,7 +3251,7 @@ class ChatView {
       jumpToFileMatch: (m) => this.jumpToFileMatch(m),
       historyAtOpen: () => this._historyAtOn(),            // E7 step four unit C: a held hit by its own line, its road open
       askCardLines: (ids) => this._askCardLines(ids),      // …and the hub's at-need placing, on a press
-      actedSince: (t) => this._navigatedSince(t),          // 主开发 r11739 M1 / r11745: only a newer act of the person ends a landing
+      actedSince: (t) => this._readerActedSince(t),        // 主开发 r11739 M1 / r11745: only a newer act of the person ends a landing (r11889 F3: the holds' question — a scrollbar drag counts)
       beginJumpLoad: () => this._beginHistoryLoad(t('Jumping to that point in the conversation…')),   // M2: the jump's own load row from the press
       jumpMissOf: () => this._jumpMiss || null,   // 主开发 r9484 MUST 2: why that jump drew no card (chat-view-seek _seekTeleport), said in the bar
       // 主开发 r10702 (c): the road's mark of the file its lines belong to (the start's, else the map's — E7 step two's law 1): the bar's
@@ -3468,11 +3468,18 @@ class ChatView {
   // Deferred spinner: a local page loads in single-digit ms, and flashing a
   // pill on every scroll-up tick would be its own noise. Returns the ender —
   // it only clears a LOADING pill, never an error the fetch just raised.
+  // 主开发 r11889 F1: A LOAD's END TAKES DOWN THE ROW ONLY WHERE NO OTHER LOAD IS STILL OUT — the loads out on this view are counted
+  // (each ender counts once); two presses in quick succession keep the newer one's row through the older one's end
   _beginHistoryLoad(text) {
+    this._historyLoadsOut = (this._historyLoadsOut || 0) + 1;
+    let open = true;
     const timer = setTimeout(() => this._showHistoryStatus(text, { spinner: true, kind: 'loading' }), 350);
     return () => {
+      if (!open) return;
+      open = false;
       clearTimeout(timer);
-      if (this._historyStatus?.dataset.kind === 'loading') this._hideHistoryStatus();
+      this._historyLoadsOut = Math.max(0, (this._historyLoadsOut || 0) - 1);
+      if (this._historyLoadsOut === 0 && this._historyStatus?.dataset.kind === 'loading') this._hideHistoryStatus();
     };
   }
 
