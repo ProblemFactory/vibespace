@@ -2219,7 +2219,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       const r = await call(w, 'DOMStorage.clear', { storageId: { securityOrigin: o, isLocalStorage: false } }, e.sid, 3000);
       if (r && !r.timeout && !r.error) sessionTabs++;
     }
-    say('clear:' + profileId + ':' + h + ':' + now(), `${profileId}: cleared ${h}'s stored login — ${deleted} cookie(s) (${[...doms].map(([d, n]) => d + ': ' + n).join(', ') || 'none'}), storage of ${cleared.join(', ') || 'no origin'}${sessionTabs ? `, session storage in ${sessionTabs} tab(s)` : ''}${remaining ? `; ${remaining} could not be deleted` : ''}${storageFailed.length ? `; storage NOT cleared for ${storageFailed.join(', ')}` : ''}`);
+    say('clear:' + profileId + ':' + h + ':' + now(), `${profileId}: cleared a site's stored login — ${deleted} cookie(s) in ${doms.size} domain(s), storage of ${cleared.length} origin(s)${sessionTabs ? `, session storage in ${sessionTabs} tab(s)` : ''}${remaining ? `; ${remaining} could not be deleted` : ''}${storageFailed.length ? `; storage NOT cleared for ${storageFailed.length} origin(s)` : ''}`);
     return { ok: true, host: h, cookies: deleted, cookieDomains: [...doms].map(([domain, count]) => ({ domain, count })), origins: cleared, storageFailed, sessionTabs, remaining };
   }
 
@@ -4003,7 +4003,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     };
     fenceAuditLines.push(row);
     if (fenceAuditLines.length > 64) fenceAuditLines.splice(0, fenceAuditLines.length - 64);
-    try { log.warn?.(`[browser-dialog] ${pid}: live-fill fence on tab ${String(row.targetId || '?').slice(0, 12)} (${row.origin || '?'}) ended by ${row.why}`); } catch { /* */ }
+    try { log.warn?.(`[browser-dialog] ${pid}: live-fill fence on tab ${String(row.targetId || '?').slice(0, 12)} ended by ${row.why}`); } catch { /* */ }
     try { keeper?.audit?.({ sessionId: null, browserKey: (fence && fence.browserKey) || null, profileId: pid, verb: (`login-fence-ended:${row.why}`).slice(0, 32), ok: false }); } catch { /* optional */ }
     emit({ kind: 'login-fence-ended', ...row });
   }
@@ -4828,7 +4828,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         if (crossOrigin && (carries || undecodable)) {
           if (!carries && undecodable) {
             const why = (bodyRes && bodyRes.reason) || urlHdrCtx.capHit || 'unknown_encoding';
-            say('undecodable-body:' + w.profileId + ':' + why, `${w.profileId}: cross-origin request to ${reqOrigin || reqUrl.slice(0, 120)} blocked fail-closed (undecodable_body:${why})`);
+            say('undecodable-body:' + w.profileId + ':' + why, `${w.profileId}: a cross-origin request blocked fail-closed (undecodable_body:${why}) — the person's notice names its site`);
           }
           call(w, 'Fetch.failRequest', { requestId: reqId, errorReason: 'BlockedByClient' }, sid);
           try {

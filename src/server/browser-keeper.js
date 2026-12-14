@@ -5829,7 +5829,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         if (!(r && r.ok)) { log.log?.(`[browser] ${p.id}: the tab that was on show could not be switched back to at ${seenBy} (${KB.stepWhyOf(r)})`); current = opened.length ? { url: opened[opened.length - 1].url, title: opened[opened.length - 1].title } : null; }
       }
     } else if (opened.length) current = { url: opened[opened.length - 1].url, title: opened[opened.length - 1].title };
-    log.log?.(`[browser] ${p.id}: ${seenBy} reopened ${opened.length} of ${plan.n} kept tab(s) in ${Math.round((now() - t0) / 100) / 10} s${skipped.length ? ` — not reopened: ${skipped.map((x) => `${T.urlForLog(x.url)} (${x.why})`).join('; ')}` : ''}`); // the journal names origin + path, never a query
+    log.log?.(`[browser] ${p.id}: ${seenBy} reopened ${opened.length} of ${plan.n} kept tab(s) in ${Math.round((now() - t0) / 100) / 10} s${skipped.length ? ` — not reopened: ${skipped.length} (${[...new Set(skipped.map((x) => x.why))].join('; ')})` : ''}`); // B-ae8c (r12148 A): a count and the reasons — never a tab's address (a person's browsing)
     return { opened, skipped, current };
   }
   /** lane browser-resume B: the named profile a conversation's kept directory BECAME (an adopt in place, `new --adopt`) — its
@@ -5928,7 +5928,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       } catch (e) { x = { ok: false, error: String(e && e.message) }; }
       reopened = { url, title: '', ok: !!(x && x.ok), why: x && x.ok ? null : KB.stepWhyOf(x) };
     }
-    log.log?.(`[browser] ${bk}${sessionId ? ' (' + sessionId + ')' : ''}: ${p.id} RESUMED by the user${reopened ? ` — its tab ${reopened.ok ? 'reopened at' : 'NOT reopened at'} ${T.urlForLog(url)}${reopened.ok ? '' : ' (' + reopened.why + ')'}` : ''}`);
+    log.log?.(`[browser] ${bk}${sessionId ? ' (' + sessionId + ')' : ''}: ${p.id} RESUMED by the user${reopened ? ` — its tab ${reopened.ok ? 'reopened' : 'NOT reopened (' + reopened.why + ')'}` : ''}`);
     return { ok: true, already: false, browser: r.browser, reopened };
   }
   /**
@@ -6341,7 +6341,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
             let cr = null; try { cr = await (typeof closeTargetFn === 'function' ? closeTargetFn(rec.cdpUrl, id) : VP().closeTarget(rec.cdpUrl, id)); } catch (e) { cr = { ok: false, error: String((e && e.message) || e) }; }
             const closed = cr === true || !!(cr && typeof cr === 'object' && cr.ok !== false);   // r11769: the close SAID as it answered
             if (!closed) log.warn?.(`[browser] ${holderKey} on ${p.id}: the empty tab ${id.slice(0, 8)} could NOT be closed — ${String((cr && cr.error) || 'no answer').slice(0, 120)}; it stays open, blank`);
-            log.log?.(`[browser] ${holderKey} on ${p.id}: its new tab was not sent to ${site || 'its address'} — its planned place was not set (${ready.placeWhy || 'not placed'}, after ${ready.ms} ms); ${closed ? 'the empty tab closed' : 'the empty tab could NOT be closed'}, the agent told place_not_set`);
+            log.log?.(`[browser] ${holderKey} on ${p.id}: its new tab ${id.slice(0, 8)} was not sent to its address — its planned place was not set (${ready.placeWhy || 'not placed'}, after ${ready.ms} ms); ${closed ? 'the empty tab closed' : 'the empty tab could NOT be closed'}, the agent told place_not_set`);
             return { ok: false, code: M.PLACE_NOT_SET_CODE, targetId: null, window: 'own', windowId: made.windowId, error: M.placeNotSetWords({ site, ms: ready.ms, why: ready.placeWhy, closed }), ready };
           }
           if (ready.placed === false) log.warn?.(`[browser] ${holderKey} on ${p.id}: its new tab ${id.slice(0, 8)} was sent to its address before its planned place was set (${ready.placeWhy}, after ${ready.ms} ms) — its first page may read no place yet`);
@@ -8318,7 +8318,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
           rebound = { how, targetId: nid || null, url: how === 'switched' ? pick.url : 'about:blank', why, text: TBS.reboundNoteText({ how, url: how === 'switched' ? pick.url : '', why }) };
           keepRebound(p.id, browserKey, rebound); // verify r3 (F4): kept on the lease until an answer carries it
           commit();
-          log.log?.(`[browser] ${browserKey}: ${how === 'switched' ? `bound to the browser's only tab ${pick.url}` : 'a new tab bound'} in ${p.id} (${why === 'life' ? 'its tab went with the replaced browser' : 'its last one was closed when the user took the profile from it'})`);
+          log.log?.(`[browser] ${browserKey}: ${how === 'switched' ? `bound to the browser's only tab ${String(pick.targetId || '').slice(0, 8)}` : 'a new tab bound'} in ${p.id} (${why === 'life' ? 'its tab went with the replaced browser' : 'its last one was closed when the user took the profile from it'})`);
         } else log.warn?.(`[browser] ${browserKey}: no tab bound in ${p.id} — ${String((r && (r.stderr || r.error)) || 'no CDP url').trim().slice(0, 160)}; its next command may answer tab_gone`);
       } catch (e) { log.warn?.(`[browser] ${browserKey}: no tab bound in ${p.id} — ${e && e.message}`); }
       });
@@ -8752,7 +8752,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // ERR_INVALID_AUTH_CREDENTIALS while that sheet asks. The watch's record of it (set before Chrome fails the load: the watch's
       // own `Default` answer is what lets Chrome go on) makes it no failure: said as the sheet, the tab kept
       let sheet = null; if (stuckSource) { try { sheet = HM.openSignInVerdict({ why, stuck: stuckSource(key) }); } catch { sheet = null; } }
-      if (sheet) { log.log?.(`[browser] ${h.profileId}: the user's ${v.act} asks for a sign-in — the browser shows its own sheet in its window (${String(sheet.origin || '').slice(0, 80)})`); return { ok: true, act: v.act, url: v.url || null, signIn: sheet, ...(tv && tv.adopt ? { adopted: true } : {}) }; }
+      if (sheet) { log.log?.(`[browser] ${h.profileId}: the user's ${v.act} asks for a sign-in — the browser shows its own sheet in its window`); return { ok: true, act: v.act, url: v.url || null, signIn: sheet, ...(tv && tv.adopt ? { adopted: true } : {}) }; }
       log.log?.(`[browser] ${h.profileId}: the user's ${v.act} did not go through — ${why}`);
       unadopt();
       throw namedError('nav_failed', why);
@@ -9131,7 +9131,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (closed) lastClosed.set(k, closed);
     const rerun = INT.interruptedVerbs(closed);
     const userActs = closed && Array.isArray(closed.userActs) ? closed.userActs.slice() : []; // lane browser-resume C: the user's tab acts while he drove
-    log.log?.(`[browser] ${browserKey}${profileId ? ' on ' + profileId : ' (ephemeral)'}: handed back to the agent (${d.cause}${d.byHolder ? '' : ', not by the holder'}) after ${Math.round(d.heldMs / 1000)} s${d.state.url ? ' at ' + T.urlForLog(d.state.url) : ''}${rerun.length ? ` — to re-run: ${rerun.join(', ')}` : ''}${userActs.length ? ` — the user's tab acts while driving (said to the agent): ${userActs.map((a) => a.kind).join(', ')}` : ''}`); // lane live-input: origin + path in the journal — never the query (order ids, tokens)
+    log.log?.(`[browser] ${browserKey}${profileId ? ' on ' + profileId : ' (ephemeral)'}: handed back to the agent (${d.cause}${d.byHolder ? '' : ', not by the holder'}) after ${Math.round(d.heldMs / 1000)} s${rerun.length ? ` — to re-run: ${rerun.join(', ')}` : ''}${userActs.length ? ` — the user's tab acts while driving (said to the agent): ${userActs.map((a) => a.kind).join(', ')}` : ''}`); // lane live-input: never the query (order ids, tokens); B-ae8c (r12148 A): no address at all — the tab's address is a person's browsing
     emitInput({ kind: 'handback', browserKey, profileId: profileId || null, sessionId, state: { ...d.state }, cause: d.cause, url: d.state.url || '', heldMs: d.heldMs, byHolder: d.byHolder, rerun, ...(typeof note === 'string' && note.trim() && peerLeaseOf(browserKey, profileId) ? { note: note.slice(0, 500) } : {}), ...(userActs.length ? { userActs } : {}), interruption: INT.interruptionView(closed), ...(sibling ? { sibling } : {}), sharedWindow: sharedWindowOf(browserKey, profileId), pressed }); // verify r2 ⑦ — r2 (lane owner-press-attended): + the door's PRESS (an explicit handback is attended only with it)
     if (profileId) driveEnded(profileId); // verify r5 ②: no window of the browser driven any more ⇒ the holders refused meanwhile are told
     return { ok: true, cause: d.cause, heldMs: d.heldMs, byHolder: d.byHolder, rerun, userActs, state: inputStateFor(browserKey, profileId) };

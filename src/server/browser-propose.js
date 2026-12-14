@@ -95,7 +95,7 @@ function create({ keeper, feedCard = null, userTodos = null, sessionKeyFor = nul
   function reject(id, { by = 'user' } = {}) {
     const st = keeper.stepProposal(id, { event: 'reject', by });
     if (!st.ok) return st;
-    log.log?.(`[browser-propose] ${id}: rejected by the user — the agent is told at its next navigation to ${st.entry.proposal.site}`);
+    log.log?.(`[browser-propose] ${id}: rejected by the user — the agent is told at its next navigation to that site`);
     return { ok: true, proposal: SW.proposalCardBlock(st.entry) };
   }
   async function run(entry, { pressed = null } = {}) {
@@ -135,7 +135,7 @@ function create({ keeper, feedCard = null, userTodos = null, sessionKeyFor = nul
       const text = SW.approvedText({ ...p, outcome });
       if (typeof tell === 'function' && sessionFor(entry)) { try { const t = await tell({ sessionId: entry.sessionId, browserKey: entry.browserKey, text, pressed }); told = (t && t.told) || 'failed'; } catch (e) { log.warn?.(`[browser-propose] ${id}: the agent was not told — ${e && e.message}`); } }
       const done = keeper.stepProposal(id, { event: 'done', outcome: { ...outcome, told } });
-      log.log?.(`[browser-propose] ${id}: done — ${p.site}'s stored login cleared in ${p.profileId} (${outcome.cookies} cookie(s), storage of ${(r.origins || []).join(', ') || 'no origin'}), the agent ${told}`);
+      log.log?.(`[browser-propose] ${id}: done — a site's stored login cleared in ${p.profileId} (${outcome.cookies} cookie(s), storage of ${(r.origins || []).length} origin(s)), the agent ${told}`);
       return done;
     } catch (e) { return fail(e && e.message ? e.message : String(e)); }
   }

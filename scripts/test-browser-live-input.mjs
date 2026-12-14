@@ -698,7 +698,7 @@ if (want('door')) {
 }
 
 // ── the journal ──
-console.log('— the journal: a lease said when the holder changes; the handback without the query; ONE record start');
+console.log('— the journal: a lease said when the holder changes; the handback with no address; ONE record start');
 if (want('journal')) {
   for (let i = 0; i < 4; i++) await S1.vb(['get', 'url']);
   const j = wd.journal();
@@ -706,9 +706,10 @@ if (want('journal')) {
   await S1.vb(['open', wd.innerUrl('named', '&order=A-1234&token=s3cr3t')]);
   await wd.innerUntil('named', () => true, 10000);
   await E.q(S1.sessionId, 'window.app.wm.revealWindow(w.id); return true;');
+  const hbBefore = wd.journal().split('\n').filter((l) => /handed back to the agent/.test(l)).length;
   await E.takeover(S1.sessionId); await sleep(300); await E.handback(S1.sessionId);
-  const hb = await until(() => (wd.journal().split('\n').filter((l) => /handed back to the agent/.test(l)).at(-1) || '').includes('/q?') ? wd.journal().split('\n').filter((l) => /handed back to the agent/.test(l)).at(-1) : null, 5000, 100);
-  ok(gateOf(hb) && gateOf(/\/q\?…/.test(hb)) && !/A-1234|s3cr3t|order=/.test(hb), `the handback line prints origin + path, never the query ("…${hb && hb.slice(hb.indexOf(' at ')).slice(0, 80)}")`, hb);
+  const hb = await until(() => { const hs = wd.journal().split('\n').filter((l) => /handed back to the agent/.test(l)); return hs.length > hbBefore ? hs.at(-1) : null; }, 5000, 100);
+  ok(gateOf(hb) && !/\/q\b|A-1234|s3cr3t|order=|https?:\/\/|127\.0\.0\.1| at \//.test(hb), `the handback line names no address at all — no origin, no path, no query (B-ae8c, 主开发 r12148 A: a tab's address is a person's browsing) ("${String(hb || '').slice(0, 120)}")`, hb);
   // recording switched on WHILE agent commands run: one start
   const patchP = wd.api('PATCH', `/api/browser/profiles/${profId}`, { record: true });
   const verbs = [S1.vb(['get', 'title']), S1.vb(['get', 'url'])];

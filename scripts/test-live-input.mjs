@@ -758,7 +758,12 @@ console.log('§9 wiring pins: the client and the keeper\'s journal');
   ok(!/const r = inputTextRecord\(text\);/.test(pre), 'NEGATIVE CONTROL: the pre-fix paste path (textRecords in the client) is caught by the pin');
   const kp = read('src/server/browser-keeper.js');
   ok(gateOf(/if \(d\.created \|\| d\.resumed\) log\.log\?\.\(`\[browser\] \$\{browserKey\}/.test(kp)) && !/'already holds'/.test(kp), 'the journal says a lease only when the holder CHANGES (never "already holds" on every agent command)');
-  ok(verdictOf(/\$\{d\.state\.url \? ' at ' \+ T\.urlForLog\(d\.state\.url\) : ''\}/.test(kp)), 'the handback line prints the page\'s origin + path (urlForLog), never its query');
+  // B-ae8c (主开发 r12148 A): the handback line names NO address at all — a tab's address is a person's browsing (the event keeps the url for the agent)
+  const hbLineOf = (src) => src.split('\n').find((l) => /log\.log\?\.\(/.test(l) && /: handed back to the agent \(/.test(l)) || '';
+  const hbNamesNoAddress = (l) => !!l && !/urlForLog|state\.url|\.url\b|' at '/.test(l);
+  ok(gateOf(hbLineOf(kp)) && verdictOf(hbNamesNoAddress(hbLineOf(kp))), 'the handback line names no address — no origin, no path, no query (B-ae8c r12148 A)');
+  const hbPre = kp.replace(/(: handed back to the agent \([^\n]*? after \$\{Math\.round\(d\.heldMs \/ 1000\)\} s)/, "$1${d.state.url ? ' at ' + T.urlForLog(d.state.url) : ''}");
+  ok(hbPre !== kp && !hbNamesNoAddress(hbLineOf(hbPre)), 'NEGATIVE CONTROL: the pre-cut handback line (origin + path) is caught by the pin');
   ok(!/'Fit the page to this window'/.test(lw), 'the folded fit row\'s old words are gone');
   ok(verdictOf(/\.browser-live-bar > \.file-tool-btn\.browser-live-copy \{ color: var\(--accent\); border-color:/.test(read('public/style.css'))), 'the copy chip is drawn as a button to press (the accent border of an actionable fit chip)');
   const vh = kp.indexOf("const held = { ok: false, code: 'held_while_driving'"), vx = kp.indexOf('r = await rt.exec(M.mediatedNamespace(p.id, bk), argv');
