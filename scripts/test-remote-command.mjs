@@ -18,7 +18,8 @@
 //   ⑥ the length: the longest name and the deepest path through the longest built script stay under the bound; past it, refused by name
 //   ⑦ THE CENSUS of every call into the seven runners and every ssh spawn (scripts/fixtures/remote-command-census.json): built, argv,
 //      none, or listed debt — the debt only falls, BY A LEDGER (FOUNDING, a count a file: r11683 F3 (a)); a runner reached under
-//      another name (called bare, bound, taken as a value, destructured) is in the reach (F3 (b))
+//      another name (called bare, bound, taken as a value, destructured) is in the reach (F3 (b)); A FOUNDING COUNT RISES ONLY BY THE
+//      COORDINATOR'S WORD AT A PICK's MEETING, each row named with the record that brought it (r12024)
 //   ⑧ nothing the SIGNED device agent bundles is touched: src/agentd/agentd.js's require graph reaches none of the four files
 // A SHELL THIS MACHINE LACKS is said NOT FORMED by name in the closing line, never dropped (F3 (c)); every red reads that its scene
 // formed before its harm (F3 (d))
@@ -290,9 +291,15 @@ try {
   {
     // r11683 F3 (a): THE DEBT ONLY FALLS BY A LEDGER — FOUNDING, a count a FILE (the form of src/test-hub-start-failures' ratchet): a file's
     // debt may fall, never rise; a file not named here holds none. Raising one is an edit HERE, beside the fixture. Founded at this
-    // follow of record 3918 (src/server/remote-cli.js 2: its wrapper's caller, a row found, not added)
+    // follow of record 3918 (src/server/remote-cli.js 2: its wrapper's caller, a row found, not added). RAISED ONCE at the train's
+    // pick onto 2.369.443 (主开发 r12024, the meeting of records built on bases that never held this census — no new class):
+    //   src/routes/files.js 15 → 17: the far Cancel's mark — its removal «rm -f -- <mark>» (369066f0e, a far Cancel held from the
+    //   branch's start) and its write «: > <mark>» (f7b64a31a, B-420a's walk cure), a person's path in a raw command: OWED TO UNIT (ii-b)
+    //   with the fifteen, the count falls back when it lands them;
+    //   src/spawn/ssh.js 9 → 10: the hook register's ask in a call of its own (78ad2dc21, B-1bdf unit 2a's follow: the sign-in notice's
+    //   bounded register), a SECOND ssh process after the tools' ship, a fixed command
     const FOUNDING = {
-      'src/hosts.js': 34, 'src/remote-fs.js': 27, 'src/routes/files.js': 15, 'src/spawn/ssh.js': 9, 'src/server/mounts-plugins-wiring.js': 5,
+      'src/hosts.js': 34, 'src/remote-fs.js': 27, 'src/routes/files.js': 17, 'src/spawn/ssh.js': 10, 'src/server/mounts-plugins-wiring.js': 5,
       'src/ws-create.js': 3, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 3, 'src/server/boot-restore.js': 3,
       'src/server/account-usage-routes.js': 2, 'src/ctx-sync.js': 2, 'src/server/remote-cli.js': 2, 'src/ws-handler.js': 1, 'src/writer-sweep.js': 1,
       'src/server/stdout/claude-stream-json.js': 1, 'src/incident.js': 1, 'src/agentd/client.js': 1, 'src/agentd/attach-cli.js': 1,

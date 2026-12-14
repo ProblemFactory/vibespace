@@ -471,7 +471,7 @@
   },
   {
    "file": "src/remote-fs.js",
-   "at": "this._streamChild(this._spawn(id, `cd ${shq(parent)} && zip -r - ${shq(base)}`), res, { zip: true });",
+   "at": "this._streamChild(this._spawn(id, `cd ${shq(parent)} && exec zip -r -nw - ${shq('./' + base)}`), res, { zip: { base: base || 'archive', notice } });   // r10878 (3): the same command law",
    "n": 1,
    "cls": "debt"
   },
@@ -513,7 +513,7 @@
   },
   {
    "file": "src/routes/files.js",
-   "at": "try { await R.fs._run(R.host, `sh -c ${sqm(cmd)}`, { timeoutMs: 120000 }); return { status: 200, body: { success: true, dest: to } }; }",
+   "at": "const child = R.fs._spawn(R.host, `sh -c ${sqm(script)}`);",
    "n": 1,
    "cls": "debt"
   },
@@ -586,6 +586,18 @@
   {
    "file": "src/routes/files.js",
    "at": "const w = spawn('ssh', [...inst.hosts.sshArgs(h), '--',",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "child.once('close', () => { closed = true; if (markSent) markSent.finally(() => R.fs._run(R.host, `rm -f -- ${sqpm(mark)}`).catch(() => { })); });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "if (op) { op.holdsCancel = true; op.cancel = () => { if (closed || markSent) return; if (naming) { op.cancelRoad = 'landed'; return; } markSent = R.fs._run(R.host, `: > ${sqpm(mark)}`).catch(endChild)",
    "n": 1,
    "cls": "debt"
   },
@@ -748,6 +760,12 @@
   {
    "file": "src/spawn/ssh.js",
    "at": "spawnArgs = [...hosts.sshArgs(h, { reverse: ra.reverse }), '-T', '--', inner];",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/spawn/ssh.js",
+   "at": "? await require('../server/sign-in-notice.js').registerBounded(() => execFileAsync('ssh', [...hosts.sshArgs(h2, { multiplex: true }), '--', REMOTE_PRELUDE + nodeFinder() + `[ -n \"$VS_NODE\" ] && VIBESP",
    "n": 1,
    "cls": "debt"
   },
