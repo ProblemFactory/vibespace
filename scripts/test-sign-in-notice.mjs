@@ -639,11 +639,22 @@ console.log('§3 the prefilter: node only on «.ssh», the gate always exits 0; 
   const once = HC.registerMatchedHookEntries(rootO, LH, hookCmd), twice = HC.registerMatchedHookEntries(rootO, LH, hookCmd);
   ok(once === true && twice === false && rootO.hooks.PreToolUse.length === 1 && rootO.hooks.PreToolUse[0].hooks[0].command === cmdL, 'a settings file holding the release\'s gate is written in place ONCE (one group, the new command), then nothing changes', rootO);
   const HSRC = read('src/harness-config.js');
-  const ONEWORD = M.load('src/harness-config.js', anchored(HSRC, "String(e.prefilter).split('|').map((x) => x.replace(/[^A-Za-z0-9._ -]/g, '').replace(/ /g, '?')).filter(Boolean)", "[String(e.prefilter).replace(/[^A-Za-z0-9._-]/g, '')].filter(Boolean) /* the plant: the release's one word */", 'gate-one-word'), 'gate-one-word');
+  const ONEWORD = M.load('src/harness-config.js', anchored(HSRC, "String(e.prefilter).split('|').map((x) => x.replace(/[^A-Za-z0-9._ -]/g, '')).filter(Boolean).flatMap((x) => (x.includes(' ') ? [x.replace(/ /g, '?'), x.replace(/ /g, '??')] : [x]))", "[String(e.prefilter).replace(/[^A-Za-z0-9._-]/g, '')].filter(Boolean) /* the plant: the release's one word */", 'gate-one-word'), 'gate-one-word');
   const rootR = {}; ONEWORD.registerMatchedHookEntries(rootR, LH, hookCmd);
   const cmdR = rootR.hooks.PreToolUse[0].hooks[0].command;
   const rR = (() => { try { fs.rmSync(path.join(d, 'ran'), { force: true }); } catch { } spawnSync('/bin/sh', ['-c', cmdR], { input: JSON.stringify(PRE('Read', { file_path: '/home/u/.aws/credentials' })), encoding: 'utf8' }); return fs.existsSync(path.join(d, 'ran')); })();
   ok(rR === false, 'RED (the release\'s one-word gate read over the list): an AWS credential read never starts node');
+  // B-1bdf (主开发 r12253 item 22 (2) / r12259): A BLANK MATCHES BOTH FORMS — the word «git credentials» starts node on a POSIX path
+  // («/» one character) AND on a Windows one (its backslash escaped in the hook's JSON input: two characters). RED: the blank as «?» alone
+  const gitWin = PRE('Read', { file_path: 'C:\\Users\\userW\\.config\\git\\credentials' }), gitPosix = PRE('Read', { file_path: '/home/u/.config/git/credentials' });
+  const winIn = JSON.stringify(gitWin);
+  const both = { win: runL(winIn), posix: runL(JSON.stringify(gitPosix)), escaped: winIn.includes('git\\\\credentials') };
+  ok(both.escaped && both.win.code === 0 && both.win.ran && both.posix.code === 0 && both.posix.ran, 'B-1bdf (r12253 22 (2)): «git credentials» starts node on a Windows path (its backslash escaped, two characters, in the hook\'s input) and on a POSIX one; the gate exits 0', both);
+  const ONEQ = M.load('src/harness-config.js', anchored(HSRC, ".flatMap((x) => (x.includes(' ') ? [x.replace(/ /g, '?'), x.replace(/ /g, '??')] : [x]))", ".map((x) => x.replace(/ /g, '?'))", 'gate-one-char-blank'), 'gate-one-char-blank');
+  const rootQ = {}; ONEQ.registerMatchedHookEntries(rootQ, LH, hookCmd);
+  const cmdQ = rootQ.hooks.PreToolUse[0].hooks[0].command;
+  const rQ = (() => { try { fs.rmSync(path.join(d, 'ran'), { force: true }); } catch { } spawnSync('/bin/sh', ['-c', cmdQ], { input: winIn, encoding: 'utf8' }); return fs.existsSync(path.join(d, 'ran')); })();
+  ok(rQ === false, 'RED (B-1bdf 22 (2)): the blank as «?» alone (the tip\'s form, in a copy) — a git credentials read through a Windows path never starts node');
 }
 
 console.log('§4 the plan (unit 2a): EVERY machine\'s plan carries the PreToolUse entry — this one\'s and the one a paired machine is sent; the register\'s embedded default none');

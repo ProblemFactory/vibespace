@@ -42,6 +42,12 @@ const SLICE_HOLD_MS = 30e3;          // a rest that did not land holds the machi
 const SLICE_HOLD_MAX_MS = 600e3;     // …up to this
 const LIST_FRESH_REMOTE_MS = 2000;   // a landed rest older than this is said LATE while a new one is out (the rung's LIST_FRESH_MS)
 const helloOf = (dm) => { try { return typeof dm.helloInfo === 'function' ? dm.helloInfo() : dm.status().info; } catch { return null; } };
+/** B-9644 (主开发 r12253 item 21): A WINDOWS paired machine's home for the hub's acts there — its hello's own home (the agent's
+ *  os.homedir(), «C:\Users\x») with forward slashes («C:/Users/x»): the agent's file ops AND the machine's Git Bash read it as ONE
+ *  folder, while Git Bash's own $HOME («/c/Users/x») is, to the agent's file ops, another folder («C:\c\Users\x»). Any other system, a
+ *  hello with no home (an older agent) or a home with no drive letter: null — the caller keeps today's sh answer, its bytes.
+ *  Unmeasured on Windows until the real run of row B-9644. → string | null */
+const windowsHomeOf = (hello) => (hello && hello.platform === 'win32' && typeof hello.home === 'string' && /^[A-Za-z]:[\\/]/.test(hello.home) ? hello.home.replace(/\\/g, '/') : null);
 const { parseReceiptLines, decodePlan } = require('./harness-config'); // CFG| receipt lines from the shipped helper (design-harness-settings §6); the plan codec (r3064)
 const AC = require('./agentd/answer-caps.js'); // B-5278: a usage walk's dropped events said once; the device walk's harvest bound
 const { usageBearerOk, usageBearerRefusal } = require('./login-expiry.js'); // PURE: THE USAGE BEARER LAW (B-5e0d — the host rungs follow the local ladder's rule)
@@ -1678,6 +1684,9 @@ class HostManager {
         // 15s (review catch): this default feeds the session-create cwd — a
         // deadline records the POD's local home as the device cwd (B-0d70).
         const dm = await this.deviceBounded(h.id, 15000);
+        // B-9644 (r12253 item 21): a Windows machine's home is its hello's own, with forward slashes — never Git Bash's /c/… form
+        const wh = windowsHomeOf(helloOf(dm));
+        if (wh) { this._homes.set(h.id, wh); return wh; }
         out = String((await dm.runCmd('sh', ['-c', 'echo "$HOME"'], { by: 'system:hosts' })).stdout || '').trim().split('\n').pop().trim();
       } else {
         out = String(await this._ssh(h, 'echo "$HOME"')).trim().split('\n').pop().trim();
@@ -4685,4 +4694,4 @@ HostManager.prototype.bootstrap = function (id, onEvent) {
   });
 };
 
-module.exports = { HostManager, fetchFailCause, lastKnownRows, staleSessions, NO_SECOND_WALK, PASSIVE_PEEK_SH, passiveOfPeek, passiveLeftOfPeek, USAGE_HARVEST_LIMITS, usageScanBound, codexOpenRolloutsShell, killPidShell, installAgentdScript, installAgentdAnswer, feedStdin, sshRefusal, unreachableError, refusalBody, parseSshG, configVerdict, sshRecordRefusal, sshPortOf, dialRootOk, dialRootOf };
+module.exports = { HostManager, windowsHomeOf, fetchFailCause, lastKnownRows, staleSessions, NO_SECOND_WALK, PASSIVE_PEEK_SH, passiveOfPeek, passiveLeftOfPeek, USAGE_HARVEST_LIMITS, usageScanBound, codexOpenRolloutsShell, killPidShell, installAgentdScript, installAgentdAnswer, feedStdin, sshRefusal, unreachableError, refusalBody, parseSshG, configVerdict, sshRecordRefusal, sshPortOf, dialRootOk, dialRootOf };

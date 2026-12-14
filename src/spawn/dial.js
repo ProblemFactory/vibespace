@@ -60,7 +60,13 @@ function dialLadder(c) {
             // lane device-act-audit: the session's setup acts name WHO created it (the browser sign-in of the socket that asked —
             // ws-handler stamps it), else the spawn ladder itself
             const by = (ws && ws._actBy) || 'system:spawn';
-            const home = String((await dm.runCmd('sh', ['-c', 'printf %s "$HOME"'], { timeoutMs: 8000, by }))?.stdout || '').trim() || '/root';
+            // B-9644 (主开发 r12253 item 21): ON A WINDOWS MACHINE the setup's home is its hello's own, with forward slashes («C:/Users/x»),
+            // for EVERY file op and EVERY shell line below (the tools, the editor helper, the session token, the account key, the chmod
+            // and register line, EDITOR, the token's read): the agent's file ops read Git Bash's «/c/Users/x» as «C:\c\Users\x», a folder
+            // the shell never looks in. Every other system, and an agent whose hello names no home, keeps today's sh answer, its bytes.
+            // Unmeasured on Windows until the real run of row B-9644
+            const winHome = require('../hosts').windowsHomeOf((() => { try { return typeof dm.helloInfo === 'function' ? dm.helloInfo() : dm.status().info; } catch { return null; } })());
+            const home = winHome || String((await dm.runCmd('sh', ['-c', 'printf %s "$HOME"'], { timeoutMs: 8000, by }))?.stdout || '').trim() || '/root';
             const bin = `${home}/.vibespace/bin`;
             const tokName = `.tok-${sid}`;
             let rf = null;

@@ -19,6 +19,10 @@
 //      acts.log says so; MUTANT agentd without the check ⇒ the same requests run (RED)
 //   ⑦ the hub's record (hosts.notePolicy), the session setup asks first (spawn/dial.js — before its first act), the
 //      pairing route's default, the installers (--allow / -Allow written BEFORE the token), the exit refusal by name
+//   ⑧ B-9644 (主开发 r12253 item 21): a WINDOWS paired machine's setup home — the device setup (spawn/dial.js) COMPILED FROM
+//      ITS TEXT with a stand-in device: on Windows every folder made, file written, secret placed and shell line is under the
+//      hello's own home with forward slashes; every other system keeps today's sh answer; hosts.js homeDir the same. RED: the
+//      setup as it was. Unmeasured on Windows until the real run of row B-9644
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -358,6 +362,58 @@ console.log('— ⑦ the hub\'s record, the session setup, the pairing default, 
   const xr = read('src/server/exit-routes.js'), xp = read('src/exit-proxy.js');
   ok(gateOf(E.REFUSALS.includes('op_not_allowed')) && gateOf(E.refusalText('op_not_allowed', { machine: 'mac1', error: 'op-not-allowed: run-cmd needs "run" — x; re-run the pairing command on "mac1" with --allow run' }).startsWith('op-not-allowed: run-cmd needs "run"')) && verdictOf(/op_not_allowed: 403/.test(xr)), 'an agent\'s exit run / use / push on a list without it: 403 op_not_allowed, the device\'s sentence (never "the link failed")');
   ok(gateOf(/if \(e && e\.code === 'op-not-allowed'\) \{ card\(\{ outcome: 'not_granted', cmd \}\); throw this\._refused\(session, sessionId, \{ as, code: 'op_not_allowed'/.test(xp)) && gateOf(/e && e\.code === 'op-not-allowed' \? Object\.assign\(e, \{ code: 'op_not_allowed' \}\)/.test(xp)) && verdictOf(/throw fail\('op_not_allowed', \{ error: e\.message \}, 'not_granted'\)/.test(xp)), 'exit-proxy names it on all three roads (run, use, push) — B-36d1: a job caller\'s `as` rides the run\'s refusal');
+}
+
+// ── ⑧ B-9644 (主开发 r12253 item 21): A WINDOWS PAIRED MACHINE'S SETUP HOME ──
+// The device setup (src/spawn/dial.js deviceAgentSetup) COMPILED FROM ITS OWN TEXT with stand-ins — a stand-in device whose hello says
+// the system and the home, recording every folder made, every file written, the secret placed and every shell line. On Windows the
+// setup's home is the hello's own with forward slashes, for every file op AND every shell line (Git Bash's «/c/Users/…» is, to the
+// agent's file ops, another folder); every other system keeps today's sh answer, its bytes; an agent whose hello names no home too.
+// RED: the setup as it was (the sh answer on Windows too). Unmeasured on Windows until the real run of row B-9644
+console.log('⑧ B-9644: a Windows paired machine\'s setup home is its hello\'s own (forward slashes); every other system keeps today\'s sh answer');
+{
+  const reqDial = createRequire(path.join(REPO, 'src/spawn/dial.js'));
+  const H = reqDial('../hosts');
+  const DIAL = fs.readFileSync(path.join(REPO, 'src/spawn/dial.js'), 'utf8');
+  const mk = (src) => new Function('hosts', 'session', 'integrationOn', 'spawnAccount', 'needsClaudeLoginHelper', 'ws', 'fs', 'path', 'AGENT_BIN_DIR', 'EDITOR_CMD', 'PORT', 'agentNodeOf', 'rootFactsNow', 'nodeFinder', 'ownerWriteRefusal', 'cliConfigPlanB64', 'acctSecretAssign', 'require',
+    src.slice(src.indexOf('const deviceAgentSetup = async'), src.indexOf('const dialAcctAssign')) + '\nreturn deviceAgentSetup;');
+  const tmp8 = fs.mkdtempSync(path.join(tmp, 'b9644-')), EDITOR = path.join(tmp8, 'code');   // under the suite's own stamped root (B-a2fc), never a root of its own
+  fs.writeFileSync(EDITOR, '#!/bin/sh\n');
+  const scene = async (src, hello, shHome) => {
+    const acts = { mkdir: [], write: [], secret: [], cmds: [] };
+    const dm = {
+      helloInfo: () => hello, refusalOf: async () => null,
+      runCmd: async (cmd, args) => { const line = [cmd, ...(args || [])].join(' '); acts.cmds.push(line); return { stdout: /printf %s "\$HOME"/.test(line) ? shHome : '' }; },
+      fsMkdir: async (q) => { acts.mkdir.push(q); }, fsWrite: async (q) => { acts.write.push(q); }, placeSecret: async (q) => { acts.secret.push(q); },
+      reverseForward: async () => ({ port: 4317 }),
+    };
+    const setup = mk(src)({ device: async () => dm }, { agentToken: 'made-up-session-word' }, true, null, false, null, fs, path, path.join(REPO, 'data/bin'), EDITOR, 0,
+      () => null, null, () => 'VS_NODE=node; ', () => false, () => '', () => '', reqDial);
+    const out = await setup({ id: 'host-made-w' }, 'cw-made-1');
+    const reg = acts.cmds.find((l) => l.includes('chmod +x')) || '';
+    return { acts, out, reg, askedSh: acts.cmds.some((l) => /printf %s "\$HOME"/.test(l)) };
+  };
+  const W = 'C:/Users/made/.vibespace';
+  const win = await scene(DIAL, { platform: 'win32', home: 'C:\\Users\\made' }, '/c/Users/made');
+  ok(!win.askedSh && win.acts.mkdir.join() === `${W}/bin` && win.acts.write.length > 0 && win.acts.write.every((q) => q.startsWith(`${W}/`)) && win.acts.write.includes(`${W}/editor/code`)
+    && win.acts.secret.join() === `${W}/bin/.tok-cw-made-1` && win.reg.includes(`"${W}/bin"/vibespace-*`) && win.reg.includes(`chmod 600 "${W}/bin/.tok-cw-made-1"`) && win.reg.includes(`"${W}/bin/vibespace-hook-register.mjs"`)
+    && !/\/c\/Users/.test(win.reg) && win.out.envPairs.includes(`EDITOR=${W}/editor/code`) && win.out.tokenAssign.includes(`$(cat "${W}/bin/.tok-cw-made-1")`),
+    'B-9644: a WINDOWS hello with a home — every folder made, every file written, the secret placed and the shell line (chmod, the register, EDITOR, the token\'s read) are under C:/Users/made, the hello\'s own home with forward slashes; the shell is never asked its home', { win: { ...win, acts: { ...win.acts, write: win.acts.write.slice(0, 3) } } });
+  const lin = await scene(DIAL, { platform: 'linux', home: '/home/made' }, '/home/made');
+  const old = await scene(DIAL, { platform: 'win32' }, '/c/Users/made');
+  ok(lin.askedSh && lin.acts.mkdir.join() === '/home/made/.vibespace/bin' && lin.reg.includes('"/home/made/.vibespace/bin"/vibespace-*') && old.askedSh && old.acts.mkdir.join() === '/c/Users/made/.vibespace/bin',
+    'B-9644: every other system keeps today\'s sh answer (a Linux machine; a Windows agent whose hello names no home) — its bytes', { lin: lin.acts.mkdir, old: old.acts.mkdir });
+  const OLD_FORM = DIAL.replace('            const home = winHome || String(', '            const home = String(');   // stale-pins: kept — the setup as it was, compiled back in as the red control
+  const red = OLD_FORM === DIAL ? null : await scene(OLD_FORM, { platform: 'win32', home: 'C:\\Users\\made' }, '/c/Users/made');
+  ok(!!red && red.askedSh && red.acts.mkdir.join() === '/c/Users/made/.vibespace/bin' && red.reg.includes('"/c/Users/made/.vibespace/bin"/vibespace-*'),
+    'RED CONTROL (B-9644): the setup as it was — on Windows it writes under Git Bash\'s /c/Users/made, a folder the agent\'s file ops read as C:\\c\\Users\\made', red && red.acts.mkdir);
+  // the dial road's home (src/hosts.js homeDir): the same helper — New Session's default folder and the context sync's folder
+  const homeOf = async (hello, shHome) => { const asked = []; const fake = { deviceBounded: async () => ({ helloInfo: () => hello, runCmd: async (c, a) => { asked.push(a.join(' ')); return { stdout: shHome }; } }) };
+    return { home: await H.HostManager.prototype.homeDir.call(fake, { id: 'host-made-w', transport: 'dial' }), asked: asked.length }; };
+  const hw = await homeOf({ platform: 'win32', home: 'C:\\Users\\made' }, '/c/Users/made'), hl = await homeOf({ platform: 'linux', home: '/home/made' }, '/home/made');
+  ok(hw.home === 'C:/Users/made' && hw.asked === 0 && hl.home === '/home/made' && hl.asked === 1 && H.windowsHomeOf({ platform: 'win32', home: '\\\\server\\share' }) === null && H.windowsHomeOf({ platform: 'darwin', home: '/Users/made' }) === null,
+    'B-9644: the dial road\'s home (hosts.js homeDir) — a Windows hello\'s own home with forward slashes, no shell asked; any other system its sh answer; a home with no drive letter or another system: none', { hw, hl });
+  fs.rmSync(tmp8, { recursive: true, force: true });
 }
 
 try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { }

@@ -224,7 +224,7 @@ console.log('④b the hello end to end (the real Mux): the read IN FRONT of the 
   // THE WINDOW's WORST CASE (r10606 L5) at the product's bounds, against the shortest bound a create waits on a machine with
   const B0 = new DeviceManager({ dataDir: path.join(tmp, 'bounds'), bundlePath: sb, version: '1.1.1', log: () => { }, transport: { kind: 'stream' } })._unitCureMs;
   const askMs = Number((/^const ASK_MS = (\d+);/m.exec(read('src/server/remote-cli.js')) || [])[1]), worst = B0.read + B0.wait + B0.cure + B0.wait;
-  ok(askMs > 0 && worst <= askMs + 2000 && gateOf(read('src/hosts.js').includes("const dm = await this.deviceBounded(h.id, 15000);\n        out = String((await dm.runCmd('sh', ['-c', 'echo \"$HOME\"']")), `L5: the window's worst case at the product's bounds (${B0.read} + ${B0.wait} + ${B0.cure} + ${B0.wait} = ${worst} ms) fits inside the CLI-location ask's ${askMs + 2000} ms and the create folder's 15 s`, { B0, askMs });
+  ok(askMs > 0 && worst <= askMs + 2000 && gateOf(read('src/hosts.js').includes("const dm = await this.deviceBounded(h.id, 15000);\n        // B-9644 (r12253 item 21): a Windows machine's home is its hello's own") && read('src/hosts.js').includes("        out = String((await dm.runCmd('sh', ['-c', 'echo \"$HOME\"']")), `L5: the window's worst case at the product's bounds (${B0.read} + ${B0.wait} + ${B0.cure} + ${B0.wait} = ${worst} ms) fits inside the CLI-location ask's ${askMs + 2000} ms and the create folder's 15 s`, { B0, askMs });
   const windowScene = async (DM, { hold = false, boundMs = 5000, endAfterOpen = false } = {}) => {
     const seen = [];
     let cur = null, nextConn = null, accepts = 0, t1 = 0, tOpen = 0;
