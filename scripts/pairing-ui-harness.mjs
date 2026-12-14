@@ -12,7 +12,7 @@ import { execSync, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, realClicker, pageSceneSource, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, scratchDir, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, endDaemonsOf, CHROME_STORE, realClicker, pageSceneSource, CHROME_QUIET } from './scratch.mjs';
 import { buildClientBundleApi } from './client-bundle.mjs';
 import { launchChrome, waitBrowserTarget } from './cdp-page-target.mjs'; import { loadPage } from './cdp-page-load.mjs';
 export { sceneWords } from './scratch.mjs';   // a suite prints a page's scene (pageSceneSource) in the door's words
@@ -27,8 +27,28 @@ export async function bootWorld(name, { chrome: withChrome = true, env: extraEnv
   const wt = scratch(name + '-wt');
   const home = scratchHome(name + '-home', fs);
   const stubDir = scratch(name + '-stub');
-  const devDir = scratch(name + '-dev');
-  fs.mkdirSync(stubDir, { recursive: true }); fs.mkdirSync(devDir, { recursive: true });
+  const devDir = scratchDir(name + '-dev');   // B-a2fc slice C (主开发 r11858 (3)): minted AND stamped — the device agents' roots are folders in it
+  fs.mkdirSync(stubDir, { recursive: true });
+  // THE END, ARMED ABOVE THE FIRST START (B-a2fc slice C, 主开发 r11858 (3) / r12062): (2) each device agent by its own HANDLE's kill,
+  // never a number; (3) every agent under the device folder by its identity (endDaemonsOf: its birth record under its root, read and
+  // checked before the signal — an agent that replaced itself is no child of ours, its handle's process is gone, and this ends it)
+  // BEFORE any folder is removed; then the rooted ender over the five roots, then the folders. (1) On SIGINT, SIGTERM and SIGHUP too.
+  const chromeDir = `${wt}-chrome`;
+  let srv = null, chrome = null;
+  const devKids = [];
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return; cleaned = true;
+    for (const d of devKids) { try { if (d.exitCode == null && d.signalCode == null) d.kill('SIGTERM'); } catch {} }
+    try { chrome?.kill('SIGKILL'); } catch {}
+    try { srv?.kill('SIGKILL'); } catch {}
+    try { endDaemonsOf(devDir); } catch {}
+    for (const root of [wt, chromeDir, home, stubDir, devDir]) { try { endRootedProcesses(root); } catch {} }
+    try { execSync(`git worktree remove --force ${wt}`, { cwd: REPO, stdio: 'ignore' }); } catch {}
+    for (const d of [wt, chromeDir, home, stubDir, devDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
+  };
+  process.on('exit', cleanup);
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
   try { execSync(`git worktree remove --force ${wt}`, { cwd: REPO, stdio: 'ignore' }); } catch {}
   execSync(`git worktree add --detach ${wt} HEAD`, { cwd: REPO, stdio: 'ignore' });
   for (const f of ['src', 'public', 'server.js', 'package.json', 'scripts']) execSync(`rm -rf ${wt}/${f} && cp -r ${REPO}/${f} ${wt}/${f}`);
@@ -66,25 +86,11 @@ process.stdin.on('data', (d) => {
 });
 process.stdin.on('end', () => process.exit(0));
 `, { mode: 0o755 });
-  const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_AGENTD_ROOT: '', VIBESPACE_DEVICE_ROOT: '', ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
+  srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_AGENTD_ROOT: '', VIBESPACE_DEVICE_ROOT: '', ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
   const serverLog = [];
   srv.stdout.on('data', (d) => serverLog.push(String(d))); srv.stderr.on('data', (d) => serverLog.push(String(d)));
-  const chromeDir = `${wt}-chrome`;
-  const chrome = !withChrome ? null : launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
+  chrome = !withChrome ? null : launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
     '--disable-background-timer-throttling', '--font-render-hinting=none', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore' }); if (chrome) await waitBrowserTarget(CDP_PORT, { child: chrome, polls: 120 });
-  const devPids = [];
-  let cleaned = false;
-  const cleanup = () => {
-    if (cleaned) return; cleaned = true;
-    for (const p of devPids) { try { process.kill(p, 'SIGTERM'); } catch {} }
-    try { chrome?.kill('SIGKILL'); } catch {}
-    try { srv.kill('SIGKILL'); } catch {}
-    for (const root of [wt, chromeDir, home, stubDir, devDir]) { try { endRootedProcesses(root); } catch {} }
-    try { execSync(`git worktree remove --force ${wt}`, { cwd: REPO, stdio: 'ignore' }); } catch {}
-    for (const d of [wt, chromeDir, home, stubDir, devDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
-  };
-  process.on('exit', cleanup);
-  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(1); });
   const BASE = `http://127.0.0.1:${PORT}`;
   for (let i = 0; i < 80; i++) { try { await fetch(`${BASE}/api/home`); break; } catch { await sleep(250); } }
 
@@ -225,7 +231,7 @@ process.stdin.on('end', () => process.exit(0));
   }
   function startDaemon(root, dialUrl, dialToken) {
     const d = spawn(process.execPath, [bundle, '--dial', dialUrl, '--dial-token', dialToken], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: home, VIBESPACE_AGENTD_ROOT: root, VIBESPACE_DEVICE_ROOT: root } });
-    d.unref(); devPids.push(d.pid);
+    d.unref(); devKids.push(d);   // its HANDLE: the end kills through it, never by its number (r12062)
     return d.pid;
   }
   // a daemon's pid, or null — NEVER 0: `process.kill(0, sig)` signals this whole process GROUP (the heavy runner itself — lane
