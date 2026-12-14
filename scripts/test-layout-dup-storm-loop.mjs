@@ -95,9 +95,9 @@ async function breakerLegs({ WSH, DM = RealDM, LM = RealLM, quiet = false, legs 
   const want = (k) => !legs || legs.includes(k);
   if (want('B1')) {
     const r = await loopRun({ WSH, DM, LM });
-    const per = (d) => r.H.logs.filter((l) => l.includes(`[layout-sync] REFUSED a record of desktop "${d}"`)).length;
+    const per = (d) => r.H.logs.filter((l) => l.includes(`[layout-sync] REFUSED a record of desktop ${d}:`)).length;
     const vSends = r.W.syncs('desk-v').length;
-    leg(per('Desk V') <= 1 && per('Desk Y') <= 1 && per('Desk X') === 0 && vSends <= 4, `§3 B: A removed (the server will not explain the copy): at most ONE refusal per record change, no 2 Hz storm — V ${per('Desk V')}, Y ${per('Desk Y')} refusal(s), ${vSends} write(s) of V in 5 s (2.369.374: ~10 of each)`, r.H.logs.filter((l) => /REFUSED|STORM/.test(l)).slice(0, 4));
+    leg(per('desk-v') <= 1 && per('desk-y') <= 1 && per('desk-x') === 0 && vSends <= 4, `§3 B: A removed (the server will not explain the copy): at most ONE refusal per record change, no 2 Hz storm — V ${per('desk-v')}, Y ${per('desk-y')} refusal(s), ${vSends} write(s) of V in 5 s (2.369.374: ~10 of each)`, r.H.logs.filter((l) => /REFUSED|STORM/.test(l)).slice(0, 4));
     const v = r.H.layouts().desktops['desk-v'].autoSave.windows;
     leg(gateOf(ids(v).includes('win-v-s')) && J(v.find((w) => w.winId === 'win-v-s').openSpec) === J(TRIPLE()['desk-v'][2].openSpec), '§3 B: …the reconciled re-send CARRIED the server\'s row for the copy (verbatim — its id and its recipe), so nothing was dropped twice', ids(v));
     leg(r.toasts.length === 0, `§3 B: …and no toast: a refused cleanup of the page's own (its 'dup') is nothing the person asked for (here ${r.toasts.length})`, r.toasts.map(toastText));

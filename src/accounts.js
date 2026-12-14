@@ -1596,10 +1596,10 @@ class AccountManager {
     }
     // local creds: bring the dup's dir over when it's fresher/the only login
     let foldKept = null;   // r2928 (3): why the folded row's sign-in could not be moved (its folder is then kept)
-    const fromDir = this.subDir(fromId), intoDir = this.subDir(intoId), who = into.name || intoId;
+    const fromDir = this.subDir(fromId), intoDir = this.subDir(intoId);
     // r3042 (2): an aside that could not be removed or cut to its CLI keys still holds OUR token — said by name, once a merge
     let oursSaid = false;
-    const oursLeft = () => { if (oursSaid) return; oursSaid = true; console.log(`[accounts] ${who}: an archive of its earlier credential file could not be cut to the CLI's keys or removed — it still holds our token, in the member's own folder (0600)`); };
+    const oursLeft = () => { if (oursSaid) return; oursSaid = true; console.log(`[accounts] ${intoId}: an archive of its earlier credential file could not be cut to the CLI's keys or removed — it still holds our token, in the member's own folder (0600)`); };
     try {
       const intoCreds = path.join(intoDir, '.credentials.json');
       // ONE reading of each side's file: account-material's PURE credsMergeVerdict judges these bytes and the act
@@ -1651,11 +1651,11 @@ class AccountManager {
           const rests = stood.asideSettled === 'removed' ? 'it held our token alone, which is not kept (the hub writes ours again)' : stood.asideSettled === 'rest' ? 'the CLI\'s keys of it rest archived in its folder (our token in it is not kept)' : 'it rests archived in its folder';
           console.log(stood.restsArchived
             ? (code === 'changed'
-              ? `[accounts] ${into.name || intoId}: its credential file changed since the merge read it and could not go back to its name — the fresher file rests archived in its folder and its own name is empty; ${folded}`
-              : `[accounts] ${into.name || intoId}: the merge could not write its credential file (${code}) and the file read could not go back to its name — ${rests}, and its own name is empty; ${folded}`)
+              ? `[accounts] ${intoId}: its credential file changed since the merge read it and could not go back to its name — the fresher file rests archived in its folder and its own name is empty; ${folded}`
+              : `[accounts] ${intoId}: the merge could not write its credential file (${code}) and the file read could not go back to its name — ${rests}, and its own name is empty; ${folded}`)
             : code === 'changed' || code === 'symlink'
-              ? `[accounts] ${into.name || intoId}: its credential file changed or went since the merge read it — the folded row's file is not written over it; what is there stands, and ${folded}`
-              : `[accounts] ${into.name || intoId}: the merge could not write its credential file (${code}) — what is there stands, and ${folded}`);
+              ? `[accounts] ${intoId}: its credential file changed or went since the merge read it — the folded row's file is not written over it; what is there stands, and ${folded}`
+              : `[accounts] ${intoId}: the merge could not write its credential file (${code}) — what is there stands, and ${folded}`);
           if (facts) facts.stood = { why: stood.restsArchived ? 'archived' : code === 'changed' || code === 'symlink' ? 'changed' : 'error', code };
           if (foldedWhy && facts) facts.foldKept = path.relative(this.dataDir, fromDir);   // r3042 (4): WHERE the new sign-in is (no row names that folder)
         }
@@ -1664,11 +1664,11 @@ class AccountManager {
       fs.mkdirSync(intoDir, { recursive: true, mode: 0o700 });
       const moved = require('./account-material.js').moveCredentialArchives(fromDir, intoDir);
       // r2928 (3): the folded row's folder is NOT removed while a sign-in of it could not be moved — said by name, once
-      if (foldKept || (moved && moved.left)) console.log(`[accounts] ${into.name || intoId}: the folded row's sign-in could not be moved beside it (${foldKept || 'an archive did not move'}) — its folder ${path.basename(fromDir)} is kept, not removed`);
+      if (foldKept || (moved && moved.left)) console.log(`[accounts] ${intoId}: the folded row's sign-in could not be moved beside it (${foldKept || 'an archive did not move'}) — its folder ${fromId} is kept, not removed`);
       else fs.rmSync(fromDir, { recursive: true, force: true });
       if (moved && moved.left && facts) facts.foldKept = path.relative(this.dataDir, fromDir);
     } catch (e) {   // r3042 (6): any other failure of the fold's files (the settings file's write, a folder step) said by name — never silent
-      console.log(`[accounts] ${who}: the merge could not move the folded row's files (${String((e && e.code) || (e && e.message) || 'error')}) — the survivor keeps what it has; the folded row's folder ${path.basename(fromDir)} is kept, not removed`);
+      console.log(`[accounts] ${intoId}: the merge could not move the folded row's files (${String((e && e.code) || (e && e.message) || 'error')}) — the survivor keeps what it has; the folded row's folder ${fromId} is kept, not removed`);
       if (facts) facts.foldKept = path.relative(this.dataDir, fromDir);
     }
     if (from.hostLogins) into.hostLogins = { ...(from.hostLogins), ...(into.hostLogins || {}) };
@@ -2087,7 +2087,7 @@ class AccountManager {
     const readTarget = (p) => { try { return path.basename(fs.readlinkSync(p)); } catch { return null; } };
     const goneKey = this._providerKeyOf(removedProvider);
     const sameProv = (mid) => goneKey == null || this._providerKeyOf(this.memberProviderOf(mid)) === goneKey;
-    const provWord = (removedProvider && (removedProvider.label || removedProvider.kind || removedProvider.id)) || 'its provider';
+    const provWord = (removedProvider && (removedProvider.kind || removedProvider.id)) || 'its provider';   // B-ae8c (主开发 r11999): the journal's word for the provider is its kind or its id — never the label a person gave it (journal lines only)
     const failed = [];
     for (const pool of this._state.accounts.filter((x) => this._acctType(x) === 'pooled')) {
       // B-e381 (r4680, the round's should): a failure keeps the member's folder only for a pool that REFERENCED it (its list, its own link
@@ -2115,14 +2115,14 @@ class AccountManager {
             try { const c = chooseDefault ? chooseDefault(pool.id, removedId) : null; if (aliveSame.some((m) => m.id === c)) pick = c; } catch { }
             const to = aliveSame.find((m) => m.id === pick) || aliveSame[0];
             this.setPoolTarget(pool.id, to.id, { why: 'member-removed' });
-            console.warn(`[pool] "${pool.name}" target was the deleted account — re-pointed to ${to.name}${pick ? ' (decided)' : ''}`);
+            console.warn(`[pool] ${pool.id}: its target was the deleted account — re-pointed to ${to.id}${pick ? ' (decided)' : ''}`);
           } else {
             try { fs.unlinkSync(this._poolLinkDir(pool)); } catch { } // a dangling link reads as a phantom login path; absent = honestly signed-out (B-e381: the pool's own link)
             this._displayForget(pool);   // B-360d: the pool's folder is gone — never a minute of the removed member's identity on its row
             if (alive.length) {
               this._unplace(pool, null, removedId, removedProvider);   // B-87fd (3) (A): the mark and the ledger's row, one writer
-              console.warn(`[pool] "${pool.name}" target was the deleted account and no other ${provWord} member is left — the default is UNPLACED (never moved to another provider)`);
-            } else console.warn(`[pool] "${pool.name}" lost its only member to deletion — pool is unusable until a member logs in`);
+              console.warn(`[pool] ${pool.id}: its target was the deleted account and no other ${provWord} member is left — the default is UNPLACED (never moved to another provider)`);
+            } else console.warn(`[pool] ${pool.id}: lost its only member to deletion — pool is unusable until a member logs in`);
           }
         }
         for (const l of this.sessionPoolLinks(pool.id)) {
@@ -2144,7 +2144,7 @@ class AccountManager {
             try { fs.unlinkSync(l.path); } catch { }
             if (alive.length) {
               this._unplace(pool, l.sessKey, removedId, removedProvider);   // B-87fd (3) (A): the mark and the ledger's row, one writer
-              console.warn(`[pool] "${pool.name}": conversation ${l.sessKey} was on the deleted account and no ${provWord} member can take it — UNPLACED (never moved to another provider; the owner is asked)`);
+              console.warn(`[pool] ${pool.id}: conversation ${l.sessKey} was on the deleted account and no ${provWord} member can take it — UNPLACED (never moved to another provider; the owner is asked)`);
             }
           }
         }
@@ -2618,7 +2618,7 @@ class AccountManager {
     const personal = !!a.oatShape && a.oatShapeSource === 'person';
     if (fileShape && (mint || !a.oatShape || personal)) {
       if (personal && sameWordOf(a.oatShape, fileShape)) delete a.oatShapeReplaced;   // the same plan said again is no replacement (acceptance r1)
-      else if (personal) { a.oatShapeReplaced = { at: now, was: a.oatShape }; console.log(`[oat-file] ${a.name || id}: a sign-in stated the subscription type (${fileShape.subscriptionType}) — it replaces the one chosen by hand (${a.oatShape.subscriptionType || 'none chosen'})`); }
+      else if (personal) { a.oatShapeReplaced = { at: now, was: a.oatShape }; console.log(`[oat-file] ${id}: a sign-in stated the subscription type (${fileShape.subscriptionType}) — it replaces the one chosen by hand (${a.oatShape.subscriptionType || 'none chosen'})`); }
       a.oatShape = fileShape; a.oatShapeSource = 'login'; a.oatShapeAt = now;
       this._save();
     }
@@ -2645,7 +2645,7 @@ class AccountManager {
         out.removed = await material.removeCredentialFile(dir, { isOurs: (f) => oatFileOurs(f, id), rest: credsRestOf, expect: seen.stat });
         // A TAKE-BACK IS JOURNALED BY NAME (lane pool-silent-members R1): the sweep runs quiet, and 90c995a3 deleted six
         // members' files on a CLI update with no line at all — whatever the reason, the journal names the account
-        if (out.removed) console.log(`[oat-file] took ${this.get(id)?.name || id}'s long-lived-token file back out of its folder — ${v.verdict}; the pool cannot place it until its token is written again or it logs in`);
+        if (out.removed) console.log(`[oat-file] took ${id}'s long-lived-token file back out of its folder — ${v.verdict}; the pool cannot place it until its token is written again or it logs in`);
       }
     } catch (e) {
       out.verdict = 'write-failed'; out.code = String((e && e.code) || 'error');
@@ -2654,10 +2654,10 @@ class AccountManager {
       if (e && e.restsArchived) {   // r2824 (1) / r2928 (2): it could not go back — said TRUE, once an episode
         const said = (this._oatArchSaid ||= new Set());
         if (!said.has(id)) { said.add(id); console.log(out.code === 'changed'
-          ? `[oat-file] ${a.name || id}: its credential file changed since it was read and could not go back to its name — the fresher file rests archived in its folder and its own name is empty, so the next sync writes ours there`
-          : `[oat-file] ${a.name || id}: ours could not be written (${out.code}) and the file read could not go back to its name — its own name is empty, so the next sync writes ours there (${e.asideSettled === 'removed' ? 'it held our token alone, which is not kept' : e.asideSettled === 'ours' ? 'our token could not be taken out of its archive, in the member\'s own folder' : 'the CLI\'s keys in it rest archived in its folder'})`); }   // r3042 (1): as it is
-      } else if (out.code === 'changed' && this._oatFileFacts.get(id)?.code !== 'changed') console.log(`[oat-file] ${a.name || id}: its credential file changed or went since it was read — ours is not written; what is there stands`);
-      if (e && e.asideSettled === 'ours' && !e.restsArchived) console.log(`[oat-file] ${a.name || id}: an archive of its earlier file could not be cut to the CLI's keys or removed — it still holds our token, in the member's own folder (0600)`);   // r3042 (2): never silent
+          ? `[oat-file] ${id}: its credential file changed since it was read and could not go back to its name — the fresher file rests archived in its folder and its own name is empty, so the next sync writes ours there`
+          : `[oat-file] ${id}: ours could not be written (${out.code}) and the file read could not go back to its name — its own name is empty, so the next sync writes ours there (${e.asideSettled === 'removed' ? 'it held our token alone, which is not kept' : e.asideSettled === 'ours' ? 'our token could not be taken out of its archive, in the member\'s own folder' : 'the CLI\'s keys in it rest archived in its folder'})`); }   // r3042 (1): as it is
+      } else if (out.code === 'changed' && this._oatFileFacts.get(id)?.code !== 'changed') console.log(`[oat-file] ${id}: its credential file changed or went since it was read — ours is not written; what is there stands`);
+      if (e && e.asideSettled === 'ours' && !e.restsArchived) console.log(`[oat-file] ${id}: an archive of its earlier file could not be cut to the CLI's keys or removed — it still holds our token, in the member's own folder (0600)`);   // r3042 (2): never silent
     }
     const was = this._oatFileFacts.get(id);
     if (out.verdict !== 'write-failed' && this._oatArchSaid) this._oatArchSaid.delete(id);   // the episode ended: a next failed put-back is said again
@@ -3231,7 +3231,7 @@ class AccountManager {
     if (r && r.bumped === false) {
       this._linkUnconfirmedMap.set(k, { member: memberId, at: Date.now() });
       if (this._linkUnconfirmedMap.size > 512) this._linkUnconfirmedMap.delete(this._linkUnconfirmedMap.keys().next().value);
-      console.warn(`[pool] ${sessKey ? 'conversation ' + sessKey : 'pool default'}: the switch to ${this.get(memberId)?.name || memberId} may not reach the running program — its sign-in file's time could not be bumped (kept until a reading on it confirms)`);
+      console.warn(`[pool] ${sessKey ? 'conversation ' + sessKey : 'pool default'}: the switch to ${memberId} may not reach the running program — its sign-in file's time could not be bumped (kept until a reading on it confirms)`);
     } else if (r && r.bumped === true) this._linkUnconfirmedMap.delete(k);
   }
   /** The unconfirmed switch of a conversation's own link (`sessKey`) or, with none given, of the pool default's link → {member, at} | null */
@@ -3532,7 +3532,7 @@ class AccountManager {
         // (account-material.js — the bump is load-bearing; test-hot-switch-incident §C pins it)
         try { mat.repointPoolSymlink(lp, this.subDir(subId), null); swept++; this._noteSlot({ sessionId: sessKey, poolId: id, from: fromLink, to: subId, why: why + '-sweep' }); } catch { }
       }
-      if (swept) console.log(`[pool] manual target → ${target.name}: repointed ${swept} live session link(s)`);
+      if (swept) console.log(`[pool] manual target → ${target.id}: repointed ${swept} live session link(s)`);
     }
     this._notify();
     return { id, current: subId, name: target.name, swept };
@@ -3778,7 +3778,7 @@ class AccountManager {
           const was = cur;
           if (pick) this.setPoolTarget(id, pick);
           if (pick) cur = pick;
-          if (pick) console.warn(`[pool] "${a.name}" target ${was || '(none)'} is signed out — re-pointed to ${this.get(pick)?.name || pick} so the session can start; re-login the dead account in Manage Agents`);
+          if (pick) console.warn(`[pool] ${id}: its target ${was || '(none)'} is signed out — re-pointed to ${pick} so the session can start; re-login the dead account in Manage Agents`);
           if (pick) { try { global.__vsEvent?.('pool-target-signed-out', { detail: `${was || 'none'}→${pick}` }); } catch { } }
         }
       }
@@ -3801,7 +3801,7 @@ class AccountManager {
         const was = cur;
         if (alt !== was) this.setPoolTarget(id, alt);
         cur = alt;
-        if (alt !== was) console.warn(`[pool] "${a.name}" target ${this.get(was)?.name || was} has an inactive subscription — re-pointed to ${this.get(alt)?.name || alt} so the session can start`);
+        if (alt !== was) console.warn(`[pool] ${id}: its target ${was} has an inactive subscription — re-pointed to ${alt} so the session can start`);
       }
       // No remoteCreds: shipping would copy the symlink's CONTENTS to a fixed
       // remote dir, freezing the pool at spawn time and (on a macOS host)

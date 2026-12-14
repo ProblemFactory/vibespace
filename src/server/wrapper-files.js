@@ -31,7 +31,7 @@ function resolveWrapperFiles(BUFFERS_DIR, id, sockPath, { procDir = '/proc' } = 
       if (c < 0 || argv[c + 1] !== sockPath || !/(chat|acp)-wrapper\.js/.test(cmd)) continue; // claude/codex chat wrappers + the ACP wrapper (S8)
       const buf = argv.find((a) => a.endsWith('.buf'));
       if (buf) {
-        console.log(`[restore] ${id}: wrapper files resolved via /proc (counter-collision session) → ${path.basename(buf)}`);
+        console.log(`[restore] ${id}: wrapper files resolved via /proc (counter-collision session) → ${buf}`);   // B-ae8c: a whole path stays (masked at the journal's two doors off the machine)
         return { buf, sidecar: buf.replace(/\.buf$/, '.json') };
       }
     }

@@ -366,7 +366,7 @@ const legNotGone = (name, tag, H, { then = 'join' } = {}) => timed(name, async (
   if (then === 'join') {
     await sc.end();
     out.join = { m: sc.answers[1] ? sc.answers[1].m : null, endings: EVENTS.filter((e) => e.id === sc.id && e.type === 'session-ending').length };
-    out.said = JOURNAL.some((l) => l.includes(`[session] ${sc.id} `) && l.includes('are not proven gone') && l.includes('looked at again every 5 s for 120 s'));
+    out.said = JOURNAL.some((l) => l.includes(`[session] ${sc.id}: `) && l.includes('are not proven gone') && l.includes('looked at again every 5 s for 120 s'));   // B-ae8c: the conversation by its id alone (no name after it)
   } else if (then === 'gone') {
     if (w) STUCK.delete(keyOf(w));   // the wrapper reads gone now (it ended long ago)
     out.removed = await waitFor(() => !activeSessions.has(sc.id), 2500);

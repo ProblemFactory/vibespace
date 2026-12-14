@@ -234,11 +234,11 @@ console.log('§2b r2822 — THE SURVIVOR REFRESHED AT THE POINT: its fresh file 
     } });
     const fromBytes = Buffer.isBuffer(r.fromB) ? r.fromB : J(r.fromB);
     return { landed, stands: same(r.file, freshB), dupArchived: r.arch.some((a) => same(a.bytes, fromBytes)), asideLeft: r.arch.filter((a) => /-a[0-9a-f]{8}$/.test(a.name)).length, cfg: r.cfgTag, fromGone: r.fromGone, rowGone: r.rowGone, err: r.err && r.err.message,
-      mode: (() => { try { return fs.statSync(credsOf(r.am, r.into)).mode & 0o777; } catch { return null; } })(), restsSaid: r.out.filter((l) => l.includes('Into') && /could not go back to its name/.test(l)).length,
-      said: r.out.filter((l) => l.includes('Into') && /changed or went since the merge read it/.test(l)).length, leaks: SECRETS.filter((x) => has(r.out.join('\n'), x)).length,
+      mode: (() => { try { return fs.statSync(credsOf(r.am, r.into)).mode & 0o777; } catch { return null; } })(), restsSaid: r.out.filter((l) => l.includes(r.into) && /could not go back to its name/.test(l)).length,
+      said: r.out.filter((l) => l.includes(r.into) && /changed or went since the merge read it/.test(l)).length, leaks: SECRETS.filter((x) => has(r.out.join('\n'), x)).length,
       oursInFile: filesUnder(r.dataDir).some((q) => fs.readFileSync(q, 'latin1').includes(OAT)), arch: r.arch.map((a) => ({ name: a.name, mcp: (() => { try { return mcpOf(JSON.parse(a.bytes)); } catch { return null; } })(), bytes: a.bytes })),
       fileB: r.file, before: r.before, intoB: r.intoB, fromB: r.fromB, facts: r.facts, fromLeft: fs.existsSync(path.join(r.fromDir, '.credentials.json')),
-      keptSaid: r.out.filter((l) => l.includes('Into') && /could not be moved beside it/.test(l)).length, out: r.out };
+      keptSaid: r.out.filter((l) => l.includes(r.into) && /could not be moved beside it/.test(l)).length, out: r.out, into: r.into };   // into: the survivor's id the journal names (B-ae8c), read by said() below
   };
   const GUARD = "guard = creds ? { expectBytes: intoBytes, asideAs: v.archive ? v.aside : null } : {}";
   const mNoGuard = mutant({ acc: [[GUARD, 'guard = {}']] });
@@ -310,7 +310,7 @@ console.log('§2b r2822 — THE SURVIVOR REFRESHED AT THE POINT: its fresh file 
   const S1F = mF ? scene(mF, ROWS[0], { at: 'aside' }) : null;
   ok(!!S1F && gateOf(S1F.landed) && !S1F.facts.stood, 'RED control (the fact not set) ⇒ the reply would say «merged» alone (red)', S1F && S1F.facts);
   // ── r3042, the last smalls ──
-  const said = (x, re) => x.out.filter((l) => l.includes('Into') && re.test(l)).length;
+  const said = (x, re) => x.out.filter((l) => l.includes(x.into) && re.test(l)).length;   // B-ae8c (主开发 r11999): the journal names the survivor by its row's id, never its name
   // (1) the survivor held OUR token alone (no CLI keys): a failed link-in's aside is REMOVED — said as removed, never «rests archived»
   const OURS_ALONE = { name: 'survivor-ours-alone', into: (id) => oursFor(id), from: () => login(), preferFrom: false };
   const U1 = scene({ AccountManager }, OURS_ALONE, { at: 'none', linkErr: 'EIO' });
@@ -340,7 +340,7 @@ console.log('§2b r2822 — THE SURVIVOR REFRESHED AT THE POINT: its fresh file 
   // (6) the survivor's SETTINGS file write fails (EIO on its tmp): said by name, the folded folder kept, its place in the facts
   const U6 = scene({ AccountManager }, ROWS[0], { at: 'none', openErr: /\.claude\.json\./ });
   ok(said(U6, /could not move the folded row's files \(ENOSPC\)/) === 1 && !U6.fromGone && typeof U6.facts.foldKept === 'string', 'r3042 (6): the survivor\'s settings file cannot be written — said by the member\'s name (no longer the best-effort catch\'s silence), the folded folder kept, its place in the facts', { out: U6.out, facts: U6.facts });
-  const mU6 = mutant({ acc: [["      console.log(`[accounts] ${who}: the merge could not move the folded row's files", "      (() => { })(`[accounts] ${who}: the merge could not move the folded row's files"]] });
+  const mU6 = mutant({ acc: [["      console.log(`[accounts] ${intoId}: the merge could not move the folded row's files", "      (() => { })(`[accounts] ${intoId}: the merge could not move the folded row's files"]] });
   const U6X = mU6 ? scene(mU6, ROWS[0], { at: 'none', openErr: /\.claude\.json\./ }) : null;
   ok(!!U6X && said(U6X, /could not move the folded row's files/) === 0, 'RED control (the outer catch silent — the release) ⇒ nothing is said (red)', U6X && U6X.out);
 }

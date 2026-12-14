@@ -280,7 +280,7 @@ async function hubLegs(WSH, { quiet = false } = {}) {
     await P.send(w(901, rows(['v-h', 'v-g'], G)));
     const f = refusals(P)[0];
     leg(gateOf(f) && f.reason === 'chain-disagrees' && J(f.windows) === J(['win-v-s']) && H.writes() === 0 && J(Object.keys(f).sort()) === J(['desktopId', 'reason', 'sentAt', 'state', 'type', 'windows']), '§2 r3 G: the r2 re-send (host [v-h, v-g] beside the copy\'s guest row [v-h, win-v-s, v-g]) is REFUSED \'chain-disagrees\' — nothing written, the rows named, the record kept (ab1226ff2: accepted; every page ungrouped the copy)', P.frames);
-    leg(verdictOf(H.logs.some((l) => /REFUSED a record of desktop "Desk V" \(desk-v\): its rows disagree about a tab group \(win-v-s/.test(l))), '§2 r3 G …the journal names the rows', H.logs.filter((l) => /REFUSED/.test(l)));
+    leg(verdictOf(H.logs.some((l) => /REFUSED a record of desktop desk-v: its rows disagree about a tab group \(win-v-s/.test(l))), '§2 r3 G …the journal names the rows', H.logs.filter((l) => /REFUSED/.test(l)));
     await P.send(w(902, rows(['v-h', 'v-g'], G)));
     leg(refusals(P).length === 1, '§2 r3 G …a repeat within 10 s is never answered (law C)', refusals(P).length);
     const H2 = hub(WSH, DOC({ ...TRIPLE(), 'desk-v': rows(['v-h', 'v-g'], G) })), P2 = H2.connect();
@@ -291,13 +291,13 @@ async function hubLegs(WSH, { quiet = false } = {}) {
   {
     const H = hub(WSH, DOC(TRIPLE())), P = H.connect(), Q = H.connect();
     for (let i = 0; i < 50; i++) await P.send(vWrite([{ id: 'win-v-s', why: 'unbuilt' }], 100 + i));
-    const refusedLines = H.logs.filter((l) => /\[layout-sync\] REFUSED a record of desktop "Desk V"/.test(l));
+    const refusedLines = H.logs.filter((l) => /\[layout-sync\] REFUSED a record of desktop desk-v:/.test(l));
     leg(refusals(P).length === 1 && refusedLines.length === 1 && H.tele.filter((e) => e.name === 'layout-sync-refused').length === 1 && H.writes() === 0, '§2 C: 50 identical refused records from one client ⇒ ONE refusal frame, ONE refusal line, ONE telemetry count (2.369.374: 50 of each)', { refusals: refusals(P).length, lines: refusedLines.length });
     leg(!H.logs.some((l) => /STORM/.test(l)), '§2 C: …no line per repeat while the storm runs', H.logs.filter((l) => /STORM/.test(l)));
     await Q.send(vWrite([{ id: 'win-v-s', why: 'unbuilt' }], 400));
     leg(refusals(Q).length === 1, '§2 C: …another client sending the same record has its own memory (answered)');
     await P.send(vWrite([{ id: 'win-v-s', why: 'dup', by: 'win-x-s' }], 300));
-    const storm = H.logs.filter((l) => /\[layout-sync\] STORM: client #\d+ re-sent a record of desktop "Desk V" \(desk-v\) that was refused for the same reason 49 more time\(s\) in [\d.]+ s — not answered/.test(l));
+    const storm = H.logs.filter((l) => /\[layout-sync\] STORM: client #\d+ re-sent a record of desktop desk-v that was refused for the same reason 49 more time\(s\) in [\d.]+ s — not answered/.test(l));
     leg(acks(P).length === 1 && storm.length === 1 && verdictOf(H.tele.some((e) => e.name === 'layout-sync-storm' && e.detail === '49')), '§2 C: a CHANGED record is judged afresh (here accepted) and the storm is said ONCE — client, desktop, count 49; telemetry layout-sync-storm', { storm, tele: H.tele.filter((e) => /storm/.test(e.name)) });
     leg(H.logs.filter((l) => /STORM/.test(l)).length === 1, '§2 C: …exactly one storm line');
   }

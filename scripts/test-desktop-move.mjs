@@ -349,7 +349,7 @@ else await (async () => {
       ok(J(await serverIds('desk-hr')) === J(before), 'E: the server\'s record of HR is unchanged', J(await serverIds('desk-hr')));
       await sleep(500);
       ok(!B.got.some((m) => m.type === 'layout-sync' && m.desktopId === 'desk-hr'), 'E: nothing was broadcast to another socket');
-      ok(verdictOf(/\[layout-sync\] REFUSED a record of desktop "HR" \(desk-hr\): it drops 3 window\(s\)/.test(journal.slice(j0))), 'E: the journal names the refusal', journal.slice(j0).slice(-400));
+      ok(verdictOf(/\[layout-sync\] REFUSED a record of desktop desk-hr: it drops 3 window\(s\)/.test(journal.slice(j0))), 'E: the journal names the refusal', journal.slice(j0).slice(-400));
       // CONTROL: the same shrink with a close for each window (a user's bulk close) is accepted
       A.s.send(J({ type: 'layout-sync', desktopId: 'desk-hr', state: { windows: [W('win-x-e', 'x-e', { left: 0, top: 0, width: 0.3, height: 0.3 })] }, evidence: before.map((id) => ({ id, why: 'closed' })) }));
       ok(verdictOf(await until(async () => J(await serverIds('desk-hr')) === J(['win-x-e']), 3000)), 'E: CONTROL — the same shrink carrying a close for each window is ACCEPTED (a bulk close still works)', J(await serverIds('desk-hr')));
@@ -390,7 +390,7 @@ else await (async () => {
       ok(J(heldPre) === J(['win-fin-1-f']), 'F: the pre-fix writer reproduces the incident\'s wipe (HR\'s held record = the moved window alone right after the drop; since verify r3 ③ the switch\'s own save leaves and the belt\'s refusal repairs the page before anyone looks — the wipe is sampled at its source)', J(heldPre));
       await clickPreview('desk-hr');
       await nudge(); // his autosave — the shrinking write
-      const refused = await until(() => /\[layout-sync\] REFUSED a record of desktop "HR"/.test(journal.slice(j0)), 5000);
+      const refused = await until(() => /\[layout-sync\] REFUSED a record of desktop desk-hr:/.test(journal.slice(j0)), 5000);
       ok(verdictOf(refused), 'F: the server REFUSED the shrinking write (the belt)', journal.slice(j0).slice(-500));
       const want = sortIds(['win-hr-1-f', 'win-hr-2-f', 'win-hr-3-f', 'win-fin-1-f']);
       ok(verdictOf(await until(async () => J(await ev(SHOWN)) === J(want), 6000)), 'F: the page reconciled — HR\'s 3 windows opened beside the moved one', J(await ev(SHOWN)));

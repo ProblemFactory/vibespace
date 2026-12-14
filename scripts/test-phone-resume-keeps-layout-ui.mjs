@@ -183,7 +183,7 @@ else await (async () => {
   //    leg PRINTS each refusing line of its window, green or red, and admits ONLY that tie: the older-base kind, N → N windows, at most
   //    one a follower a followed resume. The other four kinds the hub writes for a desktop record (src/ws-handler.js: no such desktop,
   //    the shrink belt, a tab group's rows disagreeing, the layer gate of a phone record) stay RED by name.
-  const STALE = /\[layout-sync\] REFUSED a (?:phone |desktop )?record of desktop "[^"]*" \(([^)]+)\): written from an older base \([^)]*\) — (\d+) → (\d+) windows; the sender adopts the record kept/;
+  const STALE = /\[layout-sync\] REFUSED a (?:phone |desktop )?record of desktop ([^:\s]+): written from an older base \([^)]*\) — (\d+) → (\d+) windows; the sender adopts the record kept/;
   const refusedSince = (from) => journal.slice(from).split('\n').filter((l) => /REFUSED/.test(l));
   const journalLaw = (lines, maxStale) => {
     const why = []; let stale = 0;
@@ -387,16 +387,16 @@ else await (async () => {
     ok(gateOf(sTie.ok) && gateOf(sTie2.ok) && verdictOf(LT.ok), '④ …the hub REFUSED the phone\'s record ONCE from an older base (the stale line, N → N); the phone ADOPTED the record kept and sent ONE more frame, ACCEPTED (its ack read); then nothing; b-2\'s row keeps its id and box; the phone shows nothing; the layer gate refused nothing', { why: LT.why, settled: [sTie, sTie2] });
     // CONTROLS — the law goes red where the harm is (copies of these very facts): the phone sending on and on; the layer gate refusing it
     const cOn = phoneTieLaw({ ...TF, sendsLater: TF.sends + 2 });
-    const cGate = phoneTieLaw({ ...TF, lines: [...phLines, '[layout-sync] REFUSED a phone record of desktop "B" (desk-b): it changes zIndex (window b-2) — a phone writes the workspace only; the server keeps its record'] });
+    const cGate = phoneTieLaw({ ...TF, lines: [...phLines, '[layout-sync] REFUSED a phone record of desktop desk-b: it changes zIndex (window b-2) — a phone writes the workspace only; the server keeps its record'] });
     ok(!cOn.ok && verdictOf(cOn.why.some((w) => /after the settle/.test(w))), '④ CONTROL: a copy in which the phone sends on and on (no settle) is RED, by name', cOn.why);
     ok(!cGate.ok && verdictOf(cGate.why.some((w) => /the layer gate refused/.test(w))), '④ CONTROL: a copy in which the layer gate refuses the phone\'s record is RED, by name', cGate.why);
     const lines4 = refusedSince(j4), law4 = journalLaw(lines4, 3), warns4 = await warnsOf(); printRefused('④', lines4);
     // CONTROLS of the journal law (the round's should): each of the four OTHER kinds the hub writes, and a stale line that loses a window — red by name
     const OTHER = ['[layout-sync] REFUSED a record of desktop desk-b: no such desktop (deleted meanwhile); the sender is told',
-      '[layout-sync] REFUSED a record of desktop "Desk B" (desk-b): it drops 1 window(s) with no close/move/kill (b-2) — 2 → 1; the server keeps its record',
-      '[layout-sync] REFUSED a record of desktop "Desk B" (desk-b): its rows disagree about a tab group (b-1, b-2: a member\'s own row names other members) — the server keeps its record',
-      '[layout-sync] REFUSED a phone record of desktop "Desk B" (desk-b): it changes zIndex (window b-2) — a phone writes the workspace only; the server keeps its record',
-      '[layout-sync] REFUSED a phone record of desktop "Desk B" (desk-b): written from an older base (2026-11-20T00:00:00.000Z < the record kept, 2026-11-20T00:00:01.000Z) — 2 → 1 windows; the sender adopts the record kept'];
+      '[layout-sync] REFUSED a record of desktop desk-b: it drops 1 window(s) with no close/move/kill (b-2) — 2 → 1; the server keeps its record',
+      '[layout-sync] REFUSED a record of desktop desk-b: its rows disagree about a tab group (b-1, b-2: a member\'s own row names other members) — the server keeps its record',
+      '[layout-sync] REFUSED a phone record of desktop desk-b: it changes zIndex (window b-2) — a phone writes the workspace only; the server keeps its record',
+      '[layout-sync] REFUSED a phone record of desktop desk-b: written from an older base (2026-11-20T00:00:00.000Z < the record kept, 2026-11-20T00:00:01.000Z) — 2 → 1 windows; the sender adopts the record kept'];
     const kindsRed = OTHER.map((l) => journalLaw([l], 9));
     ok(verdictOf(kindsRed.every((r) => !r.ok && r.why.length === 1)), '④ CONTROL: the journal law is RED, by name, for each of the four other kinds of refusal and for a stale line that loses a window', kindsRed.map((r) => r.why[0]));
     const branches = [['refused twice', { ...TF, refused: ['stale', 'stale'] }, /exactly ONE stale refusal/], ['the row moved', { ...TF, rowKept: false }, /did not keep its id and box/], ['a toast shown', { ...TF, shown: ['global-toast global-toast-info: x'] }, /showed the person a toast/], ['no ack', { ...TF, acks: 0 }, /was not accepted/]];

@@ -489,5 +489,24 @@ console.log('⑦ the pictures suite\'s plant, walked fast (test-agy-pool-pages-c
   }
 }
 
+// ── ⑧ B-ae8c (主开发 r12025 / r12029, the form of r11789): THE ACCOUNT's ID IN ITS OWN RENAME DIALOG. The journal names an account and a pool
+// by its row's own id, so the dialog a person opens for that account (⋯ → Rename account, all three rosters, a pool's too) shows it
+// READ-ONLY with the product's copy control — through the shared input dialog's ONE option for it, `rows` (lane lg-vault-file's B-ae8c:
+// read-only lines under the box, each with Session Properties' copy control); no field of this page's own. Never a taller row, a new
+// column or a menu row. The dialog itself needs a browser page (this suite's fake document draws none of it), so the leg reads the PURE
+// helper (the row's id; none for a login's `__…__` row) and the wiring (every Rename account hands it; the dialog draws `rows` with the
+// copy control). RED on the base product: no helper, no row handed. Total on both products: every part is a boolean
+console.log('⑧ B-ae8c: an account\'s ID in its Rename dialog');
+{
+  const helper = typeof MA.accountIdRows === 'function'
+    && JSON.stringify(MA.accountIdRows(g1.id)) === JSON.stringify([{ label: 'ID', value: g1.id }]) && JSON.stringify(MA.accountIdRows('__home_global__')) === '[]' && JSON.stringify(MA.accountIdRows(undefined)) === '[]';
+  const UT = read('src/lib/utils.js'), MAs = read('src/lib/manage-agents.js');
+  const renames = (MAs.match(/showInputDialog\(\{ title: t\('Rename account'\)[^\n]*/g) || []);
+  const handed = renames.filter((l) => l.includes("confirmText: t('Save'), rows: accountIdRows(id) })")).length;
+  const draws = /from = null, rows = null \} = \{\}\) \{/.test(UT) && UT.includes('for (const rw of Array.isArray(rows) ? rows : []) {') && UT.includes("v.className = 'session-detail-value session-detail-copyable'");
+  ok('B-ae8c: every «Rename account» dialog hands the account\'s ID (the id the journal prints — the row\'s own; none for a login\'s row) through the shared input dialog\'s read-only rows, drawn with Session Properties\' copy control',
+    helper && renames.length === 3 && handed === 3 && draws, JSON.stringify({ helper, renames: renames.length, handed, draws }));
+}
+
 console.log(`\n${fail ? fail + ' FAILED (' + pass + ' passed)' : 'ALL PASS (' + pass + ')'}`);
 process.exit(fail ? 1 : 0);
