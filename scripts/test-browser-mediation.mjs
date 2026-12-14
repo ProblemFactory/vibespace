@@ -1480,9 +1480,9 @@ console.log('— ⑩ B-f1b5 the place gate: a listed site\'s address reaches a t
       navigate: async (pid, tid, url) => { log.push({ k: 'nav', tid, url, at: Date.now() }); return navOk ? { ok: true } : { ok: false, error: 'the stand-in refused the navigation' }; },
       close: async (pid, tid) => { log.push({ k: 'close', tid, at: Date.now() }); return closeOk ? true : { ok: false, error: 'the stand-in close failed' }; } };
   };
-  const placeScene = async (Mod, gateOpts, steps, upOpts = {}, grantOpts = {}) => {
-    const U = await placeUp(upOpts), said = [], med = Mod.create({ log: { log: (x) => said.push(String(x)), warn: (x) => said.push(String(x)) } }), G = placeGateOf(gateOpts);
-    med.setPlaceGate(G);
+  const placeScene = async (Mod, gateOpts, steps, upOpts = {}, grantOpts = {}, { gate = true, loginFence = null } = {}) => {
+    const U = await placeUp(upOpts), said = [], med = Mod.create({ log: { log: (x) => said.push(String(x)), warn: (x) => said.push(String(x)) }, ...(loginFence ? { loginFence } : {}) }), G = placeGateOf(gateOpts);
+    if (gate) med.setPlaceGate(G);   // r11867 R4: a scene with no place gate (the login fence's wait alone)
     const g = await med.grantFor({ profileId: 'bp-000000f1', browserKey: 'bk-000000f1', upstream: U.url, ...grantOpts });
     const ws = new WebSocket(g.url); await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
     const got = []; ws.on('message', (d) => { try { got.push({ at: Date.now(), m: JSON.parse(String(d)) }); } catch { /* none */ } });
@@ -1627,7 +1627,7 @@ console.log('— ⑩ B-f1b5 the place gate: a listed site\'s address reaches a t
     const nav2 = await call('Page.navigate', { url: OTHER }, sid);
     return { cr, nav, nav2 };
   });
-  const unread12 = (x) => codeOf(x.out.cr) === 'place_not_set' && /the plan of its place could not be read/.test(wordsOf(x.out.cr)) && codeOf(x.out.nav) === 'place_not_set' && codeOf(x.out.nav2) === 'place_not_set'
+  const unread12 = (x) => codeOf(x.out.cr) === 'place_not_set' && /VibeSpace could not read this browser profile's planned place, so no tab was opened for https:\/\/listed\.example/.test(wordsOf(x.out.cr)) && !/could not be set on the tab|stop and start/.test(wordsOf(x.out.cr)) && /the tab was not sent to https:\/\/listed\.example/.test(wordsOf(x.out.nav)) && codeOf(x.out.nav) === 'place_not_set' && codeOf(x.out.nav2) === 'place_not_set'
     && x.seen.filter((y) => y.method === 'Target.createTarget').length === 1 && !firstSeen(x, 'Page.navigate') && !x.log.some((y) => y.k === 'ask') && x.said.filter((l) => /the plan of its place could not be read/.test(l)).length === 1;
   const s12t = await unreadScene(MED, 'throw'), s12n = await unreadScene(MED, null);
   okT(unread12(s12t) && unread12(s12n), '⑩ (12) r11769 M4: a plan that could NOT be read (the look throws · the look answers no plan) is never «no sites» — the listed create and both navigates refused by name as not placed, nothing of them sent, no wait asked, said ONCE; the empty create passes',
@@ -1653,14 +1653,14 @@ console.log('— ⑩ B-f1b5 the place gate: a listed site\'s address reaches a t
   // catch (f522aff3c) — read on the navigate's road, whose throw the chain swallows: the agent's navigate gets NO answer (the create's road
   // would end the suite's own process on an uncaught throw — the kit's red of f522aff3c itself)
   const s15 = await placeScene(MED, { answer: false, listedThrows: true }, async (call) => {
-    const cr = await call('Target.createTarget', { url: LISTED });
+    const cr = await call('Target.createTarget', { url: LISTED }), crA = await call('Target.createTarget', { url: 'listed.example/page' });   // crA: an address with no scheme (r11867 R3's second clause)
     const { sid } = await born(call);
     const nav = await call('Page.navigate', { url: LISTED }, sid);
-    return { cr, nav };
+    return { cr, crA, nav };
   });
-  okT(codeOf(s15.out.cr) === 'place_not_set' && /the plan of its place could not be read/.test(wordsOf(s15.out.cr)) && codeOf(s15.out.nav) === 'place_not_set' && /the plan of its place could not be read/.test(wordsOf(s15.out.nav))
+  okT(codeOf(s15.out.cr) === 'place_not_set' && /could not read this browser profile's planned place, so no tab was opened/.test(wordsOf(s15.out.cr)) && !/could not be set on the tab|stop and start/.test(wordsOf(s15.out.cr)) && /could not read the address listed\.example\/page — it is not a full address — .*Give the address in full, with its scheme/.test(wordsOf(s15.out.crA)) && codeOf(s15.out.nav) === 'place_not_set' && /could not read this browser profile's planned place, so the tab was not sent/.test(wordsOf(s15.out.nav))
     && !firstSeen(s15, 'Target.createTarget', (x) => x.params.url === LISTED) && !firstSeen(s15, 'Page.navigate') && s15.said.filter((l) => /the plan of its place could not be read \(its look «listed» could not be read\)/.test(l)).length === 1,
-    '⑩ (15) r11807: the gate\'s look «listed» THROWS — the listed create and the navigate not placed are refused by name as not read, nothing of them sent, every call answered, said once', { cr: wordsOf(s15.out.cr), nav: wordsOf(s15.out.nav), seen: s15.seen.map((x) => x.method), said: s15.said.filter((l) => /could not be read/.test(l)) });
+    '⑩ (15) r11807: the gate\'s look «listed» THROWS — the listed create and the navigate not placed are refused by name as not read, nothing of them sent, every call answered, said once; r11867 R3: the words say WHAT could not be read (the plan; an address with no scheme) and nothing a restart would not cure', { cr: wordsOf(s15.out.cr), crA: wordsOf(s15.out.crA), nav: wordsOf(s15.out.nav), seen: s15.seen.map((x) => x.method), said: s15.said.filter((l) => /could not be read/.test(l)) });
   const rawGate = MUTP.load('src/server/cdp-mediator.js', editAnchor(medSrc10, "typeof f.readyFor === 'function' ? guardedGate(f) : null; }\n", "typeof f.readyFor === 'function' ? f : null; }\n", 'src/server/cdp-mediator.js'), 'raw-looks');
   const r15 = await placeScene(rawGate, { answer: false, listedThrows: true }, async (call) => {
     const { sid } = await born(call);
@@ -1668,6 +1668,31 @@ console.log('— ⑩ B-f1b5 the place gate: a listed site\'s address reaches a t
     return { nav: await Promise.race([navP, sleep(800).then(() => 'NO ANSWER')]) };
   });
   okT(r15.out.nav === 'NO ANSWER' && !firstSeen(r15, 'Page.navigate') && r15.said.some((l) => /a call held for the place threw/.test(l)), '⑩ (15) RED (the looks outside any catch, as f522aff3c had them): the navigate\'s «listed» throws in the held call — the agent\'s navigate gets NO answer at all', { nav: r15.out.nav, said: r15.said.filter((l) => /threw/.test(l)) });
+  // ── r11867 (主开发, the short round's smalls): the reds owed, and the login fence's wait judged again
+  const trap10 = async (fn) => { const uncaught = []; const t = (e) => uncaught.push(String((e && (e.message || e.code)) || e).slice(0, 120)); process.on('uncaughtException', t); try { return { ...(await fn()), uncaught }; } finally { process.removeListener('uncaughtException', t); } };
+  // (15) RED, the CREATE's road: the looks outside any catch — the create's «listed» throws in the socket's handler (an uncaught throw,
+  // heard here by a listener around the scene: the kit's red of f522aff3c itself), and the create gets NO answer
+  const r15c = await trap10(() => placeScene(rawGate, { listedThrows: true }, async (call) => ({ cr: await Promise.race([call('Target.createTarget', { url: LISTED }), sleep(800).then(() => 'NO ANSWER')]) })));
+  okT(r15c.out.cr === 'NO ANSWER' && r15c.uncaught.some((m) => /the stand-in look «listed» threw/.test(m)), '⑩ (15) RED, the CREATE\'s road (the looks outside any catch, as f522aff3c had them): the create\'s «listed» throws uncaught in the socket\'s handler and the create gets NO answer', { cr: r15c.out.cr, uncaught: r15c.uncaught });
+  // (14) RED: the close said done whatever it answered (as before r11769) — the refusal promises a close that did not happen
+  const closeSaidDone = MUTP.load('src/server/cdp-mediator.js', editAnchor(medSrc10, "      const closed = cr === true || !!(cr && typeof cr === 'object' && cr.ok !== false);\n", "      const closed = true;\n", 'src/server/cdp-mediator.js'), 'close-said-done');
+  const r14 = await placeScene(closeSaidDone, { answer: false, closeOk: false }, createListed), r14b = await placeScene(closeSaidDone, { navOk: false, closeOk: false }, createListed);
+  okT(codeOf(r14.out) === 'place_not_set' && !/could NOT be closed/.test(wordsOf(r14.out)) && codeOf(r14b.out) === 'address_not_sent' && /the empty tab was closed/.test(wordsOf(r14b.out)) && !r14.said.some((l) => /could NOT be closed/.test(l)),
+    '⑩ (14) RED (the close said done, as before r11769): a close that FAILED is told «closed» in the words and the journal', { notSet: wordsOf(r14.out), notSent: wordsOf(r14b.out) });
+  // (16) r11867 R4: M2 AT THE OTHER WAIT — an agent's script waits on the login fence's post-lift recheck (300 ms; no place gate); the
+  // person takes over during it: judged again before it is sent, refused in the pause's own words, never sent. RED: the fence's chain
+  // sends with no second reading (as before r11867)
+  const fenceScene = (Mod) => { const P = { v: false }; return placeScene(Mod, {}, async (call) => {
+    const { sid } = await born(call);
+    const evP = call('Runtime.evaluate', { expression: '1' }, sid);
+    await sleep(40); P.v = true;
+    return { ev: await evP };
+  }, {}, { paused: () => P.v }, { gate: false, loginFence: { hasPostLiftGuard: () => true, recheckPostLift: async () => { await sleep(300); return { ok: true }; } } }); };
+  const s16 = await fenceScene(MED);
+  okT(codeOf(s16.out.ev) === M.INTERRUPTED_CODE && !firstSeen(s16, 'Runtime.evaluate'), '⑩ (16) r11867 R4: a script held on the LOGIN FENCE\'s chain, the person took over during that wait — judged again before it is sent: refused in the pause\'s own words, never sent', { ev: s16.out.ev && s16.out.ev.m, seen: s16.seen.map((x) => x.method) });
+  const fenceRed = MUTP.load('src/server/cdp-mediator.js', editAnchor(medSrc10, ' : waited ? sendJudged() : forwardNow());', ' : forwardNow());', 'src/server/cdp-mediator.js'), 'fence-not-judged');
+  const r16 = await fenceScene(fenceRed);
+  okT(!!firstSeen(r16, 'Runtime.evaluate') && !codeOf(r16.out.ev), '⑩ (16) RED (the fence\'s chain with no second reading, as before r11867): the script reaches the tab under the person\'s hands', { seen: r16.seen.map((x) => x.method) });
   for (const r of copiesCensus(MUTP.files, MUTP.dir, REPO, { minCopies: 3 })) ok(verdictOf(r.pass), '⑩ tree ' + r.name + (r.pass ? '' : ' — ' + r.detail));
 }
 
