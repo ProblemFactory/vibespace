@@ -42,6 +42,7 @@ export async function bootWorld(name, { chrome: withChrome = true, env: extraEnv
     for (const d of devKids) { try { if (d.exitCode == null && d.signalCode == null) d.kill('SIGTERM'); } catch {} }
     try { chrome?.kill('SIGKILL'); } catch {}
     try { srv?.kill('SIGKILL'); } catch {}
+    try { const d0 = endDaemonsOf(path.join(home, '.vibespace', 'agentd')); console.log(`  · the hub under test's device #0: ${d0.length} daemon(s) ended by identity (its birth record under the run's home)`); } catch {}   // 主开发 r12242: the hub under test's OWN device #0 — the server boots its local daemon at <HOME>/.vibespace/agentd (src/agentd/client.js _root; HOME = this run's stamped home, the agent root empty), whose birth record lies at <that root>/state/agentd.birth: ended by that identity here, BEFORE the ender over the device folder, which would otherwise find it unowned and say it «left alone» (a daemon of the device folder keeps this run as its parent: this call passes it by, unsaid)
     try { endDaemonsOf(devDir); } catch {}
     for (const root of [wt, chromeDir, home, stubDir, devDir]) { try { endRootedProcesses(root); } catch {} }
     try { execSync(`git worktree remove --force ${wt}`, { cwd: REPO, stdio: 'ignore' }); } catch {}
