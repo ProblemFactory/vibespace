@@ -50,7 +50,7 @@ function create({ dataDir, rootDir, claudeCmd = null, pinned = SCHEMA_CLI_VERSIO
   // the record written once. TORN: kept aside once, then empty (the hold's own law)
   const isRecord = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   let pending = {};
-  const say = (v, source) => {
+  const sayNewer = (v, source) => {   // a CLI version newer than the record table (v: the version; source: 'hub' or the records)
     log(`[cli-registration] claude ${v} is newer than this release's record table — a record kind it adds is listed in Diagnostics, conversations are not affected (seen ${source === 'hub' ? 'as the hub\'s CLI' : 'on a conversation\'s records'}; this release knows ${pinned[pinned.length - 1]} and older. Record draft: Manage agents ▸ claude ▸ 生成记录草稿, or node scripts/claude-cli-dump.mjs --auto)`);
     try { event('cli-unknown-version', `claude ${v} · ${source}`); } catch { }
   };
@@ -67,7 +67,7 @@ function create({ dataDir, rootDir, claudeCmd = null, pinned = SCHEMA_CLI_VERSIO
         else { seen[ver] = rec; fresh.push([ver, rec.sources[0]]); }
       }
       if (Object.keys(kept).length) save();
-      for (const [ver, source] of fresh) say(ver, source);
+      for (const [ver, source] of fresh) sayNewer(ver, source);
     } });
   { let read; try { read = { text: fs.readFileSync(stateFile, 'utf8') }; } catch (error) { read = { error }; }
     const a = SR.storeAnswer(read, { valid: isRecord });   // the record of the builds said: THE ANCHOR (test-data-store-census)
@@ -99,7 +99,7 @@ function create({ dataDir, rootDir, claudeCmd = null, pinned = SCHEMA_CLI_VERSIO
     if (rec && rec.sources.includes(source)) return { version: v, registered: false, said: false };
     seen[v] = rec ? { ...rec, sources: [...rec.sources, source] } : { firstSeen: now(), sources: [source] };
     save();
-    if (!rec) say(v, source);
+    if (!rec) sayNewer(v, source);
     return { version: v, registered: false, said: !rec };
   }
   function draftOf(v) {

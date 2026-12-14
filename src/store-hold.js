@@ -116,7 +116,7 @@ function create({ file, valid = () => true, parse = JSON.parse, readWhole = null
   function arm() {
     if (stopped || !held || timer) return;
     const ms = tries < silentMs.length ? silentMs[tries] : SR.retryDelay(tries - silentMs.length + 1, ladder);
-    timer = later(() => { timer = null; readAgain().catch((e) => { log.warn?.(`[store-hold] ${path.basename(file)}: a read again failed: ${(e && e.message) || e}`); arm(); }); }, ms);
+    timer = later(() => { timer = null; readAgain().catch((e) => { log.warn?.(`[store-hold] ${file}: a read again failed: ${(e && e.message) || e}`); arm(); }); }, ms);
   }
   /** ONE read again, OFF the loop, one in flight → true when the hold lifted */
   async function readAgain() {
@@ -130,7 +130,7 @@ function create({ file, valid = () => true, parse = JSON.parse, readWhole = null
     const a = answerOf(read);
     if (a.state === 'data') {
       const was = held; held = null; value = a.value; text = read.text; missing = false; tries = 0;
-      try { onLift?.(value, was); } catch (e) { log.warn?.(`[store-hold] ${path.basename(file)}: its lift's hooks failed: ${(e && e.message) || e}`); }
+      try { onLift?.(value, was); } catch (e) { log.warn?.(`[store-hold] ${file}: its lift's hooks failed: ${(e && e.message) || e}`); }
       return true;
     }
     // still held: a file GONE since the hold stays held (the next START judges a truly absent file); the kind follows the read
@@ -172,7 +172,7 @@ function create({ file, valid = () => true, parse = JSON.parse, readWhole = null
         const b = Buffer.isBuffer(part) ? part : Buffer.from(String(part));
         for (let o = 0; o < b.length;) { const n = fs.writeSync(fd, b, o, b.length - o); if (!(n > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); o += n; }
       }
-      if (sync) { try { fs.fsyncSync(fd); } catch (e) { if (!FDC.SYNC_UNSUPPORTED.has(e && e.code)) throw e; if (!unsyncSaid) { unsyncSaid = true; log.warn?.(`[store-hold] ${FDC.syncUnsupportedWords(path.basename(file), e.code)}`); } } }
+      if (sync) { try { fs.fsyncSync(fd); } catch (e) { if (!FDC.SYNC_UNSUPPORTED.has(e && e.code)) throw e; if (!unsyncSaid) { unsyncSaid = true; log.warn?.(`[store-hold] ${FDC.syncUnsupportedWords(file, e.code)}`); } } }
     } catch (e) { failed = e; }
     try { fs.closeSync(fd); } catch (e) { if (!failed) failed = e; }   // a close that fails after the writes: its bytes may not be there
     fd = null;
@@ -209,7 +209,7 @@ function create({ file, valid = () => true, parse = JSON.parse, readWhole = null
   function tell() {
     if (producedSeq <= toldSeq) return;
     toldSeq = producedSeq;
-    try { onLanded?.(producedValue); } catch (e) { log.warn?.(`[store-hold] ${path.basename(file)}: its landing's hooks failed: ${(e && e.message) || e}`); }
+    try { onLanded?.(producedValue); } catch (e) { log.warn?.(`[store-hold] ${file}: its landing's hooks failed: ${(e && e.message) || e}`); }
   }
   /** THE CHANGE: `next` is the store's value now (the pending state); `bytes(value)` makes its bytes (a text, or its PARTS in order)
    *  when the write is due — for the LATEST value; `name` the writer's row; `accepted()` the caller's own commit (its cache, its facts),
@@ -261,7 +261,7 @@ function create({ file, valid = () => true, parse = JSON.parse, readWhole = null
   function failedAtWriter(err) {
     if (!onUnsaved) return;
     const code = (err && err.code) || null, why = String((err && err.message) || err || 'write failed').slice(0, 200);
-    if (!owed) { owed = { produce: null, code, why, since: now(), rung: 'silent', tries: 0 }; log.warn?.(`[store-hold] ${path.basename(file)} could not be written (${code || why}) — the change is kept in memory and the store writer writes it again`); begun(); }
+    if (!owed) { owed = { produce: null, code, why, since: now(), rung: 'silent', tries: 0 }; log.warn?.(`[store-hold] ${file} could not be written (${code || why}) — the change is kept in memory and the store writer writes it again`); begun(); }
     owed.tries++; owed.code = code || owed.code; owed.why = why;
     if (owed.rung === 'silent' && owed.tries >= silentMs.length) say();
   }
@@ -314,7 +314,7 @@ function create({ file, valid = () => true, parse = JSON.parse, readWhole = null
     const was = owedFacts(); owed = null;
     try { onOwedOver?.({ landed: false, said: was.rung === 'said', since: was.since }); } catch { /* the caller's */ }
     if (owedTimer) { (schedule ? null : clearTimeout(owedTimer)); owedTimer = null; }
-    log.warn?.(`[store-hold] ${path.basename(file)}: the owed write ends — ${why}`);
+    log.warn?.(`[store-hold] ${file}: the owed write ends — ${why}`);
     return was;
   }
   function landed() {
@@ -324,7 +324,7 @@ function create({ file, valid = () => true, parse = JSON.parse, readWhole = null
     if (liftWaits && liftWaits()) { if (owed.produce) { owed.produce = null; if (owedTimer) { (schedule ? null : clearTimeout(owedTimer)); owedTimer = null; } } return; }
     const was = owed; owed = null;
     if (owedTimer) { (schedule ? null : clearTimeout(owedTimer)); owedTimer = null; }
-    log.warn?.(`[store-hold] ${path.basename(file)} is written again — the change kept since ${new Date(was.since).toISOString()} landed`);
+    log.warn?.(`[store-hold] ${file} is written again — the change kept since ${new Date(was.since).toISOString()} landed`);
     if (was.rung === 'said') { try { onSaved?.({ file: path.basename(file), since: was.since }); } catch { /* said by the caller */ } }
     try { onOwedOver?.({ landed: true, said: was.rung === 'said', since: was.since }); } catch { /* the caller's */ }
   }
@@ -361,7 +361,7 @@ function create({ file, valid = () => true, parse = JSON.parse, readWhole = null
     if (r.nothing) { endOwed('nothing to write any more'); return true; }   // nothing owed: no landing said, nothing kept
     if (named(r.error)) { endOwed((r.error && r.error.message) || String(r.error)); throw r.error; }   // the same clearing as the ladder's road
     const code = (r.error && r.error.code) || null, why = String((r.error && r.error.message) || r.error).slice(0, 200);
-    if (!owed) { owed = { produce, code, why, since: now(), rung: 'silent', tries: 0 }; log.warn?.(`[store-hold] ${path.basename(file)} could not be written (${code || why}) — the change is kept in memory and written again`); begun(); }
+    if (!owed) { owed = { produce, code, why, since: now(), rung: 'silent', tries: 0 }; log.warn?.(`[store-hold] ${file} could not be written (${code || why}) — the change is kept in memory and written again`); begun(); }
     else { owed.produce = produce; owed.code = code || owed.code; owed.why = why; }
     if (press && owed.rung !== 'said') say();
     armOwed();

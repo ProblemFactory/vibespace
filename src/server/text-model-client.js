@@ -133,7 +133,7 @@ function create({ integrations = null, ledger = null, fetchImpl = (...a) => glob
       await ledger.journal({ ...base, usd, outcome: why });   // B-0248: its result line on disk before the answer (bounded)
       return { ok: false, why, status };
     }
-    say(null, '');
+    said = null;   // the next refusal's reason is said again (the reset the writer made when handed none)
     await ledger.journal({ ...base, outcome: 'ok', inputTokens: u.inputTokens, outputTokens: u.outputTokens, usd });   // B-0248: on disk before the answer (bounded)
     return { ok: true, answer, usage: u, usd, model: tier.id, label: tier.label, status };
   }

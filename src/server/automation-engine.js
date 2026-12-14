@@ -708,7 +708,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     try { timers.clear(q.timer); } catch { }
     if (outcome === 'denied' || outcome === 'expired') { quiet.set(q.pair, now() + A.ASK_QUIET_MS); while (quiet.size > RECENT_MAX) quiet.delete(quiet.keys().next().value); } else quiet.delete(q.pair);
     if (q.todoId && userTodos) { try { const it = userTodos.get?.(q.todoId); if (it && it.status === 'open') userTodos.setStatus(q.todoId, 'done', outcome === 'expired' ? 'ask-expired' : why === 'gone' ? 'ask-over' : outcome); } catch { } }
-    log(`${q.who}: the ask to use key "${q.keyName}" for ${q.verb} ${outcome === 'expired' ? 'got no answer in 60 s' : outcome}${answeredBy ? ` by ${answeredBy}` : ''} (${q.waiters.length} call(s))`);
+    log(`${q.sessionKey || q.askId}: the ask to use key ${q.keyId} for ${q.verb} ${outcome === 'expired' ? 'got no answer in 60 s' : outcome}${answeredBy ? ` by ${answeredBy}` : ''} (${q.waiters.length} call(s))`);
     for (const w of q.waiters) { try { w(outcome, answeredBy); } catch { } }
     return true;
   }
@@ -766,7 +766,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
           q.todoId = it && it.id;
         } catch (e) {
           asks.delete(askId); byPair.delete(pair);
-          log(`${who}: the ask to use key "${key.name}" could not be filed in For you: ${e.message}`);
+          log(`${q.sessionKey || q.askId}: the ask to use key ${key.id} could not be filed in For you: ${e.message}`);
           resolve({ outcome: 'unfiled' });
           return;
         }

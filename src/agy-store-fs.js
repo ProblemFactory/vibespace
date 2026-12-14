@@ -14,7 +14,7 @@ const AS = require('./agy-store');
 
 const parseJson = (t, f = null) => { try { return JSON.parse(t); } catch { return f; } };
 const SAYS_NO = new Set(['ENOENT', 'ENOTDIR', 'ELOOP']); // the store's own «no»: not there (yet), or a link refused
-/** The agy store under `home` (<home>/.gemini/antigravity-cli) — `log(line)` hears every refusal; `onError(e)` every read
+/** The agy store under `home` (<home>/.gemini/antigravity-cli) — `log`, handed each line, hears every refusal; `onError(e)` every read
  *  that FAILED (B-299b A1 r2: an EIO / EMFILE / EACCES is no answer — the cards' worker never keeps it as «not found»). */
 function storeReader(home, { log = () => { }, onError = () => { } } = {}) {
   const root = path.join(String(home || ''), '.gemini', 'antigravity-cli');
