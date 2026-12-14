@@ -973,7 +973,7 @@ const ends = (ctx) => Array.from({ length: 6 }, (_, i) => ctx.includes(`END-${i}
   fs.writeFileSync(memFile, JSON.stringify(obj).slice(0, 40));
   const b2 = logs.length;
   const v3 = SH.create({ activeSessions: new Map(), getDeliver: () => null, getJobs: () => null, dataDir: dir, log: L });
-  ok(v3._delivered.size === 0 && logs.slice(b2).length === 1 && verdictOf(/^W \[stash\] stash-handover\.json did not parse \(.*\) — held while its bytes are copied aside; then it starts empty/.test(logs[b2])), 'a torn file: empty memory, SAID by name (was: a silent catch) — since r3003 (c) the family\'s hold says it: its bytes copied aside first', logs.slice(b2));
+  ok(v3._delivered.size === 0 && logs.slice(b2).length === 1 && verdictOf(/^W \[stash\] \S*stash-handover\.json did not parse \(.*\) — held while its bytes are copied aside; then it starts empty/.test(logs[b2])), 'a torn file: empty memory, SAID by name (was: a silent catch) — since r3003 (c) the family\'s hold says it: its bytes copied aside first', logs.slice(b2));
   const b3 = logs.length;
   ok(v3.restoreHandedOver('c', 'frame (hand-over ho-gone-1)') === 0 && logs.slice(b3).length === 1 && verdictOf(/a frame names hand-over ho-gone-1, which this hub no longer remembers/.test(logs[b3])), 'an echo naming a hand-over the memory lacks answers 0 (the frame is kept as one notice) and SAYS so by id (was: silent)', logs.slice(b3));
   ok(!fs.existsSync(path.join(dir, 'nowhere')) && gateOf(SH.create({ activeSessions: new Map(), getDeliver: () => null, getJobs: () => null, dataDir: path.join(dir, 'nowhere'), log: L })) && logs.length === b3 + 1, 'an ABSENT file is a first boot: nothing said');
