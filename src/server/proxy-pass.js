@@ -179,6 +179,10 @@ const PASSED_HEADERS = Object.freeze({
   'date': 'its date',
   'location': 'a redirect\'s address, as the package writes it (under the pass)',
   'retry-after': 'a busy answer\'s wait',
+  'access-control-allow-headers': 'a preflight\'s answer: the names the site takes (r12263: a page\'s own header needs it)',
+  'access-control-allow-methods': 'a preflight\'s answer: the methods the site takes',
+  'access-control-max-age': 'a preflight\'s answer, CAPPED below the hub\'s memory of it (PREFLIGHT_CAP_S)',
+  'access-control-expose-headers': 'which of the answer\'s headers the page may read',
 });
 /** M4 (主开发 r11835): THE SEAL COVERS THE SOCKET's HANDSHAKE. The package answers a sealed socket with the SITE's own handshake head,
  *  every header copied (lib/websockets.js: the head built whole, then ONE string write, its first to the browser) — and M2's list
@@ -223,6 +227,7 @@ function sealedResponse(data) {
   h['access-control-allow-origin'] = '*';
   h['referrer-policy'] = 'no-referrer';   // M3: a sealed page's DIRECT requests never carry the hub's address
   h['x-content-type-options'] = 'nosniff';   // r12270: a body is never run as a type it does not say
+  if (h['access-control-max-age'] != null) h['access-control-max-age'] = String(Math.max(0, Math.min(Math.floor(Number(h['access-control-max-age']) || 0), PREFLIGHT_CAP_S)));   // r12263 / r12269: below the hub's memory
 }
 /** the seal on EVERY answer under a pass — the package's own redirects, its error pages and this door's words included */
 function sealHeaders(res) {
@@ -310,6 +315,44 @@ const PUBLIC_WORDS = Object.freeze({
   zh: { says: '此页面属于其他网站。VibeSpace 现在从自己的网页视图以密封方式打开其他网站——当前这个 VibeSpace 页面比更新旧。', press: '重新载入 VibeSpace' },
   ja: { says: 'このページは他のサイトのものです。VibeSpace は他のサイトを自身のウェブビューから封じた形で開くようになりました——この VibeSpace のページは更新より古いものです。', press: 'VibeSpace を再読み込み' },
 });
+/** r12151 step two (主开发 r12263), THE LAW: ON THE SEALED ROAD A REQUEST HEADER REACHES THE SITE ONLY WHERE THE BROWSER OR THE PAGE
+ *  COULD HAVE SET IT — nothing a proxy in front of the hub added goes on, whatever its make.
+ *  (1) THE BROWSER's OWN NAMES, a closed list (and the fetch marks' and client hints' families, which no page may set); the road's own
+ *      (Host the package's, the Referer the door's allow-list, the Origin the request step's, the cookie and the authorizations dropped)
+ *      are listed so that none is ever learned.
+ *  (2) WHERE NO PAGE CAN SET A HEADER — a navigation or a tag's load (a fetch mark Sec-Fetch-Dest other than «empty»), the browser's own
+ *      preflight (OPTIONS with Access-Control-Request-Method) and a socket's handshake — a name that is not the browser's own was ADDED IN
+ *      FRONT: the hub LEARNS it (for its life, the LEARNED_MAX last seen) and never passes it on this road, named by a preflight or not.
+ *      A sealed page's document passes the hub before any of its scripts can fetch, so the name is learned before it can be asked for.
+ *  (3) A SCRIPT's OWN FETCH (Sec-Fetch-Dest «empty»): a header beyond the browser's own passes only where the same pass's preflight, for the
+ *      same method and address, NAMED it within PREFLIGHT_MS, and the hub never learned it; any other is dropped THERE and never learned
+ *      (at the minute's edge the browser may still hold a preflight the hub forgot). A request with no fetch mark: the browser's own only.
+ *  (4) The site's preflight answer reaches the page (Access-Control-Allow-Headers / -Methods / -Expose-Headers, and -Max-Age CAPPED at
+ *      PREFLIGHT_MS, so the browser asks again before the hub forgets): PASSED_HEADERS.
+ *  WHAT IT CANNOT COVER: a proxy that adds a header only on SOME requests (only on a script's fetch, a method, a path) is never seen where
+ *  it can be learned — the first fence (IDENTITY_*) stays for the families it knows. */
+const BROWSER_HEADERS = Object.freeze(new Set([
+  'accept', 'accept-language', 'accept-encoding', 'user-agent', 'upgrade-insecure-requests', 'dnt', 'priority', 'range',
+  'if-none-match', 'if-modified-since', 'if-match', 'if-unmodified-since', 'if-range', 'cache-control', 'pragma',
+  'content-type', 'content-length', 'content-language', 'save-data', 'purpose', 'service-worker', 'service-worker-navigation-preload',
+  'last-event-id', 'alt-used', 'dpr', 'viewport-width', 'width', 'device-memory', 'downlink', 'ect', 'rtt',   // r12269: an event stream's resume, the alternative service in use, the older client hints a site may opt into
+  'upgrade', 'connection', 'keep-alive', 'te', 'transfer-encoding', 'expect',
+  'access-control-request-method', 'access-control-request-headers', 'access-control-request-private-network',
+  'host', 'referer', 'origin', 'cookie', 'authorization', 'proxy-authorization',
+]));
+const BROWSER_PREFIXES = Object.freeze(['sec-fetch-', 'sec-ch-', 'sec-websocket-', 'sec-gpc', 'sec-purpose']);
+const browserOwn = (n) => BROWSER_HEADERS.has(n) || BROWSER_PREFIXES.some((p) => n.startsWith(p));
+const PREFLIGHT_MS = 60000;   // a preflight's names are kept this long
+const PREFLIGHT_CAP_S = PREFLIGHT_MS / 1000 - 10;   // r12269: the max-age passed back, BELOW the hub's memory (the browser's cache starts at the answer's arrival, after the hub's record): it asks again before the hub forgets
+const LEARNED_MAX = 256;
+/** which kind of request this is, by the browser's own marks: «preflight», «load» (a navigation or a tag's), «fetch» (a script's), «unmarked» */
+function requestKind(req) {
+  const h = req.headers || {};
+  if (String(req.method || '').toUpperCase() === 'OPTIONS' && h['access-control-request-method'] != null) return 'preflight';
+  const d = h['sec-fetch-dest'];
+  if (d == null) return 'unmarked';
+  return String(d).toLowerCase() === 'empty' ? 'fetch' : 'load';
+}
 /** r12270 M2 (1): A PUBLIC DOCUMENT NEVER RIDES THE SIGN-IN ROAD, refused WITH TRUE WORDS, chosen by the browser's own mark AND the
  *  Referer (r12285: a link on ANOTHER site carries that site's Referer): with Sec-Fetch-Site same-origin and a Referer under /proxy/ it
  *  was asked from a page of one of the person's own machines, and says so; with that mark and a Referer elsewhere on the hub, an older
@@ -370,6 +413,25 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   const proxyNote = (err, lang) => (envProxy() && ['unresolved', 'unanswered'].includes(failureKind(err)) ? ENV_PROXY_WORDS[lang] || ENV_PROXY_WORDS.en : '');
   const passes = new Map();   // pass → { view, keptAt, inst, addr }
   const sayFailure = failureSayer({ log, now });   // r12108: a failure with no code, one journal line per window
+  const learnedNames = new Map();   // r12263: a header name seen where no page can set one → its last sighting (added in front)
+  /** THE LAW at the door (r12151 step two), on req.headers before the package reads them */
+  function headerLaw(req, e, target, kind) {
+    const h = req.headers || {};
+    if (kind === 'preflight') {
+      const names = new Set(String(h['access-control-request-headers'] || '').toLowerCase().split(',').map((x) => x.trim()).filter(Boolean));
+      e.preflights = e.preflights || new Map();
+      e.preflights.set(`${String(h['access-control-request-method']).toUpperCase()} ${target}`, { at: now(), names });
+      if (e.preflights.size > 64) e.preflights.delete(e.preflights.keys().next().value);
+    }
+    const asked = kind === 'fetch' && e.preflights ? e.preflights.get(`${String(req.method || 'GET').toUpperCase()} ${target}`) : null;
+    for (const k of Object.keys(h)) {
+      const n = k.toLowerCase();
+      if (browserOwn(n)) continue;
+      if (kind === 'load' || kind === 'preflight' || kind === 'socket') { learnedNames.delete(n); learnedNames.set(n, now()); if (learnedNames.size > LEARNED_MAX) learnedNames.delete(learnedNames.keys().next().value); }   // added in front: learned
+      const pass = kind === 'fetch' && !learnedNames.has(n) && !!asked && now() - asked.at <= PREFLIGHT_MS && asked.names.has(n);   // the page's own, named by its preflight
+      if (!pass) delete h[k];
+    }
+  }
   const seams = { lookup, dial, hubAddrs, isTailnetName, lookupMs };
   const agents = { httpAgent: publicOnlyAgent(false, seams), httpsAgent: publicOnlyAgent(true, seams) };
   /** r12272: the SECOND instance on the sign-in road — a public sub-resource of an own page, on the public-only agents (a pool of their
@@ -413,6 +475,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
     // dropped before the package reads it: an allow-list, nothing to keep true about which hosts are the hub's
     if (req.headers && req.headers.referer != null) { let own = false; try { own = new URL(String(req.headers.referer)).pathname.startsWith(`${PREFIX}${m[1]}/`); } catch { /* not an address */ } if (!own) delete req.headers.referer; }   // r12146 (1)
     handNoCookie(req);   // the follow: the package's cookie-copy step never reads the hub's cookies
+    headerLaw(req, e, full.slice(`${PREFIX}${m[1]}/`.length), requestKind(req));   // r12151 step two: the header law, before the package reads
     req.url = full;   // the package reads its prefix from the whole path
     const done = (err) => failureReply(res, err || null, lang, sayFailure, proxyNote(err, lang));   // r12105: every failure of this road is the hub's own plain reply (r12346 S6: its clause)
     try { return instOf(m[1], e)(req, res, done); } catch (err) { return done(err); }
@@ -426,6 +489,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
     if (schemeRefused(req.url, `${PREFIX}${m[1]}/`)) { try { socket.end('HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n'); } catch { /* gone */ } return; }   // M1: before the package
     if (req.headers && req.headers.referer != null) { let own = false; try { own = new URL(String(req.headers.referer)).pathname.startsWith(`${PREFIX}${m[1]}/`); } catch { /* not an address */ } if (!own) delete req.headers.referer; }   // r12146 (1), the socket's road too
     handNoCookie(req);   // the follow, the socket too
+    headerLaw(req, e, String(req.url || '').slice(`${PREFIX}${m[1]}/`.length), 'socket');   // r12151 step two: a handshake carries no page header
     sealFirstWrite(socket);   // M4: the handshake head under the seal's own list
     // r12346 W3: a site that answers the socket ask with a PLAIN answer leaves the browser's socket standing (the package neither writes
     // nor ends it): ended plainly after socketAnswerMs, the bound cleared at the first write (the handshake head) and at the close
@@ -491,7 +555,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
     });
     app.post('/api/proxy/pass/keep', (req, res) => res.json({ alive: keep((req.body || {}).passes, clientAddr(req)) }));
   }
-  return { mint, keep, live, door, upgrade, ownRoad, failure, registerRoutes, agents, size: () => (sweep(), passes.size) };
+  return { mint, keep, live, door, upgrade, ownRoad, failure, registerRoutes, agents, size: () => (sweep(), passes.size), learned: () => [...learnedNames.keys()] };
 }
 
-module.exports = { create, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS };
+module.exports = { create, BROWSER_HEADERS, BROWSER_PREFIXES, PREFLIGHT_MS, PREFLIGHT_CAP_S, LEARNED_MAX, requestKind, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS };

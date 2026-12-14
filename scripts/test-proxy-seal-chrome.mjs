@@ -111,6 +111,9 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
   await new Promise((r) => refSrv.listen(0, '127.0.0.1', r));
   const site = http.createServer((req, res) => {
     asked.push({ url: req.url, cookie: req.headers.cookie || '', referer: req.headers.referer || '' });
+    // r12267 (3): the site's own JSON road — its preflight answer (the names and methods it takes) and the post itself
+    if (req.url === '/api-json' && req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST', 'access-control-max-age': '600' }); return res.end(); }
+    if (req.url === '/api-json' && req.method === 'POST') { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { let q = null; try { q = JSON.parse(b).q; } catch { /* not JSON */ } res.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'application/json' }); res.end(JSON.stringify({ got: q, type: String(req.headers['content-type'] || '') })); }); return undefined; }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'sid=1; Path=/' });
     res.end(`<!doctype html><title>site</title><a id="l" href="http://site.test:${site.address().port}/next">next</a><script>(async () => {
       const out = {};
@@ -123,6 +126,7 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
       try { const w = window.open('about:blank'); out.popup = w ? 'opened' : 'blocked'; try { out.popupStorage = (w.localStorage.setItem('b', '1'), 'kept'); } catch (e) { out.popupStorage = 'threw ' + e.name; } } catch (e) { out.popup = 'threw ' + e.name; }
       out.own = await fetch(HTTP + '127.0.0.1:' + location.port + '/x').then((r) => r.status, (e) => 'err');
       out.directRef = await fetch(HTTP + '127.0.0.1:${refSrv.address().port}/ref').then((r) => r.text(), (e) => 'err ' + e.message);
+      out.json = await fetch('api-json', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ q: 'mine' }) }).then((r) => r.json()).then((j) => j.got, (e) => 'err ' + e.message);   // r12267 (3): a preflighted post
       out.href = location.href; out.link = document.getElementById('l').href;
       parent.postMessage({ sealed: out }, '*');
     })();</script>`);
@@ -150,6 +154,22 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
   ok(!!first && first.referer === '', '② (r12146): the site\'s FIRST request, the frame\'s own load asked by the hub\'s page, carries NO Referer — the hub page\'s address never leaves', first);
   ok(!!sealed && sealed.own === 'err', '② a fetch from the sealed page to an own address directly is not readable as the hub\'s (no cookie, another origin: the browser refuses the answer)', sealed && sealed.own);
   ok(!!sealed && sealed.directRef === '' && refGot.length > 0 && refGot.every((x) => x === ''), '② M3: a DIRECT request of the sealed page to another site carries NO Referer (the hub\'s address never leaves: Referrer-Policy no-referrer on every sealed answer)', { directRef: sealed && sealed.directRef, refGot });
+  ok(!!sealed && sealed.json === 'mine', '② (r12267, step two): a sealed page POSTS JSON to its own site and reads the answer — the browser\'s preflight passes, the site\'s allow answer reaching the page through the hub', sealed && sealed.json);
+  // its red: P1's tip, the site's preflight answer stripped of its four allow names (PASSED_HEADERS without them), in a copy — a second hub
+  const REPO = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+  const MUS = mutantCopies('seal-chrome-p1tip', REPO);
+  const P1T = MUS.load('src/server/proxy-pass.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8'), /  'access-control-(?:allow-headers|allow-methods|max-age|expose-headers)': [^\n]*\n/, '', 'the preflight answer\'s four', { count: 4 }), 'p1tip');
+  const PR = P1T.create({ Unblocker, lookup, dial: (ip) => (ip === PUB ? '127.0.0.1' : ip), hubAddrs: () => [] });
+  const appR = express(); appR.use('/sealed/', PR.door);
+  const passR = PR.mint('chrome-view-red', '127.0.0.1');
+  appR.get('/top', (req, res) => { res.type('html').send(`<!doctype html><title>hub</title><script>window.__sealed = null; addEventListener('message', (e) => { if (e.data && e.data.sealed) window.__sealed = e.data.sealed; });</script><iframe id="f" sandbox="${PPM.SEALED_SANDBOX}" src="/sealed/${passR}/http://site.test:${SP}/page"></iframe>`); });
+  const hubR = http.createServer(appR); await new Promise((r) => hubR.listen(0, '127.0.0.1', r));
+  await cmd('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });   // §47: before EVERY navigate
+  await cmd('Page.navigate', { url: `http://127.0.0.1:${hubR.address().port}/top` });
+  let sealedR = null;
+  for (let i = 0; i < 100 && !sealedR; i++) { await sleep(100); try { sealedR = await evalJs('window.__sealed'); } catch { /* loading */ } }
+  ok(!!sealedR && /^err /.test(String(sealedR.json)), 'RED CONTROL (P1\'s tip, in a copy: the site\'s preflight answer loses its allow names): the sealed page\'s JSON post FAILS in the browser', sealedR && sealedR.json);
+  await new Promise((r) => hubR.close(r));
   // RED CONTROL (主开发 r12270: the real-browser scene's own red): the same scene with NO seal — the frame without its sandbox and the answer
   // without the hub's (a copy of the module) — the site's page keeps the hub's storage, reads the hub's page or moves the hub's tab
   const REPO_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
