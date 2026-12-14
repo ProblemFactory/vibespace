@@ -749,7 +749,7 @@ const I_RECV = {
   // ── design q-046 (lane automation-keys-core) ──
   'src/lib/vault-automation.js|key': ['host', 'an automation key\'s NAME (the owner\'s own words, typed in 铸造…) in a dialog\'s title — the key\'s own record, never a record\'s text'],
   'src/server/automation-engine.js|plan.record': ['host', 'a key\'s NAME in the mint refusal sentence (a second live key of that name) — the owner\'s own words'],
-  'src/server/automation-engine.js|key': ['host', 'an automation key\'s NAME on its first-use card and its log line — the owner\'s own words, never a record\'s text'],
+  'src/server/automation-engine.js|key': ['host', 'an automation key\'s NAME on its first-use card — the owner\'s own words, never a record\'s text; its log line names the key by its id (B-ae8c, 主开发 r11969)'],
   'src/server/automation-engine.js|pick.works': ['host', 'B-3190 follow-up: the KEY granted to the caller now (its id and NAME) in the pick\'s «Task Groups unreadable» sentence — an automation key\'s name, the owner\'s own words, never a record\'s text'],
   // ── lane vault-window-v2 (design q-047 §3.4) ──
   'src/server/vault-hooks.js|blockedItemWords(summary)': ['host', 'the vault\'s LOCKED item\'s words (B-627b, PURE blockedItemWords over the lock epoch\'s blocked list): a head line, then ONE LINE A WAITER — a waiter\'s NAME (a conversation\'s, a background job\'s label, a machine\'s, a channel account\'s, a sealed file\'s) as text, a count — the source of the lock\'s own For-you record, never a copy of one'],

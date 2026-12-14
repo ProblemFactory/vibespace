@@ -112,16 +112,16 @@ function create({ sessions = () => null, broadcast = () => {}, metaStore = () =>
     // a NEW touch is said at once (the card wants its row); a MERGED one (the same row, a bigger count) joins the
     // session's next coalesced broadcast — the client upserts by id either way
     const fresh = out.filter((x) => !merged.has(x)), folded = out.filter((x) => merged.has(x));
-    if (fresh.length) say(id, s, fresh);
+    if (fresh.length) broadcastTouches(id, s, fresh);
     if (folded.length) {
       const pb = pendingBc.get(id) || { touches: new Map(), timer: null };
       for (const x of folded) pb.touches.set(x.id, x);
-      if (!pb.timer) { pb.timer = setTimeout(() => { pendingBc.delete(id); const cur = sessionOf(id); if (cur) say(id, cur, [...pb.touches.values()]); }, broadcastMs); if (pb.timer.unref) pb.timer.unref(); }
+      if (!pb.timer) { pb.timer = setTimeout(() => { pendingBc.delete(id); const cur = sessionOf(id); if (cur) broadcastTouches(id, cur, [...pb.touches.values()]); }, broadcastMs); if (pb.timer.unref) pb.timer.unref(); }
       pendingBc.set(id, pb);
     }
     return out;
   }
-  function say(id, s, touches) {
+  function broadcastTouches(id, s, touches) {
     try { broadcast({ type: 'channel-touch', sessionId: id, touches: touches.map((x) => ({ ...x })), turnAt: turnAtOf(s) }); }
     catch (e) { log.warn(`[channel-touches] broadcast failed: ${(e && e.message) || e}`); }
   }
@@ -159,7 +159,7 @@ function create({ sessions = () => null, broadcast = () => {}, metaStore = () =>
 
   /** Shutdown: every pending meta write lands now (the atomic-persistence law's flush). */
   function flush() {
-    for (const [id, pb] of [...pendingBc]) { clearTimeout(pb.timer); pendingBc.delete(id); const s = sessionOf(id); if (s) say(id, s, [...pb.touches.values()]); }
+    for (const [id, pb] of [...pendingBc]) { clearTimeout(pb.timer); pendingBc.delete(id); const s = sessionOf(id); if (s) broadcastTouches(id, s, [...pb.touches.values()]); }
     for (const [id, tm] of [...timers]) { clearTimeout(tm); persist(id); }
   }
 

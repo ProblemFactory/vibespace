@@ -51,7 +51,7 @@ async function writeWhole(to, buf, log = () => { }) {
   let fh = null;
   try { fh = await fs.promises.open(part, 'wx', 0o600); await fh.writeFile(buf); await fh.sync(); }
   catch (e) {
-    if (fh) { try { await fh.close(); } catch (e2) { log(`${path.basename(part)} did not close after its write failed (${(e2 && e2.code) || e2})`); } }
+    if (fh) { try { await fh.close(); } catch (e2) { log(`the part written for ${to} did not close after its write failed (${(e2 && e2.code) || e2})`); } }
     await fs.promises.unlink(part).catch(() => { }); return { error: e };
   }
   try { await fh.close(); } catch (e) { await fs.promises.unlink(part).catch(() => { }); return { error: e }; }   // a close that fails fails the keep (its bytes may not be whole)
@@ -117,7 +117,7 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
   // appeared since (a network folder that answered «not there» once, a file put back during the boot) is never written over
   const mark = landingMark(); let secondName = null;   // r5778 MUST 2: the mark's one owner
   const prefix = path.basename(aside(''));   // the copies' common head (`<file>.corrupt-`)
-  const onErr = (e) => { log(`${name}: a read again failed: ${(e && e.message) || e}`); arm(); };
+  const onErr = (e) => { log(`${file}: a read again failed: ${(e && e.message) || e}`); arm(); };
   function arm() {
     if (stopped || !held || timer) return;
     const ms = SR.retryDelay(++tries);
@@ -166,8 +166,8 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
     if (a && (a.state === 'data' || a.state === 'missing')) { if (a.state === 'missing') mark.missingRead(); return a.state; }
     const torn = !!a && a.state === 'corrupt';
     held = { code: torn ? 'torn bytes' : codeOf(a), why: (a && a.why) || null, since: now(), torn };
-    log(torn ? `${name} did not parse (${held.why}) — held while its bytes are copied aside; then it starts empty`
-      : `${name} could not be read (${held.code}) — held: nothing is written over it, changes to it are refused, and it is read again off the main loop`);
+    log(torn ? `${file} did not parse (${held.why}) — held while its bytes are copied aside; then it starts empty`
+      : `${file} could not be read (${held.code}) — held: nothing is written over it, changes to it are refused, and it is read again off the main loop`);
     if (torn) Promise.resolve().then(again).catch(onErr); else arm();   // torn: the copy at once (off the loop); failed: the ladder
     changed();   // B-f276 unit B: the family's notice hears the set change
     return 'held';
@@ -188,7 +188,7 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
     clearTimeout(tm);
     if (first !== SLOW) return judge(first);
     waitingSince = now();
-    if (!waitSaid) { waitSaid = true; log(`${name}: a read again has not answered in ${ms / 1000} s — its answer is used the moment it comes; no second read starts meanwhile`); }
+    if (!waitSaid) { waitSaid = true; log(`${file}: a read again has not answered in ${ms / 1000} s — its answer is used the moment it comes; no second read starts meanwhile`); }
     changed();   // the notice hears it (the row's words may say the read waits)
     p.then((late) => judge(late)).catch(onErr);
     return false;
@@ -211,7 +211,7 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
         clearTimeout(tmL);
         if (fileBytes === SLOW) {
           waitingSince = now();
-          if (!waitSaid) { waitSaid = true; log(`${name}: a read again has not answered in ${lookMs / 1000} s — its answer is used the moment it comes; no second read starts meanwhile`); }
+          if (!waitSaid) { waitSaid = true; log(`${file}: a read again has not answered in ${lookMs / 1000} s — its answer is used the moment it comes; no second read starts meanwhile`); }
           changed();
           fileBytes = await look;
           waitingSince = 0;
@@ -220,7 +220,7 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
         if (!fileBytes) {
           held.code = 'a read unlike the file';
           held.emptyOnce = false;   // r4069: a read unlike the file breaks the empty answers' row
-          if (!unlikeSaid) { unlikeSaid = true; log(`${name}: a read answered bytes the file does not hold (its size or a second look disagrees) — it stays held and is read again; nothing is copied or written`); }
+          if (!unlikeSaid) { unlikeSaid = true; log(`${file}: a read answered bytes the file does not hold (its size or a second look disagrees) — it stays held and is read again; nothing is copied or written`); }
           return false;
         }
         // r4039 (b): an EMPTY file (its size says zero, both looks agree) lifts as torn only on TWO rungs in a row — a mount wrong about
@@ -228,7 +228,7 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
         // answer judged between them (unreadable, missing, a read unlike the file, a torn file of bytes) resets the mark
         if (fileBytes.length === 0 && !held.emptyOnce) {
           held.emptyOnce = true; held.code = 'empty, read once more';
-          if (!emptySaid) { emptySaid = true; log(`${name}: the file is empty (its size says zero and two reads agree) — it stays held and is read once more before it starts empty`); }
+          if (!emptySaid) { emptySaid = true; log(`${file}: the file is empty (its size says zero and two reads agree) — it stays held and is read once more before it starts empty`); }
           return false;
         }
         if (fileBytes.length) held.emptyOnce = false;   // r4069: a torn file of bytes breaks it too (its copy may fail: it stays held)
@@ -239,7 +239,7 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
         a = SR.afterSetAside(a, kept);
         if (a.state === 'unreadable') {
           held.code = 'torn bytes, not copied';
-          if (!keepFailSaid) { keepFailSaid = true; log(`${name}: its torn bytes could not be kept aside (${keepWhy || 'not written'}) — it stays held, nothing is written over it, and it is read again`); }   // r3986 (3): said by name
+          if (!keepFailSaid) { keepFailSaid = true; log(`${file}: its torn bytes could not be kept aside (${keepWhy || 'not written'}) — it stays held, nothing is written over it, and it is read again`); }   // r3986 (3): said by name
           return false;
         }
       }
@@ -250,8 +250,8 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
     mark.lifted({ missing: a.state === 'missing' });   // r5778 MUST 2: by the mark's own fact, never by the hold's last code
     if (timer) { clearTimeout(timer); timer = null; }
     if (a.setAside) tornLift = { copy: a.setAside, since: was.since, at: now() };
-    log(`${name} read again (held since ${new Date(was.since).toISOString()}, ${was.code}): ${a.state === 'data' ? 'its records are back' : a.setAside ? `torn bytes, kept aside as ${a.setAside} — it starts empty` : 'the file is gone — it starts empty'}`);
-    try { onLift?.(a.state === 'data' ? a.value : null, { was, setAside: a.setAside || null }); } catch (e) { log(`${name}: its lift's hooks failed: ${(e && e.message) || e}`); }
+    log(`${file} read again (held since ${new Date(was.since).toISOString()}, ${was.code}): ${a.state === 'data' ? 'its records are back' : a.setAside ? `torn bytes, kept aside as ${a.setAside} — it starts empty` : 'the file is gone — it starts empty'}`);
+    try { onLift?.(a.state === 'data' ? a.value : null, { was, setAside: a.setAside || null }); } catch (e) { log(`${file}: its lift's hooks failed: ${(e && e.message) || e}`); }
     nextAt = 0; changed();   // B-f276 unit B: lifted — the notice hears it
     return true;
   }
@@ -268,7 +268,7 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
     /** the words a person reads while held (null: not held) */
     words: () => (held ? (held.code === 'appeared' ? APPEARED_WORDS(name) : words(facts())) : null),
     /** the caller's save asks it: false while held — nothing is written over the file (said ONCE a hold in the journal) */
-    writable(what = 'a write') { if (!held && !secondName) return true; if (!saveSaid) { saveSaid = true; log(`${what} to ${name} was refused: ${secondName ? `its first write left a second name of it (${path.basename(secondName)}) that could not be removed — nothing more is written until a restart` : 'the file could not be read, and nothing is written over it until it reads'}`); } return false; },
+    writable(what = 'a write') { if (!held && !secondName) return true; if (!saveSaid) { saveSaid = true; log(`${what} to ${file} was refused: ${secondName ? `its first write left a second name of it (${secondName}) that could not be removed — nothing more is written until a restart` : 'the file could not be read, and nothing is written over it until it reads'}`); } return false; },
     /** THE FIRST LANDING's options for the store writer's dirty() (r3616): {exclusive: true} ONCE after a «not there» start (the writer
      *  links its temp to the name: a file that appeared is refused, EEXIST, nothing written), {exclusive: false} once after the lift of
      *  an appeared hold (the writer's mark of it cleared), else {} */
@@ -279,7 +279,7 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
       if (stopped || (held && held.code === 'appeared')) return;
       mark.appeared();
       held = { code: 'appeared', why: 'its file appeared after this start read it «not there»', since: now(), torn: false };
-      log(`${name} appeared after this start read it «not there» — held: nothing is written over it, changes to it are refused, and it is read again off the main loop`);
+      log(`${file} appeared after this start read it «not there» — held: nothing is written over it, changes to it are refused, and it is read again off the main loop`);
       arm(); changed();
     },
     /** THE SYNCHRONOUS WRITERS' first landing (r3616 line 3): the temp written and synced by the caller, put in place by
@@ -298,7 +298,7 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
       mark.landed();
       // the temp is now a SECOND NAME of the store file: a later write that opens it would truncate the live file — removed, else set
       // aside, else nothing more is written in this life (said once)
-      try { fs.unlinkSync(tmp); } catch { try { fs.renameSync(tmp, `${tmp}.linked-${now()}`); } catch { secondName = tmp; log(`${name}: the temp of its first write could not be removed — nothing more is written over it in this life`); } }
+      try { fs.unlinkSync(tmp); } catch { try { fs.renameSync(tmp, `${tmp}.linked-${now()}`); } catch { secondName = tmp; log(`${file}: the temp of its first write could not be removed — nothing more is written over it in this life`); } }
       return true;
     },
     stop() { const listed = !!held || !!tornLift; stopped = true; LIVE.delete(H); if (timer) { clearTimeout(timer); timer = null; } if (listed) changed(); },
@@ -365,7 +365,7 @@ function copiesOf({ file, prefix, log = null, omit = [] } = {}) {
   const sayFail = (e) => {
     if (saidFail || typeof log !== 'function') return;
     saidFail = true;
-    try { log(`[store-read-hold] the kept copies of ${path.basename(file)} could not be read (${(e && (e.code || e.message)) || e}) — every id stays named (kept) until they are read`); } catch { }
+    try { log(`[store-read-hold] the kept copies of ${file} could not be read (${(e && (e.code || e.message)) || e}) — every id stays named (kept) until they are read`); } catch { }
   };
   /** one read of the copies — the promise settles after the FOLLOW-UP read when one was asked meanwhile (an awaiting caller judges by
    *  the newest answer); round wjgchwl6a (1): a read that ends under an OLDER generation (an invalidation came meanwhile) sets nothing */

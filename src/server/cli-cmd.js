@@ -241,7 +241,7 @@ function createCliCmds({ resolve = resolveCmdAsync, usable = executable, ask = n
           // ONE line per CHANGE — of the path (adopted) or of the wrapper the shell names (said, never run)
           if (a.path !== was || (wrapperNow && wrapperNow !== wasWrapper)) {
             if (a.path !== was) { try { e.apply(a.path); } catch (err) { log(`[cli-cmd] ${backend}: could not hand '${a.path}' to the adapter — ${err && err.message}`); } }
-            log(`[cli-cmd] ${backend}: ${said(a)} (login shell) found '${e.name}' at '${a.path}'${a.via === 'alias' ? ' through its alias' : a.wrapper ? ` — it wraps the name in ${a.wrapper.kind === 'function' ? 'a function' : 'an alias'}, which VibeSpace does not run` : ''}${a.path !== was ? ` — adopted (it was '${was}', no restart needed)` : ''}`);
+            log(`[cli-cmd] ${backend}: ${said(a)} (login shell) found '${e.name}' at '${a.path}'${a.via === 'alias' ? ' through its alias' : a.wrapper ? ` — it wraps it in ${a.wrapper.kind === 'function' ? 'a function' : 'an alias'}, which VibeSpace does not run` : ''}${a.path !== was ? ` — adopted (it was '${was}', no restart needed)` : ''}`);
             if (a.path !== was) adopted(backend, a.path);
           }
           return a.path;

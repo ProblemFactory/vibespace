@@ -103,7 +103,7 @@ function create({ accounts = () => null, todos: getTodos = () => null, file = nu
     }
     // A DAMAGED MEMORY IS SAID, ONCE, AND REBUILT FROM THE LEDGER BEFORE ANYTHING IS FILED (r3 (a)): b552c972 read
     // garbage as «no memory», said nothing and overwrote it — and an owner-dismissed item the ledger still held came back
-    if (damage) { damaged = true; log(`[oat-file] the unmeasured-CLI item's memory ${path.basename(file)} is damaged — ${damage}; rebuilt from the For-you ledger before anything is filed`); }
+    if (damage) { damaged = true; log(`[oat-file] the unmeasured-CLI item's memory ${file} is damaged — ${damage}; rebuilt from the For-you ledger before anything is filed`); }
     return memory;
   };
   const used = (k) => Number(memory.versions[k].usedAt) || Number(memory.versions[k].filedAt) || 0;

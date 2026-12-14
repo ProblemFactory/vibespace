@@ -78,7 +78,7 @@ const AGENT_BIN_DIR = path.join(rootDir, 'data', 'bin');
           if (answered) return;   // the writer's later answer (its retry of a failed landing): this landing has settled
           answered = true;
           if (ok) { resolve(true); return; }
-          if (!toolSaid.has(dst)) { toolSaid.add(dst); console.warn(`[tools] ${what} did not land (${(err && err.code) || (err && err.message) || 'an error'}) — ${st ? 'an agent runs the one standing under its name until a landing does' : 'none stands yet: an agent finds no such tool until a landing does'}`); }
+          if (!toolSaid.has(dst)) { toolSaid.add(dst); console.warn(`[tools] ${what} did not land (${(err && err.code) || (err && err.message) || 'an error'}) — ${st ? 'an agent runs the one standing there until a landing does' : 'none stands yet: an agent finds no such tool until a landing does'}`); }
           resolve(false);
         };
         try { SWr().dirty(dst, { name: 'agent-tools.write', produce: () => b, mode: keep, makeDir: true, urgent: true, answers: true, onWritten: done }); }
@@ -891,12 +891,12 @@ function ensureAgentHooks({ auto = false } = {}) {
         if (!mineAnswered) { results[key] = { ok: false, error: mine.length ? mine.map((p) => p.why).join('; ') : ((landing && landing.why) || 'no landing') }; continue; }   // the runner journalled this landing once («not applied on this machine»)
       }
       let dirThere = true; try { await fsp.stat(dir); } catch { dirThere = false; }
-      if (!dirThere) { const why = `~/${path.dirname(rel)} not found — the CLI has not run on this machine; nothing is created`; console.log(`Hook registration (${key}) skipped:`, why); results[key] = { ok: false, error: why, missing: 'no-dir' }; continue; }
-      let root = null; try { root = JSON.parse(await fsp.readFile(file, 'utf8')); } catch (e) { const why = e && e.code === 'ENOENT' ? `~/${rel} does not exist and was not created` : `~/${rel} cannot be read as JSON`; console.log(`Hook registration (${key}) skipped:`, why); results[key] = { ok: false, error: why }; continue; }
+      if (!dirThere) { const why = `~/${path.dirname(rel)} not found — the CLI has not run on this machine; nothing is created`; console.log(`Hook registration (${key}) skipped: ${why}`); results[key] = { ok: false, error: why, missing: 'no-dir' }; continue; }
+      let root = null; try { root = JSON.parse(await fsp.readFile(file, 'utf8')); } catch (e) { const why = e && e.code === 'ENOENT' ? `~/${rel} does not exist and was not created` : `~/${rel} cannot be read as JSON`; console.log(`Hook registration (${key}) skipped: ${why}`); results[key] = { ok: false, error: why }; continue; }
       const now = Object.fromEntries(HOOK_EVENTS_FOR(key).map((ev) => { const h = _findOurHookIn(root && root.hooks && root.hooks[ev]); return [ev, h ? h.command : null]; }));
       // ours = the stable command, or a stored spelling the run left as it was (the same applier KEPT it: keepsHookCommand — the same node)
       const was = before[key], ours = Object.keys(now).every((ev) => now[ev] === hookCmd || (!!now[ev] && !!was && was[ev] === now[ev]));
-      if (!ours) { const why = `our hook entries are not in ~/${rel} after the helper ran`; console.log(`Hook registration (${key}) skipped:`, why); results[key] = { ok: false, error: why }; continue; }
+      if (!ours) { const why = `our hook entries are not in ~/${rel} after the helper ran`; console.log(`Hook registration (${key}) skipped: ${why}`); results[key] = { ok: false, error: why }; continue; }
       const moved = was ? Object.keys(now).filter((ev) => was[ev] && was[ev] !== now[ev]) : [];
       if (moved.length) console.log(`Hook command rewritten in ~/${rel} (${moved.join(', ')}): ${was[moved[0]]} → ${now[moved[0]]} — the stable spelling, once; only those entries' "command" changed, nothing else in the file`);
       if ((landing.created || []).some((c) => c.rel === rel)) {

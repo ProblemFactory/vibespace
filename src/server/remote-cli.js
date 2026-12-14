@@ -56,8 +56,8 @@ function createRemoteCli({ hostShell, log = (l) => console.log(l), now = Date.no
   // a row is one (machine, CLI) under ONE prelude flavor (the integration flag): an answer the other prelude gave is asked again
   const rowOf = (h, backend, name, integration = false) => { const k = keyOf(h, backend); let r = rows.get(k); if (!r || r.name !== name || r.integration !== !!integration) { r = { name, integration: !!integration, answer: null, at: -Infinity, pending: null, said: null }; rows.set(k, r); } return r; };
   /** ONE ask per (machine, CLI) in flight — creates that land together share it. */
-  function ask(h, backend, name, { integration = false } = {}) {
-    const r = rowOf(h, backend, name, integration);
+  function ask(h, backend, program, { integration = false } = {}) {
+    const r = rowOf(h, backend, program, integration);
     if (!r.pending) {
       r.pending = (async () => {
         let a;
@@ -66,7 +66,7 @@ function createRemoteCli({ hostShell, log = (l) => console.log(l), now = Date.no
         const shell = (script) => Promise.race([hostShell(h, underSh(script), { timeoutMs: askMs, by: 'system:cli-where', consent: true }),
           new Promise((_, rej) => { const t = setTimeout(() => rej(Object.assign(new Error('timeout'), { code: 'timeout' })), askMs + 2000); if (t.unref) t.unref(); })]);
         let out = '';
-        try { out = String(await shell(`${LS.remoteAskScript(name, { timeoutS: Math.max(1, Math.floor(askMs / 1000) - 2) })}; ${preludeAsk(name, integration)}`)); a = LS.remoteAnswer(out, name); }
+        try { out = String(await shell(`${LS.remoteAskScript(program, { timeoutS: Math.max(1, Math.floor(askMs / 1000) - 2) })}; ${preludeAsk(program, integration)}`)); a = LS.remoteAnswer(out, program); }
         catch (e) { a = { kind: 'unanswered', why: (e && e.code) === 'timeout' ? 'timeout' : `exec:${String((e && (e.code || e.message)) || 'error').slice(0, 60)}`, shell: null, home: null }; }
         const pre = preludeOf(out);
         if (a.kind === 'none' && pre) a = { ...a, prelude: pre };
@@ -85,11 +85,11 @@ function createRemoteCli({ hostShell, log = (l) => console.log(l), now = Date.no
         const said = `${a.kind}:${a.path || a.why || ''}`;
         if (said !== r.said) { // ONE journal line per change of the answer
           r.said = said;
-          const sh = a.shell ? `${machineOf(h)}'s ${LS.shellName(a.shell)}` : `${machineOf(h)}'s login shell`;
-          log(a.kind === 'path' ? `[remote-cli] ${backend}: ${sh} (login shell) found '${name}' at '${a.path}'${a.via === 'alias' ? ' through its alias' : ''}`
-            : a.kind === 'none' && a.prelude ? `[remote-cli] ${backend}: ${sh} (login shell) holds no program for '${name}' — the remote prelude's PATH has '${a.prelude}', which runs as before (add its directory to that shell's PATH)`
-            : a.kind === 'none' ? `[remote-cli] ${backend}: ${sh} (login shell) holds no program for '${name}'`
-              : `[remote-cli] ${backend}: ${sh} could not be asked where '${name}' is (${a.why}) — the remote PATH decides, as before`);
+          const sh = a.shell ? `${h.id}'s ${LS.shellName(a.shell)}` : `${h.id}'s login shell`;   // B-ae8c: the machine by its registry id
+          log(a.kind === 'path' ? `[remote-cli] ${backend}: ${sh} (login shell) found '${program}' at '${a.path}'${a.via === 'alias' ? ' through its alias' : ''}`
+            : a.kind === 'none' && a.prelude ? `[remote-cli] ${backend}: ${sh} (login shell) holds no program for '${program}' — the remote prelude's PATH has '${a.prelude}', which runs as before (add its directory to that shell's PATH)`
+            : a.kind === 'none' ? `[remote-cli] ${backend}: ${sh} (login shell) holds no program for '${program}'`
+              : `[remote-cli] ${backend}: ${sh} could not be asked where '${program}' is (${a.why}) — the remote PATH decides, as before`);
         }
         return r.answer;
       })().finally(() => { r.pending = null; });

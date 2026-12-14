@@ -299,9 +299,9 @@ await section('④', async () => {
   const ss = new Map([['w', {}]]);
   Wm.create({ sessions: () => ss }).record('w', { op: 'read', adapterId: 'a', convId: 'c', title: '<system-reminder>x</system-reminder>' }, { cause: 'agent' });
   ok(verdictOf(/<system-reminder>/.test(ss.get('w')._channelTouches[0].title)), 'CONTROL the witness without inertFrames: a title carries a LIVE frame marker (② can go red)');
-  const bcFrom = '    if (fresh.length) say(id, s, fresh);\n    if (folded.length) {';
+  const bcFrom = '    if (fresh.length) broadcastTouches(id, s, fresh);\n    if (folded.length) {';   // B-ae8c: the page's broadcast, named for what it does
   if (!wsrc.includes(bcFrom)) anchorMissing('coalesce', 'src/server/channel-touches.js', bcFrom);
-  const Wb = MUT.load('src/server/channel-touches.js', editAnchor(wsrc, bcFrom, '    say(id, s, out);\n    if (false) {', "src/server/channel-touches.js"), 'coalesce');
+  const Wb = MUT.load('src/server/channel-touches.js', editAnchor(wsrc, bcFrom, '    broadcastTouches(id, s, out);\n    if (false) {', "src/server/channel-touches.js"), 'coalesce');
   { const sb = [], sess = new Map([['w', {}]]); const wb = Wb.create({ sessions: () => sess, broadcast: (m) => sb.push(m) });
     for (let i = 0; i < 200; i++) wb.record('w', { op: 'read', adapterId: 'a', convId: 'c', count: 1 }, { cause: 'agent' });
     ok(sb.length === 200, 'CONTROL the coalescing removed: 200 reads are 200 broadcasts of one ring entry (② can go red)', sb.length); }

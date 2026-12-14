@@ -126,7 +126,7 @@ function loadLedger(dataDir) {
     let read; try { read = { text: fs.readFileSync(file, 'utf8') }; } catch (error) { read = { error }; }
     const a = SR.storeAnswer(read, { valid: ledgerValid });
     st.hold = SRH.create({ file, valid: ledgerValid, aside: (mark) => `${file}.corrupt-${mark}`, words: () => LEDGER_WORDS, code: 'cli_model_catalog_unread',
-      log: (m) => say('log', `[cli-model-catalog] ${m}`), onLift: (v) => liftLedger(dataDir, v) });
+      log: (m) => toLogOrEvent('log', `[cli-model-catalog] ${m}`), onLift: (v) => liftLedger(dataDir, v) });
     if (st.hold.start(a) === 'data') l = a.value;
     try { const w = writer(); if (typeof w.landedRead === 'function') w.landedRead(path.join(dataDir, LEDGER), st.hold.held() ? null : a.state === 'data' ? contentOf(ledgerOf(a.value)) : a.state === 'missing' ? contentOf(ledgerOf(null)) : null); } catch { }   // r5919 (e)
   }
@@ -172,12 +172,12 @@ function saveLedger() {
     // in memory stays the truth, the latest state is written (a burst of saves is one write); a failed write is said once, as before
     const f = path.join(st.dataDir, LEDGER), led = st.ledger;
     writer().dirty(f, { name: 'cli-model-catalog.write', makeDir: true, produce: () => JSON.stringify(led), keyOf: () => contentOf(led),   // r5919 (e) / r6005: unchanged ⇒ nothing written (the writer's fact)
-      onWritten: (ok, e) => { if (ok) { st.saveSaid = false; return; } if (!st.saveSaid) { st.saveSaid = true; say('log', `[cli-model-catalog] the ledger could not be written (${(e && e.code) || (e && e.message) || e}) — what was read stays in force until the next start`); } } });
+      onWritten: (ok, e) => { if (ok) { st.saveSaid = false; return; } if (!st.saveSaid) { st.saveSaid = true; toLogOrEvent('log', `[cli-model-catalog] the ledger could not be written (${(e && e.code) || (e && e.message) || e}) — what was read stays in force until the next start`); } } });
   } catch (e) {
-    if (!st.saveSaid) { st.saveSaid = true; say('log', `[cli-model-catalog] the ledger could not be written (${(e && e.code) || (e && e.message) || e}) — what was read stays in force until the next start`); }
+    if (!st.saveSaid) { st.saveSaid = true; toLogOrEvent('log', `[cli-model-catalog] the ledger could not be written (${(e && e.code) || (e && e.message) || e}) — what was read stays in force until the next start`); }
   }
 }
-function say(kind, a, b) {
+function toLogOrEvent(kind, a, b) {
   if (kind === 'log') { try { (st.log || console.log)(a); } catch { } return; }
   try { (st.event || ((n, d) => global.__vsEvent?.(n, d)))(a, b); } catch { }
 }
@@ -186,7 +186,7 @@ function once(name, detail, tag) {
   const k = `${name}|${tag || detail}`;
   if (st.ledger.said.includes(k)) return false;
   st.ledger.said.push(k);
-  say('event', name, String(detail).slice(0, 200));
+  toLogOrEvent('event', name, String(detail).slice(0, 200));
   return true;
 }
 
@@ -278,7 +278,7 @@ function sayPrices(dis, { save = true, by = null } = {}) {
   let said = false;
   for (const d of dis) {
     const ours = d.used === 'you' ? `your «${d.fellOn}» row ${usd(d.ours)} is the one in force` : `VibeSpace's ${d.fellOn === '_default' ? 'default' : '«' + d.fellOn + '»'} row ${usd(d.ours)}`;
-    said = once('cli-unknown-model-price', `${d.label || d.id}: Claude Code ${d.cli || '?'} (built ${String(d.builtAt || '?').slice(0, 10)}) prices it ${usd(d.catalog)}; ${ours} — using ${d.used === 'catalog' ? 'Claude Code\'s' : d.used === 'you' ? 'yours' : 'VibeSpace\'s'}`, priceTag(d)) || said;
+    said = once('cli-unknown-model-price', `${d.id}: Claude Code ${d.cli || '?'} (built ${String(d.builtAt || '?').slice(0, 10)}) prices it ${usd(d.catalog)}; ${ours} — using ${d.used === 'catalog' ? 'Claude Code\'s' : d.used === 'you' ? 'yours' : 'VibeSpace\'s'}`, priceTag(d)) || said;
   }
   if (said && save) saveLedger();
 }
@@ -291,7 +291,7 @@ function apply({ save = true } = {}) {
   const view = viewOf(cur);
   try { require('../model-family.js').setCatalogFamilies(CMC.familiesOf(view)); } catch { }
   let dis = [];
-  try { dis = require('../usage-history.js').setCatalogPricing(CMC.priceLayerOf(Object.values((l && l.binaries) || {}))) || []; } catch (e) { say('log', `[cli-model-catalog] price layer failed: ${(e && e.message) || e}`); }
+  try { dis = require('../usage-history.js').setCatalogPricing(CMC.priceLayerOf(Object.values((l && l.binaries) || {}))) || []; } catch (e) { toLogOrEvent('log', `[cli-model-catalog] price layer failed: ${(e && e.message) || e}`); }
   for (const fn of st.subs) { try { fn(view); } catch { } }
   if (l) {
     // the price lines are said by the usage-history listener (each table's recomputation, above) — not again here
@@ -342,10 +342,10 @@ function noteBinary({ cmd, version = null, dataDir = null, which = null, event =
         once('cli-model-catalog-read', `claude ${e.cli} · built ${String(e.builtAt || '?').slice(0, 10)} · ${e.models.length} models${unseen.length ? ' · new: ' + unseen.map((m) => m.id).join(', ') : ''}${e.refused.length ? ` · ${e.refused.length} refused` : ''}`, key);
         for (const m of unseen) once('cli-unknown-model', `${m.id} · ${m.family} · Claude Code ${e.cli}`, m.id);
         for (const r of e.refused.slice(0, 20)) once('cli-unknown-model-catalog', `Claude Code ${e.cli}: ${r.id || '(catalog)'} ${r.field} refused (${r.code})`, `${key}|${r.id}|${r.field}`);
-        say('log', `[cli-model-catalog] claude ${e.cli}: read its own model list (${e.models.length} models, ${e.evidence.bytes} B in ${e.evidence.ms} ms)${unseen.length ? ' — new: ' + unseen.map((m) => m.id).join(', ') : ''}`);
+        toLogOrEvent('log', `[cli-model-catalog] claude ${e.cli}: read its own model list (${e.models.length} models, ${e.evidence.bytes} B in ${e.evidence.ms} ms)${unseen.length ? ' — new: ' + unseen.map((m) => m.id).join(', ') : ''}`);
       } else {
         once('cli-unknown-model-catalog', `Claude Code ${e.cli || version || '?'}: its own model list could not be read here (${e.reason && e.reason.code}${e.reason && e.reason.at ? ' at +' + e.reason.at : ''}) — VibeSpace uses its built-in list`, key);
-        say('log', `[cli-model-catalog] claude ${e.cli || version || '?'}: its own model list could not be read (${e.reason && e.reason.code}) — the built-in list stays`);
+        toLogOrEvent('log', `[cli-model-catalog] claude ${e.cli || version || '?'}: its own model list could not be read (${e.reason && e.reason.code}) — the built-in list stays`);
       }
     }
     apply();

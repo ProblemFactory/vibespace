@@ -219,7 +219,7 @@ function create({ app, dataDir, lineageOf = null, bcastAll = () => {}, now = () 
     for (const s of cardsDirty) {
       if (!s || !s.sockName || !ms) continue;
       try { ms.writeSessionMeta(s.sockName, { ...(ms.readSessionMeta(s.sockName) || {}), groupCards: Array.isArray(s._groupCards) ? s._groupCards : [] }); }
-      catch (e) { console.warn(`[groups] the group cards of ${s.sockName} were not persisted: ${(e && e.message) || e}`); }
+      catch (e) { console.warn(`[groups] the group cards of ${s._webuiId || s.sockName} were not persisted: ${(e && e.message) || e}`); }   // B-ae8c (主开发 r11978): the hub's own id on the session, else its socket's code name
     }
     cardsDirty.clear();
   };

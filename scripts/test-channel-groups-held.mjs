@@ -267,7 +267,7 @@ console.log('§2b a torn groups.json is HELD (damaged), never set aside at a sta
     const pa = await paceAppearRun(createChannelStore, 'head');
     ok(pa.live === 'before,now' && pa.disk === 'before,now', 'r1 S6: a wake-pace.json that appeared is taken in WITH this life\'s floor, and the union is on disk (the adopt\'s own write lands)', JSON.stringify(pa));
     const MISS = "        fam.missing = false; fam.readMissing = false;   // its own now (read in this life) — BEFORE the adopt (its read r1 S6: the pace's union is the adopt's own write; the writer hears `exclusive: false`)\n";
-    const ADOPT = "        try { fam.adopt(a.value); } catch (e) { warn(`[channels] ${fam.name}: the file that appeared was not taken in: ${(e && e.message) || e}`); }\n";
+    const ADOPT = "        try { fam.adopt(a.value); } catch (e) { warn(`[channels] ${fam.file}: the file that appeared was not taken in: ${(e && e.message) || e}`); }\n";
     const pax = await paceAppearRun(MC.load('src/channel-store.js', anchored(anchored(SSRC, MISS, '', 'missing cleared late (1)'), ADOPT, ADOPT + '        fam.missing = false; fam.readMissing = false;\n', 'missing cleared late (2)'), 'r1-s6').createChannelStore, 'cut');
     ok(pax.live === 'before,now' && pax.disk === 'before', 'r1 S6 CONTROL (missing cleared after the adopt): the union lives in memory only — the file keeps the floor that came, this life\'s is lost at a restart — red', JSON.stringify(pax));
     // ── 主开发 r1143 (1), AS IF A MUST: THE LATE MOUNT AFTER THE FIRST WRITE — a family that read missing never renames over a file it has

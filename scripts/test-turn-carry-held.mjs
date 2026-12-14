@@ -70,7 +70,7 @@ async function unreadable(Mod) {
 const u = await unreadable(TC);
 ok(u.seen === 1 && !!u.heldAtStart && u.heldAtStart.code === 'EIO' && !!u.listed && u.asked.length === 0 && u.same && u.fromBefore === false
     && u.logs.filter((l) => /turn-carry-outstanding\.json could not be read \(EIO\) — held: nothing is written over it/.test(l)).length === 1
-    && u.logs.filter((l) => /a write of the outstanding deliveries to turn-carry-outstanding\.json was refused/.test(l)).length === 1,
+    && u.logs.filter((l) => /a write of the outstanding deliveries to \S*turn-carry-outstanding\.json was refused/.test(l)).length === 1,
   '① HELD: the start\'s read refused (EIO) — the family\'s list names it, every writer asked (mark, clear, rekey, said) wrote NOTHING, the file is byte for byte as it was; said once each', { held: u.heldAtStart, asked: u.asked.length, same: u.same, logs: u.logs });
 ok(/could not be read \(EIO\)/.test(u.o.heldWords() || ''), `① its words name what waits («${u.o.heldWords()}»)`);
 

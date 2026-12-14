@@ -413,7 +413,7 @@ function readIndexPieces(file, opts = {}) {   // `opts`: the splitter's bounds �
     if (r.ok) return { parsed: true, value: r.doc, print: r.sha1, rows: r.rows };
     const code = r.why === 'row' ? 'a row past its bound' : r.why === 'top' ? 'a table past its bound' : r.why === 'shape' ? 'not the expected shape' : 'did not parse';
     return { refused: { code, why: r.words } };
-  } catch (error) { return { error }; } finally { try { fs.closeSync(fd); } catch (e) { console.warn(`[channels] ${path.basename(file)}: its descriptor did not close (${(e && e.code) || (e && e.message) || e}) — its bytes were read`); } }
+  } catch (error) { return { error }; } finally { try { fs.closeSync(fd); } catch (e) { console.warn(`[channels] ${file}: its descriptor did not close (${(e && e.code) || (e && e.message) || e}) — its bytes were read`); } }
 }
 /** row B-f37d A1: a big family's READ AGAIN reads only the file's head and tail (the cheap check reads no more), off the loop. */
 async function readEnds(file) {
@@ -426,7 +426,7 @@ async function readEnds(file) {
     const head = Buffer.alloc(4096), tail = Buffer.alloc(4096);
     await readWholeAsync(fh, head, 0, 4096, 0, 'the index\'s head'); await readWholeAsync(fh, tail, 0, 4096, size - 4096, 'the index\'s tail');
     return { text: `${head.toString('utf8')}\n${tail.toString('utf8')}` };
-  } catch (error) { return { error }; } finally { if (fh) { try { await fh.close(); } catch (e) { console.warn(`[channels] ${path.basename(file)}: its descriptor did not close (${(e && e.code) || (e && e.message) || e}) — its head and tail were read`); } } }
+  } catch (error) { return { error }; } finally { if (fh) { try { await fh.close(); } catch (e) { console.warn(`[channels] ${file}: its descriptor did not close (${(e && e.code) || (e && e.message) || e}) — its head and tail were read`); } } }
 }
 function replayIndexJournal(ix, text, held) {
   let seq = held, replayed = 0;
@@ -590,15 +590,15 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (heldStopped || !holds.has(fam.file)) return;
     if (fam.big) {
       fam.q.readsAt = now(); fam.q.readsAs = 'data';
-      warn(`[channels] ${fam.name} reads again — it is loaded at the next start of VibeSpace (never swapped under the running engine); until then it stays held`);
+      warn(`[channels] ${fam.file} reads again — it is loaded at the next start of VibeSpace (never swapped under the running engine); until then it stays held`);
       heldSay({ file: fam.name, state: 'reads-again', q: fam.q });
       return;
     }
     holds.delete(fam.file);
     fam.value = v; fam.blocked = null; fam.held = false;   // the door opens FIRST: the adopt may write (pace / dispatch)
-    try { fam.adopt(v); } catch (e) { warn(`[channels] ${fam.name}: its read-again value was not taken in: ${(e && e.message) || e}`); }
+    try { fam.adopt(v); } catch (e) { warn(`[channels] ${fam.file}: its read-again value was not taken in: ${(e && e.message) || e}`); }
     fam.q.readsAt = fam.q.loadedAt = now();
-    warn(`[channels] ${fam.name} reads again — loaded; its hold is lifted, changes to it are written again`);
+    warn(`[channels] ${fam.file} reads again — loaded; its hold is lifted, changes to it are written again`);
     heldSay({ file: fam.name, state: 'loaded', q: fam.q });
   }
   /** THE MISSING LAW (主开发 r809) — ONE DOOR, THE WRITER'S: a family that read MISSING hands its whole writes as EXCLUSIVE creates until
@@ -642,7 +642,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (fam.big) {
       holdAppeared(fam, came);
       fam.appearedAt = now();
-      warn(`[channels] ${came ? `${came} (beside ${fam.name})` : fam.name} appeared since the start — kept as it is, ${fam.name} loaded at the next start; the change that found it was not made`);
+      warn(`[channels] ${came ? `${came} (beside ${fam.file})` : fam.file} appeared since the start — kept as it is, ${fam.file} loaded at the next start; the change that found it was not made`);
       heldSay({ file: fam.name, state: 'appeared', q: fam.q });
       fam.appearing = Promise.resolve();
       return fam.appearing;
@@ -659,10 +659,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       if (a && a.state === 'data') {
         fam.value = a.value;
         fam.missing = false; fam.readMissing = false;   // its own now (read in this life) — BEFORE the adopt (its read r1 S6: the pace's union is the adopt's own write; the writer hears `exclusive: false`)
-        try { fam.adopt(a.value); } catch (e) { warn(`[channels] ${fam.name}: the file that appeared was not taken in: ${(e && e.message) || e}`); }
+        try { fam.adopt(a.value); } catch (e) { warn(`[channels] ${fam.file}: the file that appeared was not taken in: ${(e && e.message) || e}`); }
       } else holdAppeared(fam);
       fam.appearedAt = now();
-      warn(`[channels] ${fam.name} appeared since the start — read and kept; the change that found it was not made`);
+      warn(`[channels] ${fam.file} appeared since the start — read and kept; the change that found it was not made`);
       heldSay({ file: fam.name, state: 'appeared', q: fam.q });
     })();
     return fam.appearing;
@@ -686,12 +686,12 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       fam.H.stop();   // nothing lifts under the press: the person chose to start it empty
       const when = now(), suffix = `.damaged-${new Date(when).toISOString().replace(/[:.]/g, '-')}`;   // the hold's own dated name (src/store-hold.js setAside)
       const moved = [];   // the other files set aside so far — renamed BACK if the press cannot finish (its read r2 S1: never a split family)
-      const back = async () => { for (const c of moved.reverse()) { try { await fs.promises.rename(path.join(dir, c + suffix), path.join(dir, c)); } catch (e) { warn(`[channels] ${fam.name}: its ${c} could not be put back from ${c + suffix} (${(e && e.code) || (e && e.message) || e}) — move it back by hand`); } } };
+      const back = async () => { for (const c of moved.reverse()) { try { await fs.promises.rename(path.join(dir, c + suffix), path.join(dir, c)); } catch (e) { warn(`[channels] ${fam.file}: its ${c} could not be put back from ${c + suffix} (${(e && e.code) || (e && e.message) || e}) — move it back by hand`); } } };
       for (const c of COMPANIONS[fam.name] || []) {
         try { await fs.promises.rename(path.join(dir, c), path.join(dir, c + suffix)); moved.push(c); }
         catch (e) {
           if (e && e.code === 'ENOENT') continue;
-          warn(`[channels] ${fam.name}: its ${c} could not be set aside (${(e && e.code) || (e && e.message) || e}) — nothing was started empty; it stays held`);
+          warn(`[channels] ${fam.file}: its ${c} could not be set aside (${(e && e.code) || (e && e.message) || e}) — nothing was started empty; it stays held`);
           await back();
           return { ok: false, state: 'failed', code: (e && e.code) || 'EIO' };
         }
@@ -699,7 +699,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       let aside;
       try { aside = await fam.H.setAsideAsync(when); }   // B-f276 1c (r1143 (3)): off the loop, the same dated name
       catch (e) {
-        warn(`[channels] ${fam.name} could not be set aside (${(e && e.code) || (e && e.message) || e}) — nothing was started empty; it stays held, its other files put back`);
+        warn(`[channels] ${fam.file} could not be set aside (${(e && e.code) || (e && e.message) || e}) — nothing was started empty; it stays held, its other files put back`);
         await back();
         return { ok: false, state: 'failed', code: (e && e.code) || 'EIO' };
       }
@@ -708,9 +708,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       fam.value = fam.empty(); fam.blocked = null; fam.held = false; fam.missing = true; fam.readMissing = true; fam.appearing = null;   // its first write: the exclusive create
       fam.readMissing = true; if (fam === psLoad) journalWas = false;   // B-f276 1c: its first write (and the stamps' first journal open) is an exclusive create again
       if (fam === ixLoad) actsAtStart = false;   // B-f276 1c follow (judged): the index's journal moved aside with it — its next one is own-only too
-      if (fam.adopt) { try { fam.adopt(fam.value); } catch (e) { warn(`[channels] ${fam.name}: its empty store was not taken in: ${(e && e.message) || e}`); } }
+      if (fam.adopt) { try { fam.adopt(fam.value); } catch (e) { warn(`[channels] ${fam.file}: its empty store was not taken in: ${(e && e.message) || e}`); } }
       if (fam.q) { fam.q.to = path.basename(aside); fam.q.loadedAt = now(); fam.q.done = true; }
-      warn(`[channels] ${fam.name} was damaged — a person started it empty; its bytes were set aside as ${path.basename(aside)}${(COMPANIONS[fam.name] || []).length ? ` (its ${COMPANIONS[fam.name].join(', ')} beside it, under the same name)` : ''} — nothing deleted`);
+      const besideIt = COMPANIONS[fam.name] || [];   // its companion files (index-acts.ndjson, poll-stamps.log, the outbox's folder): code names
+      warn(`[channels] ${fam.file} was damaged — a person started it empty; its bytes were set aside as ${aside}${besideIt.length ? ` (its ${besideIt.join(', ')} beside it, set aside with the same suffix)` : ''} — nothing deleted`);
       heldSay({ file: fam.name, state: 'emptied', q: fam.q });
       return { ok: true, state: 'pass', aside: path.basename(aside) };
     })().finally(() => { emptying.delete(fam.file); });
@@ -2037,7 +2038,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         if (last[0] !== 0x0a) {
           writeAll(fd, '\n');
           healed = true;
-          console.warn(`[channels] ${path.basename(fp)}: the log ended in a partial line (an interrupted append) — sealed it before appending, so no record is swallowed`);
+          console.warn(`[channels] ${fp}: the log ended in a partial line (an interrupted append) — sealed it before appending, so no record is swallowed`);
         }
       }
       writeAll(fd, payload);
@@ -4091,7 +4092,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // one is none too — the next remembered answer writes a fresh memo, as the ruling allows — but SAID, once a failing stretch of a
   // file, with its code (a good read clears the mark: the next failure is said again, r4906)
   const memoSaid = new Set();
-  const memoSay = (file, why) => { if (memoSaid.has(file)) return; memoSaid.add(file); warn(`[channels] ${path.basename(path.dirname(file))}/${path.basename(file)} could not be read (${why}) — a derived memo: read as none, the next answer writes it again`); };
+  const memoSay = (file, why) => { if (memoSaid.has(file)) return; memoSaid.add(file); warn(`[channels] ${file} could not be read (${why}) — a derived memo: read as none, the next answer writes it again`); };
   function memoRead(file) {
     if (memoHeld.has(file)) return memoHeld.get(file);
     let text;
@@ -4816,7 +4817,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     stampsFlush();
     // channel-store-off-loop (commit 1): every file this store handed to the writer, through it now (a suite that reads
     // the file after close reads its last bytes)
-    for (const f of moved) { if (f === stampsFile) continue; try { writeNow(f); } catch (e) { warn(`[channels] ${path.basename(f)} not written at close: ${(e && e.message) || e}`); } }
+    for (const f of moved) { if (f === stampsFile) continue; try { writeNow(f); } catch (e) { warn(`[channels] ${f} not written at close: ${(e && e.message) || e}`); } }
     journalFd = FC.closeWritten(journalFd, 'the channels journal', (l) => warn(`[channels] ${l}`));   // B-15ac: said, never swallowed; the number forgotten
     paceFlush();
     dispatchFlush();

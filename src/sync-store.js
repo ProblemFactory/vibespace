@@ -175,7 +175,7 @@ class SyncStore {
       this.set(o.key, o.prefix + cur, null, undefined, { prepended: o.prefix.length });
       if (o.onLanded) { try { o.onLanded(this.version); } catch { } }
     }
-    if (owed.length) console.warn(`[sync] ${path.basename(this.filePath)}: ${owed.length} put-back(s) of queued messages kept while it could not be read — laid on their drafts now, after its snapshot`);
+    if (owed.length) console.warn(`[sync] ${this.filePath}: ${owed.length} put-back(s) of queued messages kept while it could not be read — laid on their drafts now, after its snapshot`);
   }
 
   /** STOP's PUT-BACK WHILE HELD (r3890): the words go to every OPEN page at once — each lands them in front of its box and keeps them
@@ -211,7 +211,7 @@ class SyncStore {
     }
     const n = extra && Number.isSafeInteger(extra.prepended) ? extra.prepended : 0;
     if (typeof value === 'string' && n > 0) { this.heldPutBack(key, value.slice(0, n)); return; }
-    if (!this._hubRefusedSaid) { this._hubRefusedSaid = true; console.warn(`[sync] a hub write to ${path.basename(this.filePath)} was refused: the file could not be read, and nothing is taken for it until it reads`); }
+    if (!this._hubRefusedSaid) { this._hubRefusedSaid = true; console.warn(`[sync] a hub write to ${this.filePath} was refused: the file could not be read, and nothing is taken for it until it reads`); }
   }
 
   _writer() { return this._writerOpt || require('./store-writer.js').storeWriter(); }
