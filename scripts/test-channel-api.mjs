@@ -634,7 +634,7 @@ console.log('⑤ verify r1: shapes vs a downgrade, the pending wall, the card di
     ['mountHeld', 'mounts.json HELD: a person\'s Approve of a pending proposal on a mount\'s client is refused by name, the card stays pending, and it runs after the lift (B-f276 family unit 2, MS1\'s second road)', ["if (String(cred || '').startsWith('mount:')) { const w = mountsHeldOf(); return w ? { error: w, code: 'storage_unread' } : null; }", "if (String(cred || '').startsWith('mount:')) return null;"]],
     ['echo', 'the bearer echoed by the vendor in a BINARY body never reaches the agent (M5)', ['...beltBody(scrubToken(b.body, token),', '...beltBody(b.body,']],
     ['handed', 'B-574d an agent\'s proposal HANDS the proposals\' file to the store writer under its row (the new card in its bytes) — nothing written on the hub\'s loop, no synchronous flush (an agent\'s act)', ["try { SW().dirty(stateFile, { name: 'api-proposals.write', makeDir: true, produce: () => JSON.stringify(state) }); } catch (e) { log.warn('[channel-api] the state write was not handed to the store writer:', e && e.message); if (act) lastLeft = [stateFile, ...rings]; return false; }", "try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state)); fs.renameSync(stateFile + '.tmp', stateFile); } catch (e) { log.warn('[channel-api] state write failed:', e && e.message); return false; }"]],   // stale-pins: kept (the release's save — this red control's own text)
-    ['rejectLands', 'B-574d a person\'s Reject is handed and LANDS by the writer\'s own synchronous flush before its answer; a landing that fails is refused BY NAME (not-durable, 503) — the rejection kept in memory, written again', ["    if (!landed) return notOnDisk('The card was rejected');   // G9: THE RECORD was left; only the log line left is said by its own word\n", '']],
+    ['rejectLands', 'B-574d a person\'s Reject is handed and LANDS by the writer\'s own synchronous flush before its answer; a landing that fails is refused BY NAME (not-durable, 503) — the rejection kept in memory, written again', ["    if (!landed) return { ...notOnDisk('The card was rejected'), ...owedLine };\n", '']],
     ['approveGuard', 'B-574d an Approve\'s «running» mark LANDS before the call runs; when it cannot, NOTHING runs (no vendor call), the card stays pending, said by name (api_not_recorded, 503) — a restart could never offer it for a second call', ['    if (!save({ act: true, deadline })) {\n      p.status = \'pending\';', '    if (!save({ act: true, deadline }) && false) {\n      p.status = \'pending\';']],   // r5931: the press for many's one deadline rides it
     ['sweepHands', 'B-574d (主开发 r5041) the cards\' SWEEP ending a card (expired, withdrawn — a timer\'s or an agent\'s) HANDS the ending to the writer: no synchronous flush, under a writer whose landing never comes; a restart before it landed reads the card pending and the next sweep ends it again (the release\'s rule)', ["    const landed = save({ act: by === 'user', lines: [p.cred] }); notifyOwner([p.id]);\n", "    const landed = save({ act: true, lines: [p.cred] }); notifyOwner([p.id]);\n"]],   // stale-pins: kept — the red copy's REPLACEMENT (a person's flush on the sweep's road), never an anchor
     ['tiersSay', 'B-574d (r5041 (a)) the owner\'s tier change whose prune of the always-allowed calls is not on disk is refused BY NAME (not-durable, 503), as a Reject and a revoke are — never a 200 over a prune that did not land', ["      if (!landed) return notOnDisk('The access was changed and its always-allowed calls ended');", "      if (false) return notOnDisk('The access was changed and its always-allowed calls ended');"]],
@@ -1626,7 +1626,7 @@ console.log('⑩ B-4f7e: an answer is text by its media type\'s own structure; b
 // ── ⑩ B-574d family 2 (lane card-door-in-chat, 主开发 r11417 / r11418): THE AUDIT RING ON THE ONE APPENDER — the line handed to its
 // credential's journal (src/device-audit.js journal, the store writer's thread), stamped with its own id; a WRITE that ran answers only
 // once its line is ON DISK (held: no answer; released: the answer), a READ answers at once (its line at the writer's pace), the tail
-// right after a call lends the journal's pending part (each record ONCE by its id, across a roll to the writer's api.ndjson.1), a
+// right after a call lends the journal's pending part (each record ONCE by its id, across a roll to the writer's api.1.ndjson), a
 // person's decision lands WITH its line in the same flush (or is said not on disk). A STAND-IN for the store writer HOLDS the rings'
 // appends; the vendor is the loopback stub above (no real vendor call). Each leg's red in a copy.
 console.log('⑩ B-574d family 2: the audit ring on the one appender — a write waits for its line, a read does not, the tail lends the pending part, each record once, a decision lands with its line');
@@ -1830,25 +1830,65 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
     }
     // G1: THE HOUR OPENED — its line left by the press's flush is said in its own sentence (and its page reads the owed word)
     const hourEng = (eng) => { const ents = new Map(); eng.apiEntryOf = (cred, ctx) => ents.get(`${cred}|${ctx.id}`) || { kind: 'conversation' }; eng.setApiWindow = async (cred, pr, fn) => { const k = `${cred}|${pr.id}`; const x = fn(ents.get(k) || { kind: 'conversation' }); if (!x || !x.ok) return x || { ok: false }; ents.set(k, x.entry); return { ok: true, window: x.window }; }; return eng; };
-    const hourWorld = async (Mod, tier = 'write-ask') => {
+    const hourWorld = async (Mod, tier = 'write-ask', { foldTimer = () => null } = {}) => {
       const eng = hourEng(fakeEngine()), dir = fs.mkdtempSync(path.join(tmpRoot, 'hour-')), w = holdW(), notices = [];
-      const api = Mod.create({ dataDir: dir, engine: eng, fetchFn, broadcast: () => {}, writer: w, notice: (id, text, o) => notices.push({ text, key: o && o.i18n ? o.i18n.key : null }), foldTimer: () => null });
+      const api = Mod.create({ dataDir: dir, engine: eng, fetchFn, broadcast: () => {}, writer: w, notice: (id, text, o) => notices.push({ text, key: o && o.i18n ? o.i18n.key : null }), foldTimer });
       w.hold = false; await api.setTiers('lark-1', [{ principal: P10, tier }]); w.hold = true;
       return { api, w, eng, notices, f: path.join(dir, 'channels', 'lark-1', 'api.ndjson') };
     };
     const openLeft = async (Mod) => {
       const { api, w, f } = await hourWorld(Mod);
-      w.leave.add(f);
+      w.leave.add(f); const before = w.flushes.length;
       const r = await RACE(api.openWindow({ cls: 'upload', conv: 'conv-A', cred: 'lark-1', until: Date.now() + 40 * 60e3, items: [] }));
-      const kept = w.heldHas(f); w.leave.delete(f); w.release(f);
-      return { r, kept, landed: ring10(f).some((l) => l.verdict === 'window') };
+      const kept = w.heldHas(f), named = w.flushes.slice(before).some((x) => x.includes(f)); w.leave.delete(f); w.release(f);   // the press's own flushes only
+      return { r, kept, named, landed: ring10(f).some((l) => l.verdict === 'window') };
     };
     const ol = await openLeft(ORCH);
-    ok(ol.r.ok === true && ol.r.logOwed === 'api_log_owed' && /^the hour was opened — /.test(String(ol.r.logOwedWhy)) && ol.kept && ol.landed, 'G1 / G9: an hour opened whose line the press\'s flush left answers the owed word in its own sentence («the hour was opened»), the line kept and landed later', { r: ol.r.logOwedWhy, kept: ol.kept });
-    const olRed = await openLeft(MUT.load('src/server/channel-api.js', mutate(OSRC10, "    if (by === 'user') save({ act: true, lines: [cred] });", "    if (by === 'user') save({ act: true });   // MUTANT: the hour's line not in the press's flush"), 'follow-hour-noline'));
-    ok(!olRed.r.logOwed, 'RED CONTROL (an hour whose press does not name its ring, in a copy): nothing is said while its line is not on disk', { r: olRed.r.logOwed });
-    // G3: THE HOUR's NOTICE COMES AFTER ITS LINE — a call under a live hour: while its line is held, no notice; landed, the notice
+    ok(ol.r.ok === true && ol.r.logOwed === 'api_log_owed' && /^the hour was opened — /.test(String(ol.r.logOwedWhy)) && ol.named && ol.kept && ol.landed, 'G1 / G9: an hour opened whose line the press\'s flush (it names the ring) left answers the owed word in its own sentence («the hour was opened»), the line kept and landed later', { r: ol.r.logOwedWhy, named: ol.named, kept: ol.kept });
+    const HOUR_SAVE = "    if (by === 'user' && !stalled) save({ act: true, lines: [cred] });";
+    const olRed = await openLeft(MUT.load('src/server/channel-api.js', mutate(OSRC10, HOUR_SAVE, "    if (by === 'user' && !stalled) save({ act: true });   // MUTANT: the hour's line not in the press's flush"), 'follow-hour-noline'));
+    ok(!olRed.named, 'RED CONTROL (an hour whose press does not name its ring, in a copy): its line rides no flush of the press', { named: olRed.named });
+    // r11877 S1: ONE STALLED STORAGE, ONE BOUND, ON THE HOUR TOO — «Allow uploads for 1 hour» over a waiting upload card, on a storage
+    // that does not answer (every flush leaves every file): the press's first flush meets the bound (the card's run mark is not on disk:
+    // nothing runs) and the hour's own save is NOT run again — ONE synchronous flush in all, each one a bound on the loop; the hour's
+    // line (in no flush) is said owed in its own sentence beside the record's «not on disk»
     const UPLOAD = { cred: 'lark-1', method: 'POST', path: '/open-apis/x/upload', body: '{"a":1}' };
+    const hourStall = async (Mod) => {
+      const h = await hourWorld(Mod);
+      const card = (await h.api.call(A, UPLOAD)).proposal;
+      h.w.landed = false; const before = h.w.flushes.length;
+      const r = await RACE(h.api.openWindow({ cls: 'upload', conv: 'conv-A', cred: 'lark-1', until: Date.now() + 40 * 60e3, items: [{ id: card.id, shown: card.digest }] }));
+      const flushes = h.w.flushes.length - before;
+      h.w.landed = true; h.w.release(h.f);
+      return { r, flushes };
+    };
+    const hs = await hourStall(ORCH);
+    ok(hs.r !== 'hung' && hs.flushes === 1 && hs.r.notOnDisk === true && hs.r.logOwed === 'api_log_owed' && /^the hour was opened — /.test(String(hs.r.logOwedWhy)) && !!hs.r.notRun,
+      `r11877 S1: «Allow … for 1 hour» on a storage that does not answer costs ONE bound (${hs.flushes} synchronous flush): the hour's save is not run after a press that already said not on disk; its line, in no flush, is said owed («the hour was opened»)`, { flushes: hs.flushes, notOnDisk: hs.r.notOnDisk, owed: hs.r.logOwedWhy });
+    const hsRed = await hourStall(MUT.load('src/server/channel-api.js', mutate(OSRC10, HOUR_SAVE, "    if (by === 'user') save({ act: true, lines: [cred] });   // MUTANT: the release's second save"), 'follow2-hour-two-bounds'));
+    ok(hsRed.flushes === 2, 'RED CONTROL (the hour\'s save run whatever the press said, in a copy): the same stalled storage costs TWO bounds', { flushes: hsRed.flushes });
+    // r11881: AFTER AN AWAIT, THE HOUR's VERDICT IS READ FROM ITS LINE IN THE JOURNAL — two upload cards under the press: the first card's
+    // flushes LAND (its outcome's names the ring: the hour's line, handed before, lands with it), the storage then stops answering and the
+    // second card's run mark is left (api_not_recorded, the press stops). The answer says not on disk and NOT the hour's line owed (it is
+    // on disk). RED: today's inference — the last flush's named list, which holds the record alone
+    const hourLanded = async (Mod) => {
+      const h = await hourWorld(Mod);
+      const c1 = (await h.api.call(A, UPLOAD)).proposal, c2 = (await h.api.call(A, { ...UPLOAD, body: '{"a":2}' })).proposal;
+      const flush0 = h.w.flushSync; let n = 0;
+      h.w.flushSync = (files, o) => { if (++n === 3) h.w.landed = false; return flush0(files, o); };   // the third flush (the second card's run mark) and on: left
+      const r = await RACE(h.api.openWindow({ cls: 'upload', conv: 'conv-A', cred: 'lark-1', until: Date.now() + 40 * 60e3, items: [{ id: c1.id, shown: c1.digest }, { id: c2.id, shown: c2.digest }] }));
+      const onDisk = ring10(h.f).some((l) => l.verdict === 'window');   // read BEFORE the release
+      h.w.flushSync = flush0; h.w.landed = true; h.w.release(h.f);
+      return { r, n, onDisk };
+    };
+    const hl = await hourLanded(ORCH);
+    ok(hl.r !== 'hung' && hl.n === 3 && hl.onDisk && hl.r.notOnDisk === true && !hl.r.logOwed && hl.r.ran.length === 2 && hl.r.ran[0].ok === true,
+      'r11881: an hour whose line an EARLIER card\'s flush landed, the last flush leaving the record — the answer says not on disk and does NOT say the hour\'s line owed (it is on disk: read from its journal, by its own id)', { n: hl.n, onDisk: hl.onDisk, notOnDisk: hl.r.notOnDisk, owed: hl.r.logOwedWhy });
+    const INFER = mutate(mutate(mutate(OSRC10, '  let lastLeft = [];\n', '  let lastLeft = []; let lastNamedX = [];   // MUTANT: the last flush\'s lists\n'), '    lastLeft = leftOf(r, files);\n', '    lastLeft = leftOf(r, files); lastNamedX = files;\n'),
+      "    const hourLeft = by === 'user' && lineHeld(hourRing, hourLid);", "    const hourLeft = by === 'user' && (linesLeft([cred]) || (stalled && !lastNamedX.includes(credDir(cred))));   // MUTANT: inferred from the last flush");
+    const hlRed = await hourLanded(MUT.load('src/server/channel-api.js', INFER, 'follow2-hour-inferred'));
+    ok(hlRed.onDisk && /^the hour was opened — /.test(String(hlRed.r.logOwedWhy)), 'RED CONTROL (the verdict inferred from the last flush\'s lists — the built S1, in a copy): the person is told the hour\'s line is not on disk while it is', { owed: hlRed.r.logOwedWhy, onDisk: hlRed.onDisk });
+    // G3: THE HOUR's NOTICE COMES AFTER ITS LINE — a call under a live hour: while its line is held, no notice; landed, the notice
     const hourCall = async (Mod) => {
       const h = await hourWorld(Mod);
       await h.eng.setApiWindow('lark-1', { kind: 'agent', id: 'conv-A' }, (entry) => WIN.open(entry, 'upload', { now: Date.now(), by: 'user', shown: Date.now() + 40 * 60e3 }));
@@ -1872,6 +1912,27 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
       const keys = h.notices.map((n) => n.key);
       ok(r.logOwed === 'api_log_owed' && keys.length === 2 && /^Ran under your hour/.test(String(keys[0])) && /API log is not on disk yet/.test(String(keys[1])), 'G3: a call under the hour whose line is not on disk in the bound — its notice comes WITH the owed word (a second notice, in the person\'s words)', { keys });
     }
+    // r11877 S3: THE HOUR's OWED NOTICE IS FOLDED LIKE ITS SIBLINGS — three uploads under an open hour on a storage that does not answer
+    // in the bound: ONE owed notice at once (after the first «ran under your hour»), the other two counted into ONE more at the fold's
+    // end («2 more calls under your hour …») — never one more notice an upload
+    const owedFold = async (src, tag) => {
+      const timers = [];
+      const h = await hourWorld(MUT.load('src/server/channel-api.js', src, tag), 'write-ask', { foldTimer: (fn) => { timers.push(fn); return null; } });
+      await h.eng.setApiWindow('lark-1', { kind: 'agent', id: 'conv-A' }, (entry) => WIN.open(entry, 'upload', { now: Date.now(), by: 'user', shown: Date.now() + 40 * 60e3 }));
+      const rs = [];
+      for (let i = 0; i < 3; i++) rs.push(await RACE(h.api.call(A, { ...UPLOAD, body: `{"a":${i}}` })));
+      const early = h.notices.map((n) => n.key);
+      for (const fn of timers.splice(0)) fn();
+      h.w.release(h.f);
+      const owedOnes = h.notices.filter((n) => /API log (?:is|are) not on disk yet/.test(String(n.key)));
+      return { rs: rs.map((r) => (r === 'hung' ? 'hung' : r.logOwed || r.code || 'ok')), early, owed: owedOnes.length, last: owedOnes.length ? owedOnes[owedOnes.length - 1] : null };
+    };
+    const SHORT_SRC = mutate(OSRC10, '    const ms = until != null ? Math.max(LANDING_FLOOR_MS, until - Date.now()) : F.TIMEOUT_MS;', '    const ms = 150;');
+    const of3 = await owedFold(SHORT_SRC, 'follow2-owed-fold');
+    ok(of3.rs.every((x) => x === 'api_log_owed') && of3.early.length === 2 && /^Ran under your hour/.test(String(of3.early[0])) && /^Its line in \{account\}/.test(String(of3.early[1])) && of3.owed === 2 && !!of3.last && /^\{n\} more calls under your hour/.test(String(of3.last.key)) && /^2 more calls under your hour/.test(String(of3.last.text)),
+      'r11877 S3: three uploads under the hour whose lines are not on disk — ONE owed notice at once, the other two in ONE more with their count at the fold\'s end (as «ran n more» is folded)', of3);
+    const of3Red = await owedFold(mutate(SHORT_SRC, '      if (o) { o.n++; return; }\n', '      if (o) { say(HOUR_LOG_OWED, { account }); return; }   // MUTANT: the release — one owed notice an upload\n'), 'follow2-owed-unfolded');
+    ok(of3Red.early.filter((k) => /API log is not on disk yet/.test(String(k))).length === 3, 'RED CONTROL (the owed notice never folded, in a copy): three uploads, three owed notices before any fold ends', { early: of3Red.early.length });
     // G4: A PRESS NEVER RIDES THE PACE IN SILENCE — the record may not be written (its hold names a second file): the press's ring still
     // lands in its one flush, or is said owed
     const HOLDW = "    const writable = hold.writable('an API proposal change');";
@@ -1976,6 +2037,29 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
     ok(rjr.ok === true && rjr.notOnDisk !== true && rjr.logOwed === 'api_log_owed' && /^the card was rejected — /.test(String(rjr.logOwedWhy)), 'G9: a Reject whose flush leaves only its LOG line says that (its own sentence) — never that the record is not on disk (it landed)', { ok: rjr.ok, owed: rjr.logOwedWhy });
     const rjRed = await rejectRing(MUT.load('src/server/channel-api.js', mutate(OSRC10, '    return !writable || !lastLeft.includes(stateFile);', '    return !lastLeft.length;   // MUTANT: any file left read as the record'), 'follow-g9-record'));
     ok(rjRed.ok === false && rjRed.notOnDisk === true, 'RED CONTROL (a save that reads a ring left as the record left, in a copy): the Reject says data/channels/api-proposals.json is not on disk — the record that landed', { code: rjRed.code });
+    // r11877 S2: THE WORDS NAME WHAT WAS LEFT — a Reject and a Resubmit whose flush left BOTH the record and the log line say both (the
+    // record's «not on disk» and the line's own sentence), as an approval does
+    const REJ_BOTH = "    if (!landed) return { ...notOnDisk('The card was rejected'), ...owedLine };";
+    const RES_BOTH = "    if (!landed) return { ...notOnDisk('The new card was filed'), ...owedLine };";
+    const rejectBoth = async (Mod) => {
+      const { api, w, f } = await world10(Mod, 'write-ask');
+      const card = (await api.call(A, WRITE10)).proposal;
+      w.landed = false; const r = api.reject(card.id); w.landed = true; w.release(f);
+      return r;
+    };
+    const resubBoth = async (Mod) => {
+      const { api, w, f } = await world10(Mod, 'write-ask');
+      const card = (await api.call(A, { cred: 'lark-1', method: 'POST', path: '/r/307-sensitive', body: '{"t":2}' })).proposal;
+      w.hold = false; await api.approve(card.id, { digest: card.digest }); w.hold = true;
+      w.landed = false; const r = await RACE(api.resubmit(card.id, { digest: card.digest })); w.landed = true; w.release(f);
+      return r;
+    };
+    const rb = await rejectBoth(ORCH), sb = await resubBoth(ORCH);
+    ok(rb.ok === false && rb.notOnDisk === true && rb.logOwed === 'api_log_owed' && /^the card was rejected — /.test(String(rb.logOwedWhy)), 'r11877 S2: a Reject whose flush left the record AND its log line says both — not on disk, and the line\'s own sentence', { notOnDisk: rb.notOnDisk, owed: rb.logOwedWhy });
+    ok(sb !== 'hung' && sb.ok === false && sb.notOnDisk === true && sb.logOwed === 'api_log_owed' && /^the new card was filed — /.test(String(sb.logOwedWhy)), 'r11877 S2: a Resubmit whose flush left the record AND its log line says both — not on disk, and the line\'s own sentence', { code: sb && sb.code, notOnDisk: sb && sb.notOnDisk, owed: sb && sb.logOwedWhy });
+    const rbRed = await rejectBoth(MUT.load('src/server/channel-api.js', mutate(OSRC10, REJ_BOTH, "    if (!landed) return notOnDisk('The card was rejected');   // MUTANT: the release — the record only"), 'follow2-reject-record-only'));
+    const sbRed = await resubBoth(MUT.load('src/server/channel-api.js', mutate(OSRC10, RES_BOTH, "    if (!landed) return notOnDisk('The new card was filed');   // MUTANT: the release — the record only"), 'follow2-resubmit-record-only'));
+    ok(rbRed.notOnDisk === true && !rbRed.logOwed && sbRed.notOnDisk === true && !sbRed.logOwed, 'RED CONTROL (the release\'s words, in copies): the Reject and the Resubmit say the record only — the log line left said to nobody', { reject: rbRed.logOwed, resubmit: sbRed.logOwed });
     // G1's second half: an approval that runs NOTHING (the access gone) lands its record and its refused line in one flush; a ring left is said
     const refusedLeft = async (Mod) => {
       const { api, w, f, eng } = await world10(Mod, 'write-ask');
@@ -1994,13 +2078,14 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
       const { api, w, f } = await world10(Mod, 'write-ask');
       const card = (await api.call(A, WRITE10)).proposal;
       w.leave.add(f); await api.approve(card.id, { digest: card.digest });
-      const during = api.proposalFor(A, card.id);
+      const during = api.proposalFor(A, card.id), lineDuring = api.lineOwedOf(card.id);
       w.leave.delete(f); w.release(f);
-      const after = api.proposalFor(A, card.id);
-      return { during, after };
+      const after = api.proposalFor(A, card.id), lineAfter = api.lineOwedOf(card.id);
+      return { during, after, lineDuring, lineAfter };
     };
     const wo = await waitOwed(ORCH);
     ok(wo.during.ok === true && wo.during.proposal.status === 'ran' && wo.during.logOwed === 'api_log_owed' && !wo.after.logOwed, 'G2: the agent waiting on its approved card reads «ran» WITH the owed word while the run\'s line is not on disk — and without it once it landed', { during: wo.during.logOwed, after: wo.after.logOwed });
+    ok(wo.lineDuring === true && wo.lineAfter === false, 'r11877 S4: lineOwedOf(id) — the word the receipt MESSAGE reads (src/server/channel-api-cards.js) — is true while the run\'s line is not on disk, false once it landed', { during: wo.lineDuring, after: wo.lineAfter });
     const woRed = await waitOwed(MUT.load('src/server/channel-api.js', mutate(OSRC10, '    if (owedLine) owedRuns.set(p.id, { f: credDir(p.cred), lid });', '    // MUTANT: the run\'s owed line not held'), 'follow-wait-silent'));
     ok(!woRed.during.logOwed, 'RED CONTROL (an outcome that forgets its owed line, in a copy): the waiting agent reads «ran» with no word', { during: woRed.during.logOwed });
     // G10: the many-at-once Approve carries the owed word of a run (and stops there); the many-at-once Deny's flush names its rings;
@@ -2056,12 +2141,45 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
     const fnRed = await failNow(MUT.load('src/server/channel-api.js', mutate(OSRC10, 'auditJournal(f).whenWritten().catch(() => false)', 'auditJournal(f).whenWritten().then((x) => x || new Promise(() => {})).catch(() => false)'), 'follow-fail-waits'));
     ok(fnRed.r === 'hung', 'RED CONTROL (a landing that waits on a failed append, in a copy): the answer does not come (the outer race says it, the suite never hangs)', { r: fnRed.r === 'hung' ? 'hung' : 'answered' });
     // G1 / G2: the person's pages and the agent's CLI read the owed word (pins on the doors' own text; each read red without its line)
-    const CV = textOf('src/lib/channel-api-card-view.js'), DLG2 = textOf('src/lib/channel-api-dialog.js'), CLI = textOf('data/bin/vibespace-channels');
+    const DLG2 = textOf('src/lib/channel-api-dialog.js'), CLI = textOf('data/bin/vibespace-channels');
     const ZH = textOf('src/lib/i18n-zh.js'), JA = textOf('src/lib/i18n-ja.js');
-    const pagesSay = (cv, dlg) => cv.includes("r.logOwed !== 'api_log_owed'") && (cv.match(/\n\s+sayLogOwed\(r\);/g) || []).length === 2 && dlg.includes('      sayLogOwed(r);   // the follow, G1');
-    const KEYS = ["Its line in this account’s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can — a restart before then loses that line.", "Since the hub started, this account’s API log dropped 1 line, at {when}: the storage did not write it in time — this log may miss it", "Since the hub started, this account’s API log dropped {n} lines, the last at {when}: the storage did not write them in time — this log may miss some", "Its line in {account}'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can."];
-    ok(pagesSay(CV, DLG2) && KEYS.every((k) => ZH.includes(JSON.stringify(k)) && JA.includes(JSON.stringify(k))), 'G1: the tier dialog\'s Save, a card\'s press and a press for many each say the owed word in the person\'s words (zh and ja beside each new sentence)');
-    ok(!pagesSay(CV, mutate(DLG2, '      sayLogOwed(r);   // the follow, G1', '')), 'RED CONTROL: a dialog whose Save does not read the owed word reads red');
+    // r11877 M1 — THE LAW (G1's own): EVERY DOOR THAT PRESSES A CARD SAYS THE OWED WORD. A CENSUS over every page file (src/**, the hub's
+    // own folders src/server, src/routes and src/agentd aside): a file whose CODE (comment lines dropped) asks a press route — a
+    // proposal's approve / reject / resubmit, a card's approve / deny / window, an account's grants Save — reads the answer's owed word
+    // (`sayLogOwed(r);`, imported from the card view where it is not defined) at least as many times as its row says: the card view 2
+    // (one card, a card of many), the dialog 1 (the Save), For you 2 (the ok answer and the refusal). A file that asks one and has no row
+    // is RED BY NAME (a new door). The two Revokes of the dialog (an hour, an always-allowed shape) write no line in the API log: no
+    // owed word, not press routes here. Files are read once each, only those naming the channel API routes are kept
+    const PRESS_ASK = /\/api\/channels\/api\/proposals\/\$\{[^}]+\}\/(?:approve|reject|resubmit)\b|\/api\/channels\/api\/cards\/(?:approve|deny|window)\b|\/api\/channels\/api\/\$\{[^}]+\}\/grants\b/;
+    const OWED_DOORS = Object.freeze({ 'src/lib/channel-api-card-view.js': 2, 'src/lib/channel-api-dialog.js': 1, 'src/lib/user-todos-actions.js': 2 });
+    const codeOf = (t0) => t0.split('\n').filter((l) => !/^\s*(?:\/\/|\*|\/\*)/.test(l)).join('\n');   // comment LINES dropped (a «/*» inside a line comment opens no block)
+    const HUB_DIRS = new Set(['src/server', 'src/routes', 'src/agentd']);
+    const routeTexts = (() => {
+      const out = {}; let read = 0;
+      const walk = (rel) => { for (const d of fs.readdirSync(path.join(REPO, rel), { withFileTypes: true })) { const r = `${rel}/${d.name}`; if (d.isDirectory()) { if (!HUB_DIRS.has(r)) walk(r); } else if (/\.m?js$/.test(d.name)) { read++; const t0 = fs.readFileSync(path.join(REPO, r), 'utf8'); if (t0.includes('/api/channels/api/')) out[r] = t0; } } };
+      walk('src');
+      return { out, read };
+    })();
+    const owedCensus = (texts) => {
+      const asks = Object.keys(texts).filter((f) => PRESS_ASK.test(codeOf(texts[f]))).sort();
+      const rows = asks.map((f) => { const c = codeOf(texts[f]), n = (c.match(/\bsayLogOwed\(r\);/g) || []).length; const has = f === 'src/lib/channel-api-card-view.js' ? /\bexport function sayLogOwed\(r\)/.test(c) && c.includes("r.logOwed !== 'api_log_owed'") : /import \{[^}]*\bsayLogOwed\b[^}]*\} from '\.\/channel-api-card-view\.js'/.test(c); return { f, n, has, want: OWED_DOORS[f] == null ? null : OWED_DOORS[f] }; });
+      return { asks, rows, ok: rows.every((x) => x.want != null && x.has && x.n >= x.want) && Object.keys(OWED_DOORS).every((f) => asks.includes(f)) };
+    };
+    const oc = owedCensus(routeTexts.out);
+    console.log(`  the press doors' census: ${routeTexts.read} page files read, ${oc.asks.length} ask a press route — ${oc.rows.map((x) => `${x.f} says it ${x.n} times (its row ${x.want})`).join('; ')}`);
+    const KEYS = ["Its line in this account’s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can — a restart before then loses that line.", "Since the hub started, this account’s API log dropped 1 line, at {when}: the storage did not write it in time — this log may miss it", "Since the hub started, this account’s API log dropped {n} lines, the last at {when}: the storage did not write them in time — this log may miss some", "Its line in {account}'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.",
+      "One more call under your hour: its line in {account}'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.", "{n} more calls under your hour: their lines in {account}'s API log are not on disk yet (the storage did not write them); they are kept and written when the storage can."];
+    ok(oc.ok && routeTexts.read > 100 && KEYS.every((k) => ZH.includes(JSON.stringify(k)) && JA.includes(JSON.stringify(k))), 'r11877 M1 / G1: EVERY DOOR THAT PRESSES A CARD SAYS THE OWED WORD — the census of the page files that ask a press route: the card view (a card, a card of many), the tier dialog\'s Save and For you\'s Approve / Reject (both roads) each read it (zh and ja beside each sentence)', oc.rows);
+    const UTA = 'src/lib/user-todos-actions.js', DLGF = 'src/lib/channel-api-dialog.js';
+    ok(!owedCensus({ ...routeTexts.out, [UTA]: routeTexts.out[UTA].replace(/ sayLogOwed\(r\);/g, '') }).ok, 'RED CONTROL: the For-you door without the owed word (the lined follow\'s door) reads red');
+    ok(!owedCensus({ ...routeTexts.out, [UTA]: routeTexts.out[UTA].replace(' sayLogOwed(r); return true; }', ' return true; }') }).ok, 'RED CONTROL: the For-you door saying it on its refusal only (not on the ok answer) reads red');
+    ok(!owedCensus({ ...routeTexts.out, 'src/lib/a-new-press-door.js': "export const press = () => fetchJson('/api/channels/api/cards/deny', { method: 'POST' });\n" }).ok, 'RED CONTROL: a new page file that asks a press route and says nothing (no row) reads red by name');
+    ok(!owedCensus({ ...routeTexts.out, [DLGF]: mutate(routeTexts.out[DLGF], '      sayLogOwed(r);   // the follow, G1', '') }).ok, 'RED CONTROL: a dialog whose Save does not read the owed word reads red');
+    // r11877 S6: the lines-dropped note keeps a class OF ITS OWN — the log's wait / error note (its query `.chan-api-lognote`) never takes
+    // it, so a paint neither rewrites nor removes it; another account's count leaves with that account's rows
+    const lostOwn = (dlg) => dlg.includes("if (!n) { n = el('div', 'chan-api-loglost'); }") && !/chan-api-lognote chan-api-loglost/.test(dlg) && dlg.includes(".chan-api-logrow, .chan-api-loglost')]) r.remove(); logOf = cred; }");
+    ok(lostOwn(DLG2), 'r11877 S6: the lines-dropped note is drawn with its own class (never the wait / error note\'s), and leaves when another account\'s log is read');
+    ok(!lostOwn(mutate(DLG2, "if (!n) { n = el('div', 'chan-api-loglost'); }", "if (!n) { n = el('div', 'chan-api-lognote chan-api-loglost'); }")), 'RED CONTROL: the note drawn with the shared class (the lined follow\'s) reads red');
     const cliSays = (t0) => (t0.match(/owedSay\(\);/g) || []).length >= 5 && t0.includes("...(r.logOwed ? { logOwed: r.logOwed, logOwedWhy: r.logOwedWhy } : {}) };   // B-4e97; G2");
     ok(cliSays(CLI), 'G2: the agent\'s CLI prints the owed word on every road (the error\'s, the files\', the answer\'s JSON, a waited outcome\'s)');
     ok(!cliSays(mutate(CLI, "...(r.logOwed ? { logOwed: r.logOwed, logOwedWhy: r.logOwedWhy } : {}) };   // B-4e97; G2", '};')), 'RED CONTROL: a CLI whose answer drops the owed word reads red');

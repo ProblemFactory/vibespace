@@ -48,12 +48,16 @@ export async function showApiAccessDialog(app, cred) {
   // it took the whole overflow of a long roster and showed 0 px — the heading with nothing under it.
   const logEl = el('div', 'chan-api-log');
   let logOf = null, logSeq = 0;
+  // r11877 S6: the lines-dropped note (paintLost) keeps a class OF ITS OWN and stays the box's first line — this note never takes it
+  // for itself (it shared `chan-api-lognote`: each paint removed it and drew it again); this one sits right under it
+  const lostNote = () => logEl.querySelector('.chan-api-loglost');
   const logNote = (cls, text) => {
     let n = logEl.querySelector('.chan-api-lognote');
     if (!text) { if (n) n.remove(); return null; }
     if (!n) n = el('div');
     n.className = `chan-api-lognote ${cls}`; n.textContent = text;
-    if (logEl.firstChild !== n) logEl.insertBefore(n, logEl.firstChild);
+    const top = lostNote(), at = top ? top.nextSibling : logEl.firstChild;
+    if (at !== n) logEl.insertBefore(n, at);
     return n;
   };
   const paintLog = (lines) => {
@@ -69,7 +73,7 @@ export async function showApiAccessDialog(app, cred) {
     const have = new Map([...logEl.querySelectorAll('.chan-api-logrow')].map((r) => [r.dataset.key, r]));
     const keep = new Set(want.map((w) => w.key));
     for (const [k, r] of have) if (!keep.has(k)) r.remove();
-    let prev = bad ? logNote('chan-api-logerr', t('The log could not be read: {reason}', { reason: bad })) : logNote('chan-api-logwait', want.length ? '' : t('No calls yet'));
+    let prev = (bad ? logNote('chan-api-logerr', t('The log could not be read: {reason}', { reason: bad })) : logNote('chan-api-logwait', want.length ? '' : t('No calls yet'))) || lostNote();
     for (const w of want) {
       let r = have.get(w.key);
       if (!r) { r = el('div', 'chan-api-logrow'); r.dataset.key = w.key; }
@@ -93,13 +97,13 @@ export async function showApiAccessDialog(app, cred) {
     const words = lostWords(lost);
     let n = logEl.querySelector('.chan-api-loglost');
     if (!words) { if (n) n.remove(); return; }
-    if (!n) { n = el('div', 'chan-api-lognote chan-api-loglost'); }
+    if (!n) { n = el('div', 'chan-api-loglost'); }
     if (n.textContent !== words) n.textContent = words;
     if (logEl.firstChild !== n) logEl.insertBefore(n, logEl.firstChild);
   };
   const loadLog = () => {
     const cred = cur.id, seq = ++logSeq;
-    if (logOf !== cred) { for (const r of [...logEl.querySelectorAll('.chan-api-logrow')]) r.remove(); logOf = cred; }
+    if (logOf !== cred) { for (const r of [...logEl.querySelectorAll('.chan-api-logrow, .chan-api-loglost')]) r.remove(); logOf = cred; }   // another account: its count is not this one's
     if (!logEl.querySelector('.chan-api-logrow')) logNote('chan-api-logwait', t('Loading…'));
     api(`/api/channels/api/${encodeURIComponent(cred)}/log?n=20`).then((j) => {
       if (seq !== logSeq) return;   // a newer read (another credential, a re-draw) owns the box

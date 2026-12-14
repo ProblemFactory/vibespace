@@ -82,7 +82,9 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
     };
   }
   async function receiptFor(p, st) {
-    const text = C.receiptText(p);
+    // r11877 S4: the message says the owed word while the card's line is not on disk (the orchestrator's own word, by proposal id)
+    const a = A(), owed = !!(a && typeof a.lineOwedOf === 'function' && a.lineOwedOf(p.id));
+    const text = C.receiptText(p, { owed });
     if (!text || !p.conv || !deliver) return;
     let r = null;
     if (typeof deliver.deliverToConversation === 'function') {

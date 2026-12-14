@@ -144,14 +144,14 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   /** THE AUDIT RING — one line per call (and per decision), the 16 MB ring rolled once (the exit-run precedent).
    *  B-574d family 2 (lane card-door-in-chat, 主开发 r11417 / r11418) — NO FILE CALL ON THE LOOP: the line is handed to its
    *  credential's JOURNAL (the tree's one appender, src/device-audit.js journal, row B-48a4: the store writer's thread appends it,
-   *  in order, one in flight; the ring rolled THERE, before the append, to `api.ndjson.1`), stamped with its OWN id (the tail judges
+   *  in order, one in flight; the ring rolled THERE, before the append, to `api.1.ndjson`), stamped with its OWN id (the tail judges
    *  each record once). WHEN IT IS ON DISK: a call that WRITES at the vendor — and the run of an approved card — answers only once its
    *  line has landed (the call's road waits, bounded; a person's press lands it in its own flush); a read and a refusal ride the
    *  writer's pace — a hard kill (SIGKILL, an OOM kill) may lose those lines, and a WRITE's line too in the window between its
    *  vendor's reply and its landing (its agent then has no answer either; the release's window was the body's read before its
    *  page-cache append — the follow's (4), the kb says both windows). → the ring's file */
-  const journaled = new Set();
-  const LANDING_FLOOR_MS = 2000;   // G6: the least a write's landing is given after its vendor's reply   // the ring files this hub handed a line to (only their journals have a pending part to lend)
+  const journaled = new Set();   // the ring files this hub handed a line to (only their journals have a pending part to lend)
+  const LANDING_FLOOR_MS = 2000;   // G6: the least a write's landing is given after its vendor's reply
   // the follow, G5 (主开发 r11562): `keep` — a line this file ANSWERS for (a write the vendor ran or may have, a person's press)
   // outlives the pace's lines under the journal's bound; `id` — the line's own id, when its caller keeps it (G2: an approved run's)
   function audit(cred, line, { keep = false, id = null } = {}) {
@@ -715,8 +715,15 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   /** r5931 M4: did the call reach (or may it have reached) the vendor? A status or a withheld answer: it did; no answer in time: it may
    *  have; any other refusal of run() came before the one fetch */
   const sentOf = (r) => !!r && (r.ok || r.status != null || r.withheld === true || r.code === 'api_vendor_unreachable');   // r5982 (e): reached (a status, a withheld answer) or MAY have been (no answer in time) — nothing else
-  // G3: `owed` — the call's line is not on disk yet: the person reads that too, right after the hour's notice (never folded)
+  // G3: `owed` — the call's line is not on disk yet: the person reads that too, right after the hour's notice. r11877 S3: FOLDED LIKE ITS
+  // SIBLINGS — the first after a quiet spell at once, the owed lines within `hourFoldMs` after it counted into ONE more notice at its end
+  // (a storage that does not answer: one notice and its count, never one more notice an upload)
   const HOUR_LOG_OWED = 'Its line in {account}\'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.';
+  const HOUR_LOG_OWED_MORE = Object.freeze({
+    one: 'One more call under your hour: its line in {account}\'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.',
+    many: '{n} more calls under your hour: their lines in {account}\'s API log are not on disk yet (the storage did not write them); they are kept and written when the storage can.',
+  });
+  const owedFolds = new Map();
   function hourSaid(ctx, cred, c, req, h, r = { ok: true }, { owed = false } = {}) {
     if (typeof notice !== 'function') return;
     const k = `${cred}|${ctx.id}|${h.cls}`, account = (c && c.label) || cred, left = () => Math.max(1, Math.round((h.until - now()) / 60e3));
@@ -724,7 +731,15 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const say = (key, params) => { try { notice(`api-hour:${k}:${now()}:${++hourSeq}`, W.fillWords(key, params), { level: 1, i18n: { key, params }, keep: false }); } catch (e) { log.warn?.('[channel-api] the hour\'s notice failed:', e && e.message); } };
     const w = W.describeCall(c && c.api, { ...req, credLabel: account });
     const what = W.fillWords(w.text ? w.text.en : w.key, w.params || {});
-    const owedSay = () => { if (owed) say(HOUR_LOG_OWED, { account }); };
+    const owedSay = () => {
+      if (!owed) return;
+      const o = owedFolds.get(k);
+      if (o) { o.n++; return; }
+      say(HOUR_LOG_OWED, { account });
+      const fold = { n: 0, timer: foldTimer(() => { owedFolds.delete(k); if (fold.n) say(fold.n === 1 ? HOUR_LOG_OWED_MORE.one : HOUR_LOG_OWED_MORE.many, { n: fold.n, account }); }, hourFoldMs) };
+      if (fold.timer && fold.timer.unref) fold.timer.unref();
+      owedFolds.set(k, fold);
+    };
     // a vendor's 4xx / 5xx reaches the agent as data: for the person it did not end well
     if (!r.ok || Number(r.status) >= 400) { const why = r.withheld ? 'withheld' : r.status ? 'status' : 'unreachable'; say(HOUR_FAILED[why], { what, left: left(), account, ...(why === 'status' ? { status: String(r.status) } : {}) }); return owedSay(); }
     const f = hourFolds.get(k);
@@ -839,9 +854,12 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     return { ...r, ...(owed || {}), touch: { ...touch, count: r.status || 0, ...(trusted.trust ? { trust: 'write-all' } : {}) } };
   }
   // G2: an approved card's run whose line its press's flush left — {f, lid} by proposal id, until the journal no longer holds that line
-  // (it landed); memory only (an ordered stop lands it; a restart has none owed)
+  // (it landed); memory only (an ordered stop lands it; a restart has none owed). r11877 S4: `lineOwedOf(id)` — the agent's receipt
+  // message (src/server/channel-api-cards.js, the road when the agent does not wait) reads it too
   const owedRuns = new Map();
-  const runLineOwed = (id) => { const o = owedRuns.get(id); if (!o) return false; if (auditJournal(o.f).pending().some((t) => t.includes(`"id":"${o.lid}"`))) return true; owedRuns.delete(id); return false; };
+  // r11881: A LINE's VERDICT IS READ FROM ITS JOURNAL — still in the pending part (not known on disk), by the line's own id
+  const lineHeld = (f, lid) => auditJournal(f).pending().some((t) => t.includes(`"id":"${lid}"`));
+  const runLineOwed = (id) => { const o = owedRuns.get(id); if (!o) return false; if (lineHeld(o.f, o.lid)) return true; owedRuns.delete(id); return false; };
   /** One of the caller's OWN proposals (its outcome, for `wait`); another's = the uniform not-found. */
   function proposalFor(ctx, id) {
     if (hold.held()) return heldRefusal();
@@ -1078,8 +1096,10 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     p.resubmittedAs = np.id;
     audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req: v.req, verdict: 'resubmitted', proposal: np.id, by }), { keep: true });
     const landed = save({ act: true, lines: [p.cred] }); notifyOwner([p.id, np.id]);
-    if (!landed) return notOnDisk('The new card was filed');   // G9: the record left (the log line's own word rides beside it below otherwise)
-    return { ok: true, proposal: proposalView(np), ...(linesLeft([p.cred]) ? owedOf('the new card was filed') : {}) };
+    // G9 / r11877 S2: THE WORDS NAME WHAT WAS LEFT — the record (notOnDisk), the log line (its own word), or both, as an approval says them
+    const owedLine = linesLeft([p.cred]) ? owedOf('the new card was filed') : {};
+    if (!landed) return { ...notOnDisk('The new card was filed'), ...owedLine };
+    return { ok: true, proposal: proposalView(np), ...owedLine };
   }
   /** r5931 M2: a Reject's MARK (status, who, why, its audit line) — nothing written yet: its caller lands it (one landing a press) */
   function markRejected(id, { reason = null, by = 'user' } = {}) {
@@ -1099,8 +1119,10 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // withdrawn when the agent's conversation or access is gone) on a timer or an agent's broadcast: HANDED, like every machine-made write.
     // A restart before that ending lands reads the card pending again, and the next sweep ends it again (the release's rule)
     const landed = save({ act: by === 'user', lines: [p.cred] }); notifyOwner([p.id]);
-    if (!landed) return notOnDisk('The card was rejected');   // G9: THE RECORD was left; only the log line left is said by its own word
-    return { ok: true, proposal: proposalView(p), ...(by === 'user' && linesLeft([p.cred]) ? owedOf('the card was rejected') : {}) };
+    // G9 / r11877 S2: THE WORDS NAME WHAT WAS LEFT — the record (notOnDisk), the log line (its own word), or both, as an approval says them
+    const owedLine = by === 'user' && linesLeft([p.cred]) ? owedOf('the card was rejected') : {};
+    if (!landed) return { ...notOnDisk('The card was rejected'), ...owedLine };
+    return { ok: true, proposal: proposalView(p), ...owedLine };
   }
   /** r5730 / r5731 (the owner's yes, r5735 — lane bl-proposals): ONE PRESS FOR MANY — a card of many's bulk press. WHAT RUNS IS WHAT
    *  WAS SHOWN: src/channel-api-group.js judgeCover over the records (each line still waiting, of the card's conversation and account,
@@ -1158,12 +1180,20 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const t0 = now();
     const w = await e.setApiWindow(cred, { kind: 'agent', id: conv }, (entry) => WIN.open(entry, cls, { now: t0, by, shown: press.until }), { by });
     if (!w || !w.ok) return { ok: false, code: (w && w.code) || 'window_refused', error: (w && w.error) || 'the hour was not opened — nothing ran' };
-    audit(cred, F.auditLine({ at: t0, principal: { kind: 'agent', id: conv }, conv, cred, req: { method: '', host: null, path: '', query: [] }, verdict: 'window', code: cls }), { keep: by === 'user' });   // the hour opened: its class on the line (the window's end is in the grants audit)
+    const hourLid = crypto.randomBytes(6).toString('hex');   // r11881: the hour's line by its OWN id (as an approved run's), its verdict read from its journal
+    const hourRing = audit(cred, F.auditLine({ at: t0, principal: { kind: 'agent', id: conv }, conv, cred, req: { method: '', host: null, path: '', query: [] }, verdict: 'window', code: cls }), { keep: by === 'user', id: hourLid });   // the hour opened: its class on the line (the window's end is in the grants audit)
     const r = await approveMany({ ...press, cls }, { by });
-    // B-574d family 2: the hour's line is a person's decision — on disk before the answer, through the press's one landing (save)
-    if (by === 'user') save({ act: true, lines: [cred] });
+    // B-574d family 2: the hour's line is a person's decision — on disk before the answer, through the press's one landing (save).
+    // r11877 S1: ONE STALLED STORAGE, ONE BOUND, ON THE HOUR TOO — where the press's answer already said not on disk or owed, its flush
+    // met the bound: the hour's save is not run again (it would flush the same held files a second time, a second bound).
+    // r11881: AFTER AN AWAIT, A VERDICT IS READ FROM THE THING ITSELF — the press for many awaited each card's flushes and vendor run, so
+    // no list of the LAST flush speaks for the hour's line: it is said owed exactly where that line is still in its journal's pending part
+    // (a ring an earlier card's flush landed carried it: not owed, whatever the last flush left)
+    const stalled = !!(r && (r.notOnDisk || r.logOwed));
+    if (by === 'user' && !stalled) save({ act: true, lines: [cred] });
+    const hourLeft = by === 'user' && lineHeld(hourRing, hourLid);
     // G1 / G9 (主开发 r11562): a run's own owed word stands (it ran); else the hour's line left is said as what it is — never «it ran»
-    return { ...r, window: { cls, until: w.window.until }, ...(!r.logOwed && by === 'user' && linesLeft([cred]) ? owedOf('the hour was opened') : {}) };
+    return { ...r, window: { cls, until: w.window.until }, ...(!r.logOwed && hourLeft ? owedOf('the hour was opened') : {}) };
   }
   /** …and its REVOKE (the API access dialog): the window taken away through the same door, at once. */
   async function closeWindow(cred, conv, cls, { by = 'user' } = {}) {
@@ -1210,7 +1240,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     save(); notifyOwner([]);
   });
   const close = () => { try { offShapeLift(); } catch { } hold.stop(); };
-  return { creds, docs, call, keptFileOf, apiOrphans, removeApiOrphans, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, pictureOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, auditWritten, auditLost, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
+  return { creds, docs, call, keptFileOf, apiOrphans, removeApiOrphans, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, pictureOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, auditWritten, auditLost, lineOwedOf: runLineOwed, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
 }
 
 module.exports = { create, AUDIT_RING_BYTES, TAIL_LINES, TAIL_BYTES };
