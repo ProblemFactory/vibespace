@@ -110,8 +110,14 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
     const viaNameV6 = await raw(s, '/proxy/http://[::1]/', { ...TOP, host: 'hub.example' });
     const viaNameZero = await raw(s, '/proxy/http://0.0.0.0/', { ...TOP, host: 'hub.example' });   // r11961: the all-zero v4 address, the person's own device too
     const publicFromName = await raw(s, '/proxy/https://example.test/a', { ...TOP, host: 'hub.example' });
+    const spellings = {};   // r12059: one trailing dot, the hex v4-mapped form (the parser's own spelling of [::ffff:127.0.0.1]), the all-zero v6 address
+    for (const [k, p] of Object.entries({ dot: '/proxy/http://localhost./', subDot: '/proxy/http://app.localhost./', mapped: '/proxy/http://[::ffff:127.0.0.1]/', zero6: '/proxy/http://[::]/' })) spellings[k] = await raw(s, p, { ...TOP, host: 'hub.example' });
+    const forwarded = {};   // r12059: a request a proxy on the hub's machine passed on, its Host the hub's own loopback address
+    for (const [k, h] of Object.entries({ xff: { 'x-forwarded-for': '203.0.113.7' }, xfh: { 'x-forwarded-host': 'hub.example' }, fwd: { forwarded: 'for=203.0.113.7' } })) forwarded[k] = await raw(s, '/proxy/http://127.0.0.1/app', { ...TOP, host: `127.0.0.1:${s.address().port}`, ...h });
+    const localZh = await raw(s, '/proxy/http://127.0.0.1/app', { ...TOP, host: 'hub.example', 'accept-language': 'zh-CN' });
+    const localJa = await raw(s, '/proxy/http://127.0.0.1/app', { ...TOP, host: 'hub.example', 'accept-language': 'ja' });
     await new Promise((r) => s.close(r));
-    return { viaLoop, viaName, viaNameLocalhost, viaNameV6, viaNameZero, publicFromName };
+    return { viaLoop, viaName, viaNameLocalhost, viaNameV6, viaNameZero, publicFromName, spellings, forwarded, localZh, localJa };
   };
   const lp = await loops(WO.proxyArrivalDoor(LL.landingLang));
   const hasPress = (x) => /<a id="vs-press"/.test(x.text);
@@ -122,6 +128,17 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   const WOnoLoop = MUTD.load('src/write-origin.js', anchored(WOSRC, "    if (host && loopbackHost(hostname) && !reachedAtLoopback(req)) return sendArrival(res, arrivalPage({ lang, kind: 'local', target }));\n", '', 'the loopback press'), 'm1-loop');
   const lpRed = await loops(WOnoLoop.proxyArrivalDoor(LL.landingLang));
   ok('RED CONTROL (the doors unit\'s door, in a copy): the loopback target reached from another name gets a press to http://127.0.0.1/ — the person\'s OWN device', hasPress(lpRed.viaName), lpRed.viaName.text.slice(0, 200));
+  const presses = (o) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, hasPress(x)]));
+  ok('r12059: a loopback target in another spelling — one trailing dot (localhost., app.localhost.), the hex v4-mapped form ([::ffff:7f00:1]), the all-zero v6 address ([::]) — reached from a name gets NO press (whether a browser connects each to the person\'s own device is not measured: the test errs to no press); a request a proxy on the hub\'s machine passed on (X-Forwarded-For, X-Forwarded-Host, Forwarded) did not reach the hub at loopback: NO press',
+    Object.values(lp.spellings).every((x) => x.status === 403 && !hasPress(x)) && Object.values(lp.forwarded).every((x) => x.status === 403 && !hasPress(x)) && hasPress(lp.viaLoop), JSON.stringify({ spellings: presses(lp.spellings), forwarded: presses(lp.forwarded), loop: hasPress(lp.viaLoop) }));
+  ok('r12059: the «local» words say only what is true in every branch — a service on the machine VibeSpace runs on, opened in the Web view, an address of its own by publishing its port; never «not on this device» (en, zh, ja)',
+    !/not on this device/.test(lp.viaName.text) && !lp.localZh.text.includes('不在这台设备上') && !lp.localJa.text.includes('このデバイス上のものではありません') && /machine VibeSpace runs on/.test(lp.viaName.text) && lp.localZh.text.includes('VibeSpace 所在机器上的服务') && lp.localJa.text.includes('VibeSpace が動いているマシン上のサービス'), lp.viaName.text.slice(0, 240));
+  const WOspell = MUTD.load('src/write-origin.js', anchored(anchored(anchored(WOSRC, ".replace(/\\.$/, '')", '', 'the trailing dot'), " || x === '::'", '', 'the zero v6'), ' || /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(x)', '', 'the hex mapped form'), 'r12059-spell');
+  const lpSpell = await loops(WOspell.proxyArrivalDoor(LL.landingLang));
+  ok('RED CONTROL (the doors follow\'s loopback test, in a copy): each of the four spellings reached from a name keeps a press to the person\'s own device', Object.values(lpSpell.spellings).every((x) => hasPress(x)), JSON.stringify(presses(lpSpell.spellings)));
+  const WOfwd = MUTD.load('src/write-origin.js', anchored(WOSRC, "  if (h['x-forwarded-for'] != null || h['x-forwarded-host'] != null || h.forwarded != null) return false;\n", '', 'the forwarded marks'), 'r12059-fwd');
+  const lpFwd = await loops(WOfwd.proxyArrivalDoor(LL.landingLang));
+  ok('RED CONTROL (the doors follow\'s reachedAtLoopback, in a copy): a request a proxy passed on with the hub\'s loopback Host gets the press', Object.values(lpFwd.forwarded).every((x) => hasPress(x)), JSON.stringify(presses(lpFwd.forwarded)));
   // W3 / W4
   const kinds = async (door) => {
     const s = await hubOf(door); seen.length = 0;

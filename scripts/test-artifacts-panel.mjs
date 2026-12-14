@@ -11,6 +11,8 @@
 // Lane artifacts-by-intent: the fixture's rows carry the server's verdict (src/artifacts.js intentOf — real blocks);
 // ①–④ pin the KIND grouping (now a secondary choice: the stored view says kind), ⑩ the INTENT default — the bands, the
 // folder heads, the distinguishing names, the 最近 rule, the phone ⋯ / ✕.
+// r12059 M-a (lane card-door-in-chat): the row door with no chat view opens a service row by the card's own spelling, and the REAL
+// Web view (src/lib/browser-window.js, in the same bundle) handed a hub-own /proxy/ address holds its target in proxy mode — each with its red.
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -47,7 +49,7 @@ class N {
   get textContent() { return this.tagName === '#text' || !this.childNodes.length ? this._t : this.childNodes.map((c) => c.textContent).join(''); }
   set textContent(v) { for (const c of this.childNodes) c.parentNode = null; this.childNodes = []; this._t = String(v); this._h = ''; }
   set innerHTML(v) { this.textContent = ''; this._h = String(v); } get innerHTML() { return this._h || ''; }
-  setAttribute(k, v) { this.attrs[k] = String(v); } getAttribute(k) { return this.attrs[k] ?? null; }
+  setAttribute(k, v) { this.attrs[k] = String(v); } getAttribute(k) { return this.attrs[k] ?? null; } removeAttribute(k) { delete this.attrs[k]; } hasAttribute(k) { return k in this.attrs; }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
   focus() { DOC.activeElement = this; } click() { fire(this, 'click'); }
   getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
@@ -71,24 +73,24 @@ const STUBS = {
   './file-types.js': "export const getFileIcon = () => '<svg/>';",
   './user-todos-row.js': "export const agoText = () => 'ago';",
   './icons.js': "export const UI_ICONS = new Proxy({}, { get: (_, k) => (typeof k === 'string' ? '<svg data-i=\"' + k + '\"/>' : undefined) });",
-  './utils.js': "export const absUrl = (s) => String(s || ''); export const showContextMenu = (x, y, items) => { globalThis.__menu = items; }; export const copyText = (s) => { globalThis.__copied = s; };",
+  './utils.js': "export const absUrl = (s) => String(s || ''); export const showContextMenu = (x, y, items) => { globalThis.__menu = items; }; export const copyText = (s) => { globalThis.__copied = s; }; export const escHtml = (s) => String(s == null ? '' : s); export const getInstanceUrl = () => globalThis.__instanceUrl || null;",
   './window-types.js': "export const replayOpenSpec = () => null; export const svgIcon16 = (d) => d; export const registerWindowType = (r) => { (globalThis.__wt ||= []).push(r); };",
 };
 let gen = 0, patch = {};
 // ONE incremental esbuild context (lane artifacts-by-intent r4): a control's patched copy is a REBUILD of it — the files
 // it does not patch are not parsed again (each cold build cost ~25 ms; the suite loads the bundle 9 times)
-const BUILD = await esbuild.context({ stdin: { contents: "export * from './artifact-card.js'; export * as W from './artifacts-window.js';", resolveDir: LIB, sourcefile: 'entry.js', loader: 'js' }, bundle: true, write: false, format: 'esm', platform: 'neutral', logLevel: 'silent', plugins: [{ name: 'stub', setup(b) {
+const BUILD = await esbuild.context({ stdin: { contents: "export * from './artifact-card.js'; export * as W from './artifacts-window.js'; export * as BW from './browser-window.js';", resolveDir: LIB, sourcefile: 'entry.js', loader: 'js' }, bundle: true, write: false, format: 'esm', platform: 'neutral', logLevel: 'silent', plugins: [{ name: 'stub', setup(b) {
   b.onResolve({ filter: /^\.\/[\w-]+\.js$/ }, (a) => (STUBS[a.path] ? { path: a.path, namespace: 'stub' } : null));
   b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path], loader: 'js' }));
-  b.onLoad({ filter: /src\/lib\/(artifact-card|artifacts-window|artifacts-list-model)\.js$/ }, (a) => { const k = path.basename(a.path); return { contents: patch[k] || SRCS[k], loader: 'js', resolveDir: LIB }; });
+  b.onLoad({ filter: /src\/lib\/(artifact-card|artifacts-window|artifacts-list-model|browser-window)\.js$/ }, (a) => { const k = path.basename(a.path); return { contents: patch[k] || SRCS[k], loader: 'js', resolveDir: LIB }; });
 } }] });
-const SRCS = Object.fromEntries(['artifact-card.js', 'artifacts-window.js', 'artifacts-list-model.js'].map((k) => [k, fs.readFileSync(path.join(LIB, k), 'utf8')]));
+const SRCS = Object.fromEntries(['artifact-card.js', 'artifacts-window.js', 'artifacts-list-model.js', 'browser-window.js'].map((k) => [k, fs.readFileSync(path.join(LIB, k), 'utf8')]));
 async function load(p = {}) {
   patch = p;
   const r = await BUILD.rebuild();
   return import('data:text/javascript;base64,' + Buffer.from(r.outputFiles[0].text + '\n// ' + (gen++)).toString('base64'));
 }
-const SRC = { card: fs.readFileSync(path.join(LIB, 'artifact-card.js'), 'utf8'), win: fs.readFileSync(path.join(LIB, 'artifacts-window.js'), 'utf8'), css: fs.readFileSync(path.join(REPO, 'public/chat.css'), 'utf8') };
+const SRC = { bw: fs.readFileSync(path.join(LIB, 'browser-window.js'), 'utf8'), card: fs.readFileSync(path.join(LIB, 'artifact-card.js'), 'utf8'), win: fs.readFileSync(path.join(LIB, 'artifacts-window.js'), 'utf8'), css: fs.readFileSync(path.join(REPO, 'public/chat.css'), 'utf8') };
 
 // ── the fixture: 43 deliverables + 174 code (the owner's conversation; synthetic paths) ──
 const T0 = Date.UTC(2026, 9, 7, 12), H = 3600e3;
@@ -286,6 +288,56 @@ ok(labels(mSvc) === 'Show in Ports | Copy the machine-local address | Show the j
     'r11956 M1: a service row shown through this VibeSpace has neither «Copy URL» nor «Open in a new tab» (its card\'s own press opens the Web view); a published row (even one whose own address begins /proxy/: its via judges) and a local row keep their five; no item is greyed', JSON.stringify(mm));
   const modM1 = await load({ 'artifact-card.js': SRC.card.replace('  ...(isProxyRow(b) ? [] : [', '  ...(false ? [] : [') });
   ok(menus(modM1)[0] === mm[1], 'RED CONTROL (the joint unit\'s menu, in a copy): the proxied row\'s menu copies and opens its top-level /proxy/ address', JSON.stringify(menus(modM1)[0]));
+}
+// r12059 M-a: A HUB-OWN /proxy/ ADDRESS NEVER REACHES A CONTROL THAT OPENS IT AT THE TOP LEVEL — the row door where this client shows no
+// chat view of the row's conversation (the Artifacts window on a second device, the For-you chip) opens a service row by the card's own
+// spelling (its target in proxy mode); the REAL Web view handed a hub-own /proxy/ address (a caller, a layout saved before the update, a
+// typed one) holds the target in proxy mode — its bar (which its «blocked» link opens too), its saved spec, its frame, its ↗
+{
+  const T = 'http://127.0.0.1/';   // port-free (§81: a suite names no fixed loopback endpoint)
+  const PROW = { kind: 'service', key: 'service:proxy', name: 'web', path: '', via: 'proxy', target: T, url: 'https://hub.example/proxy/' + T, localUrl: T, forwardId: 'f1', jobId: 'j1', state: 'running' };
+  const doorOf = (m) => { const calls = []; m.W.openArtifactRow({ sessions: new Map(), openBrowser: (u, o) => calls.push({ u: String(u), proxy: !!(o && o.proxy) }) }, 'sid-none', PROW); return calls; };
+  const dc = doorOf(mod);
+  ok(dc.length === 1 && dc[0].u === T && dc[0].proxy === true && !dc.some((c) => c.u.includes('/proxy/')), 'r12059 M-a: the row door with no chat view of its conversation opens a row shown through this VibeSpace by the card\'s own spelling — the Web view asked for its TARGET in proxy mode, never a string holding /proxy/', JSON.stringify(dc));
+  const NEW_DOOR = SRC.win.split('\n').find((l) => l.startsWith("  if (b.kind === 'service') { const o = serviceOpenSpec(b);")) || '';
+  const dcRed = doorOf(await load({ 'artifacts-window.js': SRC.win.replace(NEW_DOOR, "  if (b.kind === 'service') { if (app.openBrowser && b.url) app.openBrowser(b.url); return; }") }));
+  ok(!!NEW_DOOR && dcRed.length === 1 && dcRed[0].u.includes('/proxy/') && dcRed[0].proxy === false, 'RED CONTROL (the doors follow\'s row door, in a copy): the row opens by its /proxy/ address, proxy mode off', JSON.stringify(dcRed));
+  const view = (m, u, instance = null, { origin = 'https://hub.example', typed = null, via = 'go' } = {}) => {
+    const opened = [], w0 = globalThis.window, l0 = globalThis.location, i0 = globalThis.__instanceUrl;
+    globalThis.window = { open: (x) => { opened.push(String(x)); } }; globalThis.location = { origin }; globalThis.__instanceUrl = instance;
+    try {
+      const content = new N('div'); let spec = null;
+      const app = { _hideWelcome() { }, _checkWelcome() { }, layoutManager: null, wm: { setTitle() { }, createWindow: (o) => { spec = o.openSpec; return { id: 'w1', content, _openSpec: o.openSpec }; } } };
+      m.BW.openBrowser(app, u, {});
+      const container = content.childNodes[0], bar = container.childNodes[0], frame = container.childNodes[1];
+      const [input, go, proxyBtn, ext] = bar.childNodes;
+      if (typed != null) { input.value = typed; if (via === 'enter') fire(input, 'keydown', { key: 'Enter' }); else go.onclick(); }   // r12073 (7): the bar's own road
+      ext.onclick();
+      return { bar: input.value, frame: String(frame.src), mode: proxyBtn.textContent, tab: opened[0] || null, spec: spec ? { url: spec.url, proxy: spec.proxy } : null };
+    } finally { globalThis.window = w0; globalThis.location = l0; globalThis.__instanceUrl = i0; }
+  };
+  const v1 = view(mod, 'https://hub.example/proxy/' + T), v2 = view(mod, '/proxy/' + T + 'a?b=1#c'), v3 = view(mod, 'https://mapped.example/proxy/' + T, 'https://mapped.example'), v4 = view(mod, 'https://other.example/proxy/' + T);
+  ok(v1.bar === T && v1.frame === '/proxy/' + T && v1.mode === 'Proxy: On' && v1.tab === T && !!v1.spec && v1.spec.url === T && v1.spec.proxy === true && v2.bar === T + 'a?b=1#c' && v2.tab === v2.bar && v3.bar === T && v3.mode === 'Proxy: On' && [v1, v2, v3].every((v) => !String(v.tab).includes('/proxy/')),
+    'r12059 M-a: the Web view handed a HUB-OWN /proxy/ address (on this page\'s own origin, relative, or on the instance\'s mapped address) holds its TARGET in proxy mode — its bar, its saved spec, its frame /proxy/<target>; its ↗ opens the target, never the hub\'s /proxy/ (the ↗ in proxy mode opening the address the bar shows is release behaviour, named)', JSON.stringify({ v1, v2, v3 }));
+  ok(v4.bar === 'https://other.example/proxy/' + T && v4.mode === 'Proxy: Off', 'r12059 M-a: another site\'s own address whose path begins /proxy/ is as at the release', JSON.stringify(v4));
+  // r12073 (1) / (7): an address TYPED into the bar (Go, Enter) is read as it will be loaded — on an http hub (its host and port)
+  const H3 = { origin: 'http://hub.example:3456' };
+  const t1 = view(mod, '', null, { ...H3, typed: 'hub.example:3456/proxy/' + T, via: 'go' }), t2 = view(mod, '', null, { ...H3, typed: 'proxy/admin', via: 'enter' });
+  ok(t1.bar === T && t1.mode === 'Proxy: On' && t1.tab === T && t2.bar === 'http://proxy/admin' && t2.mode === 'Proxy: Off' && t2.tab === 'http://proxy/admin',
+    'r12073 (1): an address TYPED into the bar (Go, Enter) is read as it will be loaded — the hub\'s own proxy address typed without its scheme opens its target in proxy mode; a typed word for a machine named proxy («proxy/admin») opens what was typed', JSON.stringify({ t1, t2 }));
+  // the door as committed at c933398b5, in a copy: the raw address read before its prefix, every form judged
+  const K1 = SRC.bw.split('\n').find((l) => l.startsWith('  if (!/^[a-z][a-z')) || '';
+  const AT_C9 = SRC.bw.replace(K1 + '\n', '').replace('    let own = null;\n' + READ + '\n', '    const own = hubProxyTarget(u, { origin: location.origin, instance: getInstanceUrl() });\n');
+  const modC9 = await load({ 'browser-window.js': AT_C9 });
+  const t1Red = view(modC9, '', null, { ...H3, typed: 'hub.example:3456/proxy/' + T, via: 'go' }), t2Red = view(modC9, '', null, { ...H3, typed: 'proxy/admin', via: 'enter' });
+  ok(!!K1 && !!READ && t1Red.bar.includes('/proxy/') && String(t1Red.tab).includes('/proxy/') && t2Red.bar !== 'http://proxy/admin' && t2Red.mode === 'Proxy: On',
+    'RED CONTROL (the door as committed at c933398b5, in a copy): the hub\'s own proxy address typed without its scheme stays in the bar and its ↗ opens it at the top level; the typed word is read against the page as /proxy/admin', JSON.stringify({ t1Red, t2Red }));
+  // r12073 (4) / (5): unwrapped until nothing changes; the proxy word in either case
+  const v6 = view(mod, 'https://hub.example/proxy/https://hub.example/proxy/' + T), v7 = view(mod, 'https://hub.example/PROXY/' + T);
+  ok(v6.bar === T && v6.mode === 'Proxy: On' && v7.bar === T && v7.mode === 'Proxy: On', 'r12073 (4) / (5): a hub-own proxy address whose target is again one is unwrapped to the target; the proxy word is read in either case', JSON.stringify({ v6, v7 }));
+  const READ = SRC.bw.split('\n').find((l) => l.startsWith('    for (let k = 0, x = u; k < 4; k++) { const t = hubProxyTarget(')) || '';
+  const v1Red = view(await load({ 'browser-window.js': SRC.bw.replace(READ + '\n', '') }), 'https://hub.example/proxy/' + T);
+  ok(!!READ && v1Red.bar.includes('/proxy/') && String(v1Red.tab).includes('/proxy/') && v1Red.mode === 'Proxy: Off', 'RED CONTROL (the doors follow\'s Web view, in a copy): the bar holds the hub\'s /proxy/ address and its ↗ opens it at the top level', JSON.stringify(v1Red));
 }
 ok(verdictOf([mDoc, mHand, mSvc].flat().every((i) => !i.disabled)), 'no item is disabled');
 mDoc[2].action();

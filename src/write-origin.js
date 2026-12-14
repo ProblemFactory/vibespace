@@ -177,30 +177,37 @@ function arrivalOf(headers = {}) {
 /** r11956 W3: the destinations that put a document in a frame of another page (the Fetch standard's names) */
 const FRAME_DESTS = new Set(['iframe', 'frame', 'embed', 'object', 'fencedframe']);
 /** r11956 M1: a LOOPBACK target (127.0.0.0/8, localhost and its names, the bracketed v6 form, and the all-zero v4 address — r11961) —
- *  in the person's browser it is THEIR OWN device, not the hub's machine */
-const loopbackHost = (h) => { const x = String(h || '').toLowerCase().replace(/^\[|\]$/g, ''); return x === 'localhost' || x.endsWith('.localhost') || x === '::1' || x === '0.0.0.0' || /^127(?:\.\d{1,3}){3}$/.test(x) || /^::ffff:127(?:\.\d{1,3}){3}$/.test(x); };
+ *  in the person's browser it is THEIR OWN device, not the hub's machine. r12059: one trailing dot stripped first (localhost., a name
+ *  ending so), the v4-mapped form in both spellings (the dotted one a socket reports, the hex one the address parser hands back for a
+ *  target: [::ffff:7f00:1]) and the all-zero v6 address [::]. Whether a browser connects each of these to the person's own device is
+ *  NOT measured: the test errs to no press */
+const loopbackHost = (h) => { const x = String(h || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, ''); return x === 'localhost' || x.endsWith('.localhost') || x === '::1' || x === '::' || x === '0.0.0.0' || /^127(?:\.\d{1,3}){3}$/.test(x) || /^::ffff:127(?:\.\d{1,3}){3}$/.test(x) || /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(x); };
 /** r11956 M1: did THIS request reach the hub at a loopback address — the host the browser addressed is a loopback name AND the
  *  connection came from this machine (then the browser and the hub are one machine and a loopback press is true). A tunnel that
  *  lands on this machine's loopback from elsewhere (an ssh port-forward) looks the same: said, not judged (the kb) */
 function reachedAtLoopback(req) {
-  const hostName = String((req && req.headers && req.headers.host) || '').replace(/:\d+$/, '');
+  const h = (req && req.headers) || {};
+  // r12059: a request a proxy on the hub's machine passed on (X-Forwarded-For, X-Forwarded-Host or Forwarded: one that may rewrite Host to
+  // the hub's own loopback address) did NOT reach the hub at loopback — no press
+  if (h['x-forwarded-for'] != null || h['x-forwarded-host'] != null || h.forwarded != null) return false;
+  const hostName = String(h.host || '').replace(/:\d+$/, '');
   const remote = String((req && req.socket && req.socket.remoteAddress) || '');
   return loopbackHost(hostName) && loopbackHost(remote);
 }
 const ARRIVAL_WORDS = Object.freeze({
   en: {
     proxy: { title: 'This page opens inside VibeSpace\'s Web view only', says: '{target} is a page of another site, shown through VibeSpace\'s embedded browser. It is never opened as a page of VibeSpace itself, in a tab of its own.', press: 'Open {host} itself' },
-    local: { title: 'This page opens inside VibeSpace\'s Web view only', says: '{target} is a service on the machine VibeSpace runs on, not on this device. It opens in VibeSpace\'s Web view; publishing its port in the Ports panel gives it an address of its own.' },
+    local: { title: 'This page opens inside VibeSpace\'s Web view only', says: '{target} is a service on the machine VibeSpace runs on. It opens in VibeSpace\'s Web view; publishing its port in the Ports panel gives it an address of its own.' },
     svc: { title: 'This service opens from VibeSpace itself', says: 'You came here from another site. {path} is a service on your own machine, shown as a page of VibeSpace: it opens from VibeSpace\'s own pages, or from an address you type yourself.', press: 'Open it' },
   },
   zh: {
     proxy: { title: '此页面只在 VibeSpace 的网页视图里打开', says: '{target} 是经 VibeSpace 内置浏览器显示的其他网站页面，不会以 VibeSpace 自身页面的身份在单独的标签页里打开。', press: '直接打开 {host}' },
-    local: { title: '此页面只在 VibeSpace 的网页视图里打开', says: '{target} 是 VibeSpace 所在机器上的服务，不在这台设备上。它在 VibeSpace 的网页视图里打开；在「端口」面板里发布它的端口，它就有自己的地址。' },
+    local: { title: '此页面只在 VibeSpace 的网页视图里打开', says: '{target} 是 VibeSpace 所在机器上的服务。它在 VibeSpace 的网页视图里打开；在「端口」面板里发布它的端口，它就有自己的地址。' },
     svc: { title: '此服务只从 VibeSpace 自身打开', says: '你是从其他网站来到这里的。{path} 是你自己机器上的服务，以 VibeSpace 页面的身份显示：它只从 VibeSpace 自己的页面、或你亲手输入的地址打开。', press: '打开' },
   },
   ja: {
     proxy: { title: 'このページは VibeSpace のウェブビューの中でのみ開きます', says: '{target} は VibeSpace の内蔵ブラウザを通して表示される他のサイトのページです。VibeSpace 自身のページとして単独のタブで開かれることはありません。', press: '{host} を直接開く' },
-    local: { title: 'このページは VibeSpace のウェブビューの中でのみ開きます', says: '{target} は VibeSpace が動いているマシン上のサービスで、このデバイス上のものではありません。VibeSpace のウェブビューで開きます。「ポート」パネルでそのポートを公開すると、それ自身のアドレスを持ちます。' },
+    local: { title: 'このページは VibeSpace のウェブビューの中でのみ開きます', says: '{target} は VibeSpace が動いているマシン上のサービスです。VibeSpace のウェブビューで開きます。「ポート」パネルでそのポートを公開すると、それ自身のアドレスを持ちます。' },
     svc: { title: 'このサービスは VibeSpace 自身から開きます', says: '別のサイトからここに来ました。{path} はご自分のマシン上のサービスで、VibeSpace のページとして表示されます。VibeSpace 自身のページ、またはご自分で入力したアドレスからのみ開きます。', press: '開く' },
   },
 });
@@ -249,15 +256,42 @@ function proxyArrivalDoor(langOf = () => 'en') {
     return sendArrival(res, arrivalPage({ lang, kind: 'proxy', target, host, href: host ? target : '' }));
   };
 }
+/** r12059 M-b: THE MOUNT's PRESS LEAVES THROUGH ONE REDIRECT OF THE HUB's OWN. A press to the page's own address, its fragment added by
+ *  the one script, would be a move inside the same document (the HTML standard's navigate words): nothing fetched, the press does
+ *  nothing. So the press is the page's address with this MARK at the end of its query; the hub answers the marked request (the
+ *  person's press: same-origin, or the address typed) with a 302 to the same address without the mark — the browser carries the
+ *  fragment over it (the Fetch standard: a Location with no fragment keeps the request's) — and the service is asked exactly the
+ *  address the person arrived with. The redirect names the request's own path and query (never another path); nothing wider in the
+ *  page's policy (the same one script by its hash) */
+const PRESS_MARK = 'vs-arrival-press=1';
+const withPressMark = (u) => { const s = String(u || ''); return s + (s.includes('?') ? '&' : '?') + PRESS_MARK; };
+/** the address `withPressMark` marked, its mark taken off the END of its query (exactly as it was put) → that address, or null */
+function pressMarkedOf(u) {
+  const s = String(u || '');
+  for (const sep of ['&', '?']) if (s.endsWith(sep + PRESS_MARK)) return s.slice(0, -(sep.length + PRESS_MARK.length));
+  return null;
+}
 /** THE PRIVATE MOUNT's ARRIVAL (F3): a top-level document the browser marks as coming from ANOTHER origin gets the hub's page in
- *  words, its press the same address (then a same-origin arrival, the person's own act); a frame, a sub-request, the person's own
- *  typed address and a public mount are served as before (the caller asks only for a private one). → true when it answered */
+ *  words, its press the same address marked (r12059 M-b: then a same-origin request, the person's own act, answered with the one
+ *  redirect back to the address); a frame, a sub-request, the person's own typed address and a public mount are served as before (the
+ *  caller asks only for a private one). → true when it answered */
 function svcArrivalRefused(req, res, langOf = () => 'en') {
   const a = arrivalOf(req.headers);
-  if (!(a.document && a.elsewhere)) return false;
   const here = String(req.originalUrl || req.url || '');
-  sendArrival(res, arrivalPage({ lang: langOf(req.headers['accept-language']), kind: 'svc', path: here.split('?')[0], href: here }));
+  const back = pressMarkedOf(here);
+  if (!(a.document && a.elsewhere)) {
+    // r12071 K2: the press is a GET (or a HEAD): any other method carrying the mark is served as at the base. The guard on the
+    // address (ONE slash, never a second or a backslash after it — a browser reads a backslash as a slash) is a BELT: by routing,
+    // the mount's own handler answers only an address beginning with the mount's own path
+    if (back == null || (req.method !== 'GET' && req.method !== 'HEAD') || !/^\/(?![\/\\])/.test(back)) return false;
+    res.status(302).set({ Location: back, 'Cache-Control': 'no-store' }).end();   // r12059 M-b: the press's one hop, back to the arrival's own address
+    return true;
+  }
+  const base = back == null ? here : back;   // the page's words name the address without its mark
+  // r12073 (3): the press marks the address AS IT STANDS — an arrival already marked gets two marks, two hops each taking one off;
+  // never the page's own address (with a fragment, a move inside the document: a press that does nothing)
+  sendArrival(res, arrivalPage({ lang: langOf(req.headers['accept-language']), kind: 'svc', path: base.split('?')[0], href: withPressMark(here) }));
   return true;
 }
 
-module.exports = { arrivalOf, arrivalPage, ARRIVAL_WORDS, ARRIVAL_CSP, PRESS_SCRIPT, PRESS_SCRIPT_HASH, FRAME_DESTS, loopbackHost, reachedAtLoopback, proxyArrivalDoor, svcArrivalRefused, crossSiteVerdict, pageVerdict, noPageHeaders, ownOriginOf, normOrigin, WRITES, pressBearer, pressOf, isPress, pageOfUpgrade, ownerPageWhy, foreignPageWhy };
+module.exports = { arrivalOf, arrivalPage, ARRIVAL_WORDS, ARRIVAL_CSP, PRESS_SCRIPT, PRESS_SCRIPT_HASH, PRESS_MARK, withPressMark, pressMarkedOf, FRAME_DESTS, loopbackHost, reachedAtLoopback, proxyArrivalDoor, svcArrivalRefused, crossSiteVerdict, pageVerdict, noPageHeaders, ownOriginOf, normOrigin, WRITES, pressBearer, pressOf, isPress, pageOfUpgrade, ownerPageWhy, foreignPageWhy };

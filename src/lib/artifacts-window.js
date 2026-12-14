@@ -21,7 +21,7 @@ import { registerWindowType, svgIcon16 } from './window-types.js';
 import { UI_ICONS } from './icons.js';
 import { showContextMenu } from './utils.js';
 import { rowsOfView, filterRows, sortRows, railOf, railRows, countLine, listCtx, pathWord, bandOf, INTENT_ORDER } from './artifacts-list-model.js';
-import { artifactRowIcon, artifactRowWords, paintArtifactName, artifactRowMenu, artifactHeadWords, artifactKindWord, onArtifacts } from './artifact-card.js';
+import { artifactRowIcon, artifactRowWords, paintArtifactName, artifactRowMenu, artifactHeadWords, artifactKindWord, onArtifacts, serviceOpenSpec } from './artifact-card.js';
 
 const div = (cls) => { const n = document.createElement('div'); n.className = cls; return n; };
 const span = (cls) => { const n = document.createElement('span'); n.className = cls; return n; };
@@ -45,7 +45,7 @@ export function openArtifactRow(app, sessionId, b, { pressed = false } = {}) {  
   if (!app || !b) return;
   const cv = sessionId ? [...(app.sessions?.values?.() || [])].find((x) => x && x.sessionId === sessionId && typeof x._openArtifact === 'function') : null;
   if (cv) return cv._openArtifact(b, { pressed });
-  if (b.kind === 'service') { if (app.openBrowser && b.url) app.openBrowser(b.url); return; }
+  if (b.kind === 'service') { const o = serviceOpenSpec(b); if (app.openBrowser && o.url) app.openBrowser(o.url, { proxy: o.proxy }); return; }   // r12059 M-a: the card's own spelling — a row shown through this VibeSpace opens its TARGET in proxy mode, never a /proxy/ address
   if (b.kind === 'page' && b.url) { const u = new URL(b.url, location.origin).href; if (app.openBrowser) app.openBrowser(u); else window.open(u, '_blank', 'noopener'); return; }
   if (b.kind === 'design') { app.openDesign?.({ host: b.host || '', dir: b.path, sessionId }); return; }
   if (b.path && app.openFile) app.openFile(b.path, b.name || b.path.split('/').pop(), { host: b.host || undefined, attended: pressed });   // a plain call: the census sees it

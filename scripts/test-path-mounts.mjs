@@ -118,14 +118,17 @@ ok(gateOf(/101 Switching Protocols/.test(wsResp)) && verdictOf(wsResp.includes('
 // the person's own typed address and a PUBLIC mount are served as before ──
 {
   const PMF = require(REPO + '/src/server/path-mounts.js');
-  const svcS = http.createServer((req, res) => res.end('svc'));
+  const svcSeen = [];   // r12059 M-b: every address the service is asked
+  const svcS = http.createServer((req, res) => { svcSeen.push(req.url); res.end('svc'); });
   await new Promise((r) => svcS.listen(0, '127.0.0.1', r));
+  const MARK = require(REPO + '/src/write-origin.js').PRESS_MARK;
   const reg = { home: { pathMount: 'home', localPort: svcS.address().port }, pub: { pathMount: 'pub', localPort: svcS.address().port, pathPublic: true } };
   const arrive = async (PMod) => {
     const pmx = PMod.create({ getPortForwards: () => ({ pathMountTarget: (n) => (reg[n] ? { localPort: reg[n].localPort, rec: reg[n] } : null) }), requestAuthed: () => true });
     const a = express(); a.use('/svc', pmx.handler);
     const s = http.createServer(a); await new Promise((r) => s.listen(0, '127.0.0.1', r));
-    const ask = async (p, h) => { const r = await fetch(`http://127.0.0.1:${s.address().port}${p}`, { headers: h }); return { status: r.status, text: await r.text() }; };
+    const ask = async (p, h) => { const r = await fetch(`http://127.0.0.1:${s.address().port}${p}`, { headers: h, redirect: 'manual' }); return { status: r.status, text: await r.text(), location: r.headers.get('location') }; };
+    svcSeen.length = 0;
     const out = {
       elsewhere: await ask('/svc/home/x?y=1', { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'cross-site' }),
       sibling: await ask('/svc/home/', { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'same-site', 'accept-language': 'ja' }),
@@ -134,16 +137,39 @@ ok(gateOf(/101 Switching Protocols/.test(wsResp)) && verdictOf(wsResp.includes('
       frame: await ask('/svc/home/', { 'sec-fetch-dest': 'iframe', 'sec-fetch-site': 'cross-site' }),
       unmarked: await ask('/svc/home/', {}),
       pub: await ask('/svc/pub/', { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'cross-site' }),
+      pressOwn: await ask(`/svc/home/x?y=1&${MARK}`, { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'same-origin' }),   // r12059 M-b: the person's press
+      pressTyped: await ask(`/svc/home/?${MARK}`, { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'none' }),
+      markedElsewhere: await ask(`/svc/home/x?y=1&${MARK}`, { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'cross-site' }),
+      pressTwice: await ask(`/svc/home/x?y=1&${MARK}&${MARK}`, { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'same-origin' }),   // r12073 (3): a doubly marked press, one hop
+      pressHead: await (async () => { const r = await fetch(`http://127.0.0.1:${s.address().port}/svc/home/x?y=1&${MARK}`, { method: 'HEAD', headers: { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'same-origin' }, redirect: 'manual' }); return { status: r.status, location: r.headers.get('location') }; })(),   // r12071 K2
     };
+    out.seen = [...svcSeen];
+    // r12071 K2: a method that is not the press, carrying the mark, is served as at the base (the service gets it as it came)
+    out.postMarked = await (async () => { const r = await fetch(`http://127.0.0.1:${s.address().port}/svc/home/x?y=1&${MARK}`, { method: 'POST', headers: { 'sec-fetch-dest': 'empty', 'sec-fetch-site': 'same-origin', 'content-type': 'text/plain' }, body: 'p', redirect: 'manual' }); return { status: r.status, text: await r.text() }; })();
+    out.seenAfterPost = [...svcSeen];
     await new Promise((r) => s.close(r));
     return out;
   };
   const g = await arrive(PMF);
-  ok(g.elsewhere.status === 403 && /opens from VibeSpace itself/.test(g.elsewhere.text) && g.elsewhere.text.includes('href="/svc/home/x?y=1"') && g.sibling.status === 403 && g.sibling.text.includes('VibeSpace 自身から開きます'), 'B-9d93 F3: a PRIVATE mount arrived at as a page from another site (cross-site, or a same-site sibling) gets the hub\'s page in words, its one press the same address — in the person\'s language', JSON.stringify({ e: g.elsewhere.status, s: g.sibling.status }));
+  ok(g.elsewhere.status === 403 && /opens from VibeSpace itself/.test(g.elsewhere.text) && g.elsewhere.text.includes(`href="/svc/home/x?y=1&amp;${MARK}"`) && g.sibling.status === 403 && g.sibling.text.includes('VibeSpace 自身から開きます'), 'B-9d93 F3: a PRIVATE mount arrived at as a page from another site (cross-site, or a same-site sibling) gets the hub\'s page in words, its one press the same address MARKED (r12059 M-b) — in the person\'s language', JSON.stringify({ e: g.elsewhere.status, s: g.sibling.status }));
   ok(['own', 'typed', 'frame', 'unmarked', 'pub'].every((k) => g[k].text === 'svc'), 'B-9d93 F3: from the hub\'s own page, a typed address, inside a frame, a browser with no mark, and a PUBLIC mount — served as before', JSON.stringify(Object.fromEntries(['own', 'typed', 'frame', 'unmarked', 'pub'].map((k) => [k, g[k].status]))));
   const MUF = mutantCopies('path-mounts-f3', REPO);
   const red = await arrive(MUF.load('src/server/path-mounts.js', anchored(fs.readFileSync(REPO + '/src/server/path-mounts.js', 'utf8'), "    if (!t.rec?.pathPublic && require('../write-origin.js').svcArrivalRefused(req, res, require('../landing-lang.js').landingLang)) return;   // B-9d93 (主开发 r11764 F3): a private mount, arrived at from elsewhere as a page\n", '', 'the arrival door'), 'f3-release'));
   ok(red.elsewhere.text === 'svc', 'RED CONTROL (the release\'s /svc, in a copy): a private mount is answered as a page of the hub to an arrival from another site', String(red.elsewhere.status));
+  // r12059 M-b: THE PRESS LEAVES THROUGH ONE REDIRECT OF THE HUB's OWN — the marked press (same-origin) and the marked address typed are
+  // answered with a 302 to the arrival's own address (the browser carries the fragment over it: measured in Chrome by
+  // test-svc-arrival-chrome), never asked of the service; an arrival from elsewhere already marked gets a press marked once
+  ok(g.pressOwn.status === 302 && g.pressOwn.location === '/svc/home/x?y=1' && g.pressTyped.status === 302 && g.pressTyped.location === '/svc/home/' && g.markedElsewhere.status === 403 && g.markedElsewhere.text.includes(`href="/svc/home/x?y=1&amp;${MARK}&amp;${MARK}"`) && g.pressTwice.status === 302 && g.pressTwice.location === `/svc/home/x?y=1&${MARK}` && !g.seen.some((u) => u.includes(MARK)),
+    'r12059 M-b: the PRESS (the marked address, same-origin) and the marked address typed are answered by ONE redirect to the arrival\'s own address, never asked of the service; r12073 (3): an arrival from elsewhere already marked gets a press marked AS IT STANDS (two marks: two hops, each taking one off — never the page\'s own address); the service never sees the mark', JSON.stringify({ own: [g.pressOwn.status, g.pressOwn.location], typed: [g.pressTyped.status, g.pressTyped.location], seen: g.seen }));
+  const WOK = require(REPO + '/src/write-origin.js');
+  const resOf = () => { const r = { code: 0, headers: {}, ended: false }; r.status = (c) => { r.code = c; return r; }; r.set = (h) => { Object.assign(r.headers, h); return r; }; r.end = () => { r.ended = true; return r; }; r.send = () => { r.ended = true; return r; }; return r; };
+  const beltRes = resOf(), beltAnswered = WOK.svcArrivalRefused({ method: 'GET', headers: { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'same-origin' }, originalUrl: `/\\evil.example/x?${MARK}` }, beltRes);
+  ok(g.pressHead.status === 302 && g.pressHead.location === '/svc/home/x?y=1' && g.postMarked.status === 200 && g.postMarked.text === 'svc' && g.seenAfterPost.some((u) => u.includes(MARK)) && beltAnswered === false && beltRes.headers.Location === undefined,
+    'r12071 K2: a HEAD press hops like the GET one; a POST carrying the mark is no press — served as at the base, the service asked it as it came; the hop\'s guard (a belt by routing) refuses an address whose first slash is followed by a backslash', JSON.stringify({ head: g.pressHead, post: g.postMarked.status, belt: beltAnswered }));
+  const WOF = fs.readFileSync(REPO + '/src/write-origin.js', 'utf8');
+  const woTip = MUF.write('src/write-origin.js', anchored(anchored(WOF, 'href: withPressMark(here) }));', 'href: here }));', 'the marked press'), "    res.status(302).set({ Location: back, 'Cache-Control': 'no-store' }).end();", '    return false;', 'the hop'), 'mb-tip');
+  const redB = await arrive(MUF.load('src/server/path-mounts.js', fs.readFileSync(REPO + '/src/server/path-mounts.js', 'utf8').split("require('../write-origin.js')").join(`require(${JSON.stringify(woTip)})`), 'mb-tip'));
+  ok(redB.elsewhere.text.includes('href="/svc/home/x?y=1"') && redB.pressOwn.status === 200 && redB.pressOwn.text === 'svc' && redB.seen.some((u) => u.includes(MARK)), 'RED CONTROL (the doors follow\'s press, in a copy): the press is the page\'s own address (with the fragment the script adds, a move inside the document: nothing fetched) and a marked address reaches the service as it came', JSON.stringify({ href: (/href="[^"]*"/.exec(redB.elsewhere.text) || [''])[0], own: redB.pressOwn.status, seen: redB.seen }));
   await new Promise((r) => svcS.close(r));
 }
 

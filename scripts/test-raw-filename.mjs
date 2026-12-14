@@ -946,10 +946,12 @@ console.log('⑪ B-9d93 F1 — the file roads never answer a page of the hub');
       const rg = await fetch(u, { headers: { range: 'bytes=0-3' } }); await rg.arrayBuffer();
       const g1 = await fetch(u); await g1.arrayBuffer();
       const etag = g1.headers.get('etag'), lm = g1.headers.get('last-modified');
-      const nm = await fetch(u, { headers: etag ? { 'if-none-match': etag } : { 'if-modified-since': String(lm) } }); await nm.arrayBuffer();
+      // r12059: the revalidation by node:http, carrying ONLY its validator. Node's fetch keeps the Fetch standard: a request with
+      // If-None-Match / If-Modified-Since goes in cache mode no-store, which adds Cache-Control: no-cache, and send's fresh() answers that
+      // a full 200 (the doors follow's first gate read 200). A browser's own revalidation forms the 304, and so does this one
+      const nm = await new Promise((resolve) => { const x = new URL(u); const q = http.request({ host: x.hostname, port: x.port, path: x.pathname + x.search, headers: etag ? { 'if-none-match': etag } : { 'if-modified-since': String(lm) } }, (r) => { r.resume(); r.on('end', () => resolve({ status: r.statusCode, headers: { get: (k) => r.headers[String(k).toLowerCase()] ?? null } })); }); q.on('error', () => resolve({ status: 0, headers: { get: () => null } })); q.end(); });
       const out = { head: hd(h), range: hd(rg), revalidated: hd(nm), validators: { etag: !!etag, lastModified: !!lm } };
-      // the revalidation is judged by its HEADERS whatever its status: the gate's harness answered it 200 (a full sealed answer), a browser's may get 304
-      ok(out.head.status === 200 && out.range.status === 206 && [200, 304].includes(out.revalidated.status) && [out.head, out.range, out.revalidated].every((x) => x.csp === 'sandbox' && x.sniff === 'nosniff'), `r11956 W6: a HEAD, a 206 range and a revalidation (answered ${out.revalidated.status}) of a sealed .html each keep the seal (sandbox) and nosniff`, JSON.stringify(out));
+      ok(out.head.status === 200 && out.range.status === 206 && out.revalidated.status === 304 && [out.head, out.range, out.revalidated].every((x) => x.csp === 'sandbox' && x.sniff === 'nosniff'), 'r11956 W6 (r12059: a real 304): a HEAD, a 206 range and a 304 revalidation of a sealed .html each keep the seal (sandbox) and nosniff — send 0.19.2\'s 304 removes Content-Encoding / -Language / -Length / -Range / -Type by name only', JSON.stringify(out));
     } finally { await S.close(); }
   }
   // r11956 W6: THE TABLE — a name a browser reads as a document in any spelling is sealed; one with no known ending is plain bytes,
@@ -957,16 +959,24 @@ console.log('⑪ B-9d93 F1 — the file roads never answer a page of the hub');
   {
     const NAMES = [['x.htm', 'text/html', true], ['X.HTML', 'text/html', true], ['x.xsl', null, true], ['x.svgz', 'image/svg+xml', true], ['x.html.', 'application/octet-stream', false], ['noending', 'application/octet-stream', false]];
     for (const [n] of NAMES) fs.writeFileSync(path.join(DIR, n), PAGE);
-    const S = await serve(filesRouter, standIn);
-    const got = {};
-    try {
-      for (const [n] of NAMES) for (const [k, q] of [['local', `path=${encodeURIComponent(path.join(DIR, n))}`], ['remote', `path=${encodeURIComponent('~/repo/' + n)}&host=box`]]) {
-        const x = await fetch(`${S.base}/api/file/raw?${q}`); await x.arrayBuffer();
-        got[`${k} ${n}`] = { status: x.status, type: (x.headers.get('content-type') || '').split(';')[0], csp: x.headers.get('content-security-policy'), sniff: x.headers.get('x-content-type-options') };
-      }
-    } finally { await S.close(); }
-    const right = NAMES.every(([n, type, seal]) => ['local', 'remote'].every((k) => { const x = got[`${k} ${n}`]; return x && x.status === 200 && x.sniff === 'nosniff' && (type === null || x.type === type) && (seal ? x.csp === 'sandbox' : x.csp === null); }));
-    ok(right, 'r11956 W6: .htm, upper case, .xsl and .svgz are SEALED; a trailing dot and a name with no ending are plain bytes (octet-stream), never guessed — each with nosniff, on the local road and the remote one', JSON.stringify(got));
+    const tableOf = async (router) => {
+      const S = await serve(router, standIn);
+      const got = {};
+      try {
+        for (const [n] of NAMES) for (const [k, q] of [['local', `path=${encodeURIComponent(path.join(DIR, n))}`], ['remote', `path=${encodeURIComponent('~/repo/' + n)}&host=box`]]) {
+          const x = await fetch(`${S.base}/api/file/raw?${q}`); await x.arrayBuffer();
+          got[`${k} ${n}`] = { status: x.status, type: (x.headers.get('content-type') || '').split(';')[0], csp: x.headers.get('content-security-policy'), sniff: x.headers.get('x-content-type-options') };
+        }
+      } finally { await S.close(); }
+      return got;
+    };
+    const rightOf = (got) => NAMES.every(([n, type, seal]) => ['local', 'remote'].every((k) => { const x = got[`${k} ${n}`]; return x && x.status === 200 && x.sniff === 'nosniff' && (type === null || x.type === type) && (seal ? x.csp === 'sandbox' : x.csp === null); }));
+    const got = await tableOf(filesRouter);
+    ok(rightOf(got), 'r11956 W6: .htm, upper case, .xsl and .svgz are SEALED; a trailing dot and a name with no ending are plain bytes (octet-stream), never guessed — each with nosniff, on the local road and the remote one', JSON.stringify(got));
+    // r12059: its RED — the document-type rule of text/html alone, in a copy: .xsl and .svgz are answered unsealed
+    const DT = FILES_SRC.split('\n').find((l) => l.startsWith('const DOCUMENT_TYPE = '));
+    const gotRed = await tableOf(M.load('src/routes/files.js', anchored(FILES_SRC, DT, 'const DOCUMENT_TYPE = /^text\\/html$/i;', 'the endings'), 'w6-endings'));
+    ok(!!DT && !rightOf(gotRed) && gotRed['local x.xsl'].csp === null && gotRed['local x.svgz'].csp === null, 'RED CONTROL (r12059: a document-type rule of text/html alone, in a copy): .xsl and .svgz are answered unsealed — the table reads the rule', JSON.stringify({ xsl: gotRed['local x.xsl'], svgz: gotRed['local x.svgz'] }));
   }
 }
 

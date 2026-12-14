@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { escHtml } from './utils.js';
+import { escHtml, getInstanceUrl } from './utils.js';
 import { registerWindowType, svgIcon16 } from './window-types.js';
 import { LAYOUT_ROWS } from './window-layout-rows.js';   // B-cfe6: the web view's layout rows
 import { enterSubmits } from './chat-enter-keys.js';
@@ -11,6 +11,23 @@ import { enterSubmits } from './chat-enter-keys.js';
 /** B-9d93 U2: the opaque frame's allowances — its scripts, forms, pop-ups (opaque too), dialogs and (r11905 F3: never refused in
  *  silence) downloads, which touch neither the origin nor navigation; the frame's own origin is never granted */
 export const OPAQUE_SANDBOX = 'allow-scripts allow-forms allow-popups allow-modals allow-downloads';
+/** B-9d93 (主开发 r12059 M-a): A HUB-OWN /proxy/ ADDRESS — on this page's own origin, or on the instance's mapped address (utils
+ *  getInstanceUrl; where none is mapped, the page's origin alone is read) — → its TARGET (the address after /proxy/), else null. The Web
+ *  view's one navigate door reads it first: whatever handed the view such an address (a caller, a layout saved before the update,
+ *  an address typed into the bar) holds the target in proxy mode, so the bar shows the target and the view's «Open in new tab» and
+ *  its «blocked» link never open the hub's own /proxy/ at the top level (r11956 M1's law: no control of the hub's own hands a person
+ *  a top-level /proxy/ address). PURE over its two origins */
+export function hubProxyTarget(u, { origin = '', instance = '' } = {}) {
+  // r12071 K1: only an address ABSOLUTE BY ITSELF (a scheme) or one beginning with ONE slash is judged — a scheme-less typed word
+  // («proxy/admin»: a machine named proxy) is never resolved against the page: it opens what was typed
+  const s = String(u || '');
+  if (!/^[a-z][a-z\d+.-]*:/i.test(s) && !/^\/(?![\/\\])/.test(s)) return null;
+  let x; try { x = new URL(s, origin || undefined); } catch { return null; }
+  const own = new Set(); if (origin) own.add(origin); try { if (instance) own.add(new URL(instance).origin); } catch { }
+  if (!own.has(x.origin) || !x.pathname.toLowerCase().startsWith('/proxy/')) return null;   // r12073 (5): the proxy word in either case (the route answers both)
+  const target = x.pathname.slice('/proxy/'.length) + x.search + x.hash;
+  return target || null;   // any target: no hub-own /proxy/ address stays in the bar (a non-http one only a typed address makes)
+}
 export function openBrowser(app, url, { syncId, proxy = false, title = '' } = {}) { // `title`: a page with no host (a blob: report) is named by its opener (lane ui-plain-words)
   app._hideWelcome();
   const startUrl = url || '';
@@ -66,6 +83,13 @@ export function openBrowser(app, url, { syncId, proxy = false, title = '' } = {}
 
   const navigate = (u) => {
     if (!u) return;
+    // r12059 M-a: a HUB-OWN /proxy/ address is read as its TARGET in proxy mode (one place: every caller, every old layout, a typed one).
+    // r12073: read AS IT WILL BE LOADED — the scheme prefix below added first, a raw form only where it begins with ONE slash — and
+    // unwrapped until nothing changes (a target that is again a hub-own /proxy/ address), at most four times
+    const asLoaded = (x) => (/^\/(?![\/\\])/.test(x) || /^(https?|blob|data|about):/.test(x) ? x : 'http://' + x);
+    let own = null;
+    for (let k = 0, x = u; k < 4; k++) { const t = hubProxyTarget(asLoaded(x), { origin: location.origin, instance: getInstanceUrl() }); if (!t) break; own = x = t; }
+    if (own) { u = own; if (!proxyMode) { proxyMode = true; paintProxy(); if (winInfo._openSpec) winInfo._openSpec.proxy = true; } }
     // blob:/data:/about: are complete URLs (chat html Preview, diagnostics
     // report) — prefixing them with http:// produced a blank iframe.
     if (!u.match(/^(https?|blob|data|about):/)) u = 'http://' + u;
