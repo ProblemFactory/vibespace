@@ -154,7 +154,7 @@ try {
     { base: 'port-forwards.json', rel: PF, world: (M) => portsWorld(M, RW, [fwd(1), fwd(2)]), act: (w) => w.pf.unforward('pf-made1', { now: true }), landed: (doc) => !!doc && !doc.includes('"pf-made1"'),   // the Ports route's call (server.js passes now)
       edits: [["    this._persist({ now });\n    if (now) await this._landing(now);   // S-ports: the answer after the landing (a second press, its row gone, waits for the same one)\n", "    this._persist({ now });\n"]] },   // B-574d family (4) S-ports (lane bl-windows, r12119): the door AWAITS its landing — its red: the landing not awaited
     { base: 'port-forwards.json (a machine removed)', rel: PF, world: (M) => portsWorld(M, RW, [fwd(1), fwd(2)]), act: (w) => w.pf.onMachineUnpaired('host-made1', { now: true }), landed: (doc) => !!doc && !doc.includes('"pf-made1"') && doc.includes('"pf-made2"'),   // r5036: removeHost / unpairDialDevice pass now
-      edits: [["    return this._landing(now).then(after);   // S-ports: the person's removal awaits its landing\n", "    after(); return;\n"]] },   // the RED: the writer's road (S-ports, r12119: the removal's landing not awaited — it returns at once, owed)
+      edits: [["    return this._landing(now).then(() => { back(); after(); });   // S-ports: the person's removal awaits its landing\n", "    back(); after(); return;\n"]] },   // the RED: the writer's road (S-ports, r12119: the removal's landing not awaited — it returns at once, owed)
   ];
   for (const R of W_ACTS) {
     const scene = async (M) => { const w = R.world(M); let threw = null; try { await R.act(w); } catch (e) { threw = (e && e.message) || String(e); } const atReturn = R.landed(bytes(w.file)); const lands = await landed(w.file); return { atReturn, threw, later: lands && R.landed(bytes(w.file)), mode: (modeOf(w.file) || 0).toString(8) }; };
@@ -200,6 +200,15 @@ try {
     ok(calls.length === 2 && calls.every(([, l]) => /, \{ now: true(, bound: removalBound)? \}\)/.test(l)) && calls.some(([f]) => f === 'src/server/exit-routes.js') && calls.some(([f]) => f === 'src/server/dial-pairing.js')
       && own.length === 1 && own[0].includes('try { this.onMachineUnpaired(h); }'),
       `W6 every call of the store's unpair names its side: the two person roads (removeHost, unpairDialDevice) pass now, the lift's passes none (${calls.length} calls, ${own.length} of its own)`, { calls, own });
+    // B-574d family (4) S-ports follow (主开发 r12169): the two person roads AWAIT the removal (their next steps — the token's drop, the record's
+    // removal — follow its landing); and EVERY caller of setPathMount awaits it (a person's press answers after its landing) — its two
+    // routes today; a new caller that does not await is red here by name
+    ok(calls.length === 2 && calls.every(([, l]) => /\bawait portForwards\??\.onMachineUnpaired\(/.test(l)), 'W6 S-ports: both person roads AWAIT the store\'s unpair', calls);
+    const pm = [], walkPM = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const r = d + '/' + e.name; if (e.isDirectory()) walkPM(r); else if (r.endsWith('.js')) srcOf(r).split('\n').forEach((l) => { if (/\.setPathMount\(/.test(l)) pm.push([r, l.trim()]); }); } };
+    walkPM('src'); srcOf('server.js').split('\n').forEach((l) => { if (/\.setPathMount\(/.test(l)) pm.push(['server.js', l.trim()]); });
+    const awaitsPM = (l) => /\bawait\s+[\w.?]*\.setPathMount\(/.test(l);
+    ok(pm.length === 2 && pm.every(([f, l]) => f === 'server.js' && awaitsPM(l)), `W6 S-ports: every caller of setPathMount awaits it (${pm.length} call(s): the path mount's two routes)`, pm);
+    ok(!awaitsPM("  try { res.json(portForwards.setPathMount(String(req.params.id), null, { now: true })); }") && awaitsPM("  try { res.json(await portForwards.setPathMount(String(req.params.id), null, { now: true })); }"), 'W6 RED CONTROL (S-ports): a caller that does not await (the route as it stood before S-ports) is caught; the awaited one passes');
   }
   console.log('W7 r5156: a machine\'s REMOVAL lands machine-mounts.json too — on disk at the return, one landing, its caller passes now');
   {

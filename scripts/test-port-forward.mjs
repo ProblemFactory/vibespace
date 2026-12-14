@@ -491,11 +491,11 @@ try {
       const L = (n, extra = {}) => ({ id: `pf-__local__-${n}`, hostId: '__local__', remotePort: n, label: `made-up ${n}`, ...extra });
       const R = (h, n, extra = {}) => ({ id: `pf-${h}-${n}`, hostId: h, remotePort: n, label: `made-up ${n}`, ...extra });
       const relayCalls = [];
-      const sWorld = (PFM, W, rows) => {
+      const sWorld = (PFM, W, rows, H = hosts) => {
         const d = fs.mkdtempSync(path.join(path.dirname(dataDir), 'pf-sports-')), file = path.join(d, B), sent = [];
         fs.writeFileSync(file, JSON.stringify({ forwards: rows }, null, 2));
         const plugins = { frpPublish: async () => { relayCalls.push('publish'); return { url: PUB.publicUrl, name: PUB.publicName, proto: 'http', subdomain: PUB.publicSub }; }, frpUnpublish: async () => { relayCalls.push('unpublish'); } };
-        const pf = new PFM({ hosts, dataDir: d, broadcast: (m) => { if (m && m.type === 'port-forwards-updated') sent.push(m); }, log: () => {}, storeWriter: W, plugins });
+        const pf = new PFM({ hosts: H, dataDir: d, broadcast: (m) => { if (m && m.type === 'port-forwards-updated') sent.push(m); }, log: () => {}, storeWriter: W, plugins });
         clearInterval(pf._watch);
         pf._probeForward = () => {}; pf._decideProto = async () => ({ proto: 'http', why: 'override' });
         const disk = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
@@ -578,6 +578,7 @@ try {
         } finally { try { Wx.stop(); } catch { } STANDs.unhold(B); }
       };
       const W = writerOf();
+      let W2 = null;
       try {
         for (const D of DOORS) {
           const s1 = await S1(PortForwardManager, W, D);
@@ -636,6 +637,145 @@ try {
         const GONE = "    if (!rec) { if (now) await this._landing(now); return; }   // S-ports: a press on a row gone meanwhile answers after what is owed has landed\n";
         const rcr = await goneScene(MU.load('src/port-forward.js', anchU(PFS, GONE, '    if (!rec) return;\n', 'sports-gone-no-wait'), 'sports-gone-no-wait').PortForwardManager);
         check('RED CONTROL S-ports R2 (c): the early return as it was (in a copy) — the Unpublish answers before the removal it met has landed', gateOf(rcr.formed && rcr.applied.includes('hold')) && verdictOf(rcr.before.unpub === true), JSON.stringify(rcr));
+        // ── THE FOLLOW (主开发 r12169): F1, F2 and the required legs ──
+        // their own writer on the same stand-in thread, its bound 10 s: every scene releases its hold itself, so no answer comes by the bound
+        W2 = SWs.create({ log: quiet, workerPath: STANDs.path, graceMs: 30000, durableMs: 60000 });
+        // F1 THROUGH THE REAL CALLERS: exit-routes' removeHost (its DELETE route, an ssh machine) and dial-pairing's unpairDialDevice (a dial
+        // machine, by the same route). The forwards' write held: a Forward of that very machine pressed in the window is refused BY NAME
+        // (machine_leaving); once the removal has answered no row and no listener of the machine stands. THE ORDER read at the callers:
+        // while the landing waits neither the token's drop nor the record's removal has run; at each, port-forwards.json on disk holds no
+        // row of the machine. ITS RED: the Forward door's refusal cut (the tip ceea79214's form) — the Forward lands inside the removal
+        // and its row and listener outlive the machine
+        const ER = require('../src/server/exit-routes.js'), DPm = require('../src/server/dial-pairing.js');
+        const callers = (w) => {
+          const order = [], routes = new Map();
+          const onDiskOf = (hid) => !(((w.disk() || {}).forwards) || []).some((r) => r.hostId === hid);
+          const machines = new Map([['host-made-x', { id: 'host-made-x', transport: 'ssh', name: 'made-up x' }], ['host-made-y', { id: 'host-made-y', transport: 'dial', deviceId: 'dev-made-y', name: 'made-up y' }]]);
+          const H = { unreadWords: () => null, held: () => false, get: (id) => machines.get(id), findByDeviceId: (dv) => [...machines.values()].find((m) => m.deviceId === dv) || null, noteRetiredDial() { }, dialTokenHash: () => null, remove: (id) => { order.push(['the record removed', id, onDiskOf(id)]); machines.delete(id); } };
+          const exitProxy = { onMachineUnpaired() { } };
+          const app = new Proxy({}, { get: (t, verb) => (p0, ...hs) => { if (typeof p0 === 'string' && hs.length && typeof hs[hs.length - 1] === 'function') routes.set(`${String(verb).toUpperCase()} ${p0}`, hs[hs.length - 1]); } });
+          const DP = DPm.create({ rootDir: w.d, AGENTD_DIR: path.join(w.d, 'agentd'), agentdHostToken: () => 'vsht_made_up', getHosts: () => H, getMounts: () => null, getMachineMounts: () => ({ onMachineUnpaired: async () => [] }), getPortForwards: () => w.pf, getExitProxy: () => exitProxy, dropHostToken: (id) => order.push(['the token dropped', id, onDiskOf('host-made-y')]), bcastAll: () => { } });
+          ER.create({ app, rootDir: ROOTu, AGENT_BIN_DIR: path.join(ROOTu, 'data/bin'), activeSessions: new Map(), auth: null, wss: { clients: new Set() }, WS_OPEN: 1, bcastAll: () => { }, integrationEnabled: () => true, unpairDialDevice: (dv) => DP.unpairDialDevice(dv), hosts: H, getExitProxy: () => exitProxy, getMounts: () => null, getPortForwards: () => w.pf });
+          const del = (id) => new Promise((resolve) => { const res = { c: 200, status(c) { this.c = c; return this; }, json(b) { resolve({ c: this.c, b }); }, setHeader() { }, set() { return this; } }; const h = routes.get('DELETE /api/hosts/:id'); if (!h) { resolve({ c: 'no route' }); return; } Promise.resolve(h({ params: { id }, headers: {}, query: {}, body: {} }, res)).catch((e) => resolve({ c: 'threw', b: String((e && e.message) || e) })); });
+          return { order, del };
+        };
+        const closeLive = (pf) => { for (const [, l] of pf._live) { try { l.server && l.server.close(); } catch { } } };
+        const f1Scene = async (PFM, hid) => {
+          const w = sWorld(PFM, W2, [R(hid, 47130), L(47131)]), cw = callers(w);
+          const ground = await begin(W2);
+          let answered = null; const pr = cw.del(hid).then((r) => { answered = r; });
+          const formed = ground && await until(() => heldOn());
+          const heldOrder = cw.order.slice();
+          let fwd = null; const pf2 = w.pf.forward(hid, 47132, { now: true }).then((r) => { fwd = { ok: true, id: r && r.id }; }, (e) => { fwd = { code: e && e.code, status: e && e.status, error: e && e.message }; });
+          await until(() => fwd !== null || !!w.pf._state.forwards.find((r) => r.id === `pf-${hid}-47132` && w.pf._live.has(r.id)), 5000);   // refused at once, or (the red) its row written and its listener open
+          STANDs.unhold(B);
+          await until(() => answered !== null && fwd !== null, 15000); await pr; await pf2;
+          const after = { rows: w.pf._state.forwards.filter((r) => r.hostId === hid).map((r) => r.id), live: [...w.pf._live.keys()].filter((k) => k.startsWith(`pf-${hid}-`)) };
+          await settle(W2, w);
+          const disk = (((w.disk() || {}).forwards) || []).filter((r) => r.hostId === hid).map((r) => r.id), applied = STANDs.applied(B);
+          closeLive(w.pf); w.end();
+          return { formed, heldOrder, answered, fwd, after, disk, order: cw.order, applied };
+        };
+        const LEAVING = "    if (this._leaving && this._leaving.get(hostId)) throw Object.assign(new Error('this machine is being removed — its forwards go with it'), { code: 'machine_leaving', status: 409 });\n";
+        const PFtip = MU.load('src/port-forward.js', anchU(PFS, LEAVING, '', 'sports-f1-no-leaving'), 'sports-f1-no-leaving').PortForwardManager;
+        for (const [road, hid] of [['removeHost, an ssh machine', 'host-made-x'], ['unpairDialDevice, a dial machine', 'host-made-y']]) {
+          const g1 = await f1Scene(PortForwardManager, hid);
+          const ord = g1.order.map(([what, id, onDisk]) => `${what} ${id} ${onDisk ? 'after' : 'BEFORE'} the forwards' landing`);
+          check(`S-ports F1 (${road}, through its real caller): a Forward of the machine pressed while its removal lands is refused BY NAME (machine_leaving); once the removal answered no row and no listener of it stands; the order — ${ord.join(', ') || 'none'}`,
+            gateOf(g1.formed && g1.applied.includes('hold')) && verdictOf(!!g1.answered && g1.answered.c === 200 && !!g1.answered.b && g1.answered.b.success === true && g1.heldOrder.length === 0 && !!g1.fwd && g1.fwd.code === 'machine_leaving' && g1.fwd.status === 409 && g1.after.rows.length === 0 && g1.after.live.length === 0 && g1.disk.length === 0 && g1.order.length === (hid === 'host-made-y' ? 2 : 1) && g1.order.every(([, , onDisk]) => onDisk === true) && g1.order[g1.order.length - 1][0] === 'the record removed'), JSON.stringify(g1));
+          const r1 = await f1Scene(PFtip, hid);
+          check(`RED CONTROL S-ports F1 (${road}): the Forward door's refusal cut (the tip's form, in a copy) — the Forward lands inside the removal: its row and listener outlive the machine`,
+            gateOf(r1.formed && r1.applied.includes('hold')) && verdictOf(!!r1.fwd && r1.fwd.ok === true && (r1.after.rows.length > 0 || r1.after.live.length > 0)), JSON.stringify(r1));
+        }
+        // F1 (b): NO LISTENER OUTLIVES ITS ROW — a Forward of a machine whose start waits on the device while the machine is removed opens
+        // nothing when the device answers, and its press is told so by name (forward_gone). ITS RED: that check cut — the listener stands
+        const startScene = async (PFM) => {
+          let release = null; const gate = new Promise((r) => { release = r; });
+          const gh = { ...hosts, deviceBounded: async () => { await gate; return mockDm; } };
+          const w = sWorld(PFM, W2, [], gh);
+          const ground = await until(() => idle(W2), 15000);
+          let fwd = null; const pf1 = w.pf.forward('host-made-z', 47140, { now: true }).then((r) => { fwd = { ok: true, id: r && r.id }; }, (e) => { fwd = { code: e && e.code, status: e && e.status, error: e && e.message }; });
+          const formed = ground && await until(() => !!w.pf._state.forwards.find((r) => r.id === 'pf-host-made-z-47140'));   // its row written, its start waiting on the device
+          await w.pf.onMachineUnpaired('host-made-z', { now: true });   // the machine removed by a person while the forward starts (its landing awaited)
+          release();
+          await until(() => fwd !== null, 15000); await pf1;
+          const live = w.pf._live.has('pf-host-made-z-47140'), row = !!w.pf._state.forwards.find((r) => r.id === 'pf-host-made-z-47140');
+          await settle(W2, w); closeLive(w.pf); w.end();
+          return { formed, fwd, live, row };
+        };
+        const sb = await startScene(PortForwardManager);
+        check('S-ports F1 (b): a Forward whose start waited on the device while its machine was removed opens NO listener and is told so by name (forward_gone, 409); no row stands', gateOf(sb.formed) && verdictOf(!!sb.fwd && sb.fwd.code === 'forward_gone' && sb.fwd.status === 409 && sb.live === false && sb.row === false), JSON.stringify(sb));
+        const GONE_START = "    if (!this._state.forwards.includes(rec) || rec.forwardGone) { try { server.close(); } catch { } throw forwardGone(); }\n";
+        const sbr = await startScene(MU.load('src/port-forward.js', anchU(PFS, GONE_START, '', 'sports-f1-start-cut'), 'sports-f1-start-cut').PortForwardManager);
+        check('RED CONTROL S-ports F1 (b): the start\'s check cut (in a copy) — a listener of the removed machine stands', gateOf(sbr.formed) && verdictOf(sbr.live === true), JSON.stringify(sbr));
+        // F2: «IT IS PUBLIC AGAIN» ONLY WHERE A PUBLISH REALLY CAME — a row REMOVED meanwhile (in the relay's wait, or in the landing's) is
+        // answered as a row gone meanwhile, never the 409; a publish meanwhile keeps the 409 (R2 (b) above). ITS RED: the count compared by
+        // inequality (the tip's form) — the 409 for a row the relay has just confirmed down. The row is published in this process first,
+        // so the count it takes is one, not nought
+        const JUDGE = "      const cur = this._state.forwards.find((r) => r.id === id);\n      const came = cur === rec ? (this._pubGen.get(id) || 0) > gen0 : !!(cur && cur.publicUrl);\n      if (!came) return cur === rec ? null : 'gone';\n";
+        const PFineq = MU.load('src/port-forward.js', anchU(PFS, JUDGE, "      if ((this._pubGen.get(id) || 0) === gen0) return;\n", 'sports-f2-inequality'), 'sports-f2-inequality').PortForwardManager;   // stale-pins: kept — the tip's form, compiled back in as the red control
+        const f2Scene = async (PFM, where) => {
+          const w = sWorld(PFM, W2, [L(47150)]), id = 'pf-__local__-47150';
+          await w.pf.publish(id);   // published in this process: its count is one
+          let first = true, release = null; const gate = new Promise((r) => { release = r; });
+          if (where === 'relay') w.pf.plugins.frpUnpublish = async () => { relayCalls.push('unpublish'); if (first) { first = false; await gate; } };
+          const ground = where === 'landing' ? await begin(W2) : await until(() => idle(W2), 15000);
+          let out = null; const p = w.pf.unpublish(id, { now: true }).then(() => { out = { ok: true }; }, (e) => { out = { code: e && e.code, status: e && e.status, error: e && e.message }; });
+          const formed = ground && (where === 'landing' ? await until(() => heldOn()) : await until(() => !first));
+          await w.pf.unforward(id);   // a second page's Remove (or a service's stop): the row goes while the Unpublish waits
+          if (where === 'relay') release(); else STANDs.unhold(B);
+          await until(() => out !== null, 15000); await p;
+          await settle(W2, w); w.end();
+          return { formed, out };
+        };
+        for (const where of ['relay', 'landing']) {
+          const g2 = await f2Scene(PortForwardManager, where);
+          check(`S-ports F2: a row REMOVED while the Unpublish waits on the ${where === 'relay' ? 'relay' : 'landing'} is answered as a row gone meanwhile — never «public again» (no 409)`, gateOf(g2.formed) && verdictOf(!!g2.out && g2.out.ok === true), JSON.stringify(g2));
+          const r2 = await f2Scene(PFineq, where);
+          check(`RED CONTROL S-ports F2 (${where}): the count compared by inequality (the tip's form, in a copy) — a false 409 «public again» for a row that went`, gateOf(r2.formed) && verdictOf(!!r2.out && r2.out.code === 'republished_meanwhile'), JSON.stringify(r2));
+        }
+        // S3 (主开发 r12173): THE DOOR NEVER ANSWERS AN EMPTY 200 — a Remove landing inside a Forward's landing (a forward on the hub's own
+        // machine: its start opens nothing to wait on): the Forward answers the named refusal (forward_gone), never an empty body; the Remove
+        // answers. ITS RED: the check cut (this tip's form: the list's row, none — an empty 200)
+        const s3Scene = async (PFM) => {
+          const w = sWorld(PFM, W2, []), id = 'pf-__local__-47160';
+          const ground = await begin(W2);
+          let fwd = null; const p1 = w.pf.forward('__local__', 47160, { now: true }).then((r) => { fwd = { ok: true, empty: r === undefined }; }, (e) => { fwd = { code: e && e.code, status: e && e.status, error: e && e.message }; });
+          const formed = ground && await until(() => heldOn() && !!w.pf._state.forwards.find((r) => r.id === id));
+          let rem = null; const p2 = w.pf.unforward(id, { now: true }).then(() => { rem = { ok: true }; }, (e) => { rem = { error: e && e.message }; });
+          STANDs.unhold(B);
+          await until(() => fwd !== null && rem !== null, 15000); await Promise.all([p1, p2]);
+          await settle(W2, w); w.end();
+          return { formed, fwd, rem };
+        };
+        const s3 = await s3Scene(PortForwardManager);
+        check('S-ports S3 (r12173): a Remove landing inside a Forward\'s landing — the Forward answers the named refusal (forward_gone, 409), never an empty 200; the Remove answers', gateOf(s3.formed) && verdictOf(!!s3.fwd && s3.fwd.code === 'forward_gone' && s3.fwd.status === 409 && !!s3.rem && s3.rem.ok === true), JSON.stringify(s3));
+        const S3LINE = "    if (now && !out) throw forwardGone();\n";
+        const s3r = await s3Scene(MU.load('src/port-forward.js', anchU(PFS, S3LINE, '', 'sports-s3-empty'), 'sports-s3-empty').PortForwardManager);
+        check('RED CONTROL S-ports S3: the check cut (this tip\'s form, in a copy) — the Forward answers an EMPTY body', gateOf(s3r.formed) && verdictOf(!!s3r.fwd && s3r.fwd.ok === true && s3r.fwd.empty === true), JSON.stringify(s3r));
+        // A WRITE THE DISK REFUSES (r12169's legs), at a press and at a removal: the write held, then refused by the storage (the stand-in's
+        // failOn) — the loop turns, the door answers once, with no throw and its broadcast, as at the bound; nothing on disk, the store owed
+        // («failed»); the storage answers again: it lands
+        const refusedScene = async (PFM, D) => {
+          const w = sWorld(PFM, W2, D.rows);
+          const ground = await begin(W2); STANDs.failOn(B, true);
+          let answered = 0, threw = null, atTimer = null;
+          setTimeout(() => { atTimer = { answered, sent: w.sent.length }; }, 0);
+          const p = Promise.resolve().then(() => D.press(w.pf)).then(() => { answered++; }, (e) => { answered++; threw = (e && e.message) || String(e); });
+          const formed = ground && await until(() => heldOn() && atTimer !== null);
+          STANDs.unhold(B);   // released: the storage REFUSES the write
+          await until(() => answered > 0, 15000); await p;
+          const at = { answered, sent: w.sent.length, onDisk: D.on(w.disk()), why: (W2.whyNotDurable(w.file) || {}).why || null };
+          const applied = STANDs.applied(B);
+          STANDs.failOn(B, false); await settle(W2, w);
+          const later = D.on(w.disk()); w.end();
+          return { formed, atTimer, at, threw, applied, later };
+        };
+        for (const D of [DOORS[1], DOORS[8]]) {
+          const rf = await refusedScene(PortForwardManager, D);
+          check(`S-ports a write THE DISK REFUSES (${D.name}): the loop turns while held; refused, the door answers ONCE with no throw and its broadcast, as at the bound; nothing on disk, the store owed («failed»); it lands once the storage answers`,
+            gateOf(rf.formed && rf.applied.includes('hold') && rf.applied.includes('fail')) && verdictOf(rf.atTimer.answered === 0 && rf.at.answered === 1 && !rf.threw && rf.at.sent === 1 && rf.at.onDisk === false && rf.at.why === 'failed' && rf.later === true), JSON.stringify(rf));
+        }
         // THE RED of the law (bar 5): the old wait planted back in _landing (in a copy) — every door holds the loop for the bound: it
         // answers before the timer set before its press has fired. Its witness: the write was held (applied) and the planted line was read
         const LANDED = "      return Promise.resolve(W.durable(this.file, { timeoutMs })).catch(() => false);\n";
@@ -647,7 +787,7 @@ try {
           check(`RED CONTROL S-ports ${D.name}: the old wait planted back (in a copy) holds the loop — the door answers before the timer set before its press fires`,
             gateOf(r1.formed && r1.applied.includes('hold') && globalThis.__sportsPlant > 0) && verdictOf(!!r1.atTimer && r1.atTimer.answered === 1), JSON.stringify({ ...r1, plantRead: globalThis.__sportsPlant }));
         }
-      } finally { try { W.stop(); } catch { } STANDs.unhold(B); fs.rmSync(standDir, { recursive: true, force: true }); }
+      } finally { try { W.stop(); } catch { } try { W2 && W2.stop(); } catch { } STANDs.unhold(B); STANDs.failOn(B, false); fs.rmSync(standDir, { recursive: true, force: true }); }
     }
     const u2 = await unpairScene(PortForwardManager, MU.load('src/server/path-mounts.js', anchU(PMS, PLAIN, "res.status(503).json({ error: heldW, code: 'ports_unread' })", 'plain-503-cut'), 'plain-503-cut'), 'plain-503-cut');
     check('RED CONTROL r3228: the plain 503 cut (in a copy) — the hold\'s words (the file\'s name) reach a caller who is not signed in', u2.anon.c === 503 && verdictOf(/port-forwards|could not be read/.test(JSON.stringify(u2.anon.b || {}))), JSON.stringify(u2.anon));

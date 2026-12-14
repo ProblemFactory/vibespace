@@ -22,6 +22,9 @@ const path = require('path');
 const { probeProto } = require('./plugins');
 
 const LOCAL_ID = '__local__'; // machine #0 — this instance itself
+/** S-ports follow (主开发 r12169 F1 (b) / r12173 S3): THE ONE REFUSAL of a forward removed meanwhile — its start overtaken, or its row gone
+ *  by the time its press answers (another page's Remove, its machine's removal): told by name, never an empty answer */
+const forwardGone = () => Object.assign(new Error('this forward was removed meanwhile'), { code: 'forward_gone', status: 409 });
 /** B-ae8c (主开发 r12053, «NEVER BY AN ADDRESS»): a forward in a JOURNAL line. A LAN forward's id is built from the target a person
  *  typed ('pf-' + its machine's id + '-' + target:port), so it is said by its machine's id, its port and the target's KIND; any other
  *  forward by its id (its machine's id and its port). The stored id is not changed — only what the journal prints. */
@@ -607,6 +610,9 @@ class PortForwardManager {
    *  pipes each connection into device.tcpForward(remotePort). */
   async forward(hostId, remotePort, { label = '', targetHost = '', owner = null, claim = null, reown = null, now = false } = {}) {
     this._hold.refuse('adding a forward');   // r3009: held — refused by name, nothing written
+    // S-ports follow (主开发 r12169 F1): a machine whose removal is landing takes no new forward — once a removal has answered no forward
+    // of that machine stands, whatever was pressed meanwhile; the press is told so by name, never «forwarded»
+    if (this._leaving && this._leaving.get(hostId)) throw Object.assign(new Error('this machine is being removed — its forwards go with it'), { code: 'machine_leaving', status: 409 });
     remotePort = Number(remotePort);
     if (!Number.isInteger(remotePort) || remotePort < 1 || remotePort > 65535) throw new Error('invalid remote port');
     // targetHost = another machine on the device's LAN (jump-host forward);
@@ -655,7 +661,10 @@ class PortForwardManager {
     try { await this._start(rec); } finally { if (now) await this._landing(now); }
     this._probeForward(rec);
     this._emit();
-    return this.list().find((r) => r.id === rec.id);
+    const out = this.list().find((r) => r.id === rec.id);
+    // S-ports follow (主开发 r12173 S3): a person's press never answers an empty 200 — its row removed during its landing is told by name
+    if (now && !out) throw forwardGone();
+    return out;
   }
 
   /** Refresh a forward's detected protocol in the background (never blocks
@@ -718,6 +727,9 @@ class PortForwardManager {
       server.once('error', reject);
       server.listen(0, '127.0.0.1', () => resolve(server.address().port));
     });
+    // S-ports follow (r12169 F1): a row that left the list while its listener opened (its forward or its machine removed meanwhile) opens
+    // nothing — no listener outlives its row; its press is told so by name
+    if (!this._state.forwards.includes(rec) || rec.forwardGone) { try { server.close(); } catch { } throw forwardGone(); }
     rec.error = null;
     this._live.set(rec.id, { server, sockets, rec: { ...rec, localPort } });
     this.log(`port-forward ${forwardWord(rec)}: 127.0.0.1:${localPort} → ${lanTarget ? 'a LAN target' : rec.hostId}:${rec.remotePort}`);   // B-ae8c (r12053): never the typed address
@@ -810,11 +822,15 @@ class PortForwardManager {
     if (rec.forwardGone || rec.orphan) { this._settleConfirmed(rec); this._persist({ now }); if (now) await this._landing(now); this._emit(); return { ok: true, confirmed: true }; }   // B-73c4: confirmed — a row that was only an owed removal leaves
     // r3287: a publish that landed while this unpublish waited (a start in the same window) stands — its address is never cleared under it
     const meanwhile = () => {   // r3327: said to the caller (a person's Unpublish press reads it), never a silent success
-      if ((this._pubGen.get(id) || 0) === gen0) return;
+      // S-ports follow (主开发 r12169 F2): said only where a publish REALLY came — this row's count GREW, or a row made again under its id
+      // holds an address; a row gone meanwhile is no publish ('gone': answered as a row gone meanwhile), never «public again»
+      const cur = this._state.forwards.find((r) => r.id === id);
+      const came = cur === rec ? (this._pubGen.get(id) || 0) > gen0 : !!(cur && cur.publicUrl);
+      if (!came) return cur === rec ? null : 'gone';
       this.log(`[ports] unpublish ${forwardWord(rec)}: a publish came meanwhile — the new address stands`);
       throw Object.assign(new Error('not unpublished: this forward was published again while the relay was asked — it is public again; unpublish it again'), { code: 'republished_meanwhile', status: 409 });
     };
-    meanwhile();
+    if (meanwhile() === 'gone') { if (now) await this._landing(now); return; }   // S-ports follow (F2): the row went meanwhile — as a row gone meanwhile (above)
     rec.publicUrl = null; rec.publicName = null; delete rec.protoPending;
     if (!keepName) { rec.publicSub = null; rec.publicPort = null; rec.publicProto = null; if (this._state.names) delete this._state.names[id]; }
     this._published.delete(id);
@@ -1007,7 +1023,13 @@ class PortForwardManager {
       if (this._state.forwards.some((r) => r.hostId === hostId && r.forwardGone)) this._owedPass('a removed machine').catch((e) => this.log('[ports] a removed machine\'s relay removals: ' + ((e && e.message) || e)));
     };
     if (!now) { after(); return; }   // the unpair at a lift: no person, nothing waited for (as before)
-    return this._landing(now).then(after);   // S-ports: the person's removal awaits its landing
+    // S-ports follow (r12169 F1): the machine is LEAVING while its removal lands — forward() refuses it by name until the landing (or the
+    // bound) has answered; both callers' next steps (the token's drop, the record's removal) follow in that same turn of the loop, so no
+    // press comes between. A count: two removals of one machine at once each keep it leaving until their own answer
+    const L = this._leaving || (this._leaving = new Map());
+    L.set(hostId, (L.get(hostId) || 0) + 1);
+    const back = () => { const n = (L.get(hostId) || 1) - 1; if (n > 0) L.set(hostId, n); else L.delete(hostId); };
+    return this._landing(now).then(() => { back(); after(); });   // S-ports: the person's removal awaits its landing
   }
 
   /** B-73c4 (主开发 r5159 / r5162): ONE removal of a row's public address — CONFIRMED by the relay (its file gone and its reload answered:
