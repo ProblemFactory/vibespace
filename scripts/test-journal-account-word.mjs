@@ -8,6 +8,9 @@
 //   ② an email-kind name (bare and with its harness prefix), a bare address, an acct key holding an at-sign: the kind, never the value
 //   ③ nothing → «?» (as the lookup said)
 //   ④ RED: a copy without the guard prints the address
+//   ⑤ (主开发 r11988 (1)) lagReasonJournal — a reading-lag reason names the account by the key it was handed, raw: the journal's twin
+//      words that key as journalWordOf does (an email-kind key or an at-sign: its kind; a row's id: the reason unchanged); RED: a copy
+//      that hands the reason back as it came prints the address
 // Every address here is built at run time (no address literal in the tree).
 // Run: node scripts/test-journal-account-word.mjs
 import fs from 'node:fs';
@@ -49,6 +52,26 @@ console.log('④ RED — a copy without the guard prints the address');
     const M = mutantCopies('journal-account-word', REPO), R = M.load(F, src.replace(guard, ''), 'no-guard');
     const out = R.journalWordOf(`email:${ADDR}`);
     ok(leaks(out), 'RED (the guard gone): the email-kind name prints its address', out.replace('@', ' at '));
+  }
+}
+console.log('⑤ A READING-LAG REASON — the journal\'s twin words its key as journalWordOf does');
+{
+  const RL = require(path.join(REPO, 'src/reading-lag.js'));
+  const win = (d) => ({ sevenDay: { utilization: 0.5, resetsAt: d } }), T = 1797300000;
+  const mailKey = `claude:email:${ADDR}`, rowKey = 'sub-0a1b2c3d4e5f';
+  const dm = RL.decideReadingTarget({ key: mailKey, readingWindow: win(T), windows: { [mailKey]: win(T + 3 * 86400), 'sub-other': win(T) } });
+  const dr = RL.decideReadingTarget({ key: rowKey, readingWindow: win(T), windows: { [rowKey]: win(T + 3 * 86400), 'sub-other': win(T) } });
+  const tm = E.lagReasonJournal(dm.reason, mailKey), tr = E.lagReasonJournal(dr.reason, rowKey);
+  ok(dm.action === 'refile' && leaks(String(dm.reason)), `the scene: reading-lag's own reason holds the email-kind key it was handed (${dm.action})`, String(dm.reason).replace('@', ' at '));
+  ok(!leaks(tm) && tm.includes('email:…') && tm.includes('matches exactly one account'), `the twin says its kind and keeps the rest of the words (${tm})`, tm);
+  ok(tr === dr.reason && tr.includes(rowKey), 'a row\'s id: the reason comes back unchanged', tr);
+  ok(E.lagReasonJournal(null, mailKey) === '' && E.lagReasonJournal('no key here', null) === 'no key here', 'nothing, or no key: the words as they came');
+  const fsrc = fs.readFileSync(path.join(REPO, F), 'utf8'), body = "  return w === k ? s : s.split(k).join(w);\n";
+  const nb = fsrc.split(body).length - 1;
+  ok(nb === 1, `the twin's line stands once in the engine (${nb})`);
+  if (nb === 1) {
+    const M2 = mutantCopies('journal-lag-reason', REPO), R2 = M2.load(F, fsrc.replace(body, '  return s;\n'), 'reason-as-came');
+    ok(leaks(R2.lagReasonJournal(dm.reason, mailKey)), 'RED (the reason handed back as it came): the address is in the journal\'s words');
   }
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

@@ -912,7 +912,9 @@ function offerWalk(member) {
 // entry holds the WAIT it was queued for (auto-resume armStamp): a person's press spends that wait and a person's message ends it, so
 // at its turn it is dropped and never starts a second continue. Nothing waits on disk: a restart drops the queue (each wait's own timed
 // continue stands). → true when queued (or a queued entry took this newest occasion)
-function paceContinue(id, member, kind, why, cause) {
+// B-ae8c (主开发 r11988 (2)): `whyJournal` — the twin of `why` for auto-resume's journal line (the same words, the member by journalWordOf);
+// `why` stays the person's (the continue's notice)
+function paceContinue(id, member, kind, why, cause, whyJournal = null) {
   const ar = getAutoResume();
   let stamp = null; try { stamp = ar && typeof ar.armStamp === 'function' ? ar.armStamp(id) : null; } catch { stamp = null; }
   if (stamp == null) return false;
@@ -926,11 +928,11 @@ function paceContinue(id, member, kind, why, cause) {
   // the breaker refuses it now: the release's fire was refused at once — and SAID (r6432 (1)) through the fire road's own naming (the
   // journal line; once a window the conversation's own line), by THIS one judgement (r6465): sayRefusal hands the road this verdict, so
   // it can only say it — never fireNow, which would ask the breaker again and could start a continue around the queue
-  { let b = null; try { b = typeof ar.breakerSays === 'function' ? ar.breakerSays(id) : null; } catch { b = null; } if (b && !b.ok) { try { if (typeof ar.sayRefusal === 'function') ar.sayRefusal(id, why, b, { cause }); } catch { } return false; } }
+  { let b = null; try { b = typeof ar.breakerSays === 'function' ? ar.breakerSays(id) : null; } catch { b = null; } if (b && !b.ok) { try { if (typeof ar.sayRefusal === 'function') ar.sayRefusal(id, why, b, { cause, ...(whyJournal ? { whyJournal } : {}) }); } catch { } return false; } }
   if (oneTry) { uwRow.moved = true; console.log(`[auto-resume] ${id}: the pool's own move is this stop's ONE try (its refusal was booked on no account) — in the place of the timed try, through the guard and the breaker`); }
   const q = _offerQueue.find((x) => x.id === id);
-  if (q) { Object.assign(q, { kind, member: String(member), why, cause, stamp, rows: null }); return true; }   // already queued: the newest occasion, never twice
-  _offerQueue.push({ id, kind, member: String(member), why, cause, stamp });
+  if (q) { Object.assign(q, { kind, member: String(member), why, whyJournal, cause, stamp, rows: null }); return true; }   // already queued: the newest occasion, never twice
+  _offerQueue.push({ id, kind, member: String(member), why, whyJournal, cause, stamp });
   return true;
 }
 // r6397 (c): a queued wake or move is JUDGED AT ITS TURN — its wait not the one it was queued for (a person pressed or wrote, or it was armed
@@ -945,7 +947,7 @@ function askQueued(q, s) {
   const pa = s._accountId ? accounts.get(s._accountId) : null, cold = !!(pa && pa.type === 'pooled' && !(pa.hot && capsOf(pa.backend).hotSwitch === 'verified'));   // U2b-2 (the round's should): the wake's own cold test, again at the turn
   const drop = stamp == null || stamp !== q.stamp ? 'its wait is not the one it was queued for' : s._isStreaming ? 'it is running a turn' : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : on !== q.member ? 'it lands on another account now' : cold ? 'its pool is cold now — its wait and its timed continue stand' : null;   // r6484 (4): a pool turned cold AFTER the move gets no cold restart — its own timed continue stays its road
   if (drop) { console.log(`[auto-resume] ${q.id}: its queued continue was dropped at its turn (${drop})`); return null; }
-  return { fired: !!ar.fireNow(q.id, q.why, { cause: q.cause }) };
+  return { fired: !!ar.fireNow(q.id, q.why, { cause: q.cause, ...(q.whyJournal ? { whyJournal: q.whyJournal } : {}) }) };
 }
 function offerNext() {
   if (_offerBusy) return;
@@ -2242,21 +2244,21 @@ function guardReadingTarget(key, readingWindow, { session = null, what = 'readin
   if (d.action === 'refile' && noRefile && session && slot && slot.movedAt && d.key) {
     let linkNow = null; try { linkNow = wallSlotFor(session).key; } catch { }
     if (linkNow && linkNow === d.key) {
-      console.log(`[usage] ${what}: a reading stamped ${journalWordOf(key)} arrived after the link moved to ${journalWordOf(d.key)}, its window ${journalWordOf(d.key)}'s exactly — written there (${d.reason})`);
+      console.log(`[usage] ${what}: a reading stamped ${journalWordOf(key)} arrived after the link moved to ${journalWordOf(d.key)}, its window ${journalWordOf(d.key)}'s exactly — written there (${lagReasonJournal(d.reason, key)})`);
       global.__vsEvent?.('usage-reading-moved-written', `${key}→${d.key}:${what}`);
       return d.key;
     }
   }
   if (d.action === 'refile') d = { ...d, action: 'archive', reason: noRefile ? `the reading and its request disagree — its window names ${personNameOf(d.key)}, its request went out on ${rowWordOf(key)} (${d.reason})` : `its window names ${personNameOf(d.key)}'s account, not ${rowWordOf(key)}'s — never filed under another row (${d.reason})`,
     // B-ae8c (主开发 r11972 (2)): the person's words above stay; the JOURNAL gets their twin — the same words, each account by journalWordOf
-    reasonJournal: noRefile ? `the reading and its request disagree — its window names ${journalWordOf(d.key)}, its request went out on ${journalWordOf(key)} (${d.reason})` : `its window names ${journalWordOf(d.key)}'s account, not ${journalWordOf(key)}'s — never filed under another row (${d.reason})` };
+    reasonJournal: noRefile ? `the reading and its request disagree — its window names ${journalWordOf(d.key)}, its request went out on ${journalWordOf(key)} (${lagReasonJournal(d.reason, key)})` : `its window names ${journalWordOf(d.key)}'s account, not ${journalWordOf(key)}'s — never filed under another row (${lagReasonJournal(d.reason, key)})` };
   const sid = session?._webuiId || session?.claudeSessionId || '-';
   // B-6a92: the verdict handed BACK to the caller that asks for it (`verdictTo`) — the account(s) whose window this reading names
   // travel with it to the slot's ring — and written on the guard's OWN copy of the entry in the archive (the standing repair
   // reads it there). The caller's entry is never touched: two producers hand the very object they then file (r5, a small)
   const verdict = { action: d.action, names: othersOf(key, Array.isArray(d.matched) && d.matched.length ? d.matched : (d.key ? [d.key] : [])).slice(0, 4) };   // r8 rule 1
   if (verdictTo && typeof verdictTo === 'object') { try { verdictTo.verdict = verdict; } catch { } }
-  noteWindowVerdict(sid, key, 'archive', () => console.log(`[usage] ${what}: refusing to write ${journalWordOf(key)} a reading from another window — archived (${d.reasonJournal || d.reason})`));
+  noteWindowVerdict(sid, key, 'archive', () => console.log(`[usage] ${what}: refusing to write ${journalWordOf(key)} a reading from another window — archived (${d.reasonJournal || lagReasonJournal(d.reason, key)})`));
   global.__vsEvent?.('usage-reading-window-archived', `${key}:${what}`);
   appendReadingArchive({ key, sid, what, reason: d.reason, matched: d.matched, ownWindow: establishedWindows()[key] || null, entry: entry && typeof entry === 'object' && !Array.isArray(entry) ? { ...entry, verdict } : entry });
   return null;
@@ -2719,10 +2721,10 @@ function rejectionWindowVerdict(session, key, rwin) {
     if (d.action === 'write') return { agrees: !!windows[key] && readingLag.compareWindows(rwin, windows[key]) === 'agree' };
     if (d.action === 'refile') {
       let member = false; try { member = accounts.isPoolMember(session._accountId, d.key); } catch { }
-      return member ? { other: d.key, why: d.reason } : {};
+      return member ? { other: d.key, why: lagReasonJournal(d.reason, key) } : {};   // B-ae8c r11988: this why is read by the journal alone
     }
     const names = Array.isArray(d.matched) ? d.matched : [];
-    return names.length > 1 ? { several: names, why: `its own window names ${names.length} accounts — no single owner can be proven (${d.reason})` } : {};
+    return names.length > 1 ? { several: names, why: `its own window names ${names.length} accounts — no single owner can be proven (${lagReasonJournal(d.reason, key)})` } : {};
   } catch { return {}; }
 }
 /** L2: A REJECTION BOOKED ON NO ACCOUNT — the turn carries it (`_turnLedgerHeld` with its why: every held road of the turn says it, the
@@ -4566,7 +4568,7 @@ function onWalledTurn(session, sigs, said = null) {
         console.warn(`[wall] ${id}: INVARIANT VIOLATED — ${veto} (${journalWordOf(v.viaId)}) — not re-firing`);
         global.__vsEvent?.('wall-usable-is-rejector', String(v.viaId));
       } else {
-        ar.armIfEnabled(id, session, Date.now() + 45000, `switched to a usable account (${v.via || '?'})`, armWall);
+        ar.armIfEnabled(id, session, Date.now() + 45000, `switched to a usable account (${v.via || '?'})`, { ...armWall, whyJournal: `switched to a usable account (${journalWordOf(v.viaId)})` });   // B-ae8c r11988 (2): the journal's twin
         return;
       }
     }
@@ -4579,6 +4581,7 @@ function onWalledTurn(session, sigs, said = null) {
     if (target > Date.now()) {
       const armOpts = { ...armWall, cause: withChecking(armCauseFor(v, demoted, armWall, evReset), session) };
       if (tryTest && ourFire) armOpts.cause = { ...(armOpts.cause || {}), tried: true };   // the chip says «tried at the reset» (the words are the client's)
+      if (v.reasonJournal) armOpts.whyJournal = v.reasonJournal;   // B-ae8c r11988 (2): quotaVerdictFor's twin for auto-resume's journal line
       ar.armIfEnabled(id, session, target, v.reason || 'usage limit', armOpts);
       // VERIFY the cache's word (inc-mtdsoj5f, userW: an ALIVE account read
       // dead-with-a-far-reset — "blocked until Aug-31" off stale data — until a
@@ -9420,7 +9423,7 @@ function onMemberReadingFresh(memberId, why = 'reading', { at = Date.now(), plac
       if (why2) { out.skipped.push({ id, landsOn, before, why: why2 }); continue; }
       // B-9a24 U1 (主开发 r5330 (3)): no claim branch — a wake serves on the member's own reading; the claim's one door is the press's
       // B-9a24 U2b-1 (主开发 r6397): through the ONE queue, in this loop's own order, paced; the first is asked at once
-      try { if (paceContinue(id, memberId, 'wake', `${nameOf(memberId)} 已恢复可用`, 'member-usable')) out.fired.push(id); } catch (e) { console.warn('[auto-resume] wake fire failed:', e.message); }
+      try { if (paceContinue(id, memberId, 'wake', `${nameOf(memberId)} 已恢复可用`, 'member-usable', `${journalWordOf(memberId)} 已恢复可用`)) out.fired.push(id); } catch (e) { console.warn('[auto-resume] wake fire failed:', e.message); }
     }
     if (out.fired.length) { const r0 = offerNext(); if (r0 && !r0.fired) out.fired = out.fired.filter((x) => x !== r0.id); }   // the first is asked at once: one its gate or the breaker refused at once is not «continued»
     for (const k of out.skipped) {
@@ -11752,7 +11755,7 @@ function holdRemoved(poolId, sid, s, fromId, d, now = Date.now(), why = 'removed
         let resets = 0;
         try { resets = Number(quotaVerdictFor(_wallScope(s), { model: sessionModelFor(s), session: s }).blockedUntil) || 0; } catch { resets = 0; }
         if (!(resets > now)) { let maxWait = 24 * 3600e3; try { maxWait = require('./auto-resume.js').MAX_WAIT_MS || maxWait; } catch { } resets = now + maxWait + 60e3; } // no stated reset: a WATCH (the wake still continues it)
-        try { out.armed = !!ar.armIfEnabled(sid, s, resets, waits ? `the pool waits by its own setting (${nameOf(fromId)} bills)` : `removed from the pool (${nameOf(fromId)})`, { cause: { kind: waits ? 'pool-waits' : 'removed-member', member: { id: fromId, name: nameOf(fromId) }, holdTo: { id: to, name: nameOf(to) } } }); } catch (e) { console.warn('[pool] removed-member hold: arm failed:', e.message); }
+        try { out.armed = !!ar.armIfEnabled(sid, s, resets, waits ? `the pool waits by its own setting (${nameOf(fromId)} bills)` : `removed from the pool (${nameOf(fromId)})`, { whyJournal: waits ? `the pool waits by its own setting (${journalWordOf(fromId)} bills)` : `removed from the pool (${journalWordOf(fromId)})`, cause: { kind: waits ? 'pool-waits' : 'removed-member', member: { id: fromId, name: nameOf(fromId) }, holdTo: { id: to, name: nameOf(to) } } }); } catch (e) { console.warn('[pool] removed-member hold: arm failed:', e.message); }
       }
     }
     holdNotice(poolId, sid, s, fromId, waits ? (out.armed ? 'waits-armed' : 'waits-idle') : (out.armed ? 'armed' : 'idle'), to);
@@ -12343,7 +12346,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
         // …never for a REMOVED member's eviction (2026-09-28): a removal starts no turn, on
         // this path exactly as through memberRemoved — the arm's own timer re-decides it
         // B-9a24 U2b-2 (主开发 r6397): through the ONE queue, in this pass's own order, paced — the first asked at once (offerNext idle)
-        if (a.hot && ds.reason !== 'not-a-member') { try { if (paceContinue(sid, ds.to, 'move', `账号池已切换到 ${toName}`, null)) offerNext(); } catch { } }
+        if (a.hot && ds.reason !== 'not-a-member') { try { if (paceContinue(sid, ds.to, 'move', `账号池已切换到 ${toName}`, null, `账号池已切换到 ${journalWordOf(ds.to)}`)) offerNext(); } catch { } }
         if (!a.hot) {
           sendColdRestart(poolId, [{ serverId: sid, backend: s2.backend || 'claude', backendSessionId: s2.claudeSessionId || s2.backendSessionId || null, cwd: s2.cwd || null, name: s2.name || null, host: s2.host || null, to: ds.to }], now);
         }
@@ -12503,7 +12506,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
     // default-link sessions on a HOT switch: same c1206711 rule as the
     // per-session pass — an ARMED (limit-blocked, idle) session must be
     // nudged, a re-point alone never moves it.
-    if (hot) for (const t of affected) { try { if (paceContinue(t.serverId, d.to, 'move', `账号池已切换到 ${d.toName || d.to}`, null)) offerNext(); } catch { } }   // B-9a24 U2b-2: the pool default's moved conversations, one at a time
+    if (hot) for (const t of affected) { try { if (paceContinue(t.serverId, d.to, 'move', `账号池已切换到 ${d.toName || d.to}`, null, `账号池已切换到 ${journalWordOf(d.to)}`)) offerNext(); } catch { } }   // B-9a24 U2b-2: the pool default's moved conversations, one at a time
   } catch (e) { console.warn('[pool] auto-switch check failed:', e.message); }
 }
 // Alias-tolerant model compare (server twin of the client's _modelMismatch):
@@ -12581,7 +12584,7 @@ function maybeStopOnFallback(session, id, from, to) {
     maybeRepinLockedModel, maybeStopOnFallback, modelsMatch, noteServedModel, noteModelFallback, servedDefinesModel, projectionFamilyFor, rerouteAnnouncedBy, // the two stdout-fed model facts + the fallback predicate + the PROJECTION family + THE REROUTE THIS RECORD ANNOUNCES (2026-09-13: one implementation for the parse AND the device feed; r2: one rule for "which cap can refuse this turn"; r4: the fact is placed BEFORE its readers, at both feeds)
     poolChooserForModel, poolReadCache, probeUsageForAccountKey,
     noteSessionProduced, noteTurnEnd, noteWallSignal, beforeAutoResumeFire, beforeClaimFire, markProofDelivered, markProofStartBind,
-    _paceContinue: (id, member, kind, why, cause) => { const ok = paceContinue(id, member, kind, why, cause); if (ok) offerNext(); return ok; },   // r8387 (d) / r8449: the move roads' own two steps (queued, then asked), for the legs
+    _paceContinue: (id, member, kind, why, cause, whyJournal = null) => { const ok = paceContinue(id, member, kind, why, cause, whyJournal); if (ok) offerNext(); return ok; },   // r8387 (d) / r8449: the move roads' own two steps (queued, then asked), for the legs
     _offerIdle: () => !_offerBusy && !_offerQueue.length && !_offerWalkTimer.size,   // r6432 (2): the one queue's own empty mark (a leg waits on the fact that it drained) — r6466 (c): an offer walk waiting out its floor counts too
     noteStoppedBy, clearStoppedBy, noteTurnRunning, noteTurnStart, noteTurnSending, noteTurnError, sessionWallVerdict, // lane auto-resume-bulk: WHY a session stopped — the fact's writer/clearer, the turn-start + typed-error hooks the stdout consumers call, and the pool's live answer the bulk resume skips by
     noteStreamRecord, recordIsLate, liveFactVerdict, // a LATE record is not a live fact (lane-hot-switch): both feeds show every record to noteStreamRecord first
@@ -12719,6 +12722,15 @@ function journalWordOf(v) {
   if (k === 'email' || s.includes('@')) return `${k || 'email'}:…`;
   return s;
 }
+/** B-ae8c (主开发 r11988 (1)): THE JOURNAL'S TWIN OF A READING-LAG REASON. src/reading-lag.js decideReadingTarget words the account by
+ *  the key it is handed, raw (inside its mirror: byte-identical in data/bin/vibespace-usage, whose words stay). The key rides beside
+ *  the words and the journal's twin says it as journalWordOf does — a row's id is itself, so most reasons come back unchanged. */
+function lagReasonJournal(reason, key) {
+  const s = String(reason == null ? '' : reason);
+  if (key == null || key === '') return s;
+  const k = String(key), w = journalWordOf(k);
+  return w === k ? s : s.split(k).join(w);
+}
 /** WHO ANSWERED a panel: its own printed / rewritten org (idv.panel), else the folder's login it ran through (idv.expected) —
  *  {org, email} in memory, or null when neither names anyone. */
 function answeringLogin(idv) {
@@ -12838,4 +12850,4 @@ function heldLiftFactsOf({ key, idv, h, sameAccountIds = null, rowCache = null, 
   const facts = { rowKey, held, answer: answeringLogin(idv), onHeld: !!p7 && !!h && require('../reading-lag.js').weeklyNear(p7, h.phase) === true, panel: { refused: !!(idv && idv.refused), verified: !!(idv && idv.verified), phase: (idv && idv.phase) || null, org: (idv && idv.org) || null } };
   return facts;   // (never a line «  return {» after create's own: a census finds the engine's exports by its last one)
 }
-module.exports = { create, heldLiftFactsOf, groupKeyOf, identityGroupsOf, switchNoticeWords, journalWordOf };
+module.exports = { create, heldLiftFactsOf, groupKeyOf, identityGroupsOf, switchNoticeWords, journalWordOf, lagReasonJournal };
