@@ -466,9 +466,9 @@ const { harnessSetting, harnessDeclares, harnessSpawnSettings, cliConfigPlanB64 
 // and a telemetry event carries the key to the fleet collector. Key-deduped
 // per boot so a recurring probe can't spam. RETURNS how many clients got it (r5): a caller that latches "already said" latches on THIS — the boot probes fire into an EMPTY client set on a systemd restart.
 const _sentNotices = new Map(); // key → clients it reached
-function serverNotice(key, text, { level = 1, i18n = null, keep = true } = {}) { // i18n = {key, params}: the client words it with t(key, params); `text` stays the English (journal, older clients) · r5931 (g): `keep: false` — a notice whose key is its own (one a call) is never kept in the table (it would grow for the life of the process)
+function serverNotice(key, text, { level = 1, i18n = null, keep = true, journal = null } = {}) { // i18n = {key, params}: the client words it with t(key, params); `text` stays the English (older clients; NEVER the journal — B-ae8c, 主开发 r12012: `journal` is the line's twin for the journal, built from ids) · r5931 (g): `keep: false` — a notice whose key is its own (one a call) is never kept in the table (it would grow for the life of the process)
   if (keep && _sentNotices.has(key)) return _sentNotices.get(key);
-  console.warn('[notice]', text);
+  console.warn(`[notice] ${key}${journal ? ` — ${journal}` : ''}`);   // B-ae8c (主开发 r12012): A SENTENCE BUILT FOR A PERSON NEVER REACHES THE JOURNAL — the notice's KEY (the code and the id its caller keyed it by) and its caller's id-built twin
   global.__vsEvent?.('server-notice', key);
   let delivered = 0;
   try {
