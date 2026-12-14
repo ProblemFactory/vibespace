@@ -894,4 +894,91 @@ console.log('R. 主开发 r11891 / r11894 — THE FOLLOW: gone is the product\'s
   }
 }
 
+const AR_POOL = require(path.join(REPO, 'src/account-pool-auto.js'));
+console.log('J. B-ae8c (主开发 r11980 / r11982): THE JOURNAL NAMES AN ACCOUNT BY ITS ID, A REFUSAL BY ITS CODE — never a name a person gave');
+{
+  // (1) THE FILE's JOURNAL, read whole: no log line of src/server/auto-resume.js interpolates an identity's NAME (identity, ident,
+  // ident2, bill) or its label — each names the account by its id; the spend gate's refusal by its code, never its detail sentence
+  const LOGS = (src) => src.split('\n').map((l, i) => ({ n: i + 1, l })).filter((x) => /\blog\(/.test(x.l));
+  const NAMED = /\$\{[^}]*\b(?:identity|ident2?|bill)\b[^}]*\.name\b|\$\{\s*label2?\b|refused\.detail|soonest\.name/;
+  const named = (src) => LOGS(src).filter((x) => NAMED.test(x.l)).map((x) => x.n);
+  ok(named(ARSRC).length === 0 && /const via = cause && cause\.soonest && cause\.soonest\.id \? `, via \$\{journalWordOf\(cause\.soonest\.id\)\}\//.test(ARSRC) && LOGS(ARSRC).length >= 60, `J1 every journal line of the file (${LOGS(ARSRC).length}) names an account by its id — none prints an identity's name, a label or the spend gate's detail sentence; the armed line's via member by its id`, named(ARSRC));
+  const planted = ARSRC.replace("the gate moved it onto ${journalWordOf(ident2.key)} — re-authorized", "the gate moved it onto ${ident2.name} — re-authorized");
+  ok(planted !== ARSRC && named(planted).length === 1, 'J1 RED CONTROL (an identity\'s name planted back into the bulk\'s moved line): found by its line', named(planted));
+  // (2) THE IMMEDIATE FIRE's HEAD LINE (r11982 / r11998): a caller that hands the journal's TWIN of its why (fireNow's option `whyJournal`,
+  // the pool engine's field) is journalled by the twin, its words never; a caller that hands none keeps its words. RED: the words whatever
+  const codeRun = async (Mod, twin) => {
+    plantWindow(); const d = dirOf('j'), W = mkW({ graceMs: 30000 }), F = fileOf(d), logs = [];
+    const sessions = new Map([['j1', sess()]]);
+    const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
+      sendToSession: () => true, notify: () => { }, broadcast: () => { }, storeWriter: W, log: (l) => logs.push(String(l)) }));
+    hush(() => ar.armIfEnabled('j1', sessions.get('j1'), Date.now() + 60000, '5h limit'));
+    W.flushSync([F]); await setupLanded(W, F);
+    const fired = hush(() => ar.fireNow('j1', 'the pool switched onto Personal Plan', twin ? { whyJournal: twin } : {}));
+    await ar.whenSettled();
+    const line = logs.find((l) => /— continued immediately/.test(l)) || null;
+    return { fired: !!fired, line, read: plantRead('J') };
+  };
+  const jc = await codeRun(AR, 'the pool switched onto acct-p1');
+  ok(jc.fired && !!jc.line && jc.line.includes('j1: the pool switched onto acct-p1') && !/Personal/.test(jc.line), 'J2 a caller that hands its why\'s journal twin: the continued line prints the twin (the account by its id), never the words', jc);
+  const jw = await codeRun(AR, null);
+  ok(jw.fired && !!jw.line && jw.line.includes('the pool switched onto Personal Plan'), 'J2 …a caller that hands none: its words, as before', jw);
+  // (3) THE ARMED LINE (r11998): armIfEnabled's twin (opts.whyJournal) where handed, the reason otherwise; the arm keeps its reason for
+  // the person (statusFor's reason, the card's words) unchanged
+  const armRun = (twin) => { const d = dirOf('j3'), W = mkW({ graceMs: 30000 }), logs = []; const sessions = new Map([['j3', sess()]]);
+    const ar = hush(() => AR.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined), sendToSession: () => true, notify: () => { }, broadcast: () => { }, storeWriter: W, log: (l) => logs.push(String(l)) }));
+    hush(() => ar.armIfEnabled('j3', sessions.get('j3'), Date.now() + 60000, 'removed from the pool (Personal Plan)', twin ? { whyJournal: twin } : {}));
+    return { line: logs.find((l) => /j3: armed for /.test(l)) || null, reason: (hush(() => ar.statusFor('j3')) || {}).reason || null };
+  };
+  const j3 = armRun('removed from the pool (acct-p1)'), j3w = armRun(null);
+  ok(!!j3.line && j3.line.includes('removed from the pool (acct-p1)') && !/Personal/.test(j3.line) && /Personal/.test(String(j3.reason)), 'J3 the armed line prints the caller\'s journal twin (the account by its id), never the reason\'s name — and the arm keeps its reason for the person', j3);
+  ok(!!j3w.line && j3w.line.includes('removed from the pool (Personal Plan)'), 'J3 …a caller that hands no twin: the reason, as before', j3w);
+  // (4) r12002: AN ACCOUNT OUTSIDE THE POOL — a conversation billed to its OWN usage id of the email kind (identityKeyFor mints «email:» and the
+  // address where no organisation id stands; the address built here at run time from pieces): driven down the bulk's refused line, the
+  // timed refusal, the spend budget's refusal and the fire's rejected-again line — no journal line carries an at-sign or any part of the
+  // address (the journal word says its KIND); a pool member's row id prints as itself. RED: today's raw id (the word replaced by the identity)
+  const AT = String.fromCharCode(64), LOCAL = ['some', 'one'].join(''), DOM = ['example', 'org'].join('.'), EKEY = 'email:' + LOCAL + AT + DOM;
+  const leaks = (logs) => logs.filter((l) => l.includes(AT) || l.includes(LOCAL) || l.includes(DOM));
+  const emailRun = async (Mod) => {
+    plantWindow(); const logs = [], log = (l) => logs.push(String(l));
+    // (a) the bulk's refused line: the spend gate hands the row back SKIPPED on that account
+    { const d = dirOf('j4a'), W = mkW({ graceMs: 30000 });
+      const rows = new Map([['e1', { backend: 'claude', mode: 'chat', pty: {}, name: 'E1', _stoppedBy: { kind: 'quota', at: Date.now() - 60000, resetsAt: Date.now() - 1000 } }]]);
+      const ar = hush(() => Mod.create({ dataDir: d, activeSessions: rows, serverSetting: () => false, sendToSession: () => true, storeWriter: W, log,
+        fireIdentity: () => ({ key: EKEY, name: LOCAL + AT + DOM }),
+        authorizeSpendBatch: (items) => ({ ok: true, holds: [], skipped: items.map((x) => ({ sessionId: x.id, identity: { key: EKEY, name: LOCAL + AT + DOM }, why: 'overage' })) }),
+        renewSpend: () => { }, releaseSpend: () => { }, noteBatchSpend: () => { }, wallVerdict: () => ({ usable: true, blockedUntil: 0 }), bulkPaceMs: 5, bulkGateWaitMs: 20, bulkGateHoldMs: 40 }));
+      const r0 = hush(() => ar.resumeBatch({})); let st = null;
+      await waitFor(() => { st = ar.batchStatus(r0.batchId); return !!(st && st.done); }, 10000, 'the bulk resume to end'); }
+    // (b) the spend budget's refusal, (c) the fire's rejected-again line, (d) the timed refusal (that account quarantined: same-identity)
+    { const d = dirOf('j4b'), W = mkW({ graceMs: 30000 }); let refuse = true;
+      const sessions = new Map([['e2', sess()]]);
+      const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined), sendToSession: () => true, notify: () => { }, broadcast: () => { }, storeWriter: W, log,
+        fireIdentity: () => ({ key: EKEY, name: LOCAL + AT + DOM }),
+        authorizeSpend: (id, s2, ident, o) => (refuse ? { ok: false, why: 'hour-cap' } : (o && o.hold ? { ok: true, hold: 'h1' } : { ok: true })), releaseSpend: () => { }, noteSpend: () => { } }));
+      const resets = Date.now() + 60000;
+      hush(() => ar.armIfEnabled('e2', sessions.get('e2'), resets, '5h limit'));
+      W.flushSync([fileOf(d)]); await setupLanded(W, fileOf(d));
+      hush(() => ar.tick(resets + AR.GRACE_MS + 1)); if (typeof ar.whenSettled === 'function') await ar.whenSettled();   // (b) refused by the spend budget
+      refuse = false;
+      hush(() => ar.tick(resets + AR.GRACE_MS + 2)); if (typeof ar.whenSettled === 'function') await ar.whenSettled();   // delivered on that account
+      hush(() => ar.noteFireOutcome('e2', false, 'limit rejection'));   // (c) the continue answered by another limit: rejected again
+      hush(() => ar.armIfEnabled('e2', sessions.get('e2'), Date.now() + 60000, '5h limit'));
+      hush(() => ar.tick(Date.now() + 60000 + AR.GRACE_MS + 1)); if (typeof ar.whenSettled === 'function') await ar.whenSettled();   // (d) a timed fire onto the quarantined account: refused
+    }
+    return { logs, leaked: leaks(logs), said: { bulk: logs.some((l) => /left stopped — their account is refused \(email:/.test(l)), budget: logs.some((l) => /continue onto email:\S* \(spend budget/.test(l)), rejected: logs.some((l) => /the continue onto email:\S* was rejected again/.test(l)), timed: logs.some((l) => /refused a timed continue onto email:\S* \(/.test(l)) }, read: plantRead('J4') };
+  };
+  const j4 = await emailRun(AR);
+  ok(j4.leaked.length === 0 && j4.said.bulk && j4.said.budget && j4.said.rejected && j4.said.timed, 'J4 an account outside the pool (its own usage id of the email kind) down the bulk\'s refused line, the spend budget\'s refusal, the fire\'s rejected-again line and the timed refusal: each says the account by its KIND, no at-sign and no part of the address in any journal line', { leaked: j4.leaked, said: j4.said });
+  ok(JSON.stringify([...new Set(['sub-a', 'acct:sub-b'].map((v) => AR_POOL.journalWordOf(v)))]) === JSON.stringify(['sub-a', 'acct:sub-b']), 'J4 …and a pool member\'s row id prints as itself', ['sub-a', 'acct:sub-b'].map((v) => AR_POOL.journalWordOf(v)));
+  if (STALLS) {
+    const J4SRC = anchored(ARSRC, "const { said, i18nOfSaid, journalWordOf } = require('../account-pool-auto.js');", "const { said, i18nOfSaid } = require('../account-pool-auto.js'); const journalWordOf = (v) => {" + MARK('J4') + " return String(v == null ? '' : v); };", 'today: the raw id');
+    const j4x = await emailRun(MUT.load('src/server/auto-resume.js', J4SRC, 'raw-id'));
+    redIf(j4x.read > 0, `the copy's raw word read ${j4x.read} time(s)`, j4x.leaked.length > 0, 'RED CONTROL (today\'s raw id): the address reaches the journal — red', { leaked: j4x.leaked.length });
+    const JSRC = anchored(ARSRC, "            ? `[auto-resume] ${id}: ${whyJournal || why}${moved ? ' (landed on another account)' : ''} — continued immediately`", "            ?" + " (globalThis.__arPlantRead && globalThis.__arPlantRead('J'), `[auto-resume] ${id}: ${why}${moved ? ' (landed on another account)' : ''} — continued immediately`)", 'the words whatever is handed');
+    const jx = await codeRun(MUT.load('src/server/auto-resume.js', JSRC, 'words-always'), 'the pool switched onto acct-p1');
+    redIf(jx.read > 0, `the copy's continued line read ${jx.read} time(s)`, !!jx.line && /Personal/.test(jx.line), 'RED CONTROL (the line that prints the handed words whatever twin is handed): the account\'s name reaches the journal — red', jx);
+  }
+}
+
 report();

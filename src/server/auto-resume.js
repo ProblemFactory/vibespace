@@ -448,7 +448,7 @@ function armNoticeFor(armReason, resetsAtMs, nowMs, cause) {
 // a card an older release made draws as stored, and the suites that read it read it so). Beside it rides its SAID tree (account-pool-auto
 // said): the English template and its params — the page words the card in its own language (src/lib/chat-renderers.js), the zh row of
 // each template IS the Chinese above (test-auto-resume holds the two equal, variant by variant).
-const { said, i18nOfSaid } = require('../account-pool-auto.js');
+const { said, i18nOfSaid, journalWordOf } = require('../account-pool-auto.js');   // B-ae8c (主开发 r12002, r11972 W1): an account in a journal line prints through the ONE journal word
 const ARM_CARD_KEYS = Object.freeze({
   switched: 'The pool switched to {name} — this task continues by itself in about {secs} s (cancel from the status bar).',
   checking: 'Claude Code {cli} is new on this machine and VibeSpace is checking it (about {typ} min, at most {bound} min); when the check passes, the {n} accounts it holds rejoin the pool and this conversation continues by itself once one can take it (cancel from the status bar).',
@@ -1087,14 +1087,14 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       }
       rec.planned = chosen.length;
       rec.planSkipped += preSkip.length;   // skipped before the run, like the plan's: the not-reached count subtracts them ONCE (the cure's should)
-      log(`[auto-resume] bulk resume ${batchId}: ${preSkip.length} left stopped — their account is refused (${[...new Set(preSkip.map((x) => (x.identity && (x.identity.name || x.identity.key)) || '?'))].join(', ')})`);
+      log(`[auto-resume] bulk resume ${batchId}: ${preSkip.length} left stopped — their account is refused (${[...new Set(preSkip.map((x) => journalWordOf(x.identity && x.identity.key)))].join(', ')})`);
     }
     if (!v || v.ok === false || !Array.isArray(v.holds) || v.holds.length !== chosen.length) {
       if (v && v.ok !== false && Array.isArray(v.holds) && releaseSpend) for (const h of v.holds) { try { releaseSpend(h.sessionId, null, h.hold); } catch { } }
       rec.refused = { why: (v && v.why) || 'refused', detail: (v && v.detail) || null, identity: (v && v.identity) || null, retryAfter: (v && v.retryAfter) || 0, n: chosen.length, need: v && Number.isFinite(v.need) ? v.need : null, left: v && Number.isFinite(v.left) ? v.left : null, slots: v && Array.isArray(v.refusedSlots) ? v.refusedSlots.map((r) => ({ name: (r.identity && (r.identity.name || r.identity.key)) || null, why: r.why })) : null };
       rec.done = true;
       if (tryId) tryEnded('refused');
-      log(`[auto-resume] bulk resume of ${chosen.length} refused by the spend gate — ${rec.refused.why}: ${rec.refused.detail || ''} (none resumed)`);
+      log(`[auto-resume] bulk resume of ${chosen.length} refused by the spend gate — ${rec.refused.why} (none resumed)`);
       return batchStatus(batchId);
     }
     // THE RECORD OF A PRESS (the cure, 主开发 20:16Z): one row in the attended tally — when, how many, the batch id
@@ -1199,11 +1199,11 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         if (h && releaseSpend) { try { releaseSpend(e.id, null, h.hold); } catch (err) { log('[auto-resume] releasing a batch hold failed: ' + err.message); } }
         holdOf.delete(e.id); open.delete(e.id); h = null;
         let v2 = null;
-        try { v2 = authorizeSpendBatch ? authorizeSpendBatch([{ id: e.id, session, identity: bill }], paid.spendReason) : null; } catch (err) { v2 = null; log(`[auto-resume] ${e.id}: re-asking the spend gate on ${(bill && (bill.name || bill.key)) || '?'} threw: ${err.message}`); try { global.__vsEvent?.('spend-gate-error', 'bulk-resume:re-ask threw'); } catch { } }
+        try { v2 = authorizeSpendBatch ? authorizeSpendBatch([{ id: e.id, session, identity: bill }], paid.spendReason) : null; } catch (err) { v2 = null; log(`[auto-resume] ${e.id}: re-asking the spend gate on ${journalWordOf(bill && bill.key)} threw: ${err.message}`); try { global.__vsEvent?.('spend-gate-error', 'bulk-resume:re-ask threw'); } catch { } }
         if (!v2 || v2.ok === false || !Array.isArray(v2.holds) || v2.holds.length !== 1) {
           if (v2 && v2.ok !== false && Array.isArray(v2.holds) && releaseSpend) for (const hx of v2.holds) { try { releaseSpend(e.id, null, hx && hx.hold); } catch { } }   // a malformed answer's holds go back too
           const why = (v2 && v2.why) || 'refused';
-          log(`[auto-resume] ${e.id}: the spend gate refused this continue of the bulk resume ${batchId} on ${(bill && (bill.name || bill.key)) || '?'} — ${why} (skipped, nothing charged)`);
+          log(`[auto-resume] ${e.id}: the spend gate refused this continue of the bulk resume ${batchId} on ${journalWordOf(bill && bill.key)} — ${why} (skipped, nothing charged)`);
           // FORM TWO AFTER THE PRESS (the cure, 主开发 20:16Z): a refusal on an ACCOUNT names it (the one it moved to, if moved) with its door
           // r6490 (a), THE SEVENTH DOOR: the account removed while the batch runs — the re-ask is refused «no member»; its row says the place
           // sentence with its pool (as the plan's and the race road's rows), never a plain «the spend guard refused it now»
@@ -1212,7 +1212,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
           skip(moved ? 'moved-refused' : 'refused', null, why); continue;
         }
         h = v2.holds[0]; holdOf.set(e.id, h); open.set(e.id, h);
-        if (moved) log(`[auto-resume] ${e.id}: the gate moved it onto ${ident2.name || ident2.key} — re-authorized there for the bulk resume`);
+        if (moved) log(`[auto-resume] ${e.id}: the gate moved it onto ${journalWordOf(ident2.key)} — re-authorized there for the bulk resume`);
         // the words say what unblocked it (the release's continue, lane resume-words): the gate moved it onto another
         // account ⇒ «the pool now serves this conversation from X», else the wall on its account lifted; an overload, its twin
         const switchedTo = ident2 && ident && ident2.key !== ident.key ? (ident2.name || null) : null;
@@ -1262,7 +1262,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         save(); landFire();
         if (clearStopped) { try { clearStopped(e.id, session, 'bulk resume delivered'); } catch { } }
         rec.resumed.push({ id: e.id, name: e.name, kind: e.kind });
-        log(`[auto-resume] ${e.id}: continued by the bulk resume ${batchId} (${e.kind}${ident2 ? `, on ${ident2.name}` : ''})`);
+        log(`[auto-resume] ${e.id}: continued by the bulk resume ${batchId} (${e.kind}${ident2 ? `, on ${journalWordOf(ident2.key)}` : ''})`);
         emit(e.id);
         } finally { session._arFiring = false; }   // r11646 (ii): delivered, not delivered, gone, stopped, the exit — the mark comes down
       }
@@ -1346,8 +1346,8 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     armed.set(id, rec);
     save();
     if (hold.held() && !heldSaid.has('arm:' + id)) { heldSaid.add('arm:' + id); try { if (notify) notify(id, session, '自动继续暂时读不到它的记录，在读到之前不会自动继续这个任务；VibeSpace 每隔几分钟会重新读取，也不会覆盖它。'); } catch { } }   // r3004: said once where the person meets it
-    const via = cause && cause.soonest && cause.soonest.name ? `, via ${cause.soonest.name}/${cause.soonest.bucket && cause.soonest.bucket.label ? cause.soonest.bucket.label : '?'}` : '';
-    log(`[auto-resume] ${id}: ${watch ? 'watching' : 'armed'} for ${new Date(resets).toISOString()} (${reason}${lane ? `, lane ${lane}` : ''}${bucket ? `, bucket ${bucket}` : ''}${via})`);
+    const via = cause && cause.soonest && cause.soonest.id ? `, via ${journalWordOf(cause.soonest.id)}/${cause.soonest.bucket && cause.soonest.bucket.label ? cause.soonest.bucket.label : '?'}` : '';
+    log(`[auto-resume] ${id}: ${watch ? 'watching' : 'armed'} for ${new Date(resets).toISOString()} (${opts.whyJournal != null ? String(opts.whyJournal).slice(0, 300) : reason}${lane ? `, lane ${lane}` : ''}${bucket ? `, bucket ${bucket}` : ''}${via})`);   // B-ae8c (r11982): the caller's journal twin where handed (whyJournal), its reason otherwise
     // DELAYED announcement (2.368.34): a dead event often races the pool
     // switch that fixes it — the armed STATE is instant (chip), but the loud
     // in-chat line waits; a disarm inside the window means it never speaks.
@@ -1516,7 +1516,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     r.fails.push({ key, at: now });
     r.last = null;
     save();
-    log(`[auto-resume] ${id}: the continue onto ${key || 'this account'} was rejected again (${why || 'usage limit'}) — not re-firing there`);
+    log(`[auto-resume] ${id}: the continue onto ${journalWordOf(key)} was rejected again (${why || 'usage limit'}) — not re-firing there`);
     return true;
   }
   /** Identities that rejected THIS session's continue inside the quarantine
@@ -1548,7 +1548,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     if (!r.refuse || r.refuse.sig !== sig || now - (r.refuse.at || 0) > REFUSE_LOG_MS) {
       r.refuse = { sig, at: now };
       const until = chk.retryAt ? `, not before ${new Date(chk.retryAt).toISOString()}` : '';
-      log(`[auto-resume] ${id}: refused ${kind === 'now' ? 'an immediate' : 'a timed'} continue onto ${label || key || 'this account'} (${chk.reason}${until})`);
+      log(`[auto-resume] ${id}: refused ${kind === 'now' ? 'an immediate' : 'a timed'} continue onto ${journalWordOf(key)} (${chk.reason}${until})`);
       save();
     }
     breakerNotice(id, session, label || key, kind, chk);
@@ -1731,7 +1731,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // gives it back
     if (out && v && v.hold) out.hold = v.hold;
     if (!v || v.ok !== false) return true;
-    log(`[auto-resume] ${id}: refused ${kind === 'now' ? 'an immediate' : 'a timed'} continue onto ${(ident && ident.name) || 'this account'} (spend budget: ${v.why})`);
+    log(`[auto-resume] ${id}: refused ${kind === 'now' ? 'an immediate' : 'a timed'} continue onto ${journalWordOf(ident && ident.key)} (spend budget: ${v.why})`);
     return false;
   }
 
@@ -1809,7 +1809,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     }
     return true;
   }
-  function attemptFire(id, session, a, kind, why, cause = null, origin = null, { claim = false, pressed = null, on = null, out = null, tick = null, refused = null } = {}) {
+  function attemptFire(id, session, a, kind, why, cause = null, origin = null, { claim = false, pressed = null, on = null, out = null, tick = null, refused = null, whyJournal = null } = {}) {
     const now = Date.now();
     // B-9a24 U1: the press's test notes ONE press row (its ask, its charge, its end) — never the single road's counted stamp
     const pressId = pressed ? `rc-${pressed.reqId || 0}-${now.toString(36)}` : null;
@@ -1871,7 +1871,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       const moved = !!key && !!key2 && key2 !== key;
       const chk2 = canFire(id, key2, kind, now2);
       if (!chk2.ok) {
-        if (moved) log(`[auto-resume] ${id}: the gate moved this session onto ${label2 || key2} — re-checking before spending`);
+        if (moved) log(`[auto-resume] ${id}: the gate moved this session onto ${journalWordOf(key2)} — re-checking before spending`);
         logRefusal(id, session, key2, label2, chk2, kind);
         return declined();
       }
@@ -1965,7 +1965,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
           save(); landFire();
           _cancelArmNotify(id);
           log(kind === 'now'
-            ? `[auto-resume] ${id}: ${why}${moved ? ' (landed on another account)' : ''} — continued immediately`   // r4778/r4784: no journal line names an account
+            ? `[auto-resume] ${id}: ${whyJournal || why}${moved ? ' (landed on another account)' : ''} — continued immediately`   // r4778/r4784: no journal line names an account
             : `[auto-resume] ${id}: ${note.cls === 'switched' ? 'pool switched to another account' : 'usage limit reset'} — continued automatically`);
           announce(id, session, key2, kind, note, { carried: !!carried.note });
           emit(id);
@@ -2177,13 +2177,13 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  Since 2026-09-07 this runs the breaker AND the same pre-fire gate as the
    *  tick: the incident's 130 continues all came down this path, each one
    *  bypassing the gate that would have re-verdicted the target. */
-  function fireNow(id, why, { cause = null, via = null, wall = null, member = null } = {}) {
+  function fireNow(id, why, { cause = null, via = null, wall = null, member = null, whyJournal = null } = {}) {   // B-ae8c (主开发 r11982): `whyJournal` = the journal's twin of the why (each account by its id), beside its words — the journal prints it, the words only where none is handed
     try {
       const a = armed.get(id);
       if (!a || a.fired) return false;
       const session = activeSessions.get(id);
       if (!session || !enabledFor(session) || session._isStreaming) return false;
-      return attemptFire(id, session, a, 'now', why, cause, via ? { via, wall, member } : null);   // `member` (B-9a24 U2): the account an offered reading is a reading of
+      return attemptFire(id, session, a, 'now', why, cause, via ? { via, wall, member } : null, whyJournal ? { whyJournal: String(whyJournal).slice(0, 300) } : {});   // `member` (B-9a24 U2): the account an offered reading is a reading of
     } catch (e) { log('[auto-resume] fireNow failed: ' + e.message); return false; }
   }
 
@@ -2234,14 +2234,14 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   // exactly as fireNow says a refusal — its checks in its order, logRefusal, the notice once a window — by THAT ONE judgement: the road
   // is handed the verdict and never asks canFire again, so a clock read between the two (a backoff, a quarantine, the hour ending at
   // that instant) can never START a continue around the queue. fireNow stays as it was. → always false (nothing is ever started)
-  function sayRefusal(id, why, verdict, { cause = null } = {}) {
+  function sayRefusal(id, why, verdict, { cause = null, whyJournal = null } = {}) {   // B-ae8c (主开发 r11999): `whyJournal` on the refusal's options as on the fire's and the arm's
     try {
       if (!verdict || verdict.ok) return false;
       const a = armed.get(id);
       if (!a || a.fired) return false;
       const session = activeSessions.get(id);
       if (!session || !enabledFor(session) || session._isStreaming) return false;
-      attemptFire(id, session, a, 'now', why, cause, null, { refused: verdict });
+      attemptFire(id, session, a, 'now', why, cause, null, { refused: verdict, ...(whyJournal ? { whyJournal: String(whyJournal).slice(0, 300) } : {}) });
       return false;
     } catch (e) { log('[auto-resume] sayRefusal failed: ' + e.message); return false; }
   }
