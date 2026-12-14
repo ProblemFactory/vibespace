@@ -167,6 +167,9 @@ const diaryFrom = async (t0) => {
 };
 const TOLD = new Set(['leave', 'rearm', 'hop', 'cost']);
 const told = (rows) => rows.filter((r) => TOLD.has(r.k)).map(row).join(' ');
+/** 主开发 r11902 (7a): the FORWARD STEP's rows (mobile-back.js forward()) — go1:<ms> its step onto the sentinel landed, go1-push its
+ *  500 ms FALLBACK pushed a fresh entry instead; kept APART from `rows` (the legs read runs of those rows), so a red names it. */
+const fwdTold = (rows) => rows.filter((r) => r.k === 'go1').map((r) => (r.push ? 'go1-push' : `go1:${r.ms}ms`)).join(' ');
 const row = (r) => (r.k === 'rearm' ? `rearm:${r.why}` : r.k === 'leave' ? (r.why || (r.slow ? `slow:${r.slow}` : `${r.skip}/${r.load}`)) : r.k === 'hop' ? (r.slow ? `hop-slow:${r.slow}` : r.stay ? `hop-stay:${r.why}` : r.drop ? 'hop-drop' : `hop${r.n}`) : r.k === 'cost' ? `cost:${r.why || 'back'}` : r.k);
 
 // ── the bundles: the shipped one, and the client rebuilt with ROUND 3's and with ROUND 6's rules ──
@@ -252,7 +255,7 @@ const cancelBackRoad = async () => {
   const said = (await toasts()).includes(TOAST);
   const loads = appLoads - l0, restored = restores - r0;
   const rows = await diaryFrom(t0);
-  return { prevKept: keptSince(k0, prev) ? new URL(prev).pathname : null, armed, asked, stayed, loads, restored, onApp: onApp(n), same, said, rows: told(rows) };
+  return { prevKept: keptSince(k0, prev) ? new URL(prev).pathname : null, armed, asked, stayed, loads, restored, onApp: onApp(n), same, said, rows: told(rows), fwd: fwdTold(rows) };
 };
 /** ⑧ — G7's road, the older document's HTML held 6 s; a tap 1 s into the exit's pending go(). The tap: a pointerdown and
  *  its pointerup (round 7: a tap ends in one) the page dispatches to itself on a timer set just before the back
@@ -305,4 +308,4 @@ const pendingRoad = async (kind) => {
   return { armed, sent, answered, held: held.length - h0, outside: n.url.startsWith(AUX), onApp: onApp(n), same, st, booted, loads, restored, rows: told(rows), ptr: await ptrRead(), incidents: inc.map((x) => String(x.note || '').slice(0, 40)) };
 };
 
-export { ROUND3, ROUND6, buildRound, useBundle, realBundle, launch, quit, pageErrors, sleep, slowRoad, cancelBackRoad, tapRoad, pendingRoad, TOLD, told, row };
+export { ROUND3, ROUND6, buildRound, useBundle, realBundle, launch, quit, pageErrors, sleep, slowRoad, cancelBackRoad, tapRoad, pendingRoad, TOLD, told, row, fwdTold, wt, repo };
