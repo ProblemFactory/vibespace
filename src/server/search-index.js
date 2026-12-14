@@ -281,6 +281,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   }
   function moveRows(session, cur, sid) {
     const moves = cur.moves, flush = cur.flushes; cur.moves = [];
+    counts.moveCallMax = Math.max(counts.moveCallMax || 0, moves.length);   // E8 (a) (主开发 r12230): the largest one call has carried (2 × MOVES_MAX at most: resendOf)
     call('rekeyMessages', { sid, host: session.host || '', moves })
       .then((r) => { liveCur(session, cur).tries = 0; counts.rowsMoved = (counts.rowsMoved || 0) + ((r && r.moved) || 0) + ((r && r.dropped) || 0); },
         () => { counts.moveFailed = (counts.moveFailed || 0) + moves.length; owe(session, cur, moves, flush); });
@@ -301,7 +302,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     if (cur.tries > MOVE_TRIES) {
       // past the ceiling only THESE refused moves are let go — moves queued since, never tried, stay owed
       counts.movesLeft = (counts.movesLeft || 0) + moves.length; cur.tries = 0;
-      if (now() - movesSaidAt > 60000) { movesSaidAt = now(); log.warn?.(`[search-index] a re-key's row could not be moved ${MOVE_TRIES} times in a row — ${counts.movesLeft} row move(s) let go — the old row stays while the conversation is live (a hit may name a hash key no card holds until then); it goes at the next backfill read after the conversation ends, or at a new cursor's heal, wherever the record's row stands with the same words`); }
+      if (now() - movesSaidAt > 60000) { movesSaidAt = now(); log.warn?.(`[search-index] a re-key's row could not be moved ${MOVE_TRIES} times in a row — ${counts.movesLeft} row move(s) let go — the old row stays while the conversation is live (a hit may name a hash key no card holds until then); it goes at the next backfill read after the conversation ends, or at a new cursor's heal, wherever the record's row stands with the same words — conversation ${sidOf(session) || 'unknown'}, row ${moves[0].from}${moves.length > 1 ? ` and ${moves.length - 1} more` : ''}`); }   // E8 (a) (主开发 r12226 (1)): by their ids, never a title or a word of the message
       return;
     }
     (cur.redo || (cur.redo = [])).push(...moves);
@@ -313,12 +314,22 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     for (let k = 0; k < outCards.length; k++) if (out[k] && outCards[k] && outCards[k].id !== out[k].mid) moved.push({ from: out[k].mid, to: outCards[k].id });
     if (moved.length) owe(session, cur, moved, cur.flushes);
   }
-  /** a failed move's fallback: its rows dropped by their old ids, its cards (by their present ids) sent again by this flush */
+  /** a failed move's fallback — E8 (a) (主开发 r11935 / r12226): A ROW THAT CANNOT BE SENT AGAIN IS NEVER DROPPED. A card the conversation
+   *  holds: its row dropped by its old id, the card sent again by this flush under its present id. A card it no longer holds (not resident
+   *  — the window may let cards leave memory): its row stays, and its MOVE is owed again — the worker renames a row by its mid, a move needs
+   *  no card's words — asked at this very flush, under the ceiling (MOVE_TRIES); past it the row stays under its old id (owe's one line) */
   function resendOf(session, cur, sid) {
-    const redo = cur.redo.splice(0, MOVES_MAX), mm = session._normalizer, cards = [], flush = cur.flushes;
-    for (const x of redo) { const c = mm.messageIndex && mm.messageIndex.get(x.to); if (c) { cur.sent.delete(c.id); cards.push(c); } }
-    call('dropMessages', { sid, host: session.host || '', mids: redo.map((x) => x.from) })
-      .then((r) => { liveCur(session, cur).tries = 0; counts.rowsDropped = (counts.rowsDropped || 0) + ((r && r.dropped) || 0); }, () => owe(session, cur, redo, flush));
+    const redo = cur.redo.splice(0, MOVES_MAX), mm = session._normalizer, cards = [], sent = [], kept = [], flush = cur.flushes;
+    for (const x of redo) { const c = mm.messageIndex && mm.messageIndex.get(x.to); if (c) { cur.sent.delete(c.id); cards.push(c); sent.push(x); } else kept.push(x); }
+    // 主开发 r12230: HOW MANY MOVES ONE CALL CARRIES — the kept moves join the moves queued for this flush, which noteRekeys keeps at
+    // MOVES_MAX at most (its overflow goes to the fallback first), and this fallback takes MOVES_MAX at most: ONE call to the worker carries
+    // 2 × MOVES_MAX moves at most (512). A refused call of that size comes back through owe's one ceiling like any other: its rows are
+    // never dropped (no card to send again), past the ceiling they stand under their old ids, said in owe's one line
+    if (kept.length) (cur.moves || (cur.moves = [])).push(...kept);
+    if (sent.length) {
+      call('dropMessages', { sid, host: session.host || '', mids: sent.map((x) => x.from) })
+        .then((r) => { liveCur(session, cur).tries = 0; counts.rowsDropped = (counts.rowsDropped || 0) + ((r && r.dropped) || 0); }, () => owe(session, cur, sent, flush));
+    }
     return cards;
   }
   function noteArtifact({ sessionId = null, host = '', path: p } = {}) {

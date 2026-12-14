@@ -331,6 +331,72 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
   const forever = !REDS ? null : await ceiling(NOCEIL, '2', (x, T) => (T.s._searchIx.tries || 0) > 7);
   ok(capped.reached && capped.left === 1 && capped.said.length === 1 && capped.owed === 0 && (!REDS || (forever.reached && forever.left === 0 && forever.owed >= 1)),
     `a worker that refuses every move and drop: asked at most five flushes in a row, then left to the backfill and said once (${J(capped.said.map((l) => l.slice(0, 60)))}); RED (no ceiling): asked again and again (${REDS ? forever.tries : '(its red: the heavy twin test-global-search-reds)'} tries, still owed)`, { capped, forever });
+  // E8 (a) (主开发 r11935 / r12226): A ROW THAT CANNOT BE SENT AGAIN IS NEVER DROPPED. The window may let a card leave memory (inert today:
+  // nothing leaves it yet; the scene takes the card out of the normalizer's index after its re-key, as a card no longer held stands).
+  // (a) the worker refuses the move ONCE: the card cannot be sent again, so its row stays and the MOVE is owed — asked again, it moves:
+  // the hit names the record's id, and NO second row stands under the old id. (b) a worker that refuses every move (and takes drops):
+  // past the ceiling the row stays under its old id — the message still found — and ONE journal line names the conversation and the row
+  // BY THEIR IDS, never a word of the message. RED, both (today's fallback: the row dropped by its old id, the card not found to send
+  // again): the message is found by nothing
+  const ONCE = MUT.write('src/search-index-worker.js', editAnchor(W1, "function rekeyMessages({ sid, host = '', moves = [] } = {}) {\n", "let refusedOnce = false;\nfunction rekeyMessages({ sid, host = '', moves = [] } = {}) {\n  if (!refusedOnce) { refusedOnce = true; throw new Error('the move refused once (a suite\\'s worker)'); }\n", 'src/search-index-worker.js'), 'rk-once');
+  const absentScene = async ({ Mod = SI, workerFile, tag, fact }) => {
+    const said = [], d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-rk-${tag}-`));
+    const x = Mod.create({ dataDir: d, homeDir: home, log: { log() { }, error() { }, warn: (l) => said.push(String(l)) }, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 10, workerFile });
+    const sid = `0f5e1a00-0000-4000-8000-${tag.padStart(12, '0').slice(-12)}`;
+    const T = typedScene(sid);
+    try {
+      x.noteLive(T.s);
+      const before = await hitUntil(x, sid, (l) => l.length === 1, 3000);
+      CL.rekeyCard(T.s._normalizer, T.from, T.to, T.s);
+      T.s._normalizer.messageIndex.delete(T.to);   // the card no longer held (the window let it go): nothing to send again
+      x.noteRekeys(T.s, [{ from: T.from, to: T.to }]);
+      const reached = await until(() => fact(x, T), 6000);
+      await wait(60);   // the worker's last answer written
+      return { before, reached, after: await hitOf(x, sid), said: said.filter((l) => /could not be moved/.test(l)), left: x.stats().movesLeft || 0, moved: x.stats().rowsMoved || 0, sid, from: T.from };
+    } finally { await x.close({ final: true }); }
+  };
+  const OLDRESEND = !REDS ? null : MUT.load('src/server/search-index.js', editAnchor(O1, "    const redo = cur.redo.splice(0, MOVES_MAX), mm = session._normalizer, cards = [], sent = [], kept = [], flush = cur.flushes;\n    for (const x of redo) { const c = mm.messageIndex && mm.messageIndex.get(x.to); if (c) { cur.sent.delete(c.id); cards.push(c); sent.push(x); } else kept.push(x); }\n    // 主开发 r12230: HOW MANY MOVES ONE CALL CARRIES — the kept moves join the moves queued for this flush, which noteRekeys keeps at\n    // MOVES_MAX at most (its overflow goes to the fallback first), and this fallback takes MOVES_MAX at most: ONE call to the worker carries\n    // 2 × MOVES_MAX moves at most (512). A refused call of that size comes back through owe's one ceiling like any other: its rows are\n    // never dropped (no card to send again), past the ceiling they stand under their old ids, said in owe's one line\n    if (kept.length) (cur.moves || (cur.moves = [])).push(...kept);\n    if (sent.length) {\n      call('dropMessages', { sid, host: session.host || '', mids: sent.map((x) => x.from) })\n        .then((r) => { liveCur(session, cur).tries = 0; counts.rowsDropped = (counts.rowsDropped || 0) + ((r && r.dropped) || 0); }, () => owe(session, cur, sent, flush));\n    }\n", "    const redo = cur.redo.splice(0, MOVES_MAX), mm = session._normalizer, cards = [], flush = cur.flushes;\n    for (const x of redo) { const c = mm.messageIndex && mm.messageIndex.get(x.to); if (c) { cur.sent.delete(c.id); cards.push(c); } }\n    call('dropMessages', { sid, host: session.host || '', mids: redo.map((x) => x.from) })\n      .then((r) => { liveCur(session, cur).tries = 0; counts.rowsDropped = (counts.rowsDropped || 0) + ((r && r.dropped) || 0); }, () => owe(session, cur, redo, flush));\n", 'src/server/search-index.js'), 'rk-oldresend');
+  const a8 = await absentScene({ workerFile: ONCE, tag: '9a', fact: (x) => (x.stats().rowsMoved || 0) >= 1 });
+  const a8r = !REDS ? null : await absentScene({ Mod: OLDRESEND, workerFile: ONCE, tag: '9b', fact: (x) => (x.stats().rowsDropped || 0) >= 1 });
+  ok(hk(a8.before) && a8.reached && J(a8.after) === J([`u:${U}`]) && (!REDS || (a8r.reached && J(a8r.after) === '[]')),
+    `E8 (a): a card no longer held whose move was refused keeps its row; asked again the move lands — the hit names ${J(a8.after)}, ONE row, none left under the old id; RED (today's fallback): ${REDS ? `the row dropped, the message found by ${J(a8r.after)}` : '(its red: the heavy twin test-global-search-reds)'}`, { a8, a8r });
+  const b8 = await absentScene({ workerFile: REFUSE, tag: '9c', fact: (x) => (x.stats().movesLeft || 0) >= 1 });
+  const b8r = !REDS ? null : await absentScene({ Mod: OLDRESEND, workerFile: REFUSE, tag: '9d', fact: (x) => (x.stats().rowsDropped || 0) >= 1 });
+  const b8line = b8.said[0] || '';
+  ok(hk(b8.before) && b8.reached && hk(b8.after) && b8.said.length === 1 && b8line.includes(`conversation ${b8.sid}`) && b8line.includes(`row ${b8.from}`) && !b8line.includes(WORD) && (!REDS || (b8r.reached && J(b8r.after) === '[]')),
+    `E8 (a): past the ceiling the row of a card no longer held stays under its old id — still found (${J(b8.after)}) — and one journal line names the conversation and the row by their ids, never a word of the message; RED (today's fallback): ${REDS ? `found by ${J(b8r.after)}` : '(its red: the heavy twin test-global-search-reds)'}`, { b8, b8r, line: b8line.slice(-160) });
+  // 主开发 r12230: ONE CALL's SIZE, PINNED — 512 typed messages no longer held, re-keyed in one batch: the queued moves are kept at MOVES_MAX
+  // (256; the overflow to the fallback first) and the fallback takes 256 more, so ONE call to the worker carries 2 × MOVES_MAX = 512 moves
+  // (the hub's own count of its largest call); that call refused (the worker refuses every move) ends at the ceiling with EVERY row standing:
+  // a refused batch let go there (the fallback's 256), the rest still owed to the next flush (owe's own rule: moves not let go stay owed), none
+  // dropped, every message still found under its old id (three of them asked by their own words: the first, the middle, the last)
+  const BIGWORD = 'zebrafinchcall', N8 = 512;
+  const bigScene = async () => {
+    const said = [], d = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-rk-big-'));
+    const x = SI.create({ dataDir: d, homeDir: home, log: { log() { }, error() { }, warn: (l) => said.push(String(l)) }, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 10, workerFile: REFUSE });
+    const sid = '0f5e1a00-0000-4000-8000-0000000009e1';
+    const s = { backend: 'claude', backendSessionId: sid, host: '', _normEpoch: 1, _normalizer: createMessageManager('claude', 'w-big') };
+    for (let i = 0; i < N8; i++) {
+      s._normalizer.processLive({ type: 'user', message: { role: 'user', content: `${BIGWORD} number ${i}` }, msgId: `w-big${i}`, timestamp: new Date().toISOString(), _fromWebui: true });
+      s._normalizer.processLive({ type: 'frame_stamp', msg_id: `w-big${i}`, cli_uuid: `0f5e1a00-0000-4000-8000-${(0x900000 + i).toString(16).padStart(12, '0')}` });
+    }
+    const typed = s._normalizer.messages.filter((m) => m.role === 'user');
+    const count = async () => { const out = []; for (const i of [0, 255, N8 - 1]) { const r = ((await x.search({ q: `${BIGWORD} number ${i}` })).hits || []).filter((z) => z.sid === sid); out.push(r.map((z) => String(z.uuid).slice(0, 2)).join('')); } return out; };
+    try {
+      x.noteLive(s);
+      await until(() => !!s._searchIx && typed.every((m) => s._searchIx.sent.has(m.id)), 6000);
+      const before = await count();
+      const moves = typed.map((m) => { const from = m.id, to = `w-big:u:${m.uuid}`; CL.rekeyCard(s._normalizer, from, to, s); s._normalizer.messageIndex.delete(to); return { from, to }; });
+      x.noteRekeys(s, moves);
+      const reached = await until(() => (x.stats().movesLeft || 0) >= 256, 15000);
+      await wait(60);
+      const ix = s._searchIx, owed = ((ix && ix.redo) || []).length + ((ix && ix.moves) || []).length;
+      return { before, reached, after: await count(), callMax: x.stats().moveCallMax || 0, left: x.stats().movesLeft || 0, owed, dropped: x.stats().rowsDropped || 0, said: said.filter((l) => /could not be moved/.test(l)).length };
+    } finally { await x.close({ final: true }); }
+  };
+  const big = await bigScene();
+  ok(J(big.before) === J(['h:', 'h:', 'h:']) && big.reached && big.callMax === 2 * 256 && big.left + big.owed === N8 && big.left >= 256 && big.dropped === 0 && J(big.after) === J(['h:', 'h:', 'h:']) && big.said >= 1,
+    `one call carries ${big.callMax} moves at most (2 × MOVES_MAX); refused at that size, the ceiling lets ${big.left} go and ${big.owed} stay owed, ${big.dropped} rows dropped — the first, middle and last messages still found under their old ids (${J(big.after)})`, big);
   // 主开发 r11372 (2b) — THE CEILING's TWO POINTS (r11211 W3), on a worker that refuses every move and every drop: (a) a flush whose move
   // AND fallback are both refused counts ONCE — the first move refused (one try), a second move queued before the next flush, which
   // refuses the first's fallback and the second move: two tries, never three; (b) a move queued AFTER the let-go is still owed — at the

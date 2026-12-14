@@ -799,6 +799,8 @@ const I_RECV = {
   // B-ae8c (lane card-door-in-chat, 主开发 r11999 / r12012): one row gone dead (store-writer.js s — the store's word now reaches its [store-write]
   // lines through storeWordOf: its row's code name in src/timed-sync.js STORES, a store no longer kept by its whole path; never a record's text)
   'src/server/search-index.js|m': ['index worker', 'the search index worker\'s own state message (a reason NAME, a SQLite error text)'],
+  // E8 (a) (lane bl-chat-a, 主开发 r12226 (1)): the re-key ceiling's one journal line names the conversation and the row BY ID — `moves[0].from` is the row's mid (a record's uuid or the hash key of a key-less record), never a record's words
+  'src/server/search-index.js|moves[0]': ['row id', 'a search row\'s mid in owe\'s ceiling line (a record uuid or a hash key) — an id a person can see and copy, never a record\'s text'],
   // lane stream-p1b-screen: the screen source's journal line names its encoder — a fixed ladder label, never a record's words
   'src/agentd/stream-screen.js|plan.encoder': ['harness', 'the encoder ladder rung\'s fixed label (NVENC / AMF / Quick Sync / x264 — src/stream-plan.js ENCODER_LADDER)'],
   'src/agentd/stream-window-source.js|plan.encoder': ['harness', 'the encoder ladder rung\'s fixed label (NVENC / AMF / Quick Sync / x264 — src/stream-plan.js ENCODER_LADDER), the window source\'s start line (lane stream-p2w-build)'],
