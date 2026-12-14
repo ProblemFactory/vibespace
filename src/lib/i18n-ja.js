@@ -17137,6 +17137,17 @@ export default {
   "Remove this old key?": "この古いキーを削除しますか？", // lane lg-providers B-f276 family follow (r3106)
   "The damaged list still names this key's provider. A provider added again has a new key, so this old key is no longer used by any provider in the list. Remove it?": "壊れた一覧にはまだこのキーのプロバイダーが書かれています。もう一度追加したプロバイダーには新しいキーがあるので、一覧のどのプロバイダーもこの古いキーを使っていません。削除しますか？", // lane lg-providers B-f276 family follow (r3106)
   "Reading {what}… they appear here in a moment.": "{what}を読み込んでいます…まもなくここに表示されます。",
+  "Stored values, sealed in the vault — their number follows once every store is read. Showing one asks for the second password again; they stay visible for 5 minutes. Every reveal is recorded.": "保存された値は保管庫に封印されています。件数はすべての保存先を読み終えてから表示します。表示するには第二パスワードをもう一度入力します。5 分間表示され、表示はすべて記録されます。", // lane hub-loop-stalls (r11907)
+  "{what} could not be read — {why}. VibeSpace changed nothing; it is read again by itself.": "{what}を読み込めませんでした — {why}。VibeSpace は何も変更していません。自動的にもう一度読み込みます。",
+  "No stored value matches “{q}” in «{purpose}» among the values read so far — not searched: {what}": "「{purpose}」の読み込み済みの値に「{q}」に一致するものはありません——未検索：{what}",
+  "VibeSpace has no permission to read it": "VibeSpace に読み取り権限がありません",
+  "the disk answered with an error": "ディスクがエラーを返しました",
+  "too many files were open at once": "同時に開いているファイルが多すぎます",
+  "a file stands where its folder should be": "フォルダーがあるべき場所にファイルがあります",
+  "its network folder went away": "ネットワークフォルダーが切断されました",
+  "its key could not be opened": "その鍵を開けませんでした",
+  "No stored value matches these filters among the values read so far — not searched: {what}": "読み込み済みの値にこの絞り込みに一致するものはありません — 未検索：{what}",
+  "No stored value matches “{q}” among the values read so far — not searched: {what}": "読み込み済みの値に「{q}」に一致するものはありません — 未検索：{what}",
   "Some stored values cannot be listed right now: {what}. Nothing is lost — their file could not be read, and VibeSpace reads it again by itself.": "保存された値の一部をいま一覧にできません：{what}。失われてはいません — ファイルを読み込めず、VibeSpace が自動で再読み込みします。",
   "Being removed: its removal is not saved yet. It finishes by itself, and the row goes once it is saved.": "削除中です：この削除はまだ保存されていません。自動的に完了し、保存されるとこの行は消えます。",
   "This job is in the jobs list now, not the archive: remove it there.": "このジョブは今アーカイブではなくジョブ一覧にあります：そちらで削除してください。",

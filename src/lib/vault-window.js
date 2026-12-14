@@ -588,14 +588,15 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
     const locked = !d || d.state === 'locked';
     drawRail(locked ? null : d, { locked: !!d && d.state === 'locked' });
     if (locked) return;
-    const v = viewOf(d.rows || [], { q: st.q, prov: [...st.prov], revealOnly: st.revealOnly, purpose: st.purpose, sort: st.sort, wordsOf, reading: (d.stores || []).filter((s) => s && s.reading).map((s) => s.store) });   // r11719 M1
+    const v = viewOf(d.rows || [], { q: st.q, prov: [...st.prov], revealOnly: st.revealOnly, purpose: st.purpose, sort: st.sort, wordsOf, reading: (d.stores || []).filter((s) => s && s.reading).map((s) => s.store), failed: (d.stores || []).filter((s) => s && s.error).map((s) => ({ store: s.store, code: s.error })) });   // r11719 M1, r11907 E1
     const want = [];
     const filtered = !!(st.q || st.prov.size || st.revealOnly);
+    const errorSaid = new Set();   // r11910 W2: the stores whose error a group's line said on this view
     for (const g of v.groups) {
       const heldAuto = g.id === 'automation' && !!(st.auto && st.auto.held);   // r3074 (2): the keys could not be read — said, never «nothing stored»
       if (!g.rows.length && !heldAuto && (st.purpose === 'all' || filtered)) continue;
       const h = headFor(g.id);
-      h.n.textContent = g.reading ? '…' : String(g.rows.length);   // r11719 M1: a group whose store is being read counts no number
+      h.n.textContent = g.error ? '!' : g.reading ? '…' : String(g.rows.length);   // r11719 M1: a group whose store is being read counts no number; r11907 E1: one in error draws its error
       // design q-046: 铸造… on the «Automation keys» head — the vault unlocked only (a key's value is sealed at once)
       if (g.id === 'automation' && d.state === 'unlocked' && !h.mint) { h.mint = btnEl(t('Mint…'), 'vw-ak-mint'); h.mint.onclick = () => showMintDialog({ refresh, data: st.auto }); h.el.append(h.mint); }
       if (h.mint) h.mint.hidden = d.state !== 'unlocked';
@@ -612,6 +613,9 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
         const more = /grants\.json$/.test(f) ? t('The key grants are read once, when VibeSpace starts: mend that list by hand, then restart VibeSpace — the restart is what reads them again.') : /did not parse/.test(why) ? t('The saved list is damaged; it needs mending by hand, then a restart.') : '';
         want.push(emptyEl([familyHeldWords('automation_unread'), more].filter(Boolean).join(' '), `held-${g.id}`));
       }
+      // r11907 E1 + r11910 W2: a store in error is drawn as its error, never «nothing stored» — in a purpose view (no filter) the picked
+      // group's line says it, empty or not (a purpose two stores feed draws one's rows and the other's error); elsewhere the top line
+      if (g.error && st.purpose !== 'all' && !filtered) { want.push(emptyEl(storeErrorWords(g.error.store, g.error.code), `error-${g.id}`)); errorSaid.add(g.error.store); if (!g.rows.length) continue; }
       if (!g.rows.length) { if (!heldAuto && !g.reading) want.push(emptyEl(t('Nothing stored here'), `empty-${g.id}`)); continue; }   // r11719 M1: never «nothing stored» while it is read
       for (const r of g.rows) { const x = rowEls.get(r.id); if (x) want.push(x.el); }
     }
@@ -622,23 +626,33 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
     // 主开发 r11547 V8 (family six): a store whose FIRST read still runs (the app logins, read one store a turn) is said at the top —
     // never an empty list as if read
     const readingNames = (d.stores || []).filter((s) => s && s.reading).map((s) => s.label).filter(Boolean);
-    if (readingNames.length) want.unshift(emptyEl(t('Reading {what}… they appear here in a moment.', { what: readingNames.join(', ') }), 'reading-stores'));
+    if (readingNames.length) want.unshift(emptyEl(t('Reading {what}… they appear here in a moment.', { what: readingNames.map((x) => t(x)).join(', ') }), 'reading-stores'));   // r11910 W4: the stores' names in the person's language
+    // r11907 E1: where empty groups are not drawn (the «all» view, a filter) a store in error is said at the top, each by its words
+    const failedStores = (d.stores || []).filter((s) => s && s.error);
+    // r11910 W2: WHEREVER A COUNT IS DRAWN AS THE ERROR MARK, THE SENTENCE THAT SAYS WHY IS ON THAT VIEW, ONCE — the rail marks a store in
+    // error in every view: what the picked group's line did not say stands at the top
+    const notSaid = failedStores.filter((s) => !errorSaid.has(s.store));
+    if (notSaid.length) want.unshift(emptyEl(notSaid.map((s) => storeErrorWords(s.store, s.error)).join(' '), 'error-stores'));
+    const unread = [...readingNames, ...failedStores.map((s) => s.label).filter(Boolean)];   // r11907: stores no filter has searched
     // U1c (主开发 r4774 B): the sealed files the record does not name — ONE line with its door on the line, at the top
     if (d.kept && d.kept.count > 0) want.unshift(keptEl(d.kept));
-    if (!v.rows.length && filtered) want.push(st.q ? noMatchEl(v) : emptyEl(t('No stored value matches these filters'), 'empty-match'));
-    else if (!v.rows.length && st.purpose === 'all' && !readingNames.length) want.push(emptyEl(t('Nothing stored here'), 'empty-all'));
+    // r11907: a filter over stores still read or in error never answers as if they were empty — it names what it could not search
+    if (!v.rows.length && filtered) want.push(st.q ? noMatchEl(v, unread) : emptyEl(unread.length ? t('No stored value matches these filters among the values read so far — not searched: {what}', { what: unread.map((x) => t(x)).join(', ') }) : t('No stored value matches these filters'), 'empty-match'));
+    else if (!v.rows.length && st.purpose === 'all' && !readingNames.length && !failedStores.length) want.push(emptyEl(t('Nothing stored here'), 'empty-all'));
     reconcile(list, want);
-    railCounts(v.counts);
+    railCounts(v.counts, v.errors);
     if (st.focus) { const f = st.focus; st.focus = null; focusRow(f); }
   }
   // lane vault-use-grants: «no match» NAMES what was searched — the fields, and the purpose when one is picked (a value
   // under another purpose is one press away: 「Search all」) — the owner's search word answered nothing while the rail stood elsewhere
   let noMatch = null;
-  function noMatchEl(v) {
+  function noMatchEl(v, unread = []) {
     if (!noMatch) { noMatch = { el: vwEl('div', 'vw-empty vw-nomatch'), txt: vwEl('span', 'vw-nomatch-text'), all: btnEl(t('Search all'), 'vw-nomatch-all') }; noMatch.el.dataset.key = 'empty-match'; noMatch.all.onclick = () => { st.purpose = 'all'; place(); }; noMatch.el.append(noMatch.txt, noMatch.all); }
     const fields = SEARCHED_FIELDS.map((f) => t(f)).join(', ');
     const elsewhere = st.purpose !== 'all' ? (v.counts && v.counts.all) || 0 : 0;
-    const text = st.purpose === 'all' ? t('No stored value matches “{q}” — searched: {fields}', { q: st.q, fields })
+    const text = unread.length ? (st.purpose === 'all' ? t('No stored value matches “{q}” among the values read so far — not searched: {what}', { q: st.q, what: unread.map((x) => t(x)).join(', ') })   // r11907: never as if those stores were empty
+        : t('No stored value matches “{q}” in «{purpose}» among the values read so far — not searched: {what}', { q: st.q, purpose: purposeWord(st.purpose), what: unread.map((x) => t(x)).join(', ') }))   // r11910 W3: the purpose searched stays named
+      : st.purpose === 'all' ? t('No stored value matches “{q}” — searched: {fields}', { q: st.q, fields })
       : t('No stored value matches “{q}” in «{purpose}» — searched: {fields}', { q: st.q, purpose: purposeWord(st.purpose), fields }) + (elsewhere ? ' · ' + t('{n} match under other purposes', { n: elsewhere }) : '');
     if (noMatch.txt.textContent !== text) noMatch.txt.textContent = text;
     noMatch.all.hidden = st.purpose === 'all';
@@ -696,7 +710,14 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
       if (locked) it.n.textContent = '—'; else if (!d) it.n.textContent = '';
     }
   }
-  function railCounts(counts) { for (const [id, it] of railEls) it.n.textContent = counts[id] === null ? '…' : String(counts[id] || 0); }   // r11719 M1: a count of a store being read is no number
+  function railCounts(counts, errors = {}) { for (const [id, it] of railEls) it.n.textContent = errors && errors[id] ? '!' : counts[id] === null ? '…' : String(counts[id] || 0); }   // r11719 M1: a count of a store being read is no number; r11907 E1: a store in error draws its error
+  // r11907 E1: A STORE IN ERROR IS DRAWN AS ITS ERROR — one sentence, the store named, its cause in plain words by its code (the code beside)
+  function storeErrorWords(store, code) {   // a declaration (hoisted): place() may draw before this line has run
+    const CAUSE_WORDS = { EACCES: () => t('VibeSpace has no permission to read it'), EPERM: () => t('VibeSpace has no permission to read it'), EIO: () => t('the disk answered with an error'), EMFILE: () => t('too many files were open at once'), ENFILE: () => t('too many files were open at once'), ENOTDIR: () => t('a file stands where its folder should be'), ESTALE: () => t('its network folder went away'), 'key-malformed': () => t('its key could not be opened') };
+    const s = (st.data && (st.data.stores || []).find((x) => x && x.store === store)) || {}, c = String(code || 'error');
+    const why = (Object.prototype.hasOwnProperty.call(CAUSE_WORDS, c) ? CAUSE_WORDS[c]() : t('it could not be read')) + ` (${c})`;
+    return t('{what} could not be read — {why}. VibeSpace changed nothing; it is read again by itself.', { what: t(s.label || store), why });   // r11910 W1: what the hub did, never «nothing is lost» (it cannot know)
+  }
   /** Bring a row (an id, or an entry's rows) into view, flashed — a 「需要你」 item's 打开 / For you's door. */
   function focusRow(ref) {
     const s = String(ref || '');
@@ -826,6 +847,8 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
     showAllB.hidden = state !== 'unlocked';
     { const tn = state === 'unlocked' && st.totp ? totpNote(st.totp) : null; totpNoteEl.textContent = tn || ''; totpNoteEl.hidden = !tn; }   // r3275 (4): once, in the window's head (no two-step entry ⇒ no grant to lose: nothing to say)
     if (state === 'not_set_up') noteText.textContent = t('Set a second password first — stored values are shown only behind it');
+    // r11907 M1b: WHILE ANY STORE IS BEING READ (or in error) THE HEAD'S SENTENCE CARRIES NO NUMBER — its count would leave that store out
+    else if (d && !locked && (d.stores || []).some((s) => s && (s.reading || s.error))) noteText.textContent = t('Stored values, sealed in the vault — their number follows once every store is read. Showing one asks for the second password again; they stay visible for 5 minutes. Every reveal is recorded.');
     else if (d && !locked) noteText.textContent = t('{n} stored values, sealed in the vault. Showing one asks for the second password again; they stay visible for 5 minutes. Every reveal is recorded.', { n: (d.rows || []).length });
     if (locked) {
       // design q-047 §3.5: the list says it is locked + 解锁… — no 添加… (locked = read-only), nothing greyed

@@ -397,7 +397,7 @@ function stateChipsOf(row, now = 0) {
  *  counts: { all, <purpose>: n } (the rail's — after every filter but the purpose) }. */
 /** r11719 M1: the purposes a store's rows fall in (its kind families' categories). */
 function purposesOfStore(store) { return [...new Set(VK.FAMILIES.filter((f) => Array.isArray(f.stores) && f.stores.includes(store)).map((f) => f.category))]; }
-function viewOf(rows, { q = '', prov = [], revealOnly = false, purpose = 'all', sort = 'used', wordsOf = null, reading = [] } = {}) {
+function viewOf(rows, { q = '', prov = [], revealOnly = false, purpose = 'all', sort = 'used', wordsOf = null, reading = [], failed = [] } = {}) {
   const pick = new Set((prov || []).filter((x) => PROVENANCE_FILTERS.some((f) => f.id === x)));
   let shown = searchRows(rows || [], q, { wordsOf });
   if (pick.size) shown = shown.filter((r) => pick.has(provenanceFilterOf(r)));
@@ -405,10 +405,15 @@ function viewOf(rows, { q = '', prov = [], revealOnly = false, purpose = 'all', 
   const groups = groupByPurpose(shown);
   // r11719 M1: WHILE A STORE IS BEING READ no count of it is a number (its purposes' and All's: null) and its groups say «reading»
   const readingP = new Set((reading || []).flatMap((s) => purposesOfStore(s)));
-  const counts = { all: readingP.size ? null : shown.length };
-  for (const g of groups) counts[g.id] = readingP.has(g.id) ? null : g.rows.length;
-  const inView = groups.filter((g) => purpose === 'all' || g.id === purpose).map((g) => ({ ...g, rows: sortRows(g.rows, sort, { byStore: false }), ...(readingP.has(g.id) ? { reading: true } : {}) }));
-  return { groups: inView, counts, rows: inView.flatMap((g) => g.rows) };
+  // r11907 E1: A STORE IN ERROR IS DRAWN AS ITS ERROR — its purposes' counts and All's are no number, their groups carry the error
+  // ({ store, code }: the first store in error of that purpose); `errors` names them for the rail ('all' when any)
+  const failedP = new Map();
+  for (const f of failed || []) { if (!f || !f.store) continue; for (const p of purposesOfStore(f.store)) if (!failedP.has(p)) failedP.set(p, { store: String(f.store), code: String(f.code || 'error') }); }
+  const counts = { all: readingP.size || failedP.size ? null : shown.length };
+  for (const g of groups) counts[g.id] = readingP.has(g.id) || failedP.has(g.id) ? null : g.rows.length;
+  const errors = Object.fromEntries(failedP); if (failedP.size) errors.all = [...failedP.values()][0];
+  const inView = groups.filter((g) => purpose === 'all' || g.id === purpose).map((g) => ({ ...g, rows: sortRows(g.rows, sort, { byStore: false }), ...(readingP.has(g.id) ? { reading: true } : {}), ...(failedP.has(g.id) ? { error: failedP.get(g.id) } : {}) }));
+  return { groups: inView, counts, errors, rows: inView.flatMap((g) => g.rows) };
 }
 
 // ── 「需要你」 (design q-047 §3.4): the For-you list's OWN items filed by the vault (origin 'vault') — the same data, the

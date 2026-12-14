@@ -17138,6 +17138,17 @@ export default {
   "Remove this old key?": "删除这个旧密钥？", // lane lg-providers B-f276 family follow (r3106)
   "The damaged list still names this key's provider. A provider added again has a new key, so this old key is no longer used by any provider in the list. Remove it?": "损坏的列表里仍写着这个密钥的提供方。重新添加的提供方有新的密钥，所以列表里已经没有提供方在用这个旧密钥。要删除它吗？", // lane lg-providers B-f276 family follow (r3106)
   "Reading {what}… they appear here in a moment.": "正在读取{what}…稍后会显示在这里。",
+  "Stored values, sealed in the vault — their number follows once every store is read. Showing one asks for the second password again; they stay visible for 5 minutes. Every reveal is recorded.": "保存的值封存在保险库里——所有存储读完后再显示数量。显示一个值要再输一次第二密码，5 分钟内有效；每次显示都记录。", // lane hub-loop-stalls (r11907)
+  "{what} could not be read — {why}. VibeSpace changed nothing; it is read again by itself.": "无法读取{what}——{why}。VibeSpace 没有改动任何内容；稍后会自动重新读取。",
+  "No stored value matches “{q}” in «{purpose}» among the values read so far — not searched: {what}": "「{purpose}」中已读取的值里没有与「{q}」匹配的——尚未搜索：{what}",
+  "VibeSpace has no permission to read it": "VibeSpace 没有读取它的权限",
+  "the disk answered with an error": "磁盘返回了错误",
+  "too many files were open at once": "同时打开的文件太多",
+  "a file stands where its folder should be": "本应是文件夹的位置是一个文件",
+  "its network folder went away": "它所在的网络文件夹已断开",
+  "its key could not be opened": "它的密钥无法打开",
+  "No stored value matches these filters among the values read so far — not searched: {what}": "在已读取的值中没有符合这些筛选条件的——尚未搜索：{what}",
+  "No stored value matches “{q}” among the values read so far — not searched: {what}": "在已读取的值中没有与“{q}”匹配的——尚未搜索：{what}",
   "Some stored values cannot be listed right now: {what}. Nothing is lost — their file could not be read, and VibeSpace reads it again by itself.": "有些已保存的值暂时无法列出：{what}。没有丢失 — 它们的文件读不到，VibeSpace 会自己再读一次。",
   "Being removed: its removal is not saved yet. It finishes by itself, and the row goes once it is saved.": "正在移除：这次移除还没有保存。它会自行完成，保存后这一行就会消失。",
   "This job is in the jobs list now, not the archive: remove it there.": "这个任务现在在任务列表里，不在归档里：请在那里移除它。",
