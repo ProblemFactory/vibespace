@@ -77,6 +77,8 @@ const STORES = [
     cut: [["    if (!this._hold.writable('a plugin change')) { if (loud) throw this._hold.refusal('this one-time move'); return; }", ''], ["    this._hold.refuse('remembering the first-use answer');", '']], exp: 'PluginManager' },
 ];
 const tryCode = (fn) => { try { fn(); return null; } catch (e) { return e; } };
+/** B-574d S-mounts (lane nl-mounts): a store on the store writer (mounts.json) answers its save on the landing — a leg that reads the FILE right after a save lands what it owes first (a store not on the writer: nothing owed, nothing done) */
+const landOwed = (file) => { try { require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync([file]); } catch { } };
 const stopOf = (s) => { try { s && s._hold && s._hold.stop(); } catch { } };
 const until = async (fn, ms = 3000) => { const t0 = Date.now(); while (!fn() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 10)); return !!fn(); };
 // r4213 (the early hosted run of 2.369.419: a red then green): A TORN START IS READ ONLY ONCE ITS HOLD HAS LIFTED — waited on the lift
@@ -113,7 +115,7 @@ try {
     } finally { un(); }
     const back = await s._hold.again();
     ok(back === true && S.has(s), `${S.name}: the read again LIFTS — the rows are back`, { back, held: s._hold.held() });
-    const e2 = tryCode(() => S.save(s, d));
+    const e2 = tryCode(() => S.save(s, d)); landOwed(f);
     const after = onDisk(f);
     ok(!e2 && after.includes(S.key) && S.count(s) >= 2, `${S.name}: after the lift the ordinary save KEEPS the rows already there`, { error: e2 && e2.message, count: S.count(s) });
     stopOf(s); stopOf(s2);
@@ -122,7 +124,7 @@ try {
     fs.writeFileSync(f3, bytes3);
     const X = mutant(S.rel, S.cut);
     un = refuse(f3); let c = null; try { c = S.make(d3, X); } finally { un(); }
-    tryCode(() => S.save(c, d3)); stopOf(c);
+    tryCode(() => S.save(c, d3)); stopOf(c); landOwed(f3);
     const lost = !onDisk(f3).includes(S.key);
     ok(lost, `${S.name}: RED CONTROL — its guards cut, the same leg writes over the file (NOT KEPT, the release's shape): the leg above can fail`);
   }
@@ -144,7 +146,7 @@ try {
     fs.writeFileSync(f, torn);   // the SAME torn bytes met again at the next start (a store whose lift saved has replaced them)
     const s2 = S.make(d); await lifted(s2);
     ok(asides().length === 1, `${S.name}: a second start over the SAME torn bytes makes no second copy (kept aside ONCE per content)`, asides());
-    const e = tryCode(() => S.save(s2, d)); stopOf(s2);
+    const e = tryCode(() => S.save(s2, d)); stopOf(s2); landOwed(f);
     let parsed = null; try { parsed = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { }
     ok(!e && !!parsed && asides().length === 1, `${S.name}: its next save writes a whole file; the copy of the torn bytes stays`, e && e.message);
   }
@@ -969,6 +971,7 @@ try {
         const mkM = () => { const M = new MMX({ dataDir: d, hosts: { get: () => null, findByDeviceId: () => null, held: () => false }, mountTokens: { list: () => [], revoke() { } }, broadcast() { }, log() { } }); clearInterval(M._sweep); return M; };
         const M1 = mkM();
         if (!(await liftedOrSaid(M1, `the legacy ingest's torn start, ${tag}`))) { M1._hold.stop(); return { liftMissed: tag }; }   // the torn start: held while its copy is made, then the lift (r4213: waited on the lift)
+        try { require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync([f]); } catch { }   // B-574d S-mounts (lane nl-mounts): a lift mid-life rides the writer (no wait on the loop) — the suite's own read lands it first
         const afterLift = { legacyLeft: fs.existsSync(LEG), owed: !!(JSON.parse(fs.readFileSync(f, 'utf8')).legacyOwed) };
         if (dup) { M1._state.mounts.push({ id: 'mm-same08', dir: 'push', hostId: 'host-made08', folder: '/srv/same', mountpoint: '/mnt/old', tokenId: 'tok-same08', createdAt: 2 }); M1._save(); }   // a person's mount on that mount point meanwhile
         M1._hold.stop();
@@ -982,7 +985,7 @@ try {
       ok(lg.legacyLeft && lg.owed && lg.ingested && lg.migrated, 'r3982 (3): after a torn boot the one-time ingest of the legacy mount stores is OWED (marked in the list the lift saves) and runs at the NEXT start', lg);
       ok(!lgx.ingested && !lgx.migrated, 'RED CONTROL — no mark (in a copy): the torn lift saves, the next start reads data, and the legacy store is never ingested', lgx);
       const lgN = await legacyRun(MMv, 'legacy-owed-none', { noLegacy: true }), lgD = await legacyRun(MMv, 'legacy-owed-dup', { dup: true });
-      const PAID = "this._migrateLegacy(); this._save({ now: true, why: 'the owed ingest paid' }); }   // r4039 (f)",   /* B-574d (r4796): the paid mark lands at once (the start) — the anchor moved with its line */ SKIP = "      if (!meets.length) added.push(r);\n";   // r4985 (lane lg-remote-hardening): the skip is _ingestLegacy's now (a record that meets the list is added only when nothing holds its id or mount point)
+      const PAID = "this._migrateLegacy(); this._save({ now: true, boot: true, why: 'the owed ingest paid' }); }   // r4039 (f)",   /* B-574d (r4796): the paid mark lands at once (the start) — the anchor moved with its line */ SKIP = "      if (!meets.length) added.push(r);\n";   // r4985 (lane lg-remote-hardening): the skip is _ingestLegacy's now (a record that meets the list is added only when nothing holds its id or mount point)
       const lgNx = await legacyRun(mutant('src/machine-mounts.js', [[PAID, 'this._migrateLegacy(); }   // r4039 (f)']]).MachineMounts, 'legacy-owed-none-ctl', { noLegacy: true });
       const lgDx = await legacyRun(mutant('src/machine-mounts.js', [[SKIP, '      if (true) added.push(r);\n']]).MachineMounts, 'legacy-owed-dup-ctl', { dup: true });
       ok(lg.markGone && lgN.markGone && lgD.ids === 'mm-same08', 'r4039 (f): the owed mark is SAVED AWAY once it is paid — with no legacy store there too; the owed ingest SKIPS a record whose mount point the list already holds', { lg, lgN, lgD });

@@ -1152,7 +1152,7 @@ app.get('/api/mounts', async (req, res) => {
   });
 });
 app.post('/api/mounts', (req, res) => {
-  try { res.json({ success: true, id: mounts.add(req.body || {}) }); }
+  try { const id = mounts.add(req.body || {}); mounts.replySaved(res, () => ({ success: true, id })); }
   catch (e) { res.status(400).json(require('../mount-error-words.js').errorBody(e)); }
 });
 app.post('/api/mounts/import', (req, res) => {
@@ -1168,7 +1168,7 @@ app.post('/api/mounts/import', (req, res) => {
         url: dav.url, bearerToken: dav.token,
         customPath: req.body?.customPath || null,
       });
-      return res.json({ success: true, id });
+      return mounts.replySaved(res, () => ({ success: true, id }));
     }
     // vibespace-cephmount:v1 = a direct CephFS subtree share (path-scoped cephx
     // key minted cluster-side) → a normal kernel cephfs mount, no proxy.
@@ -1182,7 +1182,7 @@ app.post('/api/mounts/import', (req, res) => {
         cephPath: cm.path, cephUser: cm.user, cephSecret: cm.secret,
         customPath: req.body?.customPath || null,
       });
-      return res.json({ success: true, id });
+      return mounts.replySaved(res, () => ({ success: true, id }));
     }
     const p = MountManager.parseShareLink(link);
     const id = mounts.add({
@@ -1191,12 +1191,12 @@ app.post('/api/mounts/import', (req, res) => {
       mode: p.mode === 'rw' ? 'rw' : 'ro',
       customPath: req.body?.customPath || null,
     });
-    res.json({ success: true, id });
+    mounts.replySaved(res, () => ({ success: true, id }));
   } catch (e) { res.status(400).json(require('../mount-error-words.js').errorBody(e)); }
 });
 // Direct CephFS subtree share — mint a path-scoped key (ceph-mint service).
 app.post('/api/mounts/:id/ceph-share', async (req, res) => {
-  try { res.json(await mounts.mintCephShare(req.params.id, req.body || {})); }
+  try { const out = await mounts.mintCephShare(req.params.id, req.body || {}); mounts.replySaved(res, () => out); }
   catch (e) { res.status(400).json(require('../mount-error-words.js').errorBody(e)); }
 });
 
@@ -1332,11 +1332,11 @@ app.post('/api/mounts/:id/share', async (req, res) => {
   try {
     const { folder, mode, name, expiryDays } = req.body || {};
     const out = await mounts.mintShareFromMount(req.params.id, { folder, mode, name, expiryDays });
-    res.json({ success: true, ...out });
+    mounts.replySaved(res, () => ({ success: true, ...out }));
   } catch (e) { res.status(400).json(require('../mount-error-words.js').errorBody(e)); }
 });
 app.delete('/api/mounts/shares/:id', async (req, res) => {
-  try { await mounts.revokeShare(req.params.id); res.json({ success: true }); }
+  try { await mounts.revokeShare(req.params.id); mounts.replySaved(res, () => ({ success: true })); }
   catch (e) { res.status(400).json(require('../mount-error-words.js').errorBody(e)); }
 });
 app.post('/api/mounts/:id/mount', async (req, res) => {
@@ -1397,15 +1397,15 @@ app.patch('/api/mounts/:id', async (req, res) => {
 });
 // Credentials (2.108.0): mount points under a credential + manual convert
 app.post('/api/mounts/:id/children', (req, res) => {
-  try { const id = mounts.addChild(req.params.id, req.body || {}); res.json({ success: true, id, mounts: mounts.list() }); }
+  try { const id = mounts.addChild(req.params.id, req.body || {}); mounts.replySaved(res, () => ({ success: true, id, mounts: mounts.list() }), { list: true }); }
   catch (e) { res.status(400).json({ ...require('../mount-error-words.js').errorBody(e), mounts: mounts.list() }); }
 });
 app.post('/api/mounts/:id/convert', async (req, res) => {
-  try { await mounts.convert(req.params.id, req.body?.to === 'credential' ? 'credential' : 'mount'); res.json({ success: true, mounts: mounts.list() }); }
+  try { await mounts.convert(req.params.id, req.body?.to === 'credential' ? 'credential' : 'mount'); mounts.replySaved(res, () => ({ success: true, mounts: mounts.list() }), { list: true }); }
   catch (e) { res.status(400).json({ ...require('../mount-error-words.js').errorBody(e), mounts: mounts.list() }); }
 });
 app.delete('/api/mounts/:id', async (req, res) => {
-  try { await mounts.remove(req.params.id); res.json({ success: true }); }
+  try { await mounts.remove(req.params.id); mounts.replySaved(res, () => ({ success: true })); }
   catch (e) { res.status(400).json(require('../mount-error-words.js').errorBody(e)); }
 });
 const { readLayouts, writeLayouts, flushLayouts } = persistenceRouter;

@@ -2372,8 +2372,8 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     // (+ B-0248 (a): the desktops — a person's import is an act: its layouts flushed now and landed, never «imported» on the debounce)
     const layoutsLanding = { file: LAYOUTS_FILE, after: (cb) => flushLayouts({ press: true }, cb) };
     // (+ B-574d unit 1: the accounts section — accounts.json is written by the store writer; the import answers after its landing)
-    let accountsLanding = null, accountsUnlanded = null;   // r3977 (1): the accounts section's failed synchronous landing (undone in memory: nothing of it kept)
-    const movedOf = () => [['customThemes', themesHold], ['layouts', layoutsLanding], ['userState', userStateHold], ['bookmarks', bookmarksHold]].filter(([n]) => applied.includes(n)).map(([, h]) => h).concat(accountsLanding ? [accountsLanding] : []);
+    let accountsLanding = null, accountsUnlanded = null, mountsLanding = null;   // r3977 (1): the accounts section's failed synchronous landing (undone in memory: nothing of it kept)
+    const movedOf = () => [['customThemes', themesHold], ['layouts', layoutsLanding], ['userState', userStateHold], ['bookmarks', bookmarksHold]].filter(([n]) => applied.includes(n)).map(([, h]) => h).concat(accountsLanding ? [accountsLanding] : [], mountsLanding ? [mountsLanding] : []);
     const apply = (name, fn) => {
       if (!sections.includes(name) || file.sections[name] === undefined) return;
       fn(file.sections[name]);
@@ -2425,7 +2425,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       }
       if (includeSensitive.includes('mounts') && sens.mounts) {
         let r = null; try { getMounts?.()?.importBundle?.(sens.mounts); } catch (e) { if (e && e.code === 'storage_unread') r = e; else throw e; }   // B-f276 family unit 1: held — not imported, said
-        if (r) held.push(r.code); else applied.push('mounts');
+        if (r) held.push(r.code); else { applied.push('mounts'); const M0 = getMounts?.(); if (typeof M0?.whenSaved === 'function') mountsLanding = { file: 'mounts.json', after: (cb) => M0.whenSaved(null, (e) => cb(!e)) }; }   // B-574d S-mounts (lane nl-mounts): the storage section is answered once mounts.json landed — on the writer's answer road, as accounts.json's (r3763 required 3)
       }
       if (includeSensitive.includes('accounts') && sens.accounts) {
         let r = null, rh = null; try { r = getAccounts?.()?.importBundle?.(sens.accounts); } catch (e) { if (e && e.code === 'accounts_unread') rh = e; else if (e && e.code === 'not-durable') accountsUnlanded = e; else throw e; }   // r3977 (1): a failed landing of the accounts section is SAID (the import goes on; the answer names it and every section applied)   // the B-f276 family (r3129 (3)): held — not imported, said by name

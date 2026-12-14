@@ -375,7 +375,7 @@ class MountManager {
       importedFromEnv: false, updatedAt: Date.now(),
     };
     this._save({ now: true, why: 'the storage settings' });
-    this._notify();
+    this._afterSave(() => this._notify(), 'the storage settings');   // B-574d S-mounts: its broadcast rides the landing
   }
 
   // ── Import an rclone config file (rclone.conf) ──
@@ -698,7 +698,7 @@ class MountManager {
   /** a lift from torn bytes in this run: the copy's base name (the Storage section says where the old bytes are) — null when none */
   tornCopy() { const t = this._hold.torn(); return t ? t.copy : null; }
 
-  _save({ now = false, why = 'the storage change', quiet = false } = {}) {
+  _save({ now = false, why = 'the storage change' } = {}) {
     if (!this._hold.writable('a storage change')) return;   // held: nothing is written over the file
     // B-574d «mounts-and-forwards» (主开发 r4751 / r4758 / r4796, lane nl-mounts): mounts.json goes through THE STORE WRITER (src/store-writer.js: its
     // thread writes the temp, SYNCS it and renames it — a power loss never leaves the list empty or torn), the bytes made AT the write;
@@ -708,20 +708,67 @@ class MountManager {
     // the cache's place, a client refresh, a Gmail landing, the boot) rides the writer off the loop: a failed landing is the writer's
     // own line (its first failure and every tenth) and stays owed — never thrown into a sweep, a timer or a promise. A PERSON's own act
     // (`now`: add, add a child, convert, edit, remove, Disconnect, the Drive sign-in, a share minted or revoked, the storage settings, an
-    // import; a Disconnect lands AFTER its detach — unmount's press) lands before it answers — the writer's own synchronous road
-    // (flushSync); a landing that fails throws `not-durable` with law F's one sentence (kept in memory, written when the storage can),
-    // or answers false to a `quiet` caller that says it itself. An unchanged state asks nothing, even while a write is owed (r4827)
+    // import; a Disconnect lands AFTER its detach — unmount's press) AWAITS its landing before it answers — B-574d S-mounts (主开发
+    // r12116 / r12117): never the loop held for it (the release's flushSync); its roads below (_afterSave, whenSaved, _landed). An
+    // unchanged state asks nothing, even while a write is owed (r4827)
     const W = this._writer(), json = JSON.stringify(this._state, null, 2);
     if (json === this._asked && !(now && W.pending(this._file))) return true;   // r4827: unchanged — nothing asked (a person's act still lands what is owed)
     W.dirty(this._file, { name: 'mounts.write', mode: 0o600, produce: () => {
       const j = JSON.stringify(this._state, null, 2); this._asked = j; return j;
     } });
-    if (!now) return true;
-    let r = null; try { r = W.flushSync([this._file], { waitedBy: `mounts.json: ${why}` }); } catch (e) { r = { left: [{ file: this._file, why: (e && e.message) || 'the writer threw' }] }; }
-    const miss = !r ? { why: 'the store writer did not answer' } : r.deferred ? null : (r.left || []).find((x) => x && x.file === this._file);   // deferred: the hub is stopping — its exit flush writes it
-    if (miss && quiet) return false;   // r4827: the caller says it (a Disconnect: detached, its record not yet on disk)
-    if (miss) throw Object.assign(new Error('Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.'), { code: 'not-durable', status: 503, why: `${why}: ${miss.why || 'the write failed'}` });
+    if (now) this._nowWhy = why;   // the act its landing answers for (the not-durable error's why) — the wait is the act's own (below)
     return true;
+  }
+  // B-574d S-mounts (lane nl-mounts, 主开发 r12116 / r12117 / r12120): A PERSON's ACT ON THE STORAGE LIST AWAITS mounts.json's LANDING —
+  // the hub's loop is never held for it (the release's flushSync was the census's serving row). ONE bound, today's (R1): the writer's
+  // own synchronous bound (W.flushDeadline() − W.flushDeadline(0), a third of the stop's grace). Three roads:
+  //  · _afterSave(step): what an act did AFTER its save (its broadcast, a check) rides the landing — never before it, once (a write
+  //    that failed or met the bound keeps it waiting: it runs when the change lands — afterLanding, no bound);
+  //  · whenSaved(res, answer) / replySaved(res, body): A ROUTE's REPLY rides the same landing on the writer's own answer road
+  //    (durable's answer: inside the writer's settle — the landing, a failed write AT ONCE as the release's flush said it, the
+  //    bound, the exit's flush), asked after the act's steps (the writer answers its waiters in order: the broadcast, then the
+  //    reply — today's order); so it is sent at the hub's stop too (a reply from a promise's then never is there, and the person
+  //    would press again: a second row);
+  //  · _landed(why) / _landing(): an act whose own work goes on after the landing (an edit's remount, a Drive sign-in's bounce, a
+  //    Disconnect's mark) awaits it — not on disk ⇒ today's not-durable throw (_landed) or false (the Disconnect says it).
+  // A save the hold refused (held, a second name) is no landing: «not on disk» at once (the pattern's law, r12116).
+  _bound() { const W = this._writer(); return typeof W.flushDeadline === 'function' ? Math.max(0, W.flushDeadline() - W.flushDeadline(0)) : undefined; }
+  _notDurable(why = null) {
+    let w = null; try { const W = this._writer(); w = (typeof W.whyNotDurable === 'function' && W.whyNotDurable(this._file)) || null; } catch { }
+    return Object.assign(new Error('Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.'), { code: 'not-durable', status: 503, why: `${why || this._nowWhy || 'the storage change'}: ${(w && w.why) || 'the write failed'}` });
+  }
+  _afterSave(step, what) {
+    const W = this._writer(), w = `mounts.json: ${what}`;
+    if (typeof W.afterLanding !== 'function' || typeof W.durable !== 'function') return require('./store-writer.js').ride(W, this._file, step, { what: w, timeoutMs: null });   // a suite's writer that writes in place: now
+    let ran = false; const once = () => { if (ran) return; ran = true; step(); };
+    W.durable(this._file, { timeoutMs: this._bound(), answer: (ok) => { if (ok) once(); else W.afterLanding(this._file, once, { what: w, timeoutMs: null }); } });   // landed: now, before the reply asked after it; else at its landing
+  }
+  _landing() {
+    if (!this._hold.writable('a storage change')) return Promise.resolve(false);
+    const W = this._writer();
+    if (typeof W.durable !== 'function') return Promise.resolve(true);   // a suite's writer that writes in place
+    return Promise.resolve(W.durable(this._file, { timeoutMs: this._bound() })).catch(() => false);
+  }
+  async _landed(why) { if (!(await this._landing())) throw this._notDurable(why); }
+  /** the route's answer ON the landing: `answer(null)` once on disk, `answer(e)` (today's not-durable Error) at the bound, at the
+   *  exit's last pass or for a save the hold refused — once, inside the writer's settle (`res` marked for an answer made at the stop) */
+  whenSaved(res, answer) {
+    const SW = require('./store-writer.js');
+    const toAnswer = (landed) => { SW.identityAtExit(res); answer(landed ? null : this._notDurable()); };
+    if (!this._hold.writable('a storage change')) { toAnswer(false); return; }
+    const W = this._writer();
+    if (typeof W.afterLanding !== 'function' || typeof W.durable !== 'function') { toAnswer(true); return; }   // a suite's writer that writes in place
+    W.durable(this._file, { timeoutMs: this._bound(), answer: (ok) => toAnswer(ok) });
+  }
+  /** …a route's reply on it: `body()` once on disk (the reply it makes today); not on disk ⇒ today's miss reply — 400 with the
+   *  not-durable words (errorBody), plus the list where that route's catch adds it (`list`) */
+  replySaved(res, body, { list = false } = {}) {
+    this.whenSaved(res, (e) => {
+      const MW = require('./mount-error-words.js');
+      if (!e) { let b0; try { b0 = body(); } catch (e2) { return res.status(400).json(MW.errorBody(e2)); } return res.json(b0); }   // a body that throws is answered as the route's catch answers it (never a request left open)
+      const b = MW.errorBody(e);
+      return res.status(400).json(list ? { ...b, mounts: this.list() } : b);
+    });
   }
   _writer() { return this._storeWriter || require('./store-writer.js').storeWriter(); }
 
@@ -853,9 +900,9 @@ class MountManager {
     }
     if (Array.isArray(bundle.shares)) {
       for (const s of bundle.shares) if (!this._state.shares.some(x => x.id === s.id)) this._state.shares.push(s);
-      this._save({ now: true, why: 'an import' });
     }
-    this._notify();
+    this._save({ now: true, why: 'an import' });   // B-574d S-mounts: the import's whole state (a credential's kind, a minted client set after its add) in ONE landing its caller awaits
+    this._afterSave(() => this._notify(), 'an import');
   }
 
   // ── Introspection ──
@@ -1178,7 +1225,7 @@ class MountManager {
     }
     this._state.mounts.push(m);
     this._save({ now: true, why: 'a storage added' });
-    this._notify();
+    this._afterSave(() => this._notify(), 'a storage added');   // B-574d S-mounts: its broadcast rides the landing
     return m.id;
   }
 
@@ -1210,7 +1257,7 @@ class MountManager {
     row.child(m, cfg, p, this);
     this._state.mounts.push(m);
     this._save({ now: true, why: 'a folder added' });
-    this._notify();
+    this._afterSave(() => this._notify(), 'a folder added');   // B-574d S-mounts: its broadcast rides the landing
     return m.id;
   }
 
@@ -1229,7 +1276,7 @@ class MountManager {
       delete m.kind;
     }
     this._save({ now: true, why: 'a storage converted' });
-    this._notify();
+    this._afterSave(() => this._notify(), 'a storage converted');   // B-574d S-mounts: its broadcast rides the landing
     return m.id;
   }
 
@@ -1267,8 +1314,8 @@ class MountManager {
     // libuv threadpool is the FUSE-threadpool outage class this module exists to prevent (lane vfs-cache-local)
     for (const dir of new Set([this._cacheDirOf(m), m.cacheOld].filter(Boolean))) this._dropCacheDir(m, dir, { removing: true });
     this._save({ now: true, why: 'a storage removed' });
-    this._notify();
-    this.clientSwapCheck().catch(() => { });   // B-e40d: a removed mount is no longer counted on its preset's old client
+    // B-574d S-mounts: its broadcast and the client check ride the landing; B-e40d: a removed mount is no longer counted on its preset's old client
+    this._afterSave(() => { this._notify(); this.clientSwapCheck().catch(() => { }); }, 'a storage removed');
   }
 
   /**
@@ -1339,7 +1386,8 @@ class MountManager {
       // B-574d (lane nl-journals): the Gmail cursor is the store writer's — forgotten there FIRST, so an owed write never brings the old cursor back
       if (said === 'reseed' && row.syncStateFile) { const sf = path.join(this.pathOf(m), row.syncStateFile); try { require('./store-writer.js').storeWriter().forget(sf); } catch { } try { fs.rmSync(sf, { force: true }); } catch { } }
     }
-    this._save({ now: true, why: 'a storage edited' });
+    this._save({ now: true, why: 'a storage edited' }); await this._landed('a storage edited');   // B-574d S-mounts: awaited — its remount and bounce come after it
+    if (!this._state.mounts.some((x) => x.id === id)) return m.id;   // R2: removed (another page) while its landing waited — its removal said it; nothing is reconnected
     this._notify();
     this.clientSwapCheck().catch(() => { });   // B-e40d: a renamed mount, or one moved to another preset key, is said as it is now
     // Auto-remount after an edit — a FAILED remount must reach the row (the
@@ -3429,7 +3477,7 @@ class MountManager {
     // B-574d (r4827): a person's Disconnect is DONE first (detached) and its record (desired «unmounted») lands AFTER — its own landing;
     // one that fails says what is true: detached, its record not yet on disk (unmountNotOnDisk — the route answers notOnDisk, the
     // writer keeps it owed and writes it when the storage can)
-    road = road.then((ok) => { if (this._save({ now: true, why: 'a Disconnect', quiet: true }) === false) (this._unmountNotOnDisk = this._unmountNotOnDisk || new Set()).add(id); return ok; });
+    road = road.then((ok) => { this._save({ now: true, why: 'a Disconnect' }); return this._landing().then((on) => { if (!on) (this._unmountNotOnDisk = this._unmountNotOnDisk || new Set()).add(id); return ok; }); });   // B-574d S-mounts: AWAITED, the loop never held
     const done = road.finally(() => { joins.delete(id); this._disconnecting.delete(id); this._notify(); });
     joins.set(id, done);
     return done;
@@ -4107,7 +4155,8 @@ class MountManager {
     const hrow = rowFor(this, holder);   // the row stores the token where its record keeps it
     if (!hrow.writeToken) throw new Error('Not an OAuth cloud connection');
     hrow.writeToken(holder, tok, this);
-    this._save({ now: true, why: 'a Drive sign-in' });
+    this._save({ now: true, why: 'a Drive sign-in' }); await this._landed('a Drive sign-in');   // B-574d S-mounts: awaited — its follow-up and bounce come after it
+    if (!this._state.mounts.some((x) => x.id === holder.id)) return holder.id;   // R2: removed (another page) while its landing waited — no follow-up, nothing bounced
     this._notify();
     if (hrow.afterToken) await hrow.afterToken(holder, this);   // the row's follow-up (OneDrive resolves its drive now)
     const bounce = async (m) => {
@@ -4334,7 +4383,7 @@ class MountManager {
     if (share.kind === 'cephmount' && share.client && this.cephMintAvailable()) {
       await this._mintCall('/revoke', { client: share.client }).catch(() => {});
       this._state.shares = this._state.shares.filter(x => x.id !== id);
-      this._save({ now: true, why: 'a share revoked' }); this._notify();
+      this._save({ now: true, why: 'a share revoked' }); this._afterSave(() => this._notify(), 'a share revoked');   // B-574d S-mounts: rides the landing
       return;
     }
     if (share.method === 'service-account') {

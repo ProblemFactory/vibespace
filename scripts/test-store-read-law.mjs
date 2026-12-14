@@ -476,6 +476,7 @@ console.log('§2 machine-mounts.json (src/machine-mounts.js) — every mount of 
       const M = new Mod.MachineMounts(deps(d, revoked, logs)); clearInterval(M._sweep);
       await liftOf(M, `the torn push record (${name})`);   // 2b: HELD while its bytes are copied aside off the loop — the mark is the lift's (r4362: waited on the lift itself)
       const tornAt = M._state.tornAt;
+      try { require(path.join(ROOT, 'src/store-writer.js')).storeWriter().flushSync([path.join(d, 'machine-mounts.json')]); } catch { }   // B-574d S-mounts (lane nl-mounts): a lift mid-life rides the writer (no wait on the loop) — the suite's own read lands it first
       let saved = null; try { saved = JSON.parse(fs.readFileSync(path.join(d, 'machine-mounts.json'), 'utf8')); } catch { }
       try { await M.restore(); } catch { }
       return { M, revoked, tornAt, markSaved: !!saved && saved.tornAt === tornAt, copy: typeof M.tornCopy === 'function' ? M.tornCopy() : null, said: logs.filter((l) => /KEPT|revoked/.test(String(l))) };

@@ -8,9 +8,9 @@
 // FAST, in-process: each store's REAL code over a scratch data folder; the faults are PLACED (a refused sync of the store's own temp;
 // a stand-in writer thread that refuses a write) — never a mount, never a child, nothing fetched.
 //   W  three stores on THE STORE WRITER (mounts.json, machine-mounts.json, port-forwards.json), a real writer on a stand-in thread:
-//      W1 a person's act (a storage added, a pull mount removed, a forward removed, a MACHINE REMOVED — r5036) is ON DISK when its call
-//         returns (flushSync).
-//         RED: the act's save without `now` — not on disk at its return (owed to the writer's next turn)
+//      W1 a person's act (a storage added, a pull mount removed, a forward removed, a MACHINE REMOVED — r5036) is ON DISK when it
+//         answers — mounts.json and machine-mounts.json AWAIT their landing (B-574d S-mounts, the loop never held: §S), port-forwards.json
+//         its own flushSync. RED: the answer made before the landing (mounts.json) / the act's save without its landing (the others)
 //      W2 mounts.json: a person's act whose landing FAILS throws not-durable with law F's one sentence, the old file stands, the writer
 //         said it, and the change lands once the storage answers; a save no person pressed under the same refusal throws NOTHING (a
 //         sweep, a timer, a promise never meet a throw). REDS: the throw taken out; the `now` gate taken out
@@ -54,6 +54,20 @@
 //         marks the ingest OWED (the next start runs it again). REDS: the release's ingest; the mark taken out
 //      L  plugins.json's loud migration write THROWS a failed sync (run again at the next start); RED: the release's body
 //      K  the relay's sealing: a plugin's quiet save is on disk when it returns (the clear value gone from the file); RED: deferred
+//   S  B-574d S-mounts (lane nl-mounts, 主开发 r12116 / r12117 / r12120): A PERSON's ACT AWAITS ITS LANDING — each scene on its own
+//      REAL writer, the store's next write HELD on the stand-in thread until released (a fact placed, never the machine's load):
+//      S1 mounts.json, a storage added on the ROUTE's road (add, then replySaved): held — the loop turns (a timer fires), nothing
+//         broadcast, nothing answered; released — on disk, then the broadcast, then the answer, once each (today's order). THE BOUND
+//         (today's: the writer's sync bound) — today's miss words (400, «Saved, but not on disk yet …»), the broadcast at the later
+//         landing, once. R3: two adds while held, then THE HUB's STOP — each answered once INSIDE the exit's flush (no later turn)
+//      S2 mounts.json, an EDIT of a connected storage: held — the loop turns, the edit has not answered, its reconnect (the step after
+//         the landing) has not run; released — answered, reconnected ONCE. The bound: today's not-durable throw, never reconnected
+//      S3 machine-mounts.json, a PULL mount added: held — the loop turns, the pull is NOT brought up, by its press or by another road
+//         (the sweep's, a heal's: each enters _up); released — brought up ONCE; removed meanwhile — never brought up (mount_removed).
+//         RED: _up without the landing's guard — another road brings it up before its record landed
+//      S4 machine-mounts.json, a mount REMOVED: held — the loop turns, not answered, not broadcast; released — answered, broadcast
+//         once. The bound: answered as the release (nothing thrown), on disk later. The stop: the exit's flush lands it
+//      (the old wait planted back — the REDS of the loop held for the bound — run in the heavy twin: real-writer stall scenes)
 // Run: node scripts/test-mount-store-writes.mjs
 //   W2, W4 and W5 (three acts whose landing the real writer refuses: each waits its retry) moved VERBATIM to the heavy twin
 //      scripts/test-mount-store-writes-refused.mjs (B-7e49, lane bl-tests-a, 主开发 r6109); §T pins that the twin holds them.
@@ -145,12 +159,12 @@ const RW = SW.create({ log: { log: sink, info: sink, warn: sink, error: sink }, 
 async function landed(file) { let ok1 = false; for (let i = 0; i < 4 && !ok1; i++) ok1 = await RW.durable(file, { timeoutMs: 15000 }) === true; return ok1; }
 
 try {
-  console.log('W1 a PERSON\'s act on a writer store is on disk when its call returns (the writer\'s own flushSync)');
+  console.log('W1 a PERSON\'s act on a writer store is on disk when it answers (mounts.json / machine-mounts.json: awaited, B-574d S-mounts; port-forwards.json: its own flushSync)');
   const W_ACTS = [
-    { base: 'mounts.json', rel: MO, world: (M) => mountsWorld(M, RW), act: (w) => w.m.add(s3(1)), landed: (doc) => !!doc && doc.includes('made-up-bucket-1'),
-      edits: [["    this._save({ now: true, why: 'a storage added' });", "    this._save();"]] },   // stale-pins: kept — the release-shaped text, compiled back in as the red control
+    { base: 'mounts.json', rel: MO, world: (M) => mountsWorld(M, RW), act: (w) => { w.m.add(s3(1)); return new Promise((res, rej) => w.m.whenSaved(null, (e) => (e ? rej(e) : res()))); }, landed: (doc) => !!doc && doc.includes('made-up-bucket-1'),   // B-574d S-mounts: the route's answer road (whenSaved)
+      red: 'the answer made before the landing', edits: [["    W.durable(this._file, { timeoutMs: this._bound(), answer: (ok) => toAnswer(ok) });", "    toAnswer(true);"]] },
     { base: 'machine-mounts.json', rel: MM, world: (M) => machineWorld(M, RW, (d) => [pull(1, d), pull(2, d)]), act: (w) => w.m.unmount('mm-made1', { now: true }), landed: (doc) => !!doc && !doc.includes('"mm-made1"'),   // the route's call (server.js passes now)
-      edits: [["    this._save({ now, why: 'a mount removed' }); this._notify();", "    this._save({ why: 'a mount removed' }); this._notify();"]] },
+      edits: [["    this._save({ now, why: 'a mount removed' }); if (now) await this._landed(); this._notify();", "    this._save({ now, why: 'a mount removed' }); this._notify();"]] },   // B-574d S-mounts: its landing not awaited — stale-pins: kept (the red's old text, compiled back in as the control)
     { base: 'port-forwards.json', rel: PF, world: (M) => portsWorld(M, RW, [fwd(1), fwd(2)]), act: (w) => w.pf.unforward('pf-made1', { now: true }), landed: (doc) => !!doc && !doc.includes('"pf-made1"'),   // the Ports route's call (server.js passes now)
       edits: [["    this._persist({ now });\n    if (now) await this._landing(now);   // S-ports: the answer after the landing (a second press, its row gone, waits for the same one)\n", "    this._persist({ now });\n"]] },   // B-574d family (4) S-ports (lane bl-windows, r12119): the door AWAITS its landing — its red: the landing not awaited
     { base: 'port-forwards.json (a machine removed)', rel: PF, world: (M) => portsWorld(M, RW, [fwd(1), fwd(2)]), act: (w) => w.pf.onMachineUnpaired('host-made1', { now: true }), landed: (doc) => !!doc && !doc.includes('"pf-made1"') && doc.includes('"pf-made2"'),   // r5036: removeHost / unpairDialDevice pass now
@@ -159,10 +173,10 @@ try {
   for (const R of W_ACTS) {
     const scene = async (M) => { const w = R.world(M); let threw = null; try { await R.act(w); } catch (e) { threw = (e && e.message) || String(e); } const atReturn = R.landed(bytes(w.file)); const lands = await landed(w.file); return { atReturn, threw, later: lands && R.landed(bytes(w.file)), mode: (modeOf(w.file) || 0).toString(8) }; };
     const t = await scene(require(path.join(REPO, R.rel)));
-    ok(t.atReturn === true && !t.threw && t.later === true, `W1 ${R.base} (${R.rel}): the person's act is on disk when its call returns`, t);
+    ok(t.atReturn === true && !t.threw && t.later === true, `W1 ${R.base} (${R.rel}): the person's act is on disk when it answers`, t);
     let red = null, why = null;
     try { red = await scene(copyOf(R.rel, R.edits, `w1-${R.base}-no-now`)); } catch (e) { why = e.message; }
-    ok(!!red && red.atReturn === false && red.later === true, `W1 RED CONTROL ${R.base}: the act's save without \`now\` is NOT on disk at its return (owed to the writer's next turn), it lands later`, red || why);
+    ok(!!red && red.atReturn === false && red.later === true, `W1 RED CONTROL ${R.base}: ${R.red || 'the act\'s save without its landing'} — NOT on disk at its answer (owed to the writer's next turn), it lands later`, red || why);
   }
 
   console.log('W3 mounts.json and machine-mounts.json keep 0600 through the writer');
@@ -210,7 +224,7 @@ try {
     ok(pm.length === 2 && pm.every(([f, l]) => f === 'server.js' && awaitsPM(l)), `W6 S-ports: every caller of setPathMount awaits it (${pm.length} call(s): the path mount's two routes)`, pm);
     ok(!awaitsPM("  try { res.json(portForwards.setPathMount(String(req.params.id), null, { now: true })); }") && awaitsPM("  try { res.json(await portForwards.setPathMount(String(req.params.id), null, { now: true })); }"), 'W6 RED CONTROL (S-ports): a caller that does not await (the route as it stood before S-ports) is caught; the awaited one passes');
   }
-  console.log('W7 r5156: a machine\'s REMOVAL lands machine-mounts.json too — on disk at the return, one landing, its caller passes now');
+  console.log('W7 r5156: a machine\'s REMOVAL lands machine-mounts.json too — on disk at the return (awaited: B-574d S-mounts), one write, its caller passes now');
   {
     const recs = (d) => [pull(1, d), pull(2, d), pull(3, d, { hostId: 'host-other' })];
     // S5: every shape of a call of the MOUNTS store's unpair — by its usual names (machineMounts, getMachineMounts(), mm), optional or not,
@@ -220,6 +234,7 @@ try {
     const scene = async (M) => {
       const w = machineWorld(M, RW, recs);
       const writesOf = () => ((RW.stats().find((r) => r.file === w.file) || {}).writes || 0);
+      // B-574d S-mounts: the removal AWAITS its landing (no synchronous flush is asked any more) — judged by the writes and the bytes
       let flushes = 0; const f0 = RW.flushSync; RW.flushSync = function (...a) { flushes++; return f0.apply(this, a); };
       let one = null, none = null, owedNone = null;
       try {
@@ -238,11 +253,11 @@ try {
       return { one, none, owedNone, later, goneLater: !docLater.includes('"mm-made1"') && !docLater.includes('"mm-made2"') };
     };
     const t = await scene(require(path.join(REPO, MM)));
-    ok(t.one.flushes === 1 && t.one.writes === 1 && t.one.gone && t.one.kept, 'W7 machine-mounts.json: a machine removed by a person — its two mount records gone from the file when the call returns (the other machine\'s kept), ONE synchronous landing (one flush, one write)', t.one);
-    ok(t.none.flushes === 0 && t.none.writes === 0, 'W7 a machine removed that has no mount record, nothing owed: no landing asked, nothing written', t.none);
-    ok(!!t.owedNone && t.owedNone.flushes === 1 && t.owedNone.writes === 1 && t.owedNone.onDisk, 'W7 a machine removed that has no mount record while a write IS owed: its one landing lands the owed write (a person\'s act lands what is owed)', t.owedNone);
+    ok(t.one.flushes === 0 && t.one.writes === 1 && t.one.gone && t.one.kept, 'W7 machine-mounts.json: a machine removed by a person — its two mount records gone from the file when the call returns (the other machine\'s kept), ONE write, AWAITED (no synchronous flush: B-574d S-mounts)', t.one);
+    ok(t.none.flushes === 0 && t.none.writes === 0, 'W7 a machine removed that has no mount record, nothing owed: nothing written', t.none);
+    ok(!!t.owedNone && t.owedNone.flushes === 0 && t.owedNone.writes === 1 && t.owedNone.onDisk, 'W7 a machine removed that has no mount record while a write IS owed: its awaited landing lands the owed write (a person\'s act lands what is owed)', t.owedNone);
     let red = null, why = null;
-    try { red = await scene(copyOf(MM, [["    if (now) this._save({ now: true, why: 'a machine removed', bound });   // r5156: ONE landing for all its records (a person's removal), its bound shared", ""]], 'w7-writer-road')); } catch (e) { why = e.message; }
+    try { red = await scene(copyOf(MM, [["    if (now) { this._save({ now: true, why: 'a machine removed' }); await this._landed({ bound }); }", "    "]], 'w7-writer-road')); } catch (e) { why = e.message; }
     ok(!!red && red.one.gone === false && red.one.flushes === 0 && red.later === true && red.goneLater === true, 'W7 RED CONTROL (the writer\'s road: the removal\'s landing cut): its records are NOT on disk when the call returns (owed), they land later', red || why);
     const calls = [], walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const r = d + '/' + e.name; if (e.isDirectory()) walk(r); else if (r.endsWith('.js')) srcOf(r).split('\n').forEach((l) => { if (MM_CALL.test(l)) calls.push([r, l.trim()]); }); } };
     walk('src'); srcOf('server.js').split('\n').forEach((l) => { if (MM_CALL.test(l)) calls.push(['server.js', l.trim()]); });
@@ -266,7 +281,7 @@ try {
     ok(t.atReturn.mounts === false && t.atReturn.forwards === false && t.later.mounts === true && t.later.forwards === true && t.landedLater,
       'W8 a removal whose ONE bound is already spent: neither store is waited for at the return (each left owed), both land later on the writer — the bound is shared, never one a store', t);
     let red = null, why = null;
-    try { red = await scene(copyOf(MM, [["      if (now) W.flushSync([this._file], { waitedBy: `machine-mounts.json: ${why}`, ...(dl != null ? { deadline: dl } : {}) });", "      if (now) W.flushSync([this._file], { waitedBy: `machine-mounts.json: ${why}` });"]], 'w8-own-bound'), require(path.join(REPO, PF))); } catch (e) { why = e.message; }   // stale-pins: kept — the release-shaped text, compiled back in as the red control
+    try { red = await scene(copyOf(MM, [["this._save({ now: true, why: 'a machine removed' }); await this._landed({ bound }); }", "this._save({ now: true, why: 'a machine removed' }); await this._landed(); }"]], 'w8-own-bound'), require(path.join(REPO, PF))); } catch (e) { why = e.message; }   // stale-pins: kept — the release-shaped text, compiled back in as the red control
     ok(!!red && red.atReturn.mounts === true && red.atReturn.forwards === false, 'W8 RED CONTROL (the bound not handed down to machine-mounts.json): it takes a bound of its own — landed at the return while the shared one was spent', red || why);
   }
   console.log('W9 r5225: the removal\'s one bound starts at its FIRST landing — a slow awaited teardown never spends it');
@@ -319,6 +334,177 @@ try {
     ok(inForce && owedOne,
       'W9 RED CONTROL, the old form (B-3dbd): «BOTH files on disk when the removal returns» is RED under that placed stall on a quiet machine — it waited on the landings\' speed, not on a fact', { atReturn: pl.atReturn, applied: pl.applied });
     ok(srcOf('src/server/dial-pairing.js').includes('  const removalBound = {};\n'), 'W9 the caller (unpairDialDevice) hands an EMPTY bound: the first landing starts it');
+  }
+  // ── S: B-574d S-mounts (lane nl-mounts, 主开发 r12116 / r12117 / r12120) — A PERSON's ACT AWAITS ITS LANDING, THE LOOP TURNS MEANWHILE ──
+  // Each scene on its OWN real writer (the stand-in thread; the store's next write HELD until released — placed, never the machine's
+  // load; its sync bound 200 ms: graceMs 600, a third), so the stop's scene ends only its own writer.
+  console.log('S B-574d S-mounts: a person\'s act AWAITS its landing — the loop turns meanwhile; its step and its answer come after it, once');
+  {
+    const quietLog = { log() { }, info() { }, warn() { }, error() { } };
+    const heldW = () => SW.create({ log: quietLog, workerPath: STAND.path, durableMs: 60000, graceMs: 600 });
+    const until = async (fn, what, ms = 8000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error(`S waited ${ms} ms for ${what}`); await tick(5); } };
+    const resOf = () => { const r = { n: 0, code: 200, body: null, headersSent: false, status(c) { r.code = c; return r; }, json(b) { r.n++; r.body = b; r.headersSent = true; return r; }, setHeader() { } }; return r; };
+    const inflight = (W, f) => W.stats().some((x) => x.file === f && x.inflight);
+    const settledOn = (W, f) => !W.stats().some((x) => x.file === f && (x.inflight || x.dirty));
+    const nOf = (ev, k) => ev.filter((e) => e === k).length;
+    /** a storage list on writer W with one storage whose save has LANDED (the setup's own write is never the held one) */
+    const mountsAt = async (M, W, tag, ev) => {
+      const d = dirOf(tag), file = path.join(d, 'mounts.json');
+      const m = new M.MountManager({ dataDir: d, broadcast: (x) => { if (x && x.type === 'mounts-updated') ev.push('broadcast'); }, storeWriter: W });
+      MADE.push(m);
+      m.add(s3(0)); await W.durable(file, { timeoutMs: 15000 }); await until(() => settledOn(W, file) && nOf(ev, 'broadcast') === 1, 'the setup landed');
+      ev.length = 0; STAND.clearApplied('mounts.json');
+      return { m, file };
+    };
+    const MOm = require(path.join(REPO, MO)), MMm = require(path.join(REPO, MM));
+
+    // S1 mounts.json — the route's road (POST /api/mounts: add, then replySaved)
+    const s1 = async (M, tag) => {
+      const W = heldW(), ev = [];
+      try {
+        const { m, file } = await mountsAt(M, W, tag, ev);
+        STAND.holdUntil('mounts.json');
+        let fired = false; setTimeout(() => { fired = true; ev.push('timer'); }, 0);
+        const res = resOf(), id = m.add(s3(1)); m.replySaved(res, () => { ev.push('answer'); return { success: true, id }; });
+        await until(() => inflight(W, file) && fired && STAND.applied('mounts.json').includes('hold'), 'the held write (its hold applied) and the timer');
+        const whileHeld = { fired, answered: res.n, broadcasts: nOf(ev, 'broadcast'), onDisk: (bytes(file) || '').includes('made-up-bucket-1'), applied: STAND.applied('mounts.json') };
+        STAND.unhold('mounts.json');
+        await until(() => res.n > 0, 'the answer'); await tick(20);
+        return { whileHeld, answered: res.n, code: res.code, body: res.body, id, onDisk: (bytes(file) || '').includes('made-up-bucket-1'), order: ev.join(','), broadcasts: nOf(ev, 'broadcast') };
+      } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
+    };
+    const t1 = await s1(MOm, 's1');
+    ok(t1.whileHeld.fired && t1.whileHeld.answered === 0 && t1.whileHeld.broadcasts === 0 && !t1.whileHeld.onDisk && t1.whileHeld.applied.includes('hold')
+      && t1.answered === 1 && t1.code === 200 && !!t1.body && t1.body.success === true && t1.body.id === t1.id && t1.onDisk && t1.order === 'timer,broadcast,answer' && t1.broadcasts === 1,
+      'S1 mounts.json, a storage added on the route\'s road: its write HELD — the loop turns (a timer fires), nothing broadcast, nothing answered; released — on disk, THEN the broadcast, THEN the answer (today\'s order), once each', t1);
+
+    const s1b = async (M, tag) => {   // the bound
+      const W = heldW(), ev = [];
+      try {
+        const { m, file } = await mountsAt(M, W, tag, ev);
+        STAND.holdUntil('mounts.json');
+        const res = resOf(), id = m.add(s3(1)); m.replySaved(res, () => ({ success: true, id }));
+        await until(() => res.n > 0, 'the answer at the bound');
+        const atBound = { answered: res.n, code: res.code, body: res.body, broadcasts: nOf(ev, 'broadcast'), onDisk: (bytes(file) || '').includes('made-up-bucket-1'), applied: STAND.applied('mounts.json') };
+        STAND.unhold('mounts.json');
+        await until(() => nOf(ev, 'broadcast') > 0 && (bytes(file) || '').includes('made-up-bucket-1'), 'its later landing'); await tick(20);
+        return { atBound, answered: res.n, broadcasts: nOf(ev, 'broadcast'), onDisk: (bytes(file) || '').includes('made-up-bucket-1') };
+      } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
+    };
+    const t1b = await s1b(MOm, 's1b');
+    ok(t1b.atBound.answered === 1 && t1b.atBound.code === 400 && !!t1b.atBound.body && t1b.atBound.body.error === NOT_DURABLE && t1b.atBound.broadcasts === 0 && !t1b.atBound.onDisk && t1b.atBound.applied.includes('hold')
+      && t1b.answered === 1 && t1b.broadcasts === 1 && t1b.onDisk,
+      'S1 THE BOUND (today\'s: the writer\'s sync bound, 200 ms here) still held: answered with today\'s miss (400, «Saved, but not on disk yet …»), nothing broadcast; released — it lands, its broadcast runs ONCE at that landing, the person is never answered twice', t1b);
+
+    const s1c = async (M, tag) => {   // R3: pressed TWICE while held, then the hub's stop while held
+      const W = heldW(), ev = [];
+      try {
+        const { m, file } = await mountsAt(M, W, tag, ev);
+        STAND.holdUntil('mounts.json');
+        const r1 = resOf(), id1 = m.add(s3(1)); m.replySaved(r1, () => ({ success: true, id: id1 }));
+        await until(() => inflight(W, file) && STAND.applied('mounts.json').includes('hold'), 'the held write (its hold applied)');
+        const r2 = resOf(), id2 = m.add(s3(2)); m.replySaved(r2, () => ({ success: true, id: id2 }));
+        await tick(20);
+        const before = { n1: r1.n, n2: r2.n, broadcasts: nOf(ev, 'broadcast') };
+        W.beginExit(); STAND.unhold('mounts.json'); W.exitFlush();
+        const inFlush = { n1: r1.n, n2: r2.n, b1: r1.body, b2: r2.body, broadcasts: nOf(ev, 'broadcast') };   // read in the SAME run as exitFlush: no turn between
+        const doc = bytes(file) || '';
+        return { before, inFlush, id1, id2, onDisk: doc.includes('made-up-bucket-1') && doc.includes('made-up-bucket-2') };
+      } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
+    };
+    const t1c = await s1c(MOm, 's1c');
+    ok(t1c.before.n1 === 0 && t1c.before.n2 === 0 && t1c.before.broadcasts === 0 && t1c.inFlush.n1 === 1 && t1c.inFlush.n2 === 1 && !!t1c.inFlush.b1 && t1c.inFlush.b1.id === t1c.id1 && !!t1c.inFlush.b2 && t1c.inFlush.b2.id === t1c.id2
+      && t1c.id1 !== t1c.id2 && t1c.inFlush.broadcasts === 2 && t1c.onDisk,
+      'S1 R3: two storages added while the write is held, then THE HUB\'s STOP (beginExit, released, exitFlush): both rows on disk by the exit\'s flush and EACH press answered once INSIDE it — in the same run, before any later turn (a reply from a promise\'s then is never sent there) — each broadcast once', t1c);
+
+    // S2 mounts.json — an EDIT of a connected storage: the reconnect is the step after the landing
+    const s2 = async (M, tag, { bound = false } = {}) => {
+      const W = heldW(), ev = [];
+      try {
+        const { m, file } = await mountsAt(M, W, tag, ev);
+        const id = m._state.mounts[0].id; m._state.mounts[0].desired = 'mounted'; m.isMounted = () => false;   // connected by the person: its edit reconnects it after the edit
+        const remounts = []; m.mount = async (x) => { remounts.push(x); return true; };
+        STAND.holdUntil('mounts.json');
+        let fired = false; setTimeout(() => { fired = true; }, 0);
+        let done = false, err = null; const p = m.update(id, { name: 'made-up-renamed' }).then(() => { done = true; }, (e) => { err = e; });
+        if (bound) {
+          await p;
+          const atBound = { err: err ? { code: err.code, sentence: err.message === NOT_DURABLE } : null, remounts: remounts.length, onDisk: (bytes(file) || '').includes('made-up-renamed') };
+          STAND.unhold('mounts.json'); await W.durable(file, { timeoutMs: 15000 }); await tick(20);
+          return { atBound, remountsLater: remounts.length, onDiskLater: (bytes(file) || '').includes('made-up-renamed') };
+        }
+        await until(() => inflight(W, file) && fired && STAND.applied('mounts.json').includes('hold'), 'the held write (its hold applied) and the timer');
+        const whileHeld = { fired, done, err: err && err.message, remounts: remounts.length };
+        STAND.unhold('mounts.json'); await p;
+        return { whileHeld, done, err: err && err.message, remounts: remounts.length, onDisk: (bytes(file) || '').includes('made-up-renamed') };
+      } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
+    };
+    const t2 = await s2(MOm, 's2');
+    ok(t2.whileHeld.fired && !t2.whileHeld.done && !t2.whileHeld.err && t2.whileHeld.remounts === 0 && t2.done && !t2.err && t2.remounts === 1 && t2.onDisk,
+      'S2 mounts.json, an edit of a connected storage: held — the loop turns, the edit has not answered, its reconnect (the step after the landing) has not run; released — answered, reconnected ONCE', t2);
+    const t2b = await s2(MOm, 's2b', { bound: true });
+    ok(!!t2b.atBound.err && t2b.atBound.err.code === 'not-durable' && t2b.atBound.err.sentence && t2b.atBound.remounts === 0 && !t2b.atBound.onDisk && t2b.remountsLater === 0 && t2b.onDiskLater,
+      'S2 the bound: the edit throws today\'s not-durable with its one sentence and is NOT reconnected (as at the release); the edit lands later on the writer', t2b);
+
+    // S3 machine-mounts.json — a PULL added: its up is the step after the landing (and no other road brings it up before)
+    const s3scene = async (MX, tag, { removeMeanwhile = false } = {}) => {
+      const W = heldW();
+      try {
+        const w = machineWorld(MX, W, (d) => [pull(1, d)]);
+        w.m.hosts = { ...HOSTS(), get: () => ({ id: 'host-made', name: 'made' }) };
+        w.m._realpath = async (p) => p; w.m._resolveReals = async () => [];   // the folder's real path answered (a child's realpath: not this suite's)
+        const ups = []; w.m._liveConflict = (rec) => { ups.push(rec.id); throw Object.assign(new Error('the suite ends the up here'), { code: 'suite-up' }); };   // past every check of _up: the mount itself starts here
+        STAND.clearApplied('machine-mounts.json'); STAND.holdUntil('machine-mounts.json');
+        let fired = false; setTimeout(() => { fired = true; }, 0);
+        let done = false, err = null; const p = w.m._mountPullInner('host-made', { remotePath: '/srv/made9', mountpoint: path.join(w.d, 'mnt9'), now: true }).then(() => { done = true; }, (e) => { err = e; });
+        await until(() => inflight(W, w.file) && fired && STAND.applied('machine-mounts.json').includes('hold'), 'the held write (its hold applied) and the timer');
+        const rec = w.m._state.mounts.find((x) => x.remotePath === '/srv/made9');
+        // PLACED: ANOTHER road meanwhile (the 90 s sweep's, a dial-in's heal, a hung remount's — each enters _up): entered directly
+        try { await w.m._up(rec); } catch { /* the red copy's up meets the suite's end of it */ }
+        if (removeMeanwhile) await w.m.unmount(rec.id);   // the same record removed from another page meanwhile (memory, the writer's road)
+        const whileHeld = { fired, done, err: err && err.code, ups: ups.length, applied: STAND.applied('machine-mounts.json') };
+        STAND.unhold('machine-mounts.json'); await p;
+        return { whileHeld, ups: ups.slice(), id: rec && rec.id, err: err && err.code, onDisk: (bytes(w.file) || '').includes('/srv/made9') };
+      } finally { STAND.unhold('machine-mounts.json'); try { W.stop(); } catch { } }
+    };
+    const t3 = await s3scene(MMm, 's3');
+    ok(t3.whileHeld.fired && !t3.whileHeld.done && !t3.whileHeld.err && t3.whileHeld.ups === 0 && t3.whileHeld.applied.includes('hold') && t3.ups.length === 1 && t3.ups[0] === t3.id && t3.err === 'suite-up' && t3.onDisk,
+      'S3 machine-mounts.json, a pull added: held — the loop turns, the pull is NOT brought up (by its press, or by another road entering _up meanwhile); released — on disk, brought up ONCE (the step after the landing)', t3);
+    const t3r = await s3scene(MMm, 's3r', { removeMeanwhile: true });
+    ok(t3r.whileHeld.ups === 0 && t3r.ups.length === 0 && t3r.err === 'mount_removed',
+      'S3 R2: the pull removed meanwhile (another page) — never brought up, its press answers by name (mount_removed)', t3r);
+    let t3x = null, y3x = null;
+    try { t3x = await s3scene(copyOf(MM, [[" || this._landingOwed?.has(rec.id)) return;   // up or being made", ") return;   // up or being made"]], 's3-no-guard'), 's3x'); } catch (e) { y3x = e.message; }
+    ok(!!t3x && t3x.whileHeld.applied.includes('hold') && t3x.whileHeld.ups >= 1,
+      'S3 RED CONTROL (_up without the landing\'s guard): another road brings the pull up while its record is not on disk yet', t3x || y3x);
+
+    // S4 machine-mounts.json — a mount REMOVED (server.js passes now): answered and broadcast after the landing
+    const s4 = async (MX, tag, { stop = false, bound = false } = {}) => {
+      const W = heldW();
+      try {
+        const w = machineWorld(MX, W, (d) => [pull(1, d), pull(2, d)]);
+        let notes = 0; const n0 = w.m._notify.bind(w.m); w.m._notify = () => { notes++; n0(); };
+        STAND.clearApplied('machine-mounts.json'); STAND.holdUntil('machine-mounts.json');
+        let fired = false; setTimeout(() => { fired = true; }, 0);
+        let done = false, err = null; const p = w.m.unmount('mm-made1', { now: true }).then(() => { done = true; }, (e) => { err = e; });
+        const gone = () => !(bytes(w.file) || '').includes('"mm-made1"');
+        if (bound) { await p; const atBound = { done, err: err && err.message, notes, onDisk: gone() }; STAND.unhold('machine-mounts.json'); await W.durable(w.file, { timeoutMs: 15000 }); return { atBound, onDiskLater: gone() }; }
+        await until(() => inflight(W, w.file) && fired && STAND.applied('machine-mounts.json').includes('hold'), 'the held write (its hold applied) and the timer');
+        const whileHeld = { fired, done, notes, onDisk: gone(), applied: STAND.applied('machine-mounts.json') };
+        if (stop) { W.beginExit(); STAND.unhold('machine-mounts.json'); W.exitFlush(); return { whileHeld, inFlush: { onDisk: gone() } }; }
+        STAND.unhold('machine-mounts.json'); await p;
+        return { whileHeld, done, err: err && err.message, notes, onDisk: gone() };
+      } finally { STAND.unhold('machine-mounts.json'); try { W.stop(); } catch { } }
+    };
+    const t4 = await s4(MMm, 's4');
+    ok(t4.whileHeld.fired && !t4.whileHeld.done && t4.whileHeld.notes === 0 && !t4.whileHeld.onDisk && t4.whileHeld.applied.includes('hold') && t4.done && !t4.err && t4.notes === 1 && t4.onDisk,
+      'S4 machine-mounts.json, a mount removed by a person: held — the loop turns, not answered, not broadcast; released — on disk, answered, broadcast ONCE', t4);
+    const t4b = await s4(MMm, 's4b', { bound: true });
+    ok(t4b.atBound.done && !t4b.atBound.err && t4b.atBound.notes === 1 && !t4b.atBound.onDisk && t4b.onDiskLater,
+      'S4 the bound: answered as at the release (nothing thrown: a mount\'s change never failed its act on the file), broadcast once; on disk later', t4b);
+    const t4s = await s4(MMm, 's4s', { stop: true });
+    ok(t4s.whileHeld.notes === 0 && !t4s.whileHeld.onDisk && t4s.inFlush.onDisk,
+      'S4 THE HUB\'s STOP while held (beginExit, released, exitFlush): the exit\'s flush lands the removal (the route\'s reply is server.js\'s, made after the await: not sent at a stop — said in the line)', t4s);
   }
 } finally { /* the real writer stops at the end */ }
 
@@ -538,7 +724,7 @@ console.log('§T the heavy twin holds W2, W4 and W5');
   const twinRel = 'scripts/test-mount-store-writes-refused.mjs';
   const twin = fs.existsSync(path.join(REPO, twinRel)) ? fs.readFileSync(path.join(REPO, twinRel), 'utf8') : '';
   const here = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8');
-  const MOVED = ["'w2-every-save-waits'", "'W2 RED CONTROL (the throw taken out)", "ok(!!red && red.written === false, 'W4 RED CONTROL", "ok(!!red && (red.threw === 'not-durable' || !red.detached), 'W5 RED CONTROL"];
+  const MOVED = ["'w2-every-save-waits'", "'W2 RED CONTROL (the answer taken off the landing)", "ok(!!red && red.written === false, 'W4 RED CONTROL", "ok(!!red && (red.threw === 'not-durable' || !red.detached), 'W5 RED CONTROL"];
   const holds = (t) => MOVED.every((h) => t.split(h).length === 2);
   ok(holds(twin) && MOVED.every((h) => here.split(h).length === 2), '§T the heavy twin holds W2, W4 and W5 — W2\'s two RED CONTROLS, W4\'s RED CONTROL, W5\'s RED CONTROL — and this file runs none of them',
     MOVED.map((h) => `${twin.split(h).length - 1} in the twin, ${here.split(h).length - 1} here: ${h.slice(0, 50)}`).join(' | '));

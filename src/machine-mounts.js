@@ -174,7 +174,7 @@ class MachineMounts {
         normed = true;
       }
     }
-    if (normed) this._save({ now: true, why: 'the start\'s hygiene' });   // B-574d (r4758): the start's save lands at once
+    if (normed) this._save({ now: true, boot: true, why: 'the start\'s hygiene' });   // B-574d (r4758): the start's save lands at once
     this._live = new Map(); // pull rec.id → { teardown, mountpoint }
     this._realMp = new Map(); // B-844b: pull rec.id → its mount point's REAL path (a child's realpath; as written until resolved)
     this._startedAt = Date.now();   // B-844b r4: the pair rank's grace (PAIR_GRACE_MS) runs from here
@@ -335,11 +335,11 @@ class MachineMounts {
     // r3982 (3): a lift with no mounts read (torn bytes kept, a gone file) mid-life OWES the one-time legacy ingest to the next start —
     // marked in the list it saves (the torn lift saves: the next start reads data, and without the mark the ingest never ran again)
     if (a.state !== 'data' && atLift) this._state.legacyOwed = true;
-    if (tornCopy) { this._state.tornAt = Date.now(); this._tornCopy = tornCopy; this._save({ now: true, why: 'a lift from torn bytes (once a torn file)' }); }
+    if (tornCopy) { this._state.tornAt = Date.now(); this._tornCopy = tornCopy; this._save({ now: true, boot: !atLift, why: 'a lift from torn bytes (once a torn file)' }); }   // B-574d S-mounts: at the start it lands at once (boot); mid-life it rides the writer
     // the one-time legacy ingest reads the data folder SYNCHRONOUSLY — the boot's road only; at a read again (mid-life, the main loop
     // running) it waits for the next start (its read: never a synchronous read of the data folder on the loop)
     if (a.state !== 'data' && !atLift) this._migrateLegacy();
-    else if (a.state === 'data' && !atLift && this._state.legacyOwed) { delete this._state.legacyOwed; this.log('machine-mounts.json: the one-time ingest of the legacy mount stores owed by a mid-life lift runs at this start'); this._migrateLegacy(); this._save({ now: true, why: 'the owed ingest paid' }); }   // r4039 (f): the mark goes once it is paid (saved even when no legacy store was there)
+    else if (a.state === 'data' && !atLift && this._state.legacyOwed) { delete this._state.legacyOwed; this.log('machine-mounts.json: the one-time ingest of the legacy mount stores owed by a mid-life lift runs at this start'); this._migrateLegacy(); this._save({ now: true, boot: true, why: 'the owed ingest paid' }); }   // r4039 (f): the mark goes once it is paid (saved even when no legacy store was there)
     else if (a.state !== 'data') this.log('machine-mounts.json read again with no mounts — the one-time ingest of the legacy mount stores is not run mid-life (a legacy store still there is ingested at the next start: the lift marks it owed)');
   }
   _asideName(mark = Date.now()) { return this._file + '.corrupt-' + mark; }   // ONE set-aside name: the helper's keep and the copies' prefix (the census counts the names)
@@ -362,15 +362,16 @@ class MachineMounts {
   _refuseIfUnread(what) {
     if (this._unread) throw Object.assign(new Error(`${what}: ${this.unreadWords()}`), { code: 'mounts-unread', status: 503 });
   }
-  _save({ now = false, why = 'a mount change', bound = null } = {}) {
+  _save({ now = false, why = 'a mount change', boot = false } = {}) {
     if (!this._hold.writable('a machine-mounts.json write')) return;   // (said once a hold, by the helper)
     // B-574d «mounts-and-forwards» (主开发 r4751 / r4758 / r4796, lane nl-mounts): machine-mounts.json goes through THE STORE WRITER (src/store-writer.js:
     // its thread writes the temp, SYNCS it and renames it — a power loss never leaves the list empty or torn), the bytes made AT the
     // write; ONE road for the file, so a later state always lands last. NO WRITE WHEN NOTHING CHANGED (r4796 (b)): the bytes the writer
     // was last handed are never asked again, even while a write is owed. THE CALLER NAMES THE SIDE (r4827): a person's own act from
-    // the routes (server.js passes `now`: a push or pull mount added, a mount removed, a mount again) lands before it answers — the
-    // writer's own synchronous road (flushSync); so do the start's one-time saves (the hygiene, the owed ingest paid — r4758) and a
-    // lift from torn bytes (once a torn file, at the hold's read again); every caller no person pressed (a pull's landing — see
+    // the routes (server.js passes `now`: a push or pull mount added, a mount removed, a mount again) AWAITS its landing before it
+    // answers — B-574d S-mounts (主开发 r12116 / r12117): _landed, the hub's loop never held for it; the start's one-time saves before
+    // the listen (`boot`: the hygiene, the owed ingest paid — r4758, a torn lift at the start) land at once; a lift from torn bytes
+    // mid-life (the hold's read again, a timer) rides the writer; every caller no person pressed (a pull's landing — see
     // _stampLanding —) rides the writer off the loop; a machine's REMOVAL (r5156) lands once its records are gone. A failed landing is the writer's own line (its first failure and every
     // tenth) and stays owed; nothing is thrown (as the release: a mount's change never failed its act on the file)
     try {
@@ -379,11 +380,27 @@ class MachineMounts {
       W.dirty(this._file, { name: 'machine-mounts.write', mode: 0o600, produce: () => {
         const j = JSON.stringify(this._state, null, 2); this._asked = j; return j;
       } });
-      // r5225: a removal's ONE bound starts at its FIRST landing (taken here, from THIS store's own writer, when the bound is still
-      // empty) and is reused by the second — never before an awaited teardown, which waits off the loop and holds nothing
-      const dl = now && bound ? (bound.deadline != null ? bound.deadline : (bound.deadline = W.flushDeadline())) : null;
-      if (now) W.flushSync([this._file], { waitedBy: `machine-mounts.json: ${why}`, ...(dl != null ? { deadline: dl } : {}) });
+      // B-574d S-mounts: a person's act awaits its landing in _landed (below — a removal's ONE bound is taken there, r5225); THE BOOT's
+      // saves (before the listen) still land at once
+      if (boot) W.flushSync([this._file], { waitedBy: `machine-mounts.json: ${why}` });
     } catch (e) { this.log(`machine-mounts.json: its write could not be asked (${(e && e.code) || (e && e.message) || 'an error'})`); }
+  }
+  /** B-574d S-mounts (lane nl-mounts, 主开发 r12116 / r12117): a person's act on a paired machine's storage AWAITS machine-mounts.json's
+   *  landing — the hub's loop is never held for it (the release's flushSync was the census's serving row). THE BOUND is today's (R1):
+   *  the writer's own synchronous bound, or a machine removal's ONE bound shared with port-forwards.json's (r5225: a removal's bound
+   *  starts at its FIRST landing — taken here, from THIS store's own writer, when the bound is still empty — and is reused by the
+   *  second; never before an awaited teardown). A landing that fails or meets the bound is the writer's own line and stays owed —
+   *  nothing thrown, as the release (a mount's change never failed its act on the file). → Promise<boolean> */
+  _landed({ bound = null } = {}) {
+    try {
+      if (!this._hold.writable('a machine-mounts.json write')) return Promise.resolve(false);
+      const W = this._writer();
+      if (typeof W.durable !== 'function') return Promise.resolve(true);   // a suite's writer that writes in place
+      const dl = bound ? (bound.deadline != null ? bound.deadline : (bound.deadline = W.flushDeadline())) : W.flushDeadline();
+      const ms = dl - W.flushDeadline(0);
+      if (!(ms > 0)) return Promise.resolve(false);   // the bound already spent (a removal's teardown or its first landing took it): nothing waited, the write stays owed on the writer
+      return Promise.resolve(W.durable(this._file, { timeoutMs: ms })).catch(() => false);
+    } catch { return Promise.resolve(false); }
   }
   _writer() { return this._storeWriter || require('./store-writer.js').storeWriter(); }
   /** B-574d (r4796 M2): a pull's landing stamp (`lastLiveAt`) has ONE reader, the pair rank (_recheckPairs: «the record live LAST
@@ -891,7 +908,7 @@ class MachineMounts {
     if (tunnelPort) this._pushTunnelOwned.add(id);
     this._state.mounts.push(rec);
     if (door) (this._doors || (this._doors = new Map())).set(id, Promise.resolve(door));
-    this._save({ now, why: 'a push mount added' }); this._notify();
+    this._save({ now, why: 'a push mount added' }); if (now) await this._landed(); this._notify();   // B-574d S-mounts: awaited (the loop never held)
     return { id, mountpoint: rec.mountpoint, os: osKind, method, via: tunnelPort ? 'tunnel' : 'public', ...(pushSaid ? { unconfirmed: true, said: { code: pushSaid.code, params: pushSaid.params } } : method === 'net-use' && !drive ? { said: { code: 'push_drive_unknown', params: {} } } : {}) };   // r5954 THE MUST: a success names no failure (never `error`) — the page reads it as the success it is
     } catch (e) {
       // a FAILED push must not leak its freshly-minted credential — every
@@ -1032,7 +1049,11 @@ class MachineMounts {
       if (askedReal) this._realMp.set(rec.id, askedReal);   // r6 (read 5 #1): only a REAL answer is kept — no answer is asked again (never the path as written)
       this._state.mounts.push(rec);
       this._save({ now, why: 'a pull mount added' });
+      if (now) (this._landingOwed || (this._landingOwed = new Set())).add(rec.id);   // B-574d S-mounts (R3): no road brings it up before its record landed (_up)
     }
+    // B-574d S-mounts: the press AWAITS the landing (the loop never held) — a press that found the record (asked twice) waits for it
+    // too; the pull goes up only after it, and never for a record removed meanwhile
+    if (now) { try { await this._landed(); } finally { this._landingOwed?.delete(rec.id); } if (!this._state.mounts.some((m) => m.id === rec.id)) throw removedWhileMounting(); }
     await this._upAsked(rec);
     this._notify();
     return { ...rec, live: this._live.has(rec.id) };
@@ -1047,7 +1068,7 @@ class MachineMounts {
   }
 
   async _up(rec) {
-    if (this._live.has(rec.id) || this._mounting.has(rec.id)) return;   // up or being made: nothing to wait for (a second press never queues)
+    if (this._live.has(rec.id) || this._mounting.has(rec.id) || this._landingOwed?.has(rec.id)) return;   // up or being made: nothing to wait for (a second press never queues); B-574d S-mounts: a record whose press awaits its landing is brought up by that press
     // B-844b r4 (its read 3 #1a): the FIRST mount of this hub — a machine dialling in before restore's check — runs the pair check
     // first (one shared check): which record holds a folder is never decided by which machine redialled first
     if (!this._pairsOnce) this._pairsOnce = this._recheckPairs().catch(() => { });
@@ -1226,7 +1247,7 @@ class MachineMounts {
       this._pushDown?.delete(id);
     }
     this._state.mounts.splice(i, 1); this._pushSaid?.delete(id);   // B-1754 follow: its row's own words go with it (its real path stays known: a chain of it still ending must see a record added again on that folder)
-    this._save({ now, why: 'a mount removed' }); this._notify();
+    this._save({ now, why: 'a mount removed' }); if (now) await this._landed(); this._notify();   // B-574d S-mounts: awaited (the loop never held)
     if (rec.dir === 'pull') this._recheckPairs().catch(() => { });   // B-844b / B-6c4f: the record it held back may be free now
     // r3813: a push mount's machine side that could not be reached is SAID (its token is revoked, so the stale mount there opens nothing)
     if (side && /^drive-/.test(side) && MachineMounts.isDrive(rec.mountpoint)) return { ok: true, machineSide: side, drive: rec.mountpoint };   // B-dfaf's cure round: the letter its words name
@@ -1729,7 +1750,7 @@ class MachineMounts {
     for (const rec of [...this._state.mounts.filter((m) => m.hostId === hostId)]) {
       try { const r = await this.unmount(rec.id); if (r && r.machineSide) sides.push({ side: r.machineSide, ...(r.drive ? { drive: r.drive } : {}) }); } catch { }
     }
-    if (now) this._save({ now: true, why: 'a machine removed', bound });   // r5156: ONE landing for all its records (a person's removal), its bound shared
+    if (now) { this._save({ now: true, why: 'a machine removed' }); await this._landed({ bound }); }   // B-574d S-mounts: awaited (the loop never held) — r5156: ONE landing for all its records (a person's removal), its bound shared
     // B-f276 family unit 2 (r3081): a PERSON removed this machine — its reverse-mount tokens with no record here (minted before a torn
     // lift: unknown to the sweep) are revoked now, by their owner (the un-pairing asked revokeHeldFor first: the token store reads)
     if (this._state.tornAt) {

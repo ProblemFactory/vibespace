@@ -174,11 +174,13 @@ execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format
 const MOUNT_CID = '111122223333-mailfake.apps.googleusercontent.com';
 const MOUNT_CSEC = 'GOCSPX-mail-MOUNT-s3cret-ui-7Q';   // fake, unmistakable in any byte stream
 const MOUNT_EMAIL = 'archive.owner@example.test';
-const MOUNT_ID = (() => {
+const MOUNT_SEED = (() => {
   const { MountManager } = require(path.join(wt, 'src/mounts.js'));
   const mm = new MountManager({ dataDir: path.join(wt, 'data') });
-  return mm.add({ type: 'gmail', name: 'mail archive', token: '{"access_token":"fake-at","refresh_token":"fake-rt"}', clientId: MOUNT_CID, clientSecret: MOUNT_CSEC, email: MOUNT_EMAIL });
+  return { id: mm.add({ type: 'gmail', name: 'mail archive', token: '{"access_token":"fake-at","refresh_token":"fake-rt"}', clientId: MOUNT_CID, clientSecret: MOUNT_CSEC, email: MOUNT_EMAIL }), mm };
 })();
+const MOUNT_ID = MOUNT_SEED.id;
+await new Promise((r) => MOUNT_SEED.mm.whenSaved(null, r));   // B-574d S-mounts (lane nl-mounts): the add answers once mounts.json landed — the hub this suite boots reads that file
 const MOUNT_OPTION = `From storage: mail archive (custom client ${MOUNT_CID.slice(0, 12)}…, ${MOUNT_EMAIL})`;
 // lane oauth-relay-road: ①–⑪ run on an instance with NO relay page (Settings → Channels: the Lark / Gmail relay pages
 // blank — the local hub's loopback and the pod's route as they were); ⑫ reboots with the relay pages at their defaults

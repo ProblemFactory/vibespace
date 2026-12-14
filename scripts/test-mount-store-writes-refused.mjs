@@ -2,7 +2,9 @@
 // test-mount-store-writes' W2, W4 AND W5, MOVED VERBATIM TO THE HEAVY TIER (B-7e49, lane bl-tests-a, 主开发 r6109): three acts on
 // mounts.json whose landing the real store writer REFUSES (its stand-in thread's failOn) — W2 a person's act throws not-durable and a
 // save no person pressed never throws; W4 an unchanged state after a failed landing is still written once the storage answers; W5 a
-// person's Disconnect is done first and its record lands after. Each waits for the REAL writer's own retry after the refusal (its
+// person's Disconnect is done first and its record lands after (B-574d S-mounts, lane nl-mounts, 主开发 r12117: the person's act AWAITS
+// its landing — W2 and W4 read its answer on the route's road, whenSaved; W5's red plants the old wait before the detach; §SX below: THE
+// REDS of test-mount-store-writes' §S, the old wait planted back — real-writer stall scenes, heavy by the tier rule). Each waits for the REAL writer's own retry after the refusal (its
 // floor is store-pace's RETRY_FLOOR_MS, 1 s, a module constant), once per scene and per red control: 8.1 of the fast file's 10.5 s
 // in the never-lined profile 1c0186721 (machine 2). Everything below is test-mount-store-writes.mjs's own text, in its order, but
 // this head, the try's frame and the three blocks' neighbours: the prelude (lines 57 to 142) is copied whole. The fast file pins
@@ -96,16 +98,17 @@ const RW = SW.create({ log: { log: sink, info: sink, warn: sink, error: sink }, 
 async function landed(file) { let ok1 = false; for (let i = 0; i < 4 && !ok1; i++) ok1 = await RW.durable(file, { timeoutMs: 15000 }) === true; return ok1; }
 
 try {
-  console.log('W2 mounts.json: a person\'s act whose landing FAILS throws not-durable; a save no person pressed never throws');
+  console.log('W2 mounts.json: a person\'s act whose landing FAILS is answered not-durable (at once, as the release); a save no person pressed never throws');
   {
+    const answerOf = (m) => new Promise((r) => m.whenSaved(null, r));   // B-574d S-mounts: the person's answer rides the landing (the route's road): null, or today's not-durable Error
     const scene = async (M) => {
       const w = mountsWorld(M, RW);
-      w.m.add(s3(1));
+      w.m.add(s3(1)); await landed(w.file);
       const old = bytes(w.file), s0 = SAID.length;
       STAND.failOn('mounts.json', true);
       let threw = null, sweepThrew = null;
       try {
-        try { w.m.add(s3(2)); } catch (e) { threw = e; }
+        try { w.m.add(s3(2)); threw = await answerOf(w.m); } catch (e) { threw = e; }
         try { w.m._state.mounts[0].desired = 'mounted'; w.m._save(); } catch (e) { sweepThrew = e; }   // the watchdog's road: a save no person pressed
       } finally { STAND.failOn('mounts.json', false); }
       const kept = bytes(w.file) === old, said = SAID.slice(s0).some((l) => l.includes('mounts.write not written'));
@@ -114,22 +117,22 @@ try {
     };
     const t = await scene(require(path.join(REPO, MO)));
     ok(!!t.threw && t.threw.code === 'not-durable' && t.threw.sentence && !t.sweepThrew && t.kept && t.said && t.later === true,
-      'W2 mounts.json: the refused landing of a person\'s act throws not-durable with law F\'s one sentence, the old file stands, the writer said it, a save no person pressed under the same refusal throws nothing, and both land once the storage answers', t);
+      'W2 mounts.json: the refused landing of a person\'s act is answered not-durable with law F\'s one sentence, the old file stands, the writer said it, a save no person pressed under the same refusal throws nothing, and both land once the storage answers', t);
     let r1 = null, y1 = null;
-    try { r1 = await scene(copyOf(MO, [["    if (miss) throw Object.assign(new Error('Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.'), { code: 'not-durable', status: 503, why: `${why}: ${miss.why || 'the write failed'}` });", "    if (miss) { }"]], 'w2-no-throw')); } catch (e) { y1 = e.message; }
-    ok(!!r1 && r1.threw === null, 'W2 RED CONTROL (the throw taken out): the person\'s act answers as if saved while nothing is on disk', r1 || y1);
+    try { r1 = await scene(copyOf(MO, [["    W.durable(this._file, { timeoutMs: this._bound(), answer: (ok) => toAnswer(ok) });", "    toAnswer(true);"]], 'w2-no-landing')); } catch (e) { y1 = e.message; }
+    ok(!!r1 && r1.threw === null, 'W2 RED CONTROL (the answer taken off the landing): the person\'s act answers as if saved while nothing is on disk', r1 || y1);
     let r2 = null, y2 = null;
-    try { r2 = await scene(copyOf(MO, [["    if (!now) return true;\n", ""]], 'w2-every-save-waits')); } catch (e) { y2 = e.message; }
-    ok(!!r2 && !!r2.sweepThrew, 'W2 RED CONTROL (the `now` gate taken out): the sweep\'s save waits on the storage and throws into its road', r2 || y2);
+    try { r2 = await scene(copyOf(MO, [["    if (now) this._nowWhy = why;", "    { const r = W.flushSync([this._file], { waitedBy: `mounts.json: ${why}` }); if ((r.left || []).some((x) => x && x.file === this._file)) throw this._notDurable(why); }\n    if (now) this._nowWhy = why;"]], 'w2-every-save-waits')); } catch (e) { y2 = e.message; }
+    ok(!!r2 && !!r2.sweepThrew, 'W2 RED CONTROL (the old wait planted back for EVERY save): the sweep\'s save waits on the storage and throws into its road', r2 || y2);
   }
 
   console.log('W4 a FAILED landing, then an UNCHANGED state: the owed write is still written once the storage answers');
   {
     const scene = async (M) => {
       const w = mountsWorld(M, RW);
-      w.m.add(s3(1));
+      w.m.add(s3(1)); await landed(w.file);
       STAND.failOn('mounts.json', true);
-      let threw = null; try { w.m.add(s3(2)); } catch (e) { threw = e && e.code; } finally { STAND.failOn('mounts.json', false); }
+      let threw = null; try { w.m.add(s3(2)); const e = await new Promise((r) => w.m.whenSaved(null, r)); threw = e && e.code; } catch (e) { threw = e && e.code; } finally { STAND.failOn('mounts.json', false); }
       w.m._save();   // nothing changed since the failed landing: asks nothing
       const lands = await landed(w.file), doc = bytes(w.file) || '';
       return { threw, lands, written: doc.includes('made-up-bucket-2') };
@@ -162,8 +165,62 @@ try {
     ok(t.ok === true && !t.threw && t.detached && t.memory === 'unmounted' && t.notOnDisk && t.diskAtAnswer === 'mounted' && t.lands === true && t.diskLater === 'unmounted' && route,
       'W5 a Disconnect whose landing fails: DETACHED first, answered with notOnDisk (the route says it — the page\'s sayNotOnDisk), the old record still on disk at the answer, the new one landed once the storage answers', { ...t, route });
     let red = null, why = null;
-    try { red = await scene(copyOf(MO, [["      this._save();   // B-574d (r4827): the Disconnect's record rides the writer — the act is DONE first; a person's press lands it after its detach (unmount)", "      this._save({ now: true, why: 'a Disconnect' });"], ["    road = road.then((ok) => { if (this._save({ now: true, why: 'a Disconnect', quiet: true }) === false) (this._unmountNotOnDisk = this._unmountNotOnDisk || new Set()).add(id); return ok; });\n", ""]], 'w5-landing-first')); } catch (e) { why = e.message; }   // stale-pins: kept — the release-shaped text, compiled back in as the red control
+    try { red = await scene(copyOf(MO, [["      this._save();   // B-574d (r4827): the Disconnect's record rides the writer — the act is DONE first; a person's press lands it after its detach (unmount)", "      this._save({ now: true, why: 'a Disconnect' }); { const r = this._writer().flushSync([this._file]); if ((r.left || []).some((x) => x && x.file === this._file)) throw this._notDurable('a Disconnect'); }"], ["    road = road.then((ok) => { this._save({ now: true, why: 'a Disconnect' }); return this._landing().then((on) => { if (!on) (this._unmountNotOnDisk = this._unmountNotOnDisk || new Set()).add(id); return ok; }); });", "   "]], 'w5-landing-first')); } catch (e) { why = e.message; }   // stale-pins: kept — the release-shaped text, compiled back in as the red control
     ok(!!red && (red.threw === 'not-durable' || !red.detached), 'W5 RED CONTROL (the landing asked before the detach, as at dd2e53e79): the press throws «not on disk» while the mount was never detached', red || why);
+  }
+  // ── SX: THE REDS of test-mount-store-writes' §S (B-574d S-mounts, lane nl-mounts, 主开发 r12116 / r12117): the release's wait planted
+  // back in a copy holds the loop's turn for the writer's whole bound while the store's write is HELD (a fact placed on the stand-in
+  // thread, never the machine's load): the press's own call returns only at the bound, the person answered INSIDE it, a timer armed
+  // before it not fired. Its product twin (same scene): the call returns at once, nothing answered in it. Each copy says it was read.
+  console.log('SX the old wait planted back (a copy): the press\'s call holds the loop\'s turn for the writer\'s bound — the REDS of §S');
+  {
+    const quietLog = { log() { }, info() { }, warn() { }, error() { } };
+    const heldW = () => SW.create({ log: quietLog, workerPath: STAND.path, durableMs: 60000, graceMs: 600 });   // its sync bound 200 ms
+    const resOf = () => { const r = { n: 0, code: 200, body: null, headersSent: false, status(c) { r.code = c; return r; }, json(b) { r.n++; r.body = b; r.headersSent = true; return r; }, setHeader() { } }; return r; };
+    const PLANT = {}; globalThis.__plantRead = (n) => { PLANT[n] = (PLANT[n] || 0) + 1; };
+    const MARK = (n) => ` globalThis.__plantRead && globalThis.__plantRead(${JSON.stringify(n)});`;
+    const sxMounts = async (M, tag) => {
+      const W = heldW();
+      try {
+        const d = dirOf(tag), file = path.join(d, 'mounts.json');
+        const m = new M.MountManager({ dataDir: d, broadcast: () => { }, storeWriter: W }); MADE.push(m);
+        m.add(s3(0)); await W.durable(file, { timeoutMs: 15000 }); await tick(20);
+        STAND.clearApplied('mounts.json'); STAND.holdUntil('mounts.json');
+        let fired = false; setTimeout(() => { fired = true; }, 0);
+        const bound = W.flushDeadline() - W.flushDeadline(0), t0 = W._now(), res = resOf();
+        let inCall = null; try { const id = m.add(s3(1)); m.replySaved(res, () => ({ success: true, id })); } catch (e) { inCall = (e && e.code) || String(e); }
+        const heldMs = W._now() - t0, firedAtReturn = fired, answeredInCall = inCall || (res.n ? res.code : null);
+        for (let i = 0; i < 1600 && !STAND.applied('mounts.json').includes('hold'); i++) await tick(5);   // the scene FORMED (its hold applied on the thread) before it is released — the product's call returns at once (pattern trap 2)
+        STAND.unhold('mounts.json'); await W.durable(file, { timeoutMs: 15000 }); await tick(20);
+        return { bound, heldMs, firedAtReturn, answeredInCall, applied: STAND.applied('mounts.json') };
+      } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
+    };
+    const sxMachine = async (MX, tag) => {
+      const W = heldW();
+      try {
+        const w = machineWorld(MX, W, (d) => [pull(1, d), pull(2, d)]);
+        STAND.clearApplied('machine-mounts.json'); STAND.holdUntil('machine-mounts.json');
+        let fired = false; setTimeout(() => { fired = true; }, 0);
+        const bound = W.flushDeadline() - W.flushDeadline(0), t0 = W._now();
+        const p = w.m.unmount('mm-made1', { now: true });   // a pull not live: nothing awaited before its save — the call runs to it in this turn
+        const heldMs = W._now() - t0, firedAtReturn = fired;
+        for (let i = 0; i < 1600 && !STAND.applied('machine-mounts.json').includes('hold'); i++) await tick(5);   // the scene FORMED before it is released (pattern trap 2)
+        STAND.unhold('machine-mounts.json'); await p.catch(() => { }); await W.durable(w.file, { timeoutMs: 15000 });
+        return { bound, heldMs, firedAtReturn, applied: STAND.applied('machine-mounts.json') };
+      } finally { STAND.unhold('machine-mounts.json'); try { W.stop(); } catch { } }
+    };
+    const g1 = await sxMounts(require(path.join(REPO, MO)), 'sx-mounts');
+    ok(g1.applied.includes('hold') && g1.answeredInCall === null, 'SX mounts.json, the product: a storage added while its write is held — the call returns with nothing answered in it (the answer waits on the landing)', g1);
+    let r1 = null, y1 = null;
+    try { r1 = await sxMounts(copyOf(MO, [["    if (now) this._nowWhy = why;", "    if (now) { this._nowWhy = why;" + MARK('mounts') + " const r = W.flushSync([this._file], { waitedBy: `mounts.json: ${why}` }); if ((r.left || []).some((x) => x && x.file === this._file)) throw this._notDurable(why); }"]], 'sx-mounts-old-wait'), 'sx-mounts-red'); } catch (e) { y1 = e.message; }
+    ok(!!r1 && (PLANT.mounts || 0) > 0 && r1.applied.includes('hold') && r1.answeredInCall === 'not-durable' && r1.firedAtReturn === false && r1.heldMs >= r1.bound - 2,
+      'SX RED CONTROL mounts.json (the release\'s flushSync planted back in _save): the add\'s call holds the loop\'s turn for the writer\'s bound — answered «not on disk» INSIDE the call, the timer armed before it not fired', r1 || y1);
+    const g2 = await sxMachine(require(path.join(REPO, MM)), 'sx-machine');
+    ok(g2.applied.includes('hold'), 'SX machine-mounts.json, the product\'s scene FORMS (a mount removed while its write is held — its loop turns are §S4\'s): the control below runs this scene on a copy', g2);
+    let r2 = null, y2 = null;
+    try { r2 = await sxMachine(copyOf(MM, [["      if (boot) W.flushSync([this._file], { waitedBy: `machine-mounts.json: ${why}` });", "      if (boot || now) {" + MARK('machine') + " W.flushSync([this._file], { waitedBy: `machine-mounts.json: ${why}` }); }"]], 'sx-machine-old-wait'), 'sx-machine-red'); } catch (e) { y2 = e.message; }
+    ok(!!r2 && (PLANT.machine || 0) > 0 && r2.applied.includes('hold') && r2.firedAtReturn === false && r2.heldMs >= r2.bound - 2,
+      'SX RED CONTROL machine-mounts.json (the release\'s flushSync planted back for a person\'s act): the removal\'s call holds the loop\'s turn for the writer\'s bound', r2 || y2);
   }
 } finally { /* the real writer stops at the end */ }
 

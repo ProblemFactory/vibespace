@@ -2231,6 +2231,7 @@ console.log('\n⑮ a storage mount\'s own OAuth client, borrowed by a Gmail acco
   mm._save();
   let mountDecs = 0;   // every opening of a mount's ciphertext with .mounts-key
   { const realDec = mm._box.dec.bind(mm._box); mm._box.dec = (b) => { mountDecs++; return realDec(b); }; }
+  await new Promise((r) => mm.whenSaved(null, r));   // B-574d S-mounts (lane nl-mounts): a person's add answers once mounts.json landed — the file is read after that answer
   const mRaw = fs.readFileSync(path.join(mdir, 'mounts.json'), 'utf-8');
   const mountCipher = JSON.parse(mRaw).mounts.find((m) => m.id === P).clientSecretEnc;
   ok(!mRaw.includes(CSEC) && typeof mountCipher === 'string' && SB.secretBox(path.join(mdir, '.mounts-key')).dec(mountCipher) === CSEC, 'FIXTURE: the mount holds the custom client with its secret sealed under .mounts-key');
