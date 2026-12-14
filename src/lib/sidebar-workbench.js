@@ -801,7 +801,7 @@ export function installSidebarWorkbench(Sidebar) {
         // the color↔project mapping is unambiguous — a colored dot on the
         // header names the color, the cards share the left strip.
         const { host: projHost, folder: projFolder } = recentFolderOf(cwd, list[0]);   // the follow (F4): the project's MACHINE and bare folder (G9: one helper, its leg with a red)
-        const hue = projectHue(folderGroupOf(p0.host || null, cwd, p0.hostName || null));
+        const hue = projectHue(folderGroupOf(list[0].host || null, cwd, list[0].hostName || null));   // the project's first row (its group key: the Active zone's input, F1/F3) — r12127: its p0 was declared nowhere
         const color = `hsl(${hue} 55% 52%)`;
         const head = document.createElement('div');
         head.className = 'wb-proj-head';

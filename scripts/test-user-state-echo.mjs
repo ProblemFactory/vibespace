@@ -2237,5 +2237,51 @@ console.log('§U1 the folder sets keyed by the machine\'s id (src/user-state-ops
     'F1: every copy of the rule reads the ONE rule (the page\'s strip, the session start, the inbox reopen) — no copy of the base\'s rule is left');   // stale-pins: kept — a deliberate absence check: the base's rule must stay GONE from every copy
 }
 
+// 主开发 r12127 (B) — THE RECENT ZONE's OWN-MACHINE BRANCH, DRAWN (not read as text): the folder sets' follow (G9 above) pinned the
+// zone's helper call by its text and drove the helper pure; nothing DREW the branch, so the line after it read a p0 declared nowhere
+// (a ReferenceError at every draw of a project there — lane bl-ci's test-undeclared-names found it). Here the REAL Sidebar prototype
+// (test-sessions-sweep's shape) draws the Sessions tab over a minimal DOM stand-in with ONE project of this hub: a running conversation
+// and a stopped one of the last seven days in the same folder. The Recent zone draws the project's head, coloured by the project's
+// group — the SAME colour the Active zone gives its running card (F1/F3). RED: a copy with the train's line planted back — the draw throws.
+{
+  const mkEl = (tag) => {
+    const el = { tagName: tag, children: [], className: '', textContent: '', title: '', type: '', disabled: false, dataset: {}, _props: {},
+      classList: { add: (c) => { el.className = (el.className + ' ' + c).trim(); }, remove() { }, toggle() { }, contains: (c) => el.className.split(/\s+/).includes(c) },
+      setAttribute() { }, append(...c) { el.children.push(...c); }, appendChild(c) { el.children.push(c); return c; }, querySelector: () => null, closest: () => null, remove() { }, after() { } };
+    el.style = { setProperty: (k, v) => { el._props[k] = v; } };
+    Object.defineProperty(el, 'innerHTML', { get: () => el._html || '', set: (v) => { el._html = v; el.children = []; } });
+    return el;
+  };
+  const { Sidebar } = await import(pathToFileURL(path.join(REPO, 'src/lib/sidebar.js')).href);   // BEFORE the stand-in (a page module may bind at load)
+  const hadDoc = globalThis.document;   // (both host picks are set below: the draw reads no localStorage)
+  globalThis.document = { createElement: mkEl, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener() { }, removeEventListener() { } };
+  try {
+    const CWD = '/home/u/made-up-recent-project', T = Date.now();
+    const LIVE = { id: 'rz-live', sessionKey: 'rz-live', status: 'live', startedAt: T - 30000, cwd: CWD, name: 'made-up live' };
+    const STOP = { id: 'rz-stop', sessionKey: 'rz-stop', status: 'stopped', startedAt: T - 60000, cwd: CWD, name: 'made-up stopped' };
+    const draw = (proto) => {
+      const self = Object.create(proto);
+      Object.assign(self, { listEl: mkEl('div'), _activeTab: 'folders', _regularMode: false, _manageMode: false, app: { showNewSessionDialog() { } }, _wbRecentHost: '', _wbHistoryHost: '',
+        _allSessions: [LIVE, STOP], _hostsData: { hosts: [] }, _ensureHostsData() { }, _appendKindHint() { }, _appendStatusHint() { }, _appendStaleHint() { }, _renderServiceHintRows() { },
+        _buildSessionCard: (s) => { const c = mkEl('div'); c.dataset.id = s.id; return c; }, isStarred: () => 0, isArchived: () => false, isFolderArchived: () => false });
+      let threw = null; try { self._renderWorkbench([LIVE, STOP]); } catch (e) { threw = { name: (e && e.name) || null, message: String((e && e.message) || e).slice(0, 160) }; }
+      const kids = self.listEl.children, head = kids.find((c) => c && /\bwb-proj-head\b/.test(c.className || '')) || null;
+      const live = kids.find((c) => c && /\bwb-active-card\b/.test(c.className || '')) || null, card = kids.find((c) => c && /\bwb-proj-card\b/.test(c.className || '')) || null;
+      return { threw, head: !!head, title: head ? head.title : null, color: head ? head._props['--wb-proj-color'] || null : null, liveStrip: live ? live._props['--wb-strip'] || null : null, stopCard: card ? card.dataset.id : null };
+    };
+    const g = draw(Sidebar.prototype);
+    ok(g.threw === null && g.head && g.title === CWD && typeof g.color === 'string' && /^hsl\(\d+ 55% 52%\)$/.test(g.color) && g.color === g.liveStrip && g.stopCard === 'rz-stop',
+      'r12127 (B): the Recent zone DRAWS a project of this hub — its head (the project\'s folder, coloured by its group: the SAME colour as the Active zone\'s running card of that folder) and its stopped card under it; the draw throws nothing', g);
+    const MCr = mutantCopies('user-state-echo-recent', REPO);
+    const CURED = "        const hue = projectHue(folderGroupOf(list[0].host || null, cwd, list[0].hostName || null));";
+    const TRAIN = "        const hue = projectHue(folderGroupOf(p0.host || null, cwd, p0.hostName || null));";   // stale-pins: kept — the train's line, compiled back in as the red control
+    const wbR = await import(MCr.write('src/lib/sidebar-workbench.js', anchored(read('src/lib/sidebar-workbench.js'), CURED, TRAIN, 'the train\'s Recent line'), 'p0-train', { esm: true }));
+    class TrainSidebar extends Sidebar { }
+    wbR.installSidebarWorkbench(TrainSidebar);
+    const r = draw(TrainSidebar.prototype);
+    ok(!!r.threw && r.threw.name === 'ReferenceError' && /\bp0\b/.test(r.threw.message) && !r.head,
+      'RED CONTROL (the train\'s line, p0 declared nowhere): the same draw throws a ReferenceError at the project\'s colour — no head, no card: the Recent list breaks for every project of this hub', r);
+  } finally { globalThis.document = hadDoc; }
+}
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
