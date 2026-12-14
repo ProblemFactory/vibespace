@@ -6,7 +6,8 @@
 //   ① a REBUILT card — a view-only transcript holding the server's post of a REAL wake block (the transcript keeps
 //      it name-less, as the CLI recorded it): the card's head says the account, the conversation's name is a link,
 //      the block the assistant was told sits folded — the card's visible words never show the raw id
-//   ② a real mouse click on that name opens THE conversation's window (the id resolved from the panel's own list —
+//   ② a real mouse click on that name opens THE conversation's window — pressed once nothing covers it (a wait on that fact,
+//      COVER_CLEAR_MS; a wait that waited names the cover; a RED CONTROL plants one — r11899) (the id resolved from the panel's own list —
 //      a rebuilt card carries no account id)
 //   ③ a LIVE card — the message the normalizer emits for a wake (`peerChannel`, the ladder's ref) fed through the
 //      view's own op path: "<name>: 1 message from Ada — …" with the name as the link; a real click opens it
@@ -119,7 +120,33 @@ ok(card.head === 'VibeSpace · Channels · fake-poll' && card.link === 'Ops room
 ok(gateOf(card.folded) && !/fake-poll-ops/.test(card.visible), 'the block the assistant was told is folded; the card\'s visible words never show the raw id', card.visible);
 // ── ② a real click opens it ──
 console.log('② a real click on the name opens the conversation');
-ok(verdictOf(await realClick('.chat-view .chat-vs-notice .chat-vs-notice-conv')), 'the name is the topmost element under the pointer');
+// r11871 / r11899: the page's «the card exists» is not «nothing covers its name». Before the press, a wait on that FACT — the name the
+// topmost element at its own centre, scrolled into view as the door measures it — under the named bound COVER_CLEAR_MS (polled at
+// 50 ms). A wait that had to wait SAYS, in the leg's own line (green or red), what stood over the name at its first look and for how
+// long; at the bound it is red, naming the cover (a cover of the product's that never leaves goes to 主开发 as the product's). The door's
+// own miss (realClick.lastMiss: what was under the pointer) is the leg's detail — a miss is never silent again (the hosted red had none)
+const NAME = '.chat-view .chat-vs-notice .chat-vs-notice-conv', COVER_CLEAR_MS = 5000;
+const coverLook = (sel) => evaljs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return { clear: false, over: 'no such element' }; e.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = e.getBoundingClientRect(); if (!r.width || !r.height) return { clear: false, over: 'nothing yet — the name is not laid out (a zero box)' }; const h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); const d = (n) => (n ? n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (n.classList && n.classList.length ? '.' + [...n.classList].join('.') : '') : 'nothing'); return { clear: !!h && (h === e || e.contains(h)), over: d(h) }; })()`);
+const coverClear = async (sel, ms = COVER_CLEAR_MS) => {
+  const t0 = Date.now(), first = await coverLook(sel);
+  if (first && first.clear) return { clear: true, waited: 0 };
+  let last = first;
+  while (Date.now() - t0 < ms) { await sleep(50); last = await coverLook(sel); if (last && last.clear) return { clear: true, waited: Date.now() - t0, over: first && first.over }; }
+  return { clear: false, waited: Date.now() - t0, over: first && first.over, still: last && last.over };
+};
+const coverWords = (c) => (c.clear && !c.waited ? '' : c.clear ? ` — it WAITED ${c.waited} ms: at its first look ${c.over} stood over the name` : ` — NOT CLEAR in ${COVER_CLEAR_MS / 1000} s: at its first look ${c.over} stood over the name, at the bound ${c.still}`);
+const plantCover = () => evaljs(`(() => { const e = document.querySelector(${JSON.stringify(NAME)}); e.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = e.getBoundingClientRect(); const d = document.createElement('div'); d.id = 'vs-planted-cover'; d.style.cssText = 'position:fixed;z-index:2147483647;background:transparent;left:' + (r.x - 4) + 'px;top:' + (r.y - 4) + 'px;width:' + (r.width + 8) + 'px;height:' + (r.height + 8) + 'px'; document.body.appendChild(d); setTimeout(() => d.remove(), 800); return true; })()`);
+// ② RED CONTROL (r11899): a cover planted over the name for 800 ms (a plain div, removed by its own timer). The press at once, as the leg
+// pressed before, MISSES — the door names the cover. Planted again, the wait sees it at its first look and waits it out
+await plantCover();
+const atOnce = await realClick(NAME), missAtOnce = realClick.lastMiss;
+await plantCover();
+const planted = await coverClear(NAME);
+ok(atOnce === false && /vs-planted-cover/.test(JSON.stringify(missAtOnce || {})) && planted.clear === true && planted.waited >= 300 && /vs-planted-cover/.test(String(planted.over || '')),
+  `② RED CONTROL: a cover planted over the name for 800 ms — the press at once (as before) misses and the door names it; the wait sees it and waits it out${coverWords(planted)}`, { atOnce, missAtOnce, planted });
+const cover2 = await coverClear(NAME);
+const pressed2 = cover2.clear ? await realClick(NAME) : false;
+ok(cover2.clear === true && verdictOf(pressed2), `the name is the topmost element under the pointer${coverWords(cover2)}`, { cover: cover2, miss: realClick.lastMiss });
 ok(verdictOf(await waitFor(`!!(${channelWindow('fake-poll-ops')})`, 15000)), 'the click opened a channel window');
 const w1 = await evaljs(channelWindow('fake-poll-ops'));
 await waitFor(`(${channelWindow('fake-poll-ops')}).title === 'Ops room'`, 15000);
