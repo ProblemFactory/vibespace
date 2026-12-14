@@ -4143,6 +4143,13 @@ the verdict, whatever the kept copy's age (it is fresh for six hours otherwise):
 account's vendor back-off; the verdict judges that read. COST: one conversations.info a direct send. A read that fails or
 the back-off refuses is NOT KNOWN (the kept caps without their audience): the proposal waits, reason audience, nothing sent.
 An approved send is the person's own act and is not re-read.
+ONE-TO-ONE DMs (r11897 M1): a DM is `dm` only where the other person is KNOWN to be of the account's own workspace (the team
+the adapter keeps for each person; one users.info inside the pace when the person is not kept fresh): another team ⇒
+`external`, not known ⇒ `unknown` (review) — whatever Slack's shared flag says. THE CAUTIOUS SIDE, which a person will meet:
+a person of ANOTHER workspace of the SAME organization (one company, several workspaces — Enterprise Grid) reads `external`
+too, so a DM with them waits for approval; a shape the adapter does not know is not
+`public` (r11897 S1, `is_channel` only), and an answer naming another conversation is not read. NOTHING OF SLACK IS HELD AND
+SENT LATER: a direct send goes in its propose or not at all (a held release is another provider's — Lark's sendHold).
 A token caller sets no policy and grants no send (the policy door, every access / assignment write carrying `send`). Pacing:
 a second send to one conversation within a second waits once, a third is refused, never queued. `caps.prepareSend` resolves @names to ids at
 propose (stored, shown, sent verbatim; ambiguous ⇒ refused), `convCaps.audience` = who will see it; `idempotency:

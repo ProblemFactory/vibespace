@@ -149,6 +149,8 @@ export function routeErrorText(r, { fallback = null, ruleLabel = (k) => k } = {}
     case 'bad-policy': case 'bad-grant': case 'bad-request':
       // lane reaction-approve-shown: an Approve that carried no `shown` digest — what is missing, never «reload»
       if (r.why === 'shown-required') return t('This card did not send the digest of what it shows — nothing was approved');
+      // Slack «send directly» (r11897 S3 (c)): the policy door's refusal on a conversation KNOWN shared, in the person's language
+      if (r.why === 'audience-shared') return t('This conversation includes people from another organization: “send directly” is not offered here — every message waits for your approval');
       return raw ? t('The request was refused: {error}', { error: raw }) : t('The request was refused');
     // lane channel-threads (2026-09-28, spec §2.7 / §9): threads + reactions, every refusal in words
     case 'bad-emoji': return t('That emoji is not one this channel allows');

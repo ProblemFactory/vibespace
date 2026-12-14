@@ -481,7 +481,8 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     if (!rows.length && !dir.length) { archiveLine(); if (r.stretchWithheld || (r.archive && r.archive.listed && r.moreOlder)) return; console.log(all ? 'no channel conversations are visible or requestable for you right now (the user can grant access, or let agents see an account\'s list; for mail, tell the user which mail you need — its subject or its sender — and ask for access to it).' : 'no channel conversations are visible to you right now (ask the user to grant you access; `list --all` shows what you may request).'); connectLine(); return; }
     const via = (v) => (v && v !== 'conversation' ? ` via the ${v === 'account' ? 'whole account' : 'rule'}` : '');
     for (const c of rows) {
-      const chips = [c.level === 'requestable' ? 'requestable (not readable yet)' : 'visible', c.canSend ? `reply → ${c.policy === 'direct' ? 'sends directly' : 'user approves'}` : `no reply (${c.sendWhy || 'not offered'})`];
+      // r11897 S3 (a): who would see a reply not known yet — the next reply reads it and may then go at once
+      const chips = [c.level === 'requestable' ? 'requestable (not readable yet)' : 'visible', c.canSend ? `reply → ${c.policy === 'direct' ? 'sends directly' : c.policyReadsAtSend === true ? 'who would see it is read at your next reply; it may then go at once' : 'user approves'}` : `no reply (${c.sendWhy || 'not offered'})`];
       if (c.policy) chips.push(`policy: ${policyWords({ mode: c.policy, source: c.policySource, why: c.policyWhy })}`);
       // R4: ACCESS and NOTIFICATION are two separate facts
       const acc = c.access || (c.assigned ? { authority: c.authority, via: c.assignedVia } : null);

@@ -827,6 +827,9 @@ Without a workspace app, the person makes their own app with a one-time setup to
   the Outbox roads; the raw channel API keeps its own approval for each call. Who would see it is read AT the send: a
   proposal that would go out directly reads the conversation once more first (one Slack read per direct send, inside the
   account's rate back-off); a read that fails or is held back leaves it "unknown" and the proposal waits for the person.
+  A direct message reads as internal only where the other person is known to be of the person's own workspace; another
+  workspace reads as shared — also one of the SAME organization (one company with several workspaces): a DM with such a
+  colleague waits for approval — and a person not known yet as "unknown".
 - Pacing on Slack: one message a second per conversation — a second send within that second waits once (about a second) and
   goes; a third at once is refused (`rate-limited`), never queued and never sent later. A lost answer (`unknown`) is never
   resent and no receipt comes by itself: the propose answers "not pending" with the unknown words.

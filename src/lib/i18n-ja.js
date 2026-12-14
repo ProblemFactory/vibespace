@@ -5785,6 +5785,8 @@ export default {
   "it includes people from another organization: every message waits for your approval": "ほかの組織の人が含まれています：すべてのメッセージがあなたの承認を待ちます",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
   "who would see it is not known yet: every message waits for your approval until it is — it is read when the conversation is next opened or written to": "誰が見るかがまだわかりません：わかるまですべてのメッセージがあなたの承認を待ちます——次にこの会話を開くか書き込むときに読み取ります",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
   "Not full delegation — {why}": "完全な委任ではありません——{why}",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
+  "This conversation includes people from another organization: “send directly” is not offered here — every message waits for your approval": "この会話には他の組織の人がいます：ここでは「直接送信」は使えません——すべてのメッセージがあなたの承認を待ちます",   // Slack «send directly» (lane nl-mounts, 主开发 r11897 S3)
+  "your “send directly” is kept and applies again if it stops being shared": "あなたの「直接送信」は保持され、共有でなくなると再び適用されます",   // Slack «send directly» (lane nl-mounts, 主开发 r11897 S3)
   "send waits: who would see it is not known yet — it is read when the conversation is next opened or written to": "送信は待機中：誰が見るかがまだわかりません——次にこの会話を開くか書き込むときに読み取ります",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
   "it includes people from another organization": "ほかの組織の人が含まれています",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)
   "who would see it is not known yet": "誰が見るかがまだわかりません",   // Slack «send directly» (lane nl-mounts, 主开发 r11355)

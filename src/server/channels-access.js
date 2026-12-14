@@ -2317,7 +2317,9 @@ function create(engineCtx) {
         level: reach.level, unread: en.unread || 0, lastAt: en.lastAt || null, polledAt: laneOf(en).lastPollAt || null,
         canSend: !!who.as, sendWhy: who.why, sendAs: who.as, identityMarking: c.identityMarking,
         // lane account-policy-door: the effective mode AND where it comes from (account / conversation / vendor default)
-        ...(() => { const pf = policyFor(rec, en); return { policy: pf.mode, policySource: pf.source, ...(pf.source === 'audience' ? { policyWhy: pf.audienceWhy } : {}) }; })(),
+        // r11897 S3 (a): a direct held for want of an audience, where the caller holds a send row, is read AT ITS NEXT REPLY and
+        // may then go at once (`policyReadsAtSend`) — the list says so, never «the user approves» alone
+        ...(() => { const pf = policyFor(rec, en); return { policy: pf.mode, policySource: pf.source, ...(pf.source === 'audience' ? { policyWhy: pf.audienceWhy } : {}), ...(pf.source === 'audience' && pf.audienceWhy === 'unknown' && acc.some((x) => x.row.authority === 'send') ? { policyReadsAtSend: true } : {}) }; })(),
         access: acc.length ? { authority, via: acc[0].source, as: acc[0].row.principal.kind } : null,
         watched: wat.length ? { notify: wat[0].watcher.notify, mode: wat[0].watcher.mode, via: wat[0].source, as: wat[0].watcher.principal.kind, delivery: F.deliveryModeOf(wat[0].watcher), setBy: F.watchOriginOf(wat[0].watcher) } : null,
         // the pre-R4 names (a CLI older than this server reads them)
