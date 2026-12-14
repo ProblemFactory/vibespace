@@ -1061,7 +1061,7 @@ if (!probe) {
     let did = false;
     try { for (const x of [w.SID, ...w.more.map((m) => m.sid)]) { const a = w.ar._armed.get(x); if (a) a.resetsAt = T - GRACE_MS - 1000; } const b = w.fired.length; w.ar.tick(T); const ids = [w.SID, ...w.more.map((m) => m.sid)]; for (let k = 0; k < 600 && ids.some((x) => (w.sessions.get(x) || {})._arFiring); k++) await new Promise((r) => setTimeout(r, 5)); did = w.fired.length > b; } finally { Date.now = realNow; }   // (B-b4af: each gate waited for by its own settle, never probeDelay + 300 / 40 ms)
     cap.done();
-    const res = { did, link: w.nameOf(w.am.poolCurrentFor(w.P, w.SID)), probed: w.probed.slice(), firedOn: w.firedOn.slice(), lines: cap.lines ? cap.lines.slice() : [] };
+    const res = { did, link: w.nameOf(w.am.poolCurrentFor(w.P, w.SID)), ids: { ...w.id }, P: w.P, probed: w.probed.slice(), firedOn: w.firedOn.slice(), lines: cap.lines ? cap.lines.slice() : [] };
     w.end();
     return res;
   };
@@ -1077,7 +1077,7 @@ if (!probe) {
       ok('§4i RED CONTROL: without the re-decision AND the last check the SAME fire continues into m-spare — the member its own fresh probe just called spent (the wall again)', gateOf(r) && r.did === true && r.link === 'm-spare', JSON.stringify(r));
       // THE FIRE'S LAST CHECK IS THE LINK'S MEMBER (acceptance r3): with the re-decision out, the belt alone still holds it
       const h = await fire(MG.load('src/server/usage-pool-engine.js', editAnchor(esrc, cut, '', "src/server/usage-pool-engine.js"), 'no-redecide-belt'));
-      ok('§4i THE LAST CHECK (acceptance r3): with the re-decision taken out, the pool\'s «usable via m-ok» is no licence — the link\'s member m-spare is spent on the same reading ⇒ the continue is HELD and said, never sent into the wall', gateOf(h) && h.did === false && verdictOf(h.lines.some((l) => /continue held at the fire — m-spare, the member its link names, cannot serve/.test(l))), JSON.stringify(h && { did: h.did, link: h.link }));
+      ok('§4i THE LAST CHECK (acceptance r3): with the re-decision taken out, the pool\'s «usable via m-ok» is no licence — the link\'s member m-spare is spent on the same reading ⇒ the continue is HELD and said, never sent into the wall', gateOf(h) && h.did === false && verdictOf(h.lines.some((l) => l.includes(`continue held at the fire — ${h.ids['m-spare']}, the member its link names, cannot serve`))), JSON.stringify(h && { did: h.did, link: h.link }));
     }
     // ── §4j ONE PROBE PER TARGET, SHARED; ONE CANDIDATE PREDICATE (acceptance r3, reproduced: repro/accept-r2/
     // skeptic-gate-two-trace.mjs + engine-gate-authfail.mjs). b552c972 stamped the 60 s floor BEFORE its await: a sibling
@@ -1093,7 +1093,7 @@ if (!probe) {
       ok('§4j RED CONTROL: a sibling that judges the pre-probe cache continues into m-spare (the wall its fresh probe names)', gateOf(r) && verdictOf(r.firedOn.some((f) => f.link === 'm-spare')), JSON.stringify(r && r.firedOn));
     }
     const af = await fire(null, { authFailOk: true });
-    ok('§4j ONE CANDIDATE PREDICATE: m-ok refused by the vendor a minute ago (the switch\'s 10-min exclusion) and every other member spent ⇒ the continue is HELD and said — never «usable via m-ok» into m-spare\'s wall', gateOf(af) && af.did === false && verdictOf(af.lines.some((l) => /continue held at the fire — no member of pool can serve .*m-ok: refused by the vendor \d+ min ago — retried after 10 min/.test(l))), JSON.stringify(af && { did: af.did, link: af.link }));
+    ok('§4j ONE CANDIDATE PREDICATE: m-ok refused by the vendor a minute ago (the switch\'s 10-min exclusion) and every other member spent ⇒ the continue is HELD and said — never «usable via m-ok» into m-spare\'s wall', gateOf(af) && af.did === false && verdictOf(af.lines.some((l) => new RegExp('continue held at the fire — no member of ' + af.P + ' can serve .*' + af.ids['m-ok'] + ': refused by the vendor \\d+ min ago — retried after 10 min').test(l))), JSON.stringify(af && { did: af.did, link: af.link }));
     const excl = "      if (authOut.has(m.id)) {";
     ok('§4j RED CONTROL: the patch (the verdict without the switch\'s auth exclusion — b552c972) hits', verdictOf(esrc.includes(excl)));
     if (esrc.includes(excl)) {
