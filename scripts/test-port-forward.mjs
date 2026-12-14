@@ -290,7 +290,8 @@ try {
     };
     const pdir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-pfpub-'));
     const logs = [];
-    const mk = (PF = PortForwardManager) => new PF({ hosts, dataDir: pdir, plugins: fakePlugins, broadcast: () => {}, log: (l) => logs.push(l) });
+    const made = [];   // S-ports (r12145): each manager's 30-s sweep stopped before the folder goes — a sweep past it wrote into a removed folder (the process writer's ENOENT line)
+    const mk = (PF = PortForwardManager) => { const m = new PF({ hosts, dataDir: pdir, plugins: fakePlugins, broadcast: () => {}, log: (l) => logs.push(l) }); made.push(m); return m; };
     const disk = () => { try { require('../src/store-writer.js').storeWriter().flushSync([path.join(pdir, 'port-forwards.json')]); } catch { } return JSON.parse(fs.readFileSync(path.join(pdir, 'port-forwards.json'), 'utf-8')); };   // B-574d (r4796): port-forwards.json is the store writer's — a save no person pressed (a reprobe) lands before the file is read
     const id = 'pf-__local__-' + P;
 
@@ -390,6 +391,7 @@ try {
     check('CONTROL item 2: a publish before the service listens keeps http + the URL', real2.a === real2.b && real2.proto === 'http', JSON.stringify(real2));
     check('NEGATIVE CONTROL item 2: the pre-fix probe reads the refused port as TCP and publishes tcp://', mut2.proto === 'tcp' && verdictOf(/^tcp:\/\//.test(mut2.b)), JSON.stringify(mut2));
     await down();
+    for (const m of made) { clearInterval(m._watch); if (m._hold && m._hold.stop) m._hold.stop(); }
     fs.rmSync(pdir, { recursive: true, force: true });
   }
   // ── r3009 (B-f276 family, lane bl-machines-a): THE STORE-READ LAW for port-forwards.json. A read that FAILS (a PLACED refusal of
@@ -467,25 +469,186 @@ try {
     const UNPAIR_WRITE = "    this._persist({ now });   // r5036: a machine's REMOVAL by a person lands at once (its callers pass now); the unpair at a lift rides the writer\n";
     const u3 = await unpairScene(MU.load('src/port-forward.js', anchU(PFS, UNPAIR_WRITE, '', 'unpair-write-cut'), 'unpair-write-cut').PortForwardManager, PM0, 'unpair-write-cut');
     check('RED CONTROL r5029: the unpair\'s write cut (in a copy) — listed without the machine, but read after the landing the file still holds its forward', u3.landed === true && u3.afterIds === 'pf-__local__-7002' && verdictOf(u3.onDisk.includes('pf-h1-7001')), JSON.stringify(u3));
-    // r5116 (N3): A PERSON's ACT ON THE PORTS `now` ROAD (server.js passes it: a protocol change, a forward's removal, …) IS ON DISK WHEN
-    // ITS CALL RETURNS — the file read at once after the call (its save runs before the call's first await), no flush, no wait. RED
-    // CONTROL (a copy): the `now` road's flushSync cut — the write is only owed then (the writer lands it on a later turn of the loop)
-    const nowScene = async (PFM, tag) => {
-      const ndir = fs.mkdtempSync(path.join(path.dirname(dataDir), 'pf-now-')), nfile = path.join(ndir, 'port-forwards.json');
-      fs.writeFileSync(nfile, JSON.stringify({ forwards: [{ id: 'pf-__local__-7003', hostId: '__local__', remotePort: 7003, label: 'local' }] }, null, 2));
-      const pn = new PFM({ hosts, dataDir: ndir, broadcast: () => {}, log: () => {} });
-      const p = pn.setProtoOverride('pf-__local__-7003', 'https', { now: true });
-      const atReturn = (JSON.parse(fs.readFileSync(nfile, 'utf8')).forwards[0] || {}).protoOverride || null;
-      await p; const landed = await pn._writer().durable(nfile, { timeoutMs: 15000 });
-      const later = (JSON.parse(fs.readFileSync(nfile, 'utf8')).forwards[0] || {}).protoOverride || null;
-      clearInterval(pn._watch); if (pn._hold && pn._hold.stop) pn._hold.stop();
-      fs.rmSync(ndir, { recursive: true, force: true });
-      return { tag, atReturn, landed, later };
-    };
-    const NOW_FLUSH = "      if (now) W.flushSync([this.file], { waitedBy: 'port-forwards.json: a forward changed by a person (a Ports press, a machine removed) or a service' });\n";
-    const n0 = await nowScene(PortForwardManager, 'now'), n1 = await nowScene(MU.load('src/port-forward.js', anchU(PFS, NOW_FLUSH, '', 'now-flush-cut'), 'now-flush-cut').PortForwardManager, 'now-flush-cut');
-    check('r5116: a person\'s act on the Ports now road (a protocol change) is ON DISK when its call returns — read at once, no flush, no wait', n0.atReturn === 'https' && n0.landed === true && n0.later === 'https', JSON.stringify(n0));
-    check('RED CONTROL r5116: the now road\'s flushSync cut (in a copy) — the change is NOT on disk at the return (only owed), it lands later', n1.atReturn === null && n1.landed === true && n1.later === 'https', JSON.stringify(n1));
+    // B-574d family (4), slice S-ports (主开发 r12116 / r12119, lane bl-windows; the law r11357) — in the place of r5116's N3 («on disk
+    // when its call returns», the old synchronous flush): A PERSON'S ACT ON THE PORTS `now` ROAD AWAITS ITS LANDING, it never holds the
+    // hub's loop. PLACED, never load: the REAL writer on a stand-in thread (scripts/fixtures/store-stand-writer.cjs), its grace 600 ms
+    // (the bound 200 ms), port-forwards.json's write held until released. EVERY door (the Ports presses, Try again, a machine removed by
+    // either road): S1 HELD — the loop turns while it waits (a timer set BEFORE the press fires first), no answer, no broadcast, nothing
+    // on disk; released: on disk, answered ONCE, broadcast ONCE. S2 THE BOUND — held past it: the door answers what it answered after the
+    // old flush's bound (no refusal), its broadcast with it, the write still held; released, it lands. S3 TWICE while held — each press
+    // answered once, after the landing (a press that wrote nothing waits for what is owed), one broadcast each. S4 THE STOP while held —
+    // the stop's hand-over (beginExit, exitFlush) lands the act; the answer is not sent inside the exit's run (the hub ends there: said
+    // in the line). RED (a copy): the old wait planted back — the door answers before the loop has turned
+    {
+      const SWs = require('../src/store-writer.js');
+      const standDir = fs.mkdtempSync(path.join(path.dirname(dataDir), 'pf-stand-'));
+      const STANDs = require('./fixtures/store-stand-writer.cjs').make(standDir);
+      const quiet = { log() {}, info() {}, warn() {}, error() {} };
+      const B = 'port-forwards.json';
+      const writerOf = () => SWs.create({ log: quiet, workerPath: STANDs.path, graceMs: 600, durableMs: 60000 });
+      const until = async (f, ms = 8000) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await sleep(5); return !!f(); };   // a bounded wait for a witness, never a judgement by the clock
+      const PUB = { publicUrl: 'https://made-up.relay.example.test', publicName: 'made-up', publicSub: 'made-up', publicProto: 'http', proto: 'http' };
+      const L = (n, extra = {}) => ({ id: `pf-__local__-${n}`, hostId: '__local__', remotePort: n, label: `made-up ${n}`, ...extra });
+      const R = (h, n, extra = {}) => ({ id: `pf-${h}-${n}`, hostId: h, remotePort: n, label: `made-up ${n}`, ...extra });
+      const relayCalls = [];
+      const sWorld = (PFM, W, rows) => {
+        const d = fs.mkdtempSync(path.join(path.dirname(dataDir), 'pf-sports-')), file = path.join(d, B), sent = [];
+        fs.writeFileSync(file, JSON.stringify({ forwards: rows }, null, 2));
+        const plugins = { frpPublish: async () => { relayCalls.push('publish'); return { url: PUB.publicUrl, name: PUB.publicName, proto: 'http', subdomain: PUB.publicSub }; }, frpUnpublish: async () => { relayCalls.push('unpublish'); } };
+        const pf = new PFM({ hosts, dataDir: d, broadcast: (m) => { if (m && m.type === 'port-forwards-updated') sent.push(m); }, log: () => {}, storeWriter: W, plugins });
+        clearInterval(pf._watch);
+        pf._probeForward = () => {}; pf._decideProto = async () => ({ proto: 'http', why: 'override' });
+        const disk = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+        const end = () => { clearInterval(pf._watch); if (pf._hold && pf._hold.stop) pf._hold.stop(); fs.rmSync(d, { recursive: true, force: true }); };
+        return { d, file, pf, sent, disk, end };
+      };
+      const row = (doc, id) => ((doc && doc.forwards) || []).find((r) => r.id === id) || null;
+      // the doors: a world's rows, the press, and the act ON DISK (read from the file)
+      const DOORS = [
+        { name: 'forward', rows: [], press: (pf) => pf.forward('__local__', 47101, { label: '', now: true }), on: (doc) => !!row(doc, 'pf-__local__-47101') },
+        { name: 'unforward', rows: [L(47102)], press: (pf) => pf.unforward('pf-__local__-47102', { now: true }), on: (doc) => !!doc && !row(doc, 'pf-__local__-47102') },
+        { name: 'publish', rows: [L(47103)], press: (pf) => pf.publish('pf-__local__-47103', { now: true }), on: (doc) => !!(row(doc, 'pf-__local__-47103') || {}).publicUrl },
+        { name: 'unpublish', rows: [L(47104, PUB)], press: (pf) => pf.unpublish('pf-__local__-47104', { now: true }), on: (doc) => !!row(doc, 'pf-__local__-47104') && !row(doc, 'pf-__local__-47104').publicUrl },
+        { name: 'setPathMount (mount)', rows: [L(47105)], press: (pf) => pf.setPathMount('pf-__local__-47105', 'made-up-a', { now: true }), on: (doc) => (row(doc, 'pf-__local__-47105') || {}).pathMount === 'made-up-a' },
+        { name: 'setPathMount (unmount)', rows: [L(47106, { pathMount: 'made-up-b' })], press: (pf) => pf.setPathMount('pf-__local__-47106', null, { now: true }), on: (doc) => !!row(doc, 'pf-__local__-47106') && !row(doc, 'pf-__local__-47106').pathMount },
+        { name: 'setProtoOverride', rows: [L(47107)], press: (pf) => pf.setProtoOverride('pf-__local__-47107', 'https', { now: true }), on: (doc) => (row(doc, 'pf-__local__-47107') || {}).protoOverride === 'https' },
+        { name: 'unpublishAgain (Try again)', rows: [L(47108, { ...PUB, unpublishOwed: { code: 'relay_unpublish_failed', reason: 'made-up', since: 1 } })], press: (pf) => pf.unpublishAgain('pf-__local__-47108'), on: (doc) => !!row(doc, 'pf-__local__-47108') && !row(doc, 'pf-__local__-47108').unpublishOwed },
+        { name: 'onMachineUnpaired (removeHost, an ssh machine)', rows: [R('host-made-r', 47109), L(47110)], press: (pf) => pf.onMachineUnpaired('host-made-r', { now: true }), on: (doc) => !!doc && !row(doc, 'pf-host-made-r-47109') && !!row(doc, 'pf-__local__-47110') },
+        { name: 'onMachineUnpaired (unpairDialDevice, its one bound)', rows: [R('host-made-s', 47111)], press: (pf) => pf.onMachineUnpaired('host-made-s', { now: true, bound: {} }), on: (doc) => !!doc && !row(doc, 'pf-host-made-s-47111') },
+      ];
+      const inflight = (W, w) => W.stats().some((x) => x.file === w.file && x.inflight);
+      // r12145: THE GROUND OF EACH SCENE. The witness is the hold APPLIED on the stand-in thread (a cold thread's slow first write is no
+      // hold); and a scene ENDS only once its write has landed and the writer is idle — every world's file has the same base name, so a
+      // write a scene left held (a red's door answers at the bound) would be held again by the next scene's hold, the next door's write
+      // never handed, and its folder removed under it
+      const heldOn = () => STANDs.applied(B).includes('hold');
+      const idle = (Wq) => !Wq.stats().some((x) => x.inflight || x.dirty);
+      const begin = async (Wq) => { STANDs.unhold(B); const ok1 = await until(() => idle(Wq), 15000); STANDs.clearApplied(B); STANDs.holdUntil(B); return ok1; };
+      const settle = async (Wq, w) => { STANDs.unhold(B); await Wq.durable(w.file, { timeoutMs: 15000 }); await until(() => idle(Wq), 15000); };
+      const S1 = async (PFM, W, D) => {
+        const w = sWorld(PFM, W, D.rows);
+        const ground = await begin(W);
+        let answered = 0, threw = null, atTimer = null;
+        setTimeout(() => { atTimer = { answered, sent: w.sent.length }; }, 0);   // set BEFORE the press: it fires only when the loop turns
+        const p = Promise.resolve().then(() => D.press(w.pf)).then(() => { answered++; }, (e) => { answered++; threw = (e && e.message) || String(e); });
+        const formed = ground && await until(() => heldOn() && atTimer !== null);
+        const before = { answered, sent: w.sent.length, onDisk: D.on(w.disk()) };
+        STANDs.unhold(B);
+        await until(() => answered > 0); await p;
+        const after = { answered, sent: w.sent.length, onDisk: D.on(w.disk()) };
+        const applied = STANDs.applied(B); await settle(W, w); w.end();
+        return { formed, atTimer, before, after, threw, applied };
+      };
+      const S2 = async (PFM, W, D) => {
+        const w = sWorld(PFM, W, D.rows);
+        const ground = await begin(W);
+        let answered = 0, threw = null;
+        const p = D.press(w.pf); Promise.resolve(p).then(() => { answered++; }, (e) => { answered++; threw = (e && e.message) || String(e); });
+        const by = ground && await until(() => answered > 0);   // the bound (200 ms) ends the wait while the write is still held
+        const atBound = { answered, held: inflight(W, w) && heldOn(), onDisk: D.on(w.disk()), sent: w.sent.length };
+        STANDs.unhold(B);
+        const landed = await W.durable(w.file, { timeoutMs: 15000 });
+        const later = D.on(w.disk()), applied = STANDs.applied(B); await settle(W, w); w.end();
+        return { by, atBound, threw, landed, later, applied };
+      };
+      const S3 = async (PFM, W, D) => {
+        const w = sWorld(PFM, W, D.rows);
+        const ground = await begin(W);
+        const n = [0, 0], threw = [];
+        const ps = [0, 1].map((i) => Promise.resolve(D.press(w.pf)).then(() => { n[i]++; }, (e) => { n[i]++; threw.push((e && e.message) || String(e)); }));
+        const formed = ground && await until(() => heldOn());
+        await sleep(20);   // both presses at their landing (each a few microtasks in)
+        const before = { n: [...n], sent: w.sent.length };
+        STANDs.unhold(B);
+        await until(() => n[0] > 0 && n[1] > 0); await Promise.all(ps);
+        const after = { n: [...n], sent: w.sent.length, onDisk: D.on(w.disk()) }, applied = STANDs.applied(B); await settle(W, w); w.end();
+        return { formed, before, after, threw, applied };
+      };
+      const S4 = async (PFM, D) => {
+        const Wx = writerOf();
+        try {
+          const w = sWorld(PFM, Wx, D.rows);
+          const ground = await begin(Wx);
+          let answered = 0; const p = Promise.resolve(D.press(w.pf)).then(() => { answered++; }, () => { answered++; });
+          const formed = ground && await until(() => inflight(Wx, w) && heldOn());
+          Wx.beginExit(); STANDs.unhold(B); Wx.exitFlush();
+          const atExit = { answered, onDisk: D.on(w.disk()) };   // read in the SAME synchronous run as the exit's flush (the hub's process.exit follows it there)
+          await p.catch(() => {}); w.end();
+          return { formed, atExit };
+        } finally { try { Wx.stop(); } catch { } STANDs.unhold(B); }
+      };
+      const W = writerOf();
+      try {
+        for (const D of DOORS) {
+          const s1 = await S1(PortForwardManager, W, D);
+          check(`S-ports S1 ${D.name}: HELD — the loop turns while the door waits (a timer set before the press fired, nothing answered, nothing broadcast, nothing on disk); released: on disk, answered ONCE, broadcast ONCE`,
+            gateOf(s1.formed && s1.applied.includes('hold')) && verdictOf(!!s1.atTimer && s1.atTimer.answered === 0 && s1.atTimer.sent === 0 && s1.before.answered === 0 && s1.before.sent === 0 && s1.before.onDisk === false && s1.after.answered === 1 && s1.after.sent === 1 && s1.after.onDisk === true && !s1.threw), JSON.stringify(s1));
+          const s2 = await S2(PortForwardManager, W, D);
+          check(`S-ports S2 ${D.name}: THE BOUND — held past it, the door answers what it answered after the old flush's bound (no refusal) with its broadcast, the write still held; released, it lands`,
+            gateOf(s2.by && s2.applied.includes('hold')) && verdictOf(s2.atBound.answered === 1 && s2.atBound.held === true && s2.atBound.onDisk === false && s2.atBound.sent === 1 && !s2.threw && s2.landed === true && s2.later === true), JSON.stringify(s2));
+          const s3 = await S3(PortForwardManager, W, D);
+          check(`S-ports S3 ${D.name}: TWICE while held — neither press answered before the landing; each answered once after it, one broadcast each, on disk`,
+            gateOf(s3.formed && s3.applied.includes('hold')) && verdictOf(s3.before.n[0] === 0 && s3.before.n[1] === 0 && s3.before.sent === 0 && s3.after.n[0] === 1 && s3.after.n[1] === 1 && s3.after.sent === 2 && s3.after.onDisk === true), JSON.stringify(s3));
+          const s4 = await S4(PortForwardManager, D);
+          check(`S-ports S4 ${D.name}: THE STOP while held — the stop's hand-over lands the act (on disk at the end of the exit's flush); its answer is not sent inside the exit's run`,
+            gateOf(s4.formed) && verdictOf(s4.atExit.onDisk === true && s4.atExit.answered === 0), JSON.stringify(s4));
+        }
+        // R2's closes, each with its red (a copy): (a) a press that wrote nothing (the same Forward from a second page) answers after
+        // the landing — S3 forward above; its RED: the wait taken off a press that wrote nothing. (b) an Unpublish whose landing a
+        // publish met meanwhile says so (r3327's 409, the same words), never a silent success. (c) an Unpublish of a row removed
+        // meanwhile answers after what is owed has landed
+        // its red is the naive cure: each write site awaits its own landing, a press that wrote nothing waits for nothing
+        const FWD_WAIT = "    try { await this._start(rec); } finally { if (now) await this._landing(now); }\n";
+        const FWD_PUSH = "      this._state.forwards.push(rec); this._persist({ now });\n";
+        const naive = anchU(anchU(PFS, FWD_WAIT, '    await this._start(rec);\n', 'sports-wait-where-written'), FWD_PUSH, '      this._state.forwards.push(rec); this._persist({ now }); if (now) await this._landing(now);\n', 'sports-wait-where-written');
+        const r3a = await S3(MU.load('src/port-forward.js', naive, 'sports-wait-where-written').PortForwardManager, W, DOORS[0]);
+        check('RED CONTROL S-ports R2 (a): the wait only where a press wrote (in a copy) — the second page\'s Forward, which wrote nothing, answers before the landing', gateOf(r3a.formed && r3a.applied.includes('hold')) && verdictOf(r3a.before.n[0] + r3a.before.n[1] === 1), JSON.stringify(r3a));
+        const republishScene = async (PFM) => {
+          const w = sWorld(PFM, W, [L(47120, PUB)]), id = 'pf-__local__-47120';
+          const ground = await begin(W);
+          let out = null; const p = w.pf.unpublish(id, { now: true }).then(() => { out = { ok: true }; }, (e) => { out = { code: e && e.code, status: e && e.status, error: e && e.message }; });
+          const formed = ground && await until(() => heldOn());
+          await w.pf.publish(id);   // a publish while the Unpublish's landing waits (no `now`: the jobs engine's, a second page's own landing aside)
+          STANDs.unhold(B); await until(() => out !== null); await p;
+          const landed = await W.durable(w.file, { timeoutMs: 15000 }), onDisk = !!(row(w.disk(), id) || {}).publicUrl, applied = STANDs.applied(B); await settle(W, w); w.end();
+          return { formed, out, landed, onDisk, applied };
+        };
+        const rb = await republishScene(PortForwardManager);
+        check('S-ports R2 (b): a publish that came while an Unpublish\'s landing waited stands — the Unpublish answers r3327\'s 409 (republished_meanwhile, the same words), the address public on disk', gateOf(rb.formed && rb.applied.includes('hold')) && verdictOf(!!rb.out && rb.out.code === 'republished_meanwhile' && rb.out.status === 409 && rb.landed === true && rb.onDisk === true), JSON.stringify(rb));
+        const RECHECK = "    if (now) { await this._landing(now); meanwhile(); }   // S-ports (R2): asked again ON THE YES — a publish that came while the landing waited stands, said in the same words\n";
+        const rbr = await republishScene(MU.load('src/port-forward.js', anchU(PFS, RECHECK, '    if (now) await this._landing(now);\n', 'sports-no-recheck'), 'sports-no-recheck').PortForwardManager);
+        check('RED CONTROL S-ports R2 (b): the check on the yes cut (in a copy) — the Unpublish answers a silent success while the address is public again', gateOf(rbr.formed && rbr.applied.includes('hold')) && verdictOf(!!rbr.out && rbr.out.ok === true && rbr.onDisk === true), JSON.stringify(rbr));
+        const goneScene = async (PFM) => {
+          const w = sWorld(PFM, W, [L(47121)]), id = 'pf-__local__-47121';
+          const ground = await begin(W);
+          let fwdGone = false, unpub = false;
+          const p1 = w.pf.unforward(id, { now: true }).then(() => { fwdGone = true; });
+          const formed = ground && await until(() => heldOn());
+          const p2 = w.pf.unpublish(id, { now: true }).then(() => { unpub = true; });   // the row is gone in memory: its removal waits for its landing
+          await sleep(20);
+          const before = { fwdGone, unpub };
+          STANDs.unhold(B); await until(() => fwdGone && unpub); await Promise.all([p1, p2]);
+          const applied = STANDs.applied(B); await settle(W, w); w.end();
+          return { formed, before, after: { fwdGone, unpub }, applied };
+        };
+        const rc = await goneScene(PortForwardManager);
+        check('S-ports R2 (c): an Unpublish of a row removed meanwhile (its removal still landing) answers after that landing, never before', gateOf(rc.formed && rc.applied.includes('hold')) && verdictOf(rc.before.unpub === false && rc.before.fwdGone === false && rc.after.unpub === true && rc.after.fwdGone === true), JSON.stringify(rc));
+        const GONE = "    if (!rec) { if (now) await this._landing(now); return; }   // S-ports: a press on a row gone meanwhile answers after what is owed has landed\n";
+        const rcr = await goneScene(MU.load('src/port-forward.js', anchU(PFS, GONE, '    if (!rec) return;\n', 'sports-gone-no-wait'), 'sports-gone-no-wait').PortForwardManager);
+        check('RED CONTROL S-ports R2 (c): the early return as it was (in a copy) — the Unpublish answers before the removal it met has landed', gateOf(rcr.formed && rcr.applied.includes('hold')) && verdictOf(rcr.before.unpub === true), JSON.stringify(rcr));
+        // THE RED of the law (bar 5): the old wait planted back in _landing (in a copy) — every door holds the loop for the bound: it
+        // answers before the timer set before its press has fired. Its witness: the write was held (applied) and the planted line was read
+        const LANDED = "      return Promise.resolve(W.durable(this.file, { timeoutMs })).catch(() => false);\n";
+        const OLD_WAIT = "      globalThis.__sportsPlant = (globalThis.__sportsPlant || 0) + 1; W.flushSync([this.file], { waitedBy: 'port-forwards.json: the old wait, planted back (a red control)', ...(now && now.bound ? { deadline: now.bound.deadline } : {}) }); return Promise.resolve(true);\n";
+        const PFold = MU.load('src/port-forward.js', anchU(PFS, LANDED, OLD_WAIT, 'sports-old-wait'), 'sports-old-wait').PortForwardManager;
+        for (const D of DOORS) {
+          globalThis.__sportsPlant = 0;
+          const r1 = await S1(PFold, W, D);
+          check(`RED CONTROL S-ports ${D.name}: the old wait planted back (in a copy) holds the loop — the door answers before the timer set before its press fires`,
+            gateOf(r1.formed && r1.applied.includes('hold') && globalThis.__sportsPlant > 0) && verdictOf(!!r1.atTimer && r1.atTimer.answered === 1), JSON.stringify({ ...r1, plantRead: globalThis.__sportsPlant }));
+        }
+      } finally { try { W.stop(); } catch { } STANDs.unhold(B); fs.rmSync(standDir, { recursive: true, force: true }); }
+    }
     const u2 = await unpairScene(PortForwardManager, MU.load('src/server/path-mounts.js', anchU(PMS, PLAIN, "res.status(503).json({ error: heldW, code: 'ports_unread' })", 'plain-503-cut'), 'plain-503-cut'), 'plain-503-cut');
     check('RED CONTROL r3228: the plain 503 cut (in a copy) — the hold\'s words (the file\'s name) reach a caller who is not signed in', u2.anon.c === 503 && verdictOf(/port-forwards|could not be read/.test(JSON.stringify(u2.anon.b || {}))), JSON.stringify(u2.anon));
   }

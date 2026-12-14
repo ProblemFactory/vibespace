@@ -20,9 +20,10 @@
 //      W5 a person's DISCONNECT is done first (detached) and its record lands after; a landing that fails answers what is true —
 //         detached, notOnDisk (the route's answer, the page says it) — and the record lands once the storage answers. RED: the
 //         cure's own first shape (the landing asked before the detach, thrown)
-//      W6 r5036, a machine's REMOVAL: ONE synchronous landing a removal (one flush, one write of the file), NONE for a machine with
-//         no forward while nothing is owed (an owed write is landed by a person's act, as every Ports press); EVERY call of the store's
-//         unpair in src/ and server.js: the two person roads pass now, the lift's passes none
+//      W6 r5036, a machine's REMOVAL: ONE landing a removal, AWAITED (B-574d family (4) S-ports, lane bl-windows, r12119: no synchronous
+//         flush — the loop never held; one write of the file), NOTHING written for a machine with no forward while nothing is owed (an
+//         owed write is landed by a person's act, as every Ports press); EVERY call of the store's unpair in src/ and server.js: the two
+//         person roads pass now, the lift's passes none
 //      W7 r5156, the same for machine-mounts.json: a machine removed (all its mount records) is ON DISK when the call returns, ONE
 //         landing a removal; none for a machine with no record while nothing is owed, ONE when a write is owed; every call of the mounts
 //         store's unpair names its side. RED: the writer's road
@@ -151,9 +152,9 @@ try {
     { base: 'machine-mounts.json', rel: MM, world: (M) => machineWorld(M, RW, (d) => [pull(1, d), pull(2, d)]), act: (w) => w.m.unmount('mm-made1', { now: true }), landed: (doc) => !!doc && !doc.includes('"mm-made1"'),   // the route's call (server.js passes now)
       edits: [["    this._save({ now, why: 'a mount removed' }); this._notify();", "    this._save({ why: 'a mount removed' }); this._notify();"]] },
     { base: 'port-forwards.json', rel: PF, world: (M) => portsWorld(M, RW, [fwd(1), fwd(2)]), act: (w) => w.pf.unforward('pf-made1', { now: true }), landed: (doc) => !!doc && !doc.includes('"pf-made1"'),   // the Ports route's call (server.js passes now)
-      edits: [["    this._state.forwards = this._state.forwards.filter((r) => r.id !== id);\n    this._persist({ now });", "    this._state.forwards = this._state.forwards.filter((r) => r.id !== id);\n    this._persist();"]] },   // stale-pins: kept — the release-shaped text, compiled back in as the red control
+      edits: [["    this._persist({ now });\n    if (now) await this._landing(now);   // S-ports: the answer after the landing (a second press, its row gone, waits for the same one)\n", "    this._persist({ now });\n"]] },   // B-574d family (4) S-ports (lane bl-windows, r12119): the door AWAITS its landing — its red: the landing not awaited
     { base: 'port-forwards.json (a machine removed)', rel: PF, world: (M) => portsWorld(M, RW, [fwd(1), fwd(2)]), act: (w) => w.pf.onMachineUnpaired('host-made1', { now: true }), landed: (doc) => !!doc && !doc.includes('"pf-made1"') && doc.includes('"pf-made2"'),   // r5036: removeHost / unpairDialDevice pass now
-      edits: [["    this._persist({ now });   // r5036: a machine's REMOVAL by a person lands at once (its callers pass now); the unpair at a lift rides the writer", "    this._persist();"]] },   // the RED: the writer's road (the slice's first shape)
+      edits: [["    return this._landing(now).then(after);   // S-ports: the person's removal awaits its landing\n", "    after(); return;\n"]] },   // the RED: the writer's road (S-ports, r12119: the removal's landing not awaited — it returns at once, owed)
   ];
   for (const R of W_ACTS) {
     const scene = async (M) => { const w = R.world(M); let threw = null; try { await R.act(w); } catch (e) { threw = (e && e.message) || String(e); } const atReturn = R.landed(bytes(w.file)); const lands = await landed(w.file); return { atReturn, threw, later: lands && R.landed(bytes(w.file)), mode: (modeOf(w.file) || 0).toString(8) }; };
@@ -175,22 +176,22 @@ try {
     ok(red !== null && (red & 0o077) !== 0, `W3 RED CONTROL ${base}: the writer asked without the mode leaves the file readable by others`, { mode: red !== null ? red.toString(8) : why });
   }
 
-  console.log('W6 r5036: a machine\'s REMOVAL by a person — one synchronous landing a removal, none for a machine with no forward (nothing owed)');
+  console.log('W6 r5036 / S-ports: a machine\'s REMOVAL by a person — ONE landing awaited a removal (never the loop held), none written for a machine with no forward (nothing owed)');
   {
     const w = portsWorld(require(path.join(REPO, PF)), RW, [fwd(1), fwd(2), fwd(3, { hostId: 'host-made1' })]);
     const writesOf = () => ((RW.stats().find((r) => r.file === w.file) || {}).writes || 0);
-    let flushes = 0; const f0 = RW.flushSync; RW.flushSync = function (...a) { flushes++; return f0.apply(this, a); };
+    let flushes = 0, landings = 0; const f0 = RW.flushSync, d0 = RW.durable; RW.flushSync = function (...a) { flushes++; return f0.apply(this, a); }; RW.durable = function (...a) { landings++; return d0.apply(this, a); };
     let one = null, none = null;
     try {
-      w.pf.onMachineUnpaired('host-made1', { now: true });
+      await w.pf.onMachineUnpaired('host-made1', { now: true });   // B-574d family (4) S-ports (lane bl-windows, r12119): its callers AWAIT it
       const doc = bytes(w.file) || '';
-      one = { flushes, writes: writesOf(), gone: !doc.includes('"pf-made1"') && !doc.includes('"pf-made3"'), kept: doc.includes('"pf-made2"') };
-      flushes = 0; const w0 = writesOf();
-      w.pf.onMachineUnpaired('host-made9', { now: true });   // a machine with no forward: nothing changed, nothing owed
+      one = { flushes, landings, writes: writesOf(), gone: !doc.includes('"pf-made1"') && !doc.includes('"pf-made3"'), kept: doc.includes('"pf-made2"') };
+      flushes = 0; landings = 0; const w0 = writesOf();
+      await w.pf.onMachineUnpaired('host-made9', { now: true });   // a machine with no forward: nothing changed, nothing owed
       none = { flushes, writes: writesOf() - w0 };
-    } finally { RW.flushSync = f0; }
-    ok(one.flushes === 1 && one.writes === 1 && one.gone && one.kept, 'W6 a machine removed by a person: ONE synchronous landing (one flush, one write of the file) and its two forwards gone from the file when the call returns', one);
-    ok(none.flushes === 0 && none.writes === 0, 'W6 a machine removed that has no forward, nothing owed: no landing asked, nothing written', none);
+    } finally { RW.flushSync = f0; RW.durable = d0; }
+    ok(one.flushes === 0 && one.landings === 1 && one.writes === 1 && one.gone && one.kept, 'W6 a machine removed by a person: ONE landing AWAITED (no synchronous flush: the loop never held), one write of the file, its two forwards gone from the file when the removal resolves', one);
+    ok(none.flushes === 0 && none.writes === 0, 'W6 a machine removed that has no forward, nothing owed: nothing written, nothing held (its landing answers at once)', none);
     // EVERY call of the store's unpair: the port-forward manager is handed around as `portForwards` (server.js, its routes); its own
     // lift calls `this.onMachineUnpaired` — a new road of either shape is counted here and must name its side
     const calls = [], walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const r = d + '/' + e.name; if (e.isDirectory()) walk(r); else if (r.endsWith('.js')) srcOf(r).split('\n').forEach((l, i) => { if (/\bportForwards\??\.onMachineUnpaired\(/.test(l)) calls.push([r, l.trim()]); }); } };
@@ -247,7 +248,7 @@ try {
       const spent = RW.flushDeadline(-1);   // the removal's one bound, already spent (a stalled storage that took it all)
       const bound = { deadline: spent };
       await mw.m.onMachineUnpaired('host-made', { now: true, bound });
-      pw.pf.onMachineUnpaired('host-made', { now: true, bound });
+      await pw.pf.onMachineUnpaired('host-made', { now: true, bound });   // S-ports (r12119): awaited — what is left of the one bound
       const atReturn = { mounts: !(bytes(mw.file) || '').includes('"mm-made1"'), forwards: !(bytes(pw.file) || '').includes('"pf-made1"') };
       const later = { mounts: await landed(mw.file), forwards: await landed(pw.file) };
       return { atReturn, later, landedLater: !(bytes(mw.file) || '').includes('"mm-made1"') && !(bytes(pw.file) || '').includes('"pf-made1"') };
@@ -277,7 +278,7 @@ try {
         const bound = {};
         await mw.m.onMachineUnpaired('host-made', { now: true, bound });
         const mountsRet = W9w._now();
-        pw.pf.onMachineUnpaired('host-made', { now: true, bound });
+        await pw.pf.onMachineUnpaired('host-made', { now: true, bound });   // S-ports (r12119): awaited — at its landing or the bound's end
         const forwardsRet = W9w._now();
         const atReturn = { mounts: !(bytes(mw.file) || '').includes('"mm-made1"'), forwards: !(bytes(pw.file) || '').includes('"pf-made1"') };
         const later = { mounts: await W9w.durable(mw.file, { timeoutMs: 15000 }), forwards: await W9w.durable(pw.file, { timeoutMs: 15000 }) };
@@ -383,18 +384,19 @@ console.log('R THE RATE LEGS — each event repeated N times writes zero or one 
   // R6 port-forwards.json: the caller names the side — a store with a write OWED while N restarts publish the same address
   const r6 = async (M) => {
     const rec = recorder({ owed: true }), owner = 'job-made6', id = 'pf-__local__-47006';
+    let landings = 0; const d0 = rec.durable; rec.durable = (...a) => { landings++; return d0(...a); };   // S-ports (r12119): a person's act AWAITS its landing — the jobs engine's ask none
     const w = portsWorld(M, rec, [{ id, hostId: '__local__', remotePort: 47006, label: 'service: made-up', ownerJob: owner, error: null, publicUrl: 'https://made-up.example.test', publicName: 'made-up', publicProto: 'http', publicSub: 'made-up', publicPort: null }]);
     w.pf._start = async () => { }; w.pf._probeForward = () => { }; w.pf._decideProto = async () => ({ proto: 'http', why: 'override' });
     w.pf._live.set(id, { rec: { localPort: 47998 }, sockets: new Set(), server: { close() { } } });
     w.pf.plugins = { frpPublish: async () => ({ url: 'https://made-up.example.test', name: 'made-up', proto: 'http', subdomain: 'made-up' }), frpUnpublish: async () => { } };
     const f0 = rec.flushes;   // the list made on the folder: its own «made again» landing is not a restart's
     for (let i = 0; i < N; i++) { await w.pf.forward('__local__', 47006, { label: 'service: made-up', owner }); await w.pf.publish(id); }   // the jobs engine's calls: no `now`
-    return { flushes: rec.flushes - f0, asked: rec.asked.length };
+    return { flushes: rec.flushes - f0, landings, asked: rec.asked.length };
   };
   const a6 = await r6(require(path.join(REPO, PF)));
-  ok(a6.flushes === 0 && a6.asked === 0, `R6 port-forwards.json: a store whose write is OWED while ${N} restarts of a service forward and publish the same address — no synchronous landing is ever asked, nothing written`, a6);
-  let x6 = null, y6 = null; try { x6 = await r6(copyOf(PF, [["      if (json === this._asked && !(now && W.pending(this.file))) return;   // r4827: unchanged — nothing asked (a person's act still lands what is owed)\n", "      if (json === this._asked && !W.pending(this.file)) return;\n"], ["    this._persist({ now }); this._emit();\n    return { publicUrl: r.url, proto: r.proto || d.proto, pending: !!d.pending, previousUrl };", "    this._persist({ now: true }); this._emit();\n    return { publicUrl: r.url, proto: r.proto || d.proto, pending: !!d.pending, previousUrl };"]], 'r6-tip-shape')); } catch (e) { y6 = e.message; }   // stale-pins: kept — the release-shaped text, compiled back in as the red control
-  ok(!!x6 && x6.flushes === N, 'R6 RED CONTROL (the cure\'s tip shape: publish lands «now» whoever calls, the gate steps aside while a write is owed): every restart waits on a landing', x6 || y6);
+  ok(a6.flushes === 0 && a6.landings === 0 && a6.asked === 0, `R6 port-forwards.json: a store whose write is OWED while ${N} restarts of a service forward and publish the same address — no landing is ever asked (none awaited, none held), nothing written`, a6);
+  let x6 = null, y6 = null; try { x6 = await r6(copyOf(PF, [["      if (json === this._asked && !(now && W.pending(this.file))) return;   // r4827: unchanged — nothing asked (a person's act still lands what is owed)\n", "      if (json === this._asked && !W.pending(this.file)) return;\n"], ["    this._persist({ now }); if (now) await this._landing(now); this._emit();   // S-ports: the answer after the landing\n", "    this._persist({ now: true }); await this._landing(true); this._emit();\n"]], 'r6-tip-shape')); } catch (e) { y6 = e.message; }   // stale-pins: kept — the release-shaped text, compiled back in as the red control
+  ok(!!x6 && x6.landings === N, 'R6 RED CONTROL (the cure\'s tip shape: publish lands «now» whoever calls, the gate steps aside while a write is owed): every restart waits on a landing', x6 || y6);
 }
 
 // ── D: the two stores on the synced replace, each through its real act ──────────────────────────────────────────────────────

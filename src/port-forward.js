@@ -271,12 +271,12 @@ class PortForwardManager {
    *  was last handed are never asked again — a dial-in of a machine with nothing to change, the heal sweep's retry that changed
    *  nothing, a service's restart that publishes the same address write NOTHING. THE CALLER NAMES THE SIDE (r4827): ONLY a person's own
    *  act — from the Ports routes (server.js passes `now`) and, r5036, a machine's REMOVAL (removeHost, unpairDialDevice pass `now`) —
-   *  lands before it answers, the writer's own synchronous road (flushSync: with `now` a write still owed is landed too, an unchanged
-   *  state included); every caller no person pressed (the jobs engine's forward and publish at a service's start or restart, its
-   *  recheck, reprobe, the heal sweep, a dial-in, a probe's answer, the unpair at a LIFT, the boot's replay) rides the writer off the
-   *  loop, and for them an unchanged state asks nothing even while a write is owed (no landing waited for, whatever the storage). A failed landing
-   *  is the writer's own line (said at its first failure and every tenth) and stays owed; nothing is thrown (as before: said, never
-   *  thrown). r3009: held ⇒ nothing written over the file */
+   *  answers after its landing: the door AWAITS it (_landing below — B-574d family (4), slice S-ports: never the loop held for it; a
+   *  write still owed is waited for too, an unchanged state included); every caller no person pressed (the jobs engine's forward and
+   *  publish at a service's start or restart, its recheck, reprobe, the heal sweep, a dial-in, a probe's answer, the unpair at a LIFT,
+   *  the boot's replay) rides the writer off the loop, and for them an unchanged state asks nothing even while a write is owed (no
+   *  landing waited for, whatever the storage). A failed landing is the writer's own line (said at its first failure and every tenth)
+   *  and stays owed; nothing is thrown (as before: said, never thrown). r3009: held ⇒ nothing written over the file */
   _persist({ now = false } = {}) {
     if (!this._hold.writable('a forward change')) return;
     try {
@@ -284,9 +284,22 @@ class PortForwardManager {
       if (json === this._asked && !(now && W.pending(this.file))) return;   // r4827: unchanged — nothing asked (a person's act still lands what is owed)
       W.dirty(this.file, { name: 'port-forwards.write', keyOf: true, produce: () => JSON.stringify(this._state, null, 2) });   // r6005: «equal to the disk» is the writer's fact
       this._asked = json;   // r6005 / r6051 (3): what is ASKED is recorded once the hand-off RETURNED — a hand-off that threw leaves the gate open, the same content is handed again
-      if (now && now.bound) { const b = now.bound, dl = b.deadline != null ? b.deadline : (b.deadline = W.flushDeadline()); W.flushSync([this.file], { waitedBy: 'port-forwards.json: a machine removed (its bound shared, r5156)', deadline: dl }); return; }   // r5225: taken from THIS store's writer at its landing when still empty
-      if (now) W.flushSync([this.file], { waitedBy: 'port-forwards.json: a forward changed by a person (a Ports press, a machine removed) or a service' });
     } catch (e) { this.log('port-forward persist: ' + e.message); }
+  }
+  /** B-574d family (4), slice S-ports (主开发 r12116 / r12119, lane bl-windows; the law r11357): A PERSON'S ACT AWAITS ITS LANDING — it
+   *  never holds the hub's loop for it. The writer's durable(): true once the state owed AT THIS CALL is on disk (whichever write lands
+   *  it), false at a failed write (it stays owed, the writer retries) or at the bound. THE BOUND KEEPS TODAY'S LENGTH (R1): the writer's
+   *  synchronous bound (a third of the stop's grace), or what is LEFT of a machine removal's ONE bound (r5156 / r5225: started at its
+   *  first landing, here when this store is the first; a bound already spent waits for nothing, as the flush past its deadline did).
+   *  The door answers what it answered after the old flush, landed or not (a miss is the writer's own line, as before). → a promise */
+  _landing(now) {
+    try {
+      const W = this._writer();
+      if (typeof W.durable !== 'function') return Promise.resolve(true);   // a writer that writes in place (a suite's stand-in)
+      let timeoutMs = typeof W.flushDeadline === 'function' ? W.flushDeadline() - W.flushDeadline(0) : undefined;   // (a stand-in with no clock: its own bound)
+      if (now && now.bound) { const b = now.bound; if (b.deadline == null) b.deadline = W.flushDeadline(); timeoutMs = b.deadline - W.flushDeadline(0); if (!(timeoutMs > 0)) return Promise.resolve(false); }
+      return Promise.resolve(W.durable(this.file, { timeoutMs })).catch(() => false);
+    } catch (e) { this.log('port-forward landing: ' + e.message); return Promise.resolve(false); }
   }
   /** r3009: the words the Ports panel reads while port-forwards.json is held (null when it reads) */
   heldWords() { return this._hold.words(); }
@@ -377,6 +390,7 @@ class PortForwardManager {
       rec.publicUrl = null;
       try { await this.publish(id, { now }); } catch (e) { rec.error = 'republish: ' + e.message; this._persist({ now }); }
     }
+    if (now) await this._landing(now);   // S-ports: the answer after the landing — the relay's switch above runs at once, as before (its own window: the relay's answer); either order comes back whole at a start (the replay publishes protoOverride || publicProto)
     this._emit();
     return this.list().find((r) => r.id === id);
   }
@@ -636,7 +650,9 @@ class PortForwardManager {
       this._state.forwards.push(rec); this._persist({ now });
     }
     else if (label && rec.label !== label) { rec.label = label; this._persist({ now }); }   // B-574d (r4796 (b)): a service's restart names the same label — nothing to write
-    await this._start(rec);
+    // S-ports: the listener opens at once (the process's own, never on disk — the window of two starts stays the device's answer, as
+    // before); the answer — a refusal too — comes after the landing; a press that wrote nothing waits for what is owed (a second page's)
+    try { await this._start(rec); } finally { if (now) await this._landing(now); }
     this._probeForward(rec);
     this._emit();
     return this.list().find((r) => r.id === rec.id);
@@ -727,9 +743,10 @@ class PortForwardManager {
     this._pubGen.delete(id); this._relayUnanswered.delete(id);   // r3327: the row leaves — its marks with it
     // B-73c4: its public address is still up (the relay's removal not confirmed): the forward is gone, its ROW stays (owed: a Ports row
     // with its reason and «Try again»), retried on the pace; it leaves only on a confirmed removal
-    if (owed) { rec.forwardGone = true; rec.pathMount = null; rec.pathPublic = false; this._persist({ now }); this._emit(); return { ok: true, owed: rec.unpublishOwed }; }
+    if (owed) { rec.forwardGone = true; rec.pathMount = null; rec.pathPublic = false; this._persist({ now }); if (now) await this._landing(now); this._emit(); return { ok: true, owed: rec.unpublishOwed }; }
     this._state.forwards = this._state.forwards.filter((r) => r.id !== id);
     this._persist({ now });
+    if (now) await this._landing(now);   // S-ports: the answer after the landing (a second press, its row gone, waits for the same one)
     this._emit();
   }
 
@@ -758,7 +775,7 @@ class PortForwardManager {
     if (d.why === 'probe' && r.proto) rec.proto = r.proto; // publish probe refreshes detection
     if (d.pending) rec.protoPending = true; else delete rec.protoPending;
     this.log(`[ports] publish ${forwardWord(rec)}: ${r.proto || d.proto} (${d.why})`);   // B-ae8c (r12053): the forward and its protocol, never its public address
-    this._persist({ now }); this._emit();
+    this._persist({ now }); if (now) await this._landing(now); this._emit();   // S-ports: the answer after the landing
     return { publicUrl: r.url, proto: r.proto || d.proto, pending: !!d.pending, previousUrl };
   }
 
@@ -784,22 +801,26 @@ class PortForwardManager {
   async unpublish(id, { keepName = false, now = false } = {}) {
     this._hold.refuse('unpublishing a forward');   // r3009: held — refused by name, nothing written
     const rec = this._state.forwards.find((r) => r.id === id);
-    if (!rec) return;
+    if (!rec) { if (now) await this._landing(now); return; }   // S-ports: a press on a row gone meanwhile answers after what is owed has landed
     const gen0 = this._pubGen.get(id) || 0;
     // r5334: the relay is asked only when this row MAY have a public address (one recorded, an owed removal, a removed row, an orphan) —
     // never for a row that was never published: a refusal there wrote a false «still up» row that nothing could clear
     const mayBeUp = !!(rec.publicUrl || rec.publicName || rec.unpublishOwed || rec.forwardGone || rec.orphan);
-    if (mayBeUp && !(await this._relayUnpublish(rec, { bounded: false }))) { this._persist({ now }); this._emit(); return { ok: true, owed: rec.unpublishOwed }; }   // B-73c4: not confirmed — the address is still up: KEPT, owed
-    if (rec.forwardGone || rec.orphan) { this._settleConfirmed(rec); this._persist({ now }); this._emit(); return { ok: true, confirmed: true }; }   // B-73c4: confirmed — a row that was only an owed removal leaves
+    if (mayBeUp && !(await this._relayUnpublish(rec, { bounded: false }))) { this._persist({ now }); if (now) await this._landing(now); this._emit(); return { ok: true, owed: rec.unpublishOwed }; }   // B-73c4: not confirmed — the address is still up: KEPT, owed
+    if (rec.forwardGone || rec.orphan) { this._settleConfirmed(rec); this._persist({ now }); if (now) await this._landing(now); this._emit(); return { ok: true, confirmed: true }; }   // B-73c4: confirmed — a row that was only an owed removal leaves
     // r3287: a publish that landed while this unpublish waited (a start in the same window) stands — its address is never cleared under it
-    if ((this._pubGen.get(id) || 0) !== gen0) {   // r3327: said to the caller (a person's Unpublish press reads it), never a silent success
+    const meanwhile = () => {   // r3327: said to the caller (a person's Unpublish press reads it), never a silent success
+      if ((this._pubGen.get(id) || 0) === gen0) return;
       this.log(`[ports] unpublish ${forwardWord(rec)}: a publish came meanwhile — the new address stands`);
       throw Object.assign(new Error('not unpublished: this forward was published again while the relay was asked — it is public again; unpublish it again'), { code: 'republished_meanwhile', status: 409 });
-    }
+    };
+    meanwhile();
     rec.publicUrl = null; rec.publicName = null; delete rec.protoPending;
     if (!keepName) { rec.publicSub = null; rec.publicPort = null; rec.publicProto = null; if (this._state.names) delete this._state.names[id]; }
     this._published.delete(id);
-    this._persist({ now }); this._emit();
+    this._persist({ now });
+    if (now) { await this._landing(now); meanwhile(); }   // S-ports (R2): asked again ON THE YES — a publish that came while the landing waited stands, said in the same words
+    this._emit();
   }
 
   /** Mount a forward under the MAIN domain at /svc/<name>/ (2.358.0, owner
@@ -807,11 +828,11 @@ class PortForwardManager {
    *  local port per request, so mounts survive restarts with zero
    *  re-establishment — and they sit behind VibeSpace auth (a feature the
    *  public frp URL deliberately lacks). name=null unmounts. */
-  setPathMount(id, name, { public: pub, now = false } = {}) {
+  async setPathMount(id, name, { public: pub, now = false } = {}) {   // S-ports: async — the person's press answers after its landing
     this._hold.refuse("changing a forward's path");   // r3009: held — refused by name, nothing written
     const rec = this._state.forwards.find((r) => r.id === id);
     if (!rec) throw new Error('no such forward');
-    if (name === null || name === undefined || name === '') { rec.pathMount = null; rec.pathPublic = false; this._persist({ now }); this._emit(); return { pathMount: null }; }
+    if (name === null || name === undefined || name === '') { rec.pathMount = null; rec.pathPublic = false; this._persist({ now }); if (now) await this._landing(now); this._emit(); return { pathMount: null }; }
     name = String(name).toLowerCase();
     if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(name)) throw new Error('path name must be lowercase letters/digits/hyphens');
     const clash = this._state.forwards.find((r) => r.id !== id && r.pathMount === name);
@@ -825,7 +846,7 @@ class PortForwardManager {
     // DEFAULT stays private — exposure is an explicit act, never a side
     // effect of mounting. Re-posting the same name with a flag toggles it.
     if (pub !== undefined) rec.pathPublic = !!pub;
-    this._persist({ now }); this._emit();
+    this._persist({ now }); if (now) await this._landing(now); this._emit();   // S-ports: /svc reads the list in memory — it serves the change from the press, as it did past the old flush's bound
     return { pathMount: name, public: !!rec.pathPublic, url: `/svc/${name}/` };
   }
 
@@ -956,10 +977,13 @@ class PortForwardManager {
    *  src/server/exit-routes.js, unpairDialDevice in src/server/dial-pairing.js) pass `now`, so port-forwards.json holds the truth when the
    *  route replies (a hub killed right after never comes back with that machine's forwards) — as every Ports press, a landing that
    *  fails or meets the flush's bound is the writer's own line and stays owed. While the list is HELD (unread) the removal waits for the
-   *  lift, and the unpair at a LIFT names no side — no press there: the writer's crash window, the family's accepted cost */
+   *  lift, and the unpair at a LIFT names no side — no press there: the writer's crash window, the family's accepted cost.
+   *  B-574d family (4), slice S-ports: a person's removal AWAITS that landing, never the loop held for it — → a promise its two callers
+   *  await before their next step (the record's removal, the token's drop); its broadcast and the owed pass follow the landing (or the
+   *  bound), as they followed the flush. The lift's road (no `now`) stays synchronous and returns nothing */
   onMachineUnpaired(hostId, { now = false, bound = null } = {}) {
-    // r5156 / r5225: the removal's ONE bound rides `now` into _persist as { bound } — so its two lines test-port-forward's red controls
-    // anchor (the unpair's save, the now road's flush) stay as they are; started by the removal's FIRST landing, reused by the second
+    // r5156 / r5225: the removal's ONE bound rides `now` as { bound } into the landing; started by the removal's FIRST landing, reused
+    // by the second
     if (now && bound) now = { bound };
     if (this._hold.held()) { (this._unpairedHeld = this._unpairedHeld || new Set()).add(hostId); return; }   // r3174: held — its forwards go at the lift
     for (const rec of this._state.forwards.filter((r) => r.hostId === hostId)) {
@@ -976,10 +1000,14 @@ class PortForwardManager {
     }
     this._state.forwards = this._state.forwards.filter((r) => r.hostId !== hostId || r.forwardGone);   // B-73c4: a public address still up keeps its row
     this._persist({ now });   // r5036: a machine's REMOVAL by a person lands at once (its callers pass now); the unpair at a lift rides the writer
-    this._emit();
-    // B-73c4 (r5334): the removed machine's public addresses are THE OWED PASS's (oldest first, ONE out at a time, each bounded, off the
-    // loop) — never a removal beside one still out; a pass already running takes them in the round it runs next; a confirmed one's row leaves
-    if (this._state.forwards.some((r) => r.hostId === hostId && r.forwardGone)) this._owedPass('a removed machine').catch((e) => this.log('[ports] a removed machine\'s relay removals: ' + ((e && e.message) || e)));
+    const after = () => {
+      this._emit();
+      // B-73c4 (r5334): the removed machine's public addresses are THE OWED PASS's (oldest first, ONE out at a time, each bounded, off the
+      // loop) — never a removal beside one still out; a pass already running takes them in the round it runs next; a confirmed one's row leaves
+      if (this._state.forwards.some((r) => r.hostId === hostId && r.forwardGone)) this._owedPass('a removed machine').catch((e) => this.log('[ports] a removed machine\'s relay removals: ' + ((e && e.message) || e)));
+    };
+    if (!now) { after(); return; }   // the unpair at a lift: no person, nothing waited for (as before)
+    return this._landing(now).then(after);   // S-ports: the person's removal awaits its landing
   }
 
   /** B-73c4 (主开发 r5159 / r5162): ONE removal of a row's public address — CONFIRMED by the relay (its file gone and its reload answered:
@@ -1027,7 +1055,7 @@ class PortForwardManager {
     if (!rec || !rec.unpublishOwed) throw Object.assign(new Error('this row has no public address waiting to be taken down'), { code: 'not_owed', status: 404 });
     const ok = await this._relayUnpublish(rec, { bounded: false });
     if (ok) this._settleConfirmed(rec);
-    this._persist({ now: true }); this._emit();   // a person's act: on disk when the route replies
+    this._persist({ now: true }); await this._landing(true); this._emit();   // a person's act: the route replies after its landing (S-ports: awaited, never the loop held)
     this._askOwedReconcile();
     return { ok: true, confirmed: ok, ...(ok ? {} : { owed: rec.unpublishOwed }) };
   }

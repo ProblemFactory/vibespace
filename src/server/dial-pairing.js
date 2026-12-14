@@ -422,7 +422,7 @@ async function unpairDialDevice(deviceId) {
   const removalBound = {};
   let machineSides = [];   // B-dfaf's cure round: each mount's machine side that was not plain — the Unpair's answer says them
   try { machineSides = (await machineMounts.onMachineUnpaired(hosts.findByDeviceId(deviceId)?.id, { now: true, bound: removalBound })) || []; } catch { }   // r5156: one landing
-  try { portForwards.onMachineUnpaired(hosts.findByDeviceId(deviceId)?.id, { now: true, bound: removalBound }); } catch { }   // r5036: a person's removal lands at once (port-forwards.json held: at its lift, on the writer)
+  try { await portForwards.onMachineUnpaired(hosts.findByDeviceId(deviceId)?.id, { now: true, bound: removalBound }); } catch { }   // r5036: a person's removal lands at once (port-forwards.json held: at its lift, on the writer); S-ports: awaited — what is left of the one bound, never the loop held
   try { exitProxy.onMachineUnpaired(hosts.findByDeviceId(deviceId)?.id); } catch { }
   try { dropHostToken('dial-' + deviceId); } catch { }   // lane vault-e2e-password-fix-r2: the file before the vault, its entry after
   const live = agentdDials.get(deviceId);

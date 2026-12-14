@@ -1229,11 +1229,11 @@ app.delete('/api/port-forward/:id/publish', async (req, res) => {
 // main-domain PATH mount (2.358.0): /svc/<name>/ → the forward. body.public
 // (2.359.0) = shareable WITHOUT login; default private, auth enforced
 // per-mount inside path-mounts (the /svc prefix is middleware-exempt).
-app.post('/api/port-forward/:id/path', (req, res) => {
-  try { res.json(portForwards.setPathMount(String(req.params.id), (req.body || {}).name ?? null, { public: (req.body || {}).public, now: true })); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
+app.post('/api/port-forward/:id/path', async (req, res) => {
+  try { res.json(await portForwards.setPathMount(String(req.params.id), (req.body || {}).name ?? null, { public: (req.body || {}).public, now: true })); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
 });
-app.delete('/api/port-forward/:id/path', (req, res) => {
-  try { res.json(portForwards.setPathMount(String(req.params.id), null, { now: true })); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
+app.delete('/api/port-forward/:id/path', async (req, res) => {
+  try { res.json(await portForwards.setPathMount(String(req.params.id), null, { now: true })); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
 });
 const pathMounts = require('./src/server/path-mounts.js').create({ getPortForwards: () => portForwards, requestAuthed: (req) => auth.requestAuthed(req), holdSocket: (req, socket) => auth.holdSocket(req, socket) });   // B-2c22 U1: a private mount's socket kept under its login
 app.use('/svc', pathMounts.handler);
