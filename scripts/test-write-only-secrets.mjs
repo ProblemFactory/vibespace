@@ -241,6 +241,20 @@ ok(readers.length > 0 && verdictOf(readers.every((f) => SERVER_ONLY[f])), `the s
 console.log('⑥ THE PAGES — a held secret is «已保存» + «替换…», never its value');
 const SM = read('src/lib/sidebar-mounts.js');
 const meth = SM.slice(SM.indexOf('    async _showEditMountDialog(m) {'), SM.indexOf('    _showMintShareDialog('));
+// 主开发 r11934 / r11953 (row B-ae8c, lane nl-mounts): THE STORAGE'S ID is the edit dialog's FIRST line — read only, its value m.id (the
+// word the journal names a storage by: src/task-groups.js «storage <id>»), copied with the conversation properties' own control
+{
+  const idLineOf = (src) => {
+    const at = src.indexOf("idRow.className = 'session-detail-row mount-edit-id'"), end = at > 0 ? src.indexOf('body.appendChild(idRow); }', at) : -1;
+    const line = at > 0 && end > at ? src.slice(at, end + 26) : '';
+    return { first: at > 0 && src.indexOf('body.appendChild(') === src.indexOf('body.appendChild(idRow)') && src.indexOf('body.appendChild(form)') > end, value: line.includes("idv.textContent = String(m.id || '')"), copies: line.includes("copyText(String(m.id || ''))"), words: line.includes("tr('Click to copy')") && line.includes("tr('Copied!')"), readOnly: !/<input|contenteditable/.test(line) };
+  };
+  const I = idLineOf(meth);
+  ok(I.first === true && I.value === true && I.copies === true && I.words === true && I.readOnly === true, 'B-ae8c: the storage edit dialog\'s FIRST line is the storage\'s ID, read only, its value m.id, copied with the conversation properties\' control (Click to copy / Copied!)', JSON.stringify(I));
+  const cut = meth.slice(0, meth.indexOf('      // 主开发 r11934 / r11953 (row B-ae8c, lane nl-mounts)')) + meth.slice(meth.indexOf('body.appendChild(idRow); }') + 27);
+  const R = idLineOf(cut);
+  ok(R.first === false && R.value === false, 'NEGATIVE CONTROL — the same reading of a dialog without that line finds no ID line (the reading is what holds it)', JSON.stringify(R));
+}
 ok(meth.length > 1000 && gateOf(/maskVaultFields\(fields, cfg\);[^\n]*\n\s*heldFields\(fields, cfg,/.test(meth)) && gateOf(/if \(opts\?\.html\) return opts\.html;/.test(meth)) && verdictOf(/wireHeld\(form\)/.test(meth)), 'the storage Edit dialog runs every field through heldFields() before it draws, draws its html and wires «替换…»');
 ok(verdictOf(/const box = form\.querySelector\(`\[name="\$\{k\}"\]`\);\s*\n\s*if \(!box\) continue;/.test(meth)), 'its submit skips a field with no box (the token\'s sign-in line sends nothing)');
 const hf = SM.slice(SM.indexOf('const SECRET_CELL = '), SM.indexOf('function wireHeld('));

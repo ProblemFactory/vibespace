@@ -390,7 +390,7 @@ function create(engineCtx) {
   function auditMountCopy(choice, mod, adapterId = null) {
     if (!choice || !choice.fromMount) return;
     try { store.audit({ kind: 'auth', op: 'client-from-mount', mountId: choice.fromMount.mountId, adapterKind: mod.kind, adapterId, clientIdPrefix: String(choice.credential.appId || '').slice(0, 12), at: now(), by: 'user' }); } catch {}
-    log.log(`[channels] ${adapterId || mod.kind}: the OAuth client of storage mount "${cleanLabel(choice.fromMount.name)}" (${choice.fromMount.mountId}) copied onto the ${mod.label || mod.kind} sign-in`);   // verify r2: one line, the name bounded (a newline in a name forged a journal line)
+    log.log(`[channels] ${adapterId || mod.kind}: the OAuth client of storage mount ${choice.fromMount.mountId} copied onto the ${mod.kind} sign-in`);   // B-ae8c (r11934): the storage by its id (its name is a person's word); the account type by its kind
   }
   /** Does the account already hold THIS client? (a same-id custom client
    *  with a new secret is the same client — its secret is replaced in place) */
@@ -648,7 +648,7 @@ function create(engineCtx) {
     if (p.targetId && r && r.cancelled === 'superseded') { pendingFlows.delete(p.flowId); log.log(`[channels] ${p.targetId}: an older re-authorize completed after a newer one and was refused — the newer sign-in stands`); return; }   // verify r7
     // lane lark-consent-chain: a rebind that landed goes on with its next page under the account's (new) client
     if (p.targetId) { const made = await applyRebind(p); return made ? chainNext(r, (o) => adapterFor(made).adapter.auth.begin(o)) : null; }
-    if (p.ok) log.log(`[channels] ${p.kind}: signed in${p.user ? ` as ${p.user}` : ''} (${p.choice.credentialKey}) — waiting for Connect`);
+    if (p.ok) log.log(`[channels] ${p.kind}: signed in (${p.choice.credentialKey}) — waiting for Connect`);   // B-ae8c (r11934): never the person's address
     if (p.ok) { for (const q of landedBefore(p)) endLandedAsk(q, 'a newer sign-in of its type landed'); landedAskLater(p); }   // B-8edd: the newest landing is the one asked about
     else log.warn(`[channels] ${p.kind}: consent flow failed: ${p.error}`);
     // lane lark-consent-chain: a Connect's first page landed — its next page begins on the pending's own adapter (the account
@@ -761,7 +761,7 @@ function create(engineCtx) {
     });
     if (learned) log.log(`[channels] ${rec.id}: the sign-in names the organisation ${learned} the account's identity did not — the same account; its identity learned it`);
     dropLive(rec.id, 'client switched');
-    log.log(`[channels] ${rec.id}: re-authorized under ${rec.credentialKey}${rec.auth.user ? ` as ${rec.auth.user}` : ''}`);
+    log.log(`[channels] ${rec.id}: re-authorized under ${rec.credentialKey}`);   // B-ae8c (r11934): the account by its row id, never the person's address
     const e = adapterFor(rec);
     await refreshAuth(e);
     e.failures = 0; e.nextAt = 0; e.rateStrikes = 0; e.backoffKind = null;
@@ -963,7 +963,7 @@ function create(engineCtx) {
     const joined = await joinedNote(rec.id);
     const e = adapterFor(rec);
     await refreshAuth(e);
-    log.log(`[channels] ${rec.id}: connected${rec.auth.user ? ` as ${rec.auth.user}` : ''} (${rec.credentialKey})`);
+    log.log(`[channels] ${rec.id}: connected (${rec.credentialKey})`);   // B-ae8c (r11934): the account by its row id, never the person's address
     notify([]);
     if (!engineCtx.stopped) pass(rec.id, { force: true }).catch((err) => log.warn('[channels] pass after connect failed:', err && err.message));
     if (!engineCtx.stopped && engineCtx.timer) syncPushLanes().catch(() => {});
@@ -1095,7 +1095,7 @@ function create(engineCtx) {
     // before this report (the clear() behind it in the store's chain) is not "connected": no pass, no connected line
     if (r && r.ok && !(rec.auth && rec.auth.tokenEnc)) { log.log(`[channels] ${rec.id}: the sign-in landed and the account was disconnected since — the disconnect stands`); if (!engineCtx.stopped) notify([]); return; }
     if (r && r.ok) { e.failures = 0; e.nextAt = 0; e.rateStrikes = 0; e.backoffKind = null; }
-    if (r && r.ok) log.log(`[channels] ${rec.id}: connected${rec.auth && rec.auth.user ? ` as ${rec.auth.user}` : ''}`);
+    if (r && r.ok) log.log(`[channels] ${rec.id}: connected`);   // B-ae8c (r11934): never the person's address
     else log.warn(`[channels] ${rec.id}: consent flow failed: ${(r && r.error) || 'unknown'}`);
     // lane channel-reauth-visible: a consent that ended without a sign-in on a DEAD account re-asserts its item (the same one,
     // the words say the sign-in was not finished). lane lark-refresh-stall R5 (the owner's hub 2026-10-27: his consent landed
