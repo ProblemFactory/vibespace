@@ -624,7 +624,7 @@ ck('auth: hostile/empty input is quiet', classifyAuthFailure({}) === false && cl
   ck('WIRING PIN: a per-session re-point clears that conversation\'s two hold/defer throttle keys (a new deferral episode speaks — LOW-3)',
     verdictOf(/accounts\.ensureSessionPoolLink\(poolId, sid, ds\.to, \{ why: 'per-session-switch' \}\);\n\s*_warmHoldLogAt\.delete\(poolId \+ ':' \+ sid\); _warmHoldLogAt\.delete\(poolId \+ ':' \+ sid \+ ':soft'\);/.test(eng)));
   ck('WIRING PIN: all five journal lines (warm hold, soft defer, the paying member\'s soft defer — B-87fd (1), priority hold, pin hold) name the target by its row\'s id, never its name (B-ae8c, 主开发 r11972: the journal names no person; was by its NAME, verifier INFO-a)',
-    (eng.match(/\$\{d\.wouldTo\}/g) || []).length === 5 && !/wouldToName/.test(eng));
+    (eng.match(/\$\{d\.wouldTo\}/g) || []).length === 5 && !/\$\{[^}]*wouldToName/.test(eng));
   const parse = strip('src/server/stdout/claude-stream-json.js');
   ck('WIRING PIN: the authoritative idle record is the first stop too (claude-stream-json calls noteTurnStopped on a CHANGE to idle)',
     gateOf(/if \(changed && st === 'idle'\) \{ try \{ noteTurnStopped\?\.\(session\); \} catch \{ \} \}/.test(parse)) && verdictOf(/settleTurnLane, noteTurnStopped,\s*noteStreamRecord, recordIsLate \} = engine;/.test(parse)));

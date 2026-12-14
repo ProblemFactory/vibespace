@@ -2414,10 +2414,35 @@ function decideBoundMove({ members = [], limitId = null, walls = [], left = [], 
   return { member: null, basis: 'none', pct: null, readAt: null, liftsAt: null, firstLift: first ? { member: first.id, liftsAt: first.liftsAt } : null };
 }
 
+// B-ae8c (主开发 r12001): THE JOURNAL'S WORD FOR AN ACCOUNT, ONE SPELLING — moved here from src/server/usage-pool-engine.js, bodies
+// unchanged, so every file that prints an account in the journal (the engine, auto-resume, reading-repair) requires it from a PURE module
+/** a group's name's KIND — 'org' | 'email' | 'acct' | null — past a harness's own prefix (the names' precedence and the retire's
+ *  journal words read the one spelling) */
+function nameKindOf(k) { const r = /^(?:[a-z][a-z0-9-]*:)?(org|email|acct):/.exec(String(k || '')); return r ? r[1] : null; }
+/** B-ae8c (主开发 r11965 / r11972 W1): THE JOURNAL'S WORD FOR AN ACCOUNT — the one helper every journal line prints through where a
+ *  name lookup stood. A row's id prints as itself; a name of the EMAIL kind, and any value holding an at-sign, prints as its KIND and
+ *  never its value («email:…»; an org or acct kind keeps its code); nothing → «?» (as the lookup said). The journal is carried off the
+ *  machine (src/opslog.js, the incident ring): no person's address in it, as personNameOf / rowWordOf / labelOf never printed one. */
+function journalWordOf(v) {
+  if (v == null || v === '') return '?';
+  const s = String(v), k = nameKindOf(s);
+  if (k === 'email' || s.includes('@')) return `${k || 'email'}:…`;
+  return s;
+}
+/** B-ae8c (主开发 r11988 (1)): THE JOURNAL'S TWIN OF A READING-LAG REASON. src/reading-lag.js decideReadingTarget words the account by
+ *  the key it is handed, raw (inside its mirror: byte-identical in data/bin/vibespace-usage, whose words stay). The key rides beside
+ *  the words and the journal's twin says it as journalWordOf does — a row's id is itself, so most reasons come back unchanged. */
+function lagReasonJournal(reason, key) {
+  const s = String(reason == null ? '' : reason);
+  if (key == null || key === '') return s;
+  const k = String(key), w = journalWordOf(k);
+  return w === k ? s : s.split(k).join(w);
+}
 module.exports = {
   decideBoundStart, decideBoundMove, // B-4373 unit A: the member-bound pool's two decisions (the memo's unit 1)
   said, enOfSaid, i18nOfSaid, poolBlockedSaid, poolCreditsSaid, unplaceableSaid, poolNoticeKeys, BLOCKED_KEYS, POOL_NOTICE_KEYS, UNPLACEABLE_PLURALS, unplaceablePluralsOf,   // 主开发 r8329 / r8373: the pool's words as templates
   wallDoor, evalGateOpen, EVAL_GATE_MS,
   quotaVerdict, nowSecOf, resetLanded, resetAtText, unplaceableText, poolCheckingNotice, namedMembersOf, conversationDisplayName, priorityOrder, priorityRankOf, decidePinnedPlacement, memberBills, soonestUsableMember, poolTiers, decideStart,
   CROSS_PROVIDER_MODES, crossProviderMode, providerKey, providerLabel, sameProvider, fallbackOnlyOf, resolveModel, servesModel, hotSwitchFor,
-  classifyAuthFailure, memberLapsed, lapseCleared, readingFingerprint, serveAfterFailure, SERVE_LAPSED, decideCliRefresh, cliRefreshWhy, nextScheduledReadMs, projectionBucketBought, projectionReadsAfter, PROJECTION_LEAD_SEC, PROJECTION_MOVE_MS, PROJECTION_WINDOW_MS, PROJECTION_MEMORY_MS, PROJECTION_RECORD_MAX_MS, projectCacheAhead, projectionCrossing, SWITCH_THRESHOLD_PCT, THRESH, RESET_GRACE_SEC, rankPoolMembers, UNKNOWN_REMAINING_PCT, PROACTIVE_MARGIN_SEC, MIN_GAIN_PCT, SPARE_MOVE_MARGIN_PCT, cacheTtlSecFor, recordCacheFact, warmCache, conversationInTurn, bucketRemaining, bucketRems, accountRemaining, weeklyDeadline, spareLaneRemaining, decidePoolSwitch, poolBlockedNotice, poolBlockedDetail, poolNoticeCut, NOTICE_NAMES_MAX, poolCreditsNotice, PROVING_HOLD_MS, provingText, provingWindowOf };
+  classifyAuthFailure, memberLapsed, lapseCleared, readingFingerprint, serveAfterFailure, SERVE_LAPSED, decideCliRefresh, cliRefreshWhy, nextScheduledReadMs, projectionBucketBought, projectionReadsAfter, PROJECTION_LEAD_SEC, PROJECTION_MOVE_MS, PROJECTION_WINDOW_MS, PROJECTION_MEMORY_MS, PROJECTION_RECORD_MAX_MS, projectCacheAhead, projectionCrossing, SWITCH_THRESHOLD_PCT, THRESH, RESET_GRACE_SEC, rankPoolMembers, UNKNOWN_REMAINING_PCT, PROACTIVE_MARGIN_SEC, MIN_GAIN_PCT, SPARE_MOVE_MARGIN_PCT, cacheTtlSecFor, recordCacheFact, warmCache, conversationInTurn, bucketRemaining, bucketRems, accountRemaining, weeklyDeadline, spareLaneRemaining, decidePoolSwitch, poolBlockedNotice, poolBlockedDetail, poolNoticeCut, NOTICE_NAMES_MAX, poolCreditsNotice, PROVING_HOLD_MS, provingText, provingWindowOf,
+  nameKindOf, journalWordOf, lagReasonJournal };   // B-ae8c (主开发 r12001): the journal's word for an account — one spelling, PURE
