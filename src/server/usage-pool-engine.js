@@ -11964,8 +11964,8 @@ function sweepNonMemberLinks({ why = 'removed-from-pool', rosters = null } = {})
 // the same throttle under its own `:soft` key, in its own words: it is a move
 // OWED at the conversation's first stop, not a proactive jump waiting for a cold
 // cache. No user notice — the move itself posts the normal switch notice. Both
-// lines name the target by its NAME (`wouldToName`, verifier INFO-a), the id
-// only when the verdict carries none. A per-session RE-POINT clears that
+// lines name the target by its row's id (`wouldTo`; B-ae8c, 主开发 r11972: the journal names no
+// person — was its NAME, verifier INFO-a). A per-session RE-POINT clears that
 // conversation's two keys (verifier LOW-3): the next deferral is a new episode
 // and speaks at once, not after the old episode's 10-min floor.
 function noteWarmHold(poolId, sid, d, now, scope = '', key = poolId + ':' + sid) {
@@ -12710,28 +12710,12 @@ function identityGroupsOf(members, { same = (x, y) => require('../account-identi
   Object.defineProperty(out, 'pacing', { value: pacing, enumerable: false });
   return out;
 }
-/** a group's name's KIND — 'org' | 'email' | 'acct' | null — past a harness's own prefix (the names' precedence and the retire's
- *  journal words read the one spelling) */
-function nameKindOf(k) { const r = /^(?:[a-z][a-z0-9-]*:)?(org|email|acct):/.exec(String(k || '')); return r ? r[1] : null; }
-/** B-ae8c (主开发 r11965 / r11972 W1): THE JOURNAL'S WORD FOR AN ACCOUNT — the one helper every journal line prints through where a
- *  name lookup stood. A row's id prints as itself; a name of the EMAIL kind, and any value holding an at-sign, prints as its KIND and
- *  never its value («email:…»; an org or acct kind keeps its code); nothing → «?» (as the lookup said). The journal is carried off the
- *  machine (src/opslog.js, the incident ring): no person's address in it, as personNameOf / rowWordOf / labelOf never printed one. */
-function journalWordOf(v) {
-  if (v == null || v === '') return '?';
-  const s = String(v), k = nameKindOf(s);
-  if (k === 'email' || s.includes('@')) return `${k || 'email'}:…`;
-  return s;
-}
-/** B-ae8c (主开发 r11988 (1)): THE JOURNAL'S TWIN OF A READING-LAG REASON. src/reading-lag.js decideReadingTarget words the account by
- *  the key it is handed, raw (inside its mirror: byte-identical in data/bin/vibespace-usage, whose words stay). The key rides beside
- *  the words and the journal's twin says it as journalWordOf does — a row's id is itself, so most reasons come back unchanged. */
-function lagReasonJournal(reason, key) {
-  const s = String(reason == null ? '' : reason);
-  if (key == null || key === '') return s;
-  const k = String(key), w = journalWordOf(k);
-  return w === k ? s : s.split(k).join(w);
-}
+// B-ae8c (主开发 r12001): nameKindOf, journalWordOf and lagReasonJournal live in PURE src/account-pool-auto.js — ONE spelling of
+// the journal's word for an account, which every file that prints one can require; lagReasonJournal leaves reading-lag's words as
+// they are (its mirror is byte-identical in data/bin/vibespace-usage). Required HERE, at module scope after create (create's body
+// and the helpers below read them at run time, after the load): never the file's FIRST account-pool-auto require, which the
+// suites' copies swap for a patched pure module (test-fable-cap-pool-storm §18)
+const { nameKindOf, journalWordOf, lagReasonJournal } = require('../account-pool-auto.js');
 /** WHO ANSWERED a panel: its own printed / rewritten org (idv.panel), else the folder's login it ran through (idv.expected) —
  *  {org, email} in memory, or null when neither names anyone. */
 function answeringLogin(idv) {
@@ -12851,4 +12835,4 @@ function heldLiftFactsOf({ key, idv, h, sameAccountIds = null, rowCache = null, 
   const facts = { rowKey, held, answer: answeringLogin(idv), onHeld: !!p7 && !!h && require('../reading-lag.js').weeklyNear(p7, h.phase) === true, panel: { refused: !!(idv && idv.refused), verified: !!(idv && idv.verified), phase: (idv && idv.phase) || null, org: (idv && idv.org) || null } };
   return facts;   // (never a line «  return {» after create's own: a census finds the engine's exports by its last one)
 }
-module.exports = { create, heldLiftFactsOf, groupKeyOf, identityGroupsOf, switchNoticeWords, journalWordOf, lagReasonJournal };
+module.exports = { create, heldLiftFactsOf, groupKeyOf, identityGroupsOf, switchNoticeWords };   // B-ae8c (r12001): the journal's word is src/account-pool-auto.js's export alone
