@@ -120,6 +120,9 @@ const LATE_JOBS = [], LATE_GUARD = new Map();   // fp → { sessionId, since, la
 const lateMsOf = (b) => b.ownMs + b.removeMs + 2 * b.endMs;   // a late look's own bound: its look, its removal, two ends
 /** r11055 F3: the late looks still queued — their bounds, summed (what a press must wait past the running rescue's end) */
 const queuedLateMs = () => LATE_JOBS.reduce((n, j) => n + lateMsOf(j.ctx.b), 0);
+/** B-ae8c (主开发 r11789 / r11953): THE JOURNAL NAMES A CONVERSATION BY ITS ID — the rescue's lines say «conversation <its session id>»,
+ *  the id Properties shows under ID with its copy control (src/lib/session-props.js), never the transcript file's own name */
+const convIdWords = (mark) => (mark && mark.sessionId ? `conversation ${mark.sessionId}` : 'a conversation');
 function drainLate() {
   if (LATE_GUARD.size || [...RESCUES.values()].some((m) => m.state === 'running')) return;
   const job = LATE_JOBS.shift(); if (!job) return;
@@ -127,7 +130,7 @@ function drainLate() {
   LATE_GUARD.set(fp, { sessionId: mark.sessionId, since: Date.now(), latest: Date.now() + lateMsOf(b) });
   lateLook(ctx, step, why).catch((e) => {
     const said = (e && e.message) || String(e);
-    console.warn(`[transcript] rescue: the late look beside ${path.basename(fp)} failed (${said})`);
+    console.warn(`[transcript] rescue: the late look at the transcript of ${convIdWords(mark)} failed (${said})`);
     // r11055 F5: AN OUTCOME ON EVERY ROAD — the look's own failure is the late word, set before the file's pending state leaves
     if (mark.outcome && mark.outcome.pending) { mark.outcome = { ...mark.outcome, late: `rescue: the rescue's ${step} answered late, and the look at which file stands failed (${said}) — press Rescue again to look`, lateOk: false, lateAt: Date.now(), pending: false }; mark.endedAt = Date.now(); RESCUES.set(fp, mark); }
   }).finally(() => { LATE_GUARD.delete(fp); if (PENDING.get(fp) === w) PENDING.delete(fp); drainLate(); });
@@ -253,7 +256,7 @@ async function lateLook(ctx, step, why) {
       if (e && (e.neverStarted || e.notTaken) && Date.now() - t0 < b.ownMs) { try { return { lk: await ctx.step('late look', 'look', q, b.ownMs - (Date.now() - t0)) }; } catch (e1) { e = e1; } }
       if (e && (e.atBound || (e.safeFsTimeout && !e.notTaken && !e.neverStarted))) return { watched: true };
       const why2 = (e && (e.code || e.message)) || String(e);
-      console.warn(`[transcript] rescue: the late look beside ${path.basename(fp)} could not be made (${why2})`);
+      console.warn(`[transcript] rescue: the late look at the transcript of ${convIdWords(mark)} could not be made (${why2})`);
       return { failed: why2 };
     }
   };
@@ -283,7 +286,7 @@ async function lateLook(ctx, step, why) {
   mark.outcome = { ...(mark.outcome || { ok: false }), late: `rescue: ${words}`, lateOk: ok, lateAt: Date.now(), pending: false };
   mark.state = 'ended'; mark.endedAt = Date.now();
   RESCUES.set(fp, mark);   // told once more on its card (a new end), whatever the time since its first end
-  console.log(`[transcript] rescue: ${path.basename(fp)} — ${words} (${why})`);
+  console.log(`[transcript] rescue: the transcript of ${convIdWords(mark)} — ${words} (${why})`);
 }
 /** THE MUST's words for a removal after the mark is taken: removed (nothing said), or which of the two it was */
 // r10990 W3: a removal REFUSED AT ONCE (its worker had been ended: never started) is said as that, never «did not answer within 5 s»
@@ -292,7 +295,7 @@ const removalWords = (rm, what, b) => (rm && rm.refused && (rm.refused.neverStar
   : (rm.faults || []).length ? `; ${what} could not be removed (${rm.faults.join('; ')}) — a next press removes it by name` : '');
 const mb = (n) => `${Math.round((Number(n) || 0) / 1048576)} MB`;
 // a close the rescue's worker could not make is SAID with the rescue (test-fd-close-census: no close under an empty catch)
-const saidCloses = (faults, fp) => { if (Array.isArray(faults) && faults.length) console.warn(`[transcript] rescue: a file it opened could not be closed beside ${path.basename(fp)} (${faults.join('; ')})`); };
+const saidCloses = (faults, mark) => { if (Array.isArray(faults) && faults.length) console.warn(`[transcript] rescue: a file it opened could not be closed beside the transcript of ${convIdWords(mark)} (${faults.join('; ')})`); };
 const RANGE_BYTES = 4 * 1024 * 1024, RANGE_WAIT_MS = 10000, RANGE_LATE = Symbol('late');
 const FILE_FAULTS = new Set(['EACCES', 'EPERM', 'ENOENT', 'EIO', 'EISDIR', 'ENOTDIR', 'transcript-unreadable']);   // a range's failure that is the FILE's   // E4 stage 1: a range's records, the route's wait
 /** chat.hideEmptyHooks as the hub's own conversion reads it (server.js sets MessageManager.getSetting) — handed to the convert lane */
@@ -1335,7 +1338,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     try { made = await ctx.step('backup', 'backup', { fp, to: backup, boundMs, ...(piece ? { piece } : {}), ...(paceMs ? { paceMs } : {}) }, boundMs + b.guardMs); }
     catch (e) {
       const P = partsOf(e), code = (e && e.code) || 'EIO';
-      saidCloses(P.closeFaults, fp);
+      saidCloses(P.closeFaults, ctx.mark);
       if (e && (e.atBound || e.safeFsTimeout)) throw refused(`rescue: its backup's copy did not answer within ${Math.round((boundMs + b.guardMs) / 1000)} s (the disk is not answering) — the copy goes no further; nothing was replaced, the transcript is as it was. This file's next press waits until that copy has returned; it then removes what this one left by its names and copies afresh`, 'backup-no-answer');
       if (code === 'ENOSPC') throw refused(`rescue: there is no room on this disk for its backup (ENOSPC, ${mb(P.copied)} of ${mb(st0.size)} copied) — the partial backup was removed; nothing was replaced, the transcript is as it was`, 'ENOSPC');
       if (code === 'RESCUE_SHORT') throw refused(`rescue: its backup was copied short (${mb(P.copied)} of ${mb(st0.size)} — the file shrank or its read ended early) — a short copy is never taken as a backup; it was removed; nothing was replaced, the transcript is as it was`, 'RESCUE_SHORT');
@@ -1343,9 +1346,9 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       if (P.stage === 'sync') throw refused(`rescue: its backup could not be put on disk (${code}) — nothing was replaced, the transcript is as it was`, code);
       throw refused(`rescue: its backup could not be made (${code}${P.stage === 'name' ? ': its name stands already' : ''}) — nothing was replaced, the transcript is as it was`, code);
     }
-    saidCloses(made.closeFaults, fp);
-    if (made.cleared && made.cleared.length) console.log(`[transcript] rescue: removed what ${made.cleared.length} rescue(s) that never ended left beside ${path.basename(fp)} (${made.cleared.join(', ')})`);
-    if (made.kept && made.kept.length) console.warn(`[transcript] rescue: a leftover of a rescue that never ended could not be removed beside ${path.basename(fp)} (${made.kept.join(', ')}) — this rescue goes on`);
+    saidCloses(made.closeFaults, ctx.mark);
+    if (made.cleared && made.cleared.length) console.log(`[transcript] rescue: removed what ${made.cleared.length} rescue(s) that never ended left beside the transcript of ${convIdWords(ctx.mark)} (${made.cleared.join(', ')})`);
+    if (made.kept && made.kept.length) console.warn(`[transcript] rescue: a leftover of a rescue that never ended could not be removed beside the transcript of ${convIdWords(ctx.mark)} (${made.kept.join(', ')}) — this rescue goes on`);
     const sizeBefore = made.at.size;
     ctx.at = made.at; ctx.tmp = tmp;
     const kept = `nothing was replaced, the transcript is as it was (its backup: ${path.basename(backup)})`;
@@ -1357,14 +1360,14 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     try { rw = await ctx.step('rewrite', 'rewrite', { fp, tmp, at: made.at, backup, backupName: path.basename(backup), maxLineBytes, lineBound: rescueLineBound, ...(fault ? { fault } : {}), ...(paceMs ? { paceMs } : {}) }, rewriteMs); }
     catch (e) {
       const P = partsOf(e), code = (e && e.code) || 'EIO';
-      saidCloses(P.closeFaults, fp);
+      saidCloses(P.closeFaults, ctx.mark);
       if (e && (e.atBound || e.safeFsTimeout)) throw refused(`rescue: its rewrite did not end within its bound (${Math.round(rewriteMs / 1000)} s for ${mb(sizeBefore)}) — the storage did not answer; it goes no further; ${kept}. Its partial rewrite is removed when its folder answers (this file's next press waits for that)`, 'RESCUE_REWRITE_BOUND');
       if (code === 'RESCUE_MOVED') throw refused(`rescue: the file was replaced meanwhile — ${kept}`, 'RESCUE_MOVED');
       if (code === 'RESCUE_SHORT_READ') throw refused(`rescue: read ${P.bytesRead == null ? '?' : P.bytesRead} of ${sizeBefore} bytes — ${kept}`, 'RESCUE_SHORT_READ');
       // r9884 (2): the words follow the fault's own side (the worker names it: its read, or its write)
       throw Object.assign(new Error(`rescue: ${P.stage === 'write' ? 'the rewritten transcript could not be written' : 'the transcript could not be read to its end'} (${(e && e.message) || e}) — ${kept}`), { code });
     }
-    saidCloses(rw.closeFaults, fp);
+    saidCloses(rw.closeFaults, ctx.mark);
     if (rw.nothing) return { replaced: 0, skipped: 0, notRead: rw.notRead, lines: rw.lines, sizeBefore, sizeAfter: sizeBefore, backup: null };   // its temp and the backup removed by the worker
     ctx.tmpId = rw.tmpId || null;
     // r10125 line 6: the holder check AGAIN before the swap (the session may have been resumed during the rewrite) — refused; its temp
@@ -1380,7 +1383,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     try { sw = await ctx.step('swap', 'swap', { fp, tmp, at: made.at, ...(holdSyncMs ? { holdSyncMs } : {}) }, b.swapMs); }
     catch (e) {
       const P = partsOf(e), code = (e && e.code) || 'EIO';
-      saidCloses(P.closeFaults, fp);
+      saidCloses(P.closeFaults, ctx.mark);
       // 主开发 r10792 L2: THE ONE CASE LEFT IS SAID, WITH WHAT TO DO — the rename call itself, in flight when the folder dies, lands when the
       // folder answers again; nothing else of this rescue goes on (L1). A START or a RESUME is never refused: these words carry it
       if (e && (e.atBound || e.safeFsTimeout)) throw refused(`rescue: the swap did not answer within ${Math.round(b.swapMs / 1000)} s (the disk is not answering) — nothing more of this rescue goes on, but a rename already asked of the disk lands when its folder answers again. Its backup is kept (${path.basename(backup)}). Do not resume this conversation until its folder answers again: lines written before then can be replaced. This card says which file stands once that step has returned, for ${Math.round(b.endedKeepMs / 60000)} minutes after (a restart of the hub before then forgets it; its journal keeps the line)`, 'swap-no-answer');
@@ -1389,7 +1392,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       if (P.stage === 'sync') throw refused(`rescue: the rewritten transcript could not be put on disk (${code}) — nothing was replaced, the transcript is as it was (its backup: ${backup})${tmpWord}`, code);
       throw refused(`rescue: the rewritten transcript could not take the transcript's name (${code}) — ${kept}${tmpWord}`, code);
     }
-    saidCloses(sw.closeFaults, fp);
+    saidCloses(sw.closeFaults, ctx.mark);
     return { replaced: rw.replaced, skipped: rw.skipped, notRead: rw.notRead, lines: rw.lines, sizeBefore, sizeAfter: sw.sizeAfter, backup };
   }
 
