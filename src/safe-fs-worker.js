@@ -156,6 +156,14 @@ function stagePart(src, dest, tag, o = {}) {   // the copy into `<dest>.vs-parti
       const p = stack.pop(), lst = fs.lstatSync(p);
       if (lst.isDirectory()) { for (const n of fs.readdirSync(p)) stack.push(path.join(p, n)); continue; }
       if (!lst.isFile()) continue;
+      // 主开发 r12178 F2 / r12205 (B): NO SET-USER OR SET-GROUP BIT ON A FILE THAT DOES NOT STAND OWNED AS ITS SOURCE — Node's copy (cpSync:
+      // copyFile, then the source's WHOLE mode) and the pieced copy's exact mode kept both bits whatever the owner, at the release too: a
+      // program another login owns, copied here, stood owned by this login with its set-user bit. A staged FILE carrying either bit whose
+      // owner or group is not its source's (or whose source cannot be read now) loses both (POSIX cp -p: «If the user ID or the group ID
+      // cannot be duplicated, the file permission bits S_ISUID and S_ISGID shall be cleared»); one owned as its source keeps them, as the
+      // release's copy did. FILES ONLY: a folder keeps the mode Node's copy gives it (its source's, the release's the same). Read in this
+      // one walk of the stage (its sync), never a walk of its own
+      if (lst.mode & 0o6000) { let ls = null; try { ls = fs.lstatSync(src + p.slice(part.length)); } catch { ls = null; } if (!ls || lst.uid !== ls.uid || lst.gid !== ls.gid) fs.chmodSync(p, lst.mode & 0o7777 & ~0o6000); }   // a refusal here fails the copy (never a bit left on)
       let fd = null, fault = null;
       try { fd = fs.openSync(p, 'r'); } catch (oe) { fault = oe; }   // the open its own try: only the sync's answer may read «no sync» (r4634)
       if (fd != null) { try { fs.fsyncSync(fd); } catch (se) { if (!FC.syncUnsupportedLands(se, 'a copy across devices', (l) => console.warn(`[safe-fs] ${l}`))) fault = se; } }
@@ -381,7 +389,7 @@ function moveOver(src, dest, tag) {
     }
     try { fs.rmSync(aside, { recursive: true, force: true }); } catch (re) { kept = { aside, why: re.code || 'failed' }; console.warn(`[safe-fs] ${path.basename(dest)} was replaced; the one it replaced could not be removed (${re.code || 'failed'}) and is kept beside it as ${path.basename(aside)}`); }
   };
-  if (sameDisk(src, dest)) { try { swap(src); return kept; } catch (e) { if (e.code !== 'EXDEV') throw e; } }
+  if (sameDisk(src, dest)) { try { swap(src); RENAMED = src; return kept; } catch (e) { if (e.code !== 'EXDEV') throw e; } }   // 主开发 r12178 F4: a move with Replace on one disk is ONE rename of the item — said as one
   const part = stagePart(src, dest, t);
   try { swap(part); } catch (e) { try { fs.rmSync(part, { recursive: true, force: true }); } catch {} throw e; }
   fs.rmSync(src, { recursive: true, force: true });

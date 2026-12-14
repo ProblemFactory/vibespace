@@ -593,7 +593,7 @@ async function owRun(modPath, op, fail, { exdev = false, kind = 'file', finalFai
   // refused (a placed EBUSY): the move done, its answer names the folder left and where, the route's reply carries it as a note the page
   // words (fsNoteText, run here with the dictionaries: en / zh / ja); RED: the set-aside said only to the journal (the answer's field cut)
   // B-e0df round 3 (r7001): a folder onto a folder now MERGES (nothing set aside) — the set-aside's case is a LINK at the name, the folder in its place
-  const KEPT_CUT = MC.write(SFW_REL, withOps(anchored(SFW, '  if (sameDisk(src, dest)) { try { swap(src); return kept; }', '  if (sameDisk(src, dest)) { try { swap(src); return null; }', 'the set-aside returned')), 'sfw-kept-cut');   // stale-pins: kept — the RED cuts the answer's field
+  const KEPT_CUT = MC.write(SFW_REL, withOps(anchored(SFW, '  if (sameDisk(src, dest)) { try { swap(src); RENAMED = src; return kept; }', '  if (sameDisk(src, dest)) { try { swap(src); RENAMED = src; return null; }', 'the set-aside returned')), 'sfw-kept-cut');   // stale-pins: kept — the RED cuts the answer's field
   const ak = await owRun(SFW_LIVE, 'move', undefined, { kind: 'tree-link', asideRmFail: true }), rAk = await owRun(KEPT_CUT, 'move', undefined, { kind: 'tree-link', asideRmFail: true });
   const akAt = ak.asides[0] ? path.join(ak.dir, ak.asides[0]) : null, akR = (ak.r && ak.r.result) || {};
   const DO_MOVE = require(MC.write(FILES_REL, FILES + '\nmodule.exports.__doMove = doMove;   // the suite\'s own handle (this copy only)\n', 'files-do-move')).__doMove;

@@ -533,15 +533,51 @@ try {
       await (verb === 'move' ? R.__doMove : R.__doCopy)({ body: { src: from, dest: to }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => null, safeFs: late } }, _transferOp: op }, R.__opSink(op, id));
       const left = looking(() => ask(R, 'get', id).body.status !== 'running'); await factOr(left, new Promise(() => { })); left.stop(); const st = ask(R, 'get', id).body;   // r11121: its row once it left «running»
       return { status: st.status, words: speak('en', () => P.en.cancelEndWords(P.en.cancelEndOf({ ok: true, pressed: true, uncarried: !!st.cancelUncarried, road: st.cancelRoad || null }), 'srcdir')), whole: fs.existsSync(path.join(to, 'f01.txt')) }; };
-    const LOCCUT = routes(anchored(FILES, "    if (op && op.cancelAsked && !op.cancelRoad && await landedFolder(req, d)) op.cancelRoad = 'folder';   // 主开发 r9689 (c): a folder's late Cancel said as a folder\n    res.json({ success: true, dest: d });\n", '    res.json({ success: true, dest: d });\n', 'this machine\'s folder said'), 'loccut');   // stale-pins: kept — the RED cuts the tip's line
+    const LOCCUT = routes(anchored(FILES, "    if (op && op.cancelAsked && !op.cancelRoad) { const road = landedRoad(await landedKind(req, d)); if (road) op.cancelRoad = road; }   // 主开发 r9689 (c): a folder's late Cancel said as a folder — r12178 F1: a kind not known, plainly\n    res.json({ success: true, dest: d });\n", '    res.json({ success: true, dest: d });\n', 'this machine\'s folder said'), 'loccut');   // stale-pins: kept — the RED cuts the tip's line
     const lc = await localLate(LIVE, 'copy'), lm = await localLate(LIVE, 'move'), lcr = await localLate(LOCCUT, 'copy'), lateFolderZh = speak('zh', () => P.zh.cancelEndWords('uncarried-folder', 'srcdir'));
     ok(lc.status === 'done' && lc.whole && /every file of srcdir had been carried/.test(lc.words) && lm.status === 'done' && lm.whole && /one rename/.test(lm.words) && /one piece/.test(lcr.words) && lateFolderZh && !/every file/.test(lateFolderZh),
       `(z4 c) THIS MACHINE's folder landing after a press is said as a folder: «${lc.words}» (a move too) — RED (its line cut): «${lcr.words}»`, JSON.stringify({ lc, lm, lcr }));
+    // (z6) 主开发 r12178 F1: THE LOOK BEHIND A PRESS NEVER ENDS ANOTHER ITEM'S TRANSFER — the REAL pool (one worker) held by another call (the
+    // worker's own placed stall, __sleep): the look is refused at once (no idle worker), the worker is never ended, the held call answers as
+    // if nothing was asked, and the item's kind is NOT KNOWN — said by the plain landed words (neither «in one piece» nor «a folder»).
+    // RED (the look as at 6e095d78f, a copy: neither idle-only nor noHung; its bound cut to 300 ms in the copy to keep the leg short): it
+    // ties onto the busy worker and its bound ends THAT worker — the other call dies
+    process.env.VIBESPACE_SAFEFS_TEST = '1';   // the worker's __sleep (a placed stall), inherited by the pool's own worker thread
+    const LOOK_LINE = 'const LANDED_LOOK = Object.freeze({ timeoutMs: LANDED_LOOK_MS, idleOnly: true, noHung: true });';
+    const KINDS = (text, tag) => require(MC.write(FILES_REL, text + '\nmodule.exports.__landedKind = landedKind;   // the suite\'s own handle (this copy only)\n', tag));
+    const lookOn = async (R, tag) => {
+      const Pl = new SafeFs({ poolSize: 1, name: `landed-look-${tag}`, timeouts: { __sleep: 4000 } }); pools.push(Pl);
+      const d = scene(), item = path.join(d, 'landed'); filesOf(item, 1);
+      await Pl.call('stat', { path: d });   // the one worker up
+      const before = Pl.stats().restarts;
+      let heldEnded = false;
+      const held = Pl.call('__sleep', { ms: 900 }).then(() => 'answered', (e) => String((e && (e.code || e.message)) || e)).finally(() => { heldEnded = true; });
+      await sleep(40);
+      const t0 = Date.now(), kind = await R.__landedKind({ body: {}, query: {}, headers: {}, socket: {}, app: { locals: { safeFs: Pl } } }, item), ms = Date.now() - t0, first = !heldEnded;   // a fact of order, no clock bound: the look answered while the held call still ran
+      return { kind, ms, first, held: await held, restarts: Pl.stats().restarts - before };
+    };
+    const [lk, lkr] = await Promise.all([lookOn(KINDS(FILES, 'kind-live'), 'live'), lookOn(KINDS(anchored(FILES, LOOK_LINE, 'const LANDED_LOOK = Object.freeze({ timeoutMs: 300 });', 'the look as at 6e095d78f'), 'kind-red'), 'red')]);   // stale-pins: kept — the RED restores the look's old options
+    const kindWords = (lang) => speak(lang, () => P[lang].cancelEndWords(P[lang].cancelEndOf({ ok: true, pressed: true, uncarried: true, road: 'kind-unknown' }), 'item'));
+    const plain = kindWords('en'), plainJa = kindWords('ja');
+    ok(lk.kind === null && lk.first && lk.held === 'answered' && lk.restarts === 0 && /^item landed whole — the Cancel did not stop it$/.test(plain) && !!plainJa && plainJa !== plain
+      && lkr.held !== 'answered' && lkr.restarts >= 1,
+      `(z6) 主开发 r12178 F1: the look behind a press on a busy pool is refused at once (it answered while the held call still ran: ${lk.ms} ms), the other call answers (${lk.held}), no worker ended — its kind NOT KNOWN, said plainly «${plain}» — RED (the look as at 6e095d78f, a copy): it tied onto the busy worker and its bound ended it — the other call «${lkr.held}», ${lkr.restarts} worker(s) restarted`, JSON.stringify({ lk, lkr, plainJa }));
     // (z5 2b) the follow (主开发 r9783 (2)), THIS MACHINE's half (the ssh half and the other z5 legs: test-transfer-cancel-walk): a move on this
     // disk pressed before it lands says a RENAME (the z4 c line above reads it) — RED (that line cut, a copy): not said
     const LRENCUT = routes(anchored(FILES, "    if (op && moved && moved.renamed && op.cancelAsked && !op.cancelRoad) op.cancelRoad = 'renamed';   // 主开发 r9783 (2): one rename on this disk — nothing was written\n", '', 'this machine\'s rename said'), 'lrencut');   // stale-pins: kept — the RED cuts the tip's line
     const lmr = await localLate(LRENCUT, 'move');
     ok(/one rename/.test(lm.words) && !/one rename/.test(lmr.words), `(z5 2b) THIS MACHINE's move pressed before it lands says a RENAME («${lm.words}») — RED (its line cut): «${lmr.words}»`, JSON.stringify({ lm, lmr }));
+    // (z5 2c) 主开发 r12178 F4: THIS MACHINE's move WITH REPLACE over a file on one disk is ONE rename of the item too — said as a rename;
+    // RED (the worker's mark cut in moveOver, a copy: 6e095d78f's line): «written in one piece»
+    const overLate = async (Wk) => { const d = scene(), from = path.join(d, 'a.txt'), to = path.join(d, 'b.txt'); fs.writeFileSync(from, 'a\n'); fs.writeFileSync(to, 'old b\n'); const op = running(to), id = `tf-zover-${++zSeq}`; LIVE.__transferOps.set(id, op);
+      const late = { call: async (o, x) => { const r = Wk.runOp(o, x).result; if (o === 'move') ask(LIVE, 'delete', id); return r; } };   // the press reaches the hub once the worker's op has run
+      await LIVE.__doMove({ body: { src: from, dest: to, overwrite: true }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => null, safeFs: late } }, _transferOp: op }, LIVE.__opSink(op, id));
+      const left = looking(() => ask(LIVE, 'get', id).body.status !== 'running'); await factOr(left, new Promise(() => { })); left.stop(); const st = ask(LIVE, 'get', id).body;
+      return { status: st.status, landed: fs.existsSync(to) && fs.readFileSync(to, 'utf8') === 'a\n' && !fs.existsSync(from), words: speak('en', () => P.en.cancelEndWords(P.en.cancelEndOf({ ok: true, pressed: true, uncarried: !!st.cancelUncarried, road: st.cancelRoad || null }), 'a.txt')) }; };
+    const W_NOREN = worker(anchored(SFW, '  if (sameDisk(src, dest)) { try { swap(src); RENAMED = src; return kept; }', '  if (sameDisk(src, dest)) { try { swap(src); return kept; }', 'the Replace rename said'), 'w-noren');   // stale-pins: kept — the RED restores 6e095d78f's line
+    const ov = await overLate(W_LIVE), ovr = await overLate(W_NOREN);
+    ok(ov.status === 'done' && ov.landed && /one rename/.test(ov.words) && ovr.landed && !/one rename/.test(ovr.words),
+      `(z5 2c) THIS MACHINE's move with Replace over a file on one disk, pressed late, says a RENAME («${ov.words}») — RED (the worker's mark cut in moveOver, a copy): «${ovr.words}»`, JSON.stringify({ ov, ovr }));
     const shells = started.filter((x) => x.shell), sayKid = (x) => `${x.k} ${x.prog}${x.args.length ? ` ${x.args.join(' ')}` : ''} (${x.where})`;
     ok(shells.length === 0, `the fast part started ${shells.length} shell(s) or sync(s)${shells.length ? `: ${shells.map(sayKid).join(' · ')}` : ''} — no far script, no whole-file-system sync; its per-file syncs are the worker's own. Every other child, said: ${started.filter((x) => !x.shell).map(sayKid).join(' · ') || 'none'}`);
   }

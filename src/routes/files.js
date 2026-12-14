@@ -1759,8 +1759,21 @@ const mergeStopped = (e) => { const q = stopParts(e && e.params); if (q) return 
  *  journal) the road runs to its end and says what it did — a Cancel it could not carry is never said as one */
 // 主开发 r9689 (c): THIS MACHINE's item that landed after a press — a folder (never a link to one) is said as a folder; its kind read through the
 // pool (never the hub's own read of a person's path), and only once a press came
-const LANDED_LOOK_MS = 3000;   // 主开发 r9783 (7): the look behind a press is bounded (a hung mount delays the answer at most this long, then «not a folder»)
-const landedFolder = async (req, d) => { try { const [st, lk] = await Promise.all([sfs(req).call('stat', { path: d }, { timeoutMs: LANDED_LOOK_MS }), sfs(req).call('lstatKinds', { paths: [d] }, { timeoutMs: LANDED_LOOK_MS })]); return !!(st && st.isDirectory) && !(lk && lk.links && lk.links[0]); } catch { return false; } };
+const LANDED_LOOK_MS = 3000;   // 主开发 r9783 (7): the look behind a press is bounded (a hung mount delays the answer at most this long — r12178 F1: then «not known»)
+// 主开发 r12178 F1: THE LOOK NEVER ENDS ANOTHER ITEM'S TRANSFER — it runs on an IDLE worker only and never marks a person's path as hung (the
+// pool's two words, idleOnly and noHung, on each call; src/safe-fs.js): on a busy pool it is refused at once, and at its bound it ends only
+// its own idle worker. The two calls one after the other (a file needs the first alone), never side by side (the second would find no
+// idle worker). → 'folder' | 'other' | null: where the look did not answer, the item's KIND IS NOT KNOWN (the plain landed words)
+const LANDED_LOOK = Object.freeze({ timeoutMs: LANDED_LOOK_MS, idleOnly: true, noHung: true });
+const landedKind = async (req, d) => {
+  try {
+    const st = await sfs(req).call('stat', { path: d }, LANDED_LOOK);
+    if (!(st && st.isDirectory)) return 'other';
+    const lk = await sfs(req).call('lstatKinds', { paths: [d] }, LANDED_LOOK);
+    return lk && lk.links && lk.links[0] ? 'other' : 'folder';   // a link to a folder is not a folder
+  } catch { return null; }
+};
+const landedRoad = (k) => (k === 'folder' ? 'folder' : k === null ? 'kind-unknown' : null);   // r12178 F1: a kind not known is said by the plain landed words
 const localCancelMark = async (op) => {
   if (!op) return { mark: null, done: () => { } };
   op.holdsCancel = true;   // the copy and the move HOLD their Cancel (the DELETE only asks)
@@ -1818,11 +1831,25 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
   // groups) and the disk refused, a mark ($S.o) said once (VS-COPY-OWNERLESS) — never silent; a login that could not is silent, as cp -p was
   const keepOwner = (src, dst, h = '') => `o=$(stat -c %u:%g -- ${src} 2>/dev/null || stat -f %u:%g -- ${src} 2>/dev/null) && { chown ${h}"$o" -- ${dst} 2>/dev/null || { { [ "$ME" = 0 ] || { [ "\${o%%:*}" = "$ME" ] && case " $MG " in *" \${o#*:} "*) true ;; *) false ;; esac; }; } && : > "$S.o"; }; }; `;
   const RW = replace ? `'${String(replace).replace(/'/g, `'\\''`)}'` : '';   // a Replace's words for a folder at the name, one sh word
+  // 主开发 r12178 F2: NO SET-USER OR SET-GROUP BIT THE RELEASE'S SAME ROAD WOULD NOT HAVE GIVEN — after the exact mode, the two bits taken off
+  // (symbolic: GNU chmod keeps a folder's set-group bit under a numeric mode): a copy to a new name ALWAYS (the release's cp -rn, no -p,
+  // created each file «minus the set-user-ID, set-group-ID, and sticky bits»; the sticky bit stays this road's exact mode, r9453 (a)); a
+  // Replace or a move unless the landed item stands owned as its source ($o, read by keepOwner just before — POSIX cp -p: «If the user ID or
+  // the group ID cannot be duplicated, the file permission bits S_ISUID and S_ISGID shall be cleared»). No single quote (MODES rides one).
+  // 主开发 r12205 (B): ON A FOLDER THE SET-GROUP BIT IS NO PRIVILEGE (what is made inside takes the folder's group): a folder of a copy to a new
+  // name keeps the bit its MAKING gave it — inherited from a group-shared destination, read before the mode pass ($g) and put back after —
+  // as the release's cp -rn left it (its mkdir gave it; the source's own bit never rides a mkdir); only its files lose both bits; a source
+  // folder's SET-USER bit (no meaning on a folder here) is taken off too: the release's copy never gave it (主开发 r12219)
+  // a MOVE across disks (the owned road) gives a FOLDER its source's two bits EXACTLY, after the numeric mode (GNU chmod's numeric mode
+  // keeps a folder's set-group bit: the one its stage inherited from a group-shared destination stayed, where the release's move gives the
+  // source's exact mode — the kit's walk at 57d830361); the single file and the top item are never folders ("$p" is the MODES pass's source)
+  const bitsOff = (owned, dst) => (owned ? `if [ -d ${dst} ]; then { { [ -g "$p" ] && chmod g+s -- ${dst}; } || chmod g-s -- ${dst}; { [ -u "$p" ] && chmod u+s -- ${dst}; } || chmod u-s -- ${dst}; } 2>/dev/null || :; fi; [ "$(stat -c %u:%g -- ${dst} 2>/dev/null || stat -f %u:%g -- ${dst} 2>/dev/null)" = "$o" ] || chmod u-s,g-s -- ${dst} 2>/dev/null || :; `
+    : `if [ -d ${dst} ]; then { chmod u-s -- ${dst}; if [ -n "$g" ]; then chmod g+s -- ${dst}; else chmod g-s -- ${dst}; fi; } 2>/dev/null || :; else chmod u-s,g-s -- ${dst} 2>/dev/null || :; fi; `);   // r12219: a source folder's set-user bit never rides (its making never gives it)
   // the folder's file pass (find -exec … {} +, any name): the mark read before each file, every later batch ended by it; a landed file a dot
   const FILES = `S=$1; M=$2; H=$3; shift 3; [ ! -e "$M" ] || exit 1; for p; do [ ! -e "$M" ] || exit 1; cp -RP -- "$p" "$S/\${p#./}" || exit 1; ${move ? `[ -L "$p" ] || touch -r "$p" -- "$S/\${p#./}" 2>/dev/null || :; ` : ''} printf . >> "$S.n"; printf . || exit 1; if [ -n "$VS_STD" ] && [ ! -e "$VS_STD/at-bytes" ]; then case ",$VS_ST," in *,bytes,*) : > "$VS_STD/at-bytes"; while [ ! -e "$VS_STD/go-bytes" ]; do sleep 0.02; done ;; esac; fi; [ "$H" = 0 ] || sleep "$H"; done`;   // -R: a pipe, a socket, a device made again as what it is, never opened
   const DIRS = `S=$1; shift; for p; do [ "$p" = . ] || mkdir -m 700 -- "$S/\${p#./}" || exit 1; done`;   // 主开发 r9453 MUST 2: every folder made PRIVATE first
   // MUST 2 + (a): A COPY NEVER WIDENS WHAT IT COPIES — every folder and file of the stage given its source's EXACT mode, deepest first, before the name
-  const MODES = `S=$1; shift; for p; do m=$(stat -c %a -- "$p" 2>/dev/null || stat -f %Lp -- "$p" 2>/dev/null) || { : > "$S.v"; continue; }; ${move ? keepOwner('"$p"', '"$S/${p#./}"') : ''}chmod "$m" -- "$S/\${p#./}" 2>/dev/null || : > "$S.m"; done`;   // (6) a refusal marked, said once; r9689 (d) a source gone first marked apart; MUST 3 a move keeps the owner (r9783: its refusal marked too)
+  const MODES = `S=$1; shift; for p; do ${move ? '' : 'g=; [ ! -d "$S/${p#./}" ] || [ ! -g "$S/${p#./}" ] || g=1; '}m=$(stat -c %a -- "$p" 2>/dev/null || stat -f %Lp -- "$p" 2>/dev/null) || { : > "$S.v"; continue; }; ${move ? keepOwner('"$p"', '"$S/${p#./}"') : ''}chmod "$m" -- "$S/\${p#./}" 2>/dev/null || : > "$S.m"; ${bitsOff(move, '"$S/${p#./}"')}done`;   // (6) a refusal marked, said once; r9689 (d) a source gone first marked apart; MUST 3 a move keeps the owner (r9783: its refusal marked too)
   return [
     `F=${F}; T=${T}; P=${P}; R=${R}; S=$T.vs-partial-$R; M=$P/.vs-stop-$R; own=`,
     // a path NOT ROOTED (an API's «proj»: the release's cp read it from the shell's start folder, that machine's home) is rooted here, BEFORE
@@ -1855,7 +1882,7 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     ] : []),
     ...(replace && !move ? [] : [   // a LINK at the top is copied AS THE LINK (the release's cp -rn kept it so; a move's mv moved the link itself): never followed, a link to a folder never walked
     'if [ -L "$F" ] || [ -p "$F" ] || [ -S "$F" ] || [ -b "$F" ] || [ -c "$F" ]; then',   // (d): a pipe, a socket, a device made again as what it is, never opened
-    `  if [ -L "$F" ]; then ln -s -- "$(readlink -- "$F")" "$S" || exit 1; ${move ? keepOwner('"$F"', '"$S"', '-h ') : ''}else cp -RP -- "$F" "$S" || exit 1; ${move ? keepOwner('"$F"', '"$S"') : ''}if m=$(stat -c %a -- "$F" 2>/dev/null || stat -f %Lp -- "$F" 2>/dev/null); then chmod "$m" -- "$S" 2>/dev/null || say VS-COPY-NOMODES; else say VS-COPY-CHANGED; fi; fi; own=1; [ ! -e "$S.o" ] || { rm -f -- "$S.o"; say VS-COPY-OWNERLESS; }; printf . || exit 1`,   // made exclusively under the paste's own partial name
+    `  if [ -L "$F" ]; then ln -s -- "$(readlink -- "$F")" "$S" || exit 1; ${move ? keepOwner('"$F"', '"$S"', '-h ') : ''}else cp -RP -- "$F" "$S" || exit 1; ${move ? keepOwner('"$F"', '"$S"') : ''}if m=$(stat -c %a -- "$F" 2>/dev/null || stat -f %Lp -- "$F" 2>/dev/null); then chmod "$m" -- "$S" 2>/dev/null || say VS-COPY-NOMODES; ${bitsOff(move, '"$S"')}else say VS-COPY-CHANGED; fi; fi; own=1; [ ! -e "$S.o" ] || { rm -f -- "$S.o"; say VS-COPY-OWNERLESS; }; printf . || exit 1`,   // made exclusively under the paste's own partial name
     replace ? `  if [ -d "$T" ] && [ ! -L "$T" ]; then said ${RW}; exit 5; fi` : '  if [ -e "$T" ] || [ -L "$T" ]; then said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',
     replace ? '  say VS-NAMING; { [ ! -L "$T" ] || [ ! -d "$T" ] || rm -f -- "$T"; }; stall removed; mv -f -- "$S" "$T" || exit 1; b=${S##*/}' : '  say VS-NAMING; mv -- "$S" "$T" || exit 1; b=${S##*/}',
     '  if [ -e "$T/$b" ] || [ -L "$T/$b" ]; then mv -- "$T/$b" "$S" 2>/dev/null || rm -f -- "$T/$b"; said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',
@@ -1891,7 +1918,7 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     `  while [ "$i" -lt "$n" ]; do [ "$i" != 1 ] || stall bytes; [ ! -e "$M" ] || { say "VS-COPY-STOP 0 1 $((i * ${PC})) $z"; exit 4; }; dd if="$F" of="$S" bs=${PC} skip=$i seek=$i count=1 conv=notrunc 2>/dev/null || exit 1; i=$((i + 1)); printf . || exit 1; [ ${H} = 0 ] || sleep ${H}; done`,
     `  [ "$(wc -c < "$S" | tr -d ' ')" = "$z" ] || { said "the copy of $F was not whole"; exit 1; }`,
     'fi',
-    `if m=$(stat -c %a -- "$F" 2>/dev/null || stat -f %Lp -- "$F" 2>/dev/null); then ${replace || move ? keepOwner('"$F"', '"$S"') : ''}chmod "$m" -- "$S" 2>/dev/null || say VS-COPY-NOMODES; else say VS-COPY-CHANGED; fi`,   // MUST 3 (r9689): a Replace or a move keeps the owner first (its chmod after it gives back a bit chown clears); (d)   // (6): a disk that keeps no modes — the copy lands, said
+    `if m=$(stat -c %a -- "$F" 2>/dev/null || stat -f %Lp -- "$F" 2>/dev/null); then ${replace || move ? keepOwner('"$F"', '"$S"') : ''}chmod "$m" -- "$S" 2>/dev/null || say VS-COPY-NOMODES; ${bitsOff(!!(replace || move), '"$S"')}else say VS-COPY-CHANGED; fi`,   // MUST 3 (r9689): a Replace or a move keeps the owner first (its chmod after it gives back a bit chown clears); (d)   // (6): a disk that keeps no modes — the copy lands, said
     '[ ! -e "$S.o" ] || { rm -f -- "$S.o"; say VS-COPY-OWNERLESS; }',   // 主开发 r9783 (6): the owner the login could have given, refused — said once (the single file)
     ...(replace || move ? ['touch -r "$F" -- "$S" 2>/dev/null || :'] : []),   // a Replace keeps the source's times, as its cp -p did (a move too)
     'stall modes',
@@ -1969,7 +1996,9 @@ async function sameHostStagedCopy(R, { from, to, op, rnd, replace = '', move = f
   if (!ended && (code === 255 || code === null)) return { status: 400, body: withNotes({ error: `the link to that machine was lost: the copy of ${name} there may still finish or be removed by itself`, code: 'link_lost', params: { name } }) };
   if (code === 5 && replace) return { status: 400, body: withNotes({ error: lastWords(err) }) };   // a folder at a Replace's name: the release's words
   if (code === 3) return { status: /made at .* meanwhile/.test(err) ? 400 : 409, body: /made at .* meanwhile/.test(err) ? { error: lastWords(err), code: 'made_meanwhile', params: { name, ...rp } } : { error: 'exists', dest: to } };
-  return { status: 400, body: withNotes({ error: `the copy of ${name} on that machine did not finish (${tailOf(err) || `exit ${code}`}): ${kept}`, code: 'copy_unfinished', params: { name, ...rp } }) };
+  // 主开发 r12178 F3: once «naming» was said, what stood at the name (a link to a folder) may have been removed — never «stays as it was»
+  const afterNaming = naming && replace, keptNow = afterNaming ? `what stood at its name may be gone${move ? ' — the source stands as it was' : ''}` : kept;
+  return { status: 400, body: withNotes({ error: `the copy of ${name} on that machine did not finish (${tailOf(err) || `exit ${code}`}): ${keptNow}`, code: 'copy_unfinished', params: { name, ...rp, ...(afterNaming ? { named: true } : {}) } }) };
 }
 async function sameHostMerge(R, { from, to, move, op }) {
   let dir; try { dir = (await R.fs.info(R.host, from)).isDirectory; } catch (e) { return { status: 400, body: { ...fsErrorBody(e), error: 'source not found: ' + e.message } }; }   // verify-r2: the code rides along
@@ -2482,7 +2511,7 @@ async function doCopy(req, res) {
     if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was copied', cancelled: true });   // r7516 (1): a Cancel asked before the worker: nothing copied
     const cm = await localCancelMark(op);   // 主开发 r7823 (1): a copy to a new name holds its Cancel too — never «Cancelled» while it lands whole
     try { await sfs(req).call('copy', { src: s, dest: d, overwrite: !!overwrite, tag, ...(cm.mark ? { cancel: cm.mark } : {}), shown: d }, overwrite ? { timeoutMs: LAND_MS } : {}).then((cr) => { if (op && cr && cr.pieces) op.cancelRoad = 'pieces'; }); } finally { cm.done(); }
-    if (op && op.cancelAsked && !op.cancelRoad && await landedFolder(req, d)) op.cancelRoad = 'folder';   // 主开发 r9689 (c): a folder's late Cancel said as a folder
+    if (op && op.cancelAsked && !op.cancelRoad) { const road = landedRoad(await landedKind(req, d)); if (road) op.cancelRoad = road; }   // 主开发 r9689 (c): a folder's late Cancel said as a folder — r12178 F1: a kind not known, plainly
     res.json({ success: true, dest: d });
   } catch (e) {
     if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d });
@@ -2571,7 +2600,7 @@ async function doMove(req, res) {
     let moved; try { moved = await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite, tag, ...(cm.mark ? { cancel: cm.mark } : {}), shown: d }, overwrite ? { timeoutMs: LAND_MS } : {}); } finally { cm.done(); }
     if (op && moved && moved.pieces) op.cancelRoad = 'pieces';   // row B-420a (b): a late Cancel on a file written in pieces is said so
     if (op && moved && moved.renamed && op.cancelAsked && !op.cancelRoad) op.cancelRoad = 'renamed';   // 主开发 r9783 (2): one rename on this disk — nothing was written
-    if (op && op.cancelAsked && !op.cancelRoad && await landedFolder(req, d)) op.cancelRoad = 'folder';   // 主开发 r9689 (c): and a folder's as a folder
+    if (op && op.cancelAsked && !op.cancelRoad) { const road = landedRoad(await landedKind(req, d)); if (road) op.cancelRoad = road; }   // 主开发 r9689 (c): and a folder's as a folder — r12178 F1: a kind not known, plainly
     // 主开发 r6651 (7), handed from lane bl-vault: A SET-ASIDE THAT COULD NOT BE REMOVED AFTER THE MOVE IS TOLD TO THE PERSON, not only to the
     // journal — the reply names the folder left and where (a note the page words: src/lib/file-explorer-ops.js fsNoteText)
     // B-e0df round 3 (fresh read 3, S7): a merge's source that kept files written into it while it moved, said — beside r6651 (7)'s set-aside
