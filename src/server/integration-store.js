@@ -191,7 +191,7 @@ function create(deps = {}) {
       const corrupt = `${file}.corrupt-${new Date(now()).toISOString().replace(/[:.]/g, '-')}`;
       try { fs.renameSync(file, corrupt); }
       catch (e) { return unreadable('is not a valid store and could not be archived', e); }
-      log.error(`[integrations] ${FILE} was not a valid store (${parsed === undefined ? 'not JSON' : 'wrong shape'}) — archived to ${path.basename(corrupt)}, starting fresh`);
+      log.error(`[integrations] ${FILE} was not a valid store (${parsed === undefined ? 'not JSON' : 'wrong shape'}) — archived to ${corrupt}, starting fresh`);
     }
     loadError = null; loadErrorSaid = null;
     state = shaped ? parsed : fresh();

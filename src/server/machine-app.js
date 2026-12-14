@@ -42,7 +42,7 @@ function create({ access, log = console, now = Date.now, idleMs = IDLE_MS, sweep
       if (!wasPinned) return;
       const list = (pinsLeft.get(w.hostId) || []).concat([{ title: titleOf(w), since: now() }]).slice(-PINS_LEFT_MAX);
       pinsLeft.set(w.hostId, list);
-      log.warn?.(`[machine-app] a window on ${w.hostId} may still be kept on top ("${titleOf(w).slice(0, 80)}"): its watch could not be ended (${e && e.message})`);
+      log.warn?.(`[machine-app] a window on ${w.hostId} may still be kept on top (window ${w.wid}): its watch could not be ended (${e && e.message})`);
     });
   }
 

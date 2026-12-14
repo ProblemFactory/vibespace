@@ -106,11 +106,11 @@ function create({
     const answers = [], parts = {};
     let accounts = [];
     const doorFacts = { cid: f.cid, conversationKeys: f.conversationKeys, sessionKeys: f.sessionKeys, groupIds: f.groupIds, inheritedGroupIds: Array.isArray(f.inheritedGroupIds) ? f.inheritedGroupIds : [], groupsUnreadable: f.groupsUnreadable };
-    const part = (name, door, fn) => {
+    const part = (which, door, fn) => {
       const t0 = process.hrtime.bigint();
       try { const r = fn(); if (Array.isArray(r)) answers.push(...r); }
-      catch (e) { log(`[may-use] the ${name} part failed: ${e && e.message}`); answers.push({ door, resource: '*', name: '', ok: false, code: 'unknown_shape' }); parts[name] = { ms: ms(t0), failed: true }; return; }
-      parts[name] = { ms: ms(t0) };
+      catch (e) { log(`[may-use] the ${which} part failed: ${e && e.message}`); answers.push({ door, resource: '*', name: '', ok: false, code: 'unknown_shape' }); parts[which] = { ms: ms(t0), failed: true }; return; }
+      parts[which] = { ms: ms(t0) };
     };
     const get = (k) => { const d = doors[k]; return typeof d === 'function' ? d() : d || null; };
     if (!f.noAgent) {

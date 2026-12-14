@@ -208,12 +208,12 @@ async function provision(wanted, { root, mirror = DEFAULT_MIRROR, fetch: doFetch
   let rt, tmp = null;
   try {
     rt = await runtimeDir(root);
-    const name = `node-${wanted}`, target = path.join(rt, name);
+    const folder = `node-${wanted}`, target = path.join(rt, folder);
     const have = currentOf(root, { win });
     if (have && have.version === wanted && verifyRuntime(have.dir, have.node, wanted).ok) return { ok: true, version: wanted, node: have.node, already: true };
     if (fs.existsSync(nodeBinOf(target, win)) && verifyRuntime(target, nodeBinOf(target, win), wanted).ok) {
       const v = await runChild(nodeBinOf(target, win), ['--version']);
-      if (v.code === 0 && v.out === wanted) { await flip(rt, name, win); log(`[runtime] ${wanted} was already unpacked — current points at it`); return { ok: true, version: wanted, node: nodeBinOf(target, win), already: true }; }
+      if (v.code === 0 && v.out === wanted) { await flip(rt, folder, win); log(`[runtime] ${wanted} was already unpacked — current points at it`); return { ok: true, version: wanted, node: nodeBinOf(target, win), already: true }; }
     }
     tmp = await fsp.mkdtemp(path.join(rt, '.tmp-'));
     await fetchFile({ mirror, version: wanted, file: 'SHASUMS256.txt', dest: path.join(tmp, 'SHASUMS256.txt'), fetch: doFetch, maxBytes: MAX_SUMS, timeoutMs, signal: deadline });
@@ -231,11 +231,11 @@ async function provision(wanted, { root, mirror = DEFAULT_MIRROR, fetch: doFetch
     if (said.code !== 0 || said.out !== wanted) throw refusal('wrong-binary', `the unpacked node answered ${JSON.stringify(said.out.slice(0, 80))} (exit ${said.code}), not ${wanted} — refused`);
     // the record the switch re-checks before it execs (src/node-runtime.js reexecOnOwnRuntime → verifyRuntime)
     await fsp.writeFile(path.join(unpacked, RECORD), JSON.stringify({ version: wanted, platform: `${platform}-${ARCHES[arch] || arch}${musl && platform === 'linux' ? '-musl' : ''}`, sha256: await hashFile(bin), archive: art.file, archiveSha256: got.sha256, provisionedAt: new Date().toISOString() }, null, 1) + '\n', { mode: 0o644 });
-    if (fs.existsSync(target)) await fsp.rename(target, path.join(tmp, 'old-' + name));
+    if (fs.existsSync(target)) await fsp.rename(target, path.join(tmp, 'old-' + folder));
     await fsp.rename(unpacked, target);
-    await flip(rt, name, win);
-    const pruned = await prune(rt, name);
-    log(`[runtime] provisioned ${wanted} (sha256 ${got.sha256.slice(0, 12)}…, ${got.bytes} bytes) — ${path.join(rt, 'current')} → ${name}${pruned.length ? `; removed ${pruned.join(', ')}` : ''}`);
+    await flip(rt, folder, win);
+    const pruned = await prune(rt, folder);
+    log(`[runtime] provisioned ${wanted} (sha256 ${got.sha256.slice(0, 12)}…, ${got.bytes} bytes) — ${path.join(rt, 'current')} → ${path.join(rt, folder)}${pruned.length ? `; removed ${pruned.join(', ')}` : ''}`);
     return { ok: true, version: wanted, node: nodeBinOf(target, win), already: false, sha256: got.sha256, bytes: got.bytes };
   } catch (e) {
     return { ok: false, code: (e && e.code) || 'error', error: String((e && e.message) || e) };

@@ -462,7 +462,7 @@ const I_RECV = {
   'src/channel-record.js|b': ['channel block', 'a render block\'s own kind word'], 'src/channel-record.js|BLOCK_LIMITS': ['constant', 'a length limit'], 'src/connection-model.js|LIMITS': ['constant', 'a length limit (row B-2565: a declaration\'s bounds — `LIMITS.label` is the label\'s most characters, a number, never a record\'s words)'],
   'src/desktop-fit.js|rec': ['desktop app', 'an app label'], 'src/desktop-apps.js|row': ['desktop app', 'an app label'], 'src/desktop-browser-app.js|row': ['desktop app', 'an app label'], // rv-desktop-apps F-S1: the window / browser families' own files
   'src/desktop-serve.js|rec': ['desktop app', 'an app label'], 'src/desktop-serve.js|row': ['desktop app', 'an app label / refusal reason'],
-  'src/desktop-serve.js|busy': ['desktop app', 'lane remoteapp-r1a: the RemoteApp session already running on that machine — its app label + id in the rdp_session_busy refusal'], 'src/desktop-serve.js|rq': ['desktop app', 'lane remoteapp-r1a: a RemoteApp request\'s app name (the window label) in the launch journal line'],
+  'src/desktop-serve.js|busy': ['desktop app', 'lane remoteapp-r1a: the RemoteApp session already running on that machine — its app label + id in the rdp_session_busy refusal'],
   'src/lib/machine-desktop.js|r': ['desktop app', 'lane remoteapp-r1a: the started RemoteApp record\'s app label in the "Opening … through RemoteApp" toast'],
   'src/lib/machine-settings-door.js|o': ['words', 'B-cef0 U1 (and its follow): the Settings door\'s own sentence — revealRefusedText / openedText build it from t() templates, the pane\'s words, the paired machine\'s own name and the refusal\'s reason (its code\'s words); its toast and its «Copy the path» door. Never a record\'s words'],
   'src/lib/remoteapp-card.js|m': ['host', 'lane remoteapp-r1b: the paired machine\'s own name (its GET /api/desktop/machines row) in the RemoteApp settings card\'s title, sentences and toasts — a machine name, never a record\'s words'],
@@ -596,7 +596,6 @@ const I_RECV = {
   // local `said` before the toast, B-7aef's follow line 607): their words still reach those toasts through the locals, account names and a label
   'src/accounts.js|into': ['account', 'the same-account merge\'s TARGET row (B-360d accounts list): its own name in the merge\'s [accounts] journal lines — the credential file kept or not written over, the folded sign-in kept beside it; an account, never a cleared record'],
   'src/store-writer.js|f': ['path', 'the store writer\'s write in flight (l.inflight: its `name` is the store\'s own data file, s.file) — in the [store-write] journal line of a dropped temp through storeWordOf (B-574d; B-ae8c: its row\'s code name, a store no longer kept by its whole path); a data file, never a record\'s words'],
-  'src/server/handed-sweep.js|a': ['path', 'r4124 (lane bl-scratch): a file of the handed records\' own folder (<buffers>/handed, written by data/bin/chat-wrapper.js; FILE_RE): its `name` is a conversation id or a hub id with .json / -torn / .<pid>.tmp, in the age sweep\'s journal line of a removal that failed — an id, never a person\'s words'],
   'data/bin/chat-wrapper.js|keptCopyOf(copyLineOf(o,msgId,newDate().toISOString(),st.uuid))': ['words', 'B-5a4d root unit 3 (lane bl-keys-misc, 主开发 r5549, judged at its code): a Send again\'s record copy (resendGate) — its `note` is keptCopyOf\'s: null on three roads (the line does not parse; it holds no kept block; the copy is within RECORD_COPY_MAX) and else ONE fixed sentence («its pictures pass the record\'s bound — the words are kept, the pictures not»), never the message\'s words, a file name or a peer\'s text; the log line\'s other part is the message\'s id (webui_msg_id)'],
   // 主开发 r3411 (the hotfix's mirror): two receivers its lines added
   'src/lib/held-lists.js|w': ['words', 'B-f276 unit B (line 700): «Read again now»\'s answer in the page\'s words — a PURE outcome\'s sentence (src/lib/held-lists-words.js heldPressWords: the press\'s refusal code, a count of lists still held, its tone); never a record\'s words, never the hub\'s English'],
@@ -651,7 +650,6 @@ const I_RECV = {
   'src/desktop-mic.js|t.device': ['audio device', 'the render endpoint / speaker the voice is written to (the machine\'s device name)'],
   'src/lib/stream-mic-strip.js|r.device': ['audio device', 'the default microphone the machine now uses (its device name, in the 「设为默认麦克风」 toast)'],
   'src/mic-install.js|st.mic': ['audio device', 'the virtual microphone already installed (its device name, in the plan\'s refusal)'],
-  'src/server/desktop-access.js|r.device': ['audio device', 'the default microphone the machine now uses (its device name, in the hub journal)'],
   'src/server/auto-cli-loop.js|it.pj': ['quota', 'a projection\'s label'],   // B-ae8c unit 1 (r11789): port-forward's «new port(s) on» line names the machine by h.id, so its receiver row h went
   // lane hub-sync-holds rank 16 (round 2): the mail walk's directory entry — its file name builds the folder path the walk's «could not be read» error names (the person's own mail folder, said on their own mount's row), never a record's words
   'src/gmail-sync.js|ent': ['mail folder', 'a directory entry of the person\'s own Gmail mount folder (its file name, in the walk\'s «the mail folder could not be read» error)'],
@@ -676,7 +674,7 @@ const I_RECV = {
   // the park's copies through redactStash, so a cleared one rides as the sentence under the head); `recorded` on the card
   'src/server/conversation-deliver.js|frame': ['delivery', 'the retry park\'s ONE frame of several parked entries: their STORED text joined (redactStash rewrites the park too — a cleared entry is the sentence) — the post and the card\'s `recorded`'],
   'src/server/conversation-deliver.js|attempt': ['delivery', 'a parked delivery\'s attempt record: the primitive\'s reason (timeout / a socket error code) + phase, never a record\'s words'],
-  'src/jobs.js|r': ['delivery', 'the ladder\'s answer to a notification (a rung\'s refusal reason; the parked reason + phase)'], 'src/server/desktop-access.js|plan': ['desktop app', 'an install plan\'s label'],
+  'src/jobs.js|r': ['delivery', 'the ladder\'s answer to a notification (a rung\'s refusal reason; the parked reason + phase)'],
   'src/server/desktop-app-keeper.js|rec': ['desktop app', 'an app label'], 'src/server/incident-wiring.js|req.body': ['caller', 'the owner\'s own incident note'],
   'src/server/conversation-ops.js|g': ['quota', 'a spend verdict\'s words in an automation\'s refusal, through the one door (agentSpendWords, line 1053\'s door; r5229 restated): a held verdict\'s code only, else the authorizer\'s own sentence on the key\'s identity (lane automation-verbs)'],
   'src/server/spend-guard.js|v': ['quota', 'a spend verdict\'s detail'], 'src/delivery-wake.js|probe': ['quota', 'the spend guard\'s probe verdict — its own refusal sentence, said to the sender and on the row (the manager design\'s piece 7)'],
@@ -731,7 +729,6 @@ const I_RECV = {
   'src/server/groups-engine.js|c': ['group-message', 'a group REPORT card (lane group-report-card): each message a member\'s report carried, drawn at the injection — the ring copy is re-worded by the groups door\'s onCleared'],
   // ── lane custom-app (apps Layer 0) ──
   'src/app-serve.js|r.refused': ['app install', 'the root script\'s refusal (a code + the machine\'s own detail line) — never a record of the five kinds'],
-  'src/server/apps-engine.js|p.by': ['session', 'a proposal\'s proposer — the session\'s name on the journal line'],
   'src/server/apps-engine.js|by': ['session', 'the proposer\'s session name on the For-you item it files'],
   'src/design-model.js|ref': ['design file', 'an image name an artboard references (a file of the design folder) in a verdict sentence — lane design-core, no record of the five kinds'],
   'src/routes/feedback.js|b': ['feedback', 'the agent\'s OWN report (text / about / kind) handed to the feedback store, validated there — lane agent-feedback, no record of the five kinds'],
@@ -840,7 +837,6 @@ const I_RECV = {
   'src/hosts.js|x': ['harness', 'r4124 (lane bl-scratch): a paired machine\'s CLI-config receipt (HostManager.installNotLanded over parseReceiptLines of the shipped helper\'s stdout): its `reason` is the helper\'s own words about a file (a refusal, an error code) in the install\'s «did not land» sentence — the same receipt as the runner\'s two rows above, never a record\'s words'],
   'src/server/conversation-deliver.js|p': ['words', 'askOwedPace\'s verdict: the wake pacer\'s own why / rule, or the error that failed the pace — never a message\'s words'],
   'src/server/otel-ingest.js|t': ['words', 'the stash\'s trim plan: its `what` is made from counts only (`kept the newest N known lines inside 30 days and M unknown-org ones`)'],
-  'src/server/spawn-priority.js|machine': ['host', 'a paired machine\'s record: the owner\'s name for the device (control bytes stripped, 64 characters)'],
   'src/usage-routes.js|acctMeta': ['account', 'the account\'s decision row (decisionRowOf): its sign-in facts\' reason code in the panel\'s why'],
   // B-ef83 lines 987 / 1041 (主开发 r4840, the second hosted proof of 2.369.420): the owed compaction's road in the dispatch — each
   // receiver read for what it HOLDS; none can hold a message's, a peer's or an item's words, so each is a row with that reason

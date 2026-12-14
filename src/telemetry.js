@@ -97,7 +97,7 @@ class Telemetry {
    *  ONE ENTRY = one flush's lines of one shard. */
   _append(f, text) {
     try { this._journal(f).append(text); this._files.add(f); }
-    catch (e) { console.warn(`[telemetry] ${path.basename(f)}: ${text.split('\n').length - 1} record(s) not queued (${(e && e.message) || 'error'})`); }
+    catch (e) { console.warn(`[telemetry] ${f}: ${text.split('\n').length - 1} record(s) not queued (${(e && e.message) || 'error'})`); }
   }
 
   /** a shard's ONE journal (one a file, kept for the hub's life — two small entries a month), handed to the store writer under

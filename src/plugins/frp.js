@@ -454,7 +454,7 @@ module.exports = {
     const relayAlert = (ref, name) => {
       const a = RT.alertOf(ref, { name });
       if (!a) return;
-      if (!fileItem(a)) console.warn(`[plugins] frp: the relay refused the public name ${name} (${ref.code}) — no For-you item was filed, so only this journal says so`);
+      if (!fileItem(a)) console.warn(`[plugins] frp: the relay refused its public name (${ref.code}) — no For-you item was filed, so only this journal says so`);
     };
     /** THE KNOCK'S RETIREMENT (design q-051 §3 ②, RETIRE_ID): once a proxy RAN on a frpc started WITHOUT the shared token —
      *  both facts of ONE run (`relayKnocklessRun`, lane frp-token-proof; a login is no proof) — the relay no longer asks and

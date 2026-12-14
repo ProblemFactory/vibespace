@@ -391,7 +391,7 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
       } catch (e) { log.warn?.(`[apps] proposal ${id} not filed in For you: ${e.message}`); store.proposals = store.proposals.filter((x) => x !== p); await drop([fetched && fetched.staged, pl.app && pl.app.icon]); throw named('not_filed', `the proposal could not be shown to the user (${e.message}) — nothing was proposed`); }
     }
     save(); bump(p.host);
-    log.log?.(`[apps] ${p.by.name || p.by.conversation} proposed ${k3(shown.request)} ${label} on ${p.host} (${id})`);
+    log.log?.(`[apps] ${p.by.conversation} proposed ${k3(shown.request)} on ${p.host} (${id})`);   // B-ae8c: the conversation by its id; the card keeps the names
     return view(p);
   }
   const k3 = (rq) => ((K.kindRow(rq.kind) || {}).doing || rq.kind); // the request's own -ing word (its row in src/app-kinds/)
@@ -656,7 +656,7 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
     if (pl.witnessed) {
       const rec = await access.call(host, 'app-install', { kind: 'registered', entry, by: { kind: 'agent', conversation: by.conversation, name: by.name || null }, why: String(why || '').replace(HC.HIDDEN_RE, '').slice(0, 500), direct: true, session: by.sessionId || null });
       bump(host);
-      log.log?.(`[apps] ${by.name || by.conversation} registered ${pl.entryId} on ${host || 'local'} (witnessed ${pl.witnessed} — recorded directly)`);
+      log.log?.(`[apps] ${by.conversation} registered ${pl.entryId} on ${host || 'local'} (witnessed ${pl.witnessed} — recorded directly)`);
       return { ok: true, id: `app.${rec.entry.id}`, entryId: rec.entry.id, recorded: true, waiting: false, witnessed: pl.witnessed, host: host || 'local' };
     }
     const p = await propose({ host, request: { kind: 'registered', entry }, why, by });

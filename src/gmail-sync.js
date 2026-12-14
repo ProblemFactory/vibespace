@@ -97,7 +97,7 @@ class GmailSync {
     // preset names the same client its values are used, each refresh (a rotated secret reaches the mount at once)
     if (minted && minted.clientId && minted.clientSecret && (!pick || String(pick.clientId) !== String(minted.clientId))) {
       const k = `${id}|${minted.clientId}|${pick ? pick.clientId : '-'}`;
-      if (!(this._mintedSaid || (this._mintedSaid = new Set())).has(k)) { this._mintedSaid.add(k); console.log(`[gmail-sync] ${name || id || 'a Gmail mount'}: the ${clientPreset ? `preset «${clientPreset}»` : 'instance\'s default preset'} ${pick ? 'now names another OAuth client' : 'is gone'} — it keeps the client its token was minted under; re-authorize it to move it`); }
+      if (!(this._mintedSaid || (this._mintedSaid = new Set())).has(k)) { this._mintedSaid.add(k); console.log(`[gmail-sync] ${id || 'a Gmail mount'}: the ${clientPreset ? `preset «${clientPreset}»` : 'instance\'s default preset'} ${pick ? 'now names another OAuth client' : 'is gone'} — it keeps the client its token was minted under; re-authorize it to move it`); }
       return { clientId: minted.clientId, clientSecret: minted.clientSecret };
     }
     if (pick) return { clientId: pick.clientId, clientSecret: pick.clientSecret };

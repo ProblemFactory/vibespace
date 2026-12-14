@@ -1624,7 +1624,7 @@ console.log('§13 P8-2 x4 — THE PICTURE IS THE APP on the vnc-display rung: fi
     const w1 = fitted && await top(k, rec.id, fitted.fit.wid);
     ok(!!w1 && w1.w === 1280 && w1.h === 800 && w1.x === 0 && w1.y === 0, `the app's top-level IS the framebuffer: ${w1 && `${w1.w}x${w1.h}+${w1.x}+${w1.y}`} (windows(id) carries depth; the picture is the app, no black root)`);
     ok(!!fitted && !!w1 && typeof fitted.appTitle === 'string' && fitted.appTitle.length > 0 && fitted.appTitle === w1.title, `the record carries the fitted window's OWN title as a fact: appTitle ${JSON.stringify(fitted && fitted.appTitle)} = X's name for it (the window shows it instead of the label ${JSON.stringify(rec.label)})`, fitted && { appTitle: fitted.appTitle, x: w1 && w1.title });
-    ok(verdictOf(klog.some((l) => /fitted fit's window 0x[0-9a-f]+ \d+x\d+\+\d+\+\d+ → 1280x800\+0\+0 \(ready, \d+ ms\)/.test(l))), 'the keeper logged the act once, with the before/after geometry and its cost');
+    ok(verdictOf(klog.some((l) => l.includes(`${rec.id}: fitted its window 0x`) && /fitted its window 0x[0-9a-f]+ \d+x\d+\+\d+\+\d+ → 1280x800\+0\+0 \(ready, \d+ ms\)/.test(l))), 'the keeper logged the act once, with the before/after geometry and its cost');
     // (b) the follow: a real client's SetDesktopSize through the real bridge ⇒ the sieve reports ⇒ noteDesktopSize ⇒ the fb + the fit follow within 2 s
     const reports = [];
     const stream = S.create({ auth: { requestAuthed: () => true }, resolveTarget: (id) => k.streamTarget(id), onInput: (id) => k.noteInput(id), onDesktopSize: (id, w, h, viewer) => { reports.push([id, w, h, viewer]); k.noteDesktopSize(id, w, h); }, log: { warn() {}, log() {} } });
@@ -1763,7 +1763,7 @@ console.log('§13 P8-2 x4 — THE PICTURE IS THE APP on the vnc-display rung: fi
     const refused = await until(() => { const r = kr.get(rr.id); return r.state === 'ready' && r.fit && r.fit.ok === false ? r : null; }, 20000, 100);
     await sleep(1600);
     ok(!!refused && gateOf(/xdotool not on PATH/.test(refused.fit.why)) && gateOf(refused.fb) && refused.fb.w === 1280 && kr.get(rr.id).state === 'ready', `without xdotool the fit is REFUSED BY NAME (${refused && refused.fit.why}), the fb still measured, the record still ready`);
-    ok(warned.filter((l) => /cannot fit refused's window/.test(l)).length === 1, 'the refusal is said ONCE (not once per tick)');
+    ok(warned.filter((l) => l.includes(`${rr.id}: cannot fit its window`)).length === 1, 'the refusal is said ONCE (not once per tick)');
     await kr.stop(rr.id); kr.shutdown();
     // (g) THE FLEET SHAPE — a reparenting WINDOW MANAGER on the display (the fleet image has xfwm4 and the recipe starts
     // it when present): the plan fits the CLIENT inside the WM's frame, the act maximises it through the WM, the title is
