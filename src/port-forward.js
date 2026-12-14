@@ -22,6 +22,10 @@ const path = require('path');
 const { probeProto } = require('./plugins');
 
 const LOCAL_ID = '__local__'; // machine #0 — this instance itself
+/** B-ae8c (主开发 r12053, «NEVER BY AN ADDRESS»): a forward in a JOURNAL line. A LAN forward's id is built from the target a person
+ *  typed ('pf-' + its machine's id + '-' + target:port), so it is said by its machine's id, its port and the target's KIND; any other
+ *  forward by its id (its machine's id and its port). The stored id is not changed — only what the journal prints. */
+const forwardWord = (rec) => (rec && rec.targetHost ? `${rec.hostId} (a LAN target, port ${rec.remotePort})` : String((rec && rec.id) || '?'));
 // B-73c4: the instance URL's own relay file (src/server/instance-url.js PROXY_NAME — its own store's): never judged an orphan here
 const INSTANCE_PROXY = 'vibespace-instance';
 /** B-73c4: a name as the relay writes its file (src/plugins/frp.js: [^\w-] → _, 60 at most) */
@@ -700,7 +704,7 @@ class PortForwardManager {
     });
     rec.error = null;
     this._live.set(rec.id, { server, sockets, rec: { ...rec, localPort } });
-    this.log(`port-forward ${rec.id}: 127.0.0.1:${localPort} → ${lanTarget || rec.hostId}:${rec.remotePort}`);
+    this.log(`port-forward ${forwardWord(rec)}: 127.0.0.1:${localPort} → ${lanTarget ? 'a LAN target' : rec.hostId}:${rec.remotePort}`);   // B-ae8c (r12053): never the typed address
     return { ...rec, localPort };
   }
 
@@ -753,7 +757,7 @@ class PortForwardManager {
     this._adoptPublish(rec, r);
     if (d.why === 'probe' && r.proto) rec.proto = r.proto; // publish probe refreshes detection
     if (d.pending) rec.protoPending = true; else delete rec.protoPending;
-    this.log(`[ports] publish ${id}: ${r.proto || d.proto} (${d.why}) → ${r.url}`);
+    this.log(`[ports] publish ${forwardWord(rec)}: ${r.proto || d.proto} (${d.why})`);   // B-ae8c (r12053): the forward and its protocol, never its public address
     this._persist({ now }); this._emit();
     return { publicUrl: r.url, proto: r.proto || d.proto, pending: !!d.pending, previousUrl };
   }
@@ -767,10 +771,10 @@ class PortForwardManager {
     try { proto = await this._probeRaw(rec.hostId, rec.remotePort, rec.targetHost || ''); } catch { }
     if (!proto) return { changed: false, pending: true };
     if (proto === rec.publicProto) {
-      if (rec.protoPending) { delete rec.protoPending; rec.proto = proto; this.log(`[ports] reprobe ${id}: ${proto} confirmed`); this._persist(); }
+      if (rec.protoPending) { delete rec.protoPending; rec.proto = proto; this.log(`[ports] reprobe ${forwardWord(rec)}: ${proto} confirmed`); this._persist(); }
       return { changed: false, publicUrl: rec.publicUrl };
     }
-    this.log(`[ports] reprobe ${id}: answers ${proto}, published ${rec.publicProto || '?'} — republishing under the same name`);
+    this.log(`[ports] reprobe ${forwardWord(rec)}: answers ${proto}, published ${rec.publicProto || '?'} — republishing under the same name`);
     const r = await this.publish(id);
     return { changed: r.publicUrl !== r.previousUrl, publicUrl: r.publicUrl, previousUrl: r.previousUrl };
   }
@@ -789,7 +793,7 @@ class PortForwardManager {
     if (rec.forwardGone || rec.orphan) { this._settleConfirmed(rec); this._persist({ now }); this._emit(); return { ok: true, confirmed: true }; }   // B-73c4: confirmed — a row that was only an owed removal leaves
     // r3287: a publish that landed while this unpublish waited (a start in the same window) stands — its address is never cleared under it
     if ((this._pubGen.get(id) || 0) !== gen0) {   // r3327: said to the caller (a person's Unpublish press reads it), never a silent success
-      this.log(`[ports] unpublish ${id}: a publish came meanwhile — the new address stands`);
+      this.log(`[ports] unpublish ${forwardWord(rec)}: a publish came meanwhile — the new address stands`);
       throw Object.assign(new Error('not unpublished: this forward was published again while the relay was asked — it is public again; unpublish it again'), { code: 'republished_meanwhile', status: 409 });
     }
     rec.publicUrl = null; rec.publicName = null; delete rec.protoPending;
@@ -1102,4 +1106,4 @@ class PortForwardManager {
   }
 }
 
-module.exports = { PortForwardManager };
+module.exports = { PortForwardManager, forwardWord };

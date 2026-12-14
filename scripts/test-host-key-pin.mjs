@@ -362,6 +362,17 @@ console.log('— the page: the door, the dialog, the words in zh + ja —');
     const planted = sm.replace("'session-detail-value session-detail-copyable', String(h.id || ''))", "'session-detail-value session-detail-copyable', String(h.name || ''))");
     const P = idOf(planted), noRow = idOf(sm.replace("const idRow = el('div', 'session-detail-row host-key-id')", "const idRow0 = el('div', 'x')"));
     ok(planted !== sm && !P.copiesId && !noRow.first, 'RED CONTROL (B-ae8c): a dialog whose ID line shows the machine\'s NAME, and a dialog with no ID line, are refused', { P, noRow });
+    // r12053 (1): «NEVER BY AN ADDRESS» — a LAN forward (its id built from the target a person typed) is journaled by its machine's id,
+    // its port and the target's KIND; a publish by its forward and protocol. The stored id is unchanged.
+    const { forwardWord } = createRequire(import.meta.url)(path.join(REPO, 'src/port-forward.js'));
+    const lan = { id: 'pf-host-1a2b3c4d-printer.home.lan_8080', hostId: 'host-1a2b3c4d', remotePort: 8080, targetHost: 'printer.home.lan' }, own = { id: 'pf-host-1a2b3c4d-3000', hostId: 'host-1a2b3c4d', remotePort: 3000 };
+    const wl = forwardWord(lan), wo = forwardWord(own);
+    ok(!wl.includes('printer') && wl.includes('host-1a2b3c4d') && wl.includes('8080') && wl.includes('a LAN target') && wo === own.id, 'B-ae8c (r12053): a LAN forward is journaled by its machine\'s id, its port and «a LAN target», never the target a person typed; any other forward by its id', { wl, wo });
+    const pf = read('src/port-forward.js');
+    const addr = ['`port-forward ${rec.id}:', '${lanTarget || rec.hostId}', '→ ${r.url}`', '`[ports] reprobe ${id}:', '`[ports] unpublish ${id}:', '`[ports] publish ${id}:'].filter((x) => pf.includes(x));
+    ok(addr.length === 0 && (pf.match(/\$\{forwardWord\(rec\)\}/g) || []).length === 5, 'B-ae8c (r12053): port-forward\'s five forward lines say the forward by forwardWord — no typed target, no public address', addr);
+    const badWord = (rec) => String(rec.id);   // RED CONTROL: the id as it is stored — it carries the typed target
+    ok(badWord(lan).includes('printer'), 'RED CONTROL (r12053): a word that prints the stored id of a LAN forward carries the target a person typed — the leg above refuses it');
   }
   const css = read('public/style.css');
   ok(/\.host-key-same \{ color: var\(--green\); \}/.test(css) && /\.host-key-diff \{ color: var\(--red\);/.test(css), 'the dialog\'s marks are theme variables');
