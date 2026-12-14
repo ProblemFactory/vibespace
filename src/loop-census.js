@@ -81,6 +81,7 @@ const OWNERS = Object.freeze([
       name('live-socket'),   // row B-e351 (主开发 r10134, lane bl-scratch): every live socket's error held from its creation — the page socket's first listener (the interface's own; the accepts' and the dials' too)
       name('file-reply'),   // 主开发 r10134 (e) / r10528, lane bl-scratch: a SHARED REPLY HELPER OF THE HUB's PROCESS — a file's reader held for its reply (the plugin files, a published page, the tarball relay) and the zip download's end; it keeps no state
       lead('loop|incident'),
+      name('journal-place'),   // B-ae8c the path half (lane bl-ci, 主开发 r11933): the places a journal line names, as fixed words (PURE) — for its two doors, both the interface's (opslog, the incident ring)
       lead('pod-update'),   // row B-079b (主开发 r6772 (c)): the pod update's model, engine, route and page half — the instance's own restart for its image
       lead('pod-release'),   // row B-079b K1 (主开发 r6837): the wire of the pod's signed call to the fleet's release service (and the call's own files)
       lead('fleet-release'),   // row B-079b K4 (主开发 r6839): the fleet's release service's PURE plan (its script and standing files live under deploy/fleet-release)
