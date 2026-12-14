@@ -3569,7 +3569,7 @@ await section(async () => {
   // that predate the rule, by name; the list only SHRINKS (an entry that complies now, or is gone, is red until removed).
   const ENDS_DEBT = new Set([
     'test-attach-ack.mjs', 'test-attach-rescue.mjs', 'test-ax-budget.mjs', 'test-browser-continuity.mjs', 'test-browser-identity.mjs',
-    'test-browser-propose-chrome.mjs', 'test-browser-resume-ui.mjs', 'test-channel-jump.mjs',
+    'test-browser-resume-ui.mjs', 'test-channel-jump.mjs',
     'test-channel-threads-ui.mjs', 'test-channel-window-render.mjs', 'test-channels-aggregate-ui.mjs', 'test-channels-e2e.mjs', 'test-channels-groups-e2e.mjs',
     'test-chat-paging.mjs', 'test-cli-cmd-refresh.mjs', 'test-client-boot.mjs', 'test-collab-live-counter.mjs',
     'test-desktop-app-snap.mjs', 'test-desktop-app-window.mjs', 'test-desktop-resume-paging.mjs',
@@ -3586,7 +3586,12 @@ await section(async () => {
     // runaway-daemon's rule — the same debt, named; each leaves this list when it calls endRootedProcesses
     'test-apps-ui.mjs', 'test-channel-lark-threads-ui.mjs', 'test-chat-send-landing.mjs',
     'test-mobile-select.mjs']);
-  const endsIn = (t) => { const data = dataRanges(t); return [...t.matchAll(/\bendRootedProcesses\s*\(/g)].some((m) => !data.some(([a, b]) => m.index >= a && m.index < b)); };
+  // B-1279 (主开发 r12253 item 25, lane bl-tests-a): THE LIBRARY's IDENTITY ROAD ends it too — a suite that HOLDS its hub's device agent by the
+  // agent's own birth record (scripts/lib/keeper-record-ends.mjs holdAgentBirth) AND ends what it holds (endHeld, by identity) ends what its
+  // server started. Both calls, in code. endHeld alone is not credited (it ends only what was held), nor endKeeperRecords (the browser
+  // keeper's records, not the hub's device agent). test-browser-propose-chrome holds and ends so since B-1279's held ends of three box suites (主开发 r9638): it leaves ENDS_DEBT here
+  const callsIn = (t, name) => { const data = dataRanges(t); return [...t.matchAll(new RegExp(`\\b${name}\\s*\\(`, 'g'))].some((m) => !data.some(([a, b]) => m.index >= a && m.index < b)); };
+  const endsIn = (t) => callsIn(t, 'endRootedProcesses') || (callsIn(t, 'holdAgentBirth') && callsIn(t, 'endHeld'));
   const harnesses = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => /\.mjs$/.test(f) && !/^test-/.test(f) && f !== 'scratch.mjs' && endsIn(fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')));
   const endsVia = (t) => endsIn(t) || harnesses.some((h) => new RegExp(`from\\s+['"]\\./${h.replace('.', '\\.')}['"]`).test(t));
   const noEnd = scope.filter((f) => !endsVia(fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')));
@@ -3599,6 +3604,8 @@ await section(async () => {
   const fake = (body) => `import { vncEnv } from './scratch.mjs';\nconst c = ${PL_SPAWN}(process.execPath, ['server.js'], { env: { ...(await vncEnv()) } });\n${body}\n`;
   ok(!endsVia(fake('')) && !endsVia(fake('// endRootedProcesses(ROOT)')) && !endsVia(fake("const s = 'endRootedProcesses(ROOT)';")) && gateOf(endsVia(fake('endRootedProcesses(ROOT);'))) && verdictOf(endsVia(fake("import { h } from './pairing-ui-harness.mjs';"))),
     '§57b NEGATIVE CONTROLS: no end / an end in a comment / in a string are named; a real call or a harness import passes');
+  ok(gateOf(endsVia(fake('holdAgentBirth(held, { env, roots });\nendHeld(held);'))) && !endsVia(fake('endHeld(held);')) && !endsVia(fake('holdAgentBirth(held, { env, roots });')) && !endsVia(fake('// holdAgentBirth(held); endHeld(held);')) && !endsVia(fake("const s = 'holdAgentBirth(held); endHeld(held);';")),
+    '§57b THE LIBRARY ROAD (r12253 item 25): holdAgentBirth AND endHeld in code credit a suite; endHeld alone, holdAgentBirth alone, or both in a comment or a string do not');
   // §57b end
   // NEGATIVE CONTROLS: the incident's own pre-fix shape (a named env, no names), an inline env, a spawn with NO env,
   // the preload and path.join argv forms — caught; the idiom through each route (inline, a variable, a spread of a
