@@ -46,12 +46,12 @@ function readResolv(text) {
  *  tun (tailscaled runs in kernel mode), magicDns (the plugin's row) } */
 function dnsPolicy({ cluster = false, resolv = '', backup = '', tun = false, magicDns = false } = {}) {
   const now = readResolv(resolv), saved = readResolv(backup);
-  const say = (acceptDns, why) => ({ acceptDns, why, rewritten: now.tailscale, heal: now.tailscale && !acceptDns });
-  if (cluster) return say(false, 'cluster');
-  if (now.cluster || saved.cluster) return say(false, 'cluster-resolver');
-  if (!tun) return say(false, 'userspace');
-  if (magicDns !== true) return say(false, 'not-asked');
-  return say(true, 'asked');
+  const verdict = (acceptDns, why) =>   /* B-ae8c: builds the verdict object (no journal) */ ({ acceptDns, why, rewritten: now.tailscale, heal: now.tailscale && !acceptDns });
+  if (cluster) return verdict(false, 'cluster');
+  if (now.cluster || saved.cluster) return verdict(false, 'cluster-resolver');
+  if (!tun) return verdict(false, 'userspace');
+  if (magicDns !== true) return verdict(false, 'not-asked');
+  return verdict(true, 'asked');
 }
 
 /** the one flag every `tailscale up` / `tailscale set` the plugin runs carries */

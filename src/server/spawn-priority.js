@@ -65,8 +65,7 @@ function devicePriorityFor({ serverSetting = () => undefined, hello = null, mach
   const id = machine && (machine.id || machine.deviceId);
   if (!p && id && !saidNoPath.has(id) && saidNoPath.size < 256) {
     saidNoPath.add(id);
-    const name = String((machine && machine.name) || id).replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 64);
-    try { log.warn?.(`[spawn-priority] ${name}: its agent states no nice program (an older agent, a machine without one, or Windows) — its conversations start at that agent's own priority`); } catch { }
+    try { log.warn?.(`[spawn-priority] ${id}: its agent states no nice program (an older agent, a machine without one, or Windows) — its conversations start at that agent's own priority`); } catch { }
   }
   return priorityFor({ local: false });
 }
@@ -85,8 +84,7 @@ function sshPriorityFor({ serverSetting = () => undefined, hello = null, machine
   const id = machine && machine.id;
   if (id && !saidNoSsh.has(id) && saidNoSsh.size < 256) {
     saidNoSsh.add(id);
-    const name = String(machine.name || id).replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 64);
-    try { log.warn?.(`[spawn-priority] ${name}: no answer it can use from its agent at this start (no link up yet — the first start after this server's own start —, an older agent, or a nice program not on this server's list) — this start runs at that machine's own priority (said once a machine; a later start with an answer is lowered)`); } catch { }
+    try { log.warn?.(`[spawn-priority] ${id}: no answer it can use from its agent at this start (no link up yet — the first start after this server's own start —, an older agent, or a nice program not on this server's list) — this start runs at that machine's own priority (said once a machine; a later start with an answer is lowered)`); } catch { }
   }
   return priorityFor({ local: false });
 }

@@ -138,7 +138,7 @@ async function sweep({ buffersDir, metaDir, cutoff = Date.now() - AGE_MS, config
     let now = null; try { now = await fsp.lstat(path.join(dir, a.name)); } catch { continue; }
     if (!same(a.st, now) || liveNames(activeSessions).has(a.id)) { out.kept++; continue; }
     try { await fsp.unlink(path.join(dir, a.name)); out.removed.push(a.name); }
-    catch (e) { out.kept++; if (!(e && e.code === 'ENOENT')) log(`${a.name} could not be removed (${(e && e.code) || 'an error with no code'})`); }
+    catch (e) { out.kept++; if (!(e && e.code === 'ENOENT')) log(`the handed file of ${a.id} could not be removed (${(e && e.code) || 'an error with no code'})`); }
   }
   out.kept += aged.length - left.length;
   if (out.removed.length) log(`the age sweep removed ${out.removed.length} record file(s) — no transcript anywhere the hub looks, no record names them, older than the age: ${out.removed.slice(0, SAY_MAX).join(', ')}${out.removed.length > SAY_MAX ? ` and ${out.removed.length - SAY_MAX} more` : ''}`);

@@ -245,7 +245,7 @@ class VncManager {
       // an `error` with no listener is an uncaught exception = the whole server (the desktop-display.js r2 lesson: a binary gone
       // between probe and spawn) — and it comes FIRST (ckpt61 cure 3): a start that fails at once (a full file table) has no stdio
       // at all, and the display pipe read before it threw while its error was still queued
-      x.on('error', (e) => { console.warn(`[vnc] ${path.basename(xvnc)} failed to spawn: ${e.message}`); finish({ child: null, display: null, why: e.message }); });
+      x.on('error', (e) => { console.warn(`[vnc] ${xvnc} failed to spawn: ${e.message}`); finish({ child: null, display: null, why: e.message }); });
       timer = setTimeout(() => finish({ child: null, display: null, why: `no display number within ${DISPLAYFD_MS} ms` }), DISPLAYFD_MS);
       const fd3 = x.stdio && x.stdio[3];
       if (fd3) fd3.on('data', (d) => { buf += d; const m = /^(\d+)\s/.exec(buf); if (m) finish({ child: x, display: `:${m[1]}` }); });

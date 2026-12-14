@@ -15,6 +15,7 @@
 //   §10 i18n — every new sentence has its zh + ja entry
 //   §11 CONTROLS — a patched copy per rule (scripts/mutant-copy.mjs, outside the tree): each one the table above catches
 //   §12 the routes over stubs (in-process express, 127.0.0.1:0): the verdict before any machine, peek never connects, the install stream
+//   §14 (主开发 r11989) the slot an unfollowed install holds, freed when the machine says it is gone — both causes driven, with its red
 // Run: node scripts/test-office-open.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -446,6 +447,56 @@ console.log('§installs a NEW installable is ONE registration line of src/instal
   ok(verdictOf(ISRC.includes(NEW)), '§installs control anchor: the lookup asks the row');
   const Iold = MUT.load('src/installs.js', editAnchor(editAnchor(ISRC, ANCHOR, ANCHOR + LINE, "src/installs.js"), NEW, "  if (w === 'xpra') return M.xpraInstallPlan(f);\n  const spec = O.installSpecFor(w);\n  if (!spec) return { ok: false, code: 'bad-request', error: 'unknown install' };\n  return S.packageInstallPlan(f, spec);", "src/installs.js"), 'old-lookup');
   ok(Iold.installPlanFor('acme', fx).code === 'bad-request', '§installs CONTROL: with the old id lookup the fake installable is refused bad-request (the row is what plans it)');
+}
+// ── 主开发 r11989 (row B-ae8c, list V): AN INSTALL THE HUB STOPPED FOLLOWING holds its machine's slot until the machine says the
+// install is gone (desktop-access holdUntilGone), on BOTH causes: a timed-out install seen gone; a lost link, the machine reached
+// again. The REAL access layer over a stub device, driven to the watch's end: the slot free and the line said, the machine by
+// its id. RED: the third commit's own reads (140f55002: the local renamed at its declaration, the old name read three times in
+// the watch) — the watch throws at the sight of the end, before it frees: the slot is never freed, no line is said ──
+console.log('§14 r11989 — the slot an unfollowed install holds is freed when the machine says it is gone, on both causes');
+{
+  const accRel = 'src/server/desktop-access.js';
+  const phase = { v: 'plan' }; // plan: none runs · running: the pidfile lives · down: the link is gone · gone: it ended, exit 0
+  const inst = () => ({ platform: 'linux', apt: '/usr/bin/apt-get', aptXpra: '6.2', distro: 'ubuntu', like: ['debian'], codename: 'noble', sudo: true, xpra: null, stateDir: '/home/u/.vibespace', installing: phase.v === 'running' ? { pid: 4242, since: 1 } : null, lastInstall: phase.v === 'gone' ? { code: 0, at: 2 } : null });
+  const factsOp = async () => { if (phase.v === 'down') throw Object.assign(new Error('device link lost'), { code: 'link_lost' }); return { ok: true, facts: {}, install: inst() }; };
+  const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (fn, ms) => { const t = Date.now() + ms; while (Date.now() < t) { if (fn()) return true; await nap(10); } return fn(); };
+  const loopHold = setInterval(() => { }, 1000); // the access layer's timers are unref'd (a server holds the loop; this stub world does not): without it an await on them leaves the loop empty
+  const thrown = []; const onRej = (e) => { thrown.push(String((e && e.message) || e)); }; // the watch's tick is a timer's async callback: a throw there is an unhandled rejection
+  process.on('unhandledRejection', onRej);
+  const drive = async (ACC, cause, waitMs = 1500) => { // waitMs: the bound for the freeing (a cured watch frees within a poll or two)
+    phase.v = 'plan'; const lines = []; let endRun = null; const t0 = thrown.length;
+    const runStream = cause === 'timeout'
+      ? async () => { phase.v = 'running'; return new Promise((r) => { endRun = r; }); } // runs on past the deadline
+      : async () => { phase.v = 'down'; await nap(10); return { error: 'device link lost' }; }; // the link drops mid-install
+    const dm = { status: () => ({ connected: true, info: { capabilities: ['desktop-serve'], platform: 'linux' } }), desktopServe: factsOp, runStream };
+    const hosts = { list: () => [{ id: 'dial-on', name: 'Dial on', transport: 'dial', online: true }], linkState: () => 'online', connectedDevice: () => null, get: (id) => ({ id }), deviceBounded: async () => dm };
+    const a = ACC.create({ hosts, local: () => null, install: false, log: { log: (l) => lines.push(String(l)), warn() {} }, installMs: cause === 'timeout' ? 120 : 5000, holdMs: 20000, pollMs: 20 });
+    const e = await a.installXpra('dial-on').then(() => null, (x) => x);
+    await nap(60);
+    const heldAfter = a.installBusy('dial-on') !== null; // timed out (still running) / link down (unreachable)
+    if (cause === 'lost') { phase.v = 'running'; await nap(60); } // reached again: still running
+    const heldRunning = a.installBusy('dial-on') !== null;
+    phase.v = 'gone';
+    const freed = await until(() => a.installBusy('dial-on') === null, waitMs);
+    if (endRun) endRun({ code: 0 });
+    return { code: e && e.code, heldAfter, heldRunning, freed, said: lines.filter((l) => l.includes('the install slot on dial-on is free again')), thrown: thrown.slice(t0) };
+  };
+  const ACC = require(path.join(repo, accRel));
+  const tA = await drive(ACC, 'timeout');
+  ok(tA.code === 'install_timeout' && tA.heldAfter && tA.heldRunning && tA.freed && tA.said.length === 1 && tA.thrown.length === 0 && verdictOf(/the install slot on dial-on is free again — the timed-out install ended — dial-on reports the install process gone, exit 0$/.test(tA.said[0])), 'A TIMED-OUT INSTALL SEEN GONE: held while the machine reports it running, then FREED, the line naming the evidence and the machine by its id', tA);
+  const tB = await drive(ACC, 'lost');
+  ok(tB.code === 'install_link_lost' && tB.heldAfter && tB.heldRunning && tB.freed && tB.said.length === 1 && tB.thrown.length === 0 && verdictOf(/the install slot on dial-on is free again — the link was lost during the install; dial-on, reached again, reports the install process gone, exit 0$/.test(tB.said[0])), 'A LOST LINK REACHED AGAIN: held through the outage and while it runs, then FREED, the line naming the cause and the machine by its id', tB);
+  // RED: the third commit's file — the reads of the old local name stand in the watch (each anchor once, by name)
+  const src = read(accRel);
+  let mut = src;
+  for (const [from, to] of [['; ${where}, reached again,', '; ${who}, reached again,'], ['ended — ${where} reports', 'ended — ${who} reports'], ['(${where} still reports pid', '(${who} still reports pid'], ['(${where} did not answer)', '(${who} did not answer)']]) mut = editAnchor(mut, from, to, accRel);   // stale-pins: kept — the red's own text: the first form's reads of the old name, restored on purpose (r11989)
+  ok(mut !== src, 'CONTROL (r11989): the patch applies');
+  const MW = MUT.load(accRel, mut, 'r11989-who');
+  const rA = await drive(MW, 'timeout', 400);
+  const rB = await drive(MW, 'lost', 400);
+  ok(rA.code === 'install_timeout' && rB.code === 'install_link_lost' && !rA.freed && !rB.freed && rA.said.length === 0 && rB.said.length === 0 && verdictOf([rA, rB].every((r) => r.thrown.some((m) => /who is not defined/.test(m)))), 'CONTROL (r11989): with the old name read in the watch, the end is seen and the watch THROWS before it frees — on both causes the slot stays held for good and no line is said', { rA, rB });
+  process.removeListener('unhandledRejection', onRej); clearInterval(loopHold);
 }
 for (const r of copiesCensus(MUT.files, MUT.dir, repo, { minCopies: 11 })) ok(verdictOf(r.pass), '§tree ' + r.name + (r.pass ? '' : ' — ' + r.detail));
 console.log(`\n${fail ? `${fail} FAILED` : 'ALL PASS'} (${pass}) in ${Date.now() - T0} ms`);

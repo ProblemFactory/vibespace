@@ -415,8 +415,8 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
    *  so a second press then would start a second PowerShell beside the first.) Asked every pollMs. */
   function holdWhileFetching(hostId, key, slot) {
     const t0 = Date.now();
-    const who = hostId && !isLocal(hostId) ? hostId : 'this machine';
-    const free = (why) => { if (installs.get(key) !== slot) return; installs.delete(key); log.log?.(`[desktop] the install slot on ${who} is free again — ${why}`); };
+    const where = hostId && !isLocal(hostId) ? hostId : 'this machine';   // B-ae8c: the machine's id (or «this machine»)
+    const free = (why) => { if (installs.get(key) !== slot) return; installs.delete(key); log.log?.(`[desktop] the install slot on ${where} is free again — ${why}`); };
     const tick = async () => {
       if (installs.get(key) !== slot) return;
       let f = null; try { f = await streamFacts(hostId, { force: true }); } catch { f = null; }
@@ -430,8 +430,8 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
   function holdUntilGone(hostId, key, slot, cause) {
     const t0 = Date.now();
     let timer = null, unreachable = false;
-    const who = hostId && !isLocal(hostId) ? hostId : 'this machine';
-    const free = (why) => { clearTimeout(timer); if (installs.get(key) !== slot) return; installs.delete(key); log.log?.(`[desktop] the install slot on ${who} is free again — ${why}`); };
+    const where = hostId && !isLocal(hostId) ? hostId : 'this machine';   // B-ae8c: the machine's id (or «this machine»)
+    const free = (why) => { clearTimeout(timer); if (installs.get(key) !== slot) return; installs.delete(key); log.log?.(`[desktop] the install slot on ${where} is free again — ${why}`); };
     const tick = async () => {
       if (installs.get(key) !== slot) return;
       let f = null, answered = false;
@@ -442,13 +442,13 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
       if (f && 'installing' in f && !f.installing) {
         const ended = f.lastInstall ? `, exit ${f.lastInstall.code}` : '';
         return free(cause === 'install_link_lost'
-          ? `the link was lost during the install; ${who}, reached again, reports the install process gone${ended}`
-          : `the timed-out install ended — ${who} reports the install process gone${ended}${unreachable ? ' (the link dropped meanwhile; seen after it came back)' : ''}`);
+          ? `the link was lost during the install; ${where}, reached again, reports the install process gone${ended}`
+          : `the timed-out install ended — ${where} reports the install process gone${ended}${unreachable ? ' (the link dropped meanwhile; seen after it came back)' : ''}`);
       }
       if (Date.now() - t0 >= holdMs) {
         return free(answered && !(f && 'installing' in f)
           ? `its agent cannot report the install (an older agent) and ${spell(holdMs)} have passed — the install was never observed to end`
-          : `${cause === 'install_link_lost' ? 'the link was lost during the install' : 'the install timed out'} and it was not seen to end within ${spell(holdMs)}${f ? ` (${who} still reports pid ${f.installing && f.installing.pid})` : ` (${who} did not answer)`}`);
+          : `${cause === 'install_link_lost' ? 'the link was lost during the install' : 'the install timed out'} and it was not seen to end within ${spell(holdMs)}${f ? ` (${where} still reports pid ${f.installing && f.installing.pid})` : ` (${where} did not answer)`}`);
       }
       timer = setTimeout(tick, Math.min(pollMs, Math.max(0, holdMs - (Date.now() - t0)))); timer.unref?.();
     };
@@ -478,11 +478,11 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     try {
       const { plan, facts } = await installPlan(hostId, what, planOpts);
       if (plan && plan.stream) { // lane machine-needs-at-pairing: 「取得 FFmpeg」 — unelevated, no slot shell
-        try { return await runStreamInstall(hostId, plan, { onData, expectDigest, by }); }
+        try { return await runStreamInstall(hostId, plan, { onData, expectDigest, by, what }); }
         catch (e) { if (e && (e.code === 'install_timeout' || e.code === 'install_link_lost')) held = 'fetch'; throw e; } // reader 6: the slot stays held while the machine says the fetch runs
       }
       if (plan && (plan.uac || plan.adminDialog)) { // design 014 D1: Windows asks on its own screen (lane stream-mic-road: a Mac's password dialog too)
-        const done = await runUacInstall(hostId, plan, { onData, expectDigest, by });
+        const done = await runUacInstall(hostId, plan, { onData, expectDigest, by, what });
         if (plan.after === 'mic') done.after = (await micFacts(hostId, { force: true, by })).facts; // lane stream-mic-road: the machine's microphone facts, read again
         return done;
       }
@@ -494,7 +494,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
         // API — keeps the pre-r6 behaviour)
         if (planDigest(plan) == null) { const e = named('refused', 'this plan does not run what it shows (an app-system plan runs its own script, nothing else) — nothing ran'); e.plan = plan; throw e; }
         if (expectDigest != null && planDigest(plan) !== String(expectDigest)) { const e = named('plan_changed', `what would run on ${machineName(hostId)} changed after it was shown (${plan.source}: ${(plan.packages || []).join(' ')}) — nothing ran; read the new commands, then press Install again`); e.plan = plan; e.digest = planDigest(plan); throw e; }
-        log.log?.(`[desktop] installing ${plan.label || 'xpra'} on ${hostId || 'this machine'} from ${plan.source} (${(plan.packages || []).join(' ')}), detached`);
+        log.log?.(`[desktop] installing ${what} on ${hostId || 'this machine'} from ${plan.source} (${(plan.packages || []).join(' ')}), detached`);
       } else {
         if (running.since) slot.since = running.since;
         log.log?.(`[desktop] an install is still running on ${hostId || 'this machine'} (pid ${running.pid}) — re-attached to its log`);
@@ -702,14 +702,14 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
   /** lane machine-needs-at-pairing (「取得 FFmpeg」): a plan the machine's agent runs UNELEVATED and streams (`plan.stream` — a
    *  PowerShell on Windows, where the install slot's shell does not exist): no prompt on that machine, exit 0 = done. Then the
    *  machine's stream facts are read again (forced) — the route judges them (src/routes/desktop-apps.js DONE.ffmpeg). */
-  async function runStreamInstall(hostId, plan, { onData = () => { }, expectDigest = null, by = 'system:desktop-access' } = {}) {
+  async function runStreamInstall(hostId, plan, { onData = () => { }, expectDigest = null, by = 'system:desktop-access', what = null } = {}) {   // B-ae8c: `what` — the installable's catalog id, the journal's name for it
     if (!plan.ok) { const e = named(plan.code, plan.error); e.plan = plan; throw e; }
     // pick 3d (the reader): the fetch's words never carry the hub's id for the machine — the page names it ONE way (the sheet
     // title's name); the machine's own lines go through as they came
     if (expectDigest != null && planDigest(plan) !== String(expectDigest)) { const e = named('plan_changed', 'what would run there changed after it was shown — nothing ran'); e.plan = plan; throw e; }
     const dm = await deviceOf(hostId);
     if (typeof dm.runStream !== 'function') throw named('host_needs_daemon', 'its agent cannot stream a command — it updates itself');
-    log.log?.(`[desktop] fetching ${plan.label} on ${hostId} from ${plan.source} (unelevated, into ${plan.folder || 'its folder'})`);
+    log.log?.(`[desktop] fetching ${what || 'an installable'} on ${hostId} from ${plan.source} (unelevated, into ${plan.folder || 'its folder'})`);
     // reader 4: the run's LAST line is its reason (the plan names each build's — «not the pinned file» apart from «no network»):
     // a surface with one line says it, never «the log above»
     let tail = '', last = '';
@@ -722,12 +722,12 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     try { after = await streamFacts(hostId, { force: true }); } catch (e) { after = { ok: false, code: (e && e.code) || 'facts_failed', error: String((e && e.message) || e) }; }
     return { ok: true, what: plan.what, hostId, plan, before: null, after, facts: null, reattached: false };
   }
-  async function runUacInstall(hostId, plan, { onData = () => { }, expectDigest = null, by = 'system:desktop-access' } = {}) {
+  async function runUacInstall(hostId, plan, { onData = () => { }, expectDigest = null, by = 'system:desktop-access', what = null } = {}) {   // B-ae8c: `what` — its catalog id
     if (!plan.ok) { const e = named(plan.code, plan.error); e.plan = plan; throw e; }
     if (expectDigest != null && planDigest(plan) !== String(expectDigest)) { const e = named('plan_changed', `what would run on ${hostId} changed after it was shown — nothing ran; read the new commands, then press Install again`); e.plan = plan; e.digest = planDigest(plan); throw e; }
     const dm = await deviceOf(hostId);
     if (typeof dm.runStream !== 'function') throw named('host_needs_daemon', `${hostId}: its agent cannot stream a command`);
-    log.log?.(`[desktop] installing ${plan.label} on ${hostId}: ${plan.adminDialog ? 'the Mac asks for an administrator password' : 'Windows asks for administrator rights'} on that machine's screen`);
+    log.log?.(`[desktop] installing ${what || 'an installable'} on ${hostId}: ${plan.adminDialog ? 'the Mac asks for an administrator password' : 'Windows asks for administrator rights'} on that machine's screen`);
     const r = await dm.runStream(plan.argv[0], plan.argv.slice(1), { onData, timeoutMs: installMs, by, ...(plan.env ? { env: plan.env } : {}) }); // lane stream-mic-road: every name rides the env
     const fail = (code, msg) => { const e = named(code, msg); e.plan = plan; return e; };
     if (r && r.code === M.TIGHTVNC_NO_ADMIN_EXIT) throw fail('no_admin', plan.adminDialog ? `the Mac ${hostId} got no administrator password (the dialog was cancelled there) — nothing was installed; press again with someone at that Mac` : `Windows on ${hostId} granted no administrator rights (Yes was not clicked there) — nothing was installed; click Install again with someone at that machine, or run the commands above in an administrator PowerShell there`);
@@ -774,7 +774,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     if (typeof dm.streamMic !== 'function') throw named('host_needs_daemon', `${hostId}: its agent cannot change its default microphone — upgrade the agent on it`);
     const r = await dm.streamMic({ action: 'default', to, by });
     if (!r || !r.ok) throw named((r && r.code) || 'set_failed', (r && r.error) || 'the default microphone was not changed');
-    log.log?.(`[desktop] ${hostId}: the default microphone is now ${r.device && r.device.name} (${to})`);
+    log.log?.(`[desktop] ${hostId}: the default microphone set (${to})`);   // B-ae8c: the device's own name is not journaled
     const f = r.facts || null, state = f && f.state ? f.state : MIC.micStateOf(f);
     return { hostId, to, device: r.device || null, facts: f, state, doors: MIC.micDefaultDoors(state, f && f.previous), words: MIC.micRoadWords(state) };
   }
@@ -1111,7 +1111,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     if (marks.aside) return marks.aside;
     const aside = `${marksFile}.not-read-${Date.now()}`;   // its own name: the time it was set aside (ms)
     const p = fs.promises.rename(marksFile, aside).then(() => {
-      log.warn?.(`[desktop] ${MARKS_FILE} (not read) set aside as ${path.basename(aside)} at a person's «Forget sign-in» — the marks start empty`);
+      log.warn?.(`[desktop] ${MARKS_FILE} (not read) set aside as ${aside} at a person's «Forget sign-in» — the marks start empty`);
       marks.gen++; marks.reading = null; marks.state = 'reading'; marks.answer = null; marks.missingOnce = false;
       // r7427 (3): the file held every machine's marks — every OTHER machine's kept row gets the careful mark, never «no marks»
       for (const h of pairedIds()) {

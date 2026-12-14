@@ -380,8 +380,8 @@ console.log('— ⑤ B-460d\'s remainder: a PAIRED machine\'s conversation start
     SPRI.devicePriorityFor({ hello: { platform: 'linux' }, machine: m1, log: jlog }); SPRI.devicePriorityFor({ hello: { nicePath: null, platform: 'linux' }, machine: m1, log: jlog });
     SPRI.devicePriorityFor({ hello: { platform: 'win32' }, machine: m2, log: jlog }); SPRI.devicePriorityFor({ hello: H, machine: { id: 'dial-m3', name: 'desk three' }, log: jlog });
     SPRI.devicePriorityFor({ serverSetting: OFFS, hello: {}, machine: { id: 'dial-m4', name: 'desk four' }, log: jlog });
-    ok(jl.length === 2 && gateOf(/desk one: its agent states no nice program/.test(jl[0])) && gateOf(/desk two/.test(jl[1])) && !jl.some((l) => /desk three|desk four/.test(l)),
-      'r705 (2): a paired machine whose agent states no nice program (an older agent, none there, Windows) is said in the journal ONCE a machine; a lowered one and the switch off say nothing', jl); }
+    ok(jl.length === 2 && gateOf(/^\[spawn-priority\] dial-m1: its agent states no nice program/.test(jl[0])) && gateOf(/^\[spawn-priority\] dial-m2: /.test(jl[1])) && !jl.some((l) => /dial-m3|dial-m4|desk /.test(l)),
+      'r705 (2): a paired machine whose agent states no nice program (an older agent, none there, Windows) is said in the journal ONCE a machine, by its id (never the name a person gave it — row B-ae8c); a lowered one and the switch off say nothing', jl); }
   SPRI._reset(); const said = []; SPRI.devicePriorityFor({ hello: { nicePath: null } }); SPRI.devicePriorityFor({ hello: H });
   const hubNone = SPRI.priorityFor({ nice: () => null, log: { warn: (l) => said.push(l) } }); SPRI._reset();
   ok(hubNone.fact.why === 'no-nice' && said.length === 1, 'a paired machine\'s answer never says nor spends the hub\'s own once-said «no nice program» line', said);
@@ -623,8 +623,8 @@ console.log('\n── B-460d follow: the ssh roads\' facts say what they are bel
     return got;
   };
   const NL = noAnswerLines(SPRI);
-  ok(NL.length === 2 && gateOf(/desk one: no answer it can use from its agent at this start/.test(NL[0])) && gateOf(/this start runs at that machine's own priority/.test(NL[0])) && !NL.some((l) => /its conversations start at/.test(l)) && gateOf(/desk two/.test(NL[1])) && !NL.some((l) => /evil|desk three|desk four/.test(l)),
-    'AN ssh-ONLY MACHINE WITH NO ANSWER IT CAN USE is said ONCE a machine in the journal (no link up, another path named), as a paired machine\'s is; never the path it named; a listed answer and the setting off say nothing', NL);
+  ok(NL.length === 2 && gateOf(/^\[spawn-priority\] m1: no answer it can use from its agent at this start/.test(NL[0])) && gateOf(/this start runs at that machine's own priority/.test(NL[0])) && !NL.some((l) => /its conversations start at/.test(l)) && gateOf(/^\[spawn-priority\] m2: /.test(NL[1])) && !NL.some((l) => /evil|\] m3: |\] m4: |desk /.test(l)),
+    'AN ssh-ONLY MACHINE WITH NO ANSWER IT CAN USE is said ONCE a machine in the journal (no link up, another path named), as a paired machine\'s is, by its id (never the name a person gave it — row B-ae8c); never the path it named; a listed answer and the setting off say nothing', NL);
   const SPSRC = read('src/server/spawn-priority.js');
   const SPX = MF.load('src/server/spawn-priority.js', anchored(SPSRC, '  if (id && !saidNoSsh.has(id) && saidNoSsh.size < 256) {', '  if (false) {', 'the ssh no-answer line cut'), 'ssh-no-line');
   const NLX = SPX ? noAnswerLines(SPX) : null;

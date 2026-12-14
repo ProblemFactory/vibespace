@@ -678,14 +678,14 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     if (!rec || !rec.profileDir || rec.profileRemovedAt || M.isLiveState(rec.state)) return null;
     if (rec.profileCarriedTo) return null; // 2.369.176: the profile went WITH the relaunch's successor — nothing here to retire
     const rv = M.profileRetireVerdict(rec);
-    if (!rv.remove) { if (!rec.profileKept) { rec.profileKept = true; rec.profileKeptWhy = rv.why; log.log?.(`[desktop] ${rec.id}: kept ${rec.label}'s profile at ${rec.profileDir} (${rv.why})`); } return 'kept'; }
+    if (!rv.remove) { if (!rec.profileKept) { rec.profileKept = true; rec.profileKeptWhy = rv.why; log.log?.(`[desktop] ${rec.id}: kept its profile at ${rec.profileDir} (${rv.why})`); } return 'kept'; }
     if (!clean) { rec.profileError = `the profile at ${rec.profileDir} was left in place: a process of the session survived its teardown`; log.warn?.(`[desktop] ${rec.id}: ${rec.profileError}`); return 'left'; }
     const pv = M.profileDirVerdict(rec.profileDir, { home: homeOf(), ownedRoot: logRoot });
     if (!pv.ok) { rec.profileError = `not removed: ${pv.error}`; log.warn?.(`[desktop] ${rec.id}: profile ${rec.profileError}`); return 'refused'; }
     try {
       await fs.promises.rm(pv.dir, { recursive: true, force: true });
       rec.profileRemovedAt = now(); delete rec.profileError;
-      log.log?.(`[desktop] ${rec.id}: removed ${rec.label}'s profile ${pv.dir} (${why})`);
+      log.log?.(`[desktop] ${rec.id}: removed its profile ${pv.dir} (${why})`);
       return 'removed';
     } catch (e) { rec.profileError = `could not remove ${pv.dir}: ${e.message}`; log.warn?.(`[desktop] ${rec.id}: ${rec.profileError}`); return 'failed'; }
   }
@@ -961,7 +961,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     commit(ACT);
     if (!(await landedBeforeSpawn())) refuseUnlanded(id, 'opening a RemoteApp');
     if (!M.isLiveState(rec.state) || stopping.has(id)) return view(rec);   // a Stop pressed while the record landed: nothing is started for an ended record
-    log.log?.(`[desktop] RemoteApp ${id}: ${rq.name} on ${rq.hostId} through 127.0.0.1:${fwd.port} (FreeRDP ${build.version}${build.h264 ? ', H.264' : ''})`);
+    log.log?.(`[desktop] RemoteApp ${id} on ${rq.hostId} through 127.0.0.1:${fwd.port} (FreeRDP ${build.version}${build.h264 ? ', H.264' : ''})`);
     const start = () => {
       const p = bringUp(rec, f).catch((e) => log.warn?.(`[desktop] ${id} bring-up crashed: ${e.stack || e.message}`));
       inflight.set(id, p);
@@ -1133,7 +1133,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       // verify r1: a FORCED relaunch (the person confirmed losing the edits) stops with that force — a stop that asked
       // again would answer `app-asked` AFTER the successor was minted, and the window would follow it off the old app
       try { old = await stop(id, { why: 'relaunch', held, force: rv.force }); } finally { startDeferred(nextId); if (typeof armSeat === 'function') armSeat(); }
-      log.log?.(`[desktop] ${id} relaunched as ${nextId} at ${next.scale}× (${next.scaleOrigin}) with its profile carried: ${rec.label}`);
+      log.log?.(`[desktop] ${id} relaunched as ${nextId} at ${next.scale}× (${next.scaleOrigin}) with its profile carried`);
       return { app: get(nextId) || next, replaced: old };
     }
     const next = await launch({ ...M.relaunchBodyOf(rec), dpr: rv.dpr, uiScale: rv.uiScale }, lopts);
@@ -1142,7 +1142,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     commit(ACT);   // a relaunch: a person's act
     let old;
     try { old = await stop(id, { why: 'relaunch' }); } finally { if (typeof armSeat === 'function') armSeat(); }
-    log.log?.(`[desktop] ${id} relaunched as ${next.id} at ${next.scale}× (${next.scaleOrigin}): ${rec.label}`);
+    log.log?.(`[desktop] ${id} relaunched as ${next.id} at ${next.scale}× (${next.scaleOrigin})`);
     return { app: get(next.id) || next, replaced: old };
   }
 
@@ -1409,7 +1409,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       if (!(await landedForReady(id))) return;
       rec.state = M.transition(rec.state, 'server-listening') || rec.state;
       rec.readyAt = now();
-      log.log?.(`[desktop] ${id} ready: ${rec.label} on ${rec.display} via ${rec.backend}/${rec.via} (${rec.recipe}) port ${rec.port}${rec.fallbackWhy ? ` (${rec.fallbackWhy})` : ''}`);
+      log.log?.(`[desktop] ${id} ready on ${rec.display} via ${rec.backend}/${rec.via} (${rec.recipe}) port ${rec.port}${rec.fallbackWhy ? ` (${rec.fallbackWhy})` : ''}`);
       commit();
       if (!M.isDisplayForBrowser(rec)) armFirstFit(id); // P8-2 x4: the app's window may map seconds after ready (GTK ~1-2 s) — fitted the moment it exists
     } catch (e) {
@@ -1525,7 +1525,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   const anyAlive = (pids) => pids.some((p) => display.pidAlive(p));
   /** SIGTERM `targets` (+ the group of a PROVEN leader), verify gone, SIGKILL
    *  what is left, verify again. Returns true when nothing survived. */
-  async function signalVerified(rec, label, targets, leaderPid) {
+  async function signalVerified(rec, what, targets, leaderPid) {   // B-ae8c: `what` — the caller's code word for what it ends (never a name)
     if (!targets.length) return true;
     if (leaderPid) { try { process.kill(-leaderPid, 'SIGTERM'); } catch { /* the group is already gone */ } }
     signalAll(targets, 'SIGTERM');
@@ -1536,7 +1536,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     const until2 = now() + 1500;
     while (now() < until2) { if (!anyAlive(targets)) return true; await sleep(100); }
     const left = targets.filter((p) => display.pidAlive(p));
-    log.warn?.(`[desktop] ${rec.id}: ${label} left ${left.length} process(es) alive after SIGKILL: ${left.join(', ')}`);
+    log.warn?.(`[desktop] ${rec.id}: ${what} left ${left.length} process(es) alive after SIGKILL: ${left.join(', ')}`);
     return false;
   }
   /**
@@ -1669,11 +1669,11 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     catch (e) { log.warn?.(`[desktop] ${rec.id}: could not ask LibreOffice to quit: ${e.message}`); return { closed: false, why: 'spawn-failed', error: e.message }; }
     const until = Date.now() + askCloseMs;
     while (Date.now() < until) {
-      if (!partIsOurs(rec, 'app', handles)) { log.log?.(`[desktop] ${rec.id}: LibreOffice quit on its own when asked: ${rec.label}`); return { closed: true, why: 'quit' }; }
+      if (!partIsOurs(rec, 'app', handles)) { log.log?.(`[desktop] ${rec.id}: LibreOffice quit on its own when asked`); return { closed: true, why: 'quit' }; }
       await sleep(100);
       if (!handleLive(child) && partIsOurs(rec, 'app', handles) && tries < ASK_TRIES) { await sleep(400); if (partIsOurs(rec, 'app', handles)) { tries++; try { child = await ask(); } catch { /* the wait below answers */ } } }
     }
-    log.log?.(`[desktop] ${rec.id}: LibreOffice did not quit within ${askCloseMs} ms of being asked — its save prompt is up: ${rec.label}`);
+    log.log?.(`[desktop] ${rec.id}: LibreOffice did not quit within ${askCloseMs} ms of being asked — its save prompt is up`);
     return { closed: false, why: 'asking' };
   }
   /** The refusal of a stop / relaunch whose app is still asking (B-04da ④): `app-asked`, said for a person, the record
@@ -1758,7 +1758,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         log.warn?.(`[desktop] ${id}: ${rec.profileError}`);
       }
       if (rec.profileDir) await retireProfile(rec, { clean, why: `stopped (${why})` }); // B-bfe6: every part is verified gone — the profile goes with the session IF a person ended it (M.profileRetireVerdict: an idle-out keeps it)
-      log.log?.(`[desktop] ${id} stopped (${why}): ${rec.label}${clean ? '' : ' — NOT clean'}`);
+      log.log?.(`[desktop] ${id} stopped (${why})${clean ? '' : ' — NOT clean'}`);
       commit(byPerson(why));   // a stop a person asked (an idle stop, a keeper's own: housekeeping, paced)
       return view(rec);
     } finally { stopping.delete(id); }
@@ -1906,7 +1906,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       if (!act.ok) return refuse(rec, f, act.why, changed);
       f.refusedAt = 0;
       rec.fit = { ok: true, wid: plan.main.id, w: target.w, h: target.h, moved: plan.moves.length, at: t, why, ms: act.ms, via: act.via || null };
-      log.log?.(`[desktop] ${id}: fitted ${rec.label}'s window 0x${plan.main.id.toString(16)} ${plan.main.w}x${plan.main.h}+${plan.main.x}+${plan.main.y} → ${target.w}x${target.h}+0+0 (${why}, ${act.ms} ms${act.via === 'wm' ? ', maximised by the window manager' : ''}${plan.moves.length ? `, ${plan.moves.length} other window(s) nudged inside` : ''})`);
+      log.log?.(`[desktop] ${id}: fitted its window 0x${plan.main.id.toString(16)} ${plan.main.w}x${plan.main.h}+${plan.main.x}+${plan.main.y} → ${target.w}x${target.h}+0+0 (${why}, ${act.ms} ms${act.via === 'wm' ? ', maximised by the window manager' : ''}${plan.moves.length ? `, ${plan.moves.length} other window(s) nudged inside` : ''})`);
       commit();
       return { ok: true, settled: false, wid: plan.main.id };
     })().finally(() => { f.inflight = null; });
@@ -1918,7 +1918,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     const t = now();
     f.refusedAt = t;
     const fresh = !rec.fit || rec.fit.ok || rec.fit.why !== why;
-    if (fresh) { rec.fit = { ok: false, why, at: t }; log.warn?.(`[desktop] ${rec.id}: cannot fit ${rec.label}'s window to the display (${why}) — the app is shown where X put it; asked again in ${Math.round(FIT_REFUSED_RETRY_MS / 1000)} s`); }
+    if (fresh) { rec.fit = { ok: false, why, at: t }; log.warn?.(`[desktop] ${rec.id}: cannot fit its window to the display (${why}) — the app is shown where X put it; asked again in ${Math.round(FIT_REFUSED_RETRY_MS / 1000)} s`); }
     if (fresh || changed) commit();
     return { ok: false, why };
   }
@@ -2046,7 +2046,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       if (!verdict) continue;
       if (verdict.state === 'ready') {
         rec.state = 'ready'; rec.adoptedAt = now();
-        log.log?.(`[desktop] adopted ${rec.id}: ${rec.label} on ${rec.display} port ${rec.port} (pid ${rec.pids.app})`);
+        log.log?.(`[desktop] adopted ${rec.id} on ${rec.display} port ${rec.port} (pid ${rec.pids.app})`);
         armFirstFit(rec.id); // P8-2 x4: its window exists — fitted now, not at the first tick
       } else {
         // verify r1 (B-04da ④): a LibreOffice session whose display AND app survived is never signalled for its picture

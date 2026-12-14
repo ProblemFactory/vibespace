@@ -107,7 +107,7 @@ function create({ dataDir, wss = { clients: new Set() }, writer = null, now = Da
     rows.clear(); kept.length = 0; requests.clear();
     for (const r of (doc && Array.isArray(doc.frontends) ? doc.frontends : [])) { const row = fromDisk(r); if (row && !aged(row)) rows.set(row.id, row); else if (!row) kept.push(r); }
     for (const row of rows.values()) sync.set(row.id, publicRow(row));
-    if (kept.length) { try { log.warn(`[frontends] ${kept.length} row(s) of ${path.basename(FILE)} this release cannot read — kept as they are, never served`); } catch { } }
+    if (kept.length) { try { log.warn(`[frontends] ${kept.length} row(s) of ${FILE} this release cannot read — kept as they are, never served`); } catch { } }
   }
   function readStore() {
     let read; try { read = { text: fs.readFileSync(FILE, 'utf8') }; } catch (error) { read = { error }; }

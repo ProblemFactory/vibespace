@@ -387,7 +387,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
   .catch((e) => { console.error('request failed: ' + e.message); process.exit(1); });
 `;
       const fp = path.join(shimDir, name);
-      try { if (fs.existsSync(fp) && fs.readFileSync(fp, 'utf-8') === body) continue; fs.writeFileSync(fp, body, { mode: 0o755 }); fs.chmodSync(fp, 0o755); } catch (e) { log.warn?.(`[plugins] shim ${name}: ${e.message}`); }
+      try { if (fs.existsSync(fp) && fs.readFileSync(fp, 'utf-8') === body) continue; fs.writeFileSync(fp, body, { mode: 0o755 }); fs.chmodSync(fp, 0o755); } catch (e) { log.warn?.(`[plugins] shim ${fp}: ${e.message}`); }
     }
   }
 

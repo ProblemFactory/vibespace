@@ -183,7 +183,7 @@ function create({ dataDir, env, broadcast, serverSetting = () => undefined, getT
     for (const { host, rec } of out) {
       try { broadcast?.({ type: 'file-changed', host, path: rec.file, mtime: Number.isFinite(rec.fileMtimeAtEnd) ? rec.fileMtimeAtEnd : null, by: 'desktop-app', appId: rec.id, label: rec.label || null }); }
       catch (e) { log.warn?.(`[desktop] file-changed broadcast failed: ${e.message}`); }
-      log.log?.(`[desktop] ${rec.id}: ${rec.label || rec.file} changed on ${host || 'this machine'} while it was open — told every client (file-changed)`);
+      log.log?.(`[desktop] ${rec.id}: its file changed on ${host || 'this machine'} while it was open — told every client (file-changed)`);
     }
     if (local) machine.markDirty();
   }
@@ -595,9 +595,9 @@ function create({ dataDir, env, broadcast, serverSetting = () => undefined, getT
     const lvl = RG.reportTransition(g.report, v, { now: t, limits: lim }); g.report = lvl.state;
     guard.set(rec.id, g);
     if (s) { const was = live.get(rec.id); live.set(rec.id, { cpuPct: v.cpuPct, memBytes: s.memBytes, memMetric: s.memMetric, rssBytes: s.rssBytes /* deprecated: ΣVmRSS, a fact never judged — one release */, pids: s.pids, over: v.over, since: v.over ? ((was && was.over && was.since) || t) : null, sampledAt: t }); dirty = true; }
-    if (v.memGuard === 'unavailable' && !g.memOffSaid) { g.memOffSaid = true; log.warn?.(`[desktop] ${RG.memGuardOffLine(`${rec.id} (${rec.label})`, s)}`); }
+    if (v.memGuard === 'unavailable' && !g.memOffSaid) { g.memOffSaid = true; log.warn?.(`[desktop] ${RG.memGuardOffLine(rec.id, s)}`); }
     if (lvl.fire) {
-      log.warn?.(`[desktop] ${rec.id} (${rec.label}, ${pids.length} process(es) in its sessions) is over the reporting threshold: ${v.over} — reported, left running`);
+      log.warn?.(`[desktop] ${rec.id} (${pids.length} process(es) in its sessions) is over the reporting threshold: ${v.over} — reported, left running`);
       try { getTelemetry()?.record?.({ kind: 'event', name: 'desktop-app-resource', detail: `${rec.label}: ${v.over}`, value: Math.round((s?.memBytes || 0) / 1048576) }); } catch { /* telemetry is optional */ }
     }
     if (lvl.notify) {
@@ -675,7 +675,7 @@ function create({ dataDir, env, broadcast, serverSetting = () => undefined, getT
   function remoteAside(a, moved, aside) {
     const b = SR.afterSetAside(a, moved ? path.basename(aside) : null);
     if (b.state === 'unreadable') { holdRemote(b); return false; }   // their only copy: HELD
-    log.warn?.(`[desktop] ${REMOTE_FILE} did not parse (${a.why}) — set aside as ${path.basename(aside)} (its bytes kept); the paired machines are re-asked`);
+    log.warn?.(`[desktop] ${REMOTE_FILE} did not parse (${a.why}) — set aside as ${aside} (its bytes kept); the paired machines are re-asked`);
     return true;
   }
   /** torn bytes set aside OFF the loop (the start's and the read again's — one at a time); a save waits for it (never over the

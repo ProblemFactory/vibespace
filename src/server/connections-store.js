@@ -78,7 +78,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
     for (const r of (doc && Array.isArray(doc.connections) ? doc.connections : [])) { const row = fromDisk(r); if (row) rows.set(row.id, row); else kept.push(r); }
     for (const row of rows.values()) sync.set(row.id, mirror(row));
     if (doc && Number(doc.syncVersion) > sync.version) sync.version = Number(doc.syncVersion);   // U1's round: the mirror's version kept across boots
-    if (kept.length) { try { log.warn(`[connections] ${kept.length} row(s) of ${path.basename(FILE)} this release cannot read — kept as they are, never served`); } catch { } }
+    if (kept.length) { try { log.warn(`[connections] ${kept.length} row(s) of ${FILE} this release cannot read — kept as they are, never served`); } catch { } }
   }
   function readStore() {
     let read; try { read = { text: fs.readFileSync(FILE, 'utf8') }; } catch (error) { read = { error }; }

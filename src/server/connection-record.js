@@ -61,19 +61,19 @@ function connectionRecord({ dataDir, writer = null, broadcast = () => { }, now =
     };
     const pend = jr.pending();
     for (let i = pend.length - 1; i >= 0; i--) { if (enough()) return false; judge(String(pend[i]).replace(/\n$/, '')); }
-    for (const name of [RECORD_FILE, RECORD_FILE + '.1']) {
+    for (const recFile of [RECORD_FILE, RECORD_FILE + '.1']) {
       if (enough()) return false;
       let fh = null;
-      try { fh = await fs.promises.open(path.join(dataDir, name), 'r'); }
+      try { fh = await fs.promises.open(path.join(dataDir, recFile), 'r'); }
       catch (e) { if (e && e.code === 'ENOENT') continue; throw e; }   // no such file yet: the next one; any other failure is the route's 503, never «no line»
       try {
         const st = await fh.stat();
-        if (!st.isFile()) throw Object.assign(new Error(`the record's ${name} is not a file`), { code: 'EISDIR' });   // a folder in its place is NOT READ, never an empty record
+        if (!st.isFile()) throw Object.assign(new Error(`the record's ${recFile} is not a file`), { code: 'EISDIR' });   // a folder in its place is NOT READ, never an empty record
         let pos = st.size, carry = Buffer.alloc(0);
         while (pos > 0) {
           if (enough()) return false;
           const len = Math.min(READ_CHUNK, pos); pos -= len;
-          const b = Buffer.alloc(len); await readWhole(fh, b, 0, len, pos, name);   // a short read is «not read» (the route's 503), never a padded line
+          const b = Buffer.alloc(len); await readWhole(fh, b, 0, len, pos, recFile);   // a short read is «not read» (the route's 503), never a padded line
           const buf = carry.length ? Buffer.concat([b, carry]) : b;
           const nl = buf.indexOf(0x0a);
           if (nl < 0) { carry = buf; continue; }                 // no whole line yet: keep reading backwards
@@ -82,7 +82,7 @@ function connectionRecord({ dataDir, writer = null, broadcast = () => { }, now =
           carry = buf.subarray(0, nl);                           // the head is a partial line (unless at the start)
         }
         if (carry.length) judge(carry.toString('utf8'));
-      } finally { try { await fh.close(); } catch (e) { log(`[connections] the record's ${name} could not be closed: ${(e && e.message) || e}`); } }
+      } finally { try { await fh.close(); } catch (e) { log(`[connections] the record's ${path.join(dataDir, recFile)} could not be closed: ${(e && e.message) || e}`); } }
     }
     return true;
   }
