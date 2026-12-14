@@ -226,7 +226,14 @@ function resolvedFactOf(p) { const o = outcomeOf(p); return { apiOutcome: { key:
 // src/server/channel-api.js) — the page's reason box stops here and says so, so the agent reads every character typed.
 // ONE number on both roads (主开发 r7611): the Outbox's receipt reads the same 400 (src/channel-policy.js REASON_READ_MAX)
 const REASON_READ_MAX = 400;
-function receiptText(p, { inline = false } = {}) {
+// r11877 S4 (lane card-door-in-chat, B-574d family 2's second follow): THE RECEIPT MESSAGE carries the owed word as the waited outcome
+// does (G2) — `owed`: this card's line in the account's API log is not on disk yet (src/server/channel-api.js lineOwedOf)
+const RECEIPT_LOG_OWED = 'Its line in the API log is not on disk yet (the storage did not write it in time); it is kept and the store writer writes it.';
+function receiptText(p, { inline = false, owed = false } = {}) {
+  const text = receiptWords(p, { inline });
+  return text && owed ? `${text} ${RECEIPT_LOG_OWED}` : text;
+}
+function receiptWords(p, { inline = false } = {}) {
   const f = fateOf(p), r = p.result || {};
   const what = `API proposal ${p.id} (${p.method} ${p.host}${p.path} on ${p.credLabel || p.cred})`;
   const tail = `\`vibespace-channels api wait ${p.id}\` prints the full answer`;

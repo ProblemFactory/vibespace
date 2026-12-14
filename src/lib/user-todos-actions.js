@@ -46,7 +46,7 @@ import { PROXY_REFUSALS } from './browser-proxy-model.js'; // B-7aef (主开发 
 import { sayProxyRefusal } from './browser-proxy-dialog.js'; // … said with ITS press (the profile's own move, aimed at the id the hub's answer names)
 import { humanRefusalText } from '../browser-human.js'; // B-53df: … the person's own browsing words first (PURE)
 import { showApiAccessDialog } from './channel-api-dialog.js'; // r5809: a card of many's item opens THAT account's API access, where the card waits
-import { heldRefusalText } from './channel-api-card-view.js'; // the follow-owed read: an unknown Task Group refusal in the page's words
+import { heldRefusalText, sayLogOwed } from './channel-api-card-view.js'; // the follow-owed read: an unknown Task Group refusal in the page's words; r11877 M1: the owed word on this door too
 import { titleWords } from '../channel-api-card.js'; // PURE (lane card-grammar-exceptions): a raw-API proposal's item says its card's title
 import { postSecretAnswer, answerJobSecrets } from './vault-paste-box.js'; // lane vault-paste-request: a paste request's answer (the value rides ONE body, never a toast)
 import { refusalText as pictureRefusalText } from './image-attach.js'; // B-51dd: a picture the route refused — the picture door's own words
@@ -807,8 +807,9 @@ export function inboxModel(app) {
       const r = answer === 'reject'
         ? await fetchJson(`/api/channels/api/proposals/${id}/reject`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
         : await fetchJson(`/api/channels/api/proposals/${id}/approve`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shown: rec.action.shown }) });
-      if (r && r.ok) { showToast(r.notOnDisk && answer !== 'reject' ? t('It ran, but its outcome is not on disk yet (the storage did not write it); it is written again. If VibeSpace restarts first, this card stays at «Running…» — the call ran once and never runs again.') : answer === 'reject' ? t('Rejected — the agent is told on its next turn') : t('Approved — the card in the conversation shows how it went'), r.notOnDisk ? { type: 'warn' } : undefined); return true; }   // B-574d (r5041 (b)): an outcome not on disk is said
+      if (r && r.ok) { showToast(r.notOnDisk && answer !== 'reject' ? t('It ran, but its outcome is not on disk yet (the storage did not write it); it is written again. If VibeSpace restarts first, this card stays at «Running…» — the call ran once and never runs again.') : answer === 'reject' ? t('Rejected — the agent is told on its next turn') : t('Approved — the card in the conversation shows how it went'), r.notOnDisk ? { type: 'warn' } : undefined); sayLogOwed(r); return true; }   // B-574d (r5041 (b)): an outcome not on disk is said; r11877 M1: the log line left, its own sentence
       showToast(r && r.code === 'not-pending' ? t('That request was already decided') : r && r.code === 'proposal_changed' ? t('That card changed after it was shown — nothing ran; read it again') : heldRefusalText(r && r.code) || (r && r.error) || t('server unreachable'), { type: 'error' });
+      sayLogOwed(r);   // r11877 M1: a refused press's owed word too (nothing ran, the record or its refused line left)
       return false;
     }
     if (rec && rec.action && rec.action.type === 'save-login') {

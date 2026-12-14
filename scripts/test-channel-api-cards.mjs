@@ -39,10 +39,12 @@ function pureRows(C, tag = '') {
   const fy = C.forYouOf(base());
   R.forYou = fy.origin === 'channels' && fy.action.type === 'channel-api-proposal' && fy.action.id === 'api-aaaaaaaaaaaa' && fy.action.shown === 'd'.repeat(64) && /expires 24 h/.test(fy.detail);
   R.receipts = /RAN — HTTP 200, 1\.2 KB/.test(C.receiptText(base({ status: 'ran', result: { status: 200, bytes: 1229 } }))) && /REJECTED by the user — "not now"/.test(C.receiptText(base({ status: 'rejected', decidedBy: 'user', reason: 'not now' }))) && /EXPIRED — unanswered for 24 h/.test(C.receiptText(base({ status: 'rejected', decidedBy: 'expired' }))) && /WITHDRAWN — the account was removed/.test(C.receiptText(base({ status: 'rejected', decidedBy: 'withdrawn', reason: 'the account was removed' }))) && C.receiptText(base()) === null;
+  // r11877 S4: the receipt MESSAGE carries the owed word when its line is not on disk yet (`owed`); a card with nothing to tell stays null
+  R.owedWords = /RAN — HTTP 200, 1\.2 KB\..* Its line in the API log is not on disk yet \(the storage did not write it in time\); it is kept and the store writer writes it\.$/.test(C.receiptText(base({ status: 'ran', result: { status: 200, bytes: 1229 } }), { owed: true }) || '') && !/not on disk/.test(C.receiptText(base({ status: 'ran', result: { status: 200, bytes: 1229 } })) || 'not on disk') && C.receiptText(base(), { owed: true }) === null;
   R.sameWords = (() => { const p = base({ status: 'ran', result: { status: 200, bytes: 1229 } }); const f = C.resolvedFactOf(p).apiOutcome, o = C.cardModel(p).outcome; return f.key === o.key && JSON.stringify(f.params) === JSON.stringify(o.params); })();
   return R;
 }
-const WORDS = { pending: 'a pending card: Approve-able, says when it expires', frozen: 'the card shows the FROZEN request (method, host, path, query, headers, body size + sha256, tier)', body400: 'the 技术细节 fold shows the body pretty-printed up to 2 KB and says there is more', alwaysNames: '"always allow" names the shape it will allow (D2)', sensitiveNoAlways: 'a sensitive card has NO always-allow button, says why', ran: 'Ran · 200 · 1.2 KB', rejected: 'Rejected by you', expiredFate: 'the sweep\'s fates are named (expired / withdrawn)', decidedNotActionable: 'a decided card answers nothing', sig: 'the keyed sig changes iff a drawn word changes', sweep: 'sweep: 24 h unanswered ⇒ expired; account gone ⇒ withdrawn by name; decided untouched', forYou: 'ONE For-you item (origin channels): Approve names the proposal + its digest', receipts: 'the next-turn receipt says ran / rejected (by whom) / expired / withdrawn', sameWords: 'the resolved For-you row and the card say the SAME outcome' };
+const WORDS = { owedWords: 'r11877 S4: the receipt message says the owed word when the card\'s line in the API log is not on disk yet — and nothing of it otherwise; a pending card has no receipt', pending: 'a pending card: Approve-able, says when it expires', frozen: 'the card shows the FROZEN request (method, host, path, query, headers, body size + sha256, tier)', body400: 'the 技术细节 fold shows the body pretty-printed up to 2 KB and says there is more', alwaysNames: '"always allow" names the shape it will allow (D2)', sensitiveNoAlways: 'a sensitive card has NO always-allow button, says why', ran: 'Ran · 200 · 1.2 KB', rejected: 'Rejected by you', expiredFate: 'the sweep\'s fates are named (expired / withdrawn)', decidedNotActionable: 'a decided card answers nothing', sig: 'the keyed sig changes iff a drawn word changes', sweep: 'sweep: 24 h unanswered ⇒ expired; account gone ⇒ withdrawn by name; decided untouched', forYou: 'ONE For-you item (origin channels): Approve names the proposal + its digest', receipts: 'the next-turn receipt says ran / rejected (by whom) / expired / withdrawn', sameWords: 'the resolved For-you row and the card say the SAME outcome' };
 
 console.log('① PURE card model (src/channel-api-card.js)');
 const C = require(path.join(ROOT, 'src/channel-api-card.js'));
@@ -54,6 +56,7 @@ function harness(cardsPath = path.join(ROOT, 'src/server/channel-api-cards.js'),
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-apicards-'));
   fs.mkdirSync(path.join(dir, 'channels'), { recursive: true });
   let clock = T0;
+  const owedIds = new Set();
   const props = {}, creds = [{ id: 'lark-1', kind: 'lark', label: 'Lark · ops', grants: [{ principal: { kind: 'agent', id: 'agent-1' }, tier: 'write-ask' }] }];
   const granted = new Set(['agent-1|lark-1']);
   // r5729 (law 9: a fixture plants a state only through a road the product has): the cards take a proposal's frozen facts from the
@@ -64,6 +67,7 @@ function harness(cardsPath = path.join(ROOT, 'src/server/channel-api-cards.js'),
     ownerView: () => ({ ok: true, creds: creds.slice(), proposals: Object.values(props).sort((a, b) => b.at - a.at).map((p) => ({ ...p })) }),
     creds: (ctx) => ({ ok: true, creds: creds.filter((c) => granted.has(`${ctx.id}|${c.id}`)) }),
     reject: (id, { by = 'user', reason = null } = {}) => { const p = props[id]; if (!p || p.status !== 'pending') return { ok: false }; p.status = 'rejected'; p.decidedBy = by; p.reason = reason; p.decidedAt = clock; return { ok: true }; },
+    lineOwedOf: (id) => owedIds.has(id),   // r11877 S4: the orchestrator's word — a card's line in the API log not on disk yet
     ran: (id) => { const p = props[id]; p.status = 'ran'; p.decidedBy = 'user'; p.decidedAt = clock; p.result = { status: 200, bytes: 1229 }; },
   };
   const todos = [], answered = [];
@@ -79,7 +83,7 @@ function harness(cardsPath = path.join(ROOT, 'src/server/channel-api-cards.js'),
   const cards = create({ dataDir: dir, api, userTodos: opts.userTodos || userTodos, deliver, names, now: () => clock, timer: false, log: { warn() {}, log() {} }, writer: opts.writer || landingWriter(), ...(opts.collectWindowMs ? { collectWindowMs: opts.collectWindowMs } : {}) });
   const add = (o) => { const p = base({ bodySha: undefined, headers: undefined, tier: undefined, shape: undefined, ...o }); props[p.id] = p; return p; };
   const drop = (id) => { delete props[id]; };   // the record lost from the view (a torn record set aside)
-  return { dir, api, cards, add, drop, todos, answered, delivered, stash, creds, granted, setClock: (t) => { clock = t; }, refuse: (v) => { refuse = v; }, taken: (v) => { taken = v; }, lift: ({ wrote = true } = {}) => { landed = wrote; for (const fn of lifts) fn(); }, land: () => { landed = true; for (const fn of lands) fn(); } };
+  return { owe: (id) => owedIds.add(id), dir, api, cards, add, drop, todos, answered, delivered, stash, creds, granted, setClock: (t) => { clock = t; }, refuse: (v) => { refuse = v; }, taken: (v) => { taken = v; }, lift: ({ wrote = true } = {}) => { landed = wrote; for (const fn of lifts) fn(); }, land: () => { landed = true; for (const fn of lands) fn(); } };
 }
 async function orchRows(h) {
   const R = {};
@@ -114,10 +118,14 @@ async function orchRows(h) {
   R.markStaysOnFailedWrite = r7().notOnDisk === true;
   h.land();   // …the retry LANDS: the stash says the entry is in the file
   R.markLeavesAtLift = r7().how === 'stashed' && !r7().notOnDisk;
+  // r11877 S4: a card whose run's line is not on disk yet when its receipt goes — the MESSAGE says the owed word; api-1's (landed) does not
+  h.add({ id: 'api-8', at: T0 + 24 * H }); h.owe('api-8'); h.api.ran('api-8'); await h.cards.sync();   // decided before its first sync (this world's tier was withdrawn above: a pending card would end «withdrawn»)
+  const d8 = h.delivered.find((d) => /api-8/.test(d.text)), d1b = h.delivered.find((d) => /api-1\b/.test(d.text));
+  R.receiptOwed = !!d8 && /RAN — HTTP 200/.test(d8.text) && /Its line in the API log is not on disk yet/.test(d8.text) && !!d1b && !/not on disk yet/.test(d1b.text);
   R.persisted = (() => { const j = JSON.parse(fs.readFileSync(path.join(h.dir, 'channels/api-cards.json'), 'utf8')); return j.items['api-1'].todoId === 't-1' && j.items['api-1'].receipt.how === 'delivered'; })();
   return R;
 }
-const OWORDS = { markStaysOnFailedWrite: 'r3988 (A): a lift whose write FAILED clears nothing — the API receipt keeps «not on disk» (its entry in memory only)', takenMarked: 'r3919: an API receipt TAKEN while the list of waiting messages is unread carries «not on disk» on its record (how stashed)', markLeavesAtLift: 'r3919 / r3988 (A): when a write LANDS holding it (the stash\'s own word) — the mark leaves', objectNamed: 'a call\'s chat is NAMED from the channel store (+ the conversation it opens); an unknown one keeps its 8-char id chip', oneItem: 'a pending proposal files ONE For-you item (key/origin channels), never twice', record: 'the record carries the frozen headers, the body sha256, the tier, the shape', decisionResolves: 'a decision answers the For-you item WITH the outcome (one record, three surfaces)', receipt: 'the agent is told on its next turn — no wake, spendReason channel-receipt', receiptOnce: 'the receipt is handed once', expired: '24 h unanswered ⇒ expired: nothing ran, item answered, the receipt stashed when the ladder refuses', withdrawnTier: 'the tier withdrawn ⇒ withdrawn by name, the agent told', withdrawnAccount: 'the account removed ⇒ withdrawn "the account was removed"', persisted: 'the item / receipt bookkeeping survives a restart (api-cards.json)' };
+const OWORDS = { receiptOwed: 'r11877 S4: the receipt MESSAGE (the road when the agent does not wait) says the owed word while the card\'s run line is not on disk — the orchestrator\'s lineOwedOf; a receipt whose line landed says nothing of it', markStaysOnFailedWrite: 'r3988 (A): a lift whose write FAILED clears nothing — the API receipt keeps «not on disk» (its entry in memory only)', takenMarked: 'r3919: an API receipt TAKEN while the list of waiting messages is unread carries «not on disk» on its record (how stashed)', markLeavesAtLift: 'r3919 / r3988 (A): when a write LANDS holding it (the stash\'s own word) — the mark leaves', objectNamed: 'a call\'s chat is NAMED from the channel store (+ the conversation it opens); an unknown one keeps its 8-char id chip', oneItem: 'a pending proposal files ONE For-you item (key/origin channels), never twice', record: 'the record carries the frozen headers, the body sha256, the tier, the shape', decisionResolves: 'a decision answers the For-you item WITH the outcome (one record, three surfaces)', receipt: 'the agent is told on its next turn — no wake, spendReason channel-receipt', receiptOnce: 'the receipt is handed once', expired: '24 h unanswered ⇒ expired: nothing ran, item answered, the receipt stashed when the ladder refuses', withdrawnTier: 'the tier withdrawn ⇒ withdrawn by name, the agent told', withdrawnAccount: 'the account removed ⇒ withdrawn "the account was removed"', persisted: 'the item / receipt bookkeeping survives a restart (api-cards.json)' };
 console.log('② ORCH over fakes (src/server/channel-api-cards.js)');
 const O = await orchRows(harness());
 for (const k of Object.keys(OWORDS)) ok(verdictOf(O[k]), OWORDS[k], O);
@@ -197,6 +205,7 @@ function mutant(rel, from, to) {
 }
 const pm = (from, to, row) => { const f = mutant('src/channel-api-card.js', from, to); ok(!!f && pureRows(require(f))[row] === false, `CONTROL: ${row} red without its rule`); };
 pm("now - (Number(p.at) || 0) >= TTL_MS", 'false', 'sweep');
+pm('return text && owed ? `${text} ${RECEIPT_LOG_OWED}` : text;', 'return text;', 'owedWords');   // r11877 S4: the release's receipt (no owed word)
 pm('p.offersAlways && !p.sensitive && p.shape', 'p.offersAlways && p.shape', 'sensitiveNoAlways');
 pm("String(prettyBody(p.body)).slice(0, BODY_SHOWN)", 'String(prettyBody(p.body))', 'body400');
 pm("shown: p.digest || null", 'shown: null', 'forYou');
@@ -204,6 +213,7 @@ const om = async (from, to, row) => { const f = mutant('src/server/channel-api-c
 await om("userTodos.resolveAnswered([st.todoId], 'channel-api', C.resolvedFactOf(p));", '', 'decisionResolves');
 await om("if ((st.todoId && !st.moved) || !todos('add')) continue;", "if (!todos('add')) continue;", 'oneItem');
 await om("{ await receiptFor(p, st); dirty = true; }", '{ dirty = true; }', 'receipt');
+await om('const text = C.receiptText(p, { owed });', 'const text = C.receiptText(p);', 'receiptOwed');   // r11877 S4: the release's receipt road (the word not asked)
 await om("try { const st0 = deliver.stashFor(p.conv,", 'try { const st0 = 0 && deliver.stashFor(p.conv,', 'expired');
 await om("fate: C.fateOf(p), ...(r && r.notOnDisk ? { notOnDisk: true } : {}) };", 'fate: C.fateOf(p) };', 'takenMarked');   // r3919: the record without its mark
 await om("for (const [id, st] of marked) { const p = byId.get(id); if (p && p.conv && deliver.stashOnDisk(p.conv, id)) { delete st.receipt.notOnDisk; n++; } }", '', 'markLeavesAtLift');   // r3919: a clearer that never clears
