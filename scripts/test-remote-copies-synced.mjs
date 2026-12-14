@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { builtParts } from './lib/built-command.mjs';   // B-3972 (ii-b): a far command read DECODED, through the one helper
 // B-1db4's last round (主开发 r6726 2, law 9): the transfer's hub half asks the file pool by lstat (`standing`) — never a synchronous
 // test on the hub's loop; this suite's requests carry a pool that answers that one question (any other op is refused loudly)
 const STANDING_POOL = { call: async (op, x) => { if (op !== 'standing') throw new Error(`the suite: an unexpected pool op ${op}`); return { stands: ((x && x.paths) || []).map((q) => { try { fs.lstatSync(q); return true; } catch { return false; } }) }; } };
@@ -143,8 +144,8 @@ try {
       return { res, log: s.log().map((l) => l.replace(/\.vs-partial-[0-9]+-[a-z0-9]+-[a-z0-9]*/g, '.vs-partial-T')), cmds: s.cmds(), now: fs.existsSync(dest) ? fs.readFileSync(dest, 'utf8') : null, parts: left(path.dirname(dest), /\.vs-partial/) };   // r6846: the partial's tag (pid-time-random) read as T
     };
     const f1 = await one(LIVE), f2 = await one(LIVE, { SYNC_FAIL_ON: '.vs-partial' }), f3 = await one(LIVE, { SYNC_FAIL_ON: '.vs-partial' }, OLD), f4 = await one(LIVE, { UNAME: 'Darwin', SYNC_BSD: '1' });
-    ok(f1.res.code === 200 && f1.now === BYTES && f1.log.join(' · ') === 'sync -d -- D/to/b.txt.vs-partial-T · mv -f D/to/b.txt.vs-partial-T D/to/b.txt', `the copy: its partial's data synced on THAT machine, then renamed (${f1.log.join(' · ')})`, f1);
-    ok(f1.cmds.startsWith(`${IS.SYNC_FILE}\n`), 'the remote command opens with the ONE helper, byte for byte', f1.cmds.slice(0, 120));
+    ok(f1.res.code === 200 && f1.now === BYTES && f1.log.join(' · ') === 'sync -d -- D/to/b.txt.vs-partial-T · mv -f -- D/to/b.txt.vs-partial-T D/to/b.txt', `the copy: its partial's data synced on THAT machine, then renamed (${f1.log.join(' · ')})`, f1);
+    ok((builtParts(f1.cmds.split('\n')[0]) || { script: '' }).script.includes(`${IS.SYNC_FILE}; `), 'the remote command holds the ONE helper, byte for byte (B-3972 (ii-b): the builder\'s form, the helper after its names)', f1.cmds.slice(0, 120));
     ok(f2.res.code === 400 && /remote write failed: .*Input\/output error/.test(String(f2.res.body && f2.res.body.error)) && f2.now === null && f2.parts.length === 0 && !f2.log.some((l) => /^mv /.test(l)), `its sync FAILED (EIO): a failed copy, said WITH the other machine's words (${JSON.stringify(f2.res.body)}); nothing renamed, no partial left`, f2);
     ok(f3.res.code === 400 && f3.now === OLD && f3.parts.length === 0, '…over a file that stands (the copy with overwrite): it is byte for byte as it was', f3);
     ok(f4.res.code === 200 && f4.now === BYTES && !f4.log.some((l) => /sync/.test(l)), `a machine whose uname is not Linux: no sync asked at all — never the machine's — and the copy lands (${f4.log.join(' · ')})`, f4);
@@ -156,9 +157,9 @@ try {
     const w1 = await longOne(LIVE), w0 = await longOne(load(LAST_LINE, 'last-line'));
     ok(/^remote write failed: .*Input\/output error$/.test(w1) && LAST_LINE !== FILES && !/Input\/output error/.test(w0),
       `ONE RULE on the file road too: a sync's line longer than 200 characters (a deep path) still ENDS the answer with its errno words («${w1.slice(-40)}»); RED (4b0ac057c's rule, the last line's first 200, in a copy): the words cut off («${w0.slice(-40)}»)`, { w1, w0 });
-    const REL = anchored(FILES, ' && sync_file ${shqp(part)}', '', 'the release\'s remote write');   // B-e0df: the paths quoted as RemoteFs quotes them (shqp)
+    const REL = anchored(FILES, ' && sync_file "$p" && { if [ -L "$t" ]', ' && { if [ -L "$t" ]', 'the release\'s remote write');   // B-3972 (ii-b): the writer's partial by its variable   // B-e0df: the paths quoted as RemoteFs quotes them (shqp)
     const f0 = await one(load(REL, 'release-file'));
-    ok(f0.res.code === 200 && f0.log.join(' · ') === 'mv -f D/to/b.txt.vs-partial-T D/to/b.txt', `RED (the release's remote write, in a copy): renamed with NO sync on that machine (${f0.log.join(' · ')})`, f0.log);
+    ok(f0.res.code === 200 && f0.log.join(' · ') === 'mv -f -- D/to/b.txt.vs-partial-T D/to/b.txt', `RED (the release's remote write, in a copy): renamed with NO sync on that machine (${f0.log.join(' · ')})`, f0.log);
   }
   console.log('③ a folder copied to another machine (staged): the tree\'s file system synced there, then its name');
   {
@@ -170,16 +171,16 @@ try {
       return { res, log, got: fs.existsSync(path.join(dest, 'sub', 'y.txt')), stages: left(path.dirname(dest), /\.vs-partial/) };
     };
     const t1 = await fold(LIVE), t2 = await fold(LIVE, { SYNC_FAIL_ON: '.vs-partial' });
-    ok(t1.res.code === 200 && t1.got && t1.stages.length === 0 && t1.log.join(' · ') === 'sync -f -- D/to/.vs-partial-N · mv D/to/.vs-partial-N/tree D/to/copied', `the staged tree: its file system synced on THAT machine, then moved to its name (${t1.log.join(' · ')})`, t1);
+    ok(t1.res.code === 200 && t1.got && t1.stages.length === 0 && t1.log.join(' · ') === 'sync -f -- D/to/.vs-partial-N · mv -- D/to/.vs-partial-N/tree D/to/copied', `the staged tree: its file system synced on THAT machine, then moved to its name (${t1.log.join(' · ')})`, t1);
     ok(t2.res.code === 400 && /(extract|source read) failed/.test(String(t2.res.body && t2.res.body.error)) && !t2.got && t2.stages.length === 0 && !t2.log.some((l) => /^mv /.test(l)), `its sync FAILED: a failed copy, said (${JSON.stringify(t2.res.body)}); no tree at the name, no stage left`, t2);
     const t3 = await fold(LIVE, { SYNC_FAIL_ON: '.vs-partial', TAR_NOISE: '1' }), e3 = String(t3.res.body && t3.res.body.error);
     const FIRST200 = FILES.split("'extract failed: ' + (tailWords(dstErr) || dc)").join("'extract failed: ' + (dstErr.trim().slice(0, 200) || dc)");   // B-e0df follow (r6340 (4)(a)): the merge's end read as dc   // 4b0ac057c's rule for this road (stale-pins: kept)
     const t30 = await fold(load(FIRST200, 'first-200'), { SYNC_FAIL_ON: '.vs-partial', TAR_NOISE: '1' }), e30 = String(t30.res.body && t30.res.body.error);
     ok(t3.res.code === 400 && /Input\/output error$/.test(e3) && e3.length <= 'extract failed: '.length + 200 && FIRST200 !== FILES && t30.res.code === 400 && !/Input\/output error/.test(e30),
       `ONE RULE for the other machine's words (主开发 r5816): its last 200 characters — after 250 characters of tar's warnings the sync's own line still ends the answer («${e3.slice(-60)}»); RED (the first 200, in a copy): the sync's words cut off («${e30.slice(-50)}»)`, { e3, e30 });
-    const REL = anchored(FILES, ' && sync_tree ${shqp(stage)}', '', 'the release\'s staged extract');   // B-e0df: shqp
+    const REL = anchored(FILES, ' && sync_tree "$g"', '', 'the release\'s staged extract');   // B-3972 (ii-b): the stage by its variable   // B-e0df: shqp
     const t0 = await fold(load(REL, 'release-stage'));
-    ok(t0.res.code === 200 && t0.log.join(' · ') === 'mv D/to/.vs-partial-N/tree D/to/copied', `RED (the release's staged extract, in a copy): moved with NO sync (${t0.log.join(' · ')})`, t0.log);
+    ok(t0.res.code === 200 && t0.log.join(' · ') === 'mv -- D/to/.vs-partial-N/tree D/to/copied', `RED (the release's staged extract, in a copy): moved with NO sync (${t0.log.join(' · ')})`, t0.log);
   }
   console.log('④ a folder copied with overwrite (B-e0df: ONE merge through a fresh stage): the stage synced before any name, the file system it landed in synced before the copy is said done');
   {
@@ -199,7 +200,7 @@ try {
     const o4 = await over(LIVE, {}, { mounted: true }), o5 = await over(LIVE, {}, { mounted: true, name: 'renamed', stand: false });
     ok(o4.res.code === 200 && o4.log.join(' · ') === 'sync -f -- D/into-here/tree/.vs-partial-S · mv -f -- ./x.txt D/into-here/tree/x.txt · sync -f -- D/into-here · sync -f -- D/into-here/tree' && o5.res.code === 200 && o5.log.join(' · ') === 'sync -f -- D/into-here/.vs-partial-S · mv -- D/into-here/.vs-partial-S/tree D/into-here/renamed · sync -f -- D/into-here',
       `a merge into a folder that STANDS and is a MOUNT POINT: its parent's file system AND its own synced (${o4.log.join(' · ')}); a RENAMED copy lands in the fresh folder tar made, the parent's sync its own (${o5.log.join(' · ')}); not a mount point: the parent's alone (${o1.log.join(' · ')})`, { o4, o5 });
-    const PARENT_ONLY = anchored(FILES, 'ownFs: ownFs(destPath), shown: destPath })', "ownFs: 'true', shown: destPath })", 'the merge\'s mount-point sync');   // 4b0ac057c's form: the parent alone
+    const PARENT_ONLY = anchored(FILES, "randomBytes(6).toString('hex'), parent: 'xP', dest: 'xT', base: 'xB', shq: asVar, shqp: asVar, ownFs, shown: 'xD' })", "randomBytes(6).toString('hex'), parent: 'xP', dest: 'xT', base: 'xB', shq: asVar, shqp: asVar, ownFs: 'true', shown: 'xD' })", 'the merge\'s mount-point sync');   // B-3972 (ii-b): the road between machines   // 4b0ac057c's form: the parent alone
     const o40 = await over(load(PARENT_ONLY, 'parent-only'), {}, { mounted: true });
     ok(PARENT_ONLY !== FILES && o40.res.code === 200 && o40.log.join(' · ') === 'sync -f -- D/into-here/tree/.vs-partial-S · mv -f -- ./x.txt D/into-here/tree/x.txt · sync -f -- D/into-here', `RED (4b0ac057c's merge, the parent alone, in a copy): the mount point's own file system never synced (${o40.log.join(' · ')})`, o40.log);
     const REL = anchored(anchored(anchored(FILES, '\'{ tar -xf - -C "$S" && sync_tree "$S"; } || exit 1\',', '\'{ tar -xf - -C "$S"; } || exit 1\',', 'the stage\'s sync'),
@@ -293,7 +294,7 @@ try {
       ok(H.code === 400 && /^the file \S+ is a link to nothing there: nothing was copied$/.test(H.error) && none(H) && rH.code === 200 && rH.dest === '',
         `${where}: a link to nothing — said as such («${H.error}»), nothing written; RED: success, an EMPTY file under the name`, { H, rH });
       // r6513 (c): a file whose whole folder is gone says «no longer there» — RED: the probe's folder test as unit X took it («may not be read»)
-      const OLD_DIR = anchored(FILES, 'elif [ -d "$(dirname -- "$f")" ] && [ ! -x "$(dirname -- "$f")" ]; then echo VS-SRC-DENIED; else echo VS-SRC-GONE; fi', 'elif [ -x "$(dirname -- "$f")" ]; then echo VS-SRC-GONE; else echo VS-SRC-DENIED; fi', 'the folder test as taken');   // stale-pins: kept — the RED restores unit X's test
+      const OLD_DIR = anchored(FILES, 'elif [ -d "$(dirname -- "$f")" ] && [ -x "$(dirname -- "$f")" ]; then echo VS-SRC-GONE; elif [ -d "$(dirname -- "$f")" ]; then echo VS-SRC-DENIED; else echo VS-SRC-GONE; fi', 'elif [ -x "$(dirname -- "$f")" ]; then echo VS-SRC-GONE; else echo VS-SRC-DENIED; fi', 'the folder test as taken');   // stale-pins: kept — the RED restores unit X's test
       const Gf = await go(LIVE, here, { folderGone: true }), rGf = await go(load(OLD_DIR, `ux-folder-gone-${here}`), here, { folderGone: true });
       ok(Gf.code === 400 && /^the file \S+ is no longer there: nothing was copied$/.test(Gf.error) && none(Gf) && rGf.code === 400 && /may not be read there/.test(rGf.error),
         `${where}: a file whose whole folder is gone — «${Gf.error}»; RED (the folder test as taken): «${rGf.error}»`, { Gf, rGf });
@@ -463,12 +464,12 @@ try {
     const mine = async (cht, env = {}) => {
       const f = fileScene(env); fs.writeFileSync(f.dest + '.vs-partial', MINE);
       const res = await transfer(cht, f.s, { src: f.src, dest: f.dest });
-      return { code: res.code, error: String((res.body && res.body.error) || ''), dest: at(f.dest), mine: at(f.dest + '.vs-partial'), parts: left(f.to, /\.vs-partial-/), quoted: / > '[^']*\/to\/b\.txt\.vs-partial-[0-9]+-[a-z0-9]+-[a-z0-9]*'/.test(f.s.cmds()) };
+      return { code: res.code, error: String((res.body && res.body.error) || ''), dest: at(f.dest), mine: at(f.dest + '.vs-partial'), parts: left(f.to, /\.vs-partial-/), quoted: ((bp) => !!bp && /cat > "\$p"/.test(bp.script) && bp.args.some((a) => /\/to\/b\.txt\.vs-partial-[0-9]+-[a-z0-9]+-[a-z0-9]*$/.test(a)))(builtParts(f.s.cmds().split('\n')[0])) };
     };
     const m1 = await mine(LIVE), m2 = await mine(LIVE, { CAT_FAIL: '1' }), r1 = await mine(BARE), r2 = await mine(BARE, { CAT_FAIL: '1' });
     ok(m1.code === 200 && m1.dest === BYTES && m1.mine === MINE && !m1.parts.length && m1.quoted && m2.code === 400 && /could not be read: cat: made up: Input\/output error$/.test(m2.error) && m2.dest === null && m2.mine === MINE && !m2.parts.length
       && r1.code === 200 && r1.mine === null && r2.code === 400 && r2.mine === null,
-      `a person's own b.txt.vs-partial there: byte for byte after a landing copy (its partial the call's own, quoted in the command) and after a failed one («${m2.error}»); RED (2.369.427's bare partial, in a copy): the landing copy TOOK it, the failed one REMOVED it`, { m1, m2, r1, r2 });
+      `a person's own b.txt.vs-partial there: byte for byte after a landing copy (its partial the call's own, handed to the other machine as one argument) and after a failed one («${m2.error}»); RED (2.369.427's bare partial, in a copy): the landing copy TOOK it, the failed one REMOVED it`, { m1, m2, r1, r2 });
     // (2) two copies of ONE name at once: B — the one that lands — in flight, its read held before its first byte and its write there
     // started; A, the same name, a link that drops after 3 bytes: that write fails there and removes its partial; then B's read goes on
     const two = async (cht) => {

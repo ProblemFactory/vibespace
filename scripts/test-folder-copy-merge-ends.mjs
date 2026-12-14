@@ -46,7 +46,7 @@ try {
     // r6805 (the hosted proof's red): round 2's line is red only when made/a lists its record BEFORE the folder b (a closed first, a/b out of
     // reach) — a listing order the disk chooses; the hosted runner's listed b first. Both orders are PLACED now (FIND_ORDER, above)
     const live = await run(LIVE, 'deep', false, 'parent'), liveC = await run(LIVE, 'deep-child', false, 'child'), here = await run(LIVE, 'deep-here', true);
-    const PRE = anchored(FILES, /    `if \[ -d "\$K\/made" \]; then d=\$\(find [^\n]*\n/, "    `[ ! -d \"$K/made\" ] || find \"$K/made\" -type f -name '.vs-mode-*' -exec sh -c '${MODES}' sh \"$T\" \"$K\" {} +`,\n", 'the modes in find\'s own order (round 2)');   // stale-pins: kept (the RED: round 2's line)
+    const PRE = anchored(FILES, /    `if \[ -d "\$K\/made" \]; then d=\$\(find [^\n]*\n/, "    `if [ -d \"$K/made\" ]; then find \"$K/made\" -type f -name '.vs-mode-*' -exec sh -c '${MODES}' sh \"$T\" \"$K\" {} +; fi`,\n", 'the modes in find\'s own order (round 2; B-3972 (ii-b): its «!» an if, the builder\'s alphabet)');   // stale-pins: kept (the RED: round 2's line)
     const red = await run(load(PRE, 'pre-order'), 'pre', false, 'parent'), redC = await run(load(PRE, 'pre-order'), 'pre-child', false, 'child');
     ok(live.res.code === 200 && (live.ma & 0o100) === 0 && (live.mb & 0o100) === 0 && liveC.res.code === 200 && (liveC.ma & 0o100) === 0 && (liveC.mb & 0o100) === 0 && here.res.code === 200 && (here.mb & 0o100) === 0
       && red.res.code === 200 && (red.mb & 0o100) !== 0 && redC.res.code === 200 && (redC.mb & 0o100) === 0,
@@ -309,7 +309,7 @@ try {
       return { code: res.code, error: (res.body && res.body.error) || '', inThere: fs.readdirSync(there).length };
     };
     const W_WAS = anchored(SFW, "new Error(`a ${dl.isSymbolicLink() ? 'link' : 'file'} stands there where the copy has a folder`)", "new Error('a file stands there where the copy has a folder')", 'this machine\'s link word (the worker\'s landing)');
-    const F_WAS = anchored(anchored(FILES, 'w=file; [ ! -L "$q" ] || w=link; ', '', 'the other machine\'s link word'), '"$r: a $w stands there where the copy has a folder"', '"$r: a file stands there where the copy has a folder"', 'the other machine\'s sentence');
+    const F_WAS = anchored(anchored(FILES, 'w=file; if [ -L "$q" ]; then w=link; fi; ', '', 'the other machine\'s link word'), '"$r: a $w stands there where the copy has a folder"', '"$r: a file stands there where the copy has a folder"', 'the other machine\'s sentence');
     const res = [];
     for (const local of [false, true]) { const r = redOf(local, W_WAS, F_WAS, `link-in-was-${local}`); res.push({ local, live: await run(LIVE, W_LIVE, `link-in-${local}`, local), red: await run(r.cht, r.W, `link-in-was-${local}`, local) }); }
     ok(res.every((x) => x.live.code === 400 && /sub: a link stands there where the copy has a folder/.test(x.live.error) && !x.live.inThere && /sub: a file stands there/.test(x.red.error)),

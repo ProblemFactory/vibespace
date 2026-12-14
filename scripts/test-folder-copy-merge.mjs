@@ -138,7 +138,7 @@ try {
       const { s, src, P } = sceneOf(), site = path.join(P, 'site'); tree(site, { 'keep.txt': 'k\n' }); fs.chmodSync(site, 0o555);
       const res = await transfer(LIVE, s, { src, dest: site, local });
       const NO_W = local ? anchored(FILES, "            try { await fs.promises.access(dp, fs.constants.W_OK | fs.constants.X_OK); } catch { throw new Error(`the folder ${destPath} may not be written here: nothing was copied`); }   // r6076 (1)(e)\n", '', 'this machine\'s write check')
-        : anchored(FILES, 'if [ ! -w "$T" ] || [ ! -x "$T" ]; then said "the folder $D may not be written here: nothing was copied"; exit 5; fi; ', '', 'the remote write check');
+        : anchored(FILES, 'if [ -w "$T" ] && [ -x "$T" ]; then :; else said "the folder $D may not be written here: nothing was copied"; exit 5; fi; ', '', 'the remote write check');
       const r = sceneOf(), site0 = path.join(r.P, 'site'); tree(site0, { 'keep.txt': 'k\n' }); fs.chmodSync(site0, 0o555);
       const red = await transfer(load(NO_W, `no-w-${local}`), r.s, { src: r.src, dest: site0, local });
       ok(res.code === 400 && /the folder .*site may not be written here: nothing was copied/.test(String(res.body && res.body.error)) && !fs.existsSync(path.join(site, 'x.txt')) && !stages(site).length && !stages(P).length
@@ -150,7 +150,7 @@ try {
       const s = scene(), from = path.join(s.d, 'from'), realDir = path.join(from, 'real'), src = path.join(from, 'tree'), P = path.join(s.d, 'into'), site = path.join(P, 'site');
       tree(realDir, { 'x.txt': 'new x\n' }); fs.symlinkSync(realDir, src); tree(site, { 'keep.txt': 'k\n' });
       const res = await transfer(LIVE, s, { src, dest: site, local });
-      const NO_M1 = local ? FILES : anchored(FILES, "    'if [ -L \"$S/$B\" ] || [ ! -d \"$S/$B\" ]; then said \"the copy of $B is a link or a file: it is not merged into the folder $D\"; exit 3; fi',\n", '', 'the remote linked root');
+      const NO_M1 = local ? FILES : anchored(FILES, "    'c=; [ -L \"$S/$B\" ] && c=1; [ -d \"$S/$B\" ] || c=1; if [ -n \"$c\" ]; then said \"the copy of $B is a link or a file: it is not merged into the folder $D\"; exit 3; fi',\n", '', 'the remote linked root');
       const r = scene(), rFrom = path.join(r.d, 'from'), rReal = path.join(rFrom, 'real'), rSrc = path.join(rFrom, 'tree'), rSite = path.join(r.d, 'into', 'site');
       tree(rReal, { 'x.txt': 'new x\n' }); fs.symlinkSync(rReal, rSrc); tree(rSite, { 'keep.txt': 'k\n' });
       if (!local) await transfer(load(NO_M1, 'no-m1-false'), r, { src: rSrc, dest: rSite, local });   // this machine: a witness — the worker reads the copy's root by lstat (a link is never walked), no one guard to cut
@@ -164,7 +164,7 @@ try {
       const plant = (src) => { tree(src, { 'ro/z.txt': 'z\n', 'priv/w.txt': 'w\n' }); fs.chmodSync(path.join(src, 'ro'), 0o555); fs.chmodSync(path.join(src, 'priv'), 0o710); };
       const { s, src, P } = sceneOf(), site = path.join(P, 'site'); plant(src); tree(site, { 'keep.txt': 'k\n' });
       const res = await transfer(LIVE, s, { src, dest: site, local });
-      const NO_M2 = redOf(local, local && anchored(SFW, '  if (o.open) for (const st = [src]; st.length;)', '  if (false) for (const st = [src]; st.length;)', 'this machine\'s stage folders opened (the worker\'s)'), !local && anchored(FILES, /    `find \. -type d ! -perm -700 -exec sh -c '\$\{UNLOCK\}'[^\n]*\n/, '', 'the remote stage folders opened'), `no-m2-${local}`);
+      const NO_M2 = redOf(local, local && anchored(SFW, '  if (o.open) for (const st = [src]; st.length;)', '  if (false) for (const st = [src]; st.length;)', 'this machine\'s stage folders opened (the worker\'s)'), !local && anchored(FILES, /    `find \. -type d -perm -700 -o -type d -exec sh -c '\$\{UNLOCK\}'[^\n]*\n/, '', 'the remote stage folders opened'), `no-m2-${local}`);
       const NO_M3 = redOf(local, local && anchored(SFW, '  try { walk(src, dest); } finally { for (const [q, m] of made.reverse()) { try { fs.chmodSync(q, m); } catch { } } }', '  walk(src, dest);', 'this machine\'s made folders\' modes (the worker\'s)'), !local && anchored(FILES, /    `if \[ -d "\$K\/made" \]; then d=\$\(find [^\n]*\n/, '', 'the remote made folders\' modes'), `no-m3-${local}`);
       const r2 = sceneOf(), site2 = path.join(r2.P, 'site'); plant(r2.src); tree(site2, { 'keep.txt': 'k\n' });
       const red2 = await transfer(NO_M2.cht, r2.s, { src: r2.src, dest: site2, local, W: NO_M2.W });
@@ -179,7 +179,7 @@ try {
       const s = scene(), src = path.join(s.d, 'from', 'f.txt'), P = path.join(s.d, 'into'), site = path.join(P, 'site'); tree(path.dirname(src), { 'f.txt': 'a file\n' }); tree(site, { 'keep.txt': 'k\n' });
       const res = await transfer(LIVE, s, { src, dest: site, local });
       const NO_M8 = local ? anchored(FILES, /      \{ let dst = null; try \{ dst = await fs\.promises\.lstat\(dPath\); \} [^\n]*\n/, '', 'this machine\'s folder at a file\'s name')
-        : anchored(FILES, /if \[ -d \$\{shqp\(destPath\)\} \] && \[ ! -L \$\{shqp\(destPath\)\} \]; then printf [^\n]*?exit 3; fi\\n/, '', 'the remote folder at a file\'s name');
+        : anchored(FILES, "if [ -d \"$t\" ]; then if [ -L \"$t\" ]; then :; else printf '%s\\\\n' \"$w\" >&2; exit 3; fi; fi; mkdir -p", 'mkdir -p', 'the remote folder at a file\'s name');
       const r = scene(), rSrc = path.join(r.d, 'from', 'f.txt'), rSite = path.join(r.d, 'into', 'site'); tree(path.dirname(rSrc), { 'f.txt': 'a file\n' }); tree(rSite, { 'keep.txt': 'k\n' });
       const red = await transfer(load(NO_M8, `no-m8-${local}`), r, { src: rSrc, dest: rSite, local });
       ok(res.code === 400 && /a folder stands at .*site: a file is not copied over it/.test(String(res.body && res.body.error)) && JSON.stringify(fs.readdirSync(site)) === '["keep.txt"]' && JSON.stringify(fs.readdirSync(P)) === '["site"]'
@@ -204,7 +204,7 @@ try {
       const sz = (p) => (fs.existsSync(p) ? fs.statSync(p).size : -1);
       const { s, src, P } = sceneOf({ TAR_C_MODE: 'u-r' }), site = path.join(P, 'site'); tree(site, { 'keep.txt': 'k\n' });
       const res = await transfer(LIVE, s, { src, dest: site, local, penv: local ? { TAR_C_MODE: 'u-r' } : {} });
-      const OLD = local ? null : anchored(anchored(FILES, /    `find \. -type d ! -perm -700 -exec sh -c '\$\{UNLOCK\}'[^\n]*\n/, '', 'the remote stage folders opened'), /    'if \[ -s "\$K\/err" \]; then [^\n]*\n/, '', 'the copy read whole');
+      const OLD = local ? null : anchored(anchored(FILES, /    `find \. -type d -perm -700 -o -type d -exec sh -c '\$\{UNLOCK\}'[^\n]*\n/, '', 'the remote stage folders opened'), /    'if \[ -s "\$K\/err" \]; then [^\n]*\n/, '', 'the copy read whole');
       const r = sceneOf({ TAR_C_MODE: 'u-r' }), site0 = path.join(r.P, 'site'); tree(site0, { 'keep.txt': 'k\n' });
       const red = await transfer(local ? LIVE : load(OLD, `unreadable-${local}`), r.s, { src: r.src, dest: site0, move: true, local, penv: local ? { TAR_C_MODE: 'u-r' } : {}, W: local ? worker(anchored(SFW, '  if (o.open) for (const st = [src]; st.length;)', '  if (false) for (const st = [src]; st.length;)', 'this machine\'s stage folders opened (the worker\'s)'), 'w-unreadable') : W_LIVE });
       ok(res.code === 200 && sz(path.join(site, 'x.txt')) === 6 && sz(path.join(site, 'sub/y.txt')) === 6 && (modeOf(path.join(site, 'sub')) & 0o400) === 0 && !stages(site).length
@@ -252,7 +252,7 @@ try {
         "  const exists = async (host, p) => host ? await inst._run(host, `[ -e ${shq(p)} ]`).then(() => true, () => false) : fs.existsSync(safePath(p));", 'the release\'s probe');   // stale-pins: kept (the RED: the release's line)
       return { r: await transfer(load(OLDP, 'old-probe-home'), q, { src: path.join(q.d, 'from', 'tree'), dest: '~/into/site', overwrite: false }), nested: fs.existsSync(path.join(qs, 'tree')) }; })();
     const res = await transfer(LIVE, s, { src, dest: '~/into/site' });
-    const SHQ = anchored(FILES, '  const shq = shqName, shqp = shqPath;\n', '  const shq = shqName, shqp = shqName;\n', 'the paths quoted as RemoteFs quotes them (the one pair)');
+    const SHQ = anchored(FILES, "${dec('xB', 1)}; ${dec('xP', 2)}; ${atHome('xP')}; ${dec('xT', 3)}; ${atHome('xT')};", "${dec('xB', 1)}; ${dec('xP', 2)}; ${dec('xT', 3)};", 'the paths read as written, no home resolved (B-3972 (ii-b): the builder\'s form resolves it inside the script)');
     const r = scene(), rSrc = path.join(r.d, 'from', 'tree'), rSite = path.join(r.d, 'into', 'site'); tree(rSrc, { 'x.txt': 'new x\n' }); tree(rSite, { 'x.txt': 'old x\n', 'keep.txt': 'k\n' });
     const red = await transfer(load(SHQ, 'shq-paths'), r, { src: rSrc, dest: '~/into/site' });
     ok(asked.code === 409 && asked.body && asked.body.error === 'exists' && askedOld.r.code === 200 && askedOld.nested
@@ -304,7 +304,7 @@ try {
   else {
     const a = sceneOf({ SSH_LOGIN: ZSH }), site = path.join(a.P, 'site'); tree(site, { 'x.txt': 'old x\n', 'keep.txt': 'k\n' });
     const res = await transfer(LIVE, a.s, { src: a.src, dest: site });
-    const BARE = anchored(FILES, '`sh -c ${shq(`${SYNC_TREE}', '`${String(`${SYNC_TREE}', 'the merge under sh');
+    const BARE = anchored(FILES, "'--', RC.remoteCommand(`${dec('xB', 1)};", "'--', ((sc, a) => `set -- ${a.map(shq).join(' ')}; ${sc}`)(`${dec('xB', 1)};", 'the merge under sh (B-3972 (ii-b): the builder\'s form; the red hands the login shell the script bare)');
     const b = sceneOf({ SSH_LOGIN: ZSH }), site0 = path.join(b.P, 'site'); tree(site0, { 'x.txt': 'old x\n', 'keep.txt': 'k\n' });
     const red = await transfer(load(BARE, 'bare-login'), b.s, { src: b.src, dest: site0 });
     ok(res.code === 200 && read(path.join(site, 'x.txt')) === 'new x\n' && read(path.join(site, 'keep.txt')) === 'k\n' && !stages(site).length && red.code === 400 && read(path.join(site0, 'x.txt')) === 'old x\n',

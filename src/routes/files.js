@@ -66,7 +66,8 @@ function remoteStream(res, fn) {
 // resolved absolute path. app.locals.safeFs is wired in server.js; if the pool
 // couldn't start, sfs() REFUSES by name (B-3b03: a path op never runs on the main thread). Timeouts surface as
 // err.status===503 → the routes map that to a "storage not responding" reply.
-const { parseArchiveListing, archiveSaid, fsErrorBody, shq: shqName, shqp: shqPath } = require('../remote-fs');   // B-e0df (r6340 (6)): the one quoting pair // verify-r2: a Files refusal travels as a code the client words
+const { parseArchiveListing, archiveSaid, fsErrorBody, shq: shqName, shqp: shqPath, dec, atHome, rel } = require('../remote-fs');   // B-3972 (ii-b): dec / atHome / rel, the builder's words (src/remote-fs.js)
+const RC = require('../remote-command.js');   // B-3972 (ii-b) (主开发 r11682): EVERY COMMAND THIS FILE SENDS DOWN THE ssh ROAD is the one builder's   // B-e0df (r6340 (6)): the one quoting pair // verify-r2: a Files refusal travels as a code the client words
 const { contentDisposition, fileNameOf } = require('../file-disposition');
 // B-23e5, 主开发's r275 / r316 / r1368: A PERSON'S OWN PRESS IS TRIED — the page marks a person's press with this header (the Files
 // window's Refresh, a folder / a bookmark opened, the path field's Enter, Up, the context menu's Open, the code editor's open / pressed
@@ -1029,7 +1030,9 @@ function sweepPasteTemps(rfsInst, host) {
   const now = Date.now();
   if (now - (_pasteSweepAt.get(host) || 0) < 60 * 60 * 1000) return;
   _pasteSweepAt.set(host, now);
-  rfsInst._run(host, `find ~/.vibespace/paste -type f -mmin +1440 -delete 2>/dev/null || true`, { unbuilt: true }).catch(() => {});
+  // B-3972 (ii-b): the script's own sh may be BusyBox, whose find runs before PATH's (machine 1, measured: the release's «-mmin +1440 -delete»
+  // swept nothing there) — POSIX's own predicates: older than a day, each removed by rm (what a GNU or BSD find did, the same files)
+  rfsInst._run(host, RC.remoteCommand('find ~/.vibespace/paste -type f -mtime +0 -exec rm -f -- {} + 2>/dev/null || true')).catch(() => {});
 }
 
 // THE CLIPBOARD'S POLL (the paste below): how long the clipboard is asked whether it holds the picture — today's bound
@@ -1630,8 +1633,11 @@ function localDuBytes(p) {
     : Promise.resolve().then(() => require('../server/child-starter').childStarter().run('sh', ['-c', DU_SH(p)], { timeoutMs: 30000, capture: true, maxBuffer: 64 * 1024, envAdd: { PATH: process.env.PATH || '' } }))
       .then((r) => parseInt(String((r && r.stdout) || ''), 10) || 0, () => 0)), () => 0);
 }
+// B-3972 (ii-b): the remote du, the builder's form — the path ONE encoded argument (no ~ resolved, as DU_SH quoted it whole), never an
+// option (r11685: «--»); DU_SH stays this machine's own line
+const DU_REMOTE = `${dec('p', 1)}; du -sb -- "$p" 2>/dev/null | cut -f1 | grep . || du -sk -- "$p" 2>/dev/null | awk '{print $1*1024}'`;
 function remoteDuBytes(inst, host, p) {
-  return inst._run(host, DU_SH(p), { unbuilt: true }).then((r) => parseInt(r.stdout ?? r, 10) || 0).catch(() => 0);
+  return inst._run(host, RC.remoteCommand(DU_REMOTE, [p])).then((r) => parseInt(r.stdout ?? r, 10) || 0).catch(() => 0);
 }
 // Poll dest size into op.done while a branch we can't instrument runs.
 function attachDuPoll(op, duFn) {
@@ -1694,10 +1700,10 @@ function folderMergeScript({ rnd, parent, dest, base, shq, shqp = shq, ownFs, sh
   const UNLOCK = `K=$1; p=$2; ${MO}; set -f; set -- $(ls -ld -- "$p" 2>/dev/null); set +f; md=$(mo "\${1-}"); r=\${p#./}; mkdir -p -- "$K/was/$r" && : > "$K/was/$r/.vs-mode-$md" && chmod u+rwx -- "$p"`;
   // the passes (run by find -exec … {} +, any name): pre-order folders — a standing folder is merged into, one that stands nowhere is made
   // (its stage mode recorded, put back after its files: M3); a file / a link standing where the copy has a folder stops the merge, said
-  const DIRS = `T=$1; K=$2; shift 2; [ ! -e "$K/stop" ] || exit 1; ${MO}; for p; do [ "$p" = . ] && continue; r=\${p#./}; q=$T/$r; if [ -d "$q" ] && [ ! -L "$q" ]; then continue; fi; if [ -e "$q" ] || [ -L "$q" ]; then w=file; [ ! -L "$q" ] || w=link; printf "%s\\n" "$r: a $w stands there where the copy has a folder" >&2; : > "$K/stop"; exit 1; fi; md=; for f in "$K/was/$r"/.vs-mode-*; do [ -e "$f" ] && md=\${f##*/.vs-mode-}; done; if [ -z "$md" ]; then set -f; set -- $(ls -ld -- "$p" 2>/dev/null); set +f; md=$(mo "\${1-}"); fi; mkdir -- "$q" || { printf "%s\\n" "$r: its folder could not be made" >&2; : > "$K/stop"; exit 1; }; mkdir -p -- "$K/made/$r" && : > "$K/made/$r/.vs-mode-$md"; done`;
+  const DIRS = `T=$1; K=$2; shift 2; if [ -e "$K/stop" ]; then exit 1; fi; ${MO}; for p; do [ "$p" = . ] && continue; r=\${p#./}; q=$T/$r; if [ -d "$q" ]; then if [ -L "$q" ]; then :; else continue; fi; fi; if [ -e "$q" ] || [ -L "$q" ]; then w=file; if [ -L "$q" ]; then w=link; fi; printf "%s\\n" "$r: a $w stands there where the copy has a folder" >&2; : > "$K/stop"; exit 1; fi; md=; for f in "$K/was/$r"/.vs-mode-*; do [ -e "$f" ] && md=\${f##*/.vs-mode-}; done; if [ -z "$md" ]; then set -f; set -- $(ls -ld -- "$p" 2>/dev/null); set +f; md=$(mo "\${1-}"); fi; mkdir -- "$q" || { printf "%s\\n" "$r: its folder could not be made" >&2; : > "$K/stop"; exit 1; }; mkdir -p -- "$K/made/$r" && : > "$K/made/$r/.vs-mode-$md"; done`;
   // r6340 (1): a link at a file's name is removed only when it names a FOLDER (the one case mv would move INTO); a link to a file or a
   // dangling one is replaced by the rename itself, so a mv that fails loses nothing
-  const FILES = `T=$1; K=$2; shift 2; [ ! -e "$K/stop" ] || exit 1; for p; do q=$T/\${p#./}; if [ -d "$q" ] && [ ! -L "$q" ]; then printf "%s\\n" "\${p#./}: a folder stands there where the copy has a file" >&2; : > "$K/stop"; exit 1; fi; if [ -L "$q" ] && [ -d "$q" ]; then rm -f -- "$q" || { : > "$K/stop"; exit 1; }; fi; mv -f -- "$p" "$q" || { printf "%s\\n" "\${p#./}: could not be moved into place" >&2; : > "$K/stop"; exit 1; }; printf . >> "$K/landed"; done`;
+  const FILES = `T=$1; K=$2; shift 2; if [ -e "$K/stop" ]; then exit 1; fi; for p; do q=$T/\${p#./}; if [ -d "$q" ]; then if [ -L "$q" ]; then :; else printf "%s\\n" "\${p#./}: a folder stands there where the copy has a file" >&2; : > "$K/stop"; exit 1; fi; fi; if [ -L "$q" ] && [ -d "$q" ]; then rm -f -- "$q" || { : > "$K/stop"; exit 1; }; fi; mv -f -- "$p" "$q" || { printf "%s\\n" "\${p#./}: could not be moved into place" >&2; : > "$K/stop"; exit 1; }; printf . >> "$K/landed"; done`;
   const MODES = `T=$1; K=$2; shift 2; for h; do r=\${h#"$K"/made/}; r=\${r%/.vs-mode-*}; chmod "\${h##*/.vs-mode-}" "$T/$r" 2>/dev/null || :; done`;
   return [
     `S=; K=; m=; P=${P}; T=${T}; B=${B}; D=${D}; R=${R}`,
@@ -1705,14 +1711,14 @@ function folderMergeScript({ rnd, parent, dest, base, shq, shqp = shq, ownFs, sh
     'say() { printf "%s\\n" "$*"; }; said() { printf "%s\\n" "$*" >&2; }',
     // r6340 (4)(c): a signal's trap in the middle says the count before it ends (exit 7: «stopped there before it ended»)
     // r6399 (c): what is known — the copy already at its name (nw), nothing landed before the merge's total (m), else the count
-    'nw=; m=; count() { if [ -n "$nw" ]; then say VS-MERGE-NEW; return; fi; if [ -z "$m" ]; then say VS-MERGE-EARLY; return; fi; n=0; [ -z "$K" ] || [ ! -f "$K/landed" ] || n=$(wc -c < "$K/landed" | tr -d \' \'); say "VS-MERGE ${n:-0} $m"; }',
+    'nw=; m=; count() { if [ -n "$nw" ]; then say VS-MERGE-NEW; return; fi; if [ -z "$m" ]; then say VS-MERGE-EARLY; return; fi; n=0; if [ -n "$K" ] && [ -f "$K/landed" ]; then n=$(wc -c < "$K/landed" | tr -d \' \'); fi; say "VS-MERGE ${n:-0} $m"; }',
     // (b) the stage removed on EVERY road — an exit, a signal, and a link that closed (PIPE: a Cancel or a dropped link after the
     // extract; the next word to the hub ends the script here, never by the kernel's default); its read-only folders opened first (M-3)
     'rmstage() { [ -z "$S" ] || { chmod -R u+rwx -- "$S" 2>/dev/null; rm -rf -- "$S" 2>/dev/null; }; }',   // quiet: the failing step speaks last; a stage that stays is said by the next merge
     `trap 'rmstage' EXIT; trap 'count; rmstage; exit 7' HUP INT TERM; trap 'rmstage; exit 1' PIPE`,   // PIPE: the link is gone, nothing to say to
     // the front checks: a file / a link at the destination (exit 3); a standing folder the person may not write (exit 5, (e)) — asked
     // before any byte, and again after the extract when the destination appeared meanwhile (never a link followed: M-4)
-    `tcheck() { if [ -L "$T" ]; then said "a link stands at $D: a folder is not copied over it"; exit 3; fi; if [ ! -d "$T" ]; then said "a file stands at $D: a folder is not copied over it"; exit 3; fi; if [ ! -w "$T" ] || [ ! -x "$T" ]; then said "the folder $D may not be written here: nothing was copied"; exit 5; fi; }`,
+    `tcheck() { if [ -L "$T" ]; then said "a link stands at $D: a folder is not copied over it"; exit 3; fi; if [ -d "$T" ]; then :; else said "a file stands at $D: a folder is not copied over it"; exit 3; fi; if [ -w "$T" ] && [ -x "$T" ]; then :; else said "the folder $D may not be written here: nothing was copied"; exit 5; fi; }`,
     'mkdir -p -- "$P" || exit 1',
     // THE STAGE INSIDE a standing folder (its renames on its own file system), BESIDE it only when nothing stands there (r6076 (1))
     'if [ -e "$T" ] || [ -L "$T" ]; then',
@@ -1723,29 +1729,29 @@ function folderMergeScript({ rnd, parent, dest, base, shq, shqp = shq, ownFs, sh
     // (a) EXCLUSIVE: mkdir fails on any name that stands there (a planted link included) — nothing touched
     'mkdir -- "$st" || exit 1; S=$st; K=$S/.vs-keep-$R; mkdir -- "$K" || exit 1',
     '{ tar -xf - -C "$S" && sync_tree "$S"; } || exit 1',
-    'if [ ! -e "$T" ] && [ ! -L "$T" ]; then mv -- "$S/$B" "$T" || exit 1; nw=1; sync_tree "$P" || exit 1; say VS-MERGE-NEW; exit 0; fi',
+    'if [ -e "$T" ] || [ -L "$T" ]; then :; else mv -- "$S/$B" "$T" || exit 1; nw=1; sync_tree "$P" || exit 1; say VS-MERGE-NEW; exit 0; fi',
     'tcheck',
     // M1: a LINKED (or non-folder) copy root is never walked on the destination: renamed in where nothing stands, else refused
-    'if [ -L "$S/$B" ] || [ ! -d "$S/$B" ]; then said "the copy of $B is a link or a file: it is not merged into the folder $D"; exit 3; fi',
+    'c=; [ -L "$S/$B" ] && c=1; [ -d "$S/$B" ] || c=1; if [ -n "$c" ]; then said "the copy of $B is a link or a file: it is not merged into the folder $D"; exit 3; fi',
     // the copy's ROOT opened in the stage when its owner may not enter it (an archive read by a more privileged user): its own mode is
     // never put on anything (the standing folder keeps its own)
     '{ [ -r "$S/$B" ] && [ -w "$S/$B" ] && [ -x "$S/$B" ]; } || chmod u+rwx -- "$S/$B" 2>/dev/null; cd -- "$S/$B" || exit 1',
-    `find . -type d ! -perm -700 -exec sh -c '${UNLOCK}' sh "$K" {} \\; 2>"$K/err"`,
+    `find . -type d -perm -700 -o -type d -exec sh -c '${UNLOCK}' sh "$K" {} \\; 2>"$K/err"`,   // a folder its owner may not enter, read or write: «-perm -700» true passes it by
     // (c) an OLDER stage inside the copy is never content: skipped by its name's form, said
     `find . -path './.vs-partial-*' -prune -exec sh -c 'for p; do printf "%s\\n" "VS-MERGE-SKIPPED \${p#./}"; done' sh {} + 2>>"$K/err"`,
-    `m=$(find . -path './.vs-partial-*' -prune -o ! -type d -exec sh -c 'for p; do printf .; done' sh {} + 2>>"$K/err" | wc -c | tr -d ' ')`,
+    `m=$(find . -path './.vs-partial-*' -prune -o -type d -o -exec sh -c 'for p; do printf .; done' sh {} + 2>>"$K/err" | wc -c | tr -d ' ')`,   // what is no folder: «-type d» true passes a folder by
     // M-7: the copy is read WHOLE before a byte moves — a folder find could not read would leave its files out of both counts
     'if [ -s "$K/err" ]; then say "VS-MERGE 0 $m"; said "the copy could not be read whole in its stage ($(tail -n 1 "$K/err")): nothing was merged"; exit 4; fi',
     `find . -path './.vs-partial-*' -prune -o -type d -exec sh -c '${DIRS}' sh "$T" "$K" {} +`,
-    `find . -path './.vs-partial-*' -prune -o ! -type d -exec sh -c '${FILES}' sh "$T" "$K" {} +`,
-    `n=0; [ ! -f "$K/landed" ] || n=$(wc -c < "$K/landed" | tr -d ' '); n=\${n:-0}; cd / || exit 1`,   // nothing landed: no file, no shell noise in the person's words
+    `find . -path './.vs-partial-*' -prune -o -type d -o -exec sh -c '${FILES}' sh "$T" "$K" {} +`,
+    `n=0; if [ -f "$K/landed" ]; then n=$(wc -c < "$K/landed" | tr -d ' '); fi; n=\${n:-0}; cd / || exit 1`,   // nothing landed: no file, no shell noise in the person's words
     // r6340 (2): the made folders' modes put back DEEPEST FIRST, level by level (a folder closed to its owner first would leave its
     // children's chmod unable to reach them), as this machine's road does
     `if [ -d "$K/made" ]; then d=$(find "$K/made" -type f -name '.vs-mode-*' -exec sh -c 'K=$1; shift; for h; do r=\${h#"$K"/made/}; o=$IFS; IFS=/; set -f; set -- $r; IFS=$o; set +f; printf "%s\\n" "$#"; done' sh "$K" {} + | sort -n | tail -n 1); d=\${d:-0}; while [ "$d" -ge 2 ]; do find "$K/made" -mindepth "$d" -maxdepth "$d" -type f -name '.vs-mode-*' -exec sh -c '${MODES}' sh "$T" "$K" {} +; d=$((d-1)); done; fi`,
     'if [ -e "$K/stop" ] || [ "$n" -ne "$m" ]; then say "VS-MERGE $n $m"; exit 4; fi',
     // every file landed: the file systems it landed in synced before the copy is said done — a sync that fails says so (exit 6)
     `sync_tree "$P" && ${ownFs} || { say "VS-MERGE $n $m"; exit 6; }; say "VS-MERGE $n $m"`,
-  ].join('\n');
+  ].reduce((a, l) => (a ? a + (/(?:then|do|else)$/.test(a) ? ' ' : '; ') + l.trim() : l.trim()), '');   // B-3972 (ii-b): ONE line (the builder's alphabet): a line after then / do / else joined by a blank
 }
 
 // r6340 law (A): THIS machine's landing of a folder copied from another machine is the WORKER's one merge (src/safe-fs-worker.js
@@ -2052,12 +2058,17 @@ async function sameHostMerge(R, { from, to, move, op }) {
     return sameHostStagedCopy(R, { from, to, op, rnd: stageRnd, replace: move ? `${path.posix.basename(to)} is a folder, not a file — nothing was replaced` : `a folder stands at ${to}: a file is not copied over it`, move });
   }
   const base = path.posix.basename(from.replace(/\/+$/, '')), parent = path.posix.dirname(to);
-  const ownFs = (q) => `{ [ "$(stat -L -c %d -- ${sqpm(q)} 2>/dev/null)" = "$(stat -L -c %d -- ${sqpm(parent)} 2>/dev/null)" ] || sync_tree ${sqpm(q)}; }`;
+  // B-3972 (ii-b) (主开发 r11682, THE THREE-LAYER ROAD): the login shell sees only the builder's form; ONE script — the reader (tar of the
+  // source in its parent) | the merge in a SUBSHELL (its traps and its exit there, the pipe's last: its status the script's) — every name an
+  // encoded argument decoded once at its head, the merge reading them through its own variables (folderMergeScript's P T B D)
+  const ownFs = '{ [ "$(stat -L -c %d -- "$T" 2>/dev/null)" = "$(stat -L -c %d -- "$P" 2>/dev/null)" ] || sync_tree "$T"; }';
   const rnd = require('crypto').randomBytes(6).toString('hex');
-  const script = `${SYNC_TREE}\n${folderMergeScript({ rnd, parent, dest: to, base, shq: sqm, shqp: sqpm, ownFs: ownFs(to), shown: to })}`;
-  const reader = `{ sh -c 'cd "$1" && exec tar -cf - "./$2"' sh ${sqpm(path.posix.dirname(from.replace(/\/+$/, '')))} ${sqm(base)} || echo "VS-SRC-FAILED $?" >&2; }`;
+  const asVar = (v) => `"$${v}"`;
+  const merge = folderMergeScript({ rnd, parent: 'xP', dest: 'xT', base: 'xB', shq: asVar, shqp: asVar, ownFs, shown: 'xD' });
+  const names = `${dec('xs', 1)}; ${atHome('xs')}; ${dec('xB', 2)}; ${dec('xP', 3)}; ${atHome('xP')}; ${dec('xT', 4)}; ${atHome('xT')}; ${dec('xD', 5)}`;
+  const script = `${names}; ${SYNC_TREE}; { ( cd "$xs" && exec tar -cf - "./$xB" ) || echo "VS-SRC-FAILED $?" >&2; } | ( ${merge} )`;
     { const p = pressedBefore(op, move ? 'moved' : 'copied'); if (p) return p; }
-    const child = R.fs._spawn(R.host, `sh -c ${sqm(`${reader} | sh -c ${sqm(script)}`)}`, { unbuilt: true });   // one sh whatever the login shell (M-2)
+  const child = R.fs._spawn(R.host, RC.remoteCommand(script, [path.posix.dirname(from.replace(/\/+$/, '')), base, parent, to, to]));   // one sh whatever the login shell (M-2)
   child.on('error', () => { });   // heard here; its close answers (RemoteFs._spawn says a start that failed)
   if (!child.stdout || !child.stderr) return { status: 400, body: { error: 'the merge could not be started on that machine' } };
   let out = '', err = '';   // its consumers in the same turn as its start (the reader law: nothing between them)
@@ -2070,7 +2081,7 @@ async function sameHostMerge(R, { from, to, move, op }) {
   const book = `${to.replace(/\/+$/, '')}/${PARTIAL_SUFFIX}-${rnd}/.vs-keep-${rnd}`;
   let ended = false;   // the road ended its child by its handle after a Cancel
   const endChild = () => { if (child.pid > 0 && Number.isInteger(child.pid) && child.exitCode === null && child.signalCode === null) { ended = true; try { child.kill('SIGTERM'); } catch { } } };
-  if (op) { op.holdsCancel = true; op.cancel = () => { R.fs._run(R.host, `[ -d ${sqpm(book)} ] && : > ${sqpm(book + '/stop')}`, { unbuilt: true }).catch(endChild); const t = setTimeout(endChild, CANCEL_END_MS); if (t.unref) t.unref(); child.once('close', () => clearTimeout(t)); }; }
+  if (op) { op.holdsCancel = true; op.cancel = () => { R.fs._run(R.host, RC.remoteCommand(`${dec('k', 1)}; ${atHome('k')}; [ -d "$k" ] && : > "$k/stop"`, [book])).catch(endChild); const t = setTimeout(endChild, CANCEL_END_MS); if (t.unref) t.unref(); child.once('close', () => clearTimeout(t)); }; }
   const code = await new Promise((resolve) => child.on('close', (c) => resolve(c)));
   const notes = [...out.matchAll(/^VS-MERGE-(LEFT|SKIPPED) (.+)$/gm)].map((m) => ({ code: m[1] === 'LEFT' ? 'stage_left' : 'stage_skipped', name: m[2], dest: to }));
   const srcFailed = /VS-SRC-FAILED (\d+)/.exec(err);
@@ -2104,9 +2115,9 @@ async function sameHostMerge(R, { from, to, move, op }) {
 async function moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDir, shq, shqp, verb = 'moved', noun = 'folder' }) {
   const salt = require('crypto').randomBytes(8).toString('hex'), R = require('crypto').randomBytes(6).toString('hex');
   const digest = (raw) => (raw ? require('crypto').createHash('sha256').update(salt + raw).digest('hex') : '');
-  const PROBE = `i=$(cat /etc/machine-id 2>/dev/null); [ -n "$i" ] || i=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null); h=; [ -z "$i" ] || h=$( { printf '%s' "$2$i" | sha256sum 2>/dev/null || printf '%s' "$2$i" | shasum -a 256 2>/dev/null; } | cut -c1-64); printf 'ID %s\\n' "$h"; d() { stat -L -c '%d:%i' -- "$1" 2>/dev/null || stat -L -f '%d:%i' -- "$1" 2>/dev/null; }; p=$1; while :; do [ ! -e "$p" ] || printf 'DI %s\\n' "$(d "$p")"; [ "$3" = chain ] || break; case $p in /|.) break ;; esac; p=$(dirname -- "$p"); done`;   // dirname: no comment opening in this string (a census's stripper reads one)
+  const PROBE = `i=$(cat /etc/machine-id 2>/dev/null); [ -n "$i" ] || i=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null); h=; [ -z "$i" ] || h=$( { printf '%s' "$2$i" | sha256sum 2>/dev/null || printf '%s' "$2$i" | shasum -a 256 2>/dev/null; } | cut -c1-64); printf 'ID %s\\n' "$h"; d() { stat -L -c '%d:%i' -- "$1" 2>/dev/null || stat -L -f '%d:%i' -- "$1" 2>/dev/null; }; p=$1; while :; do if [ -e "$p" ]; then printf 'DI %s\\n' "$(d "$p")"; fi; [ "$3" = chain ] || break; case $p in /|.) break ;; esac; p=$(dirname -- "$p"); done`;   // dirname: no comment opening in this string (a census's stripper reads one)
   const ask = async (host, p, chain) => {
-    if (host) { const out = String(await inst._run(host, `sh -c ${shq(PROBE)} sh ${shqp(p)} ${shq(salt)} ${chain ? 'chain' : 'one'}`, { unbuilt: true })); return { id: ((/^ID (\S*)$/m.exec(out) || [])[1]) || '', di: [...out.matchAll(/^DI (\d+:\d+)$/gm)].map((m) => m[1]) }; }
+    if (host) { const out = String(await inst._run(host, RC.remoteCommand(`${dec('q', 1)}; ${atHome('q')}; ${dec('w', 2)}; set -- "$q" "$w" ${chain ? 'chain' : 'one'}; ${PROBE}`, [p, salt]))); return { id: ((/^ID (\S*)$/m.exec(out) || [])[1]) || '', di: [...out.matchAll(/^DI (\d+:\d+)$/gm)].map((m) => m[1]) }; }
     let raw = ''; for (const f of ['/etc/machine-id', '/proc/sys/kernel/random/boot_id']) { try { raw = (await fs.promises.readFile(f, 'utf8')).trim(); if (raw) break; } catch { } }
     const di = []; let q = safePath(p);
     for (;;) { try { const st = await fs.promises.stat(q, { bigint: true }); di.push(`${st.dev}:${st.ino}`); } catch { } if (!chain || q === path.dirname(q)) break; q = path.dirname(q); }   // bigint: a 64-bit inode exact, as stat prints it
@@ -2121,13 +2132,13 @@ async function moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDi
   if (!destIsDir && fileOf(src).name !== fileOf(destPath).name) return null;
   const markIn = destIsDir ? destPath.replace(/\/+$/, '') : fileOf(destPath).dir, seenIn = destIsDir ? src.replace(/\/+$/, '') : fileOf(src).dir;
   const mark = `${markIn}/${PARTIAL_SUFFIX}-${R}`, seen = `${seenIn}/${PARTIAL_SUFFIX}-${R}`;
-  const make = () => (destHost ? inst._run(destHost, `mkdir -- ${shqp(mark)}`, { unbuilt: true }) : fs.promises.mkdir(safePath(mark)));
-  const drop = () => (destHost ? inst._run(destHost, `rmdir -- ${shqp(mark)}`, { unbuilt: true }) : fs.promises.rmdir(safePath(mark))).catch(() => { });
+  const make = () => (destHost ? inst._run(destHost, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; mkdir -- "$m"`, [mark])) : fs.promises.mkdir(safePath(mark)));
+  const drop = () => (destHost ? inst._run(destHost, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; rmdir -- "$m"`, [mark])) : fs.promises.rmdir(safePath(mark))).catch(() => { });
   // fresh read 3 (S8): only a destination that may not be written lets the move go on without the mark (the merge refuses it by name);
   // any other failure to make it (a link that dropped, a probe out of time) is this move's failure, said — never «not refused»
   try { await make(); } catch (me) { if ((me && /^(EACCES|EPERM|EROFS)$/.test(me.code || '')) || /Permission denied|Read-only file system/.test(String(me && me.message))) return null; throw me; }   // nothing made (a folder that may not be written: the merge refuses it by name)
   try {
-    const there = srcHost ? /^seen$/m.test(String(await inst._run(srcHost, `if [ -d ${shqp(seen)} ]; then echo seen; else echo not-seen; fi`, { unbuilt: true }))) : await fs.promises.lstat(safePath(seen)).then((st) => st.isDirectory(), () => false);
+    const there = srcHost ? /^seen$/m.test(String(await inst._run(srcHost, RC.remoteCommand(`${dec('s', 1)}; ${atHome('s')}; if [ -d "$s" ]; then echo seen; else echo not-seen; fi`, [seen])))) : await fs.promises.lstat(safePath(seen)).then((st) => st.isDirectory(), () => false);
     return there ? words : null;
   } finally { await drop(); }
 }
@@ -2207,11 +2218,13 @@ async function crossHostTransfer(req, res, { move }) {
           // counted (folderMergeScript); a FILE → refused by name, nothing landed. The release extracted straight into the parent and
           // renamed: over a standing folder of another name it NESTED inside it, and a sibling of the source's name was merged into and
           // carried off. The merge's sync after: the parent's file system, and a standing mount point's own (slice 1's ownFs).
-          const ownFs = (p) => `{ [ "$(stat -L -c %d -- ${shqp(p)} 2>/dev/null)" = "$(stat -L -c %d -- ${shqp(destParent)} 2>/dev/null)" ] || sync_tree ${shqp(p)}; }`;
+          const ownFs = '{ [ "$(stat -L -c %d -- "$T" 2>/dev/null)" = "$(stat -L -c %d -- "$P" 2>/dev/null)" ] || sync_tree "$T"; }';   // B-3972 (ii-b): the merge's own variables
           merging = true;
           // M-2: the merge runs under `sh -c` whatever that machine's login shell (a zsh login aborts a whole command on a glob that matches
           // nothing; standsAt's road): its stdin, the archive, rides through
-          destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--', `sh -c ${shq(`${SYNC_TREE}\n${folderMergeScript({ rnd: require('crypto').randomBytes(6).toString('hex'), parent: destParent, dest: destPath, base, shq, shqp, ownFs: ownFs(destPath), shown: destPath })}`)}`], { env: inst.hosts.sshEnv() });
+          // B-3972 (ii-b): the builder's form, its names encoded (the merge reads them through its own variables); stdin the archive
+          const asVar = (v) => `"$${v}"`, merge = folderMergeScript({ rnd: require('crypto').randomBytes(6).toString('hex'), parent: 'xP', dest: 'xT', base: 'xB', shq: asVar, shqp: asVar, ownFs, shown: 'xD' });
+          destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('xB', 1)}; ${dec('xP', 2)}; ${atHome('xP')}; ${dec('xT', 3)}; ${atHome('xT')}; ${dec('xD', 4)}; ${SYNC_TREE}; ${merge}`, [base, destParent, destPath, destPath])], { env: inst.hosts.sshEnv() });
         } else {
           // Staged extract (#22): untar into a marked temp sibling and mv into
           // place only when tar exits clean — a truncated stream (server death
@@ -2219,8 +2232,7 @@ async function crossHostTransfer(req, res, { move }) {
           // of leaving a half tree at the final name. The 409 pre-check above
           // guarantees destPath is free, so the mv never collides.
           const stage = destParent + '/' + PARTIAL_SUFFIX + '-' + Date.now().toString(36);
-          destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--',
-            `${SYNC_TREE}\nmkdir -p ${shqp(stage)} && { tar -xf - -C ${shqp(stage)} && sync_tree ${shqp(stage)} && mv ${shqp(stage + '/' + base)} ${shqp(destPath)} && rm -rf ${shqp(stage)}; } || { rm -rf ${shqp(stage)}; exit 1; }`], { env: inst.hosts.sshEnv() });   // B-bcb8 slice 1: the staged tree synced before its name
+          destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('g', 1)}; ${atHome('g')}; ${dec('b', 2)}; ${dec('t', 3)}; ${atHome('t')}; ${SYNC_TREE}; mkdir -p -- "$g" && { tar -xf - -C "$g" && sync_tree "$g" && mv -- "$g/$b" "$t" && rm -rf -- "$g"; } || { rm -rf -- "$g"; exit 1; }`, [stage, base, destPath])], { env: inst.hosts.sshEnv() });   // B-3972 (ii-b): the builder's form   // B-bcb8 slice 1: the staged tree synced before its name
         }
       } else {
         const dp = safePath(destPath), dParent = path.dirname(dp);
@@ -2253,7 +2265,7 @@ async function crossHostTransfer(req, res, { move }) {
       if (!destHost) destChild = spawn('tar', ['-xf', '-', '-C', stageLocal]);   // this machine's extract, into the stage made above
       destChild.on('error', (e) => console.warn(`[files] a copy's writer could not be started: ${(e && e.code) || e}`));   // ckpt61 cure 2: the hub survives a start that fails (the road's own failure words owed: the next unit)
       // S-12: the folder named as `./<name>` — a name that starts with a dash is never read by tar as an option (its members still land as <name>/…)
-      if (srcHost) srcChild = inst._spawn(srcHost, `cd ${shqp(srcParent)} && tar -cf - ${shq('./' + base)}`, { unbuilt: true });
+      if (srcHost) srcChild = inst._spawn(srcHost, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${dec('b', 2)}; cd "$d" && tar -cf - "./$b"`, [srcParent, base]));
       else { const sp = safePath(src); srcChild = spawn('tar', ['-cf', '-', './' + path.basename(sp)], { cwd: path.dirname(sp) }); }
       srcChild.on('error', (e) => { srcStartFailed = e; console.warn(`[files] a copy's reader could not be started: ${(e && e.code) || e}`); });   // ckpt61 cure 2's owed words, said (r6399): the copy's answer names a reader that never started
       srcEnd = new Promise((resolve) => srcChild.on('close', (code) => { srcClosed = true; resolve(code); }));
@@ -2337,7 +2349,7 @@ async function crossHostTransfer(req, res, { move }) {
       // 主开发 r6632 (4): EACH FORM OF THE SIZE IS ASKED ON ITS OWN and its answer read alone — only digits are a size (on GNU `-f` is the
       // FILE SYSTEM's form: a failed `-c` fell into it, its text mixed with wc's number, and the size was lost); a file that states its
       // size as 0 is asked for one byte — a file its system writes as it is read (/proc's kind) gives one: refused by name, never «truncated»
-      srcSaid = String(await inst._run(srcHost, `sh -c ${shq('f=$1; num() { case $1 in ""|*[!0-9]*) return 1 ;; esac; }; if [ -e "$f" ]; then if [ -r "$f" ]; then n=$(stat -L -c %s -- "$f" 2>/dev/null); num "$n" || n=$(stat -L -f %z -- "$f" 2>/dev/null); num "$n" || { n=$(wc -c < "$f") || exit 1; n=$(echo $n); }; if [ "$n" = 0 ] && [ -f "$f" ]; then case $(head -c 1 -- "$f" | wc -c) in *1*) n=VS-SRC-ZERO-BYTES ;; esac; fi; echo "$n"; else echo VS-SRC-DENIED; fi; elif [ -L "$f" ]; then echo VS-SRC-DANGLING; elif [ -d "$(dirname -- "$f")" ] && [ ! -x "$(dirname -- "$f")" ]; then echo VS-SRC-DENIED; else echo VS-SRC-GONE; fi')} sh ${shqp(src)}`, { unbuilt: true })).trim();
+      srcSaid = String(await inst._run(srcHost, RC.remoteCommand(`${dec('f', 1)}; ${atHome('f')}; num() { case $1 in "") return 1 ;; esac; [ -z "$(printf %s "$1" | tr -d '0123456789')" ]; }; if [ -e "$f" ]; then if [ -r "$f" ]; then n=$(stat -L -c %s -- "$f" 2>/dev/null); num "$n" || n=$(stat -L -f %z -- "$f" 2>/dev/null); num "$n" || { n=$(wc -c < "$f") || exit 1; n=$(echo $n); }; if [ "$n" = 0 ] && [ -f "$f" ]; then case $(head -c 1 -- "$f" | wc -c) in *1*) n=VS-SRC-ZERO-BYTES ;; esac; fi; echo "$n"; else echo VS-SRC-DENIED; fi; elif [ -L "$f" ]; then echo VS-SRC-DANGLING; elif [ -d "$(dirname -- "$f")" ] && [ -x "$(dirname -- "$f")" ]; then echo VS-SRC-GONE; elif [ -d "$(dirname -- "$f")" ]; then echo VS-SRC-DENIED; else echo VS-SRC-GONE; fi`, [src]))).trim();
       srcSize = parseInt(srcSaid, 10);
     } else { const st = await fs.promises.stat(safePath(src)); srcSize = st.size; if (srcSize === 0 && st.isFile() && await zeroHasBytes(safePath(src))) srcSaid = 'VS-SRC-ZERO-BYTES'; }   // r6340 (5) · r6632 (4)
     if (!Number.isFinite(srcSize)) srcSize = null;
@@ -2382,7 +2394,7 @@ async function crossHostTransfer(req, res, { move }) {
   // r6493 (3)): a reader that failed or never started fails the copy in its own words before anything takes the name
   let reader, readerFailed = Promise.resolve(null);
   if (srcHost) {
-    const rc = inst._spawn(srcHost, `cat ${shqp(src)}`, { unbuilt: true });
+    const rc = inst._spawn(srcHost, RC.remoteCommand(`${dec('f', 1)}; ${atHome('f')}; ${rel('f')}; cat "$f"`, [src]));   // r11685: never an option — a path that is not absolute rides behind «./» (the house rule of remote-fs.js)
     readerChild = rc;
     let rSaid = '', rErr = null;
     rc.on('error', (e) => { rErr = e; });
@@ -2408,9 +2420,10 @@ async function crossHostTransfer(req, res, { move }) {
       // 主开发 r6846: A PERSON's OWN FILE UNDER THE BARE NAME `<name>.vs-partial` IS NEVER WRITTEN NOR REMOVED, and a transfer removes only
       // the file it made — the partial takes this call's own tag (made here, handed to the other machine quoted: nothing it says is a path)
       const part = `${destPath}${PARTIAL_SUFFIX}-${partTag()}`;
-      const sizeGuard = srcSize != null ? ` && [ "$(wc -c < ${shqp(part)})" -eq ${srcSize} ]` : '';
-      const w = spawn('ssh', [...inst.hosts.sshArgs(h), '--',
-        `${SYNC_FILE}\nif [ -d ${shqp(destPath)} ] && [ ! -L ${shqp(destPath)} ]; then printf '%s\n' ${shq(`a folder stands at ${destPath}: a file is not copied over it`)} >&2; exit 3; fi\nmkdir -p "$(dirname ${shqp(destPath)})" && { cat > ${shqp(part)}${sizeGuard} && sync_file ${shqp(part)} && { [ ! -L ${shqp(destPath)} ] || [ ! -d ${shqp(destPath)} ] || rm -f -- ${shqp(destPath)}; } && mv -f ${shqp(part)} ${shqp(destPath)}; } || { rm -f ${shqp(part)}; exit 1; }`], { env: inst.hosts.sshEnv() });   // B-e0df M8: a FOLDER standing there is refused by name before any byte (mv -f would move the file INTO it); a LINK there is replaced, never written through   // B-bcb8 slice 1: the partial's DATA synced on THAT machine before its name; a failed sync is a failed copy
+      const sizeGuard = srcSize != null ? ` && [ "$(wc -c < "$p")" -eq ${Number(srcSize)} ]` : '';   // B-3972 (ii-b): the partial by its variable; the size the hub's own number
+      // B-3972 (ii-b): the builder's form — the destination and the partial encoded arguments (~ at that machine's home), the refusal's
+      // words one more; no «!»: a FOLDER at the name refused before any byte, a link to a folder removed first, a link to a file replaced
+      const w = spawn('ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('t', 1)}; ${atHome('t')}; ${dec('p', 2)}; ${atHome('p')}; ${dec('w', 3)}; ${SYNC_FILE}; if [ -d "$t" ]; then if [ -L "$t" ]; then :; else printf '%s\\n' "$w" >&2; exit 3; fi; fi; mkdir -p "$(dirname -- "$t")" && { cat > "$p"${sizeGuard} && sync_file "$p" && { if [ -L "$t" ] && [ -d "$t" ]; then rm -f -- "$t"; fi; } && mv -f -- "$p" "$t"; } || { rm -f -- "$p"; exit 1; }`, [destPath, part, `a folder stands at ${destPath}: a file is not copied over it`])], { env: inst.hosts.sshEnv() });   // B-e0df M8: a FOLDER standing there is refused by name before any byte (mv -f would move the file INTO it); a LINK there is replaced, never written through   // B-bcb8 slice 1: the partial's DATA synced on THAT machine before its name; a failed sync is a failed copy
       // ckpt61 cure 3: the writer's error listener FIRST — with none, any failed start (a full file table, no ssh) ended the hub;
       // a start that failed at once has no stdin (the reader then ended, the copy refused in its own words)
       writerChild = w;

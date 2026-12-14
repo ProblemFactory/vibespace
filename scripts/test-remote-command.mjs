@@ -28,6 +28,10 @@
 //      line two commands); under busybox sh and ash (r11898) the listing with busybox's OWN find and stat lists every name, the
 //      release's lines (scripts/fixtures/b3972-release-listing.txt) none; the stat form asked ONCE a listing (r11901): N entries, N
 //      starts and the probe, under each form (the unit's first lines, each entry asking both, twice that under the BSD form)
+//   ⑨b (ii-b, 主开发 r11682) src/routes/files.js's ROADS, driven for real through RemoteFs's REAL runners and the routes' own ssh starts
+//      (the same stand-in ssh, run by each LOGIN shell): a file replaced, a file moved with Replace, a folder replaced (the three-layer road:
+//      reader and merge ONE script), du, the paste sweep; between two machines a file, a new folder and a folder replaced — byte for byte,
+//      no marker, every command the builder's
 //   ⑩ THE RUNNER LAST: remote-fs's _run and _spawn take only the builder's form (RC.isBuilt, parsed), a bare string refused by name
 //   ⑪ (r11685) A NAME IS NEVER AN OPTION OF THE PROGRAM IT IS HANDED TO: a member named as tar's to-command previewed, files named as
 //      tar's checkpoint action archived, a folder named as a zip option zipped — the real tar and zip in this scratch, the harm a marker
@@ -313,7 +317,7 @@ try {
     //   src/spawn/ssh.js 9 → 10: the hook register's ask in a call of its own (78ad2dc21, B-1bdf unit 2a's follow: the sign-in notice's
     //   bounded register), a SECOND ssh process after the tools' ship, a fixed command
     const FOUNDING = {
-      'src/hosts.js': 31, 'src/remote-fs.js': 4, 'src/routes/files.js': 15,   // (ii-a): hosts 34 → 31 (the transcript fetch), remote-fs 27 → 4
+      'src/hosts.js': 31, 'src/remote-fs.js': 4,   // (ii-a): hosts 34 → 31 (the transcript fetch), remote-fs 27 → 4; (ii-b): src/routes/files.js 15 → none (its fifteen sites built)
       'src/spawn/ssh.js': 7, 'src/server/mounts-plugins-wiring.js': 5,   // (ii-c): ssh.js 9 → 7 (the terminal, the chat's keeper road)
       'src/ws-create.js': 3, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 3, 'src/server/boot-restore.js': 1,   // (ii-c): boot-restore 3 → 1 (the restore, its probe)
       'src/server/account-usage-routes.js': 2, 'src/ctx-sync.js': 2, 'src/server/remote-cli.js': 2, 'src/ws-handler.js': 1, 'src/writer-sweep.js': 1,
@@ -607,6 +611,70 @@ try {
           JSON.stringify(arch));
       }
     }
+  }
+
+  console.log('⑨b (ii-b) src/routes/files.js\'s ROADS, driven for real through RemoteFs\'s REAL runners and its own ssh starts: no marker, every name byte for byte, every command the builder\'s');
+  {
+    // B-3972 unit (ii-b) (主开发 r11682): files.js's fifteen sites, each road as a person presses it — the REAL files routes (doCopy / doMove,
+    // through a handle on a copy of src/routes/files.js) over a REAL RemoteFs (its runners and the routes' own ssh starts reach a stand-in
+    // ssh that runs the command by THE LOGIN SHELL UNDER TEST, in the scene's folder, as sshd does): on one machine a FILE replaced and a
+    // FILE moved with Replace (the FILE road, the door's own question first: the probe and its mark), a FOLDER replaced (THE THREE-LAYER
+    // ROAD: its reader and its merge one script), the size by du, the paste sweep; between two machines a file copied (its reader, the
+    // source's size probe, the far writer), a folder copied (its reader, the far staged extract) and a folder replaced (the far merge).
+    // Names: the hostile corpus of ⑨, a «~/» path among them. Every command the stand-in got is the builder's (RC.isBuilt); no marker
+    // anywhere. The Cancel mark rides test-same-host-merge's legs (its press, under sh). fish / csh / tcsh: rule models (④), said as models
+    const { RemoteFs } = require(path.join(REPO, 'src/remote-fs.js'));
+    const FR_REL = 'src/routes/files.js', SFW_REL = 'src/safe-fs-worker.js';
+    const FR = MC.load(FR_REL, readRel(FR_REL) + '\nmodule.exports.__doCopy = doCopy; module.exports.__doMove = doMove; module.exports.__du = remoteDuBytes; module.exports.__sweep = sweepPasteTemps;   // the suite\'s own handles (this copy only)\n', 'files-roads');
+    const FRREL = MC.load(FR_REL, anchored(readRel(FR_REL), "RC.remoteCommand('find ~/.vibespace/paste -type f -mtime +0 -exec rm -f -- {} + 2>/dev/null || true')", "RC.remoteCommand('find ~/.vibespace/paste -type f -mmin +1440 -delete 2>/dev/null || true')", 'the release\'s sweep') + '\nmodule.exports.__sweep = sweepPasteTemps;\n', 'files-sweep-release');
+    const W = MC.load(SFW_REL, readRel(SFW_REL), 'w-live', { same: true });   // this machine's worker as it is (the routes ask it for local facts only)
+    const pool = { call: async (op, x) => W.runOp(op, x).result };
+    const answer = () => ({ code: 200, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; } });
+    const H = ["a'b", `x\\'; touch ${MARK}; #`, `$(touch ${MARK})`, `\`touch ${MARK}\``, `;touch ${MARK}`, '-n', '*', '漢字 名前', 'a\\', '!x', 'a b'];
+    const rows = [];
+    if (!SHELLS.length) notFormed('⑨b the files roads', 'no shell found on this machine');
+    for (const [sname, argv] of SHELLS) {
+      const d = freshDir('files9b'), home = path.join(d, 'home'), bin = path.join(d, 'bin'), sentLog = path.join(d, 'sent');
+      fs.mkdirSync(home, { recursive: true }); fs.mkdirSync(bin);
+      fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nfor a; do last=$a; done\nprintf '%s\\0' "$last" >> '${sentLog}'\ncd '${d}' && exec ${argv.join(' ')} -c "$last"\n`, { mode: 0o755 });
+      const env = { ...ENV, PATH: `${bin}:${ENV.PATH}`, HOME: home };
+      const hosts = { get: (id) => ({ id, name: id, transport: 'ssh' }), sshArgs: () => ['m9b'], sshEnv: () => env, dataPlaneOn: () => false };
+      const rfs = new RemoteFs(hosts); rfs._win = async () => null; rfs._dev = async () => null;
+      const call = async (fn, body) => { const res = answer(); await fn({ body, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => rfs, safeFs: pool } } }, res); return res; };
+      const put = (p, body) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, body); };
+      const read = (p) => (fs.existsSync(p) && fs.statSync(p).isFile() ? fs.readFileSync(p, 'utf8') : null);
+      const got = {}, bad = [];
+      const step = async (name, fn) => { try { got[name] = await fn(); } catch (e) { bad.push(`${name}: ${(e && e.message) || e}`); } };
+      // one machine (h9): a FILE replaced (the destination a «~/» path), a FILE moved with Replace, a FOLDER replaced
+      put(path.join(home, 'src', H[1]), 'the new bytes\n'); put(path.join(home, 'rep', H[2]), 'old\n');
+      await step('fileReplace', async () => { const r = await call(FR.__doCopy, { src: path.join(home, 'src', H[1]), dest: `~/rep/${H[2]}`, host: 'h9', overwrite: true }); return r.code === 200 && read(path.join(home, 'rep', H[2])) === 'the new bytes\n'; });
+      put(path.join(home, 'mv', H[3]), 'moved bytes\n'); put(path.join(home, 'mv', H[4]), 'old\n');
+      await step('fileMove', async () => { const r = await call(FR.__doMove, { src: path.join(home, 'mv', H[3]), dest: path.join(home, 'mv', H[4]), host: 'h9', overwrite: true }); return r.code === 200 && read(path.join(home, 'mv', H[4])) === 'moved bytes\n' && !fs.existsSync(path.join(home, 'mv', H[3])); });
+      const T1 = path.join(home, 'from', `tree ${H[2]}`), T2 = path.join(home, 'into', `site ${H[7]}`);
+      H.forEach((n, i) => put(path.join(T1, n), `new ${i}\n`)); put(path.join(T2, H[0]), 'old 0\n'); put(path.join(T2, 'keep.txt'), 'kept\n');
+      await step('folderReplace', async () => { const r = await call(FR.__doCopy, { src: T1, dest: T2, host: 'h9', overwrite: true }); return r.code === 200 && H.every((n, i) => read(path.join(T2, n)) === `new ${i}\n`) && read(path.join(T2, 'keep.txt')) === 'kept\n' && !fs.readdirSync(T2).some((x) => x.startsWith('.vs-partial')); });
+      await step('du', async () => (await FR.__du(rfs, 'h9', T1)) > 0);
+      const stale = path.join(home, '.vibespace', 'paste', `old ${H[6]}`); put(stale, 'x\n'); const ago = (Date.now() - 2 * 86400000) / 1000; fs.utimesSync(stale, ago, ago);
+      await step('sweep', async () => { FR.__sweep(rfs, `h9-${sname}`); for (let i = 0; i < 100 && fs.existsSync(stale); i++) await new Promise((r) => setTimeout(r, 50)); return !fs.existsSync(stale); });
+      // its RED where the shell runs BusyBox's own find (machine 1): the release's «-mmin +1440 -delete» (a copy) removes nothing there
+      // (主开发 r12111) the red reads the file only once the command it handed has ENDED: the copy's sweep gets a runner that keeps the
+      // promise of what it runs — a command that never ran, or has not ended, is no red
+      if (argv[0] === 'busybox') { const old = path.join(home, '.vibespace', 'paste', 'old red'); put(old, 'x\n'); fs.utimesSync(old, ago, ago); const ran = []; FRREL.__sweep({ _run: (h, c, o) => { const pr = rfs._run(h, c, o); ran.push(pr); return pr; } }, `h9r-${sname}`); const ends = await Promise.allSettled(ran); got.sweepRed = ran.length === 1 && ends[0].status === 'fulfilled' ? (fs.existsSync(old) ? true : 'the release swept') : `the release's sweep did not run to its end (${ran.length} started)`; }
+      // two machines (h9 → h10, both this scene): a file, a folder new there, a folder replaced there
+      put(path.join(home, 'x', H[5]), 'far bytes\n');
+      await step('crossFile', async () => { const r = await call(FR.__doCopy, { src: path.join(home, 'x', H[5]), dest: path.join(home, 'y', H[8]), srcHost: 'h9', destHost: 'h10' }); return r.code === 200 && read(path.join(home, 'y', H[8])) === 'far bytes\n'; });
+      const T3 = path.join(home, 'far', `tree ${H[3]}`); H.forEach((n, i) => put(path.join(T3, n), `far ${i}\n`));
+      await step('crossFolder', async () => { const r = await call(FR.__doCopy, { src: T3, dest: path.join(home, 'there', `copy ${H[9]}`), srcHost: 'h9', destHost: 'h10' }); return r.code === 200 && H.every((n, i) => read(path.join(home, 'there', `copy ${H[9]}`, n)) === `far ${i}\n`); });
+      const T4 = path.join(home, 'there2', `site ${H[10]}`); put(path.join(T4, H[0]), 'old 0\n'); put(path.join(T4, 'keep.txt'), 'kept\n');
+      await step('crossReplace', async () => { const r = await call(FR.__doCopy, { src: T3, dest: T4, srcHost: 'h9', destHost: 'h10', overwrite: true }); return r.code === 200 && H.every((n, i) => read(path.join(T4, n)) === `far ${i}\n`) && read(path.join(T4, 'keep.txt')) === 'kept\n'; });
+      const sent = fs.existsSync(sentLog) ? fs.readFileSync(sentLog, 'utf8').split('\0').filter(Boolean) : [];
+      const failed = Object.keys(got).filter((k) => got[k] !== true);
+      rows.push({ shell: sname, failed, bad, marked: marked(d) || marked(home), unbuilt: sent.filter((c) => !RC.isBuilt(c)).map((c) => c.slice(0, 120)), sent: sent.length });
+    }
+    if (!SHELLS.some(([, a]) => a[0] === 'busybox')) notFormed('⑨b the paste sweep\'s red (the release\'s -mmin / -delete under BusyBox\'s own find)', 'no busybox on this machine');
+    if (SHELLS.length) ok(rows.every((x) => !x.failed.length && !x.bad.length && !x.marked && !x.unbuilt.length && x.sent >= 10),
+      `files.js's roads under ${rows.map((x) => `${x.shell} (${x.sent} commands, every one the builder's)`).join(', ')}: on one machine a file replaced at a «~/» name, a file moved with Replace, a folder of ${H.length} hostile names replaced (the three-layer road: reader and merge one script), its size by du, the paste sweep (POSIX's -mtime and -exec rm: RED under BusyBox's own find, the release's -mmin and -delete removed nothing); between two machines a file, a folder new there and a folder replaced there — each landed byte for byte, no marker made`,
+      rows.filter((x) => x.failed.length || x.bad.length || x.marked || x.unbuilt.length).slice(0, 3));
   }
 
   console.log('⑩ THE RUNNER LAST (ii-a): remote-fs\'s _run and _spawn take only the builder\'s form; a bare string refused by name');

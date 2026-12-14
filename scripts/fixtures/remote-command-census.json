@@ -537,93 +537,93 @@
   },
   {
    "file": "src/routes/files.js",
-   "at": "rfsInst._run(host, `find ~/.vibespace/paste -type f -mmin +1440 -delete 2>/dev/null || true`, { unbuilt: true }).catch(() => {});",
+   "at": "rfsInst._run(host, RC.remoteCommand('find ~/.vibespace/paste -type f -mtime +0 -exec rm -f -- {} + 2>/dev/null || true')).catch(() => {});",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "return inst._run(host, DU_SH(p), { unbuilt: true }).then((r) => parseInt(r.stdout ?? r, 10) || 0).catch(() => 0);",
+   "at": "return inst._run(host, RC.remoteCommand(DU_REMOTE, [p])).then((r) => parseInt(r.stdout ?? r, 10) || 0).catch(() => 0);",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
    "at": "const child = R.fs._spawn(R.host, `sh -c ${sqm(script)}`);",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "const child = R.fs._spawn(R.host, `sh -c ${sqm(`${reader} | sh -c ${sqm(script)}`)}`, { unbuilt: true });   // one sh whatever the login shell (M-2)",
+   "at": "const child = R.fs._spawn(R.host, RC.remoteCommand(script, [path.posix.dirname(from.replace(/\\/+$/, '')), base, parent, to, to]));   // one sh whatever the login shell (M-2)",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "if (op) { op.holdsCancel = true; op.cancel = () => { R.fs._run(R.host, `[ -d ${sqpm(book)} ] && : > ${sqpm(book + '/stop')}`, { unbuilt: true }).catch(endChild); const t = setTimeout(endChild, CANCEL_",
+   "at": "if (op) { op.holdsCancel = true; op.cancel = () => { R.fs._run(R.host, RC.remoteCommand(`${dec('k', 1)}; ${atHome('k')}; [ -d \"$k\" ] && : > \"$k/stop\"`, [book])).catch(endChild); const t = setTimeout(e",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "if (host) { const out = String(await inst._run(host, `sh -c ${shq(PROBE)} sh ${shqp(p)} ${shq(salt)} ${chain ? 'chain' : 'one'}`, { unbuilt: true })); return { id: ((/^ID (\\S*)$/m.exec(out) || [])[1])",
+   "at": "if (host) { const out = String(await inst._run(host, RC.remoteCommand(`${dec('q', 1)}; ${atHome('q')}; ${dec('w', 2)}; set -- \"$q\" \"$w\" ${chain ? 'chain' : 'one'}; ${PROBE}`, [p, salt]))); return { id",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "const make = () => (destHost ? inst._run(destHost, `mkdir -- ${shqp(mark)}`, { unbuilt: true }) : fs.promises.mkdir(safePath(mark)));",
+   "at": "const make = () => (destHost ? inst._run(destHost, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; mkdir -- \"$m\"`, [mark])) : fs.promises.mkdir(safePath(mark)));",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "const drop = () => (destHost ? inst._run(destHost, `rmdir -- ${shqp(mark)}`, { unbuilt: true }) : fs.promises.rmdir(safePath(mark))).catch(() => { });",
+   "at": "const drop = () => (destHost ? inst._run(destHost, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; rmdir -- \"$m\"`, [mark])) : fs.promises.rmdir(safePath(mark))).catch(() => { });",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "const there = srcHost ? /^seen$/m.test(String(await inst._run(srcHost, `if [ -d ${shqp(seen)} ]; then echo seen; else echo not-seen; fi`, { unbuilt: true }))) : await fs.promises.lstat(safePath(seen))",
+   "at": "const there = srcHost ? /^seen$/m.test(String(await inst._run(srcHost, RC.remoteCommand(`${dec('s', 1)}; ${atHome('s')}; if [ -d \"$s\" ]; then echo seen; else echo not-seen; fi`, [seen])))) : await fs.",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--', `sh -c ${shq(`${SYNC_TREE}\\n${folderMergeScript({ rnd: require('crypto').randomBytes(6).toString('hex'), parent: destParent, dest: destPath, b",
+   "at": "destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('xB', 1)}; ${dec('xP', 2)}; ${atHome('xP')}; ${dec('xT', 3)}; ${atHome('xT')}; ${dec('xD', 4)}; ${SYNC_TREE}; ${merge}",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--',",
+   "at": "destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('g', 1)}; ${atHome('g')}; ${dec('b', 2)}; ${dec('t', 3)}; ${atHome('t')}; ${SYNC_TREE}; mkdir -p -- \"$g\" && { tar -xf ",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "if (srcHost) srcChild = inst._spawn(srcHost, `cd ${shqp(srcParent)} && tar -cf - ${shq('./' + base)}`, { unbuilt: true });",
+   "at": "if (srcHost) srcChild = inst._spawn(srcHost, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${dec('b', 2)}; cd \"$d\" && tar -cf - \"./$b\"`, [srcParent, base]));",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "srcSaid = String(await inst._run(srcHost, `sh -c ${shq('f=$1; num() { case $1 in \"\"|*[!0-9]*) return 1 ;; esac; }; if [ -e \"$f\" ]; then if [ -r \"$f\" ]; then n=$(stat -L -c %s -- \"$f\" 2>/dev/null); num",
+   "at": "srcSaid = String(await inst._run(srcHost, RC.remoteCommand(`${dec('f', 1)}; ${atHome('f')}; num() { case $1 in \"\") return 1 ;; esac; [ -z \"$(printf %s \"$1\" | tr -d '0123456789')\" ]; }; if [ -e \"$f\" ];",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "const rc = inst._spawn(srcHost, `cat ${shqp(src)}`, { unbuilt: true });",
+   "at": "const rc = inst._spawn(srcHost, RC.remoteCommand(`${dec('f', 1)}; ${atHome('f')}; ${rel('f')}; cat \"$f\"`, [src]));   // r11685: never an option — a path that is not absolute rides behind «./» (the hou",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "const w = spawn('ssh', [...inst.hosts.sshArgs(h), '--',",
+   "at": "const w = spawn('ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('t', 1)}; ${atHome('t')}; ${dec('p', 2)}; ${atHome('p')}; ${dec('w', 3)}; ${SYNC_FILE}; if [ -d \"$t\" ]; then if [ -L \"$t",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",

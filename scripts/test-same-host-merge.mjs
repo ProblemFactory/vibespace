@@ -120,7 +120,7 @@ try {
   else {
     const sc = scene(), m = machine(sc), bad = path.join(sc.from, 'sub', 'y.txt'); fs.chmodSync(bad, 0o000);
     const res = await call(LIVE.__doMove, { host: 'm1', src: sc.from, dest: sc.site, overwrite: true }, { rfs: m });
-    const NO_SRC = anchored(FILES, ' || echo "VS-SRC-FAILED $?" >&2; }`;', '; }`;', 'the source tar\'s failure said');
+    const NO_SRC = anchored(FILES, ' || echo "VS-SRC-FAILED $?" >&2; } | ( ${merge} )`;', '; } | ( ${merge} )`;', 'the source tar\'s failure said');   // B-3972 (ii-b): the reader and the merge one script
     const r = scene(), rb = path.join(r.from, 'sub', 'y.txt'); fs.chmodSync(rb, 0o000);
     const red = await call(routes(NO_SRC, 'no-src').__doMove, { host: 'm1', src: r.from, dest: r.site, overwrite: true }, { rfs: machine(r) });
     const keptY = fs.existsSync(bad); if (keptY) fs.chmodSync(bad, 0o644);
@@ -292,7 +292,7 @@ try {
     // sh that way (it may run on until its next write meets the closed pipe) — which is why the answer says only what the road knows (r7248)
     const run = async (text, tag) => {
       const sc = scene(), H = path.join(ROOT, `stall-${tag}`), m = machineEnv(sc, { BIN, TAR_STALL: H }), kids = [], grs = [];
-      const run0 = m._run; m._run = (id, cmd) => (/\/stop'?$|\/stop /.test(cmd) ? Promise.reject(new Error('ssh: connect to host m1: the far disk does not answer')) : run0(id, cmd));
+      const run0 = m._run; m._run = (id, cmd) => (/\/stop'?$|\/stop |"\$k\/stop"/.test(cmd) ? Promise.reject(new Error('ssh: connect to host m1: the far disk does not answer')) : run0(id, cmd));
       const spawn0 = m._spawn; m._spawn = (id, cmd) => { sc.calls.push(cmd); const c = spawn('sh', ['-c', cmd], { env: { ...env(sc), PATH: `${BIN}:${env(sc).PATH}`, TAR_STALL: H }, detached: true }); const g = holdGroup(c); c.kill = (sig) => (c.exitCode !== null || c.signalCode !== null ? false : g ? signalGroup(g, sig || 'SIGTERM').ok : Object.getPrototypeOf(c).kill.call(c, sig || 'SIGTERM')); kids.push(c); grs.push(g); return c; };   // r12450: the product's kill reaches the GROUP through its record, ONE signal; r12476 (2): a reaped handle's kill answers false and signals nothing, as a real child's does
       const op = { done: 0, total: 0, status: 'running', cancel: null }, facts = [];
       const pending = call(routes(text, tag).__doMove, { host: 'm1', src: sc.from, dest: sc.site, overwrite: true }, { rfs: m, op }).then((r) => { facts.push('answer'); return r; });
