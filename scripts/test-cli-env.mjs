@@ -796,7 +796,7 @@ else {
   ok(`THE SSH ROAD's login shell: the same ask handed to REAL zsh -c (as an ssh login shell runs it) reaches the same answers (${zr.length} runs)`, !REM11.zsh || (zr.length === loc.length && verdictOf(zr.every((m) => { const l = loc.find((x) => x.label === m.label && x.sn === m.sn); return !!l && same(l, m); }))), zr.filter((m) => { const l = loc.find((x) => x.label === m.label && x.sn === m.sn); return !l || !same(l, m); }).map((m) => ({ shape: m.label.slice(0, 40), sh: m.sn, cmd: m.got.cmd, err: m.got.err && m.got.err.message })).slice(0, 4));
   const wc = read('src/ws-create.js'), ssh = read('src/spawn/ssh.js'), dial = read('src/spawn/dial.js'), xr = read('src/server/exit-routes.js');
   ok('wiring: ws-create\'s remote terminal AND chat branches ask through remoteCmdFor for a registered CLI only (the shell harness never), refuse by name, and hand the answer to the ladder as `rcmd`', (wc.match(/remoteCmdFor\(\{ hosts, h, backend, /g) || []).length === 2 && (wc.match(/if \(cliCmds\?\.current\?\.\(backend\) != null\) \{/g) || []).length === 2 && (wc.match(/ws\.send\(JSON\.stringify\(remoteRefusal\(e, data\.reqId\)\)\); return;/g) || []).length === 2 && gateOf(wc.includes('ladderCtx({ h, shq, rcmd: rcmdR, rargs })')) && gateOf(wc.includes('ladderCtx({ h, shq, ...(rcmdT ? { rcmd: rcmdT } : {}) })'))
-    && (wc.match(/remoteCmdFor\(\{ hosts, h, backend, name: [^\n]*, integrationOn \}\)/g) || []).length === 2);   // the ask's prelude flavor = the spawn's (batch 63 cure)
+    && (wc.match(/remoteCmdFor\(\{ hosts, h, backend, name: [^\n]*, integrationOn, road: '(?:terminal|chat)' \}\)/g) || []).length === 2 && /integrationOn, road: 'terminal' \}\)/.test(wc) && /integrationOn, road: 'chat' \}\)/.test(wc));   // the ask's prelude flavor = the spawn's (batch 63 cure), and its road (B-3972 r11987 (a))
   ok('wiring: the ssh ladder\'s terminal and the dial ladder run that program (else the configured name); the host status carries the census', gateOf(ssh.includes('const rcmdT = c.rcmd || rcmd;')) && gateOf(ssh.includes('...spawnEnvPairs.map(shq), rcmdT, ...spawnArgs.map(shq)]')) && gateOf(dial.includes('const rcmd1 = SP.loginShell ? rcmd0 : (rcmd || rcmd0);')) && gateOf(dial.includes('...spawnEnvPairs.map(shq), rcmd1, ')) && verdictOf(xr.includes('cliWhere: rc.census(req.params.id)')));
   const rsrc = read('src/server/remote-cli.js'), RA = "    if (a.kind === 'path') return programLine(a.path, { tools: integration });\n";
   ok('the remote mutant\'s anchor is in remote-cli.js', rsrc.split(RA).length === 2);
@@ -854,7 +854,7 @@ else {
   const spawnFinds = (name, integ) => shRun(`sh -lc ${q1(`${RS.buildRemoteShellPrelude({ toolsOnPath: integ, withNodeFinder: integ })}command -v ${name}`)} </dev/null`).stdout.trim();
   const askBy = (RCm, name, integ) => RCm.createRemoteCli({ hostShell: async (h, sc) => String(shRun(sc).stdout || ''), log: () => { } })
     .forSpawn({ id: 'dev-63', name: 'DEV-63' }, name, name, { integration: integ }).then((c) => ({ cmd: c }), (e) => ({ err: e && e.code }));
-  const PAA = "const preludeAsk = (name, integration) => `sh -lc ${sq(`${askPrelude(integration)}printf '\\\\n${R_PRE}%s\\\\n' \"$(command -v ${name} 2>/dev/null | head -n 1)\"`)} </dev/null 2>/dev/null`;";
+  const PAA = "const preludeAsk = (name, integration, finder) => `sh -lc ${sq(`${askPrelude(integration, finder)}printf '\\\\n${R_PRE}%s\\\\n' \"$(command -v ${name} 2>/dev/null | head -n 1)\"`)} </dev/null 2>/dev/null`;";
   ok('the anchor of the controls «a shorter ask prelude» and «a non-login fallback» is in remote-cli.js once', rsrc.split(PAA).length === 2);
   if (loginReach.length) console.log(`  · NOT JUDGED HERE (by name): this machine's login sh already reaches ${loginReach.join(', ')} — the one-prelude legs need a login sh that reaches no node and no CLI`);
   else {
@@ -863,12 +863,26 @@ else {
     ok(`ONE PRELUDE FOR THE ASK AND THE SPAWN: with integration on the spawn's prelude reaches the CLI (${s1 ? 'found' : 'none'}) and the ask agrees — the name runs (${JSON.stringify(a1)}); with it off neither has it — refused (${JSON.stringify(a0)})`,
       s1 === path.join(PB, 'b63cli') && a1.cmd === 'b63cli' && s0 === '' && a0.err === 'cli-missing', { s1, s0, a1, a0 });
     ok(`…and the fallback rung is a LOGIN sh as the spawn's: a CLI only ~/.profile puts on PATH — the spawn's login sh reaches it (${sm ? 'found' : 'none'}), the ask agrees, the name runs (${JSON.stringify(am)})`, sm === path.join(PH, 'bin', 'mycli') && am.cmd === 'mycli', { sm, am });
-    const RA2 = rsrc.includes(PAA) ? M.load('src/server/remote-cli.js', editAnchor(rsrc, PAA, "const preludeAsk = (name, integration) => `sh -lc ${sq(`${buildRemoteShellPrelude({})}printf '\\\\n${R_PRE}%s\\\\n' \"$(command -v ${name} 2>/dev/null | head -n 1)\"`)} </dev/null 2>/dev/null`;", "src/server/remote-cli.js"), 'short-ask-prelude') : null;
+    const RA2 = rsrc.includes(PAA) ? M.load('src/server/remote-cli.js', editAnchor(rsrc, PAA, "const preludeAsk = (name, integration, finder) => `sh -lc ${sq(`${buildRemoteShellPrelude({})}printf '\\\\n${R_PRE}%s\\\\n' \"$(command -v ${name} 2>/dev/null | head -n 1)\"`)} </dev/null 2>/dev/null`;", "src/server/remote-cli.js"), 'short-ask-prelude') : null;
     const aR = RA2 ? await askBy(RA2, 'b63cli', true) : null;
     ok(`RED CONTROL: the ask with the base prelude only (the first tip: no node finder) — a create the spawn would run is REFUSED (${JSON.stringify(aR)})`, !!aR && aR.err === 'cli-missing', aR);
-    const RA3 = rsrc.includes(PAA) ? M.load('src/server/remote-cli.js', editAnchor(rsrc, PAA, "const preludeAsk = (name, integration) => `printf '\\\\n${R_PRE}%s\\\\n' \"$( ${askPrelude(integration)} command -v ${name} 2>/dev/null | head -n 1 )\"`;", "src/server/remote-cli.js"), 'non-login-fallback') : null;   // the cure's first cut, on purpose — stale-pins: kept
+    const RA3 = rsrc.includes(PAA) ? M.load('src/server/remote-cli.js', editAnchor(rsrc, PAA, "const preludeAsk = (name, integration, finder) => `printf '\\\\n${R_PRE}%s\\\\n' \"$( ${askPrelude(integration, finder)} command -v ${name} 2>/dev/null | head -n 1 )\"`;", "src/server/remote-cli.js"), 'non-login-fallback') : null;   // the cure's first cut, on purpose — stale-pins: kept
     const aN = RA3 ? await askBy(RA3, 'mycli', false) : null;
     ok(`RED CONTROL: a non-login fallback (the cure's first cut) — the CLI only ~/.profile reaches is REFUSED though the spawn would run it (${JSON.stringify(aN)})`, !!aN && aN.err === 'cli-missing', aN);
+    // B-3972 r11987 (a): THE ASK TAKES ITS OWN SPAWN's PRELUDE — told the road. Integration OFF, the same CLI (found by the node finder
+    // alone): the ssh CHAT's keeper road carries the finder (KEEPER_PRELUDE) — found; the TERMINAL's prelude carries none — refused by
+    // name, as at the release; ONE instance, the two creates LANDING TOGETHER: each road its own row and its own ask in flight, never the
+    // other's — RED (one row serving both roads, a copy: the key and the row without the finder): the terminal shares the chat's ask
+    const roads = async (RCm) => { const rc = RCm.createRemoteCli({ hostShell: async (h, sc) => String(shRun(sc).stdout || ''), log: () => { } });
+      const one = (road) => rc.forSpawn({ id: 'dev-63r', name: 'DEV-63R' }, 'b63cli', 'b63cli', { integration: false, road }).then((c) => ({ cmd: c }), (e) => ({ err: e && e.code }));
+      const [chat, term] = await Promise.all([one('chat'), one('terminal')]); return { chat, term }; };
+    const sF = shRun(`sh -lc ${q1(`${RS.buildRemoteShellPrelude({ withNodeFinder: true })}command -v b63cli`)} </dev/null`).stdout.trim();
+    const rTip = await roads(REM11.RC);
+    const ROW = "r.integration !== !!integration || r.finder !== !!finder) {", KEY = "const keyOf = (h, backend, integration = false, finder = !!integration) => `${h && h.id}\\u0000${backend}\\u0000${integration ? 'i' : '-'}${finder ? 'f' : '-'}`;";
+    const RA4 = rsrc.split(ROW).length === 2 && rsrc.split(KEY).length === 2 ? M.load('src/server/remote-cli.js', editAnchor(editAnchor(rsrc, ROW, "r.integration !== !!integration) {", "src/server/remote-cli.js"), KEY, "const keyOf = (h, backend) => `${h && h.id}\\u0000${backend}`;", "src/server/remote-cli.js"), 'one-row-both-roads') : null;
+    const rRed = RA4 ? await roads(RA4) : null;
+    ok(`THE ASK TAKES ITS OWN SPAWN's PRELUDE (r11987 (a)), integration off: a CLI the node finder alone reaches (${sF ? 'found' : 'none'} by the keeper road's prelude) — the CHAT start runs it (${JSON.stringify(rTip.chat)}), the TERMINAL start is refused by name (${JSON.stringify(rTip.term)}); the chat's cached row never answers for the terminal — RED (one row serving both roads, a copy): the terminal answered by the chat's row (${JSON.stringify(rRed && rRed.term)})`,
+      sF === path.join(PB, 'b63cli') && rTip.chat.cmd === 'b63cli' && rTip.term.err === 'cli-missing' && !!rRed && rRed.chat.cmd === 'b63cli' && rRed.term.cmd === 'b63cli', { sF, rTip, rRed });
   }
   ok('wiring: the ssh ladder\'s prelude flavor follows the integration switch whatever the ship\'s outcome (the ask asks the same composition)', verdictOf(ssh.includes('let prelude = integrationOn ? buildRemoteShellPrelude({ toolsOnPath: true, withNodeFinder: true }) : REMOTE_PRELUDE;')));
 }

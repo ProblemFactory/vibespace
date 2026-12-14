@@ -32,6 +32,28 @@ const REMOTE_PRELUDE = 'export PATH="$HOME/.local/bin:$PATH"; [ -s "$HOME/.nvm/n
  * every `#!/usr/bin/env node` agent tool on a dash host. Emit this BEFORE any
  * command that needs node when the shell may not be bash.
  */
+/** B-3972 (ii-c)'s second follow (主开发 r11981 (A), THE LAW M1: WHAT STARTED AT THE RELEASE STILL STARTS). Under plain sh the version
+ *  manager's script does nothing, so the finder's first rung (`command -v node`) found a SYSTEM node where the release's login shell
+ *  had the manager's first on PATH: a distribution's old node beside the manager then failed the keeper. THE MANAGER's RUNG: where
+ *  the manager's own folder stands and the node found is NOT one of its own, the manager's NEWEST BY NUMBER wins (each part compared
+ *  as a number, never as text — v20 after v9), read by the shell alone (its glob, its parameter words, its own test: no program
+ *  started). Not always the default the person chose there: the ONE difference from the release, said in the kb. Where no manager's
+ *  folder stands, the release's rungs run as they were (one test more, no program more). On the dial road a node the agent HANDED
+ *  stays first. Alphabet: no «!», one line (the builder's script). r11993: the loop runs INSIDE a command substitution whose errors are
+ *  silenced and prints the winner — a login shell that refuses an unmatched glob (native zsh, the manager's folder empty) ends only that
+ *  subshell, never the line (the release's own rung kept its glob so too). */
+function nvmNewest(agentNode) {
+  return 'if [ -d "$HOME/.nvm/versions/node" ]; then '
+    + 'case "$VS_NODE" in "$HOME"/.nvm/versions/node/*' + (agentNode ? '|"${vs_a:-vs-none}"' : '') + ') ;; *) '   // the agent's handed node stays (never an empty match)
+    + 'vs_b="$(exec 2>/dev/null; vs_b=; vs_1b=-1; vs_2b=-1; vs_3b=-1; '   // r11993: the loop in its own subshell, its errors silenced
+    + 'for vs_d in "$HOME"/.nvm/versions/node/v*; do [ -x "$vs_d/bin/node" ] || continue; '
+    + 'vs_v=${vs_d##*/v}; case "$vs_v" in (*.*.*) ;; (*) continue;; esac; '   // balanced patterns: a case inside $( ) parses on every sh
+    + 'vs_1=${vs_v%%.*}; vs_r=${vs_v#*.}; vs_2=${vs_r%%.*}; vs_3=${vs_r#*.}; vs_3=${vs_3%%[-+]*}; '
+    + '{ [ "$vs_1" -ge 0 ] && [ "$vs_2" -ge 0 ] && [ "$vs_3" -ge 0 ]; } 2>/dev/null || continue; '
+    + 'if [ "$vs_1" -gt "$vs_1b" ] || { [ "$vs_1" -eq "$vs_1b" ] && { [ "$vs_2" -gt "$vs_2b" ] || { [ "$vs_2" -eq "$vs_2b" ] && [ "$vs_3" -gt "$vs_3b" ]; }; }; }; '
+    + 'then vs_b=$vs_d; vs_1b=$vs_1; vs_2b=$vs_2; vs_3b=$vs_3; fi; done; printf %s "$vs_b")"; '
+    + '[ -n "$vs_b" ] && VS_NODE="$vs_b/bin/node";; esac; fi; ';
+}
 function nodeFinder({ agentNode = false } = {}) {
   // B-b83c: on the DIAL road the agent's own node comes FIRST — handed in the run's env as VS_AGENT_NODE (an argv-safe value,
   // never spliced into this text), a FILE that runs; where the shell has cygpath (Git Bash, MSYS2) a drive path is turned into the
@@ -39,6 +61,7 @@ function nodeFinder({ agentNode = false } = {}) {
   // hook register — nothing of the person's) reads it whole. None handed ⇒ this text is byte for byte the release's
   return (agentNode ? 'VS_NODE=""; if [ -n "$VS_AGENT_NODE" ]; then vs_a="$VS_AGENT_NODE"; command -v cygpath >/dev/null 2>&1 && vs_a="$(cygpath -u "$vs_a" 2>/dev/null || printf %s "$vs_a")"; [ -f "$vs_a" ] && [ -x "$vs_a" ] && VS_NODE="$vs_a"; fi; [ -z "$VS_NODE" ] && ' : '')
     + 'VS_NODE="$(command -v node 2>/dev/null)"; '
+    + nvmNewest(agentNode)
     + '[ -z "$VS_NODE" ] && VS_NODE="$(ls -1 "$HOME"/.nvm/versions/node/*/bin/node 2>/dev/null | sort | tail -1)"; '
     + 'if [ -z "$VS_NODE" ]; then for vs_c in /usr/local/bin/node /usr/bin/node /opt/homebrew/bin/node "$HOME/.local/bin/node"; do [ -x "$vs_c" ] && VS_NODE="$vs_c" && break; done; fi; '
     + '[ -n "$VS_NODE" ] && export PATH="$(dirname "$VS_NODE"):$PATH"; ';

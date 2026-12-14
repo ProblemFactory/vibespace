@@ -265,24 +265,34 @@ const OLD_CARD = "/** THE START's OWN FAILURE CARD for a built command past the 
 const CARD_RED = MC.load(SSH_REL, anchored(SSH_SRC, SSH_SRC.slice(CARD_A, CARD_B), OLD_CARD, 'the unit\'s card (plain occurrences)'), 'card-occurrences');
 const cardOf = (r) => r.sent.find((m) => m && m.code === 'start_too_long') || null;
 const startsWith = async (mk, n) => { const r = await mk(n); return r.ans !== undefined && !cardOf(r) && RC.isBuilt(r.last); };
-// (a) a QUOTED extra argument, in English and in Chinese: the hub's split keeps it ONE argument (src/spawn/line.js splitExtraArgs)
+// (a) a QUOTED extra argument, in English and in Chinese, and one whose quote was NEVER closed (r11981 (C)): a start is the FIRST n
+// characters of the typed text EXACTLY as a person keeps them — an open quote stays open — read by the hub's ONE split (line.js)
 const quoted = (body) => `--append-system-prompt "${body}"`;
-const xaStart = (Lm) => async (n) => { const text = quoted([...BODY].slice(0, Math.max(0, n - 25)).join('')); return drive('terminal', 'claude', claudeSpec('terminal', require(path.join(REPO, 'src/spawn/line.js')).splitExtraArgs(text)), { data: { extraArgs: text }, Lm }); };
-let BODY = '';
-const quotedScene = async (body) => {
-  BODY = body;
-  const text = quoted(body), n0 = [...text].length;
+const SPLIT = require(path.join(REPO, 'src/spawn/line.js')).splitExtraArgs;
+let TYPED_XA = '';
+const xaStart = (Lm) => async (n) => { const text = [...TYPED_XA].slice(0, n).join(''); return drive('terminal', 'claude', claudeSpec('terminal', SPLIT(text)), { data: { extraArgs: text }, Lm }); };
+// RED (r11981 (C)): the follow's first cut, which CLOSED an open quote before it measured (its card's figure, kept as typed, refused)
+const CLOSE_RED = MC.load(SSH_REL, anchored(SSH_SRC, "  return splitExtraArgs(pts.slice(0, n).join(''));\n",
+  "  const s = pts.slice(0, n).join('');\n  for (let i = 0; i < s.length;) {\n    if (/\\s/.test(s[i])) { i++; continue; }\n    const q = s[i];\n    if (q === '\"' || q === \"'\") { const j = s.indexOf(q, i + 1); if (j < 0) return splitExtraArgs(s + q); i = j + 1; continue; }\n    while (i < s.length && !/\\s/.test(s[i])) i++;\n  }\n  return splitExtraArgs(s);\n",
+  'the cut that closed an open quote'), 'card-closed-quote');
+const quotedScene = async (typedText) => {
+  TYPED_XA = typedText;
+  const n0 = [...typedText].length;
   const r = await xaStart(SL)(n0), c0 = cardOf(r);
   const fit = c0 && c0.i18n && c0.i18n.params ? Number(c0.i18n.params.fit) : NaN;
   const fitStarts = fit > 0 ? await startsWith(xaStart(SL), fit) : false, moreRefused = fit > 0 ? !(await startsWith(xaStart(SL), fit + 2)) : false;
   const rr = await xaStart(CARD_RED)(n0), cr = cardOf(rr), oldFit = cr && cr.i18n && cr.i18n.params ? Number(cr.i18n.params.fit) : NaN;
   const oldWrong = !cr || !cr.i18n.params || cr.i18n.params.piece !== 'the extra arguments' || !(oldFit > 0) || !(await startsWith(xaStart(SL), oldFit)) || oldFit !== fit;
-  return { chars: c0 && c0.i18n.params.chars, n0, piece: c0 && c0.i18n.params.piece, fit, fitStarts, moreRefused, old: cr && cr.i18n.params, oldWrong };
+  const rc = await xaStart(CLOSE_RED)(n0), cc = cardOf(rc), closeFit = cc && cc.i18n && cc.i18n.params ? Number(cc.i18n.params.fit) : NaN;
+  const closeRefused = closeFit > 0 && !(await startsWith(xaStart(SL), closeFit));
+  return { chars: c0 && c0.i18n.params.chars, n0, piece: c0 && c0.i18n.params.piece, fit, fitStarts, moreRefused, old: cr && cr.i18n.params, oldWrong, closeFit, closeRefused };
 };
-const qEn = await quotedScene('every word of this long instruction stays inside one quoted argument; '.repeat(1100));
-const qZh = await quotedScene('这一段很长的说明完全在一个带引号的参数里面，'.repeat(250));
-ok([qEn, qZh].every((q) => q.piece === 'the extra arguments' && q.chars === String(q.n0) && q.fit > 0 && q.fitStarts && q.moreRefused && q.oldWrong),
-  `a QUOTED extra argument (English ${qEn.n0} characters, Chinese ${qZh.n0}): the card names «the extra arguments» with the characters as typed and its first ${qEn.fit} / ${qZh.fit} fit — an argument of exactly that many STARTS, two characters more do not — RED (the unit's card, a copy): its figure untrue`, { qEn, qZh });
+const EN_BODY = 'every word of this long instruction stays inside one quoted argument; '.repeat(1100);
+const qEn = await quotedScene(quoted(EN_BODY));
+const qZh = await quotedScene(quoted('这一段很长的说明完全在一个带引号的参数里面，'.repeat(250)));
+const qOpen = await quotedScene(`--append-system-prompt "${EN_BODY}`);   // its quote NEVER closed (a typo)
+ok([qEn, qZh, qOpen].every((q) => q.piece === 'the extra arguments' && q.chars === String(q.n0) && q.fit > 0 && q.fitStarts && q.moreRefused) && qEn.oldWrong && qZh.oldWrong && qEn.closeRefused && qOpen.closeRefused,
+  `a QUOTED extra argument (English ${qEn.n0} characters, Chinese ${qZh.n0}) and one whose quote was never closed (${qOpen.n0}): the card names «the extra arguments» with the characters as typed and its first ${qEn.fit} / ${qZh.fit} / ${qOpen.fit} fit — exactly those first characters AS TYPED (an open quote left open) START, two more do not — RED (the unit's card, a copy): its figure untrue; RED (the cut that closed the quote, a copy): its figure ${qEn.closeFit} / ${qOpen.closeFit}, kept as typed, REFUSED`, { qEn, qZh, qOpen });
 // (b) a one-letter name beside a long prompt OF THAT LETTER: the prompt is named; the name (not in this start's line) is never blamed.
 // The unit's card counted the name's letter wherever it stood in the inner — the prompt's every «e» and the line's own — more than the
 // prompt's own cost, so it blamed the name (a prompt of other characters, under the overflow, never formed that red)
@@ -331,6 +341,21 @@ ok(Number.isInteger(SL.CUT_CEILING) && SL.CUT_CEILING > 0 && wTip.piece === 'the
   && wRed.widest > 4 * RC.MAX_COMMAND,
   `a first prompt of a megabyte (${PASTE.length} characters): the card's own work is bounded by the bound — ${wTip.calls} length computations (a typed piece one each, then ${wTip.cuts} cuts, at most ${SL.CUT_CEILING}), the longest cut composed ${wTip.widest} characters (the bound ${RC.MAX_COMMAND} plus one at most); its first ${wTip.fit} fit and one more does not — RED (the delta's first halving, a copy, from the typed length): a cut of ${wRed.widest} characters composed`,
   { tip: wTip, red: wRed });
+// (f) r11981 (B): THE EXTRA ARGUMENTS ARE SPLIT ONCE — a paste of 600,000 characters of extra arguments through the card, every read of
+// the WHOLE typed text counted (each String() of it: the hub's split reads it so): two reads (its characters, its one split) however
+// many steps the halving takes — RED (the follow's card, a copy from git: scripts/fixtures/b3972-card-split-each-step.txt): a split a step
+const SPLIT_RED = MC.load(SSH_REL, anchored(SSH_SRC, SSH_SRC.slice(CARD_A, CARD_B), fs.readFileSync(path.join(REPO, 'scripts/fixtures/b3972-card-split-each-step.txt'), 'utf8'), 'the card splitting the whole text each step'), 'card-split-each-step');
+const XA_BIG = quoted('w '.repeat(300000));
+const splitReads = (TL) => {
+  let reads = 0; const xa = { toString() { reads++; return XA_BIG; } };
+  const base = { cwd: '/home/u/p', args: ['--model', 'x', ...SPLIT(XA_BIG)], envPairs: [] };
+  const c = TL({ data: { reqId: 1, extraArgs: xa }, h: { name: 'm' }, bytes: sumLen(base), base, lengthOf: sumLen });
+  return { reads, piece: c && c.i18n && c.i18n.params && c.i18n.params.piece, fit: c && c.i18n && c.i18n.params ? Number(c.i18n.params.fit) : NaN };
+};
+const sTip = splitReads(SL.tooLongCard), sRed = splitReads(SPLIT_RED.tooLongCard);
+ok(sTip.piece === 'the extra arguments' && sTip.fit > 0 && sTip.reads <= 2 && sRed.reads >= 10,
+  `the extra arguments split ONCE (${XA_BIG.length} characters through the card): the whole typed text read ${sTip.reads} times (its characters, its one split) — RED (the follow's card, a copy: a split each step of the halving): ${sRed.reads} reads`,
+  { tip: sTip, red: sRed });
 
 console.log('— N6 (r11890 M1): under plain sh node is found — the keeper road with integration OFF, and the restore, under dash');
 const DASH = has('dash');
@@ -379,6 +404,85 @@ else {
     byShellK.push({ name, same, ...(gotK ? {} : { status: res.status, err: res.err }), ...(at >= 0 ? { at, got: gotK[at] === undefined ? '(none)' : String(gotK[at]).slice(0, 160), want: wantK[at] === undefined ? '(none)' : String(wantK[at]).slice(0, 160), words: [gotK.length, wantK.length] } : {}) });
   }
   ok(byShellK.length > 0 && byShellK.every((x) => x.same), `the keeper's BUILT line run by every login shell this machine holds (${byShellK.map((x) => x.name).join(', ')}): the keeper handed its run byte for byte, a hostile argument among them`, byShellK);
+}
+
+console.log('— N7 (r11981 (A)): under every sh a start gets the version manager\'s node before a system node, its newest BY NUMBER');
+{
+  // THE LAW (M1): WHAT STARTED AT THE RELEASE STILL STARTS. Each sh this machine holds runs as «sh» itself (the line's inner runs under
+  // it): a home with a distribution's OLD node on PATH (it fails, as on a modern operator) beside the manager's folder holding v9 and
+  // v20 — the BUILT keeper line (integration off) and the BUILT restore line start the keeper on v20; the manager's folder alone — v20,
+  // never v9 by text; no manager's folder — the release's run: the same node, the same PATH, the same programs started. RED (today's
+  // finder: the same line with the rung taken out): the old node; v9.
+  const RS = require(path.join(REPO, 'src/remote-shell.js'));
+  const NEW_NF = RS.nodeFinder(), OLD_NF = NEW_NF.replace(/if \[ -d "\$HOME\/\.nvm\/versions\/node" \][\s\S]*?;; esac; fi; /, '');
+  const SH_N7 = [['sh', has('sh')], ['dash', has('dash')], ['bash', has('bash')], ['zsh', has('zsh')], ['busybox sh', has('busybox')], ['busybox ash', has('busybox')]].filter(([, p]) => !!p);
+  const homeN7 = (tag, shPath, { sys, manager }) => {
+    const d = scratchDir(`n7-${tag}`), H = path.join(d, 'home'), bin = path.join(d, 'bin'), sysb = path.join(d, 'sysbin'), got = path.join(d, 'got'), runs = path.join(d, 'runs');
+    for (const x of [path.join(H, '.vibespace', 'bin'), path.join(H, 'p'), bin, sysb]) fs.mkdirSync(x, { recursive: true });
+    const node = (who, fail) => `#!/bin/sh\nprintf '%s\\n%s\\n' '${who}' "$PATH" > '${got}'\n${fail ? 'exit 1\n' : ''}`;
+    if (sys) fs.writeFileSync(path.join(sysb, 'node'), node('old', true), { mode: 0o755 });
+    if (manager) for (const v of ['v9.0.0', 'v20.0.0']) { const b = path.join(H, '.nvm', 'versions', 'node', v, 'bin'); fs.mkdirSync(b, { recursive: true }); fs.writeFileSync(path.join(b, 'node'), node(v), { mode: 0o755 }); }
+    fs.writeFileSync(path.join(H, '.vibespace', 'bin', 'vibespace-remote-keeper'), '// the keeper (the stand-in node only names it)\n');
+    for (const c of ['ls', 'sort', 'tail', 'dirname']) { const w = has(c); if (w) fs.writeFileSync(path.join(bin, c), `#!/bin/sh\necho ${c} >> '${runs}'\nexec '${w}' "$@"\n`, { mode: 0o755 }); }   // the programs a finder may start, counted
+    for (const c of ['env', 'cat', 'mkdir', 'rm', 'grep', 'sed', 'awk', 'tr', 'head', 'uname', 'find', 'chmod', 'id', 'stat', 'date', 'touch', 'printf', 'basename']) { const w = has(c); if (w) fs.symlinkSync(w, path.join(bin, c)); }
+    fs.symlinkSync(shPath, path.join(bin, 'sh'));   // THE sh under test (busybox named «sh» runs its sh)
+    return { d, H, bin, sysb, got, runs };
+  };
+  const runN7 = (name, shPath, line, hm) => {
+    for (const f of [hm.got, hm.runs]) fs.rmSync(f, { force: true });
+    const argv = name.startsWith('busybox') ? [name.split(' ')[1], '-c', line] : ['-c', line];
+    cp.spawnSync(shPath, argv, { cwd: hm.H, env: { PATH: `${hm.sysb}:${hm.bin}`, HOME: hm.H, LANG: 'C.UTF-8' }, encoding: 'utf8', timeout: 20000 });
+    const g = fs.existsSync(hm.got) ? fs.readFileSync(hm.got, 'utf8').split('\n') : [];
+    return { who: g[0] || null, path: g[1] || null, runs: fs.existsSync(hm.runs) ? fs.readFileSync(hm.runs, 'utf8').split('\n').filter(Boolean).sort().join(',') : '' };
+  };
+  const linesFor = async (hm) => {
+    const k = await drive('chat', 'claude', KSPEC, { integration: false, browser: '', cwd: path.join(hm.H, 'p') });
+    const kp = builtParts(k.last), inner = kp && kp.args[0];
+    const rs = BRM.restoreScript(), SID = 'k-n7-1';
+    return {
+      ok: !!inner && inner.split(NEW_NF).length === 2 && rs.split(NEW_NF).length === 2, inner,
+      keeper: k.last, keeperOld: inner ? RC.remoteCommand(kp.script, [inner.split(NEW_NF).join(OLD_NF)]) : '',
+      restore: RC.remoteCommand(rs, [SID, '__VS_OFFSET__']), restoreOld: RC.remoteCommand(rs.split(NEW_NF).join(OLD_NF), [SID, '__VS_OFFSET__']),
+    };
+  };
+  const n7 = [];
+  for (const [name, shPath] of SH_N7) {
+    const tag = name.replace(/\W+/g, '-');
+    const both = homeN7(`${tag}-both`, shPath, { sys: true, manager: true }), only = homeN7(`${tag}-only`, shPath, { sys: false, manager: true }), none = homeN7(`${tag}-none`, shPath, { sys: true, manager: false });
+    const lb = await linesFor(both), lo = await linesFor(only), ln = await linesFor(none);
+    n7.push({ shell: name, formed: lb.ok && lo.ok && ln.ok,
+      both: { keeper: runN7(name, shPath, lb.keeper, both).who, restore: runN7(name, shPath, lb.restore, both).who, keeperOld: runN7(name, shPath, lb.keeperOld, both).who, restoreOld: runN7(name, shPath, lb.restoreOld, both).who },
+      only: { keeper: runN7(name, shPath, lo.keeper, only).who, keeperOld: runN7(name, shPath, lo.keeperOld, only).who },
+      none: { keeper: runN7(name, shPath, ln.keeper, none), keeperOld: runN7(name, shPath, ln.keeperOld, none), restore: runN7(name, shPath, ln.restore, none), restoreOld: runN7(name, shPath, ln.restoreOld, none) } });
+  }
+  const sameRun = (a, b) => a.who === b.who && a.path === b.path && a.runs === b.runs;
+  if (!SH_N7.length) notFormed('N7 the version manager\'s node', 'no shell found on this machine');
+  else ok(n7.every((x) => x.formed && x.both.keeper === 'v20.0.0' && x.both.restore === 'v20.0.0' && x.both.keeperOld === 'old' && x.both.restoreOld === 'old'
+      && x.only.keeper === 'v20.0.0' && x.only.keeperOld === 'v9.0.0'
+      && x.none.keeper.who === 'old' && sameRun(x.none.keeper, x.none.keeperOld) && sameRun(x.none.restore, x.none.restoreOld)),
+    `the version manager's node before a system node, under ${n7.map((x) => x.shell).join(', ')} as sh: an old node on PATH beside the manager's v9 and v20 — the BUILT keeper line (integration off) and the BUILT restore line start on v20; the manager's folder alone — v20, never v9 by text; no manager's folder — the release's run (the same node, PATH and programs started) — RED (today's finder, the rung taken out of the same line): the old node; v9`,
+    n7);
+  // r11993: A LOGIN SHELL THAT REFUSES AN UNMATCHED GLOB — NATIVE zsh (not as sh), the manager's folder standing EMPTY: the built keeper
+  // line's inner, read by it as a login shell reads it, COMPLETES — the rungs after the loop run and the keeper starts on the PATH's node
+  // — RED (this follow's first text, scripts/fixtures/b3972-nvm-rung-bare-glob.txt: the loop a bare glob): «no matches found», it ends there
+  const ZSH = has('zsh');
+  if (!ZSH) notFormed('N7 the rung under native zsh', 'no zsh on this machine');
+  else {
+    const hz = homeN7('zsh-native', ZSH, { sys: true, manager: false });
+    fs.mkdirSync(path.join(hz.H, '.nvm', 'versions', 'node'), { recursive: true });   // the manager installed, no node under it
+    const lz = await linesFor(hz);
+    const NEW_RUNG = (NEW_NF.match(/if \[ -d "\$HOME\/\.nvm\/versions\/node" \][\s\S]*?;; esac; fi; /) || [''])[0];
+    const OLD_RUNG = fs.readFileSync(path.join(REPO, 'scripts/fixtures/b3972-nvm-rung-bare-glob.txt'), 'utf8').replace(/\n$/, '');
+    const runZ = (inner) => {
+      fs.rmSync(hz.got, { force: true });
+      const r = cp.spawnSync(ZSH, ['-c', inner], { cwd: hz.H, env: { PATH: `${hz.sysb}:${hz.bin}`, HOME: hz.H, LANG: 'C.UTF-8' }, encoding: 'utf8', timeout: 20000 });
+      return { who: fs.existsSync(hz.got) ? fs.readFileSync(hz.got, 'utf8').split('\n')[0] : null, status: r.status, err: String(r.stderr || '').slice(0, 200) };
+    };
+    const zTip = runZ(lz.inner || ''), zRed = runZ((lz.inner || '').split(NEW_RUNG).join(OLD_RUNG));
+    ok(!!NEW_RUNG && !!lz.inner && lz.inner.split(NEW_RUNG).length === 2 && zTip.who === 'old' && zRed.who === null && /no matches found/.test(zRed.err),
+      `native zsh (a login shell that refuses an unmatched glob), the manager's folder empty: the built keeper line's inner completes — the rungs after the loop run, the keeper starts on the PATH's node (${zTip.who}) — RED (the loop a bare glob, this follow's first text): «no matches found», nothing after it ran (${JSON.stringify(zRed)})`,
+      { zTip, zRed });
+  }
 }
 
 const NUMBERS = rows.map((x) => `${x.what.replace(/^(\w+), the ssh /, '$1 ').replace(/ \(.*\)$/, '')} ${x.built}`).join(' · ');

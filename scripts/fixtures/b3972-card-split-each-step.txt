@@ -1,0 +1,28 @@
+function tooLongCard({ data, h, bytes, base, lengthOf }) {
+  const swap = (list, v, to) => list.map((x) => (x === v ? to : x));
+  const swapPairs = (pairs, v, to) => pairs.map((p) => { const s = String(p), i = s.indexOf('='); return i > 0 && s.slice(i + 1) === v ? s.slice(0, i + 1) + to : p; });
+  const swapRun = (list, run, to) => { for (let i = list.length - run.length; run.length && i >= 0; i--) { let m = true; for (let j = 0; m && j < run.length; j++) m = list[i + j] === run[j]; if (m) return [...list.slice(0, i), ...to, ...list.slice(i + run.length)]; } return list; };
+  const typed = { extraArgs: Array.isArray(data.extraArgs) ? data.extraArgs.map(String).join(' ') : String(data.extraArgs || ''), initialPrompt: String(data.initialPrompt || ''), cwd: String(base.cwd || ''), sessionName: String(data.sessionName || '') };
+  // the start composed with piece k cut to its first n characters (n = 0: the piece empty — where it stands whole, as an argument, a
+  // pair's value, the extra-argument run)
+  const read = {}, pointsOf = (k) => read[k] || (read[k] = k === 'extraArgs' && Array.isArray(data.extraArgs) ? data.extraArgs.map((e) => [...String(e)]) : [...typed[k]]);   // each piece's characters, ONCE
+  const cutOf = (k, n) => {
+    if (k === 'extraArgs') return { ...base, args: swapRun(base.args, splitExtraArgs(data.extraArgs), n > 0 ? cutExtraArgs(data.extraArgs, n, pointsOf(k)) : []) };
+    const to = pointsOf(k).slice(0, n).join('');
+    return k === 'cwd' ? { cwd: to, args: swap(base.args, typed.cwd, to), envPairs: swapPairs(base.envPairs, typed.cwd, to) }
+      : { ...base, args: swap(base.args, typed[k], to), envPairs: swapPairs(base.envPairs, typed[k], to) };
+  };
+  const over = Number(bytes) - RC.MAX_COMMAND;
+  const sized = TYPED_PIECES.filter(([k]) => typed[k]).map(([k, words]) => ({ k, words, chars: [...typed[k]].length, cost: Number(bytes) - lengthOf(cutOf(k, 0)) }));
+  const best = sized.filter((x) => x.cost > 0 && x.cost >= over).sort((a, b) => b.cost - a.cost)[0] || null;
+  let fit = 0;
+  if (best) {   // lo: a count measured as fitting (0: the piece's removal, its cost ≥ the overflow); hi: one that does not (W1: at most the bound plus one)
+    let lo = 0, hi = Math.min(best.chars, RC.MAX_COMMAND + 1);
+    for (let step = 0; hi - lo > 1 && step < CUT_CEILING; step++) { const mid = lo + Math.floor((hi - lo) / 2); if (lengthOf(cutOf(best.k, mid)) <= RC.MAX_COMMAND) lo = mid; else hi = mid; }
+    fit = lo;
+  }
+  const card = (key, params, words) => ({ type: 'error', reqId: data.reqId, code: 'start_too_long', message: key.replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined ? params[k] : m)), i18n: { key, params, ...(words ? { words } : {}) } });
+  const machine = String((h && h.name) || '');
+  if (!best || fit < 1) return card(START_TOO_LONG_WHOLE, { machine });
+  return card(START_TOO_LONG, { machine, piece: best.words, chars: String(best.chars), fit: String(fit) }, ['piece']);
+}

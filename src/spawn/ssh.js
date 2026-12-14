@@ -40,46 +40,45 @@ const TYPED_PIECES = [['extraArgs', i18nKey('the extra arguments')], ['initialPr
  *  src/spawn/line.js splitExtraArgs); its cost is THE BUILT LENGTH WITH IT AND WITHOUT IT — the line composed once more with that piece
  *  empty (`lengthOf`, from the road itself: the builder's own length of the line composed with the pieces given, no line made). The ONE
  *  piece whose removal alone would fit (the largest such) is named, with its characters and HOW MANY OF ITS FIRST CHARACTERS FIT — a
- *  figure that STARTS (r11915): the piece cut to its first N characters as typed (an open quote closed again), measured the same way,
+ *  figure that STARTS (r11915, r11981 (C)): the piece cut to its first N characters EXACTLY as typed (nothing repaired), measured the same way,
  *  found by HALVING between a count measured as fitting (none of it: its removal fits) and one that does not, at most CUT_CEILING
  *  length computations — never a walk a step at a time, never an average (a head of Chinese and a tail of English cost unlike their
  *  average). r11916 W1: THE HALVING'S WORK IS BOUNDED BY THE BOUND, NOT BY WHAT WAS TYPED — its upper count is the smaller of the
  *  piece's length and the bound plus one (no more characters than the bound has bytes can fit: a character costs at least one encoded
- *  byte), and each piece's characters are read ONCE. The figure is always one it measured as fitting; the ONE case where it may not be
- *  the largest: extra arguments padded with blanks (a blank BETWEEN arguments costs nothing, so past the bound's count some may fit).
+ *  byte), and each piece's characters are read ONCE; the extra arguments are split ONCE (r11981 (B)). The figure is always one it MEASURED
+ *  as fitting as typed; it may not be the largest: extra arguments padded with blanks (a blank BETWEEN arguments costs nothing), and a
+ *  cut inside a quoted span (the open quote splits the rest into words, so «fits» need not grow with N). NOT BUILT, named: an argument
+ *  or a pair's value EQUAL to the typed piece is cut with it (a contrived pair).
  *  Where no piece would fit alone, or none of it fits, the sentence names no piece. Its words in the person's language (the card reads
  *  `i18n`; `words` = the params that are keys themselves). */
 const CUT_CEILING = 24;   // r11915: the most length computations the figure may take (each one composition of the line, no line made)
-/** r11915 (a): the extra arguments as typed, cut to their FIRST n characters with AN OPEN QUOTE CLOSED AGAIN (the ONE split's grammar: a
- *  quoted span is whole or it is open — the first open one is closed); a list keeps its elements, the last one cut. `pts`: the typed
- *  text's characters (a list: each element's), read once by the caller */
+/** r11981 (C) (r11915 (a) asked for the wrong thing): the extra arguments cut to their FIRST n characters EXACTLY AS TYPED — nothing
+ *  repaired: a quote the cut leaves open stays open, as it does for a person who keeps those characters, and a quote the person never
+ *  closed stays unclosed — then read by the hub's ONE split; a list keeps its elements, the last one cut. `pts`: the typed text's
+ *  characters (a list: each element's), read once by the caller */
 function cutExtraArgs(v, n, pts) {
   if (Array.isArray(v)) { const out = []; let left = n; for (const cs of pts) { if (left <= 0) break; out.push(cs.slice(0, left).join('')); left -= cs.length + 1; } return out; }
-  const s = pts.slice(0, n).join('');
-  for (let i = 0; i < s.length;) {
-    if (/\s/.test(s[i])) { i++; continue; }
-    const q = s[i];
-    if (q === '"' || q === "'") { const j = s.indexOf(q, i + 1); if (j < 0) return splitExtraArgs(s + q); i = j + 1; continue; }
-    while (i < s.length && !/\s/.test(s[i])) i++;
-  }
-  return splitExtraArgs(s);
+  return splitExtraArgs(pts.slice(0, n).join(''));
 }
 function tooLongCard({ data, h, bytes, base, lengthOf }) {
   const swap = (list, v, to) => list.map((x) => (x === v ? to : x));
   const swapPairs = (pairs, v, to) => pairs.map((p) => { const s = String(p), i = s.indexOf('='); return i > 0 && s.slice(i + 1) === v ? s.slice(0, i + 1) + to : p; });
-  const swapRun = (list, run, to) => { for (let i = list.length - run.length; run.length && i >= 0; i--) { let m = true; for (let j = 0; m && j < run.length; j++) m = list[i + j] === run[j]; if (m) return [...list.slice(0, i), ...to, ...list.slice(i + run.length)]; } return list; };
   const typed = { extraArgs: Array.isArray(data.extraArgs) ? data.extraArgs.map(String).join(' ') : String(data.extraArgs || ''), initialPrompt: String(data.initialPrompt || ''), cwd: String(base.cwd || ''), sessionName: String(data.sessionName || '') };
   // the start composed with piece k cut to its first n characters (n = 0: the piece empty — where it stands whole, as an argument, a
   // pair's value, the extra-argument run)
   const read = {}, pointsOf = (k) => read[k] || (read[k] = k === 'extraArgs' && Array.isArray(data.extraArgs) ? data.extraArgs.map((e) => [...String(e)]) : [...typed[k]]);   // each piece's characters, ONCE
+  const charsOf = (k) => (k === 'extraArgs' && Array.isArray(data.extraArgs) ? pointsOf(k).reduce((a, cs) => a + cs.length, 0) + Math.max(0, pointsOf(k).length - 1) : pointsOf(k).length);
+  // r11981 (B): the extra arguments split ONCE by the hub's one split, and the run's place in the line found ONCE; each cut splices there
+  const xaRun = typed.extraArgs ? splitExtraArgs(data.extraArgs) : [];
+  const xaAt = (() => { for (let i = base.args.length - xaRun.length; xaRun.length && i >= 0; i--) { let m = true; for (let j = 0; m && j < xaRun.length; j++) m = base.args[i + j] === xaRun[j]; if (m) return i; } return -1; })();
   const cutOf = (k, n) => {
-    if (k === 'extraArgs') return { ...base, args: swapRun(base.args, splitExtraArgs(data.extraArgs), n > 0 ? cutExtraArgs(data.extraArgs, n, pointsOf(k)) : []) };
+    if (k === 'extraArgs') return xaAt < 0 ? { ...base } : { ...base, args: [...base.args.slice(0, xaAt), ...(n > 0 ? cutExtraArgs(data.extraArgs, n, pointsOf(k)) : []), ...base.args.slice(xaAt + xaRun.length)] };
     const to = pointsOf(k).slice(0, n).join('');
     return k === 'cwd' ? { cwd: to, args: swap(base.args, typed.cwd, to), envPairs: swapPairs(base.envPairs, typed.cwd, to) }
       : { ...base, args: swap(base.args, typed[k], to), envPairs: swapPairs(base.envPairs, typed[k], to) };
   };
   const over = Number(bytes) - RC.MAX_COMMAND;
-  const sized = TYPED_PIECES.filter(([k]) => typed[k]).map(([k, words]) => ({ k, words, chars: [...typed[k]].length, cost: Number(bytes) - lengthOf(cutOf(k, 0)) }));
+  const sized = TYPED_PIECES.filter(([k]) => typed[k]).map(([k, words]) => ({ k, words, chars: charsOf(k), cost: Number(bytes) - lengthOf(cutOf(k, 0)) }));
   const best = sized.filter((x) => x.cost > 0 && x.cost >= over).sort((a, b) => b.cost - a.cost)[0] || null;
   let fit = 0;
   if (best) {   // lo: a count measured as fitting (0: the piece's removal, its cost ≥ the overflow); hi: one that does not (W1: at most the bound plus one)
