@@ -55,6 +55,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { loadPage, afterNavigation } from './cdp-page-load.mjs';
+import { jointStep } from './joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
@@ -75,6 +76,11 @@ const chromeDir = scratch('mobile-back-chrome'); // its own registered scratch r
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const PREV = 'data:text/html,<title>prev</title><h1>the page before VibeSpace</h1>';
 let pass = 0, fail = 0;
+// 主开发 r12016 / r12102 (scripts/joint-step.mjs): THE JOINT STEP is the helper's — read from the frame itself, pressed inside the link
+// and the frame's own size, its forming a FACT. A road whose joint step did NOT form is red BY ITS OWN NAME, the Chrome named: never
+// green, never a skip, never the product's red. jointRed says so and is true (the leg then judges nothing of the product).
+const jointRed = (n, x, e) => { if (!x || !x.joint || x.joint.formed) return false; check(`${n} — THE JOINT STEP DID NOT FORM (${x.joint.chrome}): ${x.joint.words}`, false, e); return true; };
+const jchecked = (n, x, c, e) => { if (!jointRed(n, x, e)) check(n, c, e); };
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${n}`); } else { fail++; console.log(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 700) : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -546,10 +552,8 @@ try {
     /** G3's road with ONE iframe link followed inside the OLDER document (the embedded Browser window following a link). */
     const iframeRoad = async () => {
       await phone(...DIMS); await boot(); await touch382();
-      const j0 = (await cdp('Page.getNavigationHistory')).entries.length;
-      await evalJs(`(() => { const f = document.createElement('iframe'); f.src = ${JSON.stringify(OTHER + 'link')}; f.style.cssText = 'position:fixed;left:0;top:0;width:380px;height:220px;z-index:2147483647;border:0'; document.body.appendChild(f); return true; })()`);
-      await sleep(1500); await tapAt(150, 100); await sleep(1200); // a tap on its link: a joint step
-      const step = (await cdp('Page.getNavigationHistory')).entries.length - j0;
+      const joint = await jointStep({ cdp, evalJs, tapAt, sleep, cdpPort: CDP_PORT, linkUrl: OTHER + 'link' }); // the joint step, from the frame's own numbers (scripts/joint-step.mjs)
+      const step = joint.entries[1] - joint.entries[0];
       await afterNavigation(cdp, () => evalJs(`location.href = '/?session=back-reload-3'; true`), { bootMs: 25000, what: 'after location.href = /?session=back-reload-3' }); await afterBoot();
       const t0 = Date.now();
       await atHome(); const a = await backAndSee(300); const armed = (await toasts().catch(() => [])).includes('Press back again to exit') && a.onApp && !a.loaded;
@@ -557,7 +561,7 @@ try {
       if (x.onApp) await settle(); else { await loadPage(cdp, ORIGIN + '/', { bootMs: 25000 }); await afterBoot(); } // the diary is read on a VibeSpace page
       const rows = (await diary()).filter((r) => r.t >= t0), d0 = rows[0]?.d;
       const hops = rows.filter((r) => r.k === 'hop' && r.d !== d0 && !r.drop), hopDoc = hops[0]?.d;
-      return { step, armed, exit: x, loads, hops, booted: !!hopDoc && rows.some((r) => r.k === 'boot' && r.d === hopDoc), stayBoot: rows.filter((r) => r.k === 'boot' && r.d !== d0).map((r) => `${r.type}/${r.step}`).slice(0, 2) };
+      return { step, joint, armed, exit: x, loads, hops, booted: !!hopDoc && rows.some((r) => r.k === 'boot' && r.d === hopDoc), stayBoot: rows.filter((r) => r.k === 'boot' && r.d !== d0).map((r) => `${r.type}/${r.step}`).slice(0, 2) };
     };
     /** The stay arm's exit (nothing of ours below: the browser's own back leaves), then a FORWARD press inside 5 s. */
     const forwardRoad = async () => {
@@ -574,8 +578,8 @@ try {
     const G7 = await iframeRoad(), G8 = await forwardRoad();
     console.log('  · round 1 ' + JSON.stringify({ R7, R8 }).slice(0, 700));
     console.log('  · shipped ' + JSON.stringify({ G7, G8 }).slice(0, 700));
-    check('G7 RED (round 1): one iframe link inside the older document — the exit\'s go() LANDS on that document, which boots and stays (a load: the owner\'s symptom)', !!R7 && R7.step === 1 && gateOf(R7.armed) && gateOf(R7.exit.onApp) && R7.loads === 1, R7);
-    check('G7 the shipped wiring: the exit ends on the page before VibeSpace — ONE extra load, the older document never boots the app (its diary row: hop 1, then gone)', G7.step === 1 && gateOf(G7.armed) && !G7.exit.onApp && gateOf(G7.exit.url.startsWith('data:')) && G7.loads === 1 && G7.hops.length === 1 && G7.hops[0].n === 1 && !G7.booted, G7);
+    jchecked('G7 RED (round 1): one iframe link inside the older document — the exit\'s go() LANDS on that document, which boots and stays (a load: the owner\'s symptom)', R7, !!R7 && R7.step === 1 && gateOf(R7.armed) && gateOf(R7.exit.onApp) && R7.loads === 1, R7);
+    jchecked('G7 the shipped wiring: the exit ends on the page before VibeSpace — ONE extra load, the older document never boots the app (its diary row: hop 1, then gone)', G7, G7.step === 1 && gateOf(G7.armed) && !G7.exit.onApp && gateOf(G7.exit.url.startsWith('data:')) && G7.loads === 1 && G7.hops.length === 1 && G7.hops[0].n === 1 && !G7.booted, G7);
     check('G8 RED (round 1): the stay arm\'s exit, then a FORWARD press inside 5 s — «a back press cost a page load» is filed (the diary\'s cost row)', !!R8 && gateOf(R8.left) && gateOf(R8.back) && R8.cost === 1, R8);
     check('G8 the shipped wiring: the same forward press files nothing — the boot row says came other (from another site\'s page)', gateOf(G8.left) && gateOf(G8.back) && G8.cost === 0 && G8.incidents === 0 && G8.boot?.came === 'other', G8);
   }
