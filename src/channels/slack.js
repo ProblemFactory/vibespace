@@ -1079,19 +1079,26 @@ function create(record = {}, deps = {}) {
       // the pace when the person is not kept fresh): another team reads `external`; not known (not read, the read failed, no team
       // on the record, no own workspace named) reads `unknown` — a kind the rule does not list, so a direct send waits.
       // r11897 S1: `public` only where the vendor says channel; a shape this adapter does not know reads `unknown` too.
-      // NAMED LIMITS (what is left): a workspace guest inside an internal conversation, a group DM whose shared flag is not set (its
-      // members are not read one by one) and a conversation shared across one organization's own workspaces are not seen as another
-      // organization; a direct message with a person of ANOTHER workspace of the same Enterprise Grid organization reads `external`
-      // (held, never sent through)
+      // NAMED LIMITS (what is left): a workspace guest inside an internal conversation, and a conversation shared across one
+      // organization's own workspaces, are not seen as outside the workspace; a direct message with a person of ANOTHER workspace of
+      // the same Enterprise Grid organization reads `external` (held, never sent through); an answer naming another conversation fails
+      // the whole read (the row waits and is asked again — whether the vendor ever answers so is not established)
       let imPeer = null;
       if (c.is_im && !ext) {
         const peer = typeof c.user === 'string' && ID_RE.test(c.user) ? c.user : null;
-        if (peer) await namePeople([peer]);   // a person kept fresh costs nothing; else ONE users.info (a rate refusal fails the read)
+        // a person kept fresh costs nothing; else ONE users.info inside the pace. r11934 F1: ITS REFUSAL IS CAUGHT HERE — the pace, an
+        // ended consent: the person is NOT KNOWN (review) and the rest of the read stands (the reply box of a review DM stays)
+        if (peer) { try { await namePeople([peer]); } catch { /* the person not known */ } }
+        // r11937 W2: only a record FRESH at this read decides (a kept one past its bound whose refresh was refused is not used —
+        // whether a person's workspace can change under one id is not established): else not known, read again at the next reply
         const p = peer ? people.get(peer) : null, mine = selfTeam();
-        imPeer = p && p.team && mine ? (p.team === mine ? 'own' : 'other') : null;
+        const freshP = !!(p && now() - p.at < PEOPLE_TTL_MS);
+        imPeer = freshP && p.team && mine ? (p.team === mine ? 'own' : 'other') : null;
       }
+      // r11934 F3: a GROUP direct message (is_mpim) is not «private» by its shape — its members are not read one by one: `group`, a
+      // kind the rule does not list (an agent's reply there always waits), unless the shared flag says external
       const kind = ext ? 'external' : c.is_im ? (imPeer === 'own' ? 'dm' : imPeer === 'other' ? 'external' : 'unknown')
-        : (c.is_private || c.is_mpim || c.is_group) ? 'private' : c.is_channel === true ? 'public' : 'unknown';
+        : c.is_mpim ? 'group' : (c.is_private || c.is_group) ? 'private' : c.is_channel === true ? 'public' : 'unknown';
       const membersN = Number.isFinite(Number(c.num_members)) ? Number(c.num_members) : null;
       return {
         read: member ? 'yes' : 'no', sendAs, why, at: now(),

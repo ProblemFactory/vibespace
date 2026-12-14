@@ -329,7 +329,10 @@ function appendReplyTarget(card, p) {
   }
   // design 012 (Slack S1, D20 / D21): WHO WILL SEE IT and WHO IT NOTIFIES — both decided when it was proposed (the ids
   // sent are the ones decided then); an @name that matched nobody is said, it goes out as plain words
-  if (p.audience && p.audience.kind) card.appendChild(envRow('chan-prop-audience', t('Seen by'), audienceText(p.audience)));
+  // r11937 W1: the audience's words come from the ONE pure reader (every kind of the closed set by name); a kind it does not
+  // know draws NO row — never «everyone in the workspace»
+  const seenBy = p.audience && p.audience.kind ? P.audienceWords(p.audience, { t }) : null;
+  if (seenBy) card.appendChild(envRow('chan-prop-audience', t('Seen by'), seenBy));
   const pr = p.prepared;
   if (pr && typeof pr === 'object') {
     // B-82c2 round wfgpbe038 RULE C: the press found a decision this card had not shown (an edit, or a proposal decided only
@@ -370,16 +373,6 @@ function openWhyText(names, why) {
   if (why === 'members-partial') return t('{names} — sent as plain words, nobody is notified: the chat has more members than one look-up reads', { names });
   if (why === 'members-signed-out') return t('{names} — sent as plain words, nobody is notified: this account\'s sign-in has expired', { names });
   return t('{names} — sent as plain words, nobody is notified: the chat\'s members were not looked up', { names });
-}
-/** design 012 D20: the audience in words — a DM, a private conversation's members, the whole workspace, or a
- *  conversation shared with other organizations (named). */
-function audienceText(a) {
-  const orgs = Array.isArray(a.orgs) ? a.orgs : [];
-  const title = a.title ? `${a.title} · ` : '';
-  if (a.kind === 'dm') return t('only the person in this direct message');
-  if (a.kind === 'private') return title + (Number.isInteger(a.members) ? t('its {n} members', { n: a.members }) : t('its members'));
-  if (a.kind === 'external') return title + t('everyone in it — includes people from {orgs}', { orgs: orgs.slice(1).join(', ') || t('another organization') });
-  return title + (orgs[0] ? t('everyone in {org}', { org: orgs[0] }) : t('everyone in the workspace')) + (Number.isInteger(a.members) ? ` (${a.members})` : '');
 }
 /** F6 (r6 verify): a card that just appeared or moved takes no decision for `P.ARM_MS` — it LOOKS inert
  *  (`chan-prop-arming`) and a person's click on it does nothing but say so; the verdict is PURE (`P.armVerdict`). */
@@ -495,7 +488,7 @@ export function reasonLabel(r, detail = null) {
   switch (r) {
     case 'channel-policy': return t('this channel requires review');
     // Slack «send directly» (主开发 r11355 E3): the audience rule's two cases, read from the card's own verdict
-    case 'audience': return detail && detail.audience === 'shared' ? t('it includes people from another organization') : t('who would see it is not known yet');
+    case 'audience': return detail && detail.audience === 'shared' ? t('it includes people outside your workspace') : detail && detail.audience === 'group' ? t('a group direct message (its members are not read one by one)') : t('who would see it is not known yet');
     case 'links': return t('the text carries a link');
     case 'attachments': return t('it carries an attachment');
     case 'off-hours': return t('outside working hours');

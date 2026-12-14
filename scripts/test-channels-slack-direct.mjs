@@ -34,6 +34,11 @@
 //      authority is judged on that read and it goes. RED: a copy judging the kept entry (policy and authority)
 //   ⑬ r11897 S5: the read refused by the account's own pace ⇒ waits; where shared, a thread reply and a file wait; where
 //      public, the thread reply goes into the thread after one read
+//   ⑭ r11934 F1: the DM person's lookup refused by the pace leaves the person not known — a direct send waits, a review DM keeps
+//      its reply box (RED: the lookup's refusal failing the whole read); F3: a group DM set to direct waits («group»), the
+//      picker says so, the policy door refuses direct (RED: an adapter copy reading the group DM as private sends); r11937 W2: a
+//      stale person record whose refresh is refused is not used — waits (RED: the stale record used sends); W1 (in ①): every
+//      kind's «Seen by» words and a CENSUS of the audience kind's readers (REDS: a planted sixth kind; a reader lacking one)
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -75,11 +80,13 @@ const FAST_PACE = (() => { let t = 0; return { paceClock: () => t, sleep: (ms) =
 const AGENT = { kind: 'agent', id: 'agent-direct-1', name: 'Worker', groups: [], msgLevelFor: () => 'none' };
 const PRINCIPAL = { kind: 'agent', id: AGENT.id, name: AGENT.name };
 const quiet = { log() {}, warn() {}, error() {} };
-const SHARED_WORDS = 'it includes people from another organization: every message waits for your approval';
+const SHARED_WORDS = 'it includes people outside your workspace: every message waits for your approval';
 const UNKNOWN_WORDS = 'who would see it is not known yet: every message waits for your approval until it is — it is read when the conversation is next opened or written to';
 const UNKNOWN_CAP = 'send waits: who would see it is not known yet — it is read when the conversation is next opened or written to';
+const GROUP_WORDS = 'a group direct message: its members are not read one by one — the replies an agent drafts here always wait for your approval, whatever its setting';
+const GROUP_REASON = 'a group direct message (its members are not read one by one)';
 const KEPT_WORDS = 'your “send directly” is kept and applies again if it stops being shared';
-const REFUSE_SHARED = 'This conversation includes people from another organization: “send directly” is not offered here — every message waits for your approval';
+const REFUSE_SHARED = 'This conversation includes people outside your workspace: “send directly” is not offered here — every message waits for your approval';
 const ROW = slack.caps;   // the NEW row: policyModes review+direct, accountPolicyModes review, directAudiences dm/private/public
 
 const failInfo = { on: false };   // ⑥ (b): conversations.info fails while on (a transport error)
@@ -159,6 +166,10 @@ console.log('① the pure audience rule, its words and the write\'s cap');
   ok(mShared.modes.join() === 'review' && mShared.value === 'review' && mShared.offersDirect === false && mShared.sourceText === `${SHARED_WORDS} — ${KEPT_WORDS}` && mShared.delegationText === `Not full delegation — ${SHARED_WORDS}`, 'the picker for a KNOWN-shared conversation lists review alone, its value review, with the sentence and (r11897 S3 (b)) that the kept «send directly» applies again if it stops being shared; the delegation line says it', mShared);
   const mUnknown = P.policyRowModel({ grain: 'conversation', policy: { ...none, inherits: { mode: 'review', source: 'default' } } });
   ok(mUnknown.modes.join() === 'review,direct' && mUnknown.value === 'direct' && mUnknown.mode === 'review' && mUnknown.sourceText === UNKNOWN_WORDS, 'an audience NOT known: the picker still offers direct, the choice kept, reading review with its clause', mUnknown);
+  // r11934 F3: a GROUP direct message — its own held case, said truly, offering no direct
+  const grp = pol('group'), dGrp = d(grp), mGrp = P.policyRowModel({ grain: 'conversation', policy: { ...grp, inherits: { mode: 'review', source: 'default' } } });
+  const capG = F.authorityCapCode({ offersSend: true, sendWhy: null, policyRequiresReview: true, audienceWhy: 'group' });
+  ok(grp.mode === 'review' && grp.audienceWhy === 'group' && dGrp.mode === 'review' && dGrp.detail.audience === 'group' && mGrp.modes.join() === 'review' && mGrp.value === 'review' && mGrp.sourceText === GROUP_WORDS && capG.code === 'audience-group' && F.authorityCapText(capG) === GROUP_WORDS && F.writeCapCode({ offersSend: true, sendWhy: null, policyRequiresReview: true, audienceWhy: 'group' }).code === 'audience-group', 'r11934 F3: a GROUP DM reads review (its own case «group»), the picker offers review alone and says truly that the replies always wait, a send grant is refused at the write', { grp: grp.audienceWhy, d: dGrp.detail.audience, src: mGrp.sourceText });
   const mAcct = P.policyRowModel({ grain: 'account', policy: { mode: 'review', source: 'default', modes: P.policyModesOf(ROW, 'account'), convModes: P.policyModesOf(ROW, 'conversation') } });
   ok(mAcct.offersDirect === false && mAcct.perConversation === true && mAcct.choices.map((c) => c.value).join() === 'review,', 'the ACCOUNT picker offers review only and knows its conversations may send directly (its own sentence)', mAcct.choices);
   // the cap: its words, the write, the read
@@ -174,15 +185,39 @@ console.log('① the pure audience rule, its words and the write\'s cap');
   // zh and ja carry every word this unit added (the reason's two cases, the clauses, the delegation line, the account's sentence)
   const ZH = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default;
   const JA = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
-  const WORDS = [SHARED_WORDS, UNKNOWN_WORDS, UNKNOWN_CAP, 'Not full delegation — {why}', 'it includes people from another organization', 'who would see it is not known yet',
-    'On this channel, “send directly” is chosen for one conversation at a time (its Reach & policy…); the account always asks first.', KEPT_WORDS, REFUSE_SHARED];
+  const WORDS = [SHARED_WORDS, UNKNOWN_WORDS, UNKNOWN_CAP, 'Not full delegation — {why}', 'it includes people outside your workspace', 'who would see it is not known yet',
+    'On this channel, “send directly” is chosen for one conversation at a time (its Reach & policy…); the account always asks first.', KEPT_WORDS, REFUSE_SHARED, GROUP_WORDS, GROUP_REASON, 'the {n} people in this group direct message', 'the people in this group direct message', 'everyone in it — includes people outside your workspace'];
   const missing = WORDS.filter((w) => !(w in ZH) || !(w in JA));
   ok(missing.length === 0, `zh and ja carry every new word (${WORDS.length})`, missing);
   const OUTBOX = fs.readFileSync(path.join(REPO, 'src/lib/channel-outbox.js'), 'utf-8');
   const caseLine = OUTBOX.split('\n').find((l) => l.includes("case 'audience':")) || '';
-  ok(caseLine.includes("t('it includes people from another organization')") === true && caseLine.includes("t('who would see it is not known yet')") === true && caseLine.includes("detail.audience === 'shared'") === true, 'the card\'s reason words (reasonLabel) read the case from the card\'s own verdict', caseLine.trim());
+  ok(caseLine.includes("t('it includes people outside your workspace')") === true && caseLine.includes("t('who would see it is not known yet')") === true && caseLine.includes("detail.audience === 'shared'") === true, 'the card\'s reason words (reasonLabel) read the case from the card\'s own verdict', caseLine.trim());
   const WORDS_SRC = fs.readFileSync(path.join(REPO, 'src/lib/channel-words.js'), 'utf-8');
   ok(WORDS_SRC.includes(`if (r.why === 'audience-shared') return t('${REFUSE_SHARED}');`) === true, 'r11897 S3 (c): the policy door\'s «audience shared» refusal is worded in the person\'s language (routeErrorText; zh and ja above)');
+  // r11937 W1: WHO WILL SEE IT, in words — every kind of the closed set by name; a kind the reader does not know is no row
+  const AW = (a) => P.audienceWords(a);
+  const aw = { group3: AW({ kind: 'group', members: 3, title: 'mpdm-x' }), group: AW({ kind: 'group' }), extNone: AW({ kind: 'external', orgs: ['Acme'] }), extNamed: AW({ kind: 'external', orgs: ['Acme', 'Globex'], title: '#partners' }), dm: AW({ kind: 'dm' }), priv: AW({ kind: 'private', members: 4, title: '#ops' }), pub: AW({ kind: 'public', orgs: ['Acme'], members: 40, title: '#general' }), planted: AW({ kind: 'planted' }) };
+  ok(aw.group3 === 'the 3 people in this group direct message' && aw.group === 'the people in this group direct message', `W1: a group DM's card says the people in it, with their number where known («${aw.group3}» / «${aw.group}») — never the workspace`);
+  ok(aw.extNone === 'everyone in it — includes people outside your workspace' && aw.extNamed === '#partners · everyone in it — includes people from Globex', `W1: an external kind with no other organization named says «people outside your workspace» (${aw.extNone}); a named one names it (${aw.extNamed})`);
+  ok(aw.dm === 'only the person in this direct message' && aw.priv === '#ops · its 4 members' && aw.pub === '#general · everyone in Acme (40)' && aw.planted === null, 'W1: the other kinds keep their words; a kind the reader does not know gives NO row (null), never «everyone in the workspace»', aw);
+  const OUTBOX_SRC = fs.readFileSync(path.join(REPO, 'src/lib/channel-outbox.js'), 'utf-8');
+  ok(OUTBOX_SRC.includes('P.audienceWords(p.audience, { t })') === true && /function audienceText\(/.test(OUTBOX_SRC) === false && OUTBOX_SRC.includes("if (seenBy) card.appendChild(envRow('chan-prop-audience'") === true, 'W1: the approval card draws «Seen by» from that ONE reader, and only when it has words');   // stale-pins: kept — a deliberate absence check (the card's own wording function is gone)
+  // THE CENSUS: every reader of an audience kind names every kind of the registry's closed set (src/channels/index.js AUDIENCE_KINDS)
+  const READERS = [
+    { name: 'the card\'s words (channel-policy audienceWords)', file: 'src/channel-policy.js', from: 'function audienceWords(', to: '\n}\n' },
+    { name: 'the policy\'s hold (channel-policy AUDIENCE_HOLD_OF)', file: 'src/channel-policy.js', from: 'const AUDIENCE_HOLD_OF', to: ';\n' },
+    { name: 'the adapter\'s rule (slack convCaps kind)', file: 'src/channels/slack.js', from: "const kind = ext ? 'external'", to: ';\n' },
+  ];
+  const textOf = (r, src = fs.readFileSync(path.join(REPO, r.file), 'utf-8')) => { const i0 = src.indexOf(r.from); return i0 < 0 ? '' : src.slice(i0, src.indexOf(r.to, i0) + r.to.length); };
+  // a kind is NAMED as a quoted literal ('dm') or as a table key (dm:)
+  const names = (text, k) => text.includes(`'${k}'`) || new RegExp(`\\b${k}\\s*:`).test(text);
+  const lacking = (kinds, texts) => texts.flatMap(([name, text]) => (text ? kinds.filter((k) => !names(text, k)).map((k) => `${name} lacks '${k}'`) : [`${name}: NOT FOUND`]));
+  const KINDS = CH.AUDIENCE_KINDS.slice(), texts = READERS.map((r) => [r.name, textOf(r)]);
+  const miss = lacking(KINDS, texts);
+  ok(KINDS.length === 5 && KINDS.includes('group') === true && miss.length === 0, `W1 CENSUS: each of the ${READERS.length} readers of an audience kind names every kind of the registry's set (${KINDS.join(', ')})`, miss);
+  const planted = lacking([...KINDS, 'planted'], texts), cardText = texts[0][1];
+  const oneLacks = lacking(KINDS, [[texts[0][0], cardText.split('\n').filter((l) => !l.includes("case 'group':")).join('\n')], texts[1], texts[2]]);
+  ok(planted.length === READERS.length && planted.every((x) => x.endsWith("lacks 'planted'")) === true && oneLacks.length === 1 && oneLacks[0] === "the card's words (channel-policy audienceWords) lacks 'group'", `NEGATIVE CONTROLS — a sixth kind planted in the set is named lacking in every reader (${planted.length}); a card without the group case is named by reader and kind (${oneLacks.join('; ')})`, { planted, oneLacks });
   // REDS: the rule is what holds
   const PSRC = fs.readFileSync(path.join(REPO, 'src/channel-policy.js'), 'utf-8');
   const noRule = require(MC.write('src/channel-policy.js', editAnchor(PSRC, '  if (!p || !Array.isArray(p.directAudiences)) return null;\n', '  return null;\n', 'src/channel-policy.js'), 'no-audience-rule'));
@@ -203,6 +238,7 @@ const NEW_KIND = "const kind = ext ? 'external' : c.is_im ? (imPeer === 'own' ? 
     D0NOBODY1: { id: 'D0NOBODY1', is_im: true, user: 'U0NOBODY1' },   // a person the vendor does not answer for
     C0ODDSHAP: { id: 'C0ODDSHAP', is_member: true },   // a shape this adapter does not know
     C0WRONGID: { id: 'C0GENERAL', is_channel: true, is_member: true },   // an answer about ANOTHER conversation
+    G0MPIMEXT: { id: 'G0MPIMEXT', is_private: true, is_mpim: true, is_member: true, is_ext_shared: true, connected_team_ids: ['T0OTHER01'] },   // a group DM with the flag
   };
   for (const [k, c] of Object.entries(ROWS)) FX['conversations.info'][k] = { ok: true, channel: c };
   const readOf = async (mod, convId) => { const v = createSlackVendor({ mode: { tsShift: SHIFT } }); const a = mod.create({ id: 'd1' }, { fetch: v.fetchFn, now, tokens }); try { const cc = await a.convCaps(convId); return cc && cc.audience ? cc.audience.kind : null; } catch (e) { return `threw ${e && e.code}${e && e.detail && e.detail.why ? ' ' + e.detail.why : ''}`; } };
@@ -210,15 +246,18 @@ const NEW_KIND = "const kind = ext ? 'external' : c.is_im ? (imPeer === 'own' ? 
   const oldOrder = require(MC.write('src/channels/slack.js', editAnchor(SSRC, NEW_KIND, "const kind = c.is_im ? 'dm' : ext ? 'external'", 'src/channels/slack.js'), 'im-first'));   // stale-pins: kept — the RED copy writes the old order back on purpose
   const imByFlag = require(MC.write('src/channels/slack.js', editAnchor(SSRC, NEW_KIND, "const kind = ext ? 'external' : c.is_im ? 'dm'", 'src/channels/slack.js'), 'im-by-flag'));   // stale-pins: kept — the RED copy reads a DM by the flag alone, as a187e36ca did
   const anyPublic = require(MC.write('src/channels/slack.js', editAnchor(SSRC, "c.is_channel === true ? 'public' : 'unknown';", "'public';", 'src/channels/slack.js'), 'any-public'));   // stale-pins: kept — the RED copy reads any shape as public, as before
+  const mpimPrivate = require(MC.write('src/channels/slack.js', editAnchor(SSRC, "c.is_mpim ? 'group' : (c.is_private || c.is_group) ? 'private'", "(c.is_private || c.is_mpim || c.is_group) ? 'private'", 'src/channels/slack.js'), 'mpim-private'));   // stale-pins: kept — the RED copy reads a group DM as private, as before
   const anyId = require(MC.write('src/channels/slack.js', editAnchor(SSRC, "      if (typeof c.id === 'string' && c.id !== String(convId)) throw new ChannelError(", "      if (false) throw new ChannelError(", 'src/channels/slack.js'), 'any-id'));
   const got = {};
   try {
-    for (const k of ['D0EXTIM01', 'D0EXTNOFL', 'D0NOBODY1', 'D0ALICE01', 'C0ODDSHAP', 'C0WRONGID', 'C0GENERAL']) got[k] = await readOf(slack, k);
+    for (const k of ['D0EXTIM01', 'D0EXTNOFL', 'D0NOBODY1', 'D0ALICE01', 'C0ODDSHAP', 'C0WRONGID', 'C0GENERAL', 'G0MPIM001', 'G0MPIMEXT', 'G0PRIVATE']) got[k] = await readOf(slack, k);
+    got.redGroup = await readOf(mpimPrivate, 'G0MPIM001');
     got.redOrder = await readOf(oldOrder, 'D0EXTIM01'); got.redFlag = await readOf(imByFlag, 'D0EXTNOFL'); got.redShape = await readOf(anyPublic, 'C0ODDSHAP'); got.redId = await readOf(anyId, 'C0WRONGID');
   } finally { for (const k of Object.keys(ROWS)) delete FX['conversations.info'][k]; }
   ok(got.D0EXTIM01 === 'external', `an IM carrying the shared flag reads external (${got.D0EXTIM01}) — so «send directly» there reads review`);
   ok(got.D0EXTNOFL === 'external' && got.D0NOBODY1 === 'unknown' && got.D0ALICE01 === 'dm', `r11897 M1: an IM with NO shared flag whose person is of another team reads external (${got.D0EXTNOFL}); a person not known reads unknown (${got.D0NOBODY1}); a person of the own workspace reads dm (${got.D0ALICE01})`);
   ok(got.C0ODDSHAP === 'unknown' && got.C0GENERAL === 'public' && got.C0WRONGID === 'threw vendor-error other-conversation', `r11897 S1: a shape the adapter does not know is not public (${got.C0ODDSHAP}); a channel is (${got.C0GENERAL}); an answer naming another conversation is not read (${got.C0WRONGID})`);
+  ok(got.G0MPIM001 === 'group' && got.G0MPIMEXT === 'external' && got.G0PRIVATE === 'private' && got.redGroup === 'private', `r11934 F3: a group DM reads group (${got.G0MPIM001}), unless its flag says external (${got.G0MPIMEXT}); a private channel stays private (${got.G0PRIVATE}). NEGATIVE CONTROL — the old shape rule reads the group DM as private (${got.redGroup})`);
   ok(got.redOrder === 'dm' && got.redFlag === 'dm' && got.redShape === 'public' && got.redId === 'public', `NEGATIVE CONTROLS — the old order reads the flagged IM as dm (${got.redOrder}); a DM read by the flag alone sends to another team's person as dm (${got.redFlag}); any shape public (${got.redShape}); any id taken (${got.redId})`);
 }
 
@@ -266,14 +305,14 @@ async function sharedLeg(W0) {
   ok(gateOf(st) && gateOf(st.conversation) && st.conversation.policy.mode === 'review' && st.conversation.policy.source === 'audience' && st.conversation.policy.audienceWhy === 'shared', 'the status line (vibespace-channels status) says review and why', st && st.conversation);
   const list = eng.listFor(AGENT);
   const row = (list.conversations || []).find((c) => String(c.key).endsWith('C0SHARED1') === true);
-  ok(gateOf(row) && row.policy === 'review' && row.policySource === 'audience' && row.policyWhy === 'shared', 'the agent\'s list says review and why (its chip reads «it includes people from another organization»)', row && { policy: row.policy, src: row.policySource, why: row.policyWhy });
+  ok(gateOf(row) && row.policy === 'review' && row.policySource === 'audience' && row.policyWhy === 'shared', 'the agent\'s list says review and why (its chip reads «it includes people outside your workspace»)', row && { policy: row.policy, src: row.policySource, why: row.policyWhy });
   // the CLI's words for that row (the same two functions the CLI prints its chip and its status line with)
   const CLI = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-channels'), 'utf-8');
   const aw = CLI.match(/const audienceWords = (\(why\) => \([^\n]+\));/), pw = CLI.match(/const policyWords = (\(p\) => `[^\n]+`);/);
   const words = aw && pw ? new Function('audienceWords', 'return ' + pw[1])(new Function('return ' + aw[1])()) : null;
-  ok(gateOf(words) && gateOf(row) && words({ mode: row.policy, source: row.policySource, why: row.policyWhy }) === 'review (it includes people from another organization)' && words({ mode: 'review', source: 'audience', audienceWhy: 'unknown' }) === 'review (who would see it is not known yet)' && verdictOf(/policyWords\(\{ mode: c\.policy, source: c\.policySource, why: c\.policyWhy \}\)/.test(CLI)), 'the CLI says it: «policy: review (it includes people from another organization)» on the list row, «… (who would see it is not known yet)» for the other case', aw && pw ? null : 'the CLI\'s two functions were not found');
+  ok(gateOf(words) && gateOf(row) && words({ mode: row.policy, source: row.policySource, why: row.policyWhy }) === 'review (it includes people outside your workspace)' && words({ mode: 'review', source: 'audience', audienceWhy: 'unknown' }) === 'review (who would see it is not known yet)' && verdictOf(/policyWords\(\{ mode: c\.policy, source: c\.policySource, why: c\.policyWhy \}\)/.test(CLI)), 'the CLI says it: «policy: review (it includes people outside your workspace)» on the list row, «… (who would see it is not known yet)» for the other case', aw && pw ? null : 'the CLI\'s two functions were not found');
   const again = await eng.setPolicy(id, 'C0SHARED1', 'direct');
-  ok(again.ok === false && again.why === 'audience-shared' && /another organization/.test(again.error) === true, 'a second «direct» on the known-shared conversation is refused with the clause', again);
+  ok(again.ok === false && again.why === 'audience-shared' && /outside your workspace/.test(again.error) === true, 'a second «direct» on the known-shared conversation is refused with the clause', again);
   await eng.setAccess(id, { kind: 'conversation', convId: 'C0SHARED1' }, []);
   const acc2 = await eng.setAccess(id, { kind: 'conversation', convId: 'C0SHARED1' }, [{ principal: PRINCIPAL, authority: 'send' }]);
   ok(acc2.ok === false && acc2.code === 'authority-capped' && String(acc2.why) === SHARED_WORDS, 'a send grant made where it is known shared is refused at the write, with the clause', acc2);
@@ -639,6 +678,77 @@ console.log('⑬ the read refused by the account\'s own pace waits; a thread rep
   const TP = await eng.propose(AGENT, id, 'C0GENERAL', { text: 'in the thread, public', replyTo: ts(2), placement: 'thread' });
   const last = v.state.posted[v.state.posted.length - 1] || {};
   ok(TP.ok === true && TP.decision.mode === 'direct' && v.state.posted.length === n0 + 1 && typeof last.thread_ts === 'string' && infoCalls(v, 'C0GENERAL') - i0 === 1, 'where it reads public, the thread reply goes directly, into the thread, after one read', { decision: TP.decision, thread_ts: last.thread_ts });
+}
+
+
+// ── ⑭ r11934 F1 + F3 on the real engine ──
+console.log('⑭ a refused person lookup leaves the person not known (the read stands); a group DM always waits');
+const peopleRate429 = { on: false };   // ⑭: users.info answered 429 while on — the people read refused by the pace
+const peopleWrap = (f) => (u, init) => (peopleRate429.on && String((u && u.url) || u).includes('/users.info') ? Promise.resolve(new Response(JSON.stringify({ ok: false, error: 'ratelimited' }), { status: 429, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '30' } })) : f(u, init));
+/** The two DMs' persons swapped for persons never read (so the read asks users.info), the lookup refused, their kept copies gone:
+ *  (a) the agent's direct send in D0GITHUB1; (b) the review DM D0ALICE01 opened (the window's polite read). */
+async function peopleRefusedLeg(W0) {
+  const { eng, v, id } = W0;
+  await directWhileUnknown(W0, 'D0GITHUB1');
+  const gh = FX['conversations.info'].D0GITHUB1.channel, al = FX['conversations.info'].D0ALICE01.channel, was = [gh.user, al.user];
+  gh.user = 'U0NEWPER1'; al.user = 'U0NEWPER2';
+  peopleRate429.on = true;
+  try {
+    await eng.store.index.update(() => { for (const c of ['D0GITHUB1', 'D0ALICE01']) { const en = eng.store.index.entry(id, c, { create: false }); if (en) en.convCaps = null; } });
+    clock += 2000;
+    const n0 = v.state.posted.length;
+    const p = await eng.propose(AGENT, id, 'D0GITHUB1', { text: 'while the person lookup is refused' });
+    const sent = v.state.posted.length - n0;
+    await eng.refreshConvCaps(id, 'D0ALICE01', { polite: true });
+    const box = ((eng.conversationView(id, 'D0ALICE01') || {}).offers || {}).sendAsUser || null;   // the reply box: the view's offers.sendAsUser
+    return { p, sent, box };
+  } finally { peopleRate429.on = false; gh.user = was[0]; al.user = was[1]; }
+}
+/** A group DM with a direct written before (it can no longer be set): the person's own proposal, the picker, the door. */
+async function groupLeg(W0) {
+  const { eng, v, id } = W0;
+  await eng.refreshConvCaps(id, 'G0MPIM001');
+  await eng.store.index.update(() => { const en = eng.store.index.entry(id, 'G0MPIM001', { create: false }); if (en) en.policy = { mode: 'direct', by: 'user', at: clock }; });
+  const n0 = v.state.posted.length;
+  const p = await eng.propose({ kind: 'user' }, id, 'G0MPIM001', { text: 'to the group' });
+  const view = eng.conversationView(id, 'G0MPIM001');
+  return { p, sent: v.state.posted.length - n0, m: P.policyRowModel({ grain: 'conversation', policy: view.policy }), door: await eng.setPolicy(id, 'G0MPIM001', 'direct') };
+}
+{
+  const WP1 = await connected('people-refused', { fetchWrap: peopleWrap });
+  const A = await peopleRefusedLeg(WP1);
+  ok(A.p.ok === true && A.p.decision.mode === 'review' && A.p.decision.reasons.includes('audience') === true && A.p.decision.detail.audience === 'unknown' && A.sent === 0, `F1: a direct send in a DM while the person lookup is refused by the pace: the read stands, the person is not known — the proposal waits (reason audience, unknown), nothing sent (${A.sent})`, A.p.decision || A.p);
+  ok(gateOf(A.box) && A.box.offered === true, 'F1: a review DM opened while the lookup is refused keeps its reply box (send as the person offered), as at the release', A.box);
+  const SSRC = fs.readFileSync(path.join(REPO, 'src/channels/slack.js'), 'utf-8');
+  const failsRead = require(MC.write('src/channels/slack.js', editAnchor(SSRC, "if (peer) { try { await namePeople([peer]); } catch { /* the person not known */ } }", 'if (peer) await namePeople([peer]);', 'src/channels/slack.js'), 'people-refusal-fails-read'));   // stale-pins: kept — the RED copy lets the lookup's refusal fail the read, as 39bf28202 did
+  const regF = CH.createChannelRegistry(); regF.register(failsRead.adapter);
+  const WP2 = await connected('people-refused-red', { fetchWrap: peopleWrap, registry: regF });
+  const AR = await peopleRefusedLeg(WP2);
+  ok(AR.p.ok === false && AR.sent === 0 && gateOf(AR.box) && AR.box.offered === false, `NEGATIVE CONTROL — a copy whose lookup refusal fails the read refuses the proposal (${AR.p.code} ${AR.p.why || ''}) and takes the review DM's reply box away (${AR.box && AR.box.why})`, { p: AR.p, box: AR.box });
+  // r11937 W2: a kept person record PAST its bound whose refresh is refused is not used — not known; the direct send waits
+  const staleLeg = async (W0) => {
+    const { eng, v, id } = W0;
+    await directWhileUnknown(W0, 'D0GITHUB1');
+    clock += 7 * 3600e3;   // past the people road's six hours: the DM person's kept record (from the listing) is stale
+    peopleRate429.on = true;
+    try { const n0 = v.state.posted.length; const p = await eng.propose(AGENT, id, 'D0GITHUB1', { text: 'the kept record is stale, its refresh refused' }); return { p, sent: v.state.posted.length - n0 }; } finally { peopleRate429.on = false; }
+  };
+  const WS1 = await connected('stale-person', { fetchWrap: peopleWrap });
+  const S1 = await staleLeg(WS1);
+  ok(S1.p.ok === true && S1.p.decision.mode === 'review' && S1.p.decision.detail.audience === 'unknown' && S1.sent === 0, `W2: a DM whose person's kept record is past its bound and whose refresh is refused: not known — the direct send waits, nothing sent (${S1.sent})`, S1.p.decision);
+  const staleUsed = require(MC.write('src/channels/slack.js', editAnchor(SSRC, 'const freshP = !!(p && now() - p.at < PEOPLE_TTL_MS);', 'const freshP = !!p;', 'src/channels/slack.js'), 'stale-person-used'));
+  const regS = CH.createChannelRegistry(); regS.register(staleUsed.adapter);
+  const WS2 = await connected('stale-person-red', { fetchWrap: peopleWrap, registry: regS });
+  const S2 = await staleLeg(WS2);
+  ok(S2.p.ok === true && S2.p.decision.mode === 'direct' && S2.sent === 1, `NEGATIVE CONTROL — a copy that uses the stale record whatever its age SENDS directly (${S2.sent}), on a workspace it did not read`, S2.p.decision);
+  const G = await groupLeg(W);
+  ok(G.p.ok === true && G.p.decision.mode === 'review' && G.p.decision.reasons.includes('audience') === true && G.p.decision.detail.audience === 'group' && G.sent === 0, `F3: a group DM whose direct was written before: the person's own proposal waits (reason audience, group), nothing sent (${G.sent})`, G.p.decision);
+  ok(G.m.modes.join() === 'review' && G.m.value === 'review' && G.m.sourceText === GROUP_WORDS && G.door.ok === false && G.door.why === 'audience-group', 'F3: the picker offers review alone and says truly that the replies always wait; the policy door refuses direct (audience-group)', { modes: G.m.modes, src: G.m.sourceText, door: G.door });
+  const mp = require(MC.write('src/channels/slack.js', editAnchor(SSRC, "c.is_mpim ? 'group' : (c.is_private || c.is_group) ? 'private'", "(c.is_private || c.is_mpim || c.is_group) ? 'private'", 'src/channels/slack.js'), 'mpim-private-engine'));   // stale-pins: kept — the RED copy reads a group DM as private, as before
+  const regG = CH.createChannelRegistry(); regG.register(mp.adapter);
+  const WG = await connected('group-red', { registry: regG });
+  const GR0 = await groupLeg(WG);
+  ok(GR0.p.ok === true && GR0.p.decision.mode === 'direct' && GR0.sent === 1, `NEGATIVE CONTROL — an adapter copy reading the group DM as private SENDS the message into it (${GR0.sent})`, GR0.p.decision);
 }
 
 report();

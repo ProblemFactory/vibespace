@@ -1517,10 +1517,12 @@ and restored at boot.
   KNOWN shared ⇒ 400 `bad-policy` why `audience-shared`; the account's PUT of `direct` on Slack ⇒ `mode-not-offered` (it says
   where direct is chosen). The conversation policy PUT and every access / assignment / rule write whose list carries `send`
   refuse a bearer (403 `agent-forbidden`). A send grant's cap codes add `audience-shared` (refused at the write) and
-  `audience-unknown` (kept at the write, read capped). The agents' list rows add `policyWhy`, the status `policy.audienceWhy`.
+  `audience-unknown` (kept at the write, read capped) and `audience-group` (a group DM — refused at the write; the policy PUT's
+  direct there ⇒ `bad-policy` why `audience-group`, r11934 F3); the verdict's `detail.audience` is `shared` | `group` | `unknown`. The agents' list rows add `policyWhy`, the status `policy.audienceWhy`.
   A lost answer: the propose's inline receipt and the collect door answer `receiptPending: false` / `pending: false` with the
   unknown words. A propose (or a direct reaction) the policy would send directly under the audience rule reads the
-  conversation once before its verdict (one `conversations.info` a direct send, polite); a failed or held-back read ⇒ the
+  conversation once before its verdict (one `conversations.info` a direct send, polite — plus one `users.info` for a DM whose
+  person is not kept fresh); a failed or held-back read ⇒ the
   decision is review with reason `audience`, `detail.audience: 'unknown'`.
 - `PUT /api/channels/adapters/:id {policy:'direct'}` on a Slack ACCOUNT = `{ok:false, code:'bad-policy', why:'mode-not-offered'}` (its words say direct is chosen one conversation at a time); a Slack CONVERSATION's `PUT …/policy {mode:'direct'}` is kept, refused only where the conversation is KNOWN shared (why `audience-shared`, r11897).
 - A Slack proposal carries `prepared {mentions:[{name,id}], notifies, plain, at}` and `audience {kind: dm|private|public|external,
