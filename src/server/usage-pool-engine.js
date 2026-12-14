@@ -12611,9 +12611,9 @@ function maybeStopOnFallback(session, id, from, to) {
     heldWordsLifted, _scheduleWallProbe: scheduleWallProbe, _ladderOf: (t) => _ladders.get(String(t)) || null, _ladderRung: ladderRung, _forgetLadders: () => { for (const L of _ladders.values()) if (L.timer) clearTimeout(L.timer); _ladders.clear(); }, _ladderReadBound: (ms) => { ladderReadBoundMs = Number(ms) > 0 ? Number(ms) : LADDER_READ_BOUND_MS; }, _forgetPreFireFloor: () => _preFireProbe.clear(),   /* r5806: a suite's «restart» of the in-memory floor */ _holdForResetReading: holdForResetReading,   // B-5279: the wall ladder and the reset-credit hold, driven by test-usage-reads-off
     _wallRing, _sessionWalls, _sessionWallLanes, noteSessionWall, WALL_RING_MS, SESSION_WALL_MS, // wall-ground-truth + token-slot + session-wall seams (test-auto-resume §11, test-auto-resume-loop)
     _poolAutoLast, _poolSwitchAt, _poolEvalAt, _poolGateHeld, _poolKickTrail, poolKickRerun, _poolDecisions, _basisOf, // the gates (10s) + dwell belt (180s) are WALL-CLOCK: a suite winds them back instead of sleeping through them; the held count and the trailing re-run (B-37f9) are what a leg reads
-    sessionModelFor, sweepUsageAnchors, usageAnchors, usageCacheKeyFor,
+    sessionModelFor, sweepUsageAnchors, usageCacheKeyFor,
     usageIdentityAccountIds, usageIdentityGroups, usageIdentityGroupsCached, usageIdentityGroupsMemo, usageFolder,
-    writeUsageCacheForKey, clearSealedOrders, pushSealedOrders,
+    writeUsageCacheForKey, clearSealedOrders,
     estOverlayCache, predictCalib,
   };
 }
