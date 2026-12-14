@@ -552,6 +552,19 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
 
   // ── Backlog tab: open first (by priority, newest first — sortBacklog), then
   //    resolved; expandable detail + inline edit; a priority chip per row ──
+  // r12128: a row write's two answers are read HERE, in the mount's scope — the Backlog tab's writes (renderBacklog) and the claim
+  // chip's × (wireChips) both call them (declared inside renderBacklog, the chip's press threw a ReferenceError: 2026-11-21 to r12128)
+  // r1443 (iii): a row gone (or closed / reopened) meanwhile is SAID by its text, never a silent refresh; the list is read again
+  // after it (what was typed survives that re-render: captureBacklogDraft)
+  const rowGone = (was) => (d) => {
+    if (!d || (d.code !== 'backlog_row_gone' && d.code !== 'backlog_row_moved')) return false;
+    showToast(d.code === 'backlog_row_gone' ? t('"{text}" is no longer in this group\'s backlog — it was removed meanwhile; nothing was written', { text: clip80(was.text) })
+      : t('"{text}" was closed or reopened meanwhile by someone else — nothing was written; the list shows it now', { text: clip80(was.text) }), { type: 'error' });
+    if (!sidebar._tasksFetching) sidebar._fetchTasks();
+    return true;
+  };
+  // the hub TOOK it as one row (`backlogRows` in its answer); a hub older than this page ignores a row and answers 200: said, never «done»
+  const tookRow = (data) => { if (!data) return false; if (data.backlogRows) return true; showToast(t('This page is newer than VibeSpace — reload it once VibeSpace has restarted (nothing changed)'), { type: 'error' }); return false; };
   const STATUS_META = () => ({
     open: { icon: '○', label: tc('status', 'Open') }, // lane ui-plain-words task-groups-8: the STATE «未完成», not the verb «打开»
     done: { icon: '✓', label: t('Done') },
@@ -572,15 +585,6 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     // B-0248 step 3 (r1436, the lost claim): a press writes ONE ROW, by its id — the fields `fn` changed on a copy of the row
     // (null = the row deleted); never this page's copy of the whole list, which would write out an agent's claim, row or close
     // that landed after it (the store applies the row to its LIVE list: src/task-groups.js backlogWithRow)
-    // r1443 (iii): a row gone (or closed / reopened) meanwhile is SAID by its text, never a silent refresh; the list is read again
-    // after it (what was typed survives that re-render: captureBacklogDraft)
-    const rowGone = (was) => (d) => {
-      if (!d || (d.code !== 'backlog_row_gone' && d.code !== 'backlog_row_moved')) return false;
-      showToast(d.code === 'backlog_row_gone' ? t('"{text}" is no longer in this group\'s backlog — it was removed meanwhile; nothing was written', { text: clip80(was.text) })
-        : t('"{text}" was closed or reopened meanwhile by someone else — nothing was written; the list shows it now', { text: clip80(was.text) }), { type: 'error' });
-      if (!sidebar._tasksFetching) sidebar._fetchTasks();
-      return true;
-    };
     // r1886 (3): «Drop this edit» drops it NOW — an editor its row brought back on screen goes at that press, not at the next re-draw
     const dropEdit = (id) => { blEdits().delete(id); (state.blHidden || new Set()).delete(id); (state.blHiddenOwnSaid || new Set()).delete(id); if (root.isConnected) render(); };
     // r1886 (2): COPY IS AN ATTENDED PRESS — an action closes its notice at the press, so the words are shown again at once and stay until
@@ -589,8 +593,6 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       const kept = wordsNotice(ed, words);
       import('./utils.js').then(({ copyText }) => copyText(words)).then((ok) => { if (ok) { try { kept.remove(); } catch { } showToast(t('Copied')); } else showToast(t('The clipboard refused the copy — the words are still in the notice, to select'), { type: 'error' }); }, () => showToast(t('The clipboard refused the copy — the words are still in the notice, to select'), { type: 'error' }));
     } } });
-    // the hub TOOK it as one row (`backlogRows` in its answer); a hub older than this page ignores a row and answers 200: said, never «done»
-    const tookRow = (data) => { if (!data) return false; if (data.backlogRows) return true; showToast(t('This page is newer than VibeSpace — reload it once VibeSpace has restarted (nothing changed)'), { type: 'error' }); return false; };
     // → true (taken) · false (refused / not taken: what was typed stays) · null (nothing to send). `base` = what the fields were when the
     // press began (the editor's own opening values: a box's own normalization is never sent as an edit); a close / reopen carries the
     // status the press SAW (an agent's close meanwhile is refused, never written over)
