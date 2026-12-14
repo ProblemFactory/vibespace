@@ -8,8 +8,9 @@ import { enterSubmits } from './chat-enter-keys.js';
  * Open an embedded browser window with URL bar, proxy toggle, and error overlay.
  * Returns the winInfo object.
  */
-/** B-9d93 U2: the opaque frame's allowances — its scripts, forms, pop-ups (opaque too) and dialogs; the frame's own origin is never granted */
-export const OPAQUE_SANDBOX = 'allow-scripts allow-forms allow-popups allow-modals';
+/** B-9d93 U2: the opaque frame's allowances — its scripts, forms, pop-ups (opaque too), dialogs and (r11905 F3: never refused in
+ *  silence) downloads, which touch neither the origin nor navigation; the frame's own origin is never granted */
+export const OPAQUE_SANDBOX = 'allow-scripts allow-forms allow-popups allow-modals allow-downloads';
 export function openBrowser(app, url, { syncId, proxy = false, title = '' } = {}) { // `title`: a page with no host (a blob: report) is named by its opener (lane ui-plain-words)
   app._hideWelcome();
   const startUrl = url || '';

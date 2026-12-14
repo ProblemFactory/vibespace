@@ -308,6 +308,14 @@ ok(J.dead.length === 0, '② no dead row (each names an unheld site; each file n
   const direct = readTree('server.js').replace("require('./src/server/tailnet-door.js').upgrade(unblocker)(req, socket, head)", 'unblocker.onUpgrade(req, socket, head)');
   const rd = judge(FILES, (f) => (f === 'server.js' ? direct : readTree(f)));
   ok(direct !== readTree('server.js') && !rd.sites.some((s) => s.kind === 'handoff' && /\.upgrade\(unblocker\)\(req, socket, head\)/.test(s.line)), 'RED CONTROL (B-9d93 U1): a dispatcher that hands the socket to the package WITHOUT the wrapper\'s cut of the sign-in is NOT SEEN by the leg above — it goes red');
+  // r11905 F6: A SECOND HAND-OFF IS HEARD — the red above covers a REPLACED hand-off; one added BESIDE the wrapped one would leave it
+  // green. The census's own sites: NO bare hand-off of a socket to the package (its onUpgrade) in server.js
+  const bareOf = (J0) => J0.sites.filter((s) => s.kind === 'handoff' && /^server\.js:/.test(s.at) && /\bonUpgrade\s*\(/.test(s.line));
+  ok(bareOf(J).length === 0, `r11905 F6: server.js hands NO socket to the package bare — the wrapper's is its one hand-off (${bareOf(J).map((s) => s.at).join(', ') || 'none'})`);
+  const WRAPPED = "require('./src/server/tailnet-door.js').upgrade(unblocker)(req, socket, head)";
+  const beside = readTree('server.js').replace(`${WRAPPED};`, `${WRAPPED};\n    unblocker.onUpgrade(req, socket, head);`);   // a line of its own (a site is read by its line)
+  const rb = judge(FILES, (f) => (f === 'server.js' ? beside : readTree(f)));
+  ok(beside !== readTree('server.js') && bareOf(rb).length === 1 && rb.sites.some((s) => s.kind === 'handoff' && /\.upgrade\(unblocker\)\(req, socket, head\)/.test(s.line)), 'RED CONTROL (r11905 F6): a bare hand-off added BESIDE the wrapped one (the wrapped one still seen) is counted — the leg above goes red');
 }
 
 console.log('② red controls over scratch texts (each judged on its syntax tree)');

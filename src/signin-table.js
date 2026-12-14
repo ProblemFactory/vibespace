@@ -147,8 +147,15 @@ const CLEAR_COOKIE = `${TOKEN_COOKIE}=; HttpOnly; Path=/; Max-Age=0; SameSite=La
  *  «__client» — «This is a long-lived `HttpOnly` cookie that is used to issue short-lived session JWTs.»; «__clerk_handshake» — «Clerk is
  *  using other non-persistent cookies (e.g., `__clerk_handshake`) for internal mechanisms»), each also in its suffixed
  *  form (@clerk/shared keys: `getSuffixedCookieName = (cookieName, cookieSuffix) => `${cookieName}_${cookieSuffix}``, the suffix 8
- *  characters of base64url). A request cannot tell whose a name is, so EVERY occurrence goes (r11746: a cut that guesses is no fence) */
-const SSO_COOKIE_RE = /^(?:__session|__client_uat|__clerk_db_jwt|__client|__clerk_handshake)(?:_[A-Za-z0-9_-]{8})?$/;
+ *  characters of base64url). A request cannot tell whose a name is, so EVERY occurrence goes (r11746: a cut that guesses is no fence).
+ *  r11905 F5 — THE PROVIDER's OWN CODE AT THE VERSION THIS HUB LOADS (src/login-page.js: @clerk/clerk-js@5 from the provider's CDN,
+ *  5.128.3 on 2026-12-14; this hub has no @clerk server package — src/clerk-auth.js verifies the token itself, so no handshake runs):
+ *  «clerk_active_context» — it SETS it on the hub's origin (clerk.browser.js: `let e=K("clerk_active_context"),t={secure:J("None")};`,
+ *  packages/clerk-js/src/core/auth/cookies/activeContext.ts): in the table. NOT in it, and why: «__refresh» — the package never names
+ *  it; «__clerk_handshake_nonce» — named only as a URL parameter it DELETES from the address
+ *  (`(0,k.xy)("__clerk_handshake"),(0,k.xy)("__clerk_handshake_nonce")`, xy = `t.searchParams.delete(e)` and a replaceState), never a
+ *  cookie it sets; the handshake that sets it is a server package's, which this hub does not run */
+const SSO_COOKIE_RE = /^(?:__session|__client_uat|__clerk_db_jwt|__client|__clerk_handshake|clerk_active_context)(?:_[A-Za-z0-9_-]{8})?$/;
 let ssoOn = () => false;
 /** auth.js hands its live single-sign-on state (a person may turn it on or off while the hub runs) */
 function useSsoState(fn) { ssoOn = typeof fn === 'function' ? fn : () => false; }
@@ -176,7 +183,9 @@ function setCookiesWithoutSignIn(lines) {
 /** B-9d93 U2: a socket's answer HEAD (its text up to the blank line) with its Set-Cookie lines put through `fix` (their values in, the
  *  kept values out: an array) — every other line as it came → the head */
 function headCookies(head, fix) {
-  const lines = String(head).split('\r\n');
+  // r11905 F4: a FOLDED line (a continuation beginning with a space or a tab, HTTP's old line folding) is read WITH its line, as a
+  // reader of the head reads it — never as a line of its own that would carry a cookie's attributes or value past the filter
+  const lines = String(head).split('\r\n').reduce((acc, l) => { if (acc.length > 1 && /^[ \t]/.test(l) && acc[acc.length - 1] !== '') acc[acc.length - 1] += ' ' + l.trim(); else acc.push(l); return acc; }, []);
   const isSet = (l) => /^set-cookie[ \t]*:/i.test(l);
   if (!lines.some(isSet)) return String(head);
   const kept = fix(lines.filter(isSet).map((l) => l.slice(l.indexOf(':') + 1).trim()));

@@ -161,7 +161,8 @@ target.close(); srv.close();
     return r.headers.getSetCookie();
   };
   const g = await answer(require(REPO + '/src/server/path-mounts.js'));
-  ok(JSON.stringify(g) === JSON.stringify(['sess=1; Path=/svc/home', 'd=2; Path=/svc/home/a', 'p=3; Path=/svc/home/x', 'n=4; Path=/svc/home']), 'B-9d93 U2: a service\'s cookies land under its own mount (Path under /svc/home, its Domain removed, its own mount path kept, a cookie without a Path given the mount\'s) and its vs_token never lands', JSON.stringify(g));
+  const GONE = (n) => `${n}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;   // r11905 F2: each name's root-path copy removed by the same answer
+  ok(JSON.stringify(g) === JSON.stringify(['sess=1; Path=/svc/home', 'd=2; Path=/svc/home/a', 'p=3; Path=/svc/home/x', 'n=4; Path=/svc/home', GONE('sess'), GONE('d'), GONE('p'), GONE('n')]), 'B-9d93 U2: a service\'s cookies land under its own mount (Path under /svc/home, its Domain removed, its own mount path kept, a cookie without a Path given the mount\'s) and its vs_token never lands (r11905 F2: nor its root removal)', JSON.stringify(g));
   // 主开发 r11748 (2): «/» or none becomes the mount's own address WITHOUT the closing slash — judged by the browsers' path-match
   // rule, RFC 6265 5.1.4 («the cookie-path and the request-path are identical», or a prefix of it whose last character is «/», or a
   // prefix followed in the request-path by «/»): the bare mount address and all under it carry it; a SIBLING mount never does
@@ -184,10 +185,119 @@ target.close(); srv.close();
     return got;
   };
   const ws = await wsAnswer(require(REPO + '/src/server/path-mounts.js'));
-  ok(ws === 'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSet-Cookie: sess=1; Path=/svc/home\r\n\r\nTAIL', 'B-9d93 U2: /svc\'s SOCKET answer sets the service\'s cookie under its own mount and never its vs_token — the bytes after the head as they came', JSON.stringify(ws));
+  ok(ws === `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSet-Cookie: sess=1; Path=/svc/home\r\nSet-Cookie: ${GONE('sess')}\r\n\r\nTAIL`, 'B-9d93 U2: /svc\'s SOCKET answer sets the service\'s cookie under its own mount and never its vs_token — the bytes after the head as they came', JSON.stringify(ws));
   const wsRed = await wsAnswer(MUT2.load('src/server/path-mounts.js', anchored(fs.readFileSync(REPO + '/src/server/path-mounts.js', 'utf8'), "      socket.pipe(up);\n      headThrough(up, socket,", "      socket.pipe(up).pipe(socket); (() => 0)(up, socket,", 'the socket answer\'s cookies'), 'u2-no-head'));
   ok(/\r\nSet-Cookie: vs_token=evil; Path=\/\r\n/.test(wsRed) && /\r\nSet-Cookie: sess=1; Path=\/\r\n/.test(wsRed), 'RED CONTROL (the release\'s raw socket pipe, in a copy): the service\'s socket answer lands vs_token and a whole-site cookie on the hub', JSON.stringify(wsRed));
   await new Promise((r) => svc.close(r));
+}
+
+// ── r11905 (the joint unit's FOLLOW, record 3967): F1 the table asks the hub's own sign-in word in BOTH forms; F2 a root copy an
+// older version let a service plant does not outlive the service's own word; F4 an attribute named as a browser names it; the
+// round's tests on the mounted socket's head (in pieces, past its bound, an upstream that ends before it) and a sibling's Path ──
+{
+  const os = require('node:os');
+  const TBL = require(REPO + '/src/signin-table.js');
+  const DIRF = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-pmf-'));
+  const GONE = (n) => `${n}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+  let answerSet = [], sockWrite = null;
+  const seenF = [];
+  const svcF = http.createServer((req, res) => { seenF.push(req.headers.cookie || ''); res.writeHead(200, { 'content-type': 'text/plain', ...(answerSet.length ? { 'set-cookie': answerSet } : {}) }); res.end('ok'); });
+  svcF.on('upgrade', (req, socket) => { if (sockWrite) sockWrite(socket); else socket.end(); });
+  const svcSockets = new Set(); svcF.on('connection', (c) => { svcSockets.add(c); c.on('close', () => svcSockets.delete(c)); });   // an upgraded or half-read socket is no idle connection: ended by hand before the close
+  await new Promise((r) => svcF.listen(0, '127.0.0.1', r));
+  const front = async (PM, fn) => {
+    const reg = { home: { pathMount: 'home', localPort: svcF.address().port } };
+    const pmx = PM.create({ getPortForwards: () => ({ pathMountTarget: (n) => (reg[n] ? { localPort: reg[n].localPort, rec: reg[n] } : null) }), requestAuthed: () => true });
+    const a = express(); a.use('/svc', pmx.handler);
+    const s = http.createServer(a); s.on('upgrade', (req, socket, head) => pmx.handleUpgrade(req, socket, head));
+    await new Promise((r) => s.listen(0, '127.0.0.1', r));
+    try { return await fn(s.address().port); } finally { await new Promise((r) => s.close(r)); }
+  };
+  /** one HTTP request through /svc: what the service was sent, what the browser is told to set */
+  const road = (PM, { cookie = '', set = [] } = {}) => front(PM, async (pt) => { answerSet = set; seenF.length = 0; const r = await fetch(`http://127.0.0.1:${pt}/svc/home/`, { headers: cookie ? { cookie } : {} }); answerSet = []; return { sent: seenF[0] == null ? null : seenF[0], got: r.headers.getSetCookie() }; });
+  /** one socket through /svc whose upstream writes `w(socket)`: every byte the browser's side got, and whether it closed */
+  const sock = (PM, w) => front(PM, (pt) => new Promise((resolve) => { sockWrite = w; let d = ''; const c = net.connect(pt, '127.0.0.1', () => c.write('GET /svc/home/ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n')); c.on('data', (x) => { d += x; }); const t = setTimeout(() => { c.destroy(); resolve({ d, closed: false }); }, 3000); c.on('close', () => { clearTimeout(t); resolve({ d, closed: true }); }); c.on('error', () => {}); })).finally(() => { sockWrite = null; });
+  const PMR = require(REPO + '/src/server/path-mounts.js');
+  const SRCPM = fs.readFileSync(REPO + '/src/server/path-mounts.js', 'utf8');
+  const MUTF = mutantCopies('sso-state-f1', REPO);
+
+  // (F1) ONE QUESTION, THE HUB's OWN, IN BOTH FORMS — on the product's road: what /svc forwards and what its answer may set
+  const quiet = (fn) => { const e = console.error, w0 = console.warn, l = console.log; console.error = console.warn = console.log = () => {}; try { return fn(); } finally { console.error = e; console.warn = w0; console.log = l; } };
+  const clerkOn = () => ({ enabled: true, frontendApi: 'sso.example', emailAllowed: () => true, verifyToken: async () => ({ email: 'person@example.test' }) });
+  const CK = 'vs_token=t; __session=s; clerk_active_context=c; site=1';
+  const SETF = ['__session=planted; Path=/', 'site=2; Path=/'];
+  let dn = 0;
+  const plainForm = (A) => () => quiet(() => new A.Auth(fs.mkdirSync(path.join(DIRF, `p${++dn}`), { recursive: true }) || path.join(DIRF, `p${dn}`), { clerk: clerkOn() }));
+  const pipedForm = (P) => () => quiet(() => new P.PipedAuth(fs.mkdirSync(path.join(DIRF, `q${++dn}`), { recursive: true }) || path.join(DIRF, `q${dn}`), { clerk: null, log: { log() {}, warn() {}, error() {} }, subscribe: (fn) => fn({ op: 'signin-state', sso: true, enabled: true, password: false }), revoke: () => {}, revokePending: () => false, revokeFloor: () => 0 }));
+  const formRoad = async (make) => { TBL.useSsoState(null); make(); try { return await road(PMR, { cookie: CK, set: SETF }); } finally { TBL.useSsoState(null); } };
+  const cutRight = (g) => g.sent === 'site=1' && !g.got.some((c) => /^__session=/.test(c)) && g.got[0] === 'site=2; Path=/svc/home';
+  const AUTHM = require(REPO + '/src/auth.js'), PIPEDM = require(REPO + '/src/server/piped-auth.js');
+  const gp = await formRoad(plainForm(AUTHM)), gq = await formRoad(pipedForm(PIPEDM));
+  ok(cutRight(gp), 'r11905 F1: the PLAIN form signing in through single sign-on — /svc forwards no provider cookie (nor clerk_active_context) and lands none of its names, read through the hub\'s own Auth (no hand-set table)', JSON.stringify(gp));
+  ok(cutRight(gq), 'r11905 F1: the PIPED form whose INTERFACE signs in through single sign-on (this process holds no provider object) — the same cut, by the hub\'s own word (PipedAuth.ssoEnabled)', JSON.stringify(gq));
+  const AUTH_SRC = fs.readFileSync(REPO + '/src/auth.js', 'utf8'), PIPED_SRC = fs.readFileSync(REPO + '/src/server/piped-auth.js', 'utf8');
+  const LINE = "    require('./signin-table.js').useSsoState(() => !!this.ssoEnabled);\n";
+  const noLine = MUTF.load('src/auth.js', anchored(AUTH_SRC, LINE, '', 'the wiring'), 'f1-none');
+  const gpRed = await formRoad(plainForm(noLine));
+  ok(!cutRight(gpRed) && /__session=s/.test(String(gpRed.sent)), 'RED CONTROL (the wiring removed, in a copy): the plain form forwards the provider\'s session cookie — the leg reads the line', JSON.stringify(gpRed));
+  const todayPath = MUTF.write('src/auth.js', anchored(AUTH_SRC, LINE, "    require('./signin-table.js').useSsoState(() => !!(this._clerk && this._clerk.enabled));\n", 'today\'s line'), 'f1-today');
+  const pipedToday = MUTF.load('src/server/piped-auth.js', anchored(PIPED_SRC, "const { Auth } = require('../auth.js');", `const { Auth } = require(${JSON.stringify(todayPath)});`, 'its parent'), 'f1-today');
+  const gqRed = await formRoad(pipedForm(pipedToday));
+  ok(!cutRight(gqRed) && /__session=s/.test(String(gqRed.sent)), 'RED CONTROL (the joint unit\'s line — the process\'s own provider object — in a copy): the piped form whose interface signs in through single sign-on forwards the provider\'s session cookie', JSON.stringify(gqRed));
+  // the provider's names on the MOUNTED SOCKET's answer too (its head)
+  TBL.useSsoState(() => true);
+  const wsSso = await sock(PMR, (socket) => { socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSet-Cookie: __session=planted; Path=/\r\nSet-Cookie: s=1; Path=/\r\n\r\nT'); socket.end(); });
+  TBL.useSsoState(null);
+  ok(!/__session/.test(wsSso.d) && wsSso.d.includes('Set-Cookie: s=1; Path=/svc/home\r\n'), 'r11905 (the round\'s tests): with single sign-on on, a mounted service\'s SOCKET answer lands no provider cookie — its own cookie under its mount', JSON.stringify(wsSso.d));
+
+  // (F2) A SIGN-OUT AFTER THE UPDATE TRULY SIGNS OUT; A NEW SIGN-IN LEAVES ONE COPY, UNDER THE MOUNT — read by a browser's jar (RFC 6265
+  // 5.3: a cookie is its name, domain and path; one host here; Max-Age=0 or a past Expires removes it), the root copy planted as an older
+  // version let the service set it
+  const jarApply = (jar, lines) => { for (const l of lines) { const [nv, ...attrs] = String(l).split(';').map((x) => x.trim()); const name = nv.slice(0, nv.indexOf('=')).trim(), value = nv.slice(nv.indexOf('=') + 1); let p = null, gone = false; for (const x of attrs) { const k = x.split('=')[0].trim().toLowerCase(), v = x.slice(x.indexOf('=') + 1).trim(); if (k === 'path') p = v.startsWith('/') ? v : null; if ((k === 'max-age' && Number(v) <= 0) || (k === 'expires' && Date.parse(v) < Date.now())) gone = true; } const key = `${name}|${p || '/svc'}`; if (gone) jar.delete(key); else jar.set(key, value); } return jar; };
+  const walk = async (PM) => {
+    const out = await road(PM, { set: ['sid=; Path=/; Max-Age=0'] });
+    const afterOut = [...jarApply(new Map([['sid|/', 'old']]), out.got).keys()];
+    const inn = await road(PM, { set: ['sid=new; Path=/', 'vs_ground=x; Path=/', 'vs_token=evil; Path=/'] });
+    const afterIn = [...jarApply(new Map([['sid|/', 'old']]), inn.got).entries()].filter(([k]) => k.startsWith('sid|')).map(([k, v]) => `${k}=${v}`);   // the service's sid (its vs_ground under the mount aside)
+    return { afterOut, afterIn, outLines: out.got, inLines: inn.got };
+  };
+  const wk = await walk(PMR);
+  ok(wk.afterOut.length === 0 && wk.outLines.includes(GONE('sid')), 'r11905 F2: a sign-out pressed AFTER the update truly signs out — the service\'s delete reaches its mount AND the root copy an older version let it plant', JSON.stringify(wk));
+  ok(JSON.stringify(wk.afterIn) === JSON.stringify(['sid|/svc/home=new']) && !wk.inLines.some((l) => /^vs_ground=; Path=\/;/.test(l) || /^vs_token=/.test(l)), 'r11905 F2: a new sign-in leaves ONE copy, under the mount — never a root removal of the hub\'s own vs_ground, never a sign-in\'s name', JSON.stringify(wk));
+  const F2RED = MUTF.load('src/server/path-mounts.js', anchored(SRCPM, '  return [...kept, ...names.map(rootGone)];', '  return kept;', 'the root removal'), 'f2-none');
+  const wkRed = await walk(F2RED);
+  ok(wkRed.afterOut.includes('sid|/') && wkRed.afterIn.includes('sid|/=old'), 'RED CONTROL (the joint unit\'s rule, no root removal, in a copy): after the sign-out the root copy still signs the person in; after a new sign-in two copies ride', JSON.stringify(wkRed));
+
+  // (F4) AN ATTRIBUTE IS NAMED AS A BROWSER NAMES IT — «Path =/» and «Domain =x»; the browser takes the LAST Path
+  const lastPath = (l) => { let p = null; for (const x of String(l).split(';').slice(1)) if (x.split('=')[0].trim().toLowerCase() === 'path') p = x.slice(x.indexOf('=') + 1).trim(); return p; };
+  const hasDomain = (l) => String(l).split(';').slice(1).some((x) => x.split('=')[0].trim().toLowerCase() === 'domain');
+  const f4 = async (PM) => { const g = await road(PM, { set: ['a=1; Path=/svc/home/x; Path =/', 'b=2; Domain =example.test', 'c=3; Path=/svc/other'] }); return { a: g.got.find((l) => /^a=1;/.test(l)) || '', b: g.got.find((l) => /^b=2;/.test(l)) || '', c: g.got.find((l) => /^c=3;/.test(l)) || '' }; };
+  const g4 = await f4(PMR);
+  ok(lastPath(g4.a) === '/svc/home' && !hasDomain(g4.b) && lastPath(g4.b) === '/svc/home', 'r11905 F4: «Path =/» (a space before the equals sign) is a Path — the cookie\'s last Path stays under its mount; «Domain =x» is a Domain — removed', JSON.stringify(g4));
+  ok(lastPath(g4.c) === '/svc/home/svc/other', 'r11905 (the round\'s tests): a service\'s Path naming a SIBLING mount goes under its own mount — never the sibling\'s', JSON.stringify(g4.c));
+  const F4RED = MUTF.load('src/server/path-mounts.js', anchored(anchored(SRCPM, "attrName(x) !== 'domain'", "!/^domain=/i.test(x)", 'the Domain\'s name'), "if (i === 0 || attrName(x) !== 'path') return x;", 'if (i === 0 || !/^path=/i.test(x)) return x;', 'the Path\'s name'), 'f4-exact');
+  const g4Red = await f4(F4RED);
+  ok(lastPath(g4Red.a) === '/' && hasDomain(g4Red.b), 'RED CONTROL (the names matched by their exact spelling — the joint unit\'s rule, in a copy): «Path =/» puts the cookie at the root, «Domain =…» keeps its Domain', JSON.stringify(g4Red));
+  // a FOLDED Set-Cookie line in a socket's head is read with its line (the table's head filter): the road, and the rule with its red
+  const wsFold = await sock(PMR, (socket) => { socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSet-Cookie: vs_token=evil;\r\n Path=/\r\nSet-Cookie: s=1;\r\n\tPath=/\r\n\r\nT'); socket.end(); });
+  ok(!/vs_token/.test(wsFold.d) && wsFold.d.includes('Set-Cookie: s=1; Path=/svc/home\r\n') && !/\r\n[ \t]/.test(wsFold.d.split('\r\n\r\n')[0]), 'r11905 F4: a folded Set-Cookie line in a mounted socket\'s head is read WITH its line — the sign-in\'s line gone whole, the service\'s kept under its mount, no continuation left loose', JSON.stringify(wsFold.d));
+  const HEADF = 'HTTP/1.1 101 X\r\nSet-Cookie: vs_token=evil;\r\n Path=/\r\nA: 1\r\n\r\n';
+  const unfoldOk = (T) => T.headCookies(HEADF, T.setCookiesWithoutSignIn) === 'HTTP/1.1 101 X\r\nA: 1\r\n\r\n';
+  const TREDF = MUTF.load('src/signin-table.js', anchored(fs.readFileSync(REPO + '/src/signin-table.js', 'utf8'), "  const lines = String(head).split('\\r\\n').reduce((acc, l) => { if (acc.length > 1 && /^[ \\t]/.test(l) && acc[acc.length - 1] !== '') acc[acc.length - 1] += ' ' + l.trim(); else acc.push(l); return acc; }, []);", "  const lines = String(head).split('\\r\\n');", 'the unfolding'), 'f4-fold');
+  ok(unfoldOk(TBL) && !unfoldOk(TREDF), 'r11905 F4: the head filter unfolds a continuation into its line — RED (the joint unit\'s split by line, in a copy): the continuation « Path=/» is left as a line of its own after the cut', JSON.stringify(TREDF.headCookies(HEADF, TREDF.setCookiesWithoutSignIn)));
+
+  // the round's tests: THE MOUNTED SOCKET's HEAD — in pieces (read whole first); past its bound (64 KiB: both ends closed, nothing
+  // passed); an upstream that ends before its head (the browser's side ends with nothing: at the release those half-head bytes were
+  // passed on — a person's page sees its socket fail either way, now with no partial answer)
+  const pieces = await sock(PMR, (socket) => { socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: web'); setTimeout(() => socket.write('socket\r\nConnection: Upgrade\r\nSet-Cookie: vs_token=evil; Path=/\r\nSet-Cook'), 30); setTimeout(() => { socket.write('ie: s=1; Path=/\r\n\r\nTAIL'); socket.end(); }, 60); });
+  ok(pieces.d === `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSet-Cookie: s=1; Path=/svc/home\r\nSet-Cookie: ${GONE('s')}\r\n\r\nTAIL`, 'the round\'s tests: a mounted socket\'s head that arrives IN PIECES is read whole first, then put through the rule — the bytes after it as they came', JSON.stringify(pieces.d));
+  const past = await sock(PMR, (socket) => { socket.write('HTTP/1.1 101 Switching Protocols\r\nX-Pad: ' + 'x'.repeat(70 * 1024)); });
+  ok(past.closed && past.d === '', 'the round\'s tests: a head PAST its bound (64 KiB with no end) — both ends closed, nothing passed to the browser', JSON.stringify({ closed: past.closed, n: past.d.length }));
+  const early = await sock(PMR, (socket) => { socket.end('HTTP/1.1 101 Switching Protocols\r\nSet-Cookie: vs_token=evil'); });
+  ok(early.closed && early.d === '', 'the round\'s tests: an upstream that ENDS before its head — the browser\'s side ends with nothing (no half head, no unfiltered cookie)', JSON.stringify({ closed: early.closed, d: early.d }));
+  for (const c of svcSockets) c.destroy();
+  await Promise.race([new Promise((r) => svcF.close(r)), sleep(2000)]);   // never a hung close (the gate's timeout read this block's end as rc 124 once)
+  fs.rmSync(DIRF, { recursive: true, force: true });
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
