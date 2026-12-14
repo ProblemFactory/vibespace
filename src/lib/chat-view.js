@@ -58,7 +58,7 @@ import { browserFactWords } from '../browser-fact.js'; // lane S2: THE words of 
 import { agentCommandText } from '../agent-tool-rules.js'; // lane run-fold-channel-compact: a compact card's head names its command (touch-chip-cause r3: an argv call's head is its script's)
 import { createCardTraceLoader } from './browser-trace-view.js'; // agent browser P5 (§4.5 / D35): the tool card's action trace
 import { createChannelTouchView, openTouchRow, rowProposalWords } from './channel-touch-view.js'; // §26 (B-099e): the conversations an agent read / drafted, as rows on the tool card + the status-bar chip
-import { serviceHref, serviceOpenSpec, publishArtifacts } from './artifact-card.js'; // lane artifacts-services(-url): a service row's link (the server's ladder: published forward, else this instance's proxy)
+import { serviceOpenSpec, publishArtifacts } from './artifact-card.js'; // lane artifacts-services(-url): a service row's link (the server's ladder: published forward, else this instance's proxy)
 import { requestPhrases } from '../command-words.js'; // PURE (lane door-healthy-chat): the waiting line's plain question
 import { stallVerdict, waitingOnUser } from '../turn-state.js'; // PURE (lane parked-ask-stall): the delivery-stall verdict + "is the turn waiting on the user"
 import { hasPendingHelperAsk, askState, isWaiting } from '../helper-ask.js'; // PURE (lane S1): a helper's permission ask — the fold rule + the waiting chip's words
@@ -5805,7 +5805,7 @@ class ChatView {
    *  published page opens its /p/ link (an unpublished one its source file), a design the Design window. */
   // B-23e5 (a): `pressed` — the card, the chip's row; never the auto open (quiet)
   _openArtifact(b, { quiet = false, pressed = false } = {}) {
-    if (b && b.kind === 'service') { const o = serviceOpenSpec(b); if (this.app.openBrowser) this.app.openBrowser(o.url, { proxy: o.proxy }); else window.open(serviceHref(b), '_blank', 'noopener'); return; } // lane artifacts-services: the Web view, never a new tab by default; -url: proxy mode for a proxied row
+    if (b && b.kind === 'service') { const o = serviceOpenSpec(b); this.app.openBrowser?.(o.url, { proxy: o.proxy }); return; }   // r11956 M1: the Web view always (app.openBrowser stands, src/lib/app.js) — the dead tab-of-its-own branch out // lane artifacts-services: the Web view, never a new tab by default; -url: proxy mode for a proxied row
     if (!b || !b.path) return;
     if (b.kind === 'page' && b.url && (b.state === 'published' || b.presented)) { const u = new URL(b.url, location.origin).href; if (this.app.openBrowser) this.app.openBrowser(u); else window.open(u, '_blank'); return; }
     if (b.kind === 'design') { this.app.openDesign({ host: b.host || '', dir: b.path, sessionId: this.sessionId }); return; }

@@ -251,7 +251,7 @@ const ATTACH_R2 = "const attachName = attachment ? contentDisposition(fileNameOf
 const ATTACH_PRE = "if (attachment) res.setHeader('Content-Disposition', `attachment; filename=\"${path.basename(filePath).replace(/\"/g, '')}\"`);";
 const ZIP_R2 = "const zipName = contentDisposition((base || 'archive') + '.zip', 'attachment'); // both forms, ASCII (a CJK folder name threw here)\n    if (zipName) res.setHeader('Content-Disposition', zipName);";
 const ZIP_PRE = "res.setHeader('Content-Disposition', `attachment; filename=\"${base.replace(/\"/g, '')}.zip\"`);";
-const BELT = "  try { return fn(); }\n  catch (e) {\n    if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.status(502).json({ error: String((e && e.message) || e) }); }\n    else { try { res.end(); } catch { } }\n  }";
+const BELT = "  try { return fn(); }\n  catch (e) {\n    if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(502).json({ error: String((e && e.message) || e) }); }   // r11956 W5c: the error is labelled as what it is (JSON), never the file's type\n    else { try { res.end(); } catch { } }\n  }";
 ok(gateOf(RFS_SRC.includes(ATTACH_R2)) && gateOf(RFS_SRC.includes(ZIP_R2)) && verdictOf(FILES_SRC.includes(BELT)), 'the r2 lines the controls replace are present verbatim');
 const { RemoteFs: RemoteFsPre } = M.load('src/remote-fs.js', editAnchor(editAnchor(RFS_SRC, ATTACH_R2, ATTACH_PRE, "src/remote-fs.js"), ZIP_R2, ZIP_PRE, "src/remote-fs.js"), 'preattach');
 const filesNoBelt = M.load('src/routes/files.js', editAnchor(FILES_SRC, BELT, '  return fn();', "src/routes/files.js"), 'nobelt');
@@ -935,6 +935,39 @@ console.log('⑪ B-9d93 F1 — the file roads never answer a page of the hub');
   const rel = anchored(anchored(anchored(FILES_SRC, '  rawSeal(res, fileNameOf(filePath));\n', '', 'F1 local seal'), "  if (R) { res.setHeader('Content-Type', rawSeal(res, fileNameOf(remotePath(req.query.path)))); return remoteStream(", '  if (R) { return remoteStream(', 'F1 remote seal'), "// B-9d93 (主开发 r11764 F1): GET /api/file/serve/* is GONE.", OLD_SERVE + '// (the release\'s road, back in this copy)', 'F1 serve road');
   const r = await answers(M.load('src/routes/files.js', rel, 'f1-release'));
   ok(r['page.html'].status === 200 && r['page.html'].type === 'text/html' && r['page.html'].csp === null && r.remote.type === '' && r.serve.status === 200 && r.serve.csp === null, 'RED CONTROL (the release\'s roads, in a copy): an HTML file is answered as a page of the hub, a remote one with no type at all, and the serve road answers it too', JSON.stringify({ page: r['page.html'], remote: r.remote, serve: r.serve }));
+  // r11956 W6: a HEAD, a 206 range and a 304 revalidation of a sealed .html keep BOTH headers (the seal and nosniff) — send 0.19.2's
+  // 304 removes Content-Encoding / -Language / -Length / -Range / -Type by name only
+  {
+    const S = await serve(filesRouter, standIn);
+    try {
+      const u = `${S.base}/api/file/raw?path=${encodeURIComponent(path.join(DIR, 'page.html'))}`;
+      const hd = (x) => ({ status: x.status, csp: x.headers.get('content-security-policy'), sniff: x.headers.get('x-content-type-options') });
+      const h = await fetch(u, { method: 'HEAD' });
+      const rg = await fetch(u, { headers: { range: 'bytes=0-3' } }); await rg.arrayBuffer();
+      const g1 = await fetch(u); await g1.arrayBuffer();
+      const etag = g1.headers.get('etag'), lm = g1.headers.get('last-modified');
+      const nm = await fetch(u, { headers: etag ? { 'if-none-match': etag } : { 'if-modified-since': String(lm) } }); await nm.arrayBuffer();
+      const out = { head: hd(h), range: hd(rg), revalidated: hd(nm), validators: { etag: !!etag, lastModified: !!lm } };
+      // the revalidation is judged by its HEADERS whatever its status: the gate's harness answered it 200 (a full sealed answer), a browser's may get 304
+      ok(out.head.status === 200 && out.range.status === 206 && [200, 304].includes(out.revalidated.status) && [out.head, out.range, out.revalidated].every((x) => x.csp === 'sandbox' && x.sniff === 'nosniff'), `r11956 W6: a HEAD, a 206 range and a revalidation (answered ${out.revalidated.status}) of a sealed .html each keep the seal (sandbox) and nosniff`, JSON.stringify(out));
+    } finally { await S.close(); }
+  }
+  // r11956 W6: THE TABLE — a name a browser reads as a document in any spelling is sealed; one with no known ending is plain bytes,
+  // never guessed (local and remote)
+  {
+    const NAMES = [['x.htm', 'text/html', true], ['X.HTML', 'text/html', true], ['x.xsl', null, true], ['x.svgz', 'image/svg+xml', true], ['x.html.', 'application/octet-stream', false], ['noending', 'application/octet-stream', false]];
+    for (const [n] of NAMES) fs.writeFileSync(path.join(DIR, n), PAGE);
+    const S = await serve(filesRouter, standIn);
+    const got = {};
+    try {
+      for (const [n] of NAMES) for (const [k, q] of [['local', `path=${encodeURIComponent(path.join(DIR, n))}`], ['remote', `path=${encodeURIComponent('~/repo/' + n)}&host=box`]]) {
+        const x = await fetch(`${S.base}/api/file/raw?${q}`); await x.arrayBuffer();
+        got[`${k} ${n}`] = { status: x.status, type: (x.headers.get('content-type') || '').split(';')[0], csp: x.headers.get('content-security-policy'), sniff: x.headers.get('x-content-type-options') };
+      }
+    } finally { await S.close(); }
+    const right = NAMES.every(([n, type, seal]) => ['local', 'remote'].every((k) => { const x = got[`${k} ${n}`]; return x && x.status === 200 && x.sniff === 'nosniff' && (type === null || x.type === type) && (seal ? x.csp === 'sandbox' : x.csp === null); }));
+    ok(right, 'r11956 W6: .htm, upper case, .xsl and .svgz are SEALED; a trailing dot and a name with no ending are plain bytes (octet-stream), never guessed — each with nosniff, on the local road and the remote one', JSON.stringify(got));
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

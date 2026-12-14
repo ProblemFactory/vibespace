@@ -272,7 +272,21 @@ ok(labels(mDoc) === 'Open beside | Show in Files | Copy path', `a subagent's doc
 const mHand = menuOf((r) => r.dataset.key && r.dataset.key.includes('handed.md'));
 ok(labels(mHand) === "Open beside | Show in Files | Copy path | — | Open helper-A's conversation", `a hand-over: ${labels(mHand)}`);
 const mSvc = menuOf((r) => r.dataset.kind === 'service');
-ok(labels(mSvc) === 'Copy URL | Open in a new tab | Show in Ports | Copy the machine-local address | Show the job', `a service keeps its five: ${labels(mSvc)}`);
+ok(labels(mSvc) === 'Show in Ports | Copy the machine-local address | Show the job', `a service shown THROUGH this VibeSpace (its /proxy/ address) keeps three — r11956 M1: no item copies or opens its top-level /proxy/ address: ${labels(mSvc)}`);
+// r11956 M1: NO CONTROL OF THE HUB HANDS A PERSON A TOP-LEVEL /proxy/ ADDRESS — the three kinds of service row read whole: a row shown
+// through this VibeSpace keeps three items (none copies or opens its /proxy/ address), a published row and a local row keep their five
+{
+  const svcRow = (via, url) => ({ kind: 'service', key: `service:${via}`, name: `svc-${via}`, path: '', url, via, localUrl: 'http://127.0.0.1/', forwardId: 'f1', jobId: 'j1', state: 'running' });
+  const rowsM1 = [svcRow('proxy', 'https://hub.example/proxy/http://127.0.0.1/'), svcRow('published', 'https://svc.example/'), svcRow('local', 'http://127.0.0.1/'), { ...svcRow('published', 'https://pub.example/proxy/app/'), key: 'service:published-proxy-path' }];   // r11961: a published row whose own address begins /proxy/ is judged by its via
+  const menus = (m) => rowsM1.map((r) => labels(m.artifactRowMenu(r, { app: APP })));
+  const mm = menus(mod);
+  const pm = mod.artifactRowMenu(rowsM1[0], { app: APP });
+  globalThis.__copied = null; pm.find((i) => i.label === 'Copy the machine-local address').action();
+  ok(mm[0] === 'Show in Ports | Copy the machine-local address | Show the job' && mm[1] === 'Copy URL | Open in a new tab | Show in Ports | Copy the machine-local address | Show the job' && mm[2] === mm[1] && mm[3] === mm[1] && globalThis.__copied === 'http://127.0.0.1/' && !pm.some((i) => /copy url|new tab/i.test(i.label)),
+    'r11956 M1: a service row shown through this VibeSpace has neither «Copy URL» nor «Open in a new tab» (its card\'s own press opens the Web view); a published row (even one whose own address begins /proxy/: its via judges) and a local row keep their five; no item is greyed', JSON.stringify(mm));
+  const modM1 = await load({ 'artifact-card.js': SRC.card.replace('  ...(isProxyRow(b) ? [] : [', '  ...(false ? [] : [') });
+  ok(menus(modM1)[0] === mm[1], 'RED CONTROL (the joint unit\'s menu, in a copy): the proxied row\'s menu copies and opens its top-level /proxy/ address', JSON.stringify(menus(modM1)[0]));
+}
 ok(verdictOf([mDoc, mHand, mSvc].flat().every((i) => !i.disabled)), 'no item is disabled');
 mDoc[2].action();
 ok(globalThis.__copied === ROWS.find((r) => r.name === 'sec10_tail.md').path, 'Copy path copies the whole path');

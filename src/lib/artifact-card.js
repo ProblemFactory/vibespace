@@ -54,10 +54,14 @@ export function artifactMetaText(b) {
   return parts.join(' · ');
 }
 
-/** ⋯ on a service: copy the link / open it in a new tab / show it in Ports / copy the machine-local address / show its job. */
+/** r11956 M1: a row shown THROUGH THIS VibeSpace (its address the instance's /proxy/…) — no control hands a person a top-level
+ *  /proxy/ address (a tab of its own meets the arrival page's words, and its one press would be the person's OWN device) */
+export const isProxyRow = (b) => !!b && (b.via ? b.via === 'proxy' : /(?:^|\/\/[^/]*)\/proxy\//.test(String(b.url || '')));   // r11961: the row's own via judges where it stands; the address only for a row with none
+/** ⋯ on a service: copy the link / open it in a new tab (r11956 M1: not on a row shown through this VibeSpace — its card's own press
+ *  opens the Web view) / show it in Ports / copy the machine-local address / show its job. */
 const serviceItems = (b, { showJob = null, showPorts = null } = {}) => [
-  { label: t('Copy URL'), action: () => copyText(serviceHref(b)) },
-  { label: t('Open in a new tab'), action: () => window.open(serviceHref(b), '_blank', 'noopener') },
+  ...(isProxyRow(b) ? [] : [{ label: t('Copy URL'), action: () => copyText(serviceHref(b)) },
+    { label: t('Open in a new tab'), action: () => window.open(serviceHref(b), '_blank', 'noopener') }]),
   { label: t('Show in Ports'), action: () => showPorts && showPorts(b.forwardId || null) },
   { label: t('Copy the machine-local address'), action: () => copyText(b.localUrl || '') },
   { label: t('Show the job'), action: () => showJob && showJob(b.jobId) },
@@ -161,7 +165,7 @@ function openConversation(app, cid, name) {
   else if (app.viewSession) app.viewSession(cid, (s && s.cwd) || '', name || cid.slice(0, 8), { backend: (s && s.backend) || 'claude', backendSessionId: cid });
 }
 /** THE ⋯ (E7): open beside · show in Files · copy path · (hand-over) open the helper's conversation; a service keeps its
- *  five. "Open the helper's record" is ABSENT: a subagent row carries only the helper's name (src/artifacts.js viaOf), no
+ *  five (three on a row shown through this VibeSpace, r11956 M1). "Open the helper's record" is ABSENT: a subagent row carries only the helper's name (src/artifacts.js viaOf), no
  *  door to its transcript — absent, never greyed (spec E7). */
 export function artifactRowMenu(b, { onOpen = null, app = null } = {}) {
   if (b.kind === 'service') return serviceItems(b, { showJob: (id) => app?.openJobs?.({ focusJobId: id }), showPorts: (fid) => showInPorts(app, fid) });

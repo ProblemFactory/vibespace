@@ -1,6 +1,7 @@
 /**
  * THE SAME-ORIGIN RULE FOR COOKIE WRITES (lane owner-write-origin, B-6b2b — rel249 verify #7) + THE PRESS SCOPE (lane
- * owner-press-attended r3) — the ONE verdict + the press scope; imports node:async_hooks; stateful per request (the
+ * owner-press-attended r3) — the ONE verdict + the press scope; imports node:async_hooks and node:crypto (r11956 M2: the arrival page's one
+ * script's hash, made once at load); stateful per request (the
  * `PRESS_SCOPE` AsyncLocalStorage, the `MINTED` WeakSet, a sequence; `pressOf` enters the press into the caller's chain —
  * call it ONCE per request, at the door: a second mint in one chain replaces the first).
  *
@@ -171,45 +172,81 @@ function foreignPageWhy(headers = {}, own = '') {
 function arrivalOf(headers = {}) {
   const dest = String((headers && headers['sec-fetch-dest']) || '').toLowerCase();
   const site = String((headers && headers['sec-fetch-site']) || '').toLowerCase();
-  return { marked: !!dest, document: dest === 'document', elsewhere: site === 'cross-site' || site === 'same-site' };
+  return { marked: !!dest, dest, document: dest === 'document', elsewhere: site === 'cross-site' || site === 'same-site' };
+}
+/** r11956 W3: the destinations that put a document in a frame of another page (the Fetch standard's names) */
+const FRAME_DESTS = new Set(['iframe', 'frame', 'embed', 'object', 'fencedframe']);
+/** r11956 M1: a LOOPBACK target (127.0.0.0/8, localhost and its names, the bracketed v6 form, and the all-zero v4 address — r11961) —
+ *  in the person's browser it is THEIR OWN device, not the hub's machine */
+const loopbackHost = (h) => { const x = String(h || '').toLowerCase().replace(/^\[|\]$/g, ''); return x === 'localhost' || x.endsWith('.localhost') || x === '::1' || x === '0.0.0.0' || /^127(?:\.\d{1,3}){3}$/.test(x) || /^::ffff:127(?:\.\d{1,3}){3}$/.test(x); };
+/** r11956 M1: did THIS request reach the hub at a loopback address — the host the browser addressed is a loopback name AND the
+ *  connection came from this machine (then the browser and the hub are one machine and a loopback press is true). A tunnel that
+ *  lands on this machine's loopback from elsewhere (an ssh port-forward) looks the same: said, not judged (the kb) */
+function reachedAtLoopback(req) {
+  const hostName = String((req && req.headers && req.headers.host) || '').replace(/:\d+$/, '');
+  const remote = String((req && req.socket && req.socket.remoteAddress) || '');
+  return loopbackHost(hostName) && loopbackHost(remote);
 }
 const ARRIVAL_WORDS = Object.freeze({
   en: {
     proxy: { title: 'This page opens inside VibeSpace\'s Web view only', says: '{target} is a page of another site, shown through VibeSpace\'s embedded browser. It is never opened as a page of VibeSpace itself, in a tab of its own.', press: 'Open {host} itself' },
+    local: { title: 'This page opens inside VibeSpace\'s Web view only', says: '{target} is a service on the machine VibeSpace runs on, not on this device. It opens in VibeSpace\'s Web view; publishing its port in the Ports panel gives it an address of its own.' },
     svc: { title: 'This service opens from VibeSpace itself', says: 'You came here from another site. {path} is a service on your own machine, shown as a page of VibeSpace: it opens from VibeSpace\'s own pages, or from an address you type yourself.', press: 'Open it' },
   },
   zh: {
     proxy: { title: '此页面只在 VibeSpace 的网页视图里打开', says: '{target} 是经 VibeSpace 内置浏览器显示的其他网站页面，不会以 VibeSpace 自身页面的身份在单独的标签页里打开。', press: '直接打开 {host}' },
+    local: { title: '此页面只在 VibeSpace 的网页视图里打开', says: '{target} 是 VibeSpace 所在机器上的服务，不在这台设备上。它在 VibeSpace 的网页视图里打开；在「端口」面板里发布它的端口，它就有自己的地址。' },
     svc: { title: '此服务只从 VibeSpace 自身打开', says: '你是从其他网站来到这里的。{path} 是你自己机器上的服务，以 VibeSpace 页面的身份显示：它只从 VibeSpace 自己的页面、或你亲手输入的地址打开。', press: '打开' },
   },
   ja: {
     proxy: { title: 'このページは VibeSpace のウェブビューの中でのみ開きます', says: '{target} は VibeSpace の内蔵ブラウザを通して表示される他のサイトのページです。VibeSpace 自身のページとして単独のタブで開かれることはありません。', press: '{host} を直接開く' },
+    local: { title: 'このページは VibeSpace のウェブビューの中でのみ開きます', says: '{target} は VibeSpace が動いているマシン上のサービスで、このデバイス上のものではありません。VibeSpace のウェブビューで開きます。「ポート」パネルでそのポートを公開すると、それ自身のアドレスを持ちます。' },
     svc: { title: 'このサービスは VibeSpace 自身から開きます', says: '別のサイトからここに来ました。{path} はご自分のマシン上のサービスで、VibeSpace のページとして表示されます。VibeSpace 自身のページ、またはご自分で入力したアドレスからのみ開きます。', press: '開く' },
   },
 });
 const escArrival = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-/** the arrival page's own enforcing policy: nothing loads or runs, framed by nobody else (app-csp.js FRAMED_HERE's rule, F2) */
-const ARRIVAL_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+/** r11956 M2: THE PRESS CARRIES THE PAGE's OWN FRAGMENT — a fragment never reaches a server, so the press (an address the hub wrote)
+ *  would drop it (a sign-in answering in the fragment would never complete). ONE inline script appends it, admitted by ITS OWN
+ *  HASH and nothing wider; it appends to the hub's address, so it changes neither the origin nor the path */
+const PRESS_SCRIPT = "(function(){var a=document.getElementById('vs-press');if(a&&location.hash)a.href=a.href.split('#')[0]+location.hash;})();";
+const PRESS_SCRIPT_HASH = `sha256-${require('node:crypto').createHash('sha256').update(PRESS_SCRIPT).digest('base64')}`;
+/** the arrival page's own enforcing policy: nothing loads or runs but that one script, framed by nobody else (app-csp.js
+ *  FRAMED_HERE's rule, F2) */
+const ARRIVAL_CSP = `default-src 'none'; script-src '${PRESS_SCRIPT_HASH}'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
 /** the hub's page in words with ONE press (`href`, or none) → HTML */
 function arrivalPage({ lang = 'en', kind = 'proxy', target = '', host = '', path = '', href = '' } = {}) {
   const w = (ARRIVAL_WORDS[lang] || ARRIVAL_WORDS.en)[kind] || ARRIVAL_WORDS.en.proxy;
   const fill = (t) => escArrival(t).replace(/\{(target|host|path)\}/g, (m, k) => `<b>${escArrival({ target, host, path }[k])}</b>`);
-  const press = href ? `<p><a href="${escArrival(href)}" style="display:inline-block;padding:8px 14px;border-radius:6px;background:#2563eb;color:#fff;text-decoration:none">${fill(w.press)}</a></p>` : '';
+  const press = href && w.press ? `<p><a id="vs-press" href="${escArrival(href)}" style="display:inline-block;padding:8px 14px;border-radius:6px;background:#2563eb;color:#fff;text-decoration:none">${fill(w.press)}</a></p><script>${PRESS_SCRIPT}</script>` : '';
   return `<!doctype html><html lang="${escArrival(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escArrival(w.title)}</title></head><body style="font:15px/1.5 system-ui,sans-serif;max-width:640px;margin:12vh auto;padding:0 20px;color:#222"><h1 style="font-size:20px">${escArrival(w.title)}</h1><p style="word-break:break-all">${fill(w.says)}</p>${press}</body></html>`;
 }
 function sendArrival(res, html) {
   res.status(403).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': ARRIVAL_CSP }).send(html);
+}
+/** r11956 W3 / W4: a plain 403, no page */
+function sendPlain403(res) {
+  res.status(403).set({ 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }).send('Forbidden');
 }
 /** THE PROXY's ARRIVAL DOOR (F3): a /proxy/ address is NEVER answered as a top-level document of the hub's origin — a frame (the
  *  Web view) and every sub-request are served as before. The press opens the site at its OWN address (an http(s) one only).
  *  Mounted at '/proxy/' before the package (server.js); `langOf(acceptLanguage)` = src/landing-lang.js landingLang. */
 function proxyArrivalDoor(langOf = () => 'en') {
   return function proxyArrival(req, res, next) {
-    if (!arrivalOf(req.headers).document) return next();
+    const a = arrivalOf(req.headers);
+    // r11956 W4: NO PROXIED PAGE INSTALLS A WORKER ON THE HUB's ORIGIN (its scope could reach the app page, past this door, for good)
+    if (a.dest === 'serviceworker') return sendPlain403(res);
+    // r11956 W3: A FRAME FROM ELSEWHERE is refused (a same-site page's frame carries the Lax sign-in); the Web view's own frame and a
+    // proxied page's own frames are same-origin
+    if (FRAME_DESTS.has(a.dest) && a.elsewhere) return sendPlain403(res);
+    if (!a.document) return next();
     const target = String(req.originalUrl || req.url || '').replace(/^\/proxy\//, '');
-    let host = '';
-    try { const u = new URL(target); if (u.protocol === 'http:' || u.protocol === 'https:') host = u.host; } catch { }
-    return sendArrival(res, arrivalPage({ lang: langOf(req.headers['accept-language']), kind: 'proxy', target, host, href: host ? target : '' }));
+    let host = '', hostname = '';
+    try { const u = new URL(target); if (u.protocol === 'http:' || u.protocol === 'https:') { host = u.host; hostname = u.hostname; } } catch { }
+    const lang = langOf(req.headers['accept-language']);
+    // r11956 M1: a LOOPBACK target's press is true only where this request reached the hub at a loopback address; otherwise no
+    // press, and the words name the road (the Web view; publishing its port)
+    if (host && loopbackHost(hostname) && !reachedAtLoopback(req)) return sendArrival(res, arrivalPage({ lang, kind: 'local', target }));
+    return sendArrival(res, arrivalPage({ lang, kind: 'proxy', target, host, href: host ? target : '' }));
   };
 }
 /** THE PRIVATE MOUNT's ARRIVAL (F3): a top-level document the browser marks as coming from ANOTHER origin gets the hub's page in
@@ -223,4 +260,4 @@ function svcArrivalRefused(req, res, langOf = () => 'en') {
   return true;
 }
 
-module.exports = { arrivalOf, arrivalPage, ARRIVAL_WORDS, ARRIVAL_CSP, proxyArrivalDoor, svcArrivalRefused, crossSiteVerdict, pageVerdict, noPageHeaders, ownOriginOf, normOrigin, WRITES, pressBearer, pressOf, isPress, pageOfUpgrade, ownerPageWhy, foreignPageWhy };
+module.exports = { arrivalOf, arrivalPage, ARRIVAL_WORDS, ARRIVAL_CSP, PRESS_SCRIPT, PRESS_SCRIPT_HASH, FRAME_DESTS, loopbackHost, reachedAtLoopback, proxyArrivalDoor, svcArrivalRefused, crossSiteVerdict, pageVerdict, noPageHeaders, ownOriginOf, normOrigin, WRITES, pressBearer, pressOf, isPress, pageOfUpgrade, ownerPageWhy, foreignPageWhy };

@@ -52,7 +52,7 @@ const notRegularKind = (mode) => ({ 0o040000: 'a folder', 0o010000: 'a pipe', 0o
 function remoteStream(res, fn) {
   try { return fn(); }
   catch (e) {
-    if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.status(502).json({ error: String((e && e.message) || e) }); }
+    if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(502).json({ error: String((e && e.message) || e) }); }   // r11956 W5c: the error is labelled as what it is (JSON), never the file's type
     else { try { res.end(); } catch { } }
   }
 }

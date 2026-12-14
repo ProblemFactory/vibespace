@@ -98,6 +98,52 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   ok('B-9d93 F3: … in the person\'s language (Accept-Language zh)', topZh.status === 403 && topZh.text.includes('只在 VibeSpace 的网页视图里打开'), topZh.text.slice(0, 200));
   ok('B-9d93 F3: the Web view\'s frame, a sub-request of the page and a browser that sends no mark are served as before', frame.text === 'served' && sub.text === 'served' && unmarked.text === 'served', JSON.stringify([frame.status, sub.status, unmarked.status]));
   ok('B-9d93 F3: an address that is not http(s) gets the words with NO press (nothing to open)', bad.status === 403 && !/<a /.test(bad.text), bad.text.slice(0, 200));
+  // r11956 (the doors' follow): M1 a LOOPBACK target's press only where the request reached the hub at a loopback address; W3 a frame
+  // FROM ELSEWHERE refused; W4 a service worker refused; M2 the press carries the page's fragment by ONE script its hash admits
+  const raw = (s, p, h) => new Promise((resolve) => { const q = http.request({ host: '127.0.0.1', port: s.address().port, path: p, headers: h }, (r) => { let d = ''; r.setEncoding('utf8'); r.on('data', (x) => { d += x; }); r.on('end', () => resolve({ status: r.statusCode, text: d, csp: r.headers['content-security-policy'] || '' })); }); q.on('error', () => resolve({ status: 0, text: '', csp: '' })); q.end(); });
+  const TOP = { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'none' };
+  const loops = async (door) => {
+    const s = await hubOf(door);
+    const viaLoop = await raw(s, '/proxy/http://127.0.0.1/app', { ...TOP, host: `127.0.0.1:${s.address().port}` });
+    const viaName = await raw(s, '/proxy/http://127.0.0.1/app', { ...TOP, host: 'hub.example' });
+    const viaNameLocalhost = await raw(s, '/proxy/http://localhost/', { ...TOP, host: 'hub.example' });
+    const viaNameV6 = await raw(s, '/proxy/http://[::1]/', { ...TOP, host: 'hub.example' });
+    const viaNameZero = await raw(s, '/proxy/http://0.0.0.0/', { ...TOP, host: 'hub.example' });   // r11961: the all-zero v4 address, the person's own device too
+    const publicFromName = await raw(s, '/proxy/https://example.test/a', { ...TOP, host: 'hub.example' });
+    await new Promise((r) => s.close(r));
+    return { viaLoop, viaName, viaNameLocalhost, viaNameV6, viaNameZero, publicFromName };
+  };
+  const lp = await loops(WO.proxyArrivalDoor(LL.landingLang));
+  const hasPress = (x) => /<a id="vs-press"/.test(x.text);
+  ok('r11956 M1: a LOOPBACK target (127.0.0.1, localhost, [::1], 0.0.0.0) reached from a name that is not this machine gets the words with NO press — they say it is a service on the machine VibeSpace runs on, it opens in the Web view, publishing its port gives it an address of its own; reached at a loopback address its press stands; a public target keeps its press',
+    lp.viaName.status === 403 && !hasPress(lp.viaName) && /machine VibeSpace runs on/.test(lp.viaName.text) && /Ports panel/.test(lp.viaName.text) && !hasPress(lp.viaNameLocalhost) && !hasPress(lp.viaNameV6) && !hasPress(lp.viaNameZero) && hasPress(lp.viaLoop) && hasPress(lp.publicFromName), JSON.stringify({ loop: hasPress(lp.viaLoop), name: hasPress(lp.viaName), lh: hasPress(lp.viaNameLocalhost), v6: hasPress(lp.viaNameV6), pub: hasPress(lp.publicFromName) }));
+  const WOSRC = fs.readFileSync(path.join(REPO, 'src/write-origin.js'), 'utf8');
+  const MUTD = mutantCopies('doors-follow', REPO);
+  const WOnoLoop = MUTD.load('src/write-origin.js', anchored(WOSRC, "    if (host && loopbackHost(hostname) && !reachedAtLoopback(req)) return sendArrival(res, arrivalPage({ lang, kind: 'local', target }));\n", '', 'the loopback press'), 'm1-loop');
+  const lpRed = await loops(WOnoLoop.proxyArrivalDoor(LL.landingLang));
+  ok('RED CONTROL (the doors unit\'s door, in a copy): the loopback target reached from another name gets a press to http://127.0.0.1/ — the person\'s OWN device', hasPress(lpRed.viaName), lpRed.viaName.text.slice(0, 200));
+  // W3 / W4
+  const kinds = async (door) => {
+    const s = await hubOf(door); seen.length = 0;
+    const out = {};
+    for (const [k, h] of Object.entries({ iframeSame: { 'sec-fetch-dest': 'iframe', 'sec-fetch-site': 'same-site' }, iframeCross: { 'sec-fetch-dest': 'iframe', 'sec-fetch-site': 'cross-site' }, embedCross: { 'sec-fetch-dest': 'embed', 'sec-fetch-site': 'cross-site' }, objectSame: { 'sec-fetch-dest': 'object', 'sec-fetch-site': 'same-site' }, frameCross: { 'sec-fetch-dest': 'frame', 'sec-fetch-site': 'cross-site' }, fencedCross: { 'sec-fetch-dest': 'fencedframe', 'sec-fetch-site': 'cross-site' }, iframeOwn: { 'sec-fetch-dest': 'iframe', 'sec-fetch-site': 'same-origin' }, worker: { 'sec-fetch-dest': 'serviceworker', 'sec-fetch-site': 'same-origin' }, script: { 'sec-fetch-dest': 'script', 'sec-fetch-site': 'same-origin' } })) out[k] = (await ask(s, '/proxy/https://example.test/w', h)).text;
+    await new Promise((r) => s.close(r));
+    return out;
+  };
+  const kk = await kinds(WO.proxyArrivalDoor(LL.landingLang));
+  ok('r11956 W3: a FRAME from elsewhere (iframe, frame, embed, object, fencedframe; same-site or cross-site) at /proxy/ is refused, a plain 403 with no page; the Web view\'s own frame (same-origin) is served',
+    ['iframeSame', 'iframeCross', 'embedCross', 'objectSame', 'frameCross', 'fencedCross'].every((k) => kk[k] === 'Forbidden') && kk.iframeOwn === 'served' && kk.script === 'served', JSON.stringify(kk));
+  ok('r11956 W4: a SERVICE WORKER at /proxy/ is refused, a plain 403 — no proxied page installs a worker on the hub\'s origin', kk.worker === 'Forbidden', JSON.stringify(kk.worker));
+  const WOnoW = MUTD.load('src/write-origin.js', anchored(anchored(WOSRC, "    if (a.dest === 'serviceworker') return sendPlain403(res);\n", '', 'the worker'), "    if (FRAME_DESTS.has(a.dest) && a.elsewhere) return sendPlain403(res);\n", '', 'the frames'), 'w3w4');
+  const kkRed = await kinds(WOnoW.proxyArrivalDoor(LL.landingLang));
+  ok('RED CONTROL (the doors unit\'s door, in a copy): the same-site frame and the service worker are served the proxied page', kkRed.iframeSame === 'served' && kkRed.worker === 'served', JSON.stringify(kkRed));
+  // M2: the one script's bytes and the policy's hash agree (on both pages: the proxy's and the mount's)
+  const scriptAgrees = (page, csp) => { const m = /<script>([\s\S]*?)<\/script>/.exec(page); const h = /script-src '(sha256-[A-Za-z0-9+/=]+)'/.exec(csp); return !!m && !!h && (page.match(/<script/g) || []).length === 1 && `sha256-${require('crypto').createHash('sha256').update(m[1]).digest('base64')}` === h[1] && /location\.hash/.test(m[1]) && /getElementById\('vs-press'\)/.test(m[1]); };
+  const svcPage = WO.arrivalPage({ kind: 'svc', path: '/svc/app/', href: '/svc/app/x' });
+  ok('r11956 M2: the press carries the page\'s own fragment — ONE inline script, admitted by ITS OWN HASH in the page\'s policy and nothing wider (no other script source), on the proxy\'s page and the mount\'s; a page with no press carries no script',
+    scriptAgrees(top.text, top.csp || '') && scriptAgrees(svcPage, WO.ARRIVAL_CSP) && !/script-src [^;]*(?:'unsafe-inline'|\*|https?:)/.test(WO.ARRIVAL_CSP) && !/<script/.test(bad.text), WO.ARRIVAL_CSP);
+  const WObyte = MUTD.load('src/write-origin.js', anchored(WOSRC, "<script>${PRESS_SCRIPT}</script>", "<script>${PRESS_SCRIPT} </script>", 'the script\'s bytes'), 'm2-byte');
+  ok('RED CONTROL (a script whose bytes are not the hash\'s, in a copy): read as disagreeing', !scriptAgrees(WObyte.arrivalPage({ kind: 'svc', path: '/svc/app/', href: '/svc/app/x' }), WObyte.ARRIVAL_CSP));
   await new Promise((r) => S.close(r));
   const R = await hubOf(null);
   const rtop = await ask(R, '/proxy/https://example.test/a?b=1', { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'none' });
