@@ -513,7 +513,13 @@
   },
   {
    "file": "src/remote-fs.js",
-   "at": "await this._run(id, RC.remoteCommand(kind === 'zip'",
+   "at": "try { hear(await this._run(id, one, { timeoutMs: 300000 })); } catch (e) { await drop(); throw said('its one step', e); }",
+   "n": 1,
+   "cls": "built"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "const first = await this._run(id, RC.remoteCommand(kind === 'zip'",
    "n": 1,
    "cls": "built"
   },

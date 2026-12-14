@@ -1015,20 +1015,48 @@ class RemoteFs {
     if (cur.length) parts.push(cur);
     const drop = () => this._run(id, RC.remoteCommand(`${CD}; ${dec('a', 2)}; ${rel('a')}; ${dec('b', 3)}; ${rel('b')}; rm -f "$a" "$b"`, [parentDir, tmp, listF]), { timeoutMs: 60000 }).catch(() => { });
     const said = (step, e) => Object.assign(new Error(`the archive of ${list.length} names was not made: ${step} failed (${String((e && e.message) || e).slice(0, 300)}) — the destination is as it was`), { code: 'archive_part_failed', status: 502 });
-    // the first step: zip's temporary archive holds the standing one (if any); tar's list starts empty — under a part's bound
-    // (r11806 S1: a standing archive of some GB is copied; the release's one command had 300 s for the whole act)
-    try {
-      await this._run(id, RC.remoteCommand(kind === 'zip'
-        ? `${CD}; ${dec('d', 2)}; ${rel('d')}; ${dec('t', 3)}; ${rel('t')}; if [ -e "$d" ]; then cp -p "$d" "$t" || exit 1; fi`
-        : `${CD}; ${dec('l', 2)}; ${rel('l')}; : > "$l"`, kind === 'zip' ? [parentDir, d, tmp] : [parentDir, listF]), { timeoutMs: 300000 });
-    } catch (e) { await drop(); throw said('its first step', e); }
     const heard = [];   // r11812 M2: each finished step's end and the program's own words
     const hear = (out) => { const m = String(out || '').match(/(?:^|\n)vs-archive-said (\d+)\n([\s\S]*)$/); if (m) heard.push({ end: Number(m[1]), words: m[2].trim() }); };
+    const asDest = (s) => s.split(tmp).join(d).split(listF).join(d);   // the program names its temporary archive: the person reads the destination
+    // r11812 M2: tar's end read the same on both roads — GNU tar's 1 finished the archive (told by its own «--version»); any other tar's 1
+    // and every other end: not made, its temporary archive removed, its words said
+    const TAR_END = `w=; case $r in 0) w=0;; 1) case $(tar --version 2>/dev/null) in *"GNU tar"*) w=1;; esac;; esac; [ -n "$w" ] || { rm -f "$t"; printf '%s\\n' "\${o:-tar ended $r}" >&2; exit "$r"; }; printf '${SAID} %s\\n%s\\n' "$r" "$o"`;
+    // r11915 (B-3972): A TAR THAT READS NO LIST OF NAMES (busybox's own: no «--null», no «-T»). THE ROAD IS CHOSEN BEFORE ANYTHING IS WRITTEN
+    // on that machine, in THE FIRST STEP's OWN COMMAND (r11917 W1: no start more where tar reads a list): a probe that writes nothing (an
+    // empty list read, the archive /dev/null), under the same shell as the act — where it answers, the list starts empty and the step says
+    // «list»; else NOTHING is written and it says «args». There the names ride as tar's OWN arguments in ONE command — each decoded, after
+    // «--», named as the list road names them (an «@» name behind «./») — into the same temporary archive, synced and moved whole; a
+    // selection past one command is refused BY NAME before anything is written. MEASURED on two tars only (GNU tar, busybox's); what the
+    // probe answers on a Mac's tar is NOT MEASURED — whichever it answers, what the release archived is still archived (r11917 W3).
+    // What archived at the release (its one line of names) still archives. THE COST, named (kb B-3972): on such a machine a selection whose
+    // names do not fit one command of the builder is refused — about 2,300 names of 25 Latin characters (3,700 of 14), about 950 of four
+    // Chinese characters and a suffix (500 of eight); the release's one line went up to the machine's own limit
+    const oneCommand = async () => {   // the road where tar reads no list: ONE command, or refused by name (nothing was written)
+      const ONE = `${CD}; ${dec('t', 2)}; ${rel('t')}; ${dec('d', 3)}; ${rel('d')}; shift 3; for a in "$@"; do v=$(printf %b. "$a"); v=\${v%.}; case $v in @*) v=./$v;; esac; set -- "$@" "$v"; shift; done; o=$(tar -${kind} "$t" -- "$@" 2>&1); r=$?; ${TAR_END}; ${SYNC_FILE}; sync_file "$t" && mv -f "$t" "$d"`;
+      let one;
+      try { one = RC.remoteCommand(ONE, [parentDir, tmp, d, ...list]); }
+      catch (e) {
+        if (e && e.code === 'remote_command_too_long') throw Object.assign(new Error(`the archive of ${list.length} names was not made: the tar on that machine takes the names only on its own command line, and these names are too many for one command to it — select fewer and archive them in turns (nothing was written there)`), { code: 'archive_too_many_names', status: 413 });
+        throw e;
+      }
+      try { hear(await this._run(id, one, { timeoutMs: 300000 })); } catch (e) { await drop(); throw said('its one step', e); }
+      const told = archiveSaid(asDest(heard.map((h) => h.words).filter(Boolean).join('\n')));
+      return told ? { success: true, warnings: told } : { success: true };
+    };
+    // the first step: zip's temporary archive holds the standing one (if any); tar's list starts empty — under a part's bound
+    // (r11806 S1: a standing archive of some GB is copied; the release's one command had 300 s for the whole act)
+    let road = 'list';
+    try {
+      const first = await this._run(id, RC.remoteCommand(kind === 'zip'
+        ? `${CD}; ${dec('d', 2)}; ${rel('d')}; ${dec('t', 3)}; ${rel('t')}; if [ -e "$d" ]; then cp -p "$d" "$t" || exit 1; fi`
+        : `${CD}; ${dec('l', 2)}; ${rel('l')}; if tar -cf /dev/null --null -T /dev/null >/dev/null 2>&1; then : > "$l" || exit 1; echo list; else echo args; fi`, kind === 'zip' ? [parentDir, d, tmp] : [parentDir, listF]), { timeoutMs: 300000 });
+      if (kind !== 'zip' && !/(?:^|\n)list\n?$/.test(String(first))) road = 'args';   // r11917 W1: the road, said by the first step itself
+    } catch (e) { await drop(); throw said('its first step', e); }
+    if (road === 'args') return oneCommand();
     for (let k = 0; k < parts.length; k++) {
       try { hear(await this._run(id, RC.remoteCommand(PART, [parentDir, side, ...parts[k]]), { timeoutMs: 300000 })); }
       catch (e) { await drop(); throw said(`part ${k + 1} of ${parts.length}`, e); }
     }
-    const asDest = (s) => s.split(tmp).join(d).split(listF).join(d);   // the program names its temporary archive: the person reads the destination
     if (kind === 'zip' && heard.length === parts.length && heard.every((h) => h.end === 12)) {   // no part added anything: the release's 12, not made
       await drop();
       throw Object.assign(new Error(`the archive of ${list.length} names was not made: none of them was there to add (zip said: ${asDest(heard.map((h) => h.words).join(' ')).slice(0, 300)}) — the destination is as it was`), { code: 'archive_nothing_added', status: 400 });
@@ -1036,7 +1064,7 @@ class RemoteFs {
     // the last step, ONE for both kinds: tar builds its temporary archive from the list (the list removed either way; a tar that ended
     // non-zero takes its temporary archive with it); then the WHOLE archive is synced and moved onto the destination
     // (r11812 M2: GNU tar's 1 finished the archive, told by its own «--version»; any other tar's 1 and every other end: not made)
-    const BUILD = kind === 'zip' ? ':' : `o=$(tar -${kind} "$t" --null -T "$l" 2>&1); r=$?; rm -f "$l"; w=; case $r in 0) w=0;; 1) case $(tar --version 2>/dev/null) in *"GNU tar"*) w=1;; esac;; esac; [ -n "$w" ] || { rm -f "$t"; printf '%s\\n' "\${o:-tar ended $r}" >&2; exit "$r"; }; printf '${SAID} %s\\n%s\\n' "$r" "$o"`;
+    const BUILD = kind === 'zip' ? ':' : `o=$(tar -${kind} "$t" --null -T "$l" 2>&1); r=$?; rm -f "$l"; ${TAR_END}`;
     try {
       hear(await this._run(id, RC.remoteCommand(`${CD}; ${dec('t', 2)}; ${rel('t')}; ${dec('d', 3)}; ${rel('d')}; ${dec('l', 4)}; ${rel('l')}; ${BUILD}; ${SYNC_FILE}; sync_file "$t" && mv -f "$t" "$d"`, [parentDir, tmp, d, listF]), { timeoutMs: 300000 }));
     } catch (e) { await drop(); throw said('its last step', e); }

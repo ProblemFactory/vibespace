@@ -426,7 +426,7 @@ try {
         HOSTILE.forEach((n, i) => fs.writeFileSync(path.join(dir, n), `content of ${i}\n`));
         fs.symlinkSync(path.join(dir, 'sub dir'), path.join(dir, LINK));
         // the stand-in ssh: its LAST argument is the command; run as sshd runs it, by THIS login shell, in the scene's folder
-        fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nfor a; do last=$a; done\nprintf '%s\\n' "$last" >> '${sentLog}'\ncd '${d}' && exec ${argv.join(' ')} -c "$last"\n`, { mode: 0o755 });
+        fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nfor a; do last=$a; done\nprintf '%s\\0' "$last" >> '${sentLog}'\ncd '${d}' && exec ${argv.join(' ')} -c "$last"\n`, { mode: 0o755 });   // one record a command, NUL-separated (the save's own script spans lines)
         const env = { ...ENV, PATH: `${bin}:${ENV.PATH}`, HOME: home };
         const hosts = { get: (id) => ({ id, name: 'm9', transport: 'ssh' }), sshArgs: () => ['m9'], sshEnv: () => env, dataPlaneOn: () => false };
         const rfs = new RemoteFs(hosts); rfs._win = async () => null; rfs._dev = async () => null;
@@ -449,6 +449,10 @@ try {
         await step('rename', async () => { await rfs.rename('h9', path.join(nd, HOSTILE[4]), path.join(nd, HOSTILE[5])); return fs.existsSync(path.join(nd, HOSTILE[5])) && !fs.existsSync(path.join(nd, HOSTILE[4])); });
         await step('move', async () => { await rfs.move('h9', path.join(nd, HOSTILE[5]), path.join(nd, HOSTILE[6])); return fs.existsSync(path.join(nd, HOSTILE[6])); });
         await step('remove', async () => { await rfs.remove('h9', path.join(nd, HOSTILE[6])); return !fs.existsSync(path.join(nd, HOSTILE[6])); });
+        // r11917 W2: a person's everyday writes and the folder's size, by RemoteFs write (the save, the upload) and stat with its du
+        await step('write', async () => { await rfs.write('h9', path.join(dir, `new ${HOSTILE[9]}`), Buffer.from('a new file\n')); return fs.readFileSync(path.join(dir, `new ${HOSTILE[9]}`), 'utf8'); });
+        await step('save', async () => { await rfs.write('h9', path.join(dir, HOSTILE[8]), Buffer.from('saved again\n')); return fs.readFileSync(path.join(dir, HOSTILE[8]), 'utf8'); });
+        await step('statDu', () => rfs.stat('h9', dir, true));
         await step('download', () => { let child = null; rfs._streamChild = (c) => { child = c; }; rfs.downloadTo('h9', f2, { headersSent: false, setHeader() {}, removeHeader() {}, status() { return this; }, json() {} }); return child ? streamed(child) : null; });
         if (hasTar) {
           const tarAt = path.join(home, `pack ${HOSTILE[7]}.tar`), ARCH = [0, 2, 3, 10].map((i) => HOSTILE[i]);   // no backslash: GNU tar's verbose listing escapes it
@@ -461,7 +465,7 @@ try {
           await step('fetchToLocal', async () => { await rfs.fetchToLocal('h9', f0, path.join(d, 'fetched')); return fs.readFileSync(path.join(d, 'fetched'), 'utf8'); });
         }
         if (hasZip) await step('zip', () => { let child = null; rfs._streamChild = (c) => { child = c; }; rfs.downloadZipTo('h9', path.join(dir, 'sub dir'), { headersSent: false, setHeader() {}, removeHeader() {}, status() { return this; }, json() {} }); return child ? streamed(child) : null; });
-        const sent = fs.existsSync(sentLog) ? fs.readFileSync(sentLog, 'utf8').split('\n').filter(Boolean) : [];
+        const sent = fs.existsSync(sentLog) ? fs.readFileSync(sentLog, 'utf8').split('\0').filter(Boolean) : [];
         const names = (got.list && got.list.items || []).map((i) => i.name);
         const want = {
           home: got.home === home,
@@ -473,11 +477,16 @@ try {
           standsAt: got.standsAt === true && got.tildeStands === true,
           standsMany: Array.isArray(got.standsMany) && got.standsMany.join() === [...HOSTILE.map(() => true), false].join(),
           writes: got.mkdir === true && got.copy === 'content of 1\n' && got.rename === true && got.move === true && got.remove === true,
+          saved: got.write === 'a new file\n' && got.save === 'saved again\n',
+          sized: !!got.statDu && got.statDu.du > 0 && /directory/i.test(String(got.statDu.kind)),
           download: !!got.download && got.download.code === 0 && got.download.bytes.toString() === 'content of 2\n',
           ...(hasTar ? { archive: got.makeArchive === true && !!got.archiveList && [0, 2, 3, 10].every((i) => got.archiveList.entries.some((e) => e.name === HOSTILE[i])) && got.archiveEntry === 'content of 2\n' && got.archiveExtract === 'content of 0\n' && got.fetchToLocal === 'content of 1\n' } : {}),
           ...(hasZip ? { zip: !!got.zip && got.zip.code === 0 && got.zip.bytes.subarray(0, 2).toString() === 'PK' } : {}),
         };
-        rows.push({ shell: sname, failed: Object.keys(want).filter((k) => !want[k]), bad, marked: marked(d) || marked(home) || marked(dir), unbuilt: sent.filter((c) => !RC.isBuilt(c)).length, sent: sent.length });
+        // r11917 W2: the save's own line (src/remote-shell.js buildRemoteSave — a DEBT row of the census, not the builder's form) is counted
+        // apart, never as built: every OTHER command is the builder's
+        const saveLine = (c) => / sh (?:path|home) '/.test(c) && !RC.isBuilt(c);
+        rows.push({ shell: sname, failed: Object.keys(want).filter((k) => !want[k]), bad, marked: marked(d) || marked(home) || marked(dir), unbuilt: sent.filter((c) => !RC.isBuilt(c) && !saveLine(c)).length, saves: sent.filter(saveLine).length, sent: sent.length });
       }
       if (!hasTar) notFormed('⑨ the archive roads', 'no tar on this machine');
       if (!hasZip) notFormed('⑨ the folder zip', 'no zip on this machine');
@@ -489,8 +498,8 @@ try {
       const LINKS = linksSh ? linksSh[1].split("${dec('b', 1)}").join(RC.decodeArg('b', 1)).split('\\${n%.}').join('${n%.}').split('\\\\n').join('\\n') : null;
       const builtLine = LINKS ? RC.remoteCommand(LINKS, ['/w', LN]) : '';
       const fishRelease = M ? M.fishModel(releaseLine) : null;
-      ok(rows.every((x) => !x.failed.length && !x.bad.length && !x.marked && x.unbuilt === 0 && x.sent > 10) && !!M && !!LINKS && fishRelease && fishRelease.cmds && fishRelease.cmds.some((c) => c[0] === 'touch' && c[1] === MARK) && M.oneCommand(M.fishModel, builtLine, ['sh', '-c', LINKS, 'sh', RC.encodeArg('/w'), RC.encodeArg(LN)]),
-        `the roads under ${rows.map((x) => `${x.shell} (${x.sent} commands, every one the builder's)`).join(', ')}: a folder of ${HOSTILE.length} hostile names and a link named «${LINK}» — listed (the link a folder), read, previewed, a range read, stated, stood (a «~/» path as shqp read it), made, copied, renamed, moved, removed, downloaded${hasTar ? ', archived, listed, an entry previewed, extracted, fetched' : ''}${hasZip ? ', zipped' : ''}; no marker made — the listing's link test under the fish MODEL: the release's line ${fishRelease && fishRelease.cmds ? fishRelease.cmds.length : '?'} commands, a «touch» among them; the built one ONE (said as a model)`, JSON.stringify(rows));
+      ok(rows.every((x) => !x.failed.length && !x.bad.length && !x.marked && x.unbuilt === 0 && x.saves >= 2 && x.sent > 10) && !!M && !!LINKS && fishRelease && fishRelease.cmds && fishRelease.cmds.some((c) => c[0] === 'touch' && c[1] === MARK) && M.oneCommand(M.fishModel, builtLine, ['sh', '-c', LINKS, 'sh', RC.encodeArg('/w'), RC.encodeArg(LN)]),
+        `the roads under ${rows.map((x) => `${x.shell} (${x.sent} commands, every one the builder's but the ${x.saves} saves' own line, a debt row)`).join(', ')}: a folder of ${HOSTILE.length} hostile names and a link named «${LINK}» — listed (the link a folder), read, previewed, a range read, stated, stood (a «~/» path as shqp read it), made, copied, renamed, moved, removed, written (a new file and a save over one), its folder sized (du), downloaded${hasTar ? ', archived, listed, an entry previewed, extracted, fetched' : ''}${hasZip ? ', zipped' : ''}; no marker made — the listing's link test under the fish MODEL: the release's line ${fishRelease && fishRelease.cmds ? fishRelease.cmds.length : '?'} commands, a «touch» among them; the built one ONE (said as a model)`, JSON.stringify(rows));
       // r11898 (B-3972): the listing under busybox, its RED — busybox's sh and ash run busybox's OWN find (no -printf) and stat (its «stat -f»
       // is the FILE SYSTEM's status): the release's lines (scripts/fixtures/b3972-release-listing.txt, in a copy of this tree's
       // remote-fs.js) list NOTHING of the folder under the same shell; the tip's list every name (and the rows above hold it to every road)
@@ -550,6 +559,48 @@ try {
         const WANT = { gnu: N + 1, bsd: N + 2, none: 2 }, tipRows = once.filter((x) => x.which === 'tip'), first = once.find((x) => x.which === 'first');
         ok(tipRows.every((x) => x.starts === WANT[x.form] && x.named === HOSTILE.length && x.folder && x.sized && !x.err) && !!first && first.starts === 2 * N,
           `the listing's stat form asked ONCE a listing (r11901): a folder of ${N} entries (a stand-in find without -printf, a stand-in stat counting its starts) — ${tipRows.map((x) => `${x.form} form ${x.starts} starts`).join(', ')} (${N} an entry and the probe; none answering: the probe alone); every name listed, the folder a folder, each size known where a form answered, NOT KNOWN (null) where none did — RED (the unit's first lines, each entry asking both forms, in a copy): ${first ? first.starts : '?'} starts under the BSD form`, JSON.stringify(once));
+      }
+      // r11915 (B-3972): THE ARCHIVE ON A TAR THAT READS NO LIST OF NAMES (busybox's own: no «--null», no «-T»). Under busybox sh and ash the
+      // tip makes an archive of hostile names in ONE command (the roads above hold every name of it); a selection past one command is
+      // refused BY NAME before anything is written — the folder and its parent as they were (the probe wrote nothing) — where GNU tar
+      // under sh makes the same selection in parts — RED (the follow's own road, a copy: the list always): under busybox, not made
+      if (!BUSY.length || !hasTar) notFormed('⑨ the archive on a tar that reads no list (busybox)', !BUSY.length ? 'no busybox on this machine' : 'no tar on this machine');
+      else {
+        const LISTONLY = MC.load('src/remote-fs.js', anchored(rfsSrc, 'if tar -cf /dev/null --null -T /dev/null >/dev/null 2>&1; then : > "$l" || exit 1; echo list; else echo args; fi', ': > "$l" || exit 1; echo list', 'the follow\'s own road (the list always)'), 'archive-list-only').RemoteFs;
+        // r11917 W1: NO START MORE WHERE TAR READS A LIST — the road is said by the first step's own command; RED (the unit's first form, its
+        // probe a command of its own: scripts/fixtures/b3972-archive-probe-own-start.txt, its makeArchive from git, in a copy): one start more
+        const MA = rfsSrc.slice(rfsSrc.indexOf('  async makeArchive('), rfsSrc.indexOf('\n  // Directory autocomplete'));
+        const OWNSTART = MC.load('src/remote-fs.js', anchored(rfsSrc, MA, () => readRel('scripts/fixtures/b3972-archive-probe-own-start.txt'), 'the unit\'s first archive (its probe its own start)'), 'archive-probe-own-start').RemoteFs;
+        const SMALL = [0, 2, 3, 10].map((i) => HOSTILE[i]);
+        const MANY = Array.from({ length: 300 }, (_, i) => `${String(i).padStart(4, '0')} ${'名'.repeat(20)} ${'x'.repeat(40)}`);   // ~357 encoded characters each: past one command
+        const sceneOf = (argv) => {
+          const d = freshDir('rfs9t'), home = path.join(d, 'home'), dir = path.join(home, 'dir'), bin = path.join(d, 'bin');
+          fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(bin);
+          [...SMALL, ...MANY].forEach((n, i) => fs.writeFileSync(path.join(dir, n), `content of ${i}\n`));
+          const startsF = path.join(d, 'starts');   // one line a start (W1: the starts counted)
+          fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\necho x >> '${startsF}'\nfor a; do last=$a; done\ncd '${d}' && exec ${argv.join(' ')} -c "$last"\n`, { mode: 0o755 });
+          const env = { ...ENV, PATH: `${bin}:${ENV.PATH}`, HOME: home };
+          const hosts = { get: (id) => ({ id, name: 'm9', transport: 'ssh' }), sshArgs: () => ['m9'], sshEnv: () => env, dataPlaneOn: () => false };
+          const rfsOf = (RF) => { const r = new RF(hosts); r._win = async () => null; r._dev = async () => null; return r; };
+          const starts = () => (fs.existsSync(startsF) ? fs.readFileSync(startsF, 'utf8').split('\n').filter(Boolean).length : 0);
+          return { d, home, dir, rfsOf, starts };
+        };
+        const tried = async (fn) => { try { await fn(); return { made: true }; } catch (e) { return { made: false, code: e && e.code, words: String((e && e.message) || e).slice(0, 220) }; } };
+        const both = (sc) => [...fs.readdirSync(sc.dir), '|', ...fs.readdirSync(sc.home)].sort().join('\n');
+        const arch = [];
+        for (const [sname, argv] of [...BUSY, ['sh', ['sh']]]) {
+          const busy = argv[0] === 'busybox', sc = sceneOf(argv), small = path.join(sc.home, 'small.tar'), many = path.join(sc.home, 'many.tar');
+          const s0 = sc.starts(), tip = await tried(() => sc.rfsOf(RemoteFs).makeArchive('h9', small, sc.dir, SMALL)), s1 = sc.starts();
+          const own = await tried(() => sc.rfsOf(OWNSTART).makeArchive('h9', path.join(sc.home, 'small-own.tar'), sc.dir, SMALL)), s2 = sc.starts();
+          const red = busy ? await tried(() => sc.rfsOf(LISTONLY).makeArchive('h9', path.join(sc.home, 'small-red.tar'), sc.dir, SMALL)) : null;
+          const before = both(sc), m = await tried(() => sc.rfsOf(RemoteFs).makeArchive('h9', many, sc.dir, MANY)), after = both(sc);
+          arch.push({ shell: sname, busy, tip: { ...tip, there: fs.existsSync(small), starts: s1 - s0 }, own: { ...own, starts: s2 - s1 }, red, many: { ...m, there: fs.existsSync(many), untouched: before === after }, marked: marked(sc.d) || marked(sc.home) || marked(sc.dir) });
+        }
+        const bb = arch.filter((x) => x.busy), gnu = arch.find((x) => !x.busy);
+        ok(bb.every((x) => x.tip.made && x.tip.there && x.tip.starts === 2 && x.red && !x.red.made && !x.many.made && x.many.code === 'archive_too_many_names' && !x.many.there && x.many.untouched && !x.marked)
+          && !!gnu && gnu.tip.made && gnu.tip.starts === 3 && gnu.own.made && gnu.own.starts === 4 && gnu.many.made && gnu.many.there,
+          `the archive on a tar that reads no list of names (${bb.map((x) => x.shell).join(', ')}): ${SMALL.length} hostile names archived in ONE command (2 starts, the first saying the road); ${MANY.length} long names past one command refused by name («archive_too_many_names»), the folder and its parent as they were — GNU tar under sh made the same ${MANY.length} in parts, and the ${SMALL.length} in ${gnu ? gnu.tip.starts : '?'} starts (the first step, one part, the last: no start more) — RED (the follow's own road, a copy: the list always): under busybox, not made; RED (the unit's first form, its probe its own start, a copy): ${gnu ? gnu.own.starts : '?'} starts`,
+          JSON.stringify(arch));
       }
     }
   }
@@ -626,7 +677,7 @@ try {
     const bsd = has('bsdtar');
     if (!shArgv || !bsd) notFormed('⑪ bsdtar\'s «@» name', !bsd ? 'no bsdtar on this machine: NOT MEASURED (its manual, BUGS: «To archive a file called @foo or -foo you must specify it as ./@foo or ./-foo»)' : 'no shell found on this machine');
     else {
-      const AT_RED = cut('case $v in @*) v=./$v;; esac; ', '', 'an @ name handed to tar bare');
+      const AT_RED = cut('case $v in @*) v=./$v;; esac; printf ', 'printf ', 'an @ name handed to tar bare');   // the LIST road's part (r11915: the one-command road names them the same way)
       const atScene = async (Cls) => {
         const d = freshDir('opt-at'), dir = path.join(d, 'filled'), tb = path.join(d, 'tarbin'), inner = path.join(d, 'inner');
         for (const x of [dir, tb, inner]) fs.mkdirSync(x);
@@ -719,7 +770,7 @@ try {
       const ZIP_BIN = has('zip'), TAR_BIN = has('tar');
       const standIn = (d, prog, body) => { const bin = path.join(d, 'bin'); fs.mkdirSync(bin, { recursive: true }); fs.writeFileSync(path.join(bin, prog), `#!/bin/sh\n${body}\n`, { mode: 0o755 }); };
       const runsOf = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').length : 0);   // a stand-in is read only where the script ran it
-      const TAR_DEST_RED = cut('o=$(tar -${kind} "$t" --null -T "$l" 2>&1); r=$?; rm -f "$l"; w=;', 'tar -${kind} "$d" --null -T "$l"; r=$?; rm -f "$l"; exit "$r"; w=;', 'tar writing the destination itself');
+      const TAR_DEST_RED = cut('o=$(tar -${kind} "$t" --null -T "$l" 2>&1); r=$?; rm -f "$l"; ${TAR_END}', 'tar -${kind} "$d" --null -T "$l"; r=$?; rm -f "$l"; exit "$r"; ${TAR_END}', 'tar writing the destination itself');   // r11915: tar's end is the one TAR_END text
       const half = async (Cls, ext, standing) => {
         const d = freshDir('half12'), dir = path.join(d, 'filled'); fs.mkdirSync(dir);
         NAMES.forEach((n, i) => fs.writeFileSync(path.join(dir, n), `file ${i}\n`));
@@ -755,12 +806,13 @@ try {
       // release's 12). A stand-in tar naming itself bsdtar ends 1 the same: not made. RED (the amend's lines, a copy): not made, the
       // archive removed
       const ZIP_AMEND = cut('done; ${ZIP}', 'done; zip -r -nw "$t" "$@"', 'the amend zip part');
-      const TAR_AMEND = cut('o=$(tar -${kind} "$t" --null -T "$l" 2>&1); r=$?; rm -f "$l"; w=;', 'tar -${kind} "$t" --null -T "$l"; r=$?; rm -f "$l"; [ "$r" -eq 0 ] || { rm -f "$t"; exit "$r"; }; o=; w=;', 'the amend tar build');
+      const TAR_AMEND = cut('o=$(tar -${kind} "$t" --null -T "$l" 2>&1); r=$?; rm -f "$l"; ${TAR_END}', 'tar -${kind} "$t" --null -T "$l"; r=$?; rm -f "$l"; [ "$r" -eq 0 ] || { rm -f "$t"; exit "$r"; }; o=; ${TAR_END}', 'the amend tar build');
       const ABSENT = NAMES.map((n) => `缺席${n.slice(2)}`);   // 300 names of the same length, none of them there
       const ENDS = {
         zip18: (ran) => `printf x >> '${ran}'\n'${ZIP_BIN}' "$@"; r=$?; [ "$r" -eq 0 ] || exit "$r"\necho 'zip warning: could not open for reading: a stand-in left this out'\nexit 18`,
-        gnu1: (ran) => `case $1 in --version) exec '${TAR_BIN}' --version;; esac\nprintf x >> '${ran}'\n'${TAR_BIN}' "$@"; r=$?; [ "$r" -eq 0 ] || exit "$r"\necho 'tar: a stand-in: file changed as we read it' >&2\nexit 1`,
-        bsd1: (ran) => `case $1 in --version) echo 'bsdtar 3.7.2 - libarchive 3.7.2 (a stand-in)'; exit 0;; esac\nprintf x >> '${ran}'\n'${TAR_BIN}' "$@"; r=$?; [ "$r" -eq 0 ] || exit "$r"\necho 'tar: a stand-in: file changed as we read it' >&2\nexit 1`,
+        // (r11917) each stand-in hands the act's PROBE («-cf /dev/null», the first step's) to the real tar: it says which road; only the archive's own run ends 1
+        gnu1: (ran) => `case $1 in --version) exec '${TAR_BIN}' --version;; esac\n[ "$1 $2" = "-cf /dev/null" ] && exec '${TAR_BIN}' "$@"\nprintf x >> '${ran}'\n'${TAR_BIN}' "$@"; r=$?; [ "$r" -eq 0 ] || exit "$r"\necho 'tar: a stand-in: file changed as we read it' >&2\nexit 1`,
+        bsd1: (ran) => `case $1 in --version) echo 'bsdtar 3.7.2 - libarchive 3.7.2 (a stand-in)'; exit 0;; esac\n[ "$1 $2" = "-cf /dev/null" ] && exec '${TAR_BIN}' "$@"\nprintf x >> '${ran}'\n'${TAR_BIN}' "$@"; r=$?; [ "$r" -eq 0 ] || exit "$r"\necho 'tar: a stand-in: file changed as we read it' >&2\nexit 1`,
       };
       const m2 = async (Cls, prog, end, names = NAMES, unreadable = false) => {
         const d = freshDir('made12'), dir = path.join(d, 'filled'); fs.mkdirSync(dir);
@@ -820,8 +872,8 @@ try {
       });
       const HERE_ENDS = {
         zip18: (ran) => `printf x >> '${ran}'\n'${ZIP_BIN}' "$@"; r=$?; [ "$r" -eq 0 ] || exit "$r"\necho 'zip warning: could not open for reading: a stand-in left this out' >&2\nexit 18`,
-        gnu1: (ran, asked) => `case $1 in --version) printf x >> '${asked}'; exec '${TAR_BIN}' --version;; esac\nprintf x >> '${ran}'\n'${TAR_BIN}' "$@"; r=$?; [ "$r" -eq 0 ] || exit "$r"\necho 'tar: a stand-in: file changed as we read it' >&2\nexit 1`,
-        bsd1: (ran, asked) => `case $1 in --version) printf x >> '${asked}'; echo 'bsdtar 3.7.2 - libarchive 3.7.2 (a stand-in)'; exit 0;; esac\nprintf x >> '${ran}'\n'${TAR_BIN}' "$@"; r=$?; [ "$r" -eq 0 ] || exit "$r"\necho 'tar: a stand-in: file changed as we read it' >&2\nexit 1`,
+        gnu1: (ran, asked) => `case $1 in --version) printf x >> '${asked}'; exec '${TAR_BIN}' --version;; esac\n[ "$1 $2" = "-cf /dev/null" ] && exec '${TAR_BIN}' "$@"\nprintf x >> '${ran}'\n'${TAR_BIN}' "$@"; r=$?; [ "$r" -eq 0 ] || exit "$r"\necho 'tar: a stand-in: file changed as we read it' >&2\nexit 1`,
+        bsd1: (ran, asked) => `case $1 in --version) printf x >> '${asked}'; echo 'bsdtar 3.7.2 - libarchive 3.7.2 (a stand-in)'; exit 0;; esac\n[ "$1 $2" = "-cf /dev/null" ] && exec '${TAR_BIN}' "$@"\nprintf x >> '${ran}'\n'${TAR_BIN}' "$@"; r=$?; [ "$r" -eq 0 ] || exit "$r"\necho 'tar: a stand-in: file changed as we read it' >&2\nexit 1`,
       };
       const here = async (red, prog, end, { unreadable = false, acts = 1 } = {}) => {
         const d = freshDir('here12'), dir = path.join(d, 'filled'), bin = path.join(d, 'bin'); fs.mkdirSync(dir); fs.mkdirSync(bin, { recursive: true });
