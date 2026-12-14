@@ -3776,16 +3776,17 @@ class MountManager {
     if (mc && (!pc || String(pc.clientId) !== mc.clientId)) { MountManager.sayMinted(m, mc.clientId, pc && pc.clientId); return { ...mc, minted: true }; }
     return pc;
   }
-  /** Said ONCE per record and pair (the hub's log): the preset under its key now names another client (or none), so this mount
+  /** Said ONCE per record and pair (the hub's log, the mount BY ITS ID — B-ae8c, 主开发 r11999: never the name a person lent it): the
+   *  preset under its key now names another client (or none), so this mount
    *  keeps the client its token was minted under — re-authorize it to move it (deploy/README.md: before deleting a replaced client). */
   static sayMinted(m, minted, preset, unreadable = false) {
     const k = `${m && m.id}|${minted}|${unreadable ? 'unreadable' : preset || '-'}`;
     const said = MountManager._mintedSaid || (MountManager._mintedSaid = new Set());
     if (said.has(k)) return;
     said.add(k);
-    const who = MountManager.lentName(m) || (m && m.id), kw = m && m.clientPreset ? `preset «${m.clientPreset}»` : 'instance\'s default preset';
-    if (unreadable) { console.log(`[mounts] ${who}: the sealed copy of the client its token was minted under (${String(minted).slice(0, 12)}…) cannot be opened — it refreshes with the ${kw}; re-authorize it`); return; }
-    console.log(`[mounts] ${who}: the ${kw} ${preset ? 'now names another OAuth client' : 'is gone'} — this mount keeps the client its token was minted under (${String(minted).slice(0, 12)}…); re-authorize it to move it`);
+    const kw = m && m.clientPreset ? `preset «${m.clientPreset}»` : 'instance\'s default preset';
+    if (unreadable) { console.log(`[mounts] ${m && m.id}: the sealed copy of the client its token was minted under (${String(minted).slice(0, 12)}…) cannot be opened — it refreshes with the ${kw}; re-authorize it`); return; }
+    console.log(`[mounts] ${m && m.id}: the ${kw} ${preset ? 'now names another OAuth client' : 'is gone'} — this mount keeps the client its token was minted under (${String(minted).slice(0, 12)}…); re-authorize it to move it`);
   }
   /** B-e40d's remainder — THE CLIENT-SWAP NOTICE (B-166e part 2's shape, for the storage mounts). Per preset key: the client
    *  in force (`to` — the preset under the key, '' when it is withdrawn: nothing is said then, the mounts keep their minted

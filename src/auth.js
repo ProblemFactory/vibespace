@@ -38,6 +38,9 @@ const appCsp = require('./app-csp.js'); // PURE: the sign-in page's report-only 
 const { crossSiteVerdict, ownOriginOf } = require('./write-origin.js');
 const loginSockets = require('./login-sockets.js');   // B-2c22 U1 (主开发 r9862 L1): every page road's live socket, kept by the login it rode in on
 const { doorClassOf } = require('./door.js');   // THE DOOR CLASS: one pure function, the middleware judges every request through it
+/** B-ae8c (主开发 r11999): a sign-in line said ONCE a key (`said`: the Auth's own set of the keys said) — a function of the file, never
+ *  a method, so the journal-names census reads every line handed to it */
+function sayOnce(said, k, line) { if (said.has(k)) return; said.add(k); try { console.warn(line); } catch { } }
 /** the classes the gate lets through WITHOUT a cookie — named, so the gate FAILS CLOSED: a class nobody named here (a sixth one
  *  added to the door class later, a typo) is refused by name, never let in by default (B3a's round wtyy237tl) */
 const PASSES = Object.freeze(new Set(['door', 'open', 'login']));
@@ -107,7 +110,7 @@ class Auth {
   _startFacts() {
     if (!this._witnessCfg) return null;
     if (this._facts) return this._facts;
-    try { this._facts = SW.startFactsSync({ dataDir: this._dataDir, ...this._witnessCfg }); this._idHoldStart(this._facts); } catch (e) { this._sayOnce('facts', `[auth] the data folder's sign-in facts could not be read (${(e && e.message) || e}) — a folder that is not the one reads as before`); this._facts = null; }
+    try { this._facts = SW.startFactsSync({ dataDir: this._dataDir, ...this._witnessCfg }); this._idHoldStart(this._facts); } catch (e) { sayOnce(this._said, 'facts', `[auth] the data folder's sign-in facts could not be read (${(e && e.message) || e}) — a folder that is not the one reads as before`); this._facts = null; }
     return this._facts;
   }
   /** 主开发 r3336: THE ID FILE UNDER THE STORE-READ LAW — an unread or torn instance.json is HELD (src/store-read-hold.js): nothing is
@@ -166,7 +169,6 @@ class Auth {
     }
     if (!this._held) this._afterLoad();   // the start opened: what it skipped while the id was unknown
   }
-  _sayOnce(k, line) { if (this._said.has(k)) return; this._said.add(k); try { console.warn(line); } catch { } }
   /** B-dc3f (3) (lane lg-providers, package s1126-2): THE NETWORK HOME's REFUSED WRITE IS SAID WHERE A PERSON LOOKS — ONE For-you notice a
    *  cause (`refused`: a write or removal of the home folder's copy did not land; `waiting`: it waits behind earlier asks of the home still
    *  stuck), its key fixed (one item across starts, re-worded), closed by itself when a write or removal of the home copy next lands, or a
@@ -186,7 +188,7 @@ class Auth {
     if (this._closedByPersonOf(store, cause)) { this._noticed.add(cause); return; }   // r5254 (2) / r5327: the person closed it (✕, ✓ or «Mark all read») — not filed again until its cause lands
     this._noticed.add(cause);
     try { store.add(WITNESS_INBOX_KEY, { origin: 'server', kind: 'notice', urgency: 'normal', by: 'system', sessionName: 'Sign-in record', itemKey: WITNESS_ITEM + cause, text: w.text, detail: w.detail, i18n: { text: { key: w.text }, detail: [{ key: w.detail }], source: { key: WITNESS_SOURCE } } }); }
-    catch (e) { this._noticed.delete(cause); this._sayOnce('witness-notice', `[auth] the sign-in record's For-you notice was not filed — ${(e && e.message) || e}`); }
+    catch (e) { this._noticed.delete(cause); sayOnce(this._said, 'witness-notice', `[auth] the sign-in record's For-you notice was not filed — ${(e && e.message) || e}`); }
   }
   /** r5254 (2) / r5327: the PERSON CLOSED this cause's notice — ✕ Dismiss, ✓ Mark done or «Mark all read», each stamped by 'user'
    *  (a notice is no pointer: never a hide) — and it has not landed since (a landing stamps it done by the system): across restarts too */
@@ -207,7 +209,7 @@ class Auth {
     if (this._heldInbox(store)) return this._owedAtRead(store, Object.fromEntries(causes.map((c) => [c, 'close'])));
     const keys = new Set(causes.map((c) => WITNESS_ITEM + c));
     try { for (const x of store.idsWhere((i) => i.sessionKey === WITNESS_INBOX_KEY && keys.has(i.itemKey) && !i.clearedAt && (i.status === 'open' || byPerson(i))) || []) store.setStatus(x, 'done', 'system'); }
-    catch (e) { this._sayOnce('witness-notice-close', `[auth] the sign-in record's For-you notice was not closed — ${(e && e.message) || e}; it closes at the home copy's next landing`); }
+    catch (e) { sayOnce(this._said, 'witness-notice-close', `[auth] the sign-in record's For-you notice was not closed — ${(e && e.message) || e}; it closes at the home copy's next landing`); }
   }
   /** For you held unread: each cause's word waits for the store's read — ONE wait, each cause's LAST word kept (a landing after a refusal
    *  closes it; a refusal after a landing files it), never a word dropped while the list is unread */
@@ -235,23 +237,23 @@ class Auth {
       // none of it; as the person's act (like deleting the witness) every witness copy is removed — the home folder's off the loop — and
       // the file is removed only once that copy is gone, so the decision lasts past the next start
       if (this._startNewDone) {   // r3629: the id's lift — the act was done ONCE at the start: only what it skipped while the id was unread
-        if (!this._idHeld()) { try { f.instance = SW.ensureInstance(this._dataDir, f.instance); } catch (e) { this._sayOnce('instance', `[auth] the data folder's id could not be written (${(e && e.message) || e})`); } }
+        if (!this._idHeld()) { try { f.instance = SW.ensureInstance(this._dataDir, f.instance); } catch (e) { sayOnce(this._said, 'instance', `[auth] the data folder's id could not be written (${(e && e.message) || e})`); } }
         if (f.instance && this._state && this._state.passwordHash) { this._syncWitness(); this._netWitness(); }   // a sign-in set meanwhile (the boot's, the person's): its copies, as at a set — none read, none removed again
         return;
       }
       for (const w of (f.found || [])) if (!w.net) { try { SW.removeWitness({ file: w.file }); } catch { } }
       f.found = (f.found || []).filter((w) => w.net); f.witness = null;
-      this._sayOnce('start-new', `[auth] ${path.join(this._dataDir, SW.START_NEW)} was there: this start did not wait for the home folder ${f.netHome} and read none of it; every sign-in witness copy is removed (the home folder's off the loop), then the file`);
-      if (!this._idHeld()) { try { f.instance = SW.ensureInstance(this._dataDir, f.instance); } catch (e) { this._sayOnce('instance', `[auth] the data folder's id could not be written (${(e && e.message) || e})`); } }   // r3336: never minted over an unread id file
+      sayOnce(this._said, 'start-new', `[auth] ${path.join(this._dataDir, SW.START_NEW)} was there: this start did not wait for the home folder ${f.netHome} and read none of it; every sign-in witness copy is removed (the home folder's off the loop), then the file`);
+      if (!this._idHeld()) { try { f.instance = SW.ensureInstance(this._dataDir, f.instance); } catch (e) { sayOnce(this._said, 'instance', `[auth] the data folder's id could not be written (${(e && e.message) || e})`); } }   // r3336: never minted over an unread id file
       this._startNewDone = true;
       this._netStartNew();
       return;
     }
     if (this._idHeld()) {   // 主开发 r3336: THE ID FILE UNREAD — nothing is minted over it and no witness is written (no id is known); both at the lift
-      this._sayOnce('id-held', `[auth] the data folder's own id file ${path.join(this._dataDir, SW.INSTANCE_FILE)} cannot be read now: no id is written over it and no sign-in witness is written until it reads again (off the main loop, by itself)`);
+      sayOnce(this._said, 'id-held', `[auth] the data folder's own id file ${path.join(this._dataDir, SW.INSTANCE_FILE)} cannot be read now: no id is written over it and no sign-in witness is written until it reads again (off the main loop, by itself)`);
       return;
     }
-    try { f.instance = SW.ensureInstance(this._dataDir, f.instance); } catch (e) { this._sayOnce('instance', `[auth] the data folder's id (${path.join(this._dataDir, SW.INSTANCE_FILE)}) could not be written (${(e && e.message) || e}) — no witness is kept until it is`); return; }
+    try { f.instance = SW.ensureInstance(this._dataDir, f.instance); } catch (e) { sayOnce(this._said, 'instance', `[auth] the data folder's id (${path.join(this._dataDir, SW.INSTANCE_FILE)}) could not be written (${(e && e.message) || e}) — no witness is kept until it is`); return; }
     this._syncWitness({ atStart: true, startId });
     this._netWitness({ atStart: true, startId });
   }
@@ -269,8 +271,8 @@ class Auth {
     // 主开发 r2780 (2) H2: NO START whose folder held another id or none DELETES a witness — with no password set, a copy that names
     // another folder (or cannot be read) stays as it is (such a start is held by the verdict first; this is its second lock). A
     // folder GUARDED by its own password (a restore from before ids) is followed, as before: its file decides when the other returns
-    if (atStart && !set && SW.foreignAt(found, startId)) { this._sayOnce('foreign', `[auth] a sign-in witness names another data folder than ${this._dataDir} (${found.map((w) => w.file).join(', ')}) — this start keeps every copy as it is`); return; }
-    const each = (file, act, fn) => { try { fn(); } catch (e) { this._sayOnce('witness', `[auth] the sign-in witness ${file} could not be ${act} (${(e && e.message) || e}) — it is ${act} again at the next start`); } };
+    if (atStart && !set && SW.foreignAt(found, startId)) { sayOnce(this._said, 'foreign', `[auth] a sign-in witness names another data folder than ${this._dataDir} (${found.map((w) => w.file).join(', ')}) — this start keeps every copy as it is`); return; }
+    const each = (file, act, fn) => { try { fn(); } catch (e) { sayOnce(this._said, 'witness', `[auth] the sign-in witness ${file} could not be ${act} (${(e && e.message) || e}) — it is ${act} again at the next start`); } };
     if (set) {
       const files = [...new Set([...(f.place && f.place.dir ? [f.file] : []), ...found.filter((w) => !w.net && w.writable !== false).map((w) => w.file)])];   // the ladder's place + every LOCAL copy whose folder takes a write (r2436 (3)); a network entry is the worker's alone (r3030)
       for (const file of files) each(file, 'written', () => SW.writeWitness({ place: { dir: path.dirname(file) }, file, root: f.root, dataDir: f.dataDir, id: f.instance.id, uid: f.uid }));
@@ -310,7 +312,7 @@ class Auth {
     if (!this._pool) { this._netStartNewOwed = true; return; }   // attachWitnessPool runs it
     this._netStartNewOwed = false;
     const root = SW.digestOf(f.root);
-    this._netQueue(() => this._netAsk('netRemove', { path: f.netHome, root }).then(() => { done(); this._landedClose(); }), (e) => { this._noticeWitness(e && e.code === 'EMACHINEID' ? 'machine' : 'refused'); this._sayOnce('start-new-net', `[auth] the sign-in witness on the home folder ${f.netHome} could not be removed (${(e && e.message) || e}) — ${marker} stays, and the next start removes it again`); }, 'start-new');
+    this._netQueue(() => this._netAsk('netRemove', { path: f.netHome, root }).then(() => { done(); this._landedClose(); }), (e) => { this._noticeWitness(e && e.code === 'EMACHINEID' ? 'machine' : 'refused'); sayOnce(this._said, 'start-new-net', `[auth] the sign-in witness on the home folder ${f.netHome} could not be removed (${(e && e.message) || e}) — ${marker} stays, and the next start removes it again`); }, 'start-new');
   }
   /** ONE ask of the witness worker, bounded (a pool that throws is a refusal, never a throw out of the start) */
   _netAsk(op, payload) { try { return Promise.resolve(this._pool.call(op, payload, { timeoutMs: this._netBound() })); } catch (e) { return Promise.reject(e); } }
@@ -322,7 +324,7 @@ class Auth {
         (this._netOwed || (this._netOwed = new Map())).set(kind, [run, onFail]);
         const f = this._facts;
         this._noticeWitness('waiting');
-        this._sayOnce('net-write-parked', `[auth] the sign-in witness on the home folder ${f && f.netHome} is not ${kind === 'start-new' ? 'removed' : 'written or removed'} now: ${ending} earlier asks of the home folder still hold their worker threads (stuck in the kernel) — it is asked when one of them exits, or at the next start`);
+        sayOnce(this._said, 'net-write-parked', `[auth] the sign-in witness on the home folder ${f && f.netHome} is not ${kind === 'start-new' ? 'removed' : 'written or removed'} now: ${ending} earlier asks of the home folder still hold their worker threads (stuck in the kernel) — it is asked when one of them exits, or at the next start`);
         return;
       }
       if (this._waitingMaybe !== false && !(this._netOwed && this._netOwed.size)) this._closeWitnessNotices(['waiting']);   // B-dc3f (3): nothing waits now — its own end says the rest
@@ -345,7 +347,7 @@ class Auth {
     if (typeof pool === 'function') {   // round wefspq2j3: a FACTORY — the pool is built only for a hub whose home is a network mount (every other hub starts no worker)
       const f = this._facts;
       if (!f || !f.netHome) return;
-      try { pool = pool(); } catch (e) { this._sayOnce('net-pool', `[auth] the sign-in witness's worker for the home folder ${f.netHome} could not be started (${(e && e.message) || e}) — its check holds «unchecked»`); return; }
+      try { pool = pool(); } catch (e) { sayOnce(this._said, 'net-pool', `[auth] the sign-in witness's worker for the home folder ${f.netHome} could not be started (${(e && e.message) || e}) — its check holds «unchecked»`); return; }
     }
     if (!pool || typeof pool.call !== 'function') return;
     this._pool = pool;
@@ -371,7 +373,7 @@ class Auth {
       // when one of them exits (attachWitnessPool: the pool's onWorkerEnded), never before
       n.parked = true;
       if (this._held && this._held.kind === 'home') this._held.parked = true;   // r3219 (2): the page says the parked state in its own words
-      this._sayOnce('net-parked', `[auth] the home folder ${f.netHome} has not answered since ${new Date(n.since).toISOString()}: ${ending} looks ended at their deadline still hold their worker threads (a read stuck in the kernel) — no new look until one of them exits; to start this data folder as a new VibeSpace now, create an empty file ${path.join(this._dataDir, SW.START_NEW)} and restart`);
+      sayOnce(this._said, 'net-parked', `[auth] the home folder ${f.netHome} has not answered since ${new Date(n.since).toISOString()}: ${ending} looks ended at their deadline still hold their worker threads (a read stuck in the kernel) — no new look until one of them exits; to start this data folder as a new VibeSpace now, create an empty file ${path.join(this._dataDir, SW.START_NEW)} and restart`);
       return;
     }
     const bound = this._netBound();
@@ -441,22 +443,22 @@ class Auth {
     const f = this._facts;
     if (!f || !f.netHome || !this._pool || this._held || (this._net && !this._net.done) || !f.instance) return null;
     const set = !!(this._state && this._state.passwordHash), id = f.instance.id, home = f.netHome, root = SW.digestOf(f.root);
-    const sayJ = (act, e) => this._sayOnce('net-witness', `[auth] the sign-in witness on the home folder ${home} could not be ${act} (${(e && e.message) || e}) — it is ${act} again at the next start${e && e.code === 'EWITNESSFOLDER' ? '; until that folder is mended, a data folder missing at a start is not caught by the home folder\'s copy' : ''}`);
-    const say = (act, e) => (this._noticeWitness(e && e.code === 'EMACHINEID' ? 'machine' : 'refused'), sayJ(act, e));   // r5327: this machine's own id unread — its own words
+    const sayJ = (act, e) => sayOnce(this._said, 'net-witness', `[auth] the sign-in witness on the home folder ${home} could not be ${act} (${(e && e.message) || e}) — it is ${act} again at the next start${e && e.code === 'EWITNESSFOLDER' ? '; until that folder is mended, a data folder missing at a start is not caught by the home folder\'s copy' : ''}`);
+    const witnessFailed = (act, e) => (this._noticeWitness(e && e.code === 'EMACHINEID' ? 'machine' : 'refused'), sayJ(act, e));   // r5327: this machine's own id unread — its own words
     // this start's look answered already: never read twice; the START-NEW start reads none of the home (r2926): its copy is the act's to remove
     const madeUp = atStart && this._startNewUsed, seen = madeUp ? { answered: true, found: null } : atStart && this._net && this._net.done ? this._net.answer : null;
     return this._netQueue(async () => {
       if (this._held) return;   // 主开发 r4440 (c): a write queued before a put-back asks the hold again when it RUNS — a held start writes and removes nothing
       if (atStart) {   // H2: a start reads it first, and with no password keeps another folder's copy as it is
         const a = seen || SW.netAnswerOf(await this._netAsk('netRead', { path: home, root, maxBytes: NET_MAX_BYTES }).then((result) => ({ result }), (error) => ({ error })), { root: f.root, dataDir: f.dataDir });
-        if (!a.answered) return say(set ? 'written' : 'removed', a.machine ? Object.assign(new Error(a.why), { code: 'EMACHINEID' }) : a.why);   // r5254 (1) / r5327: this machine's own id unread — its own words, never the home's (a start with a password has no hold page)
-        if (!set && a.found && SW.foreignAt([a.found], startId)) return this._sayOnce('foreign', `[auth] a sign-in witness names another data folder than ${this._dataDir} (${a.found.file}) — this start keeps it as it is`);
+        if (!a.answered) return witnessFailed(set ? 'written' : 'removed', a.machine ? Object.assign(new Error(a.why), { code: 'EMACHINEID' }) : a.why);   // r5254 (1) / r5327: this machine's own id unread — its own words, never the home's (a start with a password has no hold page)
+        if (!set && a.found && SW.foreignAt([a.found], startId)) return sayOnce(this._said, 'foreign', `[auth] a sign-in witness names another data folder than ${this._dataDir} (${a.found.file}) — this start keeps it as it is`);
         if (!set && !a.found) return madeUp ? undefined : this._landedClose();   // B-dc3f (3): the home READ, no copy to remove — as it should be (the start-new start's «none» is no read: the removal's own end says)
       }
       if (set) await this._netAsk('netWrite', { path: home, root, uid: f.uid, content: JSON.stringify(SW.witnessDoc({ root: f.root, dataDir: f.dataDir, id })) });
       else await this._netAsk('netRemove', { path: home, root });
       this._landedClose();   // B-dc3f (3): the home copy's write / removal LANDED — its notices close by themselves
-    }, (e) => say(set ? 'written' : 'removed', e));
+    }, (e) => witnessFailed(set ? 'written' : 'removed', e));
   }
   /** B-dc3f (1): the opt-in declaration (VIBESPACE_SIGNIN=required, set nowhere by default) — read from the start's inputs */
   _declaredNow() { return !!(this._witnessCfg && SW.declaredOf(this._witnessCfg.env || {})); }

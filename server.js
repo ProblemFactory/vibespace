@@ -1122,7 +1122,7 @@ hosts.onUsageEvents = (hostId, text) => {
           serverNotice('grad-' + hostId, `"${h.name}" now talks to VibeSpace over its own ws link${out.dialedIn ? '' : ' (dialing in shortly)'} — ssh stays as the rescue channel.`);
         } catch (e) {
           // Never silent: the operator asked for ws and did not get it.
-          console.warn('[graduate] auto attempt failed for', hostId, e.message);
+          console.warn(`[graduate] auto attempt failed for ${hostId} ${e.message}`);
           serverNotice('grad-fail-' + hostId, `Could not move "${h.name}" to a ws link — staying on ssh. ${String(e.message).slice(0, 180)}`, { level: 'warn' });
         }
       }, 3000); // let the connect that triggered us finish its own work first
@@ -1163,7 +1163,7 @@ const machineMounts = new MachineMounts({
   publicUrl: () => instanceUrl.url(), localPort: () => PORT, // the agentd tunnel's target: our own /dav
   rcloneBin: () => mounts.rcloneBin(),
   broadcast: bcastAll,
-  log: (m) => console.log('[machine-mounts]', m),
+  log: (m) => console.log(`[machine-mounts] ${m}`),   // B-ae8c: a writer handed on — its one line is the module's own (read in its file)
 });
 setTimeout(() => { machineMounts.restore().catch(() => {}); }, 5000); // heal pull mounts + re-own push tunnel ports
 app.get('/api/machine-mounts', (req, res) => res.json({ mounts: machineMounts.list(), ...(machineMounts.unreadWords() ? { unread: machineMounts.unreadWords() } : {}), ...(machineMounts.tornCopy?.() ? { torn: machineMounts.tornCopy() } : {}) }));   // B-f276 remainder: why the list is empty while held (B-f276 family unit 2: and a torn lift's copy, r3081)
@@ -1196,7 +1196,7 @@ const { PortForwardManager } = require('./src/port-forward');
 const portForwards = new PortForwardManager({
   dataDir: path.join(__dirname, 'data'), hosts, broadcast: (m) => { bcastAll(m); require('./src/server/artifact-registry.js').noteForwards(m); }, // lane artifacts-services-url: a service card's link follows its forward
   serverSetting, getJobs: jobsWiring.getJobs, // Background Work ⇄ ports sync (2.343.0)
-  log: (m) => console.log('[port-forward]', m),
+  log: (m) => console.log(`[port-forward] ${m}`),   // B-ae8c: a writer handed on — its one line is the module's own (read in its file)
 });
 jobsWiring.jm.d.getPorts = () => portForwards; // late singleton — lazy getter, never a Proxy
 setTimeout(() => { portForwards.restore().catch(() => {}); }, 5500);
@@ -1259,7 +1259,7 @@ const { ExitProxyManager } = require('./src/exit-proxy');
 // lane device-upgrade-stuck: an agent upgrade the hub gave up on reaches the user — ONE For-you item per (machine, version) + the row's line, gone at that version (every transport's door); lane host-stale-dialer (B-6136): a second agent with an old token — its row's line, ONE For-you item per episode, a 10-min journal line (src/server/dial-health-watch.js)
 const deviceAlerts = require('./src/server/device-alerts.js').create({ userTodos, dataDir: path.join(__dirname, 'data'), log: (...a) => console.log(...a) }); hosts.onDeviceAlert = (kind, facts) => deviceAlerts.file(kind, facts); hosts.onHostRemoved = (h) => deviceAlerts.settleRemoved(h && h.id, h && h.name); /* B-a824 follow (r12972 (d)): a removed machine's upgrade notice goes */ /* lane device-act-audit: a pairing minted, a first dial from a new address, a pushed update = URGENT For you */ const deviceUpgradeWatch = require('./src/server/device-upgrade-watch.js').create({ userTodos, held: () => !!(hosts.held && hosts.held()), dataDir: path.join(__dirname, 'data'), log: (...a) => console.log(...a), bcast: () => { try { bcastAll({ type: 'hosts-updated' }); } catch { } }, alerts: deviceAlerts });
 hosts.onAgentUpgrade = (event, facts) => deviceUpgradeWatch.onAgentUpgrade(event, facts); hosts.agentUpgradeOf = (id) => deviceUpgradeWatch.rowOf(id); const dialHealthWatch = require('./src/server/dial-health-watch.js').create({ userTodos, hosts, dataDir: path.join(__dirname, 'data'), log: (...a) => console.log(...a), bcast: () => { try { bcastAll({ type: 'hosts-updated' }); } catch { } } }); require('./src/server/host-key-watch.js').create({ userTodos, hosts, dataDir: path.join(__dirname, 'data'), log: (...a) => console.log(...a), bcast: () => { try { bcastAll({ type: 'hosts-updated' }); } catch { } } }); // lane lg-remote-hardening: a changed ssh host key ⇒ For you
-const exitProxy = new ExitProxyManager({ hosts, grants, log: (m) => console.log('[exit]', m), dataDir: path.join(__dirname, 'data'), userTodos, settingOf: (k) => serverSetting(k), sessionsMap: () => activeSessions, bcastAll: (...a) => bcastAll(...a),
+const exitProxy = new ExitProxyManager({ hosts, grants, log: (m) => console.log(`[exit] ${m}`), dataDir: path.join(__dirname, 'data'), userTodos, settingOf: (k) => serverSetting(k), sessionsMap: () => activeSessions, bcastAll: (...a) => bcastAll(...a),
   jobs: () => { try { return jobsWiring.getJobs(); } catch { return null; } },   // B-36d1: a job's liveness + its name read live
   emitCard: (s, card) => feedPeerCard(s, { ...card, belongsTo: require('./src/exit-call.js').cardMatcher(card) }), groupsOf: (s, id) => { const a = { sessionKey: sessionStatusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }; return tasks.isHeldUnread() ? tasks.groupIdsForGrant(a, 'exit') : tasks.memberIds(a); }, lineageOf: (ids) => tasks.grantGroupsOf(ids).inherited, groupNameOf: (id) => tasks.lineageNameOf(id) });
 hosts.onReachChange = (why) => exitProxy.rejudgeAll(`hosts-${why}`); require('./src/server/hub-act-ask.js').wire({ hosts, userTodos, exitProxy, settingOf: (k) => serverSetting(k), activeSessions }); // verify-r3 A-r3a: an import / a removal / a reshape of hosts.json re-judges every lent machine (the PATCH was the only writer that did); lane hub-act-ask (q-042 D4): on a cluster instance a hub act nobody clicked asks the owner first
@@ -1654,7 +1654,8 @@ probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/serv
   dataFolder.arm(); // B-8797: the data folder's look, 30 s on (an unref'd timer: the mount table only — never the start's path)
   memSampler.start(); try { hubMemory.boot(); } catch {} // r12252: the previous run's mark read OFF this turn (a setImmediate), then this run's own written · the jobs (1.5 s), the apps (2.5 s) and the engine distribution (4 s) are armed in the listen step's LAST turn (below, B-cd4b: they never run before the step has ended, however many conversations) · lane engine-distribution: the fleet's engine plugin (fleet.json browserEngine) — ONE async job, never on the boot path // Background Work engine: adopt-first, never blocks boot; Layer 0 apps: a rebuilt machine's apps put back (the replay marker hit = nothing)
   console.log(`  dtach: ${DTACH_CMD}, node: ${NODE_CMD}, claude: ${CLAUDE_CMD}, codex: ${CODEX_CMD}`);
-  if (process.platform === 'linux') console.log(X_ENV.landed && !X_ENV.landed() ? '  X display: probing (src/x-env.js says its verdict in its own line when the probe lands)' : `  X display: ${X_ENV.DISPLAY || '(none)'}${X_ENV.XAUTHORITY ? ' (xauth: ' + X_ENV.XAUTHORITY + ')' : ''} — clipboard image paste ${X_ENV.probed ? 'ready' : 'UNAVAILABLE (no working X display found)'}`);
+  const clipboardPaste = X_ENV.probed ? 'ready' : 'UNAVAILABLE (no working X display found)';   // B-ae8c: the paste's word, held apart from the line's template
+  if (process.platform === 'linux') console.log(X_ENV.landed && !X_ENV.landed() ? '  X display: probing (src/x-env.js says its verdict in its own line when the probe lands)' : `  X display: ${X_ENV.DISPLAY || '(none)'}${X_ENV.XAUTHORITY ? ' (xauth: ' + X_ENV.XAUTHORITY + ')' : ''} — clipboard image paste ${clipboardPaste}`);
 
   // Local sessions run through the device daemon (machine #0) — GRADUATED,
   // no flag. Started here, but the boot restore below does NOT wait for it:

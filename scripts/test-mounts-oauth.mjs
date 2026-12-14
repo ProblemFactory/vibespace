@@ -155,7 +155,7 @@ console.log('§4 THE MINTED CLIENT (B-e40d): a preset swapped under the same key
   ok(mm._adoptClient(d, { clientId: swapped.clientId, clientSecret: S_N }) === false && sealed(d) === `${ORG1}|${S_R}`, 'the minted client is the truth: a refresh under ANOTHER id never re-names it');
   const said = []; const l0 = console.log; console.log = (...x) => said.push(x.join(' ')); MountManager._mintedSaid = null;
   try { rcl({ ...d, id: 'd-said', name: 'Drive said' }); rcl({ ...d, id: 'd-said', name: 'Drive said' }); } finally { console.log = l0; }
-  ok(said.length === 1 && gateOf(/preset «org1» now names another OAuth client — this mount keeps the client its token was minted under/.test(said[0])) && !said[0].includes(S_R), 'the hub\'s log says it ONCE per mount and pair (no secret bytes) — the admin re-authorizes before deleting the old client', said);
+  ok(said.length === 1 && gateOf(/^\[mounts\] d-said: the preset «org1» now names another OAuth client — this mount keeps the client its token was minted under/.test(said[0])) && !said[0].includes('Drive said') && !said[0].includes(S_R), 'the hub\'s log says it ONCE per mount and pair, the mount BY ITS ID (B-ae8c, 主开发 r11999: never the name a person lent it; no secret bytes) — the admin re-authorizes before deleting the old client', said);
   use([g('channels', S_A)]);   // the key withdrawn
   ok(quietLog(() => rcl(d)) === `${ORG1}|${S_R}`, 'the key withdrawn: the mount keeps its minted client (never a silent fall to another preset)');
   // a re-authorize while org1 is withdrawn: the sign-in fell to another preset (Z) — the record names THAT client
@@ -248,7 +248,7 @@ console.log('§4 THE MINTED CLIENT (B-e40d): a preset swapped under the same key
   { use([swapped]); const bad = { id: 'drv-bad', name: 'bad seal', type: 'drive', clientPreset: 'org1', tokenEnc: mm._enc(tok('rt-bad')), mintedClient: { id: ORG1, key: 'org1', sealed: 'not-a-sealed-value' } };
     const saidB = []; const l1 = console.log; console.log = (...x) => saidB.push(x.join(' ')); MountManager._mintedSaid = null;
     let rb; try { rb = rcl(bad); rcl(bad); } finally { console.log = l1; }
-    ok(rb === `${swapped.clientId}|${S_N}` && saidB.length === 1 && verdictOf(/bad seal: the sealed copy of the client its token was minted under .* cannot be opened — it refreshes with the preset «org1»; re-authorize it/.test(saidB[0])), 'a sealed copy that cannot be opened is NEVER silent: the hub\'s log says it once (the mount refreshes with the preset — re-authorize it)', saidB); }
+    ok(rb === `${swapped.clientId}|${S_N}` && saidB.length === 1 && verdictOf(/^\[mounts\] drv-bad: the sealed copy of the client its token was minted under .* cannot be opened — it refreshes with the preset «org1»; re-authorize it/.test(saidB[0])) && !saidB[0].includes('bad seal'), 'a sealed copy that cannot be opened is NEVER silent: the hub\'s log says it once, the mount BY ITS ID, never its lent name (the mount refreshes with the preset — re-authorize it)', saidB); }
   // a record saved before the rule (or from a pasted token): its first ANSWERED backend probe adopts the client ITS env carried —
   // driven through the real _accessErrorFor → _probeBackendAccess (only the rclone run stands in: it answers «listed»)
   use([g('org1', S_M)]);

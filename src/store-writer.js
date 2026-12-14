@@ -135,6 +135,12 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   const graceMs = Number.isFinite(graceIn) && graceIn > 0 ? graceIn : Number.isFinite(exitBudgetMs) && exitBudgetMs > 0 ? exitBudgetMs * 3 : GRACE.graceMs;
   const syncBound = P.syncBoundMs(graceMs);
   const stores = new Map();
+  // B-ae8c (主开发 r11999): THE WORD A JOURNAL LINE NAMES A STORE BY — its code name: the row of src/timed-sync.js's closed list
+  // (STORES) its owner hands dirty() (accounts.write, jobs.write …), else its file's base name as store() keeps it; a store this
+  // writer keeps no more
+  // (forgotten, or never kept), by its WHOLE path (the law: whole paths stay — masked at the two doors that carry the journal off
+  // the machine). Never content, never a word a person gave
+  const storeWordOf = (s, file) => (s ? s.name : String(file || ''));
   let waitsTimedOut = 0;
   let seq = 0, timer = null, timerAt = 0, exiting = false, exited = false, exitAnswered = false, stopped = false, verify = !!verifyByRef;
   // THE TWO LANES (the writer unit, 主开发 r1328): W writes WHOLE files (and unlinks), A APPENDS — each its OWN thread (the same
@@ -169,7 +175,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   const noSyncSeen = (s, code) => {
     if (!code || noSyncSaid) return;
     noSyncSaid = true;
-    say(`[store-write] ${syncUnsupportedWords(s ? s.name : 'a store', code)} (said once: every later write of this writer whose sync is refused so lands the same way)`);
+    say(`[store-write] ${syncUnsupportedWords(s ? storeWordOf(s) : 'a store', code)} (said once: every later write of this writer whose sync is refused so lands the same way)`);
   };
   const W = () => require('./store-writer-worker.js');   // writeJob (the main thread's own road uses the SAME code)
 
@@ -206,8 +212,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     w.on('error', () => sideEnded(l, side));
     w.on('exit', () => sideEnded(l, side));
     l.worker = null; l.S = null; l.inflight = null; l.posted = 0; l.heldBy = null;
-    const s = stores.get(f.name);
-    say(`[store-write] ${s ? s.name : path.basename(f.name)}'s write has been in flight ${((now() - f.startedAt) / 1000).toFixed(1)} s — the ${threadWord(l)} goes on with a fresh thread; that write keeps its own, its store waits for its answer`);
+    const file = f.name, s = stores.get(file);
+    say(`[store-write] ${storeWordOf(s, file)}'s write has been in flight ${((now() - f.startedAt) / 1000).toFixed(1)} s — the ${threadWord(l)} goes on with a fresh thread; that write keeps its own, its store waits for its answer`);
     return true;
   }
   function sideAnswer(l, side, m) {
@@ -225,7 +231,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (s && s.forgotten && !m.err && !f.append) {
       const id = ++seq; side.inflight = { id, name: f.name, unlink: true, startedAt: now() }; side.posted++;
       try { side.worker.postMessage({ ev: 'unlink', id, file: f.name }); return; }
-      catch { side.inflight = null; say(`[store-write] ${s.name}: its sidelined thread could not take the unlink of the file its owner removed (the thread is gone) — that file may stand`); }   // never a main-thread unlink against the storage that just stalled (the round's should)
+      catch { side.inflight = null; say(`[store-write] ${storeWordOf(s)}: its sidelined thread could not take the unlink of the file its owner removed (the thread is gone) — that file may stand`); }   // never a main-thread unlink against the storage that just stalled (the round's should)
     }
     sideOver(l, side);
     if (s && s.forgotten) stores.delete(f.name);
@@ -251,7 +257,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (s) { const o = jobOwn(cells); if (o) s.own = o; finish(s, failed ? { code: jobErrorCode(cells) } : null, now() - f.startedAt, f.size, f.since, false, f.append, waitedBy, f.as, f.land); }
     if (s && s.forgotten && !failed && !f.append) {   // (2) on the exit's road: the unlink handed to that same thread and waited through its cells (the exit writes nothing on the main thread)
       const id = ++seq; side.inflight = { id, name: f.name, unlink: true, startedAt: now() }; side.posted++;
-      try { side.worker.postMessage({ ev: 'unlink', id, file: f.name }); return settleSide(l, side, deadline, waitedBy); } catch { side.inflight = null; say(`[store-write] ${s.name}: at the exit its sidelined thread could not take the unlink of the file its owner removed (the thread is gone) — that file may stand`); }   // r8243: said as the answer's road says it
+      try { side.worker.postMessage({ ev: 'unlink', id, file: f.name }); return settleSide(l, side, deadline, waitedBy); } catch { side.inflight = null; say(`[store-write] ${storeWordOf(s)}: at the exit its sidelined thread could not take the unlink of the file its owner removed (the thread is gone) — that file may stand`); }   // r8243: said as the answer's road says it
     }
     sideOver(l, side);
     if (s && s.forgotten) stores.delete(f.name);
@@ -534,7 +540,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (exitAnswered || exited || stopped) { settleRemoval(r, { removed: false, why: 'its stores did not land at the exit' }); return out; }
     const unknown = r.after.filter((f) => !stores.has(f));
     if (unknown.length) {
-      for (const f of unknown) if (!saidUnknown.has(f)) { saidUnknown.add(f); say(`[store-write] a removal of ${path.basename(r.file)} names ${f}, which this writer keeps no store of — refused: an unknown store never counts as landed`); }
+      for (const f of unknown) if (!saidUnknown.has(f)) { saidUnknown.add(f); say(`[store-write] a removal of ${r.file} names ${f}, which this writer keeps no store of — refused: an unknown store never counts as landed`); }
       settleRemoval(r, { removed: false, why: 'its after names a store this writer does not keep' }); return out;
     }
     removals.push(r); runRemovals();
@@ -717,8 +723,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (m.ev === 'unlinked') { const f = l.inflight; l.inflight = null; if (f.removal) { settleRemoval(f.removal, removalOf(m.err)); schedule(); return; } const s0 = stores.get(f.name); if (s0 && s0.forgotten) stores.delete(f.name); schedule(); return; }
     if (m.ev !== 'written') return;
     const f = l.inflight; l.inflight = null;
-    const s = stores.get(f.name);
-    if (m.dropped) say(`[store-write] ${s ? s.name : path.basename(f.name)}: the temp of an earlier write that never finished could not be closed (${m.dropped}) — it was removed`);
+    const file = f.name, s = stores.get(file);
+    if (m.dropped) say(`[store-write] ${storeWordOf(s, file)}: the temp of an earlier write that never finished could not be closed (${m.dropped}) — it was removed`);
     if (s) finish(s, m.err, m.ms, f.size, f.since, false, f.append, null, f.as, f.land);
     if (s && s.forgotten && !m.err && !f.append) { postUnlink(l, s); return; }   // forgotten while its write flew: the file it renamed goes again
     if (s && s.forgotten) stores.delete(f.name);
@@ -747,7 +753,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       s.slow++; s.slowSaidAt = now();
       // a write on the main thread HELD it — said as such, never «the main loop did not wait» (round 2, law E i)
       // round 3 (law 2): a write the main thread WAITED for (the exit, a synchronous flush) never says the loop did not wait
-      say(`[store-write] ${s.name} took ${(ms / 1000).toFixed(1)} s to reach the disk (${mbOf(size)}) — ${onMain ? 'ON THE MAIN THREAD: the main loop was held that long' : waitedBy ? `the storage is slow; ${waitedBy} waited for it (the main thread blocked${waitedBy === 'the exit' ? '' : ', within its bound'})` : 'the storage is slow; the main loop did not wait'}`);
+      say(`[store-write] ${storeWordOf(s)} took ${(ms / 1000).toFixed(1)} s to reach the disk (${mbOf(size)}) — ${onMain ? 'ON THE MAIN THREAD: the main loop was held that long' : waitedBy ? `the storage is slow; ${waitedBy} waited for it (the main thread blocked${waitedBy === 'the exit' ? '' : ', within its bound'})` : 'the storage is slow; the main loop did not wait'}`);
     } else if (ms >= slowMs) s.slow++;
     if (s.onWritten) { try { s.onWritten(true, null); } catch { } }
   }
@@ -828,17 +834,17 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  exit's last pass (false). `timeoutMs: null` — no bound (nobody waits on the reply). A store with nothing owed runs the
    *  step NOW. → a promise of {landed, value, error?} (the same as the answer) */
   function afterLanding(file, step, { what = null, timeoutMs = durableMs, answer = null } = {}) {
-    const s = stores.get(file), name = s ? s.name : path.basename(file);
+    const s = stores.get(file), word = storeWordOf(s, file);
     let replied = false, t = null, resolveP = null;
     const p = new Promise((r) => { resolveP = r; });
     const reply = (landed, value, error) => {
       if (replied) return; replied = true;
       if (t) { clearTimeout(t); t = null; }
       resolveP({ landed, value, ...(error ? { error } : {}) });
-      if (answer) { try { answer(landed, value); } catch (e) { answerThrew(name, e); } }
+      if (answer) { try { answer(landed, value); } catch (e) { answerThrew(word, e); } }
     };
     let ran = false;
-    const go = () => { if (ran) return; ran = true; let v, err = null; try { v = step(); } catch (e) { err = e; stepThrew(name, what, e); } reply(true, v, err); };
+    const go = () => { if (ran) return; ran = true; let v, err = null; try { v = step(); } catch (e) { err = e; stepThrew(word, what, e); } reply(true, v, err); };
     if (!s || (!s.dirty && !holder(file) && s.writtenVersion >= s.version)) { go(); return p; }
     if (exitAnswered) { reply(false); return p; }   // the exit's last pass is over: owed now is not on disk and nothing writes it
     (s.afterLanded || (s.afterLanded = [])).push({ version: s.version, go, end: () => reply(false) });
@@ -851,16 +857,16 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     return p;
   }
   const stepThrewSaid = new Set();
-  function stepThrew(name, what, e) {
-    if (stepThrewSaid.has(name)) return; stepThrewSaid.add(name);
-    try { say(`[store-write] a step riding ${name}'s landing${what ? ` (${what})` : ''} threw (${(e && (e.code || e.message)) || e})`); } catch { }
+  function stepThrew(word, what, e) {   // `word`: the store's (storeWordOf)
+    if (stepThrewSaid.has(word)) return; stepThrewSaid.add(word);
+    try { say(`[store-write] a step riding ${word}'s landing${what ? ` (${what})` : ''} threw (${(e && (e.code || e.message)) || e})`); } catch { }
   }
   /** an answer that THREW is SAID — once a store (a route's res.json that failed: its caller sees no answer, so the hub's
    *  log names it) */
   const answerThrewSaid = new Set();
-  function answerThrew(name, e) {
-    if (answerThrewSaid.has(name)) return; answerThrewSaid.add(name);
-    try { say(`[store-write] an answer waiting on ${name} threw (${(e && (e.code || e.message)) || e}) — its caller got no answer`); } catch { }
+  function answerThrew(word, e) {   // `word`: the store's (storeWordOf), or the files its caller names
+    if (answerThrewSaid.has(word)) return; answerThrewSaid.add(word);
+    try { say(`[store-write] an answer waiting on ${word} threw (${(e && (e.code || e.message)) || e}) — its caller got no answer`); } catch { }
   }
   /** the writes CERTAINLY ahead of this store's (round 6, smaller 2 — a lower bound, never more): the one in flight of
    *  another store + the urgent stores DUE NOW (not in their failure backoff) whose place in the urgent order comes first
@@ -887,7 +893,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     // round 6's amend: at the exit there is no «retrying in 1 s» — the rank-0 pass's failure gets the exit's last pass, the
     // last pass's failure is named in the exit's own line (never a promise the next line takes back)
     const next = !exiting ? `kept in memory, retrying in ${Math.round(P.retryMs(s.failures) / 1000)} s` : exited ? 'not retried at the exit — named in its exit line' : 'the exit\'s last pass tries it once more';
-    if (exiting || s.failures === 1 || s.failures % 10 === 0) say(`[store-write] ${s.name} not written (${why}; attempt ${s.failures}) — ${next}`);
+    if (exiting || s.failures === 1 || s.failures % 10 === 0) say(`[store-write] ${storeWordOf(s)} not written (${why}; attempt ${s.failures}) — ${next}`);
     if (s.onWritten) { try { s.onWritten(false, err); } catch { } }
   }
   /** B-f276 1b (THE MISSING LAW): an exclusive write met a file that APPEARED since its store read it missing — NEVER retried, never
@@ -896,7 +902,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function appearedHere(s, err) {
     s.appeared = { at: now() }; s.dirty = false; s.dirtySince = null; s.urgent = false; s.later = false;
     s.notDurable = { why: 'failed', code: 'EEXIST' };
-    say(`[store-write] ${s.name} not written: its file appeared since its store read it missing — kept as it is, nothing written over it`);
+    say(`[store-write] ${storeWordOf(s)} not written: its file appeared since its store read it missing — kept as it is, nothing written over it`);
     // THE STORE HEARS IT FIRST (the first landing, r3691): its onWritten holds it «appeared» BEFORE the waiting answers resolve — an
     // answer made on durable()'s synchronous road (a route's landing answer) then sees the hold and says «not kept», never «kept»
     if (s.onWritten) { try { s.onWritten(false, err); } catch { } }
@@ -957,18 +963,18 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     return true;
   }
   /** 主开发 r7856 (2): THE LOOP's WAIT ON A STORE's WRITE, SAID BY THE STORE's NAME — one line when a synchronous settle waited
-   *  WAIT_SAY_MS or more: the store's code name (its file's base name: never a path, never content), how long the loop waited, the kind
+   *  WAIT_SAY_MS or more: the store's word (storeWordOf: its row's code name; a store no longer kept, its whole path — never content), how long the loop waited, the kind
    *  of caller that asked (`waitedBy`), whether the write landed or was still in flight at the bound, and — when the loop waited behind
    *  another store's write in the same lane — the store it asked for. At most once a minute for one store and one kind of caller; the
    *  waits not said then are counted, with their longest, in the next line */
   function waitSaidOf(f, waitedMs, waitedBy, landed, asked) {
     if (!f || !(waitedMs >= WAIT_SAY_MS)) return;
-    const s = stores.get(f.name), name = s ? s.name : require('path').basename(String(f.name || '')), kind = String(waitedBy || 'a synchronous flush');
-    const key = name + '\n' + kind, t = now(), w = waitSaid.get(key);
+    const s = stores.get(f.name), word = storeWordOf(s, f.name), kind = String(waitedBy || 'a synchronous flush');
+    const key = word + '\n' + kind, t = now(), w = waitSaid.get(key);
     if (w && t - w.at < WAIT_SAY_EVERY_MS) { w.unsaid++; w.longest = Math.max(w.longest, waitedMs); return; }
     const more = w && w.unsaid ? ` · ${w.unsaid} more such wait${w.unsaid === 1 ? '' : 's'} of it since the last line, the longest ${(w.longest / 1000).toFixed(2)} s` : '';
     waitSaid.set(key, { at: t, unsaid: 0, longest: 0 });
-    say(`[store-write] the main loop WAITED ${(waitedMs / 1000).toFixed(2)} s on ${name}'s write (${kind}${asked && asked !== name ? `; it asked for ${asked}` : ''}) — ${landed ? 'it landed' : 'it was still in flight at the bound'}${more}`);
+    say(`[store-write] the main loop WAITED ${(waitedMs / 1000).toFixed(2)} s on ${word}'s write (${kind}${asked && asked !== word ? `; it asked for ${asked}` : ''}) — ${landed ? 'it landed' : 'it was still in flight at the bound'}${more}`);
   }
   /** ROUND 3 (law 2): a write the main thread needs NOW is still the THREAD's — posted, then waited for (Atomics, bounded by
    *  `deadline`); the main thread never writes a moved store's bytes itself (only a writer whose thread is gone — law E i's
@@ -1203,7 +1209,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (!s || !s.produce || (!s.dirty && s.writtenVersion >= s.version)) return null;
     // 主开发 r6051 (1) — r6005's law AT THE DOOR: a producer that keeps memory (what it is writing, a count) is run by the writer's own
     // job alone; owed() answers null for it (its caller reads the file; the change stays owed and lands by itself), said once
-    if (s.memory) { if (!s.memorySaid) { s.memorySaid = true; say(`[store-write] owed() asked of ${s.name}, whose producer keeps memory — not run (its file is read; the change it owes lands by itself)`); } return null; }
+    if (s.memory) { if (!s.memorySaid) { s.memorySaid = true; say(`[store-write] owed() asked of ${storeWordOf(s)}, whose producer keeps memory — not run (its file is read; the change it owes lands by itself)`); } return null; }
     try {
       const b = s.produce();
       if (typeof b === 'string') return b;
