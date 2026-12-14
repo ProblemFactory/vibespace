@@ -18,7 +18,7 @@
 //      and the record of the desktop it lands on (resume placement's `replaces`) names it; a bare spec-less window moved in
 //      place of a named entry takes its name at the writer (mergeDesktopRecord `replaced`); a nameless newcomer on the desktop
 //      on show is left out of the write ('nameless' evidence)
-//   §2 UNBUILT on the real handler: the 09:19:35 write (11 → 4, seven 'unbuilt') is REFUSED, the seven named by title; PURE
+//   §2 UNBUILT on the real handler: the 09:19:35 write (11 → 4, seven 'unbuilt') is REFUSED, the seven named by window id (B-ae8c's follow); PURE
 //      shrinkVerdict's rows (a duplicate leaves, a window that is no session stays explained, a LIVE one is the 10-22 'live').
 //      On the real classes: the boot restore of that record on a hub whose sessions are all stopped builds ELEVEN windows — four
 //      «Session stopped — click to resume» placeholders, seven «Session unavailable» — and the record keeps all eleven past the
@@ -388,7 +388,9 @@ await section('§2 UNBUILT IS NOT DROPPED — the 09:19:35 write on the REAL ws-
   const refused = S.frames.find((f) => f.type === 'layout-sync-refused');
   ok(kept.length === 11 && gateOf(refused) && refused.reason === 'shrink-without-close' && (refused.unexplained || []).length === 7, `§2 个人 11 → 4 with seven 'unbuilt' is REFUSED — the server keeps 11 (2.369.363 wrote 4; here ${kept.length})`, { refused, n: kept.length });
   const warn = H.logs.find((l) => /REFUSED a record of desktop desk-p:/.test(l)) || '';
-  ok(gateOf(NAMES.slice(4).every((n) => warn.includes(n))) && verdictOf(/7 stopped \/ unknown session window\(s\) dropped as 'unbuilt'/.test(warn)), '§2 the refusal NAMES the seven by title — never a count', warn);
+  const said = (warn.match(/7 stopped \/ unknown session window\(s\) dropped as 'unbuilt' — a page shows them as placeholders: ([^;]*)/) || [])[1] || '';
+  ok(gateOf(said) && verdictOf(said.split(' · ').join('|') === before.slice(4).map((w) => w.winId).join('|')), '§2 the refusal NAMES the seven by window id — never a count', warn);
+  ok(verdictOf(NAMES.every((n) => !warn.includes(n))), '§2 …and by no title: a window\'s title is its conversation\'s name, the journal names it by id (the page shows the titles on its placeholders)', warn);
   const { shrinkVerdict } = require(MODEL);
   const ev = (ws, why) => ws.map((w) => ({ id: w.winId, why }));
   const one = shrinkVerdict({ prev: [named(9), named(10)], next: [named(10)], evidence: ev([named(9)], 'unbuilt'), alive: () => false });

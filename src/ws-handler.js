@@ -1113,9 +1113,12 @@ function registerWsHandler(wss, ctx) {
             // the r5 acceptance: two remembered pairs alternating wrote layouts.json at every refusal): a new pair or an eviction writes once;
             // the move-to-end lives in the cache readLayouts hands every message and rides a write that happens anyway — never causes one
             if (!v.ok && v.newcomers?.length) { const pk = ([a, b]) => a + '|' + b, had = new Set(refusedHere.map(pk)), now = new Map(v.newcomers.map((p) => [pk(p), p])), next = [...refusedHere.filter((p) => !now.has(pk(p))), ...now.values()].slice(-64); layoutData.desktops[desktopId].refusedNewcomers = next; if (next.length !== refusedHere.length || next.some((p) => !had.has(pk(p)))) writeLayouts(layoutData); } // the memory is written (never the record: autoSave, its stamp, nothing relayed)
-            // UNBUILT IS NOT DROPPED (lane layout-stopped-window): the session windows a page dropped as 'unbuilt' are NAMED — titles, never a count
+            // UNBUILT IS NOT DROPPED (lane layout-stopped-window): the session windows a page dropped as 'unbuilt' are NAMED — by their
+            // window ids, never a count (B-ae8c's follow: a window's title is its conversation's name and the journal names a conversation
+            // by its id, as the named line below; a person reads the titles on the page — src/lib/layout.js's placeholder tiles)
+            const unbuiltIds = (v.unbuilt || []).map((id) => String(id));
             const unbuiltTitles = (v.unbuilt || []).map((id) => { const w = (stored.windows || []).find((x) => x && (x.winId || x.id) === id); return String(w && w.title ? w.title : id).slice(0, 48); });
-            const unbuiltSaid = unbuiltTitles.length ? `; ${unbuiltTitles.length} stopped / unknown session window(s) dropped as 'unbuilt' — a page shows them as placeholders: ${unbuiltTitles.join(' · ')}` : '';
+            const unbuiltSaid = unbuiltIds.length ? `; ${unbuiltIds.length} stopped / unknown session window(s) dropped as 'unbuilt' — a page shows them as placeholders: ${unbuiltIds.join(' · ')}` : '';
             const ringUnbuilt = unbuiltTitles.length ? { unbuilt: unbuiltTitles } : {};
             const shownSaid = v.shown?.length ? `; ${v.shown.length} offered as a duplicate while another page shows its conversation — kept (${v.shown.map((id) => { const w = (stored.windows || []).find((x) => x && (x.winId || x.id) === id); const sid = w && (w.serverSessionId || (w.openSpec && w.openSpec.serverId)); return `${viewersElsewhere(ws, sid)} other page(s) attached`; }).join(', ')})` : ''; // r2: the hub's dedup verdict, said
             // POSITIONS ARE NEVER DROPPED WITHOUT A MOVE (lane phone-resume-keeps-layout): the rows whose box this write loses are NAMED
