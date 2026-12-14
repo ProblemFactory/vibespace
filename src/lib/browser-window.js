@@ -73,6 +73,7 @@ export function openBrowser(app, url, { syncId, proxy = false, title = '' } = {}
   urlBar.append(urlInput, goBtn, proxyBtn, openExtBtn);
 
   const iframe = document.createElement('iframe');
+  iframe.setAttribute('referrerpolicy', 'no-referrer');   // r12146 (2): no load this page starts in the frame sends the page's own address, on either road (as the mail frame and the design canvas)
   iframe.style.cssText = 'flex:1;border:none;width:100%;background:#fff';
   // No sandbox for an address (maximum compatibility — same-origin pages, noVNC, local services, work fully); a page made here from
   // text (blob:/data:) gets the opaque sandbox in navigate()

@@ -568,6 +568,7 @@ app.use('/proxy/', proxyPass.ownRoad());
 app.use('/sealed/', proxyPass.door);
 proxyPass.registerRoutes(app);
 app.use(require('./src/server/tailnet-door.js').embedded(unblocker)); // lane tailnet-names (LAW 2): a tailnet host's miss says why through Tailscale
+app.use(['/proxy/', '/sealed/'], proxyPass.failure);   // B-9d93 P1 (主开发 r12105): a refusal or a failure of either road is the hub's own plain reply — never Express's default page (its stack, the tree's paths)
 
 // Ctrl+G editor: POST /api/editor/open (the `code` helper, vsst_ auth) + /api/editor/signal — src/routes/editor.js
 require('./src/routes/editor.js').registerEditorRoutes(app, { activeSessions, wss, WS_OPEN, readSessionMeta, writeSessionMeta, getRemoteFs: () => remoteFs });

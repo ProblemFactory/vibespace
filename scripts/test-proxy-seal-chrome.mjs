@@ -113,12 +113,15 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'sid=1; Path=/' });
     res.end(`<!doctype html><title>site</title><a id="l" href="http://site.test:${site.address().port}/next">next</a><script>(async () => {
       const out = {};
+      // DIRECT addresses are built from pieces: the package's url-prefixer rewrites every quoted http: (and a quoted //host) in a
+      // proxied page, its scripts too (unblocker lib/url-prefixer.js re_abs_url / re_rel_proto) — a literal would go through the pass
+      const HTTP = 'ht' + 'tp:/' + '/';
       try { localStorage.setItem('a', '1'); out.ls = 'kept'; } catch (e) { out.ls = 'threw ' + e.name; }
       try { out.parentDoc = String(!!parent.document); } catch (e) { out.parentDoc = 'threw ' + e.name; }
       try { top.location.href = '/hijacked'; out.topNav = 'navigated'; } catch (e) { out.topNav = 'threw ' + e.name; }
       try { const w = window.open('about:blank'); out.popup = w ? 'opened' : 'blocked'; try { out.popupStorage = (w.localStorage.setItem('b', '1'), 'kept'); } catch (e) { out.popupStorage = 'threw ' + e.name; } } catch (e) { out.popup = 'threw ' + e.name; }
-      out.own = await fetch('http://127.0.0.1:' + location.port + '/x').then((r) => r.status, (e) => 'err');
-      out.directRef = await fetch('http://127.0.0.1:${refSrv.address().port}/ref').then((r) => r.text(), (e) => 'err ' + e.message);
+      out.own = await fetch(HTTP + '127.0.0.1:' + location.port + '/x').then((r) => r.status, (e) => 'err');
+      out.directRef = await fetch(HTTP + '127.0.0.1:${refSrv.address().port}/ref').then((r) => r.text(), (e) => 'err ' + e.message);
       out.href = location.href; out.link = document.getElementById('l').href;
       parent.postMessage({ sealed: out }, '*');
     })();</script>`);
@@ -143,7 +146,8 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
   ok(!!sealed && (sealed.popup === 'blocked' || /^threw /.test(String(sealed.popupStorage))), '② its pop-up is sealed too (it inherits the sandbox: storage throws there)', sealed);
   ok(!!sealed && String(sealed.link).includes(`/sealed/${passNow}/http://site.test:${SP}/next`), '② its links stay under the same pass (C1)', sealed && sealed.link);
   ok(!!first && first.cookie === '' && !first.referer.includes('/sealed/'), '② the public site receives no cookie of the hub\'s and no Referer naming the pass (S4)', first);
-  ok(!!sealed && sealed.own !== 200, '② a fetch from the sealed page to an own address directly is not readable as the hub\'s (no cookie, another origin)', sealed && sealed.own);
+  ok(!!first && first.referer === '', '② (r12146): the site\'s FIRST request, the frame\'s own load asked by the hub\'s page, carries NO Referer — the hub page\'s address never leaves', first);
+  ok(!!sealed && sealed.own === 'err', '② a fetch from the sealed page to an own address directly is not readable as the hub\'s (no cookie, another origin: the browser refuses the answer)', sealed && sealed.own);
   ok(!!sealed && sealed.directRef === '' && refGot.length > 0 && refGot.every((x) => x === ''), '② M3: a DIRECT request of the sealed page to another site carries NO Referer (the hub\'s address never leaves: Referrer-Policy no-referrer on every sealed answer)', { directRef: sealed && sealed.directRef, refGot });
   await new Promise((r) => hubSrv.close(r)); await new Promise((r) => site.close(r)); await new Promise((r) => refSrv.close(r));
 }

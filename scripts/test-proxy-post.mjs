@@ -11,7 +11,7 @@
 // proxy — never an open proxy). This suite runs the REAL unblocker module in
 // the same [auth-position → skip-json → unblocker] chain shape and asserts
 // the round trip; a wiring pin holds server.js to the pattern.
-import { anchored } from './scratch.mjs';
+import { anchored, deadPort } from './scratch.mjs';
 import http from 'http';
 import fs from 'fs';
 import net from 'net';
@@ -181,7 +181,7 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   const PUB = '93.184.215.14', PRIV = '192.168.7.7';
   const got = [];
   const site = http.createServer((req, res) => {
-    got.push({ url: req.url, cookie: req.headers.cookie || null, referer: req.headers.referer || null, origin: req.headers.origin || null });
+    got.push({ url: req.url, cookie: req.headers.cookie || null, referer: req.headers.referer || null, origin: req.headers.origin || null, headers: { ...req.headers } });
     if (req.url === '/go') { res.writeHead(302, { location: `http://site.test:${site.address().port}/landed` }); return res.end(); }
     res.writeHead(200, { 'content-type': 'text/html', 'set-cookie': 'sid=1; Path=/', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" });
     res.end(`<html><body><a href="http://other.test:${site.address().port}/x">other</a></body></html>`);
@@ -213,6 +213,27 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   const sent = got.find((x) => x.url === '/page');
   ok('B-9d93 P1 (S1): a public page under its pass is answered SEALED — the sandbox without same-origin or top navigation, allow-origin «*», no Set-Cookie, no frame refusal — and its links stay under the same pass (C1: another public site, sealed too)', page.status === 200 && page.csp === PPM.SEAL && !/allow-same-origin|allow-top-navigation/.test(page.csp) && page.acao === '*' && page.setCookie === null && page.xfo === null && page.text.includes(`/sealed/${live}/http://other.test:${SP}/x`), JSON.stringify({ status: page.status, csp: page.csp, acao: page.acao, sc: page.setCookie }));
   ok('B-9d93 P1 (S4): what the target receives carries NOTHING of the hub — no cookie, a Referer without the pass, the Origin its own', !!sent && sent.cookie === null && !String(sent.referer || '').includes('/sealed/') && sent.origin === `http://site.test:${SP}`, JSON.stringify(sent));
+  // r12146 (1) / (3): a Referer goes on ONLY under the request's own pass (as the site's own address); the hub's own page and another
+  // pass's page never reach the site; what a proxy in front of the hub adds (the forwarded kinds), an authorization and the hub's Host never
+  const W3 = { 'x-forwarded-for': '198.51.100.7', 'x-forwarded-host': 'hub.example', 'x-forwarded-proto': 'https', 'x-forwarded-port': '443', forwarded: 'for=198.51.100.7;host=hub.example;proto=https', 'x-real-ip': '198.51.100.7', via: '1.1 hub-ingress', 'true-client-ip': '198.51.100.7', 'cf-connecting-ip': '198.51.100.7', authorization: 'Bearer ' + 'x'.repeat(12), 'proxy-authorization': 'Bearer ' + 'y'.repeat(12) };
+  const leftW = (x) => Object.keys(W3).filter((k) => !!x && !!x.headers && x.headers[k] !== undefined);
+  const walkAsk = async (askFn, base, pass, other) => {
+    got.length = 0;
+    await askFn(`/sealed/${pass}/http://site.test:${SP}/w-hub`, { referer: `${base}/?desktop=2#chat`, ...W3 });
+    await askFn(`/sealed/${pass}/http://site.test:${SP}/w-other`, { referer: `${base}/sealed/${other}/http://elsewhere.test/page` });
+    await askFn(`/sealed/${pass}/http://site.test:${SP}/w-own`, { referer: `${base}/sealed/${pass}/http://site.test:${SP}/from` });
+    return { hub: got.find((x) => x.url === '/w-hub'), other: got.find((x) => x.url === '/w-other'), own: got.find((x) => x.url === '/w-own') };
+  };
+  const wk = await walkAsk(ask5, H, live, P.mint('view-other'));
+  ok('B-9d93 P1 (r12146 (1)): a Referer goes on ONLY under the request\'s own pass, as the site\'s own address; the hub\'s own page and another pass\'s page never reach the site', !!wk.hub && wk.hub.referer === null && !!wk.other && wk.other.referer === null && !!wk.own && wk.own.referer === `http://site.test:${SP}/from`, JSON.stringify({ hub: wk.hub && wk.hub.referer, other: wk.other && wk.other.referer, own: wk.own && wk.own.referer }));
+  ok('B-9d93 P1 (r12146 (3)): what a proxy in front of the hub adds (the forwarded kinds: the person\'s address, the hub\'s name and scheme), an authorization and the hub\'s Host never reach the site', !!wk.hub && leftW(wk.hub).length === 0 && wk.hub.headers.host === `site.test:${SP}`, JSON.stringify({ left: leftW(wk.hub), host: wk.hub && wk.hub.headers.host }));
+  // r12151 step one: what a proxy in front says about WHO THE PERSON IS (the families by name and prefix) never reaches the site
+  const ID3 = { 'tailscale-user-login': 'user-l@example.invalid', 'tailscale-user-name': 'userL', 'tailscale-user-profile-pic': 'https://example.invalid/p.png', 'cf-access-authenticated-user-email': 'user-l@example.invalid', 'cf-access-jwt-assertion': 'x'.repeat(16), 'cf-ipcountry': 'NZ', 'x-auth-request-user': 'userL', 'x-auth-request-email': 'user-l@example.invalid', 'remote-user': 'userL', 'x-remote-user': 'userL', 'x-webauth-user': 'userL' };
+  const leftId = (x) => Object.keys(ID3).filter((k) => !!x && !!x.headers && x.headers[k] !== undefined);
+  got.length = 0;
+  await ask5(`/sealed/${live}/http://site.test:${SP}/w-id`, ID3);
+  const wId = got.find((x) => x.url === '/w-id');
+  ok('B-9d93 P1 (r12151, a first fence): what a proxy in front says about who the person is (Tailscale serve, Cloudflare and its Access, oauth2-proxy, a Remote-User) never reaches the site', !!wId && leftId(wId).length === 0, JSON.stringify({ left: leftId(wId) }));
   const red1 = await ask5(`/sealed/${live}/http://site.test:${SP}/go`);
   ok('B-9d93 P1 (S4): a redirect from the target is answered FOR THE BROWSER under the pass, sealed — never sent onward', red1.status === 302 && String(red1.loc).includes(`/sealed/${live}/http://site.test:${SP}/landed`) && red1.csp === PPM.SEAL, JSON.stringify(red1));
   got.length = 0;
@@ -234,6 +255,29 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   const noSeal = MUP.load('src/server/proxy-pass.js', anchored(SRCPP, "  h['content-security-policy'] = SEAL;\n", '', 'the seal on the answer'), 'p1-noseal');
   const hh = { 'content-security-policy': "frame-ancestors 'none'" }; noSeal.sealedResponse({ headers: hh });
   ok('RED CONTROL (the response step without its seal, in a copy): the site\'s answer keeps no seal of the hub\'s', hh['content-security-policy'] === undefined, JSON.stringify(hh));
+  // r12146's red: f93fad4fc's door (no Referer allow-list, the forwarded kinds passed on), in a copy
+  const atF93 = MUP.load('src/server/proxy-pass.js', anchored(anchored(SRCPP, "    if (req.headers && req.headers.referer != null) { let own = false; try { own = new URL(String(req.headers.referer)).pathname.startsWith(\`\${PREFIX}\${m[1]}/\`); } catch { /* not an address */ } if (!own) delete req.headers.referer; }   // r12146 (1)\n", '', 'the Referer allow-list'), "  for (const k of Object.keys(h)) { const l = k.toLowerCase(); if (l.startsWith('x-forwarded-') || FORWARD_HEADERS.includes(l)) delete h[k]; }   // r12146 (3)\n", '', 'the forwarded kinds'), 'p1-noref');
+  const PRF = atF93.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock });
+  const appRF = express(); appRF.use('/sealed/', PRF.door); const SRF = http.createServer(appRF); await new Promise((r) => SRF.listen(0, '127.0.0.1', r));
+  const HRF = `http://127.0.0.1:${SRF.address().port}`;
+  const askRF = async (u, h = {}) => { const r = await timed(fetch(HRF + u, { headers: h, redirect: 'manual' }), 6000).catch(() => null); if (r) await r.text().catch(() => ''); };
+  const wkRed = await walkAsk(askRF, HRF, PRF.mint('view-rf'), PRF.mint('view-rf2'));
+  ok('RED CONTROL (f93fad4fc\'s door, in a copy): the hub page\'s full address reaches the site as its Referer, and the forwarded kinds go on', !!wkRed.hub && String(wkRed.hub.referer || '').startsWith(`${HRF}/`) && leftW(wkRed.hub).includes('x-forwarded-host'), JSON.stringify({ referer: wkRed.hub && wkRed.hub.referer, left: leftW(wkRed.hub) }));
+  await new Promise((r) => SRF.close(r));
+  // r12151's red: the request step without the identity fence (e39add3bb's), in a copy
+  const noId = MUP.load('src/server/proxy-pass.js', anchored(SRCPP, "  for (const k of Object.keys(h)) { const l = k.toLowerCase(); if (IDENTITY_PREFIXES.some((p) => l.startsWith(p)) || IDENTITY_HEADERS.includes(l)) delete h[k]; }   // r12151: a first fence\n", '', 'the identity fence'), 'p1-noid');
+  const PNI = noId.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock });
+  const appNI = express(); appNI.use('/sealed/', PNI.door); const SNI = http.createServer(appNI); await new Promise((r) => SNI.listen(0, '127.0.0.1', r));
+  got.length = 0;
+  await timed(fetch(`http://127.0.0.1:${SNI.address().port}/sealed/${PNI.mint('view-ni')}/http://site.test:${SP}/w-id`, { headers: ID3 }), 6000).then((r) => r.text()).catch(() => null);
+  const wIdRed = got.find((x) => x.url === '/w-id');
+  ok('RED CONTROL (e39add3bb\'s request step, in a copy): the person\'s login and name from a proxy in front reach the site', !!wIdRed && leftId(wIdRed).includes('tailscale-user-login') && leftId(wIdRed).includes('x-auth-request-email'), JSON.stringify({ left: leftId(wIdRed) }));
+  await new Promise((r) => SNI.close(r));
+  // r12146 (2): the Web view's frame says no-referrer for every load the hub's page starts (both roads), as the mail frame does
+  const BWS = fs.readFileSync(path.join(REPO, 'src/lib/browser-window.js'), 'utf8');
+  const beltOn = (t) => /const iframe = document\.createElement\('iframe'\);\n\s*iframe\.setAttribute\('referrerpolicy', 'no-referrer'\);/.test(t);
+  ok('B-9d93 P1 (r12146 (2)): the Web view\'s frame says no-referrer for every load the hub\'s page starts in it, on both roads', beltOn(BWS), '');
+  ok('RED CONTROL (f93fad4fc\'s Web view, its text): the frame has no referrer policy', !beltOn(BWS.replace(/\n\s*iframe\.setAttribute\('referrerpolicy', 'no-referrer'\);[^\n]*/, '')), '');
   // (4) THE MINT AND THE KEEP (cookie doors of the hub's own page)
   const appM = express(); appM.use(express.json()); P.registerRoutes(appM);
   const SM = http.createServer(appM); await new Promise((r) => SM.listen(0, '127.0.0.1', r));
@@ -330,6 +374,71 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   const s1 = [await ms(undefined), await ms(''), await ms('v'.repeat(129)), await ms('v'.repeat(128))];
   ok('B-9d93 P1 small S1: a mint with no view, an empty one or one over 128 characters is refused (400) — never one shared pass', JSON.stringify(s1) === JSON.stringify([400, 400, 400, 200]), JSON.stringify(s1));
   await new Promise((r) => SS1.close(r));
+  // (11) 主开发 r12105: A REFUSAL OR A FAILURE OF THE PROXY IS THE HUB's OWN PLAIN REPLY — a status and a few words: never the
+  //      framework's page (Express prints the error's STACK while no production mode is set: the tree's own paths), never the
+  //      error's own message. Each kind a proxied request can raise, on BOTH roads: the address refused; a name that does not
+  //      resolve; a site that refuses; a site that never answers (it takes the connection and drops it); an error raised inside
+  //      the pass with no network code (its message and its stack name the tree); and, under a pass, a path that is no target.
+  //      RED: this tip's roads, 5928d6309 (the door hands the package's failure on; no error step mounted).
+  const leakOf = (t) => [/(?:\n|<br>)(?:\s|&nbsp;)*at /.test(t) && 'a stack line', t.includes(REPO) && 'the tree\'s path', /node_modules|\/src\/|\.m?js:\d+/.test(t) && 'a file of the tree', /<pre>|<title>Error<\/title>/i.test(t) && 'the framework\'s page'].filter(Boolean);
+  const DEAD = await deadPort();
+  const hang = net.createServer((so) => so.destroy()); await new Promise((r) => hang.listen(0, '127.0.0.1', r));
+  const HP = hang.address().port;
+  const INSIDE = `raised inside the pass, at ${path.join(REPO, 'src/server/proxy-pass.js')}`;
+  const lookupF = (h, o, cb) => (h === 'inside.test' ? cb(new Error(INSIDE)) : lookup(h, o, cb));
+  const askF = async (base, u) => { const r = await timed(fetch(base + u, { redirect: 'manual' }), 6000).catch((e) => ({ e })); if (!r.headers) return { status: 0, text: String(r.e) }; return { status: r.status, type: r.headers.get('content-type'), csp: r.headers.get('content-security-policy'), text: await r.text() }; };
+  const sealedFails = async (Pm, step) => {
+    const ap = express(); ap.use('/sealed/', Pm.door); if (step) ap.use(['/proxy/', '/sealed/'], Pm.failure);
+    const s = await listen(ap), b = `http://127.0.0.1:${s.address().port}/sealed/${Pm.mint('view-fail')}/`;
+    const out = { refused: await askF(b, `http://127.0.0.1:${SP}/own`), unresolved: await askF(b, `http://nowhere.test:${SP}/`), refuses: await askF(b, `http://site.test:${DEAD}/`), unanswered: await askF(b, `http://site.test:${HP}/`), inside: await askF(b, `http://inside.test:${SP}/`), none: await askF(b, '') };   // the bare prefix: the package recovers no target (/<prefix>x is http://x to it)
+    await closedIn(s); return out;
+  };
+  const TDF = require(path.join(REPO, 'src/server/tailnet-door.js')).create({ log: { log() {}, info() {}, warn() {}, error() {} }, lookup, dial });
+  const cookieFails = async (step) => {
+    const ap = express(); ap.use(TDF.embedded(new Unblocker({ prefix: '/proxy/', ...TDF.agents() }))); if (step) ap.use(['/proxy/', '/sealed/'], P.failure);
+    const s = await listen(ap), b = `http://127.0.0.1:${s.address().port}/proxy/`;
+    const out = { refused: await askF(b, `http://site.test:${SP}/a`), refuses: await askF(b, `http://127.0.0.1:${DEAD}/`), unanswered: await askF(b, `http://127.0.0.1:${HP}/`) };
+    await closedIn(s); return out;
+  };
+  const WANT = { refused: 403, unresolved: 502, refuses: 502, unanswered: 502, inside: 500, none: 404 };
+  const plain = (o) => Object.entries(o).every(([k, v]) => v.status === WANT[k] && /^text\/plain/.test(String(v.type)) && leakOf(v.text).length === 0 && v.text.length < 120);
+  const PF = PPM.create({ Unblocker, lookup: lookupF, dial, hubAddrs: () => [], now: () => clock });
+  const sf = await sealedFails(PF, true), cf = await cookieFails(true);
+  ok('B-9d93 P1 (r12105): on the SEALED road every failure is the hub\'s own plain reply — the address refused 403, a name that does not resolve 502, a site that refuses or never answers 502, an error raised inside the pass 500, a path that is no target 404 — a status and a few words, the seal kept: no stack line, no path or file of the tree, no framework page', plain(sf) && Object.values(sf).every((v) => v.csp === PPM.SEAL), JSON.stringify(sf));
+  ok('B-9d93 P1 (r12105): on the COOKIE road (the package behind its tailnet wrapper, then server.js\'s error step) the public answer refused 403, a site that refuses or never answers 502: the same plain reply', plain(cf), JSON.stringify(cf));
+  const SRCF = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
+  const atTip = MUP.load('src/server/proxy-pass.js', anchored(SRCF, "    const done = (err) => failureReply(res, err || null, lang, sayFailure);   // r12105: every failure of this road is the hub's own plain reply\n    try { return instOf(m[1], e)(req, res, done); } catch (err) { return done(err); }\n", '    return instOf(m[1], e)(req, res, next);\n', 'the door\'s plain reply'), 'p1-nofail');
+  const sfRed = await sealedFails(atTip.create({ Unblocker, lookup: lookupF, dial, hubAddrs: () => [], now: () => clock }), false), cfRed = await cookieFails(false);
+  ok('RED CONTROL (this tip\'s roads, 5928d6309: the door hands a failure on, no error step mounted): the address refused and the error raised inside the pass answer the framework\'s page with the error\'s stack and the tree\'s path; the cookie road\'s refusal too', leakOf(sfRed.refused.text).includes('a stack line') && leakOf(sfRed.inside.text).includes('the tree\'s path') && leakOf(cfRed.refused.text).includes('a stack line'), JSON.stringify({ refused: leakOf(sfRed.refused.text), inside: leakOf(sfRed.inside.text), cookie: leakOf(cfRed.refused.text) }));
+  ok('B-9d93 P1 wiring (r12105): server.js mounts the plain reply as the error step of /proxy/ and /sealed/, after the package and its tailnet wrapper', at("app.use(require('./src/server/tailnet-door.js').embedded(unblocker));") > 0 && at("app.use(['/proxy/', '/sealed/'], proxyPass.failure);") > at("app.use(require('./src/server/tailnet-door.js').embedded(unblocker));"));
+  // (12) 主开发 r12108: A FAILURE WITH NO CODE leaves ONE journal line — its class name and its frames, NEVER its message — the same
+  //      one again only after FAILURE_SAY_WINDOW_MS (a page that raises it at will cannot fill the journal); a failure WITH a code
+  //      (refused, not resolving, not answering) leaves none. RED: 88d259619's reply (no line: no trace), in a copy.
+  const sayLines = [];
+  let sayClock = 5000000;
+  const sayRoad = async (Pm) => { const ap = express(); ap.use('/sealed/', Pm.door); const s = await listen(ap); return { s, ask: (u) => askF(`http://127.0.0.1:${s.address().port}/sealed/${Pm.mint('view-say')}/`, u) }; };
+  const PS = PPM.create({ Unblocker, lookup: lookupF, dial, hubAddrs: () => [], now: () => sayClock, log: { warn: (l) => sayLines.push(String(l)) } });
+  const R12 = await sayRoad(PS);
+  await R12.ask(`http://inside.test:${SP}/`); await R12.ask(`http://inside.test:${SP}/`);
+  const afterTwo = sayLines.length;
+  for (const u of [`http://127.0.0.1:${SP}/own`, `http://nowhere.test:${SP}/`, `http://site.test:${DEAD}/`, `http://site.test:${HP}/`]) await R12.ask(u);
+  const afterCodes = sayLines.length;
+  sayClock += PPM.FAILURE_SAY_WINDOW_MS + 1;
+  const third = await R12.ask(`http://inside.test:${SP}/`);
+  const afterWindow = sayLines.length;
+  await closedIn(R12.s);
+  ok('B-9d93 P1 (r12108): a failure with NO code leaves ONE journal line — its class name and its frames, never its message — said again only after the window; failures with a code (the address refused, a name that does not resolve, a site that refuses or never answers) leave none', third.status === 500 && afterTwo === 1 && afterCodes === 1 && afterWindow === 2 && /answered 500: Error at /.test(sayLines[0]) && /test-proxy-post\.mjs:\d+/.test(sayLines[0]) && !sayLines.some((l) => l.includes('raised inside the pass') || l.includes(INSIDE)), JSON.stringify(sayLines));
+  const forged = Object.assign(new Error('a message\n    at forged (/x/forged-place.js:1:1)'), {});
+  const ff = PPM.framesOf(forged);
+  ok('B-9d93 P1 (r12108): a message that spans lines never passes for a frame — the frames are read only after the stack\'s own head', Array.isArray(ff) && ff.length > 0 && !ff.some((f) => f.includes("forged")), JSON.stringify(ff));
+  const SRCS = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
+  const noSay = MUP.load('src/server/proxy-pass.js', anchored(SRCS, "  if (say) { try { say(err); } catch { /* the reply first */ } }\n", '', 'the failure\'s journal line'), 'p1-nosay');
+  const redLines = [];
+  const R12r = await sayRoad(noSay.create({ Unblocker, lookup: lookupF, dial, hubAddrs: () => [], now: () => sayClock, log: { warn: (l) => redLines.push(String(l)) } }));
+  const redAsk = await R12r.ask(`http://inside.test:${SP}/`);
+  await closedIn(R12r.s);
+  ok('RED CONTROL (88d259619\'s reply, in a copy: the journal line out): a failure with no code is answered and leaves no trace', redAsk.status === 500 && redLines.length === 0, JSON.stringify({ status: redAsk.status, lines: redLines }));
+  await closedIn(hang);
   await new Promise((r) => S5.close(r)); await new Promise((r) => site.close(r));
 }
 

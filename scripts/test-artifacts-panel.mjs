@@ -302,9 +302,12 @@ ok(labels(mSvc) === 'Show in Ports | Copy the machine-local address | Show the j
   const NEW_DOOR = SRC.win.split('\n').find((l) => l.startsWith("  if (b.kind === 'service') { const o = serviceOpenSpec(b);")) || '';
   const dcRed = doorOf(await load({ 'artifacts-window.js': SRC.win.replace(NEW_DOOR, "  if (b.kind === 'service') { if (app.openBrowser && b.url) app.openBrowser(b.url); return; }") }));
   ok(!!NEW_DOOR && dcRed.length === 1 && dcRed[0].u.includes('/proxy/') && dcRed[0].proxy === false, 'RED CONTROL (the doors follow\'s row door, in a copy): the row opens by its /proxy/ address, proxy mode off', JSON.stringify(dcRed));
-  const view = (m, u, instance = null, { origin = 'https://hub.example', typed = null, via = 'go' } = {}) => {
-    const opened = [], w0 = globalThis.window, l0 = globalThis.location, i0 = globalThis.__instanceUrl;
+  const view = async (m, u, instance = null, { origin = 'https://hub.example', typed = null, via = 'go' } = {}) => {
+    const opened = [], w0 = globalThis.window, l0 = globalThis.location, i0 = globalThis.__instanceUrl, f0 = globalThis.fetch;
     globalThis.window = { open: (x) => { opened.push(String(x)); } }; globalThis.location = { origin }; globalThis.__instanceUrl = instance;
+    // B-9d93 P1: in proxy mode the Web view MINTS first (POST /api/proxy/pass) and the frame takes the answer's address — a stand-in of
+    // the hub's mint answers an own target as the hub does (this suite's targets are loopback)
+    globalThis.fetch = async (url) => ({ json: async () => (String(url) === '/api/proxy/pass' ? { own: true } : { alive: [] }) });
     try {
       const content = new N('div'); let spec = null;
       const app = { _hideWelcome() { }, _checkWelcome() { }, layoutManager: null, wm: { setTitle() { }, createWindow: (o) => { spec = o.openSpec; return { id: 'w1', content, _openSpec: o.openSpec }; } } };
@@ -312,17 +315,18 @@ ok(labels(mSvc) === 'Show in Ports | Copy the machine-local address | Show the j
       const container = content.childNodes[0], bar = container.childNodes[0], frame = container.childNodes[1];
       const [input, go, proxyBtn, ext] = bar.childNodes;
       if (typed != null) { input.value = typed; if (via === 'enter') fire(input, 'keydown', { key: 'Enter' }); else go.onclick(); }   // r12073 (7): the bar's own road
+      await new Promise((r) => setTimeout(r, 0));   // the mint's answer lands
       ext.onclick();
       return { bar: input.value, frame: String(frame.src), mode: proxyBtn.textContent, tab: opened[0] || null, spec: spec ? { url: spec.url, proxy: spec.proxy } : null };
-    } finally { globalThis.window = w0; globalThis.location = l0; globalThis.__instanceUrl = i0; }
+    } finally { globalThis.window = w0; globalThis.location = l0; globalThis.__instanceUrl = i0; globalThis.fetch = f0; }
   };
-  const v1 = view(mod, 'https://hub.example/proxy/' + T), v2 = view(mod, '/proxy/' + T + 'a?b=1#c'), v3 = view(mod, 'https://mapped.example/proxy/' + T, 'https://mapped.example'), v4 = view(mod, 'https://other.example/proxy/' + T);
+  const v1 = await view(mod, 'https://hub.example/proxy/' + T), v2 = await view(mod, '/proxy/' + T + 'a?b=1#c'), v3 = await view(mod, 'https://mapped.example/proxy/' + T, 'https://mapped.example'), v4 = await view(mod, 'https://other.example/proxy/' + T);
   ok(v1.bar === T && v1.frame === '/proxy/' + T && v1.mode === 'Proxy: On' && v1.tab === T && !!v1.spec && v1.spec.url === T && v1.spec.proxy === true && v2.bar === T + 'a?b=1#c' && v2.tab === v2.bar && v3.bar === T && v3.mode === 'Proxy: On' && [v1, v2, v3].every((v) => !String(v.tab).includes('/proxy/')),
     'r12059 M-a: the Web view handed a HUB-OWN /proxy/ address (on this page\'s own origin, relative, or on the instance\'s mapped address) holds its TARGET in proxy mode — its bar, its saved spec, its frame /proxy/<target>; its ↗ opens the target, never the hub\'s /proxy/ (the ↗ in proxy mode opening the address the bar shows is release behaviour, named)', JSON.stringify({ v1, v2, v3 }));
   ok(v4.bar === 'https://other.example/proxy/' + T && v4.mode === 'Proxy: Off', 'r12059 M-a: another site\'s own address whose path begins /proxy/ is as at the release', JSON.stringify(v4));
   // r12073 (1) / (7): an address TYPED into the bar (Go, Enter) is read as it will be loaded — on an http hub (its host and port)
   const H3 = { origin: 'http://hub.example:3456' };
-  const t1 = view(mod, '', null, { ...H3, typed: 'hub.example:3456/proxy/' + T, via: 'go' }), t2 = view(mod, '', null, { ...H3, typed: 'proxy/admin', via: 'enter' });
+  const t1 = await view(mod, '', null, { ...H3, typed: 'hub.example:3456/proxy/' + T, via: 'go' }), t2 = await view(mod, '', null, { ...H3, typed: 'proxy/admin', via: 'enter' });
   ok(t1.bar === T && t1.mode === 'Proxy: On' && t1.tab === T && t2.bar === 'http://proxy/admin' && t2.mode === 'Proxy: Off' && t2.tab === 'http://proxy/admin',
     'r12073 (1): an address TYPED into the bar (Go, Enter) is read as it will be loaded — the hub\'s own proxy address typed without its scheme opens its target in proxy mode; a typed word for a machine named proxy («proxy/admin») opens what was typed', JSON.stringify({ t1, t2 }));
   // the door as committed at c933398b5, in a copy: the raw address read before its prefix, every form judged
@@ -330,13 +334,13 @@ ok(labels(mSvc) === 'Show in Ports | Copy the machine-local address | Show the j
   const READ = SRC.bw.split('\n').find((l) => l.startsWith('    for (let k = 0, x = u; k < 4; k++) { const t = hubProxyTarget(')) || '';
   const AT_C9 = SRC.bw.replace(K1 + '\n', '').replace('    let own = null;\n' + READ + '\n', '    const own = hubProxyTarget(u, { origin: location.origin, instance: getInstanceUrl() });\n');
   const modC9 = await load({ 'browser-window.js': AT_C9 });
-  const t1Red = view(modC9, '', null, { ...H3, typed: 'hub.example:3456/proxy/' + T, via: 'go' }), t2Red = view(modC9, '', null, { ...H3, typed: 'proxy/admin', via: 'enter' });
+  const t1Red = await view(modC9, '', null, { ...H3, typed: 'hub.example:3456/proxy/' + T, via: 'go' }), t2Red = await view(modC9, '', null, { ...H3, typed: 'proxy/admin', via: 'enter' });
   ok(!!K1 && !!READ && t1Red.bar.includes('/proxy/') && String(t1Red.tab).includes('/proxy/') && t2Red.bar !== 'http://proxy/admin' && t2Red.mode === 'Proxy: On',
     'RED CONTROL (the door as committed at c933398b5, in a copy): the hub\'s own proxy address typed without its scheme stays in the bar and its ↗ opens it at the top level; the typed word is read against the page as /proxy/admin', JSON.stringify({ t1Red, t2Red }));
   // r12073 (4) / (5): unwrapped until nothing changes; the proxy word in either case
-  const v6 = view(mod, 'https://hub.example/proxy/https://hub.example/proxy/' + T), v7 = view(mod, 'https://hub.example/PROXY/' + T);
+  const v6 = await view(mod, 'https://hub.example/proxy/https://hub.example/proxy/' + T), v7 = await view(mod, 'https://hub.example/PROXY/' + T);
   ok(v6.bar === T && v6.mode === 'Proxy: On' && v7.bar === T && v7.mode === 'Proxy: On', 'r12073 (4) / (5): a hub-own proxy address whose target is again one is unwrapped to the target; the proxy word is read in either case', JSON.stringify({ v6, v7 }));
-  const v1Red = view(await load({ 'browser-window.js': SRC.bw.replace(READ + '\n', '') }), 'https://hub.example/proxy/' + T);
+  const v1Red = await view(await load({ 'browser-window.js': SRC.bw.replace(READ + '\n', '') }), 'https://hub.example/proxy/' + T);
   ok(!!READ && v1Red.bar.includes('/proxy/') && String(v1Red.tab).includes('/proxy/') && v1Red.mode === 'Proxy: Off', 'RED CONTROL (the doors follow\'s Web view, in a copy): the bar holds the hub\'s /proxy/ address and its ↗ opens it at the top level', JSON.stringify(v1Red));
 }
 ok(verdictOf([mDoc, mHand, mSvc].flat().every((i) => !i.disabled)), 'no item is disabled');
