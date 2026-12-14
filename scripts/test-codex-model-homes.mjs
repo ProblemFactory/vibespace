@@ -209,12 +209,18 @@ console.log('⑤ word (2) — the first ask of a home never read awaits its read
   const h = await hub(CM, 'first');
   const first = await h.get('session=s-a');
   ok(ids(first).includes(NEW), `the FIRST ask of acc-a's home (never read) awaited its read and answered its list (${ids(first).join(', ')}) — never an empty or older list as if it were that home's`, first.body);
+  // 主开发 r11871: the module pushes in TWO places — a home's refresh that landed changed rows, and the seen list landing after its bound.
+  // A wait for ANY push could take the seen list's late landing for the refresh's (read red once in the kit's whole tier, load 24): the
+  // leg waits for THE REFRESH's OWN FACT — the fresher row in that home's list (bounded) — and counts the pushes from a mark taken after
+  // the first ask's landing
+  const mark = h.pushes.length;
   write('acc-a', cache('0.10.4', '2026-12-10T00:00:00Z', [model(OLD, [level('low', 'x')]), model(NEW, [level(LEVEL, LEVEL_WORDS)]), model('zz-newer-still', [level('low', 'x')])]));
   const atOnce = await h.get('session=s-a');
-  const pushed = await settle(() => h.pushes.length > 0);
+  const landed = await settle(() => (CM.listFor('acc-a') || []).some((r) => r && r.id === 'zz-newer-still'));
+  const pushed = landed && await settle(() => h.pushes.length > mark);
   const fresh = await h.get('session=s-a');
   await h.close();
-  ok(!ids(atOnce).includes('zz-newer-still') && pushed && ids(fresh).includes('zz-newer-still'), `after it: the last good answer AT ONCE (${ids(atOnce).includes('zz-newer-still') ? 'already fresh' : 'the last good'}), the fresher list by the PUSH (${h.pushes.length} push), then answered`, { atOnce: ids(atOnce), fresh: ids(fresh) });
+  ok(!ids(atOnce).includes('zz-newer-still') && landed && pushed && ids(fresh).includes('zz-newer-still'), `after it: the last good answer AT ONCE (${ids(atOnce).includes('zz-newer-still') ? 'already fresh' : 'the last good'}), the fresher list landed in the home's own list and by the PUSH (${h.pushes.length - mark} push since the first ask's landing), then answered`, { atOnce: ids(atOnce), landed, fresh: ids(fresh) });
   resetHomes();
 }
 console.log('⑥ word (3) — a pool reads the home its PROCESS holds (its stamp), not the pool\'s current member; no stamp: the JOIN');
