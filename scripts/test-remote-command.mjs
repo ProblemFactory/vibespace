@@ -25,7 +25,9 @@
 //   ⑨ (ii-a, 主开发 r11682) src/remote-fs.js's ROADS a person presses, driven for real through its REAL runners (a stand-in ssh first on
 //      the path runs each command as sshd does, «<shell> -c <command>»): a folder of hostile names listed, read, previewed, downloaded,
 //      zipped, archived, moved — no marker made, every name byte for byte; the listing's link test under the fish MODEL (the release's
-//      line two commands)
+//      line two commands); under busybox sh and ash (r11898) the listing with busybox's OWN find and stat lists every name, the
+//      release's lines (scripts/fixtures/b3972-release-listing.txt) none; the stat form asked ONCE a listing (r11901): N entries, N
+//      starts and the probe, under each form (the unit's first lines, each entry asking both, twice that under the BSD form)
 //   ⑩ THE RUNNER LAST: remote-fs's _run and _spawn take only the builder's form (RC.isBuilt, parsed), a bare string refused by name
 //   ⑪ (r11685) A NAME IS NEVER AN OPTION OF THE PROGRAM IT IS HANDED TO: a member named as tar's to-command previewed, files named as
 //      tar's checkpoint action archived, a folder named as a zip option zipped — the real tar and zip in this scratch, the harm a marker
@@ -489,6 +491,66 @@ try {
       const fishRelease = M ? M.fishModel(releaseLine) : null;
       ok(rows.every((x) => !x.failed.length && !x.bad.length && !x.marked && x.unbuilt === 0 && x.sent > 10) && !!M && !!LINKS && fishRelease && fishRelease.cmds && fishRelease.cmds.some((c) => c[0] === 'touch' && c[1] === MARK) && M.oneCommand(M.fishModel, builtLine, ['sh', '-c', LINKS, 'sh', RC.encodeArg('/w'), RC.encodeArg(LN)]),
         `the roads under ${rows.map((x) => `${x.shell} (${x.sent} commands, every one the builder's)`).join(', ')}: a folder of ${HOSTILE.length} hostile names and a link named «${LINK}» — listed (the link a folder), read, previewed, a range read, stated, stood (a «~/» path as shqp read it), made, copied, renamed, moved, removed, downloaded${hasTar ? ', archived, listed, an entry previewed, extracted, fetched' : ''}${hasZip ? ', zipped' : ''}; no marker made — the listing's link test under the fish MODEL: the release's line ${fishRelease && fishRelease.cmds ? fishRelease.cmds.length : '?'} commands, a «touch» among them; the built one ONE (said as a model)`, JSON.stringify(rows));
+      // r11898 (B-3972): the listing under busybox, its RED — busybox's sh and ash run busybox's OWN find (no -printf) and stat (its «stat -f»
+      // is the FILE SYSTEM's status): the release's lines (scripts/fixtures/b3972-release-listing.txt, in a copy of this tree's
+      // remote-fs.js) list NOTHING of the folder under the same shell; the tip's list every name (and the rows above hold it to every road)
+      // the tip's listing loop, from its one stat probe to its sort: what a red copy replaces with older lines (fixtures from git)
+      const LISTING_RE = /^      \+ `sf=; case \$\(stat -c[\s\S]*?\| LC_ALL=C sort`, \[d\]\);$/m;
+      const BUSY = SHELLS.filter(([sname]) => /^busybox /.test(sname));
+      if (!BUSY.length) notFormed('⑨ the listing under busybox (its red)', 'no busybox on this machine');
+      else {
+        const OLD = MC.load('src/remote-fs.js', anchored(rfsSrc, LISTING_RE, () => readRel('scripts/fixtures/b3972-release-listing.txt').trimEnd(), 'the release listing (r11898)'), 'release-listing').RemoteFs;
+        const busy = [];
+        for (const [sname, argv] of BUSY) {
+          const d = freshDir('rfs9b'), home = path.join(d, 'home'), dir = path.join(home, 'dir'), bin = path.join(d, 'bin');
+          fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(bin);
+          HOSTILE.forEach((n, i) => fs.writeFileSync(path.join(dir, n), `content of ${i}\n`));
+          fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nfor a; do last=$a; done\ncd '${d}' && exec ${argv.join(' ')} -c "$last"\n`, { mode: 0o755 });
+          const env = { ...ENV, PATH: `${bin}:${ENV.PATH}`, HOME: home };
+          const hosts = { get: (id) => ({ id, name: 'm9', transport: 'ssh' }), sshArgs: () => ['m9'], sshEnv: () => env, dataPlaneOn: () => false };
+          const listed = async (RF) => { const r = new RF(hosts); r._win = async () => null; r._dev = async () => null; try { const items = (await r.list('h9', dir)).items; return HOSTILE.filter((n) => items.some((i) => i.name === n)).length; } catch (e) { return `threw: ${(e && e.message) || e}`; } };
+          busy.push({ shell: sname, tip: await listed(RemoteFs), old: await listed(OLD), marked: marked(d) || marked(home) || marked(dir) });
+        }
+        ok(busy.every((x) => x.tip === HOSTILE.length && x.old === 0 && !x.marked),
+          `the listing under ${busy.map((x) => x.shell).join(', ')} (busybox's OWN find and stat): the tip lists all ${HOSTILE.length} hostile names — RED (the release's lines, scripts/fixtures/b3972-release-listing.txt, in a copy): ${busy.map((x) => `${x.shell} ${x.old}`).join(', ')} of them listed`, JSON.stringify(busy));
+      }
+      // r11901 W1 (B-3972): the stat form asked ONCE a listing — a stand-in find without -printf (the loop's road) and a stand-in stat
+      // that counts its starts, answering the format-letter form (GNU's), the BSD form, or neither: a folder of N entries costs N starts
+      // and the probe (one start where the format-letter form answers, two where only the BSD one does or none does — and then none an
+      // entry); every name listed, the folder a folder, each size known where a form answered and NOT KNOWN (null) where none did.
+      // RED: the unit's first lines (each entry asking both forms, scripts/fixtures/b3972-listing-each-entry.txt) in a copy: 2N under BSD
+      const realStat = has('stat'), realFind = has('find');
+      if (!realStat || !realFind) notFormed('⑨ the stat form asked once a listing (r11901)', 'no stat or find on this machine');
+      else {
+        const EACH = MC.load('src/remote-fs.js', anchored(rfsSrc, LISTING_RE, () => readRel('scripts/fixtures/b3972-listing-each-entry.txt').trimEnd(), 'the listing each entry asking both forms (r11901)'), 'listing-each-entry').RemoteFs;
+        const STAT_OF = {
+          gnu: `case "$1" in -c) exec ${realStat} "$@";; *) exit 1;; esac`,
+          bsd: `case "$1" in -f) [ "$2" = '%HT|%z|%m' ] || exit 1; t=$(${realStat} -c %F -- "$3") || exit 1; case $t in directory) t=Directory;; 'symbolic link') t='Symbolic Link';; *) t='Regular File';; esac; printf '%s|%s|%s\\n' "$t" "$(${realStat} -c %s -- "$3")" "$(${realStat} -c %Y -- "$3")";; *) echo "stat: illegal option -- \${1#-}" >&2; exit 1;; esac`,
+          none: 'exit 1',
+        };
+        const N = HOSTILE.length + 1, once = [];
+        for (const [form, which, RF] of [['gnu', 'tip', RemoteFs], ['bsd', 'tip', RemoteFs], ['none', 'tip', RemoteFs], ['bsd', 'first', EACH]]) {
+          const d = freshDir('rfs9w'), home = path.join(d, 'home'), dir = path.join(home, 'dir'), bin = path.join(d, 'bin'), count = path.join(d, 'stat-starts');
+          fs.mkdirSync(path.join(dir, 'sub dir'), { recursive: true }); fs.mkdirSync(bin);
+          HOSTILE.forEach((n, i) => fs.writeFileSync(path.join(dir, n), `content of ${i}\n`));
+          fs.writeFileSync(path.join(bin, 'stat'), `#!/bin/sh\necho x >> '${count}'\n${STAT_OF[form]}\n`, { mode: 0o755 });
+          fs.writeFileSync(path.join(bin, 'find'), `#!/bin/sh\nfor a; do [ "$a" = -printf ] && exit 1; done\nexec ${realFind} "$@"\n`, { mode: 0o755 });
+          fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nfor a; do last=$a; done\ncd '${d}' && exec sh -c "$last"\n`, { mode: 0o755 });
+          const env = { ...ENV, PATH: `${bin}:${ENV.PATH}`, HOME: home };
+          const hosts = { get: (id) => ({ id, name: 'm9', transport: 'ssh' }), sshArgs: () => ['m9'], sshEnv: () => env, dataPlaneOn: () => false };
+          const r = new RF(hosts); r._win = async () => null; r._dev = async () => null;
+          let items = null, err = '';
+          try { items = (await r.list('h9', dir)).items; } catch (e) { err = String((e && e.message) || e).slice(0, 200); }
+          const starts = fs.existsSync(count) ? fs.readFileSync(count, 'utf8').split('\n').filter(Boolean).length : 0;
+          const named = items ? HOSTILE.filter((n) => items.some((i) => i.name === n)).length : 0;
+          const sub = items && items.find((i) => i.name === 'sub dir');
+          const sized = !!items && HOSTILE.every((n, i) => { const it = items.find((x) => x.name === n); return !!it && it.isDirectory === false && it.size === (form === 'none' ? null : `content of ${i}\n`.length); });
+          once.push({ form, which, starts, named, folder: !!sub && sub.isDirectory === true, sized, err });
+        }
+        const WANT = { gnu: N + 1, bsd: N + 2, none: 2 }, tipRows = once.filter((x) => x.which === 'tip'), first = once.find((x) => x.which === 'first');
+        ok(tipRows.every((x) => x.starts === WANT[x.form] && x.named === HOSTILE.length && x.folder && x.sized && !x.err) && !!first && first.starts === 2 * N,
+          `the listing's stat form asked ONCE a listing (r11901): a folder of ${N} entries (a stand-in find without -printf, a stand-in stat counting its starts) — ${tipRows.map((x) => `${x.form} form ${x.starts} starts`).join(', ')} (${N} an entry and the probe; none answering: the probe alone); every name listed, the folder a folder, each size known where a form answered, NOT KNOWN (null) where none did — RED (the unit's first lines, each entry asking both forms, in a copy): ${first ? first.starts : '?'} starts under the BSD form`, JSON.stringify(once));
+      }
     }
   }
 

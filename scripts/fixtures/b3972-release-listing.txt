@@ -1,0 +1,5 @@
+      + `find . -mindepth 1 -maxdepth 1 2>/dev/null | while IFS= read -r f; do `
+      + `st=$(stat -f '%HT|%z|%m' "$f" 2>/dev/null) || continue; `
+      + `ft=\${st%%|*}; rest=\${st#*|}; fs=\${rest%%|*}; fm=\${rest#*|}; `
+      + `case "$ft" in Directory) y=d;; Symbolic*) y=l;; *) y=f;; esac; `
+      + `[ -n "$fs" ] && printf '%s\\t%s\\t%s\\t%s\\n' "$y" "$fs" "$fm" "$(basename "$f")"; done; fi; } | LC_ALL=C sort`, [d]);

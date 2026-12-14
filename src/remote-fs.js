@@ -373,13 +373,20 @@ class RemoteFs {
     // find -printf is GNU-only — on a macOS/BSD ssh host it errored into
     // 2>/dev/null and every folder rendered EMPTY (audit 2.192.0). Probe once
     // per listing; BSD path maps stat -f %HT to the %y type char.
+    // r11898 / r11901 (B-3972): a find WITHOUT -printf (a BSD's, and busybox's OWN, which its sh and ash run before the PATH) — the listing
+    // asks ONCE, on the folder itself, which stat form answers (its answer's SHAPE read: a type, a number, a number): the form with the
+    // format letter FIRST (GNU, busybox), else the BSD form; then that form ALONE for each entry, each answer's shape still read — a folder
+    // of N entries costs N stat starts and the probe, as the release's one form did; where no form answers (or an entry's answer is not
+    // that shape) the entry is listed by name, its kind from the shell's own tests, its size not known («-», a null size) — never dropped
+    // (busybox's own stat -f is the FILE SYSTEM's status: the release listed nothing there)
     const cmd = RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${rel('d')}; cd "$d" 2>/dev/null && pwd && { if find . -maxdepth 0 -printf '' 2>/dev/null; then `
       + `find . -maxdepth 1 -mindepth 1 -printf '%y\\t%s\\t%T@\\t%f\\n' 2>/dev/null; else `
+      + `sf=; case $(stat -c '%F|%s|%Y' -- . 2>/dev/null) in *'|'[0-9]*'|'[0-9]*) sf=c;; *) case $(stat -f '%HT|%z|%m' . 2>/dev/null) in *'|'[0-9]*'|'[0-9]*) sf=f;; esac;; esac; `
       + `find . -mindepth 1 -maxdepth 1 2>/dev/null | while IFS= read -r f; do `
-      + `st=$(stat -f '%HT|%z|%m' "$f" 2>/dev/null) || continue; `
-      + `ft=\${st%%|*}; rest=\${st#*|}; fs=\${rest%%|*}; fm=\${rest#*|}; `
-      + `case "$ft" in Directory) y=d;; Symbolic*) y=l;; *) y=f;; esac; `
-      + `[ -n "$fs" ] && printf '%s\\t%s\\t%s\\t%s\\n' "$y" "$fs" "$fm" "$(basename "$f")"; done; fi; } | LC_ALL=C sort`, [d]);
+      + `case $sf in c) st=$(stat -c '%F|%s|%Y' -- "$f" 2>/dev/null);; f) st=$(stat -f '%HT|%z|%m' "$f" 2>/dev/null);; *) st=;; esac; `
+      + `case $st in *'|'[0-9]*'|'[0-9]*) ft=\${st%%|*}; rest=\${st#*|}; fs=\${rest%%|*}; fm=\${rest#*|}; case "$ft" in directory|Directory) y=d;; 'symbolic link'|Symbolic*) y=l;; *) y=f;; esac;; `
+      + `*) if [ -L "$f" ]; then y=l; elif [ -d "$f" ]; then y=d; else y=f; fi; fs=-; fm=0;; esac; `
+      + `printf '%s\\t%s\\t%s\\t%s\\n' "$y" "$fs" "$fm" "$(basename "$f")"; done; fi; } | LC_ALL=C sort`, [d]);
     const out = (await this._run(id, cmd)).toString();
     const lines = out.split('\n');
     const realPath = lines.shift() || d;
@@ -391,7 +398,7 @@ class RemoteFs {
       if (!name) continue;
       // 'd' dir, 'l' symlink (resolve below is skipped for speed — treat as file unless dir test)
       let isDirectory = type === 'd';
-      items.push({ name, isDirectory, isSymlink: type === 'l', size: parseInt(size) || 0, modified: (parseFloat(mtime) || 0) * 1000, created: 0 });
+      items.push({ name, isDirectory, isSymlink: type === 'l', size: /^\d+$/.test(size) ? parseInt(size, 10) : null, modified: (parseFloat(mtime) || 0) * 1000, created: 0 });   // r11898: a size neither stat form answered is NOT KNOWN (null), never a «0 B»
     }
     // resolve symlinked dirs in one extra call (only if any symlinks)
     const links = items.filter(i => i.isSymlink).map(i => i.name);

@@ -1,0 +1,7 @@
+      + `find . -mindepth 1 -maxdepth 1 2>/dev/null | while IFS= read -r f; do `
+      + `st=$(stat -c '%F|%s|%Y' -- "$f" 2>/dev/null); `
+      + `case $st in *'|'[0-9]*'|'[0-9]*) ft=\${st%%|*}; rest=\${st#*|}; fs=\${rest%%|*}; fm=\${rest#*|}; case "$ft" in directory) y=d;; 'symbolic link') y=l;; *) y=f;; esac;; `
+      + `*) st=$(stat -f '%HT|%z|%m' "$f" 2>/dev/null); `
+      + `case $st in *'|'[0-9]*'|'[0-9]*) ft=\${st%%|*}; rest=\${st#*|}; fs=\${rest%%|*}; fm=\${rest#*|}; case "$ft" in Directory) y=d;; Symbolic*) y=l;; *) y=f;; esac;; `
+      + `*) if [ -L "$f" ]; then y=l; elif [ -d "$f" ]; then y=d; else y=f; fi; fs=-; fm=0;; esac;; esac; `
+      + `printf '%s\\t%s\\t%s\\t%s\\n' "$y" "$fs" "$fm" "$(basename "$f")"; done; fi; } | LC_ALL=C sort`, [d]);

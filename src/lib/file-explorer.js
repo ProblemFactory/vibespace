@@ -1106,7 +1106,7 @@ class FileExplorer {
           const nameEl = document.createElement('span'); nameEl.className = 'file-name'; nameEl.textContent = item.name;
           row.appendChild(nameEl);
         } else if (col.key === 'size') {
-          const sizeEl = document.createElement('span'); sizeEl.className = 'file-meta file-size'; sizeEl.textContent = item.isDirectory ? '' : formatSize(item.size);
+          const sizeEl = document.createElement('span'); sizeEl.className = 'file-meta file-size'; sizeEl.textContent = item.isDirectory || item.size == null ? '' : formatSize(item.size);   // B-3972 r11898: a size another machine could not read is not shown as «0 B»
           row.appendChild(sizeEl);
         } else if (col.key === 'modified') {
           const modEl = document.createElement('span'); modEl.className = 'file-meta file-modified';
