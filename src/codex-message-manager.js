@@ -15,6 +15,7 @@ const { unknownFields: shapeUnknownFields, unknownFieldsSample } = require('./re
 const { peerOriginOf, noteFieldDrift } = require('./message-manager'); // peerOriginOf = peerDisplayName's name + the PATH (S3 verify F3); noteFieldDrift = THE drift ledger (lane record-oracle-2-1-296)
 // web-search cards: the ONE results renderer + the twin-dedup key (PURE, shared with the client's title chip)
 const { renderSearchOutput, searchActionKey, NO_SEARCH_DETAILS } = require('./search-card');
+const { markRefusal, refusalBy } = require('./model-refusal.js'); // B-e243: the vendor refused the conversation's model — the card's mark
 const { MessageWindow } = require('./message-window.js'); // the ordered card list + its window arithmetic (dc-twins M10)
 const { agentName, collabSummaryText } = require('./collab-row');
 const { rewoundByTurns, applyRewound, rewoundOp } = require('./rewind-ops.js');
@@ -457,8 +458,9 @@ class CodexMessageManager extends MessageWindow {
   // re-points the default in-stream (a mid-life thread/fork). It is a default,
   // not a lock — see _adoptThreadId for the precedence and the two real-data
   // refutations behind it.
-  constructor(sessionId, { threadId } = {}) {
+  constructor(sessionId, { threadId, refusalOf } = {}) {
     super(sessionId);
+    this._refusalOf = typeof refusalOf === 'function' ? refusalOf : null; // B-e243: its descriptor's reader, handed in (src/normalizers.js)
     this.harnessLabel = 'Codex'; // B-f1a2: no record table — its records are counted by its own breadcrumbs (codex-unknown-record:…, harness-shape-drift)
     this.userMessageIds = new Map();
     // THE INPUT QUEUE (session state, never a transcript message): the wrapper
@@ -2237,6 +2239,9 @@ class CodexMessageManager extends MessageWindow {
           status: 'error',
           content: [{ type: 'system_info', text: event.error ? `Error: ${event.error}` : 'Error' }],
         });
+        // B-e243 (lane lg-providers, 主开发 r12733): the vendor REFUSED this conversation's model (its measured codes, a remote compact's
+        // failure too) — the message marked for its card; its words stay its content (under «Details»); nothing is started
+        markRefusal(msg, refusalBy(this._refusalOf, event));
         if (emit) this._emit({ op: 'create', message: msg });
       } else if (type === 'turn_aborted') {
         const msg = this._create({

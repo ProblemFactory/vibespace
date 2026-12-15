@@ -1593,6 +1593,9 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // B-02a3: the wrapper's word on a group hand-over's frame — the only frame written with no message id, so its record names none
           if (msg.type === 'input_handover' && Array.isArray(msg.msg_ids) && !msg.msg_ids.length && typeof msg.state === 'string' && session._groupHandover && typeof session._groupHandover.said === 'function') { try { session._groupHandover.said(msg.state); } catch { } }
           if (msg.type === 'result') { try { require('../model-ask.js').noteRefusal(session, msg, { readSessionMeta, writeSessionMeta }); } catch { } }   // the API's 404 naming the ask: the pressing page says it once (round 15: it writes nothing a person set)
+          // B-e243 (lane lg-providers, 主开发 r12733): the vendor REFUSED this conversation's model — said ONCE in the journal by its code and the
+          // machine's id, never the vendor's words (the conversation's card says it to the person)
+          if (msg.type === 'result') { try { const MR = require('../../model-refusal.js'), r = MR.refusalBy(require('../../harnesses/model-refusals.js').claudeRefusalOf, msg); if (r) console.warn(MR.refusalLine({ sessionId: id, hostId: session.host || null, codes: r.codes })); } catch { } }
           if (msg.type === 'result') { try { noteTurnEnd?.(session, msg); } catch { } }
           // THE LIVE LOGIN WALL (lane signin-card-real-screen, real 2.1.308): the CLI no longer DIES not-logged-in —
           // it answers each turn with a synthetic «Not logged in · Please run /login» record and waits, so the death

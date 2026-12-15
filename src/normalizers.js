@@ -26,9 +26,17 @@ const NORMALIZERS = Object.fromEntries(Object.values(HARNESSES).map((h) => [h.id
 // have no use for it ignore the extra argument.
 // a register()ed chat harness brings its own Normalizer on the descriptor (lane dc-ws-create)
 const registeredNormalizer = (backend) => (harnessReg.has(backend) ? harnessReg.get(backend).Normalizer : null);
+// B-e243 (lane lg-providers, 主开发 r12743 (p2)): THE DESCRIPTOR HANDS ITS READER IN — `refusalOf`, its measured reader of «the vendor
+// refused this conversation's model» (src/harnesses/model-refusals.js); the normalizer marks its failed turn's message by it
+// (src/model-refusal.js), and no core file asks the registry. A harness that declares none hands none (NOT MEASURED)
+const handReader = (backend, opts) => {
+  const h = HARNESSES[backend || 'claude'] || (harnessReg.has(backend) ? harnessReg.get(backend) : null);
+  return h && typeof h.refusalOf === 'function' ? { ...(opts || {}), refusalOf: h.refusalOf } : opts;
+};
 function createMessageManager(backend, sessionId, opts) {
   const Ctor = NORMALIZERS[backend || 'claude'] || registeredNormalizer(backend);
   if (!Ctor) throw new Error(`no message normalizer registered for backend "${backend}" — add it to src/normalizers.js NORMALIZERS`);
+  opts = handReader(backend, opts);
   return new Ctor(sessionId, opts);
 }
 

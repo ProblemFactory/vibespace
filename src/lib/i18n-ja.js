@@ -4163,6 +4163,14 @@ export default {
   'Stopping…': '停止中…',
   'Stopping the current turn…': '現在のターンを停止しています…',
   'Compact now': '今すぐ圧縮',
+  "On {machine}, the vendor answered that the model {model} is not available to this sign-in with this CLI.": "{machine} で、ベンダーはモデル {model} がこのサインインとこの CLI では利用できないと回答しました。",   // B-e243 (lane lg-providers): the refused model's card
+  "On {machine}, the vendor answered that this conversation’s model is not available to this sign-in with this CLI.": "{machine} で、ベンダーはこの会話のモデルがこのサインインとこの CLI では利用できないと回答しました。",   // B-e243 (lane lg-providers): the refused model's card
+  "Update the CLI on that machine, or choose a model this sign-in lists.": "そのマシンで CLI を更新するか、このサインインが一覧に示すモデルを選んでください。",   // B-e243 (lane lg-providers): the refused model's card
+  "Update the CLI": "CLI を更新",   // B-e243 (lane lg-providers): the refused model's card
+  "There is no model picker in this window — nothing opened.": "このウィンドウにはモデルの選択がありません — 何も開いていません。",   // B-e243 (lane lg-providers, r12743): a press that opened nothing says so
+  "Choose a model": "モデルを選択",   // B-e243 (lane lg-providers): the refused model's card
+  "Opens {machine} in Manage agents › Machines — its CLI’s Update door is on its card": "「エージェント管理」› マシン で {machine} を開きます — その CLI の「更新」ボタンはカードにあります",   // B-e243 (lane lg-providers): the refused model's card
+  "Opens Manage agents — this machine’s CLI and its Update door are there": "「エージェント管理」を開きます — このマシンの CLI と「更新」ボタンはそこにあります",   // B-e243 (lane lg-providers): the refused model's card
   'Compacted — the conversation fits the context window again.': '圧縮済み — 会話は再びコンテキストウィンドウに収まります。',
   'The conversation no longer fits the model’s context window — every new message will fail the same way until it is compacted.': '会話がモデルのコンテキストウィンドウに収まらなくなりました。圧縮するまで新しいメッセージはすべて同じように失敗します。',
   'Compacting a large conversation takes 1–2 minutes — do not press Stop. If it answers “Conversation too long”, rewind a few messages in terminal mode (Esc Esc) and compact again.': '大きな会話の圧縮には 1〜2 分かかります。Stop を押さないでください。「Conversation too long」と返された場合は、ターミナルモード（Esc Esc）で数件巻き戻してから再度圧縮してください。',

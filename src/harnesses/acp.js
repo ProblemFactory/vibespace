@@ -87,6 +87,7 @@ function acpHarness({ ui, id, label, command, args = ['acp'], env = {}, store = 
     settings: HARNESS_SETTINGS[id] || null,
     configFiles: {},              // no CLI config file VibeSpace writes for an ACP agent (v1)
     artifactTools: require('./artifacts-of.js').ARTIFACT_TOOLS.acp, // lane artifacts-prompt-hint: unnamed — the intro says "your file tools"
+    refusalOf: null,   // B-e243: an ACP agent's (OpenCode's) refusal of a model is NOT MEASURED — no card, its words as today
     artifactsOf: require('./artifacts-of.js').acp, // lane artifacts-model: a tool call's diff / fs write_text_file → the deliverable rows
     // CONTEXT INJECTION (S6 kind 'acp'): the wrapper prefixes each prompt with
     // the /api/agent/prompt-context text (no hooks exist in a generic agent;

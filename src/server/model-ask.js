@@ -18,6 +18,7 @@
 const { ownModelOf } = require('./stream-wall.js');
 const { capsOf } = require('../backend-caps.js');
 const { namedModel } = require('../model-providers.js');
+const { selectedModelRefused } = require('../harnesses/model-refusals.js');   // B-e243: THE one copy of the 404's recogniser (Claude's refusalOf asks it too)
 /** MASTER's rule for «the same model» (src/server/usage-pool-engine.js modelsMatch, its text: the claude- prefix, a [1m] mark, case,
  *  a prefix of the other) — nothing on either side is no match here. */
 function sameModel(a, b) {
@@ -161,11 +162,11 @@ function noteEcho(session, echo, io = {}, { late = false } = {}) {
  *  → true when told. */
 const bare = (m) => String(m || '').toLowerCase().replace(/\s*\[1m\]$/, '').trim();
 function noteRefusal(session, rec, io = {}) {
-  if (!session || !rec || rec.is_error !== true || Number(rec.api_error_status) !== 404 || !(Number(rec.num_turns) >= 1)) return false;
+  const named = selectedModelRefused(rec);   // the result an error, the API's 404, a turn, its words naming the model — or null
+  if (!session || !named) return false;
   const ask = ownModelOf(session);
-  const named = /issue with the selected model \(([^()\s]+)\)/.exec(String(rec.result || ''));
-  const runs = session._askReport ? bare(session._askReport) === bare(named && named[1]) : !!named && (named[1] === ask || sameModel(ask, named[1]));
-  if (!ask || !named || !runs || session._askRefused === ask) return false;
+  const runs = session._askReport ? bare(session._askReport) === bare(named) : (named === ask || sameModel(ask, named));
+  if (!ask || !runs || session._askRefused === ask) return false;
   session._askRefused = ask; persist(session, { askRefused: ask }, io); told(session);
   return true;
 }

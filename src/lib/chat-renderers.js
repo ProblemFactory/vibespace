@@ -24,6 +24,7 @@ import { isAgentMemoryPath, backendFeatureCaps, initHealthIssues, initHealthLabe
 import { subagentCardHtml, isSubagentToolRow, markConversationLinks, conversationLinksHtml, fmtElapsed } from './subagent-card.js'; // lane agy-subagent-cards: the card an Antigravity subagent shows + conversation:// links (PURE)
 import { createBackendIconHtml, getBackendMeta } from './agent-meta.js';
 import { t, tc } from './i18n.js';
+import { techFoldHtml } from './plain-words.js'; // B-e243: the vendor's words under «Details» — the tree's one fold
 import { fsErrorText, ATTENDED_HEADERS } from './file-explorer-ops.js'; // lane file-preview-mount: a refusal the hub sent as a CODE (storage_sync_refused …) in the reader's words
 import { num, stampAt, durationMark } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { stripSetModelBackticks } from '../model-echo.js'; // the ONE /model echo spelling (PURE, shared with chat-view + the server)
@@ -837,7 +838,7 @@ class ChatRenderers {
    * @param {HTMLElement} opts.messageList - Message list DOM element
    * @param {Function} [opts.onPermissionResolve] - Called when a permission is resolved (allow/deny)
    */
-  constructor({ ws, sessionId, app, backend = 'claude', compact, messageList, onPermissionResolve, onFork, onRewind, canRewind, onMsgMenu, getSessionCtx, onSendText, onQueueChipClick, getQueueCaps, isCollabLive, getPublishedFiles, onOpenArtifact = null, getWorkflowVerdict, getSourceWinId, peerFold, subagentKnown = null, getPermissionPromptCount = null, undeliveredActsOf = null, resumeCancelWords = null }) {
+  constructor({ ws, sessionId, app, backend = 'claude', compact, messageList, onPermissionResolve, onFork, onRewind, canRewind, onMsgMenu, getSessionCtx, onSendText, onOpenModelPicker, onQueueChipClick, getQueueCaps, isCollabLive, getPublishedFiles, onOpenArtifact = null, getWorkflowVerdict, getSourceWinId, peerFold, subagentKnown = null, getPermissionPromptCount = null, undeliveredActsOf = null, resumeCancelWords = null }) {
     // Is THIS collab card the one the next row would coalesce into, on a turn
     // that is still streaming? Only the VIEW knows (it owns the streaming flag
     // and the message list), and the answer decides live age vs frozen span.
@@ -848,6 +849,7 @@ class ChatRenderers {
     // live patch, a fold pass, a reconnect rebuild and a trim re-render the card from it, never from the element
     this._peerFold = peerFold || null;
     this._onSendText = onSendText || null; // in-chat action buttons send through the live input (null = view-only)
+    this._onOpenModelPicker = onOpenModelPicker || null; // B-e243: the conversation's OWN model picker opened as the status bar's click does (null = no picker here)
     this._onQueueChipClick = onQueueChipClick || null; // clicking a 'queued' chip steers that message (live windows only)
     this._getQueueCaps = getQueueCaps || null; // the VIEW's queue capability (harness row ∧ running wrapper); absent = view-only ⇒ inert chip
     this._undeliveredActsOf = undeliveredActsOf || null; // B-5a4d root unit 3 (r4682 M2): the VIEW's answer — what a «not delivered» chip offers (src/lib/undelivered-acts.js)
@@ -2390,6 +2392,7 @@ class ChatRenderers {
     // Error / interrupted
     if (msg.status === 'error' || msg.status === 'interrupted') {
       if (msg.errorKind === 'prompt-too-long') return { el: this.appendContextFullCard(text), sideEffect: null };
+      if (msg.errorKind === 'model-refused') return { el: this.appendModelRefusedCard(text, msg.refusal || null), sideEffect: null };   // B-e243
       const late = msg.content?.[0]?.stopLate;
       const held = msg.content?.[0]?.stopHeld;   // B-fcd6 (r5807): the hold's word — what woke the turn the CLI began by itself
       if (held && held.own) { const [first, ...more] = heldLines(held); const hel = this.appendSystem(first); hel.classList.add('chat-stop-held'); for (const l of more) addLine(hel, l, 'chat-stop-held'); return { el: hel, sideEffect: null }; }
@@ -3135,6 +3138,59 @@ class ChatRenderers {
     // quietly disappearing after its own toast said to try again.
     if (this._onSendText) btn.onclick = () => { btn.disabled = true; if (this._onSendText('/compact') === false) btn.disabled = false; };
     else btn.remove();
+    this._messageList.appendChild(el);
+    return el;
+  }
+
+  /** B-e243 piece one (lane lg-providers, 主开发 r12727 / r12733): THE VENDOR REFUSED THIS CONVERSATION's MODEL for this sign-in with
+   *  this CLI (the message marked by src/model-refusal.js from its harness's measured reader) — ONE plain sentence and the two ways out,
+   *  each a door the page already draws: «Update the CLI» opens Manage agents at that machine (a paired machine's card on Machines;
+   *  this machine's on Accounts — where the CLI's own Update door is; nothing brings that row into view, and the words promise no more)
+   *  and «Choose a model» opens the conversation's own model picker. The raw words sit under «Details», never alone. Nothing is
+   *  started from here: no retry, no model chosen for the person. The sentence says what the vendor answered — never that it gates a
+   *  model by the CLI's version. */
+  appendModelRefusedCard(text, refusal = null) {
+    const el = document.createElement('div');
+    el.className = 'chat-msg chat-msg-system';
+    let hostId = null;
+    try { const c = this._getSessionCtx ? this._getSessionCtx() : null; hostId = c && c.host ? String(c.host) : null; } catch { hostId = null; }
+    const app = this.app;
+    // the machine by the name the page shows — App's own accessor (r12743: the page's classes talk through App), its names loaded below
+    const machineOf = () => { if (!hostId) return t('this machine'); try { return app && typeof app.hostName === 'function' ? String(app.hostName(hostId) || hostId) : hostId; } catch { return hostId; } };
+    const model = refusal && typeof refusal.model === 'string' && refusal.model ? refusal.model : null;
+    const sayFor = (machine) => (model
+      ? t('On {machine}, the vendor answered that the model {model} is not available to this sign-in with this CLI.', { machine, model })
+      : t('On {machine}, the vendor answered that this conversation’s model is not available to this sign-in with this CLI.', { machine }));
+    const updTitleFor = (machine) => (hostId ? t('Opens {machine} in Manage agents › Machines — its CLI’s Update door is on its card', { machine }) : t('Opens Manage agents — this machine’s CLI and its Update door are there'));
+    const said = sayFor(machineOf());
+    el.innerHTML = `<div class="chat-system chat-ctx-full chat-model-refused">`
+      + `<div class="chat-ctx-full-title">${escHtml(said)}</div>`
+      + `<div class="chat-ctx-full-help">${escHtml(t('Update the CLI on that machine, or choose a model this sign-in lists.'))}</div>`
+      + `<div class="chat-ctx-full-actions"><button class="chat-refused-btn chat-refused-update">${escHtml(t('Update the CLI'))}</button>`
+      + `<button class="chat-refused-btn chat-refused-model">${escHtml(t('Choose a model'))}</button></div>`
+      + techFoldHtml([String(text || '')], { summary: 'details', mono: true, className: 'chat-refused-raw' })   // the vendor's words as they came, escaped — never alone
+      + `</div>`;
+    const upd = el.querySelector('.chat-refused-update');
+    upd.title = updTitleFor(machineOf());
+    if (hostId && app && typeof app._ensureHostNames === 'function') {   // App's names may not be loaded yet: said again once they are
+      Promise.resolve(app._ensureHostNames()).then(() => { const m = machineOf(); el.querySelector('.chat-ctx-full-title').textContent = sayFor(m); upd.title = updTitleFor(m); }).catch(() => { /* the id stays: true, if plain */ });
+    }
+    if (app && (typeof app._showAgentsFor === 'function' || typeof app._showAgentsDialog === 'function')) {
+      upd.onclick = () => { try { if (typeof app._showAgentsFor === 'function') app._showAgentsFor(hostId); else app._showAgentsDialog(); } catch { /* the dialog says its own failure */ } };
+    } else upd.remove();
+    const pick = el.querySelector('.chat-refused-model');
+    // r12743 (NO SILENT PRESS): the opener answers false where no model chip stands (a stopped conversation's history, a view with no
+    // bar) — the press that opened nothing says so, in one plain line, once
+    if (this._onOpenModelPicker) {
+      pick.onclick = () => {
+        let opened = false;
+        try { opened = this._onOpenModelPicker() === true; } catch { opened = false; }
+        if (opened || el.querySelector('.chat-refused-nopicker')) return;
+        const line = document.createElement('div'); line.className = 'chat-ctx-full-help chat-refused-nopicker';
+        line.textContent = t('There is no model picker in this window — nothing opened.');
+        pick.parentElement.after(line);
+      };
+    } else pick.remove();
     this._messageList.appendChild(el);
     return el;
   }

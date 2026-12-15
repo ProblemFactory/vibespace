@@ -27,6 +27,7 @@ module.exports = {
   settingsPrefix: null,
   settings: null,               // no instance settings (a plain shell has no model, no CLI config)
   configFiles: {},
+  refusalOf: null,   // B-e243: a plain shell has no model a vendor could refuse
   artifactsOf: null, // lane artifacts-model: a plain shell never produces a deliverable row (no write record to witness)
   inject: null,
 };

@@ -323,6 +323,9 @@ module.exports = {
   // row). Both objects are shared with `inject`/`creds` by identity.
   configFiles: { hooks: HOOKS_FILE, config: CONFIG_TOML },
   artifactTools: require('./artifacts-of.js').ARTIFACT_TOOLS.codex, // lane artifacts-prompt-hint: the tools the intro names (artifactsIntroLine)
+  // B-e243 (lane lg-providers, 主开发 r12727 / r12733): the vendor refused the conversation's model — the two codes the incident's 400
+  // carried (model_not_found, model_not_in_accessible_catalog), read in the failed task's words: src/harnesses/model-refusals.js
+  refusalOf: require('./model-refusals.js').codexRefusalOf,
   artifactsOf: require('./artifacts-of.js').codex, // lane artifacts-model: apply_patch (envelope or JSON changes) → the deliverable rows
   // CONTEXT INJECTION strategy (S6): hooks are registered (the app-server
   // RUNS them) but their SessionStart output is IGNORED, so the WRAPPER

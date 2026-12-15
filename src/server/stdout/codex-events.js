@@ -10,6 +10,8 @@
 // exactly as the inline branch kept it; every other field is on the session
 // object (src/session-schema.js rows, owner 'stdout').
 const { normalizeCodexSource } = require('../../adapters/codex');
+const { refusalBy, refusalLine } = require('../../model-refusal.js'); // B-e243: the vendor refused the conversation's model — its journal line
+const { codexRefusalOf } = require('../../harnesses/model-refusals.js'); // B-e243: Codex's OWN measured reader (the one its descriptor declares)
 const { codexErrorEnum } = require('../../harnesses/codex-quota.js'); // lane auto-resume-bulk: THE reader of codexErrorInfo's two shapes (never a second one)
 
 const protocol = 'codex-events';
@@ -249,6 +251,11 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           // instant is the record's own)
           if (msg.type === 'event_msg' && msg.payload?.type === 'task_failed' && !recordIsLate?.(session, msg) && msg.payload.willRetry !== true && msg.payload.will_retry !== true) {
             try { const p = msg.payload; const said = typeof p.error === 'string' ? p.error : (p.error && typeof p.error.message === 'string' ? p.error.message : null); noteTurnError?.(session, codexErrorEnum(p.codexErrorInfo ?? p.codex_error_info).name || null, said, { final: true, at: Date.parse(msg.timestamp) || null }); } catch { }
+          }
+          // B-e243 (lane lg-providers, 主开发 r12733): the vendor REFUSED this conversation's model — said ONCE in the journal by its codes and
+          // the machine's id, never the vendor's words (the conversation's card says it to the person); a backlog's record is not said
+          if (msg.type === 'event_msg' && msg.payload?.type === 'task_failed' && !recordIsLate?.(session, msg)) {
+            try { const r = refusalBy(codexRefusalOf, msg.payload); if (r) console.warn(refusalLine({ sessionId: id, hostId: session.host || null, codes: r.codes })); } catch { }
           }
           // codex turn boundary (task_complete; task_failed classifies
           // inside recordCodexQuotaSignal) — same wall machine as claude

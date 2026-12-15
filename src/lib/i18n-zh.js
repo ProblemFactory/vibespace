@@ -4163,6 +4163,14 @@ export default {
   'Stopping…': '正在停止…',
   'Stopping the current turn…': '正在停止当前回合…',
   'Compact now': '立即压缩',
+  "On {machine}, the vendor answered that the model {model} is not available to this sign-in with this CLI.": "在 {machine} 上，供应商答复：模型 {model} 对这个登录、这个 CLI 不可用。",   // B-e243 (lane lg-providers): the refused model's card
+  "On {machine}, the vendor answered that this conversation’s model is not available to this sign-in with this CLI.": "在 {machine} 上，供应商答复：此对话的模型对这个登录、这个 CLI 不可用。",   // B-e243 (lane lg-providers): the refused model's card
+  "Update the CLI on that machine, or choose a model this sign-in lists.": "请在那台机器上更新 CLI，或选择这个登录列出的模型。",   // B-e243 (lane lg-providers): the refused model's card
+  "Update the CLI": "更新 CLI",   // B-e243 (lane lg-providers): the refused model's card
+  "There is no model picker in this window — nothing opened.": "此窗口中没有模型选择器——什么都没有打开。",   // B-e243 (lane lg-providers, r12743): a press that opened nothing says so
+  "Choose a model": "选择模型",   // B-e243 (lane lg-providers): the refused model's card
+  "Opens {machine} in Manage agents › Machines — its CLI’s Update door is on its card": "在「管理 agent」› 机器 中打开 {machine}——它的 CLI 的「更新」按钮在它的卡片上",   // B-e243 (lane lg-providers): the refused model's card
+  "Opens Manage agents — this machine’s CLI and its Update door are there": "打开「管理 agent」——本机的 CLI 和它的「更新」按钮在那里",   // B-e243 (lane lg-providers): the refused model's card
   'Compacted — the conversation fits the context window again.': '已压缩——对话重新放得进上下文窗口了。',
   'The conversation no longer fits the model’s context window — every new message will fail the same way until it is compacted.': '对话已超出模型上下文窗口——在压缩之前，每条新消息都会同样失败。',
   'Compacting a large conversation takes 1–2 minutes — do not press Stop. If it answers “Conversation too long”, rewind a few messages in terminal mode (Esc Esc) and compact again.': '压缩大对话需要 1–2 分钟——不要按 Stop。如果它回答“Conversation too long”，请在 terminal 模式下（Esc Esc）回退几条消息再压缩。',

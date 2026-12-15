@@ -16,6 +16,7 @@
 const { rewoundByRecord, applyRewound, rewoundOp } = require('./rewind-ops.js');
 const { cutOf, isPersonPrompt, REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX } = require('./rewind-cut.js'); // B-437e: the person's rewind, in record order (the cut only — the device bundles this file)
 const { workflowNameFromAck, shortWorkflowName } = require('./workflow-name.js');
+const { markRefusal, refusalBy } = require('./model-refusal.js'); // B-e243: the vendor refused the conversation's model — the card's mark
 const { VIBESPACE_NOTICE_HEAD } = require('./notification-senders.js'); // PURE: the head our notifications open with (S3 verify F3: a peer record's PATH, peerOriginOf)
 const { offerOf, offerResolution } = require('./reset-credit.js'); // PURE: the reset-credit offer a peer card may carry (design-reset-credits §5) + its resolution (lane reset-path R3)
 const { refOf: channelRefOf } = require('./channel-ref.js'); // PURE (B-c127): a channel notice's conversation — `peerChannel`
@@ -486,6 +487,7 @@ class MessageManager extends MessageWindow {
     // lane chat-attachments-persist: the transcript this reader renders (createMessageManager's opts.threadId — a view, the
     // transcript API, a gap slab): a picture's place when its record names none
     this._placeTx = opts && typeof opts.threadId === 'string' && opts.threadId ? opts.threadId : null;
+    this._refusalOf = opts && typeof opts.refusalOf === 'function' ? opts.refusalOf : null; // B-e243: its descriptor's reader, handed in (src/normalizers.js)
     this.pendingToolCalls = new Map();   // toolUseId → { msgId, block }
     // Task lifecycle needs its OWN index (2.368.15, owner: "基本每个对话都有
     // 已结束的后台任务显示为正在进行"): pendingToolCalls is the permission/
@@ -2737,6 +2739,7 @@ class MessageManager extends MessageWindow {
       });
       const errorKind = classifyResultError(raw.result);
       if (errorKind) msg.errorKind = errorKind;
+      else markRefusal(msg, refusalBy(this._refusalOf, raw));   // B-e243 (lane lg-providers, 主开发 r12733): the API's 404 naming the model — its card
       if (emit) this._emit({ op: 'create', message: msg });
     }
 

@@ -64,6 +64,13 @@ for (const id of harnessIds()) {
     ok('artifactsOf' in h && (of === null || (typeof of === 'function' && verdictOf(FOREIGN.every((r) => { try { const o = of(r); return Array.isArray(o) && o.length === 0; } catch { return false; } })))), `${id}: declares artifactsOf (${of === null ? 'null — never produces' : 'a reader: [] on a foreign record, never a throw'})`);
     if (of === null) { const reg = require(path.join(REPO, "src/server/artifact-registry.js")); const N2 = require(path.join(REPO, "src/normalizers.js")); const s = { backend: id, _historyLoaded: true }; ok(reg.observe(s, { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't', name: 'Write', input: { file_path: '/x.md' } }] } }) === 0 && !s._artifacts && N2.artifactDeriveOpts({ backend: id }) === null, `${id}: a null hook is PROVEN never to produce (the live consumer and the rebuild both skip it)`); }
   }
+  // B-e243 (lane lg-providers, 主开发 r12733): THE VENDOR's REFUSAL OF A MODEL — each built-in DECLARES its measured reader or null (NOT
+  // MEASURED); a reader answers every foreign record with none, never a throw (src/harnesses/model-refusals.js; the core src/model-refusal.js)
+  {
+    const rf = h.refusalOf;
+    const FOREIGN = [null, {}, { type: 'result', is_error: true, result: 'API Error: 500' }, { error: 'unexpected status 500' }, 'model_not_found'];
+    ok('refusalOf' in h && (rf === null || (typeof rf === 'function' && verdictOf(FOREIGN.every((r) => { try { return rf(r) === null; } catch { return false; } })))), `${id}: declares refusalOf (${rf === null ? 'null — NOT MEASURED' : 'a reader: none on a foreign record'})`);
+  }
   const ad = registry.get(id);
   ok(ad instanceof BackendAdapter && ad instanceof h.Adapter, `${id}: adapter registry instantiates the descriptor's Adapter`);
   if (h.kind === 'chat') {

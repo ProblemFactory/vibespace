@@ -1061,5 +1061,50 @@ if (!opened?.ok) { console.error(pageErrors.join('\n')); done(); }
     m?.dead?.ended === true && m?.dead?.readOnly === true, JSON.stringify(m?.dead));
 }
 
+// ── B-e243 piece one (lane lg-providers, 主开发 r12727 / r12733): THE VENDOR REFUSED THIS CONVERSATION's MODEL — the card a marked failed
+// turn draws (the measured case: a remote COMPACT task's failure words carrying the codes): ONE sentence naming the machine by the name
+// the page shows, the two doors (Manage agents at that machine; the conversation's own model picker), the raw words under «Details» as
+// TEXT — and nothing pressed by itself. Checked by its structure and names, in whatever language the page speaks.
+{
+  const m = await evaljs(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const v = window.__v, R = v._renderers;
+    const wasApp = R.app, app = R.app || (R.app = {});
+    const agents = [], picks = [];
+    const wasAgents = app._showAgentsFor, wasPick = R._onOpenModelPicker, wasCtx = R._getSessionCtx, wasName = app.hostName, wasEnsure = app._ensureHostNames;
+    app._showAgentsFor = (h) => { agents.push(h); };
+    R._onOpenModelPicker = () => { picks.push(1); return true; };
+    R._getSessionCtx = () => ({ host: 'h-dev7' });
+    let named = false;   // App's names arrive after the card is drawn: the sentence is said again with the machine's name
+    app.hostName = (id) => (named && id === 'h-dev7' ? 'build box' : id);
+    app._ensureHostNames = async () => { named = true; };
+    const words = '/compact failed: unexpected status 400 Bad Request: {"error":{"code":"model_not_found"}} <b>x</b>';
+    const card = R.appendModelRefusedCard('Error: ' + words, { codes: ['model_not_found'] });
+    await sleep(40);
+    const title = card.querySelector('.chat-ctx-full-title')?.textContent || '';
+    const raw = card.querySelector('.chat-refused-raw .tech-fold-body');
+    const btns = [...card.querySelectorAll('.chat-refused-btn')].map((b) => b.className);
+    const pressedBefore = agents.length + picks.length;
+    card.querySelector('.chat-refused-update')?.click(); card.querySelector('.chat-refused-model')?.click();
+    const out = { title, rawText: raw ? raw.textContent : null, rawHasMarkup: !!(raw && raw.querySelector('b')), inDetails: !!(raw && raw.closest('details')), btns, pressedBefore, agents: agents.slice(), picks: picks.length };
+    R._onOpenModelPicker = null;   // a window with no picker drawn: its door is absent, never a dead button
+    const card2 = R.appendModelRefusedCard('Error: x', { codes: ['model_not_found'], model: 'gpt-x' });
+    out.noPicker = !card2.querySelector('.chat-refused-model'); out.title2 = card2.querySelector('.chat-ctx-full-title')?.textContent || '';
+    R._onOpenModelPicker = () => false;   // r12743 THE FALSE ROAD: the bar holds no model chip — a press that opens nothing says so, once
+    const card3 = R.appendModelRefusedCard('Error: y', { codes: ['model_not_found'] });
+    card3.querySelector('.chat-refused-model')?.click(); card3.querySelector('.chat-refused-model')?.click();
+    const nop = [...card3.querySelectorAll('.chat-refused-nopicker')];
+    out.falseRoad = { lines: nop.length, text: nop[0] ? nop[0].textContent : '' };
+    for (const el of [card, card2, card3]) el.remove();
+    app._showAgentsFor = wasAgents; app.hostName = wasName; app._ensureHostNames = wasEnsure; R.app = wasApp; R._onOpenModelPicker = wasPick; R._getSessionCtx = wasCtx;
+    return out;
+  })()`);
+  check('B-e243: the refused model\'s card says ONE sentence naming the machine by the page\'s name, never the vendor\'s words in it', verdictOf(/build box/.test(m?.title || '')) && !/model_not_found|400/.test(m?.title || ''), m?.title);
+  check('…the raw words sit under «Details», as TEXT (a tag in them is no markup)', m?.inDetails === true && m?.rawHasMarkup === false && verdictOf(/model_not_found/.test(m?.rawText || '')) && verdictOf(/<b>x<\/b>/.test(m?.rawText || '')), JSON.stringify(m));
+  check('…its two doors, nothing pressed by itself: «Update the CLI» opens Manage agents AT THAT MACHINE, «Choose a model» the conversation\'s own picker', m?.btns?.length === 2 && m?.pressedBefore === 0 && JSON.stringify(m?.agents) === '["h-dev7"]' && m?.picks === 1, JSON.stringify(m));
+  check('…a model its words name is said; where no picker is drawn that door is absent (never a dead button)', m?.noPicker === true && verdictOf(/gpt-x/.test(m?.title2 || '')), JSON.stringify({ noPicker: m?.noPicker, title2: m?.title2 }));
+  check('…r12743 NO SILENT PRESS: where the bar holds no model chip, «Choose a model» says in ONE plain line that nothing opened (twice pressed, said once)', m?.falseRoad?.lines === 1 && (m?.falseRoad?.text || '').length > 0, JSON.stringify(m?.falseRoad));
+}
+
 check('no uncaught page exceptions during the measurement', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
 done();

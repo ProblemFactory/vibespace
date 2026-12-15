@@ -631,6 +631,8 @@ class ChatView {
       // stays false EXPLICITLY (round-8: the flag is the difference between
       // this caller and the design request below). Null-safe for view-only.
       onSendText: (txt) => this._chatInput?.sendText(txt, { carriesUserText: false }),
+      // B-e243: a card's «Choose a model» opens the conversation's OWN model picker, as the status bar's click does (false: none drawn here)
+      onOpenModelPicker: () => { const m = this._statusBar?.element?.querySelector('.chat-status-model'); if (!m) return false; m.click(); return true; },
       ws: wsManager,
       sessionId,
       app,

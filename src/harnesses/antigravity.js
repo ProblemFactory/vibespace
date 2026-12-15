@@ -367,6 +367,7 @@ module.exports = {
   // the journal's tool records carry agy's tool_info (no `diff` content): agy's OWN reader (lane agy-status-bar-facts —
   // MEASURED: write_file / edit_file with an absolute `Path`) reads the parent's writes (agyArtifactsOf below), and a
   // SUB's writes arrive through the helper door; text chunks still go through the ACP reader
+  refusalOf: null,   // B-e243: the vendor's refusal of a model is NOT MEASURED for Antigravity — no card, its words as today
   artifactsOf: agyArtifactsOf,
   // lane agy-subagent-cards: ui.subagents 'cards' — each invoke_subagent row is a card (the wrapper reads the store) that
   // opens the sub's own timeline as the virtual session sub-<id>; a finished sub's writes reach the Artifacts chip
