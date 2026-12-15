@@ -1760,11 +1760,18 @@ const mergeStopped = (e) => { const q = stopParts(e && e.params); if (q) return 
 // 主开发 r9689 (c): THIS MACHINE's item that landed after a press — a folder (never a link to one) is said as a folder; its kind read through the
 // pool (never the hub's own read of a person's path), and only once a press came
 const LANDED_LOOK_MS = 3000;   // 主开发 r9783 (7): the look behind a press is bounded (a hung mount delays the answer at most this long — r12178 F1: then «not known»)
-// 主开发 r12178 F1: THE LOOK NEVER ENDS ANOTHER ITEM'S TRANSFER — it runs on an IDLE worker only and never marks a person's path as hung (the
-// pool's two words, idleOnly and noHung, on each call; src/safe-fs.js): on a busy pool it is refused at once, and at its bound it ends only
-// its own idle worker. The two calls one after the other (a file needs the first alone), never side by side (the second would find no
-// idle worker). → 'folder' | 'other' | null: where the look did not answer, the item's KIND IS NOT KNOWN (the plain landed words)
-const LANDED_LOOK = Object.freeze({ timeoutMs: LANDED_LOOK_MS, idleOnly: true, noHung: true });
+// 主开发 r12178 F1, r12427: THE LOOK NEVER ENDS ANOTHER ITEM'S TRANSFER — every option of the pool (src/safe-fs.js) that bears on a look:
+//   idleOnly ON  — sent only to a worker with no call in flight, else refused at once (never queued behind another's call);
+//   look     ON  — its worker leaves the hand-out while the look is out (rec.looking): no other call is handed to it meanwhile, so the
+//                  look's bound ends nothing but the look (without it a copy of another item was handed to that worker and died with it);
+//                  it also skips the path memory's refusal (the path just answered a landing: a remembered path would have refused it);
+//   keepOne  ON  — never the LAST worker in the hand-out: with no other live worker left to take calls it is refused at once (the kind
+//                  then not known) instead of every other call told busy for its bound;
+//   noHung   ON  — its deadline remembers no path (a person's path is never marked hung by a look);
+//   attended OFF — not a person's press; the lane rule: none (the file pool is not a serial lane); the bound: LANDED_LOOK_MS.
+// The two calls one after the other (a file needs the first alone), never side by side. → 'folder' | 'other' | null: where the look did
+// not answer, the item's KIND IS NOT KNOWN (the plain landed words)
+const LANDED_LOOK = Object.freeze({ timeoutMs: LANDED_LOOK_MS, idleOnly: true, look: true, keepOne: true, noHung: true });
 const landedKind = async (req, d) => {
   try {
     const st = await sfs(req).call('stat', { path: d }, LANDED_LOOK);
@@ -1874,7 +1881,7 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     ...(move ? [   // a move ON ONE DISK: one rename, as the release's (nothing to stop)
     'fd=$(stat -c %d -- "$F" 2>/dev/null || stat -f %d -- "$F" 2>/dev/null); pd=$(stat -L -c %d -- "$P" 2>/dev/null || stat -L -f %d -- "$P" 2>/dev/null)',
     'if [ -z "$XD" ] && [ -n "$fd" ] && [ "$fd" = "$pd" ]; then',
-    replace ? '  stall renaming; say VS-NAMING; { [ ! -L "$T" ] || [ ! -d "$T" ] || rm -f -- "$T"; }; stall removed; mv -f -- "$F" "$T" || exit 1'   // 主开发 r9783 (1): «naming» said BEFORE what stands at the name is removed
+    replace ? '  stall renaming; say VS-NAMING; { [ ! -L "$T" ] || [ ! -d "$T" ] || { rm -f -- "$T" && say VS-NAME-FREED; }; }; stall removed; mv -f -- "$F" "$T" || exit 1'   // 主开发 r9783 (1): «naming» said BEFORE what stands at the name is removed
       : '  stall renaming; say VS-NAMING; if ! mv -n -- "$F" "$T"; then { [ -e "$T" ] || [ -L "$T" ]; } && { said "a name was made at $T meanwhile: nothing was moved"; exit 3; }; exit 1; fi',
     '  if [ -e "$F" ] || [ -L "$F" ]; then said "a name was made at $T meanwhile: nothing was moved"; exit 3; fi',
     '  say VS-MOVE-RENAMED; exit 0',
@@ -1884,7 +1891,7 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     'if [ -L "$F" ] || [ -p "$F" ] || [ -S "$F" ] || [ -b "$F" ] || [ -c "$F" ]; then',   // (d): a pipe, a socket, a device made again as what it is, never opened
     `  if [ -L "$F" ]; then ln -s -- "$(readlink -- "$F")" "$S" || exit 1; ${move ? keepOwner('"$F"', '"$S"', '-h ') : ''}else cp -RP -- "$F" "$S" || exit 1; ${move ? keepOwner('"$F"', '"$S"') : ''}if m=$(stat -c %a -- "$F" 2>/dev/null || stat -f %Lp -- "$F" 2>/dev/null); then chmod "$m" -- "$S" 2>/dev/null || say VS-COPY-NOMODES; ${bitsOff(move, '"$S"')}else say VS-COPY-CHANGED; fi; fi; own=1; [ ! -e "$S.o" ] || { rm -f -- "$S.o"; say VS-COPY-OWNERLESS; }; printf . || exit 1`,   // made exclusively under the paste's own partial name
     replace ? `  if [ -d "$T" ] && [ ! -L "$T" ]; then said ${RW}; exit 5; fi` : '  if [ -e "$T" ] || [ -L "$T" ]; then said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',
-    replace ? '  say VS-NAMING; { [ ! -L "$T" ] || [ ! -d "$T" ] || rm -f -- "$T"; }; stall removed; mv -f -- "$S" "$T" || exit 1; b=${S##*/}' : '  say VS-NAMING; mv -- "$S" "$T" || exit 1; b=${S##*/}',
+    replace ? '  say VS-NAMING; { [ ! -L "$T" ] || [ ! -d "$T" ] || { rm -f -- "$T" && say VS-NAME-FREED; }; }; stall removed; mv -f -- "$S" "$T" || exit 1; b=${S##*/}' : '  say VS-NAMING; mv -- "$S" "$T" || exit 1; b=${S##*/}',
     '  if [ -e "$T/$b" ] || [ -L "$T/$b" ]; then mv -- "$T/$b" "$S" 2>/dev/null || rm -f -- "$T/$b"; said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',
     '  own=; stall taken; say VS-NAME-TAKEN; fin',
     'fi',
@@ -1926,7 +1933,7 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     'printf . || exit 1',   // the hub's link asked once more before the name is taken: a link gone raises PIPE here (or fails the write), the trap removes the stage
     ...(replace ? [
     `if [ -d "$T" ] && [ ! -L "$T" ]; then said ${RW}; exit 5; fi`,   // a Replace's LAST look: a folder at the name is never replaced
-    'say VS-NAMING; { [ ! -L "$T" ] || [ ! -d "$T" ] || rm -f -- "$T"; }; stall removed; b=${S##*/}; mv -f -- "$S" "$T" || exit 1',   // 主开发 r9783 (1)
+    'say VS-NAMING; { [ ! -L "$T" ] || [ ! -d "$T" ] || { rm -f -- "$T" && say VS-NAME-FREED; }; }; stall removed; b=${S##*/}; mv -f -- "$S" "$T" || exit 1',   // 主开发 r9783 (1)
     'if [ -e "$T/$b" ] || [ -L "$T/$b" ]; then mv -- "$T/$b" "$S" 2>/dev/null || rm -f -- "$T/$b"; said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',   // a folder made there in the last instant: taken back out
     'own=; stall taken; say VS-NAME-TAKEN; stall named; fin',
     ] : []),
@@ -1997,7 +2004,9 @@ async function sameHostStagedCopy(R, { from, to, op, rnd, replace = '', move = f
   if (code === 5 && replace) return { status: 400, body: withNotes({ error: lastWords(err) }) };   // a folder at a Replace's name: the release's words
   if (code === 3) return { status: /made at .* meanwhile/.test(err) ? 400 : 409, body: /made at .* meanwhile/.test(err) ? { error: lastWords(err), code: 'made_meanwhile', params: { name, ...rp } } : { error: 'exists', dest: to } };
   // 主开发 r12178 F3: once «naming» was said, what stood at the name (a link to a folder) may have been removed — never «stays as it was»
-  const afterNaming = naming && replace, keptNow = afterNaming ? `what stood at its name may be gone${move ? ' — the source stands as it was' : ''}` : kept;
+  // r12427 S1: EXACT — only a link to a folder is ever removed at the name, and the script says VS-NAME-FREED once it was: then the reply
+  // says that; without it the rename that failed left the name as it stood («stays as it was» is true)
+  const afterNaming = naming && replace && /^VS-NAME-FREED$/m.test(out), keptNow = afterNaming ? `the link to a folder that stood at its name was removed${move ? ' — the source stands as it was' : ''}` : kept;
   return { status: 400, body: withNotes({ error: `the copy of ${name} on that machine did not finish (${tailOf(err) || `exit ${code}`}): ${keptNow}`, code: 'copy_unfinished', params: { name, ...rp, ...(afterNaming ? { named: true } : {}) } }) };
 }
 async function sameHostMerge(R, { from, to, move, op }) {

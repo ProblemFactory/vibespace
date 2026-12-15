@@ -543,7 +543,7 @@ try {
     // RED (the look as at 6e095d78f, a copy: neither idle-only nor noHung; its bound cut to 300 ms in the copy to keep the leg short): it
     // ties onto the busy worker and its bound ends THAT worker — the other call dies
     process.env.VIBESPACE_SAFEFS_TEST = '1';   // the worker's __sleep (a placed stall), inherited by the pool's own worker thread
-    const LOOK_LINE = 'const LANDED_LOOK = Object.freeze({ timeoutMs: LANDED_LOOK_MS, idleOnly: true, noHung: true });';
+    const LOOK_LINE = 'const LANDED_LOOK = Object.freeze({ timeoutMs: LANDED_LOOK_MS, idleOnly: true, look: true, keepOne: true, noHung: true });';
     const KINDS = (text, tag) => require(MC.write(FILES_REL, text + '\nmodule.exports.__landedKind = landedKind;   // the suite\'s own handle (this copy only)\n', tag));
     const lookOn = async (R, tag) => {
       const Pl = new SafeFs({ poolSize: 1, name: `landed-look-${tag}`, timeouts: { __sleep: 4000 } }); pools.push(Pl);
@@ -557,6 +557,30 @@ try {
       return { kind, ms, first, held: await held, restarts: Pl.stats().restarts - before };
     };
     const [lk, lkr] = await Promise.all([lookOn(KINDS(FILES, 'kind-live'), 'live'), lookOn(KINDS(anchored(FILES, LOOK_LINE, 'const LANDED_LOOK = Object.freeze({ timeoutMs: 300 });', 'the look as at 6e095d78f'), 'kind-red'), 'red')]);   // stale-pins: kept — the RED restores the look's old options
+    // (z6 b) 主开发 r12427 (the round's must): THE LOOK TAKES ITS WORKER OUT OF THE HAND-OUT — the REAL pool of TWO workers: the look goes out
+    // first (its stat held past its bound: the worker's own placed stall stands in for a stat that hangs), a call of another item holds the
+    // second worker, then a COPY of a third item is sent while the look is out: it is never handed to the look's worker, so it lands when
+    // the second worker frees, and the look's bound ends only the look — RED (the look's options at c31a633bc: idleOnly and noHung alone, a
+    // copy): the copy ties onto the look's worker (the pick keeps the first of equals) and dies with it at the look's bound. Both copies cut
+    // the bound to 400 ms (the leg's clock only)
+    const lookOut = async (text, tag) => {
+      const R = KINDS(anchored(text, 'const LANDED_LOOK_MS = 3000;', 'const LANDED_LOOK_MS = 400;', 'the look\'s bound cut for the leg'), tag);
+      const Pl = new SafeFs({ poolSize: 2, name: `landed-out-${tag}`, timeouts: { __sleep: 6000 } }); pools.push(Pl);
+      const d = scene(), item = path.join(d, 'looked'), src = path.join(d, 'other.txt'), dest = path.join(d, 'other-copy.txt'); filesOf(item, 1); fs.writeFileSync(src, 'another item\n');
+      await Promise.all([Pl.call('stat', { path: d }), Pl.call('stat', { path: d })]);
+      for (let i = 0; i < 60 && Pl.stats().alive < 2; i++) await sleep(50);   // both workers up (bounded)
+      const before = Pl.stats().restarts;
+      let firstStat = true;   // the look's stat stands in as a stall that outlives its bound, with the look's own options
+      const pool = { call: (op, x, o) => { if (op === 'stat' && firstStat) { firstStat = false; return Pl.call('__sleep', { ms: 5000 }, o); } return Pl.call(op, x, o); } };
+      const look = R.__landedKind({ body: {}, query: {}, headers: {}, socket: {}, app: { locals: { safeFs: pool } } }, item);
+      const held = Pl.call('__sleep', { ms: 700 }).then(() => 'answered', (e) => String((e && (e.code || e.message)) || e));
+      const copied = Pl.call('copy', { src, dest, overwrite: false, tag: `out-${tag}` }).then(() => 'landed', (e) => String((e && (e.code || e.message)) || e));
+      const [kind, h, c] = await Promise.all([look, held, copied]);
+      return { kind, held: h, copy: c, landed: fs.existsSync(dest) && fs.readFileSync(dest, 'utf8') === 'another item\n', restarts: Pl.stats().restarts - before };
+    };
+    const [lo, lor] = await Promise.all([lookOut(FILES, 'out-live'), lookOut(anchored(FILES, LOOK_LINE, 'const LANDED_LOOK = Object.freeze({ timeoutMs: LANDED_LOOK_MS, idleOnly: true, noHung: true });', 'the look\'s options at c31a633bc'), 'out-red')]);   // stale-pins: kept — the RED restores c31a633bc's options
+    ok(lo.kind === null && lo.copy === 'landed' && lo.landed && lo.held === 'answered' && lo.restarts === 1 && lor.copy !== 'landed' && !lor.landed,
+      `(z6 b) 主开发 r12427: a copy of another item sent while the look is out is never handed to the look's worker — it lands («${lo.copy}», the held call ${lo.held}), the look's bound ended only the look (${lo.restarts} worker restarted, its kind not known) — RED (the look's options at c31a633bc, a copy): the copy tied onto the look's worker and died with it («${lor.copy}»)`, JSON.stringify({ lo, lor }));
     const kindWords = (lang) => speak(lang, () => P[lang].cancelEndWords(P[lang].cancelEndOf({ ok: true, pressed: true, uncarried: true, road: 'kind-unknown' }), 'item'));
     const plain = kindWords('en'), plainJa = kindWords('ja');
     ok(lk.kind === null && lk.first && lk.held === 'answered' && lk.restarts === 0 && /^item landed whole — the Cancel did not stop it$/.test(plain) && !!plainJa && plainJa !== plain
