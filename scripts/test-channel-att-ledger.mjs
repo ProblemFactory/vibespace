@@ -41,6 +41,9 @@
 //   ⑫b (its round's should) A LEDGER WRITE STILL OWED at the purge, and a late read of the removed account: the writer holds
 //      nothing of it after the purge, and no byte of it is written. REDs: the purge without its forget (the writer still holds the
 //      write); without its forget and lruBytes' guard (the ledger written again, the folder back).
+//   ⑬ (主开发 r12632, the eviction's own unit after F3) THE EVICTION MEETS A PUT OF ITS OWN VICTIM: (a) a put after the judging waits
+//      for the victim's unlinks — the fresh file and its entry stand; (b) a victim whose put is in flight is skipped. REDs: the
+//      release's eviction (the fresh file unlinked, the fresh entry dropped); the hand alone with no skip and no identity check.
 // Run: node scripts/test-channel-att-ledger.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -615,6 +618,85 @@ async function owedLeg(mod, tag) {
     const rg = await owedLeg(M.load('src/channel-store.js', anchored(anchored(SRC, FORGET, '', 'no forget'), GUARD, '  function lruBytes(adapterId) {\n', 'no guard'), 'purge-noforget-noguard'), 'owed-red2');
     ok(rg.after === true || rg.ledger === true, `⑫b RED CONTROL: without the forget AND lruBytes' guard — the removed account's ledger written again after the purge (folder ${rg.after}, ledger ${rg.ledger}) — the leg above would go red`, rg);
   });
+}
+
+// ═══ ⑬ THE EVICTION MEETS A PUT OF ITS OWN VICTIM (主开发 r12632: the eviction's own unit, after F3) ═══
+console.log('⑬ the eviction meets a put of its own victim: a put after the judging waits for the victim\'s unlinks; a victim whose put is in flight is skipped — the fresh file and its entry stand');
+{
+  const U0 = fs.promises.unlink, RN0 = fs.promises.rename;
+  const putAt = (o, att, byte, budget) => o.st.attachmentPut(ACC, CONV, att, { data: Buffer.alloc(SIZE, byte), mime: 'image/png', msg: `m-${att}` }, { budgetBytes: budget });
+  const outOf = async (o, dir, vFile, rN, extra) => ({ ...extra, evictedOld: ((rN && rN.evicted) || []).some((k) => k.endsWith('/' + path.basename(vFile))), stands: fs.existsSync(vFile) && fs.readFileSync(vFile)[0] === 99, known: await o.st.attachmentKnownAsync(ACC, CONV, 'old', 'm-old') });
+  // (a) the victim's first unlink held (the eviction judged it); the victim put again meanwhile; released
+  async function afterJudging(mod) {
+    const dir = tmp('evict-a'), o = open(mod, dir);
+    try {
+      await putAt(o, 'old', 97, 1e9);
+      const vFile = path.join(dir, 'attachments', ACC, CONV, filesOf(dir)[0]);
+      let release = null, held = false;
+      fs.promises.unlink = function (p, ...a) { if (String(p) === vFile && !held) { held = true; return new Promise((res, rej) => { release = () => U0.call(fs.promises, p, ...a).then(res, rej); }); } return U0.call(this, p, ...a); };
+      const pN = putAt(o, 'new', 98, SIZE + 100);   // past the bound: «old» is the victim
+      for (let i = 0; i < 400 && !held; i++) await turns(5);
+      const pR = putAt(o, 'old', 99, 1e9);   // the victim put again, after the judging
+      const early = await Promise.race([pR.then(() => true, () => true), turns(100).then(() => false)]);   // a put that does not wait lands while the unlink is held
+      if (release) release();
+      const [rN] = await Promise.all([pN, pR]);
+      return await outOf(o, dir, vFile, rN, { held, early });
+    } finally { fs.promises.unlink = U0; try { o.st.close(); } catch { } try { o.w.stop(); } catch { } }
+  }
+  // (b) the victim's put IN FLIGHT (its blob's rename held) when another put's eviction judges; released
+  async function putInFlight(mod) {
+    const dir = tmp('evict-b'), o = open(mod, dir);
+    try {
+      await putAt(o, 'old', 97, 1e9);
+      const vFile = path.join(dir, 'attachments', ACC, CONV, filesOf(dir)[0]);
+      let release = null, held = false;
+      fs.promises.rename = function (from, to, ...a) { if (String(to) === vFile && !held) { held = true; return new Promise((res, rej) => { release = () => RN0.call(fs.promises, from, to, ...a).then(res, rej); }); } return RN0.call(this, from, to, ...a); };
+      const pR = putAt(o, 'old', 99, 1e9);
+      for (let i = 0; i < 400 && !held; i++) await turns(5);
+      const pN = putAt(o, 'new', 98, SIZE + 100);   // past the bound: «old» is the only one it may take
+      const nFirst = await Promise.race([pN.then((r) => r || {}, () => ({})), turns(100).then(() => null)]);
+      if (release) release();
+      const [rN] = await Promise.all([pN, pR]);
+      return await outOf(o, dir, vFile, rN, { held, skipped: !!nFirst && !((nFirst.evicted || []).length) });
+    } finally { fs.promises.rename = RN0; try { o.st.close(); } catch { } try { o.w.stop(); } catch { } }
+  }
+  const a = await afterJudging(CS);
+  ok(a.held && !a.early && a.evictedOld && a.stands && a.known, `⑬ (a) the victim put again AFTER the eviction judged it (its unlink held: ${a.held}): the put waits for the victim's hand (it did not land meanwhile: ${!a.early}), the eviction takes the old entry, the fresh file stands (${a.stands}) and the ledger knows it (${a.known})`, a);
+  const b = await putInFlight(CS);
+  ok(b.held && b.skipped && !b.evictedOld && b.stands && b.known, `⑬ (b) a victim whose put is IN FLIGHT (its rename held: ${b.held}) is skipped by the eviction (${b.skipped}); the put lands, its file stands (${b.stands}) and the ledger knows it (${b.known})`, b);
+  const NEW_EV = [
+    '        const hid = `${adapterId}/${k}`;',
+    '        if (attHands.has(hid) || l.items[k] !== x) continue;   // its put (or another eviction) in flight, or its entry changed since the judging',
+    '        const took = await attHand(hid, async () => {',
+    '          if (l.items[k] !== x) return false;',
+    '          const f = path.join(attRoot, safeSeg(adapterId), k);',
+    '          try { await fs.promises.unlink(f); } catch {}',
+    "          try { await fs.promises.unlink(f + '.json'); } catch {}",
+    '          if (l.items[k] !== x) return false;   // the entry judged is the one dropped (nothing else holds the key meanwhile)',
+    '          delete l.items[k];',
+    '          return true;',
+    '        });',
+    '        if (!took) continue;',
+    '        total -= Number(x.bytes) || 0;',
+    '        evicted.push(k);',
+  ].join('\n');
+  const OLD_EV = [
+    '        const f = path.join(attRoot, safeSeg(adapterId), k);',
+    '        try { await fs.promises.unlink(f); } catch {}',
+    "        try { await fs.promises.unlink(f + '.json'); } catch {}",
+    '        total -= Number(x.bytes) || 0;',
+    '        delete l.items[k];',
+    '        evicted.push(k);',
+  ].join('\n');
+  const REL = M.load('src/channel-store.js', anchored(SRC, NEW_EV, OLD_EV, 'the release\'s eviction (no hand, no identity)'), 'evict-release');
+  const ar = await afterJudging(REL);
+  ok(ar.held && ar.early && !ar.stands && !ar.known, `⑬ RED CONTROL (the release's eviction): the put lands while the victim's unlink is held (${ar.early}); the unlink then removes the FRESH file (stands ${ar.stands}) and the delete its FRESH entry (known ${ar.known}) — (a) above is red on it`, ar);
+  const NOSKIP = M.load('src/channel-store.js', anchored(anchored(anchored(SRC,
+    '        if (attHands.has(hid) || l.items[k] !== x) continue;   // its put (or another eviction) in flight, or its entry changed since the judging\n', '', 'no skip'),
+    '          if (l.items[k] !== x) return false;\n          const f = path.join', '          const f = path.join', 'no identity before the unlinks'),
+    '          if (l.items[k] !== x) return false;   // the entry judged is the one dropped (nothing else holds the key meanwhile)\n', '', 'no identity at the delete'), 'evict-noskip');
+  const br = await putInFlight(NOSKIP);
+  ok(br.held && !br.stands && !br.known, `⑬ RED CONTROL (no skip and no identity — the hand alone): the eviction waits out the put, then unlinks its FRESH file (stands ${br.stands}) and drops its FRESH entry (known ${br.known}) — (b) above is red on it`, br);
 }
 
 fs.rmSync(ROOT, { recursive: true, force: true });

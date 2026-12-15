@@ -4425,6 +4425,19 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  atomic writes. The temp name is unique per call, so two concurrent
    *  fetches of the same attachment never write into one temp file. */
   let attSeq = 0;
+  // the eviction's own unit (主开发 r12632, after F3): ONE ATTACHMENT KEY, ONE HAND AT A TIME — a put's writes of a key (its two renames and
+  // its ledger entry) and an eviction's unlinks of it never overlap. A put waits for an eviction of its key in flight; an eviction skips a
+  // victim whose put (or another eviction) is in flight, and drops a victim's entry only while it is still the entry it judged. Before, an
+  // eviction's awaited unlinks could remove a re-put's fresh file (its caller held a path that was gone), or its delete the fresh entry (a
+  // file on disk outside the ledger: never counted, never evicted)
+  const attHands = new Map();   // `${adapterId}/${key}` → the promise of the hand on that key now
+  async function attHand(id, fn) {
+    const prev = attHands.get(id);
+    let done = null; const mine = new Promise((r) => { done = r; });
+    attHands.set(id, mine);
+    if (prev) await prev;
+    try { return await fn(); } finally { done(); if (attHands.get(id) === mine) attHands.delete(id); }
+  }
   async function attachmentPut(adapterId, convId, attId, { data, name = null, mime = null, msg = null, textFrom = null } = {}, { budgetBytes = 5120 * 1024 * 1024 } = {}) {
     // 主开发 r2819 (line 510's small): A PURGED ACCOUNT's write refuses — at its start and after each wait (a purge that lands
     // inside it): what it made is taken away again, and it answers null (ingest's held-bodies road reads «nothing» as «not
@@ -4437,6 +4450,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (await gone()) return null;
     const h = attSlot(attId, msg);
     const file = path.join(d, h);
+    const key = `${safeSeg(convId)}/${h}`;
+    const meta = await attHand(`${adapterId}/${key}`, async () => {
     const tmp = `${file}.tmp-${process.pid}-${++attSeq}`;
     // B-574d (lane nl-journals, 主开发 r5680): the attachment's bytes and its record through the ASYNC synced door (off the loop:
     // written, SYNCED, its close judged, renamed; a failure THROWN, its temp removed); the landed file chmod-ed (a leftover temp keeps
@@ -4447,21 +4462,32 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const meta = { id: String(attId), ...(msg ? { msg: String(msg).slice(0, 512) } : {}), ...(textFrom === 'plain' || textFrom === 'html' ? { textFrom } : {}), name: name ? String(name).slice(0, 256) : null, mime: mime ? String(mime).slice(0, 128) : null, bytes: buf.length, at: now() };
     try { await FC.renameSyncedAsync(`${file}.json.tmp-${process.pid}-${++attSeq}`, file + '.json', JSON.stringify(meta, RUNTIME_KEYS, 1), { mode: 0o600, where: '[channels] an attachment\'s record', say: saySync }); } catch (e) { if (await gone()) return null; throw e; }
     if (await gone()) return null;
-    const l = lruOf(adapterId);
-    const key = `${safeSeg(convId)}/${h}`;
-    l.items[key] = { bytes: buf.length, usedAt: now() };
+    const l0 = lruOf(adapterId);
+    l0.items[key] = { bytes: buf.length, usedAt: now() };
     lruAdmit(adapterId, key);   // r3279: admitted while its rebuild runs (never pruned by it)
+    return meta;
+    });
+    if (!meta) return null;
+    const l = lruOf(adapterId);
     const evicted = [];
     let total = Object.values(l.items).reduce((n, x) => n + (Number(x && x.bytes) || 0), 0);
     if (total > budgetBytes && !lruRebuilding.has(adapterId) && !lruUnfinished.has(adapterId)) {   // r3188 + r3279: NEVER from a part of the truth (a rebuild in flight, a walk unfinished)
       const order = Object.entries(l.items).filter(([k]) => k !== key).sort((a, b) => (Number(a[1].usedAt) || 0) - (Number(b[1].usedAt) || 0));
       for (const [k, x] of order) {
         if (total <= budgetBytes) break;
-        const f = path.join(attRoot, safeSeg(adapterId), k);
-        try { await fs.promises.unlink(f); } catch {}
-        try { await fs.promises.unlink(f + '.json'); } catch {}
+        const hid = `${adapterId}/${k}`;
+        if (attHands.has(hid) || l.items[k] !== x) continue;   // its put (or another eviction) in flight, or its entry changed since the judging
+        const took = await attHand(hid, async () => {
+          if (l.items[k] !== x) return false;
+          const f = path.join(attRoot, safeSeg(adapterId), k);
+          try { await fs.promises.unlink(f); } catch {}
+          try { await fs.promises.unlink(f + '.json'); } catch {}
+          if (l.items[k] !== x) return false;   // the entry judged is the one dropped (nothing else holds the key meanwhile)
+          delete l.items[k];
+          return true;
+        });
+        if (!took) continue;
         total -= Number(x.bytes) || 0;
-        delete l.items[k];
         evicted.push(k);
       }
     }
