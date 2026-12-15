@@ -175,10 +175,13 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
   /** 主开发 r12480 / r12579 F6: A DIAL THE FENCE REFUSED BEFORE IT LEFT, said by what is TRUE of it — 'private_off': the setting is off
    *  and would let it through (the address judged again as the «network» mode judges it: the name resolved once more, nothing sent);
    *  'http-public': plain http to an address no setting opens (the fence's own refusal with the setting on, or that judgement with it
-   *  off) — it is asked over https only; null: the fence's own code stays (the loopback, for one) */
+   *  off) — it is asked over https only; 'loopback_or_link' (r12644 T3): an address the loopback-or-link verdict refuses in EVERY mode
+   *  (with the setting on that verdict is the «network» mode's one «private-address»; with it off, the judgement again says it) — no
+   *  setting reaches it, so its words never name one; null: the fence's own code stays */
   async function fenceWords(a, address) {
     if (!a || a.sent !== false) return null;
     if (a.code === 'http-public') return 'http-public';
+    if (privateMode() === 'network' && a.code === 'private-address') return 'loopback_or_link';
     if (privateMode() !== false || (a.code !== 'private-address' && a.code !== 'bad-url')) return null;
     let u; try { u = new URL(String(address || '')); } catch { return null; }
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
@@ -188,10 +191,12 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     if (a.code === 'bad-url' && u.protocol !== 'http:') return null;   // the fence's «bad-url» with the setting off is plain http's alone
     let v; try { v = await resolve(u.hostname, { allowPrivate: 'network', plain: u.protocol === 'http:' }); } catch { v = null; }
     if (v && v.ok === true) return 'private_off';
-    return v && v.code === 'http-public' ? 'http-public' : null;
+    if (v && v.code === 'http-public') return 'http-public';
+    return v && v.code === 'private-address' ? 'loopback_or_link' : null;   // r12644 T3: refused by the loopback-or-link verdict, setting or none
   }
   const OFF_WORDS = (name) => `${name} is on a private address, and reaching one is off on this VibeSpace (the setting «Let a linked VibeSpace be reached on a private address») — its owner turns it on in Settings`;
-  const HTTPS_WORDS = (name) => `${name} is not on a private address, so it is reached over https only — its code names a plain http address`;
+  const HTTPS_WORDS = (name) => `${name} has an address outside a private network, so it is reached over https only — its code names a plain http address`;   // r12644 T2
+  const NEVER_WORDS = (name) => `${name} is on an address a linked VibeSpace never reaches (a loopback, link-local, unspecified or local translator address) — no setting changes that`;   // r12644 T3
   const unread = () => (hold.held && hold.held() ? hold.words() : null);
   const V = () => { try { return vault(); } catch { return null; } };
   const lockedRefusal = () => refused('vault_locked', 'the vault is locked — the owner has already been told; a person unlocks it on this instance\'s page (Unlock…); nothing was sent to the linked VibeSpace');
@@ -243,6 +248,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
       const fw = await fenceWords(r, d.u);   // r12480 / r12579 F6: the setting is the act that cures it — or no setting does (https only)
       if (fw === 'private_off') return refused('private_off', `${OFF_WORDS(d.m || d.host)}: nothing was linked`, { name: d.m || d.host });
       if (fw === 'http-public') return refused('http-public', `${HTTPS_WORDS(d.m || d.host)}: nothing was linked`, { name: d.m || d.host });
+      if (fw === 'loopback_or_link') return refused('loopback_or_link', `${NEVER_WORDS(d.m || d.host)}: nothing was linked`, { name: d.m || d.host });
       return refused((r && r.code) || 'pair_refused', `${d.host} could not be reached (${(r && r.error) || 'no answer'}) — nothing was linked`);   // the fence's own code and words
     }
     let j = null; try { j = JSON.parse(r.body); } catch { j = null; }
@@ -343,6 +349,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     if (unreadable) return refused('outcome_unknown', a.cut ? 'its answer passed the bound and was cut: the command may or may not have run there — look before you repeat it' : 'its answer could not be read: the command may or may not have run there — look before you repeat it');
     if (fw === 'private_off') return refused('private_off', `${OFF_WORDS(r.name)}: nothing ran there`);
     if (fw === 'http-public') return refused('http-public', `${HTTPS_WORDS(r.name)}: nothing ran there`);
+    if (fw === 'loopback_or_link') return refused('loopback_or_link', `${NEVER_WORDS(r.name)}: nothing ran there`);
     if (!a || (!a.ok && !isObj(j))) return refused((a && a.code) || 'unreachable', (a && a.sent === false) ? `${r.name} could not be reached (${(a && a.error) || 'no answer'}) — nothing ran there` : LOST_WORDS);
     const hb = isObj(j) ? handedBackLine(j.handedBack, r.name) : '';   // row B-98ea unit 2c: the owner's hand-back, told once
     const lead = hb ? hb + '\n' : '';

@@ -18184,7 +18184,8 @@ export default {
   "The linked VibeSpaces could not be read just now — the list below is from the last read that answered": "关联的 VibeSpace 暂时无法读取——下面的列表来自上一次有回应的读取",   // 主开发 r10441 (b) (lane bl-vault)
   "{name} is on a private address, and reaching one is off on this VibeSpace.": "{name} 在私有地址上，而这台 VibeSpace 关闭了对私有地址的访问。",   // 主开发 r12480 (lane lg-rewind): the setting turned off under a link — «Turn on…» beside it
   "Only this VibeSpace's own page lists its linked VibeSpaces.": "只有这台 VibeSpace 自己的页面能列出它关联的 VibeSpace。",   // 主开发 r12480 M1 (lane lg-rewind): the list's read refused, said as that refusal
-  "{name} is not on a private address, so it is reached over https only.": "{name} 不在私有地址上，所以只能通过 https 访问。",   // 主开发 r12579 F6 (lane lg-rewind): plain http to an address no setting opens
+  "{name} has an address outside a private network, so it is reached over https only.": "{name} 有不在私有网络内的地址，所以只能通过 https 访问。",   // 主开发 r12644 T2 (lane lg-rewind): plain http to an address no setting opens
+  "{name} is on an address a linked VibeSpace never reaches, such as a loopback or link-local address.": "{name} 所在的地址是关联的 VibeSpace 永远不会访问的那类地址，例如回环地址或链路本地地址。",   // 主开发 r12644 T3 (lane lg-rewind): no setting reaches it
   "Linked VibeSpaces": "关联的 VibeSpace",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "added from {from} at {time} · the name is its own": "于 {time} 从 {from} 添加 · 名字是它自己起的",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "last used {time}": "上次使用 {time}",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
