@@ -11,6 +11,8 @@ import { showToast, showContextMenu, copyText } from './utils.js';
 import { pressPlan, linkOf } from '../internal-link.js'; // PURE (CJS): THE grammar + THE table of presses
 import { sessionRowOf } from './user-todos-actions.js'; // THE row a conversation key names (the sidebar's own key derivation, exported once)
 import { agentOptsOf } from './session-card.js'; // a row's resume / view options (ONE definition)
+import { cardPressPlan } from '../card-address.js'; // PURE (CJS): r12613 B — what a press on this hub's own card does, by kind
+import { currentRows as outboxRows } from './outbox-feed.js'; // r12613 B: the Outbox drafts the page holds
 import { startNow } from './late-focus.js'; // B-c87d: the other-desktop go-to lands after the switch: it asks the late-focus door from the press's start
 
 const backendOf = (key) => { const i = String(key || '').indexOf(':'); return i > 0 ? String(key).slice(0, i) : ''; };
@@ -61,7 +63,7 @@ export function pressFacts(app, kind, ref) {
   return { win, heldDesk, held, row, s };
 }
 
-const IO = { toast: showToast, menu: showContextMenu, copy: copyText };
+const IO = { toast: showToast, menu: showContextMenu, copy: copyText, open: (href) => window.open(href, '_blank', 'noopener') };
 /** Where a menu opens: the press's point — or, a keyboard Enter (a click with no point), under the link itself (`at.el`). */
 const pointOf = (at = {}) => { if (at.x || at.y) return { x: at.x || 0, y: at.y || 0 }; const r = at.el && typeof at.el.getBoundingClientRect === 'function' ? at.el.getBoundingClientRect() : null; return r ? { x: r.left, y: r.bottom } : { x: 0, y: 0 }; };   // the page's own toast / menu / clipboard (a suite passes its recorders)
 
@@ -90,6 +92,26 @@ export function pressLink(app, kind, ref, at = {}, io = IO) {
   else if (plan === 'switch') dm.switchTo(ref);
   else if (plan === 'settings') app.openSettingAt?.(ref);
   else io.toast(kind === 'desktop' ? t('unknown desktop') : t('unknown conversation'), { type: 'error' });
+  return plan;
+}
+
+/** r12613 B: does the page HOLD this card's item open? A For-you item in the panel's open list; a reach (rq-) or wake (wr-) request
+ *  the open For-you item its id rides (app.foryouHeld, user-todos-panel); an Outbox draft awaiting approval in the feed the page holds. */
+export function cardHeld(app, kind, id) {
+  const held = app?.foryouHeld;
+  if (kind === 'foryou') return !!held?.item?.(id);
+  if (kind === 'request') return !!held?.request?.(id);
+  if (kind === 'outbox') return (outboxRows().proposals || []).some((p) => p && p.id === id && p.state === 'awaiting-approval');
+  return false;
+}
+/** THE PRESS OF THIS HUB's OWN CARD ADDRESS (r12613 B, 主开发 r12617): the item where the person already is — the For-you window
+ *  at the item (the needs card's own door), the Outbox at the draft (its own show door) — or, by cardPressPlan, the one-card page
+ *  in a new tab as before (`href` as written: an id the page does not hold, a frontend's pairing request). → the plan's name. */
+export function pressCard(app, kind, id, href, at = {}, io = IO) {
+  const plan = cardPressPlan(kind, cardHeld(app, kind, id));
+  if (plan === 'foryou') app.openInbox({ itemId: kind === 'request' ? app.foryouHeld.request(id).id : id });
+  else if (plan === 'outbox') app.openChannelOutbox({ show: id });
+  else io.open(href);
   return plan;
 }
 

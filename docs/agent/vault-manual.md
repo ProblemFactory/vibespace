@@ -37,6 +37,7 @@ vibespace-vault request <vault://…> --standing --for "<purpose>" [--host <h>[,
                                     ask ONCE for a STANDING grant — the same as the user setting «Who may use it…» on its row
 vibespace-vault request "<what you need>" --purpose "<why>" [--into <row>.<field> | --kind api-key|password|secret] [--name <label>] [--note "<what it is for>"] [--host <h>[,<h>…]]
                                     ask the user to PASTE a secret you do not have — a masked box in their For you tray
+                                    (--card-address: also print the card's own address — ONLY for a message you send the user OUTSIDE VibeSpace, NEVER your chat reply)
 vibespace-vault request --decrypt <vault://…> --purpose "<why>"
                                     ask the user to DECRYPT a key you may use that needs its passphrase — ONE card where THEY type it
                                     (never you); refused at once, with what to do, when this hub cannot decrypt (no ssh-keygen or no

@@ -1636,13 +1636,60 @@ console.log('⑦ the one door (item 12): the filing\'s answer carries the card\'
   const CHN = read('data/bin/vibespace-channels');
   ok(/const outboxCard = \(r\) => \{\n  if \(!r \|\| !r\.ok \|\| !r\.proposal \|\| r\.proposal\.state !== 'awaiting-approval'\) return;\n  try \{[^\n]*\n    const pp = getPublishedPages\(\);\n    const card = require\('\.\/card-address\.js'\)\.cardUrlOf\(pp && typeof pp\.publicBase === 'function' \? pp\.publicBase\(\) : '', 'outbox', r\.proposal\.id\);\n    if \(card\) r\.card = card;\n  \} catch \{ \}\n\};/.test(AR) && (AR.match(/\boutboxCard\((r|x)\);/g) || []).length === 3 && !/outboxCard[^\n]*req\./.test(AR),
     'U1b: an awaiting outbox draft\'s answer (reply, compose, each compose row) carries its card from the instance\'s own record — no request on that road');
-  const cardOut = (a) => { const out = []; const line = (CHN.match(/const cardLine = \(a\) => \{[^\n]+/) || [''])[0]; new Function('a', 'console', `${line}\ncardLine(a);`)(a, { log: (x) => out.push(x) }); return out; };
-  ok(/on a phone: https:\/\/hub\.example\/card\.html#outbox\/p-1 {2}\(the card alone/.test(cardOut({ card: { url: 'https://hub.example/card.html#outbox/p-1', relative: false } })[0] || '') && /no public address set/.test(cardOut({ card: { url: '/card.html#outbox/p-1', relative: true } })[0] || '') && !cardOut({}).length && (CHN.match(/cardLine\((r|j|x)\); \}/g) || []).length === 5,
-    'U1b: vibespace-channels prints «on a phone: <address>» (or says it is only a path) wherever it says the card is in this chat');
-  const runAsk = (answer) => { const out = []; const line = (ASK.match(/ {2}if \(answer\.card && answer\.card\.url\)[^\n]+/) || [''])[0]; new Function('answer', 'console', line)(answer, { log: (s) => out.push(s) }); return out; };
-  const abs = runAsk({ card: { url: 'https://hub.example/card.html#foryou/ut-1', relative: false } }), rel = runAsk({ card: { url: '/card.html#foryou/ut-1', relative: true } }), none = runAsk({});
-  ok(/on a phone: https:\/\/hub\.example\/card\.html#foryou\/ut-1 {2}\(the card alone/.test(abs[0] || '') && /on a phone: \/card\.html#foryou\/ut-1 {2}\(a path on this hub: the instance has no public address set/.test(rel[0] || '') && !none.length,
-    'vibespace-ask prints «on a phone: <address>», and says when it is only a path (no public address set)', { abs, rel });
+  // r12616 (the owner's word; 主开发 r12616 / r12617): THE CARD's OWN ADDRESS IS NEVER SHOWN TO AN AGENT UNASKED — the three filing
+  // tools print it only with --card-address, ONE line the same on all three (the hub's answer still carries its card field: above)
+  const VLT = read('data/bin/vibespace-vault');
+  const lineOf = (src, re, what) => { const m = src.match(re); if (!m) throw new Error(`ANCHOR GONE ${what} — the card line moved (move this leg with it)`); return m[0]; };
+  const CHN_FLAG = lineOf(CHN, /const CARD_ADDRESS = args\.includes\('--card-address'\);[^\n]*/, 'vibespace-channels CARD_ADDRESS');
+  const CHN_LINE = lineOf(CHN, /const cardLine = \(a\) => \{[^\n]+/, 'vibespace-channels cardLine');
+  const ASK_LINE = lineOf(ASK, / {2}if \(CARD_ADDRESS && answer\.card && answer\.card\.url\)[^\n]+/, 'vibespace-ask card line');
+  const VLT_LINE = lineOf(VLT, / {2}if \(out\['--card-address'\] && d\.card && d\.card\.url\)[^\n]+/, 'vibespace-vault card line');
+  const saidBy = (run) => { const out = []; run({ log: (x) => out.push(String(x)) }); return out; };
+  const askOut = (card, flag, line = ASK_LINE) => saidBy((con) => new Function('answer', 'console', 'CARD_ADDRESS', line)({ card }, con, flag));
+  const chnOut = (card, flag) => saidBy((con) => new Function('a', 'console', 'args', `${CHN_FLAG}\n${CHN_LINE}\ncardLine(a);`)({ card }, con, flag ? ['reply', '--card-address'] : ['reply']));
+  const vltOut = (card, flag) => saidBy((con) => new Function('d', 'console', 'out', VLT_LINE)({ card }, con, flag ? { '--card-address': true } : {}));
+  const ABS = { url: 'https://hub.example/card.html#outbox/p-1', relative: false }, REL = { url: '/card.html#outbox/p-1', relative: true };
+  const TOOLS = [askOut, chnOut, vltOut];
+  const none = TOOLS.flatMap((f) => [...f(ABS, false), ...f(REL, false), ...f(undefined, true)]);
+  const withA = TOOLS.map((f) => f(ABS, true)), withR = TOOLS.map((f) => f(REL, true));
+  const CARD_HEAD = '  card address, ONLY for a message you send the user OUTSIDE VibeSpace (a Lark message, a mail) — NEVER in your chat reply (this conversation already shows the card; link a file by its absolute path): ';
+  ok(!none.length && withA.every((o) => o.length === 1 && o[0] === CARD_HEAD + ABS.url) && withR.every((o) => o.length === 1 && o[0].startsWith(CARD_HEAD + REL.url + '  (a path on this hub: the instance has no public address set'))
+    && !/hand it to the user/.test(ASK + CHN + VLT) && (CHN.match(/cardLine\((r|j|x)\); \}/g) || []).length === 5,
+    'r12616: the three filing tools print NO card address without --card-address; with it each prints THE SAME one line (for a message sent outside VibeSpace, never the chat reply; the relative form keeps its tail) — «hand it to the user» is gone', { none, withA, withR });
+  const ungated = anchored(ASK_LINE, 'CARD_ADDRESS && ', '', 'the flag gate');
+  ok(askOut(ABS, false, ungated).length === 1 && askOut(ABS, false, ungated)[0].endsWith(ABS.url), 'RED (the old default put back: the line with no flag gate): vibespace-ask prints the card address unasked — the leg above can fail', askOut(ABS, false, ungated));
+  const MANUALS = ['docs/agent/ask-manual.md', 'docs/agent/channels-manual.md', 'docs/agent/vault-manual.md'].map(read);
+  ok([ASK, CHN, VLT].every((s) => /--card-address = also print/.test(s) || /\[--card-address\] = also print/.test(s) || /--card-address \([a-z, -]+\) = also print/.test(s)) && MANUALS.every((m) => /--card-address/.test(m) && /OUTSIDE VibeSpace/.test(m) && /NEVER/.test(m)),
+    'r12616: the flag is named in the help only — each tool\'s usage (one line) and its manual page (one line) say what the address is for');
+  const REMIND = lineOf(ASK, /console\.log\('REMINDER: [^\n]+/, 'vibespace-ask REMINDER');
+  ok(/CHAT REPLY/.test(REMIND) && !/card\.html|card address|on a phone|one-card/i.test(REMIND) && CARD_HEAD.includes('NEVER in your chat reply (this conversation already shows the card') && !/question|recommendation/i.test(CARD_HEAD),
+    'r12616: the REMINDER (the full question goes in the chat reply) and the card line (the address never does) do not contradict — the REMINDER names no card address, the line names no question', REMIND.slice(0, 160));
+  // A'' THE CENSUS: no text that reaches an agent without its asking holds a card address or names the one-card page — the tools'
+  // output after a filing with no flag (above; driven in test-cli-one-text), the hook's injected tool lines and reminders, the
+  // registry's standing rules, the manual's index page. RED: the old default (the ungated line) is caught by the same judge.
+  const REG = require(path.join(REPO, 'src/agent-cli-registry.js'));
+  const ALL = new Proxy({}, { get: (o, k) => (k === 'channels' ? 'send' : k === 'channelsExpired' ? null : true) });
+  const injected = [REG.renderSessionStartTools(ALL, {}).join('\n'), REG.renderSessionStartTools(ALL, { gid: '--group <id> ', multi: true }).join('\n'), REG.renderReminderLine(ALL, {}),
+    REG.renderReminderLine(ALL, { multi: true, manager: true }), String(REG.renderIndex()), JSON.stringify([REG.STANDING_RULES, REG.CHANNELS_REMINDER_SEG, REG.CHANNELS_SECTION_LINES]), read('docs/agent/index-manual.md')];
+  const holdsCard = (s) => /card\.html|one-card|on a phone:/i.test(String(s));
+  ok(injected.every((s) => typeof s === 'string' && s.length > 40) && !injected.some(holdsCard) && !none.some(holdsCard) && holdsCard(askOut(ABS, false, ungated)[0] || ''),
+    'A\'\' (r12616): nothing that reaches an agent unasked holds a card address — the tools with no flag, the injected tool lines and reminders (every gate open, one group and many), the standing rules, the manual\'s index page; the old default is caught by the same judge', injected.map((s) => String(s).length));
+  // r12613 B: THE ONE PURE VERDICT beside the card's address — this hub's own card (the page's origin, the instance's public address
+  // with its path, the path alone) or an outside link; and what a press on it does, by kind (主开发 r12617 (b): a frontend's stays the page)
+  const CA = require(path.join(REPO, 'src/card-address.js'));
+  const OWN = { origin: 'https://hub.example', base: 'https://Pub.Example:443/vs/' };
+  const own = (h, o = OWN) => JSON.stringify(CA.ownCardOf(h, o));
+  const verdicts = {
+    origin: own('https://hub.example/card.html#foryou/ut-1'), path: own('/card.html#outbox/p-1'), base: own('https://pub.example/vs/card.html#request/rq-1'), cased: own('HTTPS://HUB.EXAMPLE:443/card.html#frontend/fr-1'),
+    scheme: own('http://hub.example/card.html#foryou/ut-1'), other: own('https://other.example/card.html#foryou/ut-1'), baseNoPath: own('https://pub.example/card.html#foryou/ut-1'),
+    kind: own('https://hub.example/card.html#vault/x'), noId: own('/card.html#foryou/'), query: own('/card.html?x=1#foryou/ut-1'), noHash: own('https://hub.example/card.html'),
+    signIn: own('https://u@hub.example/card.html#foryou/ut-1'), pathAlone: own('/card.html#foryou/ut-1', {}), noOrigin: own('https://hub.example/card.html#foryou/ut-1', {}),
+  };
+  ok(verdicts.origin === '{"kind":"foryou","id":"ut-1"}' && verdicts.path === '{"kind":"outbox","id":"p-1"}' && verdicts.base === '{"kind":"request","id":"rq-1"}' && verdicts.cased === '{"kind":"frontend","id":"fr-1"}'
+    && ['scheme', 'other', 'baseNoPath', 'kind', 'noId', 'query', 'noHash', 'signIn', 'noOrigin'].every((k) => verdicts[k] === 'null') && verdicts.pathAlone === '{"kind":"foryou","id":"ut-1"}',
+    'r12613 B: ownCardOf — the page\'s own origin, the instance\'s public address (its path, any case, a default port dropped) and the path alone are this hub\'s card; another instance, another scheme, the address without its path, an unknown kind, a malformed fragment, a query, a sign-in part are outside links', verdicts);
+  ok(['foryou', 'request', 'outbox', 'frontend', 'vault'].map((k) => `${CA.cardPressPlan(k, true)}/${CA.cardPressPlan(k, false)}`).join() === 'foryou/page,foryou/page,outbox/page,page/page,page/page',
+    'r12613 B / r12617 (b): a For-you item and a request open the For-you window, an outbox draft the Outbox, each while the page holds it; an id not held and EVERY frontend pairing request open the one-card page as before');
 }
 
 // B-3dc8 P2 U2b's follow (主开发 r8944): the frontend card — «It states the origin …» (5), and (4) a pin answered «not written» draws

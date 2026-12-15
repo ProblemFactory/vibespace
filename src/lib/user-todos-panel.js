@@ -826,6 +826,12 @@ export function installUserTodos(app) {
     // is laid out when the observer runs), the frame's others are none. → whether it placed
     chromeMoved: () => { if (chromeFrame) return false; chromeFrame = requestAnimationFrame(() => { chromeFrame = 0; }); if (annStack && annStack.isConnected) annPlace(); placeToastsSoon(); return true; },
   };
+  // r12613 B: what the page HOLDS OPEN, for this hub's own card address pressed inside VibeSpace (internal-link-ui pressCard) — an
+  // item by its id; a reach (rq-) or wake (wr-) request by the id its open item's action carries (the id is the key, never the type)
+  app.foryouHeld = {
+    item: (id) => todos.open.find((i) => i.id === id) || null,
+    request: (rid) => (/^(rq|wr)-/.test(String(rid)) ? todos.open.find((i) => i.action && i.action.id === rid) || null : null),
+  };
   app._syncInboxBadges = scheduleBadges;
 
   // «NEEDS YOU · N» ON A SESSION ROW (lane foryou-honest — the stress evaluation's P2-4 and the owner's B, 2026-10-25): the

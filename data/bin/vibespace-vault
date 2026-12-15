@@ -82,6 +82,7 @@ const USAGE = [
   '                             When a card asks for each run of a command, this is the way to stop it — ask once.',
   '  vibespace-vault request "<what you need, in the user\'s words>" --purpose "<what you will do with it>"',
   '                             [--into <row>.<field> | --kind api-key|password|secret|user-name] [--name <label>] [--note "<what it is for>"] [--host <h>[,<h>…]]',
+  '                             [--card-address] = also print the card\'s own address: ONLY for a message you send the user OUTSIDE VibeSpace (a Lark message, a mail), never in your chat reply',
   '                             --kind user-name (also username, user): a USER NAME — the card\'s field shows it (it is not a secret);',
   '                             it is never masked in what you write, and `list` prints its value beside its name while you may use it',
   '  vibespace-vault request "<what you need>" --purpose "<why>" --kind login --host https://<site>',
@@ -225,7 +226,7 @@ async function decryptCmd(ref, out, positional = []) {
 }
 
 async function requestCmd(rest) {
-  const { out, positional } = parseFlags(rest, { '--for': 'value', '--purpose': 'value', '--into': 'value', '--kind': 'value', '--name': 'value', '--note': 'value', '--host': 'value', '--update': 'value', '--standing': 'bool', '--command': 'value', '--tool': 'value', '--decrypt': 'value' });
+  const { out, positional } = parseFlags(rest, { '--for': 'value', '--purpose': 'value', '--into': 'value', '--kind': 'value', '--name': 'value', '--note': 'value', '--host': 'value', '--update': 'value', '--standing': 'bool', '--command': 'value', '--tool': 'value', '--decrypt': 'value', '--card-address': 'bool' });
   if (out['--decrypt'] !== undefined) return decryptCmd(out['--decrypt'], out, positional);   // B-0830 U3b: ask the user to decrypt a key that needs its passphrase
   if (out['--standing'] || out['--command'] !== undefined || out['--tool'] !== undefined) return standingCmd(positional, out);   // lane vault-standing-request
   // lane vault-paste-request: words (not a vault:// reference) ⇒ the PASTE shape — the user pastes a secret you do not have
@@ -283,7 +284,8 @@ async function pasteCmd(words, out) {
   else if (d.filed) { console.log(isTotp ? 'asked the user for a two-step code — one card with the Vault\'s own two-step fields; nothing waits on it' : t.login ? `asked the user for a website login on ${t.login} — one card with the Vault's own login form; nothing waits on it` : t.kind === 'file' ? 'asked the user for a file — one card with a file box (they choose it; its bytes never reach you); nothing waits on it' : `asked the user to paste it — a masked paste box; nothing waits on it`); console.log(d.filed); }   // lane chat-needs-you-card: the hub's line (the card + the tray) · lane login-request-card r3: a login's card said as what it is
   else console.log(isTotp ? `asked the user for a two-step code (${d.requestId}) — one card with the Vault's own two-step fields is in ${tray}; nothing waits on it` : t.login ? `asked the user for a website login on ${t.login} (${d.requestId}) — one card with the Vault's own login form is in ${tray}; nothing waits on it` : t.kind === 'file' ? `asked the user for a file (${d.requestId}) — one card with a file box is in ${tray} (they choose it; its bytes never reach you); nothing waits on it` : `asked the user to paste it (${d.requestId}) — a masked paste box is in ${tray}; nothing waits on it`);   // the file branch: r5813's reader (the third answer line)
   console.log('  where it goes: ' + where);
-  if (d.card && d.card.url) console.log('  on a phone: ' + d.card.url + (d.card.relative ? '  (a path on this hub: the instance has no public address set — join it to the address the user opens VibeSpace at)' : '  (the card alone — hand it to the user where you reach them)'));   // B-3dc8 U3
+  // r12616 (the owner's word): the card's own address is printed ONLY when the agent asks with --card-address (an agent handed it to the chat as the thing it filed); the hub's answer still carries its card field
+  if (out['--card-address'] && d.card && d.card.url) console.log('  card address, ONLY for a message you send the user OUTSIDE VibeSpace (a Lark message, a mail) — NEVER in your chat reply (this conversation already shows the card; link a file by its absolute path): ' + d.card.url + (d.card.relative ? '  (a path on this hub: the instance has no public address set — join it to the address the user opens VibeSpace at)' : ''));   // B-3dc8 U3
   if (t.note) console.log('  its description: ' + t.note);   // lane vault-entry-description (the user may edit it before pasting)
   console.log('  your next turn says «stored» (where, and how to use it) or «refused» — never the value; do other work meanwhile,');
   console.log('  and never ask for the secret in the chat');

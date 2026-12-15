@@ -118,7 +118,7 @@ console.log('§1 the PURE rule (src/agent-cli-text.js)');
 }
 
 // ── the FAKE route: counts every call, answers each path in the shape its CLI prints; `chars` = what it got, counted
-const FAKE = { calls: [], mode: 'count' };
+const FAKE = { calls: [], mode: 'count', card: null };   // card (§8, r12616): every filing answer carries it, as the hub's does
 const kept = (t) => (FAKE.mode === 'cut' ? [...String(t)].slice(0, 10).join('') : String(t));
 const counted = (t) => (FAKE.mode === 'none' ? {} : FAKE.mode === 'masked' ? { chars: T.chars(String(t).replace(/session:\S+/, 'session:«redacted»')), masked: ['session:'] } : FAKE.mode === 'scrubbed' ? { chars: T.chars(String(t).replace(/session:\S+/, 'session:«redacted»').replace(/token=\S+/, 'token=«redacted»')), masked: ['session:'], scrubbed: 2 } : { chars: T.chars(kept(t)) });   // lane bl-msg B-3e61: a route that names what its belt masked
 const srv = http.createServer((req, res) => {
@@ -149,8 +149,10 @@ const srv = http.createServer((req, res) => {
     else if (p === '/api/agent/channels/search') j = { ok: true, results: [], covered: 0 };
     else if (p === '/api/agent/feedback') j = { report: { id: 'fb-1' }, ...counted(body.text) };   // r6135: the feedback tool
     else if (p === '/api/agent/feedback/mine') j = { reports: [] };
+    else if (p === '/api/agent/vault/secret-request') j = { ok: true, filed: 'asked the user', target: {}, requestId: 'vr-1' };   // §8: the vault's paste request
     // lane bl-mail (r6017): watch's grammar is the SERVER's — it refuses a flag it does not know by name (src/channel-watch-spec.js)
     else if (p === '/api/agent/channels/watch' && (body.args || []).includes('--bogus')) { res.statusCode = 400; j = { error: 'unknown flag --bogus — watch takes --mode …', code: 'unknown-flag' }; }
+    if (FAKE.card && j && !j.error && /^\/api\/agent\/(user-todo|channels\/(reply|compose|request)|vault\/secret-request)$/.test(p) && (p !== '/api/agent/user-todo' || body.add)) j.card = FAKE.card;   // §8
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify(j));
   });
@@ -550,6 +552,30 @@ console.log('§7 the wiring: routes count, the copy ships, the words are taught'
     const man = read(`docs/agent/${topic}-manual.md`);
     ok(gateOf(/--text-file <path>/.test(man)) && gateOf(/--text -/.test(man)) && verdictOf(/refuses stray words/.test(man)), `vibespace-docs ${topic}: the manual says «long or quoted text: --text-file or --text - (stdin); the CLI refuses stray words»`);
   }
+}
+
+console.log('§8 THE CARD\'S OWN ADDRESS NEVER REACHES AN AGENT UNASKED (主开发 r12616 / r12617, the owner\'s word) — driven: every filing answer here carries its card, as the hub\'s does; each tool prints it only with --card-address');
+{
+  FAKE.card = { url: 'https://hub.example/card.html#outbox/p-9', relative: false };
+  const ASKF = path.join(REPO, 'data/bin/vibespace-ask'), CHNF = path.join(REPO, 'data/bin/vibespace-channels'), VLTF = path.join(REPO, 'data/bin/vibespace-vault');
+  const FILINGS = {
+    ask: [ASKF, ['a question with its card']],
+    'channels reply': [CHNF, ['reply', 'lark/oc_1', 'hello there']],
+    'channels compose': [CHNF, ['compose', 'gmail-1', '--to', 'a@example.com', '--subject', 'Hi', 'the body words']],
+    'channels request': [CHNF, ['request', 'lark/oc_1', 'to read the thread']],
+    'vault request': [VLTF, ['request', 'the build key', '--purpose', 'to run the build']],
+  };
+  const got = {};
+  for (const [k, [file, args]] of Object.entries(FILINGS)) got[k] = { plain: await run(file, args), asked: await run(file, [...args, '--card-address']) };
+  FAKE.card = null;
+  const holdsCard = (r) => /card\.html|one-card|on a phone:/i.test(r.out + r.err);
+  const filed = (r) => r.code === 0 && r.calls.length >= 1;
+  ok(Object.values(got).every((g) => filed(g.plain) && !holdsCard(g.plain)), 'unasked: ask, channels reply / compose / request and the vault\'s paste request each FILE and print no card address (the answer carried one)',
+    Object.fromEntries(Object.entries(got).map(([k, g]) => [k, { code: g.plain.code, calls: g.plain.calls.length, tail: (g.plain.out + g.plain.err).slice(-200) }])));
+  const lineOf = (r) => r.out.split('\n').filter((l) => l.includes('card.html'));
+  ok(Object.values(got).every((g) => filed(g.asked) && lineOf(g.asked).length === 1 && lineOf(g.asked)[0].startsWith('  card address, ONLY for a message you send the user OUTSIDE VibeSpace') && lineOf(g.asked)[0].endsWith(' https://hub.example/card.html#outbox/p-9')),
+    'asked with --card-address: each prints exactly ONE line with the address and what it is for (never the chat reply) — the flag is the tool\'s own (no flag law refused it, the watch grammar never sees it)',
+    Object.fromEntries(Object.entries(got).map(([k, g]) => [k, { code: g.asked.code, lines: lineOf(g.asked), err: g.asked.err.slice(-200) }])));
 }
 
 srv.close();

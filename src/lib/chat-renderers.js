@@ -93,7 +93,7 @@ export function notesAfterBlocks(html) {
 import { mcpParts } from './chat-run-summary.js';
 import { chatLinkOf, settingLinkOf, vsLinkOf } from './card-doors.js'; // lane card-door-in-chat: THE boundary — the chat's own links only, never a card's door; lane setting-doors pick 1: a link to one setting opens it
 import { splitLinks, hrefTarget, markOf, targetOfMark, runRe as vsRunRe, runFloor as vsRunFloor, hasScheme as hasVsScheme, MARK_PREFIXES as VS_MARKS } from '../internal-link.js'; // PURE (CJS): THE scheme's ONE grammar — every target (settings, conversation, desktop), the marks, the runs
-import { vsLinkHtml, pressInternalLink, internalLinkMenu } from './internal-link-door.js'; // lane login-request-card piece 1: THE drawing of a conversation / desktop link + the page's door (registered at boot)
+import { vsLinkHtml, pressInternalLink, internalLinkMenu, pressOwnCard } from './internal-link-door.js'; // lane login-request-card piece 1: THE drawing of a conversation / desktop link + the page's door (registered at boot)
 import { isSettingKey } from './settings-schema.js'; // lane setting-doors pick 1: THE client's schema test — a link only when the key IS a row
 import { assistantNoteOf, noteSentence, toolResultSentence } from './chat-run-summary.js'; // lane S3: text addressed to the ASSISTANT is a note, harness bookkeeping in a tool result is a sentence
 import { isVibespaceNotice, noticeCardView, impersonatesVibespace } from '../notification-senders.js'; // lane S3: a VibeSpace notice is titled "VibeSpace · …", never `Message from "…"`; S3 verify F3: decided by the record's PATH (`peerVia`), never its sender's name or first sentence
@@ -3406,6 +3406,7 @@ class ChatRenderers {
       e.preventDefault();
       e.stopPropagation();
       const { url, fp, rel } = this._linkTargets(link);
+      if (!rel && pressOwnCard(url || fp, { x: e.clientX, y: e.clientY, el: link })) { this._linkOp('url', 'opened', url || fp, this._sessionCtx().host); return; }   // r12613 B (主开发 r12617): THIS hub's own card address is an inside link — a plain press and a phone's tap open its item, before the copy road and the tap's menu (the menus keep Copy URL)
       const kind = rel ? 'rel' : fp ? 'path' : 'url';
       const open = () => rel ? this._openRelTarget(link, rel, { pressed: true }) : this._openLinkTarget(link, url, fp, { pressed: true });   // B-23e5 (a): a press — Ctrl+click, the touch menu's Open
       const copy = () => copyText(fp || rel || url).then(() => { this.flashLink(link, t('Copied!')); this._linkOp(kind, 'copied', fp || rel || url); });
@@ -3516,6 +3517,7 @@ class ChatRenderers {
 
   /** Open a chat link target: file path (with optional :line suffix) in viewer/explorer, URL in new tab */
   _openLinkTarget(link, url, fp, { pressed = false } = {}) {
+    if (pressOwnCard(url || fp)) { this._linkOp('url', 'opened', url || fp, this._sessionCtx().host); return; }   // r12613 B: the menus' Open of this hub's own card address — its item in place, never a new tab of the card page (nor the path road)
     // A local filesystem path is NEVER an http target. Markdown links to local
     // files — `[doc](/home/x/y.md)` → `<a href="/home/x/y.md">` — arrive here as
     // `url` (from href), and window.open('/home/…') makes the browser resolve it

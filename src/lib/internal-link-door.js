@@ -4,8 +4,9 @@
 // text when the label does not contain it (a stale or misleading label is visible); a target this page does not have is a chip that
 // cannot be pressed — «unknown conversation» / «unknown desktop». Nothing here acts: a press is the registered door's.
 import { t } from './i18n.js';
-import { escHtml } from './utils.js';
+import { escHtml, getInstanceUrl } from './utils.js';
 import { UI_ICONS } from './icons.js';
+import { ownCardOf } from '../card-address.js'; // PURE (CJS): r12613 B — is an address THIS hub's own card
 import { linkOf } from '../internal-link.js'; // PURE (CJS): the link as the list prints it — a BARE link is one whose words are that address
 
 let door = null;
@@ -16,6 +17,17 @@ export function linkTargetOf(kind, ref) {
   try { const r = door && door.targetOf ? door.targetOf(kind, ref) : null; return r && r.state ? r : { state: 'unsure', name: '' }; } catch { return { state: 'unsure', name: '' }; }
 }
 export function pressInternalLink(kind, ref, at = {}) { try { return door && door.press ? door.press(kind, ref, at) : null; } catch (e) { console.warn('[internal-link] press failed:', e); return null; } }
+/** r12613 B (主开发 r12617): A PRESS ON A LINK ASKS HERE FIRST (the chat's press point, For you's open). THIS hub's own card address
+ *  (ownCardOf over the page's own origin and the instance's public address the page holds, utils getInstanceUrl) is the page's:
+ *  the registered door opens its item in place, or the one-card page (an id the page does not hold, a frontend's pairing) → true;
+ *  any other address → false, and the caller opens it as before. */
+export function pressOwnCard(href, at = {}) {
+  let c = null;
+  try { c = ownCardOf(href, { origin: location.origin, base: getInstanceUrl() || '' }); } catch { c = null; }
+  if (!c || !door || !door.card) return false;
+  try { door.card(c.kind, c.id, String(href), at); } catch (e) { console.warn('[internal-link] card press failed:', e); }
+  return true;
+}
 export function internalLinkMenu(kind, ref, at = {}, flash = null) { try { if (door && door.menu) door.menu(kind, ref, at, flash); } catch (e) { console.warn('[internal-link] menu failed:', e); } }
 
 const ICON = { conversation: () => UI_ICONS.chat, desktop: () => UI_ICONS.monitor };

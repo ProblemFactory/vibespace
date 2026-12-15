@@ -34,4 +34,41 @@ function cardUrlOf(base, kind, id) {
   return /^https?:\/\/[^\s/?#@]+(?:\/[^\s?#]*)?$/i.test(b) ? { url: b + p, relative: false } : { url: p, relative: true };   // r6440 (3): a sign-in part (user@) never rides a link
 }
 
-module.exports = { CARD_KINDS, CARD_ID_RE, CARD_PAGE, CARD_HASH_RE, cardPath, cardReturnOf, cardUrlOf };
+/** An http(s) address with no query and no sign-in part, its scheme and host in lower case and a default port dropped — '' for
+ *  anything else (the verdict's one comparison form). */
+function absForm(u) {
+  const x = /^(https?):\/\/([^\s/?#@]+)(\/[^\s?#]*)?$/i.exec(String(u == null ? '' : u));
+  if (!x) return '';
+  const scheme = x[1].toLowerCase();
+  return `${scheme}://${x[2].toLowerCase().replace(scheme === 'https' ? /:443$/ : /:80$/, '')}${x[3] || ''}`;
+}
+
+/** THE PAGE's OWN CARD (主开发 r12613 B, the owner's word r12616): is `href` — a link's address as written — THIS hub's own card
+ *  address? → { kind, id } or null. Own = the card page's path alone (`/card.html#foryou/ut-…`, the form a hub with no public
+ *  address prints), or an absolute address whose part before the fragment is the page's own `origin` or the instance's own public
+ *  address `base` (cardUrlOf's base: it may carry a path) followed by the card page — scheme and host in any case, a default port
+ *  dropped — and in every case the fragment a card's by CARD_HASH_RE. Another instance's card, a query, a malformed fragment, any
+ *  other page → null: an outside link, as before. PURE. */
+function ownCardOf(href, { origin = '', base = '' } = {}) {
+  const s = String(href == null ? '' : href).trim();
+  const h = s.indexOf('#');
+  const m = h >= 0 ? CARD_HASH_RE.exec(s.slice(h)) : null;
+  if (!m) return null;
+  const head = s.slice(0, h);
+  const own = head === CARD_PAGE || (!!absForm(head) && [origin, base].some((b) => {
+    const p = String(b == null ? '' : b).trim().replace(/\/+$/, '');
+    return !!p && absForm(p + CARD_PAGE) === absForm(head);
+  }));
+  return own ? { kind: m[1], id: m[2] } : null;
+}
+
+/** WHAT A PRESS ON THE PAGE's OWN CARD DOES (r12613 B; 主开发 r12617 (b)), by kind and whether the page HOLDS the item open:
+ *  `foryou` — the For-you window at the item (a For-you item; a reach or wake request is a For-you item too, answered on it);
+ *  `outbox` — the Outbox at the draft; `page` — the one-card page, as before: an id the page does not hold (answered, cleared: the
+ *  card says what became of it) and EVERY frontend pairing request (its key is compared and pinned on the card page by design). PURE. */
+const CARD_IN_PLACE = Object.freeze({ foryou: 'foryou', request: 'foryou', outbox: 'outbox' });
+function cardPressPlan(kind, held) {
+  return held && Object.prototype.hasOwnProperty.call(CARD_IN_PLACE, kind) ? CARD_IN_PLACE[kind] : 'page';
+}
+
+module.exports = { CARD_KINDS, CARD_ID_RE, CARD_PAGE, CARD_HASH_RE, CARD_IN_PLACE, cardPath, cardReturnOf, cardUrlOf, ownCardOf, cardPressPlan };

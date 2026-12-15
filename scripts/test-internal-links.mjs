@@ -324,5 +324,61 @@ console.log('⑧ HOW AGENTS LEARN IT: one paragraph in the manual; NOTHING added
   ok(verdictOf(/vibespace:\/\/conversation/.test(intro + '\nput vibespace://conversation/<key> in your reply')), 'RED CONTROL: an intro that carried the form is caught');
 }
 
+console.log('⑧ THIS HUB\'S OWN CARD ADDRESS (主开发 r12613 B / r12617): an inside link — the plain press, the phone\'s tap and the menus\' Open take its item where the person is; an id not held and a frontend\'s pairing open the card page as before; another instance\'s card stays an outside link');
+{
+  globalThis.location = { origin: 'https://hub.example' };
+  const opened = [], ops = [];
+  globalThis.open = (u) => { opened.push(String(u)); return null; };
+  globalThis.__vsOp = (k, o) => { ops.push(`${k}:${o && o.outcome}`); };
+  try { navigator.clipboard = { writeText: () => new Promise(() => { }) }; } catch { }   // the copy road is taken, never ended (no flash to draw)
+  const cutLine = (src, head) => { const i = src.indexOf(head); if (i < 0 || src.indexOf(head, i + 1) >= 0) throw new Error(`ANCHOR GONE ${head.slice(0, 70)} — move the red with the product line`); return src.slice(0, i) + src.slice(src.indexOf('\n', i) + 1); };
+  const OLD_CHAT = (src) => cutLine(cutLine(src, '      if (!rel && pressOwnCard(url || fp, { x: e.clientX, y: e.clientY, el: link })) {'), '    if (pressOwnCard(url || fp)) { this._linkOp(\'url\', \'opened\', url || fp, this._sessionCtx().host); return; }');
+  const scene = async (patch) => {
+    const [CR8, DOOR8, UTIL8, UI8, FEED8] = await bundle(['src/lib/chat-renderers.js', 'src/lib/internal-link-door.js', 'src/lib/utils.js', 'src/lib/internal-link-ui.js', 'src/lib/outbox-feed.js'], patch);
+    const seen = [];
+    const app = { foryouHeld: { item: (id) => (id === 'ut-held' ? { id } : null), request: (rid) => (rid === 'rq-held' ? { id: 'ut-of-rq' } : null) },
+      openInbox: (o) => { seen.push(`inbox:${o.itemId}`); }, openChannelOutbox: (o) => { seen.push(`outbox:${o.show}`); } };
+    FEED8.noteOutbox({ at: Date.now(), proposals: [{ id: 'p-held', state: 'awaiting-approval' }, { id: 'p-sent', state: 'sent' }] });
+    UTIL8.setInstanceUrl('https://pub.example/vs');
+    DOOR8.registerInternalLinks({ card: (kind, id, href, at) => UI8.pressCard(app, kind, id, href, at, { open: (h) => { seen.push(`page:${h}`); } }) });
+    const press = (href) => { seen.length = 0; const r = DOOR8.pressOwnCard(href); return [String(r), ...seen].join(' '); };
+    const linkEl = (href) => { const el = { dataset: { href }, getAttribute: () => href, classList: { contains: (c) => c === 'chat-link' }, getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0 }) }; el.closest = (s) => (s === '.chat-link' ? el : null); return el; };
+    const renderer = (touch) => { const ml = mkEl(); const r = new CR8.ChatRenderers({ ws: null, sessionId: 's', app: { openSettingAt() { }, isTouch: touch }, backend: 'claude', compact: false, messageList: ml }); return { r, ml }; };
+    const click = (href, touch = false) => {
+      seen.length = 0; opened.length = 0; ops.length = 0;
+      const { r, ml } = renderer(touch); r.setupLinkHandler();
+      try { ml._ls.click({ target: linkEl(href), preventDefault() { }, stopPropagation() { }, clientX: 1, clientY: 2 }); } catch (e) { seen.push(`threw:${String(e && e.message).slice(0, 60)}`); }
+      return { seen: seen.slice(), ops: ops.slice(), opened: opened.slice() };
+    };
+    const menuOpen = (href) => {
+      seen.length = 0; opened.length = 0;
+      const { r } = renderer(false);
+      try { r._openLinkTarget(linkEl(href), href, null, { pressed: true }); } catch (e) { seen.push(`threw:${String(e && e.message).slice(0, 60)}`); }
+      return { seen: seen.slice(), opened: opened.slice() };
+    };
+    return { press, click, menuOpen };
+  };
+  const S = await scene(null);
+  const P = {
+    foryou: S.press('https://hub.example/card.html#foryou/ut-held'), base: S.press('https://pub.example/vs/card.html#foryou/ut-held'), path: S.press('/card.html#foryou/ut-held'),
+    request: S.press('/card.html#request/rq-held'), outbox: S.press('https://hub.example/card.html#outbox/p-held'),
+    gone: S.press('/card.html#foryou/ut-gone'), sent: S.press('/card.html#outbox/p-sent'), frontend: S.press('/card.html#frontend/fr-1'),
+    other: S.press('https://other.example/card.html#foryou/ut-held'), page: S.press('https://hub.example/p/abc'),
+  };
+  ok(P.foryou === 'true inbox:ut-held' && P.base === 'true inbox:ut-held' && P.path === 'true inbox:ut-held' && P.request === 'true inbox:ut-of-rq' && P.outbox === 'true outbox:p-held'
+    && P.gone === 'true page:/card.html#foryou/ut-gone' && P.sent === 'true page:/card.html#outbox/p-sent' && P.frontend === 'true page:/card.html#frontend/fr-1' && P.other === 'false' && P.page === 'false',
+    'THE DOOR (pressOwnCard → the page\'s pressCard): this hub\'s card at its own origin, at the instance\'s public address (its path) or as the path alone opens the For-you item / the request\'s item in the For-you window and the draft in the Outbox while the page holds them; an id not held and a frontend\'s pairing open the one-card page; another instance\'s card and any other page are not the door\'s', P);
+  const C = { plain: S.click('https://hub.example/card.html#outbox/p-held'), tap: S.click('/card.html#foryou/ut-held', true), other: S.click('https://other.example/card.html#foryou/ut-1'), open: S.menuOpen('https://hub.example/card.html#request/rq-held') };
+  ok(C.plain.seen.join() === 'outbox:p-held' && C.plain.ops.join() === 'link-open:opened' && C.tap.seen.join() === 'inbox:ut-held' && !C.other.seen.length && !C.other.ops.includes('link-open:opened') && !C.other.opened.length
+    && C.open.seen.join() === 'inbox:ut-of-rq' && !C.open.opened.length,
+    'THE CHAT\'s press point (the real ChatRenderers): a PLAIN press on this hub\'s card opens its item (not the copy road), a phone\'s tap too (not its two-item menu), the menus\' Open too (no new tab); another instance\'s card keeps the copy road', C);
+  const R = await scene(OLD_CHAT);
+  const RC = { plain: R.click('https://hub.example/card.html#outbox/p-held'), open: R.menuOpen('https://hub.example/card.html#outbox/p-held') };
+  ok(!RC.plain.seen.length && !RC.plain.ops.includes('link-open:opened') && RC.open.opened.join() === 'https://hub.example/card.html#outbox/p-held' && !RC.open.seen.length,
+    'RED (the chat\'s press point as it was, in a copy): the plain press copies the address and the menus\' Open takes a new tab of the card page — the legs above can fail', RC);
+  ok(/const openLink = async \(item, kind, ref, at = \{\}\) => \{[^\n]*\n    if \(pressOwnCard\(ref, at\)\) return true;/.test(read('src/lib/user-todos-actions.js')),
+    'For you\'s open (user-todos-actions openLink) asks the same door FIRST: this hub\'s card opens its item there too');
+}
+
 console.log(fail ? `✗ test-internal-links: ${pass} passed, ${fail} failed` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

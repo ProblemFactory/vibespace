@@ -32,7 +32,7 @@ import { appRefusalText } from './app-install-dialog.js'; // a refusal code → 
 import { shownDigest, openRowOf } from './app-card-model.js'; // design 009: the digest of the card pressed; the row an Installed card opens // Layer 0 apps: THE install dialog an agent's install proposal opens (the same component as "Install xpra on {machine}…")
 import { openResetCreditDialog } from './reset-credit-dialog.js'; // THE one reset-credit confirm dialog (design-reset-credits p2): the ask-mode item's button
 import { showReauthAccountDialog } from './channel-account-dialogs.js'; // lane channel-names-readable: a `channel-reauth` item's verb = THE account's Re-authorize dialog
-import { pressInternalLink } from './internal-link-door.js'; // lane login-request-card piece 1: THE press of a link of the scheme (the page's door)
+import { pressInternalLink, pressOwnCard } from './internal-link-door.js'; // lane login-request-card piece 1: THE press of a link of the scheme (the page's door)
 import { askArtifactRow, askArtifactProbe, linkTarget } from './foryou-links.js'; // PURE (lane foryou-attachments): an ask's chip → its artifact row + the open-time probe; a link in the words → its target
 import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // "Clear content…" (2026-09-28): THE confirm dialog + request path; a cleared item's words
 import { revealLeftMs, revealHeaders, askRevealPassword, forgetReveal, heldPressWords } from './vault-reveal.js'; // lane vault-run-door: a held run's «always» asks 验证是你 FIRST, in the press's own task
@@ -302,6 +302,7 @@ export function inboxModel(app) {
    *  tab); a path probed on the ASKER's host against its cwd (the chat's candidates) — a folder opens the explorer there,
    *  nothing found ⇒ a toast that says so. */
   const openLink = async (item, kind, ref, at = {}) => {   // `at` = the press's point (an ENDED conversation's two-item menu opens there)
+    if (pressOwnCard(ref, at)) return true;   // r12613 B: THIS hub's own card address — its item in place (or the card page, as before)
     const tg = linkTarget(kind, ref, { cwd: (item && item.cwd) || '', host: (item && item.hostId) || '' });
     if (!tg) return false;
     if (tg.open === 'url' || tg.open === 'mail') { window.open(tg.href, '_blank', 'noopener'); return true; }
