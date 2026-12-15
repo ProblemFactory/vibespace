@@ -102,7 +102,6 @@ if (require.main !== module) { module.exports = { ATTACH_EXT, extForMime, agentA
 const API = process.env.VIBESPACE_API;
 const args = process.argv.slice(2);
 const verb = args[0];
-const CARD_ADDRESS = args.includes('--card-address');   // 主开发 r12660: taken BEFORE the words are put first (watch's words lose the flag) — r12616 (the owner's word): the card's own address is printed ONLY when the agent asks with --card-address (an agent handed it to the chat as the thing it filed); the hub's answer still carries its card field
 const SESS = process.env.VIBESPACE_SESSION_TOKEN || (verb === 'withdraw' ? process.env.VIBESPACE_JOB_TOKEN : null);
 if (!API || !SESS) { console.error('vibespace-channels: not inside a VibeSpace session (VIBESPACE_API / token missing)'); process.exit(2); }
 
@@ -153,19 +152,25 @@ const CH_VERB_FLAGS = {
   const law = TX && typeof TX.flagLaw === 'function' ? TX.flagLaw({ tool: `vibespace-channels ${verb || 'list'}`, argv: args.slice(1), spec: own, doors: CH_SPEC && CH_SPEC.doors ? ['--text', '--text-file'] : [] }) : null;
   if (law) { console.error(law.error); process.exit(TX.STRAY_EXIT); }
 }
-// 主开发 r12652, THE LAW: a flag is never a verb's conversation, its text or its reason, at ANY place among the words. Every verb
-// reads its words by PLACE (args[1], args[2], chText(n)); so once the flag law has judged them, the words stand FIRST, in the order
-// the scan finds them, and every flag follows with its value — `reply <conv> --card-address "text"` files «text», as
-// `reply <conv> "text" --card-address` does (the release filed «--all» for `reply <conv> --all "text"`). watch is not reordered
-// (its rule flags are the hub's grammar): this CLI's own --card-address is taken out of its words.
-{
-  const verbSpec = verb === 'watch' ? null : (CH_VERB_FLAGS[verb] || CH_SPEC || (!verb ? CH_VERB_FLAGS.list : null));
-  if (TX && verbSpec && typeof TX.positionals === 'function') {
-    const scanSpec = CH_SPEC && CH_SPEC.doors ? { ...verbSpec, valued: [...(verbSpec.valued || []), '--text', '--text-file'] } : verbSpec;
-    const tail = args.slice(1), at = new Set(TX.positionals(tail, scanSpec).map((p) => p.at));
-    args.splice(1, tail.length, ...tail.filter((_, i) => at.has(i)), ...tail.filter((_, i) => !at.has(i)));
+// 主开发 r12652 / r12702, THE LAW: every read by place reads a word THE SCAN FOUND, or nothing. The scan is the flag law's own
+// (agent-cli-text scanArgs: a flag is two dashes and a letter — «--- Summary» is a text) over the verb's own table (its
+// CH_TEXT_SPEC row, else its CH_VERB_FLAGS row, the bare command's list row; the text doors counted as valued); word(k) is the
+// k-th word or undefined, never a flag, so a verb whose word is missing refuses by its own usage and nothing is filed or sent.
+// watch (its rule flags are the hub's grammar) takes its target as written and loses this CLI's own flag only where the flag
+// stands AS a flag (no flag-shaped word right before it that may be waiting for its value). «The flag was given» is the scan's
+// fact, never a match of letters (another flag's value, the text itself).
+const verbSpec = verb === 'watch' ? null : (CH_VERB_FLAGS[verb] || CH_SPEC || (!verb ? CH_VERB_FLAGS.list : null));
+const SCAN = TX && verbSpec && typeof TX.scanArgs === 'function'
+  ? TX.scanArgs(args.slice(1), CH_SPEC && CH_SPEC.doors ? { ...verbSpec, valued: [...(verbSpec.valued || []), '--text', '--text-file'] } : verbSpec)
+  : null;
+if (TX && verbSpec && !SCAN) { console.error(`vibespace-channels ${verb || 'list'}: refused — this CLI's word scan (agent-cli-text.js scanArgs) is missing beside it, so a flag could not be told from a word; nothing was sent — ask the user to reinstall the agent tools (Manage agents → the machine → Install)`); process.exit(2); }
+const word = (k) => (SCAN ? (SCAN.words[k - 1] ? SCAN.words[k - 1].word : undefined) : args[k]);
+let CARD_ADDRESS = !!(SCAN && SCAN.flags.some((f) => f.name === '--card-address' && f.bare));   // r12616: the card line only when asked
+if (verb === 'watch') {
+  for (let i = args.length - 1; i >= 1; i--) {
+    const before = String(args[i - 1]);
+    if (args[i] === '--card-address' && !((TX ? TX.FLAG_WORD : /^--[A-Za-z]/).test(before) && !before.includes('='))) { args.splice(i, 1); CARD_ADDRESS = true; }
   }
-  if (verb === 'watch') { const i = args.indexOf('--card-address'); if (i > 0) args.splice(i, 1); }
 }
 /** this verb's ONE text (the argument at index `at` — or, at = 'scan', the verb's last named positional as the scan finds
  *  it — or its door); any stray word ⇒ refused, exit 2, nothing sent */
@@ -1022,7 +1027,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
       if (r.removedByUser) console.log(`    the user removed your own notification here (${new Date(r.removedByUser.at).toISOString().slice(0, 16).replace('T', ' ')} UTC) — theirs to restore; a --mode wake ask goes to them`);
       return;
     }
-    const rest = args.slice(2).filter((x) => x !== '--card-address');   // r12616: this CLI's own flag (the card line), never a rule flag of the hub's grammar
+    const rest = args.slice(2);   // r12702: this CLI's own flag left the words above where it stood AS a flag; a rule flag's value stays its value
     const k = rest.indexOf('--spec');
     if (k >= 0 && /^@./.test(rest[k + 1] || '')) {
       try { rest[k + 1] = require('fs').readFileSync(rest[k + 1].slice(1), 'utf8'); } catch (e) { console.error(`--spec ${rest[k + 1]}: cannot read the file (${e.code || e.message})`); process.exit(1); }
@@ -1046,7 +1051,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
   // write may wait for the user's approval (`api_pending <id>` — `api wait <id>` prints the outcome). `api docs <cred>`
   // names the vendor's own reference — VibeSpace keeps no mapping of its paths.
   if (verb === 'api') {
-    const sub = args[1];
+    const sub = word(1);
     // B-3774 (b)'s full round, MUST 1 (主开发 r9037): the streamed call has its OWN budget — the hub answers it only once the whole file is
     // kept, and bounds that read itself at 50 minutes (src/channel-api.js STREAM_TOTAL_MS), so this one waits that long and a margin:
     // the hub's answer (kept, or refused by name) always comes first — the class budget of a minute cut any longer transfer
@@ -1068,7 +1073,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     if (sub === 'wait' && !pid) { console.error('usage: vibespace-channels api wait <proposal id> [--timeout 120]'); process.exit(1); }
     let r = null;
     if (!pid) {
-      const [cred, method, p] = [args[1], args[2], args[3]];
+      const [cred, method, p] = [word(1), word(2), word(3)];
       if (!cred || !method || !p) { console.error('usage: vibespace-channels api <cred> METHOD /path [--host h] [--header k:v]… [--json \'{…}\' | --body @file | --body -] [--why "…"] [--out file] [--stream --out file] [--wait]'); process.exit(1); }
       const fs = require('fs');
       const headers = {};
@@ -1109,7 +1114,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
       const fs = require('fs'), path = require('path');
       const dest = path.resolve(out);
       if (!outOk(dest)) { console.error(`write_path_refused: --out goes under this project, the temp dir or ~/Downloads — the file stays kept on the hub as ${r.kept.id}`); process.exit(1); }
-      const q = new URLSearchParams({ cred: args[1], id: r.kept.id });
+      const q = new URLSearchParams({ cred: word(1), id: r.kept.id });   // the train form of r12702 (every read by place reads a word the scan found): the first word as the scan found it, never args[1] (both roads, the call and the wait)
       const res = await CC.call(API + '/api/agent/channels/api/file?' + q, { headers: { Authorization: 'Bearer ' + SESS }, stream: true, ms: 600000 }).catch((e) => ({ _neterr: e.message }));
       if (res._neterr) { console.error('vibespace-channels: server unreachable (' + res._neterr + ')'); process.exit(3); }
       if (!res.ok) { let j = {}; try { j = await answerOf(res); } catch { } console.error((j.error || `the server answered ${res.status}`) + (j.code ? ' [' + j.code + ']' : '')); process.exit(1); }
