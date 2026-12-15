@@ -2134,9 +2134,9 @@ console.log('\n⑪b lane lark-minutes-scopes: 妙记 in the consent; every permi
       return p0.status;
     };
     // ONE ACCOUNT'S STORY, the owner's: its FIRST sign-in while the app's list omits X (nothing held — the list's word alone, the
-    // row stays) and Lark grants X (it IS enabled); later the sign-in dies (its last pass REFUSED, auth-expired) and he
-    // re-authorizes — on its own client (the record's own door, onAuthDone: his journal's «lark: connected as …»), then under
-    // another client (applyRebind)
+    // row stays) and Lark grants X (it IS enabled); later the sign-in dies (its last pass REFUSED, auth-expired) and the owner
+    // re-authorizes — on its own client (the record's own door, onAuthDone: its journal line «[channels] lark: connected», the
+    // account by its row id since B-ae8c), then under another client (applyRebind)
     const story = async (E, tag) => {
       APP.scopes = [...FLOOR, ...EXTRA_E2E]; stripMinutes = false; grantFilter = null; listOmit = new Set([X]); listTenant = new Set(); said0.length = 0;
       const { eng: eS, ol: olS } = await mkEngine(tag, E, { broadcast: (m) => msgs.push(m), log: capLog });

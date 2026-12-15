@@ -68,7 +68,7 @@
   "scripts/test-channels-engine.mjs": 6,
   "scripts/test-channels-fold-default.mjs": 1,
   "scripts/test-channels-groups-ui.mjs": 1,
-  "scripts/test-channels-lark-shape.mjs": 14,
+  "scripts/test-channels-lark-shape.mjs": 12,
   "scripts/test-channels-list-polish-ui.mjs": 1,
   "scripts/test-channels-list-polish.mjs": 2,
   "scripts/test-chat-hygiene-ui.mjs": 2,
