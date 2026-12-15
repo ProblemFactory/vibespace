@@ -3883,10 +3883,10 @@ console.log('\n§5c the charge is debited to the identity the authorization reso
       sessions.set('a1', s);
       ar.armIfEnabled('a1', s, Date.now() + 60_000, 'usage limit');
       ar.tick(Date.now() + 120_000);
-      return { guard, fired, led: () => { const b = guard.snapshot().budget.identities; return Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.length])); } };
+      return { ar, guard, fired, led: () => { const b = guard.snapshot().budget.identities; return Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.length])); } };
     };
     const W = mkAr();
-    await tick(40);
+    await W.ar.whenSettled();   // r12451: the continue's record on the writer's reply road — read once it settled (delivered, or put back), never after a clock
     ok('§5c CONTROL: the continue is DELIVERED (an unfired producer proves nothing) and the pool moved during the send',
       W.fired.length === 1);
     ok('§5c auto-resume charges the slot ITS authorization resolved, even when its own dep could not name one',
@@ -4644,11 +4644,11 @@ console.log('\n§5e the two calls that must NOT consume the budget: the probe an
     sessions.set('a1', s);
     ar.armIfEnabled('a1', s, Date.now() + 60_000, 'usage limit');
     ar.tick(Date.now() + 120_000);
-    return { guard, fired, charged: () => (guard.snapshot().budget.identities['sub-A'] || []).length };
+    return { ar, guard, fired, charged: () => (guard.snapshot().budget.identities['sub-A'] || []).length };
   };
   {
     const W = mkAr();
-    await tick(40);
+    await W.ar.whenSettled();   // r12451: on the settle, never a clock
     ok('§5e the continue IS delivered with a cap of 1 (the pre-gate PROBE took no slot)',
       W.fired.length === 1 && W.charged() === 1, JSON.stringify({ fired: W.fired.length, charged: W.charged() }));
     ok('§5e …and the charge converted its hold rather than leaving one behind',
@@ -4662,7 +4662,7 @@ console.log('\n§5e the two calls that must NOT consume the budget: the probe an
       !m.err && m.hits === 1, m.err || '');
     if (!m.err) {
       const W = mkAr(m.mod);
-      await tick(40);
+      await W.ar.whenSettled();   // r12451: on the settle, never a clock
       ok('§5e NEGATIVE CONTROL: a probe that holds makes the charging call refuse its OWN request — nothing ever fires',
         W.fired.length === 0 && W.charged() === 0, JSON.stringify({ fired: W.fired.length, charged: W.charged() }));
     }
@@ -5260,7 +5260,7 @@ console.log('\n§9 fail closed: an authorizer that throws spends nothing (P8)');
   sessions.set('x1', s);
   ar.armIfEnabled('x1', s, Date.now() + 60_000, 'usage limit');
   ar.tick(Date.now() + 120_000);
-  await tick(40);
+  await ar.whenSettled();   // r12451: on the settle, never a clock
   ok('§9 auto-resume: a throwing authorizer refuses the continue', fired.length === 0);
   ok('§9 …and the arm survives (the promise is intact; it is the money that is unavailable)', !!ar._armed.get('x1'));
 
@@ -5301,7 +5301,12 @@ console.log('\n§9 fail closed: an authorizer that throws spends nothing (P8)');
       sess.set('g1', gs);
       g.armIfEnabled('g1', gs, Date.now() + 60_000, 'usage limit');
       g.tick(Date.now() + 120_000);
-      await tick(60);
+      // r12451: on the facts, never a clock — the module's settle (every record out), then the fire's own mark (it comes down once the
+      // gate's chain and its delivery settled: §4's r2988 wait, bounded); a copy whose chain the settle does not track (40ad936d's, the
+      // negative control below: its rejected gate delivers from a .catch) is read on that mark
+      await g.whenSettled();
+      for (const t0 = Date.now(); gs._arFiring && Date.now() - t0 < 10000;) await tick(5);
+      await g.whenSettled();
       return { fires: fires.length, armed: !!g._armed.get('g1') };
     };
     const refuses = await gateRun(arMod, () => false);
