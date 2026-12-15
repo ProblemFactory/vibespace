@@ -988,20 +988,35 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
   ok(gateOf(drx.skel) && verdictOf(drx.real), 'B-f276 cure CONTROL (no drop, in a copy): the skeleton of the earlier answer stays beside the records', drx);
   const enx = await endScene(JC, 'jobs-triage-reread-ended-mut');
   ok(enx.state === 'up' && !enx.ended, 'B-f276 cure CONTROL (no late adoption, in a copy): the job that ended meanwhile stays «up» — never finalized, never told', enx);
-  const liftScene = async (Mod, name) => {
+  // 主开发 r12655 (lane bl-jobs): THE WAIT ON THE FACT, never on a time — the row read the note 50 ms after the read again, a wait that a
+  // loaded machine outran three times (11-18 twice; 12-15 at load 47 to 56): the lift runs on its own road after the read again loads
+  // (_unreadLift, not awaited by it). Now the read again's ANSWER is awaited, then the lift's OWN promise (the note's removal: its rename
+  // to done), taken as the engine hands it; bounded by LIFT_BOUND_MS and NAMED on expiry — never a bare wait. ITS RED, formed: the same
+  // scene with the note's removal HELD (the lift's _noteDone waits on the scene's word): the fixed 50 ms wait as it stood reads the note
+  // still there — the hosted red — while the lift's own promise, the hold let go, reads it gone
+  const LIFT_BOUND_MS = 10000;
+  const liftScene = async (Mod, name, { hold = false } = {}) => {
     const d = mkDir(name), F = path.join(d, 'jobs.json'), lb = JSON.stringify([rec('jb-f2760l01')]), note = path.join(d, 'jobs.json.corrupt-unread');
     plant(F, lb, 'folder');
     const J = engine(Mod, d, [], { unreadRetry: { firstMs: 3600e3, maxMs: 3600e3 } });
     if (J._logsNoteP) await J._logsNoteP;
     const wrote = fs.existsSync(note);
     unplant(F, lb, 'folder');
-    await J._unreadRetry('store'); await new Promise((r) => setTimeout(r, 50));
-    const out = { wrote, noteLeft: fs.existsSync(note), held: J._logsUnread.store };
+    let liftP = null, release = () => { };
+    const lift0 = J._unreadLift.bind(J); J._unreadLift = (...a) => (liftP = lift0(...a));   // the lift's own promise, as the read again starts it
+    if (hold) { const held = new Promise((r) => { release = r; }), done0 = J._noteDone.bind(J); J._noteDone = async (...a) => { await held; return done0(...a); }; }   // the removal held on the scene's word
+    await J._unreadRetry('store');   // the read again's answer (it loads, then starts the lift on its own road)
+    let fixedLeft = null;
+    if (hold) { await new Promise((r) => setTimeout(r, 50)); fixedLeft = fs.existsSync(note); release(); }   // THE RED: the row's fixed wait as it stood, over the held removal
+    const settled = liftP ? await Promise.race([liftP.then(() => true, () => true), new Promise((r) => { const t = setTimeout(() => r(false), LIFT_BOUND_MS); t.unref?.(); })]) : null;
+    const out = { wrote, lifted: !!liftP, settled, noteLeft: fs.existsSync(note), held: J._logsUnread.store, fixedLeft };
     J.shutdown(); return out;
   };
   const lf = await liftScene({ JobManager }, 'jobs-triage-reread-lift');
   const lfx = await liftScene(JC, 'jobs-triage-reread-lift-mut');
-  ok(gateOf(lf.wrote) && !lf.noteLeft && !lf.held && gateOf(lfx.wrote) && gateOf(lfx.noteLeft) && verdictOf(lfx.held), 'B-f276 cure (the ruling) + CONTROL (no lift, in a copy): a folder fault writes the note; the read again that loads lifts it — without the lift it holds the clean-up for good', { lf, lfx });
+  const lfh = await liftScene({ JobManager }, 'jobs-triage-reread-lift-held', { hold: true });
+  ok(gateOf(lf.wrote) && gateOf(lf.lifted) && lf.settled === true && !lf.noteLeft && !lf.held && gateOf(lfx.wrote) && !lfx.lifted && gateOf(lfx.noteLeft) && verdictOf(lfx.held), `B-f276 cure (the ruling) + CONTROL (no lift, in a copy): a folder fault writes the note; the read again that loads lifts it, the lift's own promise awaited (bounded ${LIFT_BOUND_MS / 1000} s${lf.settled === false ? ' — EXPIRED: the lift did not settle in its bound' : ''}) — without the lift it holds the clean-up for good`, { lf, lfx });
+  ok(lfh.fixedLeft === true && gateOf(lfh.lifted) && lfh.settled === true && !lfh.noteLeft && !lfh.held, `r12655 RED, formed (the note's removal HELD): the row's fixed 50 ms wait as it stood read the note still there (${lfh.fixedLeft}) — the hosted red; the lift's own promise, the hold let go, reads it gone (${!lfh.noteLeft})${lfh.settled === false ? ' — EXPIRED: the lift did not settle in its bound' : ''}`, lfh);
   const preL = "      return { a, pre: await this._unreadPrefetch(which, a, file) };   // cure r2: what the late load reads, off the loop\n";   // cure 2: inside the one in-flight slot
   ok(jsrc.split(preL).length === 2, 'B-f276 cure r2 control setup: the late load\'s prefetch is one line');
   const JP = MJ.load('src/jobs.js', editAnchor(jsrc, preL, '      return { a, pre: null };   // MUTANT: the late load reads on the loop\n', "src/jobs.js"), 'prefetch');
