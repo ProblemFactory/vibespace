@@ -76,7 +76,10 @@ function setup(ctx) {
       if (req.query.person === '1') return res.json(transcripts.personAsk(ref));   // B-cd4b r1035: a person's own act on a conversation whose history still waits (never a read)
       if (req.query.turnmap) return res.json(await transcripts.turnmap(ref));
       if (search) return res.json(await transcripts.searchIndexed(ref, search));
-      const payload = await transcripts.page(ref, { offset, limit, untilUuid: req.query.untilUuid });
+      // E8 (b) (主开发 r12487 (b)): `rs` = the asking view's resident mark (handed to a view only while the held setting is on) — a page
+      // of another resident is refused by name, and nothing more is read for it
+      const payload = await transcripts.page(ref, { offset, limit, untilUuid: req.query.untilUuid, ...(typeof req.query.rs === 'string' && req.query.rs ? { rs: req.query.rs } : {}) });
+      if (payload && payload.refused === 'resident-moved') return res.json(payload);
       if (req.query.withStatus) {
         const st = await transcripts.status(ref);
         payload.chatStatus = st.chatStatus;

@@ -1617,6 +1617,7 @@ class ChatView {
         // H3 (主开发 r7174): the log's HEAD LINE from every attach of this view — set when the hub says the earlier part is not shown or
         // answers only the newest part (B-12e0, headLineText), cleared when an attach answers the whole log (a later open read the disk)
         this.setHeadNote(headLineText(msg));
+        this._noteResidentMark(msg);   // E8 (b) (主开发 r12487 (b)): a view's resident mark from every attach of it (a live window's answer carries none)
         this._channelTouches?.onAttached(); // §26: the witness's ring is the server's (it survived a restart) — read it again
         this._refreshArtifacts({ open: true }); // lane artifacts-model: the Artifacts chip reads the server's registry (the whole conversation, not the loaded slab)
         this._paintOutboxChip(); // lane outbox-session-chip: the session's ids are known now — the chip re-asks the held Outbox rows
@@ -3348,6 +3349,20 @@ class ChatView {
     return { backend, backendSessionId, claudeId: legacyIdFor(backend, backendSessionId), cwd: match?.cwd || spec.cwd || '', host: match?.host || specHost };
   }
 
+  /** E8 (b), THE VIEW's OWN RESIDENT (主开发 r12487 (b)): the mark of the resident a view drew, from the hub's view answer (only while the
+   *  held setting history.smallFirstLoad is on) — every offset page carries it back; any other answer (a live window, setting off) clears it */
+  _noteResidentMark(msg) { this._residentMark = msg && typeof msg.residentMark === 'string' && msg.residentMark ? msg.residentMark : null; }
+  /** a page refused as of another resident: every page in flight drops its slab (the window's offsets are void), and the view is drawn
+   *  again from the read that stands — ONCE a mark (the reload hands the new one); its words are a passing line, never an error row */
+  _residentMoved() {
+    this._windowGen = (this._windowGen || 0) + 1;
+    if (!this._readOnly || this._residentMovedFor === this._residentMark) return;
+    this._residentMovedFor = this._residentMark;
+    this._showHistoryStatus(t('This history was read again while this window was open, so the window is drawn again from it.'), { kind: 'info', autoHideMs: 6000 });
+    this._reopenForce = true;   // r10016 R5's road: the slab is replaced even where its ids look the same (they count another list)
+    this._reloadHistory();
+  }
+
   // Fetch a range of messages from server
   async _fetchMessages(offset, limit) {
     const data = await this._fetchMessagePage(offset, limit);
@@ -3366,6 +3381,7 @@ class ChatView {
     });
     if (host) query.set('host', host); // remote transcript: refresh local cache server-side
     if (withStatus) query.set('withStatus', '1');
+    if (this._residentMark) query.set('rs', this._residentMark);   // E8 (b) (主开发 r12487 (b)): a view's pages are read from the resident it drew — only a view the hub handed a mark sends one
     const res = await fetch(`/api/session-messages?${query.toString()}`);
     // An HTTP failure (500 on an unreadable transcript, a remote fetch that
     // blew up, a proxy error page) used to fall straight into res.json(): when
@@ -3381,6 +3397,10 @@ class ChatView {
       if (!quietRefusal) this._sayReaderRestarting(info);
       throw Object.assign(new Error(this._readerAskWords(info)), { code: data.notLoaded });
     }
+    // E8 (b) (主开发 r12487 (b)): the hub read this conversation again under another bound since this view drew it — its offsets count
+    // another list, so no page of it is drawn here: the view is drawn again from the read that stands (the re-anchor), said once
+    if (data && data.refused === 'resident-moved') { this._residentMoved(); throw Object.assign(new Error(t('This history was read again while this window was open, so the window is drawn again from it.')), { code: 'resident-moved' }); }
+    if (data && this._residentMovedFor) this._residentMovedFor = null;   // a page of the drawn resident came: a later move re-anchors again
     if (applyTotal && typeof data.total === 'number') this._total = data.total; // (a tail fetch applies its own once its slab is the view — r4)
     return data;
   }
@@ -3952,6 +3972,7 @@ class ChatView {
       slab = Math.min(200, slab * 2);
       }
     } catch (e) {
+      if (e?.code === 'resident-moved') return;   // E8 (b): the view is drawn again from the read that stands (_residentMoved) — no error row
       // Unhandled before: the scroll handler calls this un-awaited, so a
       // rejection just vanished into the console and scroll-up "did nothing".
       this._showHistoryStatus(t('Couldn\'t load earlier messages'), {
@@ -4485,6 +4506,7 @@ class ChatView {
       if (msg.type === 'error') { this._reaskEvent({ type: 'not-loaded', code: code(), info: null }); return true; }
       if (this._disposed) return true;
       if (msg.type !== 'attached') return false;
+      this._noteResidentMark(msg);   // E8 (b): the read this slab is drawn from (its pages carry its mark)
       if (msg.messages?.length) this._reloadViewSlab(msg);
       this._reopenForce = false;   // r10016 R5: one press, one forced redraw
       if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { again: true, info: msg.historyNotLoadedInfo || null });
@@ -4689,6 +4711,7 @@ class ChatView {
       slab = Math.min(200, slab * 2);
       }
     } catch (e) {
+      if (e?.code === 'resident-moved') return;   // E8 (b): the view is drawn again from the read that stands (_residentMoved) — no error row
       // Same silent class as _extendTop: the scroll handler never awaits this.
       this._showHistoryStatus(t('Couldn\'t load more messages'), {
         kind: 'error',
@@ -5154,6 +5177,7 @@ class ChatView {
     try { msgs = await this._fetchMessages(start, end - start); }
     catch (e) {
       if (stale && stale()) return false;
+      if (e?.code === 'resident-moved') return false;   // E8 (b): the view is drawn again from the read that stands (_residentMoved)
       this._showHistoryStatus(t('Couldn\'t load that part of the conversation'), {
         kind: 'error', retry: () => this.jumpToIndex(targetIdx),
       });
@@ -5263,6 +5287,7 @@ class ChatView {
     catch (e) {
       if (call !== this._tailCall) return;   // a newer tail call answers for the view
       if (stale()) { this._releaseTailHold(hold); return false; } // a stale landing's failure is nobody's to say
+      if (e?.code === 'resident-moved') { this._releaseTailHold(hold); return false; }   // E8 (b): the view is drawn again from the read that stands (_residentMoved)
       this._showHistoryStatus(t('Couldn\'t load the latest messages'), {
         kind: 'error', retry: () => this.jumpToBottom(),
       });

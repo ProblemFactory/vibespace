@@ -343,6 +343,15 @@ function deviceCause(a) {
  *  numbers; never a path, never the raw numbers. An append keeps it; an adoption (another conversation id) or a replaced file (another
  *  inode) changes it. */
 const fileMark = (conv, dev, ino) => require('crypto').createHash('sha256').update(`${conv}\u0000${dev}\u0000${ino}`).digest('base64url').slice(0, 16);
+/** E8 (b), THE VIEW's OWN RESIDENT (主开发 r12487 (b) — the law: A WINDOW's LATER PAGES ARE READ FROM THE RESIDENT THE WINDOW DREW): the
+ *  mark of a resident's start — ONE opaque value the page only hands back and the service only compares: a short hash over the file's
+ *  device and inode numbers and the start's byte (never a path, never the raw numbers); a resident read from the file's first byte (no
+ *  stamp) is «whole». Under the held setting history.smallFirstLoad the store's one entry of a file may be read again under another bound
+ *  after a view drew it (another window's late seed and its turn back, an unseen open, a flip, the decision let go): its start moves, and
+ *  so does this mark */
+const residentMarkOf = (stamp) => (stamp && Number.isFinite(Number(stamp.byte)) && Number(stamp.byte) > 0
+  ? require('crypto').createHash('sha256').update(`${stamp.dev}\u0000${stamp.ino}\u0000${stamp.byte}`).digest('base64url').slice(0, 16)
+  : 'whole');
 /** the gap answer as the page may see it: the worker's `fid` taken out; the mark put in when asked (`mark`) */
 const withMark = (gap, conv, mark) => { if (!gap || typeof gap !== 'object' || !gap.fid) return gap; const { fid, ...rest } = gap; return mark && fid && conv ? { ...rest, file: fileMark(conv, fid.dev, fid.ino) } : rest; };
 const readRefusal = (e) => { console.warn(`[transcript] an older range could not be read: ${(e && (e.code || e.message)) || e}`); return Object.assign(new Error('the transcript could not be read'), { code: 'transcript-unreadable' }); };
@@ -815,15 +824,21 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // it — `notLoaded`, the page's «not loaded yet» — never a short history passed off as the whole one
     const notLoaded = sm.notLoaded || null;
     const notLoadedInfo = notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null;   // r1243: which door, when again; B-a60e (r2439): «not known yet» one more cause
-    return { mm, session, notLoaded, notLoadedInfo };
+    // E8 (b) (主开发 r12487 (b)): the resident this read converted — a page asked with its window's mark is compared with it (`page`)
+    return { mm, session, notLoaded, notLoadedInfo, read: true, resident: require('./session-store').residentStartOf(sm.raw()) };
   }
   const saidOf = (v) => (v && v.notLoaded ? { notLoaded: v.notLoaded, ...(v.notLoadedInfo ? { storageHung: v.notLoadedInfo.storageHung, readerGone: !!v.notLoadedInfo.readerGone, readerCause: v.notLoadedInfo.readerCause || null, ...(v.notLoadedInfo.notKnownYet ? { notKnownYet: v.notLoadedInfo.notKnownYet } : {}), retryAt: v.notLoadedInfo.retryAt, retryIn: Number(v.notLoadedInfo.retryAt) ? Math.max(0, v.notLoadedInfo.retryAt - Date.now()) : null } : {}) } : {});   // retryIn: the delay from the hub's now (a page's clock is not the hub's)
 
-  async function page(ref, { offset, limit, untilUuid } = {}) {
+  async function page(ref, { offset, limit, untilUuid, rs } = {}) {
     const r0 = norm(ref);
     const viaDev = await tryDevice(r0, 'page', { offset, limit, untilUuid });
     if (viaDev) return viaDev;
     const v = await view(ref), { mm } = v;
+    // E8 (b), THE VIEW's OWN RESIDENT (主开发 r12487 (b)): a page asked with its window's mark (`rs`, handed to a view only while the held
+    // setting is on: src/ws-handler.js) is read from the resident the window drew, or refused BY NAME — never a page of another read,
+    // whose offsets count another list (cards of two reads). Only this road's own read is compared: a live conversation whose history is
+    // loaded answers from its normalizer, as today; a history not loaded says so first (saidOf)
+    if (typeof rs === 'string' && rs && v.read === true && !v.notLoaded && residentMarkOf(v.resident) !== rs) return { messages: [], total: mm.total, refused: 'resident-moved' };
     if (untilUuid) {
       const idx = mm.messages.findIndex((m) => m.uuid === untilUuid);
       const upto = idx >= 0 ? idx + 1 : mm.total;
@@ -1534,5 +1549,5 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 createTranscriptService.rangeCardsOn = rangeCardsOn;
 createTranscriptService.rangeRoad = rangeRoad;
 createTranscriptService.firstTurnWalk = firstTurnWalk;
-module.exports = { seedAtHand, answerSmallOpen, createTranscriptService, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
+module.exports = { seedAtHand, answerSmallOpen, residentMarkOf, createTranscriptService, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
   _walksForTest: { WALKING, WALK_COUNT, walkKey, walkTurn, reachOf, keepOpt, reset: () => { WALKING.clear(); INFLIGHT.clear(); Object.assign(WALK_COUNT, { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } }); } } };

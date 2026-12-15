@@ -531,9 +531,9 @@ const SETTINGS_SCHEMA = {
     // 主开发 r12261 (1): HELD — it exists for the server and the suites, off; no row is drawn until the owner's word on the window's numbers
     // 主开发 r12487 (a), the full round: the hold is NOT LIFTED before its preconditions, each named in the held reason and the kb entry
     held: 'a smaller first load waits for the owner\'s word on the window\'s numbers (how often a long conversation opens unseeded): no row is drawn until then (主开发 r12261 (1)). '
-      + 'PRECONDITIONS OF LIFTING THE HOLD (主开发 r12487): (1) a read-only history view\'s later pages are read from the resident the view drew — today its offset pages over HTTP '
-      + 'can come from a later read under another bound once the shared decision turned (another window\'s late seed, an unseen open, a flip, the decision let go), '
-      + 'so a page drawn from the 32 MiB list by offsets counted in the 4 MiB one shows far earlier messages right above the window with no hole mark: cards of two reads; '
+      + 'PRECONDITIONS OF LIFTING THE HOLD (主开发 r12487): (1) MET by the view\'s resident mark (r12487 (b)): a read-only history view\'s later pages are read from the resident the view drew, '
+      + 'or refused by name and the view drawn again from the read that stands — a later read can stand under another bound once the shared decision turned (another window\'s '
+      + 'late seed, an unseen open, a flip, the decision let go), and its offsets count another list (cards of two reads); '
       + '(2) the readings that follow the resident\'s size and never ask a seed or turn back, which cover only the newest 4 MiB after a small decision: '
       + 'the status read (the history route\'s status, and a first seeded attach\'s and a view\'s chatStatus), the minimap\'s turn map, the indexed search, the resume page\'s status '
       + '(docs/kb-file-structure.md, THE FIRST LOAD\'S BOUND)',

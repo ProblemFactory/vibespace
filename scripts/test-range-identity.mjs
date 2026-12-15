@@ -1570,10 +1570,19 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
     };
     const vb = await viewOne(TSM, SEAMm.VIEW_PREFIX, true), vbRed = await viewOne(TSM, 'view-b-view-conv', false);
     const WSv = read('src/ws-handler.js');
+    // the view branch's wiring BY ITS CALLS' SHAPE, never by one spelling of their keys (主开发 r12487, the full round: a count of one key
+    // order was a trap the product bent to): its walk, its read, its seed and its open's answer each name the view's ONE prefix, history-seam
+    // VIEW_PREFIX, and the page's seen word, in whatever order their keys stand; no prefix anywhere is the page's own id. RED: a copy whose
+    // seed takes the page's own id
+    const VIEW_CALLS = ['attachWalk', 'readOffLoop', 'attachSeed', 'answerSmallOpen'];
+    const viewWiring = (src) => { const lines = src.split('\n');
+      const byCall = VIEW_CALLS.map((c) => lines.filter((l) => l.includes(`${c}(`) && /\bprefix: require\('\.\/history-seam'\)\.VIEW_PREFIX\b/.test(l) && /\bseen: data\.seen\b/.test(l)).length);
+      return { byCall, every: byCall.every((n) => n === 1), other: /prefix: data\.sessionId \|\| 'view'/.test(src) }; };
+    const vw = viewWiring(WSv), vwRed = viewWiring(WSv.replace(/(attachSeed\([^\n]*?)prefix: require\('\.\/history-seam'\)\.VIEW_PREFIX/, "$1prefix: data.sessionId || 'view'"));
     ok(vb.walking === 1 && vb.passAsks === 1 && vb.rangeAsks === 0 && vb.ft.joined === true && vb.joined >= 2 && vb.seamPrefix === SEAMm.VIEW_PREFIX
       && vbRed.walking === 2 && vbRed.passAsks === 2 && vbRed.ft.joined === false
-      && (WSv.match(/prefix: require\('\.\/history-seam'\)\.VIEW_PREFIX, seen: data\.seen/g) || []).length === 2 && !/prefix: data\.sessionId \|\| 'view'/.test(WSv),
-      `MUST ONE (主开发 r9835): ONE NAME FOR A VIEW's WALK — its attach walk, its first turn and its first older page are one drive (walks in flight ${vb.walking}, pass asks ${vb.passAsks}, the first turn joined: ${vb.ft.joined}, the page waiting on it: ${vb.rangeAsks === 0}); the view branch's walk and seed take history-seam VIEW_PREFIX («${vb.seamPrefix}», the route's view seam) — RED (the attach under the view's own id): ${vbRed.walking} walks of one file at once, the first turn joined ${vbRed.ft.joined}`, { vb, vbRed });
+      && vw.every && !vw.other && !vwRed.every && vwRed.other,
+      `MUST ONE (主开发 r9835): ONE NAME FOR A VIEW's WALK — its attach walk, its first turn and its first older page are one drive (walks in flight ${vb.walking}, pass asks ${vb.passAsks}, the first turn joined: ${vb.ft.joined}, the page waiting on it: ${vb.rangeAsks === 0}); the view branch's walk, read, seed and answer take history-seam VIEW_PREFIX («${vb.seamPrefix}», the route's view seam; one call each by its shape: ${vw.byCall.join(' / ')}; RED, a seed under the page's own id: ${vwRed.byCall.join(' / ')}) — RED (the attach under the view's own id): ${vbRed.walking} walks of one file at once, the first turn joined ${vbRed.ft.joined}`, { vb, vbRed, vw, vwRed });
 
     // 主开发 r9835 (g): THE FIRST TURN's GUARD — with the switch off a first turn asks the lane nothing; RED: a copy without the guard asks
     // once. AN UNSET SWITCH reads OFF: the train's one reading (src/history-at.js rangeCardsOn, record 3299), on only when set on.

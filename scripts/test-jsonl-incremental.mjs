@@ -49,7 +49,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratchHome, fixtureSid } from './scratch.mjs';
+import { scratchHome, fixtureSid, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 
@@ -637,6 +638,56 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
       ok(shown.wasSmall && !re.firstLoadSmall() && view(re) === off.view && reads === 1 && shown.after !== off.recs && !CX.firstLoadWasLate(fp),
         `(k) A RE-ATTACH WHOSE HISTORY IS LOADED reads its reader under today's bound (one read, no mark): every reading it takes equals the setting-off reader's — RED (the same reader as a shown opener): the ${SMALL / 1048576} MiB resident's records`, { reads, shownSmall: shown.wasSmall });
     }
+  } finally { CX.wireFirstLoad({}); }
+}
+
+// ── (l) E8 (b), THE VIEW's OWN RESIDENT (主开发 r12487 (b), the full round's must): a read-only view drawn from the 4 MiB resident takes
+// its offset pages over HTTP from a LATER read (src/transcript-service.js page → view → readView: a warm with no prefix, so no decision of
+// its own), which stands under whatever bound the shared decision holds by then — once it turned, the page's offsets, counted in the 4 MiB
+// list, index the 32 MiB one (cards of two reads). The law: A WINDOW's LATER PAGES ARE READ FROM THE RESIDENT THE WINDOW DREW — the view
+// takes its resident's mark (residentMarkOf; src/ws-handler.js hands it only while the setting is on) and every page carries it back; the
+// service refuses BY NAME where its read's resident differs. RED: a copy of the service without the comparison draws the other read's
+// page at the view's offsets. ──
+{
+  const CX = require('../src/adapters/codex.js'), TS = require('../src/transcript-service.js');
+  const REPO = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+  const ON = (k) => (k === 'history.smallFirstLoad' || k === 'history.rangeCards' ? true : undefined);
+  const idsOf = (ms) => (ms || []).map((m) => m && (m.uuid || m.id)).join(',');
+  try {
+    CX.wireFirstLoad({ serverSetting: ON });
+    const sid = fixtureSid('c0f1'), fp = path.join(PROJ, sid + '.jsonl');
+    writeBig(fp, sid, 7 * 1048576, 1200);   // past the small bound's whole rule (6 MiB), whole under today's: the two residents differ
+    const st = fs.statSync(fp);
+    const ref = () => ({ backend: 'claude', sessionId: sid, cwd: CWD, memo: {} });   // one request, one read (each page its own request)
+    /** the scene on a service `T`: the view draws the 4 MiB resident (the decision small, as decideFirstLoad notes a shown open with its
+     *  seed at hand); a page of it with its mark; then the shared decision turns (an unseen open of the same conversation notes today's
+     *  bound) and the view asks its next page with the same mark — and an old page (no mark) the same offsets */
+    const scene = async (T) => {
+      const svc = T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SessionMessages(s), hosts: null });
+      clearCache(); CX.noteFirstLoad(fp, { ino: st.ino, small: true });
+      const v4 = await svc.view(ref()), mark4 = TS.residentMarkOf(v4.resident), n4 = v4.mm.total, at = Math.max(0, n4 - 120);
+      const drawn = idsOf(v4.mm.slice(at, 20));
+      const before = await svc.page(ref(), { offset: at, limit: 20, rs: mark4 });
+      CX.noteFirstLoad(fp, { ino: st.ino, small: false });
+      const after = await svc.page(ref(), { offset: at, limit: 20, rs: mark4 });
+      const plain = await svc.page(ref(), { offset: at, limit: 20 });
+      const v32 = await svc.view(ref()), mark32 = TS.residentMarkOf(v32.resident);
+      const again = await svc.page(ref(), { offset: at, limit: 20, rs: mark32 });
+      return { mark4, mark32, n4, n32: v32.mm.total, at, drawn, before: idsOf(before.messages), beforeRefused: before.refused || null, after, plain: idsOf(plain.messages), again: idsOf(again.messages), againRefused: again.refused || null };
+    };
+    const g = await scene(TS);
+    let r = null;
+    try { r = await scene(mutantCopies('jsonl-incr-view-resident', REPO).load('src/transcript-service.js', anchored(fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf-8'), "if (typeof rs === 'string' && rs && v.read === true", "if (false && typeof rs === 'string' && rs && v.read === true", 'the page with no comparison'), 'no-compare')); } catch (e) { r = { threw: String(e && e.message || e).slice(0, 200) }; }
+    ok(g.mark4 !== 'whole' && g.mark4 !== g.mark32 && g.n4 < g.n32 && g.before === g.drawn && g.beforeRefused === null
+      && g.after.refused === 'resident-moved' && Array.isArray(g.after.messages) && g.after.messages.length === 0 && g.plain !== g.drawn && g.again !== '' && g.againRefused === null
+      && !!r && !r.threw && r.after && !r.after.refused && idsOf(r.after.messages) !== r.drawn,
+      `(l) A VIEW's LATER PAGES ARE READ FROM THE RESIDENT IT DREW: the view drawn from the 4 MiB resident (${g.n4} messages) pages at offset ${g.at} with its mark — the page it drew (${g.before === g.drawn}); the shared decision turned (the entry read again under 32 MiB, ${g.n32} messages), its next page with the same mark is REFUSED BY NAME («${g.after.refused}», no message), where an ask with no mark (an old page, the setting off) is answered from the other read (its page the view's: ${g.plain === g.drawn}); a page with the new read's mark is answered — RED (the service without the comparison): ${r && r.threw ? 'threw ' + r.threw : `the moved page answered (${r && r.after ? r.after.messages.length : '?'} messages, the view's own: ${r && r.after ? idsOf(r.after.messages) === r.drawn : '?'})`} — cards of two reads`, { g: { ...g, after: { refused: g.after.refused, n: (g.after.messages || []).length } } });
+    // the wiring (each a word handed on, never one spelling of its order): the view's answer carries the mark only while the setting is on
+    // and never for a paired machine's copy; the route hands the page its `rs`; the page sends the mark it was handed and takes the refusal
+    const WS = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf-8'), RT = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf-8'), CV = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf-8');
+    const wired = { mark: /const viewMark = !data\.host && require\('\.\/adapters\/codex\.js'\)\.smallFirstLoadOn\(\) \? /.test(WS) && WS.includes('...(viewMark ? { residentMark: viewMark } : {})'),
+      route: /transcripts\.page\(ref, \{[^\n]*\brs: req\.query\.rs\b/.test(RT), sends: CV.includes("if (this._residentMark) query.set('rs', this._residentMark);"), takes: CV.includes("data.refused === 'resident-moved') { this._residentMoved();") };
+    ok(Object.values(wired).every(Boolean), `(l) its wiring: the view's answer hands the mark only while the setting is on, never for a paired machine's copy (${wired.mark}); the route hands the page its mark (${wired.route}); the page sends the mark it holds (${wired.sends}) and a refusal re-draws the view from the read that stands (${wired.takes})`, wired);
   } finally { CX.wireFirstLoad({}); }
 }
 

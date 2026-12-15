@@ -1127,6 +1127,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           }
           if (msg.historyNotLoaded) chatView._sayHistoryNotLoaded?.(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: the first attach of a history that waits on the reader
           if (msg.viewOnly) chatView._setReadOnly();
+          chatView._noteResidentMark?.(msg);   // E8 (b) (主开发 r12487 (b)): a view's resident mark — its offset pages carry it back
           winInfo.onClose = () => {
             const shouldKill = !msg.viewOnly && (this.settings.get('window.closeBehavior') ?? 'terminate') === 'terminate';
             if (shouldKill) this.endConversation(serverId, undefined, { endTree: this._personClose() });   // B-70f9 ② · B-c134: the person's setting — a close IS their Terminate
