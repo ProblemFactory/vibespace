@@ -6,7 +6,13 @@
 // Run: T_HOST=<ip> T_USER=<user> T_KEY=<keyfile> [T_PORT=22] node scripts/test-graduate-dial.mjs
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { freePort, vncEnv, withoutVendorKeys, CSP_REPORTS_ENV, scratch } from './scratch.mjs';
+import { freePort, vncEnv, withoutVendorKeys, CSP_REPORTS_ENV, scratch, endRootedProcesses } from './scratch.mjs';
+// B-1279 / B-442c (主开发 r12768, slice B2): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
+// what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
+// endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
+// a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
+// no lineage to the run). The exit's road ends the roots first too (a crash's or a signal's road); every end it had stays.
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
@@ -36,6 +42,7 @@ const env={...driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(proc
 const GRAD_HOME = path.join(RUN, 'home'); fs.mkdirSync(GRAD_HOME, { recursive: true, mode: 0o700 });
 const PORT = await freePort(); // per-process (scripts/scratch.mjs)
 const srv=spawn('node',[path.join(WT,'server.js')],{cwd:WT,env:{...env, ...VNC_ENV,PORT:String(PORT),VIBESPACE_SKIP_AGENT_HOOKS:'1',VIBESPACE_PUBLIC_URL:`http://127.0.0.1:${PORT}`,HOST:'127.0.0.1',HOME:GRAD_HOME},stdio:['ignore','pipe','pipe']});
+process.on('exit', () => { endsOf([WT, RUN]); });   // B-1279 (r12768, slice B2): the exit's road — the roots' end, a crash's too
 let log=''; srv.stdout.on('data',d=>{log+=d;}); srv.stderr.on('data',d=>{log+=d;});
 const req=(m,p,body)=>new Promise((res,rej)=>{const d=body?JSON.stringify(body):null;
   const r=http.request({host:'127.0.0.1',port:PORT,path:p,method:m,headers:d?{'Content-Type':'application/json','Content-Length':Buffer.byteLength(d)}:{}},(s)=>{let b='';s.on('data',c=>b+=c);s.on('end',()=>{try{res({status:s.statusCode,json:JSON.parse(b||'{}')})}catch{res({status:s.statusCode,json:{raw:b.slice(0,200)}})}})});
@@ -81,6 +88,10 @@ if(tun&&Number.isInteger(tun.pid)&&tun.pid>1){
   if(!heard&&running()){ try{ tun.kill('SIGKILL'); }catch{} await new Promise(r=>{tun.once('exit',r);setTimeout(r,3000);}); }
   let alive=true; try{ process.kill(tun.pid,0); }catch(e){ alive=e.code!=='ESRCH'; }
   ck('the ssh tunnel this suite started is gone (its exit heard after SIGTERM, its pid answers no signal)', gateOf(heard)&&!alive, `pid ${tun.pid}`);
+}
+{ // B-1279 / B-442c (主开发 r12768, slice B2): what the hub started, ended by identity while the hub lives, judged
+  const hubPid = srv ? srv.pid : null, first = endsOf([WT, RUN]), again = endsOf([WT, RUN]);
+  ck(`B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${hubPid} ${first.includes(hubPid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, hubPid != null && first.includes(hubPid) && again.length === 0, JSON.stringify({ first, again }));
 }
 console.log(fail?`${fail} FAILED (${pass} passed)`:`ALL PASS (${pass})`);
 if(fail) console.log('--- server log tail ---\n'+log.slice(-2500));
