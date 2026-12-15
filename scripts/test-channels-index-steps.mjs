@@ -22,6 +22,7 @@
 // Each leg has its red: a patched copy that answers the empty map, reads the file in one step, makes touchView before the landing, refuses a
 // 'waits' door, drops an «after» mark, reads the owed grants store as empty, lands with no settle, or lands with no hold.
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
@@ -169,9 +170,13 @@ try {
     const f = await sS.index.read();
     const sC = CS.createChannelStore({ dir: dC, log: quiet, writer: wC, now: at, ...opts });
     // both roads' writes asked so far land before the compare (a write in flight is a moment, not a difference)
-    const settle = (w, d) => Promise.race([Promise.all(['index.json', 'index-acts.ndjson'].map((n) => Promise.resolve(w.durable(path.join(d, n))).catch(() => false))), new Promise((res) => setTimeout(res, 5000))]);
+    for (const st of [sS, sC]) { try { st.stamps.flush(); } catch { } }   // r12738 t7: a debounced stamps write is a moment too — asked on both roads alike
+    const settle = (w, d) => Promise.race([Promise.all(['index.json', 'index-acts.ndjson', 'poll-stamps.json', 'poll-stamps.log'].map((n) => Promise.resolve(w.durable(path.join(d, n))).catch(() => false))), new Promise((res) => setTimeout(res, 5000))]);
     await Promise.all([settle(wS, dS), settle(wC, dC)]);
     const vS = viewOfStore(sS), vC = viewOfStore(sC);
+    // r12738 t7: the FILES both roads leave on disk (every file under the folder, by its bytes), not memory alone
+    const filesOf = (d) => { const out = {}; const walk = (rel) => { for (const e of fs.readdirSync(path.join(d, rel), { withFileTypes: true })) { const r = rel ? `${rel}/${e.name}` : e.name; if (e.isDirectory()) walk(r); else if (!/\.tmp-/.test(e.name)) out[r] = crypto.createHash('sha1').update(fs.readFileSync(path.join(d, r))).digest('hex'); } }; walk(''); return out; };
+    vS.files = filesOf(dS); vC.files = filesOf(dC);
     for (const s of [sS, sC]) { try { s.close(); } catch { } } for (const w of [wS, wC]) { try { w.stop(); } catch { } }
     const differ = Object.keys(vC).filter((k) => JSON.stringify(vS[k]) !== JSON.stringify(vC[k]));
     return { f, vS, vC, differ };
@@ -286,20 +291,25 @@ try {
   const MIG = require(path.join(REPO, 'src/server/migrations.js'));
   const ENG_DOORS = ['stampCredentialKeys', 'inlineLegacyClients', 'migrateAggregated', 'migrateGrants', 'migrateThreads'];
   let r4n = 0;
-  async function registryOver(mig, { grantsOnDisk, stop = false }) {
+  async function registryOver(mig, { grantsOnDisk, stop = false, bindingsBad = false, retryInYield = false }) {
     const RD = path.join(ROOT, `r4-${++r4n}`), DATA = path.join(RD, 'data'), HOME = path.join(RD, 'home');
     standIn(path.join(DATA, 'channels'), { rows: 30 }); fs.mkdirSync(HOME, { recursive: true });
     if (grantsOnDisk) fs.writeFileSync(path.join(DATA, 'grants.json'), JSON.stringify({ v: 1, rows: [], syncVersion: 0 }));
+    if (bindingsBad) { fs.mkdirSync(path.join(DATA, 'browser-env'), { recursive: true }); fs.writeFileSync(path.join(DATA, 'browser-env', 'bindings.json'), '{'); }   // r12738 t3: a bindings file that cannot be read
     const eng = CE.create({ dataDir: DATA, env: {}, broadcast() {}, userTodos: { add: () => ({ id: 't1' }), get: () => null, setStatus() {}, openItems: () => [], redrawItem() {} }, deliver: null, serverSetting: () => undefined, log: quiet, indexSteps: true });
     eng.start();   // the wiring's own start: it waits for the landing
     const gst = GS.forDir(DATA);   // the instance the registry's grantsStoreOf() reaches (no store installed)
     const ran = [], phase = { now: 'listen' };
-    for (const n of ENG_DOORS) { const f0 = eng[n]; if (typeof f0 !== 'function') continue; eng[n] = (...a) => { const rec = { n, phase: phase.now, owed: gst.owedNow(), started: eng.startedCount(), sees: codeOf(() => eng.store.index.has('acct/c1')).v === true, ok: false }; ran.push(rec); const r = f0(...a); rec.ok = true; return r; }; }
+    let threadsFails = retryInYield ? 1 : 0, snaps = 0, yieldRan = false;
+    for (const n of ENG_DOORS) { const f0 = eng[n]; if (typeof f0 !== 'function') continue; eng[n] = (...a) => { const rec = { n, phase: phase.now, owed: gst.owedNow(), started: eng.startedCount(), sees: codeOf(() => eng.store.index.has('acct/c1')).v === true, ok: false }; ran.push(rec); if (n === 'migrateThreads' && threadsFails > 0) { threadsFails--; throw new Error('a stand-in refusal at the landing'); } const r = f0(...a); rec.ok = true; return r; }; }
+    { const sn0 = eng.store.index.snapshot; eng.store.index.snapshot = (...a) => { snaps++; return sn0(...a); }; }   // r12738 t3: the whole-index snapshots taken
     const s0 = gst.settle; gst.settle = () => { ran.push({ n: 'settle', phase: phase.now }); return s0(); };
     const logs = [console.log, console.warn]; console.log = () => {}; console.warn = () => {};   // the registry's own lines
     try {
       const reg = mig.create({ rootDir: RD, homeDir: HOME, serverNotice() {}, channels: eng });
       reg.runLocalMigrations();   // the listen's pass: the index reads
+      // r12738 t6: a For-you retry of the entry that failed, firing in the YIELD between the landing's two turns (its own runLocalMigrations)
+      if (retryInYield) eng.store.index.onLandingPass(() => setImmediate(() => { yieldRan = true; try { reg.runLocalMigrations({ only: ['2026-09-channel-threads-derive'] }); } catch { } }));
       const atListen = { ran: ran.length, owed: gst.owedNow() };
       phase.now = 'landing';
       const p = eng.store.index.read();
@@ -308,8 +318,8 @@ try {
       // r12668 (b): every entry marked after the index is RECORDED once its write landed — none refused by the hold after its call returned
       const AFTER = reg.MIGRATIONS.filter((m) => m.after === 'channels-index').map((m) => m.id);
       const applied = () => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'migrations.json'), 'utf8')).applied || {}; } catch { return {}; } };
-      if (f.outcome === 'landed') for (let i = 0; i < 300 && !AFTER.every((id) => applied()[id]); i++) await new Promise((r) => setTimeout(r, 10));
-      return { f, atListen, landing: ran.filter((r) => r.phase === 'landing'), owedAfter: gst.owedNow(), started: eng.startedCount(), after: AFTER.length, recorded: AFTER.filter((id) => applied()[id]).length };
+      if (f.outcome === 'landed' && !bindingsBad) for (let i = 0; i < (retryInYield ? 100 : 300) && !AFTER.every((id) => applied()[id]); i++) await new Promise((r) => setTimeout(r, 10));
+      return { f, atListen, landing: ran.filter((r) => r.phase === 'landing'), owedAfter: gst.owedNow(), started: eng.startedCount(), after: AFTER.length, recorded: AFTER.filter((id) => applied()[id]).length, snaps, yieldRan, threads: !!applied()['2026-09-channel-threads-derive'], unify: !!applied()['2026-10-grants-unify'] };
     } finally {
       [console.log, console.warn] = logs; gst.settle = s0;
       try { eng.stop(); } catch { } try { eng.store.close(); } catch { }
@@ -327,6 +337,17 @@ try {
     `⑥b grants.json on disk: never owed; the listen leaves the marked entries (${rB.atListen.ran}), the landing runs them (${rB.landing.length}) with nothing to settle`, rB);
   const rC = await registryOver(MIG, { grantsOnDisk: false, stop: true });
   ok(rC.f.outcome === 'stopped' && rC.landing.length === 0 && owedRx.test(rC.owedAfter || ''), `⑥b a read the hub STOPPED runs nothing at its end (${rC.landing.length}; the store stays owed by name)`, rC);
+  ok(rA.snaps >= 1, `⑥b (r12738 t3) with the step able to run, grants-unify takes its whole-index snapshot (${rA.snaps})`, rA.snaps);
+  const rD = await registryOver(MIG, { grantsOnDisk: false, bindingsBad: true });
+  ok(rD.f.outcome === 'landed' && rD.snaps === 0 && !rD.unify, `⑥b (r12738 t3) a bindings file that cannot be read: grants-unify WAITS (not recorded: ${!rD.unify}) and takes NO whole-index snapshot first (${rD.snaps}) — a failing entry would make the long pass at every start`, rD);
+  const MIG_EARLY = red('src/server/migrations.js', "    let bindings = null;\n    try { bindings = require('./browser-bindings.js').create({ dataDir }); } catch { bindings = null; }", "    try { if (eng && eng.store && eng.store.index) eng.store.index.snapshot(); } catch { }\n    let bindings = null;\n    try { bindings = require('./browser-bindings.js').create({ dataDir }); } catch { bindings = null; }", 'the snapshot before the cheap read', 'early-snapshot');
+  if (!MIG_EARLY) ok(false, 'RED (the snapshot before the cheap read): the copy is built');
+  else { const rDr = await registryOver(MIG_EARLY, { grantsOnDisk: false, bindingsBad: true }); ok(rDr.snaps >= 1 && !rDr.unify, `RED (the snapshot taken before the bindings read — 236900afd's order): every start with that file unreadable pays it (${rDr.snaps}) and the step still waits`, rDr); }
+  const rE = await registryOver(MIG, { grantsOnDisk: true, retryInYield: true });
+  ok(rE.yieldRan && rE.threads, `⑥b (r12738 t6) an after-index entry that failed at the landing, retried in the YIELD between its two turns (a For-you retry): the pass is armed again and the entry RUNS after the loaded word (recorded: ${rE.threads})`, rE);
+  const MIG_ONCE = red('src/server/migrations.js', '    if (reading && (!landingArmed || landingRan)) {\n      landingArmed = true; landingRan = false;', '    if (reading && !landingArmed) {\n      landingArmed = true;', 'the landing pass armed once only', 'armed-once');
+  if (!MIG_ONCE) ok(false, 'RED (the landing pass armed once only): the copy is built');
+  else { const rEr = await registryOver(MIG_ONCE, { grantsOnDisk: true, retryInYield: true }); ok(rEr.yieldRan && !rEr.threads, `RED (armed once only — 236900afd's): the entry retried in the yield is left out until the next start (recorded: ${rEr.threads})`, rEr); }
   const MIG_NOSETTLE = red('src/server/migrations.js', "if (landing && grantsBootOwed) { try { grantsStoreOf().settle?.(); } catch { } grantsBootOwed = false; }", 'if (landing && grantsBootOwed) { grantsBootOwed = false; }', 'the landing pass with no settle', 'no-settle');
   if (MIG_NOSETTLE) {
     const rR = await registryOver(MIG_NOSETTLE, { grantsOnDisk: false });
@@ -339,16 +360,22 @@ try {
     const D = path.join(ROOT, `hold-${++r4n}`); standIn(D, { rows: 30 });
     const wH = SW.create({ log: quiet }), st = cs.createChannelStore({ dir: D, log: quiet, writer: wH, indexSteps: true });
     const seen = {};
+    st.whenRead(['index.json'], () => { seen.preWaiterAt = seen.yield ? 'turn B' : 'turn A'; });   // r12738 t4: a reader waiting since before the landing
     st.onHeldRead((ev) => { if (ev && ev.state === 'loaded') seen.loadedAfterYield = !!seen.yield; });
     st.index.onLandingPass((f) => {
       seen.pass = { outcome: f.outcome, has: codeOf(() => st.index.has('acct/c1')), reading: st.index.reading(), held: st.heldOf(['index.json']) };
       // r12668 (b): an update the pass makes — its body runs after the pass's call returned, inside the hold: an accepted act reads there
       seen.passUpdate = st.index.update((x) => { seen.inUpdate = codeOf(() => st.index.has('acct/c1')); x.passMark = { at: 1 }; }).then(() => st.index.durable()).then((v) => ({ v }), (e) => ({ code: e && e.code }));
+      // r12738 t4: an update of the pass whose body AWAITS — past the await it meets the hold (its synchronous part is the pass's own)
+      seen.asyncUpdate = st.index.update(async () => { seen.syncPart = codeOf(() => st.index.has('acct/c1')); await null; seen.afterAwait = codeOf(() => st.index.has('acct/c1')); }).then((v) => ({ v }), (e) => ({ code: e && e.code }));
+      // r12738 t4: a reader asked to wait for the index INSIDE the pass runs at the loaded word (turn B), never inside turn A
+      st.whenRead(['index.json'], () => { seen.passWaiterAt = seen.yield ? 'turn B' : 'turn A'; });
       setImmediate(() => { seen.yield = { has: codeOf(() => st.index.has('acct/c1')), live: codeOf(() => st.index.live()), update: null, reading: st.index.reading(), held: st.heldOf(['index.json']) }; seen.yieldUpdate = codeOfAsync(st.index.update(() => {})); });   // its refusal handled at once (never an unhandled rejection)
     });
     const f = await st.index.read();
     if (seen.yieldUpdate) seen.yield.update = await seen.yieldUpdate;
     if (seen.passUpdate) seen.passUpdate = await seen.passUpdate;
+    if (seen.asyncUpdate) seen.asyncUpdate = await seen.asyncUpdate;
     seen.passMark = codeOf(() => st.index.snapshot().passMark);
     const after = { has: codeOf(() => st.index.has('acct/c1')), reading: st.index.reading(), held: st.heldOf(['index.json']) };
     try { st.close(); } catch { } try { wH.stop(); } catch { }
@@ -361,7 +388,26 @@ try {
     `⑥c in the YIELD between the pass and the loaded word: a reader and an update refuse by the reading's words (${yv.has && yv.has.code}), reading() answers (landing), heldOf names index.json — and loaded is said after it`, yv);
   ok(h0.f.outcome === 'landed' && h0.after.has.v === true && h0.after.reading === null && h0.after.held.length === 0 && h0.f.landTurns >= 2 && h0.f.startMs >= 0, `⑥c after the loaded word the store is open (has → ${JSON.stringify(h0.after.has.v)}); the facts count turn B (${h0.f.landTurns} turns, the pass ${h0.f.passMs} ms, the start ${h0.f.startMs} ms)`, h0.f);
   ok(h0.seen.inUpdate && h0.seen.inUpdate.v === true && h0.seen.passUpdate && h0.seen.passUpdate.v === true && h0.seen.passMark.v && h0.seen.passMark.v.at === 1, `⑥c (r12668 b) an update the pass made runs its body after the pass returned, inside the hold — it reads (has → ${h0.seen.inUpdate && JSON.stringify(h0.seen.inUpdate.v)}), lands, and its durable answer is not refused`, { inUpdate: h0.seen.inUpdate, passUpdate: h0.seen.passUpdate });
-  const CS_NOACT = red('src/channel-store.js', '    if (holding() && !curTouch) { const e = blockedError(`${what} was refused: ${landingHold.words}`);', '    if (holding()) { const e = blockedError(`${what} was refused: ${landingHold.words}`);', 'the hold closed to an accepted act\'s own reads', 'no-act-open');
+  ok(h0.seen.syncPart && h0.seen.syncPart.v === true && h0.seen.afterAwait && h0.seen.afterAwait.code === 'store-blocked', `⑥c (r12738 t4) the hold opens to the pass's own update for its SYNCHRONOUS run alone — past an await in its body a read meets the reading's answer (${h0.seen.afterAwait && h0.seen.afterAwait.code})`, { syncPart: h0.seen.syncPart, afterAwait: h0.seen.afterAwait });
+  ok(h0.seen.passWaiterAt === 'turn B' && h0.seen.preWaiterAt === 'turn B', `⑥c (r12738 t4) a reader waiting for the index — asked inside the pass, or before the landing — runs at the loaded word (${h0.seen.passWaiterAt}, ${h0.seen.preWaiterAt}), never inside turn A`, { pass: h0.seen.passWaiterAt, pre: h0.seen.preWaiterAt });
+  const CS_AWAITOPEN = red('src/channel-store.js', '    if (holding() && !passBody) { const e = blockedError(`${what} was refused: ${landingHold.words}`);', '    if (holding() && !curTouch) { const e = blockedError(`${what} was refused: ${landingHold.words}`);', 'the hold open to an update body through its awaits', 'await-open');
+  if (!CS_AWAITOPEN) ok(false, 'RED (the hold open through an awaiting body): the copy is built');
+  else { const hW = await holdOver(CS_AWAITOPEN); ok(hW.seen.afterAwait && hW.seen.afterAwait.v === true, `RED (the hold open to an update body through its awaits — 236900afd's): a read past the await is served inside the hold (${JSON.stringify(hW.seen.afterAwait && hW.seen.afterAwait.v)})`, hW.seen.afterAwait); }
+  const CS_WAITERNOW = red('src/channel-store.js', '    if (!heldOf(names).length && !waitsLanding(names)) { fn(); return; }', '    if (!heldOf(names).length) { fn(); return; }', 'a reader asked in the pass runs at once', 'waiter-now');
+  if (!CS_WAITERNOW) ok(false, 'RED (a reader asked inside the pass runs at once): the copy is built');
+  else { const hN = await holdOver(CS_WAITERNOW); ok(hN.seen.passWaiterAt === 'turn A', `RED (a reader asked inside the pass runs at once — 236900afd's): it runs inside turn A (${hN.seen.passWaiterAt})`, hN.seen.passWaiterAt); }
+  // a HELD WORD said inside the pass (planted: the copy says one at the pass's end) — the read waiters stay to the loaded word; red: the hook's guard removed
+  const PASS_END = '    try { for (const fn of landPasses.splice(0)) { try { fn({ ...facts }); } catch (e) { warn(`[channels] a landing pass threw: ${(e && e.message) || e}`); } } } finally { passOpen = false; }';
+  const PLANT = PASS_END.replace('} } } finally {', '} } heldSay({ file: \'adapters.json\', state: \'loaded\', q: null }); } finally {');
+  const CS_SAY = built(() => M.load('src/channel-store.js', anchored(SRC('src/channel-store.js'), PASS_END, PLANT, 'a held word said inside the pass'), 'held-in-pass'), 'a held word said inside the pass');
+  const CS_SAYRED = built(() => M.load('src/channel-store.js', anchored(anchored(SRC('src/channel-store.js'), PASS_END, PLANT, 'a held word said inside the pass'), '      if (heldOf(w.names).length || waitsLanding(w.names)) { i++; continue; }', '      if (heldOf(w.names).length) { i++; continue; }', 'the hook runs the waiters inside the hold'), 'held-in-pass-red'), 'the hook runs the waiters inside the hold');
+  if (!CS_SAY || !CS_SAYRED) ok(false, 'the held-word-in-pass copies are built');
+  else {
+    const hS = await holdOver(CS_SAY), hSr = await holdOver(CS_SAYRED);
+    ok(hS.seen.preWaiterAt === 'turn B', `⑥c (r12738 t4) a held word said INSIDE the pass (planted) leaves the read waiters to the loaded word (${hS.seen.preWaiterAt})`, hS.seen.preWaiterAt);
+    ok(hSr.seen.preWaiterAt === 'turn A', `RED (the hook runs the read waiters inside the hold): the waiter runs inside turn A (${hSr.seen.preWaiterAt})`, hSr.seen.preWaiterAt);
+  }
+  const CS_NOACT = red('src/channel-store.js', '    if (holding() && !passBody) { const e = blockedError(`${what} was refused: ${landingHold.words}`);', '    if (holding()) { const e = blockedError(`${what} was refused: ${landingHold.words}`);', 'the hold closed to an accepted act\'s own reads', 'no-act-open');
   if (CS_NOACT) {
     const hA = await holdOver(CS_NOACT);
     ok(hA.seen.inUpdate && hA.seen.inUpdate.code === 'store-blocked', `RED (the hold closed to the body of an update the pass made): its read is refused (${hA.seen.inUpdate && hA.seen.inUpdate.code}) — an entry's act would fail at every start`, hA.seen.inUpdate);
@@ -478,7 +524,7 @@ try {
     for (const args of [[], ['acct', 'c1']]) {   // r12632 s4: with no argument, and with (account, conversation)
       let r;
       try { const v = engH[name](...args); r = v && typeof v.then === 'function' ? await Promise.race([codeOfAsync(v), new Promise((res) => setTimeout(() => res({ waits: true }), 50))]) : { v }; } catch (e) { r = { code: e && e.code, msg: String((e && e.message) || e) }; }
-      answers.push([name, r]);
+      answers.push([name, r, args.length]);
     }
   }
   for (const [name, fns] of Object.entries(engH.coldDoors || {})) if (typeof fns === 'function') { try { const v = fns(); if (v && typeof v.then === 'function') await Promise.race([v.catch(() => {}), new Promise((r) => setTimeout(r, 50))]); } catch { } }
@@ -513,12 +559,18 @@ try {
       return r;
     };
     const dg = digestOf(CE), card = dg.v && Array.isArray(dg.v.adapters) ? dg.v.adapters[0] : null;
-    ok(!dg.code && !!card && card.scheduler === null && card.accountGrain === null && card.assignment === null && card.patterns === null && !!(dg.v.paused && dg.v.paused.reading), `⑨ (s4's find) the digest with an account while the index reads ANSWERS — the card's census, grains and rules null (unknown), the reading said (${dg.code || 'answered'})`, dg.code ? dg : { scheduler: card && card.scheduler, accountGrain: card && card.accountGrain, patterns: card && card.patterns, paused: dg.v.paused });
+    ok(!dg.code && !!card && card.scheduler === null && card.accountGrain === null && card.assignment === null && card.patterns === null && card.indexReading === true && !!(dg.v.paused && dg.v.paused.reading), `⑨ (s4's find) the digest with an account while the index reads ANSWERS — the card's census, grains and rules null (unknown), the reading said (${dg.code || 'answered'})`, dg.code ? dg : { scheduler: card && card.scheduler, accountGrain: card && card.accountGrain, patterns: card && card.patterns, paused: dg.v.paused });
     const CE_UNG = built(() => M.load('src/server/channels-engine.js', anchored(SRC('src/server/channels-engine.js'), '    const reading = indexReading();\n    const c = registry.capsOf(rec.kind);', '    const reading = false;\n    const c = registry.capsOf(rec.kind);', 'the card\'s census read while the index reads'), 'digest-unguarded'), 'the card\'s census read while the index reads');
     if (!CE_UNG) ok(false, 'RED (the card\'s census read while the index reads): the copy is built');
     else { const dr = digestOf(CE_UNG); ok(dr.code === 'store-blocked', `RED (the card's census read while the index reads — item 14 as taken): the digest THROWS (${dr.code})`, dr); }
   }
   console.log(`  · ${answers.length} asks of the doors (each with no argument and with an account and a conversation) while the read hangs: ${answers.filter(([, r]) => r.code === 'store-blocked' || (r.v && r.v.code === 'store-blocked')).length} refused by name, ${answers.filter(([, r]) => r.waits).length} waiting, ${answers.filter(([, r]) => !r.waits && r.code !== 'store-blocked' && !(r.v && r.v.code === 'store-blocked')).length} answered (allow doors)`);
+  // r12738 t1: EVERY ANSWER IS A VALUE, A WAIT OR A REFUSAL BY NAME (a code) — a door that throws anything else (a crash: no code) is red
+  const isAnswer = ([, r]) => !!r && (r.waits === true || Object.prototype.hasOwnProperty.call(r, 'v') || (typeof r.code === 'string' && r.code.length > 0));
+  const crashed = answers.filter((x) => !isAnswer(x));
+  const ownRefusals = answers.filter(([, r]) => r && typeof r.code === 'string' && r.code !== 'store-blocked');
+  console.log(`  · refusals by a name of their own (not the reading's): ${ownRefusals.map(([n, r, k]) => `${n}${k ? '(acct, c1)' : '()'} ${r.code}`).join(', ') || 'none'}`);
+  ok(crashed.length === 0, `⑨ (r12738 t1) every door asked while the index reads answers a value, a wait or a refusal BY NAME — none throws a nameless error (${crashed.length}: ${crashed.map(([n, r, k]) => `${n}${k ? '(acct, c1)' : '()'} «${String(r && r.msg || '').slice(0, 60)}»`).join(', ') || 'none'})`, crashed.map(([n, r, k]) => ({ n, args: k, msg: r && r.msg })));
   release();
   const fH = await pH;
   process.off('unhandledRejection', onUnh);

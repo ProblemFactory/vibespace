@@ -150,7 +150,9 @@ try {
     const MC = mutantCopies('webhook-auth', path.resolve(new URL('..', import.meta.url).pathname));
     const SRC = fs.readFileSync(new URL('../src/routes/webhook.js', import.meta.url), 'utf8');
     let R2 = null;
-    try { R2 = MC.load('src/routes/webhook.js', anchored(SRC, "  if (pausedNow()) return refused(req, res, { step: 'paused', answer: 'try-again' });\n", '', 'the paused line removed'), 'no-paused'); } catch (e) { console.log('  · the red copy is not built — ' + String((e && e.message) || e).split('\n')[0].slice(0, 160)); }
+    let unbuilt = null;
+    try { R2 = MC.load('src/routes/webhook.js', anchored(SRC, "  if (pausedNow()) return refused(req, res, { step: 'paused', answer: 'try-again' });\n", '', 'the paused line removed'), 'no-paused'); } catch (e) { unbuilt = String((e && e.message) || e).split('\n')[0].slice(0, 160); }
+    if (!R2) ok(false, `RED (the paused line removed): the red copy is built — ${unbuilt || 'no module'}`);   // r12738 t2: a red that cannot be built is red, never a printed line
     if (R2) {
       R2.setup({ getEngine: () => stubEngine, dataDir: dir, now: () => clock, serverSetting: () => undefined });
       const app2 = express(); app2.use(R2.router);

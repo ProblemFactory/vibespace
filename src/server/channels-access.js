@@ -440,7 +440,8 @@ function create(engineCtx) {
    * a record written before the split becomes one access row + one watcher
    * row; the account's origin-`assignment` grant is renamed `access`. The
    * migration does this to every row at boot; a write reaching a record the
-   * migration has not seen yet (the engine starts before the runner) lifts
+   * migration has not seen yet (at an index read at the store's creation the engine starts before the runner; with the index read in
+   * steps after the port opens, the landing's pass runs BEFORE the engine's start — r12632 R2) lifts
    * exactly that record first, so a ledger is never written to a copy.
    */
   function liftGrainInPlace(ix, holder, kind) {
@@ -2167,7 +2168,8 @@ function create(engineCtx) {
     } catch (e) { log.warn(`[channels] the access requests filed as pointers could not be drawn again as their row (${(e && e.message) || e})`); return 0; }
   }
   /** Every OPEN access request's hidden pointer back in For you (resurface) → how many came back. The boot reconcile, and
-   *  the one-shot 2026-10-closed-access-pointers-hidden (src/server/migrations.js — it runs after the engine started). */
+   *  the one-shot 2026-10-closed-access-pointers-hidden (src/server/migrations.js — after the engine started at an index read at the store's
+   *  creation; BEFORE the engine's start with the index read in steps, its landing's pass — r12632 R2). */
   function resurfacePointers() {
     let n = 0;
     for (const en of Object.values(store.index.live())) for (const r of (en && en.reachRequests) || []) if (resurface(r)) n++;

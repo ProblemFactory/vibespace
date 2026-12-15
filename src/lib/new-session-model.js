@@ -133,6 +133,7 @@ export function accountRows(adapters = [], grains = {}, taskIds = [], excepts = 
   const out = [];
   for (const a of Array.isArray(adapters) ? adapters : []) {
     if (!a || !a.id || a.builtin || a.listed === false || (a.reach && a.reach !== 'grants')) continue;
+    if (grains && grains[a.id] === null) continue;   // r12738 t5: its grants UNKNOWN (the channels index still reads) — no row, never «nobody»
     const access = Array.isArray(grains[a.id]) ? grains[a.id] : [];
     const exc = Array.isArray(excepts[a.id]) ? excepts[a.id] : [];
     const via = typeof names === 'function' ? access.filter((r) => r && r.principal && names({ ...r, except: exc }, ctx)) : [];

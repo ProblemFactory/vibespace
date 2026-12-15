@@ -469,6 +469,7 @@ export default {
   "The channels are starting: the read of the list of conversations has not moved since {time}. Check the storage that holds VibeSpace's data — the read goes on by itself once it answers; nothing is fetched or sent until then": "频道正在启动 —— 会话列表的读取自 {time} 起没有进展。请检查存放 VibeSpace 数据的存储 —— 它一恢复响应，读取会自动继续；在此之前不获取也不发送任何内容",
   "Channels are starting: the read of the list of conversations has not moved since {time} — check the storage that holds VibeSpace's data; the read goes on by itself once it answers": "频道正在启动 —— 会话列表的读取自 {time} 起没有进展 —— 请检查存放 VibeSpace 数据的存储；它一恢复响应，读取会自动继续",
   "The channels did not start: a step of this start failed before the list of conversations was read — restart VibeSpace": "频道没有启动：本次启动中读取会话列表之前的一个步骤失败了 —— 请重启 VibeSpace",
+  "The channels are starting: the list of conversations is being read — access can be given once it is read": "频道正在启动 —— 正在读取会话列表 —— 读完后才能授予访问权限",
   "The channels are starting: this start has not reached the read of the list of conversations since {time}; nothing is fetched or sent until it is read": "频道正在启动 —— 本次启动自 {time} 起还没有到达读取会话列表的步骤；读完之前，不获取也不发送任何内容",
   "Channels are starting: this start has not reached the read of the list of conversations since {time} — nothing is fetched or sent until it is read": "频道正在启动 —— 本次启动自 {time} 起还没有到达读取会话列表的步骤；读完之前，不获取也不发送任何内容",
   "The agent groups are paused — a file of theirs could not be read, so this list is not the whole list; nothing is sent until it reads again": "智能体群已暂停——它们的一个文件无法读取，所以这个列表不完整；能再次读取前不会发送任何内容",   // B-f276 1c

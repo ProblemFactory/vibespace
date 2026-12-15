@@ -1198,13 +1198,15 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
     // B-f276 A3 (主开发 r566 #3): the channels PAUSED (a file of theirs could not be read) — the who-lists are not read from an index
     // nobody read: the run FAILS by name and the runner retries it at the next boot (never recorded as done over an empty list)
     { const pz = eng && typeof eng.pausedState === 'function' ? eng.pausedState() : null; if (pz) throw Object.assign(new Error(`grants-unify waits: ${pz.error}`), { code: 'store-blocked' }); }
-    let channelIndex = null;
-    try { channelIndex = eng && eng.store && eng.store.index && typeof eng.store.index.snapshot === 'function' ? eng.store.index.snapshot() : null; } catch { channelIndex = null; }
     let bindings = null;
     try { bindings = require('./browser-bindings.js').create({ dataDir }); } catch { bindings = null; }
     // r3054: a key no binding names stands for ITSELF in the grants it is moved to — so while the bindings file cannot be read this
     // one-shot step WAITS (a failed step runs again at the next start), never moving a grant from its conversation to a bare key
     if (bindings && typeof bindings.state === 'function' && bindings.state() === 'unknown') throw new Error('the browser bindings file could not be read — this step runs again at the next start');
+    // r12738 t3: the CHEAP read first — the whole-index snapshot (the long part of the landing's first pass on a big index) is taken only
+    // once the step can run: a bindings file that cannot be read no longer makes every start pay it before the step throws and waits
+    let channelIndex = null;
+    try { channelIndex = eng && eng.store && eng.store.index && typeof eng.store.index.snapshot === 'function' ? eng.store.index.snapshot() : null; } catch { channelIndex = null; }
     const rep = require('./grants-migration.js').migrate({ dataDir, store: grantsStoreOf(), hosts, channelIndex, ensure, resolveBrowserKey: (bk) => { try { return bindings ? bindings.conversationOf(bk) || null : null; } catch { return null; } } });
     console.log('[migrate] grants-unify:', JSON.stringify(rep));
     return rep;
@@ -1739,7 +1741,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
    *  every entry at the listen, as before. */
   const channelsReading = () => { try { const eng = typeof channels === 'function' ? channels() : channels; return !!(eng && eng.store && eng.store.index && typeof eng.store.index.reading === 'function' && eng.store.index.reading()); } catch { return false; } };
   const AFTER_INDEX = 'channels-index';
-  let grantsBootOwed = false, landingArmed = false;
+  let grantsBootOwed = false, landingArmed = false, landingRan = false;
   /** r12339: the pass's PHASE — the landing's ('channels-index'), or the listen's that finds the index READING (it arms the landing's pass
    *  once; a landing pass settles the grants store's owed mark FIRST, in the same call). → { landing, reading } */
   function phaseStart(phase) {
@@ -1747,11 +1749,13 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
     const reading = !landing && channelsReading();
     // r12339: the listen's pass that found the index READING arms the landing's pass ONCE — at the read's end (landed, or held by a read that
     // failed: its entries then fail by name and retry next boot, as at a held start); a stopped read (the hub stopped) runs nothing
-    if (reading && !landingArmed) {
-      landingArmed = true;
+    // r12738 t6: a pass that finds the index reading AFTER the landing's pass already ran (a For-you retry that fires in the yield between
+    // the landing's two turns) arms it once more — never an entry marked after the index left out until the next start
+    if (reading && (!landingArmed || landingRan)) {
+      landingArmed = true; landingRan = false;
       try {
         const eng = typeof channels === 'function' ? channels() : channels;
-        const pass = (f) => { if (!f || (f.outcome !== 'landed' && f.outcome !== 'held')) return; try { runLocalMigrations({ phase: AFTER_INDEX }); } catch (e) { console.warn(`[migrate] the entries after the channels index failed to run: ${(e && e.message) || e}`); } };
+        const pass = (f) => { landingRan = true; if (!f || (f.outcome !== 'landed' && f.outcome !== 'held')) return; try { runLocalMigrations({ phase: AFTER_INDEX }); } catch (e) { console.warn(`[migrate] the entries after the channels index failed to run: ${(e && e.message) || e}`); } };
         // r12632 R2: the pass runs IN the store's call that ends the read (its turn A: right after the swap, before the loaded word and the
         // engine's start), never a microtask after them; a store with no such hook (or a read already ended) waits for the landing as before
         const ixs = eng.store.index;

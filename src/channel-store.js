@@ -820,9 +820,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // r12632 R2 / r12642: THE LANDING IN TWO TURNS — turn A swaps the index in and runs the registry's landing pass (onLandingPass) in the
   // same call; turn B, one turn later, says `loaded` (the engine's start). Between them the store keeps its reading answer: its readers
   // and its update refuse with the reading's words, reading() answers, heldOf names index.json — so no door meets an index the pass has
-  // not run over, and no engine door meets an engine whose start has not run. Open to the pass while it runs (passOpen) and to the body
-  // of an update the pass made (curTouch: an accepted act's own reads)
-  let landingHold = null, passOpen = false;
+  // not run over, and no engine door meets an engine whose start has not run. Open to the pass while it runs (passOpen) and to the
+  // SYNCHRONOUS body of an update the pass made (passBody, r12738 t4: an accepted act's own reads — never past an await in it)
+  let landingHold = null, passOpen = false, passBody = false;
   const landPasses = [];
   const holding = () => !!landingHold && !passOpen;
   function armReadingWatch(fam) {
@@ -851,7 +851,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   /** r12339: while READING, a reader of the index is refused by name (a 503 'store-blocked' with the reading's words and facts) */
   const notReading = (what) => {
     if (ixLoad.reading) { const e = blockedError(`${what} was refused: ${ixLoad.blocked}`); e.reading = { done: ixLoad.reading.done, of: ixLoad.reading.of }; throw e; }
-    if (holding() && !curTouch) { const e = blockedError(`${what} was refused: ${landingHold.words}`); e.reading = { done: landingHold.r.done, of: landingHold.r.of }; throw e; }   // r12642: the hold to the loaded word
+    if (holding() && !passBody) { const e = blockedError(`${what} was refused: ${landingHold.words}`); e.reading = { done: landingHold.r.done, of: landingHold.r.of }; throw e; }   // r12642: the hold to the loaded word
   };
   const notReadingOr = (what, fn) => (...a) => { notReading(what); return fn(...a); };
   const notReadingAsync = (what, fn) => (...a) => { try { notReading(what); } catch (e) { return Promise.reject(e); } return fn(...a); };
@@ -1711,7 +1711,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // that resolved while the flush was refused was a user action that
     // succeeded on screen and vanished at the next restart
     if (ixLoad.blocked) return Promise.reject(blockedError(ixLoad.blocked));
-    if (holding() && !curTouch) return Promise.reject(blockedError(landingHold.words));   // r12642: the landing's hold — a change waits for the loaded word, as it waited for the read
+    if (holding() && !passBody) return Promise.reject(blockedError(landingHold.words));   // r12642: the landing's hold — a change waits for the loaded word, as it waited for the read
+    const fromPass = passOpen;   // r12738 t4: an update the landing pass made — its body's SYNCHRONOUS run is the pass's own
     let whole = false, none = false;   // this act reached the whole map (the index itself is written durable) / changed nothing
     const run = chain.then(() => {
       const t = curTouch = new Set();   // B-360d unit 1: no «before» kept — the end compares each touched row with its PERSISTED line (rowFp)
@@ -1721,7 +1722,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       const end = (v) => { done(); if (closed) whole = true; else { const k = actCounted(t, durable); whole = k === 'whole'; none = k === 'none'; } return v; };   // B-360d unit 1: EVERY update rides the journal (a change after close: markDirty → flush, the release's road)
       let r;
       const afterThrow = () => { done(); if (!closed) { const k = actCounted(t, false); if (k === 'whole') oweWhole(); } };   // B-360d unit 1: what it changed before it threw is persisted
-      try { r = fn(touchView); } catch (e) { afterThrow(); throw e; }
+      const pb0 = passBody; passBody = pb0 || fromPass;
+      try { r = fn(touchView); } catch (e) { passBody = pb0; afterThrow(); throw e; }
+      passBody = pb0;   // past its synchronous run the hold stands again (an await in the body meets the reading's answer)
       if (r && typeof r.then === 'function') return Promise.resolve(r).then(end, (e) => { afterThrow(); throw e; });
       return end(r);
     }).then((r) => { if (whole) oweWhole(durable); return r; });   // B-360d unit 1 (law 2): index.json owed only by a whole-map change / a burst (the bound's fold is actOf's)
@@ -5030,15 +5033,18 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   const FAMILIES = { 'index.json': () => ixLoad, 'poll-stamps.json': () => psLoad, 'adapters.json': () => adLoad, 'outbox.json': () => obLoad, 'groups.json': () => grLoad, 'aliases.json': () => alLoad, 'wake-pace.json': () => pcLoad, 'dispatch-ledger.json': () => dlLoad };
   function heldOf(names) { return (Array.isArray(names) ? names : Object.keys(FAMILIES)).filter((n) => { const f = FAMILIES[n] && FAMILIES[n](); return !!(f && f.blocked) || (n === 'index.json' && holding()); }); }   // r12642: the landing's hold keeps the engine paused to the loaded word
   const readWaiters = [];
+  // r12738 t4: a reader of the index waits through the landing's hold too — a held word said inside the pass (turn A) never runs the
+  // read waiters (the engine's start) there; they run at turn B's loaded word
+  const waitsLanding = (names) => !!landingHold && (!Array.isArray(names) || names.includes('index.json'));
   function whenRead(names, fn) {
     if (typeof fn !== 'function') return;
-    if (!heldOf(names).length) { fn(); return; }
+    if (!heldOf(names).length && !waitsLanding(names)) { fn(); return; }
     readWaiters.push({ names, fn });
   }
   heldHooks.push(() => {
     for (let i = 0; i < readWaiters.length;) {
       const w = readWaiters[i];
-      if (heldOf(w.names).length) { i++; continue; }
+      if (heldOf(w.names).length || waitsLanding(w.names)) { i++; continue; }
       readWaiters.splice(i, 1);
       try { w.fn(); } catch (e) { warn(`[channels] a reader's start after its families read threw: ${(e && e.message) || e}`); }
     }

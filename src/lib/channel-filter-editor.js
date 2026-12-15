@@ -202,6 +202,9 @@ async function readGrain(target) {
   const fresh = await fetchJson(`/api/channels/adapters/${encodeURIComponent(target.adapter.id)}/view`);
   if (!fresh || fresh.error || !fresh.adapter) { showToast(routeErrorText(fresh), { type: 'error' }); return null; }
   const a = fresh.adapter;
+  // r12738 t5: NOT READ IS NEVER EMPTY on a page too — while the index reads the account's grants are unknown: the door says so on its
+  // press and opens once they are read (never a dialog drawn over an empty list, whose save would write it)
+  if (a.indexReading) { showToast(t('The channels are starting: the list of conversations is being read — access can be given once it is read'), { type: 'info' }); return null; }
   const aid = encodeURIComponent(a.id);
   const caps = { offersSend: (a.sendAs || []).length > 0, sendWhy: (a.sendAs || []).length ? null : 'read-only-adapter', policyRequiresReview: !(a.policy && a.policy.mode === 'direct') };
   const scopeEstimate = (kind, pattern) => async (filter, how, principal) => {

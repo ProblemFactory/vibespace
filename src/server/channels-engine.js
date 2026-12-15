@@ -5559,6 +5559,7 @@ function create(deps = {}) {
       ...(() => { const c = registry.capsOf(rec.kind); return { walkKind: c.walk || null, walkWhy: c.walkWhy || null }; })(), walkBounded: !historyKept(), walk: isAllMail(rec) ? coldWalkView(rec) : walkView(rec), walkLogBytes: walkLogBytesOf(rec), walkLogPartial: walkLogPartialOf(rec),
       auto: autoView(rec.id),   // B-5ab4 unit 2: what the card says of the fetch by itself
       scheduler: reading ? null : schedulerView(rec, t),
+      ...(reading ? { indexReading: true } : {}),   // r12738 t5: the pages tell «unknown while the index reads» from «none»
       attachments: { ...store.attachmentUsage(rec.id), budgetBytes: attachmentBudgetBytes(), fetch: registry.capsOf(rec.kind).attachments === 'fetch' },
       linkedAt: rec.linkedAt || null,
       // R4: the ACCOUNT grain's two lists (`accountGrain`; `assignment` = the
@@ -7837,6 +7838,7 @@ function create(deps = {}) {
   }
   /** A kept api file of `conv`'s call `id` on account `cred` (the agent's own) → {file, bytes, name, mime} or null. */
   async function apiFileOf(s) {
+    if (!s || typeof s !== 'object') return null;   // r12738 t1's find: asked with no spec it threw a nameless TypeError — no spec, no file
     if (!store.files || typeof store.files.get !== 'function') return null;
     const spec = { account: String(s.cred), kind: Files.API_KIND, conv: String(s.conv), msg: String(s.id), msgAt: Number(s.at) > 0 ? Number(s.at) : null, att: 'body', name: s.name, mime: s.mime };
     let g = null;

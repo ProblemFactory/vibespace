@@ -564,6 +564,10 @@ console.log('⑫ the Notify preview sentence: one sentence per watcher, every la
   // the dialog's pins: the receipt switch is gone, the three questions + the preview are drawn
   const ED = fs.readFileSync(path.join(REPO, 'src/lib/channel-filter-editor.js'), 'utf-8');
   const WSRC = fs.readFileSync(path.join(REPO, 'src/lib/channel-words.js'), 'utf-8');
+  // r12738 t5: NOT READ IS NEVER EMPTY on the Grant access dialog — an account view that says the index reads opens no dialog over an empty
+  // list (whose whole-list save would write it): the door says so on its press, before any list is drawn
+  { const at = ED.indexOf('const a = fresh.adapter;'), gate = ED.indexOf("if (a.indexReading) { showToast(t('The channels are starting: the list of conversations is being read — access can be given once it is read')", at), firstList = ED.indexOf("if (target.kind === 'account')", at);
+    ok(at > 0 && gate > at && firstList > gate, 'r12738 t5: the Grant access dialog refuses on its press while the channels index reads (its words), BEFORE the account or rule list is drawn', { at, gate, firstList }); }
   ok(!/receipt/i.test(ED.replace(/receiptWake/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')) && gateOf(/receiptWake: !!\(same && stored\.receiptWake\)/.test(WSRC)) && verdictOf(/stored: w \}/.test(ED)), 'PIN: no receipt control or words in the Notify dialog — a stored receiptWake rides through untouched for the SAME principal (the wire unchanged)');
   ok(gateOf(/t\('Who gets woken\?'\)/.test(ED)) && gateOf(/t\('On which messages\?'\)/.test(ED)) && gateOf(/t\('How often at most\?'\)/.test(ED)) && verdictOf(/preview\.textContent = notifySentence\(current\(\), t, \{ scope: st\.kind \}\);/.test(ED)), 'PIN: the three questions are asked and the preview is the PURE sentence, rebuilt on every change');
 

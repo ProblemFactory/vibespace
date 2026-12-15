@@ -120,6 +120,14 @@ console.log('③ the form\'s facts (src/lib/new-session-model.js)');
   ok(verdictOf(M.accountRows(adapters, grains, ['T-ir'], {}).every((r) => !r.granted)), 'unit what-it-may-use: no verdict handed in ⇒ nothing is granted (fail closed — the model holds no membership test of its own)');
   ok(!/const mine = |mine\.has\(/.test(rd('src/lib/new-session-model.js')), 'unit what-it-may-use: the account model\'s private membership test is gone (no picked-group set, no `mine.has(` — the door\'s verdict decides which rows admit)');
   ok(verdictOf(eq(ex[2].except, [])), 'v3: a row no picked group grants draws no 除了 (there is no grant to leave anyone out of)');
+  // r12738 t5: NOT READ IS NEVER EMPTY on the form too — an account whose grants are UNKNOWN (null: the channels index still reads) draws no
+  // row at all, never a row that says nobody may use it; the form's loader marks it so from the account view's `indexReading`
+  const unknown = M.accountRows(adapters, { ...grains, gm: null }, ['T-ir'], {}, CF.rowNames);
+  ok(verdictOf(eq(unknown.map((r) => r.id), ['lk', 'sl'])), 'r12738 t5: an account whose grants are unknown while the channels index reads draws NO row (never «not granted»)', unknown.map((r) => r.id));
+  const nsSrc = rd('src/lib/new-session-form.js');
+  ok(gateOf(/if \(v && v\.adapter && v\.adapter\.indexReading\) \{ grains\[a\.id\] = null; return; \}/.test(nsSrc)), 'r12738 t5: the form\'s loader marks an account view that says the index reads as UNKNOWN (null), never as an empty list');
+  const RED_ROWS = M.accountRows(adapters, { ...grains, gm: [] }, ['T-ir'], {}, CF.rowNames);
+  ok(RED_ROWS.some((r) => r.id === 'gm' && !r.granted), 'CONTROL: the same account read as an EMPTY list (the loader before r12738) draws a row that says it is not granted — the leg above tells the two apart', RED_ROWS.map((r) => r.id));
   const sm = M.resourceSummary({ rows, ticks: { sl: true } });
   ok(gateOf(eq(sm, { granted: 2, ticked: 1, todo: 0 })) && verdictOf(eq(M.resourceSummary({ rows, ticks: {} }), { granted: 2, ticked: 0, todo: 1 })), 'v3 phone: the 频道 accordion line — through the groups / ticked here / left to tick (the yellow mark)', sm);
   ok(gateOf(eq(M.toggleGroup(['T-a'], 'T-b'), ['T-a', 'T-b'])) && verdictOf(eq(M.toggleGroup(['T-a', 'T-b'], 'T-a'), ['T-b'])), 'the group chips keep the order picked (unpick removes one)');

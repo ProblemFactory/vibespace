@@ -458,6 +458,7 @@ export function installNewSessionForm(App) {
     await Promise.all(adapters.map(async (a) => {
       const v = await fetchJson(`/api/channels/adapters/${encodeURIComponent(a.id)}/view`);
       const g = v && v.adapter && v.adapter.accountGrain;
+      if (v && v.adapter && v.adapter.indexReading) { grains[a.id] = null; return; }   // r12738 t5: unknown while the index reads — the form draws nothing for it
       grains[a.id] = g && Array.isArray(g.access) ? g.access : [];
       excepts[a.id] = g && Array.isArray(g.except) ? g.except : [];   // lane grants-unify's 「除了」: the members its group / everyone rows leave out
     }));
