@@ -97,25 +97,33 @@ function textOf(positional, door, io, given = 'as an argument') {
  *  spec = { valued: [flags that take the next word], optional: [flags that take it unless it starts with --],
  *  bare: [flags that take nothing] }; a `--x=v` word takes nothing. → [{ word, at, after }] — `after` = a flag
  *  the spec does not know right before the word (the refusal says it is not an option), else null. */
-function positionals(argv, spec = {}) {
-  const valued = new Set(spec.valued || []), optional = new Set(spec.optional || []), bare = new Set(spec.bare || []);
-  const out = [];
+/** THE SCAN (主开发 r12702): a command's WORDS and the FLAGS it carries, with the flag law's OWN idea of a flag (FLAG_WORD: two
+ *  dashes and a letter — «--- Summary», «-->» and «--» are words, as the law lets them pass). A valued flag takes the next word as
+ *  its value whatever it is, an optional one the next word that is no flag, a multi one every following word that is no flag;
+ *  `--x=v` is one flag. → { words: [{ word, at, after }], flags: [{ name, at, bare, value, values }] } — `at` = the index in
+ *  `argv`; `after` = an unknown flag right before the word; `bare` = a flag the spec names bare. Its callers: positionals (its
+ *  words), vibespace-channels (every verb's words and the card flag's fact), vibespace-ask (the card flag's fact). */
+function scanArgs(argv, spec = {}) {
+  const valued = new Set(spec.valued || []), optional = new Set(spec.optional || []), multi = new Set(spec.multi || []), bare = new Set(spec.bare || []);
+  const words = [], flags = [];
   const list = Array.isArray(argv) ? argv : [];
+  const isFlag = (w) => w !== undefined && FLAG_WORD.test(String(w));
   let unknownBefore = null;
   for (let i = 0; i < list.length; i++) {
     const a = String(list[i]);
-    if (a.startsWith('--') && a.length > 2) {
-      if (a.includes('=')) { unknownBefore = null; continue; }
-      if (valued.has(a)) { i++; unknownBefore = null; continue; }
-      if (optional.has(a)) { if (list[i + 1] !== undefined && !String(list[i + 1]).startsWith('--')) i++; unknownBefore = null; continue; }
-      unknownBefore = bare.has(a) ? null : a;
-      continue;
-    }
-    out.push({ word: a, at: i, after: unknownBefore });
-    unknownBefore = null;
+    if (!isFlag(a)) { words.push({ word: a, at: i, after: unknownBefore }); unknownBefore = null; continue; }
+    const eq = a.indexOf('=');
+    if (eq > 0) { flags.push({ name: a.slice(0, eq), at: i, value: a.slice(eq + 1) }); unknownBefore = null; continue; }
+    if (valued.has(a)) { flags.push({ name: a, at: i, value: list[i + 1] }); i++; unknownBefore = null; continue; }
+    if (optional.has(a)) { const f = { name: a, at: i }; if (list[i + 1] !== undefined && !isFlag(list[i + 1])) f.value = list[++i]; flags.push(f); unknownBefore = null; continue; }
+    if (multi.has(a)) { const f = { name: a, at: i, values: [] }; while (list[i + 1] !== undefined && !isFlag(list[i + 1])) f.values.push(list[++i]); flags.push(f); unknownBefore = null; continue; }
+    flags.push({ name: a, at: i, bare: bare.has(a) });
+    unknownBefore = bare.has(a) ? null : a;
   }
-  return out;
+  return { words, flags };
 }
+/** the WORDS of a command as the scan finds them (scanArgs) — [{ word, at, after }] */
+function positionals(argv, spec = {}) { return scanArgs(argv, spec).words; }
 
 const quote = (w) => JSON.stringify(String(w).length > 40 ? String(w).slice(0, 40) + '…' : String(w));
 
@@ -248,4 +256,4 @@ function searchSaid(kind, { q = '', saved = null, hiddenMatch = false } = {}) {
  *  r2 CLI kept its own low|normal|high and refused the store's 'urgent' with a reason that was false. */
 const FOR_YOU_URGENCIES = Object.freeze(['low', 'normal', 'high', 'urgent']);
 
-module.exports = { FOR_YOU_URGENCIES, STRAY_EXIT, chars, trimOnce, takeDoors, readDoor, textOf, positionals, strayRefusal, FLAG_WORD, unknownFlagOf, flagRefusal, flagLaw, sentLine, oneText, searchSaid, SEARCH_HIDDEN_TEXT, SEARCH_SHARE_DOOR };
+module.exports = { FOR_YOU_URGENCIES, STRAY_EXIT, chars, trimOnce, takeDoors, readDoor, textOf, positionals, scanArgs, strayRefusal, FLAG_WORD, unknownFlagOf, flagRefusal, flagLaw, sentLine, oneText, searchSaid, SEARCH_HIDDEN_TEXT, SEARCH_SHARE_DOOR };

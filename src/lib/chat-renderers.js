@@ -3407,7 +3407,7 @@ class ChatRenderers {
       e.stopPropagation();
       const { url, fp, rel } = this._linkTargets(link);
       if (!rel && pressOwnCard(url || fp, { x: e.clientX, y: e.clientY, el: link })) { this._linkOp('url', 'opened', url || fp, this._sessionCtx().host); return; }   // r12613 B (主开发 r12617): THIS hub's own card address is an inside link — a plain press and a phone's tap open its item, before the copy road and the tap's menu (the menus keep Copy URL)
-      const kind = rel ? 'rel' : fp ? 'path' : 'url';
+      const kind = rel ? 'rel' : fp && !ownCardHere(fp) ? 'path' : 'url';   // r12702 (s2): the tap road too — this hub's card as a bare path is an ADDRESS in the row (no item id), as the menu's
       const open = () => rel ? this._openRelTarget(link, rel, { pressed: true }) : this._openLinkTarget(link, url, fp, { pressed: true });   // B-23e5 (a): a press — Ctrl+click, the touch menu's Open
       const copy = () => copyText(fp || rel || url).then(() => { this.flashLink(link, t('Copied!')); this._linkOp(kind, 'copied', fp || rel || url); });
       if (isTouch) {

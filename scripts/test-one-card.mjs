@@ -1640,13 +1640,13 @@ console.log('⑦ the one door (item 12): the filing\'s answer carries the card\'
   // tools print it only with --card-address, ONE line the same on all three (the hub's answer still carries its card field: above)
   const VLT = read('data/bin/vibespace-vault');
   const lineOf = (src, re, what) => { const m = src.match(re); if (!m) throw new Error(`ANCHOR GONE ${what} — the card line moved (move this leg with it)`); return m[0]; };
-  const CHN_FLAG = lineOf(CHN, /const CARD_ADDRESS = args\.includes\('--card-address'\);[^\n]*/, 'vibespace-channels CARD_ADDRESS');
+  const CHN_FLAG = lineOf(CHN, /let CARD_ADDRESS = !!\(SCAN && SCAN\.flags\.some\(\(f\) => f\.name === '--card-address' && f\.bare\)\);[^\n]*/, 'vibespace-channels CARD_ADDRESS, the scan\'s fact (r12702)');
   const CHN_LINE = lineOf(CHN, /const cardLine = \(a\) => \{[^\n]+/, 'vibespace-channels cardLine');
   const ASK_LINE = lineOf(ASK, / {2}if \(CARD_ADDRESS && answer\.card && answer\.card\.url\)[^\n]+/, 'vibespace-ask card line');
   const VLT_LINE = lineOf(VLT, / {2}if \(out\['--card-address'\] && d\.card && d\.card\.url\)[^\n]+/, 'vibespace-vault card line');
   const saidBy = (run) => { const out = []; run({ log: (x) => out.push(String(x)) }); return out; };
   const askOut = (card, flag, line = ASK_LINE) => saidBy((con) => new Function('answer', 'console', 'CARD_ADDRESS', line)({ card }, con, flag));
-  const chnOut = (card, flag) => saidBy((con) => new Function('a', 'console', 'args', `${CHN_FLAG}\n${CHN_LINE}\ncardLine(a);`)({ card }, con, flag ? ['reply', '--card-address'] : ['reply']));
+  const chnOut = (card, flag) => saidBy((con) => new Function('a', 'console', 'SCAN', `${CHN_FLAG}\n${CHN_LINE}\ncardLine(a);`)({ card }, con, { words: [], flags: flag ? [{ name: '--card-address', at: 0, bare: true }] : [{ name: '--why', at: 0, value: '--card-address' }] }));
   const vltOut = (card, flag) => saidBy((con) => new Function('d', 'console', 'out', VLT_LINE)({ card }, con, flag ? { '--card-address': true } : {}));
   const ABS = { url: 'https://hub.example/card.html#outbox/p-1', relative: false }, REL = { url: '/card.html#outbox/p-1', relative: true };
   const TOOLS = [askOut, chnOut, vltOut];

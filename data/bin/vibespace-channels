@@ -102,7 +102,6 @@ if (require.main !== module) { module.exports = { ATTACH_EXT, extForMime, agentA
 const API = process.env.VIBESPACE_API;
 const args = process.argv.slice(2);
 const verb = args[0];
-const CARD_ADDRESS = args.includes('--card-address');   // 主开发 r12660: taken BEFORE the words are put first (watch's words lose the flag) — r12616 (the owner's word): the card's own address is printed ONLY when the agent asks with --card-address (an agent handed it to the chat as the thing it filed); the hub's answer still carries its card field
 const SESS = process.env.VIBESPACE_SESSION_TOKEN || (verb === 'withdraw' ? process.env.VIBESPACE_JOB_TOKEN : null);
 if (!API || !SESS) { console.error('vibespace-channels: not inside a VibeSpace session (VIBESPACE_API / token missing)'); process.exit(2); }
 
@@ -153,19 +152,25 @@ const CH_VERB_FLAGS = {
   const law = TX && typeof TX.flagLaw === 'function' ? TX.flagLaw({ tool: `vibespace-channels ${verb || 'list'}`, argv: args.slice(1), spec: own, doors: CH_SPEC && CH_SPEC.doors ? ['--text', '--text-file'] : [] }) : null;
   if (law) { console.error(law.error); process.exit(TX.STRAY_EXIT); }
 }
-// 主开发 r12652, THE LAW: a flag is never a verb's conversation, its text or its reason, at ANY place among the words. Every verb
-// reads its words by PLACE (args[1], args[2], chText(n)); so once the flag law has judged them, the words stand FIRST, in the order
-// the scan finds them, and every flag follows with its value — `reply <conv> --card-address "text"` files «text», as
-// `reply <conv> "text" --card-address` does (the release filed «--all» for `reply <conv> --all "text"`). watch is not reordered
-// (its rule flags are the hub's grammar): this CLI's own --card-address is taken out of its words.
-{
-  const verbSpec = verb === 'watch' ? null : (CH_VERB_FLAGS[verb] || CH_SPEC || (!verb ? CH_VERB_FLAGS.list : null));
-  if (TX && verbSpec && typeof TX.positionals === 'function') {
-    const scanSpec = CH_SPEC && CH_SPEC.doors ? { ...verbSpec, valued: [...(verbSpec.valued || []), '--text', '--text-file'] } : verbSpec;
-    const tail = args.slice(1), at = new Set(TX.positionals(tail, scanSpec).map((p) => p.at));
-    args.splice(1, tail.length, ...tail.filter((_, i) => at.has(i)), ...tail.filter((_, i) => !at.has(i)));
+// 主开发 r12652 / r12702, THE LAW: every read by place reads a word THE SCAN FOUND, or nothing. The scan is the flag law's own
+// (agent-cli-text scanArgs: a flag is two dashes and a letter — «--- Summary» is a text) over the verb's own table (its
+// CH_TEXT_SPEC row, else its CH_VERB_FLAGS row, the bare command's list row; the text doors counted as valued); word(k) is the
+// k-th word or undefined, never a flag, so a verb whose word is missing refuses by its own usage and nothing is filed or sent.
+// watch (its rule flags are the hub's grammar) takes its target as written and loses this CLI's own flag only where the flag
+// stands AS a flag (no flag-shaped word right before it that may be waiting for its value). «The flag was given» is the scan's
+// fact, never a match of letters (another flag's value, the text itself).
+const verbSpec = verb === 'watch' ? null : (CH_VERB_FLAGS[verb] || CH_SPEC || (!verb ? CH_VERB_FLAGS.list : null));
+const SCAN = TX && verbSpec && typeof TX.scanArgs === 'function'
+  ? TX.scanArgs(args.slice(1), CH_SPEC && CH_SPEC.doors ? { ...verbSpec, valued: [...(verbSpec.valued || []), '--text', '--text-file'] } : verbSpec)
+  : null;
+if (TX && verbSpec && !SCAN) { console.error(`vibespace-channels ${verb || 'list'}: refused — this CLI's word scan (agent-cli-text.js scanArgs) is missing beside it, so a flag could not be told from a word; nothing was sent — ask the user to reinstall the agent tools (Manage agents → the machine → Install)`); process.exit(2); }
+const word = (k) => (SCAN ? (SCAN.words[k - 1] ? SCAN.words[k - 1].word : undefined) : args[k]);
+let CARD_ADDRESS = !!(SCAN && SCAN.flags.some((f) => f.name === '--card-address' && f.bare));   // r12616: the card line only when asked
+if (verb === 'watch') {
+  for (let i = args.length - 1; i >= 1; i--) {
+    const before = String(args[i - 1]);
+    if (args[i] === '--card-address' && !((TX ? TX.FLAG_WORD : /^--[A-Za-z]/).test(before) && !before.includes('='))) { args.splice(i, 1); CARD_ADDRESS = true; }
   }
-  if (verb === 'watch') { const i = args.indexOf('--card-address'); if (i > 0) args.splice(i, 1); }
 }
 /** this verb's ONE text (the argument at index `at` — or, at = 'scan', the verb's last named positional as the scan finds
  *  it — or its door); any stray word ⇒ refused, exit 2, nothing sent */
@@ -177,9 +182,9 @@ function chText(at) {
   if (!CH_SPEC.doors) {
     const no = TX.strayRefusal({ tool, what: CH_SPEC.what, strays: strays.map((p) => p.word), after: strays.length ? strays[0].after : null, remedy: CH_SPEC.remedy });
     if (no) { console.error(no); process.exit(TX.STRAY_EXIT); }
-    return args[at];
+    return word(at);   // r12702: the scan's word, or nothing
   }
-  const own = DOORS.doors.text || at === 'scan' ? (pos[CH_SPEC.n - 1] && pos[CH_SPEC.n - 1].word) : args[at];
+  const own = DOORS.doors.text || at === 'scan' ? (pos[CH_SPEC.n - 1] && pos[CH_SPEC.n - 1].word) : word(at);   // r12702: the scan's word, or nothing
   const one = TX.oneText({ tool, what: CH_SPEC.what, positional: own, strays: strays.map((p) => p.word), after: strays.length ? strays[0].after : null, doors: DOORS, io: TX_IO });
   if (one.error) { console.error(one.error); process.exit(TX.STRAY_EXIT); }
   return one.text;
@@ -240,7 +245,7 @@ const PLACEMENT_FLAGS = Object.freeze({ chat: 'chat: leave out --to', quote: 'qu
 function callerRows(j) {
   if (!Array.isArray(j.callers) || !j.callers.length) return;
   for (const c of j.callers.slice(0, 50)) console.error(`  ${c.id} "${c.name}"${c.delivery ? ` · delivery ${c.delivery}` : ''}`);
-  if (j.why === 'ambiguous-caller') console.error(`two ways on: reply to one caller's record — vibespace-channels reply ${args[1] || '<conv>'} "…" --to <record id>\n             or name them — vibespace-channels compose ${args[1] || '<conv>'} --caller <id>[,<id>]|all "…"`);
+  if (j.why === 'ambiguous-caller') console.error(`two ways on: reply to one caller's record — vibespace-channels reply ${word(1) || '<conv>'} "…" --to <record id>\n             or name them — vibespace-channels compose ${word(1) || '<conv>'} --caller <id>[,<id>]|all "…"`);
 }
 function placementHint(j) {
   if (!j || j.code !== 'placement-not-offered' || j.why !== 'not-declared' || !Array.isArray(j.offered)) return;
@@ -363,7 +368,8 @@ const USAGE = `vibespace-channels — read connected channels, PROPOSE replies (
   vibespace-channels connect <kind>                ← no account of that type is connected (lark, gmail, slack …; \`list\` names them):
                                                      puts a «Connect» button for the user in this chat — they sign in there;
                                                      never open a vendor's web login in your browser instead
-  vibespace-channels watch <conv|account> [--mode next-turn|wake|digest [--digest-minutes N]] [rules…] [--match any|every] [--cap N] [--why "…"]
+  vibespace-channels watch <conv|account> [--card-address] [--mode next-turn|wake|digest [--digest-minutes N]] [rules…] [--match any|every] [--cap N] [--why "…"]
+                                                   (--card-address right AFTER the target: after a rule flag it is that rule's word, and the hub refuses it)
                                                    ← YOUR notification on what you can read — the user's Notify… grammar: next-turn
                                                      (default, free — the news rides your next turn) is set at once; wake / digest
                                                      (billed turns) ask the user, who approves with one click. rules: --keyword w[,w]
@@ -537,7 +543,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
   // the agents' share of the budget and the vendor back-off refuse BY NAME (exit 4, like a refresh)
   const THREAD_REFUSED = ['thread-floor', 'vendor-budget', 'backoff', 'account-changed', 'stopped', 'not-supported'];
   if (verb === 'refresh' && flag('--thread')) {
-    const conv = args[1];
+    const conv = word(1);
     const i = conv ? conv.indexOf('/') : -1;
     if (!conv || i <= 0 || conv.startsWith('--')) { console.error('usage: vibespace-channels refresh <conv> --thread <msg id>'); process.exit(1); }
     const res = await CC.call(API + `/api/agent/channels/${encodeURIComponent(conv.slice(0, i))}/${encodeURIComponent(conv.slice(i + 1))}/thread/${encodeURIComponent(flag('--thread'))}/refresh`, { cls: 'wake', method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + SESS }, body: '{}' }).catch((e) => ({ _neterr: e.message }));
@@ -549,7 +555,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     return;
   }
   if (verb === 'refresh') {
-    const conv = args[1];
+    const conv = word(1);
     if (!conv) { console.error('usage: vibespace-channels refresh <conv>'); process.exit(1); }
     const r = await refreshConv(conv);
     if (r.refused) { console.log(`not refreshed: ${r.error}${r.retryAfterSec ? ` (retry in ${r.retryAfterSec} s)` : ''}`); process.exit(4); }
@@ -557,7 +563,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     return;
   }
   if (verb === 'read') {
-    const conv = args[1];
+    const conv = word(1);
     if (!conv) { console.error('usage: vibespace-channels read <conv> [--limit N] [--since <ms>] [--fresh]'); process.exit(1); }
     if (args.includes('--fresh')) {
       const r = await refreshConv(conv);
@@ -622,7 +628,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
   const ATTACH_REFUSED = ['vendor-budget', 'backoff', 'rate-limited', 'account-changed', 'stopped'];
   if (verb === 'attachment') {
     const ATT_USAGE = 'usage: vibespace-channels attachment <conv> <msg id> <attachment id> [--out <path>] [--force]';
-    const [conv, msgId, attId] = [args[1], args[2], args[3]];
+    const [conv, msgId, attId] = [word(1), word(2), word(3)];
     if (!conv || !msgId || !attId || [conv, msgId, attId].some((x) => x.startsWith('--')) || conv.indexOf('/') <= 0) { console.error(ATT_USAGE); process.exit(1); }
     if (args.includes('--out') && !flag('--out')) { console.error(ATT_USAGE); process.exit(1); }
     const fs = require('fs'), path = require('path');
@@ -697,7 +703,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     return;
   }
   if (verb === 'reply') {
-    const conv = args[1];
+    const conv = word(1);
     const text = chText(2);   // lane cli-one-text-arg: ONE text (or --text-file / --text -) — a stray word ⇒ exit 2
     const REPLY_USAGE = 'usage: vibespace-channels reply <conv> "text" [--why "…"] [--to <msg id> [--in-thread] [--also-in-chat]] [--all] [--cc <addr>[,<addr>]] [--attach <path>]… [--replaces <proposalId>]';
     if (!conv || !text || ['--why', '--reply-to', '--to', '--replaces', '--in-thread', '--also-in-chat', '--all', '--cc', '--attach'].includes(text)) { console.error(REPLY_USAGE); process.exit(1); }
@@ -753,7 +759,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
   // lane channel-threads (spec §5.3): a reaction is a PROPOSAL — the account's reaction policy decides (propose by
   // default: the user approves; direct only where the channel itself sends directly; off: refused by name)
   if (verb === 'react' || verb === 'unreact') {
-    const [conv, msg, key] = [args[1], args[2], chText(3)];   // lane cli-one-text-arg: a word after the key (a --why whose quote closed early) ⇒ exit 2
+    const [conv, msg, key] = [word(1), word(2), chText(3)];   // lane cli-one-text-arg: a word after the key (a --why whose quote closed early) ⇒ exit 2
     if (!conv || !msg || !key || [conv, msg, key].some((x) => x.startsWith('--'))) { console.error(`usage: vibespace-channels ${verb} <conv> <msg id> <emoji key> [--why "…"]`); process.exit(1); }
     const body = { conv, msg, key, op: verb === 'unreact' ? 'remove' : 'add' };
     if (flag('--why')) body.why = flag('--why');
@@ -816,7 +822,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
   // lane channels-proposals-recall (agent feedback fb-1b79b2d9d4): PROPOSE taking back a message the USER sent — the user
   // approves it (never direct); a refusal names why (exit 4), nothing is created
   if (verb === 'recall') {
-    const conv = args[1];
+    const conv = word(1);
     const msg = chText(2);   // lane cli-one-text-arg: a word after the id (a --why whose quote closed early) ⇒ exit 2
     if (!conv || !msg || [conv, msg].some((x) => x.startsWith('--')) || conv.indexOf('/') <= 0) { console.error('usage: vibespace-channels recall <conv> <msg id> [--why "…"]   (the id `read` prints)'); process.exit(1); }
     const body = { conv, msg };
@@ -835,7 +841,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     return;
   }
   if (verb === 'status') {
-    const id = args[1] || null;
+    const id = word(1) || null;
     const r = await call('GET', '/api/agent/channels/status' + (id ? '?id=' + encodeURIComponent(id) : ''));
     if (id && r.conversation) {
       // lane account-policy-door: the EFFECTIVE policy and its source — the user's doors change it, never an agent
@@ -868,7 +874,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     return;
   }
   if (verb === 'compose') {
-    const account = args[1];
+    const account = word(1);
     const text = chText('scan');   // lane cli-one-text-arg: ONE text after the account (or a door) — it was the LAST free word, so a quote that closed early sent only the tail
     // lane webhook-l3-cli-pair (design-webhook §7): `compose webhook/<path> --caller <id>[,<id>]|all "…"` — ONE proposal per caller
     if (args.includes('--caller')) {
@@ -981,7 +987,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
       if (r.removedByUser) console.log(`    the user removed your own notification here (${new Date(r.removedByUser.at).toISOString().slice(0, 16).replace('T', ' ')} UTC) — theirs to restore; a --mode wake ask goes to them`);
       return;
     }
-    const rest = args.slice(2).filter((x) => x !== '--card-address');   // r12616: this CLI's own flag (the card line), never a rule flag of the hub's grammar
+    const rest = args.slice(2);   // r12702: this CLI's own flag left the words above where it stood AS a flag; a rule flag's value stays its value
     const k = rest.indexOf('--spec');
     if (k >= 0 && /^@./.test(rest[k + 1] || '')) {
       try { rest[k + 1] = require('fs').readFileSync(rest[k + 1].slice(1), 'utf8'); } catch (e) { console.error(`--spec ${rest[k + 1]}: cannot read the file (${e.code || e.message})`); process.exit(1); }
@@ -1005,7 +1011,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
   // write may wait for the user's approval (`api_pending <id>` — `api wait <id>` prints the outcome). `api docs <cred>`
   // names the vendor's own reference — VibeSpace keeps no mapping of its paths.
   if (verb === 'api') {
-    const sub = args[1];
+    const sub = word(1);
     const apiReq = async (method, p, body) => {
       const res = await CC.call(API + p, { ...(method !== 'GET' ? { cls: 'wake' } : {}), method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + SESS }, body: body === undefined ? undefined : JSON.stringify(body) }).catch((e) => ({ _neterr: e.message }));
       if (res._neterr) return { error: 'vibespace-channels: server unreachable (' + res._neterr + ')', code: 'unreachable' };
@@ -1013,17 +1019,17 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     };
     if (!sub || sub === 'creds') { const r = await call('GET', '/api/agent/channels/api/creds'); if (r.mountsHeld) console.log('storage mounts: ' + r.mountsHeld + ' (their credentials are not listed until it reads)'); if (!r.creds.length) console.log('no API credentials are granted to this conversation — the user grants them in Channels → the account → API access…'); else console.log(JSON.stringify(r.creds, null, 2)); return; }
     if (sub === 'docs' || sub === 'log') {
-      if (!args[2]) { console.error(`usage: vibespace-channels api ${sub} <cred>   (api creds lists yours)`); process.exit(1); }
-      const r = await call('GET', `/api/agent/channels/api/${sub}?cred=${encodeURIComponent(args[2])}`);
+      if (!word(2)) { console.error(`usage: vibespace-channels api ${sub} <cred>   (api creds lists yours)`); process.exit(1); }
+      const r = await call('GET', `/api/agent/channels/api/${sub}?cred=${encodeURIComponent(word(2))}`);
       if (sub === 'log') console.log(JSON.stringify(r.lines, null, 2));
       else console.log(JSON.stringify(r, null, 2));
       return;
     }
-    let pid = sub === 'wait' ? args[2] : null;
+    let pid = sub === 'wait' ? word(2) : null;
     if (sub === 'wait' && !pid) { console.error('usage: vibespace-channels api wait <proposal id> [--timeout 120]'); process.exit(1); }
     let r = null;
     if (!pid) {
-      const [cred, method, p] = [args[1], args[2], args[3]];
+      const [cred, method, p] = [word(1), word(2), word(3)];
       if (!cred || !method || !p) { console.error('usage: vibespace-channels api <cred> METHOD /path [--host h] [--header k:v]… [--json \'{…}\' | --body @file | --body -] [--why "…"] [--out file] [--wait]'); process.exit(1); }
       const fs = require('fs');
       const headers = {};
@@ -1072,7 +1078,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
   if (verb === 'connect') {
     // lane pod-oauth-callback (study 1 L1 / study 2 M2): the person's road to a mail / chat account is VibeSpace's Connect
     // dialog — this puts its button in the chat; nothing is signed in or made here
-    const kind = args[1];
+    const kind = word(1);
     if (!kind || args.length > 2) { console.error('usage: vibespace-channels connect <kind>   (lark, gmail, slack … — `list` names the ones not connected yet)'); process.exit(args.length > 2 ? 2 : 1); }
     const r = await call('POST', '/api/agent/channels/connect', { kind });
     console.log(`a «Connect ${r.label}» button is in the user's chat now, on this command's card — they sign in there${r.preset ? ' (their company app is preselected)' : ''}.`);
@@ -1081,7 +1087,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     return;
   }
   if (verb === 'request') {
-    const conv = args[1];
+    const conv = word(1);
     const why = chText(2);   // lane cli-one-text-arg: ONE reason (or --text-file / --text -) — a stray word ⇒ exit 2
     if (!conv || !why) { console.error('usage: vibespace-channels request <conv> "why"'); process.exit(1); }
     const r = await call('POST', '/api/agent/channels/request', { conv, why });

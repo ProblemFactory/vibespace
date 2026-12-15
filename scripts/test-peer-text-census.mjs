@@ -1007,7 +1007,7 @@ const PRINTS = {
     'one.error': `${V}:the ONE-text rule's refusal sentence (strayRefusal / oneText: our words quoting the caller's OWN first stray word or door path; stderr)`,
     'one.text': `${O}:the caller's own text (its argument, --text, --text-file or stdin) — sent, never printed`,
     'tool': `${V}:our tool label (vibespace-channels + the verb the caller named)`, 'no': `${V}:the ONE-text rule's refusal sentence (strayRefusal: our words quoting the caller's own first stray word)`,
-    'CH_SPEC.what': `${V}:the verb's text grammar (CH_TEXT_SPEC — our table)`, 'CH_SPEC.n': `${V}:the verb's count of named arguments (CH_TEXT_SPEC)`, 'CH_SPEC.doors': `${V}:a flag of the verb's grammar (CH_TEXT_SPEC)`, 'verbSpec.valued': `${V}:r12652 — the verb's own valued flag names (CH_TEXT_SPEC / CH_VERB_FLAGS: our table), the scan's spec when the words are put first`, 'CH_SPEC.remedy': `${V}:the verb's remedy words (CH_TEXT_SPEC)`,
+    'CH_SPEC.what': `${V}:the verb's text grammar (CH_TEXT_SPEC — our table)`, 'CH_SPEC.n': `${V}:the verb's count of named arguments (CH_TEXT_SPEC)`, 'CH_SPEC.doors': `${V}:a flag of the verb's grammar (CH_TEXT_SPEC)`, 'CH_SPEC.remedy': `${V}:the verb's remedy words (CH_TEXT_SPEC)`,
     'p.word': `${O}:a word of the caller's own argv (the positional scan)`, 'pos[].word': `${O}:a word of the caller's own argv (the positional scan)`, 'strays[].after': `${O}:a flag the caller typed right before its first stray word`,
     'DOORS.doors.text': `${O}:the caller's own --text / --text-file / --text - door`, 'text': `${O}:the caller's own text, counted by sentLine (never printed)`,
     // lane webhook-l3-cli-pair: a webhook path's callers (the read header, a refusal's rows) and compose --caller's lines —
@@ -1016,7 +1016,7 @@ const PRINTS = {
     'c.id': 'judged:agentId — a caller id (c-<8 hex>), a line piece', 'c.name': 'judged:agentId — a caller\'s registered name (the owner\'s words, or a paired peer\'s), a line piece',
     'c.delivery': `${V}:the delivery mode enum (none | reply-url | poll)`, 'c.lastCallAt': `${V}:an instant`, 'c.generation': `${V}:a count`,
     'r.budget.text': 'judged:agentId — the path\'s wake-budget line (readFor: our words around the slug; int248 r2, verify r1 #13)', 'm.heldText': 'judged:agentId — a held record\'s notice (readFor: the budget\'s own words; int248 r2, verify r1 #13)',
-    'args': `${O}:the caller's own arguments (the conversation it named)`, 'x.proposal': `${V}:one caller's proposal record (p.* — rows)`,
+    'SCAN.words': `${O}:r12702 — the caller's own words as the scan found them (word(k): the conversation it named)`, 'SCAN.words[].word': `${O}:r12702 — one of the caller's own words (the conversation it named)`, 'TX.scanArgs': `${O}:r12702 — the scan over the caller's own arguments (agent-cli-text scanArgs, our module)`, 'x.proposal': `${V}:one caller's proposal record (p.* — rows)`,
     'x.recipient': `${V}:a caller id prepareSend expanded (c-<8 hex>, filtered at the wrapper)`, 'x.error': `${V}:our refusal sentence for that caller's proposal`,
     'x.code': `${V}:the refusal code`, 'p.policy': `${V}:the policy verdict (its reasons — our words)`, 'r.skipped': `${V}:caller ids (c-<8 hex>, filtered at the wrapper)`,
     // B-2198 the raw API verb (`api …`): the vendor's answer is belted at the door (apiAnswer); ids, codes, counts are ours

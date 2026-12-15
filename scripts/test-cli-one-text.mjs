@@ -151,6 +151,7 @@ const srv = http.createServer((req, res) => {
     else if (p === '/api/agent/feedback/mine') j = { reports: [] };
     else if (p === '/api/agent/vault/secret-request') j = { ok: true, filed: 'asked the user', target: {}, requestId: 'vr-1' };   // §8: the vault's paste request
     else if (p === '/api/agent/channels/recall') j = { ok: true, proposal: { id: 'pr-5', state: 'awaiting-approval', recall: { msg: body.msg } } };   // §8b
+    else if (p === '/api/agent/channels/watch' && (body.args || []).some((a, i, xs) => a === '--card-address' && !['--why', '--mode', '--keyword', '--subject', '--cap', '--match'].includes(xs[i - 1]))) { res.statusCode = 400; j = { error: 'unknown flag --card-address — watch takes --mode …', code: 'unknown-flag' }; }   // §8c: the hub's grammar, as it judges an unknown rule word
     else if (p === '/api/agent/channels/watch' && (body.args || []).includes('wake')) j = { proposed: true, filed: 'a wake request is in the user\'s tray', request: { id: 'wr-1' }, dailyWakeCap: 3, target: body.target };   // §8b: the wake watch
     // lane bl-mail (r6017): watch's grammar is the SERVER's — it refuses a flag it does not know by name (src/channel-watch-spec.js)
     else if (p === '/api/agent/channels/watch' && (body.args || []).includes('--bogus')) { res.statusCode = 400; j = { error: 'unknown flag --bogus — watch takes --mode …', code: 'unknown-flag' }; }
@@ -615,12 +616,59 @@ console.log('§8b THE FLAG IS NEVER A WORD (主开发 r12652): every filing verb
   // RED: today's form of the lined unit (the words read by place, the flag where it stands) — a copy with the law's reorder cut
   const chSrcL = read('data/bin/vibespace-channels');
   const ML = mutantCopies('cli-flag-word', REPO);
-  const chToday = ML.write('data/bin/vibespace-channels', editAnchor(chSrcL, "  if (TX && verbSpec && typeof TX.positionals === 'function') {", "  if (false) {", 'data/bin/vibespace-channels'), 'no-word-law');
+  const chToday = ML.write('data/bin/vibespace-channels', editAnchor(chSrcL, 'const word = (k) => (SCAN ? (SCAN.words[k - 1] ? SCAN.words[k - 1].word : undefined) : args[k]);', 'const word = (k) => args[k];', 'data/bin/vibespace-channels'), 'no-word-law');
   FAKE.card = { url: 'https://hub.example/card.html#outbox/p-9', relative: false };
   const red = await run(chToday, ['reply', 'lark/oc_1', F, 'hello there']);
   FAKE.card = null;
   const redFiled = filedOf(red, '/api/agent/channels/reply');
-  ok(red.code === 0 && redFiled.length === 1 && redFiled[0].body.text === F, 'RED (the lined unit\'s form, the reorder cut, in a copy): «reply <conv> --card-address "hello there"» FILES the flag\'s own name as the text, exit 0 — the leg above can fail', { code: red.code, filed: redFiled.map((c) => c.body) });
+  ok(red.code === 0 && redFiled.length === 1 && redFiled[0].body.text === F, 'RED (the lined unit\'s form — every read by place reads the place —, in a copy): «reply <conv> --card-address "hello there"» FILES the flag\'s own name as the text, exit 0 — the leg above can fail', { code: red.code, filed: redFiled.map((c) => c.body) });
+}
+
+console.log('§8c EVERY READ BY PLACE READS A WORD THE SCAN FOUND, OR NOTHING (主开发 r12702) — what the stand-in hub RECEIVED');
+{
+  FAKE.card = { url: 'https://hub.example/card.html#outbox/p-9', relative: false };
+  const CHNF = path.join(REPO, 'data/bin/vibespace-channels'), ASKF = path.join(REPO, 'data/bin/vibespace-ask');
+  const F = '--card-address';
+  const got = (r, route) => r.calls.filter((c) => c.method === 'POST' && c.path === route).map((c) => c.body);
+  const cards = (r) => r.out.split('\n').filter((l) => l.includes('card.html')).length;
+  const S = {};
+  const scene = async (name, file, argv, route) => { const r = await run(file, argv); S[name] = { code: r.code, got: got(r, route), card: cards(r), err: r.err.slice(-160) }; return S[name]; };
+  await scene('reply, the flag, NO text', CHNF, ['reply', 'lark/oc_1', F], '/api/agent/channels/reply');
+  await scene('compose, the flag, NO text', CHNF, ['compose', 'gmail-1', F, '--to', 'a@example.com', '--subject', 'Hi'], '/api/agent/channels/compose');
+  await scene('request, the flag, NO reason', CHNF, ['request', 'lark/oc_1', F], '/api/agent/channels/request');
+  await scene('reply, the flag, NO conversation', CHNF, ['reply', F], '/api/agent/channels/reply');
+  await scene('the flag first, a text of three dashes', CHNF, ['reply', 'lark/oc_1', F, '--- Summary'], '/api/agent/channels/reply');
+  await scene('a text of three dashes, no flag', CHNF, ['reply', 'lark/oc_1', '--- x'], '/api/agent/channels/reply');
+  await scene('another bare flag first', CHNF, ['reply', '--all', 'lark/oc_1', 'hello there'], '/api/agent/channels/reply');
+  await scene('a valued flag whose value is the flag', CHNF, ['reply', 'lark/oc_1', 'hello there', '--why', F], '/api/agent/channels/reply');
+  await scene('the flag twice', CHNF, ['reply', 'lark/oc_1', F, 'hello there', F], '/api/agent/channels/reply');
+  await scene('ask, the flag twice', ASKF, [F, 'a question twice asked', F], '/api/agent/user-todo');
+  await scene('watch, a rule flag whose value is the flag', CHNF, ['watch', 'lark/oc_1', '--mode', 'wake', '--why', F], '/api/agent/channels/watch');
+  const wBare = await run(CHNF, ['watch', 'lark/oc_1', '--has-attachment', F, '--mode', 'wake']);   // r12709 (2): a bare rule flag right before the card flag
+  S['watch, a bare rule flag before the flag'] = { code: wBare.code, sent: got(wBare, '/api/agent/channels/watch').map((b) => b.args), filed: /requested|watching/.test(wBare.out), card: cards(wBare), err: wBare.err.slice(-200) };
+  FAKE.card = null;
+  const none = (s) => s.got.length === 0 && s.code !== 0;
+  const one = (s, holds) => s.code === 0 && s.got.length === 1 && holds(s.got[0]);
+  ok(none(S['reply, the flag, NO text']) && none(S['compose, the flag, NO text']) && none(S['request, the flag, NO reason']) && none(S['reply, the flag, NO conversation']),
+    'M1: the flag where a word is missing (no text, no reason, no conversation) — NOTHING received, the verb\'s own refusal (the release refused these lines)', S);
+  ok(one(S['the flag first, a text of three dashes'], (b) => b.text === '--- Summary') && S['the flag first, a text of three dashes'].card === 1 && one(S['a text of three dashes, no flag'], (b) => b.text === '--- x') && S['a text of three dashes, no flag'].card === 0,
+    'S1: a text that begins with three dashes is a TEXT, received as written — with the flag before it and with no flag (as the release sends it)', S);
+  ok(one(S['another bare flag first'], (b) => b.conv === 'lark/oc_1' && b.text === 'hello there') && one(S['a valued flag whose value is the flag'], (b) => b.text === 'hello there') && S['a valued flag whose value is the flag'].card === 0
+    && one(S['the flag twice'], (b) => b.text === 'hello there') && S['the flag twice'].card === 1 && one(S['ask, the flag twice'], (b) => !!b.add && b.add.text === 'a question twice asked') && S['ask, the flag twice'].card === 1
+    && one(S['watch, a rule flag whose value is the flag'], (b) => JSON.stringify(b.args) === JSON.stringify(['--mode', 'wake', '--why', F])) && S['watch, a rule flag whose value is the flag'].card === 0,
+    's1: «the flag was given» is the scan\'s fact — another bare flag first changes nothing, a value that spells the flag is a value (no card line; the watch\'s rule flag keeps its value), the flag twice is one ask (ask too)', S);
+  const wb = S['watch, a bare rule flag before the flag'];
+  ok(wb.code === 2 && wb.sent.length === 1 && JSON.stringify(wb.sent[0]) === JSON.stringify(['--has-attachment', F, '--mode', 'wake']) && !wb.filed && wb.card === 0 && /unknown flag --card-address/.test(wb.err),
+    'r12709 (2): watch with a bare rule flag right before the card flag hands the flag\'s name to the hub as a rule word, and the hub\'s grammar refuses it BY NAME (exit 2, nothing filed, no card line) — the usage and the manual say the flag stands right after the target', wb);
+  // r12709 (3): no text verb's table names a MULTI flag (the scan's multi takes every following word: it would swallow the text)
+  const chSrc8 = read('data/bin/vibespace-channels');
+  const tables = (chSrc8.match(/const CH_TEXT_SPEC = \{[\s\S]*?\n\};/) || [''])[0] + (chSrc8.match(/const CH_VERB_FLAGS = \{[\s\S]*?\n\};/) || [''])[0];
+  ok(tables.length > 500 && !/\bmulti\s*:/.test(tables), 'r12709 (3): neither of the channels CLI\'s two tables names a multi flag — the scan\'s multi would swallow a text verb\'s text', tables.length);
+  // THE SCAN ITSELF: the flag law's idea of a flag
+  const sa = T.scanArgs(['--- Summary', '--why', '--card-address', '--card-address', '-->', '--', '--x=1'], { valued: ['--why'], bare: ['--card-address'] });
+  ok(JSON.stringify(sa.words.map((w) => w.word)) === JSON.stringify(['--- Summary', '-->', '--']) && JSON.stringify(sa.flags.map((f) => [f.name, f.bare || false, f.value === undefined ? null : f.value])) === JSON.stringify([['--why', false, '--card-address'], ['--card-address', true, null], ['--x', false, '1']])
+    && JSON.stringify(T.positionals(['--- y', '--z', 'w']).map((p) => p.word)) === JSON.stringify(['--- y', 'w']),
+    'agent-cli-text scanArgs: a flag is the flag law\'s (two dashes and a letter); a valued flag takes its value whatever it spells; positionals are its words', { words: sa.words, flags: sa.flags });
 }
 
 srv.close();
