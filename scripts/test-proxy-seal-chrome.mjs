@@ -26,7 +26,12 @@ if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + (typeof e === 'string' ? e : JSON.stringify(e)) : '')); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { } return Promise.race([new Promise((r) => s.close(r)), new Promise((r) => setTimeout(r, ms).unref())]); };   // a server's close under a bound: a connection the browser keeps never holds the suite (test-proxy-post's own)
+const closedIn = async (s, ms = 3000, name = 'a server') => {   // a server's close under a bound: a connection the browser keeps never holds the suite (test-proxy-post's own)
+  const held = await new Promise((r) => { try { s.getConnections((e, n) => r(e ? '?' : n)); } catch { r('?'); } });   // r12535 A6: what it held at its close, said
+  try { s.closeAllConnections?.(); } catch { } let won = false;
+  await Promise.race([new Promise((r) => s.close(r)), new Promise((r) => setTimeout(() => { won = true; r(); }, ms).unref())]);
+  console.log(`    CLOSED ${name}: ${held} connection(s) open at its close${won ? ` — its ${ms} ms bound WON (something it held never closed)` : ''}`);
+};
 
 const root = scratch('proxy-seal-chrome');
 const chromeHome = path.join(root, 'chrome-home'); fs.mkdirSync(chromeHome, { recursive: true });
@@ -105,7 +110,7 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
   const Unblocker = require(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'node_modules', 'unblocker'));
   const PPM = require(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src', 'server', 'proxy-pass.js'));
   const PUB = '93.184.215.14';
-  const asked = [];
+  const asked = [], ownPre = [];   // r12535 A6: the preflights the site saw for its own-header address
   // M3 (主开发 r11830): a SECOND stand-in the sealed page asks DIRECTLY (an address its script built): it answers the Referer it got
   const refGot = [];
   const refSrv = http.createServer((req, res) => { refGot.push(req.headers.referer || ''); res.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/plain' }); res.end(req.headers.referer || ''); });
@@ -113,6 +118,8 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
   const site = http.createServer((req, res) => {
     asked.push({ url: req.url, cookie: req.headers.cookie || '', referer: req.headers.referer || '' });
     // r12267 (3): the site's own JSON road — its preflight answer (the names and methods it takes) and the post itself
+    if (req.url === '/api-own' && req.method === 'OPTIONS') { ownPre.push(String(req.headers['access-control-request-method'] || '')); res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'x-page-own', 'access-control-allow-methods': 'GET, PUT', 'access-control-max-age': '600' }); return res.end(); }   // r12535 A6
+    if (req.url === '/api-own') { res.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/plain' }); return res.end(`${req.method}:${req.headers['x-page-own'] || 'none'}`); }
     if (req.url === '/api-json' && req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST', 'access-control-max-age': '600' }); return res.end(); }
     if (req.url === '/api-json' && req.method === 'POST') { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { let q = null; try { q = JSON.parse(b).q; } catch { /* not JSON */ } res.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'application/json' }); res.end(JSON.stringify({ got: q, type: String(req.headers['content-type'] || '') })); }); return undefined; }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'sid=1; Path=/' });
@@ -128,6 +135,8 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
       out.own = await fetch(HTTP + '127.0.0.1:' + location.port + '/x').then((r) => r.status, (e) => 'err');
       out.directRef = await fetch(HTTP + '127.0.0.1:${refSrv.address().port}/ref').then((r) => r.text(), (e) => 'err ' + e.message);
       out.json = await fetch('api-json', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ q: 'mine' }) }).then((r) => r.json()).then((j) => j.got, (e) => 'err ' + e.message);   // r12267 (3): a preflighted post
+      out.own1 = await fetch('api-own', { headers: { 'x-page-own': 'first' } }).then((r) => r.text(), (e) => 'err ' + e.message);   // r12535 A6: the page's own header after its preflight
+      out.own2 = await fetch('api-own', { method: 'PUT', headers: { 'x-page-own': 'second' } }).then((r) => r.text(), (e) => 'err ' + e.message);   // and a second method, inside the browser's cached preflight
       out.href = location.href; out.link = document.getElementById('l').href;
       parent.postMessage({ sealed: out }, '*');
     })();</script>`);
@@ -155,6 +164,8 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
   ok(!!first && first.referer === '', '② (r12146): the site\'s FIRST request, the frame\'s own load asked by the hub\'s page, carries NO Referer — the hub page\'s address never leaves', first);
   ok(!!sealed && sealed.own === 'err', '② a fetch from the sealed page to an own address directly is not readable as the hub\'s (no cookie, another origin: the browser refuses the answer)', sealed && sealed.own);
   ok(!!sealed && sealed.directRef === '' && refGot.length > 0 && refGot.every((x) => x === ''), '② M3: a DIRECT request of the sealed page to another site carries NO Referer (the hub\'s address never leaves: Referrer-Policy no-referrer on every sealed answer)', { directRef: sealed && sealed.directRef, refGot });
+  console.log('    MEASURED ② the page\'s own header: ' + JSON.stringify({ own1: sealed && sealed.own1, own2: sealed && sealed.own2, preflights: ownPre }));
+  ok(!!sealed && sealed.own1 === 'GET:first' && sealed.own2 === 'PUT:second', '② (r12535 M1 / A6): a sealed page\'s OWN header reaches its site after the browser\'s preflight, and a second method with it too (the preflights the site saw are printed above: one means the browser sent the second under its cached answer)', sealed && { own1: sealed.own1, own2: sealed.own2, preflights: ownPre });
   ok(!!sealed && sealed.json === 'mine', '② (r12267, step two): a sealed page POSTS JSON to its own site and reads the answer — the browser\'s preflight passes, the site\'s allow answer reaching the page through the hub', sealed && sealed.json);
   // its red: P1's tip, the site's preflight answer stripped of its four allow names (PASSED_HEADERS without them), in a copy — a second hub
   const REPO = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -170,7 +181,7 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
   let sealedR = null;
   for (let i = 0; i < 100 && !sealedR; i++) { await sleep(100); try { sealedR = await evalJs('window.__sealed'); } catch { /* loading */ } }
   ok(!!sealedR && /^err /.test(String(sealedR.json)), 'RED CONTROL (P1\'s tip, in a copy: the site\'s preflight answer loses its allow names): the sealed page\'s JSON post FAILS in the browser', sealedR && sealedR.json);
-  await closedIn(hubR);
+  await closedIn(hubR, 3000, 'the red hub (P1 tip)');
   // RED CONTROL (主开发 r12270: the real-browser scene's own red): the same scene with NO seal — the frame without its sandbox and the answer
   // without the hub's (a copy of the module) — the site's page keeps the hub's storage, reads the hub's page or moves the hub's tab
   const REPO_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -187,8 +198,8 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
   for (let i = 0; i < 100 && !redSealed && redTop !== '/hijacked'; i++) { await sleep(100); redTop = await evalJs('location.pathname').catch(() => ''); if (redTop !== '/hijacked') { try { redSealed = await evalJs('window.__sealed'); } catch { /* loading */ } } }
   console.log('    MEASURED ② RED: ' + JSON.stringify({ redTop, redSealed }));
   ok(redTop === '/hijacked' || (!!redSealed && redSealed.ls === 'kept' && redSealed.parentDoc === 'true'), 'RED CONTROL (no seal: the frame without its sandbox, the answer without the hub\'s, in a copy): the site\'s page moves the hub\'s tab, or keeps the hub\'s storage and reads its page', { redTop, redSealed });
-  await closedIn(hubU);
-  await closedIn(hubSrv); await closedIn(site); await closedIn(refSrv);
+  await closedIn(hubU, 3000, 'the unsealed hub (the red control)');
+  await closedIn(hubSrv, 3000, 'the hub'); await closedIn(site, 3000, 'the site'); await closedIn(refSrv, 3000, 'the direct site');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
