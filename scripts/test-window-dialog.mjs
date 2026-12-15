@@ -224,6 +224,13 @@ const ownedVia = async (ask, name) => /\(true,\)/.test(String(((await ask('NameH
 // and the controls say NOT FORMED
 const busProven = busProof({ mark: process.env.VS_WDLG_BUS, pid: process.pid, statOf: statOfProc, nameOf: nameOfProc, idOf });
 console.log(`  · ③ the controls' bus: ${busProven.ok ? `proven this run's own — ${busProven.why}` : `NOT proven this run's own — ${busProven.why}: nothing is asked of it and nothing is ended there`}`);
+// 主开发 r12669, THE LAW FOR THE BUS (why the one scrub exists): a leg is handed ONE bus by name, and only a bus the run can show is its
+// own — NEVER the session bus found in the environment of whoever starts the suite (on a person's machine, that person's own desktop:
+// the very thing the scrub keeps a test browser away from). The controls' bus is the one this suite STARTED and holds: its own
+// dbus-run-session (the re-run above), «proven» = the belt's proof (this process's parent is a dbus-run-session whose parent is the
+// run that set the mark, its number and its start read now); its address is the one that dbus-run-session hands the program it runs,
+// read here at the proof. No kit variable hands this suite a bus. Not proven: no bus, and the control legs are NOT FORMED by name
+const OWN_BUS = busProven.ok && /^unix:/.test(String(process.env.DBUS_SESSION_BUS_ADDRESS || '')) ? String(process.env.DBUS_SESSION_BUS_ADDRESS) : null;
 async function endEarlierPortal({ proof, ask, gdbus = GDBUS }) {
   if (!proof.ok) return `the bus is NOT proven this run's own (${proof.why}) — nothing asked, nothing ended`;
   if (!gdbus) return 'gdbus is not on this machine — the bus cannot be asked, nothing was ended';
@@ -277,14 +284,16 @@ const pageSrv = http.createServer((q, r) => { const hit = q.url === '/upload.htm
 await new Promise((r) => pageSrv.listen(0, '127.0.0.1', r));
 process.on('exit', () => { try { pageSrv.close(); } catch { } });
 const pageUrl = `http://127.0.0.1:${pageSrv.address().port}/upload.html`;
-async function chromeLeg(env, tag) {
+async function chromeLeg(env, tag, bus = null) {
   const av = M.browserArgv({ browser: 'chromium', exec: CHROME, args: ['--disable-features=ChromeWhatsNewUI'] }, { profileDir: path.join(S, `chrome-${tag}`), url: pageUrl });
   if (!av.ok) { ok(false, `the rung refused this suite's page — ${av.code}: ${av.error}`, { url: pageUrl }); done(); }   // a refusal is READ, never spread
   // B-9dd0 unit 2: the rung's own argv (av.argv) runs after the suite's quiet switches and its store, so the argv under test is the
   // product's plus those (--no-first-run / --disable-default-apps among them: the first-run window and the Terms branch may not show)
   // B-1279 (主开发 r9490): the Chrome THROUGH THE ONE SCRUB (keeper-record-ends driverEnv over the vendor-key scrub), then the suite's
-  // OWN display by name (DISPLAY / XAUTHORITY / XDG_SESSION_TYPE of x11Env over its own xpra — never the session's), then the leg's own
-  const c = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, ...av.argv], { env: { ...driverEnv({ ...withoutVendorKeys(Object.fromEntries(Object.entries(env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')))), ...(av.env || {}) }, { roots: [S], tmp: ownTmp(S) }), DISPLAY: env.DISPLAY, XAUTHORITY: env.XAUTHORITY, XDG_SESSION_TYPE: env.XDG_SESSION_TYPE, WAYLAND_DISPLAY: env.WAYLAND_DISPLAY }, stdio: 'ignore', detached: true });
+  // OWN display by name (DISPLAY / XAUTHORITY / XDG_SESSION_TYPE of x11Env over its own xpra — never the session's), then the leg's own;
+  // 主开发 r12669: then the ONE bus the leg is handed by name (the scrub takes every bus out): `bus`, a bus this run can show is its own
+  // (the fix leg: the plan's private bus; the control: the suite's own proven bus, OWN_BUS) — the warm-up is handed none
+  const c = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, ...av.argv], { env: { ...driverEnv({ ...withoutVendorKeys(Object.fromEntries(Object.entries(env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')))), ...(av.env || {}) }, { roots: [S], tmp: ownTmp(S) }), DISPLAY: env.DISPLAY, XAUTHORITY: env.XAUTHORITY, XDG_SESSION_TYPE: env.XDG_SESSION_TYPE, WAYLAND_DISPLAY: env.WAYLAND_DISPLAY, ...(bus ? { DBUS_SESSION_BUS_ADDRESS: bus } : {}) }, stdio: 'ignore', detached: true });
   kids.add(c); recs.set(c, holdGroup(c));
   let input = null;
   let terms = false, last = null; // a fresh Chrome-stable profile opens its "Additional Terms of Service" window first: Accept it THROUGH THE TREE, as an agent would
@@ -346,13 +355,14 @@ await run(bin('xdotool'), ['key', 'Escape'], { ...process.env, DISPLAY: decoy, X
 await sleep(800);
 }   // formed.ok — today's control (guarded, not re-indented)
 if (CHROME) { // a warm-up launch takes Chrome's ONE-TIME first-run windows in this HOME (terms, then a bare "Google Chrome" first-run window) — the control and the fix then start alike
-  const wu = await chromeLeg(xenv, 'warmup');
+  const wu = await chromeLeg(xenv, 'warmup');   // r12669: handed NO bus — it only takes Chrome's one-time first-run windows
   await endChrome(wu);
   await run(bin('xdotool'), ['key', 'Escape'], { ...process.env, DISPLAY: decoy, XAUTHORITY: dauth });
   await sleep(600);
 }
-const ch0 = CHROME && formed.ok ? await chromeLeg(xenv, 'control') : null;
+const ch0 = CHROME && formed.ok && OWN_BUS ? await chromeLeg(xenv, 'control', OWN_BUS) : null;   // r12669: the suite's own proven bus, by name
 if (CHROME && !formed.ok) skip(`③ CONTROL (the owner's Chrome) NOT FORMED — ${formed.why} (PARTIAL on this machine: the FIX legs are judged)`);
+else if (CHROME && !OWN_BUS) skip('③ CONTROL (the owner\'s Chrome) NOT FORMED — no bus this run can show is its own to hand it (r12669: never a bus found in the environment of whoever starts the suite) (PARTIAL on this machine: the FIX legs are judged)');
 else if (!ch0) skip('③ no google-chrome on this machine (the browser legs)');
 else {
   ok(gateOf(ch0.pressed.ok) && gateOf(ch0.onDecoy) && !ch0.onApp, `③ CONTROL (the owner's Chrome): the file input pressed (${ch0.pressed.by}) ⇒ the session's portal maps "${ch0.onDecoy}" on the DECOY main desktop, nothing on the app display`, ch0.pressed);
@@ -400,7 +410,9 @@ await run(bin('xdotool'), ['key', 'Return'], kenv);
 const ans3 = await answered3;
 ok(gateOf(ans3) && Number(ans3[1]) === -3 && ans3[2] === picked, `③ the path typed into the app-display chooser reached the app (GTK answered ${ans3 && ans3[1]} "${ans3 && ans3[2]}")`);
 if (CHROME) {
-  const ch1 = await chromeLeg({ ...xenv, ...plan.appEnv }, 'fix');
+  // r12669: the plan's PRIVATE bus — the companion bus this suite started, its socket under the suite's own folder — by name; any other: none
+  const planBus = plan.address === `unix:path=${path.join(S, 'app1', 'portal', 'bus')}` ? plan.address : null;
+  const ch1 = await chromeLeg({ ...xenv, ...plan.appEnv }, 'fix', planBus);
   const crow = await windowsNow();
   const cplan = R.pixelPlan(crow);
   ok(gateOf(ch1.pressed.ok) && gateOf(ch1.onApp) && !ch1.onDecoy && gateOf(cplan.ok) && cplan.members.length >= 2, `③ FIX (Chrome on its own portal, pressed by ${ch1.pressed.by}): the chooser "${ch1.onApp}" maps ON THE APP'S DISPLAY, the decoy has none; the plan holds ${cplan.members.length} windows`, { pressed: ch1.pressed, rows: crow.map((w) => `${w.title}:${w.mapped}`) });
