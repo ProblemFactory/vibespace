@@ -688,7 +688,7 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     };
     const g = await scene(TS);
     let r = null;
-    try { r = await scene(mutantCopies('jsonl-incr-view-resident', REPO).load('src/transcript-service.js', anchored(fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf-8'), "    if (typeof rs === 'string' && rs && v.read === true && !v.notLoaded && residentMarkOf(v.resident) !== rs) return { messages: [], total: mm.total, refused: 'resident-moved' };", "    if (false) return { messages: [], total: mm.total, refused: 'resident-moved' };", 'the page with no comparison'), 'no-compare')); } catch (e) { r = { threw: String(e && e.message || e).slice(0, 200) }; }
+    try { r = await scene(mutantCopies('jsonl-incr-view-resident', REPO).load('src/transcript-service.js', anchored(fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf-8'), "    if (typeof rs === 'string' && rs && v.read === true && residentMarkOf(v.resident) !== rs) return { messages: [], total: mm.total, refused: 'resident-moved' };", "    if (false) return { messages: [], total: mm.total, refused: 'resident-moved' };", 'the page with no comparison'), 'no-compare')); } catch (e) { r = { threw: String(e && e.message || e).slice(0, 200) }; }
     ok(g.mark4 !== 'whole' && g.mark4 !== g.mark32 && g.n4 < g.n32 && g.before === g.drawn && g.beforeRefused === null
       && g.after.refused === 'resident-moved' && Array.isArray(g.after.messages) && g.after.messages.length === 0 && g.plain !== g.drawn && g.again !== '' && g.againRefused === null
       && !!r && !r.threw && r.after && !r.after.refused && idsOf(r.after.messages) !== r.drawn,
@@ -698,8 +698,8 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     const WS = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf-8'), RT = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf-8'), CV = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf-8');
     const SL = fs.readFileSync(path.join(REPO, 'src/lib/session-lifecycle.js'), 'utf-8');
     const wired = { mark: /const viewMark = !data\.host && require\('\.\/adapters\/codex\.js'\)\.smallFirstLoadOn\(\) \? /.test(WS) && WS.includes('...(viewMark ? { residentMark: viewMark } : {})'),
-      route: /transcripts\.page\(ref, \{[^\n]*\brs: req\.query\.rs\b/.test(RT), mapRoute: /transcripts\.turnmap\(ref, [^\n]*\brs: req\.query\.rs\b/.test(RT), mapSends: CV.includes("${askedWith ? `&rs=${encodeURIComponent(askedWith)}` : ''}`)"), mapTakes: CV.includes("if (askedWith !== (this._residentMark || null)) return; if (d && d.refused === 'resident-moved') { this._residentMoved(askedWith); return; }"), late: /_residentMoved\(askedWith = this\._residentMark \|\| null\) \{\n\s*if \(askedWith !== \(this\._residentMark \|\| null\)\) return;/.test(CV), markBeforeDraw: SL.indexOf('chatView._noteResidentMark?.(msg);') > 0 && SL.indexOf('chatView._noteResidentMark?.(msg);') < SL.indexOf('chatView.loadHistory(msg.messages, msg.totalCount, msg.isStreaming, msg);'), sends: CV.includes("if (askedWith) query.set('rs', askedWith);"), takes: CV.includes("data.refused === 'resident-moved') { this._residentMoved(askedWith);") };
-    ok(Object.values(wired).every(Boolean), `(l) its wiring: the view's answer hands the mark only while the setting is on, never for a paired machine's copy (${wired.mark}); the route hands the page its mark (${wired.route}); the page sends the mark it holds (${wired.sends}) and a refusal re-draws the view from the read that stands (${wired.takes}); the minimap's one turn-map ask: the route hands it the mark (${wired.mapRoute}), the view sends it (${wired.mapSends}) and takes its refusal (${wired.mapTakes}), the mark noted before the first draw (${wired.markBeforeDraw}); A LATE ANSWER (主开发 r12649), asked under a mark the view no longer holds, moves nothing — every answer is tied to the mark it went out with (${wired.late})`, wired);
+      route: /transcripts\.page\(ref, \{[^\n]*\brs: req\.query\.rs\b/.test(RT), mapRoute: /transcripts\.turnmap\(ref, [^\n]*\brs: req\.query\.rs\b/.test(RT), mapSends: CV.includes("${askedWith ? `&rs=${encodeURIComponent(askedWith)}` : ''}`)"), mapTakes: CV.includes("if (askedWith !== (this._residentMark || null)) return; if (d && d.refused === 'resident-moved') { this._residentMoved(askedWith); return; }"), late: /_residentMoved\(askedWith = this\._residentMark \|\| null\) \{\n\s*if \(askedWith !== \(this\._residentMark \|\| null\)\) return;/.test(CV), rescue: CV.includes("this.sessionId = viewId;\n      this._noteResidentMark(msg);"), saidTwice: CV.includes('if (this._residentRefused === this._residentMark) {'), jumpsDrop: CV.includes("if (genAsked !== this._windowGen) { this._trace('jumpToIndex:moved'") && CV.includes("if (genAsked !== this._windowGen) { this._trace('jumpToBottom:moved'"), markWhereReplaced: CV.includes('if (msg.messages?.length && this._reloadViewSlab(msg)) this._residentMovedFor = null;') && /this\._noteResidentMark\(msg\);[^\n]*\n\s*this\.loadHistory\(ms, msg\.totalCount, false, \{ chatStatus: msg\.chatStatus \}\);\n[^\n]*\n\s*return true;/.test(CV), markBeforeDraw: SL.indexOf('chatView._noteResidentMark?.(msg);') > 0 && SL.indexOf('chatView._noteResidentMark?.(msg);') < SL.indexOf('chatView.loadHistory(msg.messages, msg.totalCount, msg.isStreaming, msg);'), sends: CV.includes("if (askedWith) query.set('rs', askedWith);"), takes: CV.includes("data.refused === 'resident-moved') { this._residentMoved(askedWith);") };
+    ok(Object.values(wired).every(Boolean), `(l) its wiring: the view's answer hands the mark only while the setting is on, never for a paired machine's copy (${wired.mark}); the route hands the page its mark (${wired.route}); the page sends the mark it holds (${wired.sends}) and a refusal re-draws the view from the read that stands (${wired.takes}); the minimap's one turn-map ask: the route hands it the mark (${wired.mapRoute}), the view sends it (${wired.mapSends}) and takes its refusal (${wired.mapTakes}), the mark noted before the first draw (${wired.markBeforeDraw}); A LATE ANSWER (主开发 r12649), asked under a mark the view no longer holds, moves nothing — every answer is tied to the mark it went out with (${wired.late}); r12651: THE RESCUE (every window after a hub restart) notes its mark before its draw (${wired.rescue}); one mark refused twice says a plain line with a way to try again (${wired.saidTwice}); the two jumps drop an answer of a window drawn again since their ask (${wired.jumpsDrop}); a reload notes its mark only where it replaced the slab (${wired.markWhereReplaced}); the read-only poll asks through the same page road, so its answers are tied too`, wired);
     // THE MINIMAP's ONE TURN-MAP ASK (主开发 r12646): a view's answer carries no turn map, so its minimap asks the route's once at its draw —
     // the same mark, the same compare: no markers placed in another read's list. RED, a real cut: a copy of the service whose turn map
     // compares nothing answers the other read's map
@@ -714,15 +714,51 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     };
     const mg = await mapScene(TS);
     let mr = null;
-    try { mr = await mapScene(mutantCopies('jsonl-incr-view-map', REPO).load('src/transcript-service.js', anchored(fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf-8'), "    if (typeof rs === 'string' && rs && v.read === true && !v.notLoaded && residentMarkOf(v.resident) !== rs) return { turns: [], total: mm.total, refused: 'resident-moved' };", "    if (false) return { turns: [], total: mm.total, refused: 'resident-moved' };", 'the turn map with no comparison'), 'no-map-compare')); } catch (e) { mr = { threw: String(e && e.message || e).slice(0, 200) }; }
+    try { mr = await mapScene(mutantCopies('jsonl-incr-view-map', REPO).load('src/transcript-service.js', anchored(fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf-8'), "    if (typeof rs === 'string' && rs && v.read === true && residentMarkOf(v.resident) !== rs) return { turns: [], total: mm.total, refused: 'resident-moved' };", "    if (false) return { turns: [], total: mm.total, refused: 'resident-moved' };", 'the turn map with no comparison'), 'no-map-compare')); } catch (e) { mr = { threw: String(e && e.message || e).slice(0, 200) }; }
     ok(mg.n4 > 0 && mg.drawnRefused === null && mg.after.refused === 'resident-moved' && Array.isArray(mg.after.turns) && mg.after.turns.length === 0 && mg.plain !== mg.drawn
       && !!mr && !mr.threw && mr.after && !mr.after.refused && (mr.after.turns || []).length > 0,
       `(l) THE MINIMAP's ONE TURN-MAP ASK carries the view's mark: its own map answered (${mg.n4} turns); the shared decision turned, the same mark REFUSED BY NAME («${mg.after.refused}», no marker), where an ask with no mark gets the other read's map (the view's own: ${mg.plain === mg.drawn}) — RED (the service whose turn map compares nothing): ${mr && mr.threw ? 'threw ' + mr.threw : `the moved map answered (${mr && mr.after ? (mr.after.turns || []).length : '?'} turns)`}`, { mg: { n4: mg.n4, after: { refused: mg.after.refused, n: (mg.after.turns || []).length } } });
+    // r12651 M1, r12661: A MARKED ASK IS ANSWERED BY THE ROAD THE VIEW's OWN ANSWER TOOK (the store's read, a stopped conversation's shape),
+    // never a live conversation's loaded list. The scene: the conversation live, its list loaded from the 32 MiB read and stamped by it; the
+    // store's decision small since (the entry read again at another start — the case that would stand FOR GOOD beside the list); the view
+    // drawn from the store's 4 MiB read. Its pages ANSWERED, the view's own (never refused for the list's other resident); the store's entry
+    // turned to today's bound, the same mark REFUSED by name (never answered from the live list). RED 1 (the follow as built at cabe2cc3d:
+    // the live road, compared with the list's own resident): the view's every page refused, a view that can no longer page; RED 2 (the
+    // release: the live road, compared with nothing): answered from the live list at the view's offsets
+    const liveScene = async (T) => {
+      CX.noteFirstLoad(fp, { ino: st.ino, small: false }); clearCache();
+      const sm32 = new SessionMessages({ claudeSessionId: sid, cwd: CWD, buffer: '', backend: 'claude', mode: 'chat' });
+      await sm32.rawAsync({}); const recs = sm32.raw();
+      const live = { backend: 'claude', backendSessionId: sid, claudeSessionId: sid, cwd: CWD, host: null, _historyLoaded: true, _normalizer: require('../src/normalizers').createMessageManager('claude', 'live', { threadId: sid }), _residentStart: store.residentStartOf(recs) };
+      await live._normalizer.convertHistoryAsync(recs);
+      CX.noteFirstLoad(fp, { ino: st.ino, small: true }); clearCache();
+      const plainSvc = T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SessionMessages(s), hosts: null });
+      const v4 = await plainSvc.view(ref()), mark4 = TS.residentMarkOf(v4.resident), at = Math.max(0, v4.mm.total - 120), drawn = idsOf(v4.mm.slice(at, 20));
+      const svc = T.createTranscriptService({ activeSessions: new Map([['w-live-m1', live]]), createSessionMessages: (s) => new SessionMessages(s), hosts: null });
+      const beside = await svc.page(ref(), { offset: at, limit: 20, rs: mark4 });
+      CX.noteFirstLoad(fp, { ino: st.ino, small: false });
+      const moved = await svc.page(ref(), { offset: at, limit: 20, rs: mark4 });
+      return { besideRefused: beside.refused || null, besideOwn: idsOf(beside.messages) === drawn, movedRefused: moved.refused || null, movedN: (moved.messages || []).length, liveTotal: live._normalizer.total, viewTotal: v4.mm.total };
+    };
+    const lg = await liveScene(TS);
+    const TS_SRC = fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf-8');
+    const LIVE_ROAD = ["    const session = r.marked ? null : liveSession(r);", '    const session = liveSession(r);', 'a marked ask on the live road'];
+    const copyOf = (tag, edits) => { try { return mutantCopies(`jsonl-incr-view-live-${tag}`, REPO).load('src/transcript-service.js', edits.reduce((t, [a, b, w]) => anchored(t, a, b, w), TS_SRC), tag); } catch (e) { return { threw: String(e && e.message || e).slice(0, 200) }; } };
+    const COMPARED = copyOf('compared', [LIVE_ROAD, ['      return { mm: session._normalizer, session };\n', '      return { mm: session._normalizer, session, live: true, resident: session._residentStart || null };\n', 'the live list with its resident'],
+      ["    if (typeof rs === 'string' && rs && v.read === true && residentMarkOf(v.resident) !== rs) return { messages: [], total: mm.total, refused: 'resident-moved' };", "    if (typeof rs === 'string' && rs && (v.read === true || v.live === true) && residentMarkOf(v.resident) !== rs) return { messages: [], total: mm.total, refused: 'resident-moved' };", 'the live list compared']]);
+    const RELEASED = copyOf('release', [LIVE_ROAD]);
+    const r1 = COMPARED.threw ? COMPARED : await liveScene(COMPARED), r2 = RELEASED.threw ? RELEASED : await liveScene(RELEASED);
+    ok(lg.besideRefused === null && lg.besideOwn && lg.movedRefused === 'resident-moved' && lg.movedN === 0 && lg.liveTotal > lg.viewTotal
+      && !r1.threw && r1.besideRefused === 'resident-moved' && !r2.threw && r2.besideRefused === null && !r2.besideOwn,
+      `(l) r12651 M1 / r12661: A MARKED ASK IS ANSWERED BY THE VIEW's OWN ROAD — beside a live list loaded from the 32 MiB read (${lg.liveTotal} messages), the view drawn from the store's 4 MiB read (${lg.viewTotal}) pages its own (${lg.besideOwn}); the store's entry turned, the same mark REFUSED by name («${lg.movedRefused}»), never answered from the live list — RED 1 (the live road compared, the follow as built): ${r1.threw ? 'threw ' + r1.threw : `refused beside the list («${r1.besideRefused}»): a view that can no longer page`}; RED 2 (the release's live road): ${r2.threw ? 'threw ' + r2.threw : `answered from the live list (its own page: ${r2.besideOwn})`}`, { lg, r1, r2 });
+    // r12651 b5: two whole reads of two files never share a mark (byte 0 is stamped, its device and inode with it); «none» only unstamped
+    const w1 = TS.residentMarkOf({ dev: 1, ino: 2, byte: 0 }), w2 = TS.residentMarkOf({ dev: 1, ino: 3, byte: 0 });
+    ok(w1 !== w2 && w1 !== 'none' && TS.residentMarkOf(null) === 'none', `(l) r12651 b5: two reads from the first byte of two files bear two marks (${w1 !== w2}); a resident with no stamp «${TS.residentMarkOf(null)}»`);
   } finally { CX.wireFirstLoad({}); }
 }
 
-// ── (m) E8 (b) (c), 主开发 r12487: NO SYNCHRONOUS READ ON THE LOOP ON ANY ROAD, the setting on too — the calls the setting added: a
-// warm a decision starts finds and looks at its file OFF the loop (the decision's own look), the turn back's re-parse takes the entry its
+// ── (m) E8 (b) (c), 主开发 r12487 / r12651: THE CALLS THE HELD SETTING ADDED ARE OFF THE LOOP (the parse's own find and stat stay
+// every open's, today's) — a warm a decision starts finds and looks at its file OFF the loop (a look taken right before it, lookAt), the turn back's re-parse takes the entry its
 // warm put, and the sync parse never reads a span of another bound whole on the loop (the warm reads it off the loop; the copy is
 // answered tagged behind its file). Each counted by this thread's synchronous calls that name the file; each RED a real cut — a copy of
 // the store without the cure's line. ──
@@ -733,7 +769,8 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
   const ssCopy = (tag, from, to, what) => mutantCopies(`jsonl-incr-nosync-${tag}`, REPO).load(SS_REL, anchored(SS_SRC, from, to, what), tag);
   const ON = (k) => (k === 'history.smallFirstLoad' || k === 'history.rangeCards' ? true : undefined);
   /** this thread's synchronous calls naming `fp` while `fn` runs (the store's and the reader's `fs` is this one module object; the
-   *  transcript worker's reads are another thread's, off the loop, never counted) */
+   *  transcript worker's reads are another thread's, off the loop, never counted). r12651 c4: IT CANNOT SEE a read or a stat by a
+   *  descriptor (readSync, fstatSync: proven only through openSync of the path) nor a listing of the folder (readdirSync names the folder) */
   const SYNC = ['statSync', 'lstatSync', 'existsSync', 'openSync', 'readFileSync', 'accessSync'];
   const syncCalls = async (fp, fn) => {
     const n = {}, orig = {};
@@ -748,7 +785,7 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     // (m1) A WARM A DECISION STARTS TAKES THE DECISION's OWN LOOK — no find, no stat of this loop. RED: a store whose warm finds and looks
     const warm1 = async (S) => { S.jsonlCacheClear(); CX.noteFirstLoad(fp, { ino: st.ino, small: false }); return syncCalls(fp, () => S.warmSessionJsonlAsync(sid, CWD, { prefix: 'm-live', seen: false })); };
     const m1 = await warm1(store);
-    const m1Red = await warm1(ssCopy('look', "    const given = opts && opts.look && opts.look.st && opts.look.fp && opts.look.fp === knownPathOf(claudeSessionId, cwd) ? opts.look : null;", '    const given = null;', 'the warm that finds and looks itself'));
+    const m1Red = await warm1(ssCopy('look', "    const given = opts && opts.look && opts.look.st && opts.look.fp ? opts.look : null;", '    const given = null;', 'the warm that finds and looks itself'));
     ok(m1.out === true && m1.total === 0 && m1Red.out === true && m1Red.total >= 2,
       `(m) A WARM A DECISION STARTS TAKES THE DECISION's OWN LOOK (its path as memory knows it, its stat taken off the loop): ${m1.total} synchronous calls of this loop name the file — RED (a store whose warm finds and looks itself): ${m1Red.total} (${SYNC.filter((k) => m1Red.n[k]).map((k) => `${k} ${m1Red.n[k]}`).join(', ')})`, { m1: m1.n, m1Red: m1Red.n });
     // (m2) THE TURN BACK's RE-PARSE TAKES THE ENTRY ITS WARM PUT — no find, no stat, no read of this loop; its records today's. RED: a
@@ -785,7 +822,43 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     const m3 = await parse3(store);
     const m3Red = await parse3(ssCopy('mismatch', '    if (cached && !C().spanBoundOk(cached, fp)) {', '    if (false) {', 'the sync parse that reads another bound\'s span again'));
     ok(m3.n.openSync === 0 && m3.n.readFileSync === 0 && m3.bytes === 0 && m3.tagged && m3.afterWhole && m3Red.n.openSync + m3Red.n.readFileSync >= 1 && m3Red.bytes > 0 && !m3Red.tagged,
-      `(m) THE SYNC PARSE NEVER READS A SPAN OF ANOTHER BOUND WHOLE ON THE LOOP: the 4 MiB span under today's decision — no open of the file here (${m3.n.openSync}), the copy answered tagged behind its file (${m3.tagged}), the warm off the loop, and the next parse takes the file whole (${m3.afterWhole}) — RED (a store whose sync parse reads it again): ${m3Red.bytes} bytes read on the loop`, { m3: { n: m3.n, bytes: m3.bytes }, m3Red: { n: m3Red.n, bytes: m3Red.bytes } });
+      `(m) THE SYNC PARSE NEVER READS A SPAN OF ANOTHER BOUND WHOLE ON THE LOOP: the 4 MiB span under today's decision — no open of the file here (${m3.n.openSync}; asserted: openSync and readFileSync; this parse's own find and stat, every open's and today's: statSync ${m3.n.statSync}, existsSync ${m3.n.existsSync}), the copy answered tagged behind its file (${m3.tagged}), the warm off the loop, and the next parse takes the file whole (${m3.afterWhole}) — RED (a store whose sync parse reads it again): ${m3Red.bytes} bytes read on the loop`, { m3: { n: m3.n, bytes: m3.bytes }, m3Red: { n: m3Red.n, bytes: m3Red.bytes } });
+    // (m4) r12651 c1: THE TURN BACK NEVER HANDS AN ENTRY ITS LOOK SHOWS BEHIND ITS FILE, UNTAGGED. The scene by two hooks in a copy of the
+    // store (the cure kept): the file grows after the turn back's first warm (it «moved on»), and the second warm puts nothing (a pool
+    // refusal). The turned-back reader holds the entry TAGGED behind its file (not loaded yet, asked again). RED: the copy without the
+    // second look — the stale entry drawn untagged as the whole history
+    const GROW = "    let taken = entryNow(), behind = false;\n", NOSECOND = "      try { await warmSessionJsonlAsync(hid, this._session.cwd, { today: true }); } catch { }   // the file moved on: warmed once more, off the loop\n";
+    const hooked = (extra = []) => { let t = anchored(SS_SRC, GROW, "    if (globalThis.__e8m4Grow) globalThis.__e8m4Grow();\n" + GROW, 'the file grows after the first warm'); t = anchored(t, NOSECOND, '      // the second warm puts nothing (a refusal)\n', 'the second warm puts nothing'); for (const [a, b, w] of extra) t = anchored(t, a, b, w); return t; };
+    const behind4 = async (S) => {
+      S.jsonlCacheClear(); CX.noteFirstLoad(fp, { ino: st.ino, small: true });
+      await S.warmSessionJsonlAsync(sid, CWD);
+      const sm = new S.SessionMessages({ claudeSessionId: sid, cwd: CWD, buffer: '', backend: 'claude', mode: 'chat' });
+      const wasSmall = sm.firstLoadSmall();
+      globalThis.__e8m4Grow = () => { globalThis.__e8m4Grow = null; fs.appendFileSync(fp, lines(sid, 6, 300)); };
+      try { await sm.turnBack({}); } finally { globalThis.__e8m4Grow = null; }
+      return { wasSmall, notLoaded: sm.notLoaded || null, n: sm.raw().length, whole: same(sm.raw(), oracleAt(fp, TAIL)) };
+    };
+    const MUTB = mutantCopies('jsonl-incr-nosync-behind', REPO);
+    const m4 = await behind4(MUTB.load(SS_REL, hooked(), 'behind-green'));
+    const m4Red = await behind4(MUTB.load(SS_REL, hooked([['      behind = !!taken && !asItStands(await lookOf(fp), taken);\n', '      behind = false;\n', 'no second look']]), 'behind-red'));
+    ok(m4.wasSmall && !!m4.notLoaded && !m4.whole && m4Red.wasSmall && !m4Red.notLoaded && !m4Red.whole,
+      `(m) THE TURN BACK NEVER HANDS AN ENTRY ITS LOOK SHOWS BEHIND ITS FILE, UNTAGGED: the file grew after the first warm and the second warm put nothing — the reader holds it TAGGED («${m4.notLoaded}»: not loaded yet, asked again) — RED (no second look): the stale entry drawn untagged as the whole history (${m4Red.n} records, the file's newest missing, nothing said)`, { m4, m4Red });
+    // (m5) r12651 c4: WITH THE SETTING NEVER ON, THE CALLS ARE THE BASE's — a warm and a parse of a fresh conversation, counted on the tip's
+    // store and on a copy of it with (c)'s three lines cut back to the base's roads: the same synchronous calls, the same records
+    const BASE3 = [["    const given = opts && opts.look && opts.look.st && opts.look.fp ? opts.look : null;", '    const given = null;', 'the base warm'],
+      ["    const jsonl = historySessionId ? (this._takenEntry ? this._takenEntry.messages : parseSessionJsonl(historySessionId, session.cwd, session.host || '')) : [];", "    const jsonl = historySessionId ? parseSessionJsonl(historySessionId, session.cwd, session.host || '') : [];", 'the base parse'],
+      ['    if (cached && !C().spanBoundOk(cached, fp)) {', '    if (false) {', 'the base sync road']];
+    const baseSrc = BASE3.reduce((t, [a, b, w]) => anchored(t, a, b, w), SS_SRC);
+    const never5 = async (S) => {
+      CX.wireFirstLoad({});
+      S.jsonlCacheClear();
+      const r = await syncCalls(fp, async () => { await S.warmSessionJsonlAsync(sid, CWD, { prefix: 'm5', seen: true }); return S.parseSessionJsonl(sid, CWD); });
+      return { total: r.total, n: r.n, recs: JSON.stringify(r.out) };
+    };
+    const m5 = await never5(store), m5Base = await never5(mutantCopies('jsonl-incr-nosync-base', REPO).load(SS_REL, baseSrc, 'base-roads'));
+    CX.wireFirstLoad({ serverSetting: ON });
+    ok(m5.total === m5Base.total && JSON.stringify(m5.n) === JSON.stringify(m5Base.n) && m5.recs === m5Base.recs,
+      `(m) WITH THE SETTING NEVER ON THE CALLS ARE THE BASE's: a warm naming its prefix and a parse make ${m5.total} synchronous calls naming the file on the tip's store and ${m5Base.total} on the base's roads (${SYNC.filter((k) => m5.n[k]).map((k) => `${k} ${m5.n[k]}`).join(', ') || 'none'}), the same records`, { m5: m5.n, m5Base: m5Base.n });
   } finally { CX.wireFirstLoad({}); }
 }
 

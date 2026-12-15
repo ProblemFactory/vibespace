@@ -345,13 +345,13 @@ function deviceCause(a) {
 const fileMark = (conv, dev, ino) => require('crypto').createHash('sha256').update(`${conv}\u0000${dev}\u0000${ino}`).digest('base64url').slice(0, 16);
 /** E8 (b), THE VIEW's OWN RESIDENT (主开发 r12487 (b) — the law: A WINDOW's LATER PAGES ARE READ FROM THE RESIDENT THE WINDOW DREW): the
  *  mark of a resident's start — ONE opaque value the page only hands back and the service only compares: a short hash over the file's
- *  device and inode numbers and the start's byte (never a path, never the raw numbers); a resident read from the file's first byte (no
- *  stamp) is «whole». Under the held setting history.smallFirstLoad the store's one entry of a file may be read again under another bound
+ *  device and inode numbers and the start's byte (never a path, never the raw numbers) — a resident read from the file's first byte too
+ *  (byte 0: r12651 b5); «none» where no read was stamped. Under the held setting history.smallFirstLoad the store's one entry of a file may be read again under another bound
  *  after a view drew it (another window's late seed and its turn back, an unseen open, a flip, the decision let go): its start moves, and
  *  so does this mark */
-const residentMarkOf = (stamp) => (stamp && Number.isFinite(Number(stamp.byte)) && Number(stamp.byte) > 0
+const residentMarkOf = (stamp) => (stamp && Number.isFinite(Number(stamp.byte))
   ? require('crypto').createHash('sha256').update(`${stamp.dev}\u0000${stamp.ino}\u0000${stamp.byte}`).digest('base64url').slice(0, 16)
-  : 'whole');
+  : 'none');   // r12651 b5: a read from the first byte is stamped too (byte 0, its file's device and inode): two whole reads of two files never share a mark; «none» only where no read was stamped (no transcript, another harness)
 /** the gap answer as the page may see it: the worker's `fid` taken out; the mark put in when asked (`mark`) */
 const withMark = (gap, conv, mark) => { if (!gap || typeof gap !== 'object' || !gap.fid) return gap; const { fid, ...rest } = gap; return mark && fid && conv ? { ...rest, file: fileMark(conv, fid.dev, fid.ino) } : rest; };
 const readRefusal = (e) => { console.warn(`[transcript] an older range could not be read: ${(e && (e.code || e.message)) || e}`); return Object.assign(new Error('the transcript could not be read'), { code: 'transcript-unreadable' }); };
@@ -674,6 +674,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     host: ref.host || null,
     memo: ref.memo && typeof ref.memo === 'object' ? ref.memo : null,   // ONE REQUEST, ONE READ (lane resume-all-paced L3 cure)
     webuiId: typeof ref.webuiId === 'string' && ref.webuiId ? ref.webuiId : null,   // B-952b smalls: the window's OWN conversation (a fork's)
+    marked: ref.marked === true,   // E8 (b) (主开发 r12651 M1 / r12661): an ask carrying a view's mark — answered by the road the view's own answer took
     gone: typeof ref.gone === 'function' ? ref.gone : null,   // B-cd4b r1093: the asker hung up — a door that replies to nobody consumes no mark
   });
   // B-952b: a LIVE conversation's reader gets the session's own id (its key in activeSessions — the webui id the hub spawned its
@@ -783,8 +784,13 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // codex = the 0.153 thread/read fallback for a MISSING rollout (B-21e4
     // item 5, local only); a harness without the hook skips
     // (B-299b A1: + the live session, when there is one — antigravity reads its account's cards for it; claude / codex ignore it)
-    const live = liveSession(r);   // (its warm — r1035's bulk mark kept — runs inside its flight below: STAGE B)
-    const session = liveSession(r);
+    // E8 (b) (主开发 r12651 M1, r12661): A MARKED ASK IS ANSWERED BY THE ROAD THE VIEW's OWN ANSWER TOOK — the store's read of the
+    // conversation in a stopped conversation's shape (src/ws-handler.js's view branch), NEVER a live conversation's loaded list: the two
+    // residents could differ for good (a list rebuilt from an unstamped read; the store's entry read again at another start since the
+    // list's rebuild), and every page would be refused. Here they differ only when the store's entry itself moves: refused, and the redraw
+    // reads this same road again. An ask with no mark: as before
+    const live = r.marked ? null : liveSession(r);   // (its warm — r1035's bulk mark kept — runs inside its flight below: STAGE B)
+    const session = r.marked ? null : liveSession(r);
     // An attach rebuild in flight: join it instead of converting again
     // (review-caught: the HTTP side re-entered the exact sync stall the
     // ws attach path had just shed — a scroll-up during the rebuild window).
@@ -792,7 +798,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (session?._normalizer && session._normalizer.total > 0 && session._historyLoaded) {
       return { mm: session._normalizer, session };
     }
-    if (r.memo && r.memo.view) return r.memo.view;   // this request converted it already (one request, one read)
+    const memoKey = r.marked ? 'viewMarked' : 'view';   // r12661: a marked read is its own (one request, one read a road)
+    if (r.memo && r.memo[memoKey]) return r.memo[memoKey];   // this request converted it already (one request, one read)
     // r7927 (stage B's round, REQUIRED): the view road and the attach road enter the hub's load line under ONE name a conversation —
     // a LIVE conversation's hub session id (the attach's key), else its own view key — so «one flight a conversation» holds across both:
     // a view behind an attach's read joins that slot and, the history loaded by it, reads nothing (an asker that hung up keeps its slot
@@ -801,7 +808,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (session) for (const [id, s] of activeSessions) if (s === session) { liveId = id; break; }
     const fk = liveId || `view:${r.host || ''}:${r.backend || 'claude'}:${r.sessionId}`;
     const flying = flights.get(fk);
-    if (flying) { const v = await flying; if (r.memo) r.memo.view = v; return v; }   // STAGE B: one flight a conversation — this request joins it
+    if (flying) { const v = await flying; if (r.memo) r.memo[memoKey] = v; return v; }   // STAGE B: one flight a conversation — this request joins it
     const run = (async () => {
       const ticket = loadLine && typeof loadLine.enter === 'function' ? await loadLine.enter(fk, { bulk: !!bulkOf(r), loaded: () => !!(session && session._historyLoaded) }) : null;   // STAGE B: its turn in the hub's line
       try {
@@ -811,7 +818,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       } finally { if (ticket && typeof ticket.leave === 'function') ticket.leave(); }   // STAGE B: the slot leaves when the conversion ends (or at a throw)
     })();
     flights.set(fk, run);
-    try { const v = await run; if (r.memo) r.memo.view = v; return v; } finally { if (flights.get(fk) === run) flights.delete(fk); }
+    try { const v = await run; if (r.memo) r.memo[memoKey] = v; return v; } finally { if (flights.get(fk) === run) flights.delete(fk); }
   }
   /** The read and the conversion of a view not loaded — inside its flight (STAGE B), the line's slot held around it */
   async function readView(r, session) {
@@ -833,12 +840,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const r0 = norm(ref);
     const viaDev = await tryDevice(r0, 'page', { offset, limit, untilUuid });
     if (viaDev) return viaDev;
-    const v = await view(ref), { mm } = v;
+    const v = await view(typeof rs === 'string' && rs ? { ...ref, marked: true } : ref), { mm } = v;   // r12651 M1: a marked page by the view's own road
     // E8 (b), THE VIEW's OWN RESIDENT (主开发 r12487 (b)): a page asked with its window's mark (`rs`, handed to a view only while the held
     // setting is on: src/ws-handler.js) is read from the resident the window drew, or refused BY NAME — never a page of another read,
     // whose offsets count another list (cards of two reads). Only this road's own read is compared: a live conversation whose history is
     // loaded answers from its normalizer, as today; a history not loaded says so first (saidOf)
-    if (typeof rs === 'string' && rs && v.read === true && !v.notLoaded && residentMarkOf(v.resident) !== rs) return { messages: [], total: mm.total, refused: 'resident-moved' };
+    if (typeof rs === 'string' && rs && v.read === true && residentMarkOf(v.resident) !== rs) return { messages: [], total: mm.total, refused: 'resident-moved' };   // r12651 b6: a kept copy tagged «not loaded» compared too
     if (untilUuid) {
       const idx = mm.messages.findIndex((m) => m.uuid === untilUuid);
       const upto = idx >= 0 ? idx + 1 : mm.total;
@@ -858,10 +865,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   async function turnmap(ref, { rs } = {}) {
     const viaDev = await tryDevice(norm(ref), 'turnmap', {});
     if (viaDev) return viaDev;
-    const v = await view(ref), { mm } = v;
+    const v = await view(typeof rs === 'string' && rs ? { ...ref, marked: true } : ref), { mm } = v;   // r12651 M1: a marked map by the view's own road
     // E8 (b), THE VIEW's OWN RESIDENT for its minimap (主开发 r12646): a turn map asked with a view's mark is read from the resident the view
     // drew, or refused by name as its pages are (page, above) — never markers placed in another read's list
-    if (typeof rs === 'string' && rs && v.read === true && !v.notLoaded && residentMarkOf(v.resident) !== rs) return { turns: [], total: mm.total, refused: 'resident-moved' };
+    if (typeof rs === 'string' && rs && v.read === true && residentMarkOf(v.resident) !== rs) return { turns: [], total: mm.total, refused: 'resident-moved' };   // r12651 b6: the page's same compare
     return { turns: mm.turnMap(), total: mm.total, ...saidOf(v) };
   }
 

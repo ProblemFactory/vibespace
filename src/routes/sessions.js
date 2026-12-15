@@ -84,7 +84,7 @@ function setup(ctx) {
         const st = await transcripts.status(ref);
         payload.chatStatus = st.chatStatus;
         payload.taskState = st.taskState;
-        payload.turnMap = (await transcripts.turnmap(ref)).turns;
+        payload.turnMap = (await transcripts.turnmap(ref, typeof req.query.rs === 'string' && req.query.rs ? { rs: req.query.rs } : {})).turns;   // r12661: a marked view's map by its page's own road
       }
       res.json(payload);
     } catch (e) {

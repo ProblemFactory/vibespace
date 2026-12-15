@@ -866,36 +866,44 @@ async function decideFirstLoad(claudeSessionId, cwd, { prefix = null, seen = fal
   if (prefix) set.add(prefix);
   _readersOf.delete(claudeSessionId); _readersOf.set(claudeSessionId, set);
   while (_readersOf.size > FP_OF_MAX) _readersOf.delete(_readersOf.keys().next().value);
-  const fp = knownPathOf(claudeSessionId, cwd);
-  if (!fp || Cx.fileStorageHung(fp)) return;
-  const at = performance.now();   // r2506: this thread's look at the file — taken off the loop, handed to the warm (主开发 r12487 (c))
-  let st = null; try { st = await fs.promises.stat(fp); } catch { st = null; }
-  if (!st) return;
-  const look = { fp, st, at };
+  const look = await lookAt(claudeSessionId, cwd);   // r12651 c2: the file a find would take, looked at off the loop
+  if (!look) return;
+  const fp = look.fp, st = look.st;
   // 主开发 r12356 (1) (2): an open that will ask NO seed (unseen), or a reader whose readings follow its resident's start (a re-attach's
   // status facts), takes today's bound — read once, no forecast, no late mark
-  if (today || seen !== true) { Cx.noteFirstLoad(fp, { ino: st.ino, small: false }); return look; }
-  if (Cx.firstLoadWasLate(fp)) { Cx.noteFirstLoad(fp, { ino: st.ino, small: false }); return look; }   // r12347: answered late once in this life — no forecast takes it back
+  if (today || seen !== true) { Cx.noteFirstLoad(fp, { ino: st.ino, small: false }); return true; }
+  if (Cx.firstLoadWasLate(fp)) { Cx.noteFirstLoad(fp, { ino: st.ino, small: false }); return true; }   // r12347: answered late once in this life — no forecast takes it back
   let small = true;
   try { const TS = require('./transcript-service.js'); for (const p of set) if (!(await TS.seedAtHand({ fp, st, conv: claudeSessionId, prefix: p }))) { small = false; break; } } catch { small = false; }
   Cx.noteFirstLoad(fp, { ino: st.ino, small });
-  return look;
+  return true;
 }
-/** E8 (b) (c), 主开发 r12487: NO SYNCHRONOUS READ ON THE LOOP ON ANY ROAD, the setting on too — a fresh look at a file, taken off the loop */
+/** E8 (b) (c), 主开发 r12487 / r12651 c3: the calls the held setting ADDED are off the loop — a fresh look at a file, taken off the loop */
 const lookOf = async (fp) => { const at = performance.now(); try { return { fp, st: await fs.promises.stat(fp), at }; } catch { return null; } };
+/** r12651 c2: THE FILE A FIND WOULD TAKE, looked at off the loop — the conversation's own folder's path first (the find's first rung), else
+ *  the path memory knows (a find's earlier answer, standing for its walk of the folders); never a file the memory calls the storage's.
+ *  → { fp, st, at } | null. NAMED: a conversation whose own folder holds no file and whose file moved to another folder while the old one
+ *  still exists: the find takes the first in the folders' order, the look memory's (the path the storage's guard reads too) */
+const lookAt = async (id, cwd) => {
+  const own = cwd ? transcriptPathOf(id, cwd) : null, mem = _fpOf.get(id) || null;
+  for (const fp of own && mem && own !== mem ? [own, mem] : [own || mem]) { if (!fp || C().fileStorageHung(fp)) continue; const lk = await lookOf(fp); if (lk) return lk; }
+  return null;
+};
 function warmSessionJsonlAsync(claudeSessionId, cwd, opts = null) {
   const bulk = !!(opts && opts.bulk === true), today = !bulk && !!(opts && opts.today === true);
   const prefix = !bulk && opts && typeof opts.prefix === 'string' && opts.prefix ? opts.prefix : null;
   if ((!prefix && !today) || !C().smallFirstLoadOn()) return warmSessionJsonlJoined(claudeSessionId, cwd, opts);
-  // (c), 主开发 r12487: the warm a decision starts takes the decision's own look at the file (its path and its stat, taken off the loop) —
-  // no find and no stat of this loop for it, the turn back's warm included
-  return decideFirstLoad(claudeSessionId, cwd, { prefix, seen: !!(opts && opts.seen === true), today }).catch(() => null).then(async (look) => {
+  // (c), 主开发 r12487: the warm a decision starts takes a look at the file taken off the loop (its path and its stat) — no find and no stat
+  // of this loop for it, the turn back's warm included. r12651 c2: the look is taken AFTER the decision's forecasts (they wait up to
+  // STATUS_MS a prefix), right before the warm — never the decision's own, which they aged: a file replaced or cut in between is seen
+  return decideFirstLoad(claudeSessionId, cwd, { prefix, seen: !!(opts && opts.seen === true), today }).catch(() => null).then(async (decided) => {
+    const look = decided ? await lookAt(claudeSessionId, cwd) : null;
     const ok = await warmSessionJsonlJoined(claudeSessionId, cwd, look ? { ...(opts || {}), look } : opts);
     // a warm this one joined may have read under the bound that stood before this decision: read again, off the loop (the span's bound),
     // with a look of its own (the file may have moved on meanwhile)
     const fp = knownPathOf(claudeSessionId, cwd), c = _jsonlCache.get(claudeSessionId) || _handoffGet(claudeSessionId);
     if (!(ok && c && fp && !C().spanBoundOk(c, fp))) return ok;
-    const again = await lookOf(fp);
+    const again = await lookAt(claudeSessionId, cwd);
     return warmSessionJsonlJoined(claudeSessionId, cwd, again ? { ...(opts || {}), look: again } : opts);
   });
 }
@@ -950,9 +958,9 @@ async function warmOnce(claudeSessionId, cwd, opts = null) {
   }
   let tasks = null;
   try {
-    // E8 (b) (c), 主开发 r12487: a warm a decision started holds the decision's own look (its path as the memory knows it, its stat taken
-    // off the loop) — no find and no stat here; every other warm finds and looks as before
-    const given = opts && opts.look && opts.look.st && opts.look.fp && opts.look.fp === knownPathOf(claudeSessionId, cwd) ? opts.look : null;
+    // E8 (b) (c), 主开发 r12487 / r12651 c2: a warm a decision started holds a look taken off the loop right before it (the file a find
+    // would take: lookAt) — no find and no stat here; every other warm finds and looks as before
+    const given = opts && opts.look && opts.look.st && opts.look.fp ? opts.look : null;   // r12651 c2: looked at as a find takes it (lookAt)
     const fp = given ? given.fp : findSessionJsonlPath(claudeSessionId, cwd);
     if (!fp) return false;
     knowFp(claudeSessionId, fp);
@@ -1070,11 +1078,12 @@ function parseSessionJsonlAt(claudeSessionId, cwd, host = '') {
     const held = _jsonlCache.get(claudeSessionId) ? null : _handoffGet(claudeSessionId);   // B-80cb cure: the warm's read the cache did not admit
     const cached = held || _jsonlCache.get(claudeSessionId);
     if (held) _handoffStats.served++;   // r2195 (round wll8bb3rr's MUST): SERVED TO EVERY READER of its warm (a view and its live attach, two devices' re-attaches) — never deleted at a take: it goes at its time (the census tick's sweep), at a newer read, or when the cache admits it
-    // E8 (b) (c), 主开发 r12487: NO SYNCHRONOUS READ ON THE LOOP ON ANY ROAD, the setting on too — a span read under another bound than
-    // the file's decision (the decision turned between a warm's read and this parse, the setting flipped, the decision let go) is never
-    // read again here, whole, on the loop: the warm reads it off the loop (asked at most once a gap, as the refusing road above asks) and
-    // this parse answers the copy it holds, TAGGED behind its file (the page says «not loaded yet» and asks again). With the setting never
-    // on no span carries another bound: today's road
+    // E8 (b) (c), 主开发 r12487 / r12651 c3: A SPAN OF ANOTHER BOUND IS NEVER READ WHOLE ON THE LOOP — a span read under another bound
+    // than the file's decision (the decision turned between a warm's read and this parse, the setting flipped, the decision let go) is not
+    // read again here: the warm reads it off the loop (asked at most once a gap, as the refusing road above asks; that warm is the base's,
+    // its own find and stat on the loop as today) and this parse answers the copy it holds, TAGGED behind its file (the page says «not
+    // loaded yet» and asks again). This parse's own find and stat above are every open's, today's. With the setting never on no span
+    // carries another bound: today's road
     if (cached && !C().spanBoundOk(cached, fp)) {
       const now = Date.now();
       if (now >= (_reWarmAt.get(claudeSessionId) || 0)) {
@@ -1766,15 +1775,24 @@ class SessionMessages {
     const fp = knownPathOf(hid, this._session.cwd);
     if (fp) C().noteFirstLoad(fp, { small: false, ...(mark ? { late: true } : {}) });
     try { await warmSessionJsonlAsync(hid, this._session.cwd, { today: true }); } catch { }
-    // (c), 主开发 r12487: NO SYNCHRONOUS READ ON THE LOOP — the records are parsed anew from the entry this warm put, once a look taken off
-    // the loop says it is the file as it stands; a file that moved on meanwhile is warmed once more (off the loop) and its entry taken.
-    // Only with no entry of today's bound at all (the pool refused the warm) does the parse take its road, as any open's
+    // (c), 主开发 r12487 / r12651 c3: THE TURN BACK's RE-PARSE MAKES NO FIND AND NO STAT ON THE LOOP — the records are parsed anew from the
+    // entry this warm put, once a look taken off the loop says it is the file as it stands; a file that moved on meanwhile is warmed once
+    // more (off the loop; a grown file's inline append inside that warm reads up to WARM_INLINE_APPEND_MAX on the loop, as every warm's)
+    // and its entry looked at again. Only with no entry of today's bound at all (the pool refused the warm) does the parse take its road
     const entryNow = () => { const e = _jsonlCache.get(hid) || _handoffGet(hid); return e && fp && C().spanBoundOk(e, fp) ? e : null; };
-    let taken = entryNow();
-    if (taken) { const lk = await lookOf(fp); if (!(lk && lk.st.ino === taken.ino && lk.st.size === taken.size && lk.st.mtimeMs === taken.mtimeMs)) { try { await warmSessionJsonlAsync(hid, this._session.cwd, { today: true }); } catch { } taken = entryNow(); } }
-    if (taken) { const held = !_jsonlCache.get(hid) && _handoffGet(hid) === taken; _jsonlCachePut(hid, taken); if (held && _jsonlCache.get(hid) === taken) _warmHandoff.delete(hid); }   // as the parse's hit admits it
+    const asItStands = (lk, e) => !!(lk && e && lk.st.ino === e.ino && lk.st.size === e.size && lk.st.mtimeMs === e.mtimeMs);
+    let taken = entryNow(), behind = false;
+    if (taken && !asItStands(await lookOf(fp), taken)) {
+      try { await warmSessionJsonlAsync(hid, this._session.cwd, { today: true }); } catch { }   // the file moved on: warmed once more, off the loop
+      taken = entryNow();
+      // r12651 c1: and looked at AGAIN — an entry the look shows behind its file (the second warm put nothing: a refusal, a short read not
+      // put) is NEVER handed untagged as the whole history: it is handed TAGGED behind its file (the page says «not loaded yet», asks again)
+      behind = !!taken && !asItStands(await lookOf(fp), taken);
+    }
+    if (taken && !behind) { const held = !_jsonlCache.get(hid) && _handoffGet(hid) === taken; if (held) _handoffStats.served++; _jsonlCachePut(hid, taken); if (held && _jsonlCache.get(hid) === taken) _warmHandoff.delete(hid); }   // as the parse's hit admits it (r12651 c5: its served count too)
+    if (behind) noteAwaiting(hid);
     this._all = null; this._display = null; this._residentStart = null; this._smallFirstLoad = false; this._taskState = undefined;
-    this._takenEntry = taken;
+    this._takenEntry = taken ? (behind ? { messages: taggedKeptOf(taken.messages, { readerCause: 'busy' }) } : taken) : null;
     try { this._ensureParsed(); } finally { this._takenEntry = null; }
     return true;
   }

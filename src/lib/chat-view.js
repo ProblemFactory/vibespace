@@ -3358,8 +3358,15 @@ class ChatView {
   _residentMoved(askedWith = this._residentMark || null) {
     if (askedWith !== (this._residentMark || null)) return;   // 主开发 r12649: A LATE ANSWER — asked under a mark the view no longer holds (a redraw since re-asked): it moves nothing, redraws nothing, says nothing
     this._windowGen = (this._windowGen || 0) + 1;
-    if (!this._readOnly || this._residentMovedFor === this._residentMark) return;
+    if (!this._readOnly || this._residentMovedFor === this._residentMark) return;   // its reload is out: one a mark
     this._residentMovedFor = this._residentMark;
+    // r12651 b1: NO SILENT DEAD WINDOW — the reload drew the window again under the SAME mark and that mark is refused again: a plain line
+    // with a way to try again, never an endless redraw and never a scroll that does nothing in silence
+    if (this._residentRefused === this._residentMark) {
+      this._showHistoryStatus(t('This history could not be read as this window shows it.'), { kind: 'error', retry: () => { this._residentRefused = null; this._residentMovedFor = null; this._reopenForce = true; this._reloadHistory(); } });
+      return;
+    }
+    this._residentRefused = this._residentMark;
     this._showHistoryStatus(t('This history was read again while this window was open, so the window is drawn again from it.'), { kind: 'info', autoHideMs: 6000 });
     this._reopenForce = true;   // r10016 R5's road: the slab is replaced even where its ids look the same (they count another list)
     this._reloadHistory();
@@ -3403,7 +3410,7 @@ class ChatView {
     // E8 (b) (主开发 r12487 (b)): the hub read this conversation again under another bound since this view drew it — its offsets count
     // another list, so no page of it is drawn here: the view is drawn again from the read that stands (the re-anchor), said once
     if (data && data.refused === 'resident-moved') { this._residentMoved(askedWith); throw Object.assign(new Error(t('This history was read again while this window was open, so the window is drawn again from it.')), { code: 'resident-moved' }); }
-    if (data && this._residentMovedFor) this._residentMovedFor = null;   // a page of the drawn resident came: a later move re-anchors again
+    if (data && (this._residentMovedFor || this._residentRefused)) { this._residentMovedFor = null; this._residentRefused = null; }   // a page of the drawn resident came: a later move re-anchors again
     if (applyTotal && typeof data.total === 'number') this._total = data.total; // (a tail fetch applies its own once its slab is the view — r4)
     return data;
   }
@@ -4509,8 +4516,9 @@ class ChatView {
       if (msg.type === 'error') { this._reaskEvent({ type: 'not-loaded', code: code(), info: null }); return true; }
       if (this._disposed) return true;
       if (msg.type !== 'attached') return false;
-      this._noteResidentMark(msg);   // E8 (b): the read this slab is drawn from (its pages carry its mark)
-      if (msg.messages?.length) this._reloadViewSlab(msg);
+      // E8 (b), r12651 b3: the mark of the read this slab is drawn from is noted ONLY where the slab was replaced (_reloadViewSlab; an
+      // answer that keeps the old slab keeps its mark); b1: the reload's redraw lets the once-mark go (a later refusal of it is said)
+      if (msg.messages?.length && this._reloadViewSlab(msg)) this._residentMovedFor = null;
       this._reopenForce = false;   // r10016 R5: one press, one forced redraw
       if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { again: true, info: msg.historyNotLoadedInfo || null });
       else this._historyLoadedNow(msg);   // B-a60e (r2439 (2))
@@ -4522,16 +4530,18 @@ class ChatView {
   _reloadViewSlab(msg) {
     const ms = msg.messages, cur = this._messages || [], off = cur.length - ms.length, total = msg.totalCount || ms.length;
     const force = this._reopenForce === true; this._reopenForce = false;
-    if (msg.historyNotLoaded && this._total === total) return;   // 主开发 r10339 (6): the press too (row B-422c: never a view replaced by a shorter one)
+    if (msg.historyNotLoaded && this._total === total) return false;   // 主开发 r10339 (6): the press too (row B-422c: never a view replaced by a shorter one)
     if (!force) {   // 主开发 r10016 R5: the row's press redraws even the slab drawn
-    if (off >= 0 && this._total === total && ms.every((m, i) => cur[off + i]?.id === m?.id)) return;
+    if (off >= 0 && this._total === total && ms.every((m, i) => cur[off + i]?.id === m?.id)) return false;
     }
     // the RESET's road (_fullViewReset): every row it drew goes — a record drawn as a system row too (a peer message, a hook note, a
     // compaction notice) — and the page's own lines are said again after the slab (the «not loaded» one by the caller)
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => el.remove());
     this._gapRedraws = (this._gapRedraws || 0) + 1; this._resetGapAfterJump(); if (this._historyAt === true) this._forgetResident?.(); this._elements.clear(); this._renderedMsgIds.clear(); this._messages = []; this._newMsgCount = 0;   // r10016: counted; R3 the forget behind the switch
+    this._noteResidentMark(msg);   // E8 (b), r12651 b3: the slab IS replaced — its read's mark, noted before the draw (the draw's minimap ask carries it)
     this.loadHistory(ms, msg.totalCount, false, { chatStatus: msg.chatStatus });
     if (this._rescueNoteSaid) this._renderers.appendSystem(t('The session is no longer running — showing saved history.'));
+    return true;
   }
   /** the view request of this window's own conversation (its ids) — for a re-ask of a window whose session ended; never a sub-agent's
    *  viewer (its ids fall back to the PARENT's) nor a placeholder `sess-N` (no transcript) */
@@ -5177,6 +5187,7 @@ class ChatView {
     // past this point would leave the view wiped with nothing rendered.
     let msgs;
     const endLoad = this._beginHistoryLoad(t('Loading messages…'));
+    const genAsked = this._windowGen;   // r12651 b2: the window this jump asked for — a redraw since (a moved resident's) leaves its answer unused
     try { msgs = await this._fetchMessages(start, end - start); }
     catch (e) {
       if (stale && stale()) return false;
@@ -5187,6 +5198,7 @@ class ChatView {
       return false;
     } finally { endLoad(); }
     if (stale && stale()) { this._trace('jumpToIndex:stale', { idx: targetIdx }); return false; } // a newer press / the reader's own move came first
+    if (genAsked !== this._windowGen) { this._trace('jumpToIndex:moved', { idx: targetIdx }); return false; }   // r12651 b2: the window was drawn again since this ask (an answer of the old read never replaces the new slab)
 
     // Clear and rebuild DOM
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => el.remove());
@@ -5273,6 +5285,7 @@ class ChatView {
     // (the "return to latest" button would just blank the window).
     let msgs;
     const endLoad = this._beginHistoryLoad(t('Loading messages…'));
+    const genAsked = this._windowGen;   // r12651 b2: as jumpToIndex — a redraw since this ask leaves its answer unused
     try {
       let page = await this._fetchMessagePage(start, known - start, { applyTotal: false });
       // THE TAIL IS THE SERVER'S (inc-mvl02dkn-gop0): the slab above is sized by
@@ -5299,6 +5312,7 @@ class ChatView {
     } finally { endLoad(); }
     if (call !== this._tailCall) { this._trace('tailStale', { call, newest: this._tailCall }); return; } // verify r1: superseded
     if (stale()) { this._trace('jumpToBottom:stale', { start }); this._releaseTailHold(hold); return false; } // a newer press / the reader's own move came first: the window stays
+    if (genAsked !== this._windowGen) { this._trace('jumpToBottom:moved', { start }); this._releaseTailHold(hold); return false; }   // r12651 b2: the window was drawn again since this ask
 
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => el.remove());
     this._resetGapAfterJump();
@@ -8738,6 +8752,7 @@ class ChatView {
       // History ops (pagination, search, resume) resolve identity through
       // _getSessionIds/openSpec — nothing addresses the dead server id anymore.
       this.sessionId = viewId;
+      this._noteResidentMark(msg);   // r12651 M2: THE RESCUE's answer is a view's — its mark noted before its draw (every window after a hub restart)
       if (msg.messages?.length) this.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus });
       else if (!msg.historyNotLoaded) this._renderers.appendSystem(t("No messages in this session's transcript yet."));
       if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: never «no messages» for a history the reader refused

@@ -13,6 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { judgeGesture, PAGE_UP_BAND_PX, DELIVERY_MIN_FRACTION, KEEP_ZONE_VIEWPORTS, SNAP_SOURCE } from './paging-gesture-rules.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
 const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + e : '')); } };
@@ -1550,6 +1552,38 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
   for (const [k, [from, to]] of Object.entries(muts)) { if (CVS.split(from).length !== 2) { red[k] = 'ANCHOR GONE'; continue; } const CVm = (await import(MU.write('src/lib/chat-view.js', editAnchor(CVS, from, to, "src/lib/chat-view.js"), 'ef04-' + k))).ChatView;
     red[k] = k === 'never' ? caseOf(CVm).moved : k === 'noReaim' ? page(CVm, { dataset: { key: 'rowB' } }).wheel : k === 'noNote' ? notedOf(CVm) : movedOf(CVm).none; }
   ok(`B-ef04 CONTROLS: the copy whose rule never refuses answers the moved press (refused: ${red.never}); the copy without the scroll's re-aim refuses the wheel-then-click (refused: ${red.noReaim}); the copy whose pass always moved stamps a pass that moved nothing (moved: ${red.alwaysMoved}); the copy whose note of positioning arms no re-aim leaves the message box's PageUp un-aimed (armed: ${red.noNote}) — each RED by name`, red.never === false && red.noReaim === true && red.alwaysMoved === true && red.noNote === false, J(red));
+}
+
+// ── E8 (b), 主开发 r12651 b2 / r12661 (lane bl-chat-a): NOT DARK WITH THE SETTING OFF — a jump to an index answered after its window was
+// drawn again since its ask (another jump's or a teleport's redraw, or a moved resident's) leaves that newer window standing: its answer is
+// dropped before anything is cleared. RED, a real cut: the release's jump (no compare of the window's generation) clears the newer window
+// for the older answer
+{
+  const scene = async (CV) => {
+    let release = null; const gate = new Promise((r) => { release = r; });
+    let cleared = 0;
+    const v = Object.assign(Object.create(CV.prototype), {
+      _total: 300, _windowGen: 1, _traces: [],
+      _noteUserNav() { }, _trace(tag) { this._traces.push(tag); }, _traceExpect() { }, _beginHistoryLoad() { return () => { }; },
+      async _fetchMessages() { await gate; return []; },
+      _messageList: { querySelectorAll() { cleared++; return []; } },
+      _resetGapAfterJump() { throw new Error('past the drop'); },
+    });
+    const p = v.jumpToIndex(200).catch((e) => ({ threw: e.message }));
+    v._windowGen++;   // the window drawn again while the jump's page was out (a teleport's landing)
+    release();
+    const r = await p;
+    return { r, cleared, moved: v._traces.includes('jumpToIndex:moved') };
+  };
+  const g = await scene(ChatView);
+  let rd = null;
+  try {
+    const cvSrc = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8');
+    const rel = mutantCopies('trim-guard-b2', REPO).write('src/lib/chat-view.js', anchored(cvSrc, "    if (genAsked !== this._windowGen) { this._trace('jumpToIndex:moved', { idx: targetIdx }); return false; }", "    // the release: no compare of the window's generation", 'the release jump'), 'b2-release', { esm: true });
+    const { ChatView: ReleaseView } = await import(rel);
+    rd = await scene(ReleaseView);
+  } catch (e) { rd = { threw: String(e && e.message || e).slice(0, 200) }; }
+  ok(`E8 (b) r12651 b2, NOT DARK WITH THE SETTING OFF: a jump to an index answered after its window was drawn again since its ask is dropped before anything is cleared (cleared ${g.cleared}, «jumpToIndex:moved» ${g.moved}) — the newer window stands — RED (the release's jump, no generation compare): ${rd && rd.threw ? 'threw ' + rd.threw : `the newer window cleared for the older answer (${rd && rd.cleared})`}`, g.r === false && g.cleared === 0 && g.moved && !!rd && !rd.threw && rd.cleared >= 1, JSON.stringify({ g, rd }));
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

@@ -2371,6 +2371,7 @@ export default {
   "A long conversation opens from its newest 4 MiB instead of its newest 32 MiB, and its older messages come as you scroll. Off opens from the newest 32 MiB.": "长会话从最新的 4 MiB 打开，而不是最新的 32 MiB，较早的消息随滚动加载。关闭时从最新的 32 MiB 打开。",
   "Only with older messages drawn as the whole conversation does, and only for a Claude conversation on this machine.": "仅在按整段对话绘制较早消息的设置开启时生效，且仅适用于本机上的 Claude 会话。",
   "This history was read again while this window was open, so the window is drawn again from it.": "此窗口打开期间，这段历史被重新读取，因此窗口按新的读取重新绘制。",   // E8 (b) (主开发 r12487 (b)): a view re-anchored to the read that stands
+  "This history could not be read as this window shows it.": "无法按此窗口所显示的内容读取这段历史。",   // E8 (b) (主开发 r12651 b1): one mark refused twice — said, with a way to try again
   "This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a tool call whose result is on a later page may show as still running.": "这个会话太大，无法把较早的消息作为整体绘制，所以逐页绘制：结果在后一页的工具调用可能显示为仍在运行。",
   "Earlier messages were still being read, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.": "较早的消息仍在读取，所以这一页单独绘制：结果在后一页的工具调用可能显示为仍在运行。",
   "Earlier messages could not be read as a whole just now, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.": "较早的消息此刻无法作为整体读取，所以这一页单独绘制：结果在后一页的工具调用可能显示为仍在运行。",
