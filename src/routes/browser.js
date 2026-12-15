@@ -2221,10 +2221,7 @@ router.post('/api/agent/browser/audit', async (req, res) => {
     }
     // B-23e3's last part follow 4 (主开发 r12611): the tab the CLI read at its navigation verb's END (the driver idle), handed because the
     // hub said it did not know it — noted as the conversation's active tab (a later mover outranks it by number, as any ack)
-    const learnt = typeof req.body?.activeTab === 'string' && /^[0-9A-Za-z_-]{4,64}$/.test(req.body.activeTab) ? req.body.activeTab : null;
-    if (profileId && learnt && !tabTid && ctx.dialogs && typeof ctx.dialogs.noteActiveTab === 'function') {
-      try { const tL = dialogTargetFor(k, f, profileId); if (tL.ok) ctx.dialogs.noteActiveTab(tL, learnt); } catch { /* optional */ }
-    }
+    if (profileId && typeof req.body?.activeTab === 'string' && ctx.dialogs) { try { noteLearntTab(ctx.dialogs, dialogTargetFor(k, f, profileId), req.body, tabTid); } catch { /* optional */ } }
     if (profileId && tabObj && (tabObj.switched || tabObj.new) && tabTid && ctx.dialogs && typeof ctx.dialogs.noteActiveTab === 'function') {
       try { const t0 = dialogTargetFor(k, f, profileId); if (t0.ok) ctx.dialogs.noteActiveTab(t0, tabTid); } catch { /* optional */ }
     }
@@ -2478,7 +2475,7 @@ async function dialogAnswerFor(k, f, profileId, { arm = true, started = arm, out
     // B-23e3's last part follow 4 (主开发 r12611): the hub that does NOT know the tab this conversation's verbs act on says so to the CLI
     // (`learnTab`); the CLI reads its driver's active tab at the END of its navigation verb (the driver idle) and hands it in that verb's
     // audit (`activeTab`), where the watch notes it — never a read made while a passkey stands
-    const learnTab = !!(arm && verb && typeof D.rememberedTabOf === 'function' && !verbTabOf(D, t));
+    const learnTab = learnTabVerdict({ arm, verb, watched: fct.watched === true, pkStands, known: !!verbTabOf(D, t) });   // follow 5 (r12625 (1))
     return { ...(scrubOut ? { scrubOutput: true } : {}), ...(checkActiveTabFence ? { checkActiveTabFence: true } : {}), ...(learnTab ? { learnTab: true } : {}), dialog: { watched: fct.watched, profileId: t.profileId, passkey: fct.passkey ? agentPasskeyFor(D, t, fct.passkey) : null /* lane browser-passkey; r12513 (3): said against the verb's tab */, prompt: fct.prompt || null /* lane browser-ui-prompts */, open: fct.open, text: fct.text || '', notes: fct.notes, stuck: stuck ? stuck.text : null, blind: !!fct.blind, unattributed: !!fct.unattributed, loading: loading ? require('../browser-stuck.js').loadingText(loading, { now: loading.at }) : null, loop: loop || null, loopShared: !!fresh.loopShared, ...(bound ? { tabBound: { ok: !!bound.ok, code: bound.code || null } } : {}), ...(pageBusy ? { pageBusy } : {}), ...(native ? { native } : {}), ...(cover ? { cover } : {}) } };
   } catch (e) { console.warn(`[browser-dialog] ${f.browserKey}: the dialog fact was not read — ${e && e.message}`); return {}; }
 }
@@ -2516,6 +2513,17 @@ function passkeyHeldLine(L) { const w = String((L && L.held && L.held.words) || 
 function passkeyStoreLine(L) { return !L ? '' : L.held ? passkeyHeldLine(L) : L.agentsOff ? 'The owner turned passkeys off for agents on this profile.' : L.keys.length ? `This profile holds ${L.keys.length} passkey${L.keys.length === 1 ? '' : 's'}: ${L.keys.slice(0, 8).map((x) => `${x.rpId} (${x.userName || x.id}, policy ${x.policy})`).join(', ')}.` : 'This profile holds no passkeys — `vibespace-browser passkey register <site>` asks the owner first.'; }
 /** B-23e3's last part (主开发 r12513 (3)): the agent's own passkey sentence said against the tab its commands act on (the watch's
  *  rememberedTabOf; null = not known) — «This page…» only where that tab is the one that waits, alone (src/browser-passkey.js agentPasskeyText). */
+/** B-23e3's last part follow 5 (主开发 r12625 (1)): the learn is asked ONLY WHERE IT CAN HELP and NEVER WHILE A PASSKEY STANDS — the
+ *  verb's tab not known, the watch OPEN (a note no watch reads is a read paid for ever), and no passkey standing at this pre-check. */
+function learnTabVerdict({ arm = false, verb = null, watched = false, pkStands = false, known = false } = {}) { return !!(arm && verb && watched && !pkStands && !known); }
+/** …and the audit's NOTE of the tab the CLI read at its navigation verb's end: only an id of the driver's own shape, never beside a
+ *  tab ack (the ack's own note stands), only for a conversation the route resolved (`t.ok`), through the watch's existing door
+ *  (noteActiveTab: an id outside the watched tabs is never noted; a later mover outranks it by number). → true when it was handed. */
+function noteLearntTab(D, t, body, tabTid) {
+  const learnt = body && typeof body.activeTab === 'string' && /^[0-9A-Za-z_-]{4,64}$/.test(body.activeTab) ? body.activeTab : null;
+  if (!learnt || tabTid || !t || !t.ok || !D || typeof D.noteActiveTab !== 'function') return false;
+  try { D.noteActiveTab(t, learnt); return true; } catch { return false; }
+}
 function verbTabOf(D, t) { try { return D && typeof D.rememberedTabOf === 'function' ? D.rememberedTabOf(t) : null; } catch { return null; } }
 function agentPasskeyFor(D, t, b) { return require('../browser-passkey.js').agentPasskeyBlock(b, verbTabOf(D, t)); }
 function passkeyStatusReply(v, L, at = undefined) { const PK = require('../browser-passkey.js'); const said = (x) => (at === undefined ? x : PK.agentPasskeyText(x, { tab: v.record && v.record.tab, tabs: v.tabs, verbTab: at.verbTab })); return ({ ok: true, passkey: at === undefined ? PK.passkeyBlock(v) : PK.agentPasskeyBlock(PK.passkeyBlock(v), at.verbTab), store: L && L.held ? { held: true } : L ? { keys: L.keys.length, agentsOff: L.agentsOff } : null, text: (v.state === PK.PASSKEY_OPEN_CODE || v.state === PK.PASSKEY_ASK_CODE ? said(v.text) : v.state === 'refused' ? v.text : v.state === 'unknown' ? (PK.passkeyBlock(v).text || PK.UNKNOWN_TEXT) : v.state === 'pending' ? `A passkey request (${PK.rpWord(v.record.rpId) || 'this site'}) started under ${Math.ceil(PK.PENDING_SAID_MS / 1000)} s ago — a present authenticator may still answer it.` : PK.NONE_TEXT) + (passkeyStoreLine(L) ? ' ' + passkeyStoreLine(L) : '') }); }
@@ -3192,4 +3200,4 @@ router.post('/api/agent/browser/site-hint', (req, res) => {
   try { res.json({ hint: k.addSiteHint({ host: req.body?.site || req.body?.url, tier: req.body?.tier, backend: req.body?.backend, why: req.body?.why, by: 'agent' }) }); } catch (e) { fail(res, e); }
 });
 
-module.exports = { setPeerClient /* row B-98ea lane B */, passkeyStatusReply /* r3632 */, router, setup, fail, AGENT_PATH_WORDS, setWindowEngine, unpinProfile, pinGuardFor, healDanglingPins, pinHoldersOf, releaseProfile, convertPinnedDirs, keyForPickedSession, exceptKeyForPicked, sessionFacts, pinAnswer, STATUS, foreignOf, dialogAnswerFor, dialogTargetFor, endVerb /* row B-98ea (主开发 r6996): lane A's in-process door reads the route's own helpers, never a copy */ }; // + "Who can use it": the ONE resolver of a picked live session (the trace routes' PATCH calls it) // lane S2: the delete's refuse-or-warn + the one unpin (+ the boot heal); owner ruling A: Delete…'s release; the boot conversion of pre-ruling pins
+module.exports = { setPeerClient /* row B-98ea lane B */, passkeyStatusReply /* r3632 */, learnTabVerdict, noteLearntTab /* B-23e3 follow 5 */, router, setup, fail, AGENT_PATH_WORDS, setWindowEngine, unpinProfile, pinGuardFor, healDanglingPins, pinHoldersOf, releaseProfile, convertPinnedDirs, keyForPickedSession, exceptKeyForPicked, sessionFacts, pinAnswer, STATUS, foreignOf, dialogAnswerFor, dialogTargetFor, endVerb /* row B-98ea (主开发 r6996): lane A's in-process door reads the route's own helpers, never a copy */ }; // + "Who can use it": the ONE resolver of a picked live session (the trace routes' PATCH calls it) // lane S2: the delete's refuse-or-warn + the one unpin (+ the boot heal); owner ruling A: Delete…'s release; the boot conversion of pre-ruling pins

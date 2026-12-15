@@ -1367,7 +1367,7 @@ async function runPage(c) {
     // B-23e3's last part follow 4 (主开发 r12611): the hub said it does not know the tab this conversation's verbs act on (`learnTab`) —
     // at the END of a navigation verb (the driver idle: its own verb just ended) the CLI reads its driver's active tab ONCE by the same
     // bounded read and hands it in the audit (`activeTab`), where the watch notes it; a read that fails hands nothing
-    const learnAck = r.learnTab === true && navVerb && code === 0 && profileId && !tabAck && !tabSwitchAck ? await tabNewAck('', { bin: bin.path, env, cwd: runCwd.dir, wantsJson: false }) : null;
+    const learnAck = r.learnTab === true && !pkStand && navVerb && code === 0 && profileId && !tabAck && !tabSwitchAck ? await tabNewAck('', { bin: bin.path, env, cwd: runCwd.dir, wantsJson: false }) : null;   // follow 5 (r12625 (1)): never where a passkey stood at this verb's pre-check
     const snapshotRefs = words[0] === 'snapshot' && code === 0 && profileId && typeof V.parseSnapshotRefs === 'function' ? V.parseSnapshotRefs(outText) : null;
     // int347 (the alert race): the verb's OWN daemon printed a page dialog line ⇒ the audit waits for the watch to have it
     const daemonSaw = DS && dlg && dlg.watched && !dialogVerb && !dialogHit ? DS.daemonDialogLine(outText + '\n' + errText) : null;

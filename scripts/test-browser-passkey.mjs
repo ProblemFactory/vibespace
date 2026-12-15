@@ -822,7 +822,7 @@ console.log('⑨ lane passkey-browse-yourself: EVERY ROAD is watched, his window
     const br = fs.readFileSync(path.join(REPO, 'src/server/browser-stream.js'), 'utf8');
     const fct = fs.readFileSync(path.join(REPO, 'src/browser-fact.js'), 'utf8');
     ok(gateOf(/case 'passkey': if \(JSON\.stringify\(m\.fact \|\| null\) !== JSON\.stringify\(st\.pkRelay \|\| null\)\) st\.pkRetrySaid = null; st\.pkRelay = /.test(live)) && gateOf(/const pk = !d \? pkFactNow\(\) : null;/.test(live)) && gateOf(/return real\(r\) \? r : real\(s\) \? s : r \|\| s;/.test(live)) && !/if \(H\)[^\n]{0,80}pkRelay/.test(live) && verdictOf(/display: pk\.display \|\| null/.test(live)), '⑨ ONE renderer: the banner reads pkFactNow() — the session row\'s fact, else the relay\'s record — gated on the fact, never on the road; the display rides it');
-    ok(gateOf(/relay\.target\.kind === 'attachment' \|\| relay\.target\.kind === 'human'\) return relay\.target\.profileId/.test(br)) && gateOf(/if \(ev\.kind === 'passkey' \|\| ev\.kind === 'passkey-proposal' \|\| ev\.kind === 'watched'(?: \|\| ev\.kind === 'passkey-tab')?\) pushPasskey\(r(?:, \{ ask: !ev\.byAsk \})?\);/.test(br)) && (br.match(/if \(!pushPasskey\(relay\)\) send\(ws, passkey(?:Now\(relay\)|For\(relay, viewer\))\);/g) || []).length === 2 && !/ephemeral: relay\.target\.kind !== 'attachment'/.test(br), '⑨ the bridge: his window names its profile (armed by it, its dialogs + passkey reach it, answered as a named profile\'s), the passkey fact pushed when it moves, replayed to a late viewer on both doors');
+    ok(gateOf(/relay\.target\.kind === 'attachment' \|\| relay\.target\.kind === 'human'\) return relay\.target\.profileId/.test(br)) && gateOf(/if \(ev\.kind === 'passkey' \|\| ev\.kind === 'passkey-proposal' \|\| ev\.kind === 'watched'(?: \|\| ev\.kind === 'passkey-tab')?\) pushPasskey\(r(?:, \{ ask: !ev\.byAsk \})?\);/.test(br)) && (br.match(/if \(!pushPasskey\(relay\)\) send\(ws, passkey(?:Now\(relay\)|For\(relay, viewer\))\);/g) || []).length === 2 && !/ephemeral: relay\.target\.kind !== 'attachment'/.test(br), '⑨ the bridge: the person\'s window names its profile (armed by it, its dialogs + passkey reach it, answered as a named profile\'s), the passkey fact pushed when it moves, replayed to a late viewer on both doors');
     ok(verdictOf(/v\.stuck\.state === 'passkey' \|\| v\.stuck\.state === 'prompt'\)\) fact\.stuck = v\.stuck;/.test(fct)), '⑨ the session row\'s fact lets `passkey` through (measured on 43d0f8d2d: fact.stuck null while stuckForKey said passkey_open — the takeover banner was dead on every road)');
     const BF = require(path.join(REPO, 'src/browser-fact.js'));
     const sess = { browserKey: CK, variant: null, pin: null };
@@ -1196,6 +1196,42 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
     off();
     ok(asks === 1 && told.length <= 1 && verdictOf(told.every((ev) => ev.byAsk === true)), 'r12562 ⓐ A TELLING THE ASK ITSELF CAUSED ASKS NOTHING: a tab whose title differs at every ask — after one outside telling, exactly ONE ask and at most one re-telling (marked byAsk), then silence (RED of 6a068515b: ask, tell, ask, tell)', JSON.stringify({ asks, told: told.length }));
     X.D.shutdown();
+  }
+  // 主开发 r12625 (2): THE LEARN ROAD, RUN — the box row's scene on the real watch over its stand-in browser, through the route's OWN two
+  // helpers (the pre-check's verdict, the audit's note): two tabs in scope, not known before the open; the audit hands the tab the CLI
+  // read; known after; the next pre-check asks nothing and the refusal says the page's own sentence. Its RED: the route's noting line
+  // taken out. Four controls: a mover after the note, an id outside the scope, a tab ack beside it, no lease.
+  {
+    const R = require(path.join(REPO, 'src/routes/browser.js'));
+    const rsrcL = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
+    const MRL = mutantCopies('browser-passkey-r12625-learn', REPO);
+    const Rcut = MRL.load('src/routes/browser.js', anchored(rsrcL, '  try { D.noteActiveTab(t, learnt); return true; } catch { return false; }\n', '  try { return true; } catch { return false; }\n', 'r12625: the route\'s noting line'), 'r12625-no-note');
+    const T = { ok: true, profileId: PID, browserKey: CK, sessionId: 's-c', ephemeral: false };
+    const scene = async (Rm, { mover = false, id = 'T1', ack = null, lease = true } = {}) => {
+      const X = world2({ holders: 'agent', print: false, two: true });
+      await X.D.arm(PID);
+      await until2(() => X.w() && X.w().state === 'open' && ['T1', 'T2'].every((k) => { const e = X.w().targets.get(k); return !!(e && e.sid); }), 1500);
+      const before = X.D.rememberedTabOf(T);
+      const askBefore = Rm.learnTabVerdict({ arm: true, verb: 'open', watched: X.w().state === 'open', pkStands: false, known: !!before });
+      const handed = Rm.noteLearntTab(X.D, lease ? T : { ok: false, code: 'no_lease' }, { activeTab: id, ...(ack ? { tab: ack } : {}) }, ack ? ack.targetId : null);
+      if (mover) X.D.moveTab('page-born', { profileId: PID });
+      const after = X.D.rememberedTabOf(T);
+      const askAfter = Rm.learnTabVerdict({ arm: true, verb: 'click', watched: X.w().state === 'open', pkStands: false, known: !!after });
+      const blk = PK.passkeyBlock(PK.passkeyVerdict([{ id: 1, rpId: 'localhost', outcome: 'pending', startedAt: 0, tab: 'T1' }], PK.PENDING_SAID_MS + 1000));
+      const said = PK.agentPasskeyBlock(blk, after).text;
+      X.D.shutdown();
+      return { before, askBefore, handed, after, askAfter, said: said.slice(0, 44), page: said === blk.text };
+    };
+    const g = await scene(R), red = await scene(Rcut);
+    ok(gateOf(g.before === null && g.askBefore === true) && verdictOf(g.handed === true && g.after === 'T1' && g.askAfter === false && g.page === true),
+      'r12625 ⓐ THE LEARN ROAD, run on the real watch: two tabs in scope, not known before the open (the pre-check asks learnTab); the audit hands the tab the CLI read; known after; the next pre-check asks nothing and the refusal says the page\'s OWN sentence', JSON.stringify(g));
+    ok(verdictOf(red.after === null && red.page === false && red.askAfter === true), 'r12625 ⓑ CONTROL (its RED): the route\'s noting line taken out — the tab stays unknown, the refusal says the not-known form, the pre-check asks again', JSON.stringify(red));
+    const mv = await scene(R, { mover: true }), out = await scene(R, { id: 'ZZZZ9999' }), ak = await scene(R, { ack: { new: true, targetId: 'T2' } }), nl = await scene(R, { lease: false });
+    ok(verdictOf(mv.after === null && !mv.page) && verdictOf(out.after === null && !out.page) && verdictOf(ak.handed === false && ak.after === null) && verdictOf(nl.handed === false && nl.after === null),
+      'r12625 ⓒ four controls: a mover after the note lets it go; an id outside the scope is never the verb\'s tab; a tab ack beside it — the learnt note is not taken (the ack\'s own note stands); no lease — nothing noted', JSON.stringify({ mv, out, ak, nl }));
+    const V = R.learnTabVerdict;
+    ok(V({ arm: true, verb: 'open', watched: true }) && !V({ arm: true, verb: 'open', watched: false }) && !V({ arm: true, verb: 'open', watched: true, pkStands: true }) && !V({ arm: true, verb: 'open', watched: true, known: true }) && !V({ arm: false, verb: 'open', watched: true }) && !V({ arm: true, verb: null, watched: true }),
+      'r12625 ⓓ the learn is asked ONLY where it can help and NEVER while a passkey stands: the verb\'s tab not known, the watch open, no passkey standing at the pre-check, an armed verb');
   }
   // MAJOR 2: the bridge (loopback) — the CURRENT fact after hello, null included; a Cancel whose wait is gone
   {
@@ -2410,14 +2446,14 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
   const st = R.passkeyStatusReply(v1, null, { verbTab: null });
   ok(st.text.startsWith('A page of this browser is waiting') && st.passkey.tabKnown === false, '`passkey status` where the hub does not know the agent\'s tab: the NOT-KNOWN form, the block marked the same way', JSON.stringify({ text: st.text.slice(0, 40) }));
   const rsrc = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
-  ok(rsrc.includes("const learnTab = !!(arm && verb && typeof D.rememberedTabOf === 'function' && !verbTabOf(D, t));") && rsrc.includes('...(learnTab ? { learnTab: true } : {}), dialog: {')
-    && /const learnt = typeof req\.body\?\.activeTab === 'string' && \/\^\[0-9A-Za-z_-\]\{4,64\}\$\/\.test\(req\.body\.activeTab\) \? req\.body\.activeTab : null;/.test(rsrc) && rsrc.includes('if (profileId && learnt && !tabTid && ctx.dialogs && typeof ctx.dialogs.noteActiveTab === \'function\') {') && rsrc.includes('ctx.dialogs.noteActiveTab(tL, learnt)'),
-    'r12611 ⓑ the hub: its pre-check says `learnTab` exactly where it does not know the verb\'s tab; the audit\'s `activeTab` (an id of the agent-browser shape, no tab ack beside it) is noted as the conversation\'s active tab by the watch\'s own door (noteActiveTab — a later mover outranks it by number)');
+  ok(rsrc.includes("const learnTab = learnTabVerdict({ arm, verb, watched: fct.watched === true, pkStands, known: !!verbTabOf(D, t) });") && rsrc.includes('...(learnTab ? { learnTab: true } : {}), dialog: {')
+    && rsrc.includes("if (profileId && typeof req.body?.activeTab === 'string' && ctx.dialogs) { try { noteLearntTab(ctx.dialogs, dialogTargetFor(k, f, profileId), req.body, tabTid); } catch { /* optional */ } }"),
+    'r12611 ⓑ the hub\'s wiring: the pre-check says `learnTab` by learnTabVerdict, the audit notes `activeTab` by noteLearntTab (their behaviour run on the real watch by r12625 ⓐ–ⓓ)');
   const cli = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-browser'), 'utf8');
   ok(/const pkStand = dlg && dlg\.passkey && \['passkey_open', 'passkey_ask'\]\.includes\(dlg\.passkey\.state\) \? dlg\.passkey : null;/.test(cli) && !/sayOnMyTab/.test(cli)
-    && /const learnAck = r\.learnTab === true && navVerb && code === 0 && profileId && !tabAck && !tabSwitchAck \? await tabNewAck\('', \{ bin: bin\.path, env, cwd: runCwd\.dir, wantsJson: false \}\) : null;/.test(cli)
+    && /const learnAck = r\.learnTab === true && !pkStand && navVerb && code === 0 && profileId && !tabAck && !tabSwitchAck \? await tabNewAck\('', \{ bin: bin\.path, env, cwd: runCwd\.dir, wantsJson: false \}\) : null;/.test(cli)
     && /\.\.\.\(learnAck && learnAck\.targetId \? \{ activeTab: learnAck\.targetId \} : \{\}\)/.test(cli),
-    'r12611 ⓒ the CLI: a passkey that stands is answered AT ONCE with the hub\'s block (NO read of the driver at the refusal — follow 3\'s read is gone); the driver\'s active tab is read ONLY at the END of a navigation verb the hub asked it for (`learnTab`), the driver idle, and handed in that verb\'s audit (`activeTab`)');
+    'r12611 ⓒ / r12625 (1) the CLI: a passkey that stands is answered AT ONCE with the hub\'s block (NO read of the driver at the refusal — follow 3\'s read is gone); the driver\'s active tab is read ONLY at the END of a navigation verb the hub asked it for (`learnTab`) and NEVER where a passkey stood at that verb\'s pre-check, the driver idle, and handed in that verb\'s audit (`activeTab`)');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
