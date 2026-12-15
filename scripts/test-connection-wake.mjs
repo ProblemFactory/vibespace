@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import cp from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -435,6 +435,44 @@ ok(S10.noted && S10.noted.waiting === true && J(S10.counted) === J(['conv-r']) &
   '⑩ the refused caller is a waiter, the press\'s button COUNTS it (the person reads the turn it starts), and that press wakes it as ATTENDED — the wake\'s road as for any waiter', S10);
 const S10red = await refused10(mutant('    const waiting = store.noteWaiter(row.id, String(conversation)) === true;', '    const waiting = false;', 'refused-not-noted'));
 ok(!('conv-r' in S10red.reasons) && S10red.counted.length === 0, 'RED CONTROL (a refusal that notes nobody): the press counts nobody and the refused caller is never woken', S10red);
+
+// B-8ab4 F6 (主开发 r12569 / r12573): A WAITER PUT BACK AT THE BOUND IS OWED AGAIN. The real writer over the stand-in thread HOLDS the
+// leaving's write in flight past durable()'s bound (300 ms): takeWaiter answers not_written and puts the conversation back in memory.
+// Once every job owed has landed, the FILE holds it, and a store opened again from that file finds it waiting (a restart's read).
+// RED: the train's put-back (memory and mirror only): the held job lands the document made without it, and the reopened store has
+// no such waiter: the sign-in's approval would never wake it
+{
+  const SWm = require('../src/store-writer.js');
+  const SAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(ROOT, 'f6-stand'));
+  const F6 = async (Mod, tag) => {
+    const d = path.join(ROOT, 'f6-' + tag), file = path.join(d, 'connections.json');
+    fs.mkdirSync(d, { recursive: true });
+    const W = SWm.create({ log: quiet, workerPath: SAND.path, durableMs: 300 });
+    try {
+      const st = Mod.create({ dataDir: d, wss: fakeWss(), writer: W, log: quiet });
+      const rid = (await st.declare(JSON.parse(J(DECL)))).row.id;
+      st.noteWaiter(rid, 'conv-f6'); const first = await W.durable(file, { timeoutMs: 10000 });
+      SAND.clearApplied('connections.json'); SAND.holdUntil('connections.json');
+      const r = await st.takeWaiter(rid, 'conv-f6');   // the leaving's landing passes the 300 ms bound with its job held in flight
+      const held = SAND.applied('connections.json').includes('hold'), mem = st.get(rid).waiters.slice();
+      SAND.unhold('connections.json');
+      const landed = await W.durable(file, { timeoutMs: 10000 });   // every job owed NOW has landed
+      const onDisk = ((JSON.parse(fs.readFileSync(file, 'utf8')).connections || []).find((x) => x.id === rid) || {}).waiters || null;
+      const again = Mod.create({ dataDir: d, wss: fakeWss(), writer: diskWriter(), log: quiet }).get(rid);
+      return { first, r, held, mem, landed, onDisk, reopened: again ? again.waiters : null };
+    } finally { SAND.unhold('connections.json'); try { W.stop(); } catch { } }
+  };
+  const f6 = await F6(CS, 'tree');
+  ok(f6.first === true && f6.held && f6.r && f6.r.ok === false && f6.r.why === 'not_written' && f6.mem.includes('conv-f6') && f6.landed === true
+    && Array.isArray(f6.onDisk) && f6.onDisk.includes('conv-f6') && Array.isArray(f6.reopened) && f6.reopened.includes('conv-f6'),
+    'B-8ab4 F6 (r12573): a leaving held in flight past its bound answers not_written and the conversation waits again — and once both jobs landed the FILE holds it: a store opened again from it finds it waiting (the approval still wakes it after a restart)', f6);
+  const CS_SRC = fs.readFileSync(path.join(REPO, 'src/server/connections-store.js'), 'utf8');
+  const PUT = 'sync.set(now0.id, mirror(now0)); land(); }';
+  const TRAIN = M.load('src/server/connections-store.js', anchored(CS_SRC, PUT, 'sync.set(now0.id, mirror(now0)); }', 'f6-train-putback'), 'f6-train-putback');   // stale-pins: kept — the put-back as the train has it, planted back as the red control
+  const f6r = await F6(TRAIN, 'red');
+  ok(CS_SRC.includes(PUT) && f6r.held && f6r.r && f6r.r.why === 'not_written' && f6r.mem.includes('conv-f6') && Array.isArray(f6r.onDisk) && !f6r.onDisk.includes('conv-f6') && Array.isArray(f6r.reopened) && !f6r.reopened.includes('conv-f6'),
+    'RED CONTROL (B-8ab4 F6, the train\'s put-back — memory and mirror only): the held job lands the document made WITHOUT the conversation; a store opened again from the file has no such waiter', f6r);
+}
 
 for (const c of CHILDREN) { try { if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL'); } catch { } }
 report();

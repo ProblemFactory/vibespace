@@ -156,7 +156,9 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
     /** U5 (r11266 (c), r11274 (g)): a waiter LEAVES BEFORE its wake is delivered, and its leaving is ON THE FILE first — so no
      *  later reading, nor this hub after a restart, delivers to it again for that waiting → { ok: true } once landed;
      *  { ok: false, why: 'not_waiting' } when it waits no more (another road took it); { ok: false, why: 'not_written' } where it
-     *  cannot be written (the store held unread; the landing failed — then it waits again in memory, as the file still says) */
+     *  cannot be written (the store held unread; the landing failed — then it waits again in memory, as the file still says).
+   *  B-8ab4 F6 (主开发 r12569 / r12573): a landing that answers false at its BOUND may still be in flight with the document made
+   *  WITHOUT the waiter — so the put-back is OWED again (land() handed once more, not awaited): the next write carries it back */
     takeWaiter(id, conversation) {
       const r = rows.get(String(id)), c = String(conversation || '');
       if (!r || !c || !r.waiters.includes(c)) return Promise.resolve({ ok: false, why: 'not_waiting' });
@@ -167,7 +169,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       return land().then((landed) => {
         if (landed) return { ok: true };
         const now0 = rows.get(r.id);
-        if (now0 && !now0.waiters.includes(c)) { now0.waiters.splice(Math.min(at, now0.waiters.length), 0, c); while (now0.waiters.length > CM.LIMITS.waiters) now0.waiters.shift(); sync.set(now0.id, mirror(now0)); }
+        if (now0 && !now0.waiters.includes(c)) { now0.waiters.splice(Math.min(at, now0.waiters.length), 0, c); while (now0.waiters.length > CM.LIMITS.waiters) now0.waiters.shift(); sync.set(now0.id, mirror(now0)); land(); }
         return { ok: false, why: 'not_written' };
       });
     },
