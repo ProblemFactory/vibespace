@@ -2010,6 +2010,7 @@ async function sameHostStagedCopy(R, { from, to, op, rnd, replace = '', move = f
   const kept = (replace ? 'the file standing at its name stays as it was' : 'nothing stands at its name') + (move ? ' — the source stands as it was' : ''), rp = { ...(replace ? { replace: true } : {}), ...(move ? { move: true } : {}) };
   { const p = pressedBefore(op, move ? 'moved' : 'copied'); if (p) return p; }
   let child;   // B-3972 (主开发 r12439 (1)): the builder's form — the names its encoded arguments; a name past its bound answers in this road's shape, nothing started
+  // (主开发 r12517) the catch also answers a throw of the runner's own spawn (R.fs._spawn), with the last line of its words
   try { child = R.fs._spawn(R.host, RC.remoteCommand(stagedCopyLine(built), stagedCopyArgs(built))); } catch (e) { return { status: 400, body: { ...fsErrorBody(e), error: lastWords(e && e.message) || String(e) } }; }
   child.on('error', () => { });
   if (!child.stdout || !child.stderr) return { status: 400, body: { error: 'the copy could not be started on that machine' } };
@@ -2025,6 +2026,7 @@ async function sameHostStagedCopy(R, { from, to, op, rnd, replace = '', move = f
   const endChild = () => { if (child.pid > 0 && Number.isInteger(child.pid) && child.exitCode === null && child.signalCode === null) { ended = true; try { child.kill('SIGTERM'); } catch { } } };
   if (op) { op.holdsCancel = true; op.cancel = () => { if (closed || markSent) return; if (naming) { op.cancelRoad = 'landed'; return; } markSent = promised(() => R.fs._run(R.host, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; : > "$m"`, [mark]))).catch(endChild); const t = endT = setTimeout(endChild, (seam && seam.endMs) || CANCEL_END_MS); if (t.unref) t.unref(); child.once('close', () => clearTimeout(t)); }; if (op.cancelAsked) op.cancel(); }
   // the mark's command built inside promised (主开发 r12511 (2)): a refused build ends the child as a failed mark does — never a throw out of the press
+// DEFENSIVE ONLY (主开发 r12517): its scene cannot form — the mark's command is shorter than the start, which already built
   const code = await new Promise((resolve) => child.on('close', (c) => resolve(c)));
   const left = [...head.matchAll(/^VS-COPY-LEFT (.+)$/gm)].map((m) => ({ code: 'stage_left', name: m[1], dest: path.posix.dirname(to) }));   // the folder it stands in
   if (/^VS-COPY-NOMODES$/m.test(out)) left.push({ code: 'modes_not_kept', name: path.posix.basename(to), dest: path.posix.dirname(to) });   // (6): said, never silent

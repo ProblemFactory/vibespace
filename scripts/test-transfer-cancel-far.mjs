@@ -98,7 +98,8 @@ try {
     // stood at the edge (false: it ended, or the bound passed, first). The scenes that acted at the Nth dot while the script ran on are these
     const edgeOf = (d, label, act) => { const dir = path.join(d, '.edge'); fs.mkdirSync(dir, { recursive: true }); return { dir, label, act }; };
     const runFar = (script, { onDot = null, onStart = null, env = null, cwd = null, pipeIgnored = false, edge = null } = {}) => new Promise((resolve) => {
-      const full = `${LIVE.__SF}\n${LIVE.__ST}\n${script}`, opts = { stdio: ['ignore', 'pipe', 'pipe'], ...(env ? { env } : {}), ...(cwd ? { cwd } : {}) };
+      // 主开发 r12517 (3): the built command EXEC'd by this sh — a hang-up the scene sends reaches the built sh itself, whatever sh runs here
+      const full = `${LIVE.__SF}\n${LIVE.__ST}\n${/^sh -c '/.test(script) ? `exec ${script}` : script}`, opts = { stdio: ['ignore', 'pipe', 'pipe'], ...(env ? { env } : {}), ...(cwd ? { cwd } : {}) };
       const c = pipeIgnored ? spawn('sh', ['-c', 'trap "" PIPE; exec sh -c "$1"', 'sh', full], opts) : spawn('sh', ['-c', full], opts);   // a far shell may start with SIGPIPE ignored
       if (onStart) onStart(c);
       let formed = null;
@@ -117,7 +118,7 @@ try {
       const d = scene(), from = path.join(d, 'big.bin'), to = path.join(d, 'big-copy.bin'), rnd = `ab${tag}`;
       const body = big(from, 512 * 1024);
       const edge = mark || makeDir ? edgeOf(d, 'bytes', () => { if (mark) fs.writeFileSync(path.join(d, `.vs-stop-${rnd}`), ''); if (makeDir) fs.mkdirSync(to, { recursive: true }); }) : null;   // r11121: at its first piece, never the 4th dot
-      const r = await runFar(R.__scs({ from, to, rnd, at: 1024, size: 32 * 1024, shqp: (x) => `'${String(x).replace(/'/g, `'\\''`)}'`, ...(edge ? { stall: { label: edge.label, dir: edge.dir } } : {}) }), { edge });
+      const r = await runFar(R.__scs({ from, to, rnd, at: 1024, size: 32 * 1024, ...(edge ? { stall: { label: edge.label, dir: edge.dir } } : {}) }), { edge });
       return { r, d, to, body, stages: stageOf(d, 'big-copy.bin'), markLeft: fs.existsSync(path.join(d, `.vs-stop-${rnd}`)) };
     };
     const ff = await farFile(LIVE, '1'), whole = await farFile(LIVE, '2', false);
@@ -145,7 +146,7 @@ try {
       // r11121: each scene AT its edge — the mark before the first file is read («staged»), a name made after the modes, before the last look
       // («modes»), the hub's reader ended before the first dot («staged»): its next write meets a closed pipe
       const edge = stopAt ? edgeOf(d, 'staged', () => fs.writeFileSync(path.join(d, `.vs-stop-${rnd}`), '')) : makeAt ? edgeOf(d, 'modes', () => fs.mkdirSync(to, { recursive: true })) : endAfterMs ? edgeOf(d, 'staged', (c) => c.stdout.destroy()) : null;
-      const r = await runFar(R.__scs({ from, to, rnd, shqp: (x) => `'${String(x).replace(/'/g, `'\\''`)}'`, ...(edge ? { stall: { label: edge.label, dir: edge.dir } } : {}) }), { edge });
+      const r = await runFar(R.__scs({ from, to, rnd, ...(edge ? { stall: { label: edge.label, dir: edge.dir } } : {}) }), { edge });
       return { r, d, to, from, stages: stageOf(d, 'tree-copy') };
     };
     const t0 = await farTree(LIVE, 'w'), t1 = await farTree(LIVE, 'b', { stopAt: 4 }), t2 = await farTree(LIVE, 'm', { makeAt: 5 }), t3 = await farTree(LIVE, 'e', { endAfterMs: 80 });
@@ -162,7 +163,7 @@ try {
       `(e) RED (the far script writes no dot, in a copy): the link gone, the copy runs on and takes the name (exit ${t3r.r.code}, the name ${fs.existsSync(t3r.to) ? 'stands' : 'absent'})`);
     // the one end no trap sees (power lost): an earlier copy's stage stays under its partial name — a later copy says it and leaves it
     const d5 = scene(), from5 = path.join(d5, 'f.txt'), to5 = path.join(d5, 'g.txt'); fs.writeFileSync(from5, 'f\n'); fs.writeFileSync(`${to5}.vs-partial-0123abcd`, 'half');
-    const r5 = await runFar(LIVE.__scs({ from: from5, to: to5, rnd: 'ef55', shqp: (x) => `'${String(x).replace(/'/g, `'\\''`)}'` }));
+    const r5 = await runFar(LIVE.__scs({ from: from5, to: to5, rnd: 'ef55' }));
     ok(r5.code === 0 && /VS-COPY-LEFT g\.txt\.vs-partial-0123abcd/.test(r5.out) && fs.existsSync(`${to5}.vs-partial-0123abcd`) && fs.readFileSync(to5, 'utf8') === 'f\n',
       '(e) an earlier copy\'s stage (a machine that lost its power mid-copy) is said by the next copy and never removed by its looks');
     // (f) a REPLACE of ONE FILE there (主开发 r9366 (1)), the far script's Replace form: whole, the name replaced and the source's times kept; stopped
@@ -173,7 +174,7 @@ try {
       const body = big(from, 512 * 1024); fs.utimesSync(from, new Date(1e12), new Date(1e12));
       if (folder) fs.mkdirSync(to); else fs.writeFileSync(to, 'the old file\n');
       const edge = mark ? edgeOf(d, 'bytes', () => fs.writeFileSync(path.join(d, `.vs-stop-${rnd}`), '')) : null;   // r11121: at its first piece
-      const r = await runFar(R.__scs({ from, to, rnd, at: 1024, size: 32 * 1024, replace: RFW, shqp: Q, ...(edge ? { stall: { label: edge.label, dir: edge.dir } } : {}) }), { edge });
+      const r = await runFar(R.__scs({ from, to, rnd, at: 1024, size: 32 * 1024, replace: RFW, ...(edge ? { stall: { label: edge.label, dir: edge.dir } } : {}) }), { edge });
       const kind = fs.existsSync(to) ? (fs.statSync(to).isDirectory() ? 'folder' : 'file') : 'none';
       return { r, d, to, body, kind, inside: kind === 'folder' ? fs.readdirSync(to) : [], stages: stageOf(d, 'old.bin'), markLeft: fs.existsSync(path.join(d, `.vs-stop-${rnd}`)) };
     };
@@ -227,7 +228,7 @@ try {
       `(g) the route: a Replace of one file there HOLDS its Cancel (the row «${rp.during}» while the far copy ran), a small file landed whole and is said uncarried — RED (the release's road, in a copy): «${rpr.during}» at the press, then it landed`, JSON.stringify({ rp: rp.after, rpr: rpr.after }));
     // (e2) a path NOT ROOTED (an API's «tree»: the release's cp read it from the shell's start folder): rooted before any cd — the folder copied
     // whole beside its source, no stage left — RED (no rooting, in a copy): after its cd the copy names another place, fails, its stage stays behind
-    const unrooted = async (R, tag) => { const d = scene(); filesOf(path.join(d, 'tree'), 3); const r = await runFar(R.__scs({ from: 'tree', to: 'tree-copy', rnd: `ab${tag}`, shqp: Q }), { cwd: d }); return { r, whole: fs.existsSync(path.join(d, 'tree-copy', 'f02.txt')), stages: stageOf(d, 'tree-copy') }; };
+    const unrooted = async (R, tag) => { const d = scene(); filesOf(path.join(d, 'tree'), 3); const r = await runFar(R.__scs({ from: 'tree', to: 'tree-copy', rnd: `ab${tag}` }), { cwd: d }); return { r, whole: fs.existsSync(path.join(d, 'tree-copy', 'f02.txt')), stages: stageOf(d, 'tree-copy') }; };
     const NOROOT = routes(anchored(FILES, "    'case \"$F\" in /*) ;; *) F=\"$PWD/$F\" ;; esac; case \"$T\" in /*) ;; *) T=\"$PWD/$T\"; S=\"$PWD/$S\" ;; esac; case \"$P\" in /*) ;; *) P=\"$PWD/$P\"; M=\"$PWD/$M\" ;; esac',   // rooted before any cd\n", '', 'the rooting'), 'noroot');
     const ur = await unrooted(LIVE, '1'), urr = await unrooted(NOROOT, '2');
     ok(ur.r.code === 0 && ur.whole && ur.stages.length === 0 && urr.r.code !== 0 && !urr.whole && urr.stages.length >= 1,
@@ -238,9 +239,9 @@ try {
     const linkCopy = async (R, tag) => {
       const d = scene(); fs.writeFileSync(path.join(d, 'target.txt'), 'the target\n'); fs.mkdirSync(path.join(d, 'tdir')); fs.writeFileSync(path.join(d, 'tdir', 'in.txt'), 'in\n');
       fs.symlinkSync('target.txt', path.join(d, 'lf')); fs.symlinkSync('tdir', path.join(d, 'ld')); fs.symlinkSync('nowhere', path.join(d, 'lx'));
-      const rf = await runFar(R.__scs({ from: path.join(d, 'lf'), to: path.join(d, 'lf-copy'), rnd: `ac${tag}`, shqp: Q }));
-      const rd = await runFar(R.__scs({ from: path.join(d, 'ld'), to: path.join(d, 'ld-copy'), rnd: `ad${tag}`, shqp: Q }));
-      const rx = await runFar(R.__scs({ from: path.join(d, 'lx'), to: path.join(d, 'lx-copy'), rnd: `af${tag}`, shqp: Q }));
+      const rf = await runFar(R.__scs({ from: path.join(d, 'lf'), to: path.join(d, 'lf-copy'), rnd: `ac${tag}` }));
+      const rd = await runFar(R.__scs({ from: path.join(d, 'ld'), to: path.join(d, 'ld-copy'), rnd: `ad${tag}` }));
+      const rx = await runFar(R.__scs({ from: path.join(d, 'lx'), to: path.join(d, 'lx-copy'), rnd: `af${tag}` }));
       return { rf, rd, rx, lx: isLink(path.join(d, 'lx-copy')) && fs.readlinkSync(path.join(d, 'lx-copy')) === 'nowhere', lf: isLink(path.join(d, 'lf-copy')) && fs.readlinkSync(path.join(d, 'lf-copy')) === 'target.txt', ld: isLink(path.join(d, 'ld-copy')) && fs.readlinkSync(path.join(d, 'ld-copy')) === 'tdir', lfFile: !isLink(path.join(d, 'lf-copy')) && fs.existsSync(path.join(d, 'lf-copy')), stages: [...stageOf(d, 'lf-copy'), ...stageOf(d, 'ld-copy'), ...stageOf(d, 'lx-copy')] };
     };
     const NOLINK = routes(anchored(FILES, "    'if [ -L \"$F\" ] || [ -p \"$F\" ] || [ -S \"$F\" ] || [ -b \"$F\" ] || [ -c \"$F\" ]; then',", "    'if false; then',", 'the link branch'), 'nolink');
@@ -261,7 +262,7 @@ try {
       out.push(['target', fs.readFileSync(path.join(d, 'target.txt'), 'utf8'), fs.readdirSync(path.join(d, 'tdir')).join(','), fs.readdirSync(d).filter((x) => /\.vs-partial/.test(x)).length]);
       return JSON.stringify(out);
     };
-    const RW = (R) => (from, to) => runFar(R.__scs({ from, to, rnd: 'bcd', replace: `a folder stands at ${to}: a file is not copied over it`, shqp: Q }));
+    const RW = (R) => (from, to) => runFar(R.__scs({ from, to, rnd: 'bcd', replace: `a folder stands at ${to}: a file is not copied over it` }));
     const NOLINKRULE = routes(anchored(FILES, "    'say VS-NAMING; if [ -L \"$T\" ] && [ -d \"$T\" ]; then rm -f -- \"$T\" && say VS-NAME-FREED; fi; stall removed; b=${S##*/}; mv -f", "    'say VS-NAMING; stall removed; b=${S##*/}; mv -f", 'the Replace\'s link rule'), 'nolinkrule');
     const mineR = await nameIsLink(RW(LIVE)), relR = await nameIsLink((from, to) => runFar(relReplace(from, to, `${to}.vs-partial-0123abcd`))), redR = await nameIsLink(RW(NOLINKRULE));
     ok(mineR === relR && JSON.parse(mineR)[0][2] === 'the new bytes\n' && JSON.parse(mineR)[1][2] === 'the new bytes\n' && JSON.parse(mineR)[2][1] === 'the target\n' && JSON.parse(mineR)[2][2] === 'in.txt' && redR !== relR,
@@ -311,7 +312,7 @@ try {
       fs.writeFileSync(path.join(from, 'a.txt'), 'a\n'); fs.writeFileSync(path.join(from, 'sec', 's.txt'), 's\n'); fs.writeFileSync(path.join(from, 'ro', 'r.txt'), 'r\n');
       fs.chmodSync(path.join(from, 'a.txt'), 0o666); fs.chmodSync(path.join(from, 'sec'), 0o700); fs.chmodSync(path.join(from, 'ro'), 0o555); fs.chmodSync(from, 0o700);
       const edge = makeAt ? edgeOf(d, 'modes', () => fs.mkdirSync(to, { recursive: true })) : null;   // r11121: AT «modes» (the 555 folder staged), never the 4th dot
-      const r = await runFar(R.__scs({ from, to, rnd: `ba${tag}`, shqp: Q, ...(edge ? { stall: { label: edge.label, dir: edge.dir } } : {}) }), { edge });
+      const r = await runFar(R.__scs({ from, to, rnd: `ba${tag}`, ...(edge ? { stall: { label: edge.label, dir: edge.dir } } : {}) }), { edge });
       const m = fs.existsSync(path.join(to, 'sec')) ? { top: modeOf(to), sec: modeOf(path.join(to, 'sec')), ro: modeOf(path.join(to, 'ro')), a: modeOf(path.join(to, 'a.txt')) } : null;
       const stages = stageOf(d, 'priv-copy');
       for (const q of [path.join(from, 'ro'), path.join(to, 'ro')]) { try { fs.chmodSync(q, 0o755); } catch { } }   // the scene removable after
@@ -386,8 +387,8 @@ try {
       fs.mkdirSync(from); fs.writeFileSync(path.join(from, 'a.txt'), 'a\n'); for (const q of pipes) spawnSync('mkfifo', [q]);
       let fed = 0; const feeder = setInterval(() => { for (const q of pipes) { try { fs.closeSync(fs.openSync(q, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK)); fed++; } catch { } } }, 1500);   // only a reader that OPENED a pipe meets a writer
       const t0 = Date.now();
-      const rt = await runFar(R.__scs({ from, to, rnd: `ca${tag}`, shqp: Q })), rp = await runFar(R.__scs({ from: pipes[1], to: path.join(d, 'top-pipe-copy'), rnd: `cb${tag}`, shqp: Q }));
-      const jrr = await runFar(R.__scs({ from: pipes[1], to: path.join(d, 'a.txt'), rnd: `cc${tag}`, replace: 'a folder stands there', shqp: Q }));
+      const rt = await runFar(R.__scs({ from, to, rnd: `ca${tag}` })), rp = await runFar(R.__scs({ from: pipes[1], to: path.join(d, 'top-pipe-copy'), rnd: `cb${tag}` }));
+      const jrr = await runFar(R.__scs({ from: pipes[1], to: path.join(d, 'a.txt'), rnd: `cc${tag}`, replace: 'a folder stands there' }));
       clearInterval(feeder);
       const kind = (q) => { try { const st = fs.lstatSync(q); return st.isFIFO() ? 'fifo' : st.isFile() ? 'file' : 'other'; } catch { return 'none'; } };
       return { rt, rp, rr: jrr, inner: kind(path.join(to, 'pipe')), top: kind(path.join(d, 'top-pipe-copy')), ms: Date.now() - t0, fed };
@@ -400,7 +401,7 @@ try {
     const DOTSBLIND = routes(anchored(FILES, 'printf . || exit 1', 'printf .', 'the dots end the script', { count: 'any' }), 'dotsblind');
     const pipeGone = async (R, tag) => { const d = scene(), from = path.join(d, 'tree'), to = path.join(d, 'tree-copy'); filesOf(from, 12);
       const edge = edgeOf(d, 'staged', (c) => c.stdout.destroy());   // r11121: the reader ended AT «staged», before its first dot — never after 80 ms
-      const r = await runFar(R.__scs({ from, to, rnd: `da${tag}`, shqp: Q, stall: { label: edge.label, dir: edge.dir } }), { pipeIgnored: true, edge });
+      const r = await runFar(R.__scs({ from, to, rnd: `da${tag}`, stall: { label: edge.label, dir: edge.dir } }), { pipeIgnored: true, edge });
       return { r, stages: stageOf(d, 'tree-copy'), named: fs.existsSync(to) }; };
     const pg = await pipeGone(LIVE, '1'), pgr = await pipeGone(DOTSBLIND, '2');
     if (pg.r.formed === false || pgr.r.formed === false) notFormed('(p) SIGPIPE ignored, the link gone', 'a copy never stood at its edge «staged»');
@@ -438,7 +439,7 @@ try {
       if (replace) fs.writeFileSync(to, 'the old file\n');
       const env = stuck ? { ...process.env, PATH: `${shim}:${process.env.PATH || '/usr/bin:/bin'}` } : null;
       const edge = mark ? edgeOf(d, folder ? 'staged' : 'bytes', () => fs.writeFileSync(path.join(d, `.vs-stop-${rnd}`), '')) : null;   // r11121: AT its edge
-      const r = await runFar(R.__scs({ from, to, rnd, at: 1024, size: 32 * 1024, move: true, xdev, replace, shqp: Q, ...(edge ? { stall: { label: edge.label, dir: edge.dir } } : {}) }), { env, edge });
+      const r = await runFar(R.__scs({ from, to, rnd, at: 1024, size: 32 * 1024, move: true, xdev, replace, ...(edge ? { stall: { label: edge.label, dir: edge.dir } } : {}) }), { env, edge });
       const same = (p) => body ? fs.existsSync(p) && fs.statSync(p).isFile() && Buffer.compare(fs.readFileSync(p), body) === 0 : fs.existsSync(path.join(p, 'sub', 'deep.txt')) && fs.readdirSync(p).length === 13;
       return { r, from, to, fromWhole: same(from), toWhole: same(to), fromThere: fs.existsSync(from), toThere: fs.existsSync(to), stages: stageOf(d, 'moved') };
     };
@@ -466,7 +467,7 @@ try {
       const out = {};
       for (const [k, n, to] of [['f', 'lsrc', 'target.txt'], ['d', 'lsrcd', 'tdir'], ['x', 'lsrcx', 'nowhere']]) {
         fs.symlinkSync(to, path.join(d, n));
-        const r = await runFar(R.__scs({ from: path.join(d, n), to: path.join(d, `${n}-moved`), rnd: `ae${tag}${['f', 'd', 'x'].indexOf(k)}`, move: true, xdev: true, shqp: Q }));
+        const r = await runFar(R.__scs({ from: path.join(d, n), to: path.join(d, `${n}-moved`), rnd: `ae${tag}${['f', 'd', 'x'].indexOf(k)}`, move: true, xdev: true }));
         out[k] = { code: r.code, link: isLink(path.join(d, `${n}-moved`)) && fs.readlinkSync(path.join(d, `${n}-moved`)) === to, srcGone: !isLink(path.join(d, n)), file: !isLink(path.join(d, `${n}-moved`)) && fs.existsSync(path.join(d, `${n}-moved`)) };
       }
       out.targets = fs.readFileSync(path.join(d, 'target.txt'), 'utf8') === 'the target\n' && fs.readdirSync(path.join(d, 'tdir')).join() === 'in.txt';

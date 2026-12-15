@@ -85,7 +85,8 @@ try {
     const stageOf = (dir, name) => fs.readdirSync(dir).filter((x) => x.startsWith(`${name}.vs-partial`)).map((x) => path.join(dir, x));
     const sizeOf = (ps) => ps.reduce((k, p) => { try { const st = fs.statSync(p); return k + (st.isDirectory() ? fs.readdirSync(p).reduce((j, x) => { try { return j + fs.statSync(path.join(p, x)).size; } catch { return j; } }, 0) : st.size); } catch { return k; } }, 0);
     const runFar = (script, { onDot = null, onStart = null, env = null, cwd = null, pipeIgnored = false } = {}) => new Promise((resolve) => {
-      const full = `${LIVE.__SF}\n${LIVE.__ST}\n${script}`, opts = { stdio: ['ignore', 'pipe', 'pipe'], ...(env ? { env } : {}), ...(cwd ? { cwd } : {}) };
+      // 主开发 r12517 (3): the built command EXEC'd by this sh — a hang-up the scene sends reaches the built sh itself, whatever sh runs here
+      const full = `${LIVE.__SF}\n${LIVE.__ST}\n${/^sh -c '/.test(script) ? `exec ${script}` : script}`, opts = { stdio: ['ignore', 'pipe', 'pipe'], ...(env ? { env } : {}), ...(cwd ? { cwd } : {}) };
       const c = pipeIgnored ? spawn('sh', ['-c', 'trap "" PIPE; exec sh -c "$1"', 'sh', full], opts) : spawn('sh', ['-c', full], opts);   // a far shell may start with SIGPIPE ignored
       if (onStart) onStart(c);
       let out = '', err = '', dots = 0;
@@ -251,7 +252,7 @@ try {
     const chmodLog = path.join(ROOT, 'chmod.log'), chShim = path.join(ROOT, 'chmod-shim'), realChmod = ['/bin/chmod', '/usr/bin/chmod'].find((x) => fs.existsSync(x)) || 'chmod';
     fs.mkdirSync(chShim, { recursive: true }); fs.writeFileSync(path.join(chShim, 'chmod'), `#!/bin/sh\necho "$*" >> ${Q(chmodLog)}\nexec ${realChmod} "$@"\n`, { mode: 0o755 });
     const linkLost = async (R, tag) => { const d = scene(); fs.writeFileSync(path.join(d, 'target.txt'), 't\n'); fs.symlinkSync('target.txt', path.join(d, 'lsrc')); try { fs.unlinkSync(chmodLog); } catch { }
-      const r = await runFar(R.__scs({ from: path.join(d, 'lsrc'), to: path.join(d, 'lcopy'), rnd: `ee${tag}`, shqp: Q }), { env: { ...process.env, PATH: `${chShim}:${process.env.PATH || '/usr/bin:/bin'}` }, onStart: (c) => c.stdout.destroy() });
+      const r = await runFar(R.__scs({ from: path.join(d, 'lsrc'), to: path.join(d, 'lcopy'), rnd: `ee${tag}` }), { env: { ...process.env, PATH: `${chShim}:${process.env.PATH || '/usr/bin:/bin'}` }, onStart: (c) => c.stdout.destroy() });
       const log = fs.existsSync(chmodLog) ? fs.readFileSync(chmodLog, 'utf8') : '';
       return { r, chmodded: /-R/.test(log), stages: stageOf(d, 'lcopy') }; };
     const lkl = await linkLost(LIVE, '1'), lklr = await linkLost(routes(anchored(FILES, "'gone() { [ -z \"$own\" ] || { [ -L \"$S\" ] || chmod -R u+rwx -- \"$S\" 2>/dev/null || :;", "'gone() { [ -z \"$own\" ] || { chmod -R u+rwx -- \"$S\" 2>/dev/null || :;", 'the link guard'), 'chguardcut'), '2');   // stale-pins: kept — the RED restores the tip's cleanup
@@ -262,8 +263,8 @@ try {
     const noModeShim = path.join(ROOT, 'nomode-shim'); fs.mkdirSync(noModeShim, { recursive: true });
     fs.writeFileSync(path.join(noModeShim, 'chmod'), `#!/bin/sh\ncase "$*" in *vs-partial*) echo "chmod: Operation not permitted" >&2; exit 1;; esac\nexec ${realChmod} "$@"\n`, { mode: 0o755 });
     const noModes = async (R, tag) => { const d = scene(), tree0 = path.join(d, 'tree'), file0 = path.join(d, 'one.txt'); filesOf(tree0, 2); fs.writeFileSync(file0, 'one\n'); const env = { ...process.env, PATH: `${noModeShim}:${process.env.PATH || '/usr/bin:/bin'}` };
-      const rt = await runFar(R.__scs({ from: tree0, to: path.join(d, 'tree-copy'), rnd: `ef${tag}`, shqp: Q }), { env });
-      const rf = await runFar(R.__scs({ from: file0, to: path.join(d, 'one-copy.txt'), rnd: `ea${tag}`, shqp: Q }), { env });
+      const rt = await runFar(R.__scs({ from: tree0, to: path.join(d, 'tree-copy'), rnd: `ef${tag}` }), { env });
+      const rf = await runFar(R.__scs({ from: file0, to: path.join(d, 'one-copy.txt'), rnd: `ea${tag}` }), { env });
       return { rt, rf, tree: fs.existsSync(path.join(d, 'tree-copy', 'f01.txt')), file: fs.existsSync(path.join(d, 'one-copy.txt')) }; };
     const nm = await noModes(LIVE, '1'), nmr = await noModes(routes(anchored(FILES, "2>/dev/null || : > \"$S.m\"; ${bitsOff(move, '\"$S/${p#./}\"')}done`;", "|| exit 1; ${bitsOff(move, '\"$S/${p#./}\"')}done`;", 'the modes said, not failed'), 'nomodecut'), '2');
     ok(nm.rt.code === 0 && nm.tree && /VS-COPY-NOMODES/.test(nm.rt.out) && nm.rf.code === 0 && nm.file && /VS-COPY-NOMODES/.test(nm.rf.out) && nmr.rt.code !== 0 && !nmr.tree,
@@ -464,7 +465,7 @@ try {
       if (how.folder) { filesOf(from, 2); fs.mkdirSync(path.join(from, 'sub')); fs.writeFileSync(path.join(from, 'sub', 'b.txt'), 'b\n'); fs.symlinkSync('../f00.txt', path.join(from, 'sub', 'la')); } else fs.writeFileSync(from, 'x\n');
       if (how.replace) fs.writeFileSync(to, 'old\n');
       const st = fs.statSync(from), own = `${st.uid}:${st.gid}`, items = how.folder ? ['.', 'f00.txt', 'f01.txt', 'sub', 'sub/b.txt'].map((q) => `${S}/${q}`) : [S], links = how.folder ? [`${S}/sub/la`] : [];
-      const r = await runFar(R.__scs({ from, to, rnd: 'ab12', shqp: Q, ...(how.replace ? { replace: 'a folder stands there' } : {}), ...(how.move ? { move: true, xdev: true } : {}) }), { env: { ...process.env, PATH: `${ownShim}:${process.env.PATH || '/usr/bin:/bin'}` } });
+      const r = await runFar(R.__scs({ from, to, rnd: 'ab12', ...(how.replace ? { replace: 'a folder stands there' } : {}), ...(how.move ? { move: true, xdev: true } : {}) }), { env: { ...process.env, PATH: `${ownShim}:${process.env.PATH || '/usr/bin:/bin'}` } });
       const lines = fs.existsSync(ownLog) ? fs.readFileSync(ownLog, 'utf8').split('\n').filter(Boolean) : [];
       const at = (verb, q, h = false) => lines.findIndex((l) => l.startsWith(`${verb} `) && l.endsWith(` -- ${q}`) && (verb !== 'chown' || l.startsWith(`chown ${h ? '-h ' : ''}${own} `)));
       return { code: r.code, chowns: lines.filter((l) => l.startsWith('chown ')).length, missing: [...items.filter((q) => at('chown', q) < 0), ...links.filter((q) => at('chown', q, true) < 0)].map((q) => q.slice(S.length) || 'the stage'), late: items.filter((q) => at('chown', q) >= 0 && !(at('chown', q) < at('chmod', q))).map((q) => q.slice(S.length) || 'the stage') }; };
