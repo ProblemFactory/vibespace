@@ -423,6 +423,43 @@ console.log('— the page: the door, the dialog, the words in zh + ja —');
       const plantedR = UR.replace('refusing to write ${keyJournal(key)}', 'refusing to write ${acctNameOf(key)}');   // stale-pins: kept — the line as it was, planted back as the red control
       ok(plantedR !== UR && jl(plantedR).filter((l) => /acctNameOf\(|keyName\(|\$\{idv\.why\}/.test(l)).length === 1, 'RED CONTROL (r12056): the panel-identity line given the account\'s name back is found by the leg');
     }
+    // 主开发 r12279 (row B-ae8c unit 3, the rest of list W): oat-identity and login-expiry-watch journal a row by its id
+    // (journalWordOf), sign-in-notice a conversation by its key and a machine by its id, usage-cache-write an account by its OWN
+    // accountWord (the device bundle carries it) and its refusal said twice (the returned record keeps the key), usage-anchors an
+    // anchors file by the account's journal word — an email kind's file name holds the person's address. Nothing stored moves
+    {
+      const req3 = createRequire(import.meta.url);
+      const OI = read('src/server/oat-identity.js'), LW = read('src/server/login-expiry-watch.js'), SN = read('src/server/sign-in-notice.js'), CW = read('src/usage-cache-write.js');
+      const said = (src, tag) => src.split('\n').filter((l) => l.includes('`[' + tag + '] ') || l.includes("'[" + tag + "]"));
+      const bad3 = (oi, lw, sn, cw) => ({
+        oi: said(oi, 'oat-identity').filter((l) => /nameOf\(|\$\{name\}|otherNames\.join/.test(l)),
+        lw: said(lw, 'login-expiry').filter((l) => /\$\{name\}|a\.name/.test(l)),
+        sn: said(sn, 'sign-in').filter((l) => /caller\.name|\$\{who\}|rec\.who|\+ machine\b/.test(l)),
+        cw: said(cw, 'usage-write').filter((l) => /\$\{key\}|, key, |'\[usage-write\]', why\b/.test(l)),   // stale-pins: kept — the old forms whose ABSENCE the leg checks
+      });
+      const b3 = bad3(OI, LW, SN, CW);
+      ok(!b3.oi.length && !b3.lw.length && !b3.sn.length && !b3.cw.length && said(OI, 'oat-identity').filter((l) => /\$\{word\}|journalWordOf\(/.test(l)).length === 18
+        && CW.includes('why = refusing(key);') && CW.includes("console.error('[usage-write]', refusing(accountWord(key)), ") && CW.includes('return { ok: false, why, errors: vNext.errors };'),
+        'B-ae8c (r12279): oat-identity, login-expiry-watch, sign-in-notice and usage-cache-write journal no name a person gave and no raw key — the refusal said twice by ONE sentence (the returned record keeps the key)', b3);
+      const plantedO = OI.replace("log(`[oat-identity] ${journalWordOf(key)}: the row's identity anchor moved", "log(`[oat-identity] ${nameOf(key)}: the row's identity anchor moved");   // stale-pins: kept — the line as it was, planted back as the red control
+      ok(plantedO !== OI && bad3(plantedO, LW, SN, CW).oi.length === 1, 'RED CONTROL (r12279): the anchor-moved line given the row\'s name back is found by the leg');
+      // an anchors file that cannot be read (a folder by its name: EISDIR) — said by the account's journal word, run on the real module
+      const UA_REL = 'src/usage-anchors.js', UA_SRC = read(UA_REL);
+      const anchorsSaid = async (Mod, tag) => {
+        const st = new Mod.UsageAnchors({ dataDir: path.join(SCR, 'bae8c-u3-' + tag) });
+        fs.mkdirSync(st.dir, { recursive: true });
+        fs.mkdirSync(st._file(`email:someone-${tag}@example.test`)); fs.mkdirSync(st._file(`acct:sub-made-${tag}`));
+        const warns = [], wo = console.warn; console.warn = (...a) => warns.push(a.join(' '));
+        try { await st.prime(); } catch { } finally { console.warn = wo; }
+        return warns.filter((l) => /could not be read/.test(l));
+      };
+      const aw = await anchorsSaid(req3(path.join(REPO, UA_REL)), 'tree');
+      ok(aw.length === 2 && aw.some((l) => l.startsWith('[usage-anchors] email:… could not be read (EISDIR)')) && aw.some((l) => l.startsWith('[usage-anchors] anchors-acct_sub-made-tree.ndjson could not be read')) && !aw.some((l) => l.includes('@') || l.includes('someone')),
+        'B-ae8c (r12279): an anchors file that cannot be read is journaled by the account\'s journal word — an email kind\'s by its kind («email:…»), never the address its name holds; an acct kind\'s by its name', aw);
+      const named = mutantCopies('host-key-bae8c-u3', REPO).load(UA_REL, anchored(UA_SRC, 'console.warn(`[usage-anchors] ${fileWord} could not be read (', 'console.warn(`[usage-anchors] ${name} could not be read (', 'bae8c-u3-file-name'), 'bae8c-u3-file-name');   // stale-pins: kept — the line as it was, planted back as the red control
+      const awR = await anchorsSaid(named, 'red');
+      ok(awR.some((l) => l.includes('someone-red@example.test')), 'RED CONTROL (r12279): the line given the file\'s own name back prints the address the leg refuses', awR);
+    }
   }
   const css = read('public/style.css');
   ok(/\.host-key-same \{ color: var\(--green\); \}/.test(css) && /\.host-key-diff \{ color: var\(--red\);/.test(css), 'the dialog\'s marks are theme variables');

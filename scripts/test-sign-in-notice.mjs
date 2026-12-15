@@ -841,7 +841,7 @@ console.log('§5b a paired machine\'s conversation (unit 2a): the same law; the 
   let t = 1000; const lines = [];
   const T = todos(), G = GS.create({ memory: true });
   const e = EN.create({ userTodos: T, grants: () => G, now: () => t, log: (l) => lines.push(String(l)) });
-  const R = { ...who('conv-r', 'w9', 'agent R'), remote: true, machine: 'build-box' };
+  const R = { ...who('conv-r', 'w9', 'agent R'), remote: true, machine: 'build-box', hostId: 'h-build' };
   const v1 = e.verdict(R, CALL), v2 = e.verdict(R, { ...CALL, tool: 'Bash', act: 'name' });
   const it = [...T.items.values()][0] || {};
   ok(v1.decision === 'deny' && /it reads ~\/\.ssh\/id_rsa, a key in your user's ~\/\.ssh on build-box/.test(v1.reason) && /Your user has been asked\./.test(v1.reason) && /Do not read the key\./.test(v1.reason) && /does not reach build-box yet: wait for your user's reply/.test(v1.reason) && !/vibespace-vault/.test(v1.reason) && v2.decision === 'deny' && /it names ~\/\.ssh\/id_rsa/.test(v2.reason) && !/vibespace-vault/.test(v2.reason),
@@ -861,7 +861,7 @@ console.log('§5b a paired machine\'s conversation (unit 2a): the same law; the 
   const X = { ...who('conv-x', 'w11', 'agent X'), remote: true, machine: null };
   const vx = e.verdict(X, CALL);
   ok(vx.decision === 'deny' && /on a paired machine \(notice/.test(vx.reason) && [...T.items.values()].some((i) => i.text === 'agent X on a paired machine tried to read an SSH key — ~/.ssh/id_rsa'), 'a paired machine with no name this hub can say: «a paired machine» — never its address', vx.reason);
-  ok(lines.some((l) => /agent R on build-box: an ssh key was named by Read — held/.test(l)), 'the journal names the machine too (the path word and the tool, never the command)', lines);
+  ok(lines.some((l) => /conv-r on h-build: an ssh key was named by Read — held/.test(l)) && !lines.some((l) => /\[sign-in\].*(?:agent [RNX]\b|build-box)/.test(l)), 'the journal names the machine too (the path word and the tool, never the command) — B-ae8c (r12279): the conversation by its key and the machine by its id, never the names a person gave (the card keeps them)', lines);
   // RED: unit 1's remote pass put back — the paired step runs unheld and nothing is filed
   const SRC = read(ENGINE_REL);
   const PASS = M.load(ENGINE_REL, anchored(SRC, "    if (!caller || !caller.conversationKey) return { decision: 'pass' };", "    if (!caller || !caller.conversationKey || caller.remote) return { decision: 'pass' }; /* the plant: unit 1's remote pass */", 'remote-pass'), 'remote-pass');

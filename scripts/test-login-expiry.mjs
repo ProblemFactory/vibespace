@@ -723,7 +723,7 @@ console.log('— §4 warning ladder (fake clock, persisted ledger)');
       ck('...as done, not deleted, and not reopened', verdictOf(s.done().some((i) => i.id === filedId && i.status === 'done')));
       ck('...through the store, so every open client is told (onChange fired)', s.broadcasts > beforeBroadcasts);
       ck('...attributed to neither the user nor an agent (the panel says "automatically")', s.todos.get(filedId).resolvedBy === watch.RESOLVED_BY && watch.RESOLVED_BY === 'system');
-      ck('...and the journal says it ONCE, naming the account and the count', s.journal.filter((l) => /Account F: re-logged in — 1 warning cleared/.test(l)).length === 1);
+      ck('...and the journal says it ONCE, naming the account by its id (B-ae8c r12279: never its name) and the count', s.journal.filter((l) => /sub-000000000112: re-logged in — 1 warning cleared/.test(l)).length === 1 && !s.journal.some((l) => l.includes('Account F')));
       ck('...the sweep reports it to its caller (the route logs the count)', verdictOf((r.resolved || []).some((x) => x.id === 'sub-000000000112' && x.n === 1)));
       const j0 = s.journal.length;
       s.w.sweep(); s.w.sweep();

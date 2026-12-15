@@ -233,12 +233,15 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
     if (!caller || !caller.conversationKey) return { decision: 'pass' };   // no conversation: nothing to ask about
     // unit 2a: a paired machine's conversation is judged by the same law; its card and words name the machine (its name, never its address)
     const machine = caller.remote ? (typeof caller.machine === 'string' && caller.machine ? caller.machine.slice(0, 60) : PAIRED_ANY) : null;
+    // B-ae8c (主开发 r12279, unit 3): the JOURNAL says the machine by its id (the hosts row, else the dialed device) and the conversation
+    // by its key (its conversation id, else webui:<id>) — the card and the refusal keep the names a person gave
+    const machineId = caller.remote ? String(caller.hostId || caller.deviceId || PAIRED_ANY).slice(0, 80) : null;
     if (!kindOf(kind)) { log(`[sign-in] an unknown kind was asked (${String(kind).slice(0, 20).replace(/[^\w-]/g, '?')}) — the step passes`); return { decision: 'pass' }; }
     const how = ACTS.includes(act) ? (kind === 'ssh' && act === 'print' ? 'name' : act) : 'name';
     if (!fileFits(kind, file, how)) return { decision: 'pass' };
     const ck = caller.conversationKey, pair = pairOf(ck, kind), t = now();
     if (alwaysFor(caller, kind)) return { decision: 'pass' };
-    if (once.has(pair)) { const until = once.get(pair); once.delete(pair); if (until > t) { log(`[sign-in] ${caller.name || ck}: an allow-once pass spent (${kind})`); return { decision: 'pass' }; } }
+    if (once.has(pair)) { const until = once.get(pair); once.delete(pair); if (until > t) { log(`[sign-in] ${ck}: an allow-once pass spent (${kind})`); return { decision: 'pass' }; } }
     const no = saidNo.get(pair);
     if (no && no.until > t) return { decision: 'deny', reason: denyWords({ file, noticeId: no.noticeId, saidNo: true, act: how, machine, kind, tool }), noticeId: no.noticeId };
     if (no) saidNo.delete(pair);
@@ -261,9 +264,9 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
         action: { type: ACTION_TYPE, askId, kind, noticeId },
       });
       rec.todoId = it && it.id;
-    } catch (e) { log(`[sign-in] ${who}: the card could not be filed in For you (${e.message}) — the step passes`); return { decision: 'pass' }; }
+    } catch (e) { log(`[sign-in] ${ck}: the card could not be filed in For you (${e.message}) — the step passes`); return { decision: 'pass' }; }
     open.set(pair, rec); byAsk.set(askId, rec);
-    log(`[sign-in] ${who}${machine ? ' on ' + machine : ''}: ${kind === 'ssh' ? 'an ssh key' : `a ${kind} credential`} was named by ${rec.tool} — held, the owner asked (${noticeId})`);
+    log(`[sign-in] ${ck}${machineId ? ' on ' + machineId : ''}: ${kind === 'ssh' ? 'an ssh key' : `a ${kind} credential`} was named by ${rec.tool} — held, the owner asked (${noticeId})`);
     return { decision: 'deny', reason: denyWords({ file, noticeId, act: how, machine, kind, tool }), noticeId };
   }
 
@@ -296,7 +299,7 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
     open.delete(pair); byAsk.delete(rec.askId);
     // the item's end in its registry row's words (src/foryou-actions.js ends — a held ask's: allowed / always / denied)
     if (rec.todoId && userTodos && typeof userTodos.setStatus === 'function') { try { const it = userTodos.get?.(rec.todoId); if (it && it.status === 'open') userTodos.setStatus(rec.todoId, 'done', { once: 'allowed', always: 'always', deny: 'denied' }[choice]); } catch { } }
-    log(`[sign-in] ${rec.who}: the owner answered ${choice} (${rec.noticeId})`);
+    log(`[sign-in] ${rec.conversationKey}: the owner answered ${choice} (${rec.noticeId})`);
     return { ok: true, outcome: choice };
   }
 

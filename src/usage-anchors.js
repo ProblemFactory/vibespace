@@ -105,7 +105,10 @@ class UsageAnchors {
           if (e && e.code === 'ESHORTREAD') throw e;
           unread.add(name);
           const said = `${name}|${(e && e.code) || 'error'}`;
-          if (!_unreadSaid.has(said)) { _unreadSaid.add(said); console.warn(`[usage-anchors] ${name} could not be read (${(e && e.code) || (e && e.message) || e}) — not read: the store is ready without it; its last record is read whole when asked`); }
+          // B-ae8c (主开发 r12279, unit 3): an email kind's file name holds the person's address — the journal says the file by the
+          // account's journal word (journalWordOf: «email:…»; an org or acct kind's file by its name)
+          const fileWord = require('./account-pool-auto.js').journalWordOf(name);
+          if (!_unreadSaid.has(said)) { _unreadSaid.add(said); console.warn(`[usage-anchors] ${fileWord} could not be read (${(e && e.code) || (e && e.message) || e}) — not read: the store is ready without it; its last record is read whole when asked`); }
         }
       }
       if (epoch !== this._epoch) return false;

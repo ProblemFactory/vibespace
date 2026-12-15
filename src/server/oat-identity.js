@@ -41,6 +41,9 @@
 // files the reading exactly as before — attribution stays by slot, and nothing
 // here returns a key.
 const M = require('../oat-identity-model.js');
+// B-ae8c (主开发 r12279, unit 3): a journal line says a row by its id (journalWordOf: a row's id as itself, an email kind by its kind) —
+// never the name a person gave it. The probe log's records (`journal(…)`, a stored ring a route returns) keep theirs: nothing stored moves
+const { journalWordOf } = require('../account-pool-auto.js');
 
 const INBOX_KEY = 'webui:oat-identity';
 const STALE_SAID_MAX = 256; // conversations whose stale-token reading was journaled (once each) — oldest dropped first
@@ -100,12 +103,12 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
         if (c.state === 'mismatch' && c.todoId === OWED) {
           const todoId = fileNotice(id, { others: c.others || [], fp: c.fp || null, via: c.via || null, why: c.why || null });
           put(id, c, { todoId });
-          log(`[oat-identity] ${nameOf(id)}: For you reads — the mark saved while it could not be read is filed now`);
+          log(`[oat-identity] ${journalWordOf(id)}: For you reads — the mark saved while it could not be read is filed now`);
         } else if (c.ask && c.ask.todoId === OWED) {
           const fp = c.ask.win ? (M.anchorFromProbe(c.ask.win) || {}).fp || null : null;
           const todoId = fileAsk(id, c.ask.kind, { others: c.ask.others || [], fp, pending: c.state === 'pending', lost: c.ask.lost === true });
           put(id, c, { ask: { ...c.ask, todoId } });
-          log(`[oat-identity] ${nameOf(id)}: For you reads — the ask saved while it could not be read is filed now`);
+          log(`[oat-identity] ${journalWordOf(id)}: For you reads — the ask saved while it could not be read is filed now`);
         }
       } catch (e) { log('[oat-identity] could not file an owed For-you item:', e.message); }
     }
@@ -171,7 +174,7 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
     try { it = t.get(todoId); } catch { it = null; }
     if (!it || it.status !== 'open' || it.sessionKey !== INBOX_KEY) return false;
     try { t.setStatus(todoId, 'done', why); } catch (e) { log('[oat-identity] could not resolve the For-you item:', e.message); return false; }
-    log(`[oat-identity] ${nameOf(id)}: ${why} — the identity notice is resolved`);
+    log(`[oat-identity] ${journalWordOf(id)}: ${why} — the identity notice is resolved`);
     return true;
   }
   /** ONE reading attributed to slot `key` (the engine's call, read-only). reading = {window, at, viaToken, gen,
@@ -190,7 +193,7 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
       if (!cur || !M.anchorMoved(cur.window, check.anchorWin)) return { verdict: 'idle' };
       const was = check.anchorFp || 'none';
       try { check = A().setOatCheck(key, { state: 'pending', since: check.since, gen: check.gen, armedAt: now(), ...(check.ask ? { ask: check.ask } : {}) }); } catch { return { verdict: 'idle' }; }
-      log(`[oat-identity] ${nameOf(key)}: the row's identity anchor moved (${was} → ${cur.fp}) — its long-lived token's next reading is checked again`);
+      log(`[oat-identity] ${journalWordOf(key)}: the row's identity anchor moved (${was} → ${cur.fp}) — its long-lived token's next reading is checked again`);
     }
     if (check.state !== 'pending') return { verdict: 'idle' };
     // B-44f3: judged whatever For you's state (THE MONEY LAW — a mark stops the pool's placements at once, the run of readings is
@@ -201,7 +204,7 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
     const gen = via === true ? ask(reading.gen, null) : null;
     const row = rowOf(key, check);
     const v = M.identityPostCheck(row, { ...reading, viaToken: via, gen }, { now: now(), k: K() });
-    const name = nameOf(key);
+    const name = nameOf(key), word = journalWordOf(key);
     // a reading on a KNOWN road judged the token: the unknown-road line goes (fix r3)
     if (check.unknownRoad && JUDGED.has(v.verdict)) check = put(key, check, { unknownRoad: null });
     if (v.verdict === 'confirmed') {
@@ -209,19 +212,19 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
       A().setOatCheck(key, { state: 'confirmed', since: check.since, gen: check.gen, at: now(), fp: v.fp, via: v.via, on: v.on, anchorFp: row.anchor.fp, anchorWin: row.anchor.window });
       if (prevAsk) resolveItem(key, prevAsk.todoId, 'its long-lived token\'s reading agreed with the row');
       log(v.via === 'self'
-        ? `[oat-identity] ${name}: its long-lived token's first reading agrees with the window its OWN mint probe stated (self ${v.fp}) — the owner's pick stands; nothing independent of the token has proved it`
-        : `[oat-identity] ${name}: its long-lived token's first reading agrees with the row (${v.via} window ${v.fp}) — confirmed`);
+        ? `[oat-identity] ${word}: its long-lived token's first reading agrees with the window its OWN mint probe stated (self ${v.fp}) — the owner's pick stands; nothing independent of the token has proved it`
+        : `[oat-identity] ${word}: its long-lived token's first reading agrees with the row (${v.via} window ${v.fp}) — confirmed`);
       try { journal({ accountId: key, name, outcome: 'post-check-confirmed', via: v.via, fp: v.fp }); } catch { }
     } else if (v.verdict === 'suspect') {
       put(key, check, { run: [...(Array.isArray(check.run) ? check.run : []), v.entry].slice(-Math.max(1, K() - 1)) });
-      log(`[oat-identity] ${name}: a reading of its long-lived token disagrees with the row (${v.run} of ${K()}) — ${v.why}; not judged on one reading`);
+      log(`[oat-identity] ${word}: a reading of its long-lived token disagrees with the row (${v.run} of ${K()}) — ${v.why}; not judged on one reading`);
     } else if (v.verdict === 'mismatch') {
       const prevAsk = check.ask || null;
       const todoId = fileNotice(key, v);
       A().setOatCheck(key, { state: 'mismatch', since: check.since, gen: check.gen, at: now(), fp: v.fp, via: v.via, on: v.on, why: v.why, others: v.others || [], todoId, anchorFp: row.anchor ? row.anchor.fp : null, anchorWin: row.anchor ? row.anchor.window : null, win: { sevenDay: v.entry.sevenDay, scoped: v.entry.scoped } });
       if (prevAsk) resolveItem(key, prevAsk.todoId, 'the token was marked');
-      const otherNames = (v.others || []).map(nameOf);
-      log(`[oat-identity] ${name}: its long-lived token belongs to another account${otherNames.length ? ' (' + otherNames.join(', ') + ')' : ''} — ${v.why}; the token is kept, running conversations continue, the pool places nothing new where it would spend it, For you told`);
+      const otherNames = (v.others || []).map(nameOf), otherWords = (v.others || []).map((o) => journalWordOf(o));
+      log(`[oat-identity] ${word}: its long-lived token belongs to another account${otherNames.length ? ' (' + otherWords.join(', ') + ')' : ''} — ${v.why}; the token is kept, running conversations continue, the pool places nothing new where it would spend it, For you told`);
       try { journal({ accountId: key, name, outcome: 'post-check-mismatch', via: v.via, on: v.on, fp: v.fp, others: otherNames, run: v.run }); } catch { }
       try { global.__vsEvent?.('oat-identity-mismatch', key); } catch { }
     } else if (v.verdict === 'moved') {
@@ -231,15 +234,15 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
       if (!check.ask) {
         const todoId = fileAsk(key, 'anchor', { fp: v.fp, pending: true });
         put(key, check, { ask: { kind: 'anchor', todoId, others: [], win: { sevenDay: v.entry.sevenDay, scoped: v.entry.scoped }, at: now() } });
-        log(`[oat-identity] ${name}: ${v.run} readings of its long-lived token agree on a window no account holds (${v.fp}; the row's is ${row.anchor ? row.anchor.fp : '?'}) — a renewal, a plan change or an account outside the roster: the owner is asked (no mark, the pool keeps using it)`);
+        log(`[oat-identity] ${word}: ${v.run} readings of its long-lived token agree on a window no account holds (${v.fp}; the row's is ${row.anchor ? row.anchor.fp : '?'}) — a renewal, a plan change or an account outside the roster: the owner is asked (no mark, the pool keeps using it)`);
         try { journal({ accountId: key, name, outcome: 'anchor-ask', source: 'post-check', fp: v.fp }); } catch { }
       }
     } else if (v.verdict === 'hint') {
       if (!check.ask) {
         const todoId = fileAsk(key, 'hint', { others: v.others, fp: v.fp });
         put(key, check, { ask: { kind: 'hint', todoId, others: v.others, win: { sevenDay: v.entry.sevenDay, scoped: v.entry.scoped }, at: now() } });
-        const otherNames = (v.others || []).map(nameOf);
-        log(`[oat-identity] ${name}: its long-lived token's reading carries ${otherNames.join(', ')}'s window and the row has none of its own — the owner is asked (no mark, the pool keeps using it)`);
+        const otherNames = (v.others || []).map(nameOf), otherWords = (v.others || []).map((o) => journalWordOf(o));
+        log(`[oat-identity] ${word}: its long-lived token's reading carries ${otherWords.join(', ')}'s window and the row has none of its own — the owner is asked (no mark, the pool keeps using it)`);
         try { journal({ accountId: key, name, outcome: 'post-check-hint', fp: v.fp, others: otherNames }); } catch { }
       }
     } else if (v.verdict === 'lost') {
@@ -249,7 +252,7 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
       if (!check.ask) {
         const todoId = fileAsk(key, 'anchor', { fp: v.fp, lost: true });
         put(key, check, { ask: { kind: 'anchor', lost: true, todoId, others: [], win: { sevenDay: v.entry.sevenDay, scoped: v.entry.scoped }, at: now() } });
-        log(`[oat-identity] ${name}: its usage window can no longer say whose it is (the stamp's producer cannot be told) and nothing else proves the row's identity — the owner is asked (no mark, the pool keeps using it)`);
+        log(`[oat-identity] ${word}: its usage window can no longer say whose it is (the stamp's producer cannot be told) and nothing else proves the row's identity — the owner is asked (no mark, the pool keeps using it)`);
         try { journal({ accountId: key, name, outcome: 'lost-ask', source: 'post-check', fp: v.fp }); } catch { }
       }
     } else if (v.verdict === 'stale-token' && v.road === 'unknown') {
@@ -259,7 +262,7 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
       if (!staleSaid.has(said)) {
         staleSaid.add(said);
         if (staleSaid.size > STALE_SAID_MAX) staleSaid.delete(staleSaid.values().next().value);
-        log(`[oat-identity] ${name}: a reading from a conversation whose road is unknown (${v.why}) — never a verdict`);
+        log(`[oat-identity] ${word}: a reading from a conversation whose road is unknown (${v.why}) — never a verdict`);
         try { journal({ accountId: key, name, outcome: 'post-check-unknown-road', sid: reading.sid || null }); } catch { }
       }
       if (!check.unknownRoad) put(key, check, { unknownRoad: { at: now(), sid: reading.sid || null } });
@@ -268,7 +271,7 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
       if (!staleSaid.has(said)) {
         staleSaid.add(said);
         if (staleSaid.size > STALE_SAID_MAX) staleSaid.delete(staleSaid.values().next().value);
-        log(`[oat-identity] ${name}: a reading from a conversation not on the token saved now (${v.why}) — never a verdict`);
+        log(`[oat-identity] ${word}: a reading from a conversation not on the token saved now (${v.why}) — never a verdict`);
         try { journal({ accountId: key, name, outcome: 'post-check-stale-token', sid: reading.sid || null }); } catch { }
       }
     }
@@ -283,10 +286,10 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
     try { an = A().oatAnchorOf(key); } catch { an = null; }
     if (!an || !M.hasWeekly(an) || !M.hasWeekly(w)) return 'none';
     if (!M.anchorMoved(w, an)) return 'same';
-    const name = nameOf(key), ww = M.weeklyOf(w), was = an.fp || null;
+    const name = nameOf(key), word = journalWordOf(key), ww = M.weeklyOf(w), was = an.fp || null;
     if (independent) {
       A().setOatAnchor(key, { sevenDay: ww.sevenDay, scoped: ww.scoped, how: 'owner-confirmed', at: now(), followed: String(source).slice(0, 40), ...(an.orgUuid ? { orgUuid: an.orgUuid } : {}), ...(an.mint ? { mint: an.mint } : {}) });
-      log(`[oat-identity] ${name}: its usage window moved (${source}) — the long-lived token's confirmed anchor follows it (${was || '?'} → ${M.anchorFromProbe(ww).fp}); the token's next reading is checked against it`);
+      log(`[oat-identity] ${word}: its usage window moved (${source}) — the long-lived token's confirmed anchor follows it (${was || '?'} → ${M.anchorFromProbe(ww).fp}); the token's next reading is checked against it`);
       try { journal({ accountId: key, name, outcome: 'anchor-followed', source, fp: M.anchorFromProbe(ww).fp }); } catch { }
       return 'followed';
     }
@@ -296,7 +299,7 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
     const fp = M.anchorFromProbe(ww).fp;
     const todoId = fileAsk(key, 'anchor', { fp });
     put(key, check, { ask: { kind: 'anchor', todoId, others: [], win: { sevenDay: ww.sevenDay, scoped: ww.scoped }, at: now() } });
-    log(`[oat-identity] ${name}: its usage window moved by its long-lived token's own readings (${source}) — the confirmed anchor is kept and the owner is asked`);
+    log(`[oat-identity] ${word}: its usage window moved by its long-lived token's own readings (${source}) — the confirmed anchor is kept and the owner is asked`);
     try { journal({ accountId: key, name, outcome: 'anchor-ask', source, fp }); } catch { }
     return 'asked';
   }
@@ -306,14 +309,14 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
     const check = A().oatCheckOf(id);
     const v = M.ownerAnswerVerdict(check, ans);
     if (!v.ok) throw Object.assign(new Error(v.why), { code: v.code });
-    const name = nameOf(id);
+    const name = nameOf(id), word = journalWordOf(id);
     if (v.act === 'confirm') {
       A().setOatAnchor(id, { ...v.anchor, at: now() });
       const an = M.rowAnchorOf({ established: null, oatAnchor: A().oatAnchorOf(id), since: check.since });
       A().setOatCheck(id, { state: 'confirmed', since: check.since, gen: check.gen, at: now(), fp: v.anchor.fp, via: 'owner-answer', on: 'window', anchorFp: an.fp, anchorWin: an.window });
       if (check.ask) resolveItem(id, check.ask.todoId, 'the owner confirmed the token is this account\'s');
       if (check.todoId) resolveItem(id, check.todoId, 'the owner confirmed the token is this account\'s');
-      log(`[oat-identity] ${name}: the owner confirmed its long-lived token is ${name}'s — its window ${v.anchor.fp} is the row's anchor`);
+      log(`[oat-identity] ${word}: the owner confirmed its long-lived token is ${word}'s — its window ${v.anchor.fp} is the row's anchor`);
       try { journal({ accountId: id, name, outcome: 'owner-answer', answer: 'mine', fp: v.anchor.fp }); } catch { }
       return { state: 'confirmed' };
     }
@@ -321,7 +324,7 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
     const todoId = fileNotice(id, mark);
     A().setOatCheck(id, { state: 'mismatch', since: check.since, gen: check.gen, at: now(), fp: mark.fp, via: 'owner-answer', on: 'owner', why: 'the owner said the token is not this account\'s', others: v.others, todoId, ...(check.ask && check.ask.win ? { win: check.ask.win } : {}) });
     if (check.ask) resolveItem(id, check.ask.todoId, 'the owner answered: not this account\'s token');
-    log(`[oat-identity] ${name}: the owner said its long-lived token is not ${name}'s — marked; the token is kept, the pool places nothing new where it would spend it`);
+    log(`[oat-identity] ${word}: the owner said its long-lived token is not ${word}'s — marked; the token is kept, the pool places nothing new where it would spend it`);
     try { journal({ accountId: id, name, outcome: 'owner-answer', answer: 'not-mine' }); } catch { }
     try { global.__vsEvent?.('oat-identity-mismatch', id); } catch { }
     return { state: 'mismatch' };
@@ -347,7 +350,7 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
   /** 改绑: the owner moves `fromId`'s token to `toId` (accounts.moveOat — the sealed blob, never decrypted). */
   function rebind(fromId, toId) {
     const r = A().moveOat(fromId, toId);
-    log(`[oat-identity] ${nameOf(fromId)}'s long-lived token re-bound to ${nameOf(toId)} by the owner — checked again there at its first reading`);
+    log(`[oat-identity] ${journalWordOf(fromId)}'s long-lived token re-bound to ${journalWordOf(toId)} by the owner — checked again there at its first reading`);
     try { journal({ accountId: toId, name: nameOf(toId), outcome: 'rebound', from: fromId, fromRow: nameOf(fromId) }); } catch { } // fromRow, never `fromName` (that key is the peer-text census's sender field)
     return r;
   }

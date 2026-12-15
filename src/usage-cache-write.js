@@ -302,7 +302,7 @@ function retireUnnamedScopes(prevSet, next, scopes, { key = null, source = null 
       .sort((a, b) => (b.usedPct || 0) - (a.usedPct || 0))[0];
     return w ? `${l.limitId} (${Math.round(w.usedPct)}% ${w.kind}, ${w.state})` : `${l.limitId} (no window)`;
   };
-  try { console.log(`[usage-write] ${key}: ${source || 'a producer'} enumerated ${[...drop].join('/')} and did not list ${retired.map(describe).join(', ')} — retiring`); } catch { }
+  try { console.log(`[usage-write] ${accountWord(key)}: ${source || 'a producer'} enumerated ${[...drop].join('/')} and did not list ${retired.map(describe).join(', ')} — retiring`); } catch { }
   return quotaModel.makeLimitSet({ ...prevSet, limits: kept });
 }
 
@@ -699,7 +699,7 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
       // A file already on disk being malformed must NEVER block a new reading —
       // that would make one bad write permanent. Drop its limits, say so, and
       // let this write re-establish the canonical half.
-      try { console.warn('[usage-write] stored limits for', key, 'are malformed — rebuilding from this reading:', vPrev.errors.join('; ')); } catch { }
+      try { console.warn('[usage-write] stored limits for', accountWord(key), 'are malformed — rebuilding from this reading:', vPrev.errors.join('; ')); } catch { }
       prevSet = quotaModel.makeLimitSet({ identity: key });
     }
   }
@@ -745,8 +745,10 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
   })()) witnesses = Object.fromEntries(Object.entries(quotaModel.liveWitnesses(witnesses, at)).map(([k, e]) => [k, { ...e, n: 0 }]));
   const vNext = quotaModel.validateLimitSet(next);
   if (!vNext.ok) {
-    const why = `refusing to write ${key}: the producer's limit set is malformed`;
-    try { console.error('[usage-write]', why, vNext.errors.join('; ')); } catch { }
+    // B-ae8c (主开发 r12279, unit 3): ONE sentence said twice — the refusal handed on and returned keeps the key; the journal says the
+    // account by this file's own word (accountWord: its kind and an opaque id, never an address)
+    const refusing = (k) => `refusing to write ${k}: the producer's limit set is malformed`, why = refusing(key);
+    try { console.error('[usage-write]', refusing(accountWord(key)), vNext.errors.join('; ')); } catch { }
     try { onRefuse && onRefuse(why, vNext.errors); } catch { }
     return { ok: false, why, errors: vNext.errors };
   }
@@ -803,9 +805,9 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
     const kr = keepFrom ? quotaModel.keepRefusals(keepFrom, merged, { nowSec: Math.floor(Date.now() / 1000), after, replace: !!replace, phaseOf: replace ? phaseOf : null }) : { set: merged, kept: [] };
     const carried = kr.carried || [], yielded = kr.yielded || [];
     if (kr.kept.length || carried.length) merged = kr.set;
-    if (kr.kept.length) { try { console.log(`[usage-write] ${key}: a stated refusal stands (${kr.kept.join(', ')}) — ${replace ? 'a replace' : 'a word older than the refusal'} does not lower it`); } catch { } }
-    if (carried.length) { try { console.log(`[usage-write] ${key}: a stated refusal stands (${carried.join(', ')}) — a replace that states none for it carries it (the member's own, in its phase)`); } catch { } }
-    if (yielded.length) { try { console.log(`[usage-write] ${key}: a stated refusal yields (${yielded.join(', ')}) — the replace proves it is not this account's (another phase than its own)`); } catch { } }
+    if (kr.kept.length) { try { console.log(`[usage-write] ${accountWord(key)}: a stated refusal stands (${kr.kept.join(', ')}) — ${replace ? 'a replace' : 'a word older than the refusal'} does not lower it`); } catch { } }
+    if (carried.length) { try { console.log(`[usage-write] ${accountWord(key)}: a stated refusal stands (${carried.join(', ')}) — a replace that states none for it carries it (the member's own, in its phase)`); } catch { } }
+    if (yielded.length) { try { console.log(`[usage-write] ${accountWord(key)}: a stated refusal yields (${yielded.join(', ')}) — the replace proves it is not this account's (another phase than its own)`); } catch { } }
   }
   // B-37bc (a): a claude file's buckets carry each window's own instant (`stamps`), so a direct writer that spreads an
   // unrendered bucket forward (the shipped statusline) keeps when it was read — the one order reads it back on both sides

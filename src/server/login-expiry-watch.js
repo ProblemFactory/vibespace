@@ -42,6 +42,7 @@ const path = require('path');
 const SR = require('../store-read.js');   // r3003 (d), lane hub-loop-stalls: login-expiry.json under the store-read law…
 const HOLD = require('../store-read-hold.js');   // …and its hold: a failed read held, never read as «nothing filed yet»
 const { loginAgeText, reviewWarnings, reloggedIn, shortSession, WARN_STAGES, ledgerExp, OAT_ONLY } = require('../login-expiry.js');
+const { journalWordOf } = require('../account-pool-auto.js');   // B-ae8c (主开发 r12279, unit 3): the journal says a row by its id
 
 // 5 min: the 1 h rung needs a cadence well under an hour, and a file stat +
 // JSON.parse per subscription is cheap enough that this never shows up next
@@ -356,7 +357,8 @@ function create({ accounts, userTodos, dataDir, log = () => {}, now = () => Date
       // confirmation off the loop); null = not read / unreadable / not confirmed: NO notice and NO retraction this sweep
       try { info = accounts.decisionLoginStateOf(a.id, t, factsSince != null ? { since: factsSince } : {}); } catch { info = null; }
       if (!info) continue;
-      const name = a.name || a.id;
+      const name = a.name || a.id;   // the For-you item's words (its text, its params, its detail)
+      const word = journalWordOf(a.id);   // B-ae8c (r12279): the journal's — the row's id, never the name a person gave it
       const exp = info.refreshExpiresAt ?? null;
       let prev = ledger[a.id] || null;
       // ── MEASURE the login session's length, against the observation log.
@@ -382,7 +384,7 @@ function create({ accounts, userTodos, dataDir, log = () => {}, now = () => Date
         prev = { ...prev, items: remaining };
         if (n) {
           resolved.push({ id: a.id, n });
-          log(`[login-expiry] ${name}: re-logged in — ${n} warning${n === 1 ? '' : 's'} cleared`);
+          log(`[login-expiry] ${word}: re-logged in — ${n} warning${n === 1 ? '' : 's'} cleared`);
           try { global.__vsEvent?.('login-expiry-recovered', `${a.id}:${n}`); } catch { }
         }
       }
@@ -395,7 +397,7 @@ function create({ accounts, userTodos, dataDir, log = () => {}, now = () => Date
       if (prev && info.state === OAT_ONLY && (prev.exp ?? null) !== lexp && Array.isArray(prev.items) && prev.items.length) {
         const { n, remaining } = resolveFiled(prev);
         prev = { ...prev, items: remaining };
-        if (n) { resolved.push({ id: a.id, n }); log(`[login-expiry] ${name}: login ended but a long-lived token carries it — ${n} warning${n === 1 ? '' : 's'} cleared`); }
+        if (n) { resolved.push({ id: a.id, n }); log(`[login-expiry] ${word}: login ended but a long-lived token carries it — ${n} warning${n === 1 ? '' : 's'} cleared`); }
       }
       const sameLedger = !!prev && (prev.exp ?? null) === lexp;
       const carryItems = sameLedger && Array.isArray(prev.items) ? prev.items : [];
@@ -404,7 +406,7 @@ function create({ accounts, userTodos, dataDir, log = () => {}, now = () => Date
       // SAID: rungs already fired, or item ids not yet retracted.
       if (entry || carryItems.length) ledger[a.id] = { exp: lexp, sent: [], ...(entry || {}), items: carryItems };
       else delete ledger[a.id];
-      if (suppressed) log(`[login-expiry] ${name}: login already dead before this ledger existed (ended ${fmtWhen(info.refreshExpiresAt)}) — recorded, not filed`);
+      if (suppressed) log(`[login-expiry] ${word}: login already dead before this ledger existed (ended ${fmtWhen(info.refreshExpiresAt)}) — recorded, not filed`);
       if (!emit) continue;
       const text = itemTextFor(emit, name, info, { spanMs: span });
       try {
@@ -433,9 +435,9 @@ function create({ accounts, userTodos, dataDir, log = () => {}, now = () => Date
         });
         // Remember WHICH item, so a re-login can retract exactly this one.
         if (filedItem?.id && ledger[a.id]) ledger[a.id].items = [...(ledger[a.id].items || []).filter((r) => r && r.id !== filedItem.id), { id: filedItem.id, text: filedItem.text || text }];
-        if (filedItem?.existing) { log(`[login-expiry] ${name}: ${emit} warning already in For you — the same item (its key), not filed again`); continue; }
+        if (filedItem?.existing) { log(`[login-expiry] ${word}: ${emit} warning already in For you — the same item (its key), not filed again`); continue; }
         emitted.push({ id: a.id, stage: emit });
-        log(`[login-expiry] ${name}: ${emit} warning filed (login ends ${fmtWhen(info.refreshExpiresAt)})`);
+        log(`[login-expiry] ${word}: ${emit} warning filed (login ends ${fmtWhen(info.refreshExpiresAt)})`);
         try { global.__vsEvent?.('login-expiry-warned', `${a.id}:${emit}`); } catch { }
       } catch (e) {
         // The inbox refused it (per-session open cap). Roll the rung back so

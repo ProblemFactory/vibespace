@@ -265,7 +265,7 @@ const markWith = (id, sevenDay) => { let v = null; for (let i = 0; i < K; i++) v
   ok(orch.onReading(R, reading(R, OWN)).verdict === 'idle' && orch.onReading(R, reading(R, FOREIGN)).verdict === 'idle', '…every later reading is idle (judged once per saved token)');
   // F5: the ⟳ panel re-stamps the same weekly window with the next 5-hour block, in its -60 s spelling — no anchor change
   for (let i = 1; i <= 4; i++) { wins[R] = { ...win(OWN - (i % 2) * 60), fiveHour: FIVE + i * 5 * 3600, at: Date.now(), source: 'on-demand', producer: 'login' }; orch.onReading(R, reading(R, OWN)); } // the row's login ⟳ panel (it names its producer — fix r2)
-  ok(js.filter((j) => j.outcome === 'post-check-confirmed' && j.accountId === R).length === 1 && logs.filter((l) => /Work Max: its long-lived token's first reading agrees/.test(l)).length === 1 && !logs.some((l) => /the row's identity anchor moved/.test(l) && (l.includes('Work Max') || l.includes(R))),   // B-ae8c (主开发 r12109): the NEGATIVE check reads the row by its id too — by a given name alone it is empty once the journal says the id
+  ok(js.filter((j) => j.outcome === 'post-check-confirmed' && j.accountId === R).length === 1 && logs.filter((l) => l.includes(`${R}: its long-lived token's first reading agrees`)).length === 1 && !logs.some((l) => l.includes('Work Max')) && !logs.some((l) => /the row's identity anchor moved/.test(l) && (l.includes('Work Max') || l.includes(R))),   // B-ae8c (主开发 r12109): the NEGATIVE check reads the row by its id too — by a given name alone it is empty once the journal says the id
     'F5: …journaled ONCE — four panel re-stamps of the same week (new 5-hour blocks, the ±60 s spelling) re-arm nothing');
   ok((am.list().accounts.find((a) => a.id === R) || {}).oatIdentity === 'confirmed' && openItems().length === 0, 'the roster row carries oatIdentity confirmed; nothing is filed for a confirm');
 }
@@ -303,7 +303,8 @@ const markWith = (id, sevenDay) => { let v = null; for (let i = 0; i < K; i++) v
   const IRr = compileAs('src/inbox-reply.js', read('src/inbox-reply.js').replace(", 'webui:oat-identity']", ']')), rvr = IRr.replyVerdict({ item: items[0], session: null });
   ok(rv.code === 'no_session', '…NO reply is drawn on it: its key (webui:oat-identity) names no conversation — «Not from an agent session»', rv);
   ok(rvr.code === 'no_live_session' && /conversation has ended/.test(rvr.why), 'RED CONTROL (r4654): the key not among the server keys (in a copy) — the item reads «This conversation has ended — sending reopens it …»', rvr);
-  ok(logs.some((l) => /Second: its long-lived token belongs to another account \(Work Max\).*the token is kept.*the pool places nothing new/.test(l)) && js.some((j) => j.outcome === 'post-check-mismatch' && j.accountId === S && j.run === K), '…said in the journal and the probe log');
+  // B-ae8c (主开发 r12279, unit 3): the journal says both rows by their ids — never «Second» nor «Work Max» (the probe log's record keeps them)
+  ok(logs.some((l) => l.includes(`${S}: its long-lived token belongs to another account (${R})`) && /the token is kept.*the pool places nothing new/.test(l)) && !logs.some((l) => /Second|Work Max/.test(l)) && js.some((j) => j.outcome === 'post-check-mismatch' && j.accountId === S && j.run === K), '…said in the journal and the probe log');
   orch.onReading(S, reading(S, OWN)); orch.onReading(S, reading(S, FOREIGN));
   orch = mkOrch(); orch.attach();
   orch.onReading(S, reading(S, OWN));
@@ -369,7 +370,7 @@ const markWith = (id, sevenDay) => { let v = null; for (let i = 0; i < K; i++) v
   ok(orch.onReading(R, reading(R, FOREIGN)).verdict === 'idle' && am.oatCheckOf(R)?.state === 'confirmed', 'an anchor re-stamped from the slot\'s OWN token readings (producer oat:<gen>) is not an anchor change');
   wins[R] = { ...win(THIRD), at: since + 90e3, source: 'on-demand', producer: 'login' };
   const v = orch.onReading(R, reading(R, THIRD));
-  ok(v.verdict === 'confirmed' && logs.some((l) => /Work Max: the row's identity anchor moved/.test(l)) && js.filter((j) => j.outcome === 'post-check-confirmed' && j.accountId === R).length === 3, 'an independent anchor MOVE (another weekly phase) re-arms a confirmed check: the next reading judges again', v);
+  ok(v.verdict === 'confirmed' && logs.some((l) => l.includes(`${R}: the row's identity anchor moved`)) && js.filter((j) => j.outcome === 'post-check-confirmed' && j.accountId === R).length === 3, 'an independent anchor MOVE (another weekly phase) re-arms a confirmed check: the next reading judges again', v);
   // a mismatch is never cleared by an anchor change (only the owner's act)
   am.setOat(H, TOK.H); wins[H] = { ...win(OWN), at: 1, source: 'on-demand' };
   markWith(H, THIRD); // a mark needs ANOTHER account's identity on the run's phase (fix r2 F-C): Work Max's login stamp holds THIRD
@@ -453,7 +454,7 @@ const markWith = (id, sevenDay) => { let v = null; for (let i = 0; i < K; i++) v
   const m = am.setOat(Y, tok('Y')).mintedAt;
   am.setOatAnchor(Y, { ...win(OWN), how: 'owner-confirmed', at: m + 1, mint: 'om-y' });
   const v = orch.onReading(Y, reading(Y, OWN));
-  ok(v.verdict === 'confirmed' && v.via === 'self' && js.some((j) => j.outcome === 'post-check-confirmed' && j.accountId === Y && j.via === 'self') && logs.some((l) => /Anchored: its long-lived token's first reading agrees with the window its OWN mint probe stated \(self/.test(l)) && !logs.some((l) => /Anchored: .*agrees with the row/.test(l)),
+  ok(v.verdict === 'confirmed' && v.via === 'self' && js.some((j) => j.outcome === 'post-check-confirmed' && j.accountId === Y && j.via === 'self') && logs.some((l) => l.includes(`${Y}: its long-lived token's first reading agrees with the window its OWN mint probe stated (self`)) && !logs.some((l) => (l.includes(`${Y}: `) || l.includes('Anchored')) && /agrees with the row/.test(l)),
     'F6: the first confirm against the anchor THIS token\'s own mint probe wrote is journaled `self` — never "agrees with the row"', v);
   const RENEW = OWN + 9 * 3600;
   ok(orch.onReanchor(Y, { window: win(OWN - 60), source: 'renewal-panel', independent: true }) === 'same', 'a re-anchor in the SAME weekly phase changes nothing');
@@ -881,7 +882,7 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
     const lines = done();
     ok(sc.sevenDay === W_B && /^oat:\d+$/.test(sc.producer) && sc.login && sc.login.sevenDay === W_A, 'fix r2 F-A: the foreign token\'s K-run re-stamped the guard\'s window with ITS producer (oat:<gen>) and carried Work\'s identity', { sevenDay: sc.sevenDay === W_B, producer: sc.producer, login: sc.login });
     ok(first === 'mismatch' && open1 === 1, `F1a setup: T1 (Other's) on Work is marked after ${K} eligible readings, ONE notice`, { first, open1 });
-    ok(afterStale === 'pending' && openStale === 0 && lines.some((l) => /Work: a reading from a conversation not on the token saved now/.test(l)), 'F1a: after the re-mint, the conversation STILL on T1 never re-marks T2 (stale-token, journaled once; the notice stays resolved)', { afterStale, openStale });
+    ok(afterStale === 'pending' && openStale === 0 && lines.some((l) => l.includes(`${A}: a reading from a conversation not on the token saved now`)), 'F1a: after the re-mint, the conversation STILL on T1 never re-marks T2 (stale-token, journaled once; the notice stays resolved)', { afterStale, openStale });
     ok(own1.v === 'confirmed' && own1.st === 'confirmed', 'F1a (tightened, fix r2): …a conversation spawned on T2 is judged against the row\'s LOGIN identity (carried through T1\'s re-stamp) — confirmed on its FIRST reading, never a suspect', own1);
     ok(w.st(A) === 'confirmed' && w.open().length === 0, 'F1a: …a later ⟳ panel stamp of the same window changes nothing (judged once; nothing filed)', w.st(A));
   }
@@ -1130,7 +1131,7 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
     const asks = ids.map((id) => am3.oatCheckOf(id)?.ask || null), lines = done();
     ok(asks.every((x) => x && x.kind === 'hint' && x.todoId) && w.open().length === 22 && !lines.some((l) => /could not file/.test(l)),
       'fix r2 L1: 22 token rows asked at once — every ask the roster shows is in For you (the producer bounds its own items, one per row; the store\'s per-key cap of 20 is for an agent looping on add)', { open: w.open().length, noItem: asks.filter((x) => x && !x.todoId).length });
-    ok(lines.filter((l) => /Tok 00: its long-lived token's reading carries/.test(l)).length === 1, `V5: ONE hint filing per row — ${K + 1} readings carrying the same window file (and say) it once`, lines.filter((l) => /Tok 00:/.test(l)));
+    ok(lines.filter((l) => l.includes(`${ids[0]}: its long-lived token's reading carries`)).length === 1 && !lines.some((l) => /\[oat-identity\].*Tok \d\d/.test(l)), `V5: ONE hint filing per row — ${K + 1} readings carrying the same window file (and say) it once (the journal says the row by its id, B-ae8c r12279)`, lines.filter((l) => l.includes(`${ids[0]}:`)));
     const st = read('src/agent-routes/status.js');
     ok(/userTodos\.add\(key, \{ text: add\.text,/.test(st) && !/openCap/.test(st), '…and the agent\'s own filing route never passes a cap of its own');
     eng.oatAnswer(ids[0], 'mine');
