@@ -970,8 +970,11 @@ try {
     await P.ev(`(app.ws.send({ type: 'chat-input', sessionId: ${JSON.stringify(LN.S0)}, text: 'OPEN-ASK: may I list the folder?', msgId: 'ln-ask-' + Date.now() }), true)`);
     lnAsked = await waitFor('«ln»\'s open ask', () => P.ev(`(() => { const v = ${VIEW(LN.S0)}; const a = (v._pendingAsks || []).filter((x) => x && x.msgId); return a.length ? a.map((x) => [x.msgId, String(x.requestId)]) : null; })()`), 30000, 200);
     // THE AT ROAD's TARGET: a card the hub holds whose line the range draws — the fixture's last record (line 699), in the window. (Read
-    // at c198c0ada: the range never drew the reply appended at line 700 after the conversation's pass — for such
-    // a card the at read draws no card by its id and THE INDEX ROAD lands it, law (b): the reply's scenes below are that road's.)
+    // at c198c0ada, CORRECTED (主开发 r12402's unit; the lane's false finding of 12-14 withdrawn then): the range did not draw the reply
+    // the stand-in appended at line 700 because of the STAND-IN's shape, not the product's — it writes no prompt record before its reply,
+    // so the converter writes the reply's text into the open assistant card by role and status (r8040), and the whole has no card of that
+    // id either; a real CLI writes a prompt record first. For such a card the at read draws no card by its id and THE INDEX ROAD lands it,
+    // law (b): the reply's scenes below are that road's.)
     lnHeld = await P.ev(`(() => { const v = ${VIEW(LN.S0)}; const m = (v._messages || []).find((x) => String(x.id).endsWith(':m:msg_ln_${RECS.ln.length}')); return m ? { id: m.id, idx: v._windowStart + v._messages.indexOf(m), line: ${RECS.ln.length - 1} } : null; })()`);
     // the at road's range for the card's line drawn by the hub (its convert pass answered: `cards: 'range'`, the target among them) —
     // the wait is on that fact; the page's press below asks the very same read. The pass is walked as the page walks it at a person's
@@ -994,8 +997,12 @@ try {
         if (${JSON.stringify(road)} === 'window') { if (idx != null) await v.jumpToIndex(idx); el = v._elements.get(want) || null; }
         else el = await v.jumpToFileMatch({ id: want, line, ...(${JSON.stringify(road)} === 'at' ? { held: true } : {}) });
         const asks = window.__fetches.filter((x) => x.at >= t).map((x) => x.url);
+        // 主开发 r12402 (2a): the press's OWN slab read is a jump's (startLine with count=600); the view the jump landed at the range's
+        // bottom edge asks its ordinary NEWER page (startLine with count=2000, the scroll handler's page-down rule: a teleported view within
+        // 300 px of its bottom, chat-view.js _maybeSeekLater) — a person pays it after every such landing; counted apart, never as the press's
         return { idx, drawnAfterJump, landed: el && el.dataset ? String(el.dataset.msgId || el.dataset.cardId || '') : '', teleported: !!v._teleported,
-          atAsks: asks.filter((u) => /[?&]at=1/.test(u) && u.includes('endLine=' + (line + 1))).length, slabAsks: asks.filter((u) => /[?&]startLine=/.test(u)).length };
+          atAsks: asks.filter((u) => /[?&]at=1/.test(u) && u.includes('endLine=' + (line + 1))).length, slabAsks: asks.filter((u) => /[?&]startLine=\d+&count=600(&|$)/.test(u)).length,
+          laterAsks: asks.filter((u) => /[?&]startLine=\d+&count=2000(&|$)/.test(u)).length };
       } catch (e) { err = String(e && e.message); }
       return { idx, err };
     })()`);
@@ -1011,7 +1018,7 @@ try {
       await v._search._jumpToSearchResult(0);
       const asks = window.__fetches.filter((x) => x.at >= t).map((x) => x.url), el = v._searchCardEl(want), btn = v._scrollBtn;
       return { idx, landed: el && el.dataset ? String(el.dataset.msgId || el.dataset.cardId || '') : '', teleported: !!v._teleported, said: v._search._landMiss || null,
-        atAsks: asks.filter((u) => /[?&]at=1/.test(u) && /[?&]endLine=/.test(u)).length, slabAsks: asks.filter((u) => /[?&]startLine=/.test(u)).length,
+        atAsks: asks.filter((u) => /[?&]at=1/.test(u) && /[?&]endLine=/.test(u)).length, slabAsks: asks.filter((u) => /[?&]startLine=\d+&count=600(&|$)/.test(u)).length, laterAsks: asks.filter((u) => /[?&]startLine=\d+&count=2000(&|$)/.test(u)).length,   // r12402 (2a): the press's own slab read alone (the newer page apart)
         box: box ? box.value : null, asks: (v._pendingAsks || []).filter((x) => x && x.msgId).map((x) => [x.msgId, String(x.requestId)]), down: !!btn && !btn.classList.contains('hidden') };
     })()`);
     if (lnAsked) {
@@ -1086,14 +1093,19 @@ try {
       lnDrag = await landWith({ hitLine: lnRead.line, own: true, plant: SLOW_AT, during: DRAG });
       lnDragR = await landWith({ hitLine: lnRead.line, own: true, plant: SLOW_AT, during: DRAG, red: 'v._readerActedSince = (t) => v._navigatedSince(t);' });
       // r11889 F1: THE LOAD ROW's END REMOVES ONLY ITS OWN ROW — two presses in quick succession (the hits stepped through, as Enter does):
-      // A on the at road (PLANTED: its read 1.5 s late), B on the ask road (PLANTED: the door 3 s late); read after A's read is back and
-      // while B's door is still out: B's row is on screen. RED: today's shared closer (any load's end hid any loading row) planted back
+      // A on the at road (PLANTED: its read 1.5 s late), B on the ask road (PLANTED: the door a GATE the suite opens itself, 主开发 r12402
+      // (2b): a fixed 3 s sleep raced A's real read on a slow runner); read after A's read is back and while B's door is still out (it
+      // is, by construction): B's row is on screen. Then the gate opens and B's END is waited on by its fact (its own jump's promise),
+      // bounded. RED: today's shared closer (any load's end hid any loading row) planted back
       const rowsWith = (red) => P.ev(`(async () => { const v = ${VIEW(LN.S0)}; const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), AT = (u) => /[?&]at=1(&|$)/.test(u) && /[?&]endLine=/.test(u);
         await v._seekTeleport(2);
         const g0 = v._gapFetch, a0 = v._askCardLines, b0 = Object.prototype.hasOwnProperty.call(v, '_beginHistoryLoad') ? v._beginHistoryLoad : undefined;
         window.__atOut = false; window.__doorOut = false;
         v._gapFetch = async (u) => { if (AT(u) && !window.__atSeen) { window.__atSeen = true; window.__atOut = true; await sleep(1500); window.__atOut = false; } return g0.call(v, u); };
-        v._askCardLines = async (ids) => { window.__doorOut = true; await sleep(3000); window.__doorOut = false; return a0.call(v, ids); };
+        let openDoor = null; const doorGate = new Promise((r) => { openDoor = r; });
+        v._askCardLines = async (ids) => { window.__doorOut = true; await doorGate; window.__doorOut = false; return a0.call(v, ids); };
+        const j0 = v._search._jumpToSearchResult, jumps = [];   // each press's own jump, kept: B's end is its promise
+        v._search._jumpToSearchResult = function (i) { const p = j0.call(this, i); jumps.push(p); return p; };
         window.__atSeen = false;
         if (${red ? 'true' : 'false'}) v._beginHistoryLoad = (text) => { const timer = setTimeout(() => v._showHistoryStatus(text, { spinner: true, kind: 'loading' }), 350); return () => { clearTimeout(timer); if (v._historyStatus && v._historyStatus.dataset.kind === 'loading') v._hideHistoryStatus(); }; };
         v._search._serverSearchResults = [
@@ -1101,12 +1113,14 @@ try {
           { id: ${JSON.stringify(lnRead.id)}, index: ${lnRead.idx}, line: 3, lineOwn: false, ts: Date.now(), role: 'assistant', preview: 'REPLY-after-let-go 1' }];
         v._search._searchResultIdx = 0;
         const a = v._search._jumpToSearchResult(0);   // A: the at road, its read slow
-        await sleep(100); v._search._searchNav(1);      // B: the ask road, its door slow
+        await sleep(100); v._search._searchNav(1);      // B: the ask road, its door held shut by the gate
         await a;   // A ends (its read back, refused: B's press came after A's)
-        await sleep(450);
+        await sleep(450);   // A's end settles (its row's own end) — B's door is still out whatever the machine's speed: the gate is shut
         const out = { atOutAtRead: window.__atOut, doorOutAtRead: window.__doorOut, row: ${ROW} };
-        await sleep(3500);   // B's door, then its landing
-        v._gapFetch = g0; v._askCardLines = a0; if (b0 === undefined) delete v._beginHistoryLoad; else v._beginHistoryLoad = b0;
+        openDoor();   // B's door answers now
+        const bJump = jumps[1] || null;
+        out.bEnded = bJump ? await Promise.race([bJump.then(() => true, () => true), sleep(20000).then(() => false)]) : false;   // B's end by its fact, bounded
+        v._gapFetch = g0; v._askCardLines = a0; v._search._jumpToSearchResult = j0; if (b0 === undefined) delete v._beginHistoryLoad; else v._beginHistoryLoad = b0;
         out.rowAfter = ${ROW};
         return out;
       })()`);
@@ -1154,7 +1168,7 @@ try {
   check(`L — RED CONTROL (the follow's question, nav stamps only, planted back): the same drag, and the landing goes on (revealed ${lnDragR && lnDragR.revealed})`,
     !!lnDragR && lnDragR.planted === 1 && lnDragR.outAtAct === true && lnDragR.revealed === true, lnDragR);
   check(`L (F1, r11889): two presses in quick succession — A on the at road (its read back: still out ${lnRows && lnRows.atOutAtRead}), B on the ask road (its door still out: ${lnRows && lnRows.doorOutAtRead}): B's row stays through A's end («${lnRows && lnRows.row}»), and goes when B ends («${lnRows && lnRows.rowAfter}»)`,
-    !!lnRows && lnRows.atOutAtRead === false && lnRows.doorOutAtRead === true && JUMPING.test(lnRows.row || '') && !JUMPING.test(lnRows.rowAfter || ''), lnRows);
+    !!lnRows && lnRows.atOutAtRead === false && lnRows.doorOutAtRead === true && JUMPING.test(lnRows.row || '') && lnRows.bEnded === true && !JUMPING.test(lnRows.rowAfter || ''), lnRows);   // r12402 (2b): B's end read by its fact
   check(`L — RED CONTROL (today's shared closer planted back): A's end takes B's row down while B's door is still out (${lnRowsR && lnRowsR.doorOutAtRead}): «${lnRowsR && lnRowsR.row}»`,
     !!lnRowsR && lnRowsR.atOutAtRead === false && lnRowsR.doorOutAtRead === true && !JUMPING.test(lnRowsR.row || ''), lnRowsR);
   check(`L (b, r11663): a held hit whose line is not its card's — the at read drew no card by id (${lnMiss && lnMiss.atAsks} at read), THE INDEX ROAD lands on its own card (${lnMiss && lnMiss.landed}, the live window: ${lnMiss ? !lnMiss.teleported : '?'}), nothing said (${lnMiss && lnMiss.said})`,
