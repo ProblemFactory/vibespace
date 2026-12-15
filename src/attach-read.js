@@ -52,14 +52,14 @@ async function readSideFile(sm, { boundMs = SIDE_FILE_MS, label: readKey = '' } 
   return got;
 }
 
-async function readOffLoop(sm, { ack = null, ackMs = ATTACH_ACK_MS, bulk = false, label: readKey = '', wanted = null, sideFileMs = SIDE_FILE_MS } = {}) {
+async function readOffLoop(sm, { ack = null, ackMs = ATTACH_ACK_MS, bulk = false, label: readKey = '', wanted = null, sideFileMs = SIDE_FILE_MS, prefix = null, seen = false, today = false } = {}) {   // E8 (b) root: `prefix` — the opener's (its seed's), `seen` — will it ask a seed, `today` — a reader whose readings follow its resident's start (r12356): handed to the warm
   const hasRecords = !!sm && typeof sm.rawAsync === 'function', hasSide = !!sm && typeof sm.loadWrapperMeta === 'function';
   if (!hasRecords && !hasSide) return false;
   const timer = ack ? setInterval(() => { try { ack(); } catch { } }, ackMs) : null;
   try {
     if (hasSide) await readSideFile(sm, { boundMs: sideFileMs, label: readKey });
     if (hasRecords) {
-      try { await sm.rawAsync({ bulk, wanted }); }
+      try { await sm.rawAsync({ bulk, wanted, ...(prefix ? { prefix, seen: seen === true } : {}), ...(today ? { today: true } : {}) }); }
       catch (e) { console.warn(`[attach] ${readKey}: off-loop history read failed — ${(e && e.message) || e}`); }
     }
   } finally { if (timer) clearInterval(timer); }

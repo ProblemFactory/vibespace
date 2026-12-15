@@ -154,12 +154,12 @@ function runOp(op, payload = {}) {
           // parse, no copy) kept as the snapshot; its messages and their line starts handed back a page at a time, page 0 with the
           // entry's other facts (the span, the probes, partial, incr) — the main thread yields between pages (measured: ONE clone of a
           // 100 MB conversation's entry held the hub's loop ~1 s at its deserialize)
-          const t = _codex().readJsonlTail(payload.fp, null, { dropSubagent: !!payload.dropSubagent, tail: payload.tail });   // E8 (b): the bound the hub handed (none: today's)
+          const t = _codex().readJsonlTail(payload.fp, null, { dropSubagent: !!payload.dropSubagent, tail: payload.tail, tailIno: payload.tailIno });   // E8 (b): the bound the hub handed (none: today's)
           snap = { token, fp: payload.fp, slot, entry: t.entry, mode: t.mode, bytes: t.bytes, lines: null, timer: null };
         } else {
           if (payload.whole) snap = { token, fp: payload.fp, slot, whole: wholeOpen(payload.fp), timer: null };   // B-12e0: the sub-agent viewer's read, the file entire, in byte pages (below)
           else {
-            const content = _codex().readJsonlBounded(payload.fp, { tailOnly: payload.tailOnly !== false, tail: payload.tail });
+            const content = _codex().readJsonlBounded(payload.fp, { tailOnly: payload.tailOnly !== false, tail: payload.tail, tailIno: payload.tailIno });
             snap = { token, fp: payload.fp, slot, lines: content.split('\n'), timer: null };
           }
         }
@@ -276,7 +276,7 @@ function runOp(op, payload = {}) {
     }
     case 'gapInfo': {
       // Builds/extends the worker-side line index as a side effect.
-      return { result: _codex().jsonlGapInfo(payload.fp, payload.ceil || null, { always: payload.always === true, tail: payload.tail }) };   // E1 (主开发 r7081): the load's stamp, the ceiling of older reads
+      return { result: _codex().jsonlGapInfo(payload.fp, payload.ceil || null, { always: payload.always === true, tail: payload.tail, tailIno: payload.tailIno }) };   // E1 (主开发 r7081): the load's stamp, the ceiling of older reads
     }
     case 'lineRange': {
       return { result: _codex().readJsonlLineRange(payload.fp, payload.startLine, payload.endLine) };
@@ -293,7 +293,7 @@ function runOp(op, payload = {}) {
       const { readJsonlBounded } = _codex();
       // B-12e0: a WHOLE read is never one string (that road ended the process) — only boundedParsedPage reads it, in byte pages
       if (payload.whole) throw Object.assign(new Error('a whole transcript is read only in pages (boundedParsedPage), never as one string'), { code: 'whole_in_pages' });
-      const content = readJsonlBounded(payload.fp, { tailOnly: payload.tailOnly !== false, tail: payload.tail });
+      const content = readJsonlBounded(payload.fp, { tailOnly: payload.tailOnly !== false, tail: payload.tail, tailIno: payload.tailIno });
       const records = [];
       const dropSub = !!payload.dropSubagent;
       for (const line of content.split('\n')) { const msg = parseTailLine(line, dropSub); if (msg !== undefined) records.push(msg); }
@@ -309,7 +309,7 @@ function runOp(op, payload = {}) {
       // entry that crosses back carries its byte span and the next change to
       // the file is folded in as an append on the main thread. Same function
       // as the sync reader — zero duplication.
-      return { result: _codex().readJsonlTail(payload.fp, null, { dropSubagent: !!payload.dropSubagent, tail: payload.tail }) };   // E8 (b): the bound the hub handed
+      return { result: _codex().readJsonlTail(payload.fp, null, { dropSubagent: !!payload.dropSubagent, tail: payload.tail, tailIno: payload.tailIno }) };   // E8 (b): the bound the hub handed
     }
     case 'codexThreadMetas': {
       // S3 discovery hot path: the ~/.codex/sessions walk + per-rollout head

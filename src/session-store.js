@@ -851,7 +851,45 @@ const promoteWarm = (job) => { if (!job || !job.bulk) return; const i = _warmQ.b
 // (B-cd4b unit 2's _warmInFlight joins ONE warm A FILE inside warmOnce; this joins one a SESSION around it.) A person's ask never
 // waits behind a BULK one of the same session: it goes on into warmOnce, whose per-file join promotes that read (r935), no second read
 const _warmOfSession = new Map();   // session key → { p, bulk }
+// E8 (b), THE ROOT (主开发 r12326 (1) way (i), r12328 D1–D3): THE FIRST LOAD's BOUND, DECIDED AT THE WARM. A seed is a file's, a prefix's and
+// a thread's (the ids a pass mints carry its prefix); a conversation opens under its live window's prefix (the hub's session id) and a
+// history view's («gap»), and ONE entry here serves them both. So, with the held setting on, the warm of an open that names its prefix
+// first asks, off the loop, whether a seed is at hand (src/transcript-service.js seedAtHand) for EVERY prefix that read this
+// conversation in this life, and hands the answer to the reader (src/adapters/codex.js noteFirstLoad): the small bound only when all
+// have one. A later prefix with none turns it back to today's bound — one more read, never a worse open. A bulk warm, an open naming no
+// prefix, a file the storage holds: no new decision (what stands, else today's bound).
+const _readersOf = new Map();   // conversation id → the prefixes that opened it in this life (bounded as the others)
+async function decideFirstLoad(claudeSessionId, cwd, { prefix = null, seen = false, today = false } = {}) {
+  const Cx = C();
+  if (!claudeSessionId || (!prefix && !today) || !Cx.smallFirstLoadOn()) return;
+  const set = _readersOf.get(claudeSessionId) || new Set();
+  if (prefix) set.add(prefix);
+  _readersOf.delete(claudeSessionId); _readersOf.set(claudeSessionId, set);
+  while (_readersOf.size > FP_OF_MAX) _readersOf.delete(_readersOf.keys().next().value);
+  const fp = knownPathOf(claudeSessionId, cwd);
+  if (!fp || Cx.fileStorageHung(fp)) return;
+  let st = null; try { st = await fs.promises.stat(fp); } catch { st = null; }
+  if (!st) return;
+  // 主开发 r12356 (1) (2): an open that will ask NO seed (unseen), or a reader whose readings follow its resident's start (a re-attach's
+  // status facts), takes today's bound — read once, no forecast, no late mark
+  if (today || seen !== true) { Cx.noteFirstLoad(fp, { ino: st.ino, small: false }); return; }
+  if (Cx.firstLoadWasLate(fp)) { Cx.noteFirstLoad(fp, { ino: st.ino, small: false }); return; }   // r12347: answered late once in this life — no forecast takes it back
+  let small = true;
+  try { const TS = require('./transcript-service.js'); for (const p of set) if (!(await TS.seedAtHand({ fp, st, conv: claudeSessionId, prefix: p }))) { small = false; break; } } catch { small = false; }
+  Cx.noteFirstLoad(fp, { ino: st.ino, small });
+}
 function warmSessionJsonlAsync(claudeSessionId, cwd, opts = null) {
+  const bulk = !!(opts && opts.bulk === true), today = !bulk && !!(opts && opts.today === true);
+  const prefix = !bulk && opts && typeof opts.prefix === 'string' && opts.prefix ? opts.prefix : null;
+  if ((!prefix && !today) || !C().smallFirstLoadOn()) return warmSessionJsonlJoined(claudeSessionId, cwd, opts);
+  return decideFirstLoad(claudeSessionId, cwd, { prefix, seen: !!(opts && opts.seen === true), today }).catch(() => { }).then(async () => {
+    const ok = await warmSessionJsonlJoined(claudeSessionId, cwd, opts);
+    // a warm this one joined may have read under the bound that stood before this decision: read again, off the loop (the span's bound)
+    const fp = knownPathOf(claudeSessionId, cwd), c = _jsonlCache.get(claudeSessionId) || _handoffGet(claudeSessionId);
+    return ok && c && fp && !C().spanBoundOk(c, fp) ? warmSessionJsonlJoined(claudeSessionId, cwd, opts) : ok;
+  });
+}
+function warmSessionJsonlJoined(claudeSessionId, cwd, opts = null) {
   const k = claudeSessionId + '\u0000' + (cwd || ''), bulk = !!(opts && opts.bulk === true);
   const was = _warmOfSession.get(k);
   if (was && (bulk || !was.bulk)) return was.p;
@@ -1513,6 +1551,7 @@ class SessionMessages {
     // bound is read from its tail only (src/adapters/codex.js readJsonlTail: the span's start); no transcript read: not known
     // r2195 (e): a tail handed to its reader (not admitted by the cache), read from the file's first byte, says so too
     this._fromStart = spanFromStart(historySessionId ? (_jsonlCache.get(historySessionId) || _handoffGet(historySessionId)) : null, jsonl);
+    { const e0 = historySessionId ? _jsonlCache.get(historySessionId) || _handoffGet(historySessionId) : null; this._smallFirstLoad = !!(e0 && e0.messages === jsonl && e0.tail === C().SMALL_TAIL_BYTES); }   // E8 (b) root (r12347): this resident was read under the small first load
     this.notLoaded = (jsonl && jsonl.notLoaded) || null;   // row B-422c: the page says the history waits on the reader
     this.notLoadedStorage = !!(jsonl && jsonl.notLoaded && jsonl.storageHung);   // r1243 item 1: which door refused (the storage's: its own words)
     this.notLoadedRetryAt = (jsonl && jsonl.notLoaded && jsonl.retryAt) || null;   // r1243 item 2: when the page asks again by itself
@@ -1674,14 +1713,32 @@ class SessionMessages {
    *  it starts — and is asked AGAIN after the warm (r2195: a caller that left meanwhile takes no parse). `bulk` (r2195 (a)): the
    *  first attach of a paced «Resume all»'s conversation — carried to the warm, so this door's own warm never counts as a person's
    *  (it would lift a waiting bulk warm into the person's line). → the records (null when dropped) */
-  async rawAsync({ wanted = null, bulk = false } = {}) {
+  async rawAsync({ wanted = null, bulk = false, prefix = null, seen = false, today = false } = {}) {
     if (this._all) return this._all;
     if (typeof wanted === 'function' && !wanted()) return null;
     const id = this._ringOnly ? null : getHistorySessionId(this._session);   // STAGE B: a ring-only reader warms no transcript
-    if (id) { try { await warmSessionJsonlAsync(id, this._session.cwd, bulk === true ? { bulk: true } : null); } catch { } }
+    if (id) { try { await warmSessionJsonlAsync(id, this._session.cwd, bulk === true ? { bulk: true } : today ? { today: true } : prefix ? { prefix, seen: seen === true } : null); } catch { } }   // E8 (b) root: the opener's prefix (and whether it is shown) rides the warm
     if (typeof wanted === 'function' && !wanted()) return null;
     this._ensureParsed();
     return this._all;
+  }
+  /** E8 (b), THE ROOT's LAW WHERE THE OPEN IS ANSWERED (主开发 r12347): was this reader's resident read under the small first load */
+  firstLoadSmall() { this._ensureParsed(); return this._smallFirstLoad === true; }
+  /** …and its seed did not come: TURN IT BACK — its entry read ONCE more under today's bound, off the loop, and this same reader's
+   *  records parsed anew from it: the open then answers as today's would. `mark` (主开发 r12356 (1)): only where a seed was ASKED and did
+   *  not come — the file marked late for this life (src/adapters/codex.js noteFirstLoad: no forecast takes it back); an open that asked
+   *  none is turned back with no mark. THE READER's MEMOS OF ITS RESIDENT, all of them (the class's fields set from its records):
+   *  _all, _display, _pendingPerms, _helperResults, _fromStart, notLoaded and its four facts, _residentStart, _smallFirstLoad — every
+   *  one set again by _ensureParsed — and _taskState, cleared here; _wrapperMeta is the side file's, never the resident's. → true */
+  async turnBack({ mark = false } = {}) {
+    const hid = this._ringOnly ? null : getHistorySessionId(this._session);
+    if (!hid || !this.firstLoadSmall()) return false;
+    const fp = knownPathOf(hid, this._session.cwd);
+    if (fp) C().noteFirstLoad(fp, { small: false, ...(mark ? { late: true } : {}) });
+    try { await warmSessionJsonlAsync(hid, this._session.cwd, { today: true }); } catch { }
+    this._all = null; this._display = null; this._residentStart = null; this._smallFirstLoad = false; this._taskState = undefined;
+    this._ensureParsed();
+    return true;
   }
   /** THE HELPERS' TOOL_RESULTS (lane S1 verify r3): every sidechain `user` record's
    *  tool_result blocks, as `{toolUseId, text, isError, parentToolUseId}` — the

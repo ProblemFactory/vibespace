@@ -363,7 +363,7 @@ const STATUS_MS = 40;        // 主开发 r9835 MUST TWO: reach is judged from w
 const INFLIGHT = new Map();  // the pass's key → convert asks in flight (law b's own count: never two)
 const WALK_COUNT = { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } };
 const SEED_BOUND_MS = 250;   // 主开发 r9600 (2): the ceiling of the attach's wait for its seed
-const WALK_RATE = 400e6;     // bytes a second: the pass's rate on test machine 1 (probe v4, 2026-12-05: 396–436 MB/s) — the judgement's unit
+const WALK_RATE = 400e6;     // bytes a second, the judgement's unit: the pass's rate on test machine 1 in probe v4 (2026-12-05: 396–436 MB/s on its files). THE RATE FALLS AS THE RECORDS A MiB RISE: E8's measure of 2026-12-15 (scripts/measure-first-load-seed.mjs, run 76d5942df-20261215033302-box) read the walk at about 50–130 MB/s with 1 360 records a MiB, 70–210 at 805, 110–280 at 443 and 150–430 at 233 — this rate only at the thinnest. Whether the reach rule takes another rate is the coordinator's word (r12347)
 const WARM_BYTES = 8 * 1024 * 1024;   // a seed's warm-up from the checkpoint below its stamp (one spacing)
 const reachOf = (boundMs) => Math.floor((boundMs / 1000) * WALK_RATE);   // what a walk covers inside the bound (250 ms: 100 MB, derived)
 const walkKey = (fp, prefix, threadId) => `${fp}\n${prefix || 'gap'}\n${threadId || ''}`;
@@ -376,7 +376,10 @@ function rangeCardsOn(serverSetting) { return typeof serverSetting === 'function
 // takes it (a device keeps no seed: its road is unchanged); every ask of the switch's roads names where a state is kept (q.keep)
 const KEPT_SEED = path.join(__dirname, 'kept-seed.js');
 const keptSeed = () => require(KEPT_SEED);
-const keepOpt = () => ({ dir: keptSeed().dir(), floor: reachOf(SEED_BOUND_MS) });
+// E8 (b), THE ROOT (主开发 r12328 D4): THE KEEP FLOOR FOLLOWS THE FIRST LOAD's BOUND — under the held setting (src/adapters/codex.js
+// smallFirstLoadOn) a pass keeps a state for any file past the small bound's whole rule (SMALL_WHOLE_BYTES, 6 MiB), so a conversation
+// walked once opens seeded at a later open after a restart; off, today's floor (the wait's reach). The same store, ceiling, age and drops
+const keepOpt = () => ({ dir: keptSeed().dir(), floor: require('./adapters/codex.js').smallFirstLoadOn() ? require('./adapters/codex.js').SMALL_WHOLE_BYTES : reachOf(SEED_BOUND_MS) });
 function wantsWalk({ seen, rangeOn, host, backend }) { return seen === true && rangeOn === true && !host && require('./history-pass.js').passable(backend || 'claude'); }
 function convertAsk(key, fp, backend, q, opts) {
   const n = (INFLIGHT.get(key) || 0) + 1; INFLIGHT.set(key, n); if (n > 1) WALK_COUNT.twoAtOnce++;
@@ -526,6 +529,45 @@ async function attachSeed({ backend = 'claude', conv = null, cwd = '', host = nu
   WALK_COUNT.seed.seeded++;
   if (r.kept) keptSeed().use(kname);   // r10160 (e): the hub's own record of use
   return { seed: { ...r.seed, byte: stamp.byte, ino: stamp.ino, ...(r.kept ? { kept: { byte: r.kept.byte, hash: r.kept.hash } } : {}) }, why: 'seeded', toWalk, ...(r.kept ? { kept: true } : {}) };
+}
+/** E8 (b), THE ROOT (主开发 r12328 D2): IS A SEED AT HAND for this file, prefix and thread — the judgement attachSeed makes, asked
+ *  before a first load (src/session-store.js decideFirstLoad), never waited on by an attach: a walk in flight credits its position, else
+ *  the pass the convert worker HOLDS (its status, inside STATUS_MS), else a KEPT STATE whose checkpoint lies at or below the small
+ *  resident's start (a state past it cannot seed it); at hand only when the rest fits the wait by the tree's own reach rule. Reads
+ *  nothing of the file; never starts a walk. → boolean */
+async function seedAtHand({ fp, st, conv, prefix, backend = 'claude' } = {}) {
+  if (!fp || !st || !conv || !prefix || !wantsWalk({ seen: true, rangeOn: true, host: null, backend })) return false;
+  const size = st.size, w = WALKING.get(walkKey(fp, prefix, conv));
+  let walked = w ? Math.min(size, w.pos || 0) : 0;
+  if (walked <= 0) walked = Math.min(size, await heldAt(fp, backend, prefix, conv, STATUS_MS));
+  if (walked <= 0) {   // (a test that never reads as attachSeed's own lines: suites anchor those)
+    const kname = keptSeed().nameOf(st.dev, st.ino, prefix, conv);
+    const kk = (await within(keptSeed().lookupAsync(kname), STATUS_MS)) || null;
+    const smallStart = size - require('./adapters/codex.js').SMALL_TAIL_BYTES;
+    if (kk && Number.isFinite(kk.byte) && Number.isFinite(kk.size) && kk.size <= size && kk.byte <= smallStart) walked = kk.byte;
+  }
+  return walked > 0 && size - walked + WARM_BYTES <= reachOf(SEED_BOUND_MS);
+}
+/** E8 (b), THE ROOT's LAW WHERE THE OPEN IS ANSWERED (主开发 r12347): with the setting on, no open is worse than the same open with
+ *  it off but for one bounded wait — whatever the walk's rate, the machine's load or the convert lane's queue. seedAtHand is a forecast;
+ *  THIS is the answer: an open (`sm`, its reader) whose resident was read under the small first load and whose seed did not come (`ask`
+ *  carries no seed: late, beyond, a kept state that could not seed, a pass let go — or no ask at all, an unseen open) is TURNED BACK: its
+ *  entry read once more under today's bound, this reader's records anew (sm.turnBack) — the file marked late for this life only where a
+ *  seed was ASKED (r12356 (1)) — and — for a
+ *  shown open — today's seed asked ONCE more for the new stamp (the one bounded wait). The ask object is UPDATED IN PLACE (its caller's
+ *  rebuild and seedView read it as they stand). An open seeded, or read under today's bound, is not touched. → null | { turned: true } */
+async function answerSmallOpen({ sm, ask = null, args = {} } = {}) {
+  if (!sm || typeof sm.firstLoadSmall !== 'function' || typeof sm.turnBack !== 'function') return null;
+  if (ask && ask.seed) return null;
+  if (!sm.firstLoadSmall()) return null;
+  if (!(await sm.turnBack({ mark: !!(ask && ask.why !== 'not-asked') }))) return null;   // r12356 (1): the late mark only where a seed was asked and did not come
+  if (ask) {
+    let again = null;
+    try { again = args.seen === true ? await attachSeed({ ...args, stamp: require('./session-store').residentStartOf(sm.raw()) }) : null; } catch { again = null; }
+    for (const k of Object.keys(ask)) delete ask[k];
+    Object.assign(ask, again || { seed: null, why: 'not-asked' });
+  }
+  return { turned: true };
 }
 /** 主开发 r9835 (g): LINE 8 BY BEHAVIOUR — the route's ONE decision of an older page's road: the range only while the switch is on and
  *  the resident is seeded (or holds no stamp: a tail from the file's start); an unseeded resident takes E1's slab, said «unseeded» */
@@ -1492,5 +1534,5 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 createTranscriptService.rangeCardsOn = rangeCardsOn;
 createTranscriptService.rangeRoad = rangeRoad;
 createTranscriptService.firstTurnWalk = firstTurnWalk;
-module.exports = { createTranscriptService, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
-  _walksForTest: { WALKING, WALK_COUNT, walkKey, walkTurn, reachOf, reset: () => { WALKING.clear(); INFLIGHT.clear(); Object.assign(WALK_COUNT, { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } }); } } };
+module.exports = { seedAtHand, answerSmallOpen, createTranscriptService, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
+  _walksForTest: { WALKING, WALK_COUNT, walkKey, walkTurn, reachOf, keepOpt, reset: () => { WALKING.clear(); INFLIGHT.clear(); Object.assign(WALK_COUNT, { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } }); } } };

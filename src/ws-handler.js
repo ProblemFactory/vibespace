@@ -2152,7 +2152,7 @@ function registerWsHandler(wss, ctx) {
               // lane resume-all-paced L3 P1 on THIS rule (every wait of an attach here, never between the join and the verdict): a
               // RE-ATTACH (the history loaded) reads its codex history off the loop now, acked while it waits; the attach below keeps
               // this reader. A first attach reads after its harness's warm (below — a missing rollout is written there first)
-              if (s0._historyLoaded) { reSm = createSessionMessages(s0, data.sessionId); await readOffLoop(reSm, { label: data.sessionId, wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === s0, ack: () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } } }); }
+              if (s0._historyLoaded) { reSm = createSessionMessages(s0, data.sessionId); await readOffLoop(reSm, { label: data.sessionId, wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === s0, ack: () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } }, today: true }); }   // r12356 (2): a re-attach whose history is loaded takes the reader's status facts — today's bound
               // r6050 (c) (lane hub-loop-stalls, 主开发 r6052 — a person's attach reads nothing of the data folder on the loop): the
               // streaming backstop's sidecar (its `streaming` flag and its age) read OFF the loop HERE, bounded, never between the join
               // and the verdict; the reconcile below takes it from hand
@@ -2253,7 +2253,7 @@ function registerWsHandler(wss, ctx) {
                   // lane resume-all-paced (L2): a store that can read its records OFF the loop does so first (codex: the parse in the
                   // transcript worker, the merge in slices — measured 380–880 ms of one sync hold per 120 MB rollout); raw() then reads it.
                   // L3: its turn in the hub's line — a person's window first, the first attach of a bulk resume's conversation after them
-                  await readOffLoop(sm, { bulk: bulkRead, label: data.sessionId, wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === session });   // r6974 belt: a socket gone (or a session replaced) while its read waited reads nothing
+                  await readOffLoop(sm, { bulk: bulkRead, label: data.sessionId, prefix: data.sessionId, seen: data.seen === true, wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === session });   // r6974 belt: a socket gone (or a session replaced) while its read waited reads nothing
                   if (ws.readyState !== WS_OPEN) break;   // r6974 belt: no rebuild started for a socket that is gone (nor its records parsed on the loop by raw())
                   if (activeSessions.get(data.sessionId) !== session) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }   // r7039 (1): stopped or replaced while its read waited — no read ON THE LOOP (raw()), no rebuild of a dead history; the release's own answer
                   // E4 line 7 (主开发 r9600, law d): THE SEED AT A SHOWN ATTACH — asked of the walk for at most 250 ms, and only where the walk can
@@ -2261,6 +2261,12 @@ function registerWsHandler(wss, ctx) {
                   // before the join below: a rebuild another page began meanwhile is joined after it, as always
                   const attachSeedAsk = data.seen === true && !session._historyLoaded ? await require('./transcript-service').attachSeed({ backend: session.backend || 'claude', conv: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', host: session.host || null, prefix: data.sessionId, seen: data.seen, rangeOn: require('./transcript-service').rangeCardsOn(serverSetting), stamp: require('./session-store').residentStartOf(sm.raw()) }).catch(() => null) : null;
                   if (attachSeedAsk && attachSeedAsk.why !== 'not-asked') {   // 主开发 r9835 (b): the seed's wait (≤ 250 ms) passed — the socket and the session read again before the rebuild (the switch off: nothing asked, no step)
+                    if (ws.readyState !== WS_OPEN) break;
+                    if (session !== activeSessions.get(data.sessionId)) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
+                  }
+                  // E8 (b), THE ROOT's LAW WHERE THE OPEN IS ANSWERED (主开发 r12347): a resident read under the small first load whose seed did
+                  // not come answers as today's open — turned back, read once more under today's bound, today's seed asked once (the ask updated in place)
+                  if (!session._historyLoaded && await require('./transcript-service').answerSmallOpen({ sm, ask: attachSeedAsk, args: { backend: session.backend || 'claude', conv: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', host: session.host || null, prefix: data.sessionId, seen: data.seen, rangeOn: require('./transcript-service').rangeCardsOn(serverSetting) } })) {
                     if (ws.readyState !== WS_OPEN) break;
                     if (session !== activeSessions.get(data.sessionId)) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
                   }
@@ -2290,7 +2296,7 @@ function registerWsHandler(wss, ctx) {
               // history is loaded, but this reader is a fresh one and its chat status below would parse the whole rollout ON THE LOOP
               // (master's storm frame, one open conversation after another). It reads off the loop first, acked while it waits; a reader
               // that has read already (the first attach above) answers at once.
-              if (sm !== reSm) await readOffLoop(sm, { label: data.sessionId, ack: () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } } });
+              if (sm !== reSm) await readOffLoop(sm, { label: data.sessionId, ack: () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } }, today: true });   // r12356 (2): a re-attach whose history is loaded — its status facts read under today's bound
               // STAGE B, THE LAW (主开发 r8028 (1)): THE ANSWER IS BUILT FROM A SETTLED HISTORY AT THE MOMENT IT IS BUILT. Every await of this
               // road above (the kept load, the remote fetch, the reader's door, a rebuild, the read off the loop just above) let another
               // page's full rebuild swap its new history and epoch in at once and convert later; here, after the LAST await and before the
@@ -2608,7 +2614,7 @@ function registerWsHandler(wss, ctx) {
             // "View History" said "No messages in this session's transcript
             // yet." while the serve had them. A reader that is not prepared is
             // EMPTY, never wrong, which is exactly why it was silent.
-            await readOffLoop(sm, { label: `view ${backendSessionId}`, wanted: () => ws.readyState === WS_OPEN });   // lane resume-all-paced (L2/L3): codex's records off the loop — in the hub's line, a person's read; a closed socket's read is dropped before it starts
+            await readOffLoop(sm, { label: `view ${backendSessionId}`, wanted: () => ws.readyState === WS_OPEN, seen: data.seen === true, prefix: require('./history-seam').VIEW_PREFIX });   // lane resume-all-paced (L2/L3): codex's records off the loop — in the hub's line, a person's read; a closed socket's read is dropped before it starts
             if (ws.readyState !== WS_OPEN) break;   // …and its view goes no further: nothing to send, and no read of the reader on the loop for it
             if (typeof sm.prepare === 'function') { try { await sm.prepare(); } catch (e) { console.warn(`[view] ${data.backend || 'claude'} reader prepare failed for ${backendSessionId}: ${e.message}`); } }
             // E4 line 7 for a VIEW (主开发 r9600; line 8: a view's resident not seeded takes E1 for every older page, so a view is seeded as a
@@ -2617,6 +2623,8 @@ function registerWsHandler(wss, ctx) {
             const viewSeedAsk = data.seen === true ? await require('./transcript-service').attachSeed({ backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', host: data.host || null, prefix: require('./history-seam').VIEW_PREFIX, seen: data.seen, rangeOn: require('./transcript-service').rangeCardsOn(serverSetting), stamp: require('./session-store').residentStartOf(sm.raw()) }).catch(() => null) : null;
             const mm = createMessageManager(data.backend || 'claude', data.sessionId || 'view', { threadId: backendSessionId }); // the rendered conversation's id (codex ledger key)
             if (viewSeedAsk && viewSeedAsk.why !== 'not-asked' && ws.readyState !== WS_OPEN) break;   // r9990 (b) for a VIEW: its seed's wait passed — a window closed meanwhile converts nothing
+            // E8 (b), THE LAW WHERE THE OPEN IS ANSWERED (主开发 r12347): a view read under the small first load whose seed did not come is turned back as an attach is
+            if (await require('./transcript-service').answerSmallOpen({ sm, ask: viewSeedAsk, args: { backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', host: data.host || null, seen: data.seen, prefix: require('./history-seam').VIEW_PREFIX, rangeOn: require('./transcript-service').rangeCardsOn(serverSetting) } }) && ws.readyState !== WS_OPEN) break;
             const viewStamp = require('./transcript-service').seedView(mm, viewSeedAsk && viewSeedAsk.seed, sm._residentStart || null);   // its own stamp's seed only, before the first record
             await require('./transcript-service.js').gatedRead({ host: data.host || null, conv: backendSessionId }, () => convertWithCards(mm, sm.raw(), browserCardsFor({ conversationId: backendSessionId }), { artifacts: artifactDeriveOpts({ backend: data.backend || 'claude', cwd: data.cwd || '' }) })); // lane artifacts-model: its deliverable cards, derived at the read // view-only replay of a dead session — same loop-friendly slicing (boot replay opens N of these at once); its browser-session cards by time (2026-09-27)
             try { if (typeof mm.endLateAllows === 'function') mm.endLateAllows(false); } catch { }   // B-9ff2's remainder (r1296 (2)): a STOPPED conversation's waiting late Allows — the agent never said

@@ -40,6 +40,10 @@
 //      as the hub wires it): ONE reading for the file; the sync parse, a flip of the setting (one full read, never a
 //      span of two bounds), the worker handed the bound, the unstamped gap meeting the resident, and an ask answered
 //      before the smaller tail never pending again — each with its red.
+//  (j) E8 (b)'s root (主开发 r12328): the small bound only where a seed is at hand, decided at the warm for every prefix that read the
+//      conversation (never walked: today's bound; walked: 4 MiB; a second prefix with none: back to today's); the keep floor — each with its red.
+//  (k) the root's law where the open is answered (主开发 r12347): a late seed, a standing decision with no seed (a kept state's long
+//      rest, a bulk read after a pass let go), another inode read with no stat, the readers' set — each equal to the setting-off open, two reads at most.
 // Run: node scripts/test-jsonl-incremental.mjs
 import fs from 'node:fs';
 import os from 'node:os';
@@ -351,6 +355,9 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     const fp = path.join(PROJ, sid + '.jsonl');
     writeBig(fp, sid, 10 * 1048576, 1200);
     const size = fs.statSync(fp).size;
+    // E8 (b)'s root (主开发 r12328): the small bound needs the warm's decision that a seed is at hand — (i) records it as the warm would
+    // (its own legs are (j)'s), so these legs read the bound's plumbing alone
+    CX.noteFirstLoad(fp, { ino: fs.statSync(fp).ino, small: true });
     // (i1) THE ONE READING
     const copy = path.join(home, 'remote-jsonl', 'h1', sid + '.jsonl'), rollout = path.join(home, '.codex', 'sessions', 'rollout-x.jsonl');
     CX.wireFirstLoad({ serverSetting: ON });
@@ -435,6 +442,7 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
       fs.writeFileSync(fp2, lines(sid2, 50, 400) + J(ask) + '\n' + J(res) + '\n');
       const answerEnd = fs.statSync(fp2).size;
       while (fs.statSync(fp2).size - answerEnd < 6.5 * 1048576) append(fp2, lines(sid2, 200, 4000));
+      CX.noteFirstLoad(fp2, { ino: fs.statSync(fp2).ino, small: true });   // the warm's decision, as in (i1)
       const after = fs.statSync(fp2).size - answerEnd;
       const rq = { type: 'control_request', request_id: 'rq-old-ask', request: { subtype: 'can_use_tool', tool_name: 'Bash', tool_use_id: 'toolu_old_ask', input: { command: 'ls' } } };
       const rs = { type: 'control_response', response: { subtype: 'success', request_id: 'rq-old-ask', response: { behavior: 'allow', updatedInput: { command: 'ls' } } } };
@@ -446,6 +454,188 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
       const offRing = pend(ring), offAlone = pend(askAlone);
       ok(after > HEAD + SMALL && J(onRing) === '[]' && J(offRing) === '[]' && J(offAlone) === '[]' && J(onAlone) === J(['toolu_old_ask']),
         `(i) 主开发 r12261 (2): an ask answered ${(after / 1048576).toFixed(1)} MiB before the end (past the ${SMALL / 1048576} MiB first load) stays answered with the setting on — the ring keeps a suffix (past ${RING.RING_MAX} characters the newest ${RING.RING_KEEP}, at a line), so the ask comes with its answer — RED (the tail as the only source: a ring holding the ask alone): pending again on, answered off`, { onRing, onAlone, offRing, offAlone, after });
+    }
+  } finally { CX.wireFirstLoad({}); }
+}
+
+// ── (j) E8 (b), THE ROOT (主开发 r12326 (1) way (i), r12328 D1–D5): THE SMALL BOUND ONLY WHERE A SEED IS AT HAND, decided at the warm
+// for every prefix that read the conversation; the keep floor follows the first load's bound. The real convert worker walks; the kept
+// states land in this run's own folder. Each leg with its red. ──
+{
+  const CX = require('../src/adapters/codex.js'), TS = require('../src/transcript-service.js'), KS = require('../src/kept-seed.js');
+  const J = JSON.stringify, SMALL = CX.SMALL_TAIL_BYTES;
+  const ON = (k) => (k === 'history.smallFirstLoad' || k === 'history.rangeCards' ? true : undefined);
+  const KEPT = path.join(home, 'kept-seeds-j');
+  fs.mkdirSync(KEPT, { recursive: true });
+  KS._setDirForTest(KEPT);
+  const walkDone = async (fp, prefix, conv) => { const w = TS._walksForTest.WALKING.get(TS._walksForTest.walkKey(fp, prefix, conv)); if (w && w.done) await Promise.race([w.done.catch(() => { }), new Promise((r) => setTimeout(r, 60000))]); };
+  try {
+    CX.wireFirstLoad({ serverSetting: ON });
+    const sid = fixtureSid('c0ea');
+    const fp = path.join(PROJ, sid + '.jsonl');
+    writeBig(fp, sid, 10 * 1048576, 1200);
+    const size = fs.statSync(fp).size, st = fs.statSync(fp);
+    // (j1) A CONVERSATION NEVER WALKED OPENS AS TODAY — RED: (b)'s rule alone (the small bound with no seed at hand)
+    clearCache();
+    const atHand0 = await TS.seedAtHand({ fp, st, conv: sid, prefix: 'w-live' });
+    const w1 = await store.warmSessionJsonlAsync(sid, CWD, { prefix: 'w-live', seen: true });
+    let m = metrics.length;
+    const p1 = parse(sid);
+    const bound1 = CX.firstLoadTailOf(fp, st);
+    CX.noteFirstLoad(fp, { ino: st.ino, small: true });
+    const redBound = CX.firstLoadTailOf(fp, st);
+    CX.noteFirstLoad(fp, { ino: st.ino, small: false });
+    ok(atHand0 === false && w1 === true && bound1 === TAIL && same(p1, oracleAt(fp, TAIL)) && bytesStamps(m) === 0 && redBound === SMALL,
+      `(j) A CONVERSATION NEVER WALKED OPENS AS TODAY: with the setting on and no seed at hand, the warm decides today's bound — the ${(size / 1048576).toFixed(1)} MiB file whole (${p1.length} records), the parse after it a hit — RED ((b)'s rule alone): the ${redBound / 1048576} MiB first load with no seed to number it`, { atHand0, w1, bound1 });
+    // (j2) ITS WALK GOES ON AND KEEPS ITS STATE; THE NEXT OPEN WITH A SEED AT HAND READS 4 MiB — RED: the open before the walk ended
+    const aw = await TS.attachWalk({ backend: 'claude', conv: sid, cwd: CWD, prefix: 'w-live', seen: true, rangeOn: true, fp });
+    await walkDone(fp, 'w-live', sid);
+    const atHand1 = await TS.seedAtHand({ fp, st, conv: sid, prefix: 'w-live' });
+    m = metrics.length;
+    const w2 = await store.warmSessionJsonlAsync(sid, CWD, { prefix: 'w-live', seen: true });
+    const read2 = bytesSince(m);
+    const p2 = parse(sid);
+    ok(aw.walk === true && atHand1 === true && w2 === true && CX.firstLoadTailOf(fp, st) === SMALL && read2 === SMALL && same(p2, oracleAt(fp, SMALL)) && atHand0 === false,
+      `(j) ITS WALK GOES ON (the attach's own walk, the convert worker's pass held): the next open under the same prefix has its seed at hand and reads the last ${SMALL / 1048576} MiB (${read2} bytes, one full read), equal to the oracle at that bound — RED (the same ask before the walk): no seed at hand, today's bound`, { aw, atHand1, w2, read2 });
+    // (j3) D3: A SECOND PREFIX WITH NO SEED TURNS THE ENTRY BACK — one more read, never a worse open — RED: the first opener's word kept
+    const gapAtHand = await TS.seedAtHand({ fp, st, conv: sid, prefix: 'gap' });
+    m = metrics.length;
+    const w3 = await store.warmSessionJsonlAsync(sid, CWD, { prefix: 'gap', seen: true });
+    const read3 = bytesSince(m);
+    const p3 = parse(sid);
+    ok(gapAtHand === false && atHand1 === true && w3 === true && CX.firstLoadTailOf(fp, st) === TAIL && read3 === size && same(p3, oracleAt(fp, TAIL)),
+      `(j) D3: a history view («gap») opening the same conversation with no seed of its own turns the entry back to today's bound — one full read (${read3} of ${size} bytes), the file whole for both — RED (the first opener's word kept): the live prefix alone has a seed at hand, the view would open on ${SMALL / 1048576} MiB unseeded`, { gapAtHand, w3, read3 });
+    // (j4) D4: THE KEEP FLOOR FOLLOWS THE FIRST LOAD's BOUND — RED: today's floor (the wait's reach)
+    const floorOn = TS._walksForTest.keepOpt().floor;
+    CX.wireFirstLoad({});
+    const floorOff = TS._walksForTest.keepOpt().floor;
+    ok(floorOn === CX.SMALL_WHOLE_BYTES && floorOn === 6 * 1048576 && floorOff > 50 * 1048576,
+      `(j) D4: with the setting on a pass keeps a state for any file past ${floorOn / 1048576} MiB (the small bound's whole rule) — RED (today's floor, the wait's reach): ${(floorOff / 1e6).toFixed(0)} MB, so a conversation under it keeps no state across a restart`, { floorOn, floorOff });
+  } finally { CX.wireFirstLoad({}); }
+}
+
+// ── (k) E8 (b), THE ROOT's LAW WHERE THE OPEN IS ANSWERED (主开发 r12347): with the setting on no open is worse than the same open with
+// it off but for one bounded wait. seedAtHand is a forecast; src/transcript-service.js answerSmallOpen answers the open: a resident read
+// under the small first load whose seed did not come is turned back (read once more under today's bound, the file marked late for the
+// life). Each leg: the open's records equal the setting-off open's, at most two reads; its red the small resident unanswered. ──
+{
+  const CX = require('../src/adapters/codex.js'), TS = require('../src/transcript-service.js'), KS = require('../src/kept-seed.js');
+  const SMALL = CX.SMALL_TAIL_BYTES;
+  const ON = (k) => (k === 'history.smallFirstLoad' || k === 'history.rangeCards' ? true : undefined);
+  const KEPT = path.join(home, 'kept-seeds-k');
+  fs.mkdirSync(KEPT, { recursive: true });
+  KS._setDirForTest(KEPT);
+  const walkDone = async (fp, prefix, conv) => { const w = TS._walksForTest.WALKING.get(TS._walksForTest.walkKey(fp, prefix, conv)); if (w && w.done) await Promise.race([w.done.catch(() => { }), new Promise((r) => setTimeout(r, 60000))]); };
+  const recs = (sm) => JSON.stringify(sm.raw());
+  /** every public reading the attach takes of a reader (r12356 (3)): its records, its count and tail, its status, streaming, task state,
+   *  pending permissions, helpers' results, fromStart and its not-loaded word */
+  const view = (sm) => JSON.stringify({ raw: sm.raw(), total: sm.total, tail: sm.tail(30), status: sm.chatStatus(), streaming: sm.isStreaming, tasks: sm.taskState(), perms: sm.activePendingPermissions(), pending: sm.pendingPermissions, helpers: sm.helperResults(), fromStart: sm.fromStart, notLoaded: sm.notLoaded || null });
+  /** the setting-off open's records and readings (a fresh reader, today's bound) */
+  const offOpen = async (sid) => { CX.wireFirstLoad({}); clearCache(); const sm = new SessionMessages({ claudeSessionId: sid, cwd: CWD, buffer: '', backend: 'claude', mode: 'chat' }); await sm.rawAsync(); const r = recs(sm), v = view(sm); CX.wireFirstLoad({ serverSetting: ON }); clearCache(); return { recs: r, view: v }; };
+  /** an open as the attach makes it: the reader's warm (its prefix, or a bulk read naming none), the seed asked when shown, then the answer */
+  const openAs = async ({ sid, prefix, seen = true, boundMs = 0, bulk = false }) => {
+    const sm = new SessionMessages({ claudeSessionId: sid, cwd: CWD, buffer: '', backend: 'claude', mode: 'chat' });
+    await sm.rawAsync(bulk ? { bulk: true } : { prefix, seen: seen === true });
+    const wasSmall = sm.firstLoadSmall(), before = recs(sm);
+    const args = { backend: 'claude', conv: sid, cwd: CWD, host: null, prefix, seen: seen === true, rangeOn: true, ...(boundMs ? { boundMs } : {}) };
+    const ask = seen ? await TS.attachSeed({ ...args, stamp: store.residentStartOf(sm.raw()) }) : null;
+    const askSeeded = !!(ask && ask.seed);
+    const ans = await TS.answerSmallOpen({ sm, ask, args });
+    return { wasSmall, before, askSeeded, ans, after: recs(sm), view: view(sm) };
+  };
+  try {
+    CX.wireFirstLoad({ serverSetting: ON });
+    // (k1) A SEED JUDGED AT HAND THAT COMES LATE (the convert lane held busy; its stand-in a wait bound of 1 ms) — RED: the small resident unanswered
+    {
+      const sid = fixtureSid('c0eb'), fp = path.join(PROJ, sid + '.jsonl');
+      writeBig(fp, sid, 10 * 1048576, 1200);
+      const st = fs.statSync(fp);
+      await TS.attachWalk({ backend: 'claude', conv: sid, cwd: CWD, prefix: 'k-live', seen: true, rangeOn: true, fp });
+      await walkDone(fp, 'k-live', sid);
+      const forecast = await TS.seedAtHand({ fp, st, conv: sid, prefix: 'k-live' });
+      const off = await offOpen(sid);
+      const m = metrics.length;
+      const o = await openAs({ sid, prefix: 'k-live', boundMs: 1 });
+      const reads = bytesStamps(m);
+      await store.warmSessionJsonlAsync(sid, CWD, { prefix: 'k-live', seen: true });
+      const after = CX.firstLoadTailOf(fp, st);
+      ok(forecast === true && o.wasSmall && !o.askSeeded && !!o.ans && o.after === off.recs && o.view === off.view && reads <= 2 && o.before !== off.recs && CX.firstLoadWasLate(fp) && after === TAIL,
+        `(k) A SEED JUDGED AT HAND THAT COMES LATE: the forecast said at hand, the small resident's seed did not come (the lane busy) — the open is turned back and equals the setting-off open on EVERY public reading the attach takes (records, count, tail, status, streaming, task state, pending permissions, helpers' results, fromStart, its not-loaded word; ${reads} reads), and that file takes today's bound for the rest of the life whatever the next forecast says — RED (unanswered): a ${SMALL / 1048576} MiB resident, unseeded`, { forecast, wasSmall: o.wasSmall, askSeeded: o.askSeeded, reads, after, viewEqual: o.view === off.view });
+    }
+    // (k2) A DECISION STANDING WITH NO SEED BEHIND IT — a kept state with a long rest, or a bulk read after the held pass was let go: both
+    // reach the open as a small resident whose seed does not come; here a standing small decision, a bulk read (it decides nothing) and an
+    // unseen open (no seed asked, as a bulk resume's attach) — RED: the small resident unanswered
+    {
+      const sid = fixtureSid('c0ec'), fp = path.join(PROJ, sid + '.jsonl');
+      writeBig(fp, sid, 10 * 1048576, 1200);
+      const st = fs.statSync(fp);
+      const off = await offOpen(sid);
+      CX.noteFirstLoad(fp, { ino: st.ino, small: true });   // the forecast that stood (a kept state's, or a pass held then let go)
+      const m = metrics.length;
+      const o = await openAs({ sid, prefix: 'k-bulk', seen: false, bulk: true });
+      const reads = bytesStamps(m);
+      ok(o.wasSmall && !!o.ans && o.after === off.recs && o.view === off.view && reads <= 2 && o.before !== off.recs && !CX.firstLoadWasLate(fp),
+        `(k) A DECISION STANDING WITH NO SEED BEHIND IT (a kept state with a long rest; a bulk read after the held pass was let go): the bulk read took the small bound, no seed came — the open is turned back and equals the setting-off open on every reading (${reads} reads), with NO late mark (it asked no seed: r12356 (1)) — RED (unanswered): the small resident, unseeded`, { wasSmall: o.wasSmall, reads });
+    }
+    // (k3) A DECISION FOR ANOTHER INODE, READ WITH NO STAT IN HAND (the op's word for the worker): the file replaced under the same path —
+    // the worker compares the inode it was handed with its own stat and reads today's bound — RED: the op's word without its inode
+    {
+      const sid = fixtureSid('c0ed'), fp = path.join(PROJ, sid + '.jsonl');
+      writeBig(fp, sid, 10 * 1048576, 1200);
+      const stA = fs.statSync(fp);
+      CX.noteFirstLoad(fp, { ino: stA.ino, small: true });
+      const tmp = fp + '.new'; fs.copyFileSync(fp, tmp); fs.renameSync(tmp, fp);   // another inode, the same path and bytes
+      const stB = fs.statSync(fp);
+      const r = await CX.readJsonlTailAsync(fp, { dropSubagent: true });
+      const bare = await CX.transcriptWorkerCall('jsonlTail', { fp, dropSubagent: true, tail: SMALL }, () => null);
+      const whole = oracleAt(fp, TAIL);
+      ok(String(stA.ino) !== String(stB.ino) && !!r && same(r.entry.messages, whole) && r.entry.tail === undefined && CX.spanBoundOk(r.entry, fp) && !!bare && !same(bare.entry.messages, whole),
+        `(k) A DECISION FOR ANOTHER INODE: the op's word carries the inode it was decided for; the file replaced under it, the worker reads today's bound (the file whole, ${r && r.entry.messages.length} records) — RED (the word without its inode): ${bare ? bare.entry.messages.length : '—'} records, the small bound on a file nothing decided for`, { inoA: stA.ino, inoB: stB.ino });
+    }
+    // (k4) THE READERS' SET (r12347 (2)): a prefix whose window is gone stays in its conversation's set for the life (one entry a prefix
+    // that opened it: the live window's session id, «gap» for views), so the small bound is not taken again unless it too has a seed at hand —
+    // the safe direction — RED: the opener's prefix alone
+    {
+      const sid = fixtureSid('c0ea'), fp = path.join(PROJ, sid + '.jsonl'), st = fs.statSync(fp);   // (j)'s conversation: «w-live» walked, «gap» opened it too
+      const liveAtHand = await TS.seedAtHand({ fp, st, conv: sid, prefix: 'w-live' });
+      await store.warmSessionJsonlAsync(sid, CWD, { prefix: 'w-live', seen: true });
+      ok(liveAtHand === true && CX.firstLoadTailOf(fp, st) === TAIL,
+        `(k) THE READERS' SET: the view («gap») that opened the conversation is gone, the live window alone opens it again with its seed at hand — today's bound still (the set keeps «gap» for the life: the safe direction) — RED (the opener's prefix alone): ${SMALL / 1048576} MiB`, { liveAtHand });
+    }
+    // (k5) 主开发 r12356 (1): AN OPEN THAT WILL ASK NO SEED NEVER TAKES THE SMALL BOUND — an unseen first open with a seed at hand: one read,
+    // today's bound, no mark; a later SHOWN cold open of the same file takes the small bound and is seeded — RED: the forecast the
+    // decision took before it was told the open is unseen
+    {
+      const sid = fixtureSid('c0ee'), fp = path.join(PROJ, sid + '.jsonl');
+      writeBig(fp, sid, 10 * 1048576, 1200);
+      const st = fs.statSync(fp);
+      await TS.attachWalk({ backend: 'claude', conv: sid, cwd: CWD, prefix: 'k-u', seen: true, rangeOn: true, fp });
+      await walkDone(fp, 'k-u', sid);
+      const forecast = await TS.seedAtHand({ fp, st, conv: sid, prefix: 'k-u' });
+      clearCache();
+      let m = metrics.length;
+      const u = await openAs({ sid, prefix: 'k-u', seen: false });
+      const readsU = bytesStamps(m), boundU = CX.firstLoadTailOf(fp, st), markU = CX.firstLoadWasLate(fp);
+      clearCache();   // its history let go: the next open is a cold one
+      m = metrics.length;
+      const v = await openAs({ sid, prefix: 'k-u', seen: true, boundMs: 60000 });   // a wide wait: the leg reads who takes the bound, never the machine's speed (a loaded box ran the 250 ms out)
+      const readsV = bytesStamps(m);
+      ok(forecast === true && !u.wasSmall && !u.ans && readsU === 1 && boundU === TAIL && !markU && v.wasSmall && v.askSeeded && !v.ans && readsV === 1,
+        `(k) AN OPEN THAT ASKS NO SEED NEVER TAKES THE SMALL BOUND: an unseen first open with a seed at hand reads once, under today's bound, and marks nothing; a later SHOWN cold open of the same file takes the ${SMALL / 1048576} MiB first load and is seeded (one read each) — RED (the forecast alone, before the decision was told the open is unseen): at hand, the small bound for an open that asks no seed`, { forecast, readsU, boundU, markU, readsV, vSmall: v.wasSmall, vSeeded: v.askSeeded });
+    }
+    // (k6) 主开发 r12356 (2): A RE-ATTACH WHOSE HISTORY IS LOADED takes its reader's status facts (chatStatus reads its records' first
+    // five for the init's commands and mode, isStreaming its last turn) — so that reader takes TODAY's bound, whatever the shared entry is
+    // — RED: the same reader as a shown opener, the small resident's records
+    {
+      const sid = fixtureSid('c0ee'), fp = path.join(PROJ, sid + '.jsonl');
+      const off = await offOpen(sid);
+      const shown = await openAs({ sid, prefix: 'k-u', seen: true, boundMs: 60000 });   // the entry small again (a shown cold open, seeded; a wide wait as above)
+      const m = metrics.length;
+      const re = new SessionMessages({ claudeSessionId: sid, cwd: CWD, buffer: '', backend: 'claude', mode: 'chat' });
+      await re.rawAsync({ today: true });
+      const reads = bytesStamps(m);
+      ok(shown.wasSmall && !re.firstLoadSmall() && view(re) === off.view && reads === 1 && shown.after !== off.recs && !CX.firstLoadWasLate(fp),
+        `(k) A RE-ATTACH WHOSE HISTORY IS LOADED reads its reader under today's bound (one read, no mark): every reading it takes equals the setting-off reader's — RED (the same reader as a shown opener): the ${SMALL / 1048576} MiB resident's records`, { reads, shownSmall: shown.wasSmall });
     }
   } finally { CX.wireFirstLoad({}); }
 }

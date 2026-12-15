@@ -570,27 +570,58 @@ const JSONL_TAIL_BYTES = 32 * 1024 * 1024;
 // A SPAN CARRIES ITS BOUND: readJsonlTail's entry records it (`tail`, only where it is not today's), a hit and an append are taken only
 // under the same bound — a flip of the setting is one full read, never a span of two bounds.
 const SMALL_TAIL_BYTES = 4 * 1024 * 1024;
+const SMALL_WHOLE_BYTES = JSONL_HEAD_BYTES + SMALL_TAIL_BYTES;   // the small bound's whole rule (6 MiB): the root's keep floor under the setting
 const tailOf = (t) => (Number.isInteger(t) && t > 0 ? t : JSONL_TAIL_BYTES);
 let _firstLoadSetting = () => undefined;
 /** the hub's settings reader, handed once (src/ws-handler.js, beside card-lines' own) — unwired (a worker, a suite): today's bound */
 function wireFirstLoad({ serverSetting } = {}) { _firstLoadSetting = typeof serverSetting === 'function' ? serverSetting : () => undefined; }
 const _claudeProjectsDir = () => path.join(os.homedir(), '.claude', 'projects') + path.sep;
-/** THE ONE READING: the first load's bound for this transcript's file → SMALL_TAIL_BYTES | JSONL_TAIL_BYTES */
-function firstLoadTailOf(fp) {
-  let on = false;
-  try { on = _firstLoadSetting('history.smallFirstLoad') === true && require('../history-at.js').rangeCardsOn(_firstLoadSetting('history.rangeCards')); } catch { on = false; }
-  return on && typeof fp === 'string' && fp.startsWith(_claudeProjectsDir()) ? SMALL_TAIL_BYTES : JSONL_TAIL_BYTES;
+/** the setting's two words, on (a hub that wired its reader): history.smallFirstLoad AND history.rangeCards — no file asked */
+function smallFirstLoadOn() {
+  try { return _firstLoadSetting('history.smallFirstLoad') === true && require('../history-at.js').rangeCardsOn(_firstLoadSetting('history.rangeCards')); } catch { return false; }
 }
-/** an op's word for the worker: the bound, only where it is not today's */
-const tailWord = (fp) => { const t = firstLoadTailOf(fp); return t === JSONL_TAIL_BYTES ? {} : { tail: t }; };
+// E8 (b), THE ROOT (主开发 r12326 (1) way (i), r12328 D1–D5): THE SMALL BOUND ONLY WHERE A SEED IS AT HAND. The decision is the warm's
+// (src/session-store.js decideFirstLoad, the async road every open takes before its parse, handed the opener's prefix): the small bound
+// only when EVERY prefix that read this conversation in this life has a seed at hand for the file (a pass the convert worker holds, or a
+// kept state whose rest fits the attach's wait — src/transcript-service.js seedAtHand, the judgement attachSeed makes). It is kept here
+// by the file's path and inode; a sync read only READS it (never asks). No decision, another inode, a bulk warm: today's bound — a
+// conversation never walked opens as today, once, while its walk goes on and keeps its state.
+const _firstLoadAt = new Map();   // fp → { ino, small } (bounded: FIRST_LOAD_MAX, the oldest let go — a let-go one reads today's bound)
+const FIRST_LOAD_MAX = 4096;
+/** the warm's decision for a file (src/session-store.js): `small` only with a seed at hand for every prefix that reads it. `late`
+ *  (主开发 r12347): an open read under the small bound whose seed did not come — the file takes the small bound no more in this life,
+ *  whatever a later forecast says (sticky: a later decision keeps it) */
+function noteFirstLoad(fp, { ino = null, small = false, late = false } = {}) {
+  if (typeof fp !== 'string' || !fp) return;
+  const was = _firstLoadAt.get(fp), isLate = late === true || !!(was && was.late);
+  _firstLoadAt.delete(fp); _firstLoadAt.set(fp, { ino: ino == null ? (was && was.ino) || null : String(ino), small: small === true && !isLate, late: isLate });
+  while (_firstLoadAt.size > FIRST_LOAD_MAX) _firstLoadAt.delete(_firstLoadAt.keys().next().value);
+}
+/** has an open of this file been answered late under the small bound in this life (src/session-store.js decideFirstLoad reads it) */
+const firstLoadWasLate = (fp) => !!((_firstLoadAt.get(fp) || {}).late);
+/** THE ONE READING: the first load's bound for this transcript's file → SMALL_TAIL_BYTES | JSONL_TAIL_BYTES. `st` (a stat in hand):
+ *  a decision made for another inode is no decision */
+function firstLoadTailOf(fp, st = null) {
+  if (!smallFirstLoadOn() || typeof fp !== 'string' || !fp.startsWith(_claudeProjectsDir())) return JSONL_TAIL_BYTES;
+  const d = _firstLoadAt.get(fp);
+  return d && d.small && (!st || d.ino == null || d.ino === String(st.ino)) ? SMALL_TAIL_BYTES : JSONL_TAIL_BYTES;
+}
+/** an op's word for the worker: the bound, only where it is not today's — WITH the inode it was decided for (主开发 r12347: this
+ *  thread has no stat in hand here; the worker compares it with its own, and another inode reads today's bound) */
+const tailWord = (fp) => { const t = firstLoadTailOf(fp); if (t === JSONL_TAIL_BYTES) return {}; const d = _firstLoadAt.get(fp); return { tail: t, ...(d && d.ino != null ? { tailIno: d.ino } : {}) }; };
 /** a kept span read under the bound this file's reads take now (the caller's hit checks) */
-const spanBoundOk = (entry, fp) => !!entry && tailOf(entry.tail) === firstLoadTailOf(fp);
+const spanBoundOk = (entry, fp) => !!entry && tailOf(entry.tail) === firstLoadTailOf(fp, entry);   // the entry's own inode (r12347)
 /** the bound a read takes: the caller's (`opts.tail`, a worker's op hands it), else this thread's reading for the file */
-const boundFor = (fp, opts) => tailOf(opts && opts.tail !== undefined ? opts.tail : firstLoadTailOf(fp));
+const boundFor = (fp, opts, st = null) => {
+  if (!(opts && opts.tail !== undefined)) return tailOf(firstLoadTailOf(fp, st));
+  // an op's bound decided for another inode than the file read now (主开发 r12347): today's bound
+  return opts.tailIno != null && st && String(st.ino) !== String(opts.tailIno) ? JSONL_TAIL_BYTES : tailOf(opts.tail);
+};
 function readJsonlBounded(fp, opts = {}) {
-  const T = opts.tailOnly ? boundFor(fp, opts) : JSONL_TAIL_BYTES;   // E8 (b): the tail-only road is the first load's (read before the zstd twin's path: the bound is the transcript's); the head+tail road (the artifact registry's helper reads) keeps today's window
+  const fp0 = fp;   // E8 (b): the bound is the transcript's own (its path), read before the zstd twin's
   fp = plainJsonlPath(fp); // zstd rollouts read through their materialized twin (S3)
   const stat = fs.statSync(fp);
+  const T = opts.tailOnly ? boundFor(fp0, opts, stat) : JSONL_TAIL_BYTES;   // the tail-only road is the first load's; the head+tail road (the artifact registry's helper reads) keeps today's window
   // B-12e0 (主开发 r7937): no `whole` here any more — the sub-agent viewer's whole read was ONE string of the file, and a transcript of
   // about 385 MiB with one character past U+00FF ended the hub there; it is read in byte pages now (transcript-worker.js wholePage)
   if (stat.size <= JSONL_HEAD_BYTES + T) return fs.readFileSync(fp, 'utf-8');
@@ -699,12 +730,12 @@ const _PROBE = 4096;
  *  a caller holding the old `messages` never sees it change. */
 function readJsonlTail(fp, prev, opts = {}) {
   const dropSubagent = !!opts.dropSubagent;
-  const T = boundFor(fp, opts);   // E8 (b): the bound this read takes; a kept span read under another is never a hit nor appended to
+  const stat0 = opts.stat || fs.statSync(fp);
+  const T = boundFor(fp, opts, stat0);   // E8 (b): the bound this read takes; a kept span read under another is never a hit nor appended to
   const sameBound = !!prev && tailOf(prev.tail) === T;
   // the hit is decided on a stat alone — before the zstd magic read, so an
   // unchanged transcript costs one stat and no read at all
   const isHit = (st) => sameBound && prev.mtimeMs === st.mtimeMs && prev.size === st.size && prev.ino === st.ino;
-  const stat0 = opts.stat || fs.statSync(fp);
   if (isHit(stat0)) return { entry: prev, mode: 'hit', bytes: 0 };
   const plain = plainJsonlPath(fp);           // a zstd rollout reads through its materialized twin (S3)
   const stat = plain === fp ? stat0 : fs.statSync(plain);
@@ -1770,7 +1801,6 @@ function slicedRoadFor(fp, { storageRetry = false } = {}) {
 const STORAGE_FAIL_CODES = new Set(['EIO', 'ETIMEDOUT', 'ESTALE', 'EHOSTDOWN', 'EHOSTUNREACH', 'ENOTCONN', 'ECONNRESET', 'ECONNABORTED', 'EREMOTEIO', 'ENXIO']);
 /** the file's bounded tail bytes, every call async, under ONE deadline (a deadline ⇒ the storage's, `storageHung`) */
 function _readTailBytesAsync(fp, { storageRetry = false } = {}) {
-  const T = firstLoadTailOf(fp);   // E8 (b): this thread's reading for the file (a codex rollout: today's bound)
   let parked = false, timer = null;
   const work = (async () => {
     const fh = await fs.promises.open(fp, 'r');
@@ -1779,6 +1809,7 @@ function _readTailBytesAsync(fp, { storageRetry = false } = {}) {
       const head = Buffer.alloc(4);
       const h = await readExact(fh, head, 0, 4, 0);   // r7700: the counted reader — four bytes or the file's end
       if (h === 4 && head.readUInt32LE(0) === ZSTD_MAGIC) throw Object.assign(new Error('a compressed rollout — only the worker decompresses it'), { code: 'sliced_zst' });
+      const T = firstLoadTailOf(fp, stat);   // E8 (b): this thread's reading for the file, its inode in hand (a codex rollout: today's bound)
       const size = stat.size, lower = jsonlTailLower(size, T), from = Math.max(lower, 0);
       const raw = Buffer.allocUnsafe(Math.max(0, size - from));
       const off = await readExact(fh, raw, 0, raw.length, from, 4 << 20);   // r7700: the hub's one counted reader, its 4 MB pieces kept
@@ -1932,10 +1963,11 @@ function _snapUnstamped(fp, stat, offsets, totalLines, line) {
   return at;
 }
 
-function jsonlGapInfo(fp, ceil = null, { always = false, tail } = {}) {   // E7 step one (主开发 r9141): `always` — a history-at ask: an answer for EVERY file
-  const T = boundFor(fp, { tail });   // E8 (b): the bound the resident was read under — its whole rule and its unstamped tail start
+function jsonlGapInfo(fp, ceil = null, { always = false, tail, tailIno } = {}) {   // E7 step one (主开发 r9141): `always` — a history-at ask: an answer for EVERY file
+  const fp0 = fp;
   fp = plainJsonlPath(fp);
   const stat = fs.statSync(fp);
+  const T = boundFor(fp0, { tail, tailIno }, stat);   // E8 (b): the bound the resident was read under — its whole rule and its unstamped tail start
   // E1 (主开发 r7068 / r7081): THE STAMP — the resident start the load stamped (the file's identity + the byte of its first kept
   // line) is the ceiling of every older read, so a conversation that grew while open is never offered a line the hub holds. A file
   // that is not the stamp's (an adopted fork, a replaced file) gets the release's ceiling at the CURRENT size, and says so.
@@ -2681,7 +2713,7 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   extractCodexThreadMeta,
   readJsonlBounded,
   readJsonlTail, jsonlTailLower, JSONL_TAIL_BYTES,
-  SMALL_TAIL_BYTES, wireFirstLoad, firstLoadTailOf, spanBoundOk,   // E8 (b): the first load's bound, ONE reading
+  SMALL_TAIL_BYTES, SMALL_WHOLE_BYTES, wireFirstLoad, firstLoadTailOf, spanBoundOk, smallFirstLoadOn, noteFirstLoad, firstLoadWasLate,   // E8 (b): the first load's bound, ONE reading; the root: the warm's decision
   jsonlGapInfo,
   readJsonlLineRange,
   scanJsonlUserTurns,
