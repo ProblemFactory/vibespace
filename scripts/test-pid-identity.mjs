@@ -505,6 +505,13 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
   const n16 = sent.length, s16 = E.signalGroup(g16, 'SIGTERM', { say, kill: cap }), got16 = sent.slice(n16).map(([q, sg]) => `${q}:${sg}`).sort();
   ok(gateOf(g16) && s16.by === 'the snapshot' && JSON.stringify(got16) === JSON.stringify(['7701601:SIGTERM', '7701602:SIGTERM']) && JSON.stringify([...s16.signalled].sort((a, b) => a - b)) === JSON.stringify([7701601, 7701602]),
     `C8: its leader reaped, each member its snapshot kept gets the ONE signal, by identity, and nothing follows (${got16.join(' · ')})`);
+  // r12476 (1): the snapshot road's ANSWER says truly which: ok only when a signal was sent
+  for (const q of ['7701601', '7701602']) fs.rmSync(path.join(PR, q), { recursive: true, force: true });   // every kept member gone since
+  const n17 = sent.length, s17 = E.signalGroup(g16, 'SIGTERM', { say, kill: cap });
+  row(PR, 7701700); const L18 = fake(7701700), g18 = E.holdGroup(L18, O); fs.rmSync(path.join(PR, '7701700'), { recursive: true, force: true }); L18.reap();   // a leader alone: its snapshot keeps none
+  const s18 = E.signalGroup(g18, 'SIGTERM', { say, kill: cap });
+  ok(s17.ok === false && s17.why === 'kept-gone' && s18.ok === false && s18.why === 'kept-none' && sent.length === n17 && s17.signalled.length === 0,
+    `C8 (r12476 (1)): on the snapshot road NOTHING sent is never ok — every kept member gone answers «${s17.why}», a snapshot that kept none «${s18.why}»`);
 
   // THE TWO REAL LEGS (C8): a detached leader held by its handle; its two children known only through the snapshot; «gone» counts a zombie.
   // 主开发 r12298 (3): every session read is ONE bounded scan (membersOf): a read that was CUT (a crowded machine) proves nothing — the
@@ -546,10 +553,10 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
   try {
     if (!(await until(() => look(C.c.pid).n >= 3, 3000))) console.log(`  - SKIP — NOT FORMED: REAL leg C: the shell and its two sleeps were not all seen in its session within 3 s (${JSON.stringify(look(C.c.pid))}): nothing judged`);
     else {
-      const rC = E.signalGroup(C.g, 'SIGTERM');
+      const sentC = [], rC = E.signalGroup(C.g, 'SIGTERM', { kill: (q, sg) => { sentC.push([q, sg]); process.kill(q, sg); } });   // r12476 (4): its seam records every signal it sends
       const goneC = await until(() => { const l = look(C.c.pid); return l.n === 0 && !l.cut; }, 3000), lastC = look(C.c.pid);
       if (!goneC && lastC.cut) console.log(`  · REAL leg C: CUT — the session's read was a cut scan (a crowded machine): it proves nothing either way (${JSON.stringify(lastC)})`);
-      else ok(gateOf(C.g) && rC.by === 'the handle' && verdictOf(goneC), `REAL (r12450): ONE SIGTERM through the record ends a detached leader and its two sleeps (a TERM ends each); its session is empty after it, and no SIGKILL was sent (${rC.by})`);
+      else ok(gateOf(C.g) && rC.by === 'the handle' && JSON.stringify(sentC) === JSON.stringify([[-C.c.pid, 'SIGTERM']]) && verdictOf(goneC), `REAL (r12450, r12476 (4)): signalGroup sent EXACTLY ONE signal, SIGTERM to the group, and nothing else (${JSON.stringify(sentC)}); a TERM ends the detached leader and its two sleeps, and its session is empty after it`);
     }
   } finally { if (C.g) E.endGroup(C.g, 'SIGKILL', { say }); else { try { C.c.kill('SIGKILL'); } catch { /* gone */ } } }
   // r12366 (5): a REAL leg with NO record: a shell that leads no session of its own (not spawned detached) gets no record, said; it is

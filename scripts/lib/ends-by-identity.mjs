@@ -109,7 +109,10 @@ export function endChild(child, signal = 'SIGKILL', { group = false } = {}) {
 //   C8 THE ONE-SIGNAL ROAD (主开发 r12450): signalGroup(record, name) — ONE named signal of the same closed list, through the same
 //      checks (the record, the name, the number above 1, the view, the leader's own line read right before: leaderMoved, shared with
 //      endGroup), and NO grace and NO follow-up kill: for a test whose one polite signal is its own subject (a launcher's SIGTERM, a
-//      stop it then watches). Its leader reaped: each identity the snapshot kept gets the one signal, by identity. It does not read
+//      stop it then watches). Its leader reaped: each identity the snapshot kept gets the one signal, by identity, and its ANSWER
+//      SAYS TRULY WHICH (r12476 (1)): ok only when a signal was sent; none sent is why 'kept-gone' (every kept identity gone) or
+//      'kept-none' (the snapshot kept none); a listing unread at the reap is 'snapshot-unread', nothing signalled; a cut one carries
+//      `cut` in the answer. It does not read
 //      the session again, so a member born after the snapshot is neither signalled nor said on this road (endGroup's «left» line is
 //      endGroup's). Every under-kill of C7 holds for it too.
 const GROUP_RECORDS = new WeakSet();
@@ -141,7 +144,7 @@ export function holdGroup(child, { procRoot = '/proc', say = sayGroup } = {}) {
       const v = ownView(procRoot);
       if (!v.ok) { rec.kept = { ids: [], cut: false, refused: v.why }; return; }
       const m = PI.membersOf({ sid: L }, { procRoot });
-      rec.kept = { ids: m.map((x) => ({ pid: x.pid, starttime: x.starttime, bootId: x.bootId })), cut: !!(m.scan && m.scan.cut) };
+      rec.kept = { ids: m.map((x) => ({ pid: x.pid, starttime: x.starttime, bootId: x.bootId })), cut: !!(m.scan && m.scan.cut), unread: (m.scan && m.scan.unread) || null };   // r12476 (1): a listing that failed is kept as such
     } catch (e) { rec.kept = null; say(`holdGroup: the snapshot of session ${L} at its leader's reap failed (${(e && e.message) || e}) — nothing of it will be ended`); }
   });
   return rec;
@@ -202,9 +205,10 @@ export function endGroup(rec, signal = 'SIGKILL', { say = sayGroup, kill = (p, s
 }
 /** C8 THE ONE-SIGNAL ROAD (主开发 r12450): ONE named signal of the closed list to the group of a record — the same checks as endGroup,
  *  NO grace and NO follow-up kill. Its leader reaped: each identity its snapshot kept gets the one signal, by identity (the session is
- *  not read again). Never throws. `kill`: a leg's capture. → { ok, by, target, signalled: [pids], why } */
+ *  not read again); ok ONLY when one was sent (r12476 (1)). Never throws. `kill`: a leg's capture.
+ *  → { ok, by, target, signalled: [pids], cut, why } */
 export function signalGroup(rec, signal, { say = sayGroup, kill = (p, s) => process.kill(p, s) } = {}) {
-  const res = { ok: false, by: null, target: null, signalled: [], why: null };
+  const res = { ok: false, by: null, target: null, signalled: [], cut: false, why: null };
   try {
     if (!rec || !GROUP_RECORDS.has(rec)) { say('signalGroup: no record of holdGroup — nothing signalled (the helper takes a record, never a number)'); return { ...res, why: 'no-record' }; }
     const sn = signalName(signal);
@@ -220,8 +224,10 @@ export function signalGroup(rec, signal, { say = sayGroup, kill = (p, s) => proc
     }
     if (!rec.kept) { say(`signalGroup: the leader of session ${L} was reaped with no snapshot kept — nothing signalled`); return { ...res, why: 'no-snapshot' }; }
     if (rec.kept.refused) { say(`signalGroup: the snapshot of session ${L} was refused at the reap (${rec.kept.refused}) — nothing signalled`); return { ...res, why: 'no-snapshot' }; }
-    if (rec.kept.cut) say(`signalGroup: the snapshot of session ${L} at its leader's reap was CUT — it proves nothing of the rest`);
+    if (rec.kept.unread) { say(`signalGroup: the listing of session ${L} could not be read at its leader's reap (${rec.kept.unread}) — nothing signalled`); return { ...res, by: 'the snapshot', why: 'snapshot-unread' }; }
+    if (rec.kept.cut) { res.cut = true; say(`signalGroup: the snapshot of session ${L} at its leader's reap was CUT — it proves nothing of the rest`); }
     for (const id of rec.kept.ids) { const r = PI.signalIdentity(id, sn.name, { procRoot, kill }); if (r.ok) res.signalled.push(id.pid); else if (r.why === 'not-ours') say(`signalGroup: ${id.pid} of session ${L} is another user's — not ours, not signalled`); }
+    if (!res.signalled.length) return { ...res, by: 'the snapshot', why: rec.kept.ids.length ? 'kept-gone' : 'kept-none' };   // r12476 (1): none sent is no ok
     return { ...res, ok: true, by: 'the snapshot' };
   } catch (e) { say(`signalGroup: ${(e && e.message) || e} — what was not signalled stands`); return { ...res, why: 'error' }; }
 }

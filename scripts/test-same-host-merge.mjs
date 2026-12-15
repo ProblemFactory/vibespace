@@ -293,7 +293,7 @@ try {
     const run = async (text, tag) => {
       const sc = scene(), H = path.join(ROOT, `stall-${tag}`), m = machineEnv(sc, { BIN, TAR_STALL: H }), kids = [], grs = [];
       const run0 = m._run; m._run = (id, cmd) => (/\/stop'?$|\/stop /.test(cmd) ? Promise.reject(new Error('ssh: connect to host m1: the far disk does not answer')) : run0(id, cmd));
-      const spawn0 = m._spawn; m._spawn = (id, cmd) => { sc.calls.push(cmd); const c = spawn('sh', ['-c', cmd], { env: { ...env(sc), PATH: `${BIN}:${env(sc).PATH}`, TAR_STALL: H }, detached: true }); const g = holdGroup(c); c.kill = (sig) => (g ? signalGroup(g, sig || 'SIGTERM').ok : Object.getPrototypeOf(c).kill.call(c, sig || 'SIGTERM')); kids.push(c); grs.push(g); return c; };   // r12450: the product's kill reaches the GROUP through its record, ONE signal
+      const spawn0 = m._spawn; m._spawn = (id, cmd) => { sc.calls.push(cmd); const c = spawn('sh', ['-c', cmd], { env: { ...env(sc), PATH: `${BIN}:${env(sc).PATH}`, TAR_STALL: H }, detached: true }); const g = holdGroup(c); c.kill = (sig) => (c.exitCode !== null || c.signalCode !== null ? false : g ? signalGroup(g, sig || 'SIGTERM').ok : Object.getPrototypeOf(c).kill.call(c, sig || 'SIGTERM')); kids.push(c); grs.push(g); return c; };   // r12450: the product's kill reaches the GROUP through its record, ONE signal; r12476 (2): a reaped handle's kill answers false and signals nothing, as a real child's does
       const op = { done: 0, total: 0, status: 'running', cancel: null }, facts = [];
       const pending = call(routes(text, tag).__doMove, { host: 'm1', src: sc.from, dest: sc.site, overwrite: true }, { rfs: m, op }).then((r) => { facts.push('answer'); return r; });
       for (let i = 0; i < 400 && !fs.existsSync(`${H}.held`); i++) await turn();   // the stall reached: a fact, a ceiling of turns
@@ -302,8 +302,10 @@ try {
       for (let i = 0; i < 40 && !facts.includes('answer'); i++) await turn();   // the answer awaited — 1 s: a rescue for the RED (its stall
       // holds 30 s), never the judge: the live's words say the road ended its child, whenever its answer came
       // r12433: the rescue's group end goes through each record; no record: the handle's own kill (never the stand-in's group kill)
-      if (!facts.includes('answer')) { facts.push('ceiling'); kids.forEach((c, i) => { if (grs[i]) endGroup(grs[i], 'SIGKILL'); else { try { Object.getPrototypeOf(c).kill.call(c, 'SIGKILL'); } catch { } } }); }
+      const endHeld = () => kids.forEach((c, i) => { if (grs[i]) endGroup(grs[i], 'SIGKILL'); else { try { Object.getPrototypeOf(c).kill.call(c, 'SIGKILL'); } catch { } } });
+      if (!facts.includes('answer')) { facts.push('ceiling'); endHeld(); }
       const res = await pending;
+      endHeld();   // r12476 (3): every held group ends at the scene's close, so a member that ignores the polite signal never stands for its thirty seconds
       return { facts, res, src: read(path.join(sc.from, 'x.txt')), status: op.status };
     };
     const live = await run(FILES, 'r3-cancel-live');
