@@ -102,6 +102,7 @@ if (require.main !== module) { module.exports = { ATTACH_EXT, extForMime, agentA
 const API = process.env.VIBESPACE_API;
 const args = process.argv.slice(2);
 const verb = args[0];
+const CARD_ADDRESS = args.includes('--card-address');   // 主开发 r12660: taken BEFORE the words are put first (watch's words lose the flag) — r12616 (the owner's word): the card's own address is printed ONLY when the agent asks with --card-address (an agent handed it to the chat as the thing it filed); the hub's answer still carries its card field
 const SESS = process.env.VIBESPACE_SESSION_TOKEN || (verb === 'withdraw' ? process.env.VIBESPACE_JOB_TOKEN : null);
 if (!API || !SESS) { console.error('vibespace-channels: not inside a VibeSpace session (VIBESPACE_API / token missing)'); process.exit(2); }
 
@@ -152,39 +153,19 @@ const CH_VERB_FLAGS = {
   const law = TX && typeof TX.flagLaw === 'function' ? TX.flagLaw({ tool: `vibespace-channels ${verb || 'list'}`, argv: args.slice(1), spec: own, doors: CH_SPEC && CH_SPEC.doors ? ['--text', '--text-file'] : [] }) : null;
   if (law) { console.error(law.error); process.exit(TX.STRAY_EXIT); }
 }
-// 主开发 r12652 / r12702, THE LAW: every read by place reads a word THE SCAN FOUND, or nothing. The scan is the flag law's own
-// (agent-cli-text scanArgs: a flag is two dashes and a letter — «--- Summary» is a text) over the verb's own table (its
-// CH_TEXT_SPEC row, else its CH_VERB_FLAGS row, the bare command's list row; the text doors counted as valued); word(k) is the
-// k-th word or undefined, never a flag, so a verb whose word is missing refuses by its own usage and nothing is filed or sent.
-// watch (its rule flags are the hub's grammar) takes its target as written and loses this CLI's own flag only where the flag
-// stands AS a flag (no flag-shaped word right before it that may be waiting for its value). «The flag was given» is the scan's
-// fact, never a match of letters (another flag's value, the text itself).
-const verbSpec = verb === 'watch' ? null : (CH_VERB_FLAGS[verb] || CH_SPEC || (!verb ? CH_VERB_FLAGS.list : null));
-const SCAN = TX && verbSpec && typeof TX.scanArgs === 'function'
-  ? TX.scanArgs(args.slice(1), CH_SPEC && CH_SPEC.doors ? { ...verbSpec, valued: [...(verbSpec.valued || []), '--text', '--text-file'] } : verbSpec)
-  : null;
-// r12720 (c): with no scan (an old copy of the shared module, or none) a verb refuses only where it READS a place and its table
-// names a flag (the flag law judged a table of no flags: its words are words) — the bare command, list, proposals, status with no
-// id, watches read no place and run as at the release
-const NO_FLAGS = (s) => !s || !['valued', 'optional', 'multi', 'bare'].some((k) => (s[k] || []).length);
-const word = (k) => {
-  if (SCAN) return SCAN.words[k - 1] ? SCAN.words[k - 1].word : undefined;
-  if (!verbSpec || (TX && typeof TX.flagLaw === 'function' && NO_FLAGS(verbSpec))) return args[k];
-  console.error(`vibespace-channels ${verb || 'list'}: refused — this CLI's word scan (agent-cli-text.js scanArgs) is missing beside it, so a flag could not be told from a word; nothing was sent — ask the user to reinstall the agent tools (Manage agents → the machine → Install)`);
-  process.exit(2);
-};
-let CARD_ADDRESS = !!(SCAN && SCAN.flags.some((f) => f.name === '--card-address' && f.bare));   // r12616: the card line only when asked
-if (verb === 'watch') {   // r12720 (b): the flag pattern guarded (an old copy may lack it); (e): the flag twice — each copy leaves
-  const flagWord = TX && TX.FLAG_WORD instanceof RegExp ? TX.FLAG_WORD : /^--[A-Za-z][A-Za-z0-9-]*(=[\s\S]*)?$/;
-  for (let i = 1; i < args.length;) {
-    const before = String(args[i - 1]);
-    if (args[i] === '--card-address' && !(flagWord.test(before) && !before.includes('=') && before !== '--card-address')) { args.splice(i, 1); CARD_ADDRESS = true; continue; }
-    i++;
+// 主开发 r12652, THE LAW: a flag is never a verb's conversation, its text or its reason, at ANY place among the words. Every verb
+// reads its words by PLACE (args[1], args[2], chText(n)); so once the flag law has judged them, the words stand FIRST, in the order
+// the scan finds them, and every flag follows with its value — `reply <conv> --card-address "text"` files «text», as
+// `reply <conv> "text" --card-address` does (the release filed «--all» for `reply <conv> --all "text"`). watch is not reordered
+// (its rule flags are the hub's grammar): this CLI's own --card-address is taken out of its words.
+{
+  const verbSpec = verb === 'watch' ? null : (CH_VERB_FLAGS[verb] || CH_SPEC || (!verb ? CH_VERB_FLAGS.list : null));
+  if (TX && verbSpec && typeof TX.positionals === 'function') {
+    const scanSpec = CH_SPEC && CH_SPEC.doors ? { ...verbSpec, valued: [...(verbSpec.valued || []), '--text', '--text-file'] } : verbSpec;
+    const tail = args.slice(1), at = new Set(TX.positionals(tail, scanSpec).map((p) => p.at));
+    args.splice(1, tail.length, ...tail.filter((_, i) => at.has(i)), ...tail.filter((_, i) => !at.has(i)));
   }
-}
-{   // 主开发 r12720 (d): a text door whose value spells one of this verb's own flags (the value forgotten) — refused by name
-  const law = TX && typeof TX.doorSpellsFlag === 'function' && DOORS ? TX.doorSpellsFlag({ tool: `vibespace-channels ${verb || 'list'}`, doors: DOORS, spec: CH_SPEC }) : null;
-  if (law) { console.error(law.error); process.exit(TX.STRAY_EXIT); }
+  if (verb === 'watch') { const i = args.indexOf('--card-address'); if (i > 0) args.splice(i, 1); }
 }
 /** this verb's ONE text (the argument at index `at` — or, at = 'scan', the verb's last named positional as the scan finds
  *  it — or its door); any stray word ⇒ refused, exit 2, nothing sent */
@@ -210,7 +191,6 @@ function chText(at) {
 async function answerOf(res) { return JSON.parse(String(await res.text()).replace(/(vswh|vswp|vsil|vslk)_[A-Za-z0-9_-]*/g, '$1_[withheld]')); }
 // B-3dc8 U1b (r6400 item 12): THE ONE DOOR — an awaiting draft's own one-card page, from the hub's answer; relative = the instance has
 // no public address set
-const CARD_ADDRESS = args.includes('--card-address');   // r12616 (the owner's word): the card's own address is printed ONLY when the agent asks with --card-address (an agent handed it to the chat as the thing it filed); the hub's answer still carries its card field
 const cardLine = (a) => { if (CARD_ADDRESS && a && a.card && a.card.url) console.log('  card address, ONLY for a message you send the user OUTSIDE VibeSpace (a Lark message, a mail) — NEVER in your chat reply (this conversation already shows the card; link a file by its absolute path): ' + a.card.url + (a.card.relative ? '  (a path on this hub: the instance has no public address set — join it to the address the user opens VibeSpace at)' : '')); };
 async function call(method, p, body, cc = {}) {
   const res = await CC.call(API + p, {

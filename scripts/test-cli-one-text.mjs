@@ -150,9 +150,11 @@ const srv = http.createServer((req, res) => {
     else if (p === '/api/agent/feedback') j = { report: { id: 'fb-1' }, ...counted(body.text) };   // r6135: the feedback tool
     else if (p === '/api/agent/feedback/mine') j = { reports: [] };
     else if (p === '/api/agent/vault/secret-request') j = { ok: true, filed: 'asked the user', target: {}, requestId: 'vr-1' };   // §8: the vault's paste request
+    else if (p === '/api/agent/channels/recall') j = { ok: true, proposal: { id: 'pr-5', state: 'awaiting-approval', recall: { msg: body.msg } } };   // §8b
+    else if (p === '/api/agent/channels/watch' && (body.args || []).includes('wake')) j = { proposed: true, filed: 'a wake request is in the user\'s tray', request: { id: 'wr-1' }, dailyWakeCap: 3, target: body.target };   // §8b: the wake watch
     // lane bl-mail (r6017): watch's grammar is the SERVER's — it refuses a flag it does not know by name (src/channel-watch-spec.js)
     else if (p === '/api/agent/channels/watch' && (body.args || []).includes('--bogus')) { res.statusCode = 400; j = { error: 'unknown flag --bogus — watch takes --mode …', code: 'unknown-flag' }; }
-    if (FAKE.card && j && !j.error && /^\/api\/agent\/(user-todo|channels\/(reply|compose|request)|vault\/secret-request)$/.test(p) && (p !== '/api/agent/user-todo' || body.add)) j.card = FAKE.card;   // §8
+    if (FAKE.card && j && !j.error && /^\/api\/agent\/(user-todo|channels\/(reply|compose|request|react|recall|watch)|vault\/secret-request)$/.test(p) && (p !== '/api/agent/user-todo' || body.add)) j.card = FAKE.card;   // §8
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify(j));
   });
@@ -576,6 +578,49 @@ console.log('§8 THE CARD\'S OWN ADDRESS NEVER REACHES AN AGENT UNASKED (主开�
   ok(Object.values(got).every((g) => filed(g.asked) && lineOf(g.asked).length === 1 && lineOf(g.asked)[0].startsWith('  card address, ONLY for a message you send the user OUTSIDE VibeSpace') && lineOf(g.asked)[0].endsWith(' https://hub.example/card.html#outbox/p-9')),
     'asked with --card-address: each prints exactly ONE line with the address and what it is for (never the chat reply) — the flag is the tool\'s own (no flag law refused it, the watch grammar never sees it)',
     Object.fromEntries(Object.entries(got).map(([k, g]) => [k, { code: g.asked.code, lines: lineOf(g.asked), err: g.asked.err.slice(-200) }])));
+}
+
+console.log('§8b THE FLAG IS NEVER A WORD (主开发 r12652): every filing verb of the three tools DRIVEN with --card-address first, between and last — what was FILED is the words, never the flag (the release refused the flag by name; the lined unit filed it as the text)');
+{
+  FAKE.card = { url: 'https://hub.example/card.html#outbox/p-9', relative: false };
+  const ASKF = path.join(REPO, 'data/bin/vibespace-ask'), CHNF = path.join(REPO, 'data/bin/vibespace-channels'), VLTF = path.join(REPO, 'data/bin/vibespace-vault');
+  const F = '--card-address';
+  // [file, the verb's words, the flags after them, the route, what the filed body must hold]
+  const VERBS = {
+    reply: [CHNF, ['reply', 'lark/oc_1', 'hello there'], [], '/api/agent/channels/reply', (b) => b.conv === 'lark/oc_1' && b.text === 'hello there'],
+    compose: [CHNF, ['compose', 'gmail-1', 'the body words'], ['--to', 'a@example.com', '--subject', 'Hi'], '/api/agent/channels/compose', (b) => b.account === 'gmail-1' && b.text === 'the body words' && b.subject === 'Hi'],
+    request: [CHNF, ['request', 'lark/oc_1', 'to read the thread'], [], '/api/agent/channels/request', (b) => b.conv === 'lark/oc_1' && b.why === 'to read the thread'],
+    react: [CHNF, ['react', 'lark/oc_1', 'om_1', 'THUMBSUP'], [], '/api/agent/channels/react', (b) => b.conv === 'lark/oc_1' && b.msg === 'om_1' && b.key === 'THUMBSUP' && b.op === 'add'],
+    unreact: [CHNF, ['unreact', 'lark/oc_1', 'om_1', 'THUMBSUP'], [], '/api/agent/channels/react', (b) => b.conv === 'lark/oc_1' && b.msg === 'om_1' && b.key === 'THUMBSUP' && b.op === 'remove'],
+    recall: [CHNF, ['recall', 'lark/oc_1', 'om_2'], [], '/api/agent/channels/recall', (b) => b.conv === 'lark/oc_1' && b.msg === 'om_2'],
+    'watch (wake)': [CHNF, ['watch', 'lark/oc_1'], ['--mode', 'wake'], '/api/agent/channels/watch', (b) => b.target === 'lark/oc_1' && !(b.args || []).includes(F)],
+    ask: [ASKF, ['a question with its card'], [], '/api/agent/user-todo', (b) => !!b.add && b.add.text === 'a question with its card'],
+    'vault request': [VLTF, ['request', 'the build key'], ['--purpose', 'to run the build'], '/api/agent/vault/secret-request', (b) => b.words === 'the build key' && b.purpose === 'to run the build'],
+  };
+  const placed = (words, flags, where) => (where === 'none' ? [...words, ...flags] : where === 'first' ? [words[0], F, ...words.slice(1), ...flags] : where === 'between' ? [...words.slice(0, words.length - 1), F, words[words.length - 1], ...flags] : [...words, ...flags, F]);
+  const filedOf = (r, route) => r.calls.filter((c) => c.method === 'POST' && c.path === route);
+  const said = {};
+  for (const [v, [file, words, flags, route, holds]] of Object.entries(VERBS)) {
+    for (const where of ['none', 'first', 'between', 'last']) {
+      if (file === ASKF && where === 'first') continue;   // ask's words begin at its question (no verb word before it): «first» is «between»
+      const r = await run(file, placed(words, flags, where));
+      const filed = filedOf(r, route);
+      const cardLines = r.out.split('\n').filter((l) => l.includes('card.html')).length;
+      said[`${v} ${where}`] = { code: r.code, filed: filed.length, ok: filed.length === 1 && holds(filed[0].body) && !JSON.stringify(filed[0].body).includes(F), card: cardLines, err: r.err.slice(-160) };
+    }
+  }
+  FAKE.card = null;
+  ok(Object.values(said).every((s) => s.code === 0 && s.filed === 1 && s.ok) && Object.entries(said).every(([k, s]) => s.card === (k.endsWith(' none') ? 0 : 1)),
+    'THE LAW (r12652): reply, compose, request, react, unreact, recall, the wake watch, ask and the vault\'s paste request each FILE their own words with the flag first, between or last (never the flag as a text, a reason, a key or a conversation), and print the card line exactly when the flag is given; with no flag, none', said);
+  // RED: today's form of the lined unit (the words read by place, the flag where it stands) — a copy with the law's reorder cut
+  const chSrcL = read('data/bin/vibespace-channels');
+  const ML = mutantCopies('cli-flag-word', REPO);
+  const chToday = ML.write('data/bin/vibespace-channels', editAnchor(chSrcL, "  if (TX && verbSpec && typeof TX.positionals === 'function') {", "  if (false) {", 'data/bin/vibespace-channels'), 'no-word-law');
+  FAKE.card = { url: 'https://hub.example/card.html#outbox/p-9', relative: false };
+  const red = await run(chToday, ['reply', 'lark/oc_1', F, 'hello there']);
+  FAKE.card = null;
+  const redFiled = filedOf(red, '/api/agent/channels/reply');
+  ok(red.code === 0 && redFiled.length === 1 && redFiled[0].body.text === F, 'RED (the lined unit\'s form, the reorder cut, in a copy): «reply <conv> --card-address "hello there"» FILES the flag\'s own name as the text, exit 0 — the leg above can fail', { code: red.code, filed: redFiled.map((c) => c.body) });
 }
 
 srv.close();

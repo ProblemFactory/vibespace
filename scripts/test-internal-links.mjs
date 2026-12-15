@@ -356,7 +356,14 @@ console.log('⑧ THIS HUB\'S OWN CARD ADDRESS (主开发 r12613 B / r12617): an 
       try { r._openLinkTarget(linkEl(href), href, null, { pressed: true }); } catch (e) { seen.push(`threw:${String(e && e.message).slice(0, 60)}`); }
       return { seen: seen.slice(), opened: opened.slice() };
     };
-    return { press, click, menuOpen };
+    const menuRow = (href) => {   // r12652 (1): the right-click / long-press menu's op row
+      const rows = [], was = globalThis.__vsOp; globalThis.__vsOp = (k, o) => { rows.push({ k, ...(o || {}) }); };
+      const { r, ml } = renderer(false); r.setupLinkHandler();
+      try { ml._ls.contextmenu({ target: linkEl(href), preventDefault() { }, stopPropagation() { }, clientX: 1, clientY: 2 }); } catch { }
+      globalThis.__vsOp = was;
+      return rows.filter((x) => x.k === 'link-open').map((x) => `${x.kind}:${x.outcome}:${x.base}`).join();
+    };
+    return { press, click, menuOpen, menuRow };
   };
   const S = await scene(null);
   const P = {
@@ -372,6 +379,8 @@ console.log('⑧ THIS HUB\'S OWN CARD ADDRESS (主开发 r12613 B / r12617): an 
   ok(C.plain.seen.join() === 'outbox:p-held' && C.plain.ops.join() === 'link-open:opened' && C.tap.seen.join() === 'inbox:ut-held' && !C.other.seen.length && !C.other.ops.includes('link-open:opened') && !C.other.opened.length
     && C.open.seen.join() === 'inbox:ut-of-rq' && !C.open.opened.length,
     'THE CHAT\'s press point (the real ChatRenderers): a PLAIN press on this hub\'s card opens its item (not the copy road), a phone\'s tap too (not its two-item menu), the menus\' Open too (no new tab); another instance\'s card keeps the copy road', C);
+  const MR = { card: S.menuRow('/card.html#foryou/ut-held'), path: S.menuRow('/home/x/notes.md') };
+  ok(MR.card === 'url:menu:' && MR.path === 'path:menu:notes.md', 'r12652 (1): the menu\'s op row classes this hub\'s card written as a bare path as an ADDRESS (no base: no item id in a row that can leave in a bundle); a real path keeps its last part as before', MR);
   const R = await scene(OLD_CHAT);
   const RC = { plain: R.click('https://hub.example/card.html#outbox/p-held'), open: R.menuOpen('https://hub.example/card.html#outbox/p-held') };
   ok(!RC.plain.seen.length && !RC.plain.ops.includes('link-open:opened') && RC.open.opened.join() === 'https://hub.example/card.html#outbox/p-held' && !RC.open.seen.length,
