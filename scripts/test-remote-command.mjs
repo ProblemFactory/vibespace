@@ -317,11 +317,9 @@ try {
     //   src/spawn/ssh.js 9 → 10: the hook register's ask in a call of its own (78ad2dc21, B-1bdf unit 2a's follow: the sign-in notice's
     //   bounded register), a SECOND ssh process after the tools' ship, a fixed command
     const FOUNDING = {
-      'src/hosts.js': 31, 'src/remote-fs.js': 4,   // (ii-a): hosts 34 → 31 (the transcript fetch), remote-fs 27 → 4; (ii-b): src/routes/files.js 15 → none (its fifteen sites built)
+      'src/hosts.js': 31, 'src/remote-fs.js': 4,   // (ii-a): hosts 34 → 31 (the transcript fetch), remote-fs 27 → 4; (ii-b): src/routes/files.js 15 → none (its fifteen sites built); the train form's three staged sites (r12427 (2)) → none: built by their own unit (r12439 (1))
       'src/spawn/ssh.js': 8, 'src/server/mounts-plugins-wiring.js': 5,   // (ii-c): ssh.js 9 → 7 (the terminal, the chat's keeper road); THE CHAIN's TRAIN FORM (a rise at the pick's
       // meeting, 主开发's word r12439): ssh.js 7 → 8 — the train's own bounded register call, entering the census for the first time (record 3285, B-1bdf unit 2a's follow: the train's 78ad2dc21)
-      'src/routes/files.js': 3,   // THE CHAIN's TRAIN FORM (r12427 (2), r12439): B-420a's staged copy on one ssh machine — its start, its Cancel's mark and the mark's
-      // removal (records 3390 to 3393: the train's 862fafd2c, 369066f0e, f7b64a31a), LISTED DEBT by name until the builder's own unit next
       'src/ws-create.js': 3, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 3, 'src/server/boot-restore.js': 1,   // (ii-c): boot-restore 3 → 1 (the restore, its probe)
       'src/server/account-usage-routes.js': 2, 'src/ctx-sync.js': 2, 'src/server/remote-cli.js': 2, 'src/ws-handler.js': 1, 'src/writer-sweep.js': 1,
       'src/server/stdout/claude-stream-json.js': 1, 'src/incident.js': 1, 'src/agentd/client.js': 1, 'src/agentd/attach-cli.js': 1,
@@ -642,6 +640,12 @@ try {
     const NOT_SH = (SHELLS.find(([n]) => n === 'zsh') || SHELLS.find(([n]) => n === 'bash') || SHELLS.find(([n]) => n !== 'sh') || [null])[0];
     const FRNOSRC = MC.load(FR_REL, anchored(readRel(FR_REL), ' || echo "VS-SRC-FAILED $?" >&2; } | ( ${merge} )`;', '; } | ( ${merge} )`;', 'the source tar\'s failure said') + '\nmodule.exports.__doMove = doMove;\n', 'files-no-src');
     const rows = [];
+    // (主开发 r12439 (1)) the staged start's RED: a copy handing the same script with its names as words of a «set --» line, quoted into the
+    // script text and handed as a string the builder did not make (the train form's ledger debt, before this unit)
+    const FRSTR = MC.load(FR_REL, anchored(readRel(FR_REL), 'try { child = R.fs._spawn(R.host, RC.remoteCommand(stagedCopyLine(built), stagedCopyArgs(built))); }',
+      "try { child = R.fs._spawn(R.host, `sh -c ${require('../remote-fs').shq(`set -- ${[built.from, built.to, path.posix.dirname(built.to), '', '', String(built.replace || '')].map((x) => require('../remote-fs').shq(x)).join(' ')}\n${SYNC_FILE}\n${SYNC_TREE}\n${stagedCopyScript(built)}`)}`, { unbuilt: true }); }",
+      'the staged start a string') + '\nmodule.exports.__doCopy = doCopy;\n', 'files-staged-string');
+    let stagedRed = [];
     if (!SHELLS.length) notFormed('⑨b the files roads', 'no shell found on this machine');
     for (const [sname, argv] of SHELLS) {
       const d = freshDir('files9b'), home = path.join(d, 'home'), bin = path.join(d, 'bin'), sentLog = path.join(d, 'sent');
@@ -660,6 +664,12 @@ try {
       await step('fileReplace', async () => { const r = await call(FR.__doCopy, { src: path.join(home, 'src', H[1]), dest: `~/rep/${H[2]}`, host: 'h9', overwrite: true }); return r.code === 200 && read(path.join(home, 'rep', H[2])) === 'the new bytes\n'; });
       put(path.join(home, 'mv', H[3]), 'moved bytes\n'); put(path.join(home, 'mv', H[4]), 'old\n');
       await step('fileMove', async () => { const r = await call(FR.__doMove, { src: path.join(home, 'mv', H[3]), dest: path.join(home, 'mv', H[4]), host: 'h9', overwrite: true }); return r.code === 200 && read(path.join(home, 'mv', H[4])) === 'moved bytes\n' && !fs.existsSync(path.join(home, 'mv', H[3])); });
+      // B-420a's staged road for a copy to a NEW name (主开发 r12439 (1): its start built, the names its arguments): a file, and a folder of every
+      // hostile name (its walk: the folders made private, the files, the modes deepest first) into a folder whose name begins with a dash
+      put(path.join(home, 'new', H[9]), 'a new copy\n'); fs.mkdirSync(path.join(home, '-newto'), { recursive: true });
+      await step('fileNew', async () => { const r = await call(FR.__doCopy, { src: path.join(home, 'new', H[9]), dest: path.join(home, '-newto', H[11]), host: 'h9' }); return r.code === 200 && read(path.join(home, '-newto', H[11])) === 'a new copy\n'; });
+      const T0 = path.join(home, 'new', `tree ${H[0]}`), T0N = path.join(home, '-newto', `copied ${H[9]}`); H.forEach((n, i) => put(path.join(T0, 'in', n), `copied ${i}\n`));
+      await step('folderNew', async () => { const r = await call(FR.__doCopy, { src: T0, dest: T0N, host: 'h9' }); return r.code === 200 && H.every((n, i) => read(path.join(T0N, 'in', n)) === `copied ${i}\n`) && !fs.readdirSync(path.dirname(T0N)).some((x) => x.includes('.vs-partial')); });
       const T1 = path.join(home, '-from', `tree ${H[2]}`), T2 = path.join(home, 'into', `site ${H[7]}`);
       H.forEach((n, i) => put(path.join(T1, n), `new ${i}\n`)); put(path.join(T2, H[0]), 'old 0\n'); put(path.join(T2, 'keep.txt'), 'kept\n');
       await step('folderReplace', async () => { const r = await call(FR.__doCopy, { src: T1, dest: T2, host: 'h9', overwrite: true }); return r.code === 200 && H.every((n, i) => read(path.join(T2, n)) === `new ${i}\n`) && read(path.join(T2, 'keep.txt')) === 'kept\n' && !fs.readdirSync(T2).some((x) => x.startsWith('.vs-partial')); });
@@ -684,15 +694,20 @@ try {
         // its RED's scene formed: the merge ran (x.txt landed), y.txt alone lost
         await step('unreadRed', async () => { const r = await call(FRNOSRC.__doMove, { src: v.s, dest: v.t, host: 'h9', overwrite: true }); const lost = r.code === 200 && read(path.join(v.t, 'x.txt')) === 'new x\n' && !fs.existsSync(v.s) && !fs.existsSync(path.join(v.t, 'sub', 'y.txt')); if (fs.existsSync(v.y)) fs.chmodSync(v.y, 0o644); return lost; });
       }
-      const sent = fs.existsSync(sentLog) ? fs.readFileSync(sentLog, 'utf8').split('\0').filter(Boolean) : [];
+      const sentNow = () => (fs.existsSync(sentLog) ? fs.readFileSync(sentLog, 'utf8').split('\0').filter(Boolean) : []);
+      const sent = sentNow();
+      if (sname === SHELLS[0][0]) {   // the RED, once: the staged start as a string (its names quoted into the script text, the release's way)
+        put(path.join(home, 'red', H[1]), 'red bytes\n'); fs.mkdirSync(path.join(home, 'redto'), { recursive: true });
+        try { await call(FRSTR.__doCopy, { src: path.join(home, 'red', H[1]), dest: path.join(home, 'redto', H[3]), host: 'h9' }); } catch { }
+        stagedRed = sentNow().slice(sent.length).filter((c) => c.includes('VS-COPY-DONE')).map((c) => RC.isBuilt(c));
+      }
       const failed = Object.keys(got).filter((k) => got[k] !== true);
-      const stagedStart = (c) => /^sh -c 'sync_form\(\) \{/.test(c) && c.includes('VS-COPY-DONE');   // B-420a's staged copy's start: LEDGER DEBT BY NAME (r12439)
-      rows.push({ shell: sname, failed, bad, marked: marked(d) || marked(home), unbuilt: sent.filter((c) => !RC.isBuilt(c) && !stagedStart(c)).map((c) => c.slice(0, 120)), staged: sent.filter(stagedStart).length, sent: sent.length });
+      rows.push({ shell: sname, failed, bad, marked: marked(d) || marked(home), unbuilt: sent.filter((c) => !RC.isBuilt(c)).map((c) => c.slice(0, 120)), staged: sent.filter((c) => c.includes('VS-COPY-DONE')).length, sent: sent.length });
     }
     if (!SHELLS.some(([, a]) => a[0] === 'busybox')) notFormed('⑨b the paste sweep\'s red (the release\'s -mmin / -delete under BusyBox\'s own find)', 'no busybox on this machine');
     if (!NOT_SH || ROOTED) notFormed('⑨b the reader that fails mid-way under a login shell that is not sh', ROOTED ? 'run as root: a file its owner may not read is read all the same' : 'no login shell but sh on this machine');
-    if (SHELLS.length) ok(rows.every((x) => !x.failed.length && !x.bad.length && !x.marked && !x.unbuilt.length && x.sent >= 10),
-      `files.js's roads under ${rows.map((x) => `${x.shell} (${x.sent} commands, every one the builder's but ${x.staged} staged copy start${x.staged === 1 ? '' : 's'}: the ledger's debt by name, r12439)`).join(', ')}: on one machine a file replaced at a «~/» name, a file moved with Replace, a folder of ${H.length} hostile names (one holding a new line) replaced from a folder whose name begins with a dash (the three-layer road: reader and merge one script), its size by du, the paste sweep (POSIX's -mtime and -exec rm: RED under BusyBox's own find, the release's -mmin and -delete removed nothing); between two machines a file (into a folder whose name begins with a dash), a folder new there and a folder replaced there (read from a folder whose name begins with a dash) — each landed byte for byte, no marker made${NOT_SH && !ROOTED ? `; under ${NOT_SH} a move whose source cannot be read whole: said, the source KEPT — RED (the source tar's failure unsaid, a copy): the source removed, its unread file LOST` : ''}`,
+    if (SHELLS.length) ok(rows.every((x) => !x.failed.length && !x.bad.length && !x.marked && !x.unbuilt.length && x.sent >= 10 && x.staged >= 4) && stagedRed.length > 0 && stagedRed.every((b) => b === false),
+      `files.js's roads under ${rows.map((x) => `${x.shell} (${x.sent} commands, every one the builder's, ${x.staged} of them the staged copy's)`).join(', ')}: on one machine a file replaced at a «~/» name, a file moved with Replace, a file and a folder of every hostile name copied to a new name into a folder whose name begins with a dash (the staged road: 主开发 r12439 (1), its start built — RED (the staged start handed as a string, its names quoted into the script text, a copy): ${stagedRed.length ? stagedRed.map((b) => (b ? 'read the builder\'s' : 'read NOT the builder\'s')).join(', ') : 'nothing sent'}), a folder of ${H.length} hostile names (one holding a new line) replaced from a folder whose name begins with a dash (the three-layer road: reader and merge one script), its size by du, the paste sweep (POSIX's -mtime and -exec rm: RED under BusyBox's own find, the release's -mmin and -delete removed nothing); between two machines a file (into a folder whose name begins with a dash), a folder new there and a folder replaced there (read from a folder whose name begins with a dash) — each landed byte for byte, no marker made${NOT_SH && !ROOTED ? `; under ${NOT_SH} a move whose source cannot be read whole: said, the source KEPT — RED (the source tar's failure unsaid, a copy): the source removed, its unread file LOST` : ''}`,
       rows.filter((x) => x.failed.length || x.bad.length || x.marked || x.unbuilt.length).slice(0, 3));
   }
 

@@ -831,21 +831,21 @@
   },
   {
    "file": "src/routes/files.js",
-   "at": "const child = R.fs._spawn(R.host, `sh -c ${sqm(script)}`, { unbuilt: true });   // B-3972 chain's TRAIN FORM (主开发 r12427 (2)): B-420a's staged start, LISTED DEBT by name (the builder: its own unit nex",
+   "at": "try { child = R.fs._spawn(R.host, RC.remoteCommand(stagedCopyLine(built), stagedCopyArgs(built))); } catch (e) { return { status: 400, body: { ...fsErrorBody(e), error: lastWords(e && e.message) || St",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "child.once('close', () => { closed = true; if (markSent) markSent.finally(() => R.fs._run(R.host, `rm -f -- ${sqpm(mark)}`, { unbuilt: true }).catch(() => { })); });",
+   "at": "child.once('close', () => { closed = true; if (markSent) markSent.finally(() => Promise.resolve().then(() => R.fs._run(R.host, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; rm -f -- \"$m\"`, [mark])",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "if (op) { op.holdsCancel = true; op.cancel = () => { if (closed || markSent) return; if (naming) { op.cancelRoad = 'landed'; return; } markSent = R.fs._run(R.host, `: > ${sqpm(mark)}`, { unbuilt: true",
+   "at": "if (op) { op.holdsCancel = true; op.cancel = () => { if (closed || markSent) return; if (naming) { op.cancelRoad = 'landed'; return; } markSent = R.fs._run(R.host, RC.remoteCommand(`${dec('m', 1)}; ${",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   }
  ]
 }
