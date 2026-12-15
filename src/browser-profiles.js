@@ -1858,10 +1858,18 @@ function notOwnerRefusal({ label = '' } = {}) {
 }
 /** The Task Group list could not be read, and a Task Group row might have admitted the asker: refused BY NAME (never
  *  `not_owner` — a store that threw is not "no groups"; a lease already held is KEPT). */
-function groupsUnreadableRefusal({ label = '' } = {}) {
+function groupsUnreadableRefusal({ label = '', cause = null } = {}) {
+  const L = label || 'this profile';
+  // UNIT B (主开发 r12441 B4): the SECOND CAUSE is said ONLY on its own road (a stopped owner's job whose folder was never recorded, its
+  // conversation gone — the route marks it `job_folder_unknown`), with a remedy that is true there: running it again never helps
+  if (cause === 'job_folder_unknown') return {
+    ok: false, code: 'groups_unreadable', cause,
+    error: `whether "${L}" is yours through a Task Group could not be judged — this background job's conversation is gone and the folder it was made in was never recorded (a job made before that record: only a group that names the conversation itself counts); running it again will not change that`,
+    remedy: `ask the user to have a live conversation make this job again (its folder is then recorded), or to give "${L}" to the job's conversation itself rather than through a Task Group`,
+  };
   return {
     ok: false, code: 'groups_unreadable',
-    error: `whether "${label || 'this profile'}" is yours through a Task Group could not be judged — the Task Group list could not be read, or this background job's conversation is gone and the folder it was made in was never recorded (a job made before that record: only a group that names the conversation itself counts); run the same command again once`,   // G9's follow (r12393): the second cause
+    error: `whether "${L}" is yours through a Task Group could not be judged — the Task Group list could not be read; run the same command again once`,
     remedy: 'run the same command again once; if it repeats, tell the user',
   };
 }
@@ -1921,7 +1929,7 @@ function mayAttach(profile, { browserKey, conversationKeys = null, taskIds = [],
   const keys = (Array.isArray(conversationKeys) ? conversationKeys : []).filter(Boolean).map(String);
   const v = GM.admits([row], linked ? { peer, conversationKeys: keys } : { conversationKeys: keys.length ? keys : [K || 'unknown-caller'], groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds : [], groupsUnreadable: !!groupsUnreadable });
   if (v.ok) return v.via === 'peer' ? { ok: true, via: 'peer' } : v.via === 'everyone' ? { ok: true, via: 'all' } : v.via === 'conversation' ? { ok: true, via: 'conversation' } : { ok: true, via: 'task', taskId: v.entry.id, ...(v.inherited ? { inherited: true, through: GM.lineageWords(v, nameOf) } : {}) };   // the chain's cure (B): «through its parent Task Group X»
-  if (v.code === 'groups_unreadable') return groupsUnreadableRefusal({ label: profile.label });
+  if (v.code === 'groups_unreadable') return groupsUnreadableRefusal({ label: profile.label, cause: typeof groupsUnreadable === 'string' ? groupsUnreadable : null });   // UNIT B (r12441 B4): the cause the route marked
   // the chain's cure (B): a refusal the lineage decided says so — an exception reached through a parent, a «仅本组» entry that held a child out
   const lw = GM.lineageWords(v, nameOf), withLw = (r) => (lw ? { ...r, error: `${r.error}; ${lw}`, ...(v.only ? { only: { kind: 'group', id: v.only.id } } : {}), ...(v.inherited ? { inherited: true } : {}) } : r);
   if (v.code === 'excepted') return withLw(exceptedRefusal({ label: profile.label }));

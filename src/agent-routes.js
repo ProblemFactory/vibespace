@@ -3119,6 +3119,9 @@ app.post('/api/agent/jobs', answersEveryThrow(async function jobsCreateRoute(req
       // G9's follow (主开发 r12393): the owner's folder and machine at the job's making — the live road's own inputs — so a stopped or
       // removed owner's job is judged in the groups that hold its folder (src/server/mounts-plugins-wiring.js stoppedOwnerTasks)
       ...(typeof a.session.cwd === 'string' && a.session.cwd ? { cwd: a.session.cwd } : {}), ...(a.session.host || a.session.hostId ? { hostId: String(a.session.host || a.session.hostId) } : {}),
+      // UNIT B (r12441 B3): the Task Groups the conversation was STARTED INTO — the live road hands them to its membership (the window before the
+      // group's own bind lands, or a bind that never did); recorded beside the folder so the stopped road agrees
+      ...((() => { const g = [...new Set([...(Array.isArray(a.session._initialGroupIds) ? a.session._initialGroupIds : []), a.session._initialGroupId].filter((x) => typeof x === 'string' && x))]; return { initialGroupIds: g }; })()),   // ALWAYS recorded (none: []): a job with no such field was made before this record
     },
   };
   // lane vault-job-road (L0's acceptance, «no silent failures»): a body field this route does not copy is refused BY NAME —

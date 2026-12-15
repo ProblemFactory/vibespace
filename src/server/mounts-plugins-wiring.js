@@ -36,13 +36,24 @@ const grantMemberIds = (tasks, a, reader) => (typeof tasks.isHeldUnread === 'fun
 // parents, still count). The membership is read as the live road reads it (grantMemberIds: a HELD store throws, a folder still being
 // read rides `.unread`). The folder stands in the job's store record only (jobs.json, owner.cwd / owner.hostId), never in a journal line.
 const ownerKeysOf = (cid) => { const s = typeof cid === 'string' ? cid : ''; if (!s) return []; let hs = []; try { hs = require('../harnesses').ids(); } catch { hs = []; } return [...new Set([s, ...['claude', ...hs].map((b) => `${b}:${s}`)])]; };
-const stoppedOwnerGroupIds = (tasks, cid, where = null) => { const at = where || {}, out = []; let unread = false; for (const k of ownerKeysOf(cid)) { const ids = grantMemberIds(tasks, { sessionKey: k, cwd: at.cwd, hostId: at.hostId }); if (ids.unread) unread = true; for (const g of ids) if (!out.includes(g)) out.push(g); } if (unread) Object.defineProperty(out, 'unread', { value: true, enumerable: false }); return out; };
-const keptOwnerRow = (cid) => { try { const keys = new Set(ownerKeysOf(cid)); const k = require('../routes/sessions').keptSessions(); return (k && Array.isArray(k.rows) ? k.rows : []).find((x) => x && keys.has(x.sessionKey)) || null; } catch { return null; } };
-const stoppedOwnerTasks = (tasks, cid, owner = null, keptRowOf = keptOwnerRow) => {
-  const row = typeof keptRowOf === 'function' ? keptRowOf(cid) : null;   // (r12394 (II)) the conversation as the sessions list holds it NOW, first
-  let where = row && typeof row.cwd === 'string' && row.cwd ? { cwd: row.cwd, hostId: row.hostId || row.host || null } : null;
-  if (!where && owner && typeof owner.cwd === 'string' && owner.cwd) where = { cwd: owner.cwd, hostId: owner.hostId || null };   // else the folder recorded at the job's making
-  const ids = stoppedOwnerGroupIds(tasks, cid, where);
+const stoppedOwnerGroupIds = (tasks, cid, where = null) => { const at = where || {}, out = []; let unread = false; for (const k of ownerKeysOf(cid)) { const ids = grantMemberIds(tasks, { sessionKey: k, cwd: at.cwd, hostId: at.hostId, initialGroupIds: at.initialGroupIds }); if (ids.unread) unread = true; for (const g of ids) if (!out.includes(g)) out.push(g); } if (unread) Object.defineProperty(out, 'unread', { value: true, enumerable: false }); return out; };
+// UNIT B (主开发 r12441 B1): the conversation's row the sessions route KEEPS — real since UNIT A (keptRow: the last sweep's facts, a read: no
+// sweep, no disk); the release's kept-rows read named a field nobody sets, so this row was never found and the order below never ran
+const keptOwnerRow = (cid) => { try { const S = require('../routes/sessions'); for (const k of ownerKeysOf(cid)) { const r = S.keptRow(k); if (r && r.row) return r.row; } } catch { } return null; };
+/** THE FOLDER, THE MACHINE AND THE INITIAL GROUPS a stopped owner's job is judged by (r12394 (II), r12441 B2 / B3): the kept row's folder
+ *  and machine first (the conversation as the list holds it now), else the job's record; the initial groups the conversation was started
+ *  into, recorded at the job's making (owner.initialGroupIds — the live road hands a running conversation's own). → { cwd, hostId,
+ *  initialGroupIds } | null (no folder known) */
+function stoppedOwnerWhere(cid, owner = null) {
+  const row = keptOwnerRow(cid), init = owner && Array.isArray(owner.initialGroupIds) ? owner.initialGroupIds.filter((x) => typeof x === 'string' && x) : [];
+  if (row && typeof row.cwd === 'string' && row.cwd) return { cwd: row.cwd, hostId: row.host || null, initialGroupIds: init };
+  if (owner && typeof owner.cwd === 'string' && owner.cwd) return { cwd: owner.cwd, hostId: owner.hostId || null, initialGroupIds: init };
+  return null;
+}
+const stoppedOwnerTasks = (tasks, cid, owner = null) => {
+  const where = stoppedOwnerWhere(cid, owner);
+  const init = owner && Array.isArray(owner.initialGroupIds) ? owner.initialGroupIds : [];
+  const ids = stoppedOwnerGroupIds(tasks, cid, where || (init.length ? { initialGroupIds: init } : null));
   if (!where) Object.defineProperty(ids, 'partial', { value: true, enumerable: false });   // no folder known: the membership by folder cannot be judged
   return ids;
 };
@@ -1733,7 +1744,8 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       logins: browserLogins, // lane browser-login: the owner's save-login card's door
       getJobs: () => (getJobs ? getJobs() : null),
       bindingsLookup: (cid) => (jobBindings ? jobBindings.lookup(cid) : ''),
-      tasksForConversation: (cid, owner = null) => { const tasks = getTasks ? getTasks() : null; return tasks ? stoppedOwnerTasks(tasks, cid, owner) : []; },   // a HELD store throws: the job's caller says groupsUnreadable (lane bl-windows)
+      tasksForConversation: (cid, owner = null) => { const tasks = getTasks ? getTasks() : null; return tasks ? stoppedOwnerTasks(tasks, cid, owner) : []; },
+      ownerWhereOf: (cid, owner = null) => stoppedOwnerWhere(cid, owner),   // UNIT B (r12441 B2): the machine a stopped owner's folder source names — another machine's is refused as the live road refuses it   // a HELD store throws: the job's caller says groupsUnreadable (lane bl-windows)
       dialogs: browserDialogs,
       // lane browser-propose step 3: the proposal runner (created below, after the handback announcer it tells through) —
       // the routes reach it through this delegate: a claim's card + item, the user's Approve / Reject, a rejection told once
@@ -2058,4 +2070,4 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // lane engine-distribution (P4, §5.4): THE FLEET'S ENGINE PLUGIN at boot — ONE job after the listen, never on the boot path
     bootEngineDistribution: () => { if (!engineDistribution) return; engineDistribution.bootFleet().then((r) => { const line = engineDistribution.bootLine(r); if (line) console.log(line); }, (e) => console.warn(`[plugins] the fleet's engine plugin boot job failed — ${e && e.message}`)); } };
 }
-module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, stoppedOwnerGroupIds, stoppedOwnerTasks };
+module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, stoppedOwnerGroupIds, stoppedOwnerTasks, stoppedOwnerWhere };

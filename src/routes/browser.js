@@ -1740,6 +1740,9 @@ function jobFactsOf(token, { mint = true } = {}) {
   const v = J.jobPrincipalOf({ job, ownerKey, labelOf: nameOf });
   if (!v.ok) return { refusal: { status: v.code === 'unauthorized' ? 401 : (STATUS[v.code] || 409), code: v.code, error: v.error } };
   if (s && (s.hostId || s.host || s._browserVariant === B.VARIANTS.H)) return { refusal: { status: 409, code: 'remote_session', error: 'this job\'s conversation runs on another machine — its browser is that machine\'s; VibeSpace cannot act on its pages from here' } };
+  // UNIT B (主开发 r12441 B2): a STOPPED owner whose folder source (its kept row, else the job's record) names ANOTHER machine is refused as the
+  // live road refuses it — the stopped road is never more generous than the live one (it would admit through that machine's folder groups)
+  if (!s && typeof ctx.ownerWhereOf === 'function') { let w = null; try { w = ctx.ownerWhereOf(cid, job.owner || null); } catch { w = null; } if (w && w.hostId) return { refusal: { status: 409, code: 'remote_session', error: 'this job\'s conversation ran on another machine — its browser is that machine\'s; VibeSpace cannot act on its pages from here' } }; }
   let taskIds = [], groupsUnreadable = false, partial = false;
   try {
     const raw = s ? (ctx.tasksForSession?.(s, id) || []) : (typeof ctx.tasksForConversation === 'function' ? (ctx.tasksForConversation(cid, job.owner || null) || []) : []);   // G9's follow (r12393): the stopped owner's recorded folder
@@ -1749,7 +1752,7 @@ function jobFactsOf(token, { mint = true } = {}) {
   } catch (e) { taskIds = []; groupsUnreadable = true; }
   let inheritedTaskIds = [];   // lane lg-group-parents U3b
   if (!groupsUnreadable && typeof ctx.lineageOf === 'function') { try { inheritedTaskIds = (ctx.lineageOf(taskIds) || []).map(String); } catch { groupsUnreadable = true; } }
-  if (partial) groupsUnreadable = true;   // a PARTIAL answer: the groups it found (and their parents) still count, a verdict that needs the whole membership is unreadable
+  if (partial && !groupsUnreadable) groupsUnreadable = 'job_folder_unknown';   // a PARTIAL answer: the groups it found (and their parents) still count, a verdict that needs the whole membership is unreadable — UNIT B (r12441 B4): BY ITS CAUSE, so only this road says it (mayAttach words it)
   const k = ctx.keeper;
   let handle = null;
   if (mint) { try { handle = k.jobHandleFor({ ownerKey, jobId: job.id }); } catch (e) { return { refusal: { status: STATUS[e && e.code] || 409, code: (e && e.code) || 'error', error: String((e && e.message) || e) } }; } }

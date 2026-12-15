@@ -672,7 +672,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     catch (e) { log.warn?.(`[browser] the Task Group lineage could not be read — ${e && e.message}`); return { inherited: [], unreadable: true }; }
   };
   let peerHolders = peerHoldersIn;   // row B-98ea lane A: set at the create or by setPeerHolders (the link engine exists after the keeper)
-  const mayAttachL = (p, f) => { const l = lineOf(f && f.taskIds); return B.mayAttach(p, { ...f, inheritedTaskIds: l.inherited, groupsUnreadable: !!(f && f.groupsUnreadable) || l.unreadable, nameOf: groupNameOf }); };
+  const mayAttachL = (p, f) => { const l = lineOf(f && f.taskIds); return B.mayAttach(p, { ...f, inheritedTaskIds: l.inherited, groupsUnreadable: (f && f.groupsUnreadable) || l.unreadable,   /* UNIT B (r12441 B4): its cause kept (a job's partial road), never flattened */ nameOf: groupNameOf }); };
   /** A CONVERSATION ON ANOTHER MACHINE (identity verify r2, 2026-09-28): the wiring names the keys live remote sessions
    *  carry; `remote` = the caller's own knowledge (ws-create's spawn, before the session is registered). Never throws. */
   const isRemoteKey = (browserKey, remote = false) => { if (remote) return true; try { const v = remoteKeys(); const set = v instanceof Set ? v : new Set(v || []); return set.has(B.parentKeyOf(String(browserKey || ''))); } catch (e) { log.warn?.(`[browser] the remote-session list could not be read — ${e && e.message}`); return false; } };
