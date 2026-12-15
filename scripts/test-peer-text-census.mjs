@@ -1007,7 +1007,7 @@ const PRINTS = {
     'one.error': `${V}:the ONE-text rule's refusal sentence (strayRefusal / oneText: our words quoting the caller's OWN first stray word or door path; stderr)`,
     'one.text': `${O}:the caller's own text (its argument, --text, --text-file or stdin) — sent, never printed`,
     'tool': `${V}:our tool label (vibespace-channels + the verb the caller named)`, 'no': `${V}:the ONE-text rule's refusal sentence (strayRefusal: our words quoting the caller's own first stray word)`,
-    'CH_SPEC.what': `${V}:the verb's text grammar (CH_TEXT_SPEC — our table)`, 'CH_SPEC.n': `${V}:the verb's count of named arguments (CH_TEXT_SPEC)`, 'CH_SPEC.doors': `${V}:a flag of the verb's grammar (CH_TEXT_SPEC)`, 'CH_SPEC.remedy': `${V}:the verb's remedy words (CH_TEXT_SPEC)`,
+    'CH_SPEC.what': `${V}:the verb's text grammar (CH_TEXT_SPEC — our table)`, 'CH_SPEC.n': `${V}:the verb's count of named arguments (CH_TEXT_SPEC)`, 'CH_SPEC.doors': `${V}:a flag of the verb's grammar (CH_TEXT_SPEC)`, 'verbSpec.valued': `${V}:r12652 — the verb's own valued flag names (CH_TEXT_SPEC / CH_VERB_FLAGS: our table), the scan's spec when the words are put first`, 'CH_SPEC.remedy': `${V}:the verb's remedy words (CH_TEXT_SPEC)`,
     'p.word': `${O}:a word of the caller's own argv (the positional scan)`, 'pos[].word': `${O}:a word of the caller's own argv (the positional scan)`, 'strays[].after': `${O}:a flag the caller typed right before its first stray word`,
     'DOORS.doors.text': `${O}:the caller's own --text / --text-file / --text - door`, 'text': `${O}:the caller's own text, counted by sentLine (never printed)`,
     // lane webhook-l3-cli-pair: a webhook path's callers (the read header, a refusal's rows) and compose --caller's lines —

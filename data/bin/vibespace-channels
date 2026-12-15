@@ -102,6 +102,7 @@ if (require.main !== module) { module.exports = { ATTACH_EXT, extForMime, agentA
 const API = process.env.VIBESPACE_API;
 const args = process.argv.slice(2);
 const verb = args[0];
+const CARD_ADDRESS = args.includes('--card-address');   // 主开发 r12660: taken BEFORE the words are put first (watch's words lose the flag) — r12616 (the owner's word): the card's own address is printed ONLY when the agent asks with --card-address (an agent handed it to the chat as the thing it filed); the hub's answer still carries its card field
 const SESS = process.env.VIBESPACE_SESSION_TOKEN || (verb === 'withdraw' ? process.env.VIBESPACE_JOB_TOKEN : null);
 if (!API || !SESS) { console.error('vibespace-channels: not inside a VibeSpace session (VIBESPACE_API / token missing)'); process.exit(2); }
 
@@ -152,6 +153,20 @@ const CH_VERB_FLAGS = {
   const law = TX && typeof TX.flagLaw === 'function' ? TX.flagLaw({ tool: `vibespace-channels ${verb || 'list'}`, argv: args.slice(1), spec: own, doors: CH_SPEC && CH_SPEC.doors ? ['--text', '--text-file'] : [] }) : null;
   if (law) { console.error(law.error); process.exit(TX.STRAY_EXIT); }
 }
+// 主开发 r12652, THE LAW: a flag is never a verb's conversation, its text or its reason, at ANY place among the words. Every verb
+// reads its words by PLACE (args[1], args[2], chText(n)); so once the flag law has judged them, the words stand FIRST, in the order
+// the scan finds them, and every flag follows with its value — `reply <conv> --card-address "text"` files «text», as
+// `reply <conv> "text" --card-address` does (the release filed «--all» for `reply <conv> --all "text"`). watch is not reordered
+// (its rule flags are the hub's grammar): this CLI's own --card-address is taken out of its words.
+{
+  const verbSpec = verb === 'watch' ? null : (CH_VERB_FLAGS[verb] || CH_SPEC || (!verb ? CH_VERB_FLAGS.list : null));
+  if (TX && verbSpec && typeof TX.positionals === 'function') {
+    const scanSpec = CH_SPEC && CH_SPEC.doors ? { ...verbSpec, valued: [...(verbSpec.valued || []), '--text', '--text-file'] } : verbSpec;
+    const tail = args.slice(1), at = new Set(TX.positionals(tail, scanSpec).map((p) => p.at));
+    args.splice(1, tail.length, ...tail.filter((_, i) => at.has(i)), ...tail.filter((_, i) => !at.has(i)));
+  }
+  if (verb === 'watch') { const i = args.indexOf('--card-address'); if (i > 0) args.splice(i, 1); }
+}
 /** this verb's ONE text (the argument at index `at` — or, at = 'scan', the verb's last named positional as the scan finds
  *  it — or its door); any stray word ⇒ refused, exit 2, nothing sent */
 function chText(at) {
@@ -176,7 +191,6 @@ function chText(at) {
 async function answerOf(res) { return JSON.parse(String(await res.text()).replace(/(vswh|vswp|vsil|vslk)_[A-Za-z0-9_-]*/g, '$1_[withheld]')); }
 // B-3dc8 U1b (r6400 item 12): THE ONE DOOR — an awaiting draft's own one-card page, from the hub's answer; relative = the instance has
 // no public address set
-const CARD_ADDRESS = args.includes('--card-address');   // r12616 (the owner's word): the card's own address is printed ONLY when the agent asks with --card-address (an agent handed it to the chat as the thing it filed); the hub's answer still carries its card field
 const cardLine = (a) => { if (CARD_ADDRESS && a && a.card && a.card.url) console.log('  card address, ONLY for a message you send the user OUTSIDE VibeSpace (a Lark message, a mail) — NEVER in your chat reply (this conversation already shows the card; link a file by its absolute path): ' + a.card.url + (a.card.relative ? '  (a path on this hub: the instance has no public address set — join it to the address the user opens VibeSpace at)' : '')); };
 async function call(method, p, body, cc = {}) {
   const res = await CC.call(API + p, {
